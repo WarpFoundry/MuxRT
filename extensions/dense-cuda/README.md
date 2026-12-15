@@ -100,16 +100,27 @@ prepare and run commands apply unchanged.
 The worker keeps codes and scales in the fixed GPU pool. Decode reads
 eight signed bytes per lane for 256-column aligned inputs. Single-token
 projections at widths 2560, 4096 and 9728 use streaming loads to limit
-cache pollution from weight rows. Prefill assigns two warps to a tile of
+cache pollution from weight rows. Prefill assigns two or four warps to a tile of
 32 tokens and 64 channels. Adjacent blocks reuse the same weight rows
 through L2. Each 16-byte code copy hints a 128-byte L2 fetch for
 subsequent columns. XOR addressing permutes aligned vectors within rows
-so two alternating buffers fit in 12 KiB per block, including 4 KiB for codes. The warps expand pairs of codes directly
-into BF16 operand registers for m16n8k16 Tensor Core instructions.
-It adds no persistent device allocation. Both paths apply the
+so two alternating buffers fit in 12 KiB per block, including 4 KiB for codes.
+The warps expand pairs of codes directly into BF16 operand registers
+for m16n8k16 Tensor Core instructions. Both paths apply the
 scale to the FP32 dot product before residual addition. The model package
 owner supplies the checkpoint and validates its quality. This layout is
 specific to the Qwen3 profile.
+
+For aligned W8 prefill above 16 tokens the decoder times both warp
+counts on the active GPU. It alternates them for six real layers, using
+four warps for the rest of that first turn. At the existing completion
+barrier it compares three timings per variant by median. QKV, attention
+output, gate/up and down have separate choices for each 32-row bucket.
+The decoder retains these choices until unload. An interrupted turn
+discards pending samples. Sampling uses up to 48 reusable CUDA events
+and requires no extra model forward or projection scratch. Decode and
+BF16 weights bypass tuning. Both variants use identical FP32 accumulation
+order and the same low BF16 correction.
 
 Run `python3 extensions/dense-cuda/tests/w8_layout.py "$ARCHIVE"` for
 header tests and `extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`

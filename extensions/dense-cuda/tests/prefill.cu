@@ -1,7 +1,10 @@
 #include <stdexcept>
 #include "../ops.cuh"
+#include "../prefill_tuning.cuh"
 #include "../greedy.cuh"
 #include <algorithm>
+#include <cassert>
+#include <cstring>
 #include <cstdio>
 #include <vector>
 
@@ -20,7 +23,33 @@ __global__ void pairs(Weight* output) {
     memcpy(output+2*i,&result,sizeof(result));
 }
 
+void verify_tuning() {
+    PrefillTuning<512> tuning;
+    auto pass = [&](unsigned n, Site site, int layers) {
+        tuning.begin(n);
+        std::vector<bool> choices;
+        for (int i=0;i<layers;++i) {
+            tuning.run(site,[&](bool four) { choices.push_back(four); });
+        }
+        check(cudaDeviceSynchronize());
+        tuning.finish();
+        return choices;
+    };
+    const std::vector<bool> probes{true,false,true,false,true,false};
+    // Neither an abandoned turn nor an incomplete sample can populate a bucket.
+    tuning.begin(33);
+    for (int i=0;i<6;++i) tuning.run(Site::Qkv,[](bool){});
+    assert(pass(33,Site::Qkv,2)==std::vector<bool>({true,false}));
+    assert(pass(33,Site::Qkv,6)==probes);
+    const auto cached=pass(64,Site::Qkv,8);
+    assert(std::all_of(cached.begin(),cached.end(),[&](bool v){return v==cached.front();}));
+    assert(pass(65,Site::Qkv,6)==probes);
+    assert(pass(33,Site::Down,6)==probes);
+    assert(pass(512,Site::GateUp,6)==probes);
+}
+
 int main() {
+    verify_tuning();
     auto expanded = managed<Weight>(65536*2);
     pairs<<<256,256>>>(expanded);
     check(cudaDeviceSynchronize());
@@ -87,9 +116,20 @@ int main() {
             std::fill(y,y+out*count,-0.25f);
             std::fill(k,k+64*count,-0.25f);
             std::fill(v,v+64*count,-0.25f);
-            linear({{nullptr,y,out,codes,scales},{nullptr,k,64,codes,scales},
-                    {nullptr,v,64,codes+64*in,scales+64}},x,in,n,true,scratch);
+            Projections group{{nullptr,y,out,codes,scales},{nullptr,k,64,codes,scales},
+                               {nullptr,v,64,codes+64*in,scales+64}};
+            linear(group,x,in,n,true,scratch);
             check(cudaDeviceSynchronize());
+            if (n>scalar_limit) {
+                std::vector<float> reference(y,y+out*count);
+                std::fill(y,y+out*count,-0.25f);
+                std::fill(k,k+64*count,-0.25f);
+                std::fill(v,v+64*count,-0.25f);
+                linear(group,x,in,n,true,scratch,true,true);
+                check(cudaDeviceSynchronize());
+                if (std::memcmp(reference.data(),y,reference.size()*sizeof(float)))
+                    throw std::runtime_error("warp count changed W8 output");
+            }
             for (unsigned i=0; i<out*count; ++i) {
                 unsigned r=i%out, t=i/out;
                 double want = -0.25;

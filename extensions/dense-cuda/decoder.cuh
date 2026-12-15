@@ -5,6 +5,7 @@
 #include "upload.cuh"
 #include "greedy.cuh"
 #include "decode_graph.cuh"
+#include "prefill_tuning.cuh"
 #include <cstdlib>
 
 namespace dense {
@@ -29,6 +30,7 @@ struct Block {
 class Decoder : public llm::Generation {
     Shape s;
     bool correct_prefill;
+    PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
     struct Saved : llm::PrefillState {
         std::vector<float> hidden;
@@ -129,17 +131,25 @@ public:
 
     void block(const Block& b, unsigned n) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
+        auto project = [&](Site site, Projections group, const float* input, unsigned in, bool residual) {
+            auto launch = [&](bool four) {
+                linear(group,input,in,n,residual,scratch,correct_prefill,four);
+            };
+            if (s.w8 && tensor_prefill(group,in,n))
+                tuning.run(site,launch);
+            else launch(false);
+        };
         normalize(x,b.input,normalized,h,n,s.eps);
-        linear({b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)}, normalized, h, n, false, scratch, correct_prefill);
+        project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)}, normalized, h, false);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
                      n, s.heads, s.kv, nullptr));
-        linear({b.o.to(x,h),{},{}}, attention, qd, n, true, scratch, correct_prefill);
+        project(Site::Output,{b.o.to(x,h),{},{}}, attention, qd, true);
         normalize(x,b.post,normalized,h,n,s.eps);
-        linear({b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}}, normalized, h, n, false, scratch, correct_prefill);
+        project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}}, normalized, h, false);
         swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
-        linear({b.down.to(x,h),{},{}}, gate, s.inner, n, true, scratch, correct_prefill);
+        project(Site::Down,{b.down.to(x,h),{},{}}, gate, s.inner, true);
         check(cudaGetLastError());
     }
 
@@ -169,6 +179,7 @@ public:
         }
         unsigned n = input.size();
         require(n && n <= batch && ids.size() <= s.context*s.sessions/s.page, "batch overflow");
+        if (s.w8 && n>scalar_limit) tuning.begin(n);
         check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
         check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
         check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
@@ -230,6 +241,7 @@ public:
                 check(cudaMemcpy(logits[i].data(), scores, s.vocab*sizeof(float), cudaMemcpyDeviceToHost));
             }
             check(cudaDeviceSynchronize());
+            if (s.w8 && n>scalar_limit) tuning.finish();
         } catch (...) {
             cudaDeviceSynchronize();
             throw;

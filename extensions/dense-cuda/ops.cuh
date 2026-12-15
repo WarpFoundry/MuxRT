@@ -121,17 +121,24 @@ inline void tiles(Projections group, const float* x, unsigned in,
 
 inline constexpr unsigned scalar_limit = 16;
 
-inline void linear(Projections group, const float* x, unsigned in,
-                   unsigned count, bool residual = false, Weight* scratch = nullptr, bool correct = true) {
+inline bool tensor_prefill(Projections group, unsigned in, unsigned count) {
     const unsigned alignment = group.first.channels | group.second.channels | group.third.channels;
-    if (scratch && count > scalar_limit && in%32 == 0 && alignment%64 == 0) {
+    return count > scalar_limit && in%32 == 0 && alignment%64 == 0;
+}
+
+inline void linear(Projections group, const float* x, unsigned in, unsigned count,
+                   bool residual = false, Weight* scratch = nullptr,
+                   bool correct = true, bool four_warps = false) {
+    if (scratch && tensor_prefill(group,in,count)) {
         dim3 grid(group.channels()/64, (count+63)/64);
         const unsigned padded = (group.first.codes ? (count+31)/32*32 : grid.y*64)*in;
         if (group.first.codes) {
             // Signed bytes are exact in BF16.
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            channel::prefill<<<dim3((count+31)/32,grid.x),64>>>(group,scratch,in,count,residual);
+            const dim3 blocks((count+31)/32,grid.x);
+            if (four_warps) channel::prefill<4><<<blocks,128>>>(group,scratch,in,count,residual);
+            else channel::prefill<2><<<blocks,64>>>(group,scratch,in,count,residual);
         } else if (correct) {
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);

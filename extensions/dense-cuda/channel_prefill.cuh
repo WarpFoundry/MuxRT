@@ -18,8 +18,8 @@ __device__ inline unsigned expand_pair(unsigned bytes) {
     return out;
 }
 
-// Explicit m16n8k16 register layout. Two warps each cover 32 tokens
-// by 32 channels. Codes expand directly into the B operand registers.
+// Explicit m16n8k16 register layout. Two or four warps cover a
+// 32-token by 64-channel block. Codes expand directly into the B operand registers.
 namespace channel {
 struct ARegs { unsigned v[4]; };
 struct BRegs { unsigned v[2]; };
@@ -37,6 +37,7 @@ __device__ inline void mma(CRegs& c, ARegs a, BRegs b) {
         : "+f"(c.v[0]),"+f"(c.v[1]),"+f"(c.v[2]),"+f"(c.v[3])
         : "r"(a.v[0]),"r"(a.v[1]),"r"(a.v[2]),"r"(a.v[3]),"r"(b.v[0]),"r"(b.v[1]));
 }
+template<unsigned Warps>
 __global__ void prefill(Projections group, const B* x, unsigned in, unsigned count, bool residual) {
     // Adjacent CTAs consume the same weight rows across token tiles.
     const unsigned padded = gridDim.x*32*in;
@@ -44,8 +45,10 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
     unsigned col = blockIdx.y*64;
     const auto proj = group.locate(col);
     const unsigned lane = threadIdx.x%32, warp = threadIdx.x/32;
-    const unsigned n=warp*32;
-    CRegs acc[2][4]={};
+    static_assert(Warps==2 || Warps==4);
+    constexpr unsigned fragments=8/Warps;
+    const unsigned n=warp*fragments*8;
+    CRegs acc[2][fragments]={};
     // XOR the 16-byte vector index with low row bits. The paired
     // loads undo the permutation without padding the shared rows.
     constexpr unsigned pitch=32;
@@ -60,7 +63,7 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
             Stage& next = stages[k/32%2];
             const unsigned d = threadIdx.x%4*8;
             #pragma unroll
-            for(unsigned r=threadIdx.x/4; r<32; r+=16) {
+            for(unsigned r=threadIdx.x/4; r<32; r+=Warps*8) {
                 const auto a=x+(row+r)*in+k+d;
                 __pipeline_memcpy_async(&next.high[r][d^((r%4)*8)],a,16);
                 __pipeline_memcpy_async(&next.low[r][d^((r%4)*8)],a+padded,16);
@@ -68,7 +71,7 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
             // Each step takes 32 bytes of a row. Hint the next sectors
             // into L2 while copying only the requested 16 bytes per lane.
             #pragma unroll
-            for(unsigned r=threadIdx.x/2; r<64; r+=32) {
+            for(unsigned r=threadIdx.x/2; r<64; r+=Warps*16) {
                 unsigned off=threadIdx.x%2*16;
                 auto* dst=&next.codes[r][(off/2)^((r%2)*8)];
                 const auto* src=proj.codes+size_t(col+r)*in+k+off;
@@ -79,6 +82,7 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
         __pipeline_commit();
     };
     submit(0);
+    #pragma unroll 2
     for(unsigned k=0; k<in; k+=32) {
         submit(k+32);
         __pipeline_wait_prior(1);
@@ -86,9 +90,9 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
         const Stage& current=stages[k/32%2];
         #pragma unroll
         for(int d=0;d<32;d+=16) {
-            BRegs b[4];
+            BRegs b[fragments];
             #pragma unroll
-            for(int j=0;j<4;++j) {
+            for(int j=0;j<fragments;++j) {
                 // Four lanes share one output channel. Each lane reads
                 // a pair of consecutive codes from both halves of K.
                 const auto* p=&current.codes[n+j*8+lane/4][(d/2+lane%4)^((lane/4%2)*8)];
@@ -106,7 +110,7 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
                 auto a=load_a(&current.high[r][c^((r%4)*8)]);
                 auto low=load_a(&current.low[r][c^((r%4)*8)]);
                 #pragma unroll
-                for(int j=0;j<4;++j) {
+                for(int j=0;j<fragments;++j) {
                     mma(acc[i][j],a,b[j]);
                     mma(acc[i][j],low,b[j]);
                 }
@@ -114,7 +118,7 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
         }
         __syncthreads();
     }
-    for (int i=0;i<2;++i) for(int j=0;j<4;++j) for(int z=0;z<4;++z) {
+    for (int i=0;i<2;++i) for(int j=0;j<fragments;++j) for(int z=0;z<4;++z) {
         unsigned t=row+i*16+lane/4+z/2*8,c=col+n+j*8+lane%4*2+z%2;
         if(t<count) {
             float& y=proj.output[t*proj.channels+c];

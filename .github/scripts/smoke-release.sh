@@ -13,6 +13,11 @@ sh src/plugins/devices/cuda/native/tests/probe.sh "$work/$name/bin/muxrt-cuda-pr
     export XDG_CACHE_HOME="$work/cache"
     if find "$name" \( -name '*.py' -o -name '*.pyc' -o -name '*.safetensors' \) | grep .; then exit 1; fi
     test -x "$name/bin/muxrt-cuda-probe"
+    if [ "${MUXRT_REQUIRE_NVFP4:-0}" = 1 ]; then
+        "$name/plugins/qk-norm/worker" --build-capabilities |
+            jq -e '.bf16_gemm == true and .nvfp4 == true and .sm120_tiles == true'
+        jq -e '.bf16_reduction == "auto"' "$name/plugins/qk-norm/plugin.json"
+    fi
     test "$("$name/bin/muxrt" --version)" = "MuxRT $1"
     "$name/bin/muxrt" chat --help | grep -F 'muxrt chat MODEL'
     for recipe in qwen3-4b-bf16 qwen3-4b-nvfp4; do

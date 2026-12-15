@@ -29,10 +29,12 @@ jobs:
 
       - name: Build host and native plugins
         env:
-          MUXRT_BUILD_CONTAINER: nvidia/cuda:12.8.1-devel-ubuntu24.04
+          MUXRT_BUILD_CONTAINER: nvidia/cuda:13.0.2-devel-ubuntu24.04@sha256:5dc1bca23d05bd37b011be68ec470c03b403a5da07ec3a86e41af9470e9d0cc6
         run: .github/scripts/package-release.sh "$VERSION"
 
       - name: Smoke test the unpacked archive
+        env:
+          MUXRT_REQUIRE_NVFP4: "1"
         run: .github/scripts/smoke-release.sh "$VERSION"
 
       - name: Draft release

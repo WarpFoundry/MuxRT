@@ -56,6 +56,22 @@ static void select_layout(Shape& shape,const Json& plugin,const Json& options) {
 
 int main(int argc, char** argv) try {
     using namespace dense;
+    // Available on GPU-free release builders. Runtime compatibility is
+    // still checked against the driver, libraries and checkpoint at import.
+    if (argc == 2 && std::string(argv[1]) == "--build-capabilities") {
+        Json capabilities={{"bf16_gemm",false},{"nvfp4",false},{"sm120_tiles",false}};
+#ifdef MUXRT_DENSE_CUBLAS
+        capabilities["bf16_gemm"]=true;
+#endif
+#ifdef MUXRT_DENSE_NVFP4
+        capabilities["nvfp4"]=true;
+#endif
+#ifdef MUXRT_DENSE_FP4_TILES
+        capabilities["sm120_tiles"]=true;
+#endif
+        std::cout<<capabilities<<'\n';
+        return 0;
+    }
     if (argc == 4 && std::string(argv[1]) == "--inspect") {
         std::cout << inspect(argv[2],read_json(argv[3])) << '\n';
         return 0;

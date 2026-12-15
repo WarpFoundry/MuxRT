@@ -1,0 +1,15 @@
+{
+  "abi": 1,
+  "model_type": "qwen2_5_omni",
+  "architecture": "Qwen2_5OmniModel",
+  "prefix": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\n",
+  "suffix": "<|im_end|>\n<|im_start|>assistant\n",
+  "stops": [
+    "<|im_end|>",
+    "<|endoftext|>"
+  ],
+  "attachments": {
+    "rgb": "<|vision_bos|><|IMAGE|><|vision_eos|>",
+    "pcm": "<|audio_bos|><|AUDIO|><|audio_eos|>"
+  }
+}

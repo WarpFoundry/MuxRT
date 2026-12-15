@@ -6,6 +6,7 @@ struct Counter : llm::Generation {
     Counter() : Generation({8, 8, 2, 2, 3, 4}) {}
     using Generation::free_pages;
     bool fail = false;
+    int device_pick = -1;
     double budget = 0;
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double ms) override {
         budget = ms;
@@ -13,6 +14,11 @@ struct Counter : llm::Generation {
         std::vector<std::vector<float>> result;
         for (auto& row : rows) {
             assert(row.cache.count == (row.cache.committed + row.cache.pending + 1) / 2);
+            if (device_pick >= 0 && row.greedy_token) {
+                *row.greedy_token = device_pick;
+                result.emplace_back();
+                continue;
+            }
             std::vector<float> scores(8);
             scores[(row.tokens[row.cache.pending - 1] + 1) % 8] = 1;
             result.push_back(scores);
@@ -59,4 +65,13 @@ int main() {
     assert(model.free_pages() == 8);
     auto stop = model.open("generate", {{"input_ids",{1}}, {"stop_ids",{2}}, {"max_new_tokens",2}});
     assert(stop->step()["output"]["token_ids"] == Json::array({2}));
+    model.device_pick = 8;
+    auto fast = model.open("generate", {{"input_ids",{1}}, {"max_new_tokens",1}});
+    rejected([&] { fast->step(); });
+    model.device_pick = 4;
+    assert(fast->step()["output"]["token_ids"] == Json::array({4}));
+    fast.reset();
+    auto sampled = model.open("generate", {{"input_ids",{1}}, {"temperature",1.0},
+                                           {"top_k",1}, {"max_new_tokens",1}});
+    assert(sampled->step()["output"]["token_ids"] == Json::array({2}));
 }

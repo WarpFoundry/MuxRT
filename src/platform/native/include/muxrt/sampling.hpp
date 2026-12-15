@@ -59,6 +59,7 @@ class Sampler {
 
 public:
     explicit Sampler(const SamplingParams& p) : params(p), state(p.seed) {}
+    bool greedy() const { return params.greedy(); }
 
     // Highest logit, ties by lower index.
     static int32_t argmax(const float* logits, size_t n) {

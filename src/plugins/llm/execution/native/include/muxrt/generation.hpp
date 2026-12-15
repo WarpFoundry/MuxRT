@@ -23,6 +23,9 @@ struct Row {
     const int32_t* tokens; // exactly cache.pending input tokens
     PageView cache;
     bool need_logits;
+    // Optional device argmax. Write a token and return empty logits, or
+    // leave this untouched and return the full vocabulary as usual.
+    int32_t* greedy_token = nullptr;
 };
 
 class Generation : public Model, public StepBatch {
@@ -64,6 +67,7 @@ class Generation : public Model, public StepBatch {
         uint32_t work() const {
             return prefill() ? std::min<uint32_t>(owner_.limits_.chunk, prompt_.size() - table.length()) : 1;
         }
+        bool greedy() const { return sampler_.greedy(); }
         Row row(PageView cache) const {
             return {prefill() ? prompt_.data() + cache.committed : &output_.back(),
                     cache, cache.committed + cache.pending >= prompt_.size()};
@@ -75,7 +79,7 @@ class Generation : public Model, public StepBatch {
                           {"telemetry", {{"cached_tokens", table.length()}}}};
             if (input.need_logits) {
                 reply["tokens"] = 1;
-                const auto token = sampler_.pick(logits.data(), logits.size());
+                const auto token = logits.empty() ? *input.greedy_token : sampler_.pick(logits.data(), logits.size());
                 output_.push_back(token);
                 if (output_.size() == limit_ || std::find(stops_.begin(), stops_.end(), token) != stops_.end()) {
                     reply["output"] = {{"token_ids", std::move(output_)}};
@@ -124,10 +128,15 @@ public:
             writes.push_back(seq.table.append(n));
             rows.push_back(seq.row(writes.back().view()));
         }
+        std::vector<int32_t> picks(rows.size(), -1);
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy())
+                rows[i].greedy_token = &picks[i];
         auto logits = forward(rows, ms);
         if (logits.size() != rows.size()) throw std::runtime_error("missing forward rows");
         for (size_t i = 0; i < rows.size(); ++i)
-            if (rows[i].need_logits && logits[i].size() != limits_.vocab)
+            if (rows[i].need_logits && logits[i].size() != limits_.vocab &&
+                !(rows[i].greedy_token && logits[i].empty() && uint32_t(picks[i]) < limits_.vocab))
                 throw std::runtime_error("incorrect logits width");
         BatchRows results;
         for (size_t i = 0; i < rows.size(); ++i) {

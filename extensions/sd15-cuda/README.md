@@ -38,3 +38,10 @@ coefficients matched within 5e-6 at each of 20 steps. With the three
 prompts in the test, minimum context cosine similarity was 0.9999955 and
 maximum mean absolute error per pair was 0.000984. These checks do not
 establish output image quality or end-to-end performance.
+
+Generate the external quality reference with
+`python3 "$tests/sd15_reference.py" "$model" /tmp/sd15-reference`.
+The [fixture manifest](../../replays/evidence/sd15/fixtures.json) pins
+three prompts and seeds, initial latents, first and final scheduler outputs
+and the SHA-256 of decoded RGB bytes. The callback runs only in this
+quality probe and must be omitted from performance measurements.

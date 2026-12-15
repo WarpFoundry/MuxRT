@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [automatic Qwen3 policy](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/README.md)
+served BF16 and NVFP4 from one installation. Single-request prefill and
+decode beat the respective vLLM controls by 10.20% and 11.25% in BF16
+and 32.63% and 10.23% in NVFP4. All 256 mixed quality streams matched
+the separate MuxRT deployments. The six NVFP4 misses remain open.
+
 The [incremental decode replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/likelihood/decode/README.md)
 matched the original default vLLM control on 128 first tokens and 1,531
 KV-backed decode choices per precision with identical canonical histories.

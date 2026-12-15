@@ -1,7 +1,8 @@
 # MuxRT native chat preview
 
 Use a Linux x86-64 PC with a single NVIDIA GPU (compute capability 8.0 or newer),
-a compatible driver and `nvidia-smi` on PATH. The packaged worker contains the
+a compatible driver and `nvidia-smi`, `timeout`, `sh` and `awk` on PATH.
+The packaged worker contains the
 CUDA runtime and PTX. The driver compiles the PTX on first use. Allow 3 GiB of
 free GPU memory for the default model. Keep `bin/` and `plugins/` together.
 There is no Python environment or server to start.

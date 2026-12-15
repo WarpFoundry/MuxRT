@@ -245,7 +245,7 @@ public:
     void run(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n, float eps, float theta,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* normalized, float* q, float* k, float* v, float* attention,
-             float* gate, float* up, B* scratch) {
+             float* gate, float* up, B* scratch, bool need_logits) {
         constexpr unsigned h=2560, qd=4096, kd=1024, inner=9728;
         // Gate and up projections share the same BF16 output buffer.
         auto out=reinterpret_cast<B*>(up);
@@ -324,6 +324,13 @@ public:
                 positions,eps,reinterpret_cast<const float2*>(v),pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
         else
             rotate_decode<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,theta);
+        // A nonterminal prompt chunk only commits KV. In the last
+        // layer the span kernel above has finished producing both caches.
+        // Decode instead appends its KV inside split_decode below.
+        if (!next && span && !need_logits) {
+            check(cudaGetLastError());
+            return;
+        }
         if (decode) {
             // Projection scratch is idle between rotary embedding and output packing.
             constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);

@@ -105,6 +105,32 @@ def verify_resume(root):
             return [r["ok"]["output"]["token_ids"] for r in rows]
 
         assert pair(False) == pair(True) == pair("budget")
+        if plan.get("chunk") == 1024:
+            def chunks(lengths, sample=False):
+                keys = ["left", "right"]
+                for i, (key, length) in enumerate(zip(keys, lengths)):
+                    options = dict(input_ids=[i+1]*length, prefill_chunk=64, max_new_tokens=1)
+                    if sample:
+                        options.update(temperature=0.7, top_k=1, seed=111)
+                    ask("open", request=dict(id=key, task="generate", input=options))
+                rows = [r["ok"] for r in ask("tick_batch", ids=keys)]
+                result = []
+                for key, length, row in zip(keys, lengths, rows):
+                    if length == 128:
+                        assert not row.get("tokens") and "output" not in row
+                        assert row["telemetry"]["cached_tokens"] == 64
+                        row = ask("tick", id=key)
+                    token, = row["output"]["token_ids"]
+                    result.append(token)
+                return result
+
+            # Identical first 64 tokens per row. Check both compacted score
+            # slots and the KV-only last layer against the full readout.
+            short = chunks((64, 64))
+            long = chunks((128, 128))
+            for sample in (False, True):
+                assert chunks((64, 128), sample) == [short[0], long[1]]
+                assert chunks((128, 64), sample) == [long[0], short[1]]
         ask("unload")
 
 

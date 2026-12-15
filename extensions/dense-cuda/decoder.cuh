@@ -261,12 +261,13 @@ public:
         prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,q_norm,k_norm,pos,s.heads,s.eps,s.theta);
     }
 
-    void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false) {
+    void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
+               bool need_logits=true) {
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,s.theta,
-                            positions,pages,x,normalized,q,k,v,attention,gate,up,scratch);
+                            positions,pages,x,normalized,q,k,v,attention,gate,up,scratch,need_logits);
         }
 #endif
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
@@ -345,7 +346,7 @@ public:
     // Readout runs after the final block. Its gate scratch is large enough
     // for two score rows in the full-window profile. Capture both logits
     // and picks so changing sampling policies never changes graph identity.
-    void window_readout(unsigned width, unsigned first_end, unsigned end) {
+    void window_readout(unsigned width, unsigned first_end, unsigned end, bool pick=true) {
         short_rms<10,false,true><<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps);
         if (width==2) {
             short_rms<10,false,true><<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized+s.hidden,s.eps);
@@ -355,6 +356,7 @@ public:
             readout::logits<true><<<(s.vocab+3)/4,dim3(32,4)>>>(
                 head,readout_masks,normalized,scores,s.hidden,s.vocab);
         }
+        if (!pick) return;
         check(cudaMemsetAsync(winner,0,width*sizeof(Choice)));
         argmax<<<dim3(128,width),256>>>(scores,s.vocab,winner);
     }
@@ -394,6 +396,9 @@ public:
         }
         unsigned n = input.size();
         require(n && n <= batch && ids.size() <= s.context*s.sessions/s.page, "batch overflow");
+        const unsigned outputs=std::count_if(rows.begin(),rows.end(),[](const auto& row) {
+            return row.need_logits;
+        });
         const bool tune=s.w8 ? n>scalar_limit : correct_prefill && half_tile(n);
         if (tune) tuning.begin(n);
         check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
@@ -434,7 +439,8 @@ public:
                     std::all_of(rows.begin(),rows.end(),[](const auto& r) { return r.pause != nullptr; });
                 const unsigned initial_layer=layer;
                 while (layer < layers.size()) {
-                    block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,layer==initial_layer);
+                    block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,
+                          layer==initial_layer,outputs!=0);
                     ++layer;
                     if (!cooperative || layer == layers.size() || (!start && layer % 4)) continue;
                     // Timed turns stop at layer boundaries. Include staging and
@@ -467,17 +473,21 @@ public:
             }
             if (s.full_window()) {
                 const bool pick=std::any_of(rows.begin(),rows.end(),[](const auto& r){ return r.greedy_token; });
-                if (!replay && std::any_of(rows.begin(),rows.end(),[](const auto& r){ return r.need_logits; }))
-                    window_readout(rows.size(),rows.front().cache.pending,n);
+                // For a mixed turn, the decode can be on either side.
+                // Compact its scores into slot zero when its peer still
+                // has prompt chunks pending. Replay always emits every row.
+                const unsigned first=rows.front().need_logits ? 0 : 1;
+                if (!replay && outputs)
+                    window_readout(outputs,first ? n : rows.front().cache.pending,n,pick);
                 Choice picks[Shape::sessions];
-                if (pick) check(cudaMemcpy(picks,winner,rows.size()*sizeof(Choice),cudaMemcpyDeviceToHost));
+                if (pick) check(cudaMemcpy(picks,winner,outputs*sizeof(Choice),cudaMemcpyDeviceToHost));
                 for (size_t i=0;i<rows.size();++i) {
                     if (!rows[i].need_logits) continue;
                     if (rows[i].greedy_token) {
-                        *rows[i].greedy_token=int(~unsigned(picks[i]));
+                        *rows[i].greedy_token=int(~unsigned(picks[i-first]));
                     } else {
                         logits[i].resize(s.vocab);
-                        check(cudaMemcpy(logits[i].data(),scores+i*s.vocab,s.vocab*sizeof(float),cudaMemcpyDeviceToHost));
+                        check(cudaMemcpy(logits[i].data(),scores+(i-first)*s.vocab,s.vocab*sizeof(float),cudaMemcpyDeviceToHost));
                     }
                 }
                 check(cudaDeviceSynchronize());

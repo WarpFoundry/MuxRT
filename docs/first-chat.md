@@ -46,6 +46,17 @@ Unset `MUXRT_MODEL_SOURCE` for these Hugging Face recipes.
 You can also use either name with `muxrt import`. For a local path starting
 with an @ sign, prefix the path with `./`.
 
+On SM120 with cuBLAS, new BF16 imports advertise an optional lossless
+decode cache. When opening a deployment, MuxRT selects 0, 18 or 36
+cached layers after budgeting for the other models. The extra device
+reservations are 0, 1,296 and 2,592 MiB respectively. Inspect the plan
+with `bin/muxrt resolve PATH/TO/deploy.json`. A selected cache appears
+as `options.muxrt_resident_layout`. The choice lasts for that deployment.
+If another application takes the memory before activation, startup can
+still fail. Reopen the deployment to sample available memory again.
+Earlier imports keep their bundled workers. Import again into a fresh
+directory to use the new layouts. NVFP4 uses separate fused kernels.
+
 The BF16 Qwen3-4B worker can use a system installation of cuBLAS 13
 when the package was built with cuBLAS headers. Keep the library
 available during import and execution. Without it, new imports use

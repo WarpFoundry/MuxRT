@@ -373,11 +373,16 @@ nvcc -std=c++17 --default-stream per-thread -O3 -arch=compute_80 -code=compute_8
 ### Optional paired BF16 projection cache
 
 For the full-window BF16 Qwen3-4B profile on SM120 with cuBLAS, the
-installed qk-norm plugin descriptor can set `"bf16_pair_layers": 36`.
-Use an integer from 1 to 36 to cache the first N layers. Omit the field
-for the default footprint. Set it before importing the model. The
-inspector includes this allocation in the device grant. The worker
-rejects a requested cache on a different compute capability. Other
+installed qk-norm plugin descriptor defaults to automatic selection.
+Inspection emits the base budget plus two optional resident layouts
+for 18 and 36 layers. The host requires SM120 and available capacity.
+With neither offer selected the original allocation is unchanged.
+The worker never expands its grant at runtime.
+
+To pin a layout before importing, set `"bf16_pair_layers": 36` or
+another integer from 1 to 36 to cache the first N layers. Use
+`"bf16_pair_layers": "off"` for the base layout alone. A pinned cache
+counts toward the required base budget and requires SM120. Other
 profiles including NVFP4 ignore this setting.
 
 The cache trades VRAM for less weight traffic at both decode widths.

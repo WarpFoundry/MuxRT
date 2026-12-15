@@ -159,7 +159,7 @@ struct Shape {
           fp4(config.contains("quantization_config") && nvfp4_pack(config.at("quantization_config"))),
           w8(!fp4 && config.contains("quantization_config")),
           compressed(w8 && channel_pack(config.at("quantization_config"))) {
-        if (!fp4 && full_window() && plugin.contains("bf16_pair_layers"))
+        if (!fp4 && full_window() && plugin.contains("bf16_pair_layers") && plugin.at("bf16_pair_layers")!="off")
             pair_layers=dimension(plugin.at("bf16_pair_layers"),layers);
         if (fp4) {
 #ifdef MUXRT_DENSE_NVFP4

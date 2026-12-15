@@ -23,7 +23,16 @@ def verify(worker, bf16, nvfp4):
             result.check_returncode()
             return json.loads(result.stdout)["target"]
 
-        baseline = inspect(bf16)
+        baseline = inspect(bf16, "off")
+        auto = inspect(bf16)
+        offered = auto.pop("worker_options")["muxrt_resident_layouts"]
+        if auto != baseline or [item["id"] for item in offered] != ["gate-cache-18", "gate-cache-36"]:
+            raise ValueError("automatic profile changed base limits or layout order")
+        for n, item in zip((18, 36), offered, strict=True):
+            manual = inspect(bf16, n)
+            expected = manual["resident_mib"]["$device"] - baseline["resident_mib"]["$device"]
+            if item["extra_mib"] != expected or item["requires"] != ["sm_120"]:
+                raise ValueError("incorrect layout budget or requirements")
         if baseline["chunk"] != 1024:
             raise ValueError("expected a full-window BF16 worker")
         for count in (1, 18, 36):

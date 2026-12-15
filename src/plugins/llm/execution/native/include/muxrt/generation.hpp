@@ -11,10 +11,13 @@ namespace muxrt::llm {
 struct Limits {
     uint32_t vocab, context, sessions, page_tokens, chunk, batch_tokens;
     uint32_t min_prefill_chunk = 1;
+    // Zero disables combining an incoming prefill with a live decode.
+    uint32_t mixed_chunk = 0;
 
     uint32_t pages() const {
         if (!context || !sessions || !page_tokens || !chunk || chunk > batch_tokens ||
-            !min_prefill_chunk || min_prefill_chunk > chunk || !vocab || vocab > INT32_MAX)
+            !min_prefill_chunk || min_prefill_chunk > chunk || !vocab || vocab > INT32_MAX ||
+            (mixed_chunk && (mixed_chunk < min_prefill_chunk || mixed_chunk > chunk)))
             throw std::invalid_argument("invalid generation limits");
         const uint64_t total = uint64_t(sessions) * (1 + (context - 1) / page_tokens);
         if (total > UINT32_MAX) throw std::length_error("too many cache pages");
@@ -57,6 +60,7 @@ class Generation : public Model, public StepBatch {
         Sampler sampler_;
         std::vector<int32_t> prompt_, output_, stops_;
         uint32_t limit_, chunk_;
+        bool mixed_ = false;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         PageTable table;
@@ -79,6 +83,12 @@ class Generation : public Model, public StepBatch {
                     cap.get<uint64_t>() > chunk_)
                     throw std::invalid_argument("prefill_chunk outside model limits");
                 chunk_ = cap.get<uint32_t>();
+            }
+            if (input.contains("mix_prefill_decode")) {
+                mixed_ = input.at("mix_prefill_decode").get<bool>();
+                if (mixed_ && !owner.limits_.mixed_chunk)
+                    throw std::invalid_argument("mixed generation turns unsupported by this plan");
+                if (mixed_) chunk_ = std::min(chunk_, owner.limits_.mixed_chunk);
             }
             auto read = [&](const Json& values, std::vector<int32_t>& tokens) {
                 if (!values.is_array()) throw std::invalid_argument("expected token array");
@@ -103,6 +113,19 @@ class Generation : public Model, public StepBatch {
                                                   prompt_.size() - table.length());
             const auto turns = 1 + (left - 1) / chunk_;
             return 1 + (left - 1) / turns;
+        }
+        // A newly opened chunked prompt can join an already running decode
+        // on its first projection. Reserve its pages once, then offer the
+        // pending window without exposing uncomputed KV to the session.
+        bool offer_first() const {
+            return mixed_ && !held && !table.length() && work() < prompt_.size();
+        }
+        Json reserve(PageTable::Append& write) {
+            held.emplace(std::move(write));
+            return {{"phase","reserve_pages"}, {"next_phase","prefill"}, {"batch_key","mixed"},
+                    {"work",{{"unit","pages"},{"count",held->view().count}}},
+                    {"telemetry",{{"cached_tokens",0},
+                                  {"next_batch_work",{{"units",work()},{"limit",owner_.limits_.batch_tokens}}}}}};
         }
         bool greedy() const { return sampler_.greedy(); }
         Row row(PageView cache) const {
@@ -136,7 +159,10 @@ class Generation : public Model, public StepBatch {
                     return reply;
                 }
             }
-            reply["next_phase"] = reply["batch_key"] = prefill() ? "prefill" : "decode";
+            // Offer a common key only between complete token windows.
+            // Layer continuations retain their private resume key.
+            reply["next_phase"] = prefill() ? "prefill" : "decode";
+            reply["batch_key"] = mixed_ && !input.budget_start ? "mixed" : (prefill() ? "prefill" : "decode");
             reply["telemetry"]["next_batch_work"] = {{"units", work()}, {"limit", owner_.limits_.batch_tokens}};
             return reply;
         }
@@ -190,6 +216,8 @@ private:
             if (seq.held && std::find(states.begin(), states.begin()+i, state) != states.begin()+i)
                 throw std::invalid_argument("duplicate suspended session");
             if (!seq.held) writes[i].emplace(seq.table.append(n));
+            if (!budget && states.size() == 1 && active_ > 1 && seq.offer_first())
+                return {seq.reserve(*writes[i])};
             rows.push_back(seq.row(seq.held ? seq.held->view() : writes[i]->view()));
             rows.back().resume = seq.state.get();
             rows.back().budget_start = start;

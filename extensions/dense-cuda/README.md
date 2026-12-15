@@ -367,6 +367,23 @@ projection threshold of 16. The scheduler may run a waiting speech job
 after each turn. Extra turns can increase first-token latency and reduce
 throughput. This option does not guarantee a time limit.
 
+## Mixing prefill and decode
+
+Set `input.mix_prefill_decode` to `true` on both requests to let a new
+prompt and an ongoing decode share a forward pass. Only full-window
+plans accept this option. It caps each opted-in prompt even when running
+alone, at 128 tokens for BF16 or 320 for NVFP4. A smaller explicit
+`prefill_chunk` still applies. These experimental caps were measured on
+a single RTX 5060 Ti with Qwen3-4B. They trade prompt latency for shorter
+interruptions in the active stream. Different batch shapes can change
+greedy output. Leave the option off for the original execution order.
+
+With another live session, the worker can first report `reserve_pages`
+for a multi-turn prompt. No tokens are cached or emitted by this step.
+The session owns the reservation until commit or cancellation. The host
+uses the existing batch key and work limit. Budgeted steps keep separate
+phase keys and layer continuations retain their resume keys.
+
 ## Timed prefill
 
 Set a positive `step_slice_ms` on the deployment to request cooperative

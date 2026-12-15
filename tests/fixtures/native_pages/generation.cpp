@@ -3,7 +3,7 @@
 using namespace muxrt;
 
 struct Counter : llm::Generation {
-    Counter() : Generation({8, 8, 2, 2, 3, 4}) {}
+    explicit Counter(bool mixed=false) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u}) {}
     using Generation::free_pages;
     bool fail = false;
     unsigned pause_at = 0, expected_resume = 0;
@@ -48,6 +48,43 @@ int main() {
     Json prompt = {{"input_ids",{1,2,3,4,5}}, {"max_new_tokens",4}};
     rejected([&] { model.open("generate", {{"input_ids",{-1}}, {"max_new_tokens",1}}); });
     rejected([&] { model.open("generate", {{"input_ids",{1,2}}, {"max_new_tokens",8}}); });
+    {
+        Counter mixed(true);
+        auto split=prompt;
+        split["mix_prefill_decode"]=true;
+        rejected([&] { model.open("generate", split); });
+        auto bad=split;
+        bad["mix_prefill_decode"]="yes";
+        rejected([&] { mixed.open("generate", bad); });
+        auto decode=mixed.open("generate", {{"input_ids",{1}}, {"max_new_tokens",4},
+                                           {"mix_prefill_decode",true}});
+        auto first=decode->step();
+        assert(first["next_phase"]=="decode" && first["batch_key"]=="mixed");
+        auto incoming=mixed.open("generate",split);
+        auto timed=incoming->step_with_budget(0);
+        assert(timed["phase"]=="prefill" && timed["batch_key"]=="prefill");
+        incoming.reset();
+        incoming=mixed.open("generate",split);
+        auto reserve=incoming->step();
+        assert(reserve["phase"]=="reserve_pages" && reserve["work"]["count"]==2);
+        assert(reserve["telemetry"]["cached_tokens"]==0 && reserve["batch_key"]=="mixed");
+        assert(!reserve.contains("tokens") && mixed.free_pages()==5);
+        incoming.reset();
+        assert(mixed.free_pages()==7);
+        incoming=mixed.open("generate",split);
+        assert(incoming->step()["phase"]=="reserve_pages");
+        auto pair=mixed.step_batch({decode.get(),incoming.get()});
+        assert(std::get<Json>(pair[0])["phase"]=="decode");
+        const auto& pending=std::get<Json>(pair[1]);
+        assert(pending["phase"]=="prefill" && pending["batch_key"]=="mixed");
+        assert(pending["telemetry"]["cached_tokens"]==3 && !pending.contains("tokens"));
+        pair=mixed.step_batch({incoming.get(),decode.get()});
+        assert(std::get<Json>(pair[0])["tokens"]==1);
+        assert(std::get<Json>(pair[1])["phase"]=="decode");
+        assert(decode->step()["output"]["token_ids"]==Json::array({2,3,4,5}));
+        for(int i=0;i<2;++i) incoming->step();
+        assert(incoming->step()["output"]["token_ids"]==Json::array({6,7,0,1}));
+    }
     for (auto cap : Json::array({0, -1, 4, 2.5, false, nullptr, "2", 4294967297ULL})) {
         auto bad = prompt;
         bad["prefill_chunk"] = cap;

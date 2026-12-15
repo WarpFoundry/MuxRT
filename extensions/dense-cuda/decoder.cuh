@@ -101,7 +101,7 @@ public:
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
         : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
-                      2 * scalar_limit + 1}),
+                      2 * scalar_limit + 1, cp.shape.full_window() ? (cp.shape.fp4 ? 320u : 128u) : 0u}),
           s(cp.shape), correct_prefill(correct && !s.full_window()), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.window(), "unsupported deployment profile");
@@ -368,7 +368,11 @@ public:
             const auto* right = rows[1].resume;
             const bool paired = left && right && !left->batch_key.empty() &&
                                 left->batch_key == right->batch_key && left->layers == right->layers;
-            if (((left || right) && !paired) ||
+            // A competing deadline can arrive after compatible offers.
+            // Keep a timed prefill interruptible when its peer is decoding.
+            const bool timed_mixed=rows[0].budget_start &&
+                                   bool(rows[0].pause)!=bool(rows[1].pause);
+            if (timed_mixed || ((left || right) && !paired) ||
                 (!s.full_window() && a+b > scalar_limit && std::min(a,b) <= scalar_limit)) {
                 auto result = forward({rows[0]}, budget);
                 result.push_back(std::move(forward({rows[1]}, budget).front()));

@@ -301,7 +301,7 @@ public:
 #endif
         const bool probe=first && total>=512 && policy==Tail::unknown && b.o.bf16;
         auto changed=reinterpret_cast<unsigned*>(k);
-        auto project=[&](const auto& weight,const auto* input,unsigned rows,unsigned columns,bool test=false) {
+        auto project=[&](const auto& weight,const B* input,unsigned rows,unsigned columns,bool test=false) {
 #ifdef MUXRT_DENSE_NVFP4
             if (weight.fp4.codes)
                 return fp4.product(weight.fp4,input,out,rows,columns,n,reinterpret_cast<unsigned char*>(scratch));
@@ -314,24 +314,23 @@ public:
                 muxrt::cuda::bf16_vector_product<qd><<<rows/2,32>>>(weight.bf16,input,out);
                 return;
             }
-            if constexpr (std::is_same_v<decltype(input),const B*>) {
-                gemm.product(weight.bf16,input,out,rows,columns,n);
-                if (test) {
-                    // Query storage is dead after attention and fits the largest probe.
-                    auto reduced=reinterpret_cast<B*>(q);
-                    gemm.product(weight.bf16,input,reduced,rows,columns,width);
-                    compare_projection<<<width*rows/256,256>>>(out,reduced,changed);
-                }
-            } else {
-                split<false,false><<<n*columns/256,256>>>(input,scratch,n*columns,n*columns);
-                gemm.product(weight.bf16,scratch,out,rows,columns,n);
+            gemm.product(weight.bf16,input,out,rows,columns,n);
+            if (test) {
+                // Query storage is dead after attention and fits the largest probe.
+                auto reduced=reinterpret_cast<B*>(q);
+                gemm.product(weight.bf16,input,reduced,rows,columns,width);
+                compare_projection<<<width*rows/256,256>>>(out,reduced,changed);
             }
         };
         // Each prefill layer leaves its residual in x and prepares the next
         // normalized input in scratch. A resumed turn owns only x, so it
         // must regenerate that input even in the middle of a prompt.
-        const bool span=n>=16;
         auto norm=reinterpret_cast<B*>(normalized);
+
+        // A short prompt still has causal dependencies between tokens.
+        // Only one token per independent session is a decode step.
+        const bool decode=n==width;
+        const bool span=!decode;
         if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
         else if (initialize || !span) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
         project(b.q,norm,qd+2*kd,h);
@@ -340,7 +339,6 @@ public:
         auto rotary=span ? rotate<true> : rotate<false>;
         rotary<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,theta,
                                          pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
-        const bool decode=n==1 || (n==2 && boundary);
         if (decode) {
             // Projection scratch is idle between rotary embedding and output packing.
             constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);
@@ -357,26 +355,16 @@ public:
                       reinterpret_cast<B*>(q)+last*qd,static_cast<B*>(b.keys),
                       static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+i*qd,1,32,8));
             }
-        } else if (span) {
+        } else {
             check(muxrt::cuda::bf16_span_prefill(positions,pages,reinterpret_cast<B*>(q),static_cast<B*>(b.keys),
                   static_cast<B*>(b.values),reinterpret_cast<B*>(attention),n,32,8,nullptr,boundary));
-        } else {
-            // Projections use all rows. Attention sees only contiguous rows
-            // of one session and indexes its own page table.
-            auto attend=[&](unsigned start,unsigned count) {
-                check(muxrt::cuda::bf16_turn(positions+start,pages,q+start*qd,k+start*kd,v+start*kd,
-                      static_cast<B*>(b.keys),static_cast<B*>(b.values),attention+start*qd,count,32,8,true));
-            };
-            if (boundary) attend(0,boundary);
-            attend(boundary,n-boundary);
         }
         if (probe) check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
         if (compact) {
             select_ends<<<dim3(h/256,width),256>>>(x,q,boundary,total);
             n=width;
         }
-        if (span || decode) project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
-        else project(b.o,attention,h,qd);
+        project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
         post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
         project(b.gate,norm,2*inner,h,probe);
 #ifdef MUXRT_DENSE_NVFP4

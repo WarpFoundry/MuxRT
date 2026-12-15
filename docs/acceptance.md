@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## BF16 register tiles and external sensitivity calibration
+
+The [rc24 comparison](../replays/evidence/agent-mix/bf16-tile/README.md)
+on RTX 5060 Ti improved original BF16 Qwen3-4B prompt throughput by
+51.10% over rc22 while preserving all 16 continuations. All 112 kernel
+cases matched bitwise. The release still trails vLLM on prefill.
+The [sensitivity-selected artifact](../replays/evidence/agent-mix/sensitivity/README.md)
+preserved five BF16 projections for 48.73 MiB above fitted W8. A separate
+FP16 worker led vLLM by about 3.6% on both internal phase rates. Both
+scored 154 on the second plain panel against the original BF16 count of
+155. The selection reduced median calibration divergence while increasing
+its mean. rc24 reproduced all 1,536 rc23 mixed first-token predictions.
+
 ## Selective BF16 projections in compressed W8 checkpoints
 
 The [rc23 CUDA plugin and replay](../replays/evidence/agent-mix/bfprobe/README.md)

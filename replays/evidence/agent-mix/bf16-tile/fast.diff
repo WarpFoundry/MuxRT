@@ -1,0 +1,23 @@
+--- a/extensions/dense-cuda/checkpoint.hpp
++++ b/extensions/dense-cuda/checkpoint.hpp
+@@ -65 +65 @@
+-        return w8 && hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
++        return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -61 +61 @@
+-    Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
++    Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=false)
+@@ -168 +168 @@
+-        if (s.w8 && contiguous && &b==&layers.back() && n>32) {
++        if (contiguous && &b==&layers.back() && n>32) {
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -133,2 +133,2 @@
+-        dim3 grid(group.channels()/64, (count+63)/64);
+-        const unsigned padded = (group.first.codes ? (count+31)/32*32 : grid.y*64)*in;
++        dim3 grid(group.channels()/64, (count+31)/32);
++        const unsigned padded = (group.first.codes ? (count+31)/32*32 : grid.y*32)*in;
+@@ -145 +145 @@
+-            prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
++            prefill<true><<<dim3(grid.y,grid.x),128>>>(group,scratch,in,count,residual);

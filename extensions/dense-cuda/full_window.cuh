@@ -218,6 +218,7 @@ class Plan {
     enum class Tail : unsigned char { unknown, full, compact };
     Tail reductions[Shape::sessions][Shape::context*Shape::sessions+1]={};
     const float2* rotary=nullptr;
+    unsigned cached_rows=16;
     muxrt::cuda::Bf16Gemm gemm;
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Gemm fp4;
@@ -229,6 +230,9 @@ public:
         coefficients<<<Shape::context,64>>>(theta,table);
         check(cudaGetLastError());
         rotary=table;
+        // cuBLAS can reduce partial sums in BF16 at widths 17-20.
+        // The widened cached kernel always combines them in FP32.
+        if (full_reduction) cached_rows=32;
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
             int device,major;
@@ -399,11 +403,13 @@ public:
                 auto gate_product=n==1 ? muxrt::cuda::bf16_pair::vector_product<h,2*inner>
                                        : muxrt::cuda::bf16_pair::product<h,2*inner>;
                 gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
-            } else if (b.pair_gate && !compact && n<=16) {
+            } else if (b.pair_gate && !compact && n<=cached_rows) {
                 // Larger cuBLAS shapes can change reduction order. Keep
                 // terminal probes and their compact replays on the same GEMM.
                 auto short_gate=n<=8 ? muxrt::cuda::bf16_pair::span_product<h,2*inner,1>
-                                     : muxrt::cuda::bf16_pair::span_product<h,2*inner,2>;
+                                     : n<=16 ? muxrt::cuda::bf16_pair::span_product<h,2*inner,2>
+                                     : n<=24 ? muxrt::cuda::bf16_pair::span_product<h,2*inner,3>
+                                             : muxrt::cuda::bf16_pair::span_product<h,2*inner,4>;
                 short_gate<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out,n);
             } else project(b.gate,norm,2*inner,h,probe);
         }

@@ -517,16 +517,19 @@ and reduces columns at distances 8, 4, 2, 1. For two independent rows
 it uses BF16 tensor core instructions.
 
 A causal prefill with 2 to 16 total input rows also reads the cache
-on layers that have it. Each warp decodes one 16 by 16 weight tile and
-applies it to one or two groups of eight activation rows. Stores skip
+on layers that have it. With `"bf16_reduction": "full"`, this extends
+through 32 total rows. Each warp decodes one 16 by 16 weight tile and
+applies it to up to four groups of eight activation rows. Stores skip
 unused rows. The original span attention still enforces dependencies
 within each request. A single request of length two and two independent
 one-token requests therefore keep distinct attention paths.
 
 On SM120 the gate/up projection matched cuBLAS for each tested width
-from 2 through 16. At 17 rows the observed reduction differed. Larger
-prefills, compact terminal replays and layers without a cache keep the
-existing GEMM. The optimization needs no additional allocation.
+from 2 through 16. At 17 through 20 rows the default cuBLAS reduction
+differed. The 17 through 32 row extension matched full-reduction cuBLAS
+on the tested Qwen3-4B weights. Larger prefills, compact terminal replays
+and layers without a cache keep the existing GEMM. The optimization
+needs no additional allocation.
 
 For a separate local profile, build from the repository root with the
 CUDA toolkit and cuBLAS headers available. Select the profile only for

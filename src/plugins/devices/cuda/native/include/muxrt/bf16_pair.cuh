@@ -76,11 +76,11 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
     }
 }
 
-// A warp shares one decoded weight tile across one or two MMA groups.
+// A warp shares one decoded weight tile across up to four MMA groups.
 // Inactive columns repeat the last input and never store a result.
 template<unsigned K,unsigned Rows,int Blocks>
 __global__ void span_product(const unsigned* packed,const B* original,const B* x,B* y,unsigned n) {
-    static_assert(K%16==0 && Rows%64==0 && (Blocks==1 || Blocks==2));
+    static_assert(K%16==0 && Rows%64==0 && (Blocks>=1 && Blocks<=4));
     constexpr int Unroll=8/Blocks;
     unsigned lane=threadIdx.x%32,c=lane%4,g=lane/4;
     unsigned warp=(blockIdx.x*blockDim.x+threadIdx.x)/32;

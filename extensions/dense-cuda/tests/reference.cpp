@@ -1,4 +1,4 @@
-// Slow, test-only FP64 oracle. Read checked BF16 tensors on the CPU. No
+// Slow, test-only FP64 oracle. Read checked dense tensors on the CPU. No
 // shared attention, page mapping, sampler, CUDA kernels or inference engine.
 #include "../checkpoint.hpp"
 #include <algorithm>
@@ -41,6 +41,22 @@ struct Weights {
         return v;
     }
     Vec matmul(const std::string& name, const Vec& x) const {
+        const auto& t = cp.get(name);
+        if (t.dtype == "I8") {
+            const auto& scale = cp.row_scale(name);
+            auto codes = reinterpret_cast<const signed char*>(data.at(t.file)+t.offset);
+            Vec y(t.bytes/x.size());
+            #pragma omp parallel for
+            for (size_t r = 0; r < y.size(); ++r) {
+                float factor;
+                std::memcpy(&factor,data.at(scale.file)+scale.offset+r*sizeof(float),sizeof(float));
+                double sum = 0;
+                #pragma omp simd reduction(+:sum)
+                for (size_t i=0; i<x.size(); ++i) sum += codes[r*x.size()+i]*x[i];
+                y[r] = sum * factor;
+            }
+            return y;
+        }
         auto a = at(name);
         Vec y(cp.get(name).bytes/(2*x.size()));
         #pragma omp parallel for

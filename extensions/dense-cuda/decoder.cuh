@@ -9,8 +9,20 @@
 
 namespace dense {
 using namespace muxrt;
+struct LinearWeight {
+    Matrix bf16;
+    const signed char* codes = nullptr;
+    const float* scales = nullptr;
+    Projection to(float* output, unsigned channels) const {
+        return {bf16,output,channels,codes,scales};
+    }
+};
+
 struct Block {
-    Matrix input, post, q, k, v, o, q_norm, k_norm, gate, up, down;
+    Matrix input, post;
+    LinearWeight q, k, v, o;
+    Matrix q_norm, k_norm;
+    LinearWeight gate, up, down;
     float *keys, *values;
 };
 
@@ -56,6 +68,20 @@ public:
             uploads.add(tensor,dst,tensor.shape.size()==2 && packed(tensor.shape[1].template get<unsigned>()));
             return dst;
         };
+        auto projection = [&](const std::string& name) -> LinearWeight {
+            if constexpr (std::is_same_v<Weights,Checkpoint>) {
+                if (s.w8) {
+                    const auto& tensor = cp.get(name);
+                    const auto& scale = cp.row_scale(name);
+                    auto* codes = static_cast<signed char*>(pool.take(tensor.bytes,name));
+                    auto* scales = static_cast<float*>(pool.take(scale.bytes,name+"_scale"));
+                    uploads.add(tensor,codes,packed(tensor.shape[1].template get<unsigned>()));
+                    uploads.add(scale,scales,false);
+                    return {nullptr,codes,scales};
+                }
+            }
+            return {load(name)};
+        };
         auto buffer = [&](size_t n) {
             return static_cast<float*>(pool.take(n*sizeof(float), "decoder buffer"));
         };
@@ -66,9 +92,9 @@ public:
             auto p = "model.layers." + std::to_string(i) + ".";
             auto a = p + "self_attn.";
             layers.push_back({load(p+"input_layernorm"), load(p+"post_attention_layernorm"),
-                load(a+"q_proj"), load(a+"k_proj"), load(a+"v_proj"), load(a+"o_proj"),
+                projection(a+"q_proj"), projection(a+"k_proj"), projection(a+"v_proj"), projection(a+"o_proj"),
                 s.qk_norm ? load(a+"q_norm") : nullptr, s.qk_norm ? load(a+"k_norm") : nullptr,
-                load(p+"mlp.gate_proj"), load(p+"mlp.up_proj"), load(p+"mlp.down_proj"),
+                projection(p+"mlp.gate_proj"), projection(p+"mlp.up_proj"), projection(p+"mlp.down_proj"),
                 buffer(s.cache_elements()), buffer(s.cache_elements())});
         }
         uploads.finish();
@@ -89,7 +115,7 @@ public:
     }
 
     Json load_report() const override {
-        return {{"layers", s.layers}, {"page_tokens", s.page}, {"weights", "BF16"}};
+        return {{"layers", s.layers}, {"page_tokens", s.page}, {"weights", s.w8 ? "dense-w8-row-v1" : "BF16"}};
     }
 
     // Optional model-side conditioning. Hook launches may be captured by
@@ -103,16 +129,16 @@ public:
     void block(const Block& b, unsigned n) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
         rms<<<n,256>>>(x, b.input, normalized, h, s.eps);
-        linear({{b.q,q,qd},{b.k,k,kd},{b.v,v,kd}}, normalized, h, n, false, scratch, correct_prefill);
+        linear({b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)}, normalized, h, n, false, scratch, correct_prefill);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
                      n, s.heads, s.kv, nullptr));
-        linear(b.o, attention, x, qd, h, n, true, scratch, correct_prefill);
+        linear({b.o.to(x,h),{},{}}, attention, qd, n, true, scratch, correct_prefill);
         rms<<<n,256>>>(x, b.post, normalized, h, s.eps);
-        linear({{b.gate,gate,s.inner},{b.up,up,s.inner},{}}, normalized, h, n, false, scratch, correct_prefill);
+        linear({b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}}, normalized, h, n, false, scratch, correct_prefill);
         swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
-        linear(b.down, gate, x, s.inner, h, n, true, scratch, correct_prefill);
+        linear({b.down.to(x,h),{},{}}, gate, s.inner, n, true, scratch, correct_prefill);
         check(cudaGetLastError());
     }
 

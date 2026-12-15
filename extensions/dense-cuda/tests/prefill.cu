@@ -59,6 +59,35 @@ int main() {
                     if (k[t*64+d] != y[t*out+d] || v[t*64+d] != y[t*out+64+d])
                         throw std::runtime_error("grouped projection mismatch");
         }
+        auto codes = managed<signed char>(in*out);
+        auto scales = managed<float>(out);
+        for (unsigned i=0; i<in*out; ++i)
+            codes[i] = int((i*13+i/in*23)%256)-128;
+        for (unsigned r=0; r<out; ++r) scales[r] = (r+1)/16384.f;
+        if (packed(in)) pack<<<in*out/256,256>>>(codes);
+        check(cudaDeviceSynchronize());
+        for (unsigned n : {1u,2u,13u,16u,17u,65u,256u}) {
+            std::fill(y,y+out*count,-0.25f);
+            std::fill(k,k+64*count,-0.25f);
+            std::fill(v,v+64*count,-0.25f);
+            linear({{nullptr,y,out,codes,scales},{nullptr,k,64,codes,scales},
+                    {nullptr,v,64,codes+64*in,scales+64}},x,in,n,true,scratch);
+            check(cudaDeviceSynchronize());
+            for (unsigned i=0; i<out*count; ++i) {
+                unsigned r=i%out, t=i/out;
+                double want = -0.25;
+                if (t<n) {
+                    for (unsigned j=0; j<in; ++j) {
+                        int code = int(((r*in+j)*13+r*23)%256)-128;
+                        want += double(x[t*in+j])*code*scales[r];
+                    }
+                }
+                float part = (r<64 ? k : v)[t*64+r%64];
+                if (!(fabs(y[i]-want)<0.003) || part!=y[i])
+                    throw std::runtime_error("incorrect W8 projection");
+            }
+        }
+        check(cudaFree(codes)); check(cudaFree(scales));
         check(cudaFree(k)); check(cudaFree(v));
         check(cudaFree(scratch));
         check(cudaFree(x)); check(cudaFree(y)); check(cudaFree(w));

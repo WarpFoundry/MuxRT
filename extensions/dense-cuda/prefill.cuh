@@ -15,6 +15,8 @@ struct Projection {
     const B* weight = nullptr;
     float* output = nullptr;
     unsigned channels = 0;
+    const signed char* codes = nullptr;
+    const float* scales = nullptr;
 };
 struct Projections {
     Projection first, second, third;
@@ -44,7 +46,7 @@ __global__ void split(const float* x, B* dest, unsigned size, unsigned padded) {
     if constexpr (Correct) dest[padded+j] = __float2bfloat16(v-__bfloat162float(high));
 }
 
-template<bool Correct>
+template<bool Correct, bool W8=false>
 __global__ void prefill(Projections group, const B* x,
                         unsigned in, unsigned count, bool residual) {
     using namespace nvcuda;
@@ -76,7 +78,14 @@ __global__ void prefill(Projections group, const B* x,
                 const auto a = x + (row+r)*in + k+d;
                 __pipeline_memcpy_async(&next.high[r][d], a, 16);
                 if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d], a+padded, 16);
-                __pipeline_memcpy_async(&next.weight[r][d], w+size_t(col+r)*in+k+d, 16);
+                const auto offset = size_t(col+r)*in+k+d;
+                if constexpr (W8) {
+                    signed char codes[8];
+                    memcpy(codes,projection.codes+offset,8);
+                    #pragma unroll
+                    for (unsigned i=0; i<8; ++i)
+                        next.weight[r][d+i] = __int2bfloat16_rn(int(codes[i]));
+                } else __pipeline_memcpy_async(&next.weight[r][d], w+offset, 16);
             }
         }
         __pipeline_commit();
@@ -114,6 +123,7 @@ __global__ void prefill(Projections group, const B* x,
             if (t<count) {
                 float& dest = y[t*out+col+n+j*16+l%16];
                 float v = tile[warp][l/16][l%16];
+                if constexpr (W8) v *= projection.scales[col+n+j*16+l%16];
                 dest = residual ? dest+v : v;
             }
         }

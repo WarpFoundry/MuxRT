@@ -30,7 +30,7 @@ inline unsigned dimension(const Json& value, unsigned max = 65536) {
 struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
-    bool qk_norm, tied;
+    bool qk_norm, tied, w8;
     static constexpr unsigned context = 1024, sessions = 2, chunk = 256, page = 16;
     unsigned q_size() const { return heads * dim; }
     unsigned kv_size() const { return kv * dim; }
@@ -57,10 +57,14 @@ struct Shape {
           kv(dimension(config.at("num_key_value_heads"), heads)),
           dim(config.contains("head_dim") ? dimension(config.at("head_dim"), 128) : hidden / heads),
           eps(config.at("rms_norm_eps")), theta(config.at("rope_theta")),
-          qk_norm(plugin.at("qk_norm")), tied(config.at("tie_word_embeddings")) {
+          qk_norm(plugin.at("qk_norm")), tied(config.at("tie_word_embeddings")),
+          w8(config.contains("quantization_config")) {
+        require(!w8 || (plugin.at("model_type") == "qwen3" &&
+                config.at("quantization_config") == Json{{"quant_method","dense-w8-row-v1"}}),
+                "unsupported dense quantization layout");
         require(config.at("architectures") == Json::array({plugin.at("architecture")}) &&
                 config.at("model_type") == plugin.at("model_type"), "incompatible architecture");
-        require(config.at("hidden_act") == "silu" && !config.contains("quantization_config") &&
+        require(config.at("hidden_act") == "silu" &&
                 !config.value("attention_bias", false) && !config.value("mlp_bias", false) &&
                 !config.value("rope_interleaved", false) && !config.value("use_sliding_window", false) &&
                 (!config.contains("rope_scaling") || config.at("rope_scaling").is_null()) &&
@@ -68,7 +72,7 @@ struct Shape {
                 (dim == 64 || dim == 128) && heads % kv == 0 &&
                 (config.contains("head_dim") || hidden % heads == 0) &&
                 eps > 0 && std::isfinite(eps) && theta > 0 && std::isfinite(theta),
-                "unsupported decoder configuration (requires dense BF16, standard RoPE, head size 64 or 128)");
+                "unsupported decoder configuration (requires standard RoPE, head size 64 or 128)");
     }
 };
 
@@ -76,6 +80,7 @@ struct Tensor {
     fs::path file;
     size_t offset, bytes;
     Json shape;
+    std::string dtype = "BF16";
 };
 
 class Checkpoint {
@@ -95,14 +100,16 @@ class Checkpoint {
             require(index.is_null() || index.at(key) == file.filename().string(), "wrong shard for " + key);
             const auto& range = entry.at("data_offsets");
             const auto& shape = entry.at("shape");
-            require(entry.at("dtype") == "BF16" && range.is_array() && range.size() == 2 &&
+            const std::string dtype = entry.at("dtype");
+            require((dtype == "BF16" || (this->shape.w8 && (dtype == "I8" || dtype == "F32"))) &&
+                    range.is_array() && range.size() == 2 &&
                     range[0].is_number_unsigned() && range[1].is_number_unsigned() &&
-                    shape.is_array() && (shape.size() == 1 || shape.size() == 2), "expected BF16 tensor " + key);
-            size_t start = range[0], end = range[1], size = 2;
+                    shape.is_array() && (shape.size() == 1 || shape.size() == 2), "invalid dense tensor " + key);
+            size_t start = range[0], end = range[1], size = dtype == "I8" ? 1 : dtype == "F32" ? 4 : 2;
             for (const auto& d : shape) size *= dimension(d, 524288);
             require(end <= bytes - header - 8 && end > start && end - start == size &&
                     spans.emplace(start, end).second, "invalid tensor range " + key);
-            require(tensors.emplace(key, Tensor{file, 8 + header + start, size, shape}).second,
+            require(tensors.emplace(key, Tensor{file, 8 + header + start, size, shape, dtype}).second,
                     "duplicate tensor " + key);
         }
         size_t cursor = 0;
@@ -144,27 +151,37 @@ public:
         get("model.embed_tokens", {s.vocab, s.hidden});
         get("model.norm", {s.hidden});
         if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
+        auto projection = [&](const std::string& name, Json dims) {
+            if (!s.w8) { get(name,dims); return; }
+            const auto& t = get(name);
+            const auto& scale = row_scale(name);
+            require(t.dtype == "I8" && t.shape == dims && scale.dtype == "F32" &&
+                    scale.shape == Json::array({dims.at(0),1}), "invalid W8 projection " + name);
+        };
         for (unsigned i = 0; i < s.layers; ++i) {
             auto p = "model.layers." + std::to_string(i) + ".";
             get(p+"input_layernorm", {s.hidden});
             get(p+"post_attention_layernorm", {s.hidden});
-            for (auto name : {"k_proj","v_proj"}) get(p+"self_attn."+name, {s.kv_size(), s.hidden});
-            get(p+"self_attn.q_proj", {s.q_size(), s.hidden});
-            get(p+"self_attn.o_proj", {s.hidden, s.q_size()});
+            for (auto name : {"k_proj","v_proj"}) projection(p+"self_attn."+name, {s.kv_size(), s.hidden});
+            projection(p+"self_attn.q_proj", {s.q_size(), s.hidden});
+            projection(p+"self_attn.o_proj", {s.hidden, s.q_size()});
             if (s.qk_norm) {
                 get(p+"self_attn.q_norm", {s.dim});
                 get(p+"self_attn.k_norm", {s.dim});
             }
-            get(p+"mlp.up_proj", {s.inner,s.hidden});
-            get(p+"mlp.gate_proj", {s.inner,s.hidden});
-            get(p+"mlp.down_proj", {s.hidden,s.inner});
+            projection(p+"mlp.up_proj", {s.inner,s.hidden});
+            projection(p+"mlp.gate_proj", {s.inner,s.hidden});
+            projection(p+"mlp.down_proj", {s.hidden,s.inner});
         }
-        require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm),
+        require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm + 7*s.w8),
                 "unsupported extra tensors");
+    }
+    const Tensor& row_scale(const std::string& name) const {
+        return tensors.at(name+".weight_scale");
     }
     const Tensor& get(const std::string& name, Json expected = nullptr) const {
         auto it = tensors.find(name + ".weight");
-        require(it != tensors.end() && (expected.is_null() || it->second.shape == expected),
+        require(it != tensors.end() && (expected.is_null() || (it->second.dtype == "BF16" && it->second.shape == expected)),
                 "missing or incompatible tensor " + name);
         return it->second;
     }

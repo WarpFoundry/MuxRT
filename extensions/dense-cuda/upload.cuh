@@ -2,6 +2,7 @@
 #include "checkpoint.hpp"
 #include "ops.cuh"
 #include <atomic>
+#include <cstring>
 #include <future>
 #include <memory>
 #include <tuple>
@@ -14,7 +15,7 @@ class Uploads {
         fs::path file;
         size_t offset, bytes;
         char* dst;
-        bool reorder;
+        bool reorder, scale, byte_codes;
         size_t row, pitch;
     };
     static constexpr size_t chunk = 4 << 20;
@@ -24,6 +25,13 @@ class Uploads {
         input.seekg(part.offset);
         if (!input.read(buffer, part.bytes))
             throw std::runtime_error("short tensor read in " + part.file.string());
+        if (part.scale) {
+            for (size_t i=0; i<part.bytes; i+=sizeof(float)) {
+                float v;
+                std::memcpy(&v,buffer+i,sizeof(v));
+                require(v>0 && std::isfinite(v), "invalid W8 row scale");
+            }
+        }
         if (part.row == part.pitch) {
             check(cudaMemcpy(part.dst, buffer, part.bytes, cudaMemcpyHostToDevice));
         } else {
@@ -33,12 +41,12 @@ class Uploads {
     }
 
 public:
-    void add(const Tensor& t, Weight* dst, bool reorder, size_t row=1, size_t pitch=1) {
+    void add(const Tensor& t, void* dst, bool reorder, size_t row=1, size_t pitch=1) {
         require(row && row <= chunk && pitch >= row && t.bytes % row == 0, "invalid upload stride");
         const auto block = chunk / row * row;
         for (size_t i=0; i<t.bytes; i+=block)
             copies.push_back({t.file,t.offset+i,std::min(block,t.bytes-i),
-                              reinterpret_cast<char*>(dst)+i/row*pitch,reorder,row,pitch});
+                              reinterpret_cast<char*>(dst)+i/row*pitch,reorder,t.dtype=="F32",t.dtype=="I8",row,pitch});
     }
 
     void finish() {
@@ -82,8 +90,9 @@ public:
         for (const auto& part:copies) {
             if (!part.reorder) continue;
             auto bytes=part.bytes/part.row*part.pitch;
-            require(bytes%512==0,"incomplete packed tile");
-            pack<<<bytes/512,256>>>(reinterpret_cast<Weight*>(part.dst));
+            require(bytes%(part.byte_codes ? 256 : 512)==0,"incomplete packed tile");
+            if (part.byte_codes) pack<<<bytes/256,256>>>(reinterpret_cast<signed char*>(part.dst));
+            else pack<<<bytes/512,256>>>(reinterpret_cast<Weight*>(part.dst));
             check(cudaGetLastError());
         }
         check(cudaStreamSynchronize(cudaStreamPerThread));

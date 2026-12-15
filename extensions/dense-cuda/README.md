@@ -58,7 +58,7 @@ state transitions. Other task types continue to use the general package ABI.
 The Qwen3 profile normalizes queries and keys. The plain profile is for
 SmolLM2-Instruct's Llama layout and chat format. Do not infer compatibility
 with all Llama checkpoints from an architecture name. The loader requires
-BF16 rank-one and rank-two tensors, bias-free projections, standard split-half
+rank-one and rank-two tensors, bias-free projections, standard split-half
 RoPE and SiLU. It checks offsets and exact required parameter shapes before
 loading weights. Dense and Omni reserve destinations on the worker thread,
 then dispatch file ranges in offset order to at most four readers. Each
@@ -77,6 +77,36 @@ buffers, projection scratch, sampling and page metadata. A tied output head
 uses the embedding allocation even when serialized twice. The CUDA adapter
 adds allowances for context, driver, pool rounding and alignment. The
 CPU reservation describes the worker, excluding the client and disk cache.
+
+### Qwen3 weight layout
+
+The default checkpoint uses BF16 throughout. For an externally prepared
+Qwen3 weight-only INT8 checkpoint set this exact field in `config.json`.
+
+```json
+{"quantization_config":{"quant_method":"dense-w8-row-v1"}}
+```
+
+Every layer must provide all seven projections (`q_proj`, `k_proj`,
+`v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj`) in SafeTensors.
+For each projection `P` of shape [out, in], store row-major signed I8
+`P.weight` and F32 `P.weight_scale` of shape [out, 1]. Each effective
+weight is its code times the corresponding positive finite row scale.
+The zero point is zero. All other tensors including the readout remain
+BF16. The inspector checks names, shapes, ranges and dtypes. The loader
+checks the numeric scale values while reading the data. Existing import,
+prepare and run commands apply unchanged.
+
+The worker keeps codes and scales in the fixed GPU pool. Decode reads
+eight signed bytes per lane for 256-column aligned inputs. Prefill
+converts each staged tile to BF16 in shared memory. Both paths apply the
+scale to the FP32 dot product before residual addition. The model package
+owner supplies the checkpoint and validates its quality. This layout is
+specific to the Qwen3 profile.
+
+Run `python3 extensions/dense-cuda/tests/w8_layout.py "$ARCHIVE"` for
+header tests and `extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`
+for the CPU FP64 comparison with a real checkpoint.
 
 ### Execution paths
 

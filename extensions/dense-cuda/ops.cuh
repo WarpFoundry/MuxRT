@@ -1,6 +1,7 @@
-// Generic BF16 weight / FP32 activation operators. No BLAS runtime required.
+// BF16 and row-scaled INT8 weight / FP32 activation operators. No BLAS runtime required.
 #pragma once
 #include <cuda_bf16.h>
+#include <type_traits>
 #include "prefill.cuh"
 #include <muxrt/paged_attention.cuh>
 
@@ -21,8 +22,9 @@ __device__ float sum_warp(float x) {
 // consumed by lane l is still column 32*k+l, preserving the FP32 reduction.
 __host__ __device__ constexpr bool packed(unsigned columns) { return columns % 256 == 0; }
 
-__global__ void pack(Weight* data) {
-    __shared__ Weight tile[256];
+template<class T>
+__global__ void pack(T* data) {
+    __shared__ T tile[256];
     const unsigned i = threadIdx.x;
     data += size_t(blockIdx.x)*256;
     tile[i] = data[i];
@@ -40,23 +42,26 @@ __global__ void embed(Matrix table, const int* tokens, float* x, unsigned hidden
 }
 
 // A warp loads one output row for all input tokens in this tile.
-template<unsigned Width, bool Packed>
+template<unsigned Width, bool Packed, bool W8>
 __global__ void project(Projections group, const float* __restrict__ x, unsigned in, bool residual) {
     unsigned row = blockIdx.x*4 + threadIdx.y;
     if (row >= group.channels()) return;
-    auto [w, y, out] = group.locate(row);
+    auto [w, y, out, codes, scales] = group.locate(row);
     float sums[Width] = {};
-    w += size_t(row)*in;
+    if constexpr (!W8) w += size_t(row)*in;
     if constexpr (Packed) {
-        const auto* words = reinterpret_cast<const uint4*>(w);
+        using Word = std::conditional_t<W8,uint2,uint4>;
+        using Value = std::conditional_t<W8,signed char,Weight>;
+        const auto* words = W8 ? reinterpret_cast<const Word*>(codes+size_t(row)*in)
+                               : reinterpret_cast<const Word*>(w);
         #pragma unroll 2
         for (unsigned i = 0; i < in; i += 256) {
-            const uint4 word = words[i/8 + threadIdx.x];
-            Weight weights[8];
+            const Word word = words[i/8 + threadIdx.x];
+            Value weights[8];
             memcpy(weights, &word, sizeof(word));
             #pragma unroll
             for (unsigned k = 0; k < 8; ++k) {
-                const float a = __bfloat162float(weights[k]);
+                const float a = float(weights[k]);
                 #pragma unroll
                 for (unsigned t = 0; t < Width; ++t)
                     sums[t] += a * x[t*in+i+k*32+threadIdx.x];
@@ -65,14 +70,15 @@ __global__ void project(Projections group, const float* __restrict__ x, unsigned
     } else {
         #pragma unroll 8
         for (unsigned i = threadIdx.x; i < in; i += 32) {
-            const float a = __bfloat162float(w[i]);
+            const float a = W8 ? float(codes[size_t(row)*in+i]) : __bfloat162float(w[i]);
             #pragma unroll
             for (unsigned t = 0; t < Width; ++t) sums[t] += a * x[t*in+i];
         }
     }
     #pragma unroll
     for (unsigned t = 0; t < Width; ++t) {
-        const float sum = sum_warp(sums[t]);
+        float sum = sum_warp(sums[t]);
+        if constexpr (W8) sum *= scales[row];
         if (!threadIdx.x) {
             auto& dest = y[t*out+row];
             dest = residual ? sum + dest : sum;
@@ -80,17 +86,17 @@ __global__ void project(Projections group, const float* __restrict__ x, unsigned
     }
 }
 
-template<bool Packed>
+template<bool Packed, bool W8=false>
 inline void tiles(Projections group, const float* x, unsigned in,
                   unsigned count, bool residual) {
     const unsigned blocks = (group.channels()+3)/4;
     while (count) {
         const unsigned width = count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
         switch (width) {
-        case 8: project<8,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
-        case 4: project<4,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
-        case 2: project<2,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
-        case 1: project<1,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 8: project<8,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 4: project<4,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 2: project<2,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 1: project<1,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
         }
         count -= width;
         x += width*in;
@@ -108,7 +114,12 @@ inline void linear(Projections group, const float* x, unsigned in,
     if (scratch && count > scalar_limit && in%32 == 0 && alignment%64 == 0) {
         dim3 grid(group.channels()/64, (count+63)/64);
         const unsigned padded = grid.y*64*in;
-        if (correct) {
+        if (group.first.codes) {
+            // Signed bytes are exact in BF16.
+            if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+            else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+            prefill<true,true><<<grid,128>>>(group,scratch,in,count,residual);
+        } else if (correct) {
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
@@ -119,7 +130,9 @@ inline void linear(Projections group, const float* x, unsigned in,
         }
         return;
     }
-    if (packed(in)) tiles<true>(group,x,in,count,residual);
+    if (group.first.codes && packed(in)) tiles<true,true>(group,x,in,count,residual);
+    else if (group.first.codes) tiles<false,true>(group,x,in,count,residual);
+    else if (packed(in)) tiles<true>(group,x,in,count,residual);
     else tiles<false>(group,x,in,count,residual);
 }
 

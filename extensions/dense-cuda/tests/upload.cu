@@ -42,6 +42,18 @@ int main(int argc, char** argv) try {
         failed=std::string(e.what()).find("short tensor read")!=std::string::npos;
     }
     require(failed,"accepted truncated tensor");
+    Tensor scale{argv[1],0,sizeof(float),{1,1},"F32"};
+    for (float value : {0.f,-1.f,INFINITY,NAN}) {
+        std::ofstream(argv[1],std::ios::binary).write(reinterpret_cast<char*>(&value),sizeof(value));
+        Uploads invalid;
+        invalid.add(scale,device,false);
+        bool rejected=false;
+        try { invalid.finish(); }
+        catch(const std::runtime_error& e) {
+            rejected=std::string(e.what())=="invalid W8 row scale";
+        }
+        require(rejected,"accepted invalid row scale");
+    }
     check(cudaFree(device));
     fs::remove(argv[1]);
     std::cout<<"upload checks passed\n";

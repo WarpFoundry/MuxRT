@@ -7,7 +7,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import sleep
 
-from staggered_panel import identity, inputs, schedule, schedule_digest
+from staggered_panel import reduction_receipt, identity, inputs, schedule, schedule_digest
 
 
 def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False,
@@ -35,6 +35,7 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                       device=sha256(device.encode()).hexdigest(), tokenizer=tokenizer,
                       layout=plan["options"]["muxrt_resident_layout"], resident=plan["resident_mib"][device],
                       slice_ms=catalog.get("step_slice_ms"), prompts=prompts, trials=[])
+        result.update(reduction_receipt(target, plan))
         if staggered or solo:
             if quality:
                 del result["prompts"]

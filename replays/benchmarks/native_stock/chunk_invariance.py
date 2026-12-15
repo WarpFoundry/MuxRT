@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from tokenizers import Tokenizer
 
-from staggered_panel import identity, quality_rows
+from staggered_panel import reduction_receipt, identity, quality_rows
 
 
 def tasks(model):
@@ -57,6 +57,9 @@ def run(binary, model, folder, *, selection=None, env=None):
     stops = [tok.token_to_id(t) for t in ("<|im_end|>", "<|endoftext|>")]
     result = dict(identity(model), worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                   trials=[])
+    catalog = json.loads(subprocess.check_output([binary, "resolve", target/"deploy.json"]))
+    plan, = catalog["plans"]
+    result.update(reduction_receipt(target, plan))
     with subprocess.Popen([binary, "run", target/"deploy.json"], text=True, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         for task in (tasks(model) if selection is None else selection):

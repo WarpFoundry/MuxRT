@@ -61,3 +61,11 @@ def identity(model):
         ["nvidia-smi", "--query-gpu=uuid,name,driver_version", "--format=csv,noheader"],
         text=True).strip().splitlines()
     return dict(files=files, gpu=[gpu_fingerprint(device)])
+
+
+def reduction_receipt(target, plan):
+    descriptor = (target/"package/plugin.json").read_bytes()
+    policy = json.loads(descriptor).get("bf16_reduction")
+    if plan["options"].get("bf16_reduction") != policy:
+        raise ValueError("plan and plugin reduction policies differ")
+    return dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())

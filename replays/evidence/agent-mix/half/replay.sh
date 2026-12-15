@@ -52,3 +52,37 @@ for arm in both proj kv fit external original; do
         gzip -n "$arm-$style.json"
     done
 done
+
+fast=$work/both/bin/muxrt
+python3 "$T/phase_bench.py" native "$fast" "$FIT" fit-phase.json
+python3 "$T/phase_bench.py" vllm "$VLLM" "$FIT" external-phase.json --vllm-dtype float16
+for arm in external-a fit-a fit-b external-b; do
+    if [[ $arm == external-* ]]; then
+        command=(vllm "$VLLM" --vllm-dtype float16)
+    else
+        command=(native "$fast")
+    fi
+    python3 "$T/channel_bench.py" "${command[@]}" "$FIT" panel.json "$arm.json" --paired --repeats 2
+done
+gzip -n {fit,external}-{a,b,phase}.json
+
+if [[ -n ${DATA:-} ]]; then
+    : "${BIN22:?absolute rc22 executable}"
+    for style in plain prefix; do
+        opts=()
+        if [[ $style == plain ]]; then opts=(--plain); fi
+        python3 "$T/channel_panel.py" "$DATA" "$W8" extensions/dense-cuda/qk-norm/plugin.json \
+             --exclude "$Z/channel/labels.json.gz" "${opts[@]}" > "held-$style.json"
+    done
+    for arm in fit external bf16; do
+        case $arm in
+            fit) command=(native "$fast" "$FIT") ;;
+            external) command=(vllm "$VLLM" "$FIT" --vllm-dtype float16) ;;
+            bf16) command=(native "$BIN22" "$BF16") ;;
+        esac
+        for style in plain prefix; do
+            python3 "$T/channel_bench.py" "${command[@]}" "held-$style.json" "held-$arm-$style.json" --repeats 0
+            gzip -n "held-$arm-$style.json"
+        done
+    done
+fi

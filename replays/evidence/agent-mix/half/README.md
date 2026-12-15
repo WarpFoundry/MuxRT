@@ -86,3 +86,43 @@ workers and write the raw results in the current directory. CUDA 13 and
 the native plugin build prerequisites are required. To verify the archived
 results without the weights, run
 `python3 replays/benchmarks/native_stock/check_half.py replays/evidence/agent-mix/half`.
+
+## Phase and client timing on the fitted artifact
+
+One active request, two 1,024-token KV slots and no prefix reuse.
+The 16 prompts have 58–207 input tokens each and 64 greedy outputs.
+Each phase trial counts input tokens up to the first output, including
+sampling. It counts 63 subsequent token intervals for decode. Native
+timestamps are relative to service acceptance while external timestamps
+use engine submission and per-token events. The three-trial medians
+are useful for phase attribution but have different boundaries.
+
+| Direct | First ms | Prompt tokens/s | Decode tokens/s | Wall output tokens/s |
+| --- | ---: | ---: | ---: | ---: |
+| Fitted native | 32.10 | 4,457 | 88.41 | 85.80 |
+| Same files, vLLM | 34.13 | 4,191 | 85.14 | 82.65 |
+
+The [paired client protocol](../fused-input/README.md) times the same
+JSON request and response boundaries. Each engine starts twice in
+vLLM, native, native, vLLM order with two passes per process. The
+one-token and 64-token requests alternate by prompt and pass. Their
+difference estimates decode cost and includes host overhead.
+
+| Four-pass median | First ms | Prompt tokens/s | Estimated decode tokens/s | Wall output tokens/s |
+| --- | ---: | ---: | ---: | ---: |
+| Fitted native | 32.69 | 4,376 | 88.33 | 85.80 |
+| Same files, vLLM | 34.05 | 4,202 | 85.13 | 82.67 |
+| Throughput gain | | 4.15% | 3.76% | 3.78% |
+
+The [per-input medians](rates.json) show faster decode on all 16 inputs
+in both protocols. First-token latency was worse at 192 tokens in both
+protocols and at 58 tokens for the paired client. These are aggregate
+gains on one card under a single-request workload. No multi-user or
+mixed-workload speedup is implied. The checker compares each engine
+with its own earlier continuations because FP16 execution can yield
+different token IDs across engines.
+
+Run `python3 replays/benchmarks/native_stock/check_half_rates.py replays/evidence/agent-mix/half`
+for the CPU audit. It requires strict gains on both rates to report
+a faster comparison. Internal precision differences and the independent
+quality test remain separate checks.

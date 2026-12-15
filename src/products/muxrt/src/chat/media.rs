@@ -119,9 +119,7 @@ impl Decoder {
             } => {
                 ensure!(
                     data.len() <= (max_samples * 2) as usize,
-                    "audio exceeds {} samples at {} Hz",
-                    max_samples,
-                    rate
+                    "audio exceeds {max_samples} samples at {rate} Hz"
                 );
                 let unit = quantum as usize * 2;
                 data.resize(data.len().div_ceil(unit) * unit, 0);

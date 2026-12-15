@@ -1,6 +1,7 @@
 """Open-loop four-model replay against a prewarmed MuxRT deployment."""
 import argparse
 import base64
+from contextlib import ExitStack
 import gzip
 from hashlib import sha256
 import json
@@ -91,9 +92,9 @@ def run_panel(distribution, events, cases, validate, replies):
     for due, role, n in events:
         task, payload, expected = cases[role][n % len(cases[role])]
         key = f"{distribution}-{role}-{n}"
-        priority = PRIORITY[role] if distribution in ("priority", "sliced") else 0
-        if role == "image" and distribution == "sliced":
-            payload = dict(payload, cooperative=True)
+        priority = PRIORITY[role] if distribution in ("priority", "sliced", "grouped") else 0
+        if role == "image" and distribution in ("sliced", "grouped"):
+            payload = dict(payload, cooperative=True, slice_ms=50 if distribution == "grouped" else 0)
         line = json.dumps(dict(id=key, model=MODELS[role], task=task, input=payload,
                                priority=priority, trace=True)).encode()+b"\n"
         schedule.append((due, key, line))
@@ -103,7 +104,7 @@ def run_panel(distribution, events, cases, validate, replies):
         sleep(max(0, start+due/1000-perf_counter()))
         sent = (perf_counter()-start)*1000
         pending[key] += (sent,)
-        replies.send(line)
+        replies.send(pending[key][0], line)
     rows = []
     while pending:
         end, raw = replies.queue.get(timeout=120)
@@ -118,10 +119,22 @@ def run_panel(distribution, events, cases, validate, replies):
         trace = reply["trace"]
         if role == "image":
             phases = [s["phase"] for s in trace]
-            sliced = distribution == "sliced"
-            if (phases.count("denoise") != 20 or phases.count("unet_block") != 400*sliced
-                    or phases.count("vae_block") != 13*sliced or phases[-1] != "decode_image"):
-                raise ValueError("wrong image boundaries")
+            def blocks(name, size):
+                count = 0
+                while phases and phases[0] == name:
+                    phases.pop(0)
+                    count += 1
+                if distribution == "grouped":
+                    return 1 <= count <= size
+                return count == (size if distribution == "sliced" else 0)
+
+            if not phases or phases.pop(0) != "condition":
+                raise ValueError("missing image conditioning")
+            for _ in range(20):
+                if not blocks("unet_block", 20) or not phases or phases.pop(0) != "denoise":
+                    raise ValueError("wrong image update boundaries")
+            if not blocks("vae_block", 13) or phases != ["decode_image"]:
+                raise ValueError("wrong image decoder boundaries")
         finish = (end-start)*1000
         rows.append(dict(id=key, role=role, due_ms=due, sent_ms=sent, finish_ms=finish,
                          latency_ms=finish-due, result=result,
@@ -137,19 +150,41 @@ def run_panel(distribution, events, cases, validate, replies):
 
 
 class Replies:
-    def __init__(self, worker):
+    def __init__(self, workers):
         self.queue = Queue()
-        self.worker = worker
+        self.workers = workers
+        for worker in set(workers.values()):
+            Thread(target=self.read, args=(worker,), daemon=True).start()
 
-        def read():
-            for raw in worker.stdout:
-                self.queue.put((perf_counter(), raw))
-            self.queue.put((perf_counter(), None))
-        Thread(target=read, daemon=True).start()
+    def read(self, worker):
+        for raw in worker.stdout:
+            self.queue.put((perf_counter(), raw))
+        self.queue.put((perf_counter(), None))
 
-    def send(self, line):
-        self.worker.stdin.write(line)
-        self.worker.stdin.flush()
+    def send(self, role, line):
+        stream = self.workers[role].stdin
+        stream.write(line)
+        stream.flush()
+
+
+def services(stack, binary, deploy, independent):
+    def start(path):
+        return stack.enter_context(subprocess.Popen(
+            [binary, "run", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            start_new_session=True))
+
+    if not independent:
+        return dict.fromkeys(MODELS, start(deploy))
+    # Each controller sees just one plan. Keep the deployment root identical
+    # so both arms use the same installed packages and artifact cache.
+    models = json.loads(deploy.read_text())["models"]
+    workers = {}
+    for role, name in MODELS.items():
+        entry, = [m for m in models if m["path"] == name+"/package"]
+        path = deploy.with_name(f"only-{role}.json")
+        path.write_text(json.dumps(dict(models=[entry])))
+        workers[role] = start(path)
+    return workers
 
 
 def main():
@@ -159,7 +194,9 @@ def main():
     p.add_argument("--reuse", action="store_true")
     p.add_argument("--cycles", type=int, default=1)
     p.add_argument("--stress", action="store_true")
-    p.add_argument("--modes", nargs="+", choices=["equal", "priority", "sliced"], default=["equal", "priority"])
+    p.add_argument("--independent", action="store_true",
+                   help="use a separate native controller per model")
+    p.add_argument("--modes", nargs="+", choices=["equal", "priority", "sliced", "grouped"], default=["equal", "priority"])
     args = p.parse_args()
     if args.cycles < 1:
         p.error("expected positive cycles")
@@ -169,14 +206,21 @@ def main():
     report = dict(cycles=args.cycles, stress=args.stress, priority=PRIORITY, panels=[],
                   workers={name: sha256((args.directory/name/"package/worker").read_bytes()).hexdigest()
                            for name in MODELS.values()})
-    with subprocess.Popen([args.binary, "run", deploy], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          start_new_session=True) as worker:
-        replies = Replies(worker)
+    report["independent"] = args.independent
+    report["binary_sha256"] = sha256(args.binary.read_bytes()).hexdigest()
+    with ExitStack() as stack:
+        services_by_role = services(stack, args.binary, deploy, args.independent)
+        workers = set(services_by_role.values())
+        replies = Replies(services_by_role)
         stop = Event()
-        peaks = []
+        peaks, errors = [], []
         def sample():
             while not stop.is_set():
-                peaks.append(monitor.sample(worker.pid))
+                try:
+                    peaks.append(sum(monitor.sample(w.pid) for w in workers))
+                except Exception as exc:
+                    errors.append(exc)
+                    return
                 stop.wait(.02)
         watcher = Thread(target=sample)
         watcher.start()
@@ -187,19 +231,27 @@ def main():
                 row = run_panel(mode, sorted(arrivals(args.cycles, args.stress)), cases, validate, replies)
                 report["panels"].append(row)
                 print(mode, row["seconds"], row["stats"], flush=True)
+                if errors:
+                    raise errors[0]
                 report["peak_mib"] = max(peaks)/2**20
                 args.output.write_text(json.dumps(report)+"\n")
         finally:
             stop.set()
             watcher.join()
-            worker.stdin.close()
-            if worker.poll() is None:
+            for worker in workers:
+                worker.stdin.close()
+            for worker in workers:
                 try:
                     worker.wait(timeout=10)
                 except subprocess.TimeoutExpired:
                     worker.kill()
-        if worker.returncode:
+                    worker.wait()
+        if errors:
+            raise errors[0]
+        if any(w.returncode for w in workers):
             raise RuntimeError("service failed")
+        if not report["peak_mib"]:
+            raise RuntimeError("missing peak memory observations")
 
 
 if __name__ == "__main__":

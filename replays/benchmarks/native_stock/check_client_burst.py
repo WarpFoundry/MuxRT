@@ -237,9 +237,21 @@ def verify_order(windows):
         raise ValueError("comparison pairs overlap or reuse measurements")
 
 
+def correct_answers(tokenizer, output, lookups, sequence_profile):
+    correct = set()
+    for tokens, task in zip(output, lookups, strict=True):
+        text = tokenizer.decode(tokens, skip_special_tokens=False)
+        answer = text.split("<|im_end|>")[0].split("<|endoftext|>")[0].strip()
+        if sequence_profile:
+            answer = answer.replace(", ", ",")
+        if answer == task["answer"]:
+            correct.add(task["id"])
+    return correct
+
+
 def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
             isolate_first=False, engine_target=False, sglang=False, completion_slack_pct=None, check_order=False,
-            single_profile=False):
+            single_profile=False, observations=None):
     if single_profile and completion_slack_pct is None:
         raise ValueError("--single-profile requires --completion-slack-pct")
     if check_order and not isolate_first:
@@ -319,14 +331,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
                 print(tag, engine, "TTFT mean/p95 ms",
                       round(sum(arrivals)/len(arrivals)/1e6, 2), round(p95/1e6, 2))
             if lookup_only or sequence_profile:
-                correct = set()
-                for tokens, task in zip(output, lookups, strict=True):
-                    text = tokenizer.decode(tokens, skip_special_tokens=False)
-                    answer = text.split("<|im_end|>")[0].split("<|endoftext|>")[0].strip()
-                    if sequence_profile:
-                        answer = answer.replace(", ", ",")
-                    if answer == task["answer"]:
-                        correct.add(task["id"])
+                correct = correct_answers(tokenizer, output, lookups, sequence_profile)
                 scores = [len(correct)]
             else:
                 grades, _ = score(tokenizer, *tasks, zip(output[::2], output[1::2], strict=True))
@@ -353,6 +358,16 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
         print("gain %", [round(v, 2) for v in gains],
               "paired 95% intervals", [(round(a, 2), round(b, 2)) for a, b in bounds],
               "lost", sorted(required-correct), "gained", sorted(correct-required))
+        if observations is not None:
+            if not (engine_target and check_order and sequence_profile):
+                raise ValueError("release observations require timed sequence comparisons")
+            observations.append(dict(order=tag, windows=windows[-1], gains=gains,
+                                     peaks=peaks, correct=[len(required),len(correct)],
+                                     lost=sorted(required-correct), gained=sorted(correct-required),
+                                     visible_differences=visible, native_tokens=sequences[1],
+                                     worker=configs["muxrt"]["worker"], layout=configs["muxrt"]["layout"],
+                                     schedule=expected["schedule"], device=expected["gpu"],
+                                     version=configs["muxrt"]["version"]))
         passed &= required <= correct and min(gains[:2]) > 0
         if engine_target:
             if len(stock) >= 2:

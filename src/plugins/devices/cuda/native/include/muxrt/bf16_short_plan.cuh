@@ -58,7 +58,7 @@ public:
         const auto key=bind_projection_sites(shapes,sites,gemm,provenance);
         if (key.empty()) return false;
         owner=&gemm;
-        timings.attach(choices,root,"bf16-short-v3/"+key);
+        timings.attach(choices,root,"bf16-short-v4/"+key);
         return timings.restored();
     }
 

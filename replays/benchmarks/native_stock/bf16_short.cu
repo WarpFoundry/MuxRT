@@ -187,6 +187,21 @@ void verify_restart() {
     puts("BF16 restart preserved exact outputs and isolated site order and workspace");
 }
 
+void verify_tail_policy() {
+    using namespace muxrt::cuda;
+    static_assert(!short_bf16_fine_tail(4096,256,1024));
+    static_assert(!short_bf16_fine_tail(1024,257,1024));
+    static_assert(!short_bf16_fine_tail(1024,257,4096));
+    for (int edge=256;edge<512;edge+=64) {
+        for (int i=1;i<=64;++i) {
+            const int n=edge+i;
+            assert(short_bf16_fine_tail(4096,n,1024)==(i<=32));
+            const int start=8*short_timing_bucket(n)+1;
+            assert(short_bf16_fine_tail(4096,n,1024)==short_bf16_fine_tail(4096,start,1024));
+        }
+    }
+}
+
 void verify_alternates() {
     using namespace muxrt::cuda;
     constexpr unsigned m=1024,k=1024,max_rows=320;
@@ -236,6 +251,7 @@ void verify_alternates() {
 }
 
 int main() {
+    verify_tail_policy();
     verify_alternates();
     verify_restart();
     verify_plan();

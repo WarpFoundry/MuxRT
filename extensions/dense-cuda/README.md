@@ -268,9 +268,12 @@ K > 2M and N up to 128 the candidate is 64 × 32 × 32. Other products
 through 256 tokens use 64 × 64 × 32. For K ≤ 2M the plan also tries
 32 × 128 × 32 in the first 32 rows after the 64, 128 and 192 row
 boundaries. That alternate uses four warps covering 32 tokens each
-and three pipeline stages. Above 256 through 512 it tries both the
-two-warp, four-stage 32 × 128 × 32
-and 64 × 64 × 32 tiles. The separate panel plan retains its own
+and three pipeline stages. Above 256 through 512 the plan tries
+64 × 64 × 32 and one 32 × 128 × 32 variant. When M > K and the last
+64-token group contains 1–32 live rows, the latter uses the same
+four-warp, three-stage variant. Other shapes use two warps and four
+stages. The direct plan uses timing key `bf16-short-v4` to prevent
+reuse of measurements made with the previous variant. The separate panel plan retains its own
 eligibility rules. Lack of slots or comparison space falls back to cuBLAS.
 
 A cached cuBLAS winner can skip the probe on another length in the

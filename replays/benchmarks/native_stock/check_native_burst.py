@@ -1,20 +1,23 @@
 """Compare two BF16 workers on an identical live layout in ABBA order."""
 from argparse import ArgumentParser
+import json
 from pathlib import Path
 
 from check_client_burst import (check_budget, measure_stream, measurement_window,
                                 read, relative_gains, verify, verify_order)
 from staggered_panel import burst_panel, identity, schedule_digest, sequence_groups
+from vllm_runtime import bf16_kv_bytes
 
 
 def check(root, model, profile, budget, seed, width):
     panel = burst_panel(sequence_groups(model, profile, seed)[0], width)
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(panel))
+    kv_bytes = bf16_kv_bytes(json.loads((model / "config.json").read_text()), 4)
     configs, windows, costs, peaks = [], [], [], []
     reference = None
     for name in "abcd":
         run = read(root, name)
-        verify(run, expected, "muxrt", "bf16")
+        verify(run, expected, "muxrt", "bf16", kv_bytes)
         peaks.append(run["gpu_memory"]["peak_bytes"])
         if not check_budget(run, budget):
             raise ValueError("memory budget exceeded")

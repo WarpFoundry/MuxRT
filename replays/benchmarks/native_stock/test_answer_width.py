@@ -27,3 +27,6 @@ class AnswerWidth(unittest.TestCase):
         self.assertEqual(bf16_kv_bytes(gqa, 2), 288 << 20)
         self.assertEqual(bf16_kv_bytes(mha, 2), 384 << 20)
         self.assertEqual(bf16_kv_bytes(mha, 4), 768 << 20)
+        routed = dict(hidden_size=1024, num_attention_heads=16, num_key_value_heads=8,
+                      num_hidden_layers=28, head_dim=128)
+        self.assertEqual(bf16_kv_bytes(routed, 4), 448 << 20)

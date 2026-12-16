@@ -22,6 +22,13 @@ use std::{
 struct Job {
     task: String,
     input: Value,
+    #[serde(default, deserialize_with = "expected_output")]
+    expected_output: Option<Value>,
+}
+
+// An explicitly supplied JSON null is itself an expectation.
+fn expected_output<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(de).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -153,12 +160,19 @@ fn measure_batch(
         }
         rows.sort_by_key(|r| r["id"].as_str().and_then(|s| s.parse::<usize>().ok()));
         let mut outputs = Vec::new();
-        for (request, row) in batch.iter().zip(&rows) {
+        for (index, (request, row)) in batch.iter().zip(&rows).enumerate() {
             ensure!(
                 row["id"] == request["id"] && row.get("ok").is_some(),
                 "calibration request failed: {}",
                 row["error"]
             );
+            if let Some(expected) = &jobs[index].expected_output {
+                ensure!(
+                    expected == &row["ok"],
+                    "calibration output differs from expected_output for request {}",
+                    request["id"]
+                );
+            }
             outputs.push(row["ok"].clone());
         }
         if let Some(expected) = reference.as_ref() {
@@ -398,6 +412,45 @@ mod tests {
             json!({"count":1,"jobs":[job],"unknown":true}),
         ] {
             assert!(parse(json!({"batches":[batch,invalid]})).is_err());
+        }
+    }
+
+    #[test]
+    fn external_outputs_check_the_first_pass_and_stay_in_the_host() {
+        let work: Batch = serde_json::from_value(json!({
+            "count":1, "jobs":[
+                {"task":"test","input":[1],"expected_output":{"ids":[7]}},
+                {"task":"test","input":[2],"expected_output":null},
+                {"task":"test","input":[3]}
+            ]
+        }))
+        .unwrap();
+        for (first, second, valid) in [
+            (json!({"ids":[8]}), Value::Null, false),
+            (json!({"ids":[7]}), json!(0), false),
+            (json!({"ids":[7]}), Value::Null, true),
+        ] {
+            let mut replies = (0..18).map(|i| {
+                let id = i / 3 * 3 + 2 - i % 3;
+                let output = [&first, &second, &Value::Bool(true)][id % 3];
+                Ok(json!({"id":id.to_string(),"ok":output,
+                    "request_accepted_us":0,"trace":[{"finish_us":10}]})
+                .to_string())
+            });
+            let mut input = Vec::new();
+            let mut reference = None;
+            let result =
+                measure_batch("m", &work, &mut reference, &mut 0, &mut input, &mut replies);
+            assert!(!String::from_utf8(input)
+                .unwrap()
+                .contains("expected_output"));
+            if valid {
+                let timing = serde_json::to_value(result.unwrap()).unwrap();
+                assert!(timing.get("expected_output").is_none());
+            } else {
+                assert!(result.unwrap_err().to_string().contains("expected_output"));
+                assert!(reference.is_none());
+            }
         }
     }
 

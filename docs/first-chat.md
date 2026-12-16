@@ -270,6 +270,20 @@ bin/muxrt tune ./local-4b/deploy.json batch.json
 bin/muxrt resolve ./local-4b/deploy.json
 ```
 
+To check a trusted answer during calibration, add `expected_output` to
+the job alongside `task` and `input`. Supply the complete JSON value
+inside the service's final `ok` field. For instance, a one-token reference
+may look like `{"token_ids":[32]}`. Use the expected token for your actual
+prompt and checkpoint. Omit the field for jobs without an external reference.
+An explicit `null` expects a JSON null.
+
+The host checks the warmup and each timed pass before saving any layout
+timings. A mismatch aborts the run and preserves the previous timing record.
+References stay in the calibration client and are omitted from worker
+requests and timing records. Rerun calibration after changing references.
+This check applies only to the supplied jobs. Cross-layout equality checks
+still apply to all jobs.
+
 To represent different input lengths, output lengths or concurrency levels,
 pass a JSON object in the same file instead. Use positive integer counts
 for the expected number of batches over a common period across models.

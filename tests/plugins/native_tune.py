@@ -66,6 +66,12 @@ def check(binary, deployment):
         failed = subprocess.run([binary, "tune", deployment, batch], env=env, capture_output=True)
         assert failed.returncode and b"nonempty batch" in failed.stderr
         assert json.loads(record.read_text()) == report
+        # A stable base output can still violate an external reference.
+        bad = dict(job([1, 2, 3, 4], 1), expected_output={"token_ids": [-1]})
+        batch.write_text(json.dumps([bad]))
+        failed = subprocess.run([binary, "tune", deployment, batch], env=env, capture_output=True)
+        assert failed.returncode and b"differs from expected_output" in failed.stderr
+        assert json.loads(record.read_text()) == report
         record.write_text("{")
         assert resolve()["muxrt_resident_layout"] == cold["muxrt_resident_layout"]
 

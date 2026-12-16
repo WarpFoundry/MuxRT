@@ -223,6 +223,33 @@ alone. Check the resolved memory plan before starting the worker.
 The settings apply only to this directory. Import again into a new
 directory to change them. The installed plugin checks supported limits.
 
+## Optional layout calibration
+
+For a single native model with optional resident layouts, supply one
+representative deterministic batch within the imported session limit.
+The deployment directory must be writable for a temporary catalog.
+
+```sh
+printf '%s\n' '[{"task":"generate","input":{"input_ids":[1,2,3,4],"max_new_tokens":16}},{"task":"generate","input":{"input_ids":[1,2,3,5],"max_new_tokens":16}}]' > batch.json
+bin/muxrt tune ./local-4b/deploy.json batch.json
+bin/muxrt resolve ./local-4b/deploy.json
+```
+
+Each fitting layout runs in a fresh service for one warmup and five
+measured passes. A changed output or failed run aborts the update.
+The latest successful batch replaces the timing record for that plan
+and device under `layout-timings` in the local cache. The record contains
+a key, layout IDs, batch width and timings. Repeat after workload changes.
+
+On the next deployment resolution, a measured upgrade must beat every
+cheaper measured layout on median batch completion time. The usual
+capacity rules still apply, including for unmeasured higher tiers.
+Inspect `plans[0].options.muxrt_resolution.layout_timing` for the
+selected sample. A null layout means the base configuration.
+The first-output interval ends when every request has produced output.
+The remaining interval ends at batch completion. Both come from the
+median pass and can overlap different requests' execution phases.
+
 ## Use the scheduler
 
 ```sh

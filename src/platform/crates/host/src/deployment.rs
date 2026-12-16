@@ -13,6 +13,8 @@ pub(crate) use devices::{
 mod index;
 mod local;
 mod residency;
+#[cfg(feature = "scheduler")]
+pub(crate) use residency::tune;
 mod selection;
 mod worker_launch;
 
@@ -242,8 +244,13 @@ fn native_packages(input: &Value, root: &Path) -> Result<Option<BTreeMap<PathBuf
 
 /// Paths inside the returned catalog are relative to the input file's directory.
 pub fn load_catalog(path: &Path) -> Result<Catalog> {
+    catalog(path, true)
+}
+
+fn catalog(path: &Path, finalize: bool) -> Result<Catalog> {
     let input: Value = serde_json::from_reader(fs::File::open(path)?)?;
     if input.get("plans").is_some() || input.get("models").is_none() {
+        ensure!(finalize, "layout tuning requires a native deployment");
         return Ok(serde_json::from_value(input)?);
     }
     let root = path
@@ -255,9 +262,12 @@ pub fn load_catalog(path: &Path) -> Result<Catalog> {
         let (inventory, extension) = devices::discover()?;
         let mut catalog =
             serde_json::from_value(resolve(input, inventory, &root, &extension, &packages)?)?;
-        residency::resolve(&mut catalog)?;
+        if finalize {
+            residency::resolve(&mut catalog, &root)?;
+        }
         return Ok(catalog);
     }
+    ensure!(finalize, "layout tuning requires a native deployment");
     let tool = bridge::tool("catalog.py")?;
     let mut command = if env::var_os("MUXRT_CATALOG_TOOL").is_some() {
         Command::new(tool)

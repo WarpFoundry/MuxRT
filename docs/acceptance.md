@@ -1,5 +1,37 @@
 # 需求、实现与提交对照
 
+## Optional resident layout calibration
+
+Run the [packaged GPU check](../tests/plugins/native_tune.py) with two
+single-model Qwen3-4B deployments on an otherwise idle GPU.
+
+```sh
+python3 tests/plugins/native_tune.py bin/muxrt bf16/deploy.json nvfp4/deploy.json
+```
+
+The host owns the timing record and uses it during deployment resolution.
+The worker owns the equivalent layout implementations. Live admission
+continues to check each launch. A separate resolver process verifies the
+selected sample. An invalid batch preserves the previous record and a
+truncated record restores the capacity policy.
+
+The initial RTX 5060 Ti run measured warm batch completion in ms.
+Each layout produced identical responses to the base for all six passes
+within that precision and batch. Columns give the base followed by each
+upgrade in order of increasing resident cost.
+
+| Precision | Requests × input → output per request | Base | First | Second | Third |
+| --- | --- | ---: | ---: | ---: | ---: |
+| BF16 | 2 × 4 → 16 | 328.538 | 316.769 | 300.577 | — |
+| BF16 | 1 × 960 → 1 | 151.737 | 152.189 | 152.007 | — |
+| NVFP4 | 2 × 4 → 16 | 133.491 | 129.874 | 127.072 | 123.711 |
+| NVFP4 | 1 × 960 → 1 | 38.568 | 38.373 | 38.492 | 38.538 |
+
+The capacity policy already chose the fastest layout on both short
+batches. Long-input spreads below 1% can reflect timing noise. This
+check covers selection and repeatability only. Cross-engine performance
+and task accuracy require separate evaluation.
+
 ## Mixed dispatch timing
 
 The scheduler now distinguishes the next phase and validated work per row

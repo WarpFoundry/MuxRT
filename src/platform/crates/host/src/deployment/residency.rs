@@ -4,6 +4,12 @@ use anyhow::{ensure, Result};
 use contracts::{Catalog, Memory};
 use serde::Deserialize;
 use serde_json::json;
+use std::path::Path;
+#[cfg(feature = "scheduler")]
+mod calibration;
+mod timings;
+#[cfg(feature = "scheduler")]
+pub(crate) use calibration::tune;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,10 +22,15 @@ struct Layout {
 const OFFERS: &str = "muxrt_resident_layouts";
 const SELECTED: &str = "muxrt_resident_layout";
 
-pub(super) fn resolve(cat: &mut Catalog) -> Result<()> {
+pub(super) fn resolve(cat: &mut Catalog, root: &Path) -> Result<()> {
     if !cat.plans.iter().any(|p| p.options.get(OFFERS).is_some()) {
         return Ok(());
     }
+    let limits = limits(cat)?;
+    select_with_cache(cat, limits, Some(&crate::settings::cache_dir(root)))
+}
+
+fn limits(cat: &Catalog) -> Result<Memory> {
     let mut domains = Memory::new();
     for plan in &cat.plans {
         if plan.options.get(OFFERS).is_some() {
@@ -46,10 +57,15 @@ pub(super) fn resolve(cat: &mut Catalog) -> Result<()> {
             limits.insert(pool, usable.min(budget.saturating_sub(held)));
         }
     }
-    select(cat, limits)
+    Ok(limits)
 }
 
-fn select(cat: &mut Catalog, mut limits: Memory) -> Result<()> {
+#[cfg(test)]
+fn select(cat: &mut Catalog, limits: Memory) -> Result<()> {
+    select_with_cache(cat, limits, None)
+}
+
+fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>) -> Result<()> {
     // Preserve every deployed model's full base peak, including lazy instances.
     for plan in &cat.plans {
         for (domain, peak) in plan.fixed_peak() {
@@ -59,42 +75,18 @@ fn select(cat: &mut Catalog, mut limits: Memory) -> Result<()> {
         }
     }
     let mut candidates = Vec::new();
-    for (index, plan) in cat.plans.iter().enumerate() {
-        let Some(raw) = plan.options.get(OFFERS) else {
+    let mut applied = Vec::new();
+    for index in 0..cat.plans.len() {
+        let Some((pool, mut choices)) = offers(cat, index)? else {
             continue;
         };
-        ensure!(
-            plan.options.get(SELECTED).is_none(),
-            "layout already selected"
-        );
-        let choices: Vec<Layout> = serde_json::from_value(raw.clone())?;
-        let mut ids = std::collections::BTreeSet::new();
-        let mut previous = 0;
-        for choice in &choices {
-            ensure!(
-                !choice.id.is_empty() && ids.insert(&choice.id) && choice.extra_mib > previous,
-                "resident layouts require unique IDs and increasing positive costs"
-            );
-            previous = choice.extra_mib;
+        if let Some(cache) = cache {
+            if let Some(report) = timings::read(cat, index, cache) {
+                choices.retain(|choice| report.upgrade(&choice.id));
+                applied.push((index, report));
+            }
         }
-        let [queue] = plan.compute.as_slice() else {
-            continue;
-        };
-        let Some(pool) = cat.pool_domain(queue)? else {
-            continue;
-        };
-        if plan.fixed_memory.is_none() || !plan.resident_mib.contains_key(pool) {
-            continue;
-        }
-        let features = cat.features.get(queue);
-        let mut eligible = choices
-            .into_iter()
-            .filter(move |c| {
-                c.requires
-                    .iter()
-                    .all(|f| features.is_some_and(|v| v.contains(f)))
-            })
-            .peekable();
+        let mut eligible = choices.into_iter().peekable();
         if eligible.peek().is_some() {
             candidates.push((index, pool.to_owned(), eligible, 0u64));
         }
@@ -125,12 +117,58 @@ fn select(cat: &mut Catalog, mut limits: Memory) -> Result<()> {
             break;
         }
     }
+    for (index, report) in applied {
+        let options = &mut cat.plans[index].options;
+        if let Some(sample) = report.selected(options[SELECTED].as_str()) {
+            options["muxrt_resolution"]["layout_timing"] = json!(sample);
+        }
+    }
     for plan in &mut cat.plans {
         if let Some(options) = plan.options.as_object_mut() {
             options.remove(OFFERS);
         }
     }
     Ok(())
+}
+
+fn offers(cat: &Catalog, index: usize) -> Result<Option<(&str, Vec<Layout>)>> {
+    let plan = &cat.plans[index];
+    let Some(raw) = plan.options.get(OFFERS) else {
+        return Ok(None);
+    };
+    ensure!(
+        plan.options.get(SELECTED).is_none(),
+        "layout already selected"
+    );
+    let choices: Vec<Layout> = serde_json::from_value(raw.clone())?;
+    let mut ids = std::collections::BTreeSet::new();
+    let mut previous = 0;
+    for choice in &choices {
+        ensure!(
+            !choice.id.is_empty() && ids.insert(&choice.id) && choice.extra_mib > previous,
+            "resident layouts require unique IDs and increasing positive costs"
+        );
+        previous = choice.extra_mib;
+    }
+    let [queue] = plan.compute.as_slice() else {
+        return Ok(None);
+    };
+    let Some(pool) = cat.pool_domain(queue)? else {
+        return Ok(None);
+    };
+    if plan.fixed_memory.is_none() || !plan.resident_mib.contains_key(pool) {
+        return Ok(None);
+    }
+    let features = cat.features.get(queue);
+    let eligible = choices
+        .into_iter()
+        .filter(move |c| {
+            c.requires
+                .iter()
+                .all(|f| features.is_some_and(|v| v.contains(f)))
+        })
+        .collect();
+    Ok(Some((pool, eligible)))
 }
 
 #[cfg(test)]
@@ -199,5 +237,64 @@ mod tests {
         let mut cat = catalog();
         cat.plans[0].options[OFFERS][1]["extra_mib"] = json!(19);
         assert!(select(&mut cat, Memory::new()).is_err());
+    }
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn measured_upgrades_respect_live_capacity_and_identity() {
+        use timings::{Report, Sample};
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path();
+        let sample = |layout: Option<&str>, total_us| Sample {
+            layout: layout.map(str::to_owned),
+            batch_width: 2,
+            first_output_us: 10,
+            remaining_us: total_us - 10,
+            total_us,
+        };
+        let pick = |mut cat: Catalog, limit| {
+            select_with_cache(
+                &mut cat,
+                Memory::from([("pool".into(), limit)]),
+                Some(cache),
+            )
+            .unwrap();
+            cat.plans.remove(0)
+        };
+        assert_eq!(pick(catalog(), 140).options[SELECTED], "full");
+        let saved = Report::save(
+            &catalog(),
+            cache,
+            vec![
+                sample(None, 100),
+                sample(Some("small"), 75),
+                sample(Some("full"), 90),
+            ],
+        )
+        .unwrap();
+        let best = pick(catalog(), 140);
+        assert_eq!(best.options[SELECTED], "small");
+        assert_eq!(
+            best.options["muxrt_resolution"]["layout_timing"]["total_us"],
+            75
+        );
+        assert_eq!(pick(catalog(), 119).fixed_peak()["pool"], 100);
+        let mut changed = catalog();
+        changed.plans[0].options["revision"] = json!(2);
+        assert_eq!(pick(changed, 140).options[SELECTED], "full");
+        let mut changed = catalog();
+        changed.features.get_mut("q").unwrap().push("new".into());
+        assert_eq!(pick(changed, 140).options[SELECTED], "full");
+
+        // A new partial calibration keeps higher unmeasured tiers available.
+        Report::save(
+            &catalog(),
+            cache,
+            vec![sample(None, 80), sample(Some("small"), 80)],
+        )
+        .unwrap();
+        assert_eq!(pick(catalog(), 120).fixed_peak()["pool"], 100);
+        assert_eq!(pick(catalog(), 140).options[SELECTED], "full");
+        std::fs::write(cache.join("layout-timings").join(saved.key), b"{").unwrap();
+        assert_eq!(pick(catalog(), 120).options[SELECTED], "small");
     }
 }

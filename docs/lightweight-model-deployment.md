@@ -22,7 +22,7 @@ A separate experiment loaded local Qwen3.5-0.8B weights with Transformers 5.3.0 
 | Decision | Owner | Current inputs and limits |
 | --- | --- | --- |
 | Choose a target | [Package resolver](../src/platform/crates/host/src/deployment/selection.rs) | Match capabilities, policy and fixed peak for the requested sessions. Rank survivors by declared step time, missing bytes, publisher order and ID. |
-| Spend spare memory | [Resident layout resolver](../src/platform/crates/host/src/deployment/residency.rs) | Protect all base peaks in a pool. Offer upgrades in rounds using device features, live free memory and outstanding grants. Layout IDs are opaque to the host. |
+| Spend spare memory | [Resident layout resolver](../src/platform/crates/host/src/deployment/residency.rs) | Protect all base peaks in a pool. Offer upgrades in rounds using device features, live free memory and outstanding grants. Optional [local calibration](first-chat.md#optional-layout-calibration) filters measured upgrades before allocation. Layout IDs are opaque to the host. |
 | Admit the worker | [Launch coordinator](../src/platform/crates/host/src/launch.rs) | Lock physical domains and recheck budgets and current availability. An earlier successful resolution cannot guarantee admission. |
 | Choose kernel geometry | [CUDA device operators](../src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh) | The grouped attention plan inspects SM count and compiled kernel occupancy at setup. Other kernels and model plugins own their own choices. |
 

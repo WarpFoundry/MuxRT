@@ -45,3 +45,26 @@ external misses and skips no order.
 export PYTHONPATH="$PWD/replays/benchmarks/native_stock:$PWD:${PYTHONPATH:-}"
 python replays/evidence/agent-mix/bf16-matrix/paged-readout/verify.py "$SMALL" "$MOE"
 ```
+
+## Four interleaved inputs
+
+The next worker, `442ef7fd`, stores four normalized rows by channel for
+unpacked BF16 matrices. The old worker in each native crossover is
+`6698d478`. Every sequence matched across the four starts of each panel.
+The [second seed](quad/20261231) exercises another set of inputs.
+The external order pairs repeat seed 20261229 with the same optional
+BF16 scores and 5328 MiB budget. The verifier compares the actual native
+outputs of both BF16 builds across all eight external orders.
+
+| Comparison | Prefill % | Decode % | End to end % |
+|---|---:|---:|---:|
+| Native, 20261229 | −0.23 | 6.70 | 6.30 |
+| Native, 20261231 | 1.35 | 8.02 | 7.51 |
+| vLLM 0.35.0 | 119.56 / 148.31 | 8.16 / 9.51 | 14.76 / 16.08 |
+| SGLang 1.0.0 | 77.07 / 67.84 | 1.15 / 1.77 | 5.98 / 6.02 |
+
+The sampled peaks and answer counts were unchanged. All four new
+external comparisons still missed the decode threshold. The first
+SGLang decode interval includes zero. The observed improvement applies
+to the tested raw layout. The full-window and packed input kernels
+retain their own access patterns.

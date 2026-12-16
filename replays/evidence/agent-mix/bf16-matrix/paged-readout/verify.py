@@ -18,7 +18,9 @@ def audit(plain, encoded):
     for name, model, prompt in (("plain", plain, profile), ("encoded", encoded, profiles / "qk-moe/plugin.json")):
         root = archive / name
         print(name)
-        check(root, model, prompt, budget, seed, 4)
+        ids = check(root, model, prompt, budget, seed, 4)
+        if name == "plain":
+            original = ids
         a, b = (read(root, tag) for tag in "ab")
         if b["paged_logits_dtype"] != "FP32":
             raise ValueError("unexpected native score precision")
@@ -29,24 +31,38 @@ def audit(plain, encoded):
     descriptor = (archive / "descriptor.json").read_bytes()
     if json.loads(descriptor) != dict(json.loads(profile.read_text()), max_sessions=4, paged_logits_dtype="BF16"):
         raise ValueError("unexpected installed options")
+    newer = set()
+    for trial in (seed, 20261231):
+        root = archive / "quad" / str(trial)
+        ids = check(root, plain, profile, budget, trial, 4)
+        if trial == seed and ids != original:
+            raise ValueError("raw row outputs changed between experiments")
+        before, after = (read(root, tag) for tag in "ab")
+        if before["worker"] != worker or before["plugin"] != read(archive / "plain", "b")["plugin"]:
+            raise ValueError("different baseline or installed profile")
+        newer.add(after["worker"])
+    if len(newer) != 1:
+        raise ValueError("four-input worker changed between prompts")
     passed = True
     reference = None
-    for engine in ("vllm", "sglang"):
-        root = archive / engine
-        for tag in ("bf16", "bf16-reverse"):
-            record = read(root, tag + "-muxrt")
-            if record["worker"] != worker or record["plugin"] != sha256(descriptor).hexdigest():
-                raise ValueError("worker or precision profile changed")
-            if engine == "sglang" and read(root, tag + "-sglang")["runtime"].get("tied_head_equal") is not True:
-                raise ValueError("missing tied vocabulary check")
-        results = []
-        passed &= compare(root, plain, "bf16", seed, sequence_profile=profile,
-                          isolate_first=True, engine_target=True, budget=budget,
-                          sglang=engine == "sglang", check_order=True, observations=results)
-        for result in results:
-            if reference is not None and result["native_tokens"] != reference:
-                raise ValueError("native sequences differ across orders or services")
-            reference = result["native_tokens"]
+    for folder, build in ((archive, worker), (archive / "quad", newer.pop())):
+        print("External comparisons for", build)
+        for engine in ("vllm", "sglang"):
+            root = folder / engine
+            for tag in ("bf16", "bf16-reverse"):
+                record = read(root, tag + "-muxrt")
+                if record["worker"] != build or record["plugin"] != sha256(descriptor).hexdigest():
+                    raise ValueError("worker or precision profile changed")
+                if engine == "sglang" and read(root, tag + "-sglang")["runtime"].get("tied_head_equal") is not True:
+                    raise ValueError("missing tied vocabulary check")
+            results = []
+            passed &= compare(root, plain, "bf16", seed, sequence_profile=profile,
+                              isolate_first=True, engine_target=True, budget=budget,
+                              sglang=engine == "sglang", check_order=True, observations=results)
+            for result in results:
+                if reference is not None and result["native_tokens"] != reference:
+                    raise ValueError("native sequences differ across orders or services")
+                reference = result["native_tokens"]
     return passed
 
 

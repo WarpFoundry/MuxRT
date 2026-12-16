@@ -33,6 +33,27 @@ across orders. Including generation past answer termination, 510 and
 511 token positions differed from vLLM. This test establishes answer
 retention for these tasks only.
 
+## NVFP4 results
+
+The same package and vLLM used the same Qwen3-4B-NVFP4 checkpoint
+and the same prompt IDs as the BF16 panel. vLLM used its standard
+compressed-tensors path. The scoring rule and request limits stayed fixed.
+
+| Order | Engine | Prefill tok/s | Decode tok/s | Delivered tok/s | Mean / P95 first token ms | Correct |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Native first | MuxRT | 25897.06 | 456.87 | 389.98 | 78.69 / 105.49 | 13/32 |
+| Native first | vLLM | 23446.84 | 439.54 | 374.09 | 93.47 / 117.92 | 13/32 |
+| vLLM first | MuxRT | 25881.72 | 457.80 | 390.60 | 78.85 / 105.76 | 13/32 |
+| vLLM first | vLLM | 23468.49 | 439.07 | 374.13 | 94.62 / 118.38 | 13/32 |
+
+MuxRT gained 10.45% and 10.28% in prefill and 3.94% and 4.26% in
+decode. Both engines answered the same 13 questions correctly in
+each order. Two wrong answers differed in the first comparison and
+one in the reverse comparison. MuxRT reproduced its own token IDs.
+Both engines scored substantially lower than in BF16. This panel
+cannot resolve the [three earlier misses](../../four/README.md)
+on the asynchronous mixed workload.
+
 ## Reproduction
 
 Follow the linked streaming environment setup. CLI is the installed
@@ -49,6 +70,13 @@ for tag in bf16-muxrt bf16-vllm bf16-reverse-vllm bf16-reverse-muxrt; do
 done
 python "$T/check_client_burst.py" "$out" "$BF" bf16 --lookup-only --stream --seed 9071453
 python "$T/check_client_burst.py" "$e" "$BF" bf16 --lookup-only --stream --seed 9071453
+```
+
+For the NVFP4 replay substitute nvfp4 for bf16 in the tags and checker
+argument and use the NVFP4 directory FP in place of BF.
+
+```sh
+python "$T/check_client_burst.py" "$e" "$FP" nvfp4 --lookup-only --stream --seed 9071453
 ```
 
 ## Terminal-layer experiment

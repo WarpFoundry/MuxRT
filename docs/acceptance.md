@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Four concurrent long lookup requests
+
+The [32-question streaming replay](../replays/evidence/agent-mix/bf16-kernels/long-lookup/README.md)
+on Qwen3-4B and RTX 5060 Ti retained every vLLM success within each
+precision. BF16 gained 4.21–4.72% in prefill and 23.34–23.59% in decode.
+NVFP4 gained 10.28–10.45% and 3.94–4.26% respectively. Both engines
+scored 26/32 in BF16 and 13/32 in NVFP4. The separate asynchronous
+NVFP4 per-question regression remains open.
+
 ## Lossless BF16 decode cache
 
 The [projection cache control](../replays/evidence/agent-mix/bf16-kernels/projection-cache/README.md)

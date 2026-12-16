@@ -30,11 +30,6 @@ struct RoutedWeights {
     }
 };
 
-static __global__ void round_input(const float* src,Weight* dst,unsigned count) {
-    unsigned i=blockIdx.x*256+threadIdx.x;
-    if (i<count) dst[i]=Weight(src[i]);
-}
-
 static __global__ void add_experts(float* residual,Matrix values,unsigned count) {
     unsigned i=blockIdx.x*256+threadIdx.x;
     if (i<count) residual[i]+=float(values[i]);
@@ -62,8 +57,7 @@ public:
              float* residual,float* normalized,Weight* input) const {
         const auto shape=s.expert_shape(rows);
         const unsigned count=rows*s.hidden;
-        rms<<<rows,256>>>(residual,norm,normalized,s.hidden,s.eps);
-        round_input<<<(count+255)/256,256>>>(normalized,input,count);
+        rms<<<rows,256>>>(residual,norm,input,s.hidden,s.eps);
         check(cudaGetLastError());
         const muxrt::cuda::RouterPolicy policy{
             muxrt::cuda::RouterScore::softmax,0,s.normalize_routes,1.f};

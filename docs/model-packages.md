@@ -1138,6 +1138,12 @@ workspace before capture (zero means unsupported). All buffers retain fixed
 addresses through completion on the supplied stream. Routing data may change
 on every replay.
 
+For up to eight tokens and 64 total routes, the direct projections
+interleave output tiles across routes when H/8 and M/8 both fit the CUDA
+grid Y limit of 65535. Adjacent blocks can then reuse cached weights for
+repeated experts. A single slot applies its coefficient in the down projection
+after BF16 rounding. Neither optimization changes the workspace contract.
+
 With at least 16 tokens, at most 256 experts, both widths divisible by 64
 and R = tokens × slots between 4E and 4096 inclusive, the preferred grant
 includes a device tile table. It adds `4 + 36 * (ceil(R / 8) + E)` bytes.

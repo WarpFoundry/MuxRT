@@ -103,3 +103,10 @@ request and 785 for the same request in the stream. In reverse order vLLM
 emitted 16 in the stream. The native worker emitted 785 throughout. Running
 the archive check with this directory must reject the forward pair. No
 retries or score adjustments were made. The strict native score remains 13/32.
+
+The follow-up in `interleaved/rms` compares the interleaved build with
+direct BF16 writes from the FP32 RMS normalization kernel. Removing the
+separate conversion launch preserved all output IDs and the sampled peak.
+Decode changed from 809.84 to 813.19 tokens/s and from 813.58 to 813.20
+tokens/s in reverse order. These measurements show no consistent decode
+gain from the conversion change alone.

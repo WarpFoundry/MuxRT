@@ -184,7 +184,8 @@ inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out
     linear({{w,y,out},{},{}},x,in,count,residual,scratch,correct);
 }
 
-__global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float eps) {
+template<class Output>
+__global__ void rms(const float* x, Matrix weight, Output* y, unsigned n, float eps) {
     x += blockIdx.x * n;
     y += blockIdx.x * n;
     float sum = 0;

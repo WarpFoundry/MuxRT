@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 批内前缀复用后的外部对照
+
+[双顺序测量与失败记录](../replays/evidence/agent-mix/bf16-matrix/alternate/batch-prefix/README.md)覆盖主机 `3493280c`、执行器 `afbc6073`、Qwen3-0.6B 与 SmolLM2-1.7B-Instruct。对 SGLang 和 vLLM 的八次有效对照中，客户端输入吞吐最低提升 39.03%，解码最低提升 17.06%，采样峰值均低于对照，当前题集各方同为 17/32。首次 Qwen3 对照中 vLLM 超出预算，已保留并按相同预算复测。**包含历史题集时仍未通过**，SmolLM2 未保留 SGLang 答对的 add/1。
+
 ## BF16 同批公共前缀与持续争用
 
 执行器提交 `afbc6073`。[两组同卡回放和复测入口](../replays/evidence/agent-mix/shared-placement/sustained/fixed/prefix/README.md)固定主机、调度、权重与校准配置。四路前台提示各有相同的 24 个开头 token，合计 263 行查询压缩至 191 行，每个请求仍拥有独立 KV 页。40、30、24、20 毫秒四种到达间隔的前台 P95 均低于 24 毫秒。20 毫秒间隔下 P95 从 108.657 降至 18.809 毫秒，按时完成从 8/256 提高至 255/256，最长一组 25.085 毫秒。后台全程吞吐从 673.66 提升至 745.72 token/s，采样峰值均为 6396 MiB。

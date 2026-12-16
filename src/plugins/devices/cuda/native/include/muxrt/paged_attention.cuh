@@ -99,7 +99,7 @@ __global__ void grouped(const Position* positions, const uint32_t* pages,
 
 // Each warp accumulates a strided subset of the prefix. Rescale all
 // partial softmaxes to one maximum before merging their weighted sums.
-template<int Dim, bool Single=false, class Cache=float, class Output=float*>
+template<int Dim, bool Independent=false, class Cache=float, class Output=float*>
 __global__ void attend(const Position* positions, const uint32_t* pages, uint32_t width,
                        const float* query, Cache* keys, Cache* values,
                        uint32_t heads, Output output, const float* last_k=nullptr,
@@ -126,11 +126,11 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
         sum = sum * scale + weight;
         peak = top;
     };
-    if constexpr (Single) {
+    if constexpr (Independent) {
         // One query block per KV group appends the new slot. Every block
         // reads the new row directly from the input, so none depends on
         // another block's writes. Older slots are immutable during a turn.
-        const size_t src = size_t(head)*Dim + lane;
+        const size_t src = (size_t(blockIdx.x)*heads+head)*Dim + lane;
         if (!warp && blockIdx.y % (gridDim.y / heads) == 0) {
             const auto dst = (slot(pages + pos.table, 16, pos.index)*heads + head)*Dim + lane;
             for (int i=0; i<Dim/32; ++i) {
@@ -193,6 +193,12 @@ struct AttentionPlan {
     unsigned group=1, unroll=0, min_tokens=0, dim=0;
     LaunchProfile profile{};
 
+    // One block per query head. Inline append saves a launch for small
+    // turns, but its extra registers hurt when blocks must run in waves.
+    bool inline_decode(unsigned tokens,unsigned q,unsigned sms) const {
+        return tokens && q && tokens<=sms/q && (group==1 || tokens<min_tokens);
+    }
+
     static unsigned grouping(unsigned q, unsigned kv) {
         if (!q || !kv || q%kv) return 1;
         const unsigned ratio=q/kv;
@@ -246,19 +252,22 @@ public:
 // Prepare the plan for the same Cache and Output types so occupancy reflects the actual
 // kernel. Output is a writable linear view with a host validity check.
 // Only the stored KV and final output round to Cache precision.
+// Set independent only for one new token per sequence. All queries
+// must see immutable older slots and disjoint append destinations.
 template<int Dim,class Cache=float,class Output=float*>
 cudaError_t planned_attention(const Position* positions, const uint32_t* pages, uint32_t width,
                             const float* query, const float* keys, const float* values,
                             Cache* k_pool, Cache* v_pool, Output output,
                             uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
-                            cudaStream_t stream, const AttentionPlan& plan) {
+                            cudaStream_t stream, const AttentionPlan& plan, bool independent=false) {
     static_assert(Dim > 0 && Dim % 32 == 0);
     if (!tokens || !width || !q_heads || !kv_heads || q_heads % kv_heads ||
         !positions || !pages || !query || !keys || !values || !k_pool || !v_pool || !output)
         return cudaErrorInvalidValue;
     if constexpr (Dim == 64 || Dim == 128) {
-        if (tokens == 1 && width == 16) {
-            detail::attend<Dim,true><<<dim3(1,q_heads),dim3(32,detail::attention_rows<Dim>),0,stream>>>(
+        if (width==16 && (tokens==1 || (independent &&
+            (plan.group==1 || tokens<plan.min_tokens)))) {
+            detail::attend<Dim,true><<<dim3(tokens,q_heads),dim3(32,detail::attention_rows<Dim>),0,stream>>>(
                 positions,pages,width,query,k_pool,v_pool,kv_heads,output,keys,values);
             return cudaGetLastError();
         }

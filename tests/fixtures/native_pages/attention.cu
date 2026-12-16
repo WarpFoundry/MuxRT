@@ -75,6 +75,17 @@ void verify() {
         check(cudaDeviceSynchronize());
         assert(!std::memcmp(out,actual,N*H*D*sizeof(float)));
     }
+    // Each interleaved pair is one new token per sequence. Cross a page
+    // boundary and then read the appended slots from later turns.
+    check(cudaMemset(kp,0xff,8*W*K*D*sizeof(float)));
+    check(cudaMemset(vp,0xff,8*W*K*D*sizeof(float)));
+    check(cudaMemset(actual,0xff,N*H*D*sizeof(float)));
+    for (unsigned i=0;i<48;i+=2)
+        check(muxrt::cuda::planned_attention<D>(pos+i,ids,W,q+i*H*D,k+i*K*D,v+i*K*D,
+            kp,vp,actual+i*H*D,2,H,K,nullptr,plan,true));
+    replay(48,13);
+    check(cudaDeviceSynchronize());
+    assert(!std::memcmp(out,actual,N*H*D*sizeof(float)));
     check(plan.prepare<D>(H,K,12));
     assert(plan.group==1 && !plan.profile.blocks_per_sm);
     {
@@ -122,6 +133,12 @@ void verify() {
             run(60,1);
             compare();
         }
+        reset();
+        for (unsigned i=0;i<48;i+=2)
+            check(muxrt::cuda::planned_attention<D>(pos+i,ids,W,q+i*H*D,k+i*K*D,v+i*K*D,
+                bk,bv,actual+i*H*D,2,H,K,nullptr,plan,true));
+        run(48,13);
+        compare();
         reset();
         for (unsigned i=0;i<N;++i) run(i,1);
         compare();
@@ -183,6 +200,18 @@ void verify() {
 
 int main() {
     using muxrt::cuda::AttentionPlan;
+    AttentionPlan selection;
+    assert(!selection.inline_decode(4,0,36));
+    assert(!selection.inline_decode(0,9,36));
+    assert(selection.inline_decode(4,9,36));
+    assert(!selection.inline_decode(4,9,35));
+    assert(!selection.inline_decode(4,16,36));
+    assert(selection.inline_decode(2,16,36));
+    assert(selection.inline_decode(4,16,64));
+    selection.group=2;
+    selection.min_tokens=4;
+    assert(selection.inline_decode(3,16,64));
+    assert(!selection.inline_decode(4,16,64));
     assert(AttentionPlan::grouping(16,0)==1);
     assert(AttentionPlan::grouping(3,2)==1);
     assert(AttentionPlan::grouping(10,2)==1);

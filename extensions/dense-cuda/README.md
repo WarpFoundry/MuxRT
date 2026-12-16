@@ -126,9 +126,25 @@ vocabulary projection then use one aligned vector load per channel.
 This keeps the original per-row reduction order and needs no transpose
 kernel. Other batch widths, quantized matrices, packed column layouts
 and misaligned staging buffers use the existing row-major path.
-Short prompts may reuse a graph for independent decode rows of the same
-total length. The worker chooses each request's last row after replay and
-can return greedy IDs and sampling scores from the same graph.
+The worker chooses each request's last row after replay and can return
+greedy IDs and sampling scores from the same graph.
+
+### Independent KV append
+
+For generic 16-token pages, a turn with exactly one new token per
+sequence can append its own K and V inside attention. One query head
+per KV group writes the slot. Every query reads the current input
+directly with cache rounding and reads only older positions from the
+pool. For multiple sequences the decoder uses this path when the number
+of query blocks (rows times query heads) fits within the device SM count
+and grouped attention has not reached its launch threshold.
+
+Widths eligible for this optimization use separate graph slots for
+independent and dependent turns. A prompt with several new tokens needs
+a complete append before any query can read the new prefix. Prompt
+partitions with the same total token count may reuse that dependent
+graph. Other widths keep one graph per token count. These slots are
+instantiated lazily, and the worker owns them for its lifetime.
 
 Run `python3 extensions/dense-cuda/tests/paged_readout.py "$root/bin/muxrt"`
 with PyTorch, safetensors and tokenizers for the synthetic test. It covers

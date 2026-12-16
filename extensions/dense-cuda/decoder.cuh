@@ -52,11 +52,11 @@ class Decoder : public llm::Generation {
                         : plan.prepare<128,Cache,Output>(s.heads,s.kv,s.page,&hardware));
     }
     template<class Cache,class Output>
-    void paged(const Block& b,unsigned n,Output out,const muxrt::cuda::AttentionPlan& plan) {
+    void paged(const Block& b,unsigned n,Output out,const muxrt::cuda::AttentionPlan& plan,bool independent=false) {
         auto attend = s.dim==64 ? muxrt::cuda::planned_attention<64,Cache,Output>
                                 : muxrt::cuda::planned_attention<128,Cache,Output>;
         check(attend(positions,pages,s.page,q,k,v,static_cast<Cache*>(b.keys),
-                     static_cast<Cache*>(b.values),out,n,s.heads,s.kv,nullptr,plan));
+                     static_cast<Cache*>(b.values),out,n,s.heads,s.kv,nullptr,plan,independent));
     }
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
@@ -106,6 +106,9 @@ class Decoder : public llm::Generation {
     Choice* winner;
     Weight* scratch;
     DecodeGraph graph[Shape::max_width], prefix[Shape::max_width];
+    // Widths 2..4 may also contain sequential tokens of one prompt.
+    // Such graphs must append the whole turn before attention starts.
+    DecodeGraph dependent[Shape::max_width-1];
     muxrt::cuda::Position* positions;
     uint32_t* pages;
     const unsigned batch;
@@ -370,7 +373,8 @@ public:
     }
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
-               bool need_logits=true, bool wide_decode=false, const unsigned* ends=nullptr) {
+               bool need_logits=true, bool wide_decode=false, const unsigned* ends=nullptr,
+               bool independent=false) {
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
@@ -422,8 +426,8 @@ public:
         if (direct) {
             AttentionColumns columns{scratch,n*qd,((32-n%32)%32)*qd,packed(qd)};
             paged<Weight>(b,n,columns,projection_plan);
-        } else if (s.paged_bf16) paged<Weight>(b,n,attention,attention_plan);
-        else paged<float>(b,n,attention,attention_plan);
+        } else if (s.paged_bf16) paged<Weight>(b,n,attention,attention_plan,independent);
+        else paged<float>(b,n,attention,attention_plan,independent);
         // KV is complete. In the final layer only the last hidden row
         // feeds a single sequence's readout. Keep one full tensor tile
         // so trimming cannot move a projection to scalar arithmetic.
@@ -467,9 +471,8 @@ public:
         check(cudaGetLastError());
     }
 
-    // The generic graph is keyed by total rows. A short prompt can reuse
-    // a decode graph of equal width, so produce every row and select the
-    // request endpoints only after replay.
+    // A prompt graph may contain different partitions of the same
+    // token count. Select request endpoints only after replay.
     auto paged_logits(unsigned n) const {
         if (s.bf16_logits)
             return n==4 ? readout::logits<true,4> : n==3 ? readout::logits<true,3> :
@@ -615,9 +618,14 @@ public:
                 // a real handoff copies the residual and the next layer's BF16 input.
                 const unsigned split=yield_hint.is_open() && s.full_window() && s.row_cache() &&
                     !s.fp4 && s.window()>=2 ? layers.size()/2 : 0;
+                // Split graph identity only for widths that can inline KV.
+                const bool fuse=!s.full_window() && n>1 &&
+                    attention_plan.inline_decode(n,s.heads,hardware.sms);
+                const bool independent=fuse && n==rows.size();
+                auto& replay_graph=fuse && !independent ? dependent[n-2] : graph[n-1];
                 auto project_layers = [&](unsigned begin,unsigned end) {
                     for (unsigned i=begin;i<end;++i)
-                        block(layers[i],n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
+                        block(layers[i],n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2,nullptr,independent);
                 };
                 if (resuming_decode) {
                     for (unsigned i=0;i<n;++i) {
@@ -657,8 +665,8 @@ public:
                     else if (batch_scores) paged_readout(n);
                 };
                 if (readback)
-                    graph[n-1].run_to_host(launch,winner,picks,n*sizeof(Choice));
-                else graph[n-1].run(launch);
+                    replay_graph.run_to_host(launch,winner,picks,n*sizeof(Choice));
+                else replay_graph.run(launch);
             } else {
                 unsigned layer = 0;
                 if (rows.front().resume) {

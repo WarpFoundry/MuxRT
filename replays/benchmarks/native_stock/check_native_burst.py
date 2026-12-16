@@ -42,6 +42,7 @@ def check(root, model, profile, budget, seed, width):
         raise ValueError("higher sampled peak")
     old, new = [map(sum, zip(*group, strict=True)) for group in (costs[::3], costs[1:3])]
     print("pooled gain %", [round(v, 2) for v in relative_gains(old, new)])
+    return reference
 
 
 if __name__ == "__main__":

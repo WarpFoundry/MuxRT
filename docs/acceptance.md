@@ -4082,3 +4082,15 @@ met the point targets with no lost answer. Two prefill intervals crossed
 the +10% threshold. BF16 vocabulary rounding remains optional. The earlier
 explicit vLLM panel with inconsistent first tokens remains rejected.
 [Configuration, negative results and raw measurements](../replays/evidence/agent-mix/bf16-matrix/routed/README.md#compact-cuda-grouping-and-bf16-attention-output)
+
+### Paged BF16 attention workspace
+
+The generic dense plugin imported SmolLM2-135M-Instruct with four sessions
+without editing the descriptor. Its automatic BF16 cache matched explicit
+BF16 inspection. The direct attention output passed CUDA column, padding
+and guard comparisons for 64- and 128-channel heads. Four simultaneous
+generations fit at 824 MiB on dense and 3078 MiB on MoE, where the previous
+worker required 826 and 3082 MiB. The new limits preserved all output IDs.
+Sampled process peaks stayed flat. Seven native comparisons include
+negative results and two full-window controls.
+[Evidence and live limit check](../replays/evidence/agent-mix/bf16-matrix/paged-columns/README.md)

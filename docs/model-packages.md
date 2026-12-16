@@ -226,7 +226,18 @@ JSONL
 
 `--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，需要显式释放设备资源的状态可实现 `close()`。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](../src/products/muxrt/examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](../replays/integration/external_architecture.py)
 
+#### 下一步工作量
+
 连续步进时，模型可在带有 `batch_key` 的回执中附上 `"telemetry":{"next_batch_work":{"units":4,"limit":16}}`。这里的 4 表示本会话下一步的工作量，16 表示本会话可接受的整批上限。`work` 仍记录已完成的工作。同一个键下的单位由模型统一定义，例如 token 或音频帧。两个值均为正的 64 位无符号整数，且 `units <= limit`。每次回执重新声明，字段无效时下一步单独执行。
+
+当计算需要把各行补齐到批内最大长度时，改用 `padded_limit`。例如原生插件可在 `Session::step()` 的进度回执中写入
+
+```cpp
+result["batch_key"] = "frames";
+result["telemetry"]["next_batch_work"] = {{"units", frames}, {"padded_limit", 6}};
+```
+
+此时批工作量为最长行的 `units` 乘以批宽。若设备要求按固定倍数对齐，插件先将每行长度向上取整后再上报。输入依次为 2、4、1 时，使用 `limit` 可以选 2 和 4，使用 `padded_limit` 则选 2 和 1。两种上限只能声明一种。相同兼容键下，两种布局分别组批、分别估时。只支持 `limit` 的旧版组批器会把缺少它的新提示视为无效，单独执行该行。此接口作用于下一次续跑，首步合批仍遵循原来的规则。
 
 调度器按排队顺序尝试加入同组会话，要求总量不超过所有已选会话上限的最小值。放不下的会话保留原排队位置，后续较小的会话仍可加入。未声明工作量的会话只与同样未声明的会话合批。批宽、内存和时间准入继续生效。该提示只约束合批，模型仍须保证单步可执行并申报资源需求。
 

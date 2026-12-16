@@ -32,7 +32,7 @@ class Reader:
             while not gate.exists():
                 time.sleep(.005)
         return dict(phase="prepare", batch_key="readings",
-                    telemetry={"next_batch_work":{"units":state["units"], "limit":6}})
+                    telemetry={"next_batch_work":{"units":state["units"], state["ceiling"]:6}})
 
     def finish(self, states):
         return dict(phase="read", output={"rows":[s["units"] for s in states]})
@@ -45,7 +45,7 @@ def load_model(context):
 """
 
 
-def trial(root):
+def trial(root, ceiling, lengths, expected):
     package = root / "reader"
     package.mkdir()
     target = dict(resident_mib={"cpu:0": 1}, session_mib={}, work_mib={},
@@ -61,8 +61,8 @@ def trial(root):
         replies = []
         try:
             # Hold the first step until every request has a queue ticket.
-            for units in (4, 5, 2):
-                data = {"units": units}
+            for units in lengths:
+                data = {"units": units, "ceiling": ceiling}
                 if not replies:
                     data["gate"] = str(gate)
                 job = dict(id=f"row-{units}", task="read", input=data)
@@ -81,9 +81,13 @@ def trial(root):
         finally:
             gate.touch()
         answers = [json.loads(stream.readline()) for stream in replies]
-        assert [a["ok"]["rows"] for a in answers] == [[4, 2], [5], [4, 2]], answers
+        assert [a["ok"]["rows"] for a in answers] == expected, answers
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        trial(Path(tmp))
+        trial(Path(tmp), "limit", (4, 5, 2), [[4, 2], [5], [4, 2]])
+    with tempfile.TemporaryDirectory() as tmp:
+        trial(Path(tmp), "limit", (2, 4, 1), [[2, 4], [2, 4], [1]])
+    with tempfile.TemporaryDirectory() as tmp:
+        trial(Path(tmp), "padded_limit", (2, 4, 1), [[2, 1], [4], [2, 1]])

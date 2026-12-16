@@ -17,6 +17,11 @@ impl Offer {
         self.work.map(|work| work.units)
     }
 
+    /// Padded batches pay for the largest row at every position.
+    pub fn is_padded(&self) -> bool {
+        self.work.is_some_and(|work| work.padded)
+    }
+
     pub fn from_progress(plan: &Plan, key: Option<String>, telemetry: &Value) -> Option<Self> {
         let group = plan.step_batch_group(key, telemetry)?;
         // A malformed hint must not accidentally opt into unrestricted merging.
@@ -32,23 +37,43 @@ impl Offer {
 pub(super) struct Work {
     units: u64,
     limit: u64,
+    padded: bool,
 }
 
 impl Work {
     fn parse(value: &Value) -> Option<Self> {
         let units = value.get("units")?.as_u64()?;
-        let limit = value.get("limit")?.as_u64()?;
-        (units > 0 && units <= limit).then_some(Self { units, limit })
+        // Use a distinct field so older readers reject a padded offer
+        // instead of silently applying the less restrictive sum rule.
+        let (limit, padded) = match (value.get("limit"), value.get("padded_limit")) {
+            (Some(sum), None) => (sum.as_u64()?, false),
+            (None, Some(rectangle)) => (rectangle.as_u64()?, true),
+            _ => return None,
+        };
+        (units > 0 && units <= limit).then_some(Self {
+            units,
+            limit,
+            padded,
+        })
     }
 
     /// Every participating row's ceiling applies to the whole turn. A skipped
     /// peer leaves the running total unchanged so a smaller peer can still fit.
-    pub(super) fn try_include(&mut self, peer: Self) -> bool {
+    pub(super) fn try_include(&mut self, peer: Self, width: usize) -> bool {
         let limit = self.limit.min(peer.limit);
-        if self.units > limit || peer.units > limit - self.units {
-            return false;
-        }
-        self.units += peer.units;
+        let units = if self.padded {
+            let longest = self.units.max(peer.units);
+            if longest > limit / width as u64 {
+                return false;
+            }
+            longest
+        } else {
+            if self.units > limit || peer.units > limit - self.units {
+                return false;
+            }
+            self.units + peer.units
+        };
+        self.units = units;
         self.limit = limit;
         true
     }
@@ -63,6 +88,9 @@ mod tests {
     fn invalid_work_cannot_enable_a_batch() {
         for value in [
             Value::Null,
+            json!({"units":1,"limit":6,"padded_limit":6}),
+            json!({"units":1,"padded_limit":null}),
+            json!({"units":3,"padded_limit":2}),
             json!({}),
             json!({"units":1}),
             json!({"units":0,"limit":1}),
@@ -75,22 +103,15 @@ mod tests {
 
     #[test]
     fn a_tighter_limit_persists_and_overflow_cannot_increase_capacity() {
-        let mut work = Work {
-            units: 1,
-            limit: u64::MAX,
+        let row = |units, limit| Work {
+            units,
+            limit,
+            padded: false,
         };
-        assert!(!work.try_include(Work {
-            units: u64::MAX,
-            limit: u64::MAX
-        }));
-        assert!(work.try_include(Work { units: 2, limit: 4 }));
-        assert!(!work.try_include(Work {
-            units: 2,
-            limit: 10
-        }));
-        assert!(work.try_include(Work {
-            units: 1,
-            limit: 10
-        }));
+        let mut work = row(1, u64::MAX);
+        assert!(!work.try_include(row(u64::MAX, u64::MAX), 2));
+        assert!(work.try_include(row(2, 4), 2));
+        assert!(!work.try_include(row(2, 10), 3));
+        assert!(work.try_include(row(1, 10), 3));
     }
 }

@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, VecDeque};
 pub(crate) struct Shape {
     phase: Option<String>,
     scale: Option<u32>,
+    padded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,11 +32,17 @@ pub(crate) struct Stage {
 }
 
 impl Point {
-    pub fn compatible(group: StepBatchGroup, phase: Option<String>, units: Option<u64>) -> Self {
+    pub fn compatible(
+        group: StepBatchGroup,
+        phase: Option<String>,
+        units: Option<u64>,
+        padded: bool,
+    ) -> Self {
         Self::Compatible(
             group,
             Workload::Uniform(Shape {
                 phase,
+                padded,
                 scale: units.and_then(u64::checked_ilog2),
             }),
         )
@@ -131,8 +138,25 @@ mod tests {
                 StepBatchGroup::Key("shared".into()),
                 Some(phase.into()),
                 Some(units),
+                false,
             ),
         }
+    }
+
+    #[test]
+    fn padded_and_packed_timings_are_independent() {
+        let mut timings = Timings::default();
+        timings.observe(resume("first", 8), 2, 3.);
+        let padded = Stage {
+            task: "iterate".into(),
+            point: Point::compatible(
+                StepBatchGroup::Key("shared".into()),
+                Some("first".into()),
+                Some(8),
+                true,
+            ),
+        };
+        assert_eq!(timings.estimate(&padded, 2), None);
     }
 
     #[test]
@@ -168,7 +192,7 @@ mod tests {
     fn timings_keep_width_stage_and_update_frequency_distinct() {
         let stage = Stage {
             task: "signal".into(),
-            point: Point::compatible(StepBatchGroup::Key("integrate".into()), None, None),
+            point: Point::compatible(StepBatchGroup::Key("integrate".into()), None, None, false),
         };
         let mut profile = Timings::default();
         profile.observe(stage.clone(), 2, 30.);

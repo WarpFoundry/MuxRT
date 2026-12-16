@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 动态形状下的续跑合批
+
+模型插件在进度回执中选择[按总量或补齐长度计费](model-packages.md#下一步工作量)。实例组批器持有本轮上限，调度器按布局隔离耗时样本，资源准入仍由原有账本负责。测试覆盖不同布局的隔离、极端行长、收紧上限、跳过过长行后继续选批和缩小批宽。该验证覆盖调度行为，尚未测量 GPU 吞吐增益。
+
+```sh
+cargo test --locked -p instance-batch -p dispatch
+cargo build --locked -p muxrt --bin muxrt
+MUXRT_PROFILE=debug python -m tests.scheduler.batch_work
+python -m tests.boundaries.layers
+```
+
 ## Single-output BF16 activity on Qwen3-4B
 
 [Single-output bursts](../replays/evidence/agent-mix/bf16-matrix/first-only/README.md) exclude early decode from the input measurement. Two measured bursts per shape showed 4.01–13.44% higher service input throughput than vLLM. The measurements do not qualify sustained performance, decode or accuracy.

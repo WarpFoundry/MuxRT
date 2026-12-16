@@ -108,6 +108,7 @@ impl Entry {
                 offer.group().clone(),
                 self.next_phase.clone(),
                 offer.units(),
+                offer.is_padded(),
             )
         } else {
             Point::Phase(self.next_phase.clone())

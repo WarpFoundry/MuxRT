@@ -30,22 +30,24 @@ impl Turn<'_> {
             .filter(|row| match self {
                 Self::Open => true,
                 Self::Resume(leader) => row.offer().is_some_and(|peer| {
-                    peer.group == leader.group && peer.work.is_some() == leader.work.is_some()
+                    peer.group == leader.group
+                        && peer.work.is_some() == leader.work.is_some()
+                        && peer.is_padded() == leader.is_padded()
                 }),
             })
             .collect();
         peers.sort_unstable_by_key(|row| row.ticket());
         if let Self::Resume(leader) = self {
             if let Some(mut total) = leader.work {
-                let mut remaining = width - 1;
+                let mut selected = 1;
                 peers.retain(|row| {
-                    let fits = remaining > 0
+                    let fits = selected < width
                         && row
                             .offer()
                             .and_then(|o| o.work)
-                            .is_some_and(|work| total.try_include(work));
+                            .is_some_and(|work| total.try_include(work, selected + 1));
                     if fits {
-                        remaining -= 1;
+                        selected += 1;
                     }
                     fits
                 });

@@ -53,3 +53,43 @@ fn proposal_prefixes_fit_the_instance_without_a_dispatcher() {
         [1, 2, 3]
     );
 }
+
+#[test]
+fn padded_width_charges_every_row_at_the_longest_length() {
+    let plan = serde_json::from_value(json!({
+        "id":"x","model":"m","plugin":"p","tasks":["read"],"compute":["queue"],
+        "resident_mib":{},"work_mib":{},"session_mib":{}
+    }))
+    .unwrap();
+    let row = |ticket, units: u64, field: &str, limit: u64| {
+        Session(
+            ticket,
+            Offer::from_progress(
+                &plan,
+                Some("read".into()),
+                &json!({"next_batch_work":{"units":units,(field):limit}}),
+            ),
+        )
+    };
+    let padded = |ticket, units, limit| row(ticket, units, "padded_limit", limit);
+    let leader = padded(0, 2, u64::MAX);
+    let rows = [
+        row(1, 1, "limit", 100),
+        padded(2, u64::MAX, u64::MAX),
+        padded(3, 4, 12),
+        padded(4, 5, 14),
+        padded(5, 2, 11),
+        padded(6, 3, 12),
+        padded(7, 1, 100),
+    ];
+    // The second accepted row raises the cost of the first to 4. Once
+    // its ceiling of 12 applies, only one more row can join this turn.
+    let turn = Turn::Resume(leader.offer().unwrap());
+    for (width, expected) in [(2, vec![3]), (3, vec![3, 6]), (8, vec![3, 6])] {
+        let peers = turn.peers(width, rows.iter().rev());
+        assert_eq!(
+            peers.iter().map(|r| r.ticket()).collect::<Vec<_>>(),
+            expected
+        );
+    }
+}

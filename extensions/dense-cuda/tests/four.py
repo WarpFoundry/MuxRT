@@ -128,6 +128,17 @@ def verify(root, model, target):
             elif longest > 512 and not packed:
                 cases.append((50, [longest]*4, 4))
                 cases.append((60, [longest-i for i in range(3)], 3))
+            # The same total and width reuse a terminal projection decision.
+            # Move every internal boundary to check the new gather indices.
+            if longest >= 128:
+                cases.extend([
+                    (80, [128, 96, 64], 3),
+                    (90, [64, 100, 124], 3),
+                    (100, [64, 80, 96, 112], 4),
+                    (110, [112, 96, 80, 64], 4),
+                ])
+            if not packed and longest > 513:
+                cases.append((120, [longest-1, longest, longest, longest-1], 4))
             for offset, lengths, expected in cases:
                 jobs = [request(i, offset) for i in range(len(lengths))]
                 reference = {}

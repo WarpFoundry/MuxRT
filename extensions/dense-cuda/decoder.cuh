@@ -303,7 +303,8 @@ public:
                 require(s.scratch_elements()>=2*batch*s.q_size(),"insufficient attention scratch");
                 attention = reinterpret_cast<float*>(scratch);
             }
-            scores = s.paged_readout() ? q : buffer(s.vocab);
+            if (!s.paged_readout()) scores = buffer(s.vocab);
+            else scores = s.query_fits_scores() ? q : reinterpret_cast<float*>(scratch);
         }
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
         inputs.prepare(pool,batch,s.sessions*s.context/s.page);
@@ -476,13 +477,19 @@ public:
                n==2 ? readout::logits<false,2> : readout::logits<false,1>;
     }
 
+    void project_logits(unsigned n) {
+        if (!readout_masks)
+            return readout::plain_logits(head,normalized,scores,s.hidden,s.vocab,n,s.bf16_logits);
+        auto launch=paged_logits(n);
+        launch<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+    }
+
     void paged_readout(unsigned n,const unsigned* ends=nullptr) {
         if (ends) {
             for (unsigned i=0;i<n;++i)
                 normalize(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.hidden,1,s.eps);
         } else normalize(x,final_norm,normalized,s.hidden,n,s.eps);
-        auto launch=paged_logits(n);
-        launch<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+        project_logits(n);
         check(cudaMemsetAsync(winner,0,n*sizeof(Choice)));
         argmax<<<dim3(128,n),256>>>(scores,s.vocab,winner);
     }
@@ -593,8 +600,8 @@ public:
             };
             // A two-token prompt has a causal dependency absent in two independent decode rows.
             const bool replay=n<=s.sessions && (!s.full_window() || n==rows.size());
-            const bool packed_scores=replay && s.paged_readout();
-            const bool readback=replay && (s.full_window() || packed_scores) && DecodeGraph::capture_transfers();
+            const bool batch_scores=replay && s.paged_readout();
+            const bool readback=replay && (s.full_window() || batch_scores) && DecodeGraph::capture_transfers();
             Choice picks[Shape::max_width];
             if (replay) {
                 // Both graph segments use the same persistent activations. Only
@@ -640,7 +647,7 @@ public:
                     if (!split) initialize();
                     project_layers(split,layers.size());
                     if (s.full_window()) window_readout(n,1,n);
-                    else if (packed_scores) paged_readout(n);
+                    else if (batch_scores) paged_readout(n);
                 };
                 if (readback)
                     graph[n-1].run_to_host(launch,winner,picks,n*sizeof(Choice));
@@ -726,16 +733,16 @@ public:
 #endif
                 return logits;
             }
-            const bool packed_open=shared && s.paged_readout();
-            if (packed_open) paged_readout(outputs,ends);
-            if ((packed_scores && !readback) || packed_open)
-                check(cudaMemcpy(picks,winner,(packed_open ? outputs : n)*sizeof(Choice),cudaMemcpyDeviceToHost));
+            const bool batch_open=shared && s.paged_readout();
+            if (batch_open) paged_readout(outputs,ends);
+            if ((batch_scores && !readback) || batch_open)
+                check(cudaMemcpy(picks,winner,(batch_open ? outputs : n)*sizeof(Choice),cudaMemcpyDeviceToHost));
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;
                 if (!rows[i].need_logits) continue;
-                if (packed_scores || packed_open) {
-                    const size_t slot=packed_open ? i : end-1;
+                if (batch_scores || batch_open) {
+                    const size_t slot=batch_open ? i : end-1;
                     if (rows[i].greedy_token) *rows[i].greedy_token=int(~unsigned(picks[slot]));
                     else {
                         logits[i].resize(s.vocab);
@@ -745,15 +752,7 @@ public:
                     continue;
                 }
                 normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
-                if (readout_masks) {
-                    auto launch=paged_logits(1);
-                    launch<<<(s.vocab+3)/4,dim3(32,4)>>>(
-                        head,readout_masks,normalized,scores,s.hidden,s.vocab);
-                } else {
-                    linear(head,normalized,scores,s.hidden,s.vocab,1);
-                    if (s.bf16_logits)
-                        readout::round_logits<<<(s.vocab+255)/256,256>>>(scores,s.vocab);
-                }
+                project_logits(1);
                 if (rows[i].greedy_token) {
                     Choice pick;
                     check(cudaMemsetAsync(winner, 0, sizeof(Choice)));

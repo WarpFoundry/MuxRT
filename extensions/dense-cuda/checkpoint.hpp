@@ -232,10 +232,14 @@ struct Shape {
     bool bf16_kv() const { return full_window() || paged_bf16; }
     size_t cache_bytes() const { return cache_elements() * (bf16_kv() ? 2 : 4); }
     size_t kv_bytes() const { return cache_bytes()*2*layers; }
-    // Once the last attention finishes the query buffer can hold all
-    // score rows, without an extra vocabulary-sized allocation per slot.
+    // Final normalization still needs x and normalized. Query rows and
+    // projection scratch are dead by then, even for unencoded vocabularies.
+    bool query_fits_scores() const {
+        return rows()*q_size()>=size_t(sessions)*vocab;
+    }
     bool paged_readout() const {
-        return paged_bf16 && readout_bytes() && rows()*q_size()>=size_t(sessions)*vocab;
+        return paged_bf16 && (query_fits_scores() ||
+            scratch_elements()/2>=size_t(sessions)*vocab);
     }
     unsigned dense_width() const { return routed.size()==layers ? 0 : inner; }
     // With BF16 pages the projection consumes the attention output in

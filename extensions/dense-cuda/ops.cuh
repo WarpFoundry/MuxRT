@@ -107,6 +107,14 @@ inline void tiles(Projections group, const float* x, unsigned in,
             }
         }
     }
+    // A shrinking four-session batch should still read each BF16 row
+    // once when three inputs remain. Keep the ordered and W8 paths intact.
+    if constexpr (!W8 && !Ordered) {
+        if (count==3) {
+            project<3,Packed,false><<<blocks,dim3(32,4)>>>(group,x,in,residual);
+            return;
+        }
+    }
     while (count) {
         const unsigned width = count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
         switch (width) {

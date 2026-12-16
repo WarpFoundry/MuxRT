@@ -111,6 +111,36 @@ void verify(unsigned hidden) {
     for (void* p:std::vector<void*>{table,descriptors,compact,ids,masks,x,expected,actual}) check(cudaFree(p));
 }
 
+// Raw vocabularies have no exponent masks. Exercise a partial output
+// warp group, natural and transposed storage and both score precisions.
+void verify_plain(unsigned hidden) {
+    constexpr unsigned rows=259;
+    auto table=managed<Weight>(rows*hidden);
+    auto x=managed<float>(4*hidden);
+    auto expected=managed<float>(4*rows+1);
+    auto actual=managed<float>(4*rows+1);
+    for (unsigned i=0;i<rows*hidden;++i) table[i]=float(int(i*29%131)-65)/31.f;
+    for (unsigned i=0;i<4*hidden;++i) x[i]=float(int(i*71%137)-68)/19.3f;
+    if (packed(hidden)) pack<<<rows*hidden/256,256>>>(table);
+    for (bool round:{false,true}) for (unsigned width=1;width<=4;++width) {
+        const auto bytes=(4*rows+1)*sizeof(float);
+        check(cudaMemset(expected,0xff,bytes));
+        check(cudaMemset(actual,0xff,bytes));
+        for (unsigned i=0;i<width;++i) {
+            linear(table,x+i*hidden,expected+i*rows,hidden,rows,1);
+            if (round) readout::round_logits<<<2,256>>>(expected+i*rows,rows);
+        }
+        readout::plain_logits(table,x,actual,hidden,rows,width,round);
+        check(cudaDeviceSynchronize());
+        if (memcmp(expected,actual,bytes))
+            throw std::runtime_error("batched raw logits or guard differs from isolated rows");
+    }
+    check(cudaFree(table));
+    check(cudaFree(x));
+    check(cudaFree(expected));
+    check(cudaFree(actual));
+}
+
 void verify_tie() {
     // Distinct FP32 scores round to one BF16 value across a block boundary.
     auto scores=managed<float>(258);
@@ -135,5 +165,6 @@ void verify_tie() {
 
 int main() {
     verify_tie();
+    for (unsigned hidden:{257,576,8448}) verify_plain(hidden);
     for (unsigned hidden:{256,1024,2048,2560,8192}) verify(hidden);
 }

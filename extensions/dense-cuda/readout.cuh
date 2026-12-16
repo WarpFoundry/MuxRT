@@ -146,4 +146,14 @@ inline void four_logits(Matrix table,const unsigned* masks,const float* x,float*
     if (paired) paired<<<(rows+7)/8,dim3(32,4)>>>(table,masks,x,y,rows);
     else logits<true,4,Compact><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,y,hidden,rows);
 }
+// Plain vocabulary weights use the same warp reduction as an isolated
+// row. The projection never receives scratch because scores can alias it.
+inline void plain_logits(Matrix head,const float* x,float* scores,unsigned hidden,
+                         unsigned vocab,unsigned inputs,bool round) {
+    linear(head,x,scores,hidden,vocab,inputs);
+    if (round) {
+        const unsigned count=inputs*vocab;
+        round_logits<<<(count+255)/256,256>>>(scores,count);
+    }
+}
 } // namespace dense::readout

@@ -12,11 +12,11 @@ normalized queries and keys, and BF16 weights. Import and run use the same
 worker as the dense descriptors. The host sees ordinary generation steps.
 The decoder uses BF16 paged KV, a 1024-token context, two sessions by default and
 256-token prefill chunks. Use `--max-sessions 4` at import to provision four
-independent sessions. For short turns with a packed vocabulary and sufficient
-query space, one captured projection reads the vocabulary for all rows.
+independent sessions. For short turns with sufficient workspace,
+one captured projection reads the vocabulary for all rows.
 The graph emits a logits row and a greedy pick for every input row. A prompt
 selects its last row while independent decode requests use distinct rows.
-The query buffer holds these scores after the last attention operation.
+The decoder reuses the query buffer or projection scratch for these scores.
 When four sessions are provisioned, the paged BF16 plan admits up to four
 fresh prompts of 17–128 tokens each into a shared prefill. All fit the
 existing 512-row workspace. The lower bound keeps scalar projections out of
@@ -107,6 +107,27 @@ FP32 rows and the projection receives no scratch pointer. The following
 normalization may reuse it after the projection. This removes one
 `512 × query_width × sizeof(float)` reservation per instance. Quantized
 and FP32-page plans retain independent buffers.
+
+## Batched vocabulary projection
+
+On BF16-page plans the decoder checks for space for
+`max_sessions × vocab_size` FP32 scores after the final layer. It prefers
+the expired query rows, then the projection workspace. The score projection
+does not use temporary storage. If neither fits, one separate score row
+serves requests in order. Inspection and allocation use the same test.
+
+A raw vocabulary can now use the same batched readout and graph as an
+encoded vocabulary. The raw kernel applies the isolated row's FP32 warp
+reduction separately to each input. When a batch shrinks to three rows,
+one BF16 projection can still share each weight across all three inputs.
+Short prompts may reuse a graph for independent decode rows of the same
+total length. The worker chooses each request's last row after replay and
+can return greedy IDs and sampling scores from the same graph.
+
+Run `python3 extensions/dense-cuda/tests/paged_readout.py "$root/bin/muxrt"`
+with PyTorch, safetensors and tokenizers for the synthetic test. It covers
+exact buffer fits and one vocabulary entry over each limit. The native
+worker itself requires none of these Python packages.
 
 ## Paged output precision
 

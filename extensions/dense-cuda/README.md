@@ -725,11 +725,20 @@ nvcc -std=c++17 --default-stream per-thread -O3 -arch=compute_80 -code=compute_8
 
 For the full-window BF16 Qwen3-4B profile on SM120 with cuBLAS, the
 installed qk-norm plugin descriptor defaults to automatic selection.
-By default inspection emits the base budget plus optional gate caches
-for half and all of the decoder layers (18 and 36 on Qwen3-4B).
+Inspection emits the base budget and regular gate caches for half
+and all of the decoder layers (18 and 36 on Qwen3-4B). With full BF16
+reductions it also marks every intervening depth, including those below
+half, as an intermediate offer. The host allocates these layers only
+from memory left after regular upgrades on uncalibrated plans. Each
+cost comes from inspecting the actual allocation at that depth.
+Calibration tests at most one additional depth, the largest fitting
+offer if it falls between regular tiers. A tuned plan can then select
+only measured layouts. Reimport the checkpoint with the updated worker
+and use a host with intermediate layout support.
 A package author can set `"bf16_gate_cache_layers": [16, 18, 36]` in
 the descriptor before import to expose another choice to the planner.
-The nonempty list replaces the default gate depths. Use strictly
+The nonempty list replaces all default gate depths, including intermediate
+offers. Every depth in the list is a regular tier. Use strictly
 increasing positive integers up to the decoder depth. A final depth
 below the layer count also suppresses the full projection cache.
 Do not combine this option with `bf16_pair_layers`. Profiles that

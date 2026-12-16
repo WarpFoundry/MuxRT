@@ -55,7 +55,12 @@ def verify(binary, bf16, nvfp4):
         first, = run(binary, root/"bf/deploy.json", {a: full}, [a])
         second, = run(binary, root/"fp/deploy.json", {b: fp}, [b])
         mixed = root/"mixed.json"
-        mixed.write_text(json.dumps(dict(models=[
+        # Fix the joint budget at the two expected grants so a larger
+        # physical pool cannot add intermediate gate layers.
+        isolated = json.loads((root/"bf/deploy.resolved.json").read_text())
+        domain, = isolated["plans"][0]["compute"]
+        joint_limit = sum(half[1:]) + sum(small[1:])
+        mixed.write_text(json.dumps(dict(memory_limits_mib={domain: joint_limit}, models=[
             dict(path=name+"/package", device="gpu", prewarm=False) for name in ("bf", "fp")
         ])))
         outputs = run(binary, mixed, {a: half, b: small}, [a, b, a, b])

@@ -28,7 +28,18 @@ def verify(worker, bf16, nvfp4):
             return json.loads(result.stdout)["target"]
 
         baseline = inspect(bf16, "off")
-        if inspect(bf16) != inspect(bf16, depths=[18, 36]):
+        default = inspect(bf16)
+        offers = default["worker_options"]["muxrt_resident_layouts"]
+        if default["worker_options"].get("bf16_reduction") == "full":
+            assert len(offers) == 37
+            for n, item in enumerate(offers[:-1], 1):
+                manual = inspect(bf16, n)
+                expected = manual["resident_mib"]["$device"] - baseline["resident_mib"]["$device"]
+                assert item["extra_mib"] == expected and item["id"] == f"gate-cache-{n}"
+                assert item.get("intermediate", False) == (n not in (18, 36))
+                assert item["requires"] == ["sm_120"]
+            offers[:] = [item for item in offers if not item.get("intermediate")]
+        if default != inspect(bf16, depths=[18, 36]):
             raise ValueError("default layout policy changed")
         auto = inspect(bf16, depths=[16, 18, 36])
         offered = auto["worker_options"].pop("muxrt_resident_layouts")

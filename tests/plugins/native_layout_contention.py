@@ -81,6 +81,10 @@ def verify(binary, large, small, root):
                 large_layout = ("gate-cache-16", 9720, 16)
             expected = ({a: large_layout, b: (None, 1867, 16)} if large_wins
                         else {a: (None, 8568, 16), b: ("row-cache-28", 2503, 16)})
+            if not calibrated and not partial:
+                depth = (free - 128 - 8584 - 2519) // 72
+                assert 0 < depth < 18
+                expected[a] = (f"gate-cache-{depth}", 8568 + depth*72, 16)
             tokens = run(binary, path, expected, [a, b, a, b])
             snapshot = json.loads(path.with_suffix(".resolved.json").read_text())
             selected = {}
@@ -90,8 +94,8 @@ def verify(binary, large, small, root):
                 selected[plan["model"]] = layout
                 timing = opts["muxrt_resolution"].get("layout_timing")
                 key = "bf" if plan["model"] == a else "small"
-                target = next(row for row in samples[key] if row["layout"] == layout)
-                if timing != (target if calibrated else None):
+                target = next(row for row in samples[key] if row["layout"] == layout) if calibrated else None
+                if timing != target:
                     raise ValueError("unexpected calibration record")
             if reference is None:
                 reference = tokens

@@ -8,6 +8,7 @@ struct Layout {
     unsigned pair_layers;
     Shape::Tiles tiles;
     bool cache_projections=false;
+    bool intermediate=false;
     void apply(Shape& s) const {
         s.pair_layers=pair_layers;
         s.tiles=tiles;
@@ -36,7 +37,7 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     if (shape.row_cache())
         return {{"row-cache-"+std::to_string(shape.layers),shape.layers,Tiles::none}};
     // Only gate-cache profiles can vary the gate depth independently.
-    // Keep the established half/full offers for existing descriptors.
+    // Custom profiles specify the complete list of preferred depths.
     std::vector<Layout> result;
     auto add=[&](unsigned layers) {
         require(result.empty() || layers>result.back().pair_layers,
@@ -48,6 +49,13 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
         require(depths.is_array() && !depths.empty() && depths.size()<=shape.layers,
                 "expected nonempty bf16_gate_cache_layers array within model depth");
         for (const auto& depth:depths) add(dimension(depth,shape.layers));
+    } else if (shape.full_reduction) {
+        // Offer exact rounded grants between the regular half/full tiers.
+        // No interpolation of allocator costs or IDs in the host.
+        for (unsigned depth=1; depth<=shape.layers; ++depth) {
+            add(depth);
+            result.back().intermediate=depth!=shape.layers/2 && depth!=shape.layers;
+        }
     } else {
         add(shape.layers/2);
         add(shape.layers);
@@ -67,8 +75,9 @@ static Json inspect(const fs::path& root,const Json& plugin) {
         layout.apply(cp.shape);
         auto cached=cp.describe(muxrt::CudaFixedPool::resident_mib);
         auto total=cached.at("target").at("resident_mib").at("$device").get<uint64_t>();
-        target["worker_options"]["muxrt_resident_layouts"].push_back({
-            {"id",layout.id},{"extra_mib",total-base},{"requires",{"sm_120"}}});
+        Json offer={{"id",layout.id},{"extra_mib",total-base},{"requires",{"sm_120"}}};
+        if (layout.intermediate) offer["intermediate"]=true;
+        target["worker_options"]["muxrt_resident_layouts"].push_back(std::move(offer));
     }
     return result;
 }

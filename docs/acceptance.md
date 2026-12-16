@@ -1,4 +1,12 @@
 # 需求、实现与提交对照
+## Intermediate BF16 cache tiers
+
+With the [same 10,000 MiB deployment limit](../replays/evidence/agent-mix/bf16-matrix/varied/intermediate/README.md)
+the host selected 15 gate layers instead of the base. Subsequent throughput
+rose from 127.60 to 132.24–132.26 tokens/s on Qwen3-4B at the cost of
+1,088 MiB more sampled memory. Both runs matched 4,096 previous IDs.
+A separate shared deployment kept the smaller model's row cache when
+one MiB less capacity reduced the larger model's gate cache by one layer.
 ## Full BF16 decode across resident layouts
 
 The [Qwen3-4B layout regression](../replays/evidence/agent-mix/bf16-matrix/varied/layouts/README.md)

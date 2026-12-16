@@ -142,14 +142,18 @@ def verify(binary, large, small, root, all_tiers=False, small_target_us=None):
             model = p["model"]
             layout = opts.get("muxrt_resident_layout")
             selected[model] = layout
-            target = next(s for s in active[model] if s["layout"] == layout)
-            if opts["muxrt_resolution"].get("layout_timing") != (target if tuned else None):
+            target = next(s for s in active[model] if s["layout"] == layout) if tuned else None
+            if opts["muxrt_resolution"].get("layout_timing") != target:
                 raise ValueError("unexpected calibration record")
         expected = ([None, "row-cache-28"] if tuned else ["gate-cache-18", None])
         if shared:
             expected = ["gate-cache-16", "row-cache-28"]
         if all_tiers:
             expected = expected_tiers(active[large.name], active[small.name], grant, tuned)
+        if not tuned and not partial and not all_tiers:
+            depth = (grant - 128 - 8584 - 1883) // 72
+            assert 18 <= depth < 36
+            expected = [f"gate-cache-{depth}", None]
         if [selected[large.name], selected[small.name]] != expected:
             raise ValueError(f"unexpected layouts under {grant} MiB: {selected}")
         snapshot = root/"resolved.json"

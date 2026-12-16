@@ -1,0 +1,44 @@
+"""Check exact layer boundaries and two BF16 workers in one CUDA pool."""
+from argparse import ArgumentParser
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from native_auto_layout import run
+
+
+def verify(binary, large, small, root):
+    os.environ["MUXRT_CACHE"] = str(root/"cache")
+    for folder, model in (("bf", large), ("small", small)):
+        subprocess.run([binary, "import", model, root/folder], check=True, stdout=subprocess.DEVNULL)
+    path = root/"joint.json"
+    rows = [dict(path=f+"/package", device="gpu", prewarm=False) for f in ("bf", "small")]
+    path.write_text(json.dumps(dict(models=rows)))
+    catalog = json.loads(subprocess.check_output([binary, "resolve", path]))
+    domain, = {catalog["compute_devices"][plan["compute"][0]]["pool_domain"]
+               for plan in catalog["plans"]}
+    # Base peaks include workspaces. The second model's regular cache takes
+    # priority over intermediate tiers, independent of declaration order.
+    committed = 8568 + 16 + 1867 + 16 + 636
+    order = [large.name, small.name]*2
+    reference = None
+    for depth, extra, models in [(8, 8*72, rows), (7, 8*72-1, rows), (7, 8*72-1, rows[::-1])]:
+        limit = committed + extra
+        path.write_text(json.dumps(dict(models=models, memory_limits_mib={domain: limit})))
+        expected = {large.name: (f"gate-cache-{depth}", 8568 + depth*72, 16),
+                    small.name: ("row-cache-28", 2503, 16)}
+        outputs = run(binary, path, expected, order)
+        if outputs[:2] != outputs[2:] or (reference is not None and outputs != reference):
+            raise ValueError("budget changed generated tokens")
+        reference = outputs
+        print(limit, expected, flush=True)
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for name in ("binary", "large", "small"):
+        parser.add_argument(name, type=Path)
+    with TemporaryDirectory() as folder:
+        verify(**vars(parser.parse_args()), root=Path(folder))

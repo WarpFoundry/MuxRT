@@ -1,0 +1,1 @@
+{"key": "3028d76c7036fa40ea9769ebaf59993524401df87e93bb7d71ab5f0db1eb81a2", "samples": [{"batch_width": 4, "first_output_us": 35198, "layout": null, "remaining_us": 977698, "total_us": 1012896}, {"batch_width": 4, "first_output_us": 34226, "layout": "gate-cache-15", "remaining_us": 942862, "total_us": 977088}]}

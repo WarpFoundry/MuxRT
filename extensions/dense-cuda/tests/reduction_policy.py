@@ -73,6 +73,11 @@ def verify(plugin, bf16, fp4, small, folder):
         assert custom == standard
     extra = full["worker_options"]["muxrt_resident_layouts"].pop()
     assert extra == dict(id="projection-cache-36", extra_mib=5252, requires=["sm_120"])
+    offers = full["worker_options"]["muxrt_resident_layouts"]
+    assert len(offers) == 36
+    assert all(item["id"] == f"gate-cache-{i}" and item.get("intermediate", False) == (i not in (18, 36))
+               for i, item in enumerate(offers, 1))
+    offers[:] = [item for item in offers if not item.get("intermediate")]
     del full["worker_options"]["bf16_reduction"]
     assert full == inspect(bf16, None)
     compact = inspect(small, "auto")

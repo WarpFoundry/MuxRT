@@ -74,8 +74,76 @@ void replicate(unsigned width,unsigned common) {
     check(cudaFree(k)); check(cudaFree(v)); check(cudaFree(pos)); check(cudaFree(ids));
 }
 
+// Packed attention appends each omitted prefix directly from the leader's
+// projection. Compare every retained query and every destination slot to
+// a full, uncompressed launch. Page IDs are deliberately out of order.
+template<unsigned Dim>
+void attention(unsigned width,unsigned common) {
+    constexpr unsigned length=32, heads=4, kv=2;
+    const unsigned rows=length*width;
+    auto ids=alloc<uint32_t>(width*2);
+    auto pos=alloc<Position>(rows);
+    auto q=alloc<float>(rows*heads*Dim), k=alloc<float>(rows*kv*Dim), v=alloc<float>(rows*kv*Dim);
+    auto expected=alloc<float>(rows*heads*Dim), out=alloc<float>(rows*heads*Dim);
+    auto keys=alloc<B>(rows*kv*Dim), values=alloc<B>(rows*kv*Dim);
+    auto fill=[&](unsigned skip) {
+        unsigned n=0;
+        for (unsigned i=0;i<width;++i) {
+            for (unsigned t=i ? skip : 0;t<length;++t,++n) {
+                pos[n]={2*i,t};
+                const unsigned source=t+(t<common ? 0 : length*i);
+                for (unsigned c=0;c<heads*Dim;++c)
+                    q[n*heads*Dim+c]=float((source+c)%11)/11;
+                for (unsigned c=0;c<kv*Dim;++c) {
+                    k[n*kv*Dim+c]=float((source+c)%13)/13;
+                    v[n*kv*Dim+c]=float((source+c)%17)/17;
+                }
+            }
+        }
+        return n;
+    };
+    for (unsigned i=0;i<2*width;++i) ids[i]=2*width-1-i;
+    fill(0);
+    check(planned_attention<Dim>(pos,ids,16,q,k,v,keys,values,expected,rows,heads,kv,nullptr,{}));
+    check(cudaDeviceSynchronize());
+    const auto n=fill(common);
+    BatchPrefix prefix{common,width-1};
+    for (unsigned i=0;i<width-1;++i) prefix.start[i]=length+i*(length-common);
+    check(cudaMemset(keys,0xff,rows*kv*Dim*sizeof(B)));
+    check(cudaMemset(values,0xff,rows*kv*Dim*sizeof(B)));
+    check(planned_attention<Dim>(pos,ids,16,q,k,v,keys,values,out,n,heads,kv,nullptr,{},false,prefix));
+    check(cudaDeviceSynchronize());
+    for (unsigned j=0;j<n;++j) {
+        const unsigned full=pos[j].table/2*length+pos[j].index;
+        for (unsigned c=0;c<heads*Dim;++c)
+            assert(out[j*heads*Dim+c]==expected[full*heads*Dim+c]);
+    }
+    for (unsigned i=0;i<width;++i) for (unsigned t=0;t<length;++t) {
+        const auto source=t+(t<common ? 0 : i*length);
+        const auto slot=ids[i*2+t/16]*16+t%16;
+        for (unsigned c=0;c<kv*Dim;++c) {
+            assert(float(keys[slot*kv*Dim+c])==float(B(float((source+c)%13)/13)));
+            assert(float(values[slot*kv*Dim+c])==float(B(float((source+c)%17)/17)));
+        }
+    }
+    auto invalid=[&](bool decode) {
+        return planned_attention<Dim>(pos,ids,16,q,k,v,keys,values,out,n,heads,kv,nullptr,{},decode,prefix);
+    };
+    assert(invalid(true)==cudaErrorInvalidValue);
+    prefix.start[0]=n;
+    assert(invalid(false)==cudaErrorInvalidValue);
+    check(cudaFree(ids)); check(cudaFree(pos)); check(cudaFree(k)); check(cudaFree(v));
+    check(cudaFree(keys)); check(cudaFree(values)); check(cudaFree(q));
+    check(cudaFree(expected)); check(cudaFree(out));
+}
+
 int main() {
     selection();
+    for (unsigned width:{3u,4u})
+        for (unsigned common:{15u,16u,17u,31u}) {
+            attention<64>(width,common);
+            attention<128>(width,common);
+        }
     for (unsigned width:{3u,4u})
         for (unsigned common:{0u,15u,16u,17u,24u,32u,44u}) {
             replicate<1024>(width,common);

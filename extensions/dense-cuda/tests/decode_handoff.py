@@ -3,11 +3,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 from tempfile import NamedTemporaryFile
 
 
-def check(plan):
+def check(plan, *, prefill_only=False):
     worker = plan["release"]["worker"]["source"]
     plan["options"]["entry"] = plan["release"]["muxrt_model.json"]["source"]
     domain, = plan["compute"]
@@ -68,52 +67,60 @@ def check(plan):
                     result = ask("tick", id=str(i))
                 assert result["output"]["token_ids"] == expected[i]
 
-        # An already raised hint must save the just-submitted layer,
-        # even if the device has not finished it when the worker polls.
-        for i in (0, 1):
-            submit(i)
-        os.pwrite(hint.fileno(), b"\x01", 0)
-        for count in (1, 2, 3):
-            for row in batch([0, 1]):
-                assert row["phase"] == "prefill_layers" and row["next_phase"] == "prefill"
-                assert row["work"] == {"unit": "layers", "count": 1}
-                assert row["telemetry"]["completed_layers"] == count
-                assert row["telemetry"]["cached_tokens"] == 0
-                assert not row.get("tokens") and "output" not in row and "delta" not in row
-        os.pwrite(hint.fileno(), b"\x00", 0)
-        ask("cancel", id="1")
-        assert solo(1) == expected[1]
-        for _ in range(8):
-            resumed = ask("tick", id="0")
-        assert resumed["output"]["token_ids"] == expected[0]
-
-        for keep in (4, 3, 2, 1):
-            for i in range(4):
+        # Generic paged workers support prefill interruption only.
+        if not prefill_only:
+            # An already raised hint must save the just-submitted layer,
+            # even if the device has not finished it when the worker polls.
+            for i in (0, 1):
                 submit(i)
-                assert ask("tick", id=str(i))["tokens"] == 1
             os.pwrite(hint.fileno(), b"\x01", 0)
-            paused = batch(range(4))
-            assert len({r["batch_key"] for r in paused}) == 1
-            for row in paused:
-                assert row["phase"] == "decode_layers" and row["next_phase"] == "decode"
-                assert row["telemetry"]["cached_tokens"] == 33
-                assert not row.get("tokens") and "output" not in row and "delta" not in row
+            for count in (1, 2, 3):
+                for row in batch([0, 1]):
+                    assert row["phase"] == "prefill_layers" and row["next_phase"] == "prefill"
+                    assert row["work"] == {"unit": "layers", "count": 1}
+                    assert row["telemetry"]["completed_layers"] == count
+                    assert row["telemetry"]["cached_tokens"] == 0
+                    assert not row.get("tokens") and "output" not in row and "delta" not in row
             os.pwrite(hint.fileno(), b"\x00", 0)
-            for i in range(keep, 4):
-                ask("cancel", id=str(i))
-            if keep < 4:
-                assert solo(3) == expected[3]
-            ids = list(reversed(range(keep)))
-            for _ in range(7):
-                replies = batch(ids) if keep > 1 else [ask("tick", id="0")]
-            assert [r["output"]["token_ids"] for r in replies] == [expected[i] for i in ids]
+            ask("cancel", id="1")
+            assert solo(1) == expected[1]
+            for _ in range(8):
+                resumed = ask("tick", id="0")
+            assert resumed["output"]["token_ids"] == expected[0]
+
+            for keep in (4, 3, 2, 1):
+                for i in range(4):
+                    submit(i)
+                    assert ask("tick", id=str(i))["tokens"] == 1
+                os.pwrite(hint.fileno(), b"\x01", 0)
+                paused = batch(range(4))
+                assert len({r["batch_key"] for r in paused}) == 1
+                for row in paused:
+                    assert row["phase"] == "decode_layers" and row["next_phase"] == "decode"
+                    assert row["telemetry"]["cached_tokens"] == 33
+                    assert not row.get("tokens") and "output" not in row and "delta" not in row
+                os.pwrite(hint.fileno(), b"\x00", 0)
+                for i in range(keep, 4):
+                    ask("cancel", id=str(i))
+                if keep < 4:
+                    assert solo(3) == expected[3]
+                ids = list(reversed(range(keep)))
+                for _ in range(7):
+                    replies = batch(ids) if keep > 1 else [ask("tick", id="0")]
+                assert [r["output"]["token_ids"] for r in replies] == [expected[i] for i in ids]
         after = ask("fixed_ready", peak_mib={domain: peak})
         assert before["used_bytes"] == after["used_bytes"]
         ask("unload")
     assert proc.returncode == 0
-    print(plan["model"], "resumed widths 4, 3, 2, 1 with stable pool", before["used_bytes"])
+    tested = "prefill widths 3, 4" if prefill_only else "prefill and decode widths 4, 3, 2, 1"
+    print(plan["model"], tested, "with stable pool", before["used_bytes"])
 
 
 if __name__ == "__main__":
-    for plan in json.loads(Path(sys.argv[1]).read_text())["plans"]:
-        check(plan)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("catalog", type=Path)
+    parser.add_argument("--prefill-only", action="store_true")
+    args = parser.parse_args()
+    for plan in json.loads(args.catalog.read_text())["plans"]:
+        check(plan, prefill_only=args.prefill_only)

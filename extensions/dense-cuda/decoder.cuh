@@ -5,6 +5,7 @@
 #include <muxrt/cuda_lookahead.hpp>
 #include <muxrt/cuda_device_profile.hpp>
 #include <muxrt/paged_turn.cuh>
+#include <muxrt/bf16_prefix.cuh>
 #include "routed.cuh"
 #include "readout.cuh"
 #include "greedy.cuh"
@@ -45,6 +46,9 @@ class Decoder : public llm::Generation {
     Shape s;
     muxrt_cuda_device_v1 hardware{};
     bool correct_prefill;
+    // A media-conditioned decoder can have different embeddings for the
+    // same token IDs. Only the text checkpoint has token-only embeddings.
+    bool token_only;
     muxrt::cuda::AttentionPlan attention_plan, projection_plan;
     template<class Cache,class Output=float*>
     void prepare_attention(muxrt::cuda::AttentionPlan& plan) {
@@ -52,11 +56,12 @@ class Decoder : public llm::Generation {
                         : plan.prepare<128,Cache,Output>(s.heads,s.kv,s.page,&hardware));
     }
     template<class Cache,class Output>
-    void paged(const Block& b,unsigned n,Output out,const muxrt::cuda::AttentionPlan& plan,bool independent=false) {
+    void paged(const Block& b,unsigned n,Output out,const muxrt::cuda::AttentionPlan& plan,bool independent=false,
+               muxrt::cuda::BatchPrefix prefix={}) {
         auto attend = s.dim==64 ? muxrt::cuda::planned_attention<64,Cache,Output>
                                 : muxrt::cuda::planned_attention<128,Cache,Output>;
         check(attend(positions,pages,s.page,q,k,v,static_cast<Cache*>(b.keys),
-                     static_cast<Cache*>(b.values),out,n,s.heads,s.kv,nullptr,plan,independent));
+                     static_cast<Cache*>(b.values),out,n,s.heads,s.kv,nullptr,plan,independent,prefix));
     }
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
@@ -123,7 +128,8 @@ public:
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1, cp.shape.mixed_chunk()}),
-          s(cp.shape), correct_prefill(correct && !s.full_window()), batch(s.rows()) {
+          s(cp.shape), correct_prefill(correct && !s.full_window()),
+          token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.window(), "unsupported deployment profile");
         if (const char* page = std::getenv("MUXRT_WORKER_YIELD_PAGE"))
@@ -423,10 +429,16 @@ public:
         project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         const bool direct=s.share_attention() && tensor_prefill({b.o.to(x,h),{},{}},qd,n);
+        muxrt::cuda::BatchPrefix prefix{};
+        if (common) {
+            prefix.length=common;
+            prefix.followers=ends[2]==n ? 2 : 3;
+            std::copy_n(ends,prefix.followers,prefix.start);
+        }
         if (direct) {
             AttentionColumns columns{scratch,n*qd,((32-n%32)%32)*qd,packed(qd)};
-            paged<Weight>(b,n,columns,projection_plan);
-        } else if (s.paged_bf16) paged<Weight>(b,n,attention,attention_plan,independent);
+            paged<Weight>(b,n,columns,projection_plan,false,prefix);
+        } else if (s.paged_bf16) paged<Weight>(b,n,attention,attention_plan,independent,prefix);
         else paged<float>(b,n,attention,attention_plan,independent);
         // KV is complete. In the final layer only the last hidden row
         // feeds a single sequence's readout. Keep one full tensor tile
@@ -587,10 +599,8 @@ public:
         }
         std::vector<std::vector<float>> logits(rows.size());
         unsigned common=0;
-#ifdef MUXRT_DENSE_CUBLAS
-        if (shared && s.full_window() && s.row_cache())
+        if (shared && token_only && (s.share_attention() || (s.full_window() && s.row_cache())))
             common=muxrt::cuda::batch_prefix(rows);
-#endif
         // Only the uploaded queries shrink. The session reservation and
         // receipt still cover the entire prompt in the original page table.
         std::vector<llm::Row> packed;
@@ -729,7 +739,11 @@ public:
                         auto saved = std::make_unique<Saved>(layer, size_t(row.cache.pending)*s.hidden, lease(row));
                         // A resumed sibling can run alone after the leader is cancelled.
                         const size_t skip=offset ? size_t(common)*s.hidden : 0;
-                        if (skip) {
+                        if (skip && !saved->slot) {
+                            check(cudaMemcpy(saved->host.data(),x,skip*sizeof(float),cudaMemcpyDeviceToHost));
+                            check(cudaMemcpy(saved->host.data()+skip,x+offset,
+                                (saved->elements-skip)*sizeof(float),cudaMemcpyDeviceToHost));
+                        } else if (skip) {
                             check(cudaMemcpyAsync(saved->slot->data,x,skip*sizeof(float),cudaMemcpyDeviceToDevice));
                             check(cudaMemcpyAsync(saved->slot->data+skip,x+offset,
                                 (saved->elements-skip)*sizeof(float),cudaMemcpyDeviceToDevice));
@@ -777,7 +791,7 @@ public:
                 check(cudaMemcpy(picks,winner,(batch_open ? outputs : n)*sizeof(Choice),cudaMemcpyDeviceToHost));
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
-                end += rows[i].cache.pending;
+                end += rows[i].cache.pending-(i ? common : 0);
                 if (!rows[i].need_logits) continue;
                 if (batch_scores || batch_open) {
                     const size_t slot=batch_open ? i : end-1;

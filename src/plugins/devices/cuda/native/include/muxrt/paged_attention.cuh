@@ -13,6 +13,12 @@ struct Position {
     uint32_t index; // absolute token position within this sequence
 };
 
+// Only fresh, token-identical causal prefixes can be omitted from the
+// follower queries. The caller still reserves private pages for each row.
+struct BatchPrefix {
+    uint32_t length=0, followers=0, start[3]={};
+};
+
 namespace detail {
 __device__ inline size_t slot(const uint32_t* ids, uint32_t width, uint32_t index) {
     return size_t(ids[index / width]) * width + index % width;
@@ -20,15 +26,27 @@ __device__ inline size_t slot(const uint32_t* ids, uint32_t width, uint32_t inde
 
 // One warp writes one KV head. A separate launch orders the complete append
 // before any query in this turn can see its new prefix.
-template<int Dim, class Cache>
+template<int Dim, bool Share=false, class Cache>
 __global__ void append(const Position* positions, const uint32_t* pages, uint32_t width,
-                       const float* keys, const float* values, Cache* k_pool, Cache* v_pool) {
+                       const float* keys, const float* values, Cache* k_pool, Cache* v_pool,
+                       BatchPrefix prefix={}) {
     const auto pos = positions[blockIdx.x];
     const size_t src = (size_t(blockIdx.x) * gridDim.y + blockIdx.y) * Dim;
     const size_t dst = (slot(pages + pos.table, width, pos.index) * gridDim.y + blockIdx.y) * Dim;
     for (int d = threadIdx.x; d < Dim; d += 32) {
         k_pool[dst + d] = keys[src + d];
         v_pool[dst + d] = values[src + d];
+    }
+    if constexpr (Share) {
+        if (blockIdx.x>=prefix.length) return;
+        for (unsigned i=0;i<prefix.followers;++i) {
+            const auto table=positions[prefix.start[i]].table;
+            const size_t target=(slot(pages+table,width,blockIdx.x)*gridDim.y+blockIdx.y)*Dim;
+            for (int d=threadIdx.x;d<Dim;d+=32) {
+                k_pool[target+d]=keys[src+d];
+                v_pool[target+d]=values[src+d];
+            }
+        }
     }
 }
 
@@ -259,11 +277,20 @@ cudaError_t planned_attention(const Position* positions, const uint32_t* pages, 
                             const float* query, const float* keys, const float* values,
                             Cache* k_pool, Cache* v_pool, Output output,
                             uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
-                            cudaStream_t stream, const AttentionPlan& plan, bool independent=false) {
+                            cudaStream_t stream, const AttentionPlan& plan, bool independent=false,
+                            BatchPrefix prefix={}) {
     static_assert(Dim > 0 && Dim % 32 == 0);
     if (!tokens || !width || !q_heads || !kv_heads || q_heads % kv_heads ||
         !positions || !pages || !query || !keys || !values || !k_pool || !v_pool || !output)
         return cudaErrorInvalidValue;
+    if (prefix.length) {
+        if (independent || !prefix.followers || prefix.followers>3) return cudaErrorInvalidValue;
+        uint32_t last=prefix.length;
+        for (unsigned i=0;i<prefix.followers;++i) {
+            if (prefix.start[i]<=last || prefix.start[i]>=tokens) return cudaErrorInvalidValue;
+            last=prefix.start[i];
+        }
+    }
     if constexpr (Dim == 64 || Dim == 128) {
         if (width==16 && (tokens==1 || (independent &&
             (plan.group==1 || tokens<plan.min_tokens)))) {
@@ -272,8 +299,13 @@ cudaError_t planned_attention(const Position* positions, const uint32_t* pages, 
             return cudaGetLastError();
         }
     }
-    detail::append<Dim><<<dim3(tokens, kv_heads), 32, 0, stream>>>(
-        positions, pages, width, keys, values, k_pool, v_pool);
+    if (prefix.length) {
+        detail::append<Dim,true><<<dim3(tokens,kv_heads),32,0,stream>>>(
+            positions,pages,width,keys,values,k_pool,v_pool,prefix);
+    } else {
+        detail::append<Dim><<<dim3(tokens,kv_heads),32,0,stream>>>(
+            positions,pages,width,keys,values,k_pool,v_pool);
+    }
     const auto status = cudaGetLastError();
     if (status != cudaSuccess) return status;
     if constexpr (Dim==64 || Dim==128) {

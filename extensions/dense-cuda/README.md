@@ -68,6 +68,21 @@ for known failures.
 
 ## Paged KV precision
 
+For unquantized text checkpoints, the generic BF16 paged path can
+compute a common causal prefix once for three or four fresh prompts
+within the configured opening range. Each prompt retains a private
+readout query. The batch must save at least 32 query rows. The KV append
+kernel writes the shared projections into each request's own pages
+before attention runs. This saves computation without reducing reserved
+KV memory. There is no cache across batches. Media-conditioned embeddings
+are excluded because identical token IDs can represent different inputs.
+
+A paused follower saves its complete residual on the host so the first
+request can be cancelled and its slot reused. Run
+`python extensions/dense-cuda/tests/decode_handoff.py --prefill-only RESOLVED.json`
+against a four-session deployment to check cancellation and reordered
+restoration with the generic paged path.
+
 Set `"kv_dtype": "BF16"` in the model plugin descriptor to use BF16
 key and value pages on the generic packed decoder. The installed
 `qk-moe` profile enables it. Generic packed plans default to FP32 for

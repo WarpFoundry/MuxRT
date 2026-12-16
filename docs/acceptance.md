@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## BF16 first-token accuracy on eight additional subjects
+
+The [512-question control](../replays/evidence/agent-mix/bf16-matrix/unseen-subjects/README.md)
+scored 158 versus 157 on plain prompts and 209 versus 211 with an
+answer lead-in. Both engines repeated their choices at one and four active
+requests. The production worker fails answer retention on both formats.
+
 ## BF16 post-attention reduction replay
 
 The [layer replay](../replays/evidence/agent-mix/bf16-matrix/answer-context/reductions/README.md)

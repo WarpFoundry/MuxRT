@@ -1,0 +1,77 @@
+# Eight additional MMLU-Pro subjects on Qwen3-4B BF16
+
+The [original six-subject sampler](../../../../benchmarks/native_stock/channel_panel.py)
+selects business, economics, history, math, philosophy and psychology.
+This replay covers biology, chemistry, computer science, engineering,
+health, law, other and physics, with 64 distinct questions each.
+The source is the [TIGER-Lab MMLU-Pro test split](https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro).
+The script checks the exact local Parquet digest. The labels record question
+IDs, acceptable choices, targets, tokenizer and schedule hashes. No question
+text or weights are committed.
+
+The plain panel was frozen in a9a929a5 before measuring it. The original
+answer lead-in was added as a second control in bff96182 after noticing
+many non-letter responses on the plain panel. Both use the same 512
+questions. The lead-in adds five input tokens per question. Each request
+allows one unrestricted greedy token. Only the exact expected letter ID
+scores a point. A non-letter or an out-of-range choice counts as wrong.
+This evaluates first-token answers without reasoning or answer extraction.
+Results apply only to this subset and scoring protocol.
+
+## Results
+
+Both services ran alone on the same RTX 5060 Ti with original unpruned
+weights, BF16 activations and KV, full reductions, greedy sampling, four
+1024-token slots, no prefix reuse and no speculation. MuxRT used
+projection-cache-36. The extra resident weight views differ. The first
+pair ran vLLM 0.35.0 then MuxRT, each at widths one then four. The
+second pair reversed both orders and started fresh services.
+One warmup burst per width is excluded. Each engine returned the same
+first tokens across its four runs per prompt format.
+
+| Format | MuxRT correct | vLLM correct | Invalid MuxRT / vLLM | Different IDs | Lost / gained vs vLLM |
+|---|---:|---:|---:|---:|---:|
+| Plain | 158 | 157 | 162 / 162 | 8 | 1 / 2 |
+| Lead-in | 209 | 211 | 1 / 0 | 7 | 4 / 2 |
+
+Both panels fail the strict answer retention check. With the lead-in,
+MuxRT also lost two points in aggregate. The small paired differences
+do not establish a general accuracy difference for either engine.
+
+Each throughput uses total input tokens divided by summed client time
+to the last first token per burst. This includes first-token selection
+and delivery. There are no subsequent tokens to measure decode.
+
+| Format and width | Input tokens | MuxRT tok/s, pairs 1 / 2 | vLLM tok/s, pairs 1 / 2 | Gains |
+|---|---:|---:|---:|---:|
+| Plain × 1 | 116437 | 4999.5 / 4977.7 | 4649.9 / 4655.4 | 7.52% / 6.92% |
+| Plain × 4 | 116437 | 5722.9 / 5725.9 | 5655.0 / 5682.5 | 1.20% / 0.76% |
+| Lead-in × 1 | 118997 | 5010.3 / 4994.9 | 4568.0 / 4652.7 | 9.68% / 7.35% |
+| Lead-in × 4 | 118997 | 5717.9 / 5734.9 | 5668.0 / 5707.4 | 0.88% / 0.48% |
+
+The four-request subset with longest input from 129 to 256 had negative
+margins in both orders. There were 20 bursts on plain and 16 on lead-in.
+The other measured length bands were positive in both orders. The narrow
+four-way margins are sensitive to system load and request grouping.
+
+## Reproduction
+
+Use the [shared-client environment](../../four/refresh/shared-client/README.md)
+with pyarrow and the local MMLU-Pro test Parquet file. Set BF to the
+Qwen3-4B checkpoint and CLI to the installed executable. Each audit
+returns status 1 if an answer from either baseline order was lost or
+if a throughput comparison fails. The archived production comparisons
+are expected to return 1 on accuracy.
+
+```sh
+T=replays/benchmarks/native_stock
+E=replays/evidence/agent-mix/bf16-matrix/unseen-subjects
+D=$(mktemp -d)
+mkdir "$D/prefix"
+cp "$E/labels.json" "$D/"
+cp "$E/prefix/labels.json" "$D/prefix/"
+python "$T/subject_sweep.py" "$DATA" "$BF" "$D" --binary "$CLI"
+python "$T/subject_sweep.py" "$DATA" "$BF" "$D/prefix" --prefix --binary "$CLI"
+python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E"
+python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E/prefix" --prefix
+```

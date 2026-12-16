@@ -57,6 +57,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--freeze", action="store_true")
     mode.add_argument("--binary", type=Path)
+    mode.add_argument("--candidate", type=Path, help="single quality replay of an alternative worker")
     args = parser.parse_args()
     receipt, cases = panel(args.data, args.model, args.prefix)
     if args.prefix:
@@ -71,6 +72,9 @@ if __name__ == "__main__":
     else:
         if receipt != json.loads(labels.read_text()):
             raise ValueError("frozen panel changed")
+        if args.candidate:
+            capture(args.model, cases, args.candidate, [1, 4], args.folder/"candidate.json")
+            raise SystemExit(0)
         for pair, order in enumerate(ORDERS):
             for engine in order:
                 print(pair, engine, flush=True)

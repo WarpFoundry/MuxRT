@@ -75,13 +75,14 @@ impl<'l> Turn<'l> {
         if budget.remaining() == 0 {
             return (budget, Vec::new());
         }
-        let mut peers: Vec<_> = eligible
-            .filter(|&row| budget.including(row).is_some())
-            .collect();
+        let mut peers = if leader.is_none() {
+            opening_prefix(eligible, budget.remaining())
+        } else {
+            eligible
+                .filter(|&row| budget.including(row).is_some())
+                .collect()
+        };
         peers.sort_unstable_by_key(|row| row.ticket());
-        if leader.is_none() {
-            peers.truncate(width - 1);
-        }
         (budget, peers)
     }
 
@@ -102,4 +103,33 @@ impl<'l> Turn<'l> {
         });
         peers
     }
+}
+
+// Openings can only admit a prefix. Keep the earliest tickets in chunks
+// so a long backlog neither allocates a full peer list nor needs a full
+// sort. Grow on demand even when the declared width is very large.
+fn opening_prefix<'a, R: Row + 'a>(
+    eligible: impl Iterator<Item = &'a R>,
+    keep: usize,
+) -> Vec<&'a R> {
+    debug_assert!(keep > 0);
+    let mut rows = Vec::new();
+    let mut cutoff = None;
+    let chunk = keep.saturating_mul(2);
+    for row in eligible {
+        if cutoff.is_some_and(|ticket| row.ticket() >= ticket) {
+            continue;
+        }
+        rows.push(row);
+        if rows.len() == chunk {
+            let (_, last, _) = rows.select_nth_unstable_by_key(keep - 1, |r| r.ticket());
+            cutoff = Some(last.ticket());
+            rows.truncate(keep);
+        }
+    }
+    if rows.len() > keep {
+        rows.select_nth_unstable_by_key(keep, |r| r.ticket());
+        rows.truncate(keep);
+    }
+    rows
 }

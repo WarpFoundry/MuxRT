@@ -104,3 +104,21 @@ fn padded_width_charges_every_row_at_the_longest_length() {
         );
     }
 }
+
+#[test]
+fn openings_keep_the_oldest_prefix_across_unordered_backlogs() {
+    let rows: Vec<_> = (0..1024).map(|i| Session(i * 389 % 1024, None)).collect();
+    for width in [0usize, 1, 2, 3, 4, 17, 64, 513, 1024, 1025, usize::MAX] {
+        let expected: Vec<_> = (0..width.saturating_sub(1).min(rows.len()) as u64).collect();
+        let (_, peers) = Turn::Open.proposals(width, rows.iter());
+        assert_eq!(
+            peers.iter().map(|p| p.ticket()).collect::<Vec<_>>(),
+            expected
+        );
+        let (_, peers) = Turn::Open.proposals(width, rows.iter().rev());
+        assert_eq!(
+            peers.iter().map(|p| p.ticket()).collect::<Vec<_>>(),
+            expected
+        );
+    }
+}

@@ -4,7 +4,7 @@ use super::{grant_samples::GrantSamples, Action, Dispatcher};
 use candidates::Candidates;
 use contracts::{Memory, Request};
 use serde_json::json;
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 use std::{cell::LazyCell, collections::BTreeSet, time::Instant};
 
 /// Owned result of admission. Unselected peers never acquire a reservation.
@@ -91,7 +91,7 @@ impl Dispatcher {
         let scan_tiers =
             !resume && (!p.execution_tiers.is_empty() || !p.batch_resident_mib.is_empty());
         let mut accepted_grant = Memory::new();
-        let mut accepted_work = Memory::new();
+        let mut accepted_work: Cow<'_, Memory> = Cow::Owned(Memory::new());
         let ledger = LazyCell::new(|| self.ledger());
         let samples = GrantSamples::new(self);
         let available = |domain: &str| {
@@ -168,7 +168,7 @@ impl Dispatcher {
                 let prior = if accepted == 1 {
                     initial
                 } else {
-                    &accepted_work
+                    accepted_work.as_ref()
                 };
                 if work.as_ref() != prior
                     && work.iter().any(|(domain, amount)| {
@@ -220,15 +220,12 @@ impl Dispatcher {
                 continue;
             }
             if let Some(work) = resume_work {
-                if accepted == 1 || work.as_ref() != &accepted_work {
-                    accepted_work = work.into_owned();
-                }
+                accepted_work = work;
             } else {
-                let work = p.dispatch_workspace(
+                let mut peak = p.dispatch_workspace(
                     cold,
                     measured.map_or_else(|| p.batch_workspace(width), |m| &m.workspace),
                 );
-                let mut peak = work.into_owned();
                 let mut grant = Memory::new();
                 if let Some(cost) = p.batch_resident_mib.get(&width) {
                     grant = cost.clone();
@@ -237,26 +234,10 @@ impl Dispatcher {
                     }
                 }
                 for (domain, amount) in &grant {
-                    let value = peak.entry(domain.clone()).or_default();
+                    let value = peak.to_mut().entry(domain.clone()).or_default();
                     *value = value.saturating_add(*amount);
                 }
-                let mut extra = peak.clone();
-                for (domain, mib) in &p.session_mib {
-                    let value = extra.entry(domain.clone()).or_default();
-                    *value = value.saturating_add(mib.saturating_mul((width - 1) as u64));
-                }
-                for (domain, amount) in &mut extra {
-                    *amount = amount.saturating_sub(initial.get(domain).copied().unwrap_or(0));
-                }
-                let shortage = extra.iter().find_map(|(domain, &needed)| {
-                    // The first row already passed admission. A wider execution inside
-                    // that grant adds no claim on other instances' headroom.
-                    if needed == 0 {
-                        return None;
-                    }
-                    let available = available(domain);
-                    (needed > available).then_some((domain, needed, available))
-                });
+                let shortage = opening_shortage(&peak, &p.session_mib, width, initial, available);
                 if let Some((domain, needed, available)) = shortage {
                     if !scan_tiers {
                         break;
@@ -295,11 +276,82 @@ impl Dispatcher {
         });
         Decision {
             jobs,
-            workspace: accepted_work,
+            workspace: accepted_work.into_owned(),
             resident_grant: accepted_grant,
             estimate_ms: ms,
             window: selected_window.map(|ms| (now, ms)),
             tier,
         }
+    }
+}
+
+// Merge the two domain lists without copying the workspace for every
+// tentative width. Keep the first shortage in domain order for traces.
+fn opening_shortage<'a>(
+    peak: &'a Memory,
+    session: &'a Memory,
+    width: usize,
+    initial: &Memory,
+    available: impl Fn(&str) -> u64,
+) -> Option<(&'a str, u64, u64)> {
+    let mut work = peak.iter().peekable();
+    let mut state = session.iter().peekable();
+    loop {
+        let domain = match (work.peek(), state.peek()) {
+            (Some((a, _)), Some((b, _))) => *a.min(b),
+            (Some((a, _)), None) | (None, Some((a, _))) => *a,
+            (None, None) => return None,
+        };
+        let workspace = work
+            .next_if(|(key, _)| *key == domain)
+            .map_or(0, |(_, v)| *v);
+        let per_row = state
+            .next_if(|(key, _)| *key == domain)
+            .map_or(0, |(_, v)| *v);
+        let needed = workspace
+            .saturating_add(per_row.saturating_mul((width - 1) as u64))
+            .saturating_sub(initial.get(domain).copied().unwrap_or(0));
+        if needed > 0 {
+            let free = available(domain);
+            if needed > free {
+                return Some((domain, needed, free));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_shortage_merges_shared_and_disjoint_domains_in_order() {
+        let work = Memory::from([("b".into(), 7), ("c".into(), 9)]);
+        let state = Memory::from([("a".into(), 2), ("b".into(), 3), ("d".into(), u64::MAX)]);
+        let initial = Memory::from([("b".into(), 8), ("c".into(), 9), ("d".into(), 2)]);
+        for (free, expected) in [
+            (3, Some(("a", 4, 3))),
+            (4, Some(("b", 5, 4))),
+            (5, Some(("d", u64::MAX - 2, 5))),
+            (u64::MAX, None),
+        ] {
+            assert_eq!(
+                opening_shortage(&work, &state, 3, &initial, |domain| {
+                    assert_ne!(domain, "c", "already reserved");
+                    free
+                }),
+                expected
+            );
+        }
+        assert_eq!(
+            opening_shortage(&work, &Memory::new(), 3, &initial, |_| panic!(
+                "no new claim"
+            )),
+            None
+        );
+        assert_eq!(
+            opening_shortage(&work, &Memory::new(), 3, &Memory::new(), |_| 7),
+            Some(("c", 9, 7))
+        );
     }
 }

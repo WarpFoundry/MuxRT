@@ -206,9 +206,13 @@ pub struct Plan {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub step_batch: BTreeMap<String, usize>,
     /// Tasks whose newly opened sessions can always share their first step
-    /// up to the declared step width, even before they return batch offers.
+    /// before they return batch offers.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub open_batch: BTreeSet<String>,
+    /// Optional first-step scheduling width for each batched opening task.
+    /// A worker may run fewer independent inputs together than resumed rows.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub open_batch_limit: BTreeMap<String, usize>,
     #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,
@@ -441,7 +445,10 @@ impl Plan {
 
     pub fn initial_batch_limit(&self, task: &str) -> usize {
         if self.open_batch.contains(task) {
-            self.step_batch_limit(task)
+            self.open_batch_limit
+                .get(task)
+                .copied()
+                .unwrap_or_else(|| self.step_batch_limit(task))
         } else {
             self.batch.get(task).copied().unwrap_or(1)
         }

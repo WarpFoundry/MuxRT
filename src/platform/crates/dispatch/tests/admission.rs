@@ -6391,3 +6391,48 @@ fn output_updates_keep_the_slot_and_stop_at_cancellation_or_completion() {
         assert!(d.idle());
     }
 }
+
+#[test]
+fn opening_width_does_not_limit_compatible_resumes() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 65);
+    p.open_batch.insert("test".into());
+    p.step_batch.insert("test".into(), 4);
+    p.max_sessions = std::num::NonZeroUsize::new(4);
+    assert_eq!(p.initial_batch_limit("test"), 4);
+    p.open_batch_limit.insert("test".into(), 2);
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    for id in ["a", "b", "c", "d"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for id in ["a", "c"] {
+        let first = step(&mut d, id);
+        let open = d.coalesce(first);
+        assert!(matches!(&open, Action::Batch{resume:false, jobs,..} if jobs.len()==2));
+        let next = || {
+            Ok(serde_json::from_value(json!({"phase":"start","batch_key":"x","delta":1})).unwrap())
+        };
+        let rows = d.finish_batch(&open, vec![next(), next()], 3.);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|(_, v)| v["delta"] == 1));
+    }
+    let resume = d.next_action().unwrap();
+    assert!(matches!(d.coalesce(resume), Action::Batch{resume:true,jobs,..} if jobs.len()==4));
+}
+
+#[test]
+fn opening_width_is_bounded_by_the_declared_step_contract() {
+    let mut cat = catalog();
+    cat.plans[0].step_batch.insert("test".into(), 4);
+    cat.plans[0].open_batch_limit.insert("test".into(), 2);
+    assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
+    cat.plans[0].open_batch.insert("test".into());
+    for width in [0, 1, 2, 4, 5] {
+        cat.plans[0].open_batch_limit.insert("test".into(), width);
+        assert_eq!(
+            cat.plans[0].validate_stage_placement(&cat).is_ok(),
+            (1..=4).contains(&width)
+        );
+    }
+}

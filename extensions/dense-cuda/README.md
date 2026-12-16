@@ -10,14 +10,16 @@ download roots for `@default`. Local checkpoint discovery does not read it.
 Pass `--max-sessions 4` after the output directory on import to
 enable four independent sessions on the BF16 KV plans (0.6B BF16,
 4B BF16 and 4B NVFP4). The default is two. The plugin declares the
-same admission and generation batch limits. The generation runner
+generation batch width separately from the opening width. The generation runner
 owns page leases. Inspection budgets additional KV, page tables,
 suspended residuals and per-session terminal buffers. A 4B model
 with four 1024-token sessions needs 576 MiB for KV alone.
 
 Prefill keeps a 2048-row workspace and executes at most two causal
-spans together. A wider host dispatch with a prompt runs in groups
-of two. Independent one-token rows use one CUDA graph per active
+spans together. New four-session full-window imports advertise this
+span width through `open_batch_limit`. The scheduler can publish the
+first pair before dispatching the second pair. The worker still splits
+wider calls from earlier plans internally. Independent one-token rows use one CUDA graph per active
 width, including three when one of four requests finishes. SM120
 BF16 cached projections reuse a weight traversal across the live
 rows. Split attention keeps separate partials and page IDs for

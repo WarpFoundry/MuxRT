@@ -14,7 +14,13 @@ Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/f
 [{"id":"a","model":"Qwen3-4B","task":"generate","input":{"input_ids":[1,2],"max_new_tokens":8}},{"id":"b","model":"Qwen3-4B","task":"generate","input":{"input_ids":[3,4],"max_new_tokens":8}}]
 ```
 
-插件可在部署计划的 `open_batch` 中列出允许首步合批的任务。声明该能力表示任意通过 `open` 的同类请求都能在 `step_batch` 指定的宽度内一起执行首步，包括部分请求打开失败后剩下的单条请求。调度器还会检查会话数、内存和时限。后续步骤继续使用插件返回的 `batch_key` 与工作量。首步合批任务不能同时声明终结型 `batch`，对应计划不能使用分级执行或按批宽追加常驻显存。
+插件可在部署计划的 `open_batch` 中列出允许首步合批的任务。默认采用该任务的 `step_batch` 宽度。若设备一次能并行处理的首步输入较少，插件可通过 `open_batch_limit` 按任务缩小首步调度宽度。每个键必须在 `open_batch` 中声明，值为 1 到该任务 `step_batch` 上限的整数。手工构造 Rust `Plan` 时可用空映射保留默认行为。
+
+```json
+{"max_sessions":4,"step_batch":{"generate":4},"open_batch":["generate"],"open_batch_limit":{"generate":2}}
+```
+
+这个计划允许每次新开两个请求，完成后即可交付更新，后续步骤仍能合并四个兼容会话。插件需支持批内任意通过 `open` 的同类请求，包括部分请求打开失败后剩下的单条请求。调度器还会检查会话数、内存和时限。后续步骤继续使用插件返回的 `batch_key` 与工作量。首步合批任务不能同时声明终结型 `batch`，对应计划不能使用分级执行或按批宽追加常驻显存。
 
 ## 流式输出
 

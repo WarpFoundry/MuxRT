@@ -172,6 +172,7 @@ fn envelope(
         "batch",
         "step_batch",
         "open_batch",
+        "open_batch_limit",
         "step_ms",
         "load_ms",
         "fetch_ms",

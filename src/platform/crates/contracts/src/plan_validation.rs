@@ -13,6 +13,12 @@ impl Plan {
                 && self.batch_resident_mib.is_empty(),
                 "open_batch requires independent step batching without terminal tiers or resident grants");
         }
+        for (task, width) in &self.open_batch_limit {
+            ensure!(
+                self.open_batch.contains(task) && (1..=self.step_batch_limit(task)).contains(width),
+                "open_batch_limit requires an open_batch task and a width within its step_batch limit"
+            );
+        }
         self.validate_state_spec()?;
         self.placed_composition(catalog).map(drop)
     }

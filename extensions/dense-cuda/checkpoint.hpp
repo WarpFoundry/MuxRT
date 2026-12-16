@@ -454,7 +454,13 @@ public:
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
         if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";
-        if (shape.full_window()) description["target"]["open_batch"]={"generate"};
+        if (shape.full_window()) {
+            description["target"]["open_batch"]={"generate"};
+            // A wider prompt dispatch runs in serial spans. Publish each
+            // completed span before starting another. Decode keeps all slots.
+            if (shape.sessions > Shape::span_width)
+                description["target"]["open_batch_limit"]={{"generate",Shape::span_width}};
+        }
         return description;
     }
 };

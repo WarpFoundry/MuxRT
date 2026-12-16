@@ -14,11 +14,25 @@ with two warps per block and FP32 accumulators. The default build requires
 no CUTLASS checkout. The extra code adds no shared library or device buffer.
 Reimport the model after replacing an installed worker.
 
-The device backend owns the kernel. The Qwen3-4B full-reduction plan
-selects it for the 9728 to 2560 down projection on SM 12.0 when a
-prefill call contains 32 through 128 rows in total. Decode, compact
-tails, NVFP4 and other shapes keep their existing paths. The choice
-was tested on one RTX 5060 Ti with CUDA 13.0 and CUTLASS 4.5.0.
+On SM 12.0, the full-reduction BF16 plan compares cuBLAS and the extra
+tile for down projections with 32 through 128 input rows. The CUDA
+backend owns the two kernels and event timer. The worker owns a
+decision for each exact row count at its fixed projection dimensions.
+It includes the total rows across prompts that share a projection.
+Decode, compact tails, NVFP4 and longer prefills keep their original
+paths.
+
+On first use at each length the worker runs both products on one layer,
+compares the BF16 bits in the existing gate/up workspace and keeps the
+cuBLAS result. A mismatch disables the extra tile at that length for
+the worker lifetime. Otherwise six subsequent layers alternate the two
+kernels. After the turn completes the lower median GPU time wins, with
+cuBLAS winning ties. An incomplete set is discarded. The first use
+costs an extra projection and a synchronized flag read. Repeated lengths
+can amortize this cost. One matching input cannot establish equality
+for every weight and activation.
+
+This build was tested on one RTX 5060 Ti with CUDA 13.0 and CUTLASS 4.5.0.
 Use the [replay](../../replays/evidence/agent-mix/bf16-kernels/short/README.md)
 to check the target device before adopting this build.
 

@@ -4,16 +4,17 @@
 #include <muxrt/bf16_short.cuh>
 #include <cstdio>
 
-int main() {
+template<unsigned m,unsigned k> void verify() {
     using Gemm=muxrt::cuda::Bf16Gemm;
-    constexpr unsigned m=2560,k=9728,max_tokens=128;
+    constexpr unsigned max_tokens=128;
     auto workspace=alloc<char>(Gemm::workspace_bytes);
     auto w=alloc<B>(m*k),x=alloc<B>(max_tokens*k);
     auto ref=alloc<B>(max_tokens*m),out=alloc<B>((max_tokens+1)*m);
     auto errors=alloc<unsigned>(1);
     {
         Gemm gemm;
-        gemm.prepare(workspace,true);
+        // Row-cache plans use no workspace to keep reductions stable.
+        gemm.prepare(m==2560 ? workspace : nullptr,true);
         for(unsigned seed:{71u,1023u,8129721u}) {
             init<<<m*k/256,256>>>(w,seed);
             init<<<max_tokens*k/256,256>>>(x,123456789+seed);
@@ -30,7 +31,7 @@ int main() {
                 for(auto word:guard) if(word!=0xffff) throw std::runtime_error("overrun");
                 if(diff) {
                     fprintf(stderr,"seed %u, n=%u, %u differences\n",seed,n,diff);
-                    return 1;
+                    throw std::runtime_error("different BF16 products");
                 }
             }
         }
@@ -38,5 +39,11 @@ int main() {
     for(auto p:{w,x,ref,out}) check(cudaFree(p));
     check(cudaFree(errors));
     check(cudaFree(workspace));
-    puts("291 matrices matched bit for bit with intact guard rows");
+    printf("%u x %u: 291 matrices matched bit for bit with intact guard rows\n",m,k);
+}
+
+int main() {
+    verify<1024,3072>();
+    verify<2048,8192>();
+    verify<2560,9728>();
 }

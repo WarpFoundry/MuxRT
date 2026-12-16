@@ -1541,7 +1541,18 @@ workers before exit across 56 starts. These are lifecycle checks.
 [BF16 prefill timelines](../replays/evidence/agent-mix/bf16-matrix/alternate/prefill-timeline/README.md)
 cover submission overlap, copy time, paired and four-way dispatch,
 21,627 exact projection checks and 560 alternating service pairs.
-The short tile change remains subject to the external throughput gate.
+[Constrained service comparisons](../replays/evidence/agent-mix/bf16-matrix/alternate/service-widths/README.md)
+with vLLM passed both launch orders for Qwen3-0.6B at widths two and
+four. SmolLM2-1.7B-Instruct missed the input gate at both widths. The
+separate timing experiment did not justify a change to the projection
+policy. The backend retains sparse timing samples across idle stages.
+
+[Four-way SGLang 1.0.0 comparisons](../replays/evidence/agent-mix/bf16-matrix/alternate/sglang/README.md)
+used stock native descriptors. Qwen3 missed the decode gain in one
+order. SmolLM2 missed decode and exceeded the reference peak by 574
+MiB. The same sets of 17 and 21 exact answers out of 32 passed.
+An additional native storage check found a decode and memory benefit
+from the smaller layout with a cost in prefill throughput.
 
 ## Streaming loads and shared BF16 storage accounting
 

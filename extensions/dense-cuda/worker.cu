@@ -9,7 +9,9 @@ struct Layout {
     Shape::Tiles tiles;
     bool cache_projections=false;
     bool intermediate=false;
+    unsigned prefill_layers=0;
     void apply(Shape& s) const {
+        s.prefill_layers=prefill_layers;
         s.pair_layers=pair_layers;
         s.tiles=tiles;
         s.cache_projections=cache_projections;
@@ -18,7 +20,16 @@ struct Layout {
 
 static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     using Tiles=Shape::Tiles;
-    if (!shape.full_window() || shape.projection_bytes) return {};
+    if (!shape.full_window()) return {};
+    if (shape.projection_bytes) {
+        std::vector<Layout> views;
+        if (plugin.value("bf16_prefill_cache",false)) {
+            for (unsigned depth=1;depth<=shape.layers;++depth)
+                views.push_back({"prefill-attention-"+std::to_string(depth),0,Tiles::none,
+                                 false,depth<shape.layers,depth});
+        }
+        return views;
+    }
     if (shape.fp4) {
 #ifdef MUXRT_DENSE_FP4_TILES
         // Output and down together cost less than the gate/up view.

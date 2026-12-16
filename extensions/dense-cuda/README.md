@@ -18,7 +18,7 @@ this option. Single-target imports retain the object schema.
 On SM 12.0, the ordinary `resident` profile ranks ahead of
 `single-copy` by plan ID when all other ranking fields tie. The
 placement solver can select the smaller profile to fit the deployment
-budget, including joint placement of multiple models. Only the
+budget, including joint placement of multiple models. With automatic profile selection, only the
 resident profile offers additional projection caches. The decision
 uses configured device capacity at resolution. A later drop in free
 memory can still block launch. Check `plans[].profile` in
@@ -35,6 +35,21 @@ Set `"bf16_single_copy": false` before import to skip the extra scan
 or `true` to pin single-copy storage without additional caches.
 Explicit projection cache settings also disable automatic selection.
 Compact vocabulary storage remains independent.
+
+For a pinned single-copy installation on SM120, optionally set both
+`"bf16_single_copy": true` and `"bf16_prefill_cache": true` in the installed
+descriptor before import. The worker offers `prefill-attention-N` layouts.
+The host reserves every base allocation first, then can use spare capacity
+for the original BF16 QKV and output projections of the first N layers.
+Each layer costs `2 * hidden * (2 * q_size + 2 * kv_size)` bytes. Only the
+full depth is a regular layout. Shallower depths are intermediate offers.
+Without sufficient space even for one layer the base path still runs.
+
+The worker copies the unmodified weights from upload scratch once at load.
+Prefill can then skip restoration for those matrices. Decode continues to
+read packed weights for every layer. The views last for the worker lifetime
+and never change the KV allocation. This is an opt-in memory tradeoff.
+Check `plans[].options.muxrt_resident_layout` in the resolved catalog.
 
 The CUDA backend stores 256 BF16 weights per tile. A sign and an
 11-bit offset from the tile's smallest signless bit pattern suffice

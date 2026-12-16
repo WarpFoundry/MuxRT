@@ -89,6 +89,11 @@ struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
     size_t compact_bytes=0,projection_bytes=0;
+    unsigned prefill_layers=0;
+    size_t prefill_bytes() const {
+        // Fused QKV and output matrices, in the checkpoint BF16 layout.
+        return size_t(prefill_layers)*hidden*(2*q_size()+2*kv_size())*sizeof(uint16_t);
+    }
     size_t projection_scratch() const {
         return projection_bytes ? size_t(2)*inner*hidden*sizeof(uint16_t)+sizeof(unsigned) : 0;
     }
@@ -213,7 +218,7 @@ struct Shape {
 #endif
         // Full-window readout reuses projection output after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;
-        return projection_scratch() + gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
+        return projection_scratch() + prefill_bytes() + gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
             + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
     }
@@ -429,6 +434,8 @@ public:
         get("model.norm", {s.hidden});
         if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
         const bool standalone=plugin.value("bf16_single_copy",false);
+        require(standalone || !plugin.value("bf16_prefill_cache",false),
+                "BF16 prefill cache requires single-copy projections");
         if (standalone)
             require(s.full_window() && s.row_cache() && s.full_reduction && !s.w8 && !s.fp4 &&
                     !plugin.contains("bf16_pair_layers") && !plugin.contains("bf16_gate_cache_layers"),

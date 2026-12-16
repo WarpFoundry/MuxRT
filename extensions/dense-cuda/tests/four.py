@@ -16,14 +16,25 @@ def verify_storage(cli, target, name, profiles, domain):
     requests = "".join(json.dumps(batch)+"\n" for batch in batches)
     deployment = json.loads((target/"deploy.json").read_text())
     reference = None
-    for profile in profiles:
-        cap = sum(profile[key]["$device"] for key in ("resident_mib", "work_mib"))
+    if isinstance(profiles, list):
+        cases = [(profile, 0, None) for profile in profiles]
+    else:
+        offers = profiles.get("worker_options", {}).get("muxrt_resident_layouts", [])
+        if not offers or not offers[0]["id"].startswith("prefill-attention-"):
+            return
+        cases = [(profiles, offers[0]["extra_mib"]-1, None)]
+        cases.extend((profiles, offer["extra_mib"], offer["id"]) for offer in (offers[0], offers[-1]))
+    for profile, extra, layout in cases:
+        cap = extra + sum(profile[key]["$device"] for key in ("resident_mib", "work_mib"))
         path = target/"storage.json"
         path.write_text(json.dumps(dict(deployment, memory_limits_mib={domain: cap})))
         catalog = subprocess.check_output([cli, "resolve", path])
         plan, = json.loads(catalog)["plans"]
-        assert plan["profile"] == profile["profile"]
-        assert "muxrt_resident_layout" not in plan["options"]
+        if "profile" in profile:
+            assert plan["profile"] == profile["profile"]
+        assert plan["options"].get("muxrt_resident_layout") == layout
+        if layout:
+            assert plan["resident_mib"][domain] == profile["resident_mib"]["$device"] + extra
         snapshot = target/"storage.resolved.json"
         snapshot.write_bytes(catalog)
         rows = subprocess.check_output([cli, "run", snapshot], input=requests, text=True)
@@ -48,7 +59,7 @@ def verify(root, model, target):
     plan, = catalog["plans"]
     queue, = plan["compute"]
     profiles = manifest["targets"]["cuda"]
-    if isinstance(profiles, list) and "sm_120" in catalog["compute_devices"][queue]["features"]:
+    if "sm_120" in catalog["compute_devices"][queue]["features"]:
         verify_storage(cli, target, name, profiles, catalog["compute_devices"][queue]["pool_domain"])
     print(model.name, plan["max_sessions"], "sessions", flush=True)
     assert plan["max_sessions"] == 4

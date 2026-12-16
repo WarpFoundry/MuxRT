@@ -98,6 +98,16 @@ def verify(plugin, bf16, fp4, small, folder):
     assert single["worker_options"]["bf16_projection_bytes"] > 0
     assert "muxrt_resident_layouts" not in single["worker_options"]
     assert single["resident_mib"]["$device"] < compact["resident_mib"]["$device"]
+    inspect(small, "auto", "prefill cache requires single-copy", bf16_prefill_cache=True)
+    views = inspect(small, "auto", bf16_single_copy=True, bf16_prefill_cache=True)
+    offers = views["worker_options"].pop("muxrt_resident_layouts")
+    assert views == single
+    assert len(offers) == 28
+    for depth, offer in enumerate(offers, 1):
+        assert offer["id"] == f"prefill-attention-{depth}"
+        assert offer["requires"] == ["sm_120"]
+        assert offer.get("intermediate", False) == (depth < 28)
+        assert offer["extra_mib"] == 12*depth
     both = inspect(small, "auto", bf16_single_copy=True, bf16_compact_vocab=True)
     assert both["resident_mib"]["$device"] < single["resident_mib"]["$device"]
     for model in (fp4, bf16):

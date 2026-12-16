@@ -312,7 +312,11 @@ public:
         auto* used=reinterpret_cast<unsigned*>(restored+size_t(2)*s.inner*s.hidden);
         auto* dst=static_cast<unsigned*>(pool.take(s.projection_bytes,"BF16 single-copy projections"));
         size_t left=s.projection_bytes/sizeof(unsigned);
-        auto group=[&](unsigned*& output,unsigned k,std::initializer_list<std::string> names) {
+        // Keep a prefix of the attention matrices for prefill. Decode
+        // still uses packed tiles, including their exception records.
+        auto* views=s.prefill_layers ? static_cast<B*>(pool.take(s.prefill_bytes(),"BF16 prefill views")) : nullptr;
+        auto group=[&](unsigned*& output,unsigned k,std::initializer_list<std::string> names,
+                       Matrix* view=nullptr) {
             Uploads uploads;
             size_t count=0;
             for (const auto& name:names) {
@@ -323,6 +327,11 @@ public:
                 count+=t.bytes/sizeof(B);
             }
             uploads.finish();
+            if (view) {
+                check(cudaMemcpyAsync(views,restored,count*sizeof(B),cudaMemcpyDeviceToDevice));
+                *view=views;
+                views+=count;
+            }
             const unsigned tiles_count=count/256;
             const size_t fixed=size_t(tiles_count)*97;
             require(left>=fixed,"projection exceeds inspected size");
@@ -341,8 +350,8 @@ public:
             auto& b=layers[i];
             const auto prefix="model.layers."+std::to_string(i)+".";
             const auto a=prefix+"self_attn.",m=prefix+"mlp.";
-            group(b.pair_q,s.hidden,{a+"q_proj",a+"k_proj",a+"v_proj"});
-            group(b.pair_o,s.q_size(),{a+"o_proj"});
+            group(b.pair_q,s.hidden,{a+"q_proj",a+"k_proj",a+"v_proj"},i<s.prefill_layers ? &b.q.bf16 : nullptr);
+            group(b.pair_o,s.q_size(),{a+"o_proj"},i<s.prefill_layers ? &b.o.bf16 : nullptr);
             group(b.pair_gate,s.hidden,{m+"gate_proj",m+"up_proj"});
             group(b.pair_down,s.inner,{m+"down_proj"});
         }
@@ -440,6 +449,10 @@ public:
                 };
                 if (restored) run(std::true_type{});
                 else run(std::false_type{});
+                return;
+            }
+            if (restored && weight) {
+                gemm.product(weight,input,out,rows,columns,n);
                 return;
             }
             if (restored) {

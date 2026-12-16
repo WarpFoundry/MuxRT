@@ -42,7 +42,7 @@ def measure_stream(panel, trials, width=4):
     costs, output = [], []
     early = 0
     for case, rows in zip(panel, trials, strict=True):
-        if width not in (1, 2, 4) or len(case) != width or any(count != 64 for _, count in case):
+        if width not in (1, 2, 3, 4) or len(case) != width or any(count != 64 for _, count in case):
             raise ValueError("unexpected workload")
         for (_, n), row in zip(case, rows, strict=True):
             times = row["ns"]

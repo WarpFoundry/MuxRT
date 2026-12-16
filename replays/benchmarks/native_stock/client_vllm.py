@@ -17,10 +17,16 @@ async def serve(model, out, fixed_tokens=None):
     config = json.loads((model / "config.json").read_text())
     kv = bf16_kv_bytes(config, 4)
     policy = "observe" if config.get("quantization_config") else "full"
+    extra = {}
+    backend = os.environ.get("MUXRT_BENCH_VLLM_MOE_BACKEND")
+    if backend:
+        if not (config.get("num_experts") or config.get("num_local_experts")):
+            raise ValueError("MoE backend requested for a dense checkpoint")
+        extra["moe_backend"] = backend
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=4,
         kv_cache_memory_bytes=kv, enable_prefix_caching=False, skip_tokenizer_init=True,
-        **engine_options(16, policy)))
+        **engine_options(16, policy), **extra))
 
     def params(n, stream=False):
         return vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True,
@@ -46,6 +52,10 @@ async def serve(model, out, fixed_tokens=None):
             print(json.dumps(reply, separators=(",", ":")), file=out, flush=True)
     try:
         settings = runtime_settings(SimpleNamespace(llm_engine=engine), params(64 if fixed_tokens is None else fixed_tokens))
+        if backend:
+            settings["moe_backend"] = engine.vllm_config.kernel_config.moe_backend
+            if settings["moe_backend"] != backend:
+                raise ValueError("vLLM resolved a different MoE backend")
         settings["reduction"], = await engine.collective_rpc("reduction_profile")
         print(json.dumps(dict(version=vllm.__version__, runtime=settings)), file=out, flush=True)
         for line in sys.stdin:

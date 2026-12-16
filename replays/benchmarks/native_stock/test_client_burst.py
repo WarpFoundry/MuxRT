@@ -6,6 +6,34 @@ from check_client_burst import check_budget, intervals, measure, measure_stream,
 
 
 class ClientBurstTest(unittest.TestCase):
+    def test_serialized_training_padding_does_not_change_service_prompts(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tokenizers import Tokenizer, models, pre_tokenizers
+        import sequence_panel
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profile = root / "plugin.json"
+            profile.write_text('{"prefix":"","suffix":""}')
+            tokenizer = Tokenizer(models.WordLevel({"?": 0, "PAD": 1}, unk_token="?"))
+            tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+            path = root / "tokenizer.json"
+            tokenizer.save(str(path))
+            expected = sequence_panel.prepare(root, profile)["rows"]
+            tokenizer.enable_truncation(max_length=3)
+            tokenizer.enable_padding(length=1024, pad_id=1, pad_token="PAD")
+            tokenizer.save(str(path))
+            self.assertEqual(sequence_panel.prepare(root, profile)["rows"], expected)
+            self.assertEqual(len(Tokenizer.from_file(str(path)).encode("a").ids), 1024)
+
+    def test_collapsed_service_cannot_qualify(self):
+        from check_client_burst import verify_panel_output
+        for engine in ("muxrt", "sglang", "vllm"):
+            with self.assertRaisesRegex(ValueError, "only token ID 0"):
+                verify_panel_output(engine, [[0, 0], [0, 0]])
+            verify_panel_output(engine, [[0, 0], [0, 1]])
+
     def test_measured_order_uses_last_delivery_and_alternates(self):
         from check_client_burst import measurement_window
         single = [[dict(ns=[3]), dict(ns=[1])]] * 2

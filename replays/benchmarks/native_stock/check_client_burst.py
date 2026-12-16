@@ -161,6 +161,13 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64
             raise ValueError("unexpected vLLM reduction")
 
 
+def verify_panel_output(engine, output):
+    # Timing a collapsed reference would let a broken service set a zero
+    # quality bar for the entire multi-task panel.
+    if not any(token != 0 for row in output for token in row):
+        raise ValueError(f"{engine} produced only token ID 0 across the entire panel")
+
+
 def token_differences(left, right, stops):
     def answer(tokens):
         for index, token in enumerate(tokens):
@@ -297,6 +304,8 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if check_order:
                 windows[-1].append(measurement_window(starts, single, trials))
             rates, costs, output, changes = metrics
+            if engine_target:
+                verify_panel_output(engine, output)
             if width is None:
                 output = restore_order(order, output)
                 waits, by_width = varied_metrics(panel, trials, order)

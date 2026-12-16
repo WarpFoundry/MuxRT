@@ -11,6 +11,9 @@ from tokenizers import Tokenizer
 def prepare(model, profile, *, seed=7236):
     source = model/"tokenizer.json"
     tokenizer = Tokenizer.from_file(str(source))
+    # Checkpoints may serialize fixed training batches. Measure the full unpadded prompt.
+    tokenizer.no_padding()
+    tokenizer.no_truncation()
     template = json.loads(profile.read_bytes())
     rng = random.Random(seed)
     rows = []

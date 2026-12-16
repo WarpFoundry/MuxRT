@@ -1524,6 +1524,41 @@ All 60 sequences matched. The same 4 × 512 tail regression appeared
 (9.00 to 10.36 ms). No vLLM comparison was made for this second model
 in this experiment.
 
+## Sharing paged KV across BF16 query tiles
+
+The CUDA backend selects one, two or four contiguous 16-row query
+tiles per block for 64-wide multi-head attention. Selection uses the
+instance SM count and the number of full query tiles across heads.
+One block stages a single page, while each warp keeps its own causal
+boundary and original softmax order. Independent decode and callers
+without a device profile retain one tile. No extra workspace is needed.
+
+On an RTX 5060 Ti with 32 heads and shuffled 16-token pages, the median
+CUDA event time for 512 queries fell from 56.23 to 39.85 microseconds.
+For 1024 it fell from 201.22 to 121.09 microseconds. These are kernel
+times. The [GPU test](../extensions/dense-cuda/tests/mha64.cu) compares
+both shared schedules bitwise against the single-tile result with a
+nonaligned prefix, incomplete tiles and untouched output guards.
+
+For the service check, use `activity_trace.panel(model, 1)` and
+`client_burst.streamed` on BF16 SmolLM2-1.7B-Instruct with inherited
+CPU affinity. Run the old, new, new and old workers in separate
+processes. Warm each with `cases[::3]` and replay the panel five times.
+All 300 paired first tokens matched. Mean milliseconds until all
+requests returned their first token across 30 bursts per shape were
+
+| Width × input tokens | Previous | Shared KV |
+|---|---:|---:|
+| 1 × 128 | 11.537 | 11.537 |
+| 4 × 128 | 39.574 | 39.432 |
+| 1 × 512 | 38.710 | 38.132 |
+| 4 × 512 | 147.576 | 146.119 |
+
+The previous worker spent about 5.4 ms of a traced 148.2 ms four-way
+512-token burst in this attention kernel and 128.4 ms in matrix
+multiplication. These service measurements compare MuxRT revisions
+only. They do not establish task accuracy or a baseline win.
+
 ## CUDA attention launch planning
 
 The [rc27 device plan](../replays/evidence/agent-mix/cuda-policy/README.md)

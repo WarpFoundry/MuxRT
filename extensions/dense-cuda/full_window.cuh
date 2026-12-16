@@ -267,6 +267,7 @@ class Plan {
     muxrt::cuda::Bf16PanelPlan<4> panels;
     muxrt::cuda::Bf16SwiGLU activation;
     bool row_reduction=false;
+    unsigned attention_sms=0;
     bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
     muxrt::cuda::ShortBf16Plan<4> short_plan;
@@ -391,6 +392,7 @@ public:
         // The verified reduction policy also covers projections restored
         // from single-copy storage, which have no permanent BF16 pointer.
         check(activation.prepare(shape.inner,&hardware));
+        attention_sms=hardware.sms;
         full_bf16=shape.full_reduction;
         grouped_post_norm=full_bf16 && !shape.striped_post;
         if (full_bf16) {
@@ -505,7 +507,7 @@ public:
             if (!next && !need_logits) return;
             auto attend=[&](unsigned start,unsigned count) {
                 check(muxrt::cuda::bf16_mha64(positions+start,pages,norm+start*qd,
-                    keys,values,context+start*qd,count,32));
+                    keys,values,context+start*qd,count,32,nullptr,attention_sms));
             };
             if (decode) {
                 check(muxrt::cuda::bf16_mha64<true>(positions,pages,norm,keys,values,context,n,32));

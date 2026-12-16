@@ -1,6 +1,7 @@
 #pragma once
 #include "paged_attention.cuh"
 #include <cuda_pipeline.h>
+#include <type_traits>
 #include <cuda_bf16.h>
 
 namespace muxrt::cuda {
@@ -37,8 +38,8 @@ __device__ inline R read(const B* src) {
 }
 
 // Each warp covers 16 consecutive queries from the same sequence.
-// All warps in a block share one KV page across adjacent query heads.
-template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst,bool Independent=false,class T=float>
+// Warps share a KV page across adjacent heads or consecutive query tiles.
+template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst,bool Independent=false,class T=float,unsigned Tiles=1>
 __global__ void forward(const Position* pos, const uint32_t* ids,
                         const T* query, const B* keys, const B* values,
                         T* output, unsigned count, unsigned heads) {
@@ -47,15 +48,23 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
     // rows first when the grid extends beyond the first wave of SMs.
     const unsigned group=LongestFirst ? blockIdx.x : blockIdx.y;
     const unsigned groups=LongestFirst ? gridDim.x : gridDim.y;
-    const unsigned h=group*Group+threadIdx.x/32;
+    // For MHA, neighboring query tiles share a page of one KV head.
+    // Other layouts continue to group query heads at the same position.
+    static_assert(Tiles==1 || (Group==1 && !Independent && LongestFirst));
+    const unsigned h=group*Group+threadIdx.x/32%Group;
     // In decode each row has its own page table and causal prefix.
-    const unsigned row=Independent ? blockIdx.y :
-        (LongestFirst ? gridDim.y-1-blockIdx.y : blockIdx.x)*16;
+    const unsigned block=Independent ? blockIdx.y :
+        (LongestFirst ? gridDim.y-1-blockIdx.y : blockIdx.x)*16*Tiles;
+    const unsigned offset_rows=threadIdx.x/32/Group*16;
+    const unsigned row=block+offset_rows;
     const size_t stride=size_t(groups)*Group*D;
     const unsigned kh=group/(groups/heads);
-    const auto start=pos[row];
-    const unsigned valid=Independent ? 1 : min(count-row,16u);
-    const unsigned end=start.index+valid;
+    const auto start=pos[block];
+    const unsigned rows=Independent ? 1 : min(count-block,16u*Tiles);
+    const unsigned limit=start.index+rows;
+    // Tail warps still cooperate on page loads and both barriers.
+    const unsigned valid=offset_rows<rows ? min(rows-offset_rows,16u) : 0;
+    const unsigned end=valid ? start.index+offset_rows+valid : 0;
     // An m16n8 fragment assigns two adjacent columns to each lane,
     // with rows separated by eight. Duplicate a valid query for padding.
     // Correct mode represents each FP32 query and each unnormalized
@@ -66,7 +75,7 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
     F acc[D/8]={};
     for(int i=0;i<D/16;++i) for(int j=0;j<4;++j) {
         const unsigned t=g+j%2*8;
-        const auto offset=(row+min(t,valid-1))*stride+h*D+i*16+j/2*8+c;
+        const auto offset=(valid ? row+min(t,valid-1) : block)*stride+h*D+i*16+j/2*8+c;
         const float a=query[offset], b=query[offset+1];
         q[i].x[j]=pair(a,b);
         if constexpr (correct_query) qlow[i].x[j]=pair(a-float(B(a)),b-float(B(b)));
@@ -74,62 +83,66 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
     // Pad the shared stride by one 16-byte vector for ldmatrix.
     __shared__ B k[16][D+8], v[16][D+8];
     float peak[2]={-CUDART_INF_F,-CUDART_INF_F}, sum[2]={};
-    for(size_t base=0;base<end;base+=16) {
+    for(size_t base=0;base<limit;base+=16) {
         const size_t page=ids[start.table+base/16];
         #pragma unroll
-        for(unsigned i=threadIdx.x;i<16*D/8;i+=Group*32) {
+        for(unsigned i=threadIdx.x;i<16*D/8;i+=Group*32*Tiles) {
             const unsigned r=i/(D/8), d=i%(D/8)*8;
             const auto offset=((page*16+r)*heads+kh)*D+d;
-            const auto zero=(base+r>=end) ? 16u : 0u;
+            const auto zero=(base+r>=limit) ? 16u : 0u;
             __pipeline_memcpy_async(&k[r][d],keys+offset,16,zero);
             __pipeline_memcpy_async(&v[r][d],values+offset,16,zero);
         }
         __pipeline_commit();
         __pipeline_wait_prior(0);
         __syncthreads();
-        F scores[2]={};
-        #pragma unroll
-        for(int i=0;i<D/16;++i) for(int j=0;j<2;++j) {
-            auto key=read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]);
-            dot(scores[j],q[i],key);
-            if constexpr (correct_query) dot(scores[j],qlow[i],key);
-        }
-        // The four lanes holding a row reduce across both 8-key halves.
-        // Rescale previous contributions when a new page raises the peak.
-        A weights, low;
-        #pragma unroll
-        for(int r=0;r<2;++r) {
-            float top=peak[r];
-            const size_t last=size_t(start.index)+g+r*8;
-            for(int j=0;j<2;++j) for(int b=0;b<2;++b) {
-                auto& s=scores[j].x[2*r+b];
-                s=base+j*8+c+b<=last ? s*rsqrtf(float(D)) : -CUDART_INF_F;
-                top=fmaxf(top,s);
+        // Each warp stops at its own causal frontier. Do not update
+        // its running softmax for pages used only by later warps.
+        if (Tiles==1 || base<end) {
+            F scores[2]={};
+            #pragma unroll
+            for(int i=0;i<D/16;++i) for(int j=0;j<2;++j) {
+                auto key=read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]);
+                dot(scores[j],q[i],key);
+                if constexpr (correct_query) dot(scores[j],qlow[i],key);
             }
-            for(int step=2;step;step/=2) top=fmaxf(top,__shfl_xor_sync(0xffffffff,top,step));
-            const float scale=expf(peak[r]-top);
-            float add=0;
-            for(int j=0;j<2;++j) {
-                float a=expf(scores[j].x[2*r]-top), b=expf(scores[j].x[2*r+1]-top);
-                weights.x[j*2+r]=pair(a,b);
-                if constexpr (Correct) low.x[j*2+r]=pair(a-float(B(a)),b-float(B(b)));
-                add+=a+b;
+            // The four lanes holding a row reduce across both 8-key halves.
+            // Rescale previous contributions when a new page raises the peak.
+            A weights, low;
+            #pragma unroll
+            for(int r=0;r<2;++r) {
+                float top=peak[r];
+                const size_t last=size_t(start.index)+offset_rows+g+r*8;
+                for(int j=0;j<2;++j) for(int b=0;b<2;++b) {
+                    auto& s=scores[j].x[2*r+b];
+                    s=base+j*8+c+b<=last ? s*rsqrtf(float(D)) : -CUDART_INF_F;
+                    top=fmaxf(top,s);
+                }
+                for(int step=2;step;step/=2) top=fmaxf(top,__shfl_xor_sync(0xffffffff,top,step));
+                const float scale=expf(peak[r]-top);
+                float add=0;
+                for(int j=0;j<2;++j) {
+                    float a=expf(scores[j].x[2*r]-top), b=expf(scores[j].x[2*r+1]-top);
+                    weights.x[j*2+r]=pair(a,b);
+                    if constexpr (Correct) low.x[j*2+r]=pair(a-float(B(a)),b-float(B(b)));
+                    add+=a+b;
+                }
+                for(int step=2;step;step/=2) add+=__shfl_xor_sync(0xffffffff,add,step);
+                sum[r]=sum[r]*scale+add;
+                peak[r]=top;
+                for(auto& f:acc) {
+                    f.x[2*r]*=scale;
+                    f.x[2*r+1]*=scale;
+                }
             }
-            for(int step=2;step;step/=2) add+=__shfl_xor_sync(0xffffffff,add,step);
-            sum[r]=sum[r]*scale+add;
-            peak[r]=top;
-            for(auto& f:acc) {
-                f.x[2*r]*=scale;
-                f.x[2*r+1]*=scale;
+            // Round probabilities only for the BF16 value product. Maintain
+            // the running denominator and output accumulators in FP32.
+            #pragma unroll
+            for(int j=0;j<D/8;++j) {
+                auto value=read<true>(&v[lane%16][j*8]);
+                dot(acc[j],weights,value);
+                if constexpr (Correct) dot(acc[j],low,value);
             }
-        }
-        // Round probabilities only for the BF16 value product. Maintain
-        // the running denominator and output accumulators in FP32.
-        #pragma unroll
-        for(int j=0;j<D/8;++j) {
-            auto value=read<true>(&v[lane%16][j*8]);
-            dot(acc[j],weights,value);
-            if constexpr (Correct) dot(acc[j],low,value);
         }
         __syncthreads();
     }
@@ -169,16 +182,36 @@ cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
     return cudaGetLastError();
 }
 
+// Aim for four blocks per SM before sharing across two or four tiles.
+// Small grids keep the original warp count per block. Decode never
+// combines rows from independent page tables.
+inline unsigned mha64_tiles(unsigned n,unsigned heads,unsigned sms) {
+    if (!sms) return 1;
+    const size_t tiles=size_t(n/16)*heads;
+    return tiles>=16ull*sms ? 4 : tiles>=8ull*sms ? 2 : 1;
+}
+
 // One query head per KV head. A warp owns a causal 16-row tile.
 // Invoke separately for each contiguous sequence in a packed turn.
 template<bool Independent=false>
 inline cudaError_t bf16_mha64(const Position* pos, const uint32_t* ids,
         const __nv_bfloat16* q, const __nv_bfloat16* k, const __nv_bfloat16* v,
-        __nv_bfloat16* out, unsigned n, unsigned heads, cudaStream_t stream=nullptr) {
+        __nv_bfloat16* out, unsigned n, unsigned heads, cudaStream_t stream=nullptr,
+        unsigned sms=0) {
     if (!pos || !ids || !q || !k || !v || !out || !n || !heads || n>(Independent ? 65535u : 65535u*16))
         return cudaErrorInvalidValue;
-    bf16_detail::forward<64,1,false,true,true,Independent><<<dim3(heads,Independent ? n : (n+15)/16),32,0,stream>>>(
-        pos,ids,q,k,v,out,n,heads);
+    auto launch=[&](auto width) {
+        constexpr unsigned tiles=decltype(width)::value;
+        const unsigned blocks=Independent ? n : 1+(n-1)/(16*tiles);
+        bf16_detail::forward<64,1,false,true,true,Independent,__nv_bfloat16,tiles>
+            <<<dim3(heads,blocks),32*tiles,0,stream>>>(pos,ids,q,k,v,out,n,heads);
+    };
+    if constexpr (Independent) launch(std::integral_constant<unsigned,1>{});
+    else switch (mha64_tiles(n,heads,sms)) {
+        case 4: launch(std::integral_constant<unsigned,4>{}); break;
+        case 2: launch(std::integral_constant<unsigned,2>{}); break;
+        default: launch(std::integral_constant<unsigned,1>{});
+    }
     return cudaGetLastError();
 }
 } // namespace muxrt::cuda

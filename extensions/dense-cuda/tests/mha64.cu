@@ -3,6 +3,7 @@
 #include <muxrt/bf16_prefill.cuh>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <numeric>
 #include <random>
@@ -66,6 +67,33 @@ int main() {
     }
     check(muxrt::cuda::bf16_mha64<true>(ends,pages,last,keys,values,result,4,heads));
     check(cudaDeviceSynchronize());
+    // Compare all channels with the one-warp schedule. Start in the
+    // middle of a page and leave entire warps inactive in the last block.
+    auto shared=buffer<B>(span*h);
+    auto reference=buffer<B>(span*h);
+    for (unsigned count:{33u,65u,143u,225u}) {
+        const unsigned base=2*span+7;
+        auto run=[&](B* dst,unsigned sms) {
+            check(muxrt::cuda::bf16_mha64(pos+base,pages,query+base*h,keys,values,
+                                          dst,count,heads,nullptr,sms));
+        };
+        run(reference,0);
+        for (unsigned width:{2u,4u}) {
+            const unsigned sms=(count/16)*heads/(4*width);
+            if (muxrt::cuda::mha64_tiles(count,heads,sms)!=width)
+                throw std::runtime_error("wrong MHA64 tile grouping");
+            check(cudaMemset(shared,0xff,span*h*sizeof(B)));
+            run(shared,sms);
+            check(cudaDeviceSynchronize());
+            if (std::memcmp(reference,shared,count*h*sizeof(B)))
+                throw std::runtime_error("shared KV changed MHA64 output");
+            for (unsigned i=count*h;i<span*h;++i)
+                if (!std::isnan(float(shared[i])))
+                    throw std::runtime_error("MHA64 wrote beyond the last query");
+        }
+    }
+    check(cudaFree(shared));
+    check(cudaFree(reference));
     double worst=0;
     for (unsigned i=0;i<4;++i) {
         const unsigned start=i*span, end=start+lengths[i]-1;

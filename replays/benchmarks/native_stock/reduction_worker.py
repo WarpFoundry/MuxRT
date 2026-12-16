@@ -122,3 +122,29 @@ class Products(Full):
             with self._mode():
                 return super().execute_model(scheduler_output)
         return super().execute_model(scheduler_output)
+
+
+class Boundaries(Attention):
+    """Capture BF16 matrix arguments alongside the first attention layers."""
+    def start_capture(self):
+        import os
+        from pathlib import Path
+        from torch._inductor.select_algorithm import extern_kernels
+
+        super().start_capture()
+        original = extern_kernels.mm
+        folder = Path(os.environ["MUXRT_PRODUCT_DIR"])
+        index = 0
+
+        def record(x, w, *args, **kwargs):
+            nonlocal index
+            result = original(x, w, *args, **kwargs)
+            if index < 12:
+                for tag, tensor in (("x", x), ("y", result)):
+                    if tensor.dtype != torch.bfloat16:
+                        raise ValueError("unexpected precision")
+                    tensor.contiguous().view(torch.uint16).cpu().numpy().tofile(folder/f"{index}-{tag}")
+                index += 1
+            return result
+
+        extern_kernels.mm = record

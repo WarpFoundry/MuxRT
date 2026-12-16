@@ -44,7 +44,7 @@ __device__ inline void pack_norm(B* storage,const B (&rounded)[Width],unsigned c
 // Reduce eight adjacent elements per lane. Explicitly round the squares
 // before addition for the input norm following an MLP residual.
 
-template<bool Add=false,bool Pack=false,bool Post=false,unsigned Hidden=2560>
+template<bool Add=false,bool Pack=false,bool Post=false,unsigned Hidden=2560,bool AfterDown=false>
 __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr,float global=0.f) {
     unsigned lane=threadIdx.x;
     unsigned d=lane*8;
@@ -61,9 +61,9 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
             memcpy(residual,&word,16);
             #pragma unroll
             for(int i=0;i<8;++i) {
-                // The row-cache path normalizes the FP32 sum and rounds
-                // the saved residual just before its next addition.
-                if constexpr(Post || Hidden!=2560) v[i]=bf(v[i]);
+                // The 1024-wide plan rounds the carried layer input once.
+                // Keep the two additions within a layer in FP32.
+                if constexpr(Post || Hidden==2048 || (Hidden==1024 && !AfterDown)) v[i]=bf(v[i]);
                 v[i]+=float(residual[i]);
             }
             memcpy(&lo,v,16);
@@ -85,27 +85,42 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
     }
     #pragma unroll
     for(int step : {4,1}) {
+        if constexpr(Hidden==1024) if(step==1) continue;
         #pragma unroll
         for (int i=0;i<8;++i) if(!(i&step)) a[i]+=a[i+step];
     }
     float total=a[0];
-    #pragma unroll
-    for(int step=16;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
-    __shared__ float sums[16];
-    if (lane%32==0) sums[lane/32]=total;
-    __syncthreads();
-    constexpr unsigned warps=Hidden==1024 ? 4 : Hidden==2048 ? 8 : 16;
-    total=sums[lane%warps];
-    #pragma unroll
-    for(int step=warps/2;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
+    if constexpr(Hidden==1024) {
+        // Each lane keeps even and odd channel sums separate until all
+        // four 256-channel stripes have contributed.
+        __shared__ float2 partial[128];
+        partial[lane]=make_float2(a[0],a[1]);
+        __syncthreads();
+        const unsigned col=lane%32;
+        float even=(partial[col].x+partial[col+32].x)+(partial[col+64].x+partial[col+96].x);
+        float odd=(partial[col].y+partial[col+32].y)+(partial[col+64].y+partial[col+96].y);
+        total=even+odd;
+        #pragma unroll
+        for(int step=16;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
+    } else {
+        #pragma unroll
+        for(int step=16;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
+        __shared__ float sums[16];
+        if (lane%32==0) sums[lane/32]=total;
+        __syncthreads();
+        constexpr unsigned warps=Hidden==2048 ? 8 : 16;
+        total=sums[lane%warps];
+        #pragma unroll
+        for(int step=warps/2;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
+    }
     float scale=rsqrtf(__fdividef(total,float(Hidden))+eps);
     if (d<Hidden) {
         B weights[8], values[8];
         uint4 packed=*reinterpret_cast<const uint4*>(weight+d);
-        // The 0.6B plan casts the normalized activation before the learned BF16 scale.
+        // The MHA plan rounds before the learned scale.
         memcpy(weights,&packed,16);
         #pragma unroll
-        for (int i=0;i<8;++i) values[i]=B((Hidden!=2560 ? bf(v[i]*scale) : v[i]*scale)*float(weights[i]));
+        for (int i=0;i<8;++i) values[i]=B((Hidden==2048 ? bf(v[i]*scale) : v[i]*scale)*float(weights[i]));
 #ifdef MUXRT_DENSE_NVFP4
         if constexpr(Pack) return pack_norm(y,values,d,global);
 #endif
@@ -387,8 +402,8 @@ public:
         packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
                                                       reinterpret_cast<uint4*>(norm));
         project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
-        if (next) grouped_rms<true,false,false,h><<<n,h/8>>>(x,next,norm,eps,out);
-        else combine<true><<<n*h/256,256>>>(out,x,n*h);
+        if (next) grouped_rms<true,false,false,h,true><<<n,h/8>>>(x,next,norm,eps,out);
+        else combine<Mha><<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }
 

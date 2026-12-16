@@ -102,10 +102,14 @@ lane from the original weights. This preserves all BF16 weight bits.
 The 16-lane and 32-lane reductions can differ numerically from GEMM.
 Two independent decode rows share each loaded tile with separate FP32
 sums. Both batch widths use eight attention partitions. A two-token
-prompt still uses causal span attention. Grouped RMSNorm rounds the
-normalized value to BF16 before applying its learned weight. See the
-[paired validation](../../replays/evidence/agent-mix/small-window/validation/README.md)
-for the current quality and performance limits.
+prompt still uses causal span attention. The 1024-channel RMSNorm applies
+the learned scale before the BF16 store. It combines even and odd channel
+squares separately across four 256-channel stripes before reducing across
+a warp. A layer consumes a BF16 residual. Its attention and MLP additions
+stay in FP32 through normalization. The next attention addition reads the
+rounded carry. This also applies after a prefill interruption because the
+saved residual retains the unrounded sum. See the [compiled BF16 comparison](../../replays/evidence/agent-mix/bf16-matrix/residual/README.md)
+for results against vLLM and the previous MuxRT arithmetic.
 See the [local comparison](../../replays/evidence/agent-mix/small-window/README.md)
 for memory, speed and answer changes. Reimport local weights to update
 the checkpoint's plan and worker.

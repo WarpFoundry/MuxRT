@@ -1,0 +1,36 @@
+// Diagnostic entry points only. The caller owns and synchronizes all buffers.
+#include "decoder.cuh"
+
+using namespace dense::window;
+
+extern "C" int normalize_rows(unsigned n, unsigned site, float* residual,
+                              B* weight, B* output, B* add) {
+    switch (site) {
+    case 0:
+        grouped_rms<false,false,false,1024><<<n,128>>>(residual,weight,output,1.e-6f);
+        break;
+    case 1:
+        grouped_rms<true,false,false,1024><<<n,128>>>(residual,weight,output,1.e-6f,add);
+        break;
+    case 2:
+        grouped_rms<true,false,false,1024,true><<<n,128>>>(residual,weight,output,1.e-6f,add);
+        break;
+    default:
+        return cudaErrorInvalidValue;
+    }
+    return cudaDeviceSynchronize();
+}
+
+extern "C" int activate_rows(unsigned n, B* gate_up, B* activated) {
+    packed_activate<3072><<<n*6,64>>>(reinterpret_cast<uint4*>(gate_up),
+                                      reinterpret_cast<uint4*>(activated));
+    return cudaDeviceSynchronize();
+}
+
+extern "C" int attend_rows(unsigned n, muxrt::cuda::Position* positions, unsigned* pages,
+                            float2* table, B* qkv, B* wq, B* wk, B* q, B* k, B* v, B* out) {
+    coefficients<<<1024,64>>>(1.e6f,table);
+    append_rotary<16><<<dim3(n,6),dim3(32,4)>>>(qkv,q,wq,wk,positions,1.e-6f,table,pages,k,v);
+    if (auto rc=muxrt::cuda::bf16_span_prefill(positions,pages,q,k,v,out,n,16,8)) return rc;
+    return cudaDeviceSynchronize();
+}

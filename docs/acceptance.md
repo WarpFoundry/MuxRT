@@ -1,6 +1,17 @@
 # 需求、实现与提交对照
 
-## BF16 batch stability and an open quality regression
+## Qwen3-0.6B BF16 normalization and residual arithmetic
+
+The [five-panel comparison](../replays/evidence/agent-mix/bf16-matrix/residual/README.md)
+recovered lookup/7. MuxRT and vLLM 0.35.0 each solved the same 120 of
+320 problems. The previous MuxRT worker solved 121, including two
+successes neither current engine retained. The new 64-question panel
+in both orders showed 12.63–13.11% faster client prefill and 6.16–7.08%
+faster decode. The shared BF16 controls retain the original weights,
+precision, unpruned structure and greedy decoding without speculation.
+These results cover a single model and GPU.
+
+## BF16 batch stability and the earlier quality regression
 
 [CUDA row projection tests](../replays/evidence/agent-mix/bf16-matrix/stable/README.md)
 matched all 4080 prefix comparisons without temporary GEMM workspace.

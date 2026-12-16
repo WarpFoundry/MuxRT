@@ -1,6 +1,12 @@
 //! Resolve competition for a worker turn using the current placement and admission state.
 use super::*;
 
+enum HandoffCheck {
+    Arrival,
+    WithLoadReceipts,
+    QueuedOpening,
+}
+
 impl Dispatcher {
     // Resident fixed grants survive a scheduling boundary. Only cold fixed
     // candidates need this projection, shared by all routes in the scan.
@@ -29,7 +35,7 @@ impl Dispatcher {
     /// Select one compatible route whose current occupants can yield to the new request.
     /// A free independent route takes precedence even if it ranks below the busy one.
     pub fn yield_targets(&self, id: &str, can_signal: impl Fn(usize) -> bool) -> Vec<usize> {
-        self.select_handoff(id, can_signal, false)
+        self.select_handoff(id, can_signal, HandoffCheck::Arrival)
     }
 
     /// The caller rechecks pending requests at each LOAD receipt. Tentative routes
@@ -39,7 +45,32 @@ impl Dispatcher {
         id: &str,
         can_signal: impl Fn(usize) -> bool,
     ) -> Vec<usize> {
-        self.select_handoff(id, can_signal, true)
+        self.select_handoff(id, can_signal, HandoffCheck::WithLoadReceipts)
+    }
+
+    /// A waiting opening may have arrived while a different owner was busy.
+    /// Recheck it after coalescing, before a new worker turn starts. Only
+    /// calibrated single-queue openings can ask for this early boundary.
+    pub fn queued_open_needs_yield(&self, owner: usize) -> bool {
+        // Preserve progress under overload. A row that has already waited
+        // through multiple turns gets its full turn before another queued
+        // opening can shorten it. New arrivals retain their normal rules.
+        if !self.policy.orders_targeted_opens()
+            || self.entries.values().any(|e| {
+                e.in_step && e.bound == Some(owner) && self.tick.saturating_sub(e.since) > 1
+            })
+        {
+            return false;
+        }
+        self.entries.values().any(|e| {
+            e.bound.is_none()
+                && e.parked.is_none()
+                && !e.cancelled
+                && e.ready_for_dispatch()
+                && !self
+                    .select_handoff(&e.job.id, |i| i == owner, HandoffCheck::QueuedOpening)
+                    .is_empty()
+        })
     }
 
     // Ask for a safe boundary only when a unique warm route can take
@@ -81,7 +112,7 @@ impl Dispatcher {
         &self,
         id: &str,
         can_signal: impl Fn(usize) -> bool,
-        recheck_on_load: bool,
+        check: HandoffCheck,
     ) -> Vec<usize> {
         if !self.policy.schedules_deadlines()
             || !self
@@ -97,6 +128,9 @@ impl Dispatcher {
         let now = Instant::now();
         let mut routes: Vec<_> = self.candidate_routes(waiting).collect();
         let targeted = self.opening_needs_handoff(waiting, &routes, now);
+        if matches!(check, HandoffCheck::QueuedOpening) && !targeted {
+            return Vec::new();
+        }
         if routes.len() > 1 {
             self.rank_plans(waiting, &waiting.next_stage(), now, &mut routes);
         }
@@ -174,7 +208,7 @@ impl Dispatcher {
                 } else if let Some(pending) = &mut targets {
                     // LOAD order is unknown. Arm only owners shared by all
                     // tentative routes until an activation selects a live route.
-                    if recheck_on_load {
+                    if matches!(check, HandoffCheck::WithLoadReceipts) {
                         pending.retain(|owner| blockers.contains(owner));
                     }
                 } else {

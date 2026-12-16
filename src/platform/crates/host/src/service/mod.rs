@@ -350,6 +350,9 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
             });
             if let Some(hint) = &mut actor.yield_hint {
                 hint.begin(&a, &core.catalog.plans[a.plan()].open_batch);
+                if hint.can_handoff() && core.queued_open_needs_yield(a.plan()) {
+                    hint.set(true);
+                }
             }
             actor
                 .commands

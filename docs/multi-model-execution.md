@@ -380,6 +380,17 @@ from a Python environment with CUDA PyTorch. The two workers use a barrier to
 control arrival order. This tests turn ordering and resumption, without
 measuring wall-clock latency.
 
+After coalescing a new turn the service clears the previous hint. It
+rechecks already queued calibrated openings before sending the worker
+command, since a request can arrive while another instance owns the queue.
+The dispatcher uses the same unique warm route, admission and priority
+checks as for a live arrival. It can signal only the owner about to run.
+If any row in that turn has waited through two or more dispatcher ticks,
+the service skips this extra hint so the row can make progress. This
+guard uses the existing machine-wide scheduler clock. It does not change
+ticket order, hard deadlines, explicit cancellation or notifications
+for requests arriving after dispatch.
+
 The worker chooses its safe points. The existing ticket rotation admits
 waiting peers when the turn returns. An interrupted turn that returns
 partial work without tokens, final output or an input boundary remains

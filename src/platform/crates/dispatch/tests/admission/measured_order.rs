@@ -273,3 +273,77 @@ fn handoff_margin_is_specific_to_interactive_policies() {
         assert_eq!(dispatch::policy::RoundRobin.handoff_wait_us(slack), slack);
     }
 }
+
+#[test]
+fn a_queued_target_can_shorten_a_resumed_turn_without_reordering_tickets() {
+    for (slack, priority, deadline, independent, expected) in [
+        (Some(0), 0, None, false, true),
+        (Some(0), 1, None, false, false),
+        (Some(0), 0, Some(60_000), false, false),
+        (None, 0, None, false, false),
+        (Some(0), 0, None, true, false),
+    ] {
+        let mut d = ready(Box::new(Interactive), true);
+        let p = &mut d.catalog.plans[1];
+        p.open_batch_expand = serde_json::from_value(json!({
+            "test":{"pointer":"/items","min_items":2,"max_items":3}
+        }))
+        .unwrap();
+        if let Some(slack) = slack {
+            p.opening_slack_us.insert("test".into(), slack);
+        }
+        if independent {
+            d.catalog.plans[2].model = "fast".into();
+        }
+        let mut owner = job("owner", "slow", priority);
+        owner.deadline_ms = deadline;
+        d.add(owner).unwrap();
+        let turn = step(&mut d, "owner");
+        done(&mut d, &turn, false);
+        let mut peer = job("peer", "fast", 0);
+        peer.input = json!({"items":[1,2]});
+        d.add(peer).unwrap();
+        assert!(!d.queued_open_needs_yield(0));
+        let resume = step(&mut d, "owner");
+        assert_eq!(d.queued_open_needs_yield(resume.plan()), expected);
+        assert!(!d.queued_open_needs_yield(2));
+        done(&mut d, &resume, true);
+        let next = step(&mut d, "peer");
+        done(&mut d, &next, true);
+        assert!(d.next_action().is_none());
+    }
+}
+
+#[test]
+fn queued_handoff_protects_a_row_that_already_waited_multiple_turns() {
+    for ahead in [1, 2, 3] {
+        let mut d = ready(Box::new(Interactive), true);
+        let p = &mut d.catalog.plans[1];
+        p.open_batch_expand = serde_json::from_value(json!({
+            "test":{"pointer":"/items","min_items":2,"max_items":3}
+        }))
+        .unwrap();
+        p.opening_slack_us.insert("test".into(), 0);
+        d.add(job("owner", "slow", 0)).unwrap();
+        let first = step(&mut d, "owner");
+        for id in 0..ahead {
+            d.add(job(&id.to_string(), "fast", 0)).unwrap();
+        }
+        done(&mut d, &first, false);
+        let mut waiting = job("opening", "fast", 0);
+        waiting.input = json!({"items":[1,2]});
+        d.add(waiting).unwrap();
+        for id in 0..ahead {
+            let peer = step(&mut d, &id.to_string());
+            done(&mut d, &peer, true);
+        }
+        let next = step(&mut d, "owner");
+        assert_eq!(d.queued_open_needs_yield(next.plan()), ahead == 1);
+        // Explicit arrival notifications are independent of this dispatch-time check.
+        assert_eq!(d.yield_targets("opening", |_| true), vec![next.plan()]);
+        done(&mut d, &next, true);
+        let last = step(&mut d, "opening");
+        done(&mut d, &last, true);
+        assert!(d.next_action().is_none());
+    }
+}

@@ -1,0 +1,98 @@
+[
+  {
+    "best_score": 1.0625,
+    "choice": 194,
+    "chosen_score": 1.0546875,
+    "expected": 726,
+    "head_dim": 64,
+    "mixed": false,
+    "prompt": 6,
+    "sessions": 2,
+    "source": "generated",
+    "step": 3
+  },
+  {
+    "best_score": 0.84765625,
+    "choice": 56,
+    "chosen_score": 0.84375,
+    "expected": 847,
+    "head_dim": 64,
+    "mixed": false,
+    "prompt": 97,
+    "sessions": 2,
+    "source": "generated",
+    "step": 3
+  },
+  {
+    "best_score": 1.0625,
+    "choice": 194,
+    "chosen_score": 1.0546875,
+    "expected": 726,
+    "head_dim": 64,
+    "mixed": false,
+    "prompt": 6,
+    "sessions": 4,
+    "source": "generated",
+    "step": 3
+  },
+  {
+    "best_score": 0.84765625,
+    "choice": 56,
+    "chosen_score": 0.84375,
+    "expected": 847,
+    "head_dim": 64,
+    "mixed": false,
+    "prompt": 97,
+    "sessions": 4,
+    "source": "generated",
+    "step": 3
+  },
+  {
+    "best_score": 1.0078125,
+    "choice": 585,
+    "chosen_score": 1.0078125,
+    "expected": 342,
+    "head_dim": 128,
+    "mixed": true,
+    "prompt": 1018,
+    "sessions": 2,
+    "source": "reloaded",
+    "step": 1
+  },
+  {
+    "best_score": 1.0078125,
+    "choice": 585,
+    "chosen_score": 1.0078125,
+    "expected": 342,
+    "head_dim": 128,
+    "mixed": true,
+    "prompt": 1018,
+    "sessions": 4,
+    "source": "reloaded",
+    "step": 1
+  },
+  {
+    "best_score": 0.87890625,
+    "choice": 109,
+    "chosen_score": 0.875,
+    "expected": 740,
+    "head_dim": 128,
+    "mixed": false,
+    "prompt": 15,
+    "sessions": 2,
+    "source": "generated",
+    "step": 6
+  },
+  {
+    "best_score": 0.87890625,
+    "choice": 109,
+    "chosen_score": 0.875,
+    "expected": 740,
+    "head_dim": 128,
+    "mixed": false,
+    "prompt": 15,
+    "sessions": 4,
+    "source": "generated",
+    "step": 6
+  }
+]

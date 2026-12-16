@@ -1,0 +1,18 @@
+{
+  "abi": 1,
+  "architecture": "Qwen3MoeForCausalLM",
+  "bf16_pack_experts": true,
+  "kv_dtype": "BF16",
+  "max_sessions": 4,
+  "model_type": "qwen3_moe",
+  "paged_activation_dtype": "BF16",
+  "paged_logits_dtype": "BF16",
+  "prefix": "<|im_start|>user\n",
+  "qk_norm": true,
+  "routed_softmax": true,
+  "stops": [
+    "<|im_end|>",
+    "<|endoftext|>"
+  ],
+  "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+}

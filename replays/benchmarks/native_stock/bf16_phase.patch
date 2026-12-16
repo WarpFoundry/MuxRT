@@ -1,0 +1,23 @@
+--- extensions/dense-cuda/full_window.cuh
++++ extensions/dense-cuda/full_window.cuh
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "bf16_narrow.cuh"
+ #include <muxrt/bf16_gemm.cuh>
+ #include <muxrt/bf16_swiglu.cuh>
+ #ifdef MUXRT_SHORT_BF16
+@@ -499,6 +500,14 @@
+             constexpr unsigned lanes=columns==inner ? 32 : 16;
+             namespace tiles=muxrt::cuda::bf16_rows;
+             Matrix weight=w.bf16;
++            if (decode && row_reduction && !cache && weight) {
++                auto launch=n==1 ? phase::narrow<rows,columns,1>
++                                 : n==2 ? phase::narrow<rows,columns,2>
++                                 : n==3 ? phase::narrow<rows,columns,3>
++                                        : phase::narrow<rows,columns,4>;
++                launch<<<rows/8,32>>>(weight,input,out);
++                return;
++            }
+             if (decode && cache) {
+                 auto run=[&](auto standalone) {
+                     constexpr bool single=decltype(standalone)::value;

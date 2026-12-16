@@ -1,4 +1,12 @@
 # 需求、实现与提交对照
+## Full BF16 decode across resident layouts
+
+The [Qwen3-4B layout regression](../replays/evidence/agent-mix/bf16-matrix/varied/layouts/README.md)
+previously failed calibration when output IDs changed. The updated
+SM120 worker passed all four layout checks and produced identical
+4096-token streams across two memory budgets. Base decode throughput
+did not improve. The CUDA projection test also checks two, three and
+four simultaneous inputs against the CPU reduction order.
 ## BF16 service comparison with a memory ceiling
 
 Under a [10,000 MiB acceptance limit](../replays/evidence/agent-mix/bf16-matrix/varied/budget/README.md),

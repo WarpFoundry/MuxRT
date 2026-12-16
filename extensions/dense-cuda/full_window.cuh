@@ -338,7 +338,7 @@ public:
     void finish_short() { short_choices.finish(); }
 #endif
     template<class Layers>
-    void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta,bool cached_all) {
+    void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta) {
         auto table=static_cast<float2*>(pool.take(shape.rotary_bytes(),"rotary coefficients"));
         cache_tokens=shape.context;
         coefficients<<<cache_tokens,64>>>(theta,table);
@@ -347,18 +347,20 @@ public:
         // cuBLAS can reduce partial sums in BF16 at widths 17-20.
         // The widened cached kernel always combines them in FP32.
         full_bf16=full_reduction && layers.front().q.bf16;
-        dual_decode=full_bf16 && cached_all;
         grouped_post_norm=full_bf16 && !shape.striped_post;
-#ifdef MUXRT_SHORT_BF16
         if (full_bf16) {
             int device,major,minor;
             check(cudaGetDevice(&device));
             check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
             check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
-            short_enabled=major==12 && minor==0;
+            // Keep the decode reduction tree independent of the number
+            // of resident caches. Layout selection only changes weight reads.
+            dual_decode=major==12 && minor==0;
+#ifdef MUXRT_SHORT_BF16
+            short_enabled=dual_decode;
             projection_capacity=shape.window_workspace().projection*sizeof(float)/sizeof(B);
-        }
 #endif
+        }
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
             int device,major;
@@ -575,8 +577,8 @@ public:
             if (dual) {
                 auto launch=[&](auto count) {
                     constexpr unsigned inputs=decltype(count)::value;
-                    if (columns==h) paired::product<h,16,inputs><<<rows/2,32>>>(weight.bf16,input,out,rows);
-                    else if (columns==qd) paired::product<qd,16,inputs><<<rows/2,32>>>(weight.bf16,input,out,rows);
+                    if (columns==h) paired::product<h,16,inputs><<<rows/8,128>>>(weight.bf16,input,out,rows);
+                    else if (columns==qd) paired::product<qd,16,inputs><<<rows/8,128>>>(weight.bf16,input,out,rows);
                     else paired::product<inner,32,inputs><<<rows/4,128>>>(weight.bf16,input,out,rows);
                 };
                 if (n==2) launch(std::integral_constant<unsigned,2>{});
@@ -737,7 +739,7 @@ public:
         {
             if (grouped_post_norm) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);
             else post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
-            if (dual) {
+            if (dual && b.pair_gate) {
                 auto gate_product=n==2 ? paired::cached_product<h,2*inner,2>
                                  : n==3 ? paired::cached_product<h,2*inner,3>
                                         : paired::cached_product<h,2*inner,4>;

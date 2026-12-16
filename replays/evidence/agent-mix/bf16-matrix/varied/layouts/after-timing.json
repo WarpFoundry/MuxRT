@@ -1,0 +1,33 @@
+{
+  "key": "ea476229afba07d510fbbb93fcf9997a4ba1abf04a223483436f388e9290c6b5",
+  "samples": [
+    {
+      "batch_width": 4,
+      "first_output_us": 35647,
+      "layout": null,
+      "remaining_us": 977726,
+      "total_us": 1013373
+    },
+    {
+      "batch_width": 4,
+      "first_output_us": 34741,
+      "layout": "gate-cache-18",
+      "remaining_us": 939578,
+      "total_us": 974319
+    },
+    {
+      "batch_width": 4,
+      "first_output_us": 35067,
+      "layout": "gate-cache-36",
+      "remaining_us": 896177,
+      "total_us": 931244
+    },
+    {
+      "batch_width": 4,
+      "first_output_us": 34654,
+      "layout": "projection-cache-36",
+      "remaining_us": 792238,
+      "total_us": 826892
+    }
+  ]
+}

@@ -755,8 +755,18 @@ exponents fit, those words encode the original BF16 values exactly.
 Otherwise the warp takes its fourth word from the original matrix.
 Both decode graphs read the same allocation. For a single row the warp
 keeps the original vector kernel's 16 FP32 accumulation streams per row
-and reduces columns at distances 8, 4, 2, 1. For two independent rows
-it uses BF16 tensor core instructions.
+and reduces columns at distances 8, 4, 2, 1.
+
+For full BF16 reductions on SM120 the wide grouped-query plan shares
+each projection traversal across two to four independent decode rows.
+The raw and cached paths use the same FP32 lane assignments, fold order
+and eight-way attention split. Each layer checks its own gate cache
+before launching a cached product. A partially cached plan uses the
+original weights for the other layers. This keeps the reduction order
+stable when memory availability changes. Raw projections use 128-thread
+blocks with four-way loop unrolling for 16-lane rows. Causal prompt
+spans and compact final projections keep their own dispatch. With the
+legacy reduced policy a cached two-row gate uses tensor core instructions.
 
 A causal prefill with 2 to 16 total input rows also reads the cache
 on layers that have it. When inspection selects full reductions, this extends

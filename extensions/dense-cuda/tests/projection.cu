@@ -49,24 +49,24 @@ void vector_case() {
 
 // Include cancellation, cached tiles and the raw-word fallback. Emulate
 // each lane and shuffle on CPU so this test does not depend on cuBLAS.
-template<unsigned K,unsigned Lanes>
+template<unsigned K,unsigned Lanes,unsigned Inputs>
 void dual_case() {
     constexpr unsigned rows=64;
-    auto w=managed<B>(rows*K),x=managed<B>(2*K),y=managed<B>(2*rows);
-    std::vector<B> expected(2*rows);
+    auto w=managed<B>(rows*K),x=managed<B>(Inputs*K),y=managed<B>(Inputs*rows);
+    std::vector<B> expected(Inputs*rows);
     unsigned seed=42;
     auto sample=[&]() {
         seed=seed*1664525u+1013904223u;
         return float(seed>>8)*0x1p-23f-1.f;
     };
-    for(unsigned i=0;i<2*K;++i) x[i]=B(sample());
+    for(unsigned i=0;i<Inputs*K;++i) x[i]=B(sample());
     for(unsigned i=0;i<K*rows;++i) w[i]=B(sample()*0.1f);
     std::fill(w,w+K,B(0.f));
     x[0]=x[Lanes]=x[Lanes/2]=B(1.f);
     w[0]=B(0x1p32f);
     w[Lanes]=B(-0x1p32f);
     w[Lanes/2]=B(1.f);
-    for(unsigned r=0;r<2;++r) for(unsigned i=0;i<rows;++i) {
+    for(unsigned r=0;r<Inputs;++r) for(unsigned i=0;i<rows;++i) {
         float lane[Lanes]={};
         for(unsigned j=0;j<K;++j)
             lane[j%Lanes]=std::fma(float(w[i*K+j]),float(x[r*K+j]),lane[j%Lanes]);
@@ -75,29 +75,36 @@ void dual_case() {
         expected[r*rows+i]=B(lane[0]);
     }
     namespace dual=muxrt::cuda::bf16_dual;
-    constexpr unsigned threads=Lanes==32 ? 128 : 32;
-    dual::product<K,Lanes><<<rows*Lanes/threads,threads>>>(w,x,y,rows);
+    constexpr unsigned threads=128;
+    dual::product<K,Lanes,Inputs><<<rows*Lanes/threads,threads>>>(w,x,y,rows);
     check(cudaDeviceSynchronize());
-    if(std::memcmp(y,expected.data(),2*rows*sizeof(B)))
+    if(std::memcmp(y,expected.data(),Inputs*rows*sizeof(B)))
         throw std::runtime_error("dual projection changed reduction order");
     if constexpr(K==2560) {
         namespace pair=muxrt::cuda::bf16_pair;
         auto cache=managed<unsigned>(pair::bytes(rows,K)/sizeof(unsigned));
         pair::encode<<<rows*K/1024,128>>>(w,cache,rows*K/256,K);
-        check(cudaMemset(y,0xff,2*rows*sizeof(B)));
-        dual::cached_product<K,rows><<<rows/64,128>>>(cache,w,x,y);
+        check(cudaMemset(y,0xff,Inputs*rows*sizeof(B)));
+        dual::cached_product<K,rows,Inputs><<<rows/64,128>>>(cache,w,x,y);
         check(cudaDeviceSynchronize());
-        if(std::memcmp(y,expected.data(),2*rows*sizeof(B)))
+        if(std::memcmp(y,expected.data(),Inputs*rows*sizeof(B)))
             throw std::runtime_error("cached dual projection changed reduction order");
         check(cudaFree(cache));
     }
     check(cudaFree(w)); check(cudaFree(x)); check(cudaFree(y));
 }
 
+template<unsigned Inputs>
+void decode_cases() {
+    dual_case<2560,16,Inputs>();
+    dual_case<4096,16,Inputs>();
+    dual_case<9728,32,Inputs>();
+}
+
 int main() {
-    dual_case<2560,16>();
-    dual_case<4096,16>();
-    dual_case<9728,32>();
+    decode_cases<2>();
+    decode_cases<3>();
+    decode_cases<4>();
     vector_case<2560,B>();
     vector_case<4096,float>();
     constexpr unsigned out = 19, count = 16;
@@ -183,5 +190,5 @@ int main() {
         check(cudaFree(weights)); check(cudaFree(x)); check(cudaFree(temp));
         check(cudaFree(expected)); check(cudaFree(actual));
     }
-    puts("Four dual, two decode vector, 96 projection, four RMS and 64 packed RMS cases passed");
+    puts("Twelve multi-input, two decode vector, 96 projection, four RMS and 64 packed RMS cases passed");
 }

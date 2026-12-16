@@ -15,7 +15,10 @@ __global__ void product(const B* w,const B* x,B* y,unsigned rows) {
     w+=row*K;
     static_assert(Inputs>=2 && Inputs<=4);
     float sums[Inputs]={};
-    #pragma unroll 16
+    // Two output rows per warp need less unrolling to hide load
+    // latency. Keep the longer loop body for a full warp per row.
+    constexpr unsigned Unroll=Lanes==16 ? 4 : 16;
+    #pragma unroll Unroll
     for(unsigned i=lane;i<K;i+=Lanes) {
         float value=float(__ldcs(w+i));
         #pragma unroll

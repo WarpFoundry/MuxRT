@@ -161,7 +161,7 @@ public:
         }
         uploads.finish();
 #ifdef MUXRT_DENSE_CUBLAS
-        if (s.full_window()) full.prepare(s,layers,pool,s.full_reduction,s.theta,s.pair_layers==s.layers);
+        if (s.full_window()) full.prepare(s,layers,pool,s.full_reduction,s.theta);
         if (s.pair_layers || s.tile_bytes()) {
             int device,major,minor;
             check(cudaGetDevice(&device));

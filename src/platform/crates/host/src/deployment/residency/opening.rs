@@ -16,11 +16,17 @@ pub(super) struct Measurement {
 pub(super) struct Trial {
     pub task: String,
     pub max_items: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_opening_slowdown_pct: Option<u32>,
     pub expanded: Measurement,
     pub limited: Measurement,
 }
 
 impl Trial {
+    pub fn workload(&self) -> (&str, usize, Option<u32>) {
+        (&self.task, self.max_items, self.max_opening_slowdown_pct)
+    }
+
     pub fn fits(&self, plan: &Plan, width: usize) -> bool {
         width > plan.initial_batch_limit(&self.task)
             && width <= plan.step_batch_limit(&self.task)
@@ -41,6 +47,9 @@ pub(super) fn limits(batches: &[BatchTiming]) -> Option<Limits> {
     fn add(a: Cost, b: Cost) -> Option<Cost> {
         Some((a.0.checked_add(b.0)?, a.1.checked_add(b.1)?))
     }
+    // A batch that cannot tolerate a narrower opening forces every
+    // shorter batch of that task to remain expanded as well.
+    let mut required = BTreeMap::<&str, usize>::new();
     let mut targeted = std::collections::BTreeSet::new();
     let mut tasks = BTreeMap::<&str, BTreeMap<usize, (Cost, Cost)>>::new();
     for b in batches {
@@ -53,8 +62,16 @@ pub(super) fn limits(batches: &[BatchTiming]) -> Option<Limits> {
             .or_default()
             .entry(t.max_items)
             .or_default();
-        *wide = add(*wide, b.weighted(t.expanded)?)?;
-        *narrow = add(*narrow, b.weighted(t.limited)?)?;
+        let expanded = b.weighted(t.expanded)?;
+        let limited = b.weighted(t.limited)?;
+        if let Some(pct) = t.max_opening_slowdown_pct {
+            if u128::from(limited.1) * 100 > u128::from(expanded.1) * (100 + u128::from(pct)) {
+                let floor = required.entry(&t.task).or_default();
+                *floor = (*floor).max(t.max_items);
+            }
+        }
+        *wide = add(*wide, expanded)?;
+        *narrow = add(*narrow, limited)?;
     }
     let mut result = BTreeMap::new();
     for (task, sizes) in tasks {
@@ -63,14 +80,15 @@ pub(super) fn limits(batches: &[BatchTiming]) -> Option<Limits> {
         }
         let mut narrow = sizes.values().try_fold((0, 0), |s, v| add(s, v.1))?;
         let mut wide = (0, 0);
-        let mut best = narrow;
+        let floor = required.get(task);
+        let mut best = floor.is_none().then_some(narrow);
         let mut limit = None;
         for (&size, &(expanded, limited)) in &sizes {
             narrow = (narrow.0 - limited.0, narrow.1 - limited.1);
             wide = add(wide, expanded)?;
             let cost = add(wide, narrow)?;
-            if cost <= best {
-                best = cost;
+            if floor.is_none_or(|&min| size >= min) && best.is_none_or(|v| cost <= v) {
+                best = Some(cost);
                 limit = Some(size);
             }
         }
@@ -113,6 +131,7 @@ mod tests {
             opening_trial: Some(Trial {
                 task: "task".into(),
                 max_items: size,
+                max_opening_slowdown_pct: None,
                 expanded: m(wide),
                 limited: m(limited),
             }),
@@ -134,6 +153,41 @@ mod tests {
         batches[0].count = 1;
         batches[3] = batch(0, 1, 5, 1);
         assert_eq!(limits(&batches).unwrap()["task"], None);
+    }
+
+    #[test]
+    fn completion_guard_cannot_be_outweighed_or_skipped() {
+        let mut batches = [batch(2, 1000, 10, 0), batch(5, 1, 1, 0), batch(8, 1, 5, 0)];
+        let trial = batches[1].opening_trial.as_mut().unwrap();
+        trial.limited.remaining_us = 13;
+        trial.max_opening_slowdown_pct = Some(9);
+        // The middle batch would take 33 instead of 30 us. All shorter
+        // batches must also stay expanded despite their higher weight.
+        assert_eq!(limits(&batches).unwrap()["task"], Some(5));
+        batches[1]
+            .opening_trial
+            .as_mut()
+            .unwrap()
+            .max_opening_slowdown_pct = Some(10);
+        assert_eq!(limits(&batches).unwrap()["task"], None);
+        let trial = batches[2].opening_trial.as_mut().unwrap();
+        trial.max_opening_slowdown_pct = Some(0);
+        trial.limited.remaining_us += 1;
+        assert!(limits(&batches).unwrap().is_empty());
+    }
+
+    #[test]
+    fn completion_guard_is_per_task_and_uses_wide_arithmetic() {
+        let mut a = batch(5, u64::MAX / 32, 1, 0);
+        let t = a.opening_trial.as_mut().unwrap();
+        t.max_opening_slowdown_pct = Some(0);
+        t.limited.remaining_us += 1;
+        let mut b = batch(5, 1, 1, 0);
+        b.opening_trial.as_mut().unwrap().task = "other".into();
+        assert_eq!(
+            limits(&[a, b]).unwrap(),
+            BTreeMap::from([("other".into(), None)])
+        );
     }
 
     #[test]

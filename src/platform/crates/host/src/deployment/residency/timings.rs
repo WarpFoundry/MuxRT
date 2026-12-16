@@ -125,8 +125,8 @@ impl Sample {
                     && a.count == b.count
                     && a.completion_target_us == b.completion_target_us
                     && a.first_output_target_us == b.first_output_target_us
-                    && a.opening_trial.as_ref().map(|t| (&t.task, t.max_items))
-                        == b.opening_trial.as_ref().map(|t| (&t.task, t.max_items))
+                    && a.opening_trial.as_ref().map(Trial::workload)
+                        == b.opening_trial.as_ref().map(Trial::workload)
             })
             && (self.batches.is_empty()
                 || Self::totals(&self.batches)

@@ -92,6 +92,11 @@ regression on those inputs only. No throughput claim follows.
 
 ## Optional first-output targets
 
+[Per-batch completion limits](../replays/evidence/agent-mix/opening-target/README.md#bounding-completion-cost)
+changed the selected cutoff on three BF16 workloads. The Qwen3-4B
+replay reduced mean first-output wait by 11% with 2.3% longer batch
+completion. Two tighter limits retained the package default.
+
 [Base-only calibration](../replays/evidence/agent-mix/opening-target/README.md#base-only-calibration)
 worked without alternate weight layouts on three BF16 models. Each
 reduced average first-output wait while increasing batch completion

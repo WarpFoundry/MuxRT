@@ -428,6 +428,12 @@ mod tests {
             assert_eq!(resolve(130).open_batch_expand["test"].max_items, 8);
         }
 
+        let mut modified = json!(report);
+        modified["samples"][1]["batches"][0]["opening_trial"]["max_opening_slowdown_pct"] =
+            json!(0);
+        std::fs::write(&path, modified.to_string()).unwrap();
+        assert!(timings::read(&cat, 0, cache).is_none());
+
         // A calibration under memory pressure measures only the base.
         // Wider layouts become available again with their own original rules.
         Report::save(&cat, cache, vec![sample(None, 8, 2)]).unwrap();

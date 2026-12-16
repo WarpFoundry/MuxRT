@@ -301,6 +301,21 @@ the option to disable expansion. Ties favor wider ranges. The chosen
 rule applies to all traffic for that task. Mixed batches may behave
 differently. Check completion time as tighter limits can increase it.
 
+To bound the completion cost of opening fewer requests together,
+set `"max_opening_slowdown_pct": 7` alongside `count` on an eligible
+batch. This allows the narrower opening only if its median completion
+time is at most 107% of the expanded time on the same layout. Use
+zero for no measured increase or omit the field for no limit.
+The value must be an unsigned 32-bit integer. At least one eligible
+batch of the same task must have a first-output target. The CLI
+rejects a constraint it cannot measure.
+
+The planner checks each protected batch independently before ranking
+cutoffs. Even a low-frequency batch can rule out a cutoff, since all
+shorter inputs share the expanded range. The limit applies to the
+calibration sample on that layout. Live latency can vary and a different
+layout can have a different baseline.
+
 Opening calibration also works when only the base layout fits or
 the worker provides no alternative layouts. The native plan must
 declare a fixed memory budget on one queue and a wider opening rule.

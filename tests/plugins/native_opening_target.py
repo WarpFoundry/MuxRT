@@ -58,14 +58,18 @@ def cost(row, limited):
     return timing["first_output_overrun_us"]*row["count"], total*row["count"]
 
 
-def best(sample):
+def best(sample, pct=None):
     def rank(cap):
         costs = [cost(row, n > cap) for row, n in zip(sample["batches"], LENGTHS, strict=True)]
         return (*map(sum, zip(*costs)), -cap)
-    return min(map(rank, (0, *LENGTHS)))
+    def allowed(cap):
+        return pct is None or all(
+            100*cost(row, n > cap)[1] <= (100+pct)*cost(row, False)[1]
+            for row, n in zip(sample["batches"], LENGTHS, strict=True))
+    return min(rank(cap) for cap in (0, *LENGTHS) if allowed(cap))
 
 
-def run(binary, model, target, root, base_only=False):
+def run(binary, model, target, root, base_only=False, pct=None):
     os.environ["MUXRT_CACHE"] = str(root/"cache")
     pkg = root/"model"
     subprocess.run([binary, "import", model, pkg, "--max-sessions", "4"],
@@ -83,8 +87,9 @@ def run(binary, model, target, root, base_only=False):
     if original["generate"] != dict(pointer="/input_ids", min_items=2, max_items=128):
         raise ValueError("unexpected package rule")
     workload = root/"workload.json"
+    limits = {} if pct is None else dict(max_opening_slowdown_pct=pct)
     workload.write_text(json.dumps(dict(batches=[
-        dict(count=1, first_output_target_us=target, jobs=jobs(n, 7)) for n in LENGTHS])))
+        dict(count=1, first_output_target_us=target, jobs=jobs(n, 7), **limits) for n in LENGTHS])))
     report = json.loads(subprocess.check_output([binary, "tune", deploy, workload]))
     catalog = json.loads(subprocess.check_output([binary, "resolve", deploy]))
     plan, = catalog["plans"]
@@ -92,9 +97,14 @@ def run(binary, model, target, root, base_only=False):
     if base_only and (len(report["samples"]) != 1 or sample["layout"] is not None
                       or resident != plan["resident_mib"] or "muxrt_resident_layout" in plan["options"]):
         raise ValueError("opening calibration changed the base layout or memory grant")
-    expected = min(report["samples"], key=lambda s: best(s)[:2])
+    for item in report["samples"]:
+        if any(row["opening_trial"].get("max_opening_slowdown_pct") != pct for row in item["batches"]):
+            raise ValueError("opening budget missing or changed")
+        if item["total_us"] != best(item, pct)[1]:
+            raise ValueError("unexpected completion cost")
+    expected = min(report["samples"], key=lambda s: best(s, pct)[:2])
     cap = plan.get("open_batch_expand", {}).get("generate", {}).get("max_items", 0)
-    if sample != expected or cap != -best(expected)[2] or sample["layout"] != plan["options"].get("muxrt_resident_layout"):
+    if sample != expected or cap != -best(expected, pct)[2] or sample["layout"] != plan["options"].get("muxrt_resident_layout"):
         raise ValueError("resolution disagrees with independent enumeration")
     path = root/"resolved.json"
     trials = []
@@ -117,9 +127,11 @@ if __name__ == "__main__":
     parser.add_argument("target", type=int)
     parser.add_argument("output", type=Path)
     parser.add_argument("--base-only", action="store_true")
+    parser.add_argument("--max-opening-slowdown-pct", type=int)
     args = parser.parse_args()
     with TemporaryDirectory() as folder:
-        data = run(args.binary, args.model, args.target, Path(folder), args.base_only)
+        data = run(args.binary, args.model, args.target, Path(folder), args.base_only,
+                   args.max_opening_slowdown_pct)
     args.output.write_text(json.dumps(data)+"\n")
     print(data["model"], data["layout"], data["cap"])
     for trial in data["trials"]:

@@ -27,6 +27,7 @@ struct Job {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Batch {
+    max_opening_slowdown_pct: Option<u32>,
     first_output_target_us: Option<std::num::NonZeroU64>,
     completion_target_us: Option<std::num::NonZeroU64>,
     count: std::num::NonZeroU64,
@@ -45,6 +46,7 @@ impl Workload {
         let (batches, legacy) = match self {
             Self::Single(jobs) => (
                 vec![Batch {
+                    max_opening_slowdown_pct: None,
                     completion_target_us: None,
                     first_output_target_us: None,
                     count: std::num::NonZeroU64::MIN,
@@ -246,13 +248,14 @@ fn opening_batch<'a>(batch: &'a Batch, plan: &contracts::Plan) -> Option<(&'a st
 fn compare_openings(
     mut wide: Sample,
     narrow: Sample,
-    groups: &[Option<(&str, usize)>],
+    groups: &[Option<(&str, usize, Option<u32>)>],
 ) -> Result<Sample> {
     for ((b, other), group) in wide.batches.iter_mut().zip(narrow.batches).zip(groups) {
-        if let Some((task, items)) = group {
+        if let Some((task, items, pct)) = group {
             b.opening_trial = Some(Trial {
                 task: task.to_string(),
                 max_items: *items,
+                max_opening_slowdown_pct: *pct,
                 expanded: b.measurement(),
                 limited: other.measurement(),
             });
@@ -303,19 +306,21 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     let spare = available
         .checked_sub(plan.fixed_peak()[pool])
         .context("insufficient capacity for base layout")?;
-    let mut groups: Vec<_> = batches.iter().map(|b| opening_batch(b, plan)).collect();
+    let eligible: Vec<_> = batches.iter().map(|b| opening_batch(b, plan)).collect();
     let targeted: std::collections::BTreeSet<_> = batches
         .iter()
-        .zip(&groups)
+        .zip(&eligible)
         .filter_map(|(b, g)| {
             b.first_output_target_us
                 .and_then(|_| g.map(|(task, _)| task))
         })
         .collect();
-    for group in &mut groups {
-        if group.is_some_and(|(task, _)| !targeted.contains(task)) {
-            *group = None;
-        }
+    let mut groups = Vec::with_capacity(batches.len());
+    for (batch, group) in batches.iter().zip(eligible) {
+        let trial = group.filter(|(task, _)| targeted.contains(task));
+        ensure!(trial.is_some() || batch.max_opening_slowdown_pct.is_none(),
+                "max_opening_slowdown_pct requires an eligible batch and a first-output target for its task");
+        groups.push(trial.map(|(task, size)| (task, size, batch.max_opening_slowdown_pct)));
     }
     let compare = groups.iter().any(Option::is_some);
     ensure!(
@@ -346,7 +351,7 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         }
         let mut sample = measure(&variant, root, &batches, &mut references)?;
         if compare {
-            for (task, _) in groups.iter().flatten() {
+            for (task, _, _) in groups.iter().flatten() {
                 variant.plans[0].open_batch_expand.remove(*task);
             }
             wait_capacity(&cat, pool, required)?;
@@ -381,6 +386,8 @@ mod tests {
         assert!(!parse(json!({"batches":[batch,batch]})).unwrap().1);
         assert!(parse(json!({"batches":[]})).is_err());
         for invalid in [
+            json!({"count":1,"max_opening_slowdown_pct":-1,"jobs":[job]}),
+            json!({"count":1,"max_opening_slowdown_pct":0.5,"jobs":[job]}),
             json!({"count":1,"completion_target_us":0,"jobs":[job]}),
             json!({"count":1,"first_output_target_us":0,"jobs":[job]}),
             json!({"count":0,"jobs":[job]}),

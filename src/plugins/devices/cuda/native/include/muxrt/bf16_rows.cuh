@@ -91,12 +91,12 @@ __device__ inline void load_tile(const unsigned* packed,unsigned tiles,unsigned 
 }
 
 template<unsigned Lanes>
-__global__ void materialize(const unsigned* packed,B* dst,unsigned tiles,unsigned k) {
+__global__ void materialize(const unsigned* packed,B* dst,unsigned tiles,unsigned k,unsigned first=0) {
     const unsigned tid=blockIdx.x*blockDim.x+threadIdx.x;
     const unsigned tile=tid/32,steps=k/(Lanes*8);
-    if (tile>=tiles) return;
+    if (tile+first>=tiles) return;
     unsigned a[4];
-    load_tile(packed,tiles,tile,a);
+    load_tile(packed,tiles,tile+first,a);
     auto out=dst+tile/steps*(32/Lanes)*k+threadIdx.x%32/Lanes*k+
              tile%steps*(Lanes*8)+tid%Lanes;
     #pragma unroll

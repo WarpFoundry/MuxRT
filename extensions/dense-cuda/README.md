@@ -62,6 +62,37 @@ costs bandwidth during prefill. A model with many exceptional tiles
 can require more device memory than the plain uncached layout.
 Compare the reported grant and measure the intended workload.
 
+### Prefill with restored row panels
+
+On SM 12.0 the CUDA backend queries the device L2 size. For single-copy
+projections at least as large as L2, it can restore a panel of output
+rows and multiply it immediately. The panel must occupy at most half
+of L2, remain a multiple of 256 rows and divide the matrix evenly.
+The full reduction dimension is unchanged. Each cuBLAS call uses the
+original output stride, so no merge kernel is needed. Scratch capacity
+still covers the full matrix for the reference path.
+
+At widths 2 through 512 the first eligible projection of each exact
+shape compares both BF16 outputs in the existing output buffer. This
+adds one host synchronization per new shape and returns the full
+product. A mismatch disables panel execution for that shape. After
+a match, the worker times both restoration and multiplication on
+six real layer launches. Timings share eight-width buckets and follow
+the ordinary refresh policy. This comparison takes precedence over
+short CUTLASS tuning for eligible projections. Decode, smaller matrices,
+larger widths and insufficient scratch retain their prior paths.
+One matching input cannot prove equivalence on every later layer.
+
+Run the [CUDA check](../../replays/benchmarks/native_stock/bf16_panel.cu)
+with the CUDA 13 cuBLAS headers and runtime library on the test device.
+
+```bash
+nvcc -O3 -std=c++17 --default-stream per-thread -arch=sm_120 \
+    -Isrc/plugins/devices/cuda/native/include -I"$MUXRT_CUBLAS_ROOT/include" \
+    replays/benchmarks/native_stock/bf16_panel.cu -ldl -o /tmp/muxrt-panel
+/tmp/muxrt-panel
+```
+
 ## Optional compact BF16 vocabulary
 
 For a tied, full-window BF16 checkpoint with full reductions, a package

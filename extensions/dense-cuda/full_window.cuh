@@ -6,6 +6,7 @@
 #include <muxrt/bf16_vector.cuh>
 #include <muxrt/bf16_dual.cuh>
 #include <muxrt/bf16_rows.cuh>
+#include <muxrt/bf16_panel.cuh>
 #include <muxrt/bf16_span.cuh>
 #include <muxrt/bf16_split.cuh>
 #include "ops.cuh"
@@ -280,6 +281,7 @@ class Plan {
     unsigned cache_tokens=0;
     const float2* rotary=nullptr;
     B* restored=nullptr;
+    muxrt::cuda::Bf16PanelPlan<4> panels;
     bool row_reduction=false;
     bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
@@ -290,10 +292,18 @@ class Plan {
     muxrt::cuda::nvfp4::Gemm fp4;
 #endif
 public:
+    void begin_prefill() {
+        if (restored) panels.begin();
 #ifdef MUXRT_SHORT_BF16
-    void begin_short() { short_plan.begin(); }
-    void finish_short() { short_plan.finish(); }
+        short_plan.begin();
 #endif
+    }
+    void finish_prefill() {
+        if (restored) panels.finish();
+#ifdef MUXRT_SHORT_BF16
+        short_plan.finish();
+#endif
+    }
     template<class Layers>
     void upload_projections(const Checkpoint& cp,Layers& layers,muxrt::ProgramMemory& pool) {
         namespace tiles=muxrt::cuda::bf16_rows;
@@ -361,6 +371,8 @@ public:
             // of resident caches. Layout selection only changes weight reads.
             dual_decode=major==12 && minor==0;
             row_reduction=dual_decode && shape.row_cache();
+            if (restored && row_reduction)
+                panels.prepare(device,shape.window_workspace().projection*sizeof(float)/sizeof(B));
 #ifdef MUXRT_SHORT_BF16
             if (dual_decode) short_plan.prepare(shape.window_workspace().projection*sizeof(float)/sizeof(B));
 #endif
@@ -431,6 +443,7 @@ public:
                 return;
             }
             if (restored) {
+                if (panels.try_product<lanes>(gemm,cache,restored,input,out,rows,columns,n)) return;
                 constexpr unsigned count=rows*columns/256;
                 tiles::materialize<lanes><<<count/4,128>>>(cache,restored,count,columns);
                 weight=restored;

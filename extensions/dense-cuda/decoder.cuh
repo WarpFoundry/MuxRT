@@ -486,8 +486,8 @@ public:
         });
         const bool tune=s.w8 ? n>scalar_limit : correct_prefill && half_tile(n);
         if (tune) tuning.begin();
-#ifdef MUXRT_SHORT_BF16
-        if (s.full_window()) full.begin_short();
+#ifdef MUXRT_DENSE_CUBLAS
+        if (s.full_window()) full.begin_prefill();
 #endif
         check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
         check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
@@ -559,8 +559,8 @@ public:
                     }
                     if (s.full_window()) {
                         check(cudaStreamSynchronize(cudaStreamPerThread));
-#ifdef MUXRT_SHORT_BF16
-                        full.finish_short();
+#ifdef MUXRT_DENSE_CUBLAS
+                        full.finish_prefill();
 #endif
                     }
                     return logits;
@@ -586,8 +586,8 @@ public:
                     }
                 }
                 check(cudaDeviceSynchronize());
-#ifdef MUXRT_SHORT_BF16
-                full.finish_short();
+#ifdef MUXRT_DENSE_CUBLAS
+                full.finish_prefill();
 #endif
                 return logits;
             }

@@ -60,11 +60,12 @@ public:
         check(api().workspace(handle,workspace,workspace ? workspace_bytes : 0));
     }
     // Activations [n,k], weights [m,k], output [n,m], all row-major.
+    // A row panel writes its columns directly into the wider output.
     void product(const __nv_bfloat16* w,const __nv_bfloat16* a,__nv_bfloat16* out,
-                 unsigned m,unsigned k,unsigned n) const {
+                 unsigned m,unsigned k,unsigned n,unsigned stride=0) const {
         const float one=1,zero=0;
         check(api().gemm(handle,CUBLAS_OP_T,CUBLAS_OP_N,m,n,k,&one,w,CUDA_R_16BF,k,
-                         a,CUDA_R_16BF,k,&zero,out,CUDA_R_16BF,m,CUBLAS_COMPUTE_32F,
+                         a,CUDA_R_16BF,k,&zero,out,CUDA_R_16BF,stride ? stride : m,CUBLAS_COMPUTE_32F,
                          CUBLAS_GEMM_DEFAULT_TENSOR_OP));
     }
 };

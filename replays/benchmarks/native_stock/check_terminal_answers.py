@@ -21,7 +21,18 @@ def answers(tokenizer, tasks, output):
     return correct
 
 
-def audit(root, model, profile, seed, development=False, budget_mib=None):
+def by_input_size(cases, trials):
+    """Group complete bursts by total prompt tokens, preserving delivery clocks."""
+    groups = {}
+    for case, rows in zip(cases, trials, strict=True):
+        size = sum(len(ids) for ids, _ in case)
+        groups.setdefault(size, []).append((case, rows))
+    for size, pairs in sorted(groups.items()):
+        rates, _, _, early = measure_stream(*zip(*pairs))
+        yield size, len(pairs), rates, early
+
+
+def audit(root, model, profile, seed, development=False, budget_mib=None, by_size=False):
     cfg = json.loads((model/"config.json").read_text())
     if cfg.get("quantization_config") or cfg.get("torch_dtype", cfg.get("dtype")) != "bfloat16":
         raise ValueError("expected unquantized BF16 checkpoint")
@@ -42,6 +53,10 @@ def audit(root, model, profile, seed, development=False, budget_mib=None):
         passed &= check_budget(run, budget_mib)
         trials = run.pop("trials")
         rates, _, output, _ = measure_stream(cases, trials)
+        if by_size:
+            for size, count, group, early in by_input_size(cases, trials):
+                print(tag, "input tokens", size, "bursts", count, "input/decode/end-to-end",
+                      *(round(n, 2) for n in group), "early", early)
         solved = answers(tokenizer, tasks, output)
         if tag == "previous" or engine == "vllm":
             required |= solved
@@ -76,4 +91,5 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--development", action="store_true", help="single-order quality diagnosis only")
     parser.add_argument("--budget-mib", type=int, help="check sampled peaks and native planning limit")
+    parser.add_argument("--by-size", action="store_true", help="report separate rates by total burst input")
     raise SystemExit(0 if audit(**vars(parser.parse_args())) else 1)

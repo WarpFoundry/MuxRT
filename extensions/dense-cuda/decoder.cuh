@@ -248,8 +248,10 @@ public:
             v = buffer(layout.kv);
             up = buffer(layout.projection);
 #ifdef MUXRT_DENSE_CUBLAS
-            if (s.prefill_probe && s.prefill_layers)
-                full.place_views(s,layers,hardware,normalized,up);
+            if constexpr (std::is_same_v<Weights,Checkpoint>) {
+                if (s.prefill_probe && s.prefill_layers)
+                    full.place_views(s,layers,hardware,normalized,up,plan,cp);
+            }
             if (!s.fp4) timing_hits=full.restore_timings(plan,s,hardware);
 #endif
             scores = up;
@@ -290,6 +292,7 @@ public:
                 info["bf16_projection_bytes"]=s.projection_bytes;
 #ifdef MUXRT_DENSE_CUBLAS
                 if (!full.prefill_views().empty()) {
+                    info["bf16_prefill_timings_restored"]=full.views_restored;
                     info["bf16_prefill_probe_tokens"]=s.prefill_probe;
                     info["bf16_prefill_grant_bytes"]=s.prefill_bytes();
                     info["bf16_prefill_views"]=full.prefill_views();

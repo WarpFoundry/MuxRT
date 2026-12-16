@@ -259,19 +259,31 @@ class Plan {
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Gemm fp4;
 #endif
+    static std::string release_digest(const Json& plan,const std::string& name) {
+        if (!plan.contains("release")) return {};
+        const auto& objects=plan.at("release");
+        if (!objects.contains(name)) return {};
+        const auto& item=objects.at(name);
+        if (!item.contains("sha256") || !item.at("sha256").is_string()) return {};
+        auto digest=item.at("sha256").get<std::string>();
+        if (digest.size()!=64 || digest.find_first_not_of("0123456789abcdef")!=std::string::npos)
+            return {};
+        return digest;
+    }
+    static Json timing_identity(const Json& plan,const muxrt_cuda_device_v1& hardware) {
+        const char* gpu=std::getenv("CUDA_VISIBLE_DEVICES");
+        if (!gpu || std::strncmp(gpu,"GPU-",4)!=0) return nullptr;
+        auto digest=release_digest(plan,"worker");
+        if (digest.empty()) return nullptr;
+        return Json::array({digest,gpu,muxrt::cuda::device_report<Json>(hardware)});
+    }
 public:
     Json restore_timings(const Json& plan,const Shape& shape,const muxrt_cuda_device_v1& hardware) {
         Json hits=Json::object();
-        // Use only the installed binary's content digest. Never put paths,
-        // prompt data or checkpoint contents into a timing file.
         const char* root=std::getenv("MUXRT_CACHE");
-        const char* gpu=std::getenv("CUDA_VISIBLE_DEVICES");
-        if (!root || !*root || !gpu || std::strncmp(gpu,"GPU-",4)!=0 ||
-            !plan.contains("release") || !plan.at("release").contains("worker")) return hits;
-        const auto digest=plan.at("release").at("worker").value("sha256","");
-        if (digest.size()!=64 || digest.find_first_not_of("0123456789abcdef")!=std::string::npos)
-            return hits;
-        auto identity=Json::array({digest,gpu,muxrt::cuda::device_report<Json>(hardware)});
+        if (!root || !*root) return hits;
+        auto identity=timing_identity(plan,hardware);
+        if (identity.is_null()) return hits;
 #ifdef MUXRT_FLASHINFER_ACTIVATION
         hits["swiglu"]=activation.attach_cache(root,identity.dump());
 #endif
@@ -369,10 +381,11 @@ public:
     }
 
     const Json& prefill_views() const { return view_report; }
+    bool views_restored=false;
 
     template<class Layers>
     void place_views(const Shape& s,Layers& layers,const muxrt_cuda_device_v1& device,
-                     float* stage,float* projection) {
+                     float* stage,float* projection,const Json& plan,const Checkpoint& cp) {
         if (!view_arena || !s.prefill_probe) return;
         muxrt::cuda::Bf16Views views;
         for (auto& b:layers) {
@@ -382,9 +395,24 @@ public:
             views.add({s.hidden,s.inner,32},b.pair_down,&b.down.bf16);
         }
         auto layout=s.window_workspace();
+        const char* root=std::getenv("MUXRT_CACHE");
+        std::string key;
+        if (root && *root) {
+            auto identity=timing_identity(plan,device);
+            if (!identity.is_null()) {
+                // Record only content digests, never shard names or paths.
+                for (const auto& name:cp.files) {
+                    auto digest=release_digest(plan,name);
+                    if (digest.empty()) { identity=nullptr; break; }
+                    identity.push_back(digest);
+                }
+                if (!identity.is_null()) key=identity.dump();
+            }
+        }
         auto result=views.prepare(gemm,device,s.prefill_probe,view_arena,s.prefill_bytes()/sizeof(B),
             restored,2ull*s.inner*s.hidden,reinterpret_cast<B*>(stage),layout.stage*2,
-            reinterpret_cast<B*>(projection),layout.projection*2);
+            reinterpret_cast<B*>(projection),layout.projection*2,root ? root : "",key);
+        views_restored=result.restored;
         for (size_t i=0;i<result.costs.size();++i) {
             const auto& cost=result.costs[i];
             const auto& site=result.sites[i];

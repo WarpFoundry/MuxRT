@@ -129,8 +129,9 @@ int main(int argc,char** argv) {
     muxrt::cuda::Bf16Views placement;
     placement.add({m,k,lanes},packed,&first);
     placement.add({m,k,lanes},packed,&second);
-    auto run=[&](size_t grant,size_t capacity) {
-        return placement.prepare(gemm,device,96,views,grant,scratch,capacity,x,1024*k,out,1024*m);
+    auto run=[&](size_t grant,size_t capacity,const char* identity="release-a") {
+        first=second=nullptr;
+        return placement.prepare(gemm,device,96,views,grant,scratch,capacity,x,1024*k,out,1024*m,root,identity);
     };
     bool refused=false;
     try { run(m*k,m*k-1); }
@@ -151,6 +152,18 @@ int main(int argc,char** argv) {
     compare<<<m*k/256,256>>>(views,weights,flags+1);
     check(cudaMemcpy(&diff,flags+1,4,cudaMemcpyDeviceToHost));
     assert(!diff);
+    assert(!chosen.restored && !none.restored);
+    auto restored=run(m*k,m*k);
+    assert(restored.restored && restored.counts==chosen.counts);
+    assert(restored.costs[0].saving==chosen.costs[0].saving);
+    assert(!second && first==(chosen.counts[0] ? views : nullptr));
+    assert(run(m*k-1,m*k).restored);
+    assert(!run(m*k,m*k,"release-b").restored);
+    assert(!run(m*k,m*k,"").restored);
+    refused=false;
+    try { run(m*k,m*k-1); }
+    catch (const std::invalid_argument&) { refused=true; }
+    assert(refused && !first && !second);
     pool.release(scratch);
     pool.release(views);
     assert(pool.used_bytes()==base);

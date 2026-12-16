@@ -4,6 +4,7 @@
 #include "bf16_short_plan.cuh"
 #endif
 #include "view_budget.hpp"
+#include "kernel_timing_file.hpp"
 #include <algorithm>
 #include <array>
 #include <vector>
@@ -98,6 +99,7 @@ class Bf16Views {
     }
 public:
     struct Result {
+        bool restored=false;
         std::vector<ProjectionSite> sites;
         std::vector<ViewCost> costs;
         std::vector<unsigned> counts;
@@ -118,21 +120,48 @@ public:
     // temporary activation buffers borrowed before the first request.
     Result prepare(const Bf16Gemm& gemm,const muxrt_cuda_device_v1& device,unsigned n,
                    B* arena,size_t grant,B* scratch,size_t weights,
-                   B* input,size_t inputs,B* out,size_t outputs) const {
+                   B* input,size_t inputs,B* out,size_t outputs,
+                   const std::filesystem::path& root={},const std::string& provenance={}) const {
         if (!arena || !scratch || !input || !out || n<32 || n>512 || grant>SIZE_MAX/sizeof(B))
             throw std::invalid_argument("invalid BF16 view workspace");
         Result result;
+        TimingRecord file;
+        std::vector<double> savings(groups.size());
         for (const auto& g:groups) {
             if (weights<g.elements() || inputs<size_t(n)*g.site.k || outputs<size_t(n)*g.site.m)
                 throw std::invalid_argument("insufficient BF16 view workspace");
+        }
+        // Persist only measured deltas. Shape, availability, grants and
+        // numerical eligibility come exclusively from this worker.
+        if (!root.empty() && !provenance.empty()) {
+            const auto math=gemm.timing_identity();
+            if (!math.empty()) {
+                auto key="muxrt-views-v1/"+math+"/"+std::to_string(n)+"/"+
+                    std::to_string(grant)+"/"+std::to_string(outputs);
+                for (const auto& g:groups)
+                    key+="/"+std::to_string(g.site.m)+"x"+std::to_string(g.site.k)+"x"+
+                        std::to_string(g.site.lanes)+"x"+std::to_string(g.bindings.size());
+                file.bind(root,key+"/"+provenance);
+                result.restored=file.read(savings);
+                for (size_t i=0;i<groups.size();++i) {
+                    if (!std::isfinite(savings[i]) || std::abs(savings[i])>1e9 ||
+                        (groups[i].elements()>grant && savings[i]!=0))
+                        result.restored=false;
+                }
+            }
+        }
+        for (size_t i=0;i<groups.size();++i) {
+            const auto& g=groups[i];
             const size_t copies=std::min({grant/g.elements(),g.bindings.size(),size_t(3)});
-            double saving=0;
-            if (copies) {
-                check(cudaMemsetAsync(input,0x3c,size_t(n)*g.site.k*sizeof(B),cudaStreamPerThread));
-                saving=measure(g,gemm,n,arena,copies,scratch,input,out,outputs,device);
+            if (!result.restored) {
+                savings[i]=0;
+                if (copies) {
+                    check(cudaMemsetAsync(input,0x3c,size_t(n)*g.site.k*sizeof(B),cudaStreamPerThread));
+                    savings[i]=measure(g,gemm,n,arena,copies,scratch,input,out,outputs,device);
+                }
             }
             result.sites.push_back(g.site);
-            result.costs.push_back({g.elements()*sizeof(B),unsigned(g.bindings.size()),saving});
+            result.costs.push_back({g.elements()*sizeof(B),unsigned(g.bindings.size()),savings[i]});
         }
         result.counts=place_views(result.costs,grant*sizeof(B));
         size_t offset=0;
@@ -152,6 +181,7 @@ public:
                 offset+=g.elements();
             }
         }
+        if (!result.restored) file.publish(savings);
         return result;
     }
 };

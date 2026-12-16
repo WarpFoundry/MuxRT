@@ -80,6 +80,14 @@ The load receipt reports `bf16_prefill_probe_tokens`,
 `bf16_prefill_grant_bytes` and `bf16_prefill_views` with dimensions,
 per-copy bytes, available and selected counts and estimated savings in
 microseconds. An oversized matrix that could not be tested reports zero.
+The load receipt also reports `bf16_prefill_timings_restored`. With a
+cache directory and complete release metadata, the worker can reuse
+per-site time savings for the same device, runtime, math configuration,
+worker, checkpoint, sites, probe length and grant. It solves placement
+again and rebuilds every selected view from the original weights. Missing
+or damaged records trigger a fresh measurement. No activation, weight or
+request data is stored in the timing record.
+
 Loading takes longer. Results can vary with cache history and concurrent
 activity. Compare cold and warm cost before enabling this on a deployment.
 Use [the worker replay](../../replays/benchmarks/native_stock/bf16_views.py)

@@ -123,9 +123,16 @@ def burst(proc, model, case, count, start_id):
 
 
 def streamed(proc, model, case, start_id, *, clock=None):
-    batch = [dict(id=str(start_id+j), model=model.name, task="generate",
+    return stream_jobs(proc, [(model.name, ids, n) for ids, n in case], start_id, clock=clock)
+
+
+def stream_jobs(proc, jobs, start_id, *, clock=None, priorities=None):
+    batch = [dict(id=str(start_id+j), model=name, task="generate",
                   input=dict(input_ids=ids, max_new_tokens=count, stream=True))
-             for j, (ids, count) in enumerate(case)]
+             for j, (name, ids, count) in enumerate(jobs)]
+    if priorities is not None:
+        for request, priority in zip(batch, priorities, strict=True):
+            request["priority"] = priority
     packet = json.dumps(batch, separators=(",", ":")).encode() + b"\n"
     rows = {job["id"]: dict(tokens=[], ns=[]) for job in batch}
     pending = set(rows)

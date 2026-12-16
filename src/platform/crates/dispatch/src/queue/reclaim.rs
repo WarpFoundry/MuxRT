@@ -43,6 +43,66 @@ impl Resident {
 }
 
 impl Dispatcher {
+    /// Select only the next owner. The next decision must use the actual
+    /// unload receipt and a fresh ledger, even if two owners would suffice.
+    pub(super) fn idle_retirement<'a>(
+        &self,
+        idle: impl Iterator<Item = (&'a usize, &'a Resident)> + Clone,
+        deficits: &Memory,
+    ) -> Option<usize> {
+        let held = |r: &Resident, d: &String| r.charged.get(d).copied().unwrap_or(0);
+        let rank = |&(id, r): &(&usize, &Resident)| {
+            let covered = if self.catalog.evict_idle_fixed {
+                deficits
+                    .iter()
+                    .map(|(d, &need)| u128::from(need.min(held(r, d))))
+                    .sum()
+            } else {
+                0u128
+            };
+            (std::cmp::Reverse(covered), self.retirement_key(*id, r.last))
+        };
+        let (&first, owner) = idle.clone().min_by_key(rank)?;
+        if !self.catalog.evict_idle_fixed || deficits.len() < 2 {
+            return Some(first);
+        }
+        let sufficient = |a: &Resident, b: &Resident| {
+            deficits
+                .iter()
+                .all(|(d, &need)| held(a, d).saturating_add(held(b, d)) >= need)
+        };
+        // The largest useful contribution may strand two different
+        // deficits. Prefer a complementary pair before retiring a third
+        // instance. Keep the linear scan if the first choice already fits.
+        if deficits.iter().all(|(d, &need)| held(owner, d) >= need)
+            || idle
+                .clone()
+                .any(|(&id, r)| id != first && sufficient(owner, r))
+        {
+            return Some(first);
+        }
+        let total: u128 = deficits.values().copied().map(u128::from).sum();
+        // At least one member of any feasible pair covers half the total.
+        // Cache eligibility here so the pair search never rescans the job queue.
+        let peers: Vec<_> = idle.filter(|&(&id, _)| id != first).collect();
+        let mut ranked: Vec<_> = peers
+            .iter()
+            .copied()
+            .map(|peer| (rank(&peer), peer))
+            .filter(|((std::cmp::Reverse(covered), _), _)| covered * 2 >= total)
+            .collect();
+        ranked.sort_by(|a, b| a.0.cmp(&b.0));
+        for (_, (&id, a)) in ranked {
+            if peers
+                .iter()
+                .any(|&(&other, b)| id != other && sufficient(a, b))
+            {
+                return Some(id);
+            }
+        }
+        Some(first)
+    }
+
     fn reclaim_donors(&self, busy: &BTreeSet<&String>) -> Vec<(&usize, &Resident)> {
         self.residents
             .iter()

@@ -315,21 +315,7 @@ impl Dispatcher {
                         after_eviction.release(&donor.charged);
                     }
                     if after_eviction.shortage(&required).is_empty() {
-                        possible_eviction = idle
-                            .min_by_key(|(j, r)| {
-                                // Count only useful MiB. Once a donor covers the
-                                // shortage, let the policy break ties by reload cost.
-                                let covered = if self.catalog.evict_idle_fixed {
-                                    deficits.iter().fold(0u64, |total, (d, &missing)| {
-                                        let held = r.charged.get(d).copied().unwrap_or(0);
-                                        total.saturating_add(held.min(missing))
-                                    })
-                                } else {
-                                    0
-                                };
-                                (std::cmp::Reverse(covered), self.retirement_key(**j, r.last))
-                            })
-                            .map(|(&k, _)| k);
+                        possible_eviction = self.idle_retirement(idle, &deficits);
                     }
                     if let Some(owner) = possible_eviction {
                         let wait_ms = self

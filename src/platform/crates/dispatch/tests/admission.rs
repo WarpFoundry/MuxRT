@@ -6149,6 +6149,57 @@ fn one_sufficient_fixed_retirement_preserves_the_smaller_idle_peer() {
 }
 
 #[test]
+fn complementary_fixed_retirements_keep_the_balanced_peer_warm() {
+    // 40 + 40 is the largest individual contribution. Retiring it
+    // leaves two gaps that no single remaining owner can fill.
+    let mut cat = catalog();
+    cat.evict_idle_fixed = true;
+    cat.devices = [("gpu".into(), 110), ("cpu".into(), 110)].into();
+    cat.plans = [
+        ("balanced", 40, 40),
+        ("device", 60, 10),
+        ("host", 10, 60),
+        ("incoming", 70, 70),
+    ]
+    .into_iter()
+    .map(|(name, gpu, cpu)| {
+        serde_json::from_value(json!({
+            "id": name, "model": name, "tasks":["test"], "plugin":"p",
+            "compute":["gpu"], "resident_mib":{"gpu":gpu,"cpu":cpu},
+            "work_mib":{}, "session_mib":{}, "max_sessions":1,
+            "fixed_memory":{"outside_pool_mib":0}
+        }))
+        .unwrap()
+    })
+    .collect();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for name in ["balanced", "device", "host"] {
+        d.add(job(name, name, 0)).unwrap();
+        let start = step(&mut d, name);
+        done(&mut d, &start, true);
+    }
+    d.add(job("cold", "incoming", 1)).unwrap();
+    for (plan, gpu, cpu) in [(1, 110, 110), (2, 50, 100)] {
+        let retire = d.next_action().unwrap();
+        assert!(
+            matches!(retire, Action::Unload { plan: i } if i == plan),
+            "{retire:?}"
+        );
+        let domains = &d.resources()["domains"];
+        assert_eq!(domains["gpu"]["reserved_mib"], gpu);
+        assert_eq!(domains["cpu"]["reserved_mib"], cpu);
+        assert!(d.next_action().is_none());
+        done(&mut d, &retire, true);
+    }
+    let incoming = step(&mut d, "cold");
+    done(&mut d, &incoming, true);
+    d.add(job("again", "balanced", 0)).unwrap();
+    let again = step(&mut d, "again");
+    assert!(matches!(again, Action::Step { cold: false, .. }));
+    done(&mut d, &again, true);
+}
+
+#[test]
 fn multi_donor_retirement_keeps_a_small_peer_when_two_large_donors_suffice() {
     let mut cat = catalog();
     cat.evict_idle_fixed = true;

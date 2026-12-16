@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Joint resident layout selection
+
+The [two-model BF16 replay](../replays/evidence/agent-mix/layout-contention/workload/tiers/README.md)
+checked all affordable combinations against the calibrated resolver.
+For two Qwen3 models on one RTX 5060 Ti with 13400 MiB free, joint
+selection cut median combined time by 3.26% relative to uncalibrated
+allocation with the default plugin. Small-model time rose 15.09%.
+All replay output hashes agreed. The test covers serial batches with
+both models resident and measures the trade-off between their latencies.
+
 ## BF16 multi-head attention with four active requests
 
 [SmolLM2-1.7B-Instruct](../replays/evidence/agent-mix/smol-window/README.md)

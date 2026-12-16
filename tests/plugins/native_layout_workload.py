@@ -1,6 +1,7 @@
 """Compare cold-order and workload-calibrated layouts with both models resident."""
 from argparse import ArgumentParser
 from hashlib import sha256
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ def workload(scale):
     ])
 
 
-def replay(binary, snapshot, models, reference):
+def replay(binary, snapshot, models, reference, counts=(1, 8)):
     times = []
     with subprocess.Popen([binary, "run", snapshot], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as proc:
@@ -53,7 +54,7 @@ def replay(binary, snapshot, models, reference):
             for index in (0, 1):
                 issue(model, index)
         for _ in range(3):
-            times.append([issue(model, i) for model, count in zip(models, (1, 8), strict=True)
+            times.append([issue(model, i) for model, count in zip(models, counts, strict=True)
                           for _ in range(count) for i in (0, 1, 1)])
         proc.stdin.close()
         if proc.wait(timeout=60):
@@ -61,12 +62,28 @@ def replay(binary, snapshot, models, reference):
     return times
 
 
-def verify(binary, large, small, root):
+def expected_tiers(large_samples, small_samples, grant, tuned):
+    # Independent enumeration for the 16 GiB SM120 fixture. Both base peaks
+    # include workspace. The default host leaves 128 MiB outside the pool.
+    budget = grant - 128 - 8584 - 1887
+    costs = {None: 0, "gate-cache-18": 1296, "gate-cache-30": 2160,
+             "gate-cache-36": 2592, "projection-cache-36": 5252, "row-cache-28": 636}
+    if not tuned:
+        # One upgrade each, followed by the deepest remaining gate tier.
+        gates = [r["layout"] for r in large_samples if costs[r["layout"]] + 636 <= budget]
+        return [gates[-1], "row-cache-28"]
+    pairs = [(a["total_us"] + b["total_us"], costs[a["layout"]] + costs[b["layout"]],
+              [a["layout"], b["layout"]]) for a, b in product(large_samples, small_samples)]
+    return min((p for p in pairs if p[1] <= budget), key=lambda p: p[:2])[2]
+
+
+def verify(binary, large, small, root, all_tiers=False):
+    counts = (2, 1) if all_tiers else (1, 8)
     path = root/"deploy.json"
     batch = root/"batches.json"
     rows, samples = [], {}
     os.environ["MUXRT_CACHE"] = str(root/"cache")
-    for key, model, count in (("large", large, 1), ("small", small, 8)):
+    for key, model, count in (("large", large, counts[0]), ("small", small, counts[1])):
         subprocess.run([binary, "import", model, root/key], check=True, stdout=subprocess.DEVNULL)
         rows.append(dict(path=key+"/package", device="gpu", prewarm=False))
         path.write_text(json.dumps(dict(models=rows[-1:])))
@@ -87,11 +104,12 @@ def verify(binary, large, small, root):
     # The tighter budget reproduces the previous two competing allocations.
     # Execute every snapshot with identical physical pressure.
     variants = [(False, False), (True, False)]
-    if partial:
+    if partial and not all_tiers:
         variants.append((True, True))
     for tuned, shared in variants + variants[::-1]:
         os.environ["MUXRT_CACHE"] = str(root/("cache" if tuned else "empty"))
-        with pressure(12000 if partial and not shared else 12500) as grant:
+        target = 13400 if all_tiers else (12000 if partial and not shared else 12500)
+        with pressure(target) as grant:
             cat = json.loads(subprocess.check_output([binary, "resolve", path]))
         selected = {}
         for p in cat["plans"]:
@@ -105,12 +123,14 @@ def verify(binary, large, small, root):
         expected = ([None, "row-cache-28"] if tuned else ["gate-cache-18", None])
         if shared:
             expected = ["gate-cache-16", "row-cache-28"]
+        if all_tiers:
+            expected = expected_tiers(samples[large.name], samples[small.name], grant, tuned)
         if [selected[large.name], selected[small.name]] != expected:
             raise ValueError(f"unexpected layouts under {grant} MiB: {selected}")
         snapshot = root/"resolved.json"
         snapshot.write_text(json.dumps(cat))
-        with pressure() as free:
-            times = replay(binary, snapshot, (large.name, small.name), reference)
+        with pressure(13400 if all_tiers else 12500) as free:
+            times = replay(binary, snapshot, (large.name, small.name), reference, counts)
         result["runs"].append(dict(tuned=tuned, selected=selected, times_us=times,
                                    resolve_free_mib=grant, run_free_mib=free))
     result["outputs"] = {f"{m}/{i}": sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
@@ -122,5 +142,6 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     for name in ("binary", "large", "small"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--all-tiers", action="store_true")
     with TemporaryDirectory() as folder:
         print(json.dumps(verify(**vars(parser.parse_args()), root=Path(folder)), indent=2))

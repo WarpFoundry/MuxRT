@@ -1524,6 +1524,16 @@ All 60 sequences matched. The same 4 × 512 tail regression appeared
 (9.00 to 10.36 ms). No vLLM comparison was made for this second model
 in this experiment.
 
+## Streaming loads and shared BF16 storage accounting
+
+The [SM120 replay](../replays/evidence/agent-mix/bf16-matrix/alternate/streaming/README.md)
+shows lower first-delivery means on eight of twelve shapes, with four
+increases under 0.7%. With optional views, SmolLM2 retained the same
+21/32 successes. Decode gained 21.34–22.58% against vLLM, while isolated
+input gained 2.46–4.35% and missed the gate. CPU inspection reported
+identical storage costs on two checkpoints. The CUDA test checks the
+actual encoded byte counts, including spills, against the CPU estimate.
+
 ## BF16 restoration and independent layout grants
 
 The [single-copy comparison](../replays/evidence/agent-mix/bf16-matrix/alternate/panels/README.md)

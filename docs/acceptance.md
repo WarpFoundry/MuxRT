@@ -1524,6 +1524,18 @@ All 60 sequences matched. The same 4 × 512 tail regression appeared
 (9.00 to 10.36 ms). No vLLM comparison was made for this second model
 in this experiment.
 
+## BF16 projection selection and relative memory use
+
+The [818d25c9 paired replay](../replays/evidence/agent-mix/bf16-matrix/alternate/README.md)
+compares Qwen3-0.6B with vLLM 0.35.0 in both orders on RTX 5060 Ti.
+All runs retained the same 24 correct answers on 64 labeled tasks.
+The resident profile improved isolated input throughput by 12.33–12.54%
+and decode by 8.29–8.72%, with a 474 MiB higher sampled peak. The
+single-copy profile with two-core placement improved input by 2.79–3.20%
+and decode by 20.06–22.27%, with a 326 MiB lower sampled peak. Neither
+configuration meets all targets. The replay includes raw reports and
+separate irregular-length measurements for two models.
+
 ## Sharing paged KV across BF16 query tiles
 
 The CUDA backend selects one, two or four contiguous 16-row query

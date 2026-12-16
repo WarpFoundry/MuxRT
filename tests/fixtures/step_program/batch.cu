@@ -1,6 +1,6 @@
 // Same model as the scalar fixture. One GPU launch for all selected sequences.
 #include "toy_step.cpp"
-#include <muxrt/step_batch_abi.h>
+#include <muxrt/step_snapshot_abi.h>
 #include <cassert>
 
 namespace {
@@ -70,5 +70,37 @@ void release(muxrt_step*, uint32_t slot) {
 extern "C" __attribute__((visibility("default")))
 const muxrt_step_batch_api_v1* muxrt_step_batch_v1(muxrt_step*) {
     static const muxrt_step_batch_api_v1 api{slots, process, release};
+    return &api;
+}
+
+namespace {
+bool injected(const void* image, unsigned first) {
+    uint64_t hash;
+    memcpy(&hash, image, sizeof(hash));
+    return hash == (1469598103934665603ull ^ first) * 1099511628211ull;
+}
+
+int save_state(muxrt_step* step, uint32_t slot, void* dst, size_t bytes, char* err, size_t len) {
+    assert(live[slot] && bytes == sizeof(uint64_t));
+    auto* state = static_cast<State*>(step->state);
+    auto rc = cudaMemcpy(dst, &state->hash[slot], bytes, cudaMemcpyDeviceToHost);
+    if (rc != cudaSuccess) return fail(err, len, cudaGetErrorString(rc));
+    return injected(dst, 92) ? fail(err, len, "save refused") : 0;
+}
+
+int restore_state(muxrt_step* step, uint32_t slot, const void* src, size_t bytes, char* err, size_t len) {
+    assert(!live[slot] && bytes == sizeof(uint64_t));
+    auto* state = static_cast<State*>(step->state);
+    if (injected(src, 93)) return fail(err, len, "restore refused");
+    auto rc = cudaMemcpy(&state->hash[slot], src, bytes, cudaMemcpyHostToDevice);
+    if (rc != cudaSuccess) return fail(err, len, cudaGetErrorString(rc));
+    live[slot] = true;
+    return 0;
+}
+} // namespace
+
+extern "C" __attribute__((visibility("default")))
+const muxrt_step_snapshot_api_v1* muxrt_step_snapshot_v1(muxrt_step*) {
+    static const muxrt_step_snapshot_api_v1 api{sizeof(uint64_t), save_state, restore_state};
     return &api;
 }

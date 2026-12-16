@@ -1,10 +1,16 @@
 # 需求、实现与提交对照
 
+## 原生步进执行器的槽位换出和恢复
+
+[共享服务回归](../tests/plugins/native_step_service.py)在 RTX 5060 Ti 上使用交互调度策略，给 4 个会话提供 3 个物理槽位，每个会话预留 1 MiB 主机预算。确认 3 个后台请求都已输出多行 logits 后提交优先级 16 的前台请求。连续四轮均观察到前台先完成，后台各生成 128 个与独立参考一致的 token，并从执行轨迹核对恢复字节数和最终资源归还。测试程序每个状态仅 8 字节，未测量大 KV 缓存换出代价。
+
+[worker 回归](../tests/plugins/native_step_batch_so.py)还覆盖 5 个会话共享 3 个槽位、恢复行重排、取消已换出会话、保存与恢复失败、预算不足时拒绝加载。见[状态传输接口](model-packages.md#reclaiming-step-slots-between-turns)。
+
 ## 原生步进制品分块预填充
 
 [共享服务测试](../tests/plugins/native_step_service.py)设置每行每步最多 4 个输入 token，提示长度 1 到 23，制品最大单次桶宽 16。RTX 5060 Ti 实测 12 个请求都匹配参考输出。按请求检查各块工作量、中间块不生成 token、最后一块开始采样。一次运行记录到 24 个预填充与解码混合的调度轮次，轮次数随客户端到达顺序变化。
 
-[批量接口回归](../tests/plugins/native_step_batch_so.py)还覆盖分块配置大于最大桶、上下文恰好容纳请求和超限拒绝、首块后取消、槽位复用与 logits 导出。[单序列回归](../tests/plugins/native_step_so.py)分块前后生成结果及 logits 一致。分块让调度器在块之间选择其他请求，当前请求仍占用原槽位。
+[批量接口回归](../tests/plugins/native_step_batch_so.py)还覆盖分块配置大于最大桶、上下文恰好容纳请求和超限拒绝、首块后取消、槽位复用与 logits 导出。[单序列回归](../tests/plugins/native_step_so.py)分块前后生成结果及 logits 一致。分块让调度器在块之间选择其他请求。未启用状态换出时，当前请求仍占用原槽位。
 
 ## 共享服务调度 CUDA 步进制品
 

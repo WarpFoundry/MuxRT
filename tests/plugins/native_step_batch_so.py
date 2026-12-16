@@ -108,6 +108,43 @@ def verify(exe, root, model):
     scores = reference(long)[0] + reference(long + picks[:1])[0]
     assert dump.read_bytes() == struct.pack(f"<{len(scores)}f", *scores)
 
+    # Five logical sessions, three resident slots. Reordering must protect
+    # all participants, including those appearing after a restored peer.
+    oversubscribed = load(3)
+    oversubscribed["plan"].update(max_sessions=5, session_mib={"cpu:0": 1}, chunk=2)
+    replies = session(exe, [
+        prepare, oversubscribed, start("a", [1, 2, 3], 2, seed=13, temperature=0.7),
+        start("b", [2], 3), start("c", [3], 3), batch("a", "b", "c"),
+        start("d", [4], 2), start("e", [5], 2), start("excess", [0]),
+        batch("d", "e", "c"), batch("a", "b", "c"), dict(op="cancel", id="d"),
+        start("f", [6]), batch("e", "f", "a"), dict(op="tick", id="b"), unload,
+    ])
+    assert replies[1]["ok"]["program"]["slot_snapshot_bytes"] == 8
+    assert "no free" in replies[8]["error"]
+    restored = replies[10]["ok"]
+    assert [r["ok"]["telemetry"]["slot_restored_bytes"] for r in restored[:2]] == [8, 8]
+    assert restored[2]["ok"]["output"]["tokens"] == expected([3], 3)
+    assert [r["ok"]["output"]["tokens"] for r in replies[13]["ok"]] == [
+        expected([5], 2), expected([6], 1), expected([1, 2, 3], 2, 13)]
+    assert replies[14]["ok"]["output"]["tokens"] == expected([2], 3)
+
+    # A rejected save leaves its owner intact. A rejected restore retires
+    # only that request and the newly assigned physical slot is reusable.
+    for token in (92, 93):
+        replies = session(exe, [
+            prepare, oversubscribed, start("a", [token], 2), start("b", [2], 2), start("c", [3], 2),
+            batch("a", "b", "c"), start("d", [4]), dict(op="tick", id="d"),
+            dict(op="tick", id="a"), start("new", [6]), batch("b", "c", "new"), unload,
+        ])
+        if token == 92:
+            assert "save refused" in replies[7]["error"]
+            assert replies[8]["ok"]["output"]["tokens"] == expected([token], 2)
+        else:
+            assert replies[7]["ok"]["output"]["tokens"] == expected([4], 1)
+            assert "restore refused" in replies[8]["error"]
+        assert [r["ok"]["output"]["tokens"] for r in replies[10]["ok"]] == [
+            expected([2], 2), expected([3], 2), expected([6], 1)]
+
 
 def build_package(root):
     compiler = nvcc()

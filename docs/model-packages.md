@@ -739,7 +739,8 @@ For a program offering three slots, the plan can include
 
 Declare `open_batch` only for tasks that accept any eligible opening group.
 Size the fixed grant for the maximum live states and supported input widths.
-The worker rejects session and batch limits above the slot count. Check
+Batch width cannot exceed the physical slot count. By default the same
+limit applies to live sessions. Check
 `program.sequence_slots` and `program.step_batch_abi` in the load receipt.
 The latter is present only for the extension.
 
@@ -765,16 +766,45 @@ one bucket. An optional `context` bounds the number of positions appended,
 including the prompt and up to `max_tokens - 1` decode inputs.
 
 On an intermediate chunk both `need_greedy` and `logits` are zero. Append
-the input without sampling. Subsequent prompt chunks continue the same slot
+the input without sampling. Subsequent prompt chunks continue the same state
 with `prefill == 0`. The last chunk emits the first token. The original
 single-sequence ABI works by calling `muxrt_step_process` repeatedly before
 the first pick. Each chunk reports actual input work and the count of
 emitted tokens separately. Chunked multi-slot programs offer the `mixed`
-key for resumed prompt and decode rows. Their state remains resident while
-the scheduler selects peers between turns.
+key for resumed prompt and decode rows. State stays resident between turns by
+default.
 
 See the [CUDA batch fixture](../tests/fixtures/step_program/batch.cu)
 for a single launch across rows with per-slot device state.
+
+#### Reclaiming step slots between turns
+
+To allow more live requests than device slots, export the optional
+[`muxrt_step_snapshot_v1`](../src/platform/native/include/muxrt/step_snapshot_abi.h)
+alongside the batch API. Declare a host allowance per session large enough
+for its fixed image and other per-session host data. For example, a
+three-slot program with small images may use
+
+```json
+{"max_sessions":4,"step_batch":{"generate":3},"open_batch":["generate"],
+ "session_mib":{"cpu:0":1}}
+```
+
+The worker checks the image size against `session_mib["cpu:0"]` and rejects
+excess sessions without the callbacks or budget. The load receipt reports
+`max_sessions`, `sequence_slots` and, when enabled, `slot_snapshot_bytes`.
+Only enable this mode when the additional admission capacity justifies
+synchronous host transfers.
+
+The scheduler still chooses each turn. The [worker slot manager](../src/platform/native/include/muxrt/step_residency.hpp)
+protects every selected row before reusing the least recently used unselected
+slot. Save must leave state intact on failure. After a successful save the
+worker releases the physical slot. Restore must accept any empty slot.
+The program owns the device representation and completes transfers before
+returning. The worker owns the host image and retains sampling state.
+Cancellation drops a saved image without restoring it. A resumed row
+reports `slot_restored_bytes` in step telemetry. Images are local to one
+live instance and do not survive unload.
 
 #### CUDA workspace for step shared objects
 

@@ -16,7 +16,7 @@
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/sampling.hpp>
 #include <muxrt/cuda_step_workspace.h>
-#include <muxrt/step_batch_abi.h>
+#include <muxrt/step_residency.hpp>
 
 #include <dlfcn.h>
 #include <openssl/evp.h>
@@ -117,6 +117,8 @@ class Program final : public muxrt::Model, public muxrt::StepBatch {
     size_t chunk = 0, context = 0;
     const muxrt_step_batch_api_v1* batch = nullptr;
     std::vector<uint32_t> free_slots;
+    std::unique_ptr<muxrt::StepResidency> residency;
+    uint32_t sessions = 0;
     std::vector<muxrt_step_row_v1> rows;
 
 public:
@@ -172,16 +174,27 @@ public:
                 throw std::runtime_error("invalid step batch API");
         }
         const uint32_t capacity = batch ? batch->slots : 1;
-        if (plan.value("max_sessions", uint64_t(1)) > capacity)
-            throw std::runtime_error("max_sessions exceeds program slots");
+        const auto requested = plan.contains("max_sessions") ? limit("max_sessions") : capacity;
+        if (requested > UINT32_MAX) throw std::invalid_argument("invalid step session count");
+        sessions = static_cast<uint32_t>(requested);
         if (plan.value("decode_batch", uint64_t(1)) > capacity)
             throw std::runtime_error("decode_batch exceeds program slots");
         if (plan.contains("step_batch"))
             for (const auto& width : plan.at("step_batch"))
                 if (width.get<uint64_t>() > capacity)
                     throw std::runtime_error("step_batch exceeds program slots");
-        free_slots.reserve(capacity);
-        for (auto n = capacity; n; --n) free_slots.push_back(n-1);
+        if (sessions > capacity) {
+            auto lookup = reinterpret_cast<decltype(&muxrt_step_snapshot_v1)>(dlsym(lib, "muxrt_step_snapshot_v1"));
+            auto* transfers = batch && lookup ? lookup(step) : nullptr;
+            const auto& budgets = plan.value("session_mib", muxrt::Json::object());
+            const auto host = budgets.value("cpu:0", muxrt::Json(0u));
+            if (!transfers || !transfers->save || !transfers->restore || !transfers->bytes ||
+                !host.is_number_unsigned() || 1 + ((transfers->bytes - 1) >> 20) > host.get<uint64_t>())
+                throw std::runtime_error("max_sessions exceeds program slots without budgeted state transfers");
+            residency = std::make_unique<muxrt::StepResidency>(step, *batch, *transfers, sessions);
+        }
+        free_slots.reserve(sessions);
+        for (auto n = sessions; n; --n) free_slots.push_back(n-1);
         guard.release();
         load_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
@@ -206,6 +219,7 @@ public:
     bool can_batch() const { return batch && batch->slots > 1; }
     void process(muxrt_step_row_v1* input, size_t count) {
         if (batch) {
+            if (residency) residency->bind(input, count);
             check(batch->process(step, input, count, err, sizeof err));
             return;
         }
@@ -218,6 +232,7 @@ public:
         }
         if (row.logits) check(api.logits(step, row.logits, vocab, err, sizeof err));
     }
+    size_t restored_bytes(uint32_t slot) const { return residency ? residency->restored_bytes(slot) : 0; }
     bool full() const { return free_slots.empty(); }
     uint32_t acquire() {
         if (full()) throw std::runtime_error("no free step program slot");
@@ -227,7 +242,8 @@ public:
         return slot;
     }
     void release(uint32_t slot) {
-        if (batch) batch->release(step, slot);
+        if (residency) residency->release(slot);
+        else if (batch) batch->release(step, slot);
         free_slots.push_back(slot);
     }
     muxrt::BatchRows step_batch(const std::vector<muxrt::Session*>& sessions) override;
@@ -240,6 +256,9 @@ public:
         r.erase("cuda_workspace_abi");
         r.erase("prefill_chunk");
         if (chunk) r["prefill_chunk"] = chunk;
+        r["max_sessions"] = sessions;
+        r.erase("slot_snapshot_bytes");
+        if (residency) r["slot_snapshot_bytes"] = residency->image_bytes();
         r["sequence_slots"] = batch ? batch->slots : 1;
         if (batch) r["step_batch_abi"] = 1;
         if (workspace.borrow) r["cuda_workspace_abi"] = 1;
@@ -302,6 +321,7 @@ class Request final : public muxrt::Session {
         const auto phase = prefill ? "prefill" : "decode";
         const auto count = result.count;
         muxrt::Json p = {{"phase", phase}, {"work", {{"unit", "tokens"}, {"count", count}}}, {"output", nullptr}};
+        if (auto bytes = model.restored_bytes(slot)) p["telemetry"]["slot_restored_bytes"] = bytes;
         p["tokens"] = emit ? 1 : 0;
         if (finished()) {
             if (dump) dump.reset();

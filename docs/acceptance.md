@@ -7,6 +7,10 @@ improved NVFP4 decode 2.48% and 2.61% over the paired readout at an
 additional 683 MiB. All 16384 native tokens matched. The fresh vLLM
 comparison passed both phases and answer retention. Prior asynchronous
 reference losses remain unresolved.
+[Controlled two-wave replay](../replays/evidence/agent-mix/four/stream/split/locked/waves/README.md)
+reproduced all 16384 traced asynchronous vLLM IDs. Each first-wave
+width scored 146/256, with 135 successes shared by all widths. Changing
+only down projection tactics stabilized the success set in this diagnostic.
 [Sustained and long-context NVFP4 tests](../replays/evidence/agent-mix/four/stripes/lengths/README.md)
 showed 2.90% and 2.43% decode gains over the previous worker at widths
 one and two. The 4096-token deployment retained the earlier and fresh

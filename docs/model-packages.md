@@ -722,6 +722,44 @@ For example, a projection plugin that accepts a row count can exercise two addit
 
 The worker receives only the selected stage map in the existing LOAD request. A Python package may normalize its private copy of the configuration. The worker validates the activated runner against the original plan and imports the resolved adapters even when model code edits its copy. A Python package implements `bind_stages(selected)` on its runner, installs the local callables and returns the map it actually installed. A native worker reports the same map in its LOAD receipt. For the example the receipt is `{"stage_bindings":{"decode":{"verify":"packed-verifier"}}}`. MuxRT checks it before warmup. Compare the plan's `stage_bindings` in the models response with the worker's `load_report.stage_bindings` in the instances response. By default the outermost runner receives the binding map once. It can delegate individual slots to the objects that own them. A task or speculative decoder adapter that captures a selected operator, graph or verifier can declare `bind.requires_bound_target = True` on its entrypoint. With a nonempty selection, the input to the first such adapter receives the stage map. Once it confirms the binding, the worker attaches that adapter and all remaining adapters in their original order. For example, a projection task can capture its bound encoder operator, while a verifier-based decoder can capture a bound task runner. Both paths install bindings once at startup. Binding may install the selected warmup, batching and telemetry hooks. The worker adapts and validates the resulting runner before executing any warmup. The stage slots add no commands to an inference step. The package continues to define its own yield boundaries.
 
+#### Multi-sequence step shared objects
+
+An ABI 1 program can export the C symbol
+[`muxrt_step_batch_v1`](../src/platform/native/include/muxrt/step_batch_abi.h)
+with default visibility. The CUDA worker queries its table after creation.
+One program owns the weights and the grant. The worker leases independent
+slot IDs to requests and keeps sampling, stop conditions and logits dumps
+per request. A program without the symbol retains one sequence.
+
+For a program offering three slots, the plan can include
+
+```json
+{"max_sessions":3,"step_batch":{"generate":3},"open_batch":["generate"]}
+```
+
+Declare `open_batch` only for tasks that accept any eligible opening group.
+Size the fixed grant for the maximum live states and supported input widths.
+The worker rejects session and batch limits above the slot count. Check
+`program.sequence_slots` and `program.step_batch_abi` in the load receipt.
+The latter is present only for the extension.
+
+* Implement `process` for one to `slots` rows in one call. A row's position may
+  change between calls. Index persistent state by `slot`. Initialize fresh
+  state on `prefill`, including a one-token prompt. The row bucket bounds
+  its token count, independently of the number of participants.
+* Return the greedy token if requested and fill any provided host logits
+  buffer. A greedy request dumping logits needs both. Finish host writes
+  before returning. The worker advertises unfinished rows with the
+  `decode` batch key and next phase.
+* Set a row error for an isolated failure. Returning a nonzero status
+  retires all participants in that call. Other live slots stay valid.
+  The worker invokes `release` once on completion, cancellation, error or
+  unload. Handle cancellation before first use. Order outstanding device
+  work before reusing a slot.
+
+See the [CUDA batch fixture](../tests/fixtures/step_program/batch.cu)
+for a single launch across rows with per-slot device state.
+
 #### CUDA workspace for step shared objects
 
 A `muxrt.step.cuda-so` program can export the optional

@@ -16,6 +16,7 @@
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/sampling.hpp>
 #include <muxrt/cuda_step_workspace.h>
+#include <muxrt/step_batch_abi.h>
 
 #include <dlfcn.h>
 #include <openssl/evp.h>
@@ -105,7 +106,7 @@ struct Api {
     decltype(&muxrt_step_destroy) destroy;
 };
 
-class Program final : public muxrt::Model {
+class Program final : public muxrt::Model, public muxrt::StepBatch {
     muxrt::StepProgram program;
     muxrt_step_memory grant{&memory, pool_take, pool_give, pool_free, pool_grant};
     muxrt_cuda_workspace_v1 workspace{};
@@ -113,13 +114,17 @@ class Program final : public muxrt::Model {
     Api api{};
     muxrt_step* step = nullptr;
     double load_ms = 0;
+    const muxrt_step_batch_api_v1* batch = nullptr;
+    std::vector<uint32_t> free_slots;
+    std::vector<muxrt_step_row_v1> rows;
 
 public:
     char err[1024] = {};
     int vocab = 0;
-    bool busy = false;
 
-    Program(const std::filesystem::path& dir, const std::filesystem::path& model)
+
+    Program(const std::filesystem::path& dir, const std::filesystem::path& model,
+            const muxrt::Json& plan)
         : program(muxrt::StepProgram::open(dir, "muxrt.step.cuda-so")) {
         const auto t0 = std::chrono::steady_clock::now();
         const auto& manifest = program.manifest();
@@ -139,16 +144,35 @@ public:
         const auto options = manifest.value("options", muxrt::Json::object()).dump();
         step = api.create(model.c_str(), options.c_str(), &grant, err, sizeof err);
         if (!step) throw std::runtime_error(std::string("step program: ") + err);
+        std::unique_ptr<muxrt_step, decltype(api.destroy)> guard(step, api.destroy);
         auto bind = reinterpret_cast<decltype(&muxrt_step_bind_cuda_workspace_v1)>(
             dlsym(lib, "muxrt_step_bind_cuda_workspace_v1"));
         if (bind) {
             workspace = {&memory, memory.grant_bytes(), pool_borrow};
             if (bind(step, &workspace, err, sizeof err) != 0) {
-                api.destroy(step);
                 throw std::runtime_error(std::string("CUDA workspace binding: ") + err);
             }
         }
         vocab = api.vocab(step);
+        if (vocab <= 0) throw std::runtime_error("invalid step vocabulary");
+        auto query = reinterpret_cast<decltype(&muxrt_step_batch_v1)>(dlsym(lib, "muxrt_step_batch_v1"));
+        if (query) {
+            batch = query(step);
+            if (!batch || !batch->slots || !batch->process || !batch->release)
+                throw std::runtime_error("invalid step batch API");
+        }
+        const uint32_t capacity = batch ? batch->slots : 1;
+        if (plan.value("max_sessions", uint64_t(1)) > capacity)
+            throw std::runtime_error("max_sessions exceeds program slots");
+        if (plan.value("decode_batch", uint64_t(1)) > capacity)
+            throw std::runtime_error("decode_batch exceeds program slots");
+        if (plan.contains("step_batch"))
+            for (const auto& width : plan.at("step_batch"))
+                if (width.get<uint64_t>() > capacity)
+                    throw std::runtime_error("step_batch exceeds program slots");
+        free_slots.reserve(capacity);
+        for (auto n = capacity; n; --n) free_slots.push_back(n-1);
+        guard.release();
         load_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
     // The program owns its blocks until the worker exits; the pool returns them in one piece.
@@ -159,22 +183,43 @@ public:
     void check(int rc) const {
         if (rc != 0) throw std::runtime_error(std::string("step program: ") + err);
     }
-    void process(const std::vector<int32_t>& tokens) { check(api.process(step, tokens.data(), (int64_t) tokens.size(), err, sizeof err)); }
-    int32_t greedy() {
-        const auto t = api.greedy(step, err, sizeof err);
-        if (t < 0) throw std::runtime_error(std::string("step program: ") + err);
-        return t;
+    bool can_batch() const { return batch && batch->slots > 1; }
+    void process(muxrt_step_row_v1* input, size_t count) {
+        if (batch) {
+            check(batch->process(step, input, count, err, sizeof err));
+            return;
+        }
+        if (count != 1) throw std::runtime_error("single-sequence step program");
+        auto& row = *input;
+        check(api.process(step, row.tokens, row.count, err, sizeof err));
+        if (row.need_greedy) {
+            row.greedy = api.greedy(step, err, sizeof err);
+            if (row.greedy < 0) check(1);
+        }
+        if (row.logits) check(api.logits(step, row.logits, vocab, err, sizeof err));
     }
-    void logits(std::vector<float>& out) {
-        out.resize((size_t) vocab);
-        check(api.logits(step, out.data(), out.size(), err, sizeof err));
+    bool full() const { return free_slots.empty(); }
+    uint32_t acquire() {
+        if (full()) throw std::runtime_error("no free step program slot");
+        if (!batch) check(api.reset(step, err, sizeof err));
+        auto slot = free_slots.back();
+        free_slots.pop_back();
+        return slot;
     }
-    void reset() { check(api.reset(step, err, sizeof err)); }
+    void release(uint32_t slot) {
+        if (batch) batch->release(step, slot);
+        free_slots.push_back(slot);
+    }
+    muxrt::BatchRows step_batch(const std::vector<muxrt::Session*>& sessions) override;
     uint32_t bucket(size_t rows) const { return program.bucket_for(rows); }
 
     std::unique_ptr<muxrt::Session> open(std::string, muxrt::Json input) override;
     muxrt::Json load_report() const override {
         auto r = program.receipt(memory);
+        r.erase("step_batch_abi");
+        r.erase("cuda_workspace_abi");
+        r["sequence_slots"] = batch ? batch->slots : 1;
+        if (batch) r["step_batch_abi"] = 1;
         if (workspace.borrow) r["cuda_workspace_abi"] = 1;
         r["vocab"] = vocab;
         r["load_ms"] = load_ms;
@@ -182,9 +227,11 @@ public:
     }
 };
 
-// One sequence at a time: the program holds a single state, reset when a request opens.
+// The request owns its sampler and the lease on a program state slot.
 class Request final : public muxrt::Session {
+    friend class Program;
     Program& model;
+    uint32_t slot;
     std::vector<int32_t> prompt, out;
     size_t max_tokens;
     muxrt::SamplingParams sampling;
@@ -197,14 +244,17 @@ class Request final : public muxrt::Session {
     double prefill_ms = 0, decode_ms = 0;
 
     bool finished() const { return stopped || out.size() >= max_tokens; }
-    void pick() {
-        if (sampling.greedy()) {
-            next = model.greedy();
-            if (dump) model.logits(row);
-        } else {
-            model.logits(row);
-            next = sampler.pick(row.data(), row.size());
-        }
+    muxrt_step_row_v1 descriptor() {
+        if (finished()) throw std::runtime_error("request already finished");
+        const bool prefill = out.empty();
+        const size_t count = prefill ? prompt.size() : 1;
+        if (!sampling.greedy() || dump) row.resize(model.vocab);
+        return {slot, prefill, prefill ? prompt.data() : &next, static_cast<uint32_t>(count),
+                model.bucket(count), sampling.greedy(), row.empty() ? nullptr : row.data(), -1, {}};
+    }
+    void pick(int32_t greedy) {
+        next = sampling.greedy() ? greedy : sampler.pick(row.data(), row.size());
+        if (next < 0 || next >= model.vocab) throw std::runtime_error("invalid step output token");
         out.push_back(next);
         stopped = stops.count(next) > 0;
         if (dump) {
@@ -212,11 +262,24 @@ class Request final : public muxrt::Session {
                 throw std::runtime_error("cannot write logits");
         }
     }
-    muxrt::Json progress(const char* phase, size_t count) {
+    using Clock = std::chrono::steady_clock;
+    muxrt::Json complete(muxrt_step_row_v1& result, Clock::time_point start) {
+        if (result.error[0]) {
+            result.error[sizeof result.error-1] = 0;
+            throw std::runtime_error(result.error);
+        }
+        pick(result.greedy);
+        auto& elapsed = result.prefill ? prefill_ms : decode_ms;
+        elapsed += std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        const auto phase = result.prefill ? "prefill" : "decode";
+        const auto count = result.count;
         muxrt::Json p = {{"phase", phase}, {"work", {{"unit", "tokens"}, {"count", count}}}, {"output", nullptr}};
         if (finished()) {
             if (dump) dump.reset();
             p["output"] = {{"tokens", out}, {"prefill_ms", prefill_ms}, {"decode_ms", decode_ms}};
+        } else if (model.can_batch()) {
+            p["next_phase"] = "decode";
+            p["batch_key"] = "decode";
         }
         return p;
     }
@@ -226,7 +289,7 @@ public:
         : model(model), prompt(input.at("tokens").get<std::vector<int32_t>>()),
           max_tokens(input.value("max_tokens", size_t(1))), sampling(muxrt::SamplingParams::from(input)),
           sampler(sampling) {
-        if (model.busy) throw std::runtime_error("the step program holds one sequence and it is in use");
+        if (model.full()) throw std::runtime_error("no free step program slot");
         if (prompt.empty() || max_tokens == 0) throw std::invalid_argument("tokens and max_tokens must be non-empty");
         for (auto t : prompt)
             if (t < 0 || t >= model.vocab) throw std::invalid_argument("token outside the vocabulary");
@@ -236,26 +299,37 @@ public:
             dump.reset(std::fopen(input.at("logits_path").get<std::string>().c_str(), "wb"));
             if (!dump) throw std::runtime_error("cannot open logits_path");
         }
-        model.reset();
-        model.busy = true;
+        slot = model.acquire();
     }
-    ~Request() override { model.busy = false; }
+    ~Request() override { model.release(slot); }
     muxrt::Json step() override {
-        using Clock = std::chrono::steady_clock;
-        const auto t0 = Clock::now();
-        if (out.empty()) {
-            model.process(prompt);
-            pick();
-            prefill_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
-            return progress("prefill", prompt.size());
-        }
-        if (finished()) throw std::runtime_error("request already finished");
-        model.process({next});
-        pick();
-        decode_ms += std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
-        return progress("decode", 1);
+        const auto start = Clock::now();
+        auto item = descriptor();
+        model.process(&item, 1);
+        return complete(item, start);
     }
 };
+
+muxrt::BatchRows Program::step_batch(const std::vector<muxrt::Session*>& sessions) {
+    using Clock = std::chrono::steady_clock;
+    const auto t0 = Clock::now();
+    if (sessions.empty()) return {};
+    rows.clear();
+    rows.reserve(sessions.size());
+    for (auto* state : sessions) rows.push_back(static_cast<Request*>(state)->descriptor());
+    process(rows.data(), rows.size());
+    muxrt::BatchRows results;
+    results.reserve(rows.size());
+    for (size_t i = 0; i < rows.size(); ++i) {
+        auto& request = *static_cast<Request*>(sessions[i]);
+        try {
+            results.emplace_back(request.complete(rows[i], t0));
+        } catch (const std::exception& e) {
+            results.emplace_back(std::string(e.what()));
+        }
+    }
+    return results;
+}
 
 std::unique_ptr<muxrt::Session> Program::open(std::string, muxrt::Json input) {
     return std::make_unique<Request>(*this, input);
@@ -267,7 +341,7 @@ int main() {
         [](const std::filesystem::path& dir, const muxrt::Json& plan) {
             const auto& options = plan.at("options");
             return std::make_unique<Program>(dir / options.at("program").get<std::string>(),
-                                             options.at("model").get<std::string>());
+                                             options.at("model").get<std::string>(), plan);
         },
         &memory);
 }

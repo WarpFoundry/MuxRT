@@ -1,8 +1,12 @@
 # 需求、实现与提交对照
 
+## CUDA 步进制品多序列合批
+
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_batch_so` 和 `python -m tests.plugins.native_step_so`，需 CUDA 13 和包含 nlohmann/json.hpp 的目录。[三槽位测试](../tests/plugins/native_step_batch_so.py)通过原生 worker 协议提交请求，一次 CUDA 启动处理所选行。检查混合预填充与解码、重排行、独立采样、logits 输出、重复请求拒绝、超额准入、取消、局部与整批错误，以及未参与请求的继续执行和槽位复用。旧制品仍为单槽位。见[接口说明](model-packages.md#multi-sequence-step-shared-objects)。本项验证 worker 合批能力，未测量共享调度器的端到端吞吐。
+
 ## 外部 CUDA 步进制品借用实例工作区
 
-在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_so --cuda "$MUXRT_CUBLAS_ROOT" --json-include "$MUXRT_JSON_INCLUDE"`。同一原生 worker 分别装载 ABI 1 旧制品和[启用可选工作区的测试制品](model-packages.md#cuda-workspace-for-step-shared-objects)。两次运行均执行一次预填充和三次解码，生成 token 一致。新制品在两条流上嵌套借用独立缓冲区，验证分配失败降级、回调异常归还、捕获期间拒绝借用，以及常驻地址上的 CUDA Graph 一次捕获和重复执行。拒绝绑定时验证加载报错与销毁回调。此 worker 每次只服务一个序列，测试不覆盖多请求并发吞吐。
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_so --cuda "$MUXRT_CUBLAS_ROOT" --json-include "$MUXRT_JSON_INCLUDE"`。同一原生 worker 分别装载 ABI 1 旧制品和[启用可选工作区的测试制品](model-packages.md#cuda-workspace-for-step-shared-objects)。两次运行均执行一次预填充和三次解码，生成 token 一致。新制品在两条流上嵌套借用独立缓冲区，验证分配失败降级、回调异常归还、捕获期间拒绝借用，以及常驻地址上的 CUDA Graph 一次捕获和重复执行。拒绝绑定时验证加载报错与销毁回调。该工作区测试制品只支持单序列，测试不覆盖多请求并发吞吐。
 
 ## CUDA 固定池临时工作区
 

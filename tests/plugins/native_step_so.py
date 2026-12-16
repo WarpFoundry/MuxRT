@@ -98,6 +98,16 @@ def run(exe, root, domain, model, request=None, ticks=None):
     return session(exe, messages + [{"op": "unload"}])
 
 
+def build_worker(exe, cuda, json_include):
+    lib = cuda / ("lib64" if (cuda / "lib64").exists() else "lib")
+    include = ["-I", ROOT / "src/platform/native/include"]
+    subprocess.run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-DMUXRT_CUDA", *include,
+                    "-I", ROOT / "src/plugins/devices/cuda/native/include", "-I", json_include,
+                    "-I", cuda / "include", f"-Wl,-rpath,{lib}", "-L", lib,
+                    ROOT / "src/plugins/devices/cuda/native/step_so_worker.cpp", "-o", exe,
+                    "-l:libcudart.so.13", "-ldl", "-lcrypto"], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--json-include", default=os.environ.get("MUXRT_JSON_INCLUDE", "/usr/include"),
@@ -120,11 +130,7 @@ def main():
         subprocess.run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
                         "-fvisibility=hidden", *include, ROOT / "tests/fixtures/step_program/toy_step.cpp",
                         "-o", so], check=True)
-        subprocess.run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-DMUXRT_CUDA", *include,
-                        "-I", ROOT / "src/plugins/devices/cuda/native/include", "-I", args.json_include,
-                        "-I", cuda / "include", f"-Wl,-rpath,{lib}", "-L", lib,
-                        ROOT / "src/plugins/devices/cuda/native/step_so_worker.cpp", "-o", exe,
-                        "-l:libcudart.so.13", "-ldl", "-lcrypto"], check=True)
+        build_worker(exe, cuda, args.json_include)
         model.write_bytes(b"toy model")
         domain = cuda_domain()
         program = root / "program"
@@ -136,6 +142,7 @@ def main():
         hello, _, loaded, ready, opened, *ticks, _ = replies
         assert hello["ok"]["abi"] == 1 and "ok" in ready and "ok" in opened, replies
         receipt = loaded["ok"]["program"]
+        assert receipt["sequence_slots"] == 1 and "step_batch_abi" not in receipt
         assert "cuda_workspace_abi" not in receipt
         memory = receipt["memory"]
         assert receipt["vocab"] == VOCAB and receipt["library"] == "toy.so", receipt
@@ -155,6 +162,12 @@ def main():
         dumped = struct.unpack(f"<{VOCAB * max_tokens}f", dump.read_bytes())
         expected = [v for row in rows for v in row]
         assert max(abs(a - b) for a, b in zip(dumped, expected)) < 1e-5
+
+        prepare = dict(op="prepare_fixed_pool", domain=domain, peak_mib=1024, outside_pool_mib=128)
+        options = dict(entry=str(exe), program="program", model=str(model))
+        invalid = dict(op="load", plan=dict(options=options, step_batch=dict(generate=2)))
+        rejected = session(exe, [prepare, invalid, dict(op="unload")])
+        assert "step_batch exceeds program slots" in rejected[1]["error"]
 
         # Sampling reproduces the documented draw from the dumped rows and seed.
         cases = [{"temperature": 0.7, "seed": 11}, {"temperature": 1.3, "top_k": 5, "seed": 12},

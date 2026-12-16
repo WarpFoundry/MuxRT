@@ -147,10 +147,8 @@ struct Shape {
         if (compact_bytes) return size_t(vocab)*(hidden/256)*sizeof(unsigned);
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
-    static constexpr unsigned max_opening=256;
     unsigned opening_limit=128;
     bool shared_opening() const {
-        static_assert(max_width*max_opening<=span_width*span);
         return full_reduction && full_window() && !fp4;
     }
     // Only the optional full-window worker consumes original-order BF16
@@ -175,7 +173,12 @@ struct Shape {
         return pair_layers == layers ? 256 : 128;
     }
     unsigned window() const { return full_window() ? span : chunk; }
-    size_t rows() const { return size_t(window()) * span_width; }
+    // A fresh BF16 opening shares dense projections across all sessions.
+    // Causal attention still runs in pairs. Reserve the larger of these
+    // layouts before advertising the opening to the host.
+    size_t rows() const {
+        return std::max(size_t(window())*span_width,size_t(opening_limit)*sessions);
+    }
     size_t rotary_bytes() const { return size_t(context)*128*sizeof(float); }
 
     // Capacities in float words, shared by inspection and the actual pool.
@@ -303,9 +306,11 @@ struct Shape {
                     "four sessions require the BF16 KV plan");
         }
         if (plugin.contains("bf16_opening_limit")) {
-            require(sessions==max_width && shared_opening() && hidden==2560,
-                    "opening limit requires four sessions and full 2560-channel BF16");
-            opening_limit=dimension(plugin.at("bf16_opening_limit"),max_opening);
+            require(sessions==max_width && shared_opening(),
+                    "opening limit requires four sessions and full BF16");
+            // Only the row-cache implementation bypasses its pair-sized
+            // terminal lookup for a shared opening.
+            opening_limit=dimension(plugin.at("bf16_opening_limit"),row_cache() ? span : 256);
             require(opening_limit>=2,"opening limit must be at least two");
         }
         if (plugin.contains("context_tokens")) {

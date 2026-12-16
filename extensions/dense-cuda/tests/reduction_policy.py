@@ -64,7 +64,19 @@ def verify(plugin, bf16, fp4, small, folder):
     inspect(bf16, None, "post norm requires", bf16_post_norm="striped")
     for model in (fp4, small):
         inspect(model, "auto", "post norm requires", bf16_post_norm="striped")
-        inspect(model, "auto", "opening limit requires", sessions=4, bf16_opening_limit=256)
+    inspect(fp4, "auto", "opening limit requires", sessions=4, bf16_opening_limit=256)
+    inspect(small, "auto", "opening limit requires", bf16_opening_limit=256)
+    inspect(small, "auto", "invalid model dimension", sessions=4, bf16_opening_limit=1025)
+    base = inspect(small, "auto", sessions=4)
+    for limit in (512, 768, 1024):
+        wide = inspect(small, "auto", sessions=4, bf16_opening_limit=limit)
+        assert wide["open_batch_expand"]["generate"]["max_items"] == limit
+        assert wide["chunk"] == base["chunk"] == 1024
+        # Two spans already fit. Additional rows need residual, attention,
+        # gate/up and input coordinates, without growing the KV allocation.
+        delta = (limit*4-2048)*(4*(1024+2048+3072)+12)
+        extra = wide["resident_mib"]["$device"]-base["resident_mib"]["$device"]
+        assert delta//2**20 <= extra <= (delta+2**20-1)//2**20
     inspect(bf16, "auto", "opening limit requires", bf16_opening_limit=256)
     inspect(bf16, "auto", "invalid model dimension", sessions=4, bf16_opening_limit=257)
     inspect(bf16, "auto", "opening limit must", sessions=4, bf16_opening_limit=1)

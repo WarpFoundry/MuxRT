@@ -188,17 +188,17 @@ This build was tested on one RTX 5060 Ti with CUDA 13.0 and CUTLASS 4.5.0.
 Use the [replay](../../replays/evidence/agent-mix/bf16-kernels/short/README.md)
 to check the target device before adopting this build.
 
-## Four concurrent Qwen3 sessions
+## Four concurrent sessions
 
 Pass `--max-sessions 4` after the output directory on import to
 enable four independent sessions on the BF16 KV plans (0.6B BF16,
-4B BF16 and 4B NVFP4). The default is two. The plugin declares the
+4B BF16, 4B NVFP4 and the 2048-channel multi-head BF16 profile). The default is two. The plugin declares the
 generation batch width separately from the opening width. The generation runner
 owns page leases. Inspection budgets additional KV, page tables,
 suspended residuals and per-session terminal buffers. A 4B model
 with four 1024-token sessions needs 576 MiB for KV alone.
 
-Prefill keeps a 2048-row workspace. Four-session full-window imports
+Prefill defaults to a 2048-row workspace. Four-session full-window imports
 publish a base opening width of two through `open_batch_limit`. The
 full-reduction BF16 plans also declare `open_batch_expand`.
 By default, if every selected input has 2–128 IDs, three or four fresh prompts can
@@ -206,11 +206,10 @@ share a single forward pass. The decoder gathers each final hidden row
 separately for readout. The Qwen3-4B path shares the projections and
 applies its optional CUTLASS tile to the combined row count.
 
-Two independent options in a separate installed `qk-norm/plugin.json`
-apply to full reductions on the 2560-channel BF16 path. Both are
-absent from the stock installation.
+The following options apply to full BF16 reductions. Set them in a
+separate installed descriptor. Both are absent from the stock installation.
 
-* `bf16_post_norm` accepts `"grouped"` (the 512-thread default) or
+* On the 2560-channel profile, `bf16_post_norm` accepts `"grouped"` (the 512-thread default) or
   `"striped"` (256 threads). Both use FP32 for the reduction. The
   summation order can change generated answers. Inspection records the
   resolved choice in worker options even when the descriptor omits it.
@@ -218,7 +217,13 @@ absent from the stock installation.
   changing the descriptor. See the [answer comparison](../../replays/evidence/agent-mix/bf16-matrix/next-subjects/README.md)
   before choosing a policy for reference compatibility.
 * `"bf16_opening_limit": 256` sets the maximum length of each input
-  eligible for a shared opening. Valid values are 2 through 256.
+  eligible for a shared opening. The 2560-channel profile accepts 2
+  through 256. The 1024-channel grouped-query and 2048-channel multi-head
+  profiles accept 2 through 1024. For these two profiles, values above
+  512 increase the projection and activation workspace to four times
+  the configured input length in rows. The per-session context, KV
+  grant and 1024-token chunk stay fixed. A higher base grant can leave
+  fewer optional weight views available under the same memory budget.
   Import with `--max-sessions 4`. A calibrated plan may narrow this
   bound. Increasing it can raise average time to first token even
   when the last request starts streaming earlier.

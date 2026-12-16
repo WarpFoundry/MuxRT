@@ -110,11 +110,17 @@ def verify(root, model, target):
                 assert tokens == solo[i], (i, tokens, solo[i])
             assert widths == {1, 2, 3, 4}
         if expand:
-            for offset, lengths, expected in [
-                (20, [2, min(17, limit), limit], 3),
-                (30, [min(n, limit) for n in (31, 63, 97, limit)], 4),
-                (40, [min(40, limit), limit+1, min(55, limit), min(64, limit)], 2),
-            ]:
+            longest = min(limit, plan["context"]-8)
+            cases = [
+                (20, [2, min(17, longest), longest], 3),
+                (30, [min(n, longest) for n in (31, 63, 97, longest)], 4),
+            ]
+            if limit < plan["context"]-8:
+                cases.append((40, [min(40, limit), limit+1, min(55, limit), min(64, limit)], 2))
+            if longest > 512:
+                cases.append((50, [longest]*4, 4))
+                cases.append((60, [longest-i for i in range(3)], 3))
+            for offset, lengths, expected in cases:
                 jobs = [request(i, offset) for i in range(len(lengths))]
                 reference = {}
                 for job, length in zip(jobs, lengths):

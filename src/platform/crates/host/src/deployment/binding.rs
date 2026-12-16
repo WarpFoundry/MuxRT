@@ -174,6 +174,7 @@ fn envelope(
         "open_batch",
         "open_batch_limit",
         "open_batch_expand",
+        "open_batch_work",
         "step_ms",
         "load_ms",
         "fetch_ms",
@@ -552,6 +553,24 @@ pub(super) fn bind_in(
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn native_binding_preserves_opening_work() {
+        let mut plan = json!({"tasks":["frames"]});
+        let target = json!({
+            "step_batch":{"frames":4},"open_batch":["frames"],
+            "open_batch_work":{"frames":{"pointer":"/data","limit":64,"padded":true}}
+        });
+        envelope(
+            &mut plan,
+            target.as_object().unwrap(),
+            None,
+            "cpu:0",
+            &json!(["cpu:0"]),
+        )
+        .unwrap();
+        assert_eq!(plan["open_batch_work"], target["open_batch_work"]);
+    }
 
     /// The recorded host device provider (`linux-host`) has no `bind_package` hook.
     fn no_bind_package(request: &Value) -> Result<Value> {

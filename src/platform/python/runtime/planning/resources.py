@@ -130,4 +130,20 @@ def resource_envelope(target, *, model, tasks, device, memory_domains, batch_res
                 if task not in tasks or type(width) is not int or width < 1:
                     raise ValueError(f"{model}: invalid {field} width for {task}")
             envelope[field] = limits
+    if "open_batch_work" in target:
+        rules = target["open_batch_work"]
+        if not isinstance(rules, dict):
+            raise ValueError("open_batch_work must map tasks to rules")
+        for task, rule in rules.items():
+            if (
+                envelope.get("batch", {}).get(task, 1) < 2
+                or not isinstance(rule, dict)
+                or set(rule) != {"pointer", "limit", "padded"}
+                or not valid_pointer(rule["pointer"])
+                or type(rule["limit"]) is not int
+                or not 0 < rule["limit"] < 2**64
+                or type(rule["padded"]) is not bool
+            ):
+                raise ValueError(f"invalid open_batch_work for {task}")
+        envelope["open_batch_work"] = rules
     return envelope

@@ -273,6 +273,13 @@ fn opening_batch<'a>(batch: &'a Batch, plan: &contracts::Plan) -> Option<(&'a st
     {
         return None;
     }
+    if let Some(work) = plan.open_batch_work.get(task) {
+        if dispatch::opening_width(work, batch.jobs.iter().map(|job| &job.input))
+            != batch.jobs.len()
+        {
+            return None;
+        }
+    }
     let mut size = 0;
     for job in &batch.jobs {
         if job.task != task {
@@ -433,6 +440,27 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn calibration_excludes_openings_that_live_dispatch_would_split() {
+        let mut plan: contracts::Plan = serde_json::from_value(json!({
+            "id":"p","model":"m","plugin":"w","tasks":["frames"],"compute":["cpu:0"],
+            "resident_mib":{},"session_mib":{},"work_mib":{},
+            "step_batch":{"frames":3},"open_batch":["frames"],"open_batch_limit":{"frames":2},
+            "open_batch_expand":{"frames":{"pointer":"","min_items":1,"max_items":4}},
+            "open_batch_work":{"frames":{"pointer":"","limit":6,"padded":true}}
+        }))
+        .unwrap();
+        let batch: Batch = serde_json::from_value(json!({"count":1,"jobs":[
+            {"task":"frames","input":[1,2,3]},
+            {"task":"frames","input":[1]},
+            {"task":"frames","input":[1,2]}
+        ]}))
+        .unwrap();
+        assert!(opening_batch(&batch, &plan).is_none());
+        plan.open_batch_work.get_mut("frames").unwrap().padded = false;
+        assert_eq!(opening_batch(&batch, &plan), Some(("frames", 3)));
+    }
+
     #[test]
     fn median_completion_can_hide_a_slower_first_output() {
         let measurements = [

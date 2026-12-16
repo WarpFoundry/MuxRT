@@ -79,6 +79,31 @@ impl Work {
     }
 }
 
+/// Keep the longest fitting ticket prefix. The leader already owns its
+/// single-row grant. Unknown lengths and oversized rows must run alone.
+pub fn opening_width<'a>(
+    rule: &contracts::OpeningWork,
+    inputs: impl Iterator<Item = &'a Value>,
+) -> usize {
+    let mut total = Work {
+        units: 0,
+        limit: rule.limit.get(),
+        padded: rule.padded,
+    };
+    let mut selected = 0;
+    for input in inputs {
+        let Some(row) = input.pointer(&rule.pointer).and_then(Value::as_array) else {
+            break;
+        };
+        let units = row.len() as u64;
+        if units == 0 || !total.try_include(Work { units, ..total }, selected + 1) {
+            break;
+        }
+        selected += 1;
+    }
+    selected
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

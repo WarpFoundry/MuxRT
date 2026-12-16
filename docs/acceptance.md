@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## 动态形状下的首步合批
+
+[首步工作量](model-packages.md#首步工作量)由模型包指定输入数组与计量方式。实例组批器和宿主校准共用同一个前缀计算函数。验证覆盖原生目标绑定、单次前向与步进式首批、扩批限制、非法规则及校准过滤。外部样例包以相同输入通过 CLI 验证两种布局的实际派发顺序。该回放验证接口与调度行为，不涉及 GPU 吞吐。
+
+```sh
+cargo test --locked -p contracts -p instance-batch -p dispatch -p muxrt-host
+cargo build --locked -p muxrt --bin muxrt
+MUXRT_PROFILE=debug python -m tests.scheduler.open_batch_work
+```
+
 ## 动态形状下的续跑合批
 
 模型插件在进度回执中选择[按总量或补齐长度计费](model-packages.md#下一步工作量)。实例组批器持有本轮上限，调度器按布局隔离耗时样本，资源准入仍由原有账本负责。测试覆盖不同布局的隔离、极端行长、收紧上限、跳过过长行后继续选批和缩小批宽。该验证覆盖调度行为，尚未测量 GPU 吞吐增益。

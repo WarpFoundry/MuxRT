@@ -78,6 +78,14 @@ impl Dispatcher {
                 peers.truncate(p.initial_batch_limit(&first.job.task) - 1);
             }
         }
+        if !resume {
+            if let Some(rule) = p.open_batch_work.get(&first.job.task) {
+                let inputs = std::iter::once(&first.job.input)
+                    .chain(peers.iter().map(|peer| &peer.job.input));
+                let width = instance_batch::opening_width(rule, inputs);
+                peers.truncate(width.saturating_sub(1));
+            }
+        }
         Some(Candidates { first, peers })
     }
 }

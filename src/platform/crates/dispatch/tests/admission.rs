@@ -6482,3 +6482,85 @@ fn opening_expansion_checks_the_entire_ordered_group() {
         assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
     }
 }
+
+#[test]
+fn opening_work_limits_ticket_prefix_for_terminal_and_step_batches() {
+    for terminal in [false, true] {
+        for (padded, lengths, expected) in [
+            (false, [2, 4, 1, 1], 2),
+            (true, [2, 4, 1, 1], 1), // cannot skip row two
+            (true, [2, 1, 2, 1], 3),
+            (true, [2, 1, 0, 1], 2),
+            (false, [9, 1, 1, 1], 1),
+            (false, [0, 1, 1, 1], 1),
+            (false, [1, 1, 1, 1], 4),
+        ] {
+            let mut cat = catalog();
+            let p = &mut cat.plans[0];
+            p.resident_mib.insert("gpu".into(), 65);
+            p.max_sessions = std::num::NonZeroUsize::new(4);
+            if terminal {
+                p.batch.insert("test".into(), 4);
+            } else {
+                p.open_batch.insert("test".into());
+                p.step_batch.insert("test".into(), 4);
+                p.open_batch_limit.insert("test".into(), 2);
+                p.open_batch_expand.insert(
+                    "test".into(),
+                    contracts::OpeningRange {
+                        pointer: "/data".into(),
+                        min_items: 1,
+                        max_items: 4,
+                    },
+                );
+            }
+            p.open_batch_work = serde_json::from_value(json!({
+                "test":{"pointer":"/data","limit":6,"padded":padded}
+            }))
+            .unwrap();
+            let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+            for (id, n) in ["a", "b", "c", "d"].into_iter().zip(lengths) {
+                let mut r = job(id, "large", 0);
+                if n != 0 {
+                    r.input = json!({"data":vec![1;n]});
+                }
+                d.add(r).unwrap();
+            }
+            let first = step(&mut d, "a");
+            match d.coalesce(first) {
+                Action::Step { .. } => assert_eq!(expected, 1),
+                Action::Batch {
+                    resume: false,
+                    jobs,
+                    ..
+                } => assert_eq!(jobs.len(), expected),
+                _ => panic!("unexpected opening"),
+            }
+        }
+    }
+}
+
+#[test]
+fn opening_work_requires_a_batchable_task_and_valid_selector() {
+    let mut cat = catalog();
+    cat.plans[0].open_batch_work = serde_json::from_value(json!({
+        "test":{"pointer":"/items","limit":8,"padded":true}
+    }))
+    .unwrap();
+    assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
+    cat.plans[0].batch.insert("test".into(), 2);
+    assert!(cat.plans[0].validate_stage_placement(&cat).is_ok());
+    cat.plans[0]
+        .open_batch_work
+        .get_mut("test")
+        .unwrap()
+        .pointer = "invalid".into();
+    assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
+    for value in [
+        json!({"pointer":"","limit":0,"padded":true}),
+        json!({"pointer":"","limit":8}),
+        json!({"pointer":"","limit":8,"padded":true,"typo":1}),
+    ] {
+        assert!(serde_json::from_value::<contracts::OpeningWork>(value).is_err());
+    }
+}

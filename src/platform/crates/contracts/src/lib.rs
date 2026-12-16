@@ -147,6 +147,15 @@ pub struct MemoryProfile {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct OpeningWork {
+    /// Input array selected by the package, in elements per row.
+    pub pointer: String,
+    pub limit: std::num::NonZeroU64,
+    pub padded: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct OpeningRange {
     pub pointer: String,
     pub min_items: usize,
@@ -237,6 +246,9 @@ pub struct Plan {
     /// Allow the full step width when every opening row matches the declared range.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub open_batch_expand: BTreeMap<String, OpeningRange>,
+    /// Scheduling ceiling for the ordered initial batch, including terminal forwards.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub open_batch_work: BTreeMap<String, OpeningWork>,
     #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,

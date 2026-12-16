@@ -28,6 +28,15 @@ impl Plan {
                 "open_batch_expand requires a smaller batched opening limit and a valid input range"
             );
         }
+        for (task, rule) in &self.open_batch_work {
+            ensure!(
+                self.tasks.contains(task)
+                    && (self.batch.get(task).is_some_and(|w| *w > 1)
+                        || self.open_batch.contains(task))
+                    && crate::valid_input_pointer(&rule.pointer),
+                "open_batch_work requires a batchable opening task and a valid input pointer"
+            );
+        }
         self.validate_state_spec()?;
         self.placed_composition(catalog).map(drop)
     }

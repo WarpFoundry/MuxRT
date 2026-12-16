@@ -25,6 +25,10 @@ pub trait Policy: Send {
     fn orders_targeted_opens(&self) -> bool {
         false
     }
+    /// Queue time available before requesting an optional cooperative boundary.
+    fn handoff_wait_us(&self, slack_us: u64) -> u64 {
+        slack_us
+    }
     /// Use observed open-turn costs to order otherwise tied, co-arriving requests.
     fn orders_measured_opens(&self) -> bool {
         false
@@ -109,6 +113,11 @@ impl InteractiveMode for MeasuredInteractive {
 impl<T: InteractiveMode> Policy for T {
     fn orders_targeted_opens(&self) -> bool {
         true
+    }
+    fn handoff_wait_us(&self, slack_us: u64) -> u64 {
+        // Occupancy forecasts end at the worker receipt. Reserve a tenth
+        // for dispatch, delivery and timing variation on interactive opens.
+        slack_us - slack_us / 10
     }
     fn orders_measured_opens(&self) -> bool {
         T::ORDER_MEASURED_OPENS

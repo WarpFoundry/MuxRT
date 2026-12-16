@@ -358,10 +358,14 @@ Explicit cancellation and hard deadlines signal the instance currently executing
 With `MUXRT_COOPERATIVE_YIELD=1`, an interactive policy can request
 a safe boundary for an equal-priority first step. The opening must match
 the calibrated input range of one unambiguous warm deployment with one
-compute queue and an available session slot. The dispatcher subtracts
-time already spent waiting from `opening_slack_us`. It requests a handoff
-when predicted queue occupancy exceeds the remainder or the duration is
-unknown. Every active row must allow this handoff. A competing deadline,
+compute queue and an available session slot. The interactive policies
+reserve 10% of `opening_slack_us` for dispatch, delivery and timing variation,
+rounded down to whole microseconds. The dispatcher subtracts elapsed
+queue time from the rest. It requests a handoff when predicted queue
+occupancy exceeds the remainder or the duration is unknown. This empirical
+margin only affects the optional hint. It leaves hard deadlines and
+admission unchanged. Custom policies retain the full waiting budget
+unless they override `handoff_wait_us`. Every active row must allow this handoff. A competing deadline,
 input target or matching opening hint protects the active row from this
 equal-priority rule. Explicit priority and deadline rules still apply.
 

@@ -72,7 +72,7 @@ impl Dispatcher {
             return false;
         }
         let waited = now.saturating_duration_since(entry.submitted).as_micros();
-        let remaining = u128::from(slack).saturating_sub(waited);
+        let remaining = u128::from(self.policy.handoff_wait_us(slack)).saturating_sub(waited);
         self.busy_ms(plan, now.duration_since(self.origin).as_micros())
             .is_none_or(|ms| ms * 1000. > remaining as f64)
     }

@@ -263,3 +263,13 @@ fn opening_protection_ends_at_first_result_even_when_the_session_continues() {
         assert!(d.next_action().is_none());
     }
 }
+
+#[test]
+fn handoff_margin_is_specific_to_interactive_policies() {
+    for slack in [0, 1, 9, 10, 3325, u64::MAX] {
+        let expected = slack - slack / 10;
+        assert_eq!(Interactive.handoff_wait_us(slack), expected);
+        assert_eq!(MeasuredInteractive.handoff_wait_us(slack), expected);
+        assert_eq!(dispatch::policy::RoundRobin.handoff_wait_us(slack), slack);
+    }
+}

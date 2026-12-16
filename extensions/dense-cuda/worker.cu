@@ -231,7 +231,23 @@ int main(int argc, char** argv) try {
                 (!norm || options.at("bf16_post_norm")==norm),
                 "BF16 post normalization differs from package");
         select_layout(cp.shape,descriptor,options);
-        return std::make_unique<Decoder>(pool,cp,plan);
+        std::unique_ptr<muxrt::cuda::SwappableArena> arena;
+        if (options.contains("kv_swap_mib")) {
+            const auto& swap=options.at("kv_swap_mib");
+            require(!plan.contains("fixed_memory") && swap.is_number_unsigned(),
+                    "KV swap requires an elastic plan");
+            const auto domain=plan.at("compute").at(0).get<std::string>();
+            const auto& resident=plan.at("resident_mib");
+            const auto grant=resident.at(domain).get<uint64_t>();
+            const auto bytes=cp.shape.kv_bytes();
+            const auto host=swap.get<uint64_t>();
+            require(host && host<=bytes/(1<<20) && resident.at("cpu:0").get<uint64_t>()>=384+host &&
+                    grant>bytes/(1<<20), "missing CPU or GPU reservation for KV swap");
+            // Keep weights and workspace permanently backed, outside the elastic arena.
+            pool.prepare({{"domain",domain},{"peak_mib",grant-bytes/(1<<20)},{"outside_pool_mib",192}});
+            arena=std::make_unique<muxrt::cuda::SwappableArena>(domain,bytes,host);
+        }
+        return std::make_unique<Decoder>(pool,cp,plan,true,std::move(arena));
     }, &pool);
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

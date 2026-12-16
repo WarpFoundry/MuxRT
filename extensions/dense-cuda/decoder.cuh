@@ -2,6 +2,7 @@
 #include "checkpoint.hpp"
 #include <muxrt/generation.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
+#include <muxrt/cuda_swappable_arena.hpp>
 #include <muxrt/cuda_lookahead.hpp>
 #include <muxrt/cuda_device_profile.hpp>
 #include <muxrt/paged_turn.cuh>
@@ -44,6 +45,7 @@ struct Block {
 
 class Decoder : public llm::Generation {
     Shape s;
+    std::unique_ptr<muxrt::cuda::SwappableArena> kv_arena;
     muxrt_cuda_device_v1 hardware{};
     bool correct_prefill;
     // A media-conditioned decoder can have different embeddings for the
@@ -125,10 +127,11 @@ class Decoder : public llm::Generation {
                   sizeof(muxrt::cuda::Position) == 8, "update Shape::workspace_bytes");
 public:
     template<class Weights>
-    Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
+    Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true,
+            std::unique_ptr<muxrt::cuda::SwappableArena> arena=nullptr)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1, cp.shape.mixed_chunk()}),
-          s(cp.shape), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
+          s(cp.shape), kv_arena(std::move(arena)), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
           token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.window(), "unsupported deployment profile");
@@ -183,7 +186,8 @@ public:
                 sparse ? LinearWeight{} : projection(p+"mlp.gate_proj"),
                 sparse ? LinearWeight{} : projection(p+"mlp.up_proj"),
                 sparse ? LinearWeight{} : projection(p+"mlp.down_proj"),
-                pool.take(s.cache_bytes(),"keys"), pool.take(s.cache_bytes(),"values")});
+                kv_arena ? kv_arena->address(2*i*s.cache_bytes()) : pool.take(s.cache_bytes(),"keys"),
+                kv_arena ? kv_arena->address((2*i+1)*s.cache_bytes()) : pool.take(s.cache_bytes(),"values")});
             if (sparse) layers.back().routed.load(pool,cp,uploads,p+"mlp.");
 #ifdef MUXRT_DENSE_NVFP4
             if constexpr (std::is_same_v<Weights,Checkpoint>) {
@@ -317,6 +321,17 @@ public:
         }
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
         inputs.prepare(pool,batch,s.sessions*s.context/s.page);
+    }
+
+    ResidentPool* resident_pool() override { return kv_arena.get(); }
+
+    BatchRows step_batch(const std::vector<Session*>& states) override {
+        if (kv_arena && !kv_arena->ready()) return BatchRows(states.size(), kv_arena->wait());
+        return Generation::step_batch(states);
+    }
+    BatchRows step_batch_with_budget(const std::vector<Session*>& states, double ms) override {
+        if (kv_arena && !kv_arena->ready()) return BatchRows(states.size(), kv_arena->wait());
+        return Generation::step_batch_with_budget(states,ms);
     }
 
     Json load_report() const override {

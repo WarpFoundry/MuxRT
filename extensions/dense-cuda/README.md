@@ -1449,3 +1449,27 @@ The layout was checked against the operand mapping in CUTLASS 4.5.0
 form in `cute/arch/mma_sm120.hpp`. The worker builds without CUTLASS.
 Run `python3 -m tests.plugins.native_paged_attention` to compare the
 resulting BF16 projection bits to cuBLASLt at all eight widths on SM120.
+
+## Optional live KV swap on CUDA
+
+The default fixed-memory deployment stays resident. To enable swapping in a
+resolved elastic plan, omit `fixed_memory`, set `options.kv_swap_mib` to a
+positive multiple of 16 and add that much to `resident_mib["cpu:0"]` above
+the package's 384 MiB host reservation. Keep the original GPU resident charge
+and workspace. The KV byte count must be a multiple of 16 MiB and cover
+the swap capacity. The worker requires Linux CUDA virtual memory support and
+enough page-locked host memory. Invalid configurations fail at load.
+
+The CUDA plugin reserves a contiguous virtual range. Each 16 MiB segment
+can be copied to the preallocated CPU buffer and unmapped at a safe point.
+The reservation and captured addresses survive. Weights and execution
+buffers remain on the device. The shared arena covers every session, so
+all generation rows return `cache_wait` until every displaced segment
+has been restored. Partial grants accumulate without enabling inference.
+The device pool reports `restore_before_step` for admission planning.
+
+Set `evict_idle_fixed` to true when a competing fixed instance must give
+back its grant after serving. With permanent fixed grants, the scheduler
+defers an incompatible cold start until the active session completes.
+The comparison in `replays/benchmarks/native_stock/live_kv.py` exercises
+both policies and checks the results against fixed-memory controls.

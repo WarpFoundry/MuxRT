@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Three BF16 projection paths under one device budget
+
+[Paired internal and vLLM controls](../replays/evidence/agent-mix/bf16-matrix/panel-tuning/README.md) on RTX 5060 Ti show higher short-burst input and decode rates in both orders on SmolLM2 and Qwen3. Both external SmolLM2 input intervals include zero, and mean streamed first-token latency remains higher. These are workload-specific measurements.
+
 ## Optional BF16 attention weights for prefill
 
 [Four-session BF16 results](../replays/evidence/agent-mix/bf16-matrix/prefill-views/README.md) on RTX 5060 Ti show higher input throughput in both internal orders on both models. Against vLLM, Qwen3-0.6B passed both phases on these tasks. SmolLM2-1.7B-Instruct still missed the input target.

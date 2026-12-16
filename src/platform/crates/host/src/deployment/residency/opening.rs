@@ -15,6 +15,8 @@ pub(super) struct PhaseMedians {
 pub(super) struct Measurement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_medians: Option<PhaseMedians>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuation_p95_us: Option<u64>,
     pub first_output_us: u64,
     pub remaining_us: u64,
     pub first_output_overrun_us: u64,
@@ -124,6 +126,7 @@ mod tests {
 
     fn batch(size: usize, count: u64, wide: u64, limited: u64) -> BatchTiming {
         let m = |overrun| Measurement {
+            continuation_p95_us: None,
             phase_medians: None,
             first_output_us: 20,
             remaining_us: 10,
@@ -139,6 +142,8 @@ mod tests {
             remaining_us: 10,
             first_output_target_us: std::num::NonZeroU64::new(10),
             first_output_overrun_us: wide,
+            continuation_target_us: None,
+            continuation_p95_us: None,
             completion_target_us: None,
             opening_trial: Some(Trial {
                 task: "task".into(),

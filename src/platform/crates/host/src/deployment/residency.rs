@@ -172,6 +172,7 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
             }
         }
     }
+    let mut continuation_costs = Vec::new();
     for (pool, mut candidates) in pools {
         if let Some(left) = limits.get_mut(&pool) {
             allocate(&mut candidates, left);
@@ -219,10 +220,19 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
                             .or_insert(slack);
                     }
                 }
+                if let Some(cost) = sample
+                    .batches
+                    .iter()
+                    .filter_map(|b| b.continuation_p95_us)
+                    .max()
+                {
+                    continuation_costs.push((candidate.index, cost));
+                }
                 plan.options["muxrt_resolution"]["layout_timing"] = json!(sample);
             }
         }
     }
+    report_opening_risks(cat, &continuation_costs);
     for plan in &mut cat.plans {
         strip_profile(plan);
         if let Some(options) = plan.options.as_object_mut() {
@@ -230,6 +240,43 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
         }
     }
     Ok(())
+}
+
+// A request arriving just after another worker starts can wait a
+// full turn. Compare only selected plans on the same compute queue.
+// Sharing an allocation domain alone does not serialize execution.
+fn report_opening_risks(cat: &mut Catalog, costs: &[(usize, u64)]) {
+    for index in 0..cat.plans.len() {
+        let plan = &cat.plans[index];
+        if plan.opening_slack_us.is_empty() || !plan.options["muxrt_resolution"].is_object() {
+            continue;
+        }
+        let Some(&(peer, us)) = costs
+            .iter()
+            .filter(|&&(i, _)| i != index && cat.plans[i].compute == plan.compute)
+            .max_by_key(|&&(_, us)| us)
+        else {
+            continue;
+        };
+        let risks: serde_json::Map<String, serde_json::Value> = plan
+            .opening_slack_us
+            .iter()
+            .filter(|(_, slack)| **slack < us)
+            .map(|(task, slack)| {
+                (
+                    task.clone(),
+                    json!({
+                        "peer_plan":cat.plans[peer].id, "continuation_p95_us":us,
+                        "excess_us":us-slack
+                    }),
+                )
+            })
+            .collect();
+        if !risks.is_empty() {
+            cat.plans[index].options["muxrt_resolution"]["opening_contention"] =
+                serde_json::Value::Object(risks);
+        }
+    }
 }
 
 // The same layout ID may occur in both profiles. Keep the chosen profile,
@@ -1036,6 +1083,8 @@ mod tests {
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
+                        continuation_target_us: None,
+                        continuation_p95_us: None,
                         completion_target_us: None,
                         count,
                         batch_width: 1,
@@ -1049,6 +1098,8 @@ mod tests {
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
+                        continuation_target_us: None,
+                        continuation_p95_us: None,
                         completion_target_us: None,
                         count: 1,
                         batch_width: 2,
@@ -1090,6 +1141,69 @@ mod tests {
                 assert!(timings::read(&cat, 0, cache).is_none());
             }
         }
+    }
+
+    #[test]
+    fn only_selected_peers_on_the_same_queue_can_exhaust_opening_slack() {
+        let mut cat = catalog();
+        let p = &mut cat.plans[0];
+        p.options["muxrt_resolution"] = json!({});
+        p.opening_slack_us.insert("urgent".into(), 200);
+        p.opening_slack_us.insert("normal".into(), 500);
+        for id in ["short", "long", "independent"] {
+            let mut peer = catalog().plans.remove(0);
+            peer.id = id.into();
+            cat.plans.push(peer);
+        }
+        cat.plans[3].compute = vec!["other".into()];
+        report_opening_risks(&mut cat, &[(0, 900), (1, 300), (2, 500), (3, 800)]);
+        assert_eq!(
+            cat.plans[0].options["muxrt_resolution"]["opening_contention"],
+            json!({"urgent":{"peer_plan":"long","continuation_p95_us":500,"excess_us":300}})
+        );
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn continuation_budget_precedes_completion_and_rejects_invalid_samples() {
+        use timings::{Report, Sample};
+        let cache = tempfile::tempdir().unwrap();
+        let mut cat = catalog();
+        let make = |id, time, p95: Option<u64>| {
+            let batch = serde_json::from_value(json!({
+                "count":3,"batch_width":1,"first_output_us":10,"remaining_us":time,
+                "continuation_target_us":15,"continuation_p95_us":p95
+            }))
+            .unwrap();
+            Sample::aggregate(id, vec![batch])
+        };
+        for invalid in [None, Some(0), Some(81)] {
+            assert!(make(None, 80, invalid).is_none());
+        }
+        let baseline = make(None, 100, Some(25)).unwrap();
+        assert_eq!(baseline.cost(), (30, 330));
+        let report = Report::save(
+            &cat,
+            cache.path(),
+            vec![
+                baseline,
+                make(Some("small".into()), 90, Some(14)).unwrap(),
+                make(Some("full".into()), 60, Some(16)).unwrap(),
+            ],
+        )
+        .unwrap();
+        select_with_cache(
+            &mut cat,
+            Memory::from([("pool".into(), 140)]),
+            Some(cache.path()),
+        )
+        .unwrap();
+        assert_eq!(cat.plans[0].options[SELECTED], "small");
+        let path = cache.path().join("layout-timings").join(&report.key);
+        let mut modified = json!(report);
+        modified["samples"][1]["batches"][0]["continuation_target_us"] = json!(20);
+        std::fs::write(path, modified.to_string()).unwrap();
+        assert!(timings::read(&catalog(), 0, cache.path()).is_none());
     }
 
     #[cfg(feature = "scheduler")]
@@ -1169,6 +1283,8 @@ mod tests {
                         batch_width: 1,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
+                        continuation_target_us: None,
+                        continuation_p95_us: None,
                         completion_target_us: std::num::NonZeroU64::new(target),
                         opening_trial: None,
                     }],
@@ -1225,6 +1341,8 @@ mod tests {
                 batch_width: 1,
                 first_output_target_us: None,
                 first_output_overrun_us: 0,
+                continuation_target_us: None,
+                continuation_p95_us: None,
                 completion_target_us: None,
                 opening_trial: None,
             };
@@ -1329,6 +1447,8 @@ mod tests {
                         batch_width: 2,
                         first_output_us: 4,
                         remaining_us: duration,
+                        continuation_target_us: None,
+                        continuation_p95_us: None,
                         completion_target_us: std::num::NonZeroU64::new(10),
                     },
                     BatchTiming {
@@ -1342,6 +1462,8 @@ mod tests {
                         batch_width: 1,
                         first_output_us: background,
                         remaining_us: 0,
+                        continuation_target_us: None,
+                        continuation_p95_us: None,
                         completion_target_us: None,
                     },
                 ],

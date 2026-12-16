@@ -40,6 +40,7 @@ struct Batch {
     require_phase_gains: bool,
     max_opening_slowdown_pct: Option<u32>,
     first_output_target_us: Option<std::num::NonZeroU64>,
+    continuation_target_us: Option<std::num::NonZeroU64>,
     completion_target_us: Option<std::num::NonZeroU64>,
     count: std::num::NonZeroU64,
     jobs: Vec<Job>,
@@ -74,6 +75,7 @@ impl Workload {
                     balance_phases: false,
                     require_phase_gains: false,
                     max_opening_slowdown_pct: None,
+                    continuation_target_us: None,
                     completion_target_us: None,
                     first_output_target_us: None,
                     count: std::num::NonZeroU64::MIN,
@@ -156,6 +158,43 @@ fn durations(rows: &[Value], target: Option<std::num::NonZeroU64>) -> Result<(u6
     }
     ensure!(end > start, "empty measurement");
     Ok((end - start, ready - start, overrun))
+}
+
+// One dispatch can appear in every row of a batch. Use the last
+// receipt for each turn, after every request has its first output.
+fn continuation_p95(rows: &[Value]) -> Option<u64> {
+    let mut ready = 0;
+    let mut turns = std::collections::BTreeMap::new();
+    for row in rows {
+        let trace = row["trace"].as_array()?;
+        let first = trace
+            .iter()
+            .find(|t| t["tokens"].as_u64().unwrap_or(0) > 0)
+            .or_else(|| trace.last())?;
+        ready = ready.max(first["finish_us"].as_u64()?);
+        for step in trace {
+            let Some(turn) = step["turn"].as_u64() else {
+                continue;
+            };
+            let start = step["dispatch_us"].as_u64()?;
+            let end = step["finish_us"].as_u64()?;
+            let entry = turns.entry(turn).or_insert((start, end));
+            if entry.0 != start || end < start {
+                return None;
+            }
+            entry.1 = entry.1.max(end);
+        }
+    }
+    let mut costs: Vec<_> = turns
+        .values()
+        .filter(|(start, end)| *start >= ready && end > start)
+        .map(|(start, end)| end - start)
+        .collect();
+    if costs.is_empty() {
+        return None;
+    }
+    let index = costs.len() - 1 - costs.len() / 20;
+    Some(*costs.select_nth_unstable(index).1)
 }
 
 // A median-completion pass can contain an unusually fast first output
@@ -247,20 +286,30 @@ fn measure_batch(
             *reference = Some(outputs);
         }
         if pass != 0 {
-            times.push(durations(&rows, work.first_output_target_us)?);
+            times.push((
+                durations(&rows, work.first_output_target_us)?,
+                continuation_p95(&rows),
+            ));
         }
     }
-    times.sort_unstable();
-    let (total_us, first_output_us, first_output_overrun_us) = times[times.len() / 2];
+    times.sort_by_key(|t| t.0);
+    let ((total_us, first_output_us, first_output_overrun_us), continuation_p95_us) =
+        times[times.len() / 2];
+    ensure!(
+        work.continuation_target_us.is_none() || continuation_p95_us.is_some(),
+        "continuation_target_us requires a measured turn after all first outputs"
+    );
     Ok(BatchTiming {
         balance_phases: work.balance_phases,
         require_phase_gains: work.require_phase_gains,
         phase_medians: (work.balance_phases || work.require_phase_gains)
-            .then(|| phase_medians(&times)),
+            .then(|| phase_medians(&times.iter().map(|t| t.0).collect::<Vec<_>>())),
         count: work.count.get(),
         first_output_target_us: work.first_output_target_us,
         first_output_overrun_us,
         opening_trial: None,
+        continuation_target_us: work.continuation_target_us,
+        continuation_p95_us,
         completion_target_us: work.completion_target_us,
         batch_width: jobs.len(),
         first_output_us,
@@ -370,6 +419,7 @@ fn compare_openings(
         if let Some(trial) = &b.opening_trial {
             let m = opening::selected(trial, &limits);
             b.phase_medians = m.phase_medians;
+            b.continuation_p95_us = m.continuation_p95_us;
             b.first_output_us = m.first_output_us;
             b.remaining_us = m.remaining_us;
             b.first_output_overrun_us = m.first_output_overrun_us;
@@ -673,6 +723,37 @@ mod tests {
     }
 
     #[test]
+    fn continuation_turns_use_last_receipt_once_and_ignore_early_outputs() {
+        let mut trace = vec![
+            json!({"turn":0,"dispatch_us":0,"finish_us":100,"tokens":1}),
+            json!({"turn":1,"dispatch_us":100,"finish_us":200,"tokens":1}),
+        ];
+        // Twenty turns of cost 1..20. A repeated row of the slowest
+        // turn would promote it to p95 if counted independently.
+        for i in 1..=20 {
+            let start = 200 + 20 * i;
+            trace.push(json!({"turn":i+2,"dispatch_us":start,"finish_us":start+i,"tokens":1}));
+        }
+        let first = json!({"trace":trace});
+        let mut second = json!({"trace":[
+            {"turn":2,"dispatch_us":200,"finish_us":220,"tokens":1},
+            {"turn":22,"dispatch_us":600,"finish_us":620,"tokens":1}
+        ]});
+        assert_eq!(continuation_p95(&[first.clone(), second.clone()]), Some(19));
+        second["trace"][1]["dispatch_us"] = json!(599);
+        assert_eq!(continuation_p95(&[first, second]), None);
+        let a =
+            json!({"trace":[{"tokens":1,"finish_us":5},{"turn":1,"dispatch_us":5,"finish_us":8}]});
+        let b =
+            json!({"trace":[{"tokens":1,"finish_us":5},{"turn":1,"dispatch_us":5,"finish_us":11}]});
+        assert_eq!(continuation_p95(&[a, b]), Some(6));
+        assert_eq!(
+            continuation_p95(&[json!({"trace":[{"finish_us":10}]})]),
+            None
+        );
+    }
+
+    #[test]
     fn median_completion_can_hide_a_slower_first_output() {
         let measurements = [
             (70, 60, 0),
@@ -709,6 +790,7 @@ mod tests {
             json!({"count":1,"require_phase_gains":1,"jobs":[job]}),
             json!({"count":1,"max_opening_slowdown_pct":-1,"jobs":[job]}),
             json!({"count":1,"max_opening_slowdown_pct":0.5,"jobs":[job]}),
+            json!({"count":1,"continuation_target_us":0,"jobs":[job]}),
             json!({"count":1,"completion_target_us":0,"jobs":[job]}),
             json!({"count":1,"first_output_target_us":0,"jobs":[job]}),
             json!({"count":0,"jobs":[job]}),

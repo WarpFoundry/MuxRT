@@ -460,6 +460,33 @@ completion pass. Each request waits from its own acceptance until the
 first token-producing step or completion. Missing targets contribute
 zero overrun.
 
+To limit the time a background model occupies a shared queue between
+scheduling opportunities, add a positive integer such as
+`"continuation_target_us": 3000` to its batch. A useful starting point is
+the foreground model's resolved `opening_slack_us` for the relevant task.
+The planner adds `count * max(0, continuation_p95_us - continuation_target_us)`
+to the same overrun score. This is a soft layout preference. It does
+not split a running kernel or impose a hard deadline.
+
+For a workload object, `tune` records `continuation_p95_us` when available
+even if no target is specified. In the median-completion pass, the host
+counts positive-duration turns dispatched after all first outputs,
+including those starting at the same microsecond as the last first output.
+A shared turn counts once, from dispatch through its last receipt. The
+statistic uses the nearest-rank 95th percentile of those durations.
+A batch with an explicit target needs a measurable continuation on each
+candidate. A one-output batch typically has none. Failed calibration
+leaves the previous report intact.
+
+Check `plans[].options.muxrt_resolution.opening_contention` after
+`resolve`. When a selected peer on the same compute queue has a
+continuation P95 longer than the task's waiting budget, this field names
+the peer with the largest measured P95 and gives the excess in microseconds.
+This compares a full turn against the waiting budget. Actual arrivals can
+wait for only part of a turn or queue behind additional work. Absence of
+a warning does not prove the target will hold. Older timing records with
+no continuation samples are ignored for this check.
+
 For tasks with a first-output target on a batch eligible for wider
 opening, tune repeats the workload in a second service per layout
 with expansion disabled for those tasks. It compares both measurements

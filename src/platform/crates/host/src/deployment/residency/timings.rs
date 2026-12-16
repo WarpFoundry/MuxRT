@@ -19,6 +19,10 @@ pub(super) struct BatchTiming {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_medians: Option<PhaseMedians>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuation_target_us: Option<std::num::NonZeroU64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuation_p95_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_target_us: Option<std::num::NonZeroU64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_output_target_us: Option<std::num::NonZeroU64>,
@@ -63,6 +67,7 @@ impl BatchTiming {
 
     pub fn measurement(&self) -> Measurement {
         Measurement {
+            continuation_p95_us: self.continuation_p95_us,
             phase_medians: self.phase_medians,
             first_output_us: self.first_output_us,
             remaining_us: self.remaining_us,
@@ -87,7 +92,18 @@ impl BatchTiming {
         let completion = self
             .completion_target_us
             .map_or(0, |t| total.saturating_sub(t.get()));
-        let overrun = completion.checked_add(m.first_output_overrun_us)?;
+        if m.continuation_p95_us
+            .is_some_and(|us| us == 0 || us > m.remaining_us)
+        {
+            return None;
+        }
+        let continuation = match self.continuation_target_us {
+            Some(target) => m.continuation_p95_us?.saturating_sub(target.get()),
+            None => 0,
+        };
+        let overrun = completion
+            .checked_add(m.first_output_overrun_us)?
+            .checked_add(continuation)?;
         Some((
             overrun.checked_mul(self.count)?,
             total.checked_mul(self.count)?,
@@ -175,6 +191,7 @@ impl Sample {
                     && a.count == b.count
                     && a.balance_phases == b.balance_phases
                     && a.require_phase_gains == b.require_phase_gains
+                    && a.continuation_target_us == b.continuation_target_us
                     && a.completion_target_us == b.completion_target_us
                     && a.first_output_target_us == b.first_output_target_us
                     && a.opening_trial.as_ref().map(Trial::workload)

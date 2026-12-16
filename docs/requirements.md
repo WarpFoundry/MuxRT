@@ -24,7 +24,17 @@ A release may keep its full implementation fused or expose selected stage capabi
 
 面向 PC 等端侧设备，提供两个可以独立使用的核心：**全局调度器**统管多个应用、Agent、模型和运行时实例对整机资源的竞争；**自研推理执行器**负责把特定模型在特定硬件上算对、算快。调度器应能拉起多个独立的自研运行时，转发请求，并根据设备状态统筹执行。
 
-**当前迭代以整机调度系统为主。** 首版以多模型持续争用时的前台时限、后台完成量、按物理内存域准入和资源归还作为主要验收依据。学习型投机解码列为后续可选扩展。
+**当前迭代优先交付通用执行引擎。** 首版采用单张 NVIDIA CUDA 显卡，AMD 和昇腾只保留设备接口。原生运行时应能直接使用标准权重，无需 Python 和 PyTorch。外部优化项目负责架构改造、剪枝、量化、融合搜索、专用算子与模型执行计划生成。引擎验证并装载制品，在运行时按硬件和实际负载选择可用实现。模型仅作为验证载体，新增架构应能通过公开接口接入，无需修改平台核心。
+
+| 优先级 | 通用能力与验收 |
+|---|---|
+| P0 | 统一执行接口，分离模型与设备逻辑，动态处理形状、批次和执行计划，加载外部制品。验证新增架构不需要在核心引入模型名称或专用维度。 |
+| P1 | 统一硬件描述，按形状、类型、硬件和资源分派并缓存算子方案。设备后端支持 cuBLASLt、CUTLASS、FlashInfer 和自定义实现。验证同一模型在不同硬件或负载下的自动选择。 |
+| P2 | 共享连续合批、显存池、工作区、图捕获与复用、抢占恢复及多模型配额机制。分页 KV 与分块预填充由适用的任务模块接入。验证持续争用时的前台时限、后台完成量、物理内存域准入与资源归还。 |
+| P3 | Dense 与 MoE 对比 vLLM 和 SGLang，Omni 对比 SGLang-Omni，扩散对比 SGLang Diffusion，ASR 对比 Faster-Whisper。使用各架构适用的吞吐、延迟与质量指标。 |
+| P4 | 先验证 BF16 通用路径，再推进 FP4 和其他低精度执行。 |
+
+生成任务的目标为 Prefill 吞吐提升至少 10%、Decode 吞吐提升至少 15%，准确率不下降，显存峰值不高于对照。逐项固定硬件、模型与权重、计算与缓存精度、剪枝、推测解码及请求负载，分别报告阶段与服务指标。单一模型专有优化无法证明通用引擎收益。
 
 The current decoding milestone adds optional, independently installable speculative decoding to custom model packages. The same target must support ordinary generation with the decoder disabled. The target owns verification and cache commits, and each enabled plan must budget the draft alongside the target. Qualification compares output tokens and measured throughput against an official implementation under a matched workload. The engineering objective is lower end-to-end inference latency and higher delivered throughput from the MuxRT service. Measure from request submission through the final output on the same hardware, with matched prompts, precision, output budget and concurrency. Record official-token parity and ordinary-target parity independently. Require repeated service measurements to support a default performance change.
 

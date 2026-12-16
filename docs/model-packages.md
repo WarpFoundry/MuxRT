@@ -23,7 +23,9 @@ batch overruns first. For equal overrun, including workloads without any
 targets, it maximizes measured time savings relative to the base plans. A more expensive tier can win
 even when that leaves another plan at its base. Equal savings favor
 lower total cost, then the first combination encountered.
-If any affordable tier lacks measurements, the host offers each plan
+A valid timing report restricts its plan to measured tiers. Rerun
+calibration to consider larger tiers after memory pressure clears.
+If a plan with no valid report has an affordable tier, the host offers each plan
 one upgrade per round. Fully measured rounds maximize savings from
 current layouts, while incomplete rounds follow declaration order.
 The host minimizes weighted target overruns, then weighted median

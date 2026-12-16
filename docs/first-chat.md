@@ -337,8 +337,10 @@ opening two first. Choose a target based on your latency budget.
 ```
 
 A single sample with `layout: null` and paired opening timings applies
-only to the base layout. If more memory becomes available, an unmeasured
-layout keeps its original opening rule. Run tune again to measure it.
+only to the base layout. A valid calibration limits the plan to measured
+layouts even if more memory becomes available. This preserves output
+checks and opening decisions when calibration ran under memory pressure.
+Run tune again with more free memory to qualify additional layouts.
 The base peak must still fit. Calibration cannot increase the memory
 grant or the package's opening limit.
 
@@ -352,7 +354,8 @@ deadlines and the admission budget remain unchanged. A selected plan may
 still exceed a target. Re-run tune after changing targets, including when
 removing one. Cached reports without targets remain valid. A measured
 upgrade must improve on every cheaper measurement under the same objective.
-Partial calibration falls back to rounds and cannot ensure a global optimum.
+If a plan lacks a valid report and has an affordable upgrade, the pool
+falls back to rounds and cannot ensure a global optimum.
 Inspect `plans[0].options.muxrt_resolution.layout_timing` for the
 selected sample. A null layout means the base configuration.
 To calibrate several models for a shared deployment, tune each one

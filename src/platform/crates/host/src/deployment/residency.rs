@@ -240,7 +240,7 @@ fn allocate(candidates: &mut [Candidate], left: &mut u64) {
         }
         return;
     }
-    // Partial or absent calibration preserves the round-based fallback.
+    // An affordable offer from an untuned plan requires the round-based fallback.
     loop {
         let mut round = Vec::new();
         for (index, candidate) in candidates.iter().enumerate() {
@@ -435,18 +435,19 @@ mod tests {
         assert!(timings::read(&cat, 0, cache).is_none());
 
         // A calibration under memory pressure measures only the base.
-        // Wider layouts become available again with their own original rules.
+        // Recovered capacity must not bypass the measured opening rule.
         Report::save(&cat, cache, vec![sample(None, 8, 2)]).unwrap();
         let tight = resolve(110);
         assert!(tight.open_batch_expand.is_empty());
         assert!(tight.options.get(SELECTED).is_none());
         let recovered = resolve(160);
-        assert_eq!(recovered.options[SELECTED], "full");
-        assert_eq!(recovered.open_batch_expand["test"].max_items, 8);
-        assert!(recovered
-            .options
-            .pointer("/muxrt_resolution/layout_timing")
-            .is_none());
+        assert!(recovered.options.get(SELECTED).is_none());
+        assert!(recovered.open_batch_expand.is_empty());
+        assert_eq!(recovered.fixed_peak(), tight.fixed_peak());
+        assert_eq!(
+            recovered.options["muxrt_resolution"],
+            tight.options["muxrt_resolution"]
+        );
 
         // A worker without any alternative layouts can still compare openings.
         cat.plans[0].options.as_object_mut().unwrap().remove(OFFERS);
@@ -682,6 +683,16 @@ mod tests {
         calibrate(&second, 110, 55);
         assert_eq!(pick(40), vec![json!(null), json!("full")]);
         assert_eq!(pick(80), vec![json!("full"), json!("full")]);
+
+        // The first plan measured only a losing small tier. Its unmeasured
+        // full tier must not displace the second plan's proven 45 us gain.
+        let mut partial = timings::read(&first, 0, cache).unwrap().samples;
+        partial.pop();
+        partial[1].remaining_us = 100;
+        partial[1].total_us = 110;
+        Report::save(&first, cache, partial).unwrap();
+        assert_eq!(pick(40), vec![json!(null), json!("full")]);
+        assert_eq!(pick(80), vec![json!(null), json!("full")]);
     }
 
     fn time_only(steps: &[(usize, u64, u64)], budget: u64) -> Vec<usize> {
@@ -833,7 +844,7 @@ mod tests {
         changed.features.get_mut("q").unwrap().push("new".into());
         assert_eq!(pick(changed, 140).options[SELECTED], "full");
 
-        // A new partial calibration keeps higher unmeasured tiers available.
+        // A tie keeps the base even when an unmeasured tier would fit.
         Report::save(
             &catalog(),
             cache,
@@ -841,7 +852,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pick(catalog(), 120).fixed_peak()["pool"], 100);
-        assert_eq!(pick(catalog(), 140).options[SELECTED], "full");
+        assert_eq!(pick(catalog(), 140).fixed_peak()["pool"], 100);
+        // Rerunning calibration can qualify successively larger layouts.
+        for (full, expected) in [(false, "small"), (true, "full")] {
+            let mut samples = vec![sample(None, 80), sample(Some("small"), 70)];
+            if full {
+                samples.push(sample(Some("full"), 60));
+            }
+            Report::save(&catalog(), cache, samples).unwrap();
+            assert_eq!(pick(catalog(), 140).options[SELECTED], expected);
+            assert_eq!(pick(catalog(), 120).options[SELECTED], "small");
+            assert_eq!(pick(catalog(), 119).fixed_peak()["pool"], 100);
+        }
         std::fs::write(cache.join("layout-timings").join(saved.key), b"{").unwrap();
         assert_eq!(pick(catalog(), 120).options[SELECTED], "small");
     }

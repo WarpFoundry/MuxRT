@@ -231,9 +231,10 @@ impl Report {
     }
 
     pub fn upgrade(&self, id: &str) -> bool {
-        // Unmeasured higher tiers remain available after memory pressure clears.
+        // A partial calibration certifies only the measured prefix. More
+        // free memory cannot supply missing output checks or opening trials.
         let Some(sample) = self.selected(Some(id)) else {
-            return true;
+            return false;
         };
         self.samples
             .iter()

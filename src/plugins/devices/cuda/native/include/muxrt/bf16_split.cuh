@@ -42,10 +42,15 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
         #pragma unroll
         for(unsigned i=0;i<8;++i) page_ids[i]=ids[pos->table+min(base+i*16,end-1)/16];
         auto stage=[&](B* pool,const float* current) {
+            // A CTA copies an integral fraction of a 16-token page each
+            // step. Index by the unrolled step so page IDs stay in registers.
+            constexpr unsigned threads=Group*32, vectors_per_page=16*D/8;
+            static_assert(vectors_per_page%threads==0);
             #pragma unroll
-            for(unsigned i=threadIdx.x;i<128*D/8;i+=Group*32) {
+            for(unsigned step=0;step<128*D/8/threads;++step) {
+                unsigned i=threadIdx.x+step*threads;
                 unsigned r=i/16,d=i%16*8,t=base+r;
-                size_t page=page_ids[r/16];
+                size_t page=page_ids[step/(vectors_per_page/threads)];
                 size_t offset=((page*16+t%16)*gridDim.y+blockIdx.y)*D+d;
                 if(t==end-1) continue;
                 __pipeline_memcpy_async(cell(r,d),pool+offset,16,t>=end?16u:0u);

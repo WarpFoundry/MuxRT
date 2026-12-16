@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## KV page index selection during decode
+
+The [page-step comparison](../replays/evidence/agent-mix/page-steps/README.md)
+passed bitwise checks over all lengths 1–1024 at four slots with both
+split policies. Four-way 1024-token attention graph time fell 3.67–4.40%
+on RTX 5060 Ti. BF16 and NVFP4 service tokens were unchanged.
+The two service orders did not establish a consistent throughput gain.
+
 ## Checkpoint quality on fixed document prefixes
 
 [Technical document replay](../replays/evidence/agent-mix/corpus-likelihood/README.md)

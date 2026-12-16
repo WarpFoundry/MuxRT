@@ -111,7 +111,7 @@ RTX 5060 Ti 上的 `python -m tests.plugins.native_step_batch_so` 和 `python -m
 
 [原生设备接口](model-packages.md#native-cuda-kernel-dispatch)在每次调用时过滤候选。RTX 5060 Ti 上的[分派回归](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)使用真实事件与人为延迟验证候选排序、工作区收缩、形状隔离、未完成的计时以及 CUDA Graph 捕获和回放。可用 `python -m tests.plugins.native_paged_attention` 运行。
 
-[BF16 投影回归](../replays/benchmarks/native_stock/bf16_panel.cu)在默认与可选 CUTLASS 构建中对比完整 cuBLAS 输出，覆盖 16384 × 2048 和 2048 × 8192 矩阵、2–512 行和符合条件的长输入。已验证的形状在 128 行及符合条件的 1024 行用单个面板大小的工作区复测。工作区再少一字节时拒绝执行。结果逐位匹配，边界哨兵完整。参见[构建命令](../extensions/dense-cuda/README.md#prefill-with-restored-row-panels)。该测试未改变服务的显存配额或测量端到端加速。
+[BF16 投影回归](../replays/benchmarks/native_stock/bf16_panel.cu)在默认与可选 CUTLASS 构建中对比完整 cuBLAS 输出，覆盖 6144 × 2048、16384 × 2048 和 2048 × 8192 矩阵、2–512 行和符合条件的长输入。已验证的形状在 128 行及符合条件的 1024 行用单个面板大小的工作区复测。工作区再少一字节时拒绝执行。结果逐位匹配，边界哨兵完整。参见[构建命令](../extensions/dense-cuda/README.md#prefill-with-restored-row-panels)。该测试未改变服务的显存配额或测量端到端加速。
 
 ## 按设备特征绑定阶段算子
 
@@ -1523,6 +1523,18 @@ SmolLM2-1.7B-Instruct gave 313.9 versus 322.3 tokens/s pooled (+2.7%).
 All 60 sequences matched. The same 4 × 512 tail regression appeared
 (9.00 to 10.36 ms). No vLLM comparison was made for this second model
 in this experiment.
+
+## BF16 restoration and independent layout grants
+
+The [single-copy comparison](../replays/evidence/agent-mix/bf16-matrix/alternate/panels/README.md)
+on SmolLM2-1.7B-Instruct reduced warm first-delivery time by 1.08–4.14%
+across 12 shapes. Both CUDA builds passed bit checks and scratch pressure
+tests, including a restart before timing completed. The four-session
+tests on Qwen3-0.6B and SmolLM2 checked automatic placement with explicit
+prefill views below the first grant, at the first grant and at the last
+affordable depth before switching profiles. On the SmolLM2 answer panel,
+19 layers of optional views retained all 21 vLLM successes. Input gains
+of 2.92% and 12.28% failed the two-order gate. Decode gained 20.00–21.16%.
 
 ## Shared terminal projection selection
 

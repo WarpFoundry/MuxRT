@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## BF16 kernel attribution
+
+The [Qwen3-4B CUPTI replay](../replays/evidence/agent-mix/bf16-kernels/README.md)
+identifies matrix products dominating first-token and decode kernel time.
+Four rows of 128 tokens exposed a first-token deficit and divergent
+outputs. Synthetic trace inputs carry no accuracy labels.
+
 ## Speech sessions on the native scheduler
 
 The [Whisper-tiny comparison](../replays/evidence/whisper-tiny/two-streams/README.md)

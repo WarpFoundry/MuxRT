@@ -134,6 +134,15 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64
             raise ValueError("invalid native capacity")
         if mode == "bf16" and run["bf16_reduction"] != "full":
             raise ValueError("expected full BF16 reduction")
+    elif engine == "sglang":
+        cfg = run["runtime"]
+        settings = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
+                        max_len=1024, capacity=4096, block_size=16, prefix=False, speculative=False,
+                        sequences=4, temperature=0, ignore_eos=True, world_size=1, skip_tokenizer=True,
+                        stream_interval=1, quantization=None, bf16_reduced=False)
+        if (mode != "bf16" or not cfg.get("attention") or
+                any(k not in cfg or cfg[k] != v for k, v in settings.items())):
+            raise ValueError("SGLang runtime mismatch")
     else:
         cfg = run["runtime"]
         settings = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
@@ -184,7 +193,7 @@ def meets_engine_target(base, actual, peaks):
 
 
 def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
-            isolate_first=False, engine_target=False):
+            isolate_first=False, engine_target=False, sglang=False):
     if engine_target and (budget is None or not isolate_first):
         raise ValueError("--engine-target requires --budget-mib and --isolate-first")
     stream = stream or isolate_first
@@ -220,7 +229,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
         results = []
         sequences = []
         peaks = []
-        for engine in ("vllm", "muxrt"):
+        for engine in ("sglang" if sglang else "vllm", "muxrt"):
             run = read(root, tag + "-" + engine)
             trials = run.pop("trials")
             if ("single" in run) != isolate_first:
@@ -300,6 +309,7 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("model", type=Path)
     parser.add_argument("mode", choices=["bf16", "nvfp4"])
+    parser.add_argument("--sglang", action="store_true", help="check SGLang as the BF16 reference")
     parser.add_argument("--stream", action="store_true")
     parser.add_argument("--isolate-first", action="store_true",
                         help="pair one-output requests with 64-token streams, alternating order")
@@ -317,4 +327,4 @@ if __name__ == "__main__":
     parser.add_argument("--engine-target", action="store_true",
                         help="require +10%% isolated input, +15%% decode and no higher sampled peak in each order")
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first, args.engine_target) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first, args.engine_target, args.sglang) else 1)

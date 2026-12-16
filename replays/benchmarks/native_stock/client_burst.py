@@ -1,4 +1,4 @@
-"""Time streamed or final-only bursts through one JSON-lines client for both services."""
+"""Time streamed or final-only bursts through one JSON-lines client for native and reference services."""
 import argparse
 from contextlib import contextmanager
 from hashlib import sha256
@@ -74,14 +74,18 @@ def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None):
                       context=plan["context"])
         cmd = [binary, "run", path]
     else:
-        cmd = [sys.executable, Path(__file__).with_name("client_vllm.py"), model]
+        entry = "client_sglang.py" if report.get("engine") == "sglang" else "client_vllm.py"
+        cmd = [sys.executable, Path(__file__).with_name(entry), model]
         if fixed_tokens is not None:
             cmd.append(str(fixed_tokens))
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           start_new_session=budget is not None) as proc:
         with memory_samples(proc, report, budget):
             if not binary:
-                report.update(json.loads(proc.stdout.readline()))
+                receipt = proc.stdout.readline()
+                if not receipt:
+                    raise RuntimeError(f"{entry} exited before reporting its runtime settings")
+                report.update(json.loads(receipt))
             yield proc
         proc.stdin.close()
         if proc.wait():
@@ -144,8 +148,11 @@ def streamed(proc, model, case, start_id, *, clock=None):
     return list(rows.values())
 
 
-def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None, isolate_first=False):
+def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
+        isolate_first=False, sglang=False):
     stream = stream or isolate_first
+    if sglang and (binary or not stream):
+        raise ValueError("SGLang needs streaming and no native binary")
     if lookup_only and sequence_profile:
         raise ValueError("choose one panel")
     if sequence_profile:
@@ -159,7 +166,7 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
     else:
         panel = burst_panel(panel, width)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(panel),
-                  engine="muxrt" if binary else "vllm", trials=[])
+                  engine="muxrt" if binary else "sglang" if sglang else "vllm", trials=[])
     if isolate_first:
         report["single"] = []
         report["starts"] = dict(single=[], trials=[])
@@ -192,7 +199,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--binary", type=Path, help="installed MuxRT, omit for vLLM")
+    engines = parser.add_mutually_exclusive_group()
+    engines.add_argument("--binary", type=Path, help="installed MuxRT, default reference is vLLM")
+    engines.add_argument("--sglang", action="store_true", help="use the external SGLang streaming adapter")
     parser.add_argument("--stream", action="store_true")
     parser.add_argument("--isolate-first", action="store_true",
                         help="pair one-output requests with 64-token streams, alternating order")
@@ -208,4 +217,4 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--budget-mib", type=int, help="cap native planning and sample both service process groups")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first)) + "\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first, args.sglang)) + "\n")

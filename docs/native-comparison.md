@@ -30,3 +30,32 @@ Use 1 minus the ratio of native to baseline medians across pairs. Report
 each pair, failures, cold latency, resident latency, completed units per
 second and peak GPU memory including child processes with sampling interval.
 Record all regressions. Launch time cannot qualify a resident win.
+
+## Dense BF16 streaming comparison
+
+In addition to the batch-one protocol above, use the
+[streaming client](../replays/benchmarks/native_stock/client_burst.py)
+for stage throughput. The default reference is vLLM. Pass `--sglang`
+to use the [SGLang adapter](../replays/benchmarks/native_stock/client_sglang.py).
+These programs run in the benchmark environment. Neither reference engine
+is a dependency of the MuxRT worker.
+
+The adapter targets SGLang 1.0.0. It starts one scheduler through the
+Python Engine entry point and sends token IDs with incremental streaming.
+It disables reduced BF16 matmul reductions at process start and extends
+the scheduler startup report with the active attention implementation,
+model dtype, output projection dtype, KV dtype, page size and reduction
+setting. It uses greedy sampling without prefix reuse or speculation.
+The SGLang checker requires a matching 4096-token capacity across four
+1024-token slots. The caller verifies one update per token and rechecks
+each isolated output against its stream.
+
+Use one engine per process group, alternate launch order and sample
+GPU memory during startup and requests. In each panel, measure client
+time to all first replies with one-token requests. Count only tokens
+delivered after all rows have started for the streamed decode metric.
+The [checker](../replays/benchmarks/native_stock/check_client_burst.py)
+uses every burst in the gate, reports paired bootstrap intervals and
+recomputes the gains with one burst pair omitted at a time. These
+diagnostics do not account for drift across launches. Check the two
+launch orders separately.

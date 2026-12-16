@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-from staggered_panel import four_panel, identity, lookup_panel, reduction_receipt, schedule_digest
+from staggered_panel import burst_panel, four_panel, identity, lookup_panel, reduction_receipt, schedule_digest
 
 
 @contextmanager
@@ -95,8 +95,9 @@ def streamed(proc, model, case, start_id):
     return list(rows.values())
 
 
-def run(model, binary, seed, stream=False, lookup_only=False):
+def run(model, binary, seed, stream=False, lookup_only=False, width=4):
     panel = lookup_panel(model, seed)[0] if lookup_only else four_panel(model, seed)
+    panel = burst_panel(panel, width)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(panel),
                   engine="muxrt" if binary else "vllm", trials=[])
     with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report) as proc:
@@ -123,7 +124,9 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--binary", type=Path, help="installed MuxRT, omit for vLLM")
     parser.add_argument("--stream", action="store_true")
+    parser.add_argument("--width", choices=(1, 2, 4), type=int, default=4,
+                        help="active requests per burst, keeping four slots and the same KV budget")
     parser.add_argument("--lookup-only", action="store_true")
     parser.add_argument("--seed", type=int, default=408024)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only)) + "\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width)) + "\n")

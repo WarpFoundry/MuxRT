@@ -47,6 +47,30 @@ class ClientBurstTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify(dict(run, runtime=dict(cfg, **{key: value})), {}, "vllm", "bf16")
 
+    def test_burst_width_preserves_work_and_accounts_for_each_token(self):
+        from staggered_panel import burst_panel, schedule_digest
+        original = [[([i], 64) for i in range(4)], [([i], 64) for i in range(4, 8)]]
+        digests = set()
+        for width in (1, 2, 4):
+            panel = burst_panel(original, width)
+            digests.add(schedule_digest(panel))
+            self.assertEqual([x for group in panel for x in group], sum(original, []))
+            trials = [[dict(ns=list(range(1, 65)), tokens=[i]*64) for [i], _ in group]
+                      for group in panel]
+            rates, _, output, early = measure_stream(panel, trials, width)
+            self.assertEqual((rates, early), ([width*1e9]*3, 0))
+            self.assertEqual([row[0] for row in output], list(range(8)))
+            if width != 4:
+                with self.assertRaises(ValueError):
+                    measure_stream(panel, trials)
+            full = [{key:dict(ns=row["ns"], tokens=row["tokens"][:width])
+                     for key, row in self.trial.items()} for _ in panel]
+            self.assertEqual(len(measure(panel, full, width)[2]), 8)
+        self.assertEqual(len(digests), 3)
+        for width in (0, 3, 5):
+            with self.assertRaises(ValueError):
+                burst_panel(original, width)
+
     def test_stream_accounts_for_early_decode(self):
         rows = [dict(ns=list(range(start, start+640, 10)), tokens=[1]*64)
                 for start in (1, 3, 5, 12)]

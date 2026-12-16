@@ -131,6 +131,13 @@ def four_panel(model, quality_seed):
     return [a+b for a, b in zip(pairs[::2], pairs[1::2], strict=True)]
 
 
+def burst_panel(groups, width):
+    """Vary active requests while retaining prompt order and four provisioned slots."""
+    if width not in (1, 2, 4) or not groups or any(len(g) != 4 for g in groups):
+        raise ValueError("expected four-request groups and a burst width of 1, 2 or 4")
+    return [group[start:start+width] for group in groups for start in range(0, 4, width)]
+
+
 def lookup_panel(model, seed):
     """Rotate the four lookup lengths so each position gets each length twice."""
     _, tasks = quality_rows(model, quality_seed=seed)

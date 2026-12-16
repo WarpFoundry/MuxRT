@@ -8,7 +8,7 @@ from random import Random
 from tokenizers import Tokenizer
 
 from check_staggered import score
-from staggered_panel import four_panel, identity, lookup_panel, quality_rows, schedule_digest
+from staggered_panel import burst_panel, four_panel, identity, lookup_panel, quality_rows, schedule_digest
 
 
 def read(root, name):
@@ -18,11 +18,11 @@ def read(root, name):
     return json.loads(gzip.decompress(path.with_suffix(".json.gz").read_bytes()))
 
 
-def measure(panel, trials):
+def measure(panel, trials, width=4):
     costs, output = [], []
     changes = 0
     for case, trial in zip(panel, trials, strict=True):
-        if len(case) != 4 or any(count != 64 for _, count in case):
+        if width not in (1, 2, 4) or len(case) != width or any(count != 64 for _, count in case):
             raise ValueError("unexpected workload")
         short, long = trial["1"], trial["64"]
         if not 0 < short["ns"] < long["ns"]:
@@ -38,11 +38,11 @@ def measure(panel, trials):
     return rates, costs, output, changes
 
 
-def measure_stream(panel, trials):
+def measure_stream(panel, trials, width=4):
     costs, output = [], []
     early = 0
     for case, rows in zip(panel, trials, strict=True):
-        if len(case) != 4 or any(count != 64 for _, count in case):
+        if width not in (1, 2, 4) or len(case) != width or any(count != 64 for _, count in case):
             raise ValueError("unexpected workload")
         for (_, n), row in zip(case, rows, strict=True):
             times = row["ns"]
@@ -99,7 +99,7 @@ def verify(run, expected, engine, mode):
             raise ValueError("unexpected vLLM reduction")
 
 
-def compare(root, model, mode, seed, stream=False, lookup_only=False):
+def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4):
     config = json.loads((model / "config.json").read_text())
     quant = config.get("quantization_config")
     if mode == "bf16":
@@ -114,6 +114,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False):
         panel = four_panel(model, seed)
         tasks = quality_rows(model, quality_seed=seed)
     tokenizer = Tokenizer.from_file(str(model / "tokenizer.json"))
+    panel = burst_panel(panel, width)
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(panel))
     configs = {}
     passed = True
@@ -126,7 +127,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False):
             if configs.setdefault(engine, run) != run:
                 raise ValueError("configuration changed between orders")
             metric = measure_stream if stream else measure
-            rates, costs, output, changes = metric(panel, trials)
+            rates, costs, output, changes = metric(panel, trials, width)
             if stream:
                 arrivals = sorted(row["ns"][0] for group in trials for row in group)
                 p95 = arrivals[(95*len(arrivals)-1)//100]
@@ -163,7 +164,9 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("mode", choices=["bf16", "nvfp4"])
     parser.add_argument("--stream", action="store_true")
+    parser.add_argument("--width", choices=(1, 2, 4), type=int, default=4,
+                        help="active requests per burst, keeping four slots and the same KV budget")
     parser.add_argument("--lookup-only", action="store_true")
     parser.add_argument("--seed", type=int, default=408024)
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width) else 1)

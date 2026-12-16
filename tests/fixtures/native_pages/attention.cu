@@ -43,11 +43,17 @@ void verify() {
     check(cudaDeviceSynchronize());
     // Replay the same interleaved turns with the worker's hardware plan.
     muxrt::cuda::AttentionPlan plan;
-    check(plan.prepare<D>(H,K,W));
+    muxrt_cuda_device_v1 hardware{};
+    check(muxrt::cuda::inspect_device(hardware));
+    muxrt::cuda::AttentionPlan standalone;
+    check(standalone.prepare<D>(H,K,W));
+    check(plan.prepare<D>(H,K,W,&hardware));
+    assert(plan.group==standalone.group && plan.unroll==standalone.unroll &&
+           plan.min_tokens==standalone.min_tokens);
     const unsigned expected=W!=16 ? 1 : H==16 || H==8 ? 4 : H/K;
     assert(plan.group==expected);
     if (expected>1) {
-        assert(plan.profile.sms>0 && plan.profile.blocks_per_sm>0 && plan.min_tokens>=4);
+        assert(plan.profile.sms==hardware.sms && hardware.sms>0 && plan.profile.blocks_per_sm>0 && plan.min_tokens>=4);
         assert(plan.unroll==2 || plan.unroll==4);
     }
     auto actual=managed<float>(N*H*D);

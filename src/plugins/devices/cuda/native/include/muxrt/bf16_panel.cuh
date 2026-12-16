@@ -1,5 +1,6 @@
 #pragma once
 #include "bf16_gemm.cuh"
+#include "cuda_device_profile.h"
 #include "bf16_rows.cuh"
 #ifdef MUXRT_SHORT_BF16
 #include "bf16_short.cuh"
@@ -66,6 +67,11 @@ public:
     void begin() { choices.begin(); long_choices.begin(); }
     // A partly resident plan may restore only one layer per turn.
     void finish() { choices.finish_incremental(); long_choices.finish_incremental(); }
+
+    void prepare(const muxrt_cuda_device_v1& hardware,size_t output_elements) {
+        l2=hardware.l2_bytes;
+        capacity=output_elements;
+    }
 
     void prepare(int device,size_t output_elements) {
         int bytes=0;

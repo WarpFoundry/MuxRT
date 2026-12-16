@@ -870,6 +870,17 @@ Every successful load reports the measured fields under `program.cuda_device`.
 Only a successful device-aware constructor adds `program.cuda_device_abi = 1`.
 The optional constructor and the device record require only C headers.
 
+Native workers can include `<muxrt/cuda_device_profile.hpp>` and call
+`muxrt::cuda::inspect_device(profile)` after selecting their CUDA device.
+The dense worker stores one record per decoder and reports it under
+`load_report.cuda_device`. Pass the same record to
+`Bf16PanelPlan::prepare(profile, output_elements)`,
+`Bf16SwiGLU::prepare(channels, &profile)` and
+`AttentionPlan::prepare<Dim>(heads, kv_heads, page_width, &profile)`.
+Use it only on the device that produced it. Each kernel still queries
+its own register count and occupancy at setup. Device properties alone
+cannot determine the occupancy of a compiled kernel.
+
 #### CUDA workspace for step shared objects
 
 A `muxrt.step.cuda-so` program can export the optional

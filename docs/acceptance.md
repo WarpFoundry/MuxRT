@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## CUDA 实例复用设备描述
+
+运行 `python -m tests.plugins.native_paged_attention`，检查[分页注意力](../tests/fixtures/native_pages/attention.cu)使用实例设备描述和独立探测时的分组、展开系数与最小行数一致，并验证 SwiGLU 两种构建的输出和图回放。[BF16 显存池测试](../replays/benchmarks/native_stock/bf16_pool.cu)分别启用和关闭 CUTLASS，设备描述中的 L2 与 CUDA 属性一致，128 和 1024 行在受限和完整额度下均与 cuBLAS 一致。
+
+复用下文 BF16 SwiGLU 的三模型服务负载，两版都启用 FlashInfer 和 CUTLASS。与 `b322821b` 相比，576 个生成 token 全部一致。三个实例的 `load_report.cuda_device` 均报告 SM 12.0、36 个 SM、32 MiB L2、128 位显存总线、每 SM 100 KiB 共享内存。未在第二种 GPU 上验收，也未测量吞吐提升。
+
 ## 外部 CUDA 步进程序的设备描述
 
 [设备构造入口](model-packages.md#cuda-device-profile-for-step-shared-objects)保持原步进 ABI 1。RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_so`，旧版共享库和带设备构造入口的共享库返回相同设备描述和生成结果。测试程序用 CUDA 运行时独立核对计算能力、SM 数、线程、寄存器、缓存、总显存和显存位宽。要求比实机多一个 SM 时，加载失败且不重试普通构造入口。工作区绑定失败时仍调用销毁函数。C11 编译器不引用 CUDA 工具包即可包含新入口头文件。

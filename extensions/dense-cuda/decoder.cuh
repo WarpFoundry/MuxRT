@@ -2,6 +2,7 @@
 #include "checkpoint.hpp"
 #include <muxrt/generation.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
+#include <muxrt/cuda_device_profile.hpp>
 #include <muxrt/paged_turn.cuh>
 #include "upload.cuh"
 #include "readout.cuh"
@@ -40,6 +41,7 @@ struct Block {
 
 class Decoder : public llm::Generation {
     Shape s;
+    muxrt_cuda_device_v1 hardware{};
     bool correct_prefill;
     muxrt::cuda::AttentionPlan attention_plan;
     PrefillTuning<Shape::batch> tuning;
@@ -107,8 +109,9 @@ public:
                 plan.at("chunk") == s.window(), "unsupported deployment profile");
         if (const char* page = std::getenv("MUXRT_WORKER_YIELD_PAGE"))
             yield_hint.open(page, std::ios::binary);
-        if (!s.full_window()) check(s.dim==64 ? attention_plan.prepare<64>(s.heads,s.kv,s.page)
-                        : attention_plan.prepare<128>(s.heads,s.kv,s.page));
+        check(muxrt::cuda::inspect_device(hardware));
+        if (!s.full_window()) check(s.dim==64 ? attention_plan.prepare<64>(s.heads,s.kv,s.page,&hardware)
+                        : attention_plan.prepare<128>(s.heads,s.kv,s.page,&hardware));
         Uploads uploads;
         auto load = [&](const std::string& name, bool reorder=true) -> Weight* {
             const auto& tensor = cp.get(name);
@@ -166,14 +169,9 @@ public:
         if constexpr (std::is_same_v<Weights,Checkpoint>) {
             if (s.projection_bytes) full.upload_projections(cp,layers,pool);
         }
-        if (s.full_window()) full.prepare(s,layers,pool);
-        if (s.pair_layers || s.tile_bytes()) {
-            int device,major,minor;
-            check(cudaGetDevice(&device));
-            check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
-            check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
-            require(major==12 && minor==0,"decode cache requires SM120");
-        }
+        if (s.full_window()) full.prepare(s,layers,pool,hardware);
+        if (s.pair_layers || s.tile_bytes())
+            require(hardware.major==12 && hardware.minor==0,"decode cache requires SM120");
 #ifdef MUXRT_DENSE_FP4_TILES
         if (s.tile_bytes()) {
             namespace tile=muxrt::cuda::nvfp4::decode;
@@ -267,6 +265,7 @@ public:
 
     Json load_report() const override {
         Json info = Json::object();
+        info["cuda_device"] = muxrt::cuda::device_report<Json>(hardware);
         info["layers"] = s.layers;
         info["page_tokens"] = Shape::page;
         info["weights"] = s.fp4 ? "nvfp4-pack-quantized" : s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";

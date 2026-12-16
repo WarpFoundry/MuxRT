@@ -1,5 +1,6 @@
 #pragma once
 #include <cuda_runtime.h>
+#include "cuda_device_profile.hpp"
 
 namespace muxrt::cuda {
 
@@ -12,15 +13,18 @@ struct LaunchProfile {
     size_t shared_bytes=0;
 
     template<class Kernel>
-    cudaError_t inspect(Kernel kernel, int threads, size_t dynamic_bytes=0) {
-        int device;
+    cudaError_t inspect(Kernel kernel, int threads, size_t dynamic_bytes=0,
+                        const muxrt_cuda_device_v1* hardware=nullptr) {
         cudaFuncAttributes attrs{};
         LaunchProfile next;
-        auto rc=cudaGetDevice(&device);
-        if (rc!=cudaSuccess) return rc;
-        rc=cudaDeviceGetAttribute(&next.sms,cudaDevAttrMultiProcessorCount,device);
-        if (rc!=cudaSuccess) return rc;
-        rc=cudaFuncGetAttributes(&attrs,kernel);
+        muxrt_cuda_device_v1 local{};
+        if (!hardware) {
+            auto status=inspect_device(local);
+            if (status!=cudaSuccess) return status;
+            hardware=&local;
+        }
+        next.sms=hardware->sms;
+        auto rc=cudaFuncGetAttributes(&attrs,kernel);
         if (rc!=cudaSuccess) return rc;
         next.registers_per_thread=attrs.numRegs;
         next.shared_bytes=attrs.sharedSizeBytes+dynamic_bytes;

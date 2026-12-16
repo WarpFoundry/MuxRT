@@ -1,5 +1,6 @@
 // A real eager projection competes with a persistent allocation in the same grant.
 #include "bf16_fixture.cuh"
+#include <muxrt/cuda_device_profile.hpp>
 #include <muxrt/bf16_panel.cuh>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <cassert>
@@ -73,7 +74,10 @@ int main(int argc,char** argv) {
         // A partially resident worker can restore a single matrix per
         // turn. Alternate grants once, then finish a full comparison.
         Plan sparse;
-        sparse.prepare(0,1024*m);
+        muxrt_cuda_device_v1 hardware{};
+        check(muxrt::cuda::inspect_device(hardware));
+        assert(hardware.l2_bytes==size_t(cache));
+        sparse.prepare(hardware,1024*m);
         for (unsigned turn=0;turn<12;++turn) {
             sparse.begin();
             live=turn==2 ? pressure() : nullptr;

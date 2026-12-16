@@ -1,6 +1,7 @@
 #pragma once
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
+#include "cuda_device_profile.h"
 #include <cstdint>
 #include <stdexcept>
 #ifdef MUXRT_FLASHINFER_ACTIVATION
@@ -43,12 +44,12 @@ class Bf16SwiGLU {
 public:
     // The FlashInfer launch uses one block per row. Wait for enough
     // rows to fill the device at its measured occupancy before timing it.
-    cudaError_t prepare(unsigned width) {
+    cudaError_t prepare(unsigned width,const muxrt_cuda_device_v1* hardware=nullptr) {
 #ifdef MUXRT_FLASHINFER_ACTIVATION
         if (!width || width%512 || channels) return cudaErrorInvalidValue;
         LaunchProfile profile;
         auto rc=profile.inspect(
-            flashinfer::activation::act_and_mul_kernel<B,swiglu_detail::silu,8>,256);
+            flashinfer::activation::act_and_mul_kernel<B,swiglu_detail::silu,8>,256,0,hardware);
         if (rc!=cudaSuccess) return rc;
         channels=width;
         wave=unsigned(profile.sms)*profile.blocks_per_sm;

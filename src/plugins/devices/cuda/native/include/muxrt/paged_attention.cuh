@@ -202,11 +202,11 @@ struct AttentionPlan {
 
 private:
     template<int Dim,int Group>
-    cudaError_t select(unsigned q) {
+    cudaError_t select(unsigned q,const muxrt_cuda_device_v1* hardware) {
         LaunchProfile full, compact;
-        auto rc=full.inspect(detail::grouped<Dim,Group,4>,512);
+        auto rc=full.inspect(detail::grouped<Dim,Group,4>,512,0,hardware);
         if (rc!=cudaSuccess) return rc;
-        rc=compact.inspect(detail::grouped<Dim,Group,2>,512);
+        rc=compact.inspect(detail::grouped<Dim,Group,2>,512,0,hardware);
         if (rc!=cudaSuccess) return rc;
         if (!full.blocks_per_sm && !compact.blocks_per_sm) return cudaSuccess;
         // Prefer the longer unroll when it costs no resident blocks.
@@ -225,14 +225,15 @@ private:
 
 public:
     template<int Dim>
-    cudaError_t prepare(unsigned q, unsigned kv, unsigned width) {
+    cudaError_t prepare(unsigned q, unsigned kv, unsigned width,
+                        const muxrt_cuda_device_v1* hardware=nullptr) {
         static_assert(Dim==64 || Dim==128);
         *this={};
         if (width!=16) return cudaSuccess;
         switch (grouping(q,kv)) {
-        case 4: return select<Dim,4>(q);
-        case 3: return select<Dim,3>(q);
-        case 2: return select<Dim,2>(q);
+        case 4: return select<Dim,4>(q,hardware);
+        case 3: return select<Dim,3>(q,hardware);
+        case 2: return select<Dim,2>(q,hardware);
         default: return cudaSuccess;
         }
     }

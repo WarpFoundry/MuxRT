@@ -1,4 +1,5 @@
 #include <muxrt/bf16_swiglu.cuh>
+#include <muxrt/cuda_device_profile.hpp>
 #include <cassert>
 #include <cstdio>
 using B=__nv_bfloat16;
@@ -33,7 +34,9 @@ void exercise(cudaStream_t stream) {
     check(cudaMalloc(&errors,sizeof(unsigned)));
     check(cudaMemsetAsync(errors,0,sizeof(unsigned),stream));
     muxrt::cuda::Bf16SwiGLU site;
-    check(site.prepare(Width));
+    muxrt_cuda_device_v1 hardware{};
+    check(muxrt::cuda::inspect_device(hardware));
+    check(site.prepare(Width,&hardware));
     assert(!site.can_compare(Width*2,max_rows));
 #ifdef MUXRT_FLASHINFER_ACTIVATION
     assert(site.can_compare(Width,UINT32_MAX));

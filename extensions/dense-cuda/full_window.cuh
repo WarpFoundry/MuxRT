@@ -345,7 +345,8 @@ public:
     }
 
     template<class Layers>
-    void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool) {
+    void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,
+                 const muxrt_cuda_device_v1& hardware) {
         auto table=static_cast<float2*>(pool.take(shape.rotary_bytes(),"rotary coefficients"));
         cache_tokens=shape.context;
         coefficients<<<cache_tokens,64>>>(shape.theta,table);
@@ -355,30 +356,23 @@ public:
         // The widened cached kernel always combines them in FP32.
         // The verified reduction policy also covers projections restored
         // from single-copy storage, which have no permanent BF16 pointer.
-        check(activation.prepare(shape.inner));
+        check(activation.prepare(shape.inner,&hardware));
         full_bf16=shape.full_reduction;
         grouped_post_norm=full_bf16 && !shape.striped_post;
         if (full_bf16) {
-            int device,major,minor;
-            check(cudaGetDevice(&device));
-            check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
-            check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
             // Keep the decode reduction tree independent of the number
             // of resident caches. Layout selection only changes weight reads.
-            dual_decode=major==12 && minor==0;
+            dual_decode=hardware.major==12 && hardware.minor==0;
             row_reduction=dual_decode && shape.row_cache();
             if (restored && row_reduction)
-                panels.prepare(device,shape.window_workspace().projection*sizeof(float)/sizeof(B));
+                panels.prepare(hardware,shape.window_workspace().projection*sizeof(float)/sizeof(B));
 #ifdef MUXRT_SHORT_BF16
             if (dual_decode) short_plan.prepare(shape.window_workspace().projection*sizeof(float)/sizeof(B));
 #endif
         }
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
-            int device,major;
-            check(cudaGetDevice(&device));
-            check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
-            require(major>=10,"native NVFP4 requires Blackwell or later");
+            require(hardware.major>=10,"native NVFP4 requires Blackwell or later");
             return fp4.prepare(pool.take(fp4.workspace_bytes,"NVFP4 GEMM workspace"));
         }
 #endif

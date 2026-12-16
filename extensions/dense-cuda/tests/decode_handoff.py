@@ -1,4 +1,4 @@
-"""Interrupt a four-session decode, reuse a slot, then resume survivors in reverse order."""
+"""Interrupt prefill and four-session decode, reuse a slot, then resume survivors in reverse order."""
 import json
 import os
 from pathlib import Path
@@ -42,6 +42,25 @@ def check(plan):
         ask("load", plan=plan)
         before = ask("fixed_ready", peak_mib={domain: peak})
         expected = [solo(i) for i in range(4)]
+        # An already raised hint must save the just-submitted layer,
+        # even if the device has not finished it when the worker polls.
+        for i in (0, 1):
+            submit(i)
+        os.pwrite(hint.fileno(), b"\x01", 0)
+        for count in (1, 2, 3):
+            for row in batch([0, 1]):
+                assert row["phase"] == "prefill_layers" and row["next_phase"] == "prefill"
+                assert row["work"] == {"unit": "layers", "count": 1}
+                assert row["telemetry"]["completed_layers"] == count
+                assert row["telemetry"]["cached_tokens"] == 0
+                assert not row.get("tokens") and "output" not in row and "delta" not in row
+        os.pwrite(hint.fileno(), b"\x00", 0)
+        ask("cancel", id="1")
+        assert solo(1) == expected[1]
+        for _ in range(8):
+            resumed = ask("tick", id="0")
+        assert resumed["output"]["token_ids"] == expected[0]
+
         for keep in (4, 3, 2, 1):
             for i in range(4):
                 submit(i)

@@ -1083,10 +1083,16 @@ frequent progress but can delay the incoming prompt's first token.
 Set `MUXRT_COOPERATIVE_YIELD=1` on the shared service to enable the
 [interactive scheduler hint](../../docs/interfaces.md#cooperative-response-to-a-competing-arrival).
 It works with the default prompt window or a smaller per-request cap.
-For prefill above the scalar threshold the decoder checks the hint after
-each completed nonfinal layer. An active time grant uses the same boundary
-to forecast the next layer. Polling adds stream synchronizations even
-if no request arrives. This feature is off by default.
+Above the scalar threshold, a timed prefill still waits for each nonfinal
+layer to complete before estimating the cost of the next one. With only
+a cooperative hint, the CUDA backend uses one untimed event per turn.
+After submitting a nonfinal layer it waits for the preceding layer, records
+the current boundary, then polls. One layer can still be in flight at the
+poll. A hint arriving just after a poll can therefore wait for that layer
+and the next one. The final layer proceeds to readout without another poll.
+State saves follow submitted work on the same stream and finish before
+the worker acknowledges suspension. The event is released at turn exit.
+Without either feature no polling event is created.
 
 The BF16 full-window row kernels also split decode into two captured
 graphs at the layer midpoint when the worker has a yield channel. An

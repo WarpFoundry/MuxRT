@@ -2,6 +2,7 @@
 #include "checkpoint.hpp"
 #include <muxrt/generation.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
+#include <muxrt/cuda_lookahead.hpp>
 #include <muxrt/cuda_device_profile.hpp>
 #include <muxrt/paged_turn.cuh>
 #include "routed.cuh"
@@ -629,16 +630,17 @@ public:
                 const auto start=rows.front().budget_start;
                 const bool cooperative = (start || yield_hint.is_open()) && n > scalar_limit &&
                     std::all_of(rows.begin(),rows.end(),[](const auto& r) { return r.pause != nullptr; });
+                muxrt::cuda::TurnLookahead lookahead;
                 const unsigned initial_layer=layer;
                 while (layer < layers.size()) {
                     block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,
                           layer==initial_layer,outputs!=0,false,shared ? ends : nullptr);
                     ++layer;
                     if (!cooperative || layer == layers.size()) continue;
-                    // Bound handoff latency to the next completed layer.
-                    // A timed turn also uses the elapsed cost to forecast
-                    // the next layer, including staging and resume time.
-                    check(cudaStreamSynchronize(cudaStreamPerThread));
+                    // Timed grants need the actual completion time. For hints
+                    // alone overlap host submission with the preceding layer.
+                    if (start) check(cudaStreamSynchronize(cudaStreamPerThread));
+                    else check(lookahead.advance(cudaStreamPerThread));
                     bool stop=false;
                     if (start) {
                         const auto elapsed=std::chrono::steady_clock::now()-*start;

@@ -1,5 +1,8 @@
 # 需求、实现与提交对照
 
+## Long BF16 panels with default opening latency policy
+
+[Paired service runs](../replays/evidence/agent-mix/bf16-matrix/long-panels/README.md) improved internal input throughput by 1.72–1.90% and reduced mean first-token latency at the same sampled peak. Both orders still missed vLLM input throughput despite faster decode.
 ## Wider BF16 openings under a fixed planning budget
 
 [Matched 4864 MiB runs](../replays/evidence/agent-mix/bf16-matrix/shared-openings/README.md) reproduced all 8192 control IDs. The larger opening increased throughput and mean first-token latency, so the default remains unchanged. Input throughput still missed vLLM in both orders.

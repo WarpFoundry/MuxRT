@@ -105,3 +105,46 @@ requests generated the same IDs as its isolated control, including
 the second pass after switching between checkpoints. This checks
 layout fallback within each format. It does not compare BF16 accuracy
 with NVFP4 accuracy.
+
+## Short prompts with the shared opening policy
+
+The [32 short questions](../short/shared/README.md) are the short
+subset of the mixed panel regrouped into bursts of four. This control
+uses the default build without CUTLASS headers for both native workers.
+The earlier worker at eeb53728 uses gate-cache-36 and the new worker
+uses projection-cache-36. Both apply the same shared opening rule.
+The stock and tile filenames in [these trials](tasks) label the baseline
+and candidate respectively. Each worker ran twice in opposite orders.
+
+| Service | Prefill tok/s | Decode tok/s | Delivered tok/s | Mean / P95 first token ms | Correct |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gate | 5154.07 | 199.11 | 196.72 | 35.69 / 36.35 | 28/32 |
+| Full | 5152.37 | 236.90 | 232.84 | 35.69 / 36.13 | 28/32 |
+| vLLM | 3563.66 | 191.49 | 187.99 | 44.58 / 61.47 | 27/32 |
+| vLLM | 3950.12 | 192.43 | 189.04 | 43.76 / 65.38 | 27/32 |
+| Full | 5204.15 | 237.37 | 233.36 | 35.34 / 36.15 | 28/32 |
+| Gate | 5190.05 | 198.12 | 195.81 | 35.43 / 36.36 | 28/32 |
+
+Full versus gate improved decode by 18.98% and 19.81% with prefill
+changes of −0.03% and +0.27%. The four native runs returned identical
+2048-token sequences. Full versus vLLM improved prefill by 44.58% and
+31.75% and decode by 23.71% and 23.35%, retaining all baseline successes
+and adding sort/2. For a fresh comparison set OLD to the previous CLI
+and CLI to the same CLI with the new worker and matching release label.
+For an archive check only the second command is needed.
+
+```sh
+python "$T/short_tasks.py" "$out/tasks" "$BF" --stock "$OLD" --tile "$CLI" --projection-cache
+python "$T/short_tasks.py" "$e/tasks" "$BF" --projection-cache
+```
+
+The [row kernel fixture](../../../../../tests/fixtures/native_pages/bf16_rows.cu)
+also checked the seven supported test shapes against CPU FP32
+reductions, both encodable and exceptional tiles, and one through
+four simultaneous inputs.
+
+```sh
+nvcc -O3 --default-stream per-thread -std=c++17 -arch=sm_120 \
+    -Isrc/plugins/devices/cuda/native/include tests/fixtures/native_pages/bf16_rows.cu -o "$out/testrows"
+"$out/testrows"
+```

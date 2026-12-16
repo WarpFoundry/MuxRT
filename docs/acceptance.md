@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## Lossless BF16 decode cache
+
+The [projection cache control](../replays/evidence/agent-mix/bf16-kernels/projection-cache/README.md)
+on Qwen3-4B and RTX 5060 Ti traded an extra 2660 MiB over the full gate
+cache for 5.59–6.50% more single-request decode throughput and
+19.91–20.43% more four-request decode throughput. The same native
+worker returned identical IDs with both layouts. Against vLLM 0.35.0
+on 64 mixed questions the gains were 5.15–7.24% for prefill and
+23.45–24.07% for decode, with every reference success retained. BF16
+and NVFP4 selected smaller caches when co-resident on the same card.
+These tests do not resolve separate NVFP4 quality issues.
+
 ## Shared short BF16 prefill
 
 The [four-prompt comparison](../replays/evidence/agent-mix/bf16-kernels/short/shared/README.md)

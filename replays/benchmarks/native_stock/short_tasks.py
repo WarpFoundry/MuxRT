@@ -30,7 +30,7 @@ def capture(root, model, panel, expected, stock, tile):
         print(i, name, flush=True)
 
 
-def audit(root, model, tasks, panel, expected):
+def audit(root, model, tasks, panel, expected, projection_cache=False):
     tokenizer = Tokenizer.from_file(str(model / "tokenizer.json"))
     configs, scores, throughput = {}, [], []
     control = None
@@ -60,7 +60,12 @@ def audit(root, model, tasks, panel, expected):
               "TTFT mean/p95 ms", round(sum(first)/len(first), 2), round(p95, 2))
     if configs["tile"]["worker"] == configs["stock"]["worker"]:
         raise ValueError("same worker")
-    if any(configs["tile"][key] != configs["stock"][key] for key in ("version", "layout", "sessions", "context")):
+    if projection_cache:
+        if (configs["stock"]["layout"], configs["tile"]["layout"]) != ("gate-cache-36", "projection-cache-36"):
+            raise ValueError("expected full gate and projection layouts")
+    elif configs["tile"]["layout"] != configs["stock"]["layout"]:
+        raise ValueError("native layout changed")
+    if any(configs["tile"][key] != configs["stock"][key] for key in ("version", "sessions", "context")):
         raise ValueError("native deployment differs")
     for v, t, base in ((2, 1, 0), (3, 4, 5)):
         for k in (base, v):
@@ -75,6 +80,8 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("--stock", type=Path)
     parser.add_argument("--tile", type=Path)
+    parser.add_argument("--projection-cache", action="store_true",
+                        help="compare the full gate and full projection caches on SM120")
     args = parser.parse_args()
     tasks, _ = quality_rows(args.model, quality_seed=SEED)
     rows = [(t["tokens"], 64) for t in tasks]
@@ -87,4 +94,4 @@ if __name__ == "__main__":
         if not args.stock or not args.tile:
             parser.error("capture needs both executables")
         capture(args.root, args.model, panel, expected, args.stock, args.tile)
-    audit(args.root, args.model, tasks, panel, expected)
+    audit(args.root, args.model, tasks, panel, expected, args.projection_cache)

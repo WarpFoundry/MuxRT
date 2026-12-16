@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Intermediate NVFP4 layout for two resident workers
+
+[Alternating pairs on RTX 5060 Ti](../replays/evidence/agent-mix/striped-residency/README.md)
+used 683 MiB more for cached attention output and down projections.
+NVFP4 decode improved 2.01–2.97% over the previous MuxRT layout.
+All recorded tokens matched. BF16 and first-token throughput showed
+no consistent gain. The CUDA worker owns the additional views and
+reports their size through existing layout offers to the host.
+
 ## KV page index selection during decode
 
 The [page-step comparison](../replays/evidence/agent-mix/page-steps/README.md)
@@ -271,7 +280,7 @@ latency hints. The two independent winners required 17464 MiB including work.
 The host chose uncached BF16 and fully tiled NVFP4 at 14872 MiB combined.
 Both Qwen3-4B workers ran two requests twice in alternating order. All 128
 generated tokens matched the corresponding isolated full layouts.
-The [default import test](../tests/plugins/native_auto_layout.py) retained
+Before the intermediate tier, the [default import test](../tests/plugins/native_auto_layout.py) retained
 the existing gate-cache-18 and fp4-qkv optional layout choices. The figures
 are fixed grants. These tests do not measure throughput.
 

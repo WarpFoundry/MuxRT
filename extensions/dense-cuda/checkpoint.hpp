@@ -91,13 +91,15 @@ struct Shape {
     bool full_reduction=false;
     bool mha_window=false;
     bool row_cache() const { return hidden==1024 || mha_window; }
-    enum class Tiles { none, qkv, both, all };
+    enum class Tiles { none, qkv, striped, gate, all };
     Tiles tiles=Tiles::none;
+    bool gate_tiles() const { return tiles==Tiles::gate || tiles==Tiles::all; }
+    bool striped_tiles() const { return tiles==Tiles::striped || tiles==Tiles::all; }
     size_t tile_bytes() const {
 #ifdef MUXRT_DENSE_FP4_TILES
         if (tiles!=Tiles::none) {
-            unsigned rows=q_size()+2*kv_size()+(tiles==Tiles::qkv ? 0 : 2*inner);
-            if (tiles==Tiles::all) rows+=q_size()+inner;
+            unsigned rows=q_size()+2*kv_size()+(gate_tiles() ? 2*inner : 0);
+            if (striped_tiles()) rows+=q_size()+inner;
             return layers*muxrt::cuda::nvfp4::decode::bytes(rows,hidden);
         }
 #endif

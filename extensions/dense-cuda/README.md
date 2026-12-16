@@ -720,7 +720,7 @@ to verify memory accounting with both checkpoint directories.
 ### Optional NVFP4 projection layouts
 
 The Qwen3-4B NVFP4 worker built with CUDA 13, cuBLASLt and the
-`compute_120f` image offers three SM120 layouts. For two 1024-token sessions the host accounts for
+`compute_120f` image offers four SM120 layouts. For two 1024-token sessions the host accounts for
 the base 4,323 MiB resident plan and the existing work and runtime
 grants before selecting any additional storage.
 
@@ -728,6 +728,7 @@ grants before selecting any additional storage.
 |---|---|---:|
 | Base | None | 4,323 |
 | `fp4-qkv` | Q, K and V | 4,627 |
+| `fp4-qkv-striped` | Q, K, V, attention output and down | 5,310 |
 | `fp4-qkv-gate` | Q, K, V, gate and up | 5,589 |
 | `fp4-all` | Q, K, V, gate, up, attention output and down | 6,272 |
 
@@ -738,7 +739,7 @@ row to each of the eight columns of a block-scaled matrix instruction.
 One or two rows repeat across columns. For three through seven rows,
 unused columns repeat the last row. Only active outputs are stored.
 QKV and gate/up reuse cached views for decode and short prefill.
-The additional `fp4-all` views serve decode only. Attention output and
+Both `fp4-qkv-striped` and `fp4-all` cache attention output and down for decode only. Attention output and
 down have 2560 output channels and longer input reductions. Each group
 of 32 consecutive warps reads adjacent tiles at the same reduction step.
 The warp still accumulates its own 16 output channels in the same order.

@@ -189,8 +189,8 @@ public:
                 using Linear=std::integral_constant<unsigned,1>;
                 using Stripe=std::integral_constant<unsigned,32>;
                 cache(b.q,s.q_size()+2*s.kv_size(),Input{},Linear{});
-                if (s.tiles!=Shape::Tiles::qkv) cache(b.gate,2*s.inner,Input{},Linear{});
-                if (s.tiles==Shape::Tiles::all) {
+                if (s.gate_tiles()) cache(b.gate,2*s.inner,Input{},Linear{});
+                if (s.striped_tiles()) {
                     cache(b.o,s.hidden,std::integral_constant<unsigned,4096>{},Stripe{});
                     cache(b.down,s.hidden,std::integral_constant<unsigned,9728>{},Stripe{});
                 }

@@ -51,7 +51,7 @@ def verify(binary, bf16, nvfp4):
         full = ("projection-cache-36", 13820, 16)
         half = ("gate-cache-18", 9864, 16)
         fp = ("fp4-all", 6272, 16)
-        small = ("fp4-qkv", 4627, 16)
+        small = ("fp4-qkv-striped", 5310, 16)
         first, = run(binary, root/"bf/deploy.json", {a: full}, [a])
         second, = run(binary, root/"fp/deploy.json", {b: fp}, [b])
         mixed = root/"mixed.json"

@@ -72,6 +72,7 @@ def verify(worker, bf16, nvfp4):
             raise ValueError("gate profile changed NVFP4 offers")
         if fp["worker_options"]["muxrt_resident_layouts"] != [
                 dict(id="fp4-qkv", extra_mib=304, requires=["sm_120"]),
+                dict(id="fp4-qkv-striped", extra_mib=987, requires=["sm_120"]),
                 dict(id="fp4-qkv-gate", extra_mib=1266, requires=["sm_120"]),
                 dict(id="fp4-all", extra_mib=1949, requires=["sm_120"])]:
             raise ValueError("incorrect NVFP4 layout offers")

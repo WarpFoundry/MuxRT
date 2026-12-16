@@ -20,7 +20,9 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     if (!shape.full_window()) return {};
     if (shape.fp4) {
 #ifdef MUXRT_DENSE_FP4_TILES
-        return {{"fp4-qkv",0,Tiles::qkv},{"fp4-qkv-gate",0,Tiles::both},
+        // Output and down together cost less than the gate/up view.
+        return {{"fp4-qkv",0,Tiles::qkv},{"fp4-qkv-striped",0,Tiles::striped},
+                {"fp4-qkv-gate",0,Tiles::gate},
                 {"fp4-all",0,Tiles::all}};
 #else
         return {};

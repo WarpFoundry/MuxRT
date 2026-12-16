@@ -75,3 +75,26 @@ python -m tests.plugins.native_batch_protocol
 python -m replays.scheduler.cuda_pool_retirement "$out/native.json" \
     --hosts "$BASE" "$CANDIDATE" --native-worker "$out/worker"
 ```
+
+## 原生池物理回收
+
+[四组回放记录](physical.json)使用提交 `0a083089` 的主机和 CUDA 测试执行器。单卡上同时使用后台实例和前台实例，去掉了之前的闲置实例。后台会话在输入边界保留 32 MiB 活跃数据，另将两块或三块 32 MiB 的临时存储交还给池。后台计划和会话共预留 769 MiB，前台冷启动需要 642 MiB。配置上限为两者之和减去表中缺口。
+
+| 缺口 MiB | 借出未使用额度 MiB | 实际释放 MiB | 恢复额度 MiB | 后台进程显存 MiB，依次为前台到达前、前台完成后和后台恢复后 |
+|---:|---:|---:|---:|---|
+| 64 | 0 | 64 | 64 | 256 → 192 → 256 |
+| 64 | 32 | 32 | 64 | 224 → 192 → 256 |
+| 33 | 0 | 64 | 64 | 256 → 192 → 256 |
+| 96 | 0 | 96 | 96 | 256 → 160 → 256 |
+
+每次读取 `nvidia-smi` 对后台 PID 的进程显存统计。第二行初始只分配了 96 MiB，恢复后使用整个 128 MiB 池，因此最后比初始多 32 MiB。第三行需要释放两个完整块。早期版本在后台申请恢复时还尝试回收受保护的缓存，得到零回执。修复后不再发出这条多余命令，回放会检查恢复前后回收回执是否一致。
+
+所有前台计算均返回 16。后台进程没有卸载或换出，继续使用原有数据得到 42，最终没有未归还额度。本次只复用了可丢弃的临时块，未对持有有效数据的 KV 页做换出和重建。设备仍有可用显存，竞争由调度器预算触发。测量只检查三个稳定时点，未测量瞬时峰值或吞吐。
+
+在上述版本编译主机和测试包后运行。校验要求本机驱动能按进程提供显存用量，并要求显存变化精确匹配块大小。
+
+```sh
+cargo build --offline --release -p muxrt
+python -m replays.scheduler.cuda_pool_trim "$out/physical.json" --run target/release/muxrt "$out/worker"
+python -m replays.scheduler.cuda_pool_trim "$D/physical.json"
+```

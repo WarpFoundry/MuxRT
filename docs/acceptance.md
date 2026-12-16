@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 原生 CUDA 池的物理回收与恢复
+
+执行器 `fa772b74` 支持复用或释放模型显式交还的空闲块。调度器 `0a083089` 排除了恢复时受到保护的缓存。[单卡四组回放](../replays/evidence/agent-mix/shared-placement/sustained/fixed/loans/README.md#原生池物理回收)中，后台进程实测分别释放 64、32、64、96 MiB，活跃数据保留，继续执行后欠额清零。未测试有效 KV 页换出或原生 Dense 固定池切换。
+
 ## 原生 C++ 可调显存池
 
 `0ec18064` 在原生模型 SDK 增加可选的 `ResidentPool`，由 CUDA 插件实现设备分配。[四次原生服务回放](../replays/evidence/agent-mix/shared-placement/sustained/fixed/loans/README.md#c-原生可调池)使用同一个测试包。新主机按实际缺口借用 0 或 48 MiB，后台数据保持 32 MiB，恢复后另行申请和读写 96 MiB 成功。协议测试覆盖固定计划拒绝、错误域、过量回收、超额分配和分次归还。该池只出借空闲额度，未验证回收已分配的物理页。原有固定内存模型未切换分配器。

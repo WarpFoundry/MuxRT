@@ -50,6 +50,18 @@ class Bf16PanelPlan {
     static void check(cudaError_t rc) {
         if (rc!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
     }
+    // Preserve the persistent-buffer path for providers with a fixed arena.
+    struct FixedScratch {
+        B* ptr;
+        size_t bytes;
+        size_t grant_bytes() const { return bytes; }
+        template<class Use>
+        bool with_workspace(size_t requested,cudaStream_t,Use&& use) {
+            if (requested>bytes) return false;
+            use(ptr);
+            return true;
+        }
+    };
 public:
     void begin() { choices.begin(); long_choices.begin(); }
     void finish() { choices.finish(); long_choices.finish(); }
@@ -79,7 +91,17 @@ public:
     template<unsigned Lanes>
     bool try_product(const Bf16Gemm& gemm,const unsigned* packed,B* scratch,
                      const B* x,B* out,unsigned m,unsigned k,unsigned n,size_t scratch_bytes) {
-        if (!scratch || n<2 || n>limit || !m || m%256 || !k || k%(8*Lanes)) return false;
+        if (!scratch) return false;
+        FixedScratch fixed{scratch,scratch_bytes};
+        return try_product_pooled<Lanes>(gemm,packed,fixed,x,out,m,k,n,scratch_bytes);
+    }
+
+    // The reference comparison needs the full matrix once per exact shape.
+    // A refused loan must leave the shape slot and destination untouched.
+    template<unsigned Lanes,class Pool>
+    bool try_product_pooled(const Bf16Gemm& gemm,const unsigned* packed,Pool& pool,
+                            const B* x,B* out,unsigned m,unsigned k,unsigned n,size_t scratch_bytes) {
+        if (n<2 || n>limit || !m || m%256 || !k || k%(8*Lanes)) return false;
         if (size_t(m)*k>UINT32_MAX) return false;
         const bool wide=n>short_limit;
         const unsigned base=panel_rows(m,k,l2);
@@ -100,7 +122,7 @@ public:
         auto& match=shape.matches[n];
         if (match==Match::different) return false;
         const unsigned tiles=m*k/256;
-        auto run=[&](B* dst,unsigned variant,unsigned* probe=nullptr) {
+        auto run=[&](B* scratch,B* dst,unsigned variant,unsigned* probe=nullptr) {
             auto saved=scratch+size_t(panel)*k;
             const dim3 grid(panel/256,n);
             for (unsigned row=0;row<m;row+=panel) {
@@ -116,49 +138,53 @@ public:
                 if (probe) bf16_panel_detail::reference_panel<true><<<grid,256>>>(dst+row,m,saved,probe);
             }
         };
-        auto full=[&]() {
+        auto full=[&](B* scratch) {
             bf16_rows::materialize<Lanes><<<tiles/4,128>>>(packed,scratch,tiles,k);
             gemm.product(scratch,x,out,m,k,n);
         };
         if (match==Match::equal) {
             // Include restoration in all timings. Never split K or
             // compare isolated GEMMs with different cache histories.
-            auto launch=[&](unsigned variant) {
-                if (variant==full_blas) full();
-                else run(out,variant);
+            auto launch=[&](unsigned variant,void* ptr) {
+                auto scratch=static_cast<B*>(ptr);
+                if (variant==full_blas) full(scratch);
+                else run(scratch,out,variant);
             };
             if (wide) {
                 const std::array<KernelOption,2> options{{{panel_bytes},{full_bytes}}};
-                return long_choices.try_run(i,(n-short_limit-1)/32,options,scratch_bytes,
-                                            launch,cudaStreamPerThread);
+                return long_choices.try_run_pooled(i,(n-short_limit-1)/32,options,scratch_bytes,
+                                                   pool,cudaStreamPerThread,launch);
             }
             std::array<KernelOption,variants> options{};
             for (auto& option:options) option.workspace_bytes=panel_bytes;
             options[full_blas].workspace_bytes=full_bytes;
-            return choices.try_run(i,(n-1)/8,options,scratch_bytes,launch,cudaStreamPerThread);
+            return choices.try_run_pooled(i,(n-1)/8,options,scratch_bytes,
+                                          pool,cudaStreamPerThread,launch);
         }
         if (scratch_bytes<full_bytes) return false;
-        shape.m=m;
-        shape.k=k;
-        // A new output width can change cuBLAS reduction order. Compare
-        // one layer before reusing the decision for this exact shape.
-        full();
-        auto changed=reinterpret_cast<unsigned*>(wide ? scratch+size_t(panel)*(k+n) : out+2*count);
-        check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
-        // Reuse the comparison buffer and accumulate any mismatch.
-        if (wide) {
-            run(out,panel_blas,changed);
-        } else {
-            for (unsigned v=0;v<variants;++v) {
-                if (v==full_blas) continue; // Full cuBLAS is the reference.
-                run(out+count,v);
-                compare_projection<<<count/256,256>>>(out,out+count,changed);
+        return pool.with_workspace(full_bytes,cudaStreamPerThread,[&](void* ptr) {
+            auto scratch=static_cast<B*>(ptr);
+            shape.m=m;
+            shape.k=k;
+            // A new output width can change cuBLAS reduction order. Compare
+            // one layer before reusing the decision for this exact shape.
+            full(scratch);
+            auto changed=reinterpret_cast<unsigned*>(wide ? scratch+size_t(panel)*(k+n) : out+2*count);
+            check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
+            // Reuse the comparison buffer and accumulate any mismatch.
+            if (wide) {
+                run(scratch,out,panel_blas,changed);
+            } else {
+                for (unsigned v=0;v<variants;++v) {
+                    if (v==full_blas) continue; // Full cuBLAS is the reference.
+                    run(scratch,out+count,v);
+                    compare_projection<<<count/256,256>>>(out,out+count,changed);
+                }
             }
-        }
-        unsigned mismatch;
-        check(cudaMemcpy(&mismatch,changed,sizeof(unsigned),cudaMemcpyDeviceToHost));
-        match=mismatch ? Match::different : Match::equal;
-        return true;
+            unsigned mismatch;
+            check(cudaMemcpy(&mismatch,changed,sizeof(unsigned),cudaMemcpyDeviceToHost));
+            match=mismatch ? Match::different : Match::equal;
+        });
     }
 };
 } // namespace muxrt::cuda

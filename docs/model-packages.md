@@ -770,6 +770,29 @@ The pool enqueues its release on return or exception. Keep the pool alive
 through completion. During graph capture use persistent scratch and
 `select` instead. The pool rejects temporary loans on a capturing stream.
 
+The native BF16 projection accepts this same pool through
+`Bf16PanelPlan::try_product_pooled<Lanes>(gemm, packed, pool, x, out, m, k, n, ceiling_bytes)`.
+Build with `--default-stream per-thread` so restoration, cuBLAS and the loan
+share one stream. The first call for a shape needs full scratch for a
+bitwise comparison. If that allocation fails, the operation returns false
+without claiming a shape slot. After a match, a smaller panel can be used.
+The caller still owns packed weights, activations and output storage.
+
+To run the [BF16 pool check](../replays/benchmarks/native_stock/bf16_pool.cu)
+with CUDA 13, point `MUXRT_JSON_INCLUDE` at the directory containing
+`nlohmann/json.hpp` and make cuBLAS available to the loader.
+
+```sh
+nvcc -std=c++17 -O3 --default-stream per-thread -arch=native \
+  -Isrc/plugins/devices/cuda/native/include -Isrc/platform/native/include \
+  -I"$MUXRT_JSON_INCLUDE" -I"$MUXRT_CUBLAS_ROOT/include" \
+  replays/benchmarks/native_stock/bf16_pool.cu -ldl -o /tmp/muxrt-bf16-pool
+/tmp/muxrt-bf16-pool "cuda:$(nvidia-smi -i 0 --query-gpu=uuid --format=csv,noheader)"
+```
+
+Add `-DMUXRT_SHORT_BF16 -I"$MUXRT_CUTLASS_ROOT/include"` to include CUTLASS.
+Exit code 77 indicates an incompatible L2 size for this fixture.
+
 The caller supplies the actual scratch allowance and verifies correctness
 before enabling each candidate for an exact shape. Byte requirements cover
 scratch already owned by the worker. Dispatch does not allocate that scratch.

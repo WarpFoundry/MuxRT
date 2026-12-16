@@ -1,0 +1,78 @@
+// A real eager projection competes with a persistent allocation in the same grant.
+#include "bf16_fixture.cuh"
+#include <muxrt/bf16_panel.cuh>
+#include <muxrt/cuda_fixed_pool.hpp>
+#include <cassert>
+#include <cstdio>
+
+int main(int argc,char** argv) {
+    assert(argc==2);
+    constexpr size_t mib=1u<<20;
+    constexpr unsigned m=16384,k=2048,lanes=16,tiles=m*k/256;
+    constexpr size_t full=size_t(m)*k*sizeof(B);
+    using Plan=muxrt::cuda::Bf16PanelPlan<1>;
+    muxrt::CudaFixedPool pool;
+    pool.prepare({{"domain",argv[1]},{"peak_mib",1024},{"outside_pool_mib",128}});
+    muxrt::cuda::Bf16Gemm gemm;
+    gemm.prepare(nullptr,true);
+    int cache;
+    check(cudaDeviceGetAttribute(&cache,cudaDevAttrL2CacheSize,0));
+    const auto panel=Plan::panel_rows(m,k,cache);
+    if (!panel || panel*k*sizeof(B)>24*mib) {
+        puts("no eligible panel under the test budget");
+        return 77;
+    }
+    auto weights=static_cast<B*>(pool.take(full,"weights"));
+    auto packed=static_cast<unsigned*>(pool.take(tiles*129*sizeof(unsigned),"packed"));
+    auto flags=static_cast<unsigned*>(pool.take(2*sizeof(unsigned),"flags"));
+    auto x=static_cast<B*>(pool.take(1024*k*sizeof(B),"activations"));
+    auto out=static_cast<B*>(pool.take(1024*m*sizeof(B),"output"));
+    auto ref=static_cast<B*>(pool.take(1024*m*sizeof(B),"reference"));
+    init<<<tiles,256>>>(weights,71);
+    init<<<1024*k/256,256>>>(x,9213);
+    check(cudaMemset(flags,0,8));
+    muxrt::cuda::bf16_rows::encode_standalone<lanes><<<tiles/4,128>>>(
+        weights,packed,tiles,k,flags,tiles);
+    check(cudaStreamSynchronize(cudaStreamPerThread));
+    auto base=pool.used_bytes();
+    auto pressure=[&] {
+        return pool.take(pool.grant_bytes()-base-32*mib,"concurrent request");
+    };
+    Plan plan;
+    plan.prepare(0,1024*m);
+    for (unsigned n:{128u,1024u}) {
+        if (n>512 && (m/panel<4 || panel%512)) continue;
+        auto project=[&] {
+            return plan.try_product_pooled<lanes>(gemm,packed,pool,x,out,m,k,n,full);
+        };
+        gemm.product(weights,x,ref,m,k,n);
+        plan.begin();
+        void* live=pressure();
+        assert(!project()); // No room to validate a fresh shape.
+        pool.release(live);
+        assert(project());
+        compare<<<n*m/256,256>>>(out,ref,flags+1);
+        check(cudaStreamSynchronize(cudaStreamPerThread));
+        live=pressure();
+        for (unsigned j=0;j<6;++j) {
+            check(cudaMemsetAsync(out,0xff,n*m*sizeof(B)));
+            assert(project());
+            compare<<<n*m/256,256>>>(out,ref,flags+1);
+        }
+        check(cudaStreamSynchronize(cudaStreamPerThread));
+        pool.release(live);
+        assert(pool.used_bytes()==base);
+        for (unsigned j=0;j<9;++j) {
+            assert(project());
+            compare<<<n*m/256,256>>>(out,ref,flags+1);
+        }
+        unsigned diff;
+        check(cudaMemcpy(&diff,flags+1,4,cudaMemcpyDeviceToHost));
+        plan.finish();
+        assert(!diff && pool.used_bytes()==base);
+        printf("BF16 width %u: full and constrained pool agree with cuBLAS\n",n);
+    }
+    for (auto p:{weights,x,out,ref}) pool.release(p);
+    pool.release(packed);
+    pool.release(flags);
+}

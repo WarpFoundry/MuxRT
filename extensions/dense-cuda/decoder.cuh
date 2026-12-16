@@ -432,9 +432,9 @@ public:
 
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double budget) override {
         require(!rows.empty() && rows.size()<=s.sessions,"invalid session width");
-        // Share dense projections on fresh short prompts. The span kernel
-        // still sees at most two causal regions per launch.
-        const bool shared=rows.size()>Shape::span_width && s.shared_opening() &&
+        // Recheck total work even when called without the host scheduler.
+        // Attention still sees at most two causal regions per launch.
+        bool shared=rows.size()>Shape::span_width && s.shared_opening() &&
             std::all_of(rows.begin(),rows.end(),[this](const auto& r) {
                 return r.cache.pending>=2 && r.cache.pending<=s.opening_limit &&
                        !r.cache.committed && !r.resume && r.need_logits;
@@ -444,6 +444,7 @@ public:
             unsigned end=0;
             for (size_t i=0;i<rows.size();++i)
                 ends[i]=(end+=rows[i].cache.pending);
+            shared=end<=s.rows();
         }
         if (!shared && rows.size()>Shape::span_width && std::any_of(rows.begin(),rows.end(),
             [](const auto& r){return r.cache.pending!=1 || r.resume || !r.need_logits;})) {

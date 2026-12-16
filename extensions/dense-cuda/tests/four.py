@@ -69,7 +69,8 @@ def verify(root, model, target):
         assert expand, "missing full BF16 short opening rule"
     if expand:
         config = json.loads((target/"package/plugin.json").read_text())
-        limit = config.get("bf16_opening_limit", 128)
+        packed = plan.get("open_batch_work", {}).get("generate")
+        limit = config.get("bf16_opening_limit", 1024 if packed else 128)
         assert expand == dict(pointer="/input_ids", min_items=2, max_items=limit)
     if spans:
         assert plan["open_batch_limit"]["generate"] == 2
@@ -117,7 +118,14 @@ def verify(root, model, target):
             ]
             if limit < plan["context"]-8:
                 cases.append((40, [min(40, limit), limit+1, min(55, limit), min(64, limit)], 2))
-            if longest > 512:
+            if packed and longest >= 768:
+                assert packed == dict(pointer="/input_ids", limit=2048, padded=False)
+                cases.extend([
+                    (50, [768, 256, 640, 384], 4),
+                    (60, [768, 256, 640, 385], [3, 3, 3, 1]),
+                    (70, [700]*4, 2),
+                ])
+            elif longest > 512 and not packed:
                 cases.append((50, [longest]*4, 4))
                 cases.append((60, [longest-i for i in range(3)], 3))
             for offset, lengths, expected in cases:
@@ -131,9 +139,11 @@ def verify(root, model, target):
                     job["id"] += "-batch"
                     reference[job["id"]] = read()["ok"]["token_ids"]
                 print(json.dumps(jobs), file=proc.stdin, flush=True)
+                widths = expected if isinstance(expected, list) else [expected]*len(jobs)
+                by_id = {job["id"]: width for job, width in zip(jobs, widths, strict=True)}
                 for _ in jobs:
                     row = read()
-                    assert row["trace"][0]["batch_width"] == expected, row
+                    assert row["trace"][0]["batch_width"] == by_id[row["id"]], row
                     assert row["ok"]["token_ids"] == reference.pop(row["id"]), row
         proc.stdin.close()
         assert proc.wait(timeout=30) == 0

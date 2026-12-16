@@ -107,6 +107,13 @@ def verify(plugin, bf16, fp4, small, folder):
     inspect(small, None, "compact vocabulary requires", bf16_compact_vocab=True)
     inspect(fp4, "auto", "compact vocabulary requires", bf16_compact_vocab=True)
     single = inspect(small, "auto", bf16_single_copy=True)
+    packed = inspect(small, "auto", sessions=4, bf16_single_copy=True)
+    assert packed["open_batch_expand"]["generate"]["max_items"] == 1024
+    assert packed["open_batch_work"]["generate"] == dict(pointer="/input_ids", limit=2048, padded=False)
+    fixed = inspect(small, "auto", sessions=4, bf16_single_copy=True, bf16_opening_limit=128)
+    assert "open_batch_work" not in fixed and "open_batch_work" not in single
+    assert fixed["resident_mib"] == packed["resident_mib"]
+    assert fixed["open_batch_expand"]["generate"]["max_items"] == 128
     assert single["worker_options"]["bf16_projection_bytes"] > 0
     assert "muxrt_resident_layouts" not in single["worker_options"]
     assert single["resident_mib"]["$device"] < compact["resident_mib"]["$device"]

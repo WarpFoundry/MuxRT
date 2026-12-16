@@ -24,6 +24,14 @@ charge becomes the starting point for joint allocation. Returning to
 a faster cached layout then costs the full difference from this lower
 charge. Explicit profile selection takes precedence.
 
+For profile comparisons, both targets normally publish identical
+opening rules. A smaller target can extend the maximum array length
+for a task by adding an unpadded `open_batch_work` cap when the base
+has no work caps. The selector and positive minimum length must agree.
+The cap must cover the base maximum length times its full step width.
+The host checks this before linking the plans. The selected profile
+keeps its own expansion range and total work limit.
+
 A worker may mark individual entries with `"intermediate": true`.
 These optional steps use the same IDs, cost ordering and device checks.
 Without calibration the host allocates regular tiers across the whole

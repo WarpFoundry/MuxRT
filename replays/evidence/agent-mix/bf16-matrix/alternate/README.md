@@ -89,3 +89,39 @@ for vLLM. All 4096 MuxRT token IDs in each order matched the preceding
 resident run. Both engines again solved the same 24 tasks. The 10%
 input target remains open. Results from different configurations
 cannot be combined to pass the project gate.
+
+### Packed opening within the two-span workspace
+
+With the same 2068 MiB budget and pair placement, the single-copy
+profile can share projections across four fresh prompts when their
+combined length fits 2048 rows. The labeled panel alternates groups
+of 1155 and 1745 rows. It previously needed two passes per burst.
+Reimport with four sessions after rebuilding both the host and worker.
+The first vLLM report was collected before rebuilding the host to
+accept the packed profile. The reverse order used a fresh vLLM process.
+
+| Metric | MuxRT first comparison | vLLM first comparison | MuxRT reverse | vLLM reverse |
+|---|---:|---:|---:|---:|
+| Isolated input tokens/s | 38067 | 34881 | 38021 | 35131 |
+| Streaming decode tokens/s | 1146 | 937 | 1146 | 939 |
+| Mean first token ms | 38.00 | 34.87 | 37.96 | 36.86 |
+| P95 first token ms | 45.27 | 50.34 | 45.11 | 51.28 |
+| Sampled peak MiB | 1742 | 2066 | 1742 | 2068 |
+| Correct out of 64 | 24 | 24 | 24 | 24 |
+
+The relative gains were 9.13% and 8.23% on isolated input, 22.31% and
+22.07% on decode. Both orders retained every baseline success. MuxRT
+matched every output token in the corresponding previous low-memory run.
+Compared with the earlier per-pair policy, mean first-token latency rose
+from about 29.5 to 38 ms while P95 fell from about 47.5 to 45.2 ms.
+The isolated input rate still falls short of the 10% target.
+
+```sh
+python "$T/check_client_burst.py" "$E/packed" "$Q06" bf16 --stream --isolate-first --budget-mib 2068
+```
+
+The four-session CUDA test on both Qwen3-0.6B and SmolLM2-1.7B-Instruct
+compared solo and packed completions. At 2048 total rows all four
+requests shared a forward pass. At 2049 the first three shared the
+opening and the last ran separately. Requests of 700 rows each ran
+in pairs. These checks use pinned single-copy storage.

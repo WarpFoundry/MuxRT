@@ -232,10 +232,21 @@ with four 1024-token sessions needs 576 MiB for KV alone.
 Prefill defaults to a 2048-row workspace. Four-session full-window imports
 publish a base opening width of two through `open_batch_limit`. The
 full-reduction BF16 plans also declare `open_batch_expand`.
-By default, if every selected input has 2–128 IDs, three or four fresh prompts can
-share a single forward pass. The decoder gathers each final hidden row
+The resident profile can share a single forward pass across three or
+four fresh prompts when each contains 2–128 IDs. The decoder gathers each final hidden row
 separately for readout. The Qwen3-4B path shares the projections and
 applies its optional CUTLASS tile to the combined row count.
+
+The single-copy profile restores weights from packed tiles for each
+prefill. To avoid restoring the same layer twice for mixed lengths, it
+uses `open_batch_work` with an unpadded 2048-token limit and permits
+2–1024 IDs per input by default. For example, 768, 256, 640 and 384
+tokens fit together. Increasing the last length to 385 leaves that
+request for the next opening. Queue order, time budgets and free
+sessions still apply. The worker checks the total again before writing
+the shared workspace. This can delay the first pair's response. Set
+`bf16_opening_limit` to 128 before import to retain the old behavior.
+Reimport to publish the new rules to the scheduler.
 
 The following options apply to full BF16 reductions. Set them in a
 separate installed descriptor. Both are absent from the stock installation.

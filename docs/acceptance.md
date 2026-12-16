@@ -1524,6 +1524,15 @@ All 60 sequences matched. The same 4 × 512 tail regression appeared
 (9.00 to 10.36 ms). No vLLM comparison was made for this second model
 in this experiment.
 
+## Packed single-copy openings
+
+The [four-session replay](../replays/evidence/agent-mix/bf16-matrix/alternate/README.md#packed-opening-within-the-two-span-workspace)
+used the original 2048-row grant for mixed prompt lengths. Against vLLM
+on Qwen3-0.6B, input throughput increased 8.23–9.13% and decode throughput
+22.07–22.31%. MuxRT kept all 24 baseline successes and sampled at 1742 MiB
+versus 2066–2068 MiB. The input target remains open. Waiting for a packed
+forward pass raised mean first-token latency despite a lower P95.
+
 ## BF16 projection selection and relative memory use
 
 The [818d25c9 paired replay](../replays/evidence/agent-mix/bf16-matrix/alternate/README.md)

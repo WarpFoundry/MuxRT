@@ -148,6 +148,7 @@ struct Shape {
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
     unsigned opening_limit=128;
+    bool packed_opening=false;
     bool shared_opening() const {
         return full_reduction && full_window() && !fp4;
     }
@@ -177,7 +178,8 @@ struct Shape {
     // Causal attention still runs in pairs. Reserve the larger of these
     // layouts before advertising the opening to the host.
     size_t rows() const {
-        return std::max(size_t(window())*span_width,size_t(opening_limit)*sessions);
+        const size_t pair=size_t(window())*span_width;
+        return packed_opening ? pair : std::max(pair,size_t(opening_limit)*sessions);
     }
     size_t rotary_bytes() const { return size_t(context)*128*sizeof(float); }
 
@@ -304,6 +306,14 @@ struct Shape {
             require(sessions==span_width || sessions==max_width, "max_sessions must be 2 or 4");
             require(sessions!=max_width || full_window(),
                     "four sessions require the BF16 KV plan");
+        }
+        // Restoring single-copy weights once per opening is expensive.
+        // Pack uneven lengths into the existing two-span workspace.
+        // An explicit per-row limit keeps its original reservation.
+        if (sessions==max_width && plugin.value("bf16_single_copy",false) &&
+            shared_opening() && !plugin.contains("bf16_opening_limit")) {
+            packed_opening=true;
+            opening_limit=span;
         }
         if (plugin.contains("bf16_opening_limit")) {
             require(sessions==max_width && shared_opening(),
@@ -566,6 +576,9 @@ public:
                 if (shape.shared_opening())
                     description["target"]["open_batch_expand"]["generate"]={
                         {"pointer","/input_ids"},{"min_items",2},{"max_items",shape.opening_limit}};
+                if (shape.packed_opening)
+                    description["target"]["open_batch_work"]["generate"]={
+                        {"pointer","/input_ids"},{"limit",shape.rows()},{"padded",false}};
             }
         }
         return description;

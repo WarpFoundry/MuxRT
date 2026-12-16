@@ -6,11 +6,11 @@ use super::{
 };
 mod joint;
 mod variants;
-pub(super) use variants::specialize;
 use anyhow::{bail, ensure, Context, Result};
 pub(super) use joint::select;
 use serde_json::{json, Value};
 use std::path::Path;
+pub(super) use variants::specialize;
 
 fn capacity(p: &Value) -> u64 {
     p["max_sessions"].as_u64().unwrap_or_else(|| {
@@ -385,6 +385,51 @@ pub(super) fn candidates(
     Ok(choices)
 }
 
+// Cross-profile calibration replays the base plan's expanded batches.
+// A packed alternative may admit longer rows if its total grant still
+// covers every such batch. Compare copies only. The bound plan keeps
+// its actual range and work cap when it wins placement or calibration.
+fn compatible_openings(base: &Value, other: &Value) -> bool {
+    if base["open_batch_expand"] == other["open_batch_expand"]
+        && base["open_batch_work"] == other["open_batch_work"]
+    {
+        return true;
+    }
+    let (Ok(a), Ok(b)) = (
+        serde_json::from_value::<contracts::Plan>(base.clone()),
+        serde_json::from_value::<contracts::Plan>(other.clone()),
+    ) else {
+        return false;
+    };
+    if a.open_batch_expand.len() != b.open_batch_expand.len()
+        || !a.open_batch_work.is_empty()
+        || b.open_batch_work
+            .keys()
+            .any(|k| !a.open_batch_expand.contains_key(k))
+    {
+        return false;
+    }
+    a.open_batch_expand.iter().all(|(task, old)| {
+        let Some(new) = b.open_batch_expand.get(task) else {
+            return false;
+        };
+        if old.pointer != new.pointer || old.min_items != new.min_items {
+            return false;
+        }
+        let Some(work) = b.open_batch_work.get(task) else {
+            return old.max_items == new.max_items;
+        };
+        old.min_items > 0
+            && new.max_items >= old.max_items
+            && work.pointer == old.pointer
+            && !work.padded
+            && old
+                .max_items
+                .checked_mul(a.step_batch_limit(task))
+                .is_some_and(|units| units as u64 <= work.limit.get())
+    })
+}
+
 // Only the package can name an equivalent lower-memory profile. Link
 // already bound and eligible candidates, never plans from timing files.
 fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
@@ -406,7 +451,14 @@ fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
         };
         let pool = queues[queue]["pool_domain"].as_str().unwrap_or(queue);
         let normalized = |mut plan: Value| {
-            for key in ["id", "profile", "options", "requires"] {
+            for key in [
+                "id",
+                "profile",
+                "options",
+                "requires",
+                "open_batch_expand",
+                "open_batch_work",
+            ] {
                 plan.as_object_mut().unwrap().remove(key);
             }
             if let Some(costs) = plan["resident_mib"].as_object_mut() {
@@ -427,6 +479,7 @@ fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
                     < base.plan["resident_mib"][pool]
                         .as_u64()
                         .context("missing base cost")?
+                && compatible_openings(&base.plan, &other.plan)
                 && normalized(base.plan.clone()) == normalized(other.plan.clone()),
             "incompatible smaller profile {name}"
         );
@@ -440,6 +493,43 @@ fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn packed_profile_preserves_every_base_expansion() {
+        let base = json!({
+            "id":"p","model":"m","plugin":"w","tasks":["frames"],"compute":["cpu:0"],
+            "resident_mib":{},"session_mib":{},"work_mib":{},
+            "step_batch":{"frames":4},"open_batch":["frames"],"open_batch_limit":{"frames":2},
+            "open_batch_expand":{"frames":{"pointer":"/rows","min_items":2,"max_items":8}}
+        });
+        let mut packed = base.clone();
+        packed["open_batch_expand"]["frames"]["max_items"] = json!(24);
+        assert!(!compatible_openings(&base, &packed));
+        packed["open_batch_work"] = json!({"frames":{"pointer":"/rows","limit":32,"padded":false}});
+        assert!(compatible_openings(&base, &packed));
+        assert!(compatible_openings(&packed, &packed));
+        assert!(!compatible_openings(&packed, &base));
+        for (field, value) in [
+            ("limit", json!(31)),
+            ("pointer", json!("/other")),
+            ("padded", json!(true)),
+        ] {
+            let mut invalid = packed.clone();
+            invalid["open_batch_work"]["frames"][field] = value;
+            assert!(!compatible_openings(&base, &invalid));
+        }
+        for (field, value) in [
+            ("max_items", json!(7)),
+            ("min_items", json!(3)),
+            ("pointer", json!("/other")),
+        ] {
+            let mut invalid = packed.clone();
+            invalid["open_batch_expand"]["frames"][field] = value;
+            assert!(!compatible_openings(&base, &invalid));
+        }
+        packed["open_batch_work"]["other"] = packed["open_batch_work"]["frames"].clone();
+        assert!(!compatible_openings(&base, &packed));
+    }
 
     fn candidate(profile: &str, latency: u64, resident: u64) -> Value {
         json!({"profile":profile,"native_worker":"worker","step_ms":latency,

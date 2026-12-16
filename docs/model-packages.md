@@ -749,6 +749,27 @@ if (!launched) handle_no_eligible_kernel();
 dispatch.finish();
 ```
 
+For eager execution with a worker's prepared `muxrt::CudaFixedPool`,
+replace the launch above with
+
+```cpp
+bool launched = dispatch.try_run_pooled(0, bucket, options, ceiling_bytes,
+    pool, stream, [&](unsigned implementation, void* scratch) {
+        enqueue(implementation, scratch, stream);
+    });
+```
+
+The ceiling limits this operation within the worker grant. A comparison
+reserves enough for all eligible implementations. A cached decision needs
+only the winner's bytes. Allocation refusal retries with a smaller budget.
+Exhaustion returns false without launching. A zero-byte implementation
+receives null. A launch error propagates without retry.
+
+Use the borrowed pointer only on the supplied stream during the callback.
+The pool enqueues its release on return or exception. Keep the pool alive
+through completion. During graph capture use persistent scratch and
+`select` instead. The pool rejects temporary loans on a capturing stream.
+
 The caller supplies the actual scratch allowance and verifies correctness
 before enabling each candidate for an exact shape. Byte requirements cover
 scratch already owned by the worker. Dispatch does not allocate that scratch.

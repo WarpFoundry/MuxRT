@@ -148,6 +148,35 @@ public:
         return true;
     }
 
+    // The pool orders allocation, launch and release on one stream.
+    // Reserve the full comparison set only while timing. On a cache hit
+    // the winner alone needs space. Failed allocations do not age a
+    // choice or contribute samples, and no launch is ever retried.
+    template<class Pool,class Launch>
+    bool try_run_pooled(unsigned i,unsigned bucket,const Options& options,size_t ceiling,
+                        Pool& pool,cudaStream_t stream,Launch&& launch) {
+        const auto& choice=choices.at(bucket).at(i);
+        size_t available=std::min<size_t>(ceiling,pool.grant_bytes());
+        for (;;) {
+            const Candidates active(options,available);
+            if (!active.size) return false;
+            bool complete;
+            const unsigned winner=choice.best(active,complete);
+            size_t bytes=options[winner].workspace_bytes;
+            if (!complete || choice.reuse>=refresh_after) {
+                for (unsigned j=0;j<active.size;++j)
+                    bytes=std::max(bytes,options[active.ids[j]].workspace_bytes);
+            }
+            if (pool.with_workspace(bytes,stream,[&](void* scratch) {
+                try_run(i,bucket,options,available,[&](unsigned v) {
+                    launch(v,options[v].workspace_bytes ? scratch : nullptr);
+                },stream);
+            })) return true;
+            if (!bytes) return false;
+            available=bytes-1;
+        }
+    }
+
     // Call only after the caller's existing completion barrier. A short
     // or interrupted turn cannot publish a partial timing comparison.
     void finish() {

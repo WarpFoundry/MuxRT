@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## CUDA 固定池临时工作区
+
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_cuda_workspace`，需提供 nlohmann/json.hpp 的包含路径。[测试](../src/plugins/devices/cuda/native/tests/workspace.cu)通过持有池内分配让 64 MiB 请求失败，验证分派器改用 4 MiB，释放后恢复原选择。另覆盖零工作区、候选耗尽、异常归还、禁止捕获临时指针及池内用量恢复。算子延时为人工设置，该测试只验证引擎行为。
+
 ## CUDA 算子按当前工作区和形状分派
 
 [原生设备接口](model-packages.md#native-cuda-kernel-dispatch)在每次调用时过滤候选。RTX 5060 Ti 上的[分派回归](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)使用真实事件与人为延迟验证候选排序、工作区收缩、形状隔离、未完成的计时以及 CUDA Graph 捕获和回放。可用 `python -m tests.plugins.native_paged_attention` 运行。

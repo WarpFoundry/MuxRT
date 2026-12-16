@@ -102,6 +102,39 @@ public:
         checked(cudaStreamSynchronize(0));
         return p;
     }
+    // A temporary block is valid only for work enqueued by use on this
+    // stream. It never enters the persistent allocation table. Only a
+    // refused reservation returns false, before any callback has run.
+    template<class Use>
+    bool with_workspace(size_t bytes, cudaStream_t stream, Use&& use) {
+        if (!pool) throw std::logic_error("fixed CUDA pool is not prepared");
+        checked(cudaPeekAtLastError());
+        cudaStreamCaptureStatus capture;
+        checked(cudaStreamIsCapturing(stream, &capture));
+        if (capture != cudaStreamCaptureStatusNone)
+            throw std::logic_error("temporary workspace cannot outlive graph capture");
+        if (bytes > limit) return false;
+        void* block = nullptr;
+        if (bytes) {
+            auto rc = cudaMallocFromPoolAsync(&block, bytes, pool, stream);
+            if (rc == cudaErrorMemoryAllocation) {
+                // Clear only this allocation failure before a smaller retry.
+                auto error = cudaGetLastError();
+                if (error != cudaErrorMemoryAllocation) checked(error);
+                return false;
+            }
+            checked(rc);
+        }
+        try {
+            use(block);
+        } catch (...) {
+            if (block) checked(cudaFreeAsync(block, stream));
+            throw;
+        }
+        if (block) checked(cudaFreeAsync(block, stream));
+        return true;
+    }
+
     // Returns a block taken from this pool; throws on any other pointer.
     void release(void* block) override {
         if (!taken.erase(block)) throw std::runtime_error("block was not taken from the fixed CUDA pool");

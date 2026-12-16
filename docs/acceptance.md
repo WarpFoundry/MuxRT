@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## CUDA 动态形状交替选核
+
+[共享选核器](../src/plugins/devices/cuda/native/include/muxrt/kernel_pair_tuning.cuh)按算子位置和形状分组保存已完成的计时，继续复用同一组 CUDA 事件。[GPU 回归](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)在 RTX 5060 Ti 上用真实事件和合成核耗时交替提交两种形状，每次各执行一个核。原实现第二次访问第一种形状就重新从候选 0 开始。修复后，64 和 128 字节工作区预算分别允许 2 和 3 个候选，各自第 6 和第 9 次调用完成三轮比较，分别选中候选 1 和 2。还覆盖部分执行、取消、候选变化、重启和图捕获。该测试验证动态选核的正确性，不能推算模型吞吐提升。
+
+工作区、24 种 SwiGLU 形状、21,627 次 BF16 矩阵比较、分块投影和预填充回归通过。未完成的计时只驻留主机内存，设备工作区和持久化格式不变。接口见[模型包文档](model-packages.md)。
+
 ## 首次响应后的协作让出
 
 [共享调度器回归](../src/platform/crates/dispatch/tests/admission/measured_order.rs)覆盖四种回执。只报告部分工作时保留首输出保护，首次 token、增量输出或输入边界结束保护。每种情形连续提交 8 个同优先级请求，检查各次让出决策、原任务恢复、最终完成与队列清空。

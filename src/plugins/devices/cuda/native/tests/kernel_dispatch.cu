@@ -116,6 +116,51 @@ int main() {
     assert(sparse.select(0,1,options,64)==1);
     assert(sparse.select(0,0,options,128)==0);
 
+    // Interleaved input shapes must each finish calibration. Each
+    // visit contributes one launch, with different grants and winners.
+    KernelTuning<2,1,3> alternating;
+    for (unsigned round=0;round<9;++round) {
+        for (unsigned bucket=0;bucket<2;++bucket) {
+            alternating.begin();
+            const auto grant=bucket ? 128 : 64;
+            assert(alternating.try_run(0,bucket,options,grant,[&](unsigned v) {
+                if (round<3*(bucket+2)) assert(v==round%(bucket+2));
+                else assert(v==1);
+                launch(v);
+            },stream));
+            check(cudaStreamSynchronize(stream));
+            alternating.finish_incremental();
+            const auto winner=round+1<3*(bucket+2) ? 0 : bucket+1;
+            assert(alternating.select(0,bucket,options,grant)==winner);
+            if (round<5) assert(alternating.snapshot().empty());
+        }
+    }
+
+    // A partial turn may contain several layers. Abandoning the next
+    // turn consumes just that bucket. Nonincremental finish clears both.
+    KernelTuning<2,1,3> mixed;
+    auto visit=[&](unsigned bucket,unsigned first,unsigned count,bool commit=true) {
+        mixed.begin();
+        for (unsigned j=0;j<count;++j) {
+            assert(mixed.try_run(0,bucket,options,128,[&](unsigned v) {
+                assert(v==(first+j)%3);
+                launch(v);
+            },stream));
+        }
+        check(cudaStreamSynchronize(stream));
+        if (commit) mixed.finish_incremental();
+    };
+    visit(0,0,2);
+    visit(1,0,4);
+    visit(0,2,1,false);
+    visit(1,4,5);
+    assert(mixed.select(0,1,options,128)==2);
+    visit(0,0,2);
+    mixed.begin();
+    mixed.finish();
+    visit(0,0,9);
+    assert(mixed.select(0,0,options,128)==2);
+
     // Only completed comparisons survive a worker restart. A new grant
     // and new eligibility flags must still constrain the restored winner.
     using Table=decltype(sparse);

@@ -77,7 +77,18 @@ private:
     };
     Pair events[sites][samples];
     unsigned counts[sites]={};
-    unsigned saved[sites]={};
+    // Event slots belong to the current turn. Store only elapsed times
+    // across turns so alternating shapes can share the same event slots.
+    struct Prefix {
+        Candidates active;
+        std::array<float,samples> ms{};
+        unsigned count=0;
+    };
+    std::vector<std::array<Prefix,sites>> partials;
+    unsigned carried[sites]={};
+    void discard(unsigned i,unsigned bucket) {
+        if (!partials.empty()) partials[bucket][i].count=0;
+    }
     unsigned pending[sites]={};
     // Count completed turns, not layers. Only the first reused bucket
     // at each site ages, so a trimmed final layer cannot drive refresh.
@@ -153,6 +164,7 @@ public:
     bool reuse_primary(unsigned i,unsigned bucket,const Options& options=Options{}) {
         if (!prefers_primary(i,bucket,options) || choices[bucket][i].reuse>=refresh_after)
             return false;
+        discard(i,bucket);
         if (!counts[i] && reused[i]==Buckets) reused[i]=bucket;
         return true;
     }
@@ -186,22 +198,26 @@ public:
         bool complete;
         const unsigned winner=choice.best(active,complete);
         if (active.size==1 || (complete && choice.reuse<refresh_after)) {
-            if (active.size==1) saved[i]=0;
-            else if (!count && reused[i]==Buckets) reused[i]=bucket;
+            discard(i,bucket);
+            if (active.size>1 && !count && reused[i]==Buckets) reused[i]=bucket;
             launch(winner);
             return true;
         }
         if (!count) {
-            // A completed short turn may lend its event prefix once.
-            // Consume it before launch so an aborted turn cannot publish it.
-            if (saved[i] && pending[i]==bucket && comparing[i].size==active.size &&
-                comparing[i].ids==active.ids) count=saved[i];
-            saved[i]=0;
+            // Consume this bucket before launching. An abandoned turn
+            // invalidates its own prefix without disturbing other shapes.
+            carried[i]=0;
+            if (!partials.empty()) {
+                auto& prefix=partials[bucket][i];
+                if (prefix.active.size==active.size && prefix.active.ids==active.ids)
+                    carried[i]=prefix.count;
+                prefix.count=0;
+            }
             pending[i]=bucket;
             comparing[i]=active;
         }
         if (bucket!=pending[i] || active.size!=comparing[i].size ||
-            active.ids!=comparing[i].ids || count==3*active.size) {
+            active.ids!=comparing[i].ids || count+carried[i]==3*active.size) {
             launch(winner);
             return true;
         }
@@ -210,7 +226,7 @@ public:
         if (!pair.start) checked(cudaEventCreate(&pair.start));
         if (!pair.stop) checked(cudaEventCreate(&pair.stop));
         checked(cudaEventRecord(pair.start,stream));
-        launch(active.variant(count,choice.reverse));
+        launch(active.variant(count+carried[i],choice.reverse));
         checked(cudaEventRecord(pair.stop,stream));
         ++count;
         return true;
@@ -256,31 +272,37 @@ public:
 private:
     void complete_turn(bool carry) {
         for (unsigned i=0;i<sites;++i) {
-            // Decode or another stage may not visit this site at all.
-            // Its completed event prefix remains valid until the next
-            // actual comparison checks bucket, grant and candidate IDs.
-            if (carry && !counts[i] && reused[i]==Buckets) continue;
             if (reused[i]!=Buckets) ++choices[reused[i]][i].reuse;
+            if (!counts[i]) continue;
             const auto& active=comparing[i];
-            saved[i]=0;
-            if (!counts[i] || counts[i]!=3*active.size) {
-                if (carry) saved[i]=counts[i];
+            const auto bucket=pending[i];
+            const auto total=carried[i]+counts[i];
+            if (!carry && total!=3*active.size) continue;
+            std::array<float,samples> elapsed{};
+            if (carried[i])
+                std::copy_n(partials[bucket][i].ms.begin(),carried[i],elapsed.begin());
+            for (unsigned j=0;j<counts[i];++j) {
+                const auto& p=events[i][j];
+                checked(cudaEventElapsedTime(&elapsed[carried[i]+j],p.start,p.stop));
+            }
+            if (total!=3*active.size) {
+                if (partials.empty()) partials.resize(Buckets);
+                partials[bucket][i]={active,elapsed,total};
                 continue;
             }
-            auto& choice=choices[pending[i]][i];
+            auto& choice=choices[bucket][i];
             Choice next;
             next.reverse=!choice.reverse;
             for (unsigned j=0;j<active.size;++j) {
                 float ms[3];
-                for (unsigned round=0;round<3;++round) {
-                    const auto& p=events[i][j+round*active.size];
-                    checked(cudaEventElapsedTime(&ms[round],p.start,p.stop));
-                }
+                for (unsigned round=0;round<3;++round)
+                    ms[round]=elapsed[j+round*active.size];
                 std::sort(ms,ms+3);
                 next.ms[active.variant(j,choice.reverse)]=ms[1];
             }
             choice=next;
         }
+        if (!carry) partials.clear();
     }
 };
 

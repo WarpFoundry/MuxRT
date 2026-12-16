@@ -1030,12 +1030,14 @@ measurements. The first reused bucket at each site is due for refresh after
 
 For a site that runs once per step, call `finish_incremental()` after the
 usual stream completion barrier on each step. Use it only for comparable
-work across steps. The first timed launch at the same site in the next turn
-can resume the previous event sequence when the bucket and ordered eligible
-IDs match. A different comparison starts at zero. An empty completed turn
-clears the partial sequence. Abandoning a turn after sampling discards its
-samples. Until all three rounds complete, read-only selection still uses
-the last published timings. The default `finish()` discards partial samples.
+work across steps. Each site samples one bucket per turn. At the barrier
+the dispatcher reads elapsed event times into a bounded host table allocated
+on the first partial comparison. Different buckets can alternate or sit idle
+without losing their samples. All buckets reuse the same event slots per site.
+A bucket resumes only when the ordered eligible IDs match. A changed set
+starts that bucket over. Abandoning a sampled turn invalidates its consumed
+prefix. The default `finish()` discards all unfinished comparisons.
+Only complete medians are published to read-only selection or persisted.
 
 For graph capture use `dispatch.select(site, bucket, options, available_bytes)`.
 This read-only lookup returns the fastest eligible measured implementation,

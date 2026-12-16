@@ -13,7 +13,7 @@ from staggered_panel import burst_panel, four_panel, identity, lookup_panel, red
 
 
 @contextmanager
-def service(model, binary, tmp, report):
+def service(model, binary, tmp, report, *, fixed_tokens=None):
     if binary:
         target = tmp / "model"
         subprocess.run([binary, "import", model, target, "--max-sessions", "4"],
@@ -32,6 +32,8 @@ def service(model, binary, tmp, report):
         cmd = [binary, "run", path]
     else:
         cmd = [sys.executable, Path(__file__).with_name("client_vllm.py"), model]
+        if fixed_tokens is not None:
+            cmd.append(str(fixed_tokens))
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         if not binary:
             report.update(json.loads(proc.stdout.readline()))

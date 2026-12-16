@@ -35,13 +35,14 @@ def instrument(source):
     return replace(source, PICK, PICK+PROBE)
 
 
-def native(model, binary, panel, folder):
+def native(model, binary, panel, folder, *, slots=2):
     import numpy as np
     target = folder/"model"
     raw = folder/"scores.bin"
     targets = folder/"targets"
     targets.write_text(" ".join(str(t) for *_, answer in panel for t in answer))
-    subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
+    options = ["--max-sessions", str(slots)] if slots != 2 else []
+    subprocess.run([binary, "import", model, target, *options], check=True, stdout=subprocess.DEVNULL)
     catalog = subprocess.check_output([binary, "resolve", target/"deploy.json"])
     plan, = json.loads(catalog)["plans"]
     job = folder/"live.json"
@@ -49,7 +50,10 @@ def native(model, binary, panel, folder):
     result = dict(worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                   layout=plan["options"]["muxrt_resident_layout"], rows=[], graphs=[])
     result.update(reduction_receipt(target, plan))
-    dtype = np.dtype([("winner", "<i4"), ("graph", "<i4"), ("logits", "<f4", (151936,))])
+    package = json.loads((target/"package/muxrt_model.json").read_text())
+    result.update(sessions=plan["max_sessions"], context=package["targets"]["cuda"]["context"])
+    vocab = json.loads((model/"config.json").read_text())["vocab_size"]
+    dtype = np.dtype([("winner", "<i4"), ("graph", "<i4"), ("logits", "<f4", (vocab,))])
     with subprocess.Popen([binary, "run", job], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           env=dict(os.environ, MUXRT_SCORE_FILE=str(raw), MUXRT_TARGETS=str(targets))) as proc:
         for i, (_, _, _, ids, answer) in enumerate(panel):
@@ -76,13 +80,24 @@ def native(model, binary, panel, folder):
     return result
 
 
+def top_token(scores, limit):
+    # Forced tokens may appear first even when a smaller ID ties them.
+    peak = max(x.logprob for x in scores.values())
+    tied = sorted(t for t, x in scores.items() if x.logprob == peak)
+    if len(tied) >= limit:
+        raise ValueError("cannot resolve truncated top-token tie")
+    return tied
+
+
 async def trace(engine, panel, result):
     import vllm
     result["trace"] = engine.vllm_config.model_config.enable_trace_replay
+    result["ties"] = []
+    limit = 8
     lengths = result["runtime"]["max_tokens"] = []
     for i, (_, _, _, ids, answer) in enumerate(panel):
         sampling = vllm.SamplingParams(temperature=0, max_tokens=len(answer), ignore_eos=True,
-                                       detokenize=False, logprobs=1, trace_decode_token_ids=answer)
+                                       detokenize=False, logprobs=limit, trace_decode_token_ids=answer)
         lengths.append(sampling.max_tokens)
         async for packet in engine.generate({"prompt_token_ids": ids}, sampling, str(i)):
             if packet.finished:
@@ -90,7 +105,10 @@ async def trace(engine, panel, result):
                 if list(output.token_ids) != answer:
                     raise ValueError("vLLM trace mismatch")
                 for scores, token in zip(output.logprobs, answer, strict=True):
-                    winner = max(scores, key=lambda t: scores[t].logprob)
+                    tied = top_token(scores, limit)
+                    if len(tied) > 1:
+                        result["ties"].append([len(result["rows"]), tied])
+                    winner = tied[0]
                     result["rows"].append([winner, token, -scores[token].logprob, -scores[winner].logprob])
 
 
@@ -102,7 +120,9 @@ if __name__ == "__main__":
     mode.add_argument("--build", action="store_true")
     mode.add_argument("--native", type=Path)
     mode.add_argument("--vllm", choices=("full", "observe"))
-    parser.add_argument("--corpus", action="store_true", help="use fixed document continuations")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--terminal-profile", type=Path, help="short and inventory answers including stop tokens")
+    inputs.add_argument("--corpus", action="store_true", help="use fixed document continuations")
     parser.add_argument("--free-mib", type=int, help="native SM120 memory pressure fixture")
     args = parser.parse_args()
     if args.free_mib is not None and not args.native:
@@ -111,7 +131,11 @@ if __name__ == "__main__":
         args.output.mkdir()
         build(args.output, args.path, transform=instrument)
     else:
-        if args.corpus:
+        slots = 4 if args.terminal_profile else 2
+        if args.terminal_profile:
+            from terminal_answers import prefixes
+            panel = prefixes(args.path, args.terminal_profile)
+        elif args.corpus:
             from corpus_likelihood import passages
             panel = list(passages(args.path))
         else:
@@ -119,13 +143,13 @@ if __name__ == "__main__":
         if args.native:
             with TemporaryDirectory() as folder:
                 if args.free_mib is None:
-                    result = native(args.path, args.native, panel, Path(folder))
+                    result = native(args.path, args.native, panel, Path(folder), slots=slots)
                 else:
                     from native_layout_contention import pressure
                     with pressure(args.free_mib) as free:
-                        result = native(args.path, args.native, panel, Path(folder))
+                        result = native(args.path, args.native, panel, Path(folder), slots=slots)
                     result["free_mib"] = free
         else:
-            result = asyncio.run(external(args.path, panel, args.vllm == "full", 0, trace_runner=trace))
+            result = asyncio.run(external(args.path, panel, args.vllm == "full", 0, trace_runner=trace, slots=slots))
         result.update(identity(args.path), schedule=schedule_digest(panel))
         args.output.write_text(json.dumps(result)+"\n")

@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## SmolLM2 answer stability and tied predictions
+
+The [active-width comparison](../replays/evidence/agent-mix/bf16-matrix/mha-answers/prefix/README.md)
+observed 19/192 correct inventory answers in each service at both
+widths. Moving from one active request to four changed five vLLM
+continuations and none on either native worker. The two disputed
+answers switched on vLLM. The baseline retained the solo successes
+and the experiment retained the four-way successes. Neither retained
+the union. The separate single-request score replay covered 2298
+positions, including 30 top-score ties on vLLM. The diagnostic
+does not replace the four-way task and performance gates.
+
 ## SmolLM2 labeled regression in the 256-key MHA experiment
 
 The [BF16 answer replay](../replays/evidence/agent-mix/bf16-matrix/mha-answers/README.md)

@@ -1,5 +1,6 @@
 """Audit matched services without using either engine's internal clocks."""
 from argparse import ArgumentParser
+from vllm_runtime import bf16_kv_bytes
 import gzip
 import json
 from pathlib import Path
@@ -78,7 +79,7 @@ def intervals(stock, native):
     return [(sorted(s)[100], sorted(s)[3899]) for s in zip(*samples)]
 
 
-def verify(run, expected, engine, mode, kv_bytes=576*1024*1024):
+def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64):
     if run["engine"] != engine or any(run[k] != v for k, v in expected.items()):
         raise ValueError("engine, checkpoint, hardware or workload mismatch")
     if engine == "muxrt":
@@ -91,7 +92,7 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024):
         settings = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
                         max_len=1024, kv_bytes=kv_bytes, block_size=16, blocks=256,
                         prefix=False, speculative=False, sequences=4, temperature=0, ignore_eos=True,
-                        tp=1, pp=1, dp=1, max_tokens=64,
+                        tp=1, pp=1, dp=1, max_tokens=max_tokens,
                         quantization=None if mode == "bf16" else "compressed-tensors")
         if any(cfg[k] != v for k, v in settings.items()):
             raise ValueError("vLLM runtime mismatch")
@@ -103,8 +104,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
     if lookup_only and sequence_profile:
         raise ValueError("choose one panel")
     config = json.loads((model / "config.json").read_text())
-    dim = config.get("head_dim", config["hidden_size"] // config["num_attention_heads"])
-    kv_bytes = 4096 * 2 * 2 * dim * config["num_key_value_heads"] * config["num_hidden_layers"]
+    kv_bytes = bf16_kv_bytes(config, 4)
     quant = config.get("quantization_config")
     if mode == "bf16":
         if quant or config.get("dtype", config.get("torch_dtype")) != "bfloat16":

@@ -44,6 +44,7 @@ def queries(panel):
 
 def native(model, binary, panel, folder, cap):
     import numpy as np
+    vocab = json.loads((model/"config.json").read_text())["vocab_size"]
     target = folder/"model"
     raw = folder/"scores.bin"
     subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
@@ -71,7 +72,7 @@ def native(model, binary, panel, folder, cap):
                 result.setdefault("cached", []).append(times)
             scores = np.fromfile(raw, np.float32).astype(np.float64)
             raw.unlink()
-            if response["id"] != str(i) or len(scores) != 151936 or winner != scores.argmax():
+            if response["id"] != str(i) or len(scores) != vocab or winner != scores.argmax():
                 raise ValueError("incorrect readout")
             relative = scores-scores[winner]
             log_z = float(np.log(np.exp(relative).sum()))
@@ -82,21 +83,23 @@ def native(model, binary, panel, folder, cap):
     return result
 
 
-async def external(model, panel, full, cap, *, trace_runner=None):
+async def external(model, panel, full, cap, *, trace_runner=None, slots=2):
     from types import SimpleNamespace
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.v1.engine.async_llm import AsyncLLM
-    from vllm_runtime import engine_options, runtime_settings
+    from vllm_runtime import bf16_kv_bytes, engine_options, runtime_settings
 
+    config = json.loads((model/"config.json").read_text())
+    kv = bf16_kv_bytes(config, slots)
     options = engine_options(16, "full" if full else "observe")
     if trace_runner:
         options.update(enable_trace_replay=True)
     if cap:
         options.update(max_num_batched_tokens=cap, enable_chunked_prefill=True)
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
-        model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=2,
-        kv_cache_memory_bytes=288*2**20, enable_prefix_caching=False,
+        model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=slots,
+        kv_cache_memory_bytes=kv, enable_prefix_caching=False,
         skip_tokenizer_init=True, **options))
     try:
         params = vllm.SamplingParams(temperature=0, max_tokens=1, ignore_eos=True, detokenize=False)

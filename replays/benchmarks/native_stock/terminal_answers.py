@@ -36,6 +36,25 @@ def questions(model, profile, seed):
     return rows, cases
 
 
+def prefixes(model, profile):
+    """Two disjoint panels, including the first stop after each canonical answer."""
+    tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
+    stop = json.loads((model/"generation_config.json").read_text())["eos_token_id"]
+    if not isinstance(stop, int):
+        raise ValueError("expected one stop token")
+    panel = []
+    for seed in (408024, 20261216):
+        rows, _ = questions(model, profile, seed)
+        for row in rows:
+            target = tokenizer.encode(row["answer"], add_special_tokens=False).ids + [stop]
+            if len(target) < 2 or len(row["tokens"])+len(target) > 1024:
+                raise ValueError("invalid answer length")
+            panel.append((seed, row["id"].split("/")[0], row["id"], row["tokens"], target))
+    if len({tuple(p[3]) for p in panel}) != len(panel):
+        raise ValueError("duplicate prompt across seeds")
+    return panel
+
+
 def run(model, profile, seed, output, binary):
     _, cases = questions(model, profile, seed)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(cases),

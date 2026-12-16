@@ -1,6 +1,12 @@
 """Capture the resolved engine settings used by the benchmark process."""
 
 
+def bf16_kv_bytes(config, slots):
+    """Budget one 1024-position BF16 key and value cache per slot."""
+    dim = config.get("head_dim", config["hidden_size"] // config["num_attention_heads"])
+    return slots * 1024 * 4 * config["num_hidden_layers"] * config["num_key_value_heads"] * dim
+
+
 def reduction_argument(parser):
     parser.add_argument("--vllm-bf16-reduction",choices=("observe","full"),
                         help="read worker matmul policy or also disable reduced BF16 reductions")

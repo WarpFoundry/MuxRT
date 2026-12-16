@@ -7,16 +7,15 @@ import sys
 from types import SimpleNamespace
 
 
-async def serve(model, out):
+async def serve(model, out, fixed_tokens=None):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
     from vllm.v1.engine.async_llm import AsyncLLM
-    from vllm_runtime import engine_options, runtime_settings
+    from vllm_runtime import bf16_kv_bytes, engine_options, runtime_settings
 
     config = json.loads((model / "config.json").read_text())
-    dim = config.get("head_dim", config["hidden_size"] // config["num_attention_heads"])
-    kv = 4 * 1024 * 4 * config["num_hidden_layers"] * config["num_key_value_heads"] * dim
+    kv = bf16_kv_bytes(config, 4)
     policy = "observe" if config.get("quantization_config") else "full"
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=4,
@@ -32,6 +31,8 @@ async def serve(model, out):
         prompt = {"prompt_token_ids": request["input_ids"]}
         stream = request.get("stream", False)
         tokens = []
+        if fixed_tokens is not None and request["max_new_tokens"] != fixed_tokens:
+            raise ValueError("unexpected generation budget")
         sampling = params(request["max_new_tokens"], stream)
         async for packet in engine.generate(prompt, sampling, job["id"]):
             chunk = packet.outputs[0].token_ids
@@ -44,7 +45,7 @@ async def serve(model, out):
                 reply = dict(id=job["id"], delta=dict(index=len(tokens)-1, token_id=tokens[-1]))
             print(json.dumps(reply, separators=(",", ":")), file=out, flush=True)
     try:
-        settings = runtime_settings(SimpleNamespace(llm_engine=engine), params(64))
+        settings = runtime_settings(SimpleNamespace(llm_engine=engine), params(64 if fixed_tokens is None else fixed_tokens))
         settings["reduction"], = await engine.collective_rpc("reduction_profile")
         print(json.dumps(dict(version=vllm.__version__, runtime=settings)), file=out, flush=True)
         for line in sys.stdin:
@@ -57,4 +58,4 @@ if __name__ == "__main__":
     # Keep worker logs off the client's protocol pipe, including native writes.
     with os.fdopen(os.dup(1), "w") as output:
         os.dup2(2, 1)
-        asyncio.run(serve(Path(sys.argv[1]), output))
+        asyncio.run(serve(Path(sys.argv[1]), output, int(sys.argv[2]) if len(sys.argv) > 2 else None))

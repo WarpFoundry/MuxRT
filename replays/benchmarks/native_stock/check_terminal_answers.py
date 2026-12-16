@@ -1,5 +1,6 @@
 """Require retained labeled successes and faster BF16 streaming in both service orders."""
 from argparse import ArgumentParser
+from vllm_runtime import bf16_kv_bytes
 import json
 from pathlib import Path
 
@@ -24,8 +25,7 @@ def audit(root, model, profile, seed, development=False):
     cfg = json.loads((model/"config.json").read_text())
     if cfg.get("quantization_config") or cfg.get("torch_dtype", cfg.get("dtype")) != "bfloat16":
         raise ValueError("expected unquantized BF16 checkpoint")
-    dim = cfg.get("head_dim", cfg["hidden_size"] // cfg["num_attention_heads"])
-    kv = 4 * 1024 * 4 * cfg["num_hidden_layers"] * cfg["num_key_value_heads"] * dim
+    kv = bf16_kv_bytes(cfg, 4)
     tasks, cases = questions(model, profile, seed)
     tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(cases))

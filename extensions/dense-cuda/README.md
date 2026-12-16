@@ -70,9 +70,23 @@ for known failures.
 
 Set `"kv_dtype": "BF16"` in the model plugin descriptor to use BF16
 key and value pages on the generic packed decoder. The installed
-`qk-moe` profile enables it. Existing packed descriptors default to FP32.
+`qk-moe` profile enables it. Generic packed plans default to FP32 for
+two sessions. With four sessions the shipped dense descriptors
+(`bf16_reduction=auto`) select BF16 pages for BF16 weights when no
+full-window implementation matches. This also works without cuBLAS.
+Projection accumulation and vocabulary scores stay FP32. Explicit FP32 KV
+still rejects four sessions. Quantized weights and descriptors without
+automatic reduction keep their previous selection rules.
 Full-window plans always use BF16 and reject an explicit FP32 request.
 Reimport the checkpoint after changing the descriptor.
+
+To exercise generic dense inspection and live batch transitions with
+SmolLM2-135M-Instruct, set SMALL to the local checkpoint directory.
+
+```sh
+python3 extensions/dense-cuda/tests/paged_policy.py "$root/plugins/plain" "$SMALL"
+python3 extensions/dense-cuda/tests/four.py "$root" "$SMALL"
+```
 
 The generic BF16 plan carries `paged_kv_dtype` and `paged_kv_bytes`
 through resolution. The worker checks both before loading weights. Its
@@ -436,8 +450,8 @@ to check the target device before adopting this build.
 ## Four concurrent sessions
 
 Pass `--max-sessions 4` after the output directory on import to
-enable four independent sessions on the BF16 KV plans (0.6B BF16,
-4B BF16, 4B NVFP4 and the 2048-channel multi-head BF16 profile). The default is two. The plugin declares the
+enable four independent sessions on the BF16 KV plans, including generic
+paged BF16 and the supported full-window profiles. The default is two. The plugin declares the
 generation batch width separately from the opening width. The generation runner
 owns page leases. Inspection budgets additional KV, page tables,
 suspended residuals and per-session terminal buffers. A 4B model
@@ -814,7 +828,8 @@ then dispatch file ranges in offset order to at most four readers. Each
 reader uses up to 4 MiB of host staging memory. The loader falls back to
 pageable buffers if pinned allocation runs out of memory. After the readers
 finish, the worker packs tiles in place and releases the staging buffers.
-The compact path keeps activations and the paged KV cache in FP32.
+The compact path keeps FP32 residuals. For the cache see
+[paged KV precision](#paged-kv-precision).
 The plain profile can also use BF16 KV pages with cuBLAS full reduction
 for tied BF16 models with hidden width 2048, feed-forward width 8192
 and 32 independent 64-channel heads. It shares the row projection path

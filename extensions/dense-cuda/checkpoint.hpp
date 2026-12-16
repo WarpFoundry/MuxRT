@@ -306,12 +306,23 @@ struct Shape {
             hidden==2048 && inner==8192 && heads==32 && kv==heads && dim==64 &&
             muxrt::cuda::Bf16Gemm::available() && muxrt::cuda::Bf16Gemm::supports_full_reduction();
 #endif
+        if (plugin.contains("max_sessions")) {
+            sessions=dimension(plugin.at("max_sessions"),max_width);
+            require(sessions==span_width || sessions==max_width, "max_sessions must be 2 or 4");
+        }
         if (plugin.contains("kv_dtype")) {
             const auto& dtype=plugin.at("kv_dtype");
             require(dtype=="BF16" || (dtype=="FP32" && !full_window()),
                     "invalid KV dtype for this execution plan");
             paged_bf16=!full_window() && dtype=="BF16";
+        } else if (sessions==max_width && !w8 && !fp4 && !experts &&
+                   plugin.contains("bf16_reduction") && plugin.at("bf16_reduction")=="auto") {
+            // Four sessions need BF16 pages. An automatic dense profile
+            // can satisfy that contract even without a full-window kernel.
+            paged_bf16=!full_window();
         }
+        require(sessions!=max_width || bf16_kv(),
+                "four sessions require the BF16 KV plan");
         if (plugin.contains("paged_logits_dtype")) {
             const auto& dtype=plugin.at("paged_logits_dtype");
             require(paged_bf16 && !w8 && !fp4 && (dtype=="BF16" || dtype=="FP32"),
@@ -371,12 +382,6 @@ struct Shape {
             require(norm=="striped" || norm=="grouped","expected bf16_post_norm striped or grouped");
             require(post_norm()!=nullptr,"post norm requires full 2560-channel BF16");
             striped_post=norm=="striped";
-        }
-        if (plugin.contains("max_sessions")) {
-            sessions=dimension(plugin.at("max_sessions"),max_width);
-            require(sessions==span_width || sessions==max_width, "max_sessions must be 2 or 4");
-            require(sessions!=max_width || bf16_kv(),
-                    "four sessions require the BF16 KV plan");
         }
         // Restoring single-copy weights once per opening is expensive.
         // Pack uneven lengths into the existing two-span workspace.

@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Four concurrent requests through the same streaming client
+
+The [current two-order comparison](../replays/evidence/agent-mix/four/refresh/shared-client/README.md)
+on RTX 5060 Ti against vLLM 0.35.0 retained all historical BF16
+successes. Qwen3-4B BF16 gained 6.41–7.30% in client prefill and
+23.85–23.87% in decode, scoring 56/64 against 54/64. NVFP4 gained
+17.19–17.20% and 4.14–4.27%, with identical 31/64 success sets.
+The NVFP4 gate remains open for three earlier reference successes.
+
 ## Optional batch completion targets
 
 In a [calibrated two-model replay](../replays/evidence/agent-mix/layout-contention/workload/tiers/README.md#optional-completion-target),

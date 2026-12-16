@@ -7,6 +7,10 @@ improved NVFP4 decode 1.35% and 1.99% over the previous worker and
 retained all native tokens. The fresh vLLM run still gained lookup/25.
 [Isolated Stream-K controls](../replays/evidence/agent-mix/four/stream/README.md)
 show sensitivity to the tuned prefill algorithm on these four queries.
+The [projection controls](../replays/evidence/agent-mix/four/stream/sites/README.md)
+reproduced all 70 differences with MLP down projection choices alone.
+[Four-part native accumulation](../replays/evidence/agent-mix/four/stream/split/README.md)
+gained 28 items and lost 22 over 256 prompts. It remains experimental.
 
 [Four-way 4B comparison and isolated controls](../replays/evidence/agent-mix/four/README.md)
 cover BF16 and NVFP4. BF16 retained all vLLM successes with higher

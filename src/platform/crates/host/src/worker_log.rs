@@ -56,13 +56,13 @@ impl WorkerLog {
             Some(
                 op @ ("hello" | "load" | "warmup_plugin" | "warmup" | "unload" | "open"
                 | "open_tick" | "input_tick" | "infer" | "tick" | "input" | "cancel"
-                | "batch" | "tick_batch" | "revoke_pool" | "grow_cache" | "renew_resident"
-                | "trim_memory" | "trim_weights" | "export" | "restore"),
+                | "batch" | "tick_batch" | "open_tick_batch" | "revoke_pool" | "grow_cache"
+                | "renew_resident" | "trim_memory" | "trim_weights" | "export" | "restore"),
             ) => op,
             _ => "other",
         };
         let data = reply.as_ref().ok().and_then(|v| v.as_ref().ok());
-        let batch = matches!(op, "batch" | "tick_batch");
+        let batch = matches!(op, "batch" | "tick_batch" | "open_tick_batch");
         let status = match reply {
             Err(_) => "transport_failure",
             Ok(Err(_)) => "rejected",

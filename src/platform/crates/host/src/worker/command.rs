@@ -79,16 +79,32 @@ impl Peer {
         ids: impl Iterator<Item = &'a str>,
         grant: Option<&contracts::Memory>,
     ) -> Result<(Value, Option<Value>)> {
+        self.request_batch_frame("batch", requests, ids, grant, None)
+    }
+
+    pub(super) fn request_batch_frame<'a>(
+        &mut self,
+        op: &'static str,
+        requests: &[impl serde::Serialize],
+        ids: impl Iterator<Item = &'a str>,
+        grant: Option<&contracts::Memory>,
+        budget: Option<StepBudget>,
+    ) -> Result<(Value, Option<Value>)> {
         #[derive(serde::Serialize)]
         struct Batch<'a, T> {
             op: &'static str,
             requests: &'a [T],
             #[serde(skip_serializing_if = "Option::is_none")]
+            budget_ms: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             resident_grant_mib: Option<&'a contracts::Memory>,
         }
         let frame = Batch {
-            op: "batch",
+            op,
             requests,
+            budget_ms: budget
+                .filter(|_| self.batch_budget)
+                .map(|b| b.remaining_ms()),
             resident_grant_mib: grant,
         };
         let fields = self

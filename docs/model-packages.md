@@ -303,6 +303,8 @@ result["telemetry"]["next_batch_work"] = {{"units", frames}, {"padded_limit", 6}
 
 调度器按排队顺序尝试加入同组会话，要求总量不超过所有已选会话上限的最小值。放不下的会话保留原排队位置，后续较小的会话仍可加入。未声明工作量的会话只与同样未声明的会话合批。批宽、内存和时间准入继续生效。该提示只约束合批，模型仍须保证单步可执行并申报资源需求。
 
+原生 C++ 模型驱动在 `hello` 中声明 `open_tick` 和 `open_tick_batch`。宿主可将打开会话与第一次步进合为一条命令。模型仍实现原来的 `Model::open`、`Session::step` 和可选的 `StepBatch`。批内打开失败的请求保留原位置并返回错误，其他请求正常执行。详见[首次合批协议](interfaces.md#first-cooperative-batch)。
+
 连续步进批次可通过 ABI 1 的 `hello.batch_budget=true` 接收 `tick_batch.budget_ms`。整批共享一次协作预算，取单步时间片与剩余合批窗口中较小者。已协商相同单调时钟及 `tick_deadline` 的 worker 还会收到窗口截止时间。Python 的 `step_batch_with_budget(states, budget_ms)` 和原生的 `StepBatch::step_batch_with_budget(sessions, ms)` 可按预算选择安全点。未实现该方法或本轮无预算时沿用 `step_batch`。旧 worker 无需接收新增字段。一次性终结的 `batch` 继续只做派发前选宽。
 
 支持连续合批的插件可在 `step_batch` 中按任务声明上限，在本步结果的 `batch_key` 中标明下一步兼容的形状或阶段。调度器只对同一实例、任务、优先级及兼容键的就绪会话组批。公共驱动将各会话状态交给后端的 `step_batch(states)`，按原顺序接收每条会话自己的结果。示例的 `filter-series` 以观测值更新递归状态，验证了不同长度序列可在同批中独立结束。已有文本插件可以继续使用 `decode_batch` 和 `decode_batch_ready`。兼容层将旧回执映射到独立的无键组，模型包可自由选择任何字符串作为兼容键。

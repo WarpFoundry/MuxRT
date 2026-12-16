@@ -83,6 +83,8 @@ pub(crate) struct Peer {
     #[cfg(feature = "scheduler")]
     open_batch: std::collections::BTreeSet<String>,
     open_tick: bool,
+    #[cfg(feature = "scheduler")]
+    open_tick_batch: bool,
     timed_turns: bool,
     tick_deadline: bool,
     input_tick: bool,
@@ -131,6 +133,8 @@ impl Peer {
             #[cfg(feature = "scheduler")]
             open_batch: plan.open_batch.clone(),
             open_tick: false,
+            #[cfg(feature = "scheduler")]
+            open_tick_batch: false,
             timed_turns: false,
             tick_deadline: false,
             input_tick: false,
@@ -150,6 +154,10 @@ impl Peer {
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
         if hello["stateless_infer"].as_bool() == Some(true) {
             peer.start_mode = RequestStart::StatelessWorker;
+        }
+        #[cfg(feature = "scheduler")]
+        {
+            peer.open_tick_batch = hello["open_tick_batch"].as_bool() == Some(true);
         }
         peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);

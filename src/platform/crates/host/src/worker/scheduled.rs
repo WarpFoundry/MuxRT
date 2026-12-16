@@ -24,8 +24,7 @@ impl io::Write for BoundaryOutput {
 }
 
 impl Peer {
-    // Reuse the existing open and tick_batch protocol. Keep invalid rows
-    // in submission order without handing their IDs to the step callback.
+    // Preserve submission order and exclude failed opens from the step callback.
     fn open_sessions(
         &mut self,
         jobs: &[std::sync::Arc<Request>],
@@ -35,6 +34,17 @@ impl Peer {
             self.start_mode == RequestStart::Open,
             "session batching requires open"
         );
+        // The slice starts at tick. With a competing deadline, sample it
+        // after all opens, even if the peer supports combined single turns.
+        if self.open_tick_batch && !budget.is_some_and(|b| b.has_competitor()) {
+            return self.request_batch_frame(
+                "open_tick_batch",
+                jobs,
+                jobs.iter().map(|job| job.id.as_str()),
+                None,
+                budget,
+            );
+        }
         let mut live = Vec::new();
         let mut slots = Vec::new();
         let mut replies = vec![Value::Null; jobs.len()];
@@ -339,5 +349,66 @@ impl Instance {
                 }))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initial_batch_needs_capability_and_a_slice_without_competitors() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let script = dir.path().join("open.py");
+        std::fs::write(
+            &script,
+            r#"import json, sys
+opens = []
+for line in sys.stdin:
+    frame = json.loads(line)
+    op = frame["op"]
+    result = {}
+    if op == "hello":
+        result = dict(abi=1, batch_budget=True, open_tick_batch=sys.argv[1]=="yes")
+    elif op == "open":
+        opens.append(frame["request"]["id"])
+    elif op in ("tick_batch", "open_tick_batch"):
+        ids = frame["ids"] if op == "tick_batch" else [r["id"] for r in frame["requests"]]
+        result = [dict(id=i, calls=len(opens)+1, op=op, ms=frame["budget_ms"]) for i in ids]
+    print(json.dumps(dict(ok=result)), flush=True)
+    if op == "unload": break
+"#,
+        )?;
+        let plan = serde_json::from_value(json!({
+            "id":"batch", "model":"example", "plugin":"worker", "compute":["cpu:0"],
+            "tasks":["run"], "resident_mib":{}, "work_mib":{}, "session_mib":{}
+        }))?;
+        let jobs = ["a", "b", "c", "d"].map(|id| {
+            std::sync::Arc::new(serde_json::from_value(json!({"id":id,"task":"run"})).unwrap())
+        });
+        for (enabled, competitor, calls) in [("no", false, 5), ("yes", true, 5), ("yes", false, 1)]
+        {
+            let plugin = serde_json::from_value(json!({
+                "program":"python3", "args":[script, enabled]
+            }))?;
+            let mut instance = Instance::load(&plugin, &plan, dir.path())?;
+            let budget =
+                StepBudget::with_competitor(42., competitor.then(|| (Instant::now(), 1000.)));
+            let (rows, _) = instance.peer.open_sessions(&jobs, Some(budget))?;
+            for (i, job) in jobs.iter().enumerate() {
+                assert_eq!(rows[i]["id"], job.id);
+                assert_eq!(rows[i]["calls"], calls);
+                assert_eq!(rows[i]["ms"], 42.);
+                assert_eq!(
+                    rows[i]["op"],
+                    if calls == 1 {
+                        "open_tick_batch"
+                    } else {
+                        "tick_batch"
+                    }
+                );
+            }
+        }
+        Ok(())
     }
 }

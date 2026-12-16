@@ -156,6 +156,64 @@ Json batch_reply(const std::vector<std::string>& ids, Sessions* live, Compute co
     return replies;
 }
 
+inline void open_session(Model& model, Sessions& sessions, const std::string& id, Json& request) {
+    if (sessions.count(id)) throw std::runtime_error("duplicate session");
+    auto state = model.open(request.at("task").get<std::string>(), std::move(request.at("input")));
+    if (!state) throw std::runtime_error("model returned a null session");
+    sessions.emplace(id, ActiveSession{std::move(state)});
+}
+
+// Validate the envelope before opening anything. A row-local refusal must
+// neither consume a slot in the model batch nor disturb a pre-existing ID.
+inline Json tick_sessions(StepBatch& batch, Model& model, Sessions& sessions, Json& msg, bool opening) {
+    std::vector<std::string> ids;
+    std::vector<Session*> states;
+    std::vector<size_t> slots;
+    Json result;
+    if (opening) {
+        auto& jobs = msg.at("requests");
+        result = Json::array();
+        if (!jobs.is_array() || jobs.empty()) throw std::runtime_error("expected initial requests");
+        std::vector<std::string> requested;
+        for (const auto& job : jobs) {
+            auto id = job.at("id").get<std::string>();
+            if (std::find(requested.begin(), requested.end(), id) != requested.end())
+                throw std::runtime_error("duplicate session in initial batch");
+            requested.push_back(std::move(id));
+        }
+        for (size_t i = 0; i < jobs.size(); ++i) {
+            try {
+                open_session(model, sessions, requested[i], jobs[i]);
+            } catch (const std::exception& error) {
+                result.push_back({{"id", requested[i]}, {"error", error.what()}});
+                continue;
+            }
+            result.push_back(nullptr);
+            slots.push_back(i);
+            ids.push_back(std::move(requested[i]));
+            states.push_back(sessions.at(ids.back()).state.get());
+        }
+        if (states.empty()) return result;
+    } else {
+        ids = msg.at("ids").get<std::vector<std::string>>();
+        for (const auto& id : ids) {
+            const auto& session = sessions.at(id);
+            if (!session.boundary.is_null()) throw std::runtime_error("session is waiting for input");
+            if (std::find(states.begin(), states.end(), session.state.get()) != states.end())
+                throw std::runtime_error("duplicate session in step batch");
+            states.push_back(session.state.get());
+        }
+    }
+    auto rows = batch_reply(ids, &sessions, [&] {
+        if (msg.contains("budget_ms"))
+            return batch.step_batch_with_budget(states, msg.at("budget_ms").get<double>());
+        return batch.step_batch(states);
+    });
+    if (!opening) return rows;
+    for (size_t i = 0; i < slots.size(); ++i) result[slots[i]] = std::move(rows[i]);
+    return result;
+}
+
 }  // namespace detail
 
 // The factory receives the installed release root and the assigned plan.
@@ -188,7 +246,8 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
             const auto op = msg.at("op").get<std::string>();
             Json result;
             if (op == "hello") {
-                result = {{"abi", 1}, {"step_budget", true}, {"batch_budget", true}};
+                result = {{"abi", 1}, {"step_budget", true}, {"batch_budget", true},
+                          {"open_tick", true}, {"open_tick_batch", true}};
             } else if (op == "prepare_fixed_pool") {
                 if (!memory || model) throw std::runtime_error("fixed allocator unavailable");
                 memory->prepare(msg);
@@ -242,17 +301,16 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                 result["resident_pool_bytes"] = pool->report();
             } else if (op == "warmup") {
                 result = model->warmup(msg.at("config"));
-            } else if (op == "open") {
-                auto& request = msg.at("request");
-                auto id = request.at("id").get<std::string>();
-                if (sessions.count(id)) throw std::runtime_error("duplicate session");
-                auto state = model->open(request.at("task").get<std::string>(), std::move(request.at("input")));
-                if (!state) throw std::runtime_error("model returned a null session");
-                sessions.emplace(std::move(id), detail::ActiveSession{std::move(state)});
             } else if (op == "input") {
                 sessions.at(msg.at("id").get<std::string>()).append(msg.at("chunk"));
-            } else if (op == "tick") {
-                auto it = sessions.find(msg.at("id").get<std::string>());
+            } else if (op == "open") {
+                auto& request = msg.at("request");
+                detail::open_session(*model, sessions, request.at("id").get<std::string>(), request);
+            } else if (op == "tick" || op == "open_tick") {
+                auto& request = op == "tick" ? msg : msg.at("request");
+                const auto id = request.at("id").get<std::string>();
+                if (op == "open_tick") detail::open_session(*model, sessions, id, request);
+                auto it = sessions.find(id);
                 if (it == sessions.end()) throw std::runtime_error("unknown session");
                 auto& session = it->second;
                 if (!session.boundary.is_null()) {
@@ -279,35 +337,23 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                     inputs.push_back(std::move(job.at("input")));
                 }
                 result = detail::batch_reply(ids, nullptr, [&] { return request_batch->predict_batch(task, inputs); });
-            } else if (op == "tick_batch") {
+            } else if (op == "tick_batch" || op == "open_tick_batch") {
                 if (!step_batch) throw std::runtime_error("model has no StepBatch implementation");
-                const auto ids = msg.at("ids").get<std::vector<std::string>>();
-                std::vector<Session*> states;
-                for (const auto& id : ids) {
-                    const auto& session = sessions.at(id);
-                    if (!session.boundary.is_null()) throw std::runtime_error("session is waiting for input");
-                    if (std::find(states.begin(), states.end(), session.state.get()) != states.end())
-                        throw std::runtime_error("duplicate session in step batch");
-                    states.push_back(session.state.get());
-                }
-                result = detail::batch_reply(ids, &sessions, [&] {
-                    if (msg.contains("budget_ms"))
-                        return step_batch->step_batch_with_budget(states, msg.at("budget_ms").get<double>());
-                    return step_batch->step_batch(states);
-                });
+                result = detail::tick_sessions(*step_batch, *model, sessions, msg, op == "open_tick_batch");
             } else if (op == "cancel") {
                 sessions.erase(msg.at("id").get<std::string>());
             } else {
                 throw std::runtime_error("unsupported forward worker operation: " + op);
             }
             Json envelope;
-            const bool batch = op == "batch" || op == "tick_batch";
-            if (model && (batch || op == "load" || op == "warmup" || op == "cancel" || op == "tick")) {
+            const bool batch = op == "batch" || op == "tick_batch" || op == "open_tick_batch";
+            const bool tick = op == "tick" || op == "open_tick";
+            if (model && (batch || op == "load" || op == "warmup" || op == "cancel" || tick)) {
                 auto pools = pool ? pool->report() : model->resident_pool_bytes();
                 auto offer = pool ? pool->reclaimable_mib() : Json(nullptr);
                 if (!pools.is_null() || !offer.is_null()) {
                     auto& report = batch ? envelope["batch_report"] :
-                                   op == "tick" ? result["telemetry"] : result;
+                                   tick ? result["telemetry"] : result;
                     if (!pools.is_null()) report["resident_pool_bytes"] = std::move(pools);
                     if (!offer.is_null()) report["reclaimable_mib"] = std::move(offer);
                 }

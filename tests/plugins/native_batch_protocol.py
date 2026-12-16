@@ -55,7 +55,34 @@ def trial(include):
                     },
                 )
                 assert hello["batch_budget"] is True
+                assert hello["open_tick"] and hello["open_tick_batch"]
+
+                def job(key, value):
+                    return dict(id=key, task="count", input=value)
+
+                single = cmd("open_tick", request=job("single", 8), budget_ms=1.25)["ok"]
+                assert single["output"] == 9 and single["telemetry"]["granted_ms"] == 1.25
+                assert "unknown session" in cmd("tick", id="single")["error"]
+                duplicate = [job("x", 2), job("x", 3)]
+                assert "duplicate" in cmd("open_tick_batch", requests=duplicate)["error"]
                 start("x", 2)
+                mixed = cmd("open_tick_batch", budget_ms=3.25, requests=[
+                    job("x", 4), job("good", 7), job("invalid", None), job("pending", 1),
+                ])
+                rows = mixed["ok"]
+                assert [r["id"] for r in rows] == ["x", "good", "invalid", "pending"]
+                assert "duplicate" in rows[0]["error"] and "error" in rows[2]
+                assert rows[1]["ok"]["output"] == 8
+                assert rows[3]["ok"]["telemetry"]["batch_ms"] == 3.25
+                assert mixed["batch_report"]["resident_pool_bytes"]["cpu:0"]["allocated"] == 8
+                assert cmd("tick", id="pending")["ok"]["phase"] == "input_wait"
+                cmd("cancel", id="pending")
+                failed = cmd("open_tick_batch", requests=[job("one", -1), job("two", 5)])
+                assert [r["error"] for r in failed["ok"]] == ["group failed"] * 2
+                assert failed["batch_report"]["resident_pool_bytes"]["cpu:0"]["allocated"] == 4
+                refused = cmd("open_tick_batch", requests=[job("one", None), job("x", 5)])
+                assert all("error" in row for row in refused["ok"])
+                assert refused["batch_report"]["resident_pool_bytes"]["cpu:0"]["allocated"] == 4
                 assert "already loaded" in cmd("load", plan={"options": {"entry": "/unused"}})["error"]
                 start("y", 3)
                 limited = cmd("tick_batch", ids=["x", "y"], budget_ms=2.5)["ok"]

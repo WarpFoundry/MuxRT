@@ -90,8 +90,7 @@ def run(args, temp):
             package = deploy/"package"
             result["plugin_sha256"] = sha256((package/"plugin.json").read_bytes()).hexdigest()
             target = json.loads((package/"muxrt_model.json").read_bytes())["targets"]["cuda"]
-            result["device_resident_mib"] = target["resident_mib"]["$device"]
-            if target.get("worker_options", {}).get("muxrt_resident_layouts"):
+            if isinstance(target, list) or target.get("worker_options", {}).get("muxrt_resident_layouts"):
                 # Freeze the measured plan so a second discovery cannot change
                 # layouts between recording the reservation and activating it.
                 raw = subprocess.check_output([args.executable, "resolve", deploy/"deploy.json"])
@@ -102,6 +101,10 @@ def run(args, temp):
                 snapshot = deploy/"measured.json"
                 snapshot.write_bytes(raw)
                 command = [args.executable, "run", snapshot]
+                if "profile" in plan:
+                    result["profile"] = plan["profile"]
+            else:
+                result["device_resident_mib"] = target["resident_mib"]["$device"]
     if args.pairs and args.engine == "vllm":
         result["multiprocessing"] = False
         command.append("--pairs")

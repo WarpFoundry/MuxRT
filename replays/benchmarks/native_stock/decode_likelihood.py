@@ -50,8 +50,7 @@ def native(model, binary, panel, folder, *, slots=2):
     result = dict(worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                   layout=plan["options"]["muxrt_resident_layout"], rows=[], graphs=[])
     result.update(reduction_receipt(target, plan))
-    package = json.loads((target/"package/muxrt_model.json").read_text())
-    result.update(sessions=plan["max_sessions"], context=package["targets"]["cuda"]["context"])
+    result.update(sessions=plan["max_sessions"], context=plan["context"])
     vocab = json.loads((model/"config.json").read_text())["vocab_size"]
     dtype = np.dtype([("winner", "<i4"), ("graph", "<i4"), ("logits", "<f4", (vocab,))])
     with subprocess.Popen([binary, "run", job], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

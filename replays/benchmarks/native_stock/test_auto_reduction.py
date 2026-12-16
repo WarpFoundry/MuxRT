@@ -24,6 +24,22 @@ class AutomaticReduction(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     reduction_receipt(root, dict(options={} if options else {"bf16_reduction": "full"}))
 
+    def test_projection_bytes_are_bound_to_selected_profile(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root/"package"
+            package.mkdir()
+            (package/"plugin.json").write_text(json.dumps(dict(bf16_reduction="auto")))
+            opts = dict(bf16_reduction="full", bf16_projection_bytes=300)
+            targets = [dict(profile="resident", worker_options=dict(bf16_reduction="full")),
+                       dict(profile="single-copy", worker_options=opts)]
+            (package/"muxrt_model.json").write_text(json.dumps(dict(targets=dict(cuda=targets))))
+            plan = dict(profile="single-copy", options=opts)
+            self.assertEqual(reduction_receipt(root, plan)["profile"], "single-copy")
+            for name in ("unknown", "resident"):
+                with self.assertRaises(ValueError):
+                    reduction_receipt(root, dict(plan, profile=name))
+
     def test_post_norm_is_bound_to_inspection(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -7,13 +7,27 @@ download roots for `@default`. Local checkpoint discovery does not read it.
 
 ## Single-copy BF16 projection storage
 
-Set `"bf16_single_copy": true` in the installed model plugin descriptor
-before import to trade prefill speed for device capacity. This is an
-opt-in layout for the full-reduction BF16 row profiles (Qwen3-0.6B and
-SmolLM2-1.7B-Instruct). It requires the cuBLAS build. Leave the
-projection cache settings unset. The worker advertises no additional
-resident layouts for these weights. The compact vocabulary option can
-be used independently.
+With cuBLAS and full BF16 reductions, importing Qwen3-0.6B or
+SmolLM2-1.7B-Instruct now checks whether a second storage profile can
+reduce the rounded pool grant. The plugin returns the usual `target`
+and, when smaller, a named profile in `alternative_targets`. Import
+stores both in the package's CUDA target array with the same files,
+worker and session limits. Existing packages need reimport to gain
+this option. Single-target imports retain the object schema.
+
+On SM 12.0, the ordinary `resident` profile ranks ahead of
+`single-copy` by plan ID when all other ranking fields tie. The
+placement solver can select the smaller profile to fit the deployment
+budget, including joint placement of multiple models. Only the
+resident profile offers additional projection caches. The decision
+uses configured device capacity at resolution. A later drop in free
+memory can still block launch. Check `plans[].profile` in
+`muxrt resolve` output. There is no in-service conversion.
+
+Set `"bf16_single_copy": false` before import to skip the extra scan
+or `true` to pin single-copy storage without additional caches.
+Explicit projection cache settings also disable automatic selection.
+Compact vocabulary storage remains independent.
 
 The CUDA backend stores 256 BF16 weights per tile. A sign and an
 11-bit offset from the tile's smallest signless bit pattern suffice
@@ -23,7 +37,7 @@ metadata word per tile holds either the duplicated base or the
 location of those fourth words. This preserves every BF16 bit.
 
 The plugin scans projection weights during inspection to count
-exceptional tiles. Startup also scans them to check the declared
+exceptional tiles. Single-copy startup also scans them to check the declared
 `bf16_projection_bytes` before upload. The pool includes space for
 one original-order projection group (the largest is gate/up) and
 one counter. Loading encodes each group on the GPU and reuses that

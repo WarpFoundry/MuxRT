@@ -11,6 +11,8 @@ def verify_resume(root):
     """Overwrite the next layer input while one session is suspended."""
     entry = root/"muxrt_model.json"
     plan = json.loads(entry.read_text())["targets"]["cuda"]
+    if isinstance(plan, list):
+        plan, = [p for p in plan if p["profile"] == "resident"]
     policy = json.loads((root/"plugin.json").read_text()).get("bf16_reduction")
     resolved = plan.get("worker_options", {}).get("bf16_reduction")
     if policy == "auto":

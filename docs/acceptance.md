@@ -2,7 +2,21 @@
 
 ## Single-copy BF16 projections (experimental)
 
-The [four-slot client comparison](../replays/evidence/agent-mix/bf16-matrix/single-copy/README.md) passes on Qwen3-0.6B and fails on SmolLM2-1.7B-Instruct. SmolLM2 loses 28–30% input throughput despite a decode gain. Keep single-copy storage opt-in.
+The [four-slot client comparison](../replays/evidence/agent-mix/bf16-matrix/single-copy/README.md) passes on Qwen3-0.6B and fails on SmolLM2-1.7B-Instruct. SmolLM2 loses 28–30% input throughput despite a decode gain. Automatic selection is limited to [capacity fallback](../extensions/dense-cuda/README.md#single-copy-bf16-projection-storage) on SM 12.0.
+
+With two sessions and context 1024 on RTX 5060 Ti, the same imported package
+ran at each of these device limits (MiB, including 16 MiB work). One MiB
+below the single-copy minimum, resolution rejected both models individually.
+
+| Model | Single-copy minimum | Resident minimum | Full cache |
+|---|---:|---:|---:|
+| Qwen3-0.6B | 1693 | 1883 | 2519 |
+| SmolLM2-1.7B-Instruct | 3569 | 4241 | 6569 |
+
+The [joint budget test](../tests/plugins/native_layout_budget.py) also runs
+Qwen3-4B with Qwen3-0.6B in both declaration orders. At 10277 MiB the
+smaller model uses single-copy and both serve paired requests. These
+limits are planner charges. They differ from sampled GPU usage.
 
 ## Lossless compact BF16 vocabulary
 

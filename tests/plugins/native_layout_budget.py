@@ -19,6 +19,35 @@ def verify(binary, large, small, root):
     catalog = json.loads(subprocess.check_output([binary, "resolve", path]))
     domain, = {catalog["compute_devices"][plan["compute"][0]]["pool_domain"]
                for plan in catalog["plans"]}
+    # Placement must account for both workspace and weights before
+    # optional upgrades. The same package must return to the normal
+    # profile when its exact base peak fits again.
+    base, single = json.loads((root/"small/package/muxrt_model.json").read_text())["targets"]["cuda"]
+    assert (base["profile"], single["profile"]) == ("resident", "single-copy")
+    low = single["resident_mib"]["$device"]
+    assert low < 1867
+    for budget, profile, resident in [(low+16, "single-copy", low), (1882, "single-copy", low),
+                                       (1883, "resident", 1867)]:
+        path.write_text(json.dumps(dict(models=rows[1:], memory_limits_mib={domain: budget})))
+        selected, = json.loads(subprocess.check_output([binary, "resolve", path]))["plans"]
+        assert selected["profile"] == profile
+        answers = run(binary, path, {small.name: (None, resident, 16)}, [small.name])
+        if budget == low+16:
+            baseline = answers
+        assert answers == baseline
+    path.write_text(json.dumps(dict(models=rows[1:], memory_limits_mib={domain: low+15})))
+    failed = subprocess.run([binary, "resolve", path], text=True, capture_output=True)
+    assert failed.returncode and f"requires {low+16} MiB" in failed.stderr, failed
+
+    # Each resident plan fits alone. The two together need the smaller
+    # profile even with every optional cache disabled.
+    for models in (rows, rows[::-1]):
+        limit = 8584 + low + 16
+        path.write_text(json.dumps(dict(models=models, memory_limits_mib={domain: limit})))
+        expected = {large.name: (None, 8568, 16), small.name: (None, low, 16)}
+        answers = run(binary, path, expected, [small.name, large.name, small.name])
+        assert answers[0] == answers[2] == baseline[0]
+
     # A one-MiB shortfall must keep the base or last affordable row
     # cache. Compare partial caches with the full-cache reduction order.
     cached = None

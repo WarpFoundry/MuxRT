@@ -71,7 +71,7 @@ def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None):
                       version=subprocess.check_output([binary, "--version"], text=True).strip(),
                       layout=plan["options"].get("muxrt_resident_layout"),
                       sessions=plan["max_sessions"],
-                      context=json.loads((target / "package/muxrt_model.json").read_text())["targets"]["cuda"]["context"])
+                      context=plan["context"])
         cmd = [binary, "run", path]
     else:
         cmd = [sys.executable, Path(__file__).with_name("client_vllm.py"), model]

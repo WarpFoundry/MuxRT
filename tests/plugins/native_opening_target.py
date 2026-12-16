@@ -78,7 +78,9 @@ def run(binary, model, target, root, base_only=False, pct=None):
         # Strip optional offers from this test package only.
         manifest = pkg/"package/muxrt_model.json"
         data = json.loads(manifest.read_text())
-        data["targets"]["cuda"]["worker_options"].pop("muxrt_resident_layouts")
+        targets = data["targets"]["cuda"]
+        for profile in targets if isinstance(targets, list) else [targets]:
+            profile["worker_options"].pop("muxrt_resident_layouts", None)
         manifest.write_text(json.dumps(data))
     deploy = pkg/"deploy.json"
     plan, = json.loads(subprocess.check_output([binary, "resolve", deploy]))["plans"]

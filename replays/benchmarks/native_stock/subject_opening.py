@@ -58,7 +58,7 @@ def capture(model, binary, groups):
         report = dict(identity(model), schedule=schedule_digest(groups), engine="muxrt",
                       worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                       layout=plan["options"]["muxrt_resident_layout"], sessions=plan["max_sessions"],
-                      context=json.loads((target/"package/muxrt_model.json").read_text())["targets"]["cuda"]["context"],
+                      context=plan["context"],
                       limits=LIMITS, trials=[])
         report.update(reduction_receipt(target, plan))
         path = target/"control.json"

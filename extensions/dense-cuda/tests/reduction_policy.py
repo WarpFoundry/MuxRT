@@ -12,7 +12,7 @@ def verify(plugin, bf16, fp4, small, folder):
     descriptor = json.loads(installed.read_text())
     assert descriptor["bf16_reduction"] == "auto"
 
-    def inspect(model, policy, error=None, env=None, context=None, sessions=None, **extra):
+    def inspect(model, policy, error=None, env=None, context=None, sessions=None, description=False, **extra):
         profile = installed
         if policy != "auto" or context is not None or sessions is not None or extra:
             profile = folder/"plugin.json"
@@ -32,7 +32,8 @@ def verify(plugin, bf16, fp4, small, folder):
             assert result.returncode and error in result.stderr, result
             return
         result.check_returncode()
-        return json.loads(result.stdout)["target"]
+        data = json.loads(result.stdout)
+        return data if description else data["target"]
 
     for model in (bf16, fp4, small):
         original = inspect(model, "auto")
@@ -103,6 +104,11 @@ def verify(plugin, bf16, fp4, small, folder):
         inspect(model, "auto", "single-copy projections require", bf16_single_copy=True)
     inspect(small, "auto", "single-copy projections require", bf16_single_copy=True, bf16_pair_layers=1)
     inspect(small, None, "single-copy projections require", bf16_single_copy=True)
+    assert compact.pop("profile") == "resident"
+    auto = inspect(small, "auto", description=True)
+    assert auto["alternative_targets"] == [dict(single, profile="single-copy", requires=["sm_120"])]
+    assert "alternative_targets" not in inspect(small, "auto", description=True, bf16_single_copy=False)
+    assert "alternative_targets" not in inspect(small, "auto", description=True, bf16_pair_layers=14)
     assert compact["chunk"] == 1024
     choices = compact["worker_options"]["muxrt_resident_layouts"]
     assert len(choices) == 15

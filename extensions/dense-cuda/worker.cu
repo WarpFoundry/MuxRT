@@ -74,9 +74,29 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     return result;
 }
 
+static bool automatic_storage(const Json& plugin) {
+    return !plugin.contains("bf16_single_copy") && !plugin.contains("bf16_pair_layers") &&
+           !plugin.contains("bf16_gate_cache_layers");
+}
+
 static Json inspect(const fs::path& root,const Json& plugin) {
     Checkpoint cp(root,plugin);
     auto result=cp.describe(muxrt::CudaFixedPool::resident_mib);
+    // Keep the usual cache ladder on the resident profile. The smaller
+    // profile competes at placement time, before optional cache grants.
+    if (automatic_storage(plugin) && cp.shape.full_reduction && cp.shape.row_cache()) {
+        auto compact=plugin;
+        compact["bf16_single_copy"]=true;
+        Checkpoint single(root,compact);
+        auto alternative=single.describe(muxrt::CudaFixedPool::resident_mib).at("target");
+        auto& target=result["target"];
+        if (alternative.at("resident_mib").at("$device")<target.at("resident_mib").at("$device")) {
+            target["profile"]="resident";
+            alternative["profile"]="single-copy";
+            alternative["requires"]={"sm_120"};
+            result["alternative_targets"].push_back(std::move(alternative));
+        }
+    }
     for (auto layout:layouts(cp.shape,plugin)) {
         auto& target=result["target"];
         auto base=target.at("resident_mib").at("$device").get<uint64_t>();
@@ -140,8 +160,10 @@ int main(int argc, char** argv) try {
     muxrt::CudaFixedPool pool;
     return muxrt::serve_model([&](const fs::path& root, const Json& plan) {
         auto plugin=read_json(root/"plugin.json");
-        Checkpoint cp(root,plugin);
         const auto& options=plan.at("options");
+        if (automatic_storage(plugin) && plan.value("profile","")=="single-copy")
+            plugin["bf16_single_copy"]=true;
+        Checkpoint cp(root,plugin);
         require(cp.shape.full_reduction==options.contains("bf16_reduction") &&
                 (!cp.shape.full_reduction || options.at("bf16_reduction")=="full"),
                 "BF16 reduction policy differs from package");

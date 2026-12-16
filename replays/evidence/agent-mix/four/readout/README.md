@@ -57,3 +57,78 @@ nvcc -O3 -std=c++17 -arch=sm_120 -Isrc/plugins/devices/cuda/native/include \
 "$TMP/four_readout" "$BF/model-00001-of-00003.safetensors" 20008
 PYTHONPATH="$PWD/$T" python "$T/check_four_readout.py" "$BF" "$FP"
 ```
+
+## Four-input dispatch across hidden sizes
+
+Worker ec9dedcc added the 1024-channel path and moved the four-input
+choice into the readout operator. Both other widths already used the
+paired kernel. On RTX 5060 Ti the updated CUDA fixture compared every
+score bit on the three original BF16 embedding tables with four
+synthetic inputs. All matched. Median times below use microseconds per
+launch in two processes. Each pair compares one vocabulary row per warp
+against two. No extra resident weight cache is required for this change.
+
+| Hidden | Vocabulary | Single row | Paired rows |
+|---:|---:|---:|---:|
+| 1024 | 151936 | 648.80 / 655.53 | 569.22 / 569.10 |
+| 2048 | 49152 | 493.84 / 493.82 | 480.43 / 480.52 |
+| 2560 | 151936 | 1554.67 / 1546.52 | 1405.46 / 1405.27 |
+
+Build the updated fixture with the command above. The offsets here
+are specific to these local safetensors files. Use the beginning of
+the BF16 embedding tensor for other shards.
+
+```sh
+"$TMP/four_readout" "$Q06/model.safetensors" 35560 1024 151936
+"$TMP/four_readout" "$SM/model.safetensors" 25184 2048 49152
+"$TMP/four_readout" "$BF/model-00001-of-00003.safetensors" 20008
+```
+
+### Qwen3-0.6B service comparison
+
+Each service used the same CLI, stock plugin settings, row-cache-28,
+seed 408024, four requests per burst, 16 measured bursts and 64 greedy
+outputs per request. The new worker retained all 4096 token IDs in
+each comparison. Decode throughput rose 3.72% and 1.04%. The input
+throughput changes had opposite signs. This is a small sample.
+
+| Worker order | Input tok/s | Subsequent tok/s | All output tok/s |
+|---|---:|---:|---:|
+| Previous | 39150.76 | 994.27 | 881.27 |
+| Updated | 39341.56 | 1031.24 | 910.31 |
+| Updated | 38967.92 | 1017.79 | 898.86 |
+| Previous | 39102.31 | 1007.27 | 891.17 |
+
+For each worker, run the following command with a separate output path.
+
+```sh
+python "$T/client_burst.py" "$Q06" "$OUT" --binary "$CLI" --stream --seed 408024
+```
+
+### Matched BF16 services on Qwen3-0.6B
+
+The separate [archived comparison](small) ran fresh vLLM 0.35.0
+and updated MuxRT processes on the same RTX 5060 Ti in both orders.
+Both loaded identical unpruned BF16 weights and used BF16 KV, full
+reductions, four 1024-token slots, no prefix reuse or speculation,
+and the same 64 prompts and 64 greedy outputs per prompt. MuxRT used
+row-cache-28, an extra 636 MiB over its base. The matching KV budget
+does not establish equal total memory use. Both engines solved the
+same 24 questions (17 short and 7 lookups) in each order. Seed 408024
+is a development regression and gives no independent quality estimate.
+
+| Order | Engine | First window input tok/s | Subsequent tok/s | Mean TTFT ms |
+|---|---|---:|---:|---:|
+| 1 | vLLM | 32636.99 | 937.68 | 38.40 |
+| 1 | MuxRT | 39178.75 | 1024.06 | 27.19 |
+| 2 | MuxRT | 39142.98 | 1013.63 | 27.24 |
+| 2 | vLLM | 33680.27 | 938.18 | 36.84 |
+
+The client ends the first window when all four requests have a first
+token. It excludes 16 and 18 early vLLM decode tokens respectively
+from subsequent throughput. MuxRT had no early decode tokens. These
+are whole-service comparisons, including scheduling and delivery.
+
+```sh
+python "$T/check_client_burst.py" replays/evidence/agent-mix/four/readout/small "$Q06" bf16 --stream --seed 408024
+```

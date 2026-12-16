@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Four-input BF16 vocabulary projection
+
+The [1024-channel CUDA update](../replays/evidence/agent-mix/four/readout/README.md#four-input-dispatch-across-hidden-sizes)
+raised Qwen3-0.6B decode throughput by 1.04–3.72% versus the previous
+worker and preserved the 4096 generated IDs. The separate matched
+vLLM comparison measured 16.22–20.04% higher first-window throughput
+and 8.04–9.21% higher subsequent throughput. Both solved the same 24
+of 64 regression prompts. No general accuracy claim follows.
+
 ## Optional Qwen3-4B BF16 CUDA profile
 
 The [installed package replay](../replays/evidence/agent-mix/bf16-matrix/unseen-subjects/README.md#installed-bf16-profile)

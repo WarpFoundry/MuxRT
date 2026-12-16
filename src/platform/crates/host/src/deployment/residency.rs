@@ -130,22 +130,26 @@ fn saving(report: Option<&timings::Report>, selected: Option<&str>, next: &Layou
     before.total_us.checked_sub(after.total_us)
 }
 
-// Solve the round as a 0/1 knapsack. Keep only nondominated costs
-// actually reachable in MiB, independent of the reported pool size.
-fn best_steps(steps: &[(usize, u64, u64)], budget: u64) -> Vec<usize> {
+// One group per plan. Extend only states from the previous plan so no
+// combination can buy two mutually exclusive layouts for one instance.
+// Keep only nondominated reachable costs, independent of pool capacity.
+fn best_layouts<T: Copy>(groups: &[Vec<(T, u64, u64)>], budget: u64) -> Vec<T> {
     use std::collections::BTreeMap;
     let mut states = BTreeMap::from([(0, (0u128, Vec::new()))]);
-    for &(index, cost, saving) in steps {
+    for group in groups {
         let mut next = states.clone();
-        for (used, (value, mut chosen)) in states {
-            if cost > budget - used {
-                continue;
-            }
-            let total = value + u128::from(saving);
-            let entry = next.entry(used + cost).or_default();
-            if total > entry.0 {
-                chosen.push(index);
-                *entry = (total, chosen);
+        for (&used, (value, chosen)) in &states {
+            for &(id, cost, saving) in group {
+                if cost > budget - used {
+                    continue;
+                }
+                let total = value + u128::from(saving);
+                let entry = next.entry(used + cost).or_default();
+                if total > entry.0 {
+                    let mut path = chosen.clone();
+                    path.push(id);
+                    *entry = (total, path);
+                }
             }
         }
         let mut best = 0;
@@ -160,9 +164,49 @@ fn best_steps(steps: &[(usize, u64, u64)], budget: u64) -> Vec<usize> {
     chosen
 }
 
-// One step per instance per round. Only compare timings when every
-// affordable contender has measurements for both ends of its step.
+fn best_steps(steps: &[(usize, u64, u64)], budget: u64) -> Vec<usize> {
+    let groups: Vec<_> = steps.iter().map(|&step| vec![step]).collect();
+    best_layouts(&groups, budget)
+}
+
+// Compare every affordable layout against its own base. A timing report
+// can be a prefix when calibration ran with less memory than is free now.
+fn measured_layouts(candidates: &[Candidate], budget: u64) -> Option<Vec<(usize, usize)>> {
+    let mut groups = Vec::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        let mut group = Vec::new();
+        for (tier, layout) in candidate.choices.iter().enumerate() {
+            if layout.extra_mib > budget {
+                break;
+            }
+            let saved = saving(candidate.report.as_ref(), None, layout)?;
+            group.push(((index, tier), layout.extra_mib, saved));
+        }
+        if !group.is_empty() {
+            groups.push(group);
+        }
+    }
+    // Report::upgrade retained only strict improvements over cheaper tiers.
+    // With no contention we can take the last affordable tier of each plan.
+    let demand: u128 = groups.iter().map(|g| u128::from(g.last().unwrap().1)).sum();
+    if demand <= u128::from(budget) {
+        return Some(groups.iter().map(|g| g.last().unwrap().0).collect());
+    }
+    Some(best_layouts(&groups, budget))
+}
+
 fn allocate(candidates: &mut [Candidate], left: &mut u64) {
+    if let Some(chosen) = measured_layouts(candidates, *left) {
+        for (index, tier) in chosen {
+            let candidate = &mut candidates[index];
+            let choice = &candidate.choices[tier];
+            candidate.selected = Some(choice.id.clone());
+            candidate.current = choice.extra_mib;
+            *left -= choice.extra_mib;
+        }
+        return;
+    }
+    // Partial or absent calibration preserves the round-based fallback.
     loop {
         let mut round = Vec::new();
         for (index, candidate) in candidates.iter().enumerate() {
@@ -403,6 +447,8 @@ mod tests {
         // Missing measurements preserve declaration order.
         assert_eq!(pick(20), vec![json!("small"), json!(null)]);
         calibrate(&second, 90, 50);
+        // Both first tiers fit, but the second plan alone saves 50 us vs 30 us.
+        assert_eq!(pick(40), vec![json!(null), json!("full")]);
         assert_eq!(pick(20), vec![json!("small"), json!(null)]);
         // The more efficient step saves less total time when only one fits.
         calibrate(&second, 85, 79);
@@ -433,6 +479,37 @@ mod tests {
             best_steps(&[(0, 1, u64::MAX), (1, 1, 1)], u64::MAX),
             vec![0, 1]
         );
+    }
+
+    #[test]
+    fn compare_exclusive_tiers_to_all_combinations() {
+        let groups = vec![
+            vec![(0, 2, 4), (0, 6, 15)],
+            vec![(1, 3, 6), (1, 5, 11), (1, 8, 17)],
+            vec![(2, 1, 3), (2, 4, 9)],
+        ];
+        let tagged: Vec<Vec<_>> = groups
+            .iter()
+            .map(|group| group.iter().map(|&step| (step, step.1, step.2)).collect())
+            .collect();
+        let mut combinations = vec![(0, 0)];
+        for group in &groups {
+            let previous = combinations.clone();
+            for &(_, cost, saving) in group {
+                combinations.extend(previous.iter().map(|(c, s)| (c + cost, s + saving)));
+            }
+        }
+        for budget in 0..=18 {
+            let chosen = best_layouts(&tagged, budget);
+            assert!(chosen.windows(2).all(|pair| pair[0].0 < pair[1].0));
+            let cost: u64 = chosen.iter().map(|step| step.1).sum();
+            let saving: u64 = chosen.iter().map(|step| step.2).sum();
+            let best = combinations
+                .iter()
+                .filter(|(c, _)| *c <= budget)
+                .max_by_key(|&&(c, s)| (s, std::cmp::Reverse(c)));
+            assert_eq!(best, Some(&(cost, saving)));
+        }
     }
 
     #[test]

@@ -16,13 +16,14 @@ with one compute queue and a declared pool domain. It takes the lower of
 physical availability after system reserve and outstanding unbacked
 grants, and logical capacity after existing grants. It deducts the fixed
 peaks of all deployed plans, including those without prewarm, then
-offers each plan one affordable upgrade per round. Within a memory pool,
-when every affordable step has calibration data, the host chooses
-the combination with the largest sum of median batch time savings
-that fits the remaining budget. The comparison uses
-the currently selected layout as the starting point for each step.
-Equal savings favor the cheaper combination, then the first encountered.
-Rounds with missing measurements follow declaration order.
+compares all affordable layouts in each pool when calibration covers them.
+It chooses at most one layout per plan to maximize the sum of measured
+time savings relative to the base plans. A more expensive tier can win
+even when that leaves another plan at its base. Equal savings favor
+lower total cost, then the first combination encountered.
+If any affordable tier lacks measurements, the host offers each plan
+one upgrade per round. Fully measured rounds maximize savings from
+current layouts, while incomplete rounds follow declaration order.
 The host uses the weighted sum of median completion times for each
 [calibrated workload](first-chat.md#optional-layout-calibration).
 Each declared batch count applies over the same time window across

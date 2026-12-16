@@ -5,6 +5,32 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Optional compact BF16 vocabulary
+
+For a tied, full-window BF16 checkpoint with full reductions, a package
+author can set `"bf16_compact_vocab": true` in the plugin descriptor
+before import. This option is off by default. It applies to the shared
+embedding and language model head. It does not change projection cache
+depths directly. A smaller resident footprint can let the host select a
+larger cache under the same budget.
+
+The loader groups consecutive BF16 words into tiles of 256. For each
+tile it rounds the minimum signless pattern down to a multiple of 256.
+If all signless patterns fit in an 11-bit offset from that base, the
+tile stores those offsets and the original signs in 384 bytes. Otherwise
+the tile keeps all 512 bytes in the existing transposed order. Each tile
+uses a four-byte descriptor with an offset in units of 128 bytes and a
+base or raw marker. Embedding lookup and logits consume the same table
+and reconstruct BF16 bits before arithmetic.
+
+Inspection scans the embedding once to account for the exact device
+payload and descriptors. Upload packs in bounded host chunks without an
+uncompressed device copy. The worker checks `bf16_vocab_bytes` against
+the package before loading. The option requires a source table of at
+most 2 GiB, and fails import if encoding plus descriptors would not
+save space. Extra file reads, host packing and GPU address lookups can
+increase startup time and request latency. Reimport after changing it.
+
 ## Optional BF16 projection tuning
 
 Set `MUXRT_CUTLASS_ROOT` to a local CUTLASS source directory containing

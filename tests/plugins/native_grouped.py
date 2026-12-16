@@ -28,6 +28,10 @@ def verify_resume(root):
     load = dict(op="load", plan=dict(plan, options=wrong))
     reply = subprocess.check_output([root/"worker"], input=json.dumps(load)+"\n", text=True)
     assert json.loads(reply)["error"] == "BF16 reduction policy differs from package"
+    if "bf16_vocab_bytes" in plan.get("worker_options", {}):
+        reply = subprocess.check_output([root/"worker"], input=json.dumps(dict(op="load", plan=plan))+"\n", text=True)
+        assert json.loads(reply)["error"] == "BF16 vocabulary layout differs from package"
+        plan["options"]["bf16_vocab_bytes"] = plan["worker_options"]["bf16_vocab_bytes"]
     if "bf16_post_norm" in plan.get("worker_options", {}):
         stale = dict(op="load", plan=plan)
         reply = subprocess.check_output([root/"worker"], input=json.dumps(stale)+"\n", text=True)

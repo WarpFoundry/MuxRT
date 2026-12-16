@@ -134,7 +134,8 @@ public:
         auto buffer = [&](size_t n) {
             return static_cast<float*>(pool.take(n*sizeof(float), "decoder buffer"));
         };
-        auto* table = load("model.embed_tokens");
+        auto* table = s.compact_bytes ? static_cast<Weight*>(pool.take(s.compact_bytes,"compact vocabulary"))
+                                      : load("model.embed_tokens");
         auto* vocabulary = s.tied ? table : load("lm_head");
         embedding = table;
         head = vocabulary;
@@ -224,7 +225,9 @@ public:
 #endif
         if (s.readout_bytes()) {
             readout_masks=static_cast<unsigned*>(pool.take(s.readout_bytes(),"vocabulary masks"));
-            readout::encode<<<(s.vocab+3)/4,dim3(32,4)>>>(vocabulary,readout_masks,s.hidden,s.vocab);
+            if (s.compact_bytes) {
+                upload_vocab(cp.get("model.embed_tokens"),vocabulary,readout_masks,s.compact_bytes);
+            } else readout::encode<<<(s.vocab+3)/4,dim3(32,4)>>>(vocabulary,readout_masks,s.hidden,s.vocab);
             check(cudaGetLastError());
             check(cudaStreamSynchronize(cudaStreamPerThread));
         }
@@ -394,22 +397,21 @@ public:
                 for (unsigned i=0;i<width;++i)
                     final<<<1,256>>>(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.eps,1);
             } else final<<<width,256>>>(x,final_norm,normalized,s.eps,width);
-            if (width==4)
-                readout::four_logits(head,readout_masks,normalized,scores,s.hidden,s.vocab);
-            else
-                readout::logits<true,3><<<(s.vocab+3)/4,dim3(32,4)>>>(
-                    head,readout_masks,normalized,scores,s.hidden,s.vocab);
         } else {
             final<<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps,1);
         }
-        if (width==2) {
+        if (width==2)
             final<<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized+s.hidden,s.eps,1);
-            readout::logits<true,2><<<(s.vocab+3)/4,dim3(32,4)>>>(
-                head,readout_masks,normalized,scores,s.hidden,s.vocab);
-        } else if (width==1) {
-            readout::logits<true><<<(s.vocab+3)/4,dim3(32,4)>>>(
-                head,readout_masks,normalized,scores,s.hidden,s.vocab);
-        }
+        auto compute=[&](auto compact) {
+            constexpr bool mode=decltype(compact)::value;
+            if (width==4)
+                return readout::four_logits<mode>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+            auto launch=width==3 ? readout::logits<true,3,mode> :
+                        width==2 ? readout::logits<true,2,mode> : readout::logits<true,1,mode>;
+            launch<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+        };
+        if (s.compact_bytes) compute(std::true_type{});
+        else compute(std::false_type{});
         if (!pick) return;
         check(cudaMemsetAsync(winner,0,width*sizeof(Choice)));
         argmax<<<dim3(128,width),256>>>(scores,s.vocab,winner);
@@ -486,7 +488,9 @@ public:
         std::vector<std::vector<float>> logits(rows.size());
         try {
             auto initialize = [&] {
-                if (readout_masks && s.tied)
+                if (s.compact_bytes)
+                    readout::lookup<true><<<n,256>>>(embedding,readout_masks,tokens,x,s.hidden);
+                else if (readout_masks && s.tied)
                     readout::lookup<<<n,256>>>(embedding,readout_masks,tokens,x,s.hidden);
                 else embed<<<n,256>>>(embedding,tokens,x,s.hidden);
                 condition(x,positions,n);

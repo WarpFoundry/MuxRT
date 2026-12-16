@@ -38,7 +38,7 @@ __global__ void encode(Weight* table, unsigned* masks, unsigned hidden, unsigned
 
 struct Values { float v[8]; };
 
-__device__ inline Values unpack(const Weight* slot,unsigned lane,bool raw) {
+__device__ inline Values unpack(const Weight* slot,unsigned lane,bool raw,unsigned base=0x3600) {
     Values values;
     if (raw) {
         Weight a[8];
@@ -53,32 +53,42 @@ __device__ inline Values unpack(const Weight* slot,unsigned lane,bool raw) {
         for (unsigned i=0;i<8;++i) {
             const unsigned low=(lo[i/4]>>(8*(i%4)))&255;
             const unsigned nibble=hi>>(4*i);
-            const unsigned bits=low+((nibble&7)<<8)+((nibble&8)<<12)+0x3600;
+            const unsigned bits=low+((nibble&7)<<8)+((nibble&8)<<12)+base;
             values.v[i]=__uint_as_float(bits<<16);
         }
     }
     return values;
 }
 
+template<bool Compact>
+__device__ inline Values tile(Matrix table,const unsigned* masks,unsigned row,unsigned hidden,
+                              unsigned c,unsigned lane) {
+    const size_t index=size_t(row)*hidden+c;
+    if constexpr(Compact) {
+        const unsigned desc=masks[index/256];
+        const unsigned base=desc>>24;
+        return unpack(table+size_t(desc&0xffffff)*64,lane,base==255,base<<8);
+    } else return unpack(table+index,lane,(masks[row]>>(c/256))&1);
+}
+
+template<bool Compact=false>
 __global__ void lookup(Matrix table,const unsigned* masks,const int* tokens,float* x,unsigned hidden) {
     const unsigned row=tokens[blockIdx.x], lane=threadIdx.x%32;
-    const unsigned mask=masks[row];
     for (unsigned c=threadIdx.x/32*256;c<hidden;c+=blockDim.x/32*256) {
-        auto weights=unpack(table+size_t(row)*hidden+c,lane,(mask>>(c/256))&1);
+        auto weights=tile<Compact>(table,masks,row,hidden,c,lane);
         for (unsigned j=0;j<8;++j) x[blockIdx.x*hidden+c+j*32+lane]=weights.v[j];
     }
 }
 
-template<bool Round=false,unsigned Inputs=1>
+template<bool Round=false,unsigned Inputs=1,bool Compact=false>
 __global__ void logits(Matrix table,const unsigned* masks,const float* x,float* y,
                        unsigned hidden,unsigned rows) {
     const unsigned row=blockIdx.x*blockDim.y+threadIdx.y, lane=threadIdx.x;
     if (row>=rows) return;
-    const unsigned mask=masks[row];
     float sum[Inputs]={};
     #pragma unroll 2
     for (unsigned c=0;c<hidden;c+=256) {
-        auto weights=unpack(table+size_t(row)*hidden+c,lane,(mask>>(c/256))&1);
+        auto weights=tile<Compact>(table,masks,row,hidden,c,lane);
         #pragma unroll
         for (unsigned i=0;i<Inputs;++i)
             for (unsigned j=0;j<8;++j) sum[i]+=weights.v[j]*x[i*hidden+c+j*32+lane];
@@ -92,13 +102,12 @@ __global__ void logits(Matrix table,const unsigned* masks,const float* x,float* 
 
 // Reuse each load of the four normalized vectors across two vocabulary
 // rows. All lanes retain the original per-logit multiply and fold order.
-template<unsigned Hidden>
+template<unsigned Hidden,bool Compact=false>
 __global__ void paired_logits(Matrix table,const unsigned* masks,const float* x,float* y,unsigned rows) {
     static_assert(Hidden%256==0 && Hidden<=8192);
     const unsigned row=(blockIdx.x*blockDim.y+threadIdx.y)*2,lane=threadIdx.x;
     if (row>=rows) return;
     const unsigned other=min(row+1,rows-1);
-    unsigned mask[2]={masks[row],masks[other]};
     float sum[2][4]={};
     #pragma unroll 1
     for (unsigned c=0;c<Hidden;c+=256) {
@@ -108,7 +117,7 @@ __global__ void paired_logits(Matrix table,const unsigned* masks,const float* x,
             for (unsigned j=0;j<8;++j) inputs[i][j]=x[i*Hidden+c+j*32+lane];
         #pragma unroll
         for (unsigned r=0;r<2;++r) {
-            auto weights=unpack(table+size_t(r ? other : row)*Hidden+c,lane,(mask[r]>>(c/256))&1);
+            auto weights=tile<Compact>(table,masks,r ? other : row,Hidden,c,lane);
             #pragma unroll
             for (unsigned i=0;i<4;++i)
                 for (unsigned j=0;j<8;++j) sum[r][i]+=weights.v[j]*inputs[i][j];
@@ -121,12 +130,13 @@ __global__ void paired_logits(Matrix table,const unsigned* masks,const float* x,
     }
 }
 
+template<bool Compact=false>
 inline void four_logits(Matrix table,const unsigned* masks,const float* x,float* y,
                         unsigned hidden,unsigned rows) {
-    auto paired=hidden==1024 ? paired_logits<1024> :
-                hidden==2048 ? paired_logits<2048> :
-                hidden==2560 ? paired_logits<2560> : nullptr;
+    auto paired=hidden==1024 ? paired_logits<1024,Compact> :
+                hidden==2048 ? paired_logits<2048,Compact> :
+                hidden==2560 ? paired_logits<2560,Compact> : nullptr;
     if (paired) paired<<<(rows+7)/8,dim3(32,4)>>>(table,masks,x,y,rows);
-    else logits<true,4><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,y,hidden,rows);
+    else logits<true,4,Compact><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,y,hidden,rows);
 }
 } // namespace dense::readout

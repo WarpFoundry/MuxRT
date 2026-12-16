@@ -8,6 +8,17 @@
 #include <tuple>
 
 namespace dense {
+template<class T>
+void upload_vocab(const T& tensor,Weight* table,unsigned* descriptors,size_t capacity) {
+    const auto total=compact_vocab::visit(tensor,[&](size_t first,size_t count,const uint32_t* index,
+                                                  size_t start,size_t bytes,const uint32_t* words) {
+        require(start+bytes<=capacity,"vocabulary grew during upload");
+        check(cudaMemcpy(table+start/2,words,bytes,cudaMemcpyHostToDevice));
+        check(cudaMemcpy(descriptors+first,index,count*sizeof(unsigned),cudaMemcpyHostToDevice));
+    });
+    require(total==capacity,"vocabulary changed during upload");
+}
+
 // Reserve all device destinations on the owner thread. At load time only,
 // distribute disjoint tensor ranges in file order across bounded readers.
 class Uploads {

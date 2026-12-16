@@ -1,4 +1,28 @@
 # 需求、实现与提交对照
+## Lossless compact BF16 vocabulary
+
+The [compact table](../extensions/dense-cuda/README.md#optional-compact-bf16-vocabulary)
+is opt-in. On RTX 5060 Ti, each pair ran the same CUTLASS-enabled
+worker with the original descriptor first and compact vocabulary second.
+We used the [32-task isolated schedule](../replays/evidence/agent-mix/bf16-matrix/isolated/README.md)
+with four slots and seed 93624173. The small models used a 10000 MiB
+limit and Qwen3-4B used 15000 MiB. The projection cache selection
+was unchanged within each pair. Values below are original / compact.
+Peaks use 20 ms process-group sampling. Rates are client tokens/s.
+
+| Model | Peak MiB | Isolated input | Stream decode |
+|---|---:|---:|---:|
+| Qwen3-0.6B | 2542 / 2478 | 26939 / 25602 | 1135.5 / 1142.3 |
+| SmolLM2-1.7B-Instruct | 6766 / 6734 | 9325 / 9328 | 517.8 / 521.3 |
+| Qwen3-4B | 13966 / 13774 | 5213 / 5201 | 237.6 / 238.6 |
+
+All 6144 streamed output IDs matched. The CUDA readout test checked
+embedding and logits at widths one through four. Tests also covered
+inspection, stale plan rejection and grouped resume. The Omni worker
+compiled. This one-order memory check shows a lower Qwen3-0.6B input
+rate and does not establish a decode gain. It excludes startup cost.
+The additional projection layouts still keep their original matrices.
+
 ## Partial BF16 row caches on SM120
 
 The [row-cache policy](../extensions/dense-cuda/README.md#partial-bf16-row-caches)

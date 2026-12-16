@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <vector>
 #include "../readout.cuh"
+#include "../compact_vocab.hpp"
 
 using namespace dense;
 
@@ -15,6 +16,8 @@ void verify(unsigned hidden) {
     constexpr unsigned rows=37;
     const unsigned n=rows*hidden;
     auto table=managed<Weight>(n);
+    auto descriptors=managed<unsigned>(n/256);
+    auto compact=managed<Weight>(n);
     auto ids=managed<int>(rows);
     auto masks=managed<unsigned>(rows);
     auto x=managed<float>(4*hidden);
@@ -35,6 +38,18 @@ void verify(unsigned hidden) {
             }
             memcpy(table+i,&bits,2);
         }
+        unsigned offset=0;
+        for (unsigned i=0;i<n;i+=256) {
+            uint16_t tile[256];
+            memcpy(tile,table+i,sizeof(tile));
+            const auto base=compact_vocab::base(tile);
+            descriptors[i/256]=(base<<24)|offset;
+            uint32_t words[128];
+            compact_vocab::pack(tile,base,words);
+            const unsigned size=base==255 ? 4 : 3;
+            memcpy(compact+offset*64,words,size*128);
+            offset+=size;
+        }
         pack<<<n/256,256>>>(table);
         embed<<<rows,256>>>(table,ids,expected,hidden);
         if (mode!=2) linear(table,x,expected+n,hidden,rows,1);
@@ -51,6 +66,9 @@ void verify(unsigned hidden) {
         if (memcmp(expected,actual,n*sizeof(float))) throw std::runtime_error("embedding");
         if (mode!=2 && memcmp(expected+n,actual+n,rows*sizeof(float)))
             throw std::runtime_error("logits");
+        readout::lookup<true><<<rows,256>>>(compact,descriptors,ids,actual,hidden);
+        check(cudaDeviceSynchronize());
+        if (memcmp(expected,actual,n*sizeof(float))) throw std::runtime_error("compact embedding");
         if (mode!=2) {
             for (unsigned i=0;i<2;++i)
                 readout::logits<true><<<(rows+3)/4,dim3(32,4)>>>(
@@ -64,9 +82,28 @@ void verify(unsigned hidden) {
             check(cudaDeviceSynchronize());
             if (memcmp(expected+n,actual+n,4*rows*sizeof(float)))
                 throw std::runtime_error("four-way vocabulary rows");
+            readout::four_logits<true>(compact,descriptors,x,actual+n,hidden,rows);
+            check(cudaDeviceSynchronize());
+            if (memcmp(expected+n,actual+n,4*rows*sizeof(float)))
+                throw std::runtime_error("compact four-way logits");
+            readout::logits<true,1,true><<<(rows+3)/4,dim3(32,4)>>>(
+                compact,descriptors,x,actual+n,hidden,rows);
+            check(cudaDeviceSynchronize());
+            if (memcmp(expected+n,actual+n,rows*sizeof(float)))
+                throw std::runtime_error("compact single logits");
+            readout::logits<true,2,true><<<(rows+3)/4,dim3(32,4)>>>(
+                compact,descriptors,x,actual+n,hidden,rows);
+            check(cudaDeviceSynchronize());
+            if (memcmp(expected+n,actual+n,2*rows*sizeof(float)))
+                throw std::runtime_error("compact paired logits");
+            readout::logits<true,3,true><<<(rows+3)/4,dim3(32,4)>>>(
+                compact,descriptors,x,actual+n,hidden,rows);
+            check(cudaDeviceSynchronize());
+            if (memcmp(expected+n,actual+n,3*rows*sizeof(float)))
+                throw std::runtime_error("compact three-way logits");
         }
     }
-    for (void* p:std::vector<void*>{table,ids,masks,x,expected,actual}) check(cudaFree(p));
+    for (void* p:std::vector<void*>{table,descriptors,compact,ids,masks,x,expected,actual}) check(cudaFree(p));
 }
 
 int main() {

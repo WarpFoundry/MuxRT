@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 #include <cmath>
+#include "compact_vocab.hpp"
 #ifdef MUXRT_DENSE_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
 #include <muxrt/bf16_pair.cuh>
@@ -87,6 +88,7 @@ inline bool nvfp4_pack(const Json& q) {
 struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
+    size_t compact_bytes=0;
     bool qk_norm, tied, fp4, w8, compressed;
     bool full_reduction=false, striped_post=false;
     const char* post_norm() const {
@@ -134,6 +136,7 @@ struct Shape {
     static constexpr size_t batch = size_t(chunk) * span_width;
     // The vocabulary readout can describe up to 32 groups per row.
     size_t readout_bytes() const {
+        if (compact_bytes) return size_t(vocab)*(hidden/256)*sizeof(unsigned);
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
     static constexpr unsigned max_opening=256;
@@ -462,6 +465,13 @@ public:
                         "inconsistent NVFP4 fused scales");
             }
         }
+        if (plugin.value("bf16_compact_vocab",false)) {
+            require(s.full_window() && s.full_reduction && s.tied && !s.fp4 && !s.w8 && s.readout_bytes(),
+                    "compact vocabulary requires tied full-reduction BF16");
+            const auto& table=get("model.embed_tokens");
+            shape.compact_bytes=compact_vocab::visit(table);
+            require(shape.compact_bytes+shape.readout_bytes()<table.bytes,"vocabulary does not compress");
+        }
         require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm)
                 + (7*s.layers - s.bf16_projections.size()) * (s.w8 + s.compressed + 3*s.fp4),
                 "unsupported extra tensors");
@@ -482,13 +492,15 @@ public:
         // Some tied checkpoints also serialize the output head. Decoder
         // aliases the embedding in that case and never allocates the copy.
         const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
-        const auto mib = capacity(weight_bytes - duplicate + kv + shape.workspace_bytes());
+        const auto saved=shape.compact_bytes ? get("model.embed_tokens").bytes-shape.compact_bytes : 0;
+        const auto mib = capacity(weight_bytes - duplicate - saved + kv + shape.workspace_bytes());
         Json description={{"files", files}, {"target", {
             {"max_sessions", shape.sessions}, {"context", shape.context}, {"chunk", shape.window()},
             {"step_batch", {{"generate", shape.sessions}}},
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
+        if (shape.compact_bytes) description["target"]["worker_options"]["bf16_vocab_bytes"]=shape.compact_bytes;
         if (auto norm=shape.post_norm()) description["target"]["worker_options"]["bf16_post_norm"]=norm;
         if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";
         if (shape.full_window()) {

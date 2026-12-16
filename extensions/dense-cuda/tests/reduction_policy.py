@@ -87,6 +87,12 @@ def verify(plugin, bf16, fp4, small, folder):
     compact = inspect(small, "auto")
     assert compact["worker_options"]["bf16_reduction"] == "full"
     assert compact == inspect(small, "full")
+    for model, original in ((small, compact), (bf16, standard)):
+        encoded = inspect(model, "auto", sessions=original["max_sessions"], bf16_compact_vocab=True)
+        assert encoded["worker_options"]["bf16_vocab_bytes"] > 0
+        assert encoded["resident_mib"]["$device"] < original["resident_mib"]["$device"]
+    inspect(small, None, "compact vocabulary requires", bf16_compact_vocab=True)
+    inspect(fp4, "auto", "compact vocabulary requires", bf16_compact_vocab=True)
     assert compact["chunk"] == 1024
     choices = compact["worker_options"]["muxrt_resident_layouts"]
     assert len(choices) == 15

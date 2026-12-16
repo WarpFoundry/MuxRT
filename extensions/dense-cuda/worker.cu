@@ -145,6 +145,8 @@ int main(int argc, char** argv) try {
         require(cp.shape.full_reduction==options.contains("bf16_reduction") &&
                 (!cp.shape.full_reduction || options.at("bf16_reduction")=="full"),
                 "BF16 reduction policy differs from package");
+        require(options.value("bf16_vocab_bytes",size_t(0))==cp.shape.compact_bytes,
+                "BF16 vocabulary layout differs from package");
         const auto norm=cp.shape.post_norm();
         require((norm!=nullptr)==options.contains("bf16_post_norm") &&
                 (!norm || options.at("bf16_post_norm")==norm),

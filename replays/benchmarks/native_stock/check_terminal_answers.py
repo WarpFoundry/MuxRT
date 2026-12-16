@@ -6,7 +6,7 @@ from pathlib import Path
 
 from tokenizers import Tokenizer
 
-from check_client_burst import measure_stream, read, verify
+from check_client_burst import check_budget, measure_stream, read, verify
 from staggered_panel import identity, schedule_digest
 from terminal_answers import questions
 
@@ -21,7 +21,7 @@ def answers(tokenizer, tasks, output):
     return correct
 
 
-def audit(root, model, profile, seed, development=False):
+def audit(root, model, profile, seed, development=False, budget_mib=None):
     cfg = json.loads((model/"config.json").read_text())
     if cfg.get("quantization_config") or cfg.get("torch_dtype", cfg.get("dtype")) != "bfloat16":
         raise ValueError("expected unquantized BF16 checkpoint")
@@ -30,6 +30,7 @@ def audit(root, model, profile, seed, development=False):
     tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(cases))
     results = {}
+    passed = True
     required = set()
     deployments = {}
     orders = ("ab",) if development else ("ab", "ba")
@@ -38,6 +39,7 @@ def audit(root, model, profile, seed, development=False):
         run = read(root, tag)
         engine = "vllm" if tag.endswith("vllm") else "muxrt"
         verify(run, expected, engine, "bf16", kv)
+        passed &= check_budget(run, budget_mib)
         trials = run.pop("trials")
         rates, _, output, _ = measure_stream(cases, trials)
         solved = answers(tokenizer, tasks, output)
@@ -53,7 +55,6 @@ def audit(root, model, profile, seed, development=False):
     old, new = deployments["previous"], deployments["muxrt"]
     if old["worker"] == new["worker"] or any(old[k] != new[k] for k in ("plugin", "layout", "version")):
         raise ValueError("expected distinct workers on the same deployment")
-    passed = True
     for order in orders:
         native, correct, output = results[order+"-muxrt"]
         stock, reference, control = results[order+"-vllm"]
@@ -74,4 +75,5 @@ if __name__ == "__main__":
     parser.add_argument("profile", type=Path)
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--development", action="store_true", help="single-order quality diagnosis only")
+    parser.add_argument("--budget-mib", type=int, help="check sampled peaks and native planning limit")
     raise SystemExit(0 if audit(**vars(parser.parse_args())) else 1)

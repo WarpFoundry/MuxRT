@@ -55,11 +55,11 @@ def prefixes(model, profile):
     return panel
 
 
-def run(model, profile, seed, output, binary):
+def run(model, profile, seed, output, binary, budget_mib=None):
     _, cases = questions(model, profile, seed)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(cases),
                   engine="muxrt" if binary else "vllm", trials=[])
-    with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report) as proc:
+    with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report, budget=budget_mib) as proc:
         for i, case in enumerate([cases[0]]+cases):
             rows = streamed(proc, model, case, i*4)
             if i:
@@ -74,4 +74,5 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--budget-mib", type=int, help="limit native planning and sample both services")
     run(**vars(parser.parse_args()))

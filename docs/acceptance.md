@@ -1484,6 +1484,46 @@ Qwen3-4B against inherited placement. All 224 timed outputs matched rc27.
 P99 token intervals increased on both models, so compact placement remains
 opt-in. The comparison does not establish a win over vLLM.
 
+## Two-core service placement
+
+On a Core Ultra 7 265K with one RTX 5060 Ti, Linux selected CPUs 0 and 3
+for both service and worker. The inherited mask included CPUs 0–19.
+The table reports Qwen3-0.6B streaming decode tokens/s with the same
+BF16 weights, full reductions, BF16 KV, four 1024-token slots, greedy
+generation and no prefix reuse, pruning or speculation.
+
+| Width × prompt tokens | MuxRT inherit | MuxRT pair | vLLM 0.35.0 inherit | vLLM CPUs 0,3 |
+|---|---:|---:|---:|---:|
+| 1 × 128 | 311.9 | 350.5 | 285.7 | 285.7 |
+| 1 × 512 | 300.1 | 340.6 | 274.4 | 273.8 |
+| 4 × 128 | 1111.0 | 1219.7 | 1008.5 | 1005.4 |
+| 4 × 512 | 976.8 | 1059.7 | 897.9 | 896.9 |
+| Pooled | 702.6 | 778.6 | 641.6 | 640.5 |
+
+Use `activity_trace.panel(model, 64)` in
+[the native replay suite](../replays/benchmarks/native_stock/activity_trace.py)
+and `client_burst.service(..., fixed_tokens=64)`. Warm up with
+`cases[::3]`, then stream all 12 bursts once per fresh process. Run
+inherit, pair, vLLM twice, pair, inherit, then two vLLM runs with the
+same two CPUs inherited at launch. Restore the client's full mask
+before warmup. Count tokens arriving strictly after the last row's
+first token and divide by summed remaining burst durations.
+
+All 60 MuxRT sequences matched between placements. Against vLLM on
+the same two CPUs, 60 first tokens and 37 complete sequences matched.
+The mean time until all rows started was 19.44 ms for pair and 23.03 ms
+for pinned vLLM. At 4 × 512 the input rate through that point improved
+only 9.5% (47.58 vs 52.10 ms). P99 token intervals at that shape rose
+from 4.49 ms with inherit to 5.65 ms with pair. Keep placement optional.
+This short service sample cannot establish isolated prefill throughput,
+accuracy parity or a peak memory bound.
+
+Repeating the native runs in inherit/pair/pair/inherit order on
+SmolLM2-1.7B-Instruct gave 313.9 versus 322.3 tokens/s pooled (+2.7%).
+All 60 sequences matched. The same 4 × 512 tail regression appeared
+(9.00 to 10.36 ms). No vLLM comparison was made for this second model
+in this experiment.
+
 ## CUDA attention launch planning
 
 The [rc27 device plan](../replays/evidence/agent-mix/cuda-policy/README.md)

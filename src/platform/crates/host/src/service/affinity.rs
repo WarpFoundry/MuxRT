@@ -23,21 +23,51 @@ mod linux {
             .max_by_key(|&cpu| (capacity(cpu), cpu == current))
     }
 
-    pub(super) fn compact() -> Result<Placement> {
-        let saved = sched_getaffinity(None).context("read service CPU affinity")?;
-        let cpu = choose(&saved, sched_getcpu(), |id| {
-            std::fs::read_to_string(format!(
-                "/sys/devices/system/cpu/cpu{id}/cpufreq/cpuinfo_max_freq"
-            ))
+    // Keep both scheduling and launch threads on one socket, with two
+    // physical cores available even on SMT machines.
+    fn partner(
+        allowed: &CpuSet,
+        first: usize,
+        capacity: impl Fn(usize) -> u64,
+        topology: impl Fn(usize) -> Option<(u64, u64)>,
+    ) -> Option<usize> {
+        let (package, core) = topology(first)?;
+        (0..CpuSet::MAX_CPU)
+            .filter(|&cpu| cpu != first && allowed.is_set(cpu))
+            .filter(|&cpu| topology(cpu).is_some_and(|(p, c)| p == package && c != core))
+            .max_by_key(|&cpu| capacity(cpu))
+    }
+
+    fn attribute(cpu: usize, field: &str) -> Option<u64> {
+        std::fs::read_to_string(format!("/sys/devices/system/cpu/cpu{cpu}/{field}"))
+            .ok()?
+            .trim()
+            .parse()
             .ok()
-            .and_then(|text| text.trim().parse().ok())
-            .unwrap_or(0)
-        })
-        .context("no allowed CPU for compact placement")?;
+    }
+
+    pub(super) fn place(pair: bool) -> Result<Option<Placement>> {
+        let saved = sched_getaffinity(None).context("read service CPU affinity")?;
+        let capacity = |cpu| attribute(cpu, "cpufreq/cpuinfo_max_freq").unwrap_or(0);
+        let cpu = choose(&saved, sched_getcpu(), capacity)
+            .context("no allowed CPU for service placement")?;
         let mut target = CpuSet::new();
         target.set(cpu);
-        sched_setaffinity(None, &target).context("set compact service CPU affinity")?;
-        Ok(Placement(saved))
+        if pair {
+            let topology = |id| {
+                Some((
+                    attribute(id, "topology/physical_package_id")?,
+                    attribute(id, "topology/core_id")?,
+                ))
+            };
+            let Some(other) = partner(&saved, cpu, capacity, topology) else {
+                // No verified pair. Avoid collapsing several CPUs onto one.
+                return Ok(None);
+            };
+            target.set(other);
+        }
+        sched_setaffinity(None, &target).context("set service CPU affinity")?;
+        Ok(Some(Placement(saved)))
     }
 
     #[cfg(test)]
@@ -59,19 +89,49 @@ mod linux {
         }
 
         #[test]
+        fn pair_excludes_siblings_other_sockets_and_unavailable_cpus() {
+            let mut allowed = CpuSet::new();
+            for cpu in [0, 1, 2, 3, 5, 6] {
+                allowed.set(cpu);
+            }
+            let topology = |id| {
+                [(0, 0), (0, 0), (1, 0), (0, 1), (0, 2), (0, 3)]
+                    .get(id)
+                    .copied()
+            };
+            let capacity = |id| [8, 9, 9, 4, 9, 6, 9][id];
+            assert_eq!(partner(&allowed, 0, capacity, topology), Some(5));
+            assert_eq!(partner(&allowed, 2, capacity, topology), None);
+            assert_eq!(partner(&allowed, 6, capacity, topology), None);
+        }
+
+        #[test]
         fn scope_inherits_and_restores_affinity() -> Result<()> {
             let before = sched_getaffinity(None)?;
-            {
-                let _guard = compact()?;
+            for pair in [false, true] {
+                let guard = place(pair)?;
                 let active = sched_getaffinity(None)?;
-                assert_eq!(active.count(), 1);
+                if guard.is_some() {
+                    assert_eq!(active.count(), if pair { 2 } else { 1 });
+                } else {
+                    assert!(pair);
+                    assert_eq!(active, before);
+                }
+                for cpu in 0..CpuSet::MAX_CPU {
+                    assert!(!active.is_set(cpu) || before.is_set(cpu));
+                }
                 assert!(before.is_set(sched_getcpu()));
                 let child = std::thread::spawn(|| sched_getaffinity(None))
                     .join()
                     .unwrap()?;
                 assert_eq!(active, child);
+                if !pair {
+                    assert!(place(true)?.is_none());
+                    assert_eq!(active, sched_getaffinity(None)?);
+                }
+                drop(guard);
+                assert_eq!(before, sched_getaffinity(None)?);
             }
-            assert_eq!(before, sched_getaffinity(None)?);
             Ok(())
         }
     }
@@ -88,10 +148,10 @@ pub(super) fn enter() -> Result<Option<Placement>> {
         None => None,
         Some(v) if v == "inherit" => None,
         #[cfg(target_os = "linux")]
-        Some(v) if v == "compact" => Some(linux::compact()?),
+        Some(v) if v == "compact" || v == "pair" => linux::place(v == "pair")?,
         #[cfg(not(target_os = "linux"))]
-        Some(v) if v == "compact" => bail!("compact CPU placement requires Linux"),
-        _ => bail!("MUXRT_CPU_PLACEMENT must be inherit or compact"),
+        Some(v) if v == "compact" || v == "pair" => bail!("CPU placement requires Linux"),
+        _ => bail!("MUXRT_CPU_PLACEMENT must be inherit, compact or pair"),
     };
     Ok(placement)
 }

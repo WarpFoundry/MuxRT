@@ -246,9 +246,17 @@ New transport threads and workers inherit that mask. Explicit `worker_cpus`
 still overrides it for individual workers. The service restores its thread's
 mask on exit. This leaves system settings and direct SDK calls unchanged.
 
-The default `inherit` keeps the original mask. Measure both throughput and
-P99 token intervals before using compact placement. Parallel workers sharing
-one CPU can contend, and even a single stream may see higher tail latency.
+Use `MUXRT_CPU_PLACEMENT=pair muxrt run deploy.json` to give the service
+and its workers two physical cores. Linux selects the first CPU as in
+`compact`, then the fastest allowed CPU on another physical core in the
+same socket, using sysfs package and core IDs. If it cannot verify a partner
+it keeps the inherited mask. The two CPUs are shared, with no exclusive
+reservation or fixed assignment of threads to cores.
+
+The default `inherit` keeps the original mask. Compare throughput and P99
+token intervals per workload before enabling either mode. Multiple workers
+can contend for the selected CPUs, and even a single stream may see higher
+tail latency.
 
 ## Placement for external accelerator plugins
 

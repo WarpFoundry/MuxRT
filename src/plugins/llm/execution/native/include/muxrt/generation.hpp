@@ -25,7 +25,7 @@ struct Limits {
     }
 };
 
-// A prefill can return control without publishing partial KV or tokens.
+// A forward can return control without publishing partial KV or tokens.
 // The model owns its payload. Never retain borrowed page views in it.
 struct PrefillState {
     explicit PrefillState(uint32_t completed) : layers(completed) {}
@@ -48,6 +48,8 @@ struct Row {
     // All rows share a start time, even if the model splits the batch.
     // A present timestamp with zero milliseconds means the grant expired.
     std::optional<std::chrono::steady_clock::time_point> budget_start = std::nullopt;
+    // Separate opt-in so prefill-only implementations keep their existing checks.
+    std::unique_ptr<PrefillState>* decode_pause = nullptr;
 };
 
 class Generation : public Model, public StepBatch {
@@ -137,7 +139,8 @@ class Generation : public Model, public StepBatch {
             const auto advanced = next->layers - (state ? state->layers : 0);
             if (!held) held.emplace(std::move(write));
             state = std::move(next);
-            Json reply = {{"phase", "prefill_layers"}, {"next_phase", "prefill"},
+            Json reply = {{"phase", prefill() ? "prefill_layers" : "decode_layers"},
+                          {"next_phase", prefill() ? "prefill" : "decode"},
                     {"work", {{"unit","layers"}, {"count",advanced}}},
                     {"telemetry", {{"cached_tokens", table.length()}, {"completed_layers",state->layers}}}};
             if (!state->batch_key.empty()) {
@@ -224,6 +227,7 @@ private:
             rows.back().resume = seq.state.get();
             rows.back().budget_start = start;
             if (seq.prefill()) rows.back().pause = &paused[i];
+            else rows.back().decode_pause = &paused[i];
         }
         std::vector<int32_t> picks(rows.size(), -1);
         for (size_t i = 0; i < rows.size(); ++i)
@@ -234,7 +238,7 @@ private:
         for (size_t i = 0; i < rows.size(); ++i) {
             if (paused[i]) {
                 if (!logits[i].empty() || paused[i]->layers <= (rows[i].resume ? rows[i].resume->layers : 0))
-                    throw std::runtime_error("invalid prefill continuation");
+                    throw std::runtime_error("invalid layer continuation");
                 continue;
             }
             if (rows[i].need_logits && logits[i].size() != limits_.vocab &&

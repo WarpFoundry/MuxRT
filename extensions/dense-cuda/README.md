@@ -1075,8 +1075,7 @@ An expired grant still permits one layer of progress.
 On a prefill above 16 total rows, a timed turn synchronizes after each
 layer. The decoder uses elapsed time per completed layer to estimate
 whether one more fits. This is a soft limit. A layer, final readout
-or state save may exceed the grant. Short inputs and decode remain
-indivisible. Smaller grants allow a competing decoder to make more
+or state save may exceed the grant. The time grant alone does not split short inputs or decode. Smaller grants allow a competing decoder to make more
 frequent progress but can delay the incoming prompt's first token.
 
 ## Priority handoff
@@ -1086,14 +1085,21 @@ Set `MUXRT_COOPERATIVE_YIELD=1` on the shared service to enable the
 It works with the default prompt window or a smaller per-request cap.
 For prefill above the scalar threshold the decoder checks the hint after
 each completed nonfinal layer. An active time grant uses the same boundary
-to forecast the next layer. Decode and small scalar turns finish normally.
-Polling adds stream synchronizations even if no request arrives. This
-feature is off by default.
+to forecast the next layer. Polling adds stream synchronizations even
+if no request arrives. This feature is off by default.
+
+The BF16 full-window row kernels also split decode into two captured
+graphs at the layer midpoint when the worker has a yield channel. An
+all-decode batch can return a token-free `decode_layers` receipt there.
+The session saves the FP32 residual and next layer's normalized BF16
+input in its existing continuation slot. A unique batch key groups only
+siblings of that interruption. After cancellation or reordering, each
+survivor restores its own row and runs the second graph for the current
+width. Other execution paths keep single-graph decode.
 
 At either suspension point the session keeps its pending KV append
-and its FP32 hidden rows. The full-window plan holds two independent
-10 MiB slots in a dedicated allocation. Neither slot overlaps the
-current turn or the readout.
+and its FP32 hidden rows. The full-window plan reserves one slot per
+session outside the current turn and readout buffers.
 The session owns the slot until completion or cancellation and can reuse
 it across repeated pauses. Smaller plans still use a private host copy.
 Resumption rebuilds page coordinates and restores the activation before the next

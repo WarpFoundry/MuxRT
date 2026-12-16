@@ -104,7 +104,7 @@ class Decoder : public llm::Generation {
     muxrt::cuda::PagedTurn inputs;
     Choice* winner;
     Weight* scratch;
-    DecodeGraph graph[Shape::max_width];
+    DecodeGraph graph[Shape::max_width], prefix[Shape::max_width];
     muxrt::cuda::Position* positions;
     uint32_t* pages;
     const unsigned batch;
@@ -502,7 +502,12 @@ public:
                 ends[i]=(end+=rows[i].cache.pending);
             shared=end<=s.rows();
         }
-        if (!shared && rows.size()>Shape::span_width && std::any_of(rows.begin(),rows.end(),
+        const bool resuming_decode=rows.front().resume && rows.front().decode_pause &&
+            std::all_of(rows.begin(),rows.end(),[&](const auto& r) {
+                return r.decode_pause && r.resume && r.cache.pending==1 &&
+                       r.resume->batch_key==rows.front().resume->batch_key;
+            });
+        if (!shared && !resuming_decode && rows.size()>Shape::span_width && std::any_of(rows.begin(),rows.end(),
             [](const auto& r){return r.cache.pending!=1 || r.resume || !r.need_logits;})) {
             auto mid=rows.begin()+Shape::span_width;
             auto result=forward({rows.begin(),mid},budget);
@@ -559,9 +564,48 @@ public:
             const bool readback=replay && (s.full_window() || packed_scores) && DecodeGraph::capture_transfers();
             Choice picks[Shape::max_width];
             if (replay) {
+                // Both graph segments use the same persistent activations. Only
+                // a real handoff copies the residual and the next layer's BF16 input.
+                const unsigned split=yield_hint.is_open() && s.full_window() && s.row_cache() &&
+                    !s.fp4 && s.window()>=2 ? layers.size()/2 : 0;
+                auto project_layers = [&](unsigned begin,unsigned end) {
+                    for (unsigned i=begin;i<end;++i)
+                        block(layers[i],n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
+                };
+                if (resuming_decode) {
+                    for (unsigned i=0;i<n;++i) {
+                        const auto& saved=dynamic_cast<const Saved&>(*rows[i].resume);
+                        require(split && saved.layers==split && saved.slot && saved.elements==s.hidden,
+                                "invalid decode continuation");
+                        saved.restore(x+i*s.hidden);
+                        check(cudaMemcpyAsync(reinterpret_cast<Weight*>(normalized)+i*s.hidden,
+                            saved.slot->data+s.hidden,s.hidden*sizeof(Weight),cudaMemcpyDeviceToDevice));
+                    }
+                } else if (split) {
+                    prefix[n-1].run([&] { initialize(); project_layers(0,split); });
+                    check(cudaStreamSynchronize(cudaStreamPerThread));
+                    if (requested() && std::all_of(rows.begin(),rows.end(),
+                            [](const auto& row){ return row.decode_pause!=nullptr; })) {
+                        const auto key="decode-resume-"+std::to_string(++continuation_id);
+                        for (unsigned i=0;i<n;++i) {
+                            auto saved=std::make_unique<Saved>(split,s.hidden,lease(rows[i]));
+                            saved->save(x+i*s.hidden);
+                            check(cudaMemcpyAsync(saved->slot->data+s.hidden,
+                                reinterpret_cast<Weight*>(normalized)+i*s.hidden,
+                                s.hidden*sizeof(Weight),cudaMemcpyDeviceToDevice));
+                            saved->batch_key=key;
+                            *rows[i].decode_pause=std::move(saved);
+                        }
+                        check(cudaStreamSynchronize(cudaStreamPerThread));
+#ifdef MUXRT_DENSE_CUBLAS
+                        full.finish_prefill();
+#endif
+                        return logits;
+                    }
+                }
                 auto launch = [&] {
-                    initialize();
-                    for (const auto& b : layers) block(b,n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
+                    if (!split) initialize();
+                    project_layers(split,layers.size());
                     if (s.full_window()) window_readout(n,1,n);
                     else if (packed_scores) paged_readout(n);
                 };

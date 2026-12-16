@@ -2,6 +2,12 @@
 
 ## Four concurrent Qwen3 sessions
 
+The [interleaved SM120 layout](../replays/evidence/agent-mix/four/stripes/README.md)
+improved NVFP4 decode 2.48% and 2.61% over the paired readout at an
+additional 683 MiB. All 16384 native tokens matched. The fresh vLLM
+comparison passed both phases and answer retention. Prior asynchronous
+reference losses remain unresolved.
+
 The [paired vocabulary kernel](../replays/evidence/agent-mix/four/readout/README.md)
 improved NVFP4 decode 1.35% and 1.99% over the previous worker and
 retained all native tokens. The fresh vLLM run still gained lookup/25.

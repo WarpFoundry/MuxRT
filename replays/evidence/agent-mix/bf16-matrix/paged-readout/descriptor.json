@@ -1,0 +1,14 @@
+{
+  "abi": 1,
+  "architecture": "LlamaForCausalLM",
+  "bf16_reduction": "auto",
+  "max_sessions": 4,
+  "model_type": "llama",
+  "paged_logits_dtype": "BF16",
+  "prefix": "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\n",
+  "qk_norm": false,
+  "stops": [
+    "<|im_end|>"
+  ],
+  "suffix": "<|im_end|>\n<|im_start|>assistant\n"
+}

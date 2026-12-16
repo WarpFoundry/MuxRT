@@ -4094,3 +4094,12 @@ worker required 826 and 3082 MiB. The new limits preserved all output IDs.
 Sampled process peaks stayed flat. Seven native comparisons include
 negative results and two full-window controls.
 [Evidence and live limit check](../replays/evidence/agent-mix/bf16-matrix/paged-columns/README.md)
+
+### Batched paged vocabulary projection
+
+Four-session raw vocabulary decode improved 28.53% over the previous
+native worker. The encoded control changed by 0.09%. Independent BF16
+decode missed +15% against both vLLM and SGLang. Each engine solved one
+of 32 tasks. At both workspace limits and one entry over each limit,
+batched greedy and seeded sampling matched isolated generations.
+[Native controls and external failures](../replays/evidence/agent-mix/bf16-matrix/paged-readout/README.md)

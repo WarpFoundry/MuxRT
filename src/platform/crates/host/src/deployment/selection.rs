@@ -4,7 +4,9 @@ use super::{
     index::{Artifact, Entry},
     Row,
 };
+mod joint;
 use anyhow::{bail, ensure, Context, Result};
+pub(super) use joint::select;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -86,6 +88,13 @@ pub(super) fn resolve_stages(
 
 // Every declared u64 latency ranks before the missing estimate.
 type Rank = (u128, u128, usize, String);
+pub(super) struct Candidate {
+    rank: Rank,
+    peak: contracts::Memory,
+    command: Value,
+    plan: Value,
+}
+
 fn latency(plan: &Value) -> u128 {
     plan["step_ms"].as_u64().map_or(u128::MAX, u128::from)
 }
@@ -100,18 +109,19 @@ fn accelerator_class<'a>(id: &str, queue: &'a Value) -> Option<&'a str> {
 
 // Compare the bound plan with physical domain budgets, before ranking by
 // latency or download cost. Live availability and leases belong to launch.
-fn fit(plan: &mut Value, row: &Row, budgets: &Value) -> Result<()> {
+fn fit(plan: &mut Value, row: &Row, budgets: &Value) -> Result<contracts::Memory> {
     plan["max_sessions"] = json!(row.max_sessions.unwrap_or_else(|| capacity(plan)));
     // Older bridge requests supplied only compute queues.
     if budgets.is_null() {
-        return Ok(());
+        return Ok(Default::default());
     }
     let bound: contracts::Plan = serde::Deserialize::deserialize(&*plan)?;
-    for (domain, peak) in bound.fixed_peak() {
+    let costs = bound.fixed_peak();
+    for (domain, &peak) in &costs {
         if peak == 0 {
             continue;
         }
-        let limit = budgets[&domain]
+        let limit = budgets[domain]
             .as_u64()
             .with_context(|| format!("missing capacity for {domain}"))?;
         ensure!(
@@ -120,16 +130,16 @@ fn fit(plan: &mut Value, row: &Row, budgets: &Value) -> Result<()> {
             bound.id
         );
     }
-    Ok(())
+    Ok(costs)
 }
 
-pub fn choose(
+pub(super) fn candidates(
     entries: &[Entry],
     row: &Row,
     inventory: &Value,
     cache: &Path,
     extension: &Value,
-) -> Result<(Value, Value)> {
+) -> Result<Vec<Candidate>> {
     let queues = &inventory["compute_devices"];
     let device = row.device.as_deref().unwrap_or("gpu");
     ensure!(
@@ -157,7 +167,7 @@ pub fn choose(
         "requested device unavailable for {} ({device})",
         row.model
     );
-    let mut best: Option<(Rank, Value, Value)> = None;
+    let mut choices = Vec::new();
     let mut errors = Vec::new();
     let mut incompatible = Vec::new();
     for (order, entry) in entries.iter().enumerate().filter(|(_, e)| {
@@ -230,10 +240,13 @@ pub fn choose(
                 if !policy(&p, row) {
                     continue;
                 }
-                if let Err(reason) = fit(&mut p, row, &inventory["devices"]) {
-                    incompatible.push(format!("{} on {id}: {reason}", entry.revision));
-                    continue;
-                }
+                let peak = match fit(&mut p, row, &inventory["devices"]) {
+                    Ok(peak) => peak,
+                    Err(reason) => {
+                        incompatible.push(format!("{} on {id}: {reason}", entry.revision));
+                        continue;
+                    }
+                };
                 let mut missing = 0u128;
                 let mut incomplete = false;
                 for obj in p["release"]
@@ -260,21 +273,23 @@ pub fn choose(
                     order,
                     p["id"].as_str().context("missing plan ID")?.to_owned(),
                 );
-                if best.as_ref().is_none_or(|(old, _, _)| rank < *old) {
-                    let reason = if entry.cached_only {
-                        "cached_compatible_release"
-                    } else {
-                        "compatible_release"
-                    };
-                    p["options"]["muxrt_resolution"] = json!({"route":"optimized","reason":reason});
-                    best = Some((rank, command, p))
-                }
+
+                let reason = if entry.cached_only {
+                    "cached_compatible_release"
+                } else {
+                    "compatible_release"
+                };
+                p["options"]["muxrt_resolution"] = json!({"route":"optimized","reason":reason});
+                choices.push(Candidate {
+                    rank,
+                    command,
+                    peak,
+                    plan: p,
+                });
             }
         }
     }
-    let (command, mut plan) = if let Some((_, cmd, p)) = best {
-        (cmd, p)
-    } else {
+    if choices.is_empty() {
         ensure!(
             errors.is_empty(),
             "release binding failed: {}",
@@ -305,7 +320,6 @@ pub fn choose(
                 &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python,"profile":row.profile}),
             )?,
         };
-        let mut eligible = Vec::new();
         let mut rejected: Vec<String> = result
             .get("rejected")
             .map(|value| serde_json::from_value(value.clone()))
@@ -324,39 +338,44 @@ pub fn choose(
             match resolve_stages(candidate, id, &queues[id])
                 .and_then(|_| fit(&mut bound, row, &inventory["devices"]))
             {
-                Ok(_) => eligible.push(bound),
+                Ok(peak) => {
+                    let key = bound["plugin"]
+                        .as_str()
+                        .context("missing fallback worker")?;
+                    let command = result["workers"][key].clone();
+                    let id = bound["id"].as_str().context("missing plan ID")?.to_owned();
+                    bound["plugin"] = json!(format!("{key}@fallback@{id}"));
+                    bound["options"]["muxrt_resolution"] =
+                        json!({"route":"fallback","reason":"no_eligible_optimized_release"});
+                    choices.push(Candidate {
+                        rank: (latency(&bound), 0, 0, id),
+                        command,
+                        plan: bound,
+                        peak,
+                    });
+                }
                 Err(reason) => rejected.push(reason.to_string()),
             }
         }
-        let mut plan = eligible
-            .into_iter()
-            .min_by(|a, b| (latency(a), a["id"].as_str()).cmp(&(latency(b), b["id"].as_str())))
-            .with_context(|| {
-                if rejected.is_empty() {
-                    "incompatible fallback package".to_owned()
-                } else {
-                    format!("incompatible fallback package: {}", rejected.join("; "))
-                }
-            })?;
-        let key = plan["plugin"].as_str().context("missing fallback worker")?;
-        let cmd = result["workers"][key].clone();
-        plan["plugin"] = json!(format!(
-            "{key}@fallback@{}",
-            plan["id"].as_str().unwrap_or("")
-        ));
-        plan["options"]["muxrt_resolution"] =
-            json!({"route":"fallback","reason":"no_eligible_optimized_release"});
-        (cmd, plan)
-    };
-    if let Some(cpus) = &row.worker_cpus {
-        plan["worker_cpus"] = json!(cpus);
+        if choices.is_empty() {
+            if rejected.is_empty() {
+                bail!("incompatible fallback package");
+            }
+            bail!("incompatible fallback package: {}", rejected.join("; "));
+        }
     }
-    let headroom = row
-        .outside_pool_mib
-        .or_else(|| plan["fixed_memory"]["outside_pool_mib"].as_u64())
-        .unwrap_or(192);
-    plan["fixed_memory"] = json!({"outside_pool_mib":headroom});
-    Ok((command, plan))
+    choices.sort_by(|a, b| a.rank.cmp(&b.rank));
+    for Candidate { plan, .. } in &mut choices {
+        if let Some(cpus) = &row.worker_cpus {
+            plan["worker_cpus"] = json!(cpus);
+        }
+        let headroom = row
+            .outside_pool_mib
+            .or_else(|| plan["fixed_memory"]["outside_pool_mib"].as_u64())
+            .unwrap_or(192);
+        plan["fixed_memory"] = json!({"outside_pool_mib":headroom});
+    }
+    Ok(choices)
 }
 
 #[cfg(test)]

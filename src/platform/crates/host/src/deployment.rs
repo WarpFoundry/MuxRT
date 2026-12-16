@@ -112,6 +112,7 @@ fn resolve(
     let cache = std::path::absolute(crate::settings::cache_dir(root))?;
     let mut indexes = BTreeMap::new();
     let mut placements = BTreeSet::new();
+    let mut groups = Vec::new();
     for mut raw in deployment.models {
         let package = if let Some(path) = raw.get("path") {
             let path = path.as_str().context("invalid model path")?;
@@ -179,7 +180,10 @@ fn resolve(
             }
             indexes[url].as_slice()
         };
-        let (cmd, plan) = selection::choose(entries, &row, &inventory, &cache, extension)?;
+        let choices = selection::candidates(entries, &row, &inventory, &cache, extension)?;
+        groups.push((row.prewarm.unwrap_or(true), choices));
+    }
+    for (prewarm, cmd, plan) in selection::select(groups, &inventory)? {
         let id = plan["id"].as_str().context("missing plan id")?;
         let plugin = plan["plugin"].as_str().context("missing plugin")?;
         if let Some(previous) = inventory["plugins"].get(plugin) {
@@ -191,10 +195,10 @@ fn resolve(
             "duplicate plan ID {id}"
         );
         inventory["release_resolution"][id] = json!({
-            "model": row.model, "device": plan["compute"][0],
+            "model": plan["model"], "device": plan["compute"][0],
             "revision": plan["options"]["revision"], "route": plan["options"]["muxrt_resolution"]["route"]
         });
-        if row.prewarm.unwrap_or(true) {
+        if prewarm {
             inventory["prewarm"]
                 .as_array_mut()
                 .context("invalid prewarm inventory")?

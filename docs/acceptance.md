@@ -1,5 +1,28 @@
 # 需求、实现与提交对照
 
+## Joint base target selection
+
+The [native host](lightweight-model-deployment.md#execution-plan-selection-in-the-native-host)
+checks combinations of eligible profiles against each physical memory domain.
+The Rust tests compare the selected indices to exhaustive search at 140 pairs
+of host and accelerator capacities. Run `python3 -m tests.runtime.native_local`
+for placement order, profile pins, prewarm, lazy workers and idle eviction.
+
+On an RTX 5060 Ti with 16 GiB, the [joint test](../tests/plugins/native_joint.py)
+made the bundled full and uncached layouts separate profiles with synthetic
+latency hints. The two independent winners required 17464 MiB including work.
+The host chose uncached BF16 and fully tiled NVFP4 at 14872 MiB combined.
+Both Qwen3-4B workers ran two requests twice in alternating order. All 128
+generated tokens matched the corresponding isolated full layouts.
+The [default import test](../tests/plugins/native_auto_layout.py) retained
+the existing gate-cache-18 and fp4-qkv optional layout choices. The figures
+are fixed grants. These tests do not measure throughput.
+
+```sh
+python3 tests/plugins/native_joint.py "$CLI" "$BF16" "$NVFP4"
+python3 tests/plugins/native_auto_layout.py "$CLI" "$BF16" "$NVFP4"
+```
+
 ## Four concurrent Qwen3 sessions
 
 The [interleaved SM120 layout](../replays/evidence/agent-mix/four/stripes/README.md)

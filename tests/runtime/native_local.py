@@ -69,6 +69,52 @@ def trial(root):
     assert "start local catalog adapter" in resolve().stderr
 
 
+def joint(root):
+    # Both fast profiles fit individually. Keeping the second saves more
+    # latency. A greedy choice for the first leaves no room for the second.
+    packages = []
+    for name, compact_cost, compact_time in (("a", 700, 3), ("b", 900, 10)):
+        folder = root / name
+        folder.mkdir()
+        (folder / "worker").write_bytes(b"fixture")
+
+        def target(profile, resident, step):
+            return dict(profile=profile, native_worker="worker", step_ms=step,
+                        resident_mib={"test:0": resident}, work_mib={}, session_mib={})
+
+        targets = [target("fast", 1300, 1), target("compact", compact_cost, compact_time)]
+        manifest = dict(abi=1, model=name, tasks=["read"], files=["worker"], targets={"fixture": targets})
+        (folder / "muxrt_model.json").write_text(json.dumps(manifest))
+        packages.append(dict(path=name))
+
+    def profiles(rows, evict=False):
+        deployment = root / "joint.json"
+        deployment.write_text(json.dumps(dict(models=rows, evict_idle_fixed=evict)))
+        env = dict(PATH=str(root), MUXRT_DEVICE_INVENTORY=str(root / "inventory"), MUXRT_CACHE=str(root / "cache"))
+        result = json.loads(subprocess.check_output([binaries.muxrt(), "resolve", deployment], env=env))
+        assert [plan["model"] for plan in result["plans"]] == [row["path"] for row in rows]
+        assert result["prewarm"] == [p["id"] for p, row in zip(result["plans"], rows) if row.get("prewarm", True)]
+        for plan, row in zip(result["plans"], rows):
+            joint = plan["options"]["muxrt_resolution"].get("joint_selection")
+            if plan["profile"] == "compact" and "profile" not in row:
+                assert joint["independent_peak_mib"]["test:0"] == 1300
+                assert joint["selected_peak_mib"]["test:0"] == plan["resident_mib"]["test:0"]
+            else:
+                assert joint is None
+        return {p["model"]: p["profile"] for p in result["plans"]}
+
+    a, b = packages
+    expected = {"a": "compact", "b": "fast"}
+    assert profiles(packages) == profiles([b, a]) == expected
+    assert profiles([a, dict(b, prewarm=False)]) == expected
+    assert profiles(packages, evict=True) == expected
+    assert profiles([a, dict(b, prewarm=False)], evict=True) == {"a": "fast", "b": "fast"}
+    assert profiles([a, dict(b, profile="compact")]) == {"a": "compact", "b": "compact"}
+    # Preserve existing admission behavior if the pins cannot coexist.
+    assert profiles([dict(a, profile="fast"), b]) == {"a": "fast", "b": "fast"}
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         trial(Path(tmp))
+        joint(Path(tmp))

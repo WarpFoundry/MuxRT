@@ -26,12 +26,19 @@ A separate experiment loaded local Qwen3.5-0.8B weights with Transformers 5.3.0 
 | Admit the worker | [Launch coordinator](../src/platform/crates/host/src/launch.rs) | Lock physical domains and recheck budgets and current availability. An earlier successful resolution cannot guarantee admission. |
 | Choose kernel geometry | [CUDA device operators](../src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh) | The grouped attention plan inspects SM count and compiled kernel occupancy at setup. Other kernels and model plugins own their own choices. |
 
-The target check considers each instance in isolation. Two individually feasible
-targets may exceed a shared budget together. The layout resolver can decline
-optional upgrades but cannot revisit the selected base targets. The declared
-step time also has no separate estimates for prefill and decode. A deployment
-with a changing request mix can therefore favor a different target than the
-one ranked first by the package.
+The [joint selector](../src/platform/crates/host/src/deployment/selection/joint.rs)
+combines eligible base targets before considering optional resident layouts.
+It returns immediately if the independent winners fit. Otherwise it retains
+partial assignments in rank order, dropping any assignment when an earlier
+one uses no more memory in every physical domain. Future rows can make the
+same choices from that earlier assignment. This search can grow with the
+number of distinct memory and latency tradeoffs. It runs once at resolution.
+
+The resolver first minimizes the number of missing latency estimates, then
+total declared step time, then total missing artifact bytes counted per plan.
+Ties follow the original candidate order in deployment order. These estimates
+weight each deployment row equally. A single step estimate cannot distinguish
+prefill-heavy and decode-heavy traffic.
 
 ## Module responsibilities
 

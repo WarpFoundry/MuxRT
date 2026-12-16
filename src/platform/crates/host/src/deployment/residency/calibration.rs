@@ -1,7 +1,7 @@
 //! Explicit CLI calibration. Only the original worker executes requests.
 //! Each layout runs in a separate process under normal launch admission.
 use super::{
-    opening::{self, Trial},
+    opening::{self, PhaseMedians, Trial},
     timings::{BatchTiming, Report, Sample},
     OFFERS, SELECTED,
 };
@@ -121,6 +121,21 @@ fn durations(rows: &[Value], target: Option<std::num::NonZeroU64>) -> Result<(u6
     Ok((end - start, ready - start, overrun))
 }
 
+// A median-completion pass can contain an unusually fast first output
+// or an unusually short tail. Keep the intact pass for completion and
+// deadline accounting and check each phase across the five timed passes.
+fn phase_medians(times: &[(u64, u64, u64)]) -> PhaseMedians {
+    let median = |phase: fn(&(u64, u64, u64)) -> u64| {
+        let mut values: Vec<_> = times.iter().map(phase).collect();
+        values.sort_unstable();
+        values[values.len() / 2]
+    };
+    PhaseMedians {
+        first_output_us: median(|&(_, first, _)| first),
+        remaining_us: median(|&(total, first, _)| total - first),
+    }
+}
+
 fn measure_batch(
     model: &str,
     work: &Batch,
@@ -191,6 +206,7 @@ fn measure_batch(
     let (total_us, first_output_us, first_output_overrun_us) = times[times.len() / 2];
     Ok(BatchTiming {
         require_phase_gains: work.require_phase_gains,
+        phase_medians: work.require_phase_gains.then(|| phase_medians(&times)),
         count: work.count.get(),
         first_output_target_us: work.first_output_target_us,
         first_output_overrun_us,
@@ -283,6 +299,7 @@ fn compare_openings(
     for b in &mut wide.batches {
         if let Some(trial) = &b.opening_trial {
             let m = opening::selected(trial, &limits);
+            b.phase_medians = m.phase_medians;
             b.first_output_us = m.first_output_us;
             b.remaining_us = m.remaining_us;
             b.first_output_overrun_us = m.first_output_overrun_us;
@@ -387,6 +404,19 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn median_completion_can_hide_a_slower_first_output() {
+        let measurements = [
+            (70, 60, 0),
+            (80, 65, 0),
+            (90, 45, 0),
+            (95, 71, 0),
+            (99, 40, 0),
+        ];
+        let medians = phase_medians(&measurements);
+        assert_eq!((medians.first_output_us, medians.remaining_us), (60, 24));
+    }
+
     #[test]
     fn validate_all_batches_before_launch() {
         let job = json!({"task":"embed","input":[1]});

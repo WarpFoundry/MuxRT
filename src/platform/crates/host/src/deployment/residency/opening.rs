@@ -6,7 +6,15 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+pub(super) struct PhaseMedians {
+    pub first_output_us: u64,
+    pub remaining_us: u64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) struct Measurement {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_medians: Option<PhaseMedians>,
     pub first_output_us: u64,
     pub remaining_us: u64,
     pub first_output_overrun_us: u64,
@@ -116,12 +124,14 @@ mod tests {
 
     fn batch(size: usize, count: u64, wide: u64, limited: u64) -> BatchTiming {
         let m = |overrun| Measurement {
+            phase_medians: None,
             first_output_us: 20,
             remaining_us: 10,
             first_output_overrun_us: overrun,
         };
         BatchTiming {
             require_phase_gains: false,
+            phase_medians: None,
             count,
             batch_width: 4,
             first_output_us: 20,

@@ -619,6 +619,7 @@ mod tests {
                 vec![
                     BatchTiming {
                         require_phase_gains: false,
+                        phase_medians: None,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
@@ -630,6 +631,7 @@ mod tests {
                     },
                     BatchTiming {
                         require_phase_gains: false,
+                        phase_medians: None,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
@@ -682,7 +684,11 @@ mod tests {
         use timings::{BatchTiming, Report, Sample};
         let dir = tempfile::tempdir().unwrap();
         let sample = |layout: Option<&str>, strict, first, tail| {
-            let batch = |require_phase_gains, first_output_us, remaining_us| BatchTiming {
+            let batch = |require_phase_gains: bool, first_output_us, remaining_us| BatchTiming {
+                phase_medians: require_phase_gains.then_some(opening::PhaseMedians {
+                    first_output_us,
+                    remaining_us,
+                }),
                 require_phase_gains,
                 first_output_us,
                 remaining_us,
@@ -729,6 +735,39 @@ mod tests {
             assert_eq!(pick(true, first, tail, 140), "full");
         }
         assert_eq!(pick(true, 30, 30, 140), "small");
+        for (first_output_us, remaining_us) in [(50, 20), (20, 51)] {
+            // The intact median-completion pass improves both intervals.
+            // The independent medians must agree before spending memory.
+            let cat = catalog();
+            let mut upgrade = sample(Some("small"), true, 30, 30);
+            upgrade.batches[0].phase_medians = Some(opening::PhaseMedians {
+                first_output_us,
+                remaining_us,
+            });
+            let report =
+                Report::save(&cat, dir.path(), vec![sample(None, true, 50, 50), upgrade]).unwrap();
+            let mut resolved = cat.clone();
+            select_with_cache(
+                &mut resolved,
+                Memory::from([("pool".into(), 120)]),
+                Some(dir.path()),
+            )
+            .unwrap();
+            assert!(resolved.plans[0].options[SELECTED].is_null());
+            let mut old = json!(report);
+            for s in old["samples"].as_array_mut().unwrap() {
+                s["batches"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("phase_medians");
+            }
+            std::fs::write(
+                dir.path().join("layout-timings").join(report.key),
+                old.to_string(),
+            )
+            .unwrap();
+            assert!(timings::read(&cat, 0, dir.path()).is_none());
+        }
         assert!(Report::save(
             &catalog(),
             dir.path(),
@@ -752,6 +791,7 @@ mod tests {
                 vec![
                     BatchTiming {
                         require_phase_gains: false,
+                        phase_medians: None,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
@@ -763,6 +803,7 @@ mod tests {
                     },
                     BatchTiming {
                         require_phase_gains: false,
+                        phase_medians: None,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,

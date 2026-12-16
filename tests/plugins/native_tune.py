@@ -51,7 +51,7 @@ def check(binary, deployment):
             if workload is strict:
                 eligible = [samples[0]] + [
                     s for s in samples[1:] if all(
-                        candidate[key] < base[key]
+                        candidate[key] < base[key] and candidate["phase_medians"][key] < base["phase_medians"][key]
                         for base, candidate in zip(samples[0]["batches"], s["batches"])
                         for key in ("first_output_us", "remaining_us")
                     )

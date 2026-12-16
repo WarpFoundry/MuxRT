@@ -322,8 +322,14 @@ For a batch with multiple output steps, set `"require_phase_gains": true`
 alongside `count` and `jobs` to require a strictly shorter first-output
 interval and a strictly shorter remaining interval before spending extra
 resident memory. Each marked batch compares its own median-completion
-pass with the calibrated base layout after opening selection. A tie in
-either interval disqualifies that layout, even if it meets more targets.
+pass with the calibrated base layout after opening selection. Both
+intervals must also improve when measured independently by their
+medians over the five timed passes. The report stores this second
+check in `phase_medians`. The two medians may come from different
+passes. They do not replace the observed completion or overrun used
+for ranking. A tie on either check disqualifies the upgrade, even if
+it meets more targets. Repeat calibration for older strict reports
+that lack these medians. The resolver ignores those reports.
 A base interval of zero cannot be improved. Leave the flag off for
 single-output batches. Other batches still contribute to ranking.
 The default is false. This compares service intervals within MuxRT,

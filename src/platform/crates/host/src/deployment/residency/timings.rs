@@ -1,6 +1,6 @@
 //! Timings rank eligible upgrades and filter redundant ones. They cannot supply
 //! a worker, a budget, an additional layout or a capability.
-use super::opening::{self, Measurement, Trial};
+use super::opening::{self, Measurement, PhaseMedians, Trial};
 use anyhow::Result;
 use contracts::Catalog;
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,8 @@ use std::{
 pub(super) struct BatchTiming {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_phase_gains: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_medians: Option<PhaseMedians>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_target_us: Option<std::num::NonZeroU64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -44,8 +46,22 @@ fn is_zero(value: &u64) -> bool {
 }
 
 impl BatchTiming {
+    fn improves_phases(&self, base: &Self) -> bool {
+        if !base.require_phase_gains {
+            return true;
+        }
+        let (Some(candidate), Some(reference)) = (self.phase_medians, base.phase_medians) else {
+            return false;
+        };
+        self.first_output_us < base.first_output_us
+            && self.remaining_us < base.remaining_us
+            && candidate.first_output_us < reference.first_output_us
+            && candidate.remaining_us < reference.remaining_us
+    }
+
     pub fn measurement(&self) -> Measurement {
         Measurement {
+            phase_medians: self.phase_medians,
             first_output_us: self.first_output_us,
             remaining_us: self.remaining_us,
             first_output_overrun_us: self.first_output_overrun_us,
@@ -53,6 +69,10 @@ impl BatchTiming {
     }
 
     pub fn weighted(&self, m: Measurement) -> Option<(u64, u64)> {
+        // A strict record from an older worker lacks independent medians.
+        if self.require_phase_gains != m.phase_medians.is_some() {
+            return None;
+        }
         let total = m.first_output_us.checked_add(m.remaining_us)?;
         let max_overrun = self.first_output_target_us.map_or(0, |t| {
             m.first_output_us
@@ -257,11 +277,11 @@ impl Report {
             debug_assert_eq!(sample.layout.as_ref(), Some(&choice.id));
             let cost = sample.cost();
             if cost >= best
-                || !base.batches.iter().zip(&sample.batches).all(|(b, s)| {
-                    !b.require_phase_gains
-                        || (s.first_output_us < b.first_output_us
-                            && s.remaining_us < b.remaining_us)
-                })
+                || !base
+                    .batches
+                    .iter()
+                    .zip(&sample.batches)
+                    .all(|(b, s)| s.improves_phases(b))
             {
                 return false;
             }

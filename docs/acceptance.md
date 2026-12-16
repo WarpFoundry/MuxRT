@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 直接投影的尾块选择
+
+[双模型服务回放](../replays/evidence/agent-mix/bf16-matrix/alternate/direct-tiles/README.md)在共享 CUDA 后端按输出通道、归约宽度和剩余行数选择候选。矩阵测试的 21,627 次比较与 cuBLAS 逐位一致。对照旧版 MuxRT，六个受影响长度的单请求首 token 总耗时在 Qwen3-0.6B 和 SmolLM2-1.7B-Instruct 上分别下降 2.61% 和 1.54%。两者均为常驻权重，仅覆盖预填充，未验证四路解码或外部引擎门槛。
+
 ## 可选的分阶段布局评分
 
 [四路 BF16 实测](../replays/evidence/agent-mix/bf16-matrix/alternate/phase-balance/README.md)启用 `balance_phases`，保留超时优先级和原始计时。两个模型的输入吞吐均过线。Qwen3 解码提升 15.43% 和 13.78%，SmolLM2 解码下降 4.98% 和 4.51%，均未通过双顺序验收。默认仍按完成时间排序。

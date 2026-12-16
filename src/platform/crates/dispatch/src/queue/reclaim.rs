@@ -61,6 +61,42 @@ impl Resident {
 }
 
 impl Dispatcher {
+    // A permanent grant must not make it impossible for a bound session to
+    // restore its working set. Temporary competitors can retire after serving.
+    pub(super) fn pin_blocks_restore(&self, plan: &Plan) -> bool {
+        if self.catalog.evict_idle_fixed || plan.fixed_memory.is_none() {
+            return false;
+        }
+        let pinned = std::cell::LazyCell::new(|| {
+            resources::fixed_grant_ledger(&self.catalog, &self.residents)
+        });
+        self.residents.iter().any(|(&id, resident)| {
+            resident.pools.iter().any(|(domain, pool)| {
+                let extra = plan.resident_mib.get(domain).copied().unwrap_or(0);
+                if extra == 0 || !pool.restore_before_step {
+                    return false;
+                }
+                let donor = &self.catalog.plans[id];
+                let mut bound = self
+                    .entries
+                    .values()
+                    .filter(|e| e.bound == Some(id))
+                    .peekable();
+                if bound.peek().is_none() {
+                    return false;
+                }
+                let mut work = 0;
+                let mut need = resident.charged[domain]
+                    .saturating_add(resident.cache_debt.get(domain).copied().unwrap_or(0));
+                for entry in bound {
+                    need = need.saturating_add(donor.session_mib.get(domain).copied().unwrap_or(0));
+                    work = work.max(entry.workspace(donor).get(domain).copied().unwrap_or(0));
+                }
+                need.saturating_add(work).saturating_add(extra) > pinned.unreserved(domain)
+            })
+        })
+    }
+
     /// Select only the next owner. The next decision must use the actual
     /// unload receipt and a fresh ledger, even if two owners would suffice.
     pub(super) fn idle_retirement<'a>(
@@ -300,7 +336,12 @@ impl Dispatcher {
         if deficits.is_empty() {
             return None;
         }
-        let donors = self.reclaim_donors(busy);
+        let mut donors = self.reclaim_donors(busy);
+        if !self.catalog.evict_idle_fixed && self.catalog.plans[requester].fixed_memory.is_some() {
+            // Retire idle mandatory pools rather than lending capacity they
+            // could never regain. Active sessions are guarded at admission.
+            donors.retain(|(_, r)| !r.pools.values().any(|p| p.restore_before_step));
+        }
         // An unused quota reduces the ledger charge but releases no physical
         // backing. Check the whole request before disturbing any donor.
         let mut loan = None;

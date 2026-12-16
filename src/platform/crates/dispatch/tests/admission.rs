@@ -6938,3 +6938,46 @@ fn cache_restoration_counts_only_unprotected_reclaimable_storage() {
         }
     }
 }
+
+#[test]
+fn pinned_cold_grant_cannot_strand_a_live_restore() {
+    for (retire, pin, expect_trim) in [(false, 12, false), (true, 12, true)] {
+        let mut cat = catalog();
+        cat.evict_idle_fixed = retire;
+        cat.plans[1].resident_mib.insert("gpu".into(), pin);
+        cat.plans[1].max_sessions = std::num::NonZeroUsize::new(1);
+        cat.plans[1].fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("active", "large", 0)).unwrap();
+        let first = step(&mut d, "active");
+        let report = serde_json::from_value(json!({"phase":"step","tokens":1,"telemetry":{
+            "resident_pool_bytes":{"gpu":{"quota":16<<20,"allocated":16<<20,
+                "cache_reclaimable_mib":16,"restore_before_step":true}},
+            "reclaimable_mib":{"gpu":16}
+        }}))
+        .unwrap();
+        d.complete(&first, report, 1.);
+        d.add(job("pin", "other", 8)).unwrap();
+        if expect_trim {
+            assert!(matches!(
+                d.next_action(),
+                Some(Action::TrimMemory {
+                    plan: 0,
+                    mib: 7,
+                    ..
+                })
+            ));
+        } else {
+            let resumed = step(&mut d, "active");
+            done(&mut d, &resumed, true);
+            let unload = d.next_action().unwrap();
+            assert!(matches!(unload, Action::Unload { plan: 0 }));
+            done(&mut d, &unload, false);
+            let pinned = step(&mut d, "pin");
+            done(&mut d, &pinned, true);
+            assert!(d.idle());
+        }
+    }
+}

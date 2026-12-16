@@ -192,6 +192,10 @@ impl Dispatcher {
                 position += 1;
                 continue;
             }
+            if self.pin_blocks_restore(p) {
+                position += 1;
+                continue;
+            }
             let transient = p.load_workspace();
             let required = [&p.resident_mib, transient];
             if self.unobserved_domains(&required, true) {

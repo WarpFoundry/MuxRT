@@ -133,6 +133,9 @@ impl Dispatcher {
                     .parked
                     .as_ref()
                     .map(|h| h.restore(&e.job.id, p, self.residents.get(&i)));
+                if cold && self.pin_blocks_restore(p) {
+                    continue;
+                }
                 let calibrating = cold && p.needs_memory_profile();
                 let workspace = if calibrating {
                     std::borrow::Cow::Borrowed(&p.load_work_mib)

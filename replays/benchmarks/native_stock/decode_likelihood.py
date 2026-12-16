@@ -80,6 +80,21 @@ def native(model, binary, panel, folder, *, slots=2):
     return result
 
 
+def seeded_answers(model, seed):
+    from tokenizers import Tokenizer
+    from staggered_panel import quality_rows
+
+    tok = Tokenizer.from_file(str(model/"tokenizer.json"))
+    panel = []
+    for label, column in zip(("short", "lookup"), quality_rows(model, quality_seed=seed), strict=True):
+        for row in column:
+            target = tok.encode(row["answer"], add_special_tokens=False).ids
+            if not target or len(row["tokens"])+len(target) > 1024:
+                raise ValueError("invalid answer budget")
+            panel.append((seed, label, row["id"], row["tokens"], target))
+    return panel
+
+
 def top_token(scores, limit):
     # Forced tokens may appear first even when a smaller ID ties them.
     peak = max(x.logprob for x in scores.values())
@@ -122,6 +137,7 @@ if __name__ == "__main__":
     mode.add_argument("--vllm", choices=("full", "observe"))
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--terminal-profile", type=Path, help="short and inventory answers including stop tokens")
+    inputs.add_argument("--answer-seed", type=int, help="matched four-slot client answer prefixes")
     inputs.add_argument("--corpus", action="store_true", help="use fixed document continuations")
     parser.add_argument("--free-mib", type=int, help="native SM120 memory pressure fixture")
     args = parser.parse_args()
@@ -131,10 +147,12 @@ if __name__ == "__main__":
         args.output.mkdir()
         build(args.output, args.path, transform=instrument)
     else:
-        slots = 4 if args.terminal_profile else 2
+        slots = 4 if args.terminal_profile or args.answer_seed is not None else 2
         if args.terminal_profile:
             from terminal_answers import prefixes
             panel = prefixes(args.path, args.terminal_profile)
+        elif args.answer_seed is not None:
+            panel = seeded_answers(args.path, args.answer_seed)
         elif args.corpus:
             from corpus_likelihood import passages
             panel = list(passages(args.path))

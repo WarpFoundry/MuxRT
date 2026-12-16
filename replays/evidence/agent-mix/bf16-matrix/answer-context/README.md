@@ -62,3 +62,33 @@ python "$T/answer_context.py" "$D" "$BF" --seed 51798421 --binary "$CLI"
 python "$T/answer_context.py" "$R" "$BF" --seed 51798421
 python "$T/check_client_burst.py" "$R" "$BF" bf16 --stream --seed 51798421
 ```
+
+## Scores on common prefixes
+
+A separate diagnostic ran one active prompt at a time in a four-slot
+deployment. It recorded the greedy decision, then supplied the canonical
+token to both engines for the next step. This excludes stop tokens.
+The instrumented native worker and vLLM trace mode are untimed.
+
+| Engine | Correct next tokens | Mean negative log likelihood | Perplexity |
+|---|---:|---:|---:|
+| MuxRT | 813/827 | 0.162106 | 1.175985 |
+| vLLM | 815/827 | 0.162358 | 1.176281 |
+
+Two winners differed. At zero-based position 157 (sort/1, fourth
+token), vLLM tied IDs 18 and 220 while MuxRT preferred 220 over 18
+by 0.75. The scorer accepts a space after a comma. At position 791
+(lookup/20, first token), vLLM tied IDs 15 and 20 and selected 15
+(`0`). MuxRT preferred 20 (`5`) over 15 by 0.75. The measured gap is
+the difference in log probabilities of the preferred token and the
+reference token. A tie-breaking change alone cannot fix that native
+decision. The comparison does not locate the first numerical difference
+inside the network. The existing exact-answer failure still stands.
+
+```sh
+python "$T/decode_likelihood.py" "$CLI" "$D/probe" --build
+python "$T/decode_likelihood.py" "$BF" "$D/score-muxrt.json" --answer-seed 51798421 --native "$D/probe/bin/muxrt"
+python "$T/decode_likelihood.py" "$BF" "$D/score-vllm.json" --answer-seed 51798421 --vllm full
+python "$T/check_answer_context_scores.py" "$D" "$BF" --seed 51798421
+python "$T/check_answer_context_scores.py" "$R" "$BF" --seed 51798421
+```

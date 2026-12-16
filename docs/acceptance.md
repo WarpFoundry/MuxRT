@@ -1,5 +1,10 @@
 # 需求、实现与提交对照
 
+## L2-sized restoration panels
+
+The [SmolLM2 comparison](../replays/evidence/agent-mix/bf16-matrix/panel-restore/README.md) shows a 9.1–9.6% internal input throughput gain at the same sampled memory peak. Against vLLM the input phase still fails in both orders, despite higher decode throughput.
+
+
 ## Cross-profile calibration on SM120
 
 With the [profile comparison](first-chat.md#optional-layout-calibration)

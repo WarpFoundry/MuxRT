@@ -114,8 +114,10 @@ public:
     uint64_t grant_bytes() const override { return limit; }
     uint64_t high_water_bytes() const override { return peak; }
     Json report() const override {
-        return {{domain, {{"quota", limit}, {"allocated", used},
-                          {"revocable_mib", (limit - used) / MiB}}}};
+        Json row = {{"quota", limit}, {"allocated", used},
+                    {"revocable_mib", (limit - used) / MiB}};
+        if (recycling) row["cache_reclaimable_mib"] = cached / MiB;
+        return {{domain, std::move(row)}};
     }
     uint64_t revoke(const std::string& key, uint64_t mib) override {
         validate(key);

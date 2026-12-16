@@ -280,9 +280,10 @@ impl Dispatcher {
                         .saturating_add(e.workspace(p).get(domain).copied().unwrap_or(0))
                         .saturating_add(extra_cache);
                     let missing = single.saturating_sub(self.catalog.devices[domain]);
-                    if missing > 0 && resident.reclaimable.get(domain).copied().unwrap_or(0) > 0 {
+                    let available = resident.trim_capacity(domain, true);
+                    if missing > 0 && available > 0 {
                         // Reduce another object class in this same worker without revoking KV again.
-                        trim = Some(resident.trim_action(i, domain, missing, true));
+                        trim = Some(resident.trim_action(i, domain, missing.min(available), true));
                     } else if missing > 0
                         && self
                             .entries

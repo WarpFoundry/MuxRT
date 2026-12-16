@@ -2,6 +2,24 @@
 use super::*;
 
 impl Resident {
+    // A worker restoring its cache can only lend other object classes.
+    // Older workers do not identify this subset and keep the existing offer.
+    pub(super) fn trim_capacity(&self, domain: &str, keep_pages: bool) -> u64 {
+        let protected = if keep_pages && self.trim_memory {
+            self.pools
+                .get(domain)
+                .map_or(0, |p| p.cache_reclaimable_mib)
+        } else {
+            0
+        };
+        self.reclaimable
+            .get(domain)
+            .copied()
+            .unwrap_or(0)
+            .min(self.charged.get(domain).copied().unwrap_or(0))
+            .saturating_sub(protected)
+    }
+
     pub(super) fn begin_revocation(&mut self, domain: &str, mib: u64) {
         self.pending_revocation = Some((domain.to_owned(), mib));
         self.maintenance = true;
@@ -283,13 +301,6 @@ impl Dispatcher {
             return None;
         }
         let donors = self.reclaim_donors(busy);
-        let capacity = |r: &Resident, domain: &String| {
-            r.reclaimable
-                .get(domain)
-                .copied()
-                .unwrap_or(0)
-                .min(r.charged.get(domain).copied().unwrap_or(0))
-        };
         // An unused quota reduces the ledger charge but releases no physical
         // backing. Check the whole request before disturbing any donor.
         let mut loan = None;
@@ -298,7 +309,7 @@ impl Dispatcher {
             let mut backing = 0u64;
             let mut combined = 0u64;
             for &(&id, resident) in &donors {
-                let trim = capacity(resident, domain);
+                let trim = resident.trim_capacity(domain, id == requester);
                 backing = backing.saturating_add(trim);
                 let quota = if id == requester {
                     0
@@ -328,7 +339,7 @@ impl Dispatcher {
         let mut candidates: Vec<_> = donors
             .into_iter()
             .filter_map(|(&id, r)| {
-                let amount = missing.min(capacity(r, domain));
+                let amount = missing.min(r.trim_capacity(domain, id == requester));
                 (amount > 0).then_some((id, r, amount))
             })
             .collect();

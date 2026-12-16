@@ -433,7 +433,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 设备访问结束后，模型可把不含有效状态的整 MiB 临时块交给 `CudaResidentPool::recycle`。调用后原指针不再归模型使用。池优先复用同尺寸块，缺少空间时可释放闲置块。未调用 `recycle` 的活跃分配始终由调用者持有。`used_bytes()` 和池报告的 `allocated` 都计入尚未释放的闲置块。
 
-可回收的物理存储由 `ResidentPool::reclaimable_mib()` 单独上报。调度器通过 `trim_memory` 指定域和目标 MiB，CUDA 池按完整块归还，可能超过目标。驱动在释放成功后同步报告 `released_mib`、`cache_released_mib`、剩余可回收量及绝对池用量。保护页额度的命令不会释放该池。归还后额度同步减少，再次使用前由调度器授额。上述操作不保存块内容，含有效数据的页须继续持有。
+可回收的物理存储由 `ResidentPool::reclaimable_mib()` 单独上报。调度器通过 `trim_memory` 指定域和目标 MiB，CUDA 池按完整块归还，可能超过目标。驱动在释放成功后同步报告 `released_mib`、`cache_released_mib`、剩余可回收量及绝对池用量。池报告内可选的 `cache_reclaimable_mib` 指明总可回收量中属于缓存的部分，宿主按该域已分配字节数限制此值。调度器在为该实例恢复额度时从候选量中扣除这部分，其他实例仍能申请回收。未声明此字段的包保留原有行为。保护页额度的命令不会释放该池。归还后额度同步减少，再次使用前由调度器授额。上述操作不保存块内容，含有效数据的页须继续持有。
 
 批量回调返回 `muxrt::BatchRows`。成功行填写 JSON 进度，失败行填写 `std::string` 错误原因。模型可将有效行压紧后一次提交设备，并将结果映射回原位置。回调抛异常或返回数量错误时，本次参与的请求都收到错误，其他会话可继续运行。宽度为一时仍调用普通前向或 `Session::step()`。示例的 `project-window` 接受多次读数，在相邻读数之间允许其他请求加入或离开同一批。[GPU 批宽与连续合批实测](../replays/evidence/small-gpu/native-batching.json)
 

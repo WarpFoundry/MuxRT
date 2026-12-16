@@ -92,6 +92,9 @@ impl Dispatcher {
                         if resident.revoking_quota(d) > 0 {
                             owner["resident_pool_bytes"][d]["revocation_pending_mib"] = json!(resident.revoking_quota(d));
                         }
+                        if pool.cache_reclaimable_mib > 0 {
+                            owner["resident_pool_bytes"][d]["cache_reclaimable_mib"] = json!(pool.cache_reclaimable_mib);
+                        }
                         if pool.revocable_mib > 0 { owner["resident_pool_bytes"][d]["revocable_mib"] = json!(pool.revocable_mib); }
                     }
                     owner

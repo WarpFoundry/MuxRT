@@ -787,7 +787,7 @@ impl Dispatcher {
             let Some(donor) = self.residents.get(&owner) else {
                 continue;
             };
-            let amount = missing.min(donor.reclaimable.get(domain).copied().unwrap_or(0));
+            let amount = missing.min(donor.trim_capacity(domain, owner == route));
             if amount == 0 || protected.contains(&owner) {
                 continue;
             }

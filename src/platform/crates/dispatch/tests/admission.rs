@@ -6893,3 +6893,48 @@ fn active_loan_can_bridge_a_shortfall_after_idle_retirement() {
     done(&mut d, &resumed, true);
     assert!(d.idle());
 }
+
+#[test]
+fn cache_restoration_counts_only_unprotected_reclaimable_storage() {
+    // The held resident needs another 4 MiB. With the 10 MiB idle
+    // resident, the new footprint (80 + 5 + 5 + 4 + 10) is 2 MiB over.
+    for (cache, trim) in [(0, true), (2, true), (3, false), (4, false)] {
+        let mut cat = catalog();
+        cat.devices.insert("gpu".into(), 102);
+        cat.plans[1].resident_mib.insert("gpu".into(), 10);
+        cat.plans[0].cache_growth_mib.insert("gpu".into(), 10);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("idle", "other", 0)).unwrap();
+        let idle = step(&mut d, "idle");
+        done(&mut d, &idle, true);
+        d.add(job("held", "large", 1)).unwrap();
+        let first = step(&mut d, "held");
+        let waiting = serde_json::from_value(json!({
+            "phase":"cache_wait", "tokens":0, "telemetry":{
+                "cache_wait_domain":"gpu", "cache_debt_target_mib":6,
+                "reclaimable_mib":{"gpu":4},
+                "resident_pool_bytes":{"gpu":{"quota":8<<20,"allocated":8<<20,
+                                               "cache_reclaimable_mib":cache}}
+            }
+        }))
+        .unwrap();
+        d.complete(&first, waiting, 1.);
+        let action = d.next_action().unwrap();
+        if trim {
+            assert!(
+                matches!(
+                    action,
+                    Action::TrimMemory {
+                        plan: 0,
+                        mib: 2,
+                        keep_page_quota: true,
+                        ..
+                    }
+                ),
+                "{action:?}"
+            );
+        } else {
+            assert!(matches!(action, Action::Unload { plan: 1 }), "{action:?}");
+        }
+    }
+}

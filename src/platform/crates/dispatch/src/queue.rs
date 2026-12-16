@@ -197,6 +197,7 @@ struct ResidentPool {
     generation: Option<AllocationGeneration>,
     last_sample: Option<Instant>,
     revocable_mib: u64,
+    cache_reclaimable_mib: u64,
     acknowledged: Instant,
 }
 
@@ -205,6 +206,7 @@ impl ResidentPool {
         self.allocated = 0;
         self.sampled_allocated = 0;
         self.revocable_mib = 0;
+        self.cache_reclaimable_mib = 0;
         self.generation = None;
         self.last_sample = None;
     }
@@ -352,10 +354,15 @@ impl Resident {
                 generation: None,
                 last_sample: None,
                 revocable_mib: 0,
+                cache_reclaimable_mib: 0,
                 acknowledged: now,
             });
             state.quota = quota;
             state.confirm(allocated, pool["allocation_generation"].as_u64(), now);
+            state.cache_reclaimable_mib = pool["cache_reclaimable_mib"]
+                .as_u64()
+                .unwrap_or(0)
+                .min(allocated / MIB);
             state.revocable_mib = pool["revocable_mib"]
                 .as_u64()
                 .unwrap_or(0)

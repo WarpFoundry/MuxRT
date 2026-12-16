@@ -2,6 +2,7 @@
 #include "checkpoint.hpp"
 #include <muxrt/generation.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
+#include <muxrt/paged_turn.cuh>
 #include "upload.cuh"
 #include "readout.cuh"
 #include "greedy.cuh"
@@ -84,7 +85,7 @@ class Decoder : public llm::Generation {
     unsigned* readout_masks=nullptr;
     std::vector<Block> layers;
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
-    int* tokens;
+    muxrt::cuda::PagedTurn inputs;
     Choice* winner;
     Weight* scratch;
     DecodeGraph graph[Shape::max_width];
@@ -261,9 +262,7 @@ public:
             scores = buffer(s.vocab);
         }
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
-        tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));
-        positions = static_cast<muxrt::cuda::Position*>(pool.take(batch*sizeof(muxrt::cuda::Position), "positions"));
-        pages = static_cast<uint32_t*>(pool.take(s.sessions*s.context/s.page*sizeof(uint32_t), "pages"));
+        inputs.prepare(pool,batch,s.sessions*s.context/s.page);
     }
 
     Json load_report() const override {
@@ -467,20 +466,12 @@ public:
                 return result;
             }
         }
-        std::vector<int> input;
-        std::vector<muxrt::cuda::Position> pos;
-        std::vector<uint32_t> ids;
-        for (const auto& row : rows) {
-            auto& c = row.cache;
-            unsigned start = ids.size();
-            ids.insert(ids.end(), c.ids, c.ids+c.count);
-            for (unsigned j = 0; j < c.pending; ++j) {
-                input.push_back(row.tokens[j]);
-                pos.push_back({start,c.committed+j});
-            }
-        }
-        unsigned n = input.size();
-        require(n && n <= batch && ids.size() <= s.context*s.sessions/s.page, "batch overflow");
+        std::vector<std::vector<float>> logits(rows.size());
+        const auto view = inputs.upload(rows,cudaStreamPerThread);
+        const auto n = view.count;
+        auto* tokens = view.tokens;
+        positions = view.positions;
+        pages = view.pages;
         const unsigned outputs=std::count_if(rows.begin(),rows.end(),[](const auto& row) {
             return row.need_logits;
         });
@@ -489,10 +480,6 @@ public:
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) full.begin_prefill();
 #endif
-        check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
-        check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
-        check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
-        std::vector<std::vector<float>> logits(rows.size());
         try {
             auto initialize = [&] {
                 if (s.compact_bytes)

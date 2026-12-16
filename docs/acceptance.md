@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## CUDA 分页输入合并上传
+
+[设备后端](model-packages.md#native-autoregressive-runner)将 token、位置和页表合并为一次上传。运行 `python -m tests.plugins.native_paged_attention`，其中[回放测试](../src/plugins/devices/cuda/native/tests/paged_turn.cu)在同一张图上改变行分界、页数和位置，检查越界输入被拒绝后仍能使用原图。
+
+RTX 5060 Ti 上用本地 Qwen3-4B BF16 检查真实执行路径。以 `ce92713b` 为基线，两版使用相同的 release 宿主、CUDA 13、CUTLASS、完整 BF16 归约、`projection-cache-36` 布局和 1024 上下文，无剪枝、投机或量化。使用 [streamed](../replays/benchmarks/native_stock/client_burst.py) 按旧、新、新、旧分别启动服务。每轮各形状预热一次，再测五次，每个请求生成 24 个 token。输入位置 j、行 r、轮次 k 取 `1000 + (31*j + 41*r + 53*k) % 937`，j 和 r 从 0 开始，k 从 1 到 5。每版计 80 个请求，四轮对应的输出 token 全部一致。
+
+| 批宽 × 输入长度 | 原首 token ms | 新首 token ms | 原解码间隔 ms | 新解码间隔 ms |
+|---|---:|---:|---:|---:|
+| 1 × 64 | 22.839 | 22.595 | 17.443 | 17.432 |
+| 2 × 128 | 44.125 | 44.081 | 16.462 | 16.473 |
+| 4 × 64 | 44.446 | 44.369 | 16.866 | 16.821 |
+| 1 × 512 | 81.037 | 81.096 | 17.506 | 17.539 |
+
+表中为客户端请求中位数，每次解码间隔取首尾 token 时间差除以 23。独立测量 CPU 打包、上传和一次流同步，交替测量两版各 11 组，每组 500 次。总输入为 1、4、128、512 个 token 时，原路径每步中位数为 11.306、11.460、12.251、14.592 微秒，新路径为 4.101、4.267、4.343、4.778 微秒。端到端结果随形状波动，未证明整体加速，也未与外部推理引擎比较。
+
 ## 最后一步与状态换出成本比较
 
 运行 `cargo test --locked -p dispatch`。[调度回归](../src/platform/crates/dispatch/tests/admission/slot_cost.rs)向实际调度器输入受控耗时。保存 20 ms、恢复 15 ms 时，后台仅剩 1 ms 的最后一步可先完成。最后一步为 24 ms 时，高优先级前台先运行。另覆盖有空槽、剩余多步、状态大小改变、截止时间、等待成本及轮询策略。已核对实例的 `last_slot_finish` 回执。见[调度条件](model-packages.md#finishing-a-resident-step-before-eviction)。

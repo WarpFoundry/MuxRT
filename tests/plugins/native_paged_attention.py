@@ -25,6 +25,7 @@ def nvcc():
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         for source in ("src/plugins/devices/cuda/native/tests/kernel_dispatch.cu",
+                       "src/plugins/devices/cuda/native/tests/paged_turn.cu",
                        "tests/fixtures/native_pages/attention.cu",
                        "tests/fixtures/native_pages/bf16_prefill.cu",
                        "tests/fixtures/native_pages/bf16_pair.cu",

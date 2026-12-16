@@ -1146,4 +1146,15 @@ The [generation plugin](../src/plugins/llm/execution/native/include/muxrt/genera
 
 A request supplies `input_ids`, `max_new_tokens`, optional `stop_ids` and sampling options. A forward receives one borrowed token span and page view per row, plus a shared time allowance in milliseconds (zero when unspecified). Read only the committed prefix and write the pending suffix. Complete device access before returning or throwing. Return one logits vector per row, optionally empty for intermediate prefill chunks. The runner validates widths, commits the input positions, samples and keeps the new token pending for the next step. Completion and cancellation release all logical pages. The device allocation stays in the instance.
 
+CUDA workers can allocate one [`PagedTurn`](../src/plugins/devices/cuda/native/include/muxrt/paged_turn.cuh)
+per serial execution lane. Call `prepare(pool, max_tokens, max_pages)` once.
+The device grant supplies one block of `12 * max_tokens + 4 * max_pages`
+bytes and the worker holds the same capacity on the host, preferring pinned
+memory. `upload(rows, stream)` checks the combined lengths, packs token IDs,
+positions and page IDs and submits a single copy of the active data.
+Call it before capture or replay. View addresses depend on the packed
+token count. Reuse a graph only for the same count and compatible compute
+shape. Order consumers on the supplied stream and complete it before the
+next upload or destruction. Concurrent lanes require independent buffers.
+
 The [logical table](../src/platform/native/include/muxrt/page_table.hpp) also supports a partial commit when a verifier accepts only a prefix. An uncommitted append rolls back on destruction. The table must outlive its append and the pool must outlive its tables. [Ownership tests](../tests/runtime/native_pages.py) · [Generation tests](../tests/plugins/native_generation.py)

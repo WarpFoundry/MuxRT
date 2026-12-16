@@ -340,15 +340,17 @@ public:
     }
 
     template<class Layers>
-    void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta) {
+    void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool) {
         auto table=static_cast<float2*>(pool.take(shape.rotary_bytes(),"rotary coefficients"));
         cache_tokens=shape.context;
-        coefficients<<<cache_tokens,64>>>(theta,table);
+        coefficients<<<cache_tokens,64>>>(shape.theta,table);
         check(cudaGetLastError());
         rotary=table;
         // cuBLAS can reduce partial sums in BF16 at widths 17-20.
         // The widened cached kernel always combines them in FP32.
-        full_bf16=full_reduction && layers.front().q.bf16;
+        // The verified reduction policy also covers projections restored
+        // from single-copy storage, which have no permanent BF16 pointer.
+        full_bf16=shape.full_reduction;
         grouped_post_norm=full_bf16 && !shape.striped_post;
         if (full_bf16) {
             int device,major,minor;
@@ -380,7 +382,7 @@ public:
         }
         void* workspace=shape.scratchless_bf16() ? nullptr :
             pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"BF16 GEMM workspace");
-        gemm.prepare(workspace,full_reduction);
+        gemm.prepare(workspace,full_bf16);
     }
 
     template<unsigned Rows,unsigned Columns>

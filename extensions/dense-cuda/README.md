@@ -29,7 +29,10 @@ one original-order projection group (the largest is gate/up) and
 one counter. Loading encodes each group on the GPU and reuses that
 space. Decode reads the resident representation directly. Prefill
 restores one group at a time into the same buffer for cuBLAS or
-CUTLASS. The stream orders restoration and consumption. The original
+CUTLASS. The stream orders restoration and consumption. Restored
+projections use the same full-reduction policy as resident BF16,
+including short GEMM calibration on eligible builds and the final
+layer comparison for long prompts. The original
 model files remain unchanged.
 
 Use this layout when the faster dual representation does not fit.

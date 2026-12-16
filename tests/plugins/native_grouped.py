@@ -68,6 +68,16 @@ def verify_resume(root):
 
         ask("prepare_fixed_pool", domain="cuda:"+gpu, peak_mib=peak, outside_pool_mib=192)
         ask("load", plan=plan)
+        if "bf16_projection_bytes" in plan["options"]:
+            # Exercise short GEMM validation, timing and reuse, then
+            # compare a first full tail against its cached decision.
+            for length in (64, 257):
+                outputs = []
+                for turn in range(3):
+                    key = f"restored-{length}-{turn}"
+                    submit(key, length)
+                    outputs.append(finish(key))
+                assert outputs[0] == outputs[1] == outputs[2]
         submit("control", 129)
         expected = finish("control")
         submit("long", 129)

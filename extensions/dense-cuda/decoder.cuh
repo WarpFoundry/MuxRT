@@ -165,7 +165,7 @@ public:
         if constexpr (std::is_same_v<Weights,Checkpoint>) {
             if (s.projection_bytes) full.upload_projections(cp,layers,pool);
         }
-        if (s.full_window()) full.prepare(s,layers,pool,s.full_reduction,s.theta);
+        if (s.full_window()) full.prepare(s,layers,pool);
         if (s.pair_layers || s.tile_bytes()) {
             int device,major,minor;
             check(cudaGetDevice(&device));

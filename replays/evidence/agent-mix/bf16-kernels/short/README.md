@@ -1,0 +1,73 @@
+# Short BF16 down projection on RTX 5060 Ti
+
+The [CUPTI measurements](../README.md) motivated isolating the BF16
+projections. We tried cuBLASLt heuristics and CUTLASS tiles on Qwen3-4B
+matrix dimensions. Large projections showed little improvement. For the
+9728 to 2560 projection at 64 rows the selected CUTLASS tile measured
+146.7 µs against 177 µs for the existing GEMM in an exploratory synthetic
+test. This led to a separate optional build and the service controls below.
+These are tuning results on a single GPU.
+
+## Numerical control
+
+The [device check](../../../../benchmarks/native_stock/bf16_short.cu)
+compares the selected tensor core kernel with the full-reduction
+`Bf16Gemm` used by the worker. Three synthetic weight and activation
+seeds at all widths from 32 to 128 produced 291 identical BF16 matrices.
+The extra output row retained its sentinel in every case.
+
+## One request at a time
+
+[Raw trials](ab.json) compare the installed speech-window-preview worker
+with the optional build using the same CLI. The client repeats or
+truncates panel tokens to fix the input length. Each process first warms
+each width. The table shows median client milliseconds to a one-token
+response over nine inputs per size, in process order. Decrease columns
+compare adjacent stock and tile runs. The run also checks 32-token
+outputs at each width and 16-token outputs for five pairs. All 570
+generated token IDs per process agreed. These inputs have no labels.
+
+| Tokens | Stock | Tile | Tile | Stock | Decrease 1 | Decrease 2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 19.574 | 19.554 | 19.741 | 19.570 | 0.10% | -0.87% |
+| 31 | 22.040 | 22.142 | 22.096 | 21.940 | -0.46% | -0.71% |
+| 32 | 22.048 | 20.834 | 21.055 | 22.063 | 5.51% | 4.57% |
+| 48 | 23.584 | 22.353 | 22.512 | 23.525 | 5.22% | 4.31% |
+| 64 | 23.388 | 22.364 | 22.461 | 23.696 | 4.38% | 5.21% |
+| 65 | 26.023 | 25.424 | 25.392 | 26.087 | 2.30% | 2.66% |
+| 96 | 26.481 | 25.948 | 25.948 | 26.720 | 2.01% | 2.89% |
+| 128 | 27.108 | 26.416 | 26.438 | 27.183 | 2.55% | 2.74% |
+| 129 | 34.447 | 34.316 | 34.457 | 34.597 | 0.38% | 0.41% |
+| 256 | 44.507 | 44.686 | 44.713 | 44.582 | -0.40% | -0.29% |
+
+All six measured widths inside the selected interval improved in both
+orders. The four outside controls changed by less than 1%. The interval
+was selected using preliminary tests. Intervening widths are covered by
+the numerical check only.
+
+## Reproduction
+
+Follow the [streaming protocol](../../four/client/stream/README.md)
+for the vLLM environment and BF16 checkpoint. Set CLI to the stock
+executable. Set CUDA_HOME to the CUDA 13.0 toolkit, MUXRT_CUBLAS_ROOT to
+the cuBLAS 13 package, and CUT to the CUTLASS 4.5.0 source root.
+Provide nlohmann/json.hpp on the compiler include path. Use a fresh
+output directory. Keep GPU workloads sequential.
+
+```sh
+T=replays/benchmarks/native_stock
+out=$(mktemp -d)
+export LD_LIBRARY_PATH="$MUXRT_CUBLAS_ROOT/lib:$LD_LIBRARY_PATH"
+nvcc -std=c++17 --default-stream per-thread -arch=sm_120 -O3 \
+    -I"$MUXRT_CUBLAS_ROOT/include" -I"$CUT/include" -I"$CUDA_HOME/include/cccl" \
+    -Isrc/plugins/devices/cuda/native/include "$T/bf16_short.cu" -o "$out/verify"
+"$out/verify"
+mkdir "$out/bin" "$out/plugins"
+cp "$CLI" "$(dirname "$CLI")/muxrt-cuda-probe" "$out/bin/"
+cp "$(dirname "$CLI")/../plugins/default.json" "$out/plugins/"
+MUXRT_CUTLASS_ROOT="$CUT" sh extensions/dense-cuda/build.sh "$out/plugins"
+python "$T/short_projection.py" "$out/ab.json" --model "$BF" --stock "$CLI" --tile "$out/bin/muxrt"
+```
+
+Pass just the saved ab.json path to the same script to recheck ordering,
+worker identity, full reductions, token equality and reported medians.

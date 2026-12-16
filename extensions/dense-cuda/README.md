@@ -5,6 +5,23 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Optional BF16 down projection
+
+Set `MUXRT_CUTLASS_ROOT` to a local CUTLASS source directory containing
+`include/cutlass/gemm/device/gemm.h` when building the dense worker with
+cuBLAS headers. This compiles an additional 64 × 32 × 32 Tensor Core tile
+with two warps per block and FP32 accumulators. The default build requires
+no CUTLASS checkout. The extra code adds no shared library or device buffer.
+Reimport the model after replacing an installed worker.
+
+The device backend owns the kernel. The Qwen3-4B full-reduction plan
+selects it for the 9728 to 2560 down projection on SM 12.0 when a
+prefill call contains 32 through 128 rows in total. Decode, compact
+tails, NVFP4 and other shapes keep their existing paths. The choice
+was tested on one RTX 5060 Ti with CUDA 13.0 and CUTLASS 4.5.0.
+Use the [replay](../../replays/evidence/agent-mix/bf16-kernels/short/README.md)
+to check the target device before adopting this build.
+
 ## Four concurrent Qwen3 sessions
 
 Pass `--max-sessions 4` after the output directory on import to

@@ -1,4 +1,4 @@
-"""Pool fixed and progress-triggered handoffs for one host-only comparison."""
+"""Pool fixed and progress-triggered handoffs for one host-only or worker-only comparison."""
 import contextlib
 import gzip
 import json
@@ -21,9 +21,12 @@ def compare(paths):
         key = (data["seed"], "periods_ms" in data)
         if key in cases:
             raise ValueError("duplicate seed and arrival mode")
-        signature = (data["binaries"], data["plans"][0], data["slack"])
-        if data["plans"][0] != data["plans"][1] or pair is not None and pair != signature:
-            raise ValueError("need one binary pair and identical calibrated workers")
+        signature = (data["binaries"], data["plans"], data["slack"])
+        # audit already checks that calibration and non-worker files match.
+        if data["binaries"][0] != data["binaries"][1] and data["plans"][0] != data["plans"][1]:
+            raise ValueError("host and workers both changed")
+        if pair is not None and pair != signature:
+            raise ValueError("need the same host and worker pair across seeds")
         pair = signature
         cases[key] = data
 

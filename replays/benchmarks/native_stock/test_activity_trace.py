@@ -13,7 +13,24 @@ class ActivityTest(unittest.TestCase):
         events = [(1, 5, 0, 1, 1), (4, 4, 1, 42, 1), (7, 2, 2, 12, 0)]
         counts, times = window(events, ["matmul", "@copy", "@set"], 0, 10)
         self.assertEqual(times, {"matmul": 5})
-        self.assertEqual(counts, dict(kernel=5, memory=3, copied=42, wall=10, gap=2, launches=1))
+        self.assertEqual(counts, dict(kernel=5, memory=3, copied=42, wall=10, gap=2, launches=1,
+                                     before=1, between=0, after=1))
+
+    def test_gaps_clipped_at_boundary(self):
+        events = [(1, 5, 0, 1, 1), (9, 4, 1, 42, 1)]
+        counts, _ = window(events, ["matmul", "@copy"], 4, 10)
+        self.assertEqual((counts["before"], counts["between"], counts["after"]), (0, 3, 0))
+
+    def test_first_only(self):
+        case = [([0], 1)]*2
+        rows = [dict(ns=[n], tokens=[1]) for n in (4, 9)]
+        trial = dict(width=2, size=1, rows=rows, start=10, end=19, kernels=[[1, 7, 0, 1, 1]])
+        self.assertEqual(boundaries(trial, case), (9, 9, 0))
+        ((counts, times),) = split(trial, ["kernel"], case)
+        self.assertEqual((counts["wall"], times["kernel"]), (9, 7))
+        rows[0].update(ns=[4, 6], tokens=[1, 2])
+        with self.assertRaises(ValueError):
+            split(trial, ["kernel"], case)
 
     def test_early_token_and_crossing(self):
         case = [([0], 3)]*2

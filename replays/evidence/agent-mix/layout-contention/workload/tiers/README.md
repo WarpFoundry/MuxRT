@@ -51,3 +51,28 @@ the corresponding changes were 0.52% less and 13.12% longer. Individual
 combined windows overlap in the second report. The measured objective
 is aggregate completion time. It provides no per-model latency guarantee.
 The 30-layer descriptor is an experiment and does not change defaults.
+
+## Optional completion target
+
+Revision `c21534c5` used the 30-layer descriptor above and compared
+two calibrated allocations on the same GPU. Reproduce with the same
+command plus `--small-target-us 120000`. The [report](target.json.gz)
+contains both calibrations for the small model. The 4B measurements
+are shared. Only the small model's two-request batch has a target.
+The resolver minimizes weighted batch overrun before total time.
+The 120 ms value is a fixture input chosen between the previously
+observed cached and uncached medians. It is not a product default.
+
+| Calibration | Gate layers | Row cache | Small paired client median / max ms | Over 120 ms | 4B window ms | Combined window ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Completion time alone | 36 | no | 130.27 / 131.61 | 12/12 | 2684.41 | 2969.69 |
+| With target | 30 | yes | 113.14 / 114.88 | 0/12 | 2737.45 | 2989.13 |
+
+The targeting metric uses service time, whose paired batch median fell
+from 128.46 to 111.62 ms. Client times above include transport. The
+combined window took 0.65% longer and the 4B portion took 1.98% longer.
+The four output hashes matched the earlier reports. Enumerating all
+fitting combinations with either small-model calibration held constant
+gave the same two decisions when toggling the target. There were six
+windows per policy in ABBA order. These observations cover this workload
+and provide no guarantee for concurrent arrivals or tail latency.

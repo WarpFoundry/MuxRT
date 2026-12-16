@@ -5,6 +5,7 @@ from itertools import product
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
@@ -72,12 +73,20 @@ def expected_tiers(large_samples, small_samples, grant, tuned):
         # One upgrade each, followed by the deepest remaining gate tier.
         gates = [r["layout"] for r in large_samples if costs[r["layout"]] + 636 <= budget]
         return [gates[-1], "row-cache-28"]
-    pairs = [(a["total_us"] + b["total_us"], costs[a["layout"]] + costs[b["layout"]],
-              [a["layout"], b["layout"]]) for a, b in product(large_samples, small_samples)]
-    return min((p for p in pairs if p[1] <= budget), key=lambda p: p[:2])[2]
+
+    def overrun(sample):
+        return sum(b["count"] * max(0, b["first_output_us"] + b["remaining_us"] - b["completion_target_us"])
+                   for b in sample["batches"] if "completion_target_us" in b)
+
+    pairs = [(overrun(a) + overrun(b), a["total_us"] + b["total_us"],
+              costs[a["layout"]] + costs[b["layout"]], [a["layout"], b["layout"]])
+             for a, b in product(large_samples, small_samples)]
+    return min((p for p in pairs if p[2] <= budget), key=lambda p: p[:3])[3]
 
 
-def verify(binary, large, small, root, all_tiers=False):
+def verify(binary, large, small, root, all_tiers=False, small_target_us=None):
+    if small_target_us is not None and (not all_tiers or small_target_us <= 0):
+        raise ValueError("target requires --all-tiers and a positive duration")
     counts = (2, 1) if all_tiers else (1, 8)
     path = root/"deploy.json"
     batch = root/"batches.json"
@@ -97,17 +106,33 @@ def verify(binary, large, small, root, all_tiers=False):
                 if sample[k] != count*(long[k]+2*short[k]):
                     raise ValueError("wrong weighted service time")
         samples[model.name] = measured
+    if small_target_us:
+        shutil.copytree(root/"cache/layout-timings", root/"target/layout-timings")
+        os.environ["MUXRT_CACHE"] = str(root/"target")
+        work = workload(counts[1])
+        work["batches"][1]["completion_target_us"] = small_target_us
+        batch.write_text(json.dumps(work))
+        protected = json.loads(subprocess.check_output([binary, "tune", path, batch]))["samples"]
+        for sample in protected:
+            if sample["batches"][1].get("completion_target_us") != small_target_us:
+                raise ValueError("missing calibration target")
     path.write_text(json.dumps(dict(models=rows)))
     reference = {}
     result = dict(samples=samples, runs=[])
+    if small_target_us:
+        result["target_samples"] = protected
     partial = samples[large.name][1]["layout"] == "gate-cache-16"
     # The tighter budget reproduces the previous two competing allocations.
     # Execute every snapshot with identical physical pressure.
-    variants = [(False, False), (True, False)]
-    if partial and not all_tiers:
-        variants.append((True, True))
-    for tuned, shared in variants + variants[::-1]:
-        os.environ["MUXRT_CACHE"] = str(root/("cache" if tuned else "empty"))
+    variants = [("empty", False), ("cache", False)]
+    if small_target_us:
+        variants = [("cache", False), ("target", False)]
+    elif partial and not all_tiers:
+        variants.append(("cache", True))
+    for cache, shared in variants + variants[::-1]:
+        tuned = cache != "empty"
+        active = {**samples, small.name: protected} if cache == "target" else samples
+        os.environ["MUXRT_CACHE"] = str(root/cache)
         target = 13400 if all_tiers else (12000 if partial and not shared else 12500)
         with pressure(target) as grant:
             cat = json.loads(subprocess.check_output([binary, "resolve", path]))
@@ -117,21 +142,21 @@ def verify(binary, large, small, root, all_tiers=False):
             model = p["model"]
             layout = opts.get("muxrt_resident_layout")
             selected[model] = layout
-            target = next(s for s in samples[model] if s["layout"] == layout)
+            target = next(s for s in active[model] if s["layout"] == layout)
             if opts["muxrt_resolution"].get("layout_timing") != (target if tuned else None):
                 raise ValueError("unexpected calibration record")
         expected = ([None, "row-cache-28"] if tuned else ["gate-cache-18", None])
         if shared:
             expected = ["gate-cache-16", "row-cache-28"]
         if all_tiers:
-            expected = expected_tiers(samples[large.name], samples[small.name], grant, tuned)
+            expected = expected_tiers(active[large.name], active[small.name], grant, tuned)
         if [selected[large.name], selected[small.name]] != expected:
             raise ValueError(f"unexpected layouts under {grant} MiB: {selected}")
         snapshot = root/"resolved.json"
         snapshot.write_text(json.dumps(cat))
         with pressure(13400 if all_tiers else 12500) as free:
             times = replay(binary, snapshot, (large.name, small.name), reference, counts)
-        result["runs"].append(dict(tuned=tuned, selected=selected, times_us=times,
+        result["runs"].append(dict(tuned=tuned, target_enabled=cache == "target", selected=selected, times_us=times,
                                    resolve_free_mib=grant, run_free_mib=free))
     result["outputs"] = {f"{m}/{i}": sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
                          for (m, i), v in reference.items()}
@@ -143,5 +168,6 @@ if __name__ == "__main__":
     for name in ("binary", "large", "small"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--all-tiers", action="store_true")
+    parser.add_argument("--small-target-us", type=int)
     with TemporaryDirectory() as folder:
         print(json.dumps(verify(**vars(parser.parse_args()), root=Path(folder)), indent=2))

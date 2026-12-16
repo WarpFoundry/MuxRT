@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Optional batch completion targets
+
+In a [calibrated two-model replay](../replays/evidence/agent-mix/layout-contention/workload/tiers/README.md#optional-completion-target),
+a 120 ms goal for paired Qwen3-0.6B batches retained its cache and
+reduced Qwen3-4B gate caching from 36 to 30 layers. All 12 paired
+batches met the target, up from zero. Combined median client time rose
+0.65%. Output hashes were unchanged. This preference is opt-in.
+
 ## Joint resident layout selection
 
 The [two-model BF16 replay](../replays/evidence/agent-mix/layout-contention/workload/tiers/README.md)

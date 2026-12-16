@@ -1554,6 +1554,13 @@ MiB. The same sets of 17 and 21 exact answers out of 32 passed.
 An additional native storage check found a decode and memory benefit
 from the smaller layout with a cost in prefill throughput.
 
+[Cross-profile layout calibration](../replays/evidence/agent-mix/bf16-matrix/alternate/profile-layouts/README.md)
+selected resident storage for one output token and single-copy with
+attention views for 64 tokens in two rounds on both checkpoints.
+The short SmolLM2 row-cache choice varied. Holdout token digests
+matched across plans. Neither plan won both lengths. These timings
+do not change the external comparison results.
+
 ## Streaming loads and shared BF16 storage accounting
 
 The [SM120 replay](../replays/evidence/agent-mix/bf16-matrix/alternate/streaming/README.md)

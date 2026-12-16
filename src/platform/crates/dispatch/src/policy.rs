@@ -103,10 +103,12 @@ pub struct SlotCost {
 
 pub struct Interactive;
 pub struct MeasuredInteractive;
+pub struct ResidentInteractive;
 
-// Both policies use the same priorities, aging, deadlines and placement decisions.
+// All variants share priorities, aging and deadline handling.
 trait InteractiveMode: Send {
     const ORDER_MEASURED_OPENS: bool;
+    const PREFER_MAPPED: bool = false;
 }
 impl InteractiveMode for Interactive {
     const ORDER_MEASURED_OPENS: bool = false;
@@ -114,9 +116,13 @@ impl InteractiveMode for Interactive {
 impl InteractiveMode for MeasuredInteractive {
     const ORDER_MEASURED_OPENS: bool = true;
 }
+impl InteractiveMode for ResidentInteractive {
+    const ORDER_MEASURED_OPENS: bool = false;
+    const PREFER_MAPPED: bool = true;
+}
 impl<T: InteractiveMode> Policy for T {
     fn prefer_mapped_turn(&self) -> bool {
-        true
+        T::PREFER_MAPPED
     }
     fn orders_targeted_opens(&self) -> bool {
         true

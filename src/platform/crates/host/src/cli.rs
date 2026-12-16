@@ -1,6 +1,6 @@
 //! The command-line front end. Products choose the binary name and install devices first.
 use anyhow::{bail, ensure, Context, Result};
-use dispatch::policy::{Interactive, MeasuredInteractive, Policy, RoundRobin};
+use dispatch::policy::{Interactive, MeasuredInteractive, Policy, ResidentInteractive, RoundRobin};
 use std::{
     env,
     path::{Path, PathBuf},
@@ -110,6 +110,7 @@ pub fn run(name: &str) -> Result<()> {
         .and_then(|v| v.into_string().ok())
         .as_deref()
     {
+        Some("interactive-resident") => Box::new(ResidentInteractive),
         Some("interactive-measured") => Box::new(MeasuredInteractive),
         Some("round-robin") => Box::new(RoundRobin),
         Some("interactive") | None => Box::new(Interactive),

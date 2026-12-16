@@ -1,6 +1,6 @@
 use contracts::{Catalog, Progress, Request};
 use dispatch::{
-    policy::{Interactive, RoundRobin},
+    policy::{Interactive, ResidentInteractive, RoundRobin},
     queue::{Action, Dispatcher},
 };
 use serde_json::{json, Value};
@@ -6986,14 +6986,28 @@ fn pinned_cold_grant_cannot_strand_a_live_restore() {
 fn mapped_peer_can_only_delay_live_cache_exchange_until_rank_changes() {
     // Two live sessions occupy 90 MiB. A turn needs 5 MiB and restoration
     // needs another 10. Give the mapped owner only the remaining tied turns.
-    for (capacity, mandatory, turns) in [(100, true, 3), (100, false, 0), (105, true, 0)] {
+    for (capacity, mandatory, enabled, deadline, turns) in [
+        (100, true, true, false, 3),
+        (100, true, true, true, 0),
+        (100, false, true, false, 0),
+        (105, true, true, false, 0),
+        (100, true, false, false, 0),
+    ] {
         let mut c = catalog();
         c.devices.insert("gpu".into(), capacity);
         for p in &mut c.plans[..2] {
             p.resident_mib.insert("gpu".into(), 40);
         }
         c.plans[0].cache_growth_mib.insert("gpu".into(), 10);
-        let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+        let mut d = Dispatcher::new(
+            c,
+            if enabled {
+                Box::new(ResidentInteractive)
+            } else {
+                Box::new(Interactive)
+            },
+        )
+        .unwrap();
         d.add(job("waiting", "large", 0)).unwrap();
         let initial = step(&mut d, "waiting");
         d.add(job("mapped", "other", 0)).unwrap();
@@ -7017,6 +7031,11 @@ fn mapped_peer_can_only_delay_live_cache_exchange_until_rank_changes() {
             }))
             .unwrap();
             d.complete(&peer, progress, 1.);
+        }
+        if deadline {
+            let mut timed = job("timed", "small", -1);
+            timed.deadline_ms = Some(10_000);
+            d.add(timed).unwrap();
         }
         let action = d.next_action().unwrap();
         if capacity == 105 {

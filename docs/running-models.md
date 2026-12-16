@@ -14,6 +14,16 @@ python3 -m tests.plugins.registry
 
 示例将两个输入向量投影并归一化，输出为 `[[1,0],[0,1]]`。每行请求和应答使用 JSON。并行调用用 `id` 关联应答。可用 `target/release/muxrt serve CATALOG /tmp/muxrt.sock` 启动 Unix socket 服务。Rust 应用使用 `muxrt::Client::submit/cancel`，单应用使用 `muxrt::Executor::load/start/step/cancel/relocate`。直连模式下调用方负责准入。共享服务默认使用交互优先，设置 `MUXRT_POLICY=round-robin` 可切换策略。
 
+### Reducing cache exchanges under sustained pressure
+
+Set `MUXRT_POLICY=interactive-resident` for independent jobs that can tolerate longer gaps between streamed tokens. When restoring live cache would exceed the memory budget, this policy can advance an equally ranked session on a different instance with reclaimable mapped cache in that domain. Both pools must report `restore_before_step`. The normal admission checks still apply. Aging breaks the tie and any scheduled deadline disables this preference. The default `interactive` policy keeps ticket order for this case.
+
+```sh
+MUXRT_POLICY=interactive-resident target/release/muxrt serve deployment.json /tmp/muxrt.sock
+```
+
+Embedded callers can use `dispatch::policy::ResidentInteractive`. The setting does not enable KV swapping by itself. See the [CUDA pool options](../extensions/dense-cuda/README.md#optional-live-kv-swap-on-cuda).
+
 ### Measured ordering for concurrent interactive requests
 
 Set `MUXRT_POLICY=interactive-measured` on the shared service to prefer the shorter observed opening turn when several requests compete for one queue. This policy uses the same priorities, aging and deadline handling as `interactive`. Within an equal-rank group it compares new requests that arrived in the same scheduler turn interval. Each request must resolve to one eligible single-queue plan. Each queue keeps its original ticket positions. Within those positions the scheduler compares measured, idle instances. A cold or unmeasured plan on one device preserves arrival order on that queue while other devices can use their own samples. Equal estimates preserve ticket order. Later arrivals retain their own place behind the earlier group. Final dispatch still checks session and memory capacity.

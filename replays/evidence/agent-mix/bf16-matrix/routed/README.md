@@ -110,3 +110,46 @@ separate conversion launch preserved all output IDs and the sampled peak.
 Decode changed from 809.84 to 813.19 tokens/s and from 813.58 to 813.20
 tokens/s in reverse order. These measurements show no consistent decode
 gain from the conversion change alone.
+
+## Lossless BF16 expert reads
+
+The optional CUDA path in `33a98742` packs gate, up and down during upload.
+Set `"bf16_pack_experts": true` in the installed qk-moe plugin descriptor
+before running the replay command above. Leave the prompt profile and
+checkpoint unchanged. The measured worker digest starts with `74aae46c`.
+The stock descriptor leaves packing disabled.
+
+In `lossless/abba`, files a1, b1, b2 and a2 are consecutive launches of
+the same client workload. A uses the previous worker and B enables packing.
+All four runs returned the same 2,048 streamed token IDs, matched their
+isolated probes and delivered zero early decode tokens. The sampled peak
+was 2,884 MiB throughout. Packing retains the original device slots and
+adds 11.8125 MiB in indices across 28 layers. Sampling does not resolve
+every allocation.
+
+| Run | Input tokens/s | Decode tokens/s | End-to-end tokens/s |
+|---|---:|---:|---:|
+| a1 | 11672.19 | 810.49 | 783.31 |
+| b1 | 7667.14 | 890.24 | 833.92 |
+| b2 | 7646.04 | 892.99 | 836.29 |
+| a2 | 11635.69 | 812.42 | 785.47 |
+
+The grouped prefill kernel decodes weights repeatedly across tiles. A
+discarded experiment expanding the full layer into a shared 54 MiB buffer
+reached 7521 and 7538 input tokens/s with a 2948 MiB sampled peak.
+
+For the external comparison run the archive check above with
+`routed/lossless/vllm` in place of `routed/packed`. The expected exit code
+is 1. Both orders verified. The reference uses the explicit Triton backend.
+The first vLLM run logged JIT activity during inference, so the large
+end-to-end difference in that order should be treated cautiously.
+
+| Order | Engine | Input tokens/s | Decode tokens/s | Correct | Peak MiB |
+|---|---|---:|---:|---:|---:|
+| vLLM first | vLLM | 9283.78 | 757.18 | 14/32 | 3310 |
+| vLLM first | MuxRT | 7621.76 | 884.19 | 13/32 | 2884 |
+| MuxRT first | vLLM | 7109.61 | 756.84 | 14/32 | 3104 |
+| MuxRT first | MuxRT | 7667.36 | 882.73 | 13/32 | 2884 |
+
+Decode cleared the 15% threshold in both orders. Input missed the 10%
+threshold twice and the existing copy/0 accuracy gap remained.

@@ -288,7 +288,7 @@ public:
             gate = s.dense_width() ? buffer(batch*s.inner) : nullptr;
             up = s.dense_width() ? buffer(batch*s.inner) : nullptr;
             scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
-            scores = buffer(s.vocab);
+            scores = s.paged_readout() ? q : buffer(s.vocab);
         }
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
         inputs.prepare(pool,batch,s.sessions*s.context/s.page);
@@ -439,6 +439,18 @@ public:
         check(cudaGetLastError());
     }
 
+    // The generic graph is keyed by total rows. A short prompt can reuse
+    // a decode graph of equal width, so produce every row and select the
+    // request endpoints only after replay.
+    void paged_readout(unsigned n) {
+        normalize(x,final_norm,normalized,s.hidden,n,s.eps);
+        auto launch=n==4 ? readout::logits<false,4> : n==3 ? readout::logits<false,3> :
+                    n==2 ? readout::logits<false,2> : readout::logits<false,1>;
+        launch<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+        check(cudaMemsetAsync(winner,0,n*sizeof(Choice)));
+        argmax<<<dim3(128,n),256>>>(scores,s.vocab,winner);
+    }
+
     // Readout runs after the final block. Projection output is large enough
     // for all score rows in the full-window profile. Capture both logits
     // and picks so changing sampling policies never changes graph identity.
@@ -539,13 +551,15 @@ public:
             };
             // A two-token prompt has a causal dependency absent in two independent decode rows.
             const bool replay=n<=s.sessions && (!s.full_window() || n==rows.size());
-            const bool readback=replay && s.full_window() && DecodeGraph::capture_transfers();
+            const bool packed_scores=replay && s.paged_readout();
+            const bool readback=replay && (s.full_window() || packed_scores) && DecodeGraph::capture_transfers();
             Choice picks[Shape::max_width];
             if (replay) {
                 auto launch = [&] {
                     initialize();
                     for (const auto& b : layers) block(b,n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
                     if (s.full_window()) window_readout(n,1,n);
+                    else if (packed_scores) paged_readout(n);
                 };
                 if (readback)
                     graph[n-1].run_to_host(launch,winner,picks,n*sizeof(Choice));
@@ -630,10 +644,21 @@ public:
 #endif
                 return logits;
             }
+            if (packed_scores && !readback)
+                check(cudaMemcpy(picks,winner,n*sizeof(Choice),cudaMemcpyDeviceToHost));
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;
                 if (!rows[i].need_logits) continue;
+                if (packed_scores) {
+                    if (rows[i].greedy_token) *rows[i].greedy_token=int(~unsigned(picks[end-1]));
+                    else {
+                        logits[i].resize(s.vocab);
+                        check(cudaMemcpy(logits[i].data(),scores+(end-1)*s.vocab,
+                                         s.vocab*sizeof(float),cudaMemcpyDeviceToHost));
+                    }
+                    continue;
+                }
                 normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
                 if (readout_masks)
                     readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(

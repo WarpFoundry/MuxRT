@@ -229,6 +229,11 @@ struct Shape {
     bool bf16_kv() const { return full_window() || paged_bf16; }
     size_t cache_bytes() const { return cache_elements() * (bf16_kv() ? 2 : 4); }
     size_t kv_bytes() const { return cache_bytes()*2*layers; }
+    // Once the last attention finishes the query buffer can hold all
+    // score rows, without an extra vocabulary-sized allocation per slot.
+    bool paged_readout() const {
+        return paged_bf16 && readout_bytes() && rows()*q_size()>=size_t(sessions)*vocab;
+    }
     unsigned dense_width() const { return routed.size()==layers ? 0 : inner; }
     size_t scratch_elements() const {
         if (full_window()) return 0; // Packed inputs use the shared stage.
@@ -252,7 +257,7 @@ struct Shape {
         if (full_window() && !scratchless_bf16()) gemm=muxrt::cuda::Bf16Gemm::workspace_bytes;
 #endif
         // Full-window readout reuses projection output after the last MLP.
-        const size_t scores = full_window() ? 0 : vocab;
+        const size_t scores = full_window() || paged_readout() ? 0 : vocab;
         return expert_bytes() + projection_scratch() + prefill_bytes() + gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
             + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
@@ -359,7 +364,7 @@ struct Shape {
         if (plugin.contains("max_sessions")) {
             sessions=dimension(plugin.at("max_sessions"),max_width);
             require(sessions==span_width || sessions==max_width, "max_sessions must be 2 or 4");
-            require(sessions!=max_width || full_window(),
+            require(sessions!=max_width || bf16_kv(),
                     "four sessions require the BF16 KV plan");
         }
         // Restoring single-copy weights once per opening is expensive.
@@ -666,6 +671,7 @@ public:
             auto& options=description["target"]["worker_options"];
             options["paged_kv_dtype"]="BF16";
             options["paged_kv_bytes"]=kv;
+            if (!shape.w8 && !shape.fp4) options["paged_accumulation"]="FP32";
         }
         if (shape.projection_bytes) description["target"]["worker_options"]["bf16_projection_bytes"]=shape.projection_bytes;
         if (shape.compact_bytes) description["target"]["worker_options"]["bf16_vocab_bytes"]=shape.compact_bytes;

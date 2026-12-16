@@ -10,8 +10,14 @@ download roots for `@default`. Local checkpoint discovery does not read it.
 The `qk-moe` descriptor matches Qwen3-MoE checkpoints with standard RoPE,
 normalized queries and keys, and BF16 weights. Import and run use the same
 worker as the dense descriptors. The host sees ordinary generation steps.
-The decoder uses BF16 paged KV, a 1024-token context, two sessions and
-256-token prefill chunks. It supports up to 256 experts with softmax top-k
+The decoder uses BF16 paged KV, a 1024-token context, two sessions by default and
+256-token prefill chunks. Use `--max-sessions 4` at import to provision four
+independent sessions. For short turns with a packed vocabulary and sufficient
+query space, one captured projection reads the vocabulary for all rows.
+The graph emits a logits row and a greedy pick for every input row. A prompt
+selects its last row while independent decode requests use distinct rows.
+The query buffer holds these scores after the last attention operation.
+The decoder supports up to 256 experts with softmax top-k
 and optional renormalization. The checkpoint controls `decoder_sparse_step`
 and `mlp_only_layers`. No experts are offloaded. The full weight set and
 workspace must fit on one GPU.

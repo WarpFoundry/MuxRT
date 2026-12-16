@@ -57,7 +57,19 @@ def reference(model, ids, count):
     return tokens
 
 
-def check(cli, root, mixed, head_dim):
+@torch.no_grad()
+def check_short_replay(model, ids, actual):
+    # A four-token prompt can share its graph with four decode rows. Check
+    # every decision on the actual prefix, including tied BF16 maxima.
+    tokens = torch.tensor([ids + actual[:-1]])
+    scores = model(tokens, use_cache=False).logits[0, len(ids)-1:]
+    assert scores.shape[0] == len(actual)
+    chosen = scores[torch.arange(len(actual)), actual]
+    assert torch.equal(chosen, scores.amax(-1)), (chosen, scores.amax(-1))
+    print("short replay first-index tie differences", (scores.argmax(-1) != torch.tensor(actual)).sum().item())
+
+
+def check(cli, root, mixed, head_dim, sessions):
     model = fixture(root, mixed, head_dim)
     target = root / "imported"
     config_path = root / "config.json"
@@ -69,17 +81,18 @@ def check(cli, root, mixed, head_dim):
                                   capture_output=True, text=True)
         assert rejected.returncode and "rejected checkpoint" in rejected.stderr, rejected
     config_path.write_text(json.dumps(config))
-    subprocess.run([cli, "import", root, target], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([cli, "import", root, target, "--max-sessions", str(sessions)], check=True, stdout=subprocess.DEVNULL)
     name = json.loads((target / "package/muxrt_model.json").read_text())["model"]
     plan = json.loads(subprocess.check_output([cli, "resolve", target / "deploy.json"]))["plans"][0]
     options = plan["options"]
     assert options["paged_kv_dtype"] == "BF16"
+    assert plan["max_sessions"] == sessions
     capacity = plan["max_sessions"] * plan["context"]
     width = config["num_key_value_heads"] * config["head_dim"]
     assert options["paged_kv_bytes"] == 2 * 2 * capacity * width * config["num_hidden_layers"]
     jobs = []
     longest = 273 if head_dim == 64 else 1018
-    for i, length in enumerate([6, 97, longest]):
+    for i, length in enumerate([6, 97, longest, 4]):
         ids = [3 + (j * 17 + i) % 1000 for j in range(length)]
         jobs.append(dict(id=str(i), model=name, task="generate", trace=True,
                          input=dict(input_ids=ids, max_new_tokens=6)))
@@ -88,18 +101,26 @@ def check(cli, root, mixed, head_dim):
     rows = {r["id"]: r for r in map(json.loads, output.splitlines())}
     assert len(rows) == len(jobs)
     assert sum(t["phase"] == "prefill" for t in rows["2"]["trace"]) == (longest + 255) // 256
-    assert any(t["phase"] == "decode" and t["batch_width"] == 2
+    assert any(t["phase"] == "decode" and t["batch_width"] == sessions
                for row in rows.values() for t in row["trace"])
     for job in jobs:
         actual = rows[job["id"]]["ok"]["token_ids"]
         ids = job["input"]["input_ids"]
+        assert len(actual) == 6
+        if len(ids) == 4:
+            check_short_replay(model, ids, actual)
+            continue
         expected = reference(model, ids, 6)
         assert actual == expected, (mixed, len(ids), actual, expected)
-        print(f"{mixed=} {head_dim=} prompt={len(ids)} matched {len(actual)} tokens")
+        print(f"{sessions=} {mixed=} {head_dim=} prompt={len(ids)} matched {len(actual)} tokens")
+    return {key: row["ok"]["token_ids"] for key, row in rows.items()}
 
 
 if __name__ == "__main__":
     for head_dim in (64, 128):
         for mixed in (True, False):
-            with tempfile.TemporaryDirectory() as folder:
-                check(Path(sys.argv[1]), Path(folder), mixed, head_dim)
+            results = []
+            for sessions in (2, 4):
+                with tempfile.TemporaryDirectory() as folder:
+                    results.append(check(Path(sys.argv[1]), Path(folder), mixed, head_dim, sessions))
+            assert results[0] == results[1], "changing session capacity changed generated tokens"

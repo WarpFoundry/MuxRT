@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 通用分页执行器
+
+执行器 `67b02e70` 与 `afbc6073` 的[同卡交替复测](../replays/evidence/agent-mix/bf16-matrix/paged-prefix/README.md)中，四路公共前缀使 Dense 和 MoE 的客户端输入吞吐分别提升 23.19% 和 16.40%。默认 MoE 短前缀未触发复用。三组完整生成结果均与旧版一致，采样显存峰值不变。该测试没有证明解码加速，也未复测外部引擎。
+
 ## BF16 批内前缀复用后的外部对照
 
 [双顺序测量与失败记录](../replays/evidence/agent-mix/bf16-matrix/alternate/batch-prefix/README.md)覆盖主机 `3493280c`、执行器 `afbc6073`、Qwen3-0.6B 与 SmolLM2-1.7B-Instruct。对 SGLang 和 vLLM 的八次有效对照中，客户端输入吞吐最低提升 39.03%，解码最低提升 17.06%，采样峰值均低于对照，当前题集各方同为 17/32。首次 Qwen3 对照中 vLLM 超出预算，已保留并按相同预算复测。**包含历史题集时仍未通过**，SmolLM2 未保留 SGLang 答对的 add/1。

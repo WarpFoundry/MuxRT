@@ -2,6 +2,8 @@
 
 ## 非流式生成的多步解码
 
+执行器 `9addaede` 支持 `input.decode_steps="auto"`，按调度器时间片和本轮实测成本决定是否继续。[同卡固定到达回放](../replays/evidence/agent-mix/shared-placement/decode-auto/README.md)的 24 ms 时间片下，两个方向后台窗口完成量分别提高 10% 和持平。部分前台尾延迟上升，默认仍为单步。
+
 执行器 `6c5d035c` 可按请求设置 `input.decode_steps`，默认仍为 1。[同实例 BF16 交替回放及高优先级插队](../replays/evidence/agent-mix/shared-placement/decode-steps/README.md)中，四步上限相对单步的解码吞吐配对增益中位数为 2.25%–6.94%，单轮时间增加。六次协作让出后均在下一轮派发前台请求。该结果不计入流式或外部引擎验收。
 
 ## 原生工作进程首次合批

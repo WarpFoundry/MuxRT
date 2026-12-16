@@ -1,9 +1,10 @@
 """Open-loop streamed arrivals during saturated, final-only decode on a second instance."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import gzip
 import json
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -27,7 +28,7 @@ def schedule(models, interval, cap, duration, trace):
                 if front:
                     data["stream"] = True
                     job["deadline_ms"] = 50
-                elif cap > 1:
+                elif cap != 1:
                     data["decode_steps"] = cap
                 jobs.append(job)
             events.append((ms, jobs))
@@ -70,14 +71,25 @@ def run(proc, events):
             ids = frame["ok"]["token_ids"]
             if row["tokens"] != ids[:-1] and key.startswith("1-"):
                 raise ValueError("stream mismatch")
+            if "trace" in frame:
+                row["turn_ms"] = [t["ms"] for t in frame["trace"]]
             row.update(tokens=ids, dispatch_ms=frame["first_dispatch_ms"], plan=frame["plan"],
                        commits=[[t["tokens"], t["resources"]["cached_tokens"]]
                                 for t in frame.get("trace", [])])
         return dict(sent=sender.result(), rows=results)
 
 
-def collect(host, worker, catalog, directory, duration, trace):
+def crossover(slice_ms):
+    candidate = "auto" if slice_ms else 4
+    return (1, candidate, candidate, 1)
+
+
+def collect(host, worker, catalog, directory, duration, trace, slice_ms):
     config = json.loads(catalog.read_text())
+    if slice_ms:
+        config["step_slice_ms"] = slice_ms
+    elif "step_slice_ms" in config:
+        raise ValueError("fixed step runs require an unsliced catalog")
     models = [p["model"] for p in config["plans"]]
     if len(set(models)) != 2 or len(models) != 2:
         raise ValueError("two distinct plans required")
@@ -89,9 +101,11 @@ def collect(host, worker, catalog, directory, duration, trace):
     result = dict(host=digest(host), worker=digest(worker), models=models, duration=duration, trace=trace,
                   releases=[{k: v["sha256"] for k, v in p["release"].items()} for p in config["plans"]],
                   runs=[])
+    if slice_ms:
+        result["slice_ms"] = slice_ms
     for direction, interval in enumerate((240, 560)):
         order = models if not direction else models[::-1]
-        for cap in (1, 4, 4, 1):
+        for cap in crossover(slice_ms):
             sample = dict(direction=direction, interval=interval, cap=cap)
             with subprocess.Popen([host, "run", path], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, start_new_session=True) as proc:
@@ -132,12 +146,14 @@ def tails(values):
 def verify(data):
     duration = data["duration"]
     trace = data["trace"]
+    if "slice_ms" in data and (type(data["slice_ms"]) is not int or data["slice_ms"] <= 0):
+        raise ValueError("invalid scheduler slice")
     if (duration < 8000 or len(data["models"]) != 2 or len(set(data["models"])) != 2
             or len(data["releases"]) != 2
             or any(r["worker"] != data["worker"] for r in data["releases"])):
         raise ValueError("expected two models on one worker and at least 100 arrivals")
     if [(s["direction"], s["cap"]) for s in data["runs"]] != [
-            (d, c) for d in (0, 1) for c in (1, 4, 4, 1)]:
+            (d, c) for d in (0, 1) for c in crossover(data.get("slice_ms"))]:
         raise ValueError("missing crossover runs")
     reference = {}
     print("background cap dispatch_ms TTFT_ms gap_ms late done tokens drain_ms peak_MiB jitter_ms multi")
@@ -152,6 +168,7 @@ def verify(data):
             raise ValueError("request set changed")
         dispatch, first, gaps, jitter = [], [], [], []
         late = done = multi = 0
+        widths, times = Counter(), []
         for (ms, jobs), sent in zip(events, sample["sent"], strict=True):
             jitter.append(sent / 1000 - ms)
             if not 0 <= jitter[-1] < 5:
@@ -169,11 +186,19 @@ def verify(data):
                     raise ValueError(f"bad delivery or changed tokens {d} {cap} {key}")
                 if bool(row["commits"]) != trace:
                     raise ValueError("missing or unexpected trace")
+                limit = 1 if front else (8 if cap == "auto" else cap)
+                if trace and "slice_ms" in data:
+                    for (n, _), elapsed in zip(row["commits"], row["turn_ms"], strict=True):
+                        if not isfinite(elapsed) or elapsed < 0:
+                            raise ValueError("invalid turn duration")
+                        if n > 1:
+                            widths[n] += 1
+                            times.append(elapsed)
                 total = 0
                 for n, cached in row["commits"]:
                     total += n
                     multi += n > 1
-                    if not 0 <= n <= (1 if front else cap) or cached != (63 + total if total else 0):
+                    if not 0 <= n <= limit or cached != (63 + total if total else 0):
                         raise ValueError(f"invalid KV commit {key}: {n} {cached} {total}")
                 if trace and total != len(tokens):
                     raise ValueError("missing token")
@@ -184,7 +209,7 @@ def verify(data):
                     late += us[-1] - sent > job["deadline_ms"] * 1000
                 else:
                     done += us[-1] <= duration * 1000
-        if trace and cap > 1 and not multi:
+        if trace and cap != 1 and not multi:
             raise ValueError("multi-step path was never exercised")
         mem = sample["gpu_memory"]
         if (mem["budget_mib"] != data["runs"][0]["gpu_memory"]["budget_mib"]
@@ -194,12 +219,18 @@ def verify(data):
         print(models[0], cap, tails(dispatch), tails(first), tails(gaps), late, done,
               done * 65, round(drain, 2), mem["peak_bytes"] / 2**20, round(max(jitter), 3), multi if trace else "-")
 
+        if times:
+            print("multi-step receipts", dict(sorted(widths.items())), "P95/P99 ms", tails(times),
+                  "over slice", sum(t > data["slice_ms"] for t in times))
+
     return reference
 
 
 def compare(service, traced):
     if service["trace"] or not traced["trace"]:
         raise ValueError("expected timing then traced runs")
+    if service.get("slice_ms") != traced.get("slice_ms"):
+        raise ValueError("different step budgets")
     for field in ("host", "worker", "releases", "models", "duration"):
         if service[field] != traced[field]:
             raise ValueError(f"changed {field}")
@@ -216,14 +247,19 @@ if __name__ == "__main__":
     parser.add_argument("--duration", type=int, default=8000)
     parser.add_argument("--trace", action="store_true", help="capture full KV commits")
     parser.add_argument("--compare-trace", type=Path, help="also verify the matching traced archive")
+    parser.add_argument("--auto-slice-ms", type=int, help="compare auto against single steps under this grant")
     args = parser.parse_args()
+    if args.auto_slice_ms is not None and args.auto_slice_ms <= 0:
+        parser.error("slice must be positive")
     if args.run:
         if args.duration < 8000:
             parser.error("duration must be at least 8000 ms")
         with TemporaryDirectory() as tmp:
-            data = collect(*(p.resolve() for p in args.run), Path(tmp), args.duration, args.trace)
+            data = collect(*(p.resolve() for p in args.run), Path(tmp), args.duration, args.trace, args.auto_slice_ms)
             args.output.write_bytes(gzip.compress(json.dumps(data).encode(), mtime=0))
     panel = json.loads(gzip.decompress(args.output.read_bytes()))
+    if args.auto_slice_ms is not None and panel.get("slice_ms") != args.auto_slice_ms:
+        parser.error("archive does not match requested slice")
     if args.compare_trace:
         compare(panel, json.loads(gzip.decompress(args.compare_trace.read_bytes())))
     else:

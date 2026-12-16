@@ -1,5 +1,34 @@
 # 需求、实现与提交对照
 
+## SM120 BF16 decode across storage profiles
+
+The [four-session regression](../extensions/dense-cuda/tests/four.py)
+sets the device budget to each base peak in turn. On RTX 5060 Ti with
+the CUTLASS worker it submitted four prompts at 32 and 128 tokens and
+requested 16 greedy outputs each. Against the single-copy profile,
+the original uncached dispatch differed on 3/8 continuations for
+Qwen3-0.6B and 3/8 for SmolLM2-1.7B-Instruct. With the cached row
+reduction order applied to uncached layers, all 8 matched on each model.
+The original Qwen3 worker failed the new regression.
+
+A separate calibration with the same prompts and a 30000 us first-output
+target measured expanded four-way openings. Each cell gives independent
+phase medians in ms over five timed passes after warmup. The first number
+runs through the last first output and the second covers the remaining
+stream. Each profile was pinned in a separate deployment. The resolver
+does not yet compare timings across profiles.
+
+| Model | Input per request | Original uncached | Updated uncached | Single-copy |
+|---|---:|---:|---:|---:|
+| Qwen3-0.6B | 32 | 5.36 / 56.43 | 5.19 / 59.32 | 7.26 / 53.24 |
+| Qwen3-0.6B | 128 | 13.18 / 59.48 | 12.91 / 58.31 | 14.97 / 51.38 |
+| SmolLM2-1.7B-Instruct | 32 | 12.03 / 136.59 | 12.16 / 141.58 | 23.80 / 114.24 |
+| SmolLM2-1.7B-Instruct | 128 | 38.97 / 139.13 | 39.23 / 144.34 | 51.55 / 117.62 |
+
+These are diagnostic runs. The earlier uncached outputs differ and
+the slower uncached SmolLM2 decode remains a cost of matching reductions.
+Neither storage profile wins both phases in this sample.
+
 ## Single-copy BF16 projections (experimental)
 
 The [four-slot client comparison](../replays/evidence/agent-mix/bf16-matrix/single-copy/README.md) passes on Qwen3-0.6B and fails on SmolLM2-1.7B-Instruct. SmolLM2 loses 28–30% input throughput despite a decode gain. Automatic selection is limited to [capacity fallback](../extensions/dense-cuda/README.md#single-copy-bf16-projection-storage) on SM 12.0.
@@ -101,7 +130,8 @@ The base Qwen3 run differed from the cached worker on 14 of 32
 continuations, all after EOS. SmolLM2 matched throughout. Reusing
 the strided reduction from the raw multi-input kernel reproduced all
 2048 cached IDs per model but slowed decode. Both experimental dispatch
-changes were discarded. The [CUDA regression](../extensions/dense-cuda/tests/projection.cu)
+changes were discarded at the time. The later four-session regression
+above motivated using the 128-thread reduction for consistency. The [CUDA regression](../extensions/dense-cuda/tests/projection.cu)
 checks the raw and cached reductions against CPU emulation at widths
 2 through 4, including both fixed and adaptive 2048-channel encodings.
 This does not guarantee that the production cuBLAS fallback uses that

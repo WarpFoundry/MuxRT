@@ -6,6 +6,34 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
+def verify_storage(cli, target, name, profiles, domain):
+    # With these prompts, cuBLAS and the cached FP32 decode tree can
+    # agree on the first token but diverge within the next five tokens.
+    batches = [[dict(id=str(4*i+j), model=name, task="generate",
+                     input=dict(input_ids=[1, 2, 3, 4]*(length//4-1)+[1, 2, 3, 20+j],
+                                max_new_tokens=16))
+                for j in range(4)] for i, length in enumerate((32, 128))]
+    requests = "".join(json.dumps(batch)+"\n" for batch in batches)
+    deployment = json.loads((target/"deploy.json").read_text())
+    reference = None
+    for profile in profiles:
+        cap = sum(profile[key]["$device"] for key in ("resident_mib", "work_mib"))
+        path = target/"storage.json"
+        path.write_text(json.dumps(dict(deployment, memory_limits_mib={domain: cap})))
+        catalog = subprocess.check_output([cli, "resolve", path])
+        plan, = json.loads(catalog)["plans"]
+        assert plan["profile"] == profile["profile"]
+        assert "muxrt_resident_layout" not in plan["options"]
+        snapshot = target/"storage.resolved.json"
+        snapshot.write_bytes(catalog)
+        rows = subprocess.check_output([cli, "run", snapshot], input=requests, text=True)
+        answers = {r["id"]: r["ok"]["token_ids"] for r in map(json.loads, rows.splitlines())}
+        assert len(answers) == 8 and all(len(ids) == 16 for ids in answers.values())
+        if reference is not None:
+            assert answers == reference, "changing storage changed generated tokens"
+        reference = answers
+
+
 def verify(root, model, target):
     cli = root/"bin/muxrt"
     installed = list(root.glob("plugins/*/plugin.json"))
@@ -14,8 +42,14 @@ def verify(root, model, target):
     subprocess.run([cli, "import", model, target, "--max-sessions", "4"],
                    check=True, stdout=subprocess.DEVNULL)
     assert [path.read_bytes() for path in installed] == original
-    name = json.loads((target/"package/muxrt_model.json").read_text())["model"]
-    plan = json.loads(subprocess.check_output([cli, "resolve", target/"deploy.json"]))["plans"][0]
+    manifest = json.loads((target/"package/muxrt_model.json").read_text())
+    name = manifest["model"]
+    catalog = json.loads(subprocess.check_output([cli, "resolve", target/"deploy.json"]))
+    plan, = catalog["plans"]
+    queue, = plan["compute"]
+    profiles = manifest["targets"]["cuda"]
+    if isinstance(profiles, list) and "sm_120" in catalog["compute_devices"][queue]["features"]:
+        verify_storage(cli, target, name, profiles, catalog["compute_devices"][queue]["pool_domain"])
     print(model.name, plan["max_sessions"], "sessions", flush=True)
     assert plan["max_sessions"] == 4
     spans = "generate" in plan.get("open_batch", [])

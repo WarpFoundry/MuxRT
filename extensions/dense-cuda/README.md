@@ -839,10 +839,13 @@ first N layers. In a partial layout, the remaining layers decode from
 the original BF16 weights using the same lane count, FP32 accumulation
 and shuffle order as the cached kernels. This also applies to an
 explicit partial `bf16_pair_layers` on these full-reduction profiles.
-The zero-cache plan keeps its original cuBLAS and vector dispatch.
-Its results may differ from cached layouts. Calibration still checks
-outputs and can reject such a change. Mixed traffic can have different
-chunk boundaries, so test the intended workload before pinning a layout.
+On SM120 the zero-cache plan also uses this reduction for independent
+decode rows. Switching between raw and single-copy storage could
+otherwise change generated tokens even when all weight bits match.
+This can cost throughput on the uncached path. Causal prefill still
+uses its original projection dispatch. Calibration still checks
+outputs. Mixed traffic can have different chunk boundaries, so test
+the intended workload before pinning a layout.
 
 ### Optional paired BF16 projection cache
 

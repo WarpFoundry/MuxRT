@@ -13,18 +13,24 @@ import numpy as np
 from staggered_panel import identity, schedule, schedule_digest
 
 ROOT = Path(__file__).resolve().parents[3]
-MARK = "                Choice picks[Shape::max_width];"
+MARK = "                if (!readback && pick) check(cudaMemcpy(picks,winner,outputs*sizeof(Choice),cudaMemcpyDeviceToHost));"
 PROBE = """
                 if (outputs && !replay) {
-                    require(rows.size()==1 && outputs==1,"single prompt probe only");
-                    std::vector<float> observed(2*s.vocab);
-                    auto bytes=s.vocab*sizeof(float);
+                    require(rows.size()==outputs && pick,"complete greedy prefill only");
+                    const size_t count=size_t(outputs)*s.vocab, bytes=count*sizeof(float);
+                    std::vector<float> observed(2*count);
                     check(cudaMemcpy(observed.data(),scores,bytes,cudaMemcpyDeviceToHost));
                     // The greedy winner has already been recorded. Reuse the
-                    // score buffer for the unrounded product on the same input.
-                    readout::logits<false><<<(s.vocab+3)/4,dim3(32,4)>>>(
-                        head,readout_masks,normalized,scores,s.hidden,s.vocab);
-                    check(cudaMemcpy(observed.data()+s.vocab,scores,bytes,cudaMemcpyDeviceToHost));
+                    // score buffer for unrounded products on the same inputs.
+                    auto project=[&](auto compact) {
+                        constexpr bool mode=decltype(compact)::value;
+                        for (unsigned i=0;i<outputs;++i)
+                            readout::logits<false,1,mode><<<(s.vocab+3)/4,dim3(32,4)>>>(
+                                head,readout_masks,normalized+i*s.hidden,scores+i*s.vocab,s.hidden,s.vocab);
+                    };
+                    if (s.compact_bytes) project(std::true_type{});
+                    else project(std::false_type{});
+                    check(cudaMemcpy(observed.data()+count,scores,bytes,cudaMemcpyDeviceToHost));
                     std::ofstream file(std::getenv("MUXRT_SCORE_FILE"),std::ios::binary);
                     file.write(reinterpret_cast<const char*>(observed.data()),2*bytes);
                     require(bool(file),"score write failed");
@@ -51,6 +57,10 @@ def build(folder, binary, probe=PROBE, name="decoder.cuh", mark=MARK, transform=
 
 def summarize(raw, winner, targets):
     rounded, scores = np.fromfile(raw, dtype=np.float32).reshape(2, -1)
+    return summarize_scores(rounded, scores, winner, targets)
+
+
+def summarize_scores(rounded, scores, winner, targets):
     bits = scores.view(np.uint32)
     expected = (bits+0x7fff+((bits >> 16) & 1)) & np.uint32(0xffff0000)
     if (not np.isfinite(scores).all() or not np.array_equal(expected, rounded.view(np.uint32))

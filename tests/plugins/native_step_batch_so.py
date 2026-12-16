@@ -84,6 +84,30 @@ def verify(exe, root, model):
     assert [r["ok"]["output"]["tokens"] for r in replies[20]["ok"]] == [
         expected([i], 1) for i in (9, 8, 7)]
 
+    # The final sampled token is returned without consuming another context slot.
+    chunked = load(3)
+    chunked["plan"].update(chunk=32, context=18)
+    long = list(range(17))
+    tick = dict(op="tick", id="long")
+    replies = session(exe, [
+        prepare, chunked, start("over", long, 3), start("over", long + [2, 3]),
+        start("long", long, 2, logits_path=str(dump)), tick, dict(op="cancel", id="long"),
+        start("long", long, 2, logits_path=str(dump)), tick, tick, tick, unload,
+    ])
+    assert replies[1]["ok"]["program"]["prefill_chunk"] == 16
+    assert all("exceeds step context" in replies[i]["error"] for i in (2, 3))
+    for i in (5, 8):
+        first = replies[i]["ok"]
+        assert first["next_phase"] == "prefill" and first["tokens"] == 0 and first["output"] is None
+        assert first["work"]["count"] == 16 and first["batch_key"] == "mixed"
+    last = replies[9]["ok"]
+    assert last["phase"] == "prefill" and last["next_phase"] == "decode" and last["tokens"] == 1
+    assert last["work"]["count"] == 1
+    picks = expected(long, 2)
+    assert replies[10]["ok"]["output"]["tokens"] == picks
+    scores = reference(long)[0] + reference(long + picks[:1])[0]
+    assert dump.read_bytes() == struct.pack(f"<{len(scores)}f", *scores)
+
 
 def build_package(root):
     compiler = nvcc()

@@ -169,6 +169,15 @@ def main():
         rejected = session(exe, [prepare, invalid, dict(op="unload")])
         assert "step_batch exceeds program slots" in rejected[1]["error"]
 
+        # The original ABI can append several prompt chunks without picking at every boundary.
+        chunked = dict(op="load", plan=dict(options=options, chunk=2, context=8))
+        request = dict(id="r", task="generate", input=dict(tokens=prompt, max_tokens=4, logits_path=str(dump)))
+        replay = session(exe, [prepare, chunked, dict(op="open", request=request)] +
+                         [dict(op="tick", id="r")]*6 + [dict(op="unload")])
+        assert [t["ok"]["tokens"] for t in replay[3:-1]] == [0, 0, 1, 1, 1, 1]
+        assert replay[-2]["ok"]["output"]["tokens"] == tokens
+        assert struct.unpack(f"<{VOCAB * max_tokens}f", dump.read_bytes()) == dumped
+
         # Sampling reproduces the documented draw from the dumped rows and seed.
         cases = [{"temperature": 0.7, "seed": 11}, {"temperature": 1.3, "top_k": 5, "seed": 12},
                  {"temperature": 0.9, "top_p": 0.6, "seed": 2**64 - 3},

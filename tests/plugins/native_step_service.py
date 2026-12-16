@@ -12,9 +12,9 @@ from tests.harness.service import call
 from tests.plugins.native_step_batch_so import build_package, expected
 
 
-def trial(root):
+def trial(root, chunk=4):
     target = dict(native_worker="worker", worker_options=dict(program="program", model="@release/model.bin"),
-                  max_sessions=3, step_batch=dict(generate=3), open_batch=["generate"],
+                  chunk=chunk, context=64, max_sessions=3, step_batch=dict(generate=3), open_batch=["generate"],
                   outside_pool_mib=128, resident_mib={"$device": 1024, "cpu:0": 256},
                   work_mib={"$device": 8}, session_mib={})
     spec = dict(abi=1, model="step-test", tasks=["generate"], targets=dict(cuda=target),
@@ -26,7 +26,7 @@ def trial(root):
         env.pop(key, None)
     jobs = []
     for i in range(12):
-        data = dict(tokens=[i+1]*(1+i%5), max_tokens=9+i%4)
+        data = dict(tokens=[(i+j)%90 for j in range(1+2*i)], max_tokens=9+i%4)
         if i%2:
             data.update(seed=i, temperature=0.7)
         jobs.append(dict(id=f"req-{i}", model="step-test", task="generate", trace=True, input=data))
@@ -46,7 +46,11 @@ def trial(root):
             assert result.get("ok", {}).get("tokens") == tokens, result
             assert result["id"] == job["id"]
             trace = result["trace"]
-            assert [tick["phase"] for tick in trace] == ["prefill"] + ["decode"]*(len(tokens)-1)
+            size = len(data["tokens"])
+            chunks = [min(chunk, size-offset) for offset in range(0, size, chunk)]
+            assert [tick["phase"] for tick in trace] == ["prefill"]*len(chunks) + ["decode"]*(len(tokens)-1)
+            assert [tick["work"]["count"] for tick in trace] == chunks + [1]*(len(tokens)-1)
+            assert [tick["tokens"] for tick in trace] == [0]*(len(chunks)-1) + [1]*len(tokens)
             for tick in trace:
                 turns[tick["turn"]].append(tick)
         widths = defaultdict(set)
@@ -54,10 +58,13 @@ def trial(root):
             assert all(r["batch_width"] == len(rows) <= 3 for r in rows), rows
             for row in rows:
                 widths[row["phase"]].add(len(rows))
-        print("observed batch widths", dict(widths))
+        mixed = sum(len({r["phase"] for r in rows}) > 1 for rows in turns.values())
+        print("observed batch widths", dict(widths), "mixed turns", mixed)
+        assert mixed > 0
         assert max(widths["prefill"]) > 1 and max(widths["decode"]) == 3
         instance, = call(sock, {"instances": True})["instances"].values()
         report = instance["load_report"]["program"]
+        assert report["prefill_chunk"] == chunk
         assert report["sequence_slots"] == 3 and report["step_batch_abi"] == 1
         assert not any(o.get("request") for o in call(sock, {"resources": True})["owners"])
 

@@ -9,7 +9,7 @@
 // request input:     {"tokens": [ids], "max_tokens": N, "stop_ids": optional [ids],
 //                     "temperature"/"top_k"/"top_p"/"seed": optional (muxrt/sampling.hpp),
 //                     "logits_path": optional file}
-// The first tick processes the prompt, every later tick decodes one token. Without a temperature the
+// A tick consumes one prompt chunk or decodes one token. Without a temperature the
 // program's own greedy pick is used; with one the worker samples the logits row. A token in stop_ids
 // is emitted and ends the request. With logits_path the worker appends the vocab floats of every
 // picked position (f32, one row per generated token).
@@ -114,6 +114,7 @@ class Program final : public muxrt::Model, public muxrt::StepBatch {
     Api api{};
     muxrt_step* step = nullptr;
     double load_ms = 0;
+    size_t chunk = 0, context = 0;
     const muxrt_step_batch_api_v1* batch = nullptr;
     std::vector<uint32_t> free_slots;
     std::vector<muxrt_step_row_v1> rows;
@@ -128,6 +129,15 @@ public:
         : program(muxrt::StepProgram::open(dir, "muxrt.step.cuda-so")) {
         const auto t0 = std::chrono::steady_clock::now();
         const auto& manifest = program.manifest();
+        auto limit = [&](const char* name) -> size_t {
+            if (!plan.contains(name)) return 0;
+            const auto& n = plan.at(name);
+            if (!n.is_number_unsigned() || n == 0)
+                throw std::invalid_argument(std::string("invalid step ") + name);
+            return n.get<size_t>();
+        };
+        context = limit("context");
+        chunk = std::min(limit("chunk"), size_t(program.buckets().back()));
         const auto expected = manifest.at("model").at("bytes").get<uint64_t>();
         if (std::filesystem::file_size(model) != expected)
             throw std::runtime_error("model " + model.string() + " is not the one the program was built for");
@@ -183,6 +193,16 @@ public:
     void check(int rc) const {
         if (rc != 0) throw std::runtime_error(std::string("step program: ") + err);
     }
+    size_t prompt_width(size_t remaining) const {
+        return chunk ? std::min(remaining, chunk) : remaining;
+    }
+    void validate(size_t prompt, size_t outputs) const {
+        // The last generated token is returned without being appended.
+        if (context && (prompt > context || outputs - 1 > context - prompt))
+            throw std::invalid_argument("request exceeds step context");
+        bucket(prompt_width(prompt));
+    }
+    const char* batch_key() const { return chunk ? "mixed" : "decode"; }
     bool can_batch() const { return batch && batch->slots > 1; }
     void process(muxrt_step_row_v1* input, size_t count) {
         if (batch) {
@@ -218,6 +238,8 @@ public:
         auto r = program.receipt(memory);
         r.erase("step_batch_abi");
         r.erase("cuda_workspace_abi");
+        r.erase("prefill_chunk");
+        if (chunk) r["prefill_chunk"] = chunk;
         r["sequence_slots"] = batch ? batch->slots : 1;
         if (batch) r["step_batch_abi"] = 1;
         if (workspace.borrow) r["cuda_workspace_abi"] = 1;
@@ -233,7 +255,7 @@ class Request final : public muxrt::Session {
     Program& model;
     uint32_t slot;
     std::vector<int32_t> prompt, out;
-    size_t max_tokens;
+    size_t max_tokens, consumed = 0;
     muxrt::SamplingParams sampling;
     muxrt::Sampler sampler;
     std::unordered_set<int32_t> stops;
@@ -246,11 +268,14 @@ class Request final : public muxrt::Session {
     bool finished() const { return stopped || out.size() >= max_tokens; }
     muxrt_step_row_v1 descriptor() {
         if (finished()) throw std::runtime_error("request already finished");
-        const bool prefill = out.empty();
-        const size_t count = prefill ? prompt.size() : 1;
-        if (!sampling.greedy() || dump) row.resize(model.vocab);
-        return {slot, prefill, prefill ? prompt.data() : &next, static_cast<uint32_t>(count),
-                model.bucket(count), sampling.greedy(), row.empty() ? nullptr : row.data(), -1, {}};
+        const auto remaining = prompt.size() - consumed;
+        const auto count = remaining ? model.prompt_width(remaining) : 1;
+        const bool emit = count >= remaining;
+        const bool scores = emit && (!sampling.greedy() || dump);
+        if (scores) row.resize(model.vocab);
+        return {slot, consumed == 0, remaining ? prompt.data() + consumed : &next,
+                static_cast<uint32_t>(count), model.bucket(count), emit && sampling.greedy(),
+                scores ? row.data() : nullptr, -1, {}};
     }
     void pick(int32_t greedy) {
         next = sampling.greedy() ? greedy : sampler.pick(row.data(), row.size());
@@ -268,18 +293,22 @@ class Request final : public muxrt::Session {
             result.error[sizeof result.error-1] = 0;
             throw std::runtime_error(result.error);
         }
-        pick(result.greedy);
-        auto& elapsed = result.prefill ? prefill_ms : decode_ms;
+        const bool prefill = consumed < prompt.size();
+        if (prefill) consumed += result.count;
+        const bool emit = consumed == prompt.size();
+        if (emit) pick(result.greedy);
+        auto& elapsed = prefill ? prefill_ms : decode_ms;
         elapsed += std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-        const auto phase = result.prefill ? "prefill" : "decode";
+        const auto phase = prefill ? "prefill" : "decode";
         const auto count = result.count;
         muxrt::Json p = {{"phase", phase}, {"work", {{"unit", "tokens"}, {"count", count}}}, {"output", nullptr}};
+        p["tokens"] = emit ? 1 : 0;
         if (finished()) {
             if (dump) dump.reset();
             p["output"] = {{"tokens", out}, {"prefill_ms", prefill_ms}, {"decode_ms", decode_ms}};
-        } else if (model.can_batch()) {
-            p["next_phase"] = "decode";
-            p["batch_key"] = "decode";
+        } else {
+            p["next_phase"] = emit ? "decode" : "prefill";
+            if (model.can_batch()) p["batch_key"] = model.batch_key();
         }
         return p;
     }
@@ -293,7 +322,7 @@ public:
         if (prompt.empty() || max_tokens == 0) throw std::invalid_argument("tokens and max_tokens must be non-empty");
         for (auto t : prompt)
             if (t < 0 || t >= model.vocab) throw std::invalid_argument("token outside the vocabulary");
-        model.bucket(prompt.size());
+        model.validate(prompt.size(), max_tokens);
         for (auto t : input.value("stop_ids", std::vector<int32_t>{})) stops.insert(t);
         if (input.contains("logits_path")) {
             dump.reset(std::fopen(input.at("logits_path").get<std::string>().c_str(), "wb"));

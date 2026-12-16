@@ -745,7 +745,7 @@ The latter is present only for the extension.
 
 * Implement `process` for one to `slots` rows in one call. A row's position may
   change between calls. Index persistent state by `slot`. Initialize fresh
-  state on `prefill`, including a one-token prompt. The row bucket bounds
+  state only on the first chunk (`prefill == 1`), including a one-token prompt. The row bucket bounds
   its token count, independently of the number of participants.
 * Return the greedy token if requested and fill any provided host logits
   buffer. A greedy request dumping logits needs both. Finish host writes
@@ -756,6 +756,22 @@ The latter is present only for the extension.
   The worker invokes `release` once on completion, cancellation, error or
   unload. Handle cancellation before first use. Order outstanding device
   work before reusing a slot.
+
+For programs that support repeated appends, set `chunk` in the native
+target to bound prompt work per row and scheduling turn. The CUDA worker
+caps the value at the largest declared bucket and reports the effective
+`program.prefill_chunk`. Without this option the entire prompt must fit
+one bucket. An optional `context` bounds the number of positions appended,
+including the prompt and up to `max_tokens - 1` decode inputs.
+
+On an intermediate chunk both `need_greedy` and `logits` are zero. Append
+the input without sampling. Subsequent prompt chunks continue the same slot
+with `prefill == 0`. The last chunk emits the first token. The original
+single-sequence ABI works by calling `muxrt_step_process` repeatedly before
+the first pick. Each chunk reports actual input work and the count of
+emitted tokens separately. Chunked multi-slot programs offer the `mixed`
+key for resumed prompt and decode rows. Their state remains resident while
+the scheduler selects peers between turns.
 
 See the [CUDA batch fixture](../tests/fixtures/step_program/batch.cu)
 for a single launch across rows with per-slot device state.

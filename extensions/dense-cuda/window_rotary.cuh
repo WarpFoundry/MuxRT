@@ -15,6 +15,28 @@ __global__ void coefficients(float theta,float2* table) {
     table[blockIdx.x*64+d]=make_float2(bf(c),bf(s));
 }
 
+// Standard 64-channel MHA. The even entries of the 128-channel
+// coefficient table have the same frequencies as a 64-channel head.
+__global__ void append_mha64(const B* qkv,B* query,const muxrt::cuda::Position* positions,
+                             const float2* table,const uint32_t* pages,B* keys,B* values) {
+    const unsigned row=blockIdx.x, d=threadIdx.x;
+    const unsigned hidden=gridDim.y*64;
+    const auto pos=positions[row];
+    const unsigned channel=blockIdx.y*64+d;
+    const unsigned slot=pages[pos.table+pos.index/16]*16+pos.index%16;
+    const auto cs=table[pos.index*64+2*d];
+    const auto src=qkv+row*3*hidden+channel;
+    #pragma unroll
+    for (unsigned i=0;i<2;++i) {
+        const float a=float(src[i*hidden]), b=float(src[i*hidden+32]);
+        auto dst=(i ? keys+slot*hidden : query+row*hidden)+channel;
+        dst[0]=B(__fmaf_rn(cs.x,a,-__fmul_rn(cs.y,b)));
+        dst[32]=B(__fmaf_rn(cs.x,b,__fmul_rn(cs.y,a)));
+    }
+    values[slot*hidden+channel]=src[2*hidden];
+    values[slot*hidden+channel+32]=src[2*hidden+32];
+}
+
 // Four contiguous 32-channel stripes per warp. The two rows of
 // rotary coefficients also cover the two halves of each KV vector.
 template<unsigned Heads=32>

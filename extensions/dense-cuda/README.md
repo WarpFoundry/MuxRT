@@ -346,8 +346,21 @@ then dispatch file ranges in offset order to at most four readers. Each
 reader uses up to 4 MiB of host staging memory. The loader falls back to
 pageable buffers if pinned allocation runs out of memory. After the readers
 finish, the worker packs tiles in place and releases the staging buffers.
-Activations and the paged KV
-cache are FP32. `model.embed_tokens` supplies the readout when embeddings are tied.
+The compact path keeps activations and the paged KV cache in FP32.
+The plain profile can also use BF16 KV pages with cuBLAS full reduction
+for tied BF16 models with hidden width 2048, feed-forward width 8192
+and 32 independent 64-channel heads. It shares the row projection path
+with the small Qwen3 profile. Each decode row has its own page table.
+On SM120 the planner may reserve an additional 2328 MiB for 24 layers
+of projections. Each 256-weight tile stores the minimum BF16 magnitude
+bits and 11-bit deltas when they fit. Wider ranges retain three pairs
+per lane and read the fourth pair from the original weights. The cache
+preserves the original weights and is optional under memory pressure.
+Run `tests/mha64.cu` and `tests/row_offsets.cu` with the native CUDA
+include directory, then `tests/four.py ROOT MODEL` and
+`tests/context.py ROOT MODEL` against the installation.
+
+`model.embed_tokens` supplies the readout when embeddings are tied.
 
 The default native generation runner owns two sessions, 1,024 positions per session,
 16-token pages and up to 256 prompt tokens per session per step. The attention kernel receives

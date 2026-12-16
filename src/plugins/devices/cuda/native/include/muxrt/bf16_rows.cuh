@@ -6,7 +6,7 @@ using B=__nv_bfloat16;
 
 // One warp serves one or two output rows. Each step covers 256 values.
 // Adjacent lanes follow contiguous input channels for a strided FP32 sum.
-template<unsigned Lanes>
+template<unsigned Lanes,bool Adaptive=false>
 __global__ void encode(const B* original,unsigned* packed,unsigned tiles,unsigned k) {
     unsigned lane=threadIdx.x%32;
     unsigned tile=(blockIdx.x*blockDim.x+threadIdx.x)/32;
@@ -14,7 +14,7 @@ __global__ void encode(const B* original,unsigned* packed,unsigned tiles,unsigne
     unsigned row=tile/steps*(32/Lanes)+lane/Lanes;
     auto src=original+row*k+tile%steps*(Lanes*8)+lane%Lanes;
     unsigned a[4],code[4];
-    bool fits=true;
+    unsigned low=32767,high=0;
     #pragma unroll
     for(unsigned j=0;j<4;++j) {
         unsigned lo=__bfloat16_as_ushort(src[2*j*Lanes]);
@@ -22,17 +22,30 @@ __global__ void encode(const B* original,unsigned* packed,unsigned tiles,unsigne
         a[j]=lo|(hi<<16);
         lo&=32767;
         hi&=32767;
-        fits&=(lo>=0x3600 && lo<0x3e00 && hi>=0x3600 && hi<0x3e00);
-        code[j]=((a[j]&0x7fff7fff)-0x36003600)|((a[j]&0x80008000)>>4);
+        low=min(low,min(lo,hi));
+        high=max(high,max(lo,hi));
     }
-    bool raw=!__all_sync(0xffffffff,fits);
-    if (!lane) packed[tiles*96+tile]=raw;
+    // The sign is separate. A tile fits if the range of all remaining
+    // 15-bit patterns fits in 11 bits, including the mantissa. Reuse
+    // the existing flag word for two identical 16-bit offsets.
+    unsigned offset=0x36003600;
+    bool raw;
+    if constexpr(Adaptive) {
+        low=__reduce_min_sync(0xffffffff,low);
+        high=__reduce_max_sync(0xffffffff,high);
+        raw=high-low>0x7ff;
+        offset=low|(low<<16);
+    } else raw=!__all_sync(0xffffffff,low>=0x3600 && high<0x3e00);
+    #pragma unroll
+    for(unsigned j=0;j<4;++j)
+        code[j]=((a[j]&0x7fff7fff)-offset)|((a[j]&0x80008000)>>4);
+    if (!lane) packed[tiles*96+tile]=Adaptive ? (raw ? ~0u : offset) : unsigned(raw);
     #pragma unroll
     for(unsigned j=0;j<3;++j)
         packed[tile*96+lane+j*32]=raw ? a[j] : code[j]|(((code[3]>>(j*4))&0x000f000f)<<12);
 }
 
-template<unsigned K,unsigned Rows,unsigned Lanes=16,unsigned Inputs=1>
+template<unsigned K,unsigned Rows,unsigned Lanes=16,unsigned Inputs=1,bool Adaptive=false>
 __global__ void product(const unsigned* packed,const B* original,const B* x,B* y) {
     static_assert((Lanes==16 || Lanes==32) && K%(8*Lanes)==0);
     const unsigned tid=blockIdx.x*blockDim.x+threadIdx.x;
@@ -46,13 +59,18 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
         unsigned col=i*8*Lanes+lane;
         auto p=packed+(base+i)*96+tid%32;
         unsigned a[4]={p[0],p[32],p[64],0};
-        if (packed[Rows*K/256*96+base+i]) {
+        const unsigned meta=packed[Rows*K/256*96+base+i];
+        if (Adaptive ? meta==~0u : meta!=0) {
             auto src=original+row*K+col;
             a[3]=unsigned(__bfloat16_as_ushort(src[6*Lanes]))|(unsigned(__bfloat16_as_ushort(src[7*Lanes]))<<16);
         } else {
             a[3]=((a[0]>>12)&0x000f000f)|((a[1]>>8)&0x00f000f0)|((a[2]>>4)&0x0f000f00);
             #pragma unroll
-            for(unsigned j=0;j<4;++j) a[j]=bf16_pair::restore(a[j]);
+            for(unsigned j=0;j<4;++j) {
+                if constexpr(Adaptive)
+                    a[j]=((a[j]&0x07ff07ff)+meta)|((a[j]&0x08000800)<<4);
+                else a[j]=bf16_pair::restore(a[j]);
+            }
         }
         #pragma unroll
         for(unsigned j=0;j<4;++j) {

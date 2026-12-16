@@ -1,5 +1,6 @@
 {
   "abi": 1,
+  "bf16_reduction": "auto",
   "architecture": "LlamaForCausalLM",
   "model_type": "llama",
   "qk_norm": false,

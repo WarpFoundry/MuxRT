@@ -61,9 +61,9 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
             memcpy(residual,&word,16);
             #pragma unroll
             for(int i=0;i<8;++i) {
-                // The 1024-wide plan normalizes the FP32 sum and rounds
+                // The row-cache path normalizes the FP32 sum and rounds
                 // the saved residual just before its next addition.
-                if constexpr(Post || Hidden==1024) v[i]=bf(v[i]);
+                if constexpr(Post || Hidden!=2560) v[i]=bf(v[i]);
                 v[i]+=float(residual[i]);
             }
             memcpy(&lo,v,16);
@@ -94,9 +94,10 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
     __shared__ float sums[16];
     if (lane%32==0) sums[lane/32]=total;
     __syncthreads();
-    total=sums[lane%(Hidden==1024 ? 4 : 16)];
+    constexpr unsigned warps=Hidden==1024 ? 4 : Hidden==2048 ? 8 : 16;
+    total=sums[lane%warps];
     #pragma unroll
-    for(int step=Hidden==1024 ? 2 : 8;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
+    for(int step=warps/2;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
     float scale=rsqrtf(__fdividef(total,float(Hidden))+eps);
     if (d<Hidden) {
         B weights[8], values[8];
@@ -104,7 +105,7 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
         // The 0.6B plan casts the normalized activation before the learned BF16 scale.
         memcpy(weights,&packed,16);
         #pragma unroll
-        for (int i=0;i<8;++i) values[i]=B((Hidden==1024 ? bf(v[i]*scale) : v[i]*scale)*float(weights[i]));
+        for (int i=0;i<8;++i) values[i]=B((Hidden!=2560 ? bf(v[i]*scale) : v[i]*scale)*float(weights[i]));
 #ifdef MUXRT_DENSE_NVFP4
         if constexpr(Pack) return pack_norm(y,values,d,global);
 #endif
@@ -300,12 +301,13 @@ public:
         static constexpr unsigned rows=Rows, columns=Columns;
     };
 
-    // BF16 Qwen3-0.6B. Two query heads share each KV head.
-    template<class Layer>
-    void small(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n,
+    // Share BF16 projection, activation and residual code across the
+    // row-cache profiles. Attention geometry is fixed at instantiation.
+    template<bool Mha,class Layer>
+    void rows(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n,
                float eps, const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
                float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits, bool wide_decode=false) {
-        constexpr unsigned h=1024, qd=2048, inner=3072;
+        constexpr unsigned h=Mha ? 2048 : 1024, qd=2048, inner=Mha ? 8192 : 3072;
         auto norm=reinterpret_cast<B*>(stage);
         auto out=reinterpret_cast<B*>(up);
         auto context=reinterpret_cast<B*>(attention);
@@ -318,19 +320,33 @@ public:
             constexpr unsigned lanes=columns==inner ? 32 : 16;
             if (decode && cache) {
                 namespace tiles=muxrt::cuda::bf16_rows;
-                auto launch=n==1 ? tiles::product<columns,rows,lanes,1>
-                                 : n==2 ? tiles::product<columns,rows,lanes,2>
-                                 : n==3 ? tiles::product<columns,rows,lanes,3>
-                                        : tiles::product<columns,rows,lanes,4>;
+                auto launch=n==1 ? tiles::product<columns,rows,lanes,1,Mha>
+                                 : n==2 ? tiles::product<columns,rows,lanes,2,Mha>
+                                 : n==3 ? tiles::product<columns,rows,lanes,3,Mha>
+                                        : tiles::product<columns,rows,lanes,4,Mha>;
                 launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
             } else if (n==1 && columns!=inner)
                 muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
             else gemm.product(w.bf16,input,out,rows,columns,n);
         };
         if (first || initialize)
-            grouped_rms<false,false,false,h><<<n,128>>>(x,b.input,norm,eps);
-        project(b.q,b.pair_q,norm,ProjectionSize<4096,h>{});
-        if (decode) {
+            grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);
+        project(b.q,b.pair_q,norm,ProjectionSize<Mha ? 3*qd : 4096,h>{});
+        if constexpr (Mha) {
+            append_mha64<<<dim3(n,32),32>>>(out,norm,positions,rotary,pages,keys,values);
+            check(cudaGetLastError());
+            if (!next && !need_logits) return;
+            auto attend=[&](unsigned start,unsigned count) {
+                check(muxrt::cuda::bf16_mha64(positions+start,pages,norm+start*qd,
+                    keys,values,context+start*qd,count,32));
+            };
+            if (decode) {
+                check(muxrt::cuda::bf16_mha64<true>(positions,pages,norm,keys,values,context,n,32));
+            } else {
+                if (boundary) attend(0,boundary);
+                attend(boundary,n-boundary);
+            }
+        } else if (decode) {
             rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,
                 positions,eps,rotary);
             check(muxrt::cuda::bf16_split_decode<2>(positions,pages,q,k,v,keys,values,
@@ -347,12 +363,12 @@ public:
                                                  context,n,16,8,nullptr,boundary));
         }
         project(b.o,b.pair_o,context,ProjectionSize<h,qd>{});
-        grouped_rms<true,false,false,h><<<n,128>>>(x,b.post,norm,eps,out);
+        grouped_rms<true,false,false,h><<<n,h/8>>>(x,b.post,norm,eps,out);
         project(b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
         packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
                                                       reinterpret_cast<uint4*>(norm));
         project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
-        if (next) grouped_rms<true,false,false,h><<<n,128>>>(x,next,norm,eps,out);
+        if (next) grouped_rms<true,false,false,h><<<n,h/8>>>(x,next,norm,eps,out);
         else combine<true><<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }

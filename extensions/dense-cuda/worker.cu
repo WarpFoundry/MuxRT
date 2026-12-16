@@ -31,7 +31,8 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
                 "cannot combine pinned and automatic BF16 cache settings");
         return {};
     }
-    if (shape.layers==28) return {{"row-cache-28",28,Tiles::none}};
+    if (shape.row_cache())
+        return {{"row-cache-"+std::to_string(shape.layers),shape.layers,Tiles::none}};
     // Only gate-cache profiles can vary the gate depth independently.
     // Keep the established half/full offers for existing descriptors.
     std::vector<Layout> result;

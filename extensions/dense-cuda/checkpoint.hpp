@@ -89,6 +89,8 @@ struct Shape {
     float eps, theta;
     bool qk_norm, tied, fp4, w8, compressed;
     bool full_reduction=false;
+    bool mha_window=false;
+    bool row_cache() const { return hidden==1024 || mha_window; }
     enum class Tiles { none, qkv, both, all };
     Tiles tiles=Tiles::none;
     size_t tile_bytes() const {
@@ -106,7 +108,7 @@ struct Shape {
     size_t pair_bytes() const {
 #ifdef MUXRT_DENSE_CUBLAS
         unsigned rows=2*inner;
-        if (hidden==1024 || cache_projections) rows+=2*q_size()+2*kv_size()+inner;
+        if (row_cache() || cache_projections) rows+=2*q_size()+2*kv_size()+inner;
         return pair_layers*muxrt::cuda::bf16_pair::bytes(rows,hidden);
 #else
         return 0;
@@ -136,7 +138,7 @@ struct Shape {
     // projection weights. Other packages retain the packed FP32-KV plan.
     bool full_window() const {
 #ifdef MUXRT_DENSE_CUBLAS
-        if (fp4) return true;
+        if (fp4 || mha_window) return true;
         const bool supported=(hidden==2560 && inner==9728 && layers==36 && heads==32) ||
                              (hidden==1024 && inner==3072 && layers==28 && heads==16);
         return !w8 && qk_norm && tied && supported && kv==8 && dim==128 &&
@@ -214,6 +216,12 @@ struct Shape {
           fp4(config.contains("quantization_config") && nvfp4_pack(config.at("quantization_config"))),
           w8(!fp4 && config.contains("quantization_config")),
           compressed(w8 && channel_pack(config.at("quantization_config"))) {
+#ifdef MUXRT_DENSE_CUBLAS
+        // Split-half RoPE without Q/K normalization, one KV head per query.
+        mha_window=plugin.contains("bf16_reduction") && !qk_norm && !fp4 && !w8 && tied &&
+            hidden==2048 && inner==8192 && heads==32 && kv==heads && dim==64 &&
+            muxrt::cuda::Bf16Gemm::available() && muxrt::cuda::Bf16Gemm::supports_full_reduction();
+#endif
         if (plugin.contains("bf16_reduction")) {
             const auto& policy=plugin.at("bf16_reduction");
             require(policy=="auto" || policy=="full","expected bf16_reduction auto or full");

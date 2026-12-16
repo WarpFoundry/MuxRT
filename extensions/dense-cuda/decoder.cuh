@@ -203,7 +203,9 @@ public:
                 unsigned tiles=rows*cols/256;
                 dst=base;
                 base+=size_t(tiles)*97;
-                auto encode=s.hidden!=1024 && rows==2*s.inner ? muxrt::cuda::bf16_pair::encode
+                auto encode=s.mha_window ? (cols==s.inner ? muxrt::cuda::bf16_rows::encode<32,true>
+                                                           : muxrt::cuda::bf16_rows::encode<16,true>)
+                            : !s.row_cache() && rows==2*s.inner ? muxrt::cuda::bf16_pair::encode
                             : cols==s.inner ? muxrt::cuda::bf16_rows::encode<32>
                                             : muxrt::cuda::bf16_rows::encode<16>;
                 encode<<<tiles/4,128>>>(source,dst,tiles,cols);
@@ -212,7 +214,7 @@ public:
             for (unsigned i=0;i<s.pair_layers;++i) {
                 auto& b=layers[i];
                 cache(b.pair_gate,b.gate.bf16,2*s.inner,s.hidden);
-                if (s.hidden==1024 || s.cache_projections) {
+                if (s.row_cache() || s.cache_projections) {
                     cache(b.pair_q,b.q.bf16,s.q_size()+2*s.kv_size(),s.hidden);
                     cache(b.pair_o,b.o.bf16,s.hidden,s.q_size());
                     cache(b.pair_down,b.down.bf16,s.hidden,s.inner);
@@ -298,8 +300,11 @@ public:
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
+            if (s.mha_window)
+                return full.rows<true>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
             if (s.hidden==1024)
-                return full.small(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
+                return full.rows<false>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                                   positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                             positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
@@ -382,13 +387,17 @@ public:
     // for all score rows in the full-window profile. Capture both logits
     // and picks so changing sampling policies never changes graph identity.
     void window_readout(unsigned width, unsigned first_end, unsigned end, bool pick=true, const unsigned* ends=nullptr) {
-        auto final=s.hidden==1024 ? short_rms<4,false,true,float> : short_rms<10,false,true,float>;
+        auto final=s.hidden==1024 ? short_rms<4,false,true,float> :
+                   s.mha_window ? short_rms<8,false,true,float> : short_rms<10,false,true,float>;
         if (width>2) {
             if (ends) {
                 for (unsigned i=0;i<width;++i)
                     final<<<1,256>>>(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.eps,1);
             } else final<<<width,256>>>(x,final_norm,normalized,s.eps,width);
-            if (width==4 && s.hidden==2560) {
+            if (width==4 && s.mha_window) {
+                readout::paired_logits<2048><<<(s.vocab+7)/8,dim3(32,4)>>>(
+                    head,readout_masks,normalized,scores,s.vocab);
+            } else if (width==4 && s.hidden==2560) {
                 readout::paired_logits<2560><<<(s.vocab+7)/8,dim3(32,4)>>>(
                     head,readout_masks,normalized,scores,s.vocab);
             } else {

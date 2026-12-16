@@ -38,21 +38,23 @@ __device__ inline R read(const B* src) {
 
 // Each warp covers 16 consecutive queries from the same sequence.
 // All warps in a block share one KV page across adjacent query heads.
-template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst>
+template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst,bool Independent=false,class T=float>
 __global__ void forward(const Position* pos, const uint32_t* ids,
-                        const float* query, const B* keys, const B* values,
-                        float* output, unsigned count, unsigned heads) {
+                        const T* query, const B* keys, const B* values,
+                        T* output, unsigned count, unsigned heads) {
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
     // Adjacent blocks cover all head groups of the longest causal
     // rows first when the grid extends beyond the first wave of SMs.
     const unsigned group=LongestFirst ? blockIdx.x : blockIdx.y;
     const unsigned groups=LongestFirst ? gridDim.x : gridDim.y;
     const unsigned h=group*Group+threadIdx.x/32;
-    const unsigned row=(LongestFirst ? gridDim.y-1-blockIdx.y : blockIdx.x)*16;
+    // In decode each row has its own page table and causal prefix.
+    const unsigned row=Independent ? blockIdx.y :
+        (LongestFirst ? gridDim.y-1-blockIdx.y : blockIdx.x)*16;
     const size_t stride=size_t(groups)*Group*D;
     const unsigned kh=group/(groups/heads);
     const auto start=pos[row];
-    const unsigned valid=min(count-row,16u);
+    const unsigned valid=Independent ? 1 : min(count-row,16u);
     const unsigned end=start.index+valid;
     // An m16n8 fragment assigns two adjacent columns to each lane,
     // with rows separated by eight. Duplicate a valid query for padding.
@@ -164,6 +166,19 @@ cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
     else
         bf16_detail::forward<Dim,4,Correct,RoundedQuery,false><<<dim3(tiles,groups),128,0,stream>>>(
             positions,pages,query,keys,values,output,tokens,kv_heads);
+    return cudaGetLastError();
+}
+
+// One query head per KV head. A warp owns a causal 16-row tile.
+// Invoke separately for each contiguous sequence in a packed turn.
+template<bool Independent=false>
+inline cudaError_t bf16_mha64(const Position* pos, const uint32_t* ids,
+        const __nv_bfloat16* q, const __nv_bfloat16* k, const __nv_bfloat16* v,
+        __nv_bfloat16* out, unsigned n, unsigned heads, cudaStream_t stream=nullptr) {
+    if (!pos || !ids || !q || !k || !v || !out || !n || !heads || n>(Independent ? 65535u : 65535u*16))
+        return cudaErrorInvalidValue;
+    bf16_detail::forward<64,1,false,true,true,Independent><<<dim3(heads,Independent ? n : (n+15)/16),32,0,stream>>>(
+        pos,ids,q,k,v,out,n,heads);
     return cudaGetLastError();
 }
 } // namespace muxrt::cuda

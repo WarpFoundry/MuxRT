@@ -94,3 +94,30 @@ do
     python "$T/check_sustained_openings.py" "result-$seed.json"
 done
 ```
+
+## Rejected CUTLASS block order
+
+[Grouped](grouped.json.gz) keeps the service and input packets of the
+20261225 probe, with 5947a861 as the baseline worker. For direct BF16
+expansions with at least four output channels per input channel and 1–32
+live rows in the last 64-row group above 256 tokens, the experiment
+replaced the square alternate with a four-way CUTLASS threadblock swizzle
+on the existing 32 × 128 tile. The primary tile and cuBLAS stayed eligible.
+Each foreground group had 263 input tokens.
+
+| Period ms | Mean turn ms | Within 24 ms / 128 | P95 ms | Background during arrivals |
+|---|---:|---:|---:|---:|
+| 40 | 20.922 → 20.917 | 104 → 108 | 24.844 → 24.882 | 649 → 653 |
+| 30 | 20.896 → 20.958 | 108 → 101 | 24.482 → 25.145 | 309.75 → 307 |
+| 24 | 21.169 → 21.289 | 82 → 69 | 25.335 → 25.390 | 95 → 87 |
+| 20 | 21.366 → 21.452 | 5 → 4 | 110.127 → 109.510 | 44 → 43 |
+
+All output tokens matched and sampled peaks stayed at 6396 MiB. This
+single ABBA run did not establish an end-to-end benefit. The candidate
+was dropped. For reproduction in a separate ac0a4648 checkout, apply
+the archived [experimental diff](grouped.patch.gz) with
+`gzip -dc "$r/grouped.patch.gz" | git apply`, rebuild the worker and
+repeat the previous section with seed 20261225. Use the unmodified
+pipeline catalog as the first worker and the rebuilt one as the alternate.
+To verify the archived runs without rebuilding, run
+`python "$T/check_sustained_openings.py" "$r/probe.json.gz" "$r/grouped.json.gz"`.

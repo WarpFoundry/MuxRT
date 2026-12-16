@@ -222,7 +222,43 @@ void attention_columns() {
     for (auto ptr:{keys,values,ref,actual}) check(cudaFree(ptr));
 }
 
+void four_inputs(unsigned width) {
+    constexpr unsigned channels=101, elements=4*channels+1;
+    auto input=managed<float>(4*width);
+    auto normalized=managed<float>(4*width);
+    auto norm=managed<Weight>(width);
+    auto weights=managed<Weight>(channels*width);
+    auto actual=managed<float>(elements),expected=managed<float>(elements);
+    for (unsigned i=0;i<4*width;++i) input[i]=float(sin(0.34*i));
+    for (unsigned i=0;i<width;++i) norm[i]=float(cos(0.72*i));
+    for (unsigned i=0;i<channels*width;++i) weights[i]=float(cos(0.16*i));
+    auto group=[&](float* y) {
+        return Projections{{weights,y,49},{weights+49*width,y+4*49,32},
+                           {weights+81*width,y+4*81,20}};
+    };
+    constexpr float eps=1e-5f;
+    std::fill(actual,actual+elements,-0.5f);
+    std::fill(expected,expected+elements,-0.5f);
+    normalize(input,norm,normalized,width,4,eps);
+    linear(group(expected),normalized,width,4);
+    if (!normalized_four(group(actual),input,norm,normalized,width,4,eps))
+        throw std::runtime_error("expected four-way projection");
+    check(cudaDeviceSynchronize());
+    if (memcmp(expected,actual,sizeof(float)*elements))
+        throw std::runtime_error("four-way output or guard changed");
+    auto mixed=group(actual);
+    mixed.second.codes=reinterpret_cast<const signed char*>(weights);
+    if (normalized_four(mixed,input,norm,normalized,width,4,eps) ||
+        normalized_four(group(actual),input,norm,normalized,width,3,eps) ||
+        normalized_four(group(actual),input,norm,normalized+1,width,4,eps) ||
+        normalized_four(group(actual),input,norm,normalized,256,4,eps))
+        throw std::runtime_error("unsupported four-way input");
+    for (auto ptr:{input,normalized,actual,expected}) check(cudaFree(ptr));
+    check(cudaFree(norm)); check(cudaFree(weights));
+}
+
 int main() {
+    for (unsigned width:{64,257,576,896,1152,1600}) four_inputs(width);
     attention_columns<64,9,3>();
     attention_columns<64,8,8>();
     attention_columns<128,8,2>();

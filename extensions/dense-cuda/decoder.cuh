@@ -402,6 +402,7 @@ public:
         };
         auto project = [&](Site site, Projections group, const float* input, unsigned in,
                            bool residual, Matrix norm=nullptr) {
+            if (norm && !residual && normalized_four(group,input,norm,normalized,in,n,s.eps)) return;
             const bool direct=norm && packed(in) && tensor_prefill(group,in,n);
             if (direct) prepare(input,norm,in,group.first.codes || correct_prefill);
             else if (norm) {
@@ -485,11 +486,17 @@ public:
     }
 
     void paged_readout(unsigned n,const unsigned* ends=nullptr) {
-        if (ends) {
-            for (unsigned i=0;i<n;++i)
-                normalize(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.hidden,1,s.eps);
-        } else normalize(x,final_norm,normalized,s.hidden,n,s.eps);
-        project_logits(n);
+        if (!ends && !readout_masks &&
+            normalized_four({{head,scores,s.vocab},{},{}},x,final_norm,normalized,s.hidden,n,s.eps)) {
+            if (s.bf16_logits)
+                readout::round_logits<<<(n*s.vocab+255)/256,256>>>(scores,n*s.vocab);
+        } else {
+            if (ends) {
+                for (unsigned i=0;i<n;++i)
+                    normalize(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.hidden,1,s.eps);
+            } else normalize(x,final_norm,normalized,s.hidden,n,s.eps);
+            project_logits(n);
+        }
         check(cudaMemsetAsync(winner,0,n*sizeof(Choice)));
         argmax<<<dim3(128,n),256>>>(scores,s.vocab,winner);
     }

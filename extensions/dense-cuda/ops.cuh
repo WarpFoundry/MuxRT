@@ -192,10 +192,10 @@ inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out
     linear({{w,y,out},{},{}},x,in,count,residual,scratch,correct);
 }
 
-template<class Output>
+template<class Output,bool Interleaved=false>
 __global__ void rms(const float* x, Matrix weight, Output* y, unsigned n, float eps) {
     x += blockIdx.x * n;
-    y += blockIdx.x * n;
+    y += Interleaved ? blockIdx.x : blockIdx.x*n;
     float sum = 0;
     for (unsigned d = threadIdx.x; d < n; d += blockDim.x) sum += x[d]*x[d];
     __shared__ float partial[32];
@@ -205,7 +205,43 @@ __global__ void rms(const float* x, Matrix weight, Output* y, unsigned n, float 
     float total = sum_warp(threadIdx.x % 32 < blockDim.x/32 ? partial[threadIdx.x % 32] : 0);
     float scale = rsqrtf(total/n + eps);
     for (unsigned d = threadIdx.x; d < n; d += blockDim.x)
-        y[d] = x[d] * scale * __bfloat162float(weight[d]);
+        y[Interleaved ? 4*d : d] = x[d] * scale * __bfloat162float(weight[d]);
+}
+
+// The normalization producer can store [channel, request] directly.
+// Each lane then reads four FP32 inputs with one aligned vector load.
+// The k sequence and warp fold for each request match project<4,false>.
+__global__ void project_four(Projections group,const float4* __restrict__ input,unsigned in) {
+    unsigned row=blockIdx.x*blockDim.y+threadIdx.y;
+    if (row>=group.channels()) return;
+    auto [weight,out,stride,codes,scales]=group.locate(row);
+    weight+=size_t(row)*in;
+    float4 sum{};
+    #pragma unroll 4
+    for (unsigned i=threadIdx.x;i<in;i+=32) {
+        const float4 x=input[i];
+        const float a=float(weight[i]);
+        sum.x+=a*x.x;
+        sum.y+=a*x.y;
+        sum.z+=a*x.z;
+        sum.w+=a*x.w;
+    }
+    const float values[]={sum.x,sum.y,sum.z,sum.w};
+    #pragma unroll
+    for (unsigned i=0;i<4;++i) {
+        float value=sum_warp(values[i]);
+        if (!threadIdx.x) out[i*stride+row]=value;
+    }
+}
+
+inline bool normalized_four(Projections group,const float* input,Matrix norm,float* temp,
+                            unsigned in,unsigned count,float eps) {
+    if (count!=4 || packed(in) || group.first.codes || group.second.codes || group.third.codes ||
+        reinterpret_cast<uintptr_t>(temp)%alignof(float4)) return false;
+    rms<float,true><<<4,256>>>(input,norm,temp,in,eps);
+    project_four<<<(group.channels()+1)/2,dim3(32,2)>>>(
+        group,reinterpret_cast<const float4*>(temp),in);
+    return true;
 }
 
 // For common widths each thread can keep its columns and normalization

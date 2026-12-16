@@ -120,6 +120,12 @@ A raw vocabulary can now use the same batched readout and graph as an
 encoded vocabulary. The raw kernel applies the isolated row's FP32 warp
 reduction separately to each input. When a batch shrinks to three rows,
 one BF16 projection can still share each weight across all three inputs.
+For four contiguous input rows, RMS normalization can write four FP32
+values per channel directly. Unpacked BF16 input projections and raw
+vocabulary projection then use one aligned vector load per channel.
+This keeps the original per-row reduction order and needs no transpose
+kernel. Other batch widths, quantized matrices, packed column layouts
+and misaligned staging buffers use the existing row-major path.
 Short prompts may reuse a graph for independent decode rows of the same
 total length. The worker chooses each request's last row after replay and
 can return greedy IDs and sampling scores from the same graph.

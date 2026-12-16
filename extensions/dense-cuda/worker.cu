@@ -24,8 +24,10 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     if (shape.projection_bytes) {
         std::vector<Layout> views;
         if (plugin.value("bf16_prefill_cache",false)) {
+            const std::string prefix=shape.prefill_probe ?
+                "prefill-measured-"+std::to_string(shape.prefill_probe)+"-" : "prefill-attention-";
             for (unsigned depth=1;depth<=shape.layers;++depth)
-                views.push_back({"prefill-attention-"+std::to_string(depth),0,Tiles::none,
+                views.push_back({prefix+std::to_string(depth),0,Tiles::none,
                                  false,depth<shape.layers,depth});
         }
         return views;

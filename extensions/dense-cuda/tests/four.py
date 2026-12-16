@@ -29,7 +29,7 @@ def verify_storage(cli, target, name, profiles, domain):
                               (compact, eligible[-1]["extra_mib"], eligible[-1]["id"])])
     else:
         offers = profiles.get("worker_options", {}).get("muxrt_resident_layouts", [])
-        if not offers or not offers[0]["id"].startswith("prefill-attention-"):
+        if not offers or not offers[0]["id"].startswith(("prefill-attention-", "prefill-measured-")):
             return
         cases = [(profiles, offers[0]["extra_mib"]-1, None)]
         cases.extend((profiles, offer["extra_mib"], offer["id"]) for offer in (offers[0], offers[-1]))

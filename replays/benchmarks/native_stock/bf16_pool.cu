@@ -1,7 +1,7 @@
 // A real eager projection competes with a persistent allocation in the same grant.
 #include "bf16_fixture.cuh"
 #include <muxrt/cuda_device_profile.hpp>
-#include <muxrt/bf16_panel.cuh>
+#include <muxrt/bf16_views.cuh>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <cassert>
 #include <cstdio>
@@ -119,6 +119,42 @@ int main(int argc,char** argv) {
         assert(!diff && pool.used_bytes()==base);
         printf("BF16 width %u: full and constrained pool agree with cuBLAS\n",n);
     }
+    // Load-time view placement borrows the same activation arena.
+    muxrt_cuda_device_v1 device{};
+    check(muxrt::cuda::inspect_device(device));
+    auto views=static_cast<B*>(pool.take(full+4,"view grant"));
+    auto scratch=static_cast<B*>(pool.take(full,"restore"));
+    const B* first=nullptr;
+    const B* second=nullptr;
+    muxrt::cuda::Bf16Views placement;
+    placement.add({m,k,lanes},packed,&first);
+    placement.add({m,k,lanes},packed,&second);
+    auto run=[&](size_t grant,size_t capacity) {
+        return placement.prepare(gemm,device,96,views,grant,scratch,capacity,x,1024*k,out,1024*m);
+    };
+    bool refused=false;
+    try { run(m*k,m*k-1); }
+    catch (const std::invalid_argument&) { refused=true; }
+    assert(refused && !first && !second);
+    auto none=run(m*k-1,m*k);
+    assert(!first && !second && !none.counts.at(0));
+    check(cudaMemset(views+m*k,0xff,4));
+    auto chosen=run(m*k,m*k);
+    assert(chosen.costs.at(0).copies==2 && chosen.costs.at(0).bytes==full);
+    assert(chosen.counts.at(0)==unsigned(chosen.costs[0].saving>0));
+    assert(!second && first==(chosen.counts[0] ? views : nullptr));
+    unsigned guard,diff;
+    check(cudaMemcpy(&guard,views+m*k,4,cudaMemcpyDeviceToHost));
+    assert(guard==~0u);
+    // Even when the measured saving is negative, the probe had to
+    // reconstruct exactly one complete matrix in the grant.
+    compare<<<m*k/256,256>>>(views,weights,flags+1);
+    check(cudaMemcpy(&diff,flags+1,4,cudaMemcpyDeviceToHost));
+    assert(!diff);
+    pool.release(scratch);
+    pool.release(views);
+    assert(pool.used_bytes()==base);
+    puts("BF16 measured grant, refusal and exact view checks passed");
     std::filesystem::remove_all(root);
     for (auto p:{weights,x,out,ref}) pool.release(p);
     pool.release(packed);

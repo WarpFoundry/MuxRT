@@ -128,6 +128,14 @@ def verify(plugin, bf16, fp4, small, folder):
         assert offer["requires"] == ["sm_120"]
         assert offer.get("intermediate", False) == (depth < 28)
         assert offer["extra_mib"] == 12*depth
+    inspect(small, "auto", "probe requires cache", bf16_prefill_probe_tokens=128)
+    inspect(small, "auto", "probe requires cache", bf16_prefill_cache=True, bf16_prefill_probe_tokens=31)
+    inspect(small, "auto", "invalid model dimension", bf16_prefill_cache=True, bf16_prefill_probe_tokens=513)
+    measured = inspect(small, "auto", bf16_single_copy=True, bf16_prefill_cache=True,
+                       bf16_prefill_probe_tokens=96)
+    assert measured["worker_options"].pop("muxrt_resident_layouts") == [
+        dict(offer, id=f"prefill-measured-96-{i}") for i, offer in enumerate(offers, 1)]
+    assert measured == single
     both = inspect(small, "auto", bf16_single_copy=True, bf16_compact_vocab=True)
     assert both["resident_mib"]["$device"] < single["resident_mib"]["$device"]
     for model in (fp4, bf16):

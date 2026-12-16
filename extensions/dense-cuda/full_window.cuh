@@ -7,7 +7,7 @@
 #include <muxrt/bf16_vector.cuh>
 #include <muxrt/bf16_dual.cuh>
 #include <muxrt/bf16_rows.cuh>
-#include <muxrt/bf16_panel.cuh>
+#include <muxrt/bf16_views.cuh>
 #include <muxrt/bf16_span.cuh>
 #include <muxrt/terminal_rows.cuh>
 #include <muxrt/bf16_split.cuh>
@@ -245,6 +245,8 @@ class Plan {
     unsigned cache_tokens=0;
     const float2* rotary=nullptr;
     B* restored=nullptr;
+    B* view_arena=nullptr;
+    Json view_report=Json::array();
     muxrt::cuda::Bf16PanelPlan<4> panels;
     muxrt::cuda::Bf16SwiGLU activation;
     bool row_reduction=false;
@@ -281,6 +283,10 @@ public:
             {q+2*k,h,16},{h,q,16},{2*inner,h,16},{h,inner,32}
         }};
         identity.push_back({shape.projection_bytes,shape.prefill_layers,shape.pair_layers});
+        if (!view_report.empty()) {
+            identity.push_back(shape.prefill_probe);
+            for (const auto& group:view_report) identity.push_back(group.at("copies"));
+        }
         const auto key=identity.dump();
 #ifdef MUXRT_SHORT_BF16
         hits["direct"]=short_plan.attach_cache(root,key,gemm,sites);
@@ -314,9 +320,11 @@ public:
         auto* used=reinterpret_cast<unsigned*>(restored+size_t(2)*s.inner*s.hidden);
         auto* dst=static_cast<unsigned*>(pool.take(s.projection_bytes,"BF16 single-copy projections"));
         size_t left=s.projection_bytes/sizeof(unsigned);
-        // Keep a prefix of the attention matrices for prefill. Decode
-        // still uses packed tiles, including their exception records.
-        auto* views=s.prefill_layers ? static_cast<B*>(pool.take(s.prefill_bytes(),"BF16 prefill views")) : nullptr;
+        // An optional load-time probe populates this same arena later.
+        if (s.prefill_layers)
+            view_arena=static_cast<B*>(pool.take(s.prefill_bytes(),"BF16 prefill views"));
+        auto* views=view_arena;
+        const unsigned prefix_layers=s.prefill_probe ? 0 : s.prefill_layers;
         auto group=[&](unsigned*& output,unsigned k,std::initializer_list<std::string> names,
                        Matrix* view=nullptr) {
             Uploads uploads;
@@ -352,12 +360,38 @@ public:
             auto& b=layers[i];
             const auto prefix="model.layers."+std::to_string(i)+".";
             const auto a=prefix+"self_attn.",m=prefix+"mlp.";
-            group(b.pair_q,s.hidden,{a+"q_proj",a+"k_proj",a+"v_proj"},i<s.prefill_layers ? &b.q.bf16 : nullptr);
-            group(b.pair_o,s.q_size(),{a+"o_proj"},i<s.prefill_layers ? &b.o.bf16 : nullptr);
+            group(b.pair_q,s.hidden,{a+"q_proj",a+"k_proj",a+"v_proj"},i<prefix_layers ? &b.q.bf16 : nullptr);
+            group(b.pair_o,s.q_size(),{a+"o_proj"},i<prefix_layers ? &b.o.bf16 : nullptr);
             group(b.pair_gate,s.hidden,{m+"gate_proj",m+"up_proj"});
             group(b.pair_down,s.inner,{m+"down_proj"});
         }
         require(!left,"projection storage changed during load");
+    }
+
+    const Json& prefill_views() const { return view_report; }
+
+    template<class Layers>
+    void place_views(const Shape& s,Layers& layers,const muxrt_cuda_device_v1& device,
+                     float* stage,float* projection) {
+        if (!view_arena || !s.prefill_probe) return;
+        muxrt::cuda::Bf16Views views;
+        for (auto& b:layers) {
+            views.add({s.q_size()+2*s.kv_size(),s.hidden,16},b.pair_q,&b.q.bf16);
+            views.add({s.hidden,s.q_size(),16},b.pair_o,&b.o.bf16);
+            views.add({2*s.inner,s.hidden,16},b.pair_gate,&b.gate.bf16);
+            views.add({s.hidden,s.inner,32},b.pair_down,&b.down.bf16);
+        }
+        auto layout=s.window_workspace();
+        auto result=views.prepare(gemm,device,s.prefill_probe,view_arena,s.prefill_bytes()/sizeof(B),
+            restored,2ull*s.inner*s.hidden,reinterpret_cast<B*>(stage),layout.stage*2,
+            reinterpret_cast<B*>(projection),layout.projection*2);
+        for (size_t i=0;i<result.costs.size();++i) {
+            const auto& cost=result.costs[i];
+            const auto& site=result.sites[i];
+            view_report.push_back({{"rows",site.m},{"columns",site.k},{"lanes",site.lanes},
+                                   {"bytes",cost.bytes},{"copies",result.counts[i]},
+                                   {"available",cost.copies},{"saving_us",cost.saving}});
+        }
     }
 
     template<class Layers>

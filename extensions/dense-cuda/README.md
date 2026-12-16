@@ -54,6 +54,40 @@ read packed weights for every layer. The views last for the worker lifetime
 and never change the KV allocation. This is an opt-in memory tradeoff.
 Check `plans[].options.muxrt_resident_layout` in the resolved catalog.
 
+### Measured prefill views
+
+With `bf16_prefill_cache` enabled, set `bf16_prefill_probe_tokens` to a
+representative total prefill length from 32 through 512 before importing.
+Without this field, fixed attention views keep their original behavior.
+A layout named `prefill-measured-T-N` has the same grant as
+`prefill-attention-N`. T is the probe length. The worker can use that
+grant across any registered BF16 projection site. Zero grant means no
+probe. The layout remains fixed until unload.
+
+At load time the CUDA backend uses actual packed matrices, synthetic
+activations and private tuning state. It alternates three paired
+measurements of direct and restored matrix products with CUDA events.
+The median time saved per copy and each matrix size feed a bounded
+knapsack solver. It maximizes estimated time saved within the grant,
+skipping nonpositive savings and preferring lower charges on ties.
+The solver assumes equal benefit across copies at a site. The worker
+materializes the chosen views into its existing grant. Decode continues
+to read packed weights. The ordinary kernel plans still validate actual
+request shapes independently. Their timing keys include the measured
+layout's length and copy counts.
+
+The load receipt reports `bf16_prefill_probe_tokens`,
+`bf16_prefill_grant_bytes` and `bf16_prefill_views` with dimensions,
+per-copy bytes, available and selected counts and estimated savings in
+microseconds. An oversized matrix that could not be tested reports zero.
+Loading takes longer. Results can vary with cache history and concurrent
+activity. Compare cold and warm cost before enabling this on a deployment.
+Use [the worker replay](../../replays/benchmarks/native_stock/bf16_views.py)
+with an installed plugin directory, model path, output JSON and
+`--depth N` to compare fixed and measured placement within one budget.
+
+### Packed representation
+
 The CUDA backend stores 256 BF16 weights per tile. A sign and an
 11-bit offset from the tile's smallest signless bit pattern suffice
 when the range fits. Otherwise the tile stores its first three words

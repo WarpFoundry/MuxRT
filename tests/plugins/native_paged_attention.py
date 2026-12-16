@@ -25,9 +25,10 @@ def nvcc():
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         backend = ROOT / "src/plugins/devices/cuda/native"
-        subprocess.run(["c++", "-std=c++17", "-O2", "-I", backend / "include",
-                        backend / "tests/bf16_row_layout.cpp", "-o", Path(tmp) / "layout"], check=True)
-        subprocess.run([Path(tmp) / "layout"], check=True)
+        for test in ("bf16_row_layout", "view_budget"):
+            subprocess.run(["c++", "-std=c++17", "-O2", "-I", backend / "include",
+                            backend / f"tests/{test}.cpp", "-o", Path(tmp) / test], check=True)
+            subprocess.run([Path(tmp) / test], check=True)
         for source in ("src/plugins/devices/cuda/native/tests/kernel_dispatch.cu",
                        "src/plugins/devices/cuda/native/tests/paged_turn.cu",
                        "src/plugins/devices/cuda/native/tests/terminal_rows.cu",

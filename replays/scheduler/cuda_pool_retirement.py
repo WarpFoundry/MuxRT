@@ -1,8 +1,10 @@
 """Exercise mixed quota recall and idle retirement on one real CUDA device."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -82,11 +84,30 @@ def package(root, name, resident, source):
     return folder
 
 
-def replay(binary, gap):
+def native_catalog(worker):
+    uuid, = subprocess.check_output(
+        ["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"], text=True
+    ).splitlines()
+    device = "cuda:" + uuid
+    env = {"CUDA_VISIBLE_DEVICES": uuid}
+    queue = dict(provider="cuda", ready=True, device_class="gpu", pool_domain=device,
+                 memory_domains=[device], worker_env=env, features=["cuda"])
+    plans = [dict(id=name, model=name, tasks=[name], plugin="native", compute=[device],
+                  resident_mib={device: mib}, session_mib={device: 1}, work_mib={device: 1},
+                  options={"entry": str(worker)})
+             for name, mib in (("idle", 512), ("held", 768), ("front", 640))]
+    return dict(version=1, live_probe=True, devices={device: 0}, compute_devices={device: queue},
+                plugins={"native": dict(program=str(worker), env=env)}, plans=plans)
+
+
+def replay(binary, gap, worker=None):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        config = catalog("--python", sys.executable, package(root, "idle", 512, PEER),
-                         package(root, "held", 768, LENDER), package(root, "front", 640, PEER))
+        if worker:
+            config = native_catalog(worker)
+        else:
+            config = catalog("--python", sys.executable, package(root, "idle", 512, PEER),
+                             package(root, "held", 768, LENDER), package(root, "front", 640, PEER))
         device, = {p["compute"][0] for p in config["plans"]}
         # The active session costs 769 MiB. Cold admission costs 642 MiB.
         budget = 769 + 642 - gap
@@ -109,8 +130,11 @@ def replay(binary, gap):
                               "chunk": {"sequence": 0, "end": True, "data": 12}}, timeout=60)
             assert end.get("ok") == 42, end
             final = call(sock, {"resources": True})
-            return dict(host=digest, device=device, gap=gap, budget=budget,
-                        before=before, after=after, final=final, front=front, end=end)
+            row = dict(host=digest, device=device, gap=gap, budget=budget,
+                       before=before, after=after, final=final, front=front, end=end)
+            if worker:
+                row["native_worker"] = sha256(worker.read_bytes()).hexdigest()
+            return row
 
 
 def audit(row, expected):
@@ -120,9 +144,12 @@ def audit(row, expected):
     front, end = row["front"], row["end"]
     if (front["ok"], end["ok"]) != (16, 42):
         raise ValueError("changed CUDA result")
+    if "native_worker" in row:
+        if (len(row["native_worker"]) != 64 or end["trace"][-1]["resources"]["peak_bytes"] != 128 << 20):
+            raise ValueError("native grant not exercised")
     plan = end["plan"]
     history = end["instance_lifecycle"]
-    idle, = [v for k, v in history.items() if k.startswith("idle@")]
+    idle, = [v for k, v in history.items() if k.split("@", 1)[0] == "idle"]
     if idle["last_unload"]["released_reservation_mib"][domain] != 512:
         raise ValueError("idle reservation not retired")
     held = history[plan]
@@ -143,7 +170,8 @@ def audit(row, expected):
         snapshot = row[phase]
         ledger = snapshot["domains"][domain]
         if (ledger["limit_mib"] != row["budget"] or ledger["reserved_mib"] != total
-                or total > row["budget"] or ledger["probe_provider"] != "cuda"):
+                or total > row["budget"] or ledger["observed_free_mib"] <= 0
+                or ("native_worker" not in row and ledger["probe_provider"] != "cuda")):
             raise ValueError(f"inconsistent {phase} ledger")
         owners = snapshot["owners"]
         sessions = [r["request"] for r in owners if r["kind"] == "session"]
@@ -161,13 +189,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--hosts", nargs=2, type=Path, metavar=("BASE", "CANDIDATE"))
+    parser.add_argument("--native-worker", type=Path, help="use a compiled native pool fixture")
     args = parser.parse_args()
+    if args.native_worker and not args.hosts:
+        parser.error("--native-worker requires --hosts")
     if args.hosts:
-        rows = [replay(binary.resolve(), gap) for gap in (0, 48) for binary in args.hosts]
+        worker = args.native_worker.resolve() if args.native_worker else None
+        rows = [replay(binary.resolve(), gap, worker) for gap in (0, 48) for binary in args.hosts]
         args.output.write_text(json.dumps(rows, indent=2) + "\n")
     else:
         rows = json.loads(args.output.read_text())
     if ([row["gap"] for row in rows] != [0, 0, 48, 48]
+            or len({row.get("native_worker") for row in rows}) != 1
             or len({row["device"] for row in rows}) != 1
             or len({row["host"] for row in rows}) != 2
             or [row["host"] for row in rows] != [rows[0]["host"], rows[1]["host"]] * 2):

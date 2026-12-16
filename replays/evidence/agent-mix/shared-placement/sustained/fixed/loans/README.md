@@ -13,6 +13,12 @@ RTX 5060 Ti。旧主机 `3493280c`，新主机 `39b609a7`。两组测试分别�
 
 两版均卸载闲置实例。后台实例始终驻留，未换出，已分配字节保持不变。前台返回 16，后台追加输入后返回 42，最终额度恢复至 128 MiB。减少的是借用额度，不能折算为物理显存节省。低预算下前台完成后仍需卸载其驻留实例以便后台恢复额度。
 
+## C++ 原生可调池
+
+[原生回放](native.json)用 `0ec18064` 的 C++ 测试包和 CUDA 可调池重跑上述四种组合。测试程序生成单卡目录并提交请求，服务进程直接启动同一个 C++ 可执行文件。内置 CUDA 探针提供实际可用显存。两个主机的借用和归还量与上表一致。原生后台实例保留 32 MiB 的数据，恢复后在同一个池内再申请 96 MiB，写入并读回标记。四次的 `peak_bytes` 都为 134217728 字节，后台完成后池内回到 33554432 字节。峰值只统计该池内的活跃申请。
+
+这项测试覆盖可调实例的授额与数据保留。测试用的配置预算制造额度竞争，未耗尽物理显存。原生 Dense 固定内存计划保持原样。
+
 ## 原生 BF16 持续争用
 
 [第一组](20261225.json.gz)和[第二组](20261226.json.gz)分别按旧、新、新、旧的顺序启动。
@@ -36,6 +42,7 @@ RTX 5060 Ti。旧主机 `3493280c`，新主机 `39b609a7`。两组测试分别�
 D=replays/evidence/agent-mix/shared-placement/sustained/fixed/loans
 T=replays/benchmarks/native_stock
 python -m replays.scheduler.cuda_pool_retirement "$D/pools.json"
+python -m replays.scheduler.cuda_pool_retirement "$D/native.json"
 python "$T/handoff_summary.py" "$D"/2026*.json.gz
 ```
 
@@ -52,4 +59,19 @@ do
   gzip "$out/$seed.json"
 done
 python "$T/handoff_summary.py" "$out"/2026*.json.gz
+```
+
+
+单独复测原生可调池时，设置 `CUDA_HOME` 并确保编译器能找到 nlohmann/json。测试要求单张可见 NVIDIA 卡。Python 只负责回放和校验。服务端使用原生主机和原生工作进程。协议测试包括错误域、非法额度、部分归还、固定计划拒绝以及恢复前的越界分配。
+
+```sh
+out=$(mktemp -d)
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc/platform/native/include \
+    -Isrc/plugins/devices/cuda/native/include -I"$CUDA_HOME/include" \
+    tests/fixtures/native_pool/worker.cpp -L"$CUDA_HOME/lib64" \
+    -lcudart_static -ldl -lrt -lpthread -o "$out/worker"
+python -m tests.plugins.native_pool_protocol "$out/worker"
+python -m tests.plugins.native_batch_protocol
+python -m replays.scheduler.cuda_pool_retirement "$out/native.json" \
+    --hosts "$BASE" "$CANDIDATE" --native-worker "$out/worker"
 ```

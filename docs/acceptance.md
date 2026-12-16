@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 原生 C++ 可调显存池
+
+`0ec18064` 在原生模型 SDK 增加可选的 `ResidentPool`，由 CUDA 插件实现设备分配。[四次原生服务回放](../replays/evidence/agent-mix/shared-placement/sustained/fixed/loans/README.md#c-原生可调池)使用同一个测试包。新主机按实际缺口借用 0 或 48 MiB，后台数据保持 32 MiB，恢复后另行申请和读写 96 MiB 成功。协议测试覆盖固定计划拒绝、错误域、过量回收、超额分配和分次归还。该池只出借空闲额度，未验证回收已分配的物理页。原有固定内存模型未切换分配器。
+
 ## 单卡额度回收与持续调度实测
 
 [RTX 5060 Ti 服务回放及双模型对照](../replays/evidence/agent-mix/shared-placement/sustained/fixed/loans/README.md)验证调度器 `39b609a7` 在两种预算下将外部 CUDA 测试包的借用额度从 96 MiB 分别降至 0 和 48 MiB，后台保持驻留，续跑后无欠额。该结果针对账面额度。另用固定内存的两个原生 BF16 模型测得新旧版前台各 1024/1024 组在 24 ms 内完成，输出逐 token 一致，采样峰值 6396 MiB，后台全程吞吐未呈现一致增益。

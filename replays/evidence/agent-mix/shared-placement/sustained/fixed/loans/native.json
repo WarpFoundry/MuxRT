@@ -1,0 +1,1724 @@
+[
+  {
+    "host": "cb725a1f121f6ff206a49d2be3059fbbd6652c162fcae59310788e5ce56ab9c3",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 0,
+    "budget": 1411,
+    "before": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59871.975755,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 130,
+          "limit_mib": 1411,
+          "observed_free_mib": 15609,
+          "reserved_mib": 1281,
+          "unreserved_mib": 130
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 290,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59697.107332,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 98,
+          "limit_mib": 1411,
+          "observed_free_mib": 15609,
+          "release_awaiting_sample": true,
+          "reserved_mib": 1313,
+          "unreserved_mib": 98
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 672
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 465,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 3,
+          "limit_mib": 1411,
+          "observed_free_mib": 15609,
+          "release_awaiting_sample": true,
+          "reserved_mib": 1408,
+          "unreserved_mib": 3
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        }
+      ],
+      "probe_age_ms": 468,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 173.18735900000001,
+      "first_dispatch_ms": 51.495464999999996,
+      "id": "front",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 121.005534
+        },
+        "held": {
+          "last_load_ms": 126.80524600000001,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.024643,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle": {
+          "last_load_ms": 138.55003699999997,
+          "last_unload": {
+            "ms": 51.052898,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front",
+      "request_accepted_us": 291020,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 342516,
+          "estimated_step_ms": null,
+          "finish_us": 464199,
+          "ms": 121.331535,
+          "phase": "finish",
+          "plan": "front",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 33554432,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 5,
+          "work": null
+        }
+      ],
+      "work_ms": 121.331535
+    },
+    "end": {
+      "elapsed_ms": 305.59598,
+      "first_dispatch_ms": 0.038133,
+      "id": "held",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 121.005534
+        },
+        "held": {
+          "last_cache_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 0.6552749999999999,
+            "granted_mib": 96,
+            "remaining_debt_mib": 0
+          },
+          "last_load_ms": 126.80524600000001,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.024643,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle": {
+          "last_load_ms": 138.55003699999997,
+          "last_unload": {
+            "ms": 51.052898,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held",
+      "request_accepted_us": 162465,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 162504,
+          "estimated_step_ms": null,
+          "finish_us": 289796,
+          "ms": 126.909074,
+          "phase": "await",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 466612,
+          "estimated_step_ms": null,
+          "finish_us": 467081,
+          "input_accepted_us": 466567,
+          "input_sequence": 0,
+          "ms": 0.14310399999999998,
+          "phase": "cache_wait",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "cache_debt_target_mib": 0,
+            "cache_wait_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 6,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 467124,
+          "estimated_step_ms": null,
+          "finish_us": 468055,
+          "ms": 0.6552749999999999,
+          "phase": "finish",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 134217728,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 7,
+          "work": null
+        }
+      ],
+      "work_ms": 127.707453
+    },
+    "native_worker": "ff31af7faede033bed437223c0f8ee0a1d13851dd7ed05781c1a980dbdc34aee"
+  },
+  {
+    "host": "0f59c9c0ad9edabb053c2f5dffb8a567a0c8d55eb3b454838f0a277f44667685",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 0,
+    "budget": 1411,
+    "before": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59872.299931,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 130,
+          "limit_mib": 1411,
+          "observed_free_mib": 15609,
+          "reserved_mib": 1281,
+          "unreserved_mib": 130
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 279,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59710.927818,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 2,
+          "limit_mib": 1411,
+          "observed_free_mib": 15609,
+          "release_awaiting_sample": true,
+          "reserved_mib": 1409,
+          "unreserved_mib": 2
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 440,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 3,
+          "limit_mib": 1411,
+          "observed_free_mib": 15609,
+          "release_awaiting_sample": true,
+          "reserved_mib": 1408,
+          "unreserved_mib": 3
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        }
+      ],
+      "probe_age_ms": 443,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 160.207324,
+      "first_dispatch_ms": 51.409076,
+      "id": "front",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 108.285004
+        },
+        "held": {
+          "last_load_ms": 126.653307
+        },
+        "idle": {
+          "last_load_ms": 136.536603,
+          "last_unload": {
+            "ms": 51.173893,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front",
+      "request_accepted_us": 280034,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 331444,
+          "estimated_step_ms": null,
+          "finish_us": 440234,
+          "ms": 108.624643,
+          "phase": "finish",
+          "plan": "front",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 33554432,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 4,
+          "work": null
+        }
+      ],
+      "work_ms": 108.624643
+    },
+    "end": {
+      "elapsed_ms": 290.810727,
+      "first_dispatch_ms": 0.056663000000000005,
+      "id": "held",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 108.285004
+        },
+        "held": {
+          "last_load_ms": 126.653307
+        },
+        "idle": {
+          "last_load_ms": 136.536603,
+          "last_unload": {
+            "ms": 51.173893,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held",
+      "request_accepted_us": 151997,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 152055,
+          "estimated_step_ms": null,
+          "finish_us": 279255,
+          "ms": 126.744644,
+          "phase": "await",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 441593,
+          "estimated_step_ms": null,
+          "finish_us": 442799,
+          "input_accepted_us": 441544,
+          "input_sequence": 0,
+          "ms": 0.8832589999999999,
+          "phase": "finish",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 134217728,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 5,
+          "work": null
+        }
+      ],
+      "work_ms": 127.62790299999999
+    },
+    "native_worker": "ff31af7faede033bed437223c0f8ee0a1d13851dd7ed05781c1a980dbdc34aee"
+  },
+  {
+    "host": "cb725a1f121f6ff206a49d2be3059fbbd6652c162fcae59310788e5ce56ab9c3",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 48,
+    "budget": 1363,
+    "before": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59866.411524,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 82,
+          "limit_mib": 1363,
+          "observed_free_mib": 15444,
+          "reserved_mib": 1281,
+          "unreserved_mib": 82
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 317,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59707.077919,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 50,
+          "limit_mib": 1363,
+          "observed_free_mib": 15444,
+          "release_awaiting_sample": true,
+          "reserved_mib": 1313,
+          "unreserved_mib": 50
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 672
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 477,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 595,
+          "limit_mib": 1363,
+          "observed_free_mib": 15444,
+          "release_awaiting_sample": true,
+          "reserved_mib": 768,
+          "unreserved_mib": 595
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        }
+      ],
+      "probe_age_ms": 531,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 158.09994899999998,
+      "first_dispatch_ms": 52.004481999999996,
+      "id": "front",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 105.01924799999999
+        },
+        "held": {
+          "last_load_ms": 132.01310999999998,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.032047,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle": {
+          "last_load_ms": 167.372915,
+          "last_unload": {
+            "ms": 51.41355,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front",
+      "request_accepted_us": 318459,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 370463,
+          "estimated_step_ms": null,
+          "finish_us": 476551,
+          "ms": 105.684192,
+          "phase": "finish",
+          "plan": "front",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 33554432,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 5,
+          "work": null
+        }
+      ],
+      "work_ms": 105.684192
+    },
+    "end": {
+      "elapsed_ms": 347.415871,
+      "first_dispatch_ms": 0.040768,
+      "id": "held",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 105.01924799999999,
+          "last_unload": {
+            "ms": 51.689785,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+            }
+          }
+        },
+        "held": {
+          "last_cache_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 0.8428720000000001,
+            "granted_mib": 96,
+            "remaining_debt_mib": 0
+          },
+          "last_load_ms": 132.01310999999998,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.032047,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle": {
+          "last_load_ms": 167.372915,
+          "last_unload": {
+            "ms": 51.41355,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held",
+      "request_accepted_us": 184413,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 184454,
+          "estimated_step_ms": null,
+          "finish_us": 317338,
+          "ms": 132.54434500000002,
+          "phase": "await",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 477878,
+          "estimated_step_ms": null,
+          "finish_us": 478729,
+          "input_accepted_us": 477830,
+          "input_sequence": 0,
+          "ms": 0.52925,
+          "phase": "cache_wait",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "cache_debt_target_mib": 0,
+            "cache_wait_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 6,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 530855,
+          "estimated_step_ms": null,
+          "finish_us": 531827,
+          "ms": 0.8428720000000001,
+          "phase": "finish",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 134217728,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 8,
+          "work": null
+        }
+      ],
+      "work_ms": 133.916467
+    },
+    "native_worker": "ff31af7faede033bed437223c0f8ee0a1d13851dd7ed05781c1a980dbdc34aee"
+  },
+  {
+    "host": "0f59c9c0ad9edabb053c2f5dffb8a567a0c8d55eb3b454838f0a277f44667685",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 48,
+    "budget": 1363,
+    "before": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59885.534668,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 82,
+          "limit_mib": 1363,
+          "observed_free_mib": 15444,
+          "reserved_mib": 1281,
+          "unreserved_mib": 82
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 306,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59704.790831,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 2,
+          "limit_mib": 1363,
+          "observed_free_mib": 15444,
+          "release_awaiting_sample": true,
+          "reserved_mib": 1361,
+          "unreserved_mib": 2
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 720
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 83886080,
+              "revocable_mib": 48,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 487,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 595,
+          "limit_mib": 1363,
+          "observed_free_mib": 15444,
+          "release_awaiting_sample": true,
+          "reserved_mib": 768,
+          "unreserved_mib": 595
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        }
+      ],
+      "probe_age_ms": 540,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 179.855732,
+      "first_dispatch_ms": 57.275732000000005,
+      "id": "front",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 121.803581
+        },
+        "held": {
+          "last_load_ms": 112.756495,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.204632,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 83886080,
+                  "revocable_mib": 48
+                }
+              },
+              "revoked_mib": 48
+            },
+            "requested_mib": 48,
+            "revoked_mib": 48
+          }
+        },
+        "idle": {
+          "last_load_ms": 177.306797,
+          "last_unload": {
+            "ms": 56.548487,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front",
+      "request_accepted_us": 307100,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 364376,
+          "estimated_step_ms": null,
+          "finish_us": 486952,
+          "ms": 122.473785,
+          "phase": "finish",
+          "plan": "front",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 33554432,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 5,
+          "work": null
+        }
+      ],
+      "work_ms": 122.473785
+    },
+    "end": {
+      "elapsed_ms": 348.390926,
+      "first_dispatch_ms": 0.078754,
+      "id": "held",
+      "instance_lifecycle": {
+        "front": {
+          "last_load_ms": 121.803581,
+          "last_unload": {
+            "ms": 51.153292,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+            }
+          }
+        },
+        "held": {
+          "last_cache_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 0.755729,
+            "granted_mib": 48,
+            "remaining_debt_mib": 0
+          },
+          "last_load_ms": 112.756495,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.204632,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 83886080,
+                  "revocable_mib": 48
+                }
+              },
+              "revoked_mib": 48
+            },
+            "requested_mib": 48,
+            "revoked_mib": 48
+          }
+        },
+        "idle": {
+          "last_load_ms": 177.306797,
+          "last_unload": {
+            "ms": 56.548487,
+            "released_reservation_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held",
+      "request_accepted_us": 192106,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 192186,
+          "estimated_step_ms": null,
+          "finish_us": 305952,
+          "ms": 113.308809,
+          "phase": "await",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 487583,
+          "estimated_step_ms": null,
+          "finish_us": 488161,
+          "input_accepted_us": 487559,
+          "input_sequence": 0,
+          "ms": 0.47225799999999996,
+          "phase": "cache_wait",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "cache_debt_target_mib": 0,
+            "cache_wait_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 83886080,
+                "revocable_mib": 48
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 6,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 539599,
+          "estimated_step_ms": null,
+          "finish_us": 540495,
+          "ms": 0.755729,
+          "phase": "finish",
+          "plan": "held",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "peak_bytes": 134217728,
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 8,
+          "work": null
+        }
+      ],
+      "work_ms": 114.536796
+    },
+    "native_worker": "ff31af7faede033bed437223c0f8ee0a1d13851dd7ed05781c1a980dbdc34aee"
+  }
+]

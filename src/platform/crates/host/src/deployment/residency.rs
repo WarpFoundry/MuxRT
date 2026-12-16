@@ -79,24 +79,57 @@ fn select(cat: &mut Catalog, limits: Memory) -> Result<()> {
     select_with_cache(cat, limits, None)
 }
 
-fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>) -> Result<()> {
-    // Preserve every deployed model's full base peak, including lazy instances.
-    for plan in &cat.plans {
-        for (domain, peak) in plan.fixed_peak() {
-            if let Some(left) = limits.get_mut(&domain) {
-                *left = left.saturating_sub(peak);
-            }
+fn smaller_plan(plan: &contracts::Plan) -> Option<contracts::Plan> {
+    let value = plan.options.get("muxrt_resolution")?.get("smaller_plan")?;
+    serde_json::from_value(value.clone()).ok()
+}
+
+fn strip_profile(plan: &mut contracts::Plan) {
+    if let Some(opts) = plan.options.as_object_mut() {
+        opts.remove("muxrt_smaller_profile");
+        if let Some(resolution) = opts
+            .get_mut("muxrt_resolution")
+            .and_then(|r| r.as_object_mut())
+        {
+            resolution.remove("smaller_plan");
         }
     }
+}
+
+fn replace_plan(cat: &mut Catalog, index: usize, other: contracts::Plan) {
+    for id in &mut cat.prewarm {
+        if *id == cat.plans[index].id {
+            *id = other.id.clone();
+        }
+    }
+    cat.plans[index] = other;
+}
+
+fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>) -> Result<()> {
+    let mut smaller = std::collections::BTreeMap::new();
     let mut pools = std::collections::BTreeMap::<String, Vec<Candidate>>::new();
     for index in 0..cat.plans.len() {
         let Some((pool, mut choices)) = offers(cat, index)? else {
             continue;
         };
-        let report = cache.and_then(|dir| timings::read(cat, index, dir));
+        let mut report = cache.and_then(|dir| timings::read(cat, index, dir));
         let mut intermediate = Vec::new();
-        if let Some(report) = &report {
+        if let Some(report) = &mut report {
             report.retain_upgrades(&mut choices);
+            if report.prefer_smaller(&mut choices) {
+                let base = &cat.plans[index];
+                let other = smaller_plan(base).expect("validated profile");
+                let discount = base.resident_mib[pool] - other.resident_mib[pool];
+                // Layouts still refer to the original profile. Charge
+                // the full increment above the new, smaller baseline.
+                for choice in &mut choices {
+                    choice.extra_mib = choice
+                        .extra_mib
+                        .checked_add(discount)
+                        .ok_or_else(|| anyhow::anyhow!("profile cost overflow"))?;
+                }
+                smaller.insert(index, other);
+            }
         } else {
             (intermediate, choices) = choices.into_iter().partition(|c| c.intermediate);
         }
@@ -109,13 +142,29 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
             current: 0,
         });
     }
+    // Reserve all base peaks before spending any shared surplus.
+    for (index, base) in cat.plans.iter().enumerate() {
+        for (domain, peak) in smaller.get(&index).unwrap_or(base).fixed_peak() {
+            if let Some(left) = limits.get_mut(&domain) {
+                *left = left.saturating_sub(peak);
+            }
+        }
+    }
     for (pool, mut candidates) in pools {
         if let Some(left) = limits.get_mut(&pool) {
             allocate(&mut candidates, left);
         }
-        for candidate in candidates {
-            let plan = &mut cat.plans[candidate.index];
+        for mut candidate in candidates {
             let id = candidate.selected.as_deref();
+            if let Some(other) = smaller.remove(&candidate.index) {
+                if id.is_none() {
+                    replace_plan(cat, candidate.index, other);
+                } else {
+                    candidate.current -=
+                        cat.plans[candidate.index].resident_mib[&pool] - other.resident_mib[&pool];
+                }
+            }
+            let plan = &mut cat.plans[candidate.index];
             if let Some(id) = id {
                 plan.options[SELECTED] = json!(id);
                 *plan.resident_mib.entry(pool.clone()).or_default() += candidate.current;
@@ -135,6 +184,7 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
         }
     }
     for plan in &mut cat.plans {
+        strip_profile(plan);
         if let Some(options) = plan.options.as_object_mut() {
             options.remove(OFFERS);
         }
@@ -422,6 +472,75 @@ mod tests {
         assert_eq!(pick(51), [31, 20]);
         assert_eq!(pick(71), [40, 31]);
         assert_eq!(pick(80), [40, 40]);
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn cheaper_profile_returns_capacity_and_preserves_upgrade_costs() {
+        use timings::{Report, Sample};
+        let cache = tempfile::tempdir().unwrap();
+        let mut cat = catalog();
+        let mut compact = cat.plans[0].clone();
+        compact.id = "compact".into();
+        compact.profile = Some("low".into());
+        compact.resident_mib.insert("pool".into(), 60);
+        compact.options = json!({});
+        cat.prewarm.push("p".into());
+        cat.plans[0].options["muxrt_resolution"] = json!({"smaller_plan": compact});
+        let sample = |id: Option<&str>, total_us| Sample {
+            layout: id.map(String::from),
+            batches: vec![],
+            batch_width: 1,
+            first_output_us: 10,
+            remaining_us: total_us - 10,
+            total_us,
+        };
+        let save = |time| {
+            Report::save_profiles(
+                &cat,
+                cache.path(),
+                vec![
+                    sample(None, 100),
+                    sample(Some("small"), 90),
+                    sample(Some("full"), 65),
+                ],
+                Some(sample(None, time)),
+            )
+            .unwrap()
+        };
+        let pick = |mut c: Catalog, limit| {
+            select_with_cache(
+                &mut c,
+                Memory::from([("pool".into(), limit)]),
+                Some(cache.path()),
+            )
+            .unwrap();
+            assert!(smaller_plan(&c.plans[0]).is_none());
+            assert_eq!(c.prewarm[0], c.plans[0].id);
+            c
+        };
+        save(80);
+        for cap in [80, 100, 120, 139] {
+            let resolved = pick(cat.clone(), cap);
+            assert_eq!(resolved.plans[0].id, "compact");
+            assert_eq!(resolved.plans[0].fixed_peak()["pool"], 80);
+        }
+        let full = pick(cat.clone(), 140);
+        assert_eq!(full.plans[0].id, "p");
+        assert_eq!(full.plans[0].fixed_peak()["pool"], 140);
+        assert_eq!(full.plans[0].options[SELECTED], "full");
+        let mut joint = cat.clone();
+        let mut second = catalog().plans.remove(0);
+        second.id = "other".into();
+        joint.plans.push(second);
+        let both = pick(joint, 200);
+        assert_eq!(both.plans[0].id, "compact");
+        assert_eq!(both.plans[1].options[SELECTED], "small");
+        let mut duplicate = cat.clone();
+        duplicate.plans.push(compact);
+        assert!(timings::read(&duplicate, 0, cache.path()).is_none());
+        save(100);
+        assert_eq!(pick(cat.clone(), 100).plans[0].id, "p");
     }
 
     #[cfg(feature = "scheduler")]

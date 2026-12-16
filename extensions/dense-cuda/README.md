@@ -24,6 +24,13 @@ uses configured device capacity at resolution. A later drop in free
 memory can still block launch. Check `plans[].profile` in
 `muxrt resolve` output. There is no in-service conversion.
 
+For [explicit calibration](../../docs/first-chat.md#optional-layout-calibration)
+with `compare_profiles`, the resident target declares single-copy as
+a smaller equivalent. Use `require_phase_gains` on each multi-output
+batch to reject an improvement in completion that loses first-output
+time. Without a profile comparison, selection retains the capacity
+policy above.
+
 Set `"bf16_single_copy": false` before import to skip the extra scan
 or `true` to pin single-copy storage without additional caches.
 Explicit projection cache settings also disable automatic selection.

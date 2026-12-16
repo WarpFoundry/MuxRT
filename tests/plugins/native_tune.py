@@ -23,13 +23,16 @@ def check(binary, deployment):
         def resolve():
             return run("resolve", deployment)["plans"][0]["options"]
 
-        cold = resolve()
+        initial = run("resolve", deployment)["plans"][0]
+        cold = initial["options"]
         assert "layout_timing" not in cold["muxrt_resolution"]
         strict = {"batches": [
             {"count": 1, "require_phase_gains": True,
              "jobs": [job([1, 2, 3, 4] * length + [i + 10], 12) for i in range(width)]}
             for length, width in [(8, 1), (32, 2)]
         ]}
+        if initial.get("profile") == "resident":
+            strict["compare_profiles"] = True
         for workload in ([job([1, 2, 3, i], 16) for i in (4, 5)],
                          [job([9707, 11, 1879, 358, 646, 1520] * 160, 1)], strict):
             batch.write_text(json.dumps(workload))
@@ -40,6 +43,12 @@ def check(binary, deployment):
             samples = report["samples"]
             assert len(samples) >= 2 and samples[0]["layout"] is None
             assert samples[-1]["layout"] == cold["muxrt_resident_layout"]
+            if workload is strict and strict.get("compare_profiles"):
+                # Keep the file-backed report intact while checking the
+                # alternate profile against the same reference batches.
+                samples = samples + [report["smaller_profile"]]
+            else:
+                assert "smaller_profile" not in report
             for row in samples:
                 if workload is strict:
                     assert [b["batch_width"] for b in row["batches"]] == [1, 2]
@@ -57,7 +66,11 @@ def check(binary, deployment):
                     )
                 ]
             best = min(eligible, key=lambda s: s["total_us"])
-            options = resolve()
+            plan = run("resolve", deployment)["plans"][0]
+            options = plan["options"]
+            if "smaller_profile" in report:
+                assert plan["profile"] == ("single-copy" if best is report["smaller_profile"] else "resident")
+                assert "smaller_plan" not in options["muxrt_resolution"]
             assert options["muxrt_resolution"]["layout_timing"] == best
             assert options.get("muxrt_resident_layout") == best["layout"]
             print(deployment, [(s["layout"], s["total_us"]) for s in samples], flush=True)

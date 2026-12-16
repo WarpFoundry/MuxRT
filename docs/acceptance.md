@@ -1,5 +1,25 @@
 # 需求、实现与提交对照
 
+## Cross-profile calibration on SM120
+
+With the [profile comparison](first-chat.md#optional-layout-calibration)
+enabled, the RTX 5060 Ti ran four concurrent 32-token prompts with
+32 greedy outputs per request. Both profiles fit separately at the
+uncached resident peak (2115 MiB for Qwen3-0.6B and 4642 MiB for
+SmolLM2-1.7B-Instruct). Total-time ranking chose single-copy on both
+models. Recalibrating with strict phase checks retained resident on
+both. The two selected plans delivered identical generated sequences
+per model. Strict run phase medians below are service intervals in ms.
+
+| Model | Resident first / remaining | Single-copy first / remaining |
+|---|---:|---:|
+| Qwen3-0.6B | 5.32 / 124.10 | 7.12 / 110.04 |
+| SmolLM2-1.7B-Instruct | 11.62 / 287.69 | 23.80 / 239.23 |
+
+The [native tuning test](../tests/plugins/native_tune.py) also checks
+the winner when optional row caches fit. This comparison is internal
+to MuxRT and does not establish a speedup over an external engine.
+
 ## SM120 BF16 decode across storage profiles
 
 The [four-session regression](../extensions/dense-cuda/tests/four.py)
@@ -15,8 +35,7 @@ A separate calibration with the same prompts and a 30000 us first-output
 target measured expanded four-way openings. Each cell gives independent
 phase medians in ms over five timed passes after warmup. The first number
 runs through the last first output and the second covers the remaining
-stream. Each profile was pinned in a separate deployment. The resolver
-does not yet compare timings across profiles.
+stream. Each profile was pinned in a separate deployment. These runs preceded cross-profile calibration.
 
 | Model | Input per request | Original uncached | Updated uncached | Single-copy |
 |---|---:|---:|---:|---:|
@@ -31,7 +50,7 @@ Neither storage profile wins both phases in this sample.
 
 ## Single-copy BF16 projections (experimental)
 
-The [four-slot client comparison](../replays/evidence/agent-mix/bf16-matrix/single-copy/README.md) passes on Qwen3-0.6B and fails on SmolLM2-1.7B-Instruct. SmolLM2 loses 28–30% input throughput despite a decode gain. Automatic selection is limited to [capacity fallback](../extensions/dense-cuda/README.md#single-copy-bf16-projection-storage) on SM 12.0.
+The [four-slot client comparison](../replays/evidence/agent-mix/bf16-matrix/single-copy/README.md) passes on Qwen3-0.6B and fails on SmolLM2-1.7B-Instruct. SmolLM2 loses 28–30% input throughput despite a decode gain. Default selection uses [capacity fallback](../extensions/dense-cuda/README.md#single-copy-bf16-projection-storage) on SM 12.0.
 
 With two sessions and context 1024 on RTX 5060 Ti, the same imported package
 ran at each of these device limits (MiB, including 16 MiB work). One MiB

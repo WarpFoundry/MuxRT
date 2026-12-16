@@ -335,6 +335,22 @@ single-output batches. Other batches still contribute to ranking.
 The default is false. This compares service intervals within MuxRT,
 including any overlap, and does not measure isolated GPU kernels.
 
+To include an equivalent lower-memory profile, add
+`"compare_profiles": true` next to `batches`. This requires an unpinned
+local deployment with a package-declared, device-compatible alternative.
+Reimport with an updated plugin if the package predates this declaration.
+Both profiles must fit the configured budget separately. The original
+base and optional layouts remain in `samples`. The additional measurement
+appears in `smaller_profile` and uses the same output references and
+opening trials. A mismatch aborts calibration without replacing the
+previous report. Only timings and the cache key are saved.
+
+Each batch marked `require_phase_gains` also constrains the smaller
+profile. Without that flag a longer first-output interval can be offset
+by faster completion. Check `plans[].profile` and
+`plans[].options.muxrt_resolution.layout_timing` after resolution.
+Explicitly setting a deployment profile disables this comparison.
+
 To give a latency-sensitive batch precedence in layout selection, add
 an optional positive integer `"completion_target_us": 120000` alongside
 its `count` and `jobs`. This example targets 120 ms from service acceptance

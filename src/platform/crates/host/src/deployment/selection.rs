@@ -375,7 +375,61 @@ pub(super) fn candidates(
             .unwrap_or(192);
         plan["fixed_memory"] = json!({"outside_pool_mib":headroom});
     }
+    if row.profile.is_none() && row.release_index.is_none() {
+        link_profiles(&mut choices, queues)?;
+    }
     Ok(choices)
+}
+
+// Only the package can name an equivalent lower-memory profile. Link
+// already bound and eligible candidates, never plans from timing files.
+fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
+    for index in 0..choices.len() {
+        let base = &choices[index];
+        let Some(name) = base.plan["options"]["muxrt_smaller_profile"].as_str() else {
+            continue;
+        };
+        if base.plan["options"].get("muxrt_resident_layouts").is_none() {
+            continue;
+        }
+        let queue = base.plan["compute"][0].as_str().context("missing queue")?;
+        let Some(other) = choices.iter().find(|c| {
+            c.plan["profile"] == name
+                && c.plan["compute"] == base.plan["compute"]
+                && c.plan["options"]["revision"] == base.plan["options"]["revision"]
+        }) else {
+            continue;
+        };
+        let pool = queues[queue]["pool_domain"].as_str().unwrap_or(queue);
+        let normalized = |mut plan: Value| {
+            for key in ["id", "profile", "options", "requires"] {
+                plan.as_object_mut().unwrap().remove(key);
+            }
+            if let Some(costs) = plan["resident_mib"].as_object_mut() {
+                costs.remove(pool);
+            }
+            plan
+        };
+        ensure!(
+            base.command == other.command
+                && base.plan["profile"].is_string()
+                && other.plan["options"]
+                    .get("muxrt_resident_layouts")
+                    .is_none()
+                && other.plan["options"].get("muxrt_resident_layout").is_none()
+                && other.plan["resident_mib"][pool]
+                    .as_u64()
+                    .context("missing alternative cost")?
+                    < base.plan["resident_mib"][pool]
+                        .as_u64()
+                        .context("missing base cost")?
+                && normalized(base.plan.clone()) == normalized(other.plan.clone()),
+            "incompatible smaller profile {name}"
+        );
+        let alternative = other.plan.clone();
+        choices[index].plan["options"]["muxrt_resolution"]["smaller_plan"] = alternative;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

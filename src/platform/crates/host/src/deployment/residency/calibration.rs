@@ -47,7 +47,11 @@ struct Batch {
 #[serde(untagged, deny_unknown_fields)]
 enum Workload {
     Single(Vec<Job>),
-    Mix { batches: Vec<Batch> },
+    Mix {
+        batches: Vec<Batch>,
+        #[serde(default)]
+        compare_profiles: bool,
+    },
 }
 
 impl Workload {
@@ -64,7 +68,7 @@ impl Workload {
                 }],
                 true,
             ),
-            Self::Mix { batches } => (batches, false),
+            Self::Mix { batches, .. } => (batches, false),
         };
         ensure!(!batches.is_empty(), "empty calibration workload");
         for batch in &batches {
@@ -330,6 +334,17 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     let [plan] = cat.plans.as_slice() else {
         anyhow::bail!("tune requires one deployed model")
     };
+    let alternative = if matches!(
+        workload,
+        Workload::Mix {
+            compare_profiles: true,
+            ..
+        }
+    ) {
+        Some(super::smaller_plan(plan).context("no eligible smaller profile for calibration")?)
+    } else {
+        None
+    };
     let (batches, legacy) =
         workload.batches(plan.max_sessions.map_or(1, |n| n.get()), &plan.tasks)?;
     let (pool, mut choices) =
@@ -360,13 +375,22 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     }
     let compare = groups.iter().any(Option::is_some);
     ensure!(
-        compare || !choices.is_empty(),
+        compare || !choices.is_empty() || alternative.is_some(),
         "no eligible upgrade fits and no eligible opening batch has a first-output target"
     );
     let mut references = vec![None; batches.len()];
     let mut samples = Vec::new();
-    for layout in std::iter::once(None).chain(choices.iter().map(Some)) {
+    let mut smaller = None;
+    let variants = std::iter::once((None, None))
+        .chain(choices.iter().map(|l| (Some(l), None)))
+        .chain(alternative.map(|p| (None, Some(p))));
+    for (layout, profile) in variants {
         let mut variant = cat.clone();
+        let is_smaller = profile.is_some();
+        if let Some(other) = profile {
+            super::replace_plan(&mut variant, 0, other);
+        }
+        super::strip_profile(&mut variant.plans[0]);
         let p = &mut variant.plans[0];
         p.options
             .as_object_mut()
@@ -392,12 +416,17 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         if legacy {
             sample.batches.clear();
         }
-        samples.push(sample);
+        if is_smaller {
+            smaller = Some(sample);
+        } else {
+            samples.push(sample);
+        }
     }
-    Ok(serde_json::to_value(Report::save(
+    Ok(serde_json::to_value(Report::save_profiles(
         &cat,
         &crate::settings::cache_dir(root),
         samples,
+        smaller,
     )?)?)
 }
 

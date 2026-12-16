@@ -11,6 +11,19 @@ Costs include the difference in allocator rounding. The base layout
 must work when the selected ID is absent. Layouts preserve weights,
 task semantics and all input, session and workspace limits.
 
+A local package with multiple profiles may set
+`worker_options.muxrt_smaller_profile` on the base target to the name
+of an equivalent target with a lower resident charge. Both must bind
+to the same worker, release, queue and execution contract. Only the
+primary target may offer extra layouts. The package guarantees that
+the storage options preserve the model and computation. The host checks
+eligibility before calibration and never constructs a plan from cached
+measurements. When the alternative beats the original base under the
+[workload rules](first-chat.md#optional-layout-calibration), its lower
+charge becomes the starting point for joint allocation. Returning to
+a faster cached layout then costs the full difference from this lower
+charge. Explicit profile selection takes precedence.
+
 A worker may mark individual entries with `"intermediate": true`.
 These optional steps use the same IDs, cost ordering and device checks.
 Without calibration the host allocates regular tiers across the whole

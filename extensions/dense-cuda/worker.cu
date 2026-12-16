@@ -92,6 +92,7 @@ static Json inspect(const fs::path& root,const Json& plugin) {
         auto& target=result["target"];
         if (alternative.at("resident_mib").at("$device")<target.at("resident_mib").at("$device")) {
             target["profile"]="resident";
+            target["worker_options"]["muxrt_smaller_profile"]="single-copy";
             alternative["profile"]="single-copy";
             alternative["requires"]={"sm_120"};
             result["alternative_targets"].push_back(std::move(alternative));

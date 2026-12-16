@@ -174,6 +174,8 @@ impl Sample {
 pub(super) struct Report {
     pub key: String,
     pub samples: Vec<Sample>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smaller_profile: Option<Sample>,
 }
 
 fn identity(cat: &Catalog, index: usize) -> Result<String> {
@@ -218,13 +220,20 @@ impl Report {
         };
         self.measured_set(&mut offers);
         base.layout.is_none()
-            && (!rest.is_empty() || base.batches.iter().any(|b| b.opening_trial.is_some()))
+            && self.smaller_profile.as_ref().is_none_or(|s| {
+                s.layout.is_none()
+                    && super::smaller_plan(&cat.plans[index])
+                        .is_some_and(|other| !cat.plans.iter().any(|p| p.id == other.id))
+            })
+            && (!rest.is_empty()
+                || self.smaller_profile.is_some()
+                || base.batches.iter().any(|b| b.opening_trial.is_some()))
             && rest.len() == offers.len()
             && rest
                 .iter()
                 .zip(offers)
                 .all(|(s, o)| s.layout.as_ref() == Some(&o.id))
-            && self.samples.iter().all(|s| {
+            && self.samples.iter().chain(&self.smaller_profile).all(|s| {
                 s.batch_width > 0
                     && s.batch_width <= cat.plans[index].max_sessions.map_or(1, |n| n.get())
                     && s.batch_width == base.batch_width
@@ -235,9 +244,20 @@ impl Report {
             })
     }
 
-    #[cfg(feature = "scheduler")]
+    #[cfg(all(feature = "scheduler", test))]
     pub fn save(cat: &Catalog, cache: &Path, samples: Vec<Sample>) -> Result<Self> {
+        Self::save_profiles(cat, cache, samples, None)
+    }
+
+    #[cfg(feature = "scheduler")]
+    pub fn save_profiles(
+        cat: &Catalog,
+        cache: &Path,
+        samples: Vec<Sample>,
+        smaller_profile: Option<Sample>,
+    ) -> Result<Self> {
         let report = Self {
+            smaller_profile,
             key: identity(cat, 0)?,
             samples,
         };
@@ -261,6 +281,27 @@ impl Report {
             .find(|c| Some(&c.id) == last)
             .map_or(0, |c| c.extra_mib);
         super::calibration_set(choices, budget);
+    }
+
+    // Keep the original base as the phase reference for every layout.
+    // Only a qualifying cheaper profile can replace it for allocation.
+    pub fn prefer_smaller(&mut self, choices: &mut Vec<super::Layout>) -> bool {
+        let Some(other) = self.smaller_profile.take() else {
+            return false;
+        };
+        let base = &self.samples[0];
+        if other.cost() >= base.cost()
+            || !base
+                .batches
+                .iter()
+                .zip(&other.batches)
+                .all(|(b, s)| s.improves_phases(b))
+        {
+            return false;
+        }
+        choices.retain(|c| self.selected(Some(&c.id)).unwrap().cost() < other.cost());
+        self.samples[0] = other;
+        true
     }
 
     pub fn retain_upgrades(&self, choices: &mut Vec<super::Layout>) {

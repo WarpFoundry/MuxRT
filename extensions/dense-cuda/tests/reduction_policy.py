@@ -105,6 +105,7 @@ def verify(plugin, bf16, fp4, small, folder):
     inspect(small, "auto", "single-copy projections require", bf16_single_copy=True, bf16_pair_layers=1)
     inspect(small, None, "single-copy projections require", bf16_single_copy=True)
     assert compact.pop("profile") == "resident"
+    assert compact["worker_options"].pop("muxrt_smaller_profile") == "single-copy"
     auto = inspect(small, "auto", description=True)
     assert auto["alternative_targets"] == [dict(single, profile="single-copy", requires=["sm_120"])]
     assert "alternative_targets" not in inspect(small, "auto", description=True, bf16_single_copy=False)

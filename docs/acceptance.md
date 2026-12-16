@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 校准期间的独立输出验收
+
+主机校准器支持在每个候选完成测速后执行带 `expected_output` 的 [checks](first-chat.md#optional-layout-calibration)。[单卡 BF16 回放](../replays/evidence/agent-mix/bf16-matrix/alternate/calibration-checks/README.md)中，四路与单路验收均未计入单路测速。前四个 token 通过全部五个候选，第五个 token 与 SGLang 不一致时中止发布，原布局记录哈希保持不变。此检查为可选项，只覆盖提供的输入与预期输出，未解决模型准确率差异。
+
 ## 总耗时容差与跨阶段输出检查
 
 [默认插件的四路 BF16 回放](../replays/evidence/agent-mix/bf16-matrix/alternate/completion-slack/README.md)使用显式校准，在满足延迟优先级的候选中按 `completion_slack_pct` 选择首个输出更快的布局。Qwen3-0.6B 在两组请求的两种启动顺序下均通过 SGLang 点估计门槛。SmolLM2 的首组预填充未达标，补充实验中两轮均仅答对 19/32，参考引擎为 20/32。旧版和两种存储布局均复现了 add/1 的差异。相同前四个 token 下，调整预填充与解码的分界会改变第五个 token。准确率问题尚未解决。

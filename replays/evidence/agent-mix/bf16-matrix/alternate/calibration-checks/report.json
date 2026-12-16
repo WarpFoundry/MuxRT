@@ -1,0 +1,82 @@
+{
+  "key": "a1c59796228029c5dbf71fcd592ed3f8eefba23dc1fd30cfbfa9844615b6012f",
+  "samples": [
+    {
+      "batch_width": 1,
+      "batches": [
+        {
+          "batch_width": 1,
+          "count": 1,
+          "first_output_us": 8846,
+          "remaining_us": 8460
+        }
+      ],
+      "first_output_us": 8846,
+      "layout": null,
+      "remaining_us": 8460,
+      "total_us": 17306
+    }
+  ],
+  "smaller_layouts": [
+    {
+      "batch_width": 1,
+      "batches": [
+        {
+          "batch_width": 1,
+          "count": 1,
+          "first_output_us": 11931,
+          "remaining_us": 7178
+        }
+      ],
+      "first_output_us": 11931,
+      "layout": "prefill-measured-256-24",
+      "remaining_us": 7178,
+      "total_us": 19109
+    },
+    {
+      "batch_width": 1,
+      "batches": [
+        {
+          "batch_width": 1,
+          "count": 1,
+          "first_output_us": 10865,
+          "remaining_us": 6795
+        }
+      ],
+      "first_output_us": 10865,
+      "layout": "prefill-measured-256-1056mib",
+      "remaining_us": 6795,
+      "total_us": 17660
+    },
+    {
+      "batch_width": 1,
+      "batches": [
+        {
+          "batch_width": 1,
+          "count": 1,
+          "first_output_us": 10764,
+          "remaining_us": 7165
+        }
+      ],
+      "first_output_us": 10764,
+      "layout": "prefill-measured-256-1352mib",
+      "remaining_us": 7165,
+      "total_us": 17929
+    }
+  ],
+  "smaller_profile": {
+    "batch_width": 1,
+    "batches": [
+      {
+        "batch_width": 1,
+        "count": 1,
+        "first_output_us": 12409,
+        "remaining_us": 7045
+      }
+    ],
+    "first_output_us": 12409,
+    "layout": null,
+    "remaining_us": 7045,
+    "total_us": 19454
+  }
+}

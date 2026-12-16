@@ -60,6 +60,8 @@ struct Manifest {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Deployment {
+    #[serde(default)]
+    memory_limits_mib: BTreeMap<String, std::num::NonZeroU64>,
     models: Vec<Value>,
     #[serde(default)]
     evict_idle_fixed: bool,
@@ -105,6 +107,15 @@ fn resolve(
 ) -> Result<Value> {
     let deployment: Deployment = serde_json::from_value(input)?;
     ensure!(!deployment.models.is_empty(), "provide at least one model");
+    // Limit physical memory domains before ranking targets. Admission,
+    // calibration and optional layouts all consume this same inventory.
+    for (domain, limit) in deployment.memory_limits_mib {
+        let capacity = inventory["devices"]
+            .get_mut(&domain)
+            .with_context(|| format!("unknown memory domain {domain}"))?;
+        let discovered = capacity.as_u64().context("invalid domain capacity")?;
+        *capacity = json!(discovered.min(limit.get()));
+    }
     if deployment.evict_idle_fixed {
         inventory["evict_idle_fixed"] = json!(true);
     }

@@ -390,6 +390,10 @@ mod tests {
     }
 
     fn resolve(targets: Value, budget: u64, sessions: u64) -> Result<Value> {
+        Ok(limited(targets, budget, sessions, json!({}))?["plans"][0].clone())
+    }
+
+    fn limited(targets: Value, budget: u64, sessions: u64, limits: Value) -> Result<Value> {
         let entry = Entry {
             spec: serde_json::from_value(json!({
                 "abi":1,"model":"sample","tasks":["generate"],"files":["worker"],
@@ -404,7 +408,7 @@ mod tests {
         let root = Path::new("/example");
         let packages = BTreeMap::from([(root.join("model"), entry)]);
         let catalog = super::super::resolve(
-            json!({"models":[{"path":"model","max_sessions":sessions}]}),
+            json!({"models":[{"path":"model","max_sessions":sessions}], "memory_limits_mib":limits}),
             json!({"devices":{"cuda:0":budget},"compute_devices":{"cuda:0":{
                 "provider":"cuda","device_class":"gpu","ready":true,"memory_domains":["cuda:0"],
                 "pool_domain":"cuda:0","features":[]}},
@@ -413,7 +417,29 @@ mod tests {
             &json!({}),
             &packages,
         )?;
-        Ok(catalog["plans"][0].clone())
+        Ok(catalog)
+    }
+
+    #[test]
+    fn deployment_limits_apply_before_selection_and_never_expand_capacity() {
+        let mut large = candidate("fast", 1, 60);
+        large["load_work_mib"] = json!({"$device":50});
+        let targets = json!([large, candidate("small", 2, 20)]);
+        let pick = |limits| limited(targets.clone(), 120, 2, limits);
+        let capped = pick(json!({"cuda:0":109})).unwrap();
+        assert_eq!(capped["devices"]["cuda:0"], 109);
+        assert_eq!(capped["plans"][0]["profile"], "small");
+        let ample = pick(json!({"cuda:0":999})).unwrap();
+        assert_eq!(ample["devices"]["cuda:0"], 120);
+        assert_eq!(ample["plans"][0]["profile"], "fast");
+        for invalid in [
+            json!({"other":10}),
+            json!({"cuda:0":0}),
+            json!({"cuda:0":1}),
+            json!({"cuda:0":1.5}),
+        ] {
+            assert!(pick(invalid).is_err());
+        }
     }
 
     #[test]

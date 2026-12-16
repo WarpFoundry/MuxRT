@@ -56,10 +56,10 @@ plan and cuBLAS math-mode support are available. Look for
 NVFP4 and the smaller default model omit this option. Existing
 imports keep their packaged policy. Reimport to pick up this change.
 
-On SM120 with cuBLAS, new BF16 imports advertise an optional lossless
-decode cache. When opening a deployment, MuxRT selects 0, 18 or 36
-cached layers after budgeting for the other models. The extra device
-reservations are 0, 1,296 and 2,592 MiB respectively. Inspect the plan
+On SM120 with cuBLAS, BF16 imports can offer optional decode caches.
+For Qwen3-4B, the default gate caches for 18 and 36 layers add 1,296
+and 2,592 MiB. A full projection cache can add 5,252 MiB over the base
+instead. MuxRT budgets for the other models before choosing a layout. Inspect the plan
 with `bin/muxrt resolve PATH/TO/deploy.json`. A selected cache appears
 as `options.muxrt_resident_layout`. The choice lasts for that deployment.
 If another application takes the memory before activation, startup can
@@ -233,6 +233,29 @@ Both use BF16 KV. Four 4096-token sessions reserve 2304 MiB for KV
 alone. Check the resolved memory plan before starting the worker.
 The settings apply only to this directory. Import again into a new
 directory to change them. The installed plugin checks supported limits.
+
+## Limit memory for a native deployment
+
+Run `bin/muxrt resolve ./local-4b/deploy.json` and find the GPU pool
+under `compute_devices[queue].pool_domain`. Use that exact key from
+`devices` in the top-level `memory_limits_mib` map of deploy.json.
+For example, replace the illustrative domain below with the local ID.
+
+```json
+{
+  "memory_limits_mib": {"cuda:GPU-example": 10000},
+  "models": [{"device": "gpu", "path": "package", "prewarm": false}]
+}
+```
+
+Resolve again and check `devices` and the selected layout. Each positive
+integer limits the whole memory domain across all models and queues that
+share it. Unknown domains fail resolution. A limit above detected capacity
+cannot increase it. Omitted domains retain their discovered budgets.
+The host uses these limits for target selection, calibration, optional
+layouts and admission. Live free memory can reduce usable capacity further.
+This is a planning budget, not a driver-enforced process limit. Existing
+running instances and previously resolved catalogs keep their own budgets.
 
 ## Optional layout calibration
 

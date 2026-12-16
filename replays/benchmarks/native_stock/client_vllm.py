@@ -43,7 +43,8 @@ async def serve(model, out, fixed_tokens=None):
         async for packet in engine.generate(prompt, sampling, job["id"]):
             chunk = packet.outputs[0].token_ids
             if stream and len(chunk) != 1:
-                raise ValueError("expected one token per vLLM update")
+                raise ValueError(f"expected one token per vLLM update, got {len(chunk)} "
+                                 f"after {len(tokens)} of {request['max_new_tokens']} tokens")
             tokens.extend(chunk)
             if packet.finished:
                 reply = dict(id=job["id"], ok=dict(token_ids=tokens))

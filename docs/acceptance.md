@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 默认插件的跨配置校准
+
+[自动选择与独立请求回放](../replays/evidence/agent-mix/bf16-matrix/alternate/automatic-views/README.md)使用默认描述文件和显式 `muxrt tune`。总显存预算取上轮参考引擎峰值。四路 Qwen3-0.6B 在两种启动顺序下均通过 SGLang 点估计门槛。一次重新校准将选中额度从 588 MiB 改为 840 MiB。SmolLM2-1.7B-Instruct 选中 1056 MiB，解码提升 17.06% 和 17.41%，输入提升 2.98% 和 6.42%，两轮未达标。两种模型答对的题目集合分别与参考引擎一致。未经校准时不会自动启用这类候选。
+
 ## 跨投影缓存额度与四路 BF16 对照
 
 [扩展额度的双顺序 SGLang 对照](../replays/evidence/agent-mix/bf16-matrix/alternate/expanded-views/README.md)在 RTX 5060 Ti 上使用单份压缩存储并无损还原 BF16，显式设置缓存上限。Qwen3-0.6B 两轮输入吞吐分别提升 85.73% 和 102.80%，解码提升 16.76% 和 19.86%，峰值更低，答对题目集合一致。SmolLM2-1.7B-Instruct 解码提升 17.08% 和 17.41%，峰值低 34 MiB，首轮输入提升 8.87% 仍未达标。两轮均有一道题在 EOS 前出现序列差异，答对题目集合一致。此结果仅适用于显式配置下的四路负载。两套权重均通过重启、计时文件损坏和显存降额回放。

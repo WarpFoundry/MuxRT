@@ -43,28 +43,41 @@ def memory_samples(proc, report, budget):
 
 
 @contextmanager
-def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None):
+def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None, calibrated_bundle=None):
     if binary:
-        target = tmp / "model"
-        subprocess.run([binary, "import", model, target, "--max-sessions", "4"],
-                       check=True, stdout=subprocess.DEVNULL)
+        target = calibrated_bundle or tmp / "model"
+        if calibrated_bundle is None:
+            subprocess.run([binary, "import", model, target, "--max-sessions", "4"],
+                           check=True, stdout=subprocess.DEVNULL)
         deploy = target / "deploy.json"
         catalog = json.loads(subprocess.check_output([binary, "resolve", deploy]))
         if budget is not None:
             plan, = catalog["plans"]
             queue, = plan["compute"]
             domain = catalog["compute_devices"][queue]["pool_domain"]
-            config = json.loads(deploy.read_text())
-            config["memory_limits_mib"] = {domain: budget}
-            deploy.write_text(json.dumps(config))
-            catalog = json.loads(subprocess.check_output([binary, "resolve", deploy]))
+            if calibrated_bundle is None:
+                config = json.loads(deploy.read_text())
+                config["memory_limits_mib"] = {domain: budget}
+                deploy.write_text(json.dumps(config))
+                catalog = json.loads(subprocess.check_output([binary, "resolve", deploy]))
             plan, = catalog["plans"]
             if (plan["compute"] != [queue] or catalog["devices"][domain] != budget
                     or catalog["compute_devices"][queue]["pool_domain"] != domain):
                 raise ValueError("native domain or budget changed")
             report["native_limit_mib"] = catalog["devices"][domain]
         plan, = catalog["plans"]
-        path = target / "live.json"
+        if calibrated_bundle is not None:
+            # Preserve the original deployment and use only timings selected
+            # by a fresh resolve against the live pool.
+            timing = plan["options"]["muxrt_resolution"].get("layout_timing")
+            if not timing or timing["layout"] != plan["options"].get("muxrt_resident_layout"):
+                raise ValueError("calibrated layout missing or inconsistent")
+            weights = {k: v for k, v in report["files"].items() if k.endswith(".safetensors")}
+            deployed = {k: v["sha256"] for k, v in plan["release"].items() if k.endswith(".safetensors")}
+            if not weights or weights != deployed or plan["release"]["config.json"]["sha256"] != report["files"]["config.json"]:
+                raise ValueError("calibrated checkpoint differs from requested model")
+            report["layout_timing"] = timing
+        path = tmp / "live.json" if calibrated_bundle is not None else target / "live.json"
         path.write_text(json.dumps(catalog))
         report.update(reduction_receipt(target, plan))
         report.update(worker=sha256((target / "package/worker").read_bytes()).hexdigest(),
@@ -149,7 +162,9 @@ def streamed(proc, model, case, start_id, *, clock=None):
 
 
 def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
-        isolate_first=False, sglang=False):
+        isolate_first=False, sglang=False, calibrated_bundle=None):
+    if calibrated_bundle is not None and (not binary or budget is None):
+        raise ValueError("a calibrated replay needs a native binary and explicit pool budget")
     stream = stream or isolate_first
     if sglang and (binary or not stream):
         raise ValueError("SGLang needs streaming and no native binary")
@@ -170,7 +185,8 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
     if isolate_first:
         report["single"] = []
         report["starts"] = dict(single=[], trials=[])
-    with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report, budget=budget) as proc:
+    with TemporaryDirectory() as tmp, service(
+            model, binary, Path(tmp), report, budget=budget, calibrated_bundle=calibrated_bundle) as proc:
         key = 0
         for i, case in enumerate([panel[0]] + panel, -1):
             if stream:
@@ -216,5 +232,7 @@ if __name__ == "__main__":
     panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--budget-mib", type=int, help="cap native planning and sample both service process groups")
+    parser.add_argument("--calibrated-bundle", type=Path,
+                        help="reuse a tuned native import with its original pool budget")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first, args.sglang)) + "\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first, args.sglang, args.calibrated_bundle)) + "\n")

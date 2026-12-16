@@ -11,8 +11,8 @@ from client_burst import memory_samples, streamed
 from staggered_panel import sequence_groups
 
 
-def calibrate(binary, deployment, plugin, model, root, length):
-    jobs = sequence_groups(model, plugin, 93624173)[0][0]
+def calibrate(binary, deployment, plugin, model, root, length, seed=93624173):
+    jobs = sequence_groups(model, plugin, seed)[0][0]
     batch = [dict(task="generate", input=dict(input_ids=ids, max_new_tokens=length))
              for ids, _ in jobs]
     work = root / "work.json"
@@ -64,9 +64,7 @@ def replay(binary, model, budget, groups, frozen, references, length):
     return record
 
 
-def run(binary, model, plugin, budget, root):
-    os.environ["MUXRT_CACHE"] = str(root / "cache")
-    target = root / "model"
+def prepare(binary, model, budget, target):
     subprocess.run([binary, "import", model, target, "--max-sessions", "4"],
                    check=True, stdout=subprocess.DEVNULL)
     deployment = target / "deploy.json"
@@ -77,6 +75,13 @@ def run(binary, model, plugin, budget, root):
     config = json.loads(deployment.read_text())
     config["memory_limits_mib"] = {domain: budget}
     deployment.write_text(json.dumps(config))
+    return deployment
+
+
+def run(binary, model, plugin, budget, root):
+    os.environ["MUXRT_CACHE"] = str(root / "cache")
+    target = root / "model"
+    deployment = prepare(binary, model, budget, target)
     frozen = {n: calibrate(binary, deployment, plugin, model, root, n) for n in (64, 1)}
     groups, _ = sequence_groups(model, plugin, 94724631)
     references = {}
@@ -90,6 +95,14 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("plugin", type=Path)
     parser.add_argument("budget", type=int)
+    parser.add_argument("--prepare-bundle", type=Path,
+                        help="keep a 64-token tuned deployment for independent client_burst runs")
     args = parser.parse_args()
     with TemporaryDirectory() as tmp:
-        print(json.dumps(run(args.binary, args.model, args.plugin, args.budget, Path(tmp))))
+        if args.prepare_bundle is not None:
+            deployment = prepare(args.binary, args.model, args.budget, args.prepare_bundle)
+            _, _, report = calibrate(args.binary, deployment, args.plugin, args.model,
+                                     Path(tmp), 64, seed=94724631)
+            print(json.dumps(report))
+        else:
+            print(json.dumps(run(args.binary, args.model, args.plugin, args.budget, Path(tmp))))

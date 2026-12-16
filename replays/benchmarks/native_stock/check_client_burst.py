@@ -157,7 +157,16 @@ def check_budget(run, budget):
     return memory["peak_bytes"] <= budget * 2**20
 
 
-def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None, isolate_first=False):
+def meets_engine_target(base, actual, peaks):
+    """Compare point estimates before display rounding, in one launch order."""
+    return (10 * actual[0] >= 11 * base[0] and 20 * actual[1] >= 23 * base[1]
+            and peaks[1] <= peaks[0])
+
+
+def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
+            isolate_first=False, engine_target=False):
+    if engine_target and (budget is None or not isolate_first):
+        raise ValueError("--engine-target requires --budget-mib and --isolate-first")
     stream = stream or isolate_first
     if lookup_only and sequence_profile:
         raise ValueError("choose one panel")
@@ -190,6 +199,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
     for tag in (mode, mode + "-reverse"):
         results = []
         sequences = []
+        peaks = []
         for engine in ("vllm", "muxrt"):
             run = read(root, tag + "-" + engine)
             trials = run.pop("trials")
@@ -201,7 +211,10 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if isolate_first and not isinstance(single, list):
                 raise ValueError("missing isolated bursts")
             verify(run, expected, engine, mode, kv_bytes)
+            memory = run.get("gpu_memory")
             passed &= check_budget(run, budget)
+            if engine_target:
+                peaks.append(memory["peak_bytes"])
             if configs.setdefault(engine, run) != run:
                 raise ValueError("configuration changed between orders")
             metrics = measure_stream(panel, trials, width, single) if stream else measure(panel, trials, width)
@@ -252,6 +265,10 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
               "paired 95% intervals", [(round(a, 2), round(b, 2)) for a, b in bounds],
               "lost", sorted(required-correct), "gained", sorted(correct-required))
         passed &= required <= correct and min(gains[:2]) > 0
+        if engine_target:
+            passed &= meets_engine_target(base, actual, peaks)
+    if engine_target:
+        print("Both orders meet engine targets:", passed)
     return passed
 
 
@@ -274,5 +291,7 @@ if __name__ == "__main__":
     panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--budget-mib", type=int, help="require both sampled peaks within the common limit")
+    parser.add_argument("--engine-target", action="store_true",
+                        help="require +10%% isolated input, +15%% decode and no higher sampled peak in each order")
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first, args.engine_target) else 1)

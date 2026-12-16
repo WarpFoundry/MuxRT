@@ -6,6 +6,17 @@ from check_client_burst import check_budget, intervals, measure, measure_stream,
 
 
 class ClientBurstTest(unittest.TestCase):
+    def test_engine_target(self):
+        from check_client_burst import compare, meets_engine_target
+        base = [100, 200]
+        self.assertTrue(meets_engine_target(base, [110, 230], [20, 20]))
+        self.assertFalse(meets_engine_target(base, [109.999, 240], [20, 19]))
+        self.assertFalse(meets_engine_target(base, [120, 229.999], [20, 19]))
+        self.assertFalse(meets_engine_target(base, [120, 240], [20, 21]))
+        for settings in [dict(isolate_first=True), dict(budget=200)]:
+            with self.assertRaisesRegex(ValueError, "requires"):
+                compare(None, None, "bf16", 0, engine_target=True, **settings)
+
     def setUp(self):
         self.panel = [[([1, 2], 64)]*4]
         self.trial = {"1": dict(ns=10, tokens=[[1] for _ in range(4)]),

@@ -1524,6 +1524,16 @@ All 60 sequences matched. The same 4 × 512 tail regression appeared
 (9.00 to 10.36 ms). No vLLM comparison was made for this second model
 in this experiment.
 
+## Shared terminal projection selection
+
+The [BF16 four-session replay](../replays/evidence/agent-mix/bf16-matrix/alternate/terminal/README.md)
+checks both process orders against vLLM with `--engine-target`. Qwen3-0.6B
+cleared the point estimates for isolated input (+12.29–12.63%) and
+decode (+20.15–22.07%). One input interval crossed the 10% threshold.
+SmolLM2-1.7B-Instruct cleared decode (+19.88–20.97%) but missed input
+(−0.23 to +0.22%). Both retained the same correct sets and used less
+sampled peak memory. Cross-model acceptance remains open.
+
 ## Packed single-copy openings
 
 The [four-session replay](../replays/evidence/agent-mix/bf16-matrix/alternate/README.md#packed-opening-within-the-two-span-workspace)

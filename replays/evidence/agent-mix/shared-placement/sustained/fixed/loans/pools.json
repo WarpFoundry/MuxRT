@@ -1,0 +1,2274 @@
+[
+  {
+    "host": "cb725a1f121f6ff206a49d2be3059fbbd6652c162fcae59310788e5ce56ab9c3",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 0,
+    "budget": 1411,
+    "before": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59234.393089,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22192,
+          "limit_mib": 31446,
+          "observed_free_mib": 23216,
+          "probe_age_ms": 715,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 130,
+          "limit_mib": 1411,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 681,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1281,
+          "unreserved_mib": 130
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 715,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 58193.553418,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22184,
+          "limit_mib": 31446,
+          "observed_free_mib": 23208,
+          "probe_age_ms": 738,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 98,
+          "limit_mib": 1411,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 678,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1313,
+          "unreserved_mib": 98
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 672
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 33554432
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 738,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22184,
+          "limit_mib": 31446,
+          "observed_free_mib": 23208,
+          "probe_age_ms": 751,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 3,
+          "limit_mib": 1411,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 691,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1408,
+          "unreserved_mib": 3
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 33554432
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        }
+      ],
+      "probe_age_ms": 751,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 1039.507741,
+      "first_dispatch_ms": 273.301859,
+      "id": "front",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.43218199999999996,
+            "status": "ready"
+          },
+          "last_load_ms": 758.456138
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.298711,
+            "status": "ready"
+          },
+          "last_load_ms": 762.8302689999999,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.443099,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.14120300000000002,
+            "status": "ready"
+          },
+          "last_load_ms": 905.263705,
+          "last_unload": {
+            "ms": 271.481393,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 1735021,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 2008323,
+          "estimated_step_ms": null,
+          "finish_us": 2774516,
+          "ms": 766.0546539999999,
+          "phase": "forward",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": null,
+          "tokens": 0,
+          "turn": 5,
+          "work": {
+            "count": 1,
+            "unit": "calls"
+          }
+        }
+      ],
+      "work_ms": 766.0546539999999
+    },
+    "end": {
+      "elapsed_ms": 1818.480587,
+      "first_dispatch_ms": 0.882926,
+      "id": "held",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.43218199999999996,
+            "status": "ready"
+          },
+          "last_load_ms": 758.456138
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.298711,
+            "status": "ready"
+          },
+          "last_cache_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 0.509023,
+            "granted_mib": 96,
+            "remaining_debt_mib": 0
+          },
+          "last_load_ms": 762.8302689999999,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.443099,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.14120300000000002,
+            "status": "ready"
+          },
+          "last_load_ms": 905.263705,
+          "last_unload": {
+            "ms": 271.481393,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 968716,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 969600,
+          "estimated_step_ms": null,
+          "finish_us": 1733648,
+          "ms": 763.867819,
+          "phase": "await",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 2775843,
+          "estimated_step_ms": null,
+          "finish_us": 2786485,
+          "input_accepted_us": 2775799,
+          "input_sequence": 0,
+          "ms": 10.4797,
+          "phase": "cache_wait",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "cache_debt_target_mib": 0,
+            "cache_wait_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 6,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 2786521,
+          "estimated_step_ms": null,
+          "finish_us": 2787191,
+          "ms": 0.509023,
+          "phase": "finish",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 7,
+          "work": null
+        }
+      ],
+      "work_ms": 774.856542
+    }
+  },
+  {
+    "host": "0f59c9c0ad9edabb053c2f5dffb8a567a0c8d55eb3b454838f0a277f44667685",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 0,
+    "budget": 1411,
+    "before": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59224.831904,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22110,
+          "limit_mib": 31446,
+          "observed_free_mib": 23134,
+          "probe_age_ms": 688,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 130,
+          "limit_mib": 1411,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 597,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1281,
+          "unreserved_mib": 130
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 688,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 58176.986319,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22127,
+          "limit_mib": 31446,
+          "observed_free_mib": 23151,
+          "probe_age_ms": 718,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 2,
+          "limit_mib": 1411,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 601,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1409,
+          "unreserved_mib": 2
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 33554432
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 718,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22127,
+          "limit_mib": 31446,
+          "observed_free_mib": 23151,
+          "probe_age_ms": 730,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 3,
+          "limit_mib": 1411,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 613,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1408,
+          "unreserved_mib": 3
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 33554432
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        }
+      ],
+      "probe_age_ms": 730,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 1045.6740419999999,
+      "first_dispatch_ms": 267.70683499999996,
+      "id": "front",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.450448,
+            "status": "ready"
+          },
+          "last_load_ms": 770.262331
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.453408,
+            "status": "ready"
+          },
+          "last_load_ms": 771.533108
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.171074,
+            "status": "ready"
+          },
+          "last_load_ms": 811.890785,
+          "last_unload": {
+            "ms": 266.064721,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 1709579,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 1977286,
+          "estimated_step_ms": null,
+          "finish_us": 2755245,
+          "ms": 777.546956,
+          "phase": "forward",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": null,
+          "tokens": 0,
+          "turn": 4,
+          "work": {
+            "count": 1,
+            "unit": "calls"
+          }
+        }
+      ],
+      "work_ms": 777.546956
+    },
+    "end": {
+      "elapsed_ms": 1834.784073,
+      "first_dispatch_ms": 1.110126,
+      "id": "held",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.450448,
+            "status": "ready"
+          },
+          "last_load_ms": 770.262331
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.453408,
+            "status": "ready"
+          },
+          "last_load_ms": 771.533108
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.171074,
+            "status": "ready"
+          },
+          "last_load_ms": 811.890785,
+          "last_unload": {
+            "ms": 266.064721,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 933286,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 934398,
+          "estimated_step_ms": null,
+          "finish_us": 1707344,
+          "ms": 772.517754,
+          "phase": "await",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 2757047,
+          "estimated_step_ms": null,
+          "finish_us": 2768063,
+          "input_accepted_us": 2756995,
+          "input_sequence": 0,
+          "ms": 10.638079999999999,
+          "phase": "finish",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 5,
+          "work": null
+        }
+      ],
+      "work_ms": 783.1558339999999
+    }
+  },
+  {
+    "host": "cb725a1f121f6ff206a49d2be3059fbbd6652c162fcae59310788e5ce56ab9c3",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 48,
+    "budget": 1363,
+    "before": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59249.682311,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22087,
+          "limit_mib": 31446,
+          "observed_free_mib": 23111,
+          "probe_age_ms": 691,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 82,
+          "limit_mib": 1363,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 590,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1281,
+          "unreserved_mib": 82
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 691,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 58217.234071,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22146,
+          "limit_mib": 31446,
+          "observed_free_mib": 23170,
+          "probe_age_ms": 706,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 50,
+          "limit_mib": 1363,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 579,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1313,
+          "unreserved_mib": 50
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 672
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 33554432,
+              "sampled_allocated": 33554432
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 706,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 23170,
+          "limit_mib": 31446,
+          "observed_free_mib": 23170,
+          "probe_age_ms": 979,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "release_awaiting_sample": true,
+          "reserved_mib": 1024,
+          "unreserved_mib": 30422
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 595,
+          "limit_mib": 1363,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 853,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "release_awaiting_sample": true,
+          "reserved_mib": 768,
+          "unreserved_mib": 595
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 33554432
+            }
+          }
+        }
+      ],
+      "probe_age_ms": 979,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 1031.36138,
+      "first_dispatch_ms": 256.36725,
+      "id": "front",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.12386799999999999,
+            "status": "ready"
+          },
+          "last_load_ms": 767.8453360000001
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.12765300000000002,
+            "status": "ready"
+          },
+          "last_load_ms": 748.1831020000001,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.042312999999999996,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.137942,
+            "status": "ready"
+          },
+          "last_load_ms": 832.581731,
+          "last_unload": {
+            "ms": 255.572686,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 1711933,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 1968301,
+          "estimated_step_ms": null,
+          "finish_us": 2743291,
+          "ms": 774.779214,
+          "phase": "forward",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": null,
+          "tokens": 0,
+          "turn": 5,
+          "work": {
+            "count": 1,
+            "unit": "calls"
+          }
+        }
+      ],
+      "work_ms": 774.779214
+    },
+    "end": {
+      "elapsed_ms": 2055.9591,
+      "first_dispatch_ms": 0.377933,
+      "id": "held",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.12386799999999999,
+            "status": "ready"
+          },
+          "last_load_ms": 767.8453360000001,
+          "last_unload": {
+            "ms": 261.169259,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+            }
+          }
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.12765300000000002,
+            "status": "ready"
+          },
+          "last_cache_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 0.7520950000000001,
+            "granted_mib": 96,
+            "remaining_debt_mib": 0
+          },
+          "last_load_ms": 748.1831020000001,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.042312999999999996,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 33554432,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 96
+            },
+            "requested_mib": 96,
+            "revoked_mib": 96
+          }
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.137942,
+            "status": "ready"
+          },
+          "last_load_ms": 832.581731,
+          "last_unload": {
+            "ms": 255.572686,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 961078,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 961456,
+          "estimated_step_ms": null,
+          "finish_us": 1710850,
+          "ms": 749.250998,
+          "phase": "await",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 2744199,
+          "estimated_step_ms": null,
+          "finish_us": 2754681,
+          "input_accepted_us": 2744177,
+          "input_sequence": 0,
+          "ms": 10.226666,
+          "phase": "cache_wait",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "cache_debt_target_mib": 0,
+            "cache_wait_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 33554432,
+                "revocable_mib": 0
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 6,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 3016113,
+          "estimated_step_ms": null,
+          "finish_us": 3017035,
+          "ms": 0.7520950000000001,
+          "phase": "finish",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 8,
+          "work": null
+        }
+      ],
+      "work_ms": 760.2297590000001
+    }
+  },
+  {
+    "host": "0f59c9c0ad9edabb053c2f5dffb8a567a0c8d55eb3b454838f0a277f44667685",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "gap": 48,
+    "budget": 1363,
+    "before": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 59232.889563,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 21957,
+          "limit_mib": 31446,
+          "observed_free_mib": 22981,
+          "probe_age_ms": 604,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 82,
+          "limit_mib": 1363,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 580,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1281,
+          "unreserved_mib": 82
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 0
+            }
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 604,
+      "serial_deadline_queues": []
+    },
+    "after": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [
+        {
+          "deadline_ms": 60000,
+          "estimated_busy_ms": null,
+          "estimated_horizon_ms": null,
+          "estimated_next_point_ms": null,
+          "plan": null,
+          "remaining_ms": 58201.563895,
+          "remaining_steps": null,
+          "request": "held",
+          "state": "await_input",
+          "status": "unknown"
+        }
+      ],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 21957,
+          "limit_mib": 31446,
+          "observed_free_mib": 22981,
+          "probe_age_ms": 614,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 29398
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 2,
+          "limit_mib": 1363,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 569,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1361,
+          "unreserved_mib": 2
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 720
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 83886080,
+              "revocable_mib": 48,
+              "sampled_allocated": 33554432
+            }
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "held",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          }
+        }
+      ],
+      "probe_age_ms": 614,
+      "serial_deadline_queues": []
+    },
+    "final": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_class": "gpu",
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "pool_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe_state": "ready",
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "device_class": "npu",
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES",
+          "worker_env": {}
+        }
+      },
+      "deadlines": [],
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22981,
+          "limit_mib": 31446,
+          "observed_free_mib": 22981,
+          "probe_age_ms": 889,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "release_awaiting_sample": true,
+          "reserved_mib": 1024,
+          "unreserved_mib": 30422
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 595,
+          "limit_mib": 1363,
+          "observed_free_mib": 15415,
+          "probe_age_ms": 844,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "release_awaiting_sample": true,
+          "reserved_mib": 768,
+          "unreserved_mib": 595
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 768
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 33554432,
+              "quota": 134217728,
+              "revocable_mib": 96,
+              "sampled_allocated": 33554432
+            }
+          }
+        }
+      ],
+      "probe_age_ms": 889,
+      "serial_deadline_queues": []
+    },
+    "front": {
+      "elapsed_ms": 1029.396651,
+      "first_dispatch_ms": 258.126877,
+      "id": "front",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.415466,
+            "status": "ready"
+          },
+          "last_load_ms": 763.745142
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.49103899999999995,
+            "status": "ready"
+          },
+          "last_load_ms": 763.69603,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.27087999999999995,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 83886080,
+                  "revocable_mib": 48
+                }
+              },
+              "revoked_mib": 48
+            },
+            "requested_mib": 48,
+            "revoked_mib": 48
+          }
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.127833,
+            "status": "ready"
+          },
+          "last_load_ms": 804.925115,
+          "last_unload": {
+            "ms": 256.416081,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 16,
+      "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 1624681,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 1882808,
+          "estimated_step_ms": null,
+          "finish_us": 2654069,
+          "ms": 771.041641,
+          "phase": "forward",
+          "plan": "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": null,
+          "tokens": 0,
+          "turn": 5,
+          "work": {
+            "count": 1,
+            "unit": "calls"
+          }
+        }
+      ],
+      "work_ms": 771.041641
+    },
+    "end": {
+      "elapsed_ms": 2072.4471700000004,
+      "first_dispatch_ms": 0.9546370000000001,
+      "id": "held",
+      "instance_lifecycle": {
+        "front@0575e63996071a286a075afaffc99052e728cd16535fa39bd183d7a7eebcb2df@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.415466,
+            "status": "ready"
+          },
+          "last_load_ms": 763.745142,
+          "last_unload": {
+            "ms": 260.817401,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+            }
+          }
+        },
+        "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.49103899999999995,
+            "status": "ready"
+          },
+          "last_cache_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 0.888119,
+            "granted_mib": 48,
+            "remaining_debt_mib": 0
+          },
+          "last_load_ms": 763.69603,
+          "last_pool_revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.27087999999999995,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 33554432,
+                  "quota": 83886080,
+                  "revocable_mib": 48
+                }
+              },
+              "revoked_mib": 48
+            },
+            "requested_mib": 48,
+            "revoked_mib": 48
+          }
+        },
+        "idle@c03dbc4f3dae0b2b68a7dbc7f1370094b88edce1973f69c431f0154143d27391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "artifacts": {
+            "elapsed_ms": 0.127833,
+            "status": "ready"
+          },
+          "last_load_ms": 804.925115,
+          "last_unload": {
+            "ms": 256.416081,
+            "released_reservation_mib": {
+              "cpu:0": 1024,
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 512
+            }
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request_accepted_us": 856681,
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 857637,
+          "estimated_step_ms": null,
+          "finish_us": 1622769,
+          "ms": 764.780543,
+          "phase": "await",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 2655938,
+          "estimated_step_ms": null,
+          "finish_us": 2666805,
+          "input_accepted_us": 2655893,
+          "input_sequence": 0,
+          "ms": 10.603606,
+          "phase": "cache_wait",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "cache_debt_target_mib": 0,
+            "cache_wait_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 83886080,
+                "revocable_mib": 48
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 6,
+          "work": null
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          ],
+          "dispatch_us": 2928032,
+          "estimated_step_ms": null,
+          "finish_us": 2929125,
+          "ms": 0.888119,
+          "phase": "finish",
+          "plan": "held@8e3f92138db12fef4afabfe5f5ae8aad04348cd676ee339d36169f68823cb73d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_work_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+          },
+          "resources": {
+            "resident_pool_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                "allocated": 33554432,
+                "quota": 134217728,
+                "revocable_mib": 96
+              }
+            }
+          },
+          "tokens": 0,
+          "turn": 8,
+          "work": null
+        }
+      ],
+      "work_ms": 776.2722679999999
+    }
+  }
+]

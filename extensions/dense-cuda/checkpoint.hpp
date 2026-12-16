@@ -89,6 +89,10 @@ struct Shape {
     float eps, theta;
     bool qk_norm, tied, fp4, w8, compressed;
     bool full_reduction=false, striped_post=false;
+    const char* post_norm() const {
+        if (!full_reduction || hidden!=2560) return nullptr;
+        return striped_post ? "striped" : "grouped";
+    }
     bool mha_window=false;
     bool row_cache() const { return hidden==1024 || mha_window; }
     enum class Tiles { none, qkv, striped, gate, all };
@@ -273,10 +277,13 @@ struct Shape {
             require(matched == bf16_projections.size() && matched < 7*layers,
                     "expected exact projection names and at least one W8 projection");
         }
+        // Fix the post-attention reduction order at import. All cache
+        // tiers and request widths must use the same numerical policy.
         if (plugin.contains("bf16_post_norm")) {
-            require(plugin.at("bf16_post_norm")=="striped","expected bf16_post_norm striped");
-            require(full_reduction && hidden==2560,"striped post norm requires full 2560-channel BF16");
-            striped_post=true;
+            const auto& norm=plugin.at("bf16_post_norm");
+            require(norm=="striped" || norm=="grouped","expected bf16_post_norm striped or grouped");
+            require(post_norm()!=nullptr,"post norm requires full 2560-channel BF16");
+            striped_post=norm=="striped";
         }
         if (plugin.contains("max_sessions")) {
             sessions=dimension(plugin.at("max_sessions"),max_width);
@@ -482,7 +489,7 @@ public:
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
-        if (shape.striped_post) description["target"]["worker_options"]["bf16_post_norm"]="striped";
+        if (auto norm=shape.post_norm()) description["target"]["worker_options"]["bf16_post_norm"]=norm;
         if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";
         if (shape.full_window()) {
             description["target"]["open_batch"]={"generate"};

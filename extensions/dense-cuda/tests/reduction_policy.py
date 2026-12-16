@@ -54,12 +54,15 @@ def verify(plugin, bf16, fp4, small, folder):
     assert full["worker_options"]["bf16_reduction"] == "full"
     assert full == inspect(bf16, "full")
     striped = inspect(bf16, "full", bf16_post_norm="striped")
-    assert striped["worker_options"].pop("bf16_post_norm") == "striped"
+    assert full["worker_options"]["bf16_post_norm"] == "grouped"
+    assert inspect(bf16, "auto", bf16_post_norm="grouped") == full
+    assert striped["worker_options"]["bf16_post_norm"] == "striped"
+    striped["worker_options"]["bf16_post_norm"] = "grouped"
     assert striped == full
     inspect(bf16, "auto", "expected bf16_post_norm", bf16_post_norm="unknown")
-    inspect(bf16, None, "striped post norm requires", bf16_post_norm="striped")
+    inspect(bf16, None, "post norm requires", bf16_post_norm="striped")
     for model in (fp4, small):
-        inspect(model, "auto", "striped post norm requires", bf16_post_norm="striped")
+        inspect(model, "auto", "post norm requires", bf16_post_norm="striped")
         inspect(model, "auto", "opening limit requires", sessions=4, bf16_opening_limit=256)
     inspect(bf16, "auto", "opening limit requires", bf16_opening_limit=256)
     inspect(bf16, "auto", "invalid model dimension", sessions=4, bf16_opening_limit=257)
@@ -78,6 +81,7 @@ def verify(plugin, bf16, fp4, small, folder):
     assert all(item["id"] == f"gate-cache-{i}" and item.get("intermediate", False) == (i not in (18, 36))
                for i, item in enumerate(offers, 1))
     offers[:] = [item for item in offers if not item.get("intermediate")]
+    del full["worker_options"]["bf16_post_norm"]
     del full["worker_options"]["bf16_reduction"]
     assert full == inspect(bf16, None)
     compact = inspect(small, "auto")

@@ -1,4 +1,12 @@
 # 需求、实现与提交对照
+## BF16 post-attention policy and external reference checks
+
+On [896 additional questions](../replays/evidence/agent-mix/bf16-matrix/next-subjects/README.md),
+grouped reduction scored 408 versus 405 for vLLM but missed one vLLM
+success. Striped reduction reproduced every vLLM first token and lost
+four grouped successes. The default remains grouped. The native package
+records the chosen policy. A calibration job can require an exact output
+independently of run-to-run repeatability.
 ## Intermediate BF16 cache tiers
 
 With the [same 10,000 MiB deployment limit](../replays/evidence/agent-mix/bf16-matrix/varied/intermediate/README.md)

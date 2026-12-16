@@ -137,8 +137,9 @@ int main(int argc, char** argv) try {
         require(cp.shape.full_reduction==options.contains("bf16_reduction") &&
                 (!cp.shape.full_reduction || options.at("bf16_reduction")=="full"),
                 "BF16 reduction policy differs from package");
-        require(cp.shape.striped_post==options.contains("bf16_post_norm") &&
-                (!cp.shape.striped_post || options.at("bf16_post_norm")=="striped"),
+        const auto norm=cp.shape.post_norm();
+        require((norm!=nullptr)==options.contains("bf16_post_norm") &&
+                (!norm || options.at("bf16_post_norm")==norm),
                 "BF16 post normalization differs from package");
         select_layout(cp.shape,plugin,options);
         return std::make_unique<Decoder>(pool,cp,plan);

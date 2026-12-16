@@ -24,6 +24,24 @@ class AutomaticReduction(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     reduction_receipt(root, dict(options={} if options else {"bf16_reduction": "full"}))
 
+    def test_post_norm_is_bound_to_inspection(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root/"package"
+            package.mkdir()
+            descriptor = package/"plugin.json"
+            descriptor.write_text(json.dumps(dict(bf16_reduction="auto")))
+            opts = dict(bf16_reduction="full", bf16_post_norm="striped")
+            model = dict(targets=dict(cuda=dict(worker_options=opts)))
+            (package/"muxrt_model.json").write_text(json.dumps(model))
+            self.assertEqual(reduction_receipt(root, dict(options=opts))["bf16_post_norm"], "striped")
+            for wrong in [dict(bf16_reduction="full"), dict(opts, bf16_post_norm="grouped")]:
+                with self.assertRaises(ValueError):
+                    reduction_receipt(root, dict(options=wrong))
+            descriptor.write_text(json.dumps(dict(bf16_reduction="auto", bf16_post_norm="grouped")))
+            with self.assertRaises(ValueError):
+                reduction_receipt(root, dict(options=opts))
+
     def test_no_policy_loss(self):
         run = read(RESULT, "bf16-serial")
         run["bf16_reduction"] = None

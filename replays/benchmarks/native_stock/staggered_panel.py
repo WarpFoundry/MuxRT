@@ -75,16 +75,18 @@ def reduction_receipt(target, plan):
     descriptor = (target/"package/plugin.json").read_bytes()
     settings = json.loads(descriptor)
     policy = settings.get("bf16_reduction")
+    package = json.loads((target/"package/muxrt_model.json").read_bytes())
+    resolved = package["targets"]["cuda"].get("worker_options", {})
     if policy == "auto":
-        package = json.loads((target/"package/muxrt_model.json").read_bytes())
-        policy = package["targets"]["cuda"].get("worker_options", {}).get("bf16_reduction")
+        policy = resolved.get("bf16_reduction")
         if policy not in (None, "full"):
             raise ValueError("unexpected automatic reduction policy")
     if plan["options"].get("bf16_reduction") != policy:
         raise ValueError("plan and plugin reduction policies differ")
     result = dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())
-    post = settings.get("bf16_post_norm")
-    if plan["options"].get("bf16_post_norm") != post:
+    post = resolved.get("bf16_post_norm")
+    if (post not in (None, "striped", "grouped") or settings.get("bf16_post_norm", post) != post
+            or plan["options"].get("bf16_post_norm") != post):
         raise ValueError("plan and plugin post normalization differ")
     if post is not None:
         result["bf16_post_norm"] = post

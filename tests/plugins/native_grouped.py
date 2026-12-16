@@ -28,6 +28,11 @@ def verify_resume(root):
     load = dict(op="load", plan=dict(plan, options=wrong))
     reply = subprocess.check_output([root/"worker"], input=json.dumps(load)+"\n", text=True)
     assert json.loads(reply)["error"] == "BF16 reduction policy differs from package"
+    if "bf16_post_norm" in plan.get("worker_options", {}):
+        stale = dict(op="load", plan=plan)
+        reply = subprocess.check_output([root/"worker"], input=json.dumps(stale)+"\n", text=True)
+        assert json.loads(reply)["error"] == "BF16 post normalization differs from package"
+        plan["options"]["bf16_post_norm"] = plan["worker_options"]["bf16_post_norm"]
     peak = sum(plan[k]["$device"] for k in ("resident_mib", "work_mib"))
     gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"],
                                   text=True).splitlines()[0]

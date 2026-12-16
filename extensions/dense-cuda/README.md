@@ -60,9 +60,13 @@ Two independent options in a separate installed `qk-norm/plugin.json`
 apply to full reductions on the 2560-channel BF16 path. Both are
 absent from the stock installation.
 
-* `"bf16_post_norm": "striped"` uses the 256-thread post-attention RMS
-  kernel in place of the default 512-thread grouped kernel. Floating
-  point summation order changes and generated answers can change.
+* `bf16_post_norm` accepts `"grouped"` (the 512-thread default) or
+  `"striped"` (256 threads). Both use FP32 for the reduction. The
+  summation order can change generated answers. Inspection records the
+  resolved choice in worker options even when the descriptor omits it.
+  The worker rejects a missing or conflicting plan value. Reimport after
+  changing the descriptor. See the [answer comparison](../../replays/evidence/agent-mix/bf16-matrix/next-subjects/README.md)
+  before choosing a policy for reference compatibility.
 * `"bf16_opening_limit": 256` sets the maximum length of each input
   eligible for a shared opening. Valid values are 2 through 256.
   Import with `--max-sessions 4`. A calibrated plan may narrow this

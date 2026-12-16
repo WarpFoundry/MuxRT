@@ -191,7 +191,9 @@ public:
             if (!transfers || !transfers->save || !transfers->restore || !transfers->bytes ||
                 !host.is_number_unsigned() || 1 + ((transfers->bytes - 1) >> 20) > host.get<uint64_t>())
                 throw std::runtime_error("max_sessions exceeds program slots without budgeted state transfers");
-            residency = std::make_unique<muxrt::StepResidency>(step, *batch, *transfers, sessions);
+            auto size = reinterpret_cast<decltype(&muxrt_step_snapshot_size_v1)>(
+                dlsym(lib, "muxrt_step_snapshot_size_v1"));
+            residency = std::make_unique<muxrt::StepResidency>(step, *batch, *transfers, sessions, size);
         }
         free_slots.reserve(sessions);
         for (auto n = sessions; n; --n) free_slots.push_back(n-1);
@@ -232,7 +234,18 @@ public:
         }
         if (row.logits) check(api.logits(step, row.logits, vocab, err, sizeof err));
     }
-    size_t restored_bytes(uint32_t slot) const { return residency ? residency->restored_bytes(slot) : 0; }
+    void report_transfers(uint32_t slot, muxrt::Json& progress) const {
+        if (!residency) return;
+        const auto& t = residency->transfers(slot);
+        if (t.saved) {
+            progress["telemetry"]["slot_saved_bytes"] = t.saved;
+            progress["telemetry"]["slot_save_ms"] = t.save_ms;
+        }
+        if (t.restored) {
+            progress["telemetry"]["slot_restored_bytes"] = t.restored;
+            progress["telemetry"]["slot_restore_ms"] = t.restore_ms;
+        }
+    }
     bool full() const { return free_slots.empty(); }
     uint32_t acquire() {
         if (full()) throw std::runtime_error("no free step program slot");
@@ -321,7 +334,7 @@ class Request final : public muxrt::Session {
         const auto phase = prefill ? "prefill" : "decode";
         const auto count = result.count;
         muxrt::Json p = {{"phase", phase}, {"work", {{"unit", "tokens"}, {"count", count}}}, {"output", nullptr}};
-        if (auto bytes = model.restored_bytes(slot)) p["telemetry"]["slot_restored_bytes"] = bytes;
+        model.report_transfers(slot, p);
         p["tokens"] = emit ? 1 : 0;
         if (finished()) {
             if (dump) dump.reset();

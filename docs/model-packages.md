@@ -782,7 +782,7 @@ for a single launch across rows with per-slot device state.
 To allow more live requests than device slots, export the optional
 [`muxrt_step_snapshot_v1`](../src/platform/native/include/muxrt/step_snapshot_abi.h)
 alongside the batch API. Declare a host allowance per session large enough
-for its fixed image and other per-session host data. For example, a
+for its largest image and other per-session host data. For example, a
 three-slot program with small images may use
 
 ```json
@@ -796,15 +796,30 @@ excess sessions without the callbacks or budget. The load receipt reports
 Only enable this mode when the additional admission capacity justifies
 synchronous host transfers.
 
-The scheduler still chooses each turn. The [worker slot manager](../src/platform/native/include/muxrt/step_residency.hpp)
-protects every selected row before reusing the least recently used unselected
-slot. Save must leave state intact on failure. After a successful save the
-worker releases the physical slot. Restore must accept any empty slot.
+Programs with growing state may also export `muxrt_step_snapshot_size_v1`.
+It must return the current image length from host metadata without a device
+sync. The worker treats `slot_snapshot_bytes` as the admission maximum.
+The save and restore callbacks receive the exact same image length, even
+when the state later occupies another slot. Fixed-size programs omit the
+query and keep their existing ABI.
+
+The scheduler chooses each turn. The [worker slot manager](../src/platform/native/include/muxrt/step_residency.hpp)
+protects all participants, uses empty slots first and then selects the
+smallest unselected image. Ties favor the least recently used slot.
+Zero or oversized lengths exclude a slot from eviction. If no valid
+candidate remains the incoming call fails without retiring those slots.
+Save must leave state intact on failure. After a successful save the worker
+releases the physical slot. Restore must accept any empty slot.
 The program owns the device representation and completes transfers before
 returning. The worker owns the host image and retains sampling state.
-Cancellation drops a saved image without restoring it. A resumed row
-reports `slot_restored_bytes` in step telemetry. Images are local to one
-live instance and do not survive unload.
+Cancellation drops a saved image without restoring it. Images are local
+to one live instance and do not survive unload.
+
+The row acquiring a slot reports `slot_saved_bytes` and `slot_save_ms` for
+the eviction it caused. A restored row reports `slot_restored_bytes` and
+`slot_restore_ms`. Both can appear on the same turn. These are elapsed
+host times including image allocation and slot release on save, and
+image deallocation on restore. They exclude model execution.
 
 #### CUDA workspace for step shared objects
 

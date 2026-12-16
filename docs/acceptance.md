@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## 按实际状态长度选择换出槽位
+
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_snapshots`。[可变大小测试制品](../tests/fixtures/step_program/snapshot.cu)使用三个 16 MiB 设备槽位和真实 CUDA 复制。两个较早使用的槽位各占 16 MiB，最近使用的槽位分别占 1、4 或 16 MiB。前两组优先换出较小的状态，等长时换出最久未使用的状态。每种大小测五次，记录一次运行的中位数。
+
+| 实际状态 | 保存 | 恢复 |
+|---|---:|---:|
+| 1 MiB | 0.133 ms | 0.097 ms |
+| 4 MiB | 0.543 ms | 0.478 ms |
+| 16 MiB | 2.141 ms | 2.033 ms |
+
+[回归](../tests/plugins/native_step_snapshots.py)在计时外逐字节校验恢复内容，并验证同一行同时触发换出与恢复、解码后从 1 MiB 增长到 2 MiB、无效长度拒绝和最大主机预算校验。耗时含主机分配与释放，见[计时边界](model-packages.md#reclaiming-step-slots-between-turns)。数据来自合成状态，尚未衡量实际模型的 KV 缓存迁移成本或端到端性能。
+
 ## 原生步进执行器的槽位换出和恢复
 
 [共享服务回归](../tests/plugins/native_step_service.py)在 RTX 5060 Ti 上使用交互调度策略，给 4 个会话提供 3 个物理槽位，每个会话预留 1 MiB 主机预算。确认 3 个后台请求都已输出多行 logits 后提交优先级 16 的前台请求。连续四轮均观察到前台先完成，后台各生成 128 个与独立参考一致的 token，并从执行轨迹核对恢复字节数和最终资源归还。测试程序每个状态仅 8 字节，未测量大 KV 缓存换出代价。

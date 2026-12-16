@@ -146,7 +146,7 @@ def verify(exe, root, model):
             expected([2], 2), expected([3], 2), expected([6], 1)]
 
 
-def build_package(root):
+def build_package(root, source="batch.cu", state_mib=8):
     compiler = nvcc()
     cuda = Path(compiler[0]).parent.parent
     lib = cuda / ("lib64" if (cuda / "lib64").exists() else "lib")
@@ -155,9 +155,9 @@ def build_package(root):
     subprocess.run([*compiler, "-shared", "-Xcompiler=-fPIC", "--cudart", "none",
                     "-L", lib, "-Xlinker", "-l:libcudart.so.13",
                     "-I", ROOT / "src/platform/native/include",
-                    ROOT / "tests/fixtures/step_program/batch.cu", "-o", so], check=True)
+                    ROOT / "tests/fixtures/step_program" / source, "-o", so], check=True)
     model.write_bytes(b"fixture")
-    write_program(root / "program", so, model, 8)
+    write_program(root / "program", so, model, state_mib)
     return exe, model
 
 

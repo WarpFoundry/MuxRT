@@ -153,3 +153,56 @@ end-to-end difference in that order should be treated cautiously.
 
 Decode cleared the 15% threshold in both orders. Input missed the 10%
 threshold twice and the existing copy/0 accuracy gap remained.
+
+## Sharing expert weights across route tiles
+
+The CUDA plan at `7ec9fb72` uses the device L2 size and route density to
+choose between one and up to four eight-row tiles per warp. A window can
+contain multiple experts. Only consecutive tiles with the same expert
+share fragments. This uses the existing table and projection workspace.
+
+The two internal comparisons use the same model and client options as the
+external replay. Each directory stores the older worker at `69155646` as
+a and d and the new worker as b and c. Each comparison preserved all
+2,048 streamed token IDs and the 2,884 MiB sampled peak across its four runs.
+The default descriptor uses plain BF16. The packed comparison enables
+`bf16_pack_experts` on both workers. Throughput gains pool both orders.
+
+| Descriptor | Input tokens/s a → b | Input tokens/s d → c | Input gain | Decode gain | End-to-end gain |
+|---|---:|---:|---:|---:|---:|
+| Default | 11381.09 → 12959.42 | 11599.96 → 12909.98 | 12.58% | −0.40% | 0.24% |
+| Packed | 7694.73 → 12127.99 | 7717.89 → 12033.45 | 56.76% | 0.22% | 3.16% |
+
+Verify with the checkpoint directory in MODEL from the repository root.
+
+```bash
+root=replays/evidence/agent-mix/bf16-matrix/routed/route-tiles
+profile=extensions/dense-cuda/qk-moe/plugin.json
+for mode in default packed; do
+  python replays/benchmarks/native_stock/check_native_burst.py \
+    "$root/$mode" "$MODEL" "$profile" --budget 6144 --seed 20261217
+done
+python replays/benchmarks/native_stock/check_client_burst.py \
+  "$root/vllm" "$MODEL" bf16 --check-order --engine-target --isolate-first \
+  --width 4 --budget-mib 6144 --seed 20261217 --sequence-profile "$profile"
+```
+
+The external replay uses the packed worker and the same explicit Triton
+backend in vLLM 0.35.0. The last command verifies both orders and exits
+with status 1 for the quality failure. No measurements were removed.
+
+| Order | Engine | Input tokens/s | Decode tokens/s | End-to-end tokens/s | Correct | Peak MiB |
+|---|---|---:|---:|---:|---:|---:|
+| vLLM first | vLLM | 2552.10 | 756.50 | 706.66 | 14/32 | 3104 |
+| vLLM first | MuxRT | 11839.29 | 874.73 | 843.43 | 13/32 | 2884 |
+| MuxRT first | vLLM | 7531.85 | 758.13 | 714.02 | 14/32 | 3104 |
+| MuxRT first | MuxRT | 11918.58 | 875.22 | 843.42 | 13/32 | 2884 |
+
+The first isolated vLLM burst took 428.76 ms, compared with 16.22–30.95 ms
+for the remaining seven. This inflates the first input gain of 363.90%.
+Omitting any single paired burst leaves at least 36.42% input gain in this
+order. In reverse order the full input gain was 58.24%. Decode gains were
+15.63% and 15.45%. Both paired 95% intervals include values below 15%.
+Both runs still lost copy/0. The optional storage mode remains off by
+default. These measurements do not qualify the default descriptor or
+other models against either external engine.

@@ -52,6 +52,8 @@
 
 [可选 BF16 专家权重无损读取](../replays/evidence/agent-mix/bf16-matrix/routed/README.md#lossless-bf16-expert-reads)在相同四路请求上与原版逐 token 一致。相对 vLLM Triton，两种顺序的解码提升 16.77% 和 16.63%，输入吞吐变化为 −17.90% 和 +7.85%。严格得分仍为 13/32 对 14/32，丢失 copy/0。索引额外占用 11.8125 MiB。综合验收未通过，默认关闭。
 
+[分组投影复用后的交叉实测](../replays/evidence/agent-mix/bf16-matrix/routed/README.md#sharing-expert-weights-across-route-tiles)显示，普通 BF16 和可选无损读取相对各自旧版的输入吞吐提升 12.58% 和 56.76%，解码变化 −0.40% 和 +0.22%。两组各自逐 token 一致。启用无损读取与 vLLM Triton 比较，两种顺序的解码提升 15.63% 和 15.45%，置信区间下界均低于 15%。vLLM 先运行时首组孤立请求耗时 428.76 毫秒，放大了输入收益。反向顺序的输入提升为 58.24%。两轮均丢失 copy/0，严格得分仍为 13/32 对 14/32，未通过综合验收。
+
 ### 按 L2 容量选择专家投影
 
 在 RTX 5060 Ti 上按[测试说明](model-packages.md#routed-bf16-swiglu-experts)中的专家算子命令启用 `MUXRT_PROFILE_EXPERTS=1`。下表为 CUDA Graph 单次重放的微秒数，每个值取 7 轮、每轮 100 次的中位数。使用相同输入和完整工作区，按默认、设备、设备、默认顺序运行。各组输出均逐元素相等。

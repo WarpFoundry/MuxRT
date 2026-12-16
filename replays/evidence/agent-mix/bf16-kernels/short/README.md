@@ -71,3 +71,34 @@ python "$T/short_projection.py" "$out/ab.json" --model "$BF" --stock "$CLI" --ti
 
 Pass just the saved ab.json path to the same script to recheck ordering,
 worker identity, full reductions, token equality and reported medians.
+
+## Mixed regression
+
+[Four fresh service runs](mixed) repeat the
+[streaming protocol](../../four/client/stream/README.md) in both orders
+on Qwen3-4B BF16 and vLLM 0.35.0. Each burst contains two short and two
+long questions, alternating in submission order. Adjacent pairs have
+515, 640, 812 or 933 tokens, outside the new projection range. This
+checks the build on the existing workload. The comparison with vLLM
+cannot attribute the speed difference to the new kernel.
+
+| Order | Engine | Prefill tok/s | Decode tok/s | Delivered tok/s | Mean / P95 first token ms | Correct |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Native first | MuxRT | 6096.57 | 194.01 | 166.58 | 174.08 / 283.25 | 56/64 |
+| Native first | vLLM | 5774.38 | 187.17 | 160.49 | 237.46 / 296.39 | 54/64 |
+| vLLM first | MuxRT | 6082.18 | 193.92 | 166.46 | 174.46 / 283.73 | 56/64 |
+| vLLM first | vLLM | 5740.05 | 186.78 | 160.39 | 212.88 / 306.16 | 54/64 |
+
+MuxRT retained every vLLM success in both orders and added lookup/3
+and sort/2. Both MuxRT runs produced the same 4096 token IDs. Prefill
+throughput was 5.58% and 5.96% higher, decode 3.65% and 3.82% higher.
+These client rates include service overhead. The repeated inputs
+are regression cases with known answers.
+
+To reproduce use the linked streaming commands with the optional CLI
+and the BF16 checkpoint. To audit the compressed archive locally run
+
+```sh
+e=replays/evidence/agent-mix/bf16-kernels/short
+python "$T/check_client_burst.py" "$e/mixed" "$BF" bf16 --stream
+```

@@ -93,7 +93,7 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
         };
         let report = cache.and_then(|dir| timings::read(cat, index, dir));
         if let Some(report) = &report {
-            choices.retain(|choice| report.upgrade(&choice.id));
+            report.retain_upgrades(&mut choices);
         }
         pools.entry(pool.to_owned()).or_default().push(Candidate {
             index,
@@ -220,7 +220,7 @@ fn measured_layouts(candidates: &[Candidate], budget: u64) -> Option<Vec<(usize,
             groups.push(group);
         }
     }
-    // Report::upgrade retained only strict improvements over cheaper tiers.
+    // Each surviving tier strictly improves on the cheaper eligible tiers.
     // With no contention we can take the last affordable tier of each plan.
     let demand: u128 = groups.iter().map(|g| u128::from(g.last().unwrap().1)).sum();
     if demand <= u128::from(budget) {
@@ -487,6 +487,7 @@ mod tests {
                 layout.map(str::to_owned),
                 vec![
                     BatchTiming {
+                        require_phase_gains: false,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
@@ -497,6 +498,7 @@ mod tests {
                         remaining_us: 0,
                     },
                     BatchTiming {
+                        require_phase_gains: false,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
@@ -545,6 +547,70 @@ mod tests {
 
     #[cfg(feature = "scheduler")]
     #[test]
+    fn phase_checks_exclude_regressions_before_ranking_eligible_tiers() {
+        use timings::{BatchTiming, Report, Sample};
+        let dir = tempfile::tempdir().unwrap();
+        let sample = |layout: Option<&str>, strict, first, tail| {
+            let batch = |require_phase_gains, first_output_us, remaining_us| BatchTiming {
+                require_phase_gains,
+                first_output_us,
+                remaining_us,
+                count: 1,
+                batch_width: 1,
+                first_output_target_us: None,
+                first_output_overrun_us: 0,
+                completion_target_us: None,
+                opening_trial: None,
+            };
+            // Gains on the other batch cannot hide a failed phase check.
+            Sample::aggregate(
+                layout.map(str::to_owned),
+                vec![
+                    batch(strict, first, tail),
+                    batch(false, if layout.is_none() { 100 } else { 10 }, 0),
+                ],
+            )
+            .unwrap()
+        };
+        let pick = |strict, first, tail, budget| {
+            let mut cat = catalog();
+            Report::save(
+                &cat,
+                dir.path(),
+                vec![
+                    sample(None, strict, 50, 50),
+                    sample(Some("small"), strict, first, tail),
+                    sample(Some("full"), strict, 45, 45),
+                ],
+            )
+            .unwrap();
+            select_with_cache(
+                &mut cat,
+                Memory::from([("pool".into(), budget)]),
+                Some(dir.path()),
+            )
+            .unwrap();
+            cat.plans[0].options[SELECTED].clone()
+        };
+        for (first, tail) in [(51, 10), (10, 51), (50, 10), (10, 50)] {
+            assert_eq!(pick(false, first, tail, 140), "small");
+            assert_eq!(pick(true, first, tail, 120), json!(null));
+            assert_eq!(pick(true, first, tail, 140), "full");
+        }
+        assert_eq!(pick(true, 30, 30, 140), "small");
+        assert!(Report::save(
+            &catalog(),
+            dir.path(),
+            vec![
+                sample(None, true, 50, 50),
+                sample(Some("small"), false, 10, 10)
+            ]
+        )
+        .is_err());
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
     fn targets_precede_total_time_without_changing_admission() {
         use timings::{BatchTiming, Report, Sample};
         let dir = tempfile::tempdir().unwrap();
@@ -554,6 +620,7 @@ mod tests {
                 layout.map(str::to_owned),
                 vec![
                     BatchTiming {
+                        require_phase_gains: false,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,
@@ -564,6 +631,7 @@ mod tests {
                         completion_target_us: std::num::NonZeroU64::new(10),
                     },
                     BatchTiming {
+                        require_phase_gains: false,
                         first_output_target_us: None,
                         first_output_overrun_us: 0,
                         opening_trial: None,

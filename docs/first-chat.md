@@ -278,6 +278,17 @@ of each measured duration multiplied by its count. The original array
 format still represents one batch with count one. Repeat after workload
 changes. The planner does not infer frequencies from live traffic.
 
+For a batch with multiple output steps, set `"require_phase_gains": true`
+alongside `count` and `jobs` to require a strictly shorter first-output
+interval and a strictly shorter remaining interval before spending extra
+resident memory. Each marked batch compares its own median-completion
+pass with the calibrated base layout after opening selection. A tie in
+either interval disqualifies that layout, even if it meets more targets.
+A base interval of zero cannot be improved. Leave the flag off for
+single-output batches. Other batches still contribute to ranking.
+The default is false. This compares service intervals within MuxRT,
+including any overlap, and does not measure isolated GPU kernels.
+
 To give a latency-sensitive batch precedence in layout selection, add
 an optional positive integer `"completion_target_us": 120000` alongside
 its `count` and `jobs`. This example targets 120 ms from service acceptance
@@ -353,7 +364,7 @@ This is a deployment preference based on medians. Live request priorities,
 deadlines and the admission budget remain unchanged. A selected plan may
 still exceed a target. Re-run tune after changing targets, including when
 removing one. Cached reports without targets remain valid. A measured
-upgrade must improve on every cheaper measurement under the same objective.
+upgrade must improve on every cheaper eligible measurement under the same objective.
 If a plan lacks a valid report and has an affordable upgrade, the pool
 falls back to rounds and cannot ensure a global optimum.
 Inspect `plans[0].options.muxrt_resolution.layout_timing` for the

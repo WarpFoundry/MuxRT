@@ -27,6 +27,8 @@ struct Job {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Batch {
+    #[serde(default)]
+    require_phase_gains: bool,
     max_opening_slowdown_pct: Option<u32>,
     first_output_target_us: Option<std::num::NonZeroU64>,
     completion_target_us: Option<std::num::NonZeroU64>,
@@ -46,6 +48,7 @@ impl Workload {
         let (batches, legacy) = match self {
             Self::Single(jobs) => (
                 vec![Batch {
+                    require_phase_gains: false,
                     max_opening_slowdown_pct: None,
                     completion_target_us: None,
                     first_output_target_us: None,
@@ -173,6 +176,7 @@ fn measure_batch(
     times.sort_unstable();
     let (total_us, first_output_us, first_output_overrun_us) = times[times.len() / 2];
     Ok(BatchTiming {
+        require_phase_gains: work.require_phase_gains,
         count: work.count.get(),
         first_output_target_us: work.first_output_target_us,
         first_output_overrun_us,
@@ -386,6 +390,7 @@ mod tests {
         assert!(!parse(json!({"batches":[batch,batch]})).unwrap().1);
         assert!(parse(json!({"batches":[]})).is_err());
         for invalid in [
+            json!({"count":1,"require_phase_gains":1,"jobs":[job]}),
             json!({"count":1,"max_opening_slowdown_pct":-1,"jobs":[job]}),
             json!({"count":1,"max_opening_slowdown_pct":0.5,"jobs":[job]}),
             json!({"count":1,"completion_target_us":0,"jobs":[job]}),

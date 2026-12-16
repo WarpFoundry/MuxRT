@@ -1,4 +1,25 @@
 # 需求、实现与提交对照
+## Optional phase checks during layout calibration
+
+The [native calibration test](../tests/plugins/native_tune.py) exercises
+legacy batches and a pair of marked batches with one 33-token prompt
+and two 129-token prompts, each requesting 12 outputs. The release CLI
+on an RTX 5060 Ti with Qwen3-4B BF16 produced the following median-pass
+service intervals in microseconds. Each layout reproduced the base outputs.
+
+| Resident layout | Solo first | Solo remaining | Pair first | Pair remaining | Total |
+|---|---:|---:|---:|---:|---:|
+| Base | 22000 | 221370 | 53276 | 227045 | 523691 |
+| gate-cache-18 | 22226 | 212472 | 52772 | 216191 | 503661 |
+| gate-cache-36 | 22089 | 203014 | 53459 | 206461 | 485023 |
+| projection-cache-36 | 21988 | 191586 | 53377 | 181712 | 448663 |
+
+With [require_phase_gains](first-chat.md#optional-layout-calibration) on
+both batches the resolver retained the base. The lowest total missed the
+pair first-output check by 101 microseconds. This verifies the strict
+decision on one sample. Differences this small may reflect timing noise.
+The test also passed on Qwen3-0.6B. This comparison concerns MuxRT layout
+selection only and gives no accuracy or speed result against vLLM.
 
 ## Adaptive BF16 projections through 256 rows
 

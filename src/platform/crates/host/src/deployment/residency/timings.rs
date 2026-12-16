@@ -12,6 +12,8 @@ use std::{
 
 #[derive(Serialize, Deserialize, Debug)]
 pub(super) struct BatchTiming {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub require_phase_gains: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_target_us: Option<std::num::NonZeroU64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,6 +125,7 @@ impl Sample {
             && self.batches.iter().zip(&base.batches).all(|(a, b)| {
                 a.batch_width == b.batch_width
                     && a.count == b.count
+                    && a.require_phase_gains == b.require_phase_gains
                     && a.completion_target_us == b.completion_target_us
                     && a.first_output_target_us == b.first_output_target_us
                     && a.opening_trial.as_ref().map(Trial::workload)
@@ -230,15 +233,31 @@ impl Report {
         self.samples.iter().find(|s| s.layout.as_deref() == id)
     }
 
-    pub fn upgrade(&self, id: &str) -> bool {
-        // A partial calibration certifies only the measured prefix. More
-        // free memory cannot supply missing output checks or opening trials.
-        let Some(sample) = self.selected(Some(id)) else {
-            return false;
-        };
-        self.samples
-            .iter()
-            .take_while(|s| s.layout.as_deref() != Some(id))
-            .all(|cheaper| cheaper.cost() > sample.cost())
+    pub fn retain_upgrades(&self, choices: &mut Vec<super::Layout>) {
+        // Validation establishes a common workload and a prefix of offers in
+        // increasing memory order. Compare each phase with the calibrated base.
+        let base = &self.samples[0];
+        let mut best = base.cost();
+        let mut measured = self.samples[1..].iter();
+        choices.retain(|choice| {
+            let Some(sample) = measured.next() else {
+                return false;
+            };
+            debug_assert_eq!(sample.layout.as_ref(), Some(&choice.id));
+            let cost = sample.cost();
+            if cost >= best
+                || !base.batches.iter().zip(&sample.batches).all(|(b, s)| {
+                    !b.require_phase_gains
+                        || (s.first_output_us < b.first_output_us
+                            && s.remaining_us < b.remaining_us)
+                })
+            {
+                return false;
+            }
+            // A cheaper layout that failed a phase check cannot dominate
+            // a qualifying layout even if its total time was lower.
+            best = cost;
+            true
+        });
     }
 }

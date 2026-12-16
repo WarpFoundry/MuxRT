@@ -25,9 +25,14 @@ def check(binary, deployment):
 
         cold = resolve()
         assert "layout_timing" not in cold["muxrt_resolution"]
-        for jobs in ([job([1, 2, 3, i], 16) for i in (4, 5)],
-                     [job([9707, 11, 1879, 358, 646, 1520] * 160, 1)]):
-            batch.write_text(json.dumps(jobs))
+        strict = {"batches": [
+            {"count": 1, "require_phase_gains": True,
+             "jobs": [job([1, 2, 3, 4] * length + [i + 10], 12) for i in range(width)]}
+            for length, width in [(8, 1), (32, 2)]
+        ]}
+        for workload in ([job([1, 2, 3, i], 16) for i in (4, 5)],
+                         [job([9707, 11, 1879, 358, 646, 1520] * 160, 1)], strict):
+            batch.write_text(json.dumps(workload))
             report = run("tune", deployment, batch)
             record = cache / "layout-timings" / report["key"]
             assert json.loads(record.read_text()) == report
@@ -36,9 +41,22 @@ def check(binary, deployment):
             assert len(samples) >= 2 and samples[0]["layout"] is None
             assert samples[-1]["layout"] == cold["muxrt_resident_layout"]
             for row in samples:
-                assert row["batch_width"] == len(jobs)
+                if workload is strict:
+                    assert [b["batch_width"] for b in row["batches"]] == [1, 2]
+                    assert all(b["require_phase_gains"] for b in row["batches"])
+                else:
+                    assert row["batch_width"] == len(workload)
                 assert row["first_output_us"] + row["remaining_us"] == row["total_us"]
-            best = min(samples, key=lambda s: s["total_us"])
+            eligible = samples
+            if workload is strict:
+                eligible = [samples[0]] + [
+                    s for s in samples[1:] if all(
+                        candidate[key] < base[key]
+                        for base, candidate in zip(samples[0]["batches"], s["batches"])
+                        for key in ("first_output_us", "remaining_us")
+                    )
+                ]
+            best = min(eligible, key=lambda s: s["total_us"])
             options = resolve()
             assert options["muxrt_resolution"]["layout_timing"] == best
             assert options.get("muxrt_resident_layout") == best["layout"]

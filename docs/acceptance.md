@@ -6,6 +6,10 @@
 
 [双工作进程回放](../replays/scheduler/opening_handoff.py)在同一 CUDA 队列上预热两个实例，开启 `MUXRT_COOPERATIVE_YIELD=1`。两个计划的输入范围均匹配且等待余量为零，前台在后台第二轮的第一次张量更新后到达。[运行记录](../replays/evidence/agent-mix/shared-placement/opening-handoff.json)中键 0、1 表示上一轮报告的 token 数。旧版在两种情况下均连续执行 8 次更新。新版在 0 时仍连续完成 8 次，在 1 时先执行 1 次、让前台完成、再执行 7 次。两版最终计数均为 8。该测试用同步屏障控制到达顺序，不能证明实际模型的延迟达标。
 
+### 双模型持续争用与解码中途让出
+
+[三组交叉回放和原始记录](../replays/evidence/agent-mix/shared-placement/sustained/README.md)在 RTX 5060 Ti 上运行四路 Qwen3-0.6B 生成，逐批插入四路 SmolLM2-1.7B-Instruct 请求。两者均预热，开启交互策略与协作让出。独立负载下，24 毫秒内完成的前台组数从 1/128 提升到 125/128，P95 从 25.769 降至 23.580 毫秒，最长 29.228 毫秒。后台每版均生成 4096 个 token，吞吐从 624.31 变为 623.99 token/s。所有输出逐 token 一致，采样峰值均为 6396 MiB。仍有 3 组超时。该回放按后台进度触发请求，未验证固定到达速率下的排队上限。
+
 ## 通用 BF16 四路合批与 MoE 服务验收
 
 [原始记录与复测入口](../replays/evidence/agent-mix/bf16-matrix/routed/README.md)覆盖单张 RTX 5060 Ti、相同权重、四路请求和 448 MiB 分页 KV。CUDA 执行器在已有工作区内合并独立提示，各请求单独维护 KV。合批前后 32 条输出逐 token 一致。

@@ -519,6 +519,18 @@ four fresh prompts when each contains 2–128 IDs. The decoder gathers each fina
 separately for readout. The Qwen3-4B path shares the projections and
 applies its optional CUTLASS tile to the combined row count.
 
+On full-window BF16 row-cache plans, a fresh three- or four-way opening
+compares token IDs across the whole batch. When it can skip at least 32
+duplicate query rows, the first request computes their common prefix once.
+Every request keeps at least one private query for readout. Followers use
+absolute positions and receive copies of the prefix keys and values in
+their own pages before attention at each layer. A pause also restores the
+prefix residual into each follower's private slot. Cancellation, reuse and
+resumption therefore have no dependency on the first request. No page
+addresses or prompt data are cached across requests by this optimization.
+Admission, KV grants and reported token work still cover the original
+prompts. The savings apply to computation within that forward pass.
+
 The single-copy profile restores weights from packed tiles for each
 prefill. To avoid restoring the same layer twice for mixed lengths, it
 uses `open_batch_work` with an unpadded 2048-token limit and permits

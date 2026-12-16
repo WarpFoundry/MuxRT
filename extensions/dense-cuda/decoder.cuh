@@ -374,16 +374,16 @@ public:
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
                bool need_logits=true, bool wide_decode=false, const unsigned* ends=nullptr,
-               bool independent=false) {
+               bool independent=false, unsigned common=0) {
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
             if (s.mha_window)
                 return full.rows<true>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends,common);
             if (s.hidden==1024)
                 return full.rows<false>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends,common);
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                             positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
         }
@@ -586,7 +586,24 @@ public:
             }
         }
         std::vector<std::vector<float>> logits(rows.size());
-        const auto view = inputs.upload(rows,cudaStreamPerThread);
+        unsigned common=0;
+#ifdef MUXRT_DENSE_CUBLAS
+        if (shared && s.full_window() && s.row_cache())
+            common=muxrt::cuda::batch_prefix(rows);
+#endif
+        // Only the uploaded queries shrink. The session reservation and
+        // receipt still cover the entire prompt in the original page table.
+        std::vector<llm::Row> packed;
+        if (common) {
+            packed=rows;
+            for (unsigned i=1;i<packed.size();++i) {
+                packed[i].tokens+=common;
+                packed[i].cache.committed+=common;
+                packed[i].cache.pending-=common;
+                ends[i]-=i*common;
+            }
+        }
+        const auto view = inputs.upload(common ? packed : rows,cudaStreamPerThread);
         const auto n = view.count;
         auto* tokens = view.tokens;
         positions = view.positions;
@@ -688,7 +705,7 @@ public:
                 const unsigned initial_layer=layer;
                 while (layer < layers.size()) {
                     block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,
-                          layer==initial_layer,outputs!=0,false,shared ? ends : nullptr);
+                          layer==initial_layer,outputs!=0,false,shared ? ends : nullptr,false,common);
                     ++layer;
                     if (!cooperative || layer == layers.size()) continue;
                     // Timed grants need the actual completion time. For hints
@@ -710,8 +727,14 @@ public:
                     size_t offset = 0;
                     for (const auto& row : rows) {
                         auto saved = std::make_unique<Saved>(layer, size_t(row.cache.pending)*s.hidden, lease(row));
-                        saved->save(x+offset);
-                        offset += saved->elements;
+                        // A resumed sibling can run alone after the leader is cancelled.
+                        const size_t skip=offset ? size_t(common)*s.hidden : 0;
+                        if (skip) {
+                            check(cudaMemcpyAsync(saved->slot->data,x,skip*sizeof(float),cudaMemcpyDeviceToDevice));
+                            check(cudaMemcpyAsync(saved->slot->data+skip,x+offset,
+                                (saved->elements-skip)*sizeof(float),cudaMemcpyDeviceToDevice));
+                        } else saved->save(x+offset);
+                        offset += saved->elements-skip;
                         saved->batch_key = key;
                         *row.pause = std::move(saved);
                     }

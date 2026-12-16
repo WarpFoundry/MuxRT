@@ -22,12 +22,12 @@ def check(plan):
                 raise ValueError(reply)
             return reply["ok"]
 
-        def submit(i):
+        def submit(i, prefix=(1, 2, 3, 4)):
             ask("open", request=dict(id=str(i), task="generate",
-                input=dict(input_ids=[1, 2, 3, 4]*8 + [11+i], max_new_tokens=8)))
+                input=dict(input_ids=list(prefix)*8 + [11+i], max_new_tokens=8)))
 
-        def solo(i):
-            submit(i)
+        def solo(i, **kw):
+            submit(i, **kw)
             for _ in range(8):
                 result = ask("tick", id=str(i))
             return result["output"]["token_ids"]
@@ -42,6 +42,32 @@ def check(plan):
         ask("load", plan=plan)
         before = ask("fixed_ready", peak_mib={domain: peak})
         expected = [solo(i) for i in range(4)]
+        other = (21, 22, 23, 24)
+        replacement = solo(0, prefix=other)
+        # Fresh prompts share two physical pages' worth of tokens. No
+        # continuation may depend on the first request surviving the turn.
+        for width in (3, 4):
+            for i in range(width):
+                submit(i)
+            replies = batch(range(width))
+            assert all(r["tokens"] == 1 for r in replies)
+            for _ in range(7):
+                replies = batch(range(width))
+            assert [r["output"]["token_ids"] for r in replies] == expected[:width]
+
+            for i in range(width):
+                submit(i)
+            os.pwrite(hint.fileno(), b"\x01", 0)
+            paused = batch(range(width))
+            assert all(r["phase"] == "prefill_layers" and not r.get("tokens") for r in paused)
+            os.pwrite(hint.fileno(), b"\x00", 0)
+            ask("cancel", id="0")
+            assert solo(0, prefix=other) == replacement
+            for i in reversed(range(1, width)):
+                for _ in range(8):
+                    result = ask("tick", id=str(i))
+                assert result["output"]["token_ids"] == expected[i]
+
         # An already raised hint must save the just-submitted layer,
         # even if the device has not finished it when the worker polls.
         for i in (0, 1):

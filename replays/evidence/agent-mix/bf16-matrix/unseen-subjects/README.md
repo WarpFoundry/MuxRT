@@ -75,3 +75,22 @@ python "$T/subject_sweep.py" "$DATA" "$BF" "$D/prefix" --prefix --binary "$CLI"
 python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E"
 python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E/prefix" --prefix
 ```
+
+## Pre-existing striped reduction candidate
+
+The [three-stripe experiment](../answer-context/reductions/README.md)
+predates this panel. We ran that same worker once at each width after
+observing the production results. It matched both vLLM orders on all
+512 first tokens at each width on each format. The candidate achieved
+157 plain and 211 lead-in. Against the native controls it gained one
+plain answer and lost two, gained four lead-in answers and lost two.
+The union check therefore still exits 1. This assesses first-token
+agreement only. Longer answers and performance need their own runs.
+
+```sh
+python "$T/post_reduction.py" "$CLI" "$D/striped" --build striped
+python "$T/subject_sweep.py" "$DATA" "$BF" "$D" --candidate "$D/striped/bin/muxrt"
+python "$T/subject_sweep.py" "$DATA" "$BF" "$D/prefix" --prefix --candidate "$D/striped/bin/muxrt"
+python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E" --candidate
+python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E/prefix" --prefix --candidate
+```

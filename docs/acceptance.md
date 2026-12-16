@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 storage and projection costs
+
+[Matched controls and CUDA traces](../replays/evidence/agent-mix/bf16-matrix/storage-activity/README.md) localize the four-session tradeoff to input weight restoration and uncached decode projections. Neither layout wins both phases at 4600 MiB.
+
 ## L2-sized restoration panels
 
 The [SmolLM2 comparison](../replays/evidence/agent-mix/bf16-matrix/panel-restore/README.md) shows a 9.1–9.6% internal input throughput gain at the same sampled memory peak. Against vLLM the input phase still fails in both orders, despite higher decode throughput.

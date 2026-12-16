@@ -7,6 +7,7 @@
 #ifdef MUXRT_FLASHINFER_ACTIVATION
 #include <flashinfer/activation.cuh>
 #include "kernel_pair_tuning.cuh"
+#include "kernel_timing_file.hpp"
 #include "launch_profile.hpp"
 #endif
 
@@ -39,6 +40,7 @@ class Bf16SwiGLU {
     using B=__nv_bfloat16;
 #ifdef MUXRT_FLASHINFER_ACTIVATION
     KernelPairTuning<32,1> choices;
+    KernelTimingFile<decltype(choices)> timings;
     unsigned channels=0, wave=0;
 #endif
 public:
@@ -56,6 +58,14 @@ public:
 #endif
         return cudaSuccess;
     }
+#ifdef MUXRT_FLASHINFER_ACTIVATION
+    bool attach_cache(const std::filesystem::path& root,const std::string& provenance) {
+        if (!wave || provenance.empty()) return false;
+        timings.attach(choices,root,"bf16-swiglu-v1/"+std::to_string(channels)+"/"+
+                       std::to_string(wave)+"/"+provenance);
+        return timings.restored();
+    }
+#endif
     bool can_compare(unsigned width,unsigned rows) const {
 #ifdef MUXRT_FLASHINFER_ACTIVATION
         return wave && rows>=wave && width==channels;

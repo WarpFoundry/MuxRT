@@ -1012,6 +1012,27 @@ A validated shape can later execute with just one restored panel. A false
 return leaves the destination untouched and requires the caller to choose
 a legal fallback.
 
+#### Reusing CUDA kernel timings after worker restart
+
+[KernelTimingFile](../src/plugins/devices/cuda/native/include/muxrt/kernel_timing_file.hpp)
+stores completed comparisons on Linux. Declare it after the tuning table
+so that the table survives publication. At worker setup, call
+`file.attach(table, cache_root, identity)` before the first `table.begin()`.
+The caller supplies a stable, nonempty identity covering device, driver,
+runtime, binary, numerical policy, layout, shape mapping and candidate order.
+Change the identity when any of those change. Keep secrets, inputs and
+user paths out of the identity. The file stores the identity verbatim.
+Use a private writable directory.
+
+The adapter checks file size, checksum, full identity, table dimensions
+and timing values before restoring any measurements. Only per-variant
+medians, sampling order and refresh age survive a restart. Candidates must
+still satisfy the current numerical and scratch requirements. Cache misses
+and I/O failures leave inference available. On orderly destruction, changed
+tables replace their files atomically. Concurrent writers may lose timing
+updates. An interrupted comparison never replaces a published result.
+No request performs file I/O for timing persistence.
+
 #### Optional FlashInfer BF16 SwiGLU
 
 The [CUDA backend](../src/plugins/devices/cuda/native/include/muxrt/bf16_swiglu.cuh)
@@ -1037,6 +1058,13 @@ before the turn, `run<channels>(input, output, rows, stream)` per layer and
 `finish()` after stream completion. Timings accumulate by power-of-two row
 range. For graph capture pass `false` as the final argument to `run` to
 freeze the current selection. A cold capture uses the native kernel.
+
+With `MUXRT_CACHE` set, the FlashInfer-enabled dense worker reuses
+activation timings under `$MUXRT_CACHE/kernel-timings` when the installed
+worker digest and GPU UUID are available. The key includes the CUDA device
+profile, channel count and occupancy threshold. The worker reports
+`load_report.swiglu_timings_restored` for the BF16 full-window path.
+A hit can still leave unseen row ranges to measure.
 
 #### Python stage implementations
 

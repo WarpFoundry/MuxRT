@@ -1,6 +1,9 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
 #include <cuda_runtime.h>
 #include <optional>
 #include <stdexcept>
@@ -22,6 +25,13 @@ class KernelTuning {
     static constexpr unsigned sites=Sites, samples=3*Variants;
 public:
     using Options=std::array<KernelOption,Variants>;
+    // Stable bucket-major order. Never serialize CUDA handles, partial
+    // comparisons, numerical qualification, addresses or workspace grants.
+    struct Timing {
+        std::array<float,Variants> ms;
+        uint32_t reuse, reverse;
+    };
+    static constexpr unsigned bucket_count=Buckets, site_count=Sites, variant_count=Variants;
 private:
     struct Candidates {
         std::array<unsigned,Variants> ids{};
@@ -73,6 +83,7 @@ private:
     // at each site ages, so a trimmed final layer cannot drive refresh.
     static constexpr unsigned refresh_after=64;
     unsigned reused[sites]={};
+    bool started=false;
 
     static void checked(cudaError_t rc) {
         if (rc!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
@@ -83,7 +94,47 @@ public:
     KernelTuning(const KernelTuning&)=delete;
     KernelTuning& operator=(const KernelTuning&)=delete;
 
+    std::vector<Timing> snapshot() const {
+        std::vector<Timing> rows;
+        rows.reserve(size_t(Buckets)*Sites);
+        bool measured=false;
+        for (const auto& bucket:choices) for (const auto& choice:bucket) {
+            rows.push_back({choice.ms,choice.reuse,choice.reverse});
+            for (float ms:choice.ms) measured|=ms>=0;
+        }
+        if (!measured) rows.clear();
+        return rows;
+    }
+
+    // Restore only at worker initialization. Validate every row before
+    // changing any choice, including absent variants and refresh state.
+    bool restore(const std::vector<Timing>& rows) {
+        if (started || rows.size()!=size_t(Buckets)*Sites) return false;
+        bool measured=false;
+        for (const auto& row:rows) {
+            if (row.reuse>refresh_after || row.reverse>1) return false;
+            unsigned present=0;
+            for (float ms:row.ms) {
+                if (ms==-1.f) continue;
+                if (!std::isfinite(ms) || ms<0) return false;
+                ++present;
+            }
+            if (present==1 || (!present && (row.reuse || row.reverse))) return false;
+            measured|=present>0;
+        }
+        if (!measured) return false;
+        size_t index=0;
+        for (auto& bucket:choices) for (auto& choice:bucket) {
+            const auto& row=rows[index++];
+            choice.ms=row.ms;
+            choice.reuse=row.reuse;
+            choice.reverse=row.reverse;
+        }
+        return true;
+    }
+
     void begin() {
+        started=true;
         for (auto& n:counts) n=0;
         for (auto& b:reused) b=Buckets;
     }

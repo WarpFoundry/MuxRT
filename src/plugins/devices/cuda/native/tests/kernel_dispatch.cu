@@ -1,6 +1,9 @@
 // Real stream events, synthetic relative costs. No model or BLAS dependency.
 #include <muxrt/kernel_pair_tuning.cuh>
+#include <muxrt/kernel_timing_file.hpp>
 #include <cassert>
+#include <fstream>
+#include <limits>
 #include <cstdio>
 
 static void check(cudaError_t status) {
@@ -106,6 +109,81 @@ int main() {
     assert(sparse.select(0,1,options,128)==2);
     assert(sparse.select(0,1,options,64)==1);
     assert(sparse.select(0,0,options,128)==0);
+
+    // Only completed comparisons survive a worker restart. A new grant
+    // and new eligibility flags must still constrain the restored winner.
+    using Table=decltype(sparse);
+    auto rows=sparse.snapshot();
+    assert(rows.size()==2 && rows[1].reverse==1);
+    Table restored;
+    auto bad=rows;
+    bad[0]=rows[1];
+    bad[1].ms[0]=std::numeric_limits<float>::quiet_NaN();
+    assert(!restored.restore(bad) && restored.snapshot().empty());
+    bad[1]=rows[1];
+    bad[1].reuse=65;
+    assert(!restored.restore(bad));
+    bad[1].reuse=64;
+    assert(restored.restore(bad));
+    restored.begin();
+    assert(!restored.restore(rows));
+    assert(restored.try_run(0,1,options,128,[&](unsigned v){
+        assert(v==2); // refresh starts in the opposite order
+        launch(v);
+    },stream));
+    check(cudaStreamSynchronize(stream));
+    restored.finish_incremental();
+    assert(restored.snapshot()[1].reuse==64);
+
+    char root[]="/tmp/muxrt-timing-XXXXXX";
+    assert(mkdtemp(root));
+    {
+        Table t;
+        KernelTimingFile<Table> cache;
+        cache.attach(t,root,"device-a/v1");
+        assert(!cache.restored() && t.restore(rows));
+    }
+    auto path=std::filesystem::directory_iterator(std::filesystem::path(root)/"kernel-timings")->path();
+    {
+        Table t;
+        KernelTimingFile<Table> cache;
+        cache.attach(t,root,"device-a/v1");
+        assert(cache.restored());
+        assert(t.select(0,1,options,128)==2 && t.select(0,1,options,64)==1);
+        options[2].eligible=false;
+        assert(t.select(0,1,options,128)==1);
+        options[2].eligible=true;
+        t.begin();
+        assert(t.try_run(0,1,options,128,[&](unsigned v){ assert(v==2); launch(v); },stream));
+        check(cudaStreamSynchronize(stream));
+        t.finish();
+    }
+    {
+        Table t;
+        KernelTimingFile<Table> cache;
+        cache.attach(t,root,"device-b/v1");
+        assert(!cache.restored() && t.snapshot().empty());
+    }
+    {
+        Table t;
+        KernelTimingFile<Table> cache;
+        cache.attach(t,root,"device-a/v1");
+        assert(cache.restored() && t.snapshot()[1].reuse==1);
+    }
+    for (bool truncate:{false,true}) {
+        if (truncate) std::filesystem::resize_file(path,7);
+        else {
+            std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);
+            int c=f.get();
+            f.seekp(0);
+            f.put(char(c^1));
+        }
+        Table t;
+        KernelTimingFile<Table> cache;
+        cache.attach(t,root,"device-a/v1");
+        assert(!cache.restored() && t.snapshot().empty());
+    }
+    std::filesystem::remove_all(root);
 
     // Query the cached order during capture without recording timing events.
     cudaGraph_t graph;

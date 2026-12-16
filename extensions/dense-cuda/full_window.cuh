@@ -276,6 +276,22 @@ class Plan {
     muxrt::cuda::nvfp4::Gemm fp4;
 #endif
 public:
+#ifdef MUXRT_FLASHINFER_ACTIVATION
+    bool restore_activation(const Json& plan,const muxrt_cuda_device_v1& hardware) {
+        // Use only the installed binary's content digest. Never put paths,
+        // prompt data or checkpoint contents into a timing file.
+        const char* root=std::getenv("MUXRT_CACHE");
+        const char* gpu=std::getenv("CUDA_VISIBLE_DEVICES");
+        if (!root || !*root || !gpu || std::strncmp(gpu,"GPU-",4)!=0 ||
+            !plan.contains("release") || !plan.at("release").contains("worker")) return false;
+        const auto digest=plan.at("release").at("worker").value("sha256","");
+        if (digest.size()!=64 || digest.find_first_not_of("0123456789abcdef")!=std::string::npos)
+            return false;
+        return activation.attach_cache(root,Json::array({
+            digest,gpu,muxrt::cuda::device_report<Json>(hardware)
+        }).dump());
+    }
+#endif
     void begin_prefill() {
         activation.begin();
         if (restored) panels.begin();

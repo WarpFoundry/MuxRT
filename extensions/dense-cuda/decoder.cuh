@@ -96,6 +96,7 @@ class Decoder : public llm::Generation {
     const unsigned batch;
 #ifdef MUXRT_DENSE_CUBLAS
     window::Plan full;
+    bool activation_restored=false;
 #endif
     static_assert(sizeof(Weight) == 2 && sizeof(Choice) == 8 && sizeof(int) == 4 &&
                   sizeof(muxrt::cuda::Position) == 8, "update Shape::workspace_bytes");
@@ -169,7 +170,12 @@ public:
         if constexpr (std::is_same_v<Weights,Checkpoint>) {
             if (s.projection_bytes) full.upload_projections(cp,layers,pool);
         }
-        if (s.full_window()) full.prepare(s,layers,pool,hardware);
+        if (s.full_window()) {
+            full.prepare(s,layers,pool,hardware);
+#ifdef MUXRT_FLASHINFER_ACTIVATION
+            if (!s.fp4) activation_restored=full.restore_activation(plan,hardware);
+#endif
+        }
         if (s.pair_layers || s.tile_bytes())
             require(hardware.major==12 && hardware.minor==0,"decode cache requires SM120");
 #ifdef MUXRT_DENSE_FP4_TILES
@@ -274,6 +280,9 @@ public:
             info["kv_dtype"]="BF16";
             info["mixed_chunk"]=s.mixed_chunk();
             info["projection_plan"]="full-window";
+#ifdef MUXRT_FLASHINFER_ACTIVATION
+            if (!s.fp4) info["swiglu_timings_restored"]=activation_restored;
+#endif
             if (s.projection_bytes) {
                 info["bf16_projection_bytes"]=s.projection_bytes;
                 info["bf16_projection_scratch"]=s.projection_scratch();

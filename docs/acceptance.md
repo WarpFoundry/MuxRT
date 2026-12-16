@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## CUDA 算子计时跨实例复用
+
+[计时缓存](model-packages.md#reusing-cuda-kernel-timings-after-worker-restart)在实例加载和退出时读写。[调度测试](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)覆盖完整表恢复、部分采样隔离、刷新年龄、候选禁用、额度缩小、身份变化、非有限值、校验失败及截断文件。以 `python -m tests.plugins.native_paged_attention` 运行。
+
+在 RTX 5060 Ti 上用启用 FlashInfer 和 CUTLASS 的插件，复用下文 SmolLM2-1.7B-Instruct BF16 服务负载。设置空的独立 `MUXRT_CACHE`，连续启动两个新服务进程，使用 [CUPTI](../replays/benchmarks/native_stock/kernel_trace.cpp) 记录实际发射。第一次加载回执为未恢复，记录 3 次 FlashInfer 激活试跑。第二次恢复成功，记录 0 次 FlashInfer 激活发射，使用已有的原生实现选择。将测试缓存从 929 字节截断到 32 字节，第三次加载拒绝恢复并在退出后重新生成 929 字节的文件。每次的 192 个生成 token 都与 `16fd41ea` 的输出一致。该检查验证重启后省去计时试跑，未验证相对其他引擎的吞吐提升。
+
 ## CUDA 实例复用设备描述
 
 运行 `python -m tests.plugins.native_paged_attention`，检查[分页注意力](../tests/fixtures/native_pages/attention.cu)使用实例设备描述和独立探测时的分组、展开系数与最小行数一致，并验证 SwiGLU 两种构建的输出和图回放。[BF16 显存池测试](../replays/benchmarks/native_stock/bf16_pool.cu)分别启用和关闭 CUTLASS，设备描述中的 L2 与 CUDA 属性一致，128 和 1024 行在受限和完整额度下均与 cuBLAS 一致。

@@ -134,10 +134,11 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64
     if engine == "muxrt":
         if (run["sessions"], run["context"]) != (4, 1024):
             raise ValueError("invalid native capacity")
-        if any(key in run for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation")):
+        if any(key in run for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation", "paged_logits_dtype")):
             if (mode != "bf16" or run["bf16_reduction"] is not None or
                     run.get("paged_kv_dtype") != "BF16" or run.get("paged_kv_bytes") != kv_bytes or
-                    run.get("paged_accumulation") != "FP32"):
+                    run.get("paged_accumulation") != "FP32" or
+                    ("paged_logits_dtype" in run and run["paged_logits_dtype"] not in ("FP32", "BF16"))):
                 raise ValueError("invalid native paged BF16 configuration")
         elif mode == "bf16" and run["bf16_reduction"] != "full":
             raise ValueError("expected full BF16 reduction")
@@ -161,6 +162,12 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64
             raise ValueError("vLLM runtime mismatch")
         if mode == "bf16" and cfg["reduction"]["bf16_reduced"] is not False:
             raise ValueError("unexpected vLLM reduction")
+
+
+def matched_head(run):
+    # Older paged deployments did not report output precision. Keep the
+    # timing history readable without granting an unverified comparison.
+    return "paged_kv_dtype" not in run or run.get("paged_logits_dtype") == "BF16"
 
 
 def verify_panel_output(engine, output):
@@ -373,6 +380,9 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if len(stock) >= 2:
                 print("leave-one-burst-out gain ranges %",
                       [(round(a, 2), round(b, 2)) for a, b in leave_one_out(stock, native)])
+            if not matched_head(configs["muxrt"]):
+                print(tag, "missing or mismatched paged BF16 logits")
+                passed = False
             passed &= meets_engine_target(base, actual, peaks)
     if check_order:
         verify_order(windows)

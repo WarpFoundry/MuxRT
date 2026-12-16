@@ -15,8 +15,9 @@ class AutomaticReduction(unittest.TestCase):
             root = Path(tmp)
             package = root/"package"
             package.mkdir()
-            (package/"plugin.json").write_text(json.dumps(dict(kv_dtype="BF16")))
-            options = dict(paged_accumulation="FP32", paged_kv_dtype="BF16", paged_kv_bytes=128)
+            (package/"plugin.json").write_text(json.dumps(dict(kv_dtype="BF16", paged_logits_dtype="BF16")))
+            options = dict(paged_accumulation="FP32", paged_kv_dtype="BF16", paged_kv_bytes=128,
+                           paged_logits_dtype="BF16")
             manifest = dict(targets=dict(cuda=dict(worker_options=options)))
             (package/"muxrt_model.json").write_text(json.dumps(manifest))
             result = reduction_receipt(root, dict(options=options))
@@ -24,6 +25,10 @@ class AutomaticReduction(unittest.TestCase):
                 self.assertEqual(result[key], value)
                 with self.assertRaises(ValueError):
                     reduction_receipt(root, dict(options=dict(options, **{key: None})))
+
+            (package/"plugin.json").write_text(json.dumps(dict(paged_logits_dtype="FP32")))
+            with self.assertRaisesRegex(ValueError, "logits precision"):
+                reduction_receipt(root, dict(options=options))
 
     def test_package_and_plan_must_agree(self):
         with TemporaryDirectory() as tmp:

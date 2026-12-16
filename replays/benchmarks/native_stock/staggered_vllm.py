@@ -37,7 +37,7 @@ async def run(model, cap, quality, *, holdout=False, validation=False, quality_s
     if serial and (cap or quality or holdout or dispatch):
         raise ValueError("serial timing requires the unmodified length panel")
     if four:
-        if not quality or cap or peers or dispatch:
+        if not quality or cap or peers or (dispatch and (first_token or isolated)):
             raise ValueError("four-way replay needs default quality mode")
         if validation or holdout:
             raise ValueError("four-way replay uses a seed only")
@@ -117,6 +117,10 @@ async def run(model, cap, quality, *, holdout=False, validation=False, quality_s
                 origin = perf_counter_ns()
                 group = await asyncio.gather(*(generate(4*i+j+1, *item, origin)
                                                for j, item in enumerate(case)))
+                if dispatch:
+                    steps, = await engine.collective_rpc("take_dispatches")
+                    if i >= 0:
+                        result["steps"].append(steps)
                 if i >= 0:
                     result["trials"].append(dict(wall_us=(perf_counter_ns()-origin)//1000, rows=group))
             return result

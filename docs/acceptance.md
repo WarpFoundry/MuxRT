@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Package-defined BF16 gate cache depths
+
+The [three-layout replay](../replays/evidence/agent-mix/layout-contention/workload/shared/README.md)
+used an opt-in 16-layer gate cache alongside the 0.6B row cache.
+Relative to the previous weighted assignment, 4B client duration fell
+3.41–3.54%. Combined throughput improved 0.11–1.76% across pilot and
+final runs. The first-output change reversed sign. Default offers remain
+unchanged and the two-phase performance goal remains open.
+
 ## Weighted BF16 calibration
 
 The [mixed workload replay](../replays/evidence/agent-mix/layout-contention/workload/README.md)

@@ -83,27 +83,36 @@ def verify(binary, large, small, root):
     path.write_text(json.dumps(dict(models=rows)))
     reference = {}
     result = dict(samples=samples, runs=[])
-    with pressure() as free:
-        result["free_mib"] = free
-        for tuned in (False, True, True, False):
-            os.environ["MUXRT_CACHE"] = str(root/("cache" if tuned else "empty"))
+    partial = samples[large.name][1]["layout"] == "gate-cache-16"
+    # The tighter budget reproduces the previous two competing allocations.
+    # Execute every snapshot with identical physical pressure.
+    variants = [(False, False), (True, False)]
+    if partial:
+        variants.append((True, True))
+    for tuned, shared in variants + variants[::-1]:
+        os.environ["MUXRT_CACHE"] = str(root/("cache" if tuned else "empty"))
+        with pressure(12000 if partial and not shared else 12500) as grant:
             cat = json.loads(subprocess.check_output([binary, "resolve", path]))
-            selected = {}
-            for p in cat["plans"]:
-                opts = p["options"]
-                model = p["model"]
-                layout = opts.get("muxrt_resident_layout")
-                selected[model] = layout
-                target = next(s for s in samples[model] if s["layout"] == layout)
-                if opts["muxrt_resolution"].get("layout_timing") != (target if tuned else None):
-                    raise ValueError("unexpected calibration record")
-            expected = ([None, "row-cache-28"] if tuned else ["gate-cache-18", None])
-            if [selected[large.name], selected[small.name]] != expected:
-                raise ValueError(f"expected contention and selection change, got {selected}")
-            snapshot = root/"resolved.json"
-            snapshot.write_text(json.dumps(cat))
+        selected = {}
+        for p in cat["plans"]:
+            opts = p["options"]
+            model = p["model"]
+            layout = opts.get("muxrt_resident_layout")
+            selected[model] = layout
+            target = next(s for s in samples[model] if s["layout"] == layout)
+            if opts["muxrt_resolution"].get("layout_timing") != (target if tuned else None):
+                raise ValueError("unexpected calibration record")
+        expected = ([None, "row-cache-28"] if tuned else ["gate-cache-18", None])
+        if shared:
+            expected = ["gate-cache-16", "row-cache-28"]
+        if [selected[large.name], selected[small.name]] != expected:
+            raise ValueError(f"unexpected layouts under {grant} MiB: {selected}")
+        snapshot = root/"resolved.json"
+        snapshot.write_text(json.dumps(cat))
+        with pressure() as free:
             times = replay(binary, snapshot, (large.name, small.name), reference)
-            result["runs"].append(dict(tuned=tuned, selected=selected, times_us=times))
+        result["runs"].append(dict(tuned=tuned, selected=selected, times_us=times,
+                                   resolve_free_mib=grant, run_free_mib=free))
     result["outputs"] = {f"{m}/{i}": sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
                          for (m, i), v in reference.items()}
     return result

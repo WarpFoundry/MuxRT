@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 
 from native_auto_layout import run
 
@@ -17,7 +18,7 @@ def check(status):
 
 
 @contextmanager
-def pressure():
+def pressure(target=12500):
     cuda = c.CDLL("libcudart.so.13")
     free, total, ptr = c.c_size_t(), c.c_size_t(), c.c_void_p()
 
@@ -25,7 +26,18 @@ def pressure():
         check(cuda.cudaMemGetInfo(c.byref(free), c.byref(total)))
         return free.value // 2**20
 
-    alloc = available() - 12500
+    # A service can exit before its CUDA worker has released the device.
+    deadline = monotonic() + 10
+    previous = available()
+    while True:
+        sleep(0.3)
+        idle = available()
+        if idle >= 14500 and idle == previous:
+            break
+        if monotonic() >= deadline:
+            raise RuntimeError(f"expected stable idle device memory, got {idle} MiB")
+        previous = idle
+    alloc = idle - target
     if not 0 < alloc < 4500:
         raise RuntimeError("expected an idle 16 GiB card")
     check(cuda.cudaMalloc(c.byref(ptr), c.c_size_t(alloc * 2**20)))
@@ -54,7 +66,9 @@ def verify(binary, large, small, root):
     if min(savings) <= 0:
         raise RuntimeError("both first upgrades must improve calibration to exercise contention")
 
-    with pressure() as free:
+    # Keep the original one-upgrade test when a cheaper tier becomes available.
+    partial = samples["bf"][1]["layout"] == "gate-cache-16"
+    with pressure(12000 if partial else 12500) as free:
         result = dict(samples=samples, free_mib=free, runs=[])
         a, b = large.name, small.name
         reference = None
@@ -62,7 +76,10 @@ def verify(binary, large, small, root):
             os.environ["MUXRT_CACHE"] = str(root/("cache" if calibrated else "empty"))
             path.write_text(json.dumps(dict(models=rows[::-1] if reverse else rows)))
             large_wins = calibrated and savings[0] > savings[1]
-            expected = ({a: ("gate-cache-18", 9864, 16), b: (None, 1871, 16)} if large_wins
+            large_layout = ("gate-cache-18", 9864, 16)
+            if partial and samples["bf"][2]["total_us"] >= samples["bf"][1]["total_us"]:
+                large_layout = ("gate-cache-16", 9720, 16)
+            expected = ({a: large_layout, b: (None, 1871, 16)} if large_wins
                         else {a: (None, 8568, 16), b: ("row-cache-28", 2507, 16)})
             tokens = run(binary, path, expected, [a, b, a, b])
             snapshot = json.loads(path.with_suffix(".resolved.json").read_text())

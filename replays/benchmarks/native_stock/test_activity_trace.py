@@ -1,5 +1,6 @@
 import unittest
 
+from burst_activity import attribute, intervals
 from check_activity_trace import boundaries, split, union, window
 
 
@@ -26,3 +27,23 @@ class ActivityTest(unittest.TestCase):
         rows[0]["ns"] = [1, 2, 3]
         with self.assertRaises(ValueError):
             boundaries(trial, case)
+
+    def test_isolated_burst_windows(self):
+        panel = [[([1], 64)]*2]
+        # The first row delivers twice before the second starts.
+        rows = [dict(tokens=[1]*64, ns=list(range(start, start+64))) for start in (1, 3)]
+        run = dict(trials=[rows], single=[[dict(tokens=[1], ns=[5])]*2],
+                   starts=dict(single=[200], trials=[100]))
+        spans = intervals(run, panel)
+        self.assertEqual(spans, [(103, 166, "decode", 124), (200, 205, "first", 1)])
+        data = [(201, 206, 1, 1, "restore"), (100, 105, 1, 1, "gemm"),
+                (105, 108, 8, 1, "@copy"), (101, 103, 1, 1, "excluded")]
+        totals = attribute(spans, data)
+        self.assertEqual(totals["first"][1], {"restore": 4})
+        self.assertEqual(totals["decode"][1], {"gemm": 2})
+        self.assertEqual(totals["decode"][0]["memory"], 3)
+        with self.assertRaises(ValueError):
+            attribute(spans, data[1:])
+        run["starts"]["single"] = [105]
+        with self.assertRaises(ValueError):
+            intervals(run, panel)

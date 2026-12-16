@@ -162,6 +162,7 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
                   engine="muxrt" if binary else "vllm", trials=[])
     if isolate_first:
         report["single"] = []
+        report["starts"] = dict(single=[], trials=[])
     with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report, budget=budget) as proc:
         key = 0
         for i, case in enumerate([panel[0]] + panel, -1):
@@ -170,10 +171,13 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
                 if isolate_first:
                     jobs.insert(i % 2, ("single", [(ids, 1) for ids, _ in case]))
                 for field, requests in jobs:
-                    rows = streamed(proc, model, requests, key)
+                    clock = {}
+                    rows = streamed(proc, model, requests, key, clock=clock)
                     key += len(requests)
                     if i >= 0:
                         report[field].append(rows)
+                        if isolate_first:
+                            report["starts"][field].append(clock["start"])
                 continue
             trial = {}
             for n in ((1, 64) if i % 2 == 0 else (64, 1)):

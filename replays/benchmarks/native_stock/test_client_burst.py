@@ -39,7 +39,8 @@ class ClientBurstTest(unittest.TestCase):
         import client_burst
         calls = []
 
-        def capture(proc, model, case, key):
+        def capture(proc, model, case, key, *, clock):
+            clock["start"] = 100 + key
             calls.append((key, case))
             return [dict(tokens=[1]*n, ns=list(range(1, n+1))) for _, n in case]
 
@@ -52,6 +53,7 @@ class ClientBurstTest(unittest.TestCase):
         for (_, case), count in zip(calls, [64, 1, 1, 64, 64, 1], strict=True):
             self.assertEqual(case, [([1, 2], count)]*4)
         self.assertEqual(len(report["single"]), 2)
+        self.assertEqual(report["starts"], dict(single=[108, 120], trials=[112, 116]))
         self.assertEqual(len(report["trials"]), 2)
         measure_stream(self.panel*2, report["trials"], single=report["single"])
 

@@ -1,0 +1,9 @@
+{"version": "1.0.0", "runtime": {"head_equal": false, "torch": "2.14.0+cu130", "dtype": "torch.bfloat16", "head_dtype": "torch.bfloat16", "kv_dtype": "torch.bfloat16", "block_size": 16, "attention": "FlashInferAttnBackend", "bf16_reduced": false, "temperature": 0, "ignore_eos": true, "capacity": 4096, "sequences": 4, "max_len": 1024, "world_size": 1, "prefix": false, "quantization": null, "speculative": false, "skip_tokenizer": true, "stream_interval": 1}}
+{"id":"0","delta":{"index":0,"token_id":0}}
+{"id":"1","delta":{"index":0,"token_id":0}}
+{"id":"2","delta":{"index":0,"token_id":0}}
+{"id":"3","delta":{"index":0,"token_id":0}}
+{"id":"0","ok":{"token_ids":[0,0]}}
+{"id":"1","ok":{"token_ids":[0,0]}}
+{"id":"2","ok":{"token_ids":[0,0]}}
+{"id":"3","ok":{"token_ids":[0,0]}}

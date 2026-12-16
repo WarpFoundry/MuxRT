@@ -35,7 +35,7 @@ The goal requires both orders to improve input throughput by 10%, decode by
 * `sglang` contains rejected SGLang 1.0.0 runs against that same worker.
   Every streamed output token in both orders was ID zero. A separate
   four-prompt probe with CUDA graphs disabled and the Triton MoE runner
-  also returned only zeros. The cause is unresolved. Do not use this
+  also returned only zeros. See the tied head audit below. Do not use this
   reference to qualify speed or accuracy.
 * `packed` contains the worker at `d5a7e690` with independent BF16 prompt
   packing. All 32 streamed token sequences matched the previous worker
@@ -303,3 +303,45 @@ start with tied maxima for both session capacities. The reference picks
 and 109 over 740 on a 15-token prompt. These are reference scores.
 The audit does not establish that native scores were tied or that later
 scores match. Both reference checks remain active in the audit.
+
+### Tied head audit and explicit BF16 baseline
+
+This checkpoint ties the vocabulary projection to the input embedding and
+omits the duplicate tensor. The [untimed probe](bf16-logits/explicit/omitted-head.jsonl)
+found unequal resident tensors in SGLang 1.0.0 and eight zero output IDs.
+The installed Qwen3 MoE loader constructed a separate projection. To control
+for loading, serialize the embedding bytes again under `lm_head.weight`.
+Use that same file for **both** engines. The SGLang adapter verifies equality
+on device before timing. No runner or tokenizer patch is required.
+
+From the repository root with the benchmark dependencies installed, use
+a fresh destination for EXPLICIT. The last two commands deliberately exit
+nonzero for the archived worker preceding compact grouping.
+
+```sh
+bench=replays/benchmarks/native_stock
+archive=replays/evidence/agent-mix/bf16-matrix/routed/bf16-logits
+export PYTHONPATH="$PWD/$bench:$PWD:${PYTHONPATH:-}"
+python "$bench/materialize_tied_head.py" "$MODEL" "$EXPLICIT"
+python "$archive/verify.py" "$EXPLICIT" --explicit sglang
+python "$archive/verify.py" "$EXPLICIT" --explicit vllm
+```
+
+Use `replay.sh BINARY EXPLICIT NEW_DIRECTORY SEED sglang` or
+`vllm-explicit` for fresh measurements with the same installed options.
+Both references and MuxRT consumed SHA-256
+`7e1644080a64ed2c6f13fc1cfd426f2a4698ab2d053538924c62ed012f1f0f33`.
+The table gives forward / reverse gains in percent on four simultaneous
+requests. Scores count correct tasks out of 32.
+
+| Reference | Seed | Prefill | Decode | MuxRT / reference |
+|---|---|---|---|---|
+| SGLang 1.0.0 | 20261217 | 13.60 / 19.94 | 45.78 / 47.38 | 14 / 13 |
+| SGLang 1.0.0 | 20261231 | 50.73 / 4.80 | 47.24 / 46.95 | 16 / 16 |
+| vLLM 0.35.0 Triton | 20261217 | rejected | rejected | isolated and streamed first tokens disagree |
+| vLLM 0.35.0 Triton | 20261231 | 66.85 / 54.86 | 16.26 / 17.68 | 16 / 16 |
+
+No valid order lost a reference answer. Three SGLang prefill intervals
+include zero and one point estimate misses +10%. The rejected vLLM run
+remains in the archive. The earlier implicit-head vLLM results apply
+only to their original file.

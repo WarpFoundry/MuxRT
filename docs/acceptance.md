@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## BF16 post-attention reduction replay
+
+The [layer replay](../replays/evidence/agent-mix/bf16-matrix/answer-context/reductions/README.md)
+localized the first observed discrepancy on Qwen3-4B lookup/20 to the
+first post-attention normalization. The striped candidate retained all
+vLLM successes across two panels but lost a previous native success.
+The default worker remains unchanged.
+
 ## Qwen3-4B BF16 exact-answer regression
 
 The [four-request comparison](../replays/evidence/agent-mix/bf16-matrix/answer-context/README.md)

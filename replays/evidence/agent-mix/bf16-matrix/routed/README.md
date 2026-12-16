@@ -77,3 +77,29 @@ python replays/benchmarks/native_stock/check_client_burst.py \
   --check-order --engine-target --isolate-first --width 4 --budget-mib 6144 \
   --seed 20261217 --sequence-profile extensions/dense-cuda/qk-moe/plugin.json
 ```
+
+## Interleaved expert projections
+
+`interleaved/abba` contains the old and new workers under the same harness,
+in old/new and new/old order. The old worker is the packed build above.
+The new worker at `f67df10c` interleaves output tiles across routes for up
+to eight tokens and 64 routes. For one slot the down projection applies
+the routing weight after rounding the projection to BF16. This keeps the
+same scratch allocation. The direct and tile paths remain available.
+
+| Order | Input tokens/s, old → new | Decode tokens/s, old → new | End-to-end tokens/s, old → new |
+|---|---:|---:|---:|
+| Old first | 11645.42 → 11568.02 | 751.75 → 812.92 | 728.40 → 785.29 |
+| New first | 11547.84 → 11516.92 | 756.70 → 809.45 | 733.01 → 782.20 |
+
+Both orders had identical output IDs for all 2048 streamed tokens and
+2884 MiB sampled peak. Decode improved 8.14% and 6.97% against the previous
+MuxRT build. Input throughput decreased 0.66% and 0.27%. The comparison
+does not establish a gain against an external service.
+
+`interleaved/rejected` retains the complete external comparison with the new
+worker. In the forward order vLLM emitted 16 for the first isolated copy/0
+request and 785 for the same request in the stream. In reverse order vLLM
+emitted 16 in the stream. The native worker emitted 785 throughout. Running
+the archive check with this directory must reject the forward pair. No
+retries or score adjustments were made. The strict native score remains 13/32.

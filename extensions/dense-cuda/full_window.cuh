@@ -549,19 +549,13 @@ public:
             append_mha64<<<dim3(n,32),32>>>(out,norm,positions,rotary,pages,keys,values);
             check(cudaGetLastError());
             if (!next && !need_logits) return;
-            auto attend=[&](unsigned start,unsigned count) {
-                check(muxrt::cuda::bf16_mha64(positions+start,pages,norm+start*qd,
-                    keys,values,context+start*qd,count,32,nullptr,attention_sms));
-            };
             if (decode) {
                 check(muxrt::cuda::bf16_mha64<true>(positions,pages,norm,keys,values,context,n,32));
             } else {
-                auto pair=[&](unsigned offset,unsigned count,unsigned split) {
-                    if (split) attend(offset,split);
-                    attend(offset+split,count-split);
-                };
-                if (ends) shared_spans(n,ends,pair);
-                else pair(0,n,boundary);
+                const unsigned pair[]={boundary,n};
+                const unsigned width=ends ? (ends[2]==n ? 3 : 4) : (boundary ? 2 : 1);
+                check(muxrt::cuda::bf16_mha64_batch(positions,pages,norm,keys,values,
+                    context,n,32,ends ? ends : (boundary ? pair : pair+1),width,nullptr,attention_sms));
             }
         } else if (decode) {
             rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,

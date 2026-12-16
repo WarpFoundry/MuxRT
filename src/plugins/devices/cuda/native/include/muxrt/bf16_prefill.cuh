@@ -37,12 +37,16 @@ __device__ inline R read(const B* src) {
     return b;
 }
 
+// Each entry gives the exclusive row and grid-y ends of one sequence.
+// Passed by value so graph replay needs no additional device allocation.
+struct MhaRanges { uint2 ends[4]; };
+
 // Each warp covers 16 consecutive queries from the same sequence.
 // Warps share a KV page across adjacent heads or consecutive query tiles.
-template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst,bool Independent=false,class T=float,unsigned Tiles=1>
+template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst,bool Independent=false,class T=float,unsigned Tiles=1,bool Packed=false>
 __global__ void forward(const Position* pos, const uint32_t* ids,
                         const T* query, const B* keys, const B* values,
-                        T* output, unsigned count, unsigned heads) {
+                        T* output, unsigned count, unsigned heads, MhaRanges ranges={}) {
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
     // Adjacent blocks cover all head groups of the longest causal
     // rows first when the grid extends beyond the first wave of SMs.
@@ -53,8 +57,22 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
     static_assert(Tiles==1 || (Group==1 && !Independent && LongestFirst));
     const unsigned h=group*Group+threadIdx.x/32%Group;
     // In decode each row has its own page table and causal prefix.
-    const unsigned block=Independent ? blockIdx.y :
+    unsigned block=Independent ? blockIdx.y :
         (LongestFirst ? gridDim.y-1-blockIdx.y : blockIdx.x)*16*Tiles;
+    if constexpr (Packed) {
+        static_assert(LongestFirst && !Independent);
+        unsigned first=0;
+        #pragma unroll
+        for (unsigned i=0;i<4;++i) {
+            const auto end=ranges.ends[i];
+            if (blockIdx.y<end.y) {
+                block=first+(end.y-1-blockIdx.y)*16*Tiles;
+                count=end.x;
+                break;
+            }
+            first=end.x;
+        }
+    }
     const unsigned offset_rows=threadIdx.x/32/Group*16;
     const unsigned row=block+offset_rows;
     const size_t stride=size_t(groups)*Group*D;
@@ -208,6 +226,38 @@ inline cudaError_t bf16_mha64(const Position* pos, const uint32_t* ids,
     };
     if constexpr (Independent) launch(std::integral_constant<unsigned,1>{});
     else switch (mha64_tiles(n,heads,sms)) {
+        case 4: launch(std::integral_constant<unsigned,4>{}); break;
+        case 2: launch(std::integral_constant<unsigned,2>{}); break;
+        default: launch(std::integral_constant<unsigned,1>{});
+    }
+    return cudaGetLastError();
+}
+// Contiguous queries in up to four independent causal ranges. Each
+// range begins at its own absolute position, possibly mid-page.
+inline cudaError_t bf16_mha64_batch(const Position* pos,const uint32_t* ids,
+        const __nv_bfloat16* q,const __nv_bfloat16* k,const __nv_bfloat16* v,
+        __nv_bfloat16* out,unsigned n,unsigned heads,const unsigned* ends,
+        unsigned width,cudaStream_t stream=nullptr,unsigned sms=0) {
+    if (!pos || !ids || !q || !k || !v || !out || !n || !heads || !ends ||
+        !width || width>4 || ends[width-1]!=n || n>65535u*16)
+        return cudaErrorInvalidValue;
+    if (width==1) return bf16_mha64(pos,ids,q,k,v,out,n,heads,stream,sms);
+    const unsigned tiles=mha64_tiles(n,heads,sms);
+    bf16_detail::MhaRanges ranges{};
+    unsigned first=0,blocks=0;
+    for (unsigned i=0;i<width;++i) {
+        if (ends[i]<=first || ends[i]>n) return cudaErrorInvalidValue;
+        blocks+=1+(ends[i]-first-1)/(16*tiles);
+        ranges.ends[i]={ends[i],blocks};
+        first=ends[i];
+    }
+    if (blocks>65535) return cudaErrorInvalidValue;
+    auto launch=[&](auto size) {
+        constexpr unsigned t=decltype(size)::value;
+        bf16_detail::forward<64,1,false,true,true,false,__nv_bfloat16,t,true>
+            <<<dim3(heads,blocks),32*t,0,stream>>>(pos,ids,q,k,v,out,n,heads,ranges);
+    };
+    switch (tiles) {
         case 4: launch(std::integral_constant<unsigned,4>{}); break;
         case 2: launch(std::integral_constant<unsigned,2>{}); break;
         default: launch(std::integral_constant<unsigned,1>{});

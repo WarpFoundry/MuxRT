@@ -701,6 +701,13 @@ The plain profile can also use BF16 KV pages with cuBLAS full reduction
 for tied BF16 models with hidden width 2048, feed-forward width 8192
 and 32 independent 64-channel heads. It shares the row projection path
 with the small Qwen3 profile. Each decode row has its own page table.
+For two to four contiguous prefill ranges, the CUDA device plugin launches
+one MHA64 grid per layer. It chooses the warp count from total rows, heads
+and device SM count. Every range rounds up separately to whole blocks,
+so even a short final tile reads just its own page table. The caller
+passes exclusive row ends on the host. No new device scratch is required.
+Set `MUXRT_BENCH_MHA=1` when running the MHA64 test to time the separate
+and combined launches with CUDA events after the equivalence checks.
 On SM120 the planner may reserve an additional 2328 MiB for 24 layers
 of projections. Each 256-weight tile stores the minimum BF16 magnitude
 bits and 11-bit deltas when they fit. Wider ranges retain three pairs

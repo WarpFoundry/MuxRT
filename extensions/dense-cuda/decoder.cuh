@@ -447,7 +447,7 @@ public:
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double budget) override {
         require(!rows.empty() && rows.size()<=s.sessions,"invalid session width");
         // Recheck total work even when called without the host scheduler.
-        // Attention still sees at most two causal regions per launch.
+        // Each attention implementation partitions the causal regions independently.
         bool shared=rows.size()>Shape::span_width && s.shared_opening() &&
             std::all_of(rows.begin(),rows.end(),[this](const auto& r) {
                 return r.cache.pending>=2 && r.cache.pending<=s.opening_limit &&

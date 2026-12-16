@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 #include <numeric>
 #include <random>
 #include <stdexcept>
@@ -94,6 +95,65 @@ int main() {
     }
     check(cudaFree(shared));
     check(cudaFree(reference));
+    // Pack unequal prefixes starting mid-page into adjacent rows.
+    auto packed=buffer<Position>(n);
+    auto inputs=buffer<B>(n*h), baseline=buffer<B>(n*h), batch=buffer<B>(n*h);
+    int sms=0;
+    check(cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0));
+    for (unsigned width:{2u,3u,4u}) for (unsigned cap:{17u,65u,129u,249u}) {
+        unsigned cuts[4]={},total=0;
+        for (unsigned i=0;i<width;++i) {
+            unsigned begin=i*span+7, len=cap-i*5;
+            std::copy_n(pos+begin,len,packed+total);
+            std::copy_n(query+begin*h,len*h,inputs+total*h);
+            cuts[i]=(total+=len);
+        }
+        auto run=[&](bool grouped,unsigned sm) {
+            if (grouped) return check(muxrt::cuda::bf16_mha64_batch(packed,pages,inputs,
+                keys,values,batch,total,heads,cuts,width,nullptr,sm));
+            for (unsigned i=0,base=0;i<width;base=cuts[i++])
+                check(muxrt::cuda::bf16_mha64(packed+base,pages,inputs+base*h,keys,values,
+                    baseline+base*h,cuts[i]-base,heads,nullptr,sm));
+        };
+        run(false,0);
+        for (unsigned sm:{0u,unsigned(sms),total/16*heads/8,1u}) {
+            check(cudaMemset(batch,0xff,n*h*sizeof(B)));
+            run(true,sm);
+            check(cudaDeviceSynchronize());
+            if (std::memcmp(batch,baseline,total*h*sizeof(B)))
+                throw std::runtime_error("packed attention changed output");
+            for (unsigned i=total*h;i<n*h;++i)
+                if (!std::isnan(float(batch[i])))
+                    throw std::runtime_error("packed attention wrote past the batch");
+        }
+        if (std::getenv("MUXRT_BENCH_MHA")) {
+            cudaEvent_t a,b;
+            check(cudaEventCreate(&a));
+            check(cudaEventCreate(&b));
+            float us[2]={};
+            for (bool grouped:{false,true,true,false}) {
+                for(int i=0;i<10;++i) run(grouped,sms);
+                check(cudaEventRecord(a));
+                for(int i=0;i<100;++i) run(grouped,sms);
+                check(cudaEventRecord(b));
+                check(cudaEventSynchronize(b));
+                float ms=0;
+                check(cudaEventElapsedTime(&ms,a,b));
+                us[grouped]+=ms*5;
+            }
+            printf("%u x %u separate %.3f us packed %.3f us\n",width,cap,us[0],us[1]);
+            check(cudaEventDestroy(a));
+            check(cudaEventDestroy(b));
+        }
+        cuts[0]=cuts[1];
+        if (muxrt::cuda::bf16_mha64_batch(packed,pages,inputs,keys,values,batch,total,
+                heads,cuts,width)!=cudaErrorInvalidValue)
+            throw std::runtime_error("accepted empty sequence");
+    }
+    check(cudaFree(packed));
+    check(cudaFree(inputs));
+    check(cudaFree(baseline));
+    check(cudaFree(batch));
     double worst=0;
     for (unsigned i=0;i<4;++i) {
         const unsigned start=i*span, end=start+lengths[i]-1;

@@ -1,4 +1,4 @@
-"""Final-only vLLM adapter for the shared client, outside the product."""
+"""Token and final-only vLLM adapter for the shared client, outside the product."""
 import asyncio
 import json
 import os
@@ -22,17 +22,26 @@ async def serve(model, out):
         kv_cache_memory_bytes=kv, enable_prefix_caching=False, skip_tokenizer_init=True,
         **engine_options(16, policy)))
 
-    def params(n):
+    def params(n, stream=False):
         return vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True,
-                                   detokenize=False, output_kind=RequestOutputKind.FINAL_ONLY)
+                                   detokenize=False, output_kind=RequestOutputKind.DELTA if stream else RequestOutputKind.FINAL_ONLY)
 
     async def generate(job):
         request = job["input"]
         prompt = {"prompt_token_ids": request["input_ids"]}
-        async for packet in engine.generate(prompt, params(request["max_new_tokens"]), job["id"]):
-            print(json.dumps(dict(id=job["id"], ok=dict(token_ids=packet.outputs[0].token_ids))),
-                  file=out, flush=True)
-
+        stream = request.get("stream", False)
+        tokens = []
+        sampling = params(request["max_new_tokens"], stream)
+        async for packet in engine.generate(prompt, sampling, job["id"]):
+            chunk = packet.outputs[0].token_ids
+            if stream and len(chunk) != 1:
+                raise ValueError("expected one token per vLLM update")
+            tokens.extend(chunk)
+            if packet.finished:
+                reply = dict(id=job["id"], ok=dict(token_ids=tokens))
+            else:
+                reply = dict(id=job["id"], delta=dict(index=len(tokens)-1, token_id=tokens[-1]))
+            print(json.dumps(reply, separators=(",", ":")), file=out, flush=True)
     try:
         settings = runtime_settings(SimpleNamespace(llm_engine=engine), params(64))
         settings["reduction"], = await engine.collective_rpc("reduction_profile")

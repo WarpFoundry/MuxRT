@@ -1,4 +1,4 @@
-"""Audit matched final-only services without using either engine's internal clocks."""
+"""Audit matched services without using either engine's internal clocks."""
 from argparse import ArgumentParser
 import gzip
 import json
@@ -38,6 +38,30 @@ def measure(panel, trials):
     return rates, costs, output, changes
 
 
+def measure_stream(panel, trials):
+    costs, output = [], []
+    early = 0
+    for case, rows in zip(panel, trials, strict=True):
+        if len(case) != 4 or any(count != 64 for _, count in case):
+            raise ValueError("unexpected workload")
+        for (_, n), row in zip(case, rows, strict=True):
+            times = row["ns"]
+            if (len(times) != n or len(row["tokens"]) != n or times[0] <= 0
+                    or any(a >= b for a, b in zip(times, times[1:]))):
+                raise ValueError("invalid delivery stream")
+            output.append(row["tokens"])
+        ready = max(row["ns"][0] for row in rows)
+        end = max(row["ns"][-1] for row in rows)
+        if min(row["ns"][-1] for row in rows) <= ready:
+            raise ValueError("no common decode window")
+        overlap = sum(t <= ready for row in rows for t in row["ns"][1:])
+        early += overlap
+        costs.append((ready, end-ready, end, len(case)*63-overlap))
+    counts = (sum(len(ids) for case in panel for ids, _ in case), sum(c[3] for c in costs), len(output)*64)
+    rates = [n*1e9/sum(c[i] for c in costs) for i, n in enumerate(counts)]
+    return rates, costs, output, early
+
+
 def intervals(stock, native):
     # Use the same sampled bursts for both engines. This quantifies variation
     # across prompts in this run only, not drift between hardware runs.
@@ -46,7 +70,11 @@ def intervals(stock, native):
     samples = []
     for _ in range(4000):
         a, b = zip(*random.choices(pairs, k=len(pairs)))
-        samples.append([100*(sum(x)/sum(y)-1) for x, y in zip(zip(*a), zip(*b))])
+        ratios = [sum(x)/sum(y) for x, y in zip(zip(*a), zip(*b))]
+        if len(ratios) == 4:
+            # Only tokens delivered after every row has started count as decode.
+            ratios[1] /= ratios.pop()
+        samples.append([100*(r-1) for r in ratios])
     return [(sorted(s)[100], sorted(s)[3899]) for s in zip(*samples)]
 
 
@@ -71,7 +99,7 @@ def verify(run, expected, engine, mode):
             raise ValueError("unexpected vLLM reduction")
 
 
-def compare(root, model, mode, seed):
+def compare(root, model, mode, seed, stream=False):
     config = json.loads((model / "config.json").read_text())
     quant = config.get("quantization_config")
     if mode == "bf16":
@@ -94,12 +122,18 @@ def compare(root, model, mode, seed):
             verify(run, expected, engine, mode)
             if configs.setdefault(engine, run) != run:
                 raise ValueError("configuration changed between orders")
-            rates, costs, output, changes = measure(panel, trials)
+            metric = measure_stream if stream else measure
+            rates, costs, output, changes = metric(panel, trials)
+            if stream:
+                arrivals = sorted(row["ns"][0] for group in trials for row in group)
+                p95 = arrivals[(95*len(arrivals)-1)//100]
+                print(tag, engine, "TTFT mean/p95 ms",
+                      round(sum(arrivals)/len(arrivals)/1e6, 2), round(p95/1e6, 2))
             grades, _ = score(tokenizer, *tasks, zip(output[::2], output[1::2], strict=True))
             correct = {tasks[j][i]["id"] for j, col in enumerate(grades) for i, ok in enumerate(col) if ok}
             results.append((rates, costs, correct))
             print(tag, engine, [round(v, 2) for v in rates], list(map(sum, grades)),
-                  "first token changes", changes)
+                  "early decode tokens" if stream else "first token changes", changes)
         (base, stock, required), (actual, native, correct) = results
         gains = [100*(v/b-1) for v, b in zip(actual, base)]
         bounds = intervals(stock, native)
@@ -115,6 +149,7 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("model", type=Path)
     parser.add_argument("mode", choices=["bf16", "nvfp4"])
+    parser.add_argument("--stream", action="store_true")
     parser.add_argument("--seed", type=int, default=408024)
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream) else 1)

@@ -1,5 +1,21 @@
 # 需求、实现与提交对照
 
+## Incremental generation delivery
+
+The [packaged mixed-output check](../tests/plugins/native_stream.py)
+compares interleaved final-only and incremental generation, including
+single-token termination. Dispatcher tests cover cancellation and
+terminal precedence. The HTTP boundary test sends 70,000-byte updates
+before an input boundary and after input resumes.
+
+The [streaming client replay](../replays/evidence/agent-mix/four/client/stream/README.md)
+measured every token on the same client clock. At four concurrent
+Qwen3-4B requests, direct prefill and decode throughput exceeded vLLM
+in both orders within each precision. MuxRT retained all reference
+successes on 64 prompts. BF16 mean time to first token regressed in
+both orders. These runs do not prove performance on other GPUs or
+accuracy parity between the NVFP4 and BF16 checkpoints.
+
 ## Matched client timing
 
 A [shared final-output client](../replays/evidence/agent-mix/four/client/README.md)
@@ -7,7 +23,7 @@ timed Qwen3-4B in both service orders on one RTX 5060 Ti. The four-way
 MuxRT service delivered 3.89–3.93% more output tokens/s than vLLM in
 BF16 and 5.11–5.48% more in NVFP4. Both one-token input rates and
 incremental generation estimates improved. The estimates use separate
-one-token and 64-token runs. Direct streaming timings remain unverified.
+one-token and 64-token runs. Direct streaming measurements are recorded separately above.
 Within each precision all vLLM successes on these 64 tasks were retained.
 The native BF16 and NVFP4 checkpoints scored 56 and 31 respectively.
 

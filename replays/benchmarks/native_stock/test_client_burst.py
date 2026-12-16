@@ -1,6 +1,6 @@
 import unittest
 
-from check_client_burst import intervals, measure, verify
+from check_client_burst import intervals, measure, measure_stream, verify
 
 
 class ClientBurstTest(unittest.TestCase):
@@ -46,3 +46,35 @@ class ClientBurstTest(unittest.TestCase):
                            ("quantization", "compressed-tensors"), ("reduction", {"bf16_reduced": True})):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify(dict(run, runtime=dict(cfg, **{key: value})), {}, "vllm", "bf16")
+
+    def test_stream_accounts_for_early_decode(self):
+        rows = [dict(ns=list(range(start, start+640, 10)), tokens=[1]*64)
+                for start in (1, 3, 5, 12)]
+        rates, costs, answers, overlap = measure_stream(self.panel, [rows])
+        self.assertEqual((len(answers), overlap), (4, 1))
+        self.assertEqual(costs, [(12, 630, 642, 251)])
+        self.assertEqual(rates, [8e9/12, 251e9/630, 256e9/642])
+        self.assertEqual(intervals(costs, costs), [(0, 0)]*3)
+        rows[1]["ns"][1] = 3
+        with self.assertRaisesRegex(ValueError, "delivery stream"):
+            measure_stream(self.panel, [rows])
+
+    def test_stream_checks_ids_and_terminal_prefix(self):
+        from io import BytesIO
+        from pathlib import Path
+        from types import SimpleNamespace
+        from client_burst import streamed
+        case = [([7], 2), ([8], 1)]
+        frames = (b'{"id":"0","delta":{"index":0,"token_id":4}}\n'
+                  b'{"id":"1","ok":{"token_ids":[6]}}\n'
+                  b'{"id":"0","ok":{"token_ids":[4,5]}}\n')
+
+        def replay(data):
+            proc = SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(data))
+            return streamed(proc, Path("sample"), case, 0)
+
+        self.assertEqual([r["tokens"] for r in replay(frames)], [[4, 5], [6]])
+        for bad in (frames.replace(b'[4,5]', b'[7,5]'), frames.replace(b'"index":0', b'"index":2'),
+                    frames.replace(b'"1"', b'"3"')):
+            with self.assertRaises(ValueError):
+                replay(bad)

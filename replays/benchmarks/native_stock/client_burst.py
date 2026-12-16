@@ -1,4 +1,4 @@
-"""Time final-only bursts through one JSON-lines client for both services."""
+"""Time streamed or final-only bursts through one JSON-lines client for both services."""
 import argparse
 from contextlib import contextmanager
 from hashlib import sha256
@@ -58,13 +58,56 @@ def burst(proc, model, case, count, start_id):
     return dict(ns=elapsed, tokens=tokens)
 
 
-def run(model, binary, seed):
+def streamed(proc, model, case, start_id):
+    batch = [dict(id=str(start_id+j), model=model.name, task="generate",
+                  input=dict(input_ids=ids, max_new_tokens=count, stream=True))
+             for j, (ids, count) in enumerate(case)]
+    packet = json.dumps(batch, separators=(",", ":")).encode() + b"\n"
+    rows = {job["id"]: dict(tokens=[], ns=[]) for job in batch}
+    pending = set(rows)
+    start = perf_counter_ns()
+    proc.stdin.write(packet)
+    proc.stdin.flush()
+    while pending:
+        line = proc.stdout.readline()
+        arrival = perf_counter_ns() - start
+        frame = json.loads(line)
+        key = frame["id"]
+        if key not in pending or "error" in frame:
+            raise ValueError(f"invalid service response: {frame}")
+        row = rows[key]
+        tokens = row["tokens"]
+        if "delta" in frame:
+            delta = frame["delta"]
+            if delta["index"] != len(tokens) or "ok" in frame:
+                raise ValueError("out-of-order update")
+            tokens.append(delta["token_id"])
+        else:
+            full = frame["ok"]["token_ids"]
+            if len(full) != len(tokens)+1 or full[:-1] != tokens:
+                raise ValueError("terminal output differs from stream")
+            tokens.append(full[-1])
+            pending.remove(key)
+        row["ns"].append(arrival)
+    for job in batch:
+        if len(rows[job["id"]]["tokens"]) != job["input"]["max_new_tokens"]:
+            raise ValueError("truncated token stream")
+    return list(rows.values())
+
+
+def run(model, binary, seed, stream=False):
     panel = four_panel(model, seed)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(panel),
                   engine="muxrt" if binary else "vllm", trials=[])
     with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report) as proc:
         key = 0
         for i, case in enumerate([panel[0]] + panel, -1):
+            if stream:
+                rows = streamed(proc, model, case, key)
+                key += len(case)
+                if i >= 0:
+                    report["trials"].append(rows)
+                continue
             trial = {}
             for n in ((1, 64) if i % 2 == 0 else (64, 1)):
                 trial[str(n)] = burst(proc, model, case, n, key)
@@ -79,6 +122,7 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--binary", type=Path, help="installed MuxRT, omit for vLLM")
+    parser.add_argument("--stream", action="store_true")
     parser.add_argument("--seed", type=int, default=408024)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed)) + "\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream)) + "\n")

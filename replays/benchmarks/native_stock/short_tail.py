@@ -29,8 +29,17 @@ def run(binary, model, cases, budget):
     return report
 
 
-def check(directory):
-    reports = [json.loads(gzip.decompress((directory / f"{i}.json.gz").read_bytes())) for i in range(4)]
+def check(directory, reverse=None):
+    def load(folder):
+        return [json.loads(gzip.decompress((folder / f"{i}.json.gz").read_bytes())) for i in range(4)]
+
+    reports = load(directory)
+    if reverse is not None:
+        reports.extend(load(reverse))
+    # Preserve chronological order and compare each run against its
+    # expected worker across both ABBA and BAAB, including the crossover.
+    order = (0, 1, 1, 0, 1, 0, 0, 1)[:len(reports)]
+    pairs = [[i for i, build in enumerate(order) if build == variant] for variant in (0, 1)]
     for key in ("schedule", "files", "sessions", "context", "profile", "layout", "bf16_reduction",
                 "native_limit_mib", "plugin", "gpu", "version"):
         if any(r[key] != reports[0][key] for r in reports):
@@ -43,8 +52,8 @@ def check(directory):
         mem = report["gpu_memory"]
         if not mem["active_samples"] or not 0 < mem["peak_bytes"] <= report["native_limit_mib"] * 2**20:
             raise ValueError("missing or excessive device memory")
-    for i in (0, 1):
-        if reports[i]["worker"] != reports[3-i]["worker"]:
+    for report, build in zip(reports, order, strict=True):
+        if report["worker"] != reports[build]["worker"]:
             raise ValueError("worker changed between repeats")
     trials = [r["trials"] for r in reports]
     expected = [n for n in LENGTHS for _ in range(3)] * 4
@@ -57,11 +66,12 @@ def check(directory):
     for partial in (True, False):
         times = [sum(t for n, _, t in rows if (n > 256 and (n - 1) % 64 < 32) == partial)
                  for rows in trials]
+        old, new = [sum(times[i] for i in pair) for pair in pairs]
         print("partial" if partial else "control", "time reduction %",
-              round(100 * (1 - (times[1] + times[2]) / (times[0] + times[3])), 2))
+              round(100 * (1 - new / old), 2))
     for length in LENGTHS:
         old, new = [mean(t for i in pair for n, _, t in trials[i] if n == length) / 1e6
-                    for pair in [(0, 3), (1, 2)]]
+                    for pair in pairs]
         print(length, round(old, 3), round(new, 3), round(100 * (1 - new / old), 2))
 
 

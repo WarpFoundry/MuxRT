@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 短序列投影的线程束选择
+
+[两种启动顺序的实测](../replays/evidence/agent-mix/bf16-matrix/alternate/warp-coverage/README.md)覆盖 257–512 行中末组只占前半部分的方形与收缩投影。共享 CUDA 计划在原有候选数量内比较两种线程束分工，保留 cuBLAS 回退。21,627 次矩阵比较逐位一致。单路首个 token 的受影响长度合计耗时在 Qwen3 和 SmolLM2 上分别降低 0.87% 和 1.09%，部分长度仍有回退。本项未验证持续解码、任务准确率或对外部引擎的增益。
+
 ## 校准期间的独立输出验收
 
 主机校准器支持在每个候选完成测速后执行带 `expected_output` 的 [checks](first-chat.md#optional-layout-calibration)。[单卡 BF16 回放](../replays/evidence/agent-mix/bf16-matrix/alternate/calibration-checks/README.md)中，四路与单路验收均未计入单路测速。前四个 token 通过全部五个候选，第五个 token 与 SGLang 不一致时中止发布，原布局记录哈希保持不变。此检查为可选项，只覆盖提供的输入与预期输出，未解决模型准确率差异。

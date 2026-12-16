@@ -12,7 +12,9 @@ from staggered_panel import four_panel, extended_panel, reduction_receipt, ident
 
 def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False, quality_seed=None,
         extended=False, four=False, first_token=False, isolated=False,
-        solo=False, serial=False, peers=False):
+        solo=False, serial=False, peers=False, arrival_widths=None):
+    if arrival_widths is not None and (not four or first_token or isolated or serial or solo or peers):
+        raise ValueError("arrival replay requires four-request bursts")
     if first_token and isolated:
         raise ValueError("choose one isolated control")
     if (first_token or isolated) and not four:
@@ -34,11 +36,14 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
     if four:
-        if not quality or mixed or chunk or slice_ms:
+        if not quality or slice_ms or ((mixed or chunk) and arrival_widths is None):
             raise ValueError("four-way replay needs unsliced quality mode")
         if validation or holdout:
             raise ValueError("four-way replay uses a seed only")
         panel = four_panel(model, quality_seed)
+        if arrival_widths is not None and (len(arrival_widths) != len(panel) or
+                any(type(n) is not int or not 1 <= n <= 4 for n in arrival_widths)):
+            raise ValueError("invalid first wave sizes")
         if first_token or isolated:
             panel = [[(ids, 1 if first_token else count)] for group in panel for ids, count in group]
             serial = True
@@ -71,6 +76,8 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                 del result["prompts"]
             result.update(identity(model), chunk=chunk, mixed=mixed, schedule=schedule_digest(panel),
                           version=subprocess.check_output([binary, "--version"], text=True).strip())
+        if arrival_widths is not None:
+            result.update(arrival_widths=arrival_widths, arrival_gap_ms=10)
         with subprocess.Popen([binary, "run", path], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as proc:
             def send(key, ids, length):
@@ -99,6 +106,8 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                 if four and not serial:
                     origin = perf_counter_ns()
                     for j, item in enumerate(case):
+                        if i >= 0 and arrival_widths is not None and j == arrival_widths[i]:
+                            sleep(result["arrival_gap_ms"]/1000)
                         send(4*i+j+1, *item)
                     group = sorted([read() for _ in case], key=lambda r: r["id"])
                     if i >= 0:

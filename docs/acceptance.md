@@ -20,6 +20,9 @@ in four new vLLM runs but lost two reference successes.
 [Fixed and traced dispatches](../replays/evidence/agent-mix/four/stream/split/locked/README.md)
 matched the production success set with fixed vLLM groups. All nine
 correctness differences between traced and fixed vLLM occurred in split bursts.
+[Native arrival controls](../replays/evidence/agent-mix/four/stream/split/locked/native/README.md)
+retained all 16384 production tokens in each of three modes, including
+131 mixed prefill and decode dispatches.
 
 [Four-way 4B comparison and isolated controls](../replays/evidence/agent-mix/four/README.md)
 cover BF16 and NVFP4. BF16 retained all vLLM successes with higher

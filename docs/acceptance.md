@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Shared short BF16 prefill
+
+The [four-prompt comparison](../replays/evidence/agent-mix/bf16-kernels/short/shared/README.md)
+on RTX 5060 Ti closes the preceding short-panel prefill deficit in both
+orders. Qwen3-4B BF16 exceeded vLLM by 29.80–38.80% on prefill and
+2.98–3.10% on decode with all reference successes retained. The default
+package control shows a mean first-token latency tradeoff for equal
+lengths of 64–128 tokens. The two-prompt limit remains configurable.
+
 ## Optional short BF16 projection
 
 The [SM 12.0 short projection](../replays/evidence/agent-mix/bf16-kernels/short/README.md)

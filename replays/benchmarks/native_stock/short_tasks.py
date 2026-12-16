@@ -54,7 +54,10 @@ def audit(root, model, tasks, panel, expected):
                 correct.add(task["id"])
         scores.append(correct)
         throughput.append(rates)
-        print(i, name, [round(x, 2) for x in rates], "early", early, "score", len(correct))
+        first = [row["ns"][0]/1e6 for group in trials for row in group]
+        p95 = sorted(first)[(95*len(first)-1)//100]
+        print(i, name, [round(x, 2) for x in rates], "early", early, "score", len(correct),
+              "TTFT mean/p95 ms", round(sum(first)/len(first), 2), round(p95, 2))
     if configs["tile"]["worker"] == configs["stock"]["worker"]:
         raise ValueError("same worker")
     if any(configs["tile"][key] != configs["stock"][key] for key in ("version", "layout", "sessions", "context")):

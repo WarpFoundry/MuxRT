@@ -26,7 +26,7 @@ def variant(src, post, following, contract, *, packed=False):
         kernel = replace(group, "void grouped_rms(", "void grouped_post(")
         # The deployed Post specialization only accepts unpacked BF16.
         # The isolated NVFP4 probe also packs and can disable contraction.
-        kernel = replace(kernel, "if constexpr(Post || Hidden==1024) v[i]=bf(v[i]);", "v[i]=bf(v[i]);")
+        kernel = replace(kernel, "if constexpr(Post || Hidden!=2560) v[i]=bf(v[i]);", "v[i]=bf(v[i]);")
         kernel = replace(kernel, "if constexpr(Post) a[i]=", f"if constexpr({str(contract).lower()}) a[i]=")
         src = replace(src, f"post_rms{add}<<<n,256>>>", f"grouped_post{add}<<<n,512>>>")
         src = replace(src, "template<bool Round=false>", kernel+"template<bool Round=false>")

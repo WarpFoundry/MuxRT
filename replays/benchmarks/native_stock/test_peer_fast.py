@@ -12,6 +12,7 @@ class DualRoute(unittest.TestCase):
         for cached in (False, True):
             with self.subTest(cached=cached):
                 src = fast(self.source, cached)
+                self.assertIn("const bool dual=false;", src)
                 section = src.split("if (boundary && n==2 && !compact) {")[1].split("if (!compact && n==1")[0]
                 self.assertEqual(section.count("peer_vector<"), 2)
                 self.assertIn("peer_down<inner><<<rows,32>>>", section)
@@ -21,4 +22,4 @@ class DualRoute(unittest.TestCase):
                 self.assertIn("if (decode && n==2 && b.pair_gate)", src)
                 self.assertIn("fp4.product<true>(b.down.fp4,", src)
                 self.assertIn("if (fused) split(reinterpret_cast<unsigned char*>(attention)", src)
-                self.assertIn("project(b.down,middle,h,inner,probe)", src)
+                self.assertIn("project(b.down,middle,h,inner,probe,b.pair_down)", src)

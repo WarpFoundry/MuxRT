@@ -12,6 +12,10 @@ class Widths(unittest.TestCase):
     def test_packed(self):
         for following in (8, 16):
             src = packed(self.source, following)
+            self.assertEqual(src.count("if constexpr(Post || Hidden!=2560) v[i]=bf(v[i]);"), 1)
+            probe = src.split("void grouped_post(", 1)[1].split("template<", 1)[0]
+            self.assertIn("v[i]=bf(v[i]);", probe)
+            self.assertNotIn("if constexpr(Post ||", probe)
             self.assertIn("grouped_post<true,true><<<n,512>>>", src)
             self.assertIn("post_rms<true><<<n,256>>>", src)
             self.assertIn("grouped_rms<true,false,true><<<n,512>>>", src)

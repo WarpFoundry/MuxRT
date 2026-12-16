@@ -303,6 +303,23 @@ For example, this mix represents eight solo requests and two pairs.
 }
 ```
 
+To validate extra requests without adding their latency or frequency to
+the ranking, add an optional top-level `checks` array beside `batches`.
+Each entry is a nonempty array of jobs within the imported session limit.
+Supply an explicit `expected_output` for every check job. For example,
+a check for a deterministic package returning JSON null would use
+`"checks": [[{"task":"test","input":1,"expected_output":null}]]`.
+Use the task and output format of the actual package.
+
+Every calibration service, including a limited-opening trial, runs each
+check batch once after its last timed pass. Checks use the same worker
+without requesting traces. They do not select opening boundaries, add
+samples or change the reported batch width. Any failed check aborts
+publication of the entire layout timing report. Previous layout records
+remain usable. Checks do not roll back a worker's internal kernel caches
+or run again when a cached layout is loaded. Supply the checks on each
+new calibration. They test only the specified inputs and candidate runs.
+
 Each fitting regular layout runs in a fresh service, along with the
 highest fitting [intermediate layout](model-packages.md#optional-native-resident-layouts)
 when it exceeds the largest fitting regular tier or no regular upgrade fits.

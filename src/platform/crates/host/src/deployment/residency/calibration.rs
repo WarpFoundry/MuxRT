@@ -52,14 +52,22 @@ enum Workload {
     Mix {
         batches: Vec<Batch>,
         #[serde(default)]
+        checks: Vec<Vec<Job>>,
+        #[serde(default)]
         compare_profiles: bool,
         completion_slack_pct: Option<u32>,
     },
 }
 
+struct Schedule {
+    batches: Vec<Batch>,
+    checks: Vec<Vec<Job>>,
+    legacy: bool,
+}
+
 impl Workload {
-    fn batches(self, limit: usize, tasks: &[String]) -> Result<(Vec<Batch>, bool)> {
-        let (batches, legacy) = match self {
+    fn batches(self, limit: usize, tasks: &[String]) -> Result<Schedule> {
+        let (batches, checks, legacy) = match self {
             Self::Single(jobs) => (
                 vec![Batch {
                     balance_phases: false,
@@ -70,10 +78,12 @@ impl Workload {
                     count: std::num::NonZeroU64::MIN,
                     jobs,
                 }],
+                Vec::new(),
                 true,
             ),
             Self::Mix {
                 batches,
+                checks,
                 completion_slack_pct,
                 ..
             } => {
@@ -81,21 +91,29 @@ impl Workload {
                     completion_slack_pct.is_none() || !batches.iter().any(|b| b.balance_phases),
                     "completion_slack_pct and balance_phases use different ranking objectives"
                 );
-                (batches, false)
+                (batches, checks, false)
             }
         };
         ensure!(!batches.is_empty(), "empty calibration workload");
-        for batch in &batches {
+        for jobs in batches.iter().map(|b| &b.jobs).chain(&checks) {
             ensure!(
-                !batch.jobs.is_empty() && batch.jobs.len() <= limit,
+                !jobs.is_empty() && jobs.len() <= limit,
                 "provide one nonempty batch within max_sessions per workload entry"
             );
             ensure!(
-                batch.jobs.iter().all(|j| tasks.contains(&j.task)),
+                jobs.iter().all(|j| tasks.contains(&j.task)),
                 "unsupported calibration task"
             );
         }
-        Ok((batches, legacy))
+        ensure!(
+            checks.iter().flatten().all(|j| j.expected_output.is_some()),
+            "every calibration check requires expected_output"
+        );
+        Ok(Schedule {
+            batches,
+            checks,
+            legacy,
+        })
     }
 }
 
@@ -154,6 +172,58 @@ fn phase_medians(times: &[(u64, u64, u64)]) -> PhaseMedians {
     }
 }
 
+fn request_batch(
+    model: &str,
+    jobs: &[Job],
+    trace: bool,
+    base: &mut usize,
+    input: &mut impl Write,
+    replies: &mut impl Iterator<Item = std::io::Result<String>>,
+) -> Result<Vec<Value>> {
+    let batch: Vec<_> = jobs
+        .iter()
+        .enumerate()
+        .map(|(i, job)| {
+            json!({
+                "id": (*base + i).to_string(),
+                "model": model,
+                "task": job.task,
+                "trace": trace,
+                "input": job.input
+            })
+        })
+        .collect();
+    *base += jobs.len();
+    // Write one complete batch before waiting for any row.
+    let mut line = serde_json::to_vec(&batch)?;
+    line.push(b'\n');
+    input.write_all(&line)?;
+    let mut rows = Vec::<Value>::new();
+    while rows.len() < jobs.len() {
+        let line = replies.next().context("service closed")??;
+        let row: Value = serde_json::from_str(&line)?;
+        if row.get("delta").is_none() {
+            rows.push(row);
+        }
+    }
+    rows.sort_by_key(|r| r["id"].as_str().and_then(|s| s.parse::<usize>().ok()));
+    for (index, (request, row)) in batch.iter().zip(&rows).enumerate() {
+        ensure!(
+            row["id"] == request["id"] && row.get("ok").is_some(),
+            "calibration request failed: {}",
+            row["error"]
+        );
+        if let Some(expected) = &jobs[index].expected_output {
+            ensure!(
+                expected == &row["ok"],
+                "calibration output differs from expected_output for request {}",
+                request["id"]
+            );
+        }
+    }
+    Ok(rows)
+}
+
 fn measure_batch(
     model: &str,
     work: &Batch,
@@ -165,49 +235,8 @@ fn measure_batch(
     let jobs = &work.jobs;
     let mut times = Vec::new();
     for pass in 0..=5 {
-        let batch: Vec<_> = jobs
-            .iter()
-            .enumerate()
-            .map(|(i, job)| {
-                json!({
-                    "id": (*base + i).to_string(),
-                    "model": model,
-                    "task": job.task,
-                    "trace": true,
-                    "input": job.input
-                })
-            })
-            .collect();
-        *base += jobs.len();
-        // Write one complete batch before waiting for any row.
-        let mut line = serde_json::to_vec(&batch)?;
-        line.push(b'\n');
-        input.write_all(&line)?;
-        let mut rows = Vec::<Value>::new();
-        while rows.len() < jobs.len() {
-            let line = replies.next().context("service closed")??;
-            let row: Value = serde_json::from_str(&line)?;
-            if row.get("delta").is_none() {
-                rows.push(row);
-            }
-        }
-        rows.sort_by_key(|r| r["id"].as_str().and_then(|s| s.parse::<usize>().ok()));
-        let mut outputs = Vec::new();
-        for (index, (request, row)) in batch.iter().zip(&rows).enumerate() {
-            ensure!(
-                row["id"] == request["id"] && row.get("ok").is_some(),
-                "calibration request failed: {}",
-                row["error"]
-            );
-            if let Some(expected) = &jobs[index].expected_output {
-                ensure!(
-                    expected == &row["ok"],
-                    "calibration output differs from expected_output for request {}",
-                    request["id"]
-                );
-            }
-            outputs.push(row["ok"].clone());
-        }
+        let rows = request_batch(model, jobs, true, base, input, replies)?;
+        let outputs: Vec<_> = rows.iter().map(|row| row["ok"].clone()).collect();
         if let Some(expected) = reference.as_ref() {
             ensure!(
                 *expected == outputs,
@@ -241,7 +270,7 @@ fn measure_batch(
 fn measure(
     cat: &Catalog,
     root: &Path,
-    batches: &[Batch],
+    schedule: &Schedule,
     references: &mut [Option<Vec<Value>>],
 ) -> Result<Sample> {
     let plan = &cat.plans[0];
@@ -259,7 +288,7 @@ fn measure(
             BufReader::new(child.stdout.take().context("missing service output")?).lines();
         let mut timings = Vec::new();
         let mut base = 0;
-        for (work, reference) in batches.iter().zip(references) {
+        for (work, reference) in schedule.batches.iter().zip(references) {
             timings.push(measure_batch(
                 &plan.model,
                 work,
@@ -268,6 +297,19 @@ fn measure(
                 &mut input,
                 &mut replies,
             )?);
+        }
+        // Run after the last timed pass so extra shapes cannot warm
+        // this candidate or participate in the ranking and opening trials.
+        for (i, jobs) in schedule.checks.iter().enumerate() {
+            request_batch(
+                &plan.model,
+                jobs,
+                false,
+                &mut base,
+                &mut input,
+                &mut replies,
+            )
+            .with_context(|| format!("calibration check {} failed", i + 1))?;
         }
         Ok(timings)
     })();
@@ -375,8 +417,8 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         } => *completion_slack_pct,
         Workload::Single(_) => None,
     };
-    let (batches, legacy) =
-        workload.batches(plan.max_sessions.map_or(1, |n| n.get()), &plan.tasks)?;
+    let schedule = workload.batches(plan.max_sessions.map_or(1, |n| n.get()), &plan.tasks)?;
+    let batches = &schedule.batches;
     let (pool, mut choices) =
         super::offers(&cat, 0)?.context("no resident layout or opening choices")?;
     let available = super::limits(&cat)?
@@ -444,16 +486,22 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         if !samples.is_empty() {
             wait_capacity(&cat, pool, required)?;
         }
-        let mut sample = measure(&variant, root, &batches, &mut references)?;
+        let profile = if is_smaller { "smaller" } else { "primary" };
+        let id = layout.map_or("base", |l| l.id.as_str());
+        let mut sample = measure(&variant, root, &schedule, &mut references)
+            .with_context(|| format!("calibrating {profile} profile, layout {id}"))?;
         if compare {
             for (task, _, _) in groups.iter().flatten() {
                 variant.plans[0].open_batch_expand.remove(*task);
             }
             wait_capacity(&cat, pool, required)?;
-            let narrow = measure(&variant, root, &batches, &mut references)?;
+            let narrow =
+                measure(&variant, root, &schedule, &mut references).with_context(|| {
+                    format!("calibrating {profile} profile, layout {id} with limited opening")
+                })?;
             sample = compare_openings(sample, narrow, &groups)?;
         }
-        if legacy {
+        if schedule.legacy {
             sample.batches.clear();
         }
         if is_smaller && layout.is_some() {
@@ -520,8 +568,8 @@ mod tests {
                 .map_err(anyhow::Error::from)
                 .and_then(|w| w.batches(1, &["embed".into()]))
         };
-        assert!(parse(json!([job])).unwrap().1);
-        assert!(!parse(json!({"batches":[batch,batch]})).unwrap().1);
+        assert!(parse(json!([job])).unwrap().legacy);
+        assert!(!parse(json!({"batches":[batch,batch]})).unwrap().legacy);
         assert!(parse(json!({"batches":[]})).is_err());
         assert!(parse(json!({"batches":[batch],"completion_slack_pct":0})).is_ok());
         for pct in [json!(-1), json!(1.5), json!(true)] {
@@ -544,6 +592,59 @@ mod tests {
             json!({"count":1,"jobs":[job],"unknown":true}),
         ] {
             assert!(parse(json!({"batches":[batch,invalid]})).is_err());
+        }
+    }
+
+    #[test]
+    fn checks_require_explicit_outputs_and_valid_batches() {
+        let job = json!({"task":"test","input":0,"expected_output":null});
+        let parse = |checks| {
+            serde_json::from_value::<Workload>(json!({
+                "batches":[{"jobs":[job],"count":7}],"checks":checks
+            }))
+            .unwrap()
+            .batches(1, &["test".into()])
+        };
+        let schedule = parse(json!([[job], [job]])).unwrap();
+        assert_eq!(schedule.batches.len(), 1);
+        assert_eq!(schedule.checks.len(), 2);
+        for invalid in [
+            json!([[]]),
+            json!([[job, job]]),
+            json!([[job],[{"task":"test","input":0}]]),
+            json!([[{"task":"other","input":0,"expected_output":null}]]),
+        ] {
+            assert!(parse(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn checks_match_untraced_replies_by_id_and_keep_references_private() {
+        let jobs: Vec<Job> = serde_json::from_value(json!([
+            {"task":"test","input":1,"expected_output":"private"},
+            {"task":"test","input":2,"expected_output":null}
+        ]))
+        .unwrap();
+        for (last, valid) in [(Value::Null, true), (json!(0), false)] {
+            let mut replies = [
+                json!({"id":"9","delta":"part"}),
+                json!({"id":"10","ok":last}),
+                json!({"id":"9","ok":"private"}),
+            ]
+            .into_iter()
+            .map(|v| Ok(v.to_string()));
+            let mut input = Vec::new();
+            let mut base = 9;
+            let result = request_batch("m", &jobs, false, &mut base, &mut input, &mut replies);
+            assert_eq!(result.is_ok(), valid);
+            assert_eq!(base, 11);
+            let sent: Vec<Value> = serde_json::from_slice(&input).unwrap();
+            assert_eq!(sent.len(), 2);
+            for row in sent {
+                assert_eq!(row["trace"], false);
+                assert!(row.get("expected_output").is_none());
+                assert!(!row.to_string().contains("private"));
+            }
         }
     }
 

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 原生 BF16 活跃 KV 换出与恢复
+
+主机 `a48eb34a` 和执行器 `a1856552` 通过[两模型互换角色的三轮单卡回放](../replays/evidence/agent-mix/shared-placement/live-kv/README.md)。Qwen3-0.6B 和 SmolLM2-1.7B-Instruct 生成期间，64 MiB KV 换出耗时 2.646–2.991 ms，恢复后生成结果与独立固定池一致。允许卸载的前台模型首次派发为 3.870–7.104 ms，含冷加载的完整请求为 470.176–807.539 ms。永久固定额度会阻止恢复时，前台延至后台结束后加载。可选路径按实例整体等待，使用额外锁页主存。默认部署不变。
+
 ## 原生 CUDA 池的物理回收与恢复
 
 执行器 `fa772b74` 支持复用或释放模型显式交还的空闲块。调度器 `0a083089` 排除了恢复时受到保护的缓存。[单卡四组回放](../replays/evidence/agent-mix/shared-placement/sustained/fixed/loans/README.md#原生池物理回收)中，后台进程实测分别释放 64、32、64、96 MiB，活跃数据保留，继续执行后欠额清零。未测试有效 KV 页换出或原生 Dense 固定池切换。

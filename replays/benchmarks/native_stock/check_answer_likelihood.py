@@ -13,8 +13,10 @@ FOLDER = ROOT/"likelihood"
 WORKER = "3844168c2c98659be8cff0f2f837a4eb4293e82f5bc52189b5a379c06cbde920"
 
 
-def validate(mode, panel, native, stock, cap=0, *, worker=WORKER, replay=False):
+def validate(mode, panel, native, stock, cap=0, *, worker=WORKER, replay=False, profile=None):
     before = read(ROOT, mode+"-native")
+    if profile is not None:
+        before["plugin"], before["layout"] = profile
     control = read(ROOT, mode+"-vllm")
     for run in (native, stock):
         if (any(run[k] != before[k] for k in ("files", "gpu"))

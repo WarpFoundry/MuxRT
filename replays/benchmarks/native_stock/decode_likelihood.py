@@ -102,15 +102,29 @@ if __name__ == "__main__":
     mode.add_argument("--build", action="store_true")
     mode.add_argument("--native", type=Path)
     mode.add_argument("--vllm", choices=("full", "observe"))
+    parser.add_argument("--corpus", action="store_true", help="use fixed document continuations")
+    parser.add_argument("--free-mib", type=int, help="native SM120 memory pressure fixture")
     args = parser.parse_args()
+    if args.free_mib is not None and not args.native:
+        parser.error("--free-mib requires --native")
     if args.build:
         args.output.mkdir()
         build(args.output, args.path, transform=instrument)
     else:
-        panel = list(prompts(args.path))
+        if args.corpus:
+            from corpus_likelihood import passages
+            panel = list(passages(args.path))
+        else:
+            panel = list(prompts(args.path))
         if args.native:
             with TemporaryDirectory() as folder:
-                result = native(args.path, args.native, panel, Path(folder))
+                if args.free_mib is None:
+                    result = native(args.path, args.native, panel, Path(folder))
+                else:
+                    from native_layout_contention import pressure
+                    with pressure(args.free_mib) as free:
+                        result = native(args.path, args.native, panel, Path(folder))
+                    result["free_mib"] = free
         else:
             result = asyncio.run(external(args.path, panel, args.vllm == "full", 0, trace_runner=trace))
         result.update(identity(args.path), schedule=schedule_digest(panel))

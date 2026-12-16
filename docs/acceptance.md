@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Checkpoint quality on fixed document prefixes
+
+[Technical document replay](../replays/evidence/agent-mix/corpus-likelihood/README.md)
+scored 3072 target tokens across 24 passages. Qwen3-4B perplexity
+increased from 47.932 to 50.493 on MuxRT and 47.905 to 50.493 on vLLM
+when moving from BF16 to NVFP4. Both native BF16 cache layouts agreed
+on all recorded positions. This diagnostic leaves the asynchronous
+NVFP4 free-generation losses open.
+
 ## Four concurrent requests through the same streaming client
 
 The [current two-order comparison](../replays/evidence/agent-mix/four/refresh/shared-client/README.md)

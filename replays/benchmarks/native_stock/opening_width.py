@@ -55,6 +55,8 @@ def run(binary, model, seed):
                        check=True, stdout=subprocess.DEVNULL)
         catalog = json.loads(subprocess.check_output([binary, "resolve", target / "deploy.json"]))
         plan, = catalog["plans"]
+        # Compare fixed limits even when the package offers an adaptive width.
+        plan.pop("open_batch_expand", None)
         limits = plan["open_batch_limit"]
         if limits != {"generate": 2} or plan["step_batch"]["generate"] != 4:
             raise ValueError("expected independent opening and resume widths")

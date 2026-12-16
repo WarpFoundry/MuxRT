@@ -6436,3 +6436,49 @@ fn opening_width_is_bounded_by_the_declared_step_contract() {
         );
     }
 }
+
+#[test]
+fn opening_expansion_checks_the_entire_ordered_group() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 65);
+    p.open_batch.insert("test".into());
+    p.step_batch.insert("test".into(), 4);
+    p.max_sessions = std::num::NonZeroUsize::new(4);
+    p.open_batch_limit.insert("test".into(), 2);
+    p.open_batch_expand.insert(
+        "test".into(),
+        contracts::OpeningRange {
+            pointer: "/data/ids".into(),
+            min_items: 2,
+            max_items: 3,
+        },
+    );
+    for (lengths, expected) in [
+        ([2, 3, 2, 3], 4),
+        ([1, 3, 2, 3], 2),
+        ([2, 4, 2, 3], 2),
+        ([2, 3, 4, 2], 2),
+        ([2, 3, 2, 0], 2),
+    ] {
+        let mut d = Dispatcher::new(cat.clone(), Box::new(RoundRobin)).unwrap();
+        for (id, n) in ["a", "b", "c", "d"].into_iter().zip(lengths) {
+            let mut r = job(id, "large", 0);
+            if n > 0 {
+                r.input = json!({"data":{"ids":vec![1;n]}});
+            }
+            d.add(r).unwrap();
+        }
+        let first = step(&mut d, "a");
+        assert!(
+            matches!(d.coalesce(first), Action::Batch{resume:false,jobs,..} if jobs.len()==expected)
+        );
+    }
+    for (path, lo, hi) in [("missing-slash", 1, 2), ("/x", 3, 2)] {
+        let rule = cat.plans[0].open_batch_expand.get_mut("test").unwrap();
+        rule.pointer = path.into();
+        rule.min_items = lo;
+        rule.max_items = hi;
+        assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
+    }
+}

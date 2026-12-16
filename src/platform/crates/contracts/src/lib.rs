@@ -146,6 +146,23 @@ pub struct MemoryProfile {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpeningRange {
+    pub pointer: String,
+    pub min_items: usize,
+    pub max_items: usize,
+}
+
+impl OpeningRange {
+    pub fn matches(&self, input: &Value) -> bool {
+        input
+            .pointer(&self.pointer)
+            .and_then(Value::as_array)
+            .is_some_and(|items| (self.min_items..=self.max_items).contains(&items.len()))
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
     /// Optional host CPU placement for this plan's worker and its child threads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -213,6 +230,9 @@ pub struct Plan {
     /// A worker may run fewer independent inputs together than resumed rows.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub open_batch_limit: BTreeMap<String, usize>,
+    /// Allow the full step width when every opening row matches the declared range.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub open_batch_expand: BTreeMap<String, OpeningRange>,
     #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,

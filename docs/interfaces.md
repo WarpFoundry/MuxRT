@@ -22,6 +22,12 @@ Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/f
 
 这个计划允许每次新开两个请求，完成后即可交付更新，后续步骤仍能合并四个兼容会话。插件需支持批内任意通过 `open` 的同类请求，包括部分请求打开失败后剩下的单条请求。调度器还会检查会话数、内存和时限。后续步骤继续使用插件返回的 `batch_key` 与工作量。首步合批任务不能同时声明终结型 `batch`，对应计划不能使用分级执行或按批宽追加常驻显存。
 
+计划可额外声明 `open_batch_expand`。调度器按票号取候选组，仅当每个请求的 `input` 中指定的 JSON 指针都指向数组且长度落在闭区间内，才允许将首步宽度提高到 `step_batch`。字段缺失、类型不符或长度越界时，整组沿用 `open_batch_limit`，不会跳过队列中的长请求。这个条件只影响合批，不改变接入资格。启用时该任务的首步上限须至少为 2 且小于后续步骤上限。手工构造 Rust `Plan` 时可将新字段设为空映射。
+
+```json
+{"max_sessions":4,"step_batch":{"generate":4},"open_batch":["generate"],"open_batch_limit":{"generate":2},"open_batch_expand":{"generate":{"pointer":"/input_ids","min_items":2,"max_items":128}}}
+```
+
 ## 流式输出
 
 多步插件可以在已提交的步骤中用 `delta` 返回一条非空 JSON 更新。插件定义开启条件和数据结构。调度器按照请求 ID 转发更新，保留会话和回复通道。收到 `input_boundary` 时优先进入等待输入状态，收到 `output` 时优先完成请求。已取消和超时的请求丢弃迟到的更新，已经交付的内容无法撤回。

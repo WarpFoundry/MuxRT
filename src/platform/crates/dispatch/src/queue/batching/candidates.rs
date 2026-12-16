@@ -33,10 +33,18 @@ impl Dispatcher {
         } else {
             Turn::Open
         };
+        let expand = p
+            .open_batch_expand
+            .get(&first.job.task)
+            .filter(|range| !resume && range.matches(&first.job.input));
         let limit = if resume {
             p.step_batch_limit(&first.job.task)
         } else {
-            let declared = p.initial_batch_limit(&first.job.task);
+            let declared = if expand.is_some() {
+                p.step_batch_limit(&first.job.task)
+            } else {
+                p.initial_batch_limit(&first.job.task)
+            };
             if declared > 1 {
                 declared.min(self.free_session_slots(plan).saturating_add(1))
             } else {
@@ -62,7 +70,14 @@ impl Dispatcher {
                         && p.accepts(&e.job)
                 }
         });
-        let peers = turn.peers(limit, eligible);
+        let mut peers = turn.peers(limit, eligible);
+        // Preserve ticket order. A mismatched peer cannot be skipped to
+        // assemble a wider opening behind it.
+        if let Some(range) = expand {
+            if peers.iter().any(|e| !range.matches(&e.job.input)) {
+                peers.truncate(p.initial_batch_limit(&first.job.task) - 1);
+            }
+        }
         Some(Candidates { first, peers })
     }
 }

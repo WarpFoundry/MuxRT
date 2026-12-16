@@ -19,6 +19,15 @@ impl Plan {
                 "open_batch_limit requires an open_batch task and a width within its step_batch limit"
             );
         }
+        for (task, range) in &self.open_batch_expand {
+            ensure!(
+                self.open_batch_limit.get(task).is_some_and(|width|
+                    *width >= 2 && *width < self.step_batch_limit(task))
+                    && crate::valid_input_pointer(&range.pointer)
+                    && range.min_items <= range.max_items,
+                "open_batch_expand requires a smaller batched opening limit and a valid input range"
+            );
+        }
         self.validate_state_spec()?;
         self.placed_composition(catalog).map(drop)
     }

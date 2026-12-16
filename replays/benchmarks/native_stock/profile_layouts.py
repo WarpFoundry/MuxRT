@@ -41,7 +41,8 @@ def verify_selection(report, winner, layout, balance=False, slack=None, single_p
         batch, = sample["batches"]
         if (batch.get("balance_phases", False) != balance or batch.get("require_phase_gains")
                 or batch["count"] != 1 or batch["batch_width"] != 4 or sample["batch_width"] != 4
-                or batch.get("completion_target_us") or batch.get("first_output_target_us")
+                or any(batch.get(key) is not None for key in
+                       ("completion_target_us", "first_output_target_us", "continuation_target_us"))
                 or batch.get("opening_trial")):
             raise ValueError("unexpected calibration objective")
         first, tail = batch["first_output_us"], batch["remaining_us"]

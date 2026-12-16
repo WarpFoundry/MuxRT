@@ -68,6 +68,15 @@ class ClientBurstTest(unittest.TestCase):
                 verify_selection(invalid, near, "near", slack=1, single_profile=True)
         with self.assertRaisesRegex(ValueError, "objective"):
             verify_selection(tight, outside, "outside", slack=1, single_profile=True)
+        # Observing continuation costs is compatible with the panel.
+        # Ranking even a losing candidate with a deadline is not.
+        outside["batches"][0]["continuation_p95_us"] = 17
+        verify_selection(report, near, "near", slack=1)
+        for key in ("completion_target_us", "first_output_target_us", "continuation_target_us"):
+            outside["batches"][0][key] = 10
+            with self.assertRaisesRegex(ValueError, "objective"):
+                verify_selection(report, near, "near", slack=1)
+            del outside["batches"][0][key]
         outside["total_us"] = 1010
         with self.assertRaisesRegex(ValueError, "durations"):
             verify_selection(report, near, "near", slack=1)

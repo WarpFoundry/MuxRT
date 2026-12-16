@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## CUDA BF16 还原分块与四路回放
+
+[受限工作区及 SGLang 对照](../replays/evidence/agent-mix/bf16-matrix/alternate/wave-panels/README.md)在 RTX 5060 Ti 上验证按 SM 数对齐的较小分块。16384 × 2048 矩阵在 263 和 320 行时分别可用 12 和 9 MiB 工作区，首次验证仍需完整矩阵空间。启用及关闭 CUTLASS 的投影、内存池和重启测试通过。手动配置 1352 MiB 预填充缓存后，SmolLM2 两种顺序均通过四路 SGLang 点估计门槛。旧版相同配置也通过，新候选在实际请求上未胜出。默认描述文件重新校准选中 1056 MiB，单独记录，未据此判定默认策略达标。
+
 ## BF16 直接投影的尾块选择
 
 [双模型服务回放](../replays/evidence/agent-mix/bf16-matrix/alternate/direct-tiles/README.md)在共享 CUDA 后端按输出通道、归约宽度和剩余行数选择候选。矩阵测试的 21,627 次比较与 cuBLAS 逐位一致。对照旧版 MuxRT，六个受影响长度的单请求首 token 总耗时在 Qwen3-0.6B 和 SmolLM2-1.7B-Instruct 上分别下降 2.61% 和 1.54%。两者均为常驻权重，仅覆盖预填充，未验证四路解码或外部引擎门槛。

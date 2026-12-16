@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 原生工作进程首次合批
+
+主机与原生 SDK `a54887a0` 在支持新命令且无竞争截止时间时合并打开会话和首次执行。四路批次从五次往返减少至一次。[两个 BF16 模型的回放](../replays/evidence/agent-mix/shared-placement/initial-batch/README.md)中，首次执行步骤中位数缩短 30–290 μs，端到端延迟变化从下降 2.93% 到上升 5.20%。456 项 Rust 测试和原生批次、显存池、生成执行器测试通过。
+
 ## 八路满并发下的调度选择
 
 主机 `cb6eea30` 新增可选的 `interactive-resident` 策略。[BF16 双向三轮回放](../replays/evidence/agent-mix/shared-placement/full-kv/README.md)中，两个四槽实例均满载，每组等待行数从 43 降至 21，总耗时中位数下降 9.4%–10.2%。后到组的 token 间隔 P99 增加 11.8–28.4 ms，默认交互调度继续采用原有票序。455 项 Rust 工作区测试通过。

@@ -1,5 +1,6 @@
 """Exercise two calibrated BF16 packages under real SM120 memory pressure."""
 from argparse import ArgumentParser
+from contextlib import contextmanager
 import ctypes as c
 import json
 import os
@@ -13,6 +14,25 @@ from native_auto_layout import run
 def check(status):
     if status:
         raise RuntimeError(f"CUDA runtime error {status}")
+
+
+@contextmanager
+def pressure():
+    cuda = c.CDLL("libcudart.so.13")
+    free, total, ptr = c.c_size_t(), c.c_size_t(), c.c_void_p()
+
+    def available():
+        check(cuda.cudaMemGetInfo(c.byref(free), c.byref(total)))
+        return free.value // 2**20
+
+    alloc = available() - 12500
+    if not 0 < alloc < 4500:
+        raise RuntimeError("expected an idle 16 GiB card")
+    check(cuda.cudaMalloc(c.byref(ptr), c.c_size_t(alloc * 2**20)))
+    try:
+        yield available()
+    finally:
+        check(cuda.cudaFree(ptr))
 
 
 def verify(binary, large, small, root):
@@ -34,19 +54,8 @@ def verify(binary, large, small, root):
     if min(savings) <= 0:
         raise RuntimeError("both first upgrades must improve calibration to exercise contention")
 
-    cuda = c.CDLL("libcudart.so.13")
-    free, total, ptr = c.c_size_t(), c.c_size_t(), c.c_void_p()
-
-    def available():
-        check(cuda.cudaMemGetInfo(c.byref(free), c.byref(total)))
-        return free.value // 2**20
-
-    alloc = available() - 12500
-    if not 0 < alloc < 4500:
-        raise RuntimeError("expected an idle 16 GiB card")
-    check(cuda.cudaMalloc(c.byref(ptr), c.c_size_t(alloc * 2**20)))
-    try:
-        result = dict(samples=samples, free_mib=available(), runs=[])
+    with pressure() as free:
+        result = dict(samples=samples, free_mib=free, runs=[])
         a, b = large.name, small.name
         reference = None
         for calibrated, reverse in ((False, True), (True, True), (True, False)):
@@ -74,8 +83,6 @@ def verify(binary, large, small, root):
             result["runs"].append(dict(calibrated=calibrated, small_first=reverse,
                                        selected=selected, tokens=tokens))
         return result
-    finally:
-        check(cuda.cudaFree(ptr))
 
 
 if __name__ == "__main__":

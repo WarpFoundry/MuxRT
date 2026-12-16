@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Weighted BF16 calibration
+
+The [mixed workload replay](../replays/evidence/agent-mix/layout-contention/workload/README.md)
+used one long singleton and two short pairs per cycle, with eight
+0.6B cycles per 4B cycle. Against uncalibrated MuxRT the selected cache
+increased aggregate throughput by 7.04% with unchanged outputs, while
+the first-output interval grew 0.79% and 4B client time grew 4.08%.
+This leaves the two-phase performance goal open.
+
 ## Calibrated memory contention
 
 The [two-model CUDA replay](../replays/evidence/agent-mix/layout-contention/README.md)

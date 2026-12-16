@@ -38,6 +38,39 @@ percentage throughput changes relative to vLLM in each service order.
 | 751 | 7.09 | 7.28 | 18.29 | 18.29 | 5 |
 | 895 | 6.11 | 6.51 | 18.19 | 18.07 | 7 |
 
+## NVFP4
+
+| First engine | Engine | Prefill tok/s | Decode tok/s | Delivered tok/s | Mean / P95 first token ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| MuxRT | MuxRT | 20076.17 | 129.42 | 126.78 | 18.06 / 34.14 |
+| MuxRT | vLLM | 13548.83 | 124.04 | 119.70 | 26.76 / 41.46 |
+| vLLM | MuxRT | 20096.61 | 129.32 | 126.68 | 18.04 / 34.13 |
+| vLLM | vLLM | 14062.47 | 123.98 | 119.87 | 25.78 / 40.50 |
+
+All four runs matched all 4096 NVFP4 token IDs. Both engines scored
+31/64, including zero of the eight 38-token tasks. Compared with BF16,
+both engines lost substantial accuracy on this panel. The original
+asynchronous vLLM successes lookup/25, lookup/29 and lookup/31 are
+missing from both serial engines. The parent retention check remains
+open. A serial pass cannot supersede a concurrent failure.
+
+Prefill gains were 48.18% and 42.91%. The largest differences occurred
+on short inputs. For example, at 33 tokens the first order averaged
+9.13 ms in MuxRT and 19.09 ms in vLLM. This service comparison cannot
+attribute those differences to specific kernels. Decode gains were
+4.34% and 4.31%.
+
+| Length | Prefill native first | Prefill stock first | Decode native first | Decode stock first | Correct |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 33 | 109.09 | 95.19 | 3.72 | 3.64 | 8 |
+| 38 | 114.72 | 99.45 | 3.66 | 3.80 | 0 |
+| 52 | 102.68 | 99.75 | 3.40 | 3.64 | 8 |
+| 61 | 106.64 | 96.76 | 3.79 | 3.64 | 4 |
+| 463 | 33.91 | 29.70 | 4.12 | 3.73 | 2 |
+| 607 | 36.23 | 33.42 | 5.47 | 5.60 | 5 |
+| 751 | 23.48 | 18.41 | 5.46 | 5.18 | 1 |
+| 895 | 20.64 | 18.41 | 5.06 | 5.16 | 3 |
+
 ## Reproduction
 
 Use the unchanged default plugin with the CLI and vLLM environment

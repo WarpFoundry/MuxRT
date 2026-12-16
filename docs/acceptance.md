@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## Single active request and concurrent retention
+
+The [shared streaming client](../replays/evidence/agent-mix/four/refresh/solo/README.md)
+compared Qwen3-4B on one RTX 5060 Ti with vLLM 0.35.0. With four slots
+and one active request, all 4096 token IDs matched within each precision
+in both orders. All eight input lengths led in both phases. BF16 gained
+8.29–8.85% in prefill and 17.84–17.91% in decode. NVFP4 gained
+42.91–48.18% and 4.31–4.34% respectively. These measure delivery
+through the client, including host overhead. BF16 scored 56/64 and
+NVFP4 scored 31/64 on both engines.
+
+The [fresh asynchronous comparison](../replays/evidence/agent-mix/four/refresh/README.md)
+retained every current reference success. NVFP4 still missed three
+historical asynchronous reference successes. Its combined gate fails.
+
 ## Package-defined BF16 gate cache depths
 
 The [three-layout replay](../replays/evidence/agent-mix/layout-contention/workload/shared/README.md)

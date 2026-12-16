@@ -203,6 +203,72 @@ impl Dispatcher {
         first
     }
 
+    /// A live session can lend the balance when neither loans nor retiring
+    /// idle residents alone would suffice. Never count an idle quota twice.
+    pub(super) fn loan_before_retirement<'a>(
+        &self,
+        requester: usize,
+        busy: &BTreeSet<&String>,
+        idle: impl Iterator<Item = (&'a usize, &'a Resident)>,
+        deficits: &Memory,
+        required: &[&Memory],
+    ) -> Option<Action> {
+        let idle: BTreeMap<_, _> = idle.map(|(&id, r)| (id, r)).collect();
+        let mut donors = self.reclaim_donors(busy);
+        donors.retain(|&(id, r)| *id != requester && !r.pools.is_empty() && !idle.contains_key(id));
+        if donors.is_empty() {
+            return None;
+        }
+        let mut first = None;
+        for (domain, &missing) in deficits {
+            let mut balance = missing;
+            let mut physical = self.physical_shortfall(domain, required);
+            for resident in idle.values() {
+                let charge = resident.charged.get(domain).copied().unwrap_or(0);
+                balance = balance.saturating_sub(charge);
+                let unused = resident
+                    .pools
+                    .get(domain)
+                    .map_or(0, |p| (p.quota - p.allocated).div_ceil(MIB));
+                physical = physical.saturating_sub(charge.saturating_sub(unused));
+            }
+            if physical > 0 {
+                return None;
+            }
+            if balance == 0 {
+                continue;
+            }
+            let offered = donors
+                .iter()
+                .filter_map(|(_, r)| r.pools.get(domain))
+                .fold(0u64, |sum, p| sum.saturating_add(p.revocable_mib));
+            if offered < balance {
+                return None;
+            }
+            if first.is_none() {
+                let (plan, mib) = Self::quota_donor(&donors, requester, domain, balance)?;
+                first = Some(Action::RevokePool {
+                    plan,
+                    domain: domain.clone(),
+                    mib,
+                });
+            }
+        }
+        first
+    }
+
+    fn physical_shortfall(&self, domain: &str, required: &[&Memory]) -> u64 {
+        self.headroom.get(domain).map_or(0, |free| {
+            if self.release_needs_observation(domain) {
+                return 0;
+            }
+            let extra = required.iter().fold(0u64, |sum, row| {
+                sum.saturating_add(row.get(domain).copied().unwrap_or(0))
+            });
+            extra.saturating_sub(free.saturating_sub(self.gpu_reserve(domain)))
+        })
+    }
+
     /// Plan one receipt at a time. Each following turn sees the confirmed physical returns.
     pub(super) fn reclaim_for(
         &self,
@@ -210,21 +276,13 @@ impl Dispatcher {
         requester: usize,
         now: Instant,
         deficits: &Memory,
+        required: &[&Memory],
         busy: &BTreeSet<&String>,
     ) -> Option<Action> {
         if deficits.is_empty() {
             return None;
         }
         let donors = self.reclaim_donors(busy);
-        for (domain, &missing) in deficits {
-            if let Some((plan, mib)) = Self::quota_donor(&donors, requester, domain, missing) {
-                return Some(Action::RevokePool {
-                    plan,
-                    domain: domain.clone(),
-                    mib,
-                });
-            }
-        }
         let capacity = |r: &Resident, domain: &String| {
             r.reclaimable
                 .get(domain)
@@ -232,14 +290,39 @@ impl Dispatcher {
                 .unwrap_or(0)
                 .min(r.charged.get(domain).copied().unwrap_or(0))
         };
-        // Avoid destroying backing when the proposed dispatch still cannot fit another domain.
-        if deficits.iter().any(|(domain, need)| {
-            donors
-                .iter()
-                .fold(0u64, |n, (_, r)| n.saturating_add(capacity(r, domain)))
-                < *need
-        }) {
-            return None;
+        // An unused quota reduces the ledger charge but releases no physical
+        // backing. Check the whole request before disturbing any donor.
+        let mut loan = None;
+        for (domain, &missing) in deficits {
+            let physical = self.physical_shortfall(domain, required);
+            let mut backing = 0u64;
+            let mut combined = 0u64;
+            for &(&id, resident) in &donors {
+                let trim = capacity(resident, domain);
+                backing = backing.saturating_add(trim);
+                let quota = if id == requester {
+                    0
+                } else {
+                    resident.pools.get(domain).map_or(0, |p| p.revocable_mib)
+                };
+                let charge = resident.charged.get(domain).copied().unwrap_or(0);
+                combined = combined.saturating_add(trim.saturating_add(quota).min(charge));
+            }
+            if backing < physical || combined < missing {
+                return None;
+            }
+            if loan.is_none() && missing > physical {
+                loan = Self::quota_donor(&donors, requester, domain, missing - physical).map(
+                    |(plan, mib)| Action::RevokePool {
+                        plan,
+                        domain: domain.clone(),
+                        mib,
+                    },
+                );
+            }
+        }
+        if loan.is_some() {
+            return loan;
         }
         let (domain, &missing) = deficits.first_key_value()?;
         let mut candidates: Vec<_> = donors

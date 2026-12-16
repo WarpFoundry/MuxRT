@@ -271,7 +271,7 @@ impl Dispatcher {
                     .filter(|(_, missing)| *missing > 0)
                     .collect();
                 if trim.is_none() {
-                    trim = self.reclaim_for(e, i, now, &deficits, &busy);
+                    trim = self.reclaim_for(e, i, now, &deficits, &required, &busy);
                 }
                 if let Some((domain, &extra_cache)) = growth.first_key_value() {
                     let resident = &self.residents[&i];
@@ -316,6 +316,8 @@ impl Dispatcher {
                     }
                     if after_eviction.shortage(&required).is_empty() {
                         possible_eviction = self.idle_retirement(idle, &deficits);
+                    } else if trim.is_none() && idle.clone().next().is_some() {
+                        trim = self.loan_before_retirement(i, &busy, idle, &deficits, &required);
                     }
                     if let Some(owner) = possible_eviction {
                         let wait_ms = self

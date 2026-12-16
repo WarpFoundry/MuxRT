@@ -6817,3 +6817,79 @@ fn resumed_forecast_prices_only_the_mixed_rows_inside_the_workspace_grant() {
         }
     }
 }
+
+#[test]
+fn admission_skips_ineffective_pool_loans_before_retirement() {
+    // The owner holds 40 MiB including 20 MiB of unallocated quota.
+    // The new plan needs its resident charge plus 10 MiB for the first step.
+    for (gpu, cpu, free) in [(71, 0, None), (60, 95, None), (10, 0, Some(19))] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("gpu".into(), 40);
+        cat.plans[0].resident_mib.insert("cpu".into(), 10);
+        cat.plans[1].resident_mib.insert("gpu".into(), gpu);
+        cat.plans[1].resident_mib.insert("cpu".into(), cpu);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("owner", "large", 0)).unwrap();
+        let first = step(&mut d, "owner");
+        d.loaded(
+            0,
+            1.,
+            json!({"resident_pool_bytes":{
+                "gpu":{"quota":24<<20,"allocated":4<<20,"revocable_mib":20}
+            }}),
+        );
+        done(&mut d, &first, true);
+        if let Some(free) = free {
+            d.observe_headroom(std::time::Instant::now(), [("gpu".into(), free)].into());
+        }
+        d.add(job("waiting", "other", 2)).unwrap();
+        assert!(
+            matches!(d.next_action(), Some(Action::Unload { plan: 0 })),
+            "unhelpful loan for gpu={gpu}, cpu={cpu}, free={free:?}"
+        );
+    }
+}
+
+#[test]
+fn active_loan_can_bridge_a_shortfall_after_idle_retirement() {
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("gpu".into(), 40);
+    cat.plans[1].resident_mib.insert("gpu".into(), 55);
+    cat.plans[2].resident_mib.insert("gpu".into(), 25);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("idle", "small", 0)).unwrap();
+    let idle = step(&mut d, "idle");
+    done(&mut d, &idle, true);
+    d.add(job("active", "large", 0)).unwrap();
+    let active = step(&mut d, "active");
+    let pool =
+        |quota: u64| json!({"gpu":{"quota":quota<<20,"allocated":4<<20,"revocable_mib":quota-4}});
+    d.loaded(0, 1., json!({"resident_pool_bytes":pool(24)}));
+    done(&mut d, &active, false);
+    d.add(job("front", "other", 5)).unwrap();
+    // Active resident + session = 45, idle = 25, new request = 65.
+    let recall = d.next_action().unwrap();
+    assert!(
+        matches!(
+            recall,
+            Action::RevokePool {
+                plan: 0,
+                mib: 10,
+                ..
+            }
+        ),
+        "{recall:?}"
+    );
+    let report = serde_json::from_value(json!({"phase":"revoke_pool","telemetry":{
+        "revoked_mib":10,"resident_pool_bytes":pool(14)}}))
+    .unwrap();
+    d.complete(&recall, report, 1.);
+    let unload = d.next_action().unwrap();
+    assert!(matches!(unload, Action::Unload { plan: 2 }), "{unload:?}");
+    done(&mut d, &unload, false);
+    let front = step(&mut d, "front");
+    done(&mut d, &front, true);
+    let resumed = step(&mut d, "active");
+    done(&mut d, &resumed, true);
+    assert!(d.idle());
+}

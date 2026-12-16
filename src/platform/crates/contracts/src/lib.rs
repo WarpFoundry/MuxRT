@@ -254,6 +254,9 @@ pub struct Plan {
     /// Allow the full step width when every opening row matches the declared range.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub open_batch_expand: BTreeMap<String, OpeningRange>,
+    /// Estimated waiting budget before the first output, for matching opening ranges.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub opening_slack_us: BTreeMap<String, u64>,
     /// Scheduling ceiling for the ordered initial batch, including terminal forwards.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub open_batch_work: BTreeMap<String, OpeningWork>,

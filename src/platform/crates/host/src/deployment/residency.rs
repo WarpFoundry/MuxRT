@@ -202,6 +202,23 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
                         plan.open_batch_expand.remove(&task);
                     }
                 }
+                // Publish only the selected layout's expanded trials. An
+                // isolated first-output target is not a request deadline.
+                plan.opening_slack_us.clear();
+                for batch in &sample.batches {
+                    let (Some(target), Some(trial)) =
+                        (batch.first_output_target_us, &batch.opening_trial)
+                    else {
+                        continue;
+                    };
+                    if trial.fits(plan, batch.batch_width) {
+                        let slack = target.get().saturating_sub(batch.first_output_us);
+                        plan.opening_slack_us
+                            .entry(trial.task.clone())
+                            .and_modify(|old| *old = (*old).min(slack))
+                            .or_insert(slack);
+                    }
+                }
                 plan.options["muxrt_resolution"]["layout_timing"] = json!(sample);
             }
         }
@@ -934,7 +951,10 @@ mod tests {
         assert_eq!(full.options[SELECTED], "small");
         assert!(full.open_batch_expand.is_empty());
         assert_eq!(full.step_batch_limit("test"), 4);
-        assert_eq!(resolve(110).open_batch_expand["test"].max_items, 8);
+        assert!(full.opening_slack_us.is_empty());
+        let expanded = resolve(110);
+        assert_eq!(expanded.open_batch_expand["test"].max_items, 8);
+        assert_eq!(expanded.opening_slack_us["test"], 0);
         let path = cache.join("layout-timings").join(&report.key);
         for (pointer, value) in [
             ("/opening_trial/task", json!("other")),

@@ -100,3 +100,36 @@ fn independent_queue_keeps_its_ticket_while_two_gpu_opens_exchange_order() {
     step(&mut d, "first");
     done(&mut d, &independent, true);
 }
+
+#[test]
+fn calibrated_openings_only_break_matching_interactive_ties() {
+    use dispatch::policy::RoundRobin;
+    for (policy, priority, length, expected) in [
+        (Box::new(Interactive) as Box<dyn Policy>, 0, 2, "second"),
+        (Box::new(Interactive), 0, 4, "first"),
+        (Box::new(Interactive), 1, 2, "first"),
+        (Box::new(RoundRobin), 0, 2, "first"),
+        (Box::new(MeasuredInteractive), 0, 2, "second"),
+    ] {
+        let mut d = ready(policy, true);
+        // The slower warm model needs most of its first-output budget.
+        let p = &mut d.catalog.plans[0];
+        p.open_batch_expand = serde_json::from_value(json!({
+            "test":{"pointer":"/items","min_items":2,"max_items":3}
+        }))
+        .unwrap();
+        p.opening_slack_us.insert("test".into(), 0);
+        d.add(job("first", "fast", priority)).unwrap();
+        let mut other = job("second", "slow", 0);
+        other.input = json!({"items":vec![0;length]});
+        d.add(other).unwrap();
+        step(&mut d, expected);
+    }
+}
+
+#[test]
+fn calibrated_slack_requires_an_opening_range() {
+    let mut c = catalog();
+    c.plans[0].opening_slack_us.insert("test".into(), 0);
+    assert!(c.plans[0].validate_stage_placement(&c).is_err());
+}

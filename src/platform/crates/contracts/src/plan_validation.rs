@@ -28,6 +28,12 @@ impl Plan {
                 "open_batch_expand requires a smaller batched opening limit and a valid input range"
             );
         }
+        ensure!(
+            self.opening_slack_us
+                .keys()
+                .all(|task| self.open_batch_expand.contains_key(task)),
+            "opening_slack_us requires a matching open_batch_expand range"
+        );
         for (task, rule) in &self.open_batch_work {
             ensure!(
                 self.tasks.contains(task)

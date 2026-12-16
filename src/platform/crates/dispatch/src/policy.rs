@@ -21,6 +21,10 @@ pub trait Policy: Send {
     fn schedules_deadlines(&self) -> bool {
         false
     }
+    /// Prefer a smaller calibrated waiting budget among simultaneous warm opens.
+    fn orders_targeted_opens(&self) -> bool {
+        false
+    }
     /// Use observed open-turn costs to order otherwise tied, co-arriving requests.
     fn orders_measured_opens(&self) -> bool {
         false
@@ -103,6 +107,9 @@ impl InteractiveMode for MeasuredInteractive {
     const ORDER_MEASURED_OPENS: bool = true;
 }
 impl<T: InteractiveMode> Policy for T {
+    fn orders_targeted_opens(&self) -> bool {
+        true
+    }
     fn orders_measured_opens(&self) -> bool {
         T::ORDER_MEASURED_OPENS
     }

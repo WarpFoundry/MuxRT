@@ -463,6 +463,21 @@ opening two first. Choose a target based on your latency budget.
 }
 ```
 
+When resolution retains an expanded opening trial with a first-output
+target, it publishes `plans[].opening_slack_us` by task. Each value is
+the target minus the selected first-output time, floored at zero. The
+smallest value across qualifying trials applies throughout that task's
+retained expansion range. A disabled expansion produces no hint.
+
+Interactive policies prefer smaller waiting budgets among simultaneous,
+otherwise tied fresh requests on the same warm queue. Matching inputs
+with a hint precede unhinted inputs. Explicit scheduling deadlines,
+priority ranks and older cohorts retain precedence. Ambiguous placement
+prevents this comparison. Measured interactive mode can use observed
+turn costs to break remaining ties. Round robin ignores the hint.
+No request priority changes, and reaching the target does not cancel
+or reject a request. Regenerate resolved catalogs to pick up the hint.
+
 A single sample with `layout: null` and paired opening timings applies
 only to the base layout. A valid calibration limits the plan to measured
 layouts even if more memory becomes available. This preserves output

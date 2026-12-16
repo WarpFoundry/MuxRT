@@ -270,11 +270,18 @@ impl Dispatcher {
         let has_deadlines = self.policy.schedules_deadlines()
             && ranked.iter().any(|(_, e)| e.scheduling_ms(now).is_some());
         let measured_opens = self.policy.orders_measured_opens();
-        if measured_opens && ranked.len() > 1 {
+        let targeted = ranked.len() > 1
+            && self.policy.orders_targeted_opens()
+            && self
+                .catalog
+                .plans
+                .iter()
+                .any(|p| !p.opening_slack_us.is_empty());
+        if (measured_opens || targeted) && ranked.len() > 1 {
             for group in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
                 if !has_deadlines || group.iter().all(|(_, e)| e.scheduling_ms(now).is_none()) {
                     for cohort in group.chunk_by_mut(|a, b| a.1.since == b.1.since) {
-                        self.order_measured_opens(cohort);
+                        self.order_opens(cohort, targeted, measured_opens);
                     }
                 }
             }
@@ -290,9 +297,16 @@ impl Dispatcher {
     // Only compare tickets for the same queue. An unresolved placement leaves the
     // cohort in arrival order. Missing timing on a known queue affects that queue alone.
     // Session slots and headroom are checked by admission when it tries each entry.
-    fn order_measured_opens(&self, cohort: &mut [(QueueRank, &Entry)]) {
+    fn order_opens(&self, cohort: &mut [(QueueRank, &Entry)], targeted: bool, measured: bool) {
         if cohort.len() < 2 {
             return;
+        }
+        struct Open<'a> {
+            slot: usize,
+            entry: &'a Entry,
+            warm: bool,
+            slack: Option<u64>,
+            cost: Option<f64>,
         }
         let mut queues = BTreeMap::new();
         for (ticket, &(_, entry)) in cohort.iter().enumerate() {
@@ -310,23 +324,50 @@ impl Dispatcher {
                 return;
             }
             let tickets = queues.entry(device).or_insert_with(Vec::new);
-            let cost = self
+            let warm = self
                 .residents
                 .get(&i)
-                .filter(|r| !r.starting() && !r.maintenance && r.busy.is_none())
-                .and_then(|_| self.observed_turn(entry, i, &entry.next_stage()));
-            tickets.push((ticket, cost));
+                .is_some_and(|r| !r.starting() && !r.maintenance && r.busy.is_none());
+            let slack = targeted
+                .then(|| plan.opening_slack_us.get(&entry.job.task).copied())
+                .flatten()
+                .filter(|_| {
+                    plan.open_batch_expand
+                        .get(&entry.job.task)
+                        .is_some_and(|rule| rule.matches(&entry.job.input))
+                });
+            let cost = if measured && warm {
+                self.observed_turn(entry, i, &entry.next_stage())
+            } else {
+                None
+            };
+            tickets.push(Open {
+                slot: ticket,
+                entry,
+                warm,
+                slack,
+                cost,
+            });
         }
-        for tickets in queues.into_values().filter(|group| group.len() > 1) {
-            let timings: Option<Vec<_>> = tickets
-                .iter()
-                .map(|&(ticket, cost)| Some((cost?, cohort[ticket].1)))
-                .collect();
-            if let Some(mut timings) = timings {
-                timings.sort_by(|a, b| a.0.total_cmp(&b.0));
-                for ((ticket, _), (_, entry)) in tickets.into_iter().zip(timings) {
-                    cohort[ticket].1 = entry;
-                }
+        for mut tickets in queues.into_values().filter(|group| group.len() > 1) {
+            if !tickets.iter().all(|t| t.warm) {
+                continue;
+            }
+            let compare_cost = measured && tickets.iter().all(|t| t.cost.is_some());
+            if !compare_cost && tickets.iter().all(|t| t.slack.is_none()) {
+                continue;
+            }
+            // Keep each queue's original positions. Stable sorts preserve
+            // ticket order when neither time nor slack distinguishes opens.
+            let slots: Vec<_> = tickets.iter().map(|t| t.slot).collect();
+            if compare_cost {
+                tickets.sort_by(|a, b| a.cost.unwrap().total_cmp(&b.cost.unwrap()));
+            }
+            if targeted {
+                tickets.sort_by_key(|t| t.slack.unwrap_or(u64::MAX));
+            }
+            for (slot, ticket) in slots.into_iter().zip(tickets) {
+                cohort[slot].1 = ticket.entry;
             }
         }
     }

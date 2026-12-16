@@ -1050,7 +1050,8 @@ adds the ordered site map, cuBLAS version, reduction and workspace policy.
 Panel timing keys also distinguish L2 size and short versus long row ranges.
 Missing cuBLAS version information disables file reuse. Exact-shape numerical
 qualification remains local to the new instance. A cached cuBLAS winner
-can skip the direct tile probe until its next refresh. Panel comparisons
+can skip the direct tile probe until its next refresh only if all currently
+eligible tiles have measurements. Panel comparisons
 still require a full-size scratch grant for the initial reference check.
 
 With `MUXRT_CACHE` configured, the dense CUDA worker reports restored tables

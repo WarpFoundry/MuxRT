@@ -137,6 +137,23 @@ int main() {
 
     // An unseen exact shape can bypass a numerical probe when the
     // primary wins. Reuse must still expire once per turn, not per layer.
+    // A cached two-way decision cannot suppress a newly eligible tile.
+    Table partial;
+    auto subset=rows;
+    subset[1].ms={1.f,2.f,-1.f};
+    assert(partial.restore(subset));
+    Table::Options eligible{};
+    eligible[2].eligible=false;
+    partial.begin();
+    assert(partial.reuse_primary(0,1,eligible));
+    eligible[2].eligible=true;
+    assert(!partial.reuse_primary(0,1,eligible));
+    eligible[0].eligible=false;
+    eligible[1].eligible=false;
+    eligible[2].eligible=false;
+    assert(!partial.prefers_primary(0,1,eligible));
+    partial.finish();
+
     Table primary;
     auto seeded=rows;
     seeded[1].ms={1.f,2.f,3.f};

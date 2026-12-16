@@ -191,23 +191,29 @@ of eight. The first group contains only 32 within the supported range.
 Groups stay inside tile boundaries. The winning implementation can
 still vary within a group, so sharing a timing decision trades exact
 per-length speed selection for fewer calibration runs.
-For K > 2M and N up to 128 the candidate tile is 64 × 32 × 32.
-Other eligible products through 256 tokens use 64 × 64 × 32. Longer
-eligible products use 32 × 128 × 32, with 32 × 64 × 32 warp tiles.
-Only the longer candidate applies to pinned attention views. The caller falls
-back to the original path if slots or comparison space run out.
+The direct plan compares cuBLAS with up to two CUTLASS tiles. For
+K > 2M and N up to 128 the candidate is 64 × 32 × 32. Other products
+through 256 tokens use 64 × 64 × 32. For K ≤ 2M the plan also tries
+32 × 128 × 32 in the first 32 rows after the 64, 128 and 192 row
+boundaries. Above 256 through 512 it tries both the 32 × 128 × 32
+and 64 × 64 × 32 tiles. The separate panel plan retains its own
+eligibility rules. Lack of slots or comparison space falls back to cuBLAS.
 
-When cuBLAS has won the timing group, a new length goes directly to
-cuBLAS. Otherwise the plan compares one layer's BF16 bits in the existing
-output arena. It queues a flag copy to pinned host memory on the same
-stream and retains cuBLAS output until the caller's completion barrier,
-including a cooperative pause. The four flags use 16 bytes of pinned
-host storage. There is no per-probe host wait. A mismatch disables the
-candidate for that exact shape. A match permits reuse of an existing
-tile winner. On initial selection or periodic refresh, the plan times
-six alternating launches. The lower median GPU time wins, with cuBLAS winning
-ties. An unfinished timing sample is discarded. One matching input
-cannot establish equality for every weight and activation.
+A cached cuBLAS winner can skip the probe on another length in the
+same group only when all applicable candidates have timings. Otherwise
+the plan checks each tile against one layer of cuBLAS output, reusing
+the same comparison buffer. Each mismatch sets its own bit in a single
+flag. The worker queues one flag copy per site to pinned host memory
+and retains cuBLAS output until the caller's completion barrier,
+including a cooperative pause. The four flags occupy 16 host bytes.
+A mismatch disables only that tile for the exact shape. One matching
+input cannot establish equality for every weight and activation.
+
+The plan times three rounds of the eligible implementations on real
+layers, using six or nine launches. The lowest median GPU time wins
+with ties favoring cuBLAS. An incomplete round cannot publish a new
+choice. The three-way table uses a new cache key. Numerical clearance
+must be repeated after a worker restart.
 
 This build was tested on one RTX 5060 Ti with CUDA 13.0 and CUTLASS 4.5.0.
 Use the [replay](../../replays/evidence/agent-mix/bf16-kernels/short/README.md)

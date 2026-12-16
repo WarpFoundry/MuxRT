@@ -141,16 +141,17 @@ public:
 
     // Once primary wins, a new shape in the same timing bucket can
     // bypass even the caller's candidate validation launch.
-    bool prefers_primary(unsigned i,unsigned bucket) const {
+    bool prefers_primary(unsigned i,unsigned bucket,const Options& options=Options{}) const {
         const auto& choice=choices.at(bucket).at(i);
         bool complete;
-        return choice.best(Candidates(Options{},0),complete)==0 && complete;
+        const Candidates active(options,0);
+        return active.size>1 && choice.best(active,complete)==0 && complete;
     }
 
     // A cached primary can skip a redundant candidate check. Count that
     // turn too, or a restored primary will never become due for refresh.
-    bool reuse_primary(unsigned i,unsigned bucket) {
-        if (!prefers_primary(i,bucket) || choices[bucket][i].reuse>=refresh_after)
+    bool reuse_primary(unsigned i,unsigned bucket,const Options& options=Options{}) {
+        if (!prefers_primary(i,bucket,options) || choices[bucket][i].reuse>=refresh_after)
             return false;
         if (!counts[i] && reused[i]==Buckets) reused[i]=bucket;
         return true;

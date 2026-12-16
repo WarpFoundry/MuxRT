@@ -83,10 +83,11 @@ public:
     }
 };
 // Compare the projected prefix against the same rows of a full GEMM.
-static __global__ void compare_projection(const __nv_bfloat16* full,const __nv_bfloat16* reduced,unsigned* changed) {
+static __global__ void compare_projection(const __nv_bfloat16* full,const __nv_bfloat16* reduced,
+                                          unsigned* changed,unsigned mask=1u) {
     const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
     if (__bfloat16_as_ushort(full[i])!=__bfloat16_as_ushort(reduced[i]))
-        atomicExch(changed,1u);
+        atomicOr(changed,mask);
 }
 
 } // namespace muxrt::cuda

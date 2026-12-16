@@ -15,13 +15,23 @@ constexpr unsigned short_timing_bucket(unsigned n) { return (n-1)/8; }
 template<unsigned Shapes>
 class ShortBf16Plan {
     using B=__nv_bfloat16;
-    enum class Match : unsigned char { unknown, different, equal };
+    // A zero mask is untested. Bit zero is the cuBLAS reference.
+    static constexpr unsigned primary=0, standard=1, alternate=2;
     static constexpr unsigned limit=512;
+    using Tuning=KernelTuning<short_timing_bucket(limit)+1,Shapes,3>;
+
+    // The two tiles differ most just beyond a 64-row boundary.
+    // Above 256 rows the original candidate spans 128 tokens, so also
+    // consider a 64-token tile even on full blocks. Keep bucket edges aligned.
+    static unsigned candidates(unsigned m,unsigned k,unsigned n) {
+        const bool extra=n>256 || (n>64 && (n-1)%64<32 && k<=2ull*m);
+        return (1u<<primary)|(1u<<standard)|(extra ? 1u<<alternate : 0u);
+    }
     struct Shape {
         unsigned m=0,k=0,lanes=0,pending=0;
-        Match matches[limit+1]={};
+        unsigned char matches[limit+1]={};
     } shapes[Shapes];
-    KernelPairTuning<short_timing_bucket(limit)+1,Shapes> choices;
+    Tuning choices;
     KernelTimingFile<decltype(choices)> timings;
     const Bf16Gemm* owner=nullptr;
     unsigned* flags=nullptr;
@@ -48,7 +58,7 @@ public:
         const auto key=bind_projection_sites(shapes,sites,gemm,provenance);
         if (key.empty()) return false;
         owner=&gemm;
-        timings.attach(choices,root,"bf16-short-v1/"+key);
+        timings.attach(choices,root,"bf16-short-v2/"+key);
         return timings.restored();
     }
 
@@ -62,7 +72,7 @@ public:
         for (unsigned i=0;i<Shapes;++i) {
             auto& shape=shapes[i];
             if (!shape.pending) continue;
-            shape.matches[shape.pending]=flags[i] ? Match::different : Match::equal;
+            shape.matches[shape.pending]=candidates(shape.m,shape.k,shape.pending) & ~flags[i];
             shape.pending=0;
         }
     }
@@ -80,27 +90,35 @@ public:
         shape.m=m;
         shape.k=k;
         const auto match=shape.matches[n];
-        if (match==Match::different) return false;
-        auto tile=[&](B* dst) {
-            short_bf16_product(w,x,dst,m,n,k,k>2ull*m);
+        if (match==(1u<<primary)) return false;
+        const unsigned active=match ? match : candidates(m,k,n);
+        typename Tuning::Options options{};
+        for (unsigned v=0;v<options.size();++v) options[v].eligible=active&(1u<<v);
+        auto tile=[&](unsigned v,B* dst) {
+            if (v==standard) short_bf16_product(w,x,dst,m,n,k,k>2ull*m);
+            else if (n>256) short_bf16_tile<64,4>(w,x,dst,m,n,k);
+            else short_bf16_tile<128,4,32,64>(w,x,dst,m,n,k);
         };
-        if (match==Match::unknown) {
-            if (shape.pending || choices.reuse_primary(i,short_timing_bucket(n))) return false;
+        if (!match) {
+            if (shape.pending || choices.reuse_primary(i,short_timing_bucket(n),options)) return false;
             gemm.product(w,x,out,m,k,n);
             auto other=out+count;
             auto changed=reinterpret_cast<unsigned*>(other+count);
-            tile(other);
             check(cudaMemsetAsync(changed,0,sizeof(unsigned),cudaStreamPerThread));
-            compare_projection<<<count/256,256,0,cudaStreamPerThread>>>(out,other,changed);
+            // Reuse one comparison buffer. Each candidate owns one
+            // mismatch bit, so a failure cannot disqualify its peer.
+            for (unsigned v=1;v<options.size();++v) if (options[v].eligible) {
+                tile(v,other);
+                compare_projection<<<count/256,256,0,cudaStreamPerThread>>>(out,other,changed,1u<<v);
+            }
             check(cudaMemcpyAsync(flags+i,changed,sizeof(unsigned),cudaMemcpyDeviceToHost,cudaStreamPerThread));
             shape.pending=n;
             return true;
         }
-        choices.run(i,short_timing_bucket(n),[&](bool primary) {
-            if (primary) gemm.product(w,x,out,m,k,n);
-            else tile(out);
+        return choices.try_run(i,short_timing_bucket(n),options,0,[&](unsigned v) {
+            if (v==primary) gemm.product(w,x,out,m,k,n);
+            else tile(v,out);
         },cudaStreamPerThread);
-        return true;
     }
 };
 } // namespace muxrt::cuda

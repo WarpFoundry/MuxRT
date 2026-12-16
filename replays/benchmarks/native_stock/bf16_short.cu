@@ -8,6 +8,7 @@
 template<unsigned m,unsigned k,bool Down> void verify() {
     using Gemm=muxrt::cuda::Bf16Gemm;
     constexpr unsigned max_tokens=512;
+    unsigned checks=0;
     auto workspace=alloc<char>(Gemm::workspace_bytes);
     auto w=alloc<B>(m*k),x=alloc<B>(max_tokens*k);
     auto ref=alloc<B>(max_tokens*m),out=alloc<B>((max_tokens+1)*m);
@@ -21,18 +22,24 @@ template<unsigned m,unsigned k,bool Down> void verify() {
             init<<<max_tokens*k/256,256>>>(x,123456789+seed);
             for(unsigned n=32;n<=max_tokens;++n) {
                 gemm.product(w,x,ref,m,k,n);
-                check(cudaMemsetAsync(out,0xff,(n+1)*m*sizeof(B)));
-                muxrt::cuda::short_bf16_product(w,x,out,m,n,k,Down);
-                check(cudaMemsetAsync(errors,0,sizeof(unsigned)));
-                compare<<<m*n/256,256>>>(out,ref,errors);
-                unsigned diff;
-                check(cudaMemcpy(&diff,errors,sizeof(diff),cudaMemcpyDeviceToHost));
-                unsigned short guard[m];
-                check(cudaMemcpy(guard,out+n*m,sizeof(guard),cudaMemcpyDeviceToHost));
-                for(auto word:guard) if(word!=0xffff) throw std::runtime_error("overrun");
-                if(diff) {
-                    fprintf(stderr,"seed %u, n=%u, %u differences\n",seed,n,diff);
-                    throw std::runtime_error("different BF16 products");
+                const bool extra=n>256 || (n>64 && (n-1)%64<32 && k<=2ull*m);
+                for(unsigned alt=0;alt<=unsigned(extra);++alt) {
+                    ++checks;
+                    check(cudaMemsetAsync(out,0xff,(n+1)*m*sizeof(B)));
+                    if (!alt) muxrt::cuda::short_bf16_product(w,x,out,m,n,k,Down);
+                    else if (n>256) muxrt::cuda::short_bf16_tile<64,4>(w,x,out,m,n,k);
+                    else muxrt::cuda::short_bf16_tile<128,4,32,64>(w,x,out,m,n,k);
+                    check(cudaMemsetAsync(errors,0,sizeof(unsigned)));
+                    compare<<<m*n/256,256>>>(out,ref,errors);
+                    unsigned diff;
+                    check(cudaMemcpy(&diff,errors,sizeof(diff),cudaMemcpyDeviceToHost));
+                    unsigned short guard[m];
+                    check(cudaMemcpy(guard,out+n*m,sizeof(guard),cudaMemcpyDeviceToHost));
+                    for(auto word:guard) if(word!=0xffff) throw std::runtime_error("overrun");
+                    if(diff) {
+                        fprintf(stderr,"seed %u, n=%u, %u differences\n",seed,n,diff);
+                        throw std::runtime_error("different BF16 products");
+                    }
                 }
             }
         }
@@ -40,7 +47,7 @@ template<unsigned m,unsigned k,bool Down> void verify() {
     for(auto p:{w,x,ref,out}) check(cudaFree(p));
     check(cudaFree(errors));
     check(cudaFree(workspace));
-    printf("%u x %u: 1443 matrices matched bit for bit with intact guard rows\n",m,k);
+    printf("%u x %u: %u matrices matched bit for bit with intact guard rows\n",m,k,checks);
 }
 
 // Two lengths and two reductions sharing the same output dimensions.
@@ -180,7 +187,56 @@ void verify_restart() {
     puts("BF16 restart preserved exact outputs and isolated site order and workspace");
 }
 
+void verify_alternates() {
+    using namespace muxrt::cuda;
+    constexpr unsigned m=1024,k=1024,max_rows=320;
+    constexpr unsigned capacity=2*m*max_rows+2;
+    auto w=alloc<B>(m*k),x=alloc<B>(max_rows*k);
+    auto out=alloc<B>(capacity+256),ref=alloc<B>(max_rows*m);
+    auto errors=alloc<unsigned>(1);
+    init<<<m*k/256,256>>>(w,42);
+    init<<<max_rows*k/256,256>>>(x,912);
+    Bf16Gemm gemm;
+    gemm.prepare(nullptr,true);
+    ShortBf16Plan<1> plan;
+    plan.prepare(capacity);
+    check(cudaMemset(errors,0,4));
+    check(cudaMemset(out+capacity,0xff,512));
+    for(unsigned n:{65u,96u,97u,160u,257u,288u,320u}) {
+        gemm.product(w,x,ref,m,k,n);
+        for(unsigned turn=0;turn<3;++turn) {
+            plan.begin();
+            for(unsigned layer=0;layer<12;++layer) {
+                bool handled=plan.try_product(gemm,w,x,out,m,k,n);
+                if(!turn) assert(handled==(layer==0));
+                else assert(handled);
+                if(!handled) gemm.product(w,x,out,m,k,n);
+                compare<<<m*n/256,256>>>(out,ref,errors);
+            }
+            check(cudaDeviceSynchronize());
+            plan.finish();
+        }
+    }
+    unsigned diff;
+    check(cudaMemcpy(&diff,errors,4,cudaMemcpyDeviceToHost));
+    assert(!diff);
+    unsigned short guard[256];
+    check(cudaMemcpy(guard,out+capacity,sizeof(guard),cudaMemcpyDeviceToHost));
+    for(auto word:guard) assert(word==0xffff);
+    // A failed comparison marks only its own bit and preserves earlier failures.
+    check(cudaMemset(out,0xff,256*sizeof(B)));
+    for(unsigned mask:{2u,4u}) {
+        compare_projection<<<1,256>>>(out,ref,errors,mask);
+        check(cudaMemcpy(&diff,errors,4,cudaMemcpyDeviceToHost));
+        assert(diff==(mask==2 ? 2u : 6u));
+    }
+    check(cudaFree(errors));
+    for(auto p:{w,x,out,ref}) check(cudaFree(p));
+    puts("BF16 alternate tiles, independent mismatch flags and output guards passed");
+}
+
 int main() {
+    verify_alternates();
     verify_restart();
     verify_plan();
     // QKV, output, gate/up and down projections for each row-cache plan.

@@ -24,6 +24,16 @@ class FixedArrivals(unittest.TestCase):
         self.assertEqual(stats["progress"], 4)
         self.assertEqual(stats["gap"], 55)
 
+    def test_batch_duration_counts_last_receipt_once(self):
+        self.sample["rows"][6]["turns"][0][2] = 12000
+        self.sample["rows"][8]["turns"][0][2] = 8000
+        self.assertEqual(check.fixed_trial(self.sample, 20)["service"], 10)
+
+    def test_split_dispatch_clock(self):
+        self.sample["rows"][5]["turns"][0][1] = 1
+        with self.assertRaisesRegex(ValueError, "inconsistent foreground dispatch"):
+            check.fixed_trial(self.sample, 20)
+
     def test_missed_interval(self):
         self.sample["sent"][2] = 70_000_000
         with self.assertRaisesRegex(ValueError, "missed a submission interval"):

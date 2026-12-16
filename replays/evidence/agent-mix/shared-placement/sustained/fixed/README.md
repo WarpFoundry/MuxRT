@@ -59,3 +59,38 @@ export MUXRT_CPU_PLACEMENT=pair MUXRT_LOCAL_STORAGE=reference
 python "$T/sustained_openings.py" "$OLD" "$NEW" "$SPLIT_CATALOG" "$QWEN" "$SMOL" result.json --fixed --seed 20261226
 python "$T/check_sustained_openings.py" result.json
 ```
+
+## CUDA submission during cooperative prefill
+
+[Probe](probe.json.gz) and [repeat](repeat.json.gz) keep the dad1dbf8 host,
+tuning and split decode fixed. Only the worker changes from 61fb809b to
+5947a861. The latter overlaps submission with one outstanding layer during
+untimed polling. Foreground turn time counts each batch once, from shared
+dispatch to the last receipt. It excludes queueing and client delivery.
+Both reports passed token comparison and all eight sampled peaks were 6396 MiB.
+
+| Seed | Period ms | Mean turn ms | Within 24 ms / 128 | P95 ms | Background during arrivals | Full background tokens/s |
+|---|---:|---:|---:|---:|---:|---:|
+| 20261225 | 24 | 21.412 → 21.242 | 54 → 83 | 29.145 → 25.403 | 82 → 89 | 670.08 → 670.68 |
+| 20261226 | 24 | 21.420 → 21.255 | 61 → 75 | 28.337 → 25.554 | 84 → 86 | 668.25 → 671.97 |
+| 20261225 | 20 | 21.446 → 21.432 | 2 → 3 | 109.324 → 110.179 | 43 → 43 | 669.24 → 667.88 |
+| 20261226 | 20 | 21.558 → 21.441 | 2 → 5 | 112.996 → 108.213 | 43 → 43 | 670.80 → 667.06 |
+
+At 20 ms foreground service alone exceeds the period. Both arms reach
+five unfinished earlier groups. At 30 and 40 ms every mean turn improved
+but tail latency varied. A hint just after a poll may wait for an extra
+layer. The service comparisons do not establish a bound on handoff time.
+
+Use the same exports as above. Build the new worker with the same CUDA,
+cuBLAS, CUTLASS and FlashInfer settings as the original. Copy SPLIT_CATALOG
+to PIPE_CATALOG and update only the worker paths and hashes.
+
+```sh
+python "$T/check_sustained_openings.py" "$r/probe.json.gz" "$r/repeat.json.gz"
+python extensions/dense-cuda/tests/decode_handoff.py "$PIPE_CATALOG"
+for seed in 20261225 20261226
+do
+    python "$T/sustained_openings.py" "$NEW" "$NEW" "$SPLIT_CATALOG" "$QWEN" "$SMOL" "result-$seed.json" --alternate "$PIPE_CATALOG" --fixed --seed "$seed"
+    python "$T/check_sustained_openings.py" "result-$seed.json"
+done
+```

@@ -81,11 +81,17 @@ def fixed_trial(t, period):
     jitter = [actual-target for actual, target in zip(sent[1:], deadlines, strict=True)]
     if min(jitter) < 0 or max(jitter) >= period*1_000_000:
         raise ValueError("missed a submission interval")
-    ends, delays, outstanding = [], [], []
+    ends, delays, outstanding, service = [], [], [], []
     for i, scheduled in enumerate(deadlines, 1):
         group = rows[4*i:4*i+4]
         if len({r["turns"][0][0] for r in group}) != 1:
             raise ValueError("foreground batch split")
+        # A shared turn covers all four rows. Count it once, up to the
+        # final receipt, independently of the client's scheduling clock.
+        if len({r["turns"][0][1] for r in group}) != 1:
+            raise ValueError("inconsistent foreground dispatch")
+        start = group[0]["turns"][0][1]
+        service.append((max(r["turns"][0][2] for r in group) - start)/1000)
         # Include the writer's scheduling delay in response time. Outstanding
         # groups include the one in service and exclude the new arrival.
         outstanding.append(sum(end > scheduled for end in ends))
@@ -100,7 +106,7 @@ def fixed_trial(t, period):
     gap = max(b-a for row in rows[:4] for a,b in zip(row["ns"], row["ns"][1:]))
     wall = max(row["ns"][-1] for row in rows[:4])
     return dict(period=period, delays=delays, prior=max(outstanding), late=max(jitter)/1e6,
-                progress=delivered, gap=gap/1e6, wall=wall/1e6,
+                service=mean(service), progress=delivered, gap=gap/1e6, wall=wall/1e6,
                 pauses=sum(x[4]=="decode_layers" for x in turns))
 
 
@@ -117,6 +123,7 @@ def summarize_fixed(samples):
 
             print(index, period, "ms, within 24", sum(v<=24 for v in ms), "mean/p95",
                   round(mean(ms), 3), round(ms[ceil(.95*len(ms))-1], 3), "prior", peak("prior"),
+                  "mean foreground turn ms", round(avg("service"), 3),
                   "tokens during arrivals", avg("progress"), "max gap ms", round(peak("gap"), 2),
                   "background tok/s", round(4000*BACKGROUND_TOKENS/avg("wall"), 2),
                   "max jitter ms", round(peak("late"), 3), "pauses", sum(t["pauses"] for t in batch))

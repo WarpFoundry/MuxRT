@@ -57,6 +57,8 @@ struct Recipe {
 struct Description {
     files: Vec<String>,
     target: Value,
+    #[serde(default)]
+    alternative_targets: Vec<Value>,
 }
 
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
@@ -219,6 +221,36 @@ impl ImportLimits {
     }
 }
 
+// All profiles use the same installed worker and checkpoint files.
+// Preserve the original object form for single-target plugins.
+fn import_targets(
+    primary: Value,
+    alternatives: Vec<Value>,
+    limits: &ImportLimits,
+) -> Result<Value> {
+    let multiple = !alternatives.is_empty();
+    let mut profiles = std::collections::BTreeSet::new();
+    let mut targets = Vec::new();
+    for mut target in std::iter::once(primary).chain(alternatives) {
+        ensure!(target.is_object(), "invalid plugin target");
+        limits.verify(&target)?;
+        if multiple {
+            let name = target["profile"]
+                .as_str()
+                .filter(|p| !p.is_empty())
+                .context("missing target profile")?;
+            ensure!(profiles.insert(name.to_owned()), "duplicate target profile");
+        }
+        target["native_worker"] = json!("worker");
+        targets.push(target);
+    }
+    Ok(if multiple {
+        Value::Array(targets)
+    } else {
+        targets.remove(0)
+    })
+}
+
 fn package(
     plugins: &Path,
     checkpoint: &Path,
@@ -251,13 +283,14 @@ fn package(
     );
     let Description {
         mut files,
-        mut target,
+        target,
+        alternative_targets,
     } = serde_json::from_slice(&result.stdout)?;
     ensure!(
         target.is_object() && files.iter().any(|f| f == metadata),
         "invalid plugin description"
     );
-    limits.verify(&target)?;
+    let target = import_targets(target, alternative_targets, limits)?;
     for file in &files {
         // Only create directories in this fresh staging area. Never follow an
         // earlier file link as a parent, or shadow host-owned package files.
@@ -279,7 +312,6 @@ fn package(
     }
     fs::copy(worker, release.join("worker"))?;
     files.extend(["plugin.json".to_owned(), "worker".to_owned()]);
-    target["native_worker"] = json!("worker");
     let model = checkpoint
         .file_name()
         .and_then(|s| s.to_str())
@@ -640,6 +672,24 @@ mod tests {
         fs::remove_dir_all(dir.path().join("second"))?;
         install(dir.path(), "next", 2)?;
         assert!(select(dir.path(), &config).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn alternatives_share_worker_and_confirm_import_limits() -> Result<()> {
+        let limits = ImportLimits {
+            sessions: Some(4),
+            context: Some(1024),
+        };
+        let base = json!({"profile":"base","max_sessions":4,"context":1024});
+        let mut other =
+            json!({"profile":"other","max_sessions":4,"context":1024,"native_worker":"other"});
+        let targets = import_targets(base.clone(), vec![other.clone()], &limits)?;
+        assert_eq!(targets[0]["native_worker"], "worker");
+        assert_eq!(targets[1]["native_worker"], "worker");
+        assert!(import_targets(base.clone(), vec![base.clone()], &limits).is_err());
+        other["context"] = json!(512);
+        assert!(import_targets(base.clone(), vec![other], &limits).is_err());
         Ok(())
     }
 

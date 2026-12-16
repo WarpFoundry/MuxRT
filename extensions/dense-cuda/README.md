@@ -34,12 +34,23 @@ with four 1024-token sessions needs 576 MiB for KV alone.
 
 Prefill keeps a 2048-row workspace. Four-session full-window imports
 publish a base opening width of two through `open_batch_limit`. The
-Qwen3-4B full-reduction BF16 plan also declares `open_batch_expand`.
+full-reduction BF16 plans also declare `open_batch_expand`.
 If every selected input has 2–128 IDs, three or four fresh prompts can
-share QKV, output, gate/up and down projections. Attention processes up
-to two spans per launch with the original page table and each prompt's
-own position offsets. Readout gathers the final row of each prompt.
-The optional CUTLASS tile applies to the combined row count only.
+share a single forward pass. The decoder gathers each final hidden row
+separately for readout. The Qwen3-4B path shares the projections and
+applies its optional CUTLASS tile to the combined row count.
+
+Row-cache paths keep the projection GEMMs in the same pairs as separate
+openings, including a final singleton for three prompts. A wider GEMM
+changed greedy outputs even with full reductions. These paths share
+normalization, rotary, activation and readout launches. Grouped-query
+attention uses at most two causal spans per launch. Multi-head attention
+uses one. All spans retain their absolute page-table offsets.
+
+The wider opening can deliver the last first token sooner while delaying
+the first pair. For latency-sensitive deployments, omit the expansion
+rule from the resolved plan to keep the two-request opening limit.
+See the [timing and output checks](../../replays/evidence/agent-mix/bf16-matrix/opening/README.md).
 
 Other openings retain the two-request limit. Long, mixed, resumed and
 incomplete rows in a wider worker call still split into pairs. The

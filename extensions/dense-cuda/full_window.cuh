@@ -301,12 +301,21 @@ public:
         static constexpr unsigned rows=Rows, columns=Columns;
     };
 
+    // Shared projection rows retain absolute page offsets. Group at most two
+    // causal spans per launch. The last group may contain just one prompt.
+    template<class Pair>
+    static void shared_spans(unsigned total,const unsigned* ends,Pair pair) {
+        static_assert(Shape::max_width==4 && Shape::span_width==2);
+        pair(0,ends[1],ends[0]);
+        pair(ends[1],total-ends[1],ends[2]==total ? 0 : ends[2]-ends[1]);
+    }
+
     // Share BF16 projection, activation and residual code across the
     // row-cache profiles. Attention geometry is fixed at instantiation.
     template<bool Mha,class Layer>
     void rows(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n,
                float eps, const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
-               float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits, bool wide_decode=false) {
+               float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits, bool wide_decode, const unsigned* ends) {
         constexpr unsigned h=Mha ? 2048 : 1024, qd=2048, inner=Mha ? 8192 : 3072;
         auto norm=reinterpret_cast<B*>(stage);
         auto out=reinterpret_cast<B*>(up);
@@ -327,7 +336,13 @@ public:
                 launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
             } else if (n==1 && columns!=inner)
                 muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
-            else gemm.product(w.bf16,input,out,rows,columns,n);
+            else if (ends) {
+                // Preserve the two original GEMM shapes. Even full FP32
+                // reductions can use a different tree for a wider product.
+                shared_spans(n,ends,[&](unsigned offset,unsigned count,unsigned) {
+                    gemm.product(w.bf16,input+offset*columns,out+offset*rows,rows,columns,count);
+                });
+            } else gemm.product(w.bf16,input,out,rows,columns,n);
         };
         if (first || initialize)
             grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);
@@ -343,8 +358,12 @@ public:
             if (decode) {
                 check(muxrt::cuda::bf16_mha64<true>(positions,pages,norm,keys,values,context,n,32));
             } else {
-                if (boundary) attend(0,boundary);
-                attend(boundary,n-boundary);
+                auto pair=[&](unsigned offset,unsigned count,unsigned split) {
+                    if (split) attend(offset,split);
+                    attend(offset+split,count-split);
+                };
+                if (ends) shared_spans(n,ends,pair);
+                else pair(0,n,boundary);
             }
         } else if (decode) {
             rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,
@@ -359,8 +378,12 @@ public:
                 check(cudaGetLastError());
                 return;
             }
-            check(muxrt::cuda::bf16_span_prefill(positions,pages,norm,keys,values,
-                                                 context,n,16,8,nullptr,boundary));
+            auto pair=[&](unsigned offset,unsigned count,unsigned split) {
+                check(muxrt::cuda::bf16_span_prefill(positions+offset,pages,norm+offset*qd,
+                    keys,values,context+offset*qd,count,16,8,nullptr,split));
+            };
+            if (ends) shared_spans(n,ends,pair);
+            else pair(0,n,boundary);
         }
         project(b.o,b.pair_o,context,ProjectionSize<h,qd>{});
         grouped_rms<true,false,false,h><<<n,h/8>>>(x,b.post,norm,eps,out);
@@ -562,8 +585,7 @@ public:
                     static_cast<B*>(b.keys),static_cast<B*>(b.values),
                     reinterpret_cast<B*>(attention)+offset*qd,count,32,8,nullptr,split));
             };
-            pair(0,ends[1],ends[0]);
-            pair(ends[1],total-ends[1],ends[2]==total ? 0 : ends[2]-ends[1]);
+            shared_spans(total,ends,pair);
         } else {
             check(muxrt::cuda::bf16_span_prefill(positions+start,pages,span_queries+start*qd,static_cast<B*>(b.keys),
                   static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+start*qd,

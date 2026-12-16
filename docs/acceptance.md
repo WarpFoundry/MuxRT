@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## Short BF16 openings across attention geometries
+
+The [BF16 streaming matrix](../replays/evidence/agent-mix/bf16-matrix/README.md)
+covers three checkpoints, four lengths and four active widths. The initial
+single-order sweep exceeded vLLM throughput in both phases across 48
+shapes. The smallest prefill margin was 0.9%. Accuracy and repeated-order
+performance across these shapes remain open.
+
+[Shared short openings](../replays/evidence/agent-mix/bf16-matrix/opening/README.md)
+preserved both row-cache models' generated IDs with pair-shaped GEMMs.
+For 64 input tokens, prefill improved 4.5–28.6% over the previous worker
+at widths three and four. Mean first-token latency rose for four requests.
+The four-session test checked shrinking widths, mixed lengths and the
+129-token fallback on Qwen3-4B, Qwen3-0.6B and SmolLM2-1.7B.
+
 ## Intermediate NVFP4 layout for two resident workers
 
 [Alternating pairs on RTX 5060 Ti](../replays/evidence/agent-mix/striped-residency/README.md)

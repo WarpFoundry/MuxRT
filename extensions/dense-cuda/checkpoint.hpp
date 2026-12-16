@@ -134,7 +134,8 @@ struct Shape {
     }
     static constexpr unsigned short_limit=128;
     bool shared_opening() const {
-        return full_reduction && hidden==2560 && full_window() && !fp4;
+        static_assert(max_width*short_limit<=span_width*span);
+        return full_reduction && full_window() && !fp4;
     }
     // Only the optional full-window worker consumes original-order BF16
     // projection weights. Other packages retain the packed FP32-KV plan.

@@ -53,7 +53,9 @@ def compare(root, model, candidate=None):
         for key, (m, _, outputs, _) in updated.items():
             old, _, previous, _ = runs["muxrt"][key]
             changed = sum(a != b for a, b in zip(outputs, previous, strict=True))
-            if changed or (key[0] > 2 and key[1] <= 128):
+            if changed:
+                raise ValueError((model.name, key, changed, "candidate changed generated IDs"))
+            if key[0] > 2 and key[1] <= 128:
                 print("candidate vs previous", key, "changed sequences", changed,
                       "prefill/decode", *(f"{100*(a/b-1):+.1f}%" for a, b in zip(m[:2], old[:2])))
         runs["muxrt"] = updated

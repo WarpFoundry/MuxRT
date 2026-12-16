@@ -20,8 +20,7 @@ def verify(root, model, target):
     assert plan["max_sessions"] == 4
     spans = "generate" in plan.get("open_batch", [])
     expand = plan.get("open_batch_expand", {}).get("generate")
-    config = json.loads((model/"config.json").read_text())
-    if spans and config["hidden_size"] == 2560 and not config.get("quantization_config"):
+    if spans and plan["options"].get("bf16_reduction") == "full":
         assert expand, "missing full BF16 short opening rule"
     if expand:
         assert expand == dict(pointer="/input_ids", min_items=2, max_items=128)

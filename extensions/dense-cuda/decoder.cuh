@@ -302,10 +302,10 @@ public:
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
             if (s.mha_window)
                 return full.rows<true>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
             if (s.hidden==1024)
                 return full.rows<false>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                             positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
         }

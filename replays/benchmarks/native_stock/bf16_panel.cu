@@ -38,6 +38,8 @@ void verify() {
     assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,limit+1));
     check(cudaMemset(errors,0,4));
     const unsigned panel=Plan::panel_rows(m,k,cache);
+    // A failed scratch check must not consume the plan's only shape slot.
+    assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m*2,k,128,size_t(m)*k*sizeof(B)));
     check(cudaMemsetAsync(scratch+m*k,0xff,4));
     auto test=[&](unsigned n) {
         const unsigned end=n<=512 ? 2*n*m+2 : n*m;
@@ -46,6 +48,10 @@ void verify() {
             return;
         }
         plan.begin();
+        const size_t partial=size_t(n>512 ? panel/2 : panel)*k;
+        const size_t bytes=partial*sizeof(B);
+        // A fresh shape still needs the full reference comparison.
+        assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n,bytes));
         check(cudaMemsetAsync(out+end,0xff,4));
         for(unsigned layer=0;layer<(n<=512 ? 4 : 8);++layer) {
             init<<<n*k/256,256>>>(x,9213+layer*1337+n);
@@ -55,6 +61,16 @@ void verify() {
             compare<<<n*m/256,256>>>(out,ref,errors);
         }
         unsigned guard;
+        if (n==128 || n==1024) {
+            check(cudaMemsetAsync(scratch+partial,0xff,4));
+            assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n,bytes-1));
+            for (unsigned j=0;j<6;++j) {
+                assert(plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n,bytes));
+                compare<<<n*m/256,256>>>(out,ref,errors);
+            }
+            check(cudaMemcpy(&guard,scratch+partial,4,cudaMemcpyDeviceToHost));
+            assert(guard==~0u);
+        }
         check(cudaMemcpy(&guard,out+end,4,cudaMemcpyDeviceToHost));
         assert(guard==~0u);
         check(cudaMemcpy(&guard,scratch+m*k,4,cudaMemcpyDeviceToHost));

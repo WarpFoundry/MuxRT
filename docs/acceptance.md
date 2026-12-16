@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## CUDA 算子按当前工作区和形状分派
+
+[原生设备接口](model-packages.md#native-cuda-kernel-dispatch)在每次调用时过滤候选。RTX 5060 Ti 上的[分派回归](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)使用真实事件与人为延迟验证候选排序、工作区收缩、形状隔离、未完成的计时以及 CUDA Graph 捕获和回放。可用 `python -m tests.plugins.native_paged_attention` 运行。
+
+[BF16 投影回归](../replays/benchmarks/native_stock/bf16_panel.cu)在默认与可选 CUTLASS 构建中对比完整 cuBLAS 输出，覆盖 16384 × 2048 和 2048 × 8192 矩阵、2–512 行和符合条件的长输入。已验证的形状在 128 行及符合条件的 1024 行用单个面板大小的工作区复测。工作区再少一字节时拒绝执行。结果逐位匹配，边界哨兵完整。参见[构建命令](../extensions/dense-cuda/README.md#prefill-with-restored-row-panels)。该测试未改变服务的显存配额或测量端到端加速。
+
 ## 按设备特征绑定阶段算子
 
 目标声明可在 `stage_composition` 的槽位中提供按优先级排列的 `variants`。原生解析器和 Python 目录工具分别对每个队列选择实现，解析结果保留选中实现的硬件要求。测试覆盖多标签优先级、默认实现、缺失必需槽位、契约不符、未选分支声明错误和队列间隔离。

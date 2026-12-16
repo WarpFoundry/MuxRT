@@ -722,6 +722,58 @@ For example, a projection plugin that accepts a row count can exercise two addit
 
 The worker receives only the selected stage map in the existing LOAD request. A Python package may normalize its private copy of the configuration. The worker validates the activated runner against the original plan and imports the resolved adapters even when model code edits its copy. A Python package implements `bind_stages(selected)` on its runner, installs the local callables and returns the map it actually installed. A native worker reports the same map in its LOAD receipt. For the example the receipt is `{"stage_bindings":{"decode":{"verify":"packed-verifier"}}}`. MuxRT checks it before warmup. Compare the plan's `stage_bindings` in the models response with the worker's `load_report.stage_bindings` in the instances response. By default the outermost runner receives the binding map once. It can delegate individual slots to the objects that own them. A task or speculative decoder adapter that captures a selected operator, graph or verifier can declare `bind.requires_bound_target = True` on its entrypoint. With a nonempty selection, the input to the first such adapter receives the stage map. Once it confirms the binding, the worker attaches that adapter and all remaining adapters in their original order. For example, a projection task can capture its bound encoder operator, while a verifier-based decoder can capture a bound task runner. Both paths install bindings once at startup. Binding may install the selected warmup, batching and telemetry hooks. The worker adapts and validates the resulting runner before executing any warmup. The stage slots add no commands to an inference step. The package continues to define its own yield boundaries.
 
+#### Native CUDA kernel dispatch
+
+After a stage provider is bound, its worker may use
+[KernelTuning](../src/plugins/devices/cuda/native/include/muxrt/kernel_pair_tuning.cuh)
+to choose among equivalent implementations on each call. The worker owns one
+table per device and stable set of kernels. Sites identify independent
+operations. The provider maps shapes to buckets and keeps implementation
+IDs stable. Separate tables or sites should cover incompatible types,
+layouts and numerical policies.
+
+```cpp
+#include <muxrt/kernel_pair_tuning.cuh>
+
+using Dispatch = muxrt::cuda::KernelTuning<16, 1, 3>;
+Dispatch dispatch;  // member of one worker
+// Begin one turn before submitting its operations.
+dispatch.begin();
+// Repeat this part for each execution of the operator.
+Dispatch::Options options{{{0, reference_ok}, {tile_bytes, tile_ok},
+                            {full_bytes, full_ok}}};
+bool launched = dispatch.try_run(0, bucket, options, available_bytes,
+    [&](unsigned implementation) { enqueue(implementation, stream); }, stream);
+if (!launched) handle_no_eligible_kernel();
+// At the worker's existing completion barrier, after the stream is done
+dispatch.finish();
+```
+
+The caller supplies the actual scratch allowance and verifies correctness
+before enabling each candidate for an exact shape. Byte requirements cover
+scratch already owned by the worker. Dispatch does not allocate that scratch.
+Every call filters the candidate set, including cached choices. If no option
+fits, the callback is never invoked. A single option runs without timing.
+Otherwise calibration alternates launches on the supplied stream. The table
+publishes a median for each candidate only after three complete rounds on
+the same site, bucket and eligible set. A shorter turn cannot replace earlier
+measurements. The first reused bucket at each site is due for refresh after
+64 completed uses.
+
+For graph capture use `dispatch.select(site, bucket, options, available_bytes)`.
+This read-only lookup returns the fastest eligible measured implementation,
+the first eligible one when none has a measurement, or an empty optional.
+Capture the returned implementation directly. Recheck its eligibility and
+buffer addresses before replay. A changed decision requires a compatible
+graph or an ordinary launch. Timing events belong outside capture.
+
+The [BF16 projection plan](../src/plugins/devices/cuda/native/include/muxrt/bf16_panel.cuh)
+accepts an optional final scratch byte count. Without it the caller promises
+space for the full matrix. The first comparison still needs that space.
+A validated shape can later execute with just one restored panel. A false
+return leaves the destination untouched and requires the caller to choose
+a legal fallback.
+
 #### Python stage implementations
 
 A release can export an operation that chooses among its resident graphs. The BGE example declares an optional `encode.shapes` slot, its dependency on `encode.forward` and an entrypoint for the selected provider. At activation the provider captures the declared shapes and returns a callable to the encoder. One implementation picks the smallest compatible padded shape. Another keeps the original padding envelope and uses additional graphs only on an exact input shape. The worker executes the callable locally and retains the release's eager implementation for uncovered inputs. These policies apply only to packages that expose this contract. [Release builder](../replays/benchmarks/stage_composition/embedding_package.py) · [Shape implementations](../replays/benchmarks/stage_composition/embedding_shape_graphs.py)

@@ -2,9 +2,17 @@
 #include <algorithm>
 #include <array>
 #include <cuda_runtime.h>
+#include <optional>
 #include <stdexcept>
 
 namespace muxrt::cuda {
+// The provider owns numerical eligibility, shape checks and scratch.
+// An unqualified candidate must never be sampled, even during refresh.
+struct KernelOption {
+    size_t workspace_bytes=0;
+    bool eligible=true;
+};
+
 // Per worker on one device. The caller defines equivalent kernels,
 // independent sites and shape buckets. Event slots are reused across
 // turns, so each site samples one shape per turn. Use outside capture.
@@ -12,17 +20,44 @@ template<unsigned Buckets, unsigned Sites, unsigned Variants>
 class KernelTuning {
     static_assert(Buckets && Sites && Variants>=2);
     static constexpr unsigned sites=Sites, samples=3*Variants;
+public:
+    using Options=std::array<KernelOption,Variants>;
+private:
+    struct Candidates {
+        std::array<unsigned,Variants> ids{};
+        unsigned size=0;
+
+        Candidates()=default;
+        Candidates(const Options& options,size_t available) {
+            for (unsigned i=0;i<Variants;++i)
+                if (options[i].eligible && options[i].workspace_bytes<=available)
+                    ids[size++]=i;
+        }
+        unsigned variant(unsigned sample,bool reverse) const {
+            const unsigned index=sample%size;
+            return ids[reverse ? size-1-index : index];
+        }
+    };
     struct Choice {
-        bool ready=false;
-        unsigned winner=0;
+        // Negative means this implementation was absent from the comparison.
+        std::array<float,Variants> ms;
         bool reverse=false;
         unsigned reuse=0;
+        Choice() { ms.fill(-1.f); }
+
+        unsigned best(const Candidates& active,bool& complete) const {
+            unsigned winner=active.ids[0];
+            complete=true;
+            for (unsigned j=0;j<active.size;++j) {
+                const auto v=active.ids[j];
+                if (ms[v]<0) complete=false;
+                else if (ms[winner]<0 || ms[v]<ms[winner]) winner=v;
+            }
+            return winner;
+        }
     };
     std::array<std::array<Choice,sites>,Buckets> choices{};
-    static unsigned variant(unsigned sample,bool reverse) {
-        unsigned i=sample%Variants;
-        return reverse ? Variants-1-i : i;
-    }
+    Candidates comparing[sites];
     struct Pair {
         cudaEvent_t start=nullptr, stop=nullptr;
         ~Pair() {
@@ -56,28 +91,61 @@ public:
     // bypass even the caller's candidate validation launch.
     bool prefers_primary(unsigned i,unsigned bucket) const {
         const auto& choice=choices.at(bucket).at(i);
-        return choice.ready && choice.winner==0;
+        bool complete;
+        return choice.best(Candidates(Options{},0),complete)==0 && complete;
+    }
+
+    // Read-only dispatch for capture or inference without calibration.
+    // Cold buckets use the first eligible option in declaration order.
+    std::optional<unsigned> select(unsigned i,unsigned bucket,const Options& options,
+                                   size_t available) const {
+        const auto& choice=choices.at(bucket).at(i);
+        const Candidates active(options,available);
+        if (!active.size) return std::nullopt;
+        bool complete;
+        return choice.best(active,complete);
     }
 
     template<class Launch>
     void run(unsigned i, unsigned bucket, Launch launch, cudaStream_t stream=nullptr) {
+        try_run(i,bucket,Options{},0,launch,stream);
+    }
+
+    // False means no implementation fits. A change in the eligible set
+    // cannot contribute samples to an in-flight comparison.
+    template<class Launch>
+    bool try_run(unsigned i,unsigned bucket,const Options& options,size_t available,
+                 Launch&& launch,cudaStream_t stream=nullptr) {
         if (i>=sites || bucket>=Buckets) throw std::out_of_range("invalid kernel tuning key");
-        const auto choice=choices[bucket][i];
+        const Candidates active(options,available);
+        if (!active.size) return false;
+        const auto& choice=choices[bucket][i];
         auto& count=counts[i];
-        if (choice.ready && choice.reuse<refresh_after) {
-            if (!count && reused[i]==Buckets) reused[i]=bucket;
-            return launch(choice.winner);
+        bool complete;
+        const unsigned winner=choice.best(active,complete);
+        if (active.size==1 || (complete && choice.reuse<refresh_after)) {
+            if (active.size>1 && !count && reused[i]==Buckets) reused[i]=bucket;
+            launch(winner);
+            return true;
         }
-        if (!count) pending[i]=bucket;
-        if (bucket!=pending[i] || count==samples) return launch(choice.winner);
+        if (!count) {
+            pending[i]=bucket;
+            comparing[i]=active;
+        }
+        if (bucket!=pending[i] || active.size!=comparing[i].size ||
+            active.ids!=comparing[i].ids || count==3*active.size) {
+            launch(winner);
+            return true;
+        }
         // Alternate over actual launches. No synthetic forward or extra sync.
         auto& pair=events[i][count];
         if (!pair.start) checked(cudaEventCreate(&pair.start));
         if (!pair.stop) checked(cudaEventCreate(&pair.stop));
         checked(cudaEventRecord(pair.start,stream));
-        launch(variant(count,choice.reverse));
+        launch(active.variant(count,choice.reverse));
         checked(cudaEventRecord(pair.stop,stream));
         ++count;
+        return true;
     }
 
     // Call only after the caller's existing completion barrier. A short
@@ -85,19 +153,21 @@ public:
     void finish() {
         for (unsigned i=0;i<sites;++i) {
             if (reused[i]!=Buckets) ++choices[reused[i]][i].reuse;
-            if (counts[i]!=samples) continue;
+            const auto& active=comparing[i];
+            if (!counts[i] || counts[i]!=3*active.size) continue;
             auto& choice=choices[pending[i]][i];
-            float ms[Variants][3];
-            for (unsigned j=0;j<samples;++j) {
-                const auto& p=events[i][j];
-                checked(cudaEventElapsedTime(&ms[variant(j,choice.reverse)][j/Variants],p.start,p.stop));
+            Choice next;
+            next.reverse=!choice.reverse;
+            for (unsigned j=0;j<active.size;++j) {
+                float ms[3];
+                for (unsigned round=0;round<3;++round) {
+                    const auto& p=events[i][j+round*active.size];
+                    checked(cudaEventElapsedTime(&ms[round],p.start,p.stop));
+                }
+                std::sort(ms,ms+3);
+                next.ms[active.variant(j,choice.reverse)]=ms[1];
             }
-            for (auto& group:ms) std::sort(group,group+3);
-            unsigned best=0;
-            for (unsigned v=1;v<Variants;++v)
-                if (ms[v][1]<ms[best][1]) best=v;
-            // Reverse the starting kernel on each complete comparison.
-            choice={true,best,!choice.reverse,0};
+            choice=next;
         }
     }
 };

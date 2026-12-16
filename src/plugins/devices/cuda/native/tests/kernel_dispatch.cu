@@ -1,0 +1,103 @@
+// Real stream events, synthetic relative costs. No model or BLAS dependency.
+#include <muxrt/kernel_pair_tuning.cuh>
+#include <cassert>
+#include <cstdio>
+
+static void check(cudaError_t status) {
+    if (status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+}
+
+__global__ void write_value(unsigned* dst,unsigned delay) {
+    const auto start=clock64();
+    while (clock64()-start<delay) {}
+    *dst=17;
+}
+
+int main() {
+    using namespace muxrt::cuda;
+    cudaStream_t stream;
+    check(cudaStreamCreateWithFlags(&stream,cudaStreamNonBlocking));
+    unsigned* output;
+    check(cudaMalloc(&output,sizeof(unsigned)));
+    KernelTuning<2,1,3> plan;
+    std::array<KernelOption,3> options{{{0},{64},{128}}};
+    auto launch=[&](unsigned v) {
+        write_value<<<1,1,0,stream>>>(output,(2-v)*2000000);
+    };
+    auto finish=[&]() {
+        check(cudaStreamSynchronize(stream));
+        plan.finish();
+    };
+    auto selected=[&](unsigned bucket,size_t bytes) {
+        return plan.select(0,bucket,options,bytes);
+    };
+
+    assert(selected(0,128)==0);
+    plan.begin();
+    for (unsigned j=0;j<9;++j) {
+        assert(plan.try_run(0,0,options,128,[&](unsigned v){
+            assert(v==j%3);
+            launch(v);
+        },stream));
+        // A temporary reduction cannot complete or pollute this comparison.
+        assert(plan.try_run(0,0,options,64,[&](unsigned v){
+            assert(v<2);
+            launch(v);
+        },stream));
+    }
+    finish();
+    assert(selected(0,128)==2 && selected(0,127)==1 && selected(0,63)==0);
+    assert(selected(1,128)==0);
+    options[2].eligible=false;
+    assert(selected(0,128)==1);
+    plan.begin();
+    assert(plan.try_run(0,0,options,128,[](unsigned v){assert(v==1);},stream));
+    options[0].eligible=false;
+    assert(!selected(0,63));
+    assert(!plan.try_run(0,0,options,63,[](unsigned){assert(false);},stream));
+    finish();
+
+    // The other shape can train with a hole in its candidate list.
+    options[0].eligible=true;
+    options[1].eligible=false;
+    options[2].eligible=true;
+    plan.begin();
+    for (unsigned j=0;j<6;++j)
+        assert(plan.try_run(0,1,options,128,[&](unsigned v){
+            assert(v==2*(j%2));
+            launch(v);
+        },stream));
+    finish();
+    assert(selected(1,128)==2);
+    options[1].eligible=true;
+    plan.begin();
+    for (unsigned j=0;j<8;++j)
+        assert(plan.try_run(0,1,options,128,[&](unsigned v){
+            assert(v==2-j%3);
+            launch(v);
+        },stream));
+    finish();
+    assert(selected(1,64)==0); // No publication after eight of nine samples.
+    assert(selected(0,64)==1);
+
+    // Query the cached order during capture without recording timing events.
+    cudaGraph_t graph;
+    cudaGraphExec_t exec;
+    check(cudaStreamBeginCapture(stream,cudaStreamCaptureModeThreadLocal));
+    const auto winner=selected(0,64);
+    assert(winner==1);
+    launch(*winner);
+    check(cudaStreamEndCapture(stream,&graph));
+    check(cudaGraphInstantiate(&exec,graph,0));
+    check(cudaMemsetAsync(output,0,sizeof(unsigned),stream));
+    check(cudaGraphLaunch(exec,stream));
+    check(cudaStreamSynchronize(stream));
+    unsigned value;
+    check(cudaMemcpy(&value,output,sizeof(value),cudaMemcpyDeviceToHost));
+    assert(value==17);
+    check(cudaGraphExecDestroy(exec));
+    check(cudaGraphDestroy(graph));
+    check(cudaFree(output));
+    check(cudaStreamDestroy(stream));
+    puts("workspace, shape, partial timing and capture checks passed");
+}

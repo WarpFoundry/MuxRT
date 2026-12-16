@@ -39,7 +39,7 @@ class Bf16PanelPlan {
     static constexpr unsigned variants=2;
 #endif
     KernelTuning<short_limit/8,Shapes,variants> choices;
-    KernelPairTuning<(limit-short_limit)/32,Shapes> long_choices;
+    KernelTuning<(limit-short_limit)/32,Shapes,2> long_choices;
     enum class Match : unsigned char { unknown, different, equal };
     struct Shape {
         unsigned m=0,k=0;
@@ -71,14 +71,25 @@ public:
     template<unsigned Lanes>
     bool try_product(const Bf16Gemm& gemm,const unsigned* packed,B* scratch,
                      const B* x,B* out,unsigned m,unsigned k,unsigned n) {
-        if (n<2 || n>limit || !m || m%256 || k%(8*Lanes)) return false;
+        return try_product<Lanes>(gemm,packed,scratch,x,out,m,k,n,size_t(m)*k*sizeof(B));
+    }
+
+    // A fixed pool can lend less scratch after validation. Never let a
+    // previous winner override the caller's current byte allowance.
+    template<unsigned Lanes>
+    bool try_product(const Bf16Gemm& gemm,const unsigned* packed,B* scratch,
+                     const B* x,B* out,unsigned m,unsigned k,unsigned n,size_t scratch_bytes) {
+        if (!scratch || n<2 || n>limit || !m || m%256 || !k || k%(8*Lanes)) return false;
+        if (size_t(m)*k>UINT32_MAX) return false;
         const bool wide=n>short_limit;
         const unsigned base=panel_rows(m,k,l2);
         // Longer inputs need more L2 for activation tiles. Split the
         // half-cache panel only when enough output rows remain per GEMM.
         const unsigned panel=wide ? base/2 : base;
         const size_t count=size_t(m)*n;
-        if (!base || count>capacity) return false;
+        const size_t panel_bytes=size_t(panel)*k*sizeof(B);
+        const size_t full_bytes=size_t(m)*k*sizeof(B);
+        if (!base || count>capacity || scratch_bytes<panel_bytes) return false;
         if (wide) {
             if (panel%256 || m/base<4 || size_t(panel)*(k+n)+2>size_t(m)*k) return false;
         } else if (2*count+2>capacity) return false;
@@ -86,8 +97,6 @@ public:
         while (i<Shapes && shapes[i].m && (shapes[i].m!=m || shapes[i].k!=k)) ++i;
         if (i==Shapes) return false;
         auto& shape=shapes[i];
-        shape.m=m;
-        shape.k=k;
         auto& match=shape.matches[n];
         if (match==Match::different) return false;
         const unsigned tiles=m*k/256;
@@ -114,19 +123,23 @@ public:
         if (match==Match::equal) {
             // Include restoration in all timings. Never split K or
             // compare isolated GEMMs with different cache histories.
+            auto launch=[&](unsigned variant) {
+                if (variant==full_blas) full();
+                else run(out,variant);
+            };
             if (wide) {
-                long_choices.run(i,(n-short_limit-1)/32,[&](bool panels) {
-                    if (panels) run(out,panel_blas);
-                    else full();
-                },cudaStreamPerThread);
-                return true;
+                const std::array<KernelOption,2> options{{{panel_bytes},{full_bytes}}};
+                return long_choices.try_run(i,(n-short_limit-1)/32,options,scratch_bytes,
+                                            launch,cudaStreamPerThread);
             }
-            choices.run(i,(n-1)/8,[&](unsigned variant) {
-                if (variant!=full_blas) run(out,variant);
-                else full();
-            },cudaStreamPerThread);
-            return true;
+            std::array<KernelOption,variants> options{};
+            for (auto& option:options) option.workspace_bytes=panel_bytes;
+            options[full_blas].workspace_bytes=full_bytes;
+            return choices.try_run(i,(n-1)/8,options,scratch_bytes,launch,cudaStreamPerThread);
         }
+        if (scratch_bytes<full_bytes) return false;
+        shape.m=m;
+        shape.k=k;
         // A new output width can change cuBLAS reduction order. Compare
         // one layer before reusing the decision for this exact shape.
         full();

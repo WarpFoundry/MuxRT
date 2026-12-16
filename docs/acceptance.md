@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 发布的跨预算逐题复核
+
+同一模型的四次原生执行均须保留两个对照在两个启动顺序下答对题目的并集。每组历史题也逐一检查两个部署，核对执行器、插件、精度、布局及预算。答题集合与完整 token 差异分别报告。按[批内前缀复用的复测命令](../replays/evidence/agent-mix/bf16-matrix/alternate/batch-prefix/README.md#复测)重算归档，两个 Dense 模型的当期题集均通过。SmolLM2 在 5328 和 4600 MiB 下均保留 vLLM 的 19/19，均只保留 SGLang 的 19/20，缺失 add/1。含历史题集的发布检查失败。未重测吞吐。
+
 ## 分页 BF16 激活精度的外部对照
 
 执行器 `fefad741` 新增可选的 `paged_activation_dtype=BF16`。使用显式共享词表权重、BF16 词表输出和无损专家布局，[四路 MoE 同卡对照及三组题集复核](../replays/evidence/agent-mix/bf16-matrix/paged-activations/README.md)通过。对 SGLang 1.0.0 两个顺序的最低输入与解码吞吐增益分别为 46.15%、48.73%，对 vLLM 0.35.0 Triton 分别为 73.72%、19.45%。采样峰值为 2884 MiB，两个参考分别为 4182 和 3104 MiB。原先丢失的 copy/0 恢复，四次原生输出一致。

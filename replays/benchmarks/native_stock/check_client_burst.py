@@ -371,6 +371,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
                 raise ValueError("release observations require timed sequence comparisons")
             observations.append(dict(order=tag, windows=windows[-1], gains=gains,
                                      peaks=peaks, correct=[len(required),len(correct)],
+                                     required_ids=sorted(required), solved_ids=sorted(correct),
                                      lost=sorted(required-correct), gained=sorted(correct-required),
                                      visible_differences=visible, native_tokens=sequences[1],
                                      worker=configs["muxrt"]["worker"], layout=configs["muxrt"]["layout"],

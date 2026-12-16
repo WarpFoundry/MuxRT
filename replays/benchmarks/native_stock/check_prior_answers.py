@@ -9,7 +9,7 @@ from staggered_panel import identity, schedule_digest, sequence_groups
 from vllm_runtime import bf16_kv_bytes
 
 
-def audit(current, previous, model, profile, engine, seed):
+def audit(current, previous, model, profile, engine, seed, *, deployment=None):
     panel, tasks = sequence_groups(model, profile, seed)
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(panel))
     kv_bytes = bf16_kv_bytes(json.loads((model/"config.json").read_text()), 4)
@@ -27,10 +27,14 @@ def audit(current, previous, model, profile, engine, seed):
     live = read(current, "bf16-muxrt")
     for key in ("worker", "plugin", "layout", "layout_timing", "native_limit_mib", "version"):
         if replay[key] != live[key]:
-            raise ValueError("native deployment changed on historical prompts")
+            raise ValueError(f"native deployment changed on historical prompts: {key}")
+    for key in ("bf16_reduction", "paged_kv_dtype", "paged_kv_bytes", "paged_accumulation",
+                "paged_logits_dtype", "paged_activation_dtype"):
+        if replay.get(key) != live.get(key):
+            raise ValueError(f"native precision changed on historical prompts: {key}")
     retained = solved(replay, "muxrt")
-    print(model.name, seed, engine, "required", len(required), "native", len(retained),
-          "lost", sorted(required-retained), "gained", sorted(retained-required))
+    print(model.name, seed, engine, "deployment", deployment or engine, "required", len(required),
+          "native", len(retained), "lost", sorted(required-retained), "gained", sorted(retained-required))
     return required <= retained
 
 

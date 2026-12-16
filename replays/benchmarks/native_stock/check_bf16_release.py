@@ -37,6 +37,20 @@ def check_release(rows):
             for name,group in models.items()}
 
 
+def retain_answers(rows):
+    """Every native run must retain the union of both references in both orders."""
+    required = {}
+    for row in rows:
+        required.setdefault(row["model"], set()).update(row["required_ids"])
+    passed = True
+    for row in rows:
+        lost = required[row["model"]].difference(row["solved_ids"])
+        if lost:
+            print(row["model"], row["reference"], row["order"], "lost across references", sorted(lost))
+            passed = False
+    return passed
+
+
 def qualify(root, cases, seed, history=()):
     rows = []
     passed = True
@@ -51,6 +65,7 @@ def qualify(root, cases, seed, history=()):
             passed &= ok
             rows.extend(dict(row, model=model.name, reference=ref) for row in observed)
     drift = check_release(rows)
+    passed &= retain_answers(rows)
     print("Model, reference, order, prefill/decode/overall gains %, peak MiB and correct (native/reference), lost")
     for r in rows:
         print(r["model"], r["reference"], r["order"], [round(g,2) for g in r["gains"]],
@@ -63,7 +78,9 @@ def qualify(root, cases, seed, history=()):
             if ref not in ("sglang", "vllm") or name not in paths:
                 raise ValueError("historical reference must match a supplied case")
             model, profile = paths[name]
-            passed &= audit(root/ref/name, Path(prior), model, profile, ref, int(old_seed))
+            for deployment in ("sglang", "vllm"):
+                passed &= audit(root/deployment/name, Path(prior), model, profile, ref, int(old_seed),
+                                deployment=deployment)
         print("Release including historical answers", passed)
     return passed
 

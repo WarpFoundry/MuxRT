@@ -18,7 +18,7 @@ struct Layout {
 
 static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     using Tiles=Shape::Tiles;
-    if (!shape.full_window()) return {};
+    if (!shape.full_window() || shape.projection_bytes) return {};
     if (shape.fp4) {
 #ifdef MUXRT_DENSE_FP4_TILES
         // Output and down together cost less than the gate/up view.
@@ -145,6 +145,8 @@ int main(int argc, char** argv) try {
         require(cp.shape.full_reduction==options.contains("bf16_reduction") &&
                 (!cp.shape.full_reduction || options.at("bf16_reduction")=="full"),
                 "BF16 reduction policy differs from package");
+        require(options.value("bf16_projection_bytes",size_t(0))==cp.shape.projection_bytes,
+                "BF16 projection layout differs from package");
         require(options.value("bf16_vocab_bytes",size_t(0))==cp.shape.compact_bytes,
                 "BF16 vocabulary layout differs from package");
         const auto norm=cp.shape.post_norm();

@@ -88,7 +88,10 @@ inline bool nvfp4_pack(const Json& q) {
 struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
-    size_t compact_bytes=0;
+    size_t compact_bytes=0,projection_bytes=0;
+    size_t projection_scratch() const {
+        return projection_bytes ? size_t(2)*inner*hidden*sizeof(uint16_t)+sizeof(unsigned) : 0;
+    }
     bool qk_norm, tied, fp4, w8, compressed;
     bool full_reduction=false, striped_post=false;
     const char* post_norm() const {
@@ -210,7 +213,7 @@ struct Shape {
 #endif
         // Full-window readout reuses projection output after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;
-        return gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
+        return projection_scratch() + gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
             + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
     }
@@ -326,6 +329,33 @@ struct Tensor {
     std::string dtype = "BF16";
 };
 
+// Count exceptional tiles in the same lane order as bf16_rows::encode.
+// Each tile covers one 256-word row slice or two adjacent 128-word slices.
+inline size_t projection_storage(const Tensor& t,unsigned lanes) {
+    const unsigned k=t.shape.at(1),step=8*lanes,rows=32/lanes;
+    const size_t bytes=size_t(rows)*k*2;
+    require(t.bytes%bytes==0 && k%step==0,"invalid BF16 projection tiles");
+    const size_t chunk=(4u<<20)/bytes*bytes;
+    std::vector<uint16_t> data(chunk/2);
+    std::ifstream file(t.file,std::ios::binary);
+    file.seekg(t.offset);
+    size_t spills=0;
+    for (size_t pos=0;pos<t.bytes;pos+=chunk) {
+        const size_t size=std::min(chunk,t.bytes-pos);
+        require(bool(file.read(reinterpret_cast<char*>(data.data()),size)),"short projection read");
+        for (size_t i=0;i<size/2;i+=rows*k) for (unsigned c=0;c<k;c+=step) {
+            unsigned low=32767,high=0;
+            for (unsigned r=0;r<rows;++r) for (unsigned j=0;j<step;++j) {
+                const unsigned bits=data[i+r*k+c+j]&32767;
+                low=std::min(low,bits);
+                high=std::max(high,bits);
+            }
+            spills+=high-low>2047;
+        }
+    }
+    return t.bytes/512*97*4+spills*128;
+}
+
 class Checkpoint {
     std::map<std::string, Tensor> tensors;
     void shard(const fs::path& file, const Json& index) {
@@ -398,7 +428,19 @@ public:
         get("model.embed_tokens", {s.vocab, s.hidden});
         get("model.norm", {s.hidden});
         if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
+        const bool standalone=plugin.value("bf16_single_copy",false);
+        if (standalone)
+            require(s.full_window() && s.row_cache() && s.full_reduction && !s.w8 && !s.fp4 &&
+                    !plugin.contains("bf16_pair_layers") && !plugin.contains("bf16_gate_cache_layers"),
+                    "single-copy projections require full BF16 row profiles without pinned caches");
         auto projection = [&](const std::string& name, Json dims) {
+            if (standalone) {
+                const auto& t=get(name,dims);
+                const size_t packed=projection_storage(t,dims.at(1)==s.inner ? 32 : 16);
+                shape.projection_bytes+=packed;
+                weight_bytes=weight_bytes-t.bytes+packed;
+                return;
+            }
             if (s.fp4) {
                 const unsigned rows=dims.at(0),cols=dims.at(1);
                 const auto& t=get(name);
@@ -500,6 +542,7 @@ public:
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
+        if (shape.projection_bytes) description["target"]["worker_options"]["bf16_projection_bytes"]=shape.projection_bytes;
         if (shape.compact_bytes) description["target"]["worker_options"]["bf16_vocab_bytes"]=shape.compact_bytes;
         if (auto norm=shape.post_norm()) description["target"]["worker_options"]["bf16_post_norm"]=norm;
         if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";

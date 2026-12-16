@@ -6,8 +6,10 @@ using B=__nv_bfloat16;
 
 // One warp serves one or two output rows. Each step covers 256 values.
 // Adjacent lanes follow contiguous input channels for a strided FP32 sum.
-template<unsigned Lanes,bool Adaptive=false>
-__global__ void encode(const B* original,unsigned* packed,unsigned tiles,unsigned k) {
+template<unsigned Lanes,bool Adaptive=false,bool Standalone=false>
+__device__ inline void encode_tile(const B* original,unsigned* packed,unsigned tiles,unsigned k,
+                       unsigned* used,unsigned capacity) {
+    static_assert(!Standalone || Adaptive);
     unsigned lane=threadIdx.x%32;
     unsigned tile=(blockIdx.x*blockDim.x+threadIdx.x)/32;
     unsigned steps=k/(Lanes*8);
@@ -39,13 +41,72 @@ __global__ void encode(const B* original,unsigned* packed,unsigned tiles,unsigne
     #pragma unroll
     for(unsigned j=0;j<4;++j)
         code[j]=((a[j]&0x7fff7fff)-offset)|((a[j]&0x80008000)>>4);
-    if (!lane) packed[tiles*96+tile]=Adaptive ? (raw ? ~0u : offset) : unsigned(raw);
+    if constexpr(Standalone) {
+        // A duplicated 15-bit offset always leaves bit 31 clear.
+        // A set bit points to a warp of fourth words after the metadata.
+        if (raw) {
+            unsigned slot=lane ? 0 : atomicAdd(used,1u);
+            slot=__shfl_sync(0xffffffff,slot,0);
+            if (slot>=capacity) return; // Caller must reject the incomplete upload.
+            packed[tiles*97+slot*32+lane]=a[3];
+            offset=slot|0x80000000u;
+        }
+        if (!lane) packed[tiles*96+tile]=offset;
+    } else if (!lane) packed[tiles*96+tile]=Adaptive ? (raw ? ~0u : offset) : unsigned(raw);
     #pragma unroll
     for(unsigned j=0;j<3;++j)
         packed[tile*96+lane+j*32]=raw ? a[j] : code[j]|(((code[3]>>(j*4))&0x000f000f)<<12);
 }
 
-template<unsigned K,unsigned Rows,unsigned Lanes=16,unsigned Inputs=1,bool Adaptive=false>
+template<unsigned Lanes,bool Adaptive=false>
+__global__ void encode(const B* original,unsigned* packed,unsigned tiles,unsigned k) {
+    encode_tile<Lanes,Adaptive,false>(original,packed,tiles,k,nullptr,0);
+}
+
+template<unsigned Lanes>
+__global__ void encode_standalone(const B* original,unsigned* packed,unsigned tiles,unsigned k,
+                                  unsigned* used,unsigned capacity) {
+    encode_tile<Lanes,true,true>(original,packed,tiles,k,used,capacity);
+}
+
+template<bool Adaptive>
+__device__ inline void expand(unsigned (&a)[4],unsigned meta) {
+    a[3]=((a[0]>>12)&0x000f000f)|((a[1]>>8)&0x00f000f0)|((a[2]>>4)&0x0f000f00);
+    #pragma unroll
+    for(unsigned j=0;j<4;++j) {
+        if constexpr(Adaptive)
+            a[j]=((a[j]&0x07ff07ff)+meta)|((a[j]&0x08000800)<<4);
+        else a[j]=bf16_pair::restore(a[j]);
+    }
+}
+
+__device__ inline void load_tile(const unsigned* packed,unsigned tiles,unsigned tile,
+                                 unsigned (&a)[4]) {
+    const unsigned lane=threadIdx.x%32;
+    auto p=packed+tile*96+lane;
+    a[0]=p[0]; a[1]=p[32]; a[2]=p[64];
+    const unsigned meta=packed[tiles*96+tile];
+    if (meta>>31) a[3]=packed[tiles*97+(meta&0x7fffffff)*32+lane];
+    else expand<true>(a,meta);
+}
+
+template<unsigned Lanes>
+__global__ void materialize(const unsigned* packed,B* dst,unsigned tiles,unsigned k) {
+    const unsigned tid=blockIdx.x*blockDim.x+threadIdx.x;
+    const unsigned tile=tid/32,steps=k/(Lanes*8);
+    if (tile>=tiles) return;
+    unsigned a[4];
+    load_tile(packed,tiles,tile,a);
+    auto out=dst+tile/steps*(32/Lanes)*k+threadIdx.x%32/Lanes*k+
+             tile%steps*(Lanes*8)+tid%Lanes;
+    #pragma unroll
+    for(unsigned j=0;j<4;++j) {
+        out[2*j*Lanes]=__ushort_as_bfloat16(a[j]);
+        out[(2*j+1)*Lanes]=__ushort_as_bfloat16(a[j]>>16);
+    }
+}
+
+template<unsigned K,unsigned Rows,unsigned Lanes=16,unsigned Inputs=1,bool Adaptive=false,bool Standalone=false>
 __global__ void product(const unsigned* packed,const B* original,const B* x,B* y) {
     static_assert((Lanes==16 || Lanes==32) && K%(8*Lanes)==0);
     const unsigned tid=blockIdx.x*blockDim.x+threadIdx.x;
@@ -57,20 +118,17 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
     #pragma unroll 4
     for(unsigned i=0;i<steps;++i) {
         unsigned col=i*8*Lanes+lane;
-        auto p=packed+(base+i)*96+tid%32;
-        unsigned a[4]={p[0],p[32],p[64],0};
-        const unsigned meta=packed[Rows*K/256*96+base+i];
-        if (Adaptive ? meta==~0u : meta!=0) {
-            auto src=original+row*K+col;
-            a[3]=unsigned(__bfloat16_as_ushort(src[6*Lanes]))|(unsigned(__bfloat16_as_ushort(src[7*Lanes]))<<16);
+        unsigned a[4];
+        if constexpr(Standalone) {
+            load_tile(packed,Rows*K/256,base+i,a);
         } else {
-            a[3]=((a[0]>>12)&0x000f000f)|((a[1]>>8)&0x00f000f0)|((a[2]>>4)&0x0f000f00);
-            #pragma unroll
-            for(unsigned j=0;j<4;++j) {
-                if constexpr(Adaptive)
-                    a[j]=((a[j]&0x07ff07ff)+meta)|((a[j]&0x08000800)<<4);
-                else a[j]=bf16_pair::restore(a[j]);
-            }
+            auto p=packed+(base+i)*96+tid%32;
+            a[0]=p[0]; a[1]=p[32]; a[2]=p[64];
+            const unsigned meta=packed[Rows*K/256*96+base+i];
+            if (Adaptive ? meta==~0u : meta!=0) {
+                auto src=original+row*K+col;
+                a[3]=unsigned(__bfloat16_as_ushort(src[6*Lanes]))|(unsigned(__bfloat16_as_ushort(src[7*Lanes]))<<16);
+            } else expand<Adaptive>(a,meta);
         }
         #pragma unroll
         for(unsigned j=0;j<4;++j) {

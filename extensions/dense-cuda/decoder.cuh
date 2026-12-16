@@ -117,7 +117,7 @@ public:
         };
         auto projection = [&](const std::string& name) -> LinearWeight {
             if constexpr (std::is_same_v<Weights,Checkpoint>) {
-                if (s.fp4) return {};
+                if (s.fp4 || s.projection_bytes) return {};
                 if (s.quantized(name)) {
                     const auto& tensor = cp.get(name);
                     const auto& scale = cp.row_scale(name);
@@ -162,6 +162,9 @@ public:
         }
         uploads.finish();
 #ifdef MUXRT_DENSE_CUBLAS
+        if constexpr (std::is_same_v<Weights,Checkpoint>) {
+            if (s.projection_bytes) full.upload_projections(cp,layers,pool);
+        }
         if (s.full_window()) full.prepare(s,layers,pool,s.full_reduction,s.theta);
         if (s.pair_layers || s.tile_bytes()) {
             int device,major,minor;
@@ -273,6 +276,10 @@ public:
             info["kv_dtype"]="BF16";
             info["mixed_chunk"]=s.mixed_chunk();
             info["projection_plan"]="full-window";
+            if (s.projection_bytes) {
+                info["bf16_projection_bytes"]=s.projection_bytes;
+                info["bf16_projection_scratch"]=s.projection_scratch();
+            }
             if (s.tile_bytes()) info["fp4_tile_bytes"]=s.tile_bytes();
             if (s.pair_layers) {
                 info["bf16_pair_layers"]=s.pair_layers;

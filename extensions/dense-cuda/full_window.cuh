@@ -279,6 +279,7 @@ class Plan {
     Tail reductions[Shape::span_width][Shape::span*Shape::span_width+1]={};
     unsigned cache_tokens=0;
     const float2* rotary=nullptr;
+    B* restored=nullptr;
     bool partial_rows=false;
     bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
@@ -293,6 +294,51 @@ public:
     void begin_short() { short_plan.begin(); }
     void finish_short() { short_plan.finish(); }
 #endif
+    template<class Layers>
+    void upload_projections(const Checkpoint& cp,Layers& layers,muxrt::ProgramMemory& pool) {
+        namespace tiles=muxrt::cuda::bf16_rows;
+        const auto& s=cp.shape;
+        restored=static_cast<B*>(pool.take(s.projection_scratch(),"BF16 projection scratch"));
+        auto* used=reinterpret_cast<unsigned*>(restored+size_t(2)*s.inner*s.hidden);
+        auto* dst=static_cast<unsigned*>(pool.take(s.projection_bytes,"BF16 single-copy projections"));
+        size_t left=s.projection_bytes/sizeof(unsigned);
+        auto group=[&](unsigned*& output,unsigned k,std::initializer_list<std::string> names) {
+            Uploads uploads;
+            size_t count=0;
+            for (const auto& name:names) {
+                const auto& t=cp.get(name);
+                require((count*sizeof(B)+t.bytes)<=s.projection_scratch()-sizeof(unsigned),
+                        "projection exceeds shared scratch");
+                uploads.add(t,restored+count,false);
+                count+=t.bytes/sizeof(B);
+            }
+            uploads.finish();
+            const unsigned tiles_count=count/256;
+            const size_t fixed=size_t(tiles_count)*97;
+            require(left>=fixed,"projection exceeds inspected size");
+            const unsigned capacity=(left-fixed)/32;
+            check(cudaMemsetAsync(used,0,sizeof(unsigned)));
+            auto encode=k==s.inner ? tiles::encode_standalone<32> : tiles::encode_standalone<16>;
+            encode<<<tiles_count/4,128>>>(restored,dst,tiles_count,k,used,capacity);
+            unsigned spills;
+            check(cudaMemcpy(&spills,used,sizeof(unsigned),cudaMemcpyDeviceToHost));
+            require(spills<=capacity,"projection exceptions exceed inspected size");
+            output=dst;
+            dst+=fixed+spills*32;
+            left-=fixed+spills*32;
+        };
+        for (unsigned i=0;i<s.layers;++i) {
+            auto& b=layers[i];
+            const auto prefix="model.layers."+std::to_string(i)+".";
+            const auto a=prefix+"self_attn.",m=prefix+"mlp.";
+            group(b.pair_q,s.hidden,{a+"q_proj",a+"k_proj",a+"v_proj"});
+            group(b.pair_o,s.q_size(),{a+"o_proj"});
+            group(b.pair_gate,s.hidden,{m+"gate_proj",m+"up_proj"});
+            group(b.pair_down,s.inner,{m+"down_proj"});
+        }
+        require(!left,"projection storage changed during load");
+    }
+
     template<class Layers>
     void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta) {
         auto table=static_cast<float2*>(pool.take(shape.rotary_bytes(),"rotary coefficients"));
@@ -328,7 +374,7 @@ public:
         }
 #endif
         // Each pair shares one GEMM without copying or repacking the weights.
-        for (const auto& b:layers) {
+        if (!restored) for (const auto& b:layers) {
             require(b.q.bf16+shape.q_size()*shape.hidden==b.k.bf16 && b.k.bf16+shape.kv_size()*shape.hidden==b.v.bf16 &&
                     b.gate.bf16+shape.inner*shape.hidden==b.up.bf16,"expected adjacent QKV and gate/up weights");
         }
@@ -368,14 +414,27 @@ public:
         auto project=[&](const auto& w,const unsigned* cache,const B* input,auto shape) {
             constexpr unsigned rows=decltype(shape)::rows, columns=decltype(shape)::columns;
             constexpr unsigned lanes=columns==inner ? 32 : 16;
+            namespace tiles=muxrt::cuda::bf16_rows;
+            Matrix weight=w.bf16;
             if (decode && cache) {
-                namespace tiles=muxrt::cuda::bf16_rows;
-                auto launch=n==1 ? tiles::product<columns,rows,lanes,1,Mha>
-                                 : n==2 ? tiles::product<columns,rows,lanes,2,Mha>
-                                 : n==3 ? tiles::product<columns,rows,lanes,3,Mha>
-                                        : tiles::product<columns,rows,lanes,4,Mha>;
-                launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
-            } else if (decode && partial_rows) {
+                auto run=[&](auto standalone) {
+                    constexpr bool single=decltype(standalone)::value;
+                    auto launch=n==1 ? tiles::product<columns,rows,lanes,1,Mha,single>
+                                     : n==2 ? tiles::product<columns,rows,lanes,2,Mha,single>
+                                     : n==3 ? tiles::product<columns,rows,lanes,3,Mha,single>
+                                            : tiles::product<columns,rows,lanes,4,Mha,single>;
+                    launch<<<rows*lanes/128,128>>>(cache,weight,input,out);
+                };
+                if (restored) run(std::true_type{});
+                else run(std::false_type{});
+                return;
+            }
+            if (restored) {
+                constexpr unsigned count=rows*columns/256;
+                tiles::materialize<lanes><<<count/4,128>>>(cache,restored,count,columns);
+                weight=restored;
+            }
+            if (decode && partial_rows) {
                 // Uncached layers follow the row cache's FP32 reduction
                 // tree. Keep the zero-cache plan on its existing GEMM.
                 namespace raw=muxrt::cuda::bf16_dual;
@@ -383,15 +442,15 @@ public:
                                  : n==2 ? raw::product<columns,lanes,2>
                                  : n==3 ? raw::product<columns,lanes,3>
                                         : raw::product<columns,lanes,4>;
-                launch<<<rows*lanes/128,128>>>(w.bf16,input,out,rows);
+                launch<<<rows*lanes/128,128>>>(weight,input,out,rows);
             } else if (n==1 && columns!=inner)
-                muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
+                muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(weight,input,out);
 #ifdef MUXRT_SHORT_BF16
-            else if (!short_plan.try_product(gemm,w.bf16,input,out,rows,columns,n))
+            else if (!short_plan.try_product(gemm,weight,input,out,rows,columns,n))
 #else
             else
 #endif
-                gemm.product(w.bf16,input,out,rows,columns,n);
+                gemm.product(weight,input,out,rows,columns,n);
         };
         if (first || initialize)
             grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);

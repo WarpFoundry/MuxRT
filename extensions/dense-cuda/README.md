@@ -5,6 +5,39 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Single-copy BF16 projection storage
+
+Set `"bf16_single_copy": true` in the installed model plugin descriptor
+before import to trade prefill speed for device capacity. This is an
+opt-in layout for the full-reduction BF16 row profiles (Qwen3-0.6B and
+SmolLM2-1.7B-Instruct). It requires the cuBLAS build. Leave the
+projection cache settings unset. The worker advertises no additional
+resident layouts for these weights. The compact vocabulary option can
+be used independently.
+
+The CUDA backend stores 256 BF16 weights per tile. A sign and an
+11-bit offset from the tile's smallest signless bit pattern suffice
+when the range fits. Otherwise the tile stores its first three words
+per lane unmodified and its fourth words in a separate area. One
+metadata word per tile holds either the duplicated base or the
+location of those fourth words. This preserves every BF16 bit.
+
+The plugin scans projection weights during inspection to count
+exceptional tiles. Startup also scans them to check the declared
+`bf16_projection_bytes` before upload. The pool includes space for
+one original-order projection group (the largest is gate/up) and
+one counter. Loading encodes each group on the GPU and reuses that
+space. Decode reads the resident representation directly. Prefill
+restores one group at a time into the same buffer for cuBLAS or
+CUTLASS. The stream orders restoration and consumption. The original
+model files remain unchanged.
+
+Use this layout when the faster dual representation does not fit.
+Inspection and load take additional time, and repeated reconstruction
+costs bandwidth during prefill. A model with many exceptional tiles
+can require more device memory than the plain uncached layout.
+Compare the reported grant and measure the intended workload.
+
 ## Optional compact BF16 vocabulary
 
 For a tied, full-window BF16 checkpoint with full reductions, a package

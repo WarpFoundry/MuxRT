@@ -89,13 +89,35 @@ void dual_case() {
         namespace tiles=muxrt::cuda::bf16_rows;
         constexpr bool adaptive=RowEncoding==Encoding::adaptive;
         constexpr unsigned count=rows*K/256;
-        auto cache=managed<unsigned>(count*97);
+        auto cache=managed<unsigned>(count*129);
         tiles::encode<Lanes,adaptive><<<count/4,128>>>(w,cache,count,K);
         check(cudaMemset(y,0xff,Inputs*rows*sizeof(B)));
         tiles::product<K,rows,Lanes,Inputs,adaptive><<<rows*Lanes/128,128>>>(cache,w,x,y);
         check(cudaDeviceSynchronize());
         if(std::memcmp(y,expected.data(),Inputs*rows*sizeof(B)))
             throw std::runtime_error("row cache changed reduction order");
+
+        auto used=managed<unsigned>(1);
+        auto restored=managed<B>(rows*K);
+        *used=0;
+        tiles::encode_standalone<Lanes><<<count/4,128>>>(w,cache,count,K,used,count);
+        check(cudaDeviceSynchronize());
+        if(!*used || *used>=count) throw std::runtime_error("expected mixed standalone tiles");
+        tiles::materialize<Lanes><<<count/4,128>>>(cache,restored,count,K);
+        check(cudaMemset(y,0xff,Inputs*rows*sizeof(B)));
+        tiles::product<K,rows,Lanes,Inputs,true,true><<<rows*Lanes/128,128>>>(cache,nullptr,x,y);
+        check(cudaDeviceSynchronize());
+        if(std::memcmp(restored,w,rows*K*sizeof(B)) || std::memcmp(y,expected.data(),Inputs*rows*sizeof(B)))
+            throw std::runtime_error("standalone weights or decode mismatch");
+        const unsigned required=*used;
+        *used=0;
+        cache[count*97]=0x12345678;
+        tiles::encode_standalone<Lanes><<<count/4,128>>>(w,cache,count,K,used,0);
+        check(cudaDeviceSynchronize());
+        if(*used!=required || cache[count*97]!=0x12345678)
+            throw std::runtime_error("standalone spill capacity");
+        check(cudaFree(restored));
+        check(cudaFree(used));
         check(cudaFree(cache));
     }
     if constexpr(K==2560) {

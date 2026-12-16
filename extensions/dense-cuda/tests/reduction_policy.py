@@ -93,6 +93,16 @@ def verify(plugin, bf16, fp4, small, folder):
         assert encoded["resident_mib"]["$device"] < original["resident_mib"]["$device"]
     inspect(small, None, "compact vocabulary requires", bf16_compact_vocab=True)
     inspect(fp4, "auto", "compact vocabulary requires", bf16_compact_vocab=True)
+    single = inspect(small, "auto", bf16_single_copy=True)
+    assert single["worker_options"]["bf16_projection_bytes"] > 0
+    assert "muxrt_resident_layouts" not in single["worker_options"]
+    assert single["resident_mib"]["$device"] < compact["resident_mib"]["$device"]
+    both = inspect(small, "auto", bf16_single_copy=True, bf16_compact_vocab=True)
+    assert both["resident_mib"]["$device"] < single["resident_mib"]["$device"]
+    for model in (fp4, bf16):
+        inspect(model, "auto", "single-copy projections require", bf16_single_copy=True)
+    inspect(small, "auto", "single-copy projections require", bf16_single_copy=True, bf16_pair_layers=1)
+    inspect(small, None, "single-copy projections require", bf16_single_copy=True)
     assert compact["chunk"] == 1024
     choices = compact["worker_options"]["muxrt_resident_layouts"]
     assert len(choices) == 15

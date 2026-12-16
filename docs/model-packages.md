@@ -1104,6 +1104,38 @@ in `load_report.kernel_timings_restored`. The fields `direct`, `panel_short`,
 `panel_long` and `swiglu` appear for the corresponding configured paths.
 A restored table can contain unmeasured row ranges.
 
+#### Routed BF16 SwiGLU experts
+
+The [CUDA expert operator](../src/plugins/devices/cuda/native/include/muxrt/bf16_experts.cuh)
+takes a package-defined routing decision. Supply contiguous device arrays of
+int32 expert indices and finite FP32 coefficients of shape `[tokens, slots]`.
+Use negative indices for padding. Check routing bounds in the package since
+out-of-range indices silently contribute zero. Shared experts with the same
+width can use an extra slot of weight one. The device makes no normalization
+or top-k decisions.
+
+Pass input and output rows of width H, two weights [E,M,H] and one [E,H,M]
+in contiguous BF16 with 16-byte alignment. Both H and M must be multiples
+of eight. A positive limit clamps both rounded projections symmetrically
+before SwiGLU. The down projection rounds to BF16 before FP32 weighted
+reduction in slot order. Reserve `ExpertShape::scratch_bytes()` from the step
+workspace before capture (zero means unsupported). The grant must cover
+`2 * tokens * slots * (H + M)` bytes through completion on the supplied
+stream. All buffers retain fixed addresses during graph replay. Routing data
+may change on every replay.
+
+Run the independent reference test from the repository root with CUDA and
+PyTorch. Optionally append a local hf-ember-1-preview directory to the Python
+command for a first-layer safetensors fixture. Only the test uses PyTorch.
+
+```sh
+c=src/plugins/devices/cuda/native
+d=$(mktemp -d)
+nvcc -O3 -std=c++17 --default-stream per-thread -arch=native -I"$c/include" \
+    -shared -Xcompiler=-fPIC "$c/tests/bf16_experts.cu" -o "$d/experts.so"
+python "$c/tests/bf16_experts.py" "$d/experts.so"
+```
+
 #### Optional FlashInfer BF16 SwiGLU
 
 The [CUDA backend](../src/plugins/devices/cuda/native/include/muxrt/bf16_swiglu.cuh)

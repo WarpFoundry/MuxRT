@@ -120,4 +120,13 @@ __global__ void paired_logits(Matrix table,const unsigned* masks,const float* x,
         if (!lane && row+r<rows) y[i*rows+row+r]=float(B(value));
     }
 }
+
+inline void four_logits(Matrix table,const unsigned* masks,const float* x,float* y,
+                        unsigned hidden,unsigned rows) {
+    auto paired=hidden==1024 ? paired_logits<1024> :
+                hidden==2048 ? paired_logits<2048> :
+                hidden==2560 ? paired_logits<2560> : nullptr;
+    if (paired) paired<<<(rows+7)/8,dim3(32,4)>>>(table,masks,x,y,rows);
+    else logits<true,4><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,y,hidden,rows);
+}
 } // namespace dense::readout

@@ -82,9 +82,11 @@ each row. Vocabulary readout and greedy selection also cover the
 active width. Check an installation with
 `python extensions/dense-cuda/tests/four.py ROOT MODEL`.
 
-With four independent 2560-channel decode rows, one warp computes
-two vocabulary rows from the same normalized inputs. This preserves
-the per-output reduction order and uses no extra device allocation.
+For four simultaneous logits on the 1024-, 2048- and 2560-channel
+full-window paths, one warp computes two vocabulary rows from the same
+normalized inputs. The readout kernel dispatches by hidden size. This
+preserves the per-output reduction order and uses no extra device
+allocation. Other hidden sizes retain the single-row kernel.
 
 ## Optional longer context
 

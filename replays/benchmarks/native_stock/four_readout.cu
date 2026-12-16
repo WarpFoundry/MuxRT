@@ -7,7 +7,6 @@
 #include "readout.cuh"
 
 using namespace dense;
-constexpr unsigned hidden=2560, rows=151936;
 
 template<class T> T* buffer(size_t n) {
     T* p;
@@ -16,7 +15,11 @@ template<class T> T* buffer(size_t n) {
 }
 
 int main(int argc,char** argv) {
-    if (argc!=3) throw std::runtime_error("expected shard and byte offset");
+    if (argc!=3 && argc!=5) throw std::runtime_error("expected shard, byte offset and optional hidden, rows");
+    const auto hidden=argc==3 ? 2560ul : std::stoul(argv[3]);
+    const auto rows=argc==3 ? 151936ul : std::stoul(argv[4]);
+    if ((hidden!=1024 && hidden!=2048 && hidden!=2560) || !rows || rows>1048576)
+        throw std::runtime_error("unsupported readout dimensions");
     std::vector<Weight> weights(hidden*rows);
     std::ifstream shard(argv[1],std::ios::binary);
     if (!shard.seekg(std::stoll(argv[2])).read(reinterpret_cast<char*>(weights.data()),weights.size()*2))
@@ -25,7 +28,7 @@ int main(int argc,char** argv) {
     check(cudaMemcpy(table,weights.data(),weights.size()*2,cudaMemcpyHostToDevice));
     auto masks=buffer<unsigned>(rows);
     pack<<<hidden*rows/256,256>>>(table);
-    readout::encode<<<rows/4,dim3(32,4)>>>(table,masks,hidden,rows);
+    readout::encode<<<(rows+3)/4,dim3(32,4)>>>(table,masks,hidden,rows);
     auto x=buffer<float>(4*hidden), y=buffer<float>(4*rows);
     std::vector<float> v(4*hidden), reference(4*rows), out(4*rows);
     for (unsigned i=0;i<v.size();++i) v[i]=float(B(sinf(i*.0182f)));
@@ -38,8 +41,8 @@ int main(int argc,char** argv) {
         int mode=(j+rep)%2;
         check(cudaEventRecord(start));
         for (int t=0;t<8;++t) {
-            if (mode==0) readout::logits<true,4><<<rows/4,dim3(32,4)>>>(table,masks,x,y,hidden,rows);
-            else readout::paired_logits<hidden><<<rows/8,dim3(32,4)>>>(table,masks,x,y,rows);
+            if (mode==0) readout::logits<true,4><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,y,hidden,rows);
+            else readout::four_logits(table,masks,x,y,hidden,rows);
         }
         check(cudaEventRecord(end));
         check(cudaEventSynchronize(end));

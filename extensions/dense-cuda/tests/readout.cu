@@ -59,18 +59,16 @@ void verify(unsigned hidden) {
             check(cudaDeviceSynchronize());
             if (memcmp(expected+n,actual+n,2*rows*sizeof(float)))
                 throw std::runtime_error("paired logits");
-            if (hidden==2560) {
-                readout::logits<true,4><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,expected+n,hidden,rows);
-                readout::paired_logits<2560><<<(rows+7)/8,dim3(32,4)>>>(table,masks,x,actual+n,rows);
-                check(cudaDeviceSynchronize());
-                if (memcmp(expected+n,actual+n,4*rows*sizeof(float)))
-                    throw std::runtime_error("four-way paired vocabulary rows");
-            }
+            readout::logits<true,4><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,expected+n,hidden,rows);
+            readout::four_logits(table,masks,x,actual+n,hidden,rows);
+            check(cudaDeviceSynchronize());
+            if (memcmp(expected+n,actual+n,4*rows*sizeof(float)))
+                throw std::runtime_error("four-way vocabulary rows");
         }
     }
     for (void* p:std::vector<void*>{table,ids,masks,x,expected,actual}) check(cudaFree(p));
 }
 
 int main() {
-    for (unsigned hidden:{256,2560,8192}) verify(hidden);
+    for (unsigned hidden:{256,1024,2048,2560,8192}) verify(hidden);
 }

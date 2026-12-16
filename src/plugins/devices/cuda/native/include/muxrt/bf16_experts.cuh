@@ -90,22 +90,24 @@ inline cudaError_t launch_experts(ExpertShape s,const int* ids,const float* weig
     const auto* last=Packed ? index+2*(size_t(s.experts)*s.hidden*s.intermediate/256) : nullptr;
     const auto path=plan.select(s,bytes);
     if (path==ExpertPath::grouped) {
-        const unsigned capacity=s.tile_capacity();
         auto* used=reinterpret_cast<unsigned*>(values+routes*s.hidden);
         auto* tiles=reinterpret_cast<expert_detail::ExpertTile*>(used+1);
-        expert_detail::group<<<1,256,0,stream>>>(ids,unsigned(routes),s.experts,used,tiles,capacity);
-        rc=cudaGetLastError();
-        if (rc!=cudaSuccess) return rc;
         auto grouped=[&](auto count) {
             constexpr unsigned tiles_per_warp=decltype(count)::value;
+            constexpr unsigned rows=8*tiles_per_warp;
+            const unsigned capacity=(routes+rows-1)/rows+s.experts;
+            auto* indices=reinterpret_cast<uint16_t*>(tiles+capacity);
+            expert_detail::group<rows><<<1,256,0,stream>>>(ids,unsigned(routes),s.experts,used,tiles,indices);
+            auto status=cudaGetLastError();
+            if (status!=cudaSuccess) return status;
             expert_detail::grouped_project<true,Packed,tiles_per_warp>
                 <<<dim3(s.intermediate/64,capacity),128,0,stream>>>(
-                    s,used,tiles,input,gate,up,mid,index);
-            auto status=cudaGetLastError();
+                    s,used,tiles,indices,input,gate,up,mid,index);
+            status=cudaGetLastError();
             if (status!=cudaSuccess) return status;
             expert_detail::grouped_project<false,Packed,tiles_per_warp>
                 <<<dim3(s.hidden/64,capacity),128,0,stream>>>(
-                    s,used,tiles,mid,down,nullptr,values,last);
+                    s,used,tiles,indices,mid,down,nullptr,values,last);
             return cudaGetLastError();
         };
         rc=plan.reuse_tiles(s) ? grouped(std::integral_constant<unsigned,4>{})

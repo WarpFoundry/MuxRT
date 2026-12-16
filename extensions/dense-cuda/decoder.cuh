@@ -422,7 +422,12 @@ public:
             attended+=(n-32)*qd;
             n=32;
         }
-        project(Site::Output,{b.o.to(hidden,h),{},{}},attended,qd,true);
+        // BF16 paged attention already rounds its output. Its low
+        // correction plane would be zero for every finite activation.
+        if (s.paged_bf16 && !b.o.codes)
+            linear({b.o.to(hidden,h),{},{}},attended,qd,n,true,scratch,false);
+        else
+            project(Site::Output,{b.o.to(hidden,h),{},{}},attended,qd,true);
         if (b.routed.router)
             return routed.run(s,b.routed,n,b.post,hidden,normalized,scratch);
         Projections output{b.down.to(hidden,h),{},{}};

@@ -6,8 +6,9 @@
 namespace muxrt::cuda {
 namespace expert_detail {
 struct ExpertTile {
-    unsigned expert;
-    int rows[8];
+    unsigned first;
+    uint16_t expert;
+    uint16_t count;
 };
 } // namespace expert_detail
 
@@ -43,7 +44,7 @@ struct ExpertShape {
             size_t(experts)>SIZE_MAX/sizeof(uint16_t)/hidden/intermediate) return 0;
         const unsigned capacity=grouped?tile_capacity():0;
         return routes*(size_t(hidden)+intermediate)*sizeof(uint16_t)+
-            (capacity?sizeof(unsigned)+capacity*sizeof(expert_detail::ExpertTile):0);
+            (capacity?sizeof(unsigned)+capacity*sizeof(expert_detail::ExpertTile)+routes*sizeof(uint16_t):0);
     }
 };
 

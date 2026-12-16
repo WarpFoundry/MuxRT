@@ -16,29 +16,34 @@ __device__ inline float activate(float value,float other,float limit) {
     return value/(1.f+expf(-value))*other;
 }
 
-// Reserve at most one partial tile per expert, including the invalid-id
-// bucket. The on-device count keeps the graph grid independent of routing.
+// Reserve consecutive route indices for each expert. Build the tile
+// descriptors for the selected projection width directly, so a change of
+// expert cannot split the next expert's first tile. The final bucket
+// groups invalid IDs, whose outputs are still written as zero.
+template<unsigned Rows>
 static __global__ void group(const int* ids,unsigned routes,unsigned experts,
-                             unsigned* used,ExpertTile* tiles,unsigned capacity) {
-    __shared__ unsigned count[257],start[257],total;
+                             unsigned* used,ExpertTile* tiles,uint16_t* indices) {
+    __shared__ unsigned count[257],first[257],start[257],cursor[257],total,rows;
     const unsigned t=threadIdx.x;
-    if (!t) total=0;
-    for (unsigned i=t;i<=experts;i+=blockDim.x) count[i]=0;
-    for (unsigned i=t;i<capacity*8;i+=blockDim.x) tiles[i/8].rows[i%8]=-1;
+    if (!t) total=rows=0;
+    for (unsigned i=t;i<=experts;i+=blockDim.x) count[i]=cursor[i]=0;
     __syncthreads();
     for (unsigned i=t;i<routes;i+=blockDim.x)
         atomicAdd(count+min(unsigned(ids[i]),experts),1u);
     __syncthreads();
     for (unsigned i=t;i<=experts;i+=blockDim.x) {
-        start[i]=atomicAdd(&total,(count[i]+7)/8)*8;
+        first[i]=atomicAdd(&rows,count[i]);
+        start[i]=atomicAdd(&total,(count[i]+Rows-1)/Rows);
     }
     __syncthreads();
     if (!t) *used=total;
     for (unsigned i=t;i<routes;i+=blockDim.x) {
         const unsigned expert=min(unsigned(ids[i]),experts);
-        const unsigned pos=atomicAdd(start+expert,1u);
-        if (!(pos%8)) tiles[pos/8].expert=expert;
-        tiles[pos/8].rows[pos%8]=i;
+        const unsigned slot=atomicAdd(cursor+expert,1u);
+        const unsigned pos=first[expert]+slot;
+        if (!(slot%Rows)) tiles[start[expert]+slot/Rows]=
+            {pos,uint16_t(expert),uint16_t(min(Rows,count[expert]-slot))};
+        indices[pos]=uint16_t(i);
     }
 }
 
@@ -55,6 +60,7 @@ __device__ inline void accumulate(bf16_detail::F& sum,uint4 a,uint4 b,uint4 x) {
 
 template<bool Activate,bool Packed,unsigned Tiles,class Shape>
 __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* tiles,
+        const uint16_t* indices,
         const __nv_bfloat16* input,const __nv_bfloat16* matrix,
         const __nv_bfloat16* up,__nv_bfloat16* output,const unsigned* index) {
     using B=__nv_bfloat16;
@@ -65,20 +71,13 @@ __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* t
     const unsigned lane=threadIdx.x%32, g=lane/4, pair=lane%4;
     const unsigned col=blockIdx.x*64+threadIdx.x/32*16+g;
     const unsigned expert=tile.expert;
-    // Only the first tile of each contiguous expert run inside an aligned
-    // window owns its outputs. Never read descriptors past the live prefix.
-    unsigned span=1;
-    if constexpr (Tiles>1) {
-        if (blockIdx.y%Tiles && tiles[blockIdx.y-1].expert==expert) return;
-        while (blockIdx.y+span<*used && blockIdx.y%Tiles+span<Tiles &&
-               tiles[blockIdx.y+span].expert==expert) ++span;
-    }
+    const auto* rows=indices+tile.first;
     bf16_detail::F sum[Tiles]{},other[Tiles]{};
     if (expert<s.experts) {
         const B* x[Tiles];
         #pragma unroll
         for (unsigned r=0;r<Tiles;++r) {
-            const unsigned row=r<span ? max(tiles[blockIdx.y+r].rows[g],0) : 0;
+            const unsigned row=r*8+g<tile.count ? rows[r*8+g] : 0;
             x[r]=input+size_t(Activate?row/s.slots:row)*n+pair*8;
         }
         const size_t offset=(size_t(expert)*m+col)*n+pair*8;
@@ -106,11 +105,12 @@ __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* t
     }
     #pragma unroll
     for (unsigned r=0;r<Tiles;++r) {
-        if (r>=span) break;
+        if (r*8>=tile.count) break;
         #pragma unroll
         for (int j=0;j<4;++j) {
-            const int dst=tiles[blockIdx.y+r].rows[pair*2+j%2];
-            if (dst<0) continue;
+            const unsigned slot=r*8+pair*2+j%2;
+            if (slot>=tile.count) continue;
+            const unsigned dst=rows[slot];
             float value=sum[r].x[j];
             if constexpr (Activate) value=activate(value,other[r].x[j],s.limit);
             output[size_t(dst)*m+col+j/2*8]=B(value);

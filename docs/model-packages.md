@@ -1159,14 +1159,17 @@ rule. Graph replay can change expert IDs without querying the device again.
 The grouped path takes precedence when the workspace allows it.
 With at least 16 tokens, at most 256 experts, both widths divisible by 64
 and R = tokens × slots between 4E and 4096 inclusive, the preferred grant
-includes a device tile table. It adds `4 + 36 * (ceil(R / 8) + E)` bytes.
-Each replay groups routes into eight-row tiles for BF16 tensor core
-projections. If R ≥ 8E and the three BF16 stacks (6EHM bytes) exceed the
-reported nonzero L2 size, a warp reads each weight fragment once for up
-to four consecutive tiles belonging to the same expert in a four-tile
-window. Otherwise the warp processes one tile. Only the first block in
-each run within a window writes its results. The span comes from the live
-device table, so a replay can change the grouping without recapture.
+includes a device tile table. It adds `4 + 2R + 8 * (ceil(R / 8) + E)` bytes.
+Each replay stores one 16-bit route index per slot and an eight-byte
+descriptor per group with the first index, expert and live count.
+Invalid IDs share an extra bucket and produce zeros. The maximum number
+of groups is ceil(R / group size) + E, including that bucket.
+
+Groups begin at each expert's own boundary. When R ≥ 8E and the three
+BF16 stacks (6EHM bytes) exceed the reported nonzero L2 size, a warp
+reads each weight fragment once for up to 32 rows (four tensor core
+tiles). Otherwise groups cover up to eight rows. The grant covers both
+sizes. Routing and live counts may change on replay without recapture.
 The same rule applies to optional lossless reads. The weight footprint
 estimate uses the original slot sizes in both cases. Both projections scatter back to the original slots so reduction
 order stays fixed. The matrix product uses a different FP32 accumulation

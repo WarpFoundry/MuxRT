@@ -41,7 +41,7 @@ def check(lib, matrices, x, ids, weights, limit):
     minimum = ids.numel() * (m + h) * 2
     grouped = (len(x) >= 16 and e <= 256 and 4 * e <= ids.numel() <= 4096
                and h % 64 == m % 64 == 0)
-    assert size == minimum + (4 + 36 * ((ids.numel() + 7) // 8 + e) if grouped else 0)
+    assert size == minimum + (4 + 2 * ids.numel() + 8 * ((ids.numel() + 7) // 8 + e) if grouped else 0)
     scratch = torch.full((size + 32,), 123, dtype=torch.uint8)
     y = torch.empty_like(x)
     args = [v.data_ptr() for v in (ids, weights, x, *matrices, y, scratch[16:])]

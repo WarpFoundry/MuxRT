@@ -248,6 +248,26 @@ int main() {
             if (std::memcmp(expected.data(),triple,expected.size()*sizeof(float)))
                 throw std::runtime_error("wide grouped projection changed output or tail");
         }
+        // Paged BF16 attention returns exactly representable inputs. Verify
+        // skipping the correction plane even when tuning chose wide tiles.
+        auto rounded=managed<float>(in*count);
+        for (unsigned i=0; i<in*count; ++i)
+            rounded[i]=__bfloat162float(__float2bfloat16(x[i]));
+        for (unsigned n : {17u,33u,63u,65u,144u,240u}) {
+            Projections single{{w,y,out},{},{}};
+            std::fill(y,y+out*count,-0.25f);
+            linear(single,rounded,in,n,true,scratch,false);
+            check(cudaDeviceSynchronize());
+            std::vector<float> expected(y,y+out*count);
+            for (auto variant : {PrefillVariant::Standard,PrefillVariant::Wide}) {
+                std::fill(y,y+out*count,-0.25f);
+                linear(single,rounded,in,n,true,scratch,true,variant);
+                check(cudaDeviceSynchronize());
+                if (std::memcmp(expected.data(),y,expected.size()*sizeof(float)))
+                    throw std::runtime_error("BF16 correction changed projection or tail");
+            }
+        }
+        check(cudaFree(rounded));
         check(cudaFree(triple));
         // Compare the two narrow outputs with slices of the wider one.
         auto k = managed<float>(64*count), v = managed<float>(64*count);

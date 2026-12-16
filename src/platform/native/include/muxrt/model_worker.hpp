@@ -43,6 +43,10 @@ class ResidentPool {
 public:
     virtual ~ResidentPool() = default;
     virtual Json report() const = 0;
+    // Physical backing is a separate offer from unallocated quota. A trim
+    // transfers the returned MiB back to the host until a subsequent grant.
+    virtual Json reclaimable_mib() const { return nullptr; }
+    virtual uint64_t trim(const std::string&, uint64_t) { return 0; }
     virtual uint64_t revoke(const std::string& domain, uint64_t mib) = 0;
     virtual void grow(const std::string& domain, uint64_t mib) = 0;
 };
@@ -202,14 +206,21 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                 stop = true;
             } else if (!model) {
                 throw std::runtime_error("model is not loaded");
-            } else if (op == "revoke_pool" || op == "grow_cache") {
+            } else if (op == "revoke_pool" || op == "grow_cache" || op == "trim_memory") {
                 if (!pool) throw std::runtime_error("no adjustable resident pool");
                 const auto& domain = msg.at("domain").get_ref<const std::string&>();
                 const auto& amount = msg.at("mib");
                 if (domain.empty() || !amount.is_number_unsigned() || amount == 0)
                     throw std::invalid_argument("invalid resident pool request");
                 const auto mib = amount.get<uint64_t>();
-                if (op == "revoke_pool") {
+                if (op == "trim_memory") {
+                    // The host may request other objects while protecting this pool.
+                    const auto released = msg.value("keep_page_quota", false)
+                        ? uint64_t{0} : pool->trim(domain, mib);
+                    result = {{"released_mib", released}, {"cache_released_mib", released}};
+                    auto offer = pool->reclaimable_mib();
+                    if (!offer.is_null()) result["reclaimable_mib"] = std::move(offer);
+                } else if (op == "revoke_pool") {
                     const auto revoked = pool->revoke(domain, mib);
                     if (revoked > mib) throw std::runtime_error("excessive pool revocation");
                     result = {{"revoked_mib", revoked}};
@@ -282,10 +293,12 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
             const bool batch = op == "batch" || op == "tick_batch";
             if (model && (batch || op == "load" || op == "warmup" || op == "cancel" || op == "tick")) {
                 auto pools = pool ? pool->report() : model->resident_pool_bytes();
-                if (!pools.is_null()) {
-                    if (batch) envelope["batch_report"]["resident_pool_bytes"] = std::move(pools);
-                    else if (op == "tick") result["telemetry"]["resident_pool_bytes"] = std::move(pools);
-                    else result["resident_pool_bytes"] = std::move(pools);
+                auto offer = pool ? pool->reclaimable_mib() : Json(nullptr);
+                if (!pools.is_null() || !offer.is_null()) {
+                    auto& report = batch ? envelope["batch_report"] :
+                                   op == "tick" ? result["telemetry"] : result;
+                    if (!pools.is_null()) report["resident_pool_bytes"] = std::move(pools);
+                    if (!offer.is_null()) report["reclaimable_mib"] = std::move(offer);
                 }
             }
             envelope["ok"] = std::move(result);

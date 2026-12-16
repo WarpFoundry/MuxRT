@@ -9,6 +9,17 @@ void checked(cudaError_t rc) {
     if (rc != cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
 }
 
+void cycle(muxrt::CudaResidentPool& memory, unsigned count) {
+    std::vector<void*> blocks;
+    for (unsigned i = 0; i < count; ++i) {
+        auto* block = memory.take(32 * MiB, "scratch");
+        checked(cudaMemset(block, i + 1, 32 * MiB));
+        blocks.push_back(block);
+    }
+    checked(cudaDeviceSynchronize());
+    for (auto* block : blocks) memory.recycle(block);
+}
+
 struct Invocation final : muxrt::Session {
     muxrt::CudaResidentPool& memory;
     std::string domain;
@@ -25,12 +36,16 @@ struct Invocation final : muxrt::Session {
         ready = true;
     }
     Json step() override {
-        if (held && !ready)
-            return {{"phase","await"}, {"input_boundary", {{"update",value}}}};
+        if (held && !ready) {
+            Json update = value;
+            if (!memory.reclaimable_mib().is_null())
+                update = {{"value",value}, {"pid",getpid()}};
+            return {{"phase","await"}, {"input_boundary", {{"update",update}}}};
+        }
         if (held && memory.grant_bytes() < 128 * MiB) {
             void* unexpected = nullptr;
             try {
-                unexpected = memory.take(memory.grant_bytes() - memory.used_bytes() + 1, "overdraft");
+                unexpected = memory.take(memory.grant_bytes() - 32 * MiB + 1, "overdraft");
             } catch (const std::runtime_error& err) {
                 if (std::string(err.what()).find("quota exceeded") == std::string::npos) throw;
             }
@@ -38,7 +53,9 @@ struct Invocation final : muxrt::Session {
             return {{"phase","cache_wait"}, {"telemetry", {{"cache_wait_domain",domain},
                                                           {"cache_debt_target_mib",0}}}};
         }
-        if (held) {
+        if (held && !memory.reclaimable_mib().is_null()) {
+            cycle(memory, 3);
+        } else if (held) {
             // The restored grant must actually be usable alongside the live allocation.
             auto* extra = memory.take(96 * MiB, "continuation");
             checked(cudaMemset(extra, 7, 96 * MiB));
@@ -65,6 +82,8 @@ public:
           memory(domain, held ? 128 : 32),
           data(static_cast<unsigned char*>(memory.take(32 * MiB, "state"))) {
         checked(cudaMemset(data, held ? 9 : 2, 32 * MiB));
+        const auto warm = plan.at("options").value("warm_blocks", 0u);
+        if (warm) cycle(memory, warm);
         checked(cudaDeviceSynchronize());
     }
     muxrt::ResidentPool* resident_pool() override { return &memory; }

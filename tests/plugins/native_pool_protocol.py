@@ -5,9 +5,11 @@ from pathlib import Path
 import subprocess
 
 
-def run(worker, fixed):
+def run(worker, fixed, cached=False):
     domain = "cuda:0"
     plan = dict(model="held", compute=[domain], options={"entry": "worker"})
+    if cached:
+        plan["options"]["warm_blocks"] = 3
     if fixed:
         plan["fixed_memory"] = {"outside_pool_mib": 64}
     with subprocess.Popen([worker], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
@@ -23,13 +25,28 @@ def run(worker, fixed):
         try:
             load = call("load", plan=plan)
             if fixed:
-                for op in ("grow_cache", "revoke_pool"):
+                for op in ("grow_cache", "revoke_pool", "trim_memory"):
                     call(op, domain=domain, mib=1, reject=True)
+                return
+            if cached:
+                assert load["reclaimable_mib"][domain] == 96
+                assert call("revoke_pool", domain=domain, mib=96)["revoked_mib"] == 0
+                protected = call("trim_memory", domain=domain, mib=96, keep_page_quota=True)
+                assert protected["released_mib"] == 0 and protected["reclaimable_mib"][domain] == 96
+                # Complete blocks are indivisible. A 33 MiB deficit needs two blocks.
+                trim = call("trim_memory", domain=domain, mib=33)
+                assert trim["released_mib"] == trim["cache_released_mib"] == 64
+                assert trim["reclaimable_mib"][domain] == 32
+                assert trim["resident_pool_bytes"][domain]["allocated"] == 64 << 20
+                assert call("trim_memory", domain=domain, mib=128)["released_mib"] == 32
+                empty = call("trim_memory", domain=domain, mib=1)
+                assert empty["released_mib"] == empty["reclaimable_mib"][domain] == 0
+                assert empty["resident_pool_bytes"][domain]["quota"] == 32 << 20
                 return
             assert load["resident_pool_bytes"][domain]["revocable_mib"] == 96
             call("open", request=dict(id="session", task="held", input=21))
             assert call("tick", id="session")["input_boundary"]["update"] == 21
-            for op in ("grow_cache", "revoke_pool"):
+            for op in ("grow_cache", "revoke_pool", "trim_memory"):
                 for invalid in (0, -1, 0.5, "8", True):
                     call(op, domain=domain, mib=invalid, reject=True)
                 call(op, domain="cuda:1", mib=1, reject=True)
@@ -61,3 +78,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for mode in (False, True):
         run(args.worker.resolve(), mode)
+    run(args.worker.resolve(), False, cached=True)

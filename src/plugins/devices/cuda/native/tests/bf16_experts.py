@@ -73,8 +73,13 @@ def check(lib, matrices, x, ids, weights, limit):
             other = torch.empty((9, h), dtype=x.dtype)
             buffers = (F.pad(ids, pad, value=-1), F.pad(weights, pad), F.pad(x, pad),
                        *matrices, other, torch.empty(size9, dtype=torch.uint8))
-            assert lib.run(padded, *(v.data_ptr() for v in buffers), size9, stream) == 0
+            assert lib.unbound(padded, *(v.data_ptr() for v in buffers), size9, stream) == 0
             torch.testing.assert_close(y, other[:len(x)], atol=0, rtol=0)
+        elif not grouped:
+            other = torch.empty_like(y)
+            baseline = [*args[:-2], other.data_ptr(), args[-1]]
+            assert lib.unbound(shape, *baseline, minimum, stream) == 0
+            torch.testing.assert_close(y, other, atol=0, rtol=0)
         expected = reference(x, ids, weights, matrices, limit)
         delta = (y.float() - expected.float()).norm()
         relative = delta / expected.float().norm().clamp_min(1e-12)
@@ -104,6 +109,32 @@ def replay_us(graph):
         stop.synchronize()
         times.append(start.elapsed_time(stop) * 10)
     return statistics.median(times)
+
+
+def profile_dispatch(lib):
+    # Sparse routes with full workspace. Both builds must use direct
+    # projections, so arithmetic order and BF16 outputs must match exactly.
+    stream = torch.cuda.current_stream()
+    for n, k, e, h, m in [(15, 1, 4, 1024, 3072), (32, 4, 64, 1536, 512),
+                           (32, 8, 128, 1024, 256)]:
+        shape = Shape(n, k, e, h, m, 0)
+        size = lib.workspace(shape)
+        assert size == 2*n*k*(h+m)
+        ids = torch.rand(n, e).argsort()[:, :k].contiguous().int()
+        scores = torch.rand(n, k)
+        x = torch.randn(n, h, dtype=torch.bfloat16)
+        matrices = torch.randn(3, e, h*m, dtype=torch.bfloat16)
+        scratch = torch.empty(size, dtype=torch.uint8)
+        outputs = [torch.empty_like(x) for _ in range(2)]
+        graphs = [torch.cuda.CUDAGraph() for _ in outputs]
+        for graph, run, y in zip(graphs, (lib.unbound, lib.run), outputs):
+            args = [v.data_ptr() for v in (ids, scores, x, *matrices, y, scratch)]
+            with torch.cuda.graph(graph, stream=stream):
+                assert run(shape, *args, size, stream.cuda_stream) == 0
+            graph.replay()
+        torch.testing.assert_close(*outputs, atol=0, rtol=0)
+        times = [round(replay_us(graphs[i]), 2) for i in (0, 1, 1, 0)]
+        print(f"dispatch {n=} {k=} {e=} {h=} {m=} unbound/bound/bound/unbound us {times}")
 
 
 def check_router(lib, matrices, x, router, bias, k, mode, normalize, scale=1., limit=0.):
@@ -205,12 +236,35 @@ def main():
     lib.prepare.argtypes = []
     lib.route.argtypes = [ct.c_bool, Shape, ct.c_uint, ct.c_uint, ct.c_bool, ct.c_float] + [ct.c_void_p] * 6
     lib.run.argtypes = [Shape] + [ct.c_void_p] * 8 + [ct.c_size_t, ct.c_void_p]
+    lib.unbound.argtypes = lib.run.argtypes
+    lib.path.argtypes = [Shape, ct.c_size_t, ct.c_uint64]
+    assert lib.bind_experts() == 0
+    linear, interleaved, grouped = range(3)
+    # Gate/up limits one shape, down limits the other. Test the exact
+    # hardware boundary without requiring multiple physical GPUs.
+    for h, m in [(1536, 512), (512, 3072)]:
+        shape = Shape(32, 4, 64, h, m, 0)
+        grant = lib.workspace(shape)
+        threshold = 4 * max((16*64 + 128)*h, (8*64 + 128)*m)
+        assert lib.path(shape, grant, threshold-1) == linear
+        assert lib.path(shape, grant, threshold) == interleaved
+    shape = Shape(32, 4, 16, 128, 64, 0)
+    assert lib.path(shape, lib.workspace(shape), 0) == grouped
+    minimum = 2 * 32 * 4 * (128 + 64)
+    assert lib.path(shape, minimum, 0) == linear
+    assert lib.path(shape, minimum, 1 << 20) == interleaved
+    for h, m in [(524288, 8), (8, 524288)]:
+        shape = Shape(1, 1, 1, h, m, 0)
+        assert lib.path(shape, lib.workspace(shape), 1 << 30) == linear
     assert not lib.workspace(Shape(1, 1, 1, 7, 8, 0))
     assert not lib.workspace(Shape(2**31, 8, 2, 256, 128, 0))
     torch.manual_seed(17)
     torch.set_default_device("cuda")
     torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
     with torch.cuda.stream(torch.cuda.Stream()):
+        if os.getenv("MUXRT_PROFILE_EXPERTS"):
+            with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
+                profile_dispatch(lib)
         def rand(*shape):
             return torch.randn(*shape, dtype=torch.bfloat16)
         for limit in (0, 0.25):
@@ -230,6 +284,11 @@ def main():
             ids = (torch.arange(n * k).reshape(n, k) // 2) % 11
             check(lib, [rand(11, 264, 520), rand(11, 264, 520), rand(11, 520, 264)],
                   rand(n, 520), ids, torch.rand(n, k), 0.5)
+
+        for n, k in [(9, 1), (15, 4), (32, 4), (64, 2)]:
+            ids = torch.rand(n, 64).argsort()[:, :k].contiguous()
+            check(lib, [rand(64, 128, 256), rand(64, 128, 256), rand(64, 256, 128)],
+                  rand(n, 256), ids, torch.rand(n, k), 0.25)
 
         # Boundary, sparse, partial-tile and full-capacity batches.
         for n, e, k in [(15, 4, 2), (16, 8, 2), (31, 16, 2), (33, 16, 3),

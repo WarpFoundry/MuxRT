@@ -1144,6 +1144,17 @@ grid Y limit of 65535. Adjacent blocks can then reuse cached weights for
 repeated experts. A single slot applies its coefficient in the down projection
 after BF16 rounding. Neither optimization changes the workspace contract.
 
+To extend interleaving to larger direct projections, pass
+`ExpertPlan{device.l2_bytes}` as the last argument of `bf16_experts` after
+binding the worker device. Keep the same grid Y limit. Let R be the number
+of routes and D the smaller of R and the expert count. For each stripe of
+eight columns the plan estimates (16D + R)H BF16 elements for gate/up and
+(8D + R)M for down, including input vectors. Both estimates must fit half
+the reported L2 cache. This is a heuristic without a cache allocation or a
+residency guarantee. An omitted or zero cache size keeps the small-batch
+rule. Graph replay can change expert IDs without querying the device again.
+
+The grouped path takes precedence when the workspace allows it.
 With at least 16 tokens, at most 256 experts, both widths divisible by 64
 and R = tokens × slots between 4E and 4096 inclusive, the preferred grant
 includes a device tile table. It adds `4 + 36 * (ceil(R / 8) + E)` bytes.
@@ -1159,7 +1170,8 @@ PyTorch. Optionally append a local hf-ember-1-preview directory to the Python
 command for a first-layer safetensors fixture. Only the test uses PyTorch.
 Set `MUXRT_PROFILE_EXPERTS=1` for CUDA event timings of the default router,
 prepared router, direct experts, dispatched experts and combined graph.
-Each value is the median of
+The three dispatch cases also time the default and device-bound plans in
+both orders and require identical BF16 output. Each value is the median of
 seven 100-replay batches divided by 100 after ten warmup replays.
 
 ```sh

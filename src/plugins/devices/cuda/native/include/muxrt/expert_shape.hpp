@@ -39,4 +39,28 @@ struct ExpertShape {
             (capacity?sizeof(unsigned)+capacity*sizeof(expert_detail::ExpertTile):0);
     }
 };
+
+enum class ExpertPath { linear, interleaved, grouped };
+
+// Snapshot L2 at device binding. Selection uses only the validated shape
+// and scratch grant, so changing route IDs never invalidates a captured graph.
+struct ExpertPlan {
+    uint64_t l2_bytes=0;
+
+    ExpertPath select(ExpertShape s,size_t bytes) const {
+        if (s.tile_capacity() && bytes>=s.scratch_bytes()) return ExpertPath::grouped;
+        if (s.intermediate/8>65535 || s.hidden/8>65535) return ExpertPath::linear;
+        const size_t routes=size_t(s.tokens)*s.slots;
+        if (routes<=64 && s.tokens<=8) return ExpertPath::interleaved;
+
+        // Budget half of L2 for a stripe of eight output columns. Each
+        // distinct expert needs gate and up weights, or one down matrix.
+        // Count one input vector per route even when several share a token.
+        const uint64_t distinct=routes<s.experts ? routes : s.experts;
+        const uint64_t gate=(16*distinct+routes)*s.hidden;
+        const uint64_t down=(8*distinct+routes)*s.intermediate;
+        const uint64_t budget=l2_bytes/2/sizeof(uint16_t);
+        return gate<=budget && down<=budget ? ExpertPath::interleaved : ExpertPath::linear;
+    }
+};
 } // namespace muxrt::cuda

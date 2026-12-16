@@ -92,7 +92,7 @@ def check(cli, root, mixed, head_dim, sessions):
     assert options["paged_kv_bytes"] == 2 * 2 * capacity * width * config["num_hidden_layers"]
     jobs = []
     longest = 273 if head_dim == 64 else 1018
-    for i, length in enumerate([6, 97, longest, 4]):
+    for i, length in enumerate([6, 97, longest, 4, 15]):
         ids = [3 + (j * 17 + i) % 1000 for j in range(length)]
         jobs.append(dict(id=str(i), model=name, task="generate", trace=True,
                          input=dict(input_ids=ids, max_new_tokens=6)))

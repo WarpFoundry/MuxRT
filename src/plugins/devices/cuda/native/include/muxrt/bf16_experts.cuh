@@ -75,7 +75,7 @@ static __global__ void combine(ExpertShape s,const B* values,const float* weight
 inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weights,
         const __nv_bfloat16* input,const __nv_bfloat16* gate,const __nv_bfloat16* up,
         const __nv_bfloat16* down,__nv_bfloat16* output,void* scratch,size_t bytes,
-        cudaStream_t stream) {
+        cudaStream_t stream,ExpertPlan plan={}) {
     const size_t required=s.scratch_bytes(false);
     if (!required || bytes<required || !ids || !weights || !input || !gate ||
         !up || !down || !output || !scratch ||
@@ -85,7 +85,9 @@ inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weight
     auto* mid=static_cast<__nv_bfloat16*>(scratch);
     auto* values=mid+routes*s.intermediate;
     cudaError_t rc;
-    if (const unsigned capacity=s.tile_capacity(); capacity && bytes>=s.scratch_bytes()) {
+    const auto path=plan.select(s,bytes);
+    if (path==ExpertPath::grouped) {
+        const unsigned capacity=s.tile_capacity();
         auto* used=reinterpret_cast<unsigned*>(values+routes*s.hidden);
         auto* tiles=reinterpret_cast<expert_detail::ExpertTile*>(used+1);
         expert_detail::group<<<1,256,0,stream>>>(ids,unsigned(routes),s.experts,used,tiles,capacity);
@@ -97,7 +99,7 @@ inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weight
         if (rc!=cudaSuccess) return rc;
         expert_detail::grouped_project<false><<<dim3(s.hidden/64,capacity),128,0,stream>>>(
             s,used,tiles,mid,down,nullptr,values);
-    } else if (routes<=64 && s.tokens<=8 && s.intermediate/8<=65535 && s.hidden/8<=65535) {
+    } else if (path==ExpertPath::interleaved) {
         expert_detail::project<true,true><<<dim3(unsigned(routes),s.intermediate/8),256,0,stream>>>(
             s,ids,input,gate,up,mid);
         rc=cudaGetLastError();

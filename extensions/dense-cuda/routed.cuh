@@ -38,6 +38,7 @@ static __global__ void add_experts(float* residual,Matrix values,unsigned count)
 // One fixed workspace per decoder. Every layer runs on the same turn stream.
 class RoutedStep {
     muxrt::cuda::RouterPlan plan;
+    muxrt::cuda::ExpertPlan experts;
     int* ids=nullptr;
     float* scores=nullptr;
     void* scratch=nullptr;
@@ -46,6 +47,7 @@ public:
     template<class Pool>
     void prepare(Pool& pool,const Shape& s,const muxrt_cuda_device_v1& device) {
         check(plan.prepare(&device));
+        experts={device.l2_bytes};
         const size_t slots=s.rows()*s.top_k;
         ids=static_cast<int*>(pool.take(s.expert_bytes(),"routed feed-forward"));
         scores=reinterpret_cast<float*>(ids+slots);
@@ -65,7 +67,7 @@ public:
                                       cudaStreamPerThread,plan));
         auto* output=reinterpret_cast<Weight*>(normalized);
         check(muxrt::cuda::bf16_experts(shape,ids,scores,input,w.gate,w.up,w.down,
-                                        output,scratch,bytes,cudaStreamPerThread));
+                                        output,scratch,bytes,cudaStreamPerThread,experts));
         add_experts<<<(count+255)/256,256>>>(residual,output,count);
         check(cudaGetLastError());
     }

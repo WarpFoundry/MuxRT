@@ -1,0 +1,56 @@
+--- a/decoder.cuh
++++ b/decoder.cuh
+@@ -10,0 +11 @@
++#include <cstring>
+@@ -286 +287,2 @@
+-    void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
++    void block(const Block& b, unsigned n, const muxrt::cuda::Position* step_positions,
++               const uint32_t* step_pages, unsigned boundary=0, bool initialize=false,
+@@ -293 +295 @@
+-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
++                                  step_positions,step_pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
+@@ -295 +297 @@
+-                            positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
++                            step_positions,step_pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
+@@ -330 +332 @@
+-        heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
++        heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,step_positions,n);
+@@ -332 +334 @@
+-        check(attend(positions, pages, s.page, q, k, v, static_cast<float*>(b.keys),
++        check(attend(step_positions, step_pages, s.page, q, k, v, static_cast<float*>(b.keys),
+@@ -453,3 +455,23 @@
+-        check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
+-        check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
+-        check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
++        // Independent decode rows use one upload. The graph is keyed by width,
++        // so only the final page list may vary in length. Reuse the idle tail
++        // of the token allocation without changing the resident memory grant.
++        const auto* step_positions=positions;
++        const auto* step_pages=pages;
++        if (n==rows.size() && s.full_window()) {
++            using Position=muxrt::cuda::Position;
++            static_assert(sizeof(int)==sizeof(uint32_t) && sizeof(Position)==2*sizeof(int) &&
++                          alignof(Position)<=alignof(int));
++            const size_t words=3*n+ids.size();
++            require(words<=batch,"decode metadata exceeds token buffer");
++            std::vector<uint32_t> packet(words);
++            std::memcpy(packet.data(),input.data(),n*sizeof(int));
++            std::memcpy(packet.data()+n,pos.data(),n*sizeof(Position));
++            std::memcpy(packet.data()+3*n,ids.data(),ids.size()*sizeof(uint32_t));
++            check(cudaMemcpy(tokens,packet.data(),words*sizeof(int),cudaMemcpyHostToDevice));
++            step_positions=reinterpret_cast<const Position*>(tokens+n);
++            step_pages=reinterpret_cast<const uint32_t*>(tokens+3*n);
++        } else {
++            check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
++            check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
++            check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
++        }
+@@ -462 +484 @@
+-                condition(x,positions,n);
++                condition(x,step_positions,n);
+@@ -469 +491 @@
+-                    for (const auto& b : layers) block(b,n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
++                    for (const auto& b : layers) block(b,n,step_positions,step_pages,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
+@@ -491 +513 @@
+-                    block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,
++                    block(layers[layer],n,step_positions,step_pages,rows.size()==2 ? rows[0].cache.pending : 0,

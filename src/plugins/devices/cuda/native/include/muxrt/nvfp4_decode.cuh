@@ -9,21 +9,30 @@ inline constexpr size_t bytes(unsigned rows,unsigned k) {
     return size_t(rows)*k/(16*64)*tile_words*sizeof(unsigned);
 }
 
-template<unsigned K>
+// Interleave the same K step of adjacent output tiles for long reductions.
+// A stripe must divide the number of 16-row tiles. The default keeps each
+// warp's full sequence contiguous for the wider QKV and gate matrices.
+template<unsigned K,unsigned Stripe>
+__device__ inline unsigned offset(unsigned warp,unsigned step) {
+    static_assert(Stripe && !(Stripe&(Stripe-1)));
+    return (warp/Stripe*(K/64)*Stripe+step*Stripe+warp%Stripe)*tile_words;
+}
+
+template<unsigned K,unsigned Stripe=1>
 __global__ void arrange(const unsigned* codes,const unsigned* scales,unsigned* tiles) {
     static_assert(K%64==0);
     unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4;
     unsigned tile=(blockIdx.x*blockDim.x+threadIdx.x)/32;
     unsigned step=tile%(K/64), row=tile/(K/64)*16+g;
     auto p=codes+row*(K/8)+step*8+c;
-    auto dst=tiles+tile*tile_words;
+    auto dst=tiles+offset<K,Stripe>(tile/(K/64),step);
     reinterpret_cast<uint4*>(dst)[lane]=make_uint4(p[0],p[K],p[4],p[K+4]);
     if(c<2) dst[128+g+8*c]=scales[scale_slot(row+8*c,step*4,K/16)/4];
 }
 
 // Each lane group loads one of eight activation rows. Short spans
 // duplicate the last available row and suppress inactive stores.
-template<unsigned K,unsigned Width>
+template<unsigned K,unsigned Width,unsigned Stripe=1>
 __global__ void product(const unsigned* tiles,const unsigned* x,const unsigned* scales,
                         float alpha,__nv_bfloat16* out,unsigned rows,unsigned active) {
 #if __CUDA_ARCH__ == 1200
@@ -37,7 +46,7 @@ __global__ void product(const unsigned* tiles,const unsigned* x,const unsigned* 
     scales+=input*4;
     #pragma unroll
     for(unsigned i=0;i<K/64;++i) {
-        auto p=tiles+(warp*(K/64)+i)*tile_words;
+        auto p=tiles+offset<K,Stripe>(warp,i);
         uint4 a=reinterpret_cast<const uint4*>(p)[lane];
         unsigned sa=p[128+g+8*(c%2)],sb=scales[i*128];
         asm volatile("mma.sync.aligned.m16n8k64.row.col.kind::mxf4nvf4.block_scale.scale_vec::4X.f32.e2m1.e2m1.f32.ue4m3 "

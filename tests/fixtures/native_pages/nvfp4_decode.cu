@@ -25,8 +25,8 @@ __global__ void fill(unsigned char* codes,unsigned char* scales,unsigned seed) {
     if(i%8==0) scales[i/8]=i%152 ? 16+(hash>>16)%64 : 0;
 }
 
+template<unsigned k=2560,unsigned stripe=1>
 void verify(fp::Gemm& gemm,unsigned rows) {
-    constexpr unsigned k=2560;
     auto codes=allocate<unsigned char>(rows*k/2);
     auto scales=allocate<unsigned char>(rows*k/16);
     auto cache=allocate<unsigned>(fp::decode::bytes(rows,k)/4);
@@ -42,10 +42,10 @@ void verify(fp::Gemm& gemm,unsigned rows) {
         for(unsigned row=0;row<n;++row) for(unsigned j=0;j<k/16;++j)
             table[fp::scale_slot(row,j,k/16)]=(j+row*53+seed)%80;
         check(cudaMemcpy(input+n*k/2,table.data(),table.size(),cudaMemcpyHostToDevice));
-        fp::decode::arrange<k><<<rows*(k/64)/64,128>>>(
+        fp::decode::arrange<k,stripe><<<rows*(k/64)/64,128>>>(
             reinterpret_cast<unsigned*>(codes),reinterpret_cast<unsigned*>(scales),cache);
-        auto op=n==1 ? fp::decode::product<k,1> :
-                n==2 ? fp::decode::product<k,2> : fp::decode::product<k,8>;
+        auto op=n==1 ? fp::decode::product<k,1,stripe> :
+                n==2 ? fp::decode::product<k,2,stripe> : fp::decode::product<k,8,stripe>;
         auto x=reinterpret_cast<unsigned*>(input);
         check(cudaMemset(output,0xff,(rows*8+1)*sizeof(B)));
         op<<<rows/32,64>>>(cache,x,x+n*k/8,w.alpha,output,rows,n);
@@ -66,7 +66,9 @@ int main() {
         gemm.prepare(workspace);
         verify(gemm,6144);
         verify(gemm,19456);
+        verify<4096,32>(gemm,2560);
+        verify<9728,32>(gemm,2560);
     }
     check(cudaFree(workspace));
-    puts("NVFP4 QKV and gate/up matched cuBLASLt in 64 cases");
+    puts("NVFP4 QKV, gate/up, output and down matched cuBLASLt in 128 cases");
 }

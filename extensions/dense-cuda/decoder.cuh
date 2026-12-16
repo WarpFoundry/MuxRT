@@ -173,17 +173,27 @@ public:
         if (s.tile_bytes()) {
             namespace tile=muxrt::cuda::nvfp4::decode;
             auto* dst=static_cast<unsigned*>(pool.take(s.tile_bytes(),"NVFP4 decode tiles"));
-            auto cache=[&](LinearWeight& w,unsigned rows) {
+            auto cache=[&](LinearWeight& w,unsigned rows,auto columns,auto stripe) {
+                constexpr unsigned k=decltype(columns)::value;
+                constexpr unsigned group=decltype(stripe)::value;
+                require(rows%(16*group)==0,"partial NVFP4 tile stripe");
                 w.tiles=dst;
-                tile::arrange<2560><<<rows*40/64,128>>>(
+                tile::arrange<k,group><<<rows*(k/64)/64,128>>>(
                     reinterpret_cast<const unsigned*>(w.fp4.codes),
                     reinterpret_cast<const unsigned*>(w.fp4.scales),dst);
                 check(cudaGetLastError());
-                dst+=tile::bytes(rows,s.hidden)/sizeof(unsigned);
+                dst+=tile::bytes(rows,k)/sizeof(unsigned);
             };
             for(auto& b:layers) {
-                cache(b.q,s.q_size()+2*s.kv_size());
-                if (s.tiles==Shape::Tiles::both) cache(b.gate,2*s.inner);
+                using Input=std::integral_constant<unsigned,2560>;
+                using Linear=std::integral_constant<unsigned,1>;
+                using Stripe=std::integral_constant<unsigned,32>;
+                cache(b.q,s.q_size()+2*s.kv_size(),Input{},Linear{});
+                if (s.tiles!=Shape::Tiles::qkv) cache(b.gate,2*s.inner,Input{},Linear{});
+                if (s.tiles==Shape::Tiles::all) {
+                    cache(b.o,s.hidden,std::integral_constant<unsigned,4096>{},Stripe{});
+                    cache(b.down,s.hidden,std::integral_constant<unsigned,9728>{},Stripe{});
+                }
             }
         }
 #endif

@@ -653,7 +653,7 @@ to verify memory accounting with both checkpoint directories.
 ### Optional NVFP4 projection layouts
 
 The Qwen3-4B NVFP4 worker built with CUDA 13, cuBLASLt and the
-`compute_120f` image offers two SM120 layouts. The host accounts for
+`compute_120f` image offers three SM120 layouts. For two 1024-token sessions the host accounts for
 the base 4,323 MiB resident plan and the existing work and runtime
 grants before selecting any additional storage.
 
@@ -662,6 +662,7 @@ grants before selecting any additional storage.
 | Base | None | 4,323 |
 | `fp4-qkv` | Q, K and V | 4,627 |
 | `fp4-qkv-gate` | Q, K, V, gate and up | 5,589 |
+| `fp4-all` | Q, K, V, gate, up, attention output and down | 6,272 |
 
 The CUDA plugin packs a second view of each selected matrix at load.
 One warp consumes a 16 by 64 tile with 512 bytes of unchanged FP4 codes
@@ -669,10 +670,16 @@ and 64 bytes of unchanged group scales. The kernel assigns one activation
 row to each of the eight columns of a block-scaled matrix instruction.
 One or two rows repeat across columns. For three through seven rows,
 unused columns repeat the last row. Only active outputs are stored.
-Both decode graph widths and short prefills share the same cached view.
-Larger products, output and down projections use cuBLASLt. The checkpoint and
-its quantization parameters remain unchanged. When the worker has no
-tile grant it uses the original projections throughout.
+QKV and gate/up reuse cached views for decode and short prefill.
+The additional `fp4-all` views serve decode only. Attention output and
+down have 2560 output channels and longer input reductions. Each group
+of 32 consecutive warps reads adjacent tiles at the same reduction step.
+The warp still accumulates its own 16 output channels in the same order.
+For four 1024-token sessions, this raises the resident grant from 5897
+to 6580 MiB. The resolver retains smaller options under memory pressure.
+
+Larger products and projections without a cached view use cuBLASLt.
+The checkpoint and its quantization parameters remain unchanged.
 
 The layout was checked against the operand mapping in CUTLASS 4.5.0
 `cute/atom/mma_traits_sm120.hpp` and the SM120 block-scaled instruction

@@ -89,12 +89,13 @@ struct Shape {
     float eps, theta;
     bool qk_norm, tied, fp4, w8, compressed;
     bool full_reduction=false;
-    enum class Tiles { none, qkv, both };
+    enum class Tiles { none, qkv, both, all };
     Tiles tiles=Tiles::none;
     size_t tile_bytes() const {
 #ifdef MUXRT_DENSE_FP4_TILES
         if (tiles!=Tiles::none) {
-            unsigned rows=q_size()+2*kv_size()+(tiles==Tiles::both ? 2*inner : 0);
+            unsigned rows=q_size()+2*kv_size()+(tiles==Tiles::qkv ? 0 : 2*inner);
+            if (tiles==Tiles::all) rows+=q_size()+inner;
             return layers*muxrt::cuda::nvfp4::decode::bytes(rows,hidden);
         }
 #endif

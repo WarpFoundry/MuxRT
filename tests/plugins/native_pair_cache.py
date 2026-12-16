@@ -25,7 +25,9 @@ def verify(worker, bf16, nvfp4):
 
         baseline = inspect(bf16, "off")
         auto = inspect(bf16)
-        offered = auto.pop("worker_options")["muxrt_resident_layouts"]
+        offered = auto["worker_options"].pop("muxrt_resident_layouts")
+        if not auto["worker_options"]:
+            del auto["worker_options"]
         if auto != baseline or [item["id"] for item in offered] != ["gate-cache-18", "gate-cache-36"]:
             raise ValueError("automatic profile changed base limits or layout order")
         for n, item in zip((18, 36), offered, strict=True):
@@ -50,7 +52,8 @@ def verify(worker, bf16, nvfp4):
         fp = inspect(nvfp4)
         if fp["worker_options"]["muxrt_resident_layouts"] != [
                 dict(id="fp4-qkv", extra_mib=304, requires=["sm_120"]),
-                dict(id="fp4-qkv-gate", extra_mib=1266, requires=["sm_120"])]:
+                dict(id="fp4-qkv-gate", extra_mib=1266, requires=["sm_120"]),
+                dict(id="fp4-all", extra_mib=1949, requires=["sm_120"])]:
             raise ValueError("incorrect NVFP4 layout offers")
         if fp["resident_mib"]["$device"] != 4323 or fp != inspect(nvfp4, 36):
             raise ValueError("NVFP4 cache reservation changed")

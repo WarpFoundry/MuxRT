@@ -228,6 +228,17 @@ __global__ void finish_ends(const B* add,const float* residual,float* x,unsigned
     x[dst*2560+i]=residual[row*2560+i]+float(add[row*2560+i]);
 }
 
+#ifdef MUXRT_DENSE_FP4_TILES
+template<unsigned K,class Weight>
+inline void striped(const Weight& w,unsigned char* packed,B* out,unsigned n) {
+    namespace tile=muxrt::cuda::nvfp4::decode;
+    constexpr unsigned rows=2560;
+    auto op=n==1 ? tile::product<K,1,32> : n==2 ? tile::product<K,2,32> : tile::product<K,8,32>;
+    auto codes=reinterpret_cast<unsigned*>(packed);
+    op<<<rows/32,64>>>(w.tiles,codes,codes+n*K/8,w.fp4.alpha,out,rows,n);
+}
+#endif
+
 class Plan {
     // cuBLAS may change the reduction order at small M. Compare each
     // shape on its first long prefill and retain the decision locally.
@@ -512,6 +523,10 @@ public:
             n=tail_rows;
         }
 #ifdef MUXRT_DENSE_NVFP4
+#ifdef MUXRT_DENSE_FP4_TILES
+        if (decode && b.o.tiles) striped<qd>(b.o,reinterpret_cast<unsigned char*>(attention),out,n);
+        else
+#endif
         if (decode && fused) fp4.packed_product(b.o.fp4,out,h,qd,n,reinterpret_cast<unsigned char*>(attention));
         else
 #endif
@@ -547,7 +562,15 @@ public:
 #ifdef MUXRT_DENSE_NVFP4
         if (b.down.fp4.codes) {
             // Packing consumes both halves of out before GEMM overwrites it.
-            fp4.product<true>(b.down.fp4,out,out,h,inner,n,reinterpret_cast<unsigned char*>(scratch));
+            auto packed=reinterpret_cast<unsigned char*>(scratch);
+#ifdef MUXRT_DENSE_FP4_TILES
+            if (decode && b.down.tiles) {
+                muxrt::cuda::nvfp4::pack<true><<<(n*inner/4+127)/128,128>>>(
+                    out,packed,packed+n*inner/2,n,inner/16,b.down.fp4.global);
+                striped<inner>(b.down,packed,out,n);
+            } else
+#endif
+                fp4.product<true>(b.down.fp4,out,out,h,inner,n,packed);
         } else
 #endif
         {

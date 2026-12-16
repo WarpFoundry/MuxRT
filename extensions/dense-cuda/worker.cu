@@ -18,7 +18,8 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     if (!shape.full_window()) return {};
     if (shape.fp4) {
 #ifdef MUXRT_DENSE_FP4_TILES
-        return {{"fp4-qkv",0,Tiles::qkv},{"fp4-qkv-gate",0,Tiles::both}};
+        return {{"fp4-qkv",0,Tiles::qkv},{"fp4-qkv-gate",0,Tiles::both},
+                {"fp4-all",0,Tiles::all}};
 #else
         return {};
 #endif

@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Optional short BF16 projection
+
+The [SM 12.0 short projection](../replays/evidence/agent-mix/bf16-kernels/short/README.md)
+matched the full-reduction reference on 291 matrices. On RTX 5060 Ti
+it improved four-request short prefill throughput by 2.56–3.22% over
+stock MuxRT with identical output tokens. The short prefill comparison
+with vLLM still failed in both orders. Mixed streaming passed both phase
+and answer retention checks. The optional kernel requires a build with
+CUTLASS headers and does not change the default distribution.
+
 ## BF16 kernel attribution
 
 The [Qwen3-4B CUPTI replay](../replays/evidence/agent-mix/bf16-kernels/README.md)

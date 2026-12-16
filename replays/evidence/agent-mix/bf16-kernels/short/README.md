@@ -102,3 +102,43 @@ and the BF16 checkpoint. To audit the compressed archive locally run
 e=replays/evidence/agent-mix/bf16-kernels/short
 python "$T/check_client_burst.py" "$e/mixed" "$BF" bf16 --stream
 ```
+
+## All 32 short tasks
+
+The [separate replay](../../../../benchmarks/native_stock/short_tasks.py)
+retains every short question from the mixed panel in its original
+relative order. Each group of four has lengths 52, 33, 61 and 38.
+Adjacent pairs total 85 and 99 tokens, so both native openings are
+eligible. All three services receive the same token IDs, 64 generated
+tokens per question and identical groups. The two orders reuse the same
+questions. The stock and tile processes use the same CLI, capacity,
+full reductions and layout. Each service warms one group. We use the
+same streaming phase boundaries as the mixed regression.
+
+```sh
+python "$T/short_tasks.py" "$out/tasks" "$BF" --stock "$CLI" --tile "$out/bin/muxrt"
+python "$T/short_tasks.py" "$e/tasks" "$BF"
+```
+
+| Run | Worker | Prefill tok/s | Decode tok/s | Delivered tok/s | Correct |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 0 | Stock | 3474.95 | 198.04 | 193.14 | 28/32 |
+| 1 | Tile | 3586.92 | 198.47 | 193.79 | 28/32 |
+| 2 | vLLM | 3707.31 | 192.07 | 188.55 | 27/32 |
+| 3 | vLLM | 4231.45 | 192.57 | 189.43 | 27/32 |
+| 4 | Tile | 3562.94 | 198.12 | 193.41 | 28/32 |
+| 5 | Stock | 3474.12 | 197.93 | 193.04 | 28/32 |
+
+All four native runs preserved all 2048 token IDs. MuxRT retained the
+vLLM successes and added sort/2 in both orders. The optional kernel
+improved prefill by 3.22% and 2.56% relative to stock. Decode changed
+by at most 0.22% between native builds.
+
+**The short prefill target failed.** Relative to vLLM the tile build
+was 3.25% and 15.80% slower on prefill, with 3.33% and 2.88% higher
+decode rates. vLLM varied considerably across orders. Its six and one
+early decode tokens are counted only in the delivered rate. The timings
+do not establish why the runs differ. A controlled test of sharing the
+four short prompts across matrix operations should precede any change
+to the opening limit. The current two-span worker executes two passes
+even if the dispatcher submits four requests together.

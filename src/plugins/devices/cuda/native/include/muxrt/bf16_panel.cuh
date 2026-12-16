@@ -7,19 +7,39 @@
 #include "kernel_pair_tuning.cuh"
 
 namespace muxrt::cuda {
+namespace bf16_panel_detail {
+// A long projection can occupy the entire output arena. Save only the
+// columns about to be overwritten, then restore the full GEMM bits even
+// when a candidate fails. One block covers 256 channels of one token.
+template<bool Compare>
+static __global__ void reference_panel(__nv_bfloat16* output,unsigned stride,
+                                       __nv_bfloat16* saved,unsigned* changed) {
+    const unsigned col=blockIdx.x*blockDim.x+threadIdx.x;
+    auto& value=output[blockIdx.y*stride+col];
+    auto& reference=saved[blockIdx.y*gridDim.x*blockDim.x+col];
+    if constexpr (Compare) {
+        if (__bfloat16_as_ushort(value)!=__bfloat16_as_ushort(reference))
+            atomicExch(changed,1u);
+        value=reference;
+    } else reference=value;
+}
+} // namespace bf16_panel_detail
+
+
 // Consume a panel of restored weights while it can still reside in L2.
 // Keep K intact. The input and full-width destination stay in place.
 template<unsigned Shapes>
 class Bf16PanelPlan {
     using B=__nv_bfloat16;
-    static constexpr unsigned limit=512;
+    static constexpr unsigned short_limit=512,limit=4096;
     enum Variant : unsigned { panel_blas, full_blas, panel_tile };
 #ifdef MUXRT_SHORT_BF16
     static constexpr unsigned variants=3;
 #else
     static constexpr unsigned variants=2;
 #endif
-    KernelTuning<limit/8,Shapes,variants> choices;
+    KernelTuning<short_limit/8,Shapes,variants> choices;
+    KernelPairTuning<(limit-short_limit)/32,Shapes> long_choices;
     enum class Match : unsigned char { unknown, different, equal };
     struct Shape {
         unsigned m=0,k=0;
@@ -31,8 +51,8 @@ class Bf16PanelPlan {
         if (rc!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
     }
 public:
-    void begin() { choices.begin(); }
-    void finish() { choices.finish(); }
+    void begin() { choices.begin(); long_choices.begin(); }
+    void finish() { choices.finish(); long_choices.finish(); }
 
     void prepare(int device,size_t output_elements) {
         int bytes=0;
@@ -52,9 +72,16 @@ public:
     bool try_product(const Bf16Gemm& gemm,const unsigned* packed,B* scratch,
                      const B* x,B* out,unsigned m,unsigned k,unsigned n) {
         if (n<2 || n>limit || !m || m%256 || k%(8*Lanes)) return false;
-        const unsigned panel=panel_rows(m,k,l2);
+        const bool wide=n>short_limit;
+        const unsigned base=panel_rows(m,k,l2);
+        // Longer inputs need more L2 for activation tiles. Split the
+        // half-cache panel only when enough output rows remain per GEMM.
+        const unsigned panel=wide ? base/2 : base;
         const size_t count=size_t(m)*n;
-        if (!panel || 2*count+2>capacity) return false;
+        if (!base || count>capacity) return false;
+        if (wide) {
+            if (panel%256 || m/base<4 || size_t(panel)*(k+n)+2>size_t(m)*k) return false;
+        } else if (2*count+2>capacity) return false;
         unsigned i=0;
         while (i<Shapes && shapes[i].m && (shapes[i].m!=m || shapes[i].k!=k)) ++i;
         if (i==Shapes) return false;
@@ -64,8 +91,11 @@ public:
         auto& match=shape.matches[n];
         if (match==Match::different) return false;
         const unsigned tiles=m*k/256;
-        auto run=[&](B* dst,unsigned variant) {
+        auto run=[&](B* dst,unsigned variant,unsigned* probe=nullptr) {
+            auto saved=scratch+size_t(panel)*k;
+            const dim3 grid(panel/256,n);
             for (unsigned row=0;row<m;row+=panel) {
+                if (probe) bf16_panel_detail::reference_panel<false><<<grid,256>>>(dst+row,m,saved,probe);
                 bf16_rows::materialize<Lanes><<<panel*k/1024,128>>>(packed,scratch,tiles,k,row*k/256);
 #ifdef MUXRT_SHORT_BF16
                 if (variant==panel_tile) {
@@ -74,6 +104,7 @@ public:
                 }
 #endif
                 gemm.product(scratch,x,dst+row,panel,k,n,m);
+                if (probe) bf16_panel_detail::reference_panel<true><<<grid,256>>>(dst+row,m,saved,probe);
             }
         };
         auto full=[&]() {
@@ -83,6 +114,13 @@ public:
         if (match==Match::equal) {
             // Include restoration in all timings. Never split K or
             // compare isolated GEMMs with different cache histories.
+            if (wide) {
+                long_choices.run(i,(n-short_limit-1)/32,[&](bool panels) {
+                    if (panels) run(out,panel_blas);
+                    else full();
+                },cudaStreamPerThread);
+                return true;
+            }
             choices.run(i,(n-1)/8,[&](unsigned variant) {
                 if (variant!=full_blas) run(out,variant);
                 else full();
@@ -92,13 +130,17 @@ public:
         // A new output width can change cuBLAS reduction order. Compare
         // one layer before reusing the decision for this exact shape.
         full();
-        auto changed=reinterpret_cast<unsigned*>(out+2*count);
+        auto changed=reinterpret_cast<unsigned*>(wide ? scratch+size_t(panel)*(k+n) : out+2*count);
         check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
         // Reuse the comparison buffer and accumulate any mismatch.
-        for (unsigned v=0;v<variants;++v) {
-            if (v==full_blas) continue; // Full cuBLAS is the reference.
-            run(out+count,v);
-            compare_projection<<<count/256,256>>>(out,out+count,changed);
+        if (wide) {
+            run(out,panel_blas,changed);
+        } else {
+            for (unsigned v=0;v<variants;++v) {
+                if (v==full_blas) continue; // Full cuBLAS is the reference.
+                run(out+count,v);
+                compare_projection<<<count/256,256>>>(out,out+count,changed);
+            }
         }
         unsigned mismatch;
         check(cudaMemcpy(&mismatch,changed,sizeof(unsigned),cudaMemcpyDeviceToHost));

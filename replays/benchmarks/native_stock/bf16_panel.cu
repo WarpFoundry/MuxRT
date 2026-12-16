@@ -14,14 +14,14 @@ __global__ void spills(B* w) {
 
 template<unsigned m,unsigned k,unsigned lanes>
 void verify() {
-    constexpr unsigned tiles=m*k/256,limit=512,capacity=2*m*limit+2;
+    constexpr unsigned tiles=m*k/256,limit=4096,capacity=m*limit;
     int cache;
     check(cudaDeviceGetAttribute(&cache,cudaDevAttrL2CacheSize,0));
     if (!Plan::panel_rows(m,k,cache)) {
         printf("%u x %u fits L2 or has no eligible panel\n",m,k);
         return;
     }
-    auto w=alloc<B>(m*k),scratch=alloc<B>(m*k),x=alloc<B>(limit*k);
+    auto w=alloc<B>(m*k),scratch=alloc<B>(m*k+2),x=alloc<B>(limit*k);
     auto ref=alloc<B>(limit*m),out=alloc<B>(capacity+2);
     auto packed=alloc<unsigned>(tiles*129),used=alloc<unsigned>(1),errors=alloc<unsigned>(1);
     init<<<tiles,256>>>(w,71);
@@ -37,10 +37,17 @@ void verify() {
     plan.prepare(0,capacity);
     assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,limit+1));
     check(cudaMemset(errors,0,4));
-    for(unsigned n=2;n<=limit;++n) {
+    const unsigned panel=Plan::panel_rows(m,k,cache);
+    check(cudaMemsetAsync(scratch+m*k,0xff,4));
+    auto test=[&](unsigned n) {
+        const unsigned end=n<=512 ? 2*n*m+2 : n*m;
+        if(n>512 && (m/panel<4 || panel%512 || size_t(panel/2)*(k+n)+2>size_t(m)*k)) {
+            assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n));
+            return;
+        }
         plan.begin();
-        check(cudaMemsetAsync(out+2*n*m+2,0xff,4));
-        for(unsigned layer=0;layer<4;++layer) {
+        check(cudaMemsetAsync(out+end,0xff,4));
+        for(unsigned layer=0;layer<(n<=512 ? 4 : 8);++layer) {
             init<<<n*k/256,256>>>(x,9213+layer*1337+n);
             gemm.product(w,x,ref,m,k,n);
             if(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n))
@@ -48,19 +55,51 @@ void verify() {
             compare<<<n*m/256,256>>>(out,ref,errors);
         }
         unsigned guard;
-        check(cudaMemcpy(&guard,out+2*n*m+2,4,cudaMemcpyDeviceToHost));
+        check(cudaMemcpy(&guard,out+end,4,cudaMemcpyDeviceToHost));
+        assert(guard==~0u);
+        check(cudaMemcpy(&guard,scratch+m*k,4,cudaMemcpyDeviceToHost));
         assert(guard==~0u);
         plan.finish();
-    }
+    };
+    for(unsigned n=2;n<=512;++n) test(n);
+    for(unsigned n:{513u,544u,545u,582u,768u,1024u,1062u,1542u,2048u,3084u,4096u}) test(n);
+    Plan small;
+    small.prepare(0,513*m-1);
+    assert(!small.try_product<lanes>(gemm,packed,scratch,x,out,m,k,513));
     unsigned diff;
     check(cudaMemcpy(&diff,errors,4,cudaMemcpyDeviceToHost));
     if(diff) throw std::runtime_error("panel BF16 mismatch");
-    printf("%u x %u: widths 2 through %u matched with intact guards\n",m,k,limit);
+    printf("%u x %u: widths 2-512 and selected long widths through %u checked with intact guards\n",m,k,limit);
     for(auto p:{w,scratch,x,ref,out}) check(cudaFree(p));
     for(auto p:{packed,used,errors}) check(cudaFree(p));
 }
 
+// A bad candidate must leave the original strided result untouched.
+void verify_restore() {
+    namespace detail=muxrt::cuda::bf16_panel_detail;
+    constexpr unsigned stride=1024,n=513,offset=256,columns=512;
+    auto out=alloc<B>(stride*n),ref=alloc<B>(stride*n),saved=alloc<B>(columns*n);
+    auto flag=alloc<unsigned>(1);
+    init<<<stride*n/256,256>>>(out,77);
+    check(cudaMemcpy(ref,out,stride*n*sizeof(B),cudaMemcpyDeviceToDevice));
+    check(cudaMemsetAsync(flag,0,4));
+    const dim3 grid(columns/256,n);
+    detail::reference_panel<false><<<grid,256>>>(out+offset,stride,saved,flag);
+    check(cudaMemsetAsync(out+offset+stride*(n-1)+columns-1,0xff,sizeof(B)));
+    detail::reference_panel<true><<<grid,256>>>(out+offset,stride,saved,flag);
+    unsigned value;
+    check(cudaMemcpy(&value,flag,4,cudaMemcpyDeviceToHost));
+    assert(value==1);
+    check(cudaMemsetAsync(flag,0,4));
+    compare<<<stride*n/256,256>>>(out,ref,flag);
+    check(cudaMemcpy(&value,flag,4,cudaMemcpyDeviceToHost));
+    assert(!value);
+    for(auto ptr:{out,ref,saved}) check(cudaFree(ptr));
+    check(cudaFree(flag));
+}
+
 int main() {
+    verify_restore();
     constexpr size_t cache=32u<<20;
     assert(!Plan::panel_rows(6144,1024,cache));
     assert(!Plan::panel_rows(16384,2048,0));

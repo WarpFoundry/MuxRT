@@ -99,9 +99,20 @@ including restoration and multiplication. The lowest median wins.
 The base build therefore needs six launches and the CUTLASS build
 needs nine. Timings share eight-width buckets and follow the ordinary
 refresh policy. This comparison takes precedence over
-short CUTLASS tuning for eligible projections. Smaller matrices and
-insufficient comparison space fall through to the ordinary projection
-path. Decode and widths above 512 retain their original paths.
+short CUTLASS tuning for eligible projections.
+
+At 513–4096 input tokens, a matrix spanning at least four of the
+original panels can use smaller panels of at most one quarter of L2.
+The backend times panel and full cuBLAS including restoration, taking
+three samples each. Timing decisions share groups of 32 input lengths.
+Each exact length still needs its own bitwise comparison. The output
+can fill the entire arena. During validation the backend saves a strip
+of the full reference in the unused part of weight scratch, checks
+the strided panel output in place and restores the reference strip
+even on a mismatch. The selection requires no extra GPU allocations.
+
+Insufficient scratch, ineligible dimensions and wider inputs fall
+through to the ordinary projection path. Decode stays unchanged.
 One matching input cannot prove equivalence on every later layer.
 
 Run the [CUDA check](../../replays/benchmarks/native_stock/bf16_panel.cu)
@@ -146,7 +157,7 @@ increase startup time and request latency. Reimport after changing it.
 
 Set `MUXRT_CUTLASS_ROOT` to a local CUTLASS source directory containing
 `include/cutlass/gemm/device/gemm.h` when building the dense worker with
-cuBLAS headers. This compiles two Tensor Core tiles with FP32
+cuBLAS headers. This compiles three Tensor Core tiles with FP32
 accumulators. The default build requires
 no CUTLASS checkout. The extra code adds no shared library or device buffer.
 Reimport the model after replacing an installed worker.

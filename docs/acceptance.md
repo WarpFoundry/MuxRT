@@ -1533,6 +1533,11 @@ latency fell 0.96–6.02% while Qwen3 slowed at two lengths. Loading added
 at 4398 vs 4552 MiB. Decode gained 21.16–21.28%. Input gains of 8.68%
 and 17.73% failed the two-order gate. The feature stays opt-in.
 
+[Fresh service processes](../replays/evidence/agent-mix/bf16-matrix/alternate/view-restarts/README.md)
+reused measurements under matching grants. Median worker load time fell
+11.33% on Qwen3 and 7.53% on SmolLM2. The host drained and reaped resident
+workers before exit across 56 starts. These are lifecycle checks.
+
 ## Streaming loads and shared BF16 storage accounting
 
 The [SM120 replay](../replays/evidence/agent-mix/bf16-matrix/alternate/streaming/README.md)

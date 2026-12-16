@@ -95,6 +95,8 @@ int main() {
         if (commit) sparse.finish_incremental();
     };
     step(0,128,0);
+    step(0,0,0); // one eligible implementation interrupts a comparison
+    step(0,128,0);
     step(1,128,0); // different bucket
     step(1,64,0);  // smaller eligible set
     options[1].eligible=false;
@@ -105,6 +107,10 @@ int main() {
     for (unsigned j=0;j<9;++j) {
         assert(sparse.select(0,1,options,128)==0);
         step(1,128,j%3);
+        for (unsigned idle=0;idle<64;++idle) {
+            sparse.begin();
+            sparse.finish_incremental();
+        }
     }
     assert(sparse.select(0,1,options,128)==2);
     assert(sparse.select(0,1,options,64)==1);

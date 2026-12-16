@@ -186,7 +186,8 @@ public:
         bool complete;
         const unsigned winner=choice.best(active,complete);
         if (active.size==1 || (complete && choice.reuse<refresh_after)) {
-            if (active.size>1 && !count && reused[i]==Buckets) reused[i]=bucket;
+            if (active.size==1) saved[i]=0;
+            else if (!count && reused[i]==Buckets) reused[i]=bucket;
             launch(winner);
             return true;
         }
@@ -255,6 +256,10 @@ public:
 private:
     void complete_turn(bool carry) {
         for (unsigned i=0;i<sites;++i) {
+            // Decode or another stage may not visit this site at all.
+            // Its completed event prefix remains valid until the next
+            // actual comparison checks bucket, grant and candidate IDs.
+            if (carry && !counts[i] && reused[i]==Buckets) continue;
             if (reused[i]!=Buckets) ++choices[reused[i]][i].reuse;
             const auto& active=comparing[i];
             saved[i]=0;

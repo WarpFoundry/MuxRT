@@ -17,6 +17,14 @@ query space, one captured projection reads the vocabulary for all rows.
 The graph emits a logits row and a greedy pick for every input row. A prompt
 selects its last row while independent decode requests use distinct rows.
 The query buffer holds these scores after the last attention operation.
+When four sessions are provisioned, the paged BF16 plan admits up to four
+fresh prompts of 17–128 tokens each into a shared prefill. All fit the
+existing 512-row workspace. The lower bound keeps scalar projections out of
+tensor-core batches. Larger or mixed turns fall back to pairs or separate
+requests. Each sequence retains its own page table. The decoder keeps all
+last-layer rows until the final hidden state for each prompt is selected.
+The upper bound can be lowered with `bf16_opening_limit`.
+
 The decoder supports up to 256 experts with softmax top-k
 and optional renormalization. The checkpoint controls `decoder_sparse_step`
 and `mlp_only_layers`. No experts are offloaded. The full weight set and

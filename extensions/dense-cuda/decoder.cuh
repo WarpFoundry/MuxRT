@@ -406,7 +406,7 @@ public:
         // so trimming cannot move a projection to scalar arithmetic.
         float* hidden=x;
         const float* attended=attention;
-        if (!boundary && &b==&layers.back() && n>32) {
+        if (!boundary && !ends && &b==&layers.back() && n>32) {
             hidden+=(n-32)*h;
             attended+=(n-32)*qd;
             n=32;
@@ -442,8 +442,11 @@ public:
     // The generic graph is keyed by total rows. A short prompt can reuse
     // a decode graph of equal width, so produce every row and select the
     // request endpoints only after replay.
-    void paged_readout(unsigned n) {
-        normalize(x,final_norm,normalized,s.hidden,n,s.eps);
+    void paged_readout(unsigned n,const unsigned* ends=nullptr) {
+        if (ends) {
+            for (unsigned i=0;i<n;++i)
+                normalize(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.hidden,1,s.eps);
+        } else normalize(x,final_norm,normalized,s.hidden,n,s.eps);
         auto launch=n==4 ? readout::logits<false,4> : n==3 ? readout::logits<false,3> :
                     n==2 ? readout::logits<false,2> : readout::logits<false,1>;
         launch<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
@@ -486,9 +489,10 @@ public:
         require(!rows.empty() && rows.size()<=s.sessions,"invalid session width");
         // Recheck total work even when called without the host scheduler.
         // Each attention implementation partitions the causal regions independently.
+        static_assert(Shape::first_tensor_row==scalar_limit+1);
         bool shared=rows.size()>Shape::span_width && s.shared_opening() &&
             std::all_of(rows.begin(),rows.end(),[this](const auto& r) {
-                return r.cache.pending>=2 && r.cache.pending<=s.opening_limit &&
+                return r.cache.pending>=s.opening_min() && r.cache.pending<=s.opening_limit &&
                        !r.cache.committed && !r.resume && r.need_logits;
             });
         unsigned ends[Shape::max_width]={};
@@ -644,17 +648,20 @@ public:
 #endif
                 return logits;
             }
-            if (packed_scores && !readback)
-                check(cudaMemcpy(picks,winner,n*sizeof(Choice),cudaMemcpyDeviceToHost));
+            const bool packed_open=shared && s.paged_readout();
+            if (packed_open) paged_readout(outputs,ends);
+            if ((packed_scores && !readback) || packed_open)
+                check(cudaMemcpy(picks,winner,(packed_open ? outputs : n)*sizeof(Choice),cudaMemcpyDeviceToHost));
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;
                 if (!rows[i].need_logits) continue;
-                if (packed_scores) {
-                    if (rows[i].greedy_token) *rows[i].greedy_token=int(~unsigned(picks[end-1]));
+                if (packed_scores || packed_open) {
+                    const size_t slot=packed_open ? i : end-1;
+                    if (rows[i].greedy_token) *rows[i].greedy_token=int(~unsigned(picks[slot]));
                     else {
                         logits[i].resize(s.vocab);
-                        check(cudaMemcpy(logits[i].data(),scores+(end-1)*s.vocab,
+                        check(cudaMemcpy(logits[i].data(),scores+slot*s.vocab,
                                          s.vocab*sizeof(float),cudaMemcpyDeviceToHost));
                     }
                     continue;

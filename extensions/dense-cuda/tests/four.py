@@ -82,7 +82,8 @@ def verify(root, model, target):
         config = json.loads((target/"package/plugin.json").read_text())
         packed = plan.get("open_batch_work", {}).get("generate")
         limit = config.get("bf16_opening_limit", 1024 if packed else 128)
-        assert expand == dict(pointer="/input_ids", min_items=2, max_items=limit)
+        minimum = 17 if plan["options"].get("paged_kv_dtype") == "BF16" else 2
+        assert expand == dict(pointer="/input_ids", min_items=minimum, max_items=limit)
     if spans:
         assert plan["open_batch_limit"]["generate"] == 2
         assert plan["step_batch"]["generate"] == 4
@@ -124,7 +125,7 @@ def verify(root, model, target):
         if expand:
             longest = min(limit, plan["context"]-8)
             cases = [
-                (20, [2, min(17, longest), longest], 3),
+                (20, [minimum, min(17, longest), longest], 3),
                 (30, [min(n, longest) for n in (31, 63, 97, longest)], 4),
             ]
             if limit < plan["context"]-8:

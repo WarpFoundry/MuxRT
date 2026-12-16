@@ -173,10 +173,12 @@ struct Shape {
         if (compact_bytes) return size_t(vocab)*(hidden/256)*sizeof(unsigned);
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
+    static constexpr unsigned first_tensor_row=17;
+    unsigned opening_min() const { return paged_bf16 ? first_tensor_row : 2; }
     unsigned opening_limit=128;
     bool packed_opening=false;
     bool shared_opening() const {
-        return full_reduction && full_window() && !fp4;
+        return (full_reduction && full_window() && !fp4) || paged_bf16;
     }
     // Only the optional full-window worker consumes original-order BF16
     // projection weights. The packed plan selects KV precision separately.
@@ -380,8 +382,9 @@ struct Shape {
                     "opening limit requires four sessions and full BF16");
             // Only the row-cache implementation bypasses its pair-sized
             // terminal lookup for a shared opening.
-            opening_limit=dimension(plugin.at("bf16_opening_limit"),row_cache() ? span : 256);
-            require(opening_limit>=2,"opening limit must be at least two");
+            const auto upper=paged_bf16 ? batch/max_width : (row_cache() ? span : 256);
+            opening_limit=dimension(plugin.at("bf16_opening_limit"),upper);
+            require(opening_limit>=opening_min(),"opening limit below minimum batched prompt length");
         }
         if (plugin.contains("context_tokens")) {
             context=dimension(plugin.at("context_tokens"),4096);
@@ -677,14 +680,14 @@ public:
         if (shape.compact_bytes) description["target"]["worker_options"]["bf16_vocab_bytes"]=shape.compact_bytes;
         if (auto norm=shape.post_norm()) description["target"]["worker_options"]["bf16_post_norm"]=norm;
         if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";
-        if (shape.full_window()) {
+        if (shape.bf16_kv()) {
             description["target"]["open_batch"]={"generate"};
             // Larger prompts still publish each pair as soon as it completes.
             if (shape.sessions > Shape::span_width) {
                 description["target"]["open_batch_limit"]={{"generate",Shape::span_width}};
                 if (shape.shared_opening())
                     description["target"]["open_batch_expand"]["generate"]={
-                        {"pointer","/input_ids"},{"min_items",2},{"max_items",shape.opening_limit}};
+                        {"pointer","/input_ids"},{"min_items",shape.opening_min()},{"max_items",shape.opening_limit}};
                 if (shape.packed_opening)
                     description["target"]["open_batch_work"]["generate"]={
                         {"pointer","/input_ids"},{"limit",shape.rows()},{"padded",false}};

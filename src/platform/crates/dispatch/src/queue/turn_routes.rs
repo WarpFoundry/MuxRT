@@ -48,17 +48,21 @@ impl Dispatcher {
         self.select_handoff(id, can_signal, HandoffCheck::WithLoadReceipts)
     }
 
+    // A best-effort opening must not repeatedly shorten an aged turn.
+    // Both the pre-dispatch recheck and live notifications use this clock.
+    fn waited_multiple_turns(&self, entry: &Entry) -> bool {
+        self.tick.saturating_sub(entry.since) >= 2
+    }
+
     /// A waiting opening may have arrived while a different owner was busy.
     /// Recheck it after coalescing, before a new worker turn starts. Only
     /// calibrated single-queue openings can ask for this early boundary.
     pub fn queued_open_needs_yield(&self, owner: usize) -> bool {
-        // Preserve progress under overload. A row that has already waited
-        // through multiple turns gets its full turn before another queued
-        // opening can shorten it. New arrivals retain their normal rules.
         if !self.policy.orders_targeted_opens()
-            || self.entries.values().any(|e| {
-                e.in_step && e.bound == Some(owner) && self.tick.saturating_sub(e.since) > 1
-            })
+            || self
+                .entries
+                .values()
+                .any(|e| e.in_step && e.bound == Some(owner) && self.waited_multiple_turns(e))
         {
             return false;
         }
@@ -232,6 +236,7 @@ impl Dispatcher {
                 && (waiting.job.priority > active.job.priority
                     || (targeted
                         && waiting.job.priority == active.job.priority
+                        && !self.waited_multiple_turns(active)
                         && active.scheduling_ms(now).is_none()
                         && active.opening_slack(&self.catalog.plans[owner]).is_none())
                     || waiting.competing_ms(active, now).is_some_and(|left| {

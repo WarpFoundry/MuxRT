@@ -386,10 +386,12 @@ command, since a request can arrive while another instance owns the queue.
 The dispatcher uses the same unique warm route, admission and priority
 checks as for a live arrival. It can signal only the owner about to run.
 If any row in that turn has waited through two or more dispatcher ticks,
-the service skips this extra hint so the row can make progress. This
-guard uses the existing machine-wide scheduler clock. It does not change
-ticket order, hard deadlines, explicit cancellation or notifications
-for requests arriving after dispatch.
+the service skips this extra hint so the row can make progress. New
+arrivals and rechecks after load receipts also respect that guard for
+equal-priority calibrated openings. They can still signal higher priority
+or deadline-sensitive work under the usual rules. Age uses the existing
+machine-wide scheduler clock. Ticket order and explicit cancellation
+are unchanged.
 
 The worker chooses its safe points. The existing ticket rotation admits
 waiting peers when the turn returns. An interrupted turn that returns

@@ -319,7 +319,7 @@ fn a_queued_target_can_shorten_a_resumed_turn_without_reordering_tickets() {
 }
 
 #[test]
-fn queued_handoff_protects_a_row_that_already_waited_multiple_turns() {
+fn calibrated_handoffs_protect_a_row_that_already_waited_multiple_turns() {
     for ahead in [1, 2, 3] {
         let mut d = ready(Box::new(Interactive), true);
         let p = &mut d.catalog.plans[1];
@@ -343,11 +343,66 @@ fn queued_handoff_protects_a_row_that_already_waited_multiple_turns() {
         }
         let next = step(&mut d, "owner");
         assert_eq!(d.queued_open_needs_yield(next.plan()), ahead == 1);
-        // Explicit arrival notifications are independent of this dispatch-time check.
-        assert_eq!(d.yield_targets("opening", |_| true), vec![next.plan()]);
+        let mut arrival = job("arrival", "fast", 0);
+        arrival.input = json!({"items":[1,2]});
+        d.add(arrival).unwrap();
+        let expected = if ahead == 1 {
+            vec![next.plan()]
+        } else {
+            vec![]
+        };
+        assert_eq!(d.yield_targets("arrival", |_| true), expected);
+        assert_eq!(
+            d.yield_targets_with_load_receipts("arrival", |_| true),
+            expected
+        );
+        // Age guards only a best-effort opening. Urgent work still signals.
+        let mut deadline = job("deadline", "fast", 0);
+        deadline.deadline_ms = Some(60_000);
+        deadline.input = json!({"items":[1,2]});
+        d.add(deadline).unwrap();
+        d.add(job("urgent", "fast", 1)).unwrap();
+        for id in ["deadline", "urgent"] {
+            assert_eq!(d.yield_targets(id, |_| true), vec![next.plan()]);
+            d.cancel(id).unwrap();
+        }
         done(&mut d, &next, true);
-        let last = step(&mut d, "opening");
-        done(&mut d, &last, true);
+        for id in ["opening", "arrival"] {
+            let last = step(&mut d, id);
+            done(&mut d, &last, true);
+        }
         assert!(d.next_action().is_none());
+    }
+}
+
+#[test]
+fn one_aged_row_protects_the_coalesced_turn_from_an_arriving_peer() {
+    for ahead in [1, 2] {
+        let mut d = ready(Box::new(MeasuredInteractive), true);
+        d.catalog.plans[0].batch.insert("test".into(), 2);
+        let p = &mut d.catalog.plans[1];
+        p.open_batch_expand = serde_json::from_value(json!({
+            "test":{"pointer":"/items","min_items":2,"max_items":3}
+        }))
+        .unwrap();
+        p.opening_slack_us.insert("test".into(), 0);
+        for i in 0..ahead {
+            d.add(job(&i.to_string(), "fast", 0)).unwrap();
+        }
+        d.add(job("older", "slow", 0)).unwrap();
+        for i in 0..ahead {
+            let peer = step(&mut d, &i.to_string());
+            done(&mut d, &peer, true);
+        }
+        let owner = step(&mut d, "older");
+        d.add(job("newer", "slow", 0)).unwrap();
+        let turn = d.coalesce(owner);
+        assert!(matches!(turn, dispatch::queue::Action::Batch { .. }));
+        let mut peer = job("arrival", "fast", 0);
+        peer.input = json!({"items":[1,2]});
+        d.add(peer).unwrap();
+        assert_eq!(d.should_yield_to(turn.plan(), "arrival"), ahead == 1);
+        d.add(job("urgent", "fast", 1)).unwrap();
+        assert!(d.should_yield_to(turn.plan(), "urgent"));
     }
 }

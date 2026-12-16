@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 非流式生成的多步解码
+
+执行器 `6c5d035c` 可按请求设置 `input.decode_steps`，默认仍为 1。[同实例 BF16 交替回放及高优先级插队](../replays/evidence/agent-mix/shared-placement/decode-steps/README.md)中，四步上限相对单步的解码吞吐配对增益中位数为 2.25%–6.94%，单轮时间增加。六次协作让出后均在下一轮派发前台请求。该结果不计入流式或外部引擎验收。
+
 ## 原生工作进程首次合批
 
 主机与原生 SDK `a54887a0` 在支持新命令且无竞争截止时间时合并打开会话和首次执行。四路批次从五次往返减少至一次。[两个 BF16 模型的回放](../replays/evidence/agent-mix/shared-placement/initial-batch/README.md)中，首次执行步骤中位数缩短 30–290 μs，端到端延迟变化从下降 2.93% 到上升 5.20%。456 项 Rust 测试和原生批次、显存池、生成执行器测试通过。

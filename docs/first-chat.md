@@ -372,7 +372,13 @@ and five measured passes regardless of count. Every output must match
 the corresponding base output. A changed output or failed run aborts
 the update.
 The latest successful batch replaces the timing record for that plan
-and device under `layout-timings` in the local cache. The record contains
+and device in the current execution mode under `layout-timings` in the local cache.
+Use the same `MUXRT_CPU_PLACEMENT`, `MUXRT_COOPERATIVE_YIELD` and
+`MUXRT_CUDA_GRAPH_TRANSFERS` settings for tuning, resolving and serving.
+Switching modes keeps the other records available. Recalibrate once after
+upgrading from a build that omitted these settings. CUDA memory profiles
+also need a fresh measurement because graph transfers affect staging buffers.
+The record contains
 a key, layout IDs, batch widths and timings. For a mix, each sample's
 `batches` contains the per-batch median-pass measurements in input order.
 The outer `batch_width` is the maximum width. Outer durations are sums

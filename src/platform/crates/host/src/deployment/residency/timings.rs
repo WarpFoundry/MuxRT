@@ -232,7 +232,9 @@ fn identity(cat: &Catalog, index: usize) -> Result<String> {
     let plan = &cat.plans[index];
     let queue = &plan.compute[0];
     let key = serde_json::to_vec(&(
-        1,
+        2, // Earlier records cannot identify the service execution mode.
+        crate::settings::cooperative_yield(),
+        crate::settings::cpu_placement()?,
         super::super::driver_identity()?,
         option_env!("MUXRT_RELEASE_VERSION"),
         plan,

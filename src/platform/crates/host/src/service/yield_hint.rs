@@ -20,7 +20,7 @@ pub(super) struct YieldHint {
 
 impl YieldHint {
     pub(super) fn attach(plugin: &mut Plugin) -> io::Result<Option<Self>> {
-        if std::env::var("MUXRT_COOPERATIVE_YIELD").as_deref() != Ok("1") {
+        if !crate::settings::cooperative_yield() {
             return Ok(None);
         }
         let file = NamedTempFile::new()?;

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 校准记录按执行模式隔离
+
+在 RTX 5060 Ti 上复用同一份双模型部署，旧版在同时关闭协作让出、恢复继承 CPU 亲和性、启用图内传输后仍命中 216950 和 21056 微秒两份记录。新版忽略缺少模式信息的旧记录。在独立缓存中以 `MUXRT_COOPERATIVE_YIELD=1 MUXRT_CPU_PLACEMENT=pair MUXRT_CUDA_GRAPH_TRANSFERS=0` 对短请求重新运行 `tune`，再运行 [模式切换检查](../replays/benchmarks/native_stock/check_timing_modes.py)（参数为 CLI 路径和部署文件）。单独关闭让出、改用 compact 或 inherit、开启图内传输均未复用该记录，恢复原设置后重新命中 21556 微秒。此检查验证计时缓存隔离，不衡量性能收益。
+
 ## 续算耗时与队列竞争
 
 主机校准器按调度轮次去重，统计所有请求首输出后的单轮耗时 P95。工作负载可用 `continuation_target_us` 参与布局排名。解析器在同一计算队列上比较已选计划与前台等待预算。[双模型实测](../replays/evidence/agent-mix/continuation-budget/README.md)中，选中计划的 P95 为 3546 微秒，超过 2944 微秒预算。两组回放中仅 1/32 组短请求达到 24 毫秒目标，显存采样峰值从 6524 降至 6204 MiB，长请求平均完成时间略增。该指标可以提示风险，尚未证明能稳定降低短请求延迟。

@@ -250,7 +250,12 @@ fn process_usage(domain: &str) -> Result<BTreeMap<u32, u64>> {
 
 /// A static deployment catalog can outlive a driver upgrade.
 fn driver_identity() -> Result<Vec<u8>> {
-    fs::read("/proc/driver/nvidia/version").context("reading the active CUDA driver version")
+    let driver = fs::read("/proc/driver/nvidia/version")
+        .context("reading the active CUDA driver version")?;
+    // CapturedGraph::capture_transfers changes both staging allocations
+    // and replay time. Old measurements did not record this switch.
+    let capture = std::env::var("MUXRT_CUDA_GRAPH_TRANSFERS").as_deref() == Ok("1");
+    Ok(serde_json::to_vec(&(driver, capture))?)
 }
 
 #[cfg(test)]

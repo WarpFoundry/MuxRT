@@ -1,6 +1,6 @@
 //! Optional CPU locality for short, serial accelerator turns. Threads
 //! and worker processes created inside the service inherit its mask.
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -143,15 +143,12 @@ use linux::Placement;
 type Placement = ();
 
 pub(super) fn enter() -> Result<Option<Placement>> {
-    let mode = std::env::var_os("MUXRT_CPU_PLACEMENT");
-    let placement = match mode.as_deref() {
-        None => None,
-        Some(v) if v == "inherit" => None,
-        #[cfg(target_os = "linux")]
-        Some(v) if v == "compact" || v == "pair" => linux::place(v == "pair")?,
-        #[cfg(not(target_os = "linux"))]
-        Some(v) if v == "compact" || v == "pair" => bail!("CPU placement requires Linux"),
-        _ => bail!("MUXRT_CPU_PLACEMENT must be inherit, compact or pair"),
-    };
-    Ok(placement)
+    let mode = crate::settings::cpu_placement()?;
+    if mode == "inherit" {
+        return Ok(None);
+    }
+    #[cfg(target_os = "linux")]
+    return linux::place(mode == "pair");
+    #[cfg(not(target_os = "linux"))]
+    anyhow::bail!("CPU placement requires Linux")
 }

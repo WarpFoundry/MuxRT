@@ -32,3 +32,17 @@ pub(crate) fn cache_dir(root: &Path) -> PathBuf {
         }
     })
 }
+
+pub(crate) fn cooperative_yield() -> bool {
+    env::var("MUXRT_COOPERATIVE_YIELD").as_deref() == Ok("1")
+}
+
+pub(crate) fn cpu_placement() -> anyhow::Result<&'static str> {
+    match env::var_os("MUXRT_CPU_PLACEMENT").as_deref() {
+        None => Ok("inherit"),
+        Some(v) if v == "inherit" => Ok("inherit"),
+        Some(v) if v == "compact" => Ok("compact"),
+        Some(v) if v == "pair" => Ok("pair"),
+        _ => anyhow::bail!("MUXRT_CPU_PLACEMENT must be inherit, compact or pair"),
+    }
+}

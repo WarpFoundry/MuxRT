@@ -62,6 +62,14 @@ def probe():
             (folder / "muxrt_model.json").write_text(json.dumps(spec))
             return folder
 
+        # The fastest compatible release exceeds the provider's physical pool
+        # during loading. Both the catalog bridge and native SDK must skip it.
+        oversized = package("oversized", "test-arch", 1)
+        oversized_manifest = oversized / "muxrt_model.json"
+        declaration = json.loads(oversized_manifest.read_text())
+        declaration["targets"]["test"]["load_work_mib"] = {"$device": 4096}
+        oversized_manifest.write_text(json.dumps(declaration))
+
         preferred = package("preferred", "test-arch", 2)
         manifest = preferred / "muxrt_model.json"
         spec = json.loads(manifest.read_text())
@@ -124,6 +132,7 @@ def probe():
             ROOT / "src/products/muxrt/tools/publish_index.py",
             root,
             wrong,
+            oversized,
             slow,
             preferred,
             bad_stage,

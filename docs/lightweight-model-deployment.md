@@ -17,6 +17,22 @@ The package ABI already supports a compiled executable and a Python worker. The 
 
 A separate experiment loaded local Qwen3.5-0.8B weights with Transformers 5.3.0 and replaced the activation in 24 MLP layers with SGLang's standalone SiLU-and-multiply kernel. Four greedy tokens matched on one prompt. The maximum first-position logit difference was 0.171875 in BF16. That experiment ran outside the MuxRT scheduler. The earlier MuxRT worker experiment exercised individual operators. Throughput and fixed-memory behavior of the combined path still need measurement. [Operator probe](upstream-model-compatibility.md)
 
+## Execution plan selection in the native host
+
+| Decision | Owner | Current inputs and limits |
+| --- | --- | --- |
+| Choose a target | [Package resolver](../src/platform/crates/host/src/deployment/selection.rs) | Match capabilities, policy and fixed peak for the requested sessions. Rank survivors by declared step time, missing bytes, publisher order and ID. |
+| Spend spare memory | [Resident layout resolver](../src/platform/crates/host/src/deployment/residency.rs) | Protect all base peaks in a pool. Offer upgrades in rounds using device features, live free memory and outstanding grants. Layout IDs are opaque to the host. |
+| Admit the worker | [Launch coordinator](../src/platform/crates/host/src/launch.rs) | Lock physical domains and recheck budgets and current availability. An earlier successful resolution cannot guarantee admission. |
+| Choose kernel geometry | [CUDA device operators](../src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh) | The grouped attention plan inspects SM count and compiled kernel occupancy at setup. Other kernels and model plugins own their own choices. |
+
+The target check considers each instance in isolation. Two individually feasible
+targets may exceed a shared budget together. The layout resolver can decline
+optional upgrades but cannot revisit the selected base targets. The declared
+step time also has no separate estimates for prefill and decode. A deployment
+with a changing request mix can therefore favor a different target than the
+one ranked first by the package.
+
 ## Module responsibilities
 
 - **Package loading** owns cloud candidate selection, cache lookup, explicit local packages and the fallback decision before constructing an execution plan. Reuse the existing manifest, revision and worker ABI. Match declared task and architecture, then check tensor shapes, quantization layout, required operator versions and device capabilities. Record the selected implementation in the plan. Allow an explicit selection when multiple installed adapters match.

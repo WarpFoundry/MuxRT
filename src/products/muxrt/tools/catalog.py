@@ -129,7 +129,7 @@ def build(args):
     if cloud_rows:
         from release_index import resolve_cloud
 
-        cloud = resolve_cloud(cloud_rows, queues, args, ROOT, offline, provider_overrides)
+        cloud = resolve_cloud(cloud_rows, queues, args, ROOT, offline, provider_overrides, capacity)
         resolutions = cloud["release_resolution"]
         selected_cloud = iter(cloud["plans"])
     read_package = cache(model_package.read_package)

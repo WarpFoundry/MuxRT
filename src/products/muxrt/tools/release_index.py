@@ -59,11 +59,11 @@ def publish_index(packages, directory):
     )
 
 
-def resolve_cloud(rows, queues, args, root, offline, provider_overrides):
+def resolve_cloud(rows, queues, args, root, offline, provider_overrides, capacity=None):
     """Delegate ranking, offline retention and integrity checks to the SDK resolver."""
     request = dict(
         deployment=dict(models=rows, offline=offline),
-        inventory=dict(compute_devices=queues, plans=[], plugins={}, prewarm=[]),
+        inventory=dict(devices=capacity, compute_devices=queues, plans=[], plugins={}, prewarm=[]),
         root=str(args.deployment.parent.resolve()),
         extension=dict(python=args.python, provider_overrides=provider_overrides),
     )

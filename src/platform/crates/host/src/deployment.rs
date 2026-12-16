@@ -179,13 +179,7 @@ fn resolve(
             }
             indexes[url].as_slice()
         };
-        let (cmd, plan) = selection::choose(
-            entries,
-            &row,
-            &inventory["compute_devices"],
-            &cache,
-            extension,
-        )?;
+        let (cmd, plan) = selection::choose(entries, &row, &inventory, &cache, extension)?;
         let id = plan["id"].as_str().context("missing plan id")?;
         let plugin = plan["plugin"].as_str().context("missing plugin")?;
         if let Some(previous) = inventory["plugins"].get(plugin) {
@@ -255,9 +249,8 @@ pub fn load_catalog(path: &Path) -> Result<Catalog> {
         .to_owned();
     if let Some(packages) = native_packages(&input, &root)? {
         let (inventory, extension) = devices::discover()?;
-        let mut catalog = serde_json::from_value(resolve(
-            input, inventory, &root, &extension, &packages,
-        )?)?;
+        let mut catalog =
+            serde_json::from_value(resolve(input, inventory, &root, &extension, &packages)?)?;
         residency::resolve(&mut catalog)?;
         return Ok(catalog);
     }

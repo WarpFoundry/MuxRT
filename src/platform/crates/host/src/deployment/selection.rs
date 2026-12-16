@@ -98,13 +98,39 @@ fn accelerator_class<'a>(id: &str, queue: &'a Value) -> Option<&'a str> {
     }
 }
 
+// Compare the bound plan with physical domain budgets, before ranking by
+// latency or download cost. Live availability and leases belong to launch.
+fn fit(plan: &mut Value, row: &Row, budgets: &Value) -> Result<()> {
+    plan["max_sessions"] = json!(row.max_sessions.unwrap_or_else(|| capacity(plan)));
+    // Older bridge requests supplied only compute queues.
+    if budgets.is_null() {
+        return Ok(());
+    }
+    let bound: contracts::Plan = serde::Deserialize::deserialize(&*plan)?;
+    for (domain, peak) in bound.fixed_peak() {
+        if peak == 0 {
+            continue;
+        }
+        let limit = budgets[&domain]
+            .as_u64()
+            .with_context(|| format!("missing capacity for {domain}"))?;
+        ensure!(
+            peak <= limit,
+            "{} requires {peak} MiB on {domain}, capacity {limit} MiB",
+            bound.id
+        );
+    }
+    Ok(())
+}
+
 pub fn choose(
     entries: &[Entry],
     row: &Row,
-    queues: &Value,
+    inventory: &Value,
     cache: &Path,
     extension: &Value,
 ) -> Result<(Value, Value)> {
+    let queues = &inventory["compute_devices"];
     let device = row.device.as_deref().unwrap_or("gpu");
     ensure!(
         matches!(device, "gpu" | "npu")
@@ -204,6 +230,10 @@ pub fn choose(
                 if !policy(&p, row) {
                     continue;
                 }
+                if let Err(reason) = fit(&mut p, row, &inventory["devices"]) {
+                    incompatible.push(format!("{} on {id}: {reason}", entry.revision));
+                    continue;
+                }
                 let mut missing = 0u128;
                 let mut incomplete = false;
                 for obj in p["release"]
@@ -290,22 +320,24 @@ pub fn choose(
             let id = candidate["compute"][0]
                 .as_str()
                 .context("missing fallback queue")?;
-            match resolve_stages(candidate, id, &queues[id]) {
-                Ok(_) => eligible.push(candidate),
+            let mut bound = candidate.clone();
+            match resolve_stages(candidate, id, &queues[id])
+                .and_then(|_| fit(&mut bound, row, &inventory["devices"]))
+            {
+                Ok(_) => eligible.push(bound),
                 Err(reason) => rejected.push(reason.to_string()),
             }
         }
         let mut plan = eligible
             .into_iter()
-            .min_by_key(|p| (latency(p), p["id"].as_str()))
+            .min_by(|a, b| (latency(a), a["id"].as_str()).cmp(&(latency(b), b["id"].as_str())))
             .with_context(|| {
                 if rejected.is_empty() {
                     "incompatible fallback package".to_owned()
                 } else {
                     format!("incompatible fallback package: {}", rejected.join("; "))
                 }
-            })?
-            .clone();
+            })?;
         let key = plan["plugin"].as_str().context("missing fallback worker")?;
         let cmd = result["workers"][key].clone();
         plan["plugin"] = json!(format!(
@@ -319,11 +351,73 @@ pub fn choose(
     if let Some(cpus) = &row.worker_cpus {
         plan["worker_cpus"] = json!(cpus);
     }
-    plan["max_sessions"] = json!(row.max_sessions.unwrap_or_else(|| capacity(&plan)));
     let headroom = row
         .outside_pool_mib
         .or_else(|| plan["fixed_memory"]["outside_pool_mib"].as_u64())
         .unwrap_or(192);
     plan["fixed_memory"] = json!({"outside_pool_mib":headroom});
     Ok((command, plan))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn candidate(profile: &str, latency: u64, resident: u64) -> Value {
+        json!({"profile":profile,"native_worker":"worker","step_ms":latency,
+               "max_sessions":4,"resident_mib":{"$device":resident},
+               "session_mib":{"$device":5},"work_mib":{"$device":10}})
+    }
+
+    fn resolve(targets: Value, budget: u64, sessions: u64) -> Result<Value> {
+        let entry = Entry {
+            spec: serde_json::from_value(json!({
+                "abi":1,"model":"sample","tasks":["generate"],"files":["worker"],
+                "targets":{"cuda":targets}
+            }))?,
+            objects: serde_json::from_value(json!({
+                "worker":{"source":"worker","sha256":"0".repeat(64),"size":1,"executable":true}
+            }))?,
+            revision: "r1".into(),
+            cached_only: false,
+        };
+        let root = Path::new("/example");
+        let packages = BTreeMap::from([(root.join("model"), entry)]);
+        let catalog = super::super::resolve(
+            json!({"models":[{"path":"model","max_sessions":sessions}]}),
+            json!({"devices":{"cuda:0":budget},"compute_devices":{"cuda:0":{
+                "provider":"cuda","device_class":"gpu","ready":true,"memory_domains":["cuda:0"],
+                "pool_domain":"cuda:0","features":[]}},
+                "plugins":{},"plans":[],"prewarm":[]}),
+            root,
+            &json!({}),
+            &packages,
+        )?;
+        Ok(catalog["plans"][0].clone())
+    }
+
+    #[test]
+    fn reject_impossible_load_even_when_decode_fits() {
+        let mut target = candidate("fast", 1, 60);
+        target["load_work_mib"] = json!({"$device":50});
+        let err = resolve(json!([target.clone()]), 109, 2).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("requires 110 MiB on cuda:0, capacity 109 MiB"),
+            "{err}"
+        );
+        assert_eq!(resolve(json!([target]), 110, 2).unwrap()["profile"], "fast");
+    }
+
+    #[test]
+    fn rank_only_profiles_that_fit_the_requested_sessions() {
+        let targets = json!([candidate("fast", 1, 80), candidate("compact", 2, 60)]);
+        assert_eq!(resolve(targets.clone(), 100, 2).unwrap()["profile"], "fast");
+        assert_eq!(
+            resolve(targets.clone(), 99, 2).unwrap()["profile"],
+            "compact"
+        );
+        assert_eq!(resolve(targets, 100, 4).unwrap()["profile"], "compact");
+    }
 }

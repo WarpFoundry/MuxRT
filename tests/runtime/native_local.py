@@ -46,6 +46,24 @@ def trial(root):
     assert json.loads(resolve().stdout)["plans"][0]["options"]["revision"] != revision
     assert "model name differs" in resolve(model="other").stderr
     assert resolve(release_index="https://example.invalid/index").returncode
+    # A worker may charge host memory as well as the accelerator pool.
+    # Capacity on either domain can rule out the lowest-latency plan.
+    fast = dict(target, profile="fast", step_ms=1, resident_mib={"cpu:0": 4097})
+    compact = dict(target, profile="compact", step_ms=2)
+    manifest["targets"]["fixture"] = [fast, compact]
+    (folder / "muxrt_model.json").write_text(json.dumps(manifest))
+    assert json.loads(resolve().stdout)["plans"][0]["profile"] == "compact"
+    pinned = resolve(profile="fast")
+    assert pinned.returncode and "4097 MiB on cpu:0" in pinned.stderr, pinned
+    fallback = root / "fallback"
+    shutil.copytree(folder, fallback)
+    manifest["targets"]["fixture"] = [fast]
+    (folder / "muxrt_model.json").write_text(json.dumps(manifest))
+    result = resolve(fallback_package="fallback")
+    assert not result.returncode, result.stderr
+    fallback_plan, = json.loads(result.stdout)["plans"]
+    assert fallback_plan["profile"] == "compact"
+    assert fallback_plan["options"]["muxrt_resolution"]["route"] == "fallback"
     # The explicit adapter still owns deployments when configured.
     env["MUXRT_CATALOG_TOOL"] = str(root / "no-adapter")
     assert "start local catalog adapter" in resolve().stderr

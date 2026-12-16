@@ -3,9 +3,21 @@ import unittest
 from check_tail_probes import check_probes
 from burst_activity import attribute, intervals
 from check_activity_trace import boundaries, split, union, window
+from check_prefill_timeline import account
 
 
 class ActivityTest(unittest.TestCase):
+    def test_overlapped_launch(self):
+        gpu = [(5, 12, "_ZN7cutlass_gemm", 1), (11, 15, "@copy", 16)]
+        api = [(1, 7, "cudaLaunchKernel", 1), (4, 6, "cuLaunchKernel", 1),
+               (13, 18, "cudaGraphLaunch", 2), (14, 22, "cudaStreamSynchronize", 2)]
+        trial = dict(start=2, end=20)
+        row = account(trial, gpu, api)
+        self.assertEqual((row["launch_api"], row["exposed_launch"], row["sync_api"]), (10, 6, 6))
+        self.assertEqual((row["kernel"], row["memory"], row["gap"], row["gemm"]), (7, 3, 8, 7))
+        with self.assertRaisesRegex(ValueError, "missing host launches"):
+            account(trial, gpu, [])
+
     def test_union(self):
         self.assertEqual(union([(3, 8), (2, 5), (9, 12), (4, 5)]), 9)
         self.assertEqual(union([]), 0)

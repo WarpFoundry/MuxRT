@@ -50,6 +50,29 @@ void verify_stream_selection() {
     pairs.begin();
     for (unsigned bucket:{0u,1u})
         pairs.run(0,bucket,[&](bool primary){ assert(primary==bool(bucket)); },stream);
+    // Abandon the preceding turn. Only completed uses of bucket 0
+    // should expire it, independently of layer count.
+    for (unsigned turn=0;turn<64;++turn) {
+        pairs.begin();
+        for (int j=0;j<8;++j)
+            pairs.run(0,0,[](bool primary){ assert(!primary); },stream);
+        pairs.finish();
+    }
+    for (unsigned launches:{4u,6u}) {
+        pairs.begin();
+        for (unsigned j=0;j<launches;++j)
+            pairs.run(0,0,[&](bool primary){
+                assert(primary==bool(j%2));
+                delayed_write<<<1,1,0,stream>>>(result,primary ? 0 : 1000000);
+            },stream);
+        pairs.run(0,1,[](bool primary){ assert(primary); },stream);
+        check(cudaStreamSynchronize(stream));
+        pairs.finish();
+        assert(pairs.prefers_primary(0,0)==(launches==6));
+    }
+    pairs.begin();
+    pairs.run(0,0,[](bool primary){ assert(primary); },stream);
+    pairs.finish();
     check(cudaFree(result));
     check(cudaStreamDestroy(stream));
 }

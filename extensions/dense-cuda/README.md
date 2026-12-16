@@ -100,7 +100,7 @@ stream and retains cuBLAS output until the caller's completion barrier,
 including a cooperative pause. The four flags use 16 bytes of pinned
 host storage. There is no per-probe host wait. A mismatch disables the
 candidate for that exact shape. A match permits reuse of an existing
-tile winner. If neither kernel has won yet, a subsequent turn times
+tile winner. On initial selection or periodic refresh, the plan times
 six alternating launches. The lower median GPU time wins, with cuBLAS winning
 ties. An unfinished timing sample is discarded. One matching input
 cannot establish equality for every weight and activation.
@@ -551,14 +551,24 @@ that layer contributes to a different bucket. The caller records on
 the launch stream outside graph capture and finishes after its normal
 completion barrier.
 
+After 64 completed turns reusing the leading bucket at a site, the
+next eligible turn measures both kernels again, starting in the
+opposite order. This interval bounds the frequency of complete
+comparisons and is a policy choice, not a measured optimum. During a
+refresh the previous winner handles launches beyond the six probes.
+A partial comparison leaves the previous choice in force and retries
+on the next eligible turn. No additional CUDA events or synchronization
+are required. The short BF16 plan only times shapes that already
+passed their exact-shape comparison.
+
 For aligned W8 prefill above 16 tokens the decoder times both warp
 counts on the active GPU. It alternates them for six real layers, using
 four warps for the rest of that first turn. At the existing completion
 barrier it compares three timings per variant by median. QKV, attention
 output, gate/up and down have separate choices for each 32-row bucket.
-The decoder retains these choices until unload. An interrupted turn
-discards pending samples. Sampling uses up to 48 reusable CUDA events
-and requires no extra model forward or projection scratch. Decode and
+An interrupted turn discards pending samples. Sampling uses up to 48
+reusable CUDA events and requires no extra model forward or projection
+scratch. Decode and
 BF16 weights bypass this W8 comparison. Both variants use identical FP32 accumulation
 order and the same low BF16 correction.
 

@@ -96,7 +96,27 @@ void verify_plan() {
     assert(run(k,n-1)==probed);
     check(cudaDeviceSynchronize());
     plan.finish();
-    for(auto p:{w,x,out}) check(cudaFree(p));
+    // Cross two refresh cycles, checking every probe as well as the
+    // cached launches against the same full-reduction cuBLAS product.
+    auto ref=alloc<B>(m*n);
+    auto errors=alloc<unsigned>(1);
+    check(cudaMemsetAsync(errors,0,sizeof(unsigned)));
+    for(unsigned turn=0;turn<132;++turn) {
+        init<<<n*k/256,256>>>(x,1024+turn);
+        gemm.product(w,x,ref,m,k,n);
+        plan.begin();
+        for(unsigned layer=0;layer<7;++layer) {
+            assert(run(k,n));
+            compare<<<m*n/256,256>>>(out,ref,errors);
+        }
+        check(cudaDeviceSynchronize());
+        plan.finish();
+    }
+    unsigned diff;
+    check(cudaMemcpy(&diff,errors,sizeof(diff),cudaMemcpyDeviceToHost));
+    if(diff) throw std::runtime_error("BF16 refresh changed output");
+    check(cudaFree(errors));
+    for(auto p:{w,x,out,ref}) check(cudaFree(p));
 }
 
 int main() {

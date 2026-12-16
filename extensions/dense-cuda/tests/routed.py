@@ -1,8 +1,8 @@
 """End-to-end BF16 routed decoder check using a local random Transformers fixture."""
+from argparse import ArgumentParser
 import json
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 import torch
@@ -69,8 +69,45 @@ def check_short_replay(model, ids, actual):
     print("short replay first-index tie differences", (scores.argmax(-1) != torch.tensor(actual)).sum().item())
 
 
-def check(cli, root, mixed, head_dim, sessions):
+def reload_reference(root, generated):
+    # Casting a whole model to BF16 can change nonpersistent buffers that
+    # a loader recreates from the config. Prove the weights themselves match.
+    loaded = type(generated).from_pretrained(
+        root, local_files_only=True, dtype=torch.bfloat16,
+        attn_implementation="eager", experts_implementation="eager").eval()
+    before, after = generated.state_dict(), loaded.state_dict()
+    assert before.keys() == after.keys()
+    for name, tensor in before.items():
+        assert tensor.dtype == after[name].dtype and torch.equal(tensor, after[name]), name
+    buffers = dict(generated.named_buffers())
+    for name, value in loaded.named_buffers():
+        old = buffers[name]
+        if old.dtype != value.dtype or not torch.equal(old, value):
+            print("recreated buffer", name, old.dtype, "->", value.dtype)
+    return loaded
+
+
+@torch.no_grad()
+def first_difference(model, ids, actual, expected):
+    # Evaluate both choices with the same prefix and cache progression.
+    first = next(i for i, (a, b) in enumerate(zip(actual, expected, strict=True)) if a != b)
+    seq, cache = torch.tensor([ids]), None
+    for i in range(first + 1):
+        result = model(seq, cache=cache, use_cache=True)
+        cache = result.cache
+        seq = torch.tensor([[actual[i]]])
+    scores = result.logits[0, -1]
+    choice, best = actual[first], expected[first]
+    assert scores.argmax().item() == best
+    return dict(step=first + 1, choice=choice, expected=best,
+                chosen_score=scores[choice].item(), best_score=scores[best].item())
+
+
+def check(cli, root, mixed, head_dim, sessions, failures, audit_reload):
     model = fixture(root, mixed, head_dim)
+    references = {"generated": model}
+    if audit_reload:
+        references["reloaded"] = reload_reference(root, model)
     target = root / "imported"
     config_path = root / "config.json"
     config = json.loads(config_path.read_text())
@@ -109,20 +146,40 @@ def check(cli, root, mixed, head_dim, sessions):
         actual = rows[job["id"]]["ok"]["token_ids"]
         ids = job["input"]["input_ids"]
         assert len(actual) == 6
-        if len(ids) == 4:
-            check_short_replay(model, ids, actual)
-            continue
-        expected = reference(model, ids, 6)
-        assert actual == expected, (mixed, len(ids), actual, expected)
-        print(f"{sessions=} {mixed=} {head_dim=} prompt={len(ids)} matched {len(actual)} tokens")
+        for source, oracle in references.items():
+            if len(ids) == 4:
+                try:
+                    check_short_replay(oracle, ids, actual)
+                except AssertionError:
+                    failures.append(dict(source=source, mixed=mixed, head_dim=head_dim,
+                                         sessions=sessions, prompt=len(ids), short_replay=True))
+                continue
+            expected = reference(oracle, ids, 6)
+            if actual != expected:
+                failures.append(dict(source=source, mixed=mixed, head_dim=head_dim,
+                                     sessions=sessions, prompt=len(ids),
+                                     **first_difference(oracle, ids, actual, expected)))
+            else:
+                print(f"{source} {sessions=} {mixed=} {head_dim=} prompt={len(ids)} matched 6 tokens")
     return {key: row["ok"]["token_ids"] for key, row in rows.items()}
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("cli", type=Path)
+    parser.add_argument("--audit-reload", action="store_true",
+                        help="also check outputs against a fresh load of the exported checkpoint")
+    args = parser.parse_args()
+    failures = []
     for head_dim in (64, 128):
         for mixed in (True, False):
             results = []
             for sessions in (2, 4):
                 with tempfile.TemporaryDirectory() as folder:
-                    results.append(check(Path(sys.argv[1]), Path(folder), mixed, head_dim, sessions))
+                    results.append(check(args.cli, Path(folder), mixed, head_dim, sessions,
+                                         failures, args.audit_reload))
             assert results[0] == results[1], "changing session capacity changed generated tokens"
+    if failures:
+        for failure in failures:
+            print("mismatch", json.dumps(failure, sort_keys=True))
+        raise SystemExit(f"{len(failures)} mismatched generations")

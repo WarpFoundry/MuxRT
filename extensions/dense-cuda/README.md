@@ -57,6 +57,15 @@ safetensors. The test uses local random weights and a test tokenizer. It
 checks inspection failures, chunking, concurrent decode and generated token
 IDs against Transformers. Production execution requires no Python.
 
+Add `--audit-reload` to compare the same generations against a second
+Transformers instance loaded from the exported files. This first verifies
+the parameter values and dtypes. It reports differences in recreated
+buffers and the first token mismatch on the common prefix, including
+both scores. For strict token comparisons, a first-index tie still fails.
+The four-token short replay retains its original maximal-score check.
+See the [two-reference findings](../../replays/evidence/agent-mix/bf16-matrix/routed/README.md#checkpoint-reload-audit)
+for known failures.
+
 ## Paged KV precision
 
 Set `"kv_dtype": "BF16"` in the model plugin descriptor to use BF16

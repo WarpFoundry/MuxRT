@@ -272,3 +272,34 @@ The reference scores were 1.0625 and 1.0546875 respectively, so this was
 not a reference tie. Rounding the final normalized input as well in a
 diagnostic build did not fix it. The 128-wide expert intermediate dimension
 is ineligible for lossless packing. Neither optional setting is a default.
+
+### Checkpoint reload audit
+
+The six-token discrepancy above depends on the reference's nonpersistent
+RoPE frequency buffer. With Transformers 5.25.1, calling `.bfloat16()` on
+the whole random model casts that buffer to BF16. The exported file contains
+no frequency tensor. Loading the checkpoint via `from_pretrained` in BF16
+reconstructs it in FP32. Every serialized parameter matched in value and
+dtype in all four fixtures. Replacing only the generated reference's
+frequency buffer with the FP32 frequencies computed from its config
+reproduced the reloaded token choices across all 20 prompts.
+
+Run `python extensions/dense-cuda/tests/routed.py "$BINARY" --audit-reload`
+with each descriptor. The expected status is 1 for both. The following
+counts include both two- and four-session configurations, five prompts
+per configuration and four fixture variants. Each comparison uses the
+original strict ID criterion or the existing short replay check.
+
+| Output policy | Mismatches against generated fixture | Mismatches against disk reload |
+|---|---:|---:|
+| FP32 | 0/40 | 8/40 |
+| BF16 | 2/40 | 6/40 |
+
+For the six-token prompt the reloaded model gives both 194 and 726 a
+score of 1.0625 and picks 194. BF16 output matches that sequence. The
+other three distinct mismatches against the reloaded reference also
+start with tied maxima for both session capacities. The reference picks
+56 over 847 on a 97-token prompt, 342 over 585 on a 1018-token prompt,
+and 109 over 740 on a 15-token prompt. These are reference scores.
+The audit does not establish that native scores were tied or that later
+scores match. Both reference checks remain active in the audit.

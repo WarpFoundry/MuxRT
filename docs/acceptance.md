@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## Opening width and first-token delivery
+
+The [opening-width comparison](../replays/evidence/agent-mix/four/client/stream/opening/README.md)
+on RTX 5060 Ti separates initial and resumed batch widths. Qwen3-4B
+mean first-token latency fell by 25.57–26.66% against the preceding
+streaming package, with all 16,384 token IDs preserved. P95 did not
+improve against that package. Both phase rates exceeded fresh vLLM
+runs in both orders with per-item retention for these 64 prompts.
+A separate same-binary Qwen3-0.6B comparison reduced mean first-token
+latency from about 37 ms to 28.5 ms by changing only the opening limit.
+
 ## Incremental generation delivery
 
 The [packaged mixed-output check](../tests/plugins/native_stream.py)

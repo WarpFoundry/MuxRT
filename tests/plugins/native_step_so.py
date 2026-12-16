@@ -1,6 +1,6 @@
 """Compile the CUDA step-program worker (step_so_worker.cpp) with a toy step .so and drive it.
 
-The toy program has no device code, but the worker always serves from the private CUDA pool,
+The toy program builds with and without the optional CUDA workspace extension,
 so this runs on the first visible NVIDIA GPU. It checks the load receipt, the per-tick
 prefill/decode protocol, the logits dump, seeded sampling against an independent reimplementation
 of muxrt/sampling.hpp, stop_ids, and that a wrong library, model or grant fails at load.
@@ -136,6 +136,7 @@ def main():
         hello, _, loaded, ready, opened, *ticks, _ = replies
         assert hello["ok"]["abi"] == 1 and "ok" in ready and "ok" in opened, replies
         receipt = loaded["ok"]["program"]
+        assert "cuda_workspace_abi" not in receipt
         memory = receipt["memory"]
         assert receipt["vocab"] == VOCAB and receipt["library"] == "toy.so", receipt
         assert memory["used_bytes"] >= 8 << 20 and memory["high_water_bytes"] <= memory["grant_bytes"], memory
@@ -190,6 +191,26 @@ def main():
                     {"tokens": [1], "temperature": 1, "top_k": -2}):
             refused = run(exe, root, domain, model, bad)[4]
             assert "error" in refused, refused
+
+        # Same worker, optional CUDA extension, same prompt and decoded tokens.
+        plugin = root / "workspace.so"
+        subprocess.run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+                        "-fvisibility=hidden", "-DTOY_CUDA_WORKSPACE", *include,
+                        "-I", ROOT / "src/plugins/devices/cuda/native/include", "-I", cuda / "include",
+                        ROOT / "tests/fixtures/step_program/toy_step.cpp", "-o", plugin,
+                        "-L", lib, "-l:libcudart.so.13"], check=True)
+        write_program(program, plugin, model, 8)
+        checked = run(exe, root, domain, model, {"tokens": prompt, "max_tokens": max_tokens})
+        assert checked[2]["ok"]["program"]["cuda_workspace_abi"] == 1, checked
+        assert checked[-2]["ok"]["output"]["tokens"] == tokens, checked
+
+        manifest = program / "program.json"
+        data = json.loads(manifest.read_text())
+        data["options"]["reject_binding"] = 1
+        manifest.write_text(json.dumps(data))
+        refused = run(exe, root, domain, model)[2]
+        assert "CUDA workspace binding: insufficient test scratch" in refused["error"], refused
+        assert (root / "model.bin.cleaned").is_file()
 
         # A library, model or grant that does not match fails at load.
         write_program(program, so, model, 8, digest="sha256:" + "f" * 64)

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 外部 CUDA 步进制品借用实例工作区
+
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_so --cuda "$MUXRT_CUBLAS_ROOT" --json-include "$MUXRT_JSON_INCLUDE"`。同一原生 worker 分别装载 ABI 1 旧制品和[启用可选工作区的测试制品](model-packages.md#cuda-workspace-for-step-shared-objects)。两次运行均执行一次预填充和三次解码，生成 token 一致。新制品在两条流上嵌套借用独立缓冲区，验证分配失败降级、回调异常归还、捕获期间拒绝借用，以及常驻地址上的 CUDA Graph 一次捕获和重复执行。拒绝绑定时验证加载报错与销毁回调。此 worker 每次只服务一个序列，测试不覆盖多请求并发吞吐。
+
 ## CUDA 固定池临时工作区
 
 在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_cuda_workspace`，需提供 nlohmann/json.hpp 的包含路径。[测试](../src/plugins/devices/cuda/native/tests/workspace.cu)通过持有池内分配让 64 MiB 请求失败，验证分派器改用 4 MiB，释放后恢复原选择。另覆盖零工作区、候选耗尽、异常归还、禁止捕获临时指针及池内用量恢复。算子延时为人工设置，该测试只验证引擎行为。

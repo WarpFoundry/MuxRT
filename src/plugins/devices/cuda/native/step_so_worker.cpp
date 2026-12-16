@@ -15,7 +15,7 @@
 // picked position (f32, one row per generated token).
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/sampling.hpp>
-#include <muxrt/step_abi.h>
+#include <muxrt/cuda_step_workspace.h>
 
 #include <dlfcn.h>
 #include <openssl/evp.h>
@@ -50,6 +50,18 @@ extern "C" uint64_t pool_free(void* ctx) {
     return pool->grant_bytes() - pool->used_bytes();
 }
 extern "C" uint64_t pool_grant(void* ctx) { return static_cast<muxrt::CudaFixedPool*>(ctx)->grant_bytes(); }
+
+extern "C" int pool_borrow(void* ctx, uint64_t bytes, cudaStream_t stream, muxrt_cuda_use_v1 use,
+                           void* user, char* err, size_t errlen) {
+    try {
+        if (!use) throw std::invalid_argument("missing CUDA workspace callback");
+        auto& pool = *static_cast<muxrt::CudaFixedPool*>(ctx);
+        return pool.with_workspace(bytes, stream, [&](void* ptr) { use(user, ptr); }) ? 0 : 1;
+    } catch (const std::exception& e) {
+        if (err && errlen) std::snprintf(err, errlen, "%s", e.what());
+        return -1;
+    }
+}
 
 template<class F>
 F symbol(void* lib, const char* name) {
@@ -96,6 +108,7 @@ struct Api {
 class Program final : public muxrt::Model {
     muxrt::StepProgram program;
     muxrt_step_memory grant{&memory, pool_take, pool_give, pool_free, pool_grant};
+    muxrt_cuda_workspace_v1 workspace{};
     void* lib = nullptr;
     Api api{};
     muxrt_step* step = nullptr;
@@ -126,6 +139,15 @@ public:
         const auto options = manifest.value("options", muxrt::Json::object()).dump();
         step = api.create(model.c_str(), options.c_str(), &grant, err, sizeof err);
         if (!step) throw std::runtime_error(std::string("step program: ") + err);
+        auto bind = reinterpret_cast<decltype(&muxrt_step_bind_cuda_workspace_v1)>(
+            dlsym(lib, "muxrt_step_bind_cuda_workspace_v1"));
+        if (bind) {
+            workspace = {&memory, memory.grant_bytes(), pool_borrow};
+            if (bind(step, &workspace, err, sizeof err) != 0) {
+                api.destroy(step);
+                throw std::runtime_error(std::string("CUDA workspace binding: ") + err);
+            }
+        }
         vocab = api.vocab(step);
         load_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
@@ -153,6 +175,7 @@ public:
     std::unique_ptr<muxrt::Session> open(std::string, muxrt::Json input) override;
     muxrt::Json load_report() const override {
         auto r = program.receipt(memory);
+        if (workspace.borrow) r["cuda_workspace_abi"] = 1;
         r["vocab"] = vocab;
         r["load_ms"] = load_ms;
         return {{"program", r}};

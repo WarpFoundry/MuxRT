@@ -4,6 +4,9 @@
 // The "model" file only has to exist with the declared size. Options: {"vocab": V, "state_mib": M}.
 // Logits of a position are a fixed function of the sequence so far; greedy is their argmax.
 #include <muxrt/step_abi.h>
+#ifdef TOY_CUDA_WORKSPACE
+#include "workspace.hpp"
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -27,9 +30,22 @@ struct muxrt_step {
     void* state;
     int vocab;
     std::vector<int32_t> seq;
+#ifdef TOY_CUDA_WORKSPACE
+    WorkspaceTest test{};
+    std::string cleanup_path{};
+#endif
 };
 
 extern "C" {
+#ifdef TOY_CUDA_WORKSPACE
+__attribute__((visibility("default"))) int muxrt_step_bind_cuda_workspace_v1(
+    muxrt_step* step, const muxrt_cuda_workspace_v1* workspace, char* err, size_t len) {
+    if (!step->cleanup_path.empty() || step->memory->free_bytes(step->memory->ctx) < 8192)
+        return fail(err, len, "insufficient test scratch");
+    step->test.table = workspace;
+    return 0;
+}
+#endif
 __attribute__((visibility("default"))) int muxrt_step_abi(void) { return MUXRT_STEP_ABI; }
 
 __attribute__((visibility("default"))) muxrt_step* muxrt_step_create(const char* model_path, const char* options,
@@ -57,7 +73,11 @@ __attribute__((visibility("default"))) muxrt_step* muxrt_step_create(const char*
         fail(err, errlen, "grant refused the state block");
         return nullptr;
     }
-    return new muxrt_step{memory, block, option(options, "vocab", 97), {}};
+    auto* result = new muxrt_step{memory, block, option(options, "vocab", 97), {}};
+#ifdef TOY_CUDA_WORKSPACE
+    if (option(options, "reject_binding", 0)) result->cleanup_path = std::string(model_path) + ".cleaned";
+#endif
+    return result;
 }
 
 __attribute__((visibility("default"))) int muxrt_step_vocab(muxrt_step* step) { return step->vocab; }
@@ -65,6 +85,13 @@ __attribute__((visibility("default"))) int muxrt_step_vocab(muxrt_step* step) { 
 __attribute__((visibility("default"))) int muxrt_step_process(muxrt_step* step, const int32_t* tokens, int64_t n,
                                                               char* err, size_t errlen) {
     if (n <= 0) return fail(err, errlen, "empty step");
+#ifdef TOY_CUDA_WORKSPACE
+    try {
+        step->test.run(*step->memory, step->state, 1 + step->seq.size() % 128);
+    } catch (const std::exception& e) {
+        return fail(err, errlen, e.what());
+    }
+#endif
     step->seq.insert(step->seq.end(), tokens, tokens + n);
     return 0;
 }
@@ -94,7 +121,15 @@ __attribute__((visibility("default"))) int muxrt_step_reset(muxrt_step* step, ch
 }
 
 __attribute__((visibility("default"))) void muxrt_step_destroy(muxrt_step* step) {
-    step->memory->give(step->memory->ctx, step->state);
+    const auto rc = step->memory->give(step->memory->ctx, step->state);
+#ifdef TOY_CUDA_WORKSPACE
+    assert(rc == 0);
+    if (!step->cleanup_path.empty()) {
+        if (FILE* f = std::fopen(step->cleanup_path.c_str(), "wb")) std::fclose(f);
+    }
+#else
+    (void) rc;
+#endif
     delete step;
 }
 }

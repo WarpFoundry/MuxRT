@@ -722,6 +722,32 @@ For example, a projection plugin that accepts a row count can exercise two addit
 
 The worker receives only the selected stage map in the existing LOAD request. A Python package may normalize its private copy of the configuration. The worker validates the activated runner against the original plan and imports the resolved adapters even when model code edits its copy. A Python package implements `bind_stages(selected)` on its runner, installs the local callables and returns the map it actually installed. A native worker reports the same map in its LOAD receipt. For the example the receipt is `{"stage_bindings":{"decode":{"verify":"packed-verifier"}}}`. MuxRT checks it before warmup. Compare the plan's `stage_bindings` in the models response with the worker's `load_report.stage_bindings` in the instances response. By default the outermost runner receives the binding map once. It can delegate individual slots to the objects that own them. A task or speculative decoder adapter that captures a selected operator, graph or verifier can declare `bind.requires_bound_target = True` on its entrypoint. With a nonempty selection, the input to the first such adapter receives the stage map. Once it confirms the binding, the worker attaches that adapter and all remaining adapters in their original order. For example, a projection task can capture its bound encoder operator, while a verifier-based decoder can capture a bound task runner. Both paths install bindings once at startup. Binding may install the selected warmup, batching and telemetry hooks. The worker adapts and validates the resulting runner before executing any warmup. The stage slots add no commands to an inference step. The package continues to define its own yield boundaries.
 
+#### CUDA workspace for step shared objects
+
+A `muxrt.step.cuda-so` program can export the optional
+[`muxrt_step_bind_cuda_workspace_v1`](../src/plugins/devices/cuda/native/include/muxrt/cuda_step_workspace.h)
+C symbol with default visibility. The worker calls it once after creation.
+Store the supplied table in the step instance. It remains valid until
+`muxrt_step_destroy` returns. Return zero to accept or write an error
+and return nonzero to reject loading. Rejection destroys the step.
+The load receipt includes `program.cuda_workspace_abi = 1` on success.
+The original ABI 1 memory table and programs without the symbol are unchanged.
+A program supporting older workers should handle an unbound table at execution.
+
+In C++, include `<muxrt/cuda_step_workspace.hpp>` and construct
+`muxrt::cuda::StepWorkspace pool(*step->table)` before calling
+`try_run_pooled` or `try_product_pooled`. The adapter keeps callback exceptions
+inside the shared object and rethrows them after the worker schedules release.
+Catch them before returning to the worker. The C interface returns 1 for
+allocation refusal, 0 for submission and -1 for a fatal error. Only refusal
+allows a smaller retry.
+
+Use the explicit stream that runs the operation. The callback runs synchronously
+on the host and queues device work. Never retain the pointer, pass it to
+`give`, or capture it in a graph. Reserve persistent graph addresses via
+`take`. The [worker fixture](../tests/fixtures/step_program/workspace.hpp)
+demonstrates both lifetimes in a single step.
+
 #### Native CUDA kernel dispatch
 
 After a stage provider is bound, its worker may use

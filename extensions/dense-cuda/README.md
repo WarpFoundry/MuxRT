@@ -422,6 +422,15 @@ scale to the FP32 dot product before residual addition. The model package
 owner supplies the checkpoint and validates its quality. This layout is
 specific to the Qwen3 profile.
 
+The CUDA backend owns event allocation and pair selection in
+`muxrt/kernel_pair_tuning.cuh`. The dense plugin supplies equivalent
+projections and their shape keys. Each site measures one bucket per
+turn. A trimmed final layer uses its own bucket's cached choice or the
+primary kernel when another bucket is being measured. No event from
+that layer contributes to a different bucket. The caller records on
+the launch stream outside graph capture and finishes after its normal
+completion barrier.
+
 For aligned W8 prefill above 16 tokens the decoder times both warp
 counts on the active GPU. It alternates them for six real layers, using
 four warps for the rest of that first turn. At the existing completion
@@ -430,7 +439,7 @@ output, gate/up and down have separate choices for each 32-row bucket.
 The decoder retains these choices until unload. An interrupted turn
 discards pending samples. Sampling uses up to 48 reusable CUDA events
 and requires no extra model forward or projection scratch. Decode and
-BF16 weights bypass tuning. Both variants use identical FP32 accumulation
+BF16 weights bypass this W8 comparison. Both variants use identical FP32 accumulation
 order and the same low BF16 correction.
 
 When both hidden and intermediate widths are multiples of 256, the

@@ -321,9 +321,9 @@ public:
         auto dispatch=[&](Site site, Projections group, auto launch) {
             const unsigned alignment=group.first.channels | group.second.channels | group.third.channels;
             if (group.first.codes)
-                tuning.run(site,[&](bool four){ launch(four ? Variant::FourWarps : Variant::Standard); });
+                tuning.run(site,n,[&](bool four){ launch(four ? Variant::FourWarps : Variant::Standard); });
             else if (!s.w8 && correct_prefill && half_tile(n) && alignment%128==0)
-                tuning.run(site,[&](bool standard){ launch(standard ? Variant::Standard : Variant::Wide); });
+                tuning.run(site,n,[&](bool standard){ launch(standard ? Variant::Standard : Variant::Wide); });
             else launch(Variant::Standard);
         };
         auto project = [&](Site site, Projections group, const float* input, unsigned in,
@@ -363,10 +363,10 @@ public:
             prepare(hidden,b.post,h,true);
             auto* middle=reinterpret_cast<Weight*>(gate);
             Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
-            tuning.run(Site::GateUp,[&](bool four) {
+            tuning.run(Site::GateUp,n,[&](bool four) {
                 channel::launch<true>(pair,scratch,h,n,false,four,middle);
             });
-            tuning.run(Site::Down,[&](bool four) {
+            tuning.run(Site::Down,n,[&](bool four) {
                 channel::launch(output,middle,s.inner,n,true,four);
             });
         } else if (!b.gate.codes && !b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
@@ -481,7 +481,7 @@ public:
             return row.need_logits;
         });
         const bool tune=s.w8 ? n>scalar_limit : correct_prefill && half_tile(n);
-        if (tune) tuning.begin(n);
+        if (tune) tuning.begin();
         check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
         check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
         check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));

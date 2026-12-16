@@ -23,15 +23,44 @@ __global__ void pairs(Weight* output) {
     memcpy(output+2*i,&result,sizeof(result));
 }
 
+// Same output with deliberately different work on a nondefault stream.
+__global__ void delayed_write(unsigned* result, unsigned cycles) {
+    const auto start=clock64();
+    while (clock64()-start<cycles) {}
+    *result=17;
+}
+
+void verify_stream_selection() {
+    cudaStream_t stream;
+    check(cudaStreamCreateWithFlags(&stream,cudaStreamNonBlocking));
+    auto result=managed<unsigned>(1);
+    muxrt::cuda::KernelPairTuning<2,1> pairs;
+    for (unsigned bucket:{0u,1u}) {
+        pairs.begin();
+        for (int i=0;i<6;++i)
+            pairs.run(0,bucket,[&](bool primary){
+                delayed_write<<<1,1,0,stream>>>(result,primary==bool(bucket) ? 0 : 1000000);
+            },stream);
+        check(cudaStreamSynchronize(stream));
+        pairs.finish();
+        assert(*result==17);
+    }
+    pairs.begin();
+    for (unsigned bucket:{0u,1u})
+        pairs.run(0,bucket,[&](bool primary){ assert(primary==bool(bucket)); },stream);
+    check(cudaFree(result));
+    check(cudaStreamDestroy(stream));
+}
+
 void verify_tuning() {
     for (unsigned n=1;n<=512;++n)
         assert(half_tile(n)==(n>32 && (n+15)/16<2*((n+31)/32)));
     PrefillTuning<512> tuning;
     auto pass = [&](unsigned n, Site site, int layers) {
-        tuning.begin(n);
+        tuning.begin();
         std::vector<bool> choices;
         for (int i=0;i<layers;++i) {
-            tuning.run(site,[&](bool four) { choices.push_back(four); });
+            tuning.run(site,n,[&](bool four) { choices.push_back(four); });
         }
         check(cudaDeviceSynchronize());
         tuning.finish();
@@ -39,8 +68,8 @@ void verify_tuning() {
     };
     const std::vector<bool> probes{true,false,true,false,true,false};
     // Neither an abandoned turn nor an incomplete sample can populate a bucket.
-    tuning.begin(33);
-    for (int i=0;i<6;++i) tuning.run(Site::Qkv,[](bool){});
+    tuning.begin();
+    for (int i=0;i<6;++i) tuning.run(Site::Qkv,33,[](bool){});
     assert(pass(33,Site::Qkv,2)==std::vector<bool>({true,false}));
     assert(pass(33,Site::Qkv,6)==probes);
     const auto cached=pass(64,Site::Qkv,8);
@@ -48,6 +77,15 @@ void verify_tuning() {
     assert(pass(65,Site::Qkv,6)==probes);
     assert(pass(33,Site::Down,6)==probes);
     assert(pass(512,Site::GateUp,6)==probes);
+
+    // Five full layers and one trimmed layer cannot form a timing pair.
+    tuning.begin();
+    for (int i=0;i<5;++i) tuning.run(Site::Output,128,[](bool){});
+    tuning.run(Site::Output,32,[](bool primary){ assert(primary); });
+    check(cudaDeviceSynchronize());
+    tuning.finish();
+    assert(pass(128,Site::Output,6)==probes);
+    assert(pass(32,Site::Output,6)==probes);
 }
 
 void verify_gate() {
@@ -111,6 +149,7 @@ void verify_gate() {
 int main() {
     verify_gate();
     verify_tuning();
+    verify_stream_selection();
     auto expanded = managed<Weight>(65536*2);
     pairs<<<256,256>>>(expanded);
     check(cudaDeviceSynchronize());

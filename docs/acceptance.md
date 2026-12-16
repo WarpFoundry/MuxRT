@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## CUDA kernel selection by actual projection shape
+
+On RTX 5060 Ti, [the projection test](../extensions/dense-cuda/tests/prefill.cu)
+verified opposite winners in two buckets on a nondefault stream and
+rejected a mixed sample of five 128-row launches and one 32-row launch.
+The dense worker matched the previous build on all 48 generated IDs
+per model for SmolLM2-135M-Instruct BF16 and Qwen3-0.6B W8. Each ran
+lengths 32, 33, 48, 65, 97 and 128 twice in one service with input ID
+`1 + index % 100` and four generated tokens per request. This checks
+regression on those inputs only. No throughput claim follows.
+
 ## Optional first-output targets
 
 The [four-request CUDA replay](../replays/evidence/agent-mix/opening-target/README.md)

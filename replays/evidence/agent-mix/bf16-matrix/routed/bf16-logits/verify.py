@@ -9,12 +9,15 @@ from check_client_burst import compare, read
 from staggered_panel import sequence_groups
 
 
-def check(root, model, engine=None):
+def check(root, model, engine=None, compact=False):
     profile = root / "descriptor.json"
     descriptor = profile.read_bytes()
     options = json.loads(descriptor)
     if options.get("paged_logits_dtype") != "BF16" or options.get("bf16_pack_experts") is not True:
         raise ValueError("expected BF16 vocabulary scores and lossless expert storage")
+    if compact:
+        from check_native_burst import check as check_workers
+        check_workers(root / "compact/abba", model, profile, 6144, 20261231, 4)
     prompts, workers, windows = set(), set(), []
     passed = True
     verified = 0
@@ -25,6 +28,8 @@ def check(root, model, engine=None):
             raise ValueError("repeated prompt")
         prompts.update(current)
         folder = (root / "explicit" / engine if engine else root) / str(seed)
+        if compact:
+            folder = root / "compact" / str(seed)
         ref = engine or "vllm"
         for tag in ("bf16", "bf16-reverse"):
             run = read(folder, tag + "-muxrt")
@@ -52,6 +57,8 @@ def check(root, model, engine=None):
         windows.extend(window for row in observed for window in row["windows"])
     if len(workers) != 1:
         raise ValueError("worker changed between panels")
+    if compact and read(root / "compact/abba", "b")["worker"] not in workers:
+        raise ValueError("different compact worker")
     windows.sort()
     if any(a[1] > b[0] for a, b in zip(windows, windows[1:])):
         raise ValueError("overlapping measurement windows")
@@ -62,7 +69,11 @@ def check(root, model, engine=None):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
-    parser.add_argument("--explicit", choices=["vllm", "sglang"],
-                        help="audit the checkpoint with an explicitly serialized tied head")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compact", action="store_true",
+                      help="check compact grouping against the old worker and SGLang")
+    mode.add_argument("--explicit", choices=["vllm", "sglang"],
+                      help="audit the checkpoint with an explicitly serialized tied head")
     args = parser.parse_args()
-    sys.exit(not check(Path(__file__).parent, args.model, args.explicit))
+    engine = "sglang" if args.compact else args.explicit
+    sys.exit(not check(Path(__file__).parent, args.model, engine, args.compact))

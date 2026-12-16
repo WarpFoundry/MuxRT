@@ -345,3 +345,33 @@ No valid order lost a reference answer. Three SGLang prefill intervals
 include zero and one point estimate misses +10%. The rejected vLLM run
 remains in the archive. The earlier implicit-head vLLM results apply
 only to their original file.
+
+### Compact CUDA grouping and BF16 attention output
+
+Worker `51668733` starts groups on expert boundaries and skips a zero
+correction for the output projection of BF16 paged attention. The latter
+also applies to dense layers. With the variables above run
+`python "$archive/verify.py" "$EXPLICIT" --compact` on the measurement GPU.
+The [ABBA records](bf16-logits/compact/abba) compare both changes together
+to the previous worker on seed 20261231. All 32 generated sequences matched
+in all four runs. Pooled prefill increased 4.58%, decode 0.04% and total
+throughput 0.20%. Each process peaked at a sampled 2884 MiB.
+
+The [two fresh SGLang panels](bf16-logits/compact) used the same compact
+worker, opt-in BF16 logits, lossless expert storage, four sessions and a
+6144 MiB process budget on an RTX 5060 Ti. Gains below are percentages
+versus SGLang 1.0.0, with paired 95% intervals for prefill.
+
+| Seed | Order | Prefill | Decode | End to end |
+|---|---|---|---|---|
+| 20261217 | reference first | 28.11 [3.15, 53.04] | 46.12 | 44.86 |
+| 20261217 | native first | 50.78 [35.38, 59.88] | 46.64 | 45.29 |
+| 20261231 | reference first | 27.70 [5.02, 49.95] | 46.40 | 46.42 |
+| 20261231 | native first | 63.96 [61.10, 67.32] | 46.96 | 47.54 |
+
+All four point estimates pass. Both reference-first prefill intervals
+extend below +10%. Launch order matters, so use the native ABBA comparison
+to estimate the incremental change. Sampled peaks were 2884 vs 4182 MiB.
+The first panel gained copy/5 and the second tied with no lost answer
+in either order. These short tasks give limited quality coverage.
+The synthetic precision regression still prevents a default change.

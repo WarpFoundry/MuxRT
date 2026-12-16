@@ -4071,3 +4071,14 @@ A missing declared Python ABI readiness hook rejects a replacement before it can
 ### Device-specific stage files and fixed-plan discovery
 
 The service and SDK ran a profile with an unselected provider module omitted from the device target. Selecting the excluded module failed catalog construction. A CUDA package exposed the 96 MiB calibrated input workspace across a restart while a single 640 MiB grant backed its instance. A delayed reply from a retired CUDA worker left its replacement's 416 MiB reservation intact. The four-model GPU replay met all 24 shipping speech deadlines and reproduced the isolated outputs. Each of the four shipping starts missed all five individual mixed-workload records. The six shipping language panels matched all 388 sequences and reached 0/12 historical throughput highs. [Layer ownership, timings and accelerator receipts](../replays/evidence/stage-composition/owner-routing/worker-model-views/README.md)
+
+### CUDA BF16 grouped projections and attention output
+
+On RTX 5060 Ti the new worker reproduced all 32 routed sequences across
+four alternating native starts. Pooled prefill improved 4.58% and decode
+changed by 0.04% at the same sampled peak. Against SGLang 1.0.0 with
+identical explicit BF16 weights, four comparisons on 64 distinct prompts
+met the point targets with no lost answer. Two prefill intervals crossed
+the +10% threshold. BF16 vocabulary rounding remains optional. The earlier
+explicit vLLM panel with inconsistent first tokens remains rejected.
+[Configuration, negative results and raw measurements](../replays/evidence/agent-mix/bf16-matrix/routed/README.md#compact-cuda-grouping-and-bf16-attention-output)

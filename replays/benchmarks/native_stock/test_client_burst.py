@@ -207,6 +207,18 @@ class ClientBurstTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "capacity"):
             verify(dict(run, sessions=2), {}, "muxrt", "bf16")
 
+    def test_paged_bf16_needs_matching_cache_and_accumulation(self):
+        run = dict(engine="muxrt", sessions=4, context=1024, bf16_reduction=None,
+                   paged_kv_dtype="BF16", paged_kv_bytes=128, paged_accumulation="FP32")
+        verify(run, {}, "muxrt", "bf16", 128)
+        for key, value in (("paged_kv_dtype", "FP32"), ("paged_kv_bytes", 64),
+                           ("paged_accumulation", "BF16"), ("bf16_reduction", "full")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                verify(dict(run, **{key: value}), {}, "muxrt", "bf16", 128)
+        for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                verify({k: v for k, v in run.items() if k != key}, {}, "muxrt", "bf16", 128)
+
     def test_reject_unmatched_stock(self):
         cfg = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
                    max_len=1024, kv_bytes=603979776, block_size=16, blocks=256, prefix=False,

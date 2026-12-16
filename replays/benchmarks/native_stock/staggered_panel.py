@@ -91,6 +91,11 @@ def reduction_receipt(target, plan):
     if plan["options"].get("bf16_reduction") != policy:
         raise ValueError("plan and plugin reduction policies differ")
     result = dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())
+    for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation"):
+        if key in resolved or key in plan["options"]:
+            if key not in resolved or key not in plan["options"] or resolved[key] != plan["options"][key]:
+                raise ValueError("plan and plugin paged attention settings differ")
+            result[key] = resolved[key]
     if "profile" in selected:
         result["profile"] = selected["profile"]
     post = resolved.get("bf16_post_norm")

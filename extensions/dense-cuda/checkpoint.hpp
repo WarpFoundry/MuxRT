@@ -238,6 +238,9 @@ struct Shape {
         return paged_bf16 && readout_bytes() && rows()*q_size()>=size_t(sessions)*vocab;
     }
     unsigned dense_width() const { return routed.size()==layers ? 0 : inner; }
+    // With BF16 pages the projection consumes the attention output in
+    // place. Scalar projections read FP32 rows and never split them.
+    bool share_attention() const { return paged_bf16 && !w8 && !fp4; }
     size_t scratch_elements() const {
         if (full_window()) return 0; // Packed inputs use the shared stage.
         return 2 * batch * std::max({hidden, q_size(), dense_width()});
@@ -248,7 +251,7 @@ struct Shape {
     size_t workspace_bytes() const {
         const auto batch = rows();
         const auto activations = full_window() ? window_workspace().words()
-            : 2 * batch * (hidden + q_size() + kv_size() + dense_width());
+            : batch * (2*(hidden + kv_size() + dense_width()) + q_size()*(share_attention()?1:2));
         const auto pages = sessions * context / page;
         // Each token has a token ID and a pair of page-table coordinates.
         size_t gemm=0;

@@ -45,18 +45,18 @@ class Decoder : public llm::Generation {
     Shape s;
     muxrt_cuda_device_v1 hardware{};
     bool correct_prefill;
-    muxrt::cuda::AttentionPlan attention_plan;
-    template<class Cache>
-    void prepare_attention() {
-        check(s.dim==64 ? attention_plan.prepare<64,Cache>(s.heads,s.kv,s.page,&hardware)
-                        : attention_plan.prepare<128,Cache>(s.heads,s.kv,s.page,&hardware));
+    muxrt::cuda::AttentionPlan attention_plan, projection_plan;
+    template<class Cache,class Output=float*>
+    void prepare_attention(muxrt::cuda::AttentionPlan& plan) {
+        check(s.dim==64 ? plan.prepare<64,Cache,Output>(s.heads,s.kv,s.page,&hardware)
+                        : plan.prepare<128,Cache,Output>(s.heads,s.kv,s.page,&hardware));
     }
-    template<class Cache>
-    void paged(const Block& b,unsigned n) {
-        auto attend = s.dim==64 ? muxrt::cuda::planned_attention<64,Cache>
-                                : muxrt::cuda::planned_attention<128,Cache>;
+    template<class Cache,class Output>
+    void paged(const Block& b,unsigned n,Output out,const muxrt::cuda::AttentionPlan& plan) {
+        auto attend = s.dim==64 ? muxrt::cuda::planned_attention<64,Cache,Output>
+                                : muxrt::cuda::planned_attention<128,Cache,Output>;
         check(attend(positions,pages,s.page,q,k,v,static_cast<Cache*>(b.keys),
-                     static_cast<Cache*>(b.values),attention,n,s.heads,s.kv,nullptr,attention_plan));
+                     static_cast<Cache*>(b.values),out,n,s.heads,s.kv,nullptr,plan));
     }
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
@@ -127,8 +127,10 @@ public:
             yield_hint.open(page, std::ios::binary);
         check(muxrt::cuda::inspect_device(hardware));
         if (!s.full_window()) {
-            if (s.paged_bf16) prepare_attention<Weight>();
-            else prepare_attention<float>();
+            if (s.paged_bf16) {
+                prepare_attention<Weight>(attention_plan);
+                if (s.share_attention()) prepare_attention<Weight,AttentionColumns>(projection_plan);
+            } else prepare_attention<float>(attention_plan);
         }
         Uploads uploads;
         auto load = [&](const std::string& name, bool reorder=true) -> Weight* {
@@ -292,11 +294,15 @@ public:
             q = buffer(batch*s.q_size());
             k = buffer(batch*s.kv_size());
             v = buffer(batch*s.kv_size());
-            attention = buffer(batch*s.q_size());
+            if (!s.share_attention()) attention = buffer(batch*s.q_size());
             if (s.experts) routed.prepare(pool,s,hardware);
             gate = s.dense_width() ? buffer(batch*s.inner) : nullptr;
             up = s.dense_width() ? buffer(batch*s.inner) : nullptr;
             scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
+            if (s.share_attention()) {
+                require(s.scratch_elements()>=2*batch*s.q_size(),"insufficient attention scratch");
+                attention = reinterpret_cast<float*>(scratch);
+            }
             scores = s.paged_readout() ? q : buffer(s.vocab);
         }
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
@@ -410,24 +416,28 @@ public:
         };
         project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
-        if (s.paged_bf16) paged<Weight>(b,n);
-        else paged<float>(b,n);
+        const bool direct=s.share_attention() && tensor_prefill({b.o.to(x,h),{},{}},qd,n);
+        if (direct) {
+            AttentionColumns columns{scratch,n*qd,((32-n%32)%32)*qd,packed(qd)};
+            paged<Weight>(b,n,columns,projection_plan);
+        } else if (s.paged_bf16) paged<Weight>(b,n,attention,attention_plan);
+        else paged<float>(b,n,attention,attention_plan);
         // KV is complete. In the final layer only the last hidden row
         // feeds a single sequence's readout. Keep one full tensor tile
         // so trimming cannot move a projection to scalar arithmetic.
         float* hidden=x;
-        const float* attended=attention;
+        unsigned skip=0;
         if (!boundary && !ends && &b==&layers.back() && n>32) {
             hidden+=(n-32)*h;
-            attended+=(n-32)*qd;
+            skip=(n-32)*qd;
             n=32;
         }
-        // BF16 paged attention already rounds its output. Its low
-        // correction plane would be zero for every finite activation.
-        if (s.paged_bf16 && !b.o.codes)
-            linear({b.o.to(hidden,h),{},{}},attended,qd,n,true,scratch,false);
+        if (direct)
+            project_packed({b.o.to(hidden,h),{},{}},scratch+skip,qd,n,true,false,Variant::Standard);
+        else if (s.paged_bf16 && !b.o.codes)
+            linear({b.o.to(hidden,h),{},{}},attention+skip,qd,n,true,s.share_attention()?nullptr:scratch,false);
         else
-            project(Site::Output,{b.o.to(hidden,h),{},{}},attended,qd,true);
+            project(Site::Output,{b.o.to(hidden,h),{},{}},attention+skip,qd,true);
         if (b.routed.router)
             return routed.run(s,b.routed,n,b.post,hidden,normalized,scratch);
         Projections output{b.down.to(hidden,h),{},{}};

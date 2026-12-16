@@ -185,7 +185,48 @@ void verify_gate() {
                    (void*)actual,(void*)codes,(void*)scales}) check(cudaFree(ptr));
 }
 
+template<unsigned D,unsigned H,unsigned K>
+void attention_columns() {
+    using namespace muxrt::cuda;
+    constexpr unsigned rows=96, width=D*H;
+    auto pos=managed<Position>(rows);
+    auto pages=managed<unsigned>(rows/16);
+    auto q=managed<float>(rows*width);
+    auto k=managed<float>(rows*K*D),v=managed<float>(rows*K*D);
+    auto keys=managed<B>(rows*K*D),values=managed<B>(rows*K*D);
+    auto out=managed<float>(rows*width);
+    auto ref=managed<B>(rows*width+1),actual=managed<B>(rows*width+1);
+    for (unsigned i=0;i<rows;++i) pos[i]={0,i};
+    for (unsigned i=0;i<rows/16;++i) pages[i]=rows/16-1-i;
+    for (unsigned i=0;i<rows*width;++i) q[i]=float(sin(0.31*i));
+    for (unsigned i=0;i<rows*K*D;++i) {
+        k[i]=float(cos(0.77*i));
+        v[i]=float(sin(0.13*i));
+    }
+    AttentionPlan plan;
+    check(plan.prepare<D,B,AttentionColumns>(H,K,16));
+    for (unsigned n:{17u,31u,32u,33u,63u,65u}) {
+        const unsigned size=n*width,padded=(n+31)/32*32*width;
+        check(cudaMemset(actual,0xff,(padded+1)*sizeof(B)));
+        check(cudaMemset(ref,0xff,(padded+1)*sizeof(B)));
+        check(planned_attention<D>(pos,pages,16,q,k,v,keys,values,out,n,H,K,nullptr,{}));
+        split<packed(width),false><<<padded/256,256>>>(out,ref,size,padded);
+        AttentionColumns dest{actual,size,padded-size,packed(width)};
+        check(planned_attention<D>(pos,pages,16,q,k,v,keys,values,dest,n,H,K,nullptr,plan));
+        check(cudaDeviceSynchronize());
+        if (std::memcmp(actual,ref,(padded+1)*sizeof(B)))
+            throw std::runtime_error("direct attention changed columns, padding or guard");
+    }
+    check(cudaFree(pos)); check(cudaFree(pages));
+    for (auto ptr:{q,k,v,out}) check(cudaFree(ptr));
+    for (auto ptr:{keys,values,ref,actual}) check(cudaFree(ptr));
+}
+
 int main() {
+    attention_columns<64,9,3>();
+    attention_columns<64,8,8>();
+    attention_columns<128,8,2>();
+    attention_columns<128,8,4>();
     verify_gate();
     verify_tuning();
     verify_stream_selection();

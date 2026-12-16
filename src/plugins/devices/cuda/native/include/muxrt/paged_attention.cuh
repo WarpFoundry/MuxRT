@@ -38,10 +38,10 @@ inline constexpr unsigned attention_rows = Dim <= 512 ? 16 : Dim <= 1024 ? 8 : 1
 
 // Reuse one key and value across adjacent query heads of the same KV
 // group. Keep the same 16 prefix partitions and FP32 reduction order.
-template<int Dim,int Group,int Unroll=4,class Cache=float>
+template<int Dim,int Group,int Unroll=4,class Cache=float,class Output=float*>
 __global__ void grouped(const Position* positions, const uint32_t* pages,
                         const float* query, const Cache* keys, const Cache* values,
-                        uint32_t heads, float* output) {
+                        uint32_t heads, Output output) {
     constexpr unsigned tile=attention_rows<Dim>, cols=Dim/32;
     static_assert(tile==16 && Group*cols<=tile);
     const auto pos=positions[blockIdx.x];
@@ -99,10 +99,10 @@ __global__ void grouped(const Position* positions, const uint32_t* pages,
 
 // Each warp accumulates a strided subset of the prefix. Rescale all
 // partial softmaxes to one maximum before merging their weighted sums.
-template<int Dim, bool Single=false, class Cache=float>
+template<int Dim, bool Single=false, class Cache=float, class Output=float*>
 __global__ void attend(const Position* positions, const uint32_t* pages, uint32_t width,
                        const float* query, Cache* keys, Cache* values,
-                       uint32_t heads, float* output, const float* last_k=nullptr,
+                       uint32_t heads, Output output, const float* last_k=nullptr,
                        const float* last_v=nullptr) {
     constexpr unsigned tile = attention_rows<Dim>;
     __shared__ float peaks[tile], sums[tile], data[tile][Dim];
@@ -201,12 +201,12 @@ struct AttentionPlan {
     }
 
 private:
-    template<int Dim,int Group,class Cache>
+    template<int Dim,int Group,class Cache,class Output>
     cudaError_t select(unsigned q,const muxrt_cuda_device_v1* hardware) {
         LaunchProfile full, compact;
-        auto rc=full.inspect(detail::grouped<Dim,Group,4,Cache>,512,0,hardware);
+        auto rc=full.inspect(detail::grouped<Dim,Group,4,Cache,Output>,512,0,hardware);
         if (rc!=cudaSuccess) return rc;
-        rc=compact.inspect(detail::grouped<Dim,Group,2,Cache>,512,0,hardware);
+        rc=compact.inspect(detail::grouped<Dim,Group,2,Cache,Output>,512,0,hardware);
         if (rc!=cudaSuccess) return rc;
         if (!full.blocks_per_sm && !compact.blocks_per_sm) return cudaSuccess;
         // Prefer the longer unroll when it costs no resident blocks.
@@ -224,16 +224,16 @@ private:
     }
 
 public:
-    template<int Dim,class Cache=float>
+    template<int Dim,class Cache=float,class Output=float*>
     cudaError_t prepare(unsigned q, unsigned kv, unsigned width,
                         const muxrt_cuda_device_v1* hardware=nullptr) {
         static_assert(Dim==64 || Dim==128);
         *this={};
         if (width!=16) return cudaSuccess;
         switch (grouping(q,kv)) {
-        case 4: return select<Dim,4,Cache>(q,hardware);
-        case 3: return select<Dim,3,Cache>(q,hardware);
-        case 2: return select<Dim,2,Cache>(q,hardware);
+        case 4: return select<Dim,4,Cache,Output>(q,hardware);
+        case 3: return select<Dim,3,Cache,Output>(q,hardware);
+        case 2: return select<Dim,2,Cache,Output>(q,hardware);
         default: return cudaSuccess;
         }
     }
@@ -243,12 +243,13 @@ public:
 // Pools are [pages, width, kv_heads, Dim]. The caller supplies unique new slots,
 // valid page IDs for every visible prefix and a position below UINT32_MAX.
 // Synchronize the stream before committing, discarding or reusing the rows.
-// Prepare the plan for the same Cache type so occupancy reflects the actual
-// kernel. Only the stored KV and final output round to Cache precision.
-template<int Dim,class Cache=float>
+// Prepare the plan for the same Cache and Output types so occupancy reflects the actual
+// kernel. Output is a writable linear view with a host validity check.
+// Only the stored KV and final output round to Cache precision.
+template<int Dim,class Cache=float,class Output=float*>
 cudaError_t planned_attention(const Position* positions, const uint32_t* pages, uint32_t width,
                             const float* query, const float* keys, const float* values,
-                            Cache* k_pool, Cache* v_pool, float* output,
+                            Cache* k_pool, Cache* v_pool, Output output,
                             uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
                             cudaStream_t stream, const AttentionPlan& plan) {
     static_assert(Dim > 0 && Dim % 32 == 0);
@@ -275,9 +276,9 @@ cudaError_t planned_attention(const Position* positions, const uint32_t* pages, 
                 return cudaGetLastError();
             };
             switch (plan.group) {
-            case 4: return launch(plan.unroll==2 ? detail::grouped<Dim,4,2,Cache> : detail::grouped<Dim,4,4,Cache>);
-            case 3: return launch(plan.unroll==2 ? detail::grouped<Dim,3,2,Cache> : detail::grouped<Dim,3,4,Cache>);
-            case 2: return launch(plan.unroll==2 ? detail::grouped<Dim,2,2,Cache> : detail::grouped<Dim,2,4,Cache>);
+            case 4: return launch(plan.unroll==2 ? detail::grouped<Dim,4,2,Cache,Output> : detail::grouped<Dim,4,4,Cache,Output>);
+            case 3: return launch(plan.unroll==2 ? detail::grouped<Dim,3,2,Cache,Output> : detail::grouped<Dim,3,4,Cache,Output>);
+            case 2: return launch(plan.unroll==2 ? detail::grouped<Dim,2,2,Cache,Output> : detail::grouped<Dim,2,4,Cache,Output>);
             }
         }
     }

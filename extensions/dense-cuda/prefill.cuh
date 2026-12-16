@@ -33,6 +33,25 @@ struct Projections {
     }
 };
 
+__device__ inline unsigned packed_column(unsigned i) {
+    return i/256*256 + i%32*8 + i%256/32;
+}
+
+// Attention already rounds to BF16. Write its result into the high
+// plane directly, in the same column order as the projection weights.
+// At least 17 live rows cover the padding of a 32-row tensor tile.
+struct AttentionColumns {
+    B* data;
+    unsigned size, padding;
+    bool permute;
+    explicit operator bool() const { return data!=nullptr; }
+    __device__ B& operator[](unsigned i) const {
+        const unsigned j=permute ? packed_column(i) : i;
+        if (j<padding) data[size+j]=__float2bfloat16(0.f);
+        return data[j];
+    }
+};
+
 // Convert each activation once. The scratch allocation rounds up to a whole
 // tile so the inner loop can issue aligned loads even on the final block.
 template<bool Packed,bool Correct>
@@ -40,7 +59,7 @@ __global__ void split(const float* x, B* dest, unsigned size, unsigned padded) {
     const unsigned i = blockIdx.x*256 + threadIdx.x;
     if (i >= padded) return;
     float v = i < size ? x[i] : 0.f;
-    const unsigned j = Packed ? i/256*256 + i%32*8 + i%256/32 : i;
+    const unsigned j = Packed ? packed_column(i) : i;
     B high = __float2bfloat16(v);
     dest[j] = high;
     if constexpr (Correct) dest[padded+j] = __float2bfloat16(v-__bfloat162float(high));

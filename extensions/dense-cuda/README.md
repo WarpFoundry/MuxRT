@@ -95,7 +95,18 @@ The byte count covers both K and V for all layers and reserved sessions.
 It excludes page tables, pool rounding, activations and weights.
 Grouped prefill and single-token decode round stored KV and the attention
 result to BF16 and accumulate in FP32. The occupancy probe uses the kernel
-compiled for the selected cache type.
+compiled for the selected cache type and output layout.
+
+On the generic unquantized BF16 path the decoder owns one workspace
+for attention output and projection scratch. Attention runs after QKV
+projection and before the output projection on the turn stream. Tensor
+prefill writes BF16 values directly into the projection's column layout,
+including zero padding to a 32-row multiple. The last layer can pass a
+suffix of whole rows to the same kernel. For scalar work the storage holds
+FP32 rows and the projection receives no scratch pointer. The following
+normalization may reuse it after the projection. This removes one
+`512 × query_width × sizeof(float)` reservation per instance. Quantized
+and FP32-page plans retain independent buffers.
 
 ## Paged output precision
 

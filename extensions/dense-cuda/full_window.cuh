@@ -1,5 +1,6 @@
 #pragma once
 #include <muxrt/bf16_gemm.cuh>
+#include <muxrt/bf16_swiglu.cuh>
 #ifdef MUXRT_SHORT_BF16
 #include <muxrt/bf16_short_plan.cuh>
 #endif
@@ -209,24 +210,6 @@ __global__ void activate(const B* in,B* out,unsigned width) {
 }
 
 
-template<unsigned Inner>
-__global__ void packed_activate(const uint4* input,uint4* output) {
-    static_assert(Inner%512==0);
-    constexpr unsigned width=Inner/8;
-    unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
-    unsigned src=(i/width)*width+i;
-    uint4 a=input[src],b=input[src+width];
-    B gate[8],up[8];
-    memcpy(gate,&a,16);memcpy(up,&b,16);
-    #pragma unroll
-    for(int j=0;j<8;++j) {
-        float v=float(gate[j]);
-        gate[j]=B(__fdividef(v,1.f+expf(-v))*float(up[j]));
-    }
-    memcpy(&a,gate,16);
-    output[i]=a;
-}
-
 __global__ void select_ends(const float* x,float* residual,unsigned boundary,unsigned n) {
     const unsigned i=blockIdx.x*256+threadIdx.x;
     const unsigned row=blockIdx.y;
@@ -282,6 +265,7 @@ class Plan {
     const float2* rotary=nullptr;
     B* restored=nullptr;
     muxrt::cuda::Bf16PanelPlan<4> panels;
+    muxrt::cuda::Bf16SwiGLU activation;
     bool row_reduction=false;
     bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
@@ -293,12 +277,14 @@ class Plan {
 #endif
 public:
     void begin_prefill() {
+        activation.begin();
         if (restored) panels.begin();
 #ifdef MUXRT_SHORT_BF16
         short_plan.begin();
 #endif
     }
     void finish_prefill() {
+        activation.finish();
         if (restored) panels.finish();
 #ifdef MUXRT_SHORT_BF16
         short_plan.finish();
@@ -369,6 +355,7 @@ public:
         // The widened cached kernel always combines them in FP32.
         // The verified reduction policy also covers projections restored
         // from single-copy storage, which have no permanent BF16 pointer.
+        check(activation.prepare(shape.inner));
         full_bf16=shape.full_reduction;
         grouped_post_norm=full_bf16 && !shape.striped_post;
         if (full_bf16) {
@@ -526,8 +513,7 @@ public:
             project(b.o,b.pair_o,input,ProjectionSize<h,qd>{});
             grouped_rms<true,false,false,h><<<n,h/8>>>(residual,b.post,norm,eps,out);
             project(b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
-            packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
-                                                          reinterpret_cast<uint4*>(norm));
+            activation.run<inner>(out,norm,n,cudaStreamPerThread,!decode);
             project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
             if (next) grouped_rms<true,false,false,h,true><<<n,h/8>>>(residual,next,norm,eps,out);
             else combine<Mha><<<n*h/256,256>>>(out,residual,n*h);
@@ -833,8 +819,7 @@ public:
 #endif
         {
             auto middle=reinterpret_cast<B*>(stage);
-            if (span && !compact) packed_activate<inner><<<n*(inner/512),64>>>(
-                reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
+            if (span && !compact) activation.run<inner>(out,middle,n,cudaStreamPerThread);
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
             project(b.down,middle,h,inner,probe,b.pair_down);
         }

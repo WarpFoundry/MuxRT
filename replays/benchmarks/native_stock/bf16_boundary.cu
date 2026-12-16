@@ -22,7 +22,7 @@ extern "C" int normalize_rows(unsigned n, unsigned site, float* residual,
 }
 
 extern "C" int activate_rows(unsigned n, B* gate_up, B* activated) {
-    packed_activate<3072><<<n*6,64>>>(reinterpret_cast<uint4*>(gate_up),
+    muxrt::cuda::swiglu_detail::packed_activate<3072><<<n*6,64>>>(reinterpret_cast<uint4*>(gate_up),
                                       reinterpret_cast<uint4*>(activated));
     return cudaDeviceSynchronize();
 }
@@ -57,7 +57,7 @@ extern "C" int normalize_wide(unsigned n, unsigned site, float* residual,
 }
 
 extern "C" int activate_wide(unsigned n, B* gate_up, B* activated) {
-    packed_activate<9728><<<n*19,64>>>(reinterpret_cast<uint4*>(gate_up),
+    muxrt::cuda::swiglu_detail::packed_activate<9728><<<n*19,64>>>(reinterpret_cast<uint4*>(gate_up),
                                        reinterpret_cast<uint4*>(activated));
     return cudaDeviceSynchronize();
 }

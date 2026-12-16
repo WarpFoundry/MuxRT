@@ -975,6 +975,32 @@ A validated shape can later execute with just one restored panel. A false
 return leaves the destination untouched and requires the caller to choose
 a legal fallback.
 
+#### Optional FlashInfer BF16 SwiGLU
+
+The [CUDA backend](../src/plugins/devices/cuda/native/include/muxrt/bf16_swiglu.cuh)
+provides a packed native implementation and an optional FlashInfer
+`act_and_mul_kernel` candidate. Both apply the same FP32 SiLU function and
+multiply by the up projection before rounding to BF16. Use separate,
+16-byte aligned buffers with shapes `[rows, 2, channels]` and
+`[rows, channels]`. The channel count must be a positive multiple of 512.
+Neither implementation needs a scratch allocation.
+
+For the dense CUDA extension set `MUXRT_FLASHINFER_INCLUDE` to the directory
+containing `flashinfer/activation.cuh` before running
+`sh extensions/dense-cuda/build.sh <plugin-directory>` with cuBLAS headers.
+Leave it unset to build only the native activation. This option is independent
+of CUTLASS. Other workers can define `MUXRT_FLASHINFER_ACTIVATION` and add the
+same directory to the CUDA include path. No Python package is loaded at runtime.
+
+Keep one `muxrt::cuda::Bf16SwiGLU` per site and device. Check
+`prepare(channels)` at load time. The backend queries the compiled kernel's
+active blocks per SM. FlashInfer uses one block per row, so only turns with
+at least that many rows across all SMs enter the comparison. Use `begin()`
+before the turn, `run<channels>(input, output, rows, stream)` per layer and
+`finish()` after stream completion. Timings accumulate by power-of-two row
+range. For graph capture pass `false` as the final argument to `run` to
+freeze the current selection. A cold capture uses the native kernel.
+
 #### Python stage implementations
 
 A release can export an operation that chooses among its resident graphs. The BGE example declares an optional `encode.shapes` slot, its dependency on `encode.forward` and an entrypoint for the selected provider. At activation the provider captures the declared shapes and returns a callable to the encoder. One implementation picks the smallest compatible padded shape. Another keeps the original padding envelope and uses additional graphs only on an exact input shape. The worker executes the callable locally and retains the release's eager implementation for uncovered inputs. These policies apply only to packages that expose this contract. [Release builder](../replays/benchmarks/stage_composition/embedding_package.py) · [Shape implementations](../replays/benchmarks/stage_composition/embedding_shape_graphs.py)

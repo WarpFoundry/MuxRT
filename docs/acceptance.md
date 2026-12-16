@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## BF16 SwiGLU 可选 FlashInfer 分派
+
+RTX 5060 Ti、CUDA 13、FlashInfer 0.7.6.post1。设置 [FlashInfer 头文件目录](model-packages.md#optional-flashinfer-bf16-swiglu)后运行 `python -m tests.plugins.native_paged_attention`。[独立算子测试](../src/plugins/devices/cuda/native/tests/bf16_swiglu.cu)分别编译原生版和双实现版，覆盖 512、3072、8192、9728 通道与 1、31、32、63、128、513 行。两版在非默认流上均通过逐位比较、输出哨兵、无效输入和单节点图回放检查。双实现版还直接验证了每种形状的 FlashInfer 输出。
+
+固定同一个 release 宿主，分别用 `sh extensions/dense-cuda/build.sh` 构建启用和关闭 FlashInfer 的插件，两版均启用 CUTLASS。对本地未剪枝 BF16 权重使用 1024 上下文，无推测解码。[服务测试](../replays/benchmarks/native_stock/client_burst.py)使用批宽与输入长度组合 (1,63)、(1,513)、(2,256)、(4,128)，依次运行三轮。输入位置 j、行 r、轮次 k 均从 0 开始，token 取 `1000 + (31*j + 41*r + 53*k) % 937`，每次生成 8 个 token。Qwen3-0.6B、SmolLM2-1.7B-Instruct 和 Qwen3-4B 分别使用 row-cache-28、row-cache-24 和 projection-cache-36，各 192 个输出 ID 在两版间完全一致。
+
+对 SmolLM2-1.7B-Instruct 另跑 [CUPTI 服务采样](../replays/benchmarks/native_stock/activity_trace.py)。128 行只使用原生实现，首次 512 行和 2048 行分别记录到三次 FlashInfer 试跑，后续相同形状复用原生实现。启用该选项可按实际耗时选择，无需 Python 运行时。该回归没有验证任务准确率或相对其他引擎的提速。
+
 ## 续跑合批跳过超时组合
 
 [实例合批模块](../src/platform/crates/instance-batch/src/lib.rs)提供可试算的批宽和工作量预算。[调度器](../src/platform/crates/dispatch/src/queue/batching.rs)按兼容会话的票号逐个估时，超出本轮窗口时撤回该行，保留其排队位置和时限。首步的顺序约束、常驻额度和工作区准入规则保持不变。

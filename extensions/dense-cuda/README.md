@@ -177,6 +177,12 @@ each of attention output, gate/up and down. A mismatch in any of the
 three prevents compact execution for this span count and length.
 A single probe cannot guarantee equivalence for every future input.
 
+The [BF16 SwiGLU dispatcher](../../docs/model-packages.md#optional-flashinfer-bf16-swiglu)
+can time a FlashInfer candidate against the native packed activation.
+Set `MUXRT_FLASHINFER_INCLUDE` at build time to opt in. The backend
+checks occupancy at load time and keeps the choice local to this worker.
+The scalar decode and NVFP4 activation paths are unchanged.
+
 The worker owns one plan for a single device and cuBLAS policy. It
 tracks up to four distinct output and input channel pairs (M, K), with
 independent numerical checks for each token count N from 32 through 512.

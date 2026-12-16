@@ -13,6 +13,13 @@ if "$nvcc" -arch=compute_120f -E -x cu /dev/null >/dev/null 2>&1; then
 fi
 sdk=${MUXRT_CUBLAS_ROOT:-${CUDA_HOME:-/usr/local/cuda}}
 if [ -f "$sdk/include/cublas_v2.h" ]; then
+  if [ -n "${MUXRT_FLASHINFER_INCLUDE:-}" ]; then
+    test -f "$MUXRT_FLASHINFER_INCLUDE/flashinfer/activation.cuh" || {
+      echo "Missing FlashInfer headers in $MUXRT_FLASHINFER_INCLUDE" >&2
+      exit 1
+    }
+    set -- "$@" -DMUXRT_FLASHINFER_ACTIVATION -I"$MUXRT_FLASHINFER_INCLUDE"
+  fi
   if [ -n "${MUXRT_CUTLASS_ROOT:-}" ]; then
     test -f "$MUXRT_CUTLASS_ROOT/include/cutlass/gemm/device/gemm.h" || {
       echo "Missing CUTLASS headers in $MUXRT_CUTLASS_ROOT/include" >&2

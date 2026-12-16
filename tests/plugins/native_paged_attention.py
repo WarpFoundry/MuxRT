@@ -36,6 +36,14 @@ if __name__ == "__main__":
             exe = Path(tmp) / Path(source).stem
             subprocess.run([*nvcc(), ROOT / source, "-o", exe], check=True)
             subprocess.run([exe], check=True)
+        activation = ROOT / "src/plugins/devices/cuda/native/tests/bf16_swiglu.cu"
+        exe = Path(tmp) / activation.stem
+        subprocess.run([*nvcc(), activation, "-o", exe], check=True)
+        subprocess.run([exe], check=True)
+        if include := os.environ.get("MUXRT_FLASHINFER_INCLUDE"):
+            subprocess.run([*nvcc(), "-DMUXRT_FLASHINFER_ACTIVATION", "-I", include,
+                            activation, "-o", exe], check=True)
+            subprocess.run([exe], check=True)
         sdk = Path(os.environ.get("MUXRT_CUBLAS_ROOT",
                                   os.environ.get("CUDA_HOME", "/usr/local/cuda"))) / "include"
         if (sdk / "cuda_fp4.h").exists() and (sdk / "cublasLt.h").exists():

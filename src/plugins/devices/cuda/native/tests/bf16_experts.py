@@ -1,6 +1,8 @@
 """GPU oracle for bf16_experts.cuh. Optional local fixture uses only tensor data."""
 import ctypes as ct
 import json
+import os
+import statistics
 import sys
 from pathlib import Path
 
@@ -65,6 +67,86 @@ def check(lib, matrices, x, ids, weights, limit):
         assert (scratch[:16] == 123).all() and (scratch[-16:] == 123).all()
 
 
+def replay_us(graph):
+    for _ in range(10):
+        graph.replay()
+    times = []
+    start, stop = (torch.cuda.Event(enable_timing=True) for _ in range(2))
+    for _ in range(7):
+        start.record()
+        for _ in range(100):
+            graph.replay()
+        stop.record()
+        stop.synchronize()
+        times.append(start.elapsed_time(stop) * 10)
+    return statistics.median(times)
+
+
+def check_router(lib, matrices, x, router, bias, k, mode, normalize, scale=1., limit=0.):
+    e, m, h = matrices[0].shape
+    shared = e - len(router)
+    shape = Shape(len(x), k + shared, e, h, m, limit)
+    ids = torch.empty(len(x), shape.slots, dtype=torch.int32)
+    weights = torch.empty_like(ids, dtype=torch.float32)
+    y = torch.empty_like(x)
+    scratch = torch.empty(lib.workspace(shape), dtype=torch.uint8)
+    stream = torch.cuda.current_stream().cuda_stream
+    assert lib.prepare() == 0
+    route = [x.data_ptr(), router.data_ptr(), bias.data_ptr() if bias is not None else None,
+             ids.data_ptr(), weights.data_ptr(), stream]
+    run = [v.data_ptr() for v in (ids, weights, x, *matrices, y, scratch)]
+    assert lib.route(True, shape, mode, shape.slots, normalize, scale, *route) == 1
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
+        assert lib.route(True, shape, mode, shared, normalize, scale, *route) == 0
+        assert lib.run(shape, *run, scratch.numel(), stream) == 0
+    if os.getenv("MUXRT_PROFILE_EXPERTS"):
+        routing = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(routing, stream=torch.cuda.current_stream()):
+            assert lib.route(True, shape, mode, shared, normalize, scale, *route) == 0
+        narrow = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(narrow, stream=torch.cuda.current_stream()):
+            assert lib.route(False, shape, mode, shared, normalize, scale, *route) == 0
+        experts = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(experts, stream=torch.cuda.current_stream()):
+            assert lib.run(shape, *run, scratch.numel(), stream) == 0
+        print(f"{len(x)=} {e=} us default={replay_us(narrow):.2f} "
+              f"route={replay_us(routing):.2f} "
+              f"experts={replay_us(experts):.2f} combined={replay_us(graph):.2f}")
+    errors = []
+    for case in range(3):
+        if case == 1:
+            x.neg_()
+        elif case == 2:
+            x.zero_()
+        graph.replay()
+        logits = F.linear(x.float(), router.float())
+        if mode == 0:
+            scores, rank = logits.softmax(-1), logits
+        else:
+            scores = logits.sigmoid() if mode == 1 else F.softplus(logits).sqrt()
+            rank = scores if bias is None else scores + bias
+        selected = rank.argsort(descending=True, stable=True)[:, :k]
+        values = scores.gather(1, selected)
+        if normalize:
+            values /= values.sum(1, keepdim=True) + 1e-20
+        extra = torch.arange(len(router), e).expand(len(x), -1)
+        expected_ids = torch.cat((selected, extra), 1)
+        expected_weights = F.pad(values * scale, (0, shared), value=1)
+        torch.testing.assert_close(ids, expected_ids.int(), rtol=0, atol=0)
+        torch.testing.assert_close(weights, expected_weights, rtol=1e-5, atol=1e-6)
+        baseline_ids, baseline_weights = torch.empty_like(ids), torch.empty_like(weights)
+        assert lib.route(False, shape, mode, shared, normalize, scale, *route[:3],
+                         baseline_ids.data_ptr(), baseline_weights.data_ptr(), stream) == 0
+        torch.testing.assert_close(ids, baseline_ids, rtol=0, atol=0)
+        torch.testing.assert_close(weights, baseline_weights, rtol=0, atol=0)
+        ref = reference(x, expected_ids, expected_weights, matrices, limit)
+        error = (y.float() - ref.float()).norm() / ref.float().norm().clamp_min(1e-12)
+        assert error.item() < 0.005
+        errors.append(error.item())
+    print(f"route {len(x)=} {e=} {k=} {mode=} {normalize=} max relative L2 {max(errors):.6g}")
+
+
 def fixture(lib, folder):
     from safetensors import safe_open
     cfg = json.loads((folder / "config.json").read_text())["text_config"]
@@ -78,6 +160,9 @@ def fixture(lib, folder):
         assert all(v.dtype == torch.bfloat16 for v in matrices)
         for n in (1, 97):
             x = torch.randn(n, cfg["hidden_size"], dtype=torch.bfloat16)
+            check_router(lib, matrices, x.clone(), read("gate.weight"), read("gate.bias"),
+                         cfg["num_experts_per_tok"], 2, cfg["norm_topk_prob"],
+                         cfg["routed_scaling_factor"], cfg["swiglu_limit"])
             scores = F.softplus(F.linear(x.float(), read("gate.weight").float())).sqrt()
             ids = (scores + read("gate.bias").float()).topk(cfg["num_experts_per_tok"]).indices
             weights = scores.gather(1, ids)
@@ -90,6 +175,8 @@ def main():
     lib = ct.CDLL(sys.argv[1])
     lib.workspace.argtypes = [Shape]
     lib.workspace.restype = ct.c_size_t
+    lib.prepare.argtypes = []
+    lib.route.argtypes = [ct.c_bool, Shape, ct.c_uint, ct.c_uint, ct.c_bool, ct.c_float] + [ct.c_void_p] * 6
     lib.run.argtypes = [Shape] + [ct.c_void_p] * 8 + [ct.c_size_t, ct.c_void_p]
     assert not lib.workspace(Shape(1, 1, 1, 7, 8, 0))
     assert not lib.workspace(Shape(2**31, 8, 2, 256, 128, 0))
@@ -104,6 +191,12 @@ def main():
                   rand(19, 120), torch.randint(7, (19, 3)), torch.rand(19, 3), limit)
         if len(sys.argv) > 2:
             fixture(lib, Path(sys.argv[2]))
+        for mode, count, shared, k in [(0, 256, 0, 8), (1, 37, 2, 3), (2, 7, 0, 7)]:
+            e = count + shared
+            matrices = [rand(e, 24, 40), rand(e, 24, 40), rand(e, 40, 24)]
+            for normalize in (True, False):
+                check_router(lib, matrices, rand(9, 40), rand(count, 40) * 0.125,
+                             torch.randn(count) if mode else None, k, mode, normalize, 1.5)
 
 
 if __name__ == "__main__":

@@ -1111,8 +1111,23 @@ takes a package-defined routing decision. Supply contiguous device arrays of
 int32 expert indices and finite FP32 coefficients of shape `[tokens, slots]`.
 Use negative indices for padding. Check routing bounds in the package since
 out-of-range indices silently contribute zero. Shared experts with the same
-width can use an extra slot of weight one. The device makes no normalization
-or top-k decisions.
+width can use an extra slot of weight one. The expert operator consumes these arrays without further normalization.
+
+Packages can also use the optional [BF16 router](../src/plugins/devices/cuda/native/include/muxrt/bf16_router.cuh)
+to fill both arrays on the same stream. Pass a 16-byte aligned BF16 projection
+matrix [E-shared,H] and the input rows to `bf16_route`. It ranks up to 256
+routed experts and selects `slots-shared` distinct entries, breaking ties by
+lower index. Softmax ranks logits. Sigmoid and square-root softplus optionally
+add a finite FP32 correction vector to ranking scores only. Set `normalize`
+to divide selected scores by their sum plus 1e-20 before applying `scale`.
+Otherwise softmax uses all routed experts for its denominator and the other
+modes use raw scores. Shared rows follow the routed rows with unit coefficients.
+
+Call `RouterPlan::prepare` once per worker device before capture and pass
+the plan to `bf16_route`. When 1024 threads fit, there are at least 32 routed
+experts and the token count fits one row per SM, the plan uses 32 warps per
+row. The fallback uses eight. The router needs no global scratch beyond the
+two route arrays. Keep both live through expert execution.
 
 Pass input and output rows of width H, two weights [E,M,H] and one [E,H,M]
 in contiguous BF16 with 16-byte alignment. Both H and M must be multiples
@@ -1127,6 +1142,9 @@ may change on every replay.
 Run the independent reference test from the repository root with CUDA and
 PyTorch. Optionally append a local hf-ember-1-preview directory to the Python
 command for a first-layer safetensors fixture. Only the test uses PyTorch.
+Set `MUXRT_PROFILE_EXPERTS=1` for CUDA event timings of the default router,
+prepared router, experts and combined graph. Each value is the median of
+seven 100-replay batches divided by 100 after ten warmup replays.
 
 ```sh
 c=src/plugins/devices/cuda/native

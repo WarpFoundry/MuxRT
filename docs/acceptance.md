@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 首次响应后的协作让出
+
+[共享调度器回归](../src/platform/crates/dispatch/tests/admission/measured_order.rs)覆盖四种回执。只报告部分工作时保留首输出保护，首次 token、增量输出或输入边界结束保护。每种情形连续提交 8 个同优先级请求，检查各次让出决策、原任务恢复、最终完成与队列清空。
+
+[双工作进程回放](../replays/scheduler/opening_handoff.py)在同一 CUDA 队列上预热两个实例，开启 `MUXRT_COOPERATIVE_YIELD=1`。两个计划的输入范围均匹配且等待余量为零，前台在后台第二轮的第一次张量更新后到达。[运行记录](../replays/evidence/agent-mix/shared-placement/opening-handoff.json)中键 0、1 表示上一轮报告的 token 数。旧版在两种情况下均连续执行 8 次更新。新版在 0 时仍连续完成 8 次，在 1 时先执行 1 次、让前台完成、再执行 7 次。两版最终计数均为 8。该测试用同步屏障控制到达顺序，不能证明实际模型的延迟达标。
+
 ## 通用 BF16 四路合批与 MoE 服务验收
 
 [原始记录与复测入口](../replays/evidence/agent-mix/bf16-matrix/routed/README.md)覆盖单张 RTX 5060 Ti、相同权重、四路请求和 448 MiB 分页 KV。CUDA 执行器在已有工作区内合并独立提示，各请求单独维护 KV。合批前后 32 条输出逐 token 一致。

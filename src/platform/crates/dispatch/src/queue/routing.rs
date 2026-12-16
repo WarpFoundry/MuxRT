@@ -48,6 +48,9 @@ impl Entry {
     }
 
     pub(super) fn opening_slack(&self, plan: &Plan) -> Option<u64> {
+        if self.opening_served {
+            return None;
+        }
         let slack = plan.opening_slack_us.get(&self.job.task)?;
         plan.open_batch_expand
             .get(&self.job.task)?

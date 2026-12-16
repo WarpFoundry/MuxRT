@@ -195,3 +195,71 @@ fn yielded_partial_work_does_not_shorten_the_next_open_forecast() {
     let (_, reply) = d.complete(&next, output, 12.).unwrap();
     assert_eq!(reply["trace"][0]["estimated_step_ms"], 12.);
 }
+
+#[test]
+fn opening_protection_ends_at_first_result_even_when_the_session_continues() {
+    for (receipt, served) in [
+        (
+            json!({"phase":"partial","work":{"unit":"rows","count":1}}),
+            false,
+        ),
+        (json!({"phase":"partial","tokens":1}), true),
+        (json!({"phase":"partial","delta":{"value":1}}), true),
+        (json!({"phase":"listen","input_boundary":{}}), true),
+    ] {
+        let mut d = ready(Box::new(Interactive), true);
+        for p in &mut d.catalog.plans[..2] {
+            p.open_batch_expand = serde_json::from_value(json!({
+                "test":{"pointer":"/items","min_items":2,"max_items":3}
+            }))
+            .unwrap();
+            p.opening_slack_us.insert("test".into(), 0);
+        }
+        let request = |id: &str, model: &str| {
+            let mut r = job(id, model, 0);
+            r.input = json!({"items":[1,2]});
+            r
+        };
+        d.add(request("owner", "slow")).unwrap();
+        let first = step(&mut d, "owner");
+        let boundary = receipt.get("input_boundary").is_some();
+        let update = boundary || receipt.get("delta").is_some();
+        assert_eq!(
+            d.complete(&first, serde_json::from_value(receipt).unwrap(), 1.)
+                .is_some(),
+            update
+        );
+        if boundary {
+            d.append_input(
+                "owner",
+                contracts::InputChunk {
+                    sequence: 0,
+                    end: false,
+                    data: json!([1]),
+                },
+            )
+            .unwrap();
+            let input = d.next_action().unwrap();
+            assert!(matches!(input, dispatch::queue::Action::Input { .. }));
+            let progress = serde_json::from_value(json!({"phase":"partial"})).unwrap();
+            assert!(d.complete(&input, progress, 1.).is_none());
+        }
+        for i in 0..8 {
+            let turn = step(&mut d, "owner");
+            let id = format!("peer-{i}");
+            d.add(request(&id, "fast")).unwrap();
+            assert_eq!(
+                d.yield_targets(&id, |_| true),
+                if served { vec![0] } else { vec![] }
+            );
+            let partial =
+                serde_json::from_value(json!({"phase":"partial","next_phase":"more"})).unwrap();
+            assert!(d.complete(&turn, partial, 1.).is_none());
+            let peer = step(&mut d, &id);
+            done(&mut d, &peer, true);
+        }
+        let last = step(&mut d, "owner");
+        done(&mut d, &last, true);
+        assert!(d.next_action().is_none());
+    }
+}

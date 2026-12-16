@@ -410,6 +410,11 @@ impl Dispatcher {
         e.in_step = false;
         if outcome == RowResult::Advanced {
             e.open_blockers.clear();
+            // A safe point may report only partial work. Keep first-output
+            // protection across those turns, but never renew it on resume.
+            e.opening_served |= progress.tokens > 0
+                || progress.delta.is_some()
+                || progress.input_boundary.is_some();
         }
         let now = Instant::now();
         e.first_ack.get_or_insert(now);

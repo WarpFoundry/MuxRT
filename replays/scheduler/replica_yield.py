@@ -30,6 +30,8 @@ def worker():
             if data.get("hold"):
                 yield dict(phase="listen", input_boundary={})
                 return
+            if "first_tokens" in data:
+                yield dict(phase="opening", tokens=data["first_tokens"], next_phase="compute")
             value = torch.zeros(1, dtype=torch.int32, device=self.device)
             used = 0
             widths = []

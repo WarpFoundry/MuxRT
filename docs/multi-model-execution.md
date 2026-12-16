@@ -365,6 +365,17 @@ unknown. Every active row must allow this handoff. A competing deadline,
 input target or matching opening hint protects the active row from this
 equal-priority rule. Explicit priority and deadline rules still apply.
 
+The dispatcher tracks the opening per request, independently of worker
+residency. A committed token, stream delta or input boundary ends protection
+for that opening. A partial work receipt without any of these keeps it.
+Subsequent input chunks can use their own response targets. Every row must
+remain eligible for an equal-priority handoff, including after a batch changes
+membership. Run the [service replay](../replays/scheduler/opening_handoff.py)
+with `python replays/scheduler/opening_handoff.py OLD_BINARY NEW_BINARY OUTPUT_JSON`
+from a Python environment with CUDA PyTorch. The two workers use a barrier to
+control arrival order. This tests turn ordering and resumption, without
+measuring wall-clock latency.
+
 The worker chooses its safe points. The existing ticket rotation admits
 waiting peers when the turn returns. An interrupted turn that returns
 partial work without tokens, final output or an input boundary remains

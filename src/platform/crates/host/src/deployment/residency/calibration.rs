@@ -1,7 +1,7 @@
 //! Explicit CLI calibration. Only the original worker executes requests.
 //! Each layout runs in a separate process under normal launch admission.
 use super::{
-    timings::{Report, Sample},
+    timings::{BatchTiming, Report, Sample},
     OFFERS, SELECTED,
 };
 use anyhow::{ensure, Context, Result};
@@ -21,6 +21,47 @@ use std::{
 struct Job {
     task: String,
     input: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Batch {
+    count: std::num::NonZeroU64,
+    jobs: Vec<Job>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Workload {
+    Single(Vec<Job>),
+    Mix { batches: Vec<Batch> },
+}
+
+impl Workload {
+    fn batches(self, limit: usize, tasks: &[String]) -> Result<(Vec<Batch>, bool)> {
+        let (batches, legacy) = match self {
+            Self::Single(jobs) => (
+                vec![Batch {
+                    count: std::num::NonZeroU64::MIN,
+                    jobs,
+                }],
+                true,
+            ),
+            Self::Mix { batches } => (batches, false),
+        };
+        ensure!(!batches.is_empty(), "empty calibration workload");
+        for batch in &batches {
+            ensure!(
+                !batch.jobs.is_empty() && batch.jobs.len() <= limit,
+                "provide one nonempty batch within max_sessions per workload entry"
+            );
+            ensure!(
+                batch.jobs.iter().all(|j| tasks.contains(&j.task)),
+                "unsupported calibration task"
+            );
+        }
+        Ok((batches, legacy))
+    }
 }
 
 // Measure the batch through its last first output and last completion.
@@ -57,11 +98,80 @@ fn durations(rows: &[Value]) -> Result<(u64, u64)> {
     Ok((end - start, ready - start))
 }
 
+fn measure_batch(
+    model: &str,
+    work: &Batch,
+    reference: &mut Option<Vec<Value>>,
+    base: &mut usize,
+    input: &mut impl Write,
+    replies: &mut impl Iterator<Item = std::io::Result<String>>,
+) -> Result<BatchTiming> {
+    let jobs = &work.jobs;
+    let mut times = Vec::new();
+    for pass in 0..=5 {
+        let batch: Vec<_> = jobs
+            .iter()
+            .enumerate()
+            .map(|(i, job)| {
+                json!({
+                    "id": (*base + i).to_string(),
+                    "model": model,
+                    "task": job.task,
+                    "trace": true,
+                    "input": job.input
+                })
+            })
+            .collect();
+        *base += jobs.len();
+        // Write one complete batch before waiting for any row.
+        let mut line = serde_json::to_vec(&batch)?;
+        line.push(b'\n');
+        input.write_all(&line)?;
+        let mut rows = Vec::<Value>::new();
+        while rows.len() < jobs.len() {
+            let line = replies.next().context("service closed")??;
+            let row: Value = serde_json::from_str(&line)?;
+            if row.get("delta").is_none() {
+                rows.push(row);
+            }
+        }
+        rows.sort_by_key(|r| r["id"].as_str().and_then(|s| s.parse::<usize>().ok()));
+        let mut outputs = Vec::new();
+        for (request, row) in batch.iter().zip(&rows) {
+            ensure!(
+                row["id"] == request["id"] && row.get("ok").is_some(),
+                "calibration request failed: {}",
+                row["error"]
+            );
+            outputs.push(row["ok"].clone());
+        }
+        if let Some(expected) = reference.as_ref() {
+            ensure!(
+                *expected == outputs,
+                "calibration output changed across runs or layouts"
+            );
+        } else {
+            *reference = Some(outputs);
+        }
+        if pass != 0 {
+            times.push(durations(&rows)?);
+        }
+    }
+    times.sort_unstable();
+    let (total_us, first_output_us) = times[times.len() / 2];
+    Ok(BatchTiming {
+        count: work.count.get(),
+        batch_width: jobs.len(),
+        first_output_us,
+        remaining_us: total_us - first_output_us,
+    })
+}
+
 fn measure(
     cat: &Catalog,
     root: &Path,
-    jobs: &[Job],
-    reference: &mut Option<Vec<Value>>,
+    batches: &[Batch],
+    references: &mut [Option<Vec<Value>>],
 ) -> Result<Sample> {
     let plan = &cat.plans[0];
     let mut file = tempfile::NamedTempFile::new_in(root)?;
@@ -76,88 +186,38 @@ fn measure(
         let mut input = child.stdin.take().context("missing service input")?;
         let mut replies =
             BufReader::new(child.stdout.take().context("missing service output")?).lines();
-        let mut times = Vec::new();
-        for pass in 0..=5 {
-            let base = pass * jobs.len();
-            let batch: Vec<_> = jobs
-                .iter()
-                .enumerate()
-                .map(|(i, job)| {
-                    json!({
-                        "id": (base + i).to_string(),
-                        "model": plan.model,
-                        "task": job.task,
-                        "trace": true,
-                        "input": job.input
-                    })
-                })
-                .collect();
-            // Write one complete batch before waiting for any row.
-            let mut line = serde_json::to_vec(&batch)?;
-            line.push(b'\n');
-            input.write_all(&line)?;
-            let mut rows = Vec::<Value>::new();
-            while rows.len() < jobs.len() {
-                let line = replies.next().context("service closed")??;
-                let row: Value = serde_json::from_str(&line)?;
-                if row.get("delta").is_none() {
-                    rows.push(row);
-                }
-            }
-            rows.sort_by_key(|r| r["id"].as_str().and_then(|s| s.parse::<usize>().ok()));
-            let mut outputs = Vec::new();
-            for (request, row) in batch.iter().zip(&rows) {
-                ensure!(
-                    row["id"] == request["id"] && row.get("ok").is_some(),
-                    "calibration request failed: {}",
-                    row["error"]
-                );
-                outputs.push(row["ok"].clone());
-            }
-            if let Some(expected) = reference.as_ref() {
-                ensure!(
-                    *expected == outputs,
-                    "calibration output changed across runs or layouts"
-                );
-            } else {
-                *reference = Some(outputs);
-            }
-            if pass != 0 {
-                times.push(durations(&rows)?);
-            }
+        let mut timings = Vec::new();
+        let mut base = 0;
+        for (work, reference) in batches.iter().zip(references) {
+            timings.push(measure_batch(
+                &plan.model,
+                work,
+                reference,
+                &mut base,
+                &mut input,
+                &mut replies,
+            )?);
         }
-        times.sort_unstable();
-        Ok(times[times.len() / 2])
+        Ok(timings)
     })();
     // Closing stdin lets the service retire workers even after an invalid reply.
     let status = child.wait()?;
-    let (total_us, first_output_us) = run?;
+    let timings = run?;
     ensure!(status.success(), "calibration service failed");
-    Ok(Sample {
-        layout: plan.options[SELECTED].as_str().map(String::from),
-        batch_width: jobs.len(),
-        first_output_us,
-        remaining_us: total_us - first_output_us,
-        total_us,
-    })
+    Sample::aggregate(plan.options[SELECTED].as_str().map(String::from), timings)
+        .context("invalid or overflowing workload timing")
 }
 
 pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
-    let jobs: Vec<Job> = serde_json::from_reader(File::open(workload)?)?;
+    let workload: Workload = serde_json::from_reader(File::open(workload)?)?;
     let path = path.canonicalize()?;
     let root = path.parent().context("deployment parent")?;
     let cat = super::super::catalog(&path, false)?;
     let [plan] = cat.plans.as_slice() else {
         anyhow::bail!("tune requires one deployed model")
     };
-    ensure!(
-        !jobs.is_empty() && jobs.len() <= plan.max_sessions.map_or(1, |n| n.get()),
-        "provide one nonempty batch within max_sessions"
-    );
-    ensure!(
-        jobs.iter().all(|j| plan.tasks.contains(&j.task)),
-        "unsupported calibration task"
-    );
+    let (batches, legacy) =
+        workload.batches(plan.max_sessions.map_or(1, |n| n.get()), &plan.tasks)?;
     let (pool, choices) = super::offers(&cat, 0)?.context("no optional resident layouts")?;
     let available = super::limits(&cat)?
         .get(pool)
@@ -168,7 +228,7 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         choices.first().is_some_and(|c| c.extra_mib <= spare),
         "no eligible upgrade fits"
     );
-    let mut reference = None;
+    let mut references = vec![None; batches.len()];
     let mut samples = Vec::new();
     for layout in std::iter::once(None).chain(
         choices
@@ -199,7 +259,11 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
         }
-        samples.push(measure(&variant, root, &jobs, &mut reference)?);
+        let mut sample = measure(&variant, root, &batches, &mut references)?;
+        if legacy {
+            sample.batches.clear();
+        }
+        samples.push(sample);
     }
     Ok(serde_json::to_value(Report::save(
         &cat,
@@ -211,6 +275,66 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn validate_all_batches_before_launch() {
+        let job = json!({"task":"embed","input":[1]});
+        let batch = json!({"count":4,"jobs":[job]});
+        let parse = |value| {
+            serde_json::from_value::<Workload>(value)
+                .map_err(anyhow::Error::from)
+                .and_then(|w| w.batches(1, &["embed".into()]))
+        };
+        assert!(parse(json!([job])).unwrap().1);
+        assert!(!parse(json!({"batches":[batch,batch]})).unwrap().1);
+        assert!(parse(json!({"batches":[]})).is_err());
+        for invalid in [
+            json!({"count":0,"jobs":[job]}),
+            json!({"count":1,"jobs":[]}),
+            json!({"count":1,"jobs":[job, job]}),
+            json!({"count":1,"jobs":[{"task":"other","input":[]}]}),
+            json!({"count":1,"jobs":[job],"unknown":true}),
+        ] {
+            assert!(parse(json!({"batches":[batch,invalid]})).is_err());
+        }
+    }
+
+    #[test]
+    fn each_batch_keeps_its_own_reference_across_layouts() {
+        let work: Batch = serde_json::from_value(json!({
+            "count":20, "jobs":[{"task":"embed","input":[1]}]
+        }))
+        .unwrap();
+        let mut references = [None, None];
+        for layout in 0..2 {
+            let mut base = 0;
+            for (i, reference) in references.iter_mut().enumerate() {
+                let mut replies = (0..6).map(|pass| {
+                    Ok(json!({
+                        "id":(6*i+pass).to_string(),
+                        "ok":if layout==1 && i==1 && pass==5 {999} else {i},
+                        "request_accepted_us":0,
+                        "trace":[{"finish_us":pass+1}]
+                    })
+                    .to_string())
+                });
+                let result = measure_batch(
+                    "m",
+                    &work,
+                    reference,
+                    &mut base,
+                    &mut std::io::sink(),
+                    &mut replies,
+                );
+                if layout == 1 && i == 1 {
+                    assert!(result.unwrap_err().to_string().contains("output changed"));
+                } else {
+                    assert_eq!(result.unwrap().first_output_us, 4);
+                }
+            }
+            assert_eq!(base, 12);
+        }
+    }
+
     #[test]
     fn time_to_last_first_output_and_batch_completion() {
         let first = json!({"request_accepted_us":10,"trace":[

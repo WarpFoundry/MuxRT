@@ -294,6 +294,61 @@ mod tests {
 
     #[cfg(feature = "scheduler")]
     #[test]
+    fn weighted_batches_change_layout_and_reject_inconsistent_cache() {
+        use timings::{BatchTiming, Report, Sample};
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path();
+        let cat = catalog();
+        let sample = |layout: Option<&str>, count, first, tail| {
+            Sample::aggregate(
+                layout.map(str::to_owned),
+                vec![
+                    BatchTiming {
+                        count,
+                        batch_width: 1,
+                        first_output_us: first,
+                        remaining_us: 0,
+                    },
+                    BatchTiming {
+                        count: 1,
+                        batch_width: 2,
+                        first_output_us: 5,
+                        remaining_us: tail,
+                    },
+                ],
+            )
+        };
+        assert!(sample(None, u64::MAX, 2, 1).is_none());
+        assert!(sample(None, u64::MAX, 1, 1).is_none());
+        for (count, expected) in [(1, json!("small")), (4, json!(null))] {
+            let base = sample(None, count, 10, 50).unwrap();
+            let upgrade = sample(Some("small"), count, 20, 20).unwrap();
+            let report = Report::save(&cat, cache, vec![base, upgrade]).unwrap();
+            let mut resolved = cat.clone();
+            select_with_cache(
+                &mut resolved,
+                Memory::from([("pool".into(), 120)]),
+                Some(cache),
+            )
+            .unwrap();
+            let options = &resolved.plans[0].options;
+            assert_eq!(options[SELECTED], expected);
+            assert_eq!(
+                options["muxrt_resolution"]["layout_timing"]["total_us"],
+                if count == 1 { 45 } else { 95 }
+            );
+            let path = cache.join("layout-timings").join(&report.key);
+            for field in ["batch_width", "count", "remaining_us"] {
+                let mut modified = json!(report);
+                modified["samples"][1]["batches"][0][field] = json!(2);
+                std::fs::write(&path, modified.to_string()).unwrap();
+                assert!(timings::read(&cat, 0, cache).is_none());
+            }
+        }
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
     fn shared_pool_compares_measured_marginal_savings() {
         use timings::{Report, Sample};
         let dir = tempfile::tempdir().unwrap();
@@ -306,6 +361,7 @@ mod tests {
         let calibrate = |cat: &Catalog, small, full| {
             let sample = |layout: Option<&str>, total_us| Sample {
                 layout: layout.map(str::to_owned),
+                batches: Vec::new(),
                 batch_width: 2,
                 first_output_us: 10,
                 remaining_us: total_us - 10,
@@ -426,6 +482,7 @@ mod tests {
         let cache = dir.path();
         let sample = |layout: Option<&str>, total_us| Sample {
             layout: layout.map(str::to_owned),
+            batches: Vec::new(),
             batch_width: 2,
             first_output_us: 10,
             remaining_us: total_us - 10,

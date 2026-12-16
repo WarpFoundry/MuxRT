@@ -246,14 +246,40 @@ bin/muxrt tune ./local-4b/deploy.json batch.json
 bin/muxrt resolve ./local-4b/deploy.json
 ```
 
-Each fitting layout runs in a fresh service for one warmup and five
-measured passes. A changed output or failed run aborts the update.
+To represent different input lengths, output lengths or concurrency levels,
+pass a JSON object in the same file instead. Use positive integer counts
+for the expected number of batches over a common period across models.
+For example, this mix represents eight solo requests and two pairs.
+
+```json
+{
+  "batches": [
+    {"count": 8, "jobs": [
+      {"task": "generate", "input": {"input_ids": [1,2,3,4,5,6,7,8], "max_new_tokens": 4}}
+    ]},
+    {"count": 2, "jobs": [
+      {"task": "generate", "input": {"input_ids": [1,2,3], "max_new_tokens": 32}},
+      {"task": "generate", "input": {"input_ids": [1,2,4], "max_new_tokens": 32}}
+    ]}
+  ]
+}
+```
+
+Each fitting layout runs in a fresh service. Each batch gets one warmup
+and five measured passes regardless of count. Every output must match
+the corresponding base output. A changed output or failed run aborts
+the update.
 The latest successful batch replaces the timing record for that plan
 and device under `layout-timings` in the local cache. The record contains
-a key, layout IDs, batch width and timings. Repeat after workload changes.
+a key, layout IDs, batch widths and timings. For a mix, each sample's
+`batches` contains the per-batch median-pass measurements in input order.
+The outer `batch_width` is the maximum width. Outer durations are sums
+of each measured duration multiplied by its count. The original array
+format still represents one batch with count one. Repeat after workload
+changes. The planner does not infer frequencies from live traffic.
 
 On the next deployment resolution, a measured upgrade must beat every
-cheaper measured layout on median batch completion time. The usual
+cheaper measured layout on the weighted sum of median batch completion times. The usual
 capacity rules still apply, including for unmeasured higher tiers.
 Inspect `plans[0].options.muxrt_resolution.layout_timing` for the
 selected sample. A null layout means the base configuration.
@@ -264,7 +290,9 @@ scheduler settings as the joint deployment. With complete measurements,
 maximizes the sum of measured batch time savings within each round.
 The first-output interval ends when every request has produced output.
 The remaining interval ends at batch completion. Both come from the
-median pass and can overlap different requests' execution phases.
+median pass of each batch and can overlap different requests' execution phases.
+Optimizing completion alone can trade a slower first output for a faster tail.
+Check both intervals before accepting a performance change.
 
 ## Use the scheduler
 

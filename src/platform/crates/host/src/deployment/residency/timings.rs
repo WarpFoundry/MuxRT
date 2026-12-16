@@ -1,4 +1,4 @@
-//! A timing file can only remove a redundant upgrade. It cannot supply
+//! Timings rank eligible upgrades and filter redundant ones. They cannot supply
 //! a worker, a budget, an additional layout or a capability.
 use anyhow::Result;
 use contracts::Catalog;
@@ -10,12 +10,70 @@ use std::{
 };
 
 #[derive(Serialize, Deserialize, Debug)]
+pub(super) struct BatchTiming {
+    pub count: u64,
+    pub batch_width: usize,
+    pub first_output_us: u64,
+    pub remaining_us: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
 pub(super) struct Sample {
     pub layout: Option<String>,
     pub batch_width: usize,
     pub first_output_us: u64,
     pub remaining_us: u64,
     pub total_us: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub batches: Vec<BatchTiming>,
+}
+
+impl Sample {
+    // The count represents expected batches in a common time window,
+    // not repetitions to execute during calibration.
+    fn totals(batches: &[BatchTiming]) -> Option<(usize, u64, u64)> {
+        let mut first = 0u64;
+        let mut remaining = 0u64;
+        let mut width = 0;
+        for b in batches {
+            if b.batch_width == 0 || b.count == 0 || (b.first_output_us == 0 && b.remaining_us == 0)
+            {
+                return None;
+            }
+            width = width.max(b.batch_width);
+            first = first.checked_add(b.first_output_us.checked_mul(b.count)?)?;
+            remaining = remaining.checked_add(b.remaining_us.checked_mul(b.count)?)?;
+        }
+        if width == 0 {
+            return None;
+        }
+        Some((width, first, remaining))
+    }
+
+    fn matches_workload(&self, base: &Sample) -> bool {
+        self.batches.len() == base.batches.len()
+            && self
+                .batches
+                .iter()
+                .zip(&base.batches)
+                .all(|(a, b)| a.batch_width == b.batch_width && a.count == b.count)
+            && (self.batches.is_empty()
+                || Self::totals(&self.batches)
+                    == Some((self.batch_width, self.first_output_us, self.remaining_us)))
+    }
+
+    #[cfg(feature = "scheduler")]
+    pub fn aggregate(layout: Option<String>, batches: Vec<BatchTiming>) -> Option<Self> {
+        let (width, first, remaining) = Self::totals(&batches)?;
+        Some(Self {
+            layout,
+            batch_width: width,
+            first_output_us: first,
+            remaining_us: remaining,
+            total_us: first.checked_add(remaining)?,
+            batches,
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -75,6 +133,7 @@ impl Report {
                 s.batch_width > 0
                     && s.batch_width <= cat.plans[index].max_sessions.map_or(1, |n| n.get())
                     && s.batch_width == base.batch_width
+                    && s.matches_workload(base)
                     && s.total_us > 0
                     && s.first_output_us.checked_add(s.remaining_us) == Some(s.total_us)
             })

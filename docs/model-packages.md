@@ -23,8 +23,10 @@ that fits the remaining budget. The comparison uses
 the currently selected layout as the starting point for each step.
 Equal savings favor the cheaper combination, then the first encountered.
 Rounds with missing measurements follow declaration order.
-This per-round policy assumes one representative batch per active plan.
-It makes no prediction about relative request frequency.
+The host uses the weighted sum of median completion times for each
+[calibrated workload](first-chat.md#optional-layout-calibration).
+Each declared batch count applies over the same time window across
+models. A single batch without an explicit count contributes once.
 Unknown free memory or unmet device requirements leave the base plan
 intact. The planner adds the selected cost to resident MiB and sends
 the opaque ID as `options.muxrt_resident_layout`. The offer list is

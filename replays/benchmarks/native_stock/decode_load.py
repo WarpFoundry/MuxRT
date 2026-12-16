@@ -1,0 +1,230 @@
+"""Open-loop streamed arrivals during saturated, final-only decode on a second instance."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import gzip
+import json
+from math import ceil
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Timer
+from time import perf_counter_ns, sleep
+
+from client_burst import memory_samples
+from decode_steps import prompt
+from live_kv import digest
+
+
+def schedule(models, interval, cap, duration, trace):
+    events = []
+    for front, model in enumerate(models):
+        for i, ms in enumerate(range(37 if front else 0, duration, 80 if front else interval)):
+            jobs = []
+            for slot in range(1 if front else 4):
+                data = dict(input_ids=prompt(i, slot), max_new_tokens=3 if front else 65)
+                job = dict(id=f"{front}-{i}-{slot}", model=model, task="generate",
+                           priority=8 if front else 0, input=data, trace=trace)
+                if front:
+                    data["stream"] = True
+                    job["deadline_ms"] = 50
+                elif cap > 1:
+                    data["decode_steps"] = cap
+                jobs.append(job)
+            events.append((ms, jobs))
+    return sorted(events, key=lambda e: e[0])
+
+
+def run(proc, events):
+    packets = [(ms, json.dumps(jobs).encode() + b"\n") for ms, jobs in events]
+    results = {j["id"]: dict(tokens=[], us=[]) for _, jobs in events for j in jobs}
+    pending = set(results)
+
+    def submit():
+        times = []
+        for ms, packet in packets:
+            sleep(max(0, (start + ms * 1000000 - perf_counter_ns()) / 1e9))
+            times.append((perf_counter_ns() - start) // 1000)
+            proc.stdin.write(packet)
+            proc.stdin.flush()
+        return times
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        start = perf_counter_ns()
+        sender = pool.submit(submit)
+        while pending:
+            line = proc.stdout.readline()
+            now = (perf_counter_ns() - start) // 1000
+            frame = json.loads(line)
+            key = frame["id"]
+            if key not in pending or "error" in frame:
+                raise ValueError(str(frame)[:400])
+            row = results[key]
+            row["us"].append(now)
+            if "delta" in frame:
+                delta = frame["delta"]
+                if delta["index"] != len(row["tokens"]):
+                    raise ValueError("out of order")
+                row["tokens"].append(delta["token_id"])
+                continue
+            pending.remove(key)
+            ids = frame["ok"]["token_ids"]
+            if row["tokens"] != ids[:-1] and key.startswith("1-"):
+                raise ValueError("stream mismatch")
+            row.update(tokens=ids, dispatch_ms=frame["first_dispatch_ms"], plan=frame["plan"],
+                       commits=[[t["tokens"], t["resources"]["cached_tokens"]]
+                                for t in frame.get("trace", [])])
+        return dict(sent=sender.result(), rows=results)
+
+
+def collect(host, worker, catalog, directory, duration, trace):
+    config = json.loads(catalog.read_text())
+    models = [p["model"] for p in config["plans"]]
+    if len(set(models)) != 2 or len(models) != 2:
+        raise ValueError("two distinct plans required")
+    for plan in config["plans"]:
+        plan["release"]["worker"].update(source=str(worker), sha256=digest(worker))
+    budget, = [v for k, v in config["devices"].items() if k.startswith("cuda:")]
+    path = directory / "catalog.json"
+    path.write_text(json.dumps(config))
+    result = dict(host=digest(host), worker=digest(worker), models=models, duration=duration, trace=trace,
+                  releases=[{k: v["sha256"] for k, v in p["release"].items()} for p in config["plans"]],
+                  runs=[])
+    for direction, interval in enumerate((240, 560)):
+        order = models if not direction else models[::-1]
+        for cap in (1, 4, 4, 1):
+            sample = dict(direction=direction, interval=interval, cap=cap)
+            with subprocess.Popen([host, "run", path], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, start_new_session=True) as proc:
+                timer = Timer(120, proc.kill)
+                timer.start()
+                try:
+                    for model in order:
+                        warmup(proc, model)
+                    with memory_samples(proc, sample, budget):
+                        sample.update(run(proc, schedule(order, interval, cap, duration, trace)))
+                    proc.stdin.close()
+                    if proc.wait(timeout=15):
+                        raise RuntimeError("service failed")
+                finally:
+                    timer.cancel()
+                    if proc.poll() is None:
+                        proc.kill()
+            result["runs"].append(sample)
+            print(direction, cap, sample["gpu_memory"], flush=True)
+    return result
+
+
+def warmup(proc, model):
+    jobs = [dict(id=f"warm-{model}-{i}", model=model, task="generate",
+                 input=dict(input_ids=prompt(0, i), max_new_tokens=8)) for i in range(4)]
+    proc.stdin.write(json.dumps(jobs).encode() + b"\n")
+    proc.stdin.flush()
+    for _ in jobs:
+        if "ok" not in json.loads(proc.stdout.readline()):
+            raise ValueError("warmup failed")
+
+
+def tails(values):
+    ordered = sorted(values)
+    return "/".join(f"{ordered[ceil(p * len(values)) - 1]:.3f}" for p in (.95, .99))
+
+
+def verify(data):
+    duration = data["duration"]
+    trace = data["trace"]
+    if (duration < 8000 or len(data["models"]) != 2 or len(set(data["models"])) != 2
+            or len(data["releases"]) != 2
+            or any(r["worker"] != data["worker"] for r in data["releases"])):
+        raise ValueError("expected two models on one worker and at least 100 arrivals")
+    if [(s["direction"], s["cap"]) for s in data["runs"]] != [
+            (d, c) for d in (0, 1) for c in (1, 4, 4, 1)]:
+        raise ValueError("missing crossover runs")
+    reference = {}
+    print("background cap dispatch_ms TTFT_ms gap_ms late done tokens drain_ms peak_MiB jitter_ms multi")
+    for sample in data["runs"]:
+        d, cap = sample["direction"], sample["cap"]
+        models = data["models"][::-1] if d else data["models"]
+        if sample["interval"] != (240, 560)[d]:
+            raise ValueError("background schedule changed")
+        events = schedule(models, sample["interval"], cap, duration, trace)
+        rows = sample["rows"]
+        if set(rows) != {j["id"] for _, jobs in events for j in jobs}:
+            raise ValueError("request set changed")
+        dispatch, first, gaps, jitter = [], [], [], []
+        late = done = multi = 0
+        for (ms, jobs), sent in zip(events, sample["sent"], strict=True):
+            jitter.append(sent / 1000 - ms)
+            if not 0 <= jitter[-1] < 5:
+                raise ValueError("arrival outside 5 ms replay tolerance")
+            for job in jobs:
+                key = job["id"]
+                front = job["priority"] > 0
+                row = rows[key]
+                tokens, us = row["tokens"], row["us"]
+                if (row["plan"].split("@")[0] != job["model"]
+                        or len(tokens) != job["input"]["max_new_tokens"]
+                        or len(us) != (len(tokens) if front else 1)
+                        or us != sorted(us) or us[0] < sent
+                        or reference.setdefault((d, key), tokens) != tokens):
+                    raise ValueError(f"bad delivery or changed tokens {d} {cap} {key}")
+                if bool(row["commits"]) != trace:
+                    raise ValueError("missing or unexpected trace")
+                total = 0
+                for n, cached in row["commits"]:
+                    total += n
+                    multi += n > 1
+                    if not 0 <= n <= (1 if front else cap) or cached != (63 + total if total else 0):
+                        raise ValueError(f"invalid KV commit {key}: {n} {cached} {total}")
+                if trace and total != len(tokens):
+                    raise ValueError("missing token")
+                if front:
+                    dispatch.append(row["dispatch_ms"])
+                    first.append((us[0] - sent) / 1000)
+                    gaps.extend((b - a) / 1000 for a, b in zip(us, us[1:]))
+                    late += us[-1] - sent > job["deadline_ms"] * 1000
+                else:
+                    done += us[-1] <= duration * 1000
+        if trace and cap > 1 and not multi:
+            raise ValueError("multi-step path was never exercised")
+        mem = sample["gpu_memory"]
+        if (mem["budget_mib"] != data["runs"][0]["gpu_memory"]["budget_mib"]
+                or not mem["active_samples"] or not 0 < mem["peak_bytes"] <= mem["budget_mib"] * 2**20):
+            raise ValueError("missing memory samples or budget exceeded")
+        drain = max(0, max(r["us"][-1] for r in rows.values()) / 1000 - duration)
+        print(models[0], cap, tails(dispatch), tails(first), tails(gaps), late, done,
+              done * 65, round(drain, 2), mem["peak_bytes"] / 2**20, round(max(jitter), 3), multi if trace else "-")
+
+    return reference
+
+
+def compare(service, traced):
+    if service["trace"] or not traced["trace"]:
+        raise ValueError("expected timing then traced runs")
+    for field in ("host", "worker", "releases", "models", "duration"):
+        if service[field] != traced[field]:
+            raise ValueError(f"changed {field}")
+    if service["runs"][0]["gpu_memory"]["budget_mib"] != traced["runs"][0]["gpu_memory"]["budget_mib"]:
+        raise ValueError("changed memory budget")
+    if verify(service) != verify(traced):
+        raise ValueError("tracing changed generated tokens")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--run", type=Path, nargs=3)
+    parser.add_argument("--duration", type=int, default=8000)
+    parser.add_argument("--trace", action="store_true", help="capture full KV commits")
+    parser.add_argument("--compare-trace", type=Path, help="also verify the matching traced archive")
+    args = parser.parse_args()
+    if args.run:
+        if args.duration < 8000:
+            parser.error("duration must be at least 8000 ms")
+        with TemporaryDirectory() as tmp:
+            data = collect(*(p.resolve() for p in args.run), Path(tmp), args.duration, args.trace)
+            args.output.write_bytes(gzip.compress(json.dumps(data).encode(), mtime=0))
+    panel = json.loads(gzip.decompress(args.output.read_bytes()))
+    if args.compare_trace:
+        compare(panel, json.loads(gzip.decompress(args.compare_trace.read_bytes())))
+    else:
+        verify(panel)

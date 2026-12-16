@@ -996,10 +996,11 @@ frequent progress but can delay the incoming prompt's first token.
 Set `MUXRT_COOPERATIVE_YIELD=1` on the shared service to enable the
 [interactive scheduler hint](../../docs/interfaces.md#cooperative-response-to-a-competing-arrival).
 It works with the default prompt window or a smaller per-request cap.
-Without a time grant the decoder checks the hint every four layers on
-prefill projections above the scalar threshold. Decode and small scalar
-turns finish normally. Polling adds stream synchronizations even if no
-request arrives. This feature is off by default.
+For prefill above the scalar threshold the decoder checks the hint after
+each completed nonfinal layer. An active time grant uses the same boundary
+to forecast the next layer. Decode and small scalar turns finish normally.
+Polling adds stream synchronizations even if no request arrives. This
+feature is off by default.
 
 At either suspension point the session keeps its pending KV append
 and its FP32 hidden rows. The full-window plan holds two independent

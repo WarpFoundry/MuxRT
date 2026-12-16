@@ -546,10 +546,10 @@ public:
                     block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,
                           layer==initial_layer,outputs!=0,false,shared ? ends : nullptr);
                     ++layer;
-                    if (!cooperative || layer == layers.size() || (!start && layer % 4)) continue;
-                    // Timed turns stop at layer boundaries. Include staging and
-                    // resume time, and always finish at least one layer. A hint
-                    // alone retains the four-layer polling cadence.
+                    if (!cooperative || layer == layers.size()) continue;
+                    // Bound handoff latency to the next completed layer.
+                    // A timed turn also uses the elapsed cost to forecast
+                    // the next layer, including staging and resume time.
                     check(cudaStreamSynchronize(cudaStreamPerThread));
                     bool stop=false;
                     if (start) {

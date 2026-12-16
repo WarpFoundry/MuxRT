@@ -73,7 +73,12 @@ impl Dispatcher {
             if !resume {
                 self.observe_warm_tier(*plan, ms);
             }
-            let stage = self.entries[&jobs[0].id].stage(!resume);
+            let mut stage = self.entries[&jobs[0].id].stage(!resume);
+            if *resume {
+                for (i, job) in jobs.iter().enumerate().skip(1) {
+                    stage.include(self.entries[&job.id].stage(false), i + 1);
+                }
+            }
             self.measured
                 .entry(*plan)
                 .or_default()

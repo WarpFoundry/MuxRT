@@ -1,11 +1,25 @@
 //! Warm dispatch costs. A sample measures one trip to a particular worker.
 use contracts::StepBatchGroup;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
+
+// Compatibility permits co-execution. It does not imply equal cost.
+// Bucket validated per-row work by powers of two to bound fragmentation.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Shape {
+    phase: Option<String>,
+    scale: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Workload {
+    Uniform(Shape),
+    Mixed(BTreeMap<Shape, usize>),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Point {
     Open,
-    Compatible(StepBatchGroup),
+    Compatible(StepBatchGroup, Workload),
     Input { end: bool, phase: Option<String> },
     Phase(Option<String>),
 }
@@ -14,6 +28,37 @@ pub(crate) enum Point {
 pub(crate) struct Stage {
     pub task: String,
     pub point: Point,
+}
+
+impl Point {
+    pub fn compatible(group: StepBatchGroup, phase: Option<String>, units: Option<u64>) -> Self {
+        Self::Compatible(
+            group,
+            Workload::Uniform(Shape {
+                phase,
+                scale: units.and_then(u64::checked_ilog2),
+            }),
+        )
+    }
+}
+
+impl Stage {
+    // The instance batcher already checked the task and compatibility group.
+    // Keep the common uniform case allocation-free and width-extrapolatable.
+    pub fn include(&mut self, peer: Stage, width: usize) {
+        let (Point::Compatible(_, workload), Point::Compatible(_, Workload::Uniform(row))) =
+            (&mut self.point, peer.point)
+        else {
+            return;
+        };
+        match workload {
+            Workload::Uniform(first) if *first == row => {}
+            Workload::Uniform(first) => {
+                *workload = Workload::Mixed(BTreeMap::from([(first.clone(), width - 1), (row, 1)]));
+            }
+            Workload::Mixed(rows) => *rows.entry(row).or_default() += 1,
+        }
+    }
 }
 
 struct Sample {
@@ -54,18 +99,76 @@ impl Timings {
                 }
             }
         }
-        nearest.map(|s| s.ms * width as f64 / s.width as f64)
+        if let Some(s) = nearest {
+            return Some(s.ms * width as f64 / s.width as f64);
+        }
+        // With no matching mixed sample, sum independent estimates only
+        // when every constituent has been observed.
+        let Point::Compatible(group, Workload::Mixed(rows)) = &stage.point else {
+            return None;
+        };
+        rows.iter()
+            .map(|(row, &count)| {
+                self.estimate(
+                    &Stage {
+                        task: stage.task.clone(),
+                        point: Point::Compatible(group.clone(), Workload::Uniform(row.clone())),
+                    },
+                    count,
+                )
+            })
+            .sum()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn resume(phase: &str, units: u64) -> Stage {
+        Stage {
+            task: "iterate".into(),
+            point: Point::compatible(
+                StepBatchGroup::Key("shared".into()),
+                Some(phase.into()),
+                Some(units),
+            ),
+        }
+    }
+
+    #[test]
+    fn measured_work_is_scoped_to_phase_size_and_mix() {
+        let mut timings = Timings::default();
+        let small = resume("first", 1);
+        let large = resume("first", 256);
+        let other = resume("next", 1);
+        timings.observe(small.clone(), 1, 2.);
+        assert_eq!(timings.estimate(&other, 1), None);
+        assert_eq!(timings.estimate(&large, 1), None);
+        timings.observe(large.clone(), 1, 20.);
+        assert_eq!(timings.estimate(&resume("first", 320), 1), Some(20.));
+        assert_eq!(timings.estimate(&resume("first", 512), 1), None);
+
+        let mut mixed = other.clone();
+        mixed.include(other.clone(), 2);
+        mixed.include(large.clone(), 3);
+        assert_eq!(timings.estimate(&mixed, 3), None);
+        timings.observe(other.clone(), 1, 3.);
+        assert_eq!(timings.estimate(&mixed, 3), Some(26.));
+        timings.observe(mixed.clone(), 3, 22.);
+        let mut reversed = large.clone();
+        reversed.include(other.clone(), 2);
+        reversed.include(other.clone(), 3);
+        assert_eq!(timings.estimate(&reversed, 3), Some(22.));
+        mixed.include(large, 4);
+        assert_eq!(timings.estimate(&mixed, 4), Some(46.));
+        assert_eq!(timings.estimate(&other, 3), Some(9.));
+    }
+
     #[test]
     fn timings_keep_width_stage_and_update_frequency_distinct() {
         let stage = Stage {
             task: "signal".into(),
-            point: Point::Compatible(StepBatchGroup::Key("integrate".into())),
+            point: Point::compatible(StepBatchGroup::Key("integrate".into()), None, None),
         };
         let mut profile = Timings::default();
         profile.observe(stage.clone(), 2, 30.);

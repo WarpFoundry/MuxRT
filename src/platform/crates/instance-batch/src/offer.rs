@@ -12,6 +12,11 @@ impl Offer {
     pub fn group(&self) -> &StepBatchGroup {
         &self.group
     }
+    /// Validated work for this row. Only the batch builder owns the merge limit.
+    pub fn units(&self) -> Option<u64> {
+        self.work.map(|work| work.units)
+    }
+
     pub fn from_progress(plan: &Plan, key: Option<String>, telemetry: &Value) -> Option<Self> {
         let group = plan.step_batch_group(key, telemetry)?;
         // A malformed hint must not accidentally opt into unrestricted merging.

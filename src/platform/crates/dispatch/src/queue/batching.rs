@@ -97,12 +97,12 @@ impl Dispatcher {
         };
         let mut selected = BTreeSet::new();
         let slice = self.catalog.batch_slice_ms.map(|ms| ms.get() as f64);
-        let stage = first.stage(!resume);
+        let mut stage = first.stage(!resume);
         let mut deadline = self.step_deadline(first, plan, &stage, now);
-        let estimate = |width| {
+        let estimate = |stage: &super::Stage, width| {
             self.measured
                 .get(&plan)
-                .and_then(|profile| profile.estimate(&stage, width))
+                .and_then(|profile| profile.estimate(stage, width))
                 .or_else(|| (p.step_ms > 0).then_some(p.step_ms as f64 * width as f64))
         };
         // Loading occupies this same dispatch. The configured warm slice and a request's
@@ -117,6 +117,7 @@ impl Dispatcher {
                 .batch_window_ms(slice, deadline.map(|ms| (ms - load_ms).max(0.)))
         };
         let mut selected_window = window(deadline);
+        let mut accepted_cost = estimate(&stage, 1);
         for peer in peers {
             candidates.push(&peer.job);
             let width = candidates.len();
@@ -124,9 +125,10 @@ impl Dispatcher {
                 .then(|| p.execution_tier(width, candidates.iter().map(|r| r.as_ref())))
                 .flatten();
             let measured = tier.and_then(|t| t.observed.as_ref());
+            let peer_stage = peer.stage(!resume);
             let candidate_deadline = deadline
                 .into_iter()
-                .chain(self.step_deadline(peer, plan, &stage, now))
+                .chain(self.step_deadline(peer, plan, &peer_stage, now))
                 .reduce(f64::min);
             let foreign = margins
                 .iter()
@@ -138,9 +140,10 @@ impl Dispatcher {
                     .chain(foreign)
                     .reduce(f64::min),
             );
+            stage.include(peer_stage, width);
             let cost = measured
                 .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
-                .or_else(|| estimate(width));
+                .or_else(|| estimate(&stage, width));
             // Wider candidates contain every preceding row, including ones that
             // could not be dispatched at an intermediate width.
             selected.insert(peer.job.id.as_str());
@@ -205,6 +208,7 @@ impl Dispatcher {
                 continue;
             }
             accepted = width;
+            accepted_cost = cost;
             blocked_memory = None;
             blocked_time = None;
             accepted_work = peak;
@@ -219,7 +223,7 @@ impl Dispatcher {
         let ms = tier
             .and_then(|t| t.observed.as_ref())
             .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
-            .or_else(|| estimate(accepted));
+            .or(accepted_cost);
         let tier = scan_tiers.then(|| {
                 json!({"id":tier.map(|t|&t.id),"width":accepted,"eligible_width":eligible_width,"source":
                 if tier.is_some_and(|t|t.observed.is_some()) {"measured"} else {"declared"},

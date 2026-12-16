@@ -104,7 +104,11 @@ impl Entry {
         let point = if opening {
             Point::Open
         } else if let Some(offer) = &self.batch_offer {
-            Point::Compatible(offer.group().clone())
+            Point::compatible(
+                offer.group().clone(),
+                self.next_phase.clone(),
+                offer.units(),
+            )
         } else {
             Point::Phase(self.next_phase.clone())
         };

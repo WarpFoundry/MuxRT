@@ -6309,3 +6309,45 @@ fn initial_steps_require_a_distinct_step_contract() {
     cat.plans[0].batch.insert("test".into(), 2);
     assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
 }
+
+#[test]
+fn mixed_workload_does_not_price_the_next_uniform_batch() {
+    let mut cat = catalog();
+    cat.batch_slice_ms = std::num::NonZeroU64::new(35);
+    cat.plans[0].step_batch.insert("test".into(), 2);
+    cat.plans[0].step_ms = 5;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let ready = |phase: &str, units: u64| -> Progress {
+        serde_json::from_value(
+            json!({"phase":"advance","batch_key":"shared","next_phase":phase,
+            "telemetry":{"next_batch_work":{"units":units,"limit":1024}}}),
+        )
+        .unwrap()
+    };
+    for id in ["a", "b"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for (id, phase, units) in [("a", "decode", 1), ("b", "prefill", 256)] {
+        let action = step(&mut d, id);
+        d.complete(&action, ready(phase, units), 1.);
+    }
+    let action = d.next_action().unwrap();
+    let mixed = d.coalesce(action);
+    assert!(matches!(&mixed,Action::Batch{jobs,..} if jobs.len()==2));
+    d.finish_batch(
+        &mixed,
+        vec![Ok(ready("decode", 1)), Ok(ready("decode", 1))],
+        60.,
+    );
+    let action = d.next_action().unwrap();
+    let uniform = d.coalesce(action);
+    assert!(matches!(&uniform,Action::Batch{jobs,..} if jobs.len()==2));
+    d.finish_batch(
+        &uniform,
+        vec![Ok(ready("prefill", 256)), Ok(ready("decode", 1))],
+        4.,
+    );
+    // The same mixed workload in the opposite order still exceeds the slice.
+    let action = d.next_action().unwrap();
+    assert!(matches!(d.coalesce(action), Action::Step { .. }));
+}

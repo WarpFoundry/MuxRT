@@ -1,5 +1,41 @@
 # 需求、实现与提交对照
 
+## Mixed dispatch timing
+
+The scheduler now distinguishes the next phase and validated work per row
+within one compatible resume group. The admission regression records a
+60 ms mixed turn, admits the subsequent pure pair under a 35 ms window,
+then declines the slow mix with the request order reversed.
+
+The [paired replay](../tests/plugins/native_phase_cost.py) used the same
+resolved catalog and worker in both services on RTX 5060 Ti. The previous
+host was 4431c1fb. Each burst opens two Qwen3-4B requests with 24 and 960
+input tokens and 24 outputs each. After one warmup, eight bursts contribute
+one sample per shared dispatch. All output IDs matched between hosts.
+The comparison uses the dispatcher's measured worker round trip in ms.
+
+| Precision | Phases | Shared turns per host | Mean absolute prediction error, old → new | Mean elapsed, old → new |
+| --- | --- | ---: | ---: | ---: |
+| BF16 | Decode + prefill | 24 | 21.44 → 0.72 | 45.16 → 45.26 |
+| BF16 | Decode pair | 160 | 3.22 → 0.06 | 18.76 → 18.77 |
+| NVFP4 | Decode + prefill | 16 | 8.05 → 0.88 | 16.56 → 16.66 |
+| NVFP4 | Decode pair | 168 | 0.77 → 0.06 | 7.67 → 7.73 |
+
+Separate runs set soft batch windows of 35 ms for BF16 and 12 ms for NVFP4.
+Both hosts admitted only decode pairs among the measured two-row turns,
+with zero shared turns over budget. Mean burst times were 878.24 → 878.52 ms
+and 329.37 → 329.46 ms. The experiment supports lower prediction error on
+repeated shapes. It does not establish a throughput or task quality gain.
+Opening, cold starts and across-process selection retain their own rules.
+
+```sh
+for model in "$BF16" "$NVFP4"; do
+    python3 tests/plugins/native_phase_cost.py "$BEFORE" "$AFTER" "$model"
+done
+python3 tests/plugins/native_phase_cost.py "$BEFORE" "$AFTER" "$BF16" --slice-ms 35
+python3 tests/plugins/native_phase_cost.py "$BEFORE" "$AFTER" "$NVFP4" --slice-ms 12
+```
+
 ## Joint base target selection
 
 The [native host](lightweight-model-deployment.md#execution-plan-selection-in-the-native-host)

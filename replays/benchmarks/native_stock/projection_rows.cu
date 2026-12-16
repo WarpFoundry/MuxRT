@@ -1,17 +1,19 @@
 // Cycle six layers to avoid repeatedly benchmarking one hot matrix.
 // Each line is M K input_count cache_threads differences median_us.
-// Zero threads selects the earlier worker kernel.
+// Zero selects the original uncached control for wide and the current
+// 128-thread cached path for small and mha.
 #include "bf16_fixture.cuh"
 #include <muxrt/bf16_dual.cuh>
 #include <muxrt/bf16_rows.cuh>
 #include <muxrt/bf16_vector.cuh>
 #include <cstdio>
+#include <string>
 #include <algorithm>
 #include <vector>
 
 namespace mc=muxrt::cuda;
 constexpr int layers=6;
-template<int M,int K,int L>
+template<int M,int K,int L,bool Adaptive=false,bool Wide=false>
 void run() {
     constexpr unsigned step=M*K,tiles=step/256,words=tiles*97;
     auto w=alloc<B>(layers*step),x=alloc<B>(4*K);
@@ -23,7 +25,7 @@ void run() {
         check(cudaMemcpy(w+i*step,data.data(),step*sizeof(B),cudaMemcpyHostToDevice));
     }
     for(int i=0;i<layers;++i)
-        mc::bf16_rows::encode<L><<<tiles/4,128>>>(w+i*step,packed+i*words,tiles,K);
+        mc::bf16_rows::encode<L,Adaptive><<<tiles/4,128>>>(w+i*step,packed+i*words,tiles,K);
     init<<<4*K/256,256>>>(x,98732);
     cudaEvent_t a,b;
     check(cudaEventCreate(&a));
@@ -33,7 +35,11 @@ void run() {
         auto launch=[&](int threads,B* dest) {
             for(int i=0;i<layers;++i) {
                 auto y=dest+i*M*N;
-                if(threads) mc::bf16_rows::product<K,M,L,N><<<M*L/threads,threads>>>(packed+i*words,w+i*step,x,y);
+                if(threads || !Wide) {
+                    int block=threads ? threads : 128;
+                    mc::bf16_rows::product<K,M,L,N,Adaptive><<<M*L/block,block>>>(
+                        packed+i*words,w+i*step,x,y);
+                }
                 else if constexpr(N==1)
                     mc::bf16_vector_product<K><<<M/2,32>>>(w+i*step,x,y);
                 else mc::bf16_dual::product<K,L,N><<<M*L/(L==16?32:128),L==16?32:128>>>(w+i*step,x,y,M);
@@ -60,7 +66,7 @@ void run() {
             printf("%d %d %d %d %u %.2f\n",M,K,N,threads,count,times[3]);
         }
     };
-    if constexpr(L==16) test(std::integral_constant<int,1>{});
+    if constexpr(L==16 || !Wide) test(std::integral_constant<int,1>{});
     test(std::integral_constant<int,2>{});
     test(std::integral_constant<int,3>{});
     test(std::integral_constant<int,4>{});
@@ -68,4 +74,16 @@ void run() {
     for(auto p:{w,x,ref,out}) check(cudaFree(p));
     check(cudaFree(packed));check(cudaFree(errors));
 }
-int main(){run<6144,2560,16>();run<2560,4096,16>();run<2560,9728,32>();}
+int main(int argc,char** argv) {
+    std::string profile=argc==1 ? "wide" : argv[1];
+    if(profile=="wide") {
+        run<6144,2560,16,false,true>();run<2560,4096,16,false,true>();
+        run<2560,9728,32,false,true>();
+    } else if(profile=="small") {
+        run<4096,1024,16>();run<1024,2048,16>();
+        run<1024,3072,32>();run<6144,1024,16>();
+    } else if(profile=="mha") {
+        run<6144,2048,16,true>();run<2048,2048,16,true>();
+        run<2048,8192,32,true>();run<16384,2048,16,true>();
+    } else return 1;
+}

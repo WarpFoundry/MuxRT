@@ -1,4 +1,4 @@
-"""Stream selected Qwen3-4B BF16 weights to projection_rows on stdin."""
+"""Stream selected dense BF16 weights to projection_rows on stdin."""
 from argparse import ArgumentParser
 import json
 from pathlib import Path
@@ -6,15 +6,28 @@ import sys
 
 
 def extract(root, output):
-    files = json.loads((root / "model.safetensors.index.json").read_text())["weight_map"]
-    groups = [[("self_attn.q", 4096, 2560), ("self_attn.k", 1024, 2560),
-               ("self_attn.v", 1024, 2560)], [("self_attn.o", 2560, 4096)],
-              [("mlp.down", 2560, 9728)]]
+    index = root / "model.safetensors.index.json"
+    files = json.loads(index.read_text())["weight_map"] if index.exists() else None
+    cfg = json.loads((root / "config.json").read_text())
+    h, inner = cfg["hidden_size"], cfg["intermediate_size"]
+    heads = cfg["num_attention_heads"]
+    dim = cfg.get("head_dim", h // heads)
+    q, kv = dim * heads, dim * cfg["num_key_value_heads"]
+    groups = [[("self_attn.q", q, h), ("self_attn.k", kv, h),
+               ("self_attn.v", kv, h)], [("self_attn.o", h, q)],
+              [("mlp.down", h, inner)]]
+    profile = (q + 2*kv, h, q, inner)
+    if profile not in {(6144, 2560, 4096, 9728), (4096, 1024, 2048, 3072),
+                       (6144, 2048, 2048, 8192)}:
+        raise ValueError("unsupported projection_rows geometry")
+    if h != 2560:
+        groups.append([("mlp.gate", inner, h), ("mlp.up", inner, h)])
+    layers = cfg["num_hidden_layers"]
     for projections in groups:
-        for layer in (0, 7, 14, 21, 28, 35):
+        for layer in (i*(layers-1)//5 for i in range(6)):
             for proj, rows, k in projections:
                 name = f"model.layers.{layer}.{proj}_proj.weight"
-                path = (root / files[name]).resolve()
+                path = (root / (files[name] if files is not None else "model.safetensors")).resolve()
                 if not path.is_relative_to(root) or path.suffix != ".safetensors":
                     raise ValueError("invalid shard")
                 with path.open("rb") as f:

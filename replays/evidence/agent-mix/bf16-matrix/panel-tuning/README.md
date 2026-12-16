@@ -120,3 +120,36 @@ python "$T/check_client_burst.py" "$D/stock/${Q06##*/}" "$Q06" bf16 --isolate-fi
 python "$T/check_client_burst.py" "$D/stock/${SM##*/}" "$SM" bf16 --isolate-first \
     --width 4 --sequence-profile "$P/plain/plugin.json" --seed 93624173 --budget-mib 4600
 ```
+
+## Mixed lengths on SmolLM2
+
+After building 836f7106, we generated a second panel using seed 61592714.
+Each service streamed 64 tokens on 32 short questions and 96 inventory
+questions after warmup. Each size below covers eight four-request bursts.
+Here input ends when the last first token arrives on the long stream.
+Some vLLM responses delivered subsequent tokens inside that interval.
+This differs from the isolated one-token requests above.
+
+| Input tokens per burst | Input M/V forward | Input M/V reverse | Decode M/V forward | Decode M/V reverse |
+|---:|---:|---:|---:|---:|
+| 263 | 8787 / 9087 | 8747 / 8351 | 513 / 438 | 512 / 436 |
+| 1164 | 10341 / 12651 | 10361 / 12417 | 489 / 419 | 487 / 418 |
+| 2124 | 11801 / 12905 | 11806 / 12949 | 460 / 396 | 461 / 397 |
+| 3084 | 12064 / 13108 | 12059 / 13058 | 441 / 379 | 439 / 379 |
+
+The previous worker ran first, followed by MuxRT, vLLM, vLLM and MuxRT.
+Both MuxRT runs reproduced every one of the previous 8192 output IDs.
+All five runs solved the same 17 short and 7 inventory questions.
+Twelve first tokens differed between engines in each order. The low
+absolute scores limit conclusions about general model quality.
+
+Both orders failed the input gate (−9.91% and −9.10%) while decode was
+faster (+16.58% and +16.50%). MuxRT sampled 4398 MiB. Both vLLM
+runs sampled 4618 MiB, exceeding the 4600 MiB comparison ceiling.
+These rates are diagnostic only. The following command exits 1 for
+both input and memory failures.
+
+```bash
+python "$T/check_terminal_answers.py" "$D/mixed" "$SM" "$P/plain/plugin.json" \
+    --seed 61592714 --budget-mib 4600 --by-size
+```

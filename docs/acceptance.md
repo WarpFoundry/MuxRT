@@ -1538,6 +1538,11 @@ reused measurements under matching grants. Median worker load time fell
 11.33% on Qwen3 and 7.53% on SmolLM2. The host drained and reaped resident
 workers before exit across 56 starts. These are lifecycle checks.
 
+[BF16 prefill timelines](../replays/evidence/agent-mix/bf16-matrix/alternate/prefill-timeline/README.md)
+cover submission overlap, copy time, paired and four-way dispatch,
+21,627 exact projection checks and 560 alternating service pairs.
+The short tile change remains subject to the external throughput gate.
+
 ## Streaming loads and shared BF16 storage accounting
 
 The [SM120 replay](../replays/evidence/agent-mix/bf16-matrix/alternate/streaming/README.md)

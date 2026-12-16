@@ -1,0 +1,11 @@
+BF16 alternate tiles, independent mismatch flags and output guards passed
+BF16 restart preserved exact outputs and isolated site order and workspace
+4096 x 1024: 2499 matrices matched bit for bit with intact guard rows
+1024 x 2048: 2499 matrices matched bit for bit with intact guard rows
+6144 x 1024: 2499 matrices matched bit for bit with intact guard rows
+1024 x 3072: 2211 matrices matched bit for bit with intact guard rows
+6144 x 2048: 2499 matrices matched bit for bit with intact guard rows
+2048 x 2048: 2499 matrices matched bit for bit with intact guard rows
+16384 x 2048: 2499 matrices matched bit for bit with intact guard rows
+2048 x 8192: 2211 matrices matched bit for bit with intact guard rows
+2560 x 9728: 2211 matrices matched bit for bit with intact guard rows

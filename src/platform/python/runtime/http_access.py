@@ -68,6 +68,26 @@ def chat_input(body, translate):
     return dict(messages=messages, return_usage=True, **{k: body[k] for k in SAMPLING if k in body})
 
 
+async def final_reply(reader):
+    """Single-response HTTP adapters consume intermediate native updates."""
+    frame = bytearray()
+    while True:
+        try:
+            frame.extend(await reader.readuntil(b"\n"))
+        except asyncio.LimitOverrunError as error:
+            # Model outputs can exceed StreamReader's line limit.
+            frame.extend(await reader.readexactly(error.consumed))
+            continue
+        except asyncio.IncompleteReadError as error:
+            frame.extend(error.partial)
+            if not frame:
+                raise APIError(502, "service closed before final response") from error
+        reply = json.loads(frame)
+        if "delta" not in reply:
+            return reply
+        frame.clear()
+
+
 class Service:
     def __init__(self, path):
         self.path = path
@@ -85,7 +105,7 @@ class Service:
         reader, writer = await self._connect(command)
         try:
             await writer.drain()
-            return json.loads(await reader.read())
+            return await final_reply(reader)
         finally:
             writer.close()
 
@@ -101,7 +121,7 @@ class Service:
             checked(admission)
             if admission.get("accepted") is not True:
                 raise APIError(502, "service did not acknowledge submission")
-            return checked(json.loads(await reader.read()))
+            return checked(await final_reply(reader))
         except asyncio.CancelledError:
             if owned:
                 # Wait for admission so the cancel cannot arrive before the job exists.

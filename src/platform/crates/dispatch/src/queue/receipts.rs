@@ -117,6 +117,7 @@ impl Dispatcher {
             next_phase: None,
             remaining_steps: None,
             batch_key: None,
+            delta: None,
             input_boundary: None,
         };
         self.tick += 1;
@@ -175,6 +176,7 @@ impl Dispatcher {
             work: None,
             next_phase: None,
             batch_key: None,
+            delta: None,
             input_boundary: None,
             telemetry: Value::Null,
         };
@@ -522,6 +524,19 @@ impl Dispatcher {
                 answer: result,
                 released_session: outcome != RowResult::Unopened,
             });
+        }
+        // Only committed, continuing rows can publish an update. Never
+        // consume the session slot or expose late output after cancellation.
+        if outcome == RowResult::Advanced && !e.cancelled && e.failure.is_none() {
+            if let Some(delta) = progress.delta {
+                let mut answer = json!({});
+                answer["delta"] = delta;
+                return Some(RowReply {
+                    id,
+                    answer,
+                    released_session: false,
+                });
+            }
         }
         None
     }

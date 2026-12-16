@@ -60,7 +60,7 @@ class Generation : public Model, public StepBatch {
         Sampler sampler_;
         std::vector<int32_t> prompt_, output_, stops_;
         uint32_t limit_, chunk_;
-        bool mixed_ = false;
+        bool mixed_ = false, stream_ = false;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         PageTable table;
@@ -76,6 +76,7 @@ class Generation : public Model, public StepBatch {
                 limit.get<uint64_t>() > owner.limits_.context - ids.size() + 1)
                 throw std::invalid_argument("generation exceeds context or has empty input");
             limit_ = limit.get<uint32_t>();
+            stream_ = input.value("stream", false);
             chunk_ = owner.limits_.chunk;
             if (input.contains("prefill_chunk")) {
                 const auto& cap = input.at("prefill_chunk");
@@ -158,6 +159,7 @@ class Generation : public Model, public StepBatch {
                     reply["output"] = {{"token_ids", std::move(output_)}};
                     return reply;
                 }
+                if (stream_) reply["delta"] = {{"index", output_.size() - 1}, {"token_id", token}};
             }
             // Offer a common key only between complete token windows.
             // Layer continuations retain their private resume key.

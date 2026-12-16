@@ -259,6 +259,24 @@ echo '{"id":"demo","model":"Qwen3-0.6B","task":"generate","input":{"input_ids":[
 bin/muxrt serve local/deploy.json ./muxrt.sock
 ```
 
+For incremental generation in the bundled dense plugin, set
+`input.stream` to true. Use the same request on the Unix socket or
+through the line-oriented service.
+
+```sh
+echo '{"id":"s","model":"Qwen3-0.6B","task":"generate","input":{"input_ids":[9707,11,1879],"max_new_tokens":8,"stream":true}}' |
+  bin/muxrt run local/deploy.json
+```
+
+Each non-final token produces a line with the request `id` and
+`delta` containing a zero-based `index` and `token_id`. Keep reading
+until the final `ok` or `error` for that ID. The last token arrives in
+`ok.token_ids`, which contains the whole sequence. Append only the
+unseen suffix. A one-token response has no intermediate lines. Updates
+for concurrent requests can interleave. Without `stream` the service
+returns the usual single response. Other plugins define their own
+update payloads and opt-in settings.
+
 Import writes a deployment and a package into a new directory. It links to
 the original checkpoint, so keep that directory available. The SDK and
 scheduler accept token IDs and return token IDs. Use the matching tokenizer.

@@ -97,10 +97,12 @@ fn measure(
             line.push(b'\n');
             input.write_all(&line)?;
             let mut rows = Vec::<Value>::new();
-            for _ in jobs {
-                rows.push(serde_json::from_str(
-                    &replies.next().context("service closed")??,
-                )?);
+            while rows.len() < jobs.len() {
+                let line = replies.next().context("service closed")??;
+                let row: Value = serde_json::from_str(&line)?;
+                if row.get("delta").is_none() {
+                    rows.push(row);
+                }
             }
             rows.sort_by_key(|r| r["id"].as_str().and_then(|s| s.parse::<usize>().ok()));
             let mut outputs = Vec::new();

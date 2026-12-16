@@ -16,6 +16,14 @@ Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/f
 
 插件可在部署计划的 `open_batch` 中列出允许首步合批的任务。声明该能力表示任意通过 `open` 的同类请求都能在 `step_batch` 指定的宽度内一起执行首步，包括部分请求打开失败后剩下的单条请求。调度器还会检查会话数、内存和时限。后续步骤继续使用插件返回的 `batch_key` 与工作量。首步合批任务不能同时声明终结型 `batch`，对应计划不能使用分级执行或按批宽追加常驻显存。
 
+## 流式输出
+
+多步插件可以在已提交的步骤中用 `delta` 返回一条非空 JSON 更新。插件定义开启条件和数据结构。调度器按照请求 ID 转发更新，保留会话和回复通道。收到 `input_boundary` 时优先进入等待输入状态，收到 `output` 时优先完成请求。已取消和超时的请求丢弃迟到的更新，已经交付的内容无法撤回。
+
+`muxrt run` 和 Unix 套接字服务每次交付一行 `{"id":"s","delta":...}`。客户端按 ID 分流，持续读取到 `ok`、`error` 或 `await_input`。增量数据不进入完成日志。Rust SDK 通过 `Progress.delta` 读取更新。手工构造 `Progress` 的 Rust 调用方需为该字段赋值，默认用 `None`。旧版 JSON 帧允许省略该字段。单次响应的 HTTP 适配器消费中间更新，只向调用方返回最终结果或输入边界。
+
+内置文本插件通过 [生成请求示例](first-chat.md#use-the-scheduler) 中的 `input.stream` 开启逐 token 推送。其他插件可以提供不同的内容，例如已完成的图像块。流式更新没有断线重放保证。
+
 ## 离线 SDK 与本机 HTTP
 
 只嵌入单应用执行器时，可使用 `cargo build --release -p muxrt --no-default-features --lib`。依赖该 crate 的应用设置 `default-features = false` 即可独立编译 SDK。已有脚本可以继续使用 `edge` 命令。默认构建启用 `scheduler`，同时提供 `muxrt serve` 和 `muxrt run`。

@@ -49,6 +49,13 @@ pub(super) fn deliver(
     id: &str,
     mut response: Value,
 ) {
+    if response.get("delta").is_some() {
+        if let Some(reply) = clients.get(id) {
+            response["id"] = json!(id);
+            let _ = reply.send(response);
+        }
+        return;
+    }
     let status = if response["await_input"] == true {
         "await_input"
     } else if response.get("next_sequence").is_some() {
@@ -448,7 +455,10 @@ pub(super) fn event(
                         }
                         _ => unreachable!(),
                     };
-                    if settled.is_none() {
+                    if settled
+                        .as_ref()
+                        .is_none_or(|(_, v)| v.get("delta").is_some())
+                    {
                         core.keep_stream_input(a);
                     }
                     if let Some((id, v)) = settled {

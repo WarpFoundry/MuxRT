@@ -695,6 +695,9 @@ pub struct InputBoundary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Progress {
+    /// Model-owned update for a continuing request. A terminal output takes precedence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

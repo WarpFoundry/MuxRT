@@ -87,7 +87,7 @@ fn connection(mut conn: UnixStream, events: &Sender<Event>) -> Result<()> {
     let mut line = String::new();
     BufReader::new(&conn).read_line(&mut line)?;
     let (reply, answer) = mpsc::channel();
-    let out = match request(line, events, reply, false) {
+    let mut out = match request(line, events, reply, false) {
         Ok(()) => answer.recv()?,
         Err(e) => json!({"error":e.to_string()}),
     };
@@ -98,10 +98,12 @@ fn connection(mut conn: UnixStream, events: &Sender<Event>) -> Result<()> {
         writer.flush()?;
         Ok(())
     };
-    send(&out)?;
-    if out["accepted"] == true {
-        // The submitter can cancel its own admitted request before inference ends.
-        send(&answer.recv()?)?;
+    loop {
+        send(&out)?;
+        if out["accepted"] != true && out.get("delta").is_none() {
+            break;
+        }
+        out = answer.recv()?;
     }
     Ok(())
 }
@@ -312,6 +314,13 @@ mod tests {
             serde_json::from_str::<Value>(&line)?,
             json!({"accepted":true})
         );
+        for index in 0..2 {
+            let update = json!({"id":"id","delta":{"index":index}});
+            reply.send(update.clone())?;
+            line.clear();
+            reader.read_line(&mut line)?;
+            assert_eq!(serde_json::from_str::<Value>(&line)?, update);
+        }
         let payload = json!({"ok":"a".repeat(16000)});
         reply.send(payload.clone())?;
         line.clear();

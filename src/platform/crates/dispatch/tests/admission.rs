@@ -34,6 +34,7 @@ fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
             remaining_steps: None,
             batch_key: None,
             work: None,
+            delta: None,
             input_boundary: None,
             next_phase: None,
             telemetry: Default::default(),
@@ -223,6 +224,7 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
             phase: "encode".into(),
             batch_key: None,
             work: None,
+            delta: None,
             input_boundary: None,
             next_phase: Some("decode".into()),
             tokens: 0,
@@ -243,6 +245,7 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
                 phase: "decode".into(),
                 batch_key: None,
                 work: None,
+                delta: None,
                 input_boundary: None,
                 next_phase: None,
                 tokens: 1,
@@ -432,6 +435,7 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
                     phase: "prefill".into(),
                     batch_key: None,
                     work: None,
+                    delta: None,
                     input_boundary: None,
                     next_phase: None,
                     tokens: 1,
@@ -460,6 +464,7 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
                     phase: "trim_weights".into(),
                     batch_key: None,
                     work: None,
+                    delta: None,
                     input_boundary: None,
                     next_phase: None,
                     tokens: 0,
@@ -496,6 +501,7 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
             tokens: 0,
             batch_key: None,
             work: None,
+            delta: None,
             input_boundary: None,
             next_phase: None,
             output: None,
@@ -714,6 +720,7 @@ fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
         tokens: 0,
         batch_key: None,
         work: None,
+        delta: None,
         input_boundary: Some(contracts::InputBoundary {
             update: json!({"accepted":4}),
         }),
@@ -6350,4 +6357,37 @@ fn mixed_workload_does_not_price_the_next_uniform_batch() {
     // The same mixed workload in the opposite order still exceeds the slice.
     let action = d.next_action().unwrap();
     assert!(matches!(d.coalesce(action), Action::Step { .. }));
+}
+
+#[test]
+fn output_updates_keep_the_slot_and_stop_at_cancellation_or_completion() {
+    let update = || -> Progress {
+        serde_json::from_value(json!({"phase":"render","delta":{"tile":7}})).unwrap()
+    };
+    for cancel in [false, true] {
+        let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+        d.add(job("a", "large", 0)).unwrap();
+        let first = step(&mut d, "a");
+        let (id, frame) = d.complete(&first, update(), 1.).unwrap();
+        assert_eq!(id, "a");
+        assert_eq!(frame, json!({"delta":{"tile":7}}));
+        assert!(!d.idle());
+        let second = step(&mut d, "a");
+        if cancel {
+            assert!(!d.cancel("a").unwrap());
+            assert!(d.complete(&second, update(), 1.).is_none());
+            let stop = d.next_action().unwrap();
+            assert!(matches!(stop, Action::Cancel { .. }));
+            let (_, reply) = d.complete(&stop, update(), 1.).unwrap();
+            assert_eq!(reply["error_kind"], "cancelled");
+            assert!(reply.get("delta").is_none());
+        } else {
+            let mut last = update();
+            last.output = Some(json!("done"));
+            let (_, reply) = d.complete(&second, last, 1.).unwrap();
+            assert_eq!(reply["ok"], "done");
+            assert!(reply.get("delta").is_none());
+        }
+        assert!(d.idle());
+    }
 }

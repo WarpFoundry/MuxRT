@@ -329,6 +329,7 @@ impl Instance {
                     remaining_steps: None,
                     batch_key: None,
                     work: None,
+                    delta: None,
                     input_boundary: None,
                     next_phase: None,
                     telemetry: Default::default(),

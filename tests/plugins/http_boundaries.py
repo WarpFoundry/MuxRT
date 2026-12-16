@@ -19,12 +19,17 @@ MODEL = """MUXRT_MODEL = {"abi":1,"model":"interactive","tasks":["chat"],"files"
 "targets":{"linux-host":{"resident_mib":{"cpu:0":32},"session_mib":{"cpu:0":1},"work_mib":{}}}}
 class State:
     value = None
+    published = False
     def append(self, chunk):
         self.value = chunk["data"]["value"]
+        self.published = False
 class Model:
     def open(self, task, data):
         return State()
     def step(self, state):
+        if not state.published:
+            state.published = True
+            return {"phase":"observe","delta":{"preview":"x"*70000}}
         if state.value is None:
             return {"phase":"observe","input_boundary":{"update":{"need":"value"}}}
         return {"phase":"observe","output":{"value":state.value}}
@@ -72,7 +77,8 @@ async def trial():
                     receipt = await final.json()
                     assert receipt["ok"] == {"value":17}
                     if options:
-                        assert receipt["trace"][-1]["response_target_ms"] == 120
+                        arrival, = [row for row in receipt["trace"] if "input_sequence" in row]
+                        assert arrival["input_sequence"] == 0 and arrival["response_target_ms"] == 120
 
                 ident = "late-input"
                 opened = await client.post("/muxrt/v1/infer", json=dict(

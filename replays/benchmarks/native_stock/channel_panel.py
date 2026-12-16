@@ -6,7 +6,7 @@ from pathlib import Path
 SUBJECTS = ("business", "economics", "history", "math", "philosophy", "psychology")
 
 
-def prepare(data, model, profile, prefill=True, exclude=()):
+def prepare(data, model, profile, prefill=True, exclude=(), *, subjects=SUBJECTS):
     import pyarrow.parquet as pq
     from tokenizers import Tokenizer
     tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
@@ -17,7 +17,7 @@ def prepare(data, model, profile, prefill=True, exclude=()):
     if any(len(tokens) != 1 for tokens in ids):
         raise ValueError("expected one token per choice")
     rows = []
-    for subject in SUBJECTS:
+    for subject in subjects:
         subset = [r for r in table if r["category"] == subject and r["question_id"] not in exclude]
         subset.sort(key=lambda r: sha256(f'muxrt-w8-v1/{r["question_id"]}'.encode()).digest())
         count = 0

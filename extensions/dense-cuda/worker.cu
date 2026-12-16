@@ -7,9 +7,11 @@ struct Layout {
     const char* id;
     unsigned pair_layers;
     Shape::Tiles tiles;
+    bool cache_projections=false;
     void apply(Shape& s) const {
         s.pair_layers=pair_layers;
         s.tiles=tiles;
+        s.cache_projections=cache_projections;
     }
 };
 
@@ -26,7 +28,10 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     }
     if (plugin.contains("bf16_pair_layers")) return {};
     if (shape.layers==28) return {{"row-cache-28",28,Tiles::none}};
-    return {{"gate-cache-18",18,Tiles::none},{"gate-cache-36",36,Tiles::none}};
+    std::vector<Layout> result={{"gate-cache-18",18,Tiles::none},{"gate-cache-36",36,Tiles::none}};
+    if (shape.full_reduction)
+        result.push_back({"projection-cache-36",36,Tiles::none,true});
+    return result;
 }
 
 static Json inspect(const fs::path& root,const Json& plugin) {

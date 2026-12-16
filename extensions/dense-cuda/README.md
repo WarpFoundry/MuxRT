@@ -123,7 +123,7 @@ The worker checks the concrete option against the packaged checkpoint
 and descriptor before loading and sets the handle once before graph
 capture. This disallows reduced-precision intermediate reductions in
 cuBLAS BF16 projection GEMMs. Output type, KV storage, workspace size
-and cache layout are unchanged. Reimport to apply a new policy.
+and the base plan are unchanged. Reimport to apply a new policy.
 For the CUDA 13 inspection test use the installed plugin and three
 local checkpoint paths.
 
@@ -131,15 +131,31 @@ local checkpoint paths.
 python3 extensions/dense-cuda/tests/reduction_policy.py "$root/plugins/qk-norm" "$BF" "$FP" "$SMALL"
 ```
 
-On SM120 with full BF16 reductions and a Qwen3-4B gate/up cache for every
-layer, two independent one-token rows share weight reads. Each row
-keeps its own FP32 accumulator. QKV, attention output and cached
-gate/up keep the single-row 16-lane order. Down uses a 32-lane tree
-tested against single-row cuBLAS on RTX 5060 Ti. Decode attention
-uses eight partitions at either width. This plan needs no additional
-workspace. A two-token prompt and a compacted prefill stay on the
-span path. Mixed prefill and decode can still change generated tokens.
-Reimport into a new directory to pick up the new worker.
+### Qwen3-4B BF16 decode caches
+
+On SM120 with full BF16 reductions the worker can reuse a weight
+traversal across two to four independent decode rows. Every input has
+separate FP32 accumulators. The original BF16 matrices stay resident for
+prefill. Inspection advertises optional layouts in increasing memory
+order. The host reserves the chosen grant before loading and can retain
+a smaller layout or the base plan when memory is tight.
+
+| Layout | Extra MiB over base | Cached matrices |
+| --- | ---: | --- |
+| gate-cache-18 | 1296 | Gate and up in the first 18 layers |
+| gate-cache-36 | 2592 | Gate and up in all 36 layers |
+| projection-cache-36 | 5252 | Full gate cache plus QKV, attention output and down |
+
+The largest layout adds 2660 MiB over the full gate cache. It uses the
+same row encoding as the small model for the additional projections.
+Each group of 256 weights occupies 97 words. If all values fit, the
+kernel restores the exact BF16 bits from the packed codes. Exceptional
+groups keep three raw pairs per lane in the cache and read the fourth
+from the original matrix. QKV and attention output use 16-lane sums.
+The down projection uses a 32-lane tree for two to four inputs and
+keeps cuBLAS for one input. Each decode attention row uses eight
+partitions. The larger cache leaves the existing KV and temporary
+workspace budgets unchanged. Reimport to obtain the new layout offer.
 
 The full BF16 plan also uses a 512-thread post-attention RMSNorm.
 Each lane reads eight contiguous elements. It rounds the incoming

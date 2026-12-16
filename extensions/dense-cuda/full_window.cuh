@@ -394,11 +394,34 @@ public:
         // A compacted prefill can also have two output rows.
         const bool dual=dual_decode && (wide_decode || (boundary==1 && total==2));
         namespace paired=muxrt::cuda::bf16_dual;
-        auto project=[&](const auto& weight,const B* input,unsigned rows,unsigned columns,bool test=false) {
+        auto project=[&](const auto& weight,const B* input,unsigned rows,unsigned columns,bool test=false,
+                         const unsigned* cache=nullptr) {
 #ifdef MUXRT_DENSE_NVFP4
             if (weight.fp4.codes)
                 return fp4.product(weight.fp4,input,out,rows,columns,n,reinterpret_cast<unsigned char*>(scratch));
 #endif
+            // Keep GEMM for causal spans, compact tails and the one-row
+            // down projection. Its reduction differs from strided FP32.
+            if (cache && (dual || (n==1 && columns!=inner && !compact))) {
+                auto launch=[&](auto shape,auto count) {
+                    constexpr unsigned m=decltype(shape)::rows, k=decltype(shape)::columns;
+                    constexpr unsigned inputs=decltype(count)::value;
+                    constexpr unsigned lanes=k==inner ? 32 : 16;
+                    constexpr unsigned threads=k==inner && inputs==4 ? 32 : 128;
+                    muxrt::cuda::bf16_rows::product<k,m,lanes,inputs><<<m*lanes/threads,threads>>>(
+                        cache,weight.bf16,input,out);
+                };
+                auto select=[&](auto count) {
+                    if (columns==h) launch(ProjectionSize<qd+2*kd,h>{},count);
+                    else if (columns==qd) launch(ProjectionSize<h,qd>{},count);
+                    else launch(ProjectionSize<h,inner>{},count);
+                };
+                if (n==1) select(std::integral_constant<unsigned,1>{});
+                else if (n==2) select(std::integral_constant<unsigned,2>{});
+                else if (n==3) select(std::integral_constant<unsigned,3>{});
+                else select(std::integral_constant<unsigned,4>{});
+                return;
+            }
             if (dual) {
                 auto launch=[&](auto count) {
                     constexpr unsigned inputs=decltype(count)::value;
@@ -455,7 +478,7 @@ public:
         {
             if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
             else if (initialize) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
-            project(b.q,norm,qd+2*kd,h);
+            project(b.q,norm,qd+2*kd,h,false,b.pair_q);
         }
 
         // A single NVFP4 row keeps its normal decode reduction. The
@@ -555,7 +578,7 @@ public:
         if (decode && fused) fp4.packed_product(b.o.fp4,out,h,qd,n,reinterpret_cast<unsigned char*>(attention));
         else
 #endif
-            project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
+            project(b.o,reinterpret_cast<B*>(attention),h,qd,probe,b.pair_o);
 #ifdef MUXRT_DENSE_NVFP4
         if (fused) {
             post_rms<true,true><<<n,256>>>(compact ? q : x,b.post,scratch,eps,out,b.gate.fp4.global);
@@ -608,7 +631,7 @@ public:
                 muxrt::cuda::short_bf16_product(b.down.bf16,middle,out,h,n,inner);
             else
 #endif
-                project(b.down,middle,h,inner,probe);
+                project(b.down,middle,h,inner,probe,b.pair_down);
         }
         if (probe) {
             unsigned mismatch;

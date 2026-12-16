@@ -26,6 +26,10 @@ def verify(worker, bf16, nvfp4):
         baseline = inspect(bf16, "off")
         auto = inspect(bf16)
         offered = auto["worker_options"].pop("muxrt_resident_layouts")
+        if auto["worker_options"].get("bf16_reduction") == "full":
+            extended = offered.pop()
+            if extended != dict(id="projection-cache-36", extra_mib=5252, requires=["sm_120"]):
+                raise ValueError("incorrect full projection cache budget")
         if not auto["worker_options"]:
             del auto["worker_options"]
         if auto != baseline or [item["id"] for item in offered] != ["gate-cache-18", "gate-cache-36"]:

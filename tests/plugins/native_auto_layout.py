@@ -48,7 +48,7 @@ def verify(binary, bf16, nvfp4):
         a, b = bf16.name, nvfp4.name
         for path, name in ((bf16, "bf"), (nvfp4, "fp")):
             subprocess.run([binary, "import", path, root/name], check=True, stdout=subprocess.DEVNULL)
-        full = ("gate-cache-36", 11160, 16)
+        full = ("projection-cache-36", 13820, 16)
         half = ("gate-cache-18", 9864, 16)
         fp = ("fp4-all", 6272, 16)
         small = ("fp4-qkv", 4627, 16)

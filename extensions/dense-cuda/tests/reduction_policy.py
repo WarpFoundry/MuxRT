@@ -53,6 +53,8 @@ def verify(plugin, bf16, fp4, small, folder):
     full = inspect(bf16, "auto")
     assert full["worker_options"]["bf16_reduction"] == "full"
     assert full == inspect(bf16, "full")
+    extra = full["worker_options"]["muxrt_resident_layouts"].pop()
+    assert extra == dict(id="projection-cache-36", extra_mib=5252, requires=["sm_120"])
     del full["worker_options"]["bf16_reduction"]
     assert full == inspect(bf16, None)
     compact = inspect(small, "auto")

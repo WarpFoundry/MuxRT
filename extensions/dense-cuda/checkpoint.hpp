@@ -102,10 +102,11 @@ struct Shape {
         return 0;
     }
     unsigned pair_layers=0;
+    bool cache_projections=false;
     size_t pair_bytes() const {
 #ifdef MUXRT_DENSE_CUBLAS
         unsigned rows=2*inner;
-        if (hidden==1024) rows+=2*q_size()+2*kv_size()+inner;
+        if (hidden==1024 || cache_projections) rows+=2*q_size()+2*kv_size()+inner;
         return pair_layers*muxrt::cuda::bf16_pair::bytes(rows,hidden);
 #else
         return 0;

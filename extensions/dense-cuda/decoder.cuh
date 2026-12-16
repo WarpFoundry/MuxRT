@@ -198,12 +198,12 @@ public:
         }
 #endif
         if (s.pair_layers) {
-            auto* base=static_cast<unsigned*>(pool.take(s.pair_bytes(),"BF16 paired gate cache"));
+            auto* base=static_cast<unsigned*>(pool.take(s.pair_bytes(),"BF16 projection cache"));
             auto cache=[&](unsigned*& dst, Matrix source, unsigned rows, unsigned cols) {
                 unsigned tiles=rows*cols/256;
                 dst=base;
                 base+=size_t(tiles)*97;
-                auto encode=s.hidden!=1024 ? muxrt::cuda::bf16_pair::encode
+                auto encode=s.hidden!=1024 && rows==2*s.inner ? muxrt::cuda::bf16_pair::encode
                             : cols==s.inner ? muxrt::cuda::bf16_rows::encode<32>
                                             : muxrt::cuda::bf16_rows::encode<16>;
                 encode<<<tiles/4,128>>>(source,dst,tiles,cols);
@@ -212,7 +212,7 @@ public:
             for (unsigned i=0;i<s.pair_layers;++i) {
                 auto& b=layers[i];
                 cache(b.pair_gate,b.gate.bf16,2*s.inner,s.hidden);
-                if (s.hidden==1024) {
+                if (s.hidden==1024 || s.cache_projections) {
                     cache(b.pair_q,b.q.bf16,s.q_size()+2*s.kv_size(),s.hidden);
                     cache(b.pair_o,b.o.bf16,s.hidden,s.q_size());
                     cache(b.pair_down,b.down.bf16,s.hidden,s.inner);

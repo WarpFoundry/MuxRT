@@ -187,6 +187,14 @@ public:
 #endif
         }
         uploads.finish();
+        if (s.expert_index_bytes) {
+            for (auto& layer:layers) {
+                auto& w=layer.routed;
+                if (w.index) check(muxrt::cuda::bf16_pack_experts(s.expert_shape(1),
+                    w.gate,w.up,w.down,w.index,s.expert_index_bytes,cudaStreamPerThread));
+            }
+            check(cudaStreamSynchronize(cudaStreamPerThread));
+        }
 #ifdef MUXRT_DENSE_CUBLAS
         if constexpr (std::is_same_v<Weights,Checkpoint>) {
             if (s.projection_bytes) full.upload_projections(cp,layers,pool);
@@ -300,7 +308,7 @@ public:
         info["cuda_device"] = muxrt::cuda::device_report<Json>(hardware);
         info["layers"] = s.layers;
         if (s.experts) info["routed"]={{"layers",s.routed.size()},{"experts",s.experts},
-            {"top_k",s.top_k},{"workspace_bytes",s.expert_bytes()}};
+            {"index_bytes",s.routed.size()*s.expert_index_bytes},{"top_k",s.top_k},{"workspace_bytes",s.expert_bytes()}};
         info["page_tokens"] = Shape::page;
         info["weights"] = s.fp4 ? "nvfp4-pack-quantized" : s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;

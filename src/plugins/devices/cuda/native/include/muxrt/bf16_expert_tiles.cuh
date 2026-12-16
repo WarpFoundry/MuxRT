@@ -1,5 +1,5 @@
 #pragma once
-#include "expert_shape.hpp"
+#include "bf16_expert_storage.cuh"
 #include "bf16_mma.cuh"
 #include <cuda_bf16.h>
 
@@ -53,10 +53,10 @@ __device__ inline void accumulate(bf16_detail::F& sum,uint4 a,uint4 b,uint4 x) {
     bf16_detail::dot(sum,{{a.z,b.z,a.w,b.w}},{{x.z,x.w}});
 }
 
-template<bool Activate,class Shape>
+template<bool Activate,bool Packed,class Shape>
 __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* tiles,
         const __nv_bfloat16* input,const __nv_bfloat16* matrix,
-        const __nv_bfloat16* up,__nv_bfloat16* output) {
+        const __nv_bfloat16* up,__nv_bfloat16* output,const unsigned* index) {
     using B=__nv_bfloat16;
     if (blockIdx.y>=*used) return;
     const ExpertTile& tile=tiles[blockIdx.y];
@@ -70,13 +70,18 @@ __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* t
         const unsigned row=max(tile.rows[g],0);
         const B* x=input+size_t(Activate?row/s.slots:row)*n+pair*8;
         const size_t offset=(size_t(expert)*m+col)*n+pair*8;
+        auto read=[&](const B* w,size_t pos,const unsigned* meta) {
+            if constexpr (Packed) return unpack(w,meta,pos);
+            else return load8(w+pos);
+        };
+        const auto* second=Packed && Activate ? index+size_t(s.experts)*m*n/256 : nullptr;
         #pragma unroll 4
         for (size_t i=0;i<n;i+=32) {
             const auto v=load8(x+i);
             const auto j=offset+i;
-            accumulate(sum,load8(matrix+j),load8(matrix+j+size_t(8)*n),v);
+            accumulate(sum,read(matrix,j,index),read(matrix,j+size_t(8)*n,index),v);
             if constexpr (Activate)
-                accumulate(other,load8(up+j),load8(up+j+size_t(8)*n),v);
+                accumulate(other,read(up,j,second),read(up,j+size_t(8)*n,second),v);
         }
     }
     #pragma unroll

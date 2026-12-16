@@ -25,6 +25,17 @@ requests. Each sequence retains its own page table. The decoder keeps all
 last-layer rows until the final hidden state for each prompt is selected.
 The upper bound can be lowered with `bf16_opening_limit`.
 
+For decode-heavy experiments set `"bf16_pack_experts": true` in the installed
+routed descriptor before import. This is off by default. Both projection
+widths must be multiples of 256, otherwise the original BF16 path is used.
+The CUDA worker packs each eligible block of 256 weights once after upload.
+A sign and an 11-bit offset reproduce every BF16 bit. Blocks outside that
+range stay raw. The index adds four device bytes per block and is included
+in admission. Device slots retain their original size. This saves read
+traffic on compressible weights, with no reduction in allocated weight
+storage. Repeated unpacking can reduce prefill throughput. See the
+[service measurements](../../replays/evidence/agent-mix/bf16-matrix/routed/README.md).
+
 The decoder supports up to 256 experts with softmax top-k
 and optional renormalization. The checkpoint controls `decoder_sparse_step`
 and `mlp_only_layers`. No experts are offloaded. The full weight set and

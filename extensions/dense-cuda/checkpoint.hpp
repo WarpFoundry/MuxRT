@@ -103,6 +103,7 @@ struct Shape {
     float eps, theta;
     unsigned experts=0, top_k=0, expert_width=0;
     bool normalize_routes=false;
+    size_t expert_index_bytes=0;
     std::set<unsigned> routed;
     muxrt::cuda::ExpertShape expert_shape(unsigned n) const {
         return {n,top_k,experts,hidden,expert_width,0};
@@ -296,6 +297,8 @@ struct Shape {
                 routed.erase(i.get<unsigned>());
             }
             require(!routed.empty(),"missing routed layer");
+            if (plugin.value("bf16_pack_experts",false))
+                expert_index_bytes=expert_shape(1).packed_index_bytes();
         }
 #ifdef MUXRT_DENSE_CUBLAS
         // Split-half RoPE without Q/K normalization, one KV head per query.
@@ -663,7 +666,8 @@ public:
         // aliases the embedding in that case and never allocates the copy.
         const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
         const auto saved=shape.compact_bytes ? get("model.embed_tokens").bytes-shape.compact_bytes : 0;
-        const auto mib = capacity(weight_bytes - duplicate - saved + kv + shape.workspace_bytes());
+        const auto mib = capacity(weight_bytes - duplicate - saved + kv + shape.workspace_bytes()
+                                  + shape.routed.size()*shape.expert_index_bytes);
         Json description={{"files", files}, {"target", {
             {"max_sessions", shape.sessions}, {"context", shape.context}, {"chunk", shape.window()},
             {"step_batch", {{"generate", shape.sessions}}},

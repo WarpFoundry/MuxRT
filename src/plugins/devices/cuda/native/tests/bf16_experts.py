@@ -229,6 +229,60 @@ def fixture(lib, folder):
                   F.pad(weights, (0, 1), value=1), cfg["swiglu_limit"])
 
 
+def check_storage(lib):
+    ptr = ct.c_void_p
+    lib.encode.argtypes = [Shape, ptr, ptr, ptr, ptr, ct.c_size_t, ptr, ptr]
+    lib.packed.argtypes = lib.run.argtypes + [ptr]
+    stream = torch.cuda.current_stream().cuda_stream
+    e, h, m = 3, 256, 512
+    count = e * h * m
+    size = 3 * count // 256
+    index = torch.full((size + 1,), 77, dtype=torch.int32)
+    restored = torch.empty(count, dtype=torch.int16)
+    matrices = torch.randn(3, count, dtype=torch.bfloat16)
+    shape = Shape(1, 1, e, h, m, 0)
+
+    def encode(values):
+        args = [v.data_ptr() for v in values] + [index.data_ptr()]
+        assert lib.encode(shape, *args, size*4-1, restored.data_ptr(), stream) == 1
+        assert lib.encode(shape, *args, size*4, restored.data_ptr(), stream) == 0
+        assert index[-1].item() == 77
+
+    bits = torch.arange(count, dtype=torch.int32).short()
+    bits[0], bits[256] = 2048, 2305
+    special = matrices.clone()
+    special[0].view(torch.int16).copy_(bits)
+    encode(special)
+    assert index[:2].tolist() == [0x00010001, -1]
+    assert torch.equal(restored, bits)
+    compressed = matrices.clone()
+    encode(compressed)
+    assert torch.equal(restored, matrices[0].view(torch.int16))
+
+    for n, k in [(1, 1), (4, 2), (9, 1), (33, 2)]:
+        shape = Shape(n, k, e, h, m, 0.5)
+        ids = torch.zeros(n, k, dtype=torch.int32)
+        weights = torch.rand(n, k)
+        x = torch.randn(n, h, dtype=torch.bfloat16)
+        grant = lib.workspace(shape)
+        scratch = torch.empty(grant, dtype=torch.uint8)
+        expected, actual = torch.empty_like(x), torch.empty_like(x)
+
+        def args(stacks, out):
+            return [v.data_ptr() for v in (ids, weights, x, *stacks, out, scratch)]
+
+        plain = args(matrices, expected)
+        encoded = args(compressed, actual)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
+            assert lib.packed(shape, *encoded, grant, stream, index.data_ptr()) == 0
+        for _ in range(3):
+            graph.replay()
+            assert lib.unbound(shape, *plain, grant, stream) == 0
+            assert torch.equal(actual, expected)
+            ids.random_(-1, e + 1)
+
+
 def main():
     lib = ct.CDLL(sys.argv[1])
     lib.workspace.argtypes = [Shape]
@@ -262,6 +316,8 @@ def main():
     torch.set_default_device("cuda")
     torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
     with torch.cuda.stream(torch.cuda.Stream()):
+        with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
+            check_storage(lib)
         if os.getenv("MUXRT_PROFILE_EXPERTS"):
             with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
                 profile_dispatch(lib)

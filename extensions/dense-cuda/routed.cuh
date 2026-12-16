@@ -5,7 +5,9 @@
 namespace dense {
 
 struct RoutedWeights {
-    Matrix router=nullptr,gate=nullptr,up=nullptr,down=nullptr;
+    Matrix router=nullptr;
+    Weight *gate=nullptr,*up=nullptr,*down=nullptr;
+    unsigned* index=nullptr;
 
     template<class Pool,class Weights>
     void load(Pool& pool,const Weights& cp,Uploads& uploads,const std::string& prefix) {
@@ -27,6 +29,8 @@ struct RoutedWeights {
         gate=stack("gate_proj");
         up=stack("up_proj");
         down=stack("down_proj");
+        if (s.expert_index_bytes)
+            index=static_cast<unsigned*>(pool.take(s.expert_index_bytes,"BF16 expert index"));
     }
 };
 
@@ -67,7 +71,7 @@ public:
                                       cudaStreamPerThread,plan));
         auto* output=reinterpret_cast<Weight*>(normalized);
         check(muxrt::cuda::bf16_experts(shape,ids,scores,input,w.gate,w.up,w.down,
-                                        output,scratch,bytes,cudaStreamPerThread,experts));
+                                        output,scratch,bytes,cudaStreamPerThread,experts,w.index));
         add_experts<<<(count+255)/256,256>>>(residual,output,count);
         check(cudaGetLastError());
     }

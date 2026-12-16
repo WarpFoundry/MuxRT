@@ -25,6 +25,13 @@ struct ExpertShape {
         return unsigned((routes+7)/8)+experts;
     }
 
+    // One descriptor per warp-sized block in each of gate, up and down.
+    size_t packed_index_bytes() const {
+        if (hidden%256 || intermediate%256 || !scratch_bytes(false)) return 0;
+        const size_t tiles=size_t(experts)*hidden*intermediate/256;
+        return tiles<=UINT32_MAX ? 3*tiles*sizeof(unsigned) : 0;
+    }
+
     // The minimum grant (grouped=false) always selects the direct path.
     size_t scratch_bytes(bool grouped=true) const {
         if (!tokens || !slots || !experts || !hidden || !intermediate ||

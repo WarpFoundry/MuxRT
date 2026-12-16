@@ -10,11 +10,12 @@ namespace muxrt::cuda {
 namespace expert_detail {
 using B=__nv_bfloat16;
 
-__device__ inline float dot(const B* x,const B* w,unsigned n) {
+template<bool Packed=false>
+__device__ inline float dot(const B* x,const B* w,unsigned n,const unsigned* index=nullptr,size_t offset=0) {
     float sum=0;
     for (size_t i=(threadIdx.x%32)*8;i<n;i+=256) {
         uint4 a=*reinterpret_cast<const uint4*>(x+i);
-        uint4 b=*reinterpret_cast<const uint4*>(w+i);
+        uint4 b=Packed ? unpack(w,index,offset+i) : *reinterpret_cast<const uint4*>(w+offset+i);
         B left[8],right[8];
         memcpy(left,&a,16);
         memcpy(right,&b,16);
@@ -26,9 +27,9 @@ __device__ inline float dot(const B* x,const B* w,unsigned n) {
     return sum;
 }
 
-template<bool Activate,bool Interleaved=false>
+template<bool Packed,bool Activate,bool Interleaved=false>
 __global__ void project(ExpertShape s,const int* ids,const B* input,
-                        const B* matrix,const B* up,B* output,const float* weights=nullptr) {
+                        const B* matrix,const B* up,B* output,const unsigned* index,const float* weights=nullptr) {
     const unsigned n=Activate?s.hidden:s.intermediate;
     const unsigned m=Activate?s.intermediate:s.hidden;
     // Adjacent blocks visit the same output columns across routes so that
@@ -42,9 +43,10 @@ __global__ void project(ExpertShape s,const int* ids,const B* input,
     if (expert<s.experts) {
         const size_t offset=(size_t(expert)*m+column)*n;
         const B* x=input+(Activate?route/s.slots:route)*n;
-        value=dot(x,matrix+offset,n);
+        value=dot<Packed>(x,matrix,n,index,offset);
         if constexpr (Activate) {
-            float other=dot(x,up+offset,n);
+            const auto* second=Packed ? index+size_t(s.experts)*m*n/256 : nullptr;
+            float other=dot<Packed>(x,up,n,second,offset);
             value=activate(value,other,s.limit);
         }
     }
@@ -70,12 +72,11 @@ static __global__ void combine(ExpertShape s,const B* values,const float* weight
 
 // Contiguous BF16 input/output [tokens,hidden], gate/up [experts,intermediate,hidden],
 // down [experts,hidden,intermediate]. All BF16 buffers are 16-byte aligned.
-// Caller owns disjoint scratch through stream completion. Invalid ids contribute
-// zero with finite weights. Shapes and pointers stay fixed during graph replay.
-inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weights,
+template<bool Packed>
+inline cudaError_t launch_experts(ExpertShape s,const int* ids,const float* weights,
         const __nv_bfloat16* input,const __nv_bfloat16* gate,const __nv_bfloat16* up,
         const __nv_bfloat16* down,__nv_bfloat16* output,void* scratch,size_t bytes,
-        cudaStream_t stream,ExpertPlan plan={}) {
+        cudaStream_t stream,ExpertPlan plan,const unsigned* index) {
     const size_t required=s.scratch_bytes(false);
     if (!required || bytes<required || !ids || !weights || !input || !gate ||
         !up || !down || !output || !scratch ||
@@ -85,6 +86,7 @@ inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weight
     auto* mid=static_cast<__nv_bfloat16*>(scratch);
     auto* values=mid+routes*s.intermediate;
     cudaError_t rc;
+    const auto* last=Packed ? index+2*(size_t(s.experts)*s.hidden*s.intermediate/256) : nullptr;
     const auto path=plan.select(s,bytes);
     if (path==ExpertPath::grouped) {
         const unsigned capacity=s.tile_capacity();
@@ -93,32 +95,43 @@ inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weight
         expert_detail::group<<<1,256,0,stream>>>(ids,unsigned(routes),s.experts,used,tiles,capacity);
         rc=cudaGetLastError();
         if (rc!=cudaSuccess) return rc;
-        expert_detail::grouped_project<true><<<dim3(s.intermediate/64,capacity),128,0,stream>>>(
-            s,used,tiles,input,gate,up,mid);
+        expert_detail::grouped_project<true,Packed><<<dim3(s.intermediate/64,capacity),128,0,stream>>>(
+            s,used,tiles,input,gate,up,mid,index);
         rc=cudaGetLastError();
         if (rc!=cudaSuccess) return rc;
-        expert_detail::grouped_project<false><<<dim3(s.hidden/64,capacity),128,0,stream>>>(
-            s,used,tiles,mid,down,nullptr,values);
+        expert_detail::grouped_project<false,Packed><<<dim3(s.hidden/64,capacity),128,0,stream>>>(
+            s,used,tiles,mid,down,nullptr,values,last);
     } else if (path==ExpertPath::interleaved) {
-        expert_detail::project<true,true><<<dim3(unsigned(routes),s.intermediate/8),256,0,stream>>>(
-            s,ids,input,gate,up,mid);
+        expert_detail::project<Packed,true,true><<<dim3(unsigned(routes),s.intermediate/8),256,0,stream>>>(
+            s,ids,input,gate,up,mid,index);
         rc=cudaGetLastError();
         if (rc!=cudaSuccess) return rc;
-        expert_detail::project<false,true><<<dim3(unsigned(routes),s.hidden/8),256,0,stream>>>(
-            s,ids,mid,down,nullptr,s.slots==1?output:values,s.slots==1?weights:nullptr);
+        expert_detail::project<Packed,false,true><<<dim3(unsigned(routes),s.hidden/8),256,0,stream>>>(
+            s,ids,mid,down,nullptr,s.slots==1?output:values,last,s.slots==1?weights:nullptr);
         if (s.slots==1) return cudaGetLastError();
     } else {
-        expert_detail::project<true><<<unsigned(routes*s.intermediate/8),256,0,stream>>>(
-            s,ids,input,gate,up,mid);
+        expert_detail::project<Packed,true><<<unsigned(routes*s.intermediate/8),256,0,stream>>>(
+            s,ids,input,gate,up,mid,index);
         rc=cudaGetLastError();
         if (rc!=cudaSuccess) return rc;
-        expert_detail::project<false><<<unsigned(routes*s.hidden/8),256,0,stream>>>(
-            s,ids,mid,down,nullptr,values);
+        expert_detail::project<Packed,false><<<unsigned(routes*s.hidden/8),256,0,stream>>>(
+            s,ids,mid,down,nullptr,values,last);
     }
     rc=cudaGetLastError();
     if (rc!=cudaSuccess) return rc;
     expert_detail::combine<<<unsigned((size_t(s.tokens)*s.hidden+255)/256),256,0,stream>>>(
         s,values,weights,output);
     return cudaGetLastError();
+}
+
+// Caller owns disjoint scratch through stream completion. Invalid ids contribute
+// zero with finite weights. Supply the index only for bf16_pack_experts stacks.
+inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weights,
+        const __nv_bfloat16* input,const __nv_bfloat16* gate,const __nv_bfloat16* up,
+        const __nv_bfloat16* down,__nv_bfloat16* output,void* scratch,size_t bytes,
+        cudaStream_t stream,ExpertPlan plan={},const unsigned* index=nullptr) {
+    if (index && (!s.packed_index_bytes() || (uintptr_t(index)&3))) return cudaErrorInvalidValue;
+    auto launch=index ? launch_experts<true> : launch_experts<false>;
+    return launch(s,ids,weights,input,gate,up,down,output,scratch,bytes,stream,plan,index);
 }
 } // namespace muxrt::cuda

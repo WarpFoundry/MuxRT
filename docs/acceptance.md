@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## BF16 常驻权重的共享解码路径
+
+[四路交叉回放](../replays/evidence/agent-mix/bf16-matrix/alternate/streamed-rows/README.md)在 RTX 5060 Ti 上比较两版 CUDA 插件。GQA 和 MHA 共用按块编码和流式读取。Qwen3 与 SmolLM2 的解码吞吐分别增加 3.47% 和 1.60%，预填充吞吐分别下降 2.29% 和 0.61%。两版输出逐 token 一致，采样显存峰值持平。
+
+Qwen3-0.6B 在 2884 MiB 预算下自动选择常驻布局，对 SGLang 的两轮预填充提升 97.46% 和 64.87%，解码提升 17.01% 和 19.19%。双方均答对相同的 17/32 题，每轮有一条序列在 EOS 前存在差异。该复测沿用已知题集，未使用离线校准包。SmolLM2 的内部对照使用 8192 MiB 预算，不能替代下方双基线验收。
+
 ## BF16 四路双基线复测
 
 [统一主机与 CUDA 插件的对照](../replays/evidence/agent-mix/bf16-matrix/alternate/paired-release/README.md)使用种子 20261218，按记录的客户端时钟核对两种测量顺序。Qwen3-0.6B 对 vLLM 通过两轮门槛，对 SGLang 的解码提升为 13.62% 和 14.22%。SmolLM2 对 SGLang 一轮预填充仅提升 8.88%，对 vLLM 两轮均少答对 copy/6。相同模型在两档预算和两种顺序下的 MuxRT 输出一致。双基线目标仍未通过。

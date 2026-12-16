@@ -257,7 +257,8 @@ struct Shape {
         }
         if (plugin.contains("max_sessions")) {
             sessions=dimension(plugin.at("max_sessions"),max_width);
-            require(sessions==span_width || (sessions==max_width && full_window()),
+            require(sessions==span_width || sessions==max_width, "max_sessions must be 2 or 4");
+            require(sessions!=max_width || full_window(),
                     "four sessions require the BF16 KV plan");
         }
         if (plugin.contains("context_tokens")) {

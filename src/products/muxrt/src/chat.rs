@@ -17,7 +17,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -160,7 +160,71 @@ fn select(plugins: &Path, config: &Value) -> Result<(PathBuf, Profile)> {
     })
 }
 
-fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
+// The installed worker owns supported values, combinations and memory costs.
+// Only these numeric limits may be overridden, never the plugin's task or loader.
+#[derive(Default)]
+struct ImportLimits {
+    sessions: Option<u32>,
+    context: Option<u32>,
+}
+
+impl ImportLimits {
+    fn parse(args: &[String]) -> Result<Self> {
+        let mut limits = Self::default();
+        for pair in args.chunks(2) {
+            let flag = pair[0].as_str();
+            let slot = match flag {
+                "--max-sessions" => &mut limits.sessions,
+                "--context-tokens" => &mut limits.context,
+                _ => bail!("unknown import option {flag}\n{USAGE}"),
+            };
+            ensure!(slot.is_none(), "duplicate {flag}");
+            let value = pair
+                .get(1)
+                .and_then(|v| v.parse::<u32>().ok())
+                .filter(|v| *v > 0)
+                .with_context(|| format!("{flag} requires a positive integer"))?;
+            *slot = Some(value);
+        }
+        Ok(limits)
+    }
+
+    fn descriptor(&self, installed: &Path, staged: &Path) -> Result<PathBuf> {
+        if self.sessions.is_none() && self.context.is_none() {
+            fs::copy(installed, staged)?;
+            return Ok(installed.to_owned());
+        }
+        let mut config: Value = read(installed)?;
+        ensure!(config.is_object(), "invalid plugin descriptor");
+        if let Some(n) = self.sessions {
+            config["max_sessions"] = json!(n);
+        }
+        if let Some(n) = self.context {
+            config["context_tokens"] = json!(n);
+        }
+        fs::write(staged, serde_json::to_vec_pretty(&config)?)?;
+        Ok(staged.to_owned())
+    }
+
+    fn verify(&self, target: &Value) -> Result<()> {
+        for (field, requested) in [("max_sessions", self.sessions), ("context", self.context)] {
+            if let Some(n) = requested {
+                ensure!(
+                    target[field].as_u64() == Some(u64::from(n)),
+                    "model plugin did not confirm {field}={n}"
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+fn package(
+    plugins: &Path,
+    checkpoint: &Path,
+    out: &Path,
+    limits: &ImportLimits,
+) -> Result<Profile> {
     let metadata = if checkpoint.join("config.json").try_exists()? {
         "config.json"
     } else {
@@ -169,11 +233,15 @@ fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
     let config: Value = read(&checkpoint.join(metadata))
         .context("expected checkpoint config.json or model_index.json")?;
     let (folder, profile) = select(plugins, &config)?;
+    let release = out.join("package");
+    fs::create_dir(&release)?;
+    let descriptor =
+        limits.descriptor(&folder.join("plugin.json"), &release.join("plugin.json"))?;
     let worker = folder.join("worker");
     let result = Command::new(&worker)
         .arg("--inspect")
         .arg(checkpoint)
-        .arg(folder.join("plugin.json"))
+        .arg(descriptor)
         .output()
         .with_context(|| format!("inspect using {}", worker.display()))?;
     ensure!(
@@ -189,8 +257,7 @@ fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
         target.is_object() && files.iter().any(|f| f == metadata),
         "invalid plugin description"
     );
-    let release = out.join("package");
-    fs::create_dir(&release)?;
+    limits.verify(&target)?;
     for file in &files {
         // Only create directories in this fresh staging area. Never follow an
         // earlier file link as a parent, or shadow host-owned package files.
@@ -210,10 +277,8 @@ fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
         fs::create_dir_all(dest.parent().context("invalid package path")?)?;
         symlink(source, dest)?;
     }
-    for name in ["plugin.json", "worker"] {
-        fs::copy(folder.join(name), release.join(name))?;
-        files.push(name.into());
-    }
+    fs::copy(worker, release.join("worker"))?;
+    files.extend(["plugin.json".to_owned(), "worker".to_owned()]);
     target["native_worker"] = json!("worker");
     let model = checkpoint
         .file_name()
@@ -361,7 +426,7 @@ fn infer(
 pub fn dispatch() -> Result<bool> {
     let args: Vec<_> = env::args().collect();
     let import = match args.get(1).map(String::as_str) {
-        Some("import") if args.len() == 4 => true,
+        Some("import") if args.len() >= 4 => true,
         Some("chat") if args.len() >= 4 => false,
         Some("transcribe") if args.len() == 4 => false,
         Some("image") if (5..=7).contains(&args.len()) => false,
@@ -377,6 +442,11 @@ pub fn dispatch() -> Result<bool> {
             return Ok(false);
         }
         _ => return Ok(false),
+    };
+    let limits = if import {
+        ImportLimits::parse(&args[4..])?
+    } else {
+        ImportLimits::default()
     };
     let plugins = match env::var_os("MUXRT_MODEL_PLUGINS") {
         Some(dir) => PathBuf::from(dir),
@@ -412,7 +482,7 @@ pub fn dispatch() -> Result<bool> {
             .canonicalize()
             .context("missing local checkpoint")?
     };
-    let profile = package(&plugins, &checkpoint, stage.path())?;
+    let profile = package(&plugins, &checkpoint, stage.path(), &limits)?;
     if import {
         fs::rename(stage.path(), &args[3])?;
         println!("{}/deploy.json", args[3]);
@@ -498,6 +568,47 @@ mod tests {
     }
 
     #[test]
+    fn import_limits_require_unique_positive_numbers() {
+        for args in [
+            "--unknown 1",
+            "--max-sessions",
+            "--max-sessions 0",
+            "--max-sessions 4 --max-sessions 2",
+            "--context-tokens -1",
+            "--context-tokens 4294967296",
+            "--context-tokens auto",
+        ] {
+            let args: Vec<_> = args.split_whitespace().map(String::from).collect();
+            assert!(ImportLimits::parse(&args).is_err());
+        }
+    }
+
+    #[test]
+    fn staged_limits_require_worker_confirmation() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        install(root.path(), "custom", 1)?;
+        let installed = root.path().join("custom/plugin.json");
+        let original = fs::read(&installed)?;
+        let staged = root.path().join("plugin.json");
+        ImportLimits::default().descriptor(&installed, &staged)?;
+        assert_eq!(fs::read(&staged)?, original);
+        let limits = ImportLimits::parse(
+            &["--context-tokens", "4096", "--max-sessions", "4"].map(String::from),
+        )?;
+        assert_eq!(limits.descriptor(&installed, &staged)?, staged);
+        assert_eq!(fs::read(&installed)?, original);
+        let mut expected: Value = serde_json::from_slice(&original)?;
+        expected["max_sessions"] = json!(4);
+        expected["context_tokens"] = json!(4096);
+        assert_eq!(read::<Value>(&staged)?, expected);
+        assert!(limits.verify(&json!({"context":4096})).is_err());
+        assert!(limits
+            .verify(&json!({"context":1024,"max_sessions":4}))
+            .is_err());
+        limits.verify(&json!({"context":4096,"max_sessions":4}))
+    }
+
+    #[test]
     fn recipes_are_installed_names() -> Result<()> {
         let root = Path::new("plugins");
         assert_eq!(recipe_path(root, "default")?, root.join("default.json"));
@@ -545,7 +656,12 @@ mod tests {
                 "architectures":["Example"],"model_type":"demo","native_worker":"worker"
             }))?,
         )?;
-        package(plugins.path(), data.path(), out.path())?;
+        package(
+            plugins.path(),
+            data.path(),
+            out.path(),
+            &ImportLimits::default(),
+        )?;
         assert_eq!(
             fs::read(out.path().join("package/worker"))?,
             fs::read(plugins.path().join("external/worker"))?
@@ -572,7 +688,7 @@ mod tests {
             r#"{"_class_name":"Fixture","size":8}"#,
         )?;
         let out = tempfile::tempdir()?;
-        package(root.path(), &cp, out.path())?;
+        package(root.path(), &cp, out.path(), &ImportLimits::default())?;
         let manifest: Value = read(&out.path().join("package/muxrt_model.json"))?;
         assert_eq!(manifest["tasks"], json!(["render"]));
         Ok(())
@@ -604,7 +720,12 @@ mod tests {
             let out = tempfile::tempdir()?;
             let desc = json!({"target":{},"files":["model_index.json","encoder/weights",role]});
             fs::write(&worker, format!("#!/bin/sh\necho '{desc}'\n"))?;
-            let result = package(plugins.path(), cp.path(), out.path());
+            let result = package(
+                plugins.path(),
+                cp.path(),
+                out.path(),
+                &ImportLimits::default(),
+            );
             if role == "decoder/weights" {
                 result?;
                 for part in ["encoder", "decoder"] {

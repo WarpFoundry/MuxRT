@@ -8,7 +8,11 @@ from tempfile import TemporaryDirectory
 
 def verify(root, model, target):
     cli = root/"bin/muxrt"
-    subprocess.run([cli, "import", model, target], check=True, stdout=subprocess.DEVNULL)
+    installed = root/"plugins/qk-norm/plugin.json"
+    original = installed.read_bytes()
+    subprocess.run([cli, "import", model, target, "--max-sessions", "4"],
+                   check=True, stdout=subprocess.DEVNULL)
+    assert installed.read_bytes() == original
     name = json.loads((target/"package/muxrt_model.json").read_text())["model"]
     plan = json.loads(subprocess.check_output([cli, "resolve", target/"deploy.json"]))["plans"][0]
     print(model.name, plan["max_sessions"], "sessions", flush=True)

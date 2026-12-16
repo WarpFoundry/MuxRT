@@ -7,7 +7,7 @@ download roots for `@default`. Local checkpoint discovery does not read it.
 
 ## Four concurrent Qwen3 sessions
 
-Set `"max_sessions": 4` in the qk-norm plugin.json before import to
+Pass `--max-sessions 4` after the output directory on import to
 enable four independent sessions on the BF16 KV plans (0.6B BF16,
 4B BF16 and 4B NVFP4). The default is two. The plugin declares the
 same admission and generation batch limits. The generation runner
@@ -31,12 +31,10 @@ the per-output reduction order and uses no extra device allocation.
 
 ## Optional longer context
 
-For the Qwen3 BF16 KV plans, including 4B NVFP4, set
-`"context_tokens": 2048` or `"context_tokens": 4096` in the qk-norm
-plugin.json before import. To keep the installed profile unchanged,
-copy the qk-norm directory into an empty directory and point
-`MUXRT_MODEL_PLUGINS` at that parent. Reimport the model to recompute
-the memory plan. Omitting the field keeps 1024 tokens per session.
+For the Qwen3 BF16 KV plans, including 4B NVFP4, pass
+`--context-tokens 2048` or `--context-tokens 4096` on import.
+Each deployment has its own profile. Reimport into a new directory
+to change the memory plan. The default is 1024 tokens per session.
 Inspection rejects unsupported sizes and checks the checkpoint's
 maximum position count.
 

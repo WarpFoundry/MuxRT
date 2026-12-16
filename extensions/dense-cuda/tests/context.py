@@ -1,25 +1,24 @@
 """Exercise both 4096-token page tables in a single installed service."""
 from argparse import ArgumentParser
 import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
 
 def verify(root, model, work):
     cli = root/"bin/muxrt"
-    profile = work/"plugins/qk-norm"
-    shutil.copytree(root/"plugins/qk-norm", profile)
-    config = profile/"plugin.json"
-    config.write_text(json.dumps(dict(json.loads(config.read_text()), context_tokens=4096)))
-    env = dict(os.environ, MUXRT_MODEL_PLUGINS=str(profile.parent))
+    installed = root/"plugins/qk-norm/plugin.json"
+    original = installed.read_bytes()
     target = work/"imported"
-    subprocess.run([cli, "import", model, target], check=True, env=env, stdout=subprocess.DEVNULL)
+    subprocess.run([cli, "import", model, target, "--context-tokens", "4096"],
+                   check=True, stdout=subprocess.DEVNULL)
+    assert installed.read_bytes() == original
     name = json.loads((target/"package/muxrt_model.json").read_text())["model"]
+    plan = json.loads(subprocess.check_output([cli, "resolve", target/"deploy.json"]))["plans"][0]
+    assert plan["context"] == 4096 and plan["max_sessions"] == 2
     with subprocess.Popen([cli, "run", target/"deploy.json"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, text=True, env=env) as proc:
+                          stdout=subprocess.PIPE, text=True) as proc:
         def send(i, count):
             ids = [9707, 11, 1879, 358, 646, 1520]*672
             if i in (2, 5):

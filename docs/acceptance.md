@@ -44,15 +44,18 @@ It remains a private experiment.
 [Four-way 4B comparison and isolated controls](../replays/evidence/agent-mix/four/README.md)
 cover BF16 and NVFP4. BF16 retained all vLLM successes with higher
 prefill and decode rates in both engine orders. NVFP4 four-way
-retention remains open. The optional profile uses `max_sessions=4`.
-Run `python extensions/dense-cuda/tests/four.py ROOT MODEL` with this
-profile to exercise graph widths four through one against solo requests.
+retention remains open. The [installed CLI replay](../replays/evidence/agent-mix/four/limits/README.md)
+uses `import MODEL DEST --max-sessions 4` with the bundled profile.
+Run `python extensions/dense-cuda/tests/four.py ROOT MODEL` on an
+unmodified installation to exercise graph widths four through one
+against solo requests.
 
 ## Extended Qwen3 context
 
 [Serial 4096-token comparisons](../replays/evidence/agent-mix/extended/README.md)
 cover eight prompt lengths for 4B BF16 and NVFP4. Run
-`python extensions/dense-cuda/tests/context.py ROOT MODEL` to check
+`python extensions/dense-cuda/tests/context.py ROOT MODEL` to import with
+`--context-tokens 4096` and check
 distinct paired requests at capacity, overflow rejection and page
 reuse on 0.6B BF16, 4B BF16 and 4B NVFP4. The default stays at 1024.
 

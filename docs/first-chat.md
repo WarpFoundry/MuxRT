@@ -206,6 +206,23 @@ echo '{"id":"sample","model":"ddpm-cifar10-32","task":"diffuse","input":{"steps"
 jq -er '"P3", "32 32", "255", (.ok.rgb[]|tostring)' image.json > image.ppm
 ```
 
+## Choose Qwen3 capacity at import
+
+The bundled Qwen3 BF16 and 4B NVFP4 profiles default to two sessions
+and 1024 tokens per session. Choose 2 or 4 sessions and 1024, 2048 or
+4096 tokens per session. Both options are independent. For example,
+
+```sh
+bin/muxrt import @qwen3-4b-bf16 ./local-4b --max-sessions 4 --context-tokens 4096
+bin/muxrt resolve ./local-4b/deploy.json
+```
+
+Use `@qwen3-4b-nvfp4` in a separate directory for quantized weights.
+Both use BF16 KV. Four 4096-token sessions reserve 2304 MiB for KV
+alone. Check the resolved memory plan before starting the worker.
+The settings apply only to this directory. Import again into a new
+directory to change them. The installed plugin checks supported limits.
+
 ## Use the scheduler
 
 ```sh

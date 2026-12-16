@@ -12,7 +12,7 @@ from staggered_panel import four_panel, extended_panel, reduction_receipt, ident
 
 def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False, quality_seed=None,
         extended=False, four=False, first_token=False, isolated=False,
-        solo=False, serial=False, peers=False, arrival_widths=None):
+        solo=False, serial=False, peers=False, arrival_widths=None, import_limits=False):
     if arrival_widths is not None and (not four or first_token or isolated or serial or solo or peers):
         raise ValueError("arrival replay requires four-request bursts")
     if first_token and isolated:
@@ -58,7 +58,15 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
         panel = [[b] for _, b in panel]
     with TemporaryDirectory() as tmp:
         target = Path(tmp)/"model"
-        subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
+        options = []
+        if import_limits:
+            if four:
+                options.extend(["--max-sessions", "4"])
+            elif extended:
+                options.extend(["--context-tokens", "4096"])
+            else:
+                raise ValueError("--import-limits requires --four or --extended")
+        subprocess.run([binary, "import", model, target, *options], check=True, stdout=subprocess.DEVNULL)
         catalog = json.loads(subprocess.check_output([binary, "resolve", target/"deploy.json"]))
         if slice_ms:
             catalog["step_slice_ms"] = slice_ms
@@ -152,6 +160,7 @@ if __name__ == "__main__":
     parser.add_argument("--validation", action="store_true", help="run the fixed 20261216 quality panel")
     parser.add_argument("--quality-seed", type=int, help="seed for short tasks, seed+1 for long tasks")
     parser.add_argument("--extended", action="store_true", help="4096-token serial lookup panel")
+    parser.add_argument("--import-limits", action="store_true", help="configure capacity using the import CLI")
     parser.add_argument("--four", action="store_true", help="simultaneous groups of four")
     controls = parser.add_mutually_exclusive_group()
     controls.add_argument("--isolated", action="store_true", help="run each burst request separately")
@@ -162,5 +171,6 @@ if __name__ == "__main__":
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
                                           solo=args.solo, serial=args.serial, extended=args.extended, four=args.four,
+                                          import_limits=args.import_limits,
                                           first_token=args.first_token, isolated=args.isolated, peers=args.peers, mixed=args.mixed,
                                           quality=args.quality, holdout=args.holdout, validation=args.validation, quality_seed=args.quality_seed))+"\n")

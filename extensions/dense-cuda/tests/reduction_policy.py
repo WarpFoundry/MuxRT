@@ -47,7 +47,7 @@ def verify(plugin, bf16, fp4, small, folder):
             assert target["context"] == size and target["chunk"] == 1024
             assert target["resident_mib"]["$device"] > previous
             previous = target["resident_mib"]["$device"]
-    inspect(bf16, "auto", "four sessions require", sessions=3)
+    inspect(bf16, "auto", "max_sessions must be 2 or 4", sessions=3)
     inspect(bf16, "auto", "extended context requires", context=3072)
 
     full = inspect(bf16, "auto")

@@ -1,4 +1,5 @@
 #pragma once
+#include "bf16_expert_tiles.cuh"
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
 #include <cmath>
@@ -12,7 +13,16 @@ struct ExpertShape {
     unsigned tokens, slots, experts, hidden, intermediate;
     float limit; // symmetric clamp before SiLU and multiplication, zero disables
 
-    size_t scratch_bytes() const {
+    // Sparse batches pay more for padding than they save on weight reads.
+    unsigned tile_capacity() const {
+        const size_t routes=size_t(tokens)*slots;
+        if (experts>256 || routes>4096 || routes<4*experts || tokens<16 ||
+            hidden%64 || intermediate%64) return 0;
+        return unsigned((routes+7)/8)+experts;
+    }
+
+    // The minimum grant (grouped=false) always selects the direct path.
+    size_t scratch_bytes(bool grouped=true) const {
         if (!tokens || !slots || !experts || !hidden || !intermediate ||
             hidden%8 || intermediate%8 || limit<0 || !std::isfinite(limit)) return 0;
         const size_t routes=size_t(tokens)*slots;
@@ -20,7 +30,9 @@ struct ExpertShape {
         const size_t width=hidden>intermediate ? hidden : intermediate;
         if (routes>0x7fffffffULL/(width/8) ||
             size_t(experts)>SIZE_MAX/sizeof(__nv_bfloat16)/hidden/intermediate) return 0;
-        return routes*(size_t(hidden)+intermediate)*sizeof(__nv_bfloat16);
+        const unsigned capacity=grouped?tile_capacity():0;
+        return routes*(size_t(hidden)+intermediate)*sizeof(__nv_bfloat16)+
+            (capacity?sizeof(unsigned)+capacity*sizeof(expert_detail::ExpertTile):0);
     }
 };
 
@@ -58,14 +70,7 @@ __global__ void project(ExpertShape s,const int* ids,const B* input,
         value=dot(x,matrix+offset,n);
         if constexpr (Activate) {
             float other=dot(x,up+offset,n);
-            // Round both linear projections at the BF16 operator boundary.
-            value=float(B(value));
-            other=float(B(other));
-            if (s.limit>0) {
-                value=fminf(s.limit,fmaxf(-s.limit,value));
-                other=fminf(s.limit,fmaxf(-s.limit,other));
-            }
-            value=value/(1.f+expf(-value))*other;
+            value=activate(value,other,s.limit);
         }
     }
     if (!(threadIdx.x%32)) output[row]=B(value);
@@ -90,7 +95,7 @@ inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weight
         const __nv_bfloat16* input,const __nv_bfloat16* gate,const __nv_bfloat16* up,
         const __nv_bfloat16* down,__nv_bfloat16* output,void* scratch,size_t bytes,
         cudaStream_t stream) {
-    const size_t required=s.scratch_bytes();
+    const size_t required=s.scratch_bytes(false);
     if (!required || bytes<required || !ids || !weights || !input || !gate ||
         !up || !down || !output || !scratch ||
         ((uintptr_t(input)|uintptr_t(gate)|uintptr_t(up)|uintptr_t(down)|
@@ -98,12 +103,27 @@ inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weight
     const size_t routes=size_t(s.tokens)*s.slots;
     auto* mid=static_cast<__nv_bfloat16*>(scratch);
     auto* values=mid+routes*s.intermediate;
-    expert_detail::project<true><<<unsigned(routes*s.intermediate/8),256,0,stream>>>(
-        s,ids,input,gate,up,mid);
-    auto rc=cudaGetLastError();
-    if (rc!=cudaSuccess) return rc;
-    expert_detail::project<false><<<unsigned(routes*s.hidden/8),256,0,stream>>>(
-        s,ids,mid,down,nullptr,values);
+    cudaError_t rc;
+    if (const unsigned capacity=s.tile_capacity(); capacity && bytes>=s.scratch_bytes()) {
+        auto* used=reinterpret_cast<unsigned*>(values+routes*s.hidden);
+        auto* tiles=reinterpret_cast<expert_detail::ExpertTile*>(used+1);
+        expert_detail::group<<<1,256,0,stream>>>(ids,unsigned(routes),s.experts,used,tiles,capacity);
+        rc=cudaGetLastError();
+        if (rc!=cudaSuccess) return rc;
+        expert_detail::grouped_project<true><<<dim3(s.intermediate/64,capacity),128,0,stream>>>(
+            s,used,tiles,input,gate,up,mid);
+        rc=cudaGetLastError();
+        if (rc!=cudaSuccess) return rc;
+        expert_detail::grouped_project<false><<<dim3(s.hidden/64,capacity),128,0,stream>>>(
+            s,used,tiles,mid,down,nullptr,values);
+    } else {
+        expert_detail::project<true><<<unsigned(routes*s.intermediate/8),256,0,stream>>>(
+            s,ids,input,gate,up,mid);
+        rc=cudaGetLastError();
+        if (rc!=cudaSuccess) return rc;
+        expert_detail::project<false><<<unsigned(routes*s.hidden/8),256,0,stream>>>(
+            s,ids,mid,down,nullptr,values);
+    }
     rc=cudaGetLastError();
     if (rc!=cudaSuccess) return rc;
     expert_detail::combine<<<unsigned((size_t(s.tokens)*s.hidden+255)/256),256,0,stream>>>(

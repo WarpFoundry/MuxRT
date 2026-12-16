@@ -1134,16 +1134,26 @@ in contiguous BF16 with 16-byte alignment. Both H and M must be multiples
 of eight. A positive limit clamps both rounded projections symmetrically
 before SwiGLU. The down projection rounds to BF16 before FP32 weighted
 reduction in slot order. Reserve `ExpertShape::scratch_bytes()` from the step
-workspace before capture (zero means unsupported). The grant must cover
-`2 * tokens * slots * (H + M)` bytes through completion on the supplied
-stream. All buffers retain fixed addresses during graph replay. Routing data
-may change on every replay.
+workspace before capture (zero means unsupported). All buffers retain fixed
+addresses through completion on the supplied stream. Routing data may change
+on every replay.
+
+With at least 16 tokens, at most 256 experts, both widths divisible by 64
+and R = tokens × slots between 4E and 4096 inclusive, the preferred grant
+includes a device tile table. It adds `4 + 36 * (ceil(R / 8) + E)` bytes.
+Each replay groups up to eight routes per expert for BF16 tensor core
+projections. Both projections scatter back to the original slots so reduction
+order stays fixed. The matrix product uses a different FP32 accumulation
+order and may differ slightly after rounding. Reserve only
+`scratch_bytes(false)` to use the direct projections under memory pressure.
+That minimum is `2 * R * (H + M)` bytes. Any smaller grant is rejected.
 
 Run the independent reference test from the repository root with CUDA and
 PyTorch. Optionally append a local hf-ember-1-preview directory to the Python
 command for a first-layer safetensors fixture. Only the test uses PyTorch.
 Set `MUXRT_PROFILE_EXPERTS=1` for CUDA event timings of the default router,
-prepared router, experts and combined graph. Each value is the median of
+prepared router, direct experts, dispatched experts and combined graph.
+Each value is the median of
 seven 100-replay batches divided by 100 after ten warmup replays.
 
 ```sh

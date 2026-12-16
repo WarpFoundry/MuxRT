@@ -38,12 +38,15 @@ def check(lib, matrices, x, ids, weights, limit):
     weights = weights.float().contiguous()
     shape = Shape(*ids.shape, e, h, m, limit)
     size = lib.workspace(shape)
-    assert size == ids.numel() * (m + h) * 2
+    minimum = ids.numel() * (m + h) * 2
+    grouped = (len(x) >= 16 and e <= 256 and 4 * e <= ids.numel() <= 4096
+               and h % 64 == m % 64 == 0)
+    assert size == minimum + (4 + 36 * ((ids.numel() + 7) // 8 + e) if grouped else 0)
     scratch = torch.full((size + 32,), 123, dtype=torch.uint8)
     y = torch.empty_like(x)
     args = [v.data_ptr() for v in (ids, weights, x, *matrices, y, scratch[16:])]
     stream = torch.cuda.current_stream().cuda_stream
-    assert lib.run(shape, *args, size - 1, stream) == 1
+    assert lib.run(shape, *args, minimum - 1, stream) == 1
     assert lib.run(shape, *args, size, stream) == 0
     graph = torch.cuda.CUDAGraph()
     with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
@@ -57,6 +60,10 @@ def check(lib, matrices, x, ids, weights, limit):
         elif case == 2:
             ids.fill_(e)
         graph.replay()
+        if grouped:
+            first = y.clone()
+            graph.replay()
+            torch.testing.assert_close(y, first, atol=0, rtol=0)
         expected = reference(x, ids, weights, matrices, limit)
         delta = (y.float() - expected.float()).norm()
         relative = delta / expected.float().norm().clamp_min(1e-12)
@@ -64,6 +71,12 @@ def check(lib, matrices, x, ids, weights, limit):
         assert relative.item() < 0.005
         if case == 2:
             assert not y.count_nonzero()
+        if grouped:
+            scratch[16 + minimum:].fill_(123)
+            assert lib.run(shape, *args, minimum, stream) == 0
+            assert (scratch[16 + minimum:] == 123).all()
+            direct = (y.float() - expected.float()).norm()
+            assert direct / expected.float().norm().clamp_min(1e-12) < 0.005
         assert (scratch[:16] == 123).all() and (scratch[-16:] == 123).all()
 
 
@@ -110,9 +123,12 @@ def check_router(lib, matrices, x, router, bias, k, mode, normalize, scale=1., l
         experts = torch.cuda.CUDAGraph()
         with torch.cuda.graph(experts, stream=torch.cuda.current_stream()):
             assert lib.run(shape, *run, scratch.numel(), stream) == 0
+        direct = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(direct, stream=torch.cuda.current_stream()):
+            assert lib.run(shape, *run, 2 * ids.numel() * (m + h), stream) == 0
         print(f"{len(x)=} {e=} us default={replay_us(narrow):.2f} "
               f"route={replay_us(routing):.2f} "
-              f"experts={replay_us(experts):.2f} combined={replay_us(graph):.2f}")
+              f"direct={replay_us(direct):.2f} experts={replay_us(experts):.2f} combined={replay_us(graph):.2f}")
     errors = []
     for case in range(3):
         if case == 1:
@@ -197,6 +213,13 @@ def main():
             for normalize in (True, False):
                 check_router(lib, matrices, rand(9, 40), rand(count, 40) * 0.125,
                              torch.randn(count) if mode else None, k, mode, normalize, 1.5)
+
+        # Boundary, sparse, partial-tile and full-capacity batches.
+        for n, e, k in [(15, 4, 2), (16, 8, 2), (31, 16, 2), (33, 16, 3),
+                        (1024, 256, 4), (1025, 8, 4)]:
+            ids = torch.arange(n * k).reshape(n, k) % (e + 1)
+            check(lib, [rand(e, 64, 128), rand(e, 64, 128), rand(e, 128, 64)],
+                  rand(n, 128), ids, torch.rand(n, k), 0.5)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
 #include "../ops.cuh"
 #include <muxrt/bf16_vector.cuh>
 #include <muxrt/bf16_dual.cuh>
+#include <muxrt/bf16_rows.cuh>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -49,7 +50,9 @@ void vector_case() {
 
 // Include cancellation, cached tiles and the raw-word fallback. Emulate
 // each lane and shuffle on CPU so this test does not depend on cuBLAS.
-template<unsigned K,unsigned Lanes,unsigned Inputs>
+enum class Encoding { none, fixed, adaptive };
+
+template<unsigned K,unsigned Lanes,unsigned Inputs,Encoding RowEncoding=Encoding::none>
 void dual_case() {
     constexpr unsigned rows=64;
     auto w=managed<B>(rows*K),x=managed<B>(Inputs*K),y=managed<B>(Inputs*rows);
@@ -80,6 +83,21 @@ void dual_case() {
     check(cudaDeviceSynchronize());
     if(std::memcmp(y,expected.data(),Inputs*rows*sizeof(B)))
         throw std::runtime_error("dual projection changed reduction order");
+    // Test both fixed and adaptive row encodings against the raw
+    // kernel's reduction tree, independent of the worker dispatch.
+    if constexpr(RowEncoding!=Encoding::none) {
+        namespace tiles=muxrt::cuda::bf16_rows;
+        constexpr bool adaptive=RowEncoding==Encoding::adaptive;
+        constexpr unsigned count=rows*K/256;
+        auto cache=managed<unsigned>(count*97);
+        tiles::encode<Lanes,adaptive><<<count/4,128>>>(w,cache,count,K);
+        check(cudaMemset(y,0xff,Inputs*rows*sizeof(B)));
+        tiles::product<K,rows,Lanes,Inputs,adaptive><<<rows*Lanes/128,128>>>(cache,w,x,y);
+        check(cudaDeviceSynchronize());
+        if(std::memcmp(y,expected.data(),Inputs*rows*sizeof(B)))
+            throw std::runtime_error("row cache changed reduction order");
+        check(cudaFree(cache));
+    }
     if constexpr(K==2560) {
         namespace pair=muxrt::cuda::bf16_pair;
         auto cache=managed<unsigned>(pair::bytes(rows,K)/sizeof(unsigned));
@@ -96,6 +114,11 @@ void dual_case() {
 
 template<unsigned Inputs>
 void decode_cases() {
+    dual_case<1024,16,Inputs,Encoding::fixed>();
+    dual_case<2048,16,Inputs,Encoding::fixed>();
+    dual_case<3072,32,Inputs,Encoding::fixed>();
+    dual_case<2048,16,Inputs,Encoding::adaptive>();
+    dual_case<8192,32,Inputs,Encoding::adaptive>();
     dual_case<2560,16,Inputs>();
     dual_case<4096,16,Inputs>();
     dual_case<9728,32,Inputs>();
@@ -190,5 +213,5 @@ int main() {
         check(cudaFree(weights)); check(cudaFree(x)); check(cudaFree(temp));
         check(cudaFree(expected)); check(cudaFree(actual));
     }
-    puts("Twelve multi-input, two decode vector, 96 projection, four RMS and 64 packed RMS cases passed");
+    puts("42 multi-input, two decode vector, 96 projection, four RMS and 64 packed RMS cases passed");
 }

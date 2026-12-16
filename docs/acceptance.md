@@ -1,4 +1,36 @@
 # 需求、实现与提交对照
+## Isolated first-output and memory sensitivity
+
+On [four-way BF16 sequence tasks](../replays/evidence/agent-mix/bf16-matrix/isolated/README.md)
+the cached worker retained every vLLM success in both orders. SmolLM2
+input throughput intervals include zero gain. The additional resident
+memory is material to the result.
+
+As an internal sensitivity check, setting the native planning limit to
+the vLLM sampled peak rejected both imports at resolution. The base
+plans required 2115 and 4642 MiB respectively. At those minimum grants
+they ran without the optional row caches. The same task order and
+worker were used for the base runs. The exploratory variants below
+only changed uncached SM120 multi-row decode projections. Rates are
+subsequent tokens/s. The comparison uses the earlier vLLM runs as
+context only.
+
+| Model | Base peak MiB | Base | Strided 128 threads | 32 threads for 16 lanes | vLLM |
+|---|---:|---:|---:|---:|---:|
+| Qwen3-0.6B | 1934 | 1013, 1019 | 1004, 1013 | 1012 | 1050, 1049 |
+| SmolLM2-1.7B | 4462 | 434, 439 | 419, 421 | 406 | 437, 438 |
+
+The base Qwen3 run differed from the cached worker on 14 of 32
+continuations, all after EOS. SmolLM2 matched throughout. Reusing
+the strided reduction from the raw multi-input kernel reproduced all
+2048 cached IDs per model but slowed decode. Both experimental dispatch
+changes were discarded. The [CUDA regression](../extensions/dense-cuda/tests/projection.cu)
+checks the raw and cached reductions against CPU emulation at widths
+2 through 4, including both fixed and adaptive 2048-channel encodings.
+This does not guarantee that the production cuBLAS fallback uses that
+same reduction order. Exact-output calibration can still reject a
+layout on post-EOS differences.
+
 ## BF16 timing reuse across nearby lengths
 
 On the RTX 5060 Ti we ran the 48-length experiment below with the

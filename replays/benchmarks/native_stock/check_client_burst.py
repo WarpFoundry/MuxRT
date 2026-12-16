@@ -39,10 +39,12 @@ def measure(panel, trials, width=4):
     return rates, costs, output, changes
 
 
-def measure_stream(panel, trials, width=4):
+def measure_stream(panel, trials, width=4, single=None):
     costs, output = [], []
     early = 0
-    for case, rows in zip(panel, trials, strict=True):
+    if single is not None and len(single) != len(panel):
+        raise ValueError("missing isolated bursts")
+    for i, (case, rows) in enumerate(zip(panel, trials, strict=True)):
         if (len(case) not in (1, 2, 3, 4) or (width is not None and len(case) != width)
                 or any(count != 64 for _, count in case)):
             raise ValueError("unexpected workload")
@@ -58,7 +60,14 @@ def measure_stream(panel, trials, width=4):
             raise ValueError("no common decode window")
         overlap = sum(t <= ready for row in rows for t in row["ns"][1:])
         early += overlap
-        costs.append((ready, end-ready, end, len(case)*63-overlap))
+        first = ready
+        if single is not None:
+            for probe, row in zip(single[i], rows, strict=True):
+                if (probe["tokens"] != row["tokens"][:1] or len(probe["ns"]) != 1
+                        or probe["ns"][0] <= 0):
+                    raise ValueError("invalid isolated first token or time")
+            first = max(probe["ns"][0] for probe in single[i])
+        costs.append((first, end-ready, end, len(case)*63-overlap))
     counts = (sum(len(ids) for case in panel for ids, _ in case), sum(c[3] for c in costs), len(output)*64)
     rates = [n*1e9/sum(c[i] for c in costs) for i, n in enumerate(counts)]
     return rates, costs, output, early
@@ -148,7 +157,8 @@ def check_budget(run, budget):
     return memory["peak_bytes"] <= budget * 2**20
 
 
-def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None):
+def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None, isolate_first=False):
+    stream = stream or isolate_first
     if lookup_only and sequence_profile:
         raise ValueError("choose one panel")
     config = json.loads((model / "config.json").read_text())
@@ -183,17 +193,22 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
         for engine in ("vllm", "muxrt"):
             run = read(root, tag + "-" + engine)
             trials = run.pop("trials")
+            if ("single" in run) != isolate_first:
+                raise ValueError("isolated first-output mode mismatch")
+            single = run.pop("single") if isolate_first else None
+            if isolate_first and not isinstance(single, list):
+                raise ValueError("missing isolated bursts")
             verify(run, expected, engine, mode, kv_bytes)
             passed &= check_budget(run, budget)
             if configs.setdefault(engine, run) != run:
                 raise ValueError("configuration changed between orders")
-            metric = measure_stream if stream else measure
-            rates, costs, output, changes = metric(panel, trials, width)
+            metrics = measure_stream(panel, trials, width, single) if stream else measure(panel, trials, width)
+            rates, costs, output, changes = metrics
             if width is None:
                 output = restore_order(order, output)
                 waits, by_width = varied_metrics(panel, trials, order)
                 print(tag, engine, "short/long mean TTFT ms", [round(t, 2) for t in waits],
-                      "input/decode by width", {w: [round(v, 2) for v in pair] for w, pair in by_width.items()})
+                      "stream input/decode by width", {w: [round(v, 2) for v in pair] for w, pair in by_width.items()})
             if stream:
                 arrivals = sorted(row["ns"][0] for group in trials for row in group)
                 p95 = arrivals[(95*len(arrivals)-1)//100]
@@ -215,7 +230,8 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
                 scores = list(map(sum, grades))
             sequences.append(output)
             results.append((rates, costs, correct))
-            print(tag, engine, [round(v, 2) for v in rates], scores,
+            print(tag, engine, "isolated input / stream decode / end-to-end" if isolate_first else "",
+                  [round(v, 2) for v in rates], scores,
                   "early decode tokens" if stream else "first token changes", changes)
         (base, stock, required), (actual, native, correct) = results
         if sequence_profile:
@@ -243,6 +259,8 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("mode", choices=["bf16", "nvfp4"])
     parser.add_argument("--stream", action="store_true")
+    parser.add_argument("--isolate-first", action="store_true",
+                        help="pair one-output requests with 64-token streams, alternating order")
     widths = parser.add_mutually_exclusive_group()
     widths.add_argument("--vary-width", dest="width", action="store_const", const=None,
                         help="cycle through one to four requests on the mixed streaming panel")
@@ -255,4 +273,4 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--budget-mib", type=int, help="require both sampled peaks within the common limit")
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first) else 1)

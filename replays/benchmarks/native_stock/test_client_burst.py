@@ -1,4 +1,6 @@
 import unittest
+from contextlib import nullcontext
+from unittest.mock import patch
 
 from check_client_burst import check_budget, intervals, measure, measure_stream, token_differences, verify
 
@@ -32,6 +34,40 @@ class ClientBurstTest(unittest.TestCase):
         trials[3].pop()
         with self.assertRaises(ValueError):
             measure_stream(panel, trials, None)
+
+    def test_isolated_requests_alternate_without_reusing_ids(self):
+        import client_burst
+        calls = []
+
+        def capture(proc, model, case, key):
+            calls.append((key, case))
+            return [dict(tokens=[1]*n, ns=list(range(1, n+1))) for _, n in case]
+
+        with patch.object(client_burst, "identity", return_value={}), \
+                patch.object(client_burst, "four_panel", return_value=self.panel*2), \
+                patch.object(client_burst, "service", return_value=nullcontext()), \
+                patch.object(client_burst, "streamed", side_effect=capture):
+            report = client_burst.run(None, None, 1, isolate_first=True)
+        self.assertEqual([k for k, _ in calls], list(range(0, 24, 4)))
+        for (_, case), count in zip(calls, [64, 1, 1, 64, 64, 1], strict=True):
+            self.assertEqual(case, [([1, 2], count)]*4)
+        self.assertEqual(len(report["single"]), 2)
+        self.assertEqual(len(report["trials"]), 2)
+        measure_stream(self.panel*2, report["trials"], single=report["single"])
+
+    def test_isolated_first_does_not_move_stream_boundaries(self):
+        rows = [[dict(tokens=[i]*64, ns=list(range(i+1, i+65))) for i in range(4)]]
+        probes = [[dict(tokens=[i], ns=[i+10]) for i in range(4)]]
+        rates, costs, _, early = measure_stream(self.panel, rows, single=probes)
+        self.assertEqual(early, 6)
+        self.assertEqual(costs, [(13, 63, 67, 246)])
+        self.assertEqual(rates, [8e9/13, 246e9/63, 256e9/67])
+        for bad in ([], [[]], [probes[0][::-1]], [rows[0]]):
+            with self.assertRaises(ValueError):
+                measure_stream(self.panel, rows, single=bad)
+        probes[0][0]["ns"] = [0]
+        with self.assertRaises(ValueError):
+            measure_stream(self.panel, rows, single=probes)
 
     def test_answer_boundary(self):
         self.assertEqual(token_differences([[1, 2, 3], [1, 4], [1, 5]],

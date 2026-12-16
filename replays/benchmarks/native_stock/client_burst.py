@@ -144,7 +144,8 @@ def streamed(proc, model, case, start_id, *, clock=None):
     return list(rows.values())
 
 
-def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None):
+def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None, isolate_first=False):
+    stream = stream or isolate_first
     if lookup_only and sequence_profile:
         raise ValueError("choose one panel")
     if sequence_profile:
@@ -159,14 +160,20 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
         panel = burst_panel(panel, width)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(panel),
                   engine="muxrt" if binary else "vllm", trials=[])
+    if isolate_first:
+        report["single"] = []
     with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report, budget=budget) as proc:
         key = 0
         for i, case in enumerate([panel[0]] + panel, -1):
             if stream:
-                rows = streamed(proc, model, case, key)
-                key += len(case)
-                if i >= 0:
-                    report["trials"].append(rows)
+                jobs = [("trials", case)]
+                if isolate_first:
+                    jobs.insert(i % 2, ("single", [(ids, 1) for ids, _ in case]))
+                for field, requests in jobs:
+                    rows = streamed(proc, model, requests, key)
+                    key += len(requests)
+                    if i >= 0:
+                        report[field].append(rows)
                 continue
             trial = {}
             for n in ((1, 64) if i % 2 == 0 else (64, 1)):
@@ -183,6 +190,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--binary", type=Path, help="installed MuxRT, omit for vLLM")
     parser.add_argument("--stream", action="store_true")
+    parser.add_argument("--isolate-first", action="store_true",
+                        help="pair one-output requests with 64-token streams, alternating order")
     widths = parser.add_mutually_exclusive_group()
     widths.add_argument("--vary-width", dest="width", action="store_const", const=None,
                         help="cycle through one to four requests on the mixed streaming panel")
@@ -195,4 +204,4 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--budget-mib", type=int, help="cap native planning and sample both service process groups")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib)) + "\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first)) + "\n")

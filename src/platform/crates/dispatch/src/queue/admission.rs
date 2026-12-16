@@ -39,6 +39,13 @@ impl Dispatcher {
         // view on first use and reuse it for the rest of this scheduling decision.
         let ledger = LazyCell::new(|| self.ledger());
         let samples = GrantSamples::new(self);
+        if !has_deadlines
+            && ranked.len() > 1
+            && ranked[0].1.cache_wait.is_some()
+            && self.policy.prefer_mapped_turn()
+        {
+            self.prefer_mapped_peer(&mut ranked, &ledger);
+        }
         let mut action = None;
         let mut growth_failure = None;
         let mut drain = None;

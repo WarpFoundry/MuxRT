@@ -61,6 +61,56 @@ impl Resident {
 }
 
 impl Dispatcher {
+    // Only change the leader within one rank. Age advances on receipts, so an
+    // older waiter wins even if the peer has an endless stream of mapped work.
+    pub(super) fn prefer_mapped_peer(&self, ranked: &mut [(QueueRank, &Entry)], ledger: &Ledger) {
+        let (rank, waiting) = ranked[0];
+        let (Some(owner), Some((domain, target))) = (waiting.bound, &waiting.cache_wait) else {
+            return;
+        };
+        let Some(resident) = self.residents.get(&owner) else {
+            return;
+        };
+        let debt = resident.cache_debt.get(domain).copied().unwrap_or(0);
+        let growth = debt.saturating_sub(*target);
+        let work = waiting.workspace(&self.catalog.plans[owner]);
+        if waiting.cancelled
+            || growth == 0
+            || !resident
+                .pools
+                .get(domain)
+                .is_some_and(|p| p.restore_before_step)
+            || ledger.unreserved(domain)
+                >= growth.saturating_add(work.get(domain).copied().unwrap_or(0))
+        {
+            return;
+        }
+        let peer = ranked
+            .iter()
+            .take_while(|(r, _)| *r == rank)
+            .position(|(_, e)| {
+                let Some(id) = e.bound else {
+                    return false;
+                };
+                if id == owner
+                    || e.cancelled
+                    || e.job.priority != waiting.job.priority
+                    || e.cache_wait.is_some()
+                    || e.pending_input.is_some()
+                {
+                    return false;
+                }
+                let pool = self.residents.get(&id).and_then(|r| r.pools.get(domain));
+                pool.is_some_and(|p| p.restore_before_step && p.cache_reclaimable_mib > 0)
+                    && ledger
+                        .shortage(&[e.workspace(&self.catalog.plans[id])])
+                        .is_empty()
+            });
+        if let Some(index) = peer {
+            ranked[..=index].rotate_right(1);
+        }
+    }
+
     // A permanent grant must not make it impossible for a bound session to
     // restore its working set. Temporary competitors can retire after serving.
     pub(super) fn pin_blocks_restore(&self, plan: &Plan) -> bool {

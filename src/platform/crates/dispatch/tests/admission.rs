@@ -6981,3 +6981,68 @@ fn pinned_cold_grant_cannot_strand_a_live_restore() {
         }
     }
 }
+
+#[test]
+fn mapped_peer_can_only_delay_live_cache_exchange_until_rank_changes() {
+    // Two live sessions occupy 90 MiB. A turn needs 5 MiB and restoration
+    // needs another 10. Give the mapped owner only the remaining tied turns.
+    for (capacity, mandatory, turns) in [(100, true, 3), (100, false, 0), (105, true, 0)] {
+        let mut c = catalog();
+        c.devices.insert("gpu".into(), capacity);
+        for p in &mut c.plans[..2] {
+            p.resident_mib.insert("gpu".into(), 40);
+        }
+        c.plans[0].cache_growth_mib.insert("gpu".into(), 10);
+        let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+        d.add(job("waiting", "large", 0)).unwrap();
+        let initial = step(&mut d, "waiting");
+        d.add(job("mapped", "other", 0)).unwrap();
+        let waiting = serde_json::from_value(json!({
+            "phase":"cache_wait","tokens":0,"telemetry":{
+                "cache_wait_domain":"gpu","cache_debt_target_mib":0,
+                "resident_pool_bytes":{"gpu":{"quota":8<<20,"allocated":8<<20,
+                                               "restore_before_step":true}}
+            }
+        }))
+        .unwrap();
+        d.complete(&initial, waiting, 1.);
+        for _ in 0..=turns {
+            let peer = step(&mut d, "mapped");
+            let progress = serde_json::from_value(json!({
+                "phase":"step","tokens":1,"telemetry":{
+                    "reclaimable_mib":{"gpu":16},
+                    "resident_pool_bytes":{"gpu":{"quota":16<<20,"allocated":16<<20,
+                        "cache_reclaimable_mib":16,"restore_before_step":mandatory}}
+                }
+            }))
+            .unwrap();
+            d.complete(&peer, progress, 1.);
+        }
+        let action = d.next_action().unwrap();
+        if capacity == 105 {
+            assert!(
+                matches!(
+                    action,
+                    Action::GrowAndStep {
+                        plan: 0,
+                        mib: 10,
+                        ..
+                    }
+                ),
+                "{action:?}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    action,
+                    Action::TrimMemory {
+                        plan: 1,
+                        mib: 5,
+                        ..
+                    }
+                ),
+                "{action:?}"
+            );
+        }
+    }
+}

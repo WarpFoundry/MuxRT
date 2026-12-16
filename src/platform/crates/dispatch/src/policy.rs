@@ -37,6 +37,10 @@ pub trait Policy: Send {
     fn yield_for_start_loan(&self, _request: &Request) -> bool {
         false
     }
+    /// Break equal ranks in favor of mapped work before exchanging live cache.
+    fn prefer_mapped_turn(&self) -> bool {
+        false
+    }
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
     /// Prefer advancing existing work when all routes already have this many runnable peers.
     fn ready_width(&self, _plan: &Plan, _job: &Request) -> Option<usize> {
@@ -111,6 +115,9 @@ impl InteractiveMode for MeasuredInteractive {
     const ORDER_MEASURED_OPENS: bool = true;
 }
 impl<T: InteractiveMode> Policy for T {
+    fn prefer_mapped_turn(&self) -> bool {
+        true
+    }
     fn orders_targeted_opens(&self) -> bool {
         true
     }

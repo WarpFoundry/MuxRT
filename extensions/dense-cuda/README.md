@@ -5,6 +5,33 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Routed BF16 feed-forward layers
+
+The `qk-moe` descriptor matches Qwen3-MoE checkpoints with standard RoPE,
+normalized queries and keys, and BF16 weights. Import and run use the same
+worker as the dense descriptors. The host sees ordinary generation steps.
+The decoder uses FP32 paged KV, a 1024-token context, two sessions and
+256-token prefill chunks. It supports up to 256 experts with softmax top-k
+and optional renormalization. The checkpoint controls `decoder_sparse_step`
+and `mlp_only_layers`. No experts are offloaded. The full weight set and
+workspace must fit on one GPU.
+
+For each routed layer the loader accepts either per-expert BF16
+`gate_proj.weight`, `up_proj.weight`, `down_proj.weight` or stacked
+`experts.gate_up_proj` [E,2M,H] and `experts.down_proj` [E,H,M].
+It checks the original shard index and byte ranges before splitting stacked
+metadata into upload slices. The decoder reserves the route arrays and
+expert scratch once from its fixed grant and reuses them across layers.
+All-routed checkpoints omit the dense MLP buffers. The model package owns
+routing policy and the residual addition. Projection and routing kernels
+live in the CUDA device plugin.
+
+Run `python extensions/dense-cuda/tests/routed.py /path/to/bin/muxrt`
+with the installed descriptor and Transformers 5.25.1, PyTorch and
+safetensors. The test uses local random weights and a test tokenizer. It
+checks inspection failures, chunking, concurrent decode and generated token
+IDs against Transformers. Production execution requires no Python.
+
 ## Single-copy BF16 projection storage
 
 With cuBLAS and full BF16 reductions, importing Qwen3-0.6B or

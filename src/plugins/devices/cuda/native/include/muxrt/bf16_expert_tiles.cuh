@@ -1,4 +1,5 @@
 #pragma once
+#include "expert_shape.hpp"
 #include "bf16_mma.cuh"
 #include <cuda_bf16.h>
 
@@ -14,11 +15,6 @@ __device__ inline float activate(float value,float other,float limit) {
     }
     return value/(1.f+expf(-value))*other;
 }
-
-struct ExpertTile {
-    unsigned expert;
-    int rows[8];
-};
 
 // Reserve at most one partial tile per expert, including the invalid-id
 // bucket. The on-device count keeps the graph grid independent of routing.

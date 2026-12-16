@@ -10,6 +10,7 @@
 #include <cmath>
 #include "compact_vocab.hpp"
 #include <muxrt/bf16_row_layout.hpp>
+#include <muxrt/expert_shape.hpp>
 #ifdef MUXRT_DENSE_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
 #include <muxrt/bf16_pair.cuh>
@@ -86,9 +87,31 @@ inline bool nvfp4_pack(const Json& q) {
            valid(group.at("input_activations"),"local");
 }
 
+inline float rotary_theta(const Json& config) {
+    if (config.contains("rope_parameters") && !config.at("rope_parameters").is_null()) {
+        const auto& rope=config.at("rope_parameters");
+        require(rope.at("rope_type")=="default" &&
+                (!config.contains("rope_theta") || rope.at("rope_theta")==config.at("rope_theta")),
+                "expected standard rotary parameters");
+        return rope.at("rope_theta");
+    }
+    return config.at("rope_theta");
+}
+
 struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
+    unsigned experts=0, top_k=0, expert_width=0;
+    bool normalize_routes=false;
+    std::set<unsigned> routed;
+    muxrt::cuda::ExpertShape expert_shape(unsigned n) const {
+        return {n,top_k,experts,hidden,expert_width,0};
+    }
+    size_t expert_bytes() const {
+        if (!experts) return 0;
+        const auto shape=expert_shape(rows());
+        return 2*rows()*top_k*sizeof(unsigned)+shape.scratch_bytes();
+    }
     size_t compact_bytes=0,projection_bytes=0;
     unsigned prefill_layers=0,prefill_probe=0;
     size_t measured_bytes=0;
@@ -158,6 +181,7 @@ struct Shape {
     // Only the optional full-window worker consumes original-order BF16
     // projection weights. Other packages retain the packed FP32-KV plan.
     bool full_window() const {
+        if (experts) return false;
 #ifdef MUXRT_DENSE_CUBLAS
         if (fp4 || mha_window) return true;
         const bool supported=(hidden==2560 && inner==9728 && layers==36 && heads==32) ||
@@ -203,9 +227,10 @@ struct Shape {
                 sessions*size_t(kv_size()),n*inner};
     }
     size_t cache_bytes() const { return cache_elements() * (full_window() ? 2 : 4); }
+    unsigned dense_width() const { return routed.size()==layers ? 0 : inner; }
     size_t scratch_elements() const {
         if (full_window()) return 0; // Packed inputs use the shared stage.
-        return 2 * batch * std::max({hidden, q_size(), inner});
+        return 2 * batch * std::max({hidden, q_size(), dense_width()});
     }
 
     // The decoder allocates every turn buffer at load, including both prefill rows.
@@ -213,7 +238,7 @@ struct Shape {
     size_t workspace_bytes() const {
         const auto batch = rows();
         const auto activations = full_window() ? window_workspace().words()
-            : 2 * batch * (hidden + q_size() + kv_size() + inner);
+            : 2 * batch * (hidden + q_size() + kv_size() + dense_width());
         const auto pages = sessions * context / page;
         // Each token has a token ID and a pair of page-table coordinates.
         size_t gemm=0;
@@ -226,7 +251,7 @@ struct Shape {
 #endif
         // Full-window readout reuses projection output after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;
-        return projection_scratch() + prefill_bytes() + gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
+        return expert_bytes() + projection_scratch() + prefill_bytes() + gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
             + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
     }
@@ -239,11 +264,30 @@ struct Shape {
           heads(dimension(config.at("num_attention_heads"), 256)),
           kv(dimension(config.at("num_key_value_heads"), heads)),
           dim(config.contains("head_dim") ? dimension(config.at("head_dim"), 128) : hidden / heads),
-          eps(config.at("rms_norm_eps")), theta(config.at("rope_theta")),
+          eps(config.at("rms_norm_eps")), theta(rotary_theta(config)),
           qk_norm(plugin.at("qk_norm")), tied(config.at("tie_word_embeddings")),
           fp4(config.contains("quantization_config") && nvfp4_pack(config.at("quantization_config"))),
           w8(!fp4 && config.contains("quantization_config")),
           compressed(w8 && channel_pack(config.at("quantization_config"))) {
+        if (plugin.value("routed_softmax",false)) {
+            experts=dimension(config.at(config.contains("num_experts") ?
+                "num_experts" : "num_local_experts"),256);
+            require(!config.contains("num_local_experts") || config.at("num_local_experts")==experts,
+                    "conflicting expert counts");
+            top_k=dimension(config.at("num_experts_per_tok"),experts);
+            expert_width=dimension(config.at("moe_intermediate_size"));
+            normalize_routes=config.at("norm_topk_prob");
+            const unsigned step=dimension(config.at("decoder_sparse_step"),layers);
+            const auto& dense=config.at("mlp_only_layers");
+            require(!fp4 && !w8 && dense.is_array() && expert_shape(batch).scratch_bytes(),
+                    "expected BF16 routed projections with widths divisible by eight");
+            for (unsigned i=step-1;i<layers;i+=step) routed.insert(i);
+            for (const auto& i:dense) {
+                require(i.is_number_unsigned() && i<layers,"invalid dense layer index");
+                routed.erase(i.get<unsigned>());
+            }
+            require(!routed.empty(),"missing routed layer");
+        }
 #ifdef MUXRT_DENSE_CUBLAS
         // Split-half RoPE without Q/K normalization, one KV head per query.
         mha_window=plugin.contains("bf16_reduction") && !qk_norm && !fp4 && !w8 && tied &&
@@ -376,6 +420,32 @@ static bool automatic_storage(const Json& plugin) {
 
 class Checkpoint {
     std::map<std::string, Tensor> tensors;
+    // Expose stacked gate/up and down tensors as file slices. This only
+    // changes metadata after validating the original shard index and ranges.
+    void split_experts(const std::string& prefix) {
+        auto gate=tensors.find(prefix+"gate_up_proj");
+        if (gate==tensors.end()) return;
+        auto down=tensors.find(prefix+"down_proj");
+        const unsigned e=shape.experts,h=shape.hidden,m=shape.expert_width;
+        require(gate->second.shape==Json::array({e,2*m,h}) &&
+                down!=tensors.end() && down->second.shape==Json::array({e,h,m}),
+                "invalid stacked expert projections");
+        const size_t bytes=size_t(h)*m*2;
+        for (unsigned i=0;i<e;++i) {
+            const auto base=prefix+std::to_string(i)+".";
+            auto slice=[&](const Tensor& t,const char* name,unsigned index,Json dims) {
+                require(tensors.emplace(base+name+".weight",
+                    Tensor{t.file,t.offset+index*bytes,bytes,dims}).second,
+                    "duplicate expert projection");
+            };
+            slice(gate->second,"gate_proj",2*i,{m,h});
+            slice(gate->second,"up_proj",2*i+1,{m,h});
+            slice(down->second,"down_proj",i,{h,m});
+        }
+        tensors.erase(gate);
+        tensors.erase(down);
+    }
+
     void shard(const fs::path& file, const Json& index) {
         const auto bytes = fs::file_size(file);
         std::ifstream input(file, std::ios::binary);
@@ -397,7 +467,7 @@ class Checkpoint {
                         ? (dtype == "I32" || dtype == "I64") : (dtype == "I8" || dtype == "F32")))) &&
                     range.is_array() && range.size() == 2 &&
                     range[0].is_number_unsigned() && range[1].is_number_unsigned() &&
-                    dims.is_array() && (dims.size() == 1 || dims.size() == 2), "invalid dense tensor " + key);
+                    dims.is_array() && (dims.size() == 1 || dims.size() == 2 || (shape.experts && dims.size()==3)), "invalid dense tensor " + key);
             size_t start = range[0], end = range[1], size = (dtype == "I8" || dtype=="U8" || dtype=="F8_E4M3") ? 1 : dtype == "BF16" ? 2 : dtype == "I64" ? 8 : 4;
             for (const auto& d : dims) size *= dimension(d, 524288);
             require(end <= bytes - header - 8 && end > start && end - start == size &&
@@ -526,6 +596,17 @@ public:
                 get(p+"self_attn.q_norm", {s.dim});
                 get(p+"self_attn.k_norm", {s.dim});
             }
+            if (s.routed.count(i)) {
+                split_experts(p+"mlp.experts.");
+                get(p+"mlp.gate",{s.experts,s.hidden});
+                for (unsigned j=0;j<s.experts;++j) {
+                    auto e=p+"mlp.experts."+std::to_string(j)+".";
+                    get(e+"gate_proj",{s.expert_width,s.hidden});
+                    get(e+"up_proj",{s.expert_width,s.hidden});
+                    get(e+"down_proj",{s.hidden,s.expert_width});
+                }
+                continue;
+            }
             projection(p+"mlp.up_proj", {s.inner,s.hidden});
             projection(p+"mlp.gate_proj", {s.inner,s.hidden});
             projection(p+"mlp.down_proj", {s.hidden,s.inner});
@@ -545,6 +626,7 @@ public:
             require(shape.compact_bytes+shape.readout_bytes()<table.bytes,"vocabulary does not compress");
         }
         require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm)
+                + (s.experts ? s.routed.size()*(3*s.experts-2) : 0)
                 + (7*s.layers - s.bf16_projections.size()) * (s.w8 + s.compressed + 3*s.fp4),
                 "unsupported extra tensors");
     }

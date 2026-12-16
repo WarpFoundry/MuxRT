@@ -32,7 +32,7 @@ fi
 "$nvcc" -std=c++17 --default-stream per-thread -O3 \
   --cudart static -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
   -Isrc/plugins/devices/cuda/native/include "$src/worker.cu" "$@" -o "$out/dense-worker"
-for profile in qk-norm plain; do
+for profile in qk-norm plain qk-moe; do
   mkdir -p "$out/$profile"
   cp "$src/$profile/plugin.json" "$out/$profile/"
   ln -f "$out/dense-worker" "$out/$profile/worker"

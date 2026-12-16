@@ -4,7 +4,7 @@
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/cuda_device_profile.hpp>
 #include <muxrt/paged_turn.cuh>
-#include "upload.cuh"
+#include "routed.cuh"
 #include "readout.cuh"
 #include "greedy.cuh"
 #include "decode_graph.cuh"
@@ -37,6 +37,7 @@ struct Block {
     LinearWeight gate, up, down;
     void *keys, *values; // Cache element type is fixed by the loaded plan.
     unsigned *pair_gate=nullptr, *pair_q=nullptr, *pair_o=nullptr, *pair_down=nullptr;
+    RoutedWeights routed;
 };
 
 class Decoder : public llm::Generation {
@@ -86,6 +87,7 @@ class Decoder : public llm::Generation {
     Matrix embedding, final_norm, head;
     unsigned* readout_masks=nullptr;
     std::vector<Block> layers;
+    RoutedStep routed;
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
     muxrt::cuda::PagedTurn inputs;
     Choice* winner;
@@ -148,11 +150,15 @@ public:
         for (unsigned i = 0; i < s.layers; ++i) {
             auto p = "model.layers." + std::to_string(i) + ".";
             auto a = p + "self_attn.";
+            const bool sparse=s.routed.count(i);
             layers.push_back({load(p+"input_layernorm"), load(p+"post_attention_layernorm"),
                 projection(a+"q_proj"), projection(a+"k_proj"), projection(a+"v_proj"), projection(a+"o_proj"),
                 s.qk_norm ? load(a+"q_norm") : nullptr, s.qk_norm ? load(a+"k_norm") : nullptr,
-                projection(p+"mlp.gate_proj"), projection(p+"mlp.up_proj"), projection(p+"mlp.down_proj"),
+                sparse ? LinearWeight{} : projection(p+"mlp.gate_proj"),
+                sparse ? LinearWeight{} : projection(p+"mlp.up_proj"),
+                sparse ? LinearWeight{} : projection(p+"mlp.down_proj"),
                 pool.take(s.cache_bytes(),"keys"), pool.take(s.cache_bytes(),"values")});
+            if (sparse) layers.back().routed.load(pool,cp,uploads,p+"mlp.");
 #ifdef MUXRT_DENSE_NVFP4
             if constexpr (std::is_same_v<Weights,Checkpoint>) {
                 if (s.fp4) {
@@ -264,8 +270,9 @@ public:
             k = buffer(batch*s.kv_size());
             v = buffer(batch*s.kv_size());
             attention = buffer(batch*s.q_size());
-            gate = buffer(batch*s.inner);
-            up = buffer(batch*s.inner);
+            if (s.experts) routed.prepare(pool,s,hardware);
+            gate = s.dense_width() ? buffer(batch*s.inner) : nullptr;
+            up = s.dense_width() ? buffer(batch*s.inner) : nullptr;
             scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
             scores = buffer(s.vocab);
         }
@@ -277,6 +284,8 @@ public:
         Json info = Json::object();
         info["cuda_device"] = muxrt::cuda::device_report<Json>(hardware);
         info["layers"] = s.layers;
+        if (s.experts) info["routed"]={{"layers",s.routed.size()},{"experts",s.experts},
+            {"top_k",s.top_k},{"workspace_bytes",s.expert_bytes()}};
         info["page_tokens"] = Shape::page;
         info["weights"] = s.fp4 ? "nvfp4-pack-quantized" : s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
@@ -287,7 +296,9 @@ public:
 #ifdef MUXRT_FLASHINFER_ACTIVATION
             if (!s.fp4) info["swiglu_timings_restored"]=timing_hits.value("swiglu",false);
 #endif
+#ifdef MUXRT_DENSE_CUBLAS
             if (!timing_hits.empty()) info["kernel_timings_restored"]=timing_hits;
+#endif
             if (s.projection_bytes) {
                 info["bf16_projection_bytes"]=s.projection_bytes;
 #ifdef MUXRT_DENSE_CUBLAS
@@ -388,6 +399,8 @@ public:
             n=32;
         }
         project(Site::Output,{b.o.to(hidden,h),{},{}},attended,qd,true);
+        if (b.routed.router)
+            return routed.run(s,b.routed,n,b.post,hidden,normalized,scratch);
         Projections output{b.down.to(hidden,h),{},{}};
         if (b.gate.codes && b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
             prepare(hidden,b.post,h,true);

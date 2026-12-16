@@ -1,0 +1,25 @@
+{
+  "evict_idle_fixed": true,
+  "models": [
+    {
+      "path": "SmolLM2-135M-Instruct/package",
+      "device": "gpu",
+      "prewarm": false
+    },
+    {
+      "path": "dd/package",
+      "device": "gpu",
+      "prewarm": false
+    },
+    {
+      "path": "whisper-tiny/package",
+      "device": "gpu",
+      "prewarm": false
+    },
+    {
+      "path": "Qwen3-4B/package",
+      "device": "gpu",
+      "prewarm": false
+    }
+  ]
+}

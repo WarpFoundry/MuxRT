@@ -1,0 +1,300 @@
+{
+  "models": [
+    "SmolLM2-135M-Instruct",
+    "ddpm-cifar10-32",
+    "whisper-tiny",
+    "Qwen3-4B"
+  ],
+  "host": [
+    512,
+    256,
+    768,
+    1024
+  ],
+  "device": [
+    1131,
+    1296,
+    784,
+    9033
+  ],
+  "runs": [
+    {
+      "candidate": false,
+      "rows": [
+        {
+          "model": 0,
+          "ready": [
+            0
+          ],
+          "reserved_mib": [
+            512,
+            1131
+          ],
+          "ms": 397.267593,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        },
+        {
+          "model": 1,
+          "ready": [
+            0,
+            1
+          ],
+          "reserved_mib": [
+            768,
+            2427
+          ],
+          "ms": 407.15214,
+          "output": "6f06d86f3bae10ee623e2ccd962b7d8bb9f20a25c5c9ce3416e599284a6e4bb1"
+        },
+        {
+          "model": 2,
+          "ready": [
+            0,
+            1,
+            2
+          ],
+          "reserved_mib": [
+            1536,
+            3211
+          ],
+          "ms": 222.421296,
+          "output": "dfd6a74e4ade1f000cb4354f49cdd81d2b931077b467d4fb4f3a419c96cbe9c6"
+        },
+        {
+          "model": 3,
+          "ready": [
+            3
+          ],
+          "reserved_mib": [
+            1024,
+            9033
+          ],
+          "ms": 5023.046893,
+          "output": "fdc86535c3035d17102f95693decb2a1f44fff1ce8c572f5efeed95f0816fb21"
+        },
+        {
+          "model": 0,
+          "ready": [
+            0,
+            3
+          ],
+          "reserved_mib": [
+            1536,
+            10164
+          ],
+          "ms": 257.504873,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        }
+      ]
+    },
+    {
+      "candidate": true,
+      "rows": [
+        {
+          "model": 0,
+          "ready": [
+            0
+          ],
+          "reserved_mib": [
+            512,
+            1131
+          ],
+          "ms": 281.524994,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        },
+        {
+          "model": 1,
+          "ready": [
+            0,
+            1
+          ],
+          "reserved_mib": [
+            768,
+            2427
+          ],
+          "ms": 397.839618,
+          "output": "6f06d86f3bae10ee623e2ccd962b7d8bb9f20a25c5c9ce3416e599284a6e4bb1"
+        },
+        {
+          "model": 2,
+          "ready": [
+            0,
+            1,
+            2
+          ],
+          "reserved_mib": [
+            1536,
+            3211
+          ],
+          "ms": 219.864903,
+          "output": "dfd6a74e4ade1f000cb4354f49cdd81d2b931077b467d4fb4f3a419c96cbe9c6"
+        },
+        {
+          "model": 3,
+          "ready": [
+            0,
+            3
+          ],
+          "reserved_mib": [
+            1536,
+            10164
+          ],
+          "ms": 4939.720436,
+          "output": "fdc86535c3035d17102f95693decb2a1f44fff1ce8c572f5efeed95f0816fb21"
+        },
+        {
+          "model": 0,
+          "ready": [
+            0,
+            3
+          ],
+          "reserved_mib": [
+            1536,
+            10164
+          ],
+          "ms": 14.445736,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        }
+      ]
+    },
+    {
+      "candidate": true,
+      "rows": [
+        {
+          "model": 0,
+          "ready": [
+            0
+          ],
+          "reserved_mib": [
+            512,
+            1131
+          ],
+          "ms": 287.900785,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        },
+        {
+          "model": 1,
+          "ready": [
+            0,
+            1
+          ],
+          "reserved_mib": [
+            768,
+            2427
+          ],
+          "ms": 397.347494,
+          "output": "6f06d86f3bae10ee623e2ccd962b7d8bb9f20a25c5c9ce3416e599284a6e4bb1"
+        },
+        {
+          "model": 2,
+          "ready": [
+            0,
+            1,
+            2
+          ],
+          "reserved_mib": [
+            1536,
+            3211
+          ],
+          "ms": 225.68216,
+          "output": "dfd6a74e4ade1f000cb4354f49cdd81d2b931077b467d4fb4f3a419c96cbe9c6"
+        },
+        {
+          "model": 3,
+          "ready": [
+            0,
+            3
+          ],
+          "reserved_mib": [
+            1536,
+            10164
+          ],
+          "ms": 4900.574663,
+          "output": "fdc86535c3035d17102f95693decb2a1f44fff1ce8c572f5efeed95f0816fb21"
+        },
+        {
+          "model": 0,
+          "ready": [
+            0,
+            3
+          ],
+          "reserved_mib": [
+            1536,
+            10164
+          ],
+          "ms": 15.416181,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        }
+      ]
+    },
+    {
+      "candidate": false,
+      "rows": [
+        {
+          "model": 0,
+          "ready": [
+            0
+          ],
+          "reserved_mib": [
+            512,
+            1131
+          ],
+          "ms": 283.742486,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        },
+        {
+          "model": 1,
+          "ready": [
+            0,
+            1
+          ],
+          "reserved_mib": [
+            768,
+            2427
+          ],
+          "ms": 399.732633,
+          "output": "6f06d86f3bae10ee623e2ccd962b7d8bb9f20a25c5c9ce3416e599284a6e4bb1"
+        },
+        {
+          "model": 2,
+          "ready": [
+            0,
+            1,
+            2
+          ],
+          "reserved_mib": [
+            1536,
+            3211
+          ],
+          "ms": 217.182041,
+          "output": "dfd6a74e4ade1f000cb4354f49cdd81d2b931077b467d4fb4f3a419c96cbe9c6"
+        },
+        {
+          "model": 3,
+          "ready": [
+            3
+          ],
+          "reserved_mib": [
+            1024,
+            9033
+          ],
+          "ms": 5408.612888,
+          "output": "fdc86535c3035d17102f95693decb2a1f44fff1ce8c572f5efeed95f0816fb21"
+        },
+        {
+          "model": 0,
+          "ready": [
+            0,
+            3
+          ],
+          "reserved_mib": [
+            1536,
+            10164
+          ],
+          "ms": 260.339103,
+          "output": "fe62c3a2c9408327cc9f6a778b47f6cce99c0f44c794c79ccc3d13d9ce38d529"
+        }
+      ]
+    }
+  ]
+}

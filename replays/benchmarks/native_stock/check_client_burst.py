@@ -196,6 +196,8 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if ("single" in run) != isolate_first:
                 raise ValueError("isolated first-output mode mismatch")
             single = run.pop("single") if isolate_first else None
+            # Monotonic CUPTI window origins vary across process launches.
+            run.pop("starts", None)
             if isolate_first and not isinstance(single, list):
                 raise ValueError("missing isolated bursts")
             verify(run, expected, engine, mode, kv_bytes)

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Optional BF16 attention weights for prefill
+
+[Four-session BF16 results](../replays/evidence/agent-mix/bf16-matrix/prefill-views/README.md) on RTX 5060 Ti show higher input throughput in both internal orders on both models. Against vLLM, Qwen3-0.6B passed both phases on these tasks. SmolLM2-1.7B-Instruct still missed the input target.
+
 ## BF16 storage and projection costs
 
 [Matched controls and CUDA traces](../replays/evidence/agent-mix/bf16-matrix/storage-activity/README.md) localize the four-session tradeoff to input weight restoration and uncached decode projections. Neither layout wins both phases at 4600 MiB.

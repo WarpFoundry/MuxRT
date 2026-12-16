@@ -126,14 +126,21 @@ def streamed(proc, model, case, start_id, *, clock=None):
     return stream_jobs(proc, [(model.name, ids, n) for ids, n in case], start_id, clock=clock)
 
 
-def stream_jobs(proc, jobs, start_id, *, clock=None, priorities=None):
+def stream_jobs(proc, jobs, start_id, *, clock=None, priorities=None, stagger=None):
     batch = [dict(id=str(start_id+j), model=name, task="generate",
                   input=dict(input_ids=ids, max_new_tokens=count, stream=True))
              for j, (name, ids, count) in enumerate(jobs)]
     if priorities is not None:
         for request, priority in zip(batch, priorities, strict=True):
             request["priority"] = priority
-    packet = json.dumps(batch, separators=(",", ":")).encode() + b"\n"
+    split, after = stagger or (len(batch), 0)
+    if stagger and (clock is None or not 0 < split < len(batch)
+                    or not 0 < after < min(j["input"]["max_new_tokens"] for j in batch[:split])):
+        raise ValueError("invalid delayed submission")
+    def encode(part):
+        return json.dumps(part, separators=(",", ":")).encode() + b"\n"
+    packet = encode(batch[:split])
+    delayed = encode(batch[split:]) if stagger else None
     rows = {job["id"]: dict(tokens=[], ns=[]) for job in batch}
     pending = set(rows)
     start = perf_counter_ns()
@@ -162,6 +169,11 @@ def stream_jobs(proc, jobs, start_id, *, clock=None, priorities=None):
             tokens.append(full[-1])
             pending.remove(key)
         row["ns"].append(arrival)
+        if delayed and all(len(rows[j["id"]]["tokens"]) >= after for j in batch[:split]):
+            clock["submit_ns"] = perf_counter_ns() - start
+            proc.stdin.write(delayed)
+            proc.stdin.flush()
+            delayed = None
     for job in batch:
         if len(rows[job["id"]]["tokens"]) != job["input"]["max_new_tokens"]:
             raise ValueError("truncated token stream")

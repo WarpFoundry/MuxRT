@@ -32,7 +32,7 @@ def describe(catalog, models, budget):
     return result
 
 
-def replay(binary, path, panel, budget, priority):
+def replay(binary, path, panel, budget, priority, during_decode):
     run = dict(short_priority=priority, start=perf_counter_ns(), trials=[])
     with subprocess.Popen([binary, "run", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           start_new_session=True) as proc:
@@ -40,7 +40,12 @@ def replay(binary, path, panel, budget, priority):
             with memory_samples(proc, run, budget):
                 for i, jobs in enumerate([panel[0]] + panel):
                     priorities = [0]*4 + [priority]*4 if priority else None
-                    rows = stream_jobs(proc, jobs, i * len(jobs), priorities=priorities)
+                    clock = {}
+                    stagger = (4, 8 + 6*i) if during_decode else None
+                    rows = stream_jobs(proc, jobs, i * len(jobs), priorities=priorities,
+                                       clock=clock, stagger=stagger)
+                    if i and stagger:
+                        run.setdefault("submit_ns", []).append(clock["submit_ns"])
                     if i:
                         run["trials"].append(rows)
         finally:
@@ -73,7 +78,7 @@ def main(args):
                 prompts=sha256(json.dumps(panel).encode()).hexdigest(), runs=[])
     for index in (0, 1, 1, 0):
         run = replay(args.binary, args.catalogs[index], panel, args.budget,
-                     2 if args.prioritize_short and index else 0)
+                     2 if args.prioritize_short and index else 0, args.during_decode)
         data["runs"].append(dict(placement=index, **run))
         print(index, run["gpu_memory"], flush=True)
     args.output.write_text(json.dumps(data))
@@ -89,4 +94,5 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--prioritize-short", action="store_true")
     parser.add_argument("--compare-slack", action="store_true")
+    parser.add_argument("--during-decode", action="store_true")
     main(parser.parse_args())

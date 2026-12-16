@@ -147,7 +147,7 @@ retain their original worker.
 Use the original multilingual OpenAI Whisper-tiny directory. Include
 `config.json`, `generation_config.json`, `preprocessor_config.json`,
 `tokenizer.json` and `model.safetensors`. The worker converts FP32 weights
-to FP16 once during loading. It accepts one recording of up to 30 seconds,
+to FP16 once during loading. Each request accepts up to 30 seconds of audio, with
 greedy English transcription and plain text output without timestamps.
 
 ```sh
@@ -160,6 +160,17 @@ task `transcribe` with input field `pcm_base64` containing standard padded
 Base64 of those same PCM bytes. The response includes `token_ids` for
 the original tokenizer and a `truncated` flag. Do not send a WAV header
 inside the raw payload. Longer recordings must be split before use.
+
+To transcribe two recordings concurrently, import the checkpoint into
+a new directory and send two `transcribe` requests with distinct IDs
+as one JSON array through `muxrt run`. The service encodes each input
+separately, then shares decoder turns when both recordings have the
+same decoder position. Match replies by ID. The shorter recording may
+finish first. The native worker reserves space for both recordings at
+load time. Existing imports retain their original worker and limits.
+Without a step budget, the plugin returns control after at most four
+decoder tokens or as soon as either recording ends. With a step
+budget each decoder turn advances by one token.
 
 For repeated requests, `muxrt transcribe MODEL -` holds the model in memory.
 Write a little-endian 32-bit byte count followed by that many raw PCM bytes

@@ -87,7 +87,8 @@ __device__ float reduce(float value,bool maximum=false) {
     return result;
 }
 
-__global__ void softmax(half* x,int valid,int stride) {
+__global__ void softmax(half* x,int valid,int stride,const int* prefix=nullptr) {
+    if(prefix) valid=stride=*prefix;
     x+=blockIdx.x*stride;
     float peak=-INFINITY;
     for(int i=threadIdx.x;i<valid;i+=256) peak=fmaxf(peak,float(x[i]));

@@ -36,7 +36,7 @@ def instrument(folder, source):
     return replace(source, "}, &pool);", "}, &pool);\n    cudaFree(window::segment::buffer);\n    return status;")
 
 
-PANELS = {408024: (1, 2, 4), 2082451485: (1, 4), 20261216: (1, 4), 190731: (1, 4)}
+PANELS = dict.fromkeys((408024, 2082451485, 20261216, 190731), (1, 2, 4))
 
 
 def replay(model, folder, release):

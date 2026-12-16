@@ -100,3 +100,44 @@ Capture in a new directory and keep raw model data outside the repository.
 python "$T/down_oracle.py" "$CLI" "$CAPTURE" "$FP" "$NEW_DIRECTORY"
 OPENBLAS_NUM_THREADS=4 python "$T/down_reference.py" "$CAPTURE" "$FP" "$BF"
 ```
+
+## Full two-part and asynchronous stock replay
+
+The zero discrepancies for two parts on the eight terminal rows did
+not transfer to answer retention. The additional runs use the same
+private worker digest and inputs as the one- and four-part trials.
+Losses and gains below compare two parts to production.
+
+| Seed | Production | Two parts | Lost | Gained | First tokens changed | vLLM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 408024 | 31 | 35 | 2 | 6 | 12 | 32 |
+| 2082451485 | 40 | 41 | 7 | 8 | 17 | 39 |
+| 20261216 | 37 | 35 | 7 | 5 | 19 | 36 |
+| 190731 | 38 | 40 | 4 | 6 | 18 | 38 |
+| Total | 146 | 151 | 20 | 25 | 66 | 145 |
+
+Each asynchronous vLLM 0.35.0 panel starts a new process using a
+private copy of the Stream-K control cache. All 64 recorded FP4 GEMM
+choices were unchanged after the four processes. The regular four-slot
+settings apply. These are quality comparisons with previous native
+captures. They are unsuitable for comparing speed.
+
+Against these four vLLM runs, production loses add/1 (first difference
+at token two) and lookup/29 (token one) on 408024. It gains lookup/15
+there, lookup/27 on 2082451485 and lookup/1 on 20261216, all from
+the first token. The two- and four-part trials each lose 20 vLLM
+successes and gain 26 and 27 respectively. Keep earlier stock runs
+as independent evidence of sensitivity on 408024.
+
+For the replay above, also create the stock files before checking.
+Use an unmodified copy of the cache from four_groups.py. Archive each
+stock and native JSON with gzip in the checker's evidence directory
+in a scratch checkout.
+
+```sh
+cp -r "$PREVIOUS_GROUPS_DIR/cache-control" "$NEW_DIRECTORY/cache"
+export FLASHINFER_AUTOTUNE_CACHE_DIR="$NEW_DIRECTORY/cache"
+for seed in 408024 2082451485 20261216 190731; do
+    python "$T/staggered_vllm.py" "$FP" "$NEW_DIRECTORY/$seed-stock.json" --four --quality-seed "$seed"
+done
+```

@@ -14,6 +14,9 @@ gained 28 items and lost 22 over 256 prompts. It remains experimental.
 The [terminal row reference](../replays/evidence/agent-mix/four/stream/split/README.md#terminal-row-reference)
 found seven BF16 differences from FP64 across 737,280 projection outputs
 in eight prompts. This local check does not establish answer retention.
+[Full two-part replay](../replays/evidence/agent-mix/four/stream/split/README.md#full-two-part-and-asynchronous-stock-replay)
+lost 20 production successes. Production scored 146/256 against 145/256
+in four new vLLM runs but lost two reference successes.
 
 [Four-way 4B comparison and isolated controls](../replays/evidence/agent-mix/four/README.md)
 cover BF16 and NVFP4. BF16 retained all vLLM successes with higher

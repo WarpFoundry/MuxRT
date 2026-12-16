@@ -38,6 +38,20 @@ static void CUPTIAPI complete(CUcontext ctx, uint32_t stream, uint8_t *buffer,
         auto rc = cuptiActivityGetNextRecord(buffer, valid, &record);
         if (rc == CUPTI_ERROR_MAX_LIMIT_REACHED) break;
         check(rc);
+        if (record->kind == CUPTI_ACTIVITY_KIND_MEMCPY) {
+            auto *m = reinterpret_cast<CUpti_ActivityMemcpy6 *>(record);
+            fprintf(out, "%llu\t%llu\t%llu\t%u\t@copy\n",
+                    (unsigned long long)m->start, (unsigned long long)m->end,
+                    (unsigned long long)m->bytes, unsigned(m->copyKind));
+            continue;
+        }
+        if (record->kind == CUPTI_ACTIVITY_KIND_MEMSET) {
+            auto *m = reinterpret_cast<CUpti_ActivityMemset4 *>(record);
+            fprintf(out, "%llu\t%llu\t%llu\t0\t@set\n",
+                    (unsigned long long)m->start, (unsigned long long)m->end,
+                    (unsigned long long)m->bytes);
+            continue;
+        }
         if (record->kind != CUPTI_ACTIVITY_KIND_CONCURRENT_KERNEL) continue;
         auto *k = reinterpret_cast<CUpti_ActivityKernel10 *>(record);
         fprintf(out, "%llu\t%llu\t%u\t%u\t%s\n",
@@ -55,6 +69,10 @@ extern "C" int InitializeInjection() {
     check(cuptiActivityRegisterTimestampCallback(timestamp));
     check(cuptiActivityRegisterCallbacks(request, complete));
     check(cuptiActivityEnable(CUPTI_ACTIVITY_KIND_CONCURRENT_KERNEL));
+    if (getenv("MUXRT_TRACE_MEMORY")) {
+        check(cuptiActivityEnable(CUPTI_ACTIVITY_KIND_MEMCPY));
+        check(cuptiActivityEnable(CUPTI_ACTIVITY_KIND_MEMSET));
+    }
     check(cuptiActivityFlushPeriod(100));
     atexit([] { cuptiActivityFlushAll(0); });
     return 1;

@@ -60,7 +60,7 @@ def burst(proc, model, case, count, start_id):
     return dict(ns=elapsed, tokens=tokens)
 
 
-def streamed(proc, model, case, start_id):
+def streamed(proc, model, case, start_id, *, clock=None):
     batch = [dict(id=str(start_id+j), model=model.name, task="generate",
                   input=dict(input_ids=ids, max_new_tokens=count, stream=True))
              for j, (ids, count) in enumerate(case)]
@@ -70,6 +70,8 @@ def streamed(proc, model, case, start_id):
     start = perf_counter_ns()
     proc.stdin.write(packet)
     proc.stdin.flush()
+    if clock is not None:
+        clock["start"] = start
     while pending:
         line = proc.stdout.readline()
         arrival = perf_counter_ns() - start

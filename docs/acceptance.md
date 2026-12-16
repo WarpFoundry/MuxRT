@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B streaming GPU activity
+
+The [BF16 timeline](../replays/evidence/agent-mix/bf16-matrix/activity/README.md)
+compares first delivery and subsequent token throughput against vLLM
+with and without CUDA tracing. The four short controls favor MuxRT in
+both windows. Four of 20 control outputs differ. Accuracy and sustained
+hardware utilization remain open.
+
 ## SmolLM2 answer stability and tied predictions
 
 The [active-width comparison](../replays/evidence/agent-mix/bf16-matrix/mha-answers/prefix/README.md)

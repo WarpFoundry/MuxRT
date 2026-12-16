@@ -360,6 +360,11 @@ public:
             }
         }
         const auto& policy=attention_plan;
+        if (policy.decode_profile.sms) {
+            const auto& decode=policy.decode_profile;
+            info["decode_attention"]={{"sms",decode.sms},{"blocks_per_sm",decode.blocks_per_sm},
+                {"registers_per_thread",decode.registers_per_thread},{"shared_bytes",decode.shared_bytes}};
+        }
         if (policy.group>1) {
             info["attention_plan"]={{"heads_per_block",policy.group},{"unroll",policy.unroll},
                 {"min_tokens",policy.min_tokens},{"sms",policy.profile.sms},

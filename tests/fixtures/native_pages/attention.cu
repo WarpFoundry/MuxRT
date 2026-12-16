@@ -48,6 +48,14 @@ void verify() {
     muxrt::cuda::AttentionPlan standalone;
     check(standalone.prepare<D>(H,K,W));
     check(plan.prepare<D>(H,K,W,&hardware));
+    assert(plan.decode_profile.sms==standalone.decode_profile.sms);
+    assert(plan.decode_profile.blocks_per_sm==standalone.decode_profile.blocks_per_sm);
+    if constexpr (W==16) {
+        muxrt::cuda::LaunchProfile fused;
+        check(fused.inspect(muxrt::cuda::detail::attend<D,true,float,float*>,512,0,&hardware));
+        assert(plan.decode_profile.blocks_per_sm==fused.blocks_per_sm);
+        assert(plan.decode_profile.registers_per_thread==fused.registers_per_thread);
+    } else assert(!plan.decode_profile.sms);
     assert(plan.group==standalone.group && plan.unroll==standalone.unroll &&
            plan.min_tokens==standalone.min_tokens);
     const unsigned expected=W!=16 ? 1 : H==16 || H==8 ? 4 : H/K;
@@ -87,7 +95,7 @@ void verify() {
     check(cudaDeviceSynchronize());
     assert(!std::memcmp(out,actual,N*H*D*sizeof(float)));
     check(plan.prepare<D>(H,K,12));
-    assert(plan.group==1 && !plan.profile.blocks_per_sm);
+    assert(plan.group==1 && !plan.profile.blocks_per_sm && !plan.decode_profile.blocks_per_sm);
     {
         // Compare the BF16 pool to the same rounded K/V in the FP32 pool.
         // The scalar path reads its current token directly, as in Decode.
@@ -237,7 +245,51 @@ void history() {
     check(cudaFree(ref)); check(cudaFree(out));
 }
 
+// Four independent rows may now share one resident wave with more
+// query blocks than SMs. Compare every generated value and page against
+// the ordered append path, including mixed lengths and page boundaries.
+template<int D>
+void independent_wave() {
+    using namespace muxrt::cuda;
+    using B=__nv_bfloat16;
+    constexpr unsigned n=4, heads=16, kv=8, count=n*64*kv*D, width=n*heads*D;
+    auto ids=managed<unsigned>(n*4);
+    auto pos=managed<Position>(n);
+    auto q=managed<float>(width), k=managed<float>(n*kv*D), v=managed<float>(n*kv*D);
+    auto ref=managed<float>(width), out=managed<float>(width);
+    auto keys=managed<B>(count), values=managed<B>(count);
+    auto old_k=managed<B>(count), old_v=managed<B>(count);
+    for (unsigned i=0;i<n*4;++i) ids[i]=(7*i+3)%(n*4);
+    for (unsigned i=0;i<n;++i) pos[i]={4*i,16*i+15*(i%2)};
+    for (unsigned i=0;i<width;++i) q[i]=sin(0.05*i);
+    for (unsigned i=0;i<n*kv*D;++i) {
+        k[i]=cos(0.21*i);
+        v[i]=sin(0.07*i);
+    }
+    for (unsigned i=0;i<count;++i) {
+        old_k[i]=keys[i]=B(sin(0.13*i));
+        old_v[i]=values[i]=B(cos(0.37*i));
+    }
+    AttentionPlan plan;
+    check(plan.prepare<D,B>(heads,kv,16));
+    assert(plan.decode_profile.blocks_per_sm>0);
+    plan.min_tokens=n+1;
+    check(planned_attention<D>(pos,ids,16,q,k,v,old_k,old_v,ref,n,heads,kv,nullptr,plan));
+    check(planned_attention<D>(pos,ids,16,q,k,v,keys,values,out,n,heads,kv,nullptr,plan,true));
+    check(cudaDeviceSynchronize());
+    assert(!std::memcmp(ref,out,width*sizeof(float)));
+    assert(!std::memcmp(old_k,keys,count*sizeof(B)));
+    assert(!std::memcmp(old_v,values,count*sizeof(B)));
+    check(cudaFree(pos)); check(cudaFree(ids));
+    check(cudaFree(q)); check(cudaFree(k)); check(cudaFree(v));
+    check(cudaFree(ref)); check(cudaFree(out));
+    check(cudaFree(keys)); check(cudaFree(values));
+    check(cudaFree(old_k)); check(cudaFree(old_v));
+}
+
 int main() {
+    independent_wave<64>();
+    independent_wave<128>();
     history<64>();
     history<128>();
     using muxrt::cuda::AttentionPlan;
@@ -249,8 +301,17 @@ int main() {
     assert(!selection.inline_decode(4,16,36));
     assert(selection.inline_decode(2,16,36));
     assert(selection.inline_decode(4,16,64));
+    selection.decode_profile.sms=36;
+    selection.decode_profile.blocks_per_sm=2;
+    assert(selection.inline_decode(4,16,36));
+    assert(selection.inline_decode(4,18,36));
+    assert(!selection.inline_decode(4,19,36));
+    assert(!selection.inline_decode(4,16,35));
+    assert(!selection.inline_decode(1u<<30,16,36));
     selection.group=2;
     selection.min_tokens=4;
+    assert(selection.inline_decode(3,16,36));
+    assert(!selection.inline_decode(4,16,36));
     assert(selection.inline_decode(3,16,64));
     assert(!selection.inline_decode(4,16,64));
     assert(AttentionPlan::grouping(16,0)==1);

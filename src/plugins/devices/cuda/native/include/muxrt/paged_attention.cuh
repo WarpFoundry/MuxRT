@@ -230,12 +230,16 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
 // uses the same 16-way FP32 reduction. Only KV reuse and unrolling vary.
 struct AttentionPlan {
     unsigned group=1, unroll=0, min_tokens=0, dim=0;
-    LaunchProfile profile{};
+    LaunchProfile profile{}, decode_profile{};
 
-    // One block per query head. Inline append saves a launch for small
-    // turns, but its extra registers hurt when blocks must run in waves.
+    // Independent queries can append inline if the grid fits in one
+    // resident wave. The grouped prefill kernel has a different footprint.
+    // Keep the one-block estimate for callers without a matching profile.
     bool inline_decode(unsigned tokens,unsigned q,unsigned sms) const {
-        return tokens && q && tokens<=sms/q && (group==1 || tokens<min_tokens);
+        const unsigned resident=decode_profile.sms>0 && unsigned(decode_profile.sms)==sms
+            && decode_profile.blocks_per_sm>0 ? decode_profile.blocks_per_sm : 1;
+        return tokens && q && uint64_t(tokens)*q<=uint64_t(sms)*resident &&
+               (group==1 || tokens<min_tokens);
     }
 
     static unsigned grouping(unsigned q, unsigned kv) {
@@ -275,6 +279,9 @@ public:
         static_assert(Dim==64 || Dim==128);
         *this={};
         if (width!=16) return cudaSuccess;
+        auto rc=decode_profile.inspect(detail::attend<Dim,true,Cache,Output>,
+                                       32*detail::attention_rows<Dim>,0,hardware);
+        if (rc!=cudaSuccess) return rc;
         switch (grouping(q,kv)) {
         case 4: return select<Dim,4,Cache,Output>(q,hardware);
         case 3: return select<Dim,3,Cache,Output>(q,hardware);

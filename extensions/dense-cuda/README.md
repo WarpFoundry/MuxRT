@@ -151,8 +151,13 @@ sequence can append its own K and V inside attention. One query head
 per KV group writes the slot. Every query reads the current input
 directly with cache rounding and reads only older positions from the
 pool. For multiple sequences the decoder uses this path when the number
-of query blocks (rows times query heads) fits within the device SM count
-and grouped attention has not reached its launch threshold.
+of query blocks (rows times query heads) fits within one resident wave
+and grouped attention has not reached its launch threshold. The worker
+queries occupancy for the compiled inline kernel during plan preparation.
+Its `decode_attention` diagnostics report SM count, resident blocks per
+SM, registers per thread and static shared memory. Multiplying the first
+two gives the grid capacity. The grouped prefill occupancy is separate.
+Without a matching profile the planner estimates one block per SM.
 
 For 64- and 128-channel heads the ungrouped kernel reads four history
 positions per warp before updating softmax. Complete groups exclude the

@@ -20,6 +20,16 @@ struct Projection {
 };
 struct Projections {
     Projection first, second, third;
+    bool bf16_activations=false;
+
+    __device__ float activation(float value) const {
+        return bf16_activations ? float(B(value)) : value;
+    }
+    // The next RMSNorm consumes the full sum. Round the saved residual
+    // only when it becomes an operand of the following addition.
+    __device__ void store(float& out,float value,bool residual) const {
+        out=residual ? activation(out)+activation(value) : activation(value);
+    }
 
     __host__ __device__ unsigned channels() const {
         return first.channels + second.channels + third.channels;
@@ -168,7 +178,7 @@ __global__ void prefill(Projections group, const B* x,
         const unsigned inner=proj.channels;
         for (unsigned j=0;j<2;++j) for (unsigned z=0;z<4;++z) {
             const unsigned t=row+m+lane/4+z/2*8, c=col+n/2+j*8+lane%4*2+z%2;
-            const float a=acc[j].v[z], b=acc[j+2].v[z];
+            const float a=group.activation(acc[j].v[z]), b=group.activation(acc[j+2].v[z]);
             const float v=t<count ? (a/(1+expf(-a)))*b : 0.f;
             const unsigned dest=t*inner+c/256*256+c%32*8+c%256/32;
             const B high=__float2bfloat16(v);
@@ -186,7 +196,7 @@ __global__ void prefill(Projections group, const B* x,
         if (t<count) {
             auto& out=proj.output[t*proj.channels+c];
             const float v=acc[j].v[z];
-            out=residual ? out+v : v;
+            group.store(out,v,residual);
         }
     }
 }

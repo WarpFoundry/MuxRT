@@ -128,7 +128,7 @@ public:
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1, cp.shape.mixed_chunk()}),
-          s(cp.shape), correct_prefill(correct && !s.full_window()),
+          s(cp.shape), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
           token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.window(), "unsupported deployment profile");
@@ -325,8 +325,10 @@ public:
         info["layers"] = s.layers;
         if (s.experts) info["routed"]={{"layers",s.routed.size()},{"experts",s.experts},
             {"index_bytes",s.routed.size()*s.expert_index_bytes},{"top_k",s.top_k},{"workspace_bytes",s.expert_bytes()}};
-        if (s.paged_bf16 && !s.w8 && !s.fp4)
+        if (s.paged_bf16 && !s.w8 && !s.fp4) {
+            info["paged_activation_dtype"]=s.bf16_activations ? "BF16" : "FP32";
             info["paged_logits_dtype"]=s.bf16_logits ? "BF16" : "FP32";
+        }
         info["page_tokens"] = Shape::page;
         info["weights"] = s.fp4 ? "nvfp4-pack-quantized" : s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
@@ -380,7 +382,7 @@ public:
     virtual void condition(float*, const muxrt::cuda::Position*, unsigned) {}
     virtual void heads(unsigned, float* q, float* k, float*, Matrix q_norm, Matrix k_norm,
                        const muxrt::cuda::Position* pos, unsigned n) {
-        prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,q_norm,k_norm,pos,s.heads,s.eps,s.theta);
+        prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,q_norm,k_norm,pos,s.heads,s.eps,s.theta,s.bf16_activations);
     }
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
@@ -417,11 +419,12 @@ public:
         };
         auto project = [&](Site site, Projections group, const float* input, unsigned in,
                            bool residual, Matrix norm=nullptr) {
+            group.bf16_activations=s.bf16_activations;
             if (norm && !residual && normalized_four(group,input,norm,normalized,in,n,s.eps)) return;
             const bool direct=norm && packed(in) && tensor_prefill(group,in,n);
             if (direct) prepare(input,norm,in,group.first.codes || correct_prefill);
             else if (norm) {
-                normalize(input,norm,normalized,in,n,s.eps);
+                normalize(input,norm,normalized,in,n,s.eps,s.bf16_activations);
                 input=normalized;
             }
             auto launch = [&](Variant variant) {
@@ -456,18 +459,18 @@ public:
             n=32;
         }
         if (direct)
-            project_packed({b.o.to(hidden,h),{},{}},scratch+skip,qd,n,true,false,Variant::Standard);
+            project_packed({b.o.to(hidden,h),{},{},s.bf16_activations},scratch+skip,qd,n,true,false,Variant::Standard);
         else if (s.paged_bf16 && !b.o.codes)
-            linear({b.o.to(hidden,h),{},{}},attention+skip,qd,n,true,s.share_attention()?nullptr:scratch,false);
+            linear({b.o.to(hidden,h),{},{},s.bf16_activations},attention+skip,qd,n,true,s.share_attention()?nullptr:scratch,false);
         else
             project(Site::Output,{b.o.to(hidden,h),{},{}},attention+skip,qd,true);
         if (b.routed.router)
             return routed.run(s,b.routed,n,b.post,hidden,normalized,scratch);
-        Projections output{b.down.to(hidden,h),{},{}};
+        Projections output{b.down.to(hidden,h),{},{},s.bf16_activations};
         if (b.gate.codes && b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
             prepare(hidden,b.post,h,true);
             auto* middle=reinterpret_cast<Weight*>(gate);
-            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
+            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{},s.bf16_activations};
             tuning.run(Site::GateUp,n,[&](bool four) {
                 channel::launch<true>(pair,scratch,h,n,false,four,middle);
             });
@@ -475,14 +478,14 @@ public:
                 channel::launch(output,middle,s.inner,n,true,four);
             });
         } else if (!b.gate.codes && !b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
-            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
+            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{},s.bf16_activations};
             auto* middle=reinterpret_cast<Weight*>(gate);
             prepare(hidden,b.post,h,correct_prefill);
             if (correct_prefill) bf16_mlp<true>(pair,output,scratch,middle,h,s.inner,n,dispatch);
             else bf16_mlp<false>(pair,output,scratch,middle,h,s.inner,n,dispatch);
         } else {
             project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}},hidden,h,false,b.post);
-            swiglu<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner);
+            swiglu<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner,s.bf16_activations);
             project(Site::Down,output,gate,s.inner,true);
         }
         check(cudaGetLastError());
@@ -506,15 +509,15 @@ public:
     }
 
     void paged_readout(unsigned n,const unsigned* ends=nullptr) {
-        if (!ends && !readout_masks &&
+        if (!s.bf16_activations && !ends && !readout_masks &&
             normalized_four({{head,scores,s.vocab},{},{}},x,final_norm,normalized,s.hidden,n,s.eps)) {
             if (s.bf16_logits)
                 readout::round_logits<<<(n*s.vocab+255)/256,256>>>(scores,n*s.vocab);
         } else {
             if (ends) {
                 for (unsigned i=0;i<n;++i)
-                    normalize(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.hidden,1,s.eps);
-            } else normalize(x,final_norm,normalized,s.hidden,n,s.eps);
+                    normalize(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.hidden,1,s.eps,s.bf16_activations);
+            } else normalize(x,final_norm,normalized,s.hidden,n,s.eps,s.bf16_activations);
             project_logits(n);
         }
         check(cudaMemsetAsync(winner,0,n*sizeof(Choice)));
@@ -808,7 +811,7 @@ public:
                     }
                     continue;
                 }
-                normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
+                normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps,s.bf16_activations);
                 project_logits(1);
                 if (rows[i].greedy_token) {
                     Choice pick;

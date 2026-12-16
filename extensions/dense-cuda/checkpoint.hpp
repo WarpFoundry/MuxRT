@@ -130,7 +130,7 @@ struct Shape {
         if (!full_reduction || hidden!=2560) return nullptr;
         return striped_post ? "striped" : "grouped";
     }
-    bool mha_window=false, paged_bf16=false, bf16_logits=false;
+    bool mha_window=false, paged_bf16=false, bf16_logits=false, bf16_activations=false;
     bool row_cache() const { return hidden==1024 || mha_window; }
     enum class Tiles { none, qkv, striped, gate, all };
     Tiles tiles=Tiles::none;
@@ -330,6 +330,12 @@ struct Shape {
         }
         require(sessions!=max_width || bf16_kv(),
                 "four sessions require the BF16 KV plan");
+        if (plugin.contains("paged_activation_dtype")) {
+            const auto& dtype=plugin.at("paged_activation_dtype");
+            require(paged_bf16 && !w8 && !fp4 && (dtype=="BF16" || dtype=="FP32"),
+                    "invalid activation dtype for this execution plan");
+            bf16_activations=dtype=="BF16";
+        }
         if (plugin.contains("paged_logits_dtype")) {
             const auto& dtype=plugin.at("paged_logits_dtype");
             require(paged_bf16 && !w8 && !fp4 && (dtype=="BF16" || dtype=="FP32"),
@@ -698,6 +704,7 @@ public:
             options["paged_kv_bytes"]=kv;
             if (!shape.w8 && !shape.fp4) {
                 options["paged_accumulation"]="FP32";
+                if (shape.bf16_activations) options["paged_activation_dtype"]="BF16";
                 options["paged_logits_dtype"]=shape.bf16_logits ? "BF16" : "FP32";
             }
         }

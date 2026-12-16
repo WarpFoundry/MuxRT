@@ -91,11 +91,14 @@ def reduction_receipt(target, plan):
     if plan["options"].get("bf16_reduction") != policy:
         raise ValueError("plan and plugin reduction policies differ")
     result = dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())
+    activation = settings.get("paged_activation_dtype", "FP32")
+    if activation not in ("BF16", "FP32") or resolved.get("paged_activation_dtype", "FP32") != activation:
+        raise ValueError("activation precision differs from the plugin descriptor")
     if "paged_logits_dtype" in settings or "paged_logits_dtype" in resolved:
         dtype = settings.get("paged_logits_dtype", "FP32")
         if dtype not in ("BF16", "FP32") or resolved.get("paged_logits_dtype") != dtype:
             raise ValueError("logits precision differs from the plugin descriptor")
-    for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation", "paged_logits_dtype"):
+    for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation", "paged_logits_dtype", "paged_activation_dtype"):
         if key in resolved or key in plan["options"]:
             if key not in resolved or key not in plan["options"] or resolved[key] != plan["options"][key]:
                 raise ValueError("plan and plugin paged attention settings differ")

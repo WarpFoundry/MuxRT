@@ -246,6 +246,20 @@ void four_inputs(unsigned width) {
     check(cudaDeviceSynchronize());
     if (memcmp(expected,actual,sizeof(float)*elements))
         throw std::runtime_error("four-way output or guard changed");
+    // Compare the fused four-way path with independently rounded input
+    // and projection output. The extra element remains a guard.
+    normalize(input,norm,normalized,width,4,eps);
+    check(cudaDeviceSynchronize());
+    for (unsigned i=0;i<4*width;++i) normalized[i]=float(B(normalized[i]));
+    linear(group(expected),normalized,width,4);
+    auto rounded=group(actual);
+    rounded.bf16_activations=true;
+    if (!normalized_four(rounded,input,norm,normalized,width,4,eps))
+        throw std::runtime_error("expected BF16 four-way projection");
+    check(cudaDeviceSynchronize());
+    for (unsigned i=0;i<elements-1;++i) expected[i]=float(B(expected[i]));
+    if (memcmp(expected,actual,sizeof(float)*elements))
+        throw std::runtime_error("BF16 projection rounding changed");
     auto mixed=group(actual);
     mixed.second.codes=reinterpret_cast<const signed char*>(weights);
     if (normalized_four(mixed,input,norm,normalized,width,4,eps) ||
@@ -257,7 +271,34 @@ void four_inputs(unsigned width) {
     check(cudaFree(norm)); check(cudaFree(weights));
 }
 
+void residual_precision() {
+    constexpr unsigned width=256, channels=128;
+    auto input=managed<float>(32*width);
+    auto weights=managed<B>(channels*width);
+    auto scratch=managed<B>(32*width);
+    auto result=managed<float>(32*channels);
+    std::fill(weights,weights+channels*width,B(0.f));
+    for (unsigned i=0;i<channels;++i) weights[i*width]=B(1.f);
+    std::fill(input,input+32*width,0.00392f);
+    // The two operands round independently. Rounding their sum before
+    // normalization would lose the low bits of this particular example.
+    const float initial=1.003f;
+    const float sum=float(B(initial))+float(B(input[0]));
+    assert(float(B(sum))!=sum);
+    for (unsigned rows : {1u,4u,32u}) {
+        std::fill(result,result+32*channels,initial);
+        Projections projection{{weights,result,channels},{},{},true};
+        linear(projection,input,width,rows,true,scratch,false);
+        check(cudaDeviceSynchronize());
+        for (unsigned i=0;i<32*channels;++i)
+            assert(result[i]==(i<rows*channels ? sum : initial));
+    }
+    check(cudaFree(input)); check(cudaFree(weights));
+    check(cudaFree(scratch)); check(cudaFree(result));
+}
+
 int main() {
+    residual_precision();
     for (unsigned width:{64,257,576,896,1152,1600}) four_inputs(width);
     attention_columns<64,9,3>();
     attention_columns<64,8,8>();

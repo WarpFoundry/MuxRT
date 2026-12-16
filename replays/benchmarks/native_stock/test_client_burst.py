@@ -244,10 +244,11 @@ class ClientBurstTest(unittest.TestCase):
         from check_client_burst import matched_head
         self.assertFalse(matched_head(run))
         for dtype in ("BF16", "FP32"):
+            verify(dict(run, paged_activation_dtype=dtype), {}, "muxrt", "bf16", 128)
             reported = dict(run, paged_logits_dtype=dtype)
             verify(reported, {}, "muxrt", "bf16", 128)
             self.assertEqual(matched_head(reported), dtype == "BF16")
-        for key, value in (("paged_logits_dtype", "FP16"), ("paged_kv_dtype", "FP32"), ("paged_kv_bytes", 64),
+        for key, value in (("paged_activation_dtype", "FP16"), ("paged_logits_dtype", "FP16"), ("paged_kv_dtype", "FP32"), ("paged_kv_bytes", 64),
                            ("paged_accumulation", "BF16"), ("bf16_reduction", "full")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify(dict(run, **{key: value}), {}, "muxrt", "bf16", 128)

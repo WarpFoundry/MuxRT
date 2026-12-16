@@ -87,7 +87,7 @@ __global__ void project(Projections group, const float* __restrict__ x, unsigned
             if constexpr (Ordered) {
                 float value=float(B(sum));
                 dest=residual ? value+(carry ? dest : float(B(dest))) : value;
-            } else dest = residual ? sum + dest : sum;
+            } else group.store(dest,sum,residual);
         }
     }
 }
@@ -192,7 +192,7 @@ inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out
     linear({{w,y,out},{},{}},x,in,count,residual,scratch,correct);
 }
 
-template<class Output,bool Interleaved=false>
+template<class Output,bool Interleaved=false,bool Round=false>
 __global__ void rms(const float* x, Matrix weight, Output* y, unsigned n, float eps) {
     x += blockIdx.x * n;
     y += Interleaved ? blockIdx.x : blockIdx.x*n;
@@ -204,8 +204,10 @@ __global__ void rms(const float* x, Matrix weight, Output* y, unsigned n, float 
     __syncthreads();
     float total = sum_warp(threadIdx.x % 32 < blockDim.x/32 ? partial[threadIdx.x % 32] : 0);
     float scale = rsqrtf(total/n + eps);
-    for (unsigned d = threadIdx.x; d < n; d += blockDim.x)
-        y[Interleaved ? 4*d : d] = x[d] * scale * __bfloat162float(weight[d]);
+    for (unsigned d = threadIdx.x; d < n; d += blockDim.x) {
+        const float v=x[d]*scale*__bfloat162float(weight[d]);
+        y[Interleaved ? 4*d : d] = Round ? float(B(v)) : v;
+    }
 }
 
 // The normalization producer can store [channel, request] directly.
@@ -230,7 +232,7 @@ __global__ void project_four(Projections group,const float4* __restrict__ input,
     #pragma unroll
     for (unsigned i=0;i<4;++i) {
         float value=sum_warp(values[i]);
-        if (!threadIdx.x) out[i*stride+row]=value;
+        if (!threadIdx.x) out[i*stride+row]=group.activation(value);
     }
 }
 
@@ -238,7 +240,8 @@ inline bool normalized_four(Projections group,const float* input,Matrix norm,flo
                             unsigned in,unsigned count,float eps) {
     if (count!=4 || packed(in) || group.first.codes || group.second.codes || group.third.codes ||
         reinterpret_cast<uintptr_t>(temp)%alignof(float4)) return false;
-    rms<float,true><<<4,256>>>(input,norm,temp,in,eps);
+    if (group.bf16_activations) rms<float,true,true><<<4,256>>>(input,norm,temp,in,eps);
+    else rms<float,true><<<4,256>>>(input,norm,temp,in,eps);
     project_four<<<(group.channels()+1)/2,dim3(32,2)>>>(
         group,reinterpret_cast<const float4*>(temp),in);
     return true;
@@ -303,13 +306,20 @@ __global__ void short_rms(const float* __restrict__ x, Matrix __restrict__ weigh
     }
 }
 
-inline void normalize(const float* x, Matrix weight, float* y, unsigned n, unsigned rows, float eps) {
+template<bool Round=false>
+inline void normalize_as(const float* x, Matrix weight, float* y, unsigned n, unsigned rows, float eps) {
     switch(n) {
-    case 1024: short_rms<4><<<rows,256>>>(x,weight,y,eps); break;
-    case 2048: short_rms<8><<<rows,256>>>(x,weight,y,eps); break;
-    case 2560: short_rms<10><<<rows,256>>>(x,weight,y,eps); break;
-    default: rms<<<rows,256>>>(x,weight,y,n,eps);
+    case 1024: short_rms<4,false,Round><<<rows,256>>>(x,weight,y,eps); break;
+    case 2048: short_rms<8,false,Round><<<rows,256>>>(x,weight,y,eps); break;
+    case 2560: short_rms<10,false,Round><<<rows,256>>>(x,weight,y,eps); break;
+    default: rms<float,false,Round><<<rows,256>>>(x,weight,y,n,eps);
     }
+}
+
+inline void normalize(const float* x, Matrix weight, float* y, unsigned n, unsigned rows,
+                      float eps, bool round=false) {
+    if (round) normalize_as<true>(x,weight,y,n,rows,eps);
+    else normalize_as<false>(x,weight,y,n,rows,eps);
 }
 
 // The caller guarantees a width divisible by 256 and a whole tile
@@ -332,7 +342,7 @@ inline void normalize_packed(const float* x, Matrix weight, B* out, float* temp,
 // as split-half rotation while retaining the original warp reduction order.
 __global__ void prepare_heads(float* q, float* k, Matrix q_norm, Matrix k_norm,
                               const muxrt::cuda::Position* pos, unsigned heads,
-                              float eps, float theta) {
+                              float eps, float theta, bool round=false) {
     const unsigned d = threadIdx.x, dim = blockDim.x;
     const bool query = blockIdx.y < heads;
     const unsigned stride = query ? heads : gridDim.y-heads;
@@ -348,20 +358,24 @@ __global__ void prepare_heads(float* q, float* k, Matrix q_norm, Matrix k_norm,
         float total = sum_warp(d%32 < dim/32 ? partial[d%32] : 0);
         value = value * rsqrtf(total/dim + eps) * __bfloat162float(weight[d]);
     }
-    data[d] = value;
+    data[d] = round ? float(B(value)) : value;
     __syncthreads();
     const unsigned half_dim = dim/2;
     if (d < half_dim) {
         float s, c;
         sincosf(pos[blockIdx.x].index * powf(theta, -float(d)/half_dim), &s, &c);
         const float a = data[d], b = data[d+half_dim];
-        x[d] = c*a - s*b;
-        x[d+half_dim] = s*a + c*b;
+        const float first=c*a-s*b, second=s*a+c*b;
+        x[d] = round ? float(B(first)) : first;
+        x[d+half_dim] = round ? float(B(second)) : second;
     }
 }
 
-__global__ void swiglu(float* gate, const float* up, unsigned n) {
+__global__ void swiglu(float* gate, const float* up, unsigned n, bool round=false) {
     auto i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) gate[i] = (gate[i] / (1 + expf(-gate[i]))) * up[i];
+    if (i < n) {
+        const float value=(gate[i]/(1+expf(-gate[i])))*up[i];
+        gate[i]=round ? float(B(value)) : value;
+    }
 }
 } // namespace dense

@@ -41,6 +41,12 @@ def verify(plugin, model):
         assert options["paged_kv_dtype"] == "BF16"
         assert options["paged_accumulation"] == options["paged_logits_dtype"] == "FP32"
         assert "bf16_reduction" not in options
+        assert "paged_activation_dtype" not in options
+        assert inspect(4, paged_activation_dtype="FP32") == wide
+        activated = inspect(4, paged_activation_dtype="BF16")["worker_options"]
+        assert activated == dict(options, paged_activation_dtype="BF16")
+        inspect(2, paged_activation_dtype="BF16", error="invalid activation dtype")
+        inspect(4, paged_activation_dtype="FP16", error="invalid activation dtype")
         assert inspect(2, kv_dtype="BF16")["worker_options"]["paged_kv_bytes"] == kv_bytes // 2
         for override in (dict(kv_dtype="FP32"), dict(bf16_reduction=None)):
             inspect(4, error="four sessions require the BF16 KV plan", **override)

@@ -30,6 +30,22 @@ class AutomaticReduction(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "logits precision"):
                 reduction_receipt(root, dict(options=options))
 
+    def test_paged_activations_require_agreement(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root/"package"
+            package.mkdir()
+            options = dict(paged_activation_dtype="BF16")
+            manifest = dict(targets=dict(cuda=dict(worker_options=options)))
+            (package/"muxrt_model.json").write_text(json.dumps(manifest))
+            (package/"plugin.json").write_text(json.dumps(options))
+            self.assertEqual(reduction_receipt(root, dict(options=options))["paged_activation_dtype"], "BF16")
+            with self.assertRaisesRegex(ValueError, "paged attention"):
+                reduction_receipt(root, dict(options={}))
+            (package/"plugin.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "activation precision"):
+                reduction_receipt(root, dict(options=options))
+
     def test_package_and_plan_must_agree(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

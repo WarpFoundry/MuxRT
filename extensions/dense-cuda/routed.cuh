@@ -34,9 +34,9 @@ struct RoutedWeights {
     }
 };
 
-static __global__ void add_experts(float* residual,Matrix values,unsigned count) {
+static __global__ void add_experts(float* residual,Matrix values,unsigned count,bool round) {
     unsigned i=blockIdx.x*256+threadIdx.x;
-    if (i<count) residual[i]+=float(values[i]);
+    if (i<count) residual[i]=(round ? float(B(residual[i])) : residual[i])+float(values[i]);
 }
 
 // One fixed workspace per decoder. Every layer runs on the same turn stream.
@@ -72,7 +72,7 @@ public:
         auto* output=reinterpret_cast<Weight*>(normalized);
         check(muxrt::cuda::bf16_experts(shape,ids,scores,input,w.gate,w.up,w.down,
                                         output,scratch,bytes,cudaStreamPerThread,experts,w.index));
-        add_experts<<<(count+255)/256,256>>>(residual,output,count);
+        add_experts<<<(count+255)/256,256>>>(residual,output,count,s.bf16_activations);
         check(cudaGetLastError());
     }
 };

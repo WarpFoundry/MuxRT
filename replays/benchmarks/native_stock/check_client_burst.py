@@ -134,10 +134,11 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64
     if engine == "muxrt":
         if (run["sessions"], run["context"]) != (4, 1024):
             raise ValueError("invalid native capacity")
-        if any(key in run for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation", "paged_logits_dtype")):
+        if any(key in run for key in ("paged_kv_dtype", "paged_kv_bytes", "paged_accumulation", "paged_logits_dtype", "paged_activation_dtype")):
             if (mode != "bf16" or run["bf16_reduction"] is not None or
                     run.get("paged_kv_dtype") != "BF16" or run.get("paged_kv_bytes") != kv_bytes or
                     run.get("paged_accumulation") != "FP32" or
+                    run.get("paged_activation_dtype", "FP32") not in ("BF16", "FP32") or
                     ("paged_logits_dtype" in run and run["paged_logits_dtype"] not in ("FP32", "BF16"))):
                 raise ValueError("invalid native paged BF16 configuration")
         elif mode == "bf16" and run["bf16_reduction"] != "full":

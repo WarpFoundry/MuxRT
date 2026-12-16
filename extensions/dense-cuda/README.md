@@ -178,6 +178,25 @@ with PyTorch, safetensors and tokenizers for the synthetic test. It covers
 exact buffer fits and one vocabulary entry over each limit. The native
 worker itself requires none of these Python packages.
 
+## Paged activation precision
+
+Set `"paged_activation_dtype": "BF16"` in the plugin descriptor before
+import to use BF16 activation boundaries on the generic unquantized
+BF16 paged decoder. This applies to dense and routed layers. The default
+retains FP32 activations where available. A resolved BF16 activation
+plan must agree with its installed descriptor. Full-window and quantized
+plans do not support this option.
+
+Projections accumulate in FP32. Normalized inputs, projected values,
+normalized and rotated Q/K and gated intermediate values round to BF16.
+The rounded residual operands are added in FP32. The next RMSNorm uses
+that sum directly. Only the next residual addition needs the saved sum
+rounded to BF16. Keeping the sum in the existing float workspace also
+preserves it across a pause. This changes numerical behavior without
+reducing the memory reservation. Router scores and the vocabulary score
+policy remain separate. Recheck exact token and task accuracy for each
+checkpoint before enabling this option.
+
 ## Paged output precision
 
 For unquantized BF16 weights with BF16 paged KV, set

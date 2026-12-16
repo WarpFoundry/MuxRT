@@ -213,6 +213,9 @@ int main(int argc, char** argv) try {
         require(options.value("paged_accumulation","")==std::string(
                 cp.shape.paged_bf16 && !cp.shape.w8 && !cp.shape.fp4 ? "FP32" : ""),
                 "paged accumulation differs from package");
+        require(options.value("paged_activation_dtype","FP32")==std::string(
+                cp.shape.bf16_activations ? "BF16" : "FP32"),
+                "paged activation dtype differs from package");
         require(options.value("paged_logits_dtype","FP32")==std::string(
                 cp.shape.bf16_logits ? "BF16" : "FP32"),
                 "paged logits dtype differs from package");

@@ -124,6 +124,7 @@ def check(cli, root, mixed, head_dim, sessions, failures, audit_reload):
     options = plan["options"]
     assert options["paged_kv_dtype"] == "BF16"
     descriptor = json.loads((target / "package/plugin.json").read_text())
+    assert options.get("paged_activation_dtype", "FP32") == descriptor.get("paged_activation_dtype", "FP32")
     assert options["paged_logits_dtype"] == descriptor.get("paged_logits_dtype", "FP32")
     assert plan["max_sessions"] == sessions
     capacity = plan["max_sessions"] * plan["context"]

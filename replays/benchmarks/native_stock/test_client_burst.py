@@ -6,6 +6,28 @@ from check_client_burst import check_budget, intervals, measure, measure_stream,
 
 
 class ClientBurstTest(unittest.TestCase):
+    def test_measured_order_uses_last_delivery_and_alternates(self):
+        from check_client_burst import measurement_window
+        single = [[dict(ns=[3]), dict(ns=[1])]] * 2
+        trials = [[dict(ns=[1, 2]), dict(ns=[2, 5])]] * 2
+        valid = dict(single=[1, 15], trials=[4, 10])
+        self.assertEqual(measurement_window(valid, single, trials), (1, 18))
+        for starts in [None, {}, dict(valid, single=[1]), dict(valid, single=[1, 14]),
+                       dict(valid, trials=[3, 10]), dict(valid, trials=[4, 8]),
+                       dict(valid, single=[True, 15]), dict(valid, single=[1, 10], trials=[4, 15])]:
+            with self.assertRaises(ValueError):
+                measurement_window(starts, single, trials)
+
+    def test_measured_orders_are_disjoint_and_reversed(self):
+        from check_client_burst import verify_order
+        a, b, c, d = [(i, i + 10) for i in range(0, 40, 10)]
+        verify_order([(a, b), (d, c)])
+        verify_order([(c, d), (b, a)])
+        for windows in [[(a, b), (c, d)], [(b, a), (d, c)], [(a, b), (b, a)],
+                        [(a, c), (d, b)], [(a, (9, 18)), (d, c)]]:
+            with self.assertRaises(ValueError):
+                verify_order(windows)
+
     def test_paired_deletion_keeps_decode_denominators(self):
         from check_client_burst import leave_one_out
         base = [(10, 20, 30, 6), (90, 8, 98, 4)]
@@ -37,6 +59,15 @@ class ClientBurstTest(unittest.TestCase):
                                     (near, "near", 2), (near, "near", None)]:
             with self.assertRaises(ValueError):
                 verify_selection(report, winner, layout, slack=pct)
+        tight = dict(samples=[base, near, outside], completion_slack_pct=1)
+        verify_selection(tight, near, "near", slack=1, single_profile=True)
+        with self.assertRaisesRegex(ValueError, "missing alternate"):
+            verify_selection(tight, near, "near", slack=1)
+        for invalid in [report, dict(tight, smaller_layouts=[outside]), dict(tight, samples=[base])]:
+            with self.assertRaises(ValueError):
+                verify_selection(invalid, near, "near", slack=1, single_profile=True)
+        with self.assertRaisesRegex(ValueError, "objective"):
+            verify_selection(tight, outside, "outside", slack=1, single_profile=True)
         outside["total_us"] = 1010
         with self.assertRaisesRegex(ValueError, "durations"):
             verify_selection(report, near, "near", slack=1)

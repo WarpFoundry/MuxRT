@@ -25,9 +25,18 @@ def layout_score(sample, base):
     return (sum(scaled) + 1) // 2
 
 
-def verify_selection(report, winner, layout, balance=False, slack=None):
+def verify_selection(report, winner, layout, balance=False, slack=None, single_profile=False):
     """Check the four-request single-batch replay against all reported candidates."""
-    candidates = report["samples"] + [report["smaller_profile"]] + report["smaller_layouts"]
+    candidates = report["samples"]
+    if single_profile:
+        if "smaller_profile" in report or "smaller_layouts" in report:
+            raise ValueError("unexpected alternate profile")
+    else:
+        if "smaller_profile" not in report:
+            raise ValueError("missing alternate profile")
+        candidates = candidates + [report["smaller_profile"]] + report.get("smaller_layouts", [])
+    if not report["samples"] or len(candidates) < 2:
+        raise ValueError("missing layout comparison")
     for sample in candidates:
         batch, = sample["batches"]
         if (batch.get("balance_phases", False) != balance or batch.get("require_phase_gains")
@@ -54,7 +63,7 @@ def verify_selection(report, winner, layout, balance=False, slack=None):
         raise ValueError("layout does not match selected timing")
 
 
-def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, balance=False, slack=None):
+def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, balance=False, slack=None, single_profile=False):
     jobs = sequence_groups(model, plugin, seed)[0][0]
     batch = [dict(task="generate", input=dict(input_ids=ids, max_new_tokens=length))
              for ids, _ in jobs]
@@ -62,7 +71,9 @@ def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, ba
     entry = dict(count=1, jobs=batch)
     if balance:
         entry["balance_phases"] = True
-    workload = dict(compare_profiles=True, batches=[entry])
+    workload = dict(batches=[entry])
+    if not single_profile:
+        workload["compare_profiles"] = True
     if slack is not None:
         workload["completion_slack_pct"] = slack
     work.write_text(json.dumps(workload))
@@ -71,7 +82,7 @@ def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, ba
     plan, = catalog["plans"]
     options = plan["options"]
     verify_selection(report, options["muxrt_resolution"]["layout_timing"],
-                     options.get("muxrt_resident_layout"), balance, slack)
+                     options.get("muxrt_resident_layout"), balance, slack, single_profile)
     live = root / f"{length}.json"
     live.write_text(json.dumps(catalog))
     return live, catalog, report
@@ -143,6 +154,8 @@ if __name__ == "__main__":
     parser.add_argument("budget", type=int)
     parser.add_argument("--prepare-bundle", type=Path,
                         help="keep a 64-token tuned deployment for independent client_burst runs")
+    parser.add_argument("--single-profile", action="store_true",
+                        help="compare only layouts of the resolved profile for a tight memory budget")
     objectives = parser.add_mutually_exclusive_group()
     objectives.add_argument("--completion-slack-pct", type=int,
                             help="prefer earliest first output within this percent of fastest completion")
@@ -151,14 +164,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.completion_slack_pct is not None and not 0 <= args.completion_slack_pct < 2**32:
         parser.error("--completion-slack-pct requires a nonnegative 32-bit integer")
-    if (args.balance_phases or args.completion_slack_pct is not None) and args.prepare_bundle is None:
+    if (args.single_profile or args.balance_phases or args.completion_slack_pct is not None) and args.prepare_bundle is None:
         parser.error("objective options require --prepare-bundle")
     with TemporaryDirectory() as tmp:
         if args.prepare_bundle is not None:
             deployment = prepare(args.binary, args.model, args.budget, args.prepare_bundle)
             _, _, report = calibrate(args.binary, deployment, args.plugin, args.model,
                                      Path(tmp), 64, seed=94724631, balance=args.balance_phases,
-                                     slack=args.completion_slack_pct)
+                                     slack=args.completion_slack_pct, single_profile=args.single_profile)
             print(json.dumps(report))
         else:
             print(json.dumps(run(args.binary, args.model, args.plugin, args.budget, Path(tmp))))

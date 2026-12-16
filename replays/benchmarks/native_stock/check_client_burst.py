@@ -192,8 +192,44 @@ def meets_engine_target(base, actual, peaks):
             and peaks[1] <= peaks[0])
 
 
+def measurement_window(starts, single, trials):
+    """Reconstruct the measured interval from one host's perf_counter_ns clock."""
+    if (not isinstance(starts, dict) or not trials or not isinstance(single, list)
+            or len(single) != len(trials) or any(not isinstance(starts.get(k), list)
+            or len(starts[k]) != len(trials) for k in ("single", "trials"))):
+        raise ValueError("missing burst clocks")
+    first = end = None
+    for i in range(len(trials)):
+        steps = (("single", single[i]), ("trials", trials[i]))
+        for key, rows in (steps if i % 2 == 0 else reversed(steps)):
+            start = starts[key][i]
+            if type(start) is not int or start < 0 or (end is not None and start < end):
+                raise ValueError("overlapping or misordered isolated bursts")
+            if first is None:
+                first = start
+            elapsed = [row["ns"][-1] for row in rows]
+            if not elapsed or any(type(t) is not int or t <= 0 for t in elapsed):
+                raise ValueError("invalid burst duration")
+            end = start + max(elapsed)
+    return first, end
+
+
+def verify_order(windows):
+    """Both comparisons need independent, non-overlapping measurement windows."""
+    (base, native), (reverse_base, reverse_native) = windows
+    if base[1] > native[0] or reverse_native[1] > reverse_base[0]:
+        raise ValueError("reference must run first in one pair and last in the other")
+    if native[1] > reverse_native[0] and reverse_base[1] > base[0]:
+        raise ValueError("comparison pairs overlap or reuse measurements")
+
+
 def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
-            isolate_first=False, engine_target=False, sglang=False, completion_slack_pct=None):
+            isolate_first=False, engine_target=False, sglang=False, completion_slack_pct=None, check_order=False,
+            single_profile=False):
+    if single_profile and completion_slack_pct is None:
+        raise ValueError("--single-profile requires --completion-slack-pct")
+    if check_order and not isolate_first:
+        raise ValueError("--check-order requires --isolate-first")
     if engine_target and (budget is None or not isolate_first):
         raise ValueError("--engine-target requires --budget-mib and --isolate-first")
     stream = stream or isolate_first
@@ -223,10 +259,12 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
     else:
         panel = burst_panel(panel, width)
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(panel))
+    windows = []
     configs = {}
     passed = True
     for tag in (mode, mode + "-reverse"):
         results = []
+        windows.append([])
         sequences = []
         peaks = []
         for engine in ("sglang" if sglang else "vllm", "muxrt"):
@@ -234,13 +272,13 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if engine == "muxrt" and completion_slack_pct is not None:
                 from profile_layouts import verify_selection
                 verify_selection(read(root, "calibration"), run["layout_timing"], run["layout"],
-                                 slack=completion_slack_pct)
+                                 slack=completion_slack_pct, single_profile=single_profile)
             trials = run.pop("trials")
             if ("single" in run) != isolate_first:
                 raise ValueError("isolated first-output mode mismatch")
             single = run.pop("single") if isolate_first else None
             # Monotonic CUPTI window origins vary across process launches.
-            run.pop("starts", None)
+            starts = run.pop("starts", None)
             if isolate_first and not isinstance(single, list):
                 raise ValueError("missing isolated bursts")
             verify(run, expected, engine, mode, kv_bytes)
@@ -251,6 +289,8 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if configs.setdefault(engine, run) != run:
                 raise ValueError("configuration changed between orders")
             metrics = measure_stream(panel, trials, width, single) if stream else measure(panel, trials, width)
+            if check_order:
+                windows[-1].append(measurement_window(starts, single, trials))
             rates, costs, output, changes = metrics
             if width is None:
                 output = restore_order(order, output)
@@ -303,6 +343,9 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
                 print("leave-one-burst-out gain ranges %",
                       [(round(a, 2), round(b, 2)) for a, b in leave_one_out(stock, native)])
             passed &= meets_engine_target(base, actual, peaks)
+    if check_order:
+        verify_order(windows)
+        print("Verified alternating bursts and opposite measurement orders")
     if engine_target:
         print("Both orders meet engine targets:", passed)
     return passed
@@ -330,10 +373,14 @@ if __name__ == "__main__":
     parser.add_argument("--budget-mib", type=int, help="require both sampled peaks within the common limit")
     parser.add_argument("--completion-slack-pct", type=int,
                         help="verify both native selections against a four-way calibration report")
+    parser.add_argument("--single-profile", action="store_true",
+                        help="require a calibration without an alternate storage profile")
+    parser.add_argument("--check-order", action="store_true",
+                        help="verify recorded burst order on one monotonic host clock")
     parser.add_argument("--engine-target", action="store_true",
                         help="require +10%% isolated input, +15%% decode and no higher sampled peak in each order")
     args = parser.parse_args()
     passed = compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only,
                      args.width, args.sequence_profile, args.budget_mib, args.isolate_first,
-                     args.engine_target, args.sglang, args.completion_slack_pct)
+                     args.engine_target, args.sglang, args.completion_slack_pct, args.check_order, args.single_profile)
     raise SystemExit(0 if passed else 1)

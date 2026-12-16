@@ -68,3 +68,9 @@ external comparisons still missed the decode threshold. The first
 SGLang decode interval includes zero. The observed improvement applies
 to the tested raw layout. The full-window and packed input kernels
 retain their own access patterns.
+
+## Independent KV append
+
+The [append comparison](append/README.md) adds the device experiment,
+the unrestricted candidate, the SM-limited worker, and fresh vLLM and
+SGLang orders. The command above verifies these records too.

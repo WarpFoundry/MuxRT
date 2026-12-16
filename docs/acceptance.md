@@ -4103,3 +4103,13 @@ decode missed +15% against both vLLM and SGLang. Each engine solved one
 of 32 tasks. At both workspace limits and one entry over each limit,
 batched greedy and seeded sampling matched isolated generations.
 [Native controls and external failures](../replays/evidence/agent-mix/bf16-matrix/paged-readout/README.md)
+
+### Four-row CUDA projections and independent KV append
+
+The four-input projection matched separate row-major results at six
+widths. Independent attention reproduced FP32 and BF16 page updates
+across a page boundary. The worker uses separate graphs for dependent
+prompts at eligible widths. At four sessions on SmolLM2-135M-Instruct,
+BF16 decode gained 11.75–11.95% over vLLM and 4.24–4.29% over SGLang.
+Both missed the +15% gate. All engines solved one of 32 tasks.
+[Device measurements, controls and live service orders](../replays/evidence/agent-mix/bf16-matrix/paged-readout/append/README.md)

@@ -14,38 +14,40 @@ def audit(plain, encoded):
     profiles = Path("extensions/dense-cuda")
     profile = profiles / "plain/plugin.json"
     seed, budget = 20261229, 5328
-    pairs = set()
-    for name, model, prompt in (("plain", plain, profile), ("encoded", encoded, profiles / "qk-moe/plugin.json")):
+    outputs, plugins, workers = {}, {}, {}
+
+    def crossover(name, kind, before, after, trial=seed):
+        model, prompt = (plain, profile) if kind == "dense" else (encoded, profiles / "qk-moe/plugin.json")
         root = archive / name
         print(name)
-        ids = check(root, model, prompt, budget, seed, 4)
-        if name == "plain":
-            original = ids
-        a, b = (read(root, tag) for tag in "ab")
-        if b["paged_logits_dtype"] != "FP32":
-            raise ValueError("unexpected native score precision")
-        pairs.add((a["worker"], b["worker"]))
-    if len(pairs) != 1:
-        raise ValueError("worker pair changed")
-    _, worker = pairs.pop()
+        ids = check(root, model, prompt, budget, trial, 4)
+        if outputs.setdefault((kind, trial), ids) != ids:
+            raise ValueError("native row outputs changed between experiments")
+        for tag, build in (("a", before), ("b", after)):
+            row = read(root, tag)
+            if workers.setdefault(build, row["worker"]) != row["worker"]:
+                raise ValueError("worker changed between experiments")
+            if (row["paged_logits_dtype"] != "FP32" or
+                    plugins.setdefault(kind, row["plugin"]) != row["plugin"]):
+                raise ValueError("precision or installed profile changed")
+
+    crossover("plain", "dense", "original", "batch")
+    crossover("encoded", "moe", "original", "batch")
+    for trial in (seed, 20261231):
+        crossover(f"quad/{trial}", "dense", "batch", "quad", trial)
+    for build in ("unrestricted", "limited"):
+        for kind in ("dense", "moe"):
+            crossover(f"append/{build}-{kind}", kind, "quad", build)
+    if len(set(workers.values())) != len(workers):
+        raise ValueError("expected distinct builds")
+
     descriptor = (archive / "descriptor.json").read_bytes()
     if json.loads(descriptor) != dict(json.loads(profile.read_text()), max_sessions=4, paged_logits_dtype="BF16"):
         raise ValueError("unexpected installed options")
-    newer = set()
-    for trial in (seed, 20261231):
-        root = archive / "quad" / str(trial)
-        ids = check(root, plain, profile, budget, trial, 4)
-        if trial == seed and ids != original:
-            raise ValueError("raw row outputs changed between experiments")
-        before, after = (read(root, tag) for tag in "ab")
-        if before["worker"] != worker or before["plugin"] != read(archive / "plain", "b")["plugin"]:
-            raise ValueError("different baseline or installed profile")
-        newer.add(after["worker"])
-    if len(newer) != 1:
-        raise ValueError("four-input worker changed between prompts")
     passed = True
     reference = None
-    for folder, build in ((archive, worker), (archive / "quad", newer.pop())):
+    for folder, build in ((archive, workers["batch"]), (archive / "quad", workers["quad"]),
+                          (archive / "append", workers["limited"])):
         print("External comparisons for", build)
         for engine in ("vllm", "sglang"):
             root = folder / engine

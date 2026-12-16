@@ -11,6 +11,9 @@ The [projection controls](../replays/evidence/agent-mix/four/stream/sites/README
 reproduced all 70 differences with MLP down projection choices alone.
 [Four-part native accumulation](../replays/evidence/agent-mix/four/stream/split/README.md)
 gained 28 items and lost 22 over 256 prompts. It remains experimental.
+The [terminal row reference](../replays/evidence/agent-mix/four/stream/split/README.md#terminal-row-reference)
+found seven BF16 differences from FP64 across 737,280 projection outputs
+in eight prompts. This local check does not establish answer retention.
 
 [Four-way 4B comparison and isolated controls](../replays/evidence/agent-mix/four/README.md)
 cover BF16 and NVFP4. BF16 retained all vLLM successes with higher

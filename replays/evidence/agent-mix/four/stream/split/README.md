@@ -54,3 +54,49 @@ export PYTHONPATH="$PWD/$T"
 python "$T/four_split.py" "$CLI" "$NEW_DIRECTORY" --model "$FP"
 python "$T/check_four_split.py" "$FP"
 ```
+
+## Terminal row reference
+
+On the RTX 5060 Ti, a private worker captured lookup indices 15, 25,
+29 and 31 from seeds 408024 and 2082451485 in solo prefill. The first
+four were chosen for sensitivity, the other four for matching lengths.
+All eight greedy first tokens matched the corresponding production
+four-session replay. Two captures had identical bytes. This probe
+preserves the live output and uses separate scratch for the partials.
+
+For each of 36 layers, unpack the actual last row of E2M1 activations
+and the checkpoint weights using their E4M3 block scales. Compute the
+dot in FP64 and apply the production FP32 alpha. The BF16 target goes
+through FP32 and rounds ties to even. Reconstructing the one-part
+path from its FP32 output reproduced all 737,280 production BF16
+values bit for bit. The [layer report](reference.json) records relative
+L2 error over eight rows per layer, with medians across layers and
+total counts of BF16 disagreements with the target.
+
+| Parts | Median error before BF16 | Disagreements | Zero-based layers |
+| --- | ---: | ---: | --- |
+| 1 | 2.609e-8 | 7 | 1, 3 |
+| 2 | 2.563e-8 | 0 | none |
+| 4 | 2.568e-8 | 1 | 2 |
+
+Rounding the reference to BF16 alone gives median relative error
+0.165%. Replacing just the packed activation with the BF16 SwiGLU
+value changes the projection by 8.10%. Substituting the local
+Qwen3-4B BF16 down weights alone changes it by 8.36%. The latter
+includes any checkpoint differences. These separate perturbations
+cannot be added or interpreted as accuracy losses. Neither operand
+substitution runs in the engine comparison.
+
+Each probe starts from the same production state. Earlier prompt rows,
+propagation of changed values into other layers and decode are outside
+this measurement. Zero sampled discrepancies gives no guarantee of
+answer retention. Keep the production path and evaluate complete
+sequences before promoting any change.
+
+Run after the split replay above with NumPy and the local BF16 model.
+Capture in a new directory and keep raw model data outside the repository.
+
+```sh
+python "$T/down_oracle.py" "$CLI" "$CAPTURE" "$FP" "$NEW_DIRECTORY"
+OPENBLAS_NUM_THREADS=4 python "$T/down_reference.py" "$CAPTURE" "$FP" "$BF"
+```

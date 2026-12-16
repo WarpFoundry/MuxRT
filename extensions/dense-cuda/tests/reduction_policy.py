@@ -12,11 +12,11 @@ def verify(plugin, bf16, fp4, small, folder):
     descriptor = json.loads(installed.read_text())
     assert descriptor["bf16_reduction"] == "auto"
 
-    def inspect(model, policy, error=None, env=None, context=None, sessions=None):
+    def inspect(model, policy, error=None, env=None, context=None, sessions=None, **extra):
         profile = installed
-        if policy != "auto" or context is not None or sessions is not None:
+        if policy != "auto" or context is not None or sessions is not None or extra:
             profile = folder/"plugin.json"
-            config = descriptor.copy()
+            config = dict(descriptor, **extra)
             if sessions is not None:
                 config["max_sessions"] = sessions
             if context is not None:
@@ -53,6 +53,24 @@ def verify(plugin, bf16, fp4, small, folder):
     full = inspect(bf16, "auto")
     assert full["worker_options"]["bf16_reduction"] == "full"
     assert full == inspect(bf16, "full")
+    striped = inspect(bf16, "full", bf16_post_norm="striped")
+    assert striped["worker_options"].pop("bf16_post_norm") == "striped"
+    assert striped == full
+    inspect(bf16, "auto", "expected bf16_post_norm", bf16_post_norm="unknown")
+    inspect(bf16, None, "striped post norm requires", bf16_post_norm="striped")
+    for model in (fp4, small):
+        inspect(model, "auto", "striped post norm requires", bf16_post_norm="striped")
+        inspect(model, "auto", "opening limit requires", sessions=4, bf16_opening_limit=256)
+    inspect(bf16, "auto", "opening limit requires", bf16_opening_limit=256)
+    inspect(bf16, "auto", "invalid model dimension", sessions=4, bf16_opening_limit=257)
+    inspect(bf16, "auto", "opening limit must", sessions=4, bf16_opening_limit=1)
+    standard = inspect(bf16, "auto", sessions=4)
+    for limit in (2, 128, 192, 256):
+        custom = inspect(bf16, "auto", sessions=4, bf16_opening_limit=limit)
+        rule = custom["open_batch_expand"]["generate"]
+        assert rule["max_items"] == limit
+        rule["max_items"] = 128
+        assert custom == standard
     extra = full["worker_options"]["muxrt_resident_layouts"].pop()
     assert extra == dict(id="projection-cache-36", extra_mib=5252, requires=["sm_120"])
     del full["worker_options"]["bf16_reduction"]
@@ -64,6 +82,8 @@ def verify(plugin, bf16, fp4, small, folder):
     row, = compact["worker_options"]["muxrt_resident_layouts"]
     assert row["id"] == "row-cache-28" and row["requires"] == ["sm_120"] and row["extra_mib"] > 0
     del compact["worker_options"]["bf16_reduction"]
+    # The full row-cache path omits the 4 MiB cuBLAS workspace.
+    compact["resident_mib"]["$device"] += 4
     assert compact == inspect(small, None)
     target = inspect(fp4, "auto")
     assert "bf16_reduction" not in target.get("worker_options", {})

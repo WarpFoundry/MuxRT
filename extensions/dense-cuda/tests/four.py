@@ -23,7 +23,9 @@ def verify(root, model, target):
     if spans and plan["options"].get("bf16_reduction") == "full":
         assert expand, "missing full BF16 short opening rule"
     if expand:
-        assert expand == dict(pointer="/input_ids", min_items=2, max_items=128)
+        config = json.loads((target/"package/plugin.json").read_text())
+        limit = config.get("bf16_opening_limit", 128)
+        assert expand == dict(pointer="/input_ids", min_items=2, max_items=limit)
     if spans:
         assert plan["open_batch_limit"]["generate"] == 2
         assert plan["step_batch"]["generate"] == 4
@@ -56,19 +58,23 @@ def verify(root, model, target):
                 row = read()
                 i = int(row["id"])-offset
                 if offset == 8 and spans:
-                    assert row["trace"][0]["batch_width"] == (4 if expand else 2)
+                    shared = expand and all(len(j["input"]["input_ids"]) <= limit for j in jobs)
+                    assert row["trace"][0]["batch_width"] == (4 if shared else 2)
                 widths.update(t["batch_width"] for t in row["trace"] if t["phase"] == "decode")
                 tokens = row["ok"]["token_ids"]
                 assert tokens == solo[i], (i, tokens, solo[i])
             assert widths == {1, 2, 3, 4}
         if expand:
-            for offset, lengths, expected in [(20, [2, 17, 128], 3),
-                                               (30, [31, 63, 97, 128], 4),
-                                               (40, [40, 129, 55, 64], 2)]:
+            for offset, lengths, expected in [
+                (20, [2, min(17, limit), limit], 3),
+                (30, [min(n, limit) for n in (31, 63, 97, limit)], 4),
+                (40, [min(40, limit), limit+1, min(55, limit), min(64, limit)], 2),
+            ]:
                 jobs = [request(i, offset) for i in range(len(lengths))]
                 reference = {}
                 for job, length in zip(jobs, lengths):
-                    job["input"]["input_ids"] = (job["input"]["input_ids"] * 8)[:length]
+                    ids = job["input"]["input_ids"]
+                    job["input"]["input_ids"] = (ids * (1 + length//len(ids)))[:length]
                     job["input"]["max_new_tokens"] = 8
                     print(json.dumps(job), file=proc.stdin, flush=True)
                     job["id"] += "-batch"

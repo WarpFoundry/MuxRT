@@ -8,7 +8,7 @@ class PostReduction(unittest.TestCase):
     base = (Path(__file__).resolve().parents[3]/"extensions/dense-cuda/full_window.cuh").read_text()
 
     def test_strip_only_wide_post(self):
-        old = "if (full_bf16) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);"
+        old = "if (grouped_post_norm) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);"
         striped = variant(self.base, "striped")
         self.assertNotIn(old, striped)
         self.assertEqual(striped.replace("post_rms<true><<<n,256>>>", old+"\n            else post_rms<true><<<n,256>>>"),
@@ -19,7 +19,7 @@ class PostReduction(unittest.TestCase):
         self.assertEqual(result.count("stable_rms<true,true><<<n,320>>>"), 1)
         self.assertIn("else post_rms<true><<<n,256>>>", result)
         for line in self.base.splitlines():
-            if "<<<" in line and "if (full_bf16) grouped_rms" not in line:
+            if "<<<" in line and "if (grouped_post_norm) grouped_rms" not in line:
                 self.assertIn(line, result)
 
     def test_changed_or_duplicate_site(self):

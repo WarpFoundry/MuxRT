@@ -18,7 +18,7 @@ from vllm_runtime import bf16_kv_bytes
 def variant(src, name):
     grouped = "grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);"
     if name == "striped":
-        return replace(src, "if (full_bf16) "+grouped+"\n            else post_rms<true>", "post_rms<true>")
+        return replace(src, "if (grouped_post_norm) "+grouped+"\n            else post_rms<true>", "post_rms<true>")
     if name == "compensated":
         src = replace(src, "class Plan {", '#include "rms_refine.cuh"\n#include "rms_stable.cuh"\nclass Plan {')
         return replace(src, grouped, grouped.replace("grouped_rms<true,false,true><<<n,512>>>",

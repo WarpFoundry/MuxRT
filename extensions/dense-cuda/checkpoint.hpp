@@ -88,7 +88,7 @@ struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
     bool qk_norm, tied, fp4, w8, compressed;
-    bool full_reduction=false;
+    bool full_reduction=false, striped_post=false;
     bool mha_window=false;
     bool row_cache() const { return hidden==1024 || mha_window; }
     enum class Tiles { none, qkv, striped, gate, all };
@@ -132,9 +132,10 @@ struct Shape {
     size_t readout_bytes() const {
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
-    static constexpr unsigned short_limit=128;
+    static constexpr unsigned max_opening=256;
+    unsigned opening_limit=128;
     bool shared_opening() const {
-        static_assert(max_width*short_limit<=span_width*span);
+        static_assert(max_width*max_opening<=span_width*span);
         return full_reduction && full_window() && !fp4;
     }
     // Only the optional full-window worker consumes original-order BF16
@@ -272,11 +273,22 @@ struct Shape {
             require(matched == bf16_projections.size() && matched < 7*layers,
                     "expected exact projection names and at least one W8 projection");
         }
+        if (plugin.contains("bf16_post_norm")) {
+            require(plugin.at("bf16_post_norm")=="striped","expected bf16_post_norm striped");
+            require(full_reduction && hidden==2560,"striped post norm requires full 2560-channel BF16");
+            striped_post=true;
+        }
         if (plugin.contains("max_sessions")) {
             sessions=dimension(plugin.at("max_sessions"),max_width);
             require(sessions==span_width || sessions==max_width, "max_sessions must be 2 or 4");
             require(sessions!=max_width || full_window(),
                     "four sessions require the BF16 KV plan");
+        }
+        if (plugin.contains("bf16_opening_limit")) {
+            require(sessions==max_width && shared_opening() && hidden==2560,
+                    "opening limit requires four sessions and full 2560-channel BF16");
+            opening_limit=dimension(plugin.at("bf16_opening_limit"),max_opening);
+            require(opening_limit>=2,"opening limit must be at least two");
         }
         if (plugin.contains("context_tokens")) {
             context=dimension(plugin.at("context_tokens"),4096);
@@ -470,6 +482,7 @@ public:
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
+        if (shape.striped_post) description["target"]["worker_options"]["bf16_post_norm"]="striped";
         if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";
         if (shape.full_window()) {
             description["target"]["open_batch"]={"generate"};
@@ -478,7 +491,7 @@ public:
                 description["target"]["open_batch_limit"]={{"generate",Shape::span_width}};
                 if (shape.shared_opening())
                     description["target"]["open_batch_expand"]["generate"]={
-                        {"pointer","/input_ids"},{"min_items",2},{"max_items",Shape::short_limit}};
+                        {"pointer","/input_ids"},{"min_items",2},{"max_items",shape.opening_limit}};
             }
         }
         return description;

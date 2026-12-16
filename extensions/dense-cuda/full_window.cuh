@@ -286,7 +286,7 @@ class Plan {
     Tail reductions[Shape::span_width][Shape::span*Shape::span_width+1]={};
     unsigned cache_tokens=0;
     const float2* rotary=nullptr;
-    bool full_bf16=false, dual_decode=false;
+    bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
     bool short_down=false;
 #endif
@@ -306,6 +306,7 @@ public:
         // The widened cached kernel always combines them in FP32.
         full_bf16=full_reduction && layers.front().q.bf16;
         dual_decode=full_bf16 && cached_all;
+        grouped_post_norm=full_bf16 && !shape.striped_post;
 #ifdef MUXRT_SHORT_BF16
         if (full_bf16) {
             int device,major,minor;
@@ -686,7 +687,7 @@ public:
         } else
 #endif
         {
-            if (full_bf16) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);
+            if (grouped_post_norm) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);
             else post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
             if (dual) {
                 auto gate_product=n==2 ? paired::cached_product<h,2*inner,2>

@@ -425,8 +425,8 @@ public:
         // Share dense projections on fresh short prompts. The span kernel
         // still sees at most two causal regions per launch.
         const bool shared=rows.size()>Shape::span_width && s.shared_opening() &&
-            std::all_of(rows.begin(),rows.end(),[](const auto& r) {
-                return r.cache.pending>=2 && r.cache.pending<=Shape::short_limit &&
+            std::all_of(rows.begin(),rows.end(),[this](const auto& r) {
+                return r.cache.pending>=2 && r.cache.pending<=s.opening_limit &&
                        !r.cache.committed && !r.resume && r.need_logits;
             });
         unsigned ends[Shape::max_width]={};

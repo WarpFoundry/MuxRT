@@ -35,10 +35,26 @@ with four 1024-token sessions needs 576 MiB for KV alone.
 Prefill keeps a 2048-row workspace. Four-session full-window imports
 publish a base opening width of two through `open_batch_limit`. The
 full-reduction BF16 plans also declare `open_batch_expand`.
-If every selected input has 2–128 IDs, three or four fresh prompts can
+By default, if every selected input has 2–128 IDs, three or four fresh prompts can
 share a single forward pass. The decoder gathers each final hidden row
 separately for readout. The Qwen3-4B path shares the projections and
 applies its optional CUTLASS tile to the combined row count.
+
+Two independent options in a separate installed `qk-norm/plugin.json`
+apply to full reductions on the 2560-channel BF16 path. Both are
+absent from the stock installation.
+
+* `"bf16_post_norm": "striped"` uses the 256-thread post-attention RMS
+  kernel in place of the default 512-thread grouped kernel. Floating
+  point summation order changes and generated answers can change.
+* `"bf16_opening_limit": 256` sets the maximum length of each input
+  eligible for a shared opening. Valid values are 2 through 256.
+  Import with `--max-sessions 4`. A calibrated plan may narrow this
+  bound. Increasing it can raise average time to first token even
+  when the last request starts streaming earlier.
+
+Keep the original installation for controls. Re-import each package after
+changing these options. Neither option applies to NVFP4.
 
 Full-reduction row-cache profiles explicitly set the cuBLAS workspace
 to zero. With the original 4 MiB, different batch sizes could change

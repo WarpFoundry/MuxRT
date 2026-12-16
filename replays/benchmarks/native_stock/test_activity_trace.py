@@ -1,5 +1,6 @@
 import unittest
 
+from check_tail_probes import check_probes
 from burst_activity import attribute, intervals
 from check_activity_trace import boundaries, split, union, window
 
@@ -20,6 +21,15 @@ class ActivityTest(unittest.TestCase):
         events = [(1, 5, 0, 1, 1), (9, 4, 1, 42, 1)]
         counts, _ = window(events, ["matmul", "@copy"], 4, 10)
         self.assertEqual((counts["before"], counts["between"], counts["after"]), (0, 3, 0))
+
+    def test_down_tile_cannot_replace_tail_check(self):
+        events = [(i, 1, 0, blocks, 256) for i, blocks in enumerate((20, 152, 5120, 20))]
+        trial = dict(width=1, size=512, kernels=list(reversed(events)))
+        run = dict(names=["compare_projection"], trials=[trial])
+        self.assertEqual(check_probes(run, 2560, 9728), [5120, 38912, 1310720, 5120])
+        trial["kernels"] = events[:-1]
+        with self.assertRaisesRegex(ValueError, "down checks"):
+            check_probes(run, 2560, 9728)
 
     def test_first_only(self):
         case = [([0], 1)]*2

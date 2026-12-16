@@ -169,6 +169,14 @@ output, gate/up and down projections. The 2560-channel plan offers
 down only. Decode, compact tails, NVFP4 and longer prefills keep their
 original paths.
 
+On the 2560-channel plan, a short down projection can coincide with
+the first compact-tail check. Both checks run independently. The tile
+comparison covers all rows against cuBLAS. The tail comparison checks
+the first two full-product rows against a two-row cuBLAS reduction for
+each of attention output, gate/up and down. A mismatch in any of the
+three prevents compact execution for this span count and length.
+A single probe cannot guarantee equivalence for every future input.
+
 The worker owns one plan for a single device and cuBLAS policy. It
 tracks up to four distinct output and input channel pairs (M, K), with
 independent numerical checks for each token count N from 32 through 512.

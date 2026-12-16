@@ -648,7 +648,12 @@ public:
                 muxrt::cuda::bf16_vector_product<qd><<<rows/2,32>>>(weight.bf16,input,out);
                 return;
             }
-            gemm.product(weight.bf16,input,out,rows,columns,n);
+            // A tile check compares two full products. The compact-tail
+            // check below must also run when the tile plan handled down.
+#ifdef MUXRT_SHORT_BF16
+            if (columns!=inner || !short_plan.try_product(gemm,weight.bf16,input,out,rows,columns,n))
+#endif
+                gemm.product(weight.bf16,input,out,rows,columns,n);
             if (test) {
                 // The dedicated decode buffer fits the largest two-row probe.
                 auto reduced=reinterpret_cast<B*>(q);
@@ -831,10 +836,7 @@ public:
             if (span && !compact) packed_activate<inner><<<n*(inner/512),64>>>(
                 reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
-#ifdef MUXRT_SHORT_BF16
-            if (!short_plan.try_product(gemm,b.down.bf16,middle,out,h,inner,n))
-#endif
-                project(b.down,middle,h,inner,probe,b.pair_down);
+            project(b.down,middle,h,inner,probe,b.pair_down);
         }
         if (probe) {
             unsigned mismatch;

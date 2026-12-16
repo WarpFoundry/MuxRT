@@ -1,0 +1,13 @@
+2 x 17 separate 6.049 us packed 3.244 us
+2 x 65 separate 11.128 us packed 7.658 us
+2 x 129 separate 18.558 us packed 13.609 us
+2 x 249 separate 32.161 us packed 27.661 us
+3 x 17 separate 8.187 us packed 3.405 us
+3 x 65 separate 15.875 us packed 9.118 us
+3 x 129 separate 27.013 us packed 19.066 us
+3 x 249 separate 47.890 us packed 38.863 us
+4 x 17 separate 10.327 us packed 3.487 us
+4 x 65 separate 20.718 us packed 11.205 us
+4 x 129 separate 35.269 us packed 22.871 us
+4 x 249 separate 63.636 us packed 49.902 us
+MHA64 shuffled pages, max absolute error 0.002487

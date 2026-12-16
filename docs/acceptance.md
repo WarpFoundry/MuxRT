@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 多请求注意力合并
+
+CUDA 插件在 64 维多头注意力预填充中将 2 至 4 个独立区间合到一次启动。12 组非等长、乱序页表测试与独立启动逐位一致。[四请求服务对照](../replays/evidence/agent-mix/bf16-matrix/alternate/packed-mha/README.md)的输入吞吐增加 1.18%，全部输出 token 一致，显存采样峰值均为 4462 MiB。该结果限于同一基础布局下的新旧版本对照。
+
 ## 校准记录按执行模式隔离
 
 在 RTX 5060 Ti 上复用同一份双模型部署，旧版在同时关闭协作让出、恢复继承 CPU 亲和性、启用图内传输后仍命中 216950 和 21056 微秒两份记录。新版忽略缺少模式信息的旧记录。在独立缓存中以 `MUXRT_COOPERATIVE_YIELD=1 MUXRT_CPU_PLACEMENT=pair MUXRT_CUDA_GRAPH_TRANSFERS=0` 对短请求重新运行 `tune`，再运行 [模式切换检查](../replays/benchmarks/native_stock/check_timing_modes.py)（参数为 CLI 路径和部署文件）。单独关闭让出、改用 compact 或 inherit、开启图内传输均未复用该记录，恢复原设置后重新命中 21556 微秒。此检查验证计时缓存隔离，不衡量性能收益。

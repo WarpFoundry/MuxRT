@@ -53,6 +53,7 @@ enum Workload {
         batches: Vec<Batch>,
         #[serde(default)]
         compare_profiles: bool,
+        completion_slack_pct: Option<u32>,
     },
 }
 
@@ -71,7 +72,17 @@ impl Workload {
                 }],
                 true,
             ),
-            Self::Mix { batches, .. } => (batches, false),
+            Self::Mix {
+                batches,
+                completion_slack_pct,
+                ..
+            } => {
+                ensure!(
+                    completion_slack_pct.is_none() || !batches.iter().any(|b| b.balance_phases),
+                    "completion_slack_pct and balance_phases use different ranking objectives"
+                );
+                (batches, false)
+            }
         };
         ensure!(!batches.is_empty(), "empty calibration workload");
         for batch in &batches {
@@ -357,6 +368,13 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     } else {
         None
     };
+    let slack = match &workload {
+        Workload::Mix {
+            completion_slack_pct,
+            ..
+        } => *completion_slack_pct,
+        Workload::Single(_) => None,
+    };
     let (batches, legacy) =
         workload.batches(plan.max_sessions.map_or(1, |n| n.get()), &plan.tasks)?;
     let (pool, mut choices) =
@@ -452,6 +470,7 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         samples,
         smaller,
         smaller_layouts,
+        slack,
     )?)?)
 }
 
@@ -504,6 +523,14 @@ mod tests {
         assert!(parse(json!([job])).unwrap().1);
         assert!(!parse(json!({"batches":[batch,batch]})).unwrap().1);
         assert!(parse(json!({"batches":[]})).is_err());
+        assert!(parse(json!({"batches":[batch],"completion_slack_pct":0})).is_ok());
+        for pct in [json!(-1), json!(1.5), json!(true)] {
+            assert!(parse(json!({"batches":[batch],"completion_slack_pct":pct})).is_err());
+        }
+        assert!(parse(json!({"completion_slack_pct":1,"batches":[batch,{
+            "count":1,"balance_phases":true,"jobs":[job]
+        }]}))
+        .is_err());
         for invalid in [
             json!({"count":1,"require_phase_gains":1,"jobs":[job]}),
             json!({"count":1,"max_opening_slowdown_pct":-1,"jobs":[job]}),

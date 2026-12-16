@@ -201,6 +201,8 @@ impl Sample {
 
 #[derive(Serialize, Deserialize, Debug)]
 pub(super) struct Report {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion_slack_pct: Option<u32>,
     pub key: String,
     pub samples: Vec<Sample>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -264,6 +266,8 @@ impl Report {
             }
         };
         base.layout.is_none()
+            && (self.completion_slack_pct.is_none()
+                || (!base.batches.is_empty() && !base.batches.iter().any(|b| b.balance_phases)))
             && valid_other
             && measured_set(rest, &mut offers)
             && (!rest.is_empty()
@@ -288,7 +292,7 @@ impl Report {
 
     #[cfg(all(feature = "scheduler", test))]
     pub fn save(cat: &Catalog, cache: &Path, samples: Vec<Sample>) -> Result<Self> {
-        Self::save_profiles(cat, cache, samples, None, vec![])
+        Self::save_profiles(cat, cache, samples, None, vec![], None)
     }
 
     #[cfg(feature = "scheduler")]
@@ -298,8 +302,10 @@ impl Report {
         samples: Vec<Sample>,
         smaller_profile: Option<Sample>,
         smaller_layouts: Vec<Sample>,
+        completion_slack_pct: Option<u32>,
     ) -> Result<Self> {
         let report = Self {
+            completion_slack_pct,
             smaller_profile,
             smaller_layouts,
             key: identity(cat, 0)?,
@@ -328,16 +334,15 @@ impl Report {
         let base = primary.next().expect("validated base");
         let mut tiers = Vec::new();
         let mut add = |smaller: bool, resident: u64, sample: Sample| {
-            let rank = sample.rank(&base).expect("validated layout rank");
-            if rank < base.cost()
-                && base
-                    .batches
-                    .iter()
-                    .zip(&sample.batches)
-                    .all(|(b, s)| s.improves_phases(b))
+            if base
+                .batches
+                .iter()
+                .zip(&sample.batches)
+                .all(|(b, s)| s.improves_phases(b))
             {
+                let (overrun, score) = sample.rank(&base).expect("validated layout rank");
                 tiers.push(super::Tier {
-                    rank: Some(rank),
+                    rank: Some((overrun, score, 0)),
                     smaller,
                     resident,
                     id: sample.layout.clone(),
@@ -368,11 +373,31 @@ impl Report {
         }
         tiers.push(super::Tier {
             resident,
-            rank: Some(base.cost()),
+            rank: Some((base.cost().0, base.total_us, 0)),
             sample: Some(base),
             ..Default::default()
         });
         let cost = |tier: &super::Tier| tier.rank.unwrap();
+        // Anchor to one fastest eligible measurement at minimum overrun.
+        // Pairwise tolerance would let a chain of near ties drift arbitrarily
+        // far from the fastest layout. Retain scores outside the band so
+        // memory pressure can still fall back to the fastest affordable tier.
+        if let Some(pct) = self.completion_slack_pct {
+            let (overrun, fastest, _) = tiers.iter().map(cost).min().unwrap();
+            let ceiling = u128::from(fastest) * (100 + u128::from(pct)) / 100;
+            for tier in &mut tiers {
+                let rank = tier.rank.as_mut().unwrap();
+                // Keep the true starting latency even outside the band.
+                // Shared-pool ties compare savings from each plan's base.
+                rank.2 = tier.sample.as_ref().unwrap().first_output_us;
+                if rank.0 == overrun && u128::from(rank.1) <= ceiling {
+                    rank.1 = fastest;
+                }
+            }
+        }
+        let base = tiers.pop().unwrap();
+        tiers.retain(|t| cost(t) < cost(&base));
+        tiers.push(base);
         tiers.sort_by_key(|t| (t.resident, cost(t), t.smaller));
         let mut best = None;
         tiers.retain(|tier| {

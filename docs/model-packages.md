@@ -80,7 +80,13 @@ If a plan with no valid report has an affordable regular tier, the host offers e
 one upgrade per round. Fully measured rounds maximize savings from
 current layouts, while incomplete rounds follow declaration order.
 The host minimizes weighted target overruns, then weighted median
-completion times. First-output targets also allow the host to narrow
+completion times by default. For plans using `completion_slack_pct`,
+eligible measurements in the tolerance band contribute the same best
+completion cost. When summed completion costs tie, the allocator compares
+summed first-output savings for those plans, including each starting
+layout's measured latency. Plans without the preference contribute zero
+to this tie-break. Lower memory use breaks any remaining ties.
+First-output targets also allow the host to narrow
 or disable a declared `open_batch_expand` range for the chosen layout.
 The package retains control of the maximum range and step width.
 See the

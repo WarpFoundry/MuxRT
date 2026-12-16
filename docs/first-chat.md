@@ -320,6 +320,26 @@ of each measured duration multiplied by its count. The original array
 format still represents one batch with count one. Repeat after workload
 changes. The planner does not infer frequencies from live traffic.
 
+If small completion differences are acceptable, add
+`"completion_slack_pct": 1` at the top level beside `batches`.
+The host first applies any strict phase checks, then finds the lowest
+weighted deadline overrun. Among layouts with that overrun, it groups
+completion times up to 1% above the fastest measured total. Within that
+group it prefers the shortest weighted time until all first outputs arrive.
+For example, with a 500 ms best total, 505 ms qualifies and 506 ms does
+not. Zero only breaks exact completion ties. Omission preserves the
+original objective. Use a nonnegative integer and choose the tolerance
+from the workload's latency requirements.
+
+The host compares measurements across both profiles when
+`compare_profiles` is enabled. The threshold stays anchored to the same
+calibration even if some layouts become unaffordable. The planner can
+fall back to a slower eligible tier under pressure. This preference
+neither guarantees live latency nor enforces an individual decode speed.
+Raw timings and opening decisions stay unchanged. The setting can be
+combined with `require_phase_gains` but is mutually exclusive with
+`balance_phases`.
+
 Set `"balance_phases": true` beside `count` and `jobs` to give first
 output and the remaining work equal relative weight in layout selection.
 After opening selection the host divides each independent phase median
@@ -434,10 +454,10 @@ Run tune again with more free memory to qualify additional layouts.
 The base peak must still fit. Calibration cannot increase the memory
 grant or the package's opening limit.
 
-With complete calibration
-the planner minimizes summed overrun first and weighted completion time
-second. Once every target is met, faster overall completion wins.
-With no targets the original weighted completion objective applies.
+With complete calibration the planner minimizes summed overrun first.
+By default it minimizes weighted completion time second. The optional
+phase and completion preferences above change how equal overruns are
+ranked.
 
 This is a deployment preference based on medians. Live request priorities,
 deadlines and the admission budget remain unchanged. A selected plan may

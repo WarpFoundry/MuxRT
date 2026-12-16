@@ -208,7 +208,7 @@ struct Tier {
     smaller: bool,
     id: Option<String>,
     resident: u64,
-    rank: Option<(u64, u64)>,
+    rank: Option<(u64, u64, u64)>,
     sample: Option<timings::Sample>,
 }
 
@@ -219,14 +219,15 @@ struct Candidate {
     selected: Tier,
 }
 
-type Savings = (i128, i128);
+type Savings = (i128, i128, i128);
 
 fn saving(selected: &Tier, next: &Tier) -> Option<Savings> {
-    let (old_overrun, old_total) = selected.rank?;
-    let (new_overrun, new_total) = next.rank?;
+    let (old_overrun, old_total, old_first) = selected.rank?;
+    let (new_overrun, new_total, new_first) = next.rank?;
     Some((
         i128::from(old_overrun) - i128::from(new_overrun),
         i128::from(old_total) - i128::from(new_total),
+        i128::from(old_first) - i128::from(new_first),
     ))
 }
 
@@ -235,7 +236,7 @@ fn saving(selected: &Tier, next: &Tier) -> Option<Savings> {
 // Keep only nondominated reachable costs, independent of pool capacity.
 fn best_layouts<T: Copy>(groups: &[Vec<(T, u64, Savings)>], budget: u64) -> Vec<T> {
     use std::collections::BTreeMap;
-    let mut states = BTreeMap::from([(0, ((0i128, 0i128), Vec::new()))]);
+    let mut states = BTreeMap::from([(0, ((0i128, 0i128, 0i128), Vec::new()))]);
     for group in groups {
         let mut next = states.clone();
         for (&used, (value, chosen)) in &states {
@@ -243,7 +244,7 @@ fn best_layouts<T: Copy>(groups: &[Vec<(T, u64, Savings)>], budget: u64) -> Vec<
                 if cost > budget - used {
                     continue;
                 }
-                let total = (value.0 + saving.0, value.1 + saving.1);
+                let total = (value.0 + saving.0, value.1 + saving.1, value.2 + saving.2);
                 let entry = next.entry(used + cost).or_default();
                 if total > entry.0 {
                     let mut path = chosen.clone();
@@ -252,7 +253,7 @@ fn best_layouts<T: Copy>(groups: &[Vec<(T, u64, Savings)>], budget: u64) -> Vec<
                 }
             }
         }
-        let mut best = (0, 0);
+        let mut best = (0, 0, 0);
         next.retain(|&used, (value, _)| {
             let keep = used == 0 || *value > best;
             best = best.max(*value);
@@ -589,6 +590,7 @@ mod tests {
                 ],
                 Some(sample(None, time)),
                 vec![],
+                None,
             )
             .unwrap()
         };
@@ -666,8 +668,9 @@ mod tests {
                 sample(Some("other"), 65),
             ]
         };
-        let save =
-            |base, layouts| Report::save_profiles(&cat, cache.path(), primary(), base, layouts);
+        let save = |base, layouts| {
+            Report::save_profiles(&cat, cache.path(), primary(), base, layouts, None)
+        };
         assert!(save(None, upgrades()).is_err());
         save(Some(sample(None, 110)), upgrades()).unwrap();
         let mut upgrades = upgrades();
@@ -966,6 +969,60 @@ mod tests {
 
     #[cfg(feature = "scheduler")]
     #[test]
+    fn completion_tolerance_is_anchored_to_the_fastest_eligible_layout() {
+        use timings::{Report, Sample};
+        let dir = tempfile::tempdir().unwrap();
+        let pick = |pct, times: [(u64, u64); 3], deadline: u64, budget| {
+            let mut cat = catalog();
+            let samples = [None, Some("small"), Some("full")]
+                .into_iter()
+                .zip(times)
+                .map(|(id, (first, total))| {
+                    let batch = serde_json::from_value(json!({
+                        "count": 2,
+                        "batch_width": 1,
+                        "first_output_us": first,
+                        "remaining_us": total-first,
+                        "completion_target_us": std::num::NonZeroU64::new(deadline)
+                    }))
+                    .unwrap();
+                    Sample::aggregate(id.map(str::to_owned), vec![batch]).unwrap()
+                })
+                .collect();
+            Report::save_profiles(&cat, dir.path(), samples, None, vec![], pct).unwrap();
+            select_with_cache(
+                &mut cat,
+                Memory::from([("pool".into(), budget)]),
+                Some(dir.path()),
+            )
+            .unwrap();
+            cat.plans[0].options[SELECTED].clone()
+        };
+        let times = [(5, 1020), (40, 1000), (20, 1010)];
+        assert_eq!(pick(None, times, 0, 140), "small");
+        assert_eq!(pick(Some(0), times, 0, 140), "small");
+        // Full is exactly on the inclusive boundary. The base is only
+        // 10 us farther away but cannot chain onto the qualified full tier.
+        assert_eq!(pick(Some(1), times, 0, 140), "full");
+        assert_eq!(pick(Some(1), times, 0, 120), "small");
+        assert_eq!(pick(Some(1), times, 1000, 140), "small");
+        assert_eq!(pick(Some(2), times, 0, 140), json!(null));
+        assert_eq!(
+            pick(Some(1), [(45, 1000), (30, 1011), (10, 1012)], 0, 140),
+            json!(null)
+        );
+        assert_eq!(
+            pick(Some(1), [(45, 1000), (30, 1010), (10, 1011)], 0, 140),
+            "small"
+        );
+        assert_eq!(
+            pick(Some(0), [(45, 1000), (30, 1000), (10, 1000)], 0, 140),
+            "full"
+        );
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
     fn balanced_selection_uses_phase_medians_and_preserves_deadlines() {
         use timings::{BatchTiming, Report, Sample};
         let pick = |balanced: bool, target, tail| {
@@ -1190,12 +1247,24 @@ mod tests {
     }
 
     #[test]
+    fn first_output_savings_break_completion_ties_in_shared_memory() {
+        let steps = [
+            (0, 8, (0, 0, 90)),
+            (1, 4, (0, 0, 50)),
+            (2, 4, (0, 0, 60)),
+            (3, 8, (0, 1, -1)),
+        ];
+        assert_eq!(best_steps(&steps[..3], 8), vec![1, 2]);
+        assert_eq!(best_steps(&steps, 8), vec![3]);
+    }
+
+    #[test]
     fn compare_overruns_before_savings_across_plans() {
         let groups = vec![
-            vec![(0, 10, (0, i128::from(u64::MAX)))],
-            vec![(1, 6, (1, -100))],
-            vec![(2, 4, (1, -200))],
-            vec![(3, 10, (2, -400))],
+            vec![(0, 10, (0, i128::from(u64::MAX), 0))],
+            vec![(1, 6, (1, -100, 0))],
+            vec![(2, 4, (1, -200, 0))],
+            vec![(3, 10, (2, -400, 0))],
         ];
         assert_eq!(best_layouts(&groups, 10), vec![1, 2]);
         assert_eq!(best_layouts(&groups, 6), vec![1]);
@@ -1287,7 +1356,7 @@ mod tests {
     fn time_only(steps: &[(usize, u64, u64)], budget: u64) -> Vec<usize> {
         let steps: Vec<_> = steps
             .iter()
-            .map(|&(i, c, t)| (i, c, (0, i128::from(t))))
+            .map(|&(i, c, t)| (i, c, (0, i128::from(t), 0)))
             .collect();
         best_steps(&steps, budget)
     }
@@ -1322,7 +1391,7 @@ mod tests {
             .map(|group| {
                 group
                     .iter()
-                    .map(|&step| (step, step.1, (0, i128::from(step.2))))
+                    .map(|&step| (step, step.1, (0, i128::from(step.2), 0)))
                     .collect()
             })
             .collect();

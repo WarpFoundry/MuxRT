@@ -209,7 +209,7 @@ increase startup time and request latency. Reimport after changing it.
 
 Set `MUXRT_CUTLASS_ROOT` to a local CUTLASS source directory containing
 `include/cutlass/gemm/device/gemm.h` when building the dense worker with
-cuBLAS headers. This compiles three Tensor Core tiles with FP32
+cuBLAS headers. This compiles four direct Tensor Core tiles with FP32
 accumulators. The default build requires
 no CUTLASS checkout. The extra code adds no shared library or device buffer.
 Reimport the model after replacing an installed worker.
@@ -247,7 +247,9 @@ The direct plan compares cuBLAS with up to two CUTLASS tiles. For
 K > 2M and N up to 128 the candidate is 64 × 32 × 32. Other products
 through 256 tokens use 64 × 64 × 32. For K ≤ 2M the plan also tries
 32 × 128 × 32 in the first 32 rows after the 64, 128 and 192 row
-boundaries. Above 256 through 512 it tries both the 32 × 128 × 32
+boundaries. That alternate uses four warps covering 32 tokens each
+and three pipeline stages. Above 256 through 512 it tries both the
+two-warp, four-stage 32 × 128 × 32
 and 64 × 64 × 32 tiles. The separate panel plan retains its own
 eligibility rules. Lack of slots or comparison space falls back to cuBLAS.
 

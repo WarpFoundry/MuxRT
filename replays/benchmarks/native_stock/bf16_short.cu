@@ -28,7 +28,7 @@ template<unsigned m,unsigned k,bool Down> void verify() {
                     check(cudaMemsetAsync(out,0xff,(n+1)*m*sizeof(B)));
                     if (!alt) muxrt::cuda::short_bf16_product(w,x,out,m,n,k,Down);
                     else if (n>256) muxrt::cuda::short_bf16_tile<64,4>(w,x,out,m,n,k);
-                    else muxrt::cuda::short_bf16_tile<128,4,32,64>(w,x,out,m,n,k);
+                    else muxrt::cuda::short_bf16_tile<128,3,32,32>(w,x,out,m,n,k);
                     check(cudaMemsetAsync(errors,0,sizeof(unsigned)));
                     compare<<<m*n/256,256>>>(out,ref,errors);
                     unsigned diff;

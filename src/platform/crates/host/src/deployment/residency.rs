@@ -15,6 +15,8 @@ pub(crate) use calibration::tune;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Layout {
+    #[serde(default)]
+    intermediate: bool,
     id: String,
     extra_mib: u64,
     requires: Vec<String>,
@@ -92,12 +94,16 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
             continue;
         };
         let report = cache.and_then(|dir| timings::read(cat, index, dir));
+        let mut intermediate = Vec::new();
         if let Some(report) = &report {
             report.retain_upgrades(&mut choices);
+        } else {
+            (intermediate, choices) = choices.into_iter().partition(|c| c.intermediate);
         }
         pools.entry(pool.to_owned()).or_default().push(Candidate {
             index,
             choices: choices.into(),
+            intermediate,
             selected: None,
             report,
             current: 0,
@@ -139,6 +145,7 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
 struct Candidate {
     index: usize,
     choices: std::collections::VecDeque<Layout>,
+    intermediate: Vec<Layout>,
     selected: Option<String>,
     report: Option<timings::Report>,
     current: u64,
@@ -203,8 +210,8 @@ fn best_steps(steps: &[(usize, u64, Savings)], budget: u64) -> Vec<usize> {
     best_layouts(&groups, budget)
 }
 
-// Compare every affordable layout against its own base. A timing report
-// can be a prefix when calibration ran with less memory than is free now.
+// Compare every eligible affordable layout against its own base. A
+// calibration report may cover only a subset of the advertised tiers.
 fn measured_layouts(candidates: &[Candidate], budget: u64) -> Option<Vec<(usize, usize)>> {
     let mut groups = Vec::new();
     for (index, candidate) in candidates.iter().enumerate() {
@@ -238,9 +245,24 @@ fn allocate(candidates: &mut [Candidate], left: &mut u64) {
             candidate.current = choice.extra_mib;
             *left -= choice.extra_mib;
         }
-        return;
+    } else {
+        allocate_rounds(candidates, left);
     }
-    // An affordable offer from an untuned plan requires the round-based fallback.
+    // Only uncalibrated plans can use intermediate tiers here. Preserve all
+    // primary allocations and charge only the incremental cost of each step.
+    if *left > 0 && candidates.iter().any(|c| !c.intermediate.is_empty()) {
+        for candidate in candidates.iter_mut() {
+            let used = candidate.current;
+            candidate.choices = std::mem::take(&mut candidate.intermediate)
+                .into_iter()
+                .filter(|c| c.extra_mib > used)
+                .collect();
+        }
+        allocate_rounds(candidates, left);
+    }
+}
+
+fn allocate_rounds(candidates: &mut [Candidate], left: &mut u64) {
     loop {
         let mut round = Vec::new();
         for (index, candidate) in candidates.iter().enumerate() {
@@ -281,6 +303,17 @@ fn allocate(candidates: &mut [Candidate], left: &mut u64) {
                 *left -= cost;
             }
         }
+    }
+}
+
+// Time the ordinary tiers and at most one intermediate tier at the
+// current budget boundary. Reconstruct the same set for cached reports.
+fn calibration_set(choices: &mut Vec<Layout>, budget: u64) {
+    let end = choices.partition_point(|c| c.extra_mib <= budget);
+    choices.truncate(end);
+    if let Some(last) = choices.last() {
+        let highest = last.extra_mib;
+        choices.retain(|c| !c.intermediate || c.extra_mib == highest);
     }
 }
 
@@ -350,6 +383,104 @@ mod tests {
             {"id":"full","extra_mib":40,"requires":["fast"]}
         ]);
         cat
+    }
+
+    fn flexible() -> Catalog {
+        let mut cat = catalog();
+        cat.plans[0].options[OFFERS] = json!([
+            {"id":"tiny","extra_mib":5,"requires":["fast"],"intermediate":true},
+            {"id":"mini","extra_mib":10,"requires":["fast"],"intermediate":true},
+            {"id":"small","extra_mib":20,"requires":["fast"]},
+            {"id":"medium","extra_mib":31,"requires":["fast"],"intermediate":true},
+            {"id":"full","extra_mib":40,"requires":["fast"]}
+        ]);
+        cat
+    }
+
+    #[test]
+    fn intermediate_tiers_spend_only_leftovers_after_joint_allocation() {
+        let pick = |spare| {
+            let mut cat = flexible();
+            let mut second = cat.plans[0].clone();
+            second.id = "other".into();
+            cat.plans.push(second);
+            select(&mut cat, Memory::from([("pool".into(), 200 + spare)])).unwrap();
+            let peaks = cat
+                .plans
+                .iter()
+                .map(|p| p.fixed_peak()["pool"] - 100)
+                .collect::<Vec<_>>();
+            assert!(peaks.iter().sum::<u64>() <= spare);
+            peaks
+        };
+        assert_eq!(pick(4), [0, 0]);
+        assert_eq!(pick(10), [5, 5]);
+        assert_eq!(pick(20), [20, 0]);
+        assert_eq!(pick(30), [20, 10]);
+        assert_eq!(pick(40), [20, 20]);
+        assert_eq!(pick(50), [20, 20]);
+        assert_eq!(pick(51), [31, 20]);
+        assert_eq!(pick(71), [40, 31]);
+        assert_eq!(pick(80), [40, 40]);
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn calibration_samples_only_regular_tiers_and_the_affordable_boundary() {
+        use timings::{Report, Sample};
+        let cache = tempfile::tempdir().unwrap();
+        let cat = flexible();
+        for (budget, ids) in [
+            (9, vec!["tiny"]),
+            (10, vec!["mini"]),
+            (30, vec!["small"]),
+            (31, vec!["small", "medium"]),
+            (40, vec!["small", "full"]),
+        ] {
+            let (_, mut choices) = offers(&cat, 0).unwrap().unwrap();
+            calibration_set(&mut choices, budget);
+            assert_eq!(
+                choices.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+                ids
+            );
+        }
+        let sample = |id: Option<&str>, total_us| Sample {
+            layout: id.map(String::from),
+            batches: vec![],
+            batch_width: 1,
+            first_output_us: 10,
+            remaining_us: total_us - 10,
+            total_us,
+        };
+        let save = |samples| Report::save(&cat, cache.path(), samples);
+        assert!(save(vec![sample(None, 100), sample(Some("medium"), 70)]).is_err());
+        assert!(save(vec![
+            sample(None, 100),
+            sample(Some("tiny"), 90),
+            sample(Some("mini"), 80)
+        ])
+        .is_err());
+        save(vec![
+            sample(None, 100),
+            sample(Some("small"), 90),
+            sample(Some("medium"), 70),
+        ])
+        .unwrap();
+        for (budget, expected) in [
+            (19, json!(null)),
+            (30, json!("small")),
+            (31, json!("medium")),
+            (40, json!("medium")),
+        ] {
+            let mut resolved = cat.clone();
+            select_with_cache(
+                &mut resolved,
+                Memory::from([("pool".into(), 100 + budget)]),
+                Some(cache.path()),
+            )
+            .unwrap();
+            assert_eq!(resolved.plans[0].options[SELECTED], expected);
+        }
     }
 
     #[test]

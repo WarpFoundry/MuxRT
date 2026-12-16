@@ -190,15 +190,16 @@ pub(super) fn read(cat: &Catalog, index: usize, cache: &Path) -> Option<Report> 
 
 impl Report {
     fn valid(&self, cat: &Catalog, index: usize) -> bool {
-        let Ok(Some((_, offers))) = super::offers(cat, index) else {
+        let Ok(Some((_, mut offers))) = super::offers(cat, index) else {
             return false;
         };
         let Some((base, rest)) = self.samples.split_first() else {
             return false;
         };
+        self.measured_set(&mut offers);
         base.layout.is_none()
             && (!rest.is_empty() || base.batches.iter().any(|b| b.opening_trial.is_some()))
-            && rest.len() <= offers.len()
+            && rest.len() == offers.len()
             && rest
                 .iter()
                 .zip(offers)
@@ -233,8 +234,18 @@ impl Report {
         self.samples.iter().find(|s| s.layout.as_deref() == id)
     }
 
+    fn measured_set(&self, choices: &mut Vec<super::Layout>) {
+        let last = self.samples.last().and_then(|s| s.layout.as_ref());
+        let budget = choices
+            .iter()
+            .find(|c| Some(&c.id) == last)
+            .map_or(0, |c| c.extra_mib);
+        super::calibration_set(choices, budget);
+    }
+
     pub fn retain_upgrades(&self, choices: &mut Vec<super::Layout>) {
-        // Validation establishes a common workload and a prefix of offers in
+        self.measured_set(choices);
+        // Validation establishes a common workload and a set of offers in
         // increasing memory order. Compare each phase with the calibrated base.
         let base = &self.samples[0];
         let mut best = base.cost();

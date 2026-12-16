@@ -301,7 +301,7 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     };
     let (batches, legacy) =
         workload.batches(plan.max_sessions.map_or(1, |n| n.get()), &plan.tasks)?;
-    let (pool, choices) =
+    let (pool, mut choices) =
         super::offers(&cat, 0)?.context("no resident layout or opening choices")?;
     let available = super::limits(&cat)?
         .get(pool)
@@ -310,6 +310,7 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     let spare = available
         .checked_sub(plan.fixed_peak()[pool])
         .context("insufficient capacity for base layout")?;
+    super::calibration_set(&mut choices, spare);
     let eligible: Vec<_> = batches.iter().map(|b| opening_batch(b, plan)).collect();
     let targeted: std::collections::BTreeSet<_> = batches
         .iter()
@@ -328,17 +329,12 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     }
     let compare = groups.iter().any(Option::is_some);
     ensure!(
-        compare || choices.first().is_some_and(|c| c.extra_mib <= spare),
+        compare || !choices.is_empty(),
         "no eligible upgrade fits and no eligible opening batch has a first-output target"
     );
     let mut references = vec![None; batches.len()];
     let mut samples = Vec::new();
-    for layout in std::iter::once(None).chain(
-        choices
-            .iter()
-            .take_while(|c| c.extra_mib <= spare)
-            .map(Some),
-    ) {
+    for layout in std::iter::once(None).chain(choices.iter().map(Some)) {
         let mut variant = cat.clone();
         let p = &mut variant.plans[0];
         p.options

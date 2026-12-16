@@ -11,6 +11,18 @@ Costs include the difference in allocator rounding. The base layout
 must work when the selected ID is absent. Layouts preserve weights,
 task semantics and all input, session and workspace limits.
 
+A worker may mark individual entries with `"intermediate": true`.
+These optional steps use the same IDs, cost ordering and device checks.
+Without calibration the host allocates regular tiers across the whole
+pool first. It distributes any remaining capacity in rounds among
+uncalibrated plans, charging only the difference from the current tier.
+Packages declare exact costs even when allocator rounding is nonlinear.
+
+Calibration measures the regular tiers that fit and the most expensive
+fitting offer if it is intermediate. A measured intermediate competes
+on the same terms as any other measured tier. Unmeasured layouts remain
+ineligible for that plan until the next calibration.
+
 When resolving a local native deployment the host considers fixed plans
 with one compute queue and a declared pool domain. It takes the lower of
 physical availability after system reserve and outstanding unbacked
@@ -25,7 +37,7 @@ even when that leaves another plan at its base. Equal savings favor
 lower total cost, then the first combination encountered.
 A valid timing report restricts its plan to measured tiers. Rerun
 calibration to consider larger tiers after memory pressure clears.
-If a plan with no valid report has an affordable tier, the host offers each plan
+If a plan with no valid report has an affordable regular tier, the host offers each plan
 one upgrade per round. Fully measured rounds maximize savings from
 current layouts, while incomplete rounds follow declaration order.
 The host minimizes weighted target overruns, then weighted median

@@ -59,7 +59,8 @@ imports keep their packaged policy. Reimport to pick up this change.
 On SM120 with cuBLAS, BF16 imports can offer optional decode caches.
 For Qwen3-4B, the default gate caches for 18 and 36 layers add 1,296
 and 2,592 MiB. A full projection cache can add 5,252 MiB over the base
-instead. MuxRT budgets for the other models before choosing a layout. Inspect the plan
+instead. With full BF16 reduction, the host can use spare memory for
+individual gate layers after regular upgrades for all models. Inspect the plan
 with `bin/muxrt resolve PATH/TO/deploy.json`. A selected cache appears
 as `options.muxrt_resident_layout`. The choice lasts for that deployment.
 If another application takes the memory before activation, startup can
@@ -288,7 +289,9 @@ For example, this mix represents eight solo requests and two pairs.
 }
 ```
 
-Each fitting layout runs in a fresh service. Each batch gets one warmup
+Each fitting regular layout runs in a fresh service, along with the
+highest fitting [intermediate layout](model-packages.md#optional-native-resident-layouts)
+when it exceeds the largest fitting regular tier or no regular upgrade fits. Each batch gets one warmup
 and five measured passes regardless of count. Every output must match
 the corresponding base output. A changed output or failed run aborts
 the update.

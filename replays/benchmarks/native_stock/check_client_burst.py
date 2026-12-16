@@ -118,7 +118,37 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64
             raise ValueError("unexpected vLLM reduction")
 
 
-def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None):
+def token_differences(left, right, stops):
+    def answer(tokens):
+        for index, token in enumerate(tokens):
+            if token in stops:
+                return tokens[:index]
+        return tokens
+    full = visible = 0
+    for a, b in zip(left, right, strict=True):
+        full += a != b
+        visible += answer(a) != answer(b)
+    return full, visible
+
+
+def check_budget(run, budget):
+    if budget is None:
+        if "gpu_memory" in run or "native_limit_mib" in run:
+            raise ValueError("provide --budget-mib for monitored runs")
+        return True
+    memory = run.pop("gpu_memory", {})
+    if (budget <= 0 or memory.get("budget_mib") != budget or memory.get("interval_ms") != 20
+            or type(memory.get("active_samples")) is not int or memory["active_samples"] < 2
+            or type(memory.get("peak_bytes")) is not int or memory["peak_bytes"] <= 0):
+        raise ValueError("missing or inconsistent process memory samples")
+    if run["engine"] == "muxrt" and run.get("native_limit_mib") != budget:
+        raise ValueError("native plan did not apply the budget")
+    print(run["engine"], "sampled peak MiB", round(memory["peak_bytes"]/2**20, 2),
+          "budget MiB", budget, "active samples", memory["active_samples"])
+    return memory["peak_bytes"] <= budget * 2**20
+
+
+def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None):
     if lookup_only and sequence_profile:
         raise ValueError("choose one panel")
     config = json.loads((model / "config.json").read_text())
@@ -154,6 +184,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             run = read(root, tag + "-" + engine)
             trials = run.pop("trials")
             verify(run, expected, engine, mode, kv_bytes)
+            passed &= check_budget(run, budget)
             if configs.setdefault(engine, run) != run:
                 raise ValueError("configuration changed between orders")
             metric = measure_stream if stream else measure
@@ -182,8 +213,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
                 grades, _ = score(tokenizer, *tasks, zip(output[::2], output[1::2], strict=True))
                 correct = {tasks[j][i]["id"] for j, col in enumerate(grades) for i, ok in enumerate(col) if ok}
                 scores = list(map(sum, grades))
-            if sequence_profile:
-                sequences.append(output)
+            sequences.append(output)
             results.append((rates, costs, correct))
             print(tag, engine, [round(v, 2) for v in rates], scores,
                   "early decode tokens" if stream else "first token changes", changes)
@@ -192,6 +222,12 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             differences = {task["id"]: sum(a != b for a, b in zip(u, v, strict=True))
                            for task, u, v in zip(lookups, *sequences, strict=True) if u != v}
             print(tag, "different token positions by task", differences)
+        if budget is not None:
+            generation = model / "generation_config.json"
+            stop = json.loads(generation.read_text()) if generation.exists() else {}
+            eos = stop.get("eos_token_id", config.get("eos_token_id"))
+            full, visible = token_differences(*sequences, eos if isinstance(eos, list) else [eos])
+            print(tag, "different rows full / before EOS", full, visible)
         gains = [100*(v/b-1) for v, b in zip(actual, base)]
         bounds = intervals(stock, native)
         print("gain %", [round(v, 2) for v in gains],
@@ -217,5 +253,6 @@ if __name__ == "__main__":
     panels.add_argument("--lookup-only", action="store_true")
     panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")
     parser.add_argument("--seed", type=int, default=408024)
+    parser.add_argument("--budget-mib", type=int, help="require both sampled peaks within the common limit")
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib) else 1)

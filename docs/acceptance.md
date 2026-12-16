@@ -1,4 +1,11 @@
 # 需求、实现与提交对照
+## BF16 service comparison with a memory ceiling
+
+Under a [10,000 MiB acceptance limit](../replays/evidence/agent-mix/bf16-matrix/varied/budget/README.md),
+the Qwen3-4B base layout sampled at 8,688 MiB versus vLLM at 8,870–8,966 MiB.
+Input throughput through the last first token rose 6.16–9.38% and subsequent
+throughput rose 1.19–1.46%. Both orders matched all 64 pre-EOS answers
+and scored 60/64. These service measurements include scheduling and overlap.
 ## Optional phase checks during layout calibration
 
 The [native calibration test](../tests/plugins/native_tune.py) exercises

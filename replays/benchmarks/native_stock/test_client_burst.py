@@ -1,6 +1,6 @@
 import unittest
 
-from check_client_burst import intervals, measure, measure_stream, verify
+from check_client_burst import check_budget, intervals, measure, measure_stream, token_differences, verify
 
 
 class ClientBurstTest(unittest.TestCase):
@@ -32,6 +32,30 @@ class ClientBurstTest(unittest.TestCase):
         trials[3].pop()
         with self.assertRaises(ValueError):
             measure_stream(panel, trials, None)
+
+    def test_answer_boundary(self):
+        self.assertEqual(token_differences([[1, 2, 3], [1, 4], [1, 5]],
+                                           [[1, 2, 4], [3, 4], [1, 5]], [2, 4]), (2, 1))
+
+    def test_budget_requires_both_measurement_and_plan(self):
+        def report(peak=100 << 20, count=42):
+            return dict(engine="muxrt", native_limit_mib=100,
+                        gpu_memory=dict(peak_bytes=peak, active_samples=count,
+                                        interval_ms=20, budget_mib=100))
+        self.assertTrue(check_budget(report(), 100))
+        self.assertFalse(check_budget(report((100 << 20)+1), 100))
+        baseline = report()
+        baseline.pop("native_limit_mib")
+        for bad in [baseline.copy(), report(0), report(count=0), {}]:
+            with self.assertRaises(ValueError):
+                check_budget(bad, 100)
+        baseline["engine"] = "vllm"
+        self.assertTrue(check_budget(baseline, 100))
+        with self.assertRaises(ValueError):
+            check_budget(report(), None)
+        with self.assertRaises(ValueError):
+            check_budget(report(), 99)
+        self.assertTrue(check_budget({}, None))
 
     def test_common_boundary(self):
         self.trial["1"]["tokens"][0] = [2]

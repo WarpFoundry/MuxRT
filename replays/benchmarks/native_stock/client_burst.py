@@ -13,13 +13,56 @@ from staggered_panel import burst_panel, four_panel, identity, lookup_panel, red
 
 
 @contextmanager
-def service(model, binary, tmp, report, *, fixed_tokens=None):
+def memory_samples(proc, report, budget):
+    if budget is None:
+        yield
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from paired import INTERVAL, Monitor
+    monitor = Monitor()
+    stop = Event()
+
+    def sample():
+        peak = count = 0
+        while True:
+            used = monitor.sample(proc.pid)
+            peak = max(used, peak)
+            count += used > 0
+            if stop.wait(INTERVAL):
+                return dict(budget_mib=budget, peak_bytes=peak, active_samples=count,
+                            interval_ms=round(INTERVAL * 1000))
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(sample)
+        try:
+            yield
+        finally:
+            stop.set()
+            report["gpu_memory"] = pending.result()
+
+
+@contextmanager
+def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None):
     if binary:
         target = tmp / "model"
         subprocess.run([binary, "import", model, target, "--max-sessions", "4"],
                        check=True, stdout=subprocess.DEVNULL)
         deploy = target / "deploy.json"
         catalog = json.loads(subprocess.check_output([binary, "resolve", deploy]))
+        if budget is not None:
+            plan, = catalog["plans"]
+            queue, = plan["compute"]
+            domain = catalog["compute_devices"][queue]["pool_domain"]
+            config = json.loads(deploy.read_text())
+            config["memory_limits_mib"] = {domain: budget}
+            deploy.write_text(json.dumps(config))
+            catalog = json.loads(subprocess.check_output([binary, "resolve", deploy]))
+            plan, = catalog["plans"]
+            if (plan["compute"] != [queue] or catalog["devices"][domain] != budget
+                    or catalog["compute_devices"][queue]["pool_domain"] != domain):
+                raise ValueError("native domain or budget changed")
+            report["native_limit_mib"] = catalog["devices"][domain]
         plan, = catalog["plans"]
         path = target / "live.json"
         path.write_text(json.dumps(catalog))
@@ -34,10 +77,12 @@ def service(model, binary, tmp, report, *, fixed_tokens=None):
         cmd = [sys.executable, Path(__file__).with_name("client_vllm.py"), model]
         if fixed_tokens is not None:
             cmd.append(str(fixed_tokens))
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-        if not binary:
-            report.update(json.loads(proc.stdout.readline()))
-        yield proc
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          start_new_session=budget is not None) as proc:
+        with memory_samples(proc, report, budget):
+            if not binary:
+                report.update(json.loads(proc.stdout.readline()))
+            yield proc
         proc.stdin.close()
         if proc.wait():
             raise RuntimeError("service failed")
@@ -99,7 +144,7 @@ def streamed(proc, model, case, start_id, *, clock=None):
     return list(rows.values())
 
 
-def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None):
+def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None):
     if lookup_only and sequence_profile:
         raise ValueError("choose one panel")
     if sequence_profile:
@@ -114,7 +159,7 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
         panel = burst_panel(panel, width)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(panel),
                   engine="muxrt" if binary else "vllm", trials=[])
-    with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report) as proc:
+    with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report, budget=budget) as proc:
         key = 0
         for i, case in enumerate([panel[0]] + panel, -1):
             if stream:
@@ -148,5 +193,6 @@ if __name__ == "__main__":
     panels.add_argument("--lookup-only", action="store_true")
     panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")
     parser.add_argument("--seed", type=int, default=408024)
+    parser.add_argument("--budget-mib", type=int, help="cap native planning and sample both service process groups")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile)) + "\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib)) + "\n")

@@ -9,7 +9,7 @@ from random import Random
 from tokenizers import Tokenizer
 
 from check_staggered import score
-from staggered_panel import burst_panel, four_panel, identity, lookup_panel, quality_rows, schedule_digest, sequence_groups
+from staggered_panel import burst_panel, four_panel, identity, lookup_panel, quality_rows, schedule_digest, sequence_groups, varied_bursts
 
 
 def read(root, name):
@@ -43,7 +43,8 @@ def measure_stream(panel, trials, width=4):
     costs, output = [], []
     early = 0
     for case, rows in zip(panel, trials, strict=True):
-        if width not in (1, 2, 3, 4) or len(case) != width or any(count != 64 for _, count in case):
+        if (len(case) not in (1, 2, 3, 4) or (width is not None and len(case) != width)
+                or any(count != 64 for _, count in case)):
             raise ValueError("unexpected workload")
         for (_, n), row in zip(case, rows, strict=True):
             times = row["ns"]
@@ -61,6 +62,23 @@ def measure_stream(panel, trials, width=4):
     counts = (sum(len(ids) for case in panel for ids, _ in case), sum(c[3] for c in costs), len(output)*64)
     rates = [n*1e9/sum(c[i] for c in costs) for i, n in enumerate(counts)]
     return rates, costs, output, early
+
+
+def restore_order(order, values):
+    if sorted(order) != list(range(len(values))):
+        raise ValueError("invalid request permutation")
+    return [value for _, value in sorted(zip(order, values, strict=True))]
+
+
+def varied_metrics(panel, trials, order):
+    arrivals = restore_order(order, [row["ns"][0] for rows in trials for row in rows])
+    waits = [sum(arrivals[j::2])/len(arrivals[j::2])/1e6 for j in (0, 1)]
+    rates = {}
+    for width in range(1, 5):
+        cases, rows = zip(*((case, group) for case, group in zip(panel, trials, strict=True)
+                            if len(case) == width))
+        rates[width] = measure_stream(cases, rows, width)[0][:2]
+    return waits, rates
 
 
 def intervals(stock, native):
@@ -120,7 +138,12 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
         panel = four_panel(model, seed)
         tasks = quality_rows(model, quality_seed=seed)
     tokenizer = Tokenizer.from_file(str(model / "tokenizer.json"))
-    panel = burst_panel(panel, width)
+    if width is None:
+        if not stream or lookup_only or sequence_profile:
+            raise ValueError("varying width requires the mixed streaming panel")
+        panel, order = varied_bursts(panel)
+    else:
+        panel = burst_panel(panel, width)
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(panel))
     configs = {}
     passed = True
@@ -135,6 +158,11 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
                 raise ValueError("configuration changed between orders")
             metric = measure_stream if stream else measure
             rates, costs, output, changes = metric(panel, trials, width)
+            if width is None:
+                output = restore_order(order, output)
+                waits, by_width = varied_metrics(panel, trials, order)
+                print(tag, engine, "short/long mean TTFT ms", [round(t, 2) for t in waits],
+                      "input/decode by width", {w: [round(v, 2) for v in pair] for w, pair in by_width.items()})
             if stream:
                 arrivals = sorted(row["ns"][0] for group in trials for row in group)
                 p95 = arrivals[(95*len(arrivals)-1)//100]
@@ -179,8 +207,12 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("mode", choices=["bf16", "nvfp4"])
     parser.add_argument("--stream", action="store_true")
-    parser.add_argument("--width", choices=(1, 2, 4), type=int, default=4,
+    widths = parser.add_mutually_exclusive_group()
+    widths.add_argument("--vary-width", dest="width", action="store_const", const=None,
+                        help="cycle through one to four requests on the mixed streaming panel")
+    widths.add_argument("--width", choices=(1, 2, 4), type=int,
                         help="active requests per burst, keeping four slots and the same KV budget")
+    parser.set_defaults(width=4)
     panels = parser.add_mutually_exclusive_group()
     panels.add_argument("--lookup-only", action="store_true")
     panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")

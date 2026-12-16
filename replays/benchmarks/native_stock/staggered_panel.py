@@ -155,6 +155,22 @@ def burst_panel(groups, width):
     return [group[start:start+width] for group in groups for start in range(0, 4, width)]
 
 
+def varied_bursts(groups):
+    """Mix short, long and paired traffic. Return original indices for grading."""
+    if len(groups) != 16 or any(len(group) != 4 for group in groups):
+        raise ValueError("expected 32 short/long pairs")
+    flat = [item for group in groups for item in group]
+    pattern = ((0, 2, 4, 6), (1, 3, 5, 7), (8,), (9, 10, 11), (12, 13), (14, 15))
+    schedule = []
+    for turn in range(4):
+        # Reverse the mixed portion on odd turns to alternate solo prompt length.
+        indices = list(range(16*turn, 16*(turn+1)))
+        if turn % 2:
+            indices[8:] = reversed(indices[8:])
+        schedule.extend([indices[j] for j in chunk] for chunk in pattern)
+    return [[flat[i] for i in chunk] for chunk in schedule], [i for chunk in schedule for i in chunk]
+
+
 def lookup_panel(model, seed):
     """Rotate the four lookup lengths so each position gets each length twice."""
     _, tasks = quality_rows(model, quality_seed=seed)

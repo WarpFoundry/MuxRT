@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-from staggered_panel import burst_panel, four_panel, identity, lookup_panel, reduction_receipt, schedule_digest, sequence_groups
+from staggered_panel import burst_panel, four_panel, identity, lookup_panel, reduction_receipt, schedule_digest, sequence_groups, varied_bursts
 
 
 @contextmanager
@@ -106,7 +106,12 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
         panel, _ = sequence_groups(model, sequence_profile, seed)
     else:
         panel = lookup_panel(model, seed)[0] if lookup_only else four_panel(model, seed)
-    panel = burst_panel(panel, width)
+    if width is None:
+        if not stream or lookup_only or sequence_profile:
+            raise ValueError("varying width requires the mixed streaming panel")
+        panel, _ = varied_bursts(panel)
+    else:
+        panel = burst_panel(panel, width)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(panel),
                   engine="muxrt" if binary else "vllm", trials=[])
     with TemporaryDirectory() as tmp, service(model, binary, Path(tmp), report) as proc:
@@ -133,8 +138,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--binary", type=Path, help="installed MuxRT, omit for vLLM")
     parser.add_argument("--stream", action="store_true")
-    parser.add_argument("--width", choices=(1, 2, 4), type=int, default=4,
+    widths = parser.add_mutually_exclusive_group()
+    widths.add_argument("--vary-width", dest="width", action="store_const", const=None,
+                        help="cycle through one to four requests on the mixed streaming panel")
+    widths.add_argument("--width", choices=(1, 2, 4), type=int,
                         help="active requests per burst, keeping four slots and the same KV budget")
+    parser.set_defaults(width=4)
     panels = parser.add_mutually_exclusive_group()
     panels.add_argument("--lookup-only", action="store_true")
     panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")

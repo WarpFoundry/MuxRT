@@ -9,6 +9,30 @@ class ClientBurstTest(unittest.TestCase):
         self.trial = {"1": dict(ns=10, tokens=[[1] for _ in range(4)]),
                       "64": dict(ns=640, tokens=[[1]*64 for _ in range(4)])}
 
+    def test_varying_width_and_grading_order(self):
+        from staggered_panel import varied_bursts
+        from check_client_burst import restore_order, varied_metrics
+        groups = [[([i], 64) for i in range(start, start+4)] for start in range(0, 64, 4)]
+        panel, order = varied_bursts(groups)
+        self.assertEqual([len(case) for case in panel], [4, 4, 1, 3, 2, 2]*4)
+        self.assertEqual(order[:8], [0, 2, 4, 6, 1, 3, 5, 7])
+        self.assertEqual([order[i] % 2 for i in range(8, 64, 16)], [0, 1, 0, 1])
+        trials = [[dict(tokens=[i]*64, ns=list(range(1+i%2, 65+i%2))) for [i], _ in case]
+                  for case in panel]
+        _, costs, output, early = measure_stream(panel, trials, None)
+        self.assertEqual(restore_order(order, output), [[i]*64 for i in range(64)])
+        self.assertEqual(sum(c[3] for c in costs)+early, 64*63)
+        waits, rates = varied_metrics(panel, trials, order)
+        self.assertEqual(waits, [1e-6, 2e-6])
+        self.assertEqual(rates[4], [4e9/1.5, 4e9])
+        with self.assertRaises(ValueError):
+            restore_order([0]*64, output)
+        with self.assertRaises(ValueError):
+            varied_bursts(groups[:-1])
+        trials[3].pop()
+        with self.assertRaises(ValueError):
+            measure_stream(panel, trials, None)
+
     def test_common_boundary(self):
         self.trial["1"]["tokens"][0] = [2]
         rates, costs, output, changed = measure(self.panel, [self.trial])

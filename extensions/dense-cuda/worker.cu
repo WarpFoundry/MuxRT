@@ -213,6 +213,9 @@ int main(int argc, char** argv) try {
         require(options.value("paged_accumulation","")==std::string(
                 cp.shape.paged_bf16 && !cp.shape.w8 && !cp.shape.fp4 ? "FP32" : ""),
                 "paged accumulation differs from package");
+        require(options.value("paged_logits_dtype","FP32")==std::string(
+                cp.shape.bf16_logits ? "BF16" : "FP32"),
+                "paged logits dtype differs from package");
         require(cp.shape.full_reduction==options.contains("bf16_reduction") &&
                 (!cp.shape.full_reduction || options.at("bf16_reduction")=="full"),
                 "BF16 reduction policy differs from package");

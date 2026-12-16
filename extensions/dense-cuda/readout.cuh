@@ -80,6 +80,13 @@ __global__ void lookup(Matrix table,const unsigned* masks,const int* tokens,floa
     }
 }
 
+// Unpacked heads use the generic linear projection. Match the packed
+// epilogue before either sampling or greedy selection sees the scores.
+static __global__ void round_logits(float* scores,unsigned size) {
+    const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i<size) scores[i]=float(B(scores[i]));
+}
+
 template<bool Round=false,unsigned Inputs=1,bool Compact=false>
 __global__ void logits(Matrix table,const unsigned* masks,const float* x,float* y,
                        unsigned hidden,unsigned rows) {

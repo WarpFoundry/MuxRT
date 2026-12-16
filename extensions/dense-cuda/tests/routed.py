@@ -86,6 +86,7 @@ def check(cli, root, mixed, head_dim, sessions):
     plan = json.loads(subprocess.check_output([cli, "resolve", target / "deploy.json"]))["plans"][0]
     options = plan["options"]
     assert options["paged_kv_dtype"] == "BF16"
+    assert options["paged_logits_dtype"] == "FP32"
     assert plan["max_sessions"] == sessions
     capacity = plan["max_sessions"] * plan["context"]
     width = config["num_key_value_heads"] * config["head_dim"]

@@ -74,6 +74,23 @@ Grouped prefill and single-token decode round stored KV and the attention
 result to BF16 and accumulate in FP32. The occupancy probe uses the kernel
 compiled for the selected cache type.
 
+## Paged output precision
+
+For unquantized BF16 weights with BF16 paged KV, set
+`"paged_logits_dtype": "BF16"` in the installed descriptor before import
+to round final vocabulary scores after FP32 accumulation. Both sampling
+and greedy selection consume the rounded values, including on graph
+replay. Ties select the lowest vocabulary ID in greedy mode. The scores
+are still passed to the host as floats. This setting does not change
+the precision of earlier activations, residuals or router scores.
+
+The default is `"FP32"` for compatibility. New deployments record the
+choice in worker options and the load report. The worker rejects a plan
+that disagrees with the imported package. Older plans with no precision
+field retain FP32. A BF16 output head can change token choices near ties.
+See the [routed comparison](../../replays/evidence/agent-mix/bf16-matrix/routed/README.md#paged-output-precision)
+for the observed accuracy limits.
+
 ## Single-copy BF16 projection storage
 
 With cuBLAS and full BF16 reductions, importing Qwen3-0.6B or

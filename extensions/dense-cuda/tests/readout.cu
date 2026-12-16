@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <vector>
 #include "../readout.cuh"
+#include "../greedy.cuh"
 #include "../compact_vocab.hpp"
 
 using namespace dense;
@@ -70,6 +71,10 @@ void verify(unsigned hidden) {
         check(cudaDeviceSynchronize());
         if (memcmp(expected,actual,n*sizeof(float))) throw std::runtime_error("compact embedding");
         if (mode!=2) {
+            readout::round_logits<<<(rows+255)/256,256>>>(actual+n,rows);
+            check(cudaDeviceSynchronize());
+            for (unsigned i=0;i<rows;++i)
+                if (actual[n+i]!=float(B(expected[n+i]))) throw std::runtime_error("score rounding");
             for (unsigned i=0;i<2;++i)
                 readout::logits<true><<<(rows+3)/4,dim3(32,4)>>>(
                     table,masks,x+i*hidden,expected+n+i*rows,hidden,rows);
@@ -106,6 +111,29 @@ void verify(unsigned hidden) {
     for (void* p:std::vector<void*>{table,descriptors,compact,ids,masks,x,expected,actual}) check(cudaFree(p));
 }
 
+void verify_tie() {
+    // Distinct FP32 scores round to one BF16 value across a block boundary.
+    auto scores=managed<float>(258);
+    auto winner=managed<Choice>(1);
+    for (unsigned i=0;i<258;++i) scores[i]=0.f;
+    scores[3]=1.0f;
+    scores[256]=1.001f;
+    scores[257]=9.f;
+    auto pick=[&]() {
+        check(cudaMemsetAsync(winner,0,sizeof(Choice)));
+        argmax<<<2,256>>>(scores,257,winner);
+        check(cudaDeviceSynchronize());
+        return ~unsigned(*winner);
+    };
+    if (pick()!=256) throw std::runtime_error("FP32 winner");
+    readout::round_logits<<<2,256>>>(scores,257);
+    if (pick()!=3 || scores[256]!=1.f || scores[257]!=9.f)
+        throw std::runtime_error("BF16 tie or out-of-bounds score");
+    check(cudaFree(scores));
+    check(cudaFree(winner));
+}
+
 int main() {
+    verify_tie();
     for (unsigned hidden:{256,1024,2048,2560,8192}) verify(hidden);
 }

@@ -309,6 +309,8 @@ public:
         info["layers"] = s.layers;
         if (s.experts) info["routed"]={{"layers",s.routed.size()},{"experts",s.experts},
             {"index_bytes",s.routed.size()*s.expert_index_bytes},{"top_k",s.top_k},{"workspace_bytes",s.expert_bytes()}};
+        if (s.paged_bf16 && !s.w8 && !s.fp4)
+            info["paged_logits_dtype"]=s.bf16_logits ? "BF16" : "FP32";
         info["page_tokens"] = Shape::page;
         info["weights"] = s.fp4 ? "nvfp4-pack-quantized" : s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
@@ -451,13 +453,20 @@ public:
     // The generic graph is keyed by total rows. A short prompt can reuse
     // a decode graph of equal width, so produce every row and select the
     // request endpoints only after replay.
+    auto paged_logits(unsigned n) const {
+        if (s.bf16_logits)
+            return n==4 ? readout::logits<true,4> : n==3 ? readout::logits<true,3> :
+                   n==2 ? readout::logits<true,2> : readout::logits<true,1>;
+        return n==4 ? readout::logits<false,4> : n==3 ? readout::logits<false,3> :
+               n==2 ? readout::logits<false,2> : readout::logits<false,1>;
+    }
+
     void paged_readout(unsigned n,const unsigned* ends=nullptr) {
         if (ends) {
             for (unsigned i=0;i<n;++i)
                 normalize(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.hidden,1,s.eps);
         } else normalize(x,final_norm,normalized,s.hidden,n,s.eps);
-        auto launch=n==4 ? readout::logits<false,4> : n==3 ? readout::logits<false,3> :
-                    n==2 ? readout::logits<false,2> : readout::logits<false,1>;
+        auto launch=paged_logits(n);
         launch<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
         check(cudaMemsetAsync(winner,0,n*sizeof(Choice)));
         argmax<<<dim3(128,n),256>>>(scores,s.vocab,winner);
@@ -721,10 +730,15 @@ public:
                     continue;
                 }
                 normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
-                if (readout_masks)
-                    readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(
+                if (readout_masks) {
+                    auto launch=paged_logits(1);
+                    launch<<<(s.vocab+3)/4,dim3(32,4)>>>(
                         head,readout_masks,normalized,scores,s.hidden,s.vocab);
-                else linear(head,normalized,scores,s.hidden,s.vocab,1);
+                } else {
+                    linear(head,normalized,scores,s.hidden,s.vocab,1);
+                    if (s.bf16_logits)
+                        readout::round_logits<<<(s.vocab+255)/256,256>>>(scores,s.vocab);
+                }
                 if (rows[i].greedy_token) {
                     Choice pick;
                     check(cudaMemsetAsync(winner, 0, sizeof(Choice)));

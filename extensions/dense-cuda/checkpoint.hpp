@@ -130,7 +130,7 @@ struct Shape {
         if (!full_reduction || hidden!=2560) return nullptr;
         return striped_post ? "striped" : "grouped";
     }
-    bool mha_window=false, paged_bf16=false;
+    bool mha_window=false, paged_bf16=false, bf16_logits=false;
     bool row_cache() const { return hidden==1024 || mha_window; }
     enum class Tiles { none, qkv, striped, gate, all };
     Tiles tiles=Tiles::none;
@@ -311,6 +311,12 @@ struct Shape {
             require(dtype=="BF16" || (dtype=="FP32" && !full_window()),
                     "invalid KV dtype for this execution plan");
             paged_bf16=!full_window() && dtype=="BF16";
+        }
+        if (plugin.contains("paged_logits_dtype")) {
+            const auto& dtype=plugin.at("paged_logits_dtype");
+            require(paged_bf16 && !w8 && !fp4 && (dtype=="BF16" || dtype=="FP32"),
+                    "invalid logits dtype for this execution plan");
+            bf16_logits=dtype=="BF16";
         }
         if (plugin.contains("bf16_reduction")) {
             const auto& policy=plugin.at("bf16_reduction");
@@ -678,7 +684,10 @@ public:
             auto& options=description["target"]["worker_options"];
             options["paged_kv_dtype"]="BF16";
             options["paged_kv_bytes"]=kv;
-            if (!shape.w8 && !shape.fp4) options["paged_accumulation"]="FP32";
+            if (!shape.w8 && !shape.fp4) {
+                options["paged_accumulation"]="FP32";
+                options["paged_logits_dtype"]=shape.bf16_logits ? "BF16" : "FP32";
+            }
         }
         if (shape.projection_bytes) description["target"]["worker_options"]["bf16_projection_bytes"]=shape.projection_bytes;
         if (shape.compact_bytes) description["target"]["worker_options"]["bf16_vocab_bytes"]=shape.compact_bytes;

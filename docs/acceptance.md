@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 续跑合批跳过超时组合
+
+[实例合批模块](../src/platform/crates/instance-batch/src/lib.rs)提供可试算的批宽和工作量预算。[调度器](../src/platform/crates/dispatch/src/queue/batching.rs)按兼容会话的票号逐个估时，超出本轮窗口时撤回该行，保留其排队位置和时限。首步的顺序约束、常驻额度和工作区准入规则保持不变。
+
+运行 `cargo test -p instance-batch -p dispatch`，190 项测试通过。[交互策略回归](../src/platform/crates/dispatch/tests/admission.rs)在 35 ms 时间片内注入 60 ms 的混合批样本。两种工作量布局下，队首均可跳过长行与后面的短行合批，长行下一轮领跑。两条长行在补齐上限 16 时可以合批，在求和上限 9 时分开。时间来自测试输入，不能用于推断 GPU 性能。
+
+重编译 debug 宿主后运行 `python -m tests.scheduler.batch_work`、`python -m tests.scheduler.open_batch_work`、`python -m tests.plugins.native_step_service`。CUDA 样例在两阶段均观察到批宽 1、2、3。高优先级请求早于三条后台请求完成，恢复 8 字节状态，所有请求完成后没有剩余请求额度。
+
 ## CUDA 算子跨轮计时
 
 [CUDA 选核器](model-packages.md)新增可选的 `finish_incremental()`。BF16 权重分块恢复使用这个入口，允许只有少数层需要恢复的实例跨轮收集计时。保留已有事件，无需额外前向计算。默认 `finish()` 仍丢弃未完成的比较。

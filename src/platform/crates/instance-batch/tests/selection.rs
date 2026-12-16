@@ -44,6 +44,17 @@ fn proposal_prefixes_fit_the_instance_without_a_dispatcher() {
             expected
         );
     }
+    // Admission can reject the first proposal without spending the last
+    // slot. A later row may consume all six remaining units instead.
+    let (budget, proposals) = turn.proposals(2, rows.iter());
+    assert_eq!(
+        proposals.iter().map(|r| r.ticket()).collect::<Vec<_>>(),
+        [1, 2, 4]
+    );
+    let tentative = budget.including(proposals[0]).unwrap();
+    assert_eq!(tentative.remaining(), 0);
+    assert!(tentative.including(proposals[1]).is_none());
+    assert_eq!(budget.including(proposals[1]).unwrap().remaining(), 0);
     assert_eq!(
         Turn::Open
             .peers(4, rows.iter())

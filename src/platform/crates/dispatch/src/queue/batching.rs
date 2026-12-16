@@ -76,8 +76,12 @@ impl Dispatcher {
     /// Compare prefixes without publishing tentative grants. An intermediate
     /// width may cost more than a wider, measured execution tier.
     fn admit_batch(&self, plan: usize, cold: bool, resume: bool, rows: Candidates<'_>) -> Decision {
-        let Candidates { first, peers } = rows;
-        let eligible_width = peers.len() + 1;
+        let Candidates {
+            first,
+            peers,
+            mut budget,
+        } = rows;
+        let eligible_width = peers.len().min(budget.remaining()) + 1;
         let p = &self.catalog.plans[plan];
         let mut candidates = Vec::with_capacity(eligible_width);
         candidates.push(&first.job);
@@ -124,6 +128,12 @@ impl Dispatcher {
         let mut selected_window = window(deadline);
         let mut accepted_cost = estimate(&stage, 1);
         for peer in peers {
+            if budget.remaining() == 0 {
+                break;
+            }
+            let Some(next_budget) = budget.including(peer) else {
+                continue;
+            };
             candidates.push(&peer.job);
             let width = candidates.len();
             let tier = (!resume)
@@ -145,19 +155,30 @@ impl Dispatcher {
                     .chain(foreign)
                     .reduce(f64::min),
             );
+            // Uniform peers leave the existing stage unchanged.
+            let previous = (resume && stage != peer_stage).then(|| stage.clone());
             stage.include(peer_stage, width);
             let cost = measured
                 .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
                 .or_else(|| estimate(&stage, width));
-            // Wider candidates contain every preceding row, including ones that
-            // could not be dispatched at an intermediate width.
-            selected.insert(peer.job.id.as_str());
-            deadline = candidate_deadline;
-            if (foreign.is_some() && cost.is_none())
+            let too_slow = (foreign.is_some() && cost.is_none())
                 || candidate_window
                     .zip(cost)
-                    .is_some_and(|(budget, ms)| ms > budget)
-            {
+                    .is_some_and(|(budget, ms)| ms > budget);
+            if too_slow && resume {
+                // The skipped row remains a competitor for deadline slack.
+                candidates.pop();
+                if let Some(old) = previous {
+                    stage = old;
+                }
+                continue;
+            }
+            // Opening tiers always price a prefix, even if an intermediate
+            // width is more expensive than the next one.
+            budget = next_budget;
+            selected.insert(peer.job.id.as_str());
+            deadline = candidate_deadline;
+            if too_slow {
                 if !scan_tiers {
                     break;
                 }

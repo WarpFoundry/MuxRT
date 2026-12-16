@@ -14,6 +14,7 @@ impl Row for Entry {
 }
 
 pub(super) struct Candidates<'a> {
+    pub budget: instance_batch::Budget<'a>,
     pub first: &'a Entry,
     pub peers: Vec<&'a Entry>,
 }
@@ -70,7 +71,7 @@ impl Dispatcher {
                         && p.accepts(&e.job)
                 }
         });
-        let mut peers = turn.peers(limit, eligible);
+        let (budget, mut peers) = turn.proposals(limit, eligible);
         // Preserve ticket order. A mismatched peer cannot be skipped to
         // assemble a wider opening behind it.
         if let Some(range) = expand {
@@ -86,6 +87,10 @@ impl Dispatcher {
                 peers.truncate(width.saturating_sub(1));
             }
         }
-        Some(Candidates { first, peers })
+        Some(Candidates {
+            first,
+            peers,
+            budget,
+        })
     }
 }

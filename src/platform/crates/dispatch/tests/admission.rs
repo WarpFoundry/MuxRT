@@ -6663,3 +6663,52 @@ fn opening_timing_limits_only_matching_shapes_and_respects_padding() {
         assert_eq!(pair(3, [16, 16]), if padded { 1 } else { 2 });
     }
 }
+
+#[test]
+fn resumed_time_rejection_leaves_room_for_later_peers() {
+    for padded in [false, true] {
+        let mut cat = catalog();
+        cat.batch_slice_ms = std::num::NonZeroU64::new(35);
+        let p = &mut cat.plans[0];
+        p.resident_mib.insert("gpu".into(), 20);
+        p.step_batch.insert("test".into(), 4);
+        p.step_ms = 5;
+        p.max_sessions = std::num::NonZeroUsize::new(4);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let ready = |units: u64| -> Progress {
+            let key = if padded { "padded_limit" } else { "limit" };
+            let cap = if padded { 16 } else { 9 };
+            serde_json::from_value(json!({
+                "phase":"advance","batch_key":"shared",
+                "next_phase":if units == 1 { "decode" } else { "prefill" },
+                "telemetry":{"next_batch_work":{"units":units,(key):cap}}
+            }))
+            .unwrap()
+        };
+        for id in ["a", "b", "c", "d"] {
+            d.add(job(id, "large", 0)).unwrap();
+        }
+        for (id, units) in [("a", 1), ("b", 8), ("c", 1), ("d", 8)] {
+            let open = step(&mut d, id);
+            d.complete(&open, ready(units), 1.);
+        }
+        let first = step(&mut d, "a");
+        let mixed = d.coalesce(first);
+        assert!(matches!(&mixed, Action::Batch{jobs,..} if jobs[1].id=="b"));
+        d.finish_batch(&mixed, vec![Ok(ready(1)), Ok(ready(8))], 60.);
+        // C+D exceeds the slice. A fits both the work limit and the slice.
+        let first = step(&mut d, "c");
+        let short = d.coalesce(first);
+        assert!(matches!(&short, Action::Batch{jobs,..} if jobs.len()==2 && jobs[1].id=="a"));
+        d.finish_batch(&short, vec![Ok(ready(1)), Ok(ready(1))], 4.);
+        // The skipped row retains its place and may lead the next batch.
+        let first = step(&mut d, "d");
+        let next = d.coalesce(first);
+        if padded {
+            assert!(matches!(next, Action::Batch{jobs,..} if jobs[1].id=="b"));
+        } else {
+            // Packed cost 8+8 exceeds 9. The short peers still exceed the mixed slice.
+            assert!(matches!(next, Action::Step { .. }));
+        }
+    }
+}

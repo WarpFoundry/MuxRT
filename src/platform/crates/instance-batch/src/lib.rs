@@ -1,6 +1,6 @@
 //! Select one instance's next batch from an immutable stream of eligible peers.
-//! The caller owns readiness and resource admission. Every prefix of the proposal
-//! remains compatible with the reserved leader, even if admission reduces width.
+//! The caller owns readiness and resource admission. Each accepted prefix
+//! stays compatible with the reserved leader when admission reduces width.
 mod offer;
 pub use offer::{opening_width, Offer};
 
@@ -16,45 +16,90 @@ pub enum Turn<'a> {
     Resume(&'a Offer),
 }
 
-impl Turn<'_> {
+/// Copy a tentative budget before testing time and memory. Dropping the
+/// copy releases the proposed row's width, work and ceiling together.
+#[derive(Clone, Copy)]
+pub struct Budget<'a> {
+    leader: Option<&'a Offer>,
+    work: Option<offer::Work>,
+    used: usize,
+    limit: usize,
+}
+
+impl Budget<'_> {
+    pub fn remaining(&self) -> usize {
+        self.limit.saturating_sub(self.used)
+    }
+
+    pub fn including(mut self, row: &impl Row) -> Option<Self> {
+        if self.remaining() == 0 {
+            return None;
+        }
+        self.used += 1;
+        if let Some(leader) = self.leader {
+            let peer = row.offer()?;
+            if peer.group != leader.group
+                || peer.work.is_some() != self.work.is_some()
+                || peer.is_padded() != leader.is_padded()
+            {
+                return None;
+            }
+            if let Some(total) = &mut self.work {
+                if !total.try_include(peer.work?, self.used) {
+                    return None;
+                }
+            }
+        }
+        Some(self)
+    }
+}
+
+impl<'l> Turn<'l> {
+    /// Return all individually viable resume peers. Admission may pass over
+    /// a slow peer, so width is charged only when a proposal is accepted.
+    pub fn proposals<'a, R: Row + 'a>(
+        &self,
+        width: usize,
+        eligible: impl Iterator<Item = &'a R>,
+    ) -> (Budget<'l>, Vec<&'a R>) {
+        let leader = match self {
+            Self::Open => None,
+            Self::Resume(o) => Some(*o),
+        };
+        let budget = Budget {
+            leader,
+            work: leader.and_then(|o| o.work),
+            used: 1,
+            limit: width,
+        };
+        if budget.remaining() == 0 {
+            return (budget, Vec::new());
+        }
+        let mut peers: Vec<_> = eligible
+            .filter(|&row| budget.including(row).is_some())
+            .collect();
+        peers.sort_unstable_by_key(|row| row.ticket());
+        if leader.is_none() {
+            peers.truncate(width - 1);
+        }
+        (budget, peers)
+    }
+
     /// Width includes the leader. Only proposed peers are returned.
     pub fn peers<'a, R: Row + 'a>(
         &self,
         width: usize,
         eligible: impl Iterator<Item = &'a R>,
     ) -> Vec<&'a R> {
-        if width <= 1 {
-            return Vec::new();
-        }
-        let mut peers: Vec<_> = eligible
-            .filter(|row| match self {
-                Self::Open => true,
-                Self::Resume(leader) => row.offer().is_some_and(|peer| {
-                    peer.group == leader.group
-                        && peer.work.is_some() == leader.work.is_some()
-                        && peer.is_padded() == leader.is_padded()
-                }),
-            })
-            .collect();
-        peers.sort_unstable_by_key(|row| row.ticket());
-        if let Self::Resume(leader) = self {
-            if let Some(mut total) = leader.work {
-                let mut selected = 1;
-                peers.retain(|row| {
-                    let fits = selected < width
-                        && row
-                            .offer()
-                            .and_then(|o| o.work)
-                            .is_some_and(|work| total.try_include(work, selected + 1));
-                    if fits {
-                        selected += 1;
-                    }
-                    fits
-                });
-                return peers;
+        let (mut budget, mut peers) = self.proposals(width, eligible);
+        peers.retain(|&row| {
+            if let Some(next) = budget.including(row) {
+                budget = next;
+                true
+            } else {
+                false
             }
-        }
-        peers.truncate(width - 1);
+        });
         peers
     }
 }

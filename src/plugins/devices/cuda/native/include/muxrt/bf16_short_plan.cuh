@@ -16,7 +16,7 @@ template<unsigned Shapes>
 class ShortBf16Plan {
     using B=__nv_bfloat16;
     enum class Match : unsigned char { unknown, different, equal };
-    static constexpr unsigned limit=256;
+    static constexpr unsigned limit=512;
     struct Shape {
         unsigned m=0,k=0,pending=0;
         Match matches[limit+1]={};

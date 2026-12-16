@@ -451,11 +451,13 @@ public:
                 else run(std::false_type{});
                 return;
             }
-            if (restored && weight) {
+            // A retained view and a freshly restored matrix have different
+            // cache histories. Keep the original direct path for short views.
+            if (restored && weight && n<=256) {
                 gemm.product(weight,input,out,rows,columns,n);
                 return;
             }
-            if (restored) {
+            if (restored && !weight) {
                 if (panels.try_product<lanes>(gemm,cache,restored,input,out,rows,columns,n)) return;
                 constexpr unsigned count=rows*columns/256;
                 tiles::materialize<lanes><<<count/4,128>>>(cache,restored,count,columns);

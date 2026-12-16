@@ -40,7 +40,7 @@ void verify() {
     for(unsigned n=2;n<=limit;++n) {
         plan.begin();
         check(cudaMemsetAsync(out+2*n*m+2,0xff,4));
-        for(unsigned layer=0;layer<2;++layer) {
+        for(unsigned layer=0;layer<4;++layer) {
             init<<<n*k/256,256>>>(x,9213+layer*1337+n);
             gemm.product(w,x,ref,m,k,n);
             if(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n))

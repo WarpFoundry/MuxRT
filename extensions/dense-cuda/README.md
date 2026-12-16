@@ -83,23 +83,31 @@ On SM 12.0 the CUDA backend queries the device L2 size. For single-copy
 projections at least as large as L2, it can restore a panel of output
 rows and multiply it immediately. The panel must occupy at most half
 of L2, remain a multiple of 256 rows and divide the matrix evenly.
-The full reduction dimension is unchanged. Each cuBLAS call uses the
+The full reduction dimension is unchanged. Each product uses the
 original output stride, so no merge kernel is needed. Scratch capacity
 still covers the full matrix for the reference path.
 
 At widths 2 through 512 the first eligible projection of each exact
-shape compares both BF16 outputs in the existing output buffer. This
-adds one host synchronization per new shape and returns the full
-product. A mismatch disables panel execution for that shape. After
-a match, the worker times both restoration and multiplication on
-six real layer launches. Timings share eight-width buckets and follow
-the ordinary refresh policy. This comparison takes precedence over
-short CUTLASS tuning for eligible projections. Decode, smaller matrices,
-larger widths and insufficient scratch retain their prior paths.
+shape compares each panel candidate against the full cuBLAS output.
+The optional CUTLASS build adds a 32 × 128 × 32 tile alongside panel
+cuBLAS. Each candidate reuses the same comparison buffer and any
+mismatch disables panel execution for this exact shape. The probe adds
+one host synchronization and returns the original full product.
+
+After a match, the worker times three real layer launches per variant,
+including restoration and multiplication. The lowest median wins.
+The base build therefore needs six launches and the CUTLASS build
+needs nine. Timings share eight-width buckets and follow the ordinary
+refresh policy. This comparison takes precedence over
+short CUTLASS tuning for eligible projections. Smaller matrices and
+insufficient comparison space fall through to the ordinary projection
+path. Decode and widths above 512 retain their original paths.
 One matching input cannot prove equivalence on every later layer.
 
 Run the [CUDA check](../../replays/benchmarks/native_stock/bf16_panel.cu)
 with the CUDA 13 cuBLAS headers and runtime library on the test device.
+Repeat with the CUTLASS and CUDA CCCL include paths and
+`-DMUXRT_SHORT_BF16` to exercise the third variant.
 
 ```bash
 nvcc -O3 -std=c++17 --default-stream per-thread -arch=sm_120 \
@@ -152,15 +160,16 @@ original paths.
 
 The worker owns one plan for a single device and cuBLAS policy. It
 tracks up to four distinct output and input channel pairs (M, K), with
-independent numerical checks for each token count N from 32 through 256.
+independent numerical checks for each token count N from 32 through 512.
 Timing decisions use groups of eight adjacent lengths ending at multiples
 of eight. The first group contains only 32 within the supported range.
-Groups stay inside both tile boundaries. The winning implementation can
+Groups stay inside tile boundaries. The winning implementation can
 still vary within a group, so sharing a timing decision trades exact
 per-length speed selection for fewer calibration runs.
 For K > 2M and N up to 128 the candidate tile is 64 × 32 × 32.
-Other eligible products use 64 × 64 × 32. This heuristic preserves the
-previous candidates for all nine supported matrices. The caller falls
+Other eligible products through 256 tokens use 64 × 64 × 32. Longer
+eligible products use 32 × 128 × 32, with 32 × 64 × 32 warp tiles.
+Only the longer candidate applies to pinned attention views. The caller falls
 back to the original path if slots or comparison space run out.
 
 When cuBLAS has won the timing group, a new length goes directly to

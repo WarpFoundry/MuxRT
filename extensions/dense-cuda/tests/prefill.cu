@@ -73,6 +73,20 @@ void verify_stream_selection() {
     pairs.begin();
     pairs.run(0,0,[](bool primary){ assert(primary); },stream);
     pairs.finish();
+    muxrt::cuda::KernelTuning<1,1,3> triple;
+    for (unsigned launches:{8u,9u}) {
+        triple.begin();
+        for (unsigned j=0;j<launches;++j)
+            triple.run(0,0,[&](unsigned v) {
+                assert(v==j%3);
+                delayed_write<<<1,1,0,stream>>>(result,v==2 ? 0 : 1000000);
+            },stream);
+        check(cudaStreamSynchronize(stream));
+        triple.finish();
+    }
+    triple.begin();
+    triple.run(0,0,[](unsigned v){ assert(v==2); },stream);
+    triple.finish();
     check(cudaFree(result));
     check(cudaStreamDestroy(stream));
 }

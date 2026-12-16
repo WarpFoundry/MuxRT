@@ -1,6 +1,9 @@
 #pragma once
 #include "bf16_gemm.cuh"
 #include "bf16_rows.cuh"
+#ifdef MUXRT_SHORT_BF16
+#include "bf16_short.cuh"
+#endif
 #include "kernel_pair_tuning.cuh"
 
 namespace muxrt::cuda {
@@ -10,7 +13,13 @@ template<unsigned Shapes>
 class Bf16PanelPlan {
     using B=__nv_bfloat16;
     static constexpr unsigned limit=512;
-    KernelPairTuning<limit/8,Shapes> choices;
+    enum Variant : unsigned { panel_blas, full_blas, panel_tile };
+#ifdef MUXRT_SHORT_BF16
+    static constexpr unsigned variants=3;
+#else
+    static constexpr unsigned variants=2;
+#endif
+    KernelTuning<limit/8,Shapes,variants> choices;
     enum class Match : unsigned char { unknown, different, equal };
     struct Shape {
         unsigned m=0,k=0;
@@ -55,9 +64,15 @@ public:
         auto& match=shape.matches[n];
         if (match==Match::different) return false;
         const unsigned tiles=m*k/256;
-        auto run=[&](B* dst) {
+        auto run=[&](B* dst,unsigned variant) {
             for (unsigned row=0;row<m;row+=panel) {
                 bf16_rows::materialize<Lanes><<<panel*k/1024,128>>>(packed,scratch,tiles,k,row*k/256);
+#ifdef MUXRT_SHORT_BF16
+                if (variant==panel_tile) {
+                    short_bf16_tile<128,4,32,64>(scratch,x,dst+row,panel,n,k,m);
+                    continue;
+                }
+#endif
                 gemm.product(scratch,x,dst+row,panel,k,n,m);
             }
         };
@@ -66,10 +81,10 @@ public:
             gemm.product(scratch,x,out,m,k,n);
         };
         if (match==Match::equal) {
-            // Include restoration in both timings. Never split K or
+            // Include restoration in all timings. Never split K or
             // compare isolated GEMMs with different cache histories.
-            choices.run(i,(n-1)/8,[&](bool panels) {
-                if (panels) run(out);
+            choices.run(i,(n-1)/8,[&](unsigned variant) {
+                if (variant!=full_blas) run(out,variant);
                 else full();
             },cudaStreamPerThread);
             return true;
@@ -77,10 +92,14 @@ public:
         // A new output width can change cuBLAS reduction order. Compare
         // one layer before reusing the decision for this exact shape.
         full();
-        run(out+count);
         auto changed=reinterpret_cast<unsigned*>(out+2*count);
         check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
-        compare_projection<<<count/256,256>>>(out,out+count,changed);
+        // Reuse the comparison buffer and accumulate any mismatch.
+        for (unsigned v=0;v<variants;++v) {
+            if (v==full_blas) continue; // Full cuBLAS is the reference.
+            run(out+count,v);
+            compare_projection<<<count/256,256>>>(out,out+count,changed);
+        }
         unsigned mismatch;
         check(cudaMemcpy(&mismatch,changed,sizeof(unsigned),cudaMemcpyDeviceToHost));
         match=mismatch ? Match::different : Match::equal;

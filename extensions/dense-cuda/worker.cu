@@ -4,7 +4,7 @@ namespace dense {
 // Inspection has no CUDA context. Advertise only equivalent optional
 // layouts, with the same rounding as the fixed-pool admission budget.
 struct Layout {
-    const char* id;
+    std::string id;
     unsigned pair_layers;
     Shape::Tiles tiles;
     bool cache_projections=false;
@@ -26,11 +26,32 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
         return {};
 #endif
     }
-    if (plugin.contains("bf16_pair_layers")) return {};
+    if (plugin.contains("bf16_pair_layers")) {
+        require(!plugin.contains("bf16_gate_cache_layers"),
+                "cannot combine pinned and automatic BF16 cache settings");
+        return {};
+    }
     if (shape.layers==28) return {{"row-cache-28",28,Tiles::none}};
-    std::vector<Layout> result={{"gate-cache-18",18,Tiles::none},{"gate-cache-36",36,Tiles::none}};
-    if (shape.full_reduction)
-        result.push_back({"projection-cache-36",36,Tiles::none,true});
+    // Only gate-cache profiles can vary the gate depth independently.
+    // Keep the established half/full offers for existing descriptors.
+    std::vector<Layout> result;
+    auto add=[&](unsigned layers) {
+        require(result.empty() || layers>result.back().pair_layers,
+                "expected increasing bf16_gate_cache_layers");
+        result.push_back({"gate-cache-"+std::to_string(layers),layers,Tiles::none});
+    };
+    if (plugin.contains("bf16_gate_cache_layers")) {
+        const auto& depths=plugin.at("bf16_gate_cache_layers");
+        require(depths.is_array() && !depths.empty() && depths.size()<=shape.layers,
+                "expected nonempty bf16_gate_cache_layers array within model depth");
+        for (const auto& depth:depths) add(dimension(depth,shape.layers));
+    } else {
+        add(shape.layers/2);
+        add(shape.layers);
+    }
+    if (shape.full_reduction && result.back().pair_layers==shape.layers)
+        result.push_back({"projection-cache-"+std::to_string(shape.layers),
+                          shape.layers,Tiles::none,true});
     return result;
 }
 

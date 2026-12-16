@@ -142,6 +142,7 @@ a smaller layout or the base plan when memory is tight.
 
 | Layout | Extra MiB over base | Cached matrices |
 | --- | ---: | --- |
+| gate-cache-16 (opt-in) | 1152 | Gate and up in the first 16 layers |
 | gate-cache-18 | 1296 | Gate and up in the first 18 layers |
 | gate-cache-36 | 2592 | Gate and up in all 36 layers |
 | projection-cache-36 | 5252 | Full gate cache plus QKV, attention output and down |
@@ -640,9 +641,20 @@ nvcc -std=c++17 --default-stream per-thread -O3 -arch=compute_80 -code=compute_8
 
 For the full-window BF16 Qwen3-4B profile on SM120 with cuBLAS, the
 installed qk-norm plugin descriptor defaults to automatic selection.
-Inspection emits the base budget plus two optional resident layouts
-for 18 and 36 layers. The host requires SM120 and available capacity.
-With neither offer selected the original allocation is unchanged.
+By default inspection emits the base budget plus optional gate caches
+for half and all of the decoder layers (18 and 36 on Qwen3-4B).
+A package author can set `"bf16_gate_cache_layers": [16, 18, 36]` in
+the descriptor before import to expose another choice to the planner.
+The nonempty list replaces the default gate depths. Use strictly
+increasing positive integers up to the decoder depth. A final depth
+below the layer count also suppresses the full projection cache.
+Do not combine this option with `bf16_pair_layers`. Profiles that
+only offer row caches or NVFP4 tiles retain their own layout choices.
+
+The 16-layer layout frees 144 MiB relative to the
+18-layer layout. Full reduction permits a full projection cache.
+The host requires SM120 and available capacity. With no offer selected
+the original allocation is unchanged.
 The worker never expands its grant at runtime.
 
 To pin a layout before importing, set `"bf16_pair_layers": 36` or

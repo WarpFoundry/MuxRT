@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Speech sessions on the native scheduler
+
+The [Whisper-tiny comparison](../replays/evidence/whisper-tiny/two-streams/README.md)
+covers independent recording state, one encoder at a time, two compatible
+decoder rows, token checks against the earlier worker and bounded turns.
+On RTX 5060 Ti median paired elapsed time fell from 31.726 to 23.950 ms
+at an additional 11 MiB of GPU residency. Faster-whisper measured 23.712 ms.
+The native worker won the single-recording comparison. The limited audio
+fixture leaves broader accuracy and a paired performance advantage open.
+
 ## Opening width and first-token delivery
 
 The [opening-width comparison](../replays/evidence/agent-mix/four/client/stream/opening/README.md)

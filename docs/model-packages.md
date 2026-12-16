@@ -17,8 +17,10 @@ physical availability after system reserve and outstanding unbacked
 grants, and logical capacity after existing grants. It deducts the fixed
 peaks of all deployed plans, including those without prewarm, then
 compares all affordable layouts in each pool when calibration covers them.
-It chooses at most one layout per plan to maximize the sum of measured
-time savings relative to the base plans. A more expensive tier can win
+It chooses at most one layout per plan. If calibration batches specify
+`completion_target_us`, it minimizes the frequency-weighted sum of positive
+batch overruns first. For equal overrun, including workloads without any
+targets, it maximizes measured time savings relative to the base plans. A more expensive tier can win
 even when that leaves another plan at its base. Equal savings favor
 lower total cost, then the first combination encountered.
 If any affordable tier lacks measurements, the host offers each plan

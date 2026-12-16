@@ -278,16 +278,30 @@ of each measured duration multiplied by its count. The original array
 format still represents one batch with count one. Repeat after workload
 changes. The planner does not infer frequencies from live traffic.
 
-On the next deployment resolution, a measured upgrade must beat every
-cheaper measured layout on the weighted sum of median batch completion times. The usual
-capacity rules still apply, including for unmeasured higher tiers.
+To give a latency-sensitive batch precedence in layout selection, add
+an optional positive integer `"completion_target_us": 120000` alongside
+its `count` and `jobs`. This example targets 120 ms from service acceptance
+of the earliest request to completion of the last request in that batch.
+For each measured batch the planner computes
+`count * max(0, median_completion_us - completion_target_us)`.
+Batches without a target contribute zero overrun. With complete calibration
+the planner minimizes summed overrun first and weighted completion time
+second. Once every target is met, faster overall completion wins.
+With no targets the original weighted completion objective applies.
+
+This is a deployment preference based on medians. Live request priorities,
+deadlines and the admission budget remain unchanged. A selected plan may
+still exceed a target. Re-run tune after changing targets, including when
+removing one. Cached reports without targets remain valid. A measured
+upgrade must improve on every cheaper measurement under the same objective.
+Partial calibration falls back to rounds and cannot ensure a global optimum.
 Inspect `plans[0].options.muxrt_resolution.layout_timing` for the
 selected sample. A null layout means the base configuration.
 To calibrate several models for a shared deployment, tune each one
 separately using the same package paths, device, cache directory and
 scheduler settings as the joint deployment. With complete measurements,
 [shared memory allocation](model-packages.md#optional-native-resident-layouts)
-maximizes the sum of measured batch time savings across all affordable layout combinations.
+compares the objectives above across all affordable layout combinations.
 The first-output interval ends when every request has produced output.
 The remaining interval ends at batch completion. Both come from the
 median pass of each batch and can overlap different requests' execution phases.

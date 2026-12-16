@@ -11,6 +11,8 @@ use std::{
 
 #[derive(Serialize, Deserialize, Debug)]
 pub(super) struct BatchTiming {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion_target_us: Option<std::num::NonZeroU64>,
     pub count: u64,
     pub batch_width: usize,
     pub first_output_us: u64,
@@ -29,6 +31,20 @@ pub(super) struct Sample {
 }
 
 impl Sample {
+    // Targets apply to each measured batch before weighting by frequency.
+    // Validated weighted totals bound all nonnegative terms below.
+    pub fn cost(&self) -> (u64, u64) {
+        let overrun = self
+            .batches
+            .iter()
+            .filter_map(|b| {
+                let target = b.completion_target_us?.get();
+                Some((b.first_output_us + b.remaining_us).saturating_sub(target) * b.count)
+            })
+            .sum();
+        (overrun, self.total_us)
+    }
+
     // The count represents expected batches in a common time window,
     // not repetitions to execute during calibration.
     fn totals(batches: &[BatchTiming]) -> Option<(usize, u64, u64)> {
@@ -52,11 +68,11 @@ impl Sample {
 
     fn matches_workload(&self, base: &Sample) -> bool {
         self.batches.len() == base.batches.len()
-            && self
-                .batches
-                .iter()
-                .zip(&base.batches)
-                .all(|(a, b)| a.batch_width == b.batch_width && a.count == b.count)
+            && self.batches.iter().zip(&base.batches).all(|(a, b)| {
+                a.batch_width == b.batch_width
+                    && a.count == b.count
+                    && a.completion_target_us == b.completion_target_us
+            })
             && (self.batches.is_empty()
                 || Self::totals(&self.batches)
                     == Some((self.batch_width, self.first_output_us, self.remaining_us)))
@@ -166,6 +182,6 @@ impl Report {
         self.samples
             .iter()
             .take_while(|s| s.layout.as_deref() != Some(id))
-            .all(|cheaper| cheaper.total_us > sample.total_us)
+            .all(|cheaper| cheaper.cost() > sample.cost())
     }
 }

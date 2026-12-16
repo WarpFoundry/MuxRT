@@ -26,6 +26,7 @@ struct Job {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Batch {
+    completion_target_us: Option<std::num::NonZeroU64>,
     count: std::num::NonZeroU64,
     jobs: Vec<Job>,
 }
@@ -42,6 +43,7 @@ impl Workload {
         let (batches, legacy) = match self {
             Self::Single(jobs) => (
                 vec![Batch {
+                    completion_target_us: None,
                     count: std::num::NonZeroU64::MIN,
                     jobs,
                 }],
@@ -161,6 +163,7 @@ fn measure_batch(
     let (total_us, first_output_us) = times[times.len() / 2];
     Ok(BatchTiming {
         count: work.count.get(),
+        completion_target_us: work.completion_target_us,
         batch_width: jobs.len(),
         first_output_us,
         remaining_us: total_us - first_output_us,
@@ -288,6 +291,7 @@ mod tests {
         assert!(!parse(json!({"batches":[batch,batch]})).unwrap().1);
         assert!(parse(json!({"batches":[]})).is_err());
         for invalid in [
+            json!({"count":1,"completion_target_us":0,"jobs":[job]}),
             json!({"count":0,"jobs":[job]}),
             json!({"count":1,"jobs":[]}),
             json!({"count":1,"jobs":[job, job]}),

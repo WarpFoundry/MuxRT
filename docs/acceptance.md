@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Wider BF16 openings under a fixed planning budget
+
+[Matched 4864 MiB runs](../replays/evidence/agent-mix/bf16-matrix/shared-openings/README.md) reproduced all 8192 control IDs. The larger opening increased throughput and mean first-token latency, so the default remains unchanged. Input throughput still missed vLLM in both orders.
+
 ## Three BF16 projection paths under one device budget
 
 [Paired internal and vLLM controls](../replays/evidence/agent-mix/bf16-matrix/panel-tuning/README.md) on RTX 5060 Ti show higher short-burst input and decode rates in both orders on SmolLM2 and Qwen3. Both external SmolLM2 input intervals include zero, and mean streamed first-token latency remains higher. These are workload-specific measurements.

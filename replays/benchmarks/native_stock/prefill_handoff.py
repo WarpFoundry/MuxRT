@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
+from argparse import ArgumentParser
 from time import perf_counter_ns, sleep
 
 from shared_placement import describe, memory_samples, sequence_groups, sha256
@@ -17,12 +17,12 @@ def submit(proc, jobs):
     return start
 
 
-def burst(proc, group, offset):
+def burst(proc, group, offset, delay_ms=4):
     jobs = [dict(id=str(offset+i), model=model, task="generate", trace=True,
                  input=dict(input_ids=ids, max_new_tokens=length))
             for i, (model, ids, length) in enumerate(group)]
     start = submit(proc, jobs[:1])
-    sleep(.004)
+    sleep(delay_ms / 1000)
     delayed = submit(proc, jobs[1:])
     results = {}
     for _ in jobs:
@@ -37,16 +37,23 @@ def burst(proc, group, offset):
     return dict(delay=delayed-start, rows=[results[j["id"]] for j in jobs])
 
 
-def main(binary, root, long, short, output):
+def main(binary, root, long, short, output, baseline=None, sweep=False):
     if os.getenv("MUXRT_COOPERATIVE_YIELD") != "1":
         raise ValueError("enable cooperative worker yields")
-    paths = [root/"noauto.json", root/"auto.json"]
+    paths = [baseline or root/"noauto.json", root/"auto.json"]
     catalogs = [json.loads(path.read_text()) for path in paths]
     plans = [describe(c, [long, short], 7100) for c in catalogs]
-    slack = catalogs[1]["plans"][1].pop("opening_slack_us")
+    slack = catalogs[1]["plans"][1].get("opening_slack_us", {})
+    if baseline:
+        for before, after in zip(*[c["plans"] for c in catalogs], strict=True):
+            workers = [plan["release"].pop("worker") for plan in (before, after)]
+            if workers[0]["sha256"] == workers[1]["sha256"]:
+                raise ValueError("expected distinct workers")
+    else:
+        catalogs[1]["plans"][1].pop("opening_slack_us")
     if catalogs[0] != catalogs[1]:
         raise ValueError("catalog mismatch")
-    seed = 20261223
+    seed = 20261224 if sweep else 20261223
     plugins = Path("extensions/dense-cuda")
     a, b = [sequence_groups(m, plugins/p/"plugin.json", seed)[0]
             for m, p in [(long, "qk-norm"), (short, "plain")]]
@@ -54,6 +61,7 @@ def main(binary, root, long, short, output):
              for x, y in zip(a, b, strict=True)]
     data = dict(seed=seed, plans=plans, slack=slack, binary=sha256(binary.read_bytes()).hexdigest(),
                 prompts=sha256(json.dumps(panel).encode()).hexdigest(), runs=[])
+    data["delays_ms"] = [2*i if sweep else 4 for i in range(1, len(panel)+1)]
     for index in (0, 1, 1, 0):
         run = dict(start=perf_counter_ns(), placement=index)
         with subprocess.Popen([binary, "run", paths[index]], stdin=subprocess.PIPE,
@@ -61,7 +69,8 @@ def main(binary, root, long, short, output):
             try:
                 with memory_samples(proc, run, 7100):
                     burst(proc, panel[0], 0)
-                    run["trials"] = [burst(proc, g, i*5) for i, g in enumerate(panel, 1)]
+                    run["trials"] = [burst(proc, g, i*5, data["delays_ms"][i-1])
+                                     for i, g in enumerate(panel, 1)]
             finally:
                 proc.stdin.close()
             if proc.wait():
@@ -74,4 +83,9 @@ def main(binary, root, long, short, output):
 
 
 if __name__ == "__main__":
-    main(*map(Path, sys.argv[1:]))
+    parser = ArgumentParser(description=__doc__)
+    for key in ("binary", "root", "long", "short", "output"):
+        parser.add_argument(key, type=Path)
+    parser.add_argument("--baseline", type=Path, help="compare two workers with identical slack")
+    parser.add_argument("--sweep", action="store_true", help="vary submission delays from 2 to 16 ms")
+    main(**vars(parser.parse_args()))

@@ -258,6 +258,27 @@ inline void striped(const Weight& w,unsigned char* packed,B* out,unsigned n) {
 }
 #endif
 
+// Only final residuals at the two span ends reach the vocabulary head.
+// Load a duplicate for a single span to keep the same GEMM entry point.
+template<unsigned H>
+__global__ void gather_tail(const float* x,const B* context,float* residual,B* input,
+                            unsigned boundary,unsigned total) {
+    const unsigned row=blockIdx.y, src=(row || !boundary ? total : boundary)-1;
+    const unsigned i=blockIdx.x*256+threadIdx.x;
+    residual[row*H+i]=x[src*H+i];
+    for (unsigned j=i;j<2048;j+=H) input[row*2048+j]=context[src*2048+j];
+}
+
+template<unsigned H,bool Compare>
+__global__ void publish_tail(float* x,const float* residual,unsigned boundary,unsigned total,unsigned* changed) {
+    const unsigned row=blockIdx.y, dst=(row || !boundary ? total : boundary)-1;
+    const unsigned i=blockIdx.x*256+threadIdx.x;
+    const float value=residual[row*H+i];
+    if constexpr (Compare) {
+        if (__float_as_uint(x[dst*H+i])!=__float_as_uint(value)) atomicExch(changed,1u);
+    } else x[dst*H+i]=value;
+}
+
 class Plan {
     // cuBLAS may change the reduction order at small M. Compare each
     // shape on its first long prefill and retain the decision locally.
@@ -396,14 +417,44 @@ public:
             if (ends) shared_spans(n,ends,pair);
             else pair(0,n,boundary);
         }
-        project(b.o,b.pair_o,context,ProjectionSize<h,qd>{});
-        grouped_rms<true,false,false,h><<<n,h/8>>>(x,b.post,norm,eps,out);
-        project(b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
-        packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
-                                                      reinterpret_cast<uint4*>(norm));
-        project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
-        if (next) grouped_rms<true,false,false,h,true><<<n,h/8>>>(x,next,norm,eps,out);
-        else combine<Mha><<<n*h/256,256>>>(out,x,n*h);
+        auto finish=[&](const B* input,float* residual) {
+            project(b.o,b.pair_o,input,ProjectionSize<h,qd>{});
+            grouped_rms<true,false,false,h><<<n,h/8>>>(residual,b.post,norm,eps,out);
+            project(b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
+            packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
+                                                          reinterpret_cast<uint4*>(norm));
+            project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
+            if (next) grouped_rms<true,false,false,h,true><<<n,h/8>>>(residual,next,norm,eps,out);
+            else combine<Mha><<<n*h/256,256>>>(out,residual,n*h);
+        };
+        if (next || decode || ends || !full_bf16 || n<256) {
+            finish(context,x);
+        } else {
+            // KV and attention are complete. The two-row MLP fits before
+            // context in the stage, leaving the full input intact for a probe.
+            static_assert(2*inner<=Shape::span*Shape::span_width*qd);
+            const unsigned total=n, width=boundary ? 2 : 1;
+            auto& policy=reductions[width-1][total];
+            if (policy!=Tail::full) {
+                gather_tail<h><<<dim3(h/256,2),256>>>(x,context,q,norm,boundary,total);
+                n=2;
+                finish(norm,q);
+                n=total;
+            }
+            if (policy==Tail::compact) {
+                publish_tail<h,false><<<dim3(h/256,width),256>>>(x,q,boundary,total,nullptr);
+            } else {
+                finish(context,x);
+                if (policy==Tail::unknown) {
+                    auto changed=reinterpret_cast<unsigned*>(k);
+                    check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
+                    publish_tail<h,true><<<dim3(h/256,width),256>>>(x,q,boundary,total,changed);
+                    unsigned mismatch;
+                    check(cudaMemcpy(&mismatch,changed,sizeof(mismatch),cudaMemcpyDeviceToHost));
+                    policy=mismatch ? Tail::full : Tail::compact;
+                }
+            }
+        }
         check(cudaGetLastError());
     }
 

@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Terminal BF16 projections across two attention geometries
+
+The [terminal projection replay](../replays/evidence/agent-mix/bf16-matrix/terminal/README.md)
+preserved 120 document continuations and 108 boundary cases per model.
+Qwen3-0.6B also retained all 320 labeled responses. SmolLM2-1.7B
+exceeded vLLM 0.35.0 in client prefill and decode across 16 shapes
+in both orders on RTX 5060 Ti. Each shape has three samples per order.
+The document matrix provides no labeled accuracy result for SmolLM2.
+
 ## CUDA kernel selection by actual projection shape
 
 On RTX 5060 Ti, [the projection test](../extensions/dense-cuda/tests/prefill.cu)

@@ -373,6 +373,17 @@ of projections. Each 256-weight tile stores the minimum BF16 magnitude
 bits and 11-bit deltas when they fit. Wider ranges retain three pairs
 per lane and read the fourth pair from the original weights. The cache
 preserves the original weights and is optional under memory pressure.
+On full-reduction BF16 row-cache profiles, terminal prefill with one or
+two spans and at least 256 total rows may compact the final output and
+MLP projections. Attention and KV updates still cover all rows. The
+worker gathers each final context and residual into existing scratch.
+One span uses a duplicate row to keep the two-row GEMM. On first use
+per span count and total length, the worker also computes the full
+result and compares the final FP32 residuals bitwise before readout.
+It returns the full result on that turn and caches the compact choice
+only on equality. This probe adds a synchronization and cannot guarantee
+equivalence on every later input. The policy expires at worker unload.
+
 Run `tests/mha64.cu` and `tests/row_offsets.cu` with the native CUDA
 include directory, then `tests/four.py ROOT MODEL` and
 `tests/context.py ROOT MODEL` against the installation.

@@ -1,7 +1,9 @@
+from hashlib import sha256
+import json
 import unittest
 from unittest.mock import Mock
 
-from check_terminal_answers import answers, by_input_size
+from check_terminal_answers import answers, by_input_size, check_opening
 
 
 class TerminalAnswersTest(unittest.TestCase):
@@ -31,3 +33,17 @@ class TerminalAnswersTest(unittest.TestCase):
         self.assertEqual(2*a[2][0], b[2][0])
         with self.assertRaises(ValueError):
             list(by_input_size([long], []))
+
+    def test_opening_control_fixes_worker_and_layout(self):
+        def report(**extra):
+            descriptor = dict(bf16_single_copy=True, bf16_prefill_cache=True, max_sessions=4, **extra)
+            raw = json.dumps(descriptor, sort_keys=True, indent=2).encode()
+            return dict(plugin=sha256(raw).hexdigest(), worker="w", layout="l", version="v", **extra)
+
+        old = report()
+        new = report(bf16_opening_limit=896)
+        new["resolved_opening_limit"] = 896
+        check_opening(old, new, {}, 896)
+        for field in ("worker", "layout", "plugin", "resolved_opening_limit"):
+            with self.assertRaises(ValueError):
+                check_opening(old, dict(new, **{field: "wrong"}), {}, 896)

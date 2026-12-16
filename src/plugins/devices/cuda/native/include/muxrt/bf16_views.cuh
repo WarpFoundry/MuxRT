@@ -65,7 +65,7 @@ class Bf16Views {
 #endif
             gemm.product(w,input,out,m,k,n);
         };
-        // First qualify, then allow three samples for each of four kernels.
+        // First qualify, then allow three samples for each short panel candidate.
         Event start,end;
         auto pass=[&](bool resident,unsigned runs) {
             panels.begin();
@@ -86,7 +86,7 @@ class Bf16Views {
         };
         for (bool resident:{false,true}) {
             pass(resident,1);
-            pass(resident,12);
+            pass(resident,15);
         }
         std::array<double,3> savings{};
         for (unsigned j=0;j<savings.size();++j) {
@@ -136,7 +136,7 @@ public:
         if (!root.empty() && !provenance.empty()) {
             const auto math=gemm.timing_identity();
             if (!math.empty()) {
-                auto key="muxrt-views-v1/"+math+"/"+std::to_string(n)+"/"+
+                auto key="muxrt-views-v2/"+math+"/"+std::to_string(n)+"/"+
                     std::to_string(grant)+"/"+std::to_string(outputs);
                 for (const auto& g:groups)
                     key+="/"+std::to_string(g.site.m)+"x"+std::to_string(g.site.k)+"x"+

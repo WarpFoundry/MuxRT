@@ -150,7 +150,7 @@ Compare the reported grant and measure the intended workload.
 
 On SM 12.0 the CUDA backend queries the device L2 size. For single-copy
 projections larger than half of L2, it can restore a panel of output
-rows and multiply it immediately. The panel must occupy at most half
+rows and multiply it immediately. The base panel must occupy at most half
 of L2, remain a multiple of 256 rows and divide the matrix evenly.
 The full reduction dimension is unchanged. Each product uses the
 original output stride, so no merge kernel is needed. Scratch capacity
@@ -166,10 +166,21 @@ retain ordinary loads. Each candidate reuses the same comparison buffer. A bitwi
 mismatch disables only that candidate for this exact shape. The probe adds
 one host synchronization and returns the original full product.
 
+For 128–512 tokens and at least four base panels, CUTLASS can also
+try a smaller panel. It uses the largest width up to three quarters
+of the base panel whose output grid has a whole number of blocks per
+SM. Widths below half the base panel are skipped. The last panel can
+be shorter and keeps the original output stride. If the last group
+of 64 tokens has 1–32 live rows the tile spans 128 tokens and 32
+channels. Otherwise it spans 64 tokens and 64 channels. The selector
+uses the device SM count and L2 capacity, then checks the exact output
+against full cuBLAS. After validation this candidate can execute from
+a smaller scratch grant even if the other candidates no longer fit.
+
 After a match, the worker times three real layer launches per variant,
 including restoration and multiplication. The lowest median wins.
 The base build uses up to six launches and the CUTLASS build
-uses up to twelve. Timings share eight-width buckets and follow the ordinary
+uses up to fifteen. Timings share eight-width buckets and follow the ordinary
 refresh policy. This comparison takes precedence over
 short CUTLASS tuning for eligible projections.
 
@@ -190,7 +201,7 @@ One matching input cannot prove equivalence on every later layer.
 Run the [CUDA check](../../replays/benchmarks/native_stock/bf16_panel.cu)
 with the CUDA 13 cuBLAS headers and runtime library on the test device.
 Repeat with the CUTLASS and CUDA CCCL include paths and
-`-DMUXRT_SHORT_BF16` to exercise both extra variants.
+`-DMUXRT_SHORT_BF16` to exercise the additional tile and panel variants.
 
 ```bash
 nvcc -O3 -std=c++17 --default-stream per-thread -arch=sm_120 \

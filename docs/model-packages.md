@@ -1034,7 +1034,13 @@ graph or an ordinary launch. Timing events belong outside capture.
 The [BF16 projection plan](../src/plugins/devices/cuda/native/include/muxrt/bf16_panel.cuh)
 accepts an optional final scratch byte count. Without it the caller promises
 space for the full matrix. The first comparison still needs that space.
-A validated shape can later execute with just one restored panel. A false
+A validated shape can later execute with just one restored panel.
+For eligible short products a CUTLASS worker can also validate a
+smaller panel using the device SM count. The caller can query
+`wave_rows(m, n, base_panel_rows, sms)` for this candidate's width.
+Zero indicates that no such candidate exists. A positive width is
+only an estimate of scratch demand before numerical validation.
+Keep device geometry fixed for the lifetime of the plan. A false
 return leaves the destination untouched and requires the caller to choose
 a legal fallback.
 

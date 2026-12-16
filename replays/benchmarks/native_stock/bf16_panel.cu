@@ -16,7 +16,8 @@ __global__ void spills(B* w) {
 template<unsigned m,unsigned k,unsigned lanes>
 void verify() {
     constexpr unsigned tiles=m*k/256,limit=4096,capacity=m*limit;
-    int cache;
+    int cache,sms;
+    check(cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0));
     check(cudaDeviceGetAttribute(&cache,cudaDevAttrL2CacheSize,0));
     if (!Plan::panel_rows(m,k,cache)) {
         printf("%u x %u fits half of L2 or has no eligible panel\n",m,k);
@@ -66,7 +67,8 @@ void verify() {
             return;
         }
         plan.begin();
-        const size_t partial=size_t(n>512 ? panel/2 : panel)*k;
+        const unsigned wave=Plan::wave_rows(m,n,panel,sms);
+        const size_t partial=size_t(n>512 ? panel/2 : wave ? wave : panel)*k;
         const size_t bytes=partial*sizeof(B);
         // A fresh shape still needs the full reference comparison.
         assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n,bytes));
@@ -79,7 +81,7 @@ void verify() {
             compare<<<n*m/256,256>>>(out,ref,errors);
         }
         unsigned guard;
-        if (n==128 || n==1024) {
+        if (n==128 || n==263 || n==320 || n==1024) {
             check(cudaMemsetAsync(scratch+partial,0xff,4));
             assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n,bytes-1));
             for (unsigned j=0;j<6;++j) {
@@ -134,6 +136,23 @@ void verify_restore() {
 
 int main() {
     verify_restore();
+    assert(!Plan::wave_rows(16384,263,4096,0));
+    assert(!Plan::wave_rows(16384,263,0,36));
+    assert(!Plan::wave_rows(6144,263,3072,36));
+#ifdef MUXRT_SHORT_BF16
+    assert(Plan::wave_rows(16384,263,4096,36)==3072);
+    assert(Plan::wave_rows(16384,320,4096,36)==2304);
+    for (unsigned units:{1,16,28,36,60,128,192}) for (unsigned n=2;n<=513;++n) {
+        const unsigned rows=Plan::wave_rows(16384,n,4096,units);
+        if (!rows) continue;
+        const bool tail=(n-1)%64<32;
+        const unsigned tokens=tail ? 128 : 64,channels=tail ? 32 : 64;
+        assert(n>=128 && n<=512 && rows>=2048 && rows<=3072);
+        assert(rows%channels==0 && (rows/channels*((n+tokens-1)/tokens))%units==0);
+    }
+#else
+    assert(!Plan::wave_rows(16384,263,4096,36));
+#endif
     constexpr size_t cache=32u<<20;
     assert(!Plan::panel_rows(6144,1024,cache));
     assert(!Plan::panel_rows(16384,2048,0));

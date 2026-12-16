@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Optional adaptive BF16 down projection
+
+The [short-prompt replay](../replays/evidence/agent-mix/bf16-kernels/short/adaptive/README.md)
+showed a repeatable warm first-output improvement on Qwen3-4B only.
+Two concurrent short requests gained 2.14–2.57% input throughput
+over standard MuxRT, with no consistent decode gain. Both orders
+beat vLLM in both windows and retained its 27 correct answers.
+The older four-way result remains separate.
+
 ## Four-input BF16 vocabulary projection
 
 The [1024-channel CUDA update](../replays/evidence/agent-mix/four/readout/README.md#four-input-dispatch-across-hidden-sizes)

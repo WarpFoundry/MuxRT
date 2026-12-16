@@ -12,7 +12,9 @@ struct Layout {
     bool intermediate=false;
     unsigned prefill_layers=0;
     size_t measured_bytes=0;
+    bool calibration_only=false;
     void apply(Shape& s) const {
+        if (calibration_only) s.prefill_probe=Shape::chunk;
         s.prefill_layers=prefill_layers;
         s.measured_bytes=measured_bytes;
         s.pair_layers=pair_layers;
@@ -26,17 +28,21 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     if (!shape.full_window()) return {};
     if (shape.projection_bytes) {
         std::vector<Layout> views;
-        if (plugin.value("bf16_prefill_cache",false)) {
-            const std::string prefix=shape.prefill_probe ?
-                "prefill-measured-"+std::to_string(shape.prefill_probe)+"-" : "prefill-attention-";
+        // Use a full chunk for the synthetic probe. The host times each
+        // candidate on the supplied workload before it may be deployed.
+        const bool automatic=automatic_storage(plugin) && !plugin.contains("bf16_prefill_cache");
+        if (automatic || plugin.value("bf16_prefill_cache",false)) {
+            const unsigned probe=automatic ? Shape::chunk : shape.prefill_probe;
+            const std::string prefix=probe ?
+                "prefill-measured-"+std::to_string(probe)+"-" : "prefill-attention-";
             const size_t mib=1u<<20;
-            const size_t limit=size_t(plugin.value("bf16_prefill_max_mib",0u))*mib;
+            const size_t limit=automatic ? SIZE_MAX : size_t(plugin.value("bf16_prefill_max_mib",0u))*mib;
             auto tier=shape;
             for (unsigned depth=1;depth<=shape.layers;++depth) {
                 tier.prefill_layers=depth;
                 if (limit && tier.prefill_bytes()>limit) break;
                 views.push_back({prefix+std::to_string(depth),0,Tiles::none,
-                                 false,depth<shape.layers,depth});
+                                 false,depth<shape.layers,depth,0,automatic});
             }
             if (limit>tier.prefill_bytes()) {
                 const size_t unit=shape.hidden*sizeof(uint16_t);
@@ -48,7 +54,7 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
                 },tier.prefill_bytes(),limit);
                 for (auto bytes:grants)
                     views.push_back({prefix+std::to_string(bytes/mib)+"mib",0,Tiles::none,
-                                     false,true,0,bytes});
+                                     false,true,0,bytes,automatic});
             }
         }
         return views;
@@ -117,6 +123,7 @@ static void offer_layouts(Checkpoint& cp,const Json& plugin,Json& target) {
         auto total=cached.at("target").at("resident_mib").at("$device").get<uint64_t>();
         Json offer={{"id",layout.id},{"extra_mib",total-base},{"requires",{"sm_120"}}};
         if (layout.intermediate) offer["intermediate"]=true;
+        if (layout.calibration_only) offer["calibration_only"]=true;
         target["worker_options"]["muxrt_resident_layouts"].push_back(std::move(offer));
     }
 }
@@ -137,7 +144,7 @@ static Json inspect(const fs::path& root,const Json& plugin) {
             target["worker_options"]["muxrt_smaller_profile"]="single-copy";
             alternative["profile"]="single-copy";
             alternative["requires"]={"sm_120"};
-            offer_layouts(single,compact,alternative);
+            offer_layouts(single,plugin,alternative);
             result["alternative_targets"].push_back(std::move(alternative));
         }
     }
@@ -194,7 +201,8 @@ int main(int argc, char** argv) try {
     require(argc == 1, "expected --inspect CHECKPOINT DESCRIPTOR");
     muxrt::CudaFixedPool pool;
     return muxrt::serve_model([&](const fs::path& root, const Json& plan) {
-        auto plugin=read_json(root/"plugin.json");
+        const auto descriptor=read_json(root/"plugin.json");
+        auto plugin=descriptor;
         const auto& options=plan.at("options");
         if (automatic_storage(plugin) && plan.value("profile","")=="single-copy")
             plugin["bf16_single_copy"]=true;
@@ -210,7 +218,7 @@ int main(int argc, char** argv) try {
         require((norm!=nullptr)==options.contains("bf16_post_norm") &&
                 (!norm || options.at("bf16_post_norm")==norm),
                 "BF16 post normalization differs from package");
-        select_layout(cp.shape,plugin,options);
+        select_layout(cp.shape,descriptor,options);
         return std::make_unique<Decoder>(pool,cp,plan);
     }, &pool);
 } catch (const std::exception& e) {

@@ -18,15 +18,22 @@ this option. Single-target imports retain the object schema.
 On SM 12.0, the ordinary `resident` profile ranks ahead of
 `single-copy` by plan ID when all other ranking fields tie. The
 placement solver can select the smaller profile to fit the deployment
-budget, including joint placement of multiple models. With automatic profile selection, only the
-resident profile offers additional projection caches. The decision
+budget, including joint placement of multiple models. With stock descriptors the
+resident profile offers row caches and the single-copy profile offers
+measured views that require calibration. The decision
 uses configured device capacity at resolution. A later drop in free
 memory can still block launch. Check `plans[].profile` in
 `muxrt resolve` output. There is no in-service conversion.
 
 For [explicit calibration](../../docs/first-chat.md#optional-layout-calibration)
 with `compare_profiles`, the resident target declares single-copy as
-a smaller equivalent. Use `require_phase_gains` on each multi-output
+a smaller equivalent. Stock single-copy offers use a 256-row synthetic
+probe, one plugin chunk, to place the views within each grant. The host
+compares real workload timings across the two profiles, including lower
+grants when possible. No probe length or cache limit is required in the
+descriptor. Before calibration the stock single-copy plan stays bare.
+Setting `bf16_prefill_cache` explicitly overrides these automatic offers.
+Use `require_phase_gains` on each multi-output
 batch to reject an improvement in completion that loses first-output
 time. Without a profile comparison, selection retains the capacity
 policy above.
@@ -73,7 +80,7 @@ bounded by the number of copies in the checkpoint. For example,
 `prefill-measured-263-840mib` probes 263 rows with an 840 MiB arena.
 These larger grants are intermediate offers. They use capacity left
 after regular offers and remain subject to the shared pool limit.
-Only the highest affordable intermediate offer enters calibration.
+With an explicit limit, only the highest affordable intermediate offer enters calibration.
 The ceiling does not change the packed decode weights, and a worker
 may leave part of the selected arena unused if savings are nonpositive.
 

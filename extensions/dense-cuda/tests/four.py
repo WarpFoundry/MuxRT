@@ -22,7 +22,9 @@ def verify_storage(cli, target, name, profiles, domain):
         offers = compact["worker_options"].get("muxrt_resident_layouts", [])
         if offers:
             spare = base["resident_mib"]["$device"] - compact["resident_mib"]["$device"] - 1
-            eligible = [o for o in offers if o["extra_mib"] <= spare]
+            eligible = [o for o in offers if o["extra_mib"] <= spare and not o.get("calibration_only")]
+            if not eligible and any(o["extra_mib"] <= spare for o in offers):
+                cases.append((compact, spare, None))
             if eligible:
                 cases.extend([(compact, eligible[0]["extra_mib"]-1, None),
                               (compact, eligible[0]["extra_mib"], eligible[0]["id"]),

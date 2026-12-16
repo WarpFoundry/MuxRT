@@ -305,7 +305,9 @@ For example, this mix represents eight solo requests and two pairs.
 
 Each fitting regular layout runs in a fresh service, along with the
 highest fitting [intermediate layout](model-packages.md#optional-native-resident-layouts)
-when it exceeds the largest fitting regular tier or no regular upgrade fits. Each batch gets one warmup
+when it exceeds the largest fitting regular tier or no regular upgrade fits.
+For a calibration-only boundary the host also tries a lower-cost fallback
+near the midpoint when available. Each batch gets one warmup
 and five measured passes regardless of count. Every output must match
 the corresponding base output. A changed output or failed run aborts
 the update.

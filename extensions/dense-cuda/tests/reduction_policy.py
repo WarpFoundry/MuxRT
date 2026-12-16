@@ -158,6 +158,12 @@ def verify(plugin, bf16, fp4, small, folder):
     assert compact.pop("profile") == "resident"
     assert compact["worker_options"].pop("muxrt_smaller_profile") == "single-copy"
     auto = inspect(small, "auto", description=True)
+    automatic = auto["alternative_targets"][0]["worker_options"].pop("muxrt_resident_layouts")
+    assert all(v["calibration_only"] for v in automatic)
+    assert automatic[0]["id"] == "prefill-measured-256-1"
+    assert automatic[-1]["id"] == "prefill-measured-256-840mib"
+    assert [v["extra_mib"] for v in automatic] == [v["extra_mib"] for v in capped(4096)]
+    assert auto == inspect(small, "auto", description=True, bf16_prefill_cache=False)
     assert auto["alternative_targets"] == [dict(single, profile="single-copy", requires=["sm_120"])]
     cached = inspect(small, "auto", description=True, bf16_prefill_cache=True)
     assert cached["alternative_targets"][0]["worker_options"].pop("muxrt_resident_layouts") == offers

@@ -17,6 +17,8 @@ pub(crate) use calibration::tune;
 struct Layout {
     #[serde(default)]
     intermediate: bool,
+    #[serde(default)]
+    calibration_only: bool,
     id: String,
     extra_mib: u64,
     requires: Vec<String>,
@@ -125,8 +127,10 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
                 intermediate: Vec::new(),
             }
         } else {
-            let (intermediate, regular): (Vec<_>, Vec<_>) =
-                choices.into_iter().partition(|c| c.intermediate);
+            let (intermediate, regular): (Vec<_>, Vec<_>) = choices
+                .into_iter()
+                .filter(|c| !c.calibration_only)
+                .partition(|c| c.intermediate);
             let tier = |l: Layout| Tier {
                 resident: resident + l.extra_mib,
                 id: Some(l.id),
@@ -351,14 +355,31 @@ fn allocate_rounds(candidates: &mut [Candidate], left: &mut u64) {
     }
 }
 
-// Time the ordinary tiers and at most one intermediate tier at the
-// current budget boundary. Reconstruct the same set for cached reports.
+// Measure regular tiers and the affordable boundary. A calibration-only
+// boundary can also spend half the remaining headroom, so some measured
+// choice may survive contention. Reconstruct from the last offer, never
+// from a memory charge supplied by the timing file.
 fn calibration_set(choices: &mut Vec<Layout>, budget: u64) {
     let end = choices.partition_point(|c| c.extra_mib <= budget);
     choices.truncate(end);
     if let Some(last) = choices.last() {
         let highest = last.extra_mib;
-        choices.retain(|c| !c.intermediate || c.extra_mib == highest);
+        let mut midpoint = None;
+        if last.calibration_only && last.intermediate {
+            let floor = choices
+                .iter()
+                .rev()
+                .find(|c| !c.intermediate)
+                .map_or(0, |c| c.extra_mib);
+            let target = floor + (highest - floor) / 2;
+            midpoint = choices
+                .iter()
+                .rev()
+                .find(|c| c.calibration_only && c.extra_mib > floor && c.extra_mib <= target)
+                .map(|c| c.extra_mib);
+        }
+        choices
+            .retain(|c| !c.intermediate || c.extra_mib == highest || Some(c.extra_mib) == midpoint);
     }
 }
 
@@ -452,6 +473,60 @@ mod tests {
             {"id":"full","extra_mib":40,"requires":["fast"]}
         ]);
         cat
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn calibration_only_layouts_require_measurements_and_survive_lower_grants() {
+        use timings::{Report, Sample};
+        let mut cat = flexible();
+        for layout in cat.plans[0].options[OFFERS].as_array_mut().unwrap() {
+            layout["calibration_only"] = json!(true);
+        }
+        let cache = tempfile::tempdir().unwrap();
+        let pick = |spare: u64| {
+            let mut c = cat.clone();
+            select_with_cache(
+                &mut c,
+                Memory::from([("pool".into(), 100 + spare)]),
+                Some(cache.path()),
+            )
+            .unwrap();
+            assert!(c.plans[0].options.get(OFFERS).is_none());
+            c.plans[0].options[SELECTED].clone()
+        };
+        assert_eq!(pick(40), json!(null));
+        let sample = |name: Option<&str>, us| Sample {
+            layout: name.map(String::from),
+            batches: vec![],
+            batch_width: 1,
+            first_output_us: 1,
+            remaining_us: us - 1,
+            total_us: us,
+        };
+        let save = |rows| Report::save(&cat, cache.path(), rows);
+        assert!(save(vec![sample(None, 100), sample(Some("mini"), 70)]).is_err());
+        save(vec![
+            sample(None, 100),
+            sample(Some("tiny"), 85),
+            sample(Some("mini"), 70),
+        ])
+        .unwrap();
+        assert_eq!(pick(4), json!(null));
+        assert_eq!(pick(5), json!("tiny"));
+        assert_eq!(pick(40), json!("mini"));
+        let mut mixed = cat.clone();
+        mixed.plans[0].options[OFFERS][2]["calibration_only"] = json!(false);
+        select(&mut mixed, Memory::from([("pool".into(), 140)])).unwrap();
+        assert_eq!(mixed.plans[0].options[SELECTED], "small");
+        let mut choices = offers(&cat, 0).unwrap().unwrap().1;
+        choices.last_mut().unwrap().intermediate = true;
+        choices[3].extra_mib = 30;
+        calibration_set(&mut choices, 40);
+        assert_eq!(
+            choices.iter().map(|v| v.extra_mib).collect::<Vec<_>>(),
+            [20, 30, 40]
+        );
     }
 
     #[test]

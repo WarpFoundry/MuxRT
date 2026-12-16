@@ -17,9 +17,9 @@ of an equivalent target with a lower resident charge. Both must bind
 to the same worker, release, queue and execution contract. Each target
 may offer layouts with its own incremental costs. When placement
 selects the smaller target directly, the allocator considers only its
-offers after reserving all base peaks. Cross-profile calibration uses a
-copy of the smaller target without optional upgrades. It compares that
-base cost against layouts of the primary target. An already selected
+offers after reserving all base peaks. Cross-profile calibration measures
+each profile's base and eligible layouts against the original base.
+The allocator compares absolute resident costs across both profiles. An already selected
 layout on the comparison target is invalid. The package guarantees that
 the storage options preserve the model and computation. The host checks
 eligibility before calibration and never constructs a plan from cached
@@ -37,6 +37,14 @@ The cap must cover the base maximum length times its full step width.
 The host checks this before linking the plans. The selected profile
 keeps its own expansion range and total work limit.
 
+A worker can mark offers with `"calibration_only": true`. The host
+skips these offers in both uncalibrated allocation rounds, even with
+ample capacity. A matching timing report can enable them after the
+ordinary output, device, budget and phase checks. A missing, stale
+or invalid report restores the uncalibrated behavior. The host strips
+all offers before worker launch. Update the host before importing
+packages that use this optional field.
+
 A worker may mark individual entries with `"intermediate": true`.
 These optional steps use the same IDs, cost ordering and device checks.
 Without calibration the host allocates regular tiers across the whole
@@ -45,7 +53,12 @@ uncalibrated plans, charging only the difference from the current tier.
 Packages declare exact costs even when allocator rounding is nonlinear.
 
 Calibration measures the regular tiers that fit and the most expensive
-fitting offer if it is intermediate. A measured intermediate competes
+fitting offer if it is intermediate. When that boundary is also
+calibration-only, the host tests one additional fallback if available.
+It takes the largest calibration-only offer above the last fitting
+regular cost and at or below the midpoint between that cost and the
+boundary. With no regular tier the starting cost is zero. The rule
+applies separately to each profile. A measured intermediate competes
 on the same terms as any other measured tier. Unmeasured layouts remain
 ineligible for that plan until the next calibration.
 

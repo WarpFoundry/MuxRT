@@ -8,7 +8,7 @@ from runtime.checkpoint_contract import checkpoint_codec
 
 from .device_binding import bind_device
 from .plugins import configure_plugins
-from .stage_placement import check_stage_placement
+from .stage_placement import check_stage_placement, specialize_stages
 from .worker_launch import resolve_worker
 from .release import read_package
 from .resources import budget as budget, resource_envelope, valid_pointer
@@ -190,6 +190,7 @@ def describe_release(args, queues, root, binders, spec, model, release, revision
                 continue
             try:
                 if "stage_composition" in config:
+                    config = specialize_stages(config, queue)
                     backing = memory_backing(device, queue, device in fixed_queues or "outside_pool_mib" in config)
                     check_stage_placement(config["stage_composition"], device, config.get("plugin_warmups", {}),
                                           backing=backing)

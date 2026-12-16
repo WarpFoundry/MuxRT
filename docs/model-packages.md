@@ -639,6 +639,23 @@ An ABI 1 target may declare `stage_composition` when its model runner exposes re
 }
 ```
 
+A package can specialize a slot for the feature tags reported by a compute queue. For example, the following slot prefers a particular architecture, then a general GPU implementation, then its default provider.
+
+```json
+{
+  "requires": {"name": "project", "version": 1, "attributes": {"dtype": "bf16"}},
+  "provider": "portable",
+  "variants": [
+    {"features": ["cuda", "sm_120"], "provider": "wide"},
+    {"features": ["cuda"], "provider": "standard"}
+  ]
+}
+```
+
+Declare each implementation in the same composition's `providers` table. The resolver chooses the first variant whose nonempty feature list is fully present on this queue. Feature names match exactly. Without a match it keeps the original slot, so a required slot with no default rejects the placement. A selected implementation still has to pass the slot contract, dependencies, device, memory backing and startup checks. A failed check rejects that placement without silently trying another provider.
+
+The resolver removes `variants` and adds the selected tags to the concrete plan's device requirements. The worker receives ordinary `stage_bindings`. The choice lasts for the instance. A package must account for every selectable implementation within its declared memory bounds, or use separate resource profiles. This selects a provider at deployment time. Shape-specific kernel choice within the provider remains local to the worker.
+
 A stage provider can declare the instance memory protocols it supports, for example `"memory_backings": ["cuda-async-pool"]`. The field is optional. An omitted list accepts all protocols, and an empty list makes the provider ineligible wherever it is selected.
 
 | Protocol | What the worker can rely on |

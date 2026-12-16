@@ -1,5 +1,6 @@
 """Check a release's stage contracts against a proposed device before binding it."""
 
+from copy import deepcopy
 import json
 
 from runtime import abi1
@@ -28,6 +29,41 @@ def check_contract(contract, location):
 def same_stage_contract(required, offered):
     return (required["name"] == offered["name"] and required["version"] == offered["version"]
             and required.get("attributes", {}) == offered.get("attributes", {}))
+
+
+def specialize_stages(target, queue):
+    """Bind per-slot feature alternatives without changing sibling queues."""
+    composition = target["stage_composition"]
+    resolved = target
+    required = set()
+    for stage, slots in composition["stages"].items():
+        for name, slot in slots.items():
+            if "variants" not in slot:
+                continue
+            if resolved is target:
+                resolved = deepcopy(target)
+            bound = resolved["stage_composition"]["stages"][stage][name]
+            variants = bound.pop("variants")
+            if not isinstance(variants, list) or not variants:
+                raise ValueError(f"invalid variants at {stage}.{name}")
+            selected = False
+            for variant in variants:
+                if not isinstance(variant, dict) or set(variant) != {"features", "provider"}:
+                    raise ValueError(f"invalid variant at {stage}.{name}")
+                features, provider = variant["features"], variant["provider"]
+                if (not isinstance(provider, str) or not provider.strip()
+                        or provider not in composition["providers"]
+                        or not isinstance(features, list) or not features
+                        or not all(isinstance(f, str) and f.strip() for f in features)):
+                    raise ValueError(f"invalid feature condition or undeclared provider at {stage}.{name}")
+                if not selected and set(features).issubset(queue.get("features", [])):
+                    bound["provider"] = provider
+                    required.update(features)
+                    selected = True
+    if required:
+        tags = resolved.setdefault("requires", [])
+        tags.extend(sorted(required.difference(tags)))
+    return resolved
 
 
 def check_stage_placement(composition, device, warmups, *, backing=None):

@@ -38,6 +38,13 @@ def trial(root):
     (package / "bin").mkdir(parents=True)
     for name in ("muxrt_model.json", "weights.json"):
         shutil.copyfile(source / name, package / name)
+    # The original worker requires this exact provider. Bind it from the
+    # physical queue's features before compiling the ordinary worker plan.
+    manifest = package / "muxrt_model.json"
+    spec = json.loads(manifest.read_text())
+    slot = spec["targets"]["cuda"]["stage_composition"]["stages"]["attention"]["causal"]
+    slot["variants"] = [dict(features=["cuda"], provider=slot.pop("provider"))]
+    manifest.write_text(json.dumps(spec))
     subprocess.run([*compiler, "-I", ROOT / "src/platform/native/include",
                     "-I", ROOT / "src/plugins/llm/execution/native/include",
                     source / "model.cu", "-o", package / "bin/generate"], check=True)
@@ -50,6 +57,9 @@ def trial(root):
     config.write_text(json.dumps(deployment))
     catalog = json.loads(subprocess.check_output([binaries.muxrt(), "resolve", config], env=env))
     plan, = catalog["plans"]
+    assert "cuda" in plan["requires"][plan["compute"][0]]
+    slot = plan["stage_composition"]["stages"]["attention"]["causal"]
+    assert slot["provider"] == "native-paged-f32" and "variants" not in slot
     jobs = []
     for i in range(12):
         ids = [(j*j + i*3 + j//2) % 8 for j in range(10 + i % 5)]

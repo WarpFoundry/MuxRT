@@ -17,7 +17,7 @@ DEVICE_ABI = 1
 
 def probe():
     return {"compute": {
-        key: {"ready": True, "features": [], "memory_domains": ["cpu:0"]}
+        key: {"ready": True, "features": ["vector"] if key == "cuda:b" else [], "memory_domains": ["cpu:0"]}
         for key in ("cuda:a", "cuda:b")
     }, "domains": {}}
 """
@@ -80,6 +80,23 @@ def trial():
         spec.write_text(json.dumps(manifest))
         (plan,) = json.loads(subprocess.check_output(cmd))["plans"]
         assert plan["compute"] == ["cuda:a"]
+
+        # Specializing one physical queue must not alter the next queue's declaration.
+        composition["providers"]["vector"] = dict(offers=contract, devices=["cuda:b"])
+        slot["variants"] = [dict(features=["vector"], provider="vector")]
+        spec.write_text(json.dumps(manifest))
+        deployment.write_text(json.dumps(dict(models=[
+            dict(path=".", device="cuda:b"), dict(path=".", device="cuda:a")
+        ])))
+        plans = json.loads(subprocess.check_output(cmd))["plans"]
+        assert len(plans) == 2
+        for plan in plans:
+            device_id, = plan["compute"]
+            chosen = plan["stage_composition"]["stages"]["encode"]["compute"]
+            assert "variants" not in chosen
+            assert chosen["provider"] == ("vector" if device_id == "cuda:b" else "local")
+            assert plan["requires"][device_id] == (["vector"] if device_id == "cuda:b" else [])
+        del slot["variants"], composition["providers"]["vector"]
 
         # Two rows can own independent limits for one release. Distinct
         # selectors that resolve to the same concrete plan still conflict.

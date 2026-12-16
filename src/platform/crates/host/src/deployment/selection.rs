@@ -5,6 +5,8 @@ use super::{
     Row,
 };
 mod joint;
+mod variants;
+pub(super) use variants::specialize;
 use anyhow::{bail, ensure, Context, Result};
 pub(super) use joint::select;
 use serde_json::{json, Value};
@@ -213,6 +215,8 @@ pub(super) fn candidates(
                         continue;
                     }
                 }
+                let resolved = specialize(target, q)?;
+                let target = resolved.as_ref();
                 let bindings = match resolve_stages(target, id, q) {
                     Ok(bindings) => bindings,
                     Err(reason) => {

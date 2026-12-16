@@ -64,6 +64,8 @@ pub(super) fn describe(
     };
     let (mut workers, mut plans, mut rejected) = (Map::new(), Vec::new(), Vec::new());
     for (device, queue, profile, config) in candidates {
+        let resolved = selection::specialize(config, queue)?;
+        let config = resolved.as_ref();
         let bound = selection::resolve_stages(config, device, queue).and_then(|bindings| {
             let provider = devices::native_target(queue, config, extension);
             binding::bind_in(&launch, device, queue, profile, config, provider, &bindings)

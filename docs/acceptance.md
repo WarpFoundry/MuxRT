@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## 按设备特征绑定阶段算子
+
+目标声明可在 `stage_composition` 的槽位中提供按优先级排列的 `variants`。原生解析器和 Python 目录工具分别对每个队列选择实现，解析结果保留选中实现的硬件要求。测试覆盖多标签优先级、默认实现、缺失必需槽位、契约不符、未选分支声明错误和队列间隔离。
+
+RTX 5060 Ti 上的原生分页回放使用 `cuda` 标签选择已有注意力实现。SDK 和调度执行的 12 个请求均匹配参考输出，共享服务的装载回执确认绑定结果。不同实现的分派使用模拟设备标签验证。本次未比较不同 CUDA 算子的性能。
+
+```sh
+cargo test --locked -p muxrt-host -p contracts -p plugin-core -p device-api -p muxrt-device-cuda
+cargo build --locked -p muxrt --bin muxrt --example stream_input
+export MUXRT_PROFILE=debug
+python -m tests.plugins.local_stage_placement
+python -m tests.plugins.native_cuda_generation
+```
+
 ## 首步长度与执行计划选路
 
 [首步估时](model-packages.md#首步估时与计划选择)沿用每个计划最多 256 条记录的耗时表。下方同一组测试覆盖首步估时和合批。Rust 调度测试验证未测长度回退、补齐长度与紧凑混合批次的时间准入。外部样例包在两个 CPU 实例上分别预热长度 2 和 4，再提交未指定计划的长度 3 和 5。三轮服务回放均选中对应的快速计划，输出长度正确，追踪估时匹配该计划同组的实测耗时。样例使用人为延迟制造成本差，仅验证服务选路。

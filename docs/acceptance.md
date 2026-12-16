@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 连续批次的调度开销
+
+[组批回放](../replays/evidence/resume-admission/README.md)覆盖 2、4、16、64 路续算、两种工作量分布和有无时间片。无时间约束的四路混合组批中位耗时从 1005.5 ns 降至 610 ns。工作区不足时只计入实际获批的行。使用两组 BF16 权重和四份冻结计划回放，64 批输出摘要及采样显存峰值与原记录一致。此项不计入端到端吞吐验收。
+
 ## BF16 矩阵乘计时恢复
 
 在 RTX 5060 Ti 上运行[直接投影测试](../replays/benchmarks/native_stock/bf16_short.cu)。重启后以相反顺序访问两个矩阵，逐位核对结果。修改声明顺序或 cuBLAS 工作区策略时不复用旧表。9 种矩阵、每种 481 个行数和 3 组种子共 12,987 个乘积均与 cuBLAS 逐位相同，保护行完整。[分块投影测试](../replays/benchmarks/native_stock/bf16_pool.cu)在开启和关闭 CUTLASS 时均验证 128 和 1024 行的计时恢复。空间不足时首次校验拒绝执行，完成全量校验后可用较小工作区。更换打包宽度时拒绝复用。[选核器测试](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)检查直接采用主实现时仍按轮累计，64 轮后重新进入比较。

@@ -11,19 +11,39 @@ from client_burst import memory_samples, streamed
 from staggered_panel import sequence_groups
 
 
-def calibrate(binary, deployment, plugin, model, root, length, seed=93624173):
+def layout_score(sample, base):
+    """Independent check for one unweighted batch without deadlines."""
+    batch, = sample["batches"]
+    ref, = base["batches"]
+    if not ref.get("balance_phases"):
+        return sample["total_us"]
+    phases = ("first_output_us", "remaining_us")
+    if not all(ref["phase_medians"][k] for k in phases):
+        return sample["total_us"]
+    scaled = [base["total_us"] * batch["phase_medians"][k] // ref["phase_medians"][k]
+              for k in phases]
+    return (sum(scaled) + 1) // 2
+
+
+def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, balance=False):
     jobs = sequence_groups(model, plugin, seed)[0][0]
     batch = [dict(task="generate", input=dict(input_ids=ids, max_new_tokens=length))
              for ids, _ in jobs]
     work = root / "work.json"
-    work.write_text(json.dumps(dict(compare_profiles=True, batches=[dict(count=1, jobs=batch)])))
+    entry = dict(count=1, jobs=batch)
+    if balance:
+        entry["balance_phases"] = True
+    work.write_text(json.dumps(dict(compare_profiles=True, batches=[entry])))
     report = json.loads(subprocess.check_output([binary, "tune", deployment, work]))
     catalog = json.loads(subprocess.check_output([binary, "resolve", deployment]))
     plan, = catalog["plans"]
     candidates = report["samples"] + [report["smaller_profile"]] + report["smaller_layouts"]
     winner = plan["options"]["muxrt_resolution"]["layout_timing"]
-    if winner not in candidates or winner["total_us"] != min(s["total_us"] for s in candidates):
-        raise ValueError("resolved plan does not match the fastest measured candidate")
+    if any(s["batches"][0].get("balance_phases", False) != balance for s in candidates):
+        raise ValueError("unexpected calibration objective")
+    scores = [layout_score(s, candidates[0]) for s in candidates]
+    if winner not in candidates or scores[candidates.index(winner)] != min(scores):
+        raise ValueError("resolved plan does not match the calibration objective")
     if plan["options"].get("muxrt_resident_layout") != winner["layout"]:
         raise ValueError("layout does not match selected timing")
     live = root / f"{length}.json"
@@ -97,12 +117,16 @@ if __name__ == "__main__":
     parser.add_argument("budget", type=int)
     parser.add_argument("--prepare-bundle", type=Path,
                         help="keep a 64-token tuned deployment for independent client_burst runs")
+    parser.add_argument("--balance-phases", action="store_true",
+                        help="give equal relative weight to first and remaining output")
     args = parser.parse_args()
+    if args.balance_phases and args.prepare_bundle is None:
+        parser.error("--balance-phases requires --prepare-bundle")
     with TemporaryDirectory() as tmp:
         if args.prepare_bundle is not None:
             deployment = prepare(args.binary, args.model, args.budget, args.prepare_bundle)
             _, _, report = calibrate(args.binary, deployment, args.plugin, args.model,
-                                     Path(tmp), 64, seed=94724631)
+                                     Path(tmp), 64, seed=94724631, balance=args.balance_phases)
             print(json.dumps(report))
         else:
             print(json.dumps(run(args.binary, args.model, args.plugin, args.budget, Path(tmp))))

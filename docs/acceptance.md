@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 可选的分阶段布局评分
+
+[四路 BF16 实测](../replays/evidence/agent-mix/bf16-matrix/alternate/phase-balance/README.md)启用 `balance_phases`，保留超时优先级和原始计时。两个模型的输入吞吐均过线。Qwen3 解码提升 15.43% 和 13.78%，SmolLM2 解码下降 4.98% 和 4.51%，均未通过双顺序验收。默认仍按完成时间排序。
+
 ## 默认插件的跨配置校准
 
 [自动选择与独立请求回放](../replays/evidence/agent-mix/bf16-matrix/alternate/automatic-views/README.md)使用默认描述文件和显式 `muxrt tune`。总显存预算取上轮参考引擎峰值。四路 Qwen3-0.6B 在两种启动顺序下均通过 SGLang 点估计门槛。一次重新校准将选中额度从 588 MiB 改为 840 MiB。SmolLM2-1.7B-Instruct 选中 1056 MiB，解码提升 17.06% 和 17.41%，输入提升 2.98% 和 6.42%，两轮未达标。两种模型答对的题目集合分别与参考引擎一致。未经校准时不会自动启用这类候选。

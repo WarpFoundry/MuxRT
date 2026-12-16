@@ -110,43 +110,57 @@ fn replace_plan(cat: &mut Catalog, index: usize, other: contracts::Plan) {
 fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>) -> Result<()> {
     let mut peaks: Vec<_> = cat.plans.iter().map(contracts::Plan::fixed_peak).collect();
     let mut pools = std::collections::BTreeMap::<String, Vec<Candidate>>::new();
-    for (index, plan) in cat.plans.iter().enumerate() {
-        let Some((pool, choices)) = offers(cat, index)? else {
-            continue;
-        };
-        let resident = plan.resident_mib[pool];
-        let candidate = if let Some(report) = cache.and_then(|dir| timings::read(cat, index, dir)) {
-            let mut tiers = report.frontier(cat, index, pool, choices)?;
-            let selected = tiers.pop_front().expect("validated base timing");
-            // Other domains, workspace and sessions are identical by link_profiles.
-            *peaks[index].get_mut(pool).unwrap() -= resident - selected.resident;
-            Candidate {
-                index,
-                selected,
-                choices: tiers,
-                intermediate: Vec::new(),
-            }
-        } else {
-            let (intermediate, regular): (Vec<_>, Vec<_>) = choices
-                .into_iter()
-                .filter(|c| !c.calibration_only)
-                .partition(|c| c.intermediate);
-            let tier = |l: Layout| Tier {
-                resident: resident + l.extra_mib,
-                id: Some(l.id),
-                ..Tier::default()
-            };
-            Candidate {
-                index,
-                selected: Tier {
-                    resident,
+    let mut offers_by_pool = std::collections::BTreeMap::<&str, Vec<_>>::new();
+    for index in 0..cat.plans.len() {
+        if let Some((pool, choices)) = offers(cat, index)? {
+            let report = cache.and_then(|dir| timings::read(cat, index, dir));
+            offers_by_pool
+                .entry(pool)
+                .or_default()
+                .push((index, choices, report));
+        }
+    }
+    for (pool, offers) in offers_by_pool {
+        // Never fund an unmeasured upgrade by slowing a calibrated plan.
+        let joint = offers.len() > 1 && offers.iter().all(|(_, _, report)| report.is_some());
+        let mut candidates = Vec::with_capacity(offers.len());
+        for (index, choices, report) in offers {
+            let plan = &cat.plans[index];
+            let resident = plan.resident_mib[pool];
+            let candidate = if let Some(report) = report {
+                let mut tiers = report.frontier(cat, index, pool, choices, joint)?;
+                let selected = tiers.pop_front().expect("validated base timing");
+                // Other domains, workspace and sessions are identical by link_profiles.
+                *peaks[index].get_mut(pool).unwrap() -= resident - selected.resident;
+                Candidate {
+                    index,
+                    selected,
+                    choices: tiers,
+                    intermediate: Vec::new(),
+                }
+            } else {
+                let (intermediate, regular): (Vec<_>, Vec<_>) = choices
+                    .into_iter()
+                    .filter(|c| !c.calibration_only)
+                    .partition(|c| c.intermediate);
+                let tier = |l: Layout| Tier {
+                    resident: resident + l.extra_mib,
+                    id: Some(l.id),
                     ..Tier::default()
-                },
-                choices: regular.into_iter().map(tier).collect(),
-                intermediate: intermediate.into_iter().map(tier).collect(),
-            }
-        };
-        pools.entry(pool.to_owned()).or_default().push(candidate);
+                };
+                Candidate {
+                    index,
+                    selected: Tier {
+                        resident,
+                        ..Tier::default()
+                    },
+                    choices: regular.into_iter().map(tier).collect(),
+                    intermediate: intermediate.into_iter().map(tier).collect(),
+                }
+            };
+            candidates.push(candidate);
+        }
+        pools.insert(pool.to_owned(), candidates);
     }
     // Reserve all base peaks before spending any shared surplus.
     for (domain, peak) in peaks.into_iter().flatten() {
@@ -166,7 +180,7 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
             let selected = candidate.selected;
             // A cached optional layout can cost less than the original base.
             // Even that layout needs a confirmed grant for the whole pool.
-            if selected.id.is_some() && !limits.contains_key(&pool) {
+            if (selected.id.is_some() || selected.smaller) && !limits.contains_key(&pool) {
                 continue;
             }
             if selected.smaller {
@@ -556,6 +570,97 @@ mod tests {
         assert_eq!(pick(51), [31, 20]);
         assert_eq!(pick(71), [40, 31]);
         assert_eq!(pick(80), [40, 40]);
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn shared_pool_can_trade_local_latency_for_larger_measured_savings() {
+        use timings::{Report, Sample};
+        let cache = tempfile::tempdir().unwrap();
+        let mut first = catalog();
+        let mut compact = first.plans[0].clone();
+        compact.id = "compact".into();
+        compact.resident_mib.insert("pool".into(), 60);
+        compact.options = json!({});
+        first.plans[0].options["muxrt_resolution"] = json!({"smaller_plan": compact});
+        let sample = |id: Option<&str>, total_us| Sample {
+            layout: id.map(String::from),
+            batches: vec![],
+            batch_width: 1,
+            first_output_us: 10,
+            remaining_us: total_us - 10,
+            total_us,
+        };
+        Report::save_profiles(
+            &first,
+            cache.path(),
+            vec![sample(None, 100)],
+            Some(sample(None, 105)),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let mut second = catalog();
+        second.plans[0].id = "second".into();
+        first.plans.push(second.plans[0].clone());
+        first.prewarm = vec!["p".into(), "second".into()];
+        let pick = |limit, reverse| {
+            let mut cat = first.clone();
+            if reverse {
+                cat.plans.reverse();
+            }
+            select_with_cache(
+                &mut cat,
+                Memory::from([("pool".into(), limit)]),
+                Some(cache.path()),
+            )
+            .unwrap();
+            cat
+        };
+        // Without a second measurement there is no evidence to justify a slowdown.
+        assert_eq!(pick(200, false).prewarm[0], "p");
+        for time in [60, 95, 98] {
+            Report::save(
+                &second,
+                cache.path(),
+                vec![sample(None, 100), sample(Some("small"), time)],
+            )
+            .unwrap();
+            // Enumerate all four possible placements independently of the solver.
+            let pairs = [
+                (205, 180, "compact", None),
+                (200, 200, "p", None),
+                (105 + time, 200, "compact", Some("small")),
+                (100 + time, 220, "p", Some("small")),
+            ];
+            for reverse in [false, true] {
+                assert_eq!(pick(179, reverse).prewarm[0], "p");
+                for cap in [180, 199, 200, 219, 220] {
+                    let cat = pick(cap, reverse);
+                    let plan = &cat.plans[usize::from(!reverse)];
+                    let layout = plan.options[SELECTED].as_str();
+                    let peak = cat
+                        .plans
+                        .iter()
+                        .map(|p| p.fixed_peak()["pool"])
+                        .sum::<u64>();
+                    let timing = |p: &contracts::Plan| {
+                        p.options["muxrt_resolution"]["layout_timing"]["total_us"]
+                            .as_u64()
+                            .unwrap()
+                    };
+                    let total = cat.plans.iter().map(timing).sum::<u64>();
+                    let best = pairs
+                        .iter()
+                        .filter(|p| p.1 <= cap)
+                        .map(|p| (p.0, p.1))
+                        .min()
+                        .unwrap();
+                    assert_eq!((total, peak), best);
+                    assert!(pairs.contains(&(total, peak, cat.prewarm[0].as_str(), layout)));
+                }
+            }
+        }
     }
 
     #[cfg(feature = "scheduler")]

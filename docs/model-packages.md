@@ -74,6 +74,13 @@ batch overruns first. For equal overrun, including workloads without any
 targets, it maximizes measured time savings relative to the base plans. A more expensive tier can win
 even when that leaves another plan at its base. Equal savings favor
 lower total cost, then the first combination encountered.
+When two or more plans offer choices in the same pool and all have
+valid measurements, the host also considers compact profiles that are
+slower in isolation. The memory they free can enable a larger measured
+saving on another plan. Per-batch phase requirements still apply.
+If any participating plan lacks calibration, each measured alternative
+must improve on its own primary base before the host shares spare memory.
+A profile change requires enough known capacity for the combined peaks.
 A valid timing report restricts its plan to measured tiers. Rerun
 calibration to consider larger tiers after memory pressure clears.
 If a plan with no valid report has an affordable regular tier, the host offers each plan

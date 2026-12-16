@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 多实例共享显存的布局选择
+
+主机部署解析器按物理内存池组合已校准的候选。回归测试
+`shared_pool_can_trade_local_latency_for_larger_measured_savings`
+在 200 MiB 模拟预算下，允许第一实例节省 20 MiB、增加 5 微秒，让第二实例减少 40 微秒。两个实例的校准耗时之和从 200 降至 165 微秒。测试穷举四种组合，按三组耗时、五档可行预算和两种声明顺序核对最优值，另查预算不足和缺少校准时的回退。数字来自测试输入，尚未验证真实多模型并发吞吐。
+
 ## BF16 常驻权重的共享解码路径
 
 [四路交叉回放](../replays/evidence/agent-mix/bf16-matrix/alternate/streamed-rows/README.md)在 RTX 5060 Ti 上比较两版 CUDA 插件。GQA 和 MHA 共用按块编码和流式读取。Qwen3 与 SmolLM2 的解码吞吐分别增加 3.47% 和 1.60%，预填充吞吐分别下降 2.29% 和 0.61%。两版输出逐 token 一致，采样显存峰值持平。

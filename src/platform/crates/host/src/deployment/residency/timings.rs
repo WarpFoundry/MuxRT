@@ -328,6 +328,7 @@ impl Report {
         index: usize,
         pool: &str,
         mut layouts: Vec<super::Layout>,
+        joint: bool,
     ) -> Result<std::collections::VecDeque<super::Tier>> {
         let plan = &cat.plans[index];
         let mut primary = self.samples.into_iter();
@@ -395,9 +396,13 @@ impl Report {
                 }
             }
         }
-        let base = tiers.pop().unwrap();
-        tiers.retain(|t| cost(t) < cost(&base));
-        tiers.push(base);
+        // A slower compact profile can free enough memory for a larger
+        // measured saving elsewhere. Only discard it when ranking locally.
+        if !joint {
+            let base = tiers.pop().unwrap();
+            tiers.retain(|t| cost(t) < cost(&base));
+            tiers.push(base);
+        }
         tiers.sort_by_key(|t| (t.resident, cost(t), t.smaller));
         let mut best = None;
         tiers.retain(|tier| {

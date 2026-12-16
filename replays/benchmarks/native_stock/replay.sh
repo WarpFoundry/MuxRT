@@ -13,7 +13,7 @@ work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
 export MUXRT_CACHE=${MUXRT_CACHE:-"$work/cache"}
 cargo build --locked --release -p muxrt --no-default-features --example stream_input
-g++ -std=c++17 -O3 -fopenmp extensions/dense-cuda/tests/reference.cpp -o "$work/reference"
+g++ -std=c++17 -O3 -fopenmp -Isrc/plugins/devices/cuda/native/include extensions/dense-cuda/tests/reference.cpp -o "$work/reference"
 (cd "$models" && sha256sum -c -) < replays/evidence/native-multi/checkpoints.sha256
 for name in SmolLM2-135M-Instruct Qwen3-0.6B Qwen3-4B; do
     dir="$out/$name"

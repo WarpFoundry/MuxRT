@@ -9,6 +9,7 @@
 #include <set>
 #include <cmath>
 #include "compact_vocab.hpp"
+#include <muxrt/bf16_row_layout.hpp>
 #ifdef MUXRT_DENSE_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
 #include <muxrt/bf16_pair.cuh>
@@ -349,31 +350,21 @@ struct Tensor {
     std::string dtype = "BF16";
 };
 
-// Count exceptional tiles in the same lane order as bf16_rows::encode.
-// Each tile covers one 256-word row slice or two adjacent 128-word slices.
 inline size_t projection_storage(const Tensor& t,unsigned lanes) {
-    const unsigned k=t.shape.at(1),step=8*lanes,rows=32/lanes;
-    const size_t bytes=size_t(rows)*k*2;
-    require(t.bytes%bytes==0 && k%step==0,"invalid BF16 projection tiles");
-    const size_t chunk=(4u<<20)/bytes*bytes;
-    std::vector<uint16_t> data(chunk/2);
+    muxrt::cuda::bf16_rows::RowLayout layout(t.shape.at(1),lanes);
+    const size_t group=layout.group_bytes();
+    require(t.bytes%group==0,"invalid BF16 projection tiles");
+    const size_t chunk=std::max(size_t(1),(4u<<20)/group)*group;
+    std::vector<uint16_t> data(chunk/sizeof(uint16_t));
     std::ifstream file(t.file,std::ios::binary);
     file.seekg(t.offset);
-    size_t spills=0;
+    size_t packed=0;
     for (size_t pos=0;pos<t.bytes;pos+=chunk) {
         const size_t size=std::min(chunk,t.bytes-pos);
         require(bool(file.read(reinterpret_cast<char*>(data.data()),size)),"short projection read");
-        for (size_t i=0;i<size/2;i+=rows*k) for (unsigned c=0;c<k;c+=step) {
-            unsigned low=32767,high=0;
-            for (unsigned r=0;r<rows;++r) for (unsigned j=0;j<step;++j) {
-                const unsigned bits=data[i+r*k+c+j]&32767;
-                low=std::min(low,bits);
-                high=std::max(high,bits);
-            }
-            spills+=high-low>2047;
-        }
+        packed+=layout.packed_bytes(data.data(),size);
     }
-    return t.bytes/512*97*4+spills*128;
+    return packed;
 }
 
 static bool automatic_storage(const Json& plugin) {

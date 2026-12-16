@@ -334,10 +334,10 @@ public:
                 *view=views;
                 views+=count;
             }
-            const unsigned tiles_count=count/256;
-            const size_t fixed=size_t(tiles_count)*97;
+            const unsigned tiles_count=count/tiles::tile_elements;
+            const size_t fixed=size_t(tiles_count)*tiles::fixed_words;
             require(left>=fixed,"projection exceeds inspected size");
-            const unsigned capacity=(left-fixed)/32;
+            const unsigned capacity=(left-fixed)/tiles::spill_words;
             check(cudaMemsetAsync(used,0,sizeof(unsigned)));
             auto encode=k==s.inner ? tiles::encode_standalone<32> : tiles::encode_standalone<16>;
             encode<<<tiles_count/4,128>>>(restored,dst,tiles_count,k,used,capacity);
@@ -345,8 +345,8 @@ public:
             check(cudaMemcpy(&spills,used,sizeof(unsigned),cudaMemcpyDeviceToHost));
             require(spills<=capacity,"projection exceptions exceed inspected size");
             output=dst;
-            dst+=fixed+spills*32;
-            left-=fixed+spills*32;
+            dst+=fixed+spills*tiles::spill_words;
+            left-=fixed+spills*tiles::spill_words;
         };
         for (unsigned i=0;i<s.layers;++i) {
             auto& b=layers[i];

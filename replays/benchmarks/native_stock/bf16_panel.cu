@@ -3,6 +3,7 @@
 #include <muxrt/bf16_panel.cuh>
 #include <cassert>
 #include <cstdio>
+#include <vector>
 
 using Plan=muxrt::cuda::Bf16PanelPlan<1>;
 namespace rows=muxrt::cuda::bf16_rows;
@@ -31,6 +32,11 @@ void verify() {
     unsigned count;
     check(cudaMemcpy(&count,used,4,cudaMemcpyDeviceToHost));
     assert(count && count<tiles);
+    // The driver-free inspector must predict the encoder's exact charge.
+    std::vector<uint16_t> host(m*k);
+    check(cudaMemcpy(host.data(),w,m*k*sizeof(B),cudaMemcpyDeviceToHost));
+    rows::RowLayout layout(k,lanes);
+    assert(layout.packed_bytes(host.data(),m*k*sizeof(B))==size_t(tiles)*388+count*128);
     muxrt::cuda::Bf16Gemm gemm;
     gemm.prepare(nullptr,true);
     Plan plan;

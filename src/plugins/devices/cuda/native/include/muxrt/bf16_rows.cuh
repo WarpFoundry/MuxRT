@@ -1,5 +1,6 @@
 #pragma once
 #include "bf16_pair.cuh"
+#include "bf16_row_layout.hpp"
 
 namespace muxrt::cuda::bf16_rows {
 using B=__nv_bfloat16;
@@ -35,7 +36,7 @@ __device__ inline void encode_tile(const B* original,unsigned* packed,unsigned t
     if constexpr(Adaptive) {
         low=__reduce_min_sync(0xffffffff,low);
         high=__reduce_max_sync(0xffffffff,high);
-        raw=high-low>0x7ff;
+        raw=high-low>delta_limit;
         offset=low|(low<<16);
     } else raw=!__all_sync(0xffffffff,low>=0x3600 && high<0x3e00);
     #pragma unroll
@@ -48,14 +49,14 @@ __device__ inline void encode_tile(const B* original,unsigned* packed,unsigned t
             unsigned slot=lane ? 0 : atomicAdd(used,1u);
             slot=__shfl_sync(0xffffffff,slot,0);
             if (slot>=capacity) return; // Caller must reject the incomplete upload.
-            packed[tiles*97+slot*32+lane]=a[3];
+            packed[tiles*fixed_words+slot*spill_words+lane]=a[3];
             offset=slot|0x80000000u;
         }
-        if (!lane) packed[tiles*96+tile]=offset;
-    } else if (!lane) packed[tiles*96+tile]=Adaptive ? (raw ? ~0u : offset) : unsigned(raw);
+        if (!lane) packed[tiles*payload_words+tile]=offset;
+    } else if (!lane) packed[tiles*payload_words+tile]=Adaptive ? (raw ? ~0u : offset) : unsigned(raw);
     #pragma unroll
     for(unsigned j=0;j<3;++j)
-        packed[tile*96+lane+j*32]=raw ? a[j] : code[j]|(((code[3]>>(j*4))&0x000f000f)<<12);
+        packed[tile*payload_words+lane+j*32]=raw ? a[j] : code[j]|(((code[3]>>(j*4))&0x000f000f)<<12);
 }
 
 template<unsigned Lanes,bool Adaptive=false>
@@ -93,12 +94,12 @@ template<bool Stream=false>
 __device__ inline void load_tile(const unsigned* packed,unsigned tiles,unsigned tile,
                                  unsigned (&a)[4]) {
     const unsigned lane=threadIdx.x%32;
-    auto p=packed+tile*96+lane;
+    auto p=packed+tile*payload_words+lane;
     a[0]=load_word<Stream>(p);
     a[1]=load_word<Stream>(p+32);
     a[2]=load_word<Stream>(p+64);
-    const unsigned meta=packed[tiles*96+tile];
-    if (meta>>31) a[3]=load_word<Stream>(packed+tiles*97+(meta&0x7fffffff)*32+lane);
+    const unsigned meta=packed[tiles*payload_words+tile];
+    if (meta>>31) a[3]=load_word<Stream>(packed+tiles*fixed_words+(meta&0x7fffffff)*spill_words+lane);
     else expand<true>(a,meta);
 }
 
@@ -132,11 +133,11 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
         unsigned col=i*8*Lanes+lane;
         unsigned a[4];
         if constexpr(Standalone) {
-            load_tile(packed,Rows*K/256,base+i,a);
+            load_tile(packed,Rows*K/tile_elements,base+i,a);
         } else {
-            auto p=packed+(base+i)*96+tid%32;
+            auto p=packed+(base+i)*payload_words+tid%32;
             a[0]=p[0]; a[1]=p[32]; a[2]=p[64];
-            const unsigned meta=packed[Rows*K/256*96+base+i];
+            const unsigned meta=packed[Rows*K/tile_elements*payload_words+base+i];
             if (Adaptive ? meta==~0u : meta!=0) {
                 auto src=original+row*K+col;
                 a[3]=unsigned(__bfloat16_as_ushort(src[6*Lanes]))|(unsigned(__bfloat16_as_ushort(src[7*Lanes]))<<16);

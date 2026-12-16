@@ -61,8 +61,12 @@ per lane unmodified and its fourth words in a separate area. One
 metadata word per tile holds either the duplicated base or the
 location of those fourth words. This preserves every BF16 bit.
 
-The plugin scans projection weights during inspection to count
-exceptional tiles. Single-copy startup also scans them to check the declared
+During inspection the plugin reads whole row groups from each file.
+The CUDA backend's [RowLayout](../../src/plugins/devices/cuda/native/include/muxrt/bf16_row_layout.hpp)
+counts exception tiles on the CPU with no driver or CUDA headers.
+The counter and device encoder share the tile size, magnitude limit and
+word counts. Each tile costs 388 bytes plus 128 bytes for a spill.
+Single-copy startup also scans the weights to check the declared
 `bf16_projection_bytes` before upload. The pool includes space for
 one original-order projection group (the largest is gate/up) and
 one counter. Loading encodes each group on the GPU and reuses that

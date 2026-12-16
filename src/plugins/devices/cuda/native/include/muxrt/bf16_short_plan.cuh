@@ -68,7 +68,9 @@ public:
     }
 
     void finish() {
-        choices.finish();
+        // Partial residency can expose fewer direct layers than a full
+        // comparison needs. Carry timings only after stream completion.
+        choices.finish_incremental();
         for (unsigned i=0;i<Shapes;++i) {
             auto& shape=shapes[i];
             if (!shape.pending) continue;

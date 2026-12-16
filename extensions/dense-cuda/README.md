@@ -348,6 +348,12 @@ of eight. The first group contains only 32 within the supported range.
 Groups stay inside tile boundaries. The winning implementation can
 still vary within a group, so sharing a timing decision trades exact
 per-length speed selection for fewer calibration runs.
+When only a few layers retain direct weights, a turn can end before
+all candidates have run three times. The direct projection plan keeps
+completed samples per site and shape bucket across turns, just like the
+panel plan. Eligibility still requires an exact-shape numerical check.
+Only complete comparisons survive a worker restart.
+
 The direct plan compares cuBLAS with up to two CUTLASS tiles.
 Tile sizes below are tokens × output channels × reduction depth. For
 K > 2M and N up to 128 the candidate is 64 × 32 × 32. Other products

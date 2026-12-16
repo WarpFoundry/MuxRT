@@ -167,6 +167,25 @@ void verify_restart() {
             }
             assert(!plan.try_product(with_scratch,w,x,out,m,k,n));
         }
+        // A single resident layer contributes one launch per shape.
+        // Neither five timed visits nor a restart may publish a prefix.
+        const std::array<ProjectionSite,1> sparse_site{{{m,k,32}}};
+        auto sparse=[&](unsigned visits,bool hit) {
+            ShortBf16Plan<1> plan;
+            plan.prepare(2*n*m+2);
+            assert(plan.attach_cache(root,"sparse",gemm,sparse_site)==hit);
+            for (unsigned j=0;j<visits;++j) for (unsigned size:{32u,64u}) {
+                plan.begin();
+                gemm.product(w,x,ref,m,k,size);
+                assert(plan.try_product(gemm,w,x,out,m,k,size));
+                compare<<<m*size/256,256>>>(out,ref,errors);
+                check(cudaDeviceSynchronize());
+                plan.finish();
+            }
+        };
+        sparse(6,false); // validation plus five samples per bucket
+        sparse(7,false); // validation plus two candidates times three rounds
+        sparse(0,true);
         auto cold=[&](const Bf16Gemm& g) {
             ShortBf16Plan<2> plan;
             plan.prepare(2*n*m+2);

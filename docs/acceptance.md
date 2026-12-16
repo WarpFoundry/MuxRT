@@ -92,6 +92,11 @@ regression on those inputs only. No throughput claim follows.
 
 ## Optional first-output targets
 
+[Base-only calibration](../replays/evidence/agent-mix/opening-target/README.md#base-only-calibration)
+worked without alternate weight layouts on three BF16 models. Each
+reduced average first-output wait while increasing batch completion
+time. The base memory grant and replay outputs were unchanged.
+
 The [four-request CUDA replay](../replays/evidence/agent-mix/opening-target/README.md)
 reduced cumulative excess wait by 21–22% on Qwen3-0.6B and 34–36%
 on SmolLM2-1.7B-Instruct. Completion took 1–4% longer. Both comparisons

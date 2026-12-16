@@ -65,14 +65,21 @@ def best(sample):
     return min(map(rank, (0, *LENGTHS)))
 
 
-def run(binary, model, target, root):
+def run(binary, model, target, root, base_only=False):
     os.environ["MUXRT_CACHE"] = str(root/"cache")
     pkg = root/"model"
     subprocess.run([binary, "import", model, pkg, "--max-sessions", "4"],
                    stdout=subprocess.DEVNULL, check=True)
+    if base_only:
+        # Strip optional offers from this test package only.
+        manifest = pkg/"package/muxrt_model.json"
+        data = json.loads(manifest.read_text())
+        data["targets"]["cuda"]["worker_options"].pop("muxrt_resident_layouts")
+        manifest.write_text(json.dumps(data))
     deploy = pkg/"deploy.json"
     plan, = json.loads(subprocess.check_output([binary, "resolve", deploy]))["plans"]
     original = plan["open_batch_expand"]
+    resident = plan["resident_mib"]
     if original["generate"] != dict(pointer="/input_ids", min_items=2, max_items=128):
         raise ValueError("unexpected package rule")
     workload = root/"workload.json"
@@ -82,6 +89,9 @@ def run(binary, model, target, root):
     catalog = json.loads(subprocess.check_output([binary, "resolve", deploy]))
     plan, = catalog["plans"]
     sample = plan["options"]["muxrt_resolution"]["layout_timing"]
+    if base_only and (len(report["samples"]) != 1 or sample["layout"] is not None
+                      or resident != plan["resident_mib"] or "muxrt_resident_layout" in plan["options"]):
+        raise ValueError("opening calibration changed the base layout or memory grant")
     expected = min(report["samples"], key=lambda s: best(s)[:2])
     cap = plan.get("open_batch_expand", {}).get("generate", {}).get("max_items", 0)
     if sample != expected or cap != -best(expected)[2] or sample["layout"] != plan["options"].get("muxrt_resident_layout"):
@@ -106,9 +116,10 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("target", type=int)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--base-only", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory() as folder:
-        data = run(args.binary, args.model, args.target, Path(folder))
+        data = run(args.binary, args.model, args.target, Path(folder), args.base_only)
     args.output.write_text(json.dumps(data)+"\n")
     print(data["model"], data["layout"], data["cap"])
     for trial in data["trials"]:

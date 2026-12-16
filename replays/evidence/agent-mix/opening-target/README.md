@@ -29,3 +29,31 @@ Run from the repository root with a native CLI and installed CUDA workers.
 python tests/plugins/native_opening_target.py "$cli" "$models/Qwen3-0.6B" 6000 qwen.json
 python tests/plugins/native_opening_target.py "$cli" "$models/SmolLM2-1.7B-Instruct" 13000 smol.json
 ```
+
+## Base-only calibration
+
+The test removed all optional resident layout offers from temporary
+package manifests before tuning. The same host measured and applied an
+opening policy on three BF16 models without increasing the declared
+resident MiB. The chosen widths and generated IDs were checked during
+replay. The target is an exploratory per-request budget. The columns
+below average all 200 request waits and 50 batch completions per arm
+in milliseconds, including requests finishing inside the budget.
+The left number uses the package limit of 128 and the right uses the
+measured limit. Each arm includes two trials.
+
+| Model | Target ms | Limit | Mean first output ms | Mean batch completion ms |
+|---|---:|---:|---:|---:|
+| Qwen3-0.6B | 6 | 64 | 8.34 → 7.70 | 20.51 → 21.25 |
+| Qwen3-4B | 32 | 32 | 47.94 → 42.16 | 110.11 → 115.00 |
+| SmolLM2-1.7B-Instruct | 13 | 32 | 22.30 → 18.36 | 49.88 → 50.24 |
+
+These results show lower average first-output waits at a cost to batch
+completion time. None of the mean waits meets the stated target.
+
+```sh
+test_path=tests/plugins/native_opening_target.py
+python "$test_path" "$cli" "$models/Qwen3-0.6B" 6000 small.json --base-only
+python "$test_path" "$cli" "$models/Qwen3-4B" 32000 large.json --base-only
+python "$test_path" "$cli" "$models/SmolLM2-1.7B-Instruct" 13000 smol.json --base-only
+```

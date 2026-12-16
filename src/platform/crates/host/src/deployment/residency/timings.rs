@@ -194,7 +194,7 @@ impl Report {
             return false;
         };
         base.layout.is_none()
-            && !rest.is_empty()
+            && (!rest.is_empty() || base.batches.iter().any(|b| b.opening_trial.is_some()))
             && rest.len() <= offers.len()
             && rest
                 .iter()

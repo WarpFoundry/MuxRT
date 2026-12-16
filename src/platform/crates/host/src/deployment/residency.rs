@@ -23,18 +23,29 @@ struct Layout {
 const OFFERS: &str = "muxrt_resident_layouts";
 const SELECTED: &str = "muxrt_resident_layout";
 
+fn opening_only(plan: &contracts::Plan) -> bool {
+    !plan.open_batch_expand.is_empty()
+        && plan.options.get(OFFERS).is_none()
+        && plan.options.get(SELECTED).is_none()
+        && plan.options.is_object()
+}
+
 pub(super) fn resolve(cat: &mut Catalog, root: &Path) -> Result<()> {
-    if !cat.plans.iter().any(|p| p.options.get(OFFERS).is_some()) {
+    let limits = if cat.plans.iter().any(|p| p.options.get(OFFERS).is_some()) {
+        limits(cat)?
+    } else if cat.plans.iter().any(opening_only) {
+        // Reading a base-only timing cannot change the memory grant.
+        Memory::new()
+    } else {
         return Ok(());
-    }
-    let limits = limits(cat)?;
+    };
     select_with_cache(cat, limits, Some(&crate::settings::cache_dir(root)))
 }
 
 fn limits(cat: &Catalog) -> Result<Memory> {
     let mut domains = Memory::new();
     for plan in &cat.plans {
-        if plan.options.get(OFFERS).is_some() {
+        if plan.options.get(OFFERS).is_some() || opening_only(plan) {
             if let [queue] = plan.compute.as_slice() {
                 if let Some(pool) = cat.pool_domain(queue)? {
                     if let Some(&budget) = cat.devices.get(pool) {
@@ -275,14 +286,19 @@ fn allocate(candidates: &mut [Candidate], left: &mut u64) {
 
 fn offers(cat: &Catalog, index: usize) -> Result<Option<(&str, Vec<Layout>)>> {
     let plan = &cat.plans[index];
-    let Some(raw) = plan.options.get(OFFERS) else {
+    let raw = plan.options.get(OFFERS);
+    if raw.is_none() && !opening_only(plan) {
         return Ok(None);
-    };
+    }
     ensure!(
         plan.options.get(SELECTED).is_none(),
         "layout already selected"
     );
-    let choices: Vec<Layout> = serde_json::from_value(raw.clone())?;
+    let choices: Vec<Layout> = raw
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
     let mut ids = std::collections::BTreeSet::new();
     let mut previous = 0;
     for choice in &choices {
@@ -411,6 +427,32 @@ mod tests {
             assert!(timings::read(&cat, 0, cache).is_none());
             assert_eq!(resolve(130).open_batch_expand["test"].max_items, 8);
         }
+
+        // A calibration under memory pressure measures only the base.
+        // Wider layouts become available again with their own original rules.
+        Report::save(&cat, cache, vec![sample(None, 8, 2)]).unwrap();
+        let tight = resolve(110);
+        assert!(tight.open_batch_expand.is_empty());
+        assert!(tight.options.get(SELECTED).is_none());
+        let recovered = resolve(160);
+        assert_eq!(recovered.options[SELECTED], "full");
+        assert_eq!(recovered.open_batch_expand["test"].max_items, 8);
+        assert!(recovered
+            .options
+            .pointer("/muxrt_resolution/layout_timing")
+            .is_none());
+
+        // A worker without any alternative layouts can still compare openings.
+        cat.plans[0].options.as_object_mut().unwrap().remove(OFFERS);
+        let peak = cat.plans[0].fixed_peak();
+        let mut incomplete = sample(None, 8, 2);
+        incomplete.batches[0].opening_trial = None;
+        assert!(Report::save(&cat, cache, vec![incomplete]).is_err());
+        Report::save(&cat, cache, vec![sample(None, 8, 2)]).unwrap();
+        select_with_cache(&mut cat, Memory::new(), Some(cache)).unwrap();
+        assert!(cat.plans[0].open_batch_expand.is_empty());
+        assert_eq!(cat.plans[0].fixed_peak(), peak);
+        assert_eq!(cat.plans[0].step_batch_limit("test"), 4);
     }
 
     #[test]

@@ -301,6 +301,32 @@ the option to disable expansion. Ties favor wider ranges. The chosen
 rule applies to all traffic for that task. Mixed batches may behave
 differently. Check completion time as tighter limits can increase it.
 
+Opening calibration also works when only the base layout fits or
+the worker provides no alternative layouts. The native plan must
+declare a fixed memory budget on one queue and a wider opening rule.
+Use a mix with a first-output target on at least one eligible batch.
+For a plan with an initial width of two and a step width of four,
+the following example compares opening three requests together with
+opening two first. Choose a target based on your latency budget.
+
+```json
+{
+  "batches": [
+    {"count": 1, "first_output_target_us": 32000, "jobs": [
+      {"task": "generate", "input": {"input_ids": [1,2,3,4], "max_new_tokens": 4}},
+      {"task": "generate", "input": {"input_ids": [1,2,3,5], "max_new_tokens": 4}},
+      {"task": "generate", "input": {"input_ids": [1,2,3,6], "max_new_tokens": 4}}
+    ]}
+  ]
+}
+```
+
+A single sample with `layout: null` and paired opening timings applies
+only to the base layout. If more memory becomes available, an unmeasured
+layout keeps its original opening rule. Run tune again to measure it.
+The base peak must still fit. Calibration cannot increase the memory
+grant or the package's opening limit.
+
 With complete calibration
 the planner minimizes summed overrun first and weighted completion time
 second. Once every target is met, faster overall completion wins.

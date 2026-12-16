@@ -32,11 +32,20 @@ owns page leases. Inspection budgets additional KV, page tables,
 suspended residuals and per-session terminal buffers. A 4B model
 with four 1024-token sessions needs 576 MiB for KV alone.
 
-Prefill keeps a 2048-row workspace and executes at most two causal
-spans together. New four-session full-window imports advertise this
-span width through `open_batch_limit`. The scheduler can publish the
-first pair before dispatching the second pair. The worker still splits
-wider calls from earlier plans internally. Independent one-token rows use one CUDA graph per active
+Prefill keeps a 2048-row workspace. Four-session full-window imports
+publish a base opening width of two through `open_batch_limit`. The
+Qwen3-4B full-reduction BF16 plan also declares `open_batch_expand`.
+If every selected input has 2–128 IDs, three or four fresh prompts can
+share QKV, output, gate/up and down projections. Attention processes up
+to two spans per launch with the original page table and each prompt's
+own position offsets. Readout gathers the final row of each prompt.
+The optional CUTLASS tile applies to the combined row count only.
+
+Other openings retain the two-request limit. Long, mixed, resumed and
+incomplete rows in a wider worker call still split into pairs. The
+scheduler owns ticket order and available slots, while the decoder
+independently checks row eligibility and owns the span boundaries.
+Independent one-token rows use one CUDA graph per active
 width, including three when one of four requests finishes. SM120
 BF16 cached projections reuse a weight traversal across the live
 rows. Split attention keeps separate partials and page IDs for

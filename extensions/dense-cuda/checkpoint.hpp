@@ -127,6 +127,10 @@ struct Shape {
     size_t readout_bytes() const {
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
+    static constexpr unsigned short_limit=128;
+    bool shared_opening() const {
+        return full_reduction && hidden==2560 && full_window() && !fp4;
+    }
     // Only the optional full-window worker consumes original-order BF16
     // projection weights. Other packages retain the packed FP32-KV plan.
     bool full_window() const {
@@ -456,10 +460,13 @@ public:
         if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";
         if (shape.full_window()) {
             description["target"]["open_batch"]={"generate"};
-            // A wider prompt dispatch runs in serial spans. Publish each
-            // completed span before starting another. Decode keeps all slots.
-            if (shape.sessions > Shape::span_width)
+            // Larger prompts still publish each pair as soon as it completes.
+            if (shape.sessions > Shape::span_width) {
                 description["target"]["open_batch_limit"]={{"generate",Shape::span_width}};
+                if (shape.shared_opening())
+                    description["target"]["open_batch_expand"]["generate"]={
+                        {"pointer","/input_ids"},{"min_items",2},{"max_items",Shape::short_limit}};
+            }
         }
         return description;
     }

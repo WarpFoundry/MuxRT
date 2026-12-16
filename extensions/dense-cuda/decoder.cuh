@@ -294,7 +294,7 @@ public:
     }
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
-               bool need_logits=true, bool wide_decode=false) {
+               bool need_logits=true, bool wide_decode=false, const unsigned* ends=nullptr) {
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
@@ -302,7 +302,7 @@ public:
                 return full.small(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                                   positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                            positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
+                            positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
         }
 #endif
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
@@ -381,11 +381,13 @@ public:
     // Readout runs after the final block. Projection output is large enough
     // for all score rows in the full-window profile. Capture both logits
     // and picks so changing sampling policies never changes graph identity.
-    void window_readout(unsigned width, unsigned first_end, unsigned end, bool pick=true) {
+    void window_readout(unsigned width, unsigned first_end, unsigned end, bool pick=true, const unsigned* ends=nullptr) {
         auto final=s.hidden==1024 ? short_rms<4,false,true,float> : short_rms<10,false,true,float>;
         if (width>2) {
-            // Only independent one-token rows take this contiguous path.
-            final<<<width,256>>>(x,final_norm,normalized,s.eps,width);
+            if (ends) {
+                for (unsigned i=0;i<width;++i)
+                    final<<<1,256>>>(x+(ends[i]-1)*s.hidden,final_norm,normalized+i*s.hidden,s.eps,1);
+            } else final<<<width,256>>>(x,final_norm,normalized,s.eps,width);
             if (width==4 && s.hidden==2560) {
                 readout::paired_logits<2560><<<(s.vocab+7)/8,dim3(32,4)>>>(
                     head,readout_masks,normalized,scores,s.vocab);
@@ -411,9 +413,20 @@ public:
 
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double budget) override {
         require(!rows.empty() && rows.size()<=s.sessions,"invalid session width");
-        // Span kernels describe at most two causal regions. Keep their
-        // working set bounded even when more independent sessions are live.
-        if (rows.size()>Shape::span_width && std::any_of(rows.begin(),rows.end(),
+        // Share dense projections on fresh short prompts. The span kernel
+        // still sees at most two causal regions per launch.
+        const bool shared=rows.size()>Shape::span_width && s.shared_opening() &&
+            std::all_of(rows.begin(),rows.end(),[](const auto& r) {
+                return r.cache.pending>=2 && r.cache.pending<=Shape::short_limit &&
+                       !r.cache.committed && !r.resume && r.need_logits;
+            });
+        unsigned ends[Shape::max_width]={};
+        if (shared) {
+            unsigned end=0;
+            for (size_t i=0;i<rows.size();++i)
+                ends[i]=(end+=rows[i].cache.pending);
+        }
+        if (!shared && rows.size()>Shape::span_width && std::any_of(rows.begin(),rows.end(),
             [](const auto& r){return r.cache.pending!=1 || r.resume || !r.need_logits;})) {
             auto mid=rows.begin()+Shape::span_width;
             auto result=forward({rows.begin(),mid},budget);
@@ -499,7 +512,7 @@ public:
                 const unsigned initial_layer=layer;
                 while (layer < layers.size()) {
                     block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,
-                          layer==initial_layer,outputs!=0);
+                          layer==initial_layer,outputs!=0,false,shared ? ends : nullptr);
                     ++layer;
                     if (!cooperative || layer == layers.size() || (!start && layer % 4)) continue;
                     // Timed turns stop at layer boundaries. Include staging and
@@ -537,7 +550,7 @@ public:
                 // has prompt chunks pending. Replay always emits every row.
                 const unsigned first=rows.front().need_logits ? 0 : 1;
                 if (!replay && outputs)
-                    window_readout(outputs,first ? n : rows.front().cache.pending,n,pick);
+                    window_readout(outputs,first ? n : rows.front().cache.pending,n,pick,shared ? ends : nullptr);
                 Choice picks[Shape::max_width];
                 if (pick) check(cudaMemcpy(picks,winner,outputs*sizeof(Choice),cudaMemcpyDeviceToHost));
                 for (size_t i=0;i<rows.size();++i) {

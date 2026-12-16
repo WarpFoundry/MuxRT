@@ -361,13 +361,13 @@ public:
     void run(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n, float eps,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* stage, float* q, float* k, float* v, float* attention,
-             float* up, bool need_logits, bool wide_decode=false) {
+             float* up, bool need_logits, bool wide_decode=false, const unsigned* ends=nullptr) {
         constexpr unsigned h=2560, qd=4096, kd=1024, inner=9728;
         // Gate and up projections share the same BF16 output buffer.
         auto out=reinterpret_cast<B*>(up);
         const unsigned total=n, width=boundary ? 2 : 1;
         auto& policy=reductions[width-1][total];
-        bool compact=!next && policy==Tail::compact;
+        bool compact=!ends && !next && policy==Tail::compact;
 #ifdef MUXRT_DENSE_NVFP4
         // The NVFP4 plan already excludes split-K reductions.
         if (!next && total>=128 && b.o.fp4.codes) compact=true;
@@ -375,7 +375,7 @@ public:
         // A one-row BF16 product can select GEMV with a different reduction.
         // Use the same two-row GEMM for the comparison and terminal work.
         const unsigned tail_rows=b.o.bf16 ? 2 : width;
-        const bool probe=first && total>=(boundary ? 288u : 512u) &&
+        const bool probe=!ends && first && total>=(boundary ? 288u : 512u) &&
                          policy==Tail::unknown && b.o.bf16;
         auto changed=reinterpret_cast<unsigned*>(k);
         // Each nonterminal layer leaves its residual in x and prepares the next
@@ -515,6 +515,16 @@ public:
                       span_queries+last*qd,static_cast<B*>(b.keys),
                       static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+i*qd,1,32,8));
             }
+        } else if (ends) {
+            // Positions hold absolute page-table offsets. Slice only the
+            // query and output rows, preserving the page table base.
+            auto pair=[&](unsigned offset,unsigned count,unsigned split) {
+                check(muxrt::cuda::bf16_span_prefill(positions+offset,pages,span_queries+offset*qd,
+                    static_cast<B*>(b.keys),static_cast<B*>(b.values),
+                    reinterpret_cast<B*>(attention)+offset*qd,count,32,8,nullptr,split));
+            };
+            pair(0,ends[1],ends[0]);
+            pair(ends[1],total-ends[1],ends[2]==total ? 0 : ends[2]-ends[1]);
         } else {
             check(muxrt::cuda::bf16_span_prefill(positions+start,pages,span_queries+start*qd,static_cast<B*>(b.keys),
                   static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+start*qd,

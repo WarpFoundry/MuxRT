@@ -21,6 +21,17 @@
 
 六次均在当前轮次提交 1–7 个 token 后提前交还控制权。Qwen3 三次在 token 间切换，SmolLM2 三次保留层间状态。前台请求均在下一轮派发，早于后台完成。每次两路中较慢的首次派发为 0.085–4.335 ms。所有输出与顺序对照一致。发起时刻若落在轮次边界，可能观察不到提前交还，验证脚本会拒绝该样本。此测试不提供最坏时延保证。
 
+## 同卡跨模型让出
+
+[跨模型记录](cross.json.gz)在同一服务中同时装入两个固定池计划。每个方向重启服务，先用顺序执行预热两个实例并保存各自输出，再按上述三个时间点提交前台批次。宿主和工作进程与单模型测试一致。
+
+| 后台 → 前台 | 后台让出前当轮已提交 token 数（每路） | 前台首次派发等待，取两路较慢值（ms） |
+| --- | --- | --- |
+| Qwen3 → SmolLM2 | 5、7、1 | 0.111、0.510、0.992 |
+| SmolLM2 → Qwen3 | 4、5、6 | 1.564、3.103、3.070 |
+
+六次均在同一 GPU 队列切换。前台在下一轮开始，连续运行两轮后后台立即恢复。每路输出与本方向顺序对照逐 token 一致，各轮 KV 长度与已提交数一致。首次派发等待从宿主接收请求计起，不含前台执行时间。此处验证热实例之间的调度与恢复，未覆盖显存换出或持续到达时的尾延迟。
+
 ## 复测
 
 使用两个原始四槽固定池计划，保持各自制品和预算不变。服务未配置固定时间片。脚本自动检查归档，指定 `--run` 可重新采集。
@@ -31,6 +42,7 @@ export MUXRT_CPU_PLACEMENT=pair MUXRT_LOCAL_STORAGE=reference
 T=replays/benchmarks/native_stock
 python "$T/decode_steps.py" /tmp/service.json.gz --run "$HOST" "$WORKER" "$CATALOG"
 python "$T/decode_steps.py" /tmp/handoff.json.gz --handoff --run "$HOST" "$WORKER" "$CATALOG"
+python "$T/decode_steps.py" /tmp/cross.json.gz --cross --run "$HOST" "$WORKER" "$CATALOG"
 for f in replays/evidence/agent-mix/shared-placement/decode-steps/*.json.gz; do
     python "$T/decode_steps.py" "$f"
 done

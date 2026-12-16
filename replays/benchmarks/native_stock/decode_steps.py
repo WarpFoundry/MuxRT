@@ -39,14 +39,14 @@ def trial(proc, model, width, pair, cap, trace):
                 traces=[r.get("trace", []) for r in rows] if trace else [])
 
 
-def handoff(proc, model):
+def handoff(proc, model, foreground):
     runs = []
     for pair in range(4):
         def send(front):
             jobs = []
             for i in range(2):
-                job = dict(id=f"{pair}-{int(front)}-{i}", model=model, task="generate",
-                           trace=True, priority=8 if front else 0,
+                job = dict(id=f"{pair}-{int(front)}-{i}", model=foreground if front else model,
+                           task="generate", trace=True, priority=8 if front else 0,
                            input=dict(input_ids=prompt(1, i), max_new_tokens=2 if front else 65,
                                       decode_steps=1 if front or pair == 0 else 8))
                 if front:
@@ -71,9 +71,15 @@ def verify_handoff(data):
     if len(data["models"]) != 2:
         raise ValueError("missing model")
     for model, entry in data["models"].items():
+        foreground = model
+        if data.get("cross"):
+            foreground, = set(data["models"]) - {model}
         runs = entry["samples"]
         if len(runs) != 4:
             raise ValueError("expected control and three interruptions")
+        device = runs[0][0]["trace"][0]["compute"]
+        if len(device) != 1:
+            raise ValueError("expected a single compute queue")
         for pair, rows in enumerate(runs):
             if len(rows) != 4:
                 raise ValueError("missing session")
@@ -81,8 +87,14 @@ def verify_handoff(data):
                 if (r["id"] != f"{pair}-{i // 2}-{i % 2}" or r["ok"] != runs[0][i]["ok"]
                         or len(r["ok"]["token_ids"]) != (2 if i >= 2 else 65)):
                     raise ValueError("wrong session or changed output")
+                expected = model if i < 2 else foreground
+                if r["plan"] != runs[0][i]["plan"] or r["plan"].split("@")[0] != expected:
+                    raise ValueError("wrong execution plan")
                 count = 0
                 for step in r["trace"]:
+                    if (step["compute"] != device or step["plan"] != r["plan"]
+                            or step["batch_width"] != 2):
+                        raise ValueError("changed device, plan or batch")
                     count += step["tokens"]
                     if (step["resources"]["cached_tokens"] != 63 + count
                             or step["tokens"] > (1 if not pair or i >= 2 else 8)):
@@ -97,18 +109,34 @@ def verify_handoff(data):
                     or max(r["trace"][-1]["turn"] for r in rows[2:]) >=
                        min(r["trace"][-1]["turn"] for r in rows[:2])):
                 raise ValueError("no early handoff")
-            print(model, pair, signal["phase"], signal["tokens"], "committed, first dispatch ms",
+            for r in rows[:2]:
+                trace = r["trace"]
+                index, = [i for i, t in enumerate(trace) if "yield_requested_us" in t]
+                step = trace[index]
+                if (step["turn"] != signal["turn"]
+                        or not step["dispatch_us"] <= step["yield_requested_us"] <= step["finish_us"]
+                        or index + 1 == len(trace)
+                        or trace[index + 1]["turn"] != 1 + max(f["trace"][-1]["turn"] for f in rows[2:])):
+                    raise ValueError("missing batch handoff or immediate resumption")
+            print(model, "->", foreground, pair, signal["phase"], signal["tokens"], "committed, first dispatch ms",
                   round(max(r["first_dispatch_ms"] for r in rows[2:]), 3))
 
 
-def collect(host, worker, catalog, pressure):
+def collect(host, worker, catalog, pressure, cross):
     config = json.loads(catalog.read_text())
     config["prewarm"] = []
     results = dict(host=digest(host), models={}, pressure=pressure)
-    for plan in config["plans"]:
-        config["plans"] = [plan]
-        model = plan["model"]
+    plans = config["plans"]
+    if cross:
+        if len(plans) != 2 or len({p["model"] for p in plans}) != 2:
+            raise ValueError("need two distinct models")
+        results["cross"] = True
+    for plan in plans:
         plan["release"]["worker"].update(source=str(worker), sha256=digest(worker))
+    for index, plan in enumerate(plans):
+        config["plans"] = plans if cross else [plan]
+        foreground = plans[1 - index if cross else index]["model"]
+        model = plan["model"]
         files = {k: v["sha256"] for k, v in plan["release"].items()}
         samples = []
         with tempfile.TemporaryDirectory() as tmp:
@@ -120,7 +148,7 @@ def collect(host, worker, catalog, pressure):
                 watchdog.start()
                 try:
                     if pressure:
-                        samples = handoff(proc, model)
+                        samples = handoff(proc, model, foreground)
                     else:
                         for width in (1, 4):
                             for cap in (1, 4):
@@ -199,11 +227,15 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--run", type=Path, nargs=3, metavar=("HOST", "WORKER", "CATALOG"))
     parser.add_argument("--handoff", action="store_true", help="capture high-priority interruptions")
+    parser.add_argument("--cross", action="store_true", help="interrupt with the other model")
     args = parser.parse_args()
     if args.run:
-        data = collect(*(p.resolve() for p in args.run), pressure=args.handoff)
+        data = collect(*(p.resolve() for p in args.run),
+                       pressure=args.handoff or args.cross, cross=args.cross)
         args.output.write_bytes(gzip.compress(json.dumps(data).encode(), mtime=0))
     panel = json.loads(gzip.decompress(args.output.read_bytes()))
+    if args.cross and not (panel.get("pressure") and panel.get("cross")):
+        raise ValueError("missing cross-model handoff")
     if panel.get("pressure"):
         verify_handoff(panel)
     else:

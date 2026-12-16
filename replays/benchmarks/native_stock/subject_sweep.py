@@ -16,10 +16,10 @@ SOURCE = "0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8"
 ORDERS = (("vllm", "muxrt"), ("muxrt", "vllm"))
 
 
-def panel(data, model):
+def panel(data, model, prefix=False):
     if set(HELD).intersection(SUBJECTS) or sha256(data.read_bytes()).hexdigest() != SOURCE:
         raise ValueError("subject overlap or different data")
-    result = prepare(data, model, PROFILE, prefill=False, subjects=HELD)
+    result = prepare(data, model, PROFILE, prefill=prefix, subjects=HELD)
     rows = result.pop("rows")
     if (len({row["id"] for row in rows}) != 512 or len({tuple(row["tokens"]) for row in rows}) != 512
             or len(rows) != 512):
@@ -53,11 +53,16 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     for key in ("data", "model", "folder"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--prefix", action="store_true", help="use the original channel panel answer lead-in")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--freeze", action="store_true")
     mode.add_argument("--binary", type=Path)
     args = parser.parse_args()
-    receipt, cases = panel(args.data, args.model)
+    receipt, cases = panel(args.data, args.model, args.prefix)
+    if args.prefix:
+        plain = json.loads((args.folder.parent/"labels.json").read_text())
+        if dict(plain, schedule=receipt["schedule"]) != receipt:
+            raise ValueError("question IDs, choices or answers changed")
     labels = args.folder/"labels.json"
     if args.freeze:
         with labels.open("x") as f:

@@ -22,6 +22,15 @@ def check(root):
         raise ValueError("different replay settings")
     if b["plans"][0] != a["plans"][1]:
         raise ValueError("throughput placement changed")
+    automatic = read(root, "slack")
+    batch, = target["samples"][0]["batches"]
+    slack = max(0, batch["first_output_target_us"] - batch["first_output_us"])
+    baseline, hinted = automatic["plans"]
+    if (baseline != c["plans"][0] or automatic["budget"] != c["budget"]
+            or automatic["seed"] == c["seed"] or automatic["prompts"] == c["prompts"]
+            or hinted != [dict(baseline[0], opening_slack_us={}),
+                          dict(baseline[1], opening_slack_us={batch["opening_trial"]["task"]: slack})]):
+        raise ValueError("invalid calibration slack comparison")
     first = a["plans"][0]
     reference = None
     end = 0
@@ -29,7 +38,11 @@ def check(root):
         (a, [(q["samples"][0], s["samples"][0]), (q["samples"][1], s["smaller_profile"])]),
         (b, [(q["samples"][1], s["smaller_profile"]), (q["samples"][0], target["samples"][0])]),
         (c, [(q["samples"][0], target["samples"][0])] * 2),
+        (automatic, [(q["samples"][0], target["samples"][0])] * 2),
     ]:
+        if data is automatic:
+            reference = None  # Independent prompts on the new host build.
+            end = 0
         for plans, pair in zip(data["plans"], expected, strict=True):
             for plan, base, timing in zip(plans, first, pair, strict=True):
                 if (plan["timing"] != timing or plan["model"] != base["model"]
@@ -67,8 +80,8 @@ def check(root):
             reference = tokens
         for rows in metrics:
             full, short, peak = zip(*rows, strict=True)
-            print("mean mixed ms, mean short ms, short bursts over 24 ms, peak MiB",
-                  round(mean(full), 3), round(mean(short), 3), sum(t > 24 for t in short), max(peak))
+            print("mean mixed ms, mean short ms, max short ms, short bursts over 24 ms, peak MiB",
+                  round(mean(full), 3), round(mean(short), 3), round(max(short), 3), sum(t > 24 for t in short), max(peak))
         print("throughput change %", round(100*(sum(x[0] for x in metrics[0]) /
                                                 sum(x[0] for x in metrics[1])-1), 2))
 

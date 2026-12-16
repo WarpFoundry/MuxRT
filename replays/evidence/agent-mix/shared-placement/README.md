@@ -90,3 +90,33 @@ jq '.batches[0].first_output_target_us=24000' "$j/s/work.json" >"$j/s/target.jso
 python "$T/shared_placement.py" "$cli" "$j/latency.json" --catalogs "$j/new.json" "$j/target.json" --models "$model" "$sm" --profiles "$ext/qk-norm/plugin.json" "$ext/plain/plugin.json" --budget 7100 --seed 20261219
 python "$T/shared_placement.py" "$cli" "$j/priority.json" --catalogs "$j/target.json" "$j/target.json" --prioritize-short --models "$model" "$sm" --profiles "$ext/qk-norm/plugin.json" "$ext/plain/plugin.json" --budget 7100 --seed 20261219
 ```
+
+## Automatic ordering with the same latency placement
+
+The native-chat host at 250133fa reused the latency calibration above
+with the same workers and memory budget. Its short model had 2983 us of
+estimated waiting time before risking a miss (24000 minus 21017 us).
+Both catalogs used both resident profiles, without optional layouts.
+The control removed only `opening_slack_us`. Neither client sent priority
+overrides. The replay used seed 20261221 with the same ABBA protocol
+and a fresh panel. All output IDs matched across these four processes.
+
+| Waiting budget hint | Mixed mean ms | Short mean ms | Short max ms | Short over 24 ms | Peak MiB |
+|---|---:|---:|---:|---:|---:|
+| Removed | 259.711 | 27.802 | 29.546 | 16/16 | 6396 |
+| From calibration | 256.439 | 21.398 | 22.467 | 0/16 | 6396 |
+
+Mixed throughput changed by +1.28% in this sample. The key observation
+is short latency under equal client priorities. The comparison exercises
+simultaneous arrivals and warm queues. It does not test a short request
+arriving during a long GPU turn. The earlier 13.05% throughput change
+used a different placement and cannot be added to this result.
+
+After the target calibration above, use the updated host for both arms.
+The checker also audits this fourth comparison in the archived reports.
+
+```bash
+"$cli" resolve "$j/deploy.json" >"$j/auto.json"
+jq 'del(.plans[].opening_slack_us)' "$j/auto.json" >"$j/noauto.json"
+python "$T/shared_placement.py" "$cli" "$j/slack.json" --catalogs "$j/noauto.json" "$j/auto.json" --models "$model" "$sm" --profiles "$ext/qk-norm/plugin.json" "$ext/plain/plugin.json" --budget 7100 --seed 20261221 --compare-slack
+```

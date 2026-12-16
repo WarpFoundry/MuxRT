@@ -58,6 +58,12 @@ def main(args):
         raise ValueError("release mismatch")
     if args.prioritize_short and catalogs[0] != catalogs[1]:
         raise ValueError("priority replay requires identical catalogs")
+    if args.compare_slack:
+        hints = [p.pop("opening_slack_us", {}) for p in catalogs[1]["plans"]]
+        if args.prioritize_short or catalogs[0] != catalogs[1] or not any(hints):
+            raise ValueError("expected only opening slack to differ")
+        for plan, hint in zip(plans[1], hints, strict=True):
+            plan["opening_slack_us"] = hint
     groups = [sequence_groups(m, p, args.seed)[0]
               for m, p in zip(args.models, args.profiles, strict=True)]
     panel = [[(m.name, ids, n) for m, group, n in zip(args.models, pair, (64, 1), strict=True)
@@ -82,4 +88,5 @@ if __name__ == "__main__":
     parser.add_argument("--budget", type=int, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--prioritize-short", action="store_true")
+    parser.add_argument("--compare-slack", action="store_true")
     main(parser.parse_args())

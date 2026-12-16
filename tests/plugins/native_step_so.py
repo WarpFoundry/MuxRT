@@ -143,6 +143,9 @@ def main():
         assert hello["ok"]["abi"] == 1 and "ok" in ready and "ok" in opened, replies
         receipt = loaded["ok"]["program"]
         assert receipt["sequence_slots"] == 1 and "step_batch_abi" not in receipt
+        assert "cuda_device_abi" not in receipt
+        device = receipt["cuda_device"]
+        assert device["sms"] > 0 and device["global_bytes"] >= receipt["memory"]["grant_bytes"]
         assert "cuda_workspace_abi" not in receipt
         memory = receipt["memory"]
         assert receipt["vocab"] == VOCAB and receipt["library"] == "toy.so", receipt
@@ -223,11 +226,18 @@ def main():
                         "-L", lib, "-l:libcudart.so.13"], check=True)
         write_program(program, plugin, model, 8)
         checked = run(exe, root, domain, model, {"tokens": prompt, "max_tokens": max_tokens})
+        assert checked[2]["ok"]["program"]["cuda_device_abi"] == 1, checked
+        assert checked[2]["ok"]["program"]["cuda_device"] == device
         assert checked[2]["ok"]["program"]["cuda_workspace_abi"] == 1, checked
         assert checked[-2]["ok"]["output"]["tokens"] == tokens, checked
 
         manifest = program / "program.json"
         data = json.loads(manifest.read_text())
+        # Reject before state allocation. The ordinary constructor would succeed.
+        data["options"]["min_sms"] = device["sms"] + 1
+        manifest.write_text(json.dumps(data))
+        assert "incompatible CUDA device" in run(exe, root, domain, model)[2]["error"]
+        del data["options"]["min_sms"]
         data["options"]["reject_binding"] = 1
         manifest.write_text(json.dumps(data))
         refused = run(exe, root, domain, model)[2]

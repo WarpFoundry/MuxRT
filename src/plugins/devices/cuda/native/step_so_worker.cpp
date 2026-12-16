@@ -16,6 +16,8 @@
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/sampling.hpp>
 #include <muxrt/cuda_step_workspace.h>
+#include <muxrt/cuda_step_device.h>
+#include <muxrt/cuda_device_profile.hpp>
 #include <muxrt/step_residency.hpp>
 
 #include <dlfcn.h>
@@ -110,6 +112,8 @@ class Program final : public muxrt::Model, public muxrt::StepBatch {
     muxrt::StepProgram program;
     muxrt_step_memory grant{&memory, pool_take, pool_give, pool_free, pool_grant};
     muxrt_cuda_workspace_v1 workspace{};
+    muxrt_cuda_device_v1 device{};
+    bool device_constructor = false;
     void* lib = nullptr;
     Api api{};
     muxrt_step* step = nullptr;
@@ -154,7 +158,13 @@ public:
                symbol<decltype(api.reset)>(lib, "muxrt_step_reset"), symbol<decltype(api.destroy)>(lib, "muxrt_step_destroy")};
         if (api.abi() != MUXRT_STEP_ABI) throw std::runtime_error("step program ABI " + std::to_string(api.abi()));
         const auto options = manifest.value("options", muxrt::Json::object()).dump();
-        step = api.create(model.c_str(), options.c_str(), &grant, err, sizeof err);
+        auto status = muxrt::cuda::inspect_device(device);
+        if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+        auto create_cuda = reinterpret_cast<decltype(&muxrt_step_create_cuda_v1)>(
+            dlsym(lib, "muxrt_step_create_cuda_v1"));
+        device_constructor = create_cuda != nullptr;
+        step = create_cuda ? create_cuda(model.c_str(), options.c_str(), &grant, &device, err, sizeof err)
+                           : api.create(model.c_str(), options.c_str(), &grant, err, sizeof err);
         if (!step) throw std::runtime_error(std::string("step program: ") + err);
         std::unique_ptr<muxrt_step, decltype(api.destroy)> guard(step, api.destroy);
         auto bind = reinterpret_cast<decltype(&muxrt_step_bind_cuda_workspace_v1)>(
@@ -268,6 +278,9 @@ public:
     std::unique_ptr<muxrt::Session> open(std::string, muxrt::Json input) override;
     muxrt::Json load_report() const override {
         auto r = program.receipt(memory);
+        r["cuda_device"] = muxrt::cuda::device_report<muxrt::Json>(device);
+        r.erase("cuda_device_abi");
+        if (device_constructor) r["cuda_device_abi"] = 1;
         r.erase("step_batch_abi");
         r.erase("cuda_workspace_abi");
         r.erase("prefill_chunk");

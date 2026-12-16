@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 外部 CUDA 步进程序的设备描述
+
+[设备构造入口](model-packages.md#cuda-device-profile-for-step-shared-objects)保持原步进 ABI 1。RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_so`，旧版共享库和带设备构造入口的共享库返回相同设备描述和生成结果。测试程序用 CUDA 运行时独立核对计算能力、SM 数、线程、寄存器、缓存、总显存和显存位宽。要求比实机多一个 SM 时，加载失败且不重试普通构造入口。工作区绑定失败时仍调用销毁函数。C11 编译器不引用 CUDA 工具包即可包含新入口头文件。
+
 ## BF16 SwiGLU 可选 FlashInfer 分派
 
 RTX 5060 Ti、CUDA 13、FlashInfer 0.7.6.post1。设置 [FlashInfer 头文件目录](model-packages.md#optional-flashinfer-bf16-swiglu)后运行 `python -m tests.plugins.native_paged_attention`。[独立算子测试](../src/plugins/devices/cuda/native/tests/bf16_swiglu.cu)分别编译原生版和双实现版，覆盖 512、3072、8192、9728 通道与 1、31、32、63、128、513 行。两版在非默认流上均通过逐位比较、输出哨兵、无效输入和单节点图回放检查。双实现版还直接验证了每种形状的 FlashInfer 输出。

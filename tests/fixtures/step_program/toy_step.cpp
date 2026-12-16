@@ -6,6 +6,7 @@
 #include <muxrt/step_abi.h>
 #ifdef TOY_CUDA_WORKSPACE
 #include "workspace.hpp"
+#include <muxrt/cuda_step_device.h>
 #endif
 
 #include <cstdio>
@@ -38,6 +39,25 @@ struct muxrt_step {
 
 extern "C" {
 #ifdef TOY_CUDA_WORKSPACE
+__attribute__((visibility("default"))) muxrt_step* muxrt_step_create_cuda_v1(
+    const char* path, const char* options, const muxrt_step_memory* memory,
+    const muxrt_cuda_device_v1* device, char* err, size_t len) {
+    cudaDeviceProp props{};
+    if (!device || cudaGetDeviceProperties(&props, device->ordinal) != cudaSuccess ||
+        device->major != props.major || device->minor != props.minor ||
+        device->sms != props.multiProcessorCount || device->warp_size != props.warpSize ||
+        device->global_bytes != props.totalGlobalMem || device->l2_bytes != uint64_t(props.l2CacheSize) ||
+        device->threads_per_sm != props.maxThreadsPerMultiProcessor ||
+        device->registers_per_sm != props.regsPerMultiprocessor ||
+        device->shared_bytes_per_sm != props.sharedMemPerMultiprocessor ||
+        device->memory_bus_bits != props.memoryBusWidth || device->driver_version <= 0 ||
+        device->runtime_version <= 0 || option(options, "min_sms", 1) > device->sms) {
+        fail(err, len, "incompatible CUDA device");
+        return nullptr;
+    }
+    return muxrt_step_create(path, options, memory, err, len);
+}
+
 __attribute__((visibility("default"))) int muxrt_step_bind_cuda_workspace_v1(
     muxrt_step* step, const muxrt_cuda_workspace_v1* workspace, char* err, size_t len) {
     if (!step->cleanup_path.empty() || step->memory->free_bytes(step->memory->ctx) < 8192)

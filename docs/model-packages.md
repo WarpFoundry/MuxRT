@@ -844,6 +844,32 @@ cost includes restoration. The instance lifecycle reports
 `last_slot_finish` when the scheduler selects this order. Round-robin
 scheduling retains its ordinary order.
 
+#### CUDA device profile for step shared objects
+
+The worker inspects the active device once during load. The
+[device profile](../src/plugins/devices/cuda/native/include/muxrt/cuda_device_profile.h)
+contains the process-local CUDA ordinal, compute capability, SM count,
+warp size, maximum threads and 32-bit registers per SM, shared bytes per SM,
+L2 and global memory sizes in bytes, memory bus width in bits and CUDA
+driver and runtime API versions. Use these values for kernel selection.
+Use the ABI 1 memory grant for allocations. The global memory size includes
+capacity outside the grant. The ordinal is local to this worker and cannot
+identify a cached binary across processes.
+
+A `muxrt.step.cuda-so` library may export
+[`muxrt_step_create_cuda_v1`](../src/plugins/devices/cuda/native/include/muxrt/cuda_step_device.h)
+with C linkage and default visibility alongside the required ABI 1 symbols.
+The worker calls this constructor in place of `muxrt_step_create` when
+present, before binding optional workspace or querying batch capacity.
+The device pointer remains valid until destruction returns. On failure
+release partial state, write the error and return null. The worker stops
+loading without retrying the legacy constructor. Older workers can still
+call `muxrt_step_create`, so keep any mandatory compatibility checks there too.
+
+Every successful load reports the measured fields under `program.cuda_device`.
+Only a successful device-aware constructor adds `program.cuda_device_abi = 1`.
+The optional constructor and the device record require only C headers.
+
 #### CUDA workspace for step shared objects
 
 A `muxrt.step.cuda-so` program can export the optional

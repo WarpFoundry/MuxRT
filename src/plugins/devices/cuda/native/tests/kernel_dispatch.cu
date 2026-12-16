@@ -80,6 +80,33 @@ int main() {
     assert(selected(1,64)==0); // No publication after eight of nine samples.
     assert(selected(0,64)==1);
 
+    // One projection per step: keep timing across completed turns only.
+    KernelTuning<2,1,3> sparse;
+    auto step=[&](unsigned bucket,size_t bytes,unsigned expected,bool commit=true) {
+        sparse.begin();
+        assert(sparse.try_run(0,bucket,options,bytes,[&](unsigned v){
+            assert(v==expected);
+            launch(v);
+        },stream));
+        check(cudaStreamSynchronize(stream));
+        if (commit) sparse.finish_incremental();
+    };
+    step(0,128,0);
+    step(1,128,0); // different bucket
+    step(1,64,0);  // smaller eligible set
+    options[1].eligible=false;
+    step(1,128,0); // same cardinality, different IDs
+    step(1,128,2,false); // abandoned before finish
+    step(1,128,0);
+    options[1].eligible=true;
+    for (unsigned j=0;j<9;++j) {
+        assert(sparse.select(0,1,options,128)==0);
+        step(1,128,j%3);
+    }
+    assert(sparse.select(0,1,options,128)==2);
+    assert(sparse.select(0,1,options,64)==1);
+    assert(sparse.select(0,0,options,128)==0);
+
     // Query the cached order during capture without recording timing events.
     cudaGraph_t graph;
     cudaGraphExec_t exec;

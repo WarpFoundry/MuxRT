@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## CUDA 算子跨轮计时
+
+[CUDA 选核器](model-packages.md)新增可选的 `finish_incremental()`。BF16 权重分块恢复使用这个入口，允许只有少数层需要恢复的实例跨轮收集计时。保留已有事件，无需额外前向计算。默认 `finish()` 仍丢弃未完成的比较。
+
+RTX 5060 Ti 上通过 `python -m tests.plugins.native_paged_attention` 和 `python -m tests.boundaries.layers`。[选核测试](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)每轮只发起一次调用，三个候选在第九轮完成后才发布结果，覆盖换桶、预算缩小、候选等量替换和中断。[显存池测试](../replays/benchmarks/native_stock/bf16_pool.cu)分别启用和关闭 CUTLASS，在 128 和 1024 行上用新计划每轮恢复一次矩阵，第三轮临时占用显存。12 轮结果均与 cuBLAS 逐位相同，每轮结束后的池用量均回到起点。该测试验证计时和回收行为，未测得相对其他引擎的吞吐收益。
+
 ## CUDA 分页输入合并上传
 
 [设备后端](model-packages.md#native-autoregressive-runner)将 token、位置和页表合并为一次上传。运行 `python -m tests.plugins.native_paged_attention`，其中[回放测试](../src/plugins/devices/cuda/native/tests/paged_turn.cu)在同一张图上改变行分界、页数和位置，检查越界输入被拒绝后仍能使用原图。

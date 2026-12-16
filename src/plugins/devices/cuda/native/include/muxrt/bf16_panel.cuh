@@ -64,7 +64,8 @@ class Bf16PanelPlan {
     };
 public:
     void begin() { choices.begin(); long_choices.begin(); }
-    void finish() { choices.finish(); long_choices.finish(); }
+    // A partly resident plan may restore only one layer per turn.
+    void finish() { choices.finish_incremental(); long_choices.finish_incremental(); }
 
     void prepare(int device,size_t output_elements) {
         int bytes=0;

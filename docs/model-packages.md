@@ -950,6 +950,15 @@ the same site, bucket and eligible set. A shorter turn cannot replace earlier
 measurements. The first reused bucket at each site is due for refresh after
 64 completed uses.
 
+For a site that runs once per step, call `finish_incremental()` after the
+usual stream completion barrier on each step. Use it only for comparable
+work across steps. The first timed launch at the same site in the next turn
+can resume the previous event sequence when the bucket and ordered eligible
+IDs match. A different comparison starts at zero. An empty completed turn
+clears the partial sequence. Abandoning a turn after sampling discards its
+samples. Until all three rounds complete, read-only selection still uses
+the last published timings. The default `finish()` discards partial samples.
+
 For graph capture use `dispatch.select(site, bucket, options, available_bytes)`.
 This read-only lookup returns the fastest eligible measured implementation,
 the first eligible one when none has a measurement, or an empty optional.

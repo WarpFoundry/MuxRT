@@ -70,6 +70,21 @@ int main(int argc,char** argv) {
         check(cudaMemcpy(&diff,flags+1,4,cudaMemcpyDeviceToHost));
         plan.finish();
         assert(!diff && pool.used_bytes()==base);
+        // A partially resident worker can restore a single matrix per
+        // turn. Alternate grants once, then finish a full comparison.
+        Plan sparse;
+        sparse.prepare(0,1024*m);
+        for (unsigned turn=0;turn<12;++turn) {
+            sparse.begin();
+            live=turn==2 ? pressure() : nullptr;
+            check(cudaMemsetAsync(out,0xff,n*m*sizeof(B)));
+            assert(sparse.try_product_pooled<lanes>(gemm,packed,pool,x,out,m,k,n,full));
+            compare<<<n*m/256,256>>>(out,ref,flags+1);
+            check(cudaMemcpy(&diff,flags+1,4,cudaMemcpyDeviceToHost));
+            sparse.finish();
+            if (live) pool.release(live);
+            assert(!diff && pool.used_bytes()==base);
+        }
         printf("BF16 width %u: full and constrained pool agree with cuBLAS\n",n);
     }
     for (auto p:{weights,x,out,ref}) pool.release(p);

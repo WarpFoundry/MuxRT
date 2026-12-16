@@ -67,6 +67,7 @@ private:
     };
     Pair events[sites][samples];
     unsigned counts[sites]={};
+    unsigned saved[sites]={};
     unsigned pending[sites]={};
     // Count completed turns, not layers. Only the first reused bucket
     // at each site ages, so a trimmed final layer cannot drive refresh.
@@ -129,6 +130,11 @@ public:
             return true;
         }
         if (!count) {
+            // A completed short turn may lend its event prefix once.
+            // Consume it before launch so an aborted turn cannot publish it.
+            if (saved[i] && pending[i]==bucket && comparing[i].size==active.size &&
+                comparing[i].ids==active.ids) count=saved[i];
+            saved[i]=0;
             pending[i]=bucket;
             comparing[i]=active;
         }
@@ -179,11 +185,22 @@ public:
 
     // Call only after the caller's existing completion barrier. A short
     // or interrupted turn cannot publish a partial timing comparison.
-    void finish() {
+    void finish() { complete_turn(false); }
+
+    // For sparse sites with equivalent costs across successive turns.
+    // Only a full comparison can change the published selection.
+    void finish_incremental() { complete_turn(true); }
+
+private:
+    void complete_turn(bool carry) {
         for (unsigned i=0;i<sites;++i) {
             if (reused[i]!=Buckets) ++choices[reused[i]][i].reuse;
             const auto& active=comparing[i];
-            if (!counts[i] || counts[i]!=3*active.size) continue;
+            saved[i]=0;
+            if (!counts[i] || counts[i]!=3*active.size) {
+                if (carry) saved[i]=counts[i];
+                continue;
+            }
             auto& choice=choices[pending[i]][i];
             Choice next;
             next.reverse=!choice.reverse;

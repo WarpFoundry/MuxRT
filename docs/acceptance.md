@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Calibrated memory contention
+
+The [two-model CUDA replay](../replays/evidence/agent-mix/layout-contention/README.md)
+verified shared pool allocation on RTX 5060 Ti with two BF16 checkpoints.
+Both orders selected the higher measured batch saving when only one
+upgrade fit. All generated tokens matched the uncalibrated control.
+The test does not establish a mixed-workload speedup.
+
 ## Four concurrent long lookup requests
 
 The [32-question streaming replay](../replays/evidence/agent-mix/bf16-kernels/long-lookup/README.md)

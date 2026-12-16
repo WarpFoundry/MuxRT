@@ -16,6 +16,11 @@ class FixedArrivals(unittest.TestCase):
         self.sample = dict(period_ms=20, sent=[0, 30_200_000, 50_200_000],
                            rows=[row(*times) for times in [(5, 45, 100), (52,), (73,)]
                                  for _ in range(4)])
+        for r in self.sample["rows"][:4]:
+            for turn, tick in zip(r["turns"], [0, 3, 4], strict=True):
+                turn[0] = tick
+        for i, r in enumerate(self.sample["rows"][4:]):
+            r["turns"][0][0] = 1 + i//4
 
     def test_delays_include_writer_lag_and_count_in_service_group(self):
         stats = check.fixed_trial(self.sample, 20)
@@ -23,6 +28,27 @@ class FixedArrivals(unittest.TestCase):
         self.assertEqual(stats["prior"], 1)
         self.assertEqual(stats["progress"], 4)
         self.assertEqual(stats["gap"], 55)
+
+    def test_aged_hints_count_batch_once_and_distinguish_actual_pause(self):
+        for r in self.sample["rows"][:4]:
+            r["turns"][1][3] = 2
+        stats = check.fixed_trial(self.sample, 20)
+        self.assertEqual(stats["aged"], 1)
+        self.assertEqual(stats["aged_hints"], 1)
+        self.assertEqual(stats["aged_pauses"], 0)
+        for r in self.sample["rows"][:4]:
+            r["turns"][1][4:] = ["decode_layers", 0]
+            r["turns"].append([5, 6, 7, None, "decode", 1])
+        stats = check.fixed_trial(self.sample, 20)
+        self.assertEqual(stats["aged"], 1)
+        self.assertEqual(stats["aged_pauses"], 1)
+
+    def test_missing_or_duplicate_turn_invalidates_age(self):
+        for tick in (1, 5):
+            for r in self.sample["rows"][8:]:
+                r["turns"][0][0] = tick
+            with self.assertRaisesRegex(ValueError, "missing or duplicate"):
+                check.fixed_trial(self.sample, 20)
 
     def test_batch_duration_counts_last_receipt_once(self):
         self.sample["rows"][6]["turns"][0][2] = 12000

@@ -30,6 +30,7 @@ def compare(paths):
     for period in [*sorted(set(PERIODS_MS), reverse=True), None]:
         for index in (0, 1):
             times, walls, progress = [], [], 0
+            aged = hints = pauses = gap = 0
             for (_, fixed), data in cases.items():
                 if fixed != (period is not None):
                     continue
@@ -44,6 +45,10 @@ def compare(paths):
                             times.extend(stats["delays"])
                             walls.append(stats["wall"])
                             progress += stats["progress"]
+                            gap = max(gap, stats["gap"])
+                            aged += stats["aged"]
+                            hints += stats["aged_hints"]
+                            pauses += stats["aged_pauses"]
                         else:
                             delays, _, wall = trial(sample, data["after"])
                             times.extend(delays)
@@ -52,7 +57,9 @@ def compare(paths):
                 rate = 4000 * (BACKGROUND_TOKENS if period else 64) * len(walls) / sum(walls)
                 print(period or "progress", index, sum(t <= 24 for t in times), "/", len(times),
                       "P95 ms", round(sorted(times)[ceil(.95 * len(times)) - 1], 3),
-                      "during arrivals", progress if period else "-", "tokens/s", round(rate, 2))
+                      "during arrivals", progress if period else "-", "tokens/s", round(rate, 2),
+                      "max gap ms", round(gap, 2) if period else "-",
+                      "aged/hinted/paused", (aged, hints, pauses) if period else "-")
 
 
 if __name__ == "__main__":

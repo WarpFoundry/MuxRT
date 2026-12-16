@@ -105,7 +105,16 @@ def fixed_trial(t, period):
     delivered = sum(deadlines[0] <= ns < horizon for row in rows[:4] for ns in row["ns"])
     gap = max(b-a for row in rows[:4] for a,b in zip(row["ns"], row["ns"][1:]))
     wall = max(row["ns"][-1] for row in rows[:4])
-    return dict(period=period, delays=delays, prior=max(outstanding), late=max(jitter)/1e6,
+    # Check the shared turn sequence before using a gap as evidence of
+    # intervening foreground service. Count each batch only once.
+    clock = sorted(turn[0] for row in rows[::4] for turn in row["turns"])
+    if any(b != a + 1 for a, b in zip(clock, clock[1:])):
+        raise ValueError("missing or duplicate service turn")
+    aged = [current for previous, current in zip(turns, turns[1:])
+            if current[0] - previous[0] > 2]
+    return dict(aged=len(aged), aged_hints=sum(x[3] is not None for x in aged),
+                aged_pauses=sum(x[4] == "decode_layers" for x in aged),
+                period=period, delays=delays, prior=max(outstanding), late=max(jitter)/1e6,
                 service=mean(service), progress=delivered, gap=gap/1e6, wall=wall/1e6,
                 pauses=sum(x[4]=="decode_layers" for x in turns))
 

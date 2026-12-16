@@ -1,0 +1,59 @@
+[
+  {
+    "model": "Qwen3-0.6B",
+    "profile": "single-copy",
+    "layout": null,
+    "timing": {
+      "batch_width": 4,
+      "batches": [
+        {
+          "batch_width": 4,
+          "count": 1,
+          "first_output_us": 8897,
+          "remaining_us": 204866
+        }
+      ],
+      "first_output_us": 8897,
+      "layout": null,
+      "remaining_us": 204866,
+      "total_us": 213763
+    },
+    "resident_mib": 1909
+  },
+  {
+    "model": "SmolLM2-1.7B-Instruct",
+    "profile": "resident",
+    "layout": null,
+    "timing": {
+      "batch_width": 4,
+      "batches": [
+        {
+          "batch_width": 4,
+          "count": 1,
+          "first_output_target_us": 24000,
+          "first_output_us": 21479,
+          "opening_trial": {
+            "expanded": {
+              "first_output_overrun_us": 0,
+              "first_output_us": 21479,
+              "remaining_us": 0
+            },
+            "limited": {
+              "first_output_overrun_us": 2155,
+              "first_output_us": 25082,
+              "remaining_us": 0
+            },
+            "max_items": 81,
+            "task": "generate"
+          },
+          "remaining_us": 0
+        }
+      ],
+      "first_output_us": 21479,
+      "layout": null,
+      "remaining_us": 0,
+      "total_us": 21479
+    },
+    "resident_mib": 4626
+  }
+]

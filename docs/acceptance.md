@@ -1,4 +1,9 @@
 # 需求、实现与提交对照
+
+## Single-copy BF16 projections (experimental)
+
+The [four-slot client comparison](../replays/evidence/agent-mix/bf16-matrix/single-copy/README.md) passes on Qwen3-0.6B and fails on SmolLM2-1.7B-Instruct. SmolLM2 loses 28–30% input throughput despite a decode gain. Keep single-copy storage opt-in.
+
 ## Lossless compact BF16 vocabulary
 
 The [compact table](../extensions/dense-cuda/README.md#optional-compact-bf16-vocabulary)

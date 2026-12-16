@@ -136,6 +136,19 @@ def verify(plugin, bf16, fp4, small, folder):
     assert measured["worker_options"].pop("muxrt_resident_layouts") == [
         dict(offer, id=f"prefill-measured-96-{i}") for i, offer in enumerate(offers, 1)]
     assert measured == single
+    inspect(small, "auto", "limit requires a measured probe", bf16_prefill_max_mib=512)
+    def capped(limit):
+        target = inspect(small, "auto", bf16_single_copy=True, bf16_prefill_cache=True,
+                         bf16_prefill_probe_tokens=96, bf16_prefill_max_mib=limit)
+        return target["worker_options"].get("muxrt_resident_layouts", [])
+    assert not capped(11)
+    assert [v["extra_mib"] for v in capped(35)] == [12, 24]
+    extended = capped(361)
+    assert [v["extra_mib"] for v in extended[:28]] == [12*i for i in range(1, 29)]
+    assert extended[28:] == [
+        {"id": f"prefill-measured-96-{size}mib", "extra_mib": size,
+         "intermediate": True, "requires": ["sm_120"]} for size in range(338, 361, 2)]
+    assert capped(4096)[-1]["extra_mib"] == 840
     both = inspect(small, "auto", bf16_single_copy=True, bf16_compact_vocab=True)
     assert both["resident_mib"]["$device"] < single["resident_mib"]["$device"]
     for model in (fp4, bf16):

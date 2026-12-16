@@ -249,7 +249,7 @@ public:
             up = buffer(layout.projection);
 #ifdef MUXRT_DENSE_CUBLAS
             if constexpr (std::is_same_v<Weights,Checkpoint>) {
-                if (s.prefill_probe && s.prefill_layers)
+                if (s.prefill_probe && s.prefill_bytes())
                     full.place_views(s,layers,hardware,normalized,up,plan,cp);
             }
             if (!s.fp4) timing_hits=full.restore_timings(plan,s,hardware);

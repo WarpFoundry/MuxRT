@@ -295,6 +295,7 @@ public:
             {q+2*k,h,16},{h,q,16},{2*inner,h,16},{h,inner,32}
         }};
         identity.push_back({shape.projection_bytes,shape.prefill_layers,shape.pair_layers});
+        if (shape.measured_bytes) identity.push_back(shape.measured_bytes);
         if (!view_report.empty()) {
             identity.push_back(shape.prefill_probe);
             for (const auto& group:view_report) identity.push_back(group.at("copies"));
@@ -333,7 +334,7 @@ public:
         auto* dst=static_cast<unsigned*>(pool.take(s.projection_bytes,"BF16 single-copy projections"));
         size_t left=s.projection_bytes/sizeof(unsigned);
         // An optional load-time probe populates this same arena later.
-        if (s.prefill_layers)
+        if (s.prefill_bytes())
             view_arena=static_cast<B*>(pool.take(s.prefill_bytes(),"BF16 prefill views"));
         auto* views=view_arena;
         const unsigned prefix_layers=s.prefill_probe ? 0 : s.prefill_layers;

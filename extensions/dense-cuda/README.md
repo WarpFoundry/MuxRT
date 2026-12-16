@@ -64,6 +64,19 @@ A layout named `prefill-measured-T-N` has the same grant as
 grant across any registered BF16 projection site. Zero grant means no
 probe. The layout remains fixed until unload.
 
+With a probe configured, an optional positive integer
+`bf16_prefill_max_mib` caps the view arena at import. The default
+ceiling is the size of the attention projections. A lower ceiling
+truncates the original ladder. Above that size the device backend
+enumerates sums of whole QKV, output, gate/up and down projections,
+bounded by the number of copies in the checkpoint. For example,
+`prefill-measured-263-840mib` probes 263 rows with an 840 MiB arena.
+These larger grants are intermediate offers. They use capacity left
+after regular offers and remain subject to the shared pool limit.
+Only the highest affordable intermediate offer enters calibration.
+The ceiling does not change the packed decode weights, and a worker
+may leave part of the selected arena unused if savings are nonpositive.
+
 At load time the CUDA backend uses actual packed matrices, synthetic
 activations and private tuning state. It alternates three paired
 measurements of direct and restored matrix products with CUDA events.

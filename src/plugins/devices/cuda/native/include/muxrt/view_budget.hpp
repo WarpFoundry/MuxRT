@@ -3,10 +3,42 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <vector>
 
 namespace muxrt::cuda {
+// Enumerate only attainable larger grants before device measurements.
+// The builder supplies each indivisible matrix size and its multiplicity.
+// Savings are unknown at inspection time. Runtime placement still selects
+// the profitable subset within the granted capacity.
+struct ViewInventory {
+    size_t bytes;
+    unsigned copies;
+};
+
+inline std::vector<size_t> extra_view_grants(const std::vector<ViewInventory>& inventory,
+                                            size_t base, size_t limit) {
+    std::set<size_t> charges{0};
+    for (auto item : inventory) {
+        if (!item.bytes) throw std::invalid_argument("zero view size");
+        uint64_t remaining=item.copies;
+        for (uint64_t step=1;remaining;step*=2) {
+            const auto count=step<remaining ? step : remaining;
+            remaining-=count;
+            if (count>limit/item.bytes) continue;
+            const size_t cost=count*item.bytes;
+            auto next=charges;
+            for (auto used : charges) {
+                if (used>limit-cost) break;
+                next.insert(used+cost);
+            }
+            charges.swap(next);
+        }
+    }
+    return {charges.upper_bound(base),charges.end()};
+}
+
 // Equal-sized objects at one projection site have the same measured
 // benefit. A view is indivisible. Zero copies is always legal.
 struct ViewCost {

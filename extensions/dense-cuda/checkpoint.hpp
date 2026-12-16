@@ -91,7 +91,9 @@ struct Shape {
     float eps, theta;
     size_t compact_bytes=0,projection_bytes=0;
     unsigned prefill_layers=0,prefill_probe=0;
+    size_t measured_bytes=0;
     size_t prefill_bytes() const {
+        if (measured_bytes) return measured_bytes;
         // Fused QKV and output matrices, in the checkpoint BF16 layout.
         return size_t(prefill_layers)*hidden*(2*q_size()+2*kv_size())*sizeof(uint16_t);
     }
@@ -450,6 +452,10 @@ public:
             shape.prefill_probe=dimension(plugin.at("bf16_prefill_probe_tokens"),512);
             require(views && shape.prefill_probe>=32,
                     "BF16 prefill probe requires cache and at least 32 tokens");
+        }
+        if (plugin.contains("bf16_prefill_max_mib")) {
+            require(shape.prefill_probe,"prefill view limit requires a measured probe");
+            dimension(plugin.at("bf16_prefill_max_mib"),65536);
         }
         require(!views || standalone || automatic_storage(plugin),
                 "BF16 prefill cache requires single-copy projections");

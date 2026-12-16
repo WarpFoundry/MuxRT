@@ -1,4 +1,5 @@
 #include "decoder.cuh"
+#include <muxrt/view_budget.hpp>
 
 namespace dense {
 // Inspection has no CUDA context. Advertise only equivalent optional
@@ -10,8 +11,10 @@ struct Layout {
     bool cache_projections=false;
     bool intermediate=false;
     unsigned prefill_layers=0;
+    size_t measured_bytes=0;
     void apply(Shape& s) const {
         s.prefill_layers=prefill_layers;
+        s.measured_bytes=measured_bytes;
         s.pair_layers=pair_layers;
         s.tiles=tiles;
         s.cache_projections=cache_projections;
@@ -26,9 +29,27 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
         if (plugin.value("bf16_prefill_cache",false)) {
             const std::string prefix=shape.prefill_probe ?
                 "prefill-measured-"+std::to_string(shape.prefill_probe)+"-" : "prefill-attention-";
-            for (unsigned depth=1;depth<=shape.layers;++depth)
+            const size_t mib=1u<<20;
+            const size_t limit=size_t(plugin.value("bf16_prefill_max_mib",0u))*mib;
+            auto tier=shape;
+            for (unsigned depth=1;depth<=shape.layers;++depth) {
+                tier.prefill_layers=depth;
+                if (limit && tier.prefill_bytes()>limit) break;
                 views.push_back({prefix+std::to_string(depth),0,Tiles::none,
                                  false,depth<shape.layers,depth});
+            }
+            if (limit>tier.prefill_bytes()) {
+                const size_t unit=shape.hidden*sizeof(uint16_t);
+                auto grants=muxrt::cuda::extra_view_grants({
+                    {unit*(shape.q_size()+2*shape.kv_size()),shape.layers},
+                    {unit*shape.q_size(),shape.layers},
+                    {unit*2*shape.inner,shape.layers},
+                    {unit*shape.inner,shape.layers}
+                },tier.prefill_bytes(),limit);
+                for (auto bytes:grants)
+                    views.push_back({prefix+std::to_string(bytes/mib)+"mib",0,Tiles::none,
+                                     false,true,0,bytes});
+            }
         }
         return views;
     }

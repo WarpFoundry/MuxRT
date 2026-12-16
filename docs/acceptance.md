@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 合并注意力与 SGLang 复测
+
+同一校准记录、5328 MiB 预算下，SmolLM2-1.7B-Instruct [两套题双向对照](../replays/evidence/agent-mix/bf16-matrix/alternate/packed-mha/sglang/README.md)的四组 decode 增益均超过 15%，未丢失对照答对的题，采样显存峰值低 194 MiB。输入吞吐提升 6.94% 至 14.71%，其中一组低于 10%，尚未稳定达标。
+
 ## BF16 多请求注意力合并
 
 CUDA 插件在 64 维多头注意力预填充中将 2 至 4 个独立区间合到一次启动。12 组非等长、乱序页表测试与独立启动逐位一致。[四请求服务对照](../replays/evidence/agent-mix/bf16-matrix/alternate/packed-mha/README.md)的输入吞吐增加 1.18%，全部输出 token 一致，显存采样峰值均为 4462 MiB。该结果限于同一基础布局下的新旧版本对照。

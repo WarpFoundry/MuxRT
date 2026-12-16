@@ -192,3 +192,32 @@ fn late_load_step_and_retirement_cannot_settle_a_replacement() -> Result<()> {
     assert!(response.try_recv().is_err());
     Ok(())
 }
+
+#[test]
+fn drain_waits_for_resident_worker_teardown() -> Result<()> {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tests/fixtures/linear");
+    let fixture = tempfile::tempdir()?;
+    let catalog = fixture.path().join("catalog.json");
+    fs::write(&catalog, linear::catalog(&example)?)?;
+    fs::copy(
+        example.join("weights.json"),
+        fixture.path().join("weights.json"),
+    )?;
+    let mut worker = fs::read_to_string(example.join("worker.py"))?;
+    worker
+        .push_str("\nimport time\ntime.sleep(0.05)\nPath(__file__).with_name('retired').touch()\n");
+    fs::write(fixture.path().join("worker.py"), worker)?;
+    let request = serde_json::from_slice(&fs::read(example.join("requests.jsonl"))?)?;
+    let (tx, rx) = mpsc::channel();
+    let (reply, response) = mpsc::channel();
+    tx.send(Event::Submit(request, reply, false))?;
+    tx.send(Event::Drain)?;
+    drive(
+        startup::prepare(&catalog, Box::new(dispatch::policy::Interactive))?,
+        rx,
+        tx,
+    )?;
+    assert!(fixture.path().join("retired").exists());
+    assert!(response.recv()?.get("ok").is_some());
+    Ok(())
+}

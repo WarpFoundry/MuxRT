@@ -374,7 +374,14 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
             }
         }
         if drain && core.idle() {
+            // Signal all workers before waiting so device teardown overlaps across plans.
+            let threads: Vec<_> = actors.into_values().map(Actor::close).collect();
+            let mut failed = false;
+            for handle in threads {
+                failed |= handle.join().is_err();
+            }
             journal.flush();
+            anyhow::ensure!(!failed, "instance actor panicked while draining");
             return Ok(());
         }
     }

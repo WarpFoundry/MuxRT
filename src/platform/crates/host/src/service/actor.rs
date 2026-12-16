@@ -51,9 +51,15 @@ pub(super) struct Actor {
     /// Progress of the program build the instance's launch started, set once it loads.
     pub(super) program_build: Arc<OnceLock<device_api::BuildProgress>>,
     pub(super) commands: Sender<ActorCommand>,
+    thread: thread::JoinHandle<()>,
     pub(super) slot: Arc<Mutex<Option<Instance>>>,
 }
 impl Actor {
+    /// Disconnect the command queue and release the service reference to the worker.
+    pub(super) fn close(self) -> thread::JoinHandle<()> {
+        self.thread
+    }
+
     pub(super) fn reap_if_exited(&self) -> Option<(std::process::ExitStatus, f64)> {
         let mut slot = self.slot.try_lock().ok()?;
         let start = Instant::now();
@@ -88,7 +94,7 @@ impl Actor {
             );
             None
         });
-        thread::spawn(move || {
+        let thread = thread::spawn(move || {
             for command in rx {
                 let mut instance = worker.lock().unwrap();
                 let start = Instant::now();
@@ -242,6 +248,7 @@ impl Actor {
         });
         Actor {
             commands: tx,
+            thread,
             yield_hint,
             slot,
             host_cpu,

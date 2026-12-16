@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## BF16 projection capacity
+
+The [CUDA event replay](../replays/evidence/agent-mix/bf16-matrix/capacity/README.md)
+measures useful gate/up payload rates and GEMM throughput across three
+sets of model dimensions. The 128-thread decode launch stays in place.
+Short down projections show the largest gap relative to the square GEMM.
+
 ## Qwen3-4B streaming GPU activity
 
 The [BF16 timeline](../replays/evidence/agent-mix/bf16-matrix/activity/README.md)

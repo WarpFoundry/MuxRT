@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Single-output BF16 activity on Qwen3-4B
+
+[Single-output bursts](../replays/evidence/agent-mix/bf16-matrix/first-only/README.md) exclude early decode from the input measurement. Two measured bursts per shape showed 4.01–13.44% higher service input throughput than vLLM. The measurements do not qualify sustained performance, decode or accuracy.
+
 ## Long BF16 panels with default opening latency policy
 
 [Paired service runs](../replays/evidence/agent-mix/bf16-matrix/long-panels/README.md) improved internal input throughput by 1.72–1.90% and reduced mean first-token latency at the same sampled peak. Both orders still missed vLLM input throughput despite faster decode.

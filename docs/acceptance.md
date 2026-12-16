@@ -7,6 +7,10 @@ improved NVFP4 decode 2.48% and 2.61% over the paired readout at an
 additional 683 MiB. All 16384 native tokens matched. The fresh vLLM
 comparison passed both phases and answer retention. Prior asynchronous
 reference losses remain unresolved.
+[Sustained and long-context NVFP4 tests](../replays/evidence/agent-mix/four/stripes/lengths/README.md)
+showed 2.90% and 2.43% decode gains over the previous worker at widths
+one and two. The 4096-token deployment retained the earlier and fresh
+vLLM successes and led both phases at all eight tested lengths.
 
 The [paired vocabulary kernel](../replays/evidence/agent-mix/four/readout/README.md)
 improved NVFP4 decode 1.35% and 1.99% over the previous worker and

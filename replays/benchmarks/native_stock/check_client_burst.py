@@ -90,6 +90,30 @@ def varied_metrics(panel, trials, order):
     return waits, rates
 
 
+def relative_gains(stock, native):
+    ratios = [x/y for x, y in zip(stock, native, strict=True)]
+    if len(ratios) == 4:
+        # The two streams may emit different token counts after all rows start.
+        ratios[1] /= ratios.pop()
+    return [100*(r-1) for r in ratios]
+
+
+def leave_one_out(stock, native):
+    """Paired deletion sensitivity only. Keep every burst in the target check."""
+    pairs = list(zip(stock, native, strict=True))
+    if len(pairs) < 2:
+        raise ValueError("need at least two paired bursts")
+
+    def remaining(rows):
+        totals = tuple(map(sum, zip(*rows, strict=True)))
+        for row in rows:
+            yield [a-b for a, b in zip(totals, row, strict=True)]
+
+    left, right = zip(*pairs)
+    samples = [relative_gains(a, b) for a, b in zip(remaining(left), remaining(right), strict=True)]
+    return [(min(values), max(values)) for values in zip(*samples, strict=True)]
+
+
 def intervals(stock, native):
     # Use the same sampled bursts for both engines. This quantifies variation
     # across prompts in this run only, not drift between hardware runs.
@@ -98,11 +122,7 @@ def intervals(stock, native):
     samples = []
     for _ in range(4000):
         a, b = zip(*random.choices(pairs, k=len(pairs)))
-        ratios = [sum(x)/sum(y) for x, y in zip(zip(*a), zip(*b))]
-        if len(ratios) == 4:
-            # Only tokens delivered after every row has started count as decode.
-            ratios[1] /= ratios.pop()
-        samples.append([100*(r-1) for r in ratios])
+        samples.append(relative_gains(map(sum, zip(*a)), map(sum, zip(*b))))
     return [(sorted(s)[100], sorted(s)[3899]) for s in zip(*samples)]
 
 
@@ -266,6 +286,9 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
               "lost", sorted(required-correct), "gained", sorted(correct-required))
         passed &= required <= correct and min(gains[:2]) > 0
         if engine_target:
+            if len(stock) >= 2:
+                print("leave-one-burst-out gain ranges %",
+                      [(round(a, 2), round(b, 2)) for a, b in leave_one_out(stock, native)])
             passed &= meets_engine_target(base, actual, peaks)
     if engine_target:
         print("Both orders meet engine targets:", passed)

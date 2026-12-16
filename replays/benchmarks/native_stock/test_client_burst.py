@@ -6,6 +6,19 @@ from check_client_burst import check_budget, intervals, measure, measure_stream,
 
 
 class ClientBurstTest(unittest.TestCase):
+    def test_paired_deletion_keeps_decode_denominators(self):
+        from check_client_burst import leave_one_out
+        base = [(10, 20, 30, 6), (90, 8, 98, 4)]
+        native = [(10, 10, 20, 3), (30, 8, 38, 6)]
+        first, decode, _ = leave_one_out(base, native)
+        self.assertEqual(first, (0, 200))
+        self.assertEqual(decode, (0, 50))
+        self.assertEqual(leave_one_out(base, base), [(0, 0)]*3)
+        with self.assertRaises(ValueError):
+            leave_one_out(base, native[:1])
+        with self.assertRaises(ValueError):
+            leave_one_out(base[:1], native[:1])
+
     def test_engine_target(self):
         from check_client_burst import compare, meets_engine_target
         base = [100, 200]

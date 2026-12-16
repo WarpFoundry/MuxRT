@@ -20,7 +20,11 @@ def scheduler(*args, **kwargs):
 
     def receipt(self):
         runner = self.tp_worker.model_runner
-        return dict(original(self), comparison=dict(
+        audit = {}
+        if getattr(runner.model.config, "tie_word_embeddings", False):
+            embed, head = runner.model.get_embed_and_head()
+            audit["tied_head_equal"] = torch.equal(embed, head)
+        return dict(original(self), comparison=dict(**audit,
             torch=str(torch.__version__), dtype=str(runner.dtype),
             head_dtype=str(runner.model.lm_head.weight.dtype),
             kv_dtype=str(runner.kv_cache_dtype), block_size=self.page_size,

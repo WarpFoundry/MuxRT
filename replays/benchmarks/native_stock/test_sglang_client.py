@@ -19,6 +19,9 @@ class SGLangClientTest(unittest.TestCase):
             verify(dict(engine="sglang", runtime=runtime), {}, "sglang", mode)
 
         check(cfg)
+        check(dict(cfg, tied_head_equal=True))
+        with self.assertRaises(ValueError):
+            check(dict(cfg, tied_head_equal=False))
         with self.assertRaises(ValueError):
             check(cfg, "nvfp4")
         for key in cfg:

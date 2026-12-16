@@ -148,7 +148,7 @@ def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64
                         max_len=1024, capacity=4096, block_size=16, prefix=False, speculative=False,
                         sequences=4, temperature=0, ignore_eos=True, world_size=1, skip_tokenizer=True,
                         stream_interval=1, quantization=None, bf16_reduced=False)
-        if (mode != "bf16" or not cfg.get("attention") or
+        if (mode != "bf16" or not cfg.get("attention") or cfg.get("tied_head_equal", True) is not True or
                 any(k not in cfg or cfg[k] != v for k, v in settings.items())):
             raise ValueError("SGLang runtime mismatch")
     else:

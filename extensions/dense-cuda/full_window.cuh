@@ -1,8 +1,7 @@
 #pragma once
 #include <muxrt/bf16_gemm.cuh>
 #ifdef MUXRT_SHORT_BF16
-#include <muxrt/bf16_short.cuh>
-#include <muxrt/kernel_pair_tuning.cuh>
+#include <muxrt/bf16_short_plan.cuh>
 #endif
 #include <muxrt/bf16_vector.cuh>
 #include <muxrt/bf16_dual.cuh>
@@ -227,13 +226,6 @@ __global__ void packed_activate(const uint4* input,uint4* output) {
     output[i]=a;
 }
 
-// Compare the projected prefix against the same rows of a full GEMM.
-__global__ void compare_projection(const B* full,const B* reduced,unsigned* changed) {
-    const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
-    if (__bfloat16_as_ushort(full[i])!=__bfloat16_as_ushort(reduced[i]))
-        atomicExch(changed,1u);
-}
-
 __global__ void select_ends(const float* x,float* residual,unsigned boundary,unsigned n) {
     const unsigned i=blockIdx.x*256+threadIdx.x;
     const unsigned row=blockIdx.y;
@@ -289,44 +281,7 @@ class Plan {
     const float2* rotary=nullptr;
     bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
-    bool short_enabled=false;
-    enum class Match : unsigned char { unknown, different, equal };
-    static constexpr unsigned min_short=32, max_short=256;
-    size_t projection_capacity=0;
-    Match matches[4][max_short+1]={};
-    muxrt::cuda::KernelPairTuning<max_short+1,4> short_choices;
-
-    // Each projection site has fixed dimensions within this plan. Short
-    // prefills can reuse the space reserved for full-length gate/up output.
-    bool short_product(Site site,const B* weight,const B* input,B* out,
-                       unsigned rows,unsigned columns,unsigned n) {
-        if (!short_enabled || n<min_short || n>max_short) return false;
-        const auto index=static_cast<unsigned>(site);
-        auto& match=matches[index][n];
-        if (match==Match::different) return false;
-        auto tile=[&](B* dst) {
-            muxrt::cuda::short_bf16_product(weight,input,dst,rows,n,columns,site==Site::Down);
-        };
-        if (match==Match::unknown) {
-            const size_t count=size_t(n)*rows;
-            if (count%256 || 2*count+2>projection_capacity) return false;
-            auto other=out+count;
-            auto changed=reinterpret_cast<unsigned*>(other+count);
-            gemm.product(weight,input,out,rows,columns,n);
-            tile(other);
-            check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
-            compare_projection<<<count/256,256>>>(out,other,changed);
-            unsigned mismatch;
-            check(cudaMemcpy(&mismatch,changed,sizeof(mismatch),cudaMemcpyDeviceToHost));
-            match=mismatch ? Match::different : Match::equal;
-            return true; // Keep the reference result for this layer.
-        }
-        short_choices.run(index,n,[&](bool primary) {
-            if (primary) gemm.product(weight,input,out,rows,columns,n);
-            else tile(out);
-        });
-        return true;
-    }
+    muxrt::cuda::ShortBf16Plan<4> short_plan;
 #endif
     muxrt::cuda::Bf16Gemm gemm;
 #ifdef MUXRT_DENSE_NVFP4
@@ -334,8 +289,8 @@ class Plan {
 #endif
 public:
 #ifdef MUXRT_SHORT_BF16
-    void begin_short() { short_choices.begin(); }
-    void finish_short() { short_choices.finish(); }
+    void begin_short() { short_plan.begin(); }
+    void finish_short() { short_plan.finish(); }
 #endif
     template<class Layers>
     void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta) {
@@ -357,8 +312,7 @@ public:
             // of resident caches. Layout selection only changes weight reads.
             dual_decode=major==12 && minor==0;
 #ifdef MUXRT_SHORT_BF16
-            short_enabled=dual_decode;
-            projection_capacity=shape.window_workspace().projection*sizeof(float)/sizeof(B);
+            if (dual_decode) short_plan.prepare(shape.window_workspace().projection*sizeof(float)/sizeof(B));
 #endif
         }
 #ifdef MUXRT_DENSE_NVFP4
@@ -408,7 +362,7 @@ public:
         // A two-token prompt has a causal dependency. Only independent
         // decode rows can reuse the one-row weight traversal.
         const bool decode=wide_decode || n==(boundary ? 2 : 1);
-        auto project=[&]([[maybe_unused]] Site site,const auto& w,const unsigned* cache,const B* input,auto shape) {
+        auto project=[&](const auto& w,const unsigned* cache,const B* input,auto shape) {
             constexpr unsigned rows=decltype(shape)::rows, columns=decltype(shape)::columns;
             constexpr unsigned lanes=columns==inner ? 32 : 16;
             if (decode && cache) {
@@ -421,7 +375,7 @@ public:
             } else if (n==1 && columns!=inner)
                 muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
 #ifdef MUXRT_SHORT_BF16
-            else if (!short_product(site,w.bf16,input,out,rows,columns,n))
+            else if (!short_plan.try_product(gemm,w.bf16,input,out,rows,columns,n))
 #else
             else
 #endif
@@ -429,7 +383,7 @@ public:
         };
         if (first || initialize)
             grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);
-        project(Site::Qkv,b.q,b.pair_q,norm,ProjectionSize<Mha ? 3*qd : 4096,h>{});
+        project(b.q,b.pair_q,norm,ProjectionSize<Mha ? 3*qd : 4096,h>{});
         if constexpr (Mha) {
             append_mha64<<<dim3(n,32),32>>>(out,norm,positions,rotary,pages,keys,values);
             check(cudaGetLastError());
@@ -469,12 +423,12 @@ public:
             else pair(0,n,boundary);
         }
         auto finish=[&](const B* input,float* residual) {
-            project(Site::Output,b.o,b.pair_o,input,ProjectionSize<h,qd>{});
+            project(b.o,b.pair_o,input,ProjectionSize<h,qd>{});
             grouped_rms<true,false,false,h><<<n,h/8>>>(residual,b.post,norm,eps,out);
-            project(Site::GateUp,b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
+            project(b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
             packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
                                                           reinterpret_cast<uint4*>(norm));
-            project(Site::Down,b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
+            project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
             if (next) grouped_rms<true,false,false,h,true><<<n,h/8>>>(residual,next,norm,eps,out);
             else combine<Mha><<<n*h/256,256>>>(out,residual,n*h);
         };
@@ -599,7 +553,7 @@ public:
                 // The dedicated decode buffer fits the largest two-row probe.
                 auto reduced=reinterpret_cast<B*>(q);
                 gemm.product(weight.bf16,input,reduced,rows,columns,tail_rows);
-                compare_projection<<<tail_rows*rows/256,256>>>(out,reduced,changed);
+                muxrt::cuda::compare_projection<<<tail_rows*rows/256,256>>>(out,reduced,changed);
             }
         };
 
@@ -778,7 +732,7 @@ public:
                 reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
 #ifdef MUXRT_SHORT_BF16
-            if (!short_product(Site::Down,b.down.bf16,middle,out,h,inner,n))
+            if (!short_plan.try_product(gemm,b.down.bf16,middle,out,h,inner,n))
 #endif
                 project(b.down,middle,h,inner,probe,b.pair_down);
         }

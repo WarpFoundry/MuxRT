@@ -1,7 +1,8 @@
 // Check every active width against the full-reduction worker path.
 #include "bf16_fixture.cuh"
 #include <muxrt/bf16_gemm.cuh>
-#include <muxrt/bf16_short.cuh>
+#include <muxrt/bf16_short_plan.cuh>
+#include <cassert>
 #include <cstdio>
 
 template<unsigned m,unsigned k,bool Down> void verify() {
@@ -42,7 +43,48 @@ template<unsigned m,unsigned k,bool Down> void verify() {
     printf("%u x %u: 675 matrices matched bit for bit with intact guard rows\n",m,k);
 }
 
+// Two lengths and two reductions sharing the same output dimensions.
+// A probe must stay on the reference path until its turn completes.
+void verify_plan() {
+    constexpr unsigned m=1024,n=64,k=3072;
+    muxrt::cuda::Bf16Gemm gemm;
+    gemm.prepare(nullptr,true);
+    muxrt::cuda::ShortBf16Plan<2> plan;
+    auto w=alloc<B>(m*k),x=alloc<B>(n*k),out=alloc<B>(2*n*m+2);
+    init<<<m*k/256,256>>>(w,71);
+    init<<<n*k/256,256>>>(x,1023);
+    auto run=[&](unsigned columns,unsigned tokens) {
+        return plan.try_product(gemm,w,x,out,m,columns,tokens);
+    };
+    assert(!run(k,n));
+    plan.prepare(2*n*m+2);
+    plan.begin();
+    assert(!run(k,n+1)); // Insufficient comparison workspace.
+    assert(run(k,n));
+    assert(!run(k,n));
+    assert(run(2048,n));
+    assert(!run(1024,n)); // Both shape slots are in use.
+    check(cudaDeviceSynchronize());
+    plan.begin(); // Discard both probes without publishing either.
+    assert(run(k,n));
+    assert(!run(k,n));
+    assert(run(2048,n));
+    check(cudaDeviceSynchronize());
+    plan.finish();
+    plan.begin();
+    for (unsigned i=0;i<6;++i) {
+        assert(run(k,n));
+        assert(run(2048,n));
+    }
+    assert(run(k,n/2));
+    assert(!run(k,n/2));
+    check(cudaDeviceSynchronize());
+    plan.finish();
+    for(auto p:{w,x,out}) check(cudaFree(p));
+}
+
 int main() {
+    verify_plan();
     // QKV, output, gate/up and down projections for each row-cache plan.
     verify<4096,1024,false>();
     verify<1024,2048,false>();

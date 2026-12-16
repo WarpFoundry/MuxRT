@@ -1,4 +1,27 @@
 # 需求、实现与提交对照
+## Shape-based CUDA BF16 projection selection
+
+On one RTX 5060 Ti the optional CUTLASS build and the build without
+CUTLASS both compiled. The [CUDA test](../replays/benchmarks/native_stock/bf16_short.cu)
+checked shape isolation, discarded probes, bounded workspace and timing
+after a completed probe. All 6,075 synthetic products matched cuBLAS
+bitwise with intact guard rows. With CUTLASS, the new and f38ca25f workers
+matched 224 generated IDs per model on Qwen3-0.6B, SmolLM2-1.7B-Instruct
+and Qwen3-4B. Each used four eight-token generations per length at 31,
+32, 65, 128, 129, 256 and 257 input tokens. Qwen3-4B also passed
+[native_grouped](../tests/plugins/native_grouped.py), including resume.
+
+An exploratory old/new/new/old service run used four warmups at 96
+tokens followed by four passes over the same 48 lengths (Python
+`random.Random(110).sample(range(32,129),48)`, including 96), one
+output each. Mean first-pass client times in process order were
+5.121/4.738/4.818/4.970 ms on Qwen3-0.6B and
+11.511/11.438/11.235/11.389 ms on SmolLM2-1.7B. The timing search now
+starts on reuse. SmolLM2 second passes took 10.672/11.187/11.566/10.674
+ms. All generated IDs agreed within each model. These observations
+show a cost on reuse and do not establish a sustained speedup, task
+accuracy, or a comparison against another engine.
+
 ## BF16 post-attention policy and external reference checks
 
 On [896 additional questions](../replays/evidence/agent-mix/bf16-matrix/next-subjects/README.md),

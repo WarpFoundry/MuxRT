@@ -546,7 +546,12 @@ public:
                         saved->batch_key = key;
                         *row.pause = std::move(saved);
                     }
-                    if (s.full_window()) check(cudaStreamSynchronize(cudaStreamPerThread));
+                    if (s.full_window()) {
+                        check(cudaStreamSynchronize(cudaStreamPerThread));
+#ifdef MUXRT_SHORT_BF16
+                        full.finish_short();
+#endif
+                    }
                     return logits;
                 }
             }

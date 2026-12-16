@@ -14,25 +14,30 @@ accumulators. The default build requires
 no CUTLASS checkout. The extra code adds no shared library or device buffer.
 Reimport the model after replacing an installed worker.
 
-On SM 12.0 the full-reduction BF16 plan compares cuBLAS with one
-candidate per projection site for 32 through 256 combined input rows.
-The 1024- and 2048-channel plans test QKV, attention output, gate/up
-and down projections. The 2560-channel plan tests down only. Down
-projections with at most 128 rows use a 64 × 32 × 32 candidate. Other
-eligible projections use 64 × 64 × 32. The CUDA backend owns the tiles
-and timer. Each worker keeps its own decision per site and exact row
-count. Decode, compact tails, NVFP4 and longer prefills keep their
+On SM 12.0 the full-reduction BF16 plan delegates short projections
+to the CUDA backend's `ShortBf16Plan<4>`. The plugin still controls
+eligibility. The 1024- and 2048-channel plans offer QKV, attention
+output, gate/up and down projections. The 2560-channel plan offers
+down only. Decode, compact tails, NVFP4 and longer prefills keep their
 original paths.
 
-On first use at each site and length the worker runs both products on one layer,
-compares the BF16 bits in the existing gate/up workspace and keeps the
-cuBLAS result. A mismatch disables the tile at that site and length for
-the worker lifetime. Otherwise six subsequent layers alternate the two
-kernels. After the turn completes the lower median GPU time wins, with
-cuBLAS winning ties. An incomplete set is discarded. The first use
-costs an extra projection and a synchronized flag read per site. Repeated lengths
-can amortize this cost. One matching input cannot establish equality
-for every weight and activation.
+The worker owns one plan for a single device and cuBLAS policy. It
+tracks up to four distinct output and input channel pairs (M, K), with
+independent decisions for each token count N from 32 through 256.
+For K > 2M and N up to 128 the candidate tile is 64 × 32 × 32.
+Other eligible products use 64 × 64 × 32. This heuristic preserves the
+previous candidates for all nine supported matrices. The caller falls
+back to the original path if slots or comparison space run out.
+
+For a new shape the plan compares one layer's BF16 bits in the existing
+output arena. It queues a flag copy to pinned host memory on the same
+stream and retains cuBLAS output until the caller's completion barrier,
+including a cooperative pause. The four flags use 16 bytes of pinned
+host storage. There is no per-probe host wait. A mismatch disables the
+candidate for that shape. A match allows six alternating launches on
+a subsequent turn. The lower median GPU time wins, with cuBLAS winning
+ties. An unfinished timing sample is discarded. One matching input
+cannot establish equality for every weight and activation.
 
 This build was tested on one RTX 5060 Ti with CUDA 13.0 and CUTLASS 4.5.0.
 Use the [replay](../../replays/evidence/agent-mix/bf16-kernels/short/README.md)

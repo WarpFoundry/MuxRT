@@ -1,0 +1,89 @@
+#pragma once
+#include "bf16_gemm.cuh"
+#include "bf16_short.cuh"
+#include "kernel_pair_tuning.cuh"
+
+namespace muxrt::cuda {
+// One plan per worker, fixed cuBLAS math/workspace policy and device.
+// Caller owns the output arena and completes the per-thread stream before
+// finish(). Unseen shapes keep the reference output for the whole turn.
+template<unsigned Shapes>
+class ShortBf16Plan {
+    using B=__nv_bfloat16;
+    enum class Match : unsigned char { unknown, different, equal };
+    static constexpr unsigned limit=256;
+    struct Shape {
+        unsigned m=0,k=0,pending=0;
+        Match matches[limit+1]={};
+    } shapes[Shapes];
+    KernelPairTuning<limit+1,Shapes> choices;
+    unsigned* flags=nullptr;
+    size_t capacity=0;
+
+    static void check(cudaError_t status) {
+        if (status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+    }
+public:
+    ShortBf16Plan()=default;
+    ShortBf16Plan(const ShortBf16Plan&)=delete;
+    ShortBf16Plan& operator=(const ShortBf16Plan&)=delete;
+    ~ShortBf16Plan() { if (flags) cudaFreeHost(flags); }
+
+    void prepare(size_t output_elements) {
+        if (flags) throw std::logic_error("BF16 plan already prepared");
+        check(cudaMallocHost(&flags,Shapes*sizeof(unsigned)));
+        capacity=output_elements;
+    }
+
+    void begin() {
+        choices.begin();
+        for (auto& shape:shapes) shape.pending=0;
+    }
+
+    void finish() {
+        choices.finish();
+        for (unsigned i=0;i<Shapes;++i) {
+            auto& shape=shapes[i];
+            if (!shape.pending) continue;
+            shape.matches[shape.pending]=flags[i] ? Match::different : Match::equal;
+            shape.pending=0;
+        }
+    }
+
+    // False leaves the output untouched and requests the caller's fallback.
+    bool try_product(const Bf16Gemm& gemm,const B* w,const B* x,B* out,
+                     unsigned m,unsigned k,unsigned n) {
+        if (!flags || n<32 || n>limit || !m || !k || m%64 || k%32) return false;
+        const size_t count=size_t(n)*m;
+        if (count%256 || 2*count+2>capacity) return false;
+        unsigned i=0;
+        while (i<Shapes && shapes[i].m && (shapes[i].m!=m || shapes[i].k!=k)) ++i;
+        if (i==Shapes) return false;
+        auto& shape=shapes[i];
+        shape.m=m;
+        shape.k=k;
+        const auto match=shape.matches[n];
+        if (match==Match::different) return false;
+        auto tile=[&](B* dst) {
+            short_bf16_product(w,x,dst,m,n,k,k>2ull*m);
+        };
+        if (match==Match::unknown) {
+            if (shape.pending) return false;
+            gemm.product(w,x,out,m,k,n);
+            auto other=out+count;
+            auto changed=reinterpret_cast<unsigned*>(other+count);
+            tile(other);
+            check(cudaMemsetAsync(changed,0,sizeof(unsigned),cudaStreamPerThread));
+            compare_projection<<<count/256,256,0,cudaStreamPerThread>>>(out,other,changed);
+            check(cudaMemcpyAsync(flags+i,changed,sizeof(unsigned),cudaMemcpyDeviceToHost,cudaStreamPerThread));
+            shape.pending=n;
+            return true;
+        }
+        choices.run(i,n,[&](bool primary) {
+            if (primary) gemm.product(w,x,out,m,k,n);
+            else tile(out);
+        },cudaStreamPerThread);
+        return true;
+    }
+};
+} // namespace muxrt::cuda

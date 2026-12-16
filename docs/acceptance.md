@@ -1,10 +1,16 @@
 # 需求、实现与提交对照
 
+## 通用 BF16 分页 KV
+
+[分页注意力测试](../tests/fixtures/native_pages/attention.cu)在 RTX 5060 Ti 上通过 9 组形状。覆盖 64 和 128 维头、乱序物理页、交错请求、逐 token 追加、分组及非分组计算。逐元素检查实际 KV 写入，并将输出与预先舍入 KV 的 FP32 路径再舍入到 BF16 后的结果比较，全部一致。
+
+[路由服务测试](../extensions/dense-cuda/tests/routed.py)在带 cuBLAS 和不带 cuBLAS 的构建中分别验证 4 个三层随机检查点，覆盖 64 和 128 维头、混合层和全专家层。每种构建的 12 个请求共 72 个输出 token，与 Transformers 5.25.1 逐项一致。最长的 1018 个输入 token 分为 4 次预填充，另有双请求合批解码。两个头维度下，[部署计划中的 KV 字节数](../extensions/dense-cuda/README.md#paged-kv-precision)分别为 3 MiB 和 6 MiB，均为相同形状 FP32 缓存的一半。SmolLM2-135M-Instruct 和 Qwen3-0.6B 各通过两组 CPU 参考回归。尚未验证真实训练 MoE 的质量、服务吞吐及显存峰值。
+
 ## 路由专家接入生成服务
 
 [原生解码器服务测试](../extensions/dense-cuda/tests/routed.py)在 RTX 5060 Ti 上通过带 cuBLAS 的发布构建和不带 cuBLAS 的构建。两种构建分别导入两个三层随机 BF16 检查点。混合层使用独立专家权重和归一化 top-2，全专家层使用三维合并权重和未归一化 top-2。每个检查点输入 6、97、273 个 token，分别生成 6 个 token。每种构建的 36 个输出 ID 均与 Transformers 5.25.1 一致，执行轨迹覆盖双请求合批解码及分块预填充。超限 top-k、专家维度错误和非法层号均在导入时拒绝。SmolLM2-135M-Instruct 通过两组 CPU 参考回归，Omni 共享解码器编译通过。
 
-[当前接入范围](../extensions/dense-cuda/README.md#routed-bf16-feed-forward-layers)沿用 FP32 分页 KV。测试验证了从导入到生成的执行流程，未验证训练完成的 MoE 整模质量、同精度 BF16 KV 吞吐或峰值显存。
+首次接入使用 FP32 分页 KV。测试验证了从导入到生成的执行流程，未验证训练完成的 MoE 整模质量、同精度 BF16 KV 吞吐或峰值显存。
 
 ## BF16 专家分组计算
 

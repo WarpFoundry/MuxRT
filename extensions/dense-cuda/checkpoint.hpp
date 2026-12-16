@@ -129,7 +129,7 @@ struct Shape {
         if (!full_reduction || hidden!=2560) return nullptr;
         return striped_post ? "striped" : "grouped";
     }
-    bool mha_window=false;
+    bool mha_window=false, paged_bf16=false;
     bool row_cache() const { return hidden==1024 || mha_window; }
     enum class Tiles { none, qkv, striped, gate, all };
     Tiles tiles=Tiles::none;
@@ -179,7 +179,7 @@ struct Shape {
         return full_reduction && full_window() && !fp4;
     }
     // Only the optional full-window worker consumes original-order BF16
-    // projection weights. Other packages retain the packed FP32-KV plan.
+    // projection weights. The packed plan selects KV precision separately.
     bool full_window() const {
         if (experts) return false;
 #ifdef MUXRT_DENSE_CUBLAS
@@ -226,7 +226,9 @@ struct Shape {
                 sessions*size_t(std::max({inner,q_size(),hidden})),
                 sessions*size_t(kv_size()),n*inner};
     }
-    size_t cache_bytes() const { return cache_elements() * (full_window() ? 2 : 4); }
+    bool bf16_kv() const { return full_window() || paged_bf16; }
+    size_t cache_bytes() const { return cache_elements() * (bf16_kv() ? 2 : 4); }
+    size_t kv_bytes() const { return cache_bytes()*2*layers; }
     unsigned dense_width() const { return routed.size()==layers ? 0 : inner; }
     size_t scratch_elements() const {
         if (full_window()) return 0; // Packed inputs use the shared stage.
@@ -294,6 +296,12 @@ struct Shape {
             hidden==2048 && inner==8192 && heads==32 && kv==heads && dim==64 &&
             muxrt::cuda::Bf16Gemm::available() && muxrt::cuda::Bf16Gemm::supports_full_reduction();
 #endif
+        if (plugin.contains("kv_dtype")) {
+            const auto& dtype=plugin.at("kv_dtype");
+            require(dtype=="BF16" || (dtype=="FP32" && !full_window()),
+                    "invalid KV dtype for this execution plan");
+            paged_bf16=!full_window() && dtype=="BF16";
+        }
         if (plugin.contains("bf16_reduction")) {
             const auto& policy=plugin.at("bf16_reduction");
             require(policy=="auto" || policy=="full","expected bf16_reduction auto or full");
@@ -642,7 +650,7 @@ public:
         return it->second;
     }
     template<class Capacity> Json describe(Capacity capacity) const {
-        const auto kv = shape.cache_bytes() * 2 * shape.layers;
+        const auto kv = shape.kv_bytes();
         // Some tied checkpoints also serialize the output head. Decoder
         // aliases the embedding in that case and never allocates the copy.
         const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
@@ -654,6 +662,11 @@ public:
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
+        if (shape.paged_bf16) {
+            auto& options=description["target"]["worker_options"];
+            options["paged_kv_dtype"]="BF16";
+            options["paged_kv_bytes"]=kv;
+        }
         if (shape.projection_bytes) description["target"]["worker_options"]["bf16_projection_bytes"]=shape.projection_bytes;
         if (shape.compact_bytes) description["target"]["worker_options"]["bf16_vocab_bytes"]=shape.compact_bytes;
         if (auto norm=shape.post_norm()) description["target"]["worker_options"]["bf16_post_norm"]=norm;

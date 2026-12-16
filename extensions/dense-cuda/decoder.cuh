@@ -45,6 +45,18 @@ class Decoder : public llm::Generation {
     muxrt_cuda_device_v1 hardware{};
     bool correct_prefill;
     muxrt::cuda::AttentionPlan attention_plan;
+    template<class Cache>
+    void prepare_attention() {
+        check(s.dim==64 ? attention_plan.prepare<64,Cache>(s.heads,s.kv,s.page,&hardware)
+                        : attention_plan.prepare<128,Cache>(s.heads,s.kv,s.page,&hardware));
+    }
+    template<class Cache>
+    void paged(const Block& b,unsigned n) {
+        auto attend = s.dim==64 ? muxrt::cuda::planned_attention<64,Cache>
+                                : muxrt::cuda::planned_attention<128,Cache>;
+        check(attend(positions,pages,s.page,q,k,v,static_cast<Cache*>(b.keys),
+                     static_cast<Cache*>(b.values),attention,n,s.heads,s.kv,nullptr,attention_plan));
+    }
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
     uint64_t continuation_id = 0;
@@ -113,8 +125,10 @@ public:
         if (const char* page = std::getenv("MUXRT_WORKER_YIELD_PAGE"))
             yield_hint.open(page, std::ios::binary);
         check(muxrt::cuda::inspect_device(hardware));
-        if (!s.full_window()) check(s.dim==64 ? attention_plan.prepare<64>(s.heads,s.kv,s.page,&hardware)
-                        : attention_plan.prepare<128>(s.heads,s.kv,s.page,&hardware));
+        if (!s.full_window()) {
+            if (s.paged_bf16) prepare_attention<Weight>();
+            else prepare_attention<float>();
+        }
         Uploads uploads;
         auto load = [&](const std::string& name, bool reorder=true) -> Weight* {
             const auto& tensor = cp.get(name);
@@ -289,8 +303,9 @@ public:
         info["page_tokens"] = Shape::page;
         info["weights"] = s.fp4 ? "nvfp4-pack-quantized" : s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
+        info["kv_dtype"]=s.bf16_kv()?"BF16":"FP32";
+        info["kv_bytes"]=s.kv_bytes();
         if (s.full_window()) {
-            info["kv_dtype"]="BF16";
             info["mixed_chunk"]=s.mixed_chunk();
             info["projection_plan"]="full-window";
 #ifdef MUXRT_FLASHINFER_ACTIVATION
@@ -384,10 +399,8 @@ public:
         };
         project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
-        auto attend = s.dim == 64 ? muxrt::cuda::planned_attention<64> : muxrt::cuda::planned_attention<128>;
-        check(attend(positions, pages, s.page, q, k, v, static_cast<float*>(b.keys),
-                     static_cast<float*>(b.values), attention,
-                     n, s.heads, s.kv, nullptr, attention_plan));
+        if (s.paged_bf16) paged<Weight>(b,n);
+        else paged<float>(b,n);
         // KV is complete. In the final layer only the last hidden row
         // feeds a single sequence's readout. Keep one full tensor tile
         // so trimming cannot move a projection to scalar arithmetic.

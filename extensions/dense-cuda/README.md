@@ -10,7 +10,7 @@ download roots for `@default`. Local checkpoint discovery does not read it.
 The `qk-moe` descriptor matches Qwen3-MoE checkpoints with standard RoPE,
 normalized queries and keys, and BF16 weights. Import and run use the same
 worker as the dense descriptors. The host sees ordinary generation steps.
-The decoder uses FP32 paged KV, a 1024-token context, two sessions and
+The decoder uses BF16 paged KV, a 1024-token context, two sessions and
 256-token prefill chunks. It supports up to 256 experts with softmax top-k
 and optional renormalization. The checkpoint controls `decoder_sparse_step`
 and `mlp_only_layers`. No experts are offloaded. The full weight set and
@@ -31,6 +31,23 @@ with the installed descriptor and Transformers 5.25.1, PyTorch and
 safetensors. The test uses local random weights and a test tokenizer. It
 checks inspection failures, chunking, concurrent decode and generated token
 IDs against Transformers. Production execution requires no Python.
+
+## Paged KV precision
+
+Set `"kv_dtype": "BF16"` in the model plugin descriptor to use BF16
+key and value pages on the generic packed decoder. The installed
+`qk-moe` profile enables it. Existing packed descriptors default to FP32.
+Full-window plans always use BF16 and reject an explicit FP32 request.
+Reimport the checkpoint after changing the descriptor.
+
+The generic BF16 plan carries `paged_kv_dtype` and `paged_kv_bytes`
+through resolution. The worker checks both before loading weights. Its
+load report exposes `kv_dtype` and `kv_bytes` across all decoder plans.
+The byte count covers both K and V for all layers and reserved sessions.
+It excludes page tables, pool rounding, activations and weights.
+Grouped prefill and single-token decode round stored KV and the attention
+result to BF16 and accumulate in FP32. The occupancy probe uses the kernel
+compiled for the selected cache type.
 
 ## Single-copy BF16 projection storage
 

@@ -207,6 +207,9 @@ int main(int argc, char** argv) try {
         if (automatic_storage(plugin) && plan.value("profile","")=="single-copy")
             plugin["bf16_single_copy"]=true;
         Checkpoint cp(root,plugin);
+        require(options.value("paged_kv_dtype","FP32")==std::string(cp.shape.paged_bf16?"BF16":"FP32") &&
+                options.value("paged_kv_bytes",size_t(0))==(cp.shape.paged_bf16?cp.shape.kv_bytes():0),
+                "paged KV layout differs from package");
         require(cp.shape.full_reduction==options.contains("bf16_reduction") &&
                 (!cp.shape.full_reduction || options.at("bf16_reduction")=="full"),
                 "BF16 reduction policy differs from package");

@@ -9,5 +9,6 @@
     "<|im_end|>",
     "<|endoftext|>"
   ],
+  "kv_dtype": "BF16",
   "routed_softmax": true
 }

@@ -11,11 +11,11 @@ from tokenizers import Tokenizer, models
 from transformers import Qwen3MoeConfig, Qwen3MoeForCausalLM
 
 
-def fixture(root, mixed):
+def fixture(root, mixed, head_dim):
     torch.manual_seed(17)
     cfg = Qwen3MoeConfig(vocab_size=1024, hidden_size=256, intermediate_size=512,
                          num_hidden_layers=3, num_attention_heads=4, num_key_value_heads=2,
-                         head_dim=64, num_experts=4, num_experts_per_tok=2,
+                         head_dim=head_dim, num_experts=4, num_experts_per_tok=2,
                          norm_topk_prob=mixed, moe_intermediate_size=128,
                          mlp_only_layers=[1] if mixed else [], tie_word_embeddings=False,
                          attn_implementation="eager", experts_implementation="eager")
@@ -57,8 +57,8 @@ def reference(model, ids, count):
     return tokens
 
 
-def check(cli, root, mixed):
-    model = fixture(root, mixed)
+def check(cli, root, mixed, head_dim):
+    model = fixture(root, mixed, head_dim)
     target = root / "imported"
     config_path = root / "config.json"
     config = json.loads(config_path.read_text())
@@ -71,8 +71,15 @@ def check(cli, root, mixed):
     config_path.write_text(json.dumps(config))
     subprocess.run([cli, "import", root, target], check=True, stdout=subprocess.DEVNULL)
     name = json.loads((target / "package/muxrt_model.json").read_text())["model"]
+    plan = json.loads(subprocess.check_output([cli, "resolve", target / "deploy.json"]))["plans"][0]
+    options = plan["options"]
+    assert options["paged_kv_dtype"] == "BF16"
+    capacity = plan["max_sessions"] * plan["context"]
+    width = config["num_key_value_heads"] * config["head_dim"]
+    assert options["paged_kv_bytes"] == 2 * 2 * capacity * width * config["num_hidden_layers"]
     jobs = []
-    for i, length in enumerate([6, 97, 273]):
+    longest = 273 if head_dim == 64 else 1018
+    for i, length in enumerate([6, 97, longest]):
         ids = [3 + (j * 17 + i) % 1000 for j in range(length)]
         jobs.append(dict(id=str(i), model=name, task="generate", trace=True,
                          input=dict(input_ids=ids, max_new_tokens=6)))
@@ -80,7 +87,7 @@ def check(cli, root, mixed):
     output = subprocess.check_output([cli, "run", target / "deploy.json"], input=payload, text=True)
     rows = {r["id"]: r for r in map(json.loads, output.splitlines())}
     assert len(rows) == len(jobs)
-    assert sum(t["phase"] == "prefill" for t in rows["2"]["trace"]) == 2
+    assert sum(t["phase"] == "prefill" for t in rows["2"]["trace"]) == (longest + 255) // 256
     assert any(t["phase"] == "decode" and t["batch_width"] == 2
                for row in rows.values() for t in row["trace"])
     for job in jobs:
@@ -88,10 +95,11 @@ def check(cli, root, mixed):
         ids = job["input"]["input_ids"]
         expected = reference(model, ids, 6)
         assert actual == expected, (mixed, len(ids), actual, expected)
-        print(f"{mixed=} prompt={len(ids)} matched {len(actual)} tokens")
+        print(f"{mixed=} {head_dim=} prompt={len(ids)} matched {len(actual)} tokens")
 
 
 if __name__ == "__main__":
-    for mixed in (True, False):
-        with tempfile.TemporaryDirectory() as folder:
-            check(Path(sys.argv[1]), Path(folder), mixed)
+    for head_dim in (64, 128):
+        for mixed in (True, False):
+            with tempfile.TemporaryDirectory() as folder:
+                check(Path(sys.argv[1]), Path(folder), mixed, head_dim)

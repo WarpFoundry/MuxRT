@@ -4,9 +4,9 @@
 #include <muxrt/bf16_short.cuh>
 #include <cstdio>
 
-template<unsigned m,unsigned k> void verify() {
+template<unsigned m,unsigned k,bool Down> void verify() {
     using Gemm=muxrt::cuda::Bf16Gemm;
-    constexpr unsigned max_tokens=128;
+    constexpr unsigned max_tokens=256;
     auto workspace=alloc<char>(Gemm::workspace_bytes);
     auto w=alloc<B>(m*k),x=alloc<B>(max_tokens*k);
     auto ref=alloc<B>(max_tokens*m),out=alloc<B>((max_tokens+1)*m);
@@ -21,7 +21,7 @@ template<unsigned m,unsigned k> void verify() {
             for(unsigned n=32;n<=max_tokens;++n) {
                 gemm.product(w,x,ref,m,k,n);
                 check(cudaMemsetAsync(out,0xff,(n+1)*m*sizeof(B)));
-                muxrt::cuda::short_bf16_product(w,x,out,m,n,k);
+                muxrt::cuda::short_bf16_product(w,x,out,m,n,k,Down);
                 check(cudaMemsetAsync(errors,0,sizeof(unsigned)));
                 compare<<<m*n/256,256>>>(out,ref,errors);
                 unsigned diff;
@@ -39,11 +39,18 @@ template<unsigned m,unsigned k> void verify() {
     for(auto p:{w,x,ref,out}) check(cudaFree(p));
     check(cudaFree(errors));
     check(cudaFree(workspace));
-    printf("%u x %u: 291 matrices matched bit for bit with intact guard rows\n",m,k);
+    printf("%u x %u: 675 matrices matched bit for bit with intact guard rows\n",m,k);
 }
 
 int main() {
-    verify<1024,3072>();
-    verify<2048,8192>();
-    verify<2560,9728>();
+    // QKV, output, gate/up and down projections for each row-cache plan.
+    verify<4096,1024,false>();
+    verify<1024,2048,false>();
+    verify<6144,1024,false>();
+    verify<1024,3072,true>();
+    verify<6144,2048,false>();
+    verify<2048,2048,false>();
+    verify<16384,2048,false>();
+    verify<2048,8192,true>();
+    verify<2560,9728,true>();
 }

@@ -289,36 +289,41 @@ class Plan {
     const float2* rotary=nullptr;
     bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
-    bool short_down=false;
+    bool short_enabled=false;
     enum class Match : unsigned char { unknown, different, equal };
-    static constexpr unsigned min_short=32, max_short=128;
-    Match matches[max_short+1]={};
-    muxrt::cuda::KernelPairTuning<max_short+1,1> down_choices;
+    static constexpr unsigned min_short=32, max_short=256;
+    size_t projection_capacity=0;
+    Match matches[4][max_short+1]={};
+    muxrt::cuda::KernelPairTuning<max_short+1,4> short_choices;
 
-    // One Plan owns a fixed down-projection shape. Only the row count
-    // varies. This path cannot run inside a decode graph.
-    template<unsigned H,unsigned Inner>
-    bool short_product(const B* weight,const B* input,B* out,unsigned n) {
-        if (!short_down || n<min_short || n>max_short || matches[n]==Match::different)
-            return false;
-        if (matches[n]==Match::unknown) {
-            // Activation consumed the gate/up output. Reuse its 2*Inner
-            // columns for both products and a mismatch flag.
-            static_assert(2*Inner>=2*H+2 && H%256==0);
-            auto other=out+n*H;
-            auto changed=reinterpret_cast<unsigned*>(other+n*H);
-            gemm.product(weight,input,out,H,Inner,n);
-            muxrt::cuda::short_bf16_product(weight,input,other,H,n,Inner);
+    // Each projection site has fixed dimensions within this plan. Short
+    // prefills can reuse the space reserved for full-length gate/up output.
+    bool short_product(Site site,const B* weight,const B* input,B* out,
+                       unsigned rows,unsigned columns,unsigned n) {
+        if (!short_enabled || n<min_short || n>max_short) return false;
+        const auto index=static_cast<unsigned>(site);
+        auto& match=matches[index][n];
+        if (match==Match::different) return false;
+        auto tile=[&](B* dst) {
+            muxrt::cuda::short_bf16_product(weight,input,dst,rows,n,columns,site==Site::Down);
+        };
+        if (match==Match::unknown) {
+            const size_t count=size_t(n)*rows;
+            if (count%256 || 2*count+2>projection_capacity) return false;
+            auto other=out+count;
+            auto changed=reinterpret_cast<unsigned*>(other+count);
+            gemm.product(weight,input,out,rows,columns,n);
+            tile(other);
             check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
-            compare_projection<<<n*H/256,256>>>(out,other,changed);
+            compare_projection<<<count/256,256>>>(out,other,changed);
             unsigned mismatch;
             check(cudaMemcpy(&mismatch,changed,sizeof(mismatch),cudaMemcpyDeviceToHost));
-            matches[n]=mismatch ? Match::different : Match::equal;
+            match=mismatch ? Match::different : Match::equal;
             return true; // Keep the reference result for this layer.
         }
-        down_choices.run(0,n,[&](bool primary) {
-            if (primary) gemm.product(weight,input,out,H,Inner,n);
-            else muxrt::cuda::short_bf16_product(weight,input,out,H,n,Inner);
+        short_choices.run(index,n,[&](bool primary) {
+            if (primary) gemm.product(weight,input,out,rows,columns,n);
+            else tile(out);
         });
         return true;
     }
@@ -329,8 +334,8 @@ class Plan {
 #endif
 public:
 #ifdef MUXRT_SHORT_BF16
-    void begin_down() { down_choices.begin(); }
-    void finish_down() { down_choices.finish(); }
+    void begin_short() { short_choices.begin(); }
+    void finish_short() { short_choices.finish(); }
 #endif
     template<class Layers>
     void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta,bool cached_all) {
@@ -350,7 +355,8 @@ public:
             check(cudaGetDevice(&device));
             check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
             check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
-            short_down=major==12 && minor==0;
+            short_enabled=major==12 && minor==0;
+            projection_capacity=shape.window_workspace().projection*sizeof(float)/sizeof(B);
         }
 #endif
 #ifdef MUXRT_DENSE_NVFP4
@@ -400,7 +406,7 @@ public:
         // A two-token prompt has a causal dependency. Only independent
         // decode rows can reuse the one-row weight traversal.
         const bool decode=wide_decode || n==(boundary ? 2 : 1);
-        auto project=[&](const auto& w,const unsigned* cache,const B* input,auto shape) {
+        auto project=[&]([[maybe_unused]] Site site,const auto& w,const unsigned* cache,const B* input,auto shape) {
             constexpr unsigned rows=decltype(shape)::rows, columns=decltype(shape)::columns;
             constexpr unsigned lanes=columns==inner ? 32 : 16;
             if (decode && cache) {
@@ -412,11 +418,16 @@ public:
                 launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
             } else if (n==1 && columns!=inner)
                 muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
-            else gemm.product(w.bf16,input,out,rows,columns,n);
+#ifdef MUXRT_SHORT_BF16
+            else if (!short_product(site,w.bf16,input,out,rows,columns,n))
+#else
+            else
+#endif
+                gemm.product(w.bf16,input,out,rows,columns,n);
         };
         if (first || initialize)
             grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);
-        project(b.q,b.pair_q,norm,ProjectionSize<Mha ? 3*qd : 4096,h>{});
+        project(Site::Qkv,b.q,b.pair_q,norm,ProjectionSize<Mha ? 3*qd : 4096,h>{});
         if constexpr (Mha) {
             append_mha64<<<dim3(n,32),32>>>(out,norm,positions,rotary,pages,keys,values);
             check(cudaGetLastError());
@@ -456,15 +467,12 @@ public:
             else pair(0,n,boundary);
         }
         auto finish=[&](const B* input,float* residual) {
-            project(b.o,b.pair_o,input,ProjectionSize<h,qd>{});
+            project(Site::Output,b.o,b.pair_o,input,ProjectionSize<h,qd>{});
             grouped_rms<true,false,false,h><<<n,h/8>>>(residual,b.post,norm,eps,out);
-            project(b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
+            project(Site::GateUp,b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
             packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
                                                           reinterpret_cast<uint4*>(norm));
-#ifdef MUXRT_SHORT_BF16
-            if (!short_product<h,inner>(b.down.bf16,norm,out,n))
-#endif
-                project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
+            project(Site::Down,b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
             if (next) grouped_rms<true,false,false,h,true><<<n,h/8>>>(residual,next,norm,eps,out);
             else combine<Mha><<<n*h/256,256>>>(out,residual,n*h);
         };
@@ -768,7 +776,7 @@ public:
                 reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
 #ifdef MUXRT_SHORT_BF16
-            if (!short_product<h,inner>(b.down.bf16,middle,out,n))
+            if (!short_product(Site::Down,b.down.bf16,middle,out,h,inner,n))
 #endif
                 project(b.down,middle,h,inner,probe,b.pair_down);
         }

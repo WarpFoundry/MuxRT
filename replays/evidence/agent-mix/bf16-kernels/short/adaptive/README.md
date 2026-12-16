@@ -1,6 +1,6 @@
 # Adaptive short BF16 down projections
 
-The [optional build](../../../../../../extensions/dense-cuda/README.md#optional-bf16-down-projection)
+The [optional build](../../../../../../extensions/dense-cuda/README.md#optional-bf16-projection-tuning)
 from 1bae577d ran on one RTX 5060 Ti with CUDA 13 and CUTLASS 4.5.0.
 The full-reduction cuBLAS comparison covered 873 synthetic matrices,
 three seeds per length from 32 through 128, for 3072 → 1024,

@@ -5,30 +5,32 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
-## Optional BF16 down projection
+## Optional BF16 projection tuning
 
 Set `MUXRT_CUTLASS_ROOT` to a local CUTLASS source directory containing
 `include/cutlass/gemm/device/gemm.h` when building the dense worker with
-cuBLAS headers. This compiles an additional 64 × 32 × 32 Tensor Core tile
-with two warps per block and FP32 accumulators. The default build requires
+cuBLAS headers. This compiles two Tensor Core tiles with FP32
+accumulators. The default build requires
 no CUTLASS checkout. The extra code adds no shared library or device buffer.
 Reimport the model after replacing an installed worker.
 
-On SM 12.0, the full-reduction BF16 plan compares cuBLAS and the extra
-tile for down projections with 32 through 128 input rows. The CUDA
-backend owns the two kernels and event timer. The worker owns a
-decision for each exact row count at its fixed projection dimensions.
-It includes the total rows across prompts that share a projection.
-Decode, compact tails, NVFP4 and longer prefills keep their original
-paths.
+On SM 12.0 the full-reduction BF16 plan compares cuBLAS with one
+candidate per projection site for 32 through 256 combined input rows.
+The 1024- and 2048-channel plans test QKV, attention output, gate/up
+and down projections. The 2560-channel plan tests down only. Down
+projections with at most 128 rows use a 64 × 32 × 32 candidate. Other
+eligible projections use 64 × 64 × 32. The CUDA backend owns the tiles
+and timer. Each worker keeps its own decision per site and exact row
+count. Decode, compact tails, NVFP4 and longer prefills keep their
+original paths.
 
-On first use at each length the worker runs both products on one layer,
+On first use at each site and length the worker runs both products on one layer,
 compares the BF16 bits in the existing gate/up workspace and keeps the
-cuBLAS result. A mismatch disables the extra tile at that length for
+cuBLAS result. A mismatch disables the tile at that site and length for
 the worker lifetime. Otherwise six subsequent layers alternate the two
 kernels. After the turn completes the lower median GPU time wins, with
 cuBLAS winning ties. An incomplete set is discarded. The first use
-costs an extra projection and a synchronized flag read. Repeated lengths
+costs an extra projection and a synchronized flag read per site. Repeated lengths
 can amortize this cost. One matching input cannot establish equality
 for every weight and activation.
 

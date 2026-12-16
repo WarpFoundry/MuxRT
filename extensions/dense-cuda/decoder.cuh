@@ -478,7 +478,7 @@ public:
         const bool tune=s.w8 ? n>scalar_limit : correct_prefill && half_tile(n);
         if (tune) tuning.begin();
 #ifdef MUXRT_SHORT_BF16
-        if (s.full_window()) full.begin_down();
+        if (s.full_window()) full.begin_short();
 #endif
         check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
         check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
@@ -571,7 +571,7 @@ public:
                 }
                 check(cudaDeviceSynchronize());
 #ifdef MUXRT_SHORT_BF16
-                full.finish_down();
+                full.finish_short();
 #endif
                 return logits;
             }

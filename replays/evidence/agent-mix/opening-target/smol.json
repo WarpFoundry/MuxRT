@@ -1,0 +1,1368 @@
+{
+  "model": "SmolLM2-1.7B-Instruct",
+  "target": 13000,
+  "cap": 32,
+  "layout": null,
+  "report": {
+    "key": "b86c03a29bbbed807ff9df6ce4c858b75ea96ccad4dc233e5a1c3b4853472efb",
+    "samples": [
+      {
+        "batch_width": 4,
+        "batches": [
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_target_us": 13000,
+            "first_output_us": 9959,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 0,
+                "first_output_us": 9959,
+                "remaining_us": 26824
+              },
+              "limited": {
+                "first_output_overrun_us": 13155,
+                "first_output_us": 19597,
+                "remaining_us": 27129
+              },
+              "max_items": 8,
+              "task": "generate"
+            },
+            "remaining_us": 26824
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_target_us": 13000,
+            "first_output_us": 10939,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 0,
+                "first_output_us": 10939,
+                "remaining_us": 26633
+              },
+              "limited": {
+                "first_output_overrun_us": 15042,
+                "first_output_us": 20528,
+                "remaining_us": 27381
+              },
+              "max_items": 32,
+              "task": "generate"
+            },
+            "remaining_us": 26633
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_overrun_us": 18869,
+            "first_output_target_us": 13000,
+            "first_output_us": 22442,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 28420,
+                "first_output_us": 20115,
+                "remaining_us": 27031
+              },
+              "limited": {
+                "first_output_overrun_us": 18869,
+                "first_output_us": 22442,
+                "remaining_us": 27256
+              },
+              "max_items": 64,
+              "task": "generate"
+            },
+            "remaining_us": 27256
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_overrun_us": 40492,
+            "first_output_target_us": 13000,
+            "first_output_us": 30668,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 66553,
+                "first_output_us": 29649,
+                "remaining_us": 28134
+              },
+              "limited": {
+                "first_output_overrun_us": 40492,
+                "first_output_us": 30668,
+                "remaining_us": 27757
+              },
+              "max_items": 96,
+              "task": "generate"
+            },
+            "remaining_us": 27757
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_overrun_us": 69893,
+            "first_output_target_us": 13000,
+            "first_output_us": 40661,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 102100,
+                "first_output_us": 38533,
+                "remaining_us": 27852
+              },
+              "limited": {
+                "first_output_overrun_us": 69893,
+                "first_output_us": 40661,
+                "remaining_us": 27943
+              },
+              "max_items": 128,
+              "task": "generate"
+            },
+            "remaining_us": 27943
+          }
+        ],
+        "first_output_us": 114669,
+        "layout": null,
+        "remaining_us": 136413,
+        "total_us": 251082
+      },
+      {
+        "batch_width": 4,
+        "batches": [
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_target_us": 13000,
+            "first_output_us": 10486,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 0,
+                "first_output_us": 10486,
+                "remaining_us": 22826
+              },
+              "limited": {
+                "first_output_overrun_us": 13335,
+                "first_output_us": 19684,
+                "remaining_us": 22937
+              },
+              "max_items": 8,
+              "task": "generate"
+            },
+            "remaining_us": 22826
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_target_us": 13000,
+            "first_output_us": 11344,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 0,
+                "first_output_us": 11344,
+                "remaining_us": 23306
+              },
+              "limited": {
+                "first_output_overrun_us": 14081,
+                "first_output_us": 20050,
+                "remaining_us": 23017
+              },
+              "max_items": 32,
+              "task": "generate"
+            },
+            "remaining_us": 23306
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_overrun_us": 19571,
+            "first_output_target_us": 13000,
+            "first_output_us": 22795,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 28301,
+                "first_output_us": 20083,
+                "remaining_us": 23180
+              },
+              "limited": {
+                "first_output_overrun_us": 19571,
+                "first_output_us": 22795,
+                "remaining_us": 23227
+              },
+              "max_items": 64,
+              "task": "generate"
+            },
+            "remaining_us": 23227
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_overrun_us": 41271,
+            "first_output_target_us": 13000,
+            "first_output_us": 31098,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 65674,
+                "first_output_us": 29423,
+                "remaining_us": 23347
+              },
+              "limited": {
+                "first_output_overrun_us": 41271,
+                "first_output_us": 31098,
+                "remaining_us": 23462
+              },
+              "max_items": 96,
+              "task": "generate"
+            },
+            "remaining_us": 23462
+          },
+          {
+            "batch_width": 4,
+            "count": 1,
+            "first_output_overrun_us": 69514,
+            "first_output_target_us": 13000,
+            "first_output_us": 40503,
+            "opening_trial": {
+              "expanded": {
+                "first_output_overrun_us": 102470,
+                "first_output_us": 38623,
+                "remaining_us": 23314
+              },
+              "limited": {
+                "first_output_overrun_us": 69514,
+                "first_output_us": 40503,
+                "remaining_us": 23351
+              },
+              "max_items": 128,
+              "task": "generate"
+            },
+            "remaining_us": 23351
+          }
+        ],
+        "first_output_us": 116226,
+        "layout": "row-cache-24",
+        "remaining_us": 116172,
+        "total_us": 232398
+      }
+    ]
+  },
+  "outputs": "b33caa356b23b55a7e480889cc3d4882e463bef46ef855c5e8e935e1c1531f40",
+  "trials": [
+    {
+      "tuned": false,
+      "rows": [
+        {
+          "length": 8,
+          "waits": [
+            10474,
+            10476,
+            10478,
+            10480
+          ],
+          "elapsed": 37785,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11549,
+            11553,
+            11555,
+            11557
+          ],
+          "elapsed": 38744,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            20867,
+            20868,
+            20871,
+            20873
+          ],
+          "elapsed": 48168,
+          "overrun": 31479
+        },
+        {
+          "length": 96,
+          "waits": [
+            29184,
+            29186,
+            29189,
+            29193
+          ],
+          "elapsed": 56855,
+          "overrun": 64752
+        },
+        {
+          "length": 128,
+          "waits": [
+            39001,
+            39006,
+            39011,
+            39015
+          ],
+          "elapsed": 67213,
+          "overrun": 104033
+        },
+        {
+          "length": 8,
+          "waits": [
+            10519,
+            10524,
+            10528,
+            10531
+          ],
+          "elapsed": 37776,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11654,
+            11657,
+            11659,
+            11663
+          ],
+          "elapsed": 39176,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            20404,
+            20411,
+            20413,
+            20416
+          ],
+          "elapsed": 48104,
+          "overrun": 29644
+        },
+        {
+          "length": 96,
+          "waits": [
+            29376,
+            29380,
+            29384,
+            29387
+          ],
+          "elapsed": 57199,
+          "overrun": 65527
+        },
+        {
+          "length": 128,
+          "waits": [
+            39096,
+            39100,
+            39103,
+            39107
+          ],
+          "elapsed": 67110,
+          "overrun": 104406
+        },
+        {
+          "length": 8,
+          "waits": [
+            10501,
+            10505,
+            10510,
+            10514
+          ],
+          "elapsed": 37711,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11990,
+            12003,
+            12006,
+            12010
+          ],
+          "elapsed": 39437,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            21086,
+            21087,
+            21088,
+            21089
+          ],
+          "elapsed": 48702,
+          "overrun": 32350
+        },
+        {
+          "length": 96,
+          "waits": [
+            29508,
+            29512,
+            29515,
+            29518
+          ],
+          "elapsed": 57388,
+          "overrun": 66053
+        },
+        {
+          "length": 128,
+          "waits": [
+            38765,
+            38771,
+            38774,
+            38780
+          ],
+          "elapsed": 66789,
+          "overrun": 103090
+        },
+        {
+          "length": 8,
+          "waits": [
+            10567,
+            10571,
+            10573,
+            10578
+          ],
+          "elapsed": 37830,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11157,
+            11157,
+            11159,
+            11161
+          ],
+          "elapsed": 37698,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            20637,
+            20639,
+            20641,
+            20647
+          ],
+          "elapsed": 48080,
+          "overrun": 30564
+        },
+        {
+          "length": 96,
+          "waits": [
+            29787,
+            29791,
+            29794,
+            29797
+          ],
+          "elapsed": 57602,
+          "overrun": 67169
+        },
+        {
+          "length": 128,
+          "waits": [
+            39047,
+            39049,
+            39051,
+            39054
+          ],
+          "elapsed": 67023,
+          "overrun": 104201
+        },
+        {
+          "length": 8,
+          "waits": [
+            10768,
+            10769,
+            10770,
+            10771
+          ],
+          "elapsed": 38013,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            12154,
+            12154,
+            12156,
+            12160
+          ],
+          "elapsed": 39287,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            20149,
+            20152,
+            20157,
+            20160
+          ],
+          "elapsed": 47514,
+          "overrun": 28618
+        },
+        {
+          "length": 96,
+          "waits": [
+            28970,
+            28973,
+            28978,
+            28982
+          ],
+          "elapsed": 56605,
+          "overrun": 63903
+        },
+        {
+          "length": 128,
+          "waits": [
+            39392,
+            39398,
+            39403,
+            39407
+          ],
+          "elapsed": 67435,
+          "overrun": 105600
+        }
+      ]
+    },
+    {
+      "tuned": true,
+      "rows": [
+        {
+          "length": 8,
+          "waits": [
+            9758,
+            9759,
+            9760,
+            9761
+          ],
+          "elapsed": 36858,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            12408,
+            12413,
+            12417,
+            12420
+          ],
+          "elapsed": 39696,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11618,
+            11619,
+            23110,
+            23117
+          ],
+          "elapsed": 50794,
+          "overrun": 20227
+        },
+        {
+          "length": 96,
+          "waits": [
+            15503,
+            15508,
+            30913,
+            30918
+          ],
+          "elapsed": 58489,
+          "overrun": 40842
+        },
+        {
+          "length": 128,
+          "waits": [
+            20195,
+            20199,
+            40175,
+            40180
+          ],
+          "elapsed": 68149,
+          "overrun": 68749
+        },
+        {
+          "length": 8,
+          "waits": [
+            9733,
+            9736,
+            9740,
+            9743
+          ],
+          "elapsed": 36853,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11408,
+            11413,
+            11417,
+            11421
+          ],
+          "elapsed": 38858,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11111,
+            11114,
+            22057,
+            22062
+          ],
+          "elapsed": 49586,
+          "overrun": 18119
+        },
+        {
+          "length": 96,
+          "waits": [
+            15840,
+            15846,
+            31113,
+            31119
+          ],
+          "elapsed": 58580,
+          "overrun": 41918
+        },
+        {
+          "length": 128,
+          "waits": [
+            20207,
+            20211,
+            40823,
+            40829
+          ],
+          "elapsed": 68702,
+          "overrun": 70070
+        },
+        {
+          "length": 8,
+          "waits": [
+            10068,
+            10073,
+            10077,
+            10080
+          ],
+          "elapsed": 36929,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11481,
+            11485,
+            11488,
+            11491
+          ],
+          "elapsed": 38871,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11753,
+            11757,
+            23407,
+            23412
+          ],
+          "elapsed": 51311,
+          "overrun": 20819
+        },
+        {
+          "length": 96,
+          "waits": [
+            15919,
+            15923,
+            31412,
+            31419
+          ],
+          "elapsed": 59248,
+          "overrun": 42673
+        },
+        {
+          "length": 128,
+          "waits": [
+            20493,
+            20499,
+            40846,
+            40853
+          ],
+          "elapsed": 68746,
+          "overrun": 70691
+        },
+        {
+          "length": 8,
+          "waits": [
+            10311,
+            10316,
+            10320,
+            10323
+          ],
+          "elapsed": 37635,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            12411,
+            12416,
+            12418,
+            12423
+          ],
+          "elapsed": 39960,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11670,
+            11673,
+            23191,
+            23197
+          ],
+          "elapsed": 51039,
+          "overrun": 20388
+        },
+        {
+          "length": 96,
+          "waits": [
+            15820,
+            15820,
+            31703,
+            31709
+          ],
+          "elapsed": 59488,
+          "overrun": 43052
+        },
+        {
+          "length": 128,
+          "waits": [
+            20517,
+            20521,
+            40824,
+            40829
+          ],
+          "elapsed": 68848,
+          "overrun": 70691
+        },
+        {
+          "length": 8,
+          "waits": [
+            10123,
+            10125,
+            10129,
+            10130
+          ],
+          "elapsed": 37432,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            12239,
+            12239,
+            12241,
+            12242
+          ],
+          "elapsed": 39703,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11497,
+            11501,
+            23165,
+            23173
+          ],
+          "elapsed": 50849,
+          "overrun": 20338
+        },
+        {
+          "length": 96,
+          "waits": [
+            15874,
+            15879,
+            31598,
+            31602
+          ],
+          "elapsed": 59176,
+          "overrun": 42953
+        },
+        {
+          "length": 128,
+          "waits": [
+            20291,
+            20295,
+            40742,
+            40748
+          ],
+          "elapsed": 68760,
+          "overrun": 70076
+        }
+      ]
+    },
+    {
+      "tuned": true,
+      "rows": [
+        {
+          "length": 8,
+          "waits": [
+            10303,
+            10304,
+            10304,
+            10306
+          ],
+          "elapsed": 37851,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11937,
+            11937,
+            11940,
+            11940
+          ],
+          "elapsed": 39494,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11518,
+            11523,
+            22663,
+            22670
+          ],
+          "elapsed": 50452,
+          "overrun": 19333
+        },
+        {
+          "length": 96,
+          "waits": [
+            15549,
+            15554,
+            30532,
+            30539
+          ],
+          "elapsed": 58102,
+          "overrun": 40174
+        },
+        {
+          "length": 128,
+          "waits": [
+            20688,
+            20692,
+            40844,
+            40852
+          ],
+          "elapsed": 69154,
+          "overrun": 71076
+        },
+        {
+          "length": 8,
+          "waits": [
+            9729,
+            9722,
+            9720,
+            9718
+          ],
+          "elapsed": 36542,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            10959,
+            10960,
+            10960,
+            10962
+          ],
+          "elapsed": 38049,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11182,
+            11183,
+            22090,
+            22090
+          ],
+          "elapsed": 48966,
+          "overrun": 18180
+        },
+        {
+          "length": 96,
+          "waits": [
+            14932,
+            14932,
+            29898,
+            29899
+          ],
+          "elapsed": 56503,
+          "overrun": 37661
+        },
+        {
+          "length": 128,
+          "waits": [
+            20366,
+            20367,
+            40646,
+            40651
+          ],
+          "elapsed": 67908,
+          "overrun": 70030
+        },
+        {
+          "length": 8,
+          "waits": [
+            10341,
+            10342,
+            10344,
+            10345
+          ],
+          "elapsed": 37329,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            12115,
+            12119,
+            12121,
+            12124
+          ],
+          "elapsed": 39154,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11154,
+            11157,
+            22811,
+            22817
+          ],
+          "elapsed": 50005,
+          "overrun": 19628
+        },
+        {
+          "length": 96,
+          "waits": [
+            15346,
+            15346,
+            30863,
+            30866
+          ],
+          "elapsed": 57567,
+          "overrun": 40421
+        },
+        {
+          "length": 128,
+          "waits": [
+            20075,
+            20075,
+            40031,
+            40033
+          ],
+          "elapsed": 67299,
+          "overrun": 68214
+        },
+        {
+          "length": 8,
+          "waits": [
+            9674,
+            9674,
+            9676,
+            9676
+          ],
+          "elapsed": 35887,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11859,
+            11859,
+            11859,
+            11861
+          ],
+          "elapsed": 38583,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            10927,
+            10927,
+            21926,
+            21929
+          ],
+          "elapsed": 48739,
+          "overrun": 17855
+        },
+        {
+          "length": 96,
+          "waits": [
+            15251,
+            15252,
+            30398,
+            30400
+          ],
+          "elapsed": 57450,
+          "overrun": 39301
+        },
+        {
+          "length": 128,
+          "waits": [
+            19896,
+            19897,
+            40035,
+            40037
+          ],
+          "elapsed": 67061,
+          "overrun": 67865
+        },
+        {
+          "length": 8,
+          "waits": [
+            9319,
+            9319,
+            9319,
+            9321
+          ],
+          "elapsed": 35480,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            10882,
+            10883,
+            10884,
+            10885
+          ],
+          "elapsed": 37551,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            11881,
+            11881,
+            23208,
+            23214
+          ],
+          "elapsed": 50965,
+          "overrun": 20422
+        },
+        {
+          "length": 96,
+          "waits": [
+            16044,
+            16053,
+            31450,
+            31456
+          ],
+          "elapsed": 59207,
+          "overrun": 43003
+        },
+        {
+          "length": 128,
+          "waits": [
+            20552,
+            20557,
+            40813,
+            40817
+          ],
+          "elapsed": 68900,
+          "overrun": 70739
+        }
+      ]
+    },
+    {
+      "tuned": false,
+      "rows": [
+        {
+          "length": 8,
+          "waits": [
+            9532,
+            9535,
+            9539,
+            9543
+          ],
+          "elapsed": 36436,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11614,
+            11619,
+            11623,
+            11627
+          ],
+          "elapsed": 39187,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            20822,
+            20825,
+            20829,
+            20832
+          ],
+          "elapsed": 48388,
+          "overrun": 31308
+        },
+        {
+          "length": 96,
+          "waits": [
+            29430,
+            29434,
+            29437,
+            29440
+          ],
+          "elapsed": 57111,
+          "overrun": 65741
+        },
+        {
+          "length": 128,
+          "waits": [
+            39040,
+            39044,
+            39048,
+            39051
+          ],
+          "elapsed": 67291,
+          "overrun": 104183
+        },
+        {
+          "length": 8,
+          "waits": [
+            10578,
+            10582,
+            10586,
+            10590
+          ],
+          "elapsed": 37755,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11713,
+            11718,
+            11721,
+            11725
+          ],
+          "elapsed": 38911,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            21031,
+            21035,
+            21039,
+            21042
+          ],
+          "elapsed": 48701,
+          "overrun": 32147
+        },
+        {
+          "length": 96,
+          "waits": [
+            29922,
+            29927,
+            29931,
+            29934
+          ],
+          "elapsed": 57554,
+          "overrun": 67714
+        },
+        {
+          "length": 128,
+          "waits": [
+            39138,
+            39142,
+            39145,
+            39148
+          ],
+          "elapsed": 66869,
+          "overrun": 104573
+        },
+        {
+          "length": 8,
+          "waits": [
+            10173,
+            10178,
+            10182,
+            10186
+          ],
+          "elapsed": 37491,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11751,
+            11755,
+            11759,
+            11762
+          ],
+          "elapsed": 39131,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            20951,
+            20955,
+            20959,
+            20963
+          ],
+          "elapsed": 48272,
+          "overrun": 31828
+        },
+        {
+          "length": 96,
+          "waits": [
+            30291,
+            30295,
+            30300,
+            30303
+          ],
+          "elapsed": 57472,
+          "overrun": 69189
+        },
+        {
+          "length": 128,
+          "waits": [
+            38546,
+            38549,
+            38551,
+            38554
+          ],
+          "elapsed": 66467,
+          "overrun": 102200
+        },
+        {
+          "length": 8,
+          "waits": [
+            9562,
+            9565,
+            9571,
+            9575
+          ],
+          "elapsed": 36721,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11922,
+            11923,
+            11925,
+            11929
+          ],
+          "elapsed": 38640,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            19943,
+            19943,
+            19944,
+            19946
+          ],
+          "elapsed": 47413,
+          "overrun": 27776
+        },
+        {
+          "length": 96,
+          "waits": [
+            29440,
+            29439,
+            29441,
+            29443
+          ],
+          "elapsed": 56680,
+          "overrun": 65763
+        },
+        {
+          "length": 128,
+          "waits": [
+            39228,
+            39232,
+            39235,
+            39240
+          ],
+          "elapsed": 66642,
+          "overrun": 104935
+        },
+        {
+          "length": 8,
+          "waits": [
+            10526,
+            10527,
+            10529,
+            10530
+          ],
+          "elapsed": 37203,
+          "overrun": 0
+        },
+        {
+          "length": 32,
+          "waits": [
+            11001,
+            11005,
+            11008,
+            11011
+          ],
+          "elapsed": 37789,
+          "overrun": 0
+        },
+        {
+          "length": 64,
+          "waits": [
+            20209,
+            20209,
+            20210,
+            20211
+          ],
+          "elapsed": 47062,
+          "overrun": 28839
+        },
+        {
+          "length": 96,
+          "waits": [
+            29518,
+            29525,
+            29529,
+            29533
+          ],
+          "elapsed": 56469,
+          "overrun": 66105
+        },
+        {
+          "length": 128,
+          "waits": [
+            38661,
+            38659,
+            38660,
+            38661
+          ],
+          "elapsed": 66545,
+          "overrun": 102641
+        }
+      ]
+    }
+  ]
+}

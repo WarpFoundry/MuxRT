@@ -26,7 +26,11 @@ lower total cost, then the first combination encountered.
 If any affordable tier lacks measurements, the host offers each plan
 one upgrade per round. Fully measured rounds maximize savings from
 current layouts, while incomplete rounds follow declaration order.
-The host uses the weighted sum of median completion times for each
+The host minimizes weighted target overruns, then weighted median
+completion times. First-output targets also allow the host to narrow
+or disable a declared `open_batch_expand` range for the chosen layout.
+The package retains control of the maximum range and step width.
+See the
 [calibrated workload](first-chat.md#optional-layout-calibration).
 Each declared batch count applies over the same time window across
 models. A single batch without an explicit count contributes once.

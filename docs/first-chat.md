@@ -284,7 +284,24 @@ its `count` and `jobs`. This example targets 120 ms from service acceptance
 of the earliest request to completion of the last request in that batch.
 For each measured batch the planner computes
 `count * max(0, median_completion_us - completion_target_us)`.
-Batches without a target contribute zero overrun. With complete calibration
+An optional positive integer `"first_output_target_us": 6000` adds
+`count * sum(max(0, request_wait_us - 6000))` from the same median
+completion pass. Each request waits from its own acceptance until the
+first token-producing step or completion. Missing targets contribute
+zero overrun.
+
+For tasks with a first-output target on a batch eligible for wider
+opening, tune repeats the workload in a second service per layout
+with expansion disabled for those tasks. It compares both measurements
+in `opening_trial` for each eligible batch of the task, including batches
+without targets. Eligible batches contain one task, fit the declared
+input range and exceed the initial width within the step limit. The
+host tries each observed maximum input length as a cutoff, including
+the option to disable expansion. Ties favor wider ranges. The chosen
+rule applies to all traffic for that task. Mixed batches may behave
+differently. Check completion time as tighter limits can increase it.
+
+With complete calibration
 the planner minimizes summed overrun first and weighted completion time
 second. Once every target is met, faster overall completion wins.
 With no targets the original weighted completion objective applies.

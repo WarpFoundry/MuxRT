@@ -1,6 +1,7 @@
 //! Explicit CLI calibration. Only the original worker executes requests.
 //! Each layout runs in a separate process under normal launch admission.
 use super::{
+    opening::{self, Trial},
     timings::{BatchTiming, Report, Sample},
     OFFERS, SELECTED,
 };
@@ -26,6 +27,7 @@ struct Job {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Batch {
+    first_output_target_us: Option<std::num::NonZeroU64>,
     completion_target_us: Option<std::num::NonZeroU64>,
     count: std::num::NonZeroU64,
     jobs: Vec<Job>,
@@ -44,6 +46,7 @@ impl Workload {
             Self::Single(jobs) => (
                 vec![Batch {
                     completion_target_us: None,
+                    first_output_target_us: None,
                     count: std::num::NonZeroU64::MIN,
                     jobs,
                 }],
@@ -68,7 +71,8 @@ impl Workload {
 
 // Measure the batch through its last first output and last completion.
 // Non-streaming tasks use completion as the first output.
-fn durations(rows: &[Value]) -> Result<(u64, u64)> {
+fn durations(rows: &[Value], target: Option<std::num::NonZeroU64>) -> Result<(u64, u64, u64)> {
+    let mut overrun = 0u64;
     let mut start = u64::MAX;
     let mut ready = 0;
     let mut end = 0;
@@ -92,12 +96,17 @@ fn durations(rows: &[Value]) -> Result<(u64, u64)> {
             accepted <= output && output <= finish,
             "invalid execution clock"
         );
+        if let Some(target) = target {
+            overrun = overrun
+                .checked_add((output - accepted).saturating_sub(target.get()))
+                .context("first output overrun overflow")?;
+        }
         start = start.min(accepted);
         ready = ready.max(output);
         end = end.max(finish);
     }
     ensure!(end > start, "empty measurement");
-    Ok((end - start, ready - start))
+    Ok((end - start, ready - start, overrun))
 }
 
 fn measure_batch(
@@ -156,13 +165,16 @@ fn measure_batch(
             *reference = Some(outputs);
         }
         if pass != 0 {
-            times.push(durations(&rows)?);
+            times.push(durations(&rows, work.first_output_target_us)?);
         }
     }
     times.sort_unstable();
-    let (total_us, first_output_us) = times[times.len() / 2];
+    let (total_us, first_output_us, first_output_overrun_us) = times[times.len() / 2];
     Ok(BatchTiming {
         count: work.count.get(),
+        first_output_target_us: work.first_output_target_us,
+        first_output_overrun_us,
+        opening_trial: None,
         completion_target_us: work.completion_target_us,
         batch_width: jobs.len(),
         first_output_us,
@@ -211,6 +223,67 @@ fn measure(
         .context("invalid or overflowing workload timing")
 }
 
+// One plan can restrict a task's declared expansion range, but cannot
+// change ticket order, add an opening capability or change resume width.
+fn opening_batch<'a>(batch: &'a Batch, plan: &contracts::Plan) -> Option<(&'a str, usize)> {
+    let task = batch.jobs.first()?.task.as_str();
+    let rule = plan.open_batch_expand.get(task)?;
+    if batch.jobs.len() <= plan.initial_batch_limit(task)
+        || batch.jobs.len() > plan.step_batch_limit(task)
+    {
+        return None;
+    }
+    let mut size = 0;
+    for job in &batch.jobs {
+        if job.task != task {
+            return None;
+        }
+        size = size.max(rule.matching_len(&job.input)?);
+    }
+    Some((task, size))
+}
+
+fn compare_openings(
+    mut wide: Sample,
+    narrow: Sample,
+    groups: &[Option<(&str, usize)>],
+) -> Result<Sample> {
+    for ((b, other), group) in wide.batches.iter_mut().zip(narrow.batches).zip(groups) {
+        if let Some((task, items)) = group {
+            b.opening_trial = Some(Trial {
+                task: task.to_string(),
+                max_items: *items,
+                expanded: b.measurement(),
+                limited: other.measurement(),
+            });
+        }
+    }
+    let limits = opening::limits(&wide.batches).context("opening timing overflow")?;
+    for b in &mut wide.batches {
+        if let Some(trial) = &b.opening_trial {
+            let m = opening::selected(trial, &limits);
+            b.first_output_us = m.first_output_us;
+            b.remaining_us = m.remaining_us;
+            b.first_output_overrun_us = m.first_output_overrun_us;
+        }
+    }
+    Sample::aggregate(wide.layout, wide.batches).context("opening workload overflow")
+}
+
+// A retired service may still hold a grant. Do not hold the launch
+// lock across the wait.
+fn wait_capacity(cat: &Catalog, pool: &str, required: u64) -> Result<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while super::limits(cat)?.get(pool).copied().unwrap_or(0) < required {
+        ensure!(
+            std::time::Instant::now() < deadline,
+            "device capacity unavailable for next layout"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     let workload: Workload = serde_json::from_reader(File::open(workload)?)?;
     let path = path.canonicalize()?;
@@ -231,6 +304,20 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         choices.first().is_some_and(|c| c.extra_mib <= spare),
         "no eligible upgrade fits"
     );
+    let mut groups: Vec<_> = batches.iter().map(|b| opening_batch(b, plan)).collect();
+    let targeted: std::collections::BTreeSet<_> = batches
+        .iter()
+        .zip(&groups)
+        .filter_map(|(b, g)| {
+            b.first_output_target_us
+                .and_then(|_| g.map(|(task, _)| task))
+        })
+        .collect();
+    for group in &mut groups {
+        if group.is_some_and(|(task, _)| !targeted.contains(task)) {
+            *group = None;
+        }
+    }
     let mut references = vec![None; batches.len()];
     let mut samples = Vec::new();
     for layout in std::iter::once(None).chain(
@@ -249,20 +336,19 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
             p.options[SELECTED] = json!(layout.id);
             *p.resident_mib.get_mut(pool).context("missing pool")? += layout.extra_mib;
         }
-        // The service may exit before its worker releases the device grant.
-        // Recheck capacity without holding a launch lock across the wait.
+        let required = p.fixed_peak()[pool];
         if !samples.is_empty() {
-            let required = p.fixed_peak()[pool];
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            while super::limits(&cat)?.get(pool).copied().unwrap_or(0) < required {
-                ensure!(
-                    std::time::Instant::now() < deadline,
-                    "device capacity unavailable for next layout"
-                );
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
+            wait_capacity(&cat, pool, required)?;
         }
         let mut sample = measure(&variant, root, &batches, &mut references)?;
+        if groups.iter().any(Option::is_some) {
+            for (task, _) in groups.iter().flatten() {
+                variant.plans[0].open_batch_expand.remove(*task);
+            }
+            wait_capacity(&cat, pool, required)?;
+            let narrow = measure(&variant, root, &batches, &mut references)?;
+            sample = compare_openings(sample, narrow, &groups)?;
+        }
         if legacy {
             sample.batches.clear();
         }
@@ -292,6 +378,7 @@ mod tests {
         assert!(parse(json!({"batches":[]})).is_err());
         for invalid in [
             json!({"count":1,"completion_target_us":0,"jobs":[job]}),
+            json!({"count":1,"first_output_target_us":0,"jobs":[job]}),
             json!({"count":0,"jobs":[job]}),
             json!({"count":1,"jobs":[]}),
             json!({"count":1,"jobs":[job, job]}),
@@ -347,10 +434,13 @@ mod tests {
         let second = json!({"request_accepted_us":12,"trace":[
             {"tokens":1,"finish_us":30},{"tokens":1,"finish_us":65}
         ]});
-        assert_eq!(durations(&[second, first]).unwrap(), (70, 20));
+        assert_eq!(
+            durations(&[second, first], std::num::NonZeroU64::new(12)).unwrap(),
+            (70, 20, 6)
+        );
         let single = json!({"request_accepted_us":10,"trace":[{"finish_us":40}]});
-        assert_eq!(durations(&[single]).unwrap(), (30, 30));
-        assert!(durations(&[]).is_err());
-        assert!(durations(&[json!({"request_accepted_us":10,"trace":[]})]).is_err());
+        assert_eq!(durations(&[single], None).unwrap(), (30, 30, 0));
+        assert!(durations(&[], None).is_err());
+        assert!(durations(&[json!({"request_accepted_us":10,"trace":[]})], None).is_err());
     }
 }

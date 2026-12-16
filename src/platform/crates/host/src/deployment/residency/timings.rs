@@ -1,5 +1,6 @@
 //! Timings rank eligible upgrades and filter redundant ones. They cannot supply
 //! a worker, a budget, an additional layout or a capability.
+use super::opening::{self, Measurement, Trial};
 use anyhow::Result;
 use contracts::Catalog;
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,12 @@ use std::{
 pub(super) struct BatchTiming {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_target_us: Option<std::num::NonZeroU64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_output_target_us: Option<std::num::NonZeroU64>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub first_output_overrun_us: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening_trial: Option<Trial>,
     pub count: u64,
     pub batch_width: usize,
     pub first_output_us: u64,
@@ -30,24 +37,69 @@ pub(super) struct Sample {
     pub batches: Vec<BatchTiming>,
 }
 
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+impl BatchTiming {
+    pub fn measurement(&self) -> Measurement {
+        Measurement {
+            first_output_us: self.first_output_us,
+            remaining_us: self.remaining_us,
+            first_output_overrun_us: self.first_output_overrun_us,
+        }
+    }
+
+    pub fn weighted(&self, m: Measurement) -> Option<(u64, u64)> {
+        let total = m.first_output_us.checked_add(m.remaining_us)?;
+        let max_overrun = self.first_output_target_us.map_or(0, |t| {
+            m.first_output_us
+                .saturating_sub(t.get())
+                .saturating_mul(self.batch_width as u64)
+        });
+        if total == 0 || m.first_output_overrun_us > max_overrun {
+            return None;
+        }
+        let completion = self
+            .completion_target_us
+            .map_or(0, |t| total.saturating_sub(t.get()));
+        let overrun = completion.checked_add(m.first_output_overrun_us)?;
+        Some((
+            overrun.checked_mul(self.count)?,
+            total.checked_mul(self.count)?,
+        ))
+    }
+}
+
 impl Sample {
-    // Targets apply to each measured batch before weighting by frequency.
-    // Validated weighted totals bound all nonnegative terms below.
-    pub fn cost(&self) -> (u64, u64) {
-        let overrun = self
-            .batches
+    fn overrun(batches: &[BatchTiming]) -> Option<u64> {
+        batches
             .iter()
-            .filter_map(|b| {
-                let target = b.completion_target_us?.get();
-                Some((b.first_output_us + b.remaining_us).saturating_sub(target) * b.count)
+            .try_fold(0u64, |s, b| s.checked_add(b.weighted(b.measurement())?.0))
+    }
+
+    pub fn cost(&self) -> (u64, u64) {
+        (
+            Self::overrun(&self.batches).expect("validated workload cost"),
+            self.total_us,
+        )
+    }
+
+    fn valid_openings(&self, plan: &contracts::Plan) -> bool {
+        let Some(limits) = opening::limits(&self.batches) else {
+            return false;
+        };
+        self.batches.iter().all(|b| {
+            b.opening_trial.as_ref().is_none_or(|t| {
+                t.fits(plan, b.batch_width) && *opening::selected(t, &limits) == b.measurement()
             })
-            .sum();
-        (overrun, self.total_us)
+        })
     }
 
     // The count represents expected batches in a common time window,
     // not repetitions to execute during calibration.
     fn totals(batches: &[BatchTiming]) -> Option<(usize, u64, u64)> {
+        Self::overrun(batches)?;
         let mut first = 0u64;
         let mut remaining = 0u64;
         let mut width = 0;
@@ -72,6 +124,9 @@ impl Sample {
                 a.batch_width == b.batch_width
                     && a.count == b.count
                     && a.completion_target_us == b.completion_target_us
+                    && a.first_output_target_us == b.first_output_target_us
+                    && a.opening_trial.as_ref().map(|t| (&t.task, t.max_items))
+                        == b.opening_trial.as_ref().map(|t| (&t.task, t.max_items))
             })
             && (self.batches.is_empty()
                 || Self::totals(&self.batches)
@@ -150,6 +205,7 @@ impl Report {
                     && s.batch_width <= cat.plans[index].max_sessions.map_or(1, |n| n.get())
                     && s.batch_width == base.batch_width
                     && s.matches_workload(base)
+                    && s.valid_openings(&cat.plans[index])
                     && s.total_us > 0
                     && s.first_output_us.checked_add(s.remaining_us) == Some(s.total_us)
             })

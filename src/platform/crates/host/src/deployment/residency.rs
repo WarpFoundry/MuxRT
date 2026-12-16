@@ -7,6 +7,7 @@ use serde_json::json;
 use std::path::Path;
 #[cfg(feature = "scheduler")]
 mod calibration;
+mod opening;
 mod timings;
 #[cfg(feature = "scheduler")]
 pub(crate) use calibration::tune;
@@ -103,6 +104,15 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
                 *plan.resident_mib.entry(pool.clone()).or_default() += candidate.current;
             }
             if let Some(sample) = candidate.report.as_ref().and_then(|r| r.selected(id)) {
+                for (task, max) in opening::limits(&sample.batches).unwrap_or_default() {
+                    if let Some(max) = max {
+                        if let Some(rule) = plan.open_batch_expand.get_mut(&task) {
+                            rule.max_items = rule.max_items.min(max);
+                        }
+                    } else {
+                        plan.open_batch_expand.remove(&task);
+                    }
+                }
                 plan.options["muxrt_resolution"]["layout_timing"] = json!(sample);
             }
         }
@@ -336,6 +346,73 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn only_the_chosen_layout_can_restrict_openings() {
+        use timings::{Report, Sample};
+        let mut cat = catalog();
+        let plan = &mut cat.plans[0];
+        plan.max_sessions = std::num::NonZeroUsize::new(4);
+        plan.open_batch.insert("test".into());
+        plan.step_batch.insert("test".into(), 4);
+        plan.open_batch_limit.insert("test".into(), 2);
+        plan.open_batch_expand.insert(
+            "test".into(),
+            contracts::OpeningRange {
+                pointer: "/ids".into(),
+                min_items: 1,
+                max_items: 8,
+            },
+        );
+        let sample = |id: Option<&str>, expanded, limited| {
+            let timing = |overrun| json!({"first_output_us":20,"remaining_us":10,"first_output_overrun_us":overrun});
+            let batch=serde_json::from_value(json!({
+                "count":2,"batch_width":4,"first_output_target_us":10,
+                "first_output_us":20,"remaining_us":10,"first_output_overrun_us":std::cmp::min(expanded,limited),
+                "opening_trial":{"task":"test","max_items":6,"expanded":timing(expanded),"limited":timing(limited)}
+            })).unwrap();
+            Sample::aggregate(id.map(str::to_owned), vec![batch]).unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path();
+        let report = Report::save(
+            &cat,
+            cache,
+            vec![sample(None, 5, 7), sample(Some("small"), 8, 2)],
+        )
+        .unwrap();
+        let resolve = |budget| {
+            let mut resolved = cat.clone();
+            select_with_cache(
+                &mut resolved,
+                Memory::from([("pool".into(), budget)]),
+                Some(cache),
+            )
+            .unwrap();
+            resolved.plans.remove(0)
+        };
+        let full = resolve(130);
+        assert_eq!(full.options[SELECTED], "small");
+        assert!(full.open_batch_expand.is_empty());
+        assert_eq!(full.step_batch_limit("test"), 4);
+        assert_eq!(resolve(110).open_batch_expand["test"].max_items, 8);
+        let path = cache.join("layout-timings").join(&report.key);
+        for (pointer, value) in [
+            ("/opening_trial/task", json!("other")),
+            ("/opening_trial/max_items", json!(10)),
+            ("/opening_trial/limited/first_output_overrun_us", json!(9)),
+            ("/first_output_target_us", json!(11)),
+        ] {
+            let mut modified = json!(report);
+            *modified["samples"][1]["batches"][0]
+                .pointer_mut(pointer)
+                .unwrap() = value;
+            std::fs::write(&path, modified.to_string()).unwrap();
+            assert!(timings::read(&cat, 0, cache).is_none());
+            assert_eq!(resolve(130).open_batch_expand["test"].max_items, 8);
+        }
+    }
+
     #[test]
     fn preserve_lazy_peaks_and_share_upgrades() {
         let mut cat = catalog();
@@ -361,6 +438,9 @@ mod tests {
                 layout.map(str::to_owned),
                 vec![
                     BatchTiming {
+                        first_output_target_us: None,
+                        first_output_overrun_us: 0,
+                        opening_trial: None,
                         completion_target_us: None,
                         count,
                         batch_width: 1,
@@ -368,6 +448,9 @@ mod tests {
                         remaining_us: 0,
                     },
                     BatchTiming {
+                        first_output_target_us: None,
+                        first_output_overrun_us: 0,
+                        opening_trial: None,
                         completion_target_us: None,
                         count: 1,
                         batch_width: 2,
@@ -422,6 +505,9 @@ mod tests {
                 layout.map(str::to_owned),
                 vec![
                     BatchTiming {
+                        first_output_target_us: None,
+                        first_output_overrun_us: 0,
+                        opening_trial: None,
                         count: 3,
                         batch_width: 2,
                         first_output_us: 4,
@@ -429,6 +515,9 @@ mod tests {
                         completion_target_us: std::num::NonZeroU64::new(10),
                     },
                     BatchTiming {
+                        first_output_target_us: None,
+                        first_output_overrun_us: 0,
+                        opening_trial: None,
                         count: 1,
                         batch_width: 1,
                         first_output_us: background,

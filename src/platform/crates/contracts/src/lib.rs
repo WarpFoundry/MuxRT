@@ -155,10 +155,14 @@ pub struct OpeningRange {
 
 impl OpeningRange {
     pub fn matches(&self, input: &Value) -> bool {
-        input
-            .pointer(&self.pointer)
-            .and_then(Value::as_array)
-            .is_some_and(|items| (self.min_items..=self.max_items).contains(&items.len()))
+        self.matching_len(input).is_some()
+    }
+
+    pub fn matching_len(&self, input: &Value) -> Option<usize> {
+        let size = input.pointer(&self.pointer)?.as_array()?.len();
+        (self.min_items..=self.max_items)
+            .contains(&size)
+            .then_some(size)
     }
 }
 

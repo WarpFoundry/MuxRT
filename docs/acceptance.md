@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Optional first-output targets
+
+The [four-request CUDA replay](../replays/evidence/agent-mix/opening-target/README.md)
+reduced cumulative excess wait by 21–22% on Qwen3-0.6B and 34–36%
+on SmolLM2-1.7B-Instruct. Completion took 1–4% longer. Both comparisons
+use MuxRT controls. External prefill, decode and quality gates remain
+separate.
+
 ## Qwen3-0.6B BF16 normalization and residual arithmetic
 
 The [five-panel comparison](../replays/evidence/agent-mix/bf16-matrix/residual/README.md)

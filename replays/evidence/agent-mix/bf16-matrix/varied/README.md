@@ -36,3 +36,26 @@ for tag in bf16-vllm bf16-muxrt bf16-reverse-muxrt bf16-reverse-vllm; do
 done
 python "$T/check_client_burst.py" "$OUT" "$MODEL" bf16 --stream --vary-width --seed 93624173
 ```
+
+## Qwen3-4B on one RTX 5060 Ti
+
+| Order | Engine | Input tok/s through last first token | Subsequent tok/s | Mean / p95 TTFT ms | Correct |
+|---|---|---:|---:|---:|---:|
+| 1 | vLLM | 5738.81 | 126.29 | 167.12 / 451.56 | 60/64 |
+| 1 | MuxRT | 6040.14 | 156.34 | 143.16 / 435.04 | 60/64 |
+| 2 | MuxRT | 6026.20 | 153.08 | 143.39 / 434.91 | 60/64 |
+| 2 | vLLM | 5725.66 | 126.29 | 161.98 / 454.73 | 60/64 |
+
+Both orders retained the same correct answers. Input throughput rose
+5.25% overall. For the four triples alone it changed by -0.44% and
++0.09%. Subsequent throughput rose 23.79% and 21.21% overall.
+vLLM delivered 12 and 11 decode tokens inside the first window,
+MuxRT zero. The windows cannot isolate GPU prefill time.
+
+MuxRT selected projection-cache-36, which adds 5252 MiB over its own
+base layout. Equal peak memory was not established. This comparison
+does not isolate any single kernel or settle the [separate accuracy
+regression](../unseen-subjects/README.md).
+
+Replay the archived runs with OUT set to this directory's Qwen3-4B
+subdirectory and run only the final check command above.

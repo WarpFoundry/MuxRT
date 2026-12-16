@@ -64,6 +64,17 @@ def check(lib, matrices, x, ids, weights, limit):
             first = y.clone()
             graph.replay()
             torch.testing.assert_close(y, first, atol=0, rtol=0)
+        if len(x) <= 8:
+            # Pad past the interleaved dispatch range to exercise the original
+            # direct projection and separate weighted reduction on identical rows.
+            padded = Shape(9, ids.shape[1], e, h, m, limit)
+            size9 = lib.workspace(padded)
+            pad = (0, 0, 0, 9 - len(x))
+            other = torch.empty((9, h), dtype=x.dtype)
+            buffers = (F.pad(ids, pad, value=-1), F.pad(weights, pad), F.pad(x, pad),
+                       *matrices, other, torch.empty(size9, dtype=torch.uint8))
+            assert lib.run(padded, *(v.data_ptr() for v in buffers), size9, stream) == 0
+            torch.testing.assert_close(y, other[:len(x)], atol=0, rtol=0)
         expected = reference(x, ids, weights, matrices, limit)
         delta = (y.float() - expected.float()).norm()
         relative = delta / expected.float().norm().clamp_min(1e-12)
@@ -213,6 +224,12 @@ def main():
             for normalize in (True, False):
                 check_router(lib, matrices, rand(9, 40), rand(count, 40) * 0.125,
                              torch.randn(count) if mode else None, k, mode, normalize, 1.5)
+
+        # Shared, distinct and invalid experts, with graph replay changing IDs.
+        for n, k in [(1, 1), (4, 1), (4, 4), (8, 8), (8, 9)]:
+            ids = (torch.arange(n * k).reshape(n, k) // 2) % 11
+            check(lib, [rand(11, 264, 520), rand(11, 264, 520), rand(11, 520, 264)],
+                  rand(n, 520), ids, torch.rand(n, k), 0.5)
 
         # Boundary, sparse, partial-tile and full-capacity batches.
         for n, e, k in [(15, 4, 2), (16, 8, 2), (31, 16, 2), (33, 16, 3),

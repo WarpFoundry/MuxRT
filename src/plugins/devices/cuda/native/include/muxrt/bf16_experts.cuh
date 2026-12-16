@@ -26,17 +26,21 @@ __device__ inline float dot(const B* x,const B* w,unsigned n) {
     return sum;
 }
 
-template<bool Activate>
+template<bool Activate,bool Interleaved=false>
 __global__ void project(ExpertShape s,const int* ids,const B* input,
-                        const B* matrix,const B* up,B* output) {
+                        const B* matrix,const B* up,B* output,const float* weights=nullptr) {
     const unsigned n=Activate?s.hidden:s.intermediate;
     const unsigned m=Activate?s.intermediate:s.hidden;
-    const size_t row=size_t(blockIdx.x)*8+threadIdx.x/32;
-    const size_t route=row/m;
+    // Adjacent blocks visit the same output columns across routes so that
+    // repeated experts can reuse weight lines before the next tile displaces them.
+    const size_t linear=size_t(blockIdx.x)*8+threadIdx.x/32;
+    const size_t route=Interleaved ? blockIdx.x : linear/m;
+    const unsigned column=Interleaved ? blockIdx.y*8+threadIdx.x/32 : linear%m;
+    const size_t row=Interleaved ? route*m+column : linear;
     const unsigned expert=ids[route];
     float value=0;
     if (expert<s.experts) {
-        const size_t offset=(size_t(expert)*m+row%m)*n;
+        const size_t offset=(size_t(expert)*m+column)*n;
         const B* x=input+(Activate?route/s.slots:route)*n;
         value=dot(x,matrix+offset,n);
         if constexpr (Activate) {
@@ -44,7 +48,13 @@ __global__ void project(ExpertShape s,const int* ids,const B* input,
             value=activate(value,other,s.limit);
         }
     }
-    if (!(threadIdx.x%32)) output[row]=B(value);
+    if (!(threadIdx.x%32)) {
+        if constexpr (Interleaved && !Activate) {
+            // Preserve the BF16 rounding boundary before the weighted sum.
+            if (weights) value=fmaf(weights[route],float(B(value)),0.f);
+        }
+        output[row]=B(value);
+    }
 }
 
 static __global__ void combine(ExpertShape s,const B* values,const float* weights,B* output) {
@@ -87,6 +97,14 @@ inline cudaError_t bf16_experts(ExpertShape s,const int* ids,const float* weight
         if (rc!=cudaSuccess) return rc;
         expert_detail::grouped_project<false><<<dim3(s.hidden/64,capacity),128,0,stream>>>(
             s,used,tiles,mid,down,nullptr,values);
+    } else if (routes<=64 && s.tokens<=8 && s.intermediate/8<=65535 && s.hidden/8<=65535) {
+        expert_detail::project<true,true><<<dim3(unsigned(routes),s.intermediate/8),256,0,stream>>>(
+            s,ids,input,gate,up,mid);
+        rc=cudaGetLastError();
+        if (rc!=cudaSuccess) return rc;
+        expert_detail::project<false,true><<<dim3(unsigned(routes),s.hidden/8),256,0,stream>>>(
+            s,ids,mid,down,nullptr,s.slots==1?output:values,s.slots==1?weights:nullptr);
+        if (s.slots==1) return cudaGetLastError();
     } else {
         expert_detail::project<true><<<unsigned(routes*s.intermediate/8),256,0,stream>>>(
             s,ids,input,gate,up,mid);

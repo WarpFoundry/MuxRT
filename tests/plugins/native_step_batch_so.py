@@ -85,20 +85,25 @@ def verify(exe, root, model):
         expected([i], 1) for i in (9, 8, 7)]
 
 
-def main():
+def build_package(root):
     compiler = nvcc()
     cuda = Path(compiler[0]).parent.parent
     lib = cuda / ("lib64" if (cuda / "lib64").exists() else "lib")
+    exe, so, model = root / "worker", root / "fixture.so", root / "model.bin"
+    build_worker(exe, cuda, os.environ.get("MUXRT_JSON_INCLUDE", "/usr/include"))
+    subprocess.run([*compiler, "-shared", "-Xcompiler=-fPIC", "--cudart", "none",
+                    "-L", lib, "-Xlinker", "-l:libcudart.so.13",
+                    "-I", ROOT / "src/platform/native/include",
+                    ROOT / "tests/fixtures/step_program/batch.cu", "-o", so], check=True)
+    model.write_bytes(b"fixture")
+    write_program(root / "program", so, model, 8)
+    return exe, model
+
+
+def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        exe, so, model = root / "worker", root / "fixture.so", root / "model.bin"
-        build_worker(exe, cuda, os.environ.get("MUXRT_JSON_INCLUDE", "/usr/include"))
-        subprocess.run([*compiler, "-shared", "-Xcompiler=-fPIC", "--cudart", "none",
-                        "-L", lib, "-Xlinker", "-l:libcudart.so.13",
-                        "-I", ROOT / "src/platform/native/include",
-                        ROOT / "tests/fixtures/step_program/batch.cu", "-o", so], check=True)
-        model.write_bytes(b"fixture")
-        write_program(root / "program", so, model, 8)
+        exe, model = build_package(root)
         verify(exe, root, model)
     print("native CUDA step batch: shared slots, mixed phases, sampling and retirement passed")
 

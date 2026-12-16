@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 共享服务调度 CUDA 步进制品
+
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_service`。[共享服务回归](../tests/plugins/native_step_service.py)将 worker、动态库、程序清单和权重作为原生包安装。12 个客户端同时向同一实例的 3 个槽位提交不同长度的请求，交替使用贪心和带种子的采样。逐条比对独立参考结果和调度轨迹，核对步数、批宽、实例装载回执及请求资源归还。连续四次运行均观察到预填充和解码合批，最大批宽均为 3。该测试使用小型 CUDA 程序，不代表实际模型的吞吐增益。
+
 ## CUDA 步进制品多序列合批
 
 在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_batch_so` 和 `python -m tests.plugins.native_step_so`，需 CUDA 13 和包含 nlohmann/json.hpp 的目录。[三槽位测试](../tests/plugins/native_step_batch_so.py)通过原生 worker 协议提交请求，一次 CUDA 启动处理所选行。检查混合预填充与解码、重排行、独立采样、logits 输出、重复请求拒绝、超额准入、取消、局部与整批错误，以及未参与请求的继续执行和槽位复用。旧制品仍为单槽位。见[接口说明](model-packages.md#multi-sequence-step-shared-objects)。本项验证 worker 合批能力，未测量共享调度器的端到端吞吐。

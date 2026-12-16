@@ -182,10 +182,21 @@ uses the device SM count and L2 capacity, then checks the exact output
 against full cuBLAS. After validation this candidate can execute from
 a smaller scratch grant even if the other candidates no longer fit.
 
+For an aligned smaller panel divisible by 256 channels the backend can
+also split it into two equal buffers. A second stream restores the next
+half while CUTLASS consumes the current one. A captured CUDA graph
+orders all loads, reads and reuse on the two streams. Each projection
+site retains only its last graph. Changing dimensions, input, output
+or scratch address replaces it. Layers with different packed weights
+can reuse the graph because a small kernel publishes the current source
+address in the loan before every launch. The two buffers and this
+pointer must fit within the original base panel budget. A grant that
+only fits the smaller panel can still use the serial candidate.
+
 After a match, the worker times three real layer launches per variant,
 including restoration and multiplication. The lowest median wins.
 The base build uses up to six launches and the CUTLASS build
-uses up to fifteen. Timings share eight-width buckets and follow the ordinary
+uses up to eighteen. Timings share eight-width buckets and follow the ordinary
 refresh policy. This comparison takes precedence over
 short CUTLASS tuning for eligible projections.
 

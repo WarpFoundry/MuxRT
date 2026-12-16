@@ -103,7 +103,7 @@ __device__ inline void load_tile(const unsigned* packed,unsigned tiles,unsigned 
 }
 
 template<unsigned Lanes,bool Stream=false>
-__global__ void materialize(const unsigned* packed,B* dst,unsigned tiles,unsigned k,unsigned first=0) {
+__device__ inline void restore_tile(const unsigned* packed,B* dst,unsigned tiles,unsigned k,unsigned first) {
     const unsigned tid=blockIdx.x*blockDim.x+threadIdx.x;
     const unsigned tile=tid/32,steps=k/(Lanes*8);
     if (tile+first>=tiles) return;
@@ -116,6 +116,11 @@ __global__ void materialize(const unsigned* packed,B* dst,unsigned tiles,unsigne
         out[2*j*Lanes]=__ushort_as_bfloat16(a[j]);
         out[(2*j+1)*Lanes]=__ushort_as_bfloat16(a[j]>>16);
     }
+}
+
+template<unsigned Lanes,bool Stream=false>
+__global__ void materialize(const unsigned* packed,B* dst,unsigned tiles,unsigned k,unsigned first=0) {
+    restore_tile<Lanes,Stream>(packed,dst,tiles,k,first);
 }
 
 template<unsigned K,unsigned Rows,unsigned Lanes=16,unsigned Inputs=1,bool Adaptive=false,bool Standalone=false>

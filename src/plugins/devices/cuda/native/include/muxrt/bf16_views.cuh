@@ -86,7 +86,7 @@ class Bf16Views {
         };
         for (bool resident:{false,true}) {
             pass(resident,1);
-            pass(resident,15);
+            pass(resident,18);
         }
         std::array<double,3> savings{};
         for (unsigned j=0;j<savings.size();++j) {
@@ -136,7 +136,7 @@ public:
         if (!root.empty() && !provenance.empty()) {
             const auto math=gemm.timing_identity();
             if (!math.empty()) {
-                auto key="muxrt-views-v3/"+math+"/"+std::to_string(n)+"/"+
+                auto key="muxrt-views-v4/"+math+"/"+std::to_string(n)+"/"+
                     std::to_string(grant)+"/"+std::to_string(outputs);
                 for (const auto& g:groups)
                     key+="/"+std::to_string(g.site.m)+"x"+std::to_string(g.site.k)+"x"+

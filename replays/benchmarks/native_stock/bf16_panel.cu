@@ -57,6 +57,37 @@ void verify() {
         check(cudaMemcpy(&guard,scratch+elements,4,cudaMemcpyDeviceToHost));
         assert(guard==~0u);
     }
+#ifdef MUXRT_SHORT_BF16
+    // Exercise graph replay independently of which candidate wins.
+    // Keep addresses stable, change packed sources, then move the
+    // scratch and output. Every loan has an immediate guard word.
+    {
+        muxrt::cuda::bf16_panel_detail::Pipeline pipeline;
+        auto second=alloc<unsigned>(tiles*129);
+        init<<<tiles,256>>>(scratch,1023);
+        check(cudaMemsetAsync(used,0,4));
+        rows::encode_standalone<lanes><<<tiles/4,128>>>(scratch,second,tiles,k,used,tiles);
+        for (unsigned n:{263u,320u}) {
+            init<<<n*k/256,256>>>(x,n);
+            constexpr unsigned width=384;
+            const size_t space=size_t(2)*width*k+sizeof(void*)/sizeof(B);
+            for (unsigned j=0;j<8;++j) {
+                auto input=j%2 ? second : packed;
+                auto dst=out+(j/4)*n*m;
+                auto tmp=scratch+(j/4)*256;
+                rows::materialize<lanes><<<tiles/4,128>>>(input,scratch,tiles,k);
+                gemm.product(scratch,x,ref,m,k,n);
+                check(cudaMemsetAsync(tmp,0xff,(space+2)*sizeof(B)));
+                pipeline.run<lanes>(input,tmp,x,dst,m,k,n,width);
+                compare<<<n*m/256,256>>>(dst,ref,errors);
+                unsigned guard;
+                check(cudaMemcpy(&guard,tmp+space,4,cudaMemcpyDeviceToHost));
+                assert(guard==~0u);
+            }
+        }
+        check(cudaFree(second));
+    }
+#endif
     // A failed scratch check must not consume the plan's only shape slot.
     assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m*2,k,128,size_t(m)*k*sizeof(B)));
     check(cudaMemsetAsync(scratch+m*k,0xff,4));

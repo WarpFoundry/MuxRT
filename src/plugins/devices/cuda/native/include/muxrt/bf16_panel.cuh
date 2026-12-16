@@ -3,7 +3,7 @@
 #include "cuda_device_profile.h"
 #include "bf16_rows.cuh"
 #ifdef MUXRT_SHORT_BF16
-#include "bf16_short.cuh"
+#include "bf16_panel_pipeline.cuh"
 #include <numeric>
 #endif
 #include "kernel_pair_tuning.cuh"
@@ -34,9 +34,10 @@ template<unsigned Shapes>
 class Bf16PanelPlan {
     using B=__nv_bfloat16;
     static constexpr unsigned short_limit=512,limit=4096;
-    enum Variant : unsigned { panel_blas, full_blas, panel_tile, panel_square, panel_wave };
+    enum Variant : unsigned { panel_blas, full_blas, panel_tile, panel_square, panel_wave, pipeline };
 #ifdef MUXRT_SHORT_BF16
-    static constexpr unsigned variants=5;
+    bf16_panel_detail::Pipeline overlap[Shapes];
+    static constexpr unsigned variants=6;
 #else
     static constexpr unsigned variants=2;
 #endif
@@ -98,7 +99,7 @@ public:
         if (key.empty()) return {};
         owner=&gemm;
         const auto base="bf16-panel-v3/"+std::to_string(l2)+"/";
-        timings.attach(choices,root,base+"short-grid2/"+std::to_string(sms)+"/"+key);
+        timings.attach(choices,root,base+"short-overlap/"+std::to_string(sms)+"/"+key);
         long_timings.attach(long_choices,root,base+"long/"+key);
         return {timings.restored(),long_timings.restored()};
     }
@@ -163,6 +164,7 @@ public:
         const size_t full_bytes=size_t(m)*k*sizeof(B);
         const unsigned wave=wave_rows(m,n,panel,sms);
         const size_t wave_bytes=size_t(wave)*k*sizeof(B);
+        const size_t pipeline_bytes=wave_bytes+sizeof(const unsigned*);
         if (!base || count>capacity || scratch_bytes<(wave ? wave_bytes : panel_bytes)) return false;
         if (wide) {
             if (panel%256 || m/base<4 || size_t(panel)*(k+n)+2>size_t(m)*k) return false;
@@ -175,6 +177,10 @@ public:
         if (match==reference) return false;
         const unsigned tiles=m*k/256;
         auto run=[&](B* scratch,B* dst,unsigned variant,unsigned* probe=nullptr) {
+#ifdef MUXRT_SHORT_BF16
+            if (variant==pipeline)
+                return overlap[i].template run<Lanes>(packed,scratch,x,dst,m,k,n,wave/2);
+#endif
             const unsigned width=variant==panel_wave ? wave : panel;
             auto saved=scratch+size_t(width)*k;
             const dim3 grid(panel/256,n);
@@ -220,7 +226,8 @@ public:
             }
             std::array<KernelOption,variants> options{};
             for (unsigned v=0;v<variants;++v)
-                options[v]={v==panel_wave ? wave_bytes : panel_bytes,bool(match & (1u<<v))};
+                options[v]={v==pipeline ? pipeline_bytes : v==panel_wave ? wave_bytes : panel_bytes,
+                            bool(match & (1u<<v))};
             options[full_blas].workspace_bytes=full_bytes;
             return choices.try_run_pooled(i,(n-1)/8,options,scratch_bytes,
                                           pool,cudaStreamPerThread,launch);
@@ -239,6 +246,9 @@ public:
             // The wide path has only one alternate, in bit zero.
             unsigned eligible=(1u<<(wide ? 2 : variants))-1u;
             if (!wave) eligible&=~(1u<<panel_wave);
+            // Each half must cover whole channel blocks, including a
+            // potentially shorter final panel. The address follows both halves.
+            if (!wave || wave%256 || pipeline_bytes>panel_bytes) eligible&=~(1u<<pipeline);
             if (wide) {
                 run(scratch,out,panel_blas,changed);
             } else {

@@ -81,8 +81,8 @@ int main(int argc,char** argv) {
         assert(hardware.l2_bytes==size_t(cache));
         // Drop the first worker before it can publish any winner.
         // Then allow three disrupted turns and three samples for
-        // each of up to five candidates in the fresh worker.
-        for (unsigned turns:{4u,3u+3u*5u}) {
+        // each of up to six candidates in the fresh worker.
+        for (unsigned turns:{4u,3u+3u*6u}) {
             Plan sparse;
             sparse.prepare(hardware,1024*m);
             const auto hits=sparse.attach_cache(root,"test",gemm,sites);

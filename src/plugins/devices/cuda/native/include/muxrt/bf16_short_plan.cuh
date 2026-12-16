@@ -4,6 +4,11 @@
 #include "kernel_pair_tuning.cuh"
 
 namespace muxrt::cuda {
+// Only timing transfers across nearby row counts. Eight-row groups
+// never cross a 32- or 64-row tile edge, including the switch at 128.
+// Exact numerical eligibility remains private to each (M,K,N).
+constexpr unsigned short_timing_bucket(unsigned n) { return (n-1)/8; }
+
 // One plan per worker, fixed cuBLAS math/workspace policy and device.
 // Caller owns the output arena and completes the per-thread stream before
 // finish(). Unseen shapes keep the reference output for the whole turn.
@@ -16,7 +21,7 @@ class ShortBf16Plan {
         unsigned m=0,k=0,pending=0;
         Match matches[limit+1]={};
     } shapes[Shapes];
-    KernelPairTuning<limit+1,Shapes> choices;
+    KernelPairTuning<short_timing_bucket(limit)+1,Shapes> choices;
     unsigned* flags=nullptr;
     size_t capacity=0;
 
@@ -68,7 +73,7 @@ public:
             short_bf16_product(w,x,dst,m,n,k,k>2ull*m);
         };
         if (match==Match::unknown) {
-            if (shape.pending) return false;
+            if (shape.pending || choices.prefers_primary(i,short_timing_bucket(n))) return false;
             gemm.product(w,x,out,m,k,n);
             auto other=out+count;
             auto changed=reinterpret_cast<unsigned*>(other+count);
@@ -79,7 +84,7 @@ public:
             shape.pending=n;
             return true;
         }
-        choices.run(i,n,[&](bool primary) {
+        choices.run(i,short_timing_bucket(n),[&](bool primary) {
             if (primary) gemm.product(w,x,out,m,k,n);
             else tile(out);
         },cudaStreamPerThread);

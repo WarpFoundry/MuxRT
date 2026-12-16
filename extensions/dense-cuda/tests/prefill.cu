@@ -36,6 +36,7 @@ void verify_stream_selection() {
     auto result=managed<unsigned>(1);
     muxrt::cuda::KernelPairTuning<2,1> pairs;
     for (unsigned bucket:{0u,1u}) {
+        assert(!pairs.prefers_primary(0,bucket));
         pairs.begin();
         for (int i=0;i<6;++i)
             pairs.run(0,bucket,[&](bool primary){
@@ -43,6 +44,7 @@ void verify_stream_selection() {
             },stream);
         check(cudaStreamSynchronize(stream));
         pairs.finish();
+        assert(pairs.prefers_primary(0,bucket)==bool(bucket));
         assert(*result==17);
     }
     pairs.begin();

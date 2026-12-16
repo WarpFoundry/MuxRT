@@ -23,19 +23,26 @@ original paths.
 
 The worker owns one plan for a single device and cuBLAS policy. It
 tracks up to four distinct output and input channel pairs (M, K), with
-independent decisions for each token count N from 32 through 256.
+independent numerical checks for each token count N from 32 through 256.
+Timing decisions use groups of eight adjacent lengths ending at multiples
+of eight. The first group contains only 32 within the supported range.
+Groups stay inside both tile boundaries. The winning implementation can
+still vary within a group, so sharing a timing decision trades exact
+per-length speed selection for fewer calibration runs.
 For K > 2M and N up to 128 the candidate tile is 64 × 32 × 32.
 Other eligible products use 64 × 64 × 32. This heuristic preserves the
 previous candidates for all nine supported matrices. The caller falls
 back to the original path if slots or comparison space run out.
 
-For a new shape the plan compares one layer's BF16 bits in the existing
+When cuBLAS has won the timing group, a new length goes directly to
+cuBLAS. Otherwise the plan compares one layer's BF16 bits in the existing
 output arena. It queues a flag copy to pinned host memory on the same
 stream and retains cuBLAS output until the caller's completion barrier,
 including a cooperative pause. The four flags use 16 bytes of pinned
 host storage. There is no per-probe host wait. A mismatch disables the
-candidate for that shape. A match allows six alternating launches on
-a subsequent turn. The lower median GPU time wins, with cuBLAS winning
+candidate for that exact shape. A match permits reuse of an existing
+tile winner. If neither kernel has won yet, a subsequent turn times
+six alternating launches. The lower median GPU time wins, with cuBLAS winning
 ties. An unfinished timing sample is discarded. One matching input
 cannot establish equality for every weight and activation.
 

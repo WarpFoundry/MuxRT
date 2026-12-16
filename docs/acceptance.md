@@ -1,4 +1,39 @@
 # 需求、实现与提交对照
+## BF16 timing reuse across nearby lengths
+
+On the RTX 5060 Ti we ran the 48-length experiment below with the
+26e2b1bb worker (A) and the [eight-row timing groups](../extensions/dense-cuda/README.md#optional-bf16-projection-tuning)
+(B). Each worker imported four sessions, then served one request at a
+time. Warmup used 96 copies of ID 10. Input ID at zero-based position j
+on zero-based pass r was `(19*j + 37*r) % 3000 + 11`. Each entry is the
+mean client time in ms to receive one output, including scheduling.
+The measured lengths occupy 12 timing groups per matrix instead of 48.
+Numerical eligibility for the alternative remains per length.
+
+| Model | Run | First | Second | Third | Fourth |
+|---|---|---:|---:|---:|---:|
+| Qwen3-0.6B | A | 4.897 | 4.883 | 4.483 | 4.378 |
+| | B | 4.645 | 4.413 | 4.632 | 4.241 |
+| | B | 4.675 | 4.717 | 4.349 | 4.344 |
+| | A | 4.536 | 4.712 | 4.356 | 4.657 |
+| SmolLM2-1.7B-Instruct | A | 11.682 | 11.098 | 10.688 | 10.685 |
+| | B | 11.538 | 10.744 | 10.840 | 10.594 |
+| | B | 11.566 | 10.728 | 10.552 | 10.565 |
+| | A | 11.303 | 11.386 | 10.798 | 10.522 |
+
+Each model reproduced all 192 output IDs in all runs. The second pass
+normally includes timing. Its two-run mean fell by 4.85% on Qwen3 and
+4.50% on SmolLM2. Qwen3 had one nearly tied reverse pair and a slower
+third-pass mean. SmolLM2's first-pass mean also rose. This is a small
+internal calibration comparison with no external engine or task labels.
+
+A separate output check also covered Qwen3-4B. With the same input
+formula and four consecutive eight-token generations per length at
+32, 33, 40, 41, 48, 121, 128, 129, 136, 249 and 256, A and B agreed
+on 352 generated IDs per model across all three models. The CUDA
+projection and nondefault stream tests passed, including the 6,075
+bitwise checks and the new timing group boundary checks.
+
 ## Shape-based CUDA BF16 projection selection
 
 On one RTX 5060 Ti the optional CUTLASS build and the build without

@@ -40,6 +40,13 @@ public:
         for (auto& n:counts) n=0;
     }
 
+    // Once primary wins, a new shape in the same timing bucket can
+    // bypass even the caller's candidate validation launch.
+    bool prefers_primary(unsigned i,unsigned bucket) const {
+        const auto& choice=choices.at(bucket).at(i);
+        return choice.ready && choice.primary;
+    }
+
     template<class Launch>
     void run(unsigned i, unsigned bucket, Launch launch, cudaStream_t stream=nullptr) {
         if (i>=sites || bucket>=Buckets) throw std::out_of_range("invalid kernel tuning key");

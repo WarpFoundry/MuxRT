@@ -46,6 +46,11 @@ template<unsigned m,unsigned k,bool Down> void verify() {
 // Two lengths and two reductions sharing the same output dimensions.
 // A probe must stay on the reference path until its turn completes.
 void verify_plan() {
+    using muxrt::cuda::short_timing_bucket;
+    for (unsigned rows=32;rows<256;++rows) {
+        const bool same=short_timing_bucket(rows)==short_timing_bucket(rows+1);
+        assert(same==(rows%8!=0));
+    }
     constexpr unsigned m=1024,n=64,k=3072;
     muxrt::cuda::Bf16Gemm gemm;
     gemm.prepare(nullptr,true);
@@ -78,6 +83,17 @@ void verify_plan() {
     }
     assert(run(k,n/2));
     assert(!run(k,n/2));
+    check(cudaDeviceSynchronize());
+    plan.finish();
+    // N-1 shares timing with N. A primary winner can bypass validation.
+    // A tile winner must still probe N-1 before serving it from the tile.
+    plan.begin();
+    const bool probed=run(k,n-1);
+    assert(!run(k,n-1));
+    check(cudaDeviceSynchronize());
+    plan.finish();
+    plan.begin();
+    assert(run(k,n-1)==probed);
     check(cudaDeviceSynchronize());
     plan.finish();
     for(auto p:{w,x,out}) check(cudaFree(p));

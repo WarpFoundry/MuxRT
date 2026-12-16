@@ -130,6 +130,7 @@ mod tests {
             first_output_overrun_us: overrun,
         };
         BatchTiming {
+            balance_phases: false,
             require_phase_gains: false,
             phase_medians: None,
             count,

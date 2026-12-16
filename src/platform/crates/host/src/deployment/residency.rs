@@ -208,6 +208,7 @@ struct Tier {
     smaller: bool,
     id: Option<String>,
     resident: u64,
+    rank: Option<(u64, u64)>,
     sample: Option<timings::Sample>,
 }
 
@@ -221,8 +222,8 @@ struct Candidate {
 type Savings = (i128, i128);
 
 fn saving(selected: &Tier, next: &Tier) -> Option<Savings> {
-    let (old_overrun, old_total) = selected.sample.as_ref()?.cost();
-    let (new_overrun, new_total) = next.sample.as_ref()?.cost();
+    let (old_overrun, old_total) = selected.rank?;
+    let (new_overrun, new_total) = next.rank?;
     Some((
         i128::from(old_overrun) - i128::from(new_overrun),
         i128::from(old_total) - i128::from(new_total),
@@ -901,6 +902,7 @@ mod tests {
                 layout.map(str::to_owned),
                 vec![
                     BatchTiming {
+                        balance_phases: false,
                         require_phase_gains: false,
                         phase_medians: None,
                         first_output_target_us: None,
@@ -913,6 +915,7 @@ mod tests {
                         remaining_us: 0,
                     },
                     BatchTiming {
+                        balance_phases: false,
                         require_phase_gains: false,
                         phase_medians: None,
                         first_output_target_us: None,
@@ -963,6 +966,66 @@ mod tests {
 
     #[cfg(feature = "scheduler")]
     #[test]
+    fn balanced_selection_uses_phase_medians_and_preserves_deadlines() {
+        use timings::{BatchTiming, Report, Sample};
+        let pick = |balanced: bool, target, tail| {
+            let mut cat = catalog();
+            let dir = tempfile::tempdir().unwrap();
+            let sample = |name: Option<&str>, first, remaining, median_first| {
+                Sample::aggregate(
+                    name.map(str::to_owned),
+                    vec![BatchTiming {
+                        balance_phases: balanced,
+                        require_phase_gains: false,
+                        phase_medians: balanced.then_some(opening::PhaseMedians {
+                            first_output_us: median_first,
+                            remaining_us: remaining,
+                        }),
+                        first_output_us: first,
+                        remaining_us: remaining,
+                        count: 2,
+                        batch_width: 1,
+                        first_output_target_us: None,
+                        first_output_overrun_us: 0,
+                        completion_target_us: std::num::NonZeroU64::new(target),
+                        opening_trial: None,
+                    }],
+                )
+                .unwrap()
+            };
+            let report = Report::save(
+                &cat,
+                dir.path(),
+                vec![
+                    sample(None, 10, tail, 10),
+                    sample(Some("small"), 8, 700, 12),
+                    sample(Some("full"), 9, 800, 6),
+                ],
+            )
+            .unwrap();
+            let mut invalid = json!(report);
+            invalid["samples"][1]["batches"][0]["balance_phases"] = json!(!balanced);
+            let path = dir.path().join("layout-timings").join(&report.key);
+            let raw = std::fs::read(&path).unwrap();
+            std::fs::write(&path, invalid.to_string()).unwrap();
+            assert!(timings::read(&cat, 0, dir.path()).is_none());
+            std::fs::write(&path, raw).unwrap();
+            select_with_cache(
+                &mut cat,
+                Memory::from([("pool".into(), 140)]),
+                Some(dir.path()),
+            )
+            .unwrap();
+            cat.plans[0].options[SELECTED].clone()
+        };
+        assert_eq!(pick(false, 0, 1000), "small");
+        assert_eq!(pick(true, 0, 1000), "full");
+        assert_eq!(pick(true, 750, 1000), "small");
+        assert_eq!(pick(true, 0, 0), json!(null));
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
     fn phase_checks_exclude_regressions_before_ranking_eligible_tiers() {
         use timings::{BatchTiming, Report, Sample};
         let dir = tempfile::tempdir().unwrap();
@@ -972,6 +1035,7 @@ mod tests {
                     first_output_us,
                     remaining_us,
                 }),
+                balance_phases: false,
                 require_phase_gains,
                 first_output_us,
                 remaining_us,
@@ -1073,6 +1137,7 @@ mod tests {
                 layout.map(str::to_owned),
                 vec![
                     BatchTiming {
+                        balance_phases: false,
                         require_phase_gains: false,
                         phase_medians: None,
                         first_output_target_us: None,
@@ -1085,6 +1150,7 @@ mod tests {
                         completion_target_us: std::num::NonZeroU64::new(10),
                     },
                     BatchTiming {
+                        balance_phases: false,
                         require_phase_gains: false,
                         phase_medians: None,
                         first_output_target_us: None,

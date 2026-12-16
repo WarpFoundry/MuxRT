@@ -320,6 +320,18 @@ of each measured duration multiplied by its count. The original array
 format still represents one batch with count one. Repeat after workload
 changes. The planner does not infer frequencies from live traffic.
 
+Set `"balance_phases": true` beside `count` and `jobs` to give first
+output and the remaining work equal relative weight in layout selection.
+After opening selection the host divides each independent phase median
+by the corresponding median of the original base. The mean of the two
+ratios scales the base batch completion time, then the host applies
+`count`. The same score guides shared memory allocation across plans.
+If either base median is zero, that batch keeps completion-time ranking.
+The report retains raw times. Deadline overruns still take precedence,
+and opening selection still uses measured completion and overruns.
+This mode allows a slowdown in one phase if the other improves enough.
+It can be combined with the strict gate below.
+
 For a batch with multiple output steps, set `"require_phase_gains": true`
 alongside `count` and `jobs` to require a strictly shorter first-output
 interval and a strictly shorter remaining interval before spending extra
@@ -328,8 +340,8 @@ pass with the calibrated base layout after opening selection. Both
 intervals must also improve when measured independently by their
 medians over the five timed passes. The report stores this second
 check in `phase_medians`. The two medians may come from different
-passes. They do not replace the observed completion or overrun used
-for ranking. A tie on either check disqualifies the upgrade, even if
+passes. By default the observed completion and overrun determine
+ranking. A tie on either check disqualifies the upgrade, even if
 it meets more targets. Repeat calibration for older strict reports
 that lack these medians. The resolver ignores those reports.
 A base interval of zero cannot be improved. Leave the flag off for

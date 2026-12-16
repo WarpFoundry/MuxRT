@@ -35,6 +35,8 @@ fn expected_output<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<Val
 #[serde(deny_unknown_fields)]
 struct Batch {
     #[serde(default)]
+    balance_phases: bool,
+    #[serde(default)]
     require_phase_gains: bool,
     max_opening_slowdown_pct: Option<u32>,
     first_output_target_us: Option<std::num::NonZeroU64>,
@@ -59,6 +61,7 @@ impl Workload {
         let (batches, legacy) = match self {
             Self::Single(jobs) => (
                 vec![Batch {
+                    balance_phases: false,
                     require_phase_gains: false,
                     max_opening_slowdown_pct: None,
                     completion_target_us: None,
@@ -209,8 +212,10 @@ fn measure_batch(
     times.sort_unstable();
     let (total_us, first_output_us, first_output_overrun_us) = times[times.len() / 2];
     Ok(BatchTiming {
+        balance_phases: work.balance_phases,
         require_phase_gains: work.require_phase_gains,
-        phase_medians: work.require_phase_gains.then(|| phase_medians(&times)),
+        phase_medians: (work.balance_phases || work.require_phase_gains)
+            .then(|| phase_medians(&times)),
         count: work.count.get(),
         first_output_target_us: work.first_output_target_us,
         first_output_overrun_us,

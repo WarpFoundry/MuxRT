@@ -13,6 +13,8 @@ use std::{
 #[derive(Serialize, Deserialize, Debug)]
 pub(super) struct BatchTiming {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub balance_phases: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_phase_gains: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_medians: Option<PhaseMedians>,
@@ -70,7 +72,7 @@ impl BatchTiming {
 
     pub fn weighted(&self, m: Measurement) -> Option<(u64, u64)> {
         // A strict record from an older worker lacks independent medians.
-        if self.require_phase_gains != m.phase_medians.is_some() {
+        if (self.require_phase_gains || self.balance_phases) != m.phase_medians.is_some() {
             return None;
         }
         let total = m.first_output_us.checked_add(m.remaining_us)?;
@@ -105,6 +107,32 @@ impl Sample {
             Self::overrun(&self.batches).expect("validated workload cost"),
             self.total_us,
         )
+    }
+
+    // Keep deadline costs and raw measurements intact. Express the mean
+    // relative phase duration in units of this batch's base completion
+    // time so counts and competing plans retain their original scale.
+    fn rank(&self, base: &Self) -> Option<(u64, u64)> {
+        if !base.batches.iter().any(|b| b.balance_phases) {
+            return Some(self.cost());
+        }
+        let mut score = 0u64;
+        for (b, r) in self.batches.iter().zip(&base.batches) {
+            let mut value = b.first_output_us.checked_add(b.remaining_us)?;
+            if r.balance_phases {
+                let (m, reference) = (b.phase_medians?, r.phase_medians?);
+                if reference.first_output_us > 0 && reference.remaining_us > 0 {
+                    let scale = u128::from(r.first_output_us.checked_add(r.remaining_us)?);
+                    let first = scale * u128::from(m.first_output_us)
+                        / u128::from(reference.first_output_us);
+                    let tail =
+                        scale * u128::from(m.remaining_us) / u128::from(reference.remaining_us);
+                    value = u64::try_from(first.checked_add(tail)?.div_ceil(2)).ok()?;
+                }
+            }
+            score = score.checked_add(value.checked_mul(b.count)?)?;
+        }
+        Some((self.cost().0, score))
     }
 
     fn valid_openings(&self, plan: &contracts::Plan) -> bool {
@@ -145,6 +173,7 @@ impl Sample {
             && self.batches.iter().zip(&base.batches).all(|(a, b)| {
                 a.batch_width == b.batch_width
                     && a.count == b.count
+                    && a.balance_phases == b.balance_phases
                     && a.require_phase_gains == b.require_phase_gains
                     && a.completion_target_us == b.completion_target_us
                     && a.first_output_target_us == b.first_output_target_us
@@ -253,6 +282,7 @@ impl Report {
                         && s.valid_openings(&cat.plans[index])
                         && s.total_us > 0
                         && s.first_output_us.checked_add(s.remaining_us) == Some(s.total_us)
+                        && s.rank(base).is_some()
                 })
     }
 
@@ -298,7 +328,8 @@ impl Report {
         let base = primary.next().expect("validated base");
         let mut tiers = Vec::new();
         let mut add = |smaller: bool, resident: u64, sample: Sample| {
-            if sample.cost() < base.cost()
+            let rank = sample.rank(&base).expect("validated layout rank");
+            if rank < base.cost()
                 && base
                     .batches
                     .iter()
@@ -306,6 +337,7 @@ impl Report {
                     .all(|(b, s)| s.improves_phases(b))
             {
                 tiers.push(super::Tier {
+                    rank: Some(rank),
                     smaller,
                     resident,
                     id: sample.layout.clone(),
@@ -336,10 +368,11 @@ impl Report {
         }
         tiers.push(super::Tier {
             resident,
+            rank: Some(base.cost()),
             sample: Some(base),
             ..Default::default()
         });
-        let cost = |tier: &super::Tier| tier.sample.as_ref().unwrap().cost();
+        let cost = |tier: &super::Tier| tier.rank.unwrap();
         tiers.sort_by_key(|t| (t.resident, cost(t), t.smaller));
         let mut best = None;
         tiers.retain(|tier| {

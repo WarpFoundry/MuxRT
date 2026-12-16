@@ -1,0 +1,79 @@
+# BF16 routed service comparison
+
+Checkpoint [Huihui-MoE-1B-A0.6B-SFT](https://huggingface.co/huihui-ai/Huihui-MoE-1B-A0.6B-SFT/tree/f6acce0d2cd27fb49bfae9deacebaa80e7bf3aa0).
+The unmodified safetensors file has SHA-256
+`0ef43b78252b8960cc6ba8ee75e7901a6098a702bc9e688d6f12a23432fceb11`.
+The config selects three experts and top-1 in each of 28 layers. No extra
+pruning, quantization or speculation was applied. The tokenizer serializes
+fixed 1024-token training padding. The client disables padding and truncation
+before encoding and supplies identical token IDs to both services.
+
+Run `bash replays/evidence/agent-mix/bf16-matrix/routed/replay.sh BINARY MODEL NEW_DIR`
+from the project root in the vLLM environment. The external adapter explicitly
+selects vLLM 0.35.0's Triton MoE backend. The automatic FlashInfer build was
+interrupted when the original padded workload proved invalid. These results
+do not establish performance against the automatic backend. The test uses
+a single RTX 5060 Ti, seed 20261217, four sessions, 1024 positions each,
+BF16 weights and KV, FP32 accumulation and 16-token pages. The KV allocation
+is 448 MiB. The 6144 MiB ceiling is checked against process-group GPU memory
+sampled every 20 ms. Short-lived peaks may be missed.
+
+Each order covers 32 prompts in eight bursts. The client alternates isolated
+one-token and streamed 64-token requests. Input throughput includes service
+overhead through the last first response. Decode throughput excludes tokens
+already delivered while waiting for the other first responses. The strict
+answer check compares text before EOS, with whitespace and comma normalization.
+It rejects extra explanation even if the numeric answer is present.
+The goal requires both orders to improve input throughput by 10%, decode by
+15%, lose no previously correct answers and use no more peak GPU memory.
+
+## Evidence directories
+
+* `vllm-triton` contains the four-session decode implementation at `fe62fb4b`
+  before packing independent prompts. Input throughput was 4802 and 4702
+  tokens/s versus 7256 and 8936. MuxRT scored 13/32 and vLLM 14/32.
+* `sglang` contains rejected SGLang 1.0.0 runs against that same worker.
+  Every streamed output token in both orders was ID zero. A separate
+  four-prompt probe with CUDA graphs disabled and the Triton MoE runner
+  also returned only zeros. The cause is unresolved. Do not use this
+  reference to qualify speed or accuracy.
+* `packed` contains the worker at `d5a7e690` with independent BF16 prompt
+  packing. All 32 streamed token sequences matched the previous worker
+  exactly, including tokens after EOS, across all archived MuxRT runs.
+* `rejected` preserves the first reverse pair. vLLM returned 785 in the
+  one-token probe and 16 in the stream for copy/0. The checker rejected
+  this pair. Both services were rerun once in reverse order for `packed`.
+
+## Four concurrent requests
+
+| Order | Engine | Input tokens/s | Decode tokens/s | Correct | Sampled peak MiB |
+|---|---|---:|---:|---:|---:|
+| vLLM first | vLLM | 6213.97 | 756.06 | 14/32 | 3104 |
+| vLLM first | MuxRT | 11707.98 | 755.73 | 13/32 | 2884 |
+| MuxRT first | vLLM | 7243.16 | 757.17 | 14/32 | 3104 |
+| MuxRT first | MuxRT | 11779.55 | 761.01 | 13/32 | 2884 |
+
+Input gains were 88.41% and 62.63%. Decode gains were -0.04% and +0.51%,
+with both paired 95% intervals spanning zero. End-to-end gains were 3.65%
+and 3.41%. Four answers differed before EOS. MuxRT lost copy/0 because the
+digits came with extra prose. This loss also occurred before packing.
+Both orders fail the decode and quality gates. The small panel and variable
+reference timings limit extrapolation.
+
+Separately, the synthetic head-dimension 64 all-expert test in
+`extensions/dense-cuda/tests/routed.py` found a tie on the second token of
+a short prompt. Transformers assigned BF16 logits of 1.0859375 to both
+174 and 616 and selected 174. MuxRT selected 616 with FP32 readout.
+The test checks maximal scores on that prompt with forced reference prefixes.
+This does not establish the cause of the trained checkpoint discrepancy.
+
+Verify the archive from the repository root with MODEL set to the checkpoint
+directory. The command should report verified order and exit with status 1
+for the failed targets.
+
+```bash
+python replays/benchmarks/native_stock/check_client_burst.py \
+  replays/evidence/agent-mix/bf16-matrix/routed/packed "$MODEL" bf16 \
+  --check-order --engine-target --isolate-first --width 4 --budget-mib 6144 \
+  --seed 20261217 --sequence-profile extensions/dense-cuda/qk-moe/plugin.json
+```

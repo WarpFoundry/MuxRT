@@ -13,7 +13,7 @@ __global__ void product(const B* w,const B* x,B* y,unsigned rows) {
     const unsigned lane=threadIdx.x%Lanes;
     const unsigned row=(blockIdx.x*blockDim.x+threadIdx.x)/Lanes;
     w+=row*K;
-    static_assert(Inputs>=2 && Inputs<=4);
+    static_assert(Inputs>=1 && Inputs<=4);
     float sums[Inputs]={};
     // Two output rows per warp need less unrolling to hide load
     // latency. Keep the longer loop body for a full warp per row.

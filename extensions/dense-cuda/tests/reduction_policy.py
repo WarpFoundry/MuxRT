@@ -88,7 +88,17 @@ def verify(plugin, bf16, fp4, small, folder):
     assert compact["worker_options"]["bf16_reduction"] == "full"
     assert compact == inspect(small, "full")
     assert compact["chunk"] == 1024
-    row, = compact["worker_options"]["muxrt_resident_layouts"]
+    choices = compact["worker_options"]["muxrt_resident_layouts"]
+    assert len(choices) == 15
+    for depth, offer in enumerate(choices, 14):
+        assert offer["id"] == f"row-cache-{depth}"
+        assert offer.get("intermediate", False) == (depth < 28)
+        assert offer["requires"] == ["sm_120"]
+        pinned = inspect(small, "auto", bf16_pair_layers=depth)
+        assert "muxrt_resident_layouts" not in pinned["worker_options"]
+        assert pinned["resident_mib"]["$device"] == compact["resident_mib"]["$device"] + offer["extra_mib"]
+    choices[:] = choices[-1:]
+    row, = choices
     assert row["id"] == "row-cache-28" and row["requires"] == ["sm_120"] and row["extra_mib"] > 0
     del compact["worker_options"]["bf16_reduction"]
     # The full row-cache path omits the 4 MiB cuBLAS workspace.

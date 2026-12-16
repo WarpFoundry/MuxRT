@@ -19,6 +19,18 @@ def verify(binary, large, small, root):
     catalog = json.loads(subprocess.check_output([binary, "resolve", path]))
     domain, = {catalog["compute_devices"][plan["compute"][0]]["pool_domain"]
                for plan in catalog["plans"]}
+    # A one-MiB shortfall must keep the base or last affordable row
+    # cache. Compare partial caches with the full-cache reduction order.
+    cached = None
+    for available, depth, charged in [(317, 0, 0), (318, 14, 318), (635, 27, 613), (636, 28, 636)]:
+        path.write_text(json.dumps(dict(models=rows[1:], memory_limits_mib={domain: 1867+16+available})))
+        layout = f"row-cache-{depth}" if depth else None
+        outputs = run(binary, path, {small.name: (layout, 1867+charged, 16)}, [small.name])
+        if depth:
+            if cached is not None and outputs != cached:
+                raise ValueError("row cache depth changed generated tokens")
+            cached = outputs
+
     # Base peaks include workspaces. The second model's regular cache takes
     # priority over intermediate tiers, independent of declaration order.
     committed = 8568 + 16 + 1867 + 16 + 636

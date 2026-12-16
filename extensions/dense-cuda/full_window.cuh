@@ -279,6 +279,7 @@ class Plan {
     Tail reductions[Shape::span_width][Shape::span*Shape::span_width+1]={};
     unsigned cache_tokens=0;
     const float2* rotary=nullptr;
+    bool partial_rows=false;
     bool full_bf16=false, dual_decode=false, grouped_post_norm=false;
 #ifdef MUXRT_SHORT_BF16
     muxrt::cuda::ShortBf16Plan<4> short_plan;
@@ -311,6 +312,8 @@ public:
             // Keep the decode reduction tree independent of the number
             // of resident caches. Layout selection only changes weight reads.
             dual_decode=major==12 && minor==0;
+            partial_rows=dual_decode && shape.row_cache() && shape.pair_layers &&
+                         shape.pair_layers<shape.layers;
 #ifdef MUXRT_SHORT_BF16
             if (dual_decode) short_plan.prepare(shape.window_workspace().projection*sizeof(float)/sizeof(B));
 #endif
@@ -372,6 +375,15 @@ public:
                                  : n==3 ? tiles::product<columns,rows,lanes,3,Mha>
                                         : tiles::product<columns,rows,lanes,4,Mha>;
                 launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
+            } else if (decode && partial_rows) {
+                // Uncached layers follow the row cache's FP32 reduction
+                // tree. Keep the zero-cache plan on its existing GEMM.
+                namespace raw=muxrt::cuda::bf16_dual;
+                auto launch=n==1 ? raw::product<columns,lanes,1>
+                                 : n==2 ? raw::product<columns,lanes,2>
+                                 : n==3 ? raw::product<columns,lanes,3>
+                                        : raw::product<columns,lanes,4>;
+                launch<<<rows*lanes/128,128>>>(w.bf16,input,out,rows);
             } else if (n==1 && columns!=inner)
                 muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
 #ifdef MUXRT_SHORT_BF16

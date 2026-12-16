@@ -1,4 +1,38 @@
 # 需求、实现与提交对照
+## Partial BF16 row caches on SM120
+
+The [row-cache policy](../extensions/dense-cuda/README.md#partial-bf16-row-caches)
+keeps full caches as regular upgrades and adds intermediate depths
+starting at half of the layers. No host model dispatch was added.
+The [two-worker regression](../tests/plugins/native_layout_budget.py)
+passed at 11679 and 11678 MiB, including reversed declaration order.
+The smaller model kept its regular full cache while the larger one
+dropped one gate layer. Inspection also checked each new Qwen3-0.6B
+offer against its pinned memory requirement. The CUDA projection
+test covered 52 raw and cached decode cases, including single rows.
+
+For four slots on an RTX 5060 Ti we used the
+[isolated sequence schedule](../replays/evidence/agent-mix/bf16-matrix/isolated/README.md)
+with the same seed, checkpoint, profile and optional CUTLASS build.
+Each half-depth run was repeated once. Rates use the common decode
+window. Each of the six runs reproduced all 2048 corresponding output
+IDs from the archived full-cache worker.
+
+| Model | Limit MiB | Cached layers | Sampled peak MiB | Decode tok/s |
+|---|---:|---:|---:|---:|
+| Qwen3-0.6B | 2433 | 14/28 | 2254 | 1046.5, 1082.3 |
+| Qwen3-0.6B | 2750 | 27/28 | 2542 | 1122.4 |
+| SmolLM2-1.7B | 5806 | 12/24 | 5614 | 463.6, 462.1 |
+| SmolLM2-1.7B | 6969 | 23/24 | 6670 | 507.7 |
+
+One MiB below each half-depth limit resolved to the base plan.
+One MiB above each upper limit resolved to the full cache. The
+Qwen3-0.6B 27-layer sampled peak equaled the earlier full-cache peak.
+The half-depth runs saved 288 and 1152 MiB respectively versus full
+caches, with lower throughput. They still used more memory than vLLM.
+These internal measurements do not establish a win at equal peak memory
+or prove that half is the optimal minimum depth.
+
 ## Isolated first-output and memory sensitivity
 
 On [four-way BF16 sequence tasks](../replays/evidence/agent-mix/bf16-matrix/isolated/README.md)

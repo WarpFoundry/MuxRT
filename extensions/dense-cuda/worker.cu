@@ -34,8 +34,16 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
                 "cannot combine pinned and automatic BF16 cache settings");
         return {};
     }
-    if (shape.row_cache())
-        return {{"row-cache-"+std::to_string(shape.layers),shape.layers,Tiles::none}};
+    if (shape.row_cache()) {
+        // Preserve the full layout's priority. Smaller row caches only
+        // spend spare capacity after all regular offers have been tried.
+        std::vector<Layout> rows;
+        const unsigned first=shape.full_reduction ? (shape.layers+1)/2 : shape.layers;
+        for (unsigned depth=first; depth<=shape.layers; ++depth)
+            rows.push_back({"row-cache-"+std::to_string(depth),depth,Tiles::none,
+                            false,depth<shape.layers});
+        return rows;
+    }
     // Only gate-cache profiles can vary the gate depth independently.
     // Custom profiles specify the complete list of preferred depths.
     std::vector<Layout> result;

@@ -119,12 +119,15 @@ void decode_cases() {
     dual_case<3072,32,Inputs,Encoding::fixed>();
     dual_case<2048,16,Inputs,Encoding::adaptive>();
     dual_case<8192,32,Inputs,Encoding::adaptive>();
-    dual_case<2560,16,Inputs>();
-    dual_case<4096,16,Inputs>();
-    dual_case<9728,32,Inputs>();
+    if constexpr(Inputs>1) {
+        dual_case<2560,16,Inputs>();
+        dual_case<4096,16,Inputs>();
+        dual_case<9728,32,Inputs>();
+    }
 }
 
 int main() {
+    decode_cases<1>();
     decode_cases<2>();
     decode_cases<3>();
     decode_cases<4>();
@@ -213,5 +216,5 @@ int main() {
         check(cudaFree(weights)); check(cudaFree(x)); check(cudaFree(temp));
         check(cudaFree(expected)); check(cudaFree(actual));
     }
-    puts("42 multi-input, two decode vector, 96 projection, four RMS and 64 packed RMS cases passed");
+    puts("52 raw and cached decode, two decode vector, 96 projection, four RMS and 64 packed RMS cases passed");
 }

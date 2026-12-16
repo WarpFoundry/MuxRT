@@ -737,6 +737,27 @@ nvcc -std=c++17 --default-stream per-thread -O3 -arch=compute_80 -code=compute_8
 "$work/upload-test" "$work/input.bin"
 ```
 
+### Partial BF16 row caches
+
+On SM120 the full-reduction row-cache profiles advertise intermediate
+layouts from half the layer count up to one layer below the full cache.
+Qwen3-0.6B offers 14 through 27 and SmolLM2-1.7B offers 12 through 23.
+The full cache remains the regular offer. On untuned plans the host can
+spend remaining capacity on the intermediate layouts after the other
+models' regular upgrades. The half-depth floor is a conservative policy
+for these profiles. At shallow depths the uncached work may outweigh
+the benefit. Reimport after updating the worker.
+
+The plugin reserves and encodes all four projection groups for the
+first N layers. In a partial layout, the remaining layers decode from
+the original BF16 weights using the same lane count, FP32 accumulation
+and shuffle order as the cached kernels. This also applies to an
+explicit partial `bf16_pair_layers` on these full-reduction profiles.
+The zero-cache plan keeps its original cuBLAS and vector dispatch.
+Its results may differ from cached layouts. Calibration still checks
+outputs and can reject such a change. Mixed traffic can have different
+chunk boundaries, so test the intended workload before pinning a layout.
+
 ### Optional paired BF16 projection cache
 
 For the full-window BF16 Qwen3-4B profile on SM120 with cuBLAS, the

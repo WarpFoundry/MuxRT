@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## Matched client timing
+
+A [shared final-output client](../replays/evidence/agent-mix/four/client/README.md)
+timed Qwen3-4B in both service orders on one RTX 5060 Ti. The four-way
+MuxRT service delivered 3.89–3.93% more output tokens/s than vLLM in
+BF16 and 5.11–5.48% more in NVFP4. Both one-token input rates and
+incremental generation estimates improved. The estimates use separate
+one-token and 64-token runs. Direct streaming timings remain unverified.
+Within each precision all vLLM successes on these 64 tasks were retained.
+The native BF16 and NVFP4 checkpoints scored 56 and 31 respectively.
+
 ## Optional resident layout calibration
 
 Run the [packaged GPU check](../tests/plugins/native_tune.py) with two

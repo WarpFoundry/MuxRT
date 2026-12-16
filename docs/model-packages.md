@@ -427,6 +427,10 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 `src/platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
 
+需要跨实例出借空闲额度时，非固定计划可让 `Model::resident_pool()` 返回模型自己持有的 `muxrt::ResidentPool*`，直到模型卸载前始终有效。驱动在安全点串行处理宿主的 `revoke_pool` 和 `grow_cache`，将实际回收量或完整授予量连同 `report()` 的绝对用量返回。启用后以这个报告为准。未接入的模型仍可用 `resident_pool_bytes()` 只报告用量。固定计划拒绝上述两条调整命令。
+
+[CUDA 可调池](../src/plugins/devices/cuda/native/include/muxrt/cuda_resident_pool.hpp)实现 `ProgramMemory`。构造时传入物理内存域、初始额度和可选增长上限，后两项单位为 MiB。初始额度应包含在计划的常驻预算内，另计上下文、驱动开销和其他分配。大小以申请的字节数统计，`take` 和 `release` 使用同步设备分配与释放，适合在安全点增减大块缓冲区。只可借出未分配的整 MiB，借出不改变现有指针。若继续执行需要恢复额度，会话在安全点返回 `cache_wait`，由调度器重新准入。[可执行样例](../tests/fixtures/native_pool/worker.cpp)演示会话保持数据、等待额度和恢复后的分配。
+
 批量回调返回 `muxrt::BatchRows`。成功行填写 JSON 进度，失败行填写 `std::string` 错误原因。模型可将有效行压紧后一次提交设备，并将结果映射回原位置。回调抛异常或返回数量错误时，本次参与的请求都收到错误，其他会话可继续运行。宽度为一时仍调用普通前向或 `Session::step()`。示例的 `project-window` 接受多次读数，在相邻读数之间允许其他请求加入或离开同一批。[GPU 批宽与连续合批实测](../replays/evidence/small-gpu/native-batching.json)
 
 在仓库根目录执行下列命令可生成示例包。假设本机有带 cuBLAS 开发库的 CUDA Toolkit，`CUDA_HOME` 指向其安装目录，并且编译器可找到 nlohmann/json 头文件。

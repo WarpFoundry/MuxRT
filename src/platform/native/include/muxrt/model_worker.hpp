@@ -37,11 +37,22 @@ public:
     virtual Json ready(const Json& peak) = 0;
 };
 
+// Optional model-owned pool. Calls are serialized with session commands.
+// Revoke returns whole unused MiB only. Grow accepts the full grant or throws.
+class ResidentPool {
+public:
+    virtual ~ResidentPool() = default;
+    virtual Json report() const = 0;
+    virtual uint64_t revoke(const std::string& domain, uint64_t mib) = 0;
+    virtual void grow(const std::string& domain, uint64_t mib) = 0;
+};
+
 class Model {
 public:
     virtual ~Model() = default;
     virtual std::unique_ptr<Session> open(std::string task, Json input) = 0;
     virtual Json load_report() const { return nullptr; }
+    virtual ResidentPool* resident_pool() { return nullptr; }
     virtual Json resident_pool_bytes() const { return nullptr; }
     virtual Json warmup(const Json&) { throw std::runtime_error("model has no warmup hook"); }
 };
@@ -149,6 +160,8 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
 
     std::unique_ptr<Model> model;
     detail::Sessions sessions;
+    ResidentPool* pool = nullptr;
+    bool fixed = false;
     RequestBatch* request_batch = nullptr;
     StepBatch* step_batch = nullptr;
     std::string line;
@@ -164,6 +177,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
             } else if (op == "prepare_fixed_pool") {
                 if (!memory || model) throw std::runtime_error("fixed allocator unavailable");
                 memory->prepare(msg);
+                fixed = true;
             } else if (op == "fixed_ready") {
                 if (!memory || !model) throw std::runtime_error("fixed model unavailable");
                 result = memory->ready(msg.at("peak_mib"));
@@ -180,6 +194,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                     throw std::runtime_error("model declares batch but does not implement RequestBatch");
                 if (detail::needs_batch(plan, "step_batch") && !step_batch)
                     throw std::runtime_error("model declares step_batch but does not implement StepBatch");
+                if (!fixed && !plan.contains("fixed_memory")) pool = model->resident_pool();
                 result = model->load_report();
             } else if (op == "unload") {
                 sessions.clear();
@@ -187,6 +202,22 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                 stop = true;
             } else if (!model) {
                 throw std::runtime_error("model is not loaded");
+            } else if (op == "revoke_pool" || op == "grow_cache") {
+                if (!pool) throw std::runtime_error("no adjustable resident pool");
+                const auto& domain = msg.at("domain").get_ref<const std::string&>();
+                const auto& amount = msg.at("mib");
+                if (domain.empty() || !amount.is_number_unsigned() || amount == 0)
+                    throw std::invalid_argument("invalid resident pool request");
+                const auto mib = amount.get<uint64_t>();
+                if (op == "revoke_pool") {
+                    const auto revoked = pool->revoke(domain, mib);
+                    if (revoked > mib) throw std::runtime_error("excessive pool revocation");
+                    result = {{"revoked_mib", revoked}};
+                } else {
+                    pool->grow(domain, mib);
+                    result = {{"granted_mib", mib}};
+                }
+                result["resident_pool_bytes"] = pool->report();
             } else if (op == "warmup") {
                 result = model->warmup(msg.at("config"));
             } else if (op == "open") {
@@ -250,7 +281,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
             Json envelope;
             const bool batch = op == "batch" || op == "tick_batch";
             if (model && (batch || op == "load" || op == "warmup" || op == "cancel" || op == "tick")) {
-                auto pools = model->resident_pool_bytes();
+                auto pools = pool ? pool->report() : model->resident_pool_bytes();
                 if (!pools.is_null()) {
                     if (batch) envelope["batch_report"]["resident_pool_bytes"] = std::move(pools);
                     else if (op == "tick") result["telemetry"]["resident_pool_bytes"] = std::move(pools);

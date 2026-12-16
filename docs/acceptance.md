@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Adaptive BF16 projections through 256 rows
+
+The [four-way 184-row comparison](../replays/evidence/agent-mix/bf16-kernels/short/adaptive/expanded/README.md)
+retained all 27 vLLM successes on 32 short answers in both orders
+and exceeded vLLM in both throughput windows. Adaptive input throughput
+rose 1.07–1.27% over standard MuxRT. Smaller models benefited at some
+repeated lengths, with measurable first-use costs. This build is optional.
+
 ## Optional adaptive BF16 down projection
 
 The [short-prompt replay](../replays/evidence/agent-mix/bf16-kernels/short/adaptive/README.md)
@@ -7,7 +15,7 @@ showed a repeatable warm first-output improvement on Qwen3-4B only.
 Two concurrent short requests gained 2.14–2.57% input throughput
 over standard MuxRT, with no consistent decode gain. Both orders
 beat vLLM in both windows and retained its 27 correct answers.
-The older four-way result remains separate.
+The original two-pair opening result remains separate.
 
 ## Four-input BF16 vocabulary projection
 

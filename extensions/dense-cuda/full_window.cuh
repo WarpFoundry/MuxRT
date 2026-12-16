@@ -1,5 +1,8 @@
 #pragma once
 #include <muxrt/bf16_gemm.cuh>
+#ifdef MUXRT_SHORT_BF16
+#include <muxrt/bf16_short.cuh>
+#endif
 #include <muxrt/bf16_vector.cuh>
 #include <muxrt/bf16_dual.cuh>
 #include <muxrt/bf16_rows.cuh>
@@ -247,6 +250,9 @@ class Plan {
     unsigned cache_tokens=0;
     const float2* rotary=nullptr;
     bool full_bf16=false, dual_decode=false;
+#ifdef MUXRT_SHORT_BF16
+    bool short_down=false;
+#endif
     muxrt::cuda::Bf16Gemm gemm;
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Gemm fp4;
@@ -263,6 +269,15 @@ public:
         // The widened cached kernel always combines them in FP32.
         full_bf16=full_reduction && layers.front().q.bf16;
         dual_decode=full_bf16 && cached_all;
+#ifdef MUXRT_SHORT_BF16
+        if (full_bf16) {
+            int device,major,minor;
+            check(cudaGetDevice(&device));
+            check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
+            check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
+            short_down=major==12 && minor==0;
+        }
+#endif
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
             int device,major;
@@ -578,7 +593,12 @@ public:
             if (span && !compact) packed_activate<inner><<<n*(inner/512),64>>>(
                 reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
-            project(b.down,middle,h,inner,probe);
+#ifdef MUXRT_SHORT_BF16
+            if (short_down && span && !compact && n>=32 && n<=128)
+                muxrt::cuda::short_bf16_product(b.down.bf16,middle,out,h,n,inner);
+            else
+#endif
+                project(b.down,middle,h,inner,probe);
         }
         if (probe) {
             unsigned mismatch;

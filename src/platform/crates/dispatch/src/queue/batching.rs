@@ -94,6 +94,11 @@ impl Dispatcher {
         let mut accepted_work = Memory::new();
         let ledger = LazyCell::new(|| self.ledger());
         let samples = GrantSamples::new(self);
+        let available = |domain: &str| {
+            ledger
+                .unreserved(domain)
+                .min(samples.available().get(domain).copied().unwrap_or(u64::MAX))
+        };
         // next_action already reserved the first row and its workspace.
         let initial = &self.residents[&plan].workspace;
         let now = Instant::now();
@@ -126,7 +131,7 @@ impl Dispatcher {
                 .batch_window_ms(slice, deadline.map(|ms| (ms - load_ms).max(0.)))
         };
         let mut selected_window = window(deadline);
-        let mut accepted_cost = estimate(&stage, 1);
+        let mut accepted_cost = if resume { None } else { estimate(&stage, 1) };
         for peer in peers {
             if budget.remaining() == 0 {
                 break;
@@ -155,12 +160,38 @@ impl Dispatcher {
                     .chain(foreign)
                     .reduce(f64::min),
             );
-            // Uniform peers leave the existing stage unchanged.
-            let previous = (resume && stage != peer_stage).then(|| stage.clone());
+            // A continuation has no additional session or resident charge.
+            // Its workspace depends only on width and grows monotonically.
+            // Check it before changing the forecast for the accepted rows.
+            let resume_work = resume.then(|| p.dispatch_workspace(cold, p.batch_workspace(width)));
+            if let Some(work) = &resume_work {
+                let prior = if accepted == 1 {
+                    initial
+                } else {
+                    &accepted_work
+                };
+                if work.as_ref() != prior
+                    && work.iter().any(|(domain, amount)| {
+                        let extra =
+                            amount.saturating_sub(initial.get(domain).copied().unwrap_or(0));
+                        extra > 0 && extra > available(domain)
+                    })
+                {
+                    break;
+                }
+            }
+            // With no time constraint, only the final resumed group needs
+            // an estimate. A timed rejection must restore its prior shape.
+            let defer = resume && candidate_window.is_none() && foreign.is_none();
+            let previous = (!defer && resume && stage != peer_stage).then(|| stage.clone());
             stage.include(peer_stage, width);
-            let cost = measured
-                .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
-                .or_else(|| estimate(&stage, width));
+            let cost = if defer {
+                None
+            } else {
+                measured
+                    .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
+                    .or_else(|| estimate(&stage, width))
+            };
             let too_slow = (foreign.is_some() && cost.is_none())
                 || candidate_window
                     .zip(cost)
@@ -176,7 +207,9 @@ impl Dispatcher {
             // Opening tiers always price a prefix, even if an intermediate
             // width is more expensive than the next one.
             budget = next_budget;
-            selected.insert(peer.job.id.as_str());
+            if !margins.is_empty() {
+                selected.insert(peer.job.id.as_str());
+            }
             deadline = candidate_deadline;
             if too_slow {
                 if !scan_tiers {
@@ -186,60 +219,65 @@ impl Dispatcher {
                     Some(json!({"width":width,"estimated_ms":cost,"window_ms":candidate_window}));
                 continue;
             }
-            let work = p.dispatch_workspace(
-                cold,
-                measured.map_or_else(|| p.batch_workspace(width), |m| &m.workspace),
-            );
-            let mut peak = work.into_owned();
-            let mut grant = Memory::new();
-            if let Some(cost) = p.batch_resident_mib.get(&width).filter(|_| !resume) {
-                grant = cost.clone();
-                if let Some(held) = self.residents[&plan].resident_widths.get(&width) {
-                    grant.retain(|domain, _| !held.contains_key(domain));
+            if let Some(work) = resume_work {
+                if accepted == 1 || work.as_ref() != &accepted_work {
+                    accepted_work = work.into_owned();
                 }
-            }
-            for (domain, amount) in &grant {
-                let value = peak.entry(domain.clone()).or_default();
-                *value = value.saturating_add(*amount);
-            }
-            let mut extra = peak.clone();
-            if !resume {
+            } else {
+                let work = p.dispatch_workspace(
+                    cold,
+                    measured.map_or_else(|| p.batch_workspace(width), |m| &m.workspace),
+                );
+                let mut peak = work.into_owned();
+                let mut grant = Memory::new();
+                if let Some(cost) = p.batch_resident_mib.get(&width) {
+                    grant = cost.clone();
+                    if let Some(held) = self.residents[&plan].resident_widths.get(&width) {
+                        grant.retain(|domain, _| !held.contains_key(domain));
+                    }
+                }
+                for (domain, amount) in &grant {
+                    let value = peak.entry(domain.clone()).or_default();
+                    *value = value.saturating_add(*amount);
+                }
+                let mut extra = peak.clone();
                 for (domain, mib) in &p.session_mib {
                     let value = extra.entry(domain.clone()).or_default();
                     *value = value.saturating_add(mib.saturating_mul((width - 1) as u64));
                 }
-            }
-            for (domain, amount) in &mut extra {
-                *amount = amount.saturating_sub(initial.get(domain).copied().unwrap_or(0));
-            }
-            let shortage = extra.iter().find_map(|(domain, &needed)| {
-                // The first row already passed admission. A wider execution inside
-                // that grant adds no claim on other instances' headroom.
-                if needed == 0 {
-                    return None;
+                for (domain, amount) in &mut extra {
+                    *amount = amount.saturating_sub(initial.get(domain).copied().unwrap_or(0));
                 }
-                let available = ledger
-                    .unreserved(domain)
-                    .min(samples.available().get(domain).copied().unwrap_or(u64::MAX));
-                (needed > available).then_some((domain, needed, available))
-            });
-            if let Some((domain, needed, available)) = shortage {
-                if !scan_tiers {
-                    break;
+                let shortage = extra.iter().find_map(|(domain, &needed)| {
+                    // The first row already passed admission. A wider execution inside
+                    // that grant adds no claim on other instances' headroom.
+                    if needed == 0 {
+                        return None;
+                    }
+                    let available = available(domain);
+                    (needed > available).then_some((domain, needed, available))
+                });
+                if let Some((domain, needed, available)) = shortage {
+                    if !scan_tiers {
+                        break;
+                    }
+                    blocked_memory = Some(
+                        json!({"width":width,"domain":domain,"extra_needed_mib":needed,"extra_available_mib":available}),
+                    );
+                    // A larger measured tier can cost less than an unmeasured intermediate width.
+                    continue;
                 }
-                blocked_memory = Some(
-                    json!({"width":width,"domain":domain,"extra_needed_mib":needed,"extra_available_mib":available}),
-                );
-                // A larger measured tier can cost less than an unmeasured intermediate width.
-                continue;
+                accepted_work = peak;
+                accepted_grant = grant;
             }
             accepted = width;
             accepted_cost = cost;
             blocked_memory = None;
             blocked_time = None;
-            accepted_work = peak;
-            accepted_grant = grant;
             selected_window = candidate_window;
+        }
+        if resume && accepted_cost.is_none() {
+            accepted_cost = estimate(&stage, accepted);
         }
         candidates.truncate(accepted);
         let tier = (!resume)

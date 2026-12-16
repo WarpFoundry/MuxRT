@@ -6712,3 +6712,57 @@ fn resumed_time_rejection_leaves_room_for_later_peers() {
         }
     }
 }
+
+#[test]
+fn resumed_forecast_prices_only_the_mixed_rows_inside_the_workspace_grant() {
+    for timed in [false, true] {
+        let mut cat = catalog();
+        let p = &mut cat.plans[0];
+        p.resident_mib.insert("gpu".into(), 64);
+        p.step_batch.insert("test".into(), 4);
+        p.max_sessions = std::num::NonZeroUsize::new(4);
+        p.step_ms = 3;
+        p.work_mib.insert("gpu".into(), 20);
+        p.batch_work_mib =
+            serde_json::from_value(json!([{"gpu":5},{"gpu":12},{"gpu":12}])).unwrap();
+        if timed {
+            cat.batch_slice_ms = std::num::NonZeroU64::new(100);
+        }
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let ready = |units| -> Progress {
+            serde_json::from_value(
+                json!({"phase":"loop","next_phase":"advance","batch_key":"shared",
+                "telemetry":{"next_batch_work":{"units":units,"limit":128}}}),
+            )
+            .unwrap()
+        };
+        for id in ["a", "b", "c", "d"] {
+            d.add(job(id, "large", 0)).unwrap();
+        }
+        for (id, n) in [("a", 1), ("b", 2), ("c", 8), ("d", 8)] {
+            let a = step(&mut d, id);
+            d.complete(&a, ready(n), 1.);
+        }
+        // Four live sessions leave 16 MiB. Only three rows can run at once.
+        let first = step(&mut d, "a");
+        let batch = d.coalesce(first);
+        assert!(matches!(&batch,Action::Batch{jobs,..} if jobs.len()==3));
+        d.finish_batch(&batch, vec![Ok(ready(1)), Ok(ready(2)), Ok(ready(8))], 7.);
+        let next = step(&mut d, "d");
+        let batch = d.coalesce(next);
+        assert!(matches!(&batch,Action::Batch{jobs,..} if jobs.len()==3));
+        let rows = d.finish_batch(
+            &batch,
+            (0..3)
+                .map(|_| Ok(serde_json::from_value(json!({"phase":"done","output":true})).unwrap()))
+                .collect(),
+            8.,
+        );
+        assert_eq!(rows.len(), 3);
+        for (_, row) in rows {
+            let trace = row["trace"].as_array().unwrap().last().unwrap();
+            assert_eq!(trace["estimated_step_ms"], 7.);
+            assert_eq!(trace["reserved_work_mib"], json!({"gpu":12}));
+        }
+    }
+}

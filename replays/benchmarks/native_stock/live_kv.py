@@ -20,15 +20,20 @@ def trial(host, catalog, mode):
     config["prewarm"] = []
     background, front = config["plans"]
     device, = background["compute"]
-    config["evict_idle_fixed"] = mode == "swap"
+    repeated = mode in ("instance", "session")
+    arrivals = {12: "front", 72: "second", 132: "third"} if repeated else {12: "front"}
+    config["evict_idle_fixed"] = repeated or mode == "swap"
     budget = sum(p["resident_mib"][device] for p in config["plans"]) + 16 - 64
     config["devices"][device] = budget
     if mode == "control":
         config["plans"] = [background]
     else:
-        background.pop("fixed_memory")
-        background["options"]["kv_swap_mib"] = 64
-        background["resident_mib"]["cpu:0"] += 64
+        for plan in config["plans"] if repeated else [background]:
+            plan.pop("fixed_memory")
+            plan["options"]["kv_swap_mib"] = 64
+            plan["resident_mib"]["cpu:0"] += 64
+            if repeated:
+                plan["options"]["kv_swap_scope"] = mode
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "catalog.json"
         path.write_text(json.dumps(config))
@@ -36,20 +41,22 @@ def trial(host, catalog, mode):
                               text=True) as proc:
             def submit(plan, key):
                 request = dict(id=key, model=plan["model"], task="generate", trace=True,
-                               priority=9 if key == "front" else 0,
+                               priority=9 if key != "held" else 0,
                                input=dict(input_ids=[1, 2, 3, 4] * 32 + [11],
                                           max_new_tokens=192 if key == "held" else 4, stream=True))
-                if key == "front":
+                if key != "held":
                     request["deadline_ms"] = 10000
                 print(json.dumps([request]), file=proc.stdin, flush=True)
 
-            streams = {"held": [], "front": []}
+            streams = {"held": []}
+            if mode != "control":
+                streams.update({name: [] for name in arrivals.values()})
             report = {}
             watchdog = Timer(45, proc.kill)
             watchdog.start()
             try:
                 submit(background, "held")
-                while len(report) < len(config["plans"]):
+                while len(report) < len(streams):
                     row = json.loads(proc.stdout.readline())
                     if "error" in row:
                         raise ValueError(row["error"])
@@ -59,8 +66,8 @@ def trial(host, catalog, mode):
                         if row["delta"]["index"] != len(tokens):
                             raise ValueError("discontinuous stream")
                         tokens.append(row["delta"]["token_id"])
-                        if key == "held" and len(tokens) == 12 and mode != "control":
-                            submit(front, "front")
+                        if key == "held" and mode != "control" and len(tokens) in arrivals:
+                            submit(front, arrivals[len(tokens)])
                     else:
                         if row["ok"]["token_ids"][:-1] != tokens or key in report:
                             raise ValueError("inconsistent final tokens")
@@ -75,13 +82,13 @@ def trial(host, catalog, mode):
     return dict(mode=mode, budget=budget, device=device, replies=report)
 
 
-def collect(host, worker, path):
+def collect(host, worker, path, modes=("control", "swap", "pin")):
     config = json.loads(path.read_text())
     for p in config["plans"]:
         p["release"]["worker"].update(source=str(worker), sha256=digest(worker))
     files = {p["id"]: {k: v["sha256"] for k, v in p["release"].items()} for p in config["plans"]}
     rows = []
-    for mode in ("control", "swap", "pin"):
+    for mode in modes:
         for _ in range(2):
             rows.append(trial(host, config, mode))
             config["plans"].reverse()

@@ -1147,7 +1147,7 @@ repeated experts. A single slot applies its coefficient in the down projection
 after BF16 rounding. Neither optimization changes the workspace contract.
 
 To extend interleaving to larger direct projections, pass
-`ExpertPlan{device.l2_bytes}` as the last argument of `bf16_experts` after
+`ExpertPlan{device.l2_bytes}` as the plan argument of `bf16_experts` after
 binding the worker device. Keep the same grid Y limit. Let R be the number
 of routes and D the smaller of R and the expert count. For each stripe of
 eight columns the plan estimates (16D + R)H BF16 elements for gate/up and
@@ -1160,8 +1160,15 @@ The grouped path takes precedence when the workspace allows it.
 With at least 16 tokens, at most 256 experts, both widths divisible by 64
 and R = tokens × slots between 4E and 4096 inclusive, the preferred grant
 includes a device tile table. It adds `4 + 36 * (ceil(R / 8) + E)` bytes.
-Each replay groups up to eight routes per expert for BF16 tensor core
-projections. Both projections scatter back to the original slots so reduction
+Each replay groups routes into eight-row tiles for BF16 tensor core
+projections. If R ≥ 8E and the three BF16 stacks (6EHM bytes) exceed the
+reported nonzero L2 size, a warp reads each weight fragment once for up
+to four consecutive tiles belonging to the same expert in a four-tile
+window. Otherwise the warp processes one tile. Only the first block in
+each run within a window writes its results. The span comes from the live
+device table, so a replay can change the grouping without recapture.
+The same rule applies to optional lossless reads. The weight footprint
+estimate uses the original slot sizes in both cases. Both projections scatter back to the original slots so reduction
 order stays fixed. The matrix product uses a different FP32 accumulation
 order and may differ slightly after rounding. Reserve only
 `scratch_bytes(false)` to use the direct projections under memory pressure.

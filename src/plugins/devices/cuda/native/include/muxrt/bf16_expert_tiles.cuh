@@ -53,7 +53,7 @@ __device__ inline void accumulate(bf16_detail::F& sum,uint4 a,uint4 b,uint4 x) {
     bf16_detail::dot(sum,{{a.z,b.z,a.w,b.w}},{{x.z,x.w}});
 }
 
-template<bool Activate,bool Packed,class Shape>
+template<bool Activate,bool Packed,unsigned Tiles,class Shape>
 __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* tiles,
         const __nv_bfloat16* input,const __nv_bfloat16* matrix,
         const __nv_bfloat16* up,__nv_bfloat16* output,const unsigned* index) {
@@ -65,10 +65,22 @@ __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* t
     const unsigned lane=threadIdx.x%32, g=lane/4, pair=lane%4;
     const unsigned col=blockIdx.x*64+threadIdx.x/32*16+g;
     const unsigned expert=tile.expert;
-    bf16_detail::F sum{},other{};
+    // Only the first tile of each contiguous expert run inside an aligned
+    // window owns its outputs. Never read descriptors past the live prefix.
+    unsigned span=1;
+    if constexpr (Tiles>1) {
+        if (blockIdx.y%Tiles && tiles[blockIdx.y-1].expert==expert) return;
+        while (blockIdx.y+span<*used && blockIdx.y%Tiles+span<Tiles &&
+               tiles[blockIdx.y+span].expert==expert) ++span;
+    }
+    bf16_detail::F sum[Tiles]{},other[Tiles]{};
     if (expert<s.experts) {
-        const unsigned row=max(tile.rows[g],0);
-        const B* x=input+size_t(Activate?row/s.slots:row)*n+pair*8;
+        const B* x[Tiles];
+        #pragma unroll
+        for (unsigned r=0;r<Tiles;++r) {
+            const unsigned row=r<span ? max(tiles[blockIdx.y+r].rows[g],0) : 0;
+            x[r]=input+size_t(Activate?row/s.slots:row)*n+pair*8;
+        }
         const size_t offset=(size_t(expert)*m+col)*n+pair*8;
         auto read=[&](const B* w,size_t pos,const unsigned* meta) {
             if constexpr (Packed) return unpack(w,meta,pos);
@@ -77,20 +89,32 @@ __global__ void grouped_project(Shape s,const unsigned* used,const ExpertTile* t
         const auto* second=Packed && Activate ? index+size_t(s.experts)*m*n/256 : nullptr;
         #pragma unroll 4
         for (size_t i=0;i<n;i+=32) {
-            const auto v=load8(x+i);
             const auto j=offset+i;
-            accumulate(sum,read(matrix,j,index),read(matrix,j+size_t(8)*n,index),v);
-            if constexpr (Activate)
-                accumulate(other,read(up,j,second),read(up,j+size_t(8)*n,second),v);
+            const auto a=read(matrix,j,index),b=read(matrix,j+size_t(8)*n,index);
+            uint4 c,d;
+            if constexpr (Activate) {
+                c=read(up,j,second);
+                d=read(up,j+size_t(8)*n,second);
+            }
+            #pragma unroll
+            for (unsigned r=0;r<Tiles;++r) {
+                const auto v=load8(x[r]+i);
+                accumulate(sum[r],a,b,v);
+                if constexpr (Activate) accumulate(other[r],c,d,v);
+            }
         }
     }
     #pragma unroll
-    for (int j=0;j<4;++j) {
-        const int dst=tile.rows[pair*2+j%2];
-        if (dst<0) continue;
-        float value=sum.x[j];
-        if constexpr (Activate) value=activate(value,other.x[j],s.limit);
-        output[size_t(dst)*m+col+j/2*8]=B(value);
+    for (unsigned r=0;r<Tiles;++r) {
+        if (r>=span) break;
+        #pragma unroll
+        for (int j=0;j<4;++j) {
+            const int dst=tiles[blockIdx.y+r].rows[pair*2+j%2];
+            if (dst<0) continue;
+            float value=sum[r].x[j];
+            if constexpr (Activate) value=activate(value,other[r].x[j],s.limit);
+            output[size_t(dst)*m+col+j/2*8]=B(value);
+        }
     }
 }
 } // namespace muxrt::cuda::expert_detail

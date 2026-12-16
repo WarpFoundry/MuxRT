@@ -112,14 +112,14 @@ def replay_us(graph):
 
 
 def profile_dispatch(lib):
-    # Sparse routes with full workspace. Both builds must use direct
-    # projections, so arithmetic order and BF16 outputs must match exactly.
+    # Compare the same reduction with and without the device L2 hint.
     stream = torch.cuda.current_stream()
     for n, k, e, h, m in [(15, 1, 4, 1024, 3072), (32, 4, 64, 1536, 512),
-                           (32, 8, 128, 1024, 256)]:
+                           (32, 8, 128, 1024, 256), (192, 1, 3, 1024, 3072),
+                           (192, 2, 16, 768, 512), (192, 4, 8, 2048, 1024)]:
         shape = Shape(n, k, e, h, m, 0)
         size = lib.workspace(shape)
-        assert size == 2*n*k*(h+m)
+        assert (size == 2*n*k*(h+m)) == (n*k < 4*e or n < 16)
         ids = torch.rand(n, e).argsort()[:, :k].contiguous().int()
         scores = torch.rand(n, k)
         x = torch.randn(n, h, dtype=torch.bfloat16)
@@ -232,7 +232,8 @@ def fixture(lib, folder):
 def check_storage(lib):
     ptr = ct.c_void_p
     lib.encode.argtypes = [Shape, ptr, ptr, ptr, ptr, ct.c_size_t, ptr, ptr]
-    lib.packed.argtypes = lib.run.argtypes + [ptr]
+    lib.packed.argtypes = lib.run.argtypes + [ptr, ct.c_uint64]
+    lib.reuse_tiles.argtypes = [Shape, ct.c_uint64]
     stream = torch.cuda.current_stream().cuda_stream
     e, h, m = 3, 256, 512
     count = e * h * m
@@ -259,7 +260,13 @@ def check_storage(lib):
     encode(compressed)
     assert torch.equal(restored, matrices[0].view(torch.int16))
 
-    for n, k in [(1, 1), (4, 2), (9, 1), (33, 2)]:
+    layer_bytes = matrices.numel() * matrices.element_size()
+    boundary = Shape(24, 1, e, h, m, 0)
+    assert not lib.reuse_tiles(boundary, 0)
+    assert not lib.reuse_tiles(boundary, layer_bytes)
+    assert lib.reuse_tiles(boundary, layer_bytes - 1)
+    assert not lib.reuse_tiles(Shape(23, 1, e, h, m, 0), layer_bytes - 1)
+    for n, k in [(1, 1), (4, 2), (9, 1), (23, 1), (24, 1), (33, 2), (127, 3)]:
         shape = Shape(n, k, e, h, m, 0.5)
         ids = torch.zeros(n, k, dtype=torch.int32)
         weights = torch.rand(n, k)
@@ -272,15 +279,19 @@ def check_storage(lib):
             return [v.data_ptr() for v in (ids, weights, x, *stacks, out, scratch)]
 
         plain = args(matrices, expected)
-        encoded = args(compressed, actual)
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
-            assert lib.packed(shape, *encoded, grant, stream, index.data_ptr()) == 0
-        for _ in range(3):
-            graph.replay()
-            assert lib.unbound(shape, *plain, grant, stream) == 0
-            assert torch.equal(actual, expected)
-            ids.random_(-1, e + 1)
+        # Simulate a small L2 even on GPUs where this fixture fits in cache.
+        for stacks, meta in [(matrices, None), (compressed, index.data_ptr())]:
+            candidate = args(stacks, actual)
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
+                assert lib.packed(shape, *candidate, grant, stream, meta, layer_bytes - 1) == 0
+            # Vary the live prefix and move expert boundaries across windows.
+            for high in (1, e + 1, e, 1):
+                ids.random_(-1 if high > e else 0, high)
+                actual.fill_(float("nan"))
+                graph.replay()
+                assert lib.unbound(shape, *plain, grant, stream) == 0
+                assert torch.equal(actual, expected)
 
 
 def main():

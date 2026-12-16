@@ -54,6 +54,14 @@ enum class ExpertPath { linear, interleaved, grouped };
 struct ExpertPlan {
     uint64_t l2_bytes=0;
 
+    // Grouped kernels can share weights across four 8-route tiles when
+    // a layer exceeds L2. Avoid the extra registers for cache-resident
+    // weights or fewer than eight routes per expert on average.
+    bool reuse_tiles(ExpertShape s) const {
+        return l2_bytes && size_t(s.tokens)*s.slots>=8ULL*s.experts &&
+               uint64_t(s.experts)*s.hidden*s.intermediate>l2_bytes/(3*sizeof(uint16_t));
+    }
+
     ExpertPath select(ExpertShape s,size_t bytes) const {
         if (s.tile_capacity() && bytes>=s.scratch_bytes()) return ExpertPath::grouped;
         if (s.intermediate/8>65535 || s.hidden/8>65535) return ExpertPath::linear;

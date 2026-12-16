@@ -4,6 +4,7 @@
 #include <cuda_runtime.h>
 #include <cmath>
 #include <cstdint>
+#include <type_traits>
 
 namespace muxrt::cuda {
 
@@ -95,12 +96,21 @@ inline cudaError_t launch_experts(ExpertShape s,const int* ids,const float* weig
         expert_detail::group<<<1,256,0,stream>>>(ids,unsigned(routes),s.experts,used,tiles,capacity);
         rc=cudaGetLastError();
         if (rc!=cudaSuccess) return rc;
-        expert_detail::grouped_project<true,Packed><<<dim3(s.intermediate/64,capacity),128,0,stream>>>(
-            s,used,tiles,input,gate,up,mid,index);
-        rc=cudaGetLastError();
+        auto grouped=[&](auto count) {
+            constexpr unsigned tiles_per_warp=decltype(count)::value;
+            expert_detail::grouped_project<true,Packed,tiles_per_warp>
+                <<<dim3(s.intermediate/64,capacity),128,0,stream>>>(
+                    s,used,tiles,input,gate,up,mid,index);
+            auto status=cudaGetLastError();
+            if (status!=cudaSuccess) return status;
+            expert_detail::grouped_project<false,Packed,tiles_per_warp>
+                <<<dim3(s.hidden/64,capacity),128,0,stream>>>(
+                    s,used,tiles,mid,down,nullptr,values,last);
+            return cudaGetLastError();
+        };
+        rc=plan.reuse_tiles(s) ? grouped(std::integral_constant<unsigned,4>{})
+                               : grouped(std::integral_constant<unsigned,1>{});
         if (rc!=cudaSuccess) return rc;
-        expert_detail::grouped_project<false,Packed><<<dim3(s.hidden/64,capacity),128,0,stream>>>(
-            s,used,tiles,mid,down,nullptr,values,last);
     } else if (path==ExpertPath::interleaved) {
         expert_detail::project<Packed,true,true><<<dim3(unsigned(routes),s.intermediate/8),256,0,stream>>>(
             s,ids,input,gate,up,mid,index);

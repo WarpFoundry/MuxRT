@@ -58,6 +58,7 @@ if __name__ == "__main__":
     mode.add_argument("--freeze", action="store_true")
     mode.add_argument("--binary", type=Path)
     mode.add_argument("--candidate", type=Path, help="single quality replay of an alternative worker")
+    mode.add_argument("--profile", type=Path, help="replay the installed striped 256-token profile")
     args = parser.parse_args()
     receipt, cases = panel(args.data, args.model, args.prefix)
     if args.prefix:
@@ -72,8 +73,9 @@ if __name__ == "__main__":
     else:
         if receipt != json.loads(labels.read_text()):
             raise ValueError("frozen panel changed")
-        if args.candidate:
-            capture(args.model, cases, args.candidate, [1, 4], args.folder/"candidate.json")
+        if args.candidate or args.profile:
+            dest = "profile.json" if args.profile else "candidate.json"
+            capture(args.model, cases, args.candidate or args.profile, [1, 4], args.folder/dest)
             raise SystemExit(0)
         for pair, order in enumerate(ORDERS):
             for engine in order:

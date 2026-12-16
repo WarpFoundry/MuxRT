@@ -73,7 +73,8 @@ def identity(model):
 
 def reduction_receipt(target, plan):
     descriptor = (target/"package/plugin.json").read_bytes()
-    policy = json.loads(descriptor).get("bf16_reduction")
+    settings = json.loads(descriptor)
+    policy = settings.get("bf16_reduction")
     if policy == "auto":
         package = json.loads((target/"package/muxrt_model.json").read_bytes())
         policy = package["targets"]["cuda"].get("worker_options", {}).get("bf16_reduction")
@@ -81,7 +82,16 @@ def reduction_receipt(target, plan):
             raise ValueError("unexpected automatic reduction policy")
     if plan["options"].get("bf16_reduction") != policy:
         raise ValueError("plan and plugin reduction policies differ")
-    return dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())
+    result = dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())
+    post = settings.get("bf16_post_norm")
+    if plan["options"].get("bf16_post_norm") != post:
+        raise ValueError("plan and plugin post normalization differ")
+    if post is not None:
+        result["bf16_post_norm"] = post
+    if "bf16_opening_limit" in settings:
+        result["bf16_opening_limit"] = settings["bf16_opening_limit"]
+        result["resolved_opening_limit"] = plan.get("open_batch_expand", {}).get("generate", {}).get("max_items")
+    return result
 
 
 def paired_lengths(tokenizer):

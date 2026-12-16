@@ -94,3 +94,71 @@ python "$T/subject_sweep.py" "$DATA" "$BF" "$D/prefix" --prefix --candidate "$D/
 python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E" --candidate
 python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E/prefix" --prefix --candidate
 ```
+
+## Installed BF16 profile
+
+In a separate installation, set `bf16_post_norm` to `"striped"` and
+`bf16_opening_limit` to `256` in `plugins/qk-norm/plugin.json`. Leave
+`bf16_reduction` at `"auto"`. The scripts import with four sessions.
+The installed worker matched the earlier striped candidate and both
+vLLM orders on every first token in both formats at each width.
+These are single replays on previously measured questions.
+The `--profile` check verifies reproduction. The earlier loss of
+correct answers versus the native control remains.
+
+### Opening latency
+
+With striped normalization held fixed, the same installed worker
+ran four times at plan limits 128, 256, 256 and 128. Each run used
+the 20 original plain bursts whose longest input had 129–256 tokens.
+The isolated controls below average both runs for each limit.
+
+| Maximum input | Last first token per burst, ms | Mean request TTFT, ms |
+|---|---:|---:|
+| 128 | 123.80 | 93.29 |
+| 256 | 116.68 | 116.64 |
+
+The first pair waited for the longer batch. Increasing the limit
+did not consistently reduce the time to the last first token for
+four equal-length prompts at 160–256 tokens. The default remains 128.
+All 528 generated IDs matched across the four runs, including eight
+tokens per prompt in three- and four-request boundary tests.
+
+Use the same `D` as above with the control and candidate files.
+Set `PROFILE` to the separate installation's CLI.
+
+```sh
+python "$T/subject_sweep.py" "$DATA" "$BF" "$D" --profile "$PROFILE"
+python "$T/subject_sweep.py" "$DATA" "$BF" "$D/prefix" --prefix --profile "$PROFILE"
+python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E" --profile
+python "$T/check_subject_sweep.py" "$DATA" "$BF" "$E/prefix" --prefix --profile
+python "$T/subject_opening.py" "$DATA" "$BF" "$D/opening.json" --binary "$PROFILE"
+python "$T/subject_opening.py" "$DATA" "$BF" "$E/opening.json"
+```
+
+### Multi-token regression on the existing panel
+
+The installed profile from 1a0bf37a also ran the [64-answer regression](../answer-context/README.md)
+with seed 51798421 and fresh vLLM controls. This is a previously studied
+workload, separate from the 512 questions above. Each of 16 bursts
+generated 64 tokens per request, at width four. Input throughput counts
+time through the last first token, including sampling and delivery.
+Subsequent throughput excludes tokens received before that boundary.
+
+| Order | Engine | Input tok/s | Subsequent tok/s | Mean / p95 TTFT ms | Correct |
+|---|---|---:|---:|---:|---:|
+| 1 | vLLM | 5747.35 | 187.02 | 228.15 / 296.41 | 55 |
+| 1 | MuxRT | 6071.92 | 231.42 | 174.69 / 284.47 | 56 |
+| 2 | MuxRT | 6068.84 | 230.74 | 174.80 / 284.56 | 56 |
+| 2 | vLLM | 5735.13 | 187.19 | 230.42 / 308.11 | 55 |
+
+Both orders retained every vLLM success and added add/0. The prior
+native control already had similar throughput. The comparison measures
+the whole service relative to vLLM. It does not isolate a speedup from
+these settings. The resident projection cache costs an extra 5252 MiB
+over the native base layout. KV budgets match, total memory use can
+differ. Neither cross-model transfer nor equal peak memory was tested.
+
+```sh
+python "$T/check_client_burst.py" "$E/stream" "$BF" bf16 --stream --seed 51798421
+```

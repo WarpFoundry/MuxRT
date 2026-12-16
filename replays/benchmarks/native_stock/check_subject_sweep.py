@@ -47,7 +47,7 @@ def changed(left, right):
     return sum(x != y for x, y in zip(left["tokens"], right["tokens"], strict=True))
 
 
-def audit(data, model, folder, prefix=False, candidate=False):
+def audit(data, model, folder, prefix=False, candidate=False, profile=False):
     labels, cases = panel(data, model, prefix)
     raw = (folder/"labels.json").read_bytes()
     if sha256(raw).hexdigest() != (PREFIX if prefix else LABELS) or labels != json.loads(raw):
@@ -75,6 +75,24 @@ def audit(data, model, folder, prefix=False, candidate=False):
                       "input/s", round(total*1e9/item["ns"], 1),
                       "by subject", [item["subjects"][s] for s in HELD])
             print(pair, engine, "width changes", changed(results[pair, engine, 1], results[pair, engine, 4]))
+    if profile:
+        run = read(folder, "profile")
+        verify(run, expected, "muxrt", "bf16", kv, max_tokens=1)
+        if (run["widths"] != [1, 4] or run["bf16_post_norm"] != "striped"
+                or run["bf16_opening_limit"] != 256 or run["resolved_opening_limit"] != 256
+                or run["layout"] != configs["muxrt"]["layout"]):
+            raise ValueError("wrong profile")
+        previous = read(folder, "candidate")
+        verify(previous, expected, "muxrt", "bf16", kv, max_tokens=1)
+        matched = True
+        for width in (1, 4):
+            item = measure(labels, run["trials"][str(width)], width, config["vocab_size"])
+            old = measure(labels, previous["trials"][str(width)], width, config["vocab_size"])
+            diffs = [changed(item, c) for c in [old, results[0, "vllm", width], results[1, "vllm", width]]]
+            print("profile", width, "correct", len(item["correct"]), "different from candidate and vLLM",
+                  diffs, "input/s", round(total*1e9/item["ns"], 1))
+            matched &= not any(diffs)
+        return matched
     if candidate:
         run = read(folder, "candidate")
         verify(run, expected, "muxrt", "bf16", kv, max_tokens=1)
@@ -119,5 +137,7 @@ if __name__ == "__main__":
     for key in ("data", "model", "folder"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--prefix", action="store_true")
-    parser.add_argument("--candidate", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--candidate", action="store_true")
+    mode.add_argument("--profile", action="store_true")
     raise SystemExit(0 if audit(**vars(parser.parse_args())) else 1)

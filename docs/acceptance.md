@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Optional Qwen3-4B BF16 CUDA profile
+
+The [installed package replay](../replays/evidence/agent-mix/bf16-matrix/unseen-subjects/README.md#installed-bf16-profile)
+matched vLLM first tokens on both formats and retained its 55 correct
+answers on a separate 64-request regression. First-window throughput
+rose 5.65–5.82% and subsequent throughput rose 23.27–23.74% versus
+vLLM on that regression. Widening the opening independently increased
+mean TTFT by 23 ms on the selected mixed-length bursts. Both settings
+remain opt-in. These results only cover one model and GPU.
+
 ## BF16 first-token accuracy on eight additional subjects
 
 The [512-question control](../replays/evidence/agent-mix/bf16-matrix/unseen-subjects/README.md)

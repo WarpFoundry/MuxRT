@@ -1524,6 +1524,15 @@ All 60 sequences matched. The same 4 × 512 tail regression appeared
 (9.00 to 10.36 ms). No vLLM comparison was made for this second model
 in this experiment.
 
+## Measured placement of BF16 views
+
+The [worker and client replays](../replays/evidence/agent-mix/bf16-matrix/alternate/measured-views/README.md)
+test optional load-time probes within the fixed cache grant. SmolLM2 warm
+latency fell 0.96–6.02% while Qwen3 slowed at two lengths. Loading added
+105–164 ms. The SmolLM2 service kept 21/32 baseline successes and sampled
+at 4398 vs 4552 MiB. Decode gained 21.16–21.28%. Input gains of 8.68%
+and 17.73% failed the two-order gate. The feature stays opt-in.
+
 ## Streaming loads and shared BF16 storage accounting
 
 The [SM120 replay](../replays/evidence/agent-mix/bf16-matrix/alternate/streaming/README.md)

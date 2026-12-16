@@ -115,9 +115,9 @@ impl<T: InteractiveMode> Policy for T {
         true
     }
     fn handoff_wait_us(&self, slack_us: u64) -> u64 {
-        // Occupancy forecasts end at the worker receipt. Reserve a tenth
+        // Occupancy forecasts end at the worker receipt. Reserve a third
         // for dispatch, delivery and timing variation on interactive opens.
-        slack_us - slack_us / 10
+        slack_us - slack_us / 3
     }
     fn orders_measured_opens(&self) -> bool {
         T::ORDER_MEASURED_OPENS

@@ -359,7 +359,7 @@ With `MUXRT_COOPERATIVE_YIELD=1`, an interactive policy can request
 a safe boundary for an equal-priority first step. The opening must match
 the calibrated input range of one unambiguous warm deployment with one
 compute queue and an available session slot. The interactive policies
-reserve 10% of `opening_slack_us` for dispatch, delivery and timing variation,
+reserve one third of `opening_slack_us` for dispatch, delivery and timing variation,
 rounded down to whole microseconds. The dispatcher subtracts elapsed
 queue time from the rest. It requests a handoff when predicted queue
 occupancy exceeds the remainder or the duration is unknown. This empirical

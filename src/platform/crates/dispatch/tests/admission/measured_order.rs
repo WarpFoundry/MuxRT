@@ -138,6 +138,10 @@ fn calibrated_slack_requires_an_opening_range() {
 fn warm_target_can_take_one_boundary_then_the_owner_resumes() {
     for (priority, items, deadline, slack, should_yield) in [
         (0, 2, None, 0, true),
+        // The measured 12 ms turn fits in 15 ms, but leaves too little
+        // time for delivery. With 30 ms of slack the opening can wait.
+        (0, 2, None, 15_000, true),
+        (0, 2, None, 30_000, false),
         (0, 2, None, 10_000_000, false),
         (1, 2, None, 0, false),
         (0, 1, None, 0, false),
@@ -266,8 +270,8 @@ fn opening_protection_ends_at_first_result_even_when_the_session_continues() {
 
 #[test]
 fn handoff_margin_is_specific_to_interactive_policies() {
-    for slack in [0, 1, 9, 10, 3325, u64::MAX] {
-        let expected = slack - slack / 10;
+    for slack in [0, 1, 2, 3, 3325, u64::MAX] {
+        let expected = slack - slack / 3;
         assert_eq!(Interactive.handoff_wait_us(slack), expected);
         assert_eq!(MeasuredInteractive.handoff_wait_us(slack), expected);
         assert_eq!(dispatch::policy::RoundRobin.handoff_wait_us(slack), slack);

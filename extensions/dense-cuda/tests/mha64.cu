@@ -154,7 +154,18 @@ int main() {
     check(cudaFree(inputs));
     check(cudaFree(baseline));
     check(cudaFree(batch));
-    double worst=0;
+    // Compare the BF16 outputs to an independent double-precision
+    // reference and to the same kernel without probability correction.
+    auto coarse=buffer<B>(n*h);
+    for (unsigned i=0;i<4;++i) {
+        const unsigned start=i*span;
+        muxrt::cuda::bf16_detail::forward<64,1,false,true,true,false,B>
+            <<<dim3(heads,(lengths[i]+15)/16),32>>>(
+                pos+start,pages,query+start*h,keys,values,coarse+start*h,lengths[i],heads);
+    }
+    check(cudaDeviceSynchronize());
+    double worst=0,squared=0,uncorrected=0;
+    unsigned samples=0;
     for (unsigned i=0;i<4;++i) {
         const unsigned start=i*span, end=start+lengths[i]-1;
         for(unsigned j=0;j<h;++j)
@@ -176,9 +187,18 @@ int main() {
                 double err=std::abs(float(out[row*h+off+j])-accum[j]/sum);
                 if (!(err<=0.008)) throw std::runtime_error("causal attention error");
                 worst=std::max(worst,err);
+                double old=float(coarse[row*h+off+j])-accum[j]/sum;
+                uncorrected+=old*old;
+                squared+=err*err;
+                ++samples;
             }
         }
     }
+    check(cudaFree(coarse));
+    if (!samples || !(squared<uncorrected))
+        throw std::runtime_error("probability correction failed to reduce squared error");
+    printf("MHA64 %u outputs, RMS error %.9f -> %.9f\n",samples,
+           std::sqrt(uncorrected/samples),std::sqrt(squared/samples));
     for (void* p:std::initializer_list<void*>{pos,pages,table,input,query,keys,values,out,last,result,ends})
         check(cudaFree(p));
     printf("MHA64 shuffled pages, max absolute error %.6f\n",worst);

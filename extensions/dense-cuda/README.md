@@ -718,6 +718,12 @@ The plain profile can also use BF16 KV pages with cuBLAS full reduction
 for tied BF16 models with hidden width 2048, feed-forward width 8192
 and 32 independent 64-channel heads. It shares the row projection path
 with the small Qwen3 profile. Each decode row has its own page table.
+For these 64-channel heads the shared attention kernel splits each
+unnormalized softmax weight into a BF16 value and its BF16 residual.
+It multiplies both terms by the same BF16 values and accumulates in
+FP32 before normalization. This adds a second value product during
+both prefill and decode. Queries, KV pages, model weights and attention
+output remain BF16. Rounding can change the selected token.
 For two to four contiguous prefill ranges, the CUDA device plugin launches
 one MHA64 grid per layer. It chooses the warp count from total rows, heads
 and device SM count. Every range rounds up separately to whole blocks,

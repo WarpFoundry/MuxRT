@@ -210,7 +210,9 @@ inline unsigned mha64_tiles(unsigned n,unsigned heads,unsigned sms) {
 }
 
 // One query head per KV head. A warp owns a causal 16-row tile.
-// Invoke separately for each contiguous sequence in a packed turn.
+// Both the single and packed paths include the low BF16 term of the
+// unnormalized probabilities in the FP32 value sum. The query has
+// already been rounded, so there is no corresponding low query term.
 template<bool Independent=false>
 inline cudaError_t bf16_mha64(const Position* pos, const uint32_t* ids,
         const __nv_bfloat16* q, const __nv_bfloat16* k, const __nv_bfloat16* v,
@@ -221,7 +223,7 @@ inline cudaError_t bf16_mha64(const Position* pos, const uint32_t* ids,
     auto launch=[&](auto width) {
         constexpr unsigned tiles=decltype(width)::value;
         const unsigned blocks=Independent ? n : 1+(n-1)/(16*tiles);
-        bf16_detail::forward<64,1,false,true,true,Independent,__nv_bfloat16,tiles>
+        bf16_detail::forward<64,1,true,true,true,Independent,__nv_bfloat16,tiles>
             <<<dim3(heads,blocks),32*tiles,0,stream>>>(pos,ids,q,k,v,out,n,heads);
     };
     if constexpr (Independent) launch(std::integral_constant<unsigned,1>{});
@@ -254,7 +256,7 @@ inline cudaError_t bf16_mha64_batch(const Position* pos,const uint32_t* ids,
     if (blocks>65535) return cudaErrorInvalidValue;
     auto launch=[&](auto size) {
         constexpr unsigned t=decltype(size)::value;
-        bf16_detail::forward<64,1,false,true,true,false,__nv_bfloat16,t,true>
+        bf16_detail::forward<64,1,true,true,true,false,__nv_bfloat16,t,true>
             <<<dim3(heads,blocks),32*t,0,stream>>>(pos,ids,q,k,v,out,n,heads,ranges);
     };
     switch (tiles) {

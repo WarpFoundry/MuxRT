@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 八路满并发下的调度选择
+
+主机 `cb6eea30` 新增可选的 `interactive-resident` 策略。[BF16 双向三轮回放](../replays/evidence/agent-mix/shared-placement/full-kv/README.md)中，两个四槽实例均满载，每组等待行数从 43 降至 21，总耗时中位数下降 9.4%–10.2%。后到组的 token 间隔 P99 增加 11.8–28.4 ms，默认交互调度继续采用原有票序。455 项 Rust 工作区测试通过。
+
 ## 原生 BF16 会话分区与连续前台请求
 
 执行器 `8a2a9d3e` 增加可选的会话级 KV 分区。[三轮双向回放](../replays/evidence/agent-mix/shared-placement/session-kv/README.md)中，两个弹性实例在同一 6677 MiB 预算下，整实例换出共触发 30 次缓存等待，分区换出为 0 次。已加载的 Qwen3 和 SmolLM2 前台请求延迟中位数分别下降 21.75% 和 12.28%。首次请求略慢。此处仅与 MuxRT 整实例换出对比，外部引擎的预填充和解码验收仍需独立完成。

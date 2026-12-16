@@ -15,13 +15,15 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def trial(host, catalog, mode):
+def trial(host, catalog, mode, *, saturated=False, policy=None):
     config = deepcopy(catalog)
     config["prewarm"] = []
     background, front = config["plans"]
     device, = background["compute"]
     repeated = mode in ("instance", "session")
     arrivals = {12: "front", 72: "second", 132: "third"} if repeated else {12: "front"}
+    if saturated:
+        arrivals = {12: "front"}
     config["evict_idle_fixed"] = repeated or mode == "swap"
     budget = sum(p["resident_mib"][device] for p in config["plans"]) + 16 - 64
     config["devices"][device] = budget
@@ -38,19 +40,28 @@ def trial(host, catalog, mode):
         path = Path(folder) / "catalog.json"
         path.write_text(json.dumps(config))
         with subprocess.Popen([host, "run", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              text=True) as proc:
-            def submit(plan, key):
-                request = dict(id=key, model=plan["model"], task="generate", trace=True,
-                               priority=9 if key != "held" else 0,
-                               input=dict(input_ids=[1, 2, 3, 4] * 32 + [11],
-                                          max_new_tokens=192 if key == "held" else 4, stream=True))
-                if key != "held":
-                    request["deadline_ms"] = 10000
-                print(json.dumps([request]), file=proc.stdin, flush=True)
+                              text=True, env=dict(os.environ, MUXRT_POLICY=policy) if policy else None) as proc:
+            width = 4 if saturated else 1
+            limits = (96, 64) if saturated else (192, 4)
 
-            streams = {"held": []}
-            if mode != "control":
-                streams.update({name: [] for name in arrivals.values()})
+            def submit(plan, group):
+                jobs = []
+                urgent = group != "held" and not saturated
+                for i in range(width):
+                    request = dict(id=group + str(i) if saturated else group,
+                                   model=plan["model"], task="generate", trace=True,
+                                   priority=9 if urgent else 0,
+                                   input=dict(input_ids=[1, 2, 3, 4] * 32 + [11 + i],
+                                              max_new_tokens=limits[0 if group == "held" else 1], stream=True))
+                    if urgent:
+                        request["deadline_ms"] = 10000
+                    jobs.append(request)
+                print(json.dumps(jobs), file=proc.stdin, flush=True)
+
+            groups = ["held"] if mode == "control" else ["held", *arrivals.values()]
+            streams = {group + str(i) if saturated else group: []
+                       for group in groups for i in range(width)}
+            pending = dict(arrivals) if mode != "control" else {}
             report = {}
             watchdog = Timer(45, proc.kill)
             watchdog.start()
@@ -66,8 +77,9 @@ def trial(host, catalog, mode):
                         if row["delta"]["index"] != len(tokens):
                             raise ValueError("discontinuous stream")
                         tokens.append(row["delta"]["token_id"])
-                        if key == "held" and mode != "control" and len(tokens) in arrivals:
-                            submit(front, arrivals[len(tokens)])
+                        if key.startswith("held") and len(tokens) in pending and all(
+                                len(v) >= len(tokens) for k, v in streams.items() if k.startswith("held")):
+                            submit(front, pending.pop(len(tokens)))
                     else:
                         if row["ok"]["token_ids"][:-1] != tokens or key in report:
                             raise ValueError("inconsistent final tokens")
@@ -82,7 +94,7 @@ def trial(host, catalog, mode):
     return dict(mode=mode, budget=budget, device=device, replies=report)
 
 
-def collect(host, worker, path, modes=("control", "swap", "pin")):
+def collect(host, worker, path, modes=("control", "swap", "pin"), *, saturated=False, policy=None):
     config = json.loads(path.read_text())
     for p in config["plans"]:
         p["release"]["worker"].update(source=str(worker), sha256=digest(worker))
@@ -90,7 +102,7 @@ def collect(host, worker, path, modes=("control", "swap", "pin")):
     rows = []
     for mode in modes:
         for _ in range(2):
-            rows.append(trial(host, config, mode))
+            rows.append(trial(host, config, mode, saturated=saturated, policy=policy))
             config["plans"].reverse()
     return dict(host=digest(host), files=files, rows=rows)
 

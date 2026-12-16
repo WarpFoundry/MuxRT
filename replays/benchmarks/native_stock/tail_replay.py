@@ -30,6 +30,14 @@ def short_prompts(tokenizer):
             yield [chat[0][1][-left:], chat[1][1][-(n-left):]]
 
 
+def projection_prompts(tokenizer):
+    # Check the two cutoffs, uneven spans and maximum one-token inputs.
+    source = prepare(tokenizer)["rows"][-1]["tokens"]
+    for lengths in ((511,), (512,), (895,), (1023,), (143, 144), (144, 144),
+                    (463, 607), (751, 895), (1023, 1023)):
+        yield [(source[i:]+source*(1+n//len(source)))[:n] for i, n in enumerate(lengths)]
+
+
 def run(model, binary, panel=prompts):
     with TemporaryDirectory() as tmp:
         target = Path(tmp)/"deployment"
@@ -68,9 +76,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("model", "base", "candidate", "output"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--short", action="store_true")
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--short", action="store_true")
+    choice.add_argument("--projection", action="store_true")
     args = parser.parse_args()
+    panel = projection_prompts if args.projection else short_prompts if args.short else prompts
     runs = []
     for binary in (args.base, args.candidate, args.candidate, args.base):
-        runs.append(run(args.model, binary, short_prompts if args.short else prompts))
+        runs.append(run(args.model, binary, panel))
         args.output.write_text(json.dumps(runs)+"\n")

@@ -129,3 +129,17 @@ def four_panel(model, quality_seed):
         raise ValueError("four-way replay needs a quality seed")
     pairs = schedule(model, True, quality_seed=quality_seed)
     return [a+b for a, b in zip(pairs[::2], pairs[1::2], strict=True)]
+
+
+def lookup_panel(model, seed):
+    """Rotate the four lookup lengths so each position gets each length twice."""
+    _, tasks = quality_rows(model, quality_seed=seed)
+    groups = []
+    ordered = []
+    for i in range(0, len(tasks), 4):
+        rows = tasks[i:i+4]
+        shift = (i//4) % 4
+        rows = rows[shift:] + rows[:shift]
+        ordered.extend(rows)
+        groups.append([(row["tokens"], 64) for row in rows])
+    return groups, ordered

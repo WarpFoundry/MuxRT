@@ -8,7 +8,7 @@ from random import Random
 from tokenizers import Tokenizer
 
 from check_staggered import score
-from staggered_panel import four_panel, identity, quality_rows, schedule_digest
+from staggered_panel import four_panel, identity, lookup_panel, quality_rows, schedule_digest
 
 
 def read(root, name):
@@ -99,7 +99,7 @@ def verify(run, expected, engine, mode):
             raise ValueError("unexpected vLLM reduction")
 
 
-def compare(root, model, mode, seed, stream=False):
+def compare(root, model, mode, seed, stream=False, lookup_only=False):
     config = json.loads((model / "config.json").read_text())
     quant = config.get("quantization_config")
     if mode == "bf16":
@@ -108,8 +108,11 @@ def compare(root, model, mode, seed, stream=False):
     elif (not quant or quant.get("format") != "nvfp4-pack-quantized"
           or quant.get("kv_cache_scheme") or quant.get("sparsity_config")):
         raise ValueError("expected NVFP4 with unquantized KV and no sparsity")
-    panel = four_panel(model, seed)
-    tasks = quality_rows(model, quality_seed=seed)
+    if lookup_only:
+        panel, lookups = lookup_panel(model, seed)
+    else:
+        panel = four_panel(model, seed)
+        tasks = quality_rows(model, quality_seed=seed)
     tokenizer = Tokenizer.from_file(str(model / "tokenizer.json"))
     expected = dict(identity(model), seed=seed, schedule=schedule_digest(panel))
     configs = {}
@@ -129,10 +132,20 @@ def compare(root, model, mode, seed, stream=False):
                 p95 = arrivals[(95*len(arrivals)-1)//100]
                 print(tag, engine, "TTFT mean/p95 ms",
                       round(sum(arrivals)/len(arrivals)/1e6, 2), round(p95/1e6, 2))
-            grades, _ = score(tokenizer, *tasks, zip(output[::2], output[1::2], strict=True))
-            correct = {tasks[j][i]["id"] for j, col in enumerate(grades) for i, ok in enumerate(col) if ok}
+            if lookup_only:
+                correct = set()
+                for tokens, task in zip(output, lookups, strict=True):
+                    text = tokenizer.decode(tokens, skip_special_tokens=False)
+                    answer = text.split("<|im_end|>")[0].split("<|endoftext|>")[0].strip()
+                    if answer == task["answer"]:
+                        correct.add(task["id"])
+                scores = [len(correct)]
+            else:
+                grades, _ = score(tokenizer, *tasks, zip(output[::2], output[1::2], strict=True))
+                correct = {tasks[j][i]["id"] for j, col in enumerate(grades) for i, ok in enumerate(col) if ok}
+                scores = list(map(sum, grades))
             results.append((rates, costs, correct))
-            print(tag, engine, [round(v, 2) for v in rates], list(map(sum, grades)),
+            print(tag, engine, [round(v, 2) for v in rates], scores,
                   "early decode tokens" if stream else "first token changes", changes)
         (base, stock, required), (actual, native, correct) = results
         gains = [100*(v/b-1) for v, b in zip(actual, base)]
@@ -150,6 +163,7 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("mode", choices=["bf16", "nvfp4"])
     parser.add_argument("--stream", action="store_true")
+    parser.add_argument("--lookup-only", action="store_true")
     parser.add_argument("--seed", type=int, default=408024)
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only) else 1)

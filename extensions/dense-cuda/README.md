@@ -80,7 +80,7 @@ Compare the reported grant and measure the intended workload.
 ### Prefill with restored row panels
 
 On SM 12.0 the CUDA backend queries the device L2 size. For single-copy
-projections at least as large as L2, it can restore a panel of output
+projections larger than half of L2, it can restore a panel of output
 rows and multiply it immediately. The panel must occupy at most half
 of L2, remain a multiple of 256 rows and divide the matrix evenly.
 The full reduction dimension is unchanged. Each product uses the
@@ -89,15 +89,15 @@ still covers the full matrix for the reference path.
 
 At widths 2 through 512 the first eligible projection of each exact
 shape compares each panel candidate against the full cuBLAS output.
-The optional CUTLASS build adds a 32 × 128 × 32 tile alongside panel
-cuBLAS. Each candidate reuses the same comparison buffer and any
-mismatch disables panel execution for this exact shape. The probe adds
+The optional CUTLASS build adds 32 × 128 × 32 and 64 × 64 × 32 tiles alongside panel
+cuBLAS. Each candidate reuses the same comparison buffer. A bitwise
+mismatch disables only that candidate for this exact shape. The probe adds
 one host synchronization and returns the original full product.
 
 After a match, the worker times three real layer launches per variant,
 including restoration and multiplication. The lowest median wins.
-The base build therefore needs six launches and the CUTLASS build
-needs nine. Timings share eight-width buckets and follow the ordinary
+The base build uses up to six launches and the CUTLASS build
+uses up to twelve. Timings share eight-width buckets and follow the ordinary
 refresh policy. This comparison takes precedence over
 short CUTLASS tuning for eligible projections.
 
@@ -118,7 +118,7 @@ One matching input cannot prove equivalence on every later layer.
 Run the [CUDA check](../../replays/benchmarks/native_stock/bf16_panel.cu)
 with the CUDA 13 cuBLAS headers and runtime library on the test device.
 Repeat with the CUTLASS and CUDA CCCL include paths and
-`-DMUXRT_SHORT_BF16` to exercise the third variant.
+`-DMUXRT_SHORT_BF16` to exercise both extra variants.
 
 ```bash
 nvcc -O3 -std=c++17 --default-stream per-thread -arch=sm_120 \

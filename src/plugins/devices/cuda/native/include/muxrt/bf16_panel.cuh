@@ -33,9 +33,9 @@ template<unsigned Shapes>
 class Bf16PanelPlan {
     using B=__nv_bfloat16;
     static constexpr unsigned short_limit=512,limit=4096;
-    enum Variant : unsigned { panel_blas, full_blas, panel_tile };
+    enum Variant : unsigned { panel_blas, full_blas, panel_tile, panel_square };
 #ifdef MUXRT_SHORT_BF16
-    static constexpr unsigned variants=3;
+    static constexpr unsigned variants=4;
 #else
     static constexpr unsigned variants=2;
 #endif
@@ -44,10 +44,11 @@ class Bf16PanelPlan {
     KernelTimingFile<decltype(choices)> timings;
     KernelTimingFile<decltype(long_choices)> long_timings;
     const Bf16Gemm* owner=nullptr;
-    enum class Match : unsigned char { unknown, different, equal };
+    // Zero denotes an unseen shape. A rejected tile cannot disable its peers.
+    static constexpr unsigned reference=1u<<full_blas;
     struct Shape {
         unsigned m=0,k=0,lanes=0;
-        Match matches[limit+1]={};
+        unsigned char matches[limit+1]={};
     } shapes[Shapes];
     size_t l2=0,capacity=0;
 
@@ -90,7 +91,7 @@ public:
         const auto key=bind_projection_sites(shapes,sites,gemm,provenance);
         if (key.empty()) return {};
         owner=&gemm;
-        const auto base="bf16-panel-v1/"+std::to_string(l2)+"/";
+        const auto base="bf16-panel-v2/"+std::to_string(l2)+"/";
         timings.attach(choices,root,base+"short/"+key);
         long_timings.attach(long_choices,root,base+"long/"+key);
         return {timings.restored(),long_timings.restored()};
@@ -98,7 +99,9 @@ public:
 
     // Reserve at least half the cache for packed weights and activations.
     static unsigned panel_rows(unsigned m,unsigned k,size_t cache) {
-        if (!cache || !k || size_t(m)*k*sizeof(B)<cache) return 0;
+        // Even a matrix smaller than L2 competes with the compressed
+        // source, output and input. Try panels above half the cache.
+        if (!cache || !k || size_t(m)*k*sizeof(B)<=cache/2) return 0;
         while (size_t(m)*k*sizeof(B)>cache/2 && m%512==0) m/=2;
         return m>=256 && size_t(m)*k*sizeof(B)<=cache/2 ? m : 0;
     }
@@ -144,7 +147,7 @@ public:
         if (i==Shapes) return false;
         auto& shape=shapes[i];
         auto& match=shape.matches[n];
-        if (match==Match::different) return false;
+        if (match==reference) return false;
         const unsigned tiles=m*k/256;
         auto run=[&](B* scratch,B* dst,unsigned variant,unsigned* probe=nullptr) {
             auto saved=scratch+size_t(panel)*k;
@@ -153,6 +156,10 @@ public:
                 if (probe) bf16_panel_detail::reference_panel<false><<<grid,256>>>(dst+row,m,saved,probe);
                 bf16_rows::materialize<Lanes><<<panel*k/1024,128>>>(packed,scratch,tiles,k,row*k/256);
 #ifdef MUXRT_SHORT_BF16
+                if (variant==panel_square) {
+                    short_bf16_tile<64,4>(scratch,x,dst+row,panel,n,k,m);
+                    continue;
+                }
                 if (variant==panel_tile) {
                     short_bf16_tile<128,4,32,64>(scratch,x,dst+row,panel,n,k,m);
                     continue;
@@ -166,7 +173,7 @@ public:
             bf16_rows::materialize<Lanes><<<tiles/4,128>>>(packed,scratch,tiles,k);
             gemm.product(scratch,x,out,m,k,n);
         };
-        if (match==Match::equal) {
+        if (match) {
             // Include restoration in all timings. Never split K or
             // compare isolated GEMMs with different cache histories.
             auto launch=[&](unsigned variant,void* ptr) {
@@ -180,7 +187,8 @@ public:
                                                    pool,cudaStreamPerThread,launch);
             }
             std::array<KernelOption,variants> options{};
-            for (auto& option:options) option.workspace_bytes=panel_bytes;
+            for (unsigned v=0;v<variants;++v)
+                options[v]={panel_bytes,bool(match & (1u<<v))};
             options[full_blas].workspace_bytes=full_bytes;
             return choices.try_run_pooled(i,(n-1)/8,options,scratch_bytes,
                                           pool,cudaStreamPerThread,launch);
@@ -196,19 +204,19 @@ public:
             full(scratch);
             auto changed=reinterpret_cast<unsigned*>(wide ? scratch+size_t(panel)*(k+n) : out+2*count);
             check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
-            // Reuse the comparison buffer and accumulate any mismatch.
+            // The wide path has only one alternate, in bit zero.
             if (wide) {
                 run(scratch,out,panel_blas,changed);
             } else {
                 for (unsigned v=0;v<variants;++v) {
                     if (v==full_blas) continue; // Full cuBLAS is the reference.
                     run(scratch,out+count,v);
-                    compare_projection<<<count/256,256>>>(out,out+count,changed);
+                    compare_projection<<<count/256,256>>>(out,out+count,changed,1u<<v);
                 }
             }
             unsigned mismatch;
             check(cudaMemcpy(&mismatch,changed,sizeof(unsigned),cudaMemcpyDeviceToHost));
-            match=mismatch ? Match::different : Match::equal;
+            match=((1u<<(wide ? 2 : variants))-1u) & ~mismatch;
         });
     }
 };

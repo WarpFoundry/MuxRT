@@ -66,7 +66,7 @@ int main(int argc,char** argv) {
         check(cudaStreamSynchronize(cudaStreamPerThread));
         pool.release(live);
         assert(pool.used_bytes()==base);
-        for (unsigned j=0;j<9;++j) {
+        for (unsigned j=0;j<12;++j) {
             assert(project());
             compare<<<n*m/256,256>>>(out,ref,flags+1);
         }
@@ -79,12 +79,15 @@ int main(int argc,char** argv) {
         muxrt_cuda_device_v1 hardware{};
         check(muxrt::cuda::inspect_device(hardware));
         assert(hardware.l2_bytes==size_t(cache));
-        {
+        // Drop the first worker before it can publish any winner.
+        // Then allow three disrupted turns and three samples for
+        // each of up to four candidates in the fresh worker.
+        for (unsigned turns:{4u,3u+3u*4u}) {
             Plan sparse;
             sparse.prepare(hardware,1024*m);
             const auto hits=sparse.attach_cache(root,"test",gemm,sites);
             assert(!hits.long_rows && hits.short_rows==(n>512));
-            for (unsigned turn=0;turn<12;++turn) {
+            for (unsigned turn=0;turn<turns;++turn) {
                 sparse.begin();
                 live=turn==2 ? pressure() : nullptr;
                 check(cudaMemsetAsync(out,0xff,n*m*sizeof(B)));

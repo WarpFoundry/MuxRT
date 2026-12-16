@@ -18,7 +18,7 @@ void verify() {
     int cache;
     check(cudaDeviceGetAttribute(&cache,cudaDevAttrL2CacheSize,0));
     if (!Plan::panel_rows(m,k,cache)) {
-        printf("%u x %u fits L2 or has no eligible panel\n",m,k);
+        printf("%u x %u fits half of L2 or has no eligible panel\n",m,k);
         return;
     }
     auto w=alloc<B>(m*k),scratch=alloc<B>(m*k+2),x=alloc<B>(limit*k);
@@ -119,8 +119,11 @@ int main() {
     constexpr size_t cache=32u<<20;
     assert(!Plan::panel_rows(6144,1024,cache));
     assert(!Plan::panel_rows(16384,2048,0));
+    assert(!Plan::panel_rows(4096,2048,cache));
+    assert(Plan::panel_rows(6144,2048,cache)==3072);
     assert(Plan::panel_rows(16384,2048,cache)==4096);
     assert(Plan::panel_rows(2048,8192,cache)==1024);
+    verify<6144,2048,16>();
     verify<16384,2048,16>();
     verify<2048,8192,32>();
 }

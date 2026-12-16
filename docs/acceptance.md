@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B BF16 exact-answer regression
+
+The [four-request comparison](../replays/evidence/agent-mix/bf16-matrix/answer-context/README.md)
+passed both throughput checks in both service orders. Both engines scored
+55/64. MuxRT dropped a required leading zero on lookup/20 in isolation and
+with peers. The strict retention gate remains open.
+
 ## BF16 projection capacity
 
 The [CUDA event replay](../replays/evidence/agent-mix/bf16-matrix/capacity/README.md)

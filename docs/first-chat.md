@@ -257,6 +257,11 @@ cheaper measured layout on median batch completion time. The usual
 capacity rules still apply, including for unmeasured higher tiers.
 Inspect `plans[0].options.muxrt_resolution.layout_timing` for the
 selected sample. A null layout means the base configuration.
+To calibrate several models for a shared deployment, tune each one
+separately using the same package paths, device, cache directory and
+scheduler settings as the joint deployment. With complete measurements,
+[shared memory allocation](model-packages.md#optional-native-resident-layouts)
+maximizes the sum of measured batch time savings within each round.
 The first-output interval ends when every request has produced output.
 The remaining interval ends at batch completion. Both come from the
 median pass and can overlap different requests' execution phases.

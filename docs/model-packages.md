@@ -16,7 +16,15 @@ with one compute queue and a declared pool domain. It takes the lower of
 physical availability after system reserve and outstanding unbacked
 grants, and logical capacity after existing grants. It deducts the fixed
 peaks of all deployed plans, including those without prewarm, then
-offers each plan one affordable upgrade per round in declaration order.
+offers each plan one affordable upgrade per round. Within a memory pool,
+when every affordable step has calibration data, the host chooses
+the combination with the largest sum of median batch time savings
+that fits the remaining budget. The comparison uses
+the currently selected layout as the starting point for each step.
+Equal savings favor the cheaper combination, then the first encountered.
+Rounds with missing measurements follow declaration order.
+This per-round policy assumes one representative batch per active plan.
+It makes no prediction about relative request frequency.
 Unknown free memory or unmet device requirements leave the base plan
 intact. The planner adds the selected cost to resident MiB and sends
 the opaque ID as `options.muxrt_resident_layout`. The offer list is

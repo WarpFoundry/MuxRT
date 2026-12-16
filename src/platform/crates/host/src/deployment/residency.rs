@@ -74,53 +74,37 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
             }
         }
     }
-    let mut candidates = Vec::new();
-    let mut applied = Vec::new();
+    let mut pools = std::collections::BTreeMap::<String, Vec<Candidate>>::new();
     for index in 0..cat.plans.len() {
         let Some((pool, mut choices)) = offers(cat, index)? else {
             continue;
         };
-        if let Some(cache) = cache {
-            if let Some(report) = timings::read(cat, index, cache) {
-                choices.retain(|choice| report.upgrade(&choice.id));
-                applied.push((index, report));
-            }
+        let report = cache.and_then(|dir| timings::read(cat, index, dir));
+        if let Some(report) = &report {
+            choices.retain(|choice| report.upgrade(&choice.id));
         }
-        let mut eligible = choices.into_iter().peekable();
-        if eligible.peek().is_some() {
-            candidates.push((index, pool.to_owned(), eligible, 0u64));
-        }
+        pools.entry(pool.to_owned()).or_default().push(Candidate {
+            index,
+            choices: choices.into(),
+            selected: None,
+            report,
+            current: 0,
+        });
     }
-    // One upgrade per instance per round, breaking ties in deployment order.
-    loop {
-        let mut changed = false;
-        for (index, pool, choices, current) in &mut candidates {
-            let Some(choice) = choices.peek() else {
-                continue;
-            };
-            let Some(left) = limits.get_mut(pool) else {
-                continue;
-            };
-            let delta = choice.extra_mib - *current;
-            if delta > *left {
-                continue;
+    for (pool, mut candidates) in pools {
+        if let Some(left) = limits.get_mut(&pool) {
+            allocate(&mut candidates, left);
+        }
+        for candidate in candidates {
+            let plan = &mut cat.plans[candidate.index];
+            let id = candidate.selected.as_deref();
+            if let Some(id) = id {
+                plan.options[SELECTED] = json!(id);
+                *plan.resident_mib.entry(pool.clone()).or_default() += candidate.current;
             }
-            let plan = &mut cat.plans[*index];
-            plan.options[SELECTED] = json!(choice.id);
-            *plan.resident_mib.entry(pool.clone()).or_default() += delta;
-            *left -= delta;
-            *current = choice.extra_mib;
-            choices.next();
-            changed = true;
-        }
-        if !changed {
-            break;
-        }
-    }
-    for (index, report) in applied {
-        let options = &mut cat.plans[index].options;
-        if let Some(sample) = report.selected(options[SELECTED].as_str()) {
-            options["muxrt_resolution"]["layout_timing"] = json!(sample);
+            if let Some(sample) = candidate.report.as_ref().and_then(|r| r.selected(id)) {
+                plan.options["muxrt_resolution"]["layout_timing"] = json!(sample);
+            }
         }
     }
     for plan in &mut cat.plans {
@@ -129,6 +113,97 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
         }
     }
     Ok(())
+}
+
+struct Candidate {
+    index: usize,
+    choices: std::collections::VecDeque<Layout>,
+    selected: Option<String>,
+    report: Option<timings::Report>,
+    current: u64,
+}
+
+fn saving(report: Option<&timings::Report>, selected: Option<&str>, next: &Layout) -> Option<u64> {
+    let report = report?;
+    let before = report.selected(selected)?;
+    let after = report.selected(Some(&next.id))?;
+    before.total_us.checked_sub(after.total_us)
+}
+
+// Solve the round as a 0/1 knapsack. Keep only nondominated costs
+// actually reachable in MiB, independent of the reported pool size.
+fn best_steps(steps: &[(usize, u64, u64)], budget: u64) -> Vec<usize> {
+    use std::collections::BTreeMap;
+    let mut states = BTreeMap::from([(0, (0u128, Vec::new()))]);
+    for &(index, cost, saving) in steps {
+        let mut next = states.clone();
+        for (used, (value, mut chosen)) in states {
+            if cost > budget - used {
+                continue;
+            }
+            let total = value + u128::from(saving);
+            let entry = next.entry(used + cost).or_default();
+            if total > entry.0 {
+                chosen.push(index);
+                *entry = (total, chosen);
+            }
+        }
+        let mut best = 0;
+        next.retain(|&used, (value, _)| {
+            let keep = used == 0 || *value > best;
+            best = best.max(*value);
+            keep
+        });
+        states = next;
+    }
+    let (_, (_, chosen)) = states.pop_last().unwrap();
+    chosen
+}
+
+// One step per instance per round. Only compare timings when every
+// affordable contender has measurements for both ends of its step.
+fn allocate(candidates: &mut [Candidate], left: &mut u64) {
+    loop {
+        let mut round = Vec::new();
+        for (index, candidate) in candidates.iter().enumerate() {
+            if let Some(next) = candidate.choices.front() {
+                let cost = next.extra_mib - candidate.current;
+                if cost <= *left {
+                    round.push((
+                        index,
+                        cost,
+                        saving(
+                            candidate.report.as_ref(),
+                            candidate.selected.as_deref(),
+                            next,
+                        ),
+                    ));
+                }
+            }
+        }
+        if round.is_empty() {
+            break;
+        }
+        let measured: Option<Vec<_>> = round
+            .iter()
+            .map(|&(i, cost, saved)| Some((i, cost, saved?)))
+            .collect();
+        let demand: u128 = round.iter().map(|r| u128::from(r.1)).sum();
+        let chosen = match measured {
+            Some(steps) if demand > u128::from(*left) => best_steps(&steps, *left),
+            _ => round.into_iter().map(|(i, _, _)| i).collect(),
+        };
+        for index in chosen {
+            let candidate = &mut candidates[index];
+            let choice = candidate.choices.front().unwrap();
+            let cost = choice.extra_mib - candidate.current;
+            if cost <= *left {
+                candidate.selected = candidate.choices.pop_front().map(|c| c.id);
+                candidate.current += cost;
+                *left -= cost;
+            }
+        }
+    }
 }
 
 fn offers(cat: &Catalog, index: usize) -> Result<Option<(&str, Vec<Layout>)>> {
@@ -214,6 +289,111 @@ mod tests {
         for plan in cat.plans {
             assert_eq!(plan.options[SELECTED], "small");
             assert_eq!(plan.fixed_peak()["pool"], 120);
+        }
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn shared_pool_compares_measured_marginal_savings() {
+        use timings::{Report, Sample};
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path();
+        let first = catalog();
+        let mut second = catalog();
+        second.plans[0].id = "other".into();
+        second.plans[0].model = "other".into();
+        second.plans[0].options[OFFERS][0]["extra_mib"] = json!(10);
+        let calibrate = |cat: &Catalog, small, full| {
+            let sample = |layout: Option<&str>, total_us| Sample {
+                layout: layout.map(str::to_owned),
+                batch_width: 2,
+                first_output_us: 10,
+                remaining_us: total_us - 10,
+                total_us,
+            };
+            Report::save(
+                cat,
+                cache,
+                vec![
+                    sample(None, 100),
+                    sample(Some("small"), small),
+                    sample(Some("full"), full),
+                ],
+            )
+            .unwrap();
+        };
+        let pick = |spare: u64| {
+            let mut cat = first.clone();
+            cat.plans.push(second.plans[0].clone());
+            select_with_cache(
+                &mut cat,
+                Memory::from([("pool".into(), 200 + spare)]),
+                Some(cache),
+            )
+            .unwrap();
+            assert!(
+                cat.plans
+                    .iter()
+                    .map(|p| p.fixed_peak()["pool"])
+                    .sum::<u64>()
+                    <= 200 + spare
+            );
+            cat.plans
+                .iter()
+                .map(|p| p.options[SELECTED].clone())
+                .collect::<Vec<_>>()
+        };
+        calibrate(&first, 80, 77);
+        // Missing measurements preserve declaration order.
+        assert_eq!(pick(20), vec![json!("small"), json!(null)]);
+        calibrate(&second, 90, 50);
+        assert_eq!(pick(20), vec![json!("small"), json!(null)]);
+        // The more efficient step saves less total time when only one fits.
+        calibrate(&second, 85, 79);
+        assert_eq!(pick(20), vec![json!("small"), json!(null)]);
+        calibrate(&second, 75, 69);
+        assert_eq!(pick(20), vec![json!(null), json!("small")]);
+        assert_eq!(pick(30), vec![json!("small"), json!("small")]);
+        assert_eq!(pick(60), vec![json!("small"), json!("full")]);
+        // Recompute from the current layout even when the cheaper tier lost.
+        calibrate(&second, 110, 55);
+        assert_eq!(pick(40), vec![json!(null), json!("full")]);
+        assert_eq!(pick(80), vec![json!("full"), json!("full")]);
+    }
+
+    #[test]
+    fn compare_indivisible_layout_combinations() {
+        assert_eq!(
+            best_steps(&[(0, 1296, 26112), (1, 636, 18714)], 1500),
+            vec![0]
+        );
+        assert_eq!(
+            best_steps(&[(0, 10, 15), (1, 6, 10), (2, 4, 9)], 10),
+            vec![1, 2]
+        );
+        assert_eq!(best_steps(&[(0, 10, 15), (1, 6, 15)], 10), vec![1]);
+        assert_eq!(best_steps(&[(0, 10, 15), (1, 10, 15)], 10), vec![0]);
+        assert_eq!(
+            best_steps(&[(0, 1, u64::MAX), (1, 1, 1)], u64::MAX),
+            vec![0, 1]
+        );
+    }
+
+    #[test]
+    fn compare_round_to_exhaustive_subsets() {
+        let steps = [(0, 3, 8), (1, 7, 15), (2, 2, 5), (3, 6, 14), (4, 5, 12)];
+        let score = |ids: Vec<usize>| {
+            let cost: u64 = ids.iter().map(|&i| steps[i].1).sum();
+            let value: u64 = ids.iter().map(|&i| steps[i].2).sum();
+            (value, std::cmp::Reverse(cost))
+        };
+        for budget in 0..=24 {
+            let best = (0..1 << steps.len())
+                .map(|mask| score((0..steps.len()).filter(|i| mask & (1 << i) != 0).collect()))
+                .filter(|(_, std::cmp::Reverse(cost))| *cost <= budget)
+                .max()
+                .unwrap();
+            assert_eq!(score(best_steps(&steps, budget)), best);
         }
     }
 

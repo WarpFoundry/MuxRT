@@ -197,7 +197,21 @@ impl Dispatcher {
             if matches!(a, Action::Step { start: Some(_), .. }) && progress.output.is_some() {
                 self.observe_warm_tier(index, ms);
             }
-            if let Some(stage) = self.residents.get_mut(&index)?.stage.take() {
+            let resident = self.residents.get_mut(&index)?;
+            if let Some(stage) = resident.stage.take() {
+                if let Some(h) = resident.slots.as_mut() {
+                    // Keep transfer stalls in end-to-end timings, but do not
+                    // charge them again when estimating a resident final step.
+                    let report = &progress.telemetry;
+                    if report["state_slot"].is_object()
+                        && report.get("slot_saved_bytes").is_none()
+                        && report.get("slot_restored_bytes").is_none()
+                        && ms > 0.
+                        && ms.is_finite()
+                    {
+                        h.clean_turns.observe(stage.clone(), 1, ms);
+                    }
+                }
                 self.measured
                     .entry(index)
                     .or_default()
@@ -362,6 +376,7 @@ impl Dispatcher {
         let resident = self.residents.get_mut(&plan)?;
         let id = resident.busy.take()?;
         resident.last = self.tick;
+        resident.observe_slot(&id, &progress.telemetry, progress.output.is_some());
         let total = progress.telemetry["reclaimable_mib"].as_object();
         if let Some(values) =
             total.or_else(|| progress.telemetry["reclaimable_weight_mib"].as_object())

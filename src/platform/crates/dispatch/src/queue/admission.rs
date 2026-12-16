@@ -28,7 +28,12 @@ impl Dispatcher {
         }
         let mut refreshes = std::mem::take(&mut self.memory_refreshes);
         let now = Instant::now();
-        let (ranked, has_deadlines) = self.ranked_entries(now);
+        let (mut ranked, has_deadlines) = self.ranked_entries(now);
+        let slot_finish = if !has_deadlines && ranked.len() > 1 {
+            self.finish_before_swap(&mut ranked)
+        } else {
+            None
+        };
         let busy = LazyCell::new(|| self.busy_queues());
         // Busy queues can rule out every route before memory admission. Build each
         // view on first use and reuse it for the rest of this scheduling decision.
@@ -462,6 +467,14 @@ impl Dispatcher {
             slot.workspace = plan.load_work_mib.clone();
             self.residents.insert(i, slot);
             return Some(Action::Prewarm { plan: i });
+        }
+        if let Some((plan, chosen, report)) = slot_finish {
+            if matches!(&a, Action::Step { id, plan: route, start: None, .. }
+                         if *route == plan && *id == chosen)
+            {
+                self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_slot_finish"] =
+                    report;
+            }
         }
         if let Some((source, report)) = placement_report {
             self.lifecycle.entry(source).or_insert_with(|| json!({}))["last_placement_choice"] =

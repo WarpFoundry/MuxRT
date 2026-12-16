@@ -120,9 +120,16 @@ def verify(exe, root, model):
         start("f", [6]), batch("e", "f", "a"), dict(op="tick", id="b"), unload,
     ])
     assert replies[1]["ok"]["program"]["slot_snapshot_bytes"] == 8
+    initial = [r["ok"] for r in replies[5]["ok"]]
+    assert "remaining_steps" not in initial[0]
+    assert [r["remaining_steps"] for r in initial[1:]] == [2, 2]
+    assert [r["telemetry"]["state_slot"] for r in initial] == [
+        dict(index=i, capacity=3, bytes=8) for i in range(3)]
     assert "no free" in replies[8]["error"]
     restored = replies[10]["ok"]
     assert [r["ok"]["telemetry"]["slot_restored_bytes"] for r in restored[:2]] == [8, 8]
+    assert [r["ok"]["remaining_steps"] for r in restored[:2]] == [1, 1]
+    assert restored[2]["ok"]["telemetry"]["state_slot"]["bytes"] == 0
     assert restored[2]["ok"]["output"]["tokens"] == expected([3], 3)
     assert [r["ok"]["output"]["tokens"] for r in replies[13]["ok"]] == [
         expected([5], 2), expected([6], 1), expected([1, 2, 3], 2, 13)]

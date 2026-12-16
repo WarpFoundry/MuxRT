@@ -18,6 +18,11 @@ struct Decision {
 }
 
 impl Dispatcher {
+    pub(super) fn has_resume_peers(&self, plan: usize, id: &str) -> bool {
+        self.batch_candidates(plan, id, true)
+            .is_some_and(|rows| !rows.peers.is_empty())
+    }
+
     pub fn coalesce(&mut self, action: Action) -> Action {
         let Action::Step {
             plan,

@@ -5986,6 +5986,8 @@ fn traced_requests_locate_acceptance_on_the_dispatch_clock() {
 
 #[path = "admission/measured_order.rs"]
 mod measured_order;
+#[path = "admission/slot_cost.rs"]
+mod slot_cost;
 
 #[test]
 fn expiry_wake_follows_live_deadlines_across_removal_and_id_reuse() {

@@ -38,6 +38,10 @@ pub trait Policy: Send {
     fn keep_warm_ms(&self, _waiting: &Request, _measured_reload_ms: f64) -> f64 {
         0.
     }
+    /// A resident can finish in one turn instead of displacing a live state.
+    fn prefer_slot_finish(&self, _waiting: &Request, _cost: &SlotCost) -> bool {
+        false
+    }
     fn prefer_drain(&self, _waiting: &Request, _cost: &DrainCost) -> bool {
         false
     }
@@ -77,6 +81,14 @@ pub trait Policy: Send {
     }
     fn plan_cost(&self, plan: &Plan, warm: bool, measured_ms: Option<f64>) -> u64;
 }
+pub struct SlotCost {
+    pub waited_ms: f64,
+    pub finish_ms: f64,
+    pub save_ms: f64,
+    pub restore_ms: f64,
+    pub foreground: bool,
+}
+
 pub struct Interactive;
 pub struct MeasuredInteractive;
 
@@ -114,6 +126,12 @@ impl<T: InteractiveMode> Policy for T {
         }
     }
 
+    fn prefer_slot_finish(&self, waiting: &Request, cost: &SlotCost) -> bool {
+        // For a higher priority arrival, only charge what it would actually
+        // wait for. For peers include the return transfer as well.
+        let avoided = cost.save_ms + if cost.foreground { 0. } else { cost.restore_ms };
+        waiting.deadline_ms.is_none() && cost.waited_ms + cost.finish_ms < avoided
+    }
     fn prefer_drain(&self, waiting: &Request, cost: &DrainCost) -> bool {
         waiting.deadline_ms.is_none() && cost.waited_ms + cost.finish_ms <= cost.reload_ms
     }

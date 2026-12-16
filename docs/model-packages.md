@@ -821,6 +821,27 @@ the eviction it caused. A restored row reports `slot_restored_bytes` and
 host times including image allocation and slot release on save, and
 image deallocation on restore. They exclude model execution.
 
+#### Finishing a resident step before eviction
+
+An oversubscribed worker reports `telemetry.state_slot` with the physical
+`index`, slot `capacity` and live image `bytes`. A zero length clears
+the ownership hint. Once decode is the only remaining phase the worker
+also reports the upper bound `remaining_steps` until completion.
+
+The interactive scheduler can let a single resident finish before a fresh
+open when all physical slots are occupied. It requires one eligible route,
+one remaining turn, no compatible resume peers and no pending scheduling
+deadline. The ordinary grant checks still apply. The worker instance keeps
+recent save and restore samples by exact image size. A separate width-one
+stage estimate uses turns without transfers. Missing samples keep normal
+ordering. A cold start never borrows measurements from another instance.
+
+For a higher-priority arrival the wait already incurred plus the estimated
+final turn must be less than the measured save time. For peers the avoided
+cost includes restoration. The instance lifecycle reports
+`last_slot_finish` when the scheduler selects this order. Round-robin
+scheduling retains its ordinary order.
+
 #### CUDA workspace for step shared objects
 
 A `muxrt.step.cuda-so` program can export the optional

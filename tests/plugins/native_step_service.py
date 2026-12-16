@@ -99,10 +99,16 @@ def check_priority(root, sock):
         assert foreground["ok"]["tokens"] == expected([7], 2)
         replies = [future.result() for future in active]
     finished = foreground["trace"][-1]["turn"]
+    assert foreground["trace"][0]["resources"]["slot_saved_bytes"] == 8
+    assert foreground["trace"][0]["resources"]["slot_save_ms"] > 0
+    assert foreground["trace"][-1]["resources"]["state_slot"]["bytes"] == 0
     restores = 0
     for i, reply in enumerate(replies):
         assert reply["ok"]["tokens"] == expected([i+1], 128)
         assert reply["trace"][0]["turn"] < finished < reply["trace"][-1]["turn"]
+        slots = [tick["resources"]["state_slot"] for tick in reply["trace"]]
+        assert all(s["capacity"] == 3 and 0 <= s["index"] < 3 for s in slots)
+        assert [s["bytes"] for s in slots] == [8]*127 + [0]
         restores += sum((t.get("resources") or {}).get("slot_restored_bytes", 0) for t in reply["trace"])
     assert restores >= 8
     instance, = call(sock, {"instances": True})["instances"].values()

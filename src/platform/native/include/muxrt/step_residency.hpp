@@ -119,6 +119,11 @@ public:
         }
         state = {};
     }
+    uint32_t physical(uint32_t id) const { return sessions[id].slot; }
+    size_t current_bytes(uint32_t id) const {
+        const auto bytes = live_size ? live_size(step, physical(id)) : api.bytes;
+        return bytes <= api.bytes ? bytes : 0;
+    }
     size_t image_bytes() const { return api.bytes; }
     const Transfers& transfers(uint32_t id) const { return sessions[id].transfers; }
 };

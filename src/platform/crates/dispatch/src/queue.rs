@@ -23,6 +23,7 @@ mod relocation;
 pub use relocation::PressureMove;
 mod resources;
 mod restart;
+mod slots;
 mod staging;
 mod stream_checkpoint;
 use crate::{
@@ -229,6 +230,7 @@ impl ResidentPool {
 
 #[derive(Default)]
 struct Resident {
+    slots: Option<Box<slots::History>>,
     load_confirmed: bool,
     fixed_unbacked: Memory,
     load_report: Value,

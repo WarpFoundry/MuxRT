@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 最后一步与状态换出成本比较
+
+运行 `cargo test --locked -p dispatch`。[调度回归](../src/platform/crates/dispatch/tests/admission/slot_cost.rs)向实际调度器输入受控耗时。保存 20 ms、恢复 15 ms 时，后台仅剩 1 ms 的最后一步可先完成。最后一步为 24 ms 时，高优先级前台先运行。另覆盖有空槽、剩余多步、状态大小改变、截止时间、等待成本及轮询策略。已核对实例的 `last_slot_finish` 回执。见[调度条件](model-packages.md#finishing-a-resident-step-before-eviction)。
+
+RTX 5060 Ti 上的 `python -m tests.plugins.native_step_batch_so` 和 `python -m tests.plugins.native_step_service` 验证原生 worker 的剩余步数、物理槽位与传输回执。三个长后台任务运行时，前台先完成，后台继续生成且输出正确。短任务先完成的排序分支由受控调度回归验证，尚未测量真实模型前台延迟改善。
+
 ## 按实际状态长度选择换出槽位
 
 在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_snapshots`。[可变大小测试制品](../tests/fixtures/step_program/snapshot.cu)使用三个 16 MiB 设备槽位和真实 CUDA 复制。两个较早使用的槽位各占 16 MiB，最近使用的槽位分别占 1、4 或 16 MiB。前两组优先换出较小的状态，等长时换出最久未使用的状态。每种大小测五次，记录一次运行的中位数。

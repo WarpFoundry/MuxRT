@@ -234,8 +234,11 @@ public:
         }
         if (row.logits) check(api.logits(step, row.logits, vocab, err, sizeof err));
     }
-    void report_transfers(uint32_t slot, muxrt::Json& progress) const {
+    void report_transfers(uint32_t slot, bool terminal, muxrt::Json& progress) const {
         if (!residency) return;
+        progress["telemetry"]["state_slot"] = {
+            {"index", residency->physical(slot)}, {"capacity", batch->slots},
+            {"bytes", terminal ? 0 : residency->current_bytes(slot)}};
         const auto& t = residency->transfers(slot);
         if (t.saved) {
             progress["telemetry"]["slot_saved_bytes"] = t.saved;
@@ -334,12 +337,13 @@ class Request final : public muxrt::Session {
         const auto phase = prefill ? "prefill" : "decode";
         const auto count = result.count;
         muxrt::Json p = {{"phase", phase}, {"work", {{"unit", "tokens"}, {"count", count}}}, {"output", nullptr}};
-        model.report_transfers(slot, p);
+        model.report_transfers(slot, finished(), p);
         p["tokens"] = emit ? 1 : 0;
         if (finished()) {
             if (dump) dump.reset();
             p["output"] = {{"tokens", out}, {"prefill_ms", prefill_ms}, {"decode_ms", decode_ms}};
         } else {
+            if (emit) p["remaining_steps"] = max_tokens - out.size();
             p["next_phase"] = emit ? "decode" : "prefill";
             if (model.can_batch()) p["batch_key"] = model.batch_key();
         }

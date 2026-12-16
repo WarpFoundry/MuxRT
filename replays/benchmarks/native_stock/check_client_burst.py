@@ -62,10 +62,12 @@ def measure_stream(panel, trials, width=4, single=None):
         early += overlap
         first = ready
         if single is not None:
-            for probe, row in zip(single[i], rows, strict=True):
-                if (probe["tokens"] != row["tokens"][:1] or len(probe["ns"]) != 1
-                        or probe["ns"][0] <= 0):
-                    raise ValueError("invalid isolated first token or time")
+            for slot, (probe, row) in enumerate(zip(single[i], rows, strict=True)):
+                if probe["tokens"] != row["tokens"][:1]:
+                    raise ValueError(f"first token mismatch at burst {i}, slot {slot}: "
+                                     f"isolated {probe['tokens']}, stream {row['tokens'][:1]}")
+                if len(probe["ns"]) != 1 or probe["ns"][0] <= 0:
+                    raise ValueError(f"invalid isolated time at burst {i}, slot {slot}")
             first = max(probe["ns"][0] for probe in single[i])
         costs.append((first, end-ready, end, len(case)*63-overlap))
     counts = (sum(len(ids) for case in panel for ids, _ in case), sum(c[3] for c in costs), len(output)*64)

@@ -181,6 +181,8 @@ class ClientBurstTest(unittest.TestCase):
         for bad in ([], [[]], [probes[0][::-1]], [rows[0]]):
             with self.assertRaises(ValueError):
                 measure_stream(self.panel, rows, single=bad)
+        with self.assertRaisesRegex(ValueError, "first token mismatch at burst 0, slot 0"):
+            measure_stream(self.panel, rows, single=[probes[0][::-1]])
         probes[0][0]["ns"] = [0]
         with self.assertRaises(ValueError):
             measure_stream(self.panel, rows, single=probes)

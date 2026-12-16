@@ -21,7 +21,7 @@ class ShortBf16Plan {
     using Tuning=KernelTuning<short_timing_bucket(limit)+1,Shapes,3>;
 
     // The two tiles differ most just beyond a 64-row boundary.
-    // Above 256 rows the original candidate spans 128 tokens, so also
+    // Above 256 rows the original candidate spans 32 tokens, so also
     // consider a 64-token tile even on full blocks. Keep bucket edges aligned.
     static unsigned candidates(unsigned m,unsigned k,unsigned n) {
         const bool extra=n>256 || (n>64 && (n-1)%64<32 && k<=2ull*m);

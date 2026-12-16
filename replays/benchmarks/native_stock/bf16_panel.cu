@@ -134,19 +134,59 @@ void verify_restore() {
     check(cudaFree(flag));
 }
 
+#ifdef MUXRT_SHORT_BF16
+// Inspect what CUTLASS actually launches. Checking only the arithmetic
+// in wave_rows would miss a transposed threadblock shape.
+void verify_grid() {
+    using namespace muxrt::cuda;
+    auto w=alloc<B>(4096*256),x=alloc<B>(512*256),out=alloc<B>(512*4096);
+    for (unsigned n:{129u,257u,263u,288u,289u,320u,321u,385u,512u}) {
+        const unsigned candidate=Plan::wave_rows(16384,n,4096,36);
+        const unsigned m=candidate ? candidate : 4096;
+        cudaGraph_t graph;
+        check(cudaStreamBeginCapture(cudaStreamPerThread,cudaStreamCaptureModeThreadLocal));
+        auto launch=(n-1)%64<32 ? TailPanel::product : SquarePanel::product;
+        launch(w,x,out,m,n,256,4096);
+        check(cudaStreamEndCapture(cudaStreamPerThread,&graph));
+        size_t count=0;
+        check(cudaGraphGetNodes(graph,nullptr,&count));
+        assert(count==1);
+        cudaGraphNode_t node;
+        check(cudaGraphGetNodes(graph,&node,&count));
+        cudaKernelNodeParams params{};
+        check(cudaGraphKernelNodeGetParams(node,&params));
+        auto grid=params.gridDim;
+        assert(grid.z==1);
+        if (candidate) assert(grid.x*grid.y%36==0);
+        if (n==263) assert(grid.x==9 && grid.y==24);
+        if (n==321) assert(grid.x==11 && grid.y==32);
+        check(cudaGraphDestroy(graph));
+    }
+    for (auto ptr:{w,x,out}) check(cudaFree(ptr));
+}
+#endif
+
 int main() {
     verify_restore();
     assert(!Plan::wave_rows(16384,263,4096,0));
     assert(!Plan::wave_rows(16384,263,0,36));
     assert(!Plan::wave_rows(6144,263,3072,36));
 #ifdef MUXRT_SHORT_BF16
+    verify_grid();
     assert(Plan::wave_rows(16384,263,4096,36)==3072);
     assert(Plan::wave_rows(16384,320,4096,36)==2304);
+    // 321 tokens require 11 blocks per 128 channels. A full wave on
+    // 36 SMs needs at least 4608 rows, beyond this panel's capacity.
+    assert(!Plan::wave_rows(16384,321,4096,36));
     for (unsigned units:{1,16,28,36,60,128,192}) for (unsigned n=2;n<=513;++n) {
         const unsigned rows=Plan::wave_rows(16384,n,4096,units);
-        if (!rows) continue;
         const bool tail=(n-1)%64<32;
-        const unsigned tokens=tail ? 128 : 64,channels=tail ? 32 : 64;
+        const unsigned tokens=tail ? 32 : 64,channels=tail ? 128 : 64;
+        unsigned expected=0;
+        if (n>=128 && n<=512) for (unsigned r=2048;r<=3072;r+=channels)
+            if ((r/channels*((n+tokens-1)/tokens))%units==0) expected=r;
+        assert(rows==expected);
+        if (!rows) continue;
         assert(n>=128 && n<=512 && rows>=2048 && rows<=3072);
         assert(rows%channels==0 && (rows/channels*((n+tokens-1)/tokens))%units==0);
     }

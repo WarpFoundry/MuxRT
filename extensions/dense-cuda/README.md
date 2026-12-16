@@ -171,8 +171,13 @@ try a smaller panel. It uses the largest width up to three quarters
 of the base panel whose output grid has a whole number of blocks per
 SM. Widths below half the base panel are skipped. The last panel can
 be shorter and keeps the original output stride. If the last group
-of 64 tokens has 1–32 live rows the tile spans 128 tokens and 32
-channels. Otherwise it spans 64 tokens and 64 channels. The selector
+of 64 tokens has 1–32 live rows the tile spans 32 tokens and 128
+channels. Otherwise it spans 64 tokens and 64 channels. CUTLASS swaps
+the operands for column-major output, so the first block dimension
+indexes tokens. At 321 tokens, each 128-channel group requires 11 blocks.
+With 36 SMs the smallest aligned panel needs 4608 channels and exceeds
+a 4096-channel base panel. The planner skips the smaller candidate in
+that case. At 263 tokens, 3072 channels give a 9 × 24 grid. The selector
 uses the device SM count and L2 capacity, then checks the exact output
 against full cuBLAS. After validation this candidate can execute from
 a smaller scratch grant even if the other candidates no longer fit.
@@ -274,11 +279,12 @@ of eight. The first group contains only 32 within the supported range.
 Groups stay inside tile boundaries. The winning implementation can
 still vary within a group, so sharing a timing decision trades exact
 per-length speed selection for fewer calibration runs.
-The direct plan compares cuBLAS with up to two CUTLASS tiles. For
+The direct plan compares cuBLAS with up to two CUTLASS tiles.
+Tile sizes below are tokens × output channels × reduction depth. For
 K > 2M and N up to 128 the candidate is 64 × 32 × 32. Other products
 through 256 tokens use 64 × 64 × 32. For K ≤ 2M the plan also tries
 32 × 128 × 32 in the first 32 rows after the 64, 128 and 192 row
-boundaries. That alternate uses four warps covering 32 tokens each
+boundaries. That alternate uses four warps covering 32 output channels each
 and three pipeline stages. For 257–512 tokens, the candidates
 depend on the number of live rows in the last group of 64.
 
@@ -289,8 +295,8 @@ depend on the number of live rows in the last group of 64.
 | 33–64 | All | 32 × 128, two warps | 64 × 64 |
 
 Each tile reduces 32 channels per step. The two-warp tile uses four
-pipeline stages and covers 64 tokens per warp. The four-warp variant
-covers 32 tokens per warp so a partial group can finish earlier.
+pipeline stages and covers 64 output channels per warp. The four-warp
+variant covers 32 output channels per warp. Both cover 32 tokens.
 The direct plan uses timing key `bf16-short-v5` to prevent reuse of
 measurements for a different tile. The separate panel plan retains its own
 eligibility rules. Lack of slots or comparison space falls back to cuBLAS.

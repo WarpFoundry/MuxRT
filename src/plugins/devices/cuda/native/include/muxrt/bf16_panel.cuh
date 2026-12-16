@@ -98,7 +98,7 @@ public:
         if (key.empty()) return {};
         owner=&gemm;
         const auto base="bf16-panel-v3/"+std::to_string(l2)+"/";
-        timings.attach(choices,root,base+"short/"+std::to_string(sms)+"/"+key);
+        timings.attach(choices,root,base+"short-grid2/"+std::to_string(sms)+"/"+key);
         long_timings.attach(long_choices,root,base+"long/"+key);
         return {timings.restored(),long_timings.restored()};
     }
@@ -119,8 +119,8 @@ public:
 #ifdef MUXRT_SHORT_BF16
         if (!units || !panel || m/panel<4 || n<128 || n>short_limit) return 0;
         const bool tail=(n-1)%64<32;
-        const unsigned tokens=tail ? 128 : 64;
-        const unsigned channels=tail ? 32 : 64;
+        const unsigned tokens=tail ? TailPanel::tokens : SquarePanel::tokens;
+        const unsigned channels=tail ? TailPanel::channels : SquarePanel::channels;
         const unsigned blocks=(n+tokens-1)/tokens;
         const size_t step=size_t(units/std::gcd(units,blocks))*channels;
         const size_t rows=(size_t(panel)*3/4)/step*step;
@@ -189,11 +189,11 @@ public:
                 restore<<<rows*k/1024,128>>>(packed,scratch,tiles,k,row*k/256);
 #ifdef MUXRT_SHORT_BF16
                 if (variant==panel_square || (variant==panel_wave && (n-1)%64>=32)) {
-                    short_bf16_tile<64,4>(scratch,x,dst+row,rows,n,k,m);
+                    SquarePanel::product(scratch,x,dst+row,rows,n,k,m);
                     continue;
                 }
                 if (variant==panel_tile || variant==panel_wave) {
-                    short_bf16_tile<128,3,32,32>(scratch,x,dst+row,rows,n,k,m);
+                    TailPanel::product(scratch,x,dst+row,rows,n,k,m);
                     continue;
                 }
 #endif

@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## BF16 权重还原分块与 GPU 启动网格
+
+CUDA 后端按 CUTLASS 实际启动的 token 和通道维度估算每个 SM 的线程块数。RTX 5060 Ti 上，[分块测试](../replays/benchmarks/native_stock/bf16_panel.cu)通过 CUDA Graph 核对 9 种长度的实际网格，并按 7 种 SM 数量枚举可行宽度。321 个 token、36 个 SM 时跳过无法均分的小分块。263 个 token 的候选保持 3072 个通道，网格为 9 × 24。启用和关闭 CUTLASS 的构建均通过三种投影形状、2 至 512 全部长度和最长 4096 的抽样检查。
+
+短分块及视图计时缓存已换版。在独立插件副本启用 `bf16_single_copy` 和 `bf16_prefill_cache`，设置 `bf16_prefill_probe_tokens=321`，使用 [重启脚本](../replays/benchmarks/native_stock/bf16_view_restart.py) 对 SmolLM2-1.7B-Instruct 运行 4600 MiB 预算的[服务测试](../replays/evidence/agent-mix/bf16-matrix/alternate/view-restarts/grid-321.json.gz)。缓存命中、截断修复和缩小授权均保持相同输出。本次修复未证明端到端吞吐提升。
+
 ## BF16 合并注意力与 SGLang 复测
 
 同一校准记录、5328 MiB 预算下，SmolLM2-1.7B-Instruct [两套题双向对照](../replays/evidence/agent-mix/bf16-matrix/alternate/packed-mha/sglang/README.md)的四组 decode 增益均超过 15%，未丢失对照答对的题，采样显存峰值低 194 MiB。输入吞吐提升 6.94% 至 14.71%，其中一组低于 10%，尚未稳定达标。

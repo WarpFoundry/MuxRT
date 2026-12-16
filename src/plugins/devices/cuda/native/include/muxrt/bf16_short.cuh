@@ -6,7 +6,9 @@
 namespace muxrt::cuda {
 // Column-major [m,n] output is row-major [tokens,channels] to the caller.
 // All tiles use a full K reduction, without split-K or scratch.
-template<int Tokens,int Stages,int Channels=64,int WarpTokens=32>
+// CUTLASS implements column-major C by swapping operands and problem
+// dimensions. Its unchanged threadblock M therefore indexes tokens.
+template<int Channels,int Stages,int Tokens=64,int WarpChannels=32>
 inline void short_bf16_tile(const __nv_bfloat16* weights,const __nv_bfloat16* input,
                                __nv_bfloat16* output,int m,int n,int k,int stride=0) {
     using namespace cutlass;
@@ -14,7 +16,7 @@ inline void short_bf16_tile(const __nv_bfloat16* weights,const __nv_bfloat16* in
     using C=layout::ColumnMajor;
     using Product=gemm::device::Gemm<T,layout::RowMajor,T,C,T,C,float,
         arch::OpClassTensorOp,arch::Sm80,
-        gemm::GemmShape<Channels,Tokens,32>,gemm::GemmShape<32,WarpTokens,32>,gemm::GemmShape<16,8,16>,
+        gemm::GemmShape<Tokens,Channels,32>,gemm::GemmShape<32,WarpChannels,32>,gemm::GemmShape<16,8,16>,
         epilogue::thread::LinearCombination<T,8,float,float>,
         gemm::threadblock::GemmIdentityThreadblockSwizzle<>,Stages>;
     auto dst=reinterpret_cast<T*>(output);
@@ -26,17 +28,23 @@ inline void short_bf16_tile(const __nv_bfloat16* weights,const __nv_bfloat16* in
         throw std::runtime_error("short BF16 projection failed");
 }
 
-// The first half of a partial 64-token tile can leave a 64-token
-// warp doing work for very few live rows. With many output channels
-// there are enough blocks for the finer 32-token warp to stay busy.
+// Bind the panel planner and launch to the same physical block shape.
+template<int Tokens,int Channels,int Stages>
+struct Bf16PanelTile {
+    static constexpr unsigned tokens=Tokens,channels=Channels;
+    static constexpr auto product=short_bf16_tile<Channels,Stages,Tokens,32>;
+};
+using TailPanel=Bf16PanelTile<32,128,3>;
+using SquarePanel=Bf16PanelTile<64,64,4>;
+
+// At a partial 64-token boundary try a 32-token block. On expanding
+// projections use four warps to cover its 128 output channels.
 constexpr bool short_bf16_fine_tail(int m,int n,int k) {
     return n>256 && m>k && (n-1)%64<32;
 }
 
-// For square and contracting projections keep the 64-token warp as
-// the standard candidate. On partial tiles compare it with a 32-token
-// warp instead of a square block. The last wave can then retire early
-// without adding another timing slot or removing the cuBLAS fallback.
+// On square and contracting projections with a short tail, compare
+// two and four warps over the same block instead of a square block.
 constexpr bool short_bf16_square_alternate(int m,int n,int k) {
     return n>256 && (m>k || (n-1)%64>=32);
 }

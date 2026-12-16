@@ -82,7 +82,7 @@ def verify(binary, model, output, budget_mib):
         def record():
             # Only inspect this test's private cache.
             files = [f for f in (cache/"kernel-timings").glob("*.bin")
-                     if f.read_bytes()[8:].startswith(b"muxrt-views-v2/")]
+                     if f.read_bytes()[8:].startswith(b"muxrt-views-v3/")]
             path, = files
             return path
 

@@ -193,7 +193,7 @@ def meets_engine_target(base, actual, peaks):
 
 
 def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
-            isolate_first=False, engine_target=False, sglang=False):
+            isolate_first=False, engine_target=False, sglang=False, completion_slack_pct=None):
     if engine_target and (budget is None or not isolate_first):
         raise ValueError("--engine-target requires --budget-mib and --isolate-first")
     stream = stream or isolate_first
@@ -231,6 +231,10 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
         peaks = []
         for engine in ("sglang" if sglang else "vllm", "muxrt"):
             run = read(root, tag + "-" + engine)
+            if engine == "muxrt" and completion_slack_pct is not None:
+                from profile_layouts import verify_selection
+                verify_selection(read(root, "calibration"), run["layout_timing"], run["layout"],
+                                 slack=completion_slack_pct)
             trials = run.pop("trials")
             if ("single" in run) != isolate_first:
                 raise ValueError("isolated first-output mode mismatch")
@@ -324,7 +328,12 @@ if __name__ == "__main__":
     panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")
     parser.add_argument("--seed", type=int, default=408024)
     parser.add_argument("--budget-mib", type=int, help="require both sampled peaks within the common limit")
+    parser.add_argument("--completion-slack-pct", type=int,
+                        help="verify both native selections against a four-way calibration report")
     parser.add_argument("--engine-target", action="store_true",
                         help="require +10%% isolated input, +15%% decode and no higher sampled peak in each order")
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile, args.budget_mib, args.isolate_first, args.engine_target, args.sglang) else 1)
+    passed = compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only,
+                     args.width, args.sequence_profile, args.budget_mib, args.isolate_first,
+                     args.engine_target, args.sglang, args.completion_slack_pct)
+    raise SystemExit(0 if passed else 1)

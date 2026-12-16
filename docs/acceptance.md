@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 总耗时容差与跨阶段输出检查
+
+[默认插件的四路 BF16 回放](../replays/evidence/agent-mix/bf16-matrix/alternate/completion-slack/README.md)使用显式校准，在满足延迟优先级的候选中按 `completion_slack_pct` 选择首个输出更快的布局。Qwen3-0.6B 在两组请求的两种启动顺序下均通过 SGLang 点估计门槛。SmolLM2 的首组预填充未达标，补充实验中两轮均仅答对 19/32，参考引擎为 20/32。旧版和两种存储布局均复现了 add/1 的差异。相同前四个 token 下，调整预填充与解码的分界会改变第五个 token。准确率问题尚未解决。
+
 ## CUDA BF16 还原分块与四路回放
 
 [受限工作区及 SGLang 对照](../replays/evidence/agent-mix/bf16-matrix/alternate/wave-panels/README.md)在 RTX 5060 Ti 上验证按 SM 数对齐的较小分块。16384 × 2048 矩阵在 263 和 320 行时分别可用 12 和 9 MiB 工作区，首次验证仍需完整矩阵空间。启用及关闭 CUTLASS 的投影、内存池和重启测试通过。手动配置 1352 MiB 预填充缓存后，SmolLM2 两种顺序均通过四路 SGLang 点估计门槛。旧版相同配置也通过，新候选在实际请求上未胜出。默认描述文件重新校准选中 1056 MiB，单独记录，未据此判定默认策略达标。

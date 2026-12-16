@@ -25,7 +25,36 @@ def layout_score(sample, base):
     return (sum(scaled) + 1) // 2
 
 
-def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, balance=False):
+def verify_selection(report, winner, layout, balance=False, slack=None):
+    """Check the four-request single-batch replay against all reported candidates."""
+    candidates = report["samples"] + [report["smaller_profile"]] + report["smaller_layouts"]
+    for sample in candidates:
+        batch, = sample["batches"]
+        if (batch.get("balance_phases", False) != balance or batch.get("require_phase_gains")
+                or batch["count"] != 1 or batch["batch_width"] != 4 or sample["batch_width"] != 4
+                or batch.get("completion_target_us") or batch.get("first_output_target_us")
+                or batch.get("opening_trial")):
+            raise ValueError("unexpected calibration objective")
+        first, tail = batch["first_output_us"], batch["remaining_us"]
+        if (first < 0 or tail < 0 or first + tail <= 0 or first != sample["first_output_us"]
+                or tail != sample["remaining_us"] or first + tail != sample["total_us"]):
+            raise ValueError("inconsistent calibration durations")
+    scores = [layout_score(s, candidates[0]) for s in candidates]
+    if slack is not None and (balance or type(slack) is not int or not 0 <= slack < 2**32):
+        raise ValueError("invalid completion tolerance")
+    if type(report.get("completion_slack_pct")) is not type(slack) or report.get("completion_slack_pct") != slack:
+        raise ValueError("unexpected completion tolerance")
+    if slack is not None:
+        ceiling = min(scores) * (100 + slack) // 100
+        scores = [s["first_output_us"] if s["total_us"] <= ceiling else float("inf")
+                  for s in candidates]
+    if winner not in candidates or scores[candidates.index(winner)] != min(scores):
+        raise ValueError("resolved plan does not match the calibration objective")
+    if layout != winner["layout"]:
+        raise ValueError("layout does not match selected timing")
+
+
+def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, balance=False, slack=None):
     jobs = sequence_groups(model, plugin, seed)[0][0]
     batch = [dict(task="generate", input=dict(input_ids=ids, max_new_tokens=length))
              for ids, _ in jobs]
@@ -33,19 +62,16 @@ def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, ba
     entry = dict(count=1, jobs=batch)
     if balance:
         entry["balance_phases"] = True
-    work.write_text(json.dumps(dict(compare_profiles=True, batches=[entry])))
+    workload = dict(compare_profiles=True, batches=[entry])
+    if slack is not None:
+        workload["completion_slack_pct"] = slack
+    work.write_text(json.dumps(workload))
     report = json.loads(subprocess.check_output([binary, "tune", deployment, work]))
     catalog = json.loads(subprocess.check_output([binary, "resolve", deployment]))
     plan, = catalog["plans"]
-    candidates = report["samples"] + [report["smaller_profile"]] + report["smaller_layouts"]
-    winner = plan["options"]["muxrt_resolution"]["layout_timing"]
-    if any(s["batches"][0].get("balance_phases", False) != balance for s in candidates):
-        raise ValueError("unexpected calibration objective")
-    scores = [layout_score(s, candidates[0]) for s in candidates]
-    if winner not in candidates or scores[candidates.index(winner)] != min(scores):
-        raise ValueError("resolved plan does not match the calibration objective")
-    if plan["options"].get("muxrt_resident_layout") != winner["layout"]:
-        raise ValueError("layout does not match selected timing")
+    options = plan["options"]
+    verify_selection(report, options["muxrt_resolution"]["layout_timing"],
+                     options.get("muxrt_resident_layout"), balance, slack)
     live = root / f"{length}.json"
     live.write_text(json.dumps(catalog))
     return live, catalog, report
@@ -117,16 +143,22 @@ if __name__ == "__main__":
     parser.add_argument("budget", type=int)
     parser.add_argument("--prepare-bundle", type=Path,
                         help="keep a 64-token tuned deployment for independent client_burst runs")
-    parser.add_argument("--balance-phases", action="store_true",
-                        help="give equal relative weight to first and remaining output")
+    objectives = parser.add_mutually_exclusive_group()
+    objectives.add_argument("--completion-slack-pct", type=int,
+                            help="prefer earliest first output within this percent of fastest completion")
+    objectives.add_argument("--balance-phases", action="store_true",
+                            help="give equal relative weight to first and remaining output")
     args = parser.parse_args()
-    if args.balance_phases and args.prepare_bundle is None:
-        parser.error("--balance-phases requires --prepare-bundle")
+    if args.completion_slack_pct is not None and not 0 <= args.completion_slack_pct < 2**32:
+        parser.error("--completion-slack-pct requires a nonnegative 32-bit integer")
+    if (args.balance_phases or args.completion_slack_pct is not None) and args.prepare_bundle is None:
+        parser.error("objective options require --prepare-bundle")
     with TemporaryDirectory() as tmp:
         if args.prepare_bundle is not None:
             deployment = prepare(args.binary, args.model, args.budget, args.prepare_bundle)
             _, _, report = calibrate(args.binary, deployment, args.plugin, args.model,
-                                     Path(tmp), 64, seed=94724631, balance=args.balance_phases)
+                                     Path(tmp), 64, seed=94724631, balance=args.balance_phases,
+                                     slack=args.completion_slack_pct)
             print(json.dumps(report))
         else:
             print(json.dumps(run(args.binary, args.model, args.plugin, args.budget, Path(tmp))))

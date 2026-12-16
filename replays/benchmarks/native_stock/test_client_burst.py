@@ -19,6 +19,28 @@ class ClientBurstTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             leave_one_out(base[:1], native[:1])
 
+    def test_completion_slack_selection(self):
+        from profile_layouts import verify_selection
+
+        def sample(layout, first, total):
+            timing = dict(first_output_us=first, remaining_us=total-first, batch_width=4)
+            return dict(layout=layout, total_us=total, batches=[dict(count=1, **timing)], **timing)
+
+        base = sample(None, 30, 1000)
+        compact = sample(None, 25, 1012)
+        near = sample("near", 20, 1010)
+        outside = sample("outside", 5, 1011)
+        report = dict(samples=[base], smaller_profile=compact, smaller_layouts=[near, outside],
+                      completion_slack_pct=1)
+        verify_selection(report, near, "near", slack=1)
+        for winner, layout, pct in [(base, None, 1), (near, "outside", 1), (outside, "outside", 1),
+                                    (near, "near", 2), (near, "near", None)]:
+            with self.assertRaises(ValueError):
+                verify_selection(report, winner, layout, slack=pct)
+        outside["total_us"] = 1010
+        with self.assertRaisesRegex(ValueError, "durations"):
+            verify_selection(report, near, "near", slack=1)
+
     def test_engine_target(self):
         from check_client_burst import compare, meets_engine_target
         base = [100, 200]

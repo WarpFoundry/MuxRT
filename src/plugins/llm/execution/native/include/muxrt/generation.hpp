@@ -52,6 +52,25 @@ struct Row {
     std::unique_ptr<PrefillState>* decode_pause = nullptr;
 };
 
+// One scheduler grant spans the whole batch, including sampling and KV commits.
+// Use the slowest completed step of this turn to price another step.
+struct DecodeWindow {
+    using Clock = std::chrono::steady_clock;
+    std::optional<double> grant;
+    std::optional<Clock::time_point> start;
+    double elapsed = 0, slowest = 0;
+
+    explicit DecodeWindow(std::optional<double> ms) : grant(ms) {
+        if (ms) start = Clock::now();
+    }
+    bool fits(Clock::time_point now) {
+        const double used = std::chrono::duration<double, std::milli>(now - *start).count();
+        slowest = std::max(slowest, used - elapsed);
+        elapsed = used;
+        return used + slowest < *grant;
+    }
+};
+
 class Generation : public Model, public StepBatch {
     static constexpr uint32_t max_decode_steps = 8;
     const Limits limits_;
@@ -77,7 +96,7 @@ class Generation : public Model, public StepBatch {
         Sampler sampler_;
         std::vector<int32_t> prompt_, output_, stops_;
         uint32_t limit_, chunk_, decode_steps_ = 1;
-        bool mixed_ = false, stream_ = false;
+        bool mixed_ = false, stream_ = false, automatic_ = false;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         const uint32_t slot;
@@ -98,9 +117,13 @@ class Generation : public Model, public StepBatch {
             stream_ = input.value("stream", false);
             if (input.contains("decode_steps")) {
                 const auto& steps = input.at("decode_steps");
-                if (!steps.is_number_integer() || !steps.get<uint64_t>() || steps.get<uint64_t>() > max_decode_steps)
-                    throw std::invalid_argument("decode_steps must be an integer from 1 to 8");
-                if (!stream_) decode_steps_ = steps.get<uint32_t>();
+                if (steps == "auto") {
+                    automatic_ = !stream_;
+                } else {
+                    if (!steps.is_number_integer() || !steps.get<uint64_t>() || steps.get<uint64_t>() > max_decode_steps)
+                        throw std::invalid_argument("decode_steps must be auto or an integer from 1 to 8");
+                    if (!stream_) decode_steps_ = steps.get<uint32_t>();
+                }
             }
             chunk_ = owner.limits_.chunk;
             if (input.contains("prefill_chunk")) {
@@ -163,8 +186,10 @@ class Generation : public Model, public StepBatch {
                     {"telemetry",{{"cached_tokens",0},
                                   {"next_batch_work",{{"units",work()},{"limit",owner_.limits_.batch_tokens}}}}}};
         }
-        uint32_t decode_steps() const {
-            return prefill() || held || mixed_ ? 1 : decode_steps_;
+        uint32_t decode_steps(bool timed = false) const {
+            if (prefill() || held || mixed_) return 1;
+            if (timed) return automatic_ ? max_decode_steps : 1;
+            return decode_steps_;
         }
         bool greedy() const { return sampler_.greedy(); }
         Row row(PageView cache) const {
@@ -210,7 +235,8 @@ class Generation : public Model, public StepBatch {
             // Layer continuations retain their private resume key.
             reply["next_phase"] = prefill() ? "prefill" : "decode";
             // Keep cost samples separate while preserving decode compatibility.
-            if (decode_steps() > 1) reply["next_phase"] = "decode_" + std::to_string(decode_steps());
+            if (decode_steps(true) > 1) reply["next_phase"] = "decode_auto";
+            else if (decode_steps() > 1) reply["next_phase"] = "decode_" + std::to_string(decode_steps());
             reply["batch_key"] = mixed_ && !input.budget_start ? "mixed" : (prefill() ? "prefill" : "decode");
             reply["telemetry"]["next_batch_work"] = {{"units", work()}, {"limit", owner_.limits_.batch_tokens}};
             return reply;
@@ -296,19 +322,19 @@ private:
     }
 
     BatchRows run(const std::vector<Session*>& states, std::optional<double> budget) {
+        DecodeWindow window(budget);
         for (uint32_t previous = 0; ; ++previous) {
-            auto replies = run_once(states, budget, previous);
+            auto replies = run_once(states, window, previous);
             if (!replies.empty()) return replies;
         }
     }
 
     // An empty result continues the same nonempty group without publishing
     // intermediate receipts. Never silently change batch shape within a turn.
-    BatchRows run_once(const std::vector<Session*>& states, std::optional<double> budget, uint32_t previous) {
+    BatchRows run_once(const std::vector<Session*>& states, DecodeWindow& window, uint32_t previous) {
+        const auto budget = window.grant;
         // A waiting sibling (including a missing storage row) needs a boundary.
-        uint32_t cap = !budget && states.size() == active_ ? max_decode_steps : 1;
-        std::optional<std::chrono::steady_clock::time_point> start;
-        if (budget) start = std::chrono::steady_clock::now();
+        uint32_t cap = states.size() == active_ ? max_decode_steps : 1;
         std::vector<std::optional<PageTable::Append>> writes(states.size());
         std::vector<std::unique_ptr<PrefillState>> paused(states.size());
         std::vector<Row> rows;
@@ -317,7 +343,7 @@ private:
             if (!state) throw std::invalid_argument("missing generation session");
             auto& seq = dynamic_cast<Sequence&>(*state);
             if (!seq.belongs_to(*this)) throw std::invalid_argument("foreign generation session");
-            cap = std::min(cap, seq.decode_steps());
+            cap = std::min(cap, seq.decode_steps(budget.has_value()));
             const auto n = seq.work();
             if (n > remaining) throw std::length_error("token budget exceeded");
             remaining -= n;
@@ -329,7 +355,7 @@ private:
                 return {seq.reserve(*writes[i])};
             rows.push_back(seq.row(seq.held ? seq.held->view() : writes[i]->view()));
             rows.back().resume = seq.state.get();
-            rows.back().budget_start = start;
+            rows.back().budget_start = window.start;
             if (seq.prefill()) rows.back().pause = &paused[i];
             else rows.back().decode_pause = &paused[i];
         }
@@ -363,7 +389,7 @@ private:
             seq.sample(rows[i], logits[i]);
             if (more && seq.done()) more = false;
         }
-        if (more && !yield_requested()) return {};
+        if (more && !yield_requested() && (!budget || window.fits(DecodeWindow::Clock::now()))) return {};
 
         BatchRows results;
         results.reserve(rows.size());

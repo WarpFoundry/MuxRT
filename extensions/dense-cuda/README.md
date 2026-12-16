@@ -1199,7 +1199,7 @@ The same forward, sampler, page table and stop rules apply to each token.
 {"input_ids":[9707,11,1879,358,646,1520],"max_new_tokens":65,"decode_steps":4}
 ```
 
-The first output still ends prefill. Streaming, mixed prefill/decode,
+The first output still ends prefill. With an integer cap, streaming, mixed prefill/decode,
 a time budget, a suspended row, or a sibling outside the running batch
 limits the turn to one forward. A terminal row or a layer pause ends
 the turn for all rows. The worker checks an enabled cooperative handoff
@@ -1211,6 +1211,22 @@ default for latency-sensitive workloads. The cap applies to token count,
 not wall time. Multi-step receipts report committed tokens and final KV
 length. The next phase includes the cap (for example `decode_4`) to keep
 cost estimates separate. The batch compatibility key remains `decode`.
+
+### Adaptive decode within a scheduler grant
+
+Set `input.decode_steps` to `"auto"` for final-only work that can share a
+time slice. The deployment can set `step_slice_ms`. The scheduler may also
+grant a shorter window based on competing deadlines. Without a grant this
+mode performs one forward. With a grant, every member of the batch must
+opt in to adaptive decode. The same eligibility and handoff checks apply.
+
+After each completed forward the runner measures elapsed time including
+sampling and KV commits. It starts another forward only if remaining time
+exceeds the slowest step measured in this turn, up to eight steps. The
+whole batch shares one start time. A zero grant still allows one progress
+attempt. This is a soft budget. Device variability, the first forward and
+reply delivery can extend past it. The next phase is `decode_auto`. A
+suspended layer resumes on its own turn before becoming eligible again.
 
 ## Sharing the GPU during prompt processing
 

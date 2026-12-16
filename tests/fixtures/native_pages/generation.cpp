@@ -13,9 +13,11 @@ struct Counter : llm::Generation {
     int device_pick = -1;
     double budget = 0;
     bool timed = false;
+    std::vector<std::chrono::steady_clock::time_point> starts;
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double ms) override {
         budget = ms;
         timed = rows.front().budget_start.has_value();
+        if (timed) starts.push_back(*rows.front().budget_start);
         for (const auto& row : rows) assert(row.budget_start == rows.front().budget_start);
         if (fail) throw std::runtime_error("device failed");
         std::vector<std::vector<float>> result;
@@ -49,6 +51,68 @@ struct Counter : llm::Generation {
 template<class F>
 void rejected(F f) {
     try { f(); assert(false); } catch (const std::exception&) {}
+}
+
+void check_auto_decode() {
+    using namespace std::chrono;
+    llm::DecodeWindow window(15.0);
+    const auto start = *window.start;
+    assert(window.fits(start + milliseconds(5)));
+    assert(window.fits(start + milliseconds(7)));
+    assert(!window.fits(start + milliseconds(10))); // reserve the slowest step, including ties
+    Counter engine;
+    Json input = {{"input_ids",{1}}, {"max_new_tokens",7}, {"decode_steps","auto"}};
+    {
+        auto row = engine.open("generate", input);
+        assert(row->step()["next_phase"] == "decode_auto");
+        assert(row->step()["tokens"] == 1);
+        assert(row->step_with_budget(0)["tokens"] == 1);
+        engine.handoff = true;
+        assert(row->step_with_budget(1000)["tokens"] == 1);
+        engine.handoff = false;
+        engine.starts.clear();
+        const auto done = row->step_with_budget(1000);
+        assert(done["tokens"] == 3 && done["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
+        assert(engine.starts.size() == 3 && engine.starts.front() == engine.starts[1] &&
+               engine.starts.front() == engine.starts[2]);
+    }
+    {
+        auto left = engine.open("generate", input);
+        auto fixed = input;
+        fixed["decode_steps"] = 4;
+        auto right = engine.open("generate", fixed);
+        std::vector<Session*> both{left.get(), right.get()};
+        engine.step_batch(both);
+        for (const auto& r : engine.step_batch_with_budget(both, 1000))
+            assert(std::get<Json>(r)["tokens"] == 1);
+        for (const auto& r : engine.step_batch(both)) assert(std::get<Json>(r)["tokens"] == 1);
+        assert(left->step_with_budget(1000)["tokens"] == 1);
+    }
+    {
+        auto left = engine.open("generate", input);
+        auto right = engine.open("generate", input);
+        std::vector<Session*> both{left.get(), right.get()};
+        engine.step_batch(both);
+        engine.pause_decode_at = 3;
+        for (const auto& r : engine.step_batch_with_budget(both, 1000)) {
+            const auto& result = std::get<Json>(r);
+            assert(result["phase"] == "decode_layers" && result["tokens"] == 2);
+            assert(result["telemetry"]["cached_tokens"] == 3);
+        }
+        engine.pause_decode_at = 0;
+        engine.expected_resume = 2;
+        for (const auto& r : engine.step_batch_with_budget(both, 1000))
+            assert(std::get<Json>(r)["tokens"] == 1);
+        engine.expected_resume = 0;
+        for (const auto& r : engine.step_batch_with_budget(both, 1000))
+            assert(std::get<Json>(r)["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
+    }
+    {
+        input["stream"] = true;
+        auto row = engine.open("generate", input);
+        assert(row->step()["next_phase"] == "decode");
+        assert(row->step_with_budget(1000)["delta"]["index"] == 1);
+    }
 }
 
 void check_decode_steps() {
@@ -135,6 +199,7 @@ void check_decode_steps() {
 }
 
 int main() {
+    check_auto_decode();
     check_decode_steps();
     Counter model, other;
     Json prompt = {{"input_ids",{1,2,3,4,5}}, {"max_new_tokens",4}};

@@ -427,6 +427,8 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 `src/platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
 
+自回归执行器可向 `Generation` 构造函数传入由模型持有的 `SessionStorage*`。对象须覆盖所有会话的生命周期。`slots()` 返回 1 表示共享池，返回并发上限表示每个槽位独占一段页号。执行器负责分配槽位，在打开、执行和释放时调用 `touch`。设备插件负责驻留状态，执行器在写页前通过 `available` 检查，缺页行直接返回 `wait_for` 回执，其余行按原顺序执行。回执中的 `cache_debt_target_mib` 是恢复该行后允许剩余的实例欠额。未传入该接口时继续使用公共页池。
+
 需要跨实例出借空闲额度时，非固定计划可让 `Model::resident_pool()` 返回模型自己持有的 `muxrt::ResidentPool*`，直到模型卸载前始终有效。驱动在安全点串行处理宿主的 `revoke_pool` 和 `grow_cache`，将实际回收量或完整授予量连同 `report()` 的绝对用量返回。启用后以这个报告为准。未接入的模型仍可用 `resident_pool_bytes()` 只报告用量。固定计划拒绝上述两条调整命令。
 
 [CUDA 可调池](../src/plugins/devices/cuda/native/include/muxrt/cuda_resident_pool.hpp)实现 `ProgramMemory`。构造时传入物理内存域、初始额度和可选增长上限，后两项单位为 MiB。初始额度应包含在计划的常驻预算内，另计上下文、驱动开销和其他分配。大小以申请的字节数统计，`take` 和 `release` 使用同步设备分配与释放，适合在安全点增减大块缓冲区。只可借出未分配的整 MiB，借出不改变现有指针。若继续执行需要恢复额度，会话在安全点返回 `cache_wait`，由调度器重新准入。[可执行样例](../tests/fixtures/native_pool/worker.cpp)演示会话保持数据、等待额度和恢复后的分配。

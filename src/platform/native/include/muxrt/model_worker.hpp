@@ -51,6 +51,17 @@ public:
     virtual void grow(const std::string& domain, uint64_t mib) = 0;
 };
 
+// Model-owned storage may partition its backing by session. Slot numbers
+// are local to one worker. A single partition gates the entire instance.
+class SessionStorage {
+public:
+    virtual ~SessionStorage() = default;
+    virtual uint32_t slots() const = 0;
+    virtual bool available(uint32_t slot) const = 0;
+    virtual Json wait_for(uint32_t slot) const = 0;
+    virtual void touch(uint32_t slot, bool active) noexcept = 0;
+};
+
 class Model {
 public:
     virtual ~Model() = default;

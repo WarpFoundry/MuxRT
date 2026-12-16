@@ -1473,3 +1473,22 @@ back its grant after serving. With permanent fixed grants, the scheduler
 defers an incompatible cold start until the active session completes.
 The comparison in `replays/benchmarks/native_stock/live_kv.py` exercises
 both policies and checks the results against fixed-memory controls.
+
+### Per-session KV backing
+
+Set `options.kv_swap_scope` to `session` on an elastic swap plan to
+partition the page pool into equal ranges. The default scope is `instance`.
+In session mode the segment size is one session's K or V stripe per layer.
+It replaces the 16 MiB alignment above. Context must contain whole pages,
+a stripe must contain whole MiB and CUDA allocation granules, and the host
+reservation for swap must contain whole stripes.
+
+On the first trim, idle slots precede active slots in least-recently-used
+order. That ordering stays fixed until the debt is repaid. Grants restore
+stripes in reverse order. A session can run once its entire range is mapped.
+Opening a request prefers a free mapped slot. Cancellation releases the
+slot but does not change the outstanding debt. Admission remains conservative
+when a fixed competitor could prevent restoration.
+
+Run `python extensions/dense-cuda/tests/kv_swap.py CATALOG WORKER` with
+four-session fixed plans to check both scopes, partial grants and cancellation.

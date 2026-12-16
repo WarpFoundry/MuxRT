@@ -65,6 +65,32 @@ int main() {
         check(cudaMemcpy(result.data(), output, bytes, cudaMemcpyDeviceToHost));
         require(result == source);
     }
+    // Three interleaved slots, eight stripes each. Leave a hole at teardown.
+    rejects([&] { SwappableArena bad(key, bytes, 32, 0, 2 * MiB); });
+    rejects([&] { SwappableArena bad(key, bytes, 31, 3, 2 * MiB); });
+    SwappableArena striped(key, bytes, 32, 3, 2 * MiB);
+    auto* base = static_cast<unsigned char*>(striped.address(0));
+    check(cudaMemcpy(base, source.data(), bytes, cudaMemcpyHostToDevice));
+    striped.touch(2, true);
+    striped.touch(0, true);
+    require(striped.trim(key, 16) == 16);
+    require(striped.available(0) && !striped.available(1) && striped.available(2));
+    striped.touch(2, true); // cannot change a partially spilled permutation
+    check(cudaMemset(base + 6 * MiB, 42, 2 * MiB));
+    std::fill_n(source.begin() + 6 * MiB, 2 * MiB, 42);
+    require(striped.trim(key, 16) == 16);
+    require(striped.available(0) && !striped.available(2));
+    require(striped.wait_for(2)["telemetry"]["cache_debt_target_mib"] == 16);
+    striped.grow(key, 5);
+    require(!striped.available(2));
+    striped.grow(key, 11);
+    require(striped.available(2) && !striped.available(1));
+    striped.grow(key, 16);
+    check(cudaMemcpy(result.data(), base, bytes, cudaMemcpyDeviceToHost));
+    require(result == source);
+    striped.touch(1, true);
+    striped.touch(0, false);
+    require(striped.trim(key, 1) == 2 && !striped.available(0));
     check(cudaGraphExecDestroy(exec));
     check(cudaGraphDestroy(graph));
     check(cudaStreamDestroy(stream));

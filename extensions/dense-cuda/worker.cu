@@ -232,6 +232,9 @@ int main(int argc, char** argv) try {
                 "BF16 post normalization differs from package");
         select_layout(cp.shape,descriptor,options);
         std::unique_ptr<muxrt::cuda::SwappableArena> arena;
+        const auto scope=options.value("kv_swap_scope",std::string("instance"));
+        require(scope=="instance" || (scope=="session" && options.contains("kv_swap_mib")),
+                "invalid KV swap scope");
         if (options.contains("kv_swap_mib")) {
             const auto& swap=options.at("kv_swap_mib");
             require(!plan.contains("fixed_memory") && swap.is_number_unsigned(),
@@ -245,7 +248,13 @@ int main(int argc, char** argv) try {
                     grant>bytes/(1<<20), "missing CPU or GPU reservation for KV swap");
             // Keep weights and workspace permanently backed, outside the elastic arena.
             pool.prepare({{"domain",domain},{"peak_mib",grant-bytes/(1<<20)},{"outside_pool_mib",192}});
-            arena=std::make_unique<muxrt::cuda::SwappableArena>(domain,bytes,host);
+            if (scope=="session") {
+                require(cp.shape.context % Shape::page == 0, "session KV requires page-aligned context");
+                arena=std::make_unique<muxrt::cuda::SwappableArena>(
+                    domain,bytes,host,cp.shape.sessions,cp.shape.cache_bytes()/cp.shape.sessions);
+            } else {
+                arena=std::make_unique<muxrt::cuda::SwappableArena>(domain,bytes,host);
+            }
         }
         return std::make_unique<Decoder>(pool,cp,plan,true,std::move(arena));
     }, &pool);

@@ -130,7 +130,7 @@ public:
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true,
             std::unique_ptr<muxrt::cuda::SwappableArena> arena=nullptr)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
-                      2 * scalar_limit + 1, cp.shape.mixed_chunk()}),
+                      2 * scalar_limit + 1, cp.shape.mixed_chunk()}, arena.get()),
           s(cp.shape), kv_arena(std::move(arena)), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
           token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
@@ -324,15 +324,6 @@ public:
     }
 
     ResidentPool* resident_pool() override { return kv_arena.get(); }
-
-    BatchRows step_batch(const std::vector<Session*>& states) override {
-        if (kv_arena && !kv_arena->ready()) return BatchRows(states.size(), kv_arena->wait());
-        return Generation::step_batch(states);
-    }
-    BatchRows step_batch_with_budget(const std::vector<Session*>& states, double ms) override {
-        if (kv_arena && !kv_arena->ready()) return BatchRows(states.size(), kv_arena->wait());
-        return Generation::step_batch_with_budget(states,ms);
-    }
 
     Json load_report() const override {
         Json info = Json::object();

@@ -12,10 +12,11 @@ class PagePool {
     std::vector<uint32_t> free_;
     const uint32_t width_;
 public:
-    PagePool(uint32_t pages, uint32_t width) : width_(width) {
+    PagePool(uint32_t pages, uint32_t width, uint32_t first = 0) : width_(width) {
         if (!pages || !width) throw std::invalid_argument("empty page pool");
+        if (pages - 1 > UINT32_MAX - first) throw std::length_error("page range overflow");
         free_.reserve(pages);
-        while (pages) free_.push_back(--pages);
+        while (pages) free_.push_back(first + --pages);
     }
     PagePool(const PagePool&) = delete;
     PagePool& operator=(const PagePool&) = delete;

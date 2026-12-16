@@ -54,7 +54,21 @@ struct Row {
 
 class Generation : public Model, public StepBatch {
     const Limits limits_;
-    PagePool pool_;
+    SessionStorage* storage_;
+    std::vector<std::unique_ptr<PagePool>> pools_;
+    std::vector<bool> occupied_;
+
+    uint32_t next_slot() const {
+        if (pools_.size() == 1) return 0;
+        uint32_t candidate = UINT32_MAX;
+        for (uint32_t i = 0; i < pools_.size(); ++i) {
+            if (occupied_[i]) continue;
+            if (storage_->available(i)) return i;
+            if (candidate == UINT32_MAX) candidate = i;
+        }
+        if (candidate == UINT32_MAX) throw std::length_error("no free storage slot");
+        return candidate;
+    }
     uint32_t active_ = 0;
 
     class Sequence final : public Session {
@@ -65,12 +79,14 @@ class Generation : public Model, public StepBatch {
         bool mixed_ = false, stream_ = false;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
+        const uint32_t slot;
         PageTable table;
         // Destruction rolls the pending write back before releasing the table.
         std::optional<PageTable::Append> held;
         std::unique_ptr<PrefillState> state;
         Sequence(Generation& owner, const Json& input)
-            : owner_(owner), sampler_(SamplingParams::from(input)), table(owner.pool_) {
+            : owner_(owner), sampler_(SamplingParams::from(input)), slot(owner.next_slot()),
+              table(*owner.pools_[slot]) {
             const auto& ids = input.at("input_ids");
             const auto& limit = input.at("max_new_tokens");
             if (!ids.is_array() || ids.empty() || ids.size() > owner.limits_.context ||
@@ -104,8 +120,18 @@ class Generation : public Model, public StepBatch {
             read(ids, prompt_);
             if (input.contains("stop_ids")) read(input.at("stop_ids"), stops_);
             ++owner_.active_;
+            if (owner_.storage_) {
+                owner_.occupied_[slot] = true;
+                owner_.storage_->touch(slot, true);
+            }
         }
-        ~Sequence() override { --owner_.active_; }
+        ~Sequence() override {
+            --owner_.active_;
+            if (owner_.storage_ && (owner_.pools_.size() > 1 || !owner_.active_)) {
+                owner_.occupied_[slot] = false;
+                owner_.storage_->touch(slot, false);
+            }
+        }
         bool prefill() const { return table.length() < prompt_.size(); }
         uint32_t work() const {
             if (!prefill()) return 1;
@@ -182,11 +208,24 @@ class Generation : public Model, public StepBatch {
     };
 
 protected:
-    explicit Generation(Limits limits) : limits_(limits), pool_(limits.pages(), limits.page_tokens) {}
+    explicit Generation(Limits limits, SessionStorage* storage = nullptr)
+        : limits_(limits), storage_(storage) {
+        const auto count = storage ? storage->slots() : 1;
+        if (count != 1 && count != limits.sessions)
+            throw std::invalid_argument("storage requires one partition per session");
+        const auto pages = limits.pages() / count;
+        for (uint32_t i = 0; i < count; ++i)
+            pools_.push_back(std::make_unique<PagePool>(pages, limits.page_tokens, i * pages));
+        if (storage) occupied_.resize(count);
+    }
     // Finish device access before returning, including on failure. Rows and
     // borrowed page views are valid only for this call. Unneeded logits may be empty.
     virtual std::vector<std::vector<float>> forward(const std::vector<Row>& rows, double budget_ms) = 0;
-    uint32_t free_pages() const { return pool_.available(); }
+    uint32_t free_pages() const {
+        uint32_t pages = 0;
+        for (const auto& pool : pools_) pages += pool->available();
+        return pages;
+    }
 
 public:
     std::unique_ptr<Session> open(std::string task, Json input) override {
@@ -204,6 +243,39 @@ public:
 private:
     BatchRows advance(const std::vector<Session*>& states, std::optional<double> budget) {
         if (states.empty()) throw std::invalid_argument("empty generation batch");
+        if (!storage_) return run(states, budget);
+        // Exclude unavailable slots before allocating pages or changing sampler
+        // state. Scatter completed rows back into the original request order.
+        std::vector<Session*> ready;
+        std::vector<size_t> indices;
+        BatchRows results;
+        for (size_t i = 0; i < states.size(); ++i) {
+            auto* seq = dynamic_cast<Sequence*>(states[i]);
+            if (!seq || !seq->belongs_to(*this)) throw std::invalid_argument("invalid session");
+            if (!storage_->available(seq->slot)) {
+                if (results.empty()) {
+                    results.resize(states.size());
+                    ready.assign(states.begin(), states.begin() + i);
+                    for (size_t j = 0; j < i; ++j) indices.push_back(j);
+                }
+                results[i] = storage_->wait_for(seq->slot);
+                continue;
+            }
+            storage_->touch(seq->slot, true);
+            if (results.empty()) continue;
+            ready.push_back(seq);
+            indices.push_back(i);
+        }
+        if (results.empty()) return run(states, budget);
+        if (!ready.empty()) {
+            auto completed = run(ready, budget);
+            for (size_t i = 0; i < ready.size(); ++i)
+                results[indices[i]] = std::move(completed[i]);
+        }
+        return results;
+    }
+
+    BatchRows run(const std::vector<Session*>& states, std::optional<double> budget) {
         std::optional<std::chrono::steady_clock::time_point> start;
         if (budget) start = std::chrono::steady_clock::now();
         std::vector<std::optional<PageTable::Append>> writes(states.size());

@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-from staggered_panel import burst_panel, four_panel, identity, lookup_panel, reduction_receipt, schedule_digest
+from staggered_panel import burst_panel, four_panel, identity, lookup_panel, reduction_receipt, schedule_digest, sequence_groups
 
 
 @contextmanager
@@ -95,8 +95,13 @@ def streamed(proc, model, case, start_id):
     return list(rows.values())
 
 
-def run(model, binary, seed, stream=False, lookup_only=False, width=4):
-    panel = lookup_panel(model, seed)[0] if lookup_only else four_panel(model, seed)
+def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_profile=None):
+    if lookup_only and sequence_profile:
+        raise ValueError("choose one panel")
+    if sequence_profile:
+        panel, _ = sequence_groups(model, sequence_profile, seed)
+    else:
+        panel = lookup_panel(model, seed)[0] if lookup_only else four_panel(model, seed)
     panel = burst_panel(panel, width)
     report = dict(identity(model), seed=seed, schedule=schedule_digest(panel),
                   engine="muxrt" if binary else "vllm", trials=[])
@@ -126,7 +131,9 @@ if __name__ == "__main__":
     parser.add_argument("--stream", action="store_true")
     parser.add_argument("--width", choices=(1, 2, 4), type=int, default=4,
                         help="active requests per burst, keeping four slots and the same KV budget")
-    parser.add_argument("--lookup-only", action="store_true")
+    panels = parser.add_mutually_exclusive_group()
+    panels.add_argument("--lookup-only", action="store_true")
+    panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")
     parser.add_argument("--seed", type=int, default=408024)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width)) + "\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile)) + "\n")

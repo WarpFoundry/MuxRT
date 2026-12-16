@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## BF16 multi-head attention with four active requests
+
+[SmolLM2-1.7B-Instruct](../replays/evidence/agent-mix/smol-window/README.md)
+on RTX 5060 Ti gained 8.29–12.11% in client prefill and 16.35–16.84%
+in decode against vLLM 0.35.0 across two orders. The optional projection
+cache used 2328 MiB beyond the base layout. Both engines solved the same
+17/32 development tasks. One incorrect response differed. The plain and
+Qwen3-0.6B profiles passed shrinking batches and 4096-token page reuse.
+
 ## Single active request and concurrent retention
 
 The [shared streaming client](../replays/evidence/agent-mix/four/refresh/solo/README.md)

@@ -131,6 +131,13 @@ def four_panel(model, quality_seed):
     return [a+b for a, b in zip(pairs[::2], pairs[1::2], strict=True)]
 
 
+def sequence_groups(model, profile, seed):
+    import sequence_panel
+    rows = sequence_panel.prepare(model, profile, seed=seed)["rows"]
+    prompts = [(row["tokens"], 64) for row in rows]
+    return [prompts[i:i+4] for i in range(0, len(prompts), 4)], rows
+
+
 def burst_panel(groups, width):
     """Vary active requests while retaining prompt order and four provisioned slots."""
     if width not in (1, 2, 4) or not groups or any(len(g) != 4 for g in groups):

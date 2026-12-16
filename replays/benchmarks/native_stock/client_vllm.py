@@ -15,7 +15,8 @@ async def serve(model, out):
     from vllm_runtime import engine_options, runtime_settings
 
     config = json.loads((model / "config.json").read_text())
-    kv = 4 * 1024 * 4 * config["num_hidden_layers"] * config["num_key_value_heads"] * config["head_dim"]
+    dim = config.get("head_dim", config["hidden_size"] // config["num_attention_heads"])
+    kv = 4 * 1024 * 4 * config["num_hidden_layers"] * config["num_key_value_heads"] * dim
     policy = "observe" if config.get("quantization_config") else "full"
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=4,

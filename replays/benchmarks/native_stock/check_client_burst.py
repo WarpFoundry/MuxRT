@@ -8,7 +8,7 @@ from random import Random
 from tokenizers import Tokenizer
 
 from check_staggered import score
-from staggered_panel import burst_panel, four_panel, identity, lookup_panel, quality_rows, schedule_digest
+from staggered_panel import burst_panel, four_panel, identity, lookup_panel, quality_rows, schedule_digest, sequence_groups
 
 
 def read(root, name):
@@ -78,7 +78,7 @@ def intervals(stock, native):
     return [(sorted(s)[100], sorted(s)[3899]) for s in zip(*samples)]
 
 
-def verify(run, expected, engine, mode):
+def verify(run, expected, engine, mode, kv_bytes=576*1024*1024):
     if run["engine"] != engine or any(run[k] != v for k, v in expected.items()):
         raise ValueError("engine, checkpoint, hardware or workload mismatch")
     if engine == "muxrt":
@@ -89,7 +89,7 @@ def verify(run, expected, engine, mode):
     else:
         cfg = run["runtime"]
         settings = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
-                        max_len=1024, kv_bytes=576*1024*1024, block_size=16, blocks=256,
+                        max_len=1024, kv_bytes=kv_bytes, block_size=16, blocks=256,
                         prefix=False, speculative=False, sequences=4, temperature=0, ignore_eos=True,
                         tp=1, pp=1, dp=1, max_tokens=64,
                         quantization=None if mode == "bf16" else "compressed-tensors")
@@ -99,8 +99,12 @@ def verify(run, expected, engine, mode):
             raise ValueError("unexpected vLLM reduction")
 
 
-def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4):
+def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None):
+    if lookup_only and sequence_profile:
+        raise ValueError("choose one panel")
     config = json.loads((model / "config.json").read_text())
+    dim = config.get("head_dim", config["hidden_size"] // config["num_attention_heads"])
+    kv_bytes = 4096 * 2 * 2 * dim * config["num_key_value_heads"] * config["num_hidden_layers"]
     quant = config.get("quantization_config")
     if mode == "bf16":
         if quant or config.get("dtype", config.get("torch_dtype")) != "bfloat16":
@@ -108,7 +112,9 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4):
     elif (not quant or quant.get("format") != "nvfp4-pack-quantized"
           or quant.get("kv_cache_scheme") or quant.get("sparsity_config")):
         raise ValueError("expected NVFP4 with unquantized KV and no sparsity")
-    if lookup_only:
+    if sequence_profile:
+        panel, lookups = sequence_groups(model, sequence_profile, seed)
+    elif lookup_only:
         panel, lookups = lookup_panel(model, seed)
     else:
         panel = four_panel(model, seed)
@@ -120,10 +126,11 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4):
     passed = True
     for tag in (mode, mode + "-reverse"):
         results = []
+        sequences = []
         for engine in ("vllm", "muxrt"):
             run = read(root, tag + "-" + engine)
             trials = run.pop("trials")
-            verify(run, expected, engine, mode)
+            verify(run, expected, engine, mode, kv_bytes)
             if configs.setdefault(engine, run) != run:
                 raise ValueError("configuration changed between orders")
             metric = measure_stream if stream else measure
@@ -133,11 +140,13 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4):
                 p95 = arrivals[(95*len(arrivals)-1)//100]
                 print(tag, engine, "TTFT mean/p95 ms",
                       round(sum(arrivals)/len(arrivals)/1e6, 2), round(p95/1e6, 2))
-            if lookup_only:
+            if lookup_only or sequence_profile:
                 correct = set()
                 for tokens, task in zip(output, lookups, strict=True):
                     text = tokenizer.decode(tokens, skip_special_tokens=False)
                     answer = text.split("<|im_end|>")[0].split("<|endoftext|>")[0].strip()
+                    if sequence_profile:
+                        answer = answer.replace(", ", ",")
                     if answer == task["answer"]:
                         correct.add(task["id"])
                 scores = [len(correct)]
@@ -145,10 +154,16 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4):
                 grades, _ = score(tokenizer, *tasks, zip(output[::2], output[1::2], strict=True))
                 correct = {tasks[j][i]["id"] for j, col in enumerate(grades) for i, ok in enumerate(col) if ok}
                 scores = list(map(sum, grades))
+            if sequence_profile:
+                sequences.append(output)
             results.append((rates, costs, correct))
             print(tag, engine, [round(v, 2) for v in rates], scores,
                   "early decode tokens" if stream else "first token changes", changes)
         (base, stock, required), (actual, native, correct) = results
+        if sequence_profile:
+            differences = {task["id"]: sum(a != b for a, b in zip(u, v, strict=True))
+                           for task, u, v in zip(lookups, *sequences, strict=True) if u != v}
+            print(tag, "different token positions by task", differences)
         gains = [100*(v/b-1) for v, b in zip(actual, base)]
         bounds = intervals(stock, native)
         print("gain %", [round(v, 2) for v in gains],
@@ -166,7 +181,9 @@ if __name__ == "__main__":
     parser.add_argument("--stream", action="store_true")
     parser.add_argument("--width", choices=(1, 2, 4), type=int, default=4,
                         help="active requests per burst, keeping four slots and the same KV budget")
-    parser.add_argument("--lookup-only", action="store_true")
+    panels = parser.add_mutually_exclusive_group()
+    panels.add_argument("--lookup-only", action="store_true")
+    panels.add_argument("--sequence-profile", type=Path, help="32 exact-answer prompts using this chat profile")
     parser.add_argument("--seed", type=int, default=408024)
     args = parser.parse_args()
-    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width) else 1)
+    raise SystemExit(0 if compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only, args.width, args.sequence_profile) else 1)

@@ -18,6 +18,15 @@ def verify_storage(cli, target, name, profiles, domain):
     reference = None
     if isinstance(profiles, list):
         cases = [(profile, 0, None) for profile in profiles]
+        base, compact = profiles
+        offers = compact["worker_options"].get("muxrt_resident_layouts", [])
+        if offers:
+            spare = base["resident_mib"]["$device"] - compact["resident_mib"]["$device"] - 1
+            eligible = [o for o in offers if o["extra_mib"] <= spare]
+            if eligible:
+                cases.extend([(compact, eligible[0]["extra_mib"]-1, None),
+                              (compact, eligible[0]["extra_mib"], eligible[0]["id"]),
+                              (compact, eligible[-1]["extra_mib"], eligible[-1]["id"])])
     else:
         offers = profiles.get("worker_options", {}).get("muxrt_resident_layouts", [])
         if not offers or not offers[0]["id"].startswith("prefill-attention-"):

@@ -117,7 +117,8 @@ def verify(plugin, bf16, fp4, small, folder):
     assert single["worker_options"]["bf16_projection_bytes"] > 0
     assert "muxrt_resident_layouts" not in single["worker_options"]
     assert single["resident_mib"]["$device"] < compact["resident_mib"]["$device"]
-    inspect(small, "auto", "prefill cache requires single-copy", bf16_prefill_cache=True)
+    inspect(small, "auto", "prefill cache requires single-copy", bf16_prefill_cache=True, bf16_single_copy=False)
+    inspect(small, "auto", "prefill cache requires single-copy", bf16_prefill_cache=True, bf16_pair_layers=1)
     views = inspect(small, "auto", bf16_single_copy=True, bf16_prefill_cache=True)
     offers = views["worker_options"].pop("muxrt_resident_layouts")
     assert views == single
@@ -137,6 +138,9 @@ def verify(plugin, bf16, fp4, small, folder):
     assert compact["worker_options"].pop("muxrt_smaller_profile") == "single-copy"
     auto = inspect(small, "auto", description=True)
     assert auto["alternative_targets"] == [dict(single, profile="single-copy", requires=["sm_120"])]
+    cached = inspect(small, "auto", description=True, bf16_prefill_cache=True)
+    assert cached["alternative_targets"][0]["worker_options"].pop("muxrt_resident_layouts") == offers
+    assert cached == auto
     assert "alternative_targets" not in inspect(small, "auto", description=True, bf16_single_copy=False)
     assert "alternative_targets" not in inspect(small, "auto", description=True, bf16_pair_layers=14)
     assert compact["chunk"] == 1024

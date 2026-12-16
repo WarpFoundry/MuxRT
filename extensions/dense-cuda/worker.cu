@@ -85,9 +85,17 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
     return result;
 }
 
-static bool automatic_storage(const Json& plugin) {
-    return !plugin.contains("bf16_single_copy") && !plugin.contains("bf16_pair_layers") &&
-           !plugin.contains("bf16_gate_cache_layers");
+// Each storage profile owns an independent ladder of incremental costs.
+static void offer_layouts(Checkpoint& cp,const Json& plugin,Json& target) {
+    for (auto layout:layouts(cp.shape,plugin)) {
+        auto base=target.at("resident_mib").at("$device").get<uint64_t>();
+        layout.apply(cp.shape);
+        auto cached=cp.describe(muxrt::CudaFixedPool::resident_mib);
+        auto total=cached.at("target").at("resident_mib").at("$device").get<uint64_t>();
+        Json offer={{"id",layout.id},{"extra_mib",total-base},{"requires",{"sm_120"}}};
+        if (layout.intermediate) offer["intermediate"]=true;
+        target["worker_options"]["muxrt_resident_layouts"].push_back(std::move(offer));
+    }
 }
 
 static Json inspect(const fs::path& root,const Json& plugin) {
@@ -106,19 +114,11 @@ static Json inspect(const fs::path& root,const Json& plugin) {
             target["worker_options"]["muxrt_smaller_profile"]="single-copy";
             alternative["profile"]="single-copy";
             alternative["requires"]={"sm_120"};
+            offer_layouts(single,compact,alternative);
             result["alternative_targets"].push_back(std::move(alternative));
         }
     }
-    for (auto layout:layouts(cp.shape,plugin)) {
-        auto& target=result["target"];
-        auto base=target.at("resident_mib").at("$device").get<uint64_t>();
-        layout.apply(cp.shape);
-        auto cached=cp.describe(muxrt::CudaFixedPool::resident_mib);
-        auto total=cached.at("target").at("resident_mib").at("$device").get<uint64_t>();
-        Json offer={{"id",layout.id},{"extra_mib",total-base},{"requires",{"sm_120"}}};
-        if (layout.intermediate) offer["intermediate"]=true;
-        target["worker_options"]["muxrt_resident_layouts"].push_back(std::move(offer));
-    }
+    offer_layouts(cp,plugin,result["target"]);
     return result;
 }
 

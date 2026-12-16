@@ -469,9 +469,6 @@ fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
         ensure!(
             base.command == other.command
                 && base.plan["profile"].is_string()
-                && other.plan["options"]
-                    .get("muxrt_resident_layouts")
-                    .is_none()
                 && other.plan["options"].get("muxrt_resident_layout").is_none()
                 && other.plan["resident_mib"][pool]
                     .as_u64()
@@ -483,7 +480,13 @@ fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
                 && normalized(base.plan.clone()) == normalized(other.plan.clone()),
             "incompatible smaller profile {name}"
         );
-        let alternative = other.plan.clone();
+        // A direct placement owns its own upgrade ladder. Cross-profile
+        // calibration measures the bare alternative against base layouts,
+        // so only strip the offers from the embedded comparison copy.
+        let mut alternative = other.plan.clone();
+        if let Some(options) = alternative["options"].as_object_mut() {
+            options.remove("muxrt_resident_layouts");
+        }
         choices[index].plan["options"]["muxrt_resolution"]["smaller_plan"] = alternative;
     }
     Ok(())
@@ -566,6 +569,33 @@ mod tests {
             &packages,
         )?;
         Ok(catalog)
+    }
+
+    #[test]
+    fn layout_offers_follow_the_placed_profile() {
+        let mut base = candidate("a-primary", 1, 80);
+        let mut other = candidate("compact", 1, 60);
+        let ladder = |id| json!([{"id":id,"extra_mib":5,"requires":[]}]);
+        base["worker_options"] = json!({
+            "muxrt_smaller_profile":"compact", "muxrt_resident_layouts":ladder("wide")
+        });
+        other["worker_options"] = json!({"muxrt_resident_layouts":ladder("narrow")});
+        let targets = json!([base, other]);
+        let primary = resolve(targets.clone(), 120, 2).unwrap();
+        assert_eq!(primary["options"]["muxrt_resident_layouts"], ladder("wide"));
+        let comparison = &primary["options"]["muxrt_resolution"]["smaller_plan"];
+        assert_eq!(comparison["profile"], "compact");
+        assert!(comparison["options"]
+            .get("muxrt_resident_layouts")
+            .is_none());
+        let compact = resolve(targets, 90, 2).unwrap();
+        assert_eq!(compact["profile"], "compact");
+        assert_eq!(
+            compact["options"]["muxrt_resident_layouts"],
+            ladder("narrow")
+        );
+        other["worker_options"]["muxrt_resident_layout"] = json!("narrow");
+        assert!(resolve(json!([base, other]), 120, 2).is_err());
     }
 
     #[test]

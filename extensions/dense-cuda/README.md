@@ -36,9 +36,12 @@ or `true` to pin single-copy storage without additional caches.
 Explicit projection cache settings also disable automatic selection.
 Compact vocabulary storage remains independent.
 
-For a pinned single-copy installation on SM120, optionally set both
-`"bf16_single_copy": true` and `"bf16_prefill_cache": true` in the installed
-descriptor before import. The worker offers `prefill-attention-N` layouts.
+On SM120, set `"bf16_prefill_cache": true` in the installed descriptor
+before import to offer `prefill-attention-N` layouts. Leave
+`bf16_single_copy` unset for automatic placement or set it to true to
+pin the smaller profile. With automatic placement, only a directly
+placed single-copy profile can use these views. The resident profile
+keeps its own row caches. Other pinned layouts are incompatible.
 The host reserves every base allocation first, then can use spare capacity
 for the original BF16 QKV and output projections of the first N layers.
 Each layer costs `2 * hidden * (2 * q_size + 2 * kv_size)` bytes. Only the

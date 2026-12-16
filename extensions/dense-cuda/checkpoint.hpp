@@ -376,6 +376,11 @@ inline size_t projection_storage(const Tensor& t,unsigned lanes) {
     return t.bytes/512*97*4+spills*128;
 }
 
+static bool automatic_storage(const Json& plugin) {
+    return !plugin.contains("bf16_single_copy") && !plugin.contains("bf16_pair_layers") &&
+           !plugin.contains("bf16_gate_cache_layers");
+}
+
 class Checkpoint {
     std::map<std::string, Tensor> tensors;
     void shard(const fs::path& file, const Json& index) {
@@ -449,9 +454,10 @@ public:
         get("model.norm", {s.hidden});
         if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
         const bool standalone=plugin.value("bf16_single_copy",false);
-        require(standalone || !plugin.value("bf16_prefill_cache",false),
+        const bool views=plugin.value("bf16_prefill_cache",false);
+        require(!views || standalone || automatic_storage(plugin),
                 "BF16 prefill cache requires single-copy projections");
-        if (standalone)
+        if (standalone || views)
             require(s.full_window() && s.row_cache() && s.full_reduction && !s.w8 && !s.fp4 &&
                     !plugin.contains("bf16_pair_layers") && !plugin.contains("bf16_gate_cache_layers"),
                     "single-copy projections require full BF16 row profiles without pinned caches");

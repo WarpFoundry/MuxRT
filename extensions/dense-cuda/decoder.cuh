@@ -513,12 +513,17 @@ public:
             };
             // A two-token prompt has a causal dependency absent in two independent decode rows.
             const bool replay=n<=s.sessions && (!s.full_window() || n==rows.size());
+            const bool readback=replay && s.full_window() && DecodeGraph::capture_transfers();
+            Choice picks[Shape::max_width];
             if (replay) {
-                graph[n-1].run([&] {
+                auto launch = [&] {
                     initialize();
                     for (const auto& b : layers) block(b,n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
                     if (s.full_window()) window_readout(n,1,n);
-                });
+                };
+                if (readback)
+                    graph[n-1].run_to_host(launch,winner,picks,n*sizeof(Choice));
+                else graph[n-1].run(launch);
             } else {
                 unsigned layer = 0;
                 if (rows.front().resume) {
@@ -583,8 +588,7 @@ public:
                 const unsigned first=rows.front().need_logits ? 0 : 1;
                 if (!replay && outputs)
                     window_readout(outputs,first ? n : rows.front().cache.pending,n,pick,shared ? ends : nullptr);
-                Choice picks[Shape::max_width];
-                if (pick) check(cudaMemcpy(picks,winner,outputs*sizeof(Choice),cudaMemcpyDeviceToHost));
+                if (!readback && pick) check(cudaMemcpy(picks,winner,outputs*sizeof(Choice),cudaMemcpyDeviceToHost));
                 for (size_t i=0;i<rows.size();++i) {
                     if (!rows[i].need_logits) continue;
                     if (rows[i].greedy_token) {
@@ -594,7 +598,7 @@ public:
                         check(cudaMemcpy(logits[i].data(),scores+(i-first)*s.vocab,s.vocab*sizeof(float),cudaMemcpyDeviceToHost));
                     }
                 }
-                check(cudaDeviceSynchronize());
+                if (!readback) check(cudaDeviceSynchronize());
 #ifdef MUXRT_DENSE_CUBLAS
                 full.finish_prefill();
 #endif

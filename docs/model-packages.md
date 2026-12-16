@@ -1299,3 +1299,25 @@ shape. Order consumers on the supplied stream and complete it before the
 next upload or destruction. Concurrent lanes require independent buffers.
 
 The [logical table](../src/platform/native/include/muxrt/page_table.hpp) also supports a partial commit when a verifier accepts only a prefix. An uncommitted append rolls back on destruction. The table must outlive its append and the pool must outlive its tables. [Ownership tests](../tests/runtime/native_pages.py) · [Generation tests](../tests/plugins/native_generation.py)
+
+### Fixed transfers during CUDA graph replay
+
+A serial CUDA worker can use [CapturedGraph](../src/plugins/devices/cuda/native/include/muxrt/cuda_graph.cuh)
+with the per-thread default stream. Call `run_to_host(launch, device_result,
+host_result, bytes, upload)` for a fixed device result. An optional
+`GraphInput{device, host, bytes}` stages one fixed-size input. The graph
+owns one pinned host allocation sized to the larger transfer and reuses it
+in stream order. If pinning fails for lack of memory the worker uses
+separate copies. No extra device allocation is required.
+
+Use one graph per serial lane, launch shape and stable set of device
+addresses. Only host buffers and their contents may change between
+replays. The result is ready on return. The callback runs during capture
+and must submit work to the same stream. Use a different graph for
+launch-only `run` calls. Keep variable-size page tables outside capture.
+
+Set `MUXRT_CUDA_GRAPH_TRANSFERS=1` before starting a worker to enable
+the experiment in full-window dense decoding and Whisper decoding.
+Dense replay returns the fixed array of greedy winners. Sampled rows
+still read logits separately. Whisper also uploads its position and
+token IDs. The default uses separate transfers in both plugins.

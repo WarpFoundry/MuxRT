@@ -29,6 +29,10 @@ if __name__ == "__main__":
             subprocess.run(["c++", "-std=c++17", "-O2", "-I", backend / "include",
                             backend / f"tests/{test}.cpp", "-o", Path(tmp) / test], check=True)
             subprocess.run([Path(tmp) / test], check=True)
+        graph = Path(tmp) / "graph_transfer"
+        subprocess.run([*nvcc(), "--default-stream", "per-thread", "-Xlinker", "--wrap=cudaMallocHost",
+                        backend / "tests/graph_transfer.cu", "-o", graph], check=True)
+        subprocess.run([graph], check=True)
         for source in ("src/plugins/devices/cuda/native/tests/kernel_dispatch.cu",
                        "src/plugins/devices/cuda/native/tests/paged_turn.cu",
                        "src/plugins/devices/cuda/native/tests/terminal_rows.cu",

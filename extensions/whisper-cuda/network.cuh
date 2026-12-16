@@ -126,8 +126,9 @@ public:
                 "invalid decoder position or slots");
         require(a>=0 && a<51865 && b>=0 && b<51865,"invalid decoder token");
         ops::Step inputs{pos+1,{a,b}};
-        check(cudaMemcpy(step,&inputs,sizeof(inputs),cudaMemcpyHostToDevice));
         auto results=best+slots*ops::tiles;
+        const bool capture=pos>=3 && muxrt::cuda::CapturedGraph::capture_transfers();
+        if (!capture) check(cudaMemcpy(step,&inputs,sizeof(inputs),cudaMemcpyHostToDevice));
         auto launch=[&] {
             ops::embed<<<rows,384>>>(w.tokens,w.dec_pos,x,step);
             for(int i=0;i<4;i++) {
@@ -148,10 +149,12 @@ public:
             return;
         }
         auto& graph=rows==1 ? single[first] : pair;
-        graph.run(launch);
         ops::Best host[slots];
+        if (capture)
+            graph.run_to_host(launch,results,host,rows*sizeof(*host),{step,&inputs,sizeof(inputs)});
+        else graph.run(launch);
         check(cudaGetLastError());
-        check(cudaMemcpy(host,results,rows*sizeof(*host),cudaMemcpyDeviceToHost));
+        if (!capture) check(cudaMemcpy(host,results,rows*sizeof(*host),cudaMemcpyDeviceToHost));
         for(int i=0;i<rows;i++) {
             require(std::isfinite(host[i].score),"nonfinite logits");
             ids[i]=host[i].id;

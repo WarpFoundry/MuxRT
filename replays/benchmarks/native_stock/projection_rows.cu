@@ -79,9 +79,12 @@ int main(int argc,char** argv) {
     if(profile=="wide") {
         run<6144,2560,16,false,true>();run<2560,4096,16,false,true>();
         run<2560,9728,32,false,true>();
-    } else if(profile=="small") {
+    } else if(profile=="small-fixed") {
         run<4096,1024,16>();run<1024,2048,16>();
         run<1024,3072,32>();run<6144,1024,16>();
+    } else if(profile=="small") {
+        run<4096,1024,16,true>();run<1024,2048,16,true>();
+        run<1024,3072,32,true>();run<6144,1024,16,true>();
     } else if(profile=="mha") {
         run<6144,2048,16,true>();run<2048,2048,16,true>();
         run<2048,8192,32,true>();run<16384,2048,16,true>();

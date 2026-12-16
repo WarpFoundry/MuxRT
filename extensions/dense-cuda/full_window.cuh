@@ -502,10 +502,10 @@ public:
             if (decode && cache) {
                 auto run=[&](auto standalone) {
                     constexpr bool single=decltype(standalone)::value;
-                    auto launch=n==1 ? tiles::product<columns,rows,lanes,1,Mha,single>
-                                     : n==2 ? tiles::product<columns,rows,lanes,2,Mha,single>
-                                     : n==3 ? tiles::product<columns,rows,lanes,3,Mha,single>
-                                            : tiles::product<columns,rows,lanes,4,Mha,single>;
+                    auto launch=n==1 ? tiles::product<columns,rows,lanes,1,true,single>
+                                     : n==2 ? tiles::product<columns,rows,lanes,2,true,single>
+                                     : n==3 ? tiles::product<columns,rows,lanes,3,true,single>
+                                            : tiles::product<columns,rows,lanes,4,true,single>;
                     launch<<<rows*lanes/128,128>>>(cache,weight,input,out);
                 };
                 if (restored) run(std::true_type{});

@@ -81,9 +81,8 @@ __device__ inline void expand(unsigned (&a)[4],unsigned meta) {
     }
 }
 
-// The prefill panel consumes each packed word once. A streaming load
-// can leave more cache for the immediately following product. Keep the
-// shared offset table and the decode path on ordinary loads.
+// Prefill panels and resident adaptive products can stream single-use
+// payload words. Metadata and standalone decode retain ordinary loads.
 template<bool Stream>
 __device__ inline unsigned load_word(const unsigned* p) {
     if constexpr (Stream) return __ldcs(p);
@@ -128,7 +127,12 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
     const unsigned base=tid/32*steps;
     static_assert(Inputs>=1 && Inputs<=4);
     float sum[Inputs]={};
-    #pragma unroll 4
+    // Resident adaptive tiles may also fetch a pair from the original
+    // matrix. Stream the single-use payload and keep just one tile in
+    // flight to leave registers for the independent input sums.
+    constexpr bool stream=Adaptive && !Standalone;
+    constexpr int Unroll=stream ? 1 : 4;
+    #pragma unroll Unroll
     for(unsigned i=0;i<steps;++i) {
         unsigned col=i*8*Lanes+lane;
         unsigned a[4];
@@ -136,7 +140,9 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
             load_tile(packed,Rows*K/tile_elements,base+i,a);
         } else {
             auto p=packed+(base+i)*payload_words+tid%32;
-            a[0]=p[0]; a[1]=p[32]; a[2]=p[64];
+            a[0]=load_word<stream>(p);
+            a[1]=load_word<stream>(p+32);
+            a[2]=load_word<stream>(p+64);
             const unsigned meta=packed[Rows*K/tile_elements*payload_words+base+i];
             if (Adaptive ? meta==~0u : meta!=0) {
                 auto src=original+row*K+col;

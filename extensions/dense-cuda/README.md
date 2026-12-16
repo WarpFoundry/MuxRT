@@ -427,9 +427,11 @@ context. Prefill can use the entire 1024-token context.
 
 On SM120 the model advertises an optional `row-cache-28` layout.
 The device kernels retain original BF16 matrices for GEMM and cache
-256 values per tile for vector products. When exponents fit, each value
-can be reconstructed from 12 bits. Other tiles read the last pair per
-lane from the original weights. This preserves all BF16 weight bits.
+256 values per tile for vector products. Each tile uses
+its minimum BF16 magnitude bits as a base. When all deltas fit in 11 bits,
+the sign and delta suffice to recover each value exactly. Other tiles read
+the last pair per lane from the original weights. Both GQA and MHA stream
+the packed payload during resident decode and load the base normally.
 The 16-lane and 32-lane reductions can differ numerically from GEMM.
 Two independent decode rows share each loaded tile with separate FP32
 sums. Both batch widths use eight attention partitions. A two-token

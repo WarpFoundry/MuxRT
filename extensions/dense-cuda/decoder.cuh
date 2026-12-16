@@ -209,9 +209,9 @@ public:
                 unsigned tiles=rows*cols/256;
                 dst=base;
                 base+=size_t(tiles)*97;
-                auto encode=s.mha_window ? (cols==s.inner ? muxrt::cuda::bf16_rows::encode<32,true>
+                auto encode=s.row_cache() ? (cols==s.inner ? muxrt::cuda::bf16_rows::encode<32,true>
                                                            : muxrt::cuda::bf16_rows::encode<16,true>)
-                            : !s.row_cache() && rows==2*s.inner ? muxrt::cuda::bf16_pair::encode
+                            : rows==2*s.inner ? muxrt::cuda::bf16_pair::encode
                             : cols==s.inner ? muxrt::cuda::bf16_rows::encode<32>
                                             : muxrt::cuda::bf16_rows::encode<16>;
                 encode<<<tiles/4,128>>>(source,dst,tiles,cols);

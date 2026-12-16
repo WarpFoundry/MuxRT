@@ -92,8 +92,11 @@ still covers the full matrix for the reference path.
 
 At widths 2 through 512 the first eligible projection of each exact
 shape compares each panel candidate against the full cuBLAS output.
-The optional CUTLASS build adds 32 × 128 × 32 and 64 × 64 × 32 tiles alongside panel
-cuBLAS. Each candidate reuses the same comparison buffer. A bitwise
+The optional CUTLASS build adds 32 × 128 × 32 and 64 × 64 × 32
+tiles alongside panel cuBLAS. Both use streaming loads for packed
+data and exception words during restoration. The 32 × 128 tile uses
+four 32 × 32 warps and three stages. The cuBLAS candidates and decode
+retain ordinary loads. Each candidate reuses the same comparison buffer. A bitwise
 mismatch disables only that candidate for this exact shape. The probe adds
 one host synchronization and returns the original full product.
 

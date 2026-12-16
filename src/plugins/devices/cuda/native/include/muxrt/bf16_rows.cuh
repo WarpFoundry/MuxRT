@@ -80,23 +80,35 @@ __device__ inline void expand(unsigned (&a)[4],unsigned meta) {
     }
 }
 
+// The prefill panel consumes each packed word once. A streaming load
+// can leave more cache for the immediately following product. Keep the
+// shared offset table and the decode path on ordinary loads.
+template<bool Stream>
+__device__ inline unsigned load_word(const unsigned* p) {
+    if constexpr (Stream) return __ldcs(p);
+    else return *p;
+}
+
+template<bool Stream=false>
 __device__ inline void load_tile(const unsigned* packed,unsigned tiles,unsigned tile,
                                  unsigned (&a)[4]) {
     const unsigned lane=threadIdx.x%32;
     auto p=packed+tile*96+lane;
-    a[0]=p[0]; a[1]=p[32]; a[2]=p[64];
+    a[0]=load_word<Stream>(p);
+    a[1]=load_word<Stream>(p+32);
+    a[2]=load_word<Stream>(p+64);
     const unsigned meta=packed[tiles*96+tile];
-    if (meta>>31) a[3]=packed[tiles*97+(meta&0x7fffffff)*32+lane];
+    if (meta>>31) a[3]=load_word<Stream>(packed+tiles*97+(meta&0x7fffffff)*32+lane);
     else expand<true>(a,meta);
 }
 
-template<unsigned Lanes>
+template<unsigned Lanes,bool Stream=false>
 __global__ void materialize(const unsigned* packed,B* dst,unsigned tiles,unsigned k,unsigned first=0) {
     const unsigned tid=blockIdx.x*blockDim.x+threadIdx.x;
     const unsigned tile=tid/32,steps=k/(Lanes*8);
     if (tile+first>=tiles) return;
     unsigned a[4];
-    load_tile(packed,tiles,tile+first,a);
+    load_tile<Stream>(packed,tiles,tile+first,a);
     auto out=dst+tile/steps*(32/Lanes)*k+threadIdx.x%32/Lanes*k+
              tile%steps*(Lanes*8)+tid%Lanes;
     #pragma unroll

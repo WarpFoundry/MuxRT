@@ -91,7 +91,7 @@ public:
         const auto key=bind_projection_sites(shapes,sites,gemm,provenance);
         if (key.empty()) return {};
         owner=&gemm;
-        const auto base="bf16-panel-v2/"+std::to_string(l2)+"/";
+        const auto base="bf16-panel-v3/"+std::to_string(l2)+"/";
         timings.attach(choices,root,base+"short/"+key);
         long_timings.attach(long_choices,root,base+"long/"+key);
         return {timings.restored(),long_timings.restored()};
@@ -152,16 +152,21 @@ public:
         auto run=[&](B* scratch,B* dst,unsigned variant,unsigned* probe=nullptr) {
             auto saved=scratch+size_t(panel)*k;
             const dim3 grid(panel/256,n);
+            auto restore=bf16_rows::materialize<Lanes>;
+#ifdef MUXRT_SHORT_BF16
+            if (variant==panel_tile || variant==panel_square)
+                restore=bf16_rows::materialize<Lanes,true>;
+#endif
             for (unsigned row=0;row<m;row+=panel) {
                 if (probe) bf16_panel_detail::reference_panel<false><<<grid,256>>>(dst+row,m,saved,probe);
-                bf16_rows::materialize<Lanes><<<panel*k/1024,128>>>(packed,scratch,tiles,k,row*k/256);
+                restore<<<panel*k/1024,128>>>(packed,scratch,tiles,k,row*k/256);
 #ifdef MUXRT_SHORT_BF16
                 if (variant==panel_square) {
                     short_bf16_tile<64,4>(scratch,x,dst+row,panel,n,k,m);
                     continue;
                 }
                 if (variant==panel_tile) {
-                    short_bf16_tile<128,4,32,64>(scratch,x,dst+row,panel,n,k,m);
+                    short_bf16_tile<128,3,32,32>(scratch,x,dst+row,panel,n,k,m);
                     continue;
                 }
 #endif

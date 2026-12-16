@@ -38,6 +38,18 @@ void verify() {
     assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,limit+1));
     check(cudaMemset(errors,0,4));
     const unsigned panel=Plan::panel_rows(m,k,cache);
+    // Check the streaming loads directly. A policy fallback must not
+    // hide a corrupt spill, wrong panel offset or overrun.
+    const unsigned elements=panel*k;
+    check(cudaMemsetAsync(scratch+elements,0xff,4));
+    for (unsigned row=0;row<m;row+=panel) {
+        check(cudaMemsetAsync(scratch,0xff,elements*sizeof(B)));
+        rows::materialize<lanes,true><<<elements/1024,128>>>(packed,scratch,tiles,k,row*k/256);
+        compare<<<elements/256,256>>>(scratch,w+row*k,errors);
+        unsigned guard;
+        check(cudaMemcpy(&guard,scratch+elements,4,cudaMemcpyDeviceToHost));
+        assert(guard==~0u);
+    }
     // A failed scratch check must not consume the plan's only shape slot.
     assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m*2,k,128,size_t(m)*k*sizeof(B)));
     check(cudaMemsetAsync(scratch+m*k,0xff,4));
@@ -53,7 +65,7 @@ void verify() {
         // A fresh shape still needs the full reference comparison.
         assert(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n,bytes));
         check(cudaMemsetAsync(out+end,0xff,4));
-        for(unsigned layer=0;layer<(n<=512 ? 4 : 8);++layer) {
+        for(unsigned layer=0;layer<(n<=512 ? 5 : 8);++layer) {
             init<<<n*k/256,256>>>(x,9213+layer*1337+n);
             gemm.product(w,x,ref,m,k,n);
             if(!plan.try_product<lanes>(gemm,packed,scratch,x,out,m,k,n))

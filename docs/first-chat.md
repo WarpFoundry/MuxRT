@@ -303,6 +303,49 @@ For example, this mix represents eight solo requests and two pairs.
 }
 ```
 
+### Calibrating one model in a shared deployment
+
+Use the same deployment file for calibration and resolution. In a
+multi-model deployment, add the exact model name in the workload object
+beside `batches`. Read it from `plans[].model` in the resolved catalog.
+It must identify one plan uniquely. A job array without a selector
+continues to work for a single deployment entry.
+
+```json
+{
+  "model": "my-model",
+  "compare_profiles": true,
+  "batches": [
+    {"count": 1, "jobs": [
+      {"task": "generate", "input": {"input_ids": [1,2,3,4], "max_new_tokens": 16}}
+    ]}
+  ]
+}
+```
+
+```sh
+bin/muxrt tune shared/deploy.json foreground.json
+bin/muxrt tune shared/deploy.json background.json
+bin/muxrt resolve shared/deploy.json
+```
+
+Run once per model whose layout or opening decisions need calibration.
+Only the selected model runs in each trial. The host subtracts peer
+peaks in the same memory pool before choosing candidate sizes. A linked
+compact profile supplies the peer's minimum peak, even if the peer has
+yet to be tuned. This lets either model be calibrated first. The
+resolver checks measured alternatives together and can reject an upgrade
+that would leave insufficient capacity for another plan. Peers without
+prewarming also count. These isolated measurements exclude queueing
+behind other models. Check deadlines again on the shared service.
+
+Each invocation replaces only the selected plan's timing record on
+success. Use the same cache for all invocations. Single-model and
+shared deployments with identical plan identities reuse the same timing
+record. Rerun calibration to measure larger layouts after capacity grows.
+
+### Calibration checks and ranking
+
 To validate extra requests without adding their latency or frequency to
 the ranking, add an optional top-level `checks` array beside `batches`.
 Each entry is a nonempty array of jobs within the imported session limit.

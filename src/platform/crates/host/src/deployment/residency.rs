@@ -477,7 +477,7 @@ fn eligible_layouts(cat: &Catalog, plan: &contracts::Plan) -> Result<Vec<Layout>
 mod tests {
     use super::*;
 
-    fn catalog() -> Catalog {
+    pub(super) fn catalog() -> Catalog {
         let mut cat: Catalog = serde_json::from_value(json!({
             "version":1,"devices":{"pool":500},"features":{"q":["fast"]},
             "compute_devices":{"q":{"provider":"test","ready":true,

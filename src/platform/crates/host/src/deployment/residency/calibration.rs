@@ -50,6 +50,7 @@ struct Batch {
 enum Workload {
     Single(Vec<Job>),
     Mix {
+        model: Option<String>,
         batches: Vec<Batch>,
         #[serde(default)]
         checks: Vec<Vec<Job>>,
@@ -391,14 +392,63 @@ fn wait_capacity(cat: &Catalog, pool: &str, required: u64) -> Result<()> {
     Ok(())
 }
 
+// Measure one plan at a time without constructing a second deployment.
+// Retain the original plan and device identity for cache lookup. Sibling
+// profiles constrain the candidate envelope, never the measured duration.
+fn isolate(mut cat: Catalog, model: Option<&str>) -> Result<(Catalog, u64)> {
+    let index = match model {
+        None => {
+            ensure!(
+                cat.plans.len() == 1,
+                "specify model to tune a multi-model deployment"
+            );
+            0
+        }
+        Some(name) => {
+            ensure!(!name.is_empty(), "empty calibration model");
+            let mut matches = cat
+                .plans
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.model == name);
+            let (index, _) = matches.next().context("unknown calibration model")?;
+            ensure!(matches.next().is_none(), "ambiguous calibration model");
+            index
+        }
+    };
+    let (pool, _) = super::offers(&cat, index)?.context("no resident layout or opening choices")?;
+    let mut reserved = 0u64;
+    for (i, peer) in cat.plans.iter().enumerate() {
+        if i == index {
+            continue;
+        }
+        let peak = |plan: &contracts::Plan| plan.fixed_peak().get(pool).copied().unwrap_or(0);
+        // A compatible alternate may free enough memory to make an
+        // upgrade worthwhile. Final admission still checks the full set.
+        let floor = super::smaller_plan(peer)
+            .as_ref()
+            .map_or_else(|| peak(peer), peak);
+        reserved = reserved
+            .checked_add(floor)
+            .context("peer capacity overflow")?;
+    }
+    let selected = cat.plans.swap_remove(index);
+    cat.prewarm.retain(|id| id == &selected.id);
+    cat.plans = vec![selected];
+    Ok((cat, reserved))
+}
+
 pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     let workload: Workload = serde_json::from_reader(File::open(workload)?)?;
     let path = path.canonicalize()?;
     let root = path.parent().context("deployment parent")?;
     let cat = super::super::catalog(&path, false)?;
-    let [plan] = cat.plans.as_slice() else {
-        anyhow::bail!("tune requires one deployed model")
+    let name = match &workload {
+        Workload::Mix { model, .. } => model.as_deref(),
+        Workload::Single(_) => None,
     };
+    let (cat, reserved) = isolate(cat, name)?;
+    let plan = &cat.plans[0];
     let alternative = if matches!(
         workload,
         Workload::Mix {
@@ -424,7 +474,9 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     let available = super::limits(&cat)?
         .get(pool)
         .copied()
-        .context("no device availability")?;
+        .context("no device availability")?
+        .checked_sub(reserved)
+        .context("insufficient capacity for peer plans")?;
     let spare = available
         .checked_sub(plan.fixed_peak()[pool])
         .context("insufficient capacity for base layout")?;
@@ -482,7 +534,9 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
             p.options[SELECTED] = json!(layout.id);
             *p.resident_mib.get_mut(pool).context("missing pool")? += layout.extra_mib;
         }
-        let required = p.fixed_peak()[pool];
+        let required = p.fixed_peak()[pool]
+            .checked_add(reserved)
+            .context("calibration peak overflow")?;
         if !samples.is_empty() {
             wait_capacity(&cat, pool, required)?;
         }
@@ -525,6 +579,78 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multi_model_calibration_keeps_identity_and_reserves_compact_peers() {
+        let mut cat = super::super::tests::catalog();
+        let mut selected = cat.plans[0].clone();
+        selected.id = "second".into();
+        selected.model = "target".into();
+        cat.plans.push(selected);
+        cat.prewarm = vec!["p".into(), "second".into()];
+        assert!(isolate(cat.clone(), None).is_err());
+        assert!(isolate(cat.clone(), Some("missing")).is_err());
+        assert!(isolate(cat.clone(), Some("")).is_err());
+        let mut duplicate = cat.clone();
+        duplicate.plans[0].model = "target".into();
+        assert!(isolate(duplicate, Some("target")).is_err());
+
+        let (single, reserved) = isolate(cat.clone(), Some("target")).unwrap();
+        assert_eq!(reserved, 100); // resident + two sessions + workspace
+        assert_eq!(single.prewarm, ["second"]);
+        assert_eq!(single.plans.len(), 1);
+        assert_eq!(single.devices, cat.devices);
+        assert_eq!(
+            serde_json::to_value(&single.plans[0]).unwrap(),
+            serde_json::to_value(&cat.plans[1]).unwrap()
+        );
+        assert_eq!(isolate(single, None).unwrap().1, 0);
+
+        let mut compact = cat.plans[0].clone();
+        compact.id = "compact".into();
+        compact.resident_mib.insert("pool".into(), 60);
+        cat.plans[0].options["muxrt_resolution"] = json!({"smaller_plan":compact});
+        cat.prewarm.clear();
+        let (single, reserved) = isolate(cat.clone(), Some("target")).unwrap();
+        assert!(single.prewarm.is_empty());
+        assert_eq!(reserved, 80);
+        let cache = tempfile::tempdir().unwrap();
+        let sample = |layout| Sample {
+            layout,
+            batches: vec![],
+            batch_width: 1,
+            first_output_us: 1,
+            remaining_us: 1,
+            total_us: 2,
+        };
+        Report::save(
+            &single,
+            cache.path(),
+            vec![sample(None), sample(Some("small".into()))],
+        )
+        .unwrap();
+        assert!(super::super::timings::read(&cat, 1, cache.path()).is_some());
+        assert!(super::super::timings::read(&cat, 0, cache.path()).is_none());
+    }
+
+    #[test]
+    fn calibration_peer_cost_is_pool_local_and_checked() {
+        let mut cat = super::super::tests::catalog();
+        let mut peer = cat.plans[0].clone();
+        peer.model = "other".into();
+        peer.id = "other".into();
+        peer.resident_mib.clear();
+        peer.work_mib.clear();
+        peer.session_mib.clear();
+        peer.resident_mib.insert("separate".into(), u64::MAX);
+        cat.plans.push(peer.clone());
+        assert_eq!(isolate(cat.clone(), Some("sample")).unwrap().1, 0);
+        peer.resident_mib.insert("pool".into(), u64::MAX);
+        cat.plans.push(peer);
+        cat.plans[1].resident_mib.insert("pool".into(), 1);
+        assert!(isolate(cat, Some("sample")).is_err());
+    }
+
     #[test]
     fn calibration_excludes_openings_that_live_dispatch_would_split() {
         let mut plan: contracts::Plan = serde_json::from_value(json!({

@@ -1,0 +1,77 @@
+"""Require retained labeled successes and faster BF16 streaming in both service orders."""
+from argparse import ArgumentParser
+import json
+from pathlib import Path
+
+from tokenizers import Tokenizer
+
+from check_client_burst import measure_stream, read, verify
+from staggered_panel import identity, schedule_digest
+from terminal_answers import questions
+
+
+def answers(tokenizer, tasks, output):
+    correct = set()
+    for row, tokens in zip(tasks, output, strict=True):
+        text = tokenizer.decode(tokens, skip_special_tokens=False)
+        answer = text.split("<|im_end|>")[0].split("<|endoftext|>")[0].strip()
+        if answer.replace(", ", ",") == row["answer"]:
+            correct.add(row["id"])
+    return correct
+
+
+def audit(root, model, profile, seed, development=False):
+    cfg = json.loads((model/"config.json").read_text())
+    if cfg.get("quantization_config") or cfg.get("torch_dtype", cfg.get("dtype")) != "bfloat16":
+        raise ValueError("expected unquantized BF16 checkpoint")
+    dim = cfg.get("head_dim", cfg["hidden_size"] // cfg["num_attention_heads"])
+    kv = 4 * 1024 * 4 * cfg["num_hidden_layers"] * cfg["num_key_value_heads"] * dim
+    tasks, cases = questions(model, profile, seed)
+    tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
+    expected = dict(identity(model), seed=seed, schedule=schedule_digest(cases))
+    results = {}
+    required = set()
+    deployments = {}
+    orders = ("ab",) if development else ("ab", "ba")
+    tags = [f"{order}-{engine}" for order in orders for engine in ("muxrt", "vllm")]
+    for tag in ["previous", *tags]:
+        run = read(root, tag)
+        engine = "vllm" if tag.endswith("vllm") else "muxrt"
+        verify(run, expected, engine, "bf16", kv)
+        trials = run.pop("trials")
+        rates, _, output, _ = measure_stream(cases, trials)
+        solved = answers(tokenizer, tasks, output)
+        if tag == "previous" or engine == "vllm":
+            required |= solved
+        key = tag if tag == "previous" else engine
+        if deployments.setdefault(key, run) != run:
+            raise ValueError("deployment changed across orders")
+        results[tag] = rates, solved, output
+        long_count = sum(r["id"] in solved for r in tasks[32:])
+        print(tag, "correct short/long", len(solved)-long_count, long_count,
+              "prefill/decode", *(round(n, 2) for n in rates[:2]))
+    old, new = deployments["previous"], deployments["muxrt"]
+    if old["worker"] == new["worker"] or any(old[k] != new[k] for k in ("plugin", "layout", "version")):
+        raise ValueError("expected distinct workers on the same deployment")
+    passed = True
+    for order in orders:
+        native, correct, output = results[order+"-muxrt"]
+        stock, reference, control = results[order+"-vllm"]
+        first = sum(a[0] != b[0] for a, b in zip(output, control, strict=True))
+        gains = [100*(x/y-1) for x, y in zip(native[:2], stock[:2], strict=True)]
+        changed = sum(x != y for x, y in zip(output, results["previous"][2], strict=True))
+        print(order, "gain %", *(round(n, 2) for n in gains), "lost", sorted(required-correct),
+              "gained vs current", sorted(correct-reference), "changed vs previous", changed,
+              "different first tokens vs vLLM", first)
+        passed &= required <= correct and (development or min(gains) > 0)
+    return passed
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("model", type=Path)
+    parser.add_argument("profile", type=Path)
+    parser.add_argument("--seed", type=int, default=408024)
+    parser.add_argument("--development", action="store_true", help="single-order quality diagnosis only")
+    raise SystemExit(0 if audit(**vars(parser.parse_args())) else 1)

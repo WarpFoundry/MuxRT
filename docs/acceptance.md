@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## SmolLM2 labeled regression in the 256-key MHA experiment
+
+The [BF16 answer replay](../replays/evidence/agent-mix/bf16-matrix/mha-answers/README.md)
+found a one-answer loss on each of two panels in opposite directions.
+The previous worker missed inventory/48/19/2 on the first panel. The
+candidate recovered it and then missed inventory/24/6/0 on the second
+panel. The candidate and vLLM solved the same 26 of 128 on each panel.
+On the second panel the previous worker solved 27. The new replay
+checks the union of correct answers across both controls. Candidate
+ccd4b23e remains on an experimental branch.
+
 ## Terminal BF16 projections across two attention geometries
 
 The [terminal projection replay](../replays/evidence/agent-mix/bf16-matrix/terminal/README.md)

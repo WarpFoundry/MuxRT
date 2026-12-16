@@ -206,3 +206,69 @@ order. In reverse order the full input gain was 58.24%. Decode gains were
 Both runs still lost copy/0. The optional storage mode remains off by
 default. These measurements do not qualify the default descriptor or
 other models against either external engine.
+
+## Paged output precision
+
+The earlier paged runs selected tokens from FP32 scores. The vLLM runtime
+receipt reports a BF16 head. In vLLM 0.35.0, the default projection in
+`model_executor/layers/logits_processor.py` (`LogitsProcessor._apply_head`)
+uses the model dtype when the configured head and hidden-state types match.
+The reference is used only for comparison. The native worker at `2215d3e9`
+can now round vocabulary scores once after FP32 accumulation, before
+sampling or argmax. No changes were made to weights, router scores, prompts,
+stop conditions or answer matching. The official comparison now requires
+an explicit BF16 paged logits receipt for this reference. Older records
+without the field remain available for diagnostics.
+
+The first panel was used to investigate the earlier copy/0 failure. In a
+separate diagnostic build, rounding just the output scores recovered the
+missing answer. Rounding Q/K normalization and rotation also recovered it.
+The experiment does not isolate one unique cause. Only the output change
+was enabled for the following measurements, with the existing lossless
+expert storage option. The second seed was run without tuning the settings.
+The two panels share no tokenized prompts. They use the same task families.
+
+| Seed | First service | Input tokens/s vLLM → MuxRT | Decode tokens/s vLLM → MuxRT | Input gain | Decode gain | Correct on both |
+|---|---|---:|---:|---:|---:|---:|
+| 20261217 | vLLM | 8308.23 → 11926.25 | 758.27 → 885.95 | 43.55% | 16.84% | 14/32 |
+| 20261217 | MuxRT | 7799.45 → 12211.31 | 756.97 → 905.11 | 56.57% | 19.57% | 14/32 |
+| 20261231 | vLLM | 8260.07 → 11975.44 | 758.85 → 879.44 | 44.98% | 15.89% | 16/32 |
+| 20261231 | MuxRT | 8253.47 → 11850.02 | 756.42 → 887.31 | 43.58% | 17.30% | 16/32 |
+
+All four comparisons preserved the reference's set of correct answers.
+Before EOS, two outputs per order differed on the initial panel and one
+per order on the second. The sampled GPU peaks were 2,884 MiB for MuxRT
+and 3,104 MiB for vLLM. The narrowest decode margin had a paired 95%
+interval of 15.02–16.69%. The results cover one checkpoint, one GPU and
+the explicit vLLM Triton backend. No SGLang result is claimed.
+
+To verify both archives and the common worker and descriptor, run from
+the repository root with MODEL pointing to the checkpoint.
+
+```bash
+root=replays/evidence/agent-mix/bf16-matrix/routed
+PYTHONPATH="replays/benchmarks/native_stock:$PWD" python "$root/bf16-logits/verify.py" "$MODEL"
+```
+
+For a live run build the CUDA worker with the usual release options and
+set `paged_logits_dtype` to `"BF16"` and `bf16_pack_experts` to `true` in
+the installed qk-moe descriptor before import. The archived descriptor
+includes the four sessions recorded by import. Run the two commands with
+fresh output directories.
+
+```bash
+bash "$root/replay.sh" "$BINARY" "$MODEL" "$OUT/initial" 20261217
+bash "$root/replay.sh" "$BINARY" "$MODEL" "$OUT/second" 20261231
+```
+
+### Synthetic counterexample
+
+The default FP32 score path still passes all eight combinations in
+`extensions/dense-cuda/tests/routed.py`. Run that test against the optional
+BF16 configuration to reproduce a failure. In the seeded all-expert
+fixture with 64-dimensional heads, two sessions and a six-token prompt,
+the third token changed from 726 to 194 after the common prefix 545, 800.
+The reference scores were 1.0625 and 1.0546875 respectively, so this was
+not a reference tie. Rounding the final normalized input as well in a
+diagnostic build did not fix it. The 128-wide expert intermediate dimension
+is ineligible for lossless packing. Neither optional setting is a default.

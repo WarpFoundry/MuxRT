@@ -27,8 +27,7 @@ template<unsigned m,unsigned k,bool Down> void verify() {
                     ++checks;
                     check(cudaMemsetAsync(out,0xff,(n+1)*m*sizeof(B)));
                     if (!alt) muxrt::cuda::short_bf16_product(w,x,out,m,n,k,Down);
-                    else if (n>256) muxrt::cuda::short_bf16_tile<64,4>(w,x,out,m,n,k);
-                    else muxrt::cuda::short_bf16_tile<128,3,32,32>(w,x,out,m,n,k);
+                    else muxrt::cuda::short_bf16_alternate(w,x,out,m,n,k);
                     check(cudaMemsetAsync(errors,0,sizeof(unsigned)));
                     compare<<<m*n/256,256>>>(out,ref,errors);
                     unsigned diff;
@@ -197,6 +196,11 @@ void verify_tail_policy() {
             const int n=edge+i;
             assert(short_bf16_fine_tail(4096,n,1024)==(i<=32));
             const int start=8*short_timing_bucket(n)+1;
+            assert(short_bf16_square_alternate(4096,n,1024));
+            for (int k:{1024,4096}) {
+                assert(short_bf16_square_alternate(1024,n,k)==(i>32));
+                assert(short_bf16_square_alternate(1024,n,k)==short_bf16_square_alternate(1024,start,k));
+            }
             assert(short_bf16_fine_tail(4096,n,1024)==short_bf16_fine_tail(4096,start,1024));
         }
     }

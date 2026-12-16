@@ -58,7 +58,7 @@ public:
         const auto key=bind_projection_sites(shapes,sites,gemm,provenance);
         if (key.empty()) return false;
         owner=&gemm;
-        timings.attach(choices,root,"bf16-short-v4/"+key);
+        timings.attach(choices,root,"bf16-short-v5/"+key);
         return timings.restored();
     }
 
@@ -96,9 +96,7 @@ public:
         for (unsigned v=0;v<options.size();++v) options[v].eligible=active&(1u<<v);
         auto tile=[&](unsigned v,B* dst) {
             if (v==standard) short_bf16_product(w,x,dst,m,n,k,k>2ull*m);
-            else if (n>256) short_bf16_tile<64,4>(w,x,dst,m,n,k);
-            // A 32-token warp can skip a full warp of stores on a half-tile tail.
-            else short_bf16_tile<128,3,32,32>(w,x,dst,m,n,k);
+            else short_bf16_alternate(w,x,dst,m,n,k);
         };
         if (!match) {
             if (shape.pending || choices.reuse_primary(i,short_timing_bucket(n),options)) return false;

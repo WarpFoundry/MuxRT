@@ -144,7 +144,26 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
         sum = sum * scale + weight;
         peak = top;
     };
+    size_t t=warp;
+    if constexpr (Dim==64 || Dim==128) {
+        // Load four immutable history rows before the softmax dependency
+        // chain. Leave the current token and any partial group for the tail.
+        for (; t+3*tile<pos.index; t+=4*tile) {
+            float ks[4][Dim/32], vs[4][Dim/32];
+            #pragma unroll
+            for (int j=0; j<4; ++j) {
+                const auto at=(slot(pages+pos.table,Independent ? 16 : width,t+tile*j)*heads+head)*Dim+lane;
+                for (int i=0; i<Dim/32; ++i) {
+                    ks[j][i] = float(keys[at+32*i]);
+                    vs[j][i] = float(values[at+32*i]);
+                }
+            }
+            #pragma unroll
+            for (int j=0; j<4; ++j) accumulate(ks[j],vs[j],1);
+        }
+    }
     if constexpr (Independent) {
+        static_assert(Dim==64 || Dim==128, "inline append requires a tiled history loop");
         // One query block per KV group appends the new slot. Every block
         // reads the new row directly from the input, so none depends on
         // another block's writes. Older slots are immutable during a turn.
@@ -156,11 +175,10 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
                 values[dst+32*i] = last_v[src+32*i];
             }
         }
-        // Issue two independent page reads before the dependent softmax.
-        for (size_t t=warp; t<=pos.index; t+=2*tile) {
-            float ks[2][Dim/32], vs[2][Dim/32];
+        if (t<=pos.index) {
+            float ks[4][Dim/32], vs[4][Dim/32];
             #pragma unroll
-            for (int j=0; j<2; ++j) {
+            for (int j=0; j<4; ++j) {
                 const auto u=t+tile*j;
                 if (u>pos.index) break;
                 const auto at=(slot(pages+pos.table,16,u)*heads+head)*Dim+lane;
@@ -170,14 +188,14 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
                 }
             }
             #pragma unroll
-            for (int j=0; j<2; ++j) {
+            for (int j=0; j<4; ++j) {
                 if (t+tile*j>pos.index) break;
                 accumulate(ks[j],vs[j],1);
             }
         }
     } else {
         #pragma unroll 4
-        for (size_t t = warp; t <= pos.index; t += tile) {
+        for (; t <= pos.index; t += tile) {
             const auto at = (slot(pages + pos.table, width, t) * heads + head) * Dim + lane;
             accumulate(keys+at,values+at,32);
         }
@@ -188,14 +206,17 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
     }
     for (int i = 0; i < Dim / 32; ++i) data[warp][lane + 32*i] = acc[i];
     __syncthreads();
-    if (warp) return;
+    // Merge one 32-column stripe per warp for small heads. Keep the
+    // original partial-sum order and handle heads wider than the CTA.
+    constexpr unsigned writers = Dim/32 <= tile ? Dim/32 : 1;
+    if (warp >= writers) return;
     float top = lane < tile ? peaks[lane] : -CUDART_INF_F;
     for (int step = 16; step; step /= 2)
         top = fmaxf(top, __shfl_xor_sync(0xffffffff, top, step));
     float scale = lane < tile ? expf(peaks[lane] - top) : 0.f;
     sum = lane < tile ? scale * sums[lane] : 0.f;
     for (int step = 16; step; step /= 2) sum += __shfl_xor_sync(0xffffffff, sum, step);
-    for (int i = 0; i < Dim / 32; ++i) {
+    for (int i = warp; i < Dim / 32; i += writers) {
         float total = 0;
         #pragma unroll
         for (int j = 0; j < tile; ++j)

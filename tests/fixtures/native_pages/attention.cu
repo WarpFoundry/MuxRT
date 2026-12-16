@@ -198,7 +198,48 @@ void verify() {
     check(cudaFree(k)); check(cudaFree(v)); check(cudaFree(kp)); check(cudaFree(vp));
 }
 
+// Compare every tail length against grouped prefill, including the exact
+// four-page boundary and histories spanning multiple unrolled iterations.
+template<int D>
+void history() {
+    using namespace muxrt::cuda;
+    using B=__nv_bfloat16;
+    constexpr unsigned n=1024, heads=2, pages=n/16;
+    auto pos=managed<Position>(n);
+    auto ids=managed<unsigned>(pages);
+    auto q=managed<float>(n*heads*D), k=managed<float>(n*D), v=managed<float>(n*D);
+    auto keys=managed<B>(n*D), values=managed<B>(n*D);
+    auto ref=managed<float>(n*heads*D), out=managed<float>(n*heads*D);
+    for (unsigned i=0;i<pages;++i) ids[i]=(i*13+7)%pages;
+    for (unsigned i=0;i<n;++i) pos[i]={0,i};
+    for (unsigned i=0;i<n*heads*D;++i) q[i]=sin(0.07*i);
+    for (unsigned i=0;i<n*D;++i) {
+        k[i]=cos(0.13*i);
+        v[i]=sin(0.31*i);
+    }
+    AttentionPlan grouped;
+    check(grouped.prepare<D,B>(heads,1,16));
+    assert(grouped.group==2 && grouped.min_tokens<=n);
+    check(planned_attention<D>(pos,ids,16,q,k,v,keys,values,ref,n,heads,1,nullptr,grouped));
+    for (unsigned step : {n,1u}) {
+        check(cudaMemset(keys,0xff,n*D*sizeof(B)));
+        check(cudaMemset(values,0xff,n*D*sizeof(B)));
+        check(cudaMemset(out,0xff,n*heads*D*sizeof(float)));
+        for (unsigned i=0;i<n;i+=step)
+            check(planned_attention<D>(pos+i,ids,16,q+i*heads*D,k+i*D,v+i*D,
+                keys,values,out+i*heads*D,step,heads,1,nullptr,AttentionPlan{}));
+        check(cudaDeviceSynchronize());
+        assert(!std::memcmp(out,ref,n*heads*D*sizeof(float)));
+    }
+    check(cudaFree(pos)); check(cudaFree(ids));
+    check(cudaFree(q)); check(cudaFree(k)); check(cudaFree(v));
+    check(cudaFree(keys)); check(cudaFree(values));
+    check(cudaFree(ref)); check(cudaFree(out));
+}
+
 int main() {
+    history<64>();
+    history<128>();
     using muxrt::cuda::AttentionPlan;
     AttentionPlan selection;
     assert(!selection.inline_decode(4,0,36));

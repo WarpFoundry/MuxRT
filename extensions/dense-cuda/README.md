@@ -154,6 +154,13 @@ pool. For multiple sequences the decoder uses this path when the number
 of query blocks (rows times query heads) fits within the device SM count
 and grouped attention has not reached its launch threshold.
 
+For 64- and 128-channel heads the ungrouped kernel reads four history
+positions per warp before updating softmax. Complete groups exclude the
+current token. The tail handles the final partial group and the current
+token with the same cache rounding as before. Each output warp merges
+32 channels in the original accumulation order. No extra workspace or
+change in page ownership is required.
+
 Widths eligible for this optimization use separate graph slots for
 independent and dependent turns. A prompt with several new tokens needs
 a complete append before any query can read the new prefix. Prompt

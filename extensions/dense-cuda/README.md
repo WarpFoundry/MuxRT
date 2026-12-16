@@ -39,9 +39,9 @@ Compact vocabulary storage remains independent.
 On SM120, set `"bf16_prefill_cache": true` in the installed descriptor
 before import to offer `prefill-attention-N` layouts. Leave
 `bf16_single_copy` unset for automatic placement or set it to true to
-pin the smaller profile. With automatic placement, only a directly
-placed single-copy profile can use these views. The resident profile
-keeps its own row caches. Other pinned layouts are incompatible.
+pin the smaller profile. Automatic placement can use these views when
+it directly selects single-copy or when `tune` with `compare_profiles`
+measures them alongside the resident profile's row caches. Other pinned layouts are incompatible.
 The host reserves every base allocation first, then can use spare capacity
 for the original BF16 QKV and output projections of the first N layers.
 Each layer costs `2 * hidden * (2 * q_size + 2 * kv_size)` bytes. Only the

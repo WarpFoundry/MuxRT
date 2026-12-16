@@ -388,14 +388,24 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     let mut references = vec![None; batches.len()];
     let mut samples = Vec::new();
     let mut smaller = None;
+    let mut smaller_layouts = Vec::new();
+    let mut upgrades = Vec::new();
+    if let Some(other) = &alternative {
+        upgrades = super::eligible_layouts(&cat, other)?;
+        let spare = available
+            .checked_sub(other.fixed_peak()[pool])
+            .context("insufficient capacity for smaller profile")?;
+        super::calibration_set(&mut upgrades, spare);
+    }
     let variants = std::iter::once((None, None))
         .chain(choices.iter().map(|l| (Some(l), None)))
-        .chain(alternative.map(|p| (None, Some(p))));
+        .chain(alternative.as_ref().map(|p| (None, Some(p))))
+        .chain(upgrades.iter().map(|l| (Some(l), alternative.as_ref())));
     for (layout, profile) in variants {
         let mut variant = cat.clone();
         let is_smaller = profile.is_some();
         if let Some(other) = profile {
-            super::replace_plan(&mut variant, 0, other);
+            super::replace_plan(&mut variant, 0, other.clone());
         }
         super::strip_profile(&mut variant.plans[0]);
         let p = &mut variant.plans[0];
@@ -423,7 +433,9 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         if legacy {
             sample.batches.clear();
         }
-        if is_smaller {
+        if is_smaller && layout.is_some() {
+            smaller_layouts.push(sample);
+        } else if is_smaller {
             smaller = Some(sample);
         } else {
             samples.push(sample);
@@ -434,6 +446,7 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         &crate::settings::cache_dir(root),
         samples,
         smaller,
+        smaller_layouts,
     )?)?)
 }
 

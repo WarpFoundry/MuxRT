@@ -340,9 +340,12 @@ To include an equivalent lower-memory profile, add
 local deployment with a package-declared, device-compatible alternative.
 Reimport with an updated plugin if the package predates this declaration.
 Both profiles must fit the configured budget separately. The original
-base and optional layouts remain in `samples`. The additional measurement
-appears in `smaller_profile` and uses the same output references and
-opening trials. A mismatch aborts calibration without replacing the
+base and optional layouts remain in `samples`. The alternative base appears in
+`smaller_profile`. Its fitting layouts appear in `smaller_layouts`
+when present. Each profile has its own layout IDs and intermediate
+boundary. All runs use the same output references and opening trials.
+The resolver compares absolute resident costs across the two profiles
+and reserves the selected base peaks before allocating shared surplus. A mismatch aborts calibration without replacing the
 previous report. Only timings and the cache key are saved.
 
 Each batch marked `require_phase_gains` also constrains the smaller

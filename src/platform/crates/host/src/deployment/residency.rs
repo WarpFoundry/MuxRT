@@ -1,6 +1,6 @@
 //! Resolve optional, equivalent worker layouts before accounting or activation.
 //! The package owns each layout ID. The host sees only requirements and MiB.
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use contracts::{Catalog, Memory};
 use serde::Deserialize;
 use serde_json::json;
@@ -106,47 +106,51 @@ fn replace_plan(cat: &mut Catalog, index: usize, other: contracts::Plan) {
 }
 
 fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>) -> Result<()> {
-    let mut smaller = std::collections::BTreeMap::new();
+    let mut peaks: Vec<_> = cat.plans.iter().map(contracts::Plan::fixed_peak).collect();
     let mut pools = std::collections::BTreeMap::<String, Vec<Candidate>>::new();
-    for index in 0..cat.plans.len() {
-        let Some((pool, mut choices)) = offers(cat, index)? else {
+    for (index, plan) in cat.plans.iter().enumerate() {
+        let Some((pool, choices)) = offers(cat, index)? else {
             continue;
         };
-        let mut report = cache.and_then(|dir| timings::read(cat, index, dir));
-        let mut intermediate = Vec::new();
-        if let Some(report) = &mut report {
-            report.retain_upgrades(&mut choices);
-            if report.prefer_smaller(&mut choices) {
-                let base = &cat.plans[index];
-                let other = smaller_plan(base).expect("validated profile");
-                let discount = base.resident_mib[pool] - other.resident_mib[pool];
-                // Layouts still refer to the original profile. Charge
-                // the full increment above the new, smaller baseline.
-                for choice in &mut choices {
-                    choice.extra_mib = choice
-                        .extra_mib
-                        .checked_add(discount)
-                        .ok_or_else(|| anyhow::anyhow!("profile cost overflow"))?;
-                }
-                smaller.insert(index, other);
+        let resident = plan.resident_mib[pool];
+        let candidate = if let Some(report) = cache.and_then(|dir| timings::read(cat, index, dir)) {
+            let mut tiers = report.frontier(cat, index, pool, choices)?;
+            let selected = tiers.pop_front().expect("validated base timing");
+            // Other domains, workspace and sessions are identical by link_profiles.
+            *peaks[index].get_mut(pool).unwrap() -= resident - selected.resident;
+            Candidate {
+                index,
+                selected,
+                choices: tiers,
+                intermediate: Vec::new(),
             }
         } else {
-            (intermediate, choices) = choices.into_iter().partition(|c| c.intermediate);
-        }
-        pools.entry(pool.to_owned()).or_default().push(Candidate {
-            index,
-            choices: choices.into(),
-            intermediate,
-            selected: None,
-            report,
-            current: 0,
-        });
+            let (intermediate, regular): (Vec<_>, Vec<_>) =
+                choices.into_iter().partition(|c| c.intermediate);
+            let tier = |l: Layout| Tier {
+                resident: resident + l.extra_mib,
+                id: Some(l.id),
+                ..Tier::default()
+            };
+            Candidate {
+                index,
+                selected: Tier {
+                    resident,
+                    ..Tier::default()
+                },
+                choices: regular.into_iter().map(tier).collect(),
+                intermediate: intermediate.into_iter().map(tier).collect(),
+            }
+        };
+        pools.entry(pool.to_owned()).or_default().push(candidate);
     }
     // Reserve all base peaks before spending any shared surplus.
-    for (index, base) in cat.plans.iter().enumerate() {
-        for (domain, peak) in smaller.get(&index).unwrap_or(base).fixed_peak() {
-            if let Some(left) = limits.get_mut(&domain) {
-                *left = left.saturating_sub(peak);
+    for (domain, peak) in peaks.into_iter().flatten() {
+        if let Some(left) = limits.get_mut(&domain) {
+            if let Some(remaining) = left.checked_sub(peak) {
+                *left = remaining;
+            } else {
+                limits.remove(&domain);
             }
         }
     }
@@ -154,22 +158,23 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
         if let Some(left) = limits.get_mut(&pool) {
             allocate(&mut candidates, left);
         }
-        for mut candidate in candidates {
-            let id = candidate.selected.as_deref();
-            if let Some(other) = smaller.remove(&candidate.index) {
-                if id.is_none() {
-                    replace_plan(cat, candidate.index, other);
-                } else {
-                    candidate.current -=
-                        cat.plans[candidate.index].resident_mib[&pool] - other.resident_mib[&pool];
-                }
+        for candidate in candidates {
+            let selected = candidate.selected;
+            // A cached optional layout can cost less than the original base.
+            // Even that layout needs a confirmed grant for the whole pool.
+            if selected.id.is_some() && !limits.contains_key(&pool) {
+                continue;
+            }
+            if selected.smaller {
+                let other = smaller_plan(&cat.plans[candidate.index]).expect("validated profile");
+                replace_plan(cat, candidate.index, other);
             }
             let plan = &mut cat.plans[candidate.index];
-            if let Some(id) = id {
+            plan.resident_mib.insert(pool.clone(), selected.resident);
+            if let Some(id) = selected.id {
                 plan.options[SELECTED] = json!(id);
-                *plan.resident_mib.entry(pool.clone()).or_default() += candidate.current;
             }
-            if let Some(sample) = candidate.report.as_ref().and_then(|r| r.selected(id)) {
+            if let Some(sample) = selected.sample {
                 for (task, max) in opening::limits(&sample.batches).unwrap_or_default() {
                     if let Some(max) = max {
                         if let Some(rule) = plan.open_batch_expand.get_mut(&task) {
@@ -192,29 +197,28 @@ fn select_with_cache(cat: &mut Catalog, mut limits: Memory, cache: Option<&Path>
     Ok(())
 }
 
-struct Candidate {
-    index: usize,
-    choices: std::collections::VecDeque<Layout>,
-    intermediate: Vec<Layout>,
-    selected: Option<String>,
-    report: Option<timings::Report>,
-    current: u64,
+// The same layout ID may occur in both profiles. Keep the chosen profile,
+// absolute resident charge and its matching measurement together.
+#[derive(Default)]
+struct Tier {
+    smaller: bool,
+    id: Option<String>,
+    resident: u64,
+    sample: Option<timings::Sample>,
 }
 
-// Lexicographic savings. Reducing target overrun can cost completion time.
-// Each term is a difference of u64 costs, summed over at most isize::MAX plans.
+struct Candidate {
+    index: usize,
+    choices: std::collections::VecDeque<Tier>,
+    intermediate: Vec<Tier>,
+    selected: Tier,
+}
+
 type Savings = (i128, i128);
 
-fn saving(
-    report: Option<&timings::Report>,
-    selected: Option<&str>,
-    next: &Layout,
-) -> Option<Savings> {
-    let report = report?;
-    let before = report.selected(selected)?;
-    let after = report.selected(Some(&next.id))?;
-    let (old_overrun, old_total) = before.cost();
-    let (new_overrun, new_total) = after.cost();
+fn saving(selected: &Tier, next: &Tier) -> Option<Savings> {
+    let (old_overrun, old_total) = selected.sample.as_ref()?.cost();
+    let (new_overrun, new_total) = next.sample.as_ref()?.cost();
     Some((
         i128::from(old_overrun) - i128::from(new_overrun),
         i128::from(old_total) - i128::from(new_total),
@@ -267,11 +271,12 @@ fn measured_layouts(candidates: &[Candidate], budget: u64) -> Option<Vec<(usize,
     for (index, candidate) in candidates.iter().enumerate() {
         let mut group = Vec::new();
         for (tier, layout) in candidate.choices.iter().enumerate() {
-            if layout.extra_mib > budget {
+            let extra = layout.resident - candidate.selected.resident;
+            if extra > budget {
                 break;
             }
-            let saved = saving(candidate.report.as_ref(), None, layout)?;
-            group.push(((index, tier), layout.extra_mib, saved));
+            let saved = saving(&candidate.selected, layout)?;
+            group.push(((index, tier), extra, saved));
         }
         if !group.is_empty() {
             groups.push(group);
@@ -290,10 +295,9 @@ fn allocate(candidates: &mut [Candidate], left: &mut u64) {
     if let Some(chosen) = measured_layouts(candidates, *left) {
         for (index, tier) in chosen {
             let candidate = &mut candidates[index];
-            let choice = &candidate.choices[tier];
-            candidate.selected = Some(choice.id.clone());
-            candidate.current = choice.extra_mib;
-            *left -= choice.extra_mib;
+            let choice = candidate.choices.remove(tier).unwrap();
+            *left -= choice.resident - candidate.selected.resident;
+            candidate.selected = choice;
         }
     } else {
         allocate_rounds(candidates, left);
@@ -302,10 +306,10 @@ fn allocate(candidates: &mut [Candidate], left: &mut u64) {
     // primary allocations and charge only the incremental cost of each step.
     if *left > 0 && candidates.iter().any(|c| !c.intermediate.is_empty()) {
         for candidate in candidates.iter_mut() {
-            let used = candidate.current;
+            let used = candidate.selected.resident;
             candidate.choices = std::mem::take(&mut candidate.intermediate)
                 .into_iter()
-                .filter(|c| c.extra_mib > used)
+                .filter(|c| c.resident > used)
                 .collect();
         }
         allocate_rounds(candidates, left);
@@ -317,17 +321,9 @@ fn allocate_rounds(candidates: &mut [Candidate], left: &mut u64) {
         let mut round = Vec::new();
         for (index, candidate) in candidates.iter().enumerate() {
             if let Some(next) = candidate.choices.front() {
-                let cost = next.extra_mib - candidate.current;
+                let cost = next.resident - candidate.selected.resident;
                 if cost <= *left {
-                    round.push((
-                        index,
-                        cost,
-                        saving(
-                            candidate.report.as_ref(),
-                            candidate.selected.as_deref(),
-                            next,
-                        ),
-                    ));
+                    round.push((index, cost, saving(&candidate.selected, next)));
                 }
             }
         }
@@ -346,10 +342,9 @@ fn allocate_rounds(candidates: &mut [Candidate], left: &mut u64) {
         for index in chosen {
             let candidate = &mut candidates[index];
             let choice = candidate.choices.front().unwrap();
-            let cost = choice.extra_mib - candidate.current;
+            let cost = choice.resident - candidate.selected.resident;
             if cost <= *left {
-                candidate.selected = candidate.choices.pop_front().map(|c| c.id);
-                candidate.current += cost;
+                candidate.selected = candidate.choices.pop_front().unwrap();
                 *left -= cost;
             }
         }
@@ -377,20 +372,6 @@ fn offers(cat: &Catalog, index: usize) -> Result<Option<(&str, Vec<Layout>)>> {
         plan.options.get(SELECTED).is_none(),
         "layout already selected"
     );
-    let choices: Vec<Layout> = raw
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()?
-        .unwrap_or_default();
-    let mut ids = std::collections::BTreeSet::new();
-    let mut previous = 0;
-    for choice in &choices {
-        ensure!(
-            !choice.id.is_empty() && ids.insert(&choice.id) && choice.extra_mib > previous,
-            "resident layouts require unique IDs and increasing positive costs"
-        );
-        previous = choice.extra_mib;
-    }
     let [queue] = plan.compute.as_slice() else {
         return Ok(None);
     };
@@ -399,6 +380,32 @@ fn offers(cat: &Catalog, index: usize) -> Result<Option<(&str, Vec<Layout>)>> {
     };
     if plan.fixed_memory.is_none() || !plan.resident_mib.contains_key(pool) {
         return Ok(None);
+    }
+    Ok(Some((pool, eligible_layouts(cat, plan)?)))
+}
+
+fn eligible_layouts(cat: &Catalog, plan: &contracts::Plan) -> Result<Vec<Layout>> {
+    let raw = plan.options.get(OFFERS);
+    let queue = &plan.compute[0];
+    let choices: Vec<Layout> = raw
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    let mut ids = std::collections::BTreeSet::new();
+    let mut previous = 0;
+    let pool = cat.pool_domain(queue)?.context("missing layout pool")?;
+    let peak = plan.fixed_peak()[pool];
+    for choice in &choices {
+        ensure!(
+            !choice.id.is_empty() && ids.insert(&choice.id) && choice.extra_mib > previous,
+            "resident layouts require unique IDs and increasing positive costs"
+        );
+        ensure!(
+            peak.checked_add(choice.extra_mib).is_some(),
+            "resident layout peak overflow"
+        );
+        previous = choice.extra_mib;
     }
     let features = cat.features.get(queue);
     let eligible = choices
@@ -409,7 +416,7 @@ fn offers(cat: &Catalog, index: usize) -> Result<Option<(&str, Vec<Layout>)>> {
                 .all(|f| features.is_some_and(|v| v.contains(f)))
         })
         .collect();
-    Ok(Some((pool, eligible)))
+    Ok(eligible)
 }
 
 #[cfg(test)]
@@ -505,6 +512,7 @@ mod tests {
                     sample(Some("full"), 65),
                 ],
                 Some(sample(None, time)),
+                vec![],
             )
             .unwrap()
         };
@@ -541,6 +549,87 @@ mod tests {
         assert!(timings::read(&duplicate, 0, cache.path()).is_none());
         save(100);
         assert_eq!(pick(cat.clone(), 100).plans[0].id, "p");
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
+    fn compare_profile_local_layouts_at_shared_pool_boundaries() {
+        use timings::{Report, Sample};
+        let cache = tempfile::tempdir().unwrap();
+        let mut cat = catalog();
+        let mut compact = cat.plans[0].clone();
+        compact.id = "compact".into();
+        compact.profile = Some("low".into());
+        compact.resident_mib.insert("pool".into(), 60);
+        compact.options[OFFERS] = json!([
+            {"requires":[],"id":"small","extra_mib":10},
+            {"requires":[],"id":"full","extra_mib":40},
+            {"requires":[],"id":"other","extra_mib":55}
+        ]);
+        cat.prewarm.push("p".into());
+        cat.plans[0].options["muxrt_resolution"] = json!({"smaller_plan": compact});
+        let sample = |id: Option<&str>, total_us| Sample {
+            layout: id.map(String::from),
+            batches: vec![],
+            batch_width: 1,
+            first_output_us: 10,
+            remaining_us: total_us - 10,
+            total_us,
+        };
+        let primary = || {
+            vec![
+                sample(None, 100),
+                sample(Some("small"), 79),
+                sample(Some("full"), 60),
+            ]
+        };
+        let upgrades = || {
+            vec![
+                sample(Some("small"), 95),
+                sample(Some("full"), 80),
+                sample(Some("other"), 65),
+            ]
+        };
+        let save =
+            |base, layouts| Report::save_profiles(&cat, cache.path(), primary(), base, layouts);
+        assert!(save(None, upgrades()).is_err());
+        save(Some(sample(None, 110)), upgrades()).unwrap();
+        let mut upgrades = upgrades();
+        upgrades.swap(0, 1);
+        assert!(save(Some(sample(None, 110)), upgrades).is_err());
+        for (limit, id, layout, peak, time) in [
+            (90, "compact", "small", 90, 95),
+            (119, "compact", "small", 90, 95),
+            (120, "p", "small", 120, 79),
+            (135, "compact", "other", 135, 65),
+            (140, "p", "full", 140, 60),
+        ] {
+            let mut c = cat.clone();
+            select_with_cache(
+                &mut c,
+                Memory::from([("pool".into(), limit)]),
+                Some(cache.path()),
+            )
+            .unwrap();
+            let plan = &c.plans[0];
+            assert_eq!(plan.id, id);
+            assert_eq!(c.prewarm, [id]);
+            assert_eq!(plan.fixed_peak()["pool"], peak);
+            assert_eq!(plan.options[SELECTED], layout);
+            assert_eq!(
+                plan.options["muxrt_resolution"]["layout_timing"]["total_us"],
+                time
+            );
+            assert!(plan.options.get(OFFERS).is_none());
+        }
+        let mut second = catalog().plans.remove(0);
+        second.id = "other".into();
+        cat.plans.push(second);
+        for limit in [Memory::new(), Memory::from([("pool".into(), 189)])] {
+            let mut c = cat.clone();
+            select_with_cache(&mut c, limit, Some(cache.path())).unwrap();
+            assert!(c.plans.iter().all(|p| p.options.get(SELECTED).is_none()));
+        }
     }
 
     #[cfg(feature = "scheduler")]

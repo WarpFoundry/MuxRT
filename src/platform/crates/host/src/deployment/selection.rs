@@ -480,13 +480,9 @@ fn link_profiles(choices: &mut [Candidate], queues: &Value) -> Result<()> {
                 && normalized(base.plan.clone()) == normalized(other.plan.clone()),
             "incompatible smaller profile {name}"
         );
-        // A direct placement owns its own upgrade ladder. Cross-profile
-        // calibration measures the bare alternative against base layouts,
-        // so only strip the offers from the embedded comparison copy.
-        let mut alternative = other.plan.clone();
-        if let Some(options) = alternative["options"].as_object_mut() {
-            options.remove("muxrt_resident_layouts");
-        }
+        // The embedded plan retains its own eligible layout offers. Never
+        // merge profile-local IDs or expose the alternative to a worker.
+        let alternative = other.plan.clone();
         choices[index].plan["options"]["muxrt_resolution"]["smaller_plan"] = alternative;
     }
     Ok(())
@@ -585,9 +581,10 @@ mod tests {
         assert_eq!(primary["options"]["muxrt_resident_layouts"], ladder("wide"));
         let comparison = &primary["options"]["muxrt_resolution"]["smaller_plan"];
         assert_eq!(comparison["profile"], "compact");
-        assert!(comparison["options"]
-            .get("muxrt_resident_layouts")
-            .is_none());
+        assert_eq!(
+            comparison["options"]["muxrt_resident_layouts"],
+            ladder("narrow")
+        );
         let compact = resolve(targets, 90, 2).unwrap();
         assert_eq!(compact["profile"], "compact");
         assert_eq!(

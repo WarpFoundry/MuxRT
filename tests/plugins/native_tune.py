@@ -46,7 +46,8 @@ def check(binary, deployment):
             if workload is strict and strict.get("compare_profiles"):
                 # Keep the file-backed report intact while checking the
                 # alternate profile against the same reference batches.
-                samples = samples + [report["smaller_profile"]]
+                alternate = [report["smaller_profile"], *report.get("smaller_layouts", [])]
+                samples = samples + alternate
             else:
                 assert "smaller_profile" not in report
             for row in samples:
@@ -69,7 +70,7 @@ def check(binary, deployment):
             plan = run("resolve", deployment)["plans"][0]
             options = plan["options"]
             if "smaller_profile" in report:
-                assert plan["profile"] == ("single-copy" if best is report["smaller_profile"] else "resident")
+                assert plan["profile"] == ("single-copy" if any(best is s for s in alternate) else "resident")
                 assert "smaller_plan" not in options["muxrt_resolution"]
             assert options["muxrt_resolution"]["layout_timing"] == best
             assert options.get("muxrt_resident_layout") == best["layout"]

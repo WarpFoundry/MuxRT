@@ -176,6 +176,8 @@ pub(super) struct Report {
     pub samples: Vec<Sample>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smaller_profile: Option<Sample>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub smaller_layouts: Vec<Sample>,
 }
 
 fn identity(cat: &Catalog, index: usize) -> Result<String> {
@@ -218,35 +220,45 @@ impl Report {
         let Some((base, rest)) = self.samples.split_first() else {
             return false;
         };
-        self.measured_set(&mut offers);
+        let valid_other = match &self.smaller_profile {
+            None => self.smaller_layouts.is_empty(),
+            Some(sample) => {
+                let Some(other) = super::smaller_plan(&cat.plans[index]) else {
+                    return false;
+                };
+                let Ok(mut upgrades) = super::eligible_layouts(cat, &other) else {
+                    return false;
+                };
+                sample.layout.is_none()
+                    && !cat.plans.iter().any(|p| p.id == other.id)
+                    && measured_set(&self.smaller_layouts, &mut upgrades)
+            }
+        };
         base.layout.is_none()
-            && self.smaller_profile.as_ref().is_none_or(|s| {
-                s.layout.is_none()
-                    && super::smaller_plan(&cat.plans[index])
-                        .is_some_and(|other| !cat.plans.iter().any(|p| p.id == other.id))
-            })
+            && valid_other
+            && measured_set(rest, &mut offers)
             && (!rest.is_empty()
                 || self.smaller_profile.is_some()
                 || base.batches.iter().any(|b| b.opening_trial.is_some()))
-            && rest.len() == offers.len()
-            && rest
+            && self
+                .samples
                 .iter()
-                .zip(offers)
-                .all(|(s, o)| s.layout.as_ref() == Some(&o.id))
-            && self.samples.iter().chain(&self.smaller_profile).all(|s| {
-                s.batch_width > 0
-                    && s.batch_width <= cat.plans[index].max_sessions.map_or(1, |n| n.get())
-                    && s.batch_width == base.batch_width
-                    && s.matches_workload(base)
-                    && s.valid_openings(&cat.plans[index])
-                    && s.total_us > 0
-                    && s.first_output_us.checked_add(s.remaining_us) == Some(s.total_us)
-            })
+                .chain(&self.smaller_profile)
+                .chain(&self.smaller_layouts)
+                .all(|s| {
+                    s.batch_width > 0
+                        && s.batch_width <= cat.plans[index].max_sessions.map_or(1, |n| n.get())
+                        && s.batch_width == base.batch_width
+                        && s.matches_workload(base)
+                        && s.valid_openings(&cat.plans[index])
+                        && s.total_us > 0
+                        && s.first_output_us.checked_add(s.remaining_us) == Some(s.total_us)
+                })
     }
 
     #[cfg(all(feature = "scheduler", test))]
     pub fn save(cat: &Catalog, cache: &Path, samples: Vec<Sample>) -> Result<Self> {
-        Self::save_profiles(cat, cache, samples, None)
+        Self::save_profiles(cat, cache, samples, None, vec![])
     }
 
     #[cfg(feature = "scheduler")]
@@ -255,9 +267,11 @@ impl Report {
         cache: &Path,
         samples: Vec<Sample>,
         smaller_profile: Option<Sample>,
+        smaller_layouts: Vec<Sample>,
     ) -> Result<Self> {
         let report = Self {
             smaller_profile,
+            smaller_layouts,
             key: identity(cat, 0)?,
             samples,
         };
@@ -270,66 +284,88 @@ impl Report {
         Ok(report)
     }
 
-    pub fn selected(&self, id: Option<&str>) -> Option<&Sample> {
-        self.samples.iter().find(|s| s.layout.as_deref() == id)
-    }
-
-    fn measured_set(&self, choices: &mut Vec<super::Layout>) {
-        let last = self.samples.last().and_then(|s| s.layout.as_ref());
-        let budget = choices
-            .iter()
-            .find(|c| Some(&c.id) == last)
-            .map_or(0, |c| c.extra_mib);
-        super::calibration_set(choices, budget);
-    }
-
-    // Keep the original base as the phase reference for every layout.
-    // Only a qualifying cheaper profile can replace it for allocation.
-    pub fn prefer_smaller(&mut self, choices: &mut Vec<super::Layout>) -> bool {
-        let Some(other) = self.smaller_profile.take() else {
-            return false;
-        };
-        let base = &self.samples[0];
-        if other.cost() >= base.cost()
-            || !base
-                .batches
-                .iter()
-                .zip(&other.batches)
-                .all(|(b, s)| s.improves_phases(b))
-        {
-            return false;
-        }
-        choices.retain(|c| self.selected(Some(&c.id)).unwrap().cost() < other.cost());
-        self.samples[0] = other;
-        true
-    }
-
-    pub fn retain_upgrades(&self, choices: &mut Vec<super::Layout>) {
-        self.measured_set(choices);
-        // Validation establishes a common workload and a set of offers in
-        // increasing memory order. Compare each phase with the calibrated base.
-        let base = &self.samples[0];
-        let mut best = base.cost();
-        let mut measured = self.samples[1..].iter();
-        choices.retain(|choice| {
-            let Some(sample) = measured.next() else {
-                return false;
-            };
-            debug_assert_eq!(sample.layout.as_ref(), Some(&choice.id));
-            let cost = sample.cost();
-            if cost >= best
-                || !base
+    // Rank both ladders together by absolute resident charge. The original
+    // base remains the phase reference even when a cheaper profile wins.
+    pub(super) fn frontier(
+        self,
+        cat: &Catalog,
+        index: usize,
+        pool: &str,
+        mut layouts: Vec<super::Layout>,
+    ) -> Result<std::collections::VecDeque<super::Tier>> {
+        let plan = &cat.plans[index];
+        let mut primary = self.samples.into_iter();
+        let base = primary.next().expect("validated base");
+        let mut tiers = Vec::new();
+        let mut add = |smaller: bool, resident: u64, sample: Sample| {
+            if sample.cost() < base.cost()
+                && base
                     .batches
                     .iter()
                     .zip(&sample.batches)
                     .all(|(b, s)| s.improves_phases(b))
             {
+                tiers.push(super::Tier {
+                    smaller,
+                    resident,
+                    id: sample.layout.clone(),
+                    sample: Some(sample),
+                });
+            }
+        };
+        anyhow::ensure!(
+            measured_set(primary.as_slice(), &mut layouts),
+            "invalid primary layouts"
+        );
+        let resident = plan.resident_mib[pool];
+        for (layout, sample) in layouts.into_iter().zip(primary) {
+            add(false, resident + layout.extra_mib, sample);
+        }
+        if let Some(sample) = self.smaller_profile {
+            let other = super::smaller_plan(plan).expect("validated smaller profile");
+            let mut upgrades = super::eligible_layouts(cat, &other)?;
+            anyhow::ensure!(
+                measured_set(&self.smaller_layouts, &mut upgrades),
+                "invalid alternate layouts"
+            );
+            let charge = other.resident_mib[pool];
+            add(true, charge, sample);
+            for (layout, sample) in upgrades.into_iter().zip(self.smaller_layouts) {
+                add(true, charge + layout.extra_mib, sample);
+            }
+        }
+        tiers.push(super::Tier {
+            resident,
+            sample: Some(base),
+            ..Default::default()
+        });
+        let cost = |tier: &super::Tier| tier.sample.as_ref().unwrap().cost();
+        tiers.sort_by_key(|t| (t.resident, cost(t), t.smaller));
+        let mut best = None;
+        tiers.retain(|tier| {
+            let next = cost(tier);
+            if best.is_some_and(|prev| prev <= next) {
                 return false;
             }
-            // A cheaper layout that failed a phase check cannot dominate
-            // a qualifying layout even if its total time was lower.
-            best = cost;
+            best = Some(next);
             true
         });
+        Ok(tiers.into())
     }
+}
+
+// Reconstruct only offers issued by this profile for the original
+// measurement boundary. Never trust a layout ID or charge from disk.
+fn measured_set(samples: &[Sample], layouts: &mut Vec<super::Layout>) -> bool {
+    let last = samples.last().and_then(|s| s.layout.as_ref());
+    let budget = layouts
+        .iter()
+        .find(|l| Some(&l.id) == last)
+        .map_or(0, |l| l.extra_mib);
+    super::calibration_set(layouts, budget);
+    samples.len() == layouts.len()
+        && samples
+            .iter()
+            .zip(layouts)
+            .all(|(s, l)| s.layout.as_ref() == Some(&l.id))
 }

@@ -68,7 +68,7 @@ impl Dispatcher {
             && resident_grant.is_empty()
             && items
                 .iter()
-                .all(|item| item.as_ref().is_ok_and(Self::advanced))
+                .all(|item| item.as_ref().is_ok_and(|p| self.timing_sample(*plan, p)))
         {
             if !resume {
                 self.observe_warm_tier(*plan, ms);

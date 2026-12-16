@@ -46,6 +46,14 @@ impl Entry {
     pub(super) fn ready_for_dispatch(&self) -> bool {
         !self.in_step && (self.cancelled || (!self.input_wait && !self.awaiting_capture()))
     }
+
+    pub(super) fn opening_slack(&self, plan: &Plan) -> Option<u64> {
+        let slack = plan.opening_slack_us.get(&self.job.task)?;
+        plan.open_batch_expand
+            .get(&self.job.task)?
+            .matches(&self.job.input)
+            .then_some(*slack)
+    }
 }
 
 impl Dispatcher {
@@ -328,14 +336,11 @@ impl Dispatcher {
                 .residents
                 .get(&i)
                 .is_some_and(|r| !r.starting() && !r.maintenance && r.busy.is_none());
-            let slack = targeted
-                .then(|| plan.opening_slack_us.get(&entry.job.task).copied())
-                .flatten()
-                .filter(|_| {
-                    plan.open_batch_expand
-                        .get(&entry.job.task)
-                        .is_some_and(|rule| rule.matches(&entry.job.input))
-                });
+            let slack = if targeted {
+                entry.opening_slack(plan)
+            } else {
+                None
+            };
             let cost = if measured && warm {
                 self.observed_turn(entry, i, &entry.next_stage())
             } else {

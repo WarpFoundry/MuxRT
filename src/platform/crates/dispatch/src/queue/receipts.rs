@@ -26,7 +26,20 @@ impl RowReply {
 }
 
 impl Dispatcher {
-    fn advanced(p: &Progress) -> bool {
+    // A cooperative stop can report useful partial work. Keep its
+    // accounting, but do not teach the predictor that an uninterrupted
+    // turn will finish at the same boundary.
+    fn timing_sample(&self, plan: usize, p: &Progress) -> bool {
+        if p.output.is_none()
+            && p.tokens == 0
+            && p.input_boundary.is_none()
+            && self
+                .residents
+                .get(&plan)
+                .is_some_and(|r| r.yield_requested_us.is_some())
+        {
+            return false;
+        }
         p.output.is_some()
             || p.tokens > 0
             || p.work.is_some()
@@ -191,7 +204,7 @@ impl Dispatcher {
     }
     pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
         if matches!(a, Action::Step { cold: false, .. } | Action::Input { .. })
-            && Self::advanced(&progress)
+            && self.timing_sample(a.plan(), &progress)
         {
             let index = a.plan();
             if matches!(a, Action::Step { start: Some(_), .. }) && progress.output.is_some() {

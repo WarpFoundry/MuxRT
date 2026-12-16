@@ -133,3 +133,65 @@ fn calibrated_slack_requires_an_opening_range() {
     c.plans[0].opening_slack_us.insert("test".into(), 0);
     assert!(c.plans[0].validate_stage_placement(&c).is_err());
 }
+
+#[test]
+fn warm_target_can_take_one_boundary_then_the_owner_resumes() {
+    for (priority, items, deadline, slack, should_yield) in [
+        (0, 2, None, 0, true),
+        (0, 2, None, 10_000_000, false),
+        (1, 2, None, 0, false),
+        (0, 1, None, 0, false),
+        (0, 2, Some(60_000), 0, false),
+    ] {
+        let mut d = ready(Box::new(Interactive), true);
+        let p = &mut d.catalog.plans[1];
+        p.open_batch_expand = serde_json::from_value(json!({
+            "test":{"pointer":"/items","min_items":2,"max_items":3}
+        }))
+        .unwrap();
+        p.opening_slack_us.insert("test".into(), slack);
+        let mut owner = job("owner", "slow", priority);
+        owner.deadline_ms = deadline;
+        d.add(owner).unwrap();
+        let turn = step(&mut d, "owner");
+        let mut waiting = job("opening", "fast", 0);
+        waiting.input = json!({"items":vec![1;items]});
+        d.add(waiting).unwrap();
+        assert!(d.yield_targets("opening", |_| false).is_empty());
+        assert_eq!(
+            d.yield_targets("opening", |_| true),
+            if should_yield { vec![0] } else { vec![] }
+        );
+        done(&mut d, &turn, false);
+        // At a normal boundary the ticket rotation already admits the
+        // waiting peer. Only a matching target can request an earlier stop.
+        if priority == 0 && deadline.is_none() {
+            let short = step(&mut d, "opening");
+            done(&mut d, &short, true);
+            let mut late = job("later", "fast", 0);
+            late.input = json!({"items":[1,2]});
+            d.add(late).unwrap();
+        }
+        step(&mut d, "owner");
+    }
+}
+
+#[test]
+fn yielded_partial_work_does_not_shorten_the_next_open_forecast() {
+    let mut d = ready(Box::new(Interactive), true);
+    d.add(job("partial", "slow", 0)).unwrap();
+    let turn = step(&mut d, "partial");
+    d.observe_turn_yield(turn.plan(), std::time::Instant::now());
+    let partial = serde_json::from_value(json!({
+        "phase":"work", "tokens":0, "next_phase":"resume"
+    }))
+    .unwrap();
+    assert!(d.complete(&turn, partial, 1.).is_none());
+    let resume = step(&mut d, "partial");
+    done(&mut d, &resume, true);
+    d.add(job("next", "slow", 0)).unwrap();
+    let next = step(&mut d, "next");
+    let output = serde_json::from_value(json!({"phase":"done","output":true})).unwrap();
+    let (_, reply) = d.complete(&next, output, 12.).unwrap();
+    assert_eq!(reply["trace"][0]["estimated_step_ms"], 12.);
+}

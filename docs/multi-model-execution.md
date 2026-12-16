@@ -352,3 +352,21 @@ Turn-budget selection also checks the placement of a waiting deadline request. A
 The dispatcher's hard-deadline timer belongs to machine control. It remembers the earliest admitted request deadline by request ID and due time on the dispatcher clock. If the request completes or its ID is reused, the live queue determines the next wake. A worker's per-turn budget and a stream's soft response target remain separate. [Deadline handling](../src/platform/crates/dispatch/src/queue/deadlines.rs) · [Service and hardware measurements](../replays/evidence/stage-composition/owner-routing/deadline-wake/README.md)
 
 Explicit cancellation and hard deadlines signal the instance currently executing the request. A cooperative worker can return at its next supported boundary. The controller retains the session grant until the worker acknowledges cleanup. Cancelling an idle session leaves the running peer on the same worker uninterrupted.
+
+### Calibrated handoff during a worker turn
+
+With `MUXRT_COOPERATIVE_YIELD=1`, an interactive policy can request
+a safe boundary for an equal-priority first step. The opening must match
+the calibrated input range of one unambiguous warm deployment with one
+compute queue and an available session slot. The dispatcher subtracts
+time already spent waiting from `opening_slack_us`. It requests a handoff
+when predicted queue occupancy exceeds the remainder or the duration is
+unknown. Every active row must allow this handoff. A competing deadline,
+input target or matching opening hint protects the active row from this
+equal-priority rule. Explicit priority and deadline rules still apply.
+
+The worker chooses its safe points. The existing ticket rotation admits
+waiting peers when the turn returns. An interrupted turn that returns
+partial work without tokens, final output or an input boundary remains
+in the accounting and trace. It does not update normal turn duration
+estimates. A worker that cannot interrupt a turn may still miss the target.

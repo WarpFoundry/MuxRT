@@ -255,7 +255,7 @@ impl Dispatcher {
     }
 
     /// Earliest estimated release of all compute queues used by this plan.
-    fn busy_ms(&self, plan: &Plan, now_us: u128) -> Option<f64> {
+    pub(super) fn busy_ms(&self, plan: &Plan, now_us: u128) -> Option<f64> {
         let mut wait = 0.0f64;
         for (&owner, active) in &self.residents {
             let p = &self.catalog.plans[owner];

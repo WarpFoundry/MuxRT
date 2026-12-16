@@ -42,6 +42,41 @@ impl Dispatcher {
         self.select_handoff(id, can_signal, true)
     }
 
+    // Ask for a safe boundary only when a unique warm route can take
+    // the opening and an ordinary turn may exhaust its waiting budget.
+    fn opening_needs_handoff(
+        &self,
+        entry: &Entry,
+        routes: &[(usize, &Plan)],
+        now: Instant,
+    ) -> bool {
+        let [(route, plan)] = routes else {
+            return false;
+        };
+        if !self.policy.orders_targeted_opens()
+            || entry.bound.is_some()
+            || entry.parked.is_some()
+            || entry.cancelled
+            || plan.compute.len() != 1
+        {
+            return false;
+        }
+        let Some(slack) = entry.opening_slack(plan) else {
+            return false;
+        };
+        if !self
+            .residents
+            .get(route)
+            .is_some_and(|r| !r.starting() && !r.maintenance && r.busy.is_none())
+        {
+            return false;
+        }
+        let waited = now.saturating_duration_since(entry.submitted).as_micros();
+        let remaining = u128::from(slack).saturating_sub(waited);
+        self.busy_ms(plan, now.duration_since(self.origin).as_micros())
+            .is_none_or(|ms| ms * 1000. > remaining as f64)
+    }
+
     fn select_handoff(
         &self,
         id: &str,
@@ -61,6 +96,7 @@ impl Dispatcher {
         };
         let now = Instant::now();
         let mut routes: Vec<_> = self.candidate_routes(waiting).collect();
+        let targeted = self.opening_needs_handoff(waiting, &routes, now);
         if routes.len() > 1 {
             self.rank_plans(waiting, &waiting.next_stage(), now, &mut routes);
         }
@@ -109,7 +145,7 @@ impl Dispatcher {
                 for (&owner, resident) in owners {
                     if resident.maintenance
                         || !can_signal(owner)
-                        || !self.can_yield_to(owner, resident, waiting, now)
+                        || !self.can_yield_to(owner, resident, waiting, now, targeted)
                     {
                         blockers.clear();
                         break;
@@ -155,10 +191,15 @@ impl Dispatcher {
         resident: &Resident,
         waiting: &Entry,
         now: Instant,
+        targeted: bool,
     ) -> bool {
         let outranks = |active: &Entry| {
             waiting.job.id != active.job.id
                 && (waiting.job.priority > active.job.priority
+                    || (targeted
+                        && waiting.job.priority == active.job.priority
+                        && active.scheduling_ms(now).is_none()
+                        && active.opening_slack(&self.catalog.plans[owner]).is_none())
                     || waiting.competing_ms(active, now).is_some_and(|left| {
                         waiting.job.priority >= active.job.priority
                             && active

@@ -99,6 +99,7 @@ class Decoder : public llm::Generation {
         }
         throw std::runtime_error("no free prefill residual slot");
     }
+    bool yield_requested() override { return yield_hint.is_open() && requested(); }
     bool requested() {
         yield_hint.clear();
         yield_hint.seekg(0);

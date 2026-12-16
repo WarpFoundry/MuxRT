@@ -6,6 +6,9 @@ struct Counter : llm::Generation {
     explicit Counter(bool mixed=false) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u}) {}
     using Generation::free_pages;
     bool fail = false;
+    bool handoff = false;
+    unsigned pause_decode_at = 0;
+    bool yield_requested() override { return handoff; }
     unsigned pause_at = 0, expected_resume = 0;
     int device_pick = -1;
     double budget = 0;
@@ -19,6 +22,11 @@ struct Counter : llm::Generation {
         for (auto& row : rows) {
             assert(row.cache.count == (row.cache.committed + row.cache.pending + 1) / 2);
             assert((row.resume ? row.resume->layers : 0) == expected_resume);
+            if (row.decode_pause && row.cache.committed == pause_decode_at) {
+                *row.decode_pause = std::make_unique<llm::PrefillState>(2);
+                result.emplace_back();
+                continue;
+            }
             if (pause_at) {
                 assert(row.pause);
                 *row.pause = std::make_unique<llm::PrefillState>(pause_at);
@@ -43,7 +51,91 @@ void rejected(F f) {
     try { f(); assert(false); } catch (const std::exception&) {}
 }
 
+void check_decode_steps() {
+    Counter engine;
+    Json input = {{"input_ids",{1}}, {"max_new_tokens",7}, {"decode_steps",4}};
+    for (auto cap : Json::array({0,-1,9,2.5,true,nullptr,"2",4294967297ULL})) {
+        auto bad = input;
+        bad["decode_steps"] = cap;
+        rejected([&] { engine.open("generate", bad); });
+    }
+    {
+        auto seq = engine.open("generate", input);
+        assert(seq->step()["tokens"] == 1); // prefill always has its own receipt
+        auto burst = seq->step();
+        assert(burst["tokens"] == 4 && burst["work"]["count"] == 4);
+        assert(burst["next_phase"] == "decode_4" && burst["batch_key"] == "decode");
+        assert(burst["telemetry"]["cached_tokens"] == 5 && !burst.contains("output"));
+        auto done = seq->step();
+        assert(done["tokens"] == 2 && done["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
+    }
+    {
+        auto short_row = input;
+        short_row["decode_steps"] = 2;
+        short_row["stop_ids"] = {5};
+        auto left = engine.open("generate", input);
+        auto right = engine.open("generate", short_row);
+        std::vector<Session*> both{left.get(), right.get()};
+        engine.step_batch(both);
+        for (const auto& r : engine.step_batch(both)) assert(std::get<Json>(r)["tokens"] == 2);
+        auto end = engine.step_batch(both);
+        assert(std::get<Json>(end[0])["tokens"] == 1 && !std::get<Json>(end[0]).contains("output"));
+        assert(std::get<Json>(end[1])["output"]["token_ids"] == Json::array({2,3,4,5}));
+        right.reset();
+        assert(left->step()["tokens"] == 3);
+    }
+    {
+        auto seq = engine.open("generate", input);
+        seq->step();
+        assert(seq->step_with_budget(1.0)["tokens"] == 1);
+        engine.handoff = true;
+        assert(seq->step()["tokens"] == 1);
+        engine.handoff = false;
+        auto other = engine.open("generate", input);
+        assert(seq->step()["tokens"] == 1); // another active session outside this turn
+    }
+    {
+        auto seq = engine.open("generate", input);
+        seq->step();
+        engine.pause_decode_at = 3;
+        auto paused = seq->step();
+        assert(paused["phase"] == "decode_layers" && paused["tokens"] == 2);
+        assert(paused["telemetry"]["completed_layers"] == 2 && paused["work"]["count"] == 2);
+        engine.pause_decode_at = 0;
+        engine.expected_resume = 2;
+        assert(seq->step()["tokens"] == 1);
+        engine.expected_resume = 0;
+        assert(seq->step()["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
+    }
+    {
+        auto generate = [&](unsigned cap) {
+            auto sampled = input;
+            sampled["temperature"] = 1.0;
+            sampled["seed"] = 123;
+            sampled["decode_steps"] = cap;
+            auto seq = engine.open("generate", sampled);
+            for (unsigned turn = 0; turn < 7; ++turn) {
+                auto row = seq->step();
+                if (row.contains("output")) return row.at("output");
+            }
+            throw std::runtime_error("nonterminating decode");
+        };
+        assert(generate(1) == generate(8));
+    }
+    {
+        input["stream"] = true;
+        auto seq = engine.open("generate", input);
+        for (int i = 0; i < 6; ++i) {
+            auto reply = seq->step();
+            assert(reply["tokens"] == 1 && reply["delta"]["index"] == i);
+        }
+        assert(seq->step()["tokens"] == 1);
+    }
+    assert(engine.free_pages() == 8);
+}
+
 int main() {
+    check_decode_steps();
     Counter model, other;
     Json prompt = {{"input_ids",{1,2,3,4,5}}, {"max_new_tokens",4}};
     rejected([&] { model.open("generate", {{"input_ids",{-1}}, {"max_new_tokens",1}}); });

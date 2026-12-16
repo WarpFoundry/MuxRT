@@ -1187,6 +1187,31 @@ extensions/dense-cuda/tests/check.sh "$APP" ~/models/SmolLM2-135M-Instruct plain
 See the [hardware replay](../../replays/evidence/native-checkpoint/README.md)
 for the original inputs, measured discrepancies and the two-session check.
 
+## Bounded decode turns for final-only requests
+
+Set `input.decode_steps` to an integer from 1 through 8. The default is 1.
+For a final-only batch that occupies every active session of this instance,
+the native generation runner can execute up to the smallest requested cap
+before sending the next receipt. It samples and commits one token at a time.
+The same forward, sampler, page table and stop rules apply to each token.
+
+```json
+{"input_ids":[9707,11,1879,358,646,1520],"max_new_tokens":65,"decode_steps":4}
+```
+
+The first output still ends prefill. Streaming, mixed prefill/decode,
+a time budget, a suspended row, or a sibling outside the running batch
+limits the turn to one forward. A terminal row or a layer pause ends
+the turn for all rows. The worker checks an enabled cooperative handoff
+hint between forwards. Set `MUXRT_COOPERATIVE_YIELD=1` on the service
+to allow the scheduler to request an early return.
+
+A longer turn can delay competing requests and cancellation. Keep the
+default for latency-sensitive workloads. The cap applies to token count,
+not wall time. Multi-step receipts report committed tokens and final KV
+length. The next phase includes the cap (for example `decode_4`) to keep
+cost estimates separate. The batch compatibility key remains `decode`.
+
 ## Sharing the GPU during prompt processing
 
 Set `input.prefill_chunk` on a generation request to give other models

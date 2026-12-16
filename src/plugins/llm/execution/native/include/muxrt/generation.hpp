@@ -53,6 +53,7 @@ struct Row {
 };
 
 class Generation : public Model, public StepBatch {
+    static constexpr uint32_t max_decode_steps = 8;
     const Limits limits_;
     SessionStorage* storage_;
     std::vector<std::unique_ptr<PagePool>> pools_;
@@ -75,7 +76,7 @@ class Generation : public Model, public StepBatch {
         Generation& owner_;
         Sampler sampler_;
         std::vector<int32_t> prompt_, output_, stops_;
-        uint32_t limit_, chunk_;
+        uint32_t limit_, chunk_, decode_steps_ = 1;
         bool mixed_ = false, stream_ = false;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
@@ -95,6 +96,12 @@ class Generation : public Model, public StepBatch {
                 throw std::invalid_argument("generation exceeds context or has empty input");
             limit_ = limit.get<uint32_t>();
             stream_ = input.value("stream", false);
+            if (input.contains("decode_steps")) {
+                const auto& steps = input.at("decode_steps");
+                if (!steps.is_number_integer() || !steps.get<uint64_t>() || steps.get<uint64_t>() > max_decode_steps)
+                    throw std::invalid_argument("decode_steps must be an integer from 1 to 8");
+                if (!stream_) decode_steps_ = steps.get<uint32_t>();
+            }
             chunk_ = owner.limits_.chunk;
             if (input.contains("prefill_chunk")) {
                 const auto& cap = input.at("prefill_chunk");
@@ -156,6 +163,9 @@ class Generation : public Model, public StepBatch {
                     {"telemetry",{{"cached_tokens",0},
                                   {"next_batch_work",{{"units",work()},{"limit",owner_.limits_.batch_tokens}}}}}};
         }
+        uint32_t decode_steps() const {
+            return prefill() || held || mixed_ ? 1 : decode_steps_;
+        }
         bool greedy() const { return sampler_.greedy(); }
         Row row(PageView cache) const {
             return {prefill() ? prompt_.data() + cache.committed : &output_.back(),
@@ -175,24 +185,32 @@ class Generation : public Model, public StepBatch {
             }
             return reply;
         }
-        Json finish(const Row& input, const std::vector<float>& logits) {
+        void sample(const Row& input, const std::vector<float>& logits) {
+            if (input.need_logits)
+                output_.push_back(logits.empty() ? *input.greedy_token : sampler_.pick(logits.data(), logits.size()));
+        }
+        bool done() const {
+            return output_.size() == limit_ ||
+                   (!output_.empty() && std::find(stops_.begin(), stops_.end(), output_.back()) != stops_.end());
+        }
+        Json finish(const Row& input, uint32_t previous) {
             const auto& cache = input.cache;
             Json reply = {{"phase", cache.committed < prompt_.size() ? "prefill" : "decode"},
-                          {"work", {{"unit", "tokens"}, {"count", cache.pending}}},
+                          {"work", {{"unit", "tokens"}, {"count", previous + cache.pending}}},
                           {"telemetry", {{"cached_tokens", table.length()}}}};
             if (input.need_logits) {
-                reply["tokens"] = 1;
-                const auto token = logits.empty() ? *input.greedy_token : sampler_.pick(logits.data(), logits.size());
-                output_.push_back(token);
-                if (output_.size() == limit_ || std::find(stops_.begin(), stops_.end(), token) != stops_.end()) {
+                reply["tokens"] = previous + 1;
+                if (done()) {
                     reply["output"] = {{"token_ids", std::move(output_)}};
                     return reply;
                 }
-                if (stream_) reply["delta"] = {{"index", output_.size() - 1}, {"token_id", token}};
+                if (stream_) reply["delta"] = {{"index", output_.size() - 1}, {"token_id", output_.back()}};
             }
             // Offer a common key only between complete token windows.
             // Layer continuations retain their private resume key.
             reply["next_phase"] = prefill() ? "prefill" : "decode";
+            // Keep cost samples separate while preserving decode compatibility.
+            if (decode_steps() > 1) reply["next_phase"] = "decode_" + std::to_string(decode_steps());
             reply["batch_key"] = mixed_ && !input.budget_start ? "mixed" : (prefill() ? "prefill" : "decode");
             reply["telemetry"]["next_batch_work"] = {{"units", work()}, {"limit", owner_.limits_.batch_tokens}};
             return reply;
@@ -221,6 +239,8 @@ protected:
     // Finish device access before returning, including on failure. Rows and
     // borrowed page views are valid only for this call. Unneeded logits may be empty.
     virtual std::vector<std::vector<float>> forward(const std::vector<Row>& rows, double budget_ms) = 0;
+    // A backend may see a pending handoff between ordinary token forwards.
+    virtual bool yield_requested() { return false; }
     uint32_t free_pages() const {
         uint32_t pages = 0;
         for (const auto& pool : pools_) pages += pool->available();
@@ -276,6 +296,17 @@ private:
     }
 
     BatchRows run(const std::vector<Session*>& states, std::optional<double> budget) {
+        for (uint32_t previous = 0; ; ++previous) {
+            auto replies = run_once(states, budget, previous);
+            if (!replies.empty()) return replies;
+        }
+    }
+
+    // An empty result continues the same nonempty group without publishing
+    // intermediate receipts. Never silently change batch shape within a turn.
+    BatchRows run_once(const std::vector<Session*>& states, std::optional<double> budget, uint32_t previous) {
+        // A waiting sibling (including a missing storage row) needs a boundary.
+        uint32_t cap = !budget && states.size() == active_ ? max_decode_steps : 1;
         std::optional<std::chrono::steady_clock::time_point> start;
         if (budget) start = std::chrono::steady_clock::now();
         std::vector<std::optional<PageTable::Append>> writes(states.size());
@@ -286,6 +317,7 @@ private:
             if (!state) throw std::invalid_argument("missing generation session");
             auto& seq = dynamic_cast<Sequence&>(*state);
             if (!seq.belongs_to(*this)) throw std::invalid_argument("foreign generation session");
+            cap = std::min(cap, seq.decode_steps());
             const auto n = seq.work();
             if (n > remaining) throw std::length_error("token budget exceeded");
             remaining -= n;
@@ -317,18 +349,38 @@ private:
                 !(rows[i].greedy_token && logits[i].empty() && uint32_t(picks[i]) < limits_.vocab))
                 throw std::runtime_error("incorrect logits width");
         }
-        BatchRows results;
+        bool more = previous + 1 < cap;
         for (size_t i = 0; i < rows.size(); ++i) {
-            auto& seq = static_cast<Sequence&>(*states[i]);
-            auto& write = seq.held ? *seq.held : *writes[i];
             if (paused[i]) {
-                results.emplace_back(seq.suspend(write, std::move(paused[i])));
+                more = false;
                 continue;
             }
+            auto& seq = static_cast<Sequence&>(*states[i]);
+            auto& write = seq.held ? *seq.held : *writes[i];
             write.commit(rows[i].cache.pending);
             seq.held.reset();
             seq.state.reset();
-            results.emplace_back(seq.finish(rows[i], logits[i]));
+            seq.sample(rows[i], logits[i]);
+            if (more && seq.done()) more = false;
+        }
+        if (more && !yield_requested()) return {};
+
+        BatchRows results;
+        results.reserve(rows.size());
+        for (size_t i = 0; i < rows.size(); ++i) {
+            auto& seq = static_cast<Sequence&>(*states[i]);
+            if (!paused[i]) {
+                results.emplace_back(seq.finish(rows[i], previous));
+                continue;
+            }
+            auto& write = seq.held ? *seq.held : *writes[i];
+            auto reply = seq.suspend(write, std::move(paused[i]));
+            if (previous) {
+                // The partial next token stays pending until its layers finish.
+                reply["tokens"] = previous;
+                reply["work"] = {{"unit","tokens"}, {"count",previous}};
+            }
+            results.emplace_back(std::move(reply));
         }
         return results;
     }

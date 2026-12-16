@@ -276,22 +276,40 @@ class Plan {
     muxrt::cuda::nvfp4::Gemm fp4;
 #endif
 public:
-#ifdef MUXRT_FLASHINFER_ACTIVATION
-    bool restore_activation(const Json& plan,const muxrt_cuda_device_v1& hardware) {
+    Json restore_timings(const Json& plan,const Shape& shape,const muxrt_cuda_device_v1& hardware) {
+        Json hits=Json::object();
         // Use only the installed binary's content digest. Never put paths,
         // prompt data or checkpoint contents into a timing file.
         const char* root=std::getenv("MUXRT_CACHE");
         const char* gpu=std::getenv("CUDA_VISIBLE_DEVICES");
         if (!root || !*root || !gpu || std::strncmp(gpu,"GPU-",4)!=0 ||
-            !plan.contains("release") || !plan.at("release").contains("worker")) return false;
+            !plan.contains("release") || !plan.at("release").contains("worker")) return hits;
         const auto digest=plan.at("release").at("worker").value("sha256","");
         if (digest.size()!=64 || digest.find_first_not_of("0123456789abcdef")!=std::string::npos)
-            return false;
-        return activation.attach_cache(root,Json::array({
-            digest,gpu,muxrt::cuda::device_report<Json>(hardware)
-        }).dump());
-    }
+            return hits;
+        auto identity=Json::array({digest,gpu,muxrt::cuda::device_report<Json>(hardware)});
+#ifdef MUXRT_FLASHINFER_ACTIVATION
+        hits["swiglu"]=activation.attach_cache(root,identity.dump());
 #endif
+        if (!dual_decode) return hits;
+        // Register the matrix geometry before the first prompt. A compact
+        // tail or a restored layer may otherwise change first-use order.
+        const unsigned h=shape.hidden,q=shape.q_size(),k=shape.kv_size(),inner=shape.inner;
+        const std::array<muxrt::cuda::ProjectionSite,4> sites{{
+            {q+2*k,h,16},{h,q,16},{2*inner,h,16},{h,inner,32}
+        }};
+        identity.push_back({shape.projection_bytes,shape.prefill_layers,shape.pair_layers});
+        const auto key=identity.dump();
+#ifdef MUXRT_SHORT_BF16
+        hits["direct"]=short_plan.attach_cache(root,key,gemm,sites);
+#endif
+        if (restored && row_reduction) {
+            auto result=panels.attach_cache(root,key,gemm,sites);
+            hits["panel_short"]=result.short_rows;
+            hits["panel_long"]=result.long_rows;
+        }
+        return hits;
+    }
     void begin_prefill() {
         activation.begin();
         if (restored) panels.begin();

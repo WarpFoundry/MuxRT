@@ -1,5 +1,5 @@
 #pragma once
-#include "bf16_gemm.cuh"
+#include "bf16_projection_cache.cuh"
 #include "cuda_device_profile.h"
 #include "bf16_rows.cuh"
 #ifdef MUXRT_SHORT_BF16
@@ -41,9 +41,12 @@ class Bf16PanelPlan {
 #endif
     KernelTuning<short_limit/8,Shapes,variants> choices;
     KernelTuning<(limit-short_limit)/32,Shapes,2> long_choices;
+    KernelTimingFile<decltype(choices)> timings;
+    KernelTimingFile<decltype(long_choices)> long_timings;
+    const Bf16Gemm* owner=nullptr;
     enum class Match : unsigned char { unknown, different, equal };
     struct Shape {
-        unsigned m=0,k=0;
+        unsigned m=0,k=0,lanes=0;
         Match matches[limit+1]={};
     } shapes[Shapes];
     size_t l2=0,capacity=0;
@@ -80,6 +83,19 @@ public:
         capacity=output_elements;
     }
 
+    struct Hits { bool short_rows=false,long_rows=false; };
+    Hits attach_cache(const std::filesystem::path& root,const std::string& provenance,
+                      const Bf16Gemm& gemm,const std::array<ProjectionSite,Shapes>& sites) {
+        if (!l2 || root.empty()) return {};
+        const auto key=bind_projection_sites(shapes,sites,gemm,provenance);
+        if (key.empty()) return {};
+        owner=&gemm;
+        const auto base="bf16-panel-v1/"+std::to_string(l2)+"/";
+        timings.attach(choices,root,base+"short/"+key);
+        long_timings.attach(long_choices,root,base+"long/"+key);
+        return {timings.restored(),long_timings.restored()};
+    }
+
     // Reserve at least half the cache for packed weights and activations.
     static unsigned panel_rows(unsigned m,unsigned k,size_t cache) {
         if (!cache || !k || size_t(m)*k*sizeof(B)<cache) return 0;
@@ -108,6 +124,7 @@ public:
     template<unsigned Lanes,class Pool>
     bool try_product_pooled(const Bf16Gemm& gemm,const unsigned* packed,Pool& pool,
                             const B* x,B* out,unsigned m,unsigned k,unsigned n,size_t scratch_bytes) {
+        if (owner && owner!=&gemm) return false;
         if (n<2 || n>limit || !m || m%256 || !k || k%(8*Lanes)) return false;
         if (size_t(m)*k>UINT32_MAX) return false;
         const bool wide=n>short_limit;
@@ -123,7 +140,7 @@ public:
             if (panel%256 || m/base<4 || size_t(panel)*(k+n)+2>size_t(m)*k) return false;
         } else if (2*count+2>capacity) return false;
         unsigned i=0;
-        while (i<Shapes && shapes[i].m && (shapes[i].m!=m || shapes[i].k!=k)) ++i;
+        while (i<Shapes && shapes[i].m && (shapes[i].m!=m || shapes[i].k!=k || shapes[i].lanes!=Lanes)) ++i;
         if (i==Shapes) return false;
         auto& shape=shapes[i];
         auto& match=shape.matches[n];
@@ -173,6 +190,7 @@ public:
             auto scratch=static_cast<B*>(ptr);
             shape.m=m;
             shape.k=k;
+            shape.lanes=Lanes;
             // A new output width can change cuBLAS reduction order. Compare
             // one layer before reusing the decision for this exact shape.
             full(scratch);

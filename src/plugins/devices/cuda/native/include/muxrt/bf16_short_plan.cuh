@@ -1,5 +1,5 @@
 #pragma once
-#include "bf16_gemm.cuh"
+#include "bf16_projection_cache.cuh"
 #include "bf16_short.cuh"
 #include "kernel_pair_tuning.cuh"
 
@@ -18,10 +18,12 @@ class ShortBf16Plan {
     enum class Match : unsigned char { unknown, different, equal };
     static constexpr unsigned limit=512;
     struct Shape {
-        unsigned m=0,k=0,pending=0;
+        unsigned m=0,k=0,lanes=0,pending=0;
         Match matches[limit+1]={};
     } shapes[Shapes];
     KernelPairTuning<short_timing_bucket(limit)+1,Shapes> choices;
+    KernelTimingFile<decltype(choices)> timings;
+    const Bf16Gemm* owner=nullptr;
     unsigned* flags=nullptr;
     size_t capacity=0;
 
@@ -38,6 +40,16 @@ public:
         if (flags) throw std::logic_error("BF16 plan already prepared");
         check(cudaMallocHost(&flags,Shapes*sizeof(unsigned)));
         capacity=output_elements;
+    }
+
+    bool attach_cache(const std::filesystem::path& root,const std::string& provenance,
+                      const Bf16Gemm& gemm,const std::array<ProjectionSite,Shapes>& sites) {
+        if (!flags || root.empty()) return false;
+        const auto key=bind_projection_sites(shapes,sites,gemm,provenance);
+        if (key.empty()) return false;
+        owner=&gemm;
+        timings.attach(choices,root,"bf16-short-v1/"+key);
+        return timings.restored();
     }
 
     void begin() {
@@ -58,7 +70,7 @@ public:
     // False leaves the output untouched and requests the caller's fallback.
     bool try_product(const Bf16Gemm& gemm,const B* w,const B* x,B* out,
                      unsigned m,unsigned k,unsigned n) {
-        if (!flags || n<32 || n>limit || !m || !k || m%64 || k%32) return false;
+        if ((owner && owner!=&gemm) || !flags || n<32 || n>limit || !m || !k || m%64 || k%32) return false;
         const size_t count=size_t(n)*m;
         if (count%256 || 2*count+2>capacity) return false;
         unsigned i=0;
@@ -73,7 +85,7 @@ public:
             short_bf16_product(w,x,dst,m,n,k,k>2ull*m);
         };
         if (match==Match::unknown) {
-            if (shape.pending || choices.prefers_primary(i,short_timing_bucket(n))) return false;
+            if (shape.pending || choices.reuse_primary(i,short_timing_bucket(n))) return false;
             gemm.product(w,x,out,m,k,n);
             auto other=out+count;
             auto changed=reinterpret_cast<unsigned*>(other+count);

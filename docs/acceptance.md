@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## BF16 矩阵乘计时恢复
+
+在 RTX 5060 Ti 上运行[直接投影测试](../replays/benchmarks/native_stock/bf16_short.cu)。重启后以相反顺序访问两个矩阵，逐位核对结果。修改声明顺序或 cuBLAS 工作区策略时不复用旧表。9 种矩阵、每种 481 个行数和 3 组种子共 12,987 个乘积均与 cuBLAS 逐位相同，保护行完整。[分块投影测试](../replays/benchmarks/native_stock/bf16_pool.cu)在开启和关闭 CUTLASS 时均验证 128 和 1024 行的计时恢复。空间不足时首次校验拒绝执行，完成全量校验后可用较小工作区。更换打包宽度时拒绝复用。[选核器测试](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)检查直接采用主实现时仍按轮累计，64 轮后重新进入比较。
+
+使用下文的 BF16 SwiGLU 三模型服务负载、同一 release 宿主、启用 CUTLASS 和 FlashInfer 的插件，指定空的 `MUXRT_CACHE`。每个模型分别启动两个新服务进程。三个模型的首轮 `kernel_timings_restored.direct` 和 `swiglu` 均为假，重启后均为真。冷启动和重启各 576 个 token 均与 `16fd41ea` 的输出一致。CUPTI 记录的 `compare_projection` 发射次数在 Qwen3-0.6B、SmolLM2-1.7B-Instruct、Qwen3-4B 上分别从 8、8、8 变为 3、3、7。计数含其他投影检查，不能直接换算为吞吐提升。
+
 ## CUDA 算子计时跨实例复用
 
 [计时缓存](model-packages.md#reusing-cuda-kernel-timings-after-worker-restart)在实例加载和退出时读写。[调度测试](../src/plugins/devices/cuda/native/tests/kernel_dispatch.cu)覆盖完整表恢复、部分采样隔离、刷新年龄、候选禁用、额度缩小、身份变化、非有限值、校验失败及截断文件。以 `python -m tests.plugins.native_paged_attention` 运行。

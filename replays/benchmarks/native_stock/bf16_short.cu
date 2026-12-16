@@ -119,7 +119,69 @@ void verify_plan() {
     for(auto p:{w,x,out,ref}) check(cudaFree(p));
 }
 
+// Restore by declared geometry even when the first layer visited changes.
+void verify_restart() {
+    using namespace muxrt::cuda;
+    constexpr unsigned m=1024,n=64,k=3072;
+    char root[]="/tmp/muxrt-short-XXXXXX";
+    assert(mkdtemp(root));
+    auto w=alloc<B>(m*k),x=alloc<B>(n*k),out=alloc<B>(2*n*m+2),ref=alloc<B>(n*m);
+    auto errors=alloc<unsigned>(1);
+    auto scratch=alloc<char>(Bf16Gemm::workspace_bytes);
+    check(cudaMemset(errors,0,4));
+    {
+        Bf16Gemm gemm,with_scratch,other_math;
+        gemm.prepare(nullptr,true);
+        with_scratch.prepare(scratch,true);
+        other_math.prepare(scratch,false);
+        assert(!gemm.timing_identity().empty());
+        assert(with_scratch.timing_identity()!=other_math.timing_identity());
+        std::array<ProjectionSite,2> sites{{{m,k,32},{m,2048,16}}};
+        for (unsigned pass=0;pass<2;++pass) {
+            ShortBf16Plan<2> plan;
+            plan.prepare(2*n*m+2);
+            assert(plan.attach_cache(root,"device",gemm,sites)==bool(pass));
+            init<<<m*k/256,256>>>(w,71+pass);
+            init<<<n*k/256,256>>>(x,910+pass);
+            for (unsigned turn=0;turn<3;++turn) {
+                plan.begin();
+                for (unsigned j=0;j<2;++j) {
+                    const unsigned columns=sites[j^pass].k;
+                    gemm.product(w,x,ref,m,columns,n);
+                    for (unsigned layer=0;layer<7;++layer) {
+                        bool handled=plan.try_product(gemm,w,x,out,m,columns,n);
+                        // First-turn probes are never reused as numerical clearance.
+                        if (!turn && layer) assert(!handled);
+                        if (!handled) gemm.product(w,x,out,m,columns,n);
+                        compare<<<m*n/256,256>>>(out,ref,errors);
+                    }
+                }
+                check(cudaDeviceSynchronize());
+                plan.finish();
+            }
+            assert(!plan.try_product(with_scratch,w,x,out,m,k,n));
+        }
+        auto cold=[&](const Bf16Gemm& g) {
+            ShortBf16Plan<2> plan;
+            plan.prepare(2*n*m+2);
+            assert(!plan.attach_cache(root,"device",g,sites));
+        };
+        cold(with_scratch);
+        std::swap(sites[0],sites[1]);
+        cold(gemm);
+    }
+    unsigned diff;
+    check(cudaMemcpy(&diff,errors,4,cudaMemcpyDeviceToHost));
+    assert(!diff);
+    check(cudaFree(scratch));
+    check(cudaFree(errors));
+    for (auto p:{w,x,out,ref}) check(cudaFree(p));
+    std::filesystem::remove_all(root);
+    puts("BF16 restart preserved exact outputs and isolated site order and workspace");
+}
+
 int main() {
+    verify_restart();
     verify_plan();
     // QKV, output, gate/up and down projections for each row-cache plan.
     verify<4096,1024,false>();

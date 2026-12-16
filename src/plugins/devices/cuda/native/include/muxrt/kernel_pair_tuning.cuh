@@ -147,6 +147,15 @@ public:
         return choice.best(Candidates(Options{},0),complete)==0 && complete;
     }
 
+    // A cached primary can skip a redundant candidate check. Count that
+    // turn too, or a restored primary will never become due for refresh.
+    bool reuse_primary(unsigned i,unsigned bucket) {
+        if (!prefers_primary(i,bucket) || choices[bucket][i].reuse>=refresh_after)
+            return false;
+        if (!counts[i] && reused[i]==Buckets) reused[i]=bucket;
+        return true;
+    }
+
     // Read-only dispatch for capture or inference without calibration.
     // Cold buckets use the first eligible option in declaration order.
     std::optional<unsigned> select(unsigned i,unsigned bucket,const Options& options,

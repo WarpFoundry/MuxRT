@@ -135,6 +135,20 @@ int main() {
     restored.finish_incremental();
     assert(restored.snapshot()[1].reuse==64);
 
+    // An unseen exact shape can bypass a numerical probe when the
+    // primary wins. Reuse must still expire once per turn, not per layer.
+    Table primary;
+    auto seeded=rows;
+    seeded[1].ms={1.f,2.f,3.f};
+    assert(primary.restore(seeded));
+    for (unsigned turn=0;turn<64;++turn) {
+        primary.begin();
+        for (unsigned layer=0;layer<8;++layer) assert(primary.reuse_primary(0,1));
+        primary.finish();
+    }
+    primary.begin();
+    assert(!primary.reuse_primary(0,1));
+
     char root[]="/tmp/muxrt-timing-XXXXXX";
     assert(mkdtemp(root));
     {

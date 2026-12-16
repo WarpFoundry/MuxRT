@@ -23,6 +23,7 @@ class Bf16Gemm {
             const void*,void*,cudaDataType_t,int,cublasComputeType_t,cublasGemmAlgo_t);
         static_assert(std::is_same_v<Gemm,decltype(static_cast<Gemm>(&cublasGemmEx))>);
         Gemm gemm=find<Gemm>("cublasGemmEx");
+        decltype(&cublasGetVersion_v2) version=find<decltype(version)>("cublasGetVersion_v2");
         decltype(&cublasSetMathMode) mode=find<decltype(mode)>("cublasSetMathMode");
         ~Library() { if (module) dlclose(module); }
     };
@@ -31,6 +32,7 @@ class Bf16Gemm {
         return lib;
     }
     cublasHandle_t handle=nullptr;
+    bool full=false, scratch=false;
     static void check(cublasStatus_t status) {
         if (status!=CUBLAS_STATUS_SUCCESS)
             throw std::runtime_error("cuBLAS BF16 operation failed, status "+std::to_string(int(status)));
@@ -58,6 +60,17 @@ public:
         // scratch for partial results. Full reductions alone still allow
         // different FP32 summation trees as the batch changes.
         check(api().workspace(handle,workspace,workspace ? workspace_bytes : 0));
+        full=full_reduction;
+        scratch=workspace!=nullptr;
+    }
+    // Version lookup is optional. Missing metadata disables timing reuse
+    // across processes without removing the cuBLAS implementation.
+    std::string timing_identity() const {
+        int version=0;
+        if (!handle || !api().version || api().version(handle,&version)!=CUBLAS_STATUS_SUCCESS ||
+            version<=0) return {};
+        return std::to_string(version)+(full ? "/full/" : "/default/")+
+               std::to_string(scratch ? workspace_bytes : 0);
     }
     // Activations [n,k], weights [m,k], output [n,m], all row-major.
     // A row panel writes its columns directly into the wider output.

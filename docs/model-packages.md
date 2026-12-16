@@ -1033,6 +1033,31 @@ tables replace their files atomically. Concurrent writers may lose timing
 updates. An interrupted comparison never replaces a published result.
 No request performs file I/O for timing persistence.
 
+#### BF16 matrix timing recovery
+
+After preparing the cuBLAS handle and output arena, call
+`attach_cache(root, provenance, gemm, sites)` on a
+[direct projection plan](../src/plugins/devices/cuda/native/include/muxrt/bf16_short_plan.cuh)
+or a [panel plan](../src/plugins/devices/cuda/native/include/muxrt/bf16_panel.cuh).
+Supply a complete, ordered array of `ProjectionSite{m,k,lanes}` with
+unique positive matrix dimensions and the packing lane count. Keep the
+same cuBLAS handle for the plan's lifetime. The declared order fixes the
+timing slots even if the first request visits the matrices in reverse order.
+A call outside the declared geometry returns false for the caller's fallback.
+
+Include the worker digest, device and layout in the provenance. The backend
+adds the ordered site map, cuBLAS version, reduction and workspace policy.
+Panel timing keys also distinguish L2 size and short versus long row ranges.
+Missing cuBLAS version information disables file reuse. Exact-shape numerical
+qualification remains local to the new instance. A cached cuBLAS winner
+can skip the direct tile probe until its next refresh. Panel comparisons
+still require a full-size scratch grant for the initial reference check.
+
+With `MUXRT_CACHE` configured, the dense CUDA worker reports restored tables
+in `load_report.kernel_timings_restored`. The fields `direct`, `panel_short`,
+`panel_long` and `swiglu` appear for the corresponding configured paths.
+A restored table can contain unmeasured row ranges.
+
 #### Optional FlashInfer BF16 SwiGLU
 
 The [CUDA backend](../src/plugins/devices/cuda/native/include/muxrt/bf16_swiglu.cuh)

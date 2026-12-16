@@ -66,7 +66,7 @@ def replay(binary, snapshot, models, reference, counts=(1, 8)):
 def expected_tiers(large_samples, small_samples, grant, tuned):
     # Independent enumeration for the 16 GiB SM120 fixture. Both base peaks
     # include workspace. The default host leaves 128 MiB outside the pool.
-    budget = grant - 128 - 8584 - 1887
+    budget = grant - 128 - 8584 - 1883
     costs = {None: 0, "gate-cache-18": 1296, "gate-cache-30": 2160,
              "gate-cache-36": 2592, "projection-cache-36": 5252, "row-cache-28": 636}
     if not tuned:

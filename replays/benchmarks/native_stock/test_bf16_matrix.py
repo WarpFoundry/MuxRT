@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from bf16_matrix import panel
+from check_bf16_stability import consistent
 from check_bf16_matrix import cells, stability
 
 
@@ -29,6 +30,16 @@ class ShapeMatrixTest(unittest.TestCase):
         self.assertEqual(stability(self.cases, self.rows), (24, 23, 24))
         self.rows[0][0]["tokens"][0] = 99
         self.assertEqual(stability(self.cases, self.rows), (23, 23, 24))
+
+    def test_consensus_must_be_observed_and_repeatable(self):
+        cases = [[([1], 2)], [([1], 2), ([2], 2)]]
+        old = [[dict(tokens=[7, 8])], [dict(tokens=[7, 9]), dict(tokens=[3, 4])]]
+        new = [[dict(tokens=[7, 9])], old[1]]
+        self.assertEqual(consistent(cases, old, new), (2, 1))
+        with self.assertRaisesRegex(ValueError, "different continuations"):
+            consistent(cases, old, old)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            consistent(cases, old, [new[0], [new[1][0], dict(tokens=[1, 2])]])
 
     def test_truncated_and_misgrouped_streams_fail(self):
         with self.assertRaises(ValueError):

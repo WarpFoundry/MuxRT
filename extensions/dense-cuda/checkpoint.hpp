@@ -185,6 +185,7 @@ struct Shape {
     }
 
     // The decoder allocates every turn buffer at load, including both prefill rows.
+    bool scratchless_bf16() const { return full_reduction && row_cache(); }
     size_t workspace_bytes() const {
         const auto batch = rows();
         const auto activations = full_window() ? window_workspace().words()
@@ -197,7 +198,7 @@ struct Shape {
         if (fp4) gemm=muxrt::cuda::nvfp4::Gemm::workspace_bytes;
         else
 #endif
-        if (full_window()) gemm=muxrt::cuda::Bf16Gemm::workspace_bytes;
+        if (full_window() && !scratchless_bf16()) gemm=muxrt::cuda::Bf16Gemm::workspace_bytes;
 #endif
         // Full-window readout reuses projection output after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;

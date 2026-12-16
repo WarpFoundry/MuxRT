@@ -293,7 +293,9 @@ public:
             require(b.q.bf16+shape.q_size()*shape.hidden==b.k.bf16 && b.k.bf16+shape.kv_size()*shape.hidden==b.v.bf16 &&
                     b.gate.bf16+shape.inner*shape.hidden==b.up.bf16,"expected adjacent QKV and gate/up weights");
         }
-        gemm.prepare(pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"BF16 GEMM workspace"),full_reduction);
+        void* workspace=shape.scratchless_bf16() ? nullptr :
+            pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"BF16 GEMM workspace");
+        gemm.prepare(workspace,full_reduction);
     }
 
     template<unsigned Rows,unsigned Columns>
@@ -336,13 +338,7 @@ public:
                 launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
             } else if (n==1 && columns!=inner)
                 muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
-            else if (ends) {
-                // Preserve the two original GEMM shapes. Even full FP32
-                // reductions can use a different tree for a wider product.
-                shared_spans(n,ends,[&](unsigned offset,unsigned count,unsigned) {
-                    gemm.product(w.bf16,input+offset*columns,out+offset*rows,rows,columns,count);
-                });
-            } else gemm.product(w.bf16,input,out,rows,columns,n);
+            else gemm.product(w.bf16,input,out,rows,columns,n);
         };
         if (first || initialize)
             grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);

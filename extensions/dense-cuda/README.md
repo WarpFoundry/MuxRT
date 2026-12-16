@@ -40,17 +40,19 @@ share a single forward pass. The decoder gathers each final hidden row
 separately for readout. The Qwen3-4B path shares the projections and
 applies its optional CUTLASS tile to the combined row count.
 
-Row-cache paths keep the projection GEMMs in the same pairs as separate
-openings, including a final singleton for three prompts. A wider GEMM
-changed greedy outputs even with full reductions. These paths share
-normalization, rotary, activation and readout launches. Grouped-query
-attention uses at most two causal spans per launch. Multi-head attention
-uses one. All spans retain their absolute page-table offsets.
+Full-reduction row-cache profiles explicitly set the cuBLAS workspace
+to zero. With the original 4 MiB, different batch sizes could change
+the BF16 result even with FP32 reductions. The worker now shares the
+projection GEMMs, normalization, rotary, activation and readout launches.
+Grouped-query attention uses at most two causal spans per launch.
+Multi-head attention uses one. All spans retain their absolute
+page-table offsets. The other full-window plans retain their original
+workspace and arithmetic.
 
 The wider opening can deliver the last first token sooner while delaying
 the first pair. For latency-sensitive deployments, omit the expansion
 rule from the resolved plan to keep the two-request opening limit.
-See the [timing and output checks](../../replays/evidence/agent-mix/bf16-matrix/opening/README.md).
+See the [timing and output checks](../../replays/evidence/agent-mix/bf16-matrix/stable/README.md).
 
 Other openings retain the two-request limit. Long, mixed, resumed and
 incomplete rows in a wider worker call still split into pairs. The

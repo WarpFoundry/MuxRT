@@ -49,12 +49,15 @@ public:
     void prepare(void* workspace,bool full_reduction=false) {
         if (full_reduction && !supports_full_reduction())
             throw std::runtime_error("full BF16 reduction requires cublasSetMathMode");
-        if (!available() || !workspace || handle) throw std::runtime_error("invalid BF16 GEMM setup");
+        if (!available() || (!workspace && !full_reduction) || handle) throw std::runtime_error("invalid BF16 GEMM setup");
         check(api().create(&handle));
         if (full_reduction)
             check(api().mode(handle,CUBLAS_MATH_DISALLOW_REDUCED_PRECISION_REDUCTION));
         check(api().stream(handle,cudaStreamPerThread));
-        check(api().workspace(handle,workspace,workspace_bytes));
+        // A null workspace explicitly excludes algorithms requiring
+        // scratch for partial results. Full reductions alone still allow
+        // different FP32 summation trees as the batch changes.
+        check(api().workspace(handle,workspace,workspace ? workspace_bytes : 0));
     }
     // Activations [n,k], weights [m,k], output [n,m], all row-major.
     void product(const __nv_bfloat16* w,const __nv_bfloat16* a,__nv_bfloat16* out,

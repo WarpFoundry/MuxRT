@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## BF16 batch stability and an open quality regression
+
+[CUDA row projection tests](../replays/evidence/agent-mix/bf16-matrix/stable/README.md)
+matched all 4080 prefix comparisons without temporary GEMM workspace.
+Qwen3-0.6B and SmolLM2 each produced one continuation per unique input
+across the document sweep. On a separate four-request Qwen3-0.6B panel
+both worker versions solved 23/64 against 24/64 on vLLM 0.35.0.
+The lookup/7 loss persisted in both orders. The client measured prefill
+gains of 11.06–12.42% and decode gains of 6.21–6.74%. Quality remains open.
+
 ## Short BF16 openings across attention geometries
 
 The [BF16 streaming matrix](../replays/evidence/agent-mix/bf16-matrix/README.md)

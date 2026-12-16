@@ -154,6 +154,14 @@ pub struct OpeningWork {
     pub padded: bool,
 }
 
+impl OpeningWork {
+    /// Only known nonempty rows can share a batch or a measured length bucket.
+    pub fn units(&self, input: &Value) -> Option<u64> {
+        let row = input.pointer(&self.pointer)?.as_array()?;
+        (!row.is_empty()).then_some(row.len() as u64)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpeningRange {

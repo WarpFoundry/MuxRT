@@ -73,10 +73,11 @@ impl Dispatcher {
             if !resume {
                 self.observe_warm_tier(*plan, ms);
             }
-            let mut stage = self.entries[&jobs[0].id].stage(!resume);
-            if *resume {
+            let p = &self.catalog.plans[*plan];
+            let mut stage = self.entries[&jobs[0].id].planned_stage(!resume, p);
+            if *resume || p.open_batch_work.contains_key(&jobs[0].task) {
                 for (i, job) in jobs.iter().enumerate().skip(1) {
-                    stage.include(self.entries[&job.id].stage(false), i + 1);
+                    stage.include(self.entries[&job.id].planned_stage(!resume, p), i + 1);
                 }
             }
             self.measured

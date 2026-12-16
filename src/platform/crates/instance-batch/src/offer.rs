@@ -92,11 +92,10 @@ pub fn opening_width<'a>(
     };
     let mut selected = 0;
     for input in inputs {
-        let Some(row) = input.pointer(&rule.pointer).and_then(Value::as_array) else {
+        let Some(units) = rule.units(input) else {
             break;
         };
-        let units = row.len() as u64;
-        if units == 0 || !total.try_include(Work { units, ..total }, selected + 1) {
+        if !total.try_include(Work { units, ..total }, selected + 1) {
             break;
         }
         selected += 1;

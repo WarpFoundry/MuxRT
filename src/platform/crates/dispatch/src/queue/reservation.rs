@@ -124,7 +124,7 @@ impl Dispatcher {
                     Action::Input { chunk, .. } => Some(e.input_stage(chunk)),
                     Action::Step {
                         start, cold: false, ..
-                    } => Some(e.stage(start.is_some())),
+                    } => Some(e.planned_stage(start.is_some(), &self.catalog.plans[*plan])),
                     _ => None,
                 };
                 r.estimate_ms = r

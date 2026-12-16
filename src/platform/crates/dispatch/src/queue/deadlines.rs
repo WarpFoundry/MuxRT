@@ -402,7 +402,13 @@ impl Dispatcher {
                 return Some(sample.warm_ms.unwrap_or(sample.elapsed_ms));
             }
         }
-        self.measured.get(&i).and_then(|t| t.estimate(stage, 1))
+        let profile = self.measured.get(&i)?;
+        if stage.point == Point::Open {
+            if let Some(opening) = e.opening_stage(&self.catalog.plans[i]) {
+                return profile.estimate(&opening, 1);
+            }
+        }
+        profile.estimate(stage, 1)
     }
 
     fn turn_cost(&self, e: &Entry, i: usize, stage: &Stage) -> Option<f64> {

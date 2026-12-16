@@ -97,7 +97,7 @@ impl Dispatcher {
         };
         let mut selected = BTreeSet::new();
         let slice = self.catalog.batch_slice_ms.map(|ms| ms.get() as f64);
-        let mut stage = first.stage(!resume);
+        let mut stage = first.planned_stage(!resume, p);
         let mut deadline = self.step_deadline(first, plan, &stage, now);
         let estimate = |stage: &super::Stage, width| {
             self.measured
@@ -125,7 +125,7 @@ impl Dispatcher {
                 .then(|| p.execution_tier(width, candidates.iter().map(|r| r.as_ref())))
                 .flatten();
             let measured = tier.and_then(|t| t.observed.as_ref());
-            let peer_stage = peer.stage(!resume);
+            let peer_stage = peer.planned_stage(!resume, p);
             let candidate_deadline = deadline
                 .into_iter()
                 .chain(self.step_deadline(peer, plan, &peer_stage, now))

@@ -18,9 +18,15 @@ pub(crate) enum Workload {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BatchKind {
+    Opening,
+    Resume(StepBatchGroup),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Point {
     Open,
-    Compatible(StepBatchGroup, Workload),
+    Batch(BatchKind, Workload),
     Input { end: bool, phase: Option<String> },
     Phase(Option<String>),
 }
@@ -32,14 +38,25 @@ pub(crate) struct Stage {
 }
 
 impl Point {
+    pub fn opening(units: u64, padded: bool) -> Self {
+        Self::Batch(
+            BatchKind::Opening,
+            Workload::Uniform(Shape {
+                phase: None,
+                scale: units.checked_ilog2(),
+                padded,
+            }),
+        )
+    }
+
     pub fn compatible(
         group: StepBatchGroup,
         phase: Option<String>,
         units: Option<u64>,
         padded: bool,
     ) -> Self {
-        Self::Compatible(
-            group,
+        Self::Batch(
+            BatchKind::Resume(group),
             Workload::Uniform(Shape {
                 phase,
                 padded,
@@ -53,12 +70,17 @@ impl Stage {
     // The instance batcher already checked the task and compatibility group.
     // Keep the common uniform case allocation-free and width-extrapolatable.
     pub fn include(&mut self, peer: Stage, width: usize) {
-        let (Point::Compatible(_, workload), Point::Compatible(_, Workload::Uniform(row))) =
+        let (Point::Batch(kind, workload), Point::Batch(_, Workload::Uniform(row))) =
             (&mut self.point, peer.point)
         else {
             return;
         };
         match workload {
+            // Padded openings execute every row at the longest length.
+            // Resumed batches may have distinct phases even within a group.
+            Workload::Uniform(first) if first.padded && *kind == BatchKind::Opening => {
+                first.scale = first.scale.max(row.scale);
+            }
             Workload::Uniform(first) if *first == row => {}
             Workload::Uniform(first) => {
                 *workload = Workload::Mixed(BTreeMap::from([(first.clone(), width - 1), (row, 1)]));
@@ -111,7 +133,7 @@ impl Timings {
         }
         // With no matching mixed sample, sum independent estimates only
         // when every constituent has been observed.
-        let Point::Compatible(group, Workload::Mixed(rows)) = &stage.point else {
+        let Point::Batch(group, Workload::Mixed(rows)) = &stage.point else {
             return None;
         };
         rows.iter()
@@ -119,7 +141,7 @@ impl Timings {
                 self.estimate(
                     &Stage {
                         task: stage.task.clone(),
-                        point: Point::Compatible(group.clone(), Workload::Uniform(row.clone())),
+                        point: Point::Batch(group.clone(), Workload::Uniform(row.clone())),
                     },
                     count,
                 )

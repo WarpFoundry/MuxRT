@@ -6564,3 +6564,100 @@ fn opening_work_requires_a_batchable_task_and_valid_selector() {
         assert!(serde_json::from_value::<contracts::OpeningWork>(value).is_err());
     }
 }
+
+#[test]
+fn opening_length_changes_the_selected_warm_plan_without_a_model_hint() {
+    let mut cat = catalog();
+    cat.plans = ["a", "b"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let mut raw = plan(id, "gpu", 10);
+            raw["model"] = json!("shared");
+            raw["step_ms"] = json!(30 + i);
+            raw["batch"] = json!({"test":2});
+            raw["open_batch_work"] =
+                json!({"test":{"pointer":"/frames","limit":1024,"padded":false}});
+            serde_json::from_value(raw).unwrap()
+        })
+        .collect();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let submit = |d: &mut Dispatcher, id: &str, n: usize, pin: Option<&str>| {
+        let mut r = job(id, "shared", 0);
+        r.input = json!({"frames":vec![0;n]});
+        r.plan = pin.map(str::to_owned);
+        d.add(r).unwrap();
+        step(d, id)
+    };
+    for (plan, short, long) in [("a", 2., 24.), ("b", 6., 9.)] {
+        let cold = submit(&mut d, &format!("{plan}-load"), 8, Some(plan));
+        done(&mut d, &cold, true);
+        for (n, cost) in [(8, short), (128, long)] {
+            let a = submit(&mut d, &format!("{plan}-{n}"), n, Some(plan));
+            d.complete(
+                &a,
+                serde_json::from_value(json!({"phase":"done","output":1})).unwrap(),
+                cost,
+            );
+        }
+    }
+    for (n, expected, cost) in [(10, 0, 2.), (130, 1, 9.), (32, 0, 30.)] {
+        let a = submit(&mut d, &format!("select-{n}"), n, None);
+        assert_eq!(a.plan(), expected);
+        let a = d.coalesce(a);
+        let (_, reply) = d
+            .complete(
+                &a,
+                serde_json::from_value(json!({"phase":"done","output":1})).unwrap(),
+                cost,
+            )
+            .unwrap();
+        assert_eq!(reply["trace"][0]["estimated_step_ms"], cost);
+    }
+}
+
+#[test]
+fn opening_timing_limits_only_matching_shapes_and_respects_padding() {
+    for padded in [true, false] {
+        let mut cat = catalog();
+        let p = &mut cat.plans[0];
+        p.batch.insert("test".into(), 2);
+        p.step_ms = 2;
+        p.open_batch_work =
+            serde_json::from_value(json!({"test":{"pointer":"","limit":64,"padded":padded}}))
+                .unwrap();
+        cat.batch_slice_ms = std::num::NonZeroU64::new(20);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("load", "large", 0)).unwrap();
+        let cold = step(&mut d, "load");
+        done(&mut d, &cold, true);
+        let mut pair = |index, lengths: [usize; 2]| {
+            for (j, n) in lengths.into_iter().enumerate() {
+                let mut r = job(&format!("row-{index}-{j}"), "large", 0);
+                r.input = json!(vec![0; n]);
+                d.add(r).unwrap();
+            }
+            let a = d.next_action().unwrap();
+            let a = d.coalesce(a);
+            if let Action::Batch { jobs, .. } = &a {
+                assert_eq!(jobs.len(), 2);
+                let results = (0..2)
+                    .map(
+                        |_| Ok(serde_json::from_value(json!({"phase":"done","output":1})).unwrap()),
+                    )
+                    .collect();
+                d.finish_batch(&a, results, 35.);
+                2
+            } else {
+                done(&mut d, &a, true);
+                let second = d.next_action().unwrap();
+                done(&mut d, &second, true);
+                1
+            }
+        };
+        assert_eq!(pair(0, [2, 16]), 2);
+        assert_eq!(pair(1, [16, 2]), 1);
+        assert_eq!(pair(2, [3, 3]), 2);
+        assert_eq!(pair(3, [16, 16]), if padded { 1 } else { 2 });
+    }
+}

@@ -2,6 +2,7 @@
 // The runner owns per-request positions, sampling and page lifetimes.
 #pragma once
 #include <muxrt/model_worker.hpp>
+#include <muxrt/generation_timing.hpp>
 #include <muxrt/page_table.hpp>
 #include <muxrt/sampling.hpp>
 #include <chrono>
@@ -74,6 +75,7 @@ struct DecodeWindow {
 class Generation : public Model, public StepBatch {
     static constexpr uint32_t max_decode_steps = 8;
     const Limits limits_;
+    const bool measure_ = detail::GenerationTiming::enabled();
     SessionStorage* storage_;
     std::vector<std::unique_ptr<PagePool>> pools_;
     std::vector<bool> occupied_;
@@ -323,15 +325,21 @@ private:
 
     BatchRows run(const std::vector<Session*>& states, std::optional<double> budget) {
         DecodeWindow window(budget);
+        std::optional<detail::GenerationTiming> timing;
+        if (measure_) timing.emplace(window.start, max_decode_steps);
         for (uint32_t previous = 0; ; ++previous) {
-            auto replies = run_once(states, window, previous);
-            if (!replies.empty()) return replies;
+            auto replies = run_once(states, window, previous, timing ? &*timing : nullptr);
+            if (!replies.empty()) {
+                if (timing) timing->publish(replies, budget);
+                return replies;
+            }
         }
     }
 
     // An empty result continues the same nonempty group without publishing
     // intermediate receipts. Never silently change batch shape within a turn.
-    BatchRows run_once(const std::vector<Session*>& states, DecodeWindow& window, uint32_t previous) {
+    BatchRows run_once(const std::vector<Session*>& states, DecodeWindow& window, uint32_t previous,
+                       detail::GenerationTiming* timing) {
         const auto budget = window.grant;
         // A waiting sibling (including a missing storage row) needs a boundary.
         uint32_t cap = states.size() == active_ ? max_decode_steps : 1;
@@ -363,7 +371,9 @@ private:
         for (size_t i = 0; i < rows.size(); ++i)
             if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy())
                 rows[i].greedy_token = &picks[i];
+        const auto forward_start = timing ? timing->ns() : 0;
         auto logits = forward(rows, budget.value_or(0));
+        if (timing) timing->forward(forward_start);
         if (logits.size() != rows.size()) throw std::runtime_error("missing forward rows");
         for (size_t i = 0; i < rows.size(); ++i) {
             if (paused[i]) {
@@ -383,12 +393,17 @@ private:
             }
             auto& seq = static_cast<Sequence&>(*states[i]);
             auto& write = seq.held ? *seq.held : *writes[i];
+            const auto commit_start = timing ? timing->ns() : 0;
             write.commit(rows[i].cache.pending);
+            if (timing) timing->commit(commit_start);
             seq.held.reset();
             seq.state.reset();
+            const auto sample_start = timing ? timing->ns() : 0;
             seq.sample(rows[i], logits[i]);
+            if (timing) timing->sample(sample_start);
             if (more && seq.done()) more = false;
         }
+        if (timing) timing->finish_step();
         if (more && !yield_requested() && (!budget || window.fits(DecodeWindow::Clock::now()))) return {};
 
         BatchRows results;

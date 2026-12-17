@@ -53,6 +53,50 @@ void rejected(F f) {
     try { f(); assert(false); } catch (const std::exception&) {}
 }
 
+void check_generation_timing() {
+    Json input = {{"input_ids",{1}}, {"max_new_tokens",7}, {"decode_steps","auto"}};
+    const auto* flag = std::getenv("MUXRT_MEASURE_WORKER_STEPS");
+    const std::string old = flag ? flag : "";
+    const bool present = flag != nullptr;
+    setenv("MUXRT_MEASURE_WORKER_STEPS","0",1);
+    Counter plain;
+    assert(!plain.open("generate",input)->step()["telemetry"].contains("generation_timing"));
+    setenv("MUXRT_MEASURE_WORKER_STEPS","1",1);
+    Counter engine;
+    if (present) setenv("MUXRT_MEASURE_WORKER_STEPS",old.c_str(),1);
+    else unsetenv("MUXRT_MEASURE_WORKER_STEPS");
+    auto left = engine.open("generate", input);
+    auto right = engine.open("generate", input);
+    std::vector<Session*> both{left.get(), right.get()};
+    auto run = [&](std::optional<double> ms, size_t steps) {
+        auto replies = ms ? engine.step_batch_with_budget(both, *ms) : engine.step_batch(both);
+        assert(!std::get<Json>(replies[1])["telemetry"].contains("generation_timing"));
+        auto first = std::get<Json>(replies[0]);
+        const auto& t = first.at("telemetry").at("generation_timing");
+        assert(t.at("width") == 2 && t.at("steps").size() == steps);
+        assert(t.contains("grant_ms") == ms.has_value());
+        if (ms) assert(t.at("grant_ms") == *ms);
+        int64_t previous = 0;
+        for (auto& step : t.at("steps")) {
+            const auto end = step.at("end_ns").get<int64_t>();
+            const auto measured = step.at("forward_ns").get<int64_t>() +
+                step.at("sample_ns").get<int64_t>() + step.at("commit_ns").get<int64_t>();
+            assert(measured >= 0 && end >= previous + measured);
+            previous = end;
+        }
+        assert(t.at("run_ns") >= previous);
+        return first;
+    };
+    run(std::nullopt,1);
+    engine.pause_decode_at = 3;
+    assert(run(1000,3)["tokens"] == 2);
+    engine.pause_decode_at = 0;
+    engine.expected_resume = 2;
+    assert(run(0,1)["tokens"] == 1);
+    engine.expected_resume = 0;
+    assert(run(1000,3)["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
+}
+
 void check_auto_decode() {
     using namespace std::chrono;
     llm::DecodeWindow window(15.0);
@@ -199,6 +243,7 @@ void check_decode_steps() {
 }
 
 int main() {
+    check_generation_timing();
     check_auto_decode();
     check_decode_steps();
     Counter model, other;

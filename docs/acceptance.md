@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 原生生成循环的主机分配
+
+[六组隔离测试和双实例 BF16 回放](../replays/evidence/agent-mix/shared-placement/generation-allocations/README.md)验证了页号数组按需扩容和批内缓冲复用。主机分配次数减少约 56% 至 63%。真机窗口完成量和采样显存峰值相同，尚未证明端到端提速。
+
 ## 原生执行器分段计时
 
 [自动解码耗时上升时的提前让出实验](../replays/evidence/agent-mix/shared-placement/decode-guard/README.md)可在历史回放中提前结束超时轮次，但独立真机测试未观察到超时率改善，Qwen3 后台在固定窗口内的完成量下降 4.55%。候选规则已在 `5ba86bc1` 撤回。

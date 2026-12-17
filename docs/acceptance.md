@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## CUDA 图分段与持续竞争
+
+执行器 `016c743f` 支持在可让出的全窗口 BF16 解码中设置 `MUXRT_CUDA_GRAPH_SEGMENTS=4`。[双向固定到达回放](../replays/evidence/agent-mix/shared-placement/graph-checkpoints/README.md)验证了每个分段边界的让出和恢复。两个方向的前台派发和首 token P95 降低，部分 token 间隔 P99 升高。后台一轮少完成 4 条请求，其余持平。跟踪时有两次四段执行超过 24 ms 软预算。未通过持续负载验收，默认仍在中点让出。
+
 ## 同卡自动预热与交互请求
 
 宿主 `bfc473e4` 在本地请求准备期间及每轮回执后 8 毫秒内推迟同队列自动加载。[双向冷启动回放](../replays/evidence/agent-mix/shared-placement/queue-prewarm/README.md)记录了 4 毫秒窗口的失败样本及扩大窗口后的复测。两个计划均从本地准备时，Qwen3 后续请求最大耗时从 685–697 毫秒降至 17–20 毫秒。反向有小幅回退，后台加载最多推迟约 5.2 秒。采样峰值均为 6396 MiB。持续竞争和等待中主动切换模型仍需单独验收。

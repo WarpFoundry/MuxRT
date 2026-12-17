@@ -74,6 +74,10 @@ def run(proc, events):
             waits = [i for i, t in enumerate(frame["trace"]) if t["phase"] == "cache_wait"]
             if waits:
                 row["waits"] = waits
+            checkpoints = [[i, t["resources"]["completed_layers"]]
+                           for i, t in enumerate(frame["trace"]) if t["phase"] == "decode_layers"]
+            if checkpoints:
+                row["decode_layers"] = checkpoints
             if measure:
                 row["turns"] = [t["turn"] for t in frame["trace"]]
                 row["phases"] = [t["phase"] for t in frame["trace"]]
@@ -131,6 +135,10 @@ def collect(host, worker, catalog, directory, duration, trace, slice_ms, previou
     result = dict(host=digest(host), worker=digest(worker), models=models, duration=duration, trace=trace,
                   releases=[{k: v["sha256"] for k, v in p["release"].items()} for p in config["plans"]],
                   runs=[])
+    if trace and os.environ.get("MUXRT_CUDA_GRAPH_SEGMENTS") == "4":
+        result["checkpoint_depths"] = {
+            p["model"]: json.loads(Path(p["release"]["config.json"]["source"]).read_text())["num_hidden_layers"]
+            for p in config["plans"]}
     if slice_ms:
         result["slice_ms"] = slice_ms
     if previous:

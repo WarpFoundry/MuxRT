@@ -7,7 +7,7 @@
 
 template<unsigned m,unsigned k,bool Down> void verify() {
     using Gemm=muxrt::cuda::Bf16Gemm;
-    constexpr unsigned max_tokens=512;
+    constexpr unsigned max_tokens=1024;
     unsigned checks=0;
     auto workspace=alloc<char>(Gemm::workspace_bytes);
     auto w=alloc<B>(m*k),x=alloc<B>(max_tokens*k);
@@ -21,12 +21,14 @@ template<unsigned m,unsigned k,bool Down> void verify() {
             init<<<m*k/256,256>>>(w,seed);
             init<<<max_tokens*k/256,256>>>(x,123456789+seed);
             for(unsigned n=32;n<=max_tokens;++n) {
+                if (n>512 && (n-1)%64>=32) continue;
                 gemm.product(w,x,ref,m,k,n);
-                const bool extra=n>256 || (n>64 && (n-1)%64<32 && k<=2ull*m);
+                const bool extra=n<=512 && (n>256 || (n>64 && (n-1)%64<32 && k<=2ull*m));
                 for(unsigned alt=0;alt<=unsigned(extra);++alt) {
                     ++checks;
                     check(cudaMemsetAsync(out,0xff,(n+1)*m*sizeof(B)));
-                    if (!alt) muxrt::cuda::short_bf16_product(w,x,out,m,n,k,Down);
+                    if (n>512) muxrt::cuda::TailPanel::product(w,x,out,m,n,k,0);
+                    else if (!alt) muxrt::cuda::short_bf16_product(w,x,out,m,n,k,Down);
                     else muxrt::cuda::short_bf16_alternate(w,x,out,m,n,k);
                     check(cudaMemsetAsync(errors,0,sizeof(unsigned)));
                     compare<<<m*n/256,256>>>(out,ref,errors);
@@ -273,7 +275,37 @@ void verify_alternates() {
     puts("BF16 alternate tiles, independent mismatch flags and output guards passed");
 }
 
+void verify_long_tail() {
+    using namespace muxrt::cuda;
+    constexpr unsigned m=1024,k=2048,n=992;
+    Bf16Gemm gemm;
+    gemm.prepare(nullptr,true);
+    ShortBf16Plan<1> plan;
+    auto w=alloc<B>(m*k),x=alloc<B>(n*k),out=alloc<B>(2*n*m+2);
+    init<<<m*k/256,256>>>(w,53);
+    init<<<n*k/256,256>>>(x,412);
+    plan.prepare(2*n*m+2);
+    auto run=[&](unsigned rows) { return plan.try_product(gemm,w,x,out,m,k,rows); };
+    for (unsigned turn=0;turn<4;++turn) {
+        plan.begin();
+        for (unsigned layer=0;layer<8;++layer) {
+            assert(!run(545) && !run(960) && !run(1025));
+            const bool handled=run(n);
+            if (turn<2 || (turn==2 && layer)) assert(!handled);
+            else if (turn==2) assert(handled);
+        }
+        check(cudaDeviceSynchronize());
+        if (turn) plan.finish(); // Discard the first turn.
+    }
+    plan.begin();
+    assert(!run(n-1)); // Timing alone never qualifies a new length.
+    plan.finish();
+    for (auto p:{w,x,out}) check(cudaFree(p));
+    puts("Long BF16 first use, abort and tail boundaries passed");
+}
+
 int main() {
+    verify_long_tail();
     verify_tail_policy();
     verify_alternates();
     verify_restart();

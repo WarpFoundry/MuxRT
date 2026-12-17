@@ -12,6 +12,11 @@ from time import perf_counter_ns
 
 from client_burst import memory_samples
 
+TABLES = {
+    "muxrt-kernel-v1/64/4/6/bf16-panel-v3/": ("panel", 64, 6),
+    "muxrt-kernel-v1/64/4/3/bf16-short-v5/": ("direct", 64, 3),
+    "muxrt-kernel-v1/128/4/3/bf16-short-v6/": ("direct", 128, 3),
+}
 LENGTHS = (263, 320)
 WARM = 16
 ROUNDS = 48
@@ -34,7 +39,11 @@ def unpack(data, variants):
     if checksum != int.from_bytes(data[:8], "little"):
         raise ValueError("invalid timing checksum")
     layout = struct.Struct(f"<{variants}fII")
-    boundary = len(data)-64*4*layout.size
+    buckets, = [count for tag, (_, count, size) in TABLES.items()
+                if size == variants and data[8:].startswith(tag.encode())]
+    boundary = len(data)-buckets*4*layout.size
+    if boundary <= 8:
+        raise ValueError("truncated timing table")
     tag, metadata = data[8:boundary].decode().split("/[", 1)
     worker, gpu, device, shape = json.loads("["+metadata)
     return dict(tag=tag, worker=worker, gpu_hash=sha256(gpu.encode()).hexdigest(),
@@ -102,12 +111,11 @@ def measure(host, catalog, old, output, seed):
             run["arm"] = arm
             for f in (root/"kernel-timings").glob("*.bin"):
                 data = f.read_bytes()
-                for key, prefix in (("panel", b"64/4/6/bf16-panel-v3/"),
-                                    ("direct", b"64/4/3/bf16-short-v5/")):
-                    if data[8:].startswith(b"muxrt-kernel-v1/"+prefix):
+                for prefix, (key, _, variants) in TABLES.items():
+                    if data[8:].startswith(prefix.encode()):
                         if key in run:
                             raise ValueError("duplicate timing table")
-                        run[key] = unpack(data, 6 if key=="panel" else 3)
+                        run[key] = unpack(data, variants)
             report["runs"].append(run)
             print(arm, run["gpu_memory"], flush=True)
     output.write_text(json.dumps(report))

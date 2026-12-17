@@ -24,6 +24,18 @@ class InterleavedTimings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete calibration"):
             audit(data)
 
+    def test_long_direct_version(self):
+        data = report("direct")
+        for run in data["runs"]:
+            if run["arm"]:
+                table = run["direct"]
+                table["tag"] = table["tag"].replace("64/4/3/bf16-short-v5/", "128/4/3/bf16-short-v6/")
+                table["timings"].extend([[-1, -1, -1, 0, 0] for _ in range(256)])
+        audit(data)
+        data["runs"][1]["direct"]["timings"].pop()
+        with self.assertRaisesRegex(ValueError, "wrong timing table"):
+            audit(data)
+
     def test_wrong_worker(self):
         data = report("direct")
         data["runs"][2]["direct"]["worker"] = data["workers"][0]

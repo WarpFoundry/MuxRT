@@ -474,8 +474,7 @@ On SM 12.0 the full-reduction BF16 plan delegates short projections
 to the CUDA backend's `ShortBf16Plan<4>`. The plugin still controls
 eligibility. The 1024- and 2048-channel plans offer QKV, attention
 output, gate/up and down projections. The 2560-channel plan offers
-down only. Decode, compact tails, NVFP4 and longer prefills keep their
-original paths.
+down only. Decode, compact tails and NVFP4 keep their original paths.
 
 On the 2560-channel plan, a short down projection can coincide with
 the first compact-tail check. Both checks run independently. The tile
@@ -493,7 +492,7 @@ The scalar decode and NVFP4 activation paths are unchanged.
 
 The worker owns one plan for a single device and cuBLAS policy. It
 tracks up to four distinct output and input channel pairs (M, K), with
-independent numerical checks for each token count N from 32 through 512.
+independent numerical checks for each eligible token count N.
 Timing decisions use groups of eight adjacent lengths ending at multiples
 of eight. The first group contains only 32 within the supported range.
 Groups stay inside tile boundaries. The winning implementation can
@@ -523,7 +522,18 @@ depend on the number of live rows in the last group of 64.
 Each tile reduces 32 channels per step. The two-warp tile uses four
 pipeline stages and covers 64 output channels per warp. The four-warp
 variant covers 32 output channels per warp. Both cover 32 tokens.
-The direct plan uses timing key `bf16-short-v5` to prevent reuse of
+
+For 513–1024 rows the direct plan considers the four-warp 32 × 128
+tile only when 1–32 rows of the last 64 are live and the output
+channel count is divisible by 128. The first completed turn at that
+exact length stays on cuBLAS. On a repeat the worker can compare one
+full product against the candidate using existing projection scratch.
+A later turn may time the candidate after the bitwise check passes.
+Neither demand nor numerical clearance survives a restart. A cached
+cuBLAS winner can bypass the comparison. Lengths above 1024 retain
+the existing cuBLAS path.
+
+The direct plan uses timing key `bf16-short-v6` to prevent reuse of
 measurements for a different tile. The separate panel plan retains its own
 eligibility rules. Lack of slots or comparison space falls back to cuBLAS.
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import mean
 import sys
 
-from interleaved_timings import BUDGETS, LENGTHS, WARM, requests
+from interleaved_timings import BUDGETS, LENGTHS, TABLES, WARM, requests
 
 
 def audit(report):
@@ -17,7 +17,6 @@ def audit(report):
     budget = BUDGETS[options["muxrt_resident_layout"]]
     depth = int(options["muxrt_resident_layout"].split("-")[-1])
     key, variants, reuse = ("panel", 6, 51) if depth == 23 else ("direct", 3, 61)
-    prefix = "bf16-panel-v3/" if key=="panel" else "bf16-short-v5/"
     if (options["bf16_reduction"] != "full" or len(workers) != 2 or workers[0] == workers[1]
             or [r["arm"] for r in runs] != [0, 1, 1, 0]):
         raise ValueError("inconsistent comparison")
@@ -42,13 +41,15 @@ def audit(report):
                 or any(type(t)!=int or t<0 or not 0<ms<=ns/1e6 for _,t,ns,ms in rows)):
             raise ValueError("changed output or invalid clock")
         table = run[key]
+        layout = next(((prefix, count) for prefix, (kind, count, size) in TABLES.items()
+                       if kind == key and size == variants and table["tag"].startswith(prefix)), None)
         if (table["worker"] != workers[arm] or table["device"] != run["device"]
                 or run["device"] != runs[0]["device"]
                 or table["gpu_hash"] != runs[0][key]["gpu_hash"]
                 or table["shape"] != [options["bf16_projection_bytes"], depth, 0]
-                or table["tag"] != runs[0][key]["tag"]
-                or not table["tag"].startswith(f"muxrt-kernel-v1/64/4/{variants}/{prefix}")
-                or len(table["timings"]) != 256):
+                or layout is None or len(table["timings"]) != 4*layout[1]
+                or table["tag"] != runs[arm][key]["tag"]
+                or table["tag"][len(layout[0]):] != runs[0][key]["tag"].split("/", 5)[-1]):
             raise ValueError("wrong timing table")
         for n in LENGTHS:
             row = table["timings"][4*((n-1)//8)]

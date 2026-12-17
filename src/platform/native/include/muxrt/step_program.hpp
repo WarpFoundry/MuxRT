@@ -4,6 +4,7 @@
 #pragma once
 #include <muxrt/model_worker.hpp>
 #include "program_memory.hpp"
+#include "shape_buckets.hpp"
 
 #include <fstream>
 #include <memory>
@@ -53,9 +54,7 @@ public:
 
     // Smallest bucket that holds `n` rows; throws when the program has none.
     uint32_t bucket_for(uint64_t n) const {
-        for (auto bucket : buckets_)
-            if (bucket >= n) return bucket;
-        throw std::runtime_error("no step program bucket holds " + std::to_string(n) + " rows");
+        return bucket_for_rows(buckets_, n);
     }
 
     // The `program` entry of the load report.

@@ -54,7 +54,13 @@ static void descriptors() {
 struct Counts { int seed = 0, scalar = 0, paired = 0; };
 
 static TensorRegistry registry(Counts& counts, std::shared_ptr<TensorTuning> tuning = {}) {
-    TensorRegistry ops;
+    auto profiles = std::make_shared<TensorProfiles>(16,
+        [](const Json& req, uint64_t pos) -> std::optional<Shape> {
+            return Shape{req.at("widths").at(pos).get<uint64_t>(),
+                         req.value("padded", false), req.value("foreign", false),
+                         req.value("check_state", true)};
+        });
+    TensorRegistry ops(profiles);
     ops.add("seed", "", [](const ShapeContext& c) {
         auto width = c.request.at("widths").at(c.position).get<uint64_t>();
         if (c.request.value("check_state", true) && c.position) {
@@ -161,6 +167,16 @@ int main(int argc, char** argv) {
         rejects<std::invalid_argument>([&] { cursor->step(); });
         assert(!counts.seed && !cursor->buffer_stats().allocations);
     }
+    // Identical current width, but a different previous shape or absent state
+    // must select a distinct plan. Same state and shape should skip inference.
+    auto state_profiles = ops("seed","").profiles;
+    auto old = state_profiles->stats;
+    auto stateful = make().start("run", {{"widths",{4,4,4,5,4}}});
+    for (int i=0; i<5; ++i) stateful->step();
+    assert(state_profiles->stats.misses == old.misses + 4);
+    assert(state_profiles->stats.hits == old.hits + 1);
+    stateful.reset();
+    counts = {};
     auto large = make().start("run", {{"widths",{100000}}});
     rejects<std::length_error>([&] { large->step(); });
     assert(!counts.seed && !large->buffer_stats().allocations);

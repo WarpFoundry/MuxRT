@@ -30,6 +30,9 @@ public:
         Buffer allocate(uint64_t bytes) const {
             return cursor.arena.allocate(bytes, [this] { cursor.discard_reuse(); });
         }
+        size_t input_count() const { return inputs.size(); }
+        size_t state_count() const { return reads.size(); }
+        const BufferArena& arena() const { return cursor.arena; }
         const T& input(size_t i) const { return values.at(inputs.at(i)).value(); }
         const std::optional<T>& state(size_t i) const { return bank.at(reads.at(i)); }
     private:
@@ -61,11 +64,14 @@ private:
         size_t output = 0;
         std::vector<size_t> release;
     };
+    struct Direct { struct PhasePlans {}; };
     struct Phase {
         std::vector<Node> nodes;
         std::set<std::string> next;
         bool terminal;
         size_t slots = 0;
+        // Owned by the loaded phase, never shared with another binding.
+        mutable typename std::conditional_t<std::is_void_v<Planner>, Direct, Planner>::PhasePlans plans;
     };
     struct Flow {
         detail::Layout layout;

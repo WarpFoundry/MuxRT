@@ -4,8 +4,22 @@
 #include "execution_plan.hpp"
 #include "tensor.hpp"
 #include "tensor_tuning.hpp"
+#include "shape_buckets.hpp"
 
 namespace muxrt::execution {
+// The package must encode every request/position dependency of inference
+// and eligibility. An absent signature requests ordinary dynamic planning.
+struct TensorProfiles {
+    using Signature = std::function<std::optional<Shape>(const Json&, uint64_t)>;
+    const size_t capacity;
+    const Signature signature;
+    struct Stats { uint64_t hits = 0, misses = 0, evictions = 0, bypasses = 0; };
+    Stats stats;
+    TensorProfiles(size_t limit, Signature key) : capacity(limit), signature(std::move(key)) {
+        if (!capacity || !signature) throw std::invalid_argument("invalid tensor profiles");
+    }
+};
+
 struct TensorOp;
 using TensorModel = PlanModel<Tensor, TensorOp>;
 
@@ -31,6 +45,7 @@ struct TensorOp {
     std::vector<TensorVariant> variants;
     std::shared_ptr<TensorTuning> tuning;
     std::string identity;
+    std::shared_ptr<TensorProfiles> profiles;
     explicit operator bool() const { return infer && !variants.empty(); }
 
     struct Step {
@@ -85,13 +100,29 @@ struct TensorOp {
         return step;
     }
 
-    template<class Stage, class Bank>
-    static std::vector<Step> prepare(const Stage& stage, const Json& request, uint64_t position,
-                                     const Bank& bank, const Bank& cache, const BufferArena& arena) {
+    struct Plan {
         std::vector<Step> steps;
-        steps.reserve(stage.nodes.size()); // stable addresses for inferred specs
-        std::vector<const TensorSpec*> slots(stage.slots);
-        std::vector<uint64_t> transient(stage.slots);
+        uint64_t peak = 0;
+    };
+    struct PhasePlans {
+        struct Entry {
+            uint64_t age;
+            std::shared_ptr<const Plan> plan;
+        };
+        uint64_t clock = 0;
+        // The loaded phase already fixes the provider and session memory domain.
+        using Key = std::pair<Shape, std::string>;
+        std::map<Key, Entry> entries;
+    };
+    struct Prepared {
+        Plan dynamic;
+        std::shared_ptr<const Plan> cached;
+        const Step& operator[](size_t i) const { return (cached ? *cached : dynamic).steps[i]; }
+    };
+
+    template<class Stage, class Bank>
+    static Prepared prepare(const Stage& stage, const Json& request, uint64_t position,
+                            const Bank& bank, const Bank& cache, const BufferArena& arena) {
         uint64_t live = 0;
         const auto capacity = arena.stats().capacity;
         // Committed values stay live through the decision, even when overwritten.
@@ -100,8 +131,42 @@ struct TensorOp {
         for (const auto& value : bank) {
             if (value && seen.insert(value->data()).second) live += value->charge_in(arena);
         }
+        auto& plans = stage.plans;
+        const auto& profiles = stage.nodes.front().run.profiles;
+        std::optional<Shape> signature;
+        PhasePlans::Key key;
+        if (profiles) {
+            signature = profiles->signature(request, position);
+            if (signature) {
+                key.first = std::move(*signature);
+                for (const auto& value : bank) append(key.second, value ? &value->spec() : nullptr);
+                auto item = plans.entries.find(key);
+                if (item != plans.entries.end()) {
+                    const auto& plan = *item->second.plan;
+                    if (plan.peak > capacity - live)
+                        throw std::length_error("phase exceeds session memory");
+                    for (size_t i = 0; !cache.empty() && i < stage.nodes.size(); ++i) {
+                        auto slot = stage.nodes[i].cache;
+                        if (slot && cache[*slot] && !(cache[*slot]->spec() == plan.steps[i].output))
+                            throw std::invalid_argument("reusable tensor changed shape, dtype or layout");
+                    }
+                    item->second.age = ++plans.clock;
+                    ++profiles->stats.hits;
+                    return {{}, item->second.plan};
+                }
+                ++profiles->stats.misses;
+            } else ++profiles->stats.bypasses;
+        }
+        Plan plan;
+        auto& steps = plan.steps;
+        steps.reserve(stage.nodes.size());
+        std::vector<const TensorSpec*> slots(stage.slots);
+        std::vector<uint64_t> transient(stage.slots);
+        const auto baseline = live;
         ShapeContext ctx{request, position, arena.domain(), {}, {}};
         for (const auto& node : stage.nodes) {
+            if (node.run.profiles != profiles)
+                throw std::invalid_argument("inconsistent phase profile policy");
             ctx.inputs.clear();
             ctx.states.clear();
             for (auto i : node.inputs) ctx.inputs.push_back(slots.at(i));
@@ -115,6 +180,7 @@ struct TensorOp {
             const auto charge = BufferArena::charge(spec.bytes());
             if (charge > capacity - live) throw std::length_error("phase exceeds session memory");
             live += charge;
+            plan.peak = std::max(plan.peak, live - baseline);
             transient[node.output] = node.write ? 0 : charge;
             steps.push_back(node.run.select(ctx, std::move(spec)));
             slots[node.output] = &steps.back().output;
@@ -123,14 +189,25 @@ struct TensorOp {
                 slots[i] = nullptr;
             }
         }
-        return steps;
+        if (!signature) return {std::move(plan), {}};
+        if (plans.entries.size() == profiles->capacity) {
+            plans.entries.erase(std::min_element(plans.entries.begin(), plans.entries.end(),
+                [](const auto& a, const auto& b) { return a.second.age < b.second.age; }));
+            ++profiles->stats.evictions;
+        }
+        auto stored = std::make_shared<const Plan>(std::move(plan));
+        plans.entries.emplace(std::move(key), PhasePlans::Entry{++plans.clock, stored});
+        return {{}, std::move(stored)};
     }
 };
 
 class TensorRegistry {
     using Key = std::pair<std::string, std::string>;
     std::map<Key, TensorOp> ops;
+    std::shared_ptr<TensorProfiles> profiles;
 public:
+    TensorRegistry() = default;
+    explicit TensorRegistry(std::shared_ptr<TensorProfiles> p) : profiles(std::move(p)) {}
     void add(std::string op, std::string provider, TensorOp::Infer infer,
              std::vector<TensorVariant> variants, std::shared_ptr<TensorTuning> tuning = {}) {
         if (op.empty() || !infer || variants.empty()) throw std::invalid_argument("incomplete tensor op");
@@ -140,7 +217,7 @@ public:
                 throw std::invalid_argument("invalid tensor implementation");
         auto identity = Json::array({op, provider}).dump();
         if (!ops.emplace(Key{std::move(op), std::move(provider)},
-                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity)}).second)
+                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), profiles}).second)
             throw std::invalid_argument("duplicate tensor op and provider");
     }
     TensorOp operator()(const std::string& op, const std::string& provider) const {

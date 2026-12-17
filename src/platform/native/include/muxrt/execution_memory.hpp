@@ -106,6 +106,7 @@ public:
         if (!bytes || bytes > UINT64_MAX - 255) throw std::length_error("invalid execution buffer size");
         return (bytes + 255) & ~uint64_t(255);
     }
+    std::weak_ptr<const void> reservation() const { return storage; }
     bool owns(const Buffer& b) const { return b.lease->owner == storage; }
     BufferStats stats() const { return storage ? storage->stats : BufferStats{}; }
 

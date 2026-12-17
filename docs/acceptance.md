@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 生成计划对照 vLLM 与 SGLang
+
+`17a8f6eb` 增加对实际解析出的生成计划和 KV 布局的核验。RTX 5060 Ti 上用同一份 Qwen3-0.6B 做四路短提示对照，覆盖 32 道精确答案题和两种启动顺序。[原始数据、复现与限制](../replays/evidence/generation-plan/README.md)记录了两个预算档。三方均答对相同的 17 题，EOS 前 token 全部相同。输入阶段和流式解码吞吐均有提升。解码领先 vLLM 7.58% 至 8.45%，领先 SGLang 4.59% 至 5.07%。宽预算下 MuxRT 峰值高于 vLLM 520 MiB，紧预算单副本布局低于 vLLM 280 MiB。三组对照的严格验收均未通过，主要差距为解码提升不足 15%。本项不覆盖长上下文、其他并发宽度或 FP4。
+
 ## 分页生成计划与 BF16 完整生成
 
 在 RTX 5060 Ti 上从独立源码树构建 `db7b5a75` 与 `e3c0c92c` 的 dense-cuda 工作进程，使用相同的 CUDA 13、sm_120、cuBLAS、未剪枝 BF16 权重与 BF16 KV，不启用投机解码。[对照脚本](../replays/benchmarks/native_stock/generation_plan.py)接收 release 宿主、检查点和新旧两个插件目录（旧版在前），同目录下需有 `examples/stream_input`。SmolLM2-135M-Instruct 使用 plain 配置并追加 `--paged-activations`，开启 BF16 分页激活及 logits。Qwen3-0.6B 使用 qk-norm 的完整窗口实现，保留该实现的内部精度。

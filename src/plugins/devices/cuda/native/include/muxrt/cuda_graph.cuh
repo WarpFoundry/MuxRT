@@ -116,4 +116,50 @@ private:
         checked(cudaGraphLaunch(exec, cudaStreamPerThread));
     }
 };
+
+// Capture only the interior of a cooperative turn. The caller owns state
+// snapshots and the last graph, which may bind a result transfer.
+class GraphCheckpoints {
+    CapturedGraph parts[3];
+    unsigned extent = 0;
+
+    static unsigned segments(unsigned count) {
+        static const bool four = [] {
+            const char* value = std::getenv("MUXRT_CUDA_GRAPH_SEGMENTS");
+            return value && std::strcmp(value, "4") == 0;
+        }();
+        return four && count >= 4 ? 4 : 2;
+    }
+public:
+    // Each range is half-open. Resume only at a completed checkpoint.
+    // The last range always starts at tail(), even after cancellation
+    // changes the batch width and selects another set of graphs.
+    static unsigned tail(unsigned count) {
+        const unsigned n = segments(count);
+        return unsigned(size_t(count) * (n - 1) / n);
+    }
+
+    template<class Launch, class Yield>
+    unsigned advance(unsigned count, unsigned resume, Launch launch, Yield stop) {
+        if (count < 2 || (extent && extent != count))
+            throw std::logic_error("invalid graph segment extent");
+        extent = count;
+        const unsigned n = segments(count);
+        unsigned begin = 0;
+        for (unsigned i = 1; i < n; ++i) {
+            const unsigned end = unsigned(size_t(count) * i / n);
+            if (resume <= begin) {
+                parts[i-1].run([&] { launch(begin, end); });
+                const auto status = cudaStreamSynchronize(cudaStreamPerThread);
+                if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+                if (stop()) return end;
+            } else if (resume < end) {
+                throw std::invalid_argument("invalid graph resume boundary");
+            }
+            begin = end;
+        }
+        if (resume > begin) throw std::invalid_argument("graph resume beyond final boundary");
+        return 0;
+    }
+};
 } // namespace muxrt::cuda

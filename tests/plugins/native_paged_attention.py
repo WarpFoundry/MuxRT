@@ -33,6 +33,10 @@ if __name__ == "__main__":
         subprocess.run([*nvcc(), "--default-stream", "per-thread", "-Xlinker", "--wrap=cudaMallocHost",
                         backend / "tests/graph_transfer.cu", "-o", graph], check=True)
         subprocess.run([graph], check=True)
+        checkpoints = Path(tmp) / "graph_checkpoints"
+        subprocess.run([*nvcc(), "--default-stream", "per-thread",
+                        backend / "tests/graph_checkpoints.cu", "-o", checkpoints], check=True)
+        subprocess.run([checkpoints], check=True)
         for source in ("src/plugins/devices/cuda/native/tests/kernel_dispatch.cu",
                        "src/plugins/devices/cuda/native/tests/paged_turn.cu",
                        "src/plugins/devices/cuda/native/tests/terminal_rows.cu",

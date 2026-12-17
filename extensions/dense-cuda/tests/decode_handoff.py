@@ -93,12 +93,20 @@ def check(plan, *, prefill_only=False):
                     submit(i)
                     assert ask("tick", id=str(i))["tokens"] == 1
                 os.pwrite(hint.fileno(), b"\x01", 0)
-                paused = batch(range(4))
-                assert len({r["batch_key"] for r in paused}) == 1
-                for row in paused:
-                    assert row["phase"] == "decode_layers" and row["next_phase"] == "decode"
-                    assert row["telemetry"]["cached_tokens"] == 33
-                    assert not row.get("tokens") and "output" not in row and "delta" not in row
+                parts = 4 if os.environ.get("MUXRT_CUDA_GRAPH_SEGMENTS") == "4" else 2
+                last = 0
+                for _ in range(parts - 1):
+                    paused = batch(range(4))
+                    assert len({r["batch_key"] for r in paused}) == 1
+                    end = paused[0]["telemetry"]["completed_layers"]
+                    assert end > last
+                    for row in paused:
+                        assert row["phase"] == "decode_layers" and row["next_phase"] == "decode"
+                        assert row["telemetry"]["cached_tokens"] == 33
+                        assert row["telemetry"]["completed_layers"] == end
+                        assert row["work"] == {"unit": "layers", "count": end - last}
+                        assert not row.get("tokens") and "output" not in row and "delta" not in row
+                    last = end
                 os.pwrite(hint.fileno(), b"\x00", 0)
                 for i in range(keep, 4):
                     ask("cancel", id=str(i))

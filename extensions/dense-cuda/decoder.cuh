@@ -113,7 +113,8 @@ class Decoder : public llm::Generation {
     muxrt::cuda::PagedTurn inputs;
     Choice* winner;
     Weight* scratch;
-    DecodeGraph graph[Shape::max_width], prefix[Shape::max_width];
+    DecodeGraph graph[Shape::max_width];
+    muxrt::cuda::GraphCheckpoints prefix[Shape::max_width];
     // Widths 2..4 may also contain sequential tokens of one prompt.
     // Such graphs must append the whole turn before attention starts.
     DecodeGraph dependent[Shape::max_width-1];
@@ -654,10 +655,10 @@ public:
             const bool readback=replay && (s.full_window() || batch_scores) && DecodeGraph::capture_transfers();
             Choice picks[Shape::max_width];
             if (replay) {
-                // Both graph segments use the same persistent activations. Only
+                // All graph segments use the same persistent activations. Only
                 // a real handoff copies the residual and the next layer's BF16 input.
                 const unsigned split=yield_hint.is_open() && s.full_window() && s.row_cache() &&
-                    !s.fp4 && s.window()>=2 ? layers.size()/2 : 0;
+                    !s.fp4 && s.window()>=2 ? muxrt::cuda::GraphCheckpoints::tail(layers.size()) : 0;
                 // Split graph identity only for widths that can inline KV.
                 const bool fuse=!s.full_window() && n>1 &&
                     attention_plan.inline_decode(n,s.heads,hardware.sms);
@@ -667,23 +668,30 @@ public:
                     for (unsigned i=begin;i<end;++i)
                         block(layers[i],n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2,nullptr,independent);
                 };
+                const unsigned resume=resuming_decode ? rows.front().resume->layers : 0;
                 if (resuming_decode) {
                     for (unsigned i=0;i<n;++i) {
                         const auto& saved=dynamic_cast<const Saved&>(*rows[i].resume);
-                        require(split && saved.layers==split && saved.slot && saved.elements==s.hidden,
+                        require(split && resume && saved.layers==resume && saved.slot && saved.elements==s.hidden,
                                 "invalid decode continuation");
                         saved.restore(x+i*s.hidden);
                         check(cudaMemcpyAsync(reinterpret_cast<Weight*>(normalized)+i*s.hidden,
                             saved.slot->data+s.hidden,s.hidden*sizeof(Weight),cudaMemcpyDeviceToDevice));
                     }
-                } else if (split) {
-                    prefix[n-1].run([&] { initialize(); project_layers(0,split); });
-                    check(cudaStreamSynchronize(cudaStreamPerThread));
-                    if (requested() && std::all_of(rows.begin(),rows.end(),
-                            [](const auto& row){ return row.decode_pause!=nullptr; })) {
+                }
+                if (split) {
+                    const auto paused=prefix[n-1].advance(layers.size(),resume,
+                        [&](unsigned begin,unsigned end) {
+                            if (!begin) initialize();
+                            project_layers(begin,end);
+                        }, [&] {
+                            return requested() && std::all_of(rows.begin(),rows.end(),
+                                [](const auto& row){ return row.decode_pause!=nullptr; });
+                        });
+                    if (paused) {
                         const auto key="decode-resume-"+std::to_string(++continuation_id);
                         for (unsigned i=0;i<n;++i) {
-                            auto saved=std::make_unique<Saved>(split,s.hidden,lease(rows[i]));
+                            auto saved=std::make_unique<Saved>(paused,s.hidden,lease(rows[i]));
                             saved->save(x+i*s.hidden);
                             check(cudaMemcpyAsync(saved->slot->data+s.hidden,
                                 reinterpret_cast<Weight*>(normalized)+i*s.hidden,

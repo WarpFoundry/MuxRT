@@ -1322,14 +1322,20 @@ State saves follow submitted work on the same stream and finish before
 the worker acknowledges suspension. The event is released at turn exit.
 Without either feature no polling event is created.
 
-The BF16 full-window row kernels also split decode into two captured
-graphs at the layer midpoint when the worker has a yield channel. An
-all-decode batch can return a token-free `decode_layers` receipt there.
+With a yield channel, the BF16 full-window row kernels split decode
+into two captured graphs at the layer midpoint by default. Set
+`MUXRT_CUDA_GRAPH_SEGMENTS=4` before worker startup to try four
+graphs on stacks of at least four layers. The CUDA backend records
+each range once per batch width. Each interior boundary synchronizes
+the stream before polling. More boundaries reduce the amount of work
+between polls and add synchronization overhead. The final graph owns
+readout. An all-decode batch can return a token-free `decode_layers`
+receipt at any interior boundary, including after resumption.
 The session saves the FP32 residual and next layer's normalized BF16
 input in its existing continuation slot. A unique batch key groups only
 siblings of that interruption. After cancellation or reordering, each
-survivor restores its own row and runs the second graph for the current
-width. Other execution paths keep single-graph decode.
+survivor restores its own row and continues with the next graph for
+the current width. Other execution paths keep single-graph decode.
 
 At either suspension point the session keeps its pending KV append
 and its FP32 hidden rows. The full-window plan reserves one slot per

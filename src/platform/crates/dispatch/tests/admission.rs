@@ -7134,3 +7134,43 @@ fn mapped_peer_can_only_delay_live_cache_exchange_until_rank_changes() {
         }
     }
 }
+
+fn during_preparation(state: contracts::ReleaseAvailability) -> Dispatcher {
+    let mut cat = catalog();
+    cat.devices.insert("gpu".into(), 250);
+    cat.plans[0] = serde_json::from_value(remote_plan("large")).unwrap();
+    cat.prewarm = vec!["other".into(), "small".into()];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.observe_release(0, state);
+    d.add(job("need", "cold", 0)).unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 0 })));
+    d
+}
+
+#[test]
+fn local_demand_only_defers_automatic_starts_on_its_queue() {
+    use contracts::ReleaseAvailability::*;
+    for state in [Local, Installed] {
+        let mut d = during_preparation(state);
+        assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+        d.ready(2, json!({}));
+        assert!(d.next_action().is_none());
+        assert!(d.finish_preparation(0, None, 20.).is_empty());
+        assert_eq!(step(&mut d, "need").plan(), 0);
+    }
+    let mut d = during_preparation(Download);
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })));
+    let mut d = during_preparation(Local);
+    d.start_model("other").unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })));
+}
+
+#[test]
+fn cancelling_local_demand_releases_the_queue_before_installation_finishes() {
+    let mut d = during_preparation(contracts::ReleaseAvailability::Local);
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+    d.ready(2, json!({}));
+    assert!(d.next_action().is_none());
+    d.cancel("need").unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })));
+}

@@ -174,6 +174,22 @@ impl Dispatcher {
             .min()
     }
 
+    fn preparing_demand_on_queue(&self, index: usize) -> bool {
+        let queues = &self.catalog.plans[index].compute;
+        self.preparing.keys().any(|&other| {
+            other != index
+                && self
+                    .availability
+                    .get(&other)
+                    .is_some_and(|&state| self.policy.prioritize_preparation(state))
+                && self.catalog.plans[other]
+                    .compute
+                    .iter()
+                    .any(|q| queues.contains(q))
+                && self.waiting_for_prepared_plan(other).next().is_some()
+        })
+    }
+
     /// Prewarming is best effort. Preserve resident work if the list exceeds the machine budget.
     pub(super) fn next_prewarm(&mut self, yielding: Option<usize>) -> Option<Action> {
         if self.pending_warm.is_empty() || self.residents.values().any(|r| r.prewarming) {
@@ -394,7 +410,9 @@ impl Dispatcher {
             // interval. Do not reserve the queue or charge a resident yet.
             if compatible
                 && shortage.is_empty()
-                && quiet_until.is_some_and(|at| at > Instant::now())
+                && !explicit
+                && (quiet_until.is_some_and(|at| at > Instant::now())
+                    || self.preparing_demand_on_queue(index))
             {
                 position += 1;
                 continue;

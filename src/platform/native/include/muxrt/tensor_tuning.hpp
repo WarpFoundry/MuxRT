@@ -39,9 +39,16 @@ private:
     Stats counts;
     bool frozen = false;
 
+    static constexpr size_t rounds = 7;
+    static size_t candidate(size_t ordinal, size_t n) {
+        const size_t slot = ordinal % n;
+        return (ordinal / n) % 2 ? n - 1 - slot : slot;
+    }
     static bool valid(double x) { return std::isfinite(x) && x > 0; }
     static void choose(Entry& entry, const std::vector<double>& medians) {
         entry.winner = std::min_element(medians.begin(), medians.end()) - medians.begin();
+        // Preserve the preferred implementation when the gap is within 5%.
+        if (medians[entry.winner] >= medians.front() * 0.95) entry.winner = 0;
         entry.medians = medians;
         entry.ready = true;
         entry.samples.clear();
@@ -66,7 +73,7 @@ public:
 
     template<class Run>
     void run(const std::string& key, size_t n, Run launch) {
-        if (n < 2 || n > SIZE_MAX / 3) throw std::invalid_argument("invalid candidate count");
+        if (n < 2 || n > SIZE_MAX / (rounds+1)) throw std::invalid_argument("invalid candidate count");
         auto it = table.find(key);
         if (it != table.end() && it->second.candidates != n)
             throw std::invalid_argument("tensor timing identity changed candidate count");
@@ -102,12 +109,15 @@ public:
             }
             entry.pending = {};
             if (valid(*sample)) entry.samples.push_back(*sample);
-            if (entry.samples.size() == 3 * n) {
+            if (entry.samples.size() == (rounds+1) * n) {
                 std::vector<double> times(n);
                 for (size_t i = 0; i < n; ++i) {
-                    double row[] = {entry.samples[i], entry.samples[n+i], entry.samples[2*n+i]};
-                    std::sort(row, row+3);
-                    times[i] = row[1];
+                    // Round zero warms all kernels. Reverse traversal on alternate rounds.
+                    double row[rounds];
+                    for (size_t r = 1; r <= rounds; ++r)
+                        row[r-1] = entry.samples[r*n + candidate(r*n+i, n)];
+                    std::sort(row, row+rounds);
+                    times[i] = row[rounds/2];
                 }
                 choose(entry, times);
                 if (write) write(key, times);
@@ -118,7 +128,7 @@ public:
             launch(entry.winner);
             return;
         }
-        const size_t index = entry.samples.size() % n;
+        const size_t index = candidate(entry.samples.size(), n);
         entry.pending = measure([&] { launch(index); });
         ++counts.measured;
     }

@@ -38,7 +38,7 @@ inline std::shared_ptr<execution::TensorTuning> tensor_timing_cache(
     if (artifact.empty()) throw std::invalid_argument("missing tensor artifact revision");
     muxrt_cuda_device_v1 device{};
     check(inspect_device(device));
-    const auto prefix = nlohmann::json::array({"tensor-v1", artifact,
+    const auto prefix = nlohmann::json::array({"tensor-v2", artifact,
         device_report<nlohmann::json>(device)}).dump();
     return std::make_shared<Tuning>(
         [stream](const Tuning::Launch& launch) -> Tuning::Poll {

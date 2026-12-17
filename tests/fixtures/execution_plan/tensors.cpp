@@ -208,28 +208,35 @@ int main(int argc, char** argv) {
     // Deterministic times make the second variant win despite an outlier.
     int measured = 0;
     auto deterministic = std::make_shared<TensorTuning>([&](const TensorTuning::Launch& launch) {
+        int before = counts.scalar;
         launch();
-        int k = measured++;
-        return [k]() -> std::optional<double> { return k == 3 ? 100. : k%2 ? 1. : 2.; };
+        double ms = before == counts.scalar ? 2. : 1.;
+        if (++measured == 3) ms = 100.;
+        return [ms]() -> std::optional<double> { return ms; };
     }, 1);
-    trial(deterministic, 32, 9);
-    assert(counts.paired == 3 && counts.scalar == 6 && measured == 6);
+    trial(deterministic, 32, 19);
+    assert(counts.paired == 8 && counts.scalar == 11 && measured == 16);
     trial(deterministic, 32, 1);
     assert(counts.scalar == 1);
     trial(deterministic, 33, 2);
-    assert(counts.scalar == 2 && measured == 6);
+    assert(counts.scalar == 2 && measured == 16);
     trial(deterministic, 64, 1);
-    assert(measured == 7 && deterministic->stats().evicted == 1);
+    assert(measured == 17 && deterministic->stats().evicted == 1);
+    auto tied = std::make_shared<TensorTuning>(
+        [](const auto&) -> TensorTuning::Poll { throw std::logic_error("unexpected sampling"); }, 1,
+        [](const auto&, auto& times) { times = {1.,0.97}; return true; });
+    trial(tied, 32, 2);
+    assert(counts.paired == 2 && tied->stats().restored == 1);
     deterministic->freeze();
     trial(deterministic, 32, 1);
-    assert(counts.paired == 1 && measured == 7);
+    assert(counts.paired == 1 && measured == 17);
 #ifdef __CUDACC__
     const auto root = std::filesystem::absolute(argv[0]).parent_path() / "tensor-test-cache";
     const auto run_id = std::to_string(getpid());
     auto make_timer = [&](const char* rev) { return muxrt::cuda::tensor_timing_cache(0,root,run_id+rev); };
     auto cold = make_timer("fixture-1");
-    trial(cold, 4096, 10);
-    assert(cold->stats().measured == 6 && cold->stats().hits == 4);
+    trial(cold, 4096, 20);
+    assert(cold->stats().measured == 16 && cold->stats().hits == 4);
     int winner = counts.scalar > counts.paired;
     auto warm = make_timer("fixture-1");
     trial(warm, 4096, 2);

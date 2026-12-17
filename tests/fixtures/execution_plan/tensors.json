@@ -1,0 +1,53 @@
+{
+  "state_spec": {
+    "groups": [
+      {
+        "kind": "recurrent",
+        "layers": 1,
+        "bytes_per_seq": 524288,
+        "dtype": "bf16",
+        "format": "rows"
+      }
+    ]
+  },
+  "execution_plan": {
+    "version": 1,
+    "states": {
+      "prev": {
+        "group": 0,
+        "recovery": "exact"
+      }
+    },
+    "tasks": {
+      "run": {
+        "entry": "compute",
+        "phases": {
+          "compute": {
+            "next": [
+              "compute"
+            ],
+            "terminal": true,
+            "nodes": [
+              {
+                "id": "x",
+                "op": "seed",
+                "reads": [
+                  "prev"
+                ]
+              },
+              {
+                "id": "y",
+                "op": "double",
+                "slot": "math",
+                "inputs": [
+                  "x"
+                ],
+                "write": "prev"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

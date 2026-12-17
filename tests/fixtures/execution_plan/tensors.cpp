@@ -135,19 +135,21 @@ static Decision finish(const std::string&, const std::string&, const Json& input
     return {"compute"};
 }
 
-int main() {
-    descriptors();
+int main(int argc, char** argv) {
+    if (argc != 2) return 1;
     Counts counts;
+    if (std::string(argv[1]) == "--worker") {
+        return muxrt::serve_model([&](const std::filesystem::path&, const Json& plan) {
+            return std::make_unique<TensorModel>(plan, registry(counts), finish,
+                TensorModel::AllowReuse{}, SessionMemory(plan, domain, pool(), 1 << 20));
+        });
+    }
+    descriptors();
     auto ops = registry(counts);
     assert(!ops("double", "other"));
-    Json plan = Json::parse(R"({
-        "stage_bindings":{"compute":{"math":"local"}},
-        "state_spec":{"groups":[{"kind":"recurrent","layers":1,"bytes_per_seq":524288,
-                                 "dtype":"bf16","format":"rows"}]},
-        "execution_plan":{"version":1,"states":{"prev":{"group":0,"recovery":"exact"}},
-        "tasks":{"run":{"entry":"compute","phases":{"compute":{"next":["compute"],"terminal":true,
-        "nodes":[{"id":"x","op":"seed","reads":["prev"]},
-                 {"id":"y","op":"double","slot":"math","inputs":["x"],"write":"prev"}]}}}}}})");
+    Json plan;
+    std::ifstream(argv[1]) >> plan;
+    plan["stage_bindings"]["compute"]["math"] = "local";
     plan["session_mib"][domain] = 1;
     if (type == DType::F32) plan["state_spec"]["groups"][0]["dtype"] = "f32";
     auto make = [&] {

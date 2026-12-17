@@ -84,6 +84,33 @@ def exercise(exe, cuda):
     assert "unbound operator" in send(commands[:1])[0]["error"]
 
 
+def tensor_entrypoints(exe, cuda):
+    queue = "cuda:0" if cuda else "cpu:0"
+    config = catalog(exe, cuda)
+    config["plugins"]["native"]["args"] = ["--worker"]
+    plan = config["plans"][0]
+    plan.update(json.loads((SOURCE / "tensors.json").read_text()))
+    plan.update(tasks=["run"], max_sessions=1)
+    plan["state_spec"]["groups"][0]["dtype"] = "bf16" if cuda else "f32"
+    contract = dict(name="double", version=1)
+    plan["stage_composition"] = dict(
+        stages={"compute": {"math": dict(provider="local", requires=contract)}},
+        providers={"local": dict(offers=contract, devices=[queue])},
+    )
+    path = exe.parent / "tensor-catalog.json"
+    path.write_text(json.dumps(config))
+    job = dict(id="dynamic", model="example", task="run", trace=True,
+               input=dict(widths=[4, 7, 512, 513]))
+    for command in ([binaries.muxrt(), "run", path],
+                    [binaries.example("stream_input"), path, "arithmetic", "--reuse"]):
+        run = subprocess.run(command, check=True, text=True, input=json.dumps(job) + "\n",
+                             stdout=subprocess.PIPE, timeout=30,
+                             env={**os.environ, "MUXRT_CACHE": str(exe.parent / "cache")})
+        row = json.loads(run.stdout)
+        assert row.get("ok") == {"shape": [3, 513]}, row
+        assert [step["phase"] for step in row["trace"]] == ["compute"] * 4, row
+
+
 def trial(cuda=False):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "worker"
@@ -102,7 +129,11 @@ def trial(cuda=False):
             test = Path(tmp) / fixture
             subprocess.run([*flags, "-I", ROOT / "src/plugins/devices/cuda/native/include",
                             SOURCE / f"{fixture}.cpp", "-o", test], check=True)
-            subprocess.run([test], check=True, timeout=30)
+            if fixture == "tensors":
+                subprocess.run([test, SOURCE / "tensors.json"], check=True, timeout=30)
+                tensor_entrypoints(test, cuda)
+            else:
+                subprocess.run([test], check=True, timeout=30)
         subprocess.run([*flags, SOURCE / "worker.cpp", "-o", exe], check=True)
         exercise(exe, cuda)
 

@@ -34,6 +34,7 @@ def intervals(sample, slice_ms):
                 measurements[turn] = row["timings"][str(turn)]
     if set(turns) != set(measurements):
         raise ValueError("missing execution timing")
+    pending = {}
     for turn, rows in sorted(turns.items()):
         timing = measurements[turn]
         steps = timing["steps"]
@@ -61,6 +62,24 @@ def intervals(sample, slice_ms):
                 raise ValueError("continued with insufficient budget")
             previous = step["end_ns"]
             totals = [a + b for a, b in zip(totals, values)]
+        # A partial forward already spent device time on a pending token.
+        # Use only measured forward intervals as a conservative lower bound.
+        resumed = False
+        for request, stage, _, count in rows:
+            old, width = pending.pop(request, (0, len(rows)))
+            if old:
+                resumed = True
+                if width != len(rows):
+                    width = 0
+                if len(steps) > 1:
+                    if not width or sample.get("cap") != "auto" or not request.startswith("0-"):
+                        raise ValueError("ineligible multi-step resume")
+                    cost = old + steps[0]["forward_ns"]
+                    if any(step["end_ns"] + cost >= grant * 1e6 for step in steps[:-1]):
+                        raise ValueError("continued without full token allowance")
+            if stage == "decode_layers":
+                pending[request] = ((0 if count else old) + steps[-1]["forward_ns"],
+                                    len(rows) if count else width)
         run = timing["run_ns"]
         if type(run) is not int or not isfinite(ms) or not previous <= run <= round(ms * 1e6):
             raise ValueError("worker interval outside host turn")
@@ -69,7 +88,7 @@ def intervals(sample, slice_ms):
                 not key.startswith("0-") or phase != "decode" or sample.get("cap") != "auto"
                 or sample.get("variant") == "previous" or not 4 <= len(steps) < 8)):
             raise ValueError("invalid early return")
-        yield dict(turn=turn, background=key.startswith("0-"), phase=phase, attempts=len(steps),
+        yield dict(turn=turn, resumed=resumed, background=key.startswith("0-"), phase=phase, attempts=len(steps),
                    guarded=guarded,
                    grant=grant, host=ms, run=run / 1e6, forward=totals[0] / 1e6,
                    forwards_ms=[step["forward_ns"] / 1e6 for step in steps],
@@ -115,6 +134,8 @@ def report(data, control):
         if (data["runs"][0]["gpu_memory"]["budget_mib"] != control["runs"][0]["gpu_memory"]["budget_mib"]
                 or tokens != verify(control)):
             raise ValueError("different budget or outputs")
+    if control and data.get("graph_segments") != control.get("graph_segments"):
+        raise ValueError("different graph checkpoint policies")
     groups = defaultdict(list)
     print("background cap turns attempts host_p95/p99_ms median_forward/commit/sample/other/outside_us "
           "host_over_slice worker_over_slice worker_over_grant guarded")
@@ -130,6 +151,10 @@ def report(data, control):
                        for k in ("forward", "commit", "sample", "other", "outside")),
               len(over), sum(r["run"] > data["slice_ms"] for r in over),
               sum(r["run"] > r["grant"] for r in steady), sum(r["guarded"] for r in steady))
+        resumed = [r for r in steady if r["resumed"]]
+        if resumed:
+            print("resumed", len(resumed), "continued", sum(r["attempts"] > 1 for r in resumed),
+                  "continued over grant", sum(r["attempts"] > 1 and r["run"] > r["grant"] for r in resumed))
         if variant in ("auto", "previous"):
             affected = [(r, n) for r in steady if (n := projected_stop(r)) is not None]
             print("projected earlier turns", len(affected),

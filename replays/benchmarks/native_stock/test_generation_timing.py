@@ -56,6 +56,27 @@ class TimingTest(unittest.TestCase):
         self.assertIsNone(projected_stop(dict(ends_ms=prefix, grant=34)))
         self.assertIsNone(projected_stop(dict(ends_ms=[4, 9, 13, 19, 30], grant=30)))
 
+    def test_partial_forward_prices_the_entire_token(self):
+        sample = example()
+        sample["cap"] = "auto"
+        for i in range(2):
+            row = sample["rows"][f"0-0-{i}"]
+            row["turns"].extend([7, 9])
+            row["turn_ms"].extend([5, 15])
+            row["commits"].extend([[0, 65], [2, 67]])
+            row["phases"].extend(["decode_layers", "decode"])
+        timings = sample["rows"]["0-0-0"]["timings"]
+        timings["7"] = dict(width=2, grant_ms=24, run_ns=4500000,
+                            steps=[dict(forward_ns=4000000, commit_ns=0, sample_ns=0, end_ns=4500000)])
+        timings["9"] = dict(width=2, grant_ms=24, run_ns=12000000, steps=[
+            dict(forward_ns=7000000, commit_ns=100, sample_ns=100, end_ns=8000000),
+            dict(forward_ns=3000000, commit_ns=100, sample_ns=100, end_ns=12000000)])
+        rows = list(intervals(sample, 24))
+        self.assertEqual([r["resumed"] for r in rows], [False, True, True])
+        timings["9"]["grant_ms"] = 23  # 8 elapsed + (4+4+7) full cost
+        with self.assertRaisesRegex(ValueError, "full token allowance"):
+            list(intervals(sample, 24))
+
     def test_reject_spurious_early_return(self):
         sample = example()
         sample["cap"] = "auto"

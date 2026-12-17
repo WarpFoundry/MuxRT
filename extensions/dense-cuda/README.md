@@ -566,13 +566,15 @@ separately for readout. The Qwen3-4B path shares the projections and
 applies its optional CUTLASS tile to the combined row count.
 
 On full-window BF16 row-cache plans, a fresh three- or four-way opening
-compares token IDs across the whole batch. When it can skip at least 32
-duplicate query rows, the first request computes their common prefix once.
+compares pairs of token sequences. It selects one group and prefix length
+that can skip the most duplicate queries, with a minimum saving of 32 rows.
+The earliest member of that group computes the prefix once. Other requests
+stay in place and keep their own queries.
 Every request keeps at least one private query for readout. Followers use
 absolute positions and receive copies of the prefix keys and values in
 their own pages before attention at each layer. A pause also restores the
 prefix residual into each follower's private slot. Cancellation, reuse and
-resumption therefore have no dependency on the first request. No page
+resumption therefore have no dependency on the source request. No page
 addresses or prompt data are cached across requests by this optimization.
 Admission, KV grants and reported token work still cover the original
 prompts. The savings apply to computation within that forward pass.
@@ -966,15 +968,20 @@ per lane and read the fourth pair from the original weights. The cache
 preserves the original weights and is optional under memory pressure.
 On full-reduction BF16 row-cache profiles, terminal prefill with one to
 four spans and at least 256 total rows may compact the final output and
-MLP projections. Attention and KV updates still cover all rows. The
+MLP projections. KV updates always cover all rows. The
 shared CUDA TerminalRows helper validates the current offsets and gathers
 each final context and residual into existing scratch.
 One span uses a duplicate row to keep the two-row GEMM. On first use
 per span count and total length, the worker also computes the full
 result and compares the final FP32 residuals bitwise before readout.
 It returns the full result on that turn and caches the compact choice
-only on equality. This probe adds a synchronization and cannot guarantee
-equivalence on every later input. The policy expires at worker unload.
+only on equality. Subsequent compact turns also restrict final-layer
+attention to each span's last query. One launch receives up to four current
+offsets by value and writes those rows at their original positions. It
+keeps the prefill reduction and reads the full causal KV history. Both
+the first comparison and any fallback still compute attention for every
+query. This probe adds a synchronization and cannot guarantee equivalence
+on every later input. The policy expires at worker unload.
 
 Run `tests/mha64.cu` and `tests/row_offsets.cu` with the native CUDA
 include directory, then `tests/four.py ROOT MODEL` and

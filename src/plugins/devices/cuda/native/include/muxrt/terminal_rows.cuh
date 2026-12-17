@@ -44,6 +44,13 @@ class TerminalRows {
         if (status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
     }
 public:
+    // Before the projection, attention may skip unobserved queries only
+    // when this shape no longer needs the full reference or fallback.
+    bool selected(unsigned total,unsigned width) const {
+        return width && width<=MaxRows && total && total<=MaxTokens &&
+               modes[width-1][total]==Mode::selected;
+    }
+
     // The caller lends separate buffers for max(width,2) rows and a flag.
     // The operation consumes the supplied context and updates residuals
     // on the same stream. It must not modify the full inputs in a probe.

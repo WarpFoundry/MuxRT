@@ -161,6 +161,20 @@ void verify_pair(unsigned boundary, unsigned second) {
     if(float(actual[0])!=17.f || float(actual[n*stride+1])!=23.f ||
        std::memcmp(expected,actual+1,n*stride*sizeof(B)))
         throw std::runtime_error("misaligned BF16 output changed attention or guard bytes");
+    const unsigned ends[]={boundary,n};
+    for (unsigned width:{1u,2u}) {
+        check(cudaMemset(actual,0,n*stride*sizeof(B)));
+        check(bf16_terminal_attention<D>(pos,ids,packed,k,v,actual,ends[width-1],H,K,ends,width));
+        check(cudaDeviceSynchronize());
+        for (unsigned r=0;r<n;++r) {
+            if (r+1==boundary || (width==2 && r+1==n)) {
+                if (std::memcmp(expected+r*stride,actual+r*stride,stride*sizeof(B)))
+                    throw std::runtime_error("selected span changed attention");
+            } else for (unsigned c=0;c<stride;++c)
+                if (float(actual[r*stride+c])!=0)
+                    throw std::runtime_error("selected span wrote an unselected row");
+        }
+    }
     for (unsigned last : {boundary-1,n-1}) {
         check(bf16_span_prefill(pos+last,ids,packed+last*stride,k,v,actual,1,H,K));
         check(cudaDeviceSynchronize());

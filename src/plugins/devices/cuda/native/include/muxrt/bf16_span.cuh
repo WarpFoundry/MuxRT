@@ -5,30 +5,38 @@
 namespace muxrt::cuda::bf16_detail {
 // Normalize eight logical KV pages together. Stage keys and values
 // successively in the same shared tile, preserving arbitrary page IDs.
-template<int Group, class Output, class Query>
+template<int Group, class Output, class Query, class Layout>
 __global__ void span128(const Position* pos, const uint32_t* ids,
                         const Query* query, const B* keys, const B* values,
-                        Output* output, unsigned count, unsigned heads, unsigned boundary) {
+                        Output* output, unsigned count, unsigned heads, Layout layout) {
     constexpr int D=128;
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
-    // Interleave the eight head groups on long turns to give all SMs
-    // expensive prefixes first. Short runs retain head-local KV reuse.
-    const bool interleave=gridDim.y==8 && gridDim.x>=(boundary ? 48 : 16);
-    const unsigned linear=blockIdx.y*gridDim.x+blockIdx.x;
-    const unsigned group=interleave ? linear%8 : blockIdx.y;
+    unsigned group,row;
+    if constexpr (std::is_same_v<Layout,TerminalQueries>) {
+        group=blockIdx.y;
+        row=layout.index[blockIdx.x];
+        count=row+1;
+    } else {
+        const unsigned boundary=layout;
+        // Interleave the eight head groups on long turns to give all SMs
+        // expensive prefixes first. Short runs retain head-local KV reuse.
+        const bool interleave=gridDim.y==8 && gridDim.x>=(boundary ? 48 : 16);
+        const unsigned linear=blockIdx.y*gridDim.x+blockIdx.x;
+        group=interleave ? linear%8 : blockIdx.y;
+        const unsigned first_tiles=(boundary/16+(boundary%16!=0));
+        const unsigned other=gridDim.x-first_tiles;
+        // Issue the excess tiles of the longer turn first, then alternate
+        // equal-depth tiles. Never let a tile straddle a session boundary.
+        const unsigned paired=min(first_tiles,other);
+        const unsigned left=gridDim.x-linear/8-1;
+        const bool both=left<2*paired;
+        const bool second=interleave ? (both ? (left&1) : other>first_tiles) : blockIdx.x>=first_tiles;
+        const unsigned index=interleave ? (both ? left/2 : left-paired)
+                                         : (second ? gridDim.x : first_tiles)-1-blockIdx.x;
+        row=(second ? boundary : 0)+index*16;
+        if (!second) count=boundary;
+    }
     const unsigned h=group*Group+threadIdx.x/32;
-    const unsigned first_tiles=(boundary/16+(boundary%16!=0));
-    const unsigned other=gridDim.x-first_tiles;
-    // Issue the excess tiles of the longer turn first, then alternate
-    // equal-depth tiles. Never let a tile straddle a session boundary.
-    const unsigned paired=min(first_tiles,other);
-    const unsigned left=gridDim.x-linear/8-1;
-    const bool both=left<2*paired;
-    const bool second=interleave ? (both ? (left&1) : other>first_tiles) : blockIdx.x>=first_tiles;
-    const unsigned index=interleave ? (both ? left/2 : left-paired)
-                                     : (second ? gridDim.x : first_tiles)-1-blockIdx.x;
-    const unsigned row=(second ? boundary : 0)+index*16;
-    if (!second) count=boundary;
     const size_t stride=size_t(gridDim.y)*Group*D;
     const unsigned kh=group/(gridDim.y/heads);
     const auto start=pos[row];
@@ -163,6 +171,40 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
 } // namespace muxrt::cuda::bf16_detail
 
 namespace muxrt::cuda {
+// K/V must already include every token. Only write the requested final
+// rows at their original offsets so the projection can use its usual gather.
+// Keep the prefill softmax reduction even for a single query per sequence.
+template<unsigned Dim>
+cudaError_t bf16_terminal_attention(const Position* pos,const uint32_t* pages,
+        const __nv_bfloat16* q,const __nv_bfloat16* keys,const __nv_bfloat16* values,
+        __nv_bfloat16* out,unsigned total,unsigned heads,unsigned kv,
+        const unsigned* ends,unsigned width,cudaStream_t stream=nullptr) {
+    static_assert(Dim==64 || Dim==128);
+    if (!pos || !pages || !q || !keys || !values || !out || !heads || !kv ||
+        !width || width>4 || !ends || ends[width-1]!=total) return cudaErrorInvalidValue;
+    bf16_detail::TerminalQueries rows{};
+    for (unsigned i=0;i<width;++i) {
+        if (!ends[i] || (i && ends[i]<=ends[i-1])) return cudaErrorInvalidValue;
+        rows.index[i]=ends[i]-1;
+    }
+    if constexpr (Dim==64) {
+        if (heads!=kv || heads>0x7fffffffu) return cudaErrorInvalidValue;
+        bf16_detail::forward<64,1,true,true,true,true>
+            <<<dim3(heads,width),32,0,stream>>>(pos,pages,q,keys,values,out,total,kv,rows);
+    } else {
+        if (heads%kv || (heads/kv)%2) return cudaErrorInvalidValue;
+        const unsigned group=(heads/kv)%4 ? 2 : 4;
+        if (heads/group>65535) return cudaErrorInvalidValue;
+        if (group==2)
+            bf16_detail::span128<2><<<dim3(width,heads/2),64,0,stream>>>(
+                pos,pages,q,keys,values,out,total,kv,rows);
+        else
+            bf16_detail::span128<4><<<dim3(width,heads/4),128,0,stream>>>(
+                pos,pages,q,keys,values,out,total,kv,rows);
+    }
+    return cudaGetLastError();
+}
+
 // One or two contiguous turns with 128-wide heads and 16-token pages.
 // A nonzero boundary gives the first row of the second turn.
 // K/V already contain the turn. Queries may be BF16 or FP32. Outputs may round directly to BF16.

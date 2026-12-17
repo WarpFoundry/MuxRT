@@ -31,13 +31,14 @@ __device__ inline R read(const B* src) {
 // Each entry gives the exclusive row and grid-y ends of one sequence.
 // Passed by value so graph replay needs no additional device allocation.
 struct MhaRanges { uint2 ends[4]; };
+struct TerminalQueries { unsigned index[4]; };
 
 // Each warp covers 16 consecutive queries from the same sequence.
 // Warps share a KV page across adjacent heads or consecutive query tiles.
-template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst,bool Independent=false,class T=float,unsigned Tiles=1,bool Packed=false>
+template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst,bool Independent=false,class T=float,unsigned Tiles=1,bool Packed=false,class Ranges=MhaRanges>
 __global__ void forward(const Position* pos, const uint32_t* ids,
                         const T* query, const B* keys, const B* values,
-                        T* output, unsigned count, unsigned heads, MhaRanges ranges={}) {
+                        T* output, unsigned count, unsigned heads, Ranges ranges={}) {
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
     // Adjacent blocks cover all head groups of the longest causal
     // rows first when the grid extends beyond the first wave of SMs.
@@ -50,7 +51,10 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
     // In decode each row has its own page table and causal prefix.
     unsigned block=Independent ? blockIdx.y :
         (LongestFirst ? gridDim.y-1-blockIdx.y : blockIdx.x)*16*Tiles;
-    if constexpr (Packed) {
+    if constexpr (std::is_same_v<Ranges,TerminalQueries>) {
+        static_assert(Independent && LongestFirst && !Packed);
+        block=ranges.index[blockIdx.y];
+    } else if constexpr (Packed) {
         static_assert(LongestFirst && !Independent);
         unsigned first=0;
         #pragma unroll

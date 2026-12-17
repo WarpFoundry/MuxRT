@@ -1,6 +1,6 @@
 // Check standard RoPE, nonconsecutive KV pages and per-request decode.
 #include "../window_rotary.cuh"
-#include <muxrt/bf16_prefill.cuh>
+#include <muxrt/bf16_span.cuh>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -126,6 +126,21 @@ int main() {
                 if (!std::isnan(float(batch[i])))
                     throw std::runtime_error("packed attention wrote past the batch");
         }
+        auto terminal=[&] {
+            return muxrt::cuda::bf16_terminal_attention<64>(packed,pages,inputs,keys,values,
+                batch,total,heads,heads,cuts,width);
+        };
+        check(cudaMemset(batch,0xff,n*h*sizeof(B)));
+        check(terminal());
+        check(cudaDeviceSynchronize());
+        for (unsigned r=0;r<n;++r) {
+            if (std::find(cuts,cuts+width,r+1)!=cuts+width) {
+                if (std::memcmp(batch+r*h,baseline+r*h,h*sizeof(B)))
+                    throw std::runtime_error("terminal MHA changed result");
+            } else for (unsigned j=0;j<h;++j)
+                if (!std::isnan(float(batch[r*h+j])))
+                    throw std::runtime_error("terminal MHA modified unrelated row");
+        }
         if (std::getenv("MUXRT_BENCH_MHA")) {
             cudaEvent_t a,b;
             check(cudaEventCreate(&a));
@@ -146,6 +161,8 @@ int main() {
             check(cudaEventDestroy(b));
         }
         cuts[0]=cuts[1];
+        if (terminal()!=cudaErrorInvalidValue)
+            throw std::runtime_error("accepted empty terminal range");
         if (muxrt::cuda::bf16_mha64_batch(packed,pages,inputs,keys,values,batch,total,
                 heads,cuts,width)!=cudaErrorInvalidValue)
             throw std::runtime_error("accepted empty sequence");

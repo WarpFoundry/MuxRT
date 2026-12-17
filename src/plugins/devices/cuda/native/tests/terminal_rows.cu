@@ -51,15 +51,19 @@ int main() {
             }
         }
     };
+    assert(!plan.selected(41,1) && !plan.selected(42,1) && !plan.selected(41,5));
     run({41},false,{2,41});
+    assert(plan.selected(41,1) && !plan.selected(41,2));
     run({41},false,{2});
     run({9,41},true,{2,41});
+    assert(!plan.selected(41,2));
     run({13,41},false,{41});
     run({3,6,41},false,{3,41});
     run({1,40,41},false,{3});
     run({1,3,20,41},false,{4,41});
     run({2,8,9,41},false,{4});
     run({2,8,9,40},true,{4,40});
+    assert(plan.selected(41,4) && !plan.selected(40,4));
     run({2,8,9,40},false,{40});
     for(auto invalid:std::vector<std::vector<unsigned>>{{0,41},{7,7,41},{9,2,41},{42},{1,2,3,4,41}}) {
         try { run(invalid,false,{}); assert(false); }

@@ -546,23 +546,31 @@ public:
         if (first || initialize)
             grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);
         project(b.q,b.pair_q,norm,ProjectionSize<Mha ? 3*qd : 4096,h>{});
-        auto share_kv=[&] {
-            if (prefix.length) check(muxrt::cuda::replicate_prefix<Mha ? qd : 1024,Shape::page>(
-                positions,pages,keys,values,prefix,n,cudaStreamPerThread));
-        };
+        const unsigned pair[]={boundary,n};
+        const unsigned width=ends ? (ends[2]==n ? 3 : 4) : (boundary ? 2 : 1);
+        const auto* cuts=ends ? ends : pair+!boundary;
+        const bool tail=!next && !decode && full_bf16 && n>=256;
         if constexpr (Mha) {
             append_mha64<<<dim3(n,32),32>>>(out,norm,positions,rotary,pages,keys,values);
-            share_kv();
+        } else if (!decode) {
+            append_rotary<16><<<dim3(n,6),dim3(32,4)>>>(out,norm,b.q_norm,b.k_norm,
+                positions,eps,rotary,pages,keys,values);
+        }
+        if (Mha || !decode) {
+            if (prefix.length) check(muxrt::cuda::replicate_prefix<Mha ? qd : 1024,Shape::page>(
+                positions,pages,keys,values,prefix,n,cudaStreamPerThread));
             check(cudaGetLastError());
             if (!next && !need_logits) return;
-            if (decode) {
+        }
+        if (tail && terminal.selected(n,width)) {
+            check(muxrt::cuda::bf16_terminal_attention<Mha ? 64 : 128>(
+                positions,pages,norm,keys,values,context,n,Mha ? 32 : 16,Mha ? 32 : 8,cuts,width));
+        } else if constexpr (Mha) {
+            if (decode)
                 check(muxrt::cuda::bf16_mha64<true>(positions,pages,norm,keys,values,context,n,32));
-            } else {
-                const unsigned pair[]={boundary,n};
-                const unsigned width=ends ? (ends[2]==n ? 3 : 4) : (boundary ? 2 : 1);
+            else
                 check(muxrt::cuda::bf16_mha64_batch(positions,pages,norm,keys,values,
-                    context,n,32,ends ? ends : (boundary ? pair : pair+1),width,nullptr,attention_sms));
-            }
+                    context,n,32,cuts,width,nullptr,attention_sms));
         } else if (decode) {
             rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,
                 positions,eps,rotary);
@@ -570,19 +578,12 @@ public:
                 context,8,cache_tokens,stage,Shape::span*Shape::span_width*qd/2,nullptr,n,
                 muxrt::cuda::bf16_detail::ScalarStore{},muxrt::cuda::DecodeSplit::fixed_eight));
         } else {
-            append_rotary<16><<<dim3(n,6),dim3(32,4)>>>(out,norm,b.q_norm,b.k_norm,
-                positions,eps,rotary,pages,keys,values);
-            share_kv();
-            if (!next && !need_logits) {
-                check(cudaGetLastError());
-                return;
-            }
-            auto pair=[&](unsigned offset,unsigned count,unsigned split) {
+            auto span=[&](unsigned offset,unsigned count,unsigned split) {
                 check(muxrt::cuda::bf16_span_prefill(positions+offset,pages,norm+offset*qd,
                     keys,values,context+offset*qd,count,16,8,nullptr,split));
             };
-            if (ends) shared_spans(n,ends,pair);
-            else pair(0,n,boundary);
+            if (ends) shared_spans(n,ends,span);
+            else span(0,n,boundary);
         }
         auto finish=[&](const B* input,float* residual) {
             project(b.o,b.pair_o,input,ProjectionSize<h,qd>{});
@@ -593,15 +594,13 @@ public:
             if (next) grouped_rms<true,false,false,h,true><<<n,h/8>>>(residual,next,norm,eps,out);
             else combine<Mha><<<n*h/256,256>>>(out,residual,n*h);
         };
-        if (next || decode || !full_bf16 || n<256) {
+        if (!tail) {
             finish(context,x);
         } else {
             // The selected MLP fits before the full attention context.
             // The terminal buffer and KV scratch are dead until readout.
             static_assert(Shape::max_width*inner<=Shape::span*Shape::span_width*qd);
-            const unsigned pair[]={boundary,n};
-            const unsigned width=ends ? (ends[2]==n ? 3 : 4) : (boundary ? 2 : 1);
-            terminal.run<h,qd>(n,ends ? ends : pair+!boundary,width,x,context,q,norm,
+            terminal.run<h,qd>(n,cuts,width,x,context,q,norm,
                 reinterpret_cast<unsigned*>(k),[&](unsigned count,const B* input,float* residual) {
                     n=count;
                     finish(input,residual);

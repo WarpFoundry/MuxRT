@@ -73,8 +73,12 @@ def run(proc, events):
                 raise ValueError("stream mismatch")
             if "trace" in frame:
                 row["turn_ms"] = [t["ms"] for t in frame["trace"]]
+                waits = [i for i, t in enumerate(frame["trace"]) if t["phase"] == "cache_wait"]
+                if waits:
+                    row["waits"] = waits
             row.update(tokens=ids, dispatch_ms=frame["first_dispatch_ms"], plan=frame["plan"],
-                       commits=[[t["tokens"], t["resources"]["cached_tokens"]]
+                       commits=[[t["tokens"], None if t["phase"] == "cache_wait"
+                                 else t["resources"]["cached_tokens"]]
                                 for t in frame.get("trace", [])])
         return dict(sent=sender.result(), rows=results)
 
@@ -195,7 +199,14 @@ def verify(data):
                             widths[n] += 1
                             times.append(elapsed)
                 total = 0
-                for n, cached in row["commits"]:
+                waits = row.get("waits", [])
+                if len(set(waits)) != len(waits) or any(not 0 <= w < len(row["commits"]) for w in waits):
+                    raise ValueError("invalid cache wait positions")
+                for pos, (n, cached) in enumerate(row["commits"]):
+                    if pos in waits:
+                        if n != 0 or cached is not None:
+                            raise ValueError("cache wait changed token state")
+                        continue
                     total += n
                     multi += n > 1
                     if not 0 <= n <= limit or cached != (63 + total if total else 0):
@@ -219,6 +230,9 @@ def verify(data):
         print(models[0], cap, tails(dispatch), tails(first), tails(gaps), late, done,
               done * 65, round(drain, 2), mem["peak_bytes"] / 2**20, round(max(jitter), 3), multi if trace else "-")
 
+        waits = sum(len(row.get("waits", [])) for row in rows.values())
+        if waits:
+            print("cache wait receipts", waits)
         if times:
             print("multi-step receipts", dict(sorted(widths.items())), "P95/P99 ms", tails(times),
                   "over slice", sum(t > data["slice_ms"] for t in times))

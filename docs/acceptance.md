@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 显存受限下的取消和恢复
+
+[6677 MiB 双实例回放](../replays/evidence/agent-mix/shared-placement/decode-pressure/README.md)验证了两种模型顺序下的活跃 KV 换出、原会话恢复、取消后复用四个槽位、卸载清零与同一服务内重启。持续负载下自动策略提高了窗口内完成量。前台部分尾延迟上升，且一批超过 24 ms 软预算，未切换默认策略。
+
 ## 非流式生成的多步解码
 
 执行器 `9addaede` 支持 `input.decode_steps="auto"`，按调度器时间片和本轮实测成本决定是否继续。[同卡固定到达回放](../replays/evidence/agent-mix/shared-placement/decode-auto/README.md)的 24 ms 时间片下，两个方向后台窗口完成量分别提高 10% 和持平。部分前台尾延迟上升，默认仍为单步。

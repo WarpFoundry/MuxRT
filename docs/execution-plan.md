@@ -31,7 +31,21 @@
 3. 每次进入阶段时，规划器先遍历全部节点。检查输出内存域、复用结果的描述和可用实现，依据最后一次读取位置、待提交写入和本游标持有的已提交状态估算必须同时在用的字节数。若最低需求已超出会话预留，整个阶段在首个算子启动前失败。快照、外部引用、碎片和算子内部工作区仍可能导致执行期分配失败。
 4. 预检通过后，执行器为每个未命中缓存的输出申请缓冲区，调用实现的 `launch`。实现按输出描述写入指定地址，执行器管理句柄生命周期。算子仍需保证类型、实际写入范围、流同步及数学语义正确。
 
-[样例计划](../tests/fixtures/execution_plan/tensors.json)与[算子实现](../tests/fixtures/execution_plan/tensors.cpp)展示同一任务切换列宽时的分派过程。运行 `native_execution_plan` 会覆盖直接游标、SDK 和共享调度入口。当前按阶段重新推导。计时选择可跨请求复用，尚未缓存整段计划，也不支持由数据内容决定输出长度的算子。
+[样例计划](../tests/fixtures/execution_plan/tensors.json)与[算子实现](../tests/fixtures/execution_plan/tensors.cpp)展示同一任务切换列宽时的分派过程。运行 `native_execution_plan` 会覆盖直接游标、SDK 和共享调度入口。默认每次进入阶段时推导形状。可按下述约定启用阶段缓存。暂不支持由张量内容决定输出长度的算子。
+
+### 跨请求的阶段计划缓存
+
+构造 `TensorRegistry` 时可以传入共享的 `TensorProfiles`，指定每阶段的条目上限和签名函数。签名需要覆盖会影响形状推导和实现兼容性的所有请求参数、位置和外部条件。签名相同就会跳过这些函数，包必须保证推导结果和候选集合不变。无法保证时返回 `std::nullopt` 逐步推导。引擎额外区分加载实例、任务、阶段、状态是否存在及其类型、形状、内存域和步长。
+
+计划保留输出描述、候选引用和峰值估计。命中时仍检查当前状态占用、可复用张量的描述和会话配额。实际设备内存由当前游标分配。计划不会保留请求数据或上一次调用的张量指针。每个阶段单独淘汰最近最少使用项，统计信息通过 `profiles->stats` 读取。
+
+[ShapeBuckets](../src/platform/native/include/muxrt/shape_buckets.hpp) 和 StepProgram 共用最小可容纳规格的选取规则。只有包已明确填充、掩码和输出裁剪语义时，才可以将不同逻辑长度归入同一物理规格。超过最大规格时可在签名函数中选择动态路径。参考[变长请求与双会话回归](../tests/fixtures/execution_plan/profiles.cpp)。
+
+### CUDA Graph 回放
+
+[TensorGraph](../src/plugins/devices/cuda/native/include/muxrt/tensor_graph.hpp) 供 CUDA 实现显式选用。每个实例绑定固定的启动函数及稳定的常驻权重。按 `--default-stream per-thread` 编译，在同一工作线程的每线程默认流上执行，只捕获支持 CUDA Graph 的设备操作。采样期间直接调用算子，冻结之后按实测决定是否回放。
+
+图绑定输出、输入和状态的完整描述及设备地址。动态值应由张量内容传入，禁止让启动函数捕获下一轮会变化的主机标量、请求或临时设备地址。每次回放都核对当前游标的内存预留身份，地址相同也不能跨预留重放。图缓存只弱引用预留。恢复后的状态仍属其他预留时回退至直接启动。图缓存和阶段计划缓存独立，详见[权重回放记录](../replays/evidence/tensor-dispatch/README.md#phase-plan-and-cuda-graph-comparison)。
 
 ### 可选的实测算子选择
 

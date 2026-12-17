@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 阶段计划、形状分桶与 CUDA Graph
+
+`c5d3bf23` 通过 CPU、RTX 5060 Ti 和 CPU ASan/UBSan 分桶用例。两条并发存活的游标交错执行，前五步共享一个阶段计划，分别捕获两个 CUDA Graph 并重放三次。覆盖切换规格、缓存淘汰、状态描述变化、绕过缓存及重新创建会话。
+
+[投影对照](../replays/evidence/tensor-dispatch/README.md#phase-plan-and-cuda-graph-comparison)比较动态规划、阶段缓存、阶段缓存加图回放。相对动态规划，图回放模式下 Q、Up、Gate 的单步耗时中位数分别下降 0.8%、8.9%、8.8%。Q 单独使用阶段缓存更快。九轮新增检查 10,506,240 个 BF16 元素，均逐位一致。结果仅适用于本机投影回放，不代表完整模型或与其他引擎的比较。
+
 ## 张量算子实测分派
 
 `25e01d04` 与 `98ea9ec6` 把可选计时分派接入原生张量执行器。CPU 与 CUDA 用例验证候选兼容性、测量、冻结和缓存。RTX 5060 Ti 上的[真实权重投影回放](../replays/evidence/tensor-dispatch/README.md)使用 SmolLM2-135M-Instruct 的 BF16 词嵌入和第一层 Q、Up、Gate 权重。调整采样后九轮冻结期的 350,208 个输出全部与相同归约顺序的 CPU 参考逐位一致。九轮均保留默认候选。没有证明模型级加速，尚未验收完整模型质量与吞吐。

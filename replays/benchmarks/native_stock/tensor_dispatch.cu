@@ -1,6 +1,7 @@
 // Compare two launch layouts on BF16 checkpoint rows, preserving the reduction order.
 #include <muxrt/tensor_planner.hpp>
 #include <muxrt/tensor_timing.hpp>
+#include <muxrt/tensor_graph.hpp>
 #include <muxrt/cuda_resident_pool.hpp>
 #include <muxrt/bf16_vector.cuh>
 #include <cmath>
@@ -35,7 +36,8 @@ static B reference(const B* w, const B* x) {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 4) return 1;
+    if (argc != 4 && argc != 5) return 1;
+    const bool compare = argc == 5;
     const unsigned rows = std::stoul(argv[2]), tokens = 32;
     if (!rows || rows%2 || rows > UINT32_MAX/K) return 1;
     std::vector<B> w(size_t(rows)*K), x(size_t(tokens)*K);
@@ -57,20 +59,34 @@ int main(int argc, char** argv) {
         "nodes":[{"id":"x","op":"input"},{"id":"y","op":"linear","inputs":["x"]}]}}}}}})");
     auto timer = muxrt::cuda::tensor_timing_cache(0, {}, argv[3]);
     unsigned calls[2] = {};
-    TensorRegistry ops;
+    int mode = 0;
+    auto profiles = std::make_shared<TensorProfiles>(1, [&](auto&, uint64_t) -> std::optional<Shape> {
+        if (!mode) return {};
+        return Shape{K,rows};
+    });
+    TensorRegistry ops(profiles);
+    using Graph = muxrt::cuda::TensorGraph;
+    std::shared_ptr<Graph> graphs[2];
     ops.add("input","", [](const ShapeContext& c) { return TensorSpec(DType::BF16,c.domain,{K}); },
         {{"copy", [](auto&,auto&) { return true; },
           [&](const auto& f, const TensorSpec&, void* out) {
               check(cudaMemcpy(out,x.data()+K*(f.position%tokens),K*2,cudaMemcpyHostToDevice));
           }}});
     auto variant = [&](unsigned id) -> TensorVariant {
+        auto launch = [&, id](const void* src, void* out) {
+            auto input = static_cast<const B*>(src);
+            if (id) grouped<<<(rows+7)/8,128>>>(weights,input,static_cast<B*>(out),rows);
+            else muxrt::cuda::bf16_vector_product<K><<<rows/2,32>>>(weights,input,static_cast<B*>(out));
+            check(cudaGetLastError());
+        };
+        graphs[id] = std::make_shared<Graph>(1, [launch](const Graph::Bindings& b) {
+            launch(b.inputs.at(0).data,b.destination);
+        });
         return {id ? "grouped" : "vector", [](auto&,auto&) { return true; },
-            [&, id](const auto& f, const TensorSpec&, void* out) {
+            [&, id, launch](const auto& f, const TensorSpec& spec, void* out) {
                 ++calls[id];
-                auto input = static_cast<const B*>(f.input(0).data());
-                if (id) grouped<<<(rows+7)/8,128>>>(weights,input,static_cast<B*>(out),rows);
-                else muxrt::cuda::bf16_vector_product<K><<<rows/2,32>>>(weights,input,static_cast<B*>(out));
-                check(cudaGetLastError());
+                if (mode == 2) (*graphs[id])(f,spec,out);
+                else launch(f.input(0).data(),out);
             }};
     };
     ops.add("linear","", [&](const ShapeContext& c) { return TensorSpec(DType::BF16,c.domain,{rows}); },
@@ -93,9 +109,32 @@ int main(int argc, char** argv) {
     if (!timer->stats().hits) throw std::runtime_error("no calibrated selection");
     timer->for_each_result([&](auto&, const auto& medians, size_t winner) {
         if (calls[winner] != tokens) throw std::runtime_error("inconsistent dispatch");
-        std::cout << Json{{"candidates",{"vector","grouped"}},{"medians_ms",medians},
+        Json report{{"candidates",{"vector","grouped"}},{"medians_ms",medians},
             {"winner",winner},{"sampled",timer->stats().measured},{"checked_elements",ref.size()},
-            {"calls_after_freeze",{calls[0],calls[1]}},{"width",K},{"rows",rows}} << '\n';
+            {"calls_after_freeze",{calls[0],calls[1]}},{"width",K},{"rows",rows}};
+        if (compare) {
+            constexpr int rounds = 9;
+            auto cursor = model.start("project",{{"steps",tokens*3*(rounds+1)}});
+            const char* names[] = {"dynamic", "profile", "graph"};
+            for (int r=0; r<=rounds; ++r) {
+                for (int i=0; i<3; ++i) {
+                    mode = (i+r)%3;
+                    auto start = std::chrono::steady_clock::now();
+                    for (unsigned j=0; j<tokens; ++j) cursor->step();
+                    double us = std::chrono::duration<double,std::micro>(
+                        std::chrono::steady_clock::now()-start).count()/tokens;
+                    if (r) report["step_us"][names[mode]].push_back(us);
+                }
+            }
+            auto stats = graphs[winner]->stats();
+            if (stats.captures != 1 || stats.replays != (rounds+1)*tokens-1 ||
+                profiles->stats.hits != 2*(rounds+1)*tokens-1)
+                throw std::runtime_error("unexpected graph or plan cache counts");
+            report["profile_hits"] = profiles->stats.hits;
+            report["graph_replays"] = stats.replays;
+            report["additional_elements"] = ref.size()*3*(rounds+1);
+        }
+        std::cout << report << '\n';
     });
     pool->release(weights);
 }

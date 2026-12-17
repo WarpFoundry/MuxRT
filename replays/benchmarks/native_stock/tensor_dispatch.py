@@ -42,16 +42,20 @@ def main():
     parser.add_argument("weights", type=Path)
     parser.add_argument("--matrix", default="model.layers.0.mlp.gate_proj.weight")
     parser.add_argument("--embeddings", default="model.embed_tokens.weight")
+    parser.add_argument("--compare", action="store_true", help="compare dynamic, planned and graph steps")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         binary = Path(directory) / "dispatch"
         data = Path(directory) / "rows"
         rows, width, digest = extract(args.weights, args.matrix, args.embeddings, data)
-        subprocess.run(["nvcc", "-O3", "-std=c++17", "-arch=native", f"-DMUXRT_WIDTH={width}",
+        subprocess.run(["nvcc", "--default-stream", "per-thread", "-O3", "-std=c++17", "-arch=native", f"-DMUXRT_WIDTH={width}",
                         "-I", ROOT / "src/platform/native/include",
                         "-I", ROOT / "src/plugins/devices/cuda/native/include",
                         Path(__file__).with_suffix(".cu"), "-o", binary], check=True)
-        result = json.loads(subprocess.check_output([binary, data, str(rows), digest]))
+        command = [binary, data, str(rows), digest]
+        if args.compare:
+            command.append("--compare")
+        result = json.loads(subprocess.check_output(command))
         print(json.dumps(dict(matrix=args.matrix, embeddings=args.embeddings,
                               input_sha256=digest, **result)))
 

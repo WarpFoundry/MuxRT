@@ -26,3 +26,17 @@ Each process projects embedding rows 0 through 31 directly through one unmodifie
 | Gate | 1536 × 576 | 2/3 | 0/3 | 147,456 |
 
 The revised trials retained the registered vector implementation. The grouped alternative did not clear the 5% latency margin. The small sample and microsecond timings do not establish a speedup. These checks cover operator equivalence on checkpoint data. Full BF16 model quality, prefill, decode and scheduler comparisons remain open.
+
+## Phase plan and CUDA graph comparison
+
+[Raw per-process measurements](phase-cache.jsonl) cover the same weights and device on c5d3bf23. Add `--compare` to the command above. Each run freezes the calibrated variant before comparison. The graph mode captures only the projection, leaving input upload, verification and session control outside capture. Every step reads the next embedding, wraps at 32, and checks all outputs. The modes are dynamic planning, cached phase planning, and cached planning with CUDA graph replay.
+
+Each process warms up all three modes for 32 steps each, then rotates the order for nine rounds of 32 steps per mode. Numbers are microseconds per verified step including copies and CPU comparison. Each cell is the median of three process medians. The percentage compares graph mode with dynamic planning.
+
+| Projection | Dynamic | Cached | Cached + graph | Time reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Q | 10.304 | 10.144 | 10.220 | 0.8% |
+| Up | 11.578 | 10.996 | 10.549 | 8.9% |
+| Gate | 11.626 | 11.263 | 10.608 | 8.8% |
+
+In all nine processes the first planned step built one profile, followed by 639 profile hits. The first graph step captured a single executable, followed by 319 replays. The additional comparison checked 10,506,240 BF16 values including warmup. Q was fastest with the cached plan alone. For these short runs the difference between the two Q cache modes is small enough to warrant repeated measurement before choosing one. No inference-server baseline is included.

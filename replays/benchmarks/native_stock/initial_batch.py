@@ -18,13 +18,16 @@ LENGTHS = (16, 64, 128)
 ORDER = ("separate", "combined", "combined", "separate")
 
 
-def burst(proc, model, index, size):
+def burst(proc, model, index, size, deadline_ms=None, width=4):
     requests = [
         dict(id=f"{index}-{size}-{i}", model=model, task="generate", trace=True,
              input=dict(input_ids=[11 + i] + [2, 3, 4, 5] * (size // 4 - 1) + [6, 7, 8],
                         max_new_tokens=1))
-        for i in range(4)
+        for i in range(width)
     ]
+    if deadline_ms is not None:
+        for job in requests:
+            job["deadline_ms"] = deadline_ms
     line = json.dumps(requests, separators=(",", ":")) + "\n"
     start = perf_counter_ns()
     proc.stdin.write(line)
@@ -37,14 +40,15 @@ def burst(proc, model, index, size):
         if "error" in r:
             raise ValueError(r["error"])
         step, = r["trace"]
-        if req["id"] != r["id"] or step["batch_width"] != 4:
+        if req["id"] != r["id"] or step["batch_width"] != width:
             raise ValueError("request split or reordered")
         token, = r["ok"]["token_ids"]
         tokens.append(token)
-    return dict(size=size, client_us=elapsed, step_ms=step["ms"], tokens=tokens)
+    return dict(size=size, client_us=elapsed, step_ms=step["ms"], tokens=tokens,
+                window_ms=step["batch_window_ms"])
 
 
-def sample(host, config, audit=False):
+def sample(host, config, audit=False, deadline_ms=None):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         path = root / "catalog.json"
@@ -65,9 +69,14 @@ def sample(host, config, audit=False):
                 if "BENCH_CLIENT_CPU" in env:
                     os.sched_setaffinity(0, {int(env["BENCH_CLIENT_CPU"])})
                 samples = []
+                # With no static step cost, deadline admission needs a warm measurement.
+                if deadline_ms is not None:
+                    burst(proc, model, -1, 16)
+                    for size in LENGTHS:
+                        burst(proc, model, -2, size, width=1)
                 for i in range(1 if audit else 41):
                     for size in ((16,) if audit else LENGTHS[::(-1 if i % 2 else 1)]):
-                        row = burst(proc, model, i, size)
+                        row = burst(proc, model, i, size, deadline_ms)
                         if i:
                             samples.append(row)
                 proc.stdin.close()
@@ -82,22 +91,29 @@ def sample(host, config, audit=False):
             return samples
         events = [json.loads(line) for f in (root / "logs").glob("*") if f.is_file()
                   for line in f.read_text().splitlines() if line]
-        return [e["fields"]["op"] for e in events if e["event"] == "worker_command"
-                and e["fields"]["op"] in ("open", "tick_batch", "open_tick_batch")]
+        commands = [e["fields"]["op"] for e in events
+                    if e["event"] == "worker_command"
+                    and e["fields"]["op"] in ("open", "tick_batch", "open_tick_batch")]
+        if deadline_ms is not None:
+            if commands[:1] != ["open_tick_batch"]:
+                raise ValueError("expected untimed opening batch")
+            return commands[1:]
+        return commands
 
 
-def collect(old, new, worker, catalog):
+def collect(old, new, worker, catalog, deadline_ms=None):
     hosts = dict(separate=old, combined=new)
     panel = dict(client_cpu=os.getenv("BENCH_CLIENT_CPU"), hosts={k: digest(path) for k, path in hosts.items()}, models={})
+    panel["deadline_ms"] = deadline_ms
     original = json.loads(catalog.read_text())
     for plan in original["plans"]:
         config = deepcopy(original)
         config.update(plans=[plan], prewarm=[])
         plan["release"]["worker"].update(source=str(worker), sha256=digest(worker))
         files = {name: f["sha256"] for name, f in plan["release"].items()}
-        audit = {k: sample(path, config, True) for k, path in hosts.items()}
+        audit = {k: sample(path, config, True, deadline_ms) for k, path in hosts.items()}
         print(plan["model"], audit, flush=True)
-        runs = [sample(hosts[key], config) for key in ORDER]
+        runs = [sample(hosts[key], config, deadline_ms=deadline_ms) for key in ORDER]
         panel["models"][plan["model"]] = dict(files=files, audit=audit, runs=runs)
     return panel
 
@@ -115,6 +131,8 @@ def verify(panel):
             if len(rows) != 120:
                 raise ValueError("missing burst")
             for r in rows:
+                if panel.get("deadline_ms") is not None and not 0 < r["window_ms"] <= panel["deadline_ms"]:
+                    raise ValueError("missing deadline window")
                 if not all(isfinite(r[k]) and r[k] > 0 for k in ("client_us", "step_ms")):
                     raise ValueError("invalid measurement")
                 if len(r["tokens"]) != 4 or controls.setdefault(r["size"], r["tokens"]) != r["tokens"]:
@@ -134,8 +152,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--run", type=Path, nargs=4, metavar=("OLD", "NEW", "WORKER", "CATALOG"))
+    parser.add_argument("--deadline-ms", type=int, help="set an end-to-end deadline for every request")
     args = parser.parse_args()
+    if args.deadline_ms is not None and args.deadline_ms <= 0:
+        parser.error("deadline must be positive")
     if args.run:
-        panel = collect(*(p.resolve() for p in args.run))
+        panel = collect(*(p.resolve() for p in args.run), deadline_ms=args.deadline_ms)
         args.output.write_bytes(gzip.compress(json.dumps(panel).encode(), mtime=0))
-    verify(json.loads(gzip.decompress(args.output.read_bytes())))
+    panel = json.loads(gzip.decompress(args.output.read_bytes()))
+    if args.deadline_ms is not None and panel.get("deadline_ms") != args.deadline_ms:
+        raise ValueError("different deadline")
+    verify(panel)

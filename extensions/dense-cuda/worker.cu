@@ -128,6 +128,11 @@ static void offer_layouts(Checkpoint& cp,const Json& plugin,Json& target) {
     }
 }
 
+static void describe_generation(const Shape& shape, Json& target) {
+    target["state_spec"]=kv_layout(shape);
+    target["execution_plan"]=muxrt::llm::GenerationPlan::program(true);
+}
+
 static Json inspect(const fs::path& root,const Json& plugin) {
     Checkpoint cp(root,plugin);
     auto result=cp.describe(muxrt::CudaFixedPool::resident_mib);
@@ -144,10 +149,12 @@ static Json inspect(const fs::path& root,const Json& plugin) {
             target["worker_options"]["muxrt_smaller_profile"]="single-copy";
             alternative["profile"]="single-copy";
             alternative["requires"]={"sm_120"};
+            describe_generation(single.shape,alternative);
             offer_layouts(single,plugin,alternative);
             result["alternative_targets"].push_back(std::move(alternative));
         }
     }
+    describe_generation(cp.shape,result["target"]);
     offer_layouts(cp,plugin,result["target"]);
     return result;
 }

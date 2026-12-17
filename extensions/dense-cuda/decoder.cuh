@@ -20,6 +20,11 @@
 
 namespace dense {
 using namespace muxrt;
+inline Json kv_layout(const Shape& s) {
+    return llm::GenerationPlan::layout(s.layers, Shape::page,
+        size_t(s.kv_size()) * (s.bf16_kv() ? 4 : 8), s.bf16_kv() ? "bf16" : "f32",
+        "dense-paged-v1-" + std::to_string(s.kv) + "x" + std::to_string(s.dim));
+}
 struct LinearWeight {
     Matrix bf16;
     const signed char* codes = nullptr;
@@ -132,7 +137,8 @@ public:
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true,
             std::unique_ptr<muxrt::cuda::SwappableArena> arena=nullptr)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
-                      2 * scalar_limit + 1, cp.shape.mixed_chunk()}, arena.get()),
+                      2 * scalar_limit + 1, cp.shape.mixed_chunk()}, arena.get(),
+                      llm::GenerationPlan::bind(plan,kv_layout(cp.shape))),
           s(cp.shape), kv_arena(std::move(arena)), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
           token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
@@ -328,7 +334,8 @@ public:
     ResidentPool* resident_pool() override { return kv_arena.get(); }
 
     Json load_report() const override {
-        Json info = Json::object();
+        Json info = Generation::load_report();
+        if (info.is_null()) info = Json::object();
         info["cuda_device"] = muxrt::cuda::device_report<Json>(hardware);
         info["layers"] = s.layers;
         if (s.experts) info["routed"]={{"layers",s.routed.size()},{"experts",s.experts},

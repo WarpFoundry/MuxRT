@@ -1,7 +1,7 @@
 // ABI 1 autoregressive execution. A model supplies only the batched forward.
 // The runner owns per-request positions, sampling and page lifetimes.
 #pragma once
-#include <muxrt/model_worker.hpp>
+#include <muxrt/generation_plan.hpp>
 #include <muxrt/generation_timing.hpp>
 #include <muxrt/page_table.hpp>
 #include <muxrt/sampling.hpp>
@@ -79,6 +79,7 @@ struct DecodeWindow {
 class Generation : public Model, public StepBatch {
     static constexpr uint32_t max_decode_steps = 8;
     const Limits limits_;
+    const GenerationPlan schedule_;
     const bool measure_ = detail::GenerationTiming::enabled();
     SessionStorage* storage_;
     std::vector<std::unique_ptr<PagePool>> pools_;
@@ -123,7 +124,10 @@ class Generation : public Model, public StepBatch {
                 throw std::invalid_argument("generation exceeds context or has empty input");
             limit_ = limit.get<uint32_t>();
             stream_ = input.value("stream", false);
-            if (input.contains("decode_steps")) {
+            // Explicit request policy wins. Streaming always emits one token.
+            if (!input.contains("decode_steps")) {
+                automatic_ = owner.schedule_.budgeted && !stream_;
+            } else {
                 const auto& steps = input.at("decode_steps");
                 if (steps == "auto") {
                     automatic_ = !stream_;
@@ -275,8 +279,9 @@ class Generation : public Model, public StepBatch {
     };
 
 protected:
-    explicit Generation(Limits limits, SessionStorage* storage = nullptr)
-        : limits_(limits), storage_(storage) {
+    explicit Generation(Limits limits, SessionStorage* storage = nullptr,
+                        GenerationPlan schedule = {})
+        : limits_(limits), schedule_(std::move(schedule)), storage_(storage) {
         const auto count = storage ? storage->slots() : 1;
         if (count != 1 && count != limits.sessions)
             throw std::invalid_argument("storage requires one partition per session");
@@ -297,6 +302,7 @@ protected:
     }
 
 public:
+    Json load_report() const override { return schedule_.receipt; }
     std::unique_ptr<Session> open(std::string task, Json input) override {
         if (task != "generate") throw std::invalid_argument("unsupported generation task");
         if (active_ >= limits_.sessions) throw std::length_error("session capacity exhausted");

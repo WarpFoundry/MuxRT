@@ -3,7 +3,7 @@
 using namespace muxrt;
 
 struct Counter : llm::Generation {
-    explicit Counter(bool mixed=false) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u}) {}
+    explicit Counter(bool mixed=false, llm::GenerationPlan plan={}) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u}, nullptr, std::move(plan)) {}
     using Generation::free_pages;
     bool fail = false;
     bool handoff = false;
@@ -313,7 +313,48 @@ void check_decode_steps() {
     assert(engine.free_pages() == 8);
 }
 
+void check_plan() {
+    using Plan = llm::GenerationPlan;
+    auto layout = Plan::layout(1,2,16,"bf16","test");
+    Json plan = {{"execution_plan",Plan::program(true)}, {"state_spec",layout}};
+    Json input = {{"input_ids",{1}}, {"max_new_tokens",6}};
+    Counter engine(false,Plan::bind(plan,layout));
+    auto report = engine.load_report().at("execution_plan");
+    assert(report["ir"] == plan["execution_plan"] && report["state_spec"] == layout);
+    auto check = [&](Counter& model, Json request, unsigned expected) {
+        auto row = model.open("generate",request);
+        assert(row->step()["tokens"] == 1);
+        auto reply = row->step_with_budget(1000);
+        assert(reply["tokens"] == expected);
+        if (expected == 5) assert(reply["output"]["token_ids"] == Json({2,3,4,5,6,7}));
+    };
+    check(engine,input,5);
+    engine.handoff = true;
+    check(engine,input,1);
+    engine.handoff = false;
+    auto forced = input;
+    forced["decode_steps"] = 1;
+    check(engine,forced,1);
+    auto stream = input;
+    stream["stream"] = true;
+    check(engine,stream,1);
+    plan["execution_plan"] = Plan::program(false);
+    Counter single(false,Plan::bind(plan,layout));
+    check(single,input,1);
+    assert(Counter().load_report().is_null());
+    auto bad = plan;
+    bad["state_spec"]["groups"][0]["bytes_per_token"] = 8;
+    rejected([&]{ Plan::bind(bad,layout); });
+    bad = plan;
+    bad["execution_plan"]["states"]["kv"]["recovery"] = "truncate";
+    rejected([&]{ Plan::bind(bad,layout); });
+    bad = plan;
+    bad["execution_plan"]["tasks"]["generate"]["phases"]["decode"]["next"] = {"prefill"};
+    rejected([&]{ Plan::bind(bad,layout); });
+}
+
 int main() {
+    check_plan();
     check_generation_timing();
     check_auto_decode();
     check_turn_rollback();

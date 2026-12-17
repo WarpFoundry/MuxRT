@@ -138,7 +138,8 @@ impl<T: InteractiveMode> Policy for T {
     fn prewarm_gap(&self) -> std::time::Duration {
         // Let a serial client receive its result and submit the next turn
         // before committing the queue to a non-preemptible background load.
-        std::time::Duration::from_millis(4)
+        // A measured client round trip between consecutive turns exceeded 4 ms.
+        std::time::Duration::from_millis(8)
     }
     fn prefer_mapped_turn(&self) -> bool {
         T::PREFER_MAPPED

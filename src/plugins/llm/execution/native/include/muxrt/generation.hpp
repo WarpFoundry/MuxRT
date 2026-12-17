@@ -59,28 +59,16 @@ struct DecodeWindow {
     using Clock = std::chrono::steady_clock;
     std::optional<double> grant;
     std::optional<Clock::time_point> start;
-    double elapsed = 0, slowest = 0, fastest = 0;
-    unsigned observed = 0;
-    bool guarded = false;
+    double elapsed = 0, slowest = 0;
 
     explicit DecodeWindow(std::optional<double> ms) : grant(ms) {
         if (ms) start = Clock::now();
     }
     bool fits(Clock::time_point now) {
         const double used = std::chrono::duration<double, std::milli>(now - *start).count();
-        const double step = used - elapsed;
-        // Compare against the preceding range before admitting the new
-        // sample. If a slowdown exceeds that range, leave one extra step
-        // of headroom for this decision only. Never carry samples across
-        // turns, which may run a different batch or resume a layer.
-        const bool spike = observed >= 3 && step - slowest > slowest - fastest;
-        fastest = observed ? std::min(fastest, step) : step;
-        slowest = std::max(slowest, step);
-        ++observed;
+        slowest = std::max(slowest, used - elapsed);
         elapsed = used;
-        const bool fits_one = used + slowest < *grant;
-        guarded = fits_one && spike && used + 2 * slowest >= *grant;
-        return fits_one && !guarded;
+        return used + slowest < *grant;
     }
 };
 
@@ -342,7 +330,7 @@ private:
         for (uint32_t previous = 0; ; ++previous) {
             auto replies = run_once(states, window, previous, timing ? &*timing : nullptr);
             if (!replies.empty()) {
-                if (timing) timing->publish(replies, budget, window.guarded);
+                if (timing) timing->publish(replies, budget);
                 return replies;
             }
         }

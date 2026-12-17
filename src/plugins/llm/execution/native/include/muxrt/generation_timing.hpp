@@ -33,7 +33,7 @@ public:
     void sample(int64_t begin) { steps_.back().sample += ns() - begin; }
     void finish_step() { steps_.back().end = ns(); }
 
-    void publish(BatchRows& replies, std::optional<double> grant, bool guarded) const {
+    void publish(BatchRows& replies, std::optional<double> grant) const {
         if (steps_.empty()) return; // Page reservation without a forward.
         const auto total = ns();
         Json steps = Json::array();
@@ -43,7 +43,6 @@ public:
         auto& timing = std::get<Json>(replies.front())["telemetry"]["generation_timing"];
         timing = {{"run_ns",total}, {"width",replies.size()}, {"steps",std::move(steps)}};
         if (grant) timing["grant_ms"] = *grant;
-        if (guarded) timing["guarded"] = true;
     }
 };
 } // namespace muxrt::llm::detail

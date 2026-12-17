@@ -27,11 +27,21 @@
 原生包可以选用 [TensorModel](../src/platform/native/include/muxrt/tensor_planner.hpp)。它为同一个 `PlanModel` 游标增加阶段预检，共用已有的执行计划 v1、状态提交、缓存回收和取消路径。普通 `PlanModel<T>` 保留原先的直接调用方式。
 
 1. 用 [TensorSpec](../src/platform/native/include/muxrt/tensor.hpp) 描述数据类型、物理内存域、形状和以元素为单位的步长。省略步长时采用连续行主序。支持 U8、I32、F16、BF16 和 F32。空维度列表表示标量。零长度维、可能重叠的步长、越界的元素数和字节数会被拒绝。存储按实际跨度计算，包含填充。
-2. 用 `TensorRegistry::add` 为算子名和已绑定的 provider 登记形状推导函数及有序实现列表。无槽位的算子使用空 provider。推导函数读取请求、当前位置、上游描述和已提交状态的描述。实现的 `supports` 可以捕获设备插件探测的硬件能力。按注册顺序使用首个兼容实现。推导和匹配必须无副作用。
+2. 用 `TensorRegistry::add` 为算子名和已绑定的 provider 登记形状推导函数及有序实现列表。无槽位的算子使用空 provider。推导函数读取请求、当前位置、上游描述和已提交状态的描述。实现的 `supports` 可以捕获设备插件探测的硬件能力。默认按注册顺序使用首个兼容实现。推导和匹配必须无副作用。
 3. 每次进入阶段时，规划器先遍历全部节点。检查输出内存域、复用结果的描述和可用实现，依据最后一次读取位置、待提交写入和本游标持有的已提交状态估算必须同时在用的字节数。若最低需求已超出会话预留，整个阶段在首个算子启动前失败。快照、外部引用、碎片和算子内部工作区仍可能导致执行期分配失败。
 4. 预检通过后，执行器为每个未命中缓存的输出申请缓冲区，调用实现的 `launch`。实现按输出描述写入指定地址，执行器管理句柄生命周期。算子仍需保证类型、实际写入范围、流同步及数学语义正确。
 
-[样例计划](../tests/fixtures/execution_plan/tensors.json)与[算子实现](../tests/fixtures/execution_plan/tensors.cpp)展示同一任务切换列宽时的分派过程。运行 `native_execution_plan` 会覆盖直接游标、SDK 和共享调度入口。当前按阶段重新推导，尚未引入硬件测速、跨请求规划缓存或数据内容决定输出长度的算子。
+[样例计划](../tests/fixtures/execution_plan/tensors.json)与[算子实现](../tests/fixtures/execution_plan/tensors.cpp)展示同一任务切换列宽时的分派过程。运行 `native_execution_plan` 会覆盖直接游标、SDK 和共享调度入口。当前按阶段重新推导。计时选择可跨请求复用，尚未缓存整段计划，也不支持由数据内容决定输出长度的算子。
+
+### 可选的实测算子选择
+
+给 `TensorRegistry::add` 的最后一个参数传入 [TensorTuning](../src/platform/native/include/muxrt/tensor_tuning.hpp)。只有通过数值等价验证且已满足当前资源限制的实现才能登记为候选。调优无法自行判断实现是否等价。每个调用只执行一次。形状推导、内存预算与实现兼容性检查仍在每次派发时进行。
+
+[CUDA 计时适配器](../src/plugins/devices/cuda/native/include/muxrt/tensor_timing.hpp) 通过 `tensor_timing_cache(stream, root, artifact_revision)` 创建。传入实际执行流和可区分权重、实现、编译参数的制品版本。空目录路径禁用持久化。计时记录同时绑定设备特征、驱动、运行时、算子名、provider、候选顺序、输入、状态和输出的类型、内存域、形状及步长。无效文件按未命中处理。缓存只包含耗时提示，不保存设备指针。
+
+每个候选预热一次，之后交替正序和倒序各轮采样，共取七次有效时间的中位数。默认实现的中位耗时下降超过 5% 才切换。此阈值是初始抗噪策略。CUDA 事件尚未完成时继续使用默认实现，后续调用再检查。工作进程内默认最多保留 128 个键，超出时淘汰最近最少使用项。
+
+在进入正式服务或 CUDA Graph 捕获前对代表性输入预热，再调用 `freeze()`。冻结前可能读写计时文件，冻结后不再测量、读写文件或加入新键。尚未测完的形状和新形状使用默认实现。可用 `stats()` 和 `for_each_result()` 检查采样、命中、恢复、淘汰次数和候选中位耗时。见 [BF16 回放](../replays/evidence/tensor-dispatch/README.md)。
 
 ## 同一游标内的跨步复用
 

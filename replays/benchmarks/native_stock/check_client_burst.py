@@ -128,6 +128,28 @@ def intervals(stock, native):
     return [(sorted(s)[100], sorted(s)[3899]) for s in zip(*samples)]
 
 
+def verify_generation_plan(run, config):
+    """Require the measured service to use the paged BF16 plan for this checkpoint."""
+    heads = config["num_key_value_heads"]
+    dim = config.get("head_dim", config["hidden_size"] // config["num_attention_heads"])
+    group = dict(kind="paged_kv", layers=config["num_hidden_layers"], page_tokens=16,
+                 bytes_per_token=4*heads*dim, bytes_per_seq=0, dtype="bf16",
+                 format=f"dense-paged-v1-{heads}x{dim}")
+    if run.get("state_spec") != dict(groups=[group]):
+        raise ValueError("incorrect BF16 generation state layout")
+
+    def phase(op, edges):
+        node = dict(id="turn", op=op, inputs=[], reads=["kv"], write="kv")
+        return dict(nodes=[node], next=edges, terminal=True)
+
+    phases = dict(prefill=phase("paged.prefill.balanced", ["prefill", "decode"]),
+                  decode=phase("paged.decode.budgeted", ["decode"]))
+    expected = dict(version=1, states=dict(kv=dict(group=0, recovery="replay")),
+                    tasks=dict(generate=dict(entry="prefill", phases=phases)))
+    if run.get("execution_plan") != expected:
+        raise ValueError("missing or different budgeted generation plan")
+
+
 def verify(run, expected, engine, mode, kv_bytes=576*1024*1024, *, max_tokens=64):
     if run["engine"] != engine or any(run[k] != v for k, v in expected.items()):
         raise ValueError("engine, checkpoint, hardware or workload mismatch")
@@ -259,7 +281,9 @@ def correct_answers(tokenizer, output, lookups, sequence_profile):
 
 def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
             isolate_first=False, engine_target=False, sglang=False, completion_slack_pct=None, check_order=False,
-            single_profile=False, observations=None):
+            single_profile=False, observations=None, require_generation_plan=False):
+    if require_generation_plan and mode != "bf16":
+        raise ValueError("generation plan audit requires BF16")
     if single_profile and completion_slack_pct is None:
         raise ValueError("--single-profile requires --completion-slack-pct")
     if check_order and not isolate_first:
@@ -316,6 +340,8 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if isolate_first and not isinstance(single, list):
                 raise ValueError("missing isolated bursts")
             verify(run, expected, engine, mode, kv_bytes)
+            if require_generation_plan and engine == "muxrt":
+                verify_generation_plan(run, config)
             memory = run.get("gpu_memory")
             passed &= check_budget(run, budget)
             if engine_target:
@@ -420,10 +446,13 @@ if __name__ == "__main__":
                         help="require a calibration without an alternate storage profile")
     parser.add_argument("--check-order", action="store_true",
                         help="verify recorded burst order on one monotonic host clock")
+    parser.add_argument("--require-generation-plan", action="store_true",
+                        help="verify the budgeted decode graph and checkpoint-specific BF16 KV layout")
     parser.add_argument("--engine-target", action="store_true",
                         help="require +10%% isolated input, +15%% decode and no higher sampled peak in each order")
     args = parser.parse_args()
     passed = compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only,
                      args.width, args.sequence_profile, args.budget_mib, args.isolate_first,
-                     args.engine_target, args.sglang, args.completion_slack_pct, args.check_order, args.single_profile)
+                     args.engine_target, args.sglang, args.completion_slack_pct, args.check_order, args.single_profile,
+                     require_generation_plan=args.require_generation_plan)
     raise SystemExit(0 if passed else 1)

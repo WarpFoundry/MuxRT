@@ -229,6 +229,30 @@ class ClientBurstTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wall times"):
             measure(self.panel, [self.trial])
 
+    def test_generation_plan_requires_graph_and_checkpoint_layout(self):
+        from check_client_burst import verify_generation_plan
+        config = dict(num_hidden_layers=2, num_key_value_heads=3, hidden_size=512,
+                      num_attention_heads=8, head_dim=128)
+        group = dict(kind="paged_kv", layers=2, page_tokens=16, dtype="bf16",
+                     format="dense-paged-v1-3x128", bytes_per_token=1536, bytes_per_seq=0)
+        node = dict(id="turn", inputs=[], reads=["kv"], write="kv")
+        phases = dict(prefill=dict(nodes=[dict(node, op="paged.prefill.balanced")],
+                                   next=["prefill", "decode"], terminal=True),
+                      decode=dict(nodes=[dict(node, op="paged.decode.budgeted")],
+                                  next=["decode"], terminal=True))
+        plan = dict(version=1, states=dict(kv=dict(group=0, recovery="replay")),
+                    tasks=dict(generate=dict(entry="prefill", phases=phases)))
+        native = dict(execution_plan=plan, state_spec=dict(groups=[group]))
+        verify_generation_plan(native, config)
+        # A different head geometry may have the same byte count.
+        with self.assertRaises(ValueError):
+            verify_generation_plan(native, dict(config, num_key_value_heads=6, head_dim=64))
+        with self.assertRaises(ValueError):
+            verify_generation_plan(dict(state_spec=native["state_spec"]), config)
+        phases["decode"]["nodes"][0]["op"] = "paged.decode.single"
+        with self.assertRaises(ValueError):
+            verify_generation_plan(native, config)
+
     def test_reject_mismatched_plan(self):
         run = dict(engine="muxrt", schedule="one", sessions=4, context=1024, bf16_reduction="full")
         verify(run, dict(schedule="one"), "muxrt", "bf16")

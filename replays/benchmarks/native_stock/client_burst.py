@@ -80,6 +80,8 @@ def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None, calib
         path = tmp / "live.json" if calibrated_bundle is not None else target / "live.json"
         path.write_text(json.dumps(catalog))
         report.update(reduction_receipt(target, plan))
+        if "execution_plan" in plan:
+            report.update(execution_plan=plan["execution_plan"], state_spec=plan["state_spec"])
         report.update(worker=sha256((target / "package/worker").read_bytes()).hexdigest(),
                       version=subprocess.check_output([binary, "--version"], text=True).strip(),
                       layout=plan["options"].get("muxrt_resident_layout"),

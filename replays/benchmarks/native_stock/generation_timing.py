@@ -64,7 +64,13 @@ def intervals(sample, slice_ms):
         run = timing["run_ns"]
         if type(run) is not int or not isfinite(ms) or not previous <= run <= round(ms * 1e6):
             raise ValueError("worker interval outside host turn")
+        guarded = timing.get("guarded", False)
+        if type(guarded) is not bool or (guarded and (
+                not key.startswith("0-") or phase != "decode" or sample.get("cap") != "auto"
+                or sample.get("variant") == "previous" or not 4 <= len(steps) < 8)):
+            raise ValueError("invalid early return")
         yield dict(turn=turn, background=key.startswith("0-"), phase=phase, attempts=len(steps),
+                   guarded=guarded,
                    grant=grant, host=ms, run=run / 1e6, forward=totals[0] / 1e6,
                    forwards_ms=[step["forward_ns"] / 1e6 for step in steps],
                    ends_ms=[step["end_ns"] / 1e6 for step in steps],
@@ -72,11 +78,33 @@ def intervals(sample, slice_ms):
                    other=(run - sum(totals)) / 1e6, outside=ms - run / 1e6)
 
 
+def projected_stop(turn):
+    """First earlier return from recorded prefixes, excluding the actual final step.
+
+    The trace samples each end just before the decision. This simulation
+    cannot recover the small intervening delay or later scheduling effects.
+    """
+    costs = []
+    previous = 0
+    for end in turn["ends_ms"][:-1]:
+        cost = end - previous
+        if (len(costs) >= 3 and cost - max(costs) > max(costs) - min(costs)
+                and end + cost < turn["grant"] <= end + 2 * cost):
+            return len(costs) + 1
+        previous = end
+        costs.append(cost)
+    return None
+
+
 def report(data, control):
     if not data["trace"] or not data.get("slice_ms"):
         raise ValueError("expected timed trace")
     tokens = verify(data)
     if control:
+        if data.get("previous_worker") != control.get("previous_worker"):
+            raise ValueError("different comparison modes or previous workers")
+        if "previous_worker" in data and (data["worker"], data["host"]) != (control["worker"], control["host"]):
+            raise ValueError("changed candidate or host in paired worker comparison")
         for field in ("duration", "slice_ms", "models"):
             if data[field] != control[field]:
                 raise ValueError("different replay")
@@ -89,18 +117,24 @@ def report(data, control):
             raise ValueError("different budget or outputs")
     groups = defaultdict(list)
     print("background cap turns attempts host_p95/p99_ms median_forward/commit/sample/other/outside_us "
-          "host_over_slice worker_over_slice worker_over_grant")
+          "host_over_slice worker_over_slice worker_over_grant guarded")
     for sample in data["runs"]:
         turns = list(intervals(sample, data["slice_ms"]))
         steady = [r for r in turns if r["background"] and r["phase"].startswith("decode")]
-        groups[data["models"][sample["direction"]], sample["cap"]].extend(steady)
+        variant = sample.get("variant", sample["cap"])
+        groups[data["models"][sample["direction"]], variant].extend(steady)
         over = [r for r in steady if r["host"] > data["slice_ms"]]
-        print(data["models"][sample["direction"]], sample["cap"], len(steady),
+        print(data["models"][sample["direction"]], variant, len(steady),
               sum(r["attempts"] for r in steady), tails([r["host"] for r in steady]),
               "/".join(f"{median(r[k] for r in steady)*1000:.3f}"
                        for k in ("forward", "commit", "sample", "other", "outside")),
               len(over), sum(r["run"] > data["slice_ms"] for r in over),
-              sum(r["run"] > r["grant"] for r in steady))
+              sum(r["run"] > r["grant"] for r in steady), sum(r["guarded"] for r in steady))
+        if variant in ("auto", "previous"):
+            affected = [(r, n) for r in steady if (n := projected_stop(r)) is not None]
+            print("projected earlier turns", len(affected),
+                  "deferred attempts", sum(r["attempts"] - n for r, n in affected),
+                  "originally over grant", sum(r["run"] > r["grant"] for r, _ in affected))
         for r in over:
             print("overrun", r)
     print("pooled background cap turns attempts mean_forward/commit/sample/other/outside_us "

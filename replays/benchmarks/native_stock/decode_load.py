@@ -114,7 +114,7 @@ def crossover(slice_ms):
     return (1, candidate, candidate, 1)
 
 
-def collect(host, worker, catalog, directory, duration, trace, slice_ms):
+def collect(host, worker, catalog, directory, duration, trace, slice_ms, previous=None):
     config = json.loads(catalog.read_text())
     if slice_ms:
         config["step_slice_ms"] = slice_ms
@@ -133,10 +133,23 @@ def collect(host, worker, catalog, directory, duration, trace, slice_ms):
                   runs=[])
     if slice_ms:
         result["slice_ms"] = slice_ms
+    if previous:
+        result["previous_worker"] = digest(previous)
+        if not slice_ms or result["previous_worker"] == result["worker"]:
+            raise ValueError("need a distinct control worker and automatic slice")
     for direction, interval in enumerate((240, 560)):
         order = models if not direction else models[::-1]
-        for cap in crossover(slice_ms):
+        for index, cap in enumerate(crossover(slice_ms)):
             sample = dict(direction=direction, interval=interval, cap=cap)
+            if previous:
+                cap = "auto"
+                control = index in (0, 3)
+                source = previous if control else worker
+                sha = result["previous_worker"] if control else result["worker"]
+                for plan in config["plans"]:
+                    plan["release"]["worker"].update(source=str(source), sha256=sha)
+                path.write_text(json.dumps(config))
+                sample.update(cap=cap, worker=sha, variant="previous" if control else "candidate")
             with subprocess.Popen([host, "run", path], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, start_new_session=True) as proc:
                 timer = Timer(120, proc.kill)
@@ -154,7 +167,7 @@ def collect(host, worker, catalog, directory, duration, trace, slice_ms):
                     if proc.poll() is None:
                         proc.kill()
             result["runs"].append(sample)
-            print(direction, cap, sample["gpu_memory"], flush=True)
+            print(direction, sample.get("variant", cap), sample["gpu_memory"], flush=True)
     return result
 
 
@@ -182,7 +195,13 @@ def verify(data):
             or len(data["releases"]) != 2
             or any(r["worker"] != data["worker"] for r in data["releases"])):
         raise ValueError("expected two models on one worker and at least 100 arrivals")
-    if [(s["direction"], s["cap"]) for s in data["runs"]] != [
+    if "previous_worker" in data:
+        if (not data.get("slice_ms") or data["worker"] == data["previous_worker"]
+                or [(s["direction"], s["cap"], s["variant"], s["worker"]) for s in data["runs"]] != [
+                    (d, "auto", variant, data["previous_worker" if variant == "previous" else "worker"])
+                    for d in (0, 1) for variant in ("previous", "candidate", "candidate", "previous")]):
+            raise ValueError("invalid worker comparison")
+    elif [(s["direction"], s["cap"]) for s in data["runs"]] != [
             (d, c) for d in (0, 1) for c in crossover(data.get("slice_ms"))]:
         raise ValueError("missing crossover runs")
     reference = {}
@@ -253,7 +272,7 @@ def verify(data):
                 or not mem["active_samples"] or not 0 < mem["peak_bytes"] <= mem["budget_mib"] * 2**20):
             raise ValueError("missing memory samples or budget exceeded")
         drain = max(0, max(r["us"][-1] for r in rows.values()) / 1000 - duration)
-        print(models[0], cap, tails(dispatch), tails(first), tails(gaps), late, done,
+        print(models[0], sample.get("variant", cap), tails(dispatch), tails(first), tails(gaps), late, done,
               done * 65, round(drain, 2), mem["peak_bytes"] / 2**20, round(max(jitter), 3), multi if trace else "-")
 
         waits = sum(len(row.get("waits", [])) for row in rows.values())
@@ -269,6 +288,8 @@ def verify(data):
 def compare(service, traced):
     if service["trace"] or not traced["trace"]:
         raise ValueError("expected timing then traced runs")
+    if service.get("previous_worker") != traced.get("previous_worker"):
+        raise ValueError("different control workers")
     if service.get("slice_ms") != traced.get("slice_ms"):
         raise ValueError("different step budgets")
     for field in ("host", "worker", "releases", "models", "duration"):
@@ -288,6 +309,7 @@ if __name__ == "__main__":
     parser.add_argument("--trace", action="store_true", help="capture full KV commits")
     parser.add_argument("--compare-trace", type=Path, help="also verify the matching traced archive")
     parser.add_argument("--auto-slice-ms", type=int, help="compare auto against single steps under this grant")
+    parser.add_argument("--previous-worker", type=Path, help="compare two workers in automatic mode")
     args = parser.parse_args()
     if args.auto_slice_ms is not None and args.auto_slice_ms <= 0:
         parser.error("slice must be positive")
@@ -295,11 +317,14 @@ if __name__ == "__main__":
         if args.duration < 8000:
             parser.error("duration must be at least 8000 ms")
         with TemporaryDirectory() as tmp:
-            data = collect(*(p.resolve() for p in args.run), Path(tmp), args.duration, args.trace, args.auto_slice_ms)
+            data = collect(*(p.resolve() for p in args.run), Path(tmp), args.duration, args.trace,
+                           args.auto_slice_ms, args.previous_worker.resolve() if args.previous_worker else None)
             args.output.write_bytes(gzip.compress(json.dumps(data).encode(), mtime=0))
     panel = json.loads(gzip.decompress(args.output.read_bytes()))
     if args.auto_slice_ms is not None and panel.get("slice_ms") != args.auto_slice_ms:
         parser.error("archive does not match requested slice")
+    if args.previous_worker and panel.get("previous_worker") != digest(args.previous_worker):
+        parser.error("archive does not match requested control worker")
     if args.compare_trace:
         compare(panel, json.loads(gzip.decompress(args.compare_trace.read_bytes())))
     else:

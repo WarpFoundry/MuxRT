@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from decode_load import run
 
-from generation_timing import intervals
+from generation_timing import intervals, projected_stop
 
 
 def example():
@@ -47,6 +47,21 @@ class TimingTest(unittest.TestCase):
                     replay([dict(id="1-0-0", error="failed")])
                 with self.assertRaises(ValueError):
                     replay([frames[0], frames[1], frames[1]])
+
+    def test_projected_stop_uses_only_known_costs(self):
+        prefix = [4, 9, 13, 20]
+        for final in (21, 40):
+            self.assertEqual(projected_stop(dict(ends_ms=prefix + [final], grant=34)), 4)
+            self.assertIsNone(projected_stop(dict(ends_ms=prefix + [final], grant=35)))
+        self.assertIsNone(projected_stop(dict(ends_ms=prefix, grant=34)))
+        self.assertIsNone(projected_stop(dict(ends_ms=[4, 9, 13, 19, 30], grant=30)))
+
+    def test_reject_spurious_early_return(self):
+        sample = example()
+        sample["cap"] = "auto"
+        sample["rows"]["0-0-0"]["timings"]["5"]["guarded"] = True
+        with self.assertRaisesRegex(ValueError, "early return"):
+            list(intervals(sample, 24))
 
     def test_partial_batch(self):
         turn, = intervals(example(), 24)

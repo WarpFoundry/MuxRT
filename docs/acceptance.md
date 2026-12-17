@@ -2,6 +2,8 @@
 
 ## 原生执行器分段计时
 
+[自动解码耗时上升时的提前让出实验](../replays/evidence/agent-mix/shared-placement/decode-guard/README.md)可在历史回放中提前结束超时轮次，但独立真机测试未观察到超时率改善，Qwen3 后台在固定窗口内的完成量下降 4.55%。候选规则已在 `5ba86bc1` 撤回。
+
 执行器 `6bf53e34` 在启用 `MUXRT_MEASURE_WORKER_STEPS=1` 时按批次报告前向、KV 提交和采样墙钟时间。[6677 MiB 双实例回放](../replays/evidence/agent-mix/shared-placement/generation-timing/README.md)通过逐 token 核验，8537 个后台解码轮次中有一次耗时 24.386 ms，第六次前向超过剩余预算。该结果只用于定位，自动解码仍为可选策略。
 
 ## 显存受限下的取消和恢复

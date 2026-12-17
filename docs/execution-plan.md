@@ -95,7 +95,28 @@ auto model = std::make_unique<Engine>(plan, bind, finish, allow_reuse, memory);
 - `exact` 只允许快照原位置。
 - `truncate` 要求完整分页历史和编译器的前缀稳定性保证。缩短时必须提供只读切片函数。任何一个组不允许缩短时，不调用切片函数。
 
-当前恢复接口仅供原生进程内显式使用。宿主不自动匹配请求或跨实例迁移快照。计划也不证明张量形状、精度或算子等价性。v1 基础游标按单会话执行，跨请求合批仍需单独实现。
+当前恢复接口仅供原生进程内显式使用。宿主不自动匹配请求或跨实例迁移快照。计划也不证明张量形状、精度或算子等价性。跨请求批处理使用下述 StepBatch 路径。
+
+## 动态合批
+
+原生包选用 [BatchedTensorModel](../src/platform/native/include/muxrt/tensor_batch.hpp) 后，在目标中设置 `step_batch` 各任务的最大宽度。需要合并首次执行的任务还要列入 `open_batch`。继续执行的游标把下一阶段名放在 `batch_key`，调度器据此形成下一轮候选。各会话仍单独持有显存预留、已提交状态和派生缓存。
+
+1. 先在 `TensorRegistry` 注册单行实现，再调用 `add_batch(op, provider, TensorBatch{limit, group, launch})`。批量回调与单行路径须通过数值等价验证。
+2. 调度器决定可一起派发的请求。模型内按已加载的阶段分开处理。执行器对每条请求独立预检，逐节点跳过可复用结果。未登记批量实现的节点继续走单行路径。
+3. `group(frame, output)` 为当前行返回兼容键。不同形状只有在实现能处理变长数据时才可以共用键。返回空值可以选择单行执行。单独剩下的一行也会走单行路径。
+4. `launch(rows)` 最多接收 `limit` 行，各行都有自己的输入、状态、输出描述和目标地址。回调可异步向同一有序设备流提交计算。不可保留主机行引用。提供方负责流间依赖、共享工作区、完成同步和异步错误报告。合批回调显式抛错时，仅该次调用的参与行失败。设备级异常可能影响整个进程。
+5. 每行在阶段决策成功后独立提交。预算按整批共享，自派发开始计时，后续节点收到剩余毫秒数。终止、取消或失败不会占用下一轮的行位置。
+
+[变长向量样例](../tests/fixtures/execution_plan/batch.cpp)展示一个 CUDA 内核如何更新不同长度的循环状态。运行以下命令对照逐条执行，并验证初始合批、持续合批、退出、加入、取消、分组和失败隔离。
+
+```sh
+python3 -m tests --profile release native_tensor_batch
+MUXRT_TEST_PLAN_CUDA=1 python3 -m tests.plugins.native_tensor_batch
+```
+
+## 完整模型接入
+
+[DDPM 参考扩展](../extensions/ddpm-cuda/worker.cu)保留包内的 UNet、采样公式和 RGB 编码。检查器导出迭代计划及状态布局，通用执行器负责每步派发、状态双缓冲和提交。该扩展按请求逐步执行，尚未登记多图合批实现。[检查点对照](../replays/evidence/denoise-plan/README.md)包含新旧制品的构建命令。
 
 ## 复现
 

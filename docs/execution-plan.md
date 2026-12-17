@@ -118,6 +118,10 @@ MUXRT_TEST_PLAN_CUDA=1 python3 -m tests.plugins.native_tensor_batch
 
 [DDPM 参考扩展](../extensions/ddpm-cuda/worker.cu)保留包内的 UNet、采样公式和 RGB 编码。检查器导出迭代计划及状态布局，通用执行器负责每步派发、状态双缓冲和提交。该扩展按请求逐步执行，尚未登记多图合批实现。[检查点对照](../replays/evidence/denoise-plan/README.md)包含新旧制品的构建命令。
 
+[分页生成绑定](../src/plugins/llm/execution/native/include/muxrt/generation_plan.hpp)在装载时匹配两种固定计划。检查器从真实 KV 形状导出每层每 token 的 K、V 总字节数、页长、层数、数据类型和布局标识。页池已计入常驻预算。工作进程验证整个图和布局后回执，额外节点、替换边、截断恢复和不匹配的布局均拒绝。旧制品缺少执行计划时保留原有行为。
+
+生成插件用已提交的页表长度判断是否还在 prefill。预留页面、层间暂停和恢复均在阶段内部完成。跨会话仅声明 replay 恢复。两个计划共用均分提示窗口的 prefill。新检查器选择 `paged.decode.budgeted`，允许在一次有预算的调度内连续生成最多 8 个 token，随时响应让出请求。`paged.decode.single` 默认逐 token 返回。请求的 `decode_steps` 可以覆盖默认值。流式输出和混合批保持单步。模型包仍提供批量前向实现，当前绑定没有把前向内部的各层拆成通用张量节点。
+
 ## 复现
 
 从仓库根目录运行，需 C++17 和 nlohmann/json。最后一项另需 NVIDIA GPU 和支持本机架构的 nvcc。

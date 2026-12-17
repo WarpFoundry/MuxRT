@@ -9,6 +9,38 @@ import subprocess
 import tempfile
 
 
+def budget_probe(worker, plan, job, expected):
+    # A generous slice isolates host crossings from competing-model handoffs.
+    counts = {}
+    with subprocess.Popen([worker], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+        def call(**command):
+            print(json.dumps(command), file=proc.stdin, flush=True)
+            reply = json.loads(proc.stdout.readline())
+            assert "ok" in reply, reply
+            return reply["ok"]
+
+        domain = plan["compute"][0]
+        call(op="prepare_fixed_pool", domain=domain, peak_mib=plan["resident_mib"][domain],
+             outside_pool_mib=plan["fixed_memory"]["outside_pool_mib"])
+        call(op="load", plan=dict(plan, options=dict(plan["options"], entry=str(worker))))
+        for policy in (1, "auto", None):
+            request = dict(job, input=job["input"].copy())
+            if policy is not None:
+                request["input"]["decode_steps"] = policy
+            result = call(op="open_tick", request=request, budget_ms=1000)
+            assert result["phase"] == "prefill" and result["tokens"] == 1
+            turns = []
+            while "output" not in result:
+                result = call(op="tick", id=job["id"], budget_ms=1000)
+                assert result["phase"] == "decode" and 1 <= result["tokens"] <= 8, result
+                turns.append(result["tokens"])
+                assert len(turns) < len(expected)
+            assert result["output"]["token_ids"] == expected and sum(turns) == len(expected)-1
+            counts[str(policy or "default")] = turns
+    assert counts["default"] == counts["auto" if "execution_plan" in plan else "1"]
+    return counts
+
+
 def run(host, checkpoint, package, work, jobs, planned, paged):
     folder = work / "package"
     folder.mkdir(parents=True)
@@ -56,6 +88,8 @@ def run(host, checkpoint, package, work, jobs, planned, paged):
             steps = [s for s in row["trace"] if s["phase"] == phase]
             assert sum(s["work"]["count"] for s in steps) == count, steps
         outputs.append(ids)
+    turns = budget_probe(folder / "worker", catalog["plans"][0], jobs[1], outputs[1])
+    print(json.dumps(dict(planned=planned, decode_tokens_per_turn=turns)))
     return outputs
 
 

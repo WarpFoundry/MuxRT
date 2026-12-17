@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 分页生成计划与 BF16 完整生成
+
+在 RTX 5060 Ti 上从独立源码树构建 `db7b5a75` 与 `e3c0c92c` 的 dense-cuda 工作进程，使用相同的 CUDA 13、sm_120、cuBLAS、未剪枝 BF16 权重与 BF16 KV，不启用投机解码。[对照脚本](../replays/benchmarks/native_stock/generation_plan.py)接收 release 宿主、检查点和新旧两个插件目录（旧版在前），同目录下需有 `examples/stream_input`。SmolLM2-135M-Instruct 使用 plain 配置并追加 `--paged-activations`，开启 BF16 分页激活及 logits。Qwen3-0.6B 使用 qk-norm 的完整窗口实现，保留该实现的内部精度。
+
+每个模型分别对 1、19、129、257、513 token 输入生成 41 个 token，服务和 SDK、新旧版本的 token ID 与最终缓存长度均一致。两个模型输出列表的 SHA-256 分别为 `9234240e4c87a1ff58dca004ead874d224783fb7bead3b89c3342092b50128d6` 和 `2811c7f8a9f8d18e0b351705f8d9c438a614b3cb7f06e98c12065c843db27c60`。
+
+单请求直接调用工作进程，每次给 1000 ms 预算。19 token 提示预填充后还需解码 11 个 token。两个模型的默认调度都从 11 次调用降到 2 次（8 + 3）。显式设置单步时两版均为 11 次，显式开启自动解码时两版均为 2 次。结果仅说明计划能选择已有调度策略，未测得同策略下的吞吐增益。尚需与外部引擎同条件比较性能与任务准确率。
+
 ## 迭代模型与动态张量合批
 
 `1a01f242` 的[合批用例](../tests/plugins/native_tensor_batch.py)在 CPU 与 RTX 5060 Ti 上分别通过。实测 12 个变长请求共 78 个更新步，逐条派发启动 78 次更新，动态合批启动 27 次，出现宽度 1 至 4。输出与逐条执行及独立算术参考一致。计数只包含更新算子。未据此推算吞吐。CPU 同时通过 ASan 和 UBSan 回放。

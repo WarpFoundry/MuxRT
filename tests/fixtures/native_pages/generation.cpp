@@ -97,6 +97,30 @@ void check_generation_timing() {
     assert(run(1000,3)["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
 }
 
+void check_decode_headroom() {
+    using namespace std::chrono;
+    auto check = [](int budget, std::initializer_list<int> costs, bool fits, bool guarded) {
+        llm::DecodeWindow window(budget);
+        auto now = *window.start;
+        size_t index = 0;
+        for (int cost : costs) {
+            now += milliseconds(cost);
+            const bool last = ++index == costs.size();
+            assert(window.fits(now) == (!last || fits));
+            assert(window.guarded == (last && guarded));
+        }
+    };
+    // A 7 ms step exceeds the previous maximum by more than the
+    // 1 ms range. One step still fits, but two exactly exhaust the grant.
+    check(34, {4,5,4,7}, false, true);
+    check(35, {4,5,4,7}, true, false);
+    check(30, {4,5,4,6}, true, false); // equality with the prior range
+    check(29, {4,5,7}, true, false);   // insufficient history
+    check(27, {4,5,4,7}, false, false); // ordinary one-step limit
+    check(35, {4,5,4,7,5}, true, false); // headroom expires after one decision
+    check(23, {4,4,4,4,4}, false, false);
+}
+
 void check_auto_decode() {
     using namespace std::chrono;
     llm::DecodeWindow window(15.0);
@@ -244,6 +268,7 @@ void check_decode_steps() {
 
 int main() {
     check_generation_timing();
+    check_decode_headroom();
     check_auto_decode();
     check_decode_steps();
     Counter model, other;

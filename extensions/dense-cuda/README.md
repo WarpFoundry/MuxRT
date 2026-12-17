@@ -1222,7 +1222,12 @@ opt in to adaptive decode. The same eligibility and handoff checks apply.
 
 After each completed forward the runner measures elapsed time including
 sampling and KV commits. It starts another forward only if remaining time
-exceeds the slowest step measured in this turn, up to eight steps. The
+exceeds the slowest step measured in this turn, up to eight steps.
+After at least three earlier observations, a new maximum that exceeds
+the old maximum by more than the previous range triggers a conservative
+estimate. For that decision, the runner requires time for two steps at
+the new maximum. A resulting early return sets `guarded` in the optional
+generation timing record. The history resets at each dispatch. The
 whole batch shares one start time. A zero grant still allows one progress
 attempt. This is a soft budget. Device variability, the first forward and
 reply delivery can extend past it. The next phase is `decode_auto`. A

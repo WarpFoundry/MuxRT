@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "states": {"carry": {"group": 0, "recovery": "exact"}},
+  "tasks": {
+    "sum": {"entry": "scan", "phases": {
+      "scan": {
+        "nodes": [
+          {"id": "item", "op": "read"},
+          {"id": "total", "op": "add", "slot": "combine", "inputs": ["item"], "reads": ["carry"], "write": "carry"}
+        ],
+        "next": ["scan"], "terminal": true
+      }
+    }},
+    "iterate": {"entry": "init", "phases": {
+      "init": {
+        "nodes": [{"id": "seed", "op": "read", "write": "carry"}],
+        "next": ["refine"], "terminal": false
+      },
+      "refine": {
+        "nodes": [{"id": "value", "op": "halve", "reads": ["carry"], "write": "carry"}],
+        "next": ["refine"], "terminal": true
+      }
+    }}
+  }
+}

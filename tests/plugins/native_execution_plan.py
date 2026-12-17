@@ -1,0 +1,96 @@
+"""Run one native plan through placement, activation, scheduling and cancellation."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from tests.harness import binaries
+from tests.harness.service import ROOT
+
+SOURCE = ROOT / "tests/fixtures/execution_plan"
+
+
+def catalog(exe, cuda):
+    queue = "cuda:0" if cuda else "cpu:0"
+    provider = "cuda-add" if cuda else "scalar-add"
+    contract = dict(name="add", version=1)
+    composition = dict(
+        stages={"scan": {"combine": dict(provider=provider, requires=contract)}},
+        providers={provider: dict(offers=contract, devices=[queue])},
+    )
+    ir = json.loads((SOURCE / "plan.json").read_text())
+    state = dict(kind="recurrent", layers=1, dtype="f64", format="scalar", bytes_per_seq=8)
+    plan = dict(id="arithmetic", model="example", plugin="native", tasks=list(ir["tasks"]),
+                compute=[queue], resident_mib={queue: 1}, session_mib={queue: 1}, work_mib={},
+                max_sessions=2, options=dict(entry=str(exe)), stage_composition=composition,
+                state_spec=dict(groups=[state]), execution_plan=ir)
+    return dict(version=1, devices={queue: 1024}, plugins={"native": dict(program=str(exe))},
+                plans=[plan])
+
+
+def jobs():
+    return [dict(id="a", model="example", task="sum", input=dict(items=[2, 5, -1]), trace=True),
+            dict(id="b", model="example", task="iterate", input=dict(items=[32], steps=3), trace=True)]
+
+
+def exercise(exe, cuda):
+    root = exe.parent
+    config = catalog(exe, cuda)
+    path = root / "catalog.json"
+    path.write_text(json.dumps(config))
+    def execute(command):
+        run = subprocess.run(command, check=True, text=True,
+                             input="".join(json.dumps(j) + "\n" for j in jobs()),
+                             stdout=subprocess.PIPE, timeout=30,
+                             env={**os.environ, "MUXRT_CACHE": str(root / "cache")})
+        return list(map(json.loads, run.stdout.splitlines()))
+
+    results = {r["id"]: r for r in execute([binaries.muxrt(), "run", path])}
+    sdk = execute([binaries.example("stream_input"), path, "arithmetic", "--reuse"])
+    for direct, job in zip(sdk, jobs(), strict=True):
+        shared = results[job["id"]]
+        assert direct["ok"] == shared["ok"]
+        assert [t["phase"] for t in direct["trace"]] == [t["phase"] for t in shared["trace"]]
+    for key, value, phases in [("a", 6, ["scan"] * 3), ("b", 4, ["init"] + ["refine"] * 3)]:
+        row = results[key]
+        assert row.get("ok") == {"value": value}, row
+        assert [t["phase"] for t in row["trace"]] == phases, row
+
+    plan = config["plans"][0]
+    plan["stage_bindings"] = {"scan": {"combine": "cuda-add" if cuda else "scalar-add"}}
+    commands = [dict(op="load", plan=plan),
+                *(dict(op="open_tick", request=j) for j in jobs()),
+                dict(op="cancel", id="b"), dict(op="tick", id="b"),
+                dict(op="tick", id="a"), dict(op="tick", id="a")]
+
+    def send(messages):
+        result = subprocess.run([exe], check=True, text=True, timeout=30, stdout=subprocess.PIPE,
+                                input="".join(json.dumps(m) + "\n" for m in messages))
+        return list(map(json.loads, result.stdout.splitlines()))
+
+    replies = send(commands)
+    assert replies[0]["ok"]["execution_plan"]["ir"] == plan["execution_plan"]
+    assert replies[4].get("error") == "unknown session", replies
+    assert replies[-1]["ok"]["output"] == {"value": 6}, replies
+    plan["stage_bindings"]["scan"]["combine"] = "missing"
+    assert "unbound operator" in send(commands[:1])[0]["error"]
+
+
+def trial(cuda=False):
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "worker"
+        include = ROOT / "src/platform/native/include"
+        flags = ["c++", "-Wall", "-Wextra", "-Werror", "-std=c++17", "-I", include]
+        if cuda:
+            flags = ["nvcc", "-arch=native", "-std=c++17", "-x", "cu", "-I", include]
+        else:
+            test = Path(tmp) / "recovery"
+            subprocess.run([*flags, SOURCE / "recovery.cpp", "-o", test], check=True)
+            subprocess.run([test, SOURCE / "plan.json"], check=True)
+        subprocess.run([*flags, SOURCE / "worker.cpp", "-o", exe], check=True)
+        exercise(exe, cuda)
+
+
+if __name__ == "__main__":
+    trial(os.environ.get("MUXRT_TEST_PLAN_CUDA") == "1")

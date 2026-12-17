@@ -65,3 +65,24 @@ fn rejects_broken_dependencies_and_control_flow() {
         assert!(!valid(p), "{field}");
     }
 }
+
+#[test]
+fn reuse_requires_a_closed_read_only_subgraph() {
+    let mut p = plan();
+    let nodes = "/execution_plan/tasks/run/phases/update/nodes";
+    *p.pointer_mut(nodes).unwrap() = json!([
+        {"id":"seed","op":"read","reads":["carry"],"reuse":"dependencies"},
+        {"id":"scale","op":"mul","inputs":["seed"],"reuse":"dependencies"},
+        {"id":"output","op":"step","inputs":["scale"],"write":"carry"}
+    ]);
+    assert!(valid(p.clone()));
+    for (i, mode) in [
+        (0, json!(null)),
+        (1, json!("always")),
+        (2, json!("dependencies")),
+    ] {
+        let mut bad = p.clone();
+        bad.pointer_mut(nodes).unwrap()[i]["reuse"] = mode;
+        assert!(!valid(bad));
+    }
+}

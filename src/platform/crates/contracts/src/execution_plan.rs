@@ -49,6 +49,9 @@ pub struct Phase {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Node {
+    /// Producer certifies purity with respect to immutable request and declared inputs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse: Option<Reuse>,
     pub id: String,
     pub op: String,
     /// Optional stage_composition slot within the current phase.
@@ -60,6 +63,12 @@ pub struct Node {
     pub reads: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reuse {
+    Dependencies,
 }
 
 impl Plan {
@@ -142,6 +151,7 @@ impl ExecutionPlan {
                 reverse.entry(target).or_default().push(name);
             }
             let mut ids = BTreeSet::new();
+            let mut reusable = BTreeSet::new();
             let mut writes = BTreeSet::new();
             for node in &phase.nodes {
                 ensure!(
@@ -154,6 +164,14 @@ impl ExecutionPlan {
                     node.id
                 );
                 ensure!(ids.insert(&node.id), "duplicate node {}", node.id);
+                if node.reuse.is_some() {
+                    ensure!(
+                        node.write.is_none() && node.inputs.iter().all(|id| reusable.contains(id)),
+                        "reusable node {} writes state or consumes a dynamic input",
+                        node.id
+                    );
+                    reusable.insert(&node.id);
+                }
                 if let Some(slot) = &node.slot {
                     ensure!(
                         bindings.get(name).is_some_and(|s| s.contains_key(slot)),

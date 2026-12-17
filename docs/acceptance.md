@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 无共享前缀时的 BF16 末行注意力
+
+CUDA 后端 `f082f932` 在末行投影通过逐位验证后，只计算最后一层需要的查询。[双模型服务与 CUPTI 回放](../replays/evidence/agent-mix/shared-placement/terminal-attention/README.md)中，单路 960 token 输入节省约 78 和 102 μs 的最后一层注意力时间。两版输出一致，采样显存峰值相同，sm_120 工作进程增大约 433 KiB。未观察到稳定的端到端提速。
+
 ## BF16 首批中部分请求共享前缀
 
 CUDA 后端 `6b712d84` 支持在三路和四路首次合批中选择一个共享前缀的子集。[双模型交叉回放](../replays/evidence/agent-mix/shared-placement/prefix-groups/README.md)中，四路有三路共享时整批首 token 延迟下降 27.4% 至 34.9%，两路间隔共享时下降 15.6% 至 18.1%。中断后各会话独立恢复，逐 token 输出与旧版一致。数据仅覆盖合成输入和内部版本对照。

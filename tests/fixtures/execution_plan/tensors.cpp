@@ -5,6 +5,7 @@
 #include <cstring>
 #ifdef __CUDACC__
 #include <muxrt/cuda_resident_pool.hpp>
+#include <muxrt/tensor_timing.hpp>
 #include <cuda_bf16.h>
 using Scalar = __nv_bfloat16;
 static constexpr auto type = muxrt::execution::DType::BF16;
@@ -52,7 +53,7 @@ static void descriptors() {
 
 struct Counts { int seed = 0, scalar = 0, paired = 0; };
 
-static TensorRegistry registry(Counts& counts) {
+static TensorRegistry registry(Counts& counts, std::shared_ptr<TensorTuning> tuning = {}) {
     TensorRegistry ops;
     ops.add("seed", "", [](const ShapeContext& c) {
         auto width = c.request.at("widths").at(c.position).get<uint64_t>();
@@ -107,7 +108,7 @@ static TensorRegistry registry(Counts& counts) {
         if (c.request.value("foreign", false))
             return TensorSpec(type, "other", spec.shape());
         return spec;
-    }, {impl(true), impl(false)});
+    }, {impl(true), impl(false)}, tuning);
     return ops;
 }
 
@@ -194,4 +195,47 @@ int main(int argc, char** argv) {
     pairs = props.major >= 8;
 #endif
     assert(counts.paired == (pairs ? 2 : 0));
+    if (!pairs) return 0;
+
+    auto trial = [&](std::shared_ptr<TensorTuning> t, int width, int steps) {
+        counts = {};
+        TensorModel model(plan, registry(counts, t), finish, {},
+                          SessionMemory(plan, domain, pool(), 1 << 20));
+        auto c = model.start("run", {{"widths",std::vector<int>(steps,width)}});
+        for (int i=0; i<steps; ++i) c->step();
+        assert(counts.seed == steps && counts.paired + counts.scalar == steps);
+    };
+    // Deterministic times make the second variant win despite an outlier.
+    int measured = 0;
+    auto deterministic = std::make_shared<TensorTuning>([&](const TensorTuning::Launch& launch) {
+        launch();
+        int k = measured++;
+        return [k]() -> std::optional<double> { return k == 3 ? 100. : k%2 ? 1. : 2.; };
+    }, 1);
+    trial(deterministic, 32, 9);
+    assert(counts.paired == 3 && counts.scalar == 6 && measured == 6);
+    trial(deterministic, 32, 1);
+    assert(counts.scalar == 1);
+    trial(deterministic, 33, 2);
+    assert(counts.scalar == 2 && measured == 6);
+    trial(deterministic, 64, 1);
+    assert(measured == 7 && deterministic->stats().evicted == 1);
+    deterministic->freeze();
+    trial(deterministic, 32, 1);
+    assert(counts.paired == 1 && measured == 7);
+#ifdef __CUDACC__
+    const auto root = std::filesystem::absolute(argv[0]).parent_path() / "tensor-test-cache";
+    const auto run_id = std::to_string(getpid());
+    auto make_timer = [&](const char* rev) { return muxrt::cuda::tensor_timing_cache(0,root,run_id+rev); };
+    auto cold = make_timer("fixture-1");
+    trial(cold, 4096, 10);
+    assert(cold->stats().measured == 6 && cold->stats().hits == 4);
+    int winner = counts.scalar > counts.paired;
+    auto warm = make_timer("fixture-1");
+    trial(warm, 4096, 2);
+    assert(warm->stats().restored == 1 && !warm->stats().measured && counts.scalar == winner * 2);
+    auto changed = make_timer("fixture-2");
+    trial(changed, 4096, 1);
+    assert(changed->stats().measured == 1 && !changed->stats().restored);
+#endif
 }

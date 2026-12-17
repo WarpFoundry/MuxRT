@@ -3,6 +3,7 @@
 #pragma once
 #include "execution_plan.hpp"
 #include "tensor.hpp"
+#include "tensor_tuning.hpp"
 
 namespace muxrt::execution {
 struct TensorOp;
@@ -28,17 +29,61 @@ struct TensorOp {
     using Infer = std::function<TensorSpec(const ShapeContext&)>;
     Infer infer;
     std::vector<TensorVariant> variants;
+    std::shared_ptr<TensorTuning> tuning;
+    std::string identity;
     explicit operator bool() const { return infer && !variants.empty(); }
 
     struct Step {
         TensorSpec output;
         const TensorVariant* variant;
+        TensorTuning* tuning;
+        std::vector<const TensorVariant*> eligible;
+        std::string key;
         Tensor operator()(const TensorModel::Frame& frame) const {
             Tensor result(output, frame.allocate(output.bytes()));
-            variant->launch(frame, output, result.writable());
+            if (!tuning) variant->launch(frame, output, result.writable());
+            else tuning->run(key, eligible.size(), [&](size_t i) {
+                eligible[i]->launch(frame, output, result.writable());
+            });
             return result;
         }
     };
+
+    static void append(std::string& key, const TensorSpec* spec) {
+        // Include actual strides and state presence. Only timing hints are cached.
+        if (!spec) { key.push_back('0'); return; }
+        key.push_back('1');
+        auto number = [&](uint64_t x) { key.append(reinterpret_cast<const char*>(&x), sizeof x); };
+        number(spec->domain().size());
+        key += spec->domain();
+        number(static_cast<uint64_t>(spec->dtype()));
+        number(spec->shape().size());
+        for (auto d : spec->shape()) number(d);
+        for (auto stride : spec->strides()) number(stride);
+    }
+
+    Step select(const ShapeContext& ctx, TensorSpec spec) const {
+        Step step{std::move(spec), nullptr, nullptr, {}, {}};
+        for (const auto& v : variants) {
+            if (!v.supports(ctx, step.output)) continue;
+            if (!step.variant) step.variant = &v;
+            if (!tuning) break;
+            step.eligible.push_back(&v);
+        }
+        if (!step.variant) throw std::invalid_argument("no compatible tensor implementation");
+        if (step.eligible.size() > 1) {
+            step.tuning = tuning.get();
+            step.key = identity;
+            for (auto v : step.eligible) step.key += std::to_string(v->name.size()) + ":" + v->name;
+            step.key += "|";
+            for (auto input : ctx.inputs) append(step.key, input);
+            step.key += "|";
+            for (auto state : ctx.states) append(step.key, state);
+            step.key += "|";
+            append(step.key, &step.output);
+        }
+        return step;
+    }
 
     template<class Stage, class Bank>
     static std::vector<Step> prepare(const Stage& stage, const Json& request, uint64_t position,
@@ -71,15 +116,7 @@ struct TensorOp {
             if (charge > capacity - live) throw std::length_error("phase exceeds session memory");
             live += charge;
             transient[node.output] = node.write ? 0 : charge;
-            const TensorVariant* selected = nullptr;
-            for (const auto& impl : node.run.variants) {
-                if (impl.supports(ctx, spec)) {
-                    selected = &impl;
-                    break;
-                }
-            }
-            if (!selected) throw std::invalid_argument("no compatible tensor implementation");
-            steps.push_back({std::move(spec), selected});
+            steps.push_back(node.run.select(ctx, std::move(spec)));
             slots[node.output] = &steps.back().output;
             for (auto i : node.release) {
                 live -= transient[i];
@@ -95,14 +132,15 @@ class TensorRegistry {
     std::map<Key, TensorOp> ops;
 public:
     void add(std::string op, std::string provider, TensorOp::Infer infer,
-             std::vector<TensorVariant> variants) {
+             std::vector<TensorVariant> variants, std::shared_ptr<TensorTuning> tuning = {}) {
         if (op.empty() || !infer || variants.empty()) throw std::invalid_argument("incomplete tensor op");
         std::set<std::string> names;
         for (const auto& v : variants)
             if (v.name.empty() || !v.supports || !v.launch || !names.insert(v.name).second)
                 throw std::invalid_argument("invalid tensor implementation");
+        auto identity = Json::array({op, provider}).dump();
         if (!ops.emplace(Key{std::move(op), std::move(provider)},
-                         TensorOp{std::move(infer), std::move(variants)}).second)
+                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity)}).second)
             throw std::invalid_argument("duplicate tensor op and provider");
     }
     TensorOp operator()(const std::string& op, const std::string& provider) const {

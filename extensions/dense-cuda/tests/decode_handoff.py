@@ -93,7 +93,7 @@ def check(plan, *, prefill_only=False):
                     submit(i)
                     assert ask("tick", id=str(i))["tokens"] == 1
                 os.pwrite(hint.fileno(), b"\x01", 0)
-                parts = 4 if os.environ.get("MUXRT_CUDA_GRAPH_SEGMENTS") == "4" else 2
+                parts = 4 if os.environ.get("MUXRT_CUDA_GRAPH_SEGMENTS") in ("4", "auto") else 2
                 last = 0
                 for _ in range(parts - 1):
                     paused = batch(range(4))

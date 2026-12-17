@@ -1,6 +1,7 @@
 #pragma once
 #include <cuda_runtime.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
@@ -117,18 +118,46 @@ private:
     }
 };
 
+// Per replay shape. The target is the time between opportunities to
+// hand off, not a deadline. Keep quarter waits only for costly, contested
+// shapes. Midpoint waits provide fresh timing even after demand subsides.
+class CheckpointCadence {
+    double half_us = 0;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point until{};
+public:
+    void sample(double us) {
+        half_us = half_us ? (7 * half_us + std::min(us, 2 * half_us)) / 8 : us;
+    }
+    void yielded(Clock::time_point now) {
+        until = now + std::chrono::milliseconds(128);
+    }
+    bool quarters(Clock::time_point now) const {
+        return now < until && half_us > 2000;
+    }
+};
+
 // Capture only the interior of a cooperative turn. The caller owns state
 // snapshots and the last graph, which may bind a result transfer.
 class GraphCheckpoints {
     CapturedGraph parts[3];
     unsigned extent = 0;
+    CheckpointCadence cadence;
+    using Clock = std::chrono::steady_clock;
 
+    static bool adaptive() {
+        static const bool enabled = [] {
+            const char* value = std::getenv("MUXRT_CUDA_GRAPH_SEGMENTS");
+            return value && std::strcmp(value, "auto") == 0;
+        }();
+        return enabled;
+    }
     static unsigned segments(unsigned count) {
         static const bool four = [] {
             const char* value = std::getenv("MUXRT_CUDA_GRAPH_SEGMENTS");
             return value && std::strcmp(value, "4") == 0;
         }();
-        return four && count >= 4 ? 4 : 2;
+        return (four || adaptive()) && count >= 4 ? 4 : 2;
     }
 public:
     // Each range is half-open. Resume only at a completed checkpoint.
@@ -145,14 +174,34 @@ public:
             throw std::logic_error("invalid graph segment extent");
         extent = count;
         const unsigned n = segments(count);
+        const bool tune = n == 4 && adaptive();
+        const auto start = tune ? Clock::now() : Clock::time_point{};
+        const bool wait_all = !tune || cadence.quarters(start);
+        bool captured = false;
         unsigned begin = 0;
         for (unsigned i = 1; i < n; ++i) {
             const unsigned end = unsigned(size_t(count) * i / n);
             if (resume <= begin) {
-                parts[i-1].run([&] { launch(begin, end); });
+                parts[i-1].run([&] {
+                    captured = true;
+                    launch(begin, end);
+                });
+                // A pending hint still gets the earliest boundary. Otherwise
+                // adjacent launches can queue on the same stream without
+                // blocking the host. Never publish unfinished work.
+                const bool early = !wait_all && i != 2;
+                if (early && !stop()) {
+                    begin = end;
+                    continue;
+                }
                 const auto status = cudaStreamSynchronize(cudaStreamPerThread);
                 if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
-                if (stop()) return end;
+                if (tune && i == 2 && !resume && !captured)
+                    cadence.sample(std::chrono::duration<double, std::micro>(Clock::now() - start).count());
+                if (early || stop()) {
+                    if (tune) cadence.yielded(Clock::now());
+                    return end;
+                }
             } else if (resume < end) {
                 throw std::invalid_argument("invalid graph resume boundary");
             }

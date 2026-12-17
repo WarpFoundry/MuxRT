@@ -1337,6 +1337,21 @@ siblings of that interruption. After cancellation or reordering, each
 survivor restores its own row and continues with the next graph for
 the current width. Other execution paths keep single-graph decode.
 
+`MUXRT_CUDA_GRAPH_SEGMENTS=auto` is an experimental option with the same
+four boundaries (including the end) and the same resume positions. Each
+batch width tracks its own host elapsed time to the midpoint. First captures
+and resumed turns do not update the estimate. The first sample initializes
+the estimate. Each next sample contributes one eighth and is clipped to
+twice the preceding estimate. If the estimate exceeds 2 ms and this width
+has yielded within 128 ms, the worker waits for the stream at all three
+interior boundaries. Otherwise it waits only at the midpoint and checks
+for hints immediately after enqueuing the first and third segments.
+Any hint detected early still requires stream completion before saving.
+The final graph must run on the same stream. A late hint can miss an
+early check and wait for the next boundary. These thresholds are trial
+settings, not a response time guarantee. This setting is independent
+of the number of tokens allowed in a scheduler turn.
+
 At either suspension point the session keeps its pending KV append
 and its FP32 hidden rows. The full-window plan reserves one slot per
 session outside the current turn and readout buffers.

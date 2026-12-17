@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 长提示 BF16 投影的运行时选核
+
+CUDA 后端 `8b1365e0` 在部分长提示长度上按需比较 32 行分块与 cuBLAS。[双模型交叉回放及重启诊断](../replays/evidence/agent-mix/shared-placement/long-bf16/README.md)中，预热后第二次运行相同长度的候选组耗时增加 1.88% 至 4.92%，第 4 至 13 次合计下降 0.57% 至 1.94%。对应输出一致，采样显存峰值不变。计入校验时有一组基本持平。
+
 ## 无共享前缀时的 BF16 末行注意力
 
 CUDA 后端 `f082f932` 在末行投影通过逐位验证后，只计算最后一层需要的查询。[双模型服务与 CUPTI 回放](../replays/evidence/agent-mix/shared-placement/terminal-attention/README.md)中，单路 960 token 输入节省约 78 和 102 μs 的最后一层注意力时间。两版输出一致，采样显存峰值相同，sm_120 工作进程增大约 433 KiB。未观察到稳定的端到端提速。

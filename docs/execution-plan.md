@@ -1,0 +1,45 @@
+# 增量执行计划 v1
+
+外部编译器分析模型前向计算，确定哪些值需要跨阶段保存，并生成计划、配套算子和权重。模型包在目标配置中提供可选的 `execution_plan`。已有包可以沿用自己的完整 runner。原生执行无需 Python 或 PyTorch。
+
+## 接入路径
+
+1. 参考[两任务计划](../tests/fixtures/execution_plan/plan.json)和[配套部署配置](../tests/plugins/native_execution_plan.py)。将计划写入目标的 `execution_plan`，将状态布局写入同一目标的 `state_spec`。直接使用 catalog 时两个字段都在 `plans[]` 下。
+2. 宿主按[结构契约](../src/platform/crates/contracts/src/execution_plan.rs)校验任务覆盖、可达性、退出路径、节点顺序、状态映射与所选设备上的算子槽位。直接 SDK 与共享调度使用相同检查。每个阶段必须存在通往结束的路径，实际循环的终止条件由包提供。
+3. 按[原生样例](../tests/fixtures/execution_plan/worker.cpp)实现算子绑定和阶段决策。用 `muxrt::serve_model` 创建 [PlanModel<T>](../src/platform/native/include/muxrt/execution_plan.hpp)。工厂可以从包目录读取权重，绑定器按算子名和已选 provider 返回可调用对象。未指定槽位时 provider 为空。拒绝未知组合。加载回执包含实际绑定和 `execution_plan: {ir, state_spec}`，宿主拒绝缺失或不一致的回执。回执检查不能证明算子实现的数学正确性。
+4. 调度器每次派发一个阶段。执行器返回阶段名、工作量，以及下一阶段或最终输出。宿主继续管理准入、时间片和取消，算子负责遵守阶段预算。长阶段需要编译器拆分或算子主动分块。
+
+## 计算与状态
+
+| 字段 | 约定 |
+| --- | --- |
+| `version`、`tasks` | 版本为 1。任务与部署声明一致，各自有入口 `entry` 和阶段表 `phases`。 |
+| `nodes` | 按拓扑顺序排列。每个节点有阶段内唯一的 `id` 和算子名 `op`。可选 `slot` 对应当前阶段的 `stage_composition` 槽位。 |
+| `inputs`、`reads` | 前者按序引用本阶段之前的节点，后者按序读取上一次提交的状态。首次读取可为空，绑定算子负责初始化或报错。 |
+| `write` | 将节点结果暂存为下一版状态，每个状态在每阶段最多写一次。同阶段依赖新值时通过 `inputs` 获取。 |
+| `next`、`terminal` | 末节点结果传给决策函数。选择已声明的下一阶段，或在允许结束时返回非空输出。每次提交推进正数个逻辑位置。 |
+| `states` | 每个名字独占一个 `state_spec.groups` 下标，复用已有物理布局说明。无状态时填空对象，可省略 `state_spec`。 |
+
+节点参数在加载时解析为索引。类型 T 可以是标量或可复制的不可变设备缓冲区句柄。中间值留在进程内。算子需要负责异步流顺序、内存生命周期和写时复制。只有所有算子和决策成功后，游标才共同发布新状态与位置。对已提交缓冲区的原地写入、外部副作用或尚未报告的异步错误均无法由游标回滚。worker 遇到失败会释放对应会话。
+
+## 恢复边界
+
+`checkpoint()` 在工作进程内保存游标快照。调用方先核实输入前缀、条件信息、采样状态和恢复阶段，再对新游标调用 `restore_verified`。同一实例、同一任务、同一续接阶段、全部状态存在且长度为正时，执行器按所有组共同允许的范围恢复。
+
+- `replay` 禁止恢复，调用方从头执行。
+- `exact` 只允许快照原位置。
+- `truncate` 要求完整分页历史和编译器的前缀稳定性保证。缩短时必须提供只读切片函数。任何一个组不允许缩短时，不调用切片函数。
+
+当前恢复接口仅供原生进程内显式使用。宿主不自动匹配请求或跨实例迁移快照。计划也不证明张量形状、精度或算子等价性。v1 基础游标按单会话执行，跨请求合批仍需单独实现。
+
+## 复现
+
+从仓库根目录运行，需 C++17 和 nlohmann/json。最后一项另需 NVIDIA GPU 和支持本机架构的 nvcc。
+
+```sh
+cargo build --locked --release -p muxrt --bin muxrt --example stream_input
+python3 -m tests --profile release native_execution_plan
+MUXRT_TEST_PLAN_CUDA=1 python3 -m tests --profile release native_execution_plan
+```
+
+CPU 用例包含[故障和混合状态恢复测试](../tests/fixtures/execution_plan/recovery.cpp)。CUDA 用例在累加节点启动真实内核，迭代节点仍使用标量实现。两条路径都比较 SDK 与共享调度的输出和阶段序列，并检查取消隔离和错误绑定。样例只验证协议，不能据此估算真实模型的加速比。

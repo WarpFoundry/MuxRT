@@ -1,5 +1,7 @@
 # 模型包与插件
 
+模型包可以通过[增量执行计划 v1](execution-plan.md)声明阶段、节点依赖、状态布局与恢复约束，使用内置原生游标执行。
+
 ## Optional native resident layouts
 
 A native worker can offer equivalent layouts in the target's

@@ -14,6 +14,12 @@ Executable compute graphs are generated and tuned on the target device itself. A
 
 When no suitable optimized release is available, users may opt into a separately installed Transformers worker for a tested subset of models also supported by SGLang. It uses the standard checkpoint and matching Transformers implementation. The worker may select compatible standalone kernels from sgl-kernel or FlashInfer. This fallback and user-supplied native or Python packages share MuxRT scheduling, fixed device admission and per-instance isolation. Complete third-party inference engines serve as external benchmarks.
 
+## 编译器驱动的硬件感知运行时
+
+外部编译器或优化项目负责解析模型、分析跨步依赖、证明前缀稳定性并生成增量执行计划与匹配的算子和权重。MuxRT 负责验证制品，按设备能力和资源约束绑定实现，执行各阶段，管理会话状态并动态调度。编译工具可以使用 PyTorch，原生部署保持独立。标准权重和已有原生插件仍可直接使用。
+
+执行计划应显式描述阶段内的数据依赖、阶段之间的合法转换、状态读写及恢复条件。状态的逻辑语义与设备上的物理布局分开。同一前缀可恢复到哪些位置取决于所有必需状态的共同约束。没有证明的历史不能截断复用。非因果计算可以声明迭代阶段，不能默认套用自回归缓存规则。执行计划与原生算子需要分别验收，在不同输入长度、批次和资源压力下对照参考输出，并保持既有精度与性能目标。
+
 ## Task execution and shared scheduling
 
 A model package may provide a complete runner or compose compatible task modules. Model type supplies a default. The package declares the executable stages, session state and supported yield points. The global scheduler chooses a compatible instance, execution profile and grant using device time, urgency and physical memory. Model-specific computation stays inside the isolated worker. The four layers and ten ownership boundaries are refined in the [multi-model execution and scheduling plan](multi-model-execution.md).

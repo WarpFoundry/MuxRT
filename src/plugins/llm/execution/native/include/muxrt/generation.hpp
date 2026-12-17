@@ -60,13 +60,17 @@ struct DecodeWindow {
     std::optional<double> grant;
     std::optional<Clock::time_point> start;
     double elapsed = 0, slowest = 0;
+    // Work done on a pending token in earlier turns prices the next
+    // token but never consumes the current grant.
+    double carried = 0;
 
     explicit DecodeWindow(std::optional<double> ms) : grant(ms) {
         if (ms) start = Clock::now();
     }
     bool fits(Clock::time_point now) {
         const double used = std::chrono::duration<double, std::milli>(now - *start).count();
-        slowest = std::max(slowest, used - elapsed);
+        slowest = std::max(slowest, carried + (used - elapsed));
+        carried = 0;
         elapsed = used;
         return used + slowest < *grant;
     }
@@ -106,6 +110,8 @@ class Generation : public Model, public StepBatch {
         // Destruction rolls the pending write back before releasing the table.
         std::optional<PageTable::Append> held;
         std::unique_ptr<PrefillState> state;
+        size_t paused_width = 0;
+        double partial_ms = 0;
         Sequence(Generation& owner, const Json& input)
             : owner_(owner), sampler_(SamplingParams::from(input)), slot(owner.next_slot()),
               table(*owner.pools_[slot]) {
@@ -189,8 +195,9 @@ class Generation : public Model, public StepBatch {
                     {"telemetry",{{"cached_tokens",0},
                                   {"next_batch_work",{{"units",work()},{"limit",owner_.limits_.batch_tokens}}}}}};
         }
-        uint32_t decode_steps(bool timed = false) const {
-            if (prefill() || held || mixed_) return 1;
+        uint32_t decode_steps(bool timed = false, size_t width = 0) const {
+            if (prefill() || mixed_) return 1;
+            if (held && (!timed || !width || paused_width != width || partial_ms <= 0)) return 1;
             if (timed) return automatic_ ? max_decode_steps : 1;
             return decode_steps_;
         }
@@ -207,6 +214,7 @@ class Generation : public Model, public StepBatch {
                           {"next_phase", prefill() ? "prefill" : "decode"},
                     {"work", {{"unit","layers"}, {"count",advanced}}},
                     {"telemetry", {{"cached_tokens", table.length()}, {"completed_layers",state->layers}}}};
+            if (decode_steps(true, paused_width) > 1) reply["next_phase"] = "decode_auto_resume";
             if (!state->batch_key.empty()) {
                 reply["batch_key"] = state->batch_key;
                 reply["telemetry"]["next_batch_work"] = {{"units",work()}, {"limit",owner_.limits_.batch_tokens}};
@@ -381,7 +389,8 @@ private:
             if (!state) throw std::invalid_argument("missing generation session");
             auto& seq = dynamic_cast<Sequence&>(*state);
             if (!seq.belongs_to(*this)) throw std::invalid_argument("foreign generation session");
-            cap = std::min(cap, seq.decode_steps(budget.has_value()));
+            cap = std::min(cap, seq.decode_steps(budget.has_value(), states.size()));
+            if (seq.held) window.carried = std::max(window.carried, seq.partial_ms);
             const auto n = seq.work();
             if (n > remaining) throw std::length_error("token budget exceeded");
             remaining -= n;
@@ -415,8 +424,10 @@ private:
                 throw std::runtime_error("incorrect logits width");
         }
         bool more = previous + 1 < cap;
+        bool suspended = false;
         for (size_t i = 0; i < rows.size(); ++i) {
             if (paused[i]) {
+                suspended = true;
                 more = false;
                 continue;
             }
@@ -427,6 +438,8 @@ private:
             if (timing) timing->commit(commit_start);
             seq.held.reset();
             seq.state.reset();
+            seq.paused_width = 0;
+            seq.partial_ms = 0;
             const auto sample_start = timing ? timing->ns() : 0;
             seq.sample(rows[i], logits[i]);
             if (timing) timing->sample(sample_start);
@@ -435,6 +448,10 @@ private:
         if (timing) timing->finish_step();
         if (more && !yield_requested() && (!budget || window.fits(DecodeWindow::Clock::now()))) return {};
 
+        const double fragment = suspended && budget
+            ? std::chrono::duration<double, std::milli>(DecodeWindow::Clock::now() - *window.start).count()
+                - window.elapsed
+            : 0;
         BatchRows results;
         results.reserve(rows.size());
         for (size_t i = 0; i < rows.size(); ++i) {
@@ -444,6 +461,16 @@ private:
                 continue;
             }
             auto& write = seq.held ? *seq.held : *writes[i];
+            // A missing clock or a changed width invalidates the entire
+            // estimate until this token commits, including repeated pauses.
+            if (rows[i].decode_pause && fragment > 0 &&
+                (!seq.held || seq.paused_width == states.size())) {
+                seq.paused_width = states.size();
+                seq.partial_ms += fragment;
+            } else {
+                seq.paused_width = 0;
+                seq.partial_ms = 0;
+            }
             auto reply = seq.suspend(write, std::move(paused[i]));
             if (previous) {
                 // The partial next token stays pending until its layers finish.

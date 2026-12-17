@@ -26,7 +26,7 @@ struct Counter : llm::Generation {
             assert(row.cache.count == (row.cache.committed + row.cache.pending + 1) / 2);
             assert((row.resume ? row.resume->layers : 0) == expected_resume);
             if (row.decode_pause && row.cache.committed == pause_decode_at) {
-                *row.decode_pause = std::make_unique<llm::PrefillState>(2);
+                *row.decode_pause = std::make_unique<llm::PrefillState>(expected_resume + 2);
                 result.emplace_back();
                 continue;
             }
@@ -45,6 +45,7 @@ struct Counter : llm::Generation {
             scores[(row.tokens[row.cache.pending - 1] + 1) % 8] = 1;
             result.push_back(scores);
         }
+        if (rows.front().decode_pause) expected_resume = 0;
         return result;
     }
 };
@@ -105,6 +106,14 @@ void check_auto_decode() {
     assert(window.fits(start + milliseconds(5)));
     assert(window.fits(start + milliseconds(7)));
     assert(!window.fits(start + milliseconds(10))); // reserve the slowest step, including ties
+    llm::DecodeWindow resumed(10.);
+    resumed.carried = 6.;
+    assert(resumed.fits(*resumed.start + milliseconds(1)));
+    assert(resumed.slowest == 7. && resumed.carried == 0.);
+    assert(!resumed.fits(*resumed.start + milliseconds(3)));
+    llm::DecodeWindow tight(8.);
+    tight.carried = 6.;
+    assert(!tight.fits(*tight.start + milliseconds(1)));
     Counter engine;
     Json input = {{"input_ids",{1}}, {"max_new_tokens",7}, {"decode_steps","auto"}};
     {
@@ -144,13 +153,49 @@ void check_auto_decode() {
             assert(result["phase"] == "decode_layers" && result["tokens"] == 2);
             assert(result["telemetry"]["cached_tokens"] == 3);
         }
+        engine.expected_resume = 2;
+        for (const auto& r : engine.step_batch_with_budget(both, 1000)) {
+            const auto& paused = std::get<Json>(r);
+            assert(paused["next_phase"] == "decode_auto_resume");
+            assert(paused["telemetry"]["completed_layers"] == 4);
+            assert(paused["telemetry"]["cached_tokens"] == 3);
+        }
+        engine.pause_decode_at = 0;
+        engine.expected_resume = 4;
+        for (const auto& r : engine.step_batch_with_budget(both, 1000)) {
+            assert(std::get<Json>(r)["tokens"] == 4);
+            assert(std::get<Json>(r)["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
+        }
+    }
+    {
+        auto row = engine.open("generate", input);
+        row->step();
+        engine.pause_decode_at = 1;
+        assert(row->step_with_budget(1000)["next_phase"] == "decode_auto_resume");
         engine.pause_decode_at = 0;
         engine.expected_resume = 2;
-        for (const auto& r : engine.step_batch_with_budget(both, 1000))
-            assert(std::get<Json>(r)["tokens"] == 1);
-        engine.expected_resume = 0;
-        for (const auto& r : engine.step_batch_with_budget(both, 1000))
-            assert(std::get<Json>(r)["output"]["token_ids"] == Json::array({2,3,4,5,6,7,0}));
+        engine.handoff = true;
+        assert(row->step_with_budget(1000)["tokens"] == 1);
+        engine.handoff = false;
+        assert(row->step_with_budget(1000)["tokens"] == 5);
+    }
+    for (bool timed : {false, true}) {
+        auto left = engine.open("generate", input);
+        auto right = engine.open("generate", input);
+        std::vector<Session*> both{left.get(),right.get()};
+        engine.step_batch(both);
+        engine.pause_decode_at = 1;
+        if (timed) engine.step_batch_with_budget(both, 1000);
+        else engine.step_batch(both);
+        engine.pause_decode_at = 0;
+        engine.expected_resume = 2;
+        if (timed) {
+            right.reset(); // changed width despite now owning every active session
+            assert(left->step_with_budget(1000)["tokens"] == 1);
+        } else {
+            for (const auto& r : engine.step_batch_with_budget(both, 1000))
+                assert(std::get<Json>(r)["tokens"] == 1);
+        }
     }
     {
         input["stream"] = true;

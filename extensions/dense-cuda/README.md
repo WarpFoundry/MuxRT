@@ -1242,8 +1242,20 @@ sampling and KV commits. It starts another forward only if remaining time
 exceeds the slowest step measured in this turn, up to eight steps. The
 whole batch shares one start time. A zero grant still allows one progress
 attempt. This is a soft budget. Device variability, the first forward and
-reply delivery can extend past it. The next phase is `decode_auto`. A
-suspended layer resumes on its own turn before becoming eligible again.
+reply delivery can extend past it. The next phase is `decode_auto`.
+
+An interrupted automatic decode can continue after the pending token
+commits if every fragment was timed at the current batch width. The
+runner adds the work on that token from previous turns to the cost of
+finishing it, then uses the full cost when pricing the next forward.
+Waiting between turns contributes nothing. Only this turn's work consumes
+the new grant. For a batch the runner takes the largest carried duration
+across rows. A second pause with no commit accumulates another fragment.
+
+The scheduler sees `decode_auto_resume` when the saved token has a usable
+estimate. The runner rechecks the width at dispatch. A changed width,
+missing timing, a nonparticipating sibling or a new handoff keeps the
+resume to one forward. Prefill and streaming retain single-step delivery.
 
 ## Sharing the GPU during prompt processing
 

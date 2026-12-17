@@ -98,10 +98,11 @@ def trial(cuda=False):
             test = Path(tmp) / "recovery"
             subprocess.run([*flags, SOURCE / "recovery.cpp", "-o", test], check=True)
             subprocess.run([test, SOURCE / "plan.json"], check=True)
-        buffers = Path(tmp) / "buffers"
-        subprocess.run([*flags, "-I", ROOT / "src/plugins/devices/cuda/native/include",
-                        SOURCE / "buffers.cpp", "-o", buffers], check=True)
-        subprocess.run([buffers], check=True, timeout=30)
+        for fixture in ("buffers", "tensors"):
+            test = Path(tmp) / fixture
+            subprocess.run([*flags, "-I", ROOT / "src/plugins/devices/cuda/native/include",
+                            SOURCE / f"{fixture}.cpp", "-o", test], check=True)
+            subprocess.run([test], check=True, timeout=30)
         subprocess.run([*flags, SOURCE / "worker.cpp", "-o", exe], check=True)
         exercise(exe, cuda)
 

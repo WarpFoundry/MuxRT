@@ -7,6 +7,7 @@
 #include <limits>
 #include <optional>
 #include <set>
+#include <type_traits>
 
 namespace muxrt::execution {
 struct Decision {
@@ -16,7 +17,7 @@ struct Decision {
     std::string unit = "step";
 };
 
-template<class T>
+template<class T, class Planner = void>
 class PlanModel : public Model {
     using Bank = std::vector<std::optional<T>>;
     enum class Recovery { replay, exact, truncate };
@@ -43,7 +44,7 @@ public:
         const std::vector<size_t>& inputs;
         const std::vector<size_t>& reads;
     };
-    using Kernel = std::function<T(const Frame&)>;
+    using Kernel = std::conditional_t<std::is_void_v<Planner>, std::function<T(const Frame&)>, Planner>;
     using Binder = std::function<Kernel(const std::string& op, const std::string& provider)>;
     // Both producer and provider must opt in. A denied node also disables its descendants.
     using AllowReuse = std::function<bool(const std::string& op, const std::string& provider)>;
@@ -149,12 +150,21 @@ public:
                 bool committed = false;
                 ~Guard() { if (!committed) cursor.discard_reuse(); }
             } guard{*this};
-            for (const auto& n : stage.nodes) {
+            // Optional phase preflight shares the ordinary cursor and commit path.
+            [[maybe_unused]] auto prepared = [&]() {
+                if constexpr (!std::is_void_v<Planner>)
+                    return Planner::prepare(stage, request, position, bank, cache, arena);
+                else return nullptr;
+            }();
+            for (size_t i = 0; i < stage.nodes.size(); ++i) {
+                const auto& n = stage.nodes[i];
                 auto& out = values[n.output];
                 if (n.cache && cache[*n.cache]) {
                     out = cache[*n.cache];
                 } else {
-                    out = n.run(Frame{*this, request, position, ms, values, bank, n.inputs, n.reads});
+                    Frame frame{*this, request, position, ms, values, bank, n.inputs, n.reads};
+                    if constexpr (std::is_void_v<Planner>) out = n.run(frame);
+                    else out = prepared[i](frame);
                     if (n.cache) cache[*n.cache] = out;
                 }
                 if (n.write) pending[*n.write] = out;

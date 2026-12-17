@@ -18,6 +18,7 @@ class SessionMemory {
     struct Source {
         std::shared_ptr<ProgramMemory> memory;
         uint64_t bytes;
+        std::string domain;
         std::exception_ptr failure;
     };
     std::shared_ptr<Source> source;
@@ -33,7 +34,7 @@ public:
             (bytes - 1) / (1ull << 20) >= budget.get<uint64_t>() ||
             bytes > memory->grant_bytes())
             throw std::invalid_argument("invalid execution session reservation");
-        source = std::make_shared<Source>(Source{std::move(memory), bytes, {}});
+        source = std::make_shared<Source>(Source{std::move(memory), bytes, domain, {}});
     }
 };
 
@@ -86,6 +87,7 @@ public:
         Buffer(std::shared_ptr<Lease> l, uint64_t bytes) : lease(std::move(l)), length(bytes) {}
     public:
         uint64_t size() const { return length; }
+        const std::string& domain() const { return lease->owner->source->domain; }
         const void* data() const { return lease->owner->base + lease->span->offset; }
         void* writable() {
             if (!lease.unique()) throw std::logic_error("shared execution buffer");
@@ -96,6 +98,15 @@ public:
     explicit BufferArena(const SessionMemory& config) {
         if (config.source) storage = std::make_shared<Storage>(config.source);
     }
+    const std::string& domain() const {
+        if (!storage) throw std::logic_error("no session memory configured");
+        return storage->source->domain;
+    }
+    static uint64_t charge(uint64_t bytes) {
+        if (!bytes || bytes > UINT64_MAX - 255) throw std::length_error("invalid execution buffer size");
+        return (bytes + 255) & ~uint64_t(255);
+    }
+    bool owns(const Buffer& b) const { return b.lease->owner == storage; }
     BufferStats stats() const { return storage ? storage->stats : BufferStats{}; }
 
     template<class Evict>
@@ -104,7 +115,7 @@ public:
         auto& s = *storage;
         if (!bytes || bytes > s.stats.capacity)
             throw std::length_error("invalid execution buffer size");
-        const uint64_t size = (bytes + 255) & ~uint64_t(255);
+        const uint64_t size = charge(bytes);
         for (int attempt = 0; attempt < 2; ++attempt) {
             auto best = s.spans.end();
             for (auto it = s.spans.begin(); it != s.spans.end(); ++it) {

@@ -1,0 +1,86 @@
+// A single dense or non-overlapping strided value in a session memory domain.
+#pragma once
+#include "execution_memory.hpp"
+#include <numeric>
+
+namespace muxrt::execution {
+enum class DType { U8, I32, F16, BF16, F32 };
+using Shape = std::vector<uint64_t>;
+
+class TensorSpec {
+    DType type_;
+    std::string domain_;
+    Shape dims_, strides_;
+    uint64_t elements_ = 1, bytes_;
+    bool dense_ = true;
+
+    static uint64_t mul(uint64_t a, uint64_t b) {
+        if (a && b > UINT64_MAX / a) throw std::overflow_error("tensor extent overflow");
+        return a * b;
+    }
+    static uint64_t width(DType type) {
+        switch (type) {
+            case DType::U8: return 1;
+            case DType::F16: case DType::BF16: return 2;
+            case DType::I32: case DType::F32: return 4;
+        }
+        throw std::invalid_argument("unknown tensor type");
+    }
+public:
+    TensorSpec(DType type, std::string domain, Shape dims, Shape strides = {})
+        : type_(type), domain_(std::move(domain)), dims_(std::move(dims)), strides_(std::move(strides)) {
+        if (domain_.empty()) throw std::invalid_argument("missing tensor memory domain");
+        const bool implicit = strides_.empty();
+        if (implicit) strides_.resize(dims_.size());
+        if (strides_.size() != dims_.size()) throw std::invalid_argument("stride rank mismatch");
+        for (size_t i = dims_.size(); i-- > 0;) {
+            if (!dims_[i]) throw std::invalid_argument("zero tensor dimension");
+            if (implicit) strides_[i] = elements_;
+            if (dims_[i] > 1 && strides_[i] != elements_) dense_ = false;
+            elements_ = mul(elements_, dims_[i]);
+        }
+        uint64_t span = elements_;
+        if (!dense_) {
+            std::vector<size_t> axes(dims_.size());
+            std::iota(axes.begin(), axes.end(), 0);
+            std::sort(axes.begin(), axes.end(), [&](size_t i, size_t j) { return strides_[i] < strides_[j]; });
+            span = 1;
+            for (size_t i : axes) {
+                if (dims_[i] == 1) continue;
+                if (strides_[i] < span) throw std::invalid_argument("overlapping or unsupported strides");
+                auto extra = mul(dims_[i] - 1, strides_[i]);
+                if (extra > UINT64_MAX - span) throw std::overflow_error("tensor span overflow");
+                span += extra;
+            }
+        }
+        bytes_ = mul(span, width(type_));
+    }
+    const Shape& shape() const { return dims_; }
+    const Shape& strides() const { return strides_; } // in elements
+    const std::string& domain() const { return domain_; }
+    DType dtype() const { return type_; }
+    bool contiguous() const { return dense_; }
+    uint64_t elements() const { return elements_; }
+    uint64_t bytes() const { return bytes_; }
+    bool operator==(const TensorSpec& other) const {
+        return type_ == other.type_ && domain_ == other.domain_ &&
+               dims_ == other.dims_ && strides_ == other.strides_;
+    }
+};
+
+class Tensor {
+    TensorSpec spec_;
+    Buffer buffer_;
+public:
+    Tensor(TensorSpec spec, Buffer buffer) : spec_(std::move(spec)), buffer_(std::move(buffer)) {
+        if (buffer_.domain() != spec_.domain()) throw std::invalid_argument("tensor memory domain mismatch");
+        if (buffer_.size() < spec_.bytes()) throw std::length_error("undersized tensor storage");
+    }
+    uint64_t charge_in(const BufferArena& arena) const {
+        return arena.owns(buffer_) ? BufferArena::charge(buffer_.size()) : 0;
+    }
+    const TensorSpec& spec() const { return spec_; }
+    const void* data() const { return buffer_.data(); }
+    void* writable() { return buffer_.writable(); }
+};
+} // namespace muxrt::execution

@@ -112,6 +112,11 @@ impl Peer {
             (None, std::borrow::Cow::Borrowed(&plan.plugin_warmups))
         };
         let mut pending = Pending::new(plan.id.clone());
+        if let Some(ir) = &plan.execution_plan {
+            pending.expectations.push(Expectation::ExecutionPlan(
+                json!({"ir":ir,"state_spec":plan.state_spec}),
+            ));
+        }
         if let Some(encoder) = &plan.result_encoder {
             pending
                 .expectations

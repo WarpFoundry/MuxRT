@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 pub enum Expectation {
     /// The selected stage providers, echoed back exactly as sent.
     StageBindings(Value),
+    /// The worker accepted both the incremental graph and its state layouts.
+    ExecutionPlan(Value),
     /// The result encoder the plan selected.
     ResultEncoder(String),
 }
@@ -56,6 +58,14 @@ impl Pending {
                         );
                     }
                 }
+                Expectation::ExecutionPlan(expected) => {
+                    if report.get("execution_plan") != Some(expected) {
+                        bail!(
+                            "worker did not confirm execution_plan and state_spec for {}",
+                            self.plan
+                        );
+                    }
+                }
                 Expectation::StageBindings(selected) => {
                     if report.get("stage_bindings") != Some(selected) {
                         bail!(
@@ -90,6 +100,7 @@ impl Pending {
     pub fn retained_fields(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.expectations.iter().map(|e| match e {
             Expectation::StageBindings(_) => "stage_bindings",
+            Expectation::ExecutionPlan(_) => "execution_plan",
             Expectation::ResultEncoder(_) => "result_encoder",
         })
     }
@@ -97,7 +108,7 @@ impl Pending {
     /// Drop worker-reported fields no expectation owns, so one activation never shows another's.
     pub fn scrub(&self, report: &mut Map<String, Value>) {
         let owned: Vec<_> = self.retained_fields().collect();
-        for key in ["stage_bindings", "result_encoder"] {
+        for key in ["stage_bindings", "result_encoder", "execution_plan"] {
             if !owned.contains(&key) {
                 report.remove(key);
             }
@@ -119,6 +130,21 @@ mod tests {
         p.probes.insert("a".into(), json!({}));
         p.probes.insert("b".into(), json!({}));
         p
+    }
+
+    #[test]
+    fn execution_receipt_must_cover_the_plan_and_state_layout() {
+        let mut p = Pending::new("graph");
+        let expected = json!({"ir":{"version":1},"state_spec":{"groups":[{"format":"a"}]}});
+        p.expectations
+            .push(Expectation::ExecutionPlan(expected.clone()));
+        let mut report = json!({"execution_plan":expected});
+        p.confirm_load(&report).unwrap();
+        report["execution_plan"]["state_spec"]["groups"][0]["format"] = json!("b");
+        assert!(p.confirm_load(&report).is_err());
+        Pending::new("legacy").scrub(report.as_object_mut().unwrap());
+        assert!(report.get("execution_plan").is_none());
+        assert!(p.confirm_load(&report).is_err());
     }
 
     #[test]

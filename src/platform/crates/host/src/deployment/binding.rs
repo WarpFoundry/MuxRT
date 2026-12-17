@@ -179,6 +179,7 @@ fn envelope(
         "load_ms",
         "fetch_ms",
         "state_spec",
+        "execution_plan",
     ] {
         if let Some(v) = target.get(key) {
             plan[key] = v.clone()

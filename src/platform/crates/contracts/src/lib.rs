@@ -3,6 +3,8 @@ mod stage_composition;
 pub use stage_composition::{validate_probe_cases, StageBindings, StageComposition};
 pub mod abi1;
 mod execution;
+pub mod execution_plan;
+pub use execution_plan::ExecutionPlan;
 mod fixed_memory;
 pub use execution::{RequestFailure, StepBudget};
 pub use fixed_memory::{FixedMemory, MemoryBacking};
@@ -190,6 +192,8 @@ pub struct Plan {
     pub worker_cpus: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage_composition: Option<StageComposition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_plan: Option<ExecutionPlan>,
     /// Optional result transport implementation to confirm once at worker activation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result_encoder: Option<String>,

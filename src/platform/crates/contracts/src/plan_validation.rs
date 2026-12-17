@@ -44,6 +44,7 @@ impl Plan {
             );
         }
         self.validate_state_spec()?;
+        self.validate_execution_plan()?;
         self.placed_composition(catalog).map(drop)
     }
 

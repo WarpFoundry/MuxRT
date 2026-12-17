@@ -666,6 +666,7 @@ impl Dispatcher {
                 pending_warm.push_back(prewarm::PendingStart {
                     plan: index,
                     explicit: false,
+                    quiet_until: None,
                 });
             }
         }

@@ -1519,6 +1519,75 @@ fn pending_start_only_receives_confirmed_trim_capacity() {
     }
 }
 
+// A long policy interval makes the scheduling assertions independent of
+// test-machine load. The interactive timeout is exercised on its own.
+struct LongGap;
+impl dispatch::policy::Policy for LongGap {
+    fn prewarm_gap(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(60)
+    }
+    fn rank(&self, _: &Request, _: u64) -> i64 {
+        0
+    }
+    fn plan_cost(&self, _: &contracts::Plan, _: bool, _: Option<f64>) -> u64 {
+        1
+    }
+}
+
+fn after_request(policy: Box<dyn dispatch::policy::Policy>, peers: &[&str]) -> Dispatcher {
+    let mut cat = catalog();
+    cat.devices.insert("gpu".into(), 250);
+    cat.prewarm = peers.iter().map(|id| id.to_string()).collect();
+    let mut d = Dispatcher::new(cat, policy).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let gpu = step(&mut d, "active");
+    done(&mut d, &gpu, true);
+    d
+}
+
+#[test]
+fn optional_prewarm_leaves_the_queue_available_for_followups() {
+    let mut d = after_request(Box::new(LongGap), &["other", "small"]);
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+    d.ready(2, json!({}));
+    assert!(d.next_action().is_none());
+    assert!(!d.idle());
+    assert!(d.next_prewarm_in().is_some());
+    d.add(job("follow", "large", 0)).unwrap();
+    let next = step(&mut d, "follow");
+    done(&mut d, &next, true);
+    assert!(d.next_action().is_none());
+    d.start_model("other").unwrap();
+    assert_eq!(d.next_prewarm_in(), None);
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })));
+}
+
+#[test]
+fn demand_can_start_the_delayed_peer_immediately() {
+    let mut d = after_request(Box::new(LongGap), &["other"]);
+    assert!(d.next_action().is_none());
+    d.add(job("need", "other", 0)).unwrap();
+    let action = step(&mut d, "need");
+    assert_eq!(action.plan(), 1);
+    done(&mut d, &action, true);
+    assert!(d.next_action().is_none());
+    assert!(d.idle());
+}
+
+#[test]
+fn interactive_prewarm_resumes_after_silence_and_round_robin_does_not_wait() {
+    let mut d = after_request(Box::new(Interactive), &["other"]);
+    std::thread::sleep(d.next_prewarm_in().unwrap_or_default());
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })));
+    assert!(d.next_prewarm_in().is_none());
+    let mut rr = after_request(Box::new(RoundRobin), &["other"]);
+    assert!(rr.next_prewarm_in().is_none());
+    assert!(matches!(
+        rr.next_action(),
+        Some(Action::Prewarm { plan: 1 })
+    ));
+}
+
 #[test]
 fn cold_foreground_load_does_not_block_unrelated_prewarm() {
     let mut cat = catalog();

@@ -4,6 +4,31 @@ use super::*;
 pub(super) struct PendingStart {
     pub(super) plan: usize,
     pub(super) explicit: bool,
+    pub(super) quiet_until: Option<Instant>,
+}
+
+// Only catalog starts on a shared queue wait for the next serial request.
+// No resource reservation is needed for this interval.
+pub(super) fn after_turn(
+    pending: &mut VecDeque<PendingStart>,
+    plans: &[Plan],
+    owner: usize,
+    now: Instant,
+    gap: std::time::Duration,
+) {
+    if gap.is_zero() {
+        return;
+    }
+    let queues = &plans[owner].compute;
+    let until = now.checked_add(gap);
+    for start in pending {
+        if !start.explicit
+            && start.plan != owner
+            && plans[start.plan].compute.iter().any(|q| queues.contains(q))
+        {
+            start.quiet_until = until;
+        }
+    }
 }
 
 pub(super) enum StartWait {
@@ -31,10 +56,12 @@ impl Dispatcher {
         if !self.residents.contains_key(&index) || plan.needs_memory_profile() {
             if let Some(start) = self.pending_warm.iter_mut().find(|s| s.plan == index) {
                 start.explicit = true;
+                start.quiet_until = None;
             } else {
                 self.pending_warm.push_back(PendingStart {
                     plan: index,
                     explicit: true,
+                    quiet_until: None,
                 });
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                     json!({"status":"pending"});
@@ -133,6 +160,20 @@ impl Dispatcher {
         self.lifecycle.entry(index).or_insert_with(|| json!({}))["memory_profile"] = report;
     }
 
+    /// Allow the host to wake at the end of a quiet interval even if
+    /// there is no new submission. An expired interval cannot cause a spin
+    /// while waiting for other grants or a busy queue.
+    pub fn next_prewarm_in(&self) -> Option<std::time::Duration> {
+        if self.pending_warm.is_empty() {
+            return None;
+        }
+        let now = Instant::now();
+        self.pending_warm
+            .iter()
+            .filter_map(|s| s.quiet_until?.checked_duration_since(now))
+            .min()
+    }
+
     /// Prewarming is best effort. Preserve resident work if the list exceeds the machine budget.
     pub(super) fn next_prewarm(&mut self, yielding: Option<usize>) -> Option<Action> {
         if self.pending_warm.is_empty() || self.residents.values().any(|r| r.prewarming) {
@@ -143,6 +184,7 @@ impl Dispatcher {
         while let Some(&PendingStart {
             plan: index,
             explicit,
+            quiet_until,
         }) = self.pending_warm.get(position)
         {
             if yielding.is_some()
@@ -347,6 +389,15 @@ impl Dispatcher {
                     domain,
                     mib,
                 });
+            }
+            // Installation and memory checks may run ahead of the quiet
+            // interval. Do not reserve the queue or charge a resident yet.
+            if compatible
+                && shortage.is_empty()
+                && quiet_until.is_some_and(|at| at > Instant::now())
+            {
+                position += 1;
+                continue;
             }
             if !compatible || !shortage.is_empty() || !p.needs_memory_profile() {
                 self.pending_warm.remove(position);

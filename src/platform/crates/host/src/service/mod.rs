@@ -181,6 +181,7 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
             } else {
                 Duration::from_millis(25)
             };
+            let poll = core.next_prewarm_in().map_or(poll, |left| left.min(poll));
             let wait = core.next_deadline_in().map_or(poll, |left| left.min(poll));
             match rx.recv_timeout(wait) {
                 Ok(ev) => Some(ev),

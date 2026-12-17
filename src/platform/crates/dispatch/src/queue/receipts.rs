@@ -417,6 +417,15 @@ impl Dispatcher {
                 || progress.input_boundary.is_some();
         }
         let now = Instant::now();
+        if !self.pending_warm.is_empty() {
+            super::prewarm::after_turn(
+                &mut self.pending_warm,
+                &self.catalog.plans,
+                plan,
+                now,
+                self.policy.prewarm_gap(),
+            );
+        }
         e.first_ack.get_or_insert(now);
         let deadline_expired = e.remaining_ms(now) == Some(0.);
         e.cancelled |= deadline_expired;

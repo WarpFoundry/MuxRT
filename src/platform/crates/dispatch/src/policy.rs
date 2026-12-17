@@ -18,6 +18,11 @@ pub struct PlacementCost {
 
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
+    /// Quiet interval before an optional cold load may take a recently
+    /// used compute queue. Explicit starts and demand loads bypass it.
+    fn prewarm_gap(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
     fn schedules_deadlines(&self) -> bool {
         false
     }
@@ -121,6 +126,11 @@ impl InteractiveMode for ResidentInteractive {
     const PREFER_MAPPED: bool = true;
 }
 impl<T: InteractiveMode> Policy for T {
+    fn prewarm_gap(&self) -> std::time::Duration {
+        // Let a serial client receive its result and submit the next turn
+        // before committing the queue to a non-preemptible background load.
+        std::time::Duration::from_millis(4)
+    }
     fn prefer_mapped_turn(&self) -> bool {
         T::PREFER_MAPPED
     }

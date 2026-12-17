@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Timer
 from time import monotonic, sleep
 
-from decode_load import verify as verify_load
+from decode_load import graph_mode, verify as verify_load
 from decode_steps import prompt
 from live_kv import digest
 from paired import Monitor
@@ -137,6 +137,7 @@ def collect(host, worker, catalog):
         path = Path(tmp) / "catalog.json"
         path.write_text(json.dumps(config))
         return dict(host=digest(host), worker=digest(worker), device=device,
+                    graph_segments=graph_mode(),
                     budget=config["devices"][device],
                     files={p["id"]: {k: v["sha256"] for k, v in p["release"].items()} for p in plans},
                     runs=[trial(host, path, order) for order in (plans, plans[::-1])])
@@ -231,6 +232,10 @@ def verify(data):
 
 
 def compare(report, resident, limited):
+    if (resident.get("previous_worker") != limited.get("previous_worker")
+            or resident.get("graph_segments") != limited.get("graph_segments")
+            or report.get("graph_segments") != resident.get("graph_segments")):
+        raise ValueError("different worker control or graph checkpoint policy")
     for field in ("host", "worker", "models", "releases", "duration", "slice_ms"):
         if resident[field] != limited[field]:
             raise ValueError(f"changed {field}")

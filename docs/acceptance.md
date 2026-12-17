@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## CUDA 图同步频率的自动选择
+
+执行器 `3d2c16d8` 支持 `MUXRT_CUDA_GRAPH_SEGMENTS=auto`，用同批次宽度实测的中点耗时和近期让出记录决定是否等待第一段及第三段。[双常驻和受限预算回放](../replays/evidence/agent-mix/shared-placement/graph-auto/README.md)中，SmolLM2 后台的前台派发 P95 降低，另一个方向收益不稳定。两档预算的输出与两段对照一致，显存峰值未增长。受限预算下只有一轮多完成 4 条后台请求，部分 token 间隔 P99 上升，常驻跟踪中有一次六步提交超过 24 ms。保留默认两段。
+
 ## CUDA 图分段与持续竞争
 
 执行器 `016c743f` 支持在可让出的全窗口 BF16 解码中设置 `MUXRT_CUDA_GRAPH_SEGMENTS=4`。[双向固定到达回放](../replays/evidence/agent-mix/shared-placement/graph-checkpoints/README.md)验证了每个分段边界的让出和恢复。两个方向的前台派发和首 token P95 降低，部分 token 间隔 P99 升高。后台一轮少完成 4 条请求，其余持平。跟踪时有两次四段执行超过 24 ms 软预算。未通过持续负载验收，默认仍在中点让出。

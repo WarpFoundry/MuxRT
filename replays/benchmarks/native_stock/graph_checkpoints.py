@@ -36,6 +36,9 @@ def verify(service, trace):
     if ("previous_worker" not in trace or set(depths) != set(trace["models"])
             or any(type(d) is not int or d < 4 for d in depths.values())):
         raise ValueError("missing comparison or layer counts")
+    mode = trace.get("graph_segments", "4")  # Initial fixed-four archive predates the field.
+    if mode not in ("auto", "4"):
+        raise ValueError("unknown checkpoint mode")
     totals = {}
     for s in trace["runs"]:
         model = trace["models"][s["direction"]]
@@ -46,9 +49,15 @@ def verify(service, trace):
             if key.startswith("0-"):
                 totals.setdefault((model, parts), Counter()).update(counts)
     for (model, parts), counts in totals.items():
-        if set(counts) != {depths[model] * i // parts for i in range(1, parts)}:
-            raise ValueError("not all background checkpoints were exercised")
-        print(model, parts, "segments, session receipts by layer", dict(sorted(counts.items())))
+        # Automatic polling can legitimately stay at the midpoint on a cheap shape.
+        expected = 2 if mode == "auto" else parts
+        if not {depths[model] * i // expected for i in range(1, expected)} <= set(counts):
+            raise ValueError("missing background checkpoints")
+        print(model, 2 if parts == 2 else mode, "segments, session receipts by layer",
+              dict(sorted(counts.items())))
+    if mode == "auto" and all(len(c) == 1 for c in totals.values()):
+        raise ValueError("no quarter boundaries observed in automatic replay")
+    return totals
 
 
 if __name__ == "__main__":

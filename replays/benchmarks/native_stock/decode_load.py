@@ -17,6 +17,11 @@ from decode_steps import prompt
 from live_kv import digest
 
 
+def graph_mode():
+    mode = os.environ.get("MUXRT_CUDA_GRAPH_SEGMENTS")
+    return mode if mode in ("4", "auto") else None
+
+
 def schedule(models, interval, cap, duration, trace):
     events = []
     for front, model in enumerate(models):
@@ -135,7 +140,10 @@ def collect(host, worker, catalog, directory, duration, trace, slice_ms, previou
     result = dict(host=digest(host), worker=digest(worker), models=models, duration=duration, trace=trace,
                   releases=[{k: v["sha256"] for k, v in p["release"].items()} for p in config["plans"]],
                   runs=[])
-    if trace and os.environ.get("MUXRT_CUDA_GRAPH_SEGMENTS") == "4":
+    mode = graph_mode()
+    if mode:
+        result["graph_segments"] = mode
+    if trace and mode:
         result["checkpoint_depths"] = {
             p["model"]: json.loads(Path(p["release"]["config.json"]["source"]).read_text())["num_hidden_layers"]
             for p in config["plans"]}
@@ -296,6 +304,8 @@ def verify(data):
 def compare(service, traced):
     if service["trace"] or not traced["trace"]:
         raise ValueError("expected timing then traced runs")
+    if service.get("graph_segments") != traced.get("graph_segments"):
+        raise ValueError("different graph checkpoint policies")
     if service.get("previous_worker") != traced.get("previous_worker"):
         raise ValueError("different control workers")
     if service.get("slice_ms") != traced.get("slice_ms"):

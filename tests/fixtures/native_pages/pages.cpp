@@ -37,4 +37,25 @@ int main() {
         assert(b.length() == 1 && pool.available() == 1);
     }
     assert(pool.available() == 4);
+
+    muxrt::PagePool long_pool(4096, 4, 12);
+    {
+        muxrt::PageTable seq(long_pool);
+        uintptr_t address = 0;
+        unsigned moves = 0;
+        for (uint32_t i = 0; i < 16384; ++i) {
+            auto append = seq.append(1);
+            auto view = append.view();
+            auto current = reinterpret_cast<uintptr_t>(view.ids);
+            moves += current != address;
+            address = current;
+            assert(view.count == 1 + i / 4 && view.committed == i);
+            assert(view.ids[0] == 12 && view.ids[view.count - 1] == 12 + i / 4);
+            assert(long_pool.available() + view.count == 4096);
+            append.commit(1);
+        }
+        assert(moves < 32);
+        fails<std::length_error>([&] { seq.append(1); });
+    }
+    assert(long_pool.available() == 4096);
 }

@@ -1,6 +1,7 @@
 // Fixed-capacity logical pages for single-threaded cooperative workers.
 // The backend owns storage and must finish access before commit or rollback.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
@@ -92,7 +93,13 @@ public:
         const auto need = count(length_ + n);
         if (need - pages_.size() > pool_.available())
             throw std::length_error("page pool exhausted");
-        pages_.reserve(need);
+        // Reserve host metadata before taking any pages. Repeated one-token
+        // appends must not copy the entire index on every page boundary.
+        if (need > pages_.capacity()) {
+            const auto growth = pages_.capacity() + pages_.capacity() / 2;
+            const auto available = pages_.size() + pool_.available();
+            pages_.reserve(std::max<std::size_t>(need, std::min(growth, available)));
+        }
         while (pages_.size() < need) {
             pages_.push_back(pool_.free_.back());
             pool_.free_.pop_back();

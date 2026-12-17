@@ -64,7 +64,7 @@ private:
         size_t output = 0;
         std::vector<size_t> release;
     };
-    struct Direct { struct PhasePlans {}; };
+    struct Direct { struct PhasePlans {}; struct Prepared {}; };
     struct Phase {
         std::vector<Node> nodes;
         std::set<std::string> next;
@@ -76,6 +76,7 @@ private:
     struct Flow {
         detail::Layout layout;
         std::string entry;
+        bool step_batch = false;
         std::map<std::string, Phase> phases;
     };
     struct Program {
@@ -90,6 +91,7 @@ private:
 public:
     class Cursor final : public Session {
         friend struct Frame;
+        friend class PlanModel;
         std::shared_ptr<const Program> owner;
         std::string task, phase;
         Json request;
@@ -145,37 +147,57 @@ public:
             return true;
         }
 
-        Json step() override { return step_with_budget(0); }
-        Json step_with_budget(double ms) override {
-            const auto& stage = flow().phases.at(phase);
-            Bank values(stage.slots);
-            Bank pending = bank;
-            // If any callback throws, discard even partially filled cache entries.
-            struct Guard {
-                Cursor& cursor;
-                bool committed = false;
-                ~Guard() { if (!committed) cursor.discard_reuse(); }
-            } guard{*this};
-            // Optional phase preflight shares the ordinary cursor and commit path.
-            [[maybe_unused]] auto prepared = [&]() {
+    private:
+        // One transaction per cursor, regardless of whether a kernel serves one
+        // or multiple rows. Never publish pending state until finish succeeds.
+        struct Turn {
+            Cursor& c;
+            const Phase& stage;
+            Bank values, pending;
+            typename std::conditional_t<std::is_void_v<Planner>, Direct, Planner>::Prepared prepared;
+            bool committed = false;
+
+            explicit Turn(Cursor& cursor)
+                : c(cursor), stage(c.flow().phases.at(c.phase)), values(stage.slots), pending(c.bank) {}
+            Turn(const Turn&) = delete;
+            ~Turn() { if (!committed) c.discard_reuse(); }
+            void prepare() {
                 if constexpr (!std::is_void_v<Planner>)
-                    return Planner::prepare(stage, request, position, bank, cache, arena);
-                else return nullptr;
-            }();
-            for (size_t i = 0; i < stage.nodes.size(); ++i) {
+                    prepared = Planner::prepare(stage, c.request, c.position, c.bank, c.cache, c.arena);
+            }
+            Frame frame(size_t i, double ms) {
                 const auto& n = stage.nodes[i];
-                auto& out = values[n.output];
-                if (n.cache && cache[*n.cache]) {
-                    out = cache[*n.cache];
-                } else {
-                    Frame frame{*this, request, position, ms, values, bank, n.inputs, n.reads};
-                    if constexpr (std::is_void_v<Planner>) out = n.run(frame);
-                    else out = prepared[i](frame);
-                    if (n.cache) cache[*n.cache] = out;
-                }
+                return Frame{c, c.request, c.position, ms, values, c.bank, n.inputs, n.reads};
+            }
+            std::optional<T>& output(size_t i) { return values[stage.nodes[i].output]; }
+            void publish(size_t i) {
+                const auto& n = stage.nodes[i];
+                auto& out = output(i);
+                if (n.cache) c.cache[*n.cache] = out;
                 if (n.write) pending[*n.write] = out;
                 for (auto slot : n.release) values[slot].reset();
             }
+            bool reuse(size_t i) {
+                auto slot = stage.nodes[i].cache;
+                if (!slot || !c.cache[*slot]) return false;
+                output(i) = c.cache[*slot];
+                publish(i);
+                return true;
+            }
+            void single(size_t i, double ms) {
+                auto args = frame(i, ms);
+                if constexpr (std::is_void_v<Planner>) output(i) = stage.nodes[i].run(args);
+                else output(i) = prepared[i](args);
+                publish(i);
+            }
+            Json finish() {
+                auto progress = c.commit(stage, values, pending);
+                committed = true;
+                return progress;
+            }
+        };
+
+        Json commit(const Phase& stage, const Bank& values, Bank& pending) {
             auto d = owner->finish(task, phase, request, position, *values[stage.nodes.back().output]);
             const bool done = !d.output.is_null();
             if (done ? (!stage.terminal || !d.next.empty()) : !stage.next.count(d.next))
@@ -184,7 +206,10 @@ public:
                 d.unit.empty()) throw std::runtime_error("invalid phase progress");
             Json progress = {{"phase", phase}, {"work", {{"unit", d.unit}, {"count", d.advance}}}};
             if (done) progress["output"] = std::move(d.output);
-            else progress["next_phase"] = d.next;
+            else {
+                progress["next_phase"] = d.next;
+                if (flow().step_batch) progress["batch_key"] = d.next;
+            }
 
             // Publish only after every callback and the transition have succeeded.
             if (done) discard_reuse();
@@ -194,14 +219,32 @@ public:
                     if (n.write)
                         for (size_t slot : invalidate[*n.write]) cache[slot].reset();
             }
-            guard.committed = true;
             bank.swap(pending);
             phase.swap(d.next);
             position += d.advance;
             return progress;
         }
+
+    public:
+        Json step() override { return step_with_budget(0); }
+        Json step_with_budget(double ms) override {
+            Turn turn(*this);
+            turn.prepare();
+            for (size_t i = 0; i < turn.stage.nodes.size(); ++i)
+                if (!turn.reuse(i)) turn.single(i, ms);
+            return turn.finish();
+        }
     };
 
+protected:
+    using PendingTurn = typename Cursor::Turn;
+    Cursor& owned_cursor(Session* session) const {
+        auto* cursor = dynamic_cast<Cursor*>(session);
+        if (!cursor || cursor->owner != program) throw std::invalid_argument("foreign execution cursor");
+        return *cursor;
+    }
+
+public:
     PlanModel(const Json& plan, const Binder& bind, Finish finish, AllowReuse allow = {},
               SessionMemory memory = {}) {
         const auto& ir = plan.at("execution_plan");
@@ -229,6 +272,8 @@ public:
         if (groups.size() != p->recovery.size()) throw std::runtime_error("unmapped group");
         for (const auto& [task, flow] : ir.at("tasks").items()) {
             auto& f = p->tasks[task];
+            if (plan.contains("step_batch"))
+                f.step_batch = plan.at("step_batch").value(task, size_t(1)) > 1;
             f.layout.invalidate.resize(groups.size());
             f.entry = flow.at("entry").template get<std::string>();
             for (const auto& [name, stage] : flow.at("phases").items()) {

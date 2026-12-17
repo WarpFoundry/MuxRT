@@ -39,12 +39,26 @@ struct TensorVariant {
     std::function<void(const TensorModel::Frame&, const TensorSpec&, void*)> launch;
 };
 
+// The provider certifies which rows can share one launch. A missing key
+// requests the ordinary single-row variant for this invocation.
+struct TensorBatch {
+    struct Row {
+        TensorModel::Frame frame;
+        const TensorSpec& output;
+        void* destination;
+    };
+    size_t limit;
+    std::function<std::optional<Shape>(const TensorModel::Frame&, const TensorSpec&)> group;
+    std::function<void(const std::vector<Row>&)> launch;
+};
+
 struct TensorOp {
     using Infer = std::function<TensorSpec(const ShapeContext&)>;
     Infer infer;
     std::vector<TensorVariant> variants;
     std::shared_ptr<TensorTuning> tuning;
     std::string identity;
+    std::shared_ptr<const TensorBatch> batch;
     std::shared_ptr<TensorProfiles> profiles;
     explicit operator bool() const { return infer && !variants.empty(); }
 
@@ -217,8 +231,14 @@ public:
                 throw std::invalid_argument("invalid tensor implementation");
         auto identity = Json::array({op, provider}).dump();
         if (!ops.emplace(Key{std::move(op), std::move(provider)},
-                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), profiles}).second)
+                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), {}, profiles}).second)
             throw std::invalid_argument("duplicate tensor op and provider");
+    }
+    void add_batch(const std::string& op, const std::string& provider, TensorBatch batch) {
+        auto& target = ops.at({op, provider});
+        if (target.batch || batch.limit < 2 || !batch.group || !batch.launch)
+            throw std::invalid_argument("invalid or duplicate tensor batch implementation");
+        target.batch = std::make_shared<const TensorBatch>(std::move(batch));
     }
     TensorOp operator()(const std::string& op, const std::string& provider) const {
         auto it = ops.find({op, provider});

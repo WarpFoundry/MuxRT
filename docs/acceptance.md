@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## BF16 首批中部分请求共享前缀
+
+CUDA 后端 `6b712d84` 支持在三路和四路首次合批中选择一个共享前缀的子集。[双模型交叉回放](../replays/evidence/agent-mix/shared-placement/prefix-groups/README.md)中，四路有三路共享时整批首 token 延迟下降 27.4% 至 34.9%，两路间隔共享时下降 15.6% 至 18.1%。中断后各会话独立恢复，逐 token 输出与旧版一致。数据仅覆盖合成输入和内部版本对照。
+
 ## 原生生成循环的主机分配
 
 [六组隔离测试和双实例 BF16 回放](../replays/evidence/agent-mix/shared-placement/generation-allocations/README.md)验证了页号数组按需扩容和批内缓冲复用。主机分配次数减少约 56% 至 63%。真机窗口完成量和采样显存峰值相同，尚未证明端到端提速。

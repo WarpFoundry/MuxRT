@@ -486,7 +486,7 @@ public:
     template<bool Mha,class Layer>
     void rows(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n,
                float eps, const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
-               float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits, bool wide_decode, const unsigned* ends, unsigned common) {
+               float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits, bool wide_decode, const unsigned* ends, muxrt::cuda::BatchPrefix prefix) {
         constexpr unsigned h=Mha ? 2048 : 1024, qd=2048, inner=Mha ? 8192 : 3072;
         auto norm=reinterpret_cast<B*>(stage);
         auto out=reinterpret_cast<B*>(up);
@@ -547,8 +547,8 @@ public:
             grouped_rms<false,false,false,h><<<n,h/8>>>(x,b.input,norm,eps);
         project(b.q,b.pair_q,norm,ProjectionSize<Mha ? 3*qd : 4096,h>{});
         auto share_kv=[&] {
-            if (common) check(muxrt::cuda::replicate_prefix<Mha ? qd : 1024,Shape::page>(
-                positions,pages,keys,values,common,ends,ends[2]==n ? 3 : 4,cudaStreamPerThread));
+            if (prefix.length) check(muxrt::cuda::replicate_prefix<Mha ? qd : 1024,Shape::page>(
+                positions,pages,keys,values,prefix,n,cudaStreamPerThread));
         };
         if constexpr (Mha) {
             append_mha64<<<dim3(n,32),32>>>(out,norm,positions,rotary,pages,keys,values);

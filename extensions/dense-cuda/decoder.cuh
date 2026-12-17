@@ -394,16 +394,16 @@ public:
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
                bool need_logits=true, bool wide_decode=false, const unsigned* ends=nullptr,
-               bool independent=false, unsigned common=0) {
+               bool independent=false, muxrt::cuda::BatchPrefix prefix={}) {
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
             if (s.mha_window)
                 return full.rows<true>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends,common);
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends,prefix);
             if (s.hidden==1024)
                 return full.rows<false>(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends,common);
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends,prefix);
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                             positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode,ends);
         }
@@ -444,12 +444,6 @@ public:
         project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         const bool direct=s.share_attention() && tensor_prefill({b.o.to(x,h),{},{}},qd,n);
-        muxrt::cuda::BatchPrefix prefix{};
-        if (common) {
-            prefix.length=common;
-            prefix.followers=ends[2]==n ? 2 : 3;
-            std::copy_n(ends,prefix.followers,prefix.start);
-        }
         if (direct) {
             AttentionColumns columns{scratch,n*qd,((32-n%32)%32)*qd,packed(qd)};
             paged<Weight>(b,n,columns,projection_plan,false,prefix);
@@ -613,22 +607,26 @@ public:
             }
         }
         std::vector<std::vector<float>> logits(rows.size());
-        unsigned common=0;
+        muxrt::cuda::PrefixGroup group{};
         if (shared && token_only && (s.share_attention() || (s.full_window() && s.row_cache())))
-            common=muxrt::cuda::batch_prefix(rows);
+            group=muxrt::cuda::prefix_group(rows);
         // Only the uploaded queries shrink. The session reservation and
         // receipt still cover the entire prompt in the original page table.
         std::vector<llm::Row> packed;
-        if (common) {
+        if (group.length) {
+            unsigned omitted=0;
             packed=rows;
             for (unsigned i=1;i<packed.size();++i) {
+                const auto common=group.skip(i);
                 packed[i].tokens+=common;
                 packed[i].cache.committed+=common;
                 packed[i].cache.pending-=common;
-                ends[i]-=i*common;
+                omitted+=common;
+                ends[i]-=omitted;
             }
         }
-        const auto view = inputs.upload(common ? packed : rows,cudaStreamPerThread);
+        const auto copies=group.bind(ends,rows.size());
+        const auto view = inputs.upload(group.length ? packed : rows,cudaStreamPerThread);
         const auto n = view.count;
         auto* tokens = view.tokens;
         positions = view.positions;
@@ -730,7 +728,7 @@ public:
                 const unsigned initial_layer=layer;
                 while (layer < layers.size()) {
                     block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,
-                          layer==initial_layer,outputs!=0,false,shared ? ends : nullptr,false,common);
+                          layer==initial_layer,outputs!=0,false,shared ? ends : nullptr,false,copies);
                     ++layer;
                     if (!cooperative || layer == layers.size()) continue;
                     // Timed grants need the actual completion time. For hints
@@ -750,16 +748,18 @@ public:
                     const auto key = rows.size()==2 && s.full_window()
                         ? "resume-" + std::to_string(++continuation_id) : std::string{};
                     size_t offset = 0;
+                    unsigned index=0;
                     for (const auto& row : rows) {
                         auto saved = std::make_unique<Saved>(layer, size_t(row.cache.pending)*s.hidden, lease(row));
                         // A resumed sibling can run alone after the leader is cancelled.
-                        const size_t skip=offset ? size_t(common)*s.hidden : 0;
+                        const size_t skip=size_t(group.skip(index++))*s.hidden;
+                        const auto* source=x+size_t(copies.source)*s.hidden;
                         if (skip && !saved->slot) {
-                            check(cudaMemcpy(saved->host.data(),x,skip*sizeof(float),cudaMemcpyDeviceToHost));
+                            check(cudaMemcpy(saved->host.data(),source,skip*sizeof(float),cudaMemcpyDeviceToHost));
                             check(cudaMemcpy(saved->host.data()+skip,x+offset,
                                 (saved->elements-skip)*sizeof(float),cudaMemcpyDeviceToHost));
                         } else if (skip) {
-                            check(cudaMemcpyAsync(saved->slot->data,x,skip*sizeof(float),cudaMemcpyDeviceToDevice));
+                            check(cudaMemcpyAsync(saved->slot->data,source,skip*sizeof(float),cudaMemcpyDeviceToDevice));
                             check(cudaMemcpyAsync(saved->slot->data+skip,x+offset,
                                 (saved->elements-skip)*sizeof(float),cudaMemcpyDeviceToDevice));
                         } else saved->save(x+offset);
@@ -806,7 +806,7 @@ public:
                 check(cudaMemcpy(picks,winner,(batch_open ? outputs : n)*sizeof(Choice),cudaMemcpyDeviceToHost));
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
-                end += rows[i].cache.pending-(i ? common : 0);
+                end += rows[i].cache.pending-group.skip(i);
                 if (!rows[i].need_logits) continue;
                 if (batch_scores || batch_open) {
                     const size_t slot=batch_open ? i : end-1;

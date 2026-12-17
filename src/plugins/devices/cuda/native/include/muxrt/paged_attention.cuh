@@ -16,7 +16,19 @@ struct Position {
 // Only fresh, token-identical causal prefixes can be omitted from the
 // follower queries. The caller still reserves private pages for each row.
 struct BatchPrefix {
-    uint32_t length=0, followers=0, start[3]={};
+    // Source and starts are offsets in the packed query array.
+    uint32_t length=0, followers=0, start[3]={}, source=0;
+
+    bool valid(uint32_t tokens) const {
+        if (!length || !followers || followers>3 || source>=tokens || length>=tokens-source)
+            return false;
+        uint32_t last=source+length;
+        for (unsigned i=0;i<followers;++i) {
+            if (start[i]<=last || start[i]>=tokens) return false;
+            last=start[i];
+        }
+        return true;
+    }
 };
 
 namespace detail {
@@ -38,10 +50,11 @@ __global__ void append(const Position* positions, const uint32_t* pages, uint32_
         v_pool[dst + d] = values[src + d];
     }
     if constexpr (Share) {
-        if (blockIdx.x>=prefix.length) return;
+        const unsigned token=blockIdx.x-prefix.source;
+        if (token>=prefix.length) return;
         for (unsigned i=0;i<prefix.followers;++i) {
             const auto table=positions[prefix.start[i]].table;
-            const size_t target=(slot(pages+table,width,blockIdx.x)*gridDim.y+blockIdx.y)*Dim;
+            const size_t target=(slot(pages+table,width,token)*gridDim.y+blockIdx.y)*Dim;
             for (int d=threadIdx.x;d<Dim;d+=32) {
                 k_pool[target+d]=keys[src+d];
                 v_pool[target+d]=values[src+d];
@@ -311,14 +324,7 @@ cudaError_t planned_attention(const Position* positions, const uint32_t* pages, 
     if (!tokens || !width || !q_heads || !kv_heads || q_heads % kv_heads ||
         !positions || !pages || !query || !keys || !values || !k_pool || !v_pool || !output)
         return cudaErrorInvalidValue;
-    if (prefix.length) {
-        if (independent || !prefix.followers || prefix.followers>3) return cudaErrorInvalidValue;
-        uint32_t last=prefix.length;
-        for (unsigned i=0;i<prefix.followers;++i) {
-            if (prefix.start[i]<=last || prefix.start[i]>=tokens) return cudaErrorInvalidValue;
-            last=prefix.start[i];
-        }
-    }
+    if (prefix.length && (independent || !prefix.valid(tokens))) return cudaErrorInvalidValue;
     if constexpr (Dim == 64 || Dim == 128) {
         if (width==16 && (tokens==1 || (independent &&
             (plan.group==1 || tokens<plan.min_tokens)))) {

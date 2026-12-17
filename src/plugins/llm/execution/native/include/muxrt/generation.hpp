@@ -143,6 +143,7 @@ class Generation : public Model, public StepBatch {
             }
             auto read = [&](const Json& values, std::vector<int32_t>& tokens) {
                 if (!values.is_array()) throw std::invalid_argument("expected token array");
+                tokens.reserve(values.size());
                 for (const auto& id : values) {
                     if (!id.is_number_integer() || id.get<uint64_t>() >= owner.limits_.vocab)
                         throw std::invalid_argument("token outside vocabulary");
@@ -222,16 +223,26 @@ class Generation : public Model, public StepBatch {
         }
         Json finish(const Row& input, uint32_t previous) {
             const auto& cache = input.cache;
-            Json reply = {{"phase", cache.committed < prompt_.size() ? "prefill" : "decode"},
-                          {"work", {{"unit", "tokens"}, {"count", previous + cache.pending}}},
-                          {"telemetry", {{"cached_tokens", table.length()}}}};
+            // Populate nested objects in place. JSON initializer lists
+            // otherwise materialize temporary arrays for every key/value.
+            Json reply;
+            reply["phase"] = cache.committed < prompt_.size() ? "prefill" : "decode";
+            auto& progress = reply["work"];
+            progress["unit"] = "tokens";
+            progress["count"] = previous + cache.pending;
+            auto& telemetry = reply["telemetry"];
+            telemetry["cached_tokens"] = table.length();
             if (input.need_logits) {
                 reply["tokens"] = previous + 1;
                 if (done()) {
-                    reply["output"] = {{"token_ids", std::move(output_)}};
+                    reply["output"]["token_ids"] = std::move(output_);
                     return reply;
                 }
-                if (stream_) reply["delta"] = {{"index", output_.size() - 1}, {"token_id", output_.back()}};
+                if (stream_) {
+                    auto& delta = reply["delta"];
+                    delta["index"] = output_.size() - 1;
+                    delta["token_id"] = output_.back();
+                }
             }
             // Offer a common key only between complete token windows.
             // Layer continuations retain their private resume key.
@@ -240,7 +251,9 @@ class Generation : public Model, public StepBatch {
             if (decode_steps(true) > 1) reply["next_phase"] = "decode_auto";
             else if (decode_steps() > 1) reply["next_phase"] = "decode_" + std::to_string(decode_steps());
             reply["batch_key"] = mixed_ && !input.budget_start ? "mixed" : (prefill() ? "prefill" : "decode");
-            reply["telemetry"]["next_batch_work"] = {{"units", work()}, {"limit", owner_.limits_.batch_tokens}};
+            auto& next = telemetry["next_batch_work"];
+            next["units"] = work();
+            next["limit"] = owner_.limits_.batch_tokens;
             return reply;
         }
         Json step() override {
@@ -323,12 +336,27 @@ private:
         return results;
     }
 
+    // Only an uninterrupted, nonterminal batch can continue in the same
+    // dispatch. Keep its storage local to the turn so exceptions still roll
+    // back all uncommitted writes and discard unclaimed layer states.
+    struct TurnBuffers {
+        std::vector<std::optional<PageTable::Append>> writes;
+        std::vector<std::unique_ptr<PrefillState>> paused;
+        std::vector<Row> rows;
+        std::vector<int32_t> picks;
+
+        explicit TurnBuffers(size_t width) : writes(width), paused(width), picks(width, -1) {
+            rows.reserve(width);
+        }
+    };
+
     BatchRows run(const std::vector<Session*>& states, std::optional<double> budget) {
         DecodeWindow window(budget);
         std::optional<detail::GenerationTiming> timing;
         if (measure_) timing.emplace(window.start, max_decode_steps);
+        TurnBuffers buffers(states.size());
         for (uint32_t previous = 0; ; ++previous) {
-            auto replies = run_once(states, window, previous, timing ? &*timing : nullptr);
+            auto replies = run_once(states, window, previous, timing ? &*timing : nullptr, buffers);
             if (!replies.empty()) {
                 if (timing) timing->publish(replies, budget);
                 return replies;
@@ -339,13 +367,15 @@ private:
     // An empty result continues the same nonempty group without publishing
     // intermediate receipts. Never silently change batch shape within a turn.
     BatchRows run_once(const std::vector<Session*>& states, DecodeWindow& window, uint32_t previous,
-                       detail::GenerationTiming* timing) {
+                       detail::GenerationTiming* timing, TurnBuffers& buffers) {
         const auto budget = window.grant;
         // A waiting sibling (including a missing storage row) needs a boundary.
         uint32_t cap = states.size() == active_ ? max_decode_steps : 1;
-        std::vector<std::optional<PageTable::Append>> writes(states.size());
-        std::vector<std::unique_ptr<PrefillState>> paused(states.size());
-        std::vector<Row> rows;
+        auto& [writes, paused, rows, picks] = buffers;
+        if (previous) {
+            rows.clear();
+            std::fill(picks.begin(), picks.end(), -1);
+        }
         auto remaining = limits_.batch_tokens;
         for (auto* state : states) {
             if (!state) throw std::invalid_argument("missing generation session");
@@ -367,7 +397,6 @@ private:
             if (seq.prefill()) rows.back().pause = &paused[i];
             else rows.back().decode_pause = &paused[i];
         }
-        std::vector<int32_t> picks(rows.size(), -1);
         for (size_t i = 0; i < rows.size(); ++i)
             if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy())
                 rows[i].greedy_token = &picks[i];

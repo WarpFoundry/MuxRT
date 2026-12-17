@@ -11,6 +11,7 @@ struct Counter : llm::Generation {
     bool yield_requested() override { return handoff; }
     unsigned pause_at = 0, expected_resume = 0;
     int device_pick = -1;
+    unsigned omit_pick_at = 0;
     double budget = 0;
     bool timed = false;
     std::vector<std::chrono::steady_clock::time_point> starts;
@@ -36,7 +37,7 @@ struct Counter : llm::Generation {
                 continue;
             }
             if (device_pick >= 0 && row.greedy_token) {
-                *row.greedy_token = device_pick;
+                if (!omit_pick_at || row.cache.committed != omit_pick_at) *row.greedy_token = device_pick;
                 result.emplace_back();
                 continue;
             }
@@ -159,6 +160,31 @@ void check_auto_decode() {
     }
 }
 
+void check_turn_rollback() {
+    Counter model;
+    model.device_pick = 4;
+    model.omit_pick_at = 2;
+    Json input = {{"input_ids",{1}}, {"max_new_tokens",5}, {"decode_steps",4}};
+    {
+        auto left = model.open("generate", input);
+        auto right = model.open("generate", input);
+        std::vector<Session*> rows{left.get(), right.get()};
+        model.step_batch(rows);
+        // The first decode consumes the rest of the page. The second
+        // reserves new pages but returns neither logits nor a fresh pick.
+        // A stale pick from the first decode must not validate the second.
+        rejected([&] { model.step_batch(rows); });
+        assert(model.free_pages() == 6);
+        model.omit_pick_at = 0;
+        for (const auto& r : model.step_batch(rows)) {
+            const auto& reply = std::get<Json>(r);
+            assert(reply.at("tokens") == 3);
+            assert(reply.at("output").at("token_ids") == Json::array({4,4,4,4,4}));
+        }
+    }
+    assert(model.free_pages() == 8);
+}
+
 void check_decode_steps() {
     Counter engine;
     Json input = {{"input_ids",{1}}, {"max_new_tokens",7}, {"decode_steps",4}};
@@ -245,6 +271,7 @@ void check_decode_steps() {
 int main() {
     check_generation_timing();
     check_auto_decode();
+    check_turn_rollback();
     check_decode_steps();
     Counter model, other;
     Json prompt = {{"input_ids",{1,2,3,4,5}}, {"max_new_tokens",4}};

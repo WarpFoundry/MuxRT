@@ -2,6 +2,7 @@
 // value or owning handle. Providers own buffers, stream ordering and lifetimes.
 #pragma once
 #include "model_worker.hpp"
+#include "execution_layout.hpp"
 #include <functional>
 #include <limits>
 #include <optional>
@@ -25,21 +26,23 @@ public:
         const Json& request;
         uint64_t position;
         double phase_budget_ms;
-        const T& input(size_t i) const { return values.at(inputs.at(i)); }
+        const T& input(size_t i) const { return values.at(inputs.at(i)).value(); }
         const std::optional<T>& state(size_t i) const { return bank.at(reads.at(i)); }
     private:
         friend class Cursor;
-        Frame(const Json& r, uint64_t pos, double ms, const std::vector<T>& v,
+        Frame(const Json& r, uint64_t pos, double ms, const Bank& v,
               const Bank& b, const std::vector<size_t>& args, const std::vector<size_t>& states)
             : request(r), position(pos), phase_budget_ms(ms), values(v), bank(b),
               inputs(args), reads(states) {}
-        const std::vector<T>& values;
+        const Bank& values;
         const Bank& bank;
         const std::vector<size_t>& inputs;
         const std::vector<size_t>& reads;
     };
     using Kernel = std::function<T(const Frame&)>;
     using Binder = std::function<Kernel(const std::string& op, const std::string& provider)>;
+    // Both producer and provider must opt in. A denied node also disables its descendants.
+    using AllowReuse = std::function<bool(const std::string& op, const std::string& provider)>;
     using Finish = std::function<Decision(const std::string& task, const std::string& phase,
                                           const Json& request, uint64_t position, const T&)>;
     using Slice = std::function<T(size_t group, const T&, uint64_t length)>;
@@ -48,14 +51,19 @@ private:
     struct Node {
         Kernel run;
         std::vector<size_t> inputs, reads;
-        std::optional<size_t> write;
+        std::optional<size_t> write, cache;
+        bool reusable = false, allowed = false;
+        size_t output = 0;
+        std::vector<size_t> release;
     };
     struct Phase {
         std::vector<Node> nodes;
         std::set<std::string> next;
         bool terminal;
+        size_t slots = 0;
     };
     struct Flow {
+        detail::Layout layout;
         std::string entry;
         std::map<std::string, Phase> phases;
     };
@@ -72,14 +80,23 @@ public:
         std::shared_ptr<const Program> owner;
         std::string task, phase;
         Json request;
-        Bank bank;
+        Bank bank, cache;
         uint64_t position = 0;
         const Flow& flow() const { return owner->tasks.at(task); }
 
     public:
         Cursor(std::shared_ptr<const Program> p, std::string t, Json input)
             : owner(std::move(p)), task(std::move(t)), request(std::move(input)),
-              bank(owner->recovery.size()) { phase = flow().entry; }
+              bank(owner->recovery.size()) {
+            phase = flow().entry;
+            cache.resize(flow().layout.cache_slots);
+        }
+
+        // Derived values are disposable. Never transfer them to another request.
+        void discard_reuse() noexcept {
+            for (auto& value : cache) value.reset();
+        }
+        size_t temporary_slots() const { return flow().phases.at(phase).slots; }
 
         class Snapshot {
             friend class Cursor;
@@ -116,11 +133,26 @@ public:
         Json step() override { return step_with_budget(0); }
         Json step_with_budget(double ms) override {
             const auto& stage = flow().phases.at(phase);
-            std::vector<T> values;
-            values.reserve(stage.nodes.size());
-            for (const auto& n : stage.nodes)
-                values.push_back(n.run(Frame{request, position, ms, values, bank, n.inputs, n.reads}));
-            auto d = owner->finish(task, phase, request, position, values.back());
+            Bank values(stage.slots);
+            Bank pending = bank;
+            // If any callback throws, discard even partially filled cache entries.
+            struct Guard {
+                Cursor& cursor;
+                bool committed = false;
+                ~Guard() { if (!committed) cursor.discard_reuse(); }
+            } guard{*this};
+            for (const auto& n : stage.nodes) {
+                auto& out = values[n.output];
+                if (n.cache && cache[*n.cache]) {
+                    out = cache[*n.cache];
+                } else {
+                    out = n.run(Frame{request, position, ms, values, bank, n.inputs, n.reads});
+                    if (n.cache) cache[*n.cache] = out;
+                }
+                if (n.write) pending[*n.write] = out;
+                for (auto slot : n.release) values[slot].reset();
+            }
+            auto d = owner->finish(task, phase, request, position, *values[stage.nodes.back().output]);
             const bool done = !d.output.is_null();
             if (done ? (!stage.terminal || !d.next.empty()) : !stage.next.count(d.next))
                 throw std::runtime_error("illegal execution_plan transition from " + phase);
@@ -131,9 +163,14 @@ public:
             else progress["next_phase"] = d.next;
 
             // Publish only after every callback and the transition have succeeded.
-            Bank pending = bank;
-            for (size_t i = 0; i < values.size(); ++i)
-                if (auto dst = stage.nodes[i].write) pending[*dst] = std::move(values[i]);
+            if (done) discard_reuse();
+            else if (!cache.empty()) {
+                const auto& invalidate = flow().layout.invalidate;
+                for (const auto& n : stage.nodes)
+                    if (n.write)
+                        for (size_t slot : invalidate[*n.write]) cache[slot].reset();
+            }
+            guard.committed = true;
             bank.swap(pending);
             phase.swap(d.next);
             position += d.advance;
@@ -141,7 +178,7 @@ public:
         }
     };
 
-    PlanModel(const Json& plan, const Binder& bind, Finish finish) {
+    PlanModel(const Json& plan, const Binder& bind, Finish finish, AllowReuse allow = {}) {
         const auto& ir = plan.at("execution_plan");
         if (ir.at("version") != 1 || !finish) throw std::runtime_error("bad execution_plan");
         auto p = std::make_shared<Program>();
@@ -166,6 +203,7 @@ public:
         if (groups.size() != p->recovery.size()) throw std::runtime_error("unmapped group");
         for (const auto& [task, flow] : ir.at("tasks").items()) {
             auto& f = p->tasks[task];
+            f.layout.invalidate.resize(groups.size());
             f.entry = flow.at("entry").template get<std::string>();
             for (const auto& [name, stage] : flow.at("phases").items()) {
                 auto& phase = f.phases[name];
@@ -182,6 +220,12 @@ public:
                     }
                     Node n;
                     auto op = node.at("op").template get<std::string>();
+                    if (node.contains("reuse") && !node.at("reuse").is_null()) {
+                        if (node.at("reuse") != "dependencies")
+                            throw std::runtime_error("unknown reuse mode");
+                        n.reusable = true;
+                        n.allowed = allow && allow(op, provider);
+                    }
                     n.run = bind(op, provider);
                     if (!n.run) throw std::runtime_error("unbound operator " + op);
                     for (auto& id : node.value("inputs", std::vector<std::string>{}))
@@ -197,6 +241,7 @@ public:
                     phase.nodes.push_back(std::move(n));
                 }
                 if (phase.nodes.empty()) throw std::runtime_error("empty phase");
+                phase.slots = f.layout.compile(phase.nodes);
             }
             f.phases.at(f.entry);
             for (auto& entry : f.phases)

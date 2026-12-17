@@ -17,14 +17,20 @@ static void check(cudaError_t rc) {
 #endif
 
 static Engine::Kernel bind_op(const std::string& op, const std::string& provider) {
-    if (op == "add") {
+    if (op == "add" || op == "bias") {
+        auto operands = [bias = op == "bias"](const Engine::Frame& f) {
+            if (!bias) return std::make_pair(f.input(0), f.state(0).value_or(0));
+            std::cerr << "bias evaluation\n";
+            return std::make_pair(f.request.at("left").get<double>(), f.request.at("right").get<double>());
+        };
 #ifdef __CUDACC__
         if (provider != "cuda-add") return {};
         double* ptr;
         check(cudaMalloc(&ptr, sizeof(double)));
         std::shared_ptr<double> out(ptr, cudaFree);
-        return [out](const Engine::Frame& f) {
-            add<<<1,1>>>(f.input(0), f.state(0).value_or(0), out.get());
+        return [out, operands](const Engine::Frame& f) {
+            auto [x, y] = operands(f);
+            add<<<1,1>>>(x, y, out.get());
             check(cudaGetLastError());
             double result;
             check(cudaMemcpy(&result, out.get(), sizeof(result), cudaMemcpyDeviceToHost));
@@ -32,10 +38,15 @@ static Engine::Kernel bind_op(const std::string& op, const std::string& provider
         };
 #else
         if (provider != "scalar-add") return {};
-        return [](const Engine::Frame& f) { return f.input(0) + f.state(0).value_or(0); };
+        return [operands](const Engine::Frame& f) {
+            auto [x, y] = operands(f);
+            return x + y;
+        };
 #endif
     }
     if (!provider.empty()) return {};
+    if (op == "shift")
+        return [](const Engine::Frame& f) { return f.input(0) + f.input(1); };
     if (op == "read")
         return [](const Engine::Frame& f) { return f.request.at("items").at(f.position).get<double>(); };
     if (op == "halve")
@@ -53,6 +64,7 @@ static Decision finish(const std::string& task, const std::string&, const Json& 
 
 int main() {
     return muxrt::serve_model([](const std::filesystem::path&, const Json& plan) {
-        return std::make_unique<Engine>(plan, bind_op, finish);
+        return std::make_unique<Engine>(plan, bind_op, finish,
+            [](const std::string& op, const std::string&) { return op == "bias"; });
     });
 }

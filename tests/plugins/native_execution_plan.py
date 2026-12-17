@@ -20,6 +20,10 @@ def catalog(exe, cuda):
         providers={provider: dict(offers=contract, devices=[queue])},
     )
     ir = json.loads((SOURCE / "plan.json").read_text())
+    nodes = ir["tasks"]["sum"]["phases"]["scan"]["nodes"]
+    nodes.insert(0, dict(id="offset", op="bias", slot="combine", reuse="dependencies"))
+    nodes.insert(2, dict(id="adjusted", op="shift", inputs=["item", "offset"]))
+    nodes[-1]["inputs"] = ["adjusted"]
     state = dict(kind="recurrent", layers=1, dtype="f64", format="scalar", bytes_per_seq=8)
     plan = dict(id="arithmetic", model="example", plugin="native", tasks=list(ir["tasks"]),
                 compute=[queue], resident_mib={queue: 1}, session_mib={queue: 1}, work_mib={},
@@ -30,7 +34,7 @@ def catalog(exe, cuda):
 
 
 def jobs():
-    return [dict(id="a", model="example", task="sum", input=dict(items=[2, 5, -1]), trace=True),
+    return [dict(id="a", model="example", task="sum", input=dict(items=[2, 5, -1], left=5, right=-3), trace=True),
             dict(id="b", model="example", task="iterate", input=dict(items=[32], steps=3), trace=True)]
 
 
@@ -52,7 +56,7 @@ def exercise(exe, cuda):
         shared = results[job["id"]]
         assert direct["ok"] == shared["ok"]
         assert [t["phase"] for t in direct["trace"]] == [t["phase"] for t in shared["trace"]]
-    for key, value, phases in [("a", 6, ["scan"] * 3), ("b", 4, ["init"] + ["refine"] * 3)]:
+    for key, value, phases in [("a", 12, ["scan"] * 3), ("b", 4, ["init"] + ["refine"] * 3)]:
         row = results[key]
         assert row.get("ok") == {"value": value}, row
         assert [t["phase"] for t in row["trace"]] == phases, row
@@ -64,15 +68,18 @@ def exercise(exe, cuda):
                 dict(op="cancel", id="b"), dict(op="tick", id="b"),
                 dict(op="tick", id="a"), dict(op="tick", id="a")]
 
-    def send(messages):
-        result = subprocess.run([exe], check=True, text=True, timeout=30, stdout=subprocess.PIPE,
+    def send(messages, evaluations=0):
+        result = subprocess.run([exe], check=True, text=True, timeout=30, capture_output=True,
                                 input="".join(json.dumps(m) + "\n" for m in messages))
+        assert result.stderr.count("bias evaluation") == evaluations, result.stderr
         return list(map(json.loads, result.stdout.splitlines()))
 
-    replies = send(commands)
+    replies = send(commands, 1)
     assert replies[0]["ok"]["execution_plan"]["ir"] == plan["execution_plan"]
     assert replies[4].get("error") == "unknown session", replies
-    assert replies[-1]["ok"]["output"] == {"value": 6}, replies
+    assert replies[-1]["ok"]["output"] == {"value": 12}, replies
+    del plan["execution_plan"]["tasks"]["sum"]["phases"]["scan"]["nodes"][0]["reuse"]
+    assert send(commands, 3)[1:] == replies[1:]
     plan["stage_bindings"]["scan"]["combine"] = "missing"
     assert "unbound operator" in send(commands[:1])[0]["error"]
 
@@ -85,6 +92,9 @@ def trial(cuda=False):
         if cuda:
             flags = ["nvcc", "-arch=native", "-std=c++17", "-x", "cu", "-I", include]
         else:
+            test = Path(tmp) / "incremental"
+            subprocess.run([*flags, SOURCE / "incremental.cpp", "-o", test], check=True)
+            subprocess.run([test], check=True, timeout=30)
             test = Path(tmp) / "recovery"
             subprocess.run([*flags, SOURCE / "recovery.cpp", "-o", test], check=True)
             subprocess.run([test, SOURCE / "plan.json"], check=True)

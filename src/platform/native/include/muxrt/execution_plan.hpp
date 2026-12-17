@@ -1,7 +1,7 @@
 // C++17 execution of host-validated execution_plan v1. T is a cheap immutable
 // value or owning handle. Providers own buffers, stream ordering and lifetimes.
 #pragma once
-#include "model_worker.hpp"
+#include "execution_memory.hpp"
 #include "execution_layout.hpp"
 #include <functional>
 #include <limits>
@@ -26,13 +26,17 @@ public:
         const Json& request;
         uint64_t position;
         double phase_budget_ms;
+        Buffer allocate(uint64_t bytes) const {
+            return cursor.arena.allocate(bytes, [this] { cursor.discard_reuse(); });
+        }
         const T& input(size_t i) const { return values.at(inputs.at(i)).value(); }
         const std::optional<T>& state(size_t i) const { return bank.at(reads.at(i)); }
     private:
         friend class Cursor;
-        Frame(const Json& r, uint64_t pos, double ms, const Bank& v,
+        Cursor& cursor;
+        Frame(Cursor& c, const Json& r, uint64_t pos, double ms, const Bank& v,
               const Bank& b, const std::vector<size_t>& args, const std::vector<size_t>& states)
-            : request(r), position(pos), phase_budget_ms(ms), values(v), bank(b),
+            : request(r), position(pos), phase_budget_ms(ms), cursor(c), values(v), bank(b),
               inputs(args), reads(states) {}
         const Bank& values;
         const Bank& bank;
@@ -71,15 +75,18 @@ private:
         std::vector<Recovery> recovery;
         std::map<std::string, Flow> tasks;
         Finish finish;
+        SessionMemory memory;
     };
     std::shared_ptr<const Program> program;
     Json report;
 
 public:
     class Cursor final : public Session {
+        friend struct Frame;
         std::shared_ptr<const Program> owner;
         std::string task, phase;
         Json request;
+        BufferArena arena;
         Bank bank, cache;
         uint64_t position = 0;
         const Flow& flow() const { return owner->tasks.at(task); }
@@ -87,7 +94,7 @@ public:
     public:
         Cursor(std::shared_ptr<const Program> p, std::string t, Json input)
             : owner(std::move(p)), task(std::move(t)), request(std::move(input)),
-              bank(owner->recovery.size()) {
+              arena(owner->memory), bank(owner->recovery.size()) {
             phase = flow().entry;
             cache.resize(flow().layout.cache_slots);
         }
@@ -96,6 +103,7 @@ public:
         void discard_reuse() noexcept {
             for (auto& value : cache) value.reset();
         }
+        BufferStats buffer_stats() const { return arena.stats(); }
         size_t temporary_slots() const { return flow().phases.at(phase).slots; }
 
         class Snapshot {
@@ -146,7 +154,7 @@ public:
                 if (n.cache && cache[*n.cache]) {
                     out = cache[*n.cache];
                 } else {
-                    out = n.run(Frame{request, position, ms, values, bank, n.inputs, n.reads});
+                    out = n.run(Frame{*this, request, position, ms, values, bank, n.inputs, n.reads});
                     if (n.cache) cache[*n.cache] = out;
                 }
                 if (n.write) pending[*n.write] = out;
@@ -178,10 +186,12 @@ public:
         }
     };
 
-    PlanModel(const Json& plan, const Binder& bind, Finish finish, AllowReuse allow = {}) {
+    PlanModel(const Json& plan, const Binder& bind, Finish finish, AllowReuse allow = {},
+              SessionMemory memory = {}) {
         const auto& ir = plan.at("execution_plan");
         if (ir.at("version") != 1 || !finish) throw std::runtime_error("bad execution_plan");
         auto p = std::make_shared<Program>();
+        p->memory = std::move(memory);
         p->finish = std::move(finish);
         auto spec = plan.value("state_spec", Json(nullptr));
         auto bindings = plan.value("stage_bindings", Json::object());

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 原生执行器分段计时
+
+执行器 `6bf53e34` 在启用 `MUXRT_MEASURE_WORKER_STEPS=1` 时按批次报告前向、KV 提交和采样墙钟时间。[6677 MiB 双实例回放](../replays/evidence/agent-mix/shared-placement/generation-timing/README.md)通过逐 token 核验，8537 个后台解码轮次中有一次耗时 24.386 ms，第六次前向超过剩余预算。该结果只用于定位，自动解码仍为可选策略。
+
 ## 显存受限下的取消和恢复
 
 [6677 MiB 双实例回放](../replays/evidence/agent-mix/shared-placement/decode-pressure/README.md)验证了两种模型顺序下的活跃 KV 换出、原会话恢复、取消后复用四个槽位、卸载清零与同一服务内重启。持续负载下自动策略提高了窗口内完成量。前台部分尾延迟上升，且一批超过 24 ms 软预算，未切换默认策略。

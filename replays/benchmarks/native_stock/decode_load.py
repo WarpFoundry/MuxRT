@@ -4,6 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import gzip
 import json
+import os
 from math import ceil, isfinite
 from pathlib import Path
 import subprocess
@@ -49,38 +50,63 @@ def run(proc, events):
             proc.stdin.flush()
         return times
 
+    measure = os.environ.get("MUXRT_MEASURE_WORKER_STEPS") == "1"
+
+    def decode(now, line):
+        frame = json.loads(line)
+        key = frame["id"]
+        if key not in pending or "error" in frame:
+            raise ValueError(str(frame)[:400])
+        row = results[key]
+        row["us"].append(now)
+        if "delta" in frame:
+            delta = frame["delta"]
+            if delta["index"] != len(row["tokens"]):
+                raise ValueError("out of order")
+            row["tokens"].append(delta["token_id"])
+            return
+        pending.remove(key)
+        ids = frame["ok"]["token_ids"]
+        if row["tokens"] != ids[:-1] and key.startswith("1-"):
+            raise ValueError("stream mismatch")
+        if "trace" in frame:
+            row["turn_ms"] = [t["ms"] for t in frame["trace"]]
+            waits = [i for i, t in enumerate(frame["trace"]) if t["phase"] == "cache_wait"]
+            if waits:
+                row["waits"] = waits
+            if measure:
+                row["turns"] = [t["turn"] for t in frame["trace"]]
+                row["phases"] = [t["phase"] for t in frame["trace"]]
+                row["timings"] = {str(t["turn"]): t["resources"]["generation_timing"]
+                                  for t in frame["trace"] if "generation_timing" in t["resources"]}
+        row.update(tokens=ids, dispatch_ms=frame["first_dispatch_ms"], plan=frame["plan"],
+                   commits=[[t["tokens"], None if t["phase"] == "cache_wait"
+                             else t["resources"]["cached_tokens"]]
+                            for t in frame.get("trace", [])])
+
+    # The fixed-length workload has a known frame count. Decode large timing
+    # payloads after delivery so JSON parsing cannot stall the sender thread.
+    frames = sum(j["input"]["max_new_tokens"] if j["input"].get("stream") else 1
+                 for _, jobs in events for j in jobs)
+    received = []
     with ThreadPoolExecutor(max_workers=1) as pool:
         start = perf_counter_ns()
         sender = pool.submit(submit)
-        while pending:
+        for _ in range(frames):
             line = proc.stdout.readline()
             now = (perf_counter_ns() - start) // 1000
-            frame = json.loads(line)
-            key = frame["id"]
-            if key not in pending or "error" in frame:
-                raise ValueError(str(frame)[:400])
-            row = results[key]
-            row["us"].append(now)
-            if "delta" in frame:
-                delta = frame["delta"]
-                if delta["index"] != len(row["tokens"]):
-                    raise ValueError("out of order")
-                row["tokens"].append(delta["token_id"])
+            if not measure:
+                decode(now, line)
                 continue
-            pending.remove(key)
-            ids = frame["ok"]["token_ids"]
-            if row["tokens"] != ids[:-1] and key.startswith("1-"):
-                raise ValueError("stream mismatch")
-            if "trace" in frame:
-                row["turn_ms"] = [t["ms"] for t in frame["trace"]]
-                waits = [i for i, t in enumerate(frame["trace"]) if t["phase"] == "cache_wait"]
-                if waits:
-                    row["waits"] = waits
-            row.update(tokens=ids, dispatch_ms=frame["first_dispatch_ms"], plan=frame["plan"],
-                       commits=[[t["tokens"], None if t["phase"] == "cache_wait"
-                                 else t["resources"]["cached_tokens"]]
-                                for t in frame.get("trace", [])])
-        return dict(sent=sender.result(), rows=results)
+            if not line or (b'"error"' in line and "error" in json.loads(line)):
+                raise ValueError(f"missing or failed delivery: {line[:400]!r}")
+            received.append((now, line))
+        sent = sender.result()
+    for now, line in received:
+        decode(now, line)
+    if pending:
+        raise ValueError("missing terminal response")
+    return dict(sent=sent, rows=results)
 
 
 def crossover(slice_ms):

@@ -97,6 +97,8 @@ impl Peer {
             #[serde(skip_serializing_if = "Option::is_none")]
             budget_ms: Option<f64>,
             #[serde(skip_serializing_if = "Option::is_none")]
+            deadline_monotonic_ns: Option<u64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             resident_grant_mib: Option<&'a contracts::Memory>,
         }
         let frame = Batch {
@@ -105,6 +107,9 @@ impl Peer {
             budget_ms: budget
                 .filter(|_| self.batch_budget)
                 .map(|b| b.remaining_ms()),
+            deadline_monotonic_ns: budget
+                .filter(|b| op == "open_tick_batch" && b.has_competitor())
+                .map(clock::cutoff_ns),
             resident_grant_mib: grant,
         };
         let fields = self

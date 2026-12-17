@@ -1,4 +1,6 @@
 #include <muxrt/model_worker.hpp>
+#include <chrono>
+#include <thread>
 
 class Counter final : public muxrt::Session {
 public:
@@ -23,6 +25,10 @@ public:
         return {{"cpu:0", {{"allocated",static_cast<size_t>(Counter::live)*sizeof(int)},{"quota",4096}}}};
     }
     std::unique_ptr<muxrt::Session> open(std::string, muxrt::Json initial) override {
+        if (initial.is_object()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(initial.at("delay_ms").get<int>()));
+            initial = initial.at("value").get<int>();
+        }
         return std::make_unique<Counter>(initial.get<int>());
     }
     muxrt::BatchRows predict_batch(const std::string&, const std::vector<muxrt::Json>& inputs) override {

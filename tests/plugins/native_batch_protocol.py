@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from time import monotonic_ns
 
 from tests.harness.service import ROOT
 
@@ -60,6 +61,31 @@ def trial(include):
                 def job(key, value):
                     return dict(id=key, task="count", input=value)
 
+                boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+                assert hello["monotonic_clock"] == f"{boot}/{Path('/proc/self/ns/time').readlink()}"
+                assert hello["tick_deadline"] and hello["open_tick_batch_deadline"]
+                delayed = job("slow", dict(value=3, delay_ms=40))
+                expired = cmd("open_tick", request=delayed, budget_ms=100,
+                              deadline_monotonic_ns=monotonic_ns() + 20_000_000)
+                assert expired["ok"]["telemetry"]["granted_ms"] == 0
+                pair = [job("first", 8), delayed]
+                timed = cmd("open_tick_batch", requests=pair, budget_ms=100,
+                            deadline_monotonic_ns=monotonic_ns() + 20_000_000)
+                assert [r["ok"]["telemetry"]["batch_ms"] for r in timed["ok"]] == [0, 0]
+                plain = cmd("open_tick_batch", requests=pair, budget_ms=2.5)
+                assert [r["ok"]["telemetry"]["batch_ms"] for r in plain["ok"]] == [2.5, 2.5]
+                start("expired", 4)
+                assert cmd("tick", id="expired", budget_ms=7,
+                           deadline_monotonic_ns=0)["ok"]["telemetry"]["granted_ms"] == 0
+                start("a", 4)
+                start("b", 5)
+                resumed = cmd("tick_batch", ids=["a", "b"], budget_ms=5000,
+                              deadline_monotonic_ns=monotonic_ns() + 500_000_000)
+                left, right = [r["ok"]["telemetry"]["batch_ms"] for r in resumed["ok"]]
+                assert 0 < left == right <= 500
+                limited = cmd("open_tick", request=job("short", 8), budget_ms=2,
+                              deadline_monotonic_ns=monotonic_ns() + 1_000_000_000)
+                assert limited["ok"]["telemetry"]["granted_ms"] == 2
                 single = cmd("open_tick", request=job("single", 8), budget_ms=1.25)["ok"]
                 assert single["output"] == 9 and single["telemetry"]["granted_ms"] == 1.25
                 assert "unknown session" in cmd("tick", id="single")["error"]

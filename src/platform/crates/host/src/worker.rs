@@ -85,6 +85,8 @@ pub(crate) struct Peer {
     open_tick: bool,
     #[cfg(feature = "scheduler")]
     open_tick_batch: bool,
+    #[cfg(feature = "scheduler")]
+    open_tick_batch_deadline: bool,
     timed_turns: bool,
     tick_deadline: bool,
     input_tick: bool,
@@ -135,6 +137,8 @@ impl Peer {
             open_tick: false,
             #[cfg(feature = "scheduler")]
             open_tick_batch: false,
+            #[cfg(feature = "scheduler")]
+            open_tick_batch_deadline: false,
             timed_turns: false,
             tick_deadline: false,
             input_tick: false,
@@ -167,6 +171,12 @@ impl Peer {
                 .as_str()
                 .is_some_and(clock::shared_domain);
         peer.tick_deadline = peer.timed_turns && hello["tick_deadline"].as_bool() == Some(true);
+        #[cfg(feature = "scheduler")]
+        {
+            peer.open_tick_batch_deadline = peer.timed_turns
+                && peer.batch_budget
+                && hello["open_tick_batch_deadline"].as_bool() == Some(true);
+        }
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)
     }

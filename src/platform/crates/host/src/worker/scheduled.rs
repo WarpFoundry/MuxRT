@@ -34,9 +34,11 @@ impl Peer {
             self.start_mode == RequestStart::Open,
             "session batching requires open"
         );
-        // The slice starts at tick. With a competing deadline, sample it
-        // after all opens, even if the peer supports combined single turns.
-        if self.open_tick_batch && !budget.is_some_and(|b| b.has_competitor()) {
+        // Only a peer sharing our clock and sampling after all opens can
+        // keep a competing cutoff in a single round trip.
+        if self.open_tick_batch
+            && (self.open_tick_batch_deadline || !budget.is_some_and(|b| b.has_competitor()))
+        {
             return self.request_batch_frame(
                 "open_tick_batch",
                 jobs,
@@ -357,7 +359,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn initial_batch_needs_capability_and_a_slice_without_competitors() -> Result<()> {
+    fn initial_batch_respects_negotiated_competitor_clock() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let script = dir.path().join("open.py");
         std::fs::write(
@@ -369,12 +371,18 @@ for line in sys.stdin:
     op = frame["op"]
     result = {}
     if op == "hello":
-        result = dict(abi=1, batch_budget=True, open_tick_batch=sys.argv[1]=="yes")
+        import os
+        mode = sys.argv[1]
+        clock = open("/proc/sys/kernel/random/boot_id").read().strip()+"/"+os.readlink("/proc/self/ns/time")
+        result = dict(abi=1, batch_budget=True, step_budget=True, open_tick_batch=mode!="no",
+                      monotonic_clock=clock if mode!="foreign" else "other",
+                      open_tick_batch_deadline=mode in ("timed", "foreign"))
     elif op == "open":
         opens.append(frame["request"]["id"])
     elif op in ("tick_batch", "open_tick_batch"):
         ids = frame["ids"] if op == "tick_batch" else [r["id"] for r in frame["requests"]]
-        result = [dict(id=i, calls=len(opens)+1, op=op, ms=frame["budget_ms"]) for i in ids]
+        result = [dict(id=i, calls=len(opens)+1, op=op, ms=frame["budget_ms"],
+                       cutoff=frame.get("deadline_monotonic_ns")) for i in ids]
     print(json.dumps(dict(ok=result)), flush=True)
     if op == "unload": break
 "#,
@@ -386,8 +394,14 @@ for line in sys.stdin:
         let jobs = ["a", "b", "c", "d"].map(|id| {
             std::sync::Arc::new(serde_json::from_value(json!({"id":id,"task":"run"})).unwrap())
         });
-        for (enabled, competitor, calls) in [("no", false, 5), ("yes", true, 5), ("yes", false, 1)]
-        {
+        for (enabled, competitor, calls) in [
+            ("no", false, 5),
+            ("yes", true, 5),
+            ("yes", false, 1),
+            ("foreign", true, 5),
+            ("timed", true, 1),
+            ("timed", false, 1),
+        ] {
             let plugin = serde_json::from_value(json!({
                 "program":"python3", "args":[script, enabled]
             }))?;
@@ -399,6 +413,10 @@ for line in sys.stdin:
                 assert_eq!(rows[i]["id"], job.id);
                 assert_eq!(rows[i]["calls"], calls);
                 assert_eq!(rows[i]["ms"], 42.);
+                assert_eq!(
+                    rows[i]["cutoff"].is_u64(),
+                    enabled == "timed" && competitor
+                );
                 assert_eq!(
                     rows[i]["op"],
                     if calls == 1 {

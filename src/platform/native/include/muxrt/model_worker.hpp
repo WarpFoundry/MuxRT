@@ -3,6 +3,8 @@
 #include <nlohmann/json.hpp>
 #include "command_json.hpp"
 #include <fcntl.h>
+#include <fstream>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -156,6 +158,32 @@ Json batch_reply(const std::vector<std::string>& ids, Sessions* live, Compute co
     return replies;
 }
 
+// Negotiate absolute deadlines only inside the host's Linux time domain.
+inline void advertise_clock(Json& hello) {
+    std::ifstream boot("/proc/sys/kernel/random/boot_id");
+    std::string id;
+    std::error_code error;
+    const auto space = std::filesystem::read_symlink("/proc/self/ns/time", error);
+    if (error || space.empty() || !(boot >> id)) return;
+    hello["monotonic_clock"] = id + "/" + space.string();
+    hello["tick_deadline"] = true;
+    hello["open_tick_batch_deadline"] = true;
+}
+
+// Sample once per tick after all opens. Only a competitor's allowance
+// runs down before the tick. A plain slice keeps its full duration.
+inline double tick_budget(const Json& msg) {
+    const double slice = msg.at("budget_ms").get<double>();
+    const auto it = msg.find("deadline_monotonic_ns");
+    if (it == msg.end()) return slice;
+    if (!it->is_number_unsigned()) throw std::invalid_argument("invalid monotonic deadline");
+    const auto cutoff = it->get<uint64_t>();
+    timespec stamp{};
+    if (clock_gettime(CLOCK_MONOTONIC, &stamp) != 0) return 0;
+    const uint64_t now = uint64_t(stamp.tv_sec) * 1000000000 + stamp.tv_nsec;
+    return cutoff <= now ? 0.0 : std::min(slice, double(cutoff - now) / 1000000);
+}
+
 inline void open_session(Model& model, Sessions& sessions, const std::string& id, Json& request) {
     if (sessions.count(id)) throw std::runtime_error("duplicate session");
     auto state = model.open(request.at("task").get<std::string>(), std::move(request.at("input")));
@@ -206,7 +234,7 @@ inline Json tick_sessions(StepBatch& batch, Model& model, Sessions& sessions, Js
     }
     auto rows = batch_reply(ids, &sessions, [&] {
         if (msg.contains("budget_ms"))
-            return batch.step_batch_with_budget(states, msg.at("budget_ms").get<double>());
+            return batch.step_batch_with_budget(states, tick_budget(msg));
         return batch.step_batch(states);
     });
     if (!opening) return rows;
@@ -248,6 +276,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
             if (op == "hello") {
                 result = {{"abi", 1}, {"step_budget", true}, {"batch_budget", true},
                           {"open_tick", true}, {"open_tick_batch", true}};
+                detail::advertise_clock(result);
             } else if (op == "prepare_fixed_pool") {
                 if (!memory || model) throw std::runtime_error("fixed allocator unavailable");
                 memory->prepare(msg);
@@ -317,7 +346,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                     result = {{"phase", "input_wait"}, {"input_boundary", session.boundary}};
                 } else {
                     try {
-                        result = msg.contains("budget_ms") ? session.state->step_with_budget(msg.at("budget_ms").get<double>()) : session.state->step();
+                        result = msg.contains("budget_ms") ? session.state->step_with_budget(detail::tick_budget(msg)) : session.state->step();
                         if (detail::finished(result)) sessions.erase(it);
                         else session.boundary = result.value("input_boundary", Json(nullptr));
                     } catch (...) {

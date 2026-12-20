@@ -312,6 +312,46 @@ def terminal_check(args, root):
     print("Terminal projection, 32-page appends and invalid plans checked")
 
 
+def transposed_head_check(args, root):
+    class Tied(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            table = torch.randint(-1, 2, (48, 16), generator=torch.Generator().manual_seed(42)).float()/4
+            self.table = torch.nn.Embedding.from_pretrained(table)
+            self.register_buffer("mask", torch.full((35, 35), -torch.inf).triu(1))
+
+        def forward(self, ids):
+            weight = self.table.weight.transpose(-1, 0)
+            x = self.table(ids)
+            return torch.mm(torch.softmax(x @ x.t() + self.mask, -1) @ x, weight)
+
+    model = Tied().eval().bfloat16()
+    x = torch.arange(35)
+    pt, on = root/"tied.pt2", root/"tied.onnx"
+    torch.export.save(torch.export.export(model, (x,)), pt)
+    torch.onnx.export(model, (x,), on, opset_version=17, dynamo=False, do_constant_folding=False)
+    cases = [([1, 2, 5], 25), (list(range(18)), 13)]
+    expected = [reference(model, p, n) for p, n in cases]
+    previous = None
+    for name, source in (("pt", torch_graph(pt, stream=True)), ("on", onnx_graph(on, stream=True))):
+        base, dest = root/f"tied-{name}", root/f"tied-{name}-append"
+        source.package(base, args.worker)
+        full = plain(args.host, base, dict(token_ids=x.tolist()))["ok"]
+        torch.testing.assert_close(torch.tensor(full["values"]).reshape(35, 48), model(x).float(),
+                                   atol=0.0078125, rtol=0.01)
+        path = dest.with_suffix(".json")
+        subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy"], check=True)
+        plan = json.loads(path.read_text())
+        assert plan["last_logits"] == "n6" and plan["key_views"] == {"n1": "n0"}
+        assert source.nodes[-1]["args"] == ["n5", "w0"] and len(source.constants) == 2
+        source.package(dest, args.worker, plan=plan)
+        result = run(args.host, dest, cases, expected, "append")
+        record = (source.logical_graph(), full, plan, result)
+        if previous is not None:
+            assert previous == record
+        previous = record
+
+
 def shared_table_check(args, root):
     from .ir import Graph
     # Every row, 16-feature panel and lane must round-trip. A third reader
@@ -660,6 +700,7 @@ def check(args, root):
     for mode in ("chain", "--no-fusion", "--pair-projections"):
         terminal_suffix_check(args, root, mode)
     token_batch_check(args, root)
+    transposed_head_check(args, root)
     shared_table_check(args, root)
     gated_blocks(args, root)
     for width in (64, 128):

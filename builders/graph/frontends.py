@@ -235,10 +235,13 @@ def onnx_graph(path, *, stream=False):
             refs[name] = graph.embedding(name, refs[table], shape[0])
             continue
         if kind == "Gemm":
-            if (len(node.input) != 2 or attrs.pop("transB", 0) != 1 or attrs.pop("transA", 0) or
-                    attrs.pop("alpha", 1) != 1 or attrs.pop("beta", 1) != 1 or attrs):
-                raise ValueError(f"{name}: expected bias-free transposed Gemm")
-            refs[name] = graph.emit(name, "linear", [refs[i] for i in node.input])
+            # Torch's mm exporter writes beta=0 for absent C. Neither
+            # spelling permits dropping a third operand, even with beta=0.
+            transposed = attrs.pop("transB", 0)
+            if (len(args) != 2 or transposed not in (0, 1) or attrs.pop("transA", 0) or
+                    attrs.pop("alpha", 1) != 1 or attrs.pop("beta", 1) not in (0, 1) or attrs):
+                raise ValueError(f"{name}: expected unscaled bias-free Gemm")
+            refs[name] = graph.emit(name, "linear" if transposed else "matmul", [refs[i] for i in args])
             continue
         if kind not in ops:
             raise ValueError(f"{name}: unsupported ONNX operation {node.domain}.{node.op_type}")

@@ -101,6 +101,30 @@ class _Topology:
 class SourceGraph(_Topology):
     """Hold framework references until the output fixes native weight order."""
 
+    def __init__(self):
+        super().__init__()
+        self._transposed = {}
+        self._materialized = {}
+
+    def _matrix(self, name):
+        if name not in self._transposed:
+            return name
+        if name not in self._materialized:
+            self._materialized[name] = super().emit(self.sources[name], "transpose", [self._transposed[name]])
+        return self._materialized[name]
+
+    def emit(self, source, op, args, shape=None, **attrs):
+        # A weight view may precede even the token Gather. Defer it until
+        # the consumer decides whether it needs an actual matrix.
+        if op == "transpose" and len(args) == 1 and args[0] in self.constants and args[0] not in self.vectors:
+            view = self.define(f"t{len(self._transposed)}", self.shapes[args[0]][::-1], source)
+            self._transposed[view] = args[0]
+            return view
+        if (op == "matmul" and args[1] in self._transposed and self.shapes[args[0]][0] <= 65535
+                and args[0] not in self.constants and args[0] not in self._transposed):
+            return super().emit(source, "linear", [args[0], self._transposed[args[1]]])
+        return super().emit(source, op, [self._matrix(x) for x in args], shape, **attrs)
+
     def bind(self, source, shape, read):
         return self.bind_chunks(source, shape, lambda: (read(),))
 
@@ -112,11 +136,12 @@ class SourceGraph(_Topology):
     def finish(self, result, *, stream=False):
         # Slice back from the actual output. Number live weights by first
         # consumer so initializer serialization order cannot affect placement.
+        result = self._matrix(result)
         live = {result}
         for i in reversed(range(len(self.nodes))):
             if f"n{i}" in live:
                 live.update(self.nodes[i]["args"])
-        if "n0" not in live:
+        if "n0" not in live or self.nodes[0]["op"] not in ("input", "embedding"):
             raise ValueError("output must depend on the graph input")
         out, refs = (_ImportGraph() if stream else Graph()), {}
         for i, node in enumerate(self.nodes):
@@ -182,9 +207,6 @@ class Graph(_NativeGraph):
     def __init__(self):
         super().__init__()
         self.weights = bytearray()
-
-    def bind(self, source, shape, read):
-        return self.bind_chunks(source, shape, lambda: (read(),))
 
     def bind_chunks(self, source, shape, chunks):
         name, size = self._place(source, shape, len(self.weights))

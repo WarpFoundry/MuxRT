@@ -33,6 +33,26 @@ class ImportStreamTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "first: wrong BF16 extent"):
                         list(g.finish(y, stream=stream)._chunks())
 
+    def test_weight_view_keeps_other_readers(self):
+        g = SourceGraph()
+        x = g.input("x", [4, 4])
+        w = g.bind("w", [4, 4], lambda: bytes(32))
+        view = g.emit("view", "transpose", [w])
+        head = g.emit("head", "matmul", [x, view])
+        first = g.emit("add", "add", [head, view])
+        graph = g.finish(g.emit("mul", "mul", [first, view]))
+        self.assertEqual([n["op"] for n in graph.nodes], ["input", "linear", "transpose", "add", "mul"])
+        self.assertEqual([n["args"][-1] for n in graph.nodes[1:]], ["w0", "w0", "n2", "n2"])
+        self.assertEqual(len(graph.weights), 32)
+
+    def test_projection_row_limit_preserves_matmul(self):
+        g = SourceGraph()
+        x = g.input("x", [65536, 4])
+        w = g.bind("w", [7, 4], lambda: bytes(56))
+        view = g.emit("view", "transpose", [w])
+        graph = g.finish(g.emit("head", "matmul", [x, view]))
+        self.assertEqual([n["op"] for n in graph.nodes], ["input", "transpose", "matmul"])
+
     def test_only_one_live_conversion(self):
         calls, refs = [], []
 

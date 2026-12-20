@@ -11,6 +11,31 @@ from .frontends import onnx_graph
 
 
 class StandardDecoderTest(unittest.TestCase):
+    def test_weight_view_and_gemm(self):
+        def load(kind, *, view=False, bias=False, **attrs):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp)/"tied.onnx"
+                nodes = [h.make_node("Transpose", ["w"], ["wt"], perm=[1, 0])] if view else []
+                nodes.append(h.make_node("Gather", ["w", "ids"], ["x"]))
+                args = ["x", "wt" if view else "w"]
+                if bias:
+                    args.append("x")
+                nodes.append(h.make_node(kind, args, ["y"], **attrs))
+                graph = h.make_graph(nodes, "head", [h.make_tensor_value_info("ids", T.INT64, [3])],
+                                     [h.make_tensor_value_info("y", T.BFLOAT16, [3, 7])],
+                                     [h.make_tensor("w", T.BFLOAT16, [7, 4], list(range(28)))])
+                onnx.save(h.make_model(graph, opset_imports=[h.make_opsetid("", 23)]), path)
+                return onnx_graph(path)
+
+        expected = load("Gemm", transB=1)
+        self.assertEqual([n["op"] for n in expected.nodes], ["embedding", "linear"])
+        for actual in (load("MatMul", view=True), load("Gemm", view=True), load("Gemm", transB=1, beta=0.)):
+            self.assertEqual(actual.logical_graph(), expected.logical_graph())
+            self.assertEqual(actual.weights, expected.weights)
+        for attrs in (dict(bias=True, beta=0.), dict(alpha=2.), dict(transA=1)):
+            with self.assertRaisesRegex(ValueError, "bias-free Gemm"):
+                load("Gemm", transB=1, **attrs)
+
     def graph(self, *, causal=1, scale=0.5, heads=2, kv_heads=1, axis=0, epsilon=1e-5,
               interleaved=0, wrong_dividend=False):
         with tempfile.TemporaryDirectory() as tmp:

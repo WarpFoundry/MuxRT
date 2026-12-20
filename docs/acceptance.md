@@ -1,5 +1,34 @@
 # 需求、实现与提交对照
 
+## 注意力窗口计划的硬件筛选与回退
+
+2026-12-21 在单张 RTX 5060 Ti 上复用下节双分支 BF16 合成图。容量 1025，
+词表 64，每个请求生成 17 个词元，单会话预算 1 MiB。对照启用环形历史，
+候选另启用紧凑分数。两者使用相同的权重、原生 worker、SDK 与硬件。
+重新构建的 Torch 与 ONNX 两对部署各自的权重、worker 和清单逐字节一致，
+因此只对一对部署计时。复验命令见[窗口计划选择](../builders/graph/README.md#窗口计划选择)。
+
+[筛选](../replays/evidence/graph-checkpoint/window/selection/panel0.json)循环使用词元 0 至 31，
+[复验](../replays/evidence/graph-checkpoint/window/selection/panel32.json)循环使用 32 至 63。
+每个长度预热四对，交替测量 24 对。校验短提示完整 logits、每次生成的词元和
+全部 17 步的前八项分数。下表为 SDK 请求耗时中位数的对照值除以候选值。
+首词元包含预填充和首次采样，后续 16 个词元在同一会话内生成。
+
+| 输入长度 | 筛选首词元 | 筛选后续 16 词元 | 复验首词元 | 复验后续 16 词元 |
+| --- | ---: | ---: | ---: | ---: |
+| 32 | 1.111 | 1.312 | 0.889 | 1.059 |
+| 511 | 0.806 | 1.230 | 1.005 | 1.268 |
+| 1009 | 1.225 | 1.448 | 1.058 | 1.344 |
+
+[候选策略](../replays/evidence/graph-checkpoint/window/selection/screened.json)仅在长度 1009 时切换。
+服务在同一 worker 中共享权重并分别绑定临时空间。实测三种输入组合，每种交替十对。
+[第一轮](../replays/evidence/graph-checkpoint/window/selection/trial1.json)中 511、1009、1009
+组合仅赢五对。[第二轮](../replays/evidence/graph-checkpoint/window/selection/trial2.json)中
+1009、32 组合耗时比为 0.908，也仅赢五对。两轮的路由和生成结果均正确。
+[最终策略](../replays/evidence/graph-checkpoint/window/selection/final.json)选择固定环形历史，
+MuxRT 按摘要和预算选中原部署，包括从 ONNX 重新导入的相同制品。
+结果仅用于验证选择与回退，不代表应用流量或外部引擎基线。
+
 ## 按掩码缩小注意力临时张量
 
 2026-12-21 在 RTX 5060 Ti 上使用 BF16 合成图验证 `--compact-scores`。

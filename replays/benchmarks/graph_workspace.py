@@ -22,9 +22,9 @@ def inspect(source, folder, audit):
     return dict(identity=identity, runs=[]), manifest
 
 
-def trace(host, folder, count):
+def trace(host, folder, count, *, prompt=None):
     request = dict(id="diagnostic", model="graph", task="forward", trace=True,
-                   input=dict(token_ids=list(range(3, 3+count)), max_new_tokens=2, trace_logits=True))
+                   input=dict(token_ids=prompt if prompt is not None else list(range(3, 3+count)), max_new_tokens=2, trace_logits=True))
     with tempfile.TemporaryDirectory() as cache:
         env = dict(os.environ, MUXRT_CACHE=cache, MUXRT_MEASURE_WORKER_STEPS="1", MUXRT_GRAPH_TUNING="off")
         env.pop("PYTHONPATH", None)

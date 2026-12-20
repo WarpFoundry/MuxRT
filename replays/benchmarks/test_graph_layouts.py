@@ -7,7 +7,7 @@ from unittest.mock import patch
 from builders.graph.batch import decoder_pair, select, sha
 from builders.graph.routes import package
 from .graph_route_trials import bind
-from .graph_routes import opening_batches
+from .graph_routes import opening_batches, route_jobs
 from .graph_layouts import matched_decoders
 
 
@@ -28,7 +28,7 @@ class DecoderPlans(unittest.TestCase):
             for key in ("worker", "weights.bin"):
                 (package/key).write_bytes(key.encode())
             phases = {p: dict(nodes=[]) for p in ("prefill", "decode")}
-            graph = dict(dtype="bf16", generation="greedy", nodes=[dict(shape=[32, 1])],
+            graph = dict(dtype="bf16", generation="greedy", nodes=[dict(shape=[32, 8])],
                          prefix=dict(fallback=None, prefill_rows=4 if name == "baseline" else 8))
             target = dict(max_sessions=1, native_worker="worker", session_mib={"$device": 4},
                           worker_options=dict(graph=graph),
@@ -39,7 +39,7 @@ class DecoderPlans(unittest.TestCase):
     @patch("replays.benchmarks.graph_workspace.trace")
     def test_workers_must_differ_on_a_fixed_deployment(self, trace):
         control, variant = (f/"package" for f in self.folders.values())
-        trace.side_effect = [dict(steps=[], logits_sha256="a") for _ in range(2)]
+        trace.side_effect = [dict(width=8, steps=[], logits_sha256="a") for _ in range(2)]
         with self.assertRaisesRegex(ValueError, "distinct"):
             matched_decoders(self.host, self.folders, [4, 8], workers=True)
         (variant/"worker").write_bytes(b"new")
@@ -54,12 +54,39 @@ class DecoderPlans(unittest.TestCase):
 
     @patch("replays.benchmarks.graph_workspace.trace")
     def test_trace_may_split_prompts_but_not_change_scores(self, trace):
-        trace.side_effect = [dict(steps=[1, 2], logits_sha256="a"), dict(steps=[1], logits_sha256="a")]
+        trace.side_effect = [dict(width=8, steps=[1, 2], logits_sha256="a"), dict(width=8, steps=[1], logits_sha256="a")]
         result = matched_decoders(self.host, self.folders, [4, 8])
         self.assertEqual(len(set(result["plans_sha256"])), 2)
-        trace.side_effect = [dict(steps=[], logits_sha256=k) for k in ("a", "b")]
+        trace.side_effect = [dict(width=8, steps=[], logits_sha256=k) for k in ("a", "b")]
         with self.assertRaisesRegex(ValueError, "diagnostic"):
             matched_decoders(self.host, self.folders, [4, 8])
+
+    @patch("replays.benchmarks.graph_workspace.trace")
+    def test_cyclic_prompts_and_score_layouts(self, trace):
+        folders = tuple(self.folders.values())
+        path = folders[1]/"package/muxrt_model.json"
+        data = json.loads(path.read_bytes())
+        prefix = data["targets"]["cuda"]["worker_options"]["graph"]["prefix"]
+        prefix.update(prefill_rows=4, score_windows={"n2": 7})
+        path.write_text(json.dumps(data))
+        for period in (0, True, 5, 17):
+            with self.assertRaises(ValueError):
+                matched_decoders(self.host, self.folders, [8, 16], token_start=4, token_period=period)
+        trace.assert_not_called()
+        trace.side_effect = [dict(width=8, steps=[], logits_sha256="a") for _ in range(2)]
+        result = matched_decoders(self.host, self.folders, [8, 16], token_start=4, token_period=4)
+        self.assertEqual(result["capacity"], 32)
+        self.assertEqual(result["token_period"], 4)
+        self.assertEqual(trace.call_args.kwargs["prompt"], [4, 5, 6, 7]*4)
+        self.assertEqual(len(set(result["plans_sha256"])), 2)
+        for tracing in (True, False):
+            row = json.loads(route_jobs(folders[0]/"deploy.json", [16], tracing))
+            self.assertEqual(row["input"]["token_ids"], [4, 5, 6, 7, 0, 1, 2, 3]*2)
+        # State ownership still has to match, even for equal byte counts.
+        prefix["history_pages"] = {"n0": 3}
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "same decoder"):
+            decoder_pair(folders, 16)
 
     @patch("builders.graph.routes.hardware", return_value="gpu")
     def test_package_routes(self, _):

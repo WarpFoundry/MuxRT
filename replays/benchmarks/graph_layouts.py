@@ -7,17 +7,23 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-from builders.graph.batch import hardware, decoder_pair, inspect_decoder
+from builders.graph.batch import hardware, inspect_pair, inspect_decoder
 from .graph_baseline import digest, LENGTHS, run as monitor
 from .graph_gates import paired_timings, session
 
 
-def matched_decoders(host, folders, lengths, *, workers=False):
+def prompt_ids(length, start, period):
+    if period is None:
+        return list(range(start, start+length))
+    return [start+i%period for i in range(length)]
+
+
+def matched_decoders(host, folders, lengths, *, workers=False, token_start=0, token_period=None):
     from .graph_workspace import trace
     if len(set(lengths)) < 2 or len(set(lengths)) != len(lengths) or min(lengths) < 1:
         raise ValueError("need at least two distinct prompt lengths")
     if workers:
-        width, control, _ = inspect_decoder(folders["baseline"], max(lengths))
+        width, control, base = inspect_decoder(folders["baseline"], max(lengths))
         other_width, proposal, _ = inspect_decoder(folders["candidate"], max(lengths))
         identities = dict(baseline=control.pop("worker_sha256"), candidate=proposal.pop("worker_sha256"))
         if width != 1 or other_width != 1 or identities["baseline"] == identities["candidate"]:
@@ -31,10 +37,21 @@ def matched_decoders(host, folders, lengths, *, workers=False):
         metadata = dict(task="decoder-worker-comparison", workers_sha256=identities, **control,
                         files_sha256={manifest: hashes.pop(), "weights.bin": control["weights_sha256"]})
     else:
-        metadata = dict(task="decoder-plan-comparison",
-                        **decoder_pair([folders["baseline"], folders["candidate"]], max(lengths)))
+        pair, (base, _) = inspect_pair([folders["baseline"], folders["candidate"]], max(lengths))
+        metadata = dict(task="decoder-plan-comparison", **pair)
+    nodes = base["targets"]["cuda"]["worker_options"]["graph"]["nodes"]
+    vocab = nodes[-1]["shape"][1]
+    if token_period is not None:
+        if type(token_period) is not int or not 1 <= token_period <= max(lengths):
+            raise ValueError("invalid prompt token period")
+        metadata.update(token_period=token_period, capacity=nodes[0]["shape"][0])
+    if type(token_start) is not int or token_start < 0 or token_start+(token_period or max(lengths)) > vocab:
+        raise ValueError("prompt token range outside vocabulary")
     count = min(16, max(lengths))
-    traces = [trace(host, folder, count) for folder in folders.values()]
+    prompt = prompt_ids(count, token_start, token_period) if token_period or vocab < 3+count else None
+    traces = [trace(host, folder, count, prompt=prompt) for folder in folders.values()]
+    if traces[0]["width"] != vocab:
+        raise ValueError("diagnostic width differs from decoder vocabulary")
     for result in traces:
         result.pop("steps")  # Different prompt block sizes can split the same positions.
     if traces[0] != traces[1]:
@@ -44,7 +61,7 @@ def matched_decoders(host, folders, lengths, *, workers=False):
 
 
 def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=False,
-            plans=False, token_start=0, compare_workers=False):
+            plans=False, token_start=0, compare_workers=False, token_period=None):
     for name in ("MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "CUDA_INJECTION64_PATH"):
         os.environ.pop(name, None)
     control = folders["baseline"]
@@ -52,9 +69,8 @@ def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=
     if plans or compare_workers:
         if rotary or length is not None or (plans and compare_workers):
             raise ValueError("use one paired length panel for decoder comparison")
-        diagnostics = matched_decoders(host, folders, lengths, workers=compare_workers)
-        if type(token_start) is not int or token_start < 0 or token_start+max(lengths) > diagnostics["diagnostic"]["width"]:
-            raise ValueError("prompt token range outside vocabulary")
+        diagnostics = matched_decoders(host, folders, lengths, workers=compare_workers,
+                                       token_start=token_start, token_period=token_period)
         diagnostics["token_start"] = token_start
         verify_scores = True
         identity = diagnostics.pop("files_sha256")
@@ -97,14 +113,14 @@ def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=
         with ExitStack() as stack:
             sessions = {name: session(stack, host, folder) for name, folder in folders.items()}
             for n in lengths:
-                ids, timings, samples = paired_timings(sessions, list(range(token_start, token_start+n)))
+                ids, timings, samples = paired_timings(sessions, prompt_ids(n, token_start, token_period))
                 reports[n] = dict(ids=ids, medians=timings, samples=samples)
         if verify_scores:
             from .graph_scores import token_scores
             for n, report in reports.items():
                 expected = None
                 for folder in folders.values():
-                    ids, scores = token_scores(host, folder, list(range(token_start, token_start+n)), 17, folder/"cache")
+                    ids, scores = token_scores(host, folder, prompt_ids(n, token_start, token_period), 17, folder/"cache")
                     if ids != report["ids"] or (expected is not None and scores != expected):
                         raise ValueError("score trace differs from timed IDs or baseline scores")
                     expected = scores
@@ -152,7 +168,10 @@ if __name__ == "__main__":
     mode.add_argument("--lengths", type=int, nargs="+", help="paired SDK prompt lengths without diagnostics")
     parser.add_argument("--verify-scores", action="store_true", help="compare all 17 top-eight score lists after timing")
     parser.add_argument("--token-start", type=int, default=0, help="first prompt ID for paired decoder comparison")
+    parser.add_argument("--token-period", type=int, help="repeat a consecutive set of prompt IDs starting at --token-start")
     args = parser.parse_args()
+    if args.token_period is not None and not (args.compare_plans or args.compare_workers):
+        parser.error("--token-period requires a decoder comparison")
     if args.token_start and not (args.compare_plans or args.compare_workers):
         parser.error("--token-start requires --compare-plans or --compare-workers")
     if args.verify_scores and not (args.panel or args.lengths):
@@ -164,5 +183,5 @@ if __name__ == "__main__":
     folders = dict(baseline=args.baseline, candidate=args.candidate)
     result = compare(args.host, folders, length, args.rms_rotary, lengths or LENGTHS, args.verify_scores,
                      plans=bool(args.compare_plans), token_start=args.token_start,
-                     compare_workers=bool(args.compare_workers))
+                     compare_workers=bool(args.compare_workers), token_period=args.token_period)
     print(json.dumps(result, indent=2, allow_nan=False))

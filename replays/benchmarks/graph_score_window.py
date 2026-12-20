@@ -112,5 +112,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("host", "worker", "optimizer"):
         parser.add_argument(key, type=Path)
-    with TemporaryDirectory() as temp:
-        print(json.dumps(compare(**vars(parser.parse_args()), root=Path(temp)), indent=2))
+    parser.add_argument("--keep-packages", type=Path, help="create a new directory for follow-up SDK comparisons")
+    args = vars(parser.parse_args())
+    root = args.pop("keep_packages")
+    if root is None:
+        with TemporaryDirectory() as temp:
+            report = compare(**args, root=Path(temp))
+    else:
+        root.mkdir()
+        report = compare(**args, root=root)
+    print(json.dumps(report, indent=2))

@@ -994,6 +994,54 @@ python3 -m axonmill.compilers.compare_workers "$OUT/forward.json" "$OUT/reverse.
 历史回放与分组预填充测试共用容量 528 的融合计划，BASELINE 为 4dab2332。
 复用有标签测试时，以候选 worker 重新打包容量 640 的两个计划。
 
+## 窗口计划选择
+
+同一图的 `score_windows` 只改变临时张量布局。对照时允许此字段不同，
+仍按物理计划分别绑定摘要。历史窗口、环形页数和状态规格必须相同。
+`--token-period P` 让第 i 个提示词元取 `token_start + i % P`，可用小词表测试
+长上下文。输入长度仍受模型容量约束。未设置时使用原来的连续词元对照。
+混合请求使用从 20 加请求序号起、按词表大小循环的输入，诊断和计时保持一致。
+
+在 MuxRT 仓库根目录使用绝对路径设置 HOST、WORKER、AXONMILL 和已存在的空目录 OUT。
+HOST 同目录需有 examples/stream_input。首先生成双入口部署及 SDK 对照。
+
+```sh
+python3 -m replays.benchmarks.graph_score_window "$HOST" "$WORKER" \
+  "$AXONMILL/axonmill/compilers/prefix.py" --keep-packages "$OUT/cases" > "$OUT/window.json"
+base="$OUT/cases/torch-ring"
+candidate="$OUT/cases/torch-compact"
+for n in 0 32
+do
+  python3 -m replays.benchmarks.graph_layouts "$HOST" "$base" "$candidate" \
+    --compare-plans 32 511 1009 --token-start "$n" --token-period 32 > "$OUT/panel$n.json"
+done
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+  "$OUT/panel0.json" "$OUT/panel32.json" --route-lengths --shared-worker \
+  --max-session-mib 1 --fallback-control > "$OUT/screened.json"
+```
+
+如果 screened.json 中 selected 为 control，直接将其用于 `builders.graph.batch` 选择原包。
+只有输出长度策略时才执行路由复验。下例对应仅 1009 通过的情况。
+其他筛选结果需调整组合，每组覆盖所有入选长度和至少一个未入选长度。
+
+```sh
+python3 -S -m builders.graph.routes "$OUT/screened.json" "$HOST" "$base" "$candidate" \
+  "$OUT/shared" --max-session-mib 1
+for n in 1 2
+do
+  python3 -m replays.benchmarks.graph_route_trials "$HOST" "$base" "$candidate" \
+    "$OUT/shared" "$OUT/screened.json" --mix 1009 32 --mix 511 1009 1009 \
+    --mix 1009 1009 32 511 > "$OUT/trial$n.json"
+done
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+  "$OUT/panel0.json" "$OUT/panel32.json" --route-lengths --shared-worker --max-session-mib 1 \
+  --qualify "$OUT/trial1.json" --qualify "$OUT/trial2.json" > "$OUT/final.json"
+python3 -S -m builders.graph.batch "$OUT/final.json" "$HOST" "$base" "$OUT/shared" --max-session-mib 1
+```
+
+[本机复验](../../docs/acceptance.md#注意力窗口计划的硬件筛选与回退)保留原计划。
+部署选择只接收与测量时硬件、宿主、worker、权重及计划匹配的制品。
+
 ## 去噪图临时内存计划
 
 沿用[安装版导入](#安装版去噪图导入)的环境和基础部署。用同一次导入产生的描述、worker 和测量记录生成计划。算子改写改变物理节点时需要重新采集。以下分别测量基础图和已改写的图。

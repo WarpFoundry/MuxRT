@@ -1,0 +1,90 @@
+{
+  "schema": "graph-plan-v1",
+  "batch_size": 1,
+  "max_session_mib": 1,
+  "total_session_mib": 1,
+  "graph_sha256": "a300e288eaefb0ddf89ff4356439dcb81734c44a297baeb94d5d653d3258472e",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "worker_sha256": "a658a1b1096f4590d2667af54778241ad85cafe7c17c2aec0b1848af5a23c869",
+  "weights_sha256": "50615f1e94385ec328d59a383a0f3ec5bf72b04cb8f63f7fed14ca895f18ac99",
+  "selected": "control",
+  "replays": [
+    {
+      "selected": "control",
+      "burst_metrics": [
+        {
+          "prompt_lengths": [
+            1009,
+            32
+          ],
+          "verified_candidate_requests": 1,
+          "speedup": 1.1618781920039596,
+          "wins": 7,
+          "pairs": 10
+        },
+        {
+          "prompt_lengths": [
+            511,
+            1009,
+            1009
+          ],
+          "verified_candidate_requests": 2,
+          "speedup": 1.1528812487047198,
+          "wins": 5,
+          "pairs": 10
+        },
+        {
+          "prompt_lengths": [
+            1009,
+            1009,
+            32,
+            511
+          ],
+          "verified_candidate_requests": 2,
+          "speedup": 1.093836600877399,
+          "wins": 6,
+          "pairs": 10
+        }
+      ]
+    },
+    {
+      "selected": "control",
+      "burst_metrics": [
+        {
+          "prompt_lengths": [
+            1009,
+            32
+          ],
+          "verified_candidate_requests": 1,
+          "speedup": 0.9080431353158628,
+          "wins": 5,
+          "pairs": 10
+        },
+        {
+          "prompt_lengths": [
+            511,
+            1009,
+            1009
+          ],
+          "verified_candidate_requests": 2,
+          "speedup": 1.0693645958469193,
+          "wins": 6,
+          "pairs": 10
+        },
+        {
+          "prompt_lengths": [
+            1009,
+            1009,
+            32,
+            511
+          ],
+          "verified_candidate_requests": 2,
+          "speedup": 1.1552461574534487,
+          "wins": 7,
+          "pairs": 10
+        }
+      ]
+    }
+  ]
+}

@@ -6,8 +6,8 @@ from pathlib import Path
 
 from builders.graph.batch import inspect_pair, plan_digest, inspect
 from builders.graph.routes import BATCH_RULES, shared_target
-from .graph_batch import jobs, outputs, paired, warm
-from .graph_routes import verify
+from .graph_batch import outputs, paired, warm
+from .graph_routes import route_jobs, verify
 
 
 def bind(control, candidate, shared, policy, maximum):
@@ -50,7 +50,7 @@ def replay(host, control, candidate, shared, policy, mixes):
                 metadata[key] = check[key]
         if "opening_batches" in check:
             metadata["opening_batches"] = check["opening_batches"]
-        workloads.append((jobs(mix, 17), len(mix), 17, metadata))
+        workloads.append((route_jobs(paths[0], mix), len(mix), 17, metadata))
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin")
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)

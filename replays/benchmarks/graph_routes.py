@@ -49,6 +49,12 @@ def opening_batches(rows, width):
     return batches
 
 
+def route_jobs(control, lengths, trace=False):
+    manifest = json.loads((control.parent/"package/muxrt_model.json").read_bytes())
+    nodes = manifest["targets"]["cuda"]["worker_options"]["graph"]["nodes"]
+    return jobs(lengths, 17, trace, vocab=nodes[-1]["shape"][1])
+
+
 def verify(host, control, routed, policy, lengths, compare_separate=None):
     if sha(host) != policy["host_sha256"] or hardware() != policy["hardware"]:
         raise ValueError("route replay host or hardware mismatch")
@@ -71,7 +77,7 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
             raise ValueError("expected two profiles")
     if not selected.issubset(lengths) or not set(lengths)-selected:
         raise ValueError("exercise every selected length and at least one fallback")
-    wire = jobs(lengths, 17)
+    wire = route_jobs(control, lengths)
     expected = None
     for deployment in (control, routed):
         raw = subprocess.check_output([host, "run", deployment], input=wire, env=env, timeout=120)
@@ -81,7 +87,7 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
             raise ValueError("routed output differs from control")
         expected = current
     if shared:
-        raw = subprocess.check_output([host, "run", routed], input=jobs(lengths, 17, True),
+        raw = subprocess.check_output([host, "run", routed], input=route_jobs(control, lengths, True),
                                       env=dict(env, MUXRT_MEASURE_WORKER_STEPS="bindings"), timeout=120)
         traced = list(map(json.loads, raw.splitlines()))
         if outputs(traced, len(lengths), 17) != expected:

@@ -10,9 +10,13 @@ import time
 from builders.graph.batch import digest, hardware, inspect, sha
 
 
-def jobs(lengths, count, trace=False, *, logits=False):
+def jobs(lengths, count, trace=False, *, logits=False, vocab=None):
+    def tokens(i, n):
+        sequence = range(20+i, 20+i+n)
+        return list(sequence) if vocab is None else [x % vocab for x in sequence]
+
     return b"".join((json.dumps(dict(model="graph", task="forward", trace=trace, id=str(i),
-        input=dict(token_ids=list(range(20+i, 20+i+n)), max_new_tokens=count,
+        input=dict(token_ids=tokens(i, n), max_new_tokens=count,
                    trace_logits=logits)))+"\n").encode() for i, n in enumerate(lengths))
 
 

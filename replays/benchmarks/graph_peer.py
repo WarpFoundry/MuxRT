@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 
 from builders.graph.batch import hardware, inspect, sha
-from .graph_batch import diagnostic, jobs, matched_packages, outputs, paired
-from .graph_routes import verify
+from .graph_batch import diagnostic, matched_packages, outputs, paired
+from .graph_routes import route_jobs, verify
 
 
 def compare(host, reference, before, after, mixes, *, attention=False, executor=False):
@@ -55,7 +55,7 @@ def compare(host, reference, before, after, mixes, *, attention=False, executor=
             elif fields.intersection(traces[0]):
                 raise ValueError("control worker already shares the tested operation")
             observed |= bool(fields.intersection(traces[1]))
-        workloads.append((jobs(mix, 17), len(mix), 17, dict(lengths=mix, checks=traces)))
+        workloads.append((route_jobs(reference/'deploy.json', mix), len(mix), 17, dict(lengths=mix, checks=traces)))
     if not observed:
         raise ValueError("no mixed launch observed")
     trials = paired(commands, env, outputs, workloads)

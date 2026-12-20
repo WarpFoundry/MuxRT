@@ -17,8 +17,11 @@ class Block(torch.nn.Module):
     def __init__(self, masking, length, width):
         super().__init__()
         if masking != "none":
-            bias = -torch.inf if masking == "strict" else -1.
+            bias = -1. if masking == "finite" else -torch.inf
             self.register_buffer("mask", torch.triu(torch.full((length, length), bias, dtype=torch.bfloat16), 1))
+            if masking == "window":
+                positions = torch.arange(length)
+                self.mask.masked_fill_(positions[:, None]-positions[None, :] >= 4, -torch.inf)
         self.register_buffer("projection", torch.randn(width, width).bfloat16()/8)
 
     def forward(self, x):
@@ -59,7 +62,7 @@ def fixture(graph, masking):
     # Known two-block test vectors. Do not infer dependencies here.
     block = ["rows", "keys", "scores"] + (["bias"] if masking != "none" else [])
     block += ["probability", "rows", "rows", "rows"]
-    stable = masking == "strict"
+    stable = masking in ("strict", "window")
     return dict(version=1, **graph.identity(), axes=["rows"] + block*2,
                 history=["n0", "n10", "n16", "n2", "n8"] if stable else [],
                 fallback=None if stable else "test replay")
@@ -74,7 +77,7 @@ def check_case(host, worker, root, masking, length, width, optimizer):
     graphs = {"torch": torch_graph(pt), "onnx": onnx_graph(on)}
     inputs = [x[:i] for i in range(1, length+1)] + [torch.randn_like(x)[:3]]
     expected = [reference(module, values) for values in inputs]
-    stable = masking == "strict"
+    stable = masking in ("strict", "window")
     assert torch.equal(expected[0], expected[length-1][:1]) == stable
     gold, peak, work = None, 0., {}
     for source, graph in graphs.items():
@@ -160,6 +163,22 @@ def check_case(host, worker, root, masking, length, width, optimizer):
             bias = next(n for n, kind in zip(graph.nodes, proof.axes, strict=True) if kind == "bias")
             mask = next(arg for arg in bias["args"] if arg in graph.constants)
             offset = graph.constants[mask]["offset"] + 2
+            if masking == "window":
+                # Corrupt different visible entries at a page boundary.
+                row = graph.constants[mask]["offset"] + 2*length*16
+                for bits in (0xff80, 0x7f80, 0x7fc1):
+                    changed = bytearray(data)
+                    entries = 17 if bits == 0xff80 else 1
+                    start = row + (17-entries)*2
+                    changed[start:row+34] = bits.to_bytes(2, "little")*entries
+                    graph.weights = changed
+                    invalid = root/f"{source}-bad-{bits}"
+                    try:
+                        graph.package(invalid, worker, plan={**vars(automatic), **graph.identity()})
+                    except ValueError as exc:
+                        assert "unproven causal mask" in str(exc) and not invalid.exists(), exc
+                    else:
+                        raise AssertionError("accepted invalid visible mask row")
             assert data[offset:offset+2] == b"\x80\xff"
             data[offset:offset+2] = bytes(2)
             weights.write_bytes(data)
@@ -192,7 +211,7 @@ def main():
     torch.manual_seed(83)
     torch.set_num_threads(1)
     for mask, length, width in [("strict", 6, 8), ("finite", 6, 6), ("none", 6, 8),
-                                 ("strict", 35, 8)]:
+                                 ("strict", 35, 8), ("window", 35, 8)]:
         with tempfile.TemporaryDirectory() as work:
             check_case(args.host, args.worker, Path(work), mask, length, width, args.optimizer)
 

@@ -12,6 +12,8 @@ struct Prefix {
     std::vector<string> axes;
     std::set<string> history;
     std::map<string,string> views;
+    // One immutable allocation per weight and one Prefix per lowering.
+    std::set<const B*> proven_masks;
     Json states = Json::object(), groups = Json::array();
 
     explicit Prefix(const Json& graph) {
@@ -69,20 +71,34 @@ struct Prefix {
         }
     }
 
-    void verify_mask(const Operand& operand) const {
-        auto width=operand.shape[0];
+    void verify_mask(const Operand& operand) {
+        const size_t width=operand.shape[0];
         require(operand.weight && width==operand.shape[1],"expected square mask");
-        std::vector<uint16_t> row(width);
-        for (size_t i=0; i<width; ++i) {
-            if (host_weights) std::memcpy(row.data(),operand.weight+i*width,width*2);
-            else check(cudaMemcpy(row.data(),operand.weight+i*width,width*2,cudaMemcpyDeviceToHost));
-            for (size_t j=0; j<width; ++j)
-                require(j>i ? row[j]==0xff80 : (row[j]&0x7f80)!=0x7f80,
-                        "unproven causal mask");
+        if (proven_masks.count(operand.weight)) return;
+        // Verify bounded strips, avoiding one synchronous device copy per row.
+        const size_t rows=std::min(width,std::max<size_t>(1,(256u<<10)/(width*sizeof(uint16_t))));
+        std::vector<uint16_t> strip(rows*width);
+        for (size_t start=0; start<width; start+=rows) {
+            const auto count=std::min(rows,width-start);
+            const auto bytes=count*width*sizeof(uint16_t);
+            const auto* data=operand.weight+start*width;
+            if (host_weights) std::memcpy(strip.data(),data,bytes);
+            else check(cudaMemcpy(strip.data(),data,bytes,cudaMemcpyDeviceToHost));
+            for (size_t i=0; i<count; ++i) {
+                const auto* row=strip.data()+i*width;
+                bool visible=false;
+                for (size_t j=0; j<width; ++j) {
+                    if (row[j]==0xff80) continue;
+                    require(j<=start+i && (row[j]&0x7f80)!=0x7f80,"unproven causal mask");
+                    visible=true;
+                }
+                require(visible,"unproven causal mask: empty attention row");
+            }
         }
+        proven_masks.insert(operand.weight);
     }
 
-    Axis verify(size_t i, Op op, const std::vector<Operand>& args) const {
+    Axis verify(size_t i, Op op, const std::vector<Operand>& args) {
         if (phase=="forward") return Axis::full;
         auto a=args.empty() ? Axis::full : args[0].axis;
         auto b=args.size()<2 ? Axis::full : args[1].axis;

@@ -4788,3 +4788,33 @@ prompts at eligible widths. At four sessions on SmolLM2-135M-Instruct,
 BF16 decode gained 11.75–11.95% over vLLM and 4.24–4.29% over SGLang.
 Both missed the +15% gate. All engines solved one of 32 tasks.
 [Device measurements, controls and live service orders](../replays/evidence/agent-mix/bf16-matrix/paged-readout/append/README.md)
+
+### Graph worker large-vocabulary greedy reduction
+
+On RTX 5060 Ti, Qwen3-0.6B BF16 capacity 528, Torch export and ONNX
+produced byte-identical manifests, weights and workers. The checkpoint
+audit covered 311 parameters. Single-stream graph_baseline used vLLM
+0.35.0 with --capture-lengths, BF16 KV, no speculative decoding or
+prefix reuse, and 16 greedy outputs. Two rounds warmed each length.
+Eight distinct seeded random prompts per length remained, repeated
+in ABBA order. First-ID timing includes client overhead.
+
+| Input IDs | Previous decode IDs/s | Block decode IDs/s | First-ID speedup vs vLLM | Decode speedup vs vLLM |
+|---:|---:|---:|---:|---:|
+| 16 | 219.0 | 226.6 | 1.565x | 0.786x |
+| 128 | 211.1 | 218.1 | 0.905x | 0.760x |
+| 512 | 191.6 | 198.7 | 0.770x | 0.721x |
+
+[Warp](../replays/evidence/graph-checkpoint/qwen3-vllm-warp.json) and
+[block](../replays/evidence/graph-checkpoint/qwen3-vllm-block.json)
+preserved all IDs within each engine. Seven of 24 sequences differed
+between engines in both runs. These synthetic prompts cannot establish
+task accuracy. External performance and parity remain open.
+
+CUPTI measured greedy selection at 204 versus 46 microseconds per
+decode step for a 512-token prompt. Large vocabularies (32768 or more)
+use 32 warps, retaining the lowest index on ties. The standalone
+[CUDA regression](../replays/benchmarks/graph_cuda/argmax.cu) uses the
+graph worker build flags and covers ties, invalid scores and unused
+slots. The timing profiles are qwen3-profile-{warp,block}.json next to
+the ABBA reports. Projection calibration produced no accepted change.

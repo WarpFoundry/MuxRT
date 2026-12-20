@@ -688,7 +688,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                   const bool trace_logits=measure && f.request.value("trace_logits",false);
                   require(!narrow || !trace_logits,"full logits require MUXRT_MEASURE_WORKER_STEPS=1");
                   auto unused=narrow ? count-1 : 0;
-                  argmax_token<<<count-unused,32>>>(row,shape[1],static_cast<int*>(dst),unused);
+                  argmax_token<<<count-unused,shape[1]>=32768 ? 1024 : 32>>>(row,shape[1],static_cast<int*>(dst),unused);
                   check(cudaGetLastError());
                   if (trace_logits)
                       for (uint64_t i=0;i<spec.elements();++i)

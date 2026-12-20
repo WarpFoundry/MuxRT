@@ -215,3 +215,30 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(self.report["mismatched_cases"],
                          [a["case"] for a,b in zip(runs[0]["samples"], runs[1]["samples"], strict=True)
                           if a["ids"] != b["ids"]])
+
+    def test_large_vocab_reduction(self):
+        before, after = [read("qwen3-vllm-"+mode) for mode in ("warp", "block")]
+        profiles = [read("qwen3-profile-"+mode) for mode in ("warp", "block")]
+        self.assertEqual(profiles[0]["generated"], profiles[1]["generated"])
+        for report, profile in zip((before, after), profiles, strict=True):
+            for key in ("worker_sha256", "graph_sha256", "weights_sha256"):
+                self.assertEqual(profile[key], report["identity"][key])
+            self.assertEqual(report["medians"], json.loads(json.dumps(summarize(report["runs"]))))
+            a, b, c, d = report["runs"]
+            check_vllm(b["runtime"])
+            self.assertEqual(b["runtime"], c["runtime"])
+            self.assertEqual(len(a["samples"]), 24)
+            self.assertEqual(report["mismatched_cases"], [
+                x["case"] for x, y in zip(a["samples"], b["samples"], strict=True)
+                if x["ids"] != y["ids"]])
+            for left, right in ((a, d), (b, c)):
+                self.assertEqual([s["ids"] for s in left["samples"]], [s["ids"] for s in right["samples"]])
+        for key in ("hardware", "prompts_sha256", "mismatched_cases", "capacity", "generated"):
+            self.assertEqual(before[key], after[key])
+        self.assertNotEqual(before["identity"].pop("worker_sha256"), after["identity"].pop("worker_sha256"))
+        self.assertEqual(before["identity"], after["identity"])
+        for a, b in zip(before["runs"], after["runs"], strict=True):
+            self.assertEqual(a["runtime"], b["runtime"])
+            for x, y in zip(a["samples"], b["samples"], strict=True):
+                for key in ("case", "length", "ids"):
+                    self.assertEqual(x[key], y[key])

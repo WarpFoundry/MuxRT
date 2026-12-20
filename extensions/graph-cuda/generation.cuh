@@ -112,23 +112,41 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
     check(cudaGetLastError());
 }
 
-__global__ void argmax_token(const B* logits, int n, int* output, unsigned unused) {
-    logits+=blockIdx.x*n;
-    const int lane=threadIdx.x;
-    float best=-INFINITY;
-    int token=n;
-    bool invalid=false;
-    for (int i=lane;i<n;i+=32) {
-        float v=float(logits[i]);
-        invalid|=!isfinite(v);
-        if (v>best) { best=v; token=i; }
-    }
+__device__ inline void warp_argmax(float& best,int& token) {
     for (int d=16;d;d/=2) {
         float other=__shfl_xor_sync(0xffffffff,best,d);
         int id=__shfl_xor_sync(0xffffffff,token,d);
         if (other>best || (other==best && id<token)) { best=other; token=id; }
     }
+}
+
+__global__ void argmax_token(const B* logits, int n, int* output, unsigned unused) {
+    logits+=blockIdx.x*n;
+    const int lane=threadIdx.x%32, warp=threadIdx.x/32;
+    float best=-INFINITY;
+    int token=n;
+    bool invalid=false;
+    for (int i=threadIdx.x;i<n;i+=blockDim.x) {
+        float v=float(logits[i]);
+        invalid|=!isfinite(v);
+        if (v>best) { best=v; token=i; }
+    }
+    warp_argmax(best,token);
     int bad=__any_sync(0xffffffff,invalid);
+    if (blockDim.x>32) {
+        __shared__ float values[32];
+        __shared__ int indices[32];
+        if (!lane) {
+            values[warp]=best;
+            indices[warp]=bad ? -1 : token;
+        }
+        __syncthreads();
+        if (warp) return;
+        best=lane<blockDim.x/32 ? values[lane] : -INFINITY;
+        token=lane<blockDim.x/32 ? indices[lane] : n;
+        bad=__any_sync(0xffffffff,token<0);
+        warp_argmax(best,token);
+    }
     // Feedback is indexed by absolute position. Earlier prompt slots
     // are never sampled or returned, and must not retain old arena data.
     for (unsigned i=lane;i<unused;i+=32) output[i]=0;

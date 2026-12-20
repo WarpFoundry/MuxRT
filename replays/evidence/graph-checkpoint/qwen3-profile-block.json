@@ -1,0 +1,174 @@
+{
+  "setup": {
+    "pack_projection": {
+      "launches": 141,
+      "kernel_us": 4465.76
+    },
+    "pack_projection_wide": {
+      "launches": 56,
+      "kernel_us": 975.929
+    }
+  },
+  "prefill": {
+    "steps": 4,
+    "mean_request": {
+      "span_us": 20816.1995,
+      "inter_step_gap_us": 0.0,
+      "kernel_us": {
+        "block_projection": 9441.3925,
+        "causal_attention": 4433.60975,
+        "gated_projection": 4396.464,
+        "tiled_projection": 754.81875,
+        "rms_rows": 590.276,
+        "rotate": 582.68275,
+        "compute": 328.9815,
+        "argmax_token": 46.5115,
+        "map_pages": 40.7605,
+        "gather_prompt": 37.793
+      },
+      "launches": {
+        "gather_prompt": 32.0,
+        "rms_rows": 113.0,
+        "block_projection": 140.0,
+        "rotate": 56.0,
+        "map_pages": 57.0,
+        "causal_attention": 28.0,
+        "compute": 56.0,
+        "gated_projection": 28.0,
+        "tiled_projection": 1.0,
+        "argmax_token": 1.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 113.0,
+          "kernel_us": 590.276
+        },
+        "block_projection<true>": {
+          "launches": 140.0,
+          "kernel_us": 9441.3925
+        },
+        "causal_attention<8,false>": {
+          "launches": 28.0,
+          "kernel_us": 4433.60975
+        },
+        "gated_projection<4,4,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 28.0,
+          "kernel_us": 4396.464
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 1.0,
+          "kernel_us": 754.81875
+        }
+      }
+    },
+    "mean_span_us": 20816.1995,
+    "mean_gap_us": 162.90925,
+    "mean_kernel_us": {
+      "block_projection": 9441.3925,
+      "causal_attention": 4433.60975,
+      "gated_projection": 4396.464,
+      "tiled_projection": 754.81875,
+      "rms_rows": 590.276,
+      "rotate": 582.68275,
+      "compute": 328.9815,
+      "argmax_token": 46.5115,
+      "map_pages": 40.7605,
+      "gather_prompt": 37.793
+    }
+  },
+  "decode": {
+    "steps": 60,
+    "mean_request": {
+      "span_us": 80502.48275,
+      "inter_step_gap_us": 6902.64825,
+      "kernel_us": {
+        "tiled_projection": 41911.2505,
+        "gated_projection": 13157.414,
+        "causal_attention": 11815.726,
+        "rms_rows": 2504.45025,
+        "rotate": 781.6175,
+        "compute": 743.4295,
+        "argmax_token": 694.49025,
+        "map_pages": 41.60725,
+        "feedback": 22.09575
+      },
+      "launches": {
+        "feedback": 15.0,
+        "rms_rows": 1695.0,
+        "tiled_projection": 2115.0,
+        "rotate": 840.0,
+        "map_pages": 57.0,
+        "causal_attention": 420.0,
+        "compute": 840.0,
+        "gated_projection": 420.0,
+        "argmax_token": 15.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 1695.0,
+          "kernel_us": 2504.45025
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 1695.0,
+          "kernel_us": 31359.37325
+        },
+        "causal_attention<1,false>": {
+          "launches": 420.0,
+          "kernel_us": 11815.726
+        },
+        "gated_projection<1,4,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 420.0,
+          "kernel_us": 13157.414
+        },
+        "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 420.0,
+          "kernel_us": 10551.87725
+        }
+      }
+    },
+    "mean_span_us": 4906.655633333334,
+    "mean_gap_us": 128.5169,
+    "mean_kernel_us": {
+      "tiled_projection": 2794.0833666666667,
+      "gated_projection": 877.1609333333333,
+      "causal_attention": 787.7150666666666,
+      "rms_rows": 166.96335000000002,
+      "rotate": 52.10783333333334,
+      "compute": 49.56196666666667,
+      "argmax_token": 46.29935,
+      "map_pages": 2.773816666666667,
+      "feedback": 1.47305
+    }
+  },
+  "packing": {
+    "weights": 56,
+    "staging_bytes": 6291456,
+    "copy_back_bytes": 293601280
+  },
+  "prompt_tokens": 512,
+  "prompt_blocks": [
+    512
+  ],
+  "decode_steps": 15,
+  "generated": [
+    198,
+    200,
+    271,
+    200,
+    271,
+    200,
+    271,
+    200,
+    271,
+    200,
+    271,
+    200,
+    271,
+    200,
+    271,
+    200
+  ],
+  "graph_sha256": "acc575e2e28e4897014a774a7da6532e2ddb431c6b2b4ed50357d18a3bfb159c",
+  "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+  "worker_sha256": "9ca2af4a2a348a02cc277dcb89849deee0a49a07a97abd6df4840fe6294ce9f4"
+}

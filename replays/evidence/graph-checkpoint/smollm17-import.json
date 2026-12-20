@@ -1,0 +1,439 @@
+{
+  "model": "SmolLM2-1.7B-Instruct",
+  "precision": "bf16",
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "baseline": "cf6f2da7",
+  "axonmill": "cd4540a",
+  "torch": "2.14.0+cu130",
+  "onnx": "1.24.0",
+  "transformers": "5.25.1",
+  "capacity": 64,
+  "prefill_rows": 32,
+  "checkpoint_sha256": "f55217be716b6a997b97b9d8d7eb6fad02e00858f5010ec24f64603c3a98a0e8",
+  "worker_sha256": "c201bee2469bff57ca5df11a916eab213b5a245c56d54ea02b2c1460050fd24d",
+  "external_graph_sha256": "96903b5dce4fda474dc128b1389c690b20347b34585a5c2297d2afe99b20fa2a",
+  "import_profiles": {
+    "onnx_before": {
+      "graph_sha256": "2e1f0ac2678f1da0013f49e58bd1fdea3c80a694acff25257488ab0d52288000",
+      "weights_sha256": "bfd53f6cc22aaceaa9c3205e2f33a5a4ec4367875f0861b6a26733938693ac67",
+      "weight_bytes": 3422769152,
+      "nodes": 387,
+      "max_rss_kib": 6742084,
+      "seconds": 6.001456425990909
+    },
+    "onnx_after": {
+      "graph_sha256": "2e1f0ac2678f1da0013f49e58bd1fdea3c80a694acff25257488ab0d52288000",
+      "weights_sha256": "bfd53f6cc22aaceaa9c3205e2f33a5a4ec4367875f0861b6a26733938693ac67",
+      "weight_bytes": 3422769152,
+      "nodes": 387,
+      "max_rss_kib": 3440540,
+      "seconds": 4.400644893059507
+    },
+    "torch_before": {
+      "graph_sha256": "2e1f0ac2678f1da0013f49e58bd1fdea3c80a694acff25257488ab0d52288000",
+      "weights_sha256": "bfd53f6cc22aaceaa9c3205e2f33a5a4ec4367875f0861b6a26733938693ac67",
+      "weight_bytes": 3422769152,
+      "nodes": 387,
+      "max_rss_kib": 10651520,
+      "seconds": 8.395282295998186
+    },
+    "torch_after": {
+      "graph_sha256": "2e1f0ac2678f1da0013f49e58bd1fdea3c80a694acff25257488ab0d52288000",
+      "weights_sha256": "bfd53f6cc22aaceaa9c3205e2f33a5a4ec4367875f0861b6a26733938693ac67",
+      "weight_bytes": 3422769152,
+      "nodes": 387,
+      "max_rss_kib": 7307256,
+      "seconds": 5.586720578139648
+    }
+  },
+  "requests": [
+    {
+      "id": "0",
+      "model": "graph",
+      "task": "forward",
+      "trace": true,
+      "input": {
+        "token_ids": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "max_new_tokens": 8
+      },
+      "service": [
+        520,
+        198,
+        2,
+        520,
+        9531,
+        198,
+        504,
+        1836
+      ],
+      "phases": [
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "sdk": [
+        520,
+        198,
+        2,
+        520,
+        9531,
+        198,
+        504,
+        1836
+      ],
+      "torch": [
+        520,
+        198,
+        2,
+        198,
+        1,
+        520,
+        9531,
+        198
+      ],
+      "replay": [
+        520,
+        198,
+        2,
+        520,
+        9531,
+        198,
+        504,
+        1836
+      ],
+      "replay_steps": 11,
+      "first_difference_1based": 4
+    },
+    {
+      "id": "1",
+      "model": "graph",
+      "task": "forward",
+      "trace": true,
+      "input": {
+        "token_ids": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "max_new_tokens": 8
+      },
+      "service": [
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40
+      ],
+      "phases": [
+        "prefill",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "sdk": [
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40
+      ],
+      "torch": [
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40
+      ],
+      "replay": [
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40
+      ],
+      "replay_steps": 40,
+      "first_difference_1based": null
+    },
+    {
+      "id": "2",
+      "model": "graph",
+      "task": "forward",
+      "trace": true,
+      "input": {
+        "token_ids": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55
+        ],
+        "max_new_tokens": 8
+      },
+      "service": [
+        17673,
+        59,
+        60,
+        62,
+        7627,
+        43323,
+        3127,
+        19539
+      ],
+      "phases": [
+        "prefill",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "sdk": [
+        17673,
+        59,
+        60,
+        62,
+        7627,
+        43323,
+        3127,
+        19539
+      ],
+      "torch": [
+        17673,
+        59,
+        60,
+        62,
+        7627,
+        43323,
+        3127,
+        19539
+      ],
+      "replay": [
+        17673,
+        59,
+        60,
+        62,
+        7627,
+        43323,
+        3127,
+        19539
+      ],
+      "replay_steps": 63,
+      "first_difference_1based": null
+    }
+  ],
+  "fourth_token_top8": {
+    "native": [
+      [
+        520,
+        22.0
+      ],
+      [
+        198,
+        20.75
+      ],
+      [
+        4093,
+        19.75
+      ],
+      [
+        1,
+        17.375
+      ],
+      [
+        2,
+        14.375
+      ],
+      [
+        11126,
+        13.375
+      ],
+      [
+        9690,
+        13.3125
+      ],
+      [
+        2439,
+        12.875
+      ]
+    ],
+    "replay": [
+      [
+        520,
+        22.0
+      ],
+      [
+        198,
+        20.75
+      ],
+      [
+        4093,
+        19.75
+      ],
+      [
+        1,
+        17.375
+      ],
+      [
+        2,
+        14.375
+      ],
+      [
+        11126,
+        13.375
+      ],
+      [
+        9690,
+        13.3125
+      ],
+      [
+        2439,
+        12.875
+      ]
+    ],
+    "torch": [
+      [
+        198,
+        22.75
+      ],
+      [
+        520,
+        20.375
+      ],
+      [
+        4093,
+        18.5
+      ],
+      [
+        1,
+        17.0
+      ],
+      [
+        2,
+        15.0
+      ],
+      [
+        11126,
+        13.5
+      ],
+      [
+        9690,
+        13.3125
+      ],
+      [
+        31297,
+        12.9375
+      ]
+    ]
+  }
+}

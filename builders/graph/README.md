@@ -906,3 +906,26 @@ python3 -m builders.graph.check "$HOST" "$WORKER"
 ```
 
 独立回归在禁止加载 Torch 的进程中导入外部 BF16 初始化器。构建完成后删除测试用的外部权重文件，经共享服务和 SDK 核对乘法输出。测试同时保留原有的无权重图和不支持算子的拒绝路径。
+
+## 按首个消费者装入权重
+
+Torch 和 ONNX 解码器前端通过 SourceGraph.bind 登记名称、形状与读取方法。先从输出沿依赖筛选节点，再按首次使用顺序将权重装入 Graph。共享参数只物化一次，无关分支不转换为原生权重。外部文件摘要校验仍会读取整个文件。Graph 负责打包，手工构造的测试图仍可直接调用 Graph.weight。仅 SourceGraph 提供 finish。
+
+在 Linux 上对同一份输入使用独立进程测量峰值常驻内存。对照使用 cf6f2da7。使用 AxonMill cd4540a 的 export_decoder 导出容量 64 的 SmolLM2-1.7B-Instruct。只需 ONNX 时，给导出器加 `--onnx-only` 可省去写入 .pt2。
+
+```sh
+for src in "$EXPORTS/decoder.pt2" "$EXPORTS/decoder.onnx"; do
+    python3 - "$src" <<'PY'
+import resource, sys
+from builders.graph.frontends import torch_graph, onnx_graph
+source = sys.argv[1]
+graph = (torch_graph if source.endswith(".pt2") else onnx_graph)(source)
+print(graph.identity(), len(graph.nodes), len(graph.weights), resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+PY
+done
+python3 -m builders.graph "$EXPORTS/decoder.onnx" "$BASE" --worker "$WORKER"
+python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$BASE" "$PLAN" --greedy --pair-projections --prefill-rows 32
+python3 -m builders.graph "$BASE" "$NATIVE" --worker "$WORKER" --plan "$PLAN"
+```
+
+使用不同的计划和部署目录，给 prefix.py 加 `--replay` 生成完整重算对照。按[验证记录](../../replays/evidence/graph-checkpoint/smollm17-import.json)中的 requests 逐条提交 input，分别经服务和 stream_input 运行。PyTorch 参考在 CPU 用 eager 注意力，每次对完整前缀执行 BF16 前向，关闭缓存，取最后一行最大值的下标，固定追加 8 次，不在特殊 ID 处中断。

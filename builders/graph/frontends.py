@@ -1,5 +1,5 @@
 """Decode source dialects without importing the other framework."""
-from .ir import Graph
+from .ir import SourceGraph
 from .onnx_source import initializer, load_graph
 
 
@@ -18,7 +18,7 @@ def torch_graph(path):
     inputs = {i.arg.name: i for i in program.graph_signature.input_specs}
     if [i.kind.name for i in program.graph_signature.output_specs] != ["USER_OUTPUT"]:
         raise ValueError("expected one immutable output")
-    graph, refs = Graph(), {}
+    graph, refs = SourceGraph(), {}
     tokens = None
     weights = {}
     primitives = {"muxrt.rms.default": ("rms", 2, "eps"), "muxrt.rotary.default": ("rotary", 3, None),
@@ -55,8 +55,9 @@ def torch_graph(path):
                 raise ValueError(f"{n.name}: expected BF16 weight")
             alias = (value.device, value.data_ptr(), tuple(value.shape), value.stride())
             if alias not in weights:
-                data = value.detach().cpu().contiguous().view(torch.uint16).numpy().tobytes()
-                weights[alias] = graph.weight(spec.target, list(value.shape), data)
+                def read(tensor=value):
+                    return memoryview(tensor.detach().cpu().contiguous().view(torch.uint8).numpy()).cast("B")
+                weights[alias] = graph.bind(spec.target, list(value.shape), read)
             refs[n] = weights[alias]
         elif n.op == "call_function" and str(n.target) == "aten.embedding.default":
             if (tokens is None or n.args[1] is not tokens or n.kwargs or
@@ -95,7 +96,7 @@ def onnx_graph(path):
     import onnx
 
     g = load_graph(path, minimum=13)
-    graph, refs = Graph(), {}
+    graph, refs = SourceGraph(), {}
     x, = g.input
     y, = g.output
     tokens = x.type.tensor_type.elem_type in (onnx.TensorProto.INT32, onnx.TensorProto.INT64)
@@ -116,14 +117,17 @@ def onnx_graph(path):
     for w in g.initializer:
         if w.data_type != onnx.TensorProto.BFLOAT16 or w.name in refs:
             raise ValueError(f"{w.name}: expected immutable BF16 initializer")
-        data = initializer(w, path)
         if len(w.dims) == 3 and w.dims[0] == 1 and tokens:
-            import numpy as np
             # ONNX split-half RoPE stores only one copy of each angle.
-            full = np.concatenate((data[0], data[0]), axis=1)
-            tables[w.name] = graph.weight(w.name, list(full.shape), full.tobytes())
+            def angles(tensor=w):
+                import numpy as np
+                half = initializer(tensor, path)[0]
+                return np.concatenate((half, half), axis=1).tobytes()
+            tables[w.name] = graph.bind(w.name, [w.dims[1], 2*w.dims[2]], angles)
         else:
-            refs[w.name] = graph.weight(w.name, list(w.dims), memoryview(data.view("u1")).cast("B"))
+            def read(tensor=w):
+                return memoryview(initializer(tensor, path).view("u1")).cast("B")
+            refs[w.name] = graph.bind(w.name, list(w.dims), read)
     ops = {"MatMul": "matmul", "Add": "add", "Mul": "mul",
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
     for node in g.node:

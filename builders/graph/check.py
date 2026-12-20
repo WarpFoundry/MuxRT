@@ -12,7 +12,7 @@ import tempfile
 import torch
 
 from .frontends import torch_graph, onnx_graph
-from .ir import Graph
+from .ir import Graph, SourceGraph
 
 
 class Attention(torch.nn.Module):
@@ -445,17 +445,27 @@ def grouped_attention(root, host, worker):
 
 
 def slice_check():
-    graph = Graph()
+    graph = SourceGraph()
     x = graph.input("x", [2, 2])
-    graph.weight("dead", [2, 2], bytes(8))
-    w = graph.weight("live", [2, 2], bytes(range(8)))
+    reads = []
+    def read(index):
+        reads.append(index)
+        return bytes(range(index, index+8))
+
+    graph.bind("dead", [2, 2], lambda: read(0))
+    second = graph.bind("second", [2, 2], lambda: read(8))
+    first = graph.bind("first", [2, 2], lambda: read(16))
     graph.emit("unused", "add", [x, "w0"])
-    y = graph.emit("y", "matmul", [x, w])
+    a = graph.emit("a", "matmul", [x, first])
+    b = graph.emit("b", "matmul", [a, second])
+    y = graph.emit("y", "matmul", [b, first])
     graph.emit("unused_tail", "relu", [y])
     result = graph.finish(y)
-    assert result.weights == bytes(range(8))
-    assert result.sources == {"n0": "x", "n1": "y", "w0": "live"}
-    assert result.nodes[-1]["args"] == ["n0", "w0"]
+    assert reads == [16, 8]
+    assert result.weights == bytes(range(16, 24)) + bytes(range(8, 16))
+    assert result.sources == {"n0": "x", "n1": "a", "n2": "b", "n3": "y", "w0": "first", "w1": "second"}
+    assert result.nodes[-1]["args"] == ["n2", "w0"]
+    assert result.constants["w1"]["offset"] == 8
 
 
 def main():

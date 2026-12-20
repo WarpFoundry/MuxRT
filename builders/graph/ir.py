@@ -9,10 +9,9 @@ import subprocess
 import tempfile
 
 
-class Graph:
+class _Topology:
     def __init__(self):
         self.shapes = {}
-        self.weights = bytearray()
         self.constants = {}
         self.nodes = []
         self.sources = {}
@@ -26,17 +25,13 @@ class Graph:
         self.sources[name] = source
         return name
 
-    def weight(self, source, shape, data):
+    def _declare(self, source, shape):
         vector = len(shape) == 1
         if vector:
             shape = [1, *shape]
         name = self.define(f"w{len(self.constants)}", shape, source)
         if vector:
             self.vectors.add(name)
-        if len(data) != shape[0]*shape[1]*2:
-            raise ValueError(f"{source}: wrong BF16 extent")
-        self.constants[name] = dict(offset=len(self.weights), shape=list(shape))
-        self.weights.extend(data)
         return name
 
     def input(self, source, shape):
@@ -102,6 +97,15 @@ class Graph:
         self.nodes.append(dict(op=op, args=args, shape=list(shape), **attrs))
         return name
 
+
+class SourceGraph(_Topology):
+    """Hold framework references until the output fixes native weight order."""
+
+    def bind(self, source, shape, read):
+        name = self._declare(source, shape)
+        self.constants[name] = read
+        return name
+
     def finish(self, result):
         # Slice back from the actual output. Number live weights by first
         # consumer so initializer serialization order cannot affect placement.
@@ -118,14 +122,28 @@ class Graph:
                 continue
             for x in node["args"]:
                 if x in self.constants and x not in refs:
-                    offset = self.constants[x]["offset"]
-                    rows, cols = self.shapes[x]
-                    data = memoryview(self.weights)[offset:offset+rows*cols*2]
-                    refs[x] = out.weight(self.sources[x], self.shapes[x], data)
+                    refs[x] = out.weight(self.sources[x], self.shapes[x], self.constants[x]())
             args = [refs[x] for x in node["args"]]
             attrs = {k: node[k] for k in ("eps", "width") if k in node}
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
         return out
+
+
+class Graph(_Topology):
+    """Materialized native graph, independent of framework and source files."""
+
+    def __init__(self):
+        super().__init__()
+        self.weights = bytearray()
+
+    def weight(self, source, shape, data):
+        name = self._declare(source, shape)
+        shape = self.shapes[name]
+        if len(data) != shape[0]*shape[1]*2:
+            raise ValueError(f"{source}: wrong BF16 extent")
+        self.constants[name] = dict(offset=len(self.weights), shape=shape.copy())
+        self.weights.extend(data)
+        return name
 
     def logical_graph(self):
         return dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)

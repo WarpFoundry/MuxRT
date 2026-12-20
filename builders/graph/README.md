@@ -215,3 +215,19 @@ the buffer. Paged state and directories stay in the separate dynamic region
 of the same session reservation. The manifest allows full logits for traces,
 while ordinary greedy execution can reserve just the last row where proven.
 Rebuild the worker when packaging with the smaller session budget.
+
+### CUDA projection and page dispatch
+
+For aligned BF16 projections the worker uses a 32 × 32 output tile when
+the prompt has at least 32 rows, the output feature count is divisible by
+32 and the grid contains at least 256 warps. The threshold was screened
+on an RTX 5060 Ti. Smaller grids keep the 8 × 16 tile to expose more
+parallel work. Both variants accumulate the same 16-element K fragments
+in order. The scalar fallback is unchanged.
+
+The native RowLayout mapper now receives a contiguous run as
+`(directory, first, base, pages, stride)`. Out-of-tree C++ providers using
+the old per-page callback must update and recompile. Map directory entries
+`first+i` to byte addresses `base+i*stride`. Only new entries may change.
+A failed turn leaves the previous length visible and subsequent attempts
+rewrite the run. The graph package format is unchanged.

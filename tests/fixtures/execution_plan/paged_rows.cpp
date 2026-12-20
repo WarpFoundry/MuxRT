@@ -24,7 +24,8 @@ int main() {
               }
               *static_cast<unsigned*>(dst)=f.position+1;
           }}});
-    ops.append_rows("emit","",{5,2,[&](void* dir,uint32_t id,const void* data){
+    ops.append_rows("emit","",{5,2,[&](void* dir,uint32_t id,const void* data,uint32_t pages,uint64_t){
+        assert(pages==1);
         ++maps;
         static_cast<const void**>(dir)[id]=data;
         if (fail_map) throw std::runtime_error("map");
@@ -107,7 +108,7 @@ int main() {
             for (unsigned i=0;i<spec.elements();++i)
                 static_cast<unsigned*>(dst)[i]=f.position+i+1;
         }}});
-    blocks.append_rows("emit","",{7,4,[](void*,uint32_t,const void*){},true});
+    blocks.append_rows("emit","",{7,4,[](void*,uint32_t,const void*,uint32_t,uint64_t){},true});
     auto publish=[&](auto&,auto&,auto&,uint64_t pos,const Tensor& t)->Decision {
         auto* rows=t.history();
         assert(rows->size()==pos+count);
@@ -144,10 +145,14 @@ int main() {
             for (unsigned i=0;i<spec.elements();++i)
                 static_cast<unsigned*>(dst)[i]=f.position+i+1;
         }}});
-    runs.append_rows("emit","",{16,4,[&](void* dir,uint32_t id,const void* ptr){
+    runs.append_rows("emit","",{16,4,[&](void* dir,uint32_t first,const void* ptr,
+                                         uint32_t pages,uint64_t stride){
         ++maps;
-        static_cast<const void**>(dir)[id]=ptr;
-        if (id==fail_id) throw std::runtime_error("rejected page");
+        assert(stride==16 && ((first==0 && pages==1) || (first==1 && pages==3)));
+        for (unsigned i=0;i<pages;++i) {
+            static_cast<const void**>(dir)[first+i]=static_cast<const unsigned char*>(ptr)+stride*i;
+            if (first+i==fail_id) throw std::runtime_error("rejected page");
+        }
     },true});
     for (unsigned budget:{1024,1280}) {
         maps=0;
@@ -165,16 +170,16 @@ int main() {
         try { session->step(); assert(false); } catch (const std::runtime_error& e) {
             assert(std::string(e.what())=="rejected page");
         }
-        assert(maps==3 && session->buffer_stats().live==512);
+        assert(maps==2 && session->buffer_stats().live==512);
         fail_id=99;
         advance=9;
         try { session->step(); assert(false); } catch (const std::invalid_argument&) {}
-        assert(maps==6 && session->buffer_stats().live==512);
+        assert(maps==3 && session->buffer_stats().live==512);
         advance=10;
         session->step();
-        assert(maps==9 && session->buffer_stats().live==1280);
+        assert(maps==4 && session->buffer_stats().live==1280);
         count=advance=2;
         session->step();
-        assert(maps==9 && session->buffer_stats().live==1280);
+        assert(maps==4 && session->buffer_stats().live==1280);
     }
 }

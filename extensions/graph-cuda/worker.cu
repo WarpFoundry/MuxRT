@@ -61,8 +61,9 @@ static void check(cudaError_t status) {
 }
 
 enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, norm, rotary, gqa };
-__global__ void map_page(const void** directory, unsigned index, const void* page) {
-    directory[index]=page;
+__global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
+                          unsigned count,uint64_t stride) {
+    for (unsigned i=threadIdx.x;i<count;i+=blockDim.x) directory[first+i]=base+i*stride;
 }
 struct History {
     const B* const* pages=nullptr;
@@ -343,8 +344,10 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     uint64_t workspace=0;
     std::map<string,uint64_t> scratch;
     auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size){
-        RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t index,const void* ptr){
-            map_page<<<1,1>>>(static_cast<const void**>(dir),index,ptr);
+        RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t first,const void* ptr,
+                                                        uint32_t count,uint64_t stride){
+            map_pages<<<1,32>>>(static_cast<const void**>(dir),first,
+                                static_cast<const unsigned char*>(ptr),count,stride);
             check(cudaGetLastError());
         }};
         layout.leading_rows=true;

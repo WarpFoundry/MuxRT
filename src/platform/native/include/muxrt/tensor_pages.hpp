@@ -9,7 +9,8 @@
 namespace muxrt::execution {
 struct RowLayout {
     uint32_t capacity, width;
-    using Map = std::function<void(void* directory, uint32_t index, const void* page)>;
+    using Map = std::function<void(void* directory, uint32_t first, const void* base,
+                                   uint32_t pages, uint64_t stride)>;
     Map map;
     bool leading_rows=false; // Leading dimension counts rows in the pending block.
     uint64_t rows(uint64_t pos, const std::vector<uint64_t>& shape) const {
@@ -103,8 +104,10 @@ public:
                 if (id!=index) throw std::logic_error("unexpected page index");
                 auto* ptr=base+(index-row->checkpoint)*stride;
                 s->pages.emplace_back(run,ptr);
-                layout->map(s->directory.writable(),id,ptr);
             }
+            // Only unpublished IDs may be written. A failed map leaves the
+            // committed prefix intact and the retry remaps the entire run.
+            layout->map(s->directory.writable(),row->checkpoint,base,added,stride);
         }
         row->destination=s->pages.at(pos/layout->width).base+(pos%layout->width)*bytes;
         return row;

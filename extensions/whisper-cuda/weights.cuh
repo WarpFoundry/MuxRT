@@ -1,4 +1,5 @@
 #pragma once
+#include <muxrt/safetensors.hpp>
 #include "features.cuh"
 #include <map>
 #include <string>
@@ -34,18 +35,11 @@ struct Block {
 // checkpoint stays FP32 on disk. Conversion runs once at upload.
 class Weights {
     fs::path path;
-    Json header;
-    size_t offset=0,count=0;
+    muxrt::SafeTensorFile checkpoint;
+    size_t count=0;
     half* device=nullptr;
     const half* tensor(const string& name,std::initializer_list<int> shape) const {
-        const auto& t=header.at("model."+name);
-        const auto& r=t.at("data_offsets");
-        require(t.at("dtype")=="F32" && t.at("shape")==Json(shape) &&
-                r.is_array() && r.size()==2 && r[0].is_number_unsigned() &&
-                r[1].is_number_unsigned(),"invalid tensor "+name);
-        size_t begin=r[0],end=r[1],bytes=4;
-        for(int d:shape) bytes*=d;
-        require(begin%32==0 && begin<end && end<=4*count && end-begin==bytes,"invalid tensor range "+name);
+        auto begin=checkpoint.expect("model."+name,"F32",Json(shape),32).begin;
         return device ? device+begin/4 : nullptr;
     }
     Linear norm(const string& name) const {
@@ -96,17 +90,10 @@ public:
         begin=gen.at("begin_suppress_tokens").get<std::vector<int>>();
         for(const auto* list:{&suppress,&begin})
             for(int id:*list) require(id>=0 && id<51865,"invalid suppression id");
-        uint64_t n=0;
-        std::ifstream file(path,std::ios::binary);
-        file.read(reinterpret_cast<char*>(&n),8);
-        require(file && n>0 && n<=2097152,"invalid safetensors header");
-        auto length=fs::file_size(path);
-        offset=n+8;
-        require(length>offset && length<=180*1024*1024 && (length-offset)%4==0,"invalid Whisper size");
-        count=(length-offset)/4;
-        string raw(n,0);
-        require(bool(file.read(raw.data(),n)),"truncated header");
-        header=Json::parse(raw);
+        checkpoint=muxrt::SafeTensorFile(path,2<<20);
+        require(checkpoint.bytes && checkpoint.bytes+checkpoint.offset<=180*1024*1024 &&
+                checkpoint.bytes%4==0,"invalid Whisper size");
+        count=checkpoint.bytes/4;
         bind();
     }
     template<class Allocate> void allocate(Allocate alloc) {
@@ -115,7 +102,7 @@ public:
     void upload(float* staging,int chunk) {
         std::vector<float> host(chunk);
         std::ifstream file(path,std::ios::binary);
-        file.seekg(offset);
+        file.seekg(checkpoint.offset);
         for(size_t i=0;i<count;i+=chunk) {
             int size=std::min<size_t>(chunk,count-i);
             require(bool(file.read(reinterpret_cast<char*>(host.data()),size*4)),"truncated checkpoint");

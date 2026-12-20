@@ -1,4 +1,5 @@
 #pragma once
+#include <muxrt/safetensors.hpp>
 #include "ops.cuh"
 #include <muxrt/tensor_batch.hpp>
 #include <nlohmann/json.hpp>
@@ -117,19 +118,12 @@ struct Graph {
 
 class UNet {
     Graph& graph;
-    Json meta;
+    muxrt::SafeTensorFile checkpoint;
     float* weights=nullptr;
-    size_t bytes=0, offset=0;
+
 
     const float* param(const string& name, Json shape) const {
-        const auto& item=meta.at(name);
-        auto bounds=item.at("data_offsets");
-        require(item.at("dtype")=="F32" && item.at("shape")==shape && bounds.is_array() &&
-                bounds.size()==2 && bounds[0].is_number_unsigned() && bounds[1].is_number_unsigned(),
-                "invalid tensor "+name);
-        size_t begin=bounds[0], end=bounds[1], length=sizeof(float);
-        for (const auto& d:shape) length*=d.get<unsigned>();
-        require(begin%4==0 && begin<end && end<=bytes && end-begin==length,"bad range "+name);
+        auto begin=checkpoint.expect(name,"F32",shape,4).begin;
         return weights ? weights+begin/4 : nullptr;
     }
     Tensor project(const string& name, Tensor x, int out, int kernel, int stride,
@@ -258,21 +252,14 @@ public:
                 s.at("beta_start")==0.0001 && s.at("beta_end")==0.02 &&
                 s.at("beta_schedule")=="linear" && s.at("num_train_timesteps")==1000 &&
                 s.at("clip_sample")==true && s.at("trained_betas").is_null(),"unsupported DDPM configuration");
-        std::ifstream file(root/filename,std::ios::binary);
-        uint64_t size=0;
-        file.read(reinterpret_cast<char*>(&size),8);
-        require(file && size>0 && size<=1048576,"bad tensor header");
-        string header(size,' ');
-        require(bool(file.read(header.data(),size)),"short tensor header");
-        meta=Json::parse(header);
-        offset=8+size;
+        checkpoint=muxrt::SafeTensorFile(root/filename,1<<20);
         require(fs::file_size(root/filename)==143020084,"expected CIFAR-10 checkpoint");
-        bytes=fs::file_size(root/filename)-offset;
     }
     template<class Pool> void load(Pool& pool, const fs::path& root) {
+        auto bytes=checkpoint.bytes;
         weights=static_cast<float*>(pool.take(bytes,"UNet"));
         std::ifstream file(root/filename,std::ios::binary);
-        file.seekg(offset);
+        file.seekg(checkpoint.offset);
         std::vector<char> chunk(4<<20);
         for (size_t i=0; i<bytes; i+=chunk.size()) {
             size_t n=std::min(chunk.size(),bytes-i);

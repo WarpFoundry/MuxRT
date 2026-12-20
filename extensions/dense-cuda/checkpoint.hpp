@@ -1,6 +1,7 @@
 // The plugin reads tensor metadata without allocating GPU storage. Validate
 // every required shape before any device launch, even for cached packages.
 #pragma once
+#include <muxrt/safetensors.hpp>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <filesystem>
@@ -490,41 +491,21 @@ class Checkpoint {
     }
 
     void shard(const fs::path& file, const Json& index) {
-        const auto bytes = fs::file_size(file);
-        std::ifstream input(file, std::ios::binary);
-        uint64_t header = 0;
-        input.read(reinterpret_cast<char*>(&header), sizeof(header));
-        require(input && header && header <= 32*1024*1024 && header + 8 <= bytes, "invalid SafeTensors header");
-        std::string raw(header, ' ');
-        require(bool(input.read(raw.data(), header)), "truncated header");
-        auto meta = Json::parse(raw);
-        std::map<size_t, size_t> spans;
-        for (const auto& [key, entry] : meta.items()) {
-            if (key == "__metadata__") continue;
+        muxrt::SafeTensorFile shard(file,32<<20);
+        for (const auto& [key, entry] : shard.entries) {
             require(index.is_null() || index.at(key) == file.filename().string(), "wrong shard for " + key);
-            const auto& range = entry.at("data_offsets");
-            const auto& dims = entry.at("shape");
-            const std::string dtype = entry.at("dtype");
+            const auto& dims = entry.shape;
+            const auto& dtype = entry.dtype;
             require((dtype == "BF16" || (shape.fp4 && (dtype=="U8" || dtype=="F8_E4M3" || dtype=="F32")) ||
                      (shape.w8 && (shape.compressed
                         ? (dtype == "I32" || dtype == "I64") : (dtype == "I8" || dtype == "F32")))) &&
-                    range.is_array() && range.size() == 2 &&
-                    range[0].is_number_unsigned() && range[1].is_number_unsigned() &&
-                    dims.is_array() && (dims.size() == 1 || dims.size() == 2 || (shape.experts && dims.size()==3)), "invalid dense tensor " + key);
-            size_t start = range[0], end = range[1], size = (dtype == "I8" || dtype=="U8" || dtype=="F8_E4M3") ? 1 : dtype == "BF16" ? 2 : dtype == "I64" ? 8 : 4;
-            for (const auto& d : dims) size *= dimension(d, 524288);
-            require(end <= bytes - header - 8 && end > start && end - start == size &&
-                    spans.emplace(start, end).second, "invalid tensor range " + key);
-            require(tensors.emplace(key, Tensor{file, 8 + header + start, size, dims, dtype}).second,
+                    (dims.size() == 1 || dims.size() == 2 || (shape.experts && dims.size()==3)),
+                    "invalid dense tensor " + key);
+            for (const auto& d : dims) dimension(d, 524288);
+            require(tensors.emplace(key, Tensor{file, shard.offset + entry.begin, entry.bytes, dims, dtype}).second,
                     "duplicate tensor " + key);
         }
-        size_t cursor = 0;
-        for (const auto& [start, end] : spans) {
-            require(cursor == start, "overlapping or incomplete tensor data");
-            cursor = end;
-        }
-        require(cursor == bytes - header - 8, "unexpected trailing tensor data");
-        weight_bytes += cursor;
+        weight_bytes += shard.bytes;
     }
 public:
     using Globals=std::pair<float,float>;

@@ -1,5 +1,29 @@
 # 需求、实现与提交对照
 
+## 原生权重读取器迁移
+
+以 85486130 为对照，从独立源码目录构建 Dense、Omni、SD15、Whisper 和 DDPM 五个 CUDA 插件。相同 RTX 5060 Ti、原始检查点及请求下，逐一比较检查结果、执行步数和完整输出的 SHA-256。[回放工具](../replays/benchmarks/native_stock/checkpoint_reader.py)在结果不一致时终止。[六组通过记录](../replays/evidence/graph-checkpoint/native-weights.jsonl)只保存匹配后的摘要。
+
+| 检查点 | 输入 | 对比项 |
+|---|---|---|
+| Whisper Tiny | 一秒静音 | 词元与截断标志 |
+| DDPM CIFAR-10 | 种子 42，三步 | RGB 与尺寸 |
+| Stable Diffusion 1.5 | 固定文本，种子 42，两步 | RGB 与尺寸 |
+| Qwen2.5-Omni-3B | 纯红图像、一秒静音和文本词元 | 生成词元 |
+| SmolLM2-135M-Instruct、Qwen3-0.6B | 相同四个词元 | 八个生成词元 |
+
+在两个源码版本下分别运行以下构建循环，令 PLUGINS 指向各自的空目录。对照时 BEFORE 和 AFTER 指向这两个插件目录。使用单卡环境，MODELS 包含回放工具列出的检查点。
+
+```bash
+for name in dense whisper sd15 ddpm omni; do
+  sh "extensions/$name-cuda/build.sh" "$PLUGINS"
+done
+python3 -m tests.plugins.native_safetensors
+python3 -m replays.benchmarks.native_stock.checkpoint_reader "$MODELS" "$BEFORE" "$AFTER"
+```
+
+CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型、形状乘积溢出、覆盖空洞、重叠、尾部数据、类型及布局。当前读取器支持插件使用的非空、整字节元素张量，校验整个分片，包括未上传的张量。文件校验不证明任务准确率，本轮未测量加载速度或量化模型的数值一致性。
+
 ## 双入口权重绑定
 
 [复现步骤](../builders/graph/README.md#双入口权重绑定)和[改动前、改动后及安装包记录](../replays/evidence/graph-checkpoint/source-bindings)。以 1216babb 为对照，使用相同的 Torch 导出图、标准 ONNX 图及 DDPM 检查点。分别禁用另一框架的 Python 导入，解包安装版构建工具后独立读取两类来源。三份记录逐字节相同。

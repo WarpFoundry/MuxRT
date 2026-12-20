@@ -1,4 +1,5 @@
 #pragma once
+#include <muxrt/safetensors.hpp>
 #include "../dense-cuda/decoder.cuh"
 
 namespace omni {
@@ -45,31 +46,16 @@ public:
         for (const auto& name:shards) {
             files.insert(name);
             auto path=root/name;
-            std::ifstream stream(path,std::ios::binary);
-            uint64_t n=0;
-            stream.read(reinterpret_cast<char*>(&n),8);
-            require(stream && n && n<=32*1024*1024,"bad header");
-            string raw(n,' ');
-            require(bool(stream.read(raw.data(),n)),"truncated header");
-            Json header=Json::parse(raw);
-            size_t length=fs::file_size(path)-8-n;
-            for (const auto& [key,val]:header.items()) {
+            muxrt::SafeTensorFile shard(path,32<<20);
+            for (const auto& [key,tensor]:shard.entries) {
                 if (key.rfind("thinker.",0)) continue;
-                const auto& off=val.at("data_offsets");
-                require(index.at(key)==name && val.at("dtype")=="BF16" && off.is_array() &&
-                        off.size()==2 && off[0].is_number_unsigned() && off[1].is_number_unsigned(),
-                        "invalid Thinker tensor "+key);
-                size_t start=off[0],end=off[1],size=2;
-                const auto& dims=val.at("shape");
-                require(dims.is_array() && !dims.empty() && dims.size()<=5,"invalid rank");
-                for (const auto& d:dims) {
-                    auto width=dimension(d,524288);
-                    require(size<=length/width,"oversized tensor");
-                    size*=width;
-                }
-                require(start<end && end<=length && end-start==size &&
-                        views.emplace(key.substr(8),Tensor{path,8+n+start,size,dims}).second,
-                        "invalid range "+key);
+                require(index.at(key)==name && tensor.dtype=="BF16","invalid Thinker tensor "+key);
+                const auto& dims=tensor.shape;
+                require(!dims.empty() && dims.size()<=5,"invalid rank");
+                for (const auto& d:dims) dimension(d,524288);
+                auto size=tensor.bytes;
+                require(views.emplace(key.substr(8),Tensor{path,shard.offset+tensor.begin,size,dims}).second,
+                        "duplicate Thinker tensor "+key);
                 bytes+=size;
                 require(bytes<12ull*1024*1024*1024,"oversized Thinker");
             }

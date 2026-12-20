@@ -10,7 +10,7 @@ src=$(dirname "$0")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 unset MUXRT_MODEL_PLUGINS
-g++ -std=c++17 -O3 -fopenmp -I"$src/../../../src/plugins/devices/cuda/native/include" "$src/reference.cpp" -o "$work/reference"
+g++ -std=c++17 -O3 -fopenmp -I"$src/../../../src/platform/native/include" -I"$src/../../../src/plugins/devices/cuda/native/include" "$src/reference.cpp" -o "$work/reference"
 "$bin" import "$model" "$work/imported"
 name=$(jq -r .model "$work/imported/package/muxrt_model.json")
 # Exercise both sides of the scalar/Tensor Core boundary in one service.

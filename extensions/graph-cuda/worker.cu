@@ -36,7 +36,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, gated, norm, rotary, rms_rotary, gqa };
+enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
                           unsigned count,uint64_t stride,const unsigned char* prefix=nullptr) {
     if (prefix)
@@ -76,8 +76,10 @@ struct Operand {
     bool compact = false;
     bool packed = false;
     bool eight = false;
+    bool residual = false;
     const B* get(const TensorModel::Frame& frame, size_t first, bool tail=false) const {
         auto* data = weight ? weight : static_cast<const B*>(frame.input(input).data());
+        if (residual) data+=frame.input(input).spec().shape()[0]*shape[1];
         // Each producer may already have been narrowed independently.
         if (tail && compact) return data + (frame.input(input).spec().shape()[0]-1)*shape[1];
         return compact ? data : data + first*shape[1];
@@ -356,6 +358,9 @@ struct Instruction {
         if (op==Op::linear || op==Op::gated) {
             auto dispatch=project(panels::ContiguousRows{a,out},rows);
             if (measure) record_projection(frame,spec,rows,dispatch);
+        } else if (op==Op::residual_rms) {
+            muxrt::cuda::bf16_detail::residual_rms<<<rows,32,0,cudaStreamPerThread>>>(
+                a,args[1].get(frame,first),args[2].weight,out,n,eps);
         } else if (op==Op::norm) {
             // Group boundaries stay inside a token. History and scheduling still count tokens.
             int features=width ? width : n;
@@ -684,16 +689,19 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto shape=matrix(node.at("shape"));
         std::vector<Operand> args;
         std::vector<string> inputs;
-        for (const auto& ref:node.at("args")) {
+        auto operand=[&](const Json& ref) {
             const auto arg=ref.get<string>();
             require(values.count(arg),id+": unresolved operand "+arg);
             auto value=values.at(arg);
             if (!value.weight) {
                 value.input=inputs.size();
-                inputs.push_back(prefix.views.count(arg) ? prefix.views.at(arg) : arg);
+                value.residual=rewrites.residuals.count(arg);
+                inputs.push_back(value.residual ? rewrites.residuals.at(arg) :
+                                 prefix.views.count(arg) ? prefix.views.at(arg) : arg);
             }
-            args.push_back(value);
-        }
+            return value;
+        };
+        for (const auto& ref:node.at("args")) args.push_back(operand(ref));
         if (name=="causal_gqa") require(node.at("width").is_number_integer() &&
             node.at("width")>0 && node.at("width")<=256,"invalid attention width");
         if (name=="rms" && node.contains("width"))
@@ -714,7 +722,16 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             values.emplace(id,Operand{shape,nullptr,0,axis,prefix.phase=="append"});
             continue;
         }
-        if (rewrites.rotations.count(id)) {
+        if (rewrites.sums.count(id)) {
+            const auto& add=nodes.at(rewrites.sums.at(id)).at("args");
+            inputs.clear();
+            args={operand(add.at(0)),operand(add.at(1)),args.at(1)};
+            require(batch==1 && i<tail_start && axis==Axis::rows && args[0].axis==Axis::rows &&
+                    args[1].axis==Axis::rows && shape[1]<=1024 && shape[1]%4==0,
+                    "unsupported residual RMS layout");
+            op=Op::residual_rms;
+            key="residual_rms."+std::to_string(i);
+        } else if (rewrites.rotations.count(id)) {
             const auto& norm=nodes.at(rewrites.rotations.at(id));
             auto source=norm.at("args").at(0).get<string>();
             auto scale=values.at(norm.at("args").at(1).get<string>());
@@ -767,6 +784,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             }
         }
         auto storage=shape;
+        if (op==Op::residual_rms) storage[1]*=2;
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);
         if (inst.append) storage[0]=1;

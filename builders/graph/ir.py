@@ -275,7 +275,7 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
             proof["scratch_slots"] = assignments
         if fallback is None or "generation" in plan:
             proof["page_rows"] = 16
-        for key in ("key_views", "rms_rotary", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
+        for key in ("key_views", "rms_rotary", "residual_rms", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
             if key in plan:
                 proof[key] = plan[key]
 
@@ -315,13 +315,18 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
             raise ValueError("worker did not confirm terminal suffix")
         if plan is not None and "scratch_slots" in plan and info.get("scratch_assignments") != plan["scratch_slots"]:
             raise ValueError("worker did not bind requested scratch slots")
-        if rotations := ir.get("prefix", {}).get("rms_rotary"):
+        for kind, label in (("rms_rotary", "RMS rotary"), ("residual_rms", "residual RMS")):
+            if kind not in ir.get("prefix", {}):
+                continue
+            pairs = ir["prefix"][kind]
+            if not isinstance(pairs, dict) or not pairs:
+                raise ValueError(f"invalid {label} fusion")
             phases = info["execution_plan"]["tasks"]["forward"]["phases"]
             for phase in phases.values():
                 ops = {node["id"]: node["op"] for node in phase["nodes"]}
-                if any(ops.get(dst) != f"rms_rotary.{dst[1:]}" or src in ops
-                       for dst, src in rotations.items()):
-                    raise ValueError("worker did not implement requested RMS rotary fusion")
+                if any(ops.get(dst) != f"{kind}.{dst[1:]}" or src in ops
+                       for dst, src in pairs.items()):
+                    raise ValueError(f"worker did not implement requested {label} fusion")
         mib = 1 << 20
         target = dict(native_worker="worker", **policy,
                       resident_mib={"$device": 448+(size+mib-1)//mib, "cpu:0": 256},

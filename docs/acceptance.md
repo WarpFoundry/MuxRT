@@ -5593,3 +5593,23 @@ RTX 5060 Ti，Qwen3-0.6B BF16，单请求，容量 528，基线 4dab2332。
 [校准和重启](../replays/evidence/graph-checkpoint/qwen3-panel8-calibration.json)
 恢复 10 组记录。额外的门控切换未达到 5% 收益，未发布缓存。
 上述性能数据来自默认调度。多设备收益和其他模型的端到端收益尚未验证。
+
+### BF16 残差融合候选
+
+[双向 SDK 对照与 CUPTI 摘要](../replays/evidence/graph-checkpoint/residual-rms.json)
+使用 RTX 5060 Ti、同一个 worker、同一逻辑图和权重，单会话贪心生成，
+仅切换 `residual_rms`。SmolLM2-135M-Instruct 的提示块为 128 行，
+Qwen3-0.6B 为 64 行。每档提示 16、128、512 个 ID，从 1024 开始，
+分别以两个包的正反顺序各测 24 对。计时前对比 17 个位置的全词表摘要，
+另核对每档 17 个生成 ID 和前八项分数摘要。均一致。会话预留分别保持
+25 和 78 MiB。复现入口见[图导入说明](../builders/graph/README.md#残差加法与-rmsnorm-的双输出融合)。
+
+在 144 个提示 ID、12 个解码步的独立 ONNX 追踪中，activity 数组按对照、
+候选排序。每步少发出 59 和 55 次 CUDA 调用。按每步统计 compute、
+rms_rows 与 residual_rms 耗时之和，SmolLM2 从 186.62 降至 160.48 微秒，
+Qwen3 从 179.45 增至 198.26 微秒。追踪时间仅用于归因。
+
+按后续 16 个 ID 的中位耗时比，SmolLM2 ONNX 解码提升约 0.5% 到 2.4%。
+Torch 图和 Qwen3 ONNX 解码未在每档双向复现收益。三组首 ID 均未在每档
+双向取得多数配对胜出且中位耗时下降。保持默认关闭。这组同引擎实验
+不能证明相对外部引擎的速度优势或任务准确率。

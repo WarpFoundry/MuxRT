@@ -773,6 +773,28 @@ AxonMill 提议的 `rms_rotary` 从旋转节点指向 RMS 节点。引擎复核�
 省略该选项即可保留原来的两步执行。测试先比较 20 个位置的完整 logits，
 随后对每档提示交替测量 24 对请求。外部引擎比较另行运行 graph_baseline。
 
+### 残差加法与 RMSNorm 的双输出融合
+
+AxonMill 的可选参数 `--greedy --fuse-residual-rms` 生成 `residual_rms` 映射，
+键为 RMS 节点 ID，值为紧邻的前一个加法节点 ID。两者都必须是临时行张量。
+加法的两个输入都是行张量，除 RMS 外的读取者只能是后续加法，且至少有一个。
+当前只接受单会话追加计划、无分组且宽度为 4 的倍数并且不超过 1024 的 RMS。
+历史状态、末行裁剪区域和已交给旋转融合的 RMS 不能参与。
+
+worker 按原图逐节点验证，在一个临时分配中依次保存归一化矩阵和 BF16 残差矩阵。
+第二个矩阵的起始位置取决于本次实际行数。后续加法引用同一个物理节点，
+由执行器跟踪最后一次读取。计划中的状态、采样和调度安全点保持不变。
+打包器检查每个阶段中加法已消除且 RMS 已改为双输出算子。
+
+使用同一 worker 和权重分别生成对照包和候选包，只切换上述融合参数。
+正反各运行一次，AxonMill 在离线阶段核对两个报告。该选项默认关闭。
+
+```sh
+python3 -m replays.benchmarks.graph_layouts "$HOST" control fused --compare-plans 16 128 512 --token-start 1024 > forward.json
+python3 -m replays.benchmarks.graph_layouts "$HOST" fused control --compare-plans 16 128 512 --token-start 1024 > reverse.json
+python3 -m axonmill.compilers.compare_workers forward.json reverse.json
+```
+
 ### 首次生成分歧回放
 
 使用同机 graph_baseline 的 `--capture-lengths` 报告作为 REFERENCE。FOLDER 使用

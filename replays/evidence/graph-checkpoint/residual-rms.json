@@ -1,0 +1,699 @@
+{
+  "smollm2-135m-instruct-onnx": {
+    "sdk": {
+      "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+      "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+      "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+      "logical_sha256": "d213c8a8ca1397b77e23e932c206c5eb9a6bef613bcb9797ab2d0bcdaef9cefc",
+      "files_sha256": {
+        "worker": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4",
+        "weights.bin": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f"
+      },
+      "diagnostic": {
+        "ids": [
+          198,
+          198
+        ],
+        "positions": 17,
+        "width": 49152,
+        "logits_sha256": "b8d353bbf5e267366ddaacd415d0fb050115c8663585b70d1f17224131b65acd"
+      },
+      "token_start": 1024,
+      "batch_size": 1,
+      "plans_sha256": [
+        "1dade3d62ee56f25ee36da85b14367f54e3865ce7e20785fc036b8ed4f30db14",
+        "a57acea42663858febb45b37500b9c7a3d86515954cbc731c9bc7977f5a2401a"
+      ],
+      "session_mib": [
+        25,
+        25
+      ],
+      "physical_nodes": [
+        {
+          "prefill": 454,
+          "decode": 454
+        },
+        {
+          "prefill": 395,
+          "decode": 395
+        }
+      ],
+      "workers_sha256": {
+        "baseline": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4",
+        "candidate": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4"
+      },
+      "repeated_improvement": {
+        "prefill": false,
+        "decode": true
+      },
+      "forward": {
+        "16": {
+          "prefill": {
+            "speedup": 1.016664919314255,
+            "wins": 12,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0186087433952327,
+            "wins": 20,
+            "pairs": 24
+          }
+        },
+        "128": {
+          "prefill": {
+            "speedup": 1.0311299518735075,
+            "wins": 15,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.024073673246089,
+            "wins": 20,
+            "pairs": 24
+          }
+        },
+        "512": {
+          "prefill": {
+            "speedup": 1.0076129490617984,
+            "wins": 17,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0113713694161395,
+            "wins": 16,
+            "pairs": 24
+          }
+        }
+      },
+      "reverse": {
+        "16": {
+          "prefill": {
+            "speedup": 1.0131128659293407,
+            "wins": 10,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0054814281719895,
+            "wins": 15,
+            "pairs": 24
+          }
+        },
+        "128": {
+          "prefill": {
+            "speedup": 1.0143395587916915,
+            "wins": 17,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0164331935867583,
+            "wins": 19,
+            "pairs": 24
+          }
+        },
+        "512": {
+          "prefill": {
+            "speedup": 1.011630451386265,
+            "wins": 17,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0169614071104993,
+            "wins": 18,
+            "pairs": 24
+          }
+        }
+      }
+    },
+    "activity": [
+      {
+        "measured_requests": 4,
+        "prompt_tokens": 144,
+        "prompt_blocks": [
+          128,
+          16
+        ],
+        "decode_steps": 12,
+        "generated": [
+          218,
+          142,
+          225,
+          142,
+          228,
+          142,
+          229,
+          142,
+          230,
+          142,
+          231,
+          142,
+          232
+        ],
+        "graph_sha256": "2ba9235a7f73c65ee53b52fa912a3c4569c67f48e46de164f47e4e8f5ce097d1",
+        "prefill": {
+          "launches": {
+            "gather_prompt": 9.0,
+            "rms_rows": 122.0,
+            "narrow_prompt": 300.0,
+            "rotate": 120.0,
+            "causal_attention": 60.0,
+            "compute": 180.0,
+            "tiled_projection": 122.0,
+            "argmax": 2.0,
+            "argmax_token": 2.0,
+            "map_pages": 61.0
+          },
+          "kernel_us": {
+            "narrow_prompt": 2290.2215,
+            "tiled_projection": 1533.84125,
+            "causal_attention": 395.5885,
+            "compute": 272.64625,
+            "rms_rows": 187.30425,
+            "rotate": 125.2805,
+            "map_pages": 46.91825,
+            "gather_prompt": 10.544,
+            "argmax": 3.52,
+            "argmax_token": 2.94375
+          }
+        },
+        "decode": {
+          "launches": {
+            "feedback": 12.0,
+            "rms_rows": 732.0,
+            "narrow_projection": 1800.0,
+            "rotate": 720.0,
+            "map_pages": 61.0,
+            "causal_attention": 360.0,
+            "compute": 1080.0,
+            "tiled_projection": 732.0,
+            "argmax": 12.0,
+            "argmax_token": 12.0
+          },
+          "kernel_us": {
+            "narrow_projection": 8098.1735,
+            "tiled_projection": 6125.009,
+            "causal_attention": 1801.359,
+            "rms_rows": 1236.22525,
+            "compute": 1003.1695,
+            "rotate": 611.79675,
+            "map_pages": 44.25325,
+            "argmax": 21.28775,
+            "feedback": 17.36825,
+            "argmax_token": 17.1605
+          }
+        }
+      },
+      {
+        "measured_requests": 4,
+        "prompt_tokens": 144,
+        "prompt_blocks": [
+          128,
+          16
+        ],
+        "decode_steps": 12,
+        "generated": [
+          218,
+          142,
+          225,
+          142,
+          228,
+          142,
+          229,
+          142,
+          230,
+          142,
+          231,
+          142,
+          232
+        ],
+        "graph_sha256": "a5d0935e06d63ec450c1ed71d093286b9ac8eb6851f7ca077abbafbbe7d3423c",
+        "prefill": {
+          "launches": {
+            "gather_prompt": 9.0,
+            "rms_rows": 4.0,
+            "narrow_prompt": 300.0,
+            "rotate": 120.0,
+            "causal_attention": 60.0,
+            "residual_rms": 118.0,
+            "tiled_projection": 122.0,
+            "compute": 62.0,
+            "argmax": 2.0,
+            "argmax_token": 2.0,
+            "map_pages": 61.0
+          },
+          "kernel_us": {
+            "narrow_prompt": 2288.5355,
+            "tiled_projection": 1532.4115,
+            "causal_attention": 395.095,
+            "residual_rms": 229.01525,
+            "compute": 132.15025,
+            "rotate": 125.39325,
+            "map_pages": 46.56625,
+            "gather_prompt": 10.592,
+            "rms_rows": 6.44775,
+            "argmax": 3.30375,
+            "argmax_token": 2.88
+          }
+        },
+        "decode": {
+          "launches": {
+            "feedback": 12.0,
+            "rms_rows": 24.0,
+            "narrow_projection": 1800.0,
+            "rotate": 720.0,
+            "map_pages": 61.0,
+            "causal_attention": 360.0,
+            "residual_rms": 708.0,
+            "tiled_projection": 732.0,
+            "compute": 372.0,
+            "argmax": 12.0,
+            "argmax_token": 12.0
+          },
+          "kernel_us": {
+            "narrow_projection": 8104.83625,
+            "tiled_projection": 6120.48525,
+            "causal_attention": 1797.4255,
+            "residual_rms": 1500.14275,
+            "rotate": 601.577,
+            "compute": 384.8105,
+            "map_pages": 44.263,
+            "rms_rows": 40.77525,
+            "argmax": 21.2555,
+            "argmax_token": 17.3195,
+            "feedback": 17.272
+          }
+        }
+      }
+    ]
+  },
+  "smollm2-135m-instruct-torch": {
+    "sdk": {
+      "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+      "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+      "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+      "logical_sha256": "d213c8a8ca1397b77e23e932c206c5eb9a6bef613bcb9797ab2d0bcdaef9cefc",
+      "files_sha256": {
+        "worker": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4",
+        "weights.bin": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f"
+      },
+      "diagnostic": {
+        "ids": [
+          198,
+          198
+        ],
+        "positions": 17,
+        "width": 49152,
+        "logits_sha256": "b8d353bbf5e267366ddaacd415d0fb050115c8663585b70d1f17224131b65acd"
+      },
+      "token_start": 1024,
+      "batch_size": 1,
+      "plans_sha256": [
+        "1dade3d62ee56f25ee36da85b14367f54e3865ce7e20785fc036b8ed4f30db14",
+        "a57acea42663858febb45b37500b9c7a3d86515954cbc731c9bc7977f5a2401a"
+      ],
+      "session_mib": [
+        25,
+        25
+      ],
+      "physical_nodes": [
+        {
+          "prefill": 454,
+          "decode": 454
+        },
+        {
+          "prefill": 395,
+          "decode": 395
+        }
+      ],
+      "workers_sha256": {
+        "baseline": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4",
+        "candidate": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4"
+      },
+      "repeated_improvement": {
+        "prefill": false,
+        "decode": false
+      },
+      "forward": {
+        "16": {
+          "prefill": {
+            "speedup": 1.0361974327953294,
+            "wins": 13,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0100363114628523,
+            "wins": 15,
+            "pairs": 24
+          }
+        },
+        "128": {
+          "prefill": {
+            "speedup": 1.014035514186536,
+            "wins": 13,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0215516578428763,
+            "wins": 19,
+            "pairs": 24
+          }
+        },
+        "512": {
+          "prefill": {
+            "speedup": 1.026950604319359,
+            "wins": 21,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.019691019520951,
+            "wins": 19,
+            "pairs": 24
+          }
+        }
+      },
+      "reverse": {
+        "16": {
+          "prefill": {
+            "speedup": 1.0096699635988167,
+            "wins": 13,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 0.9992192389642838,
+            "wins": 16,
+            "pairs": 24
+          }
+        },
+        "128": {
+          "prefill": {
+            "speedup": 0.9782228458532772,
+            "wins": 12,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0102102101164583,
+            "wins": 18,
+            "pairs": 24
+          }
+        },
+        "512": {
+          "prefill": {
+            "speedup": 1.006991082046003,
+            "wins": 12,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.0037461308475228,
+            "wins": 14,
+            "pairs": 24
+          }
+        }
+      }
+    }
+  },
+  "qwen3-0.6b-onnx": {
+    "sdk": {
+      "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+      "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+      "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+      "logical_sha256": "a927a86a16dc35ebcd4c69e89a20e0420f4b7b99194c5bcb2fe1a5fec221a40d",
+      "files_sha256": {
+        "worker": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4",
+        "weights.bin": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8"
+      },
+      "diagnostic": {
+        "ids": [
+          19,
+          20
+        ],
+        "positions": 17,
+        "width": 151936,
+        "logits_sha256": "f5eef101d5c420de385c5dde150706b4b75003f2a528117fab8e5a6388a6677f"
+      },
+      "token_start": 1024,
+      "batch_size": 1,
+      "plans_sha256": [
+        "b20ddfb4fdda26d4a41579d43b43817e52b4a9e3f77ec514db3913a1e3ad398f",
+        "f66770a28f1a4aabc711439d00f1bb1dcf8ab61b22a515371cc7d8a98306e0e8"
+      ],
+      "session_mib": [
+        78,
+        78
+      ],
+      "physical_nodes": [
+        {
+          "prefill": 424,
+          "decode": 424
+        },
+        {
+          "prefill": 369,
+          "decode": 369
+        }
+      ],
+      "workers_sha256": {
+        "baseline": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4",
+        "candidate": "4e0c3fa9abff2817eaaf5ee94bcc25f570fe52a46be3de34842d3863794129a4"
+      },
+      "repeated_improvement": {
+        "prefill": false,
+        "decode": false
+      },
+      "forward": {
+        "16": {
+          "prefill": {
+            "speedup": 0.9956275332941287,
+            "wins": 11,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 0.9989988430164547,
+            "wins": 11,
+            "pairs": 24
+          }
+        },
+        "128": {
+          "prefill": {
+            "speedup": 1.0006516567125008,
+            "wins": 15,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 0.9896594922086931,
+            "wins": 4,
+            "pairs": 24
+          }
+        },
+        "512": {
+          "prefill": {
+            "speedup": 1.0059769922577049,
+            "wins": 19,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 0.9890499666961247,
+            "wins": 5,
+            "pairs": 24
+          }
+        }
+      },
+      "reverse": {
+        "16": {
+          "prefill": {
+            "speedup": 1.0029522779387494,
+            "wins": 15,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 0.9992103911360417,
+            "wins": 11,
+            "pairs": 24
+          }
+        },
+        "128": {
+          "prefill": {
+            "speedup": 1.009914610684924,
+            "wins": 11,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 1.000998650835083,
+            "wins": 11,
+            "pairs": 24
+          }
+        },
+        "512": {
+          "prefill": {
+            "speedup": 1.0020425378478361,
+            "wins": 14,
+            "pairs": 24
+          },
+          "decode": {
+            "speedup": 0.9892168120333827,
+            "wins": 7,
+            "pairs": 24
+          }
+        }
+      }
+    },
+    "activity": [
+      {
+        "measured_requests": 4,
+        "prompt_tokens": 144,
+        "prompt_blocks": [
+          64,
+          64,
+          16
+        ],
+        "decode_steps": 12,
+        "generated": [
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99
+        ],
+        "graph_sha256": "85b337ece3528248e73b63739d661c9d0141180e83fc2d1b96ed57c1ff45a286",
+        "prefill": {
+          "launches": {
+            "gather_prompt": 9.0,
+            "rms_rows": 171.0,
+            "tiled_projection": 255.0,
+            "narrow_prompt": 336.0,
+            "rms_rotary": 168.0,
+            "causal_attention": 84.0,
+            "compute": 252.0,
+            "argmax": 3.0,
+            "argmax_token": 3.0,
+            "map_pages": 114.0
+          },
+          "kernel_us": {
+            "tiled_projection": 7776.61875,
+            "narrow_prompt": 6350.981,
+            "causal_attention": 645.96725,
+            "compute": 429.6035,
+            "rms_rotary": 333.11725,
+            "rms_rows": 276.7555,
+            "map_pages": 84.65775,
+            "argmax": 12.16,
+            "gather_prompt": 10.66375,
+            "argmax_token": 4.544
+          }
+        },
+        "decode": {
+          "launches": {
+            "feedback": 12.0,
+            "rms_rows": 684.0,
+            "tiled_projection": 1020.0,
+            "narrow_projection": 1344.0,
+            "rms_rotary": 672.0,
+            "map_pages": 57.0,
+            "causal_attention": 336.0,
+            "compute": 1008.0,
+            "argmax": 12.0,
+            "argmax_token": 12.0
+          },
+          "kernel_us": {
+            "tiled_projection": 23573.099,
+            "narrow_projection": 14151.16775,
+            "causal_attention": 2092.26125,
+            "rms_rows": 1212.52275,
+            "compute": 940.899,
+            "rms_rotary": 902.481,
+            "argmax": 49.41575,
+            "map_pages": 41.7845,
+            "feedback": 17.31175,
+            "argmax_token": 17.04825
+          }
+        }
+      },
+      {
+        "measured_requests": 4,
+        "prompt_tokens": 144,
+        "prompt_blocks": [
+          64,
+          64,
+          16
+        ],
+        "decode_steps": 12,
+        "generated": [
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99,
+          143,
+          99
+        ],
+        "graph_sha256": "4b9026b0fec7a137d0e8ae3a950c92585a191277b1e88469a8132f17385e00c3",
+        "prefill": {
+          "launches": {
+            "gather_prompt": 9.0,
+            "rms_rows": 6.0,
+            "tiled_projection": 255.0,
+            "narrow_prompt": 336.0,
+            "rms_rotary": 168.0,
+            "causal_attention": 84.0,
+            "residual_rms": 165.0,
+            "compute": 87.0,
+            "argmax": 3.0,
+            "argmax_token": 3.0,
+            "map_pages": 114.0
+          },
+          "kernel_us": {
+            "tiled_projection": 7759.81675,
+            "narrow_prompt": 6357.85225,
+            "causal_attention": 648.03475,
+            "residual_rms": 454.27775,
+            "rms_rotary": 334.0695,
+            "compute": 223.83975,
+            "map_pages": 84.4565,
+            "argmax": 12.11125,
+            "gather_prompt": 10.6315,
+            "rms_rows": 10.27225,
+            "argmax_token": 4.63975
+          }
+        },
+        "decode": {
+          "launches": {
+            "feedback": 12.0,
+            "rms_rows": 24.0,
+            "tiled_projection": 1020.0,
+            "narrow_projection": 1344.0,
+            "rms_rotary": 672.0,
+            "map_pages": 57.0,
+            "causal_attention": 336.0,
+            "residual_rms": 660.0,
+            "compute": 348.0,
+            "argmax": 12.0,
+            "argmax_token": 12.0
+          },
+          "kernel_us": {
+            "tiled_projection": 23588.392,
+            "narrow_projection": 14151.8425,
+            "causal_attention": 2109.433,
+            "residual_rms": 1979.384,
+            "rms_rotary": 903.14175,
+            "compute": 356.848,
+            "argmax": 48.92775,
+            "rms_rows": 42.85475,
+            "map_pages": 41.71175,
+            "argmax_token": 17.33625,
+            "feedback": 17.0795
+          }
+        }
+      }
+    ]
+  }
+}

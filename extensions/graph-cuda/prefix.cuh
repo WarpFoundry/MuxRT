@@ -148,7 +148,8 @@ struct RewritePlan {
     std::map<string,string> sources,consumers;
     std::map<string,std::array<string,3>> projections;
     std::set<string> elided;
-    std::map<string,size_t> rotations;
+    std::map<string,size_t> rotations,sums;
+    std::map<string,string> residuals;
     RewritePlan(const Json& graph,const Prefix& prefix) {
         if (!graph.contains("prefix")) return;
         const auto& proof=graph.at("prefix");
@@ -171,6 +172,29 @@ struct RewritePlan {
                         "invalid RMS rotary dependency");
                 rotations.emplace(id,j);
                 elided.insert(norm);
+            }
+        }
+        if (proof.contains("residual_rms")) {
+            const auto& pairs=proof.at("residual_rms");
+            require(prefix.greedy && prefix.phase=="append" && pairs.is_object() && !pairs.empty(),
+                    "invalid residual RMS plan");
+            // Only ordinary additions may read the second plane later.
+            std::map<string,size_t> adds;
+            for (const auto& node:nodes) if (node.at("op")=="add")
+                for (const auto& arg:node.at("args")) ++adds[arg.get<string>()];
+            for (const auto& item:pairs.items()) {
+                auto id=item.key(), sum=item.value().get<string>();
+                require(indices.count(id) && indices.count(sum),"unknown residual RMS node");
+                auto i=indices.at(id), j=indices.at(sum);
+                const auto& norm=nodes[i];
+                require(j+1==i && i+1<nodes.size() && nodes[j].at("op")=="add" &&
+                        norm.at("op")=="rms" && !norm.contains("width") && norm.at("args").at(0)==sum &&
+                        adds[sum]>0 && uses[sum]==adds[sum]+1 && !elided.count(id) &&
+                        !prefix.history.count(id) && !prefix.history.count(sum),
+                        "invalid residual RMS dependency");
+                sums.emplace(id,j);
+                residuals.emplace(sum,id);
+                elided.insert(sum);
             }
         }
         if (!proof.contains("silu_mul")) {

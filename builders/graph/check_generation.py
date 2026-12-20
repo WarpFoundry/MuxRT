@@ -460,6 +460,44 @@ def rotary_blocks(args, root, width, shared=False, mismatch=False):
         raise AssertionError("invalid fusion accepted")
     if invalid:
         return
+    compare_fusion(args, root, graph, plan, dict(plan, rms_rotary={"n2": "n1"}))
+
+
+def residual_blocks(args, root):
+    from .ir import Graph
+    root.mkdir()
+    graph = Graph()
+    rng = torch.Generator().manual_seed(48)
+
+    def weight(name, rows):
+        data = torch.randn(rows, 576, generator=rng).bfloat16()
+        return graph.weight(name, list(data.shape), data.view(torch.uint16).numpy().tobytes())
+
+    table = weight("table", 37)
+    x = graph.embedding("ids", table, 35)
+    y = graph.emit("positive", "relu", [x])
+    residual = graph.emit("sum", "add", [x, y])
+    norm = graph.emit("norm", "rms", [residual, weight("scale", 1)], eps=1e-5)
+    joined = graph.emit("join", "add", [norm, residual])
+    graph.emit("logits", "linear", [joined, table])
+    base, path = root/"base", root/"plan.json"
+    graph.package(base, args.worker)
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                    "--prefill-rows", "17", "--all-logits", "--fuse-residual-rms"], check=True)
+    plan = json.loads(path.read_text())
+    assert plan.pop("residual_rms") == {"n3": "n2"}
+    for i, (source, batch) in enumerate((("n1", 1), ("n2", 2))):
+        try:
+            graph.package(root/f"bad-{i}", args.worker, plan=dict(plan, residual_rms={"n3": source}),
+                          batch_size=batch)
+        except ValueError as error:
+            assert "residual RMS" in str(error), error
+        else:
+            raise AssertionError("invalid residual RMS fusion accepted")
+    compare_fusion(args, root, graph, plan, dict(plan, residual_rms={"n3": "n2"}))
+
+
+def compare_fusion(args, root, graph, plan, fused):
     req = dict(id="test", model="graph", task="forward", trace=True,
                input=dict(token_ids=list(range(31)), max_new_tokens=5, trace_logits=True))
     def sample(folder, proposal):
@@ -470,7 +508,7 @@ def rotary_blocks(args, root, width, shared=False, mismatch=False):
         rows = [op for step in result["trace"] for op in step["resources"]["operators"] if "logits" in op]
         assert [op["position"] for op in rows] == list(range(35))
         return result["ok"], [op["logits"] for op in rows]
-    assert sample(root/"plain", plan) == sample(root/"fused", dict(plan, rms_rotary={"n2": "n1"}))
+    assert sample(root/"plain", plan) == sample(root/"fused", fused)
 
 
 def attention_batch_check(args, root, graph, plan, serial, vocab):
@@ -615,6 +653,7 @@ def token_batch_check(args, root):
 
 
 def check(args, root):
+    residual_blocks(args, root/"residual")
     rotary_blocks(args, root/"shared-rms", 64, shared=True)
     rotary_blocks(args, root/"mismatch", 64, mismatch=True)
     terminal_check(args, root)

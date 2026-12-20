@@ -20,9 +20,9 @@ __device__ inline RmsValue rms_scaled(RmsValue a,RmsValue b,float inv) {
 
 // Only the load and store paths depend on alignment. A fixed reduction
 // tree makes cached rows invariant to the size of the surrounding chunk.
-template<bool Packed>
+template<bool Packed,bool Residual=false>
 __device__ __forceinline__ void rms_block(const RmsValue* x, const RmsValue* scale, RmsValue* y,
-                         int n, float eps) {
+                         int n, float eps, const RmsValue* other=nullptr) {
     constexpr int tiles=8;
     x+=blockIdx.x*n;
     y+=blockIdx.x*n;
@@ -33,6 +33,15 @@ __device__ __forceinline__ void rms_block(const RmsValue* x, const RmsValue* sca
             int i=t*32+threadIdx.x;
             if (i<n/4) {
                 data[t]=reinterpret_cast<const ushort4*>(x)[i];
+                if constexpr (Residual) {
+                    const auto b=reinterpret_cast<const ushort4*>(other+blockIdx.x*n)[i];
+                    auto add=[](unsigned short x,unsigned short y) {
+                        return __bfloat16_as_ushort(__hadd(__ushort_as_bfloat16(x),__ushort_as_bfloat16(y)));
+                    };
+                    const auto a=data[t];
+                    data[t]=make_ushort4(add(a.x,b.x),add(a.y,b.y),add(a.z,b.z),add(a.w,b.w));
+                    reinterpret_cast<ushort4*>(y+size_t(gridDim.x)*n)[i]=data[t];
+                }
                 weights[t]=reinterpret_cast<const ushort4*>(scale)[i];
             }
         }
@@ -83,6 +92,23 @@ __device__ __forceinline__ void rms_block(const RmsValue* x, const RmsValue* sca
 template<bool Packed>
 __global__ void rms_rows(const RmsValue* x,const RmsValue* scale,RmsValue* y,int n,float eps) {
     rms_block<Packed>(x,scale,y,n,eps);
+}
+
+// Contiguous planes preserve the projection layout and keep the rounded
+// residual available to later adds. One warp owns both planes of a row.
+__global__ void residual_rms(const RmsValue* x,const RmsValue* other,const RmsValue* scale,
+                             RmsValue* y,int n,float eps) {
+    if (((uintptr_t(x)|uintptr_t(other)|uintptr_t(scale)|uintptr_t(y))&7)==0) {
+        rms_block<true,true>(x,scale,y,n,eps,other);
+        return;
+    }
+    auto* residual=y+size_t(gridDim.x)*n;
+    for (int j=threadIdx.x;j<n;j+=32) {
+        size_t i=size_t(blockIdx.x)*n+j;
+        residual[i]=RmsValue(float(x[i])+float(other[i]));
+    }
+    __syncwarp();
+    rms_block<false>(residual,scale,y,n,eps);
 }
 } // namespace bf16_detail
 

@@ -125,87 +125,128 @@ class Graph:
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
         return out
 
+    def logical_graph(self):
+        return dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
+
     def identity(self):
-        ir = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
-        return dict(graph_sha256=hashlib.sha256(json.dumps(ir, sort_keys=True).encode()).hexdigest(),
+        return dict(graph_sha256=_digest(self.logical_graph()),
                     weights_sha256=hashlib.sha256(self.weights).hexdigest())
 
     def package(self, destination, worker, *, plan=None, batch_size=1):
-        ir = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
-        if type(batch_size) is not int or not 1 <= batch_size <= 8:
-            raise ValueError("expected batch size 1..8")
-        declared = set()
-        if plan is not None:
-            if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
-                raise ValueError("unsupported prefix plan version")
-            for key, digest in self.identity().items():
-                if plan.get(key) != digest:
-                    raise ValueError(f"prefix plan mismatch: {key}")
-            axes, history, fallback = (plan.get(k) for k in ("axes", "history", "fallback"))
-            if (not isinstance(axes, list) or len(axes) != len(self.nodes)
-                    or not all(isinstance(x, str) for x in axes)
-                    or not isinstance(history, list) or not all(isinstance(x, str) for x in history)
-                    or len(set(history)) != len(history) or "fallback" not in plan
-                    or (fallback is not None and (not isinstance(fallback, str) or not fallback or history))):
-                raise ValueError("invalid prefix plan layout")
-            if "sample" in history:
-                raise ValueError("sample state is owned by the generation plan")
-            declared.update(history)
-            if "generation" in plan:
-                ir["generation"] = plan["generation"]
-                declared.add("sample")
-            proof = ir["prefix"] = dict(axes=axes, fallback=fallback)
-            if fallback is None or "generation" in plan:
-                proof["page_rows"] = 16
-            for key in ("key_views", "silu_mul", "paired_gates", "prefill_rows", "last_logits"):
-                if key in plan:
-                    proof[key] = plan[key]
+        _package(self.logical_graph(), self.sources, self.weights, destination, worker, plan, batch_size)
 
-        destination = Path(destination)
-        if destination.exists():
-            raise FileExistsError(destination)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
-            root = Path(tmp)/"deployment"
-            folder = root/"package"
-            folder.mkdir(parents=True)
-            shutil.copy2(worker, folder/"worker")
-            (folder/"weights.bin").write_bytes(self.weights)
-            # Execute only the explicitly supplied, trusted native worker.
-            # Its inspector shares lowering and resource accounting with load.
-            options = dict(graph=ir)
-            policy = dict(max_sessions=batch_size)
-            if batch_size > 1:
-                policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
-            request = dict(options=options, **policy)
-            result = subprocess.run([folder/"worker", "--inspect-graph", folder],
-                                    input=json.dumps(request), text=True, capture_output=True, timeout=120)
-            if result.returncode:
-                raise ValueError(f"graph inspection failed: {result.stderr.strip()}")
-            try:
-                info = json.loads(result.stdout)
-            except json.JSONDecodeError as error:
-                raise ValueError("rebuild the worker with --inspect-graph support") from error
-            if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
-                raise ValueError("graph inspection disagrees with declared history")
-            mib = 1 << 20
-            target = dict(native_worker="worker", **policy,
-                          resident_mib={"$device": 448+(len(self.weights)+mib-1)//mib, "cpu:0": 256},
-                          session_mib={"$device": (info["workspace_bytes"]+mib-1)//mib},
-                          work_mib={"$device": 16}, worker_options=options,
-                          execution_plan=info["execution_plan"])
-            if info["state_spec"] is not None:
-                target["state_spec"] = info["state_spec"]
-            manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
-                            files=["weights.bin", "worker"])
 
-            def write(path, value):
-                path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":"))+"\n")
+def _digest(ir):
+    return hashlib.sha256(json.dumps(ir, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
-            write(folder/"muxrt_model.json", manifest)
-            write(root/"deploy.json", dict(models=[dict(path="package", device="gpu", prewarm=False)]))
-            write(root/"mapping.json", dict(sources=self.sources,
-                  workspace_bytes=info["workspace_bytes"], scratch_slots=info["scratch_slots"],
-                  graph_sha256=hashlib.sha256(json.dumps(ir, sort_keys=True).encode()).hexdigest(),
-                  weights_sha256=hashlib.sha256(self.weights).hexdigest()))
-            root.rename(destination)
+
+def apply_plan(base, destination, worker, *, plan, batch_size=1):
+    """Rebuild from inert logical data only. Ignore all previous executable and runtime settings."""
+    package = Path(base)/"package"
+    manifest = json.loads((package/"muxrt_model.json").read_bytes())
+    mapping = json.loads((Path(base)/"mapping.json").read_bytes())
+    try:
+        ir = manifest["targets"]["cuda"]["worker_options"]["graph"]
+        sources = mapping["sources"]
+        if (manifest["abi"] != 1 or manifest["model"] != "graph" or not isinstance(sources, dict)
+                or set(ir) != {"version", "dtype", "constants", "nodes"}
+                or ir["version"] != 1 or ir["dtype"] != "bf16" or not isinstance(ir["nodes"], list)):
+            raise ValueError("expected an unplanned BF16 graph v1")
+    except (KeyError, TypeError) as error:
+        raise ValueError("invalid base graph package") from error
+    if not isinstance(plan, dict):
+        raise ValueError("base graph requires a plan")
+    _package(ir, sources, package/"weights.bin", destination, worker, plan, batch_size)
+
+
+def _stage_weights(weights, path):
+    # Hash the same bytes that are written, even if the base changes during copying.
+    if isinstance(weights, Path):
+        digest = hashlib.sha256()
+        with weights.open("rb") as src, path.open("xb") as dest:
+            while chunk := src.read(1 << 20):
+                digest.update(chunk)
+                dest.write(chunk)
+            return dest.tell(), digest.hexdigest()
+    return path.write_bytes(weights), hashlib.sha256(weights).hexdigest()
+
+
+def _package(ir, sources, weights, destination, worker, plan, batch_size):
+    if type(batch_size) is not int or not 1 <= batch_size <= 8:
+        raise ValueError("expected batch size 1..8")
+    declared = set()
+    if plan is not None:
+        if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
+            raise ValueError("unsupported prefix plan version")
+        if plan.get("graph_sha256") != _digest(ir):
+            raise ValueError("prefix plan mismatch: graph_sha256")
+        axes, history, fallback = (plan.get(k) for k in ("axes", "history", "fallback"))
+        if (not isinstance(axes, list) or len(axes) != len(ir["nodes"])
+                or not all(isinstance(x, str) for x in axes)
+                or not isinstance(history, list) or not all(isinstance(x, str) for x in history)
+                or len(set(history)) != len(history) or "fallback" not in plan
+                or (fallback is not None and (not isinstance(fallback, str) or not fallback or history))):
+            raise ValueError("invalid prefix plan layout")
+        if "sample" in history:
+            raise ValueError("sample state is owned by the generation plan")
+        declared.update(history)
+        if "generation" in plan:
+            ir["generation"] = plan["generation"]
+            declared.add("sample")
+        proof = ir["prefix"] = dict(axes=axes, fallback=fallback)
+        if fallback is None or "generation" in plan:
+            proof["page_rows"] = 16
+        for key in ("key_views", "silu_mul", "paired_gates", "prefill_rows", "last_logits"):
+            if key in plan:
+                proof[key] = plan[key]
+
+    destination = Path(destination)
+    if destination.exists():
+        raise FileExistsError(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        root = Path(tmp)/"deployment"
+        folder = root/"package"
+        folder.mkdir(parents=True)
+        shutil.copy2(worker, folder/"worker")
+        size, digest = _stage_weights(weights, folder/"weights.bin")
+        if plan is not None and plan.get("weights_sha256") != digest:
+            raise ValueError("prefix plan mismatch: weights_sha256")
+        # Execute only the explicitly supplied, trusted native worker.
+        # Its inspector shares lowering and resource accounting with load.
+        options = dict(graph=ir)
+        policy = dict(max_sessions=batch_size)
+        if batch_size > 1:
+            policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
+        request = dict(options=options, **policy)
+        result = subprocess.run([folder/"worker", "--inspect-graph", folder],
+                                input=json.dumps(request), text=True, capture_output=True, timeout=120)
+        if result.returncode:
+            raise ValueError(f"graph inspection failed: {result.stderr.strip()}")
+        try:
+            info = json.loads(result.stdout)
+        except json.JSONDecodeError as error:
+            raise ValueError("rebuild the worker with --inspect-graph support") from error
+        if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
+            raise ValueError("graph inspection disagrees with declared history")
+        mib = 1 << 20
+        target = dict(native_worker="worker", **policy,
+                      resident_mib={"$device": 448+(size+mib-1)//mib, "cpu:0": 256},
+                      session_mib={"$device": (info["workspace_bytes"]+mib-1)//mib},
+                      work_mib={"$device": 16}, worker_options=options,
+                      execution_plan=info["execution_plan"])
+        if info["state_spec"] is not None:
+            target["state_spec"] = info["state_spec"]
+        manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
+                        files=["weights.bin", "worker"])
+
+        def write(path, value):
+            path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":"))+"\n")
+
+        write(folder/"muxrt_model.json", manifest)
+        write(root/"deploy.json", dict(models=[dict(path="package", device="gpu", prewarm=False)]))
+        write(root/"mapping.json", dict(sources=sources,
+              workspace_bytes=info["workspace_bytes"], scratch_slots=info["scratch_slots"],
+              graph_sha256=_digest(ir),
+              weights_sha256=digest))
+        root.rename(destination)

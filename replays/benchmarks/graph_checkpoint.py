@@ -158,7 +158,7 @@ onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
                 dest, plan = root/f"{name}-{mode}", root/f"{name}-{mode}.json"
                 subprocess.run([sys.executable, "-I", args.optimizer, base, plan, "--greedy"] +
                                (["--replay"] if mode == "replay" else []), check=True)
-                subprocess.run([sys.executable, "-m", "builders.graph", path, dest, "--plan", plan,
+                subprocess.run([sys.executable, "-m", "builders.graph", base, dest, "--plan", plan,
                                 "--worker", args.worker], check=True)
                 result = run(args.host, dest, cases, trace=False)
                 scores = torch.stack(run(args.host, dest, cases, trace=True))

@@ -9,11 +9,13 @@
 ```sh
 bin/muxrt import --graph model.onnx onnx-base
 bin/muxrt import --graph model.pt2 torch-base
-bin/muxrt import --graph model.onnx candidate --plan plan.json
+bin/muxrt import --graph onnx-base candidate --plan plan.json
 bin/muxrt run candidate/deploy.json < requests.jsonl
 ```
 
-前两条命令可以独立于 AxonMill 使用。第三条接受外部优化计划，核对图与权重摘要，交由原生工作进程检查。安装版使用 PATH 中的 `python3 -I -B`，忽略 PYTHONPATH 和用户站点目录，仅执行随导入器安装的 worker。请使用可信虚拟环境、安装包和模型。部署机只需要主包和生成的部署目录。可单独移除构建机的 `libexec/muxrt-graph`。
+前两条命令可以独立于 AxonMill 使用。第三条复用基础目录和外部计划，构建多个候选时无需再次读取原始模型。基础目录须来自无计划的图导入，并保留 mapping.json、package/muxrt_model.json 和 package/weights.bin。可以移除原 worker。重新打包仅提取逻辑图、来源映射和权重，按计划核对逻辑图及写入新包的权重摘要。新 worker 重新检查依赖、生成状态与执行计划，并计算资源额度。此步只需 Python 标准库。也可直接向带 `--plan` 的命令传入原始模型。
+
+安装版使用 PATH 中的 `python3 -I -B`，忽略 PYTHONPATH 和用户站点目录，仅执行随导入器安装的 worker。请使用可信虚拟环境、安装包和模型。部署机只需要主包和生成的部署目录。可单独移除构建机的 `libexec/muxrt-graph`。
 
 ## 从源码运行
 
@@ -67,7 +69,7 @@ MuxRT 自带基础导入和完整前向。增量分析独立部署在 AxonMill�
 ```sh
 planner="$AXONMILL/axonmill/compilers/prefix.py"
 python3 -I "$planner" "$tmp/onnx" "$tmp/plan.json"
-python -m builders.graph model.onnx "$tmp/optimized" --worker "$tmp/worker" --plan "$tmp/plan.json"
+python -m builders.graph "$tmp/onnx" "$tmp/optimized" --worker "$tmp/worker" --plan "$tmp/plan.json"
 python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker"
 python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optimizer "$planner"
 ```
@@ -100,7 +102,7 @@ Torch 前端接受一维 int32 或 int64 的输入及入口处的普通 `aten.em
 ```sh
 python -m builders.graph lm.pt2 "$tmp/base" --worker "$tmp/worker"
 python3 -I "$planner" "$tmp/base" "$tmp/greedy.json" --greedy
-python -m builders.graph lm.pt2 "$tmp/lm" --worker "$tmp/worker" --plan "$tmp/greedy.json"
+python -m builders.graph "$tmp/base" "$tmp/lm" --worker "$tmp/worker" --plan "$tmp/greedy.json"
 target/release/muxrt run "$tmp/lm/deploy.json" < generate.jsonl
 python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" --optimizer "$planner"
 ```

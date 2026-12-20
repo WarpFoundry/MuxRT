@@ -33,3 +33,22 @@ PY
 "$host" import --graph relu.onnx out
 test -f out/deploy.json
 cmp "$root/libexec/muxrt-graph/worker" out/package/worker
+python3 -I - <<'PY'
+import json
+from pathlib import Path
+mapping = json.loads(Path("out/mapping.json").read_bytes())
+plan = {key: mapping[key] for key in ("graph_sha256", "weights_sha256")}
+plan.update(version=1, axes=["rows", "rows"], history=["n1"], fallback=None)
+Path("plan.json").write_text(json.dumps(plan))
+PY
+"$host" import --graph relu.onnx control --plan plan.json
+rm relu.onnx out/package/worker
+"$host" import --graph out candidate --plan plan.json
+diff -r control candidate
+if "$host" import --graph candidate nested --plan plan.json 2>error; then exit 1; fi
+grep -q 'unplanned BF16' error
+printf x >>out/package/weights.bin
+if "$host" import --graph out broken --plan plan.json 2>error; then exit 1; fi
+grep -q 'mismatch: weights_sha256' error
+test ! -e broken
+test ! -e nested

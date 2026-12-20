@@ -1,5 +1,21 @@
 # 需求、实现与提交对照
 
+## 按输入宽度选择单流投影
+
+以 a234c4d8 为对照。设备后端根据输入宽度、输出网格和多处理器数选择投影布局。八输出布局现在也覆盖能被 192 整除的输入宽度，最低宽度降至 512。单行默认加载组从 16 个片段改为 4 个。打包不改变模型文件和线上接口。[CUDA 检查](../replays/evidence/graph-checkpoint/decode-grid/verify.log)逐位核对 220 种八输出形状、两种候选与行尾保护值。另验证 13 种原有投影形状。[生成回归](../replays/evidence/graph-checkpoint/decode-grid/generation.log)覆盖两种来源的追加与重算。
+
+[复现方法](../builders/graph/README.md#单流-bf16-投影的八输出布局)。RTX 5060 Ti，BF16，容量 528，SmolLM2 上限 128，Qwen3 上限 64。每份部署只替换执行器。提示从 ID 1024 递增，长度为 16、128 和 512。正反启动各测 24 对。AxonMill 78a2fab 逐对复算，下表为六组后续 16 词元的吞吐提升范围。每组用对照与新版耗时中位数之比计算。
+
+| 制品 | 解码提升 | 新版解码更快的对数 | 计时样本 |
+|---|---:|---:|---|
+| [SmolLM2-135M ONNX](../replays/evidence/graph-checkpoint/decode-grid/summary.json) | 8.1%～11.1% | 144 / 144 | [正序](../replays/evidence/graph-checkpoint/decode-grid/forward-verified.json) · [反序](../replays/evidence/graph-checkpoint/decode-grid/reverse-verified.json) |
+| [SmolLM2-135M Torch](../replays/evidence/graph-checkpoint/decode-grid/pt-summary.json) | 8.7%～10.5% | 144 / 144 | [正序](../replays/evidence/graph-checkpoint/decode-grid/pt-forward-verified.json) · [反序](../replays/evidence/graph-checkpoint/decode-grid/pt-reverse-verified.json) |
+| [Qwen3-0.6B](../replays/evidence/graph-checkpoint/decode-grid/qwen-summary.json) | 2.1%～2.7% | 141 / 144 | [正序](../replays/evidence/graph-checkpoint/decode-grid/qwen-forward-verified.json) · [反序](../replays/evidence/graph-checkpoint/decode-grid/qwen-reverse-verified.json) |
+
+每份制品的新旧生成 ID 和各生成位置 Top‑8 分数一致，独立短提示的 17 个位置全词表摘要一致。首词耗时均未通过全部长度、两个方向同时改善的检查。SmolLM2 ONNX 单独采集 512 词元的 CUPTI 记录，核对每次投影启动。16 步解码投影合计从[22.03 毫秒](../replays/evidence/graph-checkpoint/decode-grid/old-profile.json)降到[18.89 毫秒](../replays/evidence/graph-checkpoint/decode-grid/new-profile.json)。
+
+[外部复验](../replays/evidence/graph-checkpoint/decode-grid/external.json)使用下节同一随机输入和 ABBA 配置。三个提示长度下新版分别为 549、548、503 词元每秒，vLLM 为 729、729、715。峰值采样仍为 546 / 628 MiB。24 条生成序列与上次 MuxRT 记录完全一致，仍有 7 条与 vLLM 不同。512 词元的首词为 13.87 / 6.15 毫秒。长提示、解码与任务精度的发布门槛仍未通过。
+
 ## 中间提示块的词表投影
 
 [外部基线](../replays/evidence/graph-checkpoint/prompt-logits/external.json)使用 MuxRT 534a0fd2 与 vLLM 0.35.0。RTX 5060 Ti，SmolLM2-135M-Instruct，单流，BF16 权重和 KV，核对 272 个参数，未剪枝、未量化、未启用推测解码。运行 `replays.benchmarks.graph_baseline` 并启用 `--capture-lengths`。按 ABBA 顺序启动，固定随机种子，每次预热后计时 24 条请求。首词包含客户端和引擎开销，解码按后续 15 个词元计。

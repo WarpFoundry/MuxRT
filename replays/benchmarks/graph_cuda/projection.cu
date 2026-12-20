@@ -79,10 +79,13 @@ void verify_eight(int k,int n) {
 int main() {
     if (GridPolicy{16}.eight_outputs(1024,1024) || !GridPolicy{36}.eight_outputs(1024,1024) ||
         GridPolicy{36}.eight_outputs(1024,2048) || GridPolicy{36}.eight_outputs(1024,1008) ||
-        GridPolicy{36}.eight_outputs(768,1024) || GridPolicy{36}.eight_outputs(1088,1024))
+        !GridPolicy{36}.eight_outputs(768,1024) || GridPolicy{36}.eight_outputs(1088,1024) ||
+        !GridPolicy{36}.eight_outputs(576,192) || GridPolicy{36}.eight_outputs(384,192) ||
+        GridPolicy{36}.eight_outputs(576,1184))
         throw std::runtime_error("eight-output dispatch policy");
-    for (int k:{1024,1280,1536,2048,3072}) verify_eight(k,1024);
-    std::cout<<"100 eight-output shapes matched canonical rows for both candidates\n";
+    for (int k:{512,576,768,960,1024,1280,1536,1728,2048,3072}) verify_eight(k,1024);
+    verify_eight(576,192);
+    std::cout<<"220 eight-output shapes matched canonical rows for both candidates\n";
     for (int k:{64,192,256,1024,2048,3072}) verify(k,1024,1);
     for (int rows:{32,63,64,65,127,128,512}) verify(256,2048,rows);
     if (GridPolicy{36}.variant(1,1024,2048,0)!=2 ||

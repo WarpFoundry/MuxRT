@@ -231,7 +231,7 @@ static Dispatch tiled(const Rows& binding,const B* w,int k,int n,int rows) {
 struct GridPolicy {
     int multiprocessors=0;
     bool eight_outputs(int k,int n) const {
-        return k>=1024 && k%256==0 && n%32==0 && n/16<=2*multiprocessors;
+        return k>=512 && (k%256==0 || k%192==0) && n%32==0 && n/16<=2*multiprocessors;
     }
     // Compare the grid for eight-row tiles to the available SMs. Larger
     // tiles reuse both gate panels but reduce the number of independent warps.
@@ -253,14 +253,18 @@ struct GridPolicy {
 
 static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int rows,int index,GridPolicy grid) {
     if (rows==1) {
-        auto kernel=index ? narrow_projection<8> : narrow_projection<16>;
+        // A shallow load group leaves more independent warps resident.
+        // Calibration may choose a deeper group that exactly divides K.
+        auto kernel=!index ? narrow_projection<4> :
+            k%256==0 ? narrow_projection<16> : narrow_projection<12>;
         kernel<<<n/8,32>>>(binding.x,reinterpret_cast<const uint2*>(w),binding.y,k);
-        return {"narrow_projection",index ? 8 : 16};
+        return {"narrow_projection",!index ? 4 : k%256==0 ? 16 : 12};
     }
     bool small=rows<32 || ((rows+31)/32)*(n/32)<256;
     if (small != (index!=0)) {
-        narrow_prompt<16><<<dim3(n/16,(rows+7)/8),32>>>(binding,w,k,n,rows);
-        return {"narrow_prompt",16};
+        auto kernel=k%256==0 ? narrow_prompt<16> : narrow_prompt<12>;
+        kernel<<<dim3(n/16,(rows+7)/8),32>>>(binding,w,k,n,rows);
+        return {"narrow_prompt",k%256==0 ? 16 : 12};
     }
     bool large=rows>=64 && grid.variant(rows,k,n,0)==2;
     int groups=large ? 8 : 4;

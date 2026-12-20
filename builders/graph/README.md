@@ -867,13 +867,15 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 
 ### 单流 BF16 投影的八输出布局
 
-装载时从 GPU 多处理器数量与权重形状选择布局。输入宽度至少 1024 且为 256 的倍数，
+装载时从 GPU 多处理器数量与权重形状选择布局。输入宽度至少 512 且为 192 或 256 的倍数，
 输出宽度为 32 的倍数，原 16 输出网格的块数不超过多处理器数的两倍时才考虑。
 限于单流增量图的可打包投影。与词嵌入共享、已配对的门控权重以及合批请求
 保留原路径。模型文件仍是标准 BF16，布局转换不额外保留一份权重。
 
 解码将 MMA 的权重和激活互换位置，每个 warp 产生 8 个输出。
-短提示从两个相邻的 8 输出面板重建 16 输出片段。长提示复用原分块算法。
+单行默认每组读取 4 个 K 方向片段，校准时可选择更深的读取组。
+输入宽度能被 256 整除时深度为 16，否则为 12。两者都不越过行尾。
+短提示按同样的深度从两个相邻的 8 输出面板重建 16 输出片段。长提示复用原分块算法。
 布局选择与校准缓存键绑定。硬件相关的实际选择以运行时绑定和 CUPTI 记录为准。
 
 ```sh
@@ -892,7 +894,21 @@ done
 python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --panel
 ```
 
-与分组预填充测试共用容量 528 的融合计划，BASELINE 为 4dab2332。
+[新版对照记录](../../docs/acceptance.md#按输入宽度选择单流投影)使用 a234c4d8 作为对照。
+仅替换两份部署里的 worker，保持清单、权重、宿主、SDK 和设备一致。
+每个方向重新启动进程，预热四对，再交替计时 24 对。在 MuxRT 根目录运行前两条，
+随后切换到 AxonMill 根目录复算。使用绝对路径指定结果目录。
+
+```sh
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" \
+  --compare-workers 16 128 512 --token-start 1024 > "$OUT/forward.json"
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$CANDIDATE" "$BASELINE" \
+  --compare-workers 16 128 512 --token-start 1024 > "$OUT/reverse.json"
+cd "$AXONMILL"
+python3 -m axonmill.compilers.compare_workers "$OUT/forward.json" "$OUT/reverse.json"
+```
+
+历史回放与分组预填充测试共用容量 528 的融合计划，BASELINE 为 4dab2332。
 复用有标签测试时，以候选 worker 重新打包容量 640 的两个计划。
 
 ## 去噪图临时内存计划

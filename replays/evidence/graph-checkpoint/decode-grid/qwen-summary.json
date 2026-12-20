@@ -1,0 +1,106 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+  "graph_sha256": "376ee99cc40cbf33eae9174124988831042bc4c69578b6a86364060526c808e9",
+  "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+  "files_sha256": {
+    "muxrt_model.json": "8253197763d1ec72449362f106a2ce877e14e99a3790c154ed6c856cf9f52626",
+    "weights.bin": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8"
+  },
+  "diagnostic": {
+    "ids": [
+      19,
+      20
+    ],
+    "positions": 17,
+    "width": 151936,
+    "logits_sha256": "f5eef101d5c420de385c5dde150706b4b75003f2a528117fab8e5a6388a6677f"
+  },
+  "session_mib": 77,
+  "token_start": 1024,
+  "workers_sha256": {
+    "baseline": "e053c89dc2ba8826ca8cb135a84b50289b91bd8d13667a331d2528d214555d9d",
+    "candidate": "e42d2c2907183fbb0925d14db1b7fcfdcf6fd45ce9efa4ac228cd92d1ebc3b2f"
+  },
+  "repeated_improvement": {
+    "prefill": false,
+    "decode": true
+  },
+  "forward": {
+    "16": {
+      "prefill": {
+        "speedup": 1.0088319056852948,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0248408987724906,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 0.9961425391610375,
+        "wins": 10,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0214030929814482,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "512": {
+      "prefill": {
+        "speedup": 1.0016760923256096,
+        "wins": 14,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0269954063418032,
+        "wins": 23,
+        "pairs": 24
+      }
+    }
+  },
+  "reverse": {
+    "16": {
+      "prefill": {
+        "speedup": 0.9943290208145771,
+        "wins": 11,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0230325609124522,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 1.004764641645808,
+        "wins": 13,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.022106084981379,
+        "wins": 22,
+        "pairs": 24
+      }
+    },
+    "512": {
+      "prefill": {
+        "speedup": 1.0000776346041254,
+        "wins": 14,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0245981386355067,
+        "wins": 24,
+        "pairs": 24
+      }
+    }
+  }
+}

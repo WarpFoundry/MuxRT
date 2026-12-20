@@ -139,7 +139,7 @@ struct Sequence {
 static Sequence sequence(const Tensor& t,bool paged,unsigned end) {
     if (!paged) return {static_cast<const B*>(t.data()),nullptr,0};
     auto* h=t.history();
-    require(h && h->size()==end,"invalid grouped attention history");
+    require(h && h->size()==end && h->width()==16,"invalid grouped attention history");
     return {nullptr,static_cast<const B* const*>(h->directory()),h->width()};
 }
 
@@ -149,36 +149,39 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
     int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+blockIdx.y+1;
     int head=blockIdx.x/(n/kv)*width;
     int base=blockIdx.y*n+blockIdx.x*width;
-    if (!warp) {
-        float peak=-INFINITY;
-        if (width%16==0) {
-            using namespace muxrt::cuda::bf16_detail;
-            int group=lane/4,pair=lane%4;
-            auto query=reinterpret_cast<const unsigned*>(q+base);
-            for (int start=0;start<length;start+=16) {
-                int i=start+group;
-                auto lo=reinterpret_cast<const unsigned*>(k.row(i<length ? i : 0,kv)+head);
-                auto hi=reinterpret_cast<const unsigned*>(k.row(i+8<length ? i+8 : 0,kv)+head);
-                F acc{};
-                for (int j=pair;j<width/2;j+=8) {
-                    A a{{lo[j],hi[j],lo[j+4],hi[j+4]}};
-                    R b{{query[j],query[j+4]}};
-                    dot(acc,a,b);
-                }
-                if (pair==0) {
-                    if (i<length) p[i]=float(B(float(B(acc.x[0]))*rsqrtf(float(width))));
-                    if (i+8<length) p[i+8]=float(B(float(B(acc.x[2]))*rsqrtf(float(width))));
-                }
+    if (width%16==0) {
+        using namespace muxrt::cuda::bf16_detail;
+        int group=lane/4,pair=lane%4;
+        auto query=reinterpret_cast<const unsigned*>(q+base);
+        for (int start=16*warp;start<length;start+=blockDim.x/2) {
+            int i=start+group;
+            // One directory lookup serves a complete 16-token tile.
+            auto page=k.row(start,kv)+head;
+            auto lo=reinterpret_cast<const unsigned*>(page+(i<length ? group*kv : 0));
+            auto hi=reinterpret_cast<const unsigned*>(page+(i+8<length ? (group+8)*kv : 0));
+            F acc{};
+            for (int j=pair;j<width/2;j+=8) {
+                A a{{lo[j],hi[j],lo[j+4],hi[j+4]}};
+                R b{{query[j],query[j+4]}};
+                dot(acc,a,b);
             }
-            __syncwarp();
-        } else {
-            for (int i=lane;i<length;i+=32) {
-                auto* key=k.row(i,kv)+head;
-                float dot=0;
-                for (int j=0;j<width;++j) dot=fmaf(float(q[base+j]),float(key[j]),dot);
-                p[i]=float(B(float(B(dot))*rsqrtf(float(width))));
+            if (pair==0) {
+                if (i<length) p[i]=float(B(float(B(acc.x[0]))*rsqrtf(float(width))));
+                if (i+8<length) p[i+8]=float(B(float(B(acc.x[2]))*rsqrtf(float(width))));
             }
         }
+    } else {
+        for (int i=lane;i<length;i+=32) {
+            auto* key=k.row(i,kv)+head;
+            float dot=0;
+            for (int j=0;j<width;++j) dot=fmaf(float(q[base+j]),float(key[j]),dot);
+            p[i]=float(B(float(B(dot))*rsqrtf(float(width))));
+        }
+    }
+    __syncthreads();
+    // Reduce in the same order across prompt blocks and single-token calls.
+    if (!warp) {
+        float peak=-INFINITY;
         for (int i=lane;i<length;i+=32) peak=fmaxf(peak,p[i]);
         for (int d=16;d;d/=2) peak=fmaxf(peak,__shfl_xor_sync(0xffffffff,peak,d));
         float sum=0;
@@ -195,13 +198,15 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
         int group=lane/4,pair=lane%4;
         for (int start=warp*16;start<width;start+=blockDim.x/2) {
             F acc{};
+            #pragma unroll 4
             for (int i=0;i<length;i+=16) {
+                auto page=v.row(i,kv)+head+start+group;
                 A data{}; R prob{};
                 for (int half=0;half<2;++half) {
                     int j=i+pair*2+half*8;
                     if (j<length) {
-                        auto* a=v.row(j,kv)+head+start+group;
-                        auto* b=j+1<length ? v.row(j+1,kv)+head+start+group : a;
+                        auto* a=page+(j-i)*kv;
+                        auto* b=j+1<length ? a+kv : a;
                         data.x[2*half]=pair_bits(a[0],b[0]);
                         data.x[2*half+1]=pair_bits(a[8],b[8]);
                         prob.x[half]=pair_bits(B(p[j]),B(j+1<length ? p[j+1] : 0.f));

@@ -233,6 +233,35 @@ def aligned_kernels(root, host, worker):
     print("Aligned projections and multi-warp attention passed")
 
 
+def paged_attention(root, host, worker):
+    # More than eight pages, so at least one warp must revisit the directory.
+    # The incomplete final page exercises both the key and value tails.
+    width, length = 64, 147
+    graph = Graph()
+    x = torch.randint(-4, 5, (length, 2*width)).bfloat16()/8
+    data = graph.input("x", list(x.shape))
+    refs = []
+    for i, name in enumerate(("keys", "values")):
+        w = torch.eye(2*width, dtype=torch.bfloat16).chunk(2)[i].contiguous()
+        weight = graph.weight(name, list(w.shape), w.view(torch.uint16).numpy().tobytes())
+        refs.append(graph.emit(name, "linear", [data, weight]))
+    graph.emit("context", "causal_gqa", [data, *refs], width=width)
+    k, v = x.chunk(2, dim=1)
+    scores = (x.view(length, 2, width).transpose(0, 1) @ k.t()) / 8
+    scores += torch.full_like(scores, -torch.inf).triu(1)
+    gold = (scores.float().softmax(-1).bfloat16() @ v).transpose(0, 1).reshape_as(x)
+    original = None
+    for phase, history, fallback in (("append", [*refs, "n3"], None), ("replay", [], "forced replay")):
+        folder = root/f"paged-{phase}"
+        plan = dict(version=1, **graph.identity(), axes=["rows"]*4, history=history, fallback=fallback)
+        graph.package(folder, worker, plan=plan)
+        result, _ = replay(host, folder, [x], [gold.float()], True)
+        if original is not None:
+            assert result == original
+        original = result
+    print("Multi-page grouped attention matches contiguous replay")
+
+
 def grouped_attention(root, host, worker):
     # Odd feature extent exercises the warp fallback. The aligned checkpoint
     # replay independently covers Tensor Core projections and grouped heads.
@@ -302,6 +331,7 @@ def main():
         rms_boundaries(root, args.host, args.worker)
         gate_check(root, args.host, args.worker)
         aligned_kernels(root, args.host, args.worker)
+        paged_attention(root, args.host, args.worker)
 
 
 if __name__ == "__main__":

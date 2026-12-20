@@ -188,7 +188,9 @@ struct Instruction {
         } else if (op==Op::gqa) {
             auto k=sequence(frame.input(args[1].input),append,end);
             auto v=sequence(frame.input(args[2].input),append,end);
-            int warps=width%16==0 && rows<=4 ? std::min(width/16,8) : 1;
+            int warps=1;
+            if (width%16==0 && (rows<=4 || end>16))
+                warps=std::min(8,std::max(width/16,(end+15)/16));
             causal_attention<<<dim3(n/width,rows),32*warps,end*sizeof(float)>>>(a,k,v,out,n,args[1].shape[1],width,first);
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,n);

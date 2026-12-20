@@ -1,0 +1,102 @@
+"""Compare two plans for one exported decoder with the same CUDA worker."""
+import argparse
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+from statistics import median
+import subprocess
+import sys
+import tempfile
+import time
+
+import torch
+
+from builders.graph.frontends import torch_graph, onnx_graph
+from .graph_checkpoint import run
+
+
+def session(stack, host, folder):
+    env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"))
+    for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
+        env.pop(key, None)
+    deploy = folder/"deploy.json"
+    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
+    command = [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
+    proc = stack.enter_context(subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+
+    def exchange(message):
+        data = (json.dumps(message)+"\n").encode()
+        start = time.perf_counter_ns()
+        proc.stdin.write(data)
+        proc.stdin.flush()
+        if not select.select([proc.stdout], [], [], 60)[0]:
+            proc.kill()
+            raise TimeoutError("SDK response")
+        line = proc.stdout.readline()
+        elapsed = (time.perf_counter_ns()-start)/1e6
+        return json.loads(line), elapsed
+
+    return exchange
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("host", "worker", "optimizer", "source"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    torch.set_num_threads(2)
+    graph = (torch_graph if args.source.suffix == ".pt2" else onnx_graph)(args.source)
+    prompt = list(range(16))
+    modes = ("plain", "fused")
+    counts, samples, sessions = {}, [], {}
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+        root = Path(tmp)
+        base = root/"base"
+        graph.package(base, args.worker)
+        for mode in modes:
+            path = root/f"{mode}.json"
+            subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy"] +
+                           (["--no-fusion"] if mode == "plain" else []), check=True)
+            plan = json.loads(path.read_text())
+            graph.package(root/mode, args.worker, plan=plan)
+            target = json.loads((root/mode/"package/muxrt_model.json").read_text())["targets"]["cuda"]
+            phase = target["execution_plan"]["tasks"]["forward"]["phases"]["prefill"]
+            counts[mode] = len(phase["nodes"])
+            if mode == "fused":
+                gates = plan["silu_mul"]
+                assert counts["plain"]-counts["fused"] == len(gates) > 0
+        # Compare per-position distributions on identical inputs, outside timing.
+        case = [(prompt[:1], prompt[1:]+[0], None)]
+        a, b = [run(args.host, root/mode, case, trace=True)[0] for mode in modes]
+        torch.testing.assert_close(a, b, rtol=0, atol=0)
+        for mode in modes:
+            sessions[mode] = session(stack, args.host, root/mode)
+        expected = None
+        for pair in range(-4, 24):
+            for mode in modes if pair % 2 == 0 else modes[::-1]:
+                exchange = sessions[mode]
+                first, prefill = exchange(dict(id="paired", task="forward", model="graph",
+                    input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True)))
+                rest, decode = exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
+                ids = rest["ok"]["token_ids"]
+                assert len(ids) == 17 and first["partial"]["token_ids"] == ids[:1]
+                if expected is None:
+                    expected = ids
+                assert ids == expected
+                if pair >= 0:
+                    samples.append(dict(pair=pair, mode=mode, first_ms=prefill, next16_ms=decode))
+
+    timings = {mode: {key: median(s[key] for s in samples if s["mode"] == mode)
+                      for key in ("first_ms", "next16_ms")} for mode in modes}
+    print(json.dumps(dict(**graph.identity(), hardware=torch.cuda.get_device_name(),
+                          worker_sha256=hashlib.sha256(args.worker.read_bytes()).hexdigest(),
+                          prompt=prompt, generated=expected, execution_nodes=counts,
+                          aligned_logits=list(a.shape), max_absolute_error=float((a-b).abs().max()),
+                          medians_ms=timings, samples=samples), indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -153,3 +153,14 @@ python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker"
 | causal_gqa | muxrt.causal_gqa | muxrt.graph.CausalGQA | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
 
 以上 ONNX 导出采用默认域 opset 17 及自定义域 `muxrt.graph` 第 1 版。其他运行时需要提供相应扩展。MuxRT 的 ONNX 导入无需安装 Torch。张量核路径要求支持 BF16 MMA 的 NVIDIA 架构，矩阵维度不对齐时使用标量累加路径。当前只覆盖单序列、固定容量、普通因果掩码和共享 KV 头，不支持任意 ONNX 模型。
+
+## 单次使用的 SiLU 与乘法融合
+
+外部前缀计划可用 `silu_mul` 指定乘法 ID 到 SiLU ID 的映射。构建器校验依赖和使用次数，在物理计划中跳过中间节点，将乘法改为读取 SiLU 之前的输入和另一分支。CUDA 工作进程从保留的逻辑图重新校验，再核对整个执行计划。两条分支必须是不同的行张量。共享或持久化的 SiLU 输出不能移除。内核在乘法前保留 BF16 舍入。未提供该字段时仍执行独立算子。
+
+在上一节的容量 32 导出目录上比较两种计划。基准需要支持 `--no-fusion` 的 AxonMill 前缀编译器，输入可以换成 `decoder.onnx`。普通部署无需安装编译器。
+
+```sh
+python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
+    "$AXONMILL/axonmill/compilers/prefix.py" "$exports/decoder.pt2"
+```

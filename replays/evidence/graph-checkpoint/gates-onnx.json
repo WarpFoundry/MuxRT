@@ -1,0 +1,352 @@
+{
+  "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti",
+  "worker_sha256": "6aa2115344537473dd0ee4846cff022ce1a4d8d0b6a76a6e3fef8a2dba68097a",
+  "prompt": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "generated": [
+    198,
+    1,
+    4093,
+    198,
+    1780,
+    314,
+    260,
+    768,
+    1273,
+    1502,
+    282,
+    2173,
+    338,
+    5547,
+    260,
+    2106,
+    284
+  ],
+  "execution_nodes": {
+    "plain": 484,
+    "fused": 454
+  },
+  "aligned_logits": [
+    16,
+    49152
+  ],
+  "max_absolute_error": 0.0,
+  "medians_ms": {
+    "plain": {
+      "first_ms": 3.78419,
+      "next16_ms": 53.925295500000004
+    },
+    "fused": {
+      "first_ms": 3.7710605,
+      "next16_ms": 53.53156250000001
+    }
+  },
+  "samples": [
+    {
+      "pair": 0,
+      "mode": "plain",
+      "first_ms": 3.876803,
+      "next16_ms": 54.531491
+    },
+    {
+      "pair": 0,
+      "mode": "fused",
+      "first_ms": 4.068201,
+      "next16_ms": 53.645946
+    },
+    {
+      "pair": 1,
+      "mode": "fused",
+      "first_ms": 3.816299,
+      "next16_ms": 54.228715
+    },
+    {
+      "pair": 1,
+      "mode": "plain",
+      "first_ms": 3.669563,
+      "next16_ms": 53.477413
+    },
+    {
+      "pair": 2,
+      "mode": "plain",
+      "first_ms": 3.727438,
+      "next16_ms": 54.256479
+    },
+    {
+      "pair": 2,
+      "mode": "fused",
+      "first_ms": 3.77459,
+      "next16_ms": 53.544552
+    },
+    {
+      "pair": 3,
+      "mode": "fused",
+      "first_ms": 3.625992,
+      "next16_ms": 53.727642
+    },
+    {
+      "pair": 3,
+      "mode": "plain",
+      "first_ms": 3.793324,
+      "next16_ms": 53.953511
+    },
+    {
+      "pair": 4,
+      "mode": "plain",
+      "first_ms": 3.671045,
+      "next16_ms": 53.274384
+    },
+    {
+      "pair": 4,
+      "mode": "fused",
+      "first_ms": 3.905922,
+      "next16_ms": 53.640966
+    },
+    {
+      "pair": 5,
+      "mode": "fused",
+      "first_ms": 3.729023,
+      "next16_ms": 53.469591
+    },
+    {
+      "pair": 5,
+      "mode": "plain",
+      "first_ms": 4.026071,
+      "next16_ms": 54.266127
+    },
+    {
+      "pair": 6,
+      "mode": "plain",
+      "first_ms": 3.711761,
+      "next16_ms": 53.978101
+    },
+    {
+      "pair": 6,
+      "mode": "fused",
+      "first_ms": 3.885618,
+      "next16_ms": 53.869574
+    },
+    {
+      "pair": 7,
+      "mode": "fused",
+      "first_ms": 3.739023,
+      "next16_ms": 54.034594
+    },
+    {
+      "pair": 7,
+      "mode": "plain",
+      "first_ms": 3.870327,
+      "next16_ms": 53.494912
+    },
+    {
+      "pair": 8,
+      "mode": "plain",
+      "first_ms": 3.710773,
+      "next16_ms": 55.109036
+    },
+    {
+      "pair": 8,
+      "mode": "fused",
+      "first_ms": 3.8979,
+      "next16_ms": 53.004306
+    },
+    {
+      "pair": 9,
+      "mode": "fused",
+      "first_ms": 3.656623,
+      "next16_ms": 53.658402
+    },
+    {
+      "pair": 9,
+      "mode": "plain",
+      "first_ms": 3.775056,
+      "next16_ms": 53.518144
+    },
+    {
+      "pair": 10,
+      "mode": "plain",
+      "first_ms": 3.650259,
+      "next16_ms": 53.608584
+    },
+    {
+      "pair": 10,
+      "mode": "fused",
+      "first_ms": 3.930598,
+      "next16_ms": 53.172811
+    },
+    {
+      "pair": 11,
+      "mode": "fused",
+      "first_ms": 3.749296,
+      "next16_ms": 53.840449
+    },
+    {
+      "pair": 11,
+      "mode": "plain",
+      "first_ms": 3.879875,
+      "next16_ms": 54.018263
+    },
+    {
+      "pair": 12,
+      "mode": "plain",
+      "first_ms": 3.754717,
+      "next16_ms": 53.89708
+    },
+    {
+      "pair": 12,
+      "mode": "fused",
+      "first_ms": 3.817347,
+      "next16_ms": 53.373564
+    },
+    {
+      "pair": 13,
+      "mode": "fused",
+      "first_ms": 3.593956,
+      "next16_ms": 53.941006
+    },
+    {
+      "pair": 13,
+      "mode": "plain",
+      "first_ms": 3.962614,
+      "next16_ms": 53.562171
+    },
+    {
+      "pair": 14,
+      "mode": "plain",
+      "first_ms": 3.743497,
+      "next16_ms": 53.691525
+    },
+    {
+      "pair": 14,
+      "mode": "fused",
+      "first_ms": 3.667721,
+      "next16_ms": 53.313457
+    },
+    {
+      "pair": 15,
+      "mode": "fused",
+      "first_ms": 3.61633,
+      "next16_ms": 53.337344
+    },
+    {
+      "pair": 15,
+      "mode": "plain",
+      "first_ms": 3.951115,
+      "next16_ms": 53.681014
+    },
+    {
+      "pair": 16,
+      "mode": "plain",
+      "first_ms": 3.816991,
+      "next16_ms": 54.405149
+    },
+    {
+      "pair": 16,
+      "mode": "fused",
+      "first_ms": 3.801519,
+      "next16_ms": 53.328854
+    },
+    {
+      "pair": 17,
+      "mode": "fused",
+      "first_ms": 3.722142,
+      "next16_ms": 53.456236
+    },
+    {
+      "pair": 17,
+      "mode": "plain",
+      "first_ms": 3.84174,
+      "next16_ms": 53.351824
+    },
+    {
+      "pair": 18,
+      "mode": "plain",
+      "first_ms": 3.673524,
+      "next16_ms": 54.140653
+    },
+    {
+      "pair": 18,
+      "mode": "fused",
+      "first_ms": 3.767531,
+      "next16_ms": 53.021643
+    },
+    {
+      "pair": 19,
+      "mode": "fused",
+      "first_ms": 3.652739,
+      "next16_ms": 53.495598
+    },
+    {
+      "pair": 19,
+      "mode": "plain",
+      "first_ms": 3.902621,
+      "next16_ms": 53.88718
+    },
+    {
+      "pair": 20,
+      "mode": "plain",
+      "first_ms": 3.735007,
+      "next16_ms": 53.732828
+    },
+    {
+      "pair": 20,
+      "mode": "fused",
+      "first_ms": 3.627448,
+      "next16_ms": 53.359463
+    },
+    {
+      "pair": 21,
+      "mode": "fused",
+      "first_ms": 3.895021,
+      "next16_ms": 54.11863
+    },
+    {
+      "pair": 21,
+      "mode": "plain",
+      "first_ms": 4.005795,
+      "next16_ms": 54.07066
+    },
+    {
+      "pair": 22,
+      "mode": "plain",
+      "first_ms": 3.717171,
+      "next16_ms": 54.890383
+    },
+    {
+      "pair": 22,
+      "mode": "fused",
+      "first_ms": 4.056685,
+      "next16_ms": 53.985651
+    },
+    {
+      "pair": 23,
+      "mode": "fused",
+      "first_ms": 3.847665,
+      "next16_ms": 53.518573
+    },
+    {
+      "pair": 23,
+      "mode": "plain",
+      "first_ms": 3.805631,
+      "next16_ms": 54.413885
+    }
+  ]
+}

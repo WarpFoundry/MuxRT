@@ -136,7 +136,7 @@ struct ProjectionChoice {
 
 struct ProjectionPolicy {
     std::shared_ptr<TensorTuning> timer;
-    bool calibrate=false;
+    bool calibrate=false, gates_only=false;
     std::map<std::string,std::shared_ptr<ProjectionChoice>> choices;
 
     ProjectionPolicy(const Json& plan,bool enabled) {
@@ -145,6 +145,11 @@ struct ProjectionPolicy {
         if (!enabled || !mode || !cache || !*cache) return;
         calibrate=string(mode)=="calibrate";
         if (!calibrate && string(mode)!="reuse") return;
+        const char* scope=std::getenv("MUXRT_GRAPH_TUNING_SCOPE");
+        if (scope && *scope) {
+            if (string(scope)!="gates") return;
+            gates_only=true;
+        }
         // The resolved plan binds the package revision and selected GPU.
         auto id=plan.value("id","");
         if (id.empty() || !plan.contains("release")) return;
@@ -158,9 +163,10 @@ struct ProjectionPolicy {
         }
         timer=muxrt::cuda::tensor_timing_cache(cudaStreamPerThread,cache,revision.dump());
     }
-    std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n) {
+    std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false) {
+        if ((gates_only && !gated) || (gated && rows!=1)) return {};
         if (!timer || !(rows==1 ? k%64==0 : rows>=32 && n%32==0)) return {};
-        auto key=Json::array({"packed",rows,k,n}).dump();
+        auto key=Json::array({"packed",rows,k,n,gated}).dump();
         auto& choice=choices[key];
         if (!choice) {
             choice=std::make_shared<ProjectionChoice>();
@@ -196,7 +202,11 @@ struct Instruction {
     panels::Dispatch project(const Rows& binding,int rows) const {
         const int k=args[0].shape[1], n=shape[1];
         const auto& w=args[1];
-        if (op==Op::gated) return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows);
+        auto packed=[&](bool alternate) {
+            if (op==Op::gated)
+                return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows,alternate);
+            return panels::launch_projection<true>(binding,w.weight,k,n,rows,alternate);
+        };
         if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
             if (!aligned()) {
                 projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(binding.x,w.weight,binding.y,k,n);
@@ -204,15 +214,15 @@ struct Instruction {
             }
             if (auto* option=choice(rows)) {
                 if (!option->calibration)
-                    return panels::launch_projection<true>(binding,w.weight,k,n,rows,option->alternate);
+                    return packed(option->alternate);
                 panels::Dispatch dispatch{};
                 option->calibration->run(option->key,2,[&](size_t index) {
-                    dispatch=panels::launch_projection<true>(binding,w.weight,k,n,rows,index==1);
+                    dispatch=packed(index==1);
                 });
                 return dispatch;
             }
         }
-        if (w.packed) return panels::launch_projection<true>(binding,w.weight,k,n,rows);
+        if (w.packed) return packed(false);
         return panels::launch_projection<false>(binding,w.weight,k,n,rows);
     }
     void record_projection(const TensorModel::Frame& frame,const TensorSpec& spec,int rows,
@@ -579,10 +589,10 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i+1==nodes.size();
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width};
-        if (policy.timer && op==Op::linear && inst.args[1].packed) {
+        if (policy.timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
-            inst.one=policy.bind(1,k,n);
-            if (!last_only && limit>=32) {
+            inst.one=policy.bind(1,k,n,op==Op::gated);
+            if (op==Op::linear && !last_only && limit>=32) {
                 inst.prompt_rows=limit;
                 inst.prompt=policy.bind(limit,k,n);
             }

@@ -449,7 +449,9 @@ python -m unittest replays.benchmarks.test_graph_baseline
 
 ## 按实测成本选择投影
 
-单流 BF16 增量生成可复用本机校准结果。默认关闭。仅对已打包的线性层开放两个候选，二者保持相同 MMA 归约顺序和工作空间。单行且输入宽度为 64 的倍数时比较加载分组，完整提示块至少 32 行且输出宽度为 32 的倍数时比较分块与普通投影。部分提示块、合批和其他算子继续使用默认分派。单行候选也适用于仅计算末行的输出投影。
+单流 BF16 增量生成可复用本机校准结果。默认关闭。对已打包的普通线性层和融合门控投影分别校准，两者使用独立的形状键。候选保持相同 MMA 归约顺序。单行且输入宽度为 64 的倍数时比较加载分组，完整提示块至少 32 行且输出宽度为 32 的倍数时比较分块与普通投影。部分提示块、合批和其他算子继续使用默认分派。单行候选也适用于仅计算末行的输出投影。
+
+单行融合门控投影在输入宽度为 64 的倍数时可比较两种实现。默认由一个线程束同时计算两路投影。候选 split_gate 由两个线程束各计算一路，通过每块 64 字节共享内存传递其中一路的 16 个 FP32 结果，保留线性层、SiLU 和乘积的 BF16 舍入点。候选无需额外的全局工作区。提示块和合批门控保持默认实现。
 
 在构建机上使用相同 GPU、工作进程和部署包。沿用下文的基础图、采集器和 `sm_120` 工作进程，输入容量至少 464。使用 AxonMill 2fa05c6 或兼容版本，校准目标必须是新目录。
 
@@ -472,6 +474,16 @@ AxonMill 在隔离目录中使用 `MUXRT_GRAPH_TUNING=calibrate` 发起真实生
 python -m replays.benchmarks.graph_tuning "$host" "$work/p448" "$work/qualified"
 MUXRT_CACHE="$work/qualified" MUXRT_GRAPH_TUNING=reuse "$host" run "$work/p448/deploy.json" < requests.jsonl
 ```
+
+仅校准融合门控时，使用 AxonMill eb333b9 或兼容版本。沿用同一份配对计划，选择新的缓存目录。独立测量通过并发布缓存后再运行 SDK 对照。
+
+```sh
+python -I "$profiler" "$host" "$work/p448" "$COLLECTOR" --prompt-tokens 448 --decode-steps 15 \
+    --gates-only --calibrate-projections "$work/gates" > "$work/gates.json"
+python -m replays.benchmarks.graph_tuning "$host" "$work/p448" "$work/gates" --gates-only
+```
+
+服务进程使用 MUXRT_GRAPH_TUNING=reuse、MUXRT_GRAPH_TUNING_SCOPE=gates 与对应的 MUXRT_CACHE。SDK 对照运行前会在独立进程比较三个提示长度下的完整 logits。诊断时保留全部末层投影，计时时恢复生产形状。
 
 复用模式在装载期绑定结果。请求期间不访问计时文件、不试跑候选。记录缺失、损坏或不匹配时走默认实现。绑定诊断的 `selection` 区分校准、缺失和命中，命中时给出 `candidate` 和 `medians_ms`。这些时间仅用于初筛，不能替代输出精度和端到端验收。
 

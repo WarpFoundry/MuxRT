@@ -220,8 +220,46 @@ static Dispatch gate_tile(const Rows& binding,const B* gate,const B* up,int k,in
     return {"gated_projection",Tiles,Groups};
 }
 
+// One warp per weight panel. Only the two fragments for output row zero
+// cross the warp boundary. K order and both BF16 roundings stay unchanged.
+template<int Tiles>
+__global__ void split_gate(const B* x,const B* gate,const B* up,B* y,int inputs) {
+    using namespace muxrt::cuda::bf16_detail;
+    __shared__ float right[16];
+    int group=threadIdx.x/4, pair=threadIdx.x%4;
+    const auto* activation=reinterpret_cast<const unsigned*>(x);
+    const auto* weight=threadIdx.y ? up : gate;
+    F sum{};
+    for (int base=0;base<inputs/2;base+=Tiles*8) {
+        #pragma unroll
+        for (int t=0;t<Tiles;++t) {
+            int j=base+t*8+pair;
+            A a=fragment<true>(weight,blockIdx.x,inputs,j);
+            R b{{activation[j],activation[j+4]}};
+            dot(sum,a,b);
+        }
+    }
+    if (threadIdx.y && !pair) {
+        right[group]=sum.x[0];
+        right[group+8]=sum.x[2];
+    }
+    __syncthreads();
+    if (!threadIdx.y && !pair) {
+        int col=blockIdx.x*16+group;
+        y[col]=gated_product(sum.x[0],right[group]);
+        y[col+8]=gated_product(sum.x[2],right[group+8]);
+    }
+}
+
 template<class Rows>
-static Dispatch launch_gate(const Rows& binding,const B* gate,const B* up,int k,int n,int rows) {
+static Dispatch launch_gate(const Rows& binding,const B* gate,const B* up,int k,int n,int rows,
+                            bool alternate=false) {
+    if constexpr (std::is_same_v<Rows,ContiguousRows>) {
+        if (alternate && rows==1 && k%64==0) {
+            split_gate<4><<<n/16,dim3(32,2)>>>(binding.x,gate,up,binding.y,k);
+            return {"split_gate",4};
+        }
+    }
     if (rows>=32 && k%96==0) return gate_tile<4,6>(binding,gate,up,k,n,rows);
     if (rows>=32 && k%64==0) return gate_tile<4,4>(binding,gate,up,k,n,rows);
     if (k%64==0) return gate_tile<1,4>(binding,gate,up,k,n,rows);

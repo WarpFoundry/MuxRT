@@ -1,0 +1,97 @@
+{
+  "pt2": {
+    "files": {
+      "package/muxrt_model.json": "c89cbb613d00cf1fd62ecf1a48180053ac449fc044770a347fd470898be31b57",
+      "package/worker": "84857e042cdd48609f939d5622691c145ae4a58ddabc000c11cc7dc1190c763b",
+      "package/weights.bin": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+      "prefix-plan.json": "29106ded33d356e22601fe2d8c2d8f667e40b52a90fece3760dc9dfca452e727",
+      "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f"
+    },
+    "audit": {
+      "graph_sha256": "556690f09e2adc1e40064d8b0edfa98ebb66e22e36a3538378feddb7a5573c8e",
+      "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+      "checkpoint_sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+      "config_sha256": "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a",
+      "verified_parameters": 272,
+      "derived_tables": [
+        "cos",
+        "sin"
+      ]
+    },
+    "base_graph": "10e9f59ea866f6a0611db900f84844ee398c6dab4b81dbf63c8948cc6d27930f",
+    "scratch_slots": 333,
+    "ids": [
+      288,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325
+    ]
+  },
+  "onnx": {
+    "files": {
+      "package/muxrt_model.json": "c89cbb613d00cf1fd62ecf1a48180053ac449fc044770a347fd470898be31b57",
+      "package/worker": "84857e042cdd48609f939d5622691c145ae4a58ddabc000c11cc7dc1190c763b",
+      "package/weights.bin": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+      "prefix-plan.json": "29106ded33d356e22601fe2d8c2d8f667e40b52a90fece3760dc9dfca452e727",
+      "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f"
+    },
+    "audit": {
+      "graph_sha256": "556690f09e2adc1e40064d8b0edfa98ebb66e22e36a3538378feddb7a5573c8e",
+      "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+      "checkpoint_sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+      "config_sha256": "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a",
+      "verified_parameters": 272,
+      "derived_tables": [
+        "cos",
+        "sin"
+      ]
+    },
+    "base_graph": "10e9f59ea866f6a0611db900f84844ee398c6dab4b81dbf63c8948cc6d27930f",
+    "scratch_slots": 333,
+    "ids": [
+      288,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325,
+      253,
+      325
+    ]
+  },
+  "prompt": {
+    "first_id": 1024,
+    "count": 512
+  },
+  "capacity": 528,
+  "negative": {
+    "unknown-apply": "muxrt import --graph: error: unsupported prefix plan fields: ['prefil_rows']",
+    "unknown-inspect": "muxrt import --graph: error: unsupported prefix plan fields: ['prefil_rows']",
+    "stale-apply": "muxrt import --graph: error: base mapping mismatch: graph_sha256",
+    "stale-inspect": "muxrt import --graph: error: base mapping mismatch: graph_sha256",
+    "stale-compiler": "ValueError: mapping digests do not match the base",
+    "partial-apply": "muxrt import --graph: error: base mapping mismatch: weights_sha256",
+    "partial-inspect": "muxrt import --graph: error: base mapping mismatch: weights_sha256",
+    "partial-compiler": "ValueError: mapping digests do not match the base"
+  }
+}

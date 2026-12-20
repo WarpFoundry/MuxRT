@@ -52,6 +52,19 @@ class ImportStreamTest(unittest.TestCase):
             self.assertFalse((base/"deploy.json").exists())
             with self.assertRaisesRegex(ValueError, "weights_sha256"):
                 inspect_plan(base, trusted, plan=dict(plan, weights_sha256="stale"))
+            for field in ("prefil_rows", "page_rows", "unrecognized"):
+                with self.assertRaisesRegex(ValueError, "unsupported prefix plan fields.*"+field):
+                    inspect_plan(base, trusted, plan=dict(plan, **{field: 16}))
+            mapping = dict(sources=graph.sources, **{k: plan[k] for k in ("graph_sha256", "weights_sha256")})
+            for key in ("graph_sha256", "weights_sha256"):
+                for wrong in ({**mapping, key: "stale"}, {k: v for k, v in mapping.items() if k != key}):
+                    (base/"mapping.json").write_text(json.dumps(wrong))
+                    with self.assertRaisesRegex(ValueError, "base mapping mismatch: "+key):
+                        inspect_plan(base, trusted, plan=plan)
+            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources, projection_layouts={})))
+            with self.assertRaisesRegex(ValueError, "base mapping mismatch"):
+                inspect_plan(base, trusted, plan=plan)
+            (base/"mapping.json").write_text(json.dumps(mapping))
             run.assert_called_once()
 
             def replace(*args, **kwargs):

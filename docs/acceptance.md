@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## 前缀计划与图包绑定
+
+2026-12-21，SmolLM2-135M-Instruct BF16，容量 528，RTX 5060 Ti。
+用本次构建的导入器和 CUDA worker 配合已有的原生 CLI，分别从 Torch Export 和
+标准 ONNX opset 23（外部权重）生成部署。开启贪心、配对投影、临时槽规划与紧凑诊断。
+[交接记录](../replays/evidence/graph-checkpoint/plan-binding.json)中双入口的基础图摘要一致，
+计划、清单、worker、权重、启动配置五个文件的摘要逐项一致。来源映射可因前端命名不同而不同。
+两包各自通过 272 份参数核对，临时槽分配表各有 333 项。以 1024 起的 512 个连续 ID
+生成 16 个 ID 完全一致。此项只验收制品一致性。
+
+导入和只读检查分别拒绝拼错的 prefil_rows、过期图摘要和缺少权重摘要的映射。
+离线规划也拒绝后两种映射，八次失败均无输出。check_prefix 与 check_generation 通过
+双入口增量及重算回放。旧 muxrt.graph 私有域 ONNX 文件仍需从源模型重新导出。
+
 ## 长提示的双 warp 投影
 
 2026-12-21，RTX 5060 Ti，SmolLM2-135M-Instruct BF16，单流贪心，容量 528，

@@ -260,6 +260,13 @@ def _read_base(base, plan):
         raise ValueError("invalid base graph package") from error
     if not isinstance(plan, dict):
         raise ValueError("base graph requires a plan")
+    # Old source-only mappings have no identity. A partial pair is never
+    # a legacy mapping. _prepare and _describe check the plan against data.
+    keys = ("graph_sha256", "weights_sha256")
+    if "projection_layouts" in mapping or any(k in mapping for k in keys):
+        for key in keys:
+            if key not in mapping or mapping[key] != plan.get(key):
+                raise ValueError(f"base mapping mismatch: {key}")
     return package, ir, sources
 
 
@@ -304,6 +311,14 @@ def _stage_weights(chunks, path):
         return dest.tell(), digest.hexdigest()
 
 
+_PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}
+_PREFIX_FIELDS = {
+    "axes", "fallback", "scratch_slots", "key_views", "history_windows", "history_pages",
+    "score_windows", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
+    "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows",
+}
+
+
 def _prepare(ir, plan, batch_size):
     if type(batch_size) is not int or not 1 <= batch_size <= 8:
         raise ValueError("expected batch size 1..8")
@@ -323,21 +338,23 @@ def _prepare(ir, plan, batch_size):
         if "sample" in history:
             raise ValueError("sample state is owned by the generation plan")
         declared.update(history)
-        if "generation" in plan:
-            ir["generation"] = plan["generation"]
-            declared.add("sample")
-        proof = ir["prefix"] = dict(axes=axes, fallback=fallback)
+        # Consume the envelope once. Reject unrecognized optimizer requests
+        # rather than publishing a deployment with a silently reduced policy.
+        proof = {k: v for k, v in plan.items() if k not in _PLAN_ENVELOPE}
+        unknown = proof.keys() - _PREFIX_FIELDS
+        if unknown:
+            raise ValueError(f"unsupported prefix plan fields: {sorted(map(str, unknown))}")
         if "scratch_slots" in plan:
             assignments = plan["scratch_slots"]
             if (not isinstance(assignments, list) or len(assignments) > len(axes)
                     or any(type(i) is not int or i < 0 or i >= len(assignments) for i in assignments)):
                 raise ValueError("invalid prefix scratch slots")
-            proof["scratch_slots"] = assignments
         if fallback is None or "generation" in plan:
             proof["page_rows"] = 16
-        for key in ("key_views", "history_windows", "history_pages", "score_windows", "rms_rotary", "residual_rms", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
-            if key in plan:
-                proof[key] = plan[key]
+        if "generation" in plan:
+            ir["generation"] = plan["generation"]
+            declared.add("sample")
+        ir["prefix"] = proof
     return declared
 
 

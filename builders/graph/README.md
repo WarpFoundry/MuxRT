@@ -1037,6 +1037,29 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 通用内核。遇到末块中含有非有限值的片段时，按每个查询可见的值逐列计算，
 避免未来位置的异常值影响较早输出。129 个输入的回放也检查额外的单行尾部。
 
+### 前缀计划交接复验
+
+prefix v1 的 graph_sha256 标识基础逻辑图，部署 mapping.json 的 graph_sha256
+标识加入执行策略的图。两份图使用同一份 weights_sha256。旧基础映射可只保留 sources。
+一旦声明投影能力或任一摘要，两个摘要都必须存在并匹配。未知计划字段会导致检查与发布失败。
+page_rows 由运行时决定，不能作为外部策略传入。
+
+以下命令使用 AxonMill 源码根目录和装有当前导入器的 MuxRT 命令。OUT 指向新的工作目录。
+
+```sh
+(cd "$AXONMILL" && python -m axonmill.compilers.export_decoder "$MODEL" "$OUT/export" --capacity 528 --external-data)
+for kind in pt2 onnx; do
+  python -I "$AXONMILL/axonmill/compilers/prefix.py" "$OUT/export/decoder.$kind" "$OUT/$kind" \
+    --muxrt "$HOST" --greedy --pair-projections --pack-scratch --compact-diagnostics
+  python -I "$AXONMILL/axonmill/compilers/check_weights.py" "$MODEL" "$OUT/$kind"
+  python -c 'import json; print(json.dumps(dict(id="long", model="graph", task="forward", input=dict(token_ids=list(range(1024,1536)), max_new_tokens=16))))' | \
+    "$HOST" run "$OUT/$kind/deploy.json"
+done
+for file in prefix-plan.json deploy.json package/{muxrt_model.json,weights.bin,worker}; do
+  cmp "$OUT/pt2/$file" "$OUT/onnx/$file"
+done
+```
+
 ### 长提示的双 warp 投影复验
 
 八输出布局下，原先选择 narrow_prompt 且实际行数至少 96 时改用 paired_prompt。

@@ -485,6 +485,20 @@ python -m replays.benchmarks.graph_tuning "$host" "$work/p448" "$work/gates" --g
 
 服务进程使用 MUXRT_GRAPH_TUNING=reuse、MUXRT_GRAPH_TUNING_SCOPE=gates 与对应的 MUXRT_CACHE。SDK 对照运行前会在独立进程比较三个提示长度下的完整 logits。诊断时保留全部末层投影，计时时恢复生产形状。
 
+#### 联合筛选预填充与解码候选
+
+AxonMill 298234b 起可以按算子类别和矩阵维度筛选计时记录。同一形状在任一阶段未通过门槛时，丢弃整条记录。普通投影与配对门控分开判断。每个保留的候选在重启复测中仍须超过门槛。复用已有记录无需启动优化器。以下命令沿用上文的 p448，清除仅校准门控的环境设置，使用新的缓存目录。
+
+```sh
+unset MUXRT_GRAPH_TUNING_SCOPE
+python -I "$profiler" "$host" "$work/p448" "$COLLECTOR" --prompt-tokens 448 --decode-steps 15 \
+    --calibrate-projections "$work/joint" --filter-regressions --minimum-gain 10 > "$work/joint.json"
+python -m replays.benchmarks.graph_tuning "$host" "$work/p448" "$work/joint" \
+    --qualification "$work/joint.json" --check-prompt-logits
+```
+
+默认要求每项改动的 GPU 耗时下降超过 5%。此处用更严格的 10% 验证筛除与回退。检查 qualification.accepted，失败时不会生成缓存目录。计时结果受设备与负载影响。SDK 回放从报告核对预期的命中、未命中、候选及计时值。可选的完整提示 logits 检查仅适用于同时启用预填充候选和双线程束门控的组合，可能产生大量诊断数据。448 行测试的单次响应约 154 MB，计时路径不传输这些数据。
+
 复用模式在装载期绑定结果。请求期间不访问计时文件、不试跑候选。记录缺失、损坏或不匹配时走默认实现。绑定诊断的 `selection` 区分校准、缺失和命中，命中时给出 `candidate` 和 `medians_ms`。这些时间仅用于初筛，不能替代输出精度和端到端验收。
 
 ## 实际投影绑定与耗时

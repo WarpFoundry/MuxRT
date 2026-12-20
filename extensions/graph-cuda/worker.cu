@@ -128,7 +128,7 @@ static std::vector<float> download(const void* ptr, size_t count) {
 }
 
 struct ProjectionChoice {
-    std::string key;
+    std::string key, record;
     std::shared_ptr<TensorTuning> calibration;
     std::vector<double> medians;
     bool alternate=false;
@@ -137,6 +137,7 @@ struct ProjectionChoice {
 struct ProjectionPolicy {
     std::shared_ptr<TensorTuning> timer;
     bool calibrate=false, gates_only=false;
+    std::function<std::string(const std::string&)> record_name;
     std::map<std::string,std::shared_ptr<ProjectionChoice>> choices;
 
     ProjectionPolicy(const Json& plan,bool enabled) {
@@ -161,7 +162,7 @@ struct ProjectionPolicy {
             if (hash.size()!=64) return;
             revision.push_back(hash);
         }
-        timer=muxrt::cuda::tensor_timing_cache(cudaStreamPerThread,cache,revision.dump());
+        timer=muxrt::cuda::tensor_timing_cache(cudaStreamPerThread,cache,revision.dump(),128,&record_name);
     }
     std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false) {
         if ((gates_only && !gated) || (gated && rows!=1)) return {};
@@ -172,9 +173,10 @@ struct ProjectionPolicy {
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
             if (calibrate) choice->calibration=timer;
-            else if (auto winner=timer->cached_winner(key,2,choice->medians))
+            else if (auto winner=timer->cached_winner(key,2,choice->medians)) {
                 choice->alternate=*winner==1;
-            else choice->medians.clear();
+                choice->record=record_name(key);
+            } else choice->medians.clear();
         }
         return choice;
     }
@@ -236,6 +238,7 @@ struct Instruction {
             const auto& option=*choice(rows);
             work["selection"]=option.calibration ? "calibrate" : option.medians.empty() ? "miss" : "restored";
             if (!option.medians.empty()) {
+                work["timing_record"]=option.record;
                 work["medians_ms"]=option.medians;
                 work["candidate"]=int(option.alternate);
             }

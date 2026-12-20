@@ -29,13 +29,16 @@ class TimingRecord {
     }
 
 public:
+    static std::string filename(const std::string& identity) {
+        return std::to_string(checksum(identity))+".bin";
+    }
     void bind(const std::filesystem::path& root,const std::string& identity) noexcept {
         path.clear();
         hit=false;
         if (root.empty() || identity.empty()) return;
         try {
             key=identity;
-            path=root/"kernel-timings"/(std::to_string(checksum(key))+".bin");
+            path=root/"kernel-timings"/filename(key);
         } catch (...) { path.clear(); }
     }
     template<class T>

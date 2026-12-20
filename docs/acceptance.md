@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 预填充与解码联合筛选
+
+[复现方法](../builders/graph/README.md#联合筛选预填充与解码候选)。AxonMill `298234b` 使用 MuxRT 提供的计时记录标识构建临时缓存，重启后检查筛除项回退和保留项恢复，并按相同门槛复验。RTX 5060 Ti，SmolLM2-135M-Instruct 原始 BF16，容量 528，448 个递增输入 ID。两个前端重新打包后的清单及权重逐字节一致。以下为引擎内部单流对照，每轮预热四对、交替计时 24 对，括号内为更快的对数。
+
+| 计划与部署 | 首 ID 中位耗时 ms | 后续 16 ID 中位耗时 ms |
+|---|---:|---:|
+| [默认 5%](../replays/evidence/graph-checkpoint/joint-default.json) · [ONNX](../replays/evidence/graph-checkpoint/joint-default-sdk.json) | 7.288 → 7.164（17） | 37.382 → 36.505（18） |
+| [严格 10%](../replays/evidence/graph-checkpoint/joint-filtered.json) · [ONNX](../replays/evidence/graph-checkpoint/joint-onnx.json) | 7.283 → 7.136（17） | 37.574 → 36.244（23） |
+| 同一严格缓存 · [Torch](../replays/evidence/graph-checkpoint/joint-torch.json) | 7.246 → 7.065（22） | 36.752 → 35.709（24） |
+| 同一严格缓存 · [Torch 复测](../replays/evidence/graph-checkpoint/joint-long.json) | 7.256 → 7.204（12） | 36.710 → 35.833（20） |
+
+严格试验中，448 行 576 → 576 投影由 1252.91 降至 1132.20 µs，未超过 10% 门槛。8 条记录保留 7 条，复验中 1536 → 576 的预填充投影和 576 → 1536 的解码门控均通过。另将保留记录的副本截断，SDK 回放拒绝了超出计划的未命中。默认门槛单独校准，同样两项改变分派。
+
+Torch 复测在独立诊断进程比较 448 行提示及 4 次反馈的全部 452 × 49152 个 logits，和默认分派完全一致。ONNX 也通过相同长提示的逐位置比较。计时使用末行输出路径。首 ID 耗时的配对优势未稳定复现。仅覆盖本机这一输入分布，尚未验证相对其他引擎的收益或任务准确率。
+
 ## 单行融合门控独立校准
 
 [命令](../builders/graph/README.md#按实测成本选择投影)。AxonMill `eb333b9` 区分相同维度的普通投影和门控投影。MuxRT 仅对打包权重、单流、单行、输入宽度可被 64 整除的配对门控开放双线程束候选。默认关闭校准。RTX 5060 Ti，SmolLM2-135M-Instruct 原始 BF16，容量 528，448 个递增 ID。

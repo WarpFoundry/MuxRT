@@ -32,7 +32,8 @@ struct Sample {
 
 inline std::shared_ptr<execution::TensorTuning> tensor_timing_cache(
     cudaStream_t stream, const std::filesystem::path& root, const std::string& artifact,
-    size_t capacity = 128) {
+    size_t capacity = 128,
+    std::function<std::string(const std::string&)>* record_name = nullptr) {
     using namespace tensor_timing;
     using Tuning = execution::TensorTuning;
     if (artifact.empty()) throw std::invalid_argument("missing tensor artifact revision");
@@ -40,6 +41,11 @@ inline std::shared_ptr<execution::TensorTuning> tensor_timing_cache(
     check(inspect_device(device));
     const auto prefix = nlohmann::json::array({"tensor-v2", artifact,
         device_report<nlohmann::json>(device)}).dump();
+    // A builder may need to select records for a new cache. Expose only
+    // opaque basenames and keep device identity and serialization internal.
+    if (record_name) *record_name = [prefix](const std::string& key) {
+        return TimingRecord::filename(prefix + key);
+    };
     return std::make_shared<Tuning>(
         [stream](const Tuning::Launch& launch) -> Tuning::Poll {
             cudaStreamCaptureStatus status;

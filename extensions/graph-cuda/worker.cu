@@ -1,7 +1,8 @@
 // Reference BF16 kernels for the shared graph importer. The native tensor
 // executor owns dependency order, temporary lifetimes and session admission.
 #include <muxrt/cuda_fixed_pool.hpp>
-#include <muxrt/tensor_planner.hpp>
+#include <muxrt/tensor_batch.hpp>
+#include <muxrt/bf16_projection_rows.cuh>
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
 #include <muxrt/bf16_rms.cuh>
@@ -10,6 +11,7 @@
 #include <cstdlib>
 
 namespace graph {
+namespace panels=muxrt::cuda::projection;
 using namespace muxrt;
 using namespace muxrt::execution;
 using B = __nv_bfloat16;
@@ -177,8 +179,9 @@ struct Instruction {
             auto k=args[0].shape[1];
             if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*k;
             if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0) {
-                if (args[1].packed) launch_projection<true>(a,args[1].weight,out,k,n,rows);
-                else launch_projection<false>(a,args[1].weight,out,k,n,rows);
+                panels::ContiguousRows binding{a,out};
+                if (args[1].packed) panels::launch_projection<true>(binding,args[1].weight,k,n,rows);
+                else panels::launch_projection<false>(binding,args[1].weight,k,n,rows);
             } else projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(a,args[1].weight,out,k,n);
         } else if (op==Op::norm) {
             muxrt::cuda::bf16_rms(a,args[1].weight,out,rows,n,eps,cudaStreamPerThread);
@@ -256,6 +259,39 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
     return op;
 }
 
+// Only stable append rows may participate. The phase registry fixes the
+// weight, layout and reduction order; history and output storage stay private.
+static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
+    using Binding=panels::ScatteredRows;
+    return {limit, [](const auto&,const TensorSpec& out) -> std::optional<Shape> {
+        if (out.shape()[0]>Binding::per_request) return {};
+        return Shape{};
+    }, [inst](const std::vector<TensorBatch::Row>& batch) {
+        Binding binding{};
+        const int k=inst.args[0].shape[1], n=inst.shape[1];
+        int count=0;
+        for (const auto& row:batch) {
+            const auto& f=row.frame;
+            const auto rows=row.output.shape()[0];
+            auto* input=inst.args[0].get(f,f.position);
+            if (inst.last_only) input+=(f.input(0).spec().shape()[0]-1)*k;
+            auto* result=static_cast<B*>(row.destination);
+            for (size_t i=0;i<rows;++i) {
+                binding.x[count]=input+i*k;
+                binding.y[count++]=result+i*n;
+            }
+        }
+        const auto& w=inst.args[1];
+        if (w.packed) panels::launch_projection<true>(binding,w.weight,k,n,count);
+        else panels::launch_projection<false>(binding,w.weight,k,n,count);
+        check(cudaGetLastError());
+        if (inst.measure) for (const auto& row:batch)
+            row.frame.record_work({{"node",inst.index},{"rows",row.output.shape()[0]},{"columns",n},
+                {"rhs_pages",0},{"storage_bytes",row.output.bytes()},
+                {"projection_requests",batch.size()},{"projection_rows",count}});
+    }};
+}
+
 static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                                   const std::filesystem::path& root, const Json& plan) {
     const auto& graph = plan.at("options").at("graph");
@@ -304,7 +340,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto n=op.shape[0], k=op.shape[1];
         if (canonical.count(id) || n%16 || k%16 || 16*k*sizeof(B)>48*1024 || uintptr_t(op.weight)%16) continue;
         auto* panel=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
-        pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k);
+        panels::pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k);
         check(cudaGetLastError());
         op.packed=true;
     }
@@ -312,6 +348,13 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     Prefix prefix(graph);
     const auto gates=GatePlan(graph,prefix);
     const auto limit=prefix.prefill;
+    const auto declared_batch=plan.value("step_batch",Json::object()).value("forward",Json(1u));
+    require(declared_batch.is_number_unsigned(),"invalid graph batch width");
+    const auto batch=declared_batch.get<uint64_t>();
+    require(batch>=1 && batch<=panels::ScatteredRows::requests &&
+            (batch==1 || (prefix.greedy && limit && prefix.phase=="append" &&
+                          batch<=plan.at("max_sessions"))),"invalid graph batch width");
+    bool grouped=false;
     auto block=[limit](const Json& input,uint64_t pos){return turn_rows(input,pos,limit);};
     // A profile retains descriptors only. Partial pages and decode may have
     // different leading extents even within one request.
@@ -402,6 +445,11 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
+        if (batch>1 && op==Op::linear && inst.args[0].compact && inst.args[0].shape[1]%16==0 &&
+            shape[1]%16==0 && uintptr_t(inst.args[1].weight)%4==0) {
+            registry.add_batch(key,"",projection_batch(inst,batch));
+            grouped=true;
+        }
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
@@ -491,6 +539,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         return {"",Json{{"shape",shape},{"values",output}},
                 1,stepped ? "rows" : "steps"};
     };
+    require(batch==1 || grouped,"no batchable graph projections");
+    if (grouped) return std::make_unique<BatchedTensorModel>(plan,registry,finish,
+        TensorModel::AllowReuse{},memory,std::move(resume));
     return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory,std::move(resume));
 }
 } // namespace graph

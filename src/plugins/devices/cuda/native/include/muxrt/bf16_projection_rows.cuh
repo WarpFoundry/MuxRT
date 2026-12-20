@@ -1,0 +1,140 @@
+#pragma once
+#include <cuda_bf16.h>
+#include <muxrt/bf16_mma.cuh>
+#include <type_traits>
+
+namespace muxrt::cuda::projection {
+using B=__nv_bfloat16;
+
+// Transform one disjoint 16-feature panel in place at load time.
+// Each lane then reads a complete MMA A fragment with one aligned load.
+__global__ void pack_projection(uint4* w,int inputs) {
+    extern __shared__ uint4 packed_panel[];
+    auto panel=reinterpret_cast<const unsigned*>(packed_panel);
+    auto dst=w+blockIdx.x*(2*inputs);
+    for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x)
+        packed_panel[i]=dst[i];
+    __syncthreads();
+    for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x) {
+        int lane=i%32, j=(lane/4)*(inputs/2)+(i/32)*8+lane%4;
+        dst[i]=make_uint4(panel[j],panel[4*inputs+j],panel[j+4],panel[4*inputs+j+4]);
+    }
+}
+
+template<bool Packed>
+__device__ inline muxrt::cuda::bf16_detail::A fragment(const B* w,int panel,int inputs,int j) {
+    if constexpr (Packed) {
+        auto a=reinterpret_cast<const uint4*>(w)[panel*(2*inputs)+(j/8)*32+threadIdx.x];
+        return {{a.x,a.y,a.z,a.w}};
+    } else {
+        auto t=reinterpret_cast<const unsigned*>(w+(panel*16+threadIdx.x/4)*inputs)+j;
+        return {{t[0],t[4*inputs],t[4],t[4*inputs+4]}};
+    }
+}
+
+struct ContiguousRows {
+    const B* x;
+    B* y;
+    __device__ const B* input(int row,int k) const {return x+row*k;}
+    __device__ B* output(int row,int n) const {return y+row*n;}
+};
+
+// Pass row addresses as kernel parameters. No device scratch, gather kernel
+// or retained host pointers. A tile may straddle multiple requests.
+struct ScatteredRows {
+    static constexpr int requests=8, per_request=8;
+    const B* x[requests*per_request];
+    B* y[requests*per_request];
+    __device__ const B* input(int row,int) const {return x[row];}
+    __device__ B* output(int row,int) const {return y[row];}
+};
+
+// A warp projects up to eight input rows onto sixteen output features.
+// Use the same FP32 accumulation order for prefill tails and single-row decode.
+template<int Tiles,bool Packed,class Rows>
+__global__ void tiled_projection(const __grid_constant__ Rows binding,const B* w,int inputs,int outputs,int rows) {
+    using namespace muxrt::cuda::bf16_detail;
+    int group=threadIdx.x/4, pair=threadIdx.x%4;
+    int col=blockIdx.x*16+group, row=blockIdx.y*8+group;
+    auto activation=reinterpret_cast<const unsigned*>(binding.input(row<rows ? row : 0,inputs));
+    F sum{};
+    // Issue independent loads ahead of the serial MMA chain. Keep
+    // reduction order fixed regardless of the chosen load group.
+    for (int base=0;base<inputs/2;base+=Tiles*8) {
+        #pragma unroll
+        for (int tile=0;tile<Tiles;++tile) {
+            int j=base+tile*8+pair;
+            A a=fragment<Packed>(w,blockIdx.x,inputs,j);
+            R b{{activation[j],activation[j+4]}};
+            dot(sum,a,b);
+        }
+    }
+    for (int i=0;i<2;++i) {
+        int r=blockIdx.y*8+pair*2+i;
+        if (r<rows) {
+            auto out=binding.output(r,outputs)+col;
+            out[0]=B(sum.x[i]);
+            out[8]=B(sum.x[i+2]);
+        }
+    }
+}
+
+// Reuse each weight fragment across four groups of eight prompt rows,
+// and each activation fragment across two groups of sixteen output features.
+// Each accumulator follows tiled_projection's original K order.
+template<bool Packed>
+__global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
+    using namespace muxrt::cuda::bf16_detail;
+    int group=threadIdx.x/4, pair=threadIdx.x%4;
+    int col=blockIdx.x*32+group, row=blockIdx.y*32;
+    const unsigned* activation[4];
+    #pragma unroll
+    for (int r=0;r<4;++r) {
+        int i=row+8*r+group;
+        activation[r]=reinterpret_cast<const unsigned*>(x+(i<rows ? i : 0)*inputs);
+    }
+    F sum[2][4]{};
+    #pragma unroll 2
+    for (int j=pair;j<inputs/2;j+=8) {
+        R b[4];
+        #pragma unroll
+        for (int r=0;r<4;++r) b[r]={{activation[r][j],activation[r][j+4]}};
+        #pragma unroll
+        for (int c=0;c<2;++c) {
+            A a=fragment<Packed>(w,blockIdx.x*2+c,inputs,j);
+            #pragma unroll
+            for (int r=0;r<4;++r) dot(sum[c][r],a,b[r]);
+        }
+    }
+    #pragma unroll
+    for (int r=0;r<4;++r) {
+        #pragma unroll
+        for (int i=0;i<2;++i) {
+            int dest=row+8*r+pair*2+i;
+            if (dest>=rows) continue;
+            #pragma unroll
+            for (int c=0;c<2;++c) {
+                auto out=y+dest*outputs+col+c*16;
+                out[0]=B(sum[c][r].x[i]);
+                out[8]=B(sum[c][r].x[i+2]);
+            }
+        }
+    }
+}
+
+template<bool Packed,class Rows>
+static void launch_projection(const Rows& binding,const B* w,int k,int n,int rows) {
+    if constexpr (std::is_same_v<Rows,ContiguousRows>) {
+        if (rows>=32 && n%32==0 && (rows+31)/32*(n/32)>=256) {
+            block_projection<Packed><<<dim3(n/32,(rows+31)/32),32>>>(binding.x,w,binding.y,k,n,rows);
+            return;
+        }
+    }
+    dim3 grid(n/16,(rows+7)/8);
+    if (k%192==0 && rows==1) tiled_projection<12,Packed><<<grid,32>>>(binding,w,k,n,rows);
+    else if (k%128==0) tiled_projection<8,Packed><<<grid,32>>>(binding,w,k,n,rows);
+    else if (k%64==0) tiled_projection<4,Packed><<<grid,32>>>(binding,w,k,n,rows);
+    else tiled_projection<1,Packed><<<grid,32>>>(binding,w,k,n,rows);
+}
+
+} // namespace muxrt::cuda::projection

@@ -336,3 +336,25 @@ done
 ```
 
 `node_error` 仅导入 Torch 源图，校验源文件摘要和记录顺序。完整重算定位首个分歧；逐算子重放改用捕获的原生操作数，隔离局部误差。控制组固定前缀、原生输入与权重，只修改 Torch 的矩阵乘设置。详见[实测结果](../../docs/acceptance.md#bf16-累加方式与逐节点误差)。
+
+## 跨请求投影合批
+
+沿用上节容量 32 的导出目录和工作进程。以下命令在单卡环境中对每种入口独立打包并测量。计时阶段同时保留四个已加载实例，轮流向每个实例发送同一批请求。预留足够显存。
+
+```sh
+runs=$(mktemp -d)
+for ext in pt2 onnx; do
+    src="$exports/decoder.$ext"
+    python -m builders.graph "$src" "$runs/$ext-base" --worker "$audit/worker"
+    python -I "$AXONMILL/axonmill/compilers/prefix.py" "$runs/$ext-base" "$runs/$ext.json" --greedy
+    for w in 1 2 4 8; do
+        python -m builders.graph "$src" "$runs/$ext-$w" --worker "$audit/worker" \
+            --plan "$runs/$ext.json" --batch-size "$w"
+    done
+    python -m replays.benchmarks.graph_batch target/release/muxrt \
+        "$runs/$ext-1" "$runs/$ext-2" "$runs/$ext-4" "$runs/$ext-8" > "$runs/$ext-report.json"
+    python -I "$AXONMILL/axonmill/compilers/select_batch.py" "$runs/$ext-report.json" --max-session-mib 16
+done
+```
+
+默认宽度 1。宽度 2 至 8 需要带 prefill_rows 的增量贪心计划和可合批的线性层。每个请求仍独立生成一条序列。打包器写入 max_sessions、open_batch、step_batch。实例执行器按相同阶段和节点收集就绪请求，图扩展向 CUDA 传递每行的输入和输出地址。单个投影输入超过 8 行时可单独执行。KV 页、输出、错误和释放归各自会话。AxonMill 根据[回放结果](../../docs/acceptance.md#跨请求投影合批)离线推荐批宽。预算只计算每会话预留之和，部署还需扣除驻留与工作显存。

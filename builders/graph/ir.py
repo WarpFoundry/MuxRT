@@ -151,7 +151,7 @@ class Graph:
         return dict(graph_sha256=hashlib.sha256(json.dumps(ir, sort_keys=True).encode()).hexdigest(),
                     weights_sha256=hashlib.sha256(self.weights).hexdigest())
 
-    def package(self, destination, worker, *, plan=None):
+    def package(self, destination, worker, *, plan=None, batch_size=1):
         ir = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
         nodes = [dict(id=f"n{i}", op=f"{n['op']}.{i}", reads=[],
                       inputs=[x for x in n["args"] if x not in self.constants])
@@ -274,10 +274,20 @@ class Graph:
             })
         execution = dict(version=1, states=states, tasks=dict(forward=flow))
         mib = 1 << 20
-        target = dict(native_worker="worker", max_sessions=1,
+        if type(batch_size) is not int or not 1 <= batch_size <= 8:
+            raise ValueError("expected batch size 1..8")
+        target = dict(native_worker="worker", max_sessions=batch_size,
                       resident_mib={"$device": 448+(len(self.weights)+mib-1)//mib, "cpu:0": 256},
                       session_mib={"$device": (workspace+mib-1)//mib}, work_mib={"$device": 16},
                       worker_options=dict(graph=ir), execution_plan=execution)
+        if batch_size > 1:
+            if not greedy or "prefill_rows" not in ir["prefix"]:
+                raise ValueError("projection batching requires incremental generation")
+            if not any(n["op"] == "linear" and n["args"][0] not in self.constants
+                       and self.shapes[n["args"][0]][1] % 16 == 0 and n["shape"][1] % 16 == 0
+                       and self.constants[n["args"][1]]["offset"] % 4 == 0 for n in self.nodes):
+                raise ValueError("no batchable graph projections")
+            target.update(step_batch={"forward": batch_size}, open_batch=["forward"])
         if groups:
             target["state_spec"] = dict(groups=groups)
         manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),

@@ -638,6 +638,31 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
 
+    def test_worker_turn_gaps_and_cpu_placement(self):
+        prefix = "worker-turns/"
+        reference = read(prefix+"inherit")
+        for mode in ("inherit", "compact", "pair"):
+            report = read(prefix+mode)
+            self.assertEqual(report["requested_cpu_placement"], mode)
+            for key in ("hardware", "worker_sha256", "host_sha256", "graph_sha256", "generated"):
+                self.assertEqual(report[key], reference[key])
+            segments = report["decode_gaps"]
+            self.assertEqual(set(segments), {"sample_to_ready", "worker_reply", "round_trip", "prepare", "launch"})
+            self.assertEqual({row["count"] for row in segments.values()}, {60})
+            self.assertAlmostEqual(sum(row["total_us"] for row in segments.values())/report["measured_requests"],
+                                   report["decode"]["mean_request"]["inter_step_gap_us"])
+        external = read(prefix+"external")
+        self.assertEqual(external["medians"], json.loads(json.dumps(summarize(external["runs"]))))
+        for name in ("screen", "pt-screen"):
+            screen = read(prefix+name)
+            self.assertNotEqual(screen["identity"]["worker_sha256"], reference["worker_sha256"])
+            self.assertEqual(screen["identity"]["worker_sha256"], external["identity"]["worker_sha256"])
+            self.assertEqual(screen["sdk_sha256"], external["sdk_sha256"])
+            self.assertEqual(screen["prompts_sha256"], external["prompts_sha256"])
+            for run in screen["runs"]:
+                self.assertEqual([s["ids"] for s in run["samples"]],
+                                 [s["ids"] for s in external["runs"][0]["samples"]])
+
     def test_short_reduction_profiles(self):
         prefix = "short-reduction/"
         external = read(prefix+"external")

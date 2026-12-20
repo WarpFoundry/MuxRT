@@ -1,5 +1,5 @@
 //! Optional CPU locality for short, serial accelerator turns. Threads
-//! and worker processes created inside the service inherit its mask.
+//! and worker processes created inside the scope inherit its mask.
 use anyhow::Result;
 
 #[cfg(target_os = "linux")]
@@ -151,4 +151,13 @@ pub(super) fn enter() -> Result<Option<Placement>> {
     return linux::place(mode == "pair");
     #[cfg(not(target_os = "linux"))]
     anyhow::bail!("CPU placement requires Linux")
+}
+
+/// Run a synchronous SDK session under MUXRT_CPU_PLACEMENT (inherit, compact or pair).
+/// Enter before loading the executor so the child inherits the calling thread's
+/// mask. The guard restores that thread's mask on return or unwind. Existing
+/// threads are unaffected. Children keep their mask, so close them in the scope.
+pub fn with_cpu_placement<T>(run: impl FnOnce() -> Result<T>) -> Result<T> {
+    let _placement = enter()?;
+    run()
 }

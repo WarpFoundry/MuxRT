@@ -7,7 +7,7 @@ license.workspace = true
 workspace = true
 [features]
 default = ["scheduler"]
-scheduler = ["dep:dispatch", "rustix/thread"]
+scheduler = ["dep:dispatch"]
 
 [dependencies]
 anyhow.workspace = true
@@ -18,7 +18,7 @@ dispatch = { path = "../dispatch", optional = true }
 memchr = "2"
 sha2 = "0.10"
 tempfile = "3"
-rustix = { version = "1", features = ["fs", "event", "time"] }
+rustix = { version = "1", features = ["fs", "event", "time", "thread"] }
 host-state = { path = "../host-state" }
 plugin-core = { path = "../plugin-core" }
 device-api = { path = "../device-api" }

@@ -1037,6 +1037,25 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 通用内核。遇到末块中含有非有限值的片段时，按每个查询可见的值逐列计算，
 避免未来位置的异常值影响较早输出。129 个输入的回放也检查额外的单行尾部。
 
+### 解码步间复验
+
+Linux SDK 在加载执行器前进入 `with_cpu_placement`，在作用域内关闭子进程。
+`MUXRT_CPU_PLACEMENT` 默认为 `inherit`，可显式选 `compact`（一个逻辑 CPU）
+或 `pair`（同插槽两个物理核各一个逻辑 CPU）。退出恢复调用线程原掩码。
+
+在 MuxRT 根目录运行下列命令。HOST 所在目录需有匹配的 examples/stream_input。
+对两个来源分别提供各自的部署包和审计目录，随后在 AxonMill 根目录离线筛选。
+
+```sh
+python -m replays.benchmarks.graph_baseline "$HOST" "$PKG" "$MODEL" "$AUDIT" --screen-placement > "$SCREEN"
+(cd "$AXONMILL" && python -m axonmill.compilers.select_placement "$SCREEN")
+```
+
+SCREEN 用绝对路径。基线和质量回放都用同一 `--cpu-placement` 和启动掩码。
+独立诊断时用 `python -m replays.benchmarks.graph_turns "$CUPTI_LIB" "$PROBE"`
+编译临时副本，仅在诊断包副本替换 worker，配合 AxonMill 的
+`graph_profile.py --worker-turns` 查看分段。正式回放恢复原包。
+
 ### 短归约投影复验
 
 按下节准备同一份单流部署，分别使用 40be3be4 和本版执行器，保留 mapping.json。

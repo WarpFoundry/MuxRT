@@ -1,6 +1,5 @@
 //! Shared-service orchestration. The SDK uses the instance runtime directly.
 mod actor;
-mod affinity;
 mod events;
 mod host_cpu;
 mod model_directory;
@@ -13,6 +12,7 @@ mod transport;
 mod yield_hint;
 
 use crate::{
+    affinity,
     journal::{Journal, Level},
     probe,
     worker::Outcome,

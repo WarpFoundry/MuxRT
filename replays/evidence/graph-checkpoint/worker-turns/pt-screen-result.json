@@ -1,0 +1,326 @@
+{
+  "placement": "inherit",
+  "minimum_decode_speedup": {},
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07",
+  "sdk_sha256": "4ec7e0fd74ede7b18a5c5e77be53ff270760f7c98ce76388da990ba71d9359bc",
+  "worker_sha256": "3cab83829b4f7cea394d8b6fd6fb51a2e6f9b45f118f3b059a29f6f2be997807",
+  "manifest_sha256": "2e28ec844ab1cd54959a6f083e684204df48eac363649c1025c6595790390ac7",
+  "runs": [
+    {
+      "cpu_placement": "inherit",
+      "launcher": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "active": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "by_length": {
+        "16": {
+          "first_ms": 2.1789525000000003,
+          "decode_ids_per_s": 572.4168354660312,
+          "worst_remaining_ms": 26.673004
+        },
+        "128": {
+          "first_ms": 3.286321,
+          "decode_ids_per_s": 568.1587367331384,
+          "worst_remaining_ms": 27.368816
+        },
+        "512": {
+          "first_ms": 13.4722625,
+          "decode_ids_per_s": 519.2723519615539,
+          "worst_remaining_ms": 30.368735
+        }
+      },
+      "peak_mib": 546.0
+    },
+    {
+      "cpu_placement": "pair",
+      "launcher": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "active": [
+        0,
+        3
+      ],
+      "by_length": {
+        "16": {
+          "first_ms": 2.3465405,
+          "decode_ids_per_s": 572.1628034329539,
+          "worst_remaining_ms": 27.861625
+        },
+        "128": {
+          "first_ms": 3.2690574999999997,
+          "decode_ids_per_s": 568.269846194546,
+          "worst_remaining_ms": 27.405851
+        },
+        "512": {
+          "first_ms": 13.6406125,
+          "decode_ids_per_s": 526.6355958686912,
+          "worst_remaining_ms": 29.383291
+        }
+      },
+      "peak_mib": 546.0
+    },
+    {
+      "cpu_placement": "compact",
+      "launcher": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "active": [
+        3
+      ],
+      "by_length": {
+        "16": {
+          "first_ms": 2.222354,
+          "decode_ids_per_s": 636.3139537414179,
+          "worst_remaining_ms": 23.770116
+        },
+        "128": {
+          "first_ms": 3.0070875,
+          "decode_ids_per_s": 624.6597686460108,
+          "worst_remaining_ms": 24.046198
+        },
+        "512": {
+          "first_ms": 13.0317305,
+          "decode_ids_per_s": 569.2499056610594,
+          "worst_remaining_ms": 26.558064
+        }
+      },
+      "peak_mib": 546.0
+    },
+    {
+      "cpu_placement": "compact",
+      "launcher": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "active": [
+        3
+      ],
+      "by_length": {
+        "16": {
+          "first_ms": 2.2047105,
+          "decode_ids_per_s": 634.70228390212,
+          "worst_remaining_ms": 23.705351
+        },
+        "128": {
+          "first_ms": 3.0690475,
+          "decode_ids_per_s": 628.6769744543398,
+          "worst_remaining_ms": 24.084392
+        },
+        "512": {
+          "first_ms": 12.998807,
+          "decode_ids_per_s": 569.6071738302111,
+          "worst_remaining_ms": 26.524572
+        }
+      },
+      "peak_mib": 546.0
+    },
+    {
+      "cpu_placement": "pair",
+      "launcher": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "active": [
+        0,
+        3
+      ],
+      "by_length": {
+        "16": {
+          "first_ms": 2.3819755000000002,
+          "decode_ids_per_s": 574.802090371266,
+          "worst_remaining_ms": 26.60563
+        },
+        "128": {
+          "first_ms": 3.32571,
+          "decode_ids_per_s": 568.8985117861455,
+          "worst_remaining_ms": 27.422216
+        },
+        "512": {
+          "first_ms": 13.448888,
+          "decode_ids_per_s": 522.9740130552095,
+          "worst_remaining_ms": 29.947969
+        }
+      },
+      "peak_mib": 546.0
+    },
+    {
+      "cpu_placement": "inherit",
+      "launcher": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "active": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "by_length": {
+        "16": {
+          "first_ms": 2.373557,
+          "decode_ids_per_s": 568.7851829184709,
+          "worst_remaining_ms": 26.823099
+        },
+        "128": {
+          "first_ms": 3.283634,
+          "decode_ids_per_s": 555.9948532668423,
+          "worst_remaining_ms": 28.275684
+        },
+        "512": {
+          "first_ms": 13.820754,
+          "decode_ids_per_s": 516.2810431616804,
+          "worst_remaining_ms": 30.479834
+        }
+      },
+      "peak_mib": 546.0
+    }
+  ]
+}

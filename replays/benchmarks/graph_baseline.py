@@ -123,6 +123,15 @@ def request(proc, native, prompt, ident):
     return dict(first_ms=(split-start)/1e6, remaining_ms=(end-split)/1e6, ids=ids)
 
 
+def placement_state(pid, placement):
+    launcher = sorted(os.sched_getaffinity(0))
+    active = sorted(os.sched_getaffinity(pid))
+    if (not set(active).issubset(launcher) or
+            len(active) != {"compact": 1, "pair": 2, "inherit": len(launcher)}[placement]):
+        raise ValueError("requested SDK CPU placement was not applied")
+    return dict(cpu_placement=placement, launcher=launcher, active=active)
+
+
 def run(args, engine, cases, cache):
     capacity = getattr(args, "capacity", CAPACITY)
     native = engine == "muxrt"
@@ -130,7 +139,10 @@ def run(args, engine, cases, cache):
     for name in ("CUDA_INJECTION64_PATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS",
                  "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE"):
         env.pop(name, None)
+    placement = getattr(args, "cpu_placement", None)
     if native:
+        if placement:
+            env["MUXRT_CPU_PLACEMENT"] = placement
         env.pop("PYTHONPATH", None)
         deploy = args.folder/"deploy.json"
         plan, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
@@ -165,6 +177,8 @@ def run(args, engine, cases, cache):
                     raise ValueError("requested CUDA graph sizes were not applied")
             for i, (length, prompt) in enumerate(cases):
                 if i == 2*len(LENGTHS):
+                    if native and placement:
+                        settings = placement_state(proc.pid, placement)
                     measured.set()
                 result = request(proc, native, prompt, str(i))
                 if measured.is_set():
@@ -210,6 +224,10 @@ def main():
         parser.add_argument(key, type=Path)
     parser.add_argument("--capture-lengths", action="store_true",
                         help="include all measured prompt lengths in vLLM CUDA graph sizes")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
+    modes.add_argument("--screen-placement", action="store_true",
+                       help="compare SDK CPU placement in both orders without launching vLLM")
     parser.add_argument("--capacity", type=int, default=CAPACITY)
     args = parser.parse_args()
     if args.capacity < CAPACITY:
@@ -219,6 +237,18 @@ def main():
     seed = 2901
     cases = panel(args.source, seed)
     runs = []
+    if args.screen_placement:
+        for mode in ("inherit", "pair", "compact", "compact", "pair", "inherit"):
+            args.cpu_placement = mode
+            with tempfile.TemporaryDirectory() as cache:
+                record = run(args, "muxrt", cases, cache)
+            if runs and [s["ids"] for s in runs[0]["samples"]] != [s["ids"] for s in record["samples"]]:
+                raise ValueError("CPU placement changed generation")
+            runs.append(record)
+        print(json.dumps(dict(identity=identity, **env, seed=seed, capacity=args.capacity,
+                              prompts_sha256=hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
+                              generated=NEW, nvml_poll_ms=10, runs=runs)))
+        return
     for name in ("muxrt", "vllm", "vllm", "muxrt"):
         with tempfile.TemporaryDirectory() as cache:
             record = run(args, name, cases, cache)

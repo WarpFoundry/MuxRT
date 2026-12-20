@@ -1,4 +1,6 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
+mod affinity;
+pub use affinity::with_cpu_placement;
 #[cfg(feature = "scheduler")]
 pub mod cli;
 mod deployment;

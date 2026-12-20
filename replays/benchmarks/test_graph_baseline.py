@@ -452,3 +452,48 @@ class BaselineTest(unittest.TestCase):
                     equal[mode] += 1
                     self.assertEqual(control["winner"], row["native_id"])
         self.assertEqual(equal, dict(rms=3, attention=2, both=7))
+
+    def test_labelled_bf16_comparison(self):
+        import gzip
+        from .graph_quality import CAPACITY, LABELS
+        with gzip.open(LABELS) as f:
+            labels = json.load(f)
+        run = read("qwen3-quality")
+        score = read("qwen3-quality-summary")
+        self.assertEqual(run["panel_sha256"], labels["prefix"])
+        self.assertEqual(run["tokenizer_sha256"], labels["tokenizer"])
+        self.assertEqual(run["orders"], ["forward", "reverse"])
+        self.assertEqual(run["capacity"], CAPACITY)
+        check_vllm(run["reference"], capacity=CAPACITY, generated=1)
+        base, fused = (run["identities"][key] for key in ("plain", "fused"))
+        for key in ("checkpoint_sha256", "config_sha256", "weights_sha256", "verified_parameters",
+                    "worker_sha256", "prefill_rows"):
+            self.assertEqual(base[key], fused[key])
+        self.assertNotEqual(base["graph_sha256"], fused["graph_sha256"])
+        self.assertEqual(base["checkpoint_sha256"], read("qwen3-vllm-rotary")["identity"]["checkpoint_sha256"])
+        rows, answers = labels["rows"], run["answers"]
+        self.assertEqual(len({row["id"] for row in rows}), 384)
+        self.assertEqual(score["questions"], len(rows))
+        self.assertEqual(answers["plain"], answers["fused"])
+        for name, predictions in answers.items():
+            correct = invalid = 0
+            subjects = {}
+            for item, token in zip(rows, predictions, strict=True):
+                valid = [labels["letters"][c] for c in "ABCDEFGHIJ"[:item["choices"]]]
+                invalid += token not in valid
+                hit = token == labels["letters"][item["answer"]]
+                correct += hit
+                subject = item["subject"]
+                subjects[subject] = subjects.get(subject, 0)+hit
+            self.assertEqual(score["totals"][name], dict(correct=correct, invalid=invalid))
+            self.assertEqual(subjects, {k: v[name] for k, v in score["correct_by_subject"].items()})
+        for name, changes in score["changes_from"].items():
+            result = dict(lost=[], gained=[], other=[])
+            for item, old, new in zip(rows, answers[name], answers["fused"], strict=True):
+                if old != new:
+                    gold = labels["letters"][item["answer"]]
+                    result["lost" if old == gold else "gained" if new == gold else "other"].append(item["id"])
+            self.assertEqual(changes, result)
+        self.assertTrue(score["fusion_ids_equal"])
+        self.assertLess(score["totals"]["fused"]["correct"], score["totals"]["vllm"]["correct"])
+        self.assertFalse(score["no_score_drop_vs_vllm"])

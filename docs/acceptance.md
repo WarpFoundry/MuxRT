@@ -4999,3 +4999,25 @@ AxonMill 以 Torch 导出图全前缀重算，偏好 cuBLASLt，禁止低精度�
 该对照只解释指定 Torch 计算形状下的数值变化，无法推出 vLLM 内部使用相同归约。
 例如样本 27 的未改动 Torch 导出图与 MuxRT 已逐元素相同，仍与 vLLM 选出不同 ID。
 没有修改推理算术、采样规则或发布标准，原跨引擎分歧仍为 7/24。
+
+## BF16 有标签选择题对照
+
+[复现](../builders/graph/README.md#bf16-有标签选择题对照) ·
+[冻结标签](../replays/evidence/agent-mix/channel/labels.json.gz) ·
+[逐题 ID 和配置](../replays/evidence/graph-checkpoint/qwen3-quality.json) ·
+[分学科结果与差异题号](../replays/evidence/graph-checkpoint/qwen3-quality-summary.json)
+
+RTX 5060 Ti，Qwen3-0.6B，BF16，单流，无量化、剪枝或投机。
+使用此前冻结的 MMLU-Pro 六学科子集，每科 64 题，预填答案引导语，首 ID 判分。
+最长输入 627 个 token，5 题超过 512 行，全部保留。两种顺序下各自答案稳定。
+
+| 执行配置 | 正确 | 准确率 | 无效答案 |
+|---|---:|---:|---:|
+| MuxRT Torch 导入，无融合 | 86/384 | 22.40% | 0 |
+| MuxRT ONNX 导入，门控投影及 RMSNorm 旋转融合 | 86/384 | 22.40% | 0 |
+| vLLM 0.35.0 | 87/384 | 22.66% | 0 |
+
+两条 MuxRT 路径 384 个 ID 完全一致。相对 vLLM，361 个 ID 一致，
+2 题由对变错，1 题由错变对，20 题选择不同且均错误。
+总分少 1 题，严格的准确率不下降检查失败。样本为固定子集，
+不代表完整 MMLU-Pro 或长序列生成能力，不能据此认定差异有统计显著性。

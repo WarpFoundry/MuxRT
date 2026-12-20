@@ -1,0 +1,95 @@
+{
+  "questions": 384,
+  "totals": {
+    "plain": {
+      "correct": 86,
+      "invalid": 0
+    },
+    "fused": {
+      "correct": 86,
+      "invalid": 0
+    },
+    "vllm": {
+      "correct": 87,
+      "invalid": 0
+    }
+  },
+  "correct_by_subject": {
+    "business": {
+      "count": 64,
+      "plain": 12,
+      "fused": 12,
+      "vllm": 13
+    },
+    "economics": {
+      "count": 64,
+      "plain": 22,
+      "fused": 22,
+      "vllm": 22
+    },
+    "history": {
+      "count": 64,
+      "plain": 12,
+      "fused": 12,
+      "vllm": 12
+    },
+    "math": {
+      "count": 64,
+      "plain": 8,
+      "fused": 8,
+      "vllm": 8
+    },
+    "philosophy": {
+      "count": 64,
+      "plain": 14,
+      "fused": 14,
+      "vllm": 14
+    },
+    "psychology": {
+      "count": 64,
+      "plain": 18,
+      "fused": 18,
+      "vllm": 18
+    }
+  },
+  "changes_from": {
+    "plain": {
+      "lost": [],
+      "gained": [],
+      "other": []
+    },
+    "vllm": {
+      "lost": [
+        715,
+        6828
+      ],
+      "gained": [
+        7682
+      ],
+      "other": [
+        562,
+        739,
+        608,
+        4726,
+        4995,
+        4873,
+        5034,
+        4750,
+        8097,
+        8381,
+        8394,
+        8938,
+        11067,
+        11000,
+        10896,
+        2145,
+        2161,
+        2509,
+        2776,
+        2405
+      ]
+    }
+  },
+  "fusion_ids_equal": true,
+  "no_score_drop_vs_vllm": false
+}

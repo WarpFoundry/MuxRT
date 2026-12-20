@@ -25,7 +25,7 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def check_package(source, folder, audit):
+def check_package(source, folder, audit, *, capacity=CAPACITY):
     manifest = json.loads((folder/"package/muxrt_model.json").read_text())
     target = manifest["targets"]["cuda"]
     graph = target["worker_options"]["graph"]
@@ -34,7 +34,7 @@ def check_package(source, folder, audit):
                graph_sha256=hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest())
     if any(audit.get(k) != v for k, v in ids.items()) or not audit.get("verified_parameters"):
         raise ValueError("checkpoint audit does not match package")
-    if (graph["nodes"][0]["shape"][0] != CAPACITY or graph["generation"] != "greedy" or
+    if (graph["nodes"][0]["shape"][0] != capacity or graph["generation"] != "greedy" or
             graph["dtype"] != "bf16" or graph["prefix"]["page_rows"] != 16 or
             graph["prefix"]["fallback"] is not None or target["max_sessions"] != 1 or
             any(s["dtype"] != "bf16" for s in target["state_spec"]["groups"][:-1])):
@@ -46,13 +46,13 @@ def check_package(source, folder, audit):
                 session_mib=target["session_mib"]["$device"])
 
 
-def check_vllm(settings):
+def check_vllm(settings, *, capacity=CAPACITY, generated=NEW):
     cfg = settings["runtime"]
     required = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
-                    max_len=CAPACITY, block_size=16, prefix=False, speculative=False, quantization=None,
-                    sequences=1, tp=1, pp=1, dp=1, temperature=0, ignore_eos=True, max_tokens=NEW, eager=False)
+                    max_len=capacity, block_size=16, prefix=False, speculative=False, quantization=None,
+                    sequences=1, tp=1, pp=1, dp=1, temperature=0, ignore_eos=True, max_tokens=generated, eager=False)
     if (any(k not in cfg or cfg[k] != v for k, v in required.items()) or
-            cfg["reduction"]["bf16_reduced"] is not False or cfg["blocks"]*16 < CAPACITY):
+            cfg["reduction"]["bf16_reduced"] is not False or cfg["blocks"]*16 < capacity):
         raise ValueError(f"unmatched vLLM configuration: {cfg}")
 
 

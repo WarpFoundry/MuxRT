@@ -710,3 +710,36 @@ MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture \
 抓取到首个分歧为止，核对每一个输出 ID。每条记录按小端 64 位无符号整数依次
 存储起始位置、逻辑节点编号、行数和列数，随后为 BF16 行主序数据。
 本机 7 条样本约占 1.8 GiB。目录包含输入与激活，禁止上传，分析后可删除。
+
+### BF16 有标签选择题对照
+
+复用[原始面板构造流程](../../replays/evidence/agent-mix/channel/README.md#quality)
+的 prefix.json。该文件与已归档标签通过 SHA-256 绑定，题目与分词器都不能替换。
+使用 Qwen3-0.6B 原始权重。容量 640，单请求，512 行预填充，贪心生成一个 ID。
+
+```sh
+planner="$AXONMILL/axonmill/compilers/prefix.py"
+python3 "$AXONMILL/axonmill/compilers/export_decoder.py" "$SOURCE" exports --capacity 640
+python3 -m builders.graph exports/decoder.onnx base --worker "$WORKER"
+for kind in plain fused; do
+  src=exports/decoder.pt2
+  opts=--no-fusion
+  if [ "$kind" = fused ]; then
+    src=base
+    opts="--pair-projections --fuse-rms-rotary"
+  fi
+  python3 -I "$planner" base "$kind.json" --greedy --prefill-rows 512 \
+    --diagnostic-logits-bytes 5242880 $opts
+  python3 -m builders.graph "$src" "$kind" --plan "$kind.json" --worker "$WORKER"
+  python3 -I "$AXONMILL/axonmill/compilers/check_weights.py" "$SOURCE" "$kind" > "$kind-audit.json"
+done
+python3 -m replays.benchmarks.graph_quality "$HOST" "$SOURCE" "$PANEL" \
+  plain plain-audit.json fused fused-audit.json > answers.json
+python3 -I "$AXONMILL/axonmill/compilers/choice_quality.py" \
+  replays/evidence/agent-mix/channel/labels.json.gz answers.json --require-parity
+```
+
+两份包除融合提议外必须具有相同逻辑图、权重和 worker。vLLM 使用同一检查点。
+三个配置都按正序和逆序各答一轮，生成不稳定时停止。只保留一份已核对的输出。
+无效选项计错。最后一条命令在融合改变输出 ID 或总分低于 vLLM 时返回 1。
+这是选择题准确率的单独检查，不能替代生成、性能或显存验收。

@@ -1,5 +1,6 @@
 // Reference BF16 kernels for the shared graph importer. The native tensor
 // executor owns dependency order, temporary lifetimes and session admission.
+#include <muxrt/weight_upload.cuh>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/tensor_batch.hpp>
 #include <muxrt/request_rows.cuh>
@@ -916,13 +917,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         weights=static_cast<B*>(address);
     } else if (bytes) {
         weights=static_cast<B*>(pool->take(bytes,"graph weights"));
-        std::ifstream file(path,std::ios::binary);
-        std::vector<char> chunk(std::min<uint64_t>(bytes,1<<20));
-        for (size_t i=0; i<bytes; i+=chunk.size()) {
-            size_t n = std::min<size_t>(chunk.size(),bytes-i);
-            require(bool(file.read(chunk.data(),n)), "short weight file");
-            check(cudaMemcpy(weights+i/2,chunk.data(),n,cudaMemcpyHostToDevice));
-        }
+        muxrt::cuda::upload::Ranges ranges(std::min<uint64_t>(bytes,1<<18));
+        ranges.add(path,0,bytes);
+        ranges.copy_to(weights,bytes);
     }
     const auto& options=plan.at("options");
     if (!options.contains("length_route"))

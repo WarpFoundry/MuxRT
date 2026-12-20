@@ -1,4 +1,5 @@
 #pragma once
+#include <muxrt/weight_upload.cuh>
 #include <muxrt/safetensors.hpp>
 #include "ops.cuh"
 #include <muxrt/tensor_batch.hpp>
@@ -258,14 +259,9 @@ public:
     template<class Pool> void load(Pool& pool, const fs::path& root) {
         auto bytes=checkpoint.bytes;
         weights=static_cast<float*>(pool.take(bytes,"UNet"));
-        std::ifstream file(root/filename,std::ios::binary);
-        file.seekg(checkpoint.offset);
-        std::vector<char> chunk(4<<20);
-        for (size_t i=0; i<bytes; i+=chunk.size()) {
-            size_t n=std::min(chunk.size(),bytes-i);
-            require(bool(file.read(chunk.data(),n)),"truncated weights");
-            check(cudaMemcpy(weights+i/4,chunk.data(),n,cudaMemcpyHostToDevice));
-        }
+        muxrt::cuda::upload::Ranges ranges(1<<20);
+        ranges.add(root/filename,checkpoint.offset,bytes);
+        ranges.copy_to(weights,bytes);
     }
     Tensor lower(Tensor image,Tensor time,const fs::path& descriptor) {
         require(fs::file_size(descriptor)<=1048576,"oversized descriptor");

@@ -1,11 +1,8 @@
 #pragma once
+#include <muxrt/weight_upload.cuh>
 #include "checkpoint.hpp"
 #include "ops.cuh"
-#include <atomic>
 #include <cstring>
-#include <future>
-#include <memory>
-#include <tuple>
 
 namespace dense {
 template<class T>
@@ -34,10 +31,7 @@ class Uploads {
     static constexpr size_t chunk = 4 << 20;
     std::vector<Copy> copies;
 
-    static void transfer(const Copy& part, std::ifstream& input, char* buffer) {
-        input.seekg(part.offset);
-        if (!input.read(buffer, part.bytes))
-            throw std::runtime_error("short tensor read in " + part.file.string());
+    static void transfer(const Copy& part, char* buffer) {
         size_t bytes = part.bytes;
         if (part.kind == Kind::Biased8) {
             auto* codes = reinterpret_cast<unsigned char*>(buffer);
@@ -119,43 +113,7 @@ public:
     }
 
     void finish() {
-        // The pool and any padding writes belong to the constructor's stream.
-        check(cudaStreamSynchronize(cudaStreamPerThread));
-        std::sort(copies.begin(),copies.end(),[](const Copy& a,const Copy& b) {
-            return std::tie(a.file,a.offset)<std::tie(b.file,b.offset);
-        });
-        const auto width = std::min<size_t>(4,copies.size());
-        if (!width) return;
-        // Allocate pinned memory once per loading phase. Constrained hosts
-        // can still load with pageable staging buffers.
-        void* raw=nullptr;
-        auto rc=cudaMallocHost(&raw,width*chunk);
-        if (rc==cudaErrorMemoryAllocation) cudaGetLastError();
-        else check(rc);
-        std::unique_ptr<void,decltype(&cudaFreeHost)> pinned(raw,cudaFreeHost);
-        std::atomic<size_t> cursor{0};
-        auto read = [&](size_t slot) {
-            std::vector<char> fallback(pinned ? 0 : chunk);
-            char* buffer=pinned ? static_cast<char*>(pinned.get())+slot*chunk : fallback.data();
-            std::ifstream input;
-            fs::path current;
-            for (;;) {
-                auto index=cursor.fetch_add(1,std::memory_order_relaxed);
-                if (index>=copies.size()) break;
-                const auto& part=copies[index];
-                if (current!=part.file) {
-                    current=part.file;
-                    input=std::ifstream(current,std::ios::binary);
-                }
-                transfer(part,input,buffer);
-            }
-            check(cudaStreamSynchronize(cudaStreamPerThread));
-        };
-        std::vector<std::future<void>> readers;
-        for (size_t i=1; i<width; ++i)
-            readers.emplace_back(std::async(std::launch::async,read,i));
-        read(0);
-        for (auto& reader:readers) reader.get();
+        muxrt::cuda::upload::stage(copies,chunk,4,transfer);
         for (const auto& part:copies) {
             if (!part.reorder) continue;
             auto bytes=part.bytes/part.row*part.pitch;

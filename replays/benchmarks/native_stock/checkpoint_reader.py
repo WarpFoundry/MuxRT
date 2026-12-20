@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from time import perf_counter_ns
 
 
 MODELS = {"whisper": "whisper-tiny", "ddpm": "ddpm-cifar10-32", "sd15": "stable-diffusion-v1-5",
@@ -31,7 +32,7 @@ def digest(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
 
-def run(folder, name, root, domain):
+def run(folder, name, root, domain, samples=None):
     worker = folder/name/"worker"
     descriptor = folder/name/"plugin.json"
     (root/"plugin.json").write_bytes(descriptor.read_bytes())
@@ -51,8 +52,11 @@ def run(folder, name, root, domain):
             return row["ok"]
 
         ask("prepare_fixed_pool", domain=domain, peak_mib=peak, outside_pool_mib=192)
+        start = perf_counter_ns()
         ask("load", plan=plan)
         ask("fixed_ready", peak_mib={domain: peak})
+        if samples is not None:
+            samples.append((perf_counter_ns()-start)/1e6)
         ask("open", request=dict(id="1", task=task, input=payload))
         for step in range(1, 513):
             result = ask("tick", id="1")
@@ -73,7 +77,11 @@ if __name__ == "__main__":
     for key in ("models", "before", "after"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--profiles", choices=list(MODELS), nargs="+", default=list(MODELS))
+    parser.add_argument("--load-pairs", type=int, default=0,
+                        help="after initial verification, alternate process order and time load through fixed_ready")
     args = parser.parse_args()
+    if args.load_pairs < 0 or args.load_pairs % 2:
+        parser.error("expected a nonnegative even pair count")
     gpu, = subprocess.check_output(["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"],
                                    text=True).splitlines()
     for name in args.profiles:
@@ -85,4 +93,13 @@ if __name__ == "__main__":
             before, after = [run(folder, name, root, "cuda:"+gpu) for folder in (args.before, args.after)]
             if before != after:
                 raise ValueError((before, after))
+            if args.load_pairs:
+                samples = {"before": [], "after": []}
+                for i in range(args.load_pairs):
+                    order = ("before", "after") if i % 2 == 0 else ("after", "before")
+                    for label in order:
+                        check = run(getattr(args, label), name, root, "cuda:"+gpu, samples[label])
+                        if check != before:
+                            raise ValueError("checkpoint output changed during paired loading")
+                after["load_to_ready_ms"] = samples
             print(json.dumps(after), flush=True)

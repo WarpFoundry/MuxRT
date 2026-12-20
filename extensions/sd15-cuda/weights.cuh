@@ -1,4 +1,5 @@
 #pragma once
+#include <muxrt/weight_upload.cuh>
 #include <muxrt/safetensors.hpp>
 #include "conditioning.hpp"
 #include <cuda_runtime.h>
@@ -31,17 +32,12 @@ public:
     size_t packed_bytes() const {return packed;}
     template<class Allocate> void load(Allocate alloc) {
         base=static_cast<half*>(alloc(packed,"parameters"));
-        std::ifstream file(path,std::ios::binary);
-        std::vector<char> buf(8<<20);
+        muxrt::cuda::upload::Ranges ranges(2<<20);
         for (const auto& [name,dest]:positions) {
             const auto& tensor=checkpoint.entries.at(name);
-            file.seekg(checkpoint.offset+tensor.begin);
-            for (size_t i=0;i<tensor.bytes;i+=buf.size()) {
-                size_t count=std::min(tensor.bytes-i,buf.size());
-                require(bool(file.read(buf.data(),count)),"truncated tensor file");
-                check(cudaMemcpy(base+(dest+i)/2,buf.data(),count,cudaMemcpyHostToDevice));
-            }
+            ranges.add(path,checkpoint.offset+tensor.begin,tensor.bytes,dest);
         }
+        ranges.copy_to(base,packed);
     }
     const half* operator()(const string& name,std::initializer_list<int> shape) const {
         checkpoint.expect(name,"F16",Json(shape),2);

@@ -1,5 +1,21 @@
 # 需求、实现与提交对照
 
+## CUDA 权重上传
+
+[设备层实现](../src/plugins/devices/cuda/native/include/muxrt/weight_upload.cuh)统一分块、文件排序与暂存。图执行器、DDPM、SD15、Dense 和复用 Dense 的 Omni 最多使用四个读取线程，单块上限依次为 256 KiB、1 MiB、2 MiB、4 MiB、4 MiB。Whisper 串行读取普通主机内存块并在设备端转换。上限仅指传输缓冲。[设备测试](../src/plugins/devices/cuda/native/tests/weight_upload.cu)覆盖多文件、非连续区间、尾块、强制页锁定分配失败、越界、目标重叠与截断。
+
+以 07445377 为对照，RTX 5060 Ti 上六个检查点的检查结果、步数和输出摘要与前次记录相同。[三组生成结果](../replays/evidence/graph-checkpoint/weight-upload/native.jsonl)及[三组加载计时](../replays/evidence/graph-checkpoint/weight-upload/paired.jsonl)均由 checkpoint_reader.py 生成。计时组选用 --profiles whisper ddpm sd15 --load-pairs 10。先核对输出，再交替先后顺序，每次启动新进程，固定池准备后从 load 到 fixed_ready 计时，包含进程通信。未清理系统文件缓存。以下为中位数。
+
+| 检查点 | 原版 ms | 当前 ms | 当前更快的对数 |
+|---|---:|---:|---:|
+| Whisper Tiny | 45.61 | 45.01 | 5/10 |
+| DDPM CIFAR-10 | 49.64 | 39.24 | 10/10 |
+| Stable Diffusion 1.5 | 386.75 | 266.61 | 10/10 |
+
+Whisper 首轮使用页锁定内存时从 43.96 增至 48.02 ms，改回普通内存后未见稳定差异。上述数据仅衡量加载。未据此判定预填充、解码或相对 SGLang 的性能。
+
+[图回归记录](../replays/evidence/graph-checkpoint/weight-upload/graph.log)覆盖 Torch 与 ONNX。两种来源各在追加和回放模式下核对 141 个位置。SmolLM2-135M-Instruct 的两个 BF16 包分别以长度 1 至 16 的提示各生成 17 个词元，输出与[已有记录](../replays/evidence/graph-checkpoint/shared-worker/replay.json)一致。AxonMill 独立保存离线参数校验证据，见其 ad063a9 提交中的 evidence/checkpoint-memory。
+
 ## 分片权重与双入口制品核验
 
 [四组核验记录](../replays/evidence/graph-checkpoint/indexed-weights.jsonl)。以 SmolLM2-135M-Instruct 的原始单文件检查点为对照。按参数名称排序，将偶数和奇数位置分别写入两个临时 SafeTensors 分片并生成索引。AxonMill 6cea495 分别对 Torch 和 ONNX 导入的 BF16 增量包逐张量核验，MuxRT 的 graph_baseline.check_package 在容量 32 下独立复算检查点、配置、逻辑图和制品权重摘要。四组均覆盖 272 个参数。不同分片布局产生不同检查点摘要，制品的图和权重摘要不变。此处只验证输入与制品的对应关系。

@@ -1,4 +1,5 @@
 #pragma once
+#include <muxrt/weight_upload.cuh>
 #include <muxrt/safetensors.hpp>
 #include "features.cuh"
 #include <map>
@@ -100,15 +101,14 @@ public:
         device=static_cast<half*>(alloc(count*2,"weights"));
     }
     void upload(float* staging,int chunk) {
-        std::vector<float> host(chunk);
-        std::ifstream file(path,std::ios::binary);
-        file.seekg(checkpoint.offset);
-        for(size_t i=0;i<count;i+=chunk) {
-            int size=std::min<size_t>(chunk,count-i);
-            require(bool(file.read(reinterpret_cast<char*>(host.data()),size*4)),"truncated checkpoint");
-            check(cudaMemcpy(staging,host.data(),size*4,cudaMemcpyHostToDevice));
-            convert<<<(size+255)/256,256>>>(staging,device+i,size);
-        }
+        muxrt::cuda::upload::Ranges ranges(chunk*sizeof(float));
+        ranges.add(path,checkpoint.offset,checkpoint.bytes);
+        ranges.visit([&](size_t offset,const char* buffer,size_t bytes) {
+            check(cudaMemcpy(staging,buffer,bytes,cudaMemcpyHostToDevice));
+            int size=bytes/sizeof(float);
+            convert<<<(size+255)/256,256>>>(staging,device+offset/sizeof(float),size);
+            check(cudaGetLastError());
+        });
         bind();
     }
 };

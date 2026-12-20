@@ -33,6 +33,10 @@ if __name__ == "__main__":
         subprocess.run([*nvcc(), "--default-stream", "per-thread", "-Xlinker", "--wrap=cudaMallocHost",
                         backend / "tests/graph_transfer.cu", "-o", graph], check=True)
         subprocess.run([graph], check=True)
+        upload = Path(tmp) / "weight_upload"
+        subprocess.run([*nvcc(), "--default-stream", "per-thread", "-Xlinker", "--wrap=cudaMallocHost",
+                        backend / "tests/weight_upload.cu", "-o", upload], check=True)
+        subprocess.run([upload, tmp], check=True)
         checkpoints = Path(tmp) / "graph_checkpoints"
         subprocess.run([*nvcc(), "--default-stream", "per-thread",
                         backend / "tests/graph_checkpoints.cu", "-o", checkpoints], check=True)

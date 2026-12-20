@@ -1,0 +1,16 @@
+{"branch": false, "nodes": 7, "max_absolute_errors": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "weights_sha256": "d521a2aebeb5045901a7337ea84779d84ad0e2f0ab8eee5491bd611b578930e1"}
+{"branch": true, "nodes": 9, "max_absolute_errors": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "weights_sha256": "551fddd01bfad1f8ccfcd2e42b96858c0cb1fc53ed59f9e0436f64067e76aeed"}
+Standalone ONNX and unsupported operator checks passed
+Grouped attention fallback and shape rejection passed
+Native slot reuse and rejection of undersized reservations passed
+RMS vector and warp boundaries passed
+RMS rounding is independent of prompt rows
+Gate folding, shared-use and worker proof checks passed
+Aligned projections and multi-warp attention passed
+Projection boundaries, partial tiles and serial equivalence passed
+Packed and row-major projection layouts match
+Multi-page grouped attention matches contiguous replay
+{"source": "torch", "phase": "append", "peak": 0.0, "cases": 6, "turns": [33, 1, 18, 14, 19, 2], "positions": 141, "distinct": 33}
+{"source": "torch", "phase": "replay", "peak": 0.0, "cases": 6, "turns": [35, 1, 19, 16, 35, 35], "positions": 141, "distinct": 33}
+{"source": "onnx", "phase": "append", "peak": 0.0, "cases": 6, "turns": [33, 1, 18, 14, 19, 2], "positions": 141, "distinct": 33}
+{"source": "onnx", "phase": "replay", "peak": 0.0, "cases": 6, "turns": [35, 1, 19, 16, 35, 35], "positions": 141, "distinct": 33}

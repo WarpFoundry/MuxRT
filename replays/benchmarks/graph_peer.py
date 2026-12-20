@@ -9,7 +9,7 @@ from .graph_batch import diagnostic, jobs, matched_packages, outputs, paired
 from .graph_routes import verify
 
 
-def compare(host, reference, before, after, mixes, *, attention=False):
+def compare(host, reference, before, after, mixes, *, attention=False, executor=False):
     folders = (before, after)
     manifest = json.loads((before/"package/muxrt_model.json").read_bytes())
     if attention:
@@ -45,11 +45,14 @@ def compare(host, reference, before, after, mixes, *, attention=False):
         if not mix or min(mix) < 1:
             raise ValueError("invalid prompt lengths")
         traces = []
-        if set(route["lengths"]).intersection(mix):
+        if executor or set(route["lengths"]).intersection(mix):
             candidate = dict(policy, schema="decoder-attention-v1") if attention else policy
             traces = [verify(host, reference/"deploy.json", path, rule, mix)
                       for path, rule in zip(paths, (policy, candidate), strict=True)]
-            if fields.intersection(traces[0]):
+            if executor:
+                if not all(t.get("mixed_projections") for t in traces):
+                    raise ValueError("both executors must share projections")
+            elif fields.intersection(traces[0]):
                 raise ValueError("control worker already shares the tested operation")
             observed |= bool(fields.intersection(traces[1]))
         workloads.append((jobs(mix, 17), len(mix), 17, dict(lengths=mix, checks=traces)))
@@ -67,7 +70,9 @@ if __name__ == "__main__":
     for name in ("host", "reference", "before", "after"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--mix", nargs="+", type=int, action="append", required=True)
-    parser.add_argument("--attention", action="store_true", help="compare against a projection-sharing worker")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--executor", action="store_true", help="require mixed projections on both workers")
+    mode.add_argument("--attention", action="store_true", help="compare against a projection-sharing worker")
     args = parser.parse_args()
     print(json.dumps(compare(args.host, args.reference, args.before, args.after, args.mix,
-                             attention=args.attention), indent=2))
+                             attention=args.attention, executor=args.executor), indent=2))

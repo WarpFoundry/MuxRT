@@ -1412,6 +1412,11 @@ python3 -S -m replays.benchmarks.graph_peer "$HOST" "$REFERENCE" "$BEFORE" "$AFT
 将双方记录还原成一次联合发射。单计划峰值和联合发射次数分开报告。
 参见[两类性能对照](../../docs/acceptance.md#跨计划合批)。
 
+比较两个都已支持跨计划投影的执行器时，使用 `--executor`。每组都必须混合两种
+计划。因此只用上例前两组 `--mix`。交换 BEFORE 和 AFTER 各测一轮，另用
+`graph_batch --compare-workers` 在固定单计划下同样测两轮，再交给 AxonMill
+的 `compare_workers --routed` [联合验收](../../docs/acceptance.md#固定计划与混合计划联合验收)。
+
 ## 可选的跨计划注意力合批
 
 同一 BF16 逻辑图、两份物理计划、单个多会话 worker 可以试用

@@ -7,11 +7,15 @@ import unittest
 from .graph_baseline import check_vllm, summarize
 
 
+def read(name):
+    evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
+    return json.loads((evidence/(name+".json")).read_text())
+
+
 class BaselineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        path = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/vllm-multipage.json"
-        cls.report = json.loads(path.read_text())
+        cls.report = read("vllm-multipage")
 
     def test_reject_unmatched_settings(self):
         settings = self.report["runs"][1]["runtime"]
@@ -24,25 +28,51 @@ class BaselineTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_vllm(altered)
 
-    def test_attention_dispatch(self):
-        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
-        def read(name):
-            return json.loads((evidence/(name+".json")).read_text())
-        previous, current = read("runmap-reference"), read("query-reference")
-        previous.pop("worker_sha256")
-        worker = current.pop("worker_sha256")
+    def paired_versions(self, earlier, later):
+        previous, current = read(earlier+"-reference"), read(later+"-reference")
+        workers = previous.pop("worker_sha256"), current.pop("worker_sha256")
         self.assertEqual(previous, current)
         for rows in (128, 512):
-            old, new = [read(f"vllm-{key}{rows}") for key in ("runmap", "query")]
-            self.assertEqual(worker, new["identity"]["worker_sha256"])
-            self.assertEqual(old["prompts_sha256"], new["prompts_sha256"])
-            self.assertEqual(new["medians"], json.loads(json.dumps(summarize(new["runs"]))))
-            for key in ("weights_sha256", "graph_sha256", "checkpoint_sha256"):
-                self.assertEqual(old["identity"][key], new["identity"][key])
-            for a, b in zip(old["runs"], new["runs"], strict=True):
+            before, after = [read(f"vllm-{name}{rows}") for name in (earlier, later)]
+            for report, worker in zip((before, after), workers, strict=True):
+                self.assertEqual(worker, report["identity"]["worker_sha256"])
+                self.assertEqual(report["identity"]["prefill_rows"], rows)
+                self.assertEqual(report["medians"], json.loads(json.dumps(summarize(report["runs"]))))
+            for key in ("prompts_sha256", "hardware", "capacity", "seed", "generated", "mismatched_cases"):
+                self.assertEqual(before[key], after[key])
+            for key in ("weights_sha256", "graph_sha256", "checkpoint_sha256", "config_sha256"):
+                self.assertEqual(before["identity"][key], after["identity"][key])
+            for a, b in zip(before["runs"], after["runs"], strict=True):
                 self.assertEqual(a["engine"], b["engine"])
                 self.assertEqual(a["runtime"], b["runtime"])
-                self.assertEqual([s["ids"] for s in a["samples"]], [s["ids"] for s in b["samples"]])
+                for left, right in zip(a["samples"], b["samples"], strict=True):
+                    for key in ("case", "length", "ids"):
+                        self.assertEqual(left[key], right[key])
+            yield rows, before, after
+
+    def test_projection_setup_and_decode(self):
+        for rows, _, new in self.paired_versions("query", "panels"):
+            for length in ([512] if rows == 128 else [16, 512]):
+                suffix = "" if length == 512 else f"-{length}"
+                control, observed = [read(f"{name}{rows}{suffix}-activity") for name in ("query", "panels")]
+                for key in ("generated", "weights_sha256", "graph_sha256", "prompt_blocks", "decode_steps"):
+                    self.assertEqual(control[key], observed[key])
+                for key in ("worker_sha256", "weights_sha256"):
+                    self.assertEqual(observed[key], new["identity"][key])
+                setup = observed["setup"]["pack_projection"]
+                self.assertEqual(setup["launches"], 210)
+                self.assertGreater(setup["kernel_us"], 0)
+                for phase in ("prefill", "decode"):
+                    launches = observed[phase]["mean_request"]["launches"]
+                    self.assertEqual(control[phase]["mean_request"]["launches"], launches)
+                    self.assertNotIn("pack_projection", launches)
+                kernels = observed["decode"]["mean_request"]["specializations"]
+                steps = observed["decode_steps"]
+                self.assertEqual(kernels["tiled_projection<12,true>"]["launches"], 210*steps)
+                self.assertEqual(kernels["tiled_projection<12,false>"]["launches"], steps)
+
+    def test_attention_dispatch(self):
+        for rows, _, new in self.paired_versions("runmap", "query"):
             for length in ([512] if rows == 128 else [16, 511, 512]):
                 suffix = "" if length == 512 else f"-{length}"
                 report = read(f"query{rows}{suffix}-activity")
@@ -58,23 +88,7 @@ class BaselineTest(unittest.TestCase):
                 self.assertEqual(decode["causal_attention<1>"]["launches"], 30*report["decode_steps"])
 
     def test_projection_and_page_runs(self):
-        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
-        def read(name):
-            return json.loads((evidence/(name+".json")).read_text())
-        previous, current = read("slots-reference"), read("runmap-reference")
-        previous.pop("worker_sha256")
-        worker = current.pop("worker_sha256")
-        self.assertEqual(previous, current)
-        for rows in (128, 512):
-            before, after = [read(f"vllm-{name}{rows}") for name in ("slots", "runmap")]
-            self.assertEqual(after["identity"]["worker_sha256"], worker)
-            self.assertEqual(after["prompts_sha256"], before["prompts_sha256"])
-            self.assertEqual(after["identity"]["graph_sha256"], before["identity"]["graph_sha256"])
-            self.assertEqual(after["medians"], json.loads(json.dumps(summarize(after["runs"]))))
-            for old, new in zip(before["runs"], after["runs"], strict=True):
-                self.assertEqual(new["engine"], old["engine"])
-                self.assertEqual(new["runtime"], old["runtime"])
-                self.assertEqual([s["ids"] for s in new["samples"]], [s["ids"] for s in old["samples"]])
+        for rows, before, after in self.paired_versions("slots", "runmap"):
             a, b = [read(f"{name}{rows}-activity") for name in ("slots", "runmap")]
             self.assertEqual(a["generated"], b["generated"])
             for report, timing in ((a, before), (b, after)):
@@ -93,9 +107,6 @@ class BaselineTest(unittest.TestCase):
             self.assertNotIn("block_projection", b["decode"]["mean_request"]["launches"])
 
     def test_scratch_preserves_outputs(self):
-        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
-        def read(name):
-            return json.loads((evidence/(name+".json")).read_text())
         before, after = read("block-reference"), read("slots-reference")
         for report in (before, after):
             report.pop("worker_sha256")
@@ -116,9 +127,8 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(policies), 1)
 
     def test_wide_blocks_preserve_trajectories(self):
-        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
-        wide = json.loads((evidence/"vllm-block128.json").read_text())
-        screen = json.loads((evidence/"block512-screen.json").read_text())
+        wide = read("vllm-block128")
+        screen = read("block512-screen")
         self.assertEqual(wide["identity"]["prefill_rows"], 128)
         self.assertEqual(screen["identity"]["prefill_rows"], 512)
         self.assertEqual(json.loads(json.dumps(summarize(wide["runs"]))), wide["medians"])

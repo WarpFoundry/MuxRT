@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from .graph_baseline import check_package, check_vllm, digest, receive
+from .graph_baseline import check_package, check_vllm, digest, environment, receive
 
 LABELS = Path(__file__).resolve().parents[1]/"evidence/agent-mix/channel/labels.json.gz"
 CAPACITY = 640
@@ -91,15 +91,13 @@ def run(args, name, prompts, cache):
 def capture(args):
     prompts = questions(args.panel, args.source)
     identities = packages(args)
+    env = environment(args.host, args.source)
     answers = {}
     for name in ("plain", "fused", "vllm"):
         with tempfile.TemporaryDirectory() as cache:
             answers[name], settings = run(args, name, prompts, cache)
         print(name, "verified in both orders", file=sys.stderr, flush=True)
-    gpu, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
-                                   text=True).splitlines()
-    return dict(panel_sha256=digest(args.panel), tokenizer_sha256=digest(args.source/"tokenizer.json"),
-                capacity=CAPACITY, host_sha256=digest(args.host), identities=identities, hardware=gpu,
+    return dict(panel_sha256=digest(args.panel), **env, capacity=CAPACITY, identities=identities,
                 reference=settings, orders=["forward", "reverse"], answers=answers)
 
 

@@ -25,6 +25,13 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def environment(host, source):
+    gpu, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
+                                   text=True).splitlines()
+    return dict(hardware=gpu, host_sha256=digest(host), sdk_sha256=digest(host.parent/"examples/stream_input"),
+                tokenizer_sha256=digest(source/"tokenizer.json"))
+
+
 def checkpoint_digest(source):
     """Recompute the local weight identity independently of the optimizer."""
     index = source/"model.safetensors.index.json"
@@ -63,7 +70,8 @@ def check_package(source, folder, audit, *, capacity=CAPACITY):
         raise ValueError("unexpected graph execution policy")
     rows = graph["prefix"].pop("prefill_rows")
     policy = hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest()
-    return dict(**audit, worker_sha256=digest(folder/"package/worker"),
+    return dict(**audit, manifest_sha256=digest(folder/"package/muxrt_model.json"),
+                worker_sha256=digest(folder/"package/worker"),
                 prefill_rows=rows, graph_without_prefill_rows_sha256=policy,
                 session_mib=target["session_mib"]["$device"])
 
@@ -116,6 +124,7 @@ def request(proc, native, prompt, ident):
 
 
 def run(args, engine, cases, cache):
+    capacity = getattr(args, "capacity", CAPACITY)
     native = engine == "muxrt"
     env = dict(os.environ, MUXRT_CACHE=cache, VLLM_NO_USAGE_STATS="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
     for name in ("CUDA_INJECTION64_PATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS",
@@ -129,7 +138,7 @@ def run(args, engine, cases, cache):
     else:
         stock = Path(__file__).resolve().parent/"native_stock"
         env["PYTHONPATH"] = str(stock)
-        command = [sys.executable, stock/"client_vllm.py", args.source, str(NEW), str(CAPACITY)]
+        command = [sys.executable, stock/"client_vllm.py", args.source, str(NEW), str(capacity)]
         if args.capture_lengths:
             command.append(json.dumps([1, *LENGTHS]))
     monitor = Monitor()
@@ -151,7 +160,7 @@ def run(args, engine, cases, cache):
         try:
             if not native:
                 settings, _ = receive(proc, 600)
-                check_vllm(settings)
+                check_vllm(settings, capacity=capacity)
                 if args.capture_lengths and not {1, *LENGTHS}.issubset(settings["runtime"]["capture_sizes"]):
                     raise ValueError("requested CUDA graph sizes were not applied")
             for i, (length, prompt) in enumerate(cases):
@@ -201,10 +210,12 @@ def main():
         parser.add_argument(key, type=Path)
     parser.add_argument("--capture-lengths", action="store_true",
                         help="include all measured prompt lengths in vLLM CUDA graph sizes")
+    parser.add_argument("--capacity", type=int, default=CAPACITY)
     args = parser.parse_args()
-    identity = check_package(args.source, args.folder, json.loads(args.audit.read_text()))
-    hardware, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
-                                        text=True).splitlines()
+    if args.capacity < CAPACITY:
+        parser.error(f"capacity must be at least {CAPACITY}")
+    identity = check_package(args.source, args.folder, json.loads(args.audit.read_text()), capacity=args.capacity)
+    env = environment(args.host, args.source)
     seed = 2901
     cases = panel(args.source, seed)
     runs = []
@@ -218,7 +229,7 @@ def main():
             raise ValueError("unstable repeated generation")
     mismatch = [a["case"] for a, b in zip(runs[0]["samples"], runs[1]["samples"], strict=True)
                 if a["ids"] != b["ids"]]
-    print(json.dumps(dict(identity=identity, hardware=hardware, seed=seed, capacity=CAPACITY,
+    print(json.dumps(dict(identity=identity, **env, seed=seed, capacity=args.capacity,
                           prompts_sha256=hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
                           generated=NEW, nvml_poll_ms=10, mismatched_cases=mismatch,
                           medians=summarize(runs), runs=runs), indent=2))

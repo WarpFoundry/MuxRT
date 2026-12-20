@@ -18,6 +18,23 @@ class BaselineTest(unittest.TestCase):
     def setUpClass(cls):
         cls.report = read("vllm-multipage")
 
+    def test_joint_quality_and_performance_identity(self):
+        answers, perf, result = (read("quality-gate/"+k) for k in ("answers", "abba", "result"))
+        for key in ("hardware", "capacity", "tokenizer_sha256", "host_sha256", "sdk_sha256"):
+            self.assertEqual(answers[key], perf[key])
+        self.assertEqual(answers["identities"]["fused"], perf["identity"])
+        self.assertEqual(result["manifest_sha256"], perf["identity"]["manifest_sha256"])
+        check_vllm(answers["reference"], capacity=640, generated=1)
+        for run in perf["runs"][1:3]:
+            check_vllm(run["runtime"], capacity=640)
+            with self.assertRaises(ValueError):
+                check_vllm(run["runtime"])
+            cfg = dict(answers["reference"]["runtime"], max_tokens=16)
+            self.assertEqual(run["runtime"], dict(answers["reference"], runtime=cfg))
+        self.assertEqual(perf["medians"], json.loads(json.dumps(summarize(perf["runs"]))))
+        self.assertFalse(result["passed"])
+        self.assertIn("no_score_drop_vs_vllm", result["failures"])
+
     def test_checkpoint_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp)

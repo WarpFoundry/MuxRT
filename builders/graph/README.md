@@ -928,6 +928,26 @@ python3 -I "$AXONMILL/axonmill/compilers/choice_quality.py" \
 无效选项计错。最后一条命令在融合改变输出 ID 或总分低于 vLLM 时返回 1。
 这是选择题准确率的单独检查，不能替代生成、性能或显存验收。
 
+### 同一执行包的联合验收
+
+保留上节的 answers.json 和 fused 目录，即使单项分数未通过也可以继续测量。
+在 MuxRT 根目录运行，AXONMILL 指向优化器源码绝对路径。
+
+```sh
+python3 -m replays.benchmarks.graph_baseline "$HOST" fused "$SOURCE" fused-audit.json \
+  --capacity 640 --capture-lengths > abba.json
+root=$PWD
+(cd "$AXONMILL" && python3 -S -m axonmill.compilers.qualify_decoder \
+  "$root/replays/evidence/agent-mix/channel/labels.json.gz" \
+  "$root/answers.json" "$root/abba.json" --require-pass) > result.json
+```
+
+性能测试默认容量仍为 528，最小值由 512 个输入和 16 个输出决定。
+联合检查要求两次采集的容量相同，且融合包清单、worker、权重、宿主、SDK、
+分词器及设备信息相同。参考配置只允许生成长度从 1 变成 16。
+返回 1 表示至少一项未达标，2 表示报告不匹配或无效。
+[本机记录](../../docs/acceptance.md#同一执行包的准确率与性能联合验收)包含未通过的样例。
+
 ### 分组预填充注意力
 
 使用同一容量 528 的 BF16 融合计划，分别以 126cc777 和当前 graph-cuda worker

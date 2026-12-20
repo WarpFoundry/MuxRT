@@ -61,7 +61,7 @@ def plain(host, folder, request):
     return json.loads(raw)
 
 
-def run(host, folder, cases, expected, phase):
+def run(host, folder, cases, expected, phase, limit=None):
     env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin",
                MUXRT_MEASURE_WORKER_STEPS="1")
     env.pop("PYTHONPATH", None)
@@ -69,10 +69,11 @@ def run(host, folder, cases, expected, phase):
     plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
     commands = [[host, "run", deploy], [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]]
     lines = "".join(json.dumps(dict(id=str(i), model="graph", task="forward", trace=True,
-                                    input=dict(token_ids=p, max_new_tokens=n, trace_logits=True)))+"\n"
+                                    input=dict(token_ids=p, max_new_tokens=n, trace_logits=True,
+                                               **({"prefill_rows": limit} if limit else {}))))+"\n"
                     for i, (p, n) in enumerate(cases))
     peak = 0.
-    gold = []
+    gold, turns = [], []
     for cmd in commands:
         result = subprocess.run(cmd, input=lines, stdout=subprocess.PIPE, env=env,
                                 text=True, check=True, timeout=60)
@@ -82,17 +83,27 @@ def run(host, folder, cases, expected, phase):
         for i, (row, (ids, logits)) in enumerate(zip(rows, expected, strict=True)):
             assert row.get("ok") == {"token_ids": ids}, (str(row)[:600], ids)
             trace = row["trace"]
-            assert [s["phase"] for s in trace] == [phase]*len(logits)
-            samples = [s["resources"]["operators"][-1] for s in trace]
+            if phase == "append":
+                prompt = len(cases[i][0])
+                widths, start = [], 0
+                while start < prompt:
+                    widths.append(min(limit or 16, 16-start%16, prompt-start))
+                    start += widths[-1]
+                assert [s["phase"] for s in trace] == ["prefill"]*len(widths)+["decode"]*(len(ids)-1)
+                assert [s["resources"]["operators"][0]["rows"] for s in trace] == widths+[1]*(len(ids)-1)
+            else:
+                assert [s["phase"] for s in trace] == [phase]*len(logits)
+            samples = [op for s in trace for op in s["resources"]["operators"] if "logits" in op]
             assert [s["position"] for s in samples] == list(range(len(logits)))
             actual = torch.tensor([s["logits"] for s in samples])
             torch.testing.assert_close(actual, logits, atol=0.0078125, rtol=0.01)
             peak = max(peak, float((actual-logits).abs().max()))
             if cmd[0] == host:
                 gold.append(samples)
+                turns.append(len(trace))
             else:
                 assert gold[i] == samples
-    return gold, peak
+    return gold, peak, turns
 
 
 @torch.no_grad()
@@ -103,9 +114,10 @@ def check(args, root):
     prompt = [1, 8, 15]
     ids, _ = reference(model, prompt, 33)
     assert len(set(ids)) > 16
-    cases = [(prompt, 33), ([4], 1), ([0, 7], 18), (prompt, 14), (prompt+ids[:14], 19)]
+    cases = [(prompt, 33), ([4], 1), ([0, 7], 18), (prompt, 14), (prompt+ids[:14], 19),
+             (prompt+ids[:31], 2)]
     expected = [reference(model, p, n) for p, n in cases]
-    assert expected[-2][0] + expected[-1][0] == ids
+    assert expected[3][0] + expected[4][0] == ids
     x = torch.arange(capacity)
     pt, on = root/"lm.pt2", root/"lm.onnx"
     torch.export.save(torch.export.export(model, (x,)), pt)
@@ -126,22 +138,30 @@ def check(args, root):
             assert data["history"] == (["n0"] if phase == "append" else [])
             assert data.get("key_views", {}) == ({"n2": "n0"} if phase == "append" else {})
             graph.package(dest, args.worker, plan=data)
-            samples, peak = run(args.host, dest, cases, expected, phase)
+            samples, peak, turns = run(args.host, dest, cases, expected, phase)
             if gold is None:
                 for p, n, reason in [([], 1, "token count"), ([vocab], 2, "out of vocabulary"),
                                      ([-1], 1, "out of vocabulary"), ([0], 0, "generation length"),
                                      ([0, 7], capacity, "generation length")]:
                     row = plain(args.host, dest, dict(token_ids=p, max_new_tokens=n))
                     assert "ok" not in row and reason in str(row), row
+                for bad in (0, 17, 1.5):
+                    row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=2, prefill_rows=bad))
+                    assert "invalid request prefill_rows" in str(row), row
                 # Run without sampling instrumentation, including a page crossing.
                 row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=33))
                 assert row["ok"] == dict(token_ids=ids)
                 gold = samples
             assert samples == gold
             if phase == "append":
+                for limit in (1, 7):
+                    control, _, counts = run(args.host, dest, cases, expected, phase, limit)
+                    assert control == samples
+                    assert counts[-1] == (35 if limit == 1 else 8)
+                assert turns[-1] == 4
                 check_resume(args.host, dest, prompt, ids, samples[0])
             print(json.dumps(dict(source=name, phase=phase, peak=peak, cases=len(cases),
-                                  steps=sum(len(t) for t in samples), distinct=len(set(ids)))), flush=True)
+                                  turns=turns, positions=sum(len(t) for t in samples), distinct=len(set(ids)))), flush=True)
 
 
 if __name__ == "__main__":

@@ -119,7 +119,7 @@ struct Instruction {
         auto* out = static_cast<B*>(dst);
         const int m=shape[0], n=shape[1];
         const int first=append ? int(frame.position) : 0;
-        const int end=axis==Axis::full ? m : int(frame.position+1);
+        const int end=axis==Axis::full ? m : int(frame.position+(append ? spec.shape()[0] : 1));
         const int rows=axis==Axis::keys ? m : end-first;
         const int cols=axis==Axis::full || axis==Axis::rows ? n :
                        axis==Axis::keys ? end-first : end;
@@ -219,11 +219,13 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
     require(offset==bytes, "unclaimed weights");
 
-    // A single static shape signature per immutable package. Profiles cache
-    // descriptors and kernel selections only, never session buffers or values.
-    TensorRegistry registry(std::make_shared<TensorProfiles>(
-        3, [](const Json&, uint64_t) { return Shape{1}; }));
     Prefix prefix(graph);
+    const auto limit=prefix.prefill;
+    auto block=[limit](const Json& input,uint64_t pos){return turn_rows(input,pos,limit);};
+    // A profile retains descriptors only. Partial pages and decode may have
+    // different leading extents even within one request.
+    TensorRegistry registry(std::make_shared<TensorProfiles>(
+        limit ? 32 : 3, [block](const Json& input,uint64_t pos){return Shape{block(input,pos)};}));
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
     const bool measure=flag && string(flag)=="1";
     Json lowered=Json::array();
@@ -233,6 +235,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             map_page<<<1,1>>>(static_cast<const void**>(dir),index,ptr);
             check(cudaGetLastError());
         }};
+        layout.leading_rows=true;
         workspace+=layout.count()*BufferArena::charge(layout.page_bytes(size))+
                    BufferArena::charge(layout.directory_bytes());
         auto bytes=layout.count()*layout.page_bytes(size)+layout.directory_bytes();
@@ -269,15 +272,17 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);
         if (inst.append) storage[0]=1;
-        registry.add(key,"",[storage](const ShapeContext& c) {
-            return TensorSpec(DType::BF16,c.domain,storage);
+        registry.add(key,"",[storage,block](const ShapeContext& c) {
+            auto shape=storage;
+            if (shape[0]==1) shape[0]=block(c.request,c.position);
+            return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
             size=reserve_pages(key,capacity,size);
-        } else workspace+=BufferArena::charge(size);
+        } else workspace+=BufferArena::charge(size*(limit ? limit : 1));
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }
@@ -296,16 +301,19 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         };
         lowered.front()["reads"].push_back("sample");
         lowered.push_back({{"id","sample"},{"op","greedy"},{"inputs",{last}}});
-        registry.add("greedy","",[](const ShapeContext& c){return TensorSpec(DType::I32,c.domain,{1});},
+        registry.add("greedy","",[block](const ShapeContext& c){
+            return TensorSpec(DType::I32,c.domain,{block(c.request,c.position)});
+        },
             {{"cuda.argmax",[](auto&,auto&){return true;},
-              [measure](const TensorModel::Frame& f,const TensorSpec&,void* dst){
+              [measure,stepped_rows=prefix.phase=="append"](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
                   const auto& scores=f.input(0);
                   auto shape=scores.spec().shape();
-                  auto* row=static_cast<const B*>(scores.data())+(shape[0]==1 ? 0 : f.position*shape[1]);
-                  argmax_token<<<1,32>>>(row,shape[1],static_cast<int*>(dst));
+                  auto* row=static_cast<const B*>(scores.data())+(stepped_rows ? 0 : f.position*shape[1]);
+                  argmax_token<<<spec.elements(),32>>>(row,shape[1],static_cast<int*>(dst));
                   check(cudaGetLastError());
                   if (measure && f.request.value("trace_logits",false))
-                      f.record_work({{"position",f.position},{"logits",download(row,shape[1])}});
+                      for (uint64_t i=0;i<spec.elements();++i)
+                          f.record_work({{"position",f.position+i},{"logits",download(row+i*shape[1],shape[1])}});
               }}});
         prefix.history.insert("sample");
         prefix.bind(lowered.back(),"sample",reserve_pages("greedy",capacity,sizeof(int)),"i32");
@@ -316,6 +324,12 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     if (stepped) next.push_back(entry);
     Json phase={{"nodes",lowered},{"next",next},{"terminal",true}};
     Json flow={{"entry",entry},{"phases",{{entry,phase}}}};
+    if (limit) {
+        phase["next"]={"prefill","decode"};
+        flow={{"entry","prefill"},{"phases",{{"prefill",phase}}}};
+        phase["next"]={"decode"};
+        flow["phases"]["decode"]=phase;
+    }
     Json expected={{"version",1},{"states",prefix.states},{"tasks",{{"forward",flow}}}};
     require(plan.at("execution_plan")==expected,"graph and execution plan disagree");
     Json spec=prefix.groups.empty() ? Json(nullptr) : Json{{"groups",prefix.groups}};

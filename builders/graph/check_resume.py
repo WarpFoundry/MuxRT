@@ -15,7 +15,7 @@ def check_resume(host, folder, prompt, ids, reference):
     plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
     sdk = [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
     # Same causal sequence, first split inside generation, then inside the prompt.
-    # Pauses follow committed positions 16 and 32, immediately before a new page.
+    # Exercise aligned pauses and prompt continuation inside a partially filled page.
     assert len(prompt) == 3 and len(ids) == 33
     jobs = [
         (dict(token_ids=prompt, max_new_tokens=14, more_generation=True),
@@ -26,15 +26,25 @@ def check_resume(host, folder, prompt, ids, reference):
          [dict(token_ids=ids[13:29]), dict(token_ids=ids[29:31])],
          [dict(accepted_tokens=16), dict(accepted_tokens=32)],
          ids[31:], dict(token_ids=[-1])),
+        (dict(token_ids=prompt+ids[:8], max_new_tokens=2, more_prompt=True),
+         [dict(token_ids=ids[8:16]), dict(token_ids=ids[16:31])],
+         [dict(accepted_tokens=11), dict(accepted_tokens=19)],
+         ids[31:], dict(token_ids=[])),
     ]
 
-    def verify(reply, expected):
+    def verify(reply, expected, job):
         assert reply.get("ok") == {"token_ids": expected}, str(reply)[:400]
-        ops = [row["resources"]["operators"] for row in reply["trace"] if row["phase"] == "append"]
-        assert [step[-1] for step in ops] == reference
-        assert [step[0]["rows"] for step in ops] == [1]*35
-        assert [max(op.get("rhs_pages", 0) for op in step) for step in ops] == [
-            pos//16+1 for pos in range(35)]
+        steps = [row for row in reply["trace"] if row["phase"] in ("prefill", "decode")]
+        ops = [row["resources"]["operators"] for row in steps]
+        assert [op for step in ops for op in step if "logits" in op] == reference
+        widths = {3: [3], 16: [16, 16, 2], 11: [11, 5, 3, 13, 2]}[len(job["input"]["token_ids"])]
+        decode = 35-sum(widths)
+        assert [s["phase"] for s in steps] == ["prefill"]*len(widths)+["decode"]*decode
+        assert [step[0]["rows"] for step in ops] == widths+[1]*decode
+        position = 0
+        for step in ops:
+            position += step[0]["rows"]
+            assert max(op.get("rhs_pages", 0) for op in step) == (position+15)//16
 
     def exchanges():
         for request, chunks, updates, expected, invalid in jobs:
@@ -61,10 +71,10 @@ def check_resume(host, folder, prompt, ids, reference):
                     bad = call(sock, dict(append_input="live", chunk=dict(chunk, data=invalid)))
                     assert "error" in bad and bad.get("next_sequence") == 0, bad
                 reply = call(sock, dict(append_input="live", chunk=chunk))
-            verify(reply, expected)
+            verify(reply, expected, job)
     for job, inputs, updates, expected, _ in exchanges():
         lines = "".join(json.dumps(x)+"\n" for x in [job, *inputs])
         out = subprocess.check_output(sdk, input=lines, env=env, text=True, timeout=60)
         rows = list(map(json.loads, out.splitlines()))
         assert [r["partial"] for r in rows[:-1]] == updates
-        verify(rows[-1], expected)
+        verify(rows[-1], expected, job)

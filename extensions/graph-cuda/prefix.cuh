@@ -6,6 +6,7 @@ namespace graph {
 struct Prefix {
     static constexpr uint32_t page_rows=16;
     bool greedy=false;
+    uint32_t prefill=0;
     string phase = "forward";
     std::vector<string> axes;
     std::set<string> history;
@@ -18,6 +19,13 @@ struct Prefix {
                             graph.at("prefix").value("page_rows",0)==page_rows,"invalid generation plan");
         if (!graph.contains("prefix")) return;
         const auto& proof = graph.at("prefix");
+        if (proof.contains("prefill_rows")) {
+            const auto& limit=proof.at("prefill_rows");
+            require(greedy && proof.at("fallback").is_null() && limit.is_number_integer() &&
+                    limit>0 && limit<=page_rows && limit<=graph.at("nodes").front().at("shape").at(0),
+                    "invalid prefill_rows for generation plan");
+            prefill=limit.get<uint32_t>();
+        }
         axes = proof.at("axes").get<std::vector<string>>();
         const auto& nodes = graph.at("nodes");
         require(axes.size()==nodes.size() && axes.back()=="rows","invalid sequence axes");

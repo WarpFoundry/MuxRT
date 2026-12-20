@@ -131,6 +131,13 @@ class Graph:
                     raise ValueError("invalid key views")
                 ir["prefix"]["key_views"] = views
         page_rows = 16
+        prefill = 1
+        if plan is not None and "prefill_rows" in plan:
+            prefill = plan["prefill_rows"]
+            if (not greedy or entry != "append" or type(prefill) is not int or
+                    not 1 <= prefill <= min(page_rows, first["shape"][0])):
+                raise ValueError("invalid prefill_rows for generation plan")
+            ir["prefix"]["prefill_rows"] = prefill
         if entry == "append" or greedy:
             ir["prefix"]["page_rows"] = page_rows
 
@@ -157,7 +164,7 @@ class Graph:
                     rows, cols = cols, rows
                 workspace += bind_pages(node, rows, cols*2, "bf16")
             else:
-                size = (1 if entry == "append" else rows)*cols*2
+                size = (prefill if entry == "append" else rows)*cols*2
                 workspace += (size+255)//256*256
         nodes = [n for n in nodes if n["id"] not in views]
         if greedy:
@@ -167,6 +174,11 @@ class Graph:
             nodes.append(sample)
         phase = dict(nodes=nodes, next=[] if entry == "forward" else [entry], terminal=True)
         flow = dict(entry=entry, phases={entry: phase})
+        if "prefill_rows" in ir.get("prefix", {}):
+            flow = dict(entry="prefill", phases={
+                "prefill": dict(nodes=nodes, next=["prefill", "decode"], terminal=True),
+                "decode": dict(nodes=nodes, next=["decode"], terminal=True),
+            })
         execution = dict(version=1, states=states, tasks=dict(forward=flow))
         mib = 1 << 20
         target = dict(native_worker="worker", max_sessions=1,

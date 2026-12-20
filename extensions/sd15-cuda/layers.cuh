@@ -1,56 +1,9 @@
 #pragma once
 #include "ops.cuh"
-#include <memory>
+#include <muxrt/fixed_workspace.hpp>
 
 namespace sd15 {
-// The scheduler grants a single fixed arena. Tensor copies share slices,
-// including UNet skip connections. Recycle on the same ordered CUDA stream.
-class Arena {
-    half* base=nullptr;
-    // Shape inspection runs the same first-fit allocator with null device
-    // addresses. Shared ownership still releases each range at its last use.
-    static constexpr size_t ceiling=1536ULL<<19; // half elements
-    size_t high=0;
-    std::map<size_t,size_t> free{{0,ceiling}};
-    void release(size_t at,size_t n) {
-        auto it=free.lower_bound(at);
-        if(it!=free.end() && at+n==it->first) {
-            n+=it->second;
-            it=free.erase(it);
-        }
-        if(it!=free.begin()) {
-            auto prev=std::prev(it);
-            if(prev->first+prev->second==at) {
-                prev->second+=n;
-                return;
-            }
-        }
-        free.emplace(at,n);
-    }
-public:
-    size_t bytes() const {
-        constexpr size_t granule=32ULL<<20;
-        return std::min(ceiling*sizeof(half),((high*sizeof(half)+granule-1)/granule+1)*granule);
-    }
-    void init(void* ptr) {
-        require(!base && high && free.size()==1 && free.at(0)==ceiling,"live inspection slices");
-        base=static_cast<half*>(ptr);
-        free.at(0)=bytes()/sizeof(half);
-    }
-    explicit operator bool() const {return base!=nullptr;}
-    std::shared_ptr<half> take(size_t count) {
-        size_t n=(count+127)/128*128;
-        for(auto it=free.begin();it!=free.end();++it) {
-            size_t at=it->first,size=it->second;
-            if(size<n) continue;
-            free.erase(it);
-            if(size>n) free.emplace(at+n,size-n);
-            high=std::max(high,at+n);
-            return {base ? base+at : nullptr,[this,at,n](half*) {release(at,n);}};
-        }
-        throw std::runtime_error("SD 1.5 workspace exhausted");
-    }
-};
+using Arena = muxrt::execution::FixedWorkspace<half>;
 
 struct Tensor {
     std::shared_ptr<half> data;

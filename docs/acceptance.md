@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## SD15 工作区迁移
+
+删除 SD15 私有空闲表。平台统一处理 256 字节对齐、拆分与相邻区间合并。图执行器保留最佳适配、固定槽及回收策略，SD15 保留首次适配、预算和执行顺序。模型前向仍由扩展实现。AxonMill 可离线估计存活张量对齐后的总字节数，实际连续空间能否满足申请由 MuxRT 判定。
+
+[迁移记录](../replays/evidence/sd15/workspace.json)对照 5a24958f。使用相同宿主和原始 FP16 权重，分别构建两版插件，比较 worker 的 `--inspect` 输出。常驻申请 2964 MiB，工作申请 16 MiB，完整声明相同。按[验证流程](../extensions/sd15-cuda/README.md)运行 3 组种子和提示，普通模式 22 阶段与旧版逐项一致。新版另跑 `--cooperative` 核对 435 阶段。两种模式与独立探针的 RGB 摘要均匹配[原记录](../replays/evidence/sd15/quality.json)，探针第 1 和 20 步的平均绝对误差也与原记录一致。这些结果只验证迁移等价性。
+
+`tests/fixtures/execution_plan/buffers.cpp` 通过主机 ASan、UBSan 和 CUDA 测试，覆盖别名、碎片、预算越界和绑定时机。重新构建 graph-cuda 后，`builders.graph.check_generation` 配合 AxonMill 计划检查 Torch、ONNX 各自的增量与回放路径，每组 6 例 141 个位置，最大差值均为 0。
+
 ## 宽投影装载与回放
 
 [复现命令](../builders/graph/README.md#宽投影回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64，提示块上限 32，28 组配对门控。对照使用 10328a35。两版复用相同权重、清单、计划和宿主，均关闭自动校准。每轮预热 4 对，交替计时 24 对，单位为毫秒。

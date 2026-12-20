@@ -4,8 +4,7 @@
 #include "model_worker.hpp"
 #include "program_memory.hpp"
 #include <exception>
-#include <iterator>
-#include <list>
+#include "buffer_ranges.hpp"
 #include <limits>
 #include <vector>
 
@@ -48,25 +47,25 @@ public:
 };
 
 class BufferArena {
-    struct Span { uint64_t offset, size; bool free; bool fixed = false; };
-    using Spans = std::list<Span>;
-    using Iter = Spans::iterator;
+    using Ranges = detail::BufferRanges;
+    using Iter = Ranges::Iter;
 
     struct Storage {
         std::shared_ptr<SessionMemory::Source> source;
         BufferStats stats;
-        Spans spans, fixed;
+        Ranges spans;
+        Ranges::Spans fixed;
         std::vector<Iter> slots;
         unsigned char* base;
         explicit Storage(std::shared_ptr<SessionMemory::Source> s)
-            : source(std::move(s)), stats{source->bytes} {
+            : source(std::move(s)), stats{source->bytes}, spans(0, 0) {
             if (source->failure) std::rethrow_exception(source->failure);
             uint64_t offset = 0;
             for (auto size : source->scratch) {
                 slots.push_back(fixed.insert(fixed.end(), {offset, size, true, true}));
                 offset += size;
             }
-            if (offset < source->bytes) spans.push_back({offset, source->bytes-offset, true});
+            spans = Ranges(offset, source->bytes-offset);
             base = static_cast<unsigned char*>(source->memory->take(source->bytes, "execution session"));
             if (!base) throw std::bad_alloc();
         }
@@ -76,17 +75,8 @@ class BufferArena {
         }
         void release(Iter it) noexcept {
             stats.live -= it->size;
-            it->free = true;
-            if (it->fixed) return;
-            auto next = std::next(it);
-            if (next != spans.end() && next->free) {
-                it->size += next->size;
-                spans.erase(next);
-            }
-            if (it != spans.begin() && std::prev(it)->free) {
-                std::prev(it)->size += it->size;
-                spans.erase(it);
-            }
+            if (it->fixed) it->free = true;
+            else spans.release(it);
         }
     };
     struct Lease {
@@ -119,10 +109,7 @@ public:
         if (!storage) throw std::logic_error("no session memory configured");
         return storage->source->domain;
     }
-    static uint64_t charge(uint64_t bytes) {
-        if (!bytes || bytes > UINT64_MAX - 255) throw std::length_error("invalid execution buffer size");
-        return (bytes + 255) & ~uint64_t(255);
-    }
+    static uint64_t charge(uint64_t bytes) { return Ranges::charge(bytes); }
     std::weak_ptr<const void> reservation() const { return storage; }
     bool owns(const Buffer& b) const { return b.lease->owner == storage; }
     BufferStats stats() const { return storage ? storage->stats : BufferStats{}; }
@@ -130,7 +117,6 @@ public:
 private:
     Buffer acquire(Iter span, uint64_t bytes) const {
         auto& s = *storage;
-        span->free = false;
         s.stats.live += span->size;
         try {
             auto lease = std::make_shared<Lease>(storage, span);
@@ -149,6 +135,7 @@ public:
         auto span = storage->slots.at(slot);
         if (!span->free) throw std::logic_error("scratch slot still live");
         if (!bytes || bytes > span->size) throw std::length_error("scratch slot too small");
+        span->free = false;
         return acquire(span, bytes);
     }
 
@@ -158,21 +145,9 @@ public:
         auto& s = *storage;
         if (!bytes || bytes > s.stats.capacity)
             throw std::length_error("invalid execution buffer size");
-        const uint64_t size = charge(bytes);
         for (int attempt = 0; attempt < 2; ++attempt) {
-            auto best = s.spans.end();
-            for (auto it = s.spans.begin(); it != s.spans.end(); ++it) {
-                if (!it->free || it->size < size) continue;
-                if (best == s.spans.end() || best->size > it->size) best = it;
-                if (it->size == size) break;
-            }
-            if (best != s.spans.end()) {
-                if (best->size > size) {
-                    s.spans.insert(std::next(best), {best->offset + size, best->size - size, true});
-                    best->size = size;
-                }
-                return acquire(best, bytes);
-            }
+            auto span = s.spans.take(bytes, Ranges::Fit::best);
+            if (span != s.spans.end()) return acquire(span, bytes);
             if (!attempt) {
                 ++s.stats.pressure;
                 evict();

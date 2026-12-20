@@ -4,7 +4,13 @@
 
 namespace sd15 {
 class Pipeline {
-    Arena arena;
+    static constexpr size_t ceiling=1536ULL<<20;
+    Arena arena{ceiling};
+    size_t workspace_bytes() const {
+        if (arena) return arena.bytes();
+        constexpr size_t granule=32ULL<<20;
+        return std::min(ceiling,((arena.bytes()+granule-1)/granule+1)*granule);
+    }
     Tokenizer tokenize;
     Schedule schedule;
     clip::Encoder encoder;
@@ -23,13 +29,14 @@ public:
         while(!vae.advance(state,state.block==0 ? scale(latent) : Tensor{})) {}
     }
     size_t bytes() const {
-        return encoder.bytes()+net.parameter_bytes()+vae.parameter_bytes()+arena.bytes();
+        return encoder.bytes()+net.parameter_bytes()+vae.parameter_bytes()+workspace_bytes();
     }
     template<class Allocate> void load(Allocate alloc) {
         encoder.load(alloc);
         net.load(alloc);
         vae.load(alloc);
-        arena.init(alloc(arena.bytes(),"workspace"));
+        auto capacity=workspace_bytes();
+        arena.bind(alloc(capacity,"workspace"),capacity);
     }
     Tensor condition(const string& text,const string& negative) {
         auto ids=tokenize(negative),positive=tokenize(text);

@@ -9,6 +9,12 @@ scratch, skip tensors and both decoder paths. The highest address touched
 determines the arena size, rounded up to 32 MiB with one extra granule
 within a 1536 MiB ceiling. See [CLI usage](../../docs/first-chat.md).
 
+The platform's FixedWorkspace borrows the backing grant. Its first-fit
+inspection and the graph executor's best-fit allocations share BufferRanges
+for 256-byte rounding, splitting and coalescing. The worker controls the
+budget and orders reuse on its CUDA stream. The [migration check](../../replays/evidence/sd15/workspace.json)
+covers both scheduling modes.
+
 Use the original Diffusers directory layout from
 `stable-diffusion-v1-5/stable-diffusion-v1-5` at
 `451f4fe16113bff5a5d2269ed5ad43b0592e9a14`. Keep the model index,
@@ -57,7 +63,7 @@ as above. The check requires NumPy and Pillow.
 
 ```sh
 nvcc -std=c++17 -arch=compute_80 -code=compute_80 -O3 -Iextensions/sd15-cuda \
-  "$tests/sd15_image.cu" -o /tmp/sd15-image
+  -Isrc/platform/native/include "$tests/sd15_image.cu" -o /tmp/sd15-image
 python3 "$tests/sd15_quality.py" "$model" /tmp/sd15-reference /tmp/sd15-native \
   --probe /tmp/sd15-image --muxrt "$HOME/.local/bin/muxrt"
 ```

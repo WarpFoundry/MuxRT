@@ -1,0 +1,27 @@
+{
+  "baseline": "5a24958f",
+  "device": "RTX 5060 Ti",
+  "host_sha256": "80bb1a331ccd4de6d99fc65b55bc8766e807451e091fd5000ebf76afb2941e4e",
+  "worker_sha256": {
+    "before": "3cead849331f23fe22d8ad430815bfe4d598aa477744e0bfa147c4afcd2ac556",
+    "current": "1a358c606010348276474acee9b6ad4673acf0b1dac143db18e5234ae26ee340"
+  },
+  "unchanged_target": {
+    "max_sessions": 1,
+    "resident_mib": {
+      "$device": 2964,
+      "cpu:0": 512
+    },
+    "session_mib": {},
+    "work_mib": {
+      "$device": 16
+    }
+  },
+  "normal_phases": 22,
+  "cooperative_phases": 435,
+  "matched_rgb_sha256": [
+    "192fb5d01ea04d59baad5b3c741c0acb829e501acbe6a94106b8fea41907798c",
+    "f480eeacfde2958932d14d5e845d1355d681c191e481dd949b7991e0e0dbf6ff",
+    "0abc7f848bd2267f0d7b5d1263902306e2aa1e5f4aa13ad6f88f48c73b22f06b"
+  ]
+}

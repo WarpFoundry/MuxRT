@@ -1,6 +1,7 @@
 // One MiB grant, two live half-MiB values, seven sequential operations.
 #include <muxrt/execution_plan.hpp>
 #include <muxrt/step_program.hpp>
+#include <muxrt/fixed_workspace.hpp>
 #include <cassert>
 #include <cstring>
 #ifdef __CUDACC__
@@ -201,7 +202,55 @@ static void fragmentation() {
     assert(take(MiB).size() == MiB);
 }
 
+static void workspace() {
+    alignas(256) unsigned char memory[2048]{};
+    FixedWorkspace<uint16_t> w(sizeof memory);
+    auto a = w.take(256), b = w.take(1), c = w.take(1), d = w.take(1);
+    assert(!a && !w && w.bytes() == 1280);
+    auto alias = b;
+    std::weak_ptr<uint16_t> weak = alias;
+    a.reset();
+    b.reset();
+    c.reset();
+    d.reset();
+    try { w.bind(memory, 1536); assert(false); } catch (const std::logic_error&) {}
+    alias.reset();
+    assert(weak.expired());
+    try { w.bind(memory, 1024); assert(false); } catch (const std::invalid_argument&) {}
+    try { w.bind(memory, 2304); assert(false); } catch (const std::invalid_argument&) {}
+    try { w.bind(memory + 2, 1536); assert(false); } catch (const std::invalid_argument&) {}
+    w.bind(memory, 1536);
+    assert(w && w.bytes() == 1536);
+    try { w.bind(memory, 1536); assert(false); } catch (const std::logic_error&) {}
+    try { w.take(0); assert(false); } catch (const std::length_error&) {}
+    try { w.take(UINT64_MAX); assert(false); } catch (const std::length_error&) {}
+    a = w.take(256);
+    b = w.take(1);
+    c = w.take(1);
+    d = w.take(1);
+    alias = b;
+    b.reset();
+    a.reset();
+    c.reset();
+    try { w.take(384); assert(false); } catch (const std::runtime_error&) {}
+    assert(static_cast<void*>(w.take(1).get()) == memory);
+    alias.reset();
+    d.reset();
+    assert(static_cast<void*>(w.take(768).get()) == memory);
+
+    using Ranges = muxrt::execution::detail::BufferRanges;
+    Ranges ranges(0, 1280);
+    auto large = ranges.take(512, Ranges::Fit::best);
+    ranges.take(256, Ranges::Fit::best);
+    auto small = ranges.take(256, Ranges::Fit::best);
+    ranges.take(256, Ranges::Fit::best);
+    ranges.release(large);
+    ranges.release(small);
+    assert(ranges.take(1, Ranges::Fit::best)->offset == 768);
+}
+
 int main() {
+    workspace();
     fragmentation();
     pinned_state();
     run(MiB / 4, true, true);

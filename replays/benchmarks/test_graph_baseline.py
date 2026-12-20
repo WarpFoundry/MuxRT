@@ -638,6 +638,25 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
 
+    def test_sdk_switches_with_identical_deployment(self):
+        root = "sdk-switches/"
+        summary = read(root+"both")
+        control = read(root+"control")
+        worker = summary["primary"]["workers_sha256"]["candidate"]
+        self.assertEqual(control["worker_sha256"], worker)
+        self.assertFalse(summary["repeated_improvement"]["prefill"])
+        for length, row in summary["switch_control"]["lengths"].items():
+            prefill = row["prefill"]
+            self.assertAlmostEqual(prefill["difference_ms"], prefill["dual_ms"]-prefill["single_ms"])
+            self.assertGreater(prefill["difference_ms"], .1)
+            self.assertLess(abs(prefill["single_ms"]), .005)
+            for key in ("primary", "peer"):
+                for direction in ("forward", "reverse"):
+                    graph = summary[key]
+                    timings = graph["switch_probe"][direction][length]["prefill"]
+                    self.assertEqual(graph[direction][length]["prefill"]["wins"], 12)
+                    self.assertGreater(timings["repeat_wins"], timings["pairs"]//2)
+
     def test_paired_depth_keeps_order_effects_separate(self):
         root = "paired-depth/"
         panel, trace = read(root+"both"), read(root+"tail")

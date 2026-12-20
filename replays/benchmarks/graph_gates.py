@@ -39,24 +39,37 @@ def session(stack, host, folder, tuning_cache=None):
     return exchange
 
 
-def paired_timings(sessions, prompt):
+def _generate(exchange, prompt):
+    first, prefill = exchange(dict(id="paired", task="forward", model="graph",
+        input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True)))
+    rest, decode = exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
+    ids = rest["ok"]["token_ids"]
+    if len(ids) != 17 or first["partial"]["token_ids"] != ids[:1]:
+        raise ValueError("invalid streamed generation")
+    return ids, dict(first_ms=prefill, next16_ms=decode)
+
+
+def paired_timings(sessions, prompt, *, repeat=False):
+    """Optionally record an immediate second request on each persistent SDK session."""
     modes, samples = tuple(sessions), []
     expected = None
+    previous = None
     for pair in range(-4, 24):
         for mode in modes if pair % 2 == 0 else modes[::-1]:
             exchange = sessions[mode]
-            first, prefill = exchange(dict(id="paired", task="forward", model="graph",
-                input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True)))
-            rest, decode = exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
-            ids = rest["ok"]["token_ids"]
-            if len(ids) != 17 or first["partial"]["token_ids"] != ids[:1]:
-                raise ValueError("invalid streamed generation")
+            ids, timing = _generate(exchange, prompt)
             if expected is None:
                 expected = ids
             if ids != expected:
                 raise ValueError("inconsistent paired generation")
+            if repeat:
+                repeated, second = _generate(exchange, prompt)
+                if repeated != expected:
+                    raise ValueError("inconsistent repeated generation")
+                timing.update(previous=previous, repeat=second)
+                previous = mode
             if pair >= 0:
-                samples.append(dict(pair=pair, mode=mode, first_ms=prefill, next16_ms=decode))
+                samples.append(dict(pair=pair, mode=mode, **timing))
 
     timings = {mode: {key: median(s[key] for s in samples if s["mode"] == mode)
                       for key in ("first_ms", "next16_ms")} for mode in modes}

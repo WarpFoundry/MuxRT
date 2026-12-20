@@ -9,6 +9,39 @@ from builders.graph.routes import package
 from .graph_route_trials import bind
 from .graph_routes import opening_batches, route_jobs
 from .graph_layouts import matched_decoders
+from .graph_gates import paired_timings
+
+
+class SessionTiming(unittest.TestCase):
+    def test_repeats_follow_the_same_sdk_session(self):
+        turns = []
+
+        def sdk(name):
+            def exchange(request):
+                if "input" in request:
+                    turns.append(name)
+                    return {"partial": {"token_ids": [1]}}, 2
+                return {"ok": {"token_ids": [1]*17}}, 10
+            return exchange
+
+        sessions = {n: sdk(n) for n in ("baseline", "candidate")}
+        expected, medians, original = paired_timings(sessions, [1])
+        order = turns.copy()
+        turns.clear()
+        ids, times, probe = paired_timings(sessions, [1], repeat=True)
+        self.assertEqual((ids, times), (expected, medians))
+        self.assertEqual(turns, [mode for mode in order for _ in range(2)])
+        self.assertEqual(len(probe), 48)
+        for i, sample in enumerate(probe):
+            self.assertEqual(sample["previous"], order[7+i])
+            self.assertEqual(sample["repeat"], dict(first_ms=2, next16_ms=10))
+            self.assertNotIn("repeat", original[i])
+
+    def test_reject_mismatched_warmup_repeat(self):
+        with patch("replays.benchmarks.graph_gates._generate",
+                   side_effect=[([1]*17, {}), ([2]*17, {})]):
+            with self.assertRaisesRegex(ValueError, "repeated generation"):
+                paired_timings(dict(baseline=None, candidate=None), [1], repeat=True)
 
 
 class DecoderPlans(unittest.TestCase):

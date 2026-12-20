@@ -1111,6 +1111,37 @@ for file in prefix-plan.json deploy.json package/{muxrt_model.json,weights.bin,w
 done
 ```
 
+### SDK 进程切换对照
+
+使用下节的同一对工作进程和固定的图包。保留原有 ABBA 面板，在第二轮将每个完整的
+17 ID 请求立即重复一次。两次均从头生成，检查预热和测量输出。OLD 和 NEW 指向 ONNX
+部署，PT_OLD 和 PT_NEW 指向 Torch 部署。同一图的两个目录只允许工作进程不同。
+CPU 取当前任务可用的逻辑核。OUT 使用绝对路径。
+
+```sh
+mkdir -p "$OUT"
+run_panel() {
+  taskset -c "$CPU" python -m replays.benchmarks.graph_layouts "$HOST" "$1" "$2" \
+    --compare-workers 96 128 512 --token-start 1024 --isolate-switches > "$OUT/$3.json"
+}
+run_panel "$OLD" "$NEW" base-forward
+run_panel "$NEW" "$OLD" base-reverse
+run_panel "$PT_OLD" "$PT_NEW" pt-forward
+run_panel "$PT_NEW" "$PT_OLD" pt-reverse
+taskset -c "$CPU" python -m replays.benchmarks.graph_switches "$HOST" "$NEW" \
+  96 128 512 --token-start 1024 > "$OUT/control.json"
+(cd "$AXONMILL" && python -S -m axonmill.compilers.compare_workers \
+  "$OUT/base-forward.json" "$OUT/base-reverse.json" \
+  --peer-graph "$OUT/pt-forward.json" "$OUT/pt-reverse.json" \
+  --switch-control "$OUT/control.json") > "$OUT/both.json"
+```
+
+graph_switches 对同一部署启动两个常驻 SDK 进程。single 条件下两个槽位都调用左侧进程，
+dual 条件下分别调用两个进程。按输入长度交替两种条件的执行顺序。两者都先算每个请求与
+紧接着的重复请求的耗时差，再按是否切换槽位分组，计算两组中位数之差。
+AxonMill 记录两种条件的差额，不修改原始样本或严格胜率判定。
+见[实测结果](../../docs/acceptance.md#sdk-进程切换对照)。
+
 ### 长提示的加载深度复验
 
 八输出权重的 paired_prompt 在至少 96 行时使用两个 warp。每个线程块处理 8 行、32 列。

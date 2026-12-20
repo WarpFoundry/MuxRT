@@ -61,7 +61,7 @@ def matched_decoders(host, folders, lengths, *, workers=False, token_start=0, to
 
 
 def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=False,
-            plans=False, token_start=0, compare_workers=False, token_period=None):
+            plans=False, token_start=0, compare_workers=False, token_period=None, isolate_switches=False):
     for name in ("MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "CUDA_INJECTION64_PATH"):
         os.environ.pop(name, None)
     control = folders["baseline"]
@@ -115,6 +115,14 @@ def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=
             for n in lengths:
                 ids, timings, samples = paired_timings(sessions, prompt_ids(n, token_start, token_period))
                 reports[n] = dict(ids=ids, medians=timings, samples=samples)
+            if isolate_switches:
+                # Preserve the original ABBA run for admission. Only the second
+                # pass adds same-session repeats to diagnose switch overhead.
+                for n in lengths:
+                    ids, _, samples = paired_timings(sessions, prompt_ids(n, token_start, token_period), repeat=True)
+                    if ids != reports[n]["ids"]:
+                        raise ValueError("switch probe changed generated IDs")
+                    reports[n]["switch_probe"] = samples
         if verify_scores:
             from .graph_scores import token_scores
             for n, report in reports.items():
@@ -169,7 +177,11 @@ if __name__ == "__main__":
     parser.add_argument("--verify-scores", action="store_true", help="compare all 17 top-eight score lists after timing")
     parser.add_argument("--token-start", type=int, default=0, help="first prompt ID for paired decoder comparison")
     parser.add_argument("--token-period", type=int, help="repeat a consecutive set of prompt IDs starting at --token-start")
+    parser.add_argument("--isolate-switches", action="store_true",
+                        help="follow paired decoder timing with same-session repeats")
     args = parser.parse_args()
+    if args.isolate_switches and not (args.compare_workers or args.compare_plans):
+        parser.error("--isolate-switches requires a decoder comparison")
     if args.token_period is not None and not (args.compare_plans or args.compare_workers):
         parser.error("--token-period requires a decoder comparison")
     if args.token_start and not (args.compare_plans or args.compare_workers):
@@ -183,5 +195,6 @@ if __name__ == "__main__":
     folders = dict(baseline=args.baseline, candidate=args.candidate)
     result = compare(args.host, folders, length, args.rms_rotary, lengths or LENGTHS, args.verify_scores,
                      plans=bool(args.compare_plans), token_start=args.token_start,
-                     compare_workers=bool(args.compare_workers), token_period=args.token_period)
+                     compare_workers=bool(args.compare_workers), token_period=args.token_period,
+                     isolate_switches=args.isolate_switches)
     print(json.dumps(result, indent=2, allow_nan=False))

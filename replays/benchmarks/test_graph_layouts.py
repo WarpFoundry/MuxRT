@@ -68,6 +68,30 @@ class DecoderPlans(unittest.TestCase):
         with self.assertRaises(ValueError):
             package(policy, self.host, *folders, dest, 8)
 
+    @patch("builders.graph.routes.hardware", return_value="gpu")
+    @patch("builders.graph.routes.inspect_shared")
+    def test_shared_route(self, inspect, _):
+        self.host.write_bytes(b"host")
+        folders = tuple(self.folders.values())
+        policy = dict(decoder_pair(folders, 8), schema="decoder-shared-lengths-v1", lengths=[4, 8],
+                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=4, max_session_mib=4)
+        dest = self.host.parent/"shared"
+        with self.assertRaises(ValueError):
+            package(policy, self.host, *folders, dest, 3)
+        inspect.side_effect = ValueError("unsupported worker")
+        with self.assertRaisesRegex(ValueError, "unsupported worker"):
+            package(policy, self.host, *folders, dest, 4)
+        self.assertFalse(dest.exists())
+        inspect.side_effect = None
+        path = package(policy, self.host, *folders, dest, 4)
+        self.assertEqual(len(json.loads(path.read_bytes())["models"]), 1)
+        target = json.loads((dest/"package/muxrt_model.json").read_bytes())["targets"]["cuda"]
+        self.assertEqual(target["session_mib"]["$device"], 4)
+        self.assertEqual(target["worker_options"]["graph"]["prefix"]["prefill_rows"], 4)
+        route = target["worker_options"]["length_route"]
+        self.assertEqual(route["prefix"]["prefill_rows"], 8)
+        self.assertEqual(route["lengths"], [4, 8])
+
     def test_reject_unmatched_plans_before_running_workers(self):
         for lengths in ([4], [4, 4], [4, 17]):
             with self.assertRaises(ValueError):

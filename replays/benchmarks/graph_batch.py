@@ -116,9 +116,13 @@ def diagnostic(cmd, env):
 
 
 @contextmanager
-def warm(cmd, env, validate=outputs):
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as proc:
+def warm(cmd, env, validate=outputs, *, on_start=None):
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          env=env, start_new_session=on_start is not None) as proc:
         try:
+            if on_start:
+                on_start(proc.pid)
+
             def exchange(wire, size, count):
                 start = time.perf_counter_ns()
                 proc.stdin.write(wire)

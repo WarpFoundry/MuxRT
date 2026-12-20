@@ -460,40 +460,17 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
     }};
 }
 
-static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
-                                  const std::filesystem::path& root, const Json& plan,
-                                  Json* inspected=nullptr) {
+// A second lowering borrows the first plan's device allocation. The
+// original graph and constant offsets are shared, only its prefix changes.
+using PanelLayouts = std::map<string,std::pair<bool,bool>>;
+static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
+                                   const Json& plan, Json* inspected, B* weights,
+                                   uint64_t bytes, PanelLayouts* layouts_in_use, bool reuse) {
     const auto& graph = plan.at("options").at("graph");
     const auto& nodes = graph.at("nodes");
     const auto& constants = graph.at("constants");
     require(graph.at("version")==1 && graph.at("dtype")=="bf16" && nodes.is_array() &&
             !nodes.empty() && constants.is_object(), "unsupported graph");
-    const auto path = root/"weights.bin";
-    const auto bytes = std::filesystem::file_size(path);
-    require(bytes%2==0 && (inspected || bytes<=pool->grant_bytes()), "invalid graph weight extent");
-    // The offline inspector reads only mask values and metadata. Map the
-    // file read-only so constant offsets and alignment match the device.
-    auto unmap=[bytes](void* address){munmap(address,bytes);};
-    std::unique_ptr<void,decltype(unmap)> mapping(nullptr,unmap);
-    B* weights=nullptr;
-    if (bytes && inspected) {
-        int fd=open(path.c_str(),O_RDONLY);
-        require(fd>=0,"cannot open graph weights");
-        auto address=mmap(nullptr,bytes,PROT_READ,MAP_PRIVATE,fd,0);
-        close(fd);
-        require(address!=MAP_FAILED,"cannot map graph weights");
-        mapping.reset(address);
-        weights=static_cast<B*>(address);
-    } else if (bytes) {
-        weights=static_cast<B*>(pool->take(bytes,"graph weights"));
-        std::ifstream file(path,std::ios::binary);
-        std::vector<char> chunk(std::min<uint64_t>(bytes,1<<20));
-        for (size_t i=0; i<bytes; i+=chunk.size()) {
-            size_t n = std::min<size_t>(chunk.size(),bytes-i);
-            require(bool(file.read(chunk.data(),n)), "short weight file");
-            check(cudaMemcpy(weights+i/2,chunk.data(),n,cudaMemcpyHostToDevice));
-        }
-    }
     std::map<string,Operand> values;
     size_t offset = 0;
     for (size_t i=0; i<constants.size(); ++i) {
@@ -556,6 +533,13 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         else if (uintptr_t(op.weight)%16) reason="address_alignment";
         op.packed=!reason;
         op.eight=op.packed && batch==1 && limit && !standard.count(id) && grid.eight_outputs(k,n);
+        if (layouts_in_use) {
+            auto layout=std::make_pair(op.packed,op.eight);
+            if (reuse) {
+                require(layouts_in_use->at(id)==layout,"incompatible shared projection layout");
+                if (!inspected) continue; // Already packed in place by the control.
+            } else layouts_in_use->emplace(id,layout);
+        }
         size_t panel_bytes=16*k*sizeof(B);
         if (op.packed && panel_bytes>48*1024) {
             auto stripe=std::min<size_t>(n/16,stripe_limit/panel_bytes)*panel_bytes;
@@ -770,7 +754,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::I32,c.domain,{block(c.request,c.position)});
         },
             {{"cuda.argmax",[](auto&,auto&){return true;},
-              [measure,narrow,stepped_rows=prefix.phase=="append"](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
+              [measure,narrow,stepped_rows=prefix.phase=="append",routed=bool(layouts_in_use),reuse](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
+                  if (measure && routed)
+                      f.record_work({{"graph_profile",reuse ? "candidate" : "control"}});
                   const auto& scores=f.input(0);
                   auto shape=scores.spec().shape();
                   auto* row=static_cast<const B*>(scores.data())+(stepped_rows ? 0 : f.position*shape[1]);
@@ -822,6 +808,12 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     if (graph.contains("prefix") && graph.at("prefix").contains("scratch_slots"))
         assignments=&graph.at("prefix").at("scratch_slots");
     auto slots=bind_scratch(lowered,scratch,registry,assignments,&workspace);
+    if (layouts_in_use) {
+        require(prefix.greedy && limit && batch==1 && plan.at("max_sessions")==1,
+                "shared graphs require single-session incremental generation");
+        require(plan.at("execution_plan")==expected && plan.at("state_spec")==spec,
+                "shared graph inspection mismatch");
+    }
     if (inspected) {
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
@@ -858,6 +850,84 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     if (grouped) return std::make_unique<BatchedTensorModel>(plan,registry,finish,
         TensorModel::AllowReuse{},memory,std::move(resume));
     return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory,std::move(resume));
+}
+
+class RoutedDecoder final : public Model {
+    std::unique_ptr<Model> control, candidate;
+    std::vector<size_t> lengths;
+public:
+    RoutedDecoder(std::unique_ptr<Model> base, std::unique_ptr<Model> alternate,
+                  std::vector<size_t> selected)
+        :control(std::move(base)),candidate(std::move(alternate)),lengths(std::move(selected)) {}
+    Json load_report() const override {
+        auto report=control->load_report();
+        report["length_route"]={{"lengths",lengths},{"candidate",candidate->load_report()}};
+        return report;
+    }
+    std::unique_ptr<Session> open(string task,Json input) override {
+        const auto& ids=input.at("token_ids");
+        require(ids.is_array(),"expected token array");
+        bool selected=std::binary_search(lengths.begin(),lengths.end(),ids.size());
+        return (selected ? candidate : control)->open(std::move(task),std::move(input));
+    }
+};
+
+static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
+                                  const std::filesystem::path& root, const Json& plan,
+                                  Json* inspected=nullptr) {
+    const auto path = root/"weights.bin";
+    const auto bytes = std::filesystem::file_size(path);
+    require(bytes%2==0 && (inspected || bytes<=pool->grant_bytes()), "invalid graph weight extent");
+    // The offline inspector reads only mask values and metadata. Map the
+    // file read-only so constant offsets and alignment match the device.
+    auto unmap=[bytes](void* address){munmap(address,bytes);};
+    std::unique_ptr<void,decltype(unmap)> mapping(nullptr,unmap);
+    B* weights=nullptr;
+    if (bytes && inspected) {
+        int fd=open(path.c_str(),O_RDONLY);
+        require(fd>=0,"cannot open graph weights");
+        auto address=mmap(nullptr,bytes,PROT_READ,MAP_PRIVATE,fd,0);
+        close(fd);
+        require(address!=MAP_FAILED,"cannot map graph weights");
+        mapping.reset(address);
+        weights=static_cast<B*>(address);
+    } else if (bytes) {
+        weights=static_cast<B*>(pool->take(bytes,"graph weights"));
+        std::ifstream file(path,std::ios::binary);
+        std::vector<char> chunk(std::min<uint64_t>(bytes,1<<20));
+        for (size_t i=0; i<bytes; i+=chunk.size()) {
+            size_t n = std::min<size_t>(chunk.size(),bytes-i);
+            require(bool(file.read(chunk.data(),n)), "short weight file");
+            check(cudaMemcpy(weights+i/2,chunk.data(),n,cudaMemcpyHostToDevice));
+        }
+    }
+    const auto& options=plan.at("options");
+    if (!options.contains("length_route"))
+        return lower(pool,plan,inspected,weights,bytes,nullptr,false);
+    const auto& route=options.at("length_route");
+    require(route.is_object() && route.size()==3,"invalid shared graph route");
+    const auto& selected=route.at("lengths");
+    const auto& capacity=options.at("graph").at("nodes").at(0).at("shape").at(0);
+    require(selected.is_array() && !selected.empty(),"missing shared graph lengths");
+    std::vector<size_t> lengths;
+    for (const auto& n:selected) {
+        require(n.is_number_unsigned() && n>0 && n<=capacity &&
+                (lengths.empty() || n>lengths.back()),"invalid shared graph length");
+        lengths.push_back(n.get<size_t>());
+    }
+    auto alternate=plan;
+    alternate["options"].erase("length_route");
+    alternate["options"]["graph"]["prefix"]=route.at("prefix");
+    alternate["execution_plan"]=route.at("execution_plan");
+    PanelLayouts layouts;
+    auto base=lower(pool,plan,inspected,weights,bytes,&layouts,false);
+    Json check;
+    auto candidate=lower(pool,alternate,inspected ? &check : nullptr,weights,bytes,&layouts,true);
+    if (inspected) {
+        (*inspected)["length_route"]={{"lengths",lengths},{"workspace_bytes",check.at("workspace_bytes")}};
+        return nullptr;
+    }
+    return std::make_unique<RoutedDecoder>(std::move(base),std::move(candidate),std::move(lengths));
 }
 } // namespace graph
 

@@ -959,6 +959,22 @@ python3 -S -m replays.benchmarks.graph_routes "$HOST" "$OUT/plain/deploy.json" \
 
 只使用可信报告。打包器核验本机硬件、宿主、逻辑图、两份物理图、工作进程、权重和会话额度。生成的目录只有一个 worker 文件和一份权重，部署清单用两个命名目标和互补的 [input_max_items 条件](../../docs/model-packages.md) 准入。每个目标可独立装载一个工作进程。5 MiB 只包含两个会话的预留，还需为两个实例考虑常驻和工作显存。路由只依据初始数组长度，不随生成步数切换计划。仅在确认内存和请求分布合适时启用。
 
+#### 单进程共享解码器权重
+
+用同一版本的工作进程重建 plain、compact 并完成上面两轮测量和双实例打包。AxonMill 输出长度集合和预算。MuxRT 打包时检查两份执行计划、状态及投影权重布局，旧工作进程缺少共享路由回执时拒绝打包。graph-cuda 只上传、重排一次权重，在打开会话时选择图，续写沿用该图。仅支持单会话增量贪心生成，会话预算取两图的较大值。
+
+```bash
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+  "$OUT/panel0.json" "$OUT/panel257.json" --route-lengths --shared-worker \
+  --max-session-mib 4 > "$OUT/shared.json"
+python3 -S -m builders.graph.routes "$OUT/shared.json" "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/shared" --max-session-mib 4
+python3 -S -m replays.benchmarks.graph_routes "$HOST" "$OUT/plain/deploy.json" \
+  "$OUT/shared/deploy.json" "$OUT/shared.json" {1..16} --compare-separate "$OUT/routed/deploy.json"
+```
+
+可省略 `--compare-separate` 只验证结果及每一步选图。开启对比需要 Linux 单卡和 NVML，按基础、双实例、共享及相反顺序分别启动进程，每次预热两批、测量六批。计时从写入一批请求到读完响应，计时结束后查询进程组常驻显存。双实例允许两路并发，共享实例只有一路。以实际流量回放决定是否采用。
+
 ## 动态解码临时槽
 
 在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向带有同级 examples/stream_input 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。

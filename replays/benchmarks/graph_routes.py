@@ -4,21 +4,53 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from statistics import median
 
 from builders.graph.batch import hardware, sha
-from .graph_batch import jobs, outputs
+from .graph_batch import jobs, outputs, warm
 
 
-def verify(host, control, routed, policy, lengths):
+def measure(host, deployments, wire, size, expected, env):
+    from .native_stock.paired import Monitor
+
+    monitor = Monitor()
+    results = {name: dict(ms=[], resident_mib=[]) for name in deployments}
+    for name in [*deployments, *reversed(deployments)]:
+        pid = []
+        samples = results[name]
+        with warm([host, "run", deployments[name]], env, on_start=pid.append) as exchange:
+            for i in range(-2, 6):
+                digest, elapsed = exchange(wire, size, 17)
+                if digest != expected:
+                    raise ValueError("warm output mismatch")
+                if i >= 0:
+                    memory = monitor.sample(pid[0])
+                    if not 0 < memory < 2**60:
+                        raise ValueError("no valid process group memory sample")
+                    samples["ms"].append(elapsed)
+                    samples["resident_mib"].append(memory / 2**20)
+    for row in results.values():
+        row["median_ms"] = median(row["ms"])
+        row["median_resident_mib"] = median(row["resident_mib"])
+    return results
+
+
+def verify(host, control, routed, policy, lengths, compare_separate=None):
     if sha(host) != policy["host_sha256"] or hardware() != policy["hardware"]:
         raise ValueError("route replay host or hardware mismatch")
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin")
     env.pop("PYTHONPATH", None)
     catalog = json.loads(subprocess.check_output([host, "resolve", routed], env=env, timeout=60))
-    profiles = {plan["id"]: plan["profile"] for plan in catalog["plans"]}
-    if len(profiles) != 2 or set(profiles.values()) != {"control", "candidate"}:
-        raise ValueError("expected two profiles")
     selected = set(policy["lengths"])
+    shared = policy["schema"] == "decoder-shared-lengths-v1"
+    if shared:
+        plan, = catalog["plans"]
+        if plan["options"]["length_route"]["lengths"] != policy["lengths"] or plan["max_sessions"] != 1:
+            raise ValueError("unexpected shared plan")
+    else:
+        profiles = {plan["id"]: plan["profile"] for plan in catalog["plans"]}
+        if len(profiles) != 2 or set(profiles.values()) != {"control", "candidate"}:
+            raise ValueError("expected two profiles")
     if not selected.issubset(lengths) or not set(lengths)-selected:
         raise ValueError("exercise every selected length and at least one fallback")
     wire = jobs(lengths, 17)
@@ -30,11 +62,32 @@ def verify(host, control, routed, policy, lengths):
         if expected is not None and current != expected:
             raise ValueError("routed output differs from control")
         expected = current
-    actual = [profiles[row["plan"]] for row in sorted(rows, key=lambda r: int(r["id"]))]
+    if shared:
+        raw = subprocess.check_output([host, "run", routed], input=jobs(lengths, 17, True),
+                                      env=dict(env, MUXRT_MEASURE_WORKER_STEPS="bindings"), timeout=120)
+        traced = list(map(json.loads, raw.splitlines()))
+        if outputs(traced, len(lengths), 17) != expected:
+            raise ValueError("tracing changed output")
+        actual = []
+        for row in sorted(traced, key=lambda r: int(r["id"])):
+            steps = [[op["graph_profile"] for op in step["resources"]["operators"]
+                      if "graph_profile" in op] for step in row["trace"]]
+            if len(steps) != 17 or len(steps[0]) != 1 or steps != [steps[0]] * 17:
+                raise ValueError("missing or inconsistent graph selection")
+            actual.append(steps[0][0])
+    else:
+        actual = [profiles[row["plan"]] for row in sorted(rows, key=lambda r: int(r["id"]))]
     if actual != ["candidate" if n in selected else "control" for n in lengths]:
         raise ValueError("unexpected native profile")
-    return dict(lengths=lengths, profiles=actual, generated=17, output_sha256=expected,
-                host_sha256=policy["host_sha256"], hardware=policy["hardware"])
+    result = dict(lengths=lengths, profiles=actual, generated=17, output_sha256=expected,
+                  host_sha256=policy["host_sha256"], hardware=policy["hardware"])
+    if compare_separate:
+        if not shared:
+            raise ValueError("comparison requires shared routing")
+        verify(host, control, compare_separate, dict(policy, schema="decoder-lengths-v1"), lengths)
+        result["warm_bursts"] = measure(host, dict(control=control, separate=compare_separate,
+                                                   shared=routed), wire, len(lengths), expected, env)
+    return result
 
 
 if __name__ == "__main__":
@@ -42,6 +95,7 @@ if __name__ == "__main__":
     for name in ("host", "control", "routed", "policy"):
         parser.add_argument(name, type=Path)
     parser.add_argument("lengths", nargs="+", type=int)
+    parser.add_argument("--compare-separate", type=Path)
     args = parser.parse_args()
     print(json.dumps(verify(args.host, args.control, args.routed,
-                            json.loads(args.policy.read_bytes()), args.lengths), indent=2))
+                            json.loads(args.policy.read_bytes()), args.lengths, args.compare_separate), indent=2))

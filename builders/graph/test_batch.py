@@ -1,0 +1,66 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from .batch import inspect, select, sha
+
+
+@patch("builders.graph.batch.hardware", return_value="gpu")
+class BatchPolicy(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.host = self.root/"host"
+        self.host.write_bytes(b"host")
+        self.folders = []
+        for width in (1, 4):
+            folder = self.root/str(width)
+            package = folder/"package"
+            package.mkdir(parents=True)
+            (folder/"deploy.json").write_text(json.dumps(dict(
+                models=[dict(path="package", device="gpu", prewarm=False)])))
+            for file in ("weights.bin", "worker"):
+                (package/file).write_bytes(file.encode())
+            target = dict(native_worker="worker", max_sessions=width, session_mib={"$device": 4})
+            if width > 1:
+                target.update(step_batch={"forward": width}, open_batch=["forward"])
+            (package/"muxrt_model.json").write_text(json.dumps(dict(
+                files=["weights.bin", "worker"], targets=dict(cuda=target))))
+            self.folders.append(folder)
+        _, data = inspect(self.folders[0])
+        data.pop("session_mib")
+        self.policy = dict(schema="graph-batch-v1", host_sha256=sha(self.host),
+                           hardware="gpu", batch_size=4, total_session_mib=16,
+                           max_session_mib=16, **data)
+
+    def test_serial_and_grouped(self, _):
+        for folder, width in zip(self.folders, (1, 4)):
+            policy = dict(self.policy, batch_size=width, total_session_mib=4*width)
+            self.assertEqual(select(policy, self.host, self.folders, 16), folder/"deploy.json")
+
+    def test_reject_stale_or_ambiguous(self, _):
+        for key in ("hardware", "host_sha256", "graph_sha256", "worker_sha256",
+                    "weights_sha256", "schema", "total_session_mib", "batch_size", "max_session_mib"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                select(dict(self.policy, **{key: True}), self.host, self.folders, 16)
+        for folders, budget in [(self.folders, 15), (self.folders[:1], 16), (self.folders*2, 16)]:
+            with self.assertRaises(ValueError):
+                select(self.policy, self.host, folders, budget)
+
+    def test_changed_package(self, _):
+        package = self.folders[1]/"package"
+        for file in ("worker", "weights.bin"):
+            path = package/file
+            path.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                select(self.policy, self.host, self.folders, 16)
+            path.write_bytes(file.encode())
+        manifest = package/"muxrt_model.json"
+        data = json.loads(manifest.read_bytes())
+        data["targets"]["cuda"]["step_batch"]["forward"] = 2
+        manifest.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            select(self.policy, self.host, self.folders, 16)

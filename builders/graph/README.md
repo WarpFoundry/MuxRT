@@ -353,8 +353,19 @@ for ext in pt2 onnx; do
     done
     python -m replays.benchmarks.graph_batch target/release/muxrt \
         "$runs/$ext-1" "$runs/$ext-2" "$runs/$ext-4" "$runs/$ext-8" > "$runs/$ext-report.json"
-    python -I "$AXONMILL/axonmill/compilers/select_batch.py" "$runs/$ext-report.json" --max-session-mib 16
+    python -I "$AXONMILL/axonmill/compilers/select_batch.py" "$runs/$ext-report.json" \
+        --max-session-mib 16 > "$runs/$ext-policy.json"
+    deploy=$(python -m builders.graph.batch "$runs/$ext-policy.json" target/release/muxrt \
+        "$runs/$ext-1" "$runs/$ext-2" "$runs/$ext-4" "$runs/$ext-8" --max-session-mib 16) || exit 1
+    echo '{"id":"demo","model":"graph","task":"forward","input":{"token_ids":[20,21,22],"max_new_tokens":4}}' | \
+        target/release/muxrt run "$deploy"
 done
 ```
 
 默认宽度 1。宽度 2 至 8 需要带 prefill_rows 的增量贪心计划和可合批的线性层。每个请求仍独立生成一条序列。打包器写入 max_sessions、open_batch、step_batch。实例执行器按相同阶段和节点收集就绪请求，图扩展向 CUDA 传递每行的输入和输出地址。单个投影输入超过 8 行时可单独执行。KV 页、输出、错误和释放归各自会话。AxonMill 根据[回放结果](../../docs/acceptance.md#跨请求投影合批)离线推荐批宽。预算只计算每会话预留之和，部署还需扣除驻留与工作显存。
+
+### 离线批宽建议契约
+
+`graph-batch-v1` 仅供部署前选包。任意生产者都可写出相同字段。离线工具核对 schema、batch_size、筛选上限 max_session_mib 及实际预留 total_session_mib，同时执行本地预算上限。候选包中应恰有一个匹配批宽。hardware 沿用单卡 nvidia-smi 的型号、驱动和计算能力三列。host_sha256、worker_sha256 和 weights_sha256 分别绑定原生宿主、工作进程和权重文件。graph_sha256 绑定去除 max_sessions、step_batch 和 open_batch 后的整个包描述，计算方式见 [batch.py](batch.py)。显式检查这三个字段与目标批宽一致。性能评分只用于离线分析。
+
+用可信来源的建议和包，摘要用于检测错配，不证明来源。校验仅覆盖选包当时的文件和设备，部署时保持制品不变，迁移后重新验证。共享服务与 SDK 仍只需要原生部署文件。原有手动批宽选项保留用于生成测量候选。运行 `python -m unittest builders.graph.test_batch` 可无 GPU 检查拒绝路径。

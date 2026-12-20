@@ -1,37 +1,13 @@
 """Replay matched BF16 graph packages on warm hosts with mixed prompt lengths."""
 import argparse
 from contextlib import ExitStack, contextmanager
-import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import time
 
-
-def digest(data):
-    return hashlib.sha256(json.dumps(data, sort_keys=True, allow_nan=False).encode()).hexdigest()
-
-
-def sha(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def inspect(folder):
-    package = folder/"package"
-    desc = json.loads((package/"muxrt_model.json").read_bytes())
-    target = desc["targets"]["cuda"]
-    width = target.pop("max_sessions")
-    if width > 1:
-        if target.pop("open_batch") != ["forward"] or target.pop("step_batch") != {"forward": width}:
-            raise ValueError("inconsistent batch policy")
-    if json.loads((folder/"deploy.json").read_bytes()) != dict(
-            models=[dict(device="gpu", path="package", prewarm=False)]):
-        raise ValueError("expected local graph deployment")
-    return width, dict(graph_sha256=digest(desc), worker_sha256=sha(package/"worker"),
-                       weights_sha256=sha(package/"weights.bin"),
-                       session_mib=target["session_mib"]["$device"])
+from builders.graph.batch import digest, hardware, inspect, sha
 
 
 def jobs(lengths, count, trace=False):
@@ -113,8 +89,7 @@ def main():
     if (len(widths) < 2 or widths[0] != 1 or len(set(widths)) != len(widths)
             or any(m != metadata[0] for m in metadata)):
         parser.error("provide matching packages starting at width 1")
-    hardware, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version,compute_cap",
-                                         "--format=csv,noheader"], text=True).splitlines()
+    device = hardware()
     commands = [[args.host, "run", f/"deploy.json"] for f in args.folders]
     checks = [diagnostic(cmd, env) for cmd in commands]
     if (len(set(h for h, _ in checks)) != 1 or any(min(d.values()) < 2 for _, d in checks[1:])):
@@ -139,7 +114,7 @@ def main():
                     orders.append(order)
             trials.append(dict(prompt_lengths=lengths, generated=count, output_sha256=hashes.pop(),
                                orders=orders, burst_ms=samples))
-    print(json.dumps(dict(**metadata[0], host_sha256=sha(args.host), hardware=hardware,
+    print(json.dumps(dict(**metadata[0], host_sha256=sha(args.host), hardware=device,
                           widths=widths, diagnostic_sha256=checks[0][0],
                           shared_requests=[d for _, d in checks], trials=trials), indent=2))
 

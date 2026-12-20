@@ -194,7 +194,7 @@ def gate_check(root, host, worker):
 
 def rms_boundaries(root, host, worker):
     # Both groups of 32 lanes, vector tails, second iteration and an all-zero row.
-    for n in (1, 127, 128, 129, 255, 256, 257, 513):
+    for n in (1, 4, 127, 128, 129, 255, 256, 257, 513, 1020, 1024, 1028):
         graph = Graph()
         x = torch.zeros(3, n, dtype=torch.bfloat16)
         x[1, -1] = 32
@@ -209,6 +209,28 @@ def rms_boundaries(root, host, worker):
         _, peak = replay(host, folder, [x], [gold.float()], True)
         assert peak == 0, (n, peak)
     print("RMS vector and warp boundaries passed")
+
+
+def aligned_kernels(root, host, worker):
+    for width in (48, 64, 128, 192, 256):
+        graph = Graph()
+        x = torch.randn(3, width).bfloat16()
+        data = graph.input("x", list(x.shape))
+        w = torch.eye(width, dtype=torch.bfloat16)
+        weight = graph.weight("w", list(w.shape), w.view(torch.uint16).numpy().tobytes())
+        q = graph.emit("project", "linear", [data, weight])
+        # Zero keys make each attention row uniform. With three rows this
+        # also checks BF16 probability rounding and partial sequence tiles.
+        zero = torch.zeros_like(w)
+        z = graph.weight("zero", list(w.shape), zero.view(torch.uint16).numpy().tobytes())
+        k = graph.emit("keys", "linear", [data, z])
+        graph.emit("context", "causal_gqa", [data, k, q], width=width)
+        folder = root/f"aligned-{width}"
+        graph.package(folder, worker)
+        prob = torch.ones(3, 3).tril()/torch.arange(1, 4).view(-1, 1)
+        gold = prob.bfloat16() @ x
+        replay(host, folder, [x], [gold.float()], True)
+    print("Aligned projections and multi-warp attention passed")
 
 
 def grouped_attention(root, host, worker):
@@ -279,6 +301,7 @@ def main():
         grouped_attention(root, args.host, args.worker)
         rms_boundaries(root, args.host, args.worker)
         gate_check(root, args.host, args.worker)
+        aligned_kernels(root, args.host, args.worker)
 
 
 if __name__ == "__main__":

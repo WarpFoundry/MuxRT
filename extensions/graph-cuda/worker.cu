@@ -172,18 +172,24 @@ struct Instruction {
         const auto* a = args[0].get(frame,first);
         if (op==Op::linear) {
             auto k=args[0].shape[1];
-            if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0)
-                tiled_projection<<<dim3(n/16,(rows+7)/8),32>>>(a,args[1].weight,out,k,n,rows);
-            else projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(a,args[1].weight,out,k,n);
+            if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0) {
+                dim3 grid(n/16,(rows+7)/8);
+                if (k%128==0) tiled_projection<8><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
+                else if (k%64==0) tiled_projection<4><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
+                else tiled_projection<1><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
+            } else projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(a,args[1].weight,out,k,n);
         } else if (op==Op::norm) {
-            rms<<<rows,32>>>(a,args[1].weight,out,n,eps);
+            bool packed=n%4==0 && ((uintptr_t(a)|uintptr_t(args[1].weight)|uintptr_t(out))&7)==0;
+            if (packed && n<=1024) short_rms<4><<<rows,32>>>(a,args[1].weight,out,n,eps);
+            else rms<<<rows,32>>>(a,args[1].weight,out,n,eps);
         } else if (op==Op::rotary) {
             auto d=args[1].shape[1];
             rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,n,rows*n);
         } else if (op==Op::gqa) {
             auto k=sequence(frame.input(args[1].input),append,end);
             auto v=sequence(frame.input(args[2].input),append,end);
-            causal_attention<<<dim3(n/width,rows),32,end*sizeof(float)>>>(a,k,v,out,n,args[1].shape[1],width,first);
+            int warps=width%16==0 && rows<=4 ? std::min(width/16,8) : 1;
+            causal_attention<<<dim3(n/width,rows),32*warps,end*sizeof(float)>>>(a,k,v,out,n,args[1].shape[1],width,first);
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,n);
         } else {

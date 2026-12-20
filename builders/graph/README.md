@@ -32,8 +32,8 @@ target/release/muxrt run "$tmp/onnx/deploy.json" < requests.jsonl
 
 ## 当前支持范围
 
-- 单个二维 BF16 输入或一维整数 token 输入，二维 BF16 图输出，导出容量每维 1 至 16384，实际规模受内存及传输限制。不指定计划时 每请求一次完整前向。
-- 原生实现覆盖矩阵乘、二维转置、同形加法和逐元素乘法、ReLU、最后一维 Softmax。因果掩码由原图显式相加。矩阵乘使用 FP32 累加，节点输出舍入到 BF16。
+- 单个二维 BF16 输入或一维整数 token 输入，二维 BF16 图输出，每维 1 至 262144，矩阵元素总数最多 2³⁰。线性投影最多 65535 行，分组查询注意力最多 8192 个位置，实际规模还受内存及传输限制。不指定计划时每请求一次完整前向。
+- 原生实现覆盖矩阵乘、二维转置、同形加法和逐元素乘法、ReLU、最后一维 Softmax。普通矩阵注意力的因果掩码由原图显式相加。下文的 CausalGQA 内置因果约束。矩阵乘使用 FP32 累加，节点输出舍入到 BF16。
 - ONNX 支持默认域 opset 13 至 23 中上述子集，验证样例使用 opset 17。Torch 前端接受对应 ATen 调用，详见 [frontends.py](frontends.py)。不支持的操作或布局拒绝构建。当前没有自动替换任意自定义内核的能力。
 - 图执行使用参考 CUDA 算子和保守的静态显存额度。接受下述有界前缀计划。尚未覆盖通用动态形状、连续合批或大模型性能验收。上面的 CLI 是独立构建工具，未接入发布包的 `muxrt import`。
 
@@ -66,7 +66,7 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 
 输入第一维为容量 T，第二维为特征宽度 D。一次提供 L × D 个元素，1 ≤ L ≤ T。一个请求内逐步执行前缀 1 到 L，最后返回完整的 L 行。自回归输入见下节。整数生成入口可按下文的输入边界追加。
 
-[CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)独立核验轴、算子、实际权重和状态。增量注意力要求加性掩码上三角严格为 BF16 负无穷，其余位置有限。假设普通投影和点积不会溢出。无掩码或有限掩码需提供重算计划。伪造的复用声明会被拒绝。
+[CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)独立核验轴、算子、实际权重和状态。显式 Softmax 路径的增量注意力要求加性掩码上三角严格为 BF16 负无穷，其余位置有限。假设普通投影和点积不会溢出。无掩码或有限掩码需提供重算计划。伪造的复用声明会被拒绝。
 
 [原生执行器](../../src/platform/native/include/muxrt/tensor_pages.hpp)按会话额度管理每页 16 行的历史。转置键按连续向量存储，每步只写新行，整轮成功才提交。恢复策略为重放。会话仍按容量预留空间。开启 `MUXRT_MEASURE_WORKER_STEPS=1` 并请求 `trace` 后，`resources.operators` 记录计算范围、当前输出逻辑字节数和右操作数访问的页数 `rhs_pages`。这些数值不代表实际显存峰值。
 
@@ -128,3 +128,26 @@ python -m replays.benchmarks.graph_prefill target/release/muxrt "$tmp/worker" "$
 ```
 
 每个未结束的请求必须至少留一个可用位置。上例要求图容量至少 35，词表覆盖所有输入 ID。收到可重试的拒绝时，使用服务返回的 `next_sequence` 修正该块。若不再继续，可用 `{"cancel":"live"}` 释放会话。此接口不提供跨进程持久化。
+
+## 真实 BF16 检查点回放
+
+AxonMill 提供独立导出适配器。它保留原始解码层和 MLP 的前向，使用显式的无状态算子边界。MuxRT 运行时只认识计算图、算子和状态，不读取模型类型。本次验证使用本地 SmolLM2-135M-Instruct。需要另备 Python 构建环境、Transformers、Safetensors 和本地检查点。以下命令在 MuxRT 根目录执行，工作进程和 SDK 按上文构建。
+
+```sh
+exports=$(mktemp -d)
+python "$AXONMILL/axonmill/compilers/export_decoder.py" "$CHECKPOINT" "$exports" --capacity 32
+python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker" \
+    "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports"
+```
+
+输出的 `decoder.pt2` 和 `decoder.onnx` 可按上文分别构建基础包、生成计划和增量包。复现命令对普通文本使用检查点分词器，部署接受 token ID。检查脚本对原生路径之间的差异报错，对外部参考输出独立报告 `exact_reference_match` 和每个不符的位置。命令正常退出并不表明参考精度已通过。
+
+| 原生算子 | Torch 图 | ONNX 图 | 语义 |
+|---|---|---|---|
+| linear | aten.linear | Gemm | 无偏置，权重布局为输出 × 输入，ONNX 使用 transB=1 |
+| rms | muxrt.rms | muxrt.graph.RMS | FP32 归一化，正 epsilon，BF16 特征缩放 |
+| silu | aten.silu | muxrt.graph.SiLU | 逐元素 SiLU |
+| rotary | muxrt.rotary | muxrt.graph.Rotary | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
+| causal_gqa | muxrt.causal_gqa | muxrt.graph.CausalGQA | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
+
+以上 ONNX 导出采用默认域 opset 17 及自定义域 `muxrt.graph` 第 1 版。其他运行时需要提供相应扩展。MuxRT 的 ONNX 导入无需安装 Torch。张量核路径要求支持 BF16 MMA 的 NVIDIA 架构，矩阵维度不对齐时使用标量累加路径。当前只覆盖单序列、固定容量、普通因果掩码和共享 KV 头，不支持任意 ONNX 模型。

@@ -39,8 +39,11 @@ def check_package(source, folder, audit):
             graph["prefix"]["fallback"] is not None or target["max_sessions"] != 1 or
             any(s["dtype"] != "bf16" for s in target["state_spec"]["groups"][:-1])):
         raise ValueError("unexpected graph execution policy")
+    rows = graph["prefix"].pop("prefill_rows")
+    policy = hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest()
     return dict(**audit, worker_sha256=digest(folder/"package/worker"),
-                prefill_rows=graph["prefix"]["prefill_rows"])
+                prefill_rows=rows, graph_without_prefill_rows_sha256=policy,
+                session_mib=target["session_mib"]["$device"])
 
 
 def check_vllm(settings):

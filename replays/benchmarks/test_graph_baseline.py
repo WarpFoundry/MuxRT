@@ -24,6 +24,29 @@ class BaselineTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_vllm(altered)
 
+    def test_scratch_preserves_outputs(self):
+        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
+        def read(name):
+            return json.loads((evidence/(name+".json")).read_text())
+        before, after = read("block-reference"), read("slots-reference")
+        for report in (before, after):
+            report.pop("worker_sha256")
+        self.assertEqual(before, after)
+        baseline = read("vllm-block128")
+        policies = set()
+        for rows, budget in ((128, 25), (512, 65)):
+            result = read(f"vllm-slots{rows}")
+            identity = result["identity"]
+            self.assertEqual(identity["prefill_rows"], rows)
+            self.assertEqual(identity["session_mib"], budget)
+            policies.add(identity["graph_without_prefill_rows_sha256"])
+            self.assertEqual(result["prompts_sha256"], baseline["prompts_sha256"])
+            self.assertEqual(result["medians"], json.loads(json.dumps(summarize(result["runs"]))))
+            for old, new in zip(baseline["runs"], result["runs"], strict=True):
+                self.assertEqual(old["engine"], new["engine"])
+                self.assertEqual([s["ids"] for s in old["samples"]], [s["ids"] for s in new["samples"]])
+        self.assertEqual(len(policies), 1)
+
     def test_wide_blocks_preserve_trajectories(self):
         evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
         wide = json.loads((evidence/"vllm-block128.json").read_text())

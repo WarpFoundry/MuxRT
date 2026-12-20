@@ -620,7 +620,7 @@ python -m unittest replays.benchmarks.test_graph_baseline
 
 ### 固定并发的扩散合批
 
-单样本图可以共享矩阵乘法。MuxRT 按当前阶段和节点分组，每个请求单独保留时间步、随机输入、残差和迭代状态。DDPM 插件允许 1 至 8 的合批宽度，默认 1。会话上限默认为 2 或更大的指定宽度，显式值需在合批宽度至 64 之间。以下实验使用同一份去噪算子计划和固定的 4 个会话。宽度 1 省略参数。
+单样本图可以共享矩阵乘法、隐式卷积、分组归一化、空间注意力、展开与最近邻上采样。MuxRT 按当前阶段和节点分组，每个请求单独保留时间步、随机输入、残差和迭代状态。DDPM 插件允许 1 至 8 的合批宽度，默认 1。会话上限默认为 2 或更大的指定宽度，显式值需在合批宽度至 64 之间。以下实验使用同一份去噪算子计划和固定的 4 个会话。宽度 1 省略参数。
 
 ```bash
 for w in 1 2 4; do
@@ -635,6 +635,22 @@ python -m builders.graph.batch "$WORK/policy.json" "$HOST" "$WORK"/w{1,2,4} --ma
 ```
 
 使用绝对路径。36 MiB 仅为本次每会话 9 MiB 的计划预留，不含权重和常驻开销。最后一条命令核对本机硬件、宿主、插件、图、权重、调度器配置和预算后打印部署路径。测量采用 MUXRT_POLICY=round-robin。部署时保持相同调度配置。更换负载或运行环境后重新测量。
+
+### 空间算子的覆盖与复测
+
+使用上节流程，改用包含 scratch_slots 的联合计划，每会话 8 MiB，四个会话合计 32 MiB。对照版本为 38088f57。用同一宿主、同一计划和权重分别搭配旧、新 worker 导入 OLD 和 NEW 下的 w1、w2、w4。计时数据来自 ONNX。在 NEW 下另取同一模型的 Torch 图，以 8 个会话和宽度 8 创建 w8。以下 SOURCE_OLD 和 SOURCE_NEW 分别指向两份源码根目录。
+
+```bash
+for w in 1 2 4; do
+    python -m replays.benchmarks.native_stock.denoise_batch --compare-workers         "$HOST" "$OLD/w$w" "$NEW/w$w" > "$WORK/pair$w.json"
+done
+python -m replays.benchmarks.native_stock.denoise_batch "$HOST" "$NEW"/w{1,2,4} > "$WORK/widths.json"
+(cd "$AXONMILL" && python -m axonmill.compilers.select_batch "$WORK/widths.json"     --max-session-mib 32 --require-shared gemm group_norm attention nearest unfold conv3x3) > "$WORK/policy.json"
+python -m builders.graph.batch "$WORK/policy.json" "$HOST" "$NEW"/w{1,2,4} --max-session-mib 32
+python -m replays.benchmarks.native_stock.denoise_batch_latents "$HOST"     --pair "$SOURCE_OLD" "$OLD/w1" --pair "$SOURCE_OLD" "$OLD/w4"     --pair "$SOURCE_NEW" "$NEW/w2" --pair "$SOURCE_NEW" "$NEW/w4" --pair "$SOURCE_NEW" "$NEW/w8"
+```
+
+operator_widths 先取每个物理节点在诊断中达到的最大合批宽度，再取同类节点中的最小值，零表示没有合并启动。--require-shared 要求所列算子的所有节点都曾达到候选宽度。实际运行中剩余请求较少时可以缩小批次。跨版本计时与宽度筛选使用两种独立报告。最后的命令用临时编译的诊断程序，按种子和步号对齐状态，输出去噪状态和图像摘要。诊断程序不用于计时。
 
 ### 诊断投影的空间预算
 

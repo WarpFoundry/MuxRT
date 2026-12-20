@@ -7,8 +7,10 @@ namespace muxrt::cuda {
 // Stride 1 uses symmetric padding, stride 2 pads on the right and bottom.
 // Output side must be a power of two. Preserve the flattened K order of
 // explicit im2col, but gather only a shared 16x32 tile at a time.
-__global__ void conv3x3(const float* w, const float* x, float* y, const float* bias,
-                        int out, int in, int side, int stride, const float* skip, bool activate) {
+template<class Rows>
+__global__ void conv3x3(const float* w, const __grid_constant__ Rows rows, const float* bias,
+                        int out, int in, int side, int stride, bool activate) {
+    auto [x,y,skip]=rows.get();
     __shared__ float a[64][17], b[16][32];
     const int tid=threadIdx.x, row0=blockIdx.y*64, col0=blockIdx.x*32;
     const int pixels=side*side, width=side*stride, col=col0+tid%32;

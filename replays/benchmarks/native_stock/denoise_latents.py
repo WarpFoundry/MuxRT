@@ -14,6 +14,7 @@ HOOK = """
         std::vector<float> raw(elements);
         check(cudaMemcpy(raw.data(),result.data(),latent_bytes,cudaMemcpyDeviceToHost));
         std::ofstream trace(TRACE_PATH, std::ios::binary | std::ios::app);
+        REQUEST_KEY
         trace.write(reinterpret_cast<const char*>(&pos), sizeof(pos));
         trace.write(reinterpret_cast<const char*>(raw.data()), latent_bytes);
         require(bool(trace), "failed to write test latent");
@@ -21,7 +22,7 @@ HOOK = """
 """
 
 
-def instrument(source, scratch):
+def instrument(source, scratch, *, keyed=False):
     folder = scratch/"extensions/ddpm-cuda"
     shutil.copytree(source/"extensions/ddpm-cuda", folder)
     (scratch/"src").symlink_to((source/"src").resolve(), target_is_directory=True)
@@ -31,7 +32,10 @@ def instrument(source, scratch):
     if code.count(marker) != 1:
         raise ValueError("expected exactly one DDPM finish hook")
     trace = scratch/"latents"
-    worker.write_text(code.replace(marker, HOOK.replace("TRACE_PATH", json.dumps(str(trace)))+marker))
+    key = """const uint64_t seed=input.at("seed").get<uint64_t>();
+        trace.write(reinterpret_cast<const char*>(&seed),sizeof(seed));""" if keyed else ""
+    hook = HOOK.replace("REQUEST_KEY", key)
+    worker.write_text(code.replace(marker, hook.replace("TRACE_PATH", json.dumps(str(trace)))+marker))
     subprocess.run(["sh", "extensions/ddpm-cuda/build.sh", scratch], cwd=scratch, check=True)
     return scratch/"ddpm", trace
 

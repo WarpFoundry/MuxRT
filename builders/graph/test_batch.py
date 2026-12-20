@@ -81,6 +81,11 @@ class BatchPolicy(TestCase):
         data.pop("session_mib")
         policy = dict(self.policy, **data, schema="denoiser-batch-v1", batch_size=width)
         self.assertEqual(select(policy, self.host, [folder], 16), folder/"deploy.json")
+        covered = dict(policy, required_shared=["attention"], operator_widths={"attention": 2})
+        self.assertEqual(select(covered, self.host, [folder], 16), folder/"deploy.json")
+        for widths in ({}, {"attention": 0}, {"attention": True}, {"attention": 4}):
+            with self.assertRaises(ValueError):
+                select(dict(covered, operator_widths=widths), self.host, [folder], 16)
         for change in (dict(total_session_mib=8), dict(max_sessions=2)):
             with self.assertRaises(ValueError):
                 select(dict(policy, **change), self.host, [folder], 16)

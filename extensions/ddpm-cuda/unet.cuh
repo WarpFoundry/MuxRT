@@ -35,13 +35,6 @@ struct Tensor {
     int size() const { return channels*pixels(); }
 };
 
-// The executor tracks both source lifetimes through the last consumer.
-template<class Launch>
-void bind_input(const Frame& f,int boundary,Launch launch) {
-    if (boundary) launch(ChannelView{input(f,0),input(f,1),boundary},2);
-    else launch(input(f,0),1);
-}
-
 // Inspection and load lower the same topology. The platform owns all
 // intermediate buffers, including convolution columns and long skip edges.
 struct Graph {
@@ -89,6 +82,38 @@ struct Graph {
         scratch[id]=execution::BufferArena::charge(uint64_t(channels)*side*side*sizeof(float));
         return {id,channels,side};
     }
+
+    template<class Bind, class Dispatch>
+    Tensor mapped(string kind,int channels,int side,const std::vector<string>& inputs,
+                  Bind bind,Dispatch dispatch) {
+        using Row=std::invoke_result_t<Bind,const Frame&,float*>;
+        return emit(kind,channels,side,inputs,[=](const Frame& f,float* y) {
+            dispatch(Requests<Row,1>{{bind(f,y)}},1);
+        },[=](const Rows& rows) {
+            Requests<Row,max_rows> batch{};
+            require(!rows.empty() && rows.size()<=max_rows,"invalid request count");
+            for (size_t i=0;i<rows.size();++i)
+                batch.rows[i]=bind(rows[i].frame,static_cast<float*>(rows[i].destination));
+            dispatch(batch,rows.size());
+        });
+    }
+
+    // Keep both source lifetimes for a virtual CHW join. Bind the trailing
+    // residual or time tensor separately for each request.
+    template<class Dispatch>
+    Tensor spatial(string kind,int channels,int side,const Tensor& x,const string& extra,Dispatch dispatch) {
+        auto inputs=x.sources();
+        bool aux=!extra.empty();
+        if (aux) inputs.push_back(extra);
+        if (int split=x.boundary) {
+            return mapped(kind,channels,side,inputs,[=](const Frame& f,float* y) {
+                return Spatial<ChannelView>{{input(f,0),input(f,1),split},y,aux ? input(f,2) : nullptr};
+            },dispatch);
+        }
+        return mapped(kind,channels,side,inputs,[=](const Frame& f,float* y) {
+            return Spatial<const float*>{input(f,0),y,aux ? input(f,1) : nullptr};
+        },dispatch);
+    }
 };
 
 class UNet {
@@ -117,56 +142,29 @@ class UNet {
         int in=x.channels*(kernel==3 ? 9 : 1);
         if (implicit) {
             require(kernel==3 && (side&(side-1))==0,"unsupported implicit convolution");
-            std::vector<string> inputs{x.id};
-            if (!skip.empty()) inputs.push_back(skip);
-            return graph.emit("conv3x3",out,side,inputs,[=](const Frame& f,float* y) {
-                muxrt::cuda::conv3x3<<<dim3((pixels+31)/32,(out+63)/64),128>>>(
-                    w,input(f,0),y,bias,out,in,side,stride,skip.empty() ? nullptr : input(f,1),activate);
-            });
+            return graph.mapped("conv3x3",out,side,skip.empty() ? std::vector<string>{x.id}
+                : std::vector<string>{x.id,skip},[residual=!skip.empty()](const Frame& f,float* y) {
+                    return Spatial<const float*>{input(f,0),y,residual ? input(f,1) : nullptr};
+                },[=](auto rows,int n) {
+                    muxrt::cuda::conv3x3<<<dim3((pixels+31)/32,(out+63)/64,n),128>>>(
+                        w,rows,bias,out,in,side,stride,activate);
+                });
         }
         if (kernel==3) {
             int size=in*pixels, source=x.side;
-            x=graph.emit("unfold",in,side,{x.id},[=](const Frame& f,float* y) {
-                unfold<<<(size+255)/256,256>>>(input(f,0),y,source,stride,size);
+            x=graph.spatial("unfold",in,side,x,"",[=](auto rows,int n) {
+                unfold<<<dim3((size+255)/256,1,n),256>>>(rows,source,stride,size);
             });
         }
-        auto inputs=x.sources();
-        int boundary=x.boundary;
-        bool residual=!skip.empty();
-        if (residual) inputs.push_back(skip);
-        return graph.emit("gemm",out,side,inputs,[=](const Frame& f,float* y) {
-            bind_input(f,boundary,[&](auto source,int extra) {
-                gemm<<<dim3((pixels+31)/32,(out+63)/64),dim3(32,8)>>>(
-                    w,source,y,bias,out,in,pixels,residual ? input(f,extra) : nullptr,activate);
-            });
-        },[=](const Graph::Rows& rows) {
-            auto submit=[&](auto bindings,auto source,int extra) {
-                for (size_t i=0;i<rows.size();++i) {
-                    const auto& f=rows[i].frame;
-                    bindings.x[i]=source(f);
-                    bindings.y[i]=static_cast<float*>(rows[i].destination);
-                    if (residual) bindings.skip[i]=input(f,extra);
-                }
-                grouped_gemm<<<dim3((pixels+31)/32,(out+63)/64,rows.size()),dim3(32,8)>>>(
-                    w,bindings,bias,out,in,pixels,activate);
-            };
-            if (boundary) submit(Bindings<ChannelView>{},[=](const Frame& f) {
-                return ChannelView{input(f,0),input(f,1),boundary};
-            },2);
-            else submit(Bindings<const float*>{},[](const Frame& f){return input(f,0);},1);
+        return graph.spatial("gemm",out,side,x,skip,[=](auto rows,int n) {
+            gemm<<<dim3((pixels+31)/32,(out+63)/64,n),dim3(32,8)>>>(w,rows,bias,out,in,pixels,activate);
         });
     }
     Tensor normalize(const string& name, Tensor x, bool activate=true, string time={}) {
         auto g=param(name+".weight",{x.channels}), b=param(name+".bias",{x.channels});
-        auto inputs=x.sources();
-        int boundary=x.boundary;
-        bool timed=!time.empty();
-        if (timed) inputs.push_back(time);
         int size=x.size()/32,pixels=x.pixels();
-        return graph.emit("group_norm",x.channels,x.side,inputs,[=](const Frame& f,float* y) {
-            bind_input(f,boundary,[&](auto source,int extra) {
-                norm<<<32,256>>>(source,y,g,b,size,pixels,activate,timed ? input(f,extra) : nullptr);
-            });
+        return graph.spatial("group_norm",x.channels,x.side,x,time,[=](auto rows,int n) {
+            norm<<<dim3(32,1,n),256>>>(rows,g,b,size,pixels,activate);
         });
     }
     Tensor apply(const Json& node,const std::vector<Tensor>& args) {
@@ -204,8 +202,10 @@ class UNet {
             require(args.size()==3 && same(args[1]) && same(args[2]) && x.channels==256 &&
                     x.side>1 && x.side<=16,"bad attention");
             int pixels=x.pixels();
-            return graph.emit(op,256,x.side,{x.id,args[1].id,args[2].id},[pixels](const Frame& f,float* y) {
-                attend<<<pixels,256>>>(input(f,0),input(f,1),input(f,2),y,pixels);
+            return graph.mapped(op,256,x.side,{x.id,args[1].id,args[2].id},[](const Frame& f,float* y) {
+                return Attention{input(f,0),input(f,1),input(f,2),y};
+            },[pixels](auto rows,int n) {
+                attend<<<dim3(pixels,1,n),256>>>(rows,pixels);
             });
         }
         if (op=="concat") {
@@ -224,8 +224,8 @@ class UNet {
         }
         require(op=="nearest" && args.size()==1 && x.side>1 && x.side<=16,"bad upsample or unknown op");
         int size=4*x.size(),side=x.side;
-        return graph.emit(op,x.channels,2*side,{x.id},[=](const Frame& f,float* y) {
-            nearest<<<(size+255)/256,256>>>(input(f,0),y,side,size);
+        return graph.spatial(op,x.channels,2*side,x,"",[=](auto rows,int n) {
+            nearest<<<dim3((size+255)/256,1,n),256>>>(rows,side,size);
         });
     }
 public:

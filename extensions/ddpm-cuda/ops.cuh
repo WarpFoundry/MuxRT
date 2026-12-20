@@ -9,8 +9,31 @@ inline void check(cudaError_t rc) {
 
 __device__ float silu(float x) { return x / (1.f + expf(-x)); }
 
+// Each Z plane operates on one cursor's buffers. A single row has no
+// dynamic lookup and passes only its own pointers as kernel arguments.
+constexpr int max_rows=8;
+template<class Row, int Count>
+struct Requests {
+    Row rows[Count];
+    __device__ Row get() const { return rows[Count==1 ? 0 : blockIdx.z]; }
+};
+
+template<class Input>
+struct Spatial {
+    Input x;
+    float* y;
+    const float* extra; // Optional residual or per-channel time bias.
+};
+
+struct Attention {
+    const float *q, *k, *v;
+    float* y;
+};
+
 // CHW layout. Sampling convolutions use right/bottom zero padding only.
-__global__ void unfold(const float* x, float* y, int side, int stride, int size) {
+template<class Rows>
+__global__ void unfold(const __grid_constant__ Rows rows, int side, int stride, int size) {
+    auto [x,y,unused]=rows.get();
     int i = blockIdx.x*blockDim.x + threadIdx.x;
     if (i >= size) return;
     int width = side/stride, at = i/(width*width);
@@ -73,31 +96,17 @@ __device__ float total(float v) {
     return result;
 }
 
-// Grid Z selects one request. The same tile code handles scattered and single inputs.
-constexpr int max_rows=8;
-template<class Input>
-struct Bindings {
-    Input x[max_rows];
-    float* y[max_rows];
-    const float* skip[max_rows];
-};
-
-template<class Input>
-__global__ void gemm(const float* w, Input x, float* y, const float* bias,
-                     int out, int in, int pixels, const float* skip, bool activate) {
+template<class Rows>
+__global__ void gemm(const float* w, const __grid_constant__ Rows rows, const float* bias,
+                     int out, int in, int pixels, bool activate) {
+    auto [x,y,skip]=rows.get();
     gemm_tile(w,x,y,bias,out,in,pixels,skip,activate);
 }
 
-template<class Input>
-__global__ void grouped_gemm(const float* w, Bindings<Input> rows, const float* bias,
-                             int out, int in, int pixels, bool activate) {
-    int i=blockIdx.z;
-    gemm_tile(w,rows.x[i],rows.y[i],bias,out,in,pixels,rows.skip[i],activate);
-}
-
-template<class Input>
-__global__ void norm(Input x, float* y, const float* gamma, const float* bias,
-                     int count, int pixels, bool activate, const float* time) {
+template<class Rows>
+__global__ void norm(const __grid_constant__ Rows rows, const float* gamma, const float* bias,
+                     int count, int pixels, bool activate) {
+    auto [x,y,time]=rows.get();
     int start=blockIdx.x*count;
     float sum=0;
     for (int i=start+threadIdx.x; i<start+count; i+=256) {
@@ -119,7 +128,9 @@ __global__ void norm(Input x, float* y, const float* gamma, const float* bias,
 }
 
 // The checkpoint uses one full-channel attention head.
-__global__ void attend(const float* q, const float* k, const float* v, float* y, int pixels) {
+template<class Rows>
+__global__ void attend(const __grid_constant__ Rows rows, int pixels) {
+    auto [q,k,v,y]=rows.get();
     __shared__ float prob[256];
     int t=threadIdx.x, r=blockIdx.x;
     float s=0;
@@ -140,7 +151,9 @@ __global__ void attend(const float* q, const float* k, const float* v, float* y,
     y[t*pixels+r]=s;
 }
 
-__global__ void nearest(const float* x, float* y, int side, int size) {
+template<class Rows>
+__global__ void nearest(const __grid_constant__ Rows rows, int side, int size) {
+    auto [x,y,unused]=rows.get();
     int i=blockIdx.x*256+threadIdx.x;
     if (i<size) y[i]=x[(i/(4*side))*side+i%(2*side)/2];
 }

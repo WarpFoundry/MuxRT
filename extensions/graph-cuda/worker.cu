@@ -21,7 +21,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, norm, rotary, gqa };
+enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, norm, rotary, gqa };
 __global__ void map_page(const void** directory, unsigned index, const void* page) {
     directory[index]=page;
 }
@@ -53,9 +53,11 @@ __global__ void compute(History history, Op op, const B* a, const B* b, B* out, 
         v = float(a[i]) + float(b[i]);
     } else if (op == Op::mul) {
         v = float(a[i]) * float(b[i]);
-    } else if (op==Op::silu) {
+    } else if (op==Op::silu || op==Op::silu_mul) {
         v=float(a[i]);
         v=v/(1.f+expf(-v));
+        // Keep the explicit BF16 boundary even without a temporary buffer.
+        if (op==Op::silu_mul) v=float(B(v))*float(b[i]);
     } else if (op == Op::relu) {
         v = float(a[i]);
         if (v < 0.f) v = 0.f;
@@ -266,6 +268,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     require(offset==bytes, "unclaimed weights");
 
     Prefix prefix(graph);
+    const auto gates=GatePlan(graph,prefix);
     const auto limit=prefix.prefill;
     auto block=[limit](const Json& input,uint64_t pos){return turn_rows(input,pos,limit);};
     // A profile retains descriptors only. Partial pages and decode may have
@@ -311,6 +314,22 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto width=node.value("width",0);
         auto op=resolve(name,shape,args,eps,width);
         auto axis=prefix.verify(i,op,args);
+        if (gates.sources.count(id)) {
+            values.emplace(id,Operand{shape,nullptr,0,axis,prefix.phase=="append"});
+            continue;
+        }
+        if (gates.consumers.count(id)) {
+            auto gate=gates.consumers.at(id);
+            auto source=gates.sources.at(gate);
+            if (inputs.at(1)==gate) std::swap(inputs[0],inputs[1]);
+            inputs[0]=source;
+            args[0]=values.at(source);
+            args[0].input=0;
+            args[1]=values.at(inputs[1]);
+            args[1].input=1;
+            op=Op::silu_mul;
+            key="silu_mul."+std::to_string(i);
+        }
         if (prefix.views.count(id)) {
             // The matrix consumer retains the logical key shape and axis.
             // Its physical input comes from the validated row producer.

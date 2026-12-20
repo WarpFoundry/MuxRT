@@ -138,3 +138,37 @@ struct Prefix {
     }
 };
 } // namespace graph
+
+namespace graph {
+// Keep the original DAG as evidence. Accept only a producer/consumer pair
+// whose intermediate has no second reader or persistent storage.
+struct GatePlan {
+    std::map<string,string> sources,consumers;
+    GatePlan(const Json& graph,const Prefix& prefix) {
+        if (!graph.contains("prefix") || !graph.at("prefix").contains("silu_mul")) return;
+        const auto& pairs=graph.at("prefix").at("silu_mul");
+        require(pairs.is_object() && !pairs.empty(),"invalid gate plan");
+        const auto& nodes=graph.at("nodes");
+        std::map<string,size_t> uses,indices;
+        for (size_t i=0;i<nodes.size();++i) {
+            indices.emplace("n"+std::to_string(i),i);
+            for (const auto& arg:nodes[i].at("args")) ++uses[arg.get<string>()];
+        }
+        for (const auto& item:pairs.items()) {
+            auto id=item.key(), gate=item.value().get<string>();
+            auto i=indices.at(id), j=indices.at(gate);
+            const auto& args=nodes[i].at("args");
+            require(j<i && nodes[i].at("op")=="mul" && nodes[j].at("op")=="silu" &&
+                    args.size()==2 && (args.at(0)==gate || args.at(1)==gate) &&
+                    uses[gate]==1 && !prefix.history.count(gate),"invalid gate dependency");
+            auto source=nodes[j].at("args").at(0).get<string>();
+            auto other=args.at(args.at(0)==gate ? 1 : 0).get<string>();
+            require(indices.at(source)<j && indices.at(other)<i && source!=other &&
+                    prefix.axes.at(indices.at(other))=="rows" && prefix.axes.at(i)=="rows",
+                    "invalid gate inputs");
+            sources.emplace(gate,source);
+            consumers.emplace(id,gate);
+        }
+    }
+};
+} // namespace graph

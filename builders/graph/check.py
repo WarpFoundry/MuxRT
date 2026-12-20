@@ -152,6 +152,46 @@ onnx_graph(sys.argv[1]).package(sys.argv[2], sys.argv[3])
     print("Standalone ONNX and unsupported operator checks passed")
 
 
+def gate_check(root, host, worker):
+    # The activation precedes the other branch. Folding must extend the
+    # lifetime of the activation source through the intervening branch.
+    graph = Graph()
+    x = torch.linspace(-6, 6, 17*13).view(17, 13).bfloat16()
+    data = graph.input("x", list(x.shape))
+    activation = graph.emit("nonlinearity", "silu", [data])
+    branch = graph.emit("branch", "relu", [data])
+    graph.emit("product", "mul", [branch, activation])
+    proof = dict(version=1, **graph.identity(), axes=["rows"]*4, fallback=None, history=["n3"])
+    inputs = [x[:1], x[:5], x]
+    expected = [(torch.relu(t)*torch.nn.functional.silu(t)).float() for t in inputs]
+    plain, fused = root/"gate-plain", root/"gate-fused"
+    graph.package(plain, worker, plan=proof)
+    graph.package(fused, worker, plan=dict(proof, silu_mul={"n3": "n1"}))
+    original, _ = replay(host, plain, inputs, expected, True)
+    result, _ = replay(host, fused, inputs, expected, True)
+    assert original == result
+    path = fused/"package"/"muxrt_model.json"
+    manifest = json.loads(path.read_text())
+    manifest["targets"]["cuda"]["worker_options"]["graph"]["prefix"]["silu_mul"] = {"n3": "n2"}
+    path.write_text(json.dumps(manifest))
+    try:
+        replay(host, fused, inputs[:1], expected[:1], False)
+    except AssertionError as error:
+        assert "invalid gate dependency" in str(error), error
+    else:
+        raise AssertionError("worker accepted a ReLU as SiLU")
+    graph.emit("reuse", "add", ["n3", activation])
+    bad = dict(proof)
+    bad.update(graph.identity(), axes=["rows"]*5, history=["n4"], silu_mul={"n3": "n1"})
+    try:
+        graph.package(root/"bad-gate", worker, plan=bad)
+    except ValueError as error:
+        assert "invalid gate dependency" in str(error), error
+    else:
+        raise AssertionError("builder discarded a shared intermediate")
+    print("Gate folding, shared-use and worker proof checks passed")
+
+
 def rms_boundaries(root, host, worker):
     # Both groups of 32 lanes, vector tails, second iteration and an all-zero row.
     for n in (1, 127, 128, 129, 255, 256, 257, 513):
@@ -238,6 +278,7 @@ def main():
         standalone(root, args.host, args.worker)
         grouped_attention(root, args.host, args.worker)
         rms_boundaries(root, args.host, args.worker)
+        gate_check(root, args.host, args.worker)
 
 
 if __name__ == "__main__":

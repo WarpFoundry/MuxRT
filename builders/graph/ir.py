@@ -1,4 +1,5 @@
 """Shared lowering for dense, static rank-two BF16 graphs. No framework imports."""
+from collections import Counter
 import hashlib
 import json
 import math
@@ -137,6 +138,7 @@ class Graph:
         entry = "forward"
         greedy = False
         views = {}
+        folded = set()
         if plan is not None:
             if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
                 raise ValueError("unsupported prefix plan version")
@@ -170,6 +172,28 @@ class Graph:
                             for key, src in views.items())):
                     raise ValueError("invalid key views")
                 ir["prefix"]["key_views"] = views
+            if "silu_mul" in plan:
+                pairs = plan["silu_mul"]
+                if not isinstance(pairs, dict) or not pairs:
+                    raise ValueError("invalid gate plan")
+                indices = {n["id"]: i for i, n in enumerate(nodes)}
+                uses = Counter(arg for n in self.nodes for arg in n["args"])
+                for consumer, gate in pairs.items():
+                    if not isinstance(gate, str) or consumer not in indices or gate not in indices:
+                        raise ValueError("unknown gate node")
+                    i, j = indices[consumer], indices[gate]
+                    args = self.nodes[i]["args"]
+                    if (j >= i or self.nodes[i]["op"] != "mul" or self.nodes[j]["op"] != "silu"
+                            or gate not in args or uses[gate] != 1 or gate in history):
+                        raise ValueError("invalid gate dependency")
+                    source, = self.nodes[j]["args"]
+                    other = args[1] if args[0] == gate else args[0]
+                    if (source not in indices or other not in indices or other == source
+                            or any(axes[indices[x]] != "rows" for x in (source, gate, other, consumer))):
+                        raise ValueError("invalid gate inputs")
+                    nodes[i].update(op=f"silu_mul.{i}", inputs=[source, other])
+                    folded.add(gate)
+                ir["prefix"]["silu_mul"] = pairs
         page_rows = 16
         prefill = 1
         if plan is not None and "prefill_rows" in plan:
@@ -195,7 +219,7 @@ class Graph:
         for index, (node, source) in enumerate(zip(nodes, self.nodes, strict=True)):
             rows, cols = source["shape"]
             name = node["id"]
-            if name in views:
+            if name in views or name in folded:
                 continue
             node["inputs"] = [views.get(arg, arg) for arg in node["inputs"]]
             if entry == "append" and name in history:
@@ -206,7 +230,7 @@ class Graph:
             else:
                 size = (prefill if entry == "append" else rows)*cols*2
                 workspace += (size+255)//256*256
-        nodes = [n for n in nodes if n["id"] not in views]
+        nodes = [n for n in nodes if n["id"] not in views and n["id"] not in folded]
         if greedy:
             nodes[0]["reads"].append("sample")
             sample = dict(id="sample", op="greedy", inputs=[nodes[-1]["id"]])

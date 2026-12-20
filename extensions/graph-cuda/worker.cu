@@ -35,46 +35,6 @@ __global__ void map_pages(const void** directory,unsigned first,const unsigned c
                           unsigned count,uint64_t stride) {
     for (unsigned i=threadIdx.x;i<count;i+=blockDim.x) directory[first+i]=base+i*stride;
 }
-struct History {
-    const B* const* pages=nullptr;
-    unsigned width=0;
-    bool keys=false;
-    __device__ B get(int row, int column, int stride) const {
-        return pages[row/width][(row%width)*stride+column];
-    }
-};
-__global__ void compute(History history, Op op, const B* a, const B* b, B* out, int m, int n, int k, int stride, int rows, int cols, bool append) {
-    const int local = blockIdx.x * blockDim.x + threadIdx.x;
-    if (local >= rows*cols) return;
-    const int row = local/cols;
-    const int col = local%cols;
-    const int i = row*n+col;
-    float v = 0.f;
-    if (op == Op::matmul) {
-        for (int j=0; j<k; ++j) {
-            B rhs=!history.pages ? b[j*n+col] : history.keys ?
-                history.get(col,j,k) : history.get(j,col,n);
-            v = fmaf(float(a[row*stride+j]), float(rhs), v);
-        }
-    } else if (op == Op::transpose) {
-        if (append) { out[local]=a[local]; return; }
-        v = float(a[col*m+row]);
-    } else if (op == Op::add) {
-        v = float(a[i]) + float(b[i]);
-    } else if (op == Op::mul) {
-        v = float(a[i]) * float(b[i]);
-    } else if (op==Op::silu || op==Op::silu_mul) {
-        v=float(a[i]);
-        v=v/(1.f+expf(-v));
-        // Keep the explicit BF16 boundary even without a temporary buffer.
-        if (op==Op::silu_mul) v=float(B(v))*float(b[i]);
-    } else if (op == Op::relu) {
-        v = float(a[i]);
-        if (v < 0.f) v = 0.f;
-    }
-    out[i] = __float2bfloat16(v);
-}
-
 __global__ void normalize(const B* a, B* out, int n, int stride) {
     const int row = blockIdx.x;
     const int lane = threadIdx.x;
@@ -115,6 +75,60 @@ struct Operand {
 
 } // namespace graph
 #include "prefix.cuh"
+// One non-owning read view for paged state and contiguous operands.
+// The tensor executor retains the directory and all page lifetimes.
+namespace graph {
+template<class T> struct TokenRows {
+    const T* data=nullptr;
+    const T* const* pages=nullptr;
+    unsigned width=0;
+    __device__ const T* row(unsigned pos,unsigned stride) const {
+        return pages ? pages[pos/width]+(pos%width)*stride : data+pos*stride;
+    }
+    static TokenRows paged(const Tensor& tensor,uint64_t end,unsigned* count=nullptr) {
+        const auto* h=tensor.history();
+        require(h && h->size()==end && h->width()==Prefix::page_rows && h->directory(),
+                "invalid token row history");
+        if (count) *count=h->count();
+        return {nullptr,static_cast<const T* const*>(h->directory()),h->width()};
+    }
+};
+
+__global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, int m, int n, int k, int stride, int rows, int cols, bool append) {
+    const int local = blockIdx.x * blockDim.x + threadIdx.x;
+    if (local >= rows*cols) return;
+    const int row = local/cols;
+    const int col = local%cols;
+    const int i = row*n+col;
+    const auto* b=rhs.data;
+    float v = 0.f;
+    if (op == Op::matmul) {
+        // A transposed key column is one physical row for the entire dot.
+        const auto* key=keys ? rhs.row(col,k) : nullptr;
+        for (int j=0; j<k; ++j) {
+            B value=keys ? key[j] : rhs.row(j,n)[col];
+            v = fmaf(float(a[row*stride+j]), float(value), v);
+        }
+    } else if (op == Op::transpose) {
+        if (append) { out[local]=a[local]; return; }
+        v = float(a[col*m+row]);
+    } else if (op == Op::add) {
+        v = float(a[i]) + float(b[i]);
+    } else if (op == Op::mul) {
+        v = float(a[i]) * float(b[i]);
+    } else if (op==Op::silu || op==Op::silu_mul) {
+        v=float(a[i]);
+        v=v/(1.f+expf(-v));
+        // Keep the explicit BF16 boundary even without a temporary buffer.
+        if (op==Op::silu_mul) v=float(B(v))*float(b[i]);
+    } else if (op == Op::relu) {
+        v = float(a[i]);
+        if (v < 0.f) v = 0.f;
+    }
+    out[i] = __float2bfloat16(v);
+}
+
+} // namespace graph
 #include "generation.cuh"
 #include "transformer.cuh"
 namespace graph {
@@ -257,20 +271,12 @@ struct Instruction {
         const int rows=axis==Axis::keys ? m : end-first;
         const int cols=axis==Axis::full || axis==Axis::rows ? n :
                        axis==Axis::keys ? end-first : end;
-        History history;
+        TokenRows<B> rhs;
         unsigned pages=0;
-        if (append && op==Op::matmul &&
-            (args[1].axis==Axis::keys || args[0].axis==Axis::probability)) {
-            auto* rhs=frame.input(args[1].input).history();
-            require(rhs && rhs->size()==unsigned(end),"missing attention history");
-            history={static_cast<const B* const*>(rhs->directory()),rhs->width(),args[1].axis==Axis::keys};
-            pages=rhs->count();
-        }
-        if (append && op==Op::gqa) {
-            auto* h=frame.input(args[1].input).history();
-            require(h,"missing grouped key history");
-            pages=h->count();
-        }
+        const bool keys=append && op==Op::matmul && args[1].axis==Axis::keys;
+        if (keys || (append && (op==Op::gqa ||
+                (op==Op::matmul && args[0].axis==Axis::probability))))
+            rhs=TokenRows<B>::paged(frame.input(args[1].input),end,&pages);
         if (measure && op!=Op::linear && op!=Op::gated) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
                                         {"rhs_pages",pages},{"storage_bytes",spec.bytes()}});
         if (op==Op::embedding) {
@@ -305,8 +311,9 @@ struct Instruction {
             auto d=args[1].shape[1];
             rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,n,rows*n);
         } else if (op==Op::gqa) {
-            auto k=sequence(frame.input(args[1].input),append,end);
-            auto v=sequence(frame.input(args[2].input),append,end);
+            auto k=append ? rhs : TokenRows<B>{args[1].get(frame,0)};
+            auto v=append ? TokenRows<B>::paged(frame.input(args[2].input),end)
+                          : TokenRows<B>{args[2].get(frame,0)};
             // Bound shared scores to 32 KiB plus padding. Keep the remaining
             // queries on the single-row path without changing KV coordinates.
             int grouped=width%16==0 && first%8==0 && end<=1024 ? rows/8*8 : 0;
@@ -332,9 +339,9 @@ struct Instruction {
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,n);
         } else {
-            const auto* b = args.size()==2 ? args[1].get(frame,op==Op::matmul ? 0 : first) : nullptr;
+            if (!rhs.pages && args.size()==2) rhs.data=args[1].get(frame,op==Op::matmul ? 0 : first);
             int k=args[0].axis==Axis::probability ? end : int(args[0].shape[1]);
-            compute<<<(rows*cols+255)/256,256>>>(history,op,a,b,out,m,n,k,args[0].shape[1],rows,cols,append);
+            compute<<<(rows*cols+255)/256,256>>>(op,a,rhs,keys,out,m,n,k,args[0].shape[1],rows,cols,append);
         }
         check(cudaGetLastError());
     }

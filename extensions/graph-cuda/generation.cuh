@@ -67,12 +67,12 @@ static Json resume_tokens(const Json& input,uint64_t position,const Json& chunk,
     return updated;
 }
 
-__global__ void feedback(const int* const* pages, unsigned width, unsigned start,
+__global__ void feedback(TokenRows<int> rows, unsigned start,
                          const B* table, B* output, int features, int elements, bool packed) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i>=elements) return;
     unsigned pos=start+i/features;
-    int id=pages[pos/width][pos%width];
+    int id=*rows.row(pos,1);
     output[i]=panels::lookup(table,id,i%features,features,packed);
 }
 
@@ -103,12 +103,10 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
         i+=count;
     }
     if (i==end) return;
-    const auto* rows=frame.state(frame.state_count()-1).value().history();
-    require(rows && rows->size()==frame.position,"missing token feedback");
+    auto rows=TokenRows<int>::paged(frame.state(frame.state_count()-1).value(),frame.position);
     // Prediction at position p supplies input p+1. No CPU token round trip.
     int elements=(end-i)*features;
-    feedback<<<(elements+255)/256,256>>>(static_cast<const int* const*>(rows->directory()),
-        rows->width(),i-1,table.weight,output+(i-first)*features,features,elements,table.packed);
+    feedback<<<(elements+255)/256,256>>>(rows,i-1,table.weight,output+(i-first)*features,features,elements,table.packed);
     check(cudaGetLastError());
 }
 

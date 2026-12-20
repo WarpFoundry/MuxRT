@@ -31,22 +31,6 @@ __global__ void rotate(const B* x,const B* c,const B* s,B* y,int width,int n,int
     y[i]=B(float(B(float(x[i])*float(c[t])))+float(B(other*float(s[t]))));
 }
 
-struct Sequence {
-    const B* data;
-    const B* const* pages;
-    unsigned width;
-    __device__ const B* row(int i,int stride) const {
-        return pages ? pages[i/width]+(i%width)*stride : data+i*stride;
-    }
-};
-
-static Sequence sequence(const Tensor& t,bool paged,unsigned end) {
-    if (!paged) return {static_cast<const B*>(t.data()),nullptr,0};
-    auto* h=t.history();
-    require(h && h->size()==end && h->width()==16,"invalid grouped attention history");
-    return {nullptr,static_cast<const B* const*>(h->directory()),h->width()};
-}
-
 __device__ muxrt::cuda::bf16_detail::A value_tile(const B* page,int kv,int pair,int valid) {
     muxrt::cuda::bf16_detail::A data{};
     #pragma unroll
@@ -85,7 +69,7 @@ struct ValueStage {
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
 template<int Queries,bool Stage=false>
-__global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
+__global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
     extern __shared__ __align__(16) float scores[];
     int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+(blockIdx.y+1)*Queries;
@@ -153,7 +137,7 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
     }
     if constexpr (Stage) {
         __pipeline_wait_prior(0);
-        v={staged,nullptr,0};
+        v={staged};
         kv=ValueStage::pitch;
         head=0;
     }

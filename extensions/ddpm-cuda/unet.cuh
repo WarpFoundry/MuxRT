@@ -88,12 +88,11 @@ struct Graph {
                   Bind bind,Dispatch dispatch) {
         using Row=std::invoke_result_t<Bind,const Frame&,float*>;
         return emit(kind,channels,side,inputs,[=](const Frame& f,float* y) {
-            dispatch(Requests<Row,1>{{bind(f,y)}},1);
+            dispatch(muxrt::cuda::RequestRows<Row,1>{{bind(f,y)}},1);
         },[=](const Rows& rows) {
-            Requests<Row,max_rows> batch{};
-            require(!rows.empty() && rows.size()<=max_rows,"invalid request count");
-            for (size_t i=0;i<rows.size();++i)
-                batch.rows[i]=bind(rows[i].frame,static_cast<float*>(rows[i].destination));
+            auto batch=muxrt::cuda::bind_requests<max_rows>(rows,[&](const auto& row) {
+                return bind(row.frame,static_cast<float*>(row.destination));
+            });
             dispatch(batch,rows.size());
         });
     }

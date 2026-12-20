@@ -396,10 +396,70 @@ def attention_blocks(args, root, width):
 
 
 @torch.no_grad()
+def token_batch_check(args, root):
+    from .ir import Graph
+    graph = Graph()
+    rng = torch.Generator().manual_seed(42)
+    def weight(name, size):
+        data = torch.randn(size, generator=rng).bfloat16()
+        return graph.weight(name, list(size), data.view(torch.uint16).numpy().tobytes())
+
+    table = weight("table", (48, 48))
+    bias = weight("position", (32, 48))
+    x = graph.embedding("ids", table, 32)
+    x = graph.emit("offset", "add", [bias, x])
+    gate = graph.emit("gate", "silu", [x])
+    y = graph.emit("positive", "relu", [x])
+    z = graph.emit("product", "mul", [gate, y])
+    z = graph.emit("scale", "mul", [z, bias])
+    graph.emit("head", "linear", [z, table])
+    base = root/"batch-base"
+    graph.package(base, args.worker)
+    requests = [dict(id=str(i), model="graph", task="forward", trace=True,
+                     input=dict(token_ids=list(range(n)), max_new_tokens=4, trace_logits=True))
+                for i, n in enumerate((3, 7, 1, 8, 9, 4, 5, 6))]
+    wire = "".join(json.dumps(x)+"\n" for x in requests)
+    expected = None
+    for fused in (False, True):
+        path = root/f"token-{fused}.json"
+        subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                        *([] if fused else ["--no-fusion"])], check=True)
+        plan = json.loads(path.read_bytes())
+        assert bool(plan.get("silu_mul")) == fused
+        for width in (1, 8):
+            dest = root/f"token-{fused}-{width}"
+            graph.package(dest, args.worker, plan=plan, batch_size=width)
+            env = dict(os.environ, MUXRT_CACHE=str(dest/"cache"), MUXRT_POLICY="round-robin",
+                       MUXRT_MEASURE_WORKER_STEPS="1")
+            data = subprocess.check_output([args.host, "run", dest/"deploy.json"],
+                                           input=wire, text=True, env=env, timeout=60)
+            rows = sorted(map(json.loads, data.splitlines()), key=lambda r: int(r["id"]))
+            shared, result = set(), []
+            for row, req in zip(rows, requests, strict=True):
+                samples = []
+                for step in row["trace"]:
+                    for op in step["resources"]["operators"]:
+                        if "logits" in op:
+                            assert op["position"] == len(samples)
+                            samples.append(op["logits"])
+                        if op.get("token_requests", 0) > 1:
+                            shared.add((step["phase"], op["node"]))
+                assert len(samples) == len(req["input"]["token_ids"])+3
+                result.append((row["id"], row["ok"], samples))
+            live = {1, 3, 4, 5} if fused else {1, 2, 3, 4, 5}
+            assert shared == ({(phase, i) for phase in ("prefill", "decode") for i in live}
+                              if width > 1 else set()), shared
+            if expected is None:
+                expected = result
+            assert result == expected
+    print("Mixed token blocks match across serial, batched and fused pointwise operators")
+
+
 def check(args, root):
     rotary_blocks(args, root/"shared-rms", 64, shared=True)
     rotary_blocks(args, root/"mismatch", 64, mismatch=True)
     terminal_check(args, root)
+    token_batch_check(args, root)
     shared_table_check(args, root)
     gated_blocks(args, root)
     for width in (64, 128):

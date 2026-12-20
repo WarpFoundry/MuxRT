@@ -21,7 +21,7 @@ __device__ inline RmsValue rms_scaled(RmsValue a,RmsValue b,float inv) {
 // Only the load and store paths depend on alignment. A fixed reduction
 // tree makes cached rows invariant to the size of the surrounding chunk.
 template<bool Packed>
-__global__ void rms_rows(const RmsValue* x, const RmsValue* scale, RmsValue* y,
+__device__ __forceinline__ void rms_block(const RmsValue* x, const RmsValue* scale, RmsValue* y,
                          int n, float eps) {
     constexpr int tiles=8;
     x+=blockIdx.x*n;
@@ -78,6 +78,11 @@ __global__ void rms_rows(const RmsValue* x, const RmsValue* scale, RmsValue* y,
     } else {
         for (int i=threadIdx.x;i<n;i+=32) y[i]=rms_scaled(x[i],scale[i],inv);
     }
+}
+
+template<bool Packed>
+__global__ void rms_rows(const RmsValue* x,const RmsValue* scale,RmsValue* y,int n,float eps) {
+    rms_block<Packed>(x,scale,y,n,eps);
 }
 } // namespace bf16_detail
 

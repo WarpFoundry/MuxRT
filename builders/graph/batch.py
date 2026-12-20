@@ -98,12 +98,14 @@ def select(policy, host, folders, budget):
     if "required_shared" in policy or "operator_widths" in policy:
         required = policy.get("required_shared")
         peaks = policy.get("operator_widths")
-        if (not diffusion or not isinstance(required, list) or not required
+        if (not isinstance(required, list) or not required
                 or any(not isinstance(k, str) or not k for k in required)
                 or not isinstance(peaks, dict)
+                or (not diffusion and any(not k.startswith(("prefill.", "decode.")) or not k.partition(".")[2]
+                                          for k in peaks))
                 or any(type(v) is not int or not (v == 0 or 2 <= v <= width) for v in peaks.values())
                 or any(peaks.get(k) != (width if width > 1 else 0) for k in required)):
-            raise ValueError("inconsistent denoiser operator coverage")
+            raise ValueError("inconsistent operator coverage")
     chosen = None
     for folder in folders:
         actual, identity = read_package(folder, requested=width)

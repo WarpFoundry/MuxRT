@@ -24,6 +24,30 @@ def outputs(rows, size, count):
     return digest(ids)
 
 
+def matched_packages(folders, inspector, task, compare_workers):
+    """Separate same-width implementation comparisons from width selection."""
+    widths, metadata = zip(*(inspector(f) for f in folders))
+    extra = dict(task=task)
+    if compare_workers:
+        hashes = [m.pop("worker_sha256") for m in metadata]
+        if len(widths) != 2 or widths[0] != widths[1] or hashes[0] == hashes[1]:
+            raise ValueError("expected two different workers at the same width")
+        extra.update(task=task+"-worker-comparison", workers_sha256=hashes)
+    elif len(widths) < 2 or widths[0] != 1 or len(set(widths)) != len(widths):
+        raise ValueError("expected distinct widths starting at one")
+    if any(m != metadata[0] for m in metadata):
+        raise ValueError("deployment identity mismatch")
+    return widths, dict(**metadata[0], **extra)
+
+
+def coverage(kinds, peaks):
+    # A kind reaches a width only if every physical node attained it.
+    result = {}
+    for key, kind in kinds.items():
+        result[kind] = min(result.get(kind, peaks[key]), peaks[key])
+    return result
+
+
 def diagnostic(cmd, env):
     lengths = [3, 4, 1, 7, 8, 8, 6, 5]
     wire = jobs(lengths, 3, True)
@@ -31,10 +55,18 @@ def diagnostic(cmd, env):
                                    env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"))
     rows = list(map(json.loads, data.splitlines()))
     logits, shared = {}, {"prefill": 0, "decode": 0}
+    manifest = json.loads((Path(cmd[-1]).parent/"package/muxrt_model.json").read_bytes())
+    phases = manifest["targets"]["cuda"]["execution_plan"]["tasks"]["forward"]["phases"]
+    kinds = {(phase, node["id"]): phase+"."+node["op"].split(".")[0]
+             for phase in shared for node in phases[phase]["nodes"]}
+    peaks = dict.fromkeys(kinds, 0)
     for row in rows:
         scores = []
         for step in row["trace"]:
             for op in step["resources"]["operators"]:
+                if "node" in op:
+                    node = step["phase"], "n"+str(op["node"])
+                    peaks[node] = max(peaks[node], op.get("projection_requests", 0), op.get("token_requests", 0))
                 if "logits" in op:
                     if op["position"] != len(scores) or not op["logits"]:
                         raise ValueError("invalid logit trace")
@@ -53,7 +85,7 @@ def diagnostic(cmd, env):
     if (len(peers) != len(lengths) or peers["2"].get("error") != "token out of vocabulary"
             or any(peers[r["id"]].get("ok") != r["ok"] for r in rows if r["id"] != "2")):
         raise ValueError("failed request affected peers")
-    return digest([outputs(rows, len(lengths), 3), logits]), shared
+    return digest([outputs(rows, len(lengths), 3), logits]), shared, coverage(kinds, peaks)
 
 
 @contextmanager
@@ -104,25 +136,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("folders", type=Path, nargs="+")
+    parser.add_argument("--compare-workers", action="store_true")
     args = parser.parse_args()
     env = dict(os.environ, MUXRT_POLICY="round-robin")
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)
-    widths, metadata = zip(*(inspect(f) for f in args.folders))
-    if (len(widths) < 2 or widths[0] != 1 or len(set(widths)) != len(widths)
-            or any(m != metadata[0] for m in metadata)):
-        parser.error("provide matching packages starting at width 1")
+    widths, metadata = matched_packages(args.folders, inspect, "forward", args.compare_workers)
     device = hardware()
     commands = [[args.host, "run", f/"deploy.json"] for f in args.folders]
     checks = [diagnostic(cmd, env) for cmd in commands]
-    if (len(set(h for h, _ in checks)) != 1 or any(min(d.values()) < 2 for _, d in checks[1:])):
+    if len({h for h, _, _ in checks}) != 1 or any(
+            not (observed == 0 if width == 1 else 2 <= observed <= width)
+            for width, (_, shared, _) in zip(widths, checks, strict=True) for observed in shared.values()):
         raise ValueError(f"logit mismatch or missing grouped calls {checks}")
     trials = paired(commands, env, outputs, [
         (jobs(lengths, count), len(lengths), count, dict(prompt_lengths=lengths, generated=count))
         for lengths, count in [([3, 4, 1, 7, 11, 4, 5, 6], 16), ([8, 9, 16, 17, 2, 5, 6, 1], 8)]])
-    print(json.dumps(dict(**metadata[0], host_sha256=sha(args.host), hardware=device,
+    print(json.dumps(dict(**metadata, host_sha256=sha(args.host), hardware=device,
                           widths=widths, diagnostic_sha256=checks[0][0],
-                          shared_requests=[d for _, d in checks], trials=trials), indent=2))
+                          shared_requests=[d for _, d, _ in checks],
+                          operator_widths=[c for _, _, c in checks], trials=trials), indent=2))
 
 
 if __name__ == "__main__":

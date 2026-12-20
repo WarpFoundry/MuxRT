@@ -1,0 +1,231 @@
+{
+  "graph_sha256": "688b95494451f06461e8d20509e9c2c314af72c7ba88f79d9c19019d3b473db0",
+  "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+  "session_mib": 59,
+  "task": "forward-worker-comparison",
+  "workers_sha256": [
+    "f97c99f08c9087b39730f93977c4579459ed43c87474d099c66ff4db245ddea7",
+    "8681b80deef8ac6d0df8de13648449f63d1bc7f16dc8d39e653c04bcaa789946"
+  ],
+  "host_sha256": "80bb1a331ccd4de6d99fc65b55bc8766e807451e091fd5000ebf76afb2941e4e",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "widths": [
+    4,
+    4
+  ],
+  "diagnostic_sha256": "53177e627712cd9cfcbcb5fc0da5c7f2086cf8085210458cd59506fc72e27cb7",
+  "shared_requests": [
+    {
+      "prefill": 4,
+      "decode": 3
+    },
+    {
+      "prefill": 4,
+      "decode": 3
+    }
+  ],
+  "operator_widths": [
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 0,
+      "prefill.linear": 4,
+      "prefill.rms_rotary": 0,
+      "prefill.causal_gqa": 0,
+      "prefill.add": 0,
+      "prefill.gated": 4,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 0,
+      "decode.linear": 3,
+      "decode.rms_rotary": 0,
+      "decode.causal_gqa": 0,
+      "decode.add": 0,
+      "decode.gated": 3,
+      "decode.greedy": 0
+    },
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 4,
+      "prefill.linear": 4,
+      "prefill.rms_rotary": 4,
+      "prefill.causal_gqa": 0,
+      "prefill.add": 4,
+      "prefill.gated": 4,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 3,
+      "decode.linear": 3,
+      "decode.rms_rotary": 3,
+      "decode.causal_gqa": 0,
+      "decode.add": 3,
+      "decode.gated": 3,
+      "decode.greedy": 0
+    }
+  ],
+  "trials": [
+    {
+      "prompt_lengths": [
+        3,
+        4,
+        1,
+        7,
+        11,
+        4,
+        5,
+        6
+      ],
+      "generated": 16,
+      "output_sha256": "9abc9b2596aaa2a65e5ee620ec1285e791f0de2127db42b5d59b7dd5c3ce8e29",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          180.8426,
+          184.4975,
+          180.9733,
+          182.4053,
+          178.4967,
+          182.0362,
+          180.4325,
+          184.1798,
+          179.2275,
+          184.1249
+        ],
+        [
+          165.8321,
+          166.9625,
+          165.8246,
+          165.9641,
+          166.616,
+          163.8352,
+          165.0396,
+          160.7541,
+          163.5267,
+          161.8834
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        8,
+        9,
+        16,
+        17,
+        2,
+        5,
+        6,
+        1
+      ],
+      "generated": 8,
+      "output_sha256": "acffdc9f3bc0ab185bccc8276e6a58c3d700172b6ddb7dbadd59d2336dc16883",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          96.6057,
+          96.1409,
+          96.8147,
+          96.873,
+          94.6506,
+          96.478,
+          97.0675,
+          97.1574,
+          96.2024,
+          96.8444
+        ],
+        [
+          86.9588,
+          89.4072,
+          86.77,
+          87.3572,
+          87.1824,
+          86.8194,
+          87.2066,
+          88.0524,
+          88.6555,
+          86.7937
+        ]
+      ]
+    }
+  ]
+}

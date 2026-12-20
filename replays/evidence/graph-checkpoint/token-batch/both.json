@@ -1,0 +1,38 @@
+{
+  "schema": "graph-batch-v1",
+  "batch_size": 2,
+  "max_session_mib": 4,
+  "total_session_mib": 2,
+  "worst_median_speedup": 1.7153244042442168,
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "graph_sha256": "9e2ff759e92fea5f364d05e708a989c755e4c99d549ffa24eb153b853f81a35e",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "worker_sha256": "8681b80deef8ac6d0df8de13648449f63d1bc7f16dc8d39e653c04bcaa789946",
+  "host_sha256": "80bb1a331ccd4de6d99fc65b55bc8766e807451e091fd5000ebf76afb2941e4e",
+  "required_shared": [
+    "decode.add",
+    "decode.rms",
+    "decode.rotary",
+    "prefill.add",
+    "prefill.rms",
+    "prefill.rotary"
+  ],
+  "operator_widths": {
+    "prefill.embedding": 0,
+    "prefill.rms": 2,
+    "prefill.linear": 2,
+    "prefill.rotary": 2,
+    "prefill.causal_gqa": 0,
+    "prefill.add": 2,
+    "prefill.gated": 2,
+    "prefill.greedy": 0,
+    "decode.embedding": 0,
+    "decode.rms": 2,
+    "decode.linear": 2,
+    "decode.rotary": 2,
+    "decode.causal_gqa": 0,
+    "decode.add": 2,
+    "decode.gated": 2,
+    "decode.greedy": 0
+  }
+}

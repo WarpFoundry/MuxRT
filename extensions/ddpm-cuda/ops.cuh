@@ -1,5 +1,6 @@
 #pragma once
 #include <cuda_runtime.h>
+#include <muxrt/request_rows.cuh>
 #include <stdexcept>
 
 namespace ddpm {
@@ -9,14 +10,7 @@ inline void check(cudaError_t rc) {
 
 __device__ float silu(float x) { return x / (1.f + expf(-x)); }
 
-// Each Z plane operates on one cursor's buffers. A single row has no
-// dynamic lookup and passes only its own pointers as kernel arguments.
 constexpr int max_rows=8;
-template<class Row, int Count>
-struct Requests {
-    Row rows[Count];
-    __device__ Row get() const { return rows[Count==1 ? 0 : blockIdx.z]; }
-};
 
 template<class Input>
 struct Spatial {

@@ -41,6 +41,14 @@ class BatchPolicy(TestCase):
             policy = dict(self.policy, batch_size=width, total_session_mib=4*width)
             self.assertEqual(select(policy, self.host, self.folders, 16), folder/"deploy.json")
 
+    def test_phase_coverage(self, _):
+        policy = dict(self.policy, required_shared=["decode.rms"],
+                      operator_widths={"decode.rms": 4, "prefill.rms": 3})
+        self.assertEqual(select(policy, self.host, self.folders, 16), self.folders[1]/"deploy.json")
+        for keys in (["prefill.rms"], ["decode.add"]):
+            with self.assertRaises(ValueError):
+                select(dict(policy, required_shared=keys), self.host, self.folders, 16)
+
     def test_reject_stale_or_ambiguous(self, _):
         for key in ("hardware", "host_sha256", "graph_sha256", "worker_sha256",
                     "weights_sha256", "schema", "total_session_mib", "batch_size", "max_session_mib"):

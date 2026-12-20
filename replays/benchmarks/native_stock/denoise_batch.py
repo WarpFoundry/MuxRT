@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 from builders.graph.batch import digest, hardware, inspect_denoiser, sha
-from replays.benchmarks.graph_batch import paired
+from replays.benchmarks.graph_batch import coverage, matched_packages, paired
 
 
 def jobs(model, steps, trace=False, invalid=False):
@@ -53,11 +53,7 @@ def diagnostic(cmd, env, model):
         if peer["id"] != r["id"] or (peer.get("error") != "expected 3072 CHW noise values"
                                      if i == 1 else peer.get("ok") != r["ok"]):
             raise ValueError("failure isolation mismatch")
-    # Report the least-covered node of each kind, not just one successful launch.
-    coverage = {}
-    for key, kind in kinds.items():
-        coverage[kind] = min(coverage.get(kind, peaks[key]), peaks[key])
-    return gold, dict(denoise=max(peaks.values())), coverage
+    return gold, dict(denoise=max(peaks.values())), coverage(kinds, peaks)
 
 
 def main():
@@ -67,17 +63,7 @@ def main():
     parser.add_argument("--compare-workers", action="store_true",
                         help="compare two binaries at the same width and admission limit")
     args = parser.parse_args()
-    widths, metadata = zip(*(inspect_denoiser(f) for f in args.folders))
-    if args.compare_workers:
-        hashes = [m.pop("worker_sha256") for m in metadata]
-        if len(widths) != 2 or widths[0] != widths[1] or hashes[0] == hashes[1] or metadata[0] != metadata[1]:
-            parser.error("expected two different workers with the same graph and width")
-        extra = dict(task="diffuse-worker-comparison", workers_sha256=hashes)
-    else:
-        if (len(widths) < 2 or widths[0] != 1 or len(set(widths)) != len(widths)
-                or any(m != metadata[0] for m in metadata)):
-            parser.error("expected matched diffusion deployments starting at width 1")
-        extra = dict(task="diffuse")
+    widths, metadata = matched_packages(args.folders, inspect_denoiser, "diffuse", args.compare_workers)
     model = json.loads((args.folders[0]/"package/muxrt_model.json").read_bytes())["model"]
     commands = [[args.host, "run", f/"deploy.json"] for f in args.folders]
     env = dict(os.environ, MUXRT_POLICY="round-robin", PATH="/nonexistent")
@@ -91,8 +77,8 @@ def main():
     trials = paired(commands, env, outputs, [
         (jobs(model, steps), len(steps), steps, dict(steps=steps))
         for steps in ([4, 3, 1, 2], [3, 3, 3, 3])])
-    print(json.dumps(dict(**metadata[0], host_sha256=sha(args.host), hardware=hardware(),
-                          **extra, widths=widths, diagnostic_sha256=checks[0][0],
+    print(json.dumps(dict(**metadata, host_sha256=sha(args.host), hardware=hardware(),
+                          widths=widths, diagnostic_sha256=checks[0][0],
                           shared_requests=[d for _, d, _ in checks],
                           operator_widths=[c for _, _, c in checks], trials=trials), indent=2))
 

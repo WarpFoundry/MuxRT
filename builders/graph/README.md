@@ -470,6 +470,22 @@ done
 
 默认宽度 1。宽度 2 至 8 需要带 prefill_rows 的增量贪心计划和可合批的线性层。每个请求仍独立生成一条序列。打包器写入 max_sessions、open_batch、step_batch。实例执行器按相同阶段和节点收集就绪请求，图扩展向 CUDA 传递每行的输入和输出地址。单个投影输入超过 8 行时可单独执行。KV 页、输出、错误和释放归各自会话。AxonMill 根据[回放结果](../../docs/acceptance.md#跨请求投影合批)离线推荐批宽。预算只计算每会话预留之和，部署还需扣除驻留与工作显存。
 
+### 解码器逐行算子合批
+
+在增量贪心图上，短块的 RMS、旋转位置编码、融合 RMS 与旋转位置编码、加法、乘法、ReLU、SiLU 及融合 SiLU 乘法可合批。只合并行轴已证明安全的节点。每个请求最多 8 行，超出时该请求单独执行。投影仍使用原来的跨请求行布局。新路径和 DDPM 共用 CUDA 请求描述，每个请求按自己的起始位置偏移旋转表及逐行常量，较短请求跳过多余线程块。注意力和 KV 页仍逐请求处理。
+
+按上节构造各宽度部署。复验时使用同一份带临时槽与末行投影的计划，两个版本分别放在 OLD、NEW 下，对照版本为 6cefcdc4。SmolLM2 使用容量 32、预填充上限 32，Qwen3 使用容量 528、预填充上限 64，均开启配对门投影，Qwen3 还开启融合 RMS 与旋转。两者均设 diagnostic_rows 为 1，完整分数诊断按单行提示块运行。另用 check_generation 在不同长度混合块上验证逐元素结果。
+
+```sh
+python -m replays.benchmarks.graph_batch --compare-workers "$HOST" "$OLD/w4" "$NEW/w4"
+python -m replays.benchmarks.graph_batch "$HOST" "$NEW/w1" "$NEW/w2" "$NEW/w4" > "$REPORT"
+python -I "$AXONMILL/axonmill/compilers/select_batch.py" "$REPORT" --max-session-mib 4 --require-shared prefill.rms prefill.rotary prefill.add decode.rms decode.rotary decode.add > "$POLICY"
+python -m builders.graph.batch "$POLICY" "$HOST" "$NEW/w1" "$NEW/w2" "$NEW/w4" --max-session-mib 4
+python -m builders.graph.check_generation "$HOST" "$WORKER" --optimizer "$AXONMILL/axonmill/compilers/prefix.py"
+```
+
+以上预算与算子名适用于 SmolLM2 的实测制品。operator_widths 根据阶段和物理算子命名，例如融合后使用 decode.rms_rotary。每类节点的值是各节点实际达到的最大合批数中的最小值，零表示至少有一个节点没有合批。只在需要每个节点都曾达到候选宽度时传入 --require-shared。诊断结果受输入和调度顺序影响，不能用来推断生产环境始终满批。比较两个工作进程时须固定宽度，报告不能用于选择宽度。
+
 ### 离线批宽建议契约
 
 `graph-batch-v1` 仅供部署前选包。任意生产者都可写出相同字段。离线工具核对 schema、batch_size、筛选上限 max_session_mib 及实际预留 total_session_mib，同时执行本地预算上限。候选包中应恰有一个匹配批宽。hardware 沿用单卡 nvidia-smi 的型号、驱动和计算能力三列。host_sha256、worker_sha256 和 weights_sha256 分别绑定原生宿主、工作进程和权重文件。graph_sha256 绑定去除 max_sessions、step_batch 和 open_batch 后的整个包描述，计算方式见 [batch.py](batch.py)。显式检查这三个字段与目标批宽一致。性能评分只用于离线分析。

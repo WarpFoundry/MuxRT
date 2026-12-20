@@ -2,6 +2,7 @@
 // executor owns dependency order, temporary lifetimes and session admission.
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/tensor_batch.hpp>
+#include <muxrt/request_rows.cuh>
 #include <muxrt/tensor_timing.hpp>
 #include <muxrt/bf16_projection_rows.cuh>
 #include <cuda_bf16.h>
@@ -98,6 +99,24 @@ template<class T> struct TokenRows {
     }
 };
 
+__device__ __forceinline__ float element(Op op,const B* a,const B* b,int i) {
+    float v=0.f;
+    if (op == Op::add) {
+        v = float(a[i]) + float(b[i]);
+    } else if (op == Op::mul) {
+        v = float(a[i]) * float(b[i]);
+    } else if (op==Op::silu || op==Op::silu_mul) {
+        v=float(a[i]);
+        v=v/(1.f+expf(-v));
+        // Keep the explicit BF16 boundary even without a temporary buffer.
+        if (op==Op::silu_mul) v=float(B(v))*float(b[i]);
+    } else if (op == Op::relu) {
+        v = float(a[i]);
+        if (v < 0.f) v = 0.f;
+    }
+    return v;
+}
+
 __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, int m, int n, int k, int stride, int rows, int cols, bool append) {
     const int local = blockIdx.x * blockDim.x + threadIdx.x;
     if (local >= rows*cols) return;
@@ -116,19 +135,7 @@ __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, 
     } else if (op == Op::transpose) {
         if (append) { out[local]=a[local]; return; }
         v = float(a[col*m+row]);
-    } else if (op == Op::add) {
-        v = float(a[i]) + float(b[i]);
-    } else if (op == Op::mul) {
-        v = float(a[i]) * float(b[i]);
-    } else if (op==Op::silu || op==Op::silu_mul) {
-        v=float(a[i]);
-        v=v/(1.f+expf(-v));
-        // Keep the explicit BF16 boundary even without a temporary buffer.
-        if (op==Op::silu_mul) v=float(B(v))*float(b[i]);
-    } else if (op == Op::relu) {
-        v = float(a[i]);
-        if (v < 0.f) v = 0.f;
-    }
+    } else v=element(op,a,b,i);
     out[i] = __float2bfloat16(v);
 }
 
@@ -421,6 +428,8 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
     require(shape==expected,"incorrect output shape for "+name);
     return op;
 }
+
+#include "token_batch.cuh"
 
 // Only stable append rows may participate. The phase registry fixes the
 // weight, layout and reduction order; history and output storage stay private.
@@ -728,6 +737,8 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         if (batch>1 && (op==Op::linear || op==Op::gated) && inst.args[0].compact && inst.aligned()) {
             registry.add_batch(key,"",projection_batch(inst,batch));
             grouped=true;
+        } else if (batch>1 && token_batchable(inst)) {
+            registry.add_batch(key,"",token_batch(inst,batch));
         }
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         auto size=storage[0]*storage[1]*2;

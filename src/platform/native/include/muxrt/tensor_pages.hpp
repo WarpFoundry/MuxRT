@@ -1,4 +1,4 @@
-// Append one immutable row per committed turn. Page IDs are local to one
+// Append a contiguous range within one page per committed turn. Page IDs are local to one
 // state group. The provider maps page addresses in its own stream order.
 #pragma once
 #include "execution_memory.hpp"
@@ -11,6 +11,14 @@ struct RowLayout {
     uint32_t capacity, width;
     using Map = std::function<void(void* directory, uint32_t index, const void* page)>;
     Map map;
+    bool leading_rows=false; // Leading dimension counts rows in the pending block.
+    uint64_t rows(uint64_t pos, const std::vector<uint64_t>& shape) const {
+        if (leading_rows && shape.empty()) throw std::invalid_argument("missing page row extent");
+        auto n=leading_rows ? shape.front() : 1;
+        if (!width || !n || pos>=capacity || n>capacity-pos || n>width-pos%width)
+            throw std::length_error("tensor block exceeds page or capacity");
+        return n;
+    }
     uint32_t count() const {
         if (!capacity || !width || !map) throw std::invalid_argument("invalid tensor pages");
         return 1+(capacity-1)/width;
@@ -54,11 +62,12 @@ class PagedRow {
     };
     std::shared_ptr<Store> store;
     std::optional<PageTable::Append> write;
-    uint32_t length;
+    uint32_t length, extent;
     bool grew=false;
     unsigned char* destination=nullptr;
 
-    explicit PagedRow(std::shared_ptr<Store> s):store(std::move(s)),length(store->table.length()+1) {}
+    PagedRow(std::shared_ptr<Store> s,uint32_t count)
+        :store(std::move(s)),length(store->table.length()+count),extent(count) {}
 public:
     PagedRow(const PagedRow&)=delete;
     ~PagedRow() {
@@ -68,15 +77,17 @@ public:
     template<class Allocate>
     static std::shared_ptr<PagedRow> stage(const std::shared_ptr<const RowLayout>& layout,
                                            const PagedRow* prev, const BufferArena& arena,
-                                           uint64_t pos, uint64_t bytes, Allocate allocate) {
+                                           uint64_t pos, uint64_t bytes, uint64_t count, Allocate allocate) {
         layout->growth(pos,bytes);
+        if (!count || count>layout->capacity-pos || count>layout->width-pos%layout->width)
+            throw std::length_error("noncontiguous page write");
         if (bool(pos)!=bool(prev)) throw std::invalid_argument("missing or unexpected page history");
         auto s=prev ? prev->store : std::make_shared<Store>(layout,allocate(layout->directory_bytes()),bytes);
         if (s->layout!=layout || s->row_bytes!=bytes || !arena.owns(s->directory) ||
             s->table.length()!=pos || (prev && prev->length!=pos))
             throw std::invalid_argument("incompatible page history");
-        auto row=std::shared_ptr<PagedRow>(new PagedRow(s));
-        row->write.emplace(s->table.append(1));
+        auto row=std::shared_ptr<PagedRow>(new PagedRow(s,count));
+        row->write.emplace(s->table.append(count));
         auto view=row->write->view();
         auto id=view.ids[view.count-1];
         // A private pool starts at zero and returns rejected pages in LIFO order.
@@ -90,9 +101,10 @@ public:
         return row;
     }
 
+    bool valid_advance(uint64_t advance) const { return !write || advance==extent; }
     void commit() noexcept {
         if (write) {
-            write->commit(1);
+            write->commit(extent);
             write.reset();
         }
     }
@@ -101,7 +113,7 @@ public:
         if (!write) throw std::logic_error("committed tensor row");
         return destination;
     }
-    uint64_t bytes() const { return store->row_bytes; }
+    uint64_t bytes() const { return store->row_bytes*extent; }
     const std::string& domain() const { return store->directory.domain(); }
     uint32_t size() const { return length; }
     uint32_t width() const { return store->layout->width; }

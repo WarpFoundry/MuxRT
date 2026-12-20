@@ -96,4 +96,39 @@ int main() {
     assert(c->buffer_stats().live==512);
     c->append(2);
     assert(c->step().at("output")==42);
+
+    c.reset();
+    unsigned count=3, advance=2;
+    TensorRegistry blocks;
+    blocks.add("emit","",[&](const ShapeContext& ctx){
+        return TensorSpec(DType::I32,ctx.domain,{count,1});
+    },{{"fill",[](auto&,auto&){return true;},
+        [](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
+            for (unsigned i=0;i<spec.elements();++i)
+                static_cast<unsigned*>(dst)[i]=f.position+i+1;
+        }}});
+    blocks.append_rows("emit","",{7,4,[](void*,uint32_t,const void*){},true});
+    auto publish=[&](auto&,auto&,auto&,uint64_t pos,const Tensor& t)->Decision {
+        auto* rows=t.history();
+        assert(rows->size()==pos+count);
+        for (unsigned i=0;i<rows->size();++i)
+            assert(static_cast<const unsigned*>(rows->page(i/4))[i%4]==i+1);
+        return {"loop",nullptr,advance,"rows"};
+    };
+    TensorModel chunked(plan,blocks,publish,{},SessionMemory(plan,"cpu:0",pool,768));
+    auto cursor=chunked.start("run",{});
+    try { cursor->step(); assert(false); } catch (const std::invalid_argument&) {}
+    assert(!cursor->buffer_stats().live);
+    advance=3;
+    cursor->step();
+    count=advance=2; // Only one row remains in the first page.
+    try { cursor->step(); assert(false); } catch (const std::length_error&) {}
+    assert(cursor->buffer_stats().live==512);
+    count=advance=1;
+    cursor->step();
+    count=advance=4; // Last page is partial.
+    try { cursor->step(); assert(false); } catch (const std::length_error&) {}
+    count=advance=3;
+    cursor->step();
+    assert(cursor->buffer_stats().live==768);
 }

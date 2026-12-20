@@ -61,7 +61,11 @@ struct TensorOp {
     std::shared_ptr<const TensorBatch> batch;
     std::shared_ptr<TensorProfiles> profiles;
     std::shared_ptr<const RowLayout> pages;
-    template<class Bank> static void commit(Bank& bank) noexcept {
+    template<class Bank> static void commit(Bank& bank, uint64_t advance) {
+        // Validate all groups before publishing any one of them.
+        for (const auto& value:bank)
+            if (value && value->history() && !value->history()->valid_advance(advance))
+                throw std::invalid_argument("page extent differs from phase advance");
         for (auto& value:bank) if (value) value->commit();
     }
     explicit operator bool() const { return infer && !variants.empty(); }
@@ -76,9 +80,16 @@ struct TensorOp {
         Tensor allocate(const TensorModel::Frame& frame) const {
             if (!pages) return Tensor(output, frame.allocate(output.bytes()));
             const auto& prior=frame.state(0);
-            if (prior && !(prior->spec()==output)) throw std::invalid_argument("changed page format");
+            auto count=pages->rows(frame.position,output.shape());
+            if (prior && !(prior->spec()==output)) {
+                const auto& old=prior->spec();
+                if (!pages->leading_rows || old.dtype()!=output.dtype() || !old.contiguous() ||
+                    old.shape().size()!=output.shape().size() ||
+                    !std::equal(old.shape().begin()+1,old.shape().end(),output.shape().begin()+1))
+                    throw std::invalid_argument("changed page format");
+            }
             auto row=PagedRow::stage(pages,prior ? prior->history() : nullptr,frame.arena(),
-                                     frame.position,output.bytes(),[&](auto n) { return frame.allocate(n); });
+                                     frame.position,output.bytes()/count,count,[&](auto n) { return frame.allocate(n); });
             return Tensor(output,std::move(row));
         }
         Tensor operator()(const TensorModel::Frame& frame) const {
@@ -212,7 +223,7 @@ struct TensorOp {
             if (pages && (!node.write || node.reads.empty() || node.reads.front()!=*node.write ||
                           !spec.contiguous()))
                 throw std::invalid_argument("paged output must append to its own state");
-            const auto charge = pages ? pages->growth(position,spec.bytes()) : BufferArena::charge(spec.bytes());
+            const auto charge = pages ? pages->growth(position,spec.bytes()/pages->rows(position,spec.shape())) : BufferArena::charge(spec.bytes());
             if (charge > capacity - live) throw std::length_error("phase exceeds session memory");
             live += charge;
             plan.peak = std::max(plan.peak, live - baseline);

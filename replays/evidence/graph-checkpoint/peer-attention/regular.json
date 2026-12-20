@@ -1,0 +1,25 @@
+{
+  "schema": "decoder-shared-batch-v1",
+  "batch_size": 4,
+  "lengths": [
+    4,
+    8
+  ],
+  "total_session_mib": 16,
+  "max_session_mib": 16,
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "logical_sha256": "a835cbaee27791fbeef48feb72c1bfb7cb97d927c36f39f21dfd5b8d6e7831b1",
+  "files_sha256": {
+    "worker": "3d0efc04d1a31cad15c18a8e87d41827bbba06b42a0584f0b266c4a78e6bd71f",
+    "weights.bin": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+  },
+  "plans_sha256": [
+    "78683120c50f3113273858a3a3aad22362149b8fd4e58e9f5cbf0c753973509c",
+    "9e2ff759e92fea5f364d05e708a989c755e4c99d549ffa24eb153b853f81a35e"
+  ],
+  "session_mib": [
+    4,
+    1
+  ]
+}

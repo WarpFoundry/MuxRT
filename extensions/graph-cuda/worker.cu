@@ -390,10 +390,8 @@ struct Instruction {
                 if (grouped==rows) return;
             }
             int tail=rows-grouped;
-            int warps=1;
-            if (width%16==0 && (tail<=4 || end>16))
-                warps=std::min(8,std::max(width/16,(end+15)/16));
-            if (tail==1 && ((width==64 && stage_values<64>(end)) || (width==128 && stage_values<128>(end)))) {
+            int warps=tail_warps(width,end,tail);
+            if (!warps) {
                 auto kernel=width==64 ? staged_kernel<64>(end) : staged_kernel<128>(end);
                 kernel<<<dim3(n/width,1,width/ValueStage::features),ValueStage::threads,ValueStage::bytes(end)>>>(
                     a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
@@ -493,9 +491,10 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
 using PanelLayouts = std::map<string,std::pair<bool,bool>>;
 
 // Scope sharing to a pair lowered from the same graph and device allocation.
-// Compare projection and token launch bindings, including the per-frame
+// Compare launch bindings, including the per-frame
 // accessor. Equal logical indices or equal matrix dimensions alone are unsafe.
 struct SharedBindings {
+    bool attention=false;
     struct Entry {
         Instruction inst;
         std::shared_ptr<const TensorBatch> batch;
@@ -840,9 +839,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             bind(projection_batch(inst,batch));
             grouped=true;
         } else if (batch>1 && op==Op::gqa && inst.append) {
-            // The maximum visible KV length affects the reduction geometry.
-            // Keep each plan's attention batch independent.
-            registry.add_batch(key,"",attention_batch(inst,batch));
+            if (shared && shared->attention) bind(attention_batch(inst,batch));
+            else registry.add_batch(key,"",attention_batch(inst,batch));
         } else if (batch>1 && token_batchable(inst)) {
             bind(token_batch(inst,batch));
         }
@@ -987,16 +985,16 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
 class RoutedDecoder final : public Model, public StepBatch {
     std::unique_ptr<Model> control, candidate;
     std::vector<size_t> lengths;
-    bool unanimous;
+    string batch_rule;
     bool eligible(const Json& ids) const {
         return ids.is_array() && std::binary_search(lengths.begin(),lengths.end(),ids.size());
     }
 public:
     RoutedDecoder(std::unique_ptr<Model> base, std::unique_ptr<Model> alternate,
-                  std::vector<size_t> selected,bool together)
-        :control(std::move(base)),candidate(std::move(alternate)),lengths(std::move(selected)),unanimous(together) {}
+                  std::vector<size_t> selected,string rule)
+        :control(std::move(base)),candidate(std::move(alternate)),lengths(std::move(selected)),batch_rule(std::move(rule)) {}
     Model& initial_batch(const Json& requests) override {
-        if (!unanimous) return *this;
+        if (batch_rule!="unanimous") return *this;
         for (const auto& row:requests) {
             // A malformed request must not prevent valid peers from opening.
             if (!row.contains("input") || !row["input"].contains("token_ids") ||
@@ -1016,7 +1014,7 @@ public:
     Json load_report() const override {
         auto report=control->load_report();
         report["length_route"]={{"lengths",lengths},{"candidate",candidate->load_report()}};
-        if (unanimous) report["length_route"]["batch_rule"]="unanimous";
+        if (!batch_rule.empty()) report["length_route"]["batch_rule"]=batch_rule;
         return report;
     }
     std::unique_ptr<Session> open(string task,Json input) override {
@@ -1056,10 +1054,11 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     if (!options.contains("length_route"))
         return lower(pool,plan,inspected,weights,bytes,nullptr,false);
     const auto& route=options.at("length_route");
-    const bool together=route.contains("batch_rule");
-    require(route.is_object() && route.size()==(together ? 4 : 3),"invalid shared graph route");
-    if (together) require(route.at("batch_rule")=="unanimous" && plan.at("max_sessions")>1,
-                          "invalid shared graph batch rule");
+    const auto rule=route.value("batch_rule",string{});
+    require(route.is_object() && route.size()==(rule.empty() ? 3 : 4),"invalid shared graph route");
+    if (route.contains("batch_rule"))
+        require((rule=="unanimous" || rule=="shared_attention") && plan.at("max_sessions")>1 &&
+                plan.at("step_batch").at("forward")>1,"invalid shared graph batch rule");
     const auto& selected=route.at("lengths");
     const auto& capacity=options.at("graph").at("nodes").at(0).at("shape").at(0);
     require(selected.is_array() && !selected.empty(),"missing shared graph lengths");
@@ -1075,15 +1074,16 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     alternate["execution_plan"]=route.at("execution_plan");
     PanelLayouts layouts;
     SharedBindings bindings;
+    bindings.attention=rule=="shared_attention";
     auto base=lower(pool,plan,inspected,weights,bytes,&layouts,false,&bindings);
     Json check;
     auto candidate=lower(pool,alternate,inspected ? &check : nullptr,weights,bytes,&layouts,true,&bindings);
     if (inspected) {
         (*inspected)["length_route"]={{"lengths",lengths},{"workspace_bytes",check.at("workspace_bytes")}};
-        if (together) (*inspected)["length_route"]["batch_rule"]="unanimous";
+        if (!rule.empty()) (*inspected)["length_route"]["batch_rule"]=rule;
         return nullptr;
     }
-    return std::make_unique<RoutedDecoder>(std::move(base),std::move(candidate),std::move(lengths),together);
+    return std::make_unique<RoutedDecoder>(std::move(base),std::move(candidate),std::move(lengths),rule);
 }
 } // namespace graph
 

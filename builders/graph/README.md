@@ -1395,7 +1395,7 @@ bin/muxrt import --graph --select decision.json plain shared --max-session-mib 1
 满足条件的投影和逐词元算子使用同一个 TensorBatch 对象并设置非零逻辑顺序。
 平台只在相同任务、相同阶段且对象相同的情况下合批。每个请求仍用自己的物理
 节点序号、页目录、临时槽位和状态事务。注意力的归约方式受批内最大可见长度
-影响，继续按计划分开发射。TensorBatch 原生头文件布局有变化，相关插件需重编。
+影响，默认按计划分开发射。TensorBatch 原生头文件布局有变化，相关插件需重编。
 
 固定路由测量可以隔离 worker 的影响。使用同一份可信四会话共享路由包建立两个
 测试副本，保持图、会话额度和权重不变，只换入同一架构编译的两个 worker。
@@ -1411,3 +1411,40 @@ python3 -S -m replays.benchmarks.graph_peer "$HOST" "$REFERENCE" "$BEFORE" "$AFT
 长度和至少一个回退长度。测量前按阶段、节点和两种请求数量核对投影记录，
 将双方记录还原成一次联合发射。单计划峰值和联合发射次数分开报告。
 参见[两类性能对照](../../docs/acceptance.md#跨计划合批)。
+
+## 可选的跨计划注意力合批
+
+同一 BF16 逻辑图、两份物理计划、单个多会话 worker 可以试用
+`decoder-attention-v1`。请求仍按初始提示长度独立选图。只有已验证兼容的
+分页注意力节点才共享发射。每个请求分别绑定查询起点、输出地址、KV 页目录
+和可见长度。整块查询与尾部查询分别组装。尾部所需的 warp 数不同或单请求
+应使用专用暂存内核时，保留原分组。这个选项和整批一致选图互斥。
+
+使用同一新版 worker 重建 plain 和 compact，分别生成两组独立提示的阶段报告。
+沿用前文按长度筛选流程，批宽 4，会话预算 16 MiB。先在 AxonMill 仓库运行。
+
+```sh
+python3 -S -m axonmill.compilers.select_decoder "$OUT/panel0.json" "$OUT/panel257.json" \
+  --route-lengths --shared-worker --shared-attention --max-session-mib 16 > "$OUT/attention.json"
+```
+
+去掉 `--shared-attention` 生成 regular.json。使用参与测量的宿主分别打包到
+enabled 和 regular。以下从 MuxRT 仓库运行，示例的候选长度为 4、8。
+
+```sh
+python3 -S -m builders.graph.routes "$OUT/attention.json" "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/enabled" --max-session-mib 16
+python3 -S -m builders.graph.routes "$OUT/regular.json" "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/regular" --max-session-mib 16
+python3 -S -m replays.benchmarks.graph_peer "$HOST" "$OUT/plain" "$OUT/regular" "$OUT/enabled" \
+  --attention --mix 4 1 8 2 4 1 8 2 --mix 4 8 4 1 4 8 4 1 \
+  --mix 8 9 4 16 8 9 4 16 --mix 1 2 3 5 1 2 3 5
+python3 -S -m replays.benchmarks.graph_route_trials "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/enabled" "$OUT/attention.json" --mix 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 \
+  --mix 4 1 8 2 4 1 8 2 --mix 8 9 4 16 8 9 4 16 > "$OUT/trials.json"
+```
+
+第一项回放只允许 batch_rule 不同。第二项对照基础单计划。将第二项报告通过
+`--qualify "$OUT/trials.json"` 传给前面的 AxonMill 选图命令，另存 decision.json。
+若使用安装包，同一宿主的 `import --graph --route` 入口也支持此提案。
+正式选择遵循[混合流量验收](../../docs/acceptance.md#跨计划注意力合批)。

@@ -1,0 +1,433 @@
+{
+  "task": "decoder-shared-bursts-v1",
+  "policy": {
+    "schema": "decoder-attention-v1",
+    "batch_size": 4,
+    "lengths": [
+      4,
+      8
+    ],
+    "total_session_mib": 16,
+    "max_session_mib": 16,
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+    "logical_sha256": "a835cbaee27791fbeef48feb72c1bfb7cb97d927c36f39f21dfd5b8d6e7831b1",
+    "files_sha256": {
+      "worker": "3d0efc04d1a31cad15c18a8e87d41827bbba06b42a0584f0b266c4a78e6bd71f",
+      "weights.bin": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+    },
+    "plans_sha256": [
+      "78683120c50f3113273858a3a3aad22362149b8fd4e58e9f5cbf0c753973509c",
+      "9e2ff759e92fea5f364d05e708a989c755e4c99d549ffa24eb153b853f81a35e"
+    ],
+    "session_mib": [
+      4,
+      1
+    ]
+  },
+  "shared_sha256": "3d84fd3e872703a3a323463a018256d3651acb2b0f95a57ebe68995ecb577a0d",
+  "trials": [
+    {
+      "prompt_lengths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "generated": 17,
+      "profiles": [
+        "control",
+        "control",
+        "control",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control"
+      ],
+      "verified_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "projection_peaks": {
+        "control": 4,
+        "candidate": 0
+      },
+      "mixed_projections": [
+        {
+          "phase": "decode",
+          "control": 3,
+          "candidate": 1,
+          "launches": 4832
+        },
+        {
+          "phase": "prefill",
+          "control": 3,
+          "candidate": 1,
+          "launches": 302
+        }
+      ],
+      "mixed_attention_tails": [
+        {
+          "phase": "decode",
+          "control": 3,
+          "candidate": 1,
+          "launches": 960
+        },
+        {
+          "phase": "prefill",
+          "control": 3,
+          "candidate": 1,
+          "launches": 30
+        }
+      ],
+      "serial_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "output_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          165.8286,
+          187.1973,
+          183.8378,
+          176.3933,
+          179.898,
+          183.3667,
+          174.4502,
+          180.4397,
+          181.6438,
+          179.7994
+        ],
+        [
+          185.9734,
+          177.1584,
+          180.7592,
+          185.5554,
+          175.4843,
+          183.3868,
+          182.6348,
+          175.6063,
+          188.8032,
+          185.1709
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        4,
+        1,
+        8,
+        2,
+        4,
+        1,
+        8,
+        2
+      ],
+      "generated": 17,
+      "profiles": [
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control"
+      ],
+      "verified_sha256": "852aebbb391d101ec44ab9da612481e36a168924e63d80c66ce4fc7d759cf0df",
+      "projection_peaks": {
+        "control": 2,
+        "candidate": 2
+      },
+      "mixed_projections": [
+        {
+          "phase": "decode",
+          "control": 2,
+          "candidate": 2,
+          "launches": 4832
+        },
+        {
+          "phase": "prefill",
+          "control": 2,
+          "candidate": 2,
+          "launches": 302
+        }
+      ],
+      "mixed_attention_tails": [
+        {
+          "phase": "decode",
+          "control": 2,
+          "candidate": 2,
+          "launches": 960
+        },
+        {
+          "phase": "prefill",
+          "control": 2,
+          "candidate": 1,
+          "launches": 60
+        }
+      ],
+      "serial_sha256": "852aebbb391d101ec44ab9da612481e36a168924e63d80c66ce4fc7d759cf0df",
+      "output_sha256": "852aebbb391d101ec44ab9da612481e36a168924e63d80c66ce4fc7d759cf0df",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          84.9962,
+          86.8295,
+          85.1323,
+          87.975,
+          88.1316,
+          88.0823,
+          87.4964,
+          77.8999,
+          81.9929,
+          85.1891
+        ],
+        [
+          95.4317,
+          93.5293,
+          94.1317,
+          94.794,
+          92.8982,
+          91.3188,
+          94.1187,
+          91.9906,
+          92.1977,
+          95.0504
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        8,
+        9,
+        4,
+        16,
+        8,
+        9,
+        4,
+        16
+      ],
+      "generated": 17,
+      "profiles": [
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control"
+      ],
+      "verified_sha256": "9c2f217e3dcaf622758d6c31c49bd34841264834dec637c830a2af463cb3ce88",
+      "projection_peaks": {
+        "control": 2,
+        "candidate": 2
+      },
+      "mixed_projections": [
+        {
+          "phase": "decode",
+          "control": 2,
+          "candidate": 2,
+          "launches": 4832
+        },
+        {
+          "phase": "prefill",
+          "control": 2,
+          "candidate": 2,
+          "launches": 2
+        }
+      ],
+      "mixed_attention_tiles": [
+        {
+          "phase": "prefill",
+          "control": 2,
+          "candidate": 1,
+          "launches": 60
+        }
+      ],
+      "mixed_attention_tails": [
+        {
+          "phase": "decode",
+          "control": 2,
+          "candidate": 2,
+          "launches": 960
+        },
+        {
+          "phase": "prefill",
+          "control": 1,
+          "candidate": 1,
+          "launches": 60
+        }
+      ],
+      "serial_sha256": "9c2f217e3dcaf622758d6c31c49bd34841264834dec637c830a2af463cb3ce88",
+      "output_sha256": "9c2f217e3dcaf622758d6c31c49bd34841264834dec637c830a2af463cb3ce88",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          93.1481,
+          91.0063,
+          92.8078,
+          90.6122,
+          93.0666,
+          88.2684,
+          90.108,
+          90.9148,
+          87.6499,
+          92.3943
+        ],
+        [
+          97.4404,
+          94.8089,
+          93.6958,
+          94.7543,
+          94.7231,
+          92.2475,
+          88.8883,
+          90.1213,
+          95.2878,
+          98.4444
+        ]
+      ]
+    }
+  ]
+}

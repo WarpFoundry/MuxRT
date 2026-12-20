@@ -7,6 +7,7 @@ import subprocess
 from statistics import median
 
 from builders.graph.batch import hardware, sha
+from builders.graph.routes import BATCH_RULES
 from .graph_batch import jobs, outputs, warm
 
 
@@ -56,10 +57,10 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
     catalog = json.loads(subprocess.check_output([host, "resolve", routed], env=env, timeout=60))
     selected = set(policy["lengths"])
     unanimous = policy["schema"] == "decoder-unanimous-v1"
-    shared = unanimous or policy["schema"] in ("decoder-shared-lengths-v1", "decoder-shared-batch-v1")
+    rule = BATCH_RULES.get(policy["schema"])
+    shared = rule is not None or policy["schema"] in ("decoder-shared-lengths-v1", "decoder-shared-batch-v1")
     if shared:
         plan, = catalog["plans"]
-        rule = "unanimous" if unanimous else None
         if (plan["options"]["length_route"].get("batch_rule") != rule
                 or plan["options"]["length_route"]["lengths"] != policy["lengths"]
                 or plan["max_sessions"] != policy.get("batch_size", 1)):
@@ -99,17 +100,20 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
             actual.append(profile)
             for step in row["trace"]:
                 for op in step["resources"]["operators"]:
-                    count = op.get("projection_requests", 0)
-                    if "profile_requests" in op:
-                        local = op["profile_requests"]
-                        if not 0 < local < count <= policy["batch_size"]:
-                            raise ValueError("invalid mixed projection width")
+                    if "profile_requests" not in op:
+                        peaks[profile] = max(peaks[profile], op.get("projection_requests", 0))
+                    for field, kind in (("profile_requests", "projection"),
+                                        ("attention_tile_local", "attention_tile"),
+                                        ("attention_tail_local", "attention_tail")):
+                        if field not in op:
+                            continue
+                        local, count = op[field], op[kind+"_requests"]
+                        if type(local) is not int or type(count) is not int or not 0 < local < count <= policy["batch_size"]:
+                            raise ValueError(f"invalid mixed {kind} width")
                         base_width = local if profile == "control" else count-local
                         key = (step["phase"], op["node"], base_width, count-base_width)
-                        hits = mixed.setdefault(key, {"control": 0, "candidate": 0})
+                        hits = mixed.setdefault(kind, {}).setdefault(key, {"control": 0, "candidate": 0})
                         hits[profile] += 1
-                    else:
-                        peaks[profile] = max(peaks[profile], count)
     else:
         actual = [profiles[row["plan"]] for row in sorted(rows, key=lambda r: int(r["id"]))]
     wanted = ["candidate" if n in selected else "control" for n in lengths]
@@ -125,15 +129,15 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
                   host_sha256=policy["host_sha256"], hardware=policy["hardware"])
     if shared and policy.get("batch_size", 1) > 1:
         result["projection_peaks"] = peaks
-        if mixed:
+        for kind, records in mixed.items():
             launches = {}
-            for (phase, _, left, right), hits in mixed.items():
+            for (phase, _, left, right), hits in records.items():
                 n, rem = divmod(hits["control"], left)
                 if rem or hits["candidate"] != n*right:
-                    raise ValueError("inconsistent mixed projection trace")
+                    raise ValueError(f"inconsistent mixed {kind} trace")
                 key = (phase, left, right)
                 launches[key] = launches.get(key, 0) + n
-            result["mixed_projections"] = [
+            result["mixed_"+kind+"s"] = [
                 dict(phase=phase, control=a, candidate=b, launches=n)
                 for (phase, a, b), n in sorted(launches.items())]
     if unanimous:

@@ -5,16 +5,16 @@ import os
 from pathlib import Path
 
 from builders.graph.batch import inspect_pair, plan_digest, inspect
-from builders.graph.routes import shared_target
+from builders.graph.routes import BATCH_RULES, shared_target
 from .graph_batch import jobs, outputs, paired, warm
 from .graph_routes import verify
 
 
 def bind(control, candidate, shared, policy, maximum):
     expected = "decoder-shared-batch-v1" if policy.get("batch_size", 1) > 1 else "decoder-shared-lengths-v1"
-    unanimous = policy["schema"] == "decoder-unanimous-v1"
-    if unanimous and policy.get("batch_size", 1) > 1:
-        expected = "decoder-unanimous-v1"
+    rule = BATCH_RULES.get(policy["schema"])
+    if rule and policy.get("batch_size", 1) > 1:
+        expected = policy["schema"]
     if policy["schema"] != expected:
         raise ValueError("expected a shared decoder policy")
     pair, (base, alt) = inspect_pair([control, candidate], maximum)
@@ -22,7 +22,7 @@ def bind(control, candidate, shared, policy, maximum):
         if pair[key] != policy[key]:
             raise ValueError("different decoder pair")
     width, actual = inspect(shared)
-    shared_target([base["targets"]["cuda"], alt["targets"]["cuda"]], policy["lengths"], unanimous=unanimous)
+    shared_target([base["targets"]["cuda"], alt["targets"]["cuda"]], policy["lengths"], rule=rule)
     if (width != policy.get("batch_size", 1) or width != pair["batch_size"]
             or actual["graph_sha256"] != plan_digest(base)
             or width * actual["session_mib"] != policy["total_session_mib"]
@@ -45,8 +45,9 @@ def replay(host, control, candidate, shared, policy, mixes):
                         verified_sha256=check["output_sha256"])
         if "projection_peaks" in check:
             metadata["projection_peaks"] = check["projection_peaks"]
-        if "mixed_projections" in check:
-            metadata["mixed_projections"] = check["mixed_projections"]
+        for key in ("mixed_projections", "mixed_attention_tiles", "mixed_attention_tails"):
+            if key in check:
+                metadata[key] = check[key]
         if "opening_batches" in check:
             metadata["opening_batches"] = check["opening_batches"]
         workloads.append((jobs(mix, 17), len(mix), 17, metadata))

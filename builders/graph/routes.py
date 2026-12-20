@@ -10,15 +10,18 @@ import tempfile
 from .batch import inspect_pair, hardware, sha
 
 
-def shared_target(targets, lengths, *, unanimous=False):
+BATCH_RULES = {"decoder-unanimous-v1": "unanimous", "decoder-attention-v1": "shared_attention"}
+
+
+def shared_target(targets, lengths, *, rule=None):
     control, candidate = targets
     options = control["worker_options"]
     if "length_route" in options:
         raise ValueError("nested decoder route")
     options["length_route"] = dict(lengths=lengths, prefix=candidate["worker_options"]["graph"]["prefix"],
                                    execution_plan=candidate["execution_plan"])
-    if unanimous:
-        options["length_route"]["batch_rule"] = "unanimous"
+    if rule:
+        options["length_route"]["batch_rule"] = rule
     control["session_mib"]["$device"] = max(t["session_mib"]["$device"] for t in targets)
     return control
 
@@ -44,8 +47,8 @@ def inspect_shared(root, target):
 
 def package(policy, host, control, candidate, destination, budget):
     lengths = policy["lengths"]
-    unanimous = policy["schema"] == "decoder-unanimous-v1"
-    batched = unanimous or policy["schema"] == "decoder-shared-batch-v1"
+    rule = BATCH_RULES.get(policy["schema"])
+    batched = rule is not None or policy["schema"] == "decoder-shared-batch-v1"
     shared = batched or policy["schema"] == "decoder-shared-lengths-v1"
     if ((not shared and policy["schema"] != "decoder-lengths-v1") or not isinstance(lengths, list) or not lengths
             or any(type(n) is not int or n < 1 for n in lengths) or lengths != sorted(set(lengths))):
@@ -71,7 +74,7 @@ def package(policy, host, control, candidate, destination, budget):
         raise ValueError("expected unrouted decoder targets")
     row = dict(path="package", device="gpu", prewarm=False)
     if shared:
-        manifests[0]["targets"]["cuda"] = shared_target(profiles, lengths, unanimous=unanimous)
+        manifests[0]["targets"]["cuda"] = shared_target(profiles, lengths, rule=rule)
         rows = [row]
     else:
         rows = []

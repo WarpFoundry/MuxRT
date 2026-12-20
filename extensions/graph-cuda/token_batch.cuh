@@ -116,51 +116,93 @@ static TensorBatch attention_batch(const Instruction& inst,size_t limit) {
         constexpr auto capacity=panels::ScatteredRows::requests;
         require(!batch.empty() && batch.size()<=capacity,"invalid attention batch");
         int n=inst.shape[1], kv=inst.args[1].shape[1], width=inst.width;
-        int groups=0,group_end=0,tail=0,tail_end=0;
-        AttentionBatch tiles{},tails{};
-        int tiled_requests=0,tail_requests=0;
-        // Compact the two grids independently. A partial tile participates
-        // only in the tail grid, without reading another request's KV pages.
+        // Reconstruct each original phase's launch geometry before merging.
+        // The executor joins at most two phases and never aliases their pages.
+        struct Profile {
+            int requests=0, end=0, tail=0, warps=-1;
+            const TensorBatch::Row* row=nullptr;
+        } profiles[2];
         for (const auto& row:batch) {
-            const auto& f=row.frame;
-            int first=f.position, count=row.output.shape()[0], end=first+count;
-            int grouped=grouped_queries(first,count,width);
-            auto q=inst.args[0].get(f,first);
-            auto k=TokenRows<B>::paged(f.input(inst.args[1].input),end);
-            auto v=TokenRows<B>::paged(f.input(inst.args[2].input),end);
-            auto out=static_cast<B*>(row.destination);
-            if (grouped) {
-                groups=std::max(groups,grouped/8);
-                group_end=std::max(group_end,first+grouped);
-                tiles.rows[tiled_requests++]={q,k,v,out,first,grouped};
-            }
-            if (grouped<count) {
-                tail=std::max(tail,count-grouped);
-                tail_end=std::max(tail_end,end);
-                tails.rows[tail_requests++]={q+grouped*n,k,v,out+grouped*n,first+grouped,count-grouped};
+            auto& profile=profiles[row.stage!=batch.front().stage];
+            ++profile.requests;
+            profile.row=&row;
+            int first=row.frame.position,count=row.output.shape()[0];
+            int tail=count-grouped_queries(first,count,width);
+            if (tail) {
+                profile.end=std::max(profile.end,first+count);
+                profile.tail=tail;
             }
         }
-        if (groups) {
-            int stride=group_end+2;
-            batch_attention<8><<<dim3(n/width,groups,tiled_requests),256,8*stride*sizeof(float)>>>(
-                tiles,n,kv,width,stride);
-            check(cudaGetLastError());
-        }
-        if (tail) {
-            int warps=width%16==0 ? std::min(8,std::max(width/16,(tail_end+15)/16)) : 1;
-            batch_attention<1><<<dim3(n/width,tail,tail_requests),32*warps,tail_end*sizeof(float)>>>(
-                tails,n,kv,width,tail_end);
-            check(cudaGetLastError());
-        }
-        if (inst.measure) for (const auto& row:batch) {
-            const auto& f=row.frame;
-            int count=row.output.shape()[0], grouped=grouped_queries(f.position,count,width);
-            int tiles=grouped ? tiled_requests : 0, tails=grouped<count ? tail_requests : 0;
-            int peak=std::max(tiles,tails);
-            f.record_work({{"node",inst.index},{"rows",count},{"columns",n},
-                {"rhs_pages",f.input(inst.args[1].input).history()->count()},
-                {"storage_bytes",row.output.bytes()},{"token_requests",peak>1 ? peak : 0},
-                {"attention_tile_requests",tiles},{"attention_tail_requests",tails}});
+        for (auto& profile:profiles) if (profile.end)
+            profile.warps=tail_warps(width,profile.end,profile.requests==1 ? profile.tail : 0);
+
+        auto launch=[&](int only,int warps) {
+            int groups=0,group_end=0,tail=0,tail_end=0;
+            AttentionBatch tiles{},tails{};
+            int tiled_requests=0,tail_requests=0;
+            int local_tiles[2]{},local_tails[2]{};
+            // Compact the two grids independently. A partial tile participates
+            // only in the tail grid, without reading another request's KV pages.
+            for (const auto& row:batch) {
+                int side=row.stage!=batch.front().stage;
+                if (only>=0 && side!=only) continue;
+                const auto& f=row.frame;
+                int first=f.position, count=row.output.shape()[0], end=first+count;
+                int grouped=grouped_queries(first,count,width);
+                auto q=inst.args[0].get(f,first);
+                auto k=TokenRows<B>::paged(f.input(inst.args[1].input),end);
+                auto v=TokenRows<B>::paged(f.input(inst.args[2].input),end);
+                auto out=static_cast<B*>(row.destination);
+                if (grouped) {
+                    ++local_tiles[side];
+                    groups=std::max(groups,grouped/8);
+                    group_end=std::max(group_end,first+grouped);
+                    tiles.rows[tiled_requests++]={q,k,v,out,first,grouped};
+                }
+                if (grouped<count) {
+                    ++local_tails[side];
+                    tail=std::max(tail,count-grouped);
+                    tail_end=std::max(tail_end,end);
+                    tails.rows[tail_requests++]={q+grouped*n,k,v,out+grouped*n,first+grouped,count-grouped};
+                }
+            }
+            if (groups) {
+                int stride=group_end+2;
+                batch_attention<8><<<dim3(n/width,groups,tiled_requests),256,8*stride*sizeof(float)>>>(
+                    tiles,n,kv,width,stride);
+                check(cudaGetLastError());
+            }
+            if (tail) {
+                batch_attention<1><<<dim3(n/width,tail,tail_requests),32*warps,tail_end*sizeof(float)>>>(
+                    tails,n,kv,width,tail_end);
+                check(cudaGetLastError());
+            }
+            if (inst.measure) for (const auto& row:batch) {
+                int side=row.stage!=batch.front().stage;
+                if (only>=0 && side!=only) continue;
+                const auto& f=row.frame;
+                int count=row.output.shape()[0], grouped=grouped_queries(f.position,count,width);
+                int tiles=grouped ? tiled_requests : 0, tails=grouped<count ? tail_requests : 0;
+                int peak=std::max(tiles,tails);
+                Json work={{"node",inst.index},{"rows",count},{"columns",n},
+                    {"rhs_pages",f.input(inst.args[1].input).history()->count()},
+                    {"storage_bytes",row.output.bytes()},{"token_requests",peak>1 ? peak : 0},
+                    {"attention_tile_requests",tiles},{"attention_tail_requests",tails}};
+                if (tiles>local_tiles[side]) work["attention_tile_local"]=local_tiles[side];
+                if (tails>local_tails[side]) work["attention_tail_local"]=local_tails[side];
+                f.record_work(std::move(work));
+            }
+        };
+        int a=profiles[0].warps,b=profiles[1].warps;
+        // Tile-only profiles impose no constraint on the tail grid.
+        if (a && b && (a==b || a<0 || b<0)) {
+            launch(-1,std::max(a,b));
+        } else {
+            for (int i=0;i<2;++i) {
+                const auto& p=profiles[i];
+                if (p.requests==1) inst.launch(p.row->frame,p.row->output,p.row->destination);
+                else if (p.requests) launch(i,p.warps);
+            }
         }
     }};
 }

@@ -48,6 +48,57 @@ template<int Width> void verify_grouped() {
     std::cout<<"width "<<Width<<" verified grouped tails and masked nonfinite values\n";
 }
 
+// Distinct, permuted page directories and uneven visible extents in one grid.
+// Unwritten output rows stay poisoned so extra grid rows cannot silently write.
+template<int Width, int Queries> void verify_mixed() {
+    constexpr int heads=4, n=heads*Width, kv=2*Width, pages=11, requests=4;
+    constexpr int total=pages*requests, rows=2*Queries, elements=total*Prefix::page_rows*kv;
+    constexpr int size=requests*rows*n;
+    B *q,*keys,*values,*direct,*joined;
+    const B **kd, **vd;
+    check(cudaMallocManaged(&q,size*sizeof(B)));
+    check(cudaMallocManaged(&keys,elements*sizeof(B)));
+    check(cudaMallocManaged(&values,elements*sizeof(B)));
+    check(cudaMallocManaged(&kd,total*sizeof(B*)));
+    check(cudaMallocManaged(&vd,total*sizeof(B*)));
+    check(cudaMallocManaged(&direct,size*sizeof(B)));
+    check(cudaMallocManaged(&joined,size*sizeof(B)));
+    std::mt19937 rng(812);
+    auto sample=[&](){return B((int(rng()%2049)-1024)/512.f);};
+    for (int i=0;i<size;++i) q[i]=sample();
+    for (int i=0;i<elements;++i) {
+        keys[i]=sample();
+        values[i]=sample();
+    }
+    for (int i=0;i<total;++i) {
+        kd[i]=keys+((7*i)%total)*Prefix::page_rows*kv;
+        vd[i]=values+(total-i-1)*Prefix::page_rows*kv;
+    }
+    check(cudaMemset(direct,0xff,size*sizeof(B)));
+    check(cudaMemset(joined,0xff,size*sizeof(B)));
+    const int starts[]={0,8,16,120};
+    AttentionBatch grid{};
+    int stride=0;
+    for (int i=0;i<requests;++i) {
+        int count=(1+i%2)*Queries, first=starts[i], offset=i*rows*n;
+        int pitch=first+count+(Queries==8 ? 2 : 0);
+        stride=std::max(stride,pitch);
+        TokenRows<B> k{nullptr,kd+i*pages},v{nullptr,vd+i*pages};
+        grid.rows[i]={q+offset,k,v,joined+offset,first,count};
+        causal_attention<Queries><<<dim3(heads,count/Queries),256,Queries*pitch*sizeof(float)>>>(
+            q+offset,k,v,direct+offset,n,kv,Width,first,pitch);
+        check(cudaGetLastError());
+    }
+    batch_attention<Queries><<<dim3(heads,2,requests),256,Queries*stride*sizeof(float)>>>(
+        grid,n,kv,Width,stride);
+    check(cudaDeviceSynchronize());
+    require(!std::memcmp(direct,joined,size*sizeof(B)),"mixed KV page or grid extent mismatch");
+    for (auto* p:{q,keys,values,direct,joined}) check(cudaFree(p));
+    check(cudaFree(kd));
+    check(cudaFree(vd));
+    std::cout<<"width "<<Width<<" queries "<<Queries<<" matched four paged requests\n";
+}
+
 template<int Width> void verify_staging() {
     constexpr int heads=6, n=heads*Width, kv=2*Width, pages=65;
     B *q,*keys,*values,*direct,*staged;
@@ -95,6 +146,13 @@ template<int Width> void verify_staging() {
 }
 
 int main() {
+    graph::require(graph::tail_warps(64,5,5)==1 && graph::tail_warps(64,5)==4 &&
+                   graph::tail_warps(64,64)==4 && graph::tail_warps(64,65)==5 &&
+                   graph::tail_warps(128,16,1)==0, "wrong attention tail geometry");
+    graph::verify_mixed<64,1>();
+    graph::verify_mixed<64,8>();
+    graph::verify_mixed<128,1>();
+    graph::verify_mixed<128,8>();
     graph::verify_grouped<64>();
     graph::verify_grouped<128>();
     graph::verify_staging<64>();

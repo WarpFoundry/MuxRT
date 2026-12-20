@@ -335,4 +335,13 @@ template<int Width> static bool stage_values(int length) {
     }();
     return ValueStage::bytes(length)<=limit;
 }
+
+// A single request may use a staged value kernel. A zero warp count
+// reserves that path for the original single-request dispatcher.
+static int tail_warps(int width,int end,int single_rows=0) {
+    if (single_rows==1 && ((width==64 && stage_values<64>(end)) ||
+                           (width==128 && stage_values<128>(end)))) return 0;
+    if (width%16 || (single_rows>4 && end<=16)) return 1;
+    return std::min(8,std::max(width/16,(end+15)/16));
+}
 } // namespace graph

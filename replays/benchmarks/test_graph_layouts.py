@@ -156,6 +156,15 @@ class DecoderPlans(unittest.TestCase):
         with self.assertRaises(ValueError):
             select(chosen, self.host, [dest], 15)
 
+        attention = dict(policy, schema="decoder-attention-v1")
+        alternate = self.host.parent/"attention"
+        package(attention, self.host, *folders, alternate, 16)
+        self.assertEqual(inspect.call_args.args[1]["worker_options"]["length_route"]["batch_rule"],
+                         "shared_attention")
+        self.assertNotEqual(bind(*folders, alternate, attention, 8), chosen["graph_sha256"])
+        with self.assertRaises(ValueError):
+            bind(*folders, alternate, policy, 8)
+
         together = dict(policy, schema="decoder-unanimous-v1")
         folder = self.host.parent/"together"
         package(together, self.host, *folders, folder, 16)

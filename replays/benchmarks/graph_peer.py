@@ -1,4 +1,4 @@
-"""Compare two worker builds with the same routed graph, including mixed launches."""
+"""Compare two worker builds or two attention rules on the same routed graph."""
 import argparse
 import json
 import os
@@ -9,10 +9,20 @@ from .graph_batch import diagnostic, jobs, matched_packages, outputs, paired
 from .graph_routes import verify
 
 
-def compare(host, reference, before, after, mixes):
+def compare(host, reference, before, after, mixes, *, attention=False):
     folders = (before, after)
-    widths, identity = matched_packages(folders, inspect, "routed", True)
     manifest = json.loads((before/"package/muxrt_model.json").read_bytes())
+    if attention:
+        # One binary, one graph. The only permitted change is the opt-in rule.
+        widths, info = zip(*(inspect(folder) for folder in folders))
+        other = json.loads((after/"package/muxrt_model.json").read_bytes())
+        rule = other["targets"]["cuda"]["worker_options"]["length_route"].pop("batch_rule", None)
+        if (rule != "shared_attention" or other != manifest or widths[0] != widths[1]
+                or any(info[0][k] != info[1][k] for k in ("worker_sha256", "weights_sha256", "session_mib"))):
+            raise ValueError("expected identical packages except the shared attention rule")
+        identity = dict(task="routed-attention-comparison", packages=info)
+    else:
+        widths, identity = matched_packages(folders, inspect, "routed", True)
     route = manifest["targets"]["cuda"]["worker_options"]["length_route"]
     if widths[0] < 2 or "batch_rule" in route:
         raise ValueError("expected a per-request batched route")
@@ -29,19 +39,22 @@ def compare(host, reference, before, after, mixes):
     if checks[0] != checks[1]:
         raise ValueError("different full-vocabulary diagnostics")
     workloads = []
+    fields = {"mixed_attention_tiles", "mixed_attention_tails"} if attention else {"mixed_projections"}
     observed = False
     for mix in mixes:
         if not mix or min(mix) < 1:
             raise ValueError("invalid prompt lengths")
         traces = []
         if set(route["lengths"]).intersection(mix):
-            traces = [verify(host, reference/"deploy.json", path, policy, mix) for path in paths]
-            if "mixed_projections" in traces[0]:
-                raise ValueError("control worker already shares projections")
-            observed |= "mixed_projections" in traces[1]
+            candidate = dict(policy, schema="decoder-attention-v1") if attention else policy
+            traces = [verify(host, reference/"deploy.json", path, rule, mix)
+                      for path, rule in zip(paths, (policy, candidate), strict=True)]
+            if fields.intersection(traces[0]):
+                raise ValueError("control worker already shares the tested operation")
+            observed |= bool(fields.intersection(traces[1]))
         workloads.append((jobs(mix, 17), len(mix), 17, dict(lengths=mix, checks=traces)))
     if not observed:
-        raise ValueError("no mixed projection observed")
+        raise ValueError("no mixed launch observed")
     trials = paired(commands, env, outputs, workloads)
     for trial in trials:
         if any(check["output_sha256"] != trial["output_sha256"] for check in trial["checks"]):
@@ -54,5 +67,7 @@ if __name__ == "__main__":
     for name in ("host", "reference", "before", "after"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--mix", nargs="+", type=int, action="append", required=True)
+    parser.add_argument("--attention", action="store_true", help="compare against a projection-sharing worker")
     args = parser.parse_args()
-    print(json.dumps(compare(args.host, args.reference, args.before, args.after, args.mix), indent=2))
+    print(json.dumps(compare(args.host, args.reference, args.before, args.after, args.mix,
+                             attention=args.attention), indent=2))

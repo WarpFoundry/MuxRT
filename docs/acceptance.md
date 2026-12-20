@@ -5779,3 +5779,36 @@ CUDA 另设 `MUXRT_TEST_PLAN_CUDA=1`。测试覆盖不同物理序号、不同�
 基础单计划耗时除以路由耗时分别为 0.939、0.900、0.902，每组 0/10 胜。
 [部署决定](../replays/evidence/graph-checkpoint/peer-batch/decision.json)
 保留单计划。上述结果没有比较外部推理引擎。
+
+### 跨计划注意力合批
+
+[复现步骤](../builders/graph/README.md#可选的跨计划注意力合批)使用 RTX 5060 Ti、
+sm_120、BF16、四会话和相同 worker。以 AxonMill 9630233 重筛，提示起始 ID
+为 0、257，长度 4 和 8 进入候选。旧 worker 拒绝新规则，当前版本拒绝未知及空规则。
+默认仍按计划分开发射注意力。
+
+[CUDA 独立测试](../replays/benchmarks/graph_cuda/attention.cu)在头宽 64、128 上分别
+测试单查询和八查询。四份不同的非连续 KV 页目录使用不同起点和行数，
+合批网格与独立网格的输出逐字节相同。另测未来非有限值隔离、尾部线程数边界
+以及暂存路径，两个头宽各覆盖 15、22 个可暂存长度。
+
+[同一二进制开关对照](../replays/evidence/graph-checkpoint/peer-attention/peer-final.json)
+和[复测](../replays/evidence/graph-checkpoint/peer-attention/peer-final-repeat.json)
+均核对诊断词表、非法请求隔离和生成词元摘要。每组四个长度重复两次，每请求
+生成 17 词元，预热两对、交替计时十对。表内为整组耗时中位数，单位毫秒。
+
+| 请求长度 | 首轮关闭 → 开启 | 复测关闭 → 开启 | 复测胜场 |
+|---|---:|---:|---:|
+| 4、1、8、2 | 96.23 → 93.91 | 93.41 → 90.57 | 7/10 |
+| 4、8、4、1 | 96.78 → 88.66 | 94.94 → 92.26 | 8/10 |
+| 8、9、4、16 | 100.80 → 96.62 | 98.00 → 95.86 | 7/10 |
+| 1、2、3、5 | 87.09 → 85.95 | 85.92 → 82.28 | 7/10 |
+
+前三组各观察到 1020 次跨计划尾部发射，第三组还有 60 次整块发射。
+第四组没有候选请求也出现类似耗时变化，不能把所有差值归因于注意力合批。
+
+[部署对照](../replays/evidence/graph-checkpoint/peer-attention/trials.json)比较
+单一基础图和开启跨计划注意力的路由。三组基础耗时除以路由耗时为
+0.984、0.917、0.960，胜场 4、0、2。生成词元摘要与串行对照一致。
+[选择结果](../replays/evidence/graph-checkpoint/peer-attention/decision.json)保留基础图。
+本次没有验证外部引擎性能或其他 GPU。

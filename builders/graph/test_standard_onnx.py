@@ -7,7 +7,7 @@ import unittest
 import onnx
 from onnx import TensorProto as T, helper as h
 
-from .frontends import onnx_graph
+from .frontends import onnx_graph, _rotary_chunks
 
 
 class StandardDecoderTest(unittest.TestCase):
@@ -93,6 +93,20 @@ class StandardDecoderTest(unittest.TestCase):
             path = Path(tmp)/"grouped.onnx"
             onnx.save(h.make_model(graph, opset_imports=[h.make_opsetid("", 23)]), path)
             return onnx_graph(path)
+
+    def test_rotary_rows_preserve_bits_across_blocks(self):
+        rows = [bytes.fromhex("0080817f"), bytes.fromhex("0100ffff"), bytes.fromhex("803f0000")]
+        tensor = T(name="angles", data_type=T.BFLOAT16, dims=[1, 3, 2])
+
+        def read(item, *, chunk_bytes):
+            self.assertIs(item, tensor)
+            self.assertEqual(chunk_bytes, 8)
+            yield b"".join(rows[:2])
+            yield rows[2]
+
+        blocks = list(_rotary_chunks(read, tensor, limit=19))
+        self.assertEqual(list(map(len, blocks)), [16, 8])
+        self.assertEqual(b"".join(blocks), b"".join(row*2 for row in rows))
 
     def test_external_initializer(self):
         data = bytes.fromhex("803f")*4

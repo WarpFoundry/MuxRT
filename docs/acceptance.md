@@ -1,5 +1,44 @@
 # 需求、实现与提交对照
 
+## 转置权重与旋转位置编码分块
+
+2026-12-21 对照 1d1e6acc。移除 Torch 解码器整块转连续、空间模型独立分片和
+ONNX 外置参数整表解码分支。Torch 两个任务复用同一个读取器，ONNX 半表展开
+复用外置矩阵的文件版本和范围检查。旋转位置编码按行复制原始字节。
+内嵌 ONNX 参数仍需框架解码，Torch 导出图仍需加载原程序。
+
+[完整导入记录](../replays/evidence/graph-checkpoint/import-stream/rss-strided.json)
+使用 128 MiB BF16 转置权重和同一个 CUDA worker。两轮互换顺序，每次重启
+Python。进程峰值 RSS 中位数从 906.5 降到 787.1 MiB，五个部署文件逐字节
+相同。这个负载专门覆盖非连续权重，不能外推为常规模型或推理显存收益。
+
+复验时将 WORKER 指向同一个可执行文件。以下命令从 MuxRT 根目录运行。
+
+```sh
+d=$(mktemp -d)
+mkdir "$d/before"
+git archive 1d1e6acc builders/graph | tar -C "$d/before" -xf -
+python - "$d/matrix.pt2" <<'PYTHON'
+import sys, torch
+class Matrix(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.register_buffer("w", torch.arange(8192*8192, dtype=torch.bfloat16).reshape(8192, 8192).T)
+    def forward(self, x):
+        return torch.nn.functional.linear(x, self.w)
+program = torch.export.export(Matrix(), (torch.ones(2, 8192, dtype=torch.bfloat16),))
+torch.export.save(program, sys.argv[1])
+assert torch.export.load(sys.argv[1]).state_dict["w"].stride() == (1, 8192)
+PYTHON
+python -m replays.benchmarks.graph_import "$d/before" "$PWD" "$WORKER" "$d/matrix.pt2"
+```
+
+SmolLM2-135M-Instruct（容量 35）经 Torch 与外置 ONNX 两种来源、新旧导入器
+四次生成相同的 483 节点图及 269038976 字节权重。新包的两份 AxonMill 增量
+计划一致。RTX 5060 Ti 上关闭 Python 搜索路径后，8 个请求共 58 个位置的
+全词表诊断与生成词元一致，非法词元请求不影响其余请求。
+DDPM CIFAR-10 的两个入口与检查点逐块比对后均得到相同的 185 个节点。
+
 ## 共享表的投影与动态转置
 
 2026-12-21 在 RTX 5060 Ti 上用 BF16 验证 35 个位置、48 个词元和 16 维

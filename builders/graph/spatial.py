@@ -8,10 +8,10 @@ from safetensors import safe_open
 # The installed plugin is also executable as a standalone directory.
 if __package__:
     from .onnx_source import load_graph
-    from .torch_source import nodes as torch_nodes
+    from .torch_source import nodes as torch_nodes, weight_chunks
 else:
     from onnx_source import load_graph
-    from torch_source import nodes as torch_nodes
+    from torch_source import nodes as torch_nodes, weight_chunks
 
 
 def check(ok, reason):
@@ -146,10 +146,7 @@ def from_torch(path, g):
             dtype = torch.float16 if g.dtype == np.float16 else torch.float32
             if target is not None:
                 check(tensor.dtype == dtype, "bad spatial weight")
-                def chunks(rows, _):
-                    for block in tensor.detach().split(rows):
-                        yield block.cpu().contiguous().numpy()
-                values[n] = g.weight(target, tuple(tensor.shape), chunks)
+                values[n] = g.weight(target, tuple(tensor.shape), lambda _, limit: weight_chunks(tensor, limit))
             else:
                 check(tensor.dtype == dtype and tuple(tensor.shape) == g.shapes.get(n.name),
                       "bad graph input")

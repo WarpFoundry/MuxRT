@@ -1,6 +1,6 @@
 """Decode source dialects without importing the other framework."""
 from .ir import SourceGraph
-from .torch_source import nodes as torch_nodes
+from .torch_source import nodes as torch_nodes, weight_chunks
 from .onnx_source import load_graph
 
 
@@ -43,9 +43,8 @@ def torch_graph(path, *, stream=False):
                 raise ValueError(f"{n.name}: expected BF16 weight")
             alias = (value.device, value.data_ptr(), tuple(value.shape), value.stride())
             if alias not in weights:
-                def read(tensor=value):
-                    return memoryview(tensor.detach().cpu().contiguous().view(torch.uint8).numpy()).cast("B")
-                weights[alias] = graph.bind(target, list(value.shape), read)
+                weights[alias] = graph.bind_chunks(target, list(value.shape),
+                                                   lambda tensor=value: weight_chunks(tensor))
             refs[n] = weights[alias]
         elif n.op == "call_function" and str(n.target) == "aten.embedding.default":
             if (tokens is None or n.args[1] is not tokens or n.kwargs or
@@ -80,6 +79,20 @@ def torch_graph(path, *, stream=False):
     raise ValueError("missing Torch output")
 
 
+def _rotary_chunks(initializer, tensor, limit=4 << 20):
+    """Expand each BF16 half-table row without decoding its numeric values."""
+    import numpy as np
+
+    row_bytes = 2*tensor.dims[2]
+    rows = limit // (2*row_bytes)
+    if not rows:
+        raise ValueError("rotary chunk must fit one expanded row")
+    for data in initializer(tensor, chunk_bytes=rows*row_bytes):
+        half = np.frombuffer(data, dtype=np.uint8).reshape(-1, row_bytes)
+        yield memoryview(np.tile(half, (1, 2))).cast("B")
+        del half, data
+
+
 def onnx_graph(path, *, stream=False):
     import onnx
 
@@ -107,15 +120,11 @@ def onnx_graph(path, *, stream=False):
             raise ValueError(f"{w.name}: expected immutable BF16 initializer")
         if len(w.dims) == 3 and w.dims[0] == 1 and tokens:
             # ONNX split-half RoPE stores only one copy of each angle.
-            def angles(tensor=w):
-                import numpy as np
-                half = initializer(tensor)[0]
-                return np.concatenate((half, half), axis=1).tobytes()
-            tables[w.name] = graph.bind(w.name, [w.dims[1], 2*w.dims[2]], angles)
+            tables[w.name] = graph.bind_chunks(w.name, [w.dims[1], 2*w.dims[2]],
+                                                lambda tensor=w: _rotary_chunks(initializer, tensor))
         else:
-            def chunks(tensor=w):
-                return initializer(tensor, chunk_bytes=4 << 20)
-            refs[w.name] = graph.bind_chunks(w.name, list(w.dims), chunks)
+            refs[w.name] = graph.bind_chunks(w.name, list(w.dims),
+                                             lambda tensor=w: initializer(tensor, chunk_bytes=4 << 20))
     ops = {"MatMul": "matmul", "Add": "add", "Mul": "mul",
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
     for node in g.node:

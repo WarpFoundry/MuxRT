@@ -84,27 +84,17 @@ def load_graph(path, minimum=23):
     encodings = {onnx.TensorProto.BFLOAT16: ("BF16", 2), onnx.TensorProto.FLOAT16: ("FP16", 2),
                  onnx.TensorProto.FLOAT: ("FP32", 4)}
 
-    def read(tensor, *, chunk_bytes=None):
-        if chunk_bytes is not None and (tensor.data_type not in encodings or chunk_bytes <= 0):
+    def read(tensor, *, chunk_bytes):
+        if tensor.data_type not in encodings or chunk_bytes <= 0:
             raise ValueError("invalid ONNX weight encoding or chunk size")
         if tensor.data_location != onnx.TensorProto.EXTERNAL:
             data = onnx.numpy_helper.to_array(tensor)
-            if chunk_bytes is None:
-                return data
             view = memoryview(data.view("u1")).cast("B")
             return (view[i:i+chunk_bytes] for i in range(0, len(view), chunk_bytes))
         name = next(e.value for e in tensor.external_data if e.key == "location")
         file = path.parent/name
         if _revision(file) != checked[name]:
             raise ValueError("external weight changed after validation")
-        if chunk_bytes is not None:
-            return _chunks(file, checked[name], tensor, encodings[tensor.data_type], chunk_bytes)
-        # The converter may populate raw_data. Keep only the array alive.
-        ref = onnx.TensorProto()
-        ref.CopyFrom(tensor)
-        data = onnx.numpy_helper.to_array(ref, base_dir=str(path.parent))
-        if _revision(file) != checked[name]:
-            raise ValueError("external weight changed while reading")
-        return data
+        return _chunks(file, checked[name], tensor, encodings[tensor.data_type], chunk_bytes)
 
     return graph, read

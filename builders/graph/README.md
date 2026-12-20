@@ -875,7 +875,25 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 解码将 MMA 的权重和激活互换位置，每个 warp 产生 8 个输出。
 单行默认每组读取 4 个 K 方向片段，校准时可选择更深的读取组。
 输入宽度能被 256 整除时深度为 16，否则为 12。两者都不越过行尾。
-短提示按同样的深度从两个相邻的 8 输出面板重建 16 输出片段。长提示复用原分块算法。
+短提示默认按同样的深度从两个相邻的 8 输出面板重建 16 输出片段。长提示复用原分块算法。
+
+校准开启时，实际行数为 2 到 31 的提示或尾块可额外比较加载深度。
+网格按每块 8 行、16 列计算，块数不超过 SM 数的四倍才参与。
+输入宽度能被 384 整除时尝试 24，否则能被 512 整除时尝试 32。每组均覆盖完整的 K 片段。
+仅按实际形状恢复缓存。未提供缓存、未命中、仅校准门控或合批时保留原行为。
+使用 AxonMill f016164 或更新版本独立检查 GPU 时间线与实际绑定。以下命令需要全新的缓存目录。
+只有筛选通过才会发布目录。回放读取验收记录中的实际提示长度。
+
+```sh
+python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$CANDIDATE" "$ACTIVITY" \
+  --prompt-tokens 144 --decode-steps 3 --verify-projections \
+  --calibrate-projections "$OUT/qualified" --filter-regressions > "$OUT/profile.json"
+if test -d "$OUT/qualified"; then
+  python3 -m replays.benchmarks.graph_tuning "$HOST" "$CANDIDATE" "$OUT/qualified" \
+    --qualification "$OUT/profile.json"
+fi
+```
+
 布局选择与校准缓存键绑定。硬件相关的实际选择以运行时绑定和 CUPTI 记录为准。
 
 ```sh

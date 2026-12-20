@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <numeric>
+#include <tuple>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -181,7 +182,7 @@ struct ProjectionPolicy {
     std::shared_ptr<TensorTuning> timer;
     bool calibrate=false, gates_only=false;
     std::function<std::string(const std::string&)> record_name;
-    std::map<std::string,std::shared_ptr<ProjectionChoice>> choices;
+    std::map<std::tuple<int,int,int,bool,bool>,std::shared_ptr<ProjectionChoice>> choices;
 
     ProjectionPolicy(const Json& plan,bool enabled) {
         const char* mode=std::getenv("MUXRT_GRAPH_TUNING");
@@ -209,10 +210,10 @@ struct ProjectionPolicy {
     }
     std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false,bool eight=false) {
         if ((gates_only && !gated) || (gated && k%64!=0)) return {};
-        if (!timer || !(rows==1 ? k%64==0 : rows>=32 && n%32==0)) return {};
-        auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
-        auto& choice=choices[key];
+        if (!timer || !(rows==1 ? k%64==0 : (eight || rows>=32) && n%32==0)) return {};
+        auto& choice=choices[{rows,k,n,gated,eight}];
         if (!choice) {
+            auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
             if (gated && rows>1) choice->candidates=3;
@@ -244,8 +245,15 @@ struct Instruction {
     }
     int prompt_rows=0;
     std::shared_ptr<ProjectionChoice> one, prompt;
+    // Only tuning-enabled packed panels need a lookup for an actual short
+    // prompt or tail. The policy retains one decision per shape across layers.
+    std::shared_ptr<ProjectionPolicy> tails;
     const ProjectionChoice* choice(int rows) const {
-        return rows==1 ? one.get() : rows==prompt_rows ? prompt.get() : nullptr;
+        if (rows==1) return one.get();
+        if (rows==prompt_rows) return prompt.get();
+        if (tails && grid.prompt_alternate(rows,args[0].shape[1],shape[1]))
+            return tails->bind(rows,args[0].shape[1],shape[1],false,true).get();
+        return nullptr;
     }
     bool aligned() const {
         return args[0].shape[1]%16==0 && shape[1]%16==0 && uintptr_t(args[1].weight)%4==0;
@@ -287,8 +295,8 @@ struct Instruction {
                    {"projection_kernel",dispatch.name},{"packed",args[1].packed}};
         if (dispatch.tiles) work["tiles"]=dispatch.tiles;
         if (dispatch.groups) work["groups"]=dispatch.groups;
-        if (!requests && choice(rows)) {
-            const auto& option=*choice(rows);
+        if (auto selected=requests ? nullptr : choice(rows)) {
+            const auto& option=*selected;
             work["selection"]=option.calibration ? "calibrate" : option.medians.empty() ? "miss" : "restored";
             if (!option.medians.empty()) {
                 work["timing_record"]=option.record;
@@ -589,7 +597,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         });
         require(packed,"insufficient projection packing workspace");
     }
-    ProjectionPolicy policy(plan,!inspected && limit && batch==1);
+    auto policy=std::make_shared<ProjectionPolicy>(plan,!inspected && limit && batch==1);
     bool grouped=false;
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
     const bool full_trace=inspected || (flag && string(flag)=="1");
@@ -739,12 +747,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
         if (skip && i+1==nodes.size()) inst.skip_limit=limit;
-        if (policy.timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
+        if (policy->timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
-            inst.one=policy.bind(1,k,n,op==Op::gated,inst.args[1].eight);
+            inst.one=policy->bind(1,k,n,op==Op::gated,inst.args[1].eight);
+            if (!last_only && inst.args[1].eight && !policy->gates_only) inst.tails=policy;
             if (!last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
                 inst.prompt_rows=limit;
-                inst.prompt=policy.bind(limit,k,n,op==Op::gated,inst.args[1].eight);
+                inst.prompt=policy->bind(limit,k,n,op==Op::gated,inst.args[1].eight);
             }
         }
         auto storage=shape;

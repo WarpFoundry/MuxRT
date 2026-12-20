@@ -11,7 +11,7 @@ import subprocess
 from .graph_gates import paired_timings, session
 
 
-def check_gate_logits(host, folder, cache, full_prompt=None, *, split=True):
+def check_gate_logits(host, folder, cache, full_prompt=None, *, split=True, required=()):
     # Full logits change the terminal projection shape. Keep this check
     # separate from the production-shape trace and the paired SDK timers.
     rng = random.Random(712)
@@ -39,9 +39,12 @@ def check_gate_logits(host, folder, cache, full_prompt=None, *, split=True):
             samples = [op for op in ops if "logits" in op]
             if [op["position"] for op in samples] != list(range(length+4)):
                 raise ValueError("incomplete logit trace")
-            if prompt is full_prompt and mode == "reuse" and not any(
-                    op.get("rows") == length and op.get("candidate") for op in ops):
-                raise ValueError("no calibrated prefill candidate in full trace")
+            if prompt is full_prompt and mode == "reuse":
+                if required:
+                    if not required.issubset(changed_prefill(ops)):
+                        raise ValueError("missing calibrated prefill binding in full trace")
+                elif not any(op.get("rows") == length and op.get("candidate") for op in ops):
+                    raise ValueError("no calibrated prefill candidate in full trace")
             values = (row["ok"]["token_ids"], [op["logits"] for op in samples])
             if len(values[0]) != 5 or not values[1][0] or any(len(v) != len(values[1][0]) for v in values[1]):
                 raise ValueError("incomplete generation or vocabulary")
@@ -91,6 +94,18 @@ def verify_choices(choices, report, host, folder, length):
         raise ValueError("projection choices differ from qualification")
 
 
+def changed_prefill(ops):
+    return {(op["rows"], op["input_columns"], op["columns"], binding_symbol(op))
+            for op in ops if op.get("rows", 0) > 1 and op.get("candidate")}
+
+
+def replay_length(graph, report):
+    length = report["prompt_tokens"] if report is not None else graph["prefix"]["prefill_rows"]
+    if type(length) is not int or not 1 <= length <= graph["nodes"][0]["shape"][0]-16:
+        raise ValueError("expected a valid prompt length with capacity for 16 decode steps")
+    return length
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("host", "folder", "cache"):
@@ -105,10 +120,9 @@ def main():
     else:
         os.environ.pop("MUXRT_GRAPH_TUNING_SCOPE", None)
     graph = json.loads((args.folder/"package/muxrt_model.json").read_text())["targets"]["cuda"]["worker_options"]["graph"]
-    length = graph["prefix"]["prefill_rows"]
+    report = json.loads(args.qualification.read_bytes()) if args.qualification else None
+    length = replay_length(graph, report)
     prompt = list(range(length))
-    if length+16 > graph["nodes"][0]["shape"][0]:
-        parser.error("insufficient capacity for a complete prompt block and 16 decode steps")
     job = dict(model="graph", task="forward", id="bindings", trace=True,
                input=dict(token_ids=prompt, max_new_tokens=17))
     env = dict(os.environ, MUXRT_CACHE=str(args.cache), MUXRT_GRAPH_TUNING="reuse",
@@ -118,18 +132,19 @@ def main():
     choices = [op for step in row["trace"] for op in step["resources"]["operators"] if "selection" in op]
     if not any(op.get("candidate") for op in choices):
         raise ValueError("expected a changed binding")
-    if args.qualification:
-        verify_choices(choices, json.loads(args.qualification.read_bytes()), args.host, args.folder, length)
+    if report is not None:
+        verify_choices(choices, report, args.host, args.folder, length)
     elif not all(op["selection"] == "restored" for op in choices):
         raise ValueError("expected a fully restored cache")
     if args.gates_only and any(op["projection_kernel"] != "split_gate" and
                                op["projection_kernel"] != "gated_projection" for op in choices):
         raise ValueError("worker did not isolate gate tuning")
     split = any(op["projection_kernel"] == "split_gate" for op in choices)
-    if args.check_prompt_logits and not any(op["rows"] == length and op.get("candidate") for op in choices):
+    required = changed_prefill(choices) if args.check_prompt_logits else set()
+    if args.check_prompt_logits and not required:
         parser.error("prompt logit check needs a changed prefill binding")
     full_prompt = prompt if args.check_prompt_logits else None
-    checks = check_gate_logits(args.host, args.folder, args.cache, full_prompt, split=split)
+    checks = check_gate_logits(args.host, args.folder, args.cache, full_prompt, split=split, required=required)
     with ExitStack() as stack:
         sessions = {name: session(stack, args.host, args.folder, cache)
                     for name, cache in [("default", None), ("reuse", args.cache)]}

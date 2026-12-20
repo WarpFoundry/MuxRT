@@ -233,6 +233,15 @@ struct GridPolicy {
     bool eight_outputs(int k,int n) const {
         return k>=512 && (k%256==0 || k%192==0) && n%32==0 && n/16<=2*multiprocessors;
     }
+    // With few independent warps, issue more loads ahead of each MMA
+    // dependency chain. Only unroll complete groups of 16 input features.
+    int prompt_alternate(int rows,int k,int n) const {
+        if (rows>1 && rows<32 && ((rows+7)/8)*(n/16)<=4*multiprocessors) {
+            if (k%384==0) return 24;
+            if (k%512==0) return 32;
+        }
+        return 0;
+    }
     // Compare the grid for eight-row tiles to the available SMs. Larger
     // tiles reuse both gate panels but reduce the number of independent warps.
     int gate_groups(int rows,int n,int index) const {
@@ -261,10 +270,13 @@ static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int r
         return {"narrow_projection",!index ? 4 : k%256==0 ? 16 : 12};
     }
     bool small=rows<32 || ((rows+31)/32)*(n/32)<256;
-    if (small != (index!=0)) {
-        auto kernel=k%256==0 ? narrow_prompt<16> : narrow_prompt<12>;
+    int alternate=index ? grid.prompt_alternate(rows,k,n) : 0;
+    if (alternate || small != (index!=0)) {
+        int depth=alternate ? alternate : k%256==0 ? 16 : 12;
+        auto kernel=depth==32 ? narrow_prompt<32> : depth==24 ? narrow_prompt<24> :
+                    depth==16 ? narrow_prompt<16> : narrow_prompt<12>;
         kernel<<<dim3(n/16,(rows+7)/8),32>>>(binding,w,k,n,rows);
-        return {"narrow_prompt",k%256==0 ? 16 : 12};
+        return {"narrow_prompt",depth};
     }
     bool large=rows>=64 && grid.variant(rows,k,n,0)==2;
     int groups=large ? 8 : 4;

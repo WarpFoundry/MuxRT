@@ -17,6 +17,16 @@
 
 三组略慢，一组略快。未证明端到端提速或显存峰值降低。本次仅比较 MuxRT 的两个版本，尚未对比 SGLang Diffusion。
 
+## BF16 短提示与尾块投影校准
+
+[实验与验收摘要](../replays/evidence/graph-checkpoint/short-prompt-depth.json) · [复现入口](../builders/graph/README.md#单流-bf16-投影的八输出布局)
+
+在 RTX 5060 Ti 上先测试强制加深加载的实验 worker。每种部署交换新旧顺序，在 16、128、512 token 下各测 24 对。16 token 的 Qwen3-0.6B 预填充加速比分别为 1.037 和 1.006，SmolLM2-135M 的两份部署均出现正反方向结论不一致。该实验 worker 未作为默认实现发布。
+
+最终 worker 保留原默认深度。对照旧版核对三份部署的 17 个位置全词表 logits 和 8、16、17、144 token 输入各 17 个生成位置的前八项及生成 ID，结果一致。另有 220 组八输出投影形状的两种候选通过逐位和边界检查。记录中 logical_graph_sha256 来自 mapping.json，工作进程对照的 graph_sha256 来自归一化部署清单。
+
+用 AxonMill f016164 验证 10 组校准。SmolLM2 的 ONNX 部署测 2、4、16 token，Torch 部署测 16。Qwen3 的 ONNX 部署测 2、4、8、16、17、144。144 分为 64、64、16 行，末块 3072 到 1024 的投影累计从 818.14 微秒降至 779.53 微秒，未达到独立核验要求的 5% 降幅。10 组均未发布缓存。未证明整体吞吐提升。
+
 ## 外置 ONNX 大矩阵分块导入
 
 固定同一个 CUDA worker，对照 be56763a 和新版构建器。AxonMill 5cb9b09 导出容量 528、BF16、opset 23 的两个解码器。按旧、新、新、旧顺序分别在独立 Linux 进程导入。[原始峰值、制品摘要和检查点核对记录](../replays/evidence/graph-checkpoint/external-chunks.json)覆盖模型图、外部权重和部署包中所有文件。两版输出逐文件相同。

@@ -65,7 +65,9 @@ void verify_eight(int k,int n) {
         tiled<1,false>(ContiguousRows{x,gold},w,k,n,rows);
         for (int index=0;index<2;++index) {
             check(cudaMemset(y,0xff,(rows*n+1)*sizeof(B)));
-            launch_eight(ContiguousRows{x,y},packed,k,n,rows,index,GridPolicy{36});
+            auto dispatch=launch_eight(ContiguousRows{x,y},packed,k,n,rows,index,GridPolicy{36});
+            if (rows>1 && !std::strcmp(dispatch.name,"narrow_prompt") && k%(dispatch.tiles*16))
+                throw std::runtime_error("partial MMA load group");
             check(cudaDeviceSynchronize());
             unsigned short guard;
             std::memcpy(&guard,y+rows*n,sizeof(guard));
@@ -83,6 +85,12 @@ int main() {
         !GridPolicy{36}.eight_outputs(576,192) || GridPolicy{36}.eight_outputs(384,192) ||
         GridPolicy{36}.eight_outputs(576,1184))
         throw std::runtime_error("eight-output dispatch policy");
+    GridPolicy grid{36};
+    if (grid.prompt_alternate(16,1024,1024)!=32 || grid.prompt_alternate(17,1024,1024)!=0 ||
+        grid.prompt_alternate(16,1536,1024)!=24 || grid.prompt_alternate(32,1536,1024)!=0 ||
+        grid.prompt_alternate(16,576,1024)!=0 || grid.prompt_alternate(16,1280,1024)!=0 ||
+        GridPolicy{32}.prompt_alternate(16,768,1024)!=24 || GridPolicy{31}.prompt_alternate(16,768,1024)!=0)
+        throw std::runtime_error("prompt load depth policy");
     for (int k:{512,576,768,960,1024,1280,1536,1728,2048,3072}) verify_eight(k,1024);
     verify_eight(576,192);
     std::cout<<"220 eight-output shapes matched canonical rows for both candidates\n";

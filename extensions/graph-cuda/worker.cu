@@ -8,7 +8,9 @@
 #include <muxrt/bf16_mma.cuh>
 #include <muxrt/bf16_rms.cuh>
 #include <muxrt/greedy.cuh>
+#include <algorithm>
 #include <array>
+#include <numeric>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -139,6 +141,21 @@ static std::vector<float> download(const void* ptr, size_t count) {
     check(cudaMemcpy(raw.data(), ptr, count*sizeof(B), cudaMemcpyDeviceToHost));
     std::vector<float> result(raw.begin(),raw.end());
     for (float x:result) require(std::isfinite(x), "nonfinite graph output");
+    return result;
+}
+
+// Diagnostic only. Keep production projection widths and greedy selection
+// unchanged, including the last-row-only prefill path.
+static Json top_scores(const B* row, size_t count) {
+    auto scores=download(row,count);
+    std::vector<size_t> ids(count);
+    std::iota(ids.begin(),ids.end(),0);
+    auto end=ids.begin()+std::min<size_t>(8,count);
+    std::partial_sort(ids.begin(),end,ids.end(),[&](size_t a,size_t b) {
+        return scores[a]==scores[b] ? a<b : scores[a]>scores[b];
+    });
+    Json result=Json::array();
+    for (auto i=ids.begin();i!=end;++i) result.push_back({*i,scores[*i]});
     return result;
 }
 
@@ -750,6 +767,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                           row,shape[1],static_cast<int*>(dst),unused);
                   }
                   check(cudaGetLastError());
+                  if (measure && f.request.value("trace_top_scores",false))
+                      f.record_work({{"position",f.position+count-1},
+                                     {"top_scores",top_scores(row+(count-unused-1)*shape[1],shape[1])}});
                   if (trace_logits)
                       for (uint64_t i=0;i<spec.elements();++i)
                           f.record_work({{"position",f.position+i},{"logits",download(row+i*shape[1],shape[1])}});

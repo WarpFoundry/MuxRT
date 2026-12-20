@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 
 
-async def serve(model, out, fixed_tokens=None, single_capacity=None, capture_sizes=None):
+async def serve(model, out, fixed_tokens=None, single_capacity=None, capture_sizes=None, diagnostic=False):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
@@ -21,7 +21,7 @@ async def serve(model, out, fixed_tokens=None, single_capacity=None, capture_siz
         # Reserve complete pages plus one spare block for a single stream.
         kv = kv // 1024 * (((single_capacity + 15)//16 + 1)*16)
     policy = "observe" if config.get("quantization_config") else "full"
-    extra = {}
+    extra = {"logprobs_mode": "raw_logits"} if diagnostic else {}
     if capture_sizes:
         extra["cudagraph_capture_sizes"] = capture_sizes
     backend = os.environ.get("MUXRT_BENCH_VLLM_MOE_BACKEND")
@@ -36,13 +36,14 @@ async def serve(model, out, fixed_tokens=None, single_capacity=None, capture_siz
 
     def params(n, stream=False):
         return vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True,
-                                   detokenize=False, output_kind=RequestOutputKind.DELTA if stream else RequestOutputKind.FINAL_ONLY)
+                                   logprobs=8 if diagnostic else None, detokenize=False,
+                                   output_kind=RequestOutputKind.DELTA if stream else RequestOutputKind.FINAL_ONLY)
 
     async def generate(job):
         request = job["input"]
         prompt = {"prompt_token_ids": request["input_ids"]}
         stream = request.get("stream", False)
-        tokens = []
+        tokens, scores = [], []
         if fixed_tokens is not None and request["max_new_tokens"] != fixed_tokens:
             raise ValueError("unexpected generation budget")
         sampling = params(request["max_new_tokens"], stream)
@@ -52,10 +53,16 @@ async def serve(model, out, fixed_tokens=None, single_capacity=None, capture_siz
                 raise ValueError(f"expected one token per vLLM update, got {len(chunk)} "
                                  f"after {len(tokens)} of {request['max_new_tokens']} tokens")
             tokens.extend(chunk)
+            if diagnostic:
+                scores.extend(sorted(((token, item.logprob) for token, item in row.items()),
+                                     key=lambda pair: (-pair[1], pair[0]))
+                              for row in packet.outputs[0].logprobs)
             if single_capacity and not packet.finished and len(tokens) > 1:
                 continue  # Match the first-token and final-result client boundaries.
             if packet.finished:
                 reply = dict(id=job["id"], ok=dict(token_ids=tokens))
+                if diagnostic:
+                    reply["ok"]["top_scores"] = scores
             else:
                 reply = dict(id=job["id"], delta=dict(index=len(tokens)-1, token_id=tokens[-1]))
             print(json.dumps(reply, separators=(",", ":")), file=out, flush=True)
@@ -83,4 +90,5 @@ if __name__ == "__main__":
         os.dup2(2, 1)
         asyncio.run(serve(Path(sys.argv[1]), output, int(sys.argv[2]) if len(sys.argv) > 2 else None,
                           int(sys.argv[3]) if len(sys.argv) > 3 else None,
-                          json.loads(sys.argv[4]) if len(sys.argv) > 4 else None))
+                          json.loads(sys.argv[4]) if len(sys.argv) > 4 else None,
+                          diagnostic=sys.argv[5:] == ["--raw-scores"]))

@@ -4960,3 +4960,19 @@ Torch 导出与 ONNX 生成的融合清单和权重分别逐字节一致。
 每次生成 16 个 ID，首 ID 包含预填充和首轮采样，后 15 个用于计算解码速度。
 两引擎各自与上一轮输出一致，互相比仍有 7/24 条序列不同。
 短输入首 ID 没有观察到收益，融合维持可选。准确率和性能尚未通过发布验收。
+
+## BF16 首次生成分歧
+
+[复现命令](../builders/graph/README.md#首次生成分歧回放)。
+对照[融合后的跨引擎报告](../replays/evidence/graph-checkpoint/qwen3-vllm-rotary.json)，
+7 条有分歧的样本重放后，两侧各自的 16 个 ID 均与原报告一致。
+[候选分数](../replays/evidence/graph-checkpoint/qwen3-first-scores.json)来自
+同一输入、同一已生成前缀。1 条在首 ID 分歧，6 条在后续解码分歧。
+
+其中 3 条仅 MuxRT 最高分并列，3 条仅 vLLM 最高分并列。每次并列都选中较小 ID。
+第 23 号样本在生成第 2 个 ID 时，两端分别领先 0.0625 和 0.1875，排序相反。
+只改并列处理无法解决全部差异。
+[独立检查点回放](../replays/evidence/graph-checkpoint/qwen3-score-control.json)
+用 Transformers eager BF16 在 CUDA 重算完整前缀，不启用缓存。
+7 次首选中 6 次与 vLLM 一致，1 次与 MuxRT 一致。样本按差异筛选，且输入是
+随机 ID，不能据此推断任务准确率。后续需定位首次产生数值差异的运算。

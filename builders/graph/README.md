@@ -676,3 +676,19 @@ AxonMill 提议的 `rms_rotary` 从旋转节点指向 RMS 节点。引擎复核�
 打包时检查各阶段是否实际执行融合，旧 worker 静默忽略提议时拒绝打包。
 省略该选项即可保留原来的两步执行。测试先比较 20 个位置的完整 logits，
 随后对每档提示交替测量 24 对请求。外部引擎比较另行运行 graph_baseline。
+
+### 首次生成分歧回放
+
+使用同机 graph_baseline 的 `--capture-lengths` 报告作为 REFERENCE。FOLDER 使用
+支持 `trace_top_scores` 的 graph-cuda worker，图、权重和生成策略须与原报告相同。
+AUDIT 是 check_weights.py 的结果，SOURCE 是已核对的本地检查点。
+
+```sh
+python3 -m replays.benchmarks.graph_scores "$HOST" "$FOLDER" "$SOURCE" "$AUDIT" "$REFERENCE" > scores.json
+python3 -I "$AXONMILL/axonmill/compilers/score_differences.py" "$REFERENCE" scores.json --source "$SOURCE"
+```
+
+仅重放有差异的样本。引擎以 bindings 模式保留正常预填充分块和末行投影，
+每块回传末行最高的 8 个原始分数。vLLM 使用 raw_logits。逐条核对两端
+生成的全部 ID，报告只保留共享前缀后首次分歧的候选。该诊断包含设备同步和
+主机排序，耗时不得作为性能数据。完整 logits 仍使用原来的 trace_logits 模式。

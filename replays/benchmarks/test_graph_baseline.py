@@ -394,3 +394,36 @@ class BaselineTest(unittest.TestCase):
             for x, y in zip(a["samples"], b["samples"], strict=True):
                 for key in ("case", "length", "ids"):
                     self.assertEqual(x[key], y[key])
+
+    def test_first_differing_scores(self):
+        import hashlib
+        baseline = read("qwen3-vllm-rotary")
+        path = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/qwen3-vllm-rotary.json"
+        trace, report = read("qwen3-first-scores"), read("qwen3-score-control")
+        self.assertEqual(trace["reference_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(trace["prompts_sha256"], baseline["prompts_sha256"])
+        for key in ("graph_sha256", "weights_sha256", "checkpoint_sha256", "config_sha256"):
+            self.assertEqual(trace["identity"][key], baseline["identity"][key])
+        self.assertEqual([r["case"] for r in trace["rows"]], baseline["mismatched_cases"])
+        self.assertEqual(len(baseline["runs"][0]["samples"]), report["cases"])
+        ties = 0
+        for row, diff in zip(trace["rows"], report["differences"], strict=True):
+            step = row["step"]
+            self.assertEqual((diff["case"], diff["step"]), (row["case"], step))
+            leads = []
+            for run in baseline["runs"]:
+                engine = run["engine"]
+                actual = row[engine]
+                sample, = [s for s in run["samples"] if s["case"] == row["case"]]
+                self.assertEqual(sample["ids"], actual["ids"])
+                self.assertEqual(sample["ids"][:step], row["prefix"])
+                scores = actual["scores"]
+                self.assertEqual(scores, sorted(scores, key=lambda p: (-p[1], p[0])))
+                self.assertEqual(len(dict(scores)), 8)
+                self.assertEqual(scores[0][0], sample["ids"][step])
+                self.assertEqual(scores[0][0], diff[engine]["winner"])
+                leads.append(scores[0][1]-scores[1][1])
+                self.assertEqual(leads[-1], diff[engine]["lead"])
+            self.assertNotEqual(diff["muxrt"]["winner"], diff["vllm"]["winner"])
+            ties += min(leads) == 0
+        self.assertEqual(ties, report["tied_leaders"])

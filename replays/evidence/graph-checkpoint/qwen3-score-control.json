@@ -1,0 +1,161 @@
+{
+  "cases": 24,
+  "differences": [
+    {
+      "case": 8,
+      "length": 512,
+      "step": 0,
+      "muxrt": {
+        "winner": 198,
+        "lead": 0.0,
+        "rival_gap": 0.0
+      },
+      "vllm": {
+        "winner": 9370,
+        "lead": 0.03125,
+        "rival_gap": 0.03125
+      },
+      "torch": {
+        "winner": 9370,
+        "muxrt_score": 7.90625,
+        "vllm_score": 7.9375,
+        "best": 7.9375
+      }
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "step": 2,
+      "muxrt": {
+        "winner": 220,
+        "lead": 0.125,
+        "rival_gap": 0.125
+      },
+      "vllm": {
+        "winner": 17,
+        "lead": 0.0,
+        "rival_gap": 0.0
+      },
+      "torch": {
+        "winner": 17,
+        "muxrt_score": 13.25,
+        "vllm_score": 13.375,
+        "best": 13.375
+      }
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "step": 11,
+      "muxrt": {
+        "winner": 6514,
+        "lead": 0.0,
+        "rival_gap": 0.0
+      },
+      "vllm": {
+        "winner": 15493,
+        "lead": 0.25,
+        "rival_gap": 0.25
+      },
+      "torch": {
+        "winner": 15493,
+        "muxrt_score": 22.25,
+        "vllm_score": 22.375,
+        "best": 22.375
+      }
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "step": 2,
+      "muxrt": {
+        "winner": 2303,
+        "lead": 0.0625,
+        "rival_gap": 0.0625
+      },
+      "vllm": {
+        "winner": 198,
+        "lead": 0.0,
+        "rival_gap": 0.0
+      },
+      "torch": {
+        "winner": 198,
+        "muxrt_score": 9.25,
+        "vllm_score": 9.25,
+        "best": 9.25
+      }
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "step": 5,
+      "muxrt": {
+        "winner": 42140,
+        "lead": 0.0,
+        "rival_gap": 0.0
+      },
+      "vllm": {
+        "winner": 46944,
+        "lead": 0.125,
+        "rival_gap": 0.125
+      },
+      "torch": {
+        "winner": 46944,
+        "muxrt_score": 16.25,
+        "vllm_score": 16.375,
+        "best": 16.375
+      }
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "step": 1,
+      "muxrt": {
+        "winner": 151645,
+        "lead": 0.0625,
+        "rival_gap": 0.0625
+      },
+      "vllm": {
+        "winner": 26381,
+        "lead": 0.1875,
+        "rival_gap": 0.1875
+      },
+      "torch": {
+        "winner": 26381,
+        "muxrt_score": 9.25,
+        "vllm_score": 9.25,
+        "best": 9.25
+      }
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "step": 3,
+      "muxrt": {
+        "winner": 498,
+        "lead": 0.125,
+        "rival_gap": 0.125
+      },
+      "vllm": {
+        "winner": 374,
+        "lead": 0.0,
+        "rival_gap": 0.0
+      },
+      "torch": {
+        "winner": 498,
+        "muxrt_score": 18.75,
+        "vllm_score": 18.625,
+        "best": 18.75
+      }
+    }
+  ],
+  "tied_leaders": 6,
+  "control": {
+    "torch": "2.14.0+cu130",
+    "transformers": "5.25.1",
+    "gpu": "NVIDIA GeForce RTX 5060 Ti",
+    "attention": "eager",
+    "cache": false,
+    "dtype": "bf16"
+  }
+}

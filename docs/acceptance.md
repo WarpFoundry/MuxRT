@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 宽投影装载与回放
+
+[复现命令](../builders/graph/README.md#宽投影回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64，提示块上限 32，28 组配对门控。对照使用 10328a35。两版复用相同权重、清单、计划和宿主，均关闭自动校准。每轮预热 4 对，交替计时 24 对，单位为毫秒。
+
+| 候选来源与提示长度 | 首 ID 中位耗时 | 后续 16 ID 中位耗时 | 采样显存峰值 MiB |
+|---|---:|---:|---:|
+| [ONNX 32](../replays/evidence/graph-checkpoint/qwen3-layout-sdk.json) | 5.901 → 5.223 | 85.065 → 73.579 | 1408 → 1408 |
+| [Torch 47](../replays/evidence/graph-checkpoint/qwen3-layout-holdout.json) | 11.342 → 10.068 | 85.087 → 73.271 | 1408 → 1408 |
+
+两轮的两项指标均为 24 对中 24 对更快。逐位置对照覆盖 32 × 151936 和 47 × 151936 个 logits，最大绝对差均为 0。输入为递增 ID。显存为分开运行各进程组的 NVML 采样结果，可能漏掉瞬时峰值。[八条文本回放](../replays/evidence/graph-checkpoint/qwen3-layout-compare.json)与[原记录](../replays/evidence/graph-checkpoint/qwen3-default.json)仅 worker 摘要不同。两个前端的全量和增量 logits 仍一致，对 Transformers 默认参考的两条分歧仍在。尚未与外部引擎比较。
+
+AxonMill `fea1415` 检查布局声明与 CUPTI 事件。[基线](../replays/evidence/graph-checkpoint/qwen3-layout-old.json)中输入宽度 2048 和 3072 的投影为行主序。[新路径](../replays/evidence/graph-checkpoint/qwen3-layout-wide.json)中对应 56 份矩阵完成分块打包。临时块为 6 MiB，装载时设备内回写 280 MiB，额外打包内核合计 0.972 ms，未计入回写和其他初始化时间。15 步解码中两组投影的 GPU 耗时分别由 10.679、18.067 降至 7.565、10.572 ms。[另行校准](../replays/evidence/graph-checkpoint/qwen3-layout-tuned.json)没有新的合格改动，未发布缓存。
+
+合成回放覆盖 1552、2048、3072、262144 输入宽度、分块尾部和非对齐地址回退。共享词表测试检查了分块边界两侧的行索引及末行。常规矩阵乘法也读取同一份权重时仍保留行主序。
+
 ## 第二种真实解码器拓扑
 
 [复现命令](../builders/graph/README.md#真实-bf16-检查点回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64。AxonMill `7a10454` 沿用原始层和 MLP 前向，导出前对递增 ID 输入检查原模型、适配器和 Torch 导出程序的 CPU logits 完全一致。Torch 与标准 ONNX 图在隐藏 GPU 时由同一 worker 导入，两份清单及权重逐字节相同。[权重审计](../replays/evidence/graph-checkpoint/qwen3-weights.json)核对全部 311 个源张量，包括另存的输出层副本。导入后只存一次共享权重，另有一对旋转表。
@@ -13,7 +28,7 @@
 | [默认](../replays/evidence/graph-checkpoint/qwen3-default.json) | 126/128 | 6/8 | 0.53125 |
 | [偏好 cuBLASLt，关闭低精度归约和 split-K](../replays/evidence/graph-checkpoint/qwen3-serial.json) | 128/128 | 8/8 | 0.234375 |
 
-两轮 MuxRT 输出相同。默认参考的一致性目标仍未通过。第二轮是算术诊断，未证明任务准确率或外部性能达标。[32 行校准](../replays/evidence/graph-checkpoint/qwen3-tuning.json)沿用 5% 门槛，6 种形状均保留默认实现，未发布缓存。输入宽度 2048 和 3072 的投影仍受 48 KiB 打包工作区限制，使用行主序。
+两轮 MuxRT 输出相同。默认参考的一致性目标仍未通过。第二轮是算术诊断，未证明任务准确率或外部性能达标。[32 行校准](../replays/evidence/graph-checkpoint/qwen3-tuning.json)沿用 5% 门槛，6 种形状均保留默认实现，未发布缓存。当时输入宽度 2048 和 3072 的投影受 48 KiB 打包工作区限制，后续已完成[宽投影装载与回放](#宽投影装载与回放)。
 
 ## 预填充与解码联合筛选
 

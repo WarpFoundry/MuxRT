@@ -6,6 +6,12 @@
 namespace muxrt::cuda::projection {
 using B=__nv_bfloat16;
 
+// Both loaders produce the same 16-byte fragment for a given lane.
+__device__ inline uint4 pack_fragment(const unsigned* panel,int inputs,int i) {
+    int lane=i%32, j=(lane/4)*(inputs/2)+(i/32)*8+lane%4;
+    return make_uint4(panel[j],panel[4*inputs+j],panel[j+4],panel[4*inputs+j+4]);
+}
+
 // Transform one disjoint 16-feature panel in place at load time.
 // Each lane then reads a complete MMA A fragment with one aligned load.
 __global__ void pack_projection(uint4* w,int inputs) {
@@ -15,10 +21,18 @@ __global__ void pack_projection(uint4* w,int inputs) {
     for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x)
         packed_panel[i]=dst[i];
     __syncthreads();
-    for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x) {
-        int lane=i%32, j=(lane/4)*(inputs/2)+(i/32)*8+lane%4;
-        dst[i]=make_uint4(panel[j],panel[4*inputs+j],panel[j+4],panel[4*inputs+j+4]);
-    }
+    for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x)
+        dst[i]=pack_fragment(panel,inputs,i);
+}
+
+// Panel reads can span many blocks. Use a disjoint temporary destination
+// until the entire stripe has been read, then copy back on the same stream.
+__global__ void pack_projection_wide(const uint4* w,uint4* dst,int inputs) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i>=2*inputs) return;
+    int offset=blockIdx.y*(2*inputs);
+    auto panel=reinterpret_cast<const unsigned*>(w+offset);
+    dst[offset+i]=pack_fragment(panel,inputs,i);
 }
 
 // Inverse of pack_projection for row gathers. A lane owns two adjacent

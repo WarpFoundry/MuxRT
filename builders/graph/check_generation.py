@@ -183,6 +183,21 @@ def shared_table_check(args, root):
         result = plain(args.host, dest, dict(token_ids=prompt))
         actual = torch.tensor(result["ok"]["values"]).reshape_as(expected)
         torch.testing.assert_close(actual, expected.float(), rtol=0, atol=0)
+    # The final stripe contains only one panel. Gather both sides of the
+    # stripe boundary from the same table used for the output projection.
+    table = torch.randint(-1, 2, (2064, 2048), generator=torch.Generator().manual_seed(42)).bfloat16()
+    prompt = [0, 7, 15, 16, 2047, 2048, 2063]
+    graph = Graph()
+    tied = graph.weight("table", list(table.shape), table.view(torch.uint16).numpy().tobytes())
+    x = graph.embedding("ids", tied, len(prompt))
+    graph.emit("head", "linear", [x, tied])
+    dest = root/"shared-wide"
+    graph.package(dest, args.worker)
+    layouts = json.loads((dest/"mapping.json").read_text())["projection_layouts"]["weights"]
+    assert layouts[tied]["staging_bytes"] == 8 << 20
+    actual = plain(args.host, dest, dict(token_ids=prompt))["ok"]["values"]
+    expected = (table[prompt].float() @ table.float().T).bfloat16()
+    torch.testing.assert_close(torch.tensor(actual).reshape_as(expected), expected.float(), rtol=0, atol=0)
     print("Packed and mixed-use embedding tables match the canonical reference")
 
 

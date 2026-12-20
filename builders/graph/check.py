@@ -334,7 +334,8 @@ def projection_layouts(root, host, worker):
     # excluding the sixteen-byte fragment layout from the control.
     rng = torch.Generator().manual_seed(13)
     for rows, inputs, outputs in ((1, 576, 192), (1, 1536, 32), (7, 48, 16),
-                                  (8, 1552, 32), (129, 192, 1664)):
+                                  (8, 1552, 32), (1, 2048, 64), (2, 3072, 1552),
+                                  (1, 262144, 16), (129, 192, 1664)):
         x = torch.randn(rows, inputs, generator=rng).bfloat16()/16
         w = torch.randn(outputs, inputs, generator=rng).bfloat16()/16
         expected = (x.float() @ w.float().T).bfloat16().float()
@@ -354,7 +355,10 @@ def projection_layouts(root, host, worker):
             offer = json.loads((folder/"mapping.json").read_text())["projection_layouts"]
             assert offer["version"] == 1 and list(offer["weights"]) == [weight]
             item = offer["weights"][weight]
-            reason = "panel_capacity" if inputs == 1552 else "address_alignment" if pad else None
+            reason = "address_alignment" if pad else None
+            panel = 32*inputs
+            staging = min(outputs//16, (8 << 20)//panel)*panel if not pad and panel > 49152 else 0
+            assert item.get("staging_bytes", 0) == staging
             assert item.get("reason") == reason
             assert item["paired_gate"] is (reason is None)
             result, _ = replay(host, folder, [x], [expected*2], False)

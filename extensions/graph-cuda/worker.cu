@@ -471,6 +471,11 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             else if (node.at("op")!="embedding" || i!=0) canonical.insert(name);
         }
     }
+    // A 16-row panel at the largest legal matrix width occupies 8 MiB.
+    // Reuse one load-time block within the existing 16 MiB work allowance.
+    constexpr size_t stripe_limit=8u<<20;
+    size_t staging=0;
+    std::vector<string> wide;
     Json layouts;
     if (inspected) layouts=Json::object();
     for (const auto& id:projections) {
@@ -479,9 +484,17 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         const char* reason=nullptr;
         if (canonical.count(id)) reason="canonical_reader";
         else if (n%16 || k%16) reason="channel_alignment";
-        else if (16*k*sizeof(B)>48*1024) reason="panel_capacity";
         else if (uintptr_t(op.weight)%16) reason="address_alignment";
         op.packed=!reason;
+        size_t panel_bytes=16*k*sizeof(B);
+        if (op.packed && panel_bytes>48*1024) {
+            auto stripe=std::min<size_t>(n/16,stripe_limit/panel_bytes)*panel_bytes;
+            require(stripe>0,"projection exceeds packing workspace");
+            staging=std::max(staging,stripe);
+            wide.push_back(id);
+            if (inspected) layouts[id]={{"layout","packed"},{"paired_gate",true},{"staging_bytes",stripe}};
+            continue;
+        }
         if (inspected) {
             layouts[id]={{"layout",op.packed ? "packed" : "row_major"},
                          {"paired_gate",op.packed}};
@@ -494,6 +507,25 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         check(cudaGetLastError());
     }
 
+    if (!inspected && staging) {
+        bool packed=pool->with_workspace(staging,cudaStreamPerThread,[&](void* block) {
+            auto* dst=static_cast<uint4*>(block);
+            for (const auto& id:wide) {
+                const auto& shape=values.at(id).shape;
+                size_t k=shape[1], panel_bytes=16*k*sizeof(B);
+                auto* src=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
+                for (size_t left=shape[0]/16;left;) {
+                    size_t count=std::min(left,staging/panel_bytes);
+                    panels::pack_projection_wide<<<dim3((2*k+255)/256,count),256>>>(src,dst,k);
+                    check(cudaGetLastError());
+                    check(cudaMemcpyAsync(src,dst,count*panel_bytes,cudaMemcpyDeviceToDevice,cudaStreamPerThread));
+                    src+=count*2*k;
+                    left-=count;
+                }
+            }
+        });
+        require(packed,"insufficient projection packing workspace");
+    }
     Prefix prefix(graph);
     prefix.host_weights=inspected!=nullptr;
     const auto gates=GatePlan(graph,prefix);

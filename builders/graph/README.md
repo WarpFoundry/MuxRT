@@ -292,9 +292,13 @@ neither the graph nor the stored KV layout.
 The worker scans the physical uses of each constant during load. A linear
 right-hand operand can be packed in place if all its other consumers
 are projections or embedding lookups. The base address must be 16-byte aligned, both matrix
-dimensions must be multiples of 16, and one 16-feature panel must fit in
-48 KiB of shared memory. The loader stages each disjoint panel once before
-overwriting its device storage. Prompt and feedback lookups translate the
+dimensions must be multiples of 16. For a 16-row panel up to 48 KiB the
+loader uses shared memory. Larger panels use one reusable block of up to
+8 MiB from the fixed pool during load. This covers a full 16-row BF16 panel
+at the maximum supported width of 262144. The loader writes disjoint stripes
+into this temporary block, then copies each stripe back before reusing the
+block on the same stream. A refused reservation fails loading before the
+model serves any requests. Prompt and feedback lookups translate the
 selected row and feature directly to packed fragment offsets. A third use
 such as ordinary matrix multiplication requires canonical rows for all
 consumers. Embedding-only weights remain untouched. This preserves the
@@ -306,6 +310,27 @@ Single-row calls with input widths divisible by 192 load twelve fragments
 per iteration. Causal attention handles complete 16-key pages separately
 from the masked last page. In particular, a query exactly at the end of a
 page still processes that page once.
+
+### 宽投影回放
+
+使用上文 Qwen3-0.6B 的 64 行导出、32 行提示计划、同一 release 宿主和 SDK。分别以 MUXRT_GRAPH_ARCH=sm_120 从 10328a35 和当前源码构建两个工作进程。AxonMill fea1415 或兼容版会检查分块打包内核启动次数。COLLECTOR 指向此前构建的 CUPTI 采集库。
+
+```sh
+host=target/release/muxrt
+profiler="$AXONMILL/axonmill/compilers/graph_profile.py"
+for mode in baseline candidate; do
+  worker="$CONTROL_WORKER"
+  if [ "$mode" = candidate ]; then worker="$tmp/worker"; fi
+  python -m builders.graph "$exports/base-onnx" "$exports/$mode" --worker "$worker" --plan "$exports/p32.json"
+  python -I "$profiler" "$host" "$exports/$mode" "$COLLECTOR" \
+    --prompt-tokens 32 --decode-steps 15 --verify-projections > "$exports/$mode.json"
+done
+python -m builders.graph "$exports/base-pt2" "$exports/torch" --worker "$tmp/worker" --plan "$exports/p32.json"
+python -m replays.benchmarks.graph_layouts "$host" "$exports/baseline" "$exports/candidate" --prompt-tokens 32
+python -m replays.benchmarks.graph_layouts "$host" "$exports/baseline" "$exports/torch" --prompt-tokens 47
+```
+
+回放要求部署清单和权重文件逐字节一致。单独比较提示中每个位置的完整 logits，采样每个 SDK 进程组的显存峰值，再同时保持两个 SDK 进程预热，交替计时 24 对。47 个提示 ID 跨过 32 行预填充块。计时不含加载开销。setup.pack_projection_wide 仅记录 GPU 打包内核耗时，不含设备内复制。mapping.json 中每份宽权重的 staging_bytes 表示一次最多处理的字节数，整个模型只需预留其中最大值。
 
 To compare with the row-major embedding path, build the control worker
 from MuxRT f283a999 and the candidate from the current checkout with the
@@ -551,7 +576,7 @@ done
 }
 ```
 
-拒绝原因按优先级依次为其他读取方要求行主序 `canonical_reader`、通道维度未对齐 `channel_alignment`、面板超出共享内存限制 `panel_capacity`、起始地址未对齐 `address_alignment`。这些条件由原生后端维护。离线检查不需要 GPU，描述的是此版本 worker 可用的布局，不能证明实机耗时或某个执行方案更快。
+拒绝原因按优先级依次为其他读取方要求行主序 `canonical_reader`、通道维度未对齐 `channel_alignment`、起始地址未对齐 `address_alignment`。这些条件由原生后端维护。离线检查不需要 GPU，描述的是此版本 worker 可用的布局，不能证明实机耗时或某个执行方案更快。
 
 生成器核对图与权重摘要，读取两份权重的 `paired_gate` 后再判断数据依赖。旧基础目录缺少能力信息时仍可生成普通增量计划。要启用配对，请用当前版本重新导入原始图。已生成的部署目录无需迁移。重新打包和运行时装载都独立检查原始算子与布局，执行器不会读取 `mapping.json`。
 

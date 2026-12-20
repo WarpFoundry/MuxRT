@@ -1,0 +1,70 @@
+"""Drive live cursor boundaries through the service and direct SDK."""
+import json
+import os
+import subprocess
+
+from tests.harness.package_checkpoints import serve
+from tests.harness.service import call
+
+
+def check_resume(host, folder, prompt, ids, reference):
+    env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin",
+               MUXRT_MEASURE_WORKER_STEPS="1")
+    env.pop("PYTHONPATH", None)
+    deploy = folder/"deploy.json"
+    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
+    sdk = [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
+    # Same causal sequence, first split inside generation, then inside the prompt.
+    # Pauses follow committed positions 16 and 32, immediately before a new page.
+    assert len(prompt) == 3 and len(ids) == 33
+    jobs = [
+        (dict(token_ids=prompt, max_new_tokens=14, more_generation=True),
+         [dict(max_new_tokens=16), dict(max_new_tokens=3)],
+         [dict(position=16, token_ids=ids[:14]), dict(position=32, token_ids=ids[:30])],
+         ids, dict(max_new_tokens=20)),
+        (dict(token_ids=prompt+ids[:13], max_new_tokens=2, more_prompt=True),
+         [dict(token_ids=ids[13:29]), dict(token_ids=ids[29:31])],
+         [dict(accepted_tokens=16), dict(accepted_tokens=32)],
+         ids[31:], dict(token_ids=[-1])),
+    ]
+
+    def verify(reply, expected):
+        assert reply.get("ok") == {"token_ids": expected}, str(reply)[:400]
+        ops = [row["resources"]["operators"] for row in reply["trace"] if row["phase"] == "append"]
+        assert [step[-1] for step in ops] == reference
+        assert [step[0]["rows"] for step in ops] == [1]*35
+        assert [max(op.get("rhs_pages", 0) for op in step) for step in ops] == [
+            pos//16+1 for pos in range(35)]
+
+    def exchanges():
+        for request, chunks, updates, expected, invalid in jobs:
+            job = dict(id="live", model="graph", task="forward", trace=True,
+                       input=dict(request, trace_logits=True))
+            inputs = [dict(sequence=i, end=i == len(chunks)-1, data=x) for i, x in enumerate(chunks)]
+            yield job, inputs, updates, expected, invalid
+
+    with serve(folder, json.loads(deploy.read_text()), env, binary=host.resolve()) as sock:
+        # Only one session is admitted. A subsequent completion requires the
+        # cancelled cursor to have released its reservation.
+        parked = dict(id="drop", model="graph", task="forward", input=jobs[0][0])
+        assert call(sock, parked, timeout=15)["await_input"]
+        assert call(sock, dict(cancel="drop"))["cancel_requested"]
+        assert "error" in call(sock, dict(append_input="drop", chunk=dict(
+            sequence=0, end=True, data=dict(max_new_tokens=1))))
+        for job, inputs, updates, expected, invalid in exchanges():
+            reply = call(sock, job, timeout=15)
+            for i, chunk in enumerate(inputs):
+                assert reply.get("partial") == updates[i] and reply["next_sequence"] == i, str(reply)[:400]
+                if i == 0:
+                    bad = call(sock, dict(append_input="live", chunk=dict(chunk, sequence=1)))
+                    assert "error" in bad, bad
+                    bad = call(sock, dict(append_input="live", chunk=dict(chunk, data=invalid)))
+                    assert "error" in bad and bad.get("next_sequence") == 0, bad
+                reply = call(sock, dict(append_input="live", chunk=chunk))
+            verify(reply, expected)
+    for job, inputs, updates, expected, _ in exchanges():
+        lines = "".join(json.dumps(x)+"\n" for x in [job, *inputs])
+        out = subprocess.check_output(sdk, input=lines, env=env, text=True, timeout=60)
+        rows = list(map(json.loads, out.splitlines()))
+        assert [r["partial"] for r in rows[:-1]] == updates
+        verify(rows[-1], expected)

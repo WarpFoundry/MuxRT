@@ -6,13 +6,49 @@ namespace graph {
 static uint64_t token_steps(const Json& request, uint64_t capacity, bool greedy) {
     const auto& tokens=request.at("token_ids");
     require(tokens.is_array() && !tokens.empty() && tokens.size()<=capacity,"invalid token count");
+    bool prompt=request.value("more_prompt",false);
+    bool extend=request.value("more_generation",false);
+    require(!(prompt && extend),"ambiguous token boundary");
     if (!greedy) {
+        require(!prompt && !extend,"generation plan required");
         require(!request.contains("max_new_tokens"),"generation plan required");
         return tokens.size();
     }
     const auto& n=request.at("max_new_tokens");
     require(n.is_number_integer() && n>0 && n<=capacity-tokens.size()+1,"invalid generation length");
-    return tokens.size()+n.get<uint64_t>()-1;
+    auto steps=tokens.size()+n.get<uint64_t>()-1;
+    require(!(prompt || extend) || steps<capacity,"no capacity for continuation");
+    return steps;
+}
+
+// At a prompt boundary the next row is still teacher-forced. At a generation
+// boundary the next embedding must consume the previous greedy sample.
+static Json resume_tokens(const Json& input,uint64_t position,const Json& chunk,
+                          uint64_t capacity,uint64_t vocab) {
+    const auto& data=chunk.at("data");
+    require(data.is_object() && data.size()==1,"expected a single continuation field");
+    bool more=!chunk.value("end",false);
+    Json updated=input;
+    if (input.value("more_prompt",false)) {
+        const auto& ids=data.at("token_ids");
+        require(position==input.at("token_ids").size() && ids.is_array() &&
+                !ids.empty() && ids.size()<=capacity-position,"invalid prompt continuation");
+        auto& tokens=updated.at("token_ids");
+        for (const auto& id:ids) {
+            require(id.is_number_integer() && id>=0 && id<vocab,"token out of vocabulary");
+            tokens.push_back(id);
+        }
+        updated["more_prompt"]=more;
+    } else {
+        const auto& extra=data.at("max_new_tokens");
+        require(input.value("more_generation",false) && position==token_steps(input,capacity,true) &&
+                extra.is_number_integer() && extra>0 && extra<=capacity-position,
+                "invalid generation continuation");
+        updated["max_new_tokens"]=input.at("max_new_tokens").get<uint64_t>()+extra.get<uint64_t>();
+        updated["more_generation"]=more;
+    }
+    token_steps(updated,capacity,true);
+    return updated;
 }
 
 __global__ void feedback(const int* const* pages, unsigned width, unsigned start,
@@ -72,6 +108,8 @@ static Decision finish_tokens(const Json& input, const string& phase, uint64_t p
     int latest;
     check(cudaMemcpy(&latest,sample.data(),sizeof(int),cudaMemcpyDeviceToHost));
     require(latest>=0,"nonfinite generation logits");
+    if (input.value("more_prompt",false) && pos+1==input.at("token_ids").size())
+        return {phase,nullptr,1,"tokens",{{"accepted_tokens",pos+1}}};
     if (pos+1<steps) return {phase,nullptr,1,"tokens"};
     auto* rows=sample.history();
     require(rows && rows->size()==steps,"incomplete token history");
@@ -84,6 +122,8 @@ static Decision finish_tokens(const Json& input, const string& phase, uint64_t p
         check(cudaMemcpy(ids.data()+(i-begin),data,n*sizeof(int),cudaMemcpyDeviceToHost));
         i+=n;
     }
+    if (input.value("more_generation",false))
+        return {phase,nullptr,1,"tokens",{{"token_ids",ids},{"position",steps}}};
     return {"",Json{{"token_ids",ids}},1,"tokens"};
 }
 } // namespace graph

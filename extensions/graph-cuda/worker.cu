@@ -278,12 +278,16 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     const bool tokens=nodes.front().at("op")=="embedding";
     const bool greedy=prefix.greedy;
     const auto capacity=values.at("n0").shape[0];
+    TensorModel::Resume resume;
     if (greedy) {
         auto last="n"+std::to_string(nodes.size()-1);
         auto logits=values.at(last).shape;
         require(tokens && logits[0]==capacity &&
                 logits[1]==values.at(nodes.front().at("args").at(0).get<string>()).shape[0],
                 "incompatible generation vocabulary");
+        resume=[capacity,vocab=logits[1]](const Json& input,uint64_t pos,const Json& chunk){
+            return resume_tokens(input,pos,chunk,capacity,vocab);
+        };
         lowered.front()["reads"].push_back("sample");
         lowered.push_back({{"id","sample"},{"op","greedy"},{"inputs",{last}}});
         registry.add("greedy","",[](const ShapeContext& c){return TensorSpec(DType::I32,c.domain,{1});},
@@ -336,7 +340,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         return {"",Json{{"shape",shape},{"values",output}},
                 1,stepped ? "rows" : "steps"};
     };
-    return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory);
+    return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory,std::move(resume));
 }
 } // namespace graph
 

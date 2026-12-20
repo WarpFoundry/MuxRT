@@ -10,6 +10,7 @@ import tempfile
 import torch
 
 from .frontends import onnx_graph, torch_graph
+from .check_resume import check_resume
 
 
 class Decoder(torch.nn.Module):
@@ -136,6 +137,8 @@ def check(args, root):
                 assert row["ok"] == dict(token_ids=ids)
                 gold = samples
             assert samples == gold
+            if phase == "append":
+                check_resume(args.host, dest, prompt, ids, samples[0])
             print(json.dumps(dict(source=name, phase=phase, peak=peak, cases=len(cases),
                                   steps=sum(len(t) for t in samples), distinct=len(set(ids)))), flush=True)
 

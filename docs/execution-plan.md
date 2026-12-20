@@ -9,6 +9,12 @@
 3. 按[原生样例](../tests/fixtures/execution_plan/worker.cpp)实现算子绑定和阶段决策。用 `muxrt::serve_model` 创建 [PlanModel<T>](../src/platform/native/include/muxrt/execution_plan.hpp)。工厂可以从包目录读取权重，绑定器按算子名和已选 provider 返回可调用对象。未指定槽位时 provider 为空。拒绝未知组合。加载回执包含实际绑定和 `execution_plan: {ir, state_spec}`，宿主拒绝缺失或不一致的回执。回执检查不能证明算子实现的数学正确性。
 4. 调度器每次派发一个阶段。执行器返回阶段名、工作量，以及下一阶段或最终输出。宿主继续管理准入、时间片和取消，算子负责遵守阶段预算。长阶段需要编译器拆分或算子主动分块。
 
+## 只读状态输入
+
+原生算子注册后可调用 `TensorRegistry::bind_state_input(op, provider)`。该节点只能读取一个状态，不能有普通输入、状态写入、跨轮缓存、分页布局或合批实现。后续算子仍可合批。缺少状态时运行初始化实现，存在状态时逐次从当前请求取只读张量，检查数据类型、设备域、形状和步幅。缓存计划不持有请求地址。写入者另行分配下一状态，整轮成功后才提交。初始轮的临时槽仍须保留。
+
+DDPM 的 `latent` 使用此接口。启用工作量采样时，在请求输入中同时打开 `trace_tensors` 和 `trace_state_inputs`，实际复用的样本会带有 `borrowed_state`。用 `denoise_installed.py --observations` 导出两个步骤，在 AxonMill 仓库执行 `python -m axonmill.compilers.phase_memory observations.json` 可分别估算临时张量开销。
+
 ## 逐算子工作量
 
 原生算子可调用 `Frame::record_work(Json)` 提交一个对象。执行器按调用顺序把记录附在本轮当前请求的 `telemetry.operators`，开启 trace 后从 `resources.operators` 读取。记录只随成功提交的阶段返回，失败或取消的记录不会带入下一轮。交给算子的诊断对象不能覆盖调度字段。未记录时不增加回执字段。算子自行控制采样开关，工作量与耗时分别报告。

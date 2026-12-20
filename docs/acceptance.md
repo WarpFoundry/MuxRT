@@ -1,5 +1,22 @@
 # 需求、实现与提交对照
 
+## 只读复用已提交状态
+
+在 RTX 5060 Ti 上固定 DDPM CIFAR-10 权重、240 个物理节点、FP32、4 个会话与相同输入，对照 97c92fac 和新版 worker。串行与四路合批的 [8 个请求共 20 步](../replays/evidence/denoise-plan/recurrent-input/states.json)逐步 FP32 latent 哈希和最终 RGB 完全一致。另用 SDK 和共享调度器验证了 5 个请求。CPU 回归覆盖缓存计划、不同请求、失败重试、快照恢复和不兼容形状。
+
+[两步记录](../replays/evidence/denoise-plan/recurrent-input/pressure.json)显示每个请求从第二步开始省去一次 12,288 字节的设备内复制。首步仍需初始化。AxonMill 4030dcc 估算续步临时张量峰值减少同样的字节数，每会话预留保持 31 MiB。
+
+下表为旧版和新版交替运行各 10 次的四请求总耗时中位数，单位为毫秒。
+
+| 合批宽度 | 各请求步数 | 旧版 | 新版 |
+| --- | --- | ---: | ---: |
+| [1](../replays/evidence/denoise-plan/recurrent-input/batch1.json) | 4、3、1、2 | 215.13 | 216.28 |
+| 1 | 3、3、3、3 | 259.32 | 259.64 |
+| [4](../replays/evidence/denoise-plan/recurrent-input/batch4.json) | 4、3、1、2 | 119.59 | 119.46 |
+| 4 | 3、3、3、3 | 115.55 | 115.79 |
+
+三组略慢，一组略快。未证明端到端提速或显存峰值降低。本次仅比较 MuxRT 的两个版本，尚未对比 SGLang Diffusion。
+
 ## 双入口直接写入部署权重
 
 [复现命令](../builders/graph/README.md#按首个消费者装入权重)。固定 cd181bab 的 CUDA worker，比较该提交与新版构建器。SmolLM2-135M-Instruct，BF16，容量 528。用 AxonMill 导出 Torch 图和带外部权重的 ONNX，再把同一份 ONNX 合并为内嵌权重对照。每个输入按旧、新、新、旧顺序在独立 Linux Python 进程运行。下表为构建器自身峰值常驻内存中位数，不含子进程和 GPU 显存。

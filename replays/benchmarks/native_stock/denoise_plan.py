@@ -29,6 +29,15 @@ def prepare(host, checkpoint, package, work):
     return info, manifest, deployment, env, catalog["plans"][0]["id"]
 
 
+def check_samples(nodes, first, second):
+    assert [s["id"] for s in first] == [n["id"] for n in nodes]
+    for node, initial, later in zip(nodes, first, second, strict=True):
+        sample = later.copy()
+        if "borrowed_state" in sample:
+            assert node["reads"] == [sample.pop("borrowed_state")]
+        assert "borrowed_state" not in initial and sample == initial
+
+
 def run(host, checkpoint, package, work, jobs, planned, observations):
     info, manifest, deployment, env, plan_id = prepare(host, checkpoint, package, work)
     folder = work / "package"
@@ -92,16 +101,15 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
         assert bytes(row["ok"]["rgb"]) == image
         assert [s["phase"] for s in row["trace"]] == ["denoise"] * job["input"]["steps"]
     if planned:
-        job = dict(jobs[0], input=dict(seed=123, steps=2, trace_tensors=True))
+        job = dict(jobs[0], input=dict(seed=123, steps=2, trace_tensors=True, trace_state_inputs=True))
         records = subprocess.check_output([host, "run", deployment], input=json.dumps(job)+"\n",
                                           env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"), text=True, timeout=60)
         steps = json.loads(records)["trace"]
         assert len(steps) == 2
         samples = [step["resources"]["operators"] for step in steps]
-        assert samples[0] == samples[1]
-        assert [sample["id"] for sample in samples[0]] == [node["id"] for node in nodes]
+        check_samples(nodes, *samples)
         if observations:
-            observations.write_text(json.dumps(dict(nodes=nodes, outputs=samples[0],
+            observations.write_text(json.dumps(dict(nodes=nodes, outputs=samples[0], continuation_outputs=samples[1],
                 session_mib=info["target"]["session_mib"]["$device"],
                 descriptor_sha256=hashlib.sha256((folder/"plugin.json").read_bytes()).hexdigest(),
                 worker_sha256=hashlib.sha256((folder/"worker").read_bytes()).hexdigest()), indent=2)+"\n")

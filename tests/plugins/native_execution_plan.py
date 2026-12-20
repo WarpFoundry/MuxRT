@@ -126,6 +126,9 @@ def trial(cuda=False):
             test = Path(tmp) / "incremental"
             subprocess.run([*flags, SOURCE / "incremental.cpp", "-o", test], check=True)
             subprocess.run([test], check=True, timeout=30)
+            test = Path(tmp) / "recurrent_input"
+            subprocess.run([*flags, SOURCE / "recurrent_input.cpp", "-o", test], check=True)
+            subprocess.run([test], check=True, timeout=30)
             test = Path(tmp) / "recovery"
             subprocess.run([*flags, SOURCE / "recovery.cpp", "-o", test], check=True)
             subprocess.run([test, SOURCE / "plan.json"], check=True)

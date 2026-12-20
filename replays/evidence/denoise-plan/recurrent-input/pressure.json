@@ -1,0 +1,100 @@
+{
+  "baseline": "97c92fac",
+  "analyzer": "4030dcc",
+  "descriptor_sha256": "0a356fc8e86ec4e5f0e8134f63fcfdb48a332ec34bdaf614d4a6a20c9250f0ca",
+  "before": {
+    "worker_sha256": "fa510118c713f3eb6daafdbd709fdfef174169a36a8ee0cf307593a314998c4b",
+    "session_mib": 31,
+    "initial": {
+      "bytes": 12288,
+      "id": "n0",
+      "logical": 0,
+      "shape": [
+        3,
+        32,
+        32
+      ]
+    },
+    "later": {
+      "bytes": 12288,
+      "id": "n0",
+      "logical": 0,
+      "shape": [
+        3,
+        32,
+        32
+      ]
+    },
+    "pressure": {
+      "nodes": 240,
+      "transient_outputs": 239,
+      "peak_payload_bytes": 18364416,
+      "alignment_bytes": 256,
+      "peak_aligned_bytes": 18364416,
+      "peak_aligned_at": "n211",
+      "peak_at": "n211",
+      "cumulative_payload_bytes": 164540416,
+      "continuation": {
+        "nodes": 240,
+        "transient_outputs": 239,
+        "peak_payload_bytes": 18364416,
+        "alignment_bytes": 256,
+        "peak_aligned_bytes": 18364416,
+        "peak_aligned_at": "n211",
+        "peak_at": "n211",
+        "cumulative_payload_bytes": 164540416,
+        "borrowed_inputs": [],
+        "borrowed_input_bytes": 0
+      }
+    }
+  },
+  "after": {
+    "worker_sha256": "3c5002bab9fcfdd725d8b7cbbf02e58b8b0d87a00db355399ee0762171fa2644",
+    "session_mib": 31,
+    "initial": {
+      "bytes": 12288,
+      "id": "n0",
+      "logical": 0,
+      "shape": [
+        3,
+        32,
+        32
+      ]
+    },
+    "later": {
+      "borrowed_state": "latent",
+      "bytes": 12288,
+      "id": "n0",
+      "logical": 0,
+      "shape": [
+        3,
+        32,
+        32
+      ]
+    },
+    "pressure": {
+      "nodes": 240,
+      "transient_outputs": 239,
+      "peak_payload_bytes": 18364416,
+      "alignment_bytes": 256,
+      "peak_aligned_bytes": 18364416,
+      "peak_aligned_at": "n211",
+      "peak_at": "n211",
+      "cumulative_payload_bytes": 164540416,
+      "continuation": {
+        "nodes": 240,
+        "transient_outputs": 238,
+        "peak_payload_bytes": 18352128,
+        "alignment_bytes": 256,
+        "peak_aligned_bytes": 18352128,
+        "peak_aligned_at": "n211",
+        "peak_at": "n211",
+        "cumulative_payload_bytes": 164528128,
+        "borrowed_inputs": [
+          "n0"
+        ],
+        "borrowed_input_bytes": 12288
+      }
+    }
+  }
+}

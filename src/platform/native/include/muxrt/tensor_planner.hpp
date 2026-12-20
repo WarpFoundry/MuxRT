@@ -62,6 +62,10 @@ struct TensorOp {
     std::shared_ptr<TensorProfiles> profiles;
     std::shared_ptr<const RowLayout> pages;
     std::optional<size_t> scratch;
+    // A state input initializes missing state into a transient value. Once
+    // committed, readers share the original lease for this turn only.
+    using StateObserver = std::function<void(const TensorModel::Frame&, const TensorSpec&)>;
+    StateObserver state_input;
     template<class Bank> static void commit(Bank& bank, uint64_t advance) {
         // Validate all groups before publishing any one of them.
         for (const auto& value:bank)
@@ -79,7 +83,9 @@ struct TensorOp {
         std::string key;
         std::shared_ptr<const RowLayout> pages;
         std::optional<size_t> scratch;
+        const StateObserver* borrowed = nullptr;
         Tensor allocate(const TensorModel::Frame& frame) const {
+            if (borrowed) throw std::logic_error("cannot allocate a borrowed state input");
             if (scratch) return Tensor(output, frame.arena().claim(*scratch, output.bytes()));
             if (!pages) return Tensor(output, frame.allocate(output.bytes()));
             const auto& prior=frame.state(0);
@@ -96,6 +102,14 @@ struct TensorOp {
             return Tensor(output,std::move(row));
         }
         Tensor operator()(const TensorModel::Frame& frame) const {
+            if (borrowed) {
+                // Cached plans never retain a tensor or a cursor address.
+                const auto& prior = frame.state(0);
+                if (!prior || prior->history() || !(prior->spec() == output))
+                    throw std::invalid_argument("incompatible recurrent input");
+                (*borrowed)(frame, output);
+                return *prior;
+            }
             Tensor result=allocate(frame);
             if (!tuning) variant->launch(frame, output, result.writable());
             else tuning->run(key, eligible.size(), [&](size_t i) {
@@ -120,6 +134,12 @@ struct TensorOp {
 
     Step select(const ShapeContext& ctx, TensorSpec spec) const {
         Step step{std::move(spec), nullptr, nullptr, {}, {}, pages, scratch};
+        if (state_input && ctx.state(0)) {
+            if (!(*ctx.state(0) == step.output))
+                throw std::invalid_argument("incompatible recurrent input");
+            step.borrowed = &state_input;
+            return step;
+        }
         for (const auto& v : variants) {
             if (!v.supports(ctx, step.output)) continue;
             if (!step.variant) step.variant = &v;
@@ -233,6 +253,9 @@ struct TensorOp {
             ctx.states.clear();
             for (auto i : node.inputs) ctx.inputs.push_back(slots.at(i));
             for (auto i : node.reads) ctx.states.push_back(bank[i] ? &bank[i]->spec() : nullptr);
+            if (node.run.state_input && (node.reads.size() != 1 || !node.inputs.empty() ||
+                    node.cache || node.write || node.run.pages || node.run.batch))
+                throw std::invalid_argument("expected a read-only recurrent input");
             auto spec = node.run.infer(ctx);
             if (spec.domain() != ctx.domain) throw std::invalid_argument("wrong tensor output domain");
             if (node.cache && cache[*node.cache] && !(cache[*node.cache]->spec() == spec))
@@ -244,8 +267,11 @@ struct TensorOp {
                           !spec.contiguous()))
                 throw std::invalid_argument("paged output must append to its own state");
             const auto extent = pages ? pages->rows(position,spec.shape()) : 1;
-            const auto charge = pages ? pages->growth(position,spec.bytes()/extent,extent)
-                                      : BufferArena::charge(spec.bytes());
+            // The committed bank was charged before the walk. Reserve the
+            // initializer only on a miss, even with a fixed scratch layout.
+            const bool borrow = node.run.state_input && ctx.state(0);
+            const auto charge = borrow ? 0 : pages ? pages->growth(position,spec.bytes()/extent,extent)
+                                                   : BufferArena::charge(spec.bytes());
             if (charge > capacity - live) throw std::length_error("phase exceeds session memory");
             live += charge;
             plan.peak = std::max(plan.peak, live - baseline);
@@ -285,8 +311,15 @@ public:
                 throw std::invalid_argument("invalid tensor implementation");
         auto identity = Json::array({op, provider}).dump();
         if (!ops.emplace(Key{std::move(op), std::move(provider)},
-                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), {}, profiles, {}, {}}).second)
+                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), {}, profiles, {}, {}, {}}).second)
             throw std::invalid_argument("duplicate tensor op and provider");
+    }
+    void bind_state_input(const std::string& op, const std::string& provider,
+                          TensorOp::StateObserver observe = [](const auto&, const auto&) {}) {
+        auto& target = ops.at({op, provider});
+        if (!observe || target.state_input || target.pages || target.batch)
+            throw std::invalid_argument("invalid recurrent input binding");
+        target.state_input = std::move(observe);
     }
     void bind_scratch(const std::string& op, const std::string& provider, size_t slot) {
         auto& target = ops.at({op, provider});
@@ -296,12 +329,12 @@ public:
     void append_rows(const std::string& op, const std::string& provider, RowLayout layout) {
         auto& target=ops.at({op,provider});
         layout.count();
-        if (target.pages || target.scratch) throw std::invalid_argument("duplicate page layout");
+        if (target.pages || target.scratch || target.state_input) throw std::invalid_argument("duplicate page layout");
         target.pages=std::make_shared<const RowLayout>(std::move(layout));
     }
     void add_batch(const std::string& op, const std::string& provider, TensorBatch batch) {
         auto& target = ops.at({op, provider});
-        if (target.batch || batch.limit < 2 || !batch.group || !batch.launch)
+        if (target.batch || target.state_input || batch.limit < 2 || !batch.group || !batch.launch)
             throw std::invalid_argument("invalid or duplicate tensor batch implementation");
         target.batch = std::make_shared<const TensorBatch>(std::move(batch));
     }

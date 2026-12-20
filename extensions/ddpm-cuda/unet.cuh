@@ -54,20 +54,32 @@ struct Graph {
     using Launch=std::function<void(const Frame&,float*)>;
     using Rows=std::vector<execution::TensorBatch::Row>;
     using Group=std::function<void(const Rows&)>;
-    Tensor emit(string kind,int channels,int side,std::vector<string> inputs,Launch launch,Group group={}) {
+    Tensor emit(string kind,int channels,int side,std::vector<string> inputs,Launch launch,Group group={},string state={}) {
         auto id="n"+std::to_string(nodes.size());
         auto op=kind+"."+id;
         nodes.push_back({{"op",op},{"id",id},{"inputs",inputs},{"reads",Json::array()}});
         auto shape=execution::Shape{uint64_t(channels),uint64_t(side),uint64_t(side)};
+        auto observe=[record=measure,id,origin=logical](const Frame& f,const auto& spec,const string* source=nullptr) {
+            if (record && f.request.value("trace_tensors",false)) {
+                Json sample={{"id",id},{"logical",origin},{"bytes",spec.bytes()},{"shape",spec.shape()}};
+                if (source && f.request.value("trace_state_inputs",false)) sample["borrowed_state"]=*source;
+                f.record_work(std::move(sample));
+            }
+        };
         ops.add(op,"",[shape](const execution::ShapeContext& c) {
             return execution::TensorSpec(execution::DType::F32,c.domain,shape);
         },{{"cuda",[](auto&,auto&){return true;},
-            [launch,record=measure,id,origin=logical](const Frame& f,const auto& spec,void* out) {
+            [launch,observe](const Frame& f,const auto& spec,void* out) {
                 launch(f,static_cast<float*>(out));
                 check(cudaGetLastError());
-                if (record && f.request.value("trace_tensors",false))
-                    f.record_work({{"id",id},{"logical",origin},{"bytes",spec.bytes()},{"shape",spec.shape()}});
+                observe(f,spec);
             }}});
+        if (!state.empty()) {
+            nodes.back()["reads"]={state};
+            ops.bind_state_input(op,"",[observe,state](const Frame& f,const auto& spec) {
+                observe(f,spec,&state);
+            });
+        }
         if (width>1 && group) {
             ops.add_batch(op,"",{width,[](const Frame&,const auto& spec) {
                 return std::optional<execution::Shape>(spec.shape());

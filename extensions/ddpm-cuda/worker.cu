@@ -42,14 +42,10 @@ struct Denoise {
         UNet net(graph,root);
         if (pool) net.load(*pool,root);
         auto image=graph.emit("latent",3,32,{},[](const Frame& f,float* x) {
-            if (!f.position) {
-                auto state=initial(f.request);
-                check(cudaMemcpy(x,state.data(),latent_bytes,cudaMemcpyHostToDevice));
-            } else {
-                check(cudaMemcpyAsync(x,f.state(0).value().data(),latent_bytes,cudaMemcpyDeviceToDevice));
-            }
-        });
-        graph.nodes.back()["reads"]={"latent"};
+            require(!f.position,"missing initial latent");
+            auto state=initial(f.request);
+            check(cudaMemcpy(x,state.data(),latent_bytes,cudaMemcpyHostToDevice));
+        },{},"latent");
         auto time=graph.emit("timestep",128,1,{},[](const Frame& f,float* y) {
             int t=timestep(f);
             float code[128];

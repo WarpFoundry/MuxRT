@@ -1,0 +1,180 @@
+"""Exercise both source dialects through one CUDA binary, the service and Rust SDK."""
+import argparse
+from copy import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+import torch
+
+from .frontends import torch_graph, onnx_graph
+from .ir import Graph
+
+
+class Attention(torch.nn.Module):
+    def __init__(self, branch):
+        super().__init__()
+        self.branch = branch
+        self.weight = torch.nn.Parameter(torch.randn(8, 8).bfloat16()/8)
+        self.register_buffer("mask", torch.triu(torch.full((6, 6), -100., dtype=torch.bfloat16), 1))
+
+    def forward(self, x):
+        q = x @ self.weight
+        a = torch.softmax((q @ x.t()) + self.mask, dim=-1) @ x
+        return a + torch.relu(q) if self.branch else a
+
+
+class Reference(torch.fx.Interpreter):
+    def run_node(self, node):
+        value = super().run_node(node)
+        if node.op in ("call_function", "placeholder"):
+            self.outputs.append(value.detach().float())
+        return value
+
+
+def replay(host, folder, inputs, expected, direct):
+    env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin")
+    env.pop("PYTHONPATH", None)
+    deploy = folder/"deploy.json"
+    catalog = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))
+    plan, = catalog["plans"]
+    commands = [[host, "run", deploy]]
+    if direct:
+        commands.append([host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"])
+    lines = "".join(json.dumps(dict(id=str(i), model="graph", task="forward",
+                                    input=dict(values=x.flatten().float().tolist())))+"\n"
+                    for i, x in enumerate(inputs))
+    outputs = []
+    peak = 0.
+    for cmd in commands:
+        result = subprocess.run(cmd, input=lines, stdout=subprocess.PIPE, env=env,
+                                text=True, check=True, timeout=60)
+        rows = list(map(json.loads, result.stdout.splitlines()))
+        assert len(rows) == len(expected)
+        if cmd[0] == host:
+            rows.sort(key=lambda r: int(r["id"]))
+        for i, (row, ref) in enumerate(zip(rows, expected, strict=True)):
+            assert "ok" in row, row
+            y = row["ok"]
+            actual = torch.tensor(y["values"]).reshape(y["shape"])
+            torch.testing.assert_close(actual, ref, atol=0.0078125, rtol=0.01)
+            peak = max(peak, (actual-ref).abs().max().item())
+            if cmd[0] == host:
+                outputs.append(y)
+            else:
+                assert outputs[i] == y
+    return outputs, peak
+
+
+def compare(root, host, worker, branch):
+    model = Attention(branch).eval()
+    xs = [torch.randn(6, 8).bfloat16() for _ in range(2)]
+    pt = root/"forward.pt2"
+    on = root/"forward.onnx"
+    exported = torch.export.export(model, (xs[0],))
+    torch.export.save(exported, pt)
+    torch.onnx.export(model, (xs[0],), on, opset_version=17, dynamo=False)
+    left, right = torch_graph(pt), onnx_graph(on)
+    assert left.nodes == right.nodes and left.constants == right.constants and left.weights == right.weights
+    reference = Reference(exported.module())
+    results = []
+    for x in xs:
+        reference.outputs = []
+        reference.run(x)
+        assert len(reference.outputs) == len(left.nodes)
+        results.append(reference.outputs)
+    # Materialize each intermediate as a terminal output in a separate test
+    # package. The production worker needs no debug hooks or extra downloads.
+    errors = []
+    for i in range(len(left.nodes)):
+        partial = copy(left)
+        partial.nodes = left.nodes[:i+1]
+        folder = root/f"prefix-{i}"
+        partial.package(folder, worker)
+        outputs, error = replay(host, folder, xs, [y[i] for y in results], i+1 == len(left.nodes))
+        errors.append(error)
+    other = root/"onnx"
+    right.package(other, worker)
+    onnx_outputs, _ = replay(host, other, xs, [y[-1] for y in results], True)
+    assert outputs == onnx_outputs
+    # Host validation alone cannot detect a shape lie in the provider's program.
+    manifest = other/"package"/"muxrt_model.json"
+    package = json.loads(manifest.read_text())
+    package["targets"]["cuda"]["worker_options"]["graph"]["nodes"][-1]["shape"][1] += 1
+    manifest.write_text(json.dumps(package))
+    try:
+        replay(host, other, xs[:1], [results[0][-1]], False)
+    except AssertionError as error:
+        assert "incorrect output shape" in str(error), error
+    else:
+        raise AssertionError("accepted inconsistent graph")
+    print(json.dumps(dict(branch=branch, nodes=len(errors), max_absolute_errors=errors,
+                          weights_sha256=hashlib.sha256(left.weights).hexdigest())))
+
+
+def standalone(root, host, worker):
+    import onnx
+    from onnx import helper, TensorProto
+    src = root/"independent.onnx"
+    def matrix(name):
+        return helper.make_tensor_value_info(name, TensorProto.BFLOAT16, [2, 3])
+    g = helper.make_graph([helper.make_node("Mul", ["x", "x"], ["y"])],
+                          "square", [matrix("x")], [matrix("y")])
+    model = helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)])
+    onnx.save(model, src)
+    folder = root/"independent"
+    subprocess.run([sys.executable, "-c", """
+import sys
+sys.modules['torch'] = None
+from builders.graph.frontends import onnx_graph
+onnx_graph(sys.argv[1]).package(sys.argv[2], sys.argv[3])
+""", src, folder, worker], check=True)
+    x = torch.arange(-3, 3).float().reshape(2, 3)
+    replay(host, folder, [x], [x*x], True)
+    model.graph.node[0].op_type = "Sub"
+    onnx.save(model, src)
+    try:
+        onnx_graph(src)
+    except ValueError as error:
+        assert "unsupported ONNX operation" in str(error)
+    else:
+        raise AssertionError("accepted unsupported operator")
+    print("Standalone ONNX and unsupported operator checks passed")
+
+
+def slice_check():
+    graph = Graph()
+    x = graph.input("x", [2, 2])
+    graph.weight("dead", [2, 2], bytes(8))
+    w = graph.weight("live", [2, 2], bytes(range(8)))
+    graph.emit("unused", "add", [x, "w0"])
+    y = graph.emit("y", "matmul", [x, w])
+    graph.emit("unused_tail", "relu", [y])
+    result = graph.finish(y)
+    assert result.weights == bytes(range(8))
+    assert result.sources == {"n0": "x", "n1": "y", "w0": "live"}
+    assert result.nodes[-1]["args"] == ["n0", "w0"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("host", type=Path)
+    parser.add_argument("worker", type=Path)
+    args = parser.parse_args()
+    slice_check()
+    torch.manual_seed(17)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for branch in (False, True):
+            case = root/str(branch)
+            case.mkdir()
+            compare(case, args.host, args.worker, branch)
+        standalone(root, args.host, args.worker)
+
+
+if __name__ == "__main__":
+    main()

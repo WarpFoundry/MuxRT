@@ -1,0 +1,111 @@
+"""Shared lowering for dense, static rank-two BF16 graphs. No framework imports."""
+import hashlib
+import json
+from pathlib import Path
+import shutil
+
+
+class Graph:
+    def __init__(self):
+        self.shapes = {}
+        self.weights = bytearray()
+        self.constants = {}
+        self.nodes = []
+        self.sources = {}
+
+    def define(self, name, shape, source):
+        if len(shape) != 2 or any(type(d) is not int or not 0 < d <= 16384 for d in shape):
+            raise ValueError(f"{source}: expected a static matrix, got {shape}")
+        self.shapes[name] = list(shape)
+        self.sources[name] = source
+        return name
+
+    def weight(self, source, shape, data):
+        name = self.define(f"w{len(self.constants)}", shape, source)
+        if len(data) != shape[0]*shape[1]*2:
+            raise ValueError(f"{source}: wrong BF16 extent")
+        self.constants[name] = dict(offset=len(self.weights), shape=list(shape))
+        self.weights.extend(data)
+        return name
+
+    def input(self, source, shape):
+        if self.nodes:
+            raise ValueError("expected one graph input")
+        return self.emit(source, "input", [], shape)
+
+    def emit(self, source, op, args, shape=None):
+        name = f"n{len(self.nodes)}"
+        if op != "input":
+            a = self.shapes[args[0]]
+            if op == "matmul":
+                b = self.shapes[args[1]]
+                if a[1] != b[0]:
+                    raise ValueError(f"{source}: incompatible matrix product")
+                shape = [a[0], b[1]]
+            elif op == "transpose":
+                shape = a[::-1]
+            elif op in ("add", "mul", "relu", "softmax"):
+                if any(self.shapes[x] != a for x in args):
+                    raise ValueError(f"{source}: broadcasting unsupported")
+                shape = a
+            else:
+                raise ValueError(f"{source}: unsupported op {op}")
+        self.define(name, shape, source)
+        self.nodes.append(dict(op=op, args=args, shape=list(shape)))
+        return name
+
+    def finish(self, result):
+        # Slice back from the actual output. Number live weights by first
+        # consumer so initializer serialization order cannot affect placement.
+        live = {result}
+        for i in reversed(range(len(self.nodes))):
+            if f"n{i}" in live:
+                live.update(self.nodes[i]["args"])
+        if "n0" not in live:
+            raise ValueError("output must depend on the graph input")
+        out, refs = Graph(), {}
+        for i, node in enumerate(self.nodes):
+            old = f"n{i}"
+            if old not in live:
+                continue
+            for x in node["args"]:
+                if x in self.constants and x not in refs:
+                    offset = self.constants[x]["offset"]
+                    rows, cols = self.shapes[x]
+                    data = memoryview(self.weights)[offset:offset+rows*cols*2]
+                    refs[x] = out.weight(self.sources[x], self.shapes[x], data)
+            args = [refs[x] for x in node["args"]]
+            refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"])
+        return out
+
+    def package(self, destination, worker):
+        ir = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
+        nodes = [dict(id=f"n{i}", op=f"{n['op']}.{i}", reads=[],
+                      inputs=[x for x in n["args"] if x not in self.constants])
+                 for i, n in enumerate(self.nodes)]
+        phase = dict(nodes=nodes, next=[], terminal=True)
+        flow = dict(entry="forward", phases=dict(forward=phase))
+        execution = dict(version=1, states={}, tasks=dict(forward=flow))
+        workspace = sum((n["shape"][0]*n["shape"][1]*2+255)//256*256 for n in self.nodes)
+        mib = 1 << 20
+        target = dict(native_worker="worker", max_sessions=1,
+                      resident_mib={"$device": 448+(len(self.weights)+mib-1)//mib, "cpu:0": 256},
+                      session_mib={"$device": (workspace+mib-1)//mib}, work_mib={"$device": 16},
+                      worker_options=dict(graph=ir), execution_plan=execution)
+        manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
+                        files=["weights.bin", "worker"])
+        destination = Path(destination)
+        destination.mkdir(parents=True, exist_ok=False)
+        folder = destination/"package"
+        folder.mkdir()
+        shutil.copy2(worker, folder/"worker")
+        (folder/"weights.bin").write_bytes(self.weights)
+
+        def write(path, value):
+            path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":"))+"\n")
+
+        write(folder/"muxrt_model.json", manifest)
+        write(destination/"deploy.json", dict(models=[dict(path="package", device="gpu", prewarm=False)]))
+        write(destination/"mapping.json", dict(sources=self.sources,
+              graph_sha256=hashlib.sha256(json.dumps(ir, sort_keys=True).encode()).hexdigest(),
+              weights_sha256=hashlib.sha256(self.weights).hexdigest()))

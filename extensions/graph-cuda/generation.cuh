@@ -1,0 +1,89 @@
+// Graph-level token feedback. The cursor owns the sampled ID pages and
+// publishes them in the same transaction as attention and recurrent state.
+#pragma once
+namespace graph {
+
+static uint64_t token_steps(const Json& request, uint64_t capacity, bool greedy) {
+    const auto& tokens=request.at("token_ids");
+    require(tokens.is_array() && !tokens.empty() && tokens.size()<=capacity,"invalid token count");
+    if (!greedy) {
+        require(!request.contains("max_new_tokens"),"generation plan required");
+        return tokens.size();
+    }
+    const auto& n=request.at("max_new_tokens");
+    require(n.is_number_integer() && n>0 && n<=capacity-tokens.size()+1,"invalid generation length");
+    return tokens.size()+n.get<uint64_t>()-1;
+}
+
+__global__ void feedback(const int* const* pages, unsigned width, unsigned start,
+                         const B* table, B* output, int features, int elements) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i>=elements) return;
+    unsigned pos=start+i/features;
+    int id=pages[pos/width][pos%width];
+    output[i]=table[id*features+i%features];
+}
+
+static void embedding(const TensorModel::Frame& frame, const Operand& table, B* output,
+                      int capacity, int first, int end, bool greedy) {
+    auto steps=token_steps(frame.request,capacity,greedy);
+    require(steps>=unsigned(end),"short token input");
+    const auto& ids=frame.request.at("token_ids");
+    unsigned features=table.shape[1];
+    int i=first;
+    for (;i<end && i<int(ids.size());++i) {
+        const auto& id=ids.at(i);
+        require(id.is_number_integer() && id>=0 && id<table.shape[0],"token out of vocabulary");
+        check(cudaMemcpyAsync(output+(i-first)*features,table.weight+id.get<unsigned>()*features,
+                              features*sizeof(B),cudaMemcpyDeviceToDevice));
+    }
+    if (i==end) return;
+    const auto* rows=frame.state(frame.state_count()-1).value().history();
+    require(rows && rows->size()==frame.position,"missing token feedback");
+    // Prediction at position p supplies input p+1. No CPU token round trip.
+    int elements=(end-i)*features;
+    feedback<<<(elements+255)/256,256>>>(static_cast<const int* const*>(rows->directory()),
+        rows->width(),i-1,table.weight,output+(i-first)*features,features,elements);
+    check(cudaGetLastError());
+}
+
+__global__ void argmax_token(const B* logits, int n, int* output) {
+    const int lane=threadIdx.x;
+    float best=-INFINITY;
+    int token=n;
+    bool invalid=false;
+    for (int i=lane;i<n;i+=32) {
+        float v=float(logits[i]);
+        invalid|=!isfinite(v);
+        if (v>best) { best=v; token=i; }
+    }
+    for (int d=16;d;d/=2) {
+        float other=__shfl_xor_sync(0xffffffff,best,d);
+        int id=__shfl_xor_sync(0xffffffff,token,d);
+        if (other>best || (other==best && id<token)) { best=other; token=id; }
+    }
+    int bad=__any_sync(0xffffffff,invalid);
+    if (!lane) *output=bad ? -1 : token;
+}
+
+static Decision finish_tokens(const Json& input, const string& phase, uint64_t pos,
+                              uint64_t capacity, const Tensor& sample) {
+    auto steps=token_steps(input,capacity,true);
+    int latest;
+    check(cudaMemcpy(&latest,sample.data(),sizeof(int),cudaMemcpyDeviceToHost));
+    require(latest>=0,"nonfinite generation logits");
+    if (pos+1<steps) return {phase,nullptr,1,"tokens"};
+    auto* rows=sample.history();
+    require(rows && rows->size()==steps,"incomplete token history");
+    auto begin=input.at("token_ids").size()-1;
+    std::vector<int> ids(steps-begin);
+    for (auto i=begin;i<steps;) {
+        auto offset=i%rows->width();
+        auto n=std::min<uint64_t>(rows->width()-offset,steps-i);
+        auto* data=static_cast<const int*>(rows->page(i/rows->width()))+offset;
+        check(cudaMemcpy(ids.data()+(i-begin),data,n*sizeof(int),cudaMemcpyDeviceToHost));
+        i+=n;
+    }
+    return {"",Json{{"token_ids",ids}},1,"tokens"};
+}
+} // namespace graph

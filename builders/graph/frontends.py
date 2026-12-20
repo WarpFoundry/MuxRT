@@ -10,6 +10,7 @@ def torch_graph(path):
     if [i.kind.name for i in program.graph_signature.output_specs] != ["USER_OUTPUT"]:
         raise ValueError("expected one immutable output")
     graph, refs = Graph(), {}
+    tokens = None
     ops = {"aten.mm.default": "matmul", "aten.matmul.default": "matmul",
            "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
            "aten.relu.default": "relu", "aten.softmax.int": "softmax",
@@ -22,6 +23,13 @@ def torch_graph(path):
             spec = inputs[n.name]
             if spec.kind.name == "USER_INPUT":
                 value = n.meta["val"]
+                if value.dtype in (torch.int32, torch.int64) and value.ndim == 1:
+                    if tokens is not None or graph.nodes:
+                        raise ValueError("expected one token vector")
+                    tokens = n
+                    continue
+                if tokens is not None:
+                    raise ValueError("expected one token vector")
                 if value.dtype != torch.bfloat16:
                     raise ValueError(f"{n.name}: expected BF16 input")
                 refs[n] = graph.input(n.name, list(value.shape))
@@ -33,6 +41,11 @@ def torch_graph(path):
                 raise ValueError(f"{n.name}: expected BF16 weight")
             data = value.detach().cpu().contiguous().view(torch.uint16).numpy().tobytes()
             refs[n] = graph.weight(spec.target, list(value.shape), data)
+        elif n.op == "call_function" and str(n.target) == "aten.embedding.default":
+            if (tokens is None or n.args[1] is not tokens or n.kwargs or
+                    tuple(n.args[2:]) not in ((), (-1,), (-1, False), (-1, False, False))):
+                raise ValueError(f"{n.name}: expected plain token embedding")
+            refs[n] = graph.embedding(n.name, refs[n.args[0]], tokens.meta["val"].shape[0])
         elif n.op == "call_function" and str(n.target) in ops:
             op = ops[str(n.target)]
             args = n.args
@@ -61,10 +74,16 @@ def onnx_graph(path):
     graph, refs = Graph(), {}
     x, = g.input
     y, = g.output
-    for t in (x, y):
-        if t.type.tensor_type.elem_type != onnx.TensorProto.BFLOAT16:
-            raise ValueError(f"{t.name}: expected BF16")
-    refs[x.name] = graph.input(x.name, [d.dim_value for d in x.type.tensor_type.shape.dim])
+    tokens = x.type.tensor_type.elem_type in (onnx.TensorProto.INT32, onnx.TensorProto.INT64)
+    shape = [d.dim_value for d in x.type.tensor_type.shape.dim]
+    if y.type.tensor_type.elem_type != onnx.TensorProto.BFLOAT16:
+        raise ValueError("expected BF16 output")
+    if tokens and len(shape) != 1:
+        raise ValueError("expected token vector")
+    if not tokens:
+        if x.type.tensor_type.elem_type != onnx.TensorProto.BFLOAT16:
+            raise ValueError("expected BF16 input")
+        refs[x.name] = graph.input(x.name, shape)
     for w in g.initializer:
         if w.data_type != onnx.TensorProto.BFLOAT16 or w.name in refs:
             raise ValueError(f"{w.name}: expected immutable BF16 initializer")
@@ -77,6 +96,13 @@ def onnx_graph(path):
         if not node.domain and node.op_type == "Identity" and not node.attribute:
             arg, = node.input
             refs[name] = refs[arg]
+            continue
+        if not node.domain and node.op_type == "Gather" and tokens:
+            table, indices = node.input
+            attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
+            if indices != x.name or attrs.pop("axis", 0) != 0 or attrs:
+                raise ValueError(f"{name}: expected token Gather on axis zero")
+            refs[name] = graph.embedding(name, refs[table], shape[0])
             continue
         if node.domain or node.op_type not in ops:
             raise ValueError(f"{name}: unsupported ONNX operation {node.domain}.{node.op_type}")

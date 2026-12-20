@@ -5,12 +5,16 @@ namespace graph {
 
 struct Prefix {
     static constexpr uint32_t page_rows=16;
+    bool greedy=false;
     string phase = "forward";
     std::vector<string> axes;
     std::set<string> history;
     Json states = Json::object(), groups = Json::array();
 
     explicit Prefix(const Json& graph) {
+        greedy=graph.contains("generation");
+        if (greedy) require(graph.at("generation")=="greedy" && graph.contains("prefix") &&
+                            graph.at("prefix").value("page_rows",0)==page_rows,"invalid generation plan");
         if (!graph.contains("prefix")) return;
         const auto& proof = graph.at("prefix");
         axes = proof.at("axes").get<std::vector<string>>();
@@ -23,7 +27,7 @@ struct Prefix {
         }
         require(proof.value("page_rows",0)==page_rows,"regenerate prefix package with paged rows");
         phase = "append";
-        history.insert("n"+std::to_string(nodes.size()-1));
+        if (!greedy) history.insert("n"+std::to_string(nodes.size()-1));
         for (size_t i=0; i<nodes.size(); ++i) {
             if (axes[i]=="keys") history.insert("n"+std::to_string(i));
             const auto& n=nodes.at(i);
@@ -52,6 +56,7 @@ struct Prefix {
         auto b=args.size()<2 ? Axis::full : args[1].axis;
         const auto& declared=axes.at(i);
         switch (op) {
+        case Op::embedding:
         case Op::input:
             if (declared=="rows") return Axis::rows;
             break;
@@ -85,10 +90,10 @@ struct Prefix {
         throw std::invalid_argument("invalid prefix proof at node "+std::to_string(i));
     }
 
-    void bind(Json& node, const string& id, uint64_t bytes) {
+    void bind(Json& node, const string& id, uint64_t bytes, const string& dtype="bf16") {
         if (!history.count(id)) return;
         states[id]={{"group",groups.size()},{"recovery","replay"}};
-        groups.push_back({{"kind","recurrent"},{"layers",1},{"dtype","bf16"},
+        groups.push_back({{"kind","recurrent"},{"layers",1},{"dtype",dtype},
                           {"bytes_per_token",0},{"bytes_per_seq",bytes},{"format","paged-rows-v1-"+std::to_string(page_rows)+"-"+id}});
         node["reads"]={id};
         node["write"]=id;

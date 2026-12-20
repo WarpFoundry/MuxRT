@@ -33,9 +33,14 @@ class Graph:
             raise ValueError("expected one graph input")
         return self.emit(source, "input", [], shape)
 
+    def embedding(self, source, weight, length):
+        if self.nodes or weight not in self.constants:
+            raise ValueError("expected an immutable embedding at graph entry")
+        return self.emit(source, "embedding", [weight], [length, self.shapes[weight][1]])
+
     def emit(self, source, op, args, shape=None):
         name = f"n{len(self.nodes)}"
-        if op != "input":
+        if op not in ("input", "embedding"):
             a = self.shapes[args[0]]
             if op == "matmul":
                 b = self.shapes[args[1]]
@@ -90,12 +95,20 @@ class Graph:
                  for i, n in enumerate(self.nodes)]
         groups, states = [], {}
         entry = "forward"
+        greedy = False
         if plan is not None:
             if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
                 raise ValueError("unsupported prefix plan version")
             for key, digest in self.identity().items():
                 if plan.get(key) != digest:
                     raise ValueError(f"prefix plan mismatch: {key}")
+            if "generation" in plan:
+                first, last = self.nodes[0], self.nodes[-1]
+                if (plan["generation"] != "greedy" or first["op"] != "embedding"
+                        or last["shape"] != [first["shape"][0], self.shapes[first["args"][0]][0]]):
+                    raise ValueError("expected embedding and matching vocabulary logits")
+                greedy = True
+                ir["generation"] = "greedy"
             axes, history, fallback = (plan.get(k) for k in ("axes", "history", "fallback"))
             if (not isinstance(axes, list) or len(axes) != len(nodes)
                     or not all(isinstance(x, str) for x in axes)
@@ -103,13 +116,24 @@ class Graph:
                     or len(set(history)) != len(history) or set(history) - {n["id"] for n in nodes}
                     or "fallback" not in plan
                     or (fallback is not None and (not isinstance(fallback, str) or not fallback or history))
-                    or (fallback is None and nodes[-1]["id"] not in history)):
+                    or (fallback is None and (nodes[-1]["id"] in history) == greedy)):
                 raise ValueError("invalid prefix plan layout")
             entry = "replay" if fallback is not None else "append"
             ir["prefix"] = dict(axes=axes, fallback=fallback)
         page_rows = 16
-        if entry == "append":
+        if entry == "append" or greedy:
             ir["prefix"]["page_rows"] = page_rows
+
+        def bind_pages(node, rows, row_bytes, dtype):
+            name = node["id"]
+            pages = (rows+page_rows-1)//page_rows
+            size = page_rows*row_bytes
+            states[name] = dict(group=len(groups), recovery="replay")
+            groups.append(dict(kind="recurrent", layers=1, dtype=dtype, bytes_per_token=0,
+                               bytes_per_seq=pages*(size+8), format=f"paged-rows-v1-{page_rows}-{name}"))
+            node.update(reads=[name], write=name)
+            return pages*((size+255)//256*256) + (pages*8+255)//256*256
+
         workspace = 0
         for index, (node, source) in enumerate(zip(nodes, self.nodes, strict=True)):
             rows, cols = source["shape"]
@@ -118,16 +142,15 @@ class Graph:
                 # Logical K transpose is stored as contiguous token vectors.
                 if axes[index] == "keys":
                     rows, cols = cols, rows
-                pages = (rows+page_rows-1)//page_rows
-                size = page_rows*cols*2
-                workspace += pages*((size+255)//256*256) + (pages*8+255)//256*256
-                states[name] = dict(group=len(groups), recovery="replay")
-                groups.append(dict(kind="recurrent", layers=1, dtype="bf16", bytes_per_token=0,
-                                   bytes_per_seq=pages*(size+8), format=f"paged-rows-v1-{page_rows}-{name}"))
-                node.update(reads=[name], write=name)
+                workspace += bind_pages(node, rows, cols*2, "bf16")
             else:
                 size = (1 if entry == "append" else rows)*cols*2
                 workspace += (size+255)//256*256
+        if greedy:
+            nodes[0]["reads"].append("sample")
+            sample = dict(id="sample", op="greedy", inputs=[nodes[-1]["id"]])
+            workspace += bind_pages(sample, first["shape"][0], 4, "i32")
+            nodes.append(sample)
         phase = dict(nodes=nodes, next=[] if entry == "forward" else [entry], terminal=True)
         flow = dict(entry=entry, phases={entry: phase})
         execution = dict(version=1, states=states, tasks=dict(forward=flow))

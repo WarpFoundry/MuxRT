@@ -209,7 +209,7 @@ struct TensorOp {
 
             // Unrelated snapshots and fragmentation remain subject to the allocator's hard limit.
             const auto& pages=node.run.pages;
-            if (pages && (!node.write || node.reads.size()!=1 || node.reads.front()!=*node.write ||
+            if (pages && (!node.write || node.reads.empty() || node.reads.front()!=*node.write ||
                           !spec.contiguous()))
                 throw std::invalid_argument("paged output must append to its own state");
             const auto charge = pages ? pages->growth(position,spec.bytes()) : BufferArena::charge(spec.bytes());

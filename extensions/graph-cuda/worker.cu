@@ -20,8 +20,8 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, matmul, transpose, add, mul, relu, softmax };
-__global__ void map_page(const B** directory, unsigned index, const B* page) {
+enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax };
+__global__ void map_page(const void** directory, unsigned index, const void* page) {
     directory[index]=page;
 }
 struct History {
@@ -96,6 +96,7 @@ struct Operand {
 
 } // namespace graph
 #include "prefix.cuh"
+#include "generation.cuh"
 namespace graph {
 
 static std::vector<float> download(const void* ptr, size_t count) {
@@ -113,7 +114,7 @@ struct Instruction {
     Axis axis;
     bool append;
     size_t index;
-    bool measure;
+    bool measure, greedy;
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
         auto* out = static_cast<B*>(dst);
         const int m=shape[0], n=shape[1];
@@ -133,6 +134,10 @@ struct Instruction {
         }
         if (measure) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
                                         {"rhs_pages",pages},{"storage_bytes",spec.bytes()}});
+        if (op==Op::embedding) {
+            embedding(frame,args[0],out,m,first,end,greedy);
+            return;
+        }
         if (op == Op::input) {
             const auto& values = frame.request.at("values");
             require(values.is_array() && values.size()<=size_t(m)*n &&
@@ -161,7 +166,7 @@ struct Instruction {
 };
 
 static Op resolve(const string& name, const Shape& shape, const std::vector<Operand>& args) {
-    static const std::map<string,Op> ops = {{"input",Op::input},{"matmul",Op::matmul},
+    static const std::map<string,Op> ops = {{"input",Op::input},{"embedding",Op::embedding},{"matmul",Op::matmul},
         {"transpose",Op::transpose},{"softmax",Op::softmax},{"relu",Op::relu},
         {"add",Op::add},{"mul",Op::mul}};
     require(ops.count(name), "unknown graph op "+name);
@@ -169,6 +174,10 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
     size_t count = op==Op::input ? 0 : (op==Op::matmul || op==Op::add || op==Op::mul ? 2 : 1);
     require(args.size()==count, "wrong operand count for "+name);
     if (!count) return op;
+    if (op==Op::embedding) {
+        require(args[0].weight && shape[1]==args[0].shape[1],"invalid embedding table");
+        return op;
+    }
     Shape expected = args[0].shape;
     if (op==Op::matmul) {
         require(expected[1]==args[1].shape[0], "incompatible matmul");
@@ -219,10 +228,21 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     const bool measure=flag && string(flag)=="1";
     Json lowered=Json::array();
     uint64_t workspace=0;
+    auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size){
+        RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t index,const void* ptr){
+            map_page<<<1,1>>>(static_cast<const void**>(dir),index,ptr);
+            check(cudaGetLastError());
+        }};
+        workspace+=layout.count()*BufferArena::charge(layout.page_bytes(size))+
+                   BufferArena::charge(layout.directory_bytes());
+        auto bytes=layout.count()*layout.page_bytes(size)+layout.directory_bytes();
+        registry.append_rows(key,"",std::move(layout));
+        return bytes;
+    };
     for (size_t i=0; i<nodes.size(); ++i) {
         const auto& node=nodes.at(i);
         string name=node.at("op"), id="n"+std::to_string(i), key=name+"."+std::to_string(i);
-        require((name=="input")==(i==0) && node.at("args").is_array(), "invalid graph input");
+        require((name=="input" || name=="embedding")==(i==0) && node.at("args").is_array(), "invalid graph input");
         auto shape=matrix(node.at("shape"));
         std::vector<Operand> args;
         std::vector<string> inputs;
@@ -238,7 +258,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         }
         auto op=resolve(name,shape,args);
         auto axis=prefix.verify(i,op,args);
-        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure};
+        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy};
         auto storage=shape;
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);
@@ -250,17 +270,35 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
-            RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t index,const void* ptr){
-                map_page<<<1,1>>>(static_cast<const B**>(dir),index,static_cast<const B*>(ptr));
-                check(cudaGetLastError());
-            }};
-            workspace+=layout.count()*BufferArena::charge(layout.page_bytes(size))+
-                       BufferArena::charge(layout.directory_bytes());
-            size=layout.count()*layout.page_bytes(size)+layout.directory_bytes();
-            registry.append_rows(key,"",std::move(layout));
+            size=reserve_pages(key,capacity,size);
         } else workspace+=BufferArena::charge(size);
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
+    }
+    const bool tokens=nodes.front().at("op")=="embedding";
+    const bool greedy=prefix.greedy;
+    const auto capacity=values.at("n0").shape[0];
+    if (greedy) {
+        auto last="n"+std::to_string(nodes.size()-1);
+        auto logits=values.at(last).shape;
+        require(tokens && logits[0]==capacity &&
+                logits[1]==values.at(nodes.front().at("args").at(0).get<string>()).shape[0],
+                "incompatible generation vocabulary");
+        lowered.front()["reads"].push_back("sample");
+        lowered.push_back({{"id","sample"},{"op","greedy"},{"inputs",{last}}});
+        registry.add("greedy","",[](const ShapeContext& c){return TensorSpec(DType::I32,c.domain,{1});},
+            {{"cuda.argmax",[](auto&,auto&){return true;},
+              [measure](const TensorModel::Frame& f,const TensorSpec&,void* dst){
+                  const auto& scores=f.input(0);
+                  auto shape=scores.spec().shape();
+                  auto* row=static_cast<const B*>(scores.data())+(shape[0]==1 ? 0 : f.position*shape[1]);
+                  argmax_token<<<1,32>>>(row,shape[1],static_cast<int*>(dst));
+                  check(cudaGetLastError());
+                  if (measure && f.request.value("trace_logits",false))
+                      f.record_work({{"position",f.position},{"logits",download(row,shape[1])}});
+              }}});
+        prefix.history.insert("sample");
+        prefix.bind(lowered.back(),"sample",reserve_pages("greedy",capacity,sizeof(int)),"i32");
     }
     const auto& entry=prefix.phase;
     const bool stepped=entry!="forward";
@@ -274,11 +312,12 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     require(plan.value("state_spec",Json(nullptr))==spec,"graph history layout mismatch");
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace);
     auto width=values.at("n0").shape[1];
-    auto finish=[width,stepped](const string&,const string& phase,const Json& input,
+    auto finish=[width,stepped,tokens,greedy,capacity](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {
+        if (greedy) return finish_tokens(input,phase,pos,capacity,value);
         auto shape=value.spec().shape();
         if (stepped) {
-            if (pos+1<input.at("values").size()/width) {
+            if (pos+1<(tokens ? input.at("token_ids").size() : input.at("values").size()/width)) {
                 check(cudaStreamSynchronize(cudaStreamPerThread));
                 return {phase,nullptr,1,"rows"};
             }

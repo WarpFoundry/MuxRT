@@ -90,9 +90,27 @@ python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" --o
 {"id":"g","model":"graph","task":"forward","input":{"token_ids":[1,8,15],"max_new_tokens":4}}
 ```
 
-外部计划沿用前缀 v1 并声明 `"generation":"greedy"`。引擎将采样节点绑定到图末尾，选择最大值并在相等时取最小 ID。向量历史与整数反馈页在同一步提交。下一步嵌入从已提交的样本页读取 ID。每步校验采样结果，遇到非有限 logits 时拒绝提交。每轮仅保留当前 logits 行用于增量采样。重算计划使用同一采样方式，逐轮计算全部前缀。
+外部计划沿用前缀 v1 并声明 `"generation":"greedy"`。引擎将采样节点绑定到图末尾，选择最大值并在相等时取最小 ID。向量历史与整数反馈页在同一步提交。下一步嵌入从已提交的样本页读取 ID。每步校验采样结果，遇到非有限 logits 时拒绝提交。增量采样仅使用当前块的 logits。重算计划使用同一采样方式，逐轮计算全部前缀。
 
 设输入长度为 P，生成长度为 N，两者必须为正，且 P + N − 1 不超过导出容量。响应 `ok.token_ids` 只包含生成的 N 个 ID。请求输入 `trace_logits=true` 配合 `trace=true` 和工作进程采样开关可记录逐步 logits，仅限小规模诊断，存在设备回传和日志开销。当前只支持单序列贪心选择，未包含分词器或停止词。
+
+## 分块预填充与单步解码
+
+AxonMill 对可证明稳定的贪心生成图写入 `prefill_rows`，上限为导出容量和 16 中的较小值，可用 `--prefill-rows` 下调。强制重算及缺乏因果证明的计划继续逐位置重算。旧计划不带该字段时沿用原来的阶段。
+
+MuxRT 将这类新计划绑定为 `prefill` 与 `decode` 两个阶段。已知提示每轮最多推进一页，实际行数取请求上限、计划上限、页内余量和已到达提示余量的最小值。请求中的 `prefill_rows` 须为 1 到制品上限之间的整数。例子如下。
+
+```json
+{"id":"c","model":"graph","task":"forward","input":{"token_ids":[1,8,15,22],"max_new_tokens":3,"prefill_rows":2}}
+```
+
+该请求运行两轮预填充，再运行两轮解码。最后一个提示位置给出第一个生成 ID。解码每轮使用前一个已提交的 ID。分块仅合并一个请求内的连续提示，尚未在此路径合并多个请求。所有状态组的写入行数必须等于进度回执，任一组不符时整轮回滚。
+
+以下命令使用同一制品切换请求上限，测量常驻 SDK 的首个返回及后续 16 个 ID 耗时。模型、测量协议和结果见[验收记录](../../docs/acceptance.md#分块预填充与单步解码)。
+
+```sh
+python -m replays.benchmarks.graph_prefill target/release/muxrt "$tmp/worker" "$planner"
+```
 
 ## 保留页的在线续写
 

@@ -1,0 +1,630 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti",
+  "prompt_tokens": 128,
+  "generated": [
+    9,
+    16,
+    23,
+    30,
+    0,
+    7,
+    14,
+    21,
+    28,
+    35,
+    5,
+    12,
+    19,
+    26,
+    33,
+    3,
+    10
+  ],
+  "graph_sha256": "697df87569a27a2efcd2db2e068a818774437d9a8b39b2628b60267c37845a58",
+  "weights_sha256": "1c93e463411a9c6a75c250d315e6534ff22bbcd4044c1af7e3862134a42dea89",
+  "worker_sha256": "58e4744464da92ca658d0c5dc24a95875e42e5eccb3906257253e00694c822e8",
+  "medians_ms": {
+    "torch": {
+      "1": {
+        "first_ms": 4.1665695,
+        "next16_ms": 0.7699715
+      },
+      "16": {
+        "first_ms": 0.44162250000000003,
+        "next16_ms": 0.7614865
+      }
+    },
+    "onnx": {
+      "1": {
+        "first_ms": 4.087809,
+        "next16_ms": 0.756413
+      },
+      "16": {
+        "first_ms": 0.4297205,
+        "next16_ms": 0.759229
+      }
+    }
+  },
+  "samples": {
+    "torch": [
+      {
+        "pair": 0,
+        "rows": 1,
+        "first_ms": 4.565964,
+        "next16_ms": 0.793257
+      },
+      {
+        "pair": 0,
+        "rows": 16,
+        "first_ms": 0.429616,
+        "next16_ms": 0.784445
+      },
+      {
+        "pair": 1,
+        "rows": 16,
+        "first_ms": 0.431049,
+        "next16_ms": 0.905475
+      },
+      {
+        "pair": 1,
+        "rows": 1,
+        "first_ms": 4.119,
+        "next16_ms": 0.736032
+      },
+      {
+        "pair": 2,
+        "rows": 1,
+        "first_ms": 4.375461,
+        "next16_ms": 1.24209
+      },
+      {
+        "pair": 2,
+        "rows": 16,
+        "first_ms": 0.436338,
+        "next16_ms": 0.7835
+      },
+      {
+        "pair": 3,
+        "rows": 16,
+        "first_ms": 0.539625,
+        "next16_ms": 0.764308
+      },
+      {
+        "pair": 3,
+        "rows": 1,
+        "first_ms": 4.103337,
+        "next16_ms": 0.790207
+      },
+      {
+        "pair": 4,
+        "rows": 1,
+        "first_ms": 4.202841,
+        "next16_ms": 0.782231
+      },
+      {
+        "pair": 4,
+        "rows": 16,
+        "first_ms": 0.432163,
+        "next16_ms": 0.818558
+      },
+      {
+        "pair": 5,
+        "rows": 16,
+        "first_ms": 0.444143,
+        "next16_ms": 0.750424
+      },
+      {
+        "pair": 5,
+        "rows": 1,
+        "first_ms": 5.068539,
+        "next16_ms": 0.783394
+      },
+      {
+        "pair": 6,
+        "rows": 1,
+        "first_ms": 4.397702,
+        "next16_ms": 0.773129
+      },
+      {
+        "pair": 6,
+        "rows": 16,
+        "first_ms": 0.442341,
+        "next16_ms": 0.720121
+      },
+      {
+        "pair": 7,
+        "rows": 16,
+        "first_ms": 0.418053,
+        "next16_ms": 0.721626
+      },
+      {
+        "pair": 7,
+        "rows": 1,
+        "first_ms": 3.997518,
+        "next16_ms": 0.733605
+      },
+      {
+        "pair": 8,
+        "rows": 1,
+        "first_ms": 3.979434,
+        "next16_ms": 0.73167
+      },
+      {
+        "pair": 8,
+        "rows": 16,
+        "first_ms": 0.440904,
+        "next16_ms": 0.74808
+      },
+      {
+        "pair": 9,
+        "rows": 16,
+        "first_ms": 0.414498,
+        "next16_ms": 0.807411
+      },
+      {
+        "pair": 9,
+        "rows": 1,
+        "first_ms": 4.135968,
+        "next16_ms": 0.756822
+      },
+      {
+        "pair": 10,
+        "rows": 1,
+        "first_ms": 4.1054,
+        "next16_ms": 0.748538
+      },
+      {
+        "pair": 10,
+        "rows": 16,
+        "first_ms": 0.43303,
+        "next16_ms": 0.79251
+      },
+      {
+        "pair": 11,
+        "rows": 16,
+        "first_ms": 0.457698,
+        "next16_ms": 0.736658
+      },
+      {
+        "pair": 11,
+        "rows": 1,
+        "first_ms": 4.128747,
+        "next16_ms": 0.735341
+      },
+      {
+        "pair": 12,
+        "rows": 1,
+        "first_ms": 4.043856,
+        "next16_ms": 0.781662
+      },
+      {
+        "pair": 12,
+        "rows": 16,
+        "first_ms": 0.4493,
+        "next16_ms": 0.77006
+      },
+      {
+        "pair": 13,
+        "rows": 16,
+        "first_ms": 0.508988,
+        "next16_ms": 0.759195
+      },
+      {
+        "pair": 13,
+        "rows": 1,
+        "first_ms": 5.695188,
+        "next16_ms": 0.737328
+      },
+      {
+        "pair": 14,
+        "rows": 1,
+        "first_ms": 4.089659,
+        "next16_ms": 0.663927
+      },
+      {
+        "pair": 14,
+        "rows": 16,
+        "first_ms": 0.335831,
+        "next16_ms": 0.654701
+      },
+      {
+        "pair": 15,
+        "rows": 16,
+        "first_ms": 0.35806,
+        "next16_ms": 0.678579
+      },
+      {
+        "pair": 15,
+        "rows": 1,
+        "first_ms": 4.217365,
+        "next16_ms": 0.771706
+      },
+      {
+        "pair": 16,
+        "rows": 1,
+        "first_ms": 4.048458,
+        "next16_ms": 0.76599
+      },
+      {
+        "pair": 16,
+        "rows": 16,
+        "first_ms": 0.510726,
+        "next16_ms": 0.742868
+      },
+      {
+        "pair": 17,
+        "rows": 16,
+        "first_ms": 0.343521,
+        "next16_ms": 0.739819
+      },
+      {
+        "pair": 17,
+        "rows": 1,
+        "first_ms": 4.291151,
+        "next16_ms": 0.800541
+      },
+      {
+        "pair": 18,
+        "rows": 1,
+        "first_ms": 3.985856,
+        "next16_ms": 0.744846
+      },
+      {
+        "pair": 18,
+        "rows": 16,
+        "first_ms": 0.474621,
+        "next16_ms": 0.763778
+      },
+      {
+        "pair": 19,
+        "rows": 16,
+        "first_ms": 0.466023,
+        "next16_ms": 0.774349
+      },
+      {
+        "pair": 19,
+        "rows": 1,
+        "first_ms": 6.979742,
+        "next16_ms": 0.802144
+      },
+      {
+        "pair": 20,
+        "rows": 1,
+        "first_ms": 4.381879,
+        "next16_ms": 0.876482
+      },
+      {
+        "pair": 20,
+        "rows": 16,
+        "first_ms": 0.428311,
+        "next16_ms": 0.879895
+      },
+      {
+        "pair": 21,
+        "rows": 16,
+        "first_ms": 0.454432,
+        "next16_ms": 0.753348
+      },
+      {
+        "pair": 21,
+        "rows": 1,
+        "first_ms": 4.197171,
+        "next16_ms": 0.768237
+      },
+      {
+        "pair": 22,
+        "rows": 1,
+        "first_ms": 4.446986,
+        "next16_ms": 0.838292
+      },
+      {
+        "pair": 22,
+        "rows": 16,
+        "first_ms": 0.447658,
+        "next16_ms": 0.773012
+      },
+      {
+        "pair": 23,
+        "rows": 16,
+        "first_ms": 0.49587,
+        "next16_ms": 0.739527
+      },
+      {
+        "pair": 23,
+        "rows": 1,
+        "first_ms": 4.080948,
+        "next16_ms": 0.731395
+      }
+    ],
+    "onnx": [
+      {
+        "pair": 0,
+        "rows": 1,
+        "first_ms": 4.679324,
+        "next16_ms": 1.290991
+      },
+      {
+        "pair": 0,
+        "rows": 16,
+        "first_ms": 0.517278,
+        "next16_ms": 0.779911
+      },
+      {
+        "pair": 1,
+        "rows": 16,
+        "first_ms": 0.440443,
+        "next16_ms": 0.821028
+      },
+      {
+        "pair": 1,
+        "rows": 1,
+        "first_ms": 4.111519,
+        "next16_ms": 0.728815
+      },
+      {
+        "pair": 2,
+        "rows": 1,
+        "first_ms": 4.194094,
+        "next16_ms": 0.752745
+      },
+      {
+        "pair": 2,
+        "rows": 16,
+        "first_ms": 0.326205,
+        "next16_ms": 0.657142
+      },
+      {
+        "pair": 3,
+        "rows": 16,
+        "first_ms": 0.34128,
+        "next16_ms": 0.654138
+      },
+      {
+        "pair": 3,
+        "rows": 1,
+        "first_ms": 4.053928,
+        "next16_ms": 0.736025
+      },
+      {
+        "pair": 4,
+        "rows": 1,
+        "first_ms": 3.996411,
+        "next16_ms": 0.747915
+      },
+      {
+        "pair": 4,
+        "rows": 16,
+        "first_ms": 0.396897,
+        "next16_ms": 0.766183
+      },
+      {
+        "pair": 5,
+        "rows": 16,
+        "first_ms": 0.445127,
+        "next16_ms": 0.715874
+      },
+      {
+        "pair": 5,
+        "rows": 1,
+        "first_ms": 4.102169,
+        "next16_ms": 0.730642
+      },
+      {
+        "pair": 6,
+        "rows": 1,
+        "first_ms": 5.440818,
+        "next16_ms": 0.751884
+      },
+      {
+        "pair": 6,
+        "rows": 16,
+        "first_ms": 0.412318,
+        "next16_ms": 0.728143
+      },
+      {
+        "pair": 7,
+        "rows": 16,
+        "first_ms": 0.412351,
+        "next16_ms": 0.733709
+      },
+      {
+        "pair": 7,
+        "rows": 1,
+        "first_ms": 4.042621,
+        "next16_ms": 0.773515
+      },
+      {
+        "pair": 8,
+        "rows": 1,
+        "first_ms": 4.094588,
+        "next16_ms": 0.762096
+      },
+      {
+        "pair": 8,
+        "rows": 16,
+        "first_ms": 0.422452,
+        "next16_ms": 0.772719
+      },
+      {
+        "pair": 9,
+        "rows": 16,
+        "first_ms": 0.332918,
+        "next16_ms": 0.762762
+      },
+      {
+        "pair": 9,
+        "rows": 1,
+        "first_ms": 4.08103,
+        "next16_ms": 0.756738
+      },
+      {
+        "pair": 10,
+        "rows": 1,
+        "first_ms": 4.017464,
+        "next16_ms": 0.721668
+      },
+      {
+        "pair": 10,
+        "rows": 16,
+        "first_ms": 0.401049,
+        "next16_ms": 0.740681
+      },
+      {
+        "pair": 11,
+        "rows": 16,
+        "first_ms": 0.335006,
+        "next16_ms": 1.058955
+      },
+      {
+        "pair": 11,
+        "rows": 1,
+        "first_ms": 4.261076,
+        "next16_ms": 0.670443
+      },
+      {
+        "pair": 12,
+        "rows": 1,
+        "first_ms": 3.939337,
+        "next16_ms": 0.652649
+      },
+      {
+        "pair": 12,
+        "rows": 16,
+        "first_ms": 0.331026,
+        "next16_ms": 0.659619
+      },
+      {
+        "pair": 13,
+        "rows": 16,
+        "first_ms": 0.327151,
+        "next16_ms": 0.658889
+      },
+      {
+        "pair": 13,
+        "rows": 1,
+        "first_ms": 4.035556,
+        "next16_ms": 0.758833
+      },
+      {
+        "pair": 14,
+        "rows": 1,
+        "first_ms": 4.032135,
+        "next16_ms": 0.799337
+      },
+      {
+        "pair": 14,
+        "rows": 16,
+        "first_ms": 0.439194,
+        "next16_ms": 0.797746
+      },
+      {
+        "pair": 15,
+        "rows": 16,
+        "first_ms": 1.358832,
+        "next16_ms": 3.410193
+      },
+      {
+        "pair": 15,
+        "rows": 1,
+        "first_ms": 5.639664,
+        "next16_ms": 0.810354
+      },
+      {
+        "pair": 16,
+        "rows": 1,
+        "first_ms": 4.122959,
+        "next16_ms": 0.756088
+      },
+      {
+        "pair": 16,
+        "rows": 16,
+        "first_ms": 0.436989,
+        "next16_ms": 0.763719
+      },
+      {
+        "pair": 17,
+        "rows": 16,
+        "first_ms": 0.466547,
+        "next16_ms": 0.755696
+      },
+      {
+        "pair": 17,
+        "rows": 1,
+        "first_ms": 4.201926,
+        "next16_ms": 2.026295
+      },
+      {
+        "pair": 18,
+        "rows": 1,
+        "first_ms": 4.81931,
+        "next16_ms": 0.741157
+      },
+      {
+        "pair": 18,
+        "rows": 16,
+        "first_ms": 0.485862,
+        "next16_ms": 0.802626
+      },
+      {
+        "pair": 19,
+        "rows": 16,
+        "first_ms": 0.462168,
+        "next16_ms": 0.726321
+      },
+      {
+        "pair": 19,
+        "rows": 1,
+        "first_ms": 4.051867,
+        "next16_ms": 1.093126
+      },
+      {
+        "pair": 20,
+        "rows": 1,
+        "first_ms": 4.045326,
+        "next16_ms": 0.879111
+      },
+      {
+        "pair": 20,
+        "rows": 16,
+        "first_ms": 0.471801,
+        "next16_ms": 0.817334
+      },
+      {
+        "pair": 21,
+        "rows": 16,
+        "first_ms": 0.465976,
+        "next16_ms": 0.728818
+      },
+      {
+        "pair": 21,
+        "rows": 1,
+        "first_ms": 4.116269,
+        "next16_ms": 0.7765
+      },
+      {
+        "pair": 22,
+        "rows": 1,
+        "first_ms": 3.923429,
+        "next16_ms": 0.663922
+      },
+      {
+        "pair": 22,
+        "rows": 16,
+        "first_ms": 0.340909,
+        "next16_ms": 0.658499
+      },
+      {
+        "pair": 23,
+        "rows": 16,
+        "first_ms": 0.66336,
+        "next16_ms": 0.93085
+      },
+      {
+        "pair": 23,
+        "rows": 1,
+        "first_ms": 4.045791,
+        "next16_ms": 0.76741
+      }
+    ]
+  }
+}

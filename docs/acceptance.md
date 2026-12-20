@@ -17,6 +17,17 @@
 
 三组略慢，一组略快。未证明端到端提速或显存峰值降低。本次仅比较 MuxRT 的两个版本，尚未对比 SGLang Diffusion。
 
+## 外置 ONNX 大矩阵分块导入
+
+固定同一个 CUDA worker，对照 be56763a 和新版构建器。AxonMill 5cb9b09 导出容量 528、BF16、opset 23 的两个解码器。按旧、新、新、旧顺序分别在独立 Linux 进程导入。[原始峰值、制品摘要和检查点核对记录](../replays/evidence/graph-checkpoint/external-chunks.json)覆盖模型图、外部权重和部署包中所有文件。两版输出逐文件相同。
+
+| 模型 | 旧版峰值 RSS 中位数 | 新版峰值 RSS 中位数 | 核对的检查点参数张量 |
+| --- | ---: | ---: | ---: |
+| SmolLM2-135M-Instruct | 110.5 MiB | 60.8 MiB | 272 |
+| Qwen3-0.6B | 353.7 MiB | 61.0 MiB | 311 |
+
+核对参数时单独标记了旋转位置编码的 cos 和 sin 派生表。两表参与文件摘要，未独立验证生成公式。RSS 仅覆盖导入进程，排除原生检查子进程。未测推理速度或 GPU 显存。[复现步骤](../builders/graph/README.md#外置矩阵分块导入)
+
 ## 双入口直接写入部署权重
 
 [复现命令](../builders/graph/README.md#按首个消费者装入权重)。固定 cd181bab 的 CUDA worker，比较该提交与新版构建器。SmolLM2-135M-Instruct，BF16，容量 528。用 AxonMill 导出 Torch 图和带外部权重的 ONNX，再把同一份 ONNX 合并为内嵌权重对照。每个输入按旧、新、新、旧顺序在独立 Linux Python 进程运行。下表为构建器自身峰值常驻内存中位数，不含子进程和 GPU 显存。

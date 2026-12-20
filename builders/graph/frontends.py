@@ -113,9 +113,9 @@ def onnx_graph(path, *, stream=False):
                 return np.concatenate((half, half), axis=1).tobytes()
             tables[w.name] = graph.bind(w.name, [w.dims[1], 2*w.dims[2]], angles)
         else:
-            def read(tensor=w):
-                return memoryview(initializer(tensor).view("u1")).cast("B")
-            refs[w.name] = graph.bind(w.name, list(w.dims), read)
+            def chunks(tensor=w):
+                return initializer(tensor, bf16_chunks=True)
+            refs[w.name] = graph.bind_chunks(w.name, list(w.dims), chunks)
     ops = {"MatMul": "matmul", "Add": "add", "Mul": "mul",
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
     for node in g.node:

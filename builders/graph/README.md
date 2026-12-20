@@ -1243,3 +1243,24 @@ with tempfile.TemporaryDirectory() as root:
         assert torch_graph(pt).identity() == onnx_graph(on).identity()
 PY
 ```
+
+## 外置矩阵分块导入
+
+可直接写入的外部 BF16 矩阵与向量通过 SourceGraph.bind_chunks 登记，按最大 4 MiB 每块读入。读取前后检查文件版本和声明范围，写入时逐个核对常量字节数。大文件仍需通过摘要检查。旋转位置编码半表仍需重排，内嵌参数仍由 ONNX 解码。4 MiB 只限制直接传输的单块大小，进程还持有图和框架数据。
+
+以下命令在 MuxRT 根目录执行，需预先设置 AXONMILL、MODELS、WORKER，分别指向 AxonMill 根目录、本地检查点父目录和固定的原生图 worker，均用绝对路径。使用含两边构建依赖的 Python 环境。
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/before"
+git archive be56763a builders/graph | tar -x -C "$work/before"
+for model in SmolLM2-135M-Instruct Qwen3-0.6B; do
+  (cd "$AXONMILL" && python3 -m axonmill.compilers.export_decoder \
+    "$MODELS/$model" "$work/$model" --capacity 528 --external-data --onnx-only)
+  source="$work/$model/decoder.onnx"
+  (cd "$AXONMILL" && python3 -c 'from axonmill.compilers.check_standard_onnx import audit; from pathlib import Path; import sys; print(audit(Path(sys.argv[1])))' "$source")
+  python3 -m replays.benchmarks.graph_import "$work/before" "$PWD" "$WORKER" "$source"
+  python3 -m builders.graph "$source" "$work/$model-pkg" --worker "$WORKER"
+  (cd "$AXONMILL" && python3 -m axonmill.compilers.check_weights "$MODELS/$model" "$work/$model-pkg")
+done
+```

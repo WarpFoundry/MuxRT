@@ -21,6 +21,18 @@ class ImportStreamTest(unittest.TestCase):
         y = g.emit("y", "add", [b, first])
         return g.finish(y, stream=True)
 
+    def test_check_each_weight_before_starting_the_next(self):
+        for stream in (False, True):
+            for tail in (3, 5):
+                with self.subTest(stream=stream, tail=tail):
+                    g = SourceGraph()
+                    x = g.input("x", [2, 2])
+                    w = g.bind_chunks("first", [2, 2], lambda: iter((bytes(4), bytes(tail))))
+                    v = g.bind("later", [2, 2], lambda: self.fail("read past invalid extent"))
+                    y = g.emit("y", "mul", [g.emit("a", "add", [x, w]), v])
+                    with self.assertRaisesRegex(ValueError, "first: wrong BF16 extent"):
+                        list(g.finish(y, stream=stream)._chunks())
+
     def test_only_one_live_conversion(self):
         calls, refs = [], []
 

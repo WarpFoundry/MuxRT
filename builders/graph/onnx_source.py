@@ -1,12 +1,41 @@
 """Shared ONNX source validation for the installed and standalone builders."""
 import hashlib
+import math
+import os
 from pathlib import Path
 import re
 
 
 def _revision(path):
-    info = path.stat()
+    info = path.stat() if isinstance(path, Path) else os.fstat(path.fileno())
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _bf16_chunks(file, revision, tensor):
+    # External ONNX and native BF16 use the same little-endian row-major bytes.
+    fields = {}
+    for entry in tensor.external_data:
+        if entry.key in ("offset", "length"):
+            if entry.key in fields or not re.fullmatch(r"[0-9]+", entry.value):
+                raise ValueError(f"{tensor.name}: invalid external weight range")
+            fields[entry.key] = int(entry.value)
+    offset = fields.get("offset", 0)
+    size = 2 * math.prod(tensor.dims)
+    if fields.get("length", revision[2]-offset) != size or offset + size > revision[2]:
+        raise ValueError(f"{tensor.name}: wrong external BF16 extent")
+    with file.open("rb") as stream:
+        if _revision(stream) != revision:
+            raise ValueError("external weight changed after validation")
+        stream.seek(offset)
+        while size:
+            data = stream.read(min(size, 4 << 20))
+            if not data:
+                raise ValueError(f"{tensor.name}: truncated external weight")
+            yield data
+            size -= len(data)
+            del data
+        if _revision(stream) != revision or _revision(file) != revision:
+            raise ValueError("external weight changed while reading")
 
 
 def load_graph(path, minimum=23):
@@ -51,13 +80,18 @@ def load_graph(path, minimum=23):
     if _revision(path) != revision:
         raise ValueError("ONNX graph changed during validation")
 
-    def read(tensor):
+    def read(tensor, *, bf16_chunks=False):
+        if bf16_chunks and tensor.data_type != onnx.TensorProto.BFLOAT16:
+            raise ValueError("expected BF16 weight")
         if tensor.data_location != onnx.TensorProto.EXTERNAL:
-            return onnx.numpy_helper.to_array(tensor)
+            data = onnx.numpy_helper.to_array(tensor)
+            return (memoryview(data.view("u1")).cast("B"),) if bf16_chunks else data
         name = next(e.value for e in tensor.external_data if e.key == "location")
         file = path.parent/name
         if _revision(file) != checked[name]:
             raise ValueError("external weight changed after validation")
+        if bf16_chunks:
+            return _bf16_chunks(file, checked[name], tensor)
         # The converter may populate raw_data. Keep only the array alive.
         ref = onnx.TensorProto()
         ref.CopyFrom(tensor)

@@ -102,8 +102,11 @@ class SourceGraph(_Topology):
     """Hold framework references until the output fixes native weight order."""
 
     def bind(self, source, shape, read):
+        return self.bind_chunks(source, shape, lambda: (read(),))
+
+    def bind_chunks(self, source, shape, chunks):
         name = self._declare(source, shape)
-        self.constants[name] = read
+        self.constants[name] = chunks
         return name
 
     def finish(self, result, *, stream=False):
@@ -122,7 +125,7 @@ class SourceGraph(_Topology):
                 continue
             for x in node["args"]:
                 if x in self.constants and x not in refs:
-                    refs[x] = out.bind(self.sources[x], self.shapes[x], self.constants[x])
+                    refs[x] = out.bind_chunks(self.sources[x], self.shapes[x], self.constants[x])
             args = [refs[x] for x in node["args"]]
             attrs = {k: node[k] for k in ("eps", "width") if k in node}
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
@@ -135,6 +138,17 @@ class _NativeGraph(_Topology):
         shape = self.shapes[name]
         self.constants[name] = dict(offset=offset, shape=shape.copy())
         return name, shape[0]*shape[1]*2
+
+    @staticmethod
+    def _checked(source, remaining, chunks):
+        for data in chunks():
+            remaining -= len(data)
+            if remaining < 0:
+                raise ValueError(f"{source}: wrong BF16 extent")
+            yield data
+            del data
+        if remaining:
+            raise ValueError(f"{source}: wrong BF16 extent")
 
     def logical_graph(self):
         return dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
@@ -151,19 +165,15 @@ class _ImportGraph(_NativeGraph):
         self.readers = []
         self.size = 0
 
-    def bind(self, source, shape, read):
+    def bind_chunks(self, source, shape, chunks):
         name, size = self._place(source, shape, self.size)
-        self.readers.append((source, size, read))
+        self.readers.append((source, size, chunks))
         self.size += size
         return name
 
     def _chunks(self):
-        for source, size, read in self.readers:
-            data = read()
-            if len(data) != size:
-                raise ValueError(f"{source}: wrong BF16 extent")
-            yield data
-            del data
+        for reader in self.readers:
+            yield from self._checked(*reader)
 
 
 class Graph(_NativeGraph):
@@ -174,14 +184,17 @@ class Graph(_NativeGraph):
         self.weights = bytearray()
 
     def bind(self, source, shape, read):
-        return self.weight(source, shape, read())
+        return self.bind_chunks(source, shape, lambda: (read(),))
+
+    def bind_chunks(self, source, shape, chunks):
+        name, size = self._place(source, shape, len(self.weights))
+        for data in self._checked(source, size, chunks):
+            self.weights.extend(data)
+            del data
+        return name
 
     def weight(self, source, shape, data):
-        name, size = self._place(source, shape, len(self.weights))
-        if len(data) != size:
-            raise ValueError(f"{source}: wrong BF16 extent")
-        self.weights.extend(data)
-        return name
+        return self.bind_chunks(source, shape, lambda: (data,))
 
     def _chunks(self):
         yield self.weights

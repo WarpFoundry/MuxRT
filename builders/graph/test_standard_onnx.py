@@ -107,6 +107,41 @@ class StandardDecoderTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside graph directory"):
                 onnx_graph(path)
 
+    def test_stream_external_matrix_in_bounded_chunks(self):
+        shape = [1025, 2048]
+        size = 2*shape[0]*shape[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"large.onnx"
+            file = path.with_name("raw.bin")
+            with file.open("wb") as stream:
+                stream.seek(size-1)
+                stream.write(b"x")
+            w = T(name="w", data_type=T.BFLOAT16, dims=shape, data_location=T.EXTERNAL)
+            w.external_data.add(key="location", value=file.name)
+            g = h.make_graph([h.make_node("Mul", ["x", "w"], ["y"])], "multiply",
+                             [h.make_tensor_value_info("x", T.BFLOAT16, shape)],
+                             [h.make_tensor_value_info("y", T.BFLOAT16, shape)], [w])
+            model = h.make_model(g, opset_imports=[h.make_opsetid("", 17)])
+            path.write_bytes(model.SerializeToString())
+            source = onnx_graph(path, stream=True)
+            self.assertEqual([len(b) for b in source._chunks()], [4 << 20, 4096])
+            chunks = source._chunks()
+            next(chunks)
+            with file.open("ab") as stream:
+                stream.write(b"y")
+            with self.assertRaisesRegex(ValueError, "changed while reading"):
+                list(chunks)
+            with self.assertRaisesRegex(ValueError, "wrong external BF16 extent"):
+                onnx_graph(path)
+            weight = model.graph.initializer[0]
+            weight.external_data.add(key="length", value=str(size))
+            path.write_bytes(model.SerializeToString())
+            self.assertEqual(onnx_graph(path).weights[-1:], b"x")
+            weight.external_data[-1].value = str(size-2)
+            path.write_bytes(model.SerializeToString())
+            with self.assertRaises((ValueError, onnx.checker.ValidationError)):
+                onnx_graph(path)
+
     def test_large_external_offset(self):
         # A sparse file exercises 64-bit offsets without allocating a giant fixture.
         with tempfile.TemporaryDirectory() as tmp:

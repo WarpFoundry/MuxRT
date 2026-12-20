@@ -198,13 +198,14 @@ struct ProjectionPolicy {
         timer=muxrt::cuda::tensor_timing_cache(cudaStreamPerThread,cache,revision.dump(),128,&record_name);
     }
     std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false,bool eight=false) {
-        if ((gates_only && !gated) || (gated && rows!=1)) return {};
+        if ((gates_only && !gated) || (gated && k%64!=0)) return {};
         if (!timer || !(rows==1 ? k%64==0 : rows>=32 && n%32==0)) return {};
         auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
         auto& choice=choices[key];
         if (!choice) {
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
+            if (gated && rows>1) choice->candidates=3;
             if (!gated && !eight) choice->candidates=panels::GridPolicy::candidates(rows,k,n);
             if (calibrate) choice->calibration=timer;
             else if (auto winner=timer->cached_winner(key,choice->candidates,choice->medians)) {
@@ -244,7 +245,7 @@ struct Instruction {
                 if (w.eight) return panels::launch_eight(binding,w.weight,k,n,rows,variant,grid);
             }
             if (op==Op::gated)
-                return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows,variant==1);
+                return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows,variant,grid);
             return panels::launch_projection<true>(binding,w.weight,k,n,rows,variant,grid);
         };
         if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
@@ -709,9 +710,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         if (policy.timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
             inst.one=policy.bind(1,k,n,op==Op::gated,inst.args[1].eight);
-            if (op==Op::linear && !last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
+            if (!last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
                 inst.prompt_rows=limit;
-                inst.prompt=policy.bind(limit,k,n,false,inst.args[1].eight);
+                inst.prompt=policy.bind(limit,k,n,op==Op::gated,inst.args[1].eight);
             }
         }
         auto storage=shape;

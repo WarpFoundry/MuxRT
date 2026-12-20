@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## 门控投影的预填充分块
+
+[复现流程](../builders/graph/README.md#门控投影的预填充分块)与[测量文件](../replays/evidence/graph-checkpoint/gate-grid)。基线 bd419502。RTX 5060 Ti，原始 BF16，容量 528，固定清单、权重、宿主和生成设置。每种提示长度预热 4 对后交替执行 24 对。下表为 64 行，SDK 两列为中位数，CUPTI 为四次测量的每请求均值。
+
+| 模型 | 门控投影总计 μs | SDK 首 ID ms | SDK 后续 16 ID ms |
+|---|---:|---:|---:|
+| [SmolLM2-135M](../replays/evidence/graph-checkpoint/gate-grid/small-final-sdk.json) | 516.50 → 392.96 | 2.660 → 2.536 | 32.067 → 32.267 |
+| [Qwen3-0.6B](../replays/evidence/graph-checkpoint/gate-grid/qwen-final-sdk.json) | 996.45 → 929.28 | 5.667 → 5.634 | 61.444 → 61.582 |
+
+SmolLM2 每线程束从 32 行改为 8 行，Qwen3 改为 16 行。所有配对请求生成 ID 一致。独立诊断使用从 3 开始的连续 64 个 ID，`replays.benchmarks.graph_workspace.trace` 在两版中分别核对 65 行 logits 的摘要和生成结果，均一致。16 行控制组不改变分派，首 ID 耗时在 SmolLM2 降低 2.91%，在 Qwen3 增加 0.43%。小幅差异可能来自测量波动。解码未见稳定改善，尚未验证外部基线或任务精度。
+
+[Qwen3 校准](../replays/evidence/graph-checkpoint/gate-grid/calibration.json)重启后完整提示与解码分别恢复三项和两项计时，两者均选中默认实现，未发布缓存。四组矩阵宽度的校准回归验证 logits、损坏记录、版本隔离及尾块回退。Torch 和 ONNX 增量与回放测试各 141 个位置的最大差值均为零。
+
 ## 动态解码临时槽
 
 [复现流程](../builders/graph/README.md#动态解码临时槽)。RTX 5060 Ti，原始 BF16 权重，AxonMill acda783。比较引擎默认分配、外部临时槽和外部临时槽加紧凑诊断。三者使用同一二进制，执行图、状态布局与生产预填充上限相同。

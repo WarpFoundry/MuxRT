@@ -14,7 +14,7 @@ from .graph_checkpoint import run
 from .graph_gates import paired_timings, session
 
 
-def compare(host, folders, length, rotary=False):
+def compare(host, folders, length, rotary=False, lengths=LENGTHS):
     for name in ("MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "CUDA_INJECTION64_PATH"):
         os.environ.pop(name, None)
     control = folders["baseline"]
@@ -55,7 +55,7 @@ def compare(host, folders, length, rotary=False):
         reports = {}
         with ExitStack() as stack:
             sessions = {name: session(stack, host, folder) for name, folder in folders.items()}
-            for n in LENGTHS:
+            for n in lengths:
                 ids, timings, samples = paired_timings(sessions, list(range(n)))
                 reports[n] = dict(ids=ids, medians=timings, samples=samples)
         return dict(files_sha256=identity, workers_sha256=workers, hardware=hardware(),
@@ -91,6 +91,10 @@ if __name__ == "__main__":
                       help="pair SDK timings at all baseline lengths without full-logit diagnostics")
     mode.add_argument("--rms-rotary", action="store_true",
                       help="pair SDK timings across a single RMS rotary policy change")
+    mode.add_argument("--lengths", type=int, nargs="+", help="paired SDK prompt lengths without diagnostics")
     args = parser.parse_args()
+    if args.lengths and (min(args.lengths) < 1 or len(set(args.lengths)) != len(args.lengths)):
+        parser.error("expected distinct positive prompt lengths")
     print(json.dumps(compare(args.host, dict(baseline=args.baseline, candidate=args.candidate),
-                             None if args.panel or args.rms_rotary else args.prompt_tokens, args.rms_rotary), indent=2))
+                             None if args.panel or args.rms_rotary or args.lengths else args.prompt_tokens,
+                             args.rms_rotary, args.lengths or LENGTHS), indent=2))

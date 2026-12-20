@@ -11,12 +11,14 @@ import subprocess
 from .graph_gates import paired_timings, session
 
 
-def check_gate_logits(host, folder, cache, full_prompt=None):
+def check_gate_logits(host, folder, cache, full_prompt=None, *, split=True):
     # Full logits change the terminal projection shape. Keep this check
     # separate from the production-shape trace and the paired SDK timers.
     rng = random.Random(712)
     checks = []
     prompts = [[rng.randrange(64) for _ in range(n)] for n in (1, 15, 17)]
+    if not split:
+        prompts = []
     if full_prompt is not None:
         prompts.append(full_prompt)
     for prompt in prompts:
@@ -32,7 +34,7 @@ def check_gate_logits(host, folder, cache, full_prompt=None):
             ops = [op for step in row["trace"] for op in step["resources"]["operators"]]
             sites = [op for op in ops if op.get("rows") == 1 and
                      op.get("projection_kernel") in ("gated_projection", "split_gate")]
-            if not any(op["projection_kernel"] == expected for op in sites):
+            if split and not any(op["projection_kernel"] == expected for op in sites):
                 raise ValueError("missing gate candidate")
             samples = [op for op in ops if "logits" in op]
             if [op["position"] for op in samples] != list(range(length+4)):
@@ -57,6 +59,9 @@ def binding_symbol(op):
         raise ValueError("expected a packed projection binding")
     name = op["projection_kernel"]
     rows = "muxrt::cuda::projection::ContiguousRows"
+    if name in ("narrow_projection", "narrow_prompt", "narrow_block"):
+        count = op["groups" if name == "narrow_block" else "tiles"]
+        return f"{name}<{count}>"
     if name == "block_projection":
         suffix = f",{op['groups']}" if "groups" in op else ""
         return f"{name}<true{suffix}>"
@@ -121,10 +126,10 @@ def main():
                                op["projection_kernel"] != "gated_projection" for op in choices):
         raise ValueError("worker did not isolate gate tuning")
     split = any(op["projection_kernel"] == "split_gate" for op in choices)
-    if args.check_prompt_logits and not split:
-        parser.error("joint logit check needs a restored split gate")
+    if args.check_prompt_logits and not any(op["rows"] == length and op.get("candidate") for op in choices):
+        parser.error("prompt logit check needs a changed prefill binding")
     full_prompt = prompt if args.check_prompt_logits else None
-    checks = check_gate_logits(args.host, args.folder, args.cache, full_prompt) if split else []
+    checks = check_gate_logits(args.host, args.folder, args.cache, full_prompt, split=split)
     with ExitStack() as stack:
         sessions = {name: session(stack, args.host, args.folder, cache)
                     for name, cache in [("default", None), ("reuse", args.cache)]}

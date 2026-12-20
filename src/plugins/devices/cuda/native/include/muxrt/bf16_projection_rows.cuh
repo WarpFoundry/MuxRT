@@ -233,6 +233,13 @@ struct GridPolicy {
     bool eight_outputs(int k,int n) const {
         return k>=1024 && k%256==0 && n%32==0 && n/16<=2*multiprocessors;
     }
+    // Compare the grid for eight-row tiles to the available SMs. Larger
+    // tiles reuse both gate panels but reduce the number of independent warps.
+    int gate_groups(int rows,int n,int index) const {
+        int blocks=((rows+7)/8)*(n/16);
+        int first=blocks<=22*multiprocessors ? 0 : blocks<=44*multiprocessors ? 1 : 2;
+        return 1<<((first+index)%3);
+    }
     static int candidates(int rows,int k,int n) {
         return (rows==1 && k%256==0) || (rows>=64 && n%32==0) ? 3 : 2;
     }
@@ -377,11 +384,17 @@ __global__ void split_gate(const B* x,const B* gate,const B* up,B* y,int inputs)
 
 template<class Rows>
 static Dispatch launch_gate(const Rows& binding,const B* gate,const B* up,int k,int n,int rows,
-                            bool alternate=false) {
+                            int index=0,GridPolicy grid={}) {
     if constexpr (std::is_same_v<Rows,ContiguousRows>) {
-        if (alternate && rows==1 && k%64==0) {
+        if (index && rows==1 && k%64==0) {
             split_gate<4><<<n/16,dim3(32,2)>>>(binding.x,gate,up,binding.y,k);
             return {"split_gate",4};
+        }
+        if (rows>=32 && k%64==0) {
+            switch (grid.gate_groups(rows,n,index)) {
+                case 1: return gate_tile<1,4>(binding,gate,up,k,n,rows);
+                case 2: return gate_tile<2,2>(binding,gate,up,k,n,rows);
+            }
         }
     }
     if (rows>=32 && k%96==0) return gate_tile<4,6>(binding,gate,up,k,n,rows);

@@ -552,7 +552,7 @@ python -m replays.benchmarks.graph_tuning "$host" "$work/p448" "$work/joint" \
     --qualification "$work/joint.json" --check-prompt-logits
 ```
 
-默认要求每项改动的 GPU 耗时下降超过 5%。此处用更严格的 10% 验证筛除与回退。检查 qualification.accepted，失败时不会生成缓存目录。计时结果受设备与负载影响。SDK 回放从报告核对预期的命中、未命中、候选及计时值。可选的完整提示 logits 检查仅适用于同时启用预填充候选和双线程束门控的组合，可能产生大量诊断数据。448 行测试的单次响应约 154 MB，计时路径不传输这些数据。
+默认要求每项改动的 GPU 耗时下降超过 5%。此处用更严格的 10% 验证筛除与回退。检查 qualification.accepted，失败时不会生成缓存目录。计时结果受设备与负载影响。SDK 回放从报告核对预期的命中、未命中、候选及计时值。可选的完整提示 logits 检查要求至少一项预填充分派发生变化，可能产生大量诊断数据。448 行测试的单次响应约 154 MB，计时路径不传输这些数据。
 
 复用模式在装载期绑定结果。请求期间不访问计时文件、不试跑候选。记录缺失、损坏或不匹配时走默认实现。绑定诊断的 `selection` 区分校准、缺失和命中，命中时给出 `candidate` 和 `medians_ms`。这些时间仅用于初筛，不能替代输出精度和端到端验收。
 
@@ -843,3 +843,22 @@ python3 -m builders.graph.check_slots "$HOST" "$OUT/default" "$OUT/packed" "$OUT
 在 mapping.json 中，scratch_bounds 按物理输出 ID 记录字节上界，scratch_slots 是各槽容量。外部 prefix 计划的 scratch_slots 是按物理临时输出顺序排列的槽号，排除写入 KV 页和采样历史的节点。检查和加载都从实际图重新计算容量并验证最后一次读取。导入器要求 worker 回传已接受的槽号，以防旧版本静默忽略。未提供该字段时继续使用引擎自身的分配策略。
 
 compact 可以增加全量诊断的调度次数。生产请求仍按 prefill_rows 分块。验收脚本比较同一模型和二进制，五组输入覆盖分页边界及接近最大容量的提示，另用 17 个提示 ID 和 3 个新 ID 检查全部 19 行 logits。每个 cases 数组依次记录提示长度、新 ID 数量和请求的预填充块上限。
+
+## 门控投影的预填充分块
+
+连续单流的配对门控在输入宽度可被 64 整除、提示至少 32 行时，按每 8 行、16 列一个线程束估计网格。每个 SM 平均不超过 22 个这样的块时每组处理 8 行，不超过 44 个时处理 16 行，更大时处理 32 行。这两个阈值来自 RTX 5060 Ti 上的候选测量。其他 GPU 尚未验证。不同矩阵共享同一分派逻辑。
+
+开启校准时，完整提示块在输出宽度为 32 的倍数时可比较三种分块。单行解码仍比较原有两个候选。未满块按实际行数走默认选择。AxonMill 64df367 检查候选的分组与 K 方向展开数是否匹配。缓存发布仍需通过独立的 CUPTI 复验。
+
+使用相同模型包和权重，仅替换 worker。Qwen3 使用容量 528、预填充上限 64 的配对门控与 RMS 旋转融合计划。SmolLM2 使用容量 528、预填充上限 448 的配对计划。以下命令对比已预热的 SDK 进程，另行采集实际绑定和 GPU 耗时。
+
+```sh
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" --lengths 32 64 48 16
+# SmolLM2 使用 --lengths 32 64 128 16
+for folder in "$OLD" "$NEW"; do
+    python3 -I "$PROFILER" "$HOST" "$folder" "$ACTIVITY" --prompt-tokens 64 --decode-steps 3 --verify-projections
+done
+python3 -I "$PROFILER" "$HOST" "$NEW" "$ACTIVITY" --prompt-tokens 64 --decode-steps 3 \
+    --gates-only --calibrate-projections "$FRESH_CACHE"
+python3 -m builders.graph.check_tuning "$HOST" "$WORKER" "$AXONMILL/axonmill/compilers/prefix.py"
+```

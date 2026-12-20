@@ -49,19 +49,19 @@ def exercise(host, worker, optimizer, root, width):
             ops = [op for step in reply["trace"] for op in step["resources"]["operators"]]
             sites = [op for op in ops if "projection_kernel" in op]
             if gated:
-                assert len(sites) == 4 and "selection" not in sites[0]
+                assert len(sites) == 4
                 assert sites[0]["projection_kernel"] == "gated_projection"
-                sites = [sites[1], sites[3], sites[2]]
+                sites = [sites[1], sites[3], sites[2], sites[0]]
             bindings.append(sites)
             outputs.append((reply["ok"], [op["logits"] for op in ops if "logits" in op]))
-            assert len(outputs[-1][1]) == length+1 and len(bindings[-1]) == 2+gated
+            assert len(outputs[-1][1]) == length+1 and len(bindings[-1]) == 2+2*gated
         assert all(item == outputs[0] for item in outputs)
         return bindings, outputs[0]
 
     _, reference = run("off")
     cold, values = run("reuse")
     assert values == reference and all(op["selection"] == "miss" for op in cold[0])
-    trials, values = run("calibrate", 36 if width == 256 else 24)
+    trials, values = run("calibrate", 36 if width == 256 or gated else 24)
     assert values == reference
     assert {pair[0]["projection_kernel"] for pair in trials} == {"block_projection", "tiled_projection"}
     if width == 256:
@@ -71,17 +71,21 @@ def exercise(host, worker, optimizer, root, width):
         assert len({pair[1]["tiles"] for pair in trials}) == 2
     if gated:
         assert {sites[2]["projection_kernel"] for sites in trials} == {"gated_projection", "split_gate"}
+        assert {sites[3]["groups"] for sites in trials} == {1, 2, 4}
     restored, values = run("reuse")
     assert values == reference and all(op["selection"] == "restored" for op in restored[0])
-    assert all(len(op["medians_ms"]) == (3 if width == 256 else 2) for op in restored[0])
+    assert all(len(op["medians_ms"]) == (3 if width == 256 or i == 3 else 2)
+               for i, op in enumerate(restored[0]))
     tail, _ = run("reuse", length=17)
     assert "selection" not in tail[0][0] and tail[0][1]["selection"] == "restored"
+    if gated:
+        assert "selection" not in tail[0][3]
     # A different declared prompt limit changes the package revision.
     graph.package(root/"changed", worker, plan=dict(plan, prefill_rows=48))
     changed, values = run("reuse", deployment="changed", length=48)
     assert all(op["selection"] == "miss" for op in changed[0])
     files = list((cache/"kernel-timings").glob("*.bin"))
-    assert len(files) == 2+gated
+    assert len(files) == 2+2*gated
     for path in files:
         path.write_bytes(b"partial")
     corrupt, values = run("reuse")

@@ -1,0 +1,13 @@
+{
+  "steps": [
+    "prefill",
+    "decode"
+  ],
+  "ids": [
+    3127,
+    19539
+  ],
+  "positions": 65,
+  "width": 49152,
+  "logits_sha256": "ae2a1d92e0efab6a7ad483feec169a8763897b0ff86575c96bfc1f60b263e879"
+}

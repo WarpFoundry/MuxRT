@@ -5,12 +5,23 @@ from .ir import Graph
 def torch_graph(path):
     import torch
 
+    # Deserialization needs schemas, not executable Python implementations.
+    library = torch.library.Library("muxrt", "FRAGMENT")
+    for schema in ("rms(Tensor x, Tensor weight, float eps) -> Tensor",
+                   "rotary(Tensor x, Tensor cos, Tensor sin) -> Tensor",
+                   "causal_gqa(Tensor q, Tensor k, Tensor v, int width) -> Tensor"):
+        if not hasattr(torch.ops.muxrt, schema.split("(")[0]):
+            library.define(schema)
     program = torch.export.load(path)
     inputs = {i.arg.name: i for i in program.graph_signature.input_specs}
     if [i.kind.name for i in program.graph_signature.output_specs] != ["USER_OUTPUT"]:
         raise ValueError("expected one immutable output")
     graph, refs = Graph(), {}
     tokens = None
+    weights = {}
+    primitives = {"muxrt.rms.default": ("rms", 2, "eps"), "muxrt.rotary.default": ("rotary", 3, None),
+                  "muxrt.causal_gqa.default": ("causal_gqa", 3, "width"),
+                  "aten.linear.default": ("linear", 2, None), "aten.silu.default": ("silu", 1, None)}
     ops = {"aten.mm.default": "matmul", "aten.matmul.default": "matmul",
            "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
            "aten.relu.default": "relu", "aten.softmax.int": "softmax",
@@ -39,13 +50,23 @@ def torch_graph(path):
             value = (program.state_dict if spec.target in program.state_dict else program.constants)[spec.target]
             if value.dtype != torch.bfloat16:
                 raise ValueError(f"{n.name}: expected BF16 weight")
-            data = value.detach().cpu().contiguous().view(torch.uint16).numpy().tobytes()
-            refs[n] = graph.weight(spec.target, list(value.shape), data)
+            alias = (value.device, value.data_ptr(), tuple(value.shape), value.stride())
+            if alias not in weights:
+                data = value.detach().cpu().contiguous().view(torch.uint16).numpy().tobytes()
+                weights[alias] = graph.weight(spec.target, list(value.shape), data)
+            refs[n] = weights[alias]
         elif n.op == "call_function" and str(n.target) == "aten.embedding.default":
             if (tokens is None or n.args[1] is not tokens or n.kwargs or
-                    tuple(n.args[2:]) not in ((), (-1,), (-1, False), (-1, False, False))):
+                    (len(n.args) > 2 and type(n.args[2]) is not int) or
+                    tuple(n.args[3:]) not in ((), (False,), (False, False))):
                 raise ValueError(f"{n.name}: expected plain token embedding")
             refs[n] = graph.embedding(n.name, refs[n.args[0]], tokens.meta["val"].shape[0])
+        elif n.op == "call_function" and str(n.target) in primitives:
+            op, count, attr = primitives[str(n.target)]
+            if n.kwargs or len(n.args) != count + int(attr is not None):
+                raise ValueError(f"{n.name}: unsupported {op} attributes or bias")
+            attrs = {attr: n.args[-1]} if attr else {}
+            refs[n] = graph.emit(n.name, op, [refs[x] for x in n.args[:count]], **attrs)
         elif n.op == "call_function" and str(n.target) in ops:
             op = ops[str(n.target)]
             args = n.args
@@ -103,6 +124,23 @@ def onnx_graph(path):
             if indices != x.name or attrs.pop("axis", 0) != 0 or attrs:
                 raise ValueError(f"{name}: expected token Gather on axis zero")
             refs[name] = graph.embedding(name, refs[table], shape[0])
+            continue
+        if node.domain == "muxrt.graph":
+            if [v.version for v in model.opset_import if v.domain == node.domain] != [1]:
+                raise ValueError("expected muxrt.graph operator set 1")
+            schema = {"SiLU": ("silu", 1, set()), "RMS": ("rms", 2, {"eps"}),
+                      "Rotary": ("rotary", 3, set()), "CausalGQA": ("causal_gqa", 3, {"width"})}
+            attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
+            if node.op_type not in schema or schema[node.op_type][1:] != (len(node.input), set(attrs)):
+                raise ValueError(f"{name}: invalid muxrt.graph operator")
+            refs[name] = graph.emit(name, schema[node.op_type][0], [refs[i] for i in node.input], **attrs)
+            continue
+        if not node.domain and node.op_type == "Gemm":
+            attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
+            if (len(node.input) != 2 or attrs.pop("transB", 0) != 1 or attrs.pop("transA", 0) or
+                    attrs.pop("alpha", 1) != 1 or attrs.pop("beta", 1) != 1 or attrs):
+                raise ValueError(f"{name}: expected bias-free transposed Gemm")
+            refs[name] = graph.emit(name, "linear", [refs[i] for i in node.input])
             continue
         if node.domain or node.op_type not in ops:
             raise ValueError(f"{name}: unsupported ONNX operation {node.domain}.{node.op_type}")

@@ -152,6 +152,43 @@ onnx_graph(sys.argv[1]).package(sys.argv[2], sys.argv[3])
     print("Standalone ONNX and unsupported operator checks passed")
 
 
+def grouped_attention(root, host, worker):
+    # Odd feature extent exercises the warp fallback. The aligned checkpoint
+    # replay independently covers Tensor Core projections and grouped heads.
+    graph = Graph()
+    x = torch.randn(5, 9).bfloat16()
+    q = graph.input("x", list(x.shape))
+    weights = torch.randn(3, 9).bfloat16()
+    w = graph.weight("k", list(weights.shape), weights.view(torch.uint16).numpy().tobytes())
+    k = graph.emit("project", "linear", [q, w])
+    v = graph.emit("activate", "silu", [k])
+    for width in (0, 2, 257):
+        try:
+            graph.emit("bad", "causal_gqa", [q, k, v], width=width)
+        except ValueError:
+            continue
+        raise AssertionError(width)
+    graph.emit("attend", "causal_gqa", [q, k, v], width=3)
+    folder = root/"grouped"
+    graph.package(folder, worker)
+    key = x @ weights.t()
+    scores = (x.view(5, 3, 3).transpose(0, 1) @ key.t()) * (3**-0.5)
+    scores += torch.full_like(scores, -torch.inf).triu(1)
+    gold = (scores.softmax(-1) @ torch.nn.functional.silu(key)).transpose(0, 1).reshape_as(x)
+    replay(host, folder, [x], [gold.float()], True)
+    path = folder/"package"/"muxrt_model.json"
+    manifest = json.loads(path.read_text())
+    manifest["targets"]["cuda"]["worker_options"]["graph"]["nodes"][-1]["width"] = 2
+    path.write_text(json.dumps(manifest))
+    try:
+        replay(host, folder, [x], [gold.float()], False)
+    except AssertionError as exc:
+        assert "invalid causal attention" in str(exc), exc
+    else:
+        raise AssertionError("invalid grouped attention was admitted")
+    print("Grouped attention fallback and shape rejection passed")
+
+
 def slice_check():
     graph = Graph()
     x = graph.input("x", [2, 2])
@@ -180,6 +217,7 @@ def main():
             case.mkdir()
             compare(case, args.host, args.worker, branch)
         standalone(root, args.host, args.worker)
+        grouped_attention(root, args.host, args.worker)
 
 
 if __name__ == "__main__":

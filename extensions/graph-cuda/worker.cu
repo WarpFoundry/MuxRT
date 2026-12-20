@@ -3,6 +3,7 @@
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/tensor_planner.hpp>
 #include <cuda_bf16.h>
+#include <muxrt/bf16_mma.cuh>
 #include <fstream>
 #include <cmath>
 #include <cstdlib>
@@ -20,7 +21,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax };
+enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, norm, rotary, gqa };
 __global__ void map_page(const void** directory, unsigned index, const void* page) {
     directory[index]=page;
 }
@@ -52,6 +53,9 @@ __global__ void compute(History history, Op op, const B* a, const B* b, B* out, 
         v = float(a[i]) + float(b[i]);
     } else if (op == Op::mul) {
         v = float(a[i]) * float(b[i]);
+    } else if (op==Op::silu) {
+        v=float(a[i]);
+        v=v/(1.f+expf(-v));
     } else if (op == Op::relu) {
         v = float(a[i]);
         if (v < 0.f) v = 0.f;
@@ -76,8 +80,10 @@ __global__ void normalize(const B* a, B* out, int n, int stride) {
 static Shape matrix(const Json& value) {
     require(value.is_array() && value.size()==2, "expected rank two");
     for (const auto& d:value)
-        require(d.is_number_integer() && d>0 && d<=16384, "invalid static extent");
-    return value.get<Shape>();
+        require(d.is_number_integer() && d>0 && d<=262144, "invalid static extent");
+    auto shape=value.get<Shape>();
+    require(shape[0]*shape[1]<=(1ull<<30),"matrix index overflow");
+    return shape;
 }
 
 enum class Axis { full, weight, rows, keys, scores, bias, probability };
@@ -97,6 +103,7 @@ struct Operand {
 } // namespace graph
 #include "prefix.cuh"
 #include "generation.cuh"
+#include "transformer.cuh"
 namespace graph {
 
 static std::vector<float> download(const void* ptr, size_t count) {
@@ -115,6 +122,8 @@ struct Instruction {
     bool append;
     size_t index;
     bool measure, greedy;
+    float eps;
+    int width;
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
         auto* out = static_cast<B*>(dst);
         const int m=shape[0], n=shape[1];
@@ -131,6 +140,11 @@ struct Instruction {
             require(rhs && rhs->size()==unsigned(end),"missing attention history");
             history={static_cast<const B* const*>(rhs->directory()),rhs->width(),args[1].axis==Axis::keys};
             pages=rhs->count();
+        }
+        if (append && op==Op::gqa) {
+            auto* h=frame.input(args[1].input).history();
+            require(h,"missing grouped key history");
+            pages=h->count();
         }
         if (measure) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
                                         {"rhs_pages",pages},{"storage_bytes",spec.bytes()}});
@@ -154,7 +168,21 @@ struct Instruction {
             return;
         }
         const auto* a = args[0].get(frame,first);
-        if (op == Op::softmax) {
+        if (op==Op::linear) {
+            auto k=args[0].shape[1];
+            if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0)
+                tiled_projection<<<dim3(n/16,(rows+7)/8),32>>>(a,args[1].weight,out,k,n,rows);
+            else projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(a,args[1].weight,out,k,n);
+        } else if (op==Op::norm) {
+            rms<<<rows,32>>>(a,args[1].weight,out,n,eps);
+        } else if (op==Op::rotary) {
+            auto d=args[1].shape[1];
+            rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,n,rows*n);
+        } else if (op==Op::gqa) {
+            auto k=sequence(frame.input(args[1].input),append,end);
+            auto v=sequence(frame.input(args[2].input),append,end);
+            causal_attention<<<dim3(n/width,rows),32,end*sizeof(float)>>>(a,k,v,out,n,args[1].shape[1],width,first);
+        } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,n);
         } else {
             const auto* b = args.size()==2 ? args[1].get(frame,op==Op::matmul ? 0 : first) : nullptr;
@@ -165,13 +193,15 @@ struct Instruction {
     }
 };
 
-static Op resolve(const string& name, const Shape& shape, const std::vector<Operand>& args) {
+static Op resolve(const string& name, const Shape& shape, const std::vector<Operand>& args, float eps, int width) {
     static const std::map<string,Op> ops = {{"input",Op::input},{"embedding",Op::embedding},{"matmul",Op::matmul},
         {"transpose",Op::transpose},{"softmax",Op::softmax},{"relu",Op::relu},
-        {"add",Op::add},{"mul",Op::mul}};
+        {"add",Op::add},{"mul",Op::mul},{"linear",Op::linear},{"silu",Op::silu},
+        {"rms",Op::norm},{"rotary",Op::rotary},{"causal_gqa",Op::gqa}};
     require(ops.count(name), "unknown graph op "+name);
     const Op op = ops.at(name);
-    size_t count = op==Op::input ? 0 : (op==Op::matmul || op==Op::add || op==Op::mul ? 2 : 1);
+    size_t count = op==Op::input ? 0 : op==Op::rotary || op==Op::gqa ? 3 :
+        op==Op::matmul || op==Op::add || op==Op::mul || op==Op::linear || op==Op::norm ? 2 : 1;
     require(args.size()==count, "wrong operand count for "+name);
     if (!count) return op;
     if (op==Op::embedding) {
@@ -179,7 +209,23 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
         return op;
     }
     Shape expected = args[0].shape;
-    if (op==Op::matmul) {
+    if (op==Op::linear) {
+        require(args[1].weight && args[1].shape[1]==expected[1] && expected[0]<=65535,
+                "invalid projection");
+        expected[1]=args[1].shape[0];
+    } else if (op==Op::norm) {
+        require(args[1].weight && args[1].shape==Shape{1,expected[1]} && eps>0 && std::isfinite(eps),
+                "invalid RMS normalization");
+    } else if (op==Op::rotary) {
+        auto table=args[1].shape;
+        require(args[1].weight && args[2].weight && args[2].shape==table && table[0]==expected[0] &&
+                table[1]%2==0 && expected[1]%table[1]==0,"invalid rotary tables");
+    } else if (op==Op::gqa) {
+        auto kv=args[1].shape;
+        require(!args[0].weight && !args[1].weight && !args[2].weight && args[2].shape==kv &&
+                kv[0]==expected[0] && kv[0]<=8192 && width>0 && width<=256 &&
+                kv[1]%width==0 && expected[1]%kv[1]==0,"invalid causal attention");
+    } else if (op==Op::matmul) {
         require(expected[1]==args[1].shape[0], "incompatible matmul");
         expected[1] = args[1].shape[1];
     } else if (op==Op::transpose) std::swap(expected[0],expected[1]);
@@ -259,7 +305,11 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             }
             args.push_back(value);
         }
-        auto op=resolve(name,shape,args);
+        if (name=="causal_gqa") require(node.at("width").is_number_integer() &&
+            node.at("width")>0 && node.at("width")<=256,"invalid attention width");
+        auto eps=node.value("eps",0.f);
+        auto width=node.value("width",0);
+        auto op=resolve(name,shape,args,eps,width);
         auto axis=prefix.verify(i,op,args);
         if (prefix.views.count(id)) {
             // The matrix consumer retains the logical key shape and axis.
@@ -267,7 +317,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             values.emplace(id,Operand{shape,nullptr,0,axis,true});
             continue;
         }
-        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy};
+        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,eps,width};
         auto storage=shape;
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);

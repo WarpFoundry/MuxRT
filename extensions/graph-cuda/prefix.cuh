@@ -57,6 +57,10 @@ struct Prefix {
                 history.insert(views.count(id) ? views.at(id) : id);
             }
             const auto& n=nodes.at(i);
+            if (n.at("op")=="causal_gqa") {
+                history.insert(n.at("args").at(1).get<string>());
+                history.insert(n.at("args").at(2).get<string>());
+            }
             if (n.at("op")=="matmul" && axes[i]=="rows") {
                 auto rhs=n.at("args").at(1).get<string>();
                 if (!graph.at("constants").contains(rhs)) history.insert(rhs);
@@ -86,6 +90,14 @@ struct Prefix {
         case Op::input:
             if (declared=="rows") return Axis::rows;
             break;
+        case Op::gqa:
+            if (a==Axis::rows && b==Axis::rows && args[2].axis==Axis::rows && declared=="rows")
+                return Axis::rows;
+            break;
+        case Op::linear:
+        case Op::norm:
+        case Op::rotary:
+        case Op::silu:
         case Op::relu:
             if (a==Axis::rows && declared=="rows") return Axis::rows;
             break;

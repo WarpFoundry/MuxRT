@@ -1,6 +1,8 @@
 """Shared lowering for dense, static rank-two BF16 graphs. No framework imports."""
 import hashlib
 import json
+import math
+import struct
 from pathlib import Path
 import shutil
 
@@ -12,16 +14,23 @@ class Graph:
         self.constants = {}
         self.nodes = []
         self.sources = {}
+        self.vectors = set()
 
     def define(self, name, shape, source):
-        if len(shape) != 2 or any(type(d) is not int or not 0 < d <= 16384 for d in shape):
+        if (len(shape) != 2 or any(type(d) is not int or not 0 < d <= 262144 for d in shape)
+                or math.prod(shape) > 1 << 30):
             raise ValueError(f"{source}: expected a static matrix, got {shape}")
         self.shapes[name] = list(shape)
         self.sources[name] = source
         return name
 
     def weight(self, source, shape, data):
+        vector = len(shape) == 1
+        if vector:
+            shape = [1, *shape]
         name = self.define(f"w{len(self.constants)}", shape, source)
+        if vector:
+            self.vectors.add(name)
         if len(data) != shape[0]*shape[1]*2:
             raise ValueError(f"{source}: wrong BF16 extent")
         self.constants[name] = dict(offset=len(self.weights), shape=list(shape))
@@ -38,25 +47,55 @@ class Graph:
             raise ValueError("expected an immutable embedding at graph entry")
         return self.emit(source, "embedding", [weight], [length, self.shapes[weight][1]])
 
-    def emit(self, source, op, args, shape=None):
+    def emit(self, source, op, args, shape=None, **attrs):
         name = f"n{len(self.nodes)}"
+        if any(x in self.vectors and (op != "rms" or i != 1) for i, x in enumerate(args)):
+            raise ValueError(f"{source}: vectors are only supported as RMS scales")
         if op not in ("input", "embedding"):
             a = self.shapes[args[0]]
-            if op == "matmul":
+            if op == "linear":
+                b = self.shapes[args[1]]
+                if args[1] not in self.constants or a[1] != b[1] or a[0] > 65535:
+                    raise ValueError(f"{source}: expected [out,in] projection")
+                shape = [a[0], b[0]]
+            elif op == "rms":
+                if type(attrs.get("eps")) not in (float, int):
+                    raise ValueError(f"{source}: expected numeric epsilon")
+                eps = struct.unpack("f", struct.pack("f", attrs["eps"]))[0]
+                if (not math.isfinite(eps) or eps <= 0 or args[1] not in self.constants
+                        or self.shapes[args[1]] != [1, a[1]]):
+                    raise ValueError(f"{source}: invalid RMS normalization")
+                attrs["eps"] = eps
+                shape = a
+            elif op == "rotary":
+                table = self.shapes[args[1]]
+                if (table[0] != a[0] or table[1] % 2 or a[1] % table[1] or
+                        any(x not in self.constants or self.shapes[x] != table for x in args[1:])):
+                    raise ValueError(f"{source}: invalid rotary tables")
+                shape = a
+            elif op == "causal_gqa":
+                width = attrs["width"]
+                kv = self.shapes[args[1]]
+                if (type(width) is not int or not 1 <= width <= 256 or kv[1] % width or
+                        a[1] % kv[1] or a[0] != kv[0] or kv != self.shapes[args[2]] or
+                        a[0] > 8192 or any(x in self.constants for x in args)):
+                    raise ValueError(f"{source}: incompatible causal attention")
+                shape = a
+            elif op == "matmul":
                 b = self.shapes[args[1]]
                 if a[1] != b[0]:
                     raise ValueError(f"{source}: incompatible matrix product")
                 shape = [a[0], b[1]]
             elif op == "transpose":
                 shape = a[::-1]
-            elif op in ("add", "mul", "relu", "softmax"):
+            elif op in ("add", "mul", "relu", "softmax", "silu"):
                 if any(self.shapes[x] != a for x in args):
                     raise ValueError(f"{source}: broadcasting unsupported")
                 shape = a
             else:
                 raise ValueError(f"{source}: unsupported op {op}")
         self.define(name, shape, source)
-        self.nodes.append(dict(op=op, args=args, shape=list(shape)))
+        self.nodes.append(dict(op=op, args=args, shape=list(shape), **attrs))
         return name
 
     def finish(self, result):
@@ -80,7 +119,8 @@ class Graph:
                     data = memoryview(self.weights)[offset:offset+rows*cols*2]
                     refs[x] = out.weight(self.sources[x], self.shapes[x], data)
             args = [refs[x] for x in node["args"]]
-            refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"])
+            attrs = {k: node[k] for k in ("eps", "width") if k in node}
+            refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
         return out
 
     def identity(self):

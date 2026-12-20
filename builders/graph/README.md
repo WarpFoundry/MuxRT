@@ -32,10 +32,10 @@ target/release/muxrt run "$tmp/onnx/deploy.json" < requests.jsonl
 
 ## 当前支持范围
 
-- 单个二维 BF16 输入与输出，导出容量每维 1 至 16384，实际规模受内存及传输限制。不指定计划时 每请求一次完整前向。
+- 单个二维 BF16 输入或一维整数 token 输入，二维 BF16 图输出，导出容量每维 1 至 16384，实际规模受内存及传输限制。不指定计划时 每请求一次完整前向。
 - 原生实现覆盖矩阵乘、二维转置、同形加法和逐元素乘法、ReLU、最后一维 Softmax。因果掩码由原图显式相加。矩阵乘使用 FP32 累加，节点输出舍入到 BF16。
 - ONNX 支持默认域 opset 13 至 23 中上述子集，验证样例使用 opset 17。Torch 前端接受对应 ATen 调用，详见 [frontends.py](frontends.py)。不支持的操作或布局拒绝构建。当前没有自动替换任意自定义内核的能力。
-- 图执行使用参考 CUDA 算子和保守的静态显存额度。支持下述有界前缀分析。尚未覆盖通用动态形状、连续合批或大模型性能验收。上面的 CLI 是独立构建工具，未接入发布包的 `muxrt import`。
+- 图执行使用参考 CUDA 算子和保守的静态显存额度。接受下述有界前缀计划。尚未覆盖通用动态形状、连续合批或大模型性能验收。上面的 CLI 是独立构建工具，未接入发布包的 `muxrt import`。
 
 ## 有界前缀与自动状态推导
 
@@ -60,11 +60,35 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 | `version` | 整数 1 |
 | `graph_sha256`、`weights_sha256` | 基础包 `mapping.json` 中未加前缀计划的图及权重摘要。分别对 `json.dumps(graph, sort_keys=True).encode()` 和 `weights.bin` 原始字节求 SHA-256。摘要校验对应关系，不能验证来源可信度。 |
 | `axes` | 逐节点标注 `rows`、`keys`、`scores`、`bias` 或 `probability`，首尾均为 `rows`。 |
-| `history` | 增量模式保留转置键、参与注意力的值和最终输出的节点 ID。重算时为空数组。 |
+| `history` | 增量模式保留转置键和参与注意力的值。返回完整前缀时还保留最终输出。重算时为空数组。 |
 | `fallback` | 空值 null 表示请求追加。非空原因字符串表示每轮重算当前前缀。 |
 
-输入第一维为容量 T，第二维为特征宽度 D。一次提供 L × D 个元素，1 ≤ L ≤ T。一个请求内逐步执行前缀 1 到 L，最后返回完整的 L 行。尚未接入自回归采样或流式输入。
+输入第一维为容量 T，第二维为特征宽度 D。一次提供 L × D 个元素，1 ≤ L ≤ T。一个请求内逐步执行前缀 1 到 L，最后返回完整的 L 行。自回归输入见下节。当前不支持边运行边追加外部输入。
 
 [CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)独立核验轴、算子、实际权重和状态。增量注意力要求加性掩码上三角严格为 BF16 负无穷，其余位置有限。假设普通投影和点积不会溢出。无掩码或有限掩码需提供重算计划。伪造的复用声明会被拒绝。
 
 [原生执行器](../../src/platform/native/include/muxrt/tensor_pages.hpp)按会话额度管理每页 16 行的历史。转置键按连续向量存储，每步只写新行，整轮成功才提交。恢复策略为重放。会话仍按容量预留空间。开启 `MUXRT_MEASURE_WORKER_STEPS=1` 并请求 `trace` 后，`resources.operators` 记录计算范围、当前输出逻辑字节数和右操作数访问的页数 `rhs_pages`。这些数值不代表实际显存峰值。
+
+## 从整数输入生成 token
+
+Torch 前端接受一维 int32 或 int64 的输入及入口处的普通 `aten.embedding.default`。ONNX 对应常量表和轴 0 的 `Gather`。输入为合法的非负词表 ID。没有外部计划时，提供等于导出容量的 `token_ids`，返回完整前向结果。
+
+仅当模型输出是逐位置的词表 logits 时，才能选择 `--greedy`。这个语义由制品生产者指定。引擎会核对形状，但无法凭词表宽度辨认输出的含义。以下示例沿用前文的临时目录与独立生成器路径。
+
+```sh
+python -m builders.graph lm.pt2 "$tmp/base" --worker "$tmp/worker"
+python3 -I "$planner" "$tmp/base" "$tmp/greedy.json" --greedy
+python -m builders.graph lm.pt2 "$tmp/lm" --worker "$tmp/worker" --plan "$tmp/greedy.json"
+target/release/muxrt run "$tmp/lm/deploy.json" < generate.jsonl
+python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" --optimizer "$planner"
+```
+
+`generate.jsonl` 单行示例
+
+```json
+{"id":"g","model":"graph","task":"forward","input":{"token_ids":[1,8,15],"max_new_tokens":4}}
+```
+
+外部计划沿用前缀 v1 并声明 `"generation":"greedy"`。引擎将采样节点绑定到图末尾，选择最大值并在相等时取最小 ID。向量历史与整数反馈页在同一步提交。下一步嵌入从已提交的样本页读取 ID。每步校验采样结果，遇到非有限 logits 时拒绝提交。每轮仅保留当前 logits 行用于增量采样。重算计划使用同一采样方式，逐轮计算全部前缀。
+
+设输入长度为 P，生成长度为 N，两者必须为正，且 P + N − 1 不超过导出容量。响应 `ok.token_ids` 只包含生成的 N 个 ID。请求输入 `trace_logits=true` 配合 `trace=true` 和工作进程采样开关可记录逐步 logits，仅限小规模诊断，存在设备回传和日志开销。当前为单序列、固定步数的贪心选择，未包含分词器、停止词或流式输出。

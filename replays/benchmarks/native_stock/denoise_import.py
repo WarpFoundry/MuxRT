@@ -60,6 +60,8 @@ def main():
         path = package/"plugin.json"
         info = json.loads(descriptor)
         for edit, reason in [
+            (lambda d: d["nodes"][0].update(implementation="unknown"), "unsupported denoiser implementation"),
+            (lambda d: d["nodes"][3].update(implementation="implicit_3x3"), "unsupported implicit convolution"),
             (lambda d: d.update(version=2), "unsupported denoiser graph"),
             (lambda d: d["nodes"][0].update(inputs=[2]), "invalid denoiser edge"),
             (lambda d: d["nodes"][0].update(inputs=[1]), "bad projection"),

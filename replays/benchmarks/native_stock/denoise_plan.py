@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 
-def run(host, checkpoint, package, work, jobs, planned, observations):
+def prepare(host, checkpoint, package, work):
     folder = work / "package"
     folder.mkdir(parents=True)
     for name in ["worker", "plugin.json"]:
@@ -26,11 +26,18 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
     env = {**os.environ, "MUXRT_CACHE": str(work / "cache"), "MUXRT_POLICY": "round-robin"}
     catalog = json.loads(subprocess.check_output([host, "resolve", deployment], env=env))
     assert bool(catalog["plans"][0].get("execution_plan")) == bool(info["target"].get("execution_plan"))
+    return info, manifest, deployment, env, catalog["plans"][0]["id"]
+
+
+def run(host, checkpoint, package, work, jobs, planned, observations):
+    info, manifest, deployment, env, plan_id = prepare(host, checkpoint, package, work)
+    folder = work / "package"
     if planned:
         nodes = info["target"]["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]
         assert nodes[0]["reads"] == ["latent"] and nodes[-1]["write"] == "latent"
-        assert {"gemm", "unfold", "group_norm", "attention", "concat", "nearest", "advance"} <= {
-            n["op"].split(".")[0] for n in nodes}
+        kinds = {n["op"].split(".")[0] for n in nodes}
+        assert {"gemm", "group_norm", "attention", "concat", "nearest", "advance"} <= kinds
+        assert kinds & {"unfold", "conv3x3"}
     p = subprocess.run([host, "run", deployment], input="".join(json.dumps(x)+"\n" for x in jobs),
                        text=True, stdout=subprocess.PIPE, env=env, timeout=180, check=True)
     results = {r["id"]:r for r in map(json.loads,p.stdout.splitlines())}
@@ -45,7 +52,7 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
         outputs.append(bytes(image["rgb"]))
     # The direct SDK uses the very same resolved worker and model release.
     sdk = host.parent / "examples" / "stream_input"
-    direct = subprocess.run([sdk, deployment, catalog["plans"][0]["id"], "--reuse"],
+    direct = subprocess.run([sdk, deployment, plan_id, "--reuse"],
                             input="".join(json.dumps(x)+"\n" for x in jobs),
                             text=True, stdout=subprocess.PIPE, env=env, timeout=180, check=True)
     for row, job, image in zip(map(json.loads, direct.stdout.splitlines()), jobs, outputs, strict=True):
@@ -63,6 +70,7 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
         if observations:
             observations.write_text(json.dumps(dict(nodes=nodes, outputs=samples[0],
                 session_mib=info["target"]["session_mib"]["$device"],
+                descriptor_sha256=hashlib.sha256((folder/"plugin.json").read_bytes()).hexdigest(),
                 worker_sha256=hashlib.sha256((folder/"worker").read_bytes()).hexdigest()), indent=2)+"\n")
 
         # Both plans remain well-formed for the host. The native worker must

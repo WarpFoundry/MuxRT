@@ -1,5 +1,6 @@
 #pragma once
 #include "ops.cuh"
+#include <muxrt/fp32_conv.cuh>
 #include <muxrt/tensor_planner.hpp>
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -31,6 +32,7 @@ struct Tensor {
 // Inspection and load lower the same topology. The platform owns all
 // intermediate buffers, including convolution columns and long skip edges.
 struct Graph {
+    size_t logical=0;
     Json nodes=Json::array();
     const bool measure=[] {
         const char* value=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
@@ -49,11 +51,11 @@ struct Graph {
         ops.add(op,"",[shape](const execution::ShapeContext& c) {
             return execution::TensorSpec(execution::DType::F32,c.domain,shape);
         },{{"cuda",[](auto&,auto&){return true;},
-            [launch,record=measure,id](const Frame& f,const auto& spec,void* out) {
+            [launch,record=measure,id,origin=logical](const Frame& f,const auto& spec,void* out) {
                 launch(f,static_cast<float*>(out));
                 check(cudaGetLastError());
                 if (record && f.request.value("trace_tensors",false))
-                    f.record_work({{"id",id},{"bytes",spec.bytes()},{"shape",spec.shape()}});
+                    f.record_work({{"id",id},{"logical",origin},{"bytes",spec.bytes()},{"shape",spec.shape()}});
             }}});
         scratch[id]=execution::BufferArena::charge(uint64_t(channels)*side*side*sizeof(float));
         return {id,channels,side};
@@ -77,13 +79,22 @@ class UNet {
         require(begin%4==0 && begin<end && end<=bytes && end-begin==length,"bad range "+name);
         return weights ? weights+begin/4 : nullptr;
     }
-    Tensor project(const string& name, Tensor x, int out, int kernel=0, int stride=1,
-                   string skip={}, bool activate=false) {
+    Tensor project(const string& name, Tensor x, int out, int kernel, int stride,
+                   string skip, bool activate, bool implicit) {
         Json shape={out,x.channels};
         if (kernel) { shape.push_back(kernel); shape.push_back(kernel); }
         auto w=param(name+".weight",shape), bias=param(name+".bias",{out});
         int side=x.side/stride, pixels=side*side;
         int in=x.channels*(kernel==3 ? 9 : 1);
+        if (implicit) {
+            require(kernel==3 && (side&(side-1))==0,"unsupported implicit convolution");
+            std::vector<string> inputs{x.id};
+            if (!skip.empty()) inputs.push_back(skip);
+            return graph.emit("conv3x3",out,side,inputs,[=](const Frame& f,float* y) {
+                muxrt::cuda::conv3x3<<<dim3((pixels+31)/32,(out+63)/64),128>>>(
+                    w,input(f,0),y,bias,out,in,side,stride,skip.empty() ? nullptr : input(f,1),activate);
+            });
+        }
         if (kernel==3) {
             int size=in*pixels, source=x.side;
             x=graph.emit("unfold",in,side,{x.id},[=](const Frame& f,float* y) {
@@ -112,6 +123,9 @@ class UNet {
         auto op=node.at("op").get<string>();
         auto x=args.at(0);
         auto same=[&](Tensor y){return x.channels==y.channels && x.side==y.side;};
+        bool implicit=node.contains("implementation");
+        require(!implicit || (op=="project" && node.at("implementation")=="implicit_3x3"),
+                "unsupported denoiser implementation");
         if (op=="project") {
             for (auto field:{"channels","kernel","stride"})
                 require(node.at(field).is_number_unsigned() && node.at(field)<=512,"bad projection field");
@@ -122,7 +136,7 @@ class UNet {
             if (args.size()==2)
                 require(args[1].channels==out && args[1].side==x.side/stride,"bad residual");
             return project(node.at("name"),x,out,kernel,stride,
-                           args.size()==2 ? args[1].id : "",node.at("activate"));
+                           args.size()==2 ? args[1].id : "",node.at("activate"),implicit);
         }
         if (op=="norm") {
             require(x.channels%32==0 && x.side>1 && args.size()<=2,"bad group norm");
@@ -213,9 +227,11 @@ public:
                 args.push_back(values[index]);
                 consumed[index]=true;
             }
+            graph.logical=values.size();
             values.push_back(apply(node,args));
         }
         for (size_t i=0;i+1<values.size();++i) require(consumed[i],"unused denoiser value");
+        graph.logical=0;
         auto result=values.back();
         require(result.channels==3 && result.side==32,"bad noise shape");
         return result;

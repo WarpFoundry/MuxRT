@@ -60,6 +60,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("host", "checkpoint", "baseline_source", "candidate_source"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--candidate-descriptor", type=Path)
     args = parser.parse_args()
     jobs = requests()
     steps = [job["input"]["steps"] for job in jobs]
@@ -67,7 +68,13 @@ def main():
         controls = []
         for i, source in enumerate([args.baseline_source, args.candidate_source]):
             root = Path(tmp)/str(i)
-            package, trace = instrument(source, root)
+            if i and args.baseline_source.resolve() == source.resolve():
+                # Reuse the exact instrumented binary and reset its private output.
+                trace.unlink()
+            else:
+                package, trace = instrument(source, root)
+            if i and args.candidate_descriptor:
+                shutil.copyfile(args.candidate_descriptor, package/"plugin.json")
             # The service can interleave requests. Validate the ordered SDK trace
             # separately and compare the service as a multiset of position/hash pairs.
             run(args.host, args.checkpoint.resolve(), package, root/"run", jobs, False, None)

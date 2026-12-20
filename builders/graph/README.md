@@ -743,3 +743,28 @@ python3 -I "$AXONMILL/axonmill/compilers/choice_quality.py" \
 三个配置都按正序和逆序各答一轮，生成不稳定时停止。只保留一份已核对的输出。
 无效选项计错。最后一条命令在融合改变输出 ID 或总分低于 vLLM 时返回 1。
 这是选择题准确率的单独检查，不能替代生成、性能或显存验收。
+
+### 分组预填充注意力
+
+使用同一容量 528 的 BF16 融合计划，分别以 126cc777 和当前 graph-cuda worker
+打包到 BASELINE 与 CANDIDATE，验证清单和权重相同。使用前述 CUPTI 活动库。
+
+```sh
+nvcc -std=c++17 --default-stream per-thread -O3 -arch=sm_120 \
+  -Isrc/platform/native/include -Isrc/plugins/devices/cuda/native/include \
+  replays/benchmarks/graph_cuda/attention.cu -ldl -o /tmp/muxrt-attention-check
+/tmp/muxrt-attention-check
+for folder in "$BASELINE" "$CANDIDATE"; do
+  for n in 129 512; do
+    steps=3
+    if [ "$n" = 512 ]; then steps=15; fi
+    python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$folder" "$ACTIVITY" \
+      --prompt-tokens "$n" --decode-steps "$steps" --verify-projections
+  done
+done
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --panel
+```
+
+在 64 和 128 通道上，8 个查询一组的预填充路径使用固定头宽。其余宽度继续使用
+通用内核。遇到末块中含有非有限值的片段时，按每个查询可见的值逐列计算，
+避免未来位置的异常值影响较早输出。129 个输入的回放也检查额外的单行尾部。

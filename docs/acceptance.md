@@ -5021,3 +5021,32 @@ RTX 5060 Ti，Qwen3-0.6B，BF16，单流，无量化、剪枝或投机。
 2 题由对变错，1 题由错变对，20 题选择不同且均错误。
 总分少 1 题，严格的准确率不下降检查失败。样本为固定子集，
 不代表完整 MMLU-Pro 或长序列生成能力，不能据此认定差异有统计显著性。
+
+## 分组预填充注意力
+
+[复现命令](../builders/graph/README.md#分组预填充注意力)。
+RTX 5060 Ti，Qwen3-0.6B BF16，容量 528。在相同清单、权重和宿主上比较
+126cc777 与固定头宽及末块优化后的 CUDA worker。
+[CUPTI 原版](../replays/evidence/graph-checkpoint/qwen3-grouped-base.json)与
+[候选](../replays/evidence/graph-checkpoint/qwen3-grouped-fixed.json)显示，
+512 个输入的 28 次预填充注意力合计从 4433.52 微秒降至 3787.22 微秒，
+每步解码注意力为 433.67 / 433.34 微秒。曾尝试使用矩阵加载指令读取
+解码共享内存，耗时升至约 463 微秒，已撤回。
+
+[129 行原版](../replays/evidence/graph-checkpoint/qwen3-grouped-base129.json)和
+[候选](../replays/evidence/graph-checkpoint/qwen3-grouped-fixed129.json)均含 128 行
+分组及 1 行尾部。分组耗时 489.37 / 380.75 微秒，尾部 109.83 / 109.23 微秒。
+直接 CUDA 测试覆盖 64 和 128 通道的有限值与未来位置 NaN、正负无穷大，
+分组与单行结果在未受污染的位置逐字节一致。两种导入来源通过增量与重放测试。
+
+| 输入 token | 配对首 ID 毫秒，原版 / 候选 | 外部首 ID 毫秒，候选 / vLLM | 外部解码 ID/s，候选 / vLLM |
+|---:|---:|---:|---:|
+| 16 | 4.722 / 4.709 | 4.658 / 7.776 | 242.40 / 288.02 |
+| 128 | 8.356 / 8.246 | 8.137 / 8.259 | 238.72 / 287.17 |
+| 512 | 20.681 / 19.836 | 19.855 / 17.535 | 222.89 / 276.01 |
+
+[SDK 每档 24 对](../replays/evidence/graph-checkpoint/qwen3-grouped-sdk.json)
+与[独立外部比较](../replays/evidence/graph-checkpoint/qwen3-grouped-abba.json)使用不同输入。
+外部比较仍有 7/24 条序列不同，三档解码未达标。128 档首 ID 领先幅度小，
+不据此判定稳定领先。[384 道题复测](../replays/evidence/graph-checkpoint/qwen3-grouped-quality.json)
+与上一轮三组答案逐题相同。MuxRT 86 题，vLLM 87 题，严格准确率检查仍失败。

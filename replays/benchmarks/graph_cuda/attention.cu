@@ -5,6 +5,49 @@
 #include <random>
 
 namespace graph {
+template<int Width> void verify_grouped() {
+    constexpr int heads=4, n=heads*Width, kv=2*Width, cap=1024;
+    B *q,*k,*v,*direct,*grouped;
+    check(cudaMallocManaged(&q,8*n*sizeof(B)));
+    check(cudaMallocManaged(&k,cap*kv*sizeof(B)));
+    check(cudaMallocManaged(&v,cap*kv*sizeof(B)));
+    check(cudaMallocManaged(&direct,8*n*sizeof(B)));
+    check(cudaMallocManaged(&grouped,8*n*sizeof(B)));
+    std::mt19937 rng(915);
+    auto sample=[&](){return B((int(rng()%2049)-1024)/512.f);};
+    for (int i=0;i<8*n;++i) q[i]=sample();
+    for (int i=0;i<cap*kv;++i) {
+        k[i]=sample();
+        v[i]=sample();
+    }
+    for (int first:{0,8,16,120,128,504,512,1016}) {
+        int end=first+8, stride=end+2;
+        causal_attention<1><<<dim3(heads,8),256,end*sizeof(float)>>>(
+            q,{k},{v},direct,n,kv,Width,first,end);
+        check(cudaGetLastError());
+        auto launch=[&](){
+            causal_attention<8,Width><<<heads,256,8*stride*sizeof(float)>>>(
+                q,{k},{v},grouped,n,kv,Width,first,stride);
+            check(cudaDeviceSynchronize());
+        };
+        launch();
+        require(!std::memcmp(direct,grouped,8*n*sizeof(B)),"grouped attention mismatch");
+        for (int r=1;r<8;++r) {
+            int index=(first+r)*kv+(r*17)%Width;
+            B saved=v[index];
+            for (float poison:{INFINITY,-INFINITY,NAN}) {
+                v[index]=B(poison);
+                launch();
+                require(!std::memcmp(direct,grouped,r*n*sizeof(B)),"future value leaked");
+                require(!std::isfinite(float(grouped[r*n+index%Width])),"visible poison lost");
+            }
+            v[index]=saved;
+        }
+    }
+    for (auto* p:{q,k,v,direct,grouped}) check(cudaFree(p));
+    std::cout<<"width "<<Width<<" verified grouped tails and masked nonfinite values\n";
+}
+
 template<int Width> void verify_staging() {
     constexpr int heads=6, n=heads*Width, kv=2*Width, pages=65;
     B *q,*keys,*values,*direct,*staged;
@@ -52,6 +95,8 @@ template<int Width> void verify_staging() {
 }
 
 int main() {
+    graph::verify_grouped<64>();
+    graph::verify_grouped<128>();
     graph::verify_staging<64>();
     graph::verify_staging<128>();
 }

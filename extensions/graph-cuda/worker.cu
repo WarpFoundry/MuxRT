@@ -343,7 +343,9 @@ struct Instruction {
             int grouped=width%16==0 && first%8==0 && end<=1024 ? rows/8*8 : 0;
             if (grouped) {
                 int stride=first+grouped+2;
-                causal_attention<8><<<dim3(n/width,grouped/8),256,8*stride*sizeof(float)>>>(
+                auto kernel=width==128 ? causal_attention<8,128> :
+                            width==64 ? causal_attention<8,64> : causal_attention<8>;
+                kernel<<<dim3(n/width,grouped/8),256,8*stride*sizeof(float)>>>(
                     a,k,v,out,n,args[1].shape[1],width,first,stride);
                 check(cudaGetLastError());
                 if (grouped==rows) return;

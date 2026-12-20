@@ -497,3 +497,50 @@ class BaselineTest(unittest.TestCase):
         self.assertTrue(score["fusion_ids_equal"])
         self.assertLess(score["totals"]["fused"]["correct"], score["totals"]["vllm"]["correct"])
         self.assertFalse(score["no_score_drop_vs_vllm"])
+
+    def test_grouped_attention_width(self):
+        from statistics import median
+        sdk = read("qwen3-grouped-sdk")
+        external = read("qwen3-grouped-abba")
+        prior = read("qwen3-vllm-rotary")
+        self.assertEqual(external["medians"], json.loads(json.dumps(summarize(external["runs"]))))
+        self.assertEqual(external["prompts_sha256"], prior["prompts_sha256"])
+        self.assertEqual(external["mismatched_cases"], prior["mismatched_cases"])
+        for old, new in zip(prior["runs"], external["runs"], strict=True):
+            self.assertEqual(old["engine"], new["engine"])
+            self.assertEqual(old["runtime"], new["runtime"])
+            for a, b in zip(old["samples"], new["samples"], strict=True):
+                self.assertEqual((a["case"], a["length"], a["ids"]), (b["case"], b["length"], b["ids"]))
+        for suffix, length in (("", 512), ("129", 129)):
+            base = read("qwen3-grouped-base"+suffix)
+            candidate = read("qwen3-grouped-fixed"+suffix)
+            for key in ("host_sha256", "graph_sha256", "weights_sha256", "generated", "prompt_blocks"):
+                self.assertEqual(base[key], candidate[key])
+            for key in ("worker_sha256", "graph_sha256", "weights_sha256"):
+                self.assertEqual(candidate[key], external["identity"][key])
+            for mode, report, fixed in (("baseline", base, 0), ("candidate", candidate, 128)):
+                self.assertEqual(sdk["workers_sha256"][mode], report["worker_sha256"])
+                self.assertEqual(report["prompt_tokens"], length)
+                bindings = report["prefill_attention"]
+                expected = [(0, length//8*8, 8, fixed)]
+                if length == 129:
+                    expected.append((128, 1, 1, 128))
+                self.assertEqual([(x["first"], x["rows"], x["queries"], x["fixed_width"])
+                                  for x in bindings], expected)
+                self.assertTrue(all(x["launches"] == 28 and x["head_width"] == 128 for x in bindings))
+                self.assertAlmostEqual(sum(x["kernel_us"] for x in bindings),
+                                       report["prefill"]["mean_kernel_us"]["causal_attention"])
+        for result in sdk["reports"].values():
+            for mode in ("baseline", "candidate"):
+                rows = [s for s in result["samples"] if s["mode"] == mode]
+                self.assertEqual([s["pair"] for s in rows], list(range(24)))
+                for k in ("first_ms", "next16_ms"):
+                    self.assertEqual(median(x[k] for x in rows), result["medians"][mode][k])
+        quality = read("qwen3-grouped-quality")
+        previous = read("qwen3-quality")
+        for key in ("answers", "panel_sha256", "tokenizer_sha256", "reference", "orders"):
+            self.assertEqual(quality[key], previous[key])
+        for mode in ("plain", "fused"):
+            self.assertEqual(quality["identities"][mode]["worker_sha256"], external["identity"]["worker_sha256"])
+            for key in ("graph_sha256", "weights_sha256", "config_sha256", "checkpoint_sha256"):
+                self.assertEqual(quality["identities"][mode][key], previous["identities"][mode][key])

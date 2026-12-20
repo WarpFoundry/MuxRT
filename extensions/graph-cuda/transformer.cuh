@@ -98,9 +98,12 @@ struct ValueStage {
 // A 16x8 MMA can consume eight adjacent queries from the same head.
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
-template<int Queries,int Stage=0>
+template<int Queries,int FixedWidth=0>
 __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
+    static_assert(FixedWidth==0 || FixedWidth==64 || FixedWidth==128);
+    constexpr bool Stage=Queries==1 && FixedWidth!=0;
+    if constexpr (Queries==8 && FixedWidth) width=FixedWidth;
     extern __shared__ __align__(16) float scores[];
     int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+(blockIdx.y+1)*Queries;
     int prefix=length-Queries;
@@ -111,8 +114,7 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
         static_assert(Queries==1);
         // Each z slice computes the entire score row but consumes only
         // its own 64 value columns. MMA accumulation order stays fixed.
-        width=Stage;
-        static_assert(Stage==64 || Stage==128);
+        width=FixedWidth;
         for (int index=threadIdx.x;index<length*8;index+=blockDim.x) {
             int row=index/8, col=index%8*8;
             auto src=v.row(row,kv)+head+blockIdx.z*ValueStage::features+col;
@@ -194,17 +196,35 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
                 dot(acc,value_tile(page,kv,pair,16),prob_tile(p+i,pair,16));
             }
             if constexpr (Queries==8) {
-                // A future value can be infinite even with a zero probability.
-                // Mask the data itself before the final MMA, one column at a time.
                 auto page=v.row(shared,kv)+head+start+group;
                 auto prob=prob_tile(p+shared,pair,prefix+row+1-shared);
+                // Probabilities already mask future tokens. For finite V the
+                // same tile can serve all eight columns in one MMA.
+                auto values=value_tile(page,kv,pair,length-shared);
+                bool finite=true;
                 #pragma unroll
-                for (int r=0;r<8;++r) {
-                    auto last=acc;
-                    dot(last,value_tile(page,kv,pair,prefix+r+1-shared),prob);
-                    if (pair==r/2) {
-                        out[base+r*n+start+group]=B(last.x[r%2]);
-                        out[base+r*n+start+group+8]=B(last.x[r%2+2]);
+                for (int j=0;j<4;++j) {
+                    unsigned exponent=values.x[j]&0x7f807f80u;
+                    finite &= (exponent&0xffffu)!=0x7f80u && (exponent>>16)!=0x7f80u;
+                }
+                if (__all_sync(0xffffffff,finite)) {
+                    dot(acc,values,prob);
+                    #pragma unroll
+                    for (int j=0;j<2;++j) {
+                        int dst=base+(2*pair+j)*n+start+group;
+                        out[dst]=B(acc.x[j]);
+                        out[dst+8]=B(acc.x[j+2]);
+                    }
+                } else {
+                    // Zero times NaN or infinity would leak a future value.
+                    #pragma unroll
+                    for (int r=0;r<8;++r) {
+                        auto last=acc;
+                        dot(last,value_tile(page,kv,pair,prefix+r+1-shared),prob);
+                        if (pair==r/2) {
+                            out[base+r*n+start+group]=B(last.x[r%2]);
+                            out[base+r*n+start+group+8]=B(last.x[r%2+2]);
+                        }
                     }
                 }
             } else {

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from builders.graph.batch import decoder_pair, sha
 from builders.graph.routes import package
+from .graph_route_trials import bind
 from .graph_layouts import matched_decoder_plans
 
 
@@ -91,6 +92,13 @@ class DecoderPlans(unittest.TestCase):
         route = target["worker_options"]["length_route"]
         self.assertEqual(route["prefix"]["prefill_rows"], 8)
         self.assertEqual(route["lengths"], [4, 8])
+
+        self.assertEqual(len(bind(*folders, dest, policy, 8)), 64)
+        with self.assertRaisesRegex(ValueError, "shared package"):
+            bind(*folders, dest, dict(policy, lengths=[4]), 8)
+        (dest/"package/worker").write_bytes(b"stale")
+        with self.assertRaisesRegex(ValueError, "shared package"):
+            bind(*folders, dest, policy, 8)
 
     def test_reject_unmatched_plans_before_running_workers(self):
         for lengths in ([4], [4, 4], [4, 17]):

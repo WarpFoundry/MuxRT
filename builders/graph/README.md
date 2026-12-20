@@ -975,6 +975,23 @@ python3 -S -m replays.benchmarks.graph_routes "$HOST" "$OUT/plain/deploy.json" \
 
 可省略 `--compare-separate` 只验证结果及每一步选图。开启对比需要 Linux 单卡和 NVML，按基础、双实例、共享及相反顺序分别启动进程，每次预热两批、测量六批。计时从写入一批请求到读完响应，计时结束后查询进程组常驻显存。双实例允许两路并发，共享实例只有一路。以实际流量回放决定是否采用。
 
+#### 混合请求下选择部署
+
+在上节打包后执行。基础图和共享图各使用一个常驻单会话工作进程。两者依次运行，先预热两对，再交替测量十对。每个请求生成 17 个词元。至少提供两组不同的长度分布，每组都覆盖所有候选长度和至少一个回退长度。以下第二组针对候选长度 5、8、16，实际使用时按本机筛选结果和业务分布调整。
+
+```bash
+python3 -S -m replays.benchmarks.graph_route_trials "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/shared" "$OUT/shared.json" --mix {1..16} \
+  --mix 5 8 16 4 5 8 16 6 5 8 16 10 5 8 16 12 > "$OUT/trials.json"
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+  "$OUT/panel0.json" "$OUT/panel257.json" --route-lengths --shared-worker \
+  --max-session-mib 4 --qualify "$OUT/trials.json" > "$OUT/decision.json"
+python3 -S -m builders.graph.batch "$OUT/decision.json" "$HOST" \
+  "$OUT/plain" "$OUT/shared" --max-session-mib 4
+```
+
+最后一条命令核对本地制品并输出选中的部署路径。每组都满足耗时中位数下降且胜场过半才选择共享图。任一组打平或退化就选基础图。选图、输出或制品不一致时终止验证。
+
 ## 动态解码临时槽
 
 在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向带有同级 examples/stream_input 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。

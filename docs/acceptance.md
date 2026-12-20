@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 共享计划的混合负载筛选
+
+[复现步骤](../builders/graph/README.md#混合请求下选择部署)、[交替测量](../replays/evidence/graph-checkpoint/shared-worker/trials.json)及[选择结果](../replays/evidence/graph-checkpoint/shared-worker/decision.json)。沿用下节 RTX 5060 Ti 的原制品和两轮阶段报告。两种部署均限单会话，每批 16 个请求，每个请求生成 17 个词元。两种部署同时常驻，交替执行。下节为分别启动的独立实验，耗时不能跨实验配对。
+
+| 长度分布 | 基础图中位耗时 ms | 共享图中位耗时 ms | 共享图胜数 |
+|---|---:|---:|---:|
+| 1 到 16 各一次 | 613.79 | 614.47 | 5/10 |
+| 5、8、16 各四次，其余四种各一次 | 599.46 | 572.35 | 9/10 |
+
+均匀分布下未观察到稳定收益。AxonMill a903fdc 重新检查阶段报告后选择基础图，MuxRT 按制品摘要和本地预算解析到 plain/deploy.json。两组输出均与跟踪回放一致。本项验证内部计划选择，未覆盖服务并发、峰值显存及外部引擎对比。
+
 ## 单进程双图共享权重
 
 [复现步骤](../builders/graph/README.md#单进程共享解码器权重)和[原始记录](../replays/evidence/graph-checkpoint/shared-worker)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16。以新 worker 重测 ONNX 基础图及 Torch 候选图，AxonMill c36d048 在两轮独立输入上选出长度 5、8、16。每批包含长度 1 至 16 各一次，每个请求生成 17 个词元。以下为 12 批中位数。

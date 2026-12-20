@@ -96,6 +96,7 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 | `graph_sha256`、`weights_sha256` | 基础包 `mapping.json` 中未加前缀计划的图及权重摘要。分别对 `json.dumps(graph, sort_keys=True).encode()` 和 `weights.bin` 原始字节求 SHA-256。摘要校验对应关系，不能验证来源可信度。 |
 | `axes` | 逐节点标注 `rows`、`keys`、`scores`、`bias` 或 `probability`，首尾均为 `rows`。 |
 | `history` | 增量模式保留转置键和参与注意力的值。返回完整前缀时还保留最终输出。重算时为空数组。 |
+| `score_windows` | 可选的分数矩阵 ID 到最大可见跨度的映射。独立于历史页回收，仅增量计划可用。 |
 | `history_windows` | 可选的状态 ID 到最大回看跨度的映射，含当前行。仅增量计划可用。共享历史取所有读者需要的最大跨度，不限长的消费者禁止缩减。 |
 | `history_pages` | 可选的物理页数映射，仅限已证明窗口的状态。检查器按最大写入块独立计算并核对。 |
 | `key_views` | 可选，仅增量计划使用。键是转置节点 ID，值必须为该节点的直接输入 ID。历史由行张量持有。引擎核对原图后跳过该转置，按原始轴语义从行页读取键。未声明时继续支持独立存储。 |
@@ -106,6 +107,14 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 [CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)独立核验轴、算子、实际权重和状态。显式 Softmax 路径要求每个未来位置为 BF16 负无穷。当前及历史位置允许有限偏置或负无穷，每行至少一个有限值。该规则覆盖静态滑动窗口和带空洞的因果掩码，假设投影、点积和可见位置的加法不会溢出。未屏蔽未来位置或仅使用有限负数时应重算。检查器与设备装载器分别读取实际权重，拒绝未经证明的复用声明。
 
 只有固定的加性掩码适用。使用同一掩码的层在一次装载中共享检查结果，重新装载仍会检查。新规则沿用 v1 计划和原有分页布局。旧 worker 会拒绝此类增量计划，部署时需更新 worker 或显式选择重算。参见[滑动窗口回放](../../docs/acceptance.md#静态滑动窗口的增量执行)。
+
+AxonMill 的 `--compact-scores` 可单独使用，也可与历史页策略组合。
+CUDA worker 逐一复核同一分数矩阵所有读者的加性掩码。若首行绝对位置为 P，跨度为 W，
+则从不大于 max(0, P + 1 − W) 的最大 32 倍数开始计算，让 Softmax 各项保持原来的线程分配。
+最大块为 B 时，分数、偏置和概率各行最多预留 min(容量, W + B − 1 + 31) 列。
+权重掩码和 K/V 页仍按绝对位置读取。诊断字段 `score_origin` 为首列的绝对位置，
+`columns` 为实际列数。需更新构建器和 worker，按新检查结果重新规划临时空间。
+参见[双分支回放](../../docs/acceptance.md#按掩码缩小注意力临时张量)。
 
 可在 AxonMill 生成计划时指定 `--window-history`。MuxRT 按整个预填充块的
 第一个查询计算最早可读页，验证跨度后才允许回收。旧构建器和 worker 必须一起

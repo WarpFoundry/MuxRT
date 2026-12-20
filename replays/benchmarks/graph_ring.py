@@ -37,7 +37,9 @@ def reference(model, prompt):
     return tokens[len(prompt):], torch.cat(rows).float()
 
 
-def measure(host, folder, jobs, expected, slots):
+def measure(host, folder, jobs, expected, plan):
+    slots = plan.get("history_pages", {}).get("n0")
+    compact = "score_windows" in plan
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin", MUXRT_MEASURE_WORKER_STEPS="1")
     env.pop("PYTHONPATH", None)
     wire = "".join(json.dumps(job)+"\n" for job in jobs)
@@ -57,7 +59,17 @@ def measure(host, folder, jobs, expected, slots):
         peak = max(peak, (actual-gold).abs().max().item())
         outputs.append((ids, scores))
         reads = [op for op in ops if op.get("rhs_pages")]
-        assert reads[-1]["rhs_first_page"] >= 29
+        bounded = "history_windows" in plan
+        assert (reads[-1]["rhs_first_page"] >= 29) == bounded
+        for step in reply["trace"]:
+            work = [op for op in step["resources"]["operators"] if "score_origin" in op]
+            assert len(work) == (3 if compact else 0)
+            for op in work:
+                assert op["columns"] <= 64 and op["score_origin"] % 32 == 0
+                assert op["storage_bytes"] == op["rows"]*64*2
+        if compact:
+            assert work[-1]["score_origin"] >= 448
+            assert work[-1]["score_origin"]+work[-1]["columns"] == len(gold)
         if slots:
             assert {op["rhs_charged_bytes"] for op in reads} == {slots*16*1024*2 + 512}
     return digest(outputs), peak, shared
@@ -89,27 +101,41 @@ def compare(host, worker, optimizer, root):
         offer = json.loads((base/"mapping.json").read_bytes())["projection_layouts"]["weights"]
         assert offer[head]["layout"] == "packed"
         assert len(graph.weights) == (513*513 + 2*64*1024)*2
-        for mode, slots in (("window", 0), ("ring", 6)):
+        for mode, flags in (("window", ["--window-history"]), ("ring", ["--ring-history"]),
+                            ("scores", ["--compact-scores"]), ("both", ["--ring-history", "--compact-scores"])):
+            slots = 6 if "--ring-history" in flags else 0
+            compact = "--compact-scores" in flags
             dest = root/f"{name}-{mode}"
             path = dest.with_suffix(".json")
             subprocess.run([sys.executable, "-I", optimizer, base, path, "--greedy",
-                            "--prefill-rows", "17", f"--{mode}-history"], check=True)
+                            "--prefill-rows", "17", *flags], check=True)
             plan = json.loads(path.read_bytes())
             assert plans.setdefault(mode, plan) == plan
-            assert plan["history_windows"] == {"n0": 17}
+            assert plan.get("history_windows", {}) == ({} if mode == "scores" else {"n0": 17})
+            assert plan.get("score_windows", {}) == ({"n2": 17} if compact else {})
             assert plan.get("history_pages", {}) == ({"n0": slots} if slots else {})
             graph.package(dest, worker, plan=plan, batch_size=4)
             target = json.loads((dest/"package/muxrt_model.json").read_bytes())["targets"]["cuda"]
             state = target["execution_plan"]["states"]["n0"]
             group = target["state_spec"]["groups"][state["group"]]
             assert group["bytes_per_seq"] == (slots or 33)*16*1024*2 + 33*8
-            budget = dict(workspace_bytes=json.loads((dest/"mapping.json").read_bytes())["workspace_bytes"],
+            mapping = json.loads((dest/"mapping.json").read_bytes())
+            sizes = {mapping["scratch_bounds"][key] for key in ("n2", "n3", "n4")}
+            assert sizes == {2304 if compact else 17664}, sizes
+            budget = dict(workspace_bytes=mapping["workspace_bytes"], score_bytes=sizes.pop(),
                           session_mib=target["session_mib"]["$device"], history_bytes=group["bytes_per_seq"])
             assert budgets.setdefault(mode, budget) == budget
-            output, errors[dest.name], shared[dest.name] = measure(host, dest, jobs, expected, slots)
+            output, errors[dest.name], shared[dest.name] = measure(host, dest, jobs, expected, plan)
             outputs.add(output)
             if slots:
                 run(host, dest, [(jobs[0]["input"]["token_ids"], 17)], expected[:1], "append", 17)
+        for windows in ({"n2": 16}, {"n3": 17}, {"n0": 17}):
+            try:
+                graph.package(root/"invalid", worker, plan=dict(plan, score_windows=windows), batch_size=4)
+            except ValueError as exc:
+                assert "score window" in str(exc) and not (root/"invalid").exists(), exc
+            else:
+                raise AssertionError("accepted an unproven score window")
         for pages in ({"n0": 5}, {"n0": 7}, {"sample": 6}):
             try:
                 graph.package(root/"invalid", worker, plan=dict(plan, history_pages=pages), batch_size=4)

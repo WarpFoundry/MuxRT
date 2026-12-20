@@ -77,6 +77,7 @@ struct Operand {
     bool packed = false;
     bool eight = false;
     bool residual = false;
+    int score_window = 0;
     const B* get(const TensorModel::Frame& frame, size_t first, bool tail=false) const {
         auto* data = weight ? weight : static_cast<const B*>(frame.input(input).data());
         if (residual) data+=frame.input(input).spec().shape()[0]*shape[1];
@@ -126,7 +127,17 @@ __device__ __forceinline__ float element(Op op,const B* a,const B* b,int i) {
     return v;
 }
 
-__global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, int m, int n, int k, int stride, int rows, int cols, bool append, int retained) {
+// Compact scores have a local stride. The immutable bias stays in
+// absolute coordinates and can appear on either side of the add.
+__global__ void add_bias(const B* scores,const B* mask,B* out,int stride,int capacity,int rows,int cols) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i>=rows*cols) return;
+    int row=i/cols,col=i%cols;
+    int j=row*stride+col;
+    out[j]=B(float(scores[j])+float(mask[row*capacity+col]));
+}
+
+__global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, int m, int n, int k, int stride, int rows, int cols, bool append, int retained, int origin) {
     const int local = blockIdx.x * blockDim.x + threadIdx.x;
     if (local >= rows*cols) return;
     const int row = local/cols;
@@ -138,11 +149,11 @@ __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, 
         // A transposed key column is one physical row for the entire dot.
         // A validated additive mask hides these scores for every query
         // in this block. Never dereference an expired directory entry.
-        if (keys && col<retained) { out[i]=B(0.f); return; }
-        const auto* key=keys ? rhs.row(col,k) : nullptr;
-        for (int j=keys ? 0 : retained; j<k; ++j) {
+        if (keys && col+origin<retained) { out[i]=B(0.f); return; }
+        const auto* key=keys ? rhs.row(col+origin,k) : nullptr;
+        for (int j=keys ? 0 : max(retained,origin); j<k; ++j) {
             B value=keys ? key[j] : rhs.row(j,n)[col];
-            v = fmaf(float(a[row*stride+j]), float(value), v);
+            v = fmaf(float(a[row*stride+j-(keys ? 0 : origin)]), float(value), v);
         }
     } else if (op == Op::transpose) {
         if (append) { out[local]=a[local]; return; }
@@ -247,6 +258,7 @@ struct Instruction {
     float eps;
     int width;
     panels::GridPolicy grid;
+    int score_window=0;
     uint32_t skip_limit=0;
     bool omitted(const TensorModel::Frame& f) const {
         return skip_limit && prompt_only(f.request,f.position+turn_rows(f.request,f.position,skip_limit));
@@ -329,8 +341,12 @@ struct Instruction {
         const int first=append ? int(frame.position) : 0;
         const int end=axis==Axis::full ? m : int(frame.position+(append ? spec.shape()[0] : 1));
         const int rows=axis==Axis::keys ? m : end-first;
+        // Preserve the absolute warp lane of each Softmax term, including
+        // on a partial prefill block. Dropped terms all have zero mass.
+        const int origin=score_window ? std::max(0,first+1-score_window)/32*32 : 0;
+        const int stride=score_window ? int(spec.shape()[1]) : n;
         const int cols=axis==Axis::full || axis==Axis::rows ? n :
-                       axis==Axis::keys ? end-first : end;
+                       axis==Axis::keys ? end-first : end-origin;
         TokenRows<B> rhs;
         unsigned pages=0, retained=0;
         const bool keys=append && op==Op::matmul && args[1].axis==Axis::keys;
@@ -344,6 +360,7 @@ struct Instruction {
         if (measure && op!=Op::linear && op!=Op::gated) {
             Json work={{"node",index},{"rows",rows},{"columns",cols},
                        {"rhs_pages",pages},{"storage_bytes",spec.bytes()}};
+            if (score_window) work["score_origin"]=origin;
             if (pages) {
                 work["rhs_first_page"]=retained/Prefix::page_rows;
                 work["rhs_charged_bytes"]=frame.input(args[1].input).charge_in(frame.arena());
@@ -416,11 +433,21 @@ struct Instruction {
             causal_attention<1><<<dim3(n/width,tail),32*warps,end*sizeof(float)>>>(
                 a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
         } else if (op == Op::softmax) {
-            normalize<<<rows,32>>>(a,out,cols,n);
+            normalize<<<rows,32>>>(a,out,cols,stride);
+        } else if (axis==Axis::bias && score_window) {
+            const auto* b=args[1].get(frame,first);
+            add_bias<<<(rows*cols+255)/256,256>>>(args[0].weight ? b : a,
+                (args[0].weight ? a : b)+origin,out,stride,n,rows,cols);
         } else {
             if (!rhs.pages && !rhs.data && args.size()==2) rhs.data=args[1].get(frame,op==Op::matmul ? 0 : first,last_only);
             int k=args[0].axis==Axis::probability ? end : int(args[0].shape[1]);
-            compute<<<(rows*cols+255)/256,256>>>(op,a,rhs,keys,out,m,n,k,args[0].shape[1],rows,cols,append,retained);
+            int input_stride=args[0].shape[1], base=origin;
+            if (args[0].score_window) {
+                input_stride=frame.input(args[0].input).spec().shape()[1];
+                base=std::max(0,first+1-args[0].score_window)/32*32;
+            }
+            compute<<<(rows*cols+255)/256,256>>>(op,a,rhs,keys,out,m,stride,k,input_stride,
+                                                 rows,cols,append,retained,base);
         }
         check(cudaGetLastError());
     }
@@ -831,6 +858,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
+        if (axis==Axis::scores && prefix.scores.count(id)) inst.score_window=prefix.scores.at(id);
+        if (axis==Axis::bias || axis==Axis::probability)
+            for (const auto& arg:inst.args) if (arg.score_window) inst.score_window=arg.score_window;
         if (skip && i+1==nodes.size()) inst.skip_limit=limit;
         if (policy->timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
@@ -846,6 +876,11 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);
         if (inst.append) storage[0]=1;
+        if (inst.score_window) {
+            // Up to 31 extra columns keep the Softmax reduction order.
+            auto bound=inst.score_window+std::max(1u,limit)-1+31;
+            storage[1]=std::min<uint64_t>(storage[1],bound);
+        }
         registry.add(key,"",[storage,block,last_only](const ShapeContext& c) {
             auto shape=storage;
             if (!last_only && shape[0]==1) shape[0]=block(c.request,c.position);
@@ -866,6 +901,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             bind(token_batch(inst,batch));
         }
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
+        values.at(id).score_window=inst.score_window;
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
             size=reserve_pages(key,capacity,size,id);
@@ -968,6 +1004,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
+        if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;
         if (graph.contains("prefix") && graph.at("prefix").contains("skip_prompt_logits"))
             (*inspected)["skip_prompt_logits"]=true;

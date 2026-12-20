@@ -21,11 +21,25 @@
   "budgets": {
     "window": {
       "workspace_bytes": 1160448,
+      "score_bytes": 17664,
       "session_mib": 2,
       "history_bytes": 1081608
     },
     "ring": {
       "workspace_bytes": 275712,
+      "score_bytes": 17664,
+      "session_mib": 1,
+      "history_bytes": 196872
+    },
+    "scores": {
+      "workspace_bytes": 1160448,
+      "score_bytes": 2304,
+      "session_mib": 2,
+      "history_bytes": 1081608
+    },
+    "both": {
+      "workspace_bytes": 275712,
+      "score_bytes": 2304,
       "session_mib": 1,
       "history_bytes": 196872
     }
@@ -33,14 +47,22 @@
   "peak_error": {
     "torch-window": 0.0,
     "torch-ring": 0.0,
+    "torch-scores": 0.0,
+    "torch-both": 0.0,
     "onnx-window": 0.0,
-    "onnx-ring": 0.0
+    "onnx-ring": 0.0,
+    "onnx-scores": 0.0,
+    "onnx-both": 0.0
   },
   "max_projection_requests": {
     "torch-window": 2,
     "torch-ring": 2,
+    "torch-scores": 2,
+    "torch-both": 2,
     "onnx-window": 2,
-    "onnx-ring": 2
+    "onnx-ring": 2,
+    "onnx-scores": 2,
+    "onnx-both": 2
   },
   "output_digest": "5c6c0fabe85b0f2d6d1bbae5aacf868fbb306a292099b67b953a9ae10e5e246b",
   "plans": {
@@ -95,6 +117,74 @@
       "fallback": null,
       "key_views": {
         "n1": "n0"
+      },
+      "history_windows": {
+        "n0": 17
+      },
+      "history_pages": {
+        "n0": 6
+      },
+      "generation": "greedy",
+      "prefill_rows": 17,
+      "last_logits": "n7",
+      "last_rows": [
+        "n6"
+      ]
+    },
+    "scores": {
+      "version": 1,
+      "graph_sha256": "e8200aae84ab1a2fdd429406575fd7baa9f1a8d77ba81f4448d1549569df9bb8",
+      "weights_sha256": "852a06e8edc5d4105815c0b5479678918cb63712f04ee91812154badd7f3a8ee",
+      "axes": [
+        "rows",
+        "keys",
+        "scores",
+        "bias",
+        "probability",
+        "rows",
+        "rows",
+        "rows"
+      ],
+      "history": [
+        "n0"
+      ],
+      "fallback": null,
+      "key_views": {
+        "n1": "n0"
+      },
+      "score_windows": {
+        "n2": 17
+      },
+      "generation": "greedy",
+      "prefill_rows": 17,
+      "last_logits": "n7",
+      "last_rows": [
+        "n6"
+      ]
+    },
+    "both": {
+      "version": 1,
+      "graph_sha256": "e8200aae84ab1a2fdd429406575fd7baa9f1a8d77ba81f4448d1549569df9bb8",
+      "weights_sha256": "852a06e8edc5d4105815c0b5479678918cb63712f04ee91812154badd7f3a8ee",
+      "axes": [
+        "rows",
+        "keys",
+        "scores",
+        "bias",
+        "probability",
+        "rows",
+        "rows",
+        "rows"
+      ],
+      "history": [
+        "n0"
+      ],
+      "fallback": null,
+      "key_views": {
+        "n1": "n0"
+      },
+      "score_windows": {
+        "n2": 17
       },
       "history_windows": {
         "n0": 17

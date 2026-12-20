@@ -14,7 +14,7 @@ struct Prefix {
     std::map<string,string> views;
     // One immutable allocation per weight and one Prefix per lowering.
     std::map<const B*,uint32_t> proven_masks;
-    std::map<string,uint32_t> windows, bias_spans, rings;
+    std::map<string,uint32_t> windows, bias_spans, rings, scores;
     Json states = Json::object(), groups = Json::array();
 
     explicit Prefix(const Json& graph) {
@@ -35,7 +35,7 @@ struct Prefix {
         require(axes.size()==nodes.size() && axes.back()=="rows","invalid sequence axes");
         if (!proof.at("fallback").is_null()) {
             require(proof.at("fallback").is_string(),"invalid fallback reason");
-            require(!proof.contains("history_windows") && !proof.contains("history_pages"),"replay cannot trim history");
+            require(!proof.contains("score_windows") && !proof.contains("history_windows") && !proof.contains("history_pages"),"replay cannot trim history");
             require(!proof.contains("key_views"),"replay cannot alias key pages");
             phase = "replay";
             return;
@@ -55,15 +55,18 @@ struct Prefix {
             }
             require(views.size()==declared.size(),"unknown key view");
         }
-        if (proof.contains("history_windows")) {
-            const auto& bounds=proof.at("history_windows");
-            require(bounds.is_object() && !bounds.empty(),"invalid history windows");
-            for (auto it=bounds.begin();it!=bounds.end();++it) {
+        auto bounds=[&](const char* field,auto& dest,const char* error) {
+            if (!proof.contains(field)) return;
+            const auto& entries=proof.at(field);
+            require(entries.is_object() && !entries.empty(),error);
+            for (auto it=entries.begin();it!=entries.end();++it) {
                 require(it.value().is_number_unsigned() && it.value()>0 &&
-                        it.value()<nodes.front().at("shape").at(0),"invalid history window");
-                windows.emplace(it.key(),it.value().get<uint32_t>());
+                        it.value()<nodes.front().at("shape").at(0),error);
+                dest.emplace(it.key(),it.value().get<uint32_t>());
             }
-        }
+        };
+        bounds("history_windows",windows,"invalid history window");
+        bounds("score_windows",scores,"invalid score window");
         if (proof.contains("history_pages")) {
             const auto& pages=proof.at("history_pages");
             require(pages.is_object() && !pages.empty(),"invalid history pages");
@@ -94,9 +97,9 @@ struct Prefix {
     // Check every history edge against the actual mask, including shared
     // keys, independent value readers and unrestricted GQA consumers.
     void verify_windows(const Json& nodes) const {
-        if (windows.empty()) return;
+        if (windows.empty() && scores.empty()) return;
         std::map<string,size_t> ids;
-        std::set<string> checked;
+        std::set<string> checked,checked_scores;
         auto check=[&](const string& state,uint32_t span) {
             auto it=windows.find(state);
             if (it==windows.end()) return;
@@ -114,6 +117,10 @@ struct Prefix {
             } else if (axes[i]=="bias") {
                 auto score=args.at(0).get<string>();
                 if (!ids.count(score)) score=args.at(1).get<string>();
+                if (auto it=scores.find(score);it!=scores.end()) {
+                    require(it->second>=bias_spans.at(id),"score window hides a visible key");
+                    checked_scores.insert(score);
+                }
                 auto key=nodes.at(ids.at(score)).at("args").at(1).get<string>();
                 check(views.count(key) ? views.at(key) : key,bias_spans.at(id));
             } else if (node.at("op")=="matmul" && axes[i]=="rows") {
@@ -123,6 +130,7 @@ struct Prefix {
                 check(value,bias_spans.at(softmax.at("args").at(0).get<string>()));
             }
         }
+        require(checked_scores.size()==scores.size(),"unknown or unused score window");
         require(checked.size()==windows.size(),"unknown or unused history window");
     }
 
@@ -198,7 +206,7 @@ struct Prefix {
             if (op==Op::add && declared=="bias" && a==Axis::scores && b==Axis::weight) {
                 if (phase=="append") {
                     auto span=verify_mask(args[0].weight ? args[0] : args[1]);
-                    if (!windows.empty()) bias_spans.emplace("n"+std::to_string(i),span);
+                    if (!windows.empty() || !scores.empty()) bias_spans.emplace("n"+std::to_string(i),span);
                 }
                 return Axis::bias;
             }

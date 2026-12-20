@@ -310,7 +310,7 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
             proof["scratch_slots"] = assignments
         if fallback is None or "generation" in plan:
             proof["page_rows"] = 16
-        for key in ("key_views", "history_windows", "history_pages", "rms_rotary", "residual_rms", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
+        for key in ("key_views", "history_windows", "history_pages", "score_windows", "rms_rotary", "residual_rms", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
             if key in plan:
                 proof[key] = plan[key]
 
@@ -348,7 +348,7 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         if plan is not None and "last_rows" in plan and (
                 "last_rows" not in info or info["last_rows"] != plan["last_rows"]):
             raise ValueError("worker did not confirm terminal suffix")
-        for field in ("history_windows", "history_pages"):
+        for field in ("history_windows", "history_pages", "score_windows"):
             if plan is not None and field in plan and (
                     not isinstance(plan[field], dict) or not plan[field]
                     or any(type(n) is not int or n <= 0 for n in plan[field].values())

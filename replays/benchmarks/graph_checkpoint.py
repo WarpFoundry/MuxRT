@@ -100,6 +100,10 @@ def main():
     parser.add_argument("--prompts", type=Path, help="UTF-8 JSON array of prompt strings")
     parser.add_argument("--include-default-prompts", action="store_true",
                         help="prepend the built-in prompts to the supplied panel")
+    parser.add_argument("--reference-accumulation", choices=("default", "fp32-serial"),
+                        default="default", help="explicit Torch diagnostic, leaves native kernels unchanged")
+    parser.add_argument("--require-exact-logits", action="store_true",
+                        help="fail on any reference logit or greedy trajectory difference")
     parser.add_argument("--require-reference-match", action="store_true",
                         help="exit with failure after writing results if any greedy ID differs")
     args = parser.parse_args()
@@ -113,6 +117,19 @@ def main():
             parser.error("--include-default-prompts requires --prompts")
         prompts = [*PROMPTS, *prompts]
     torch.set_num_threads(4)
+    matmul = torch.backends.cuda.matmul
+    if args.reference_accumulation == "fp32-serial":
+        # cuBLASLt exposes independent controls for intermediate rounding and
+        # split-K. Keep both disabled to match the native serial MMA chain.
+        torch.backends.cuda.preferred_blas_library("cublaslt")
+        matmul.allow_bf16_reduced_precision_reduction = (False, False)
+    arithmetic = dict(mode=args.reference_accumulation,
+                      preferred_blas=str(torch.backends.cuda.preferred_blas_library()),
+                      reduced_precision=matmul.allow_bf16_reduced_precision_reduction,
+                      split_k=getattr(matmul, "allow_bf16_reduced_precision_reduction_split_k", None))
+    if args.reference_accumulation == "fp32-serial" and (
+            arithmetic["reduced_precision"] or arithmetic["split_k"] is not False):
+        raise RuntimeError("Torch backend does not expose the requested FP32 accumulation controls")
     cases, full, cached = reference(args.source, 16, prompts)
     torch.cuda.empty_cache()
     native = trajectories = identity = None
@@ -160,7 +177,13 @@ onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
     mismatches = metrics.pop("top1_mismatches")
     with (args.source/"model.safetensors").open("rb") as handle:
         digest = hashlib.file_digest(handle, "sha256").hexdigest()
-    report = dict(**identity, checkpoint_sha256=digest, transformers=transformers.__version__, nodes=nodes, weights=weights, histories=states,
+    # Select the largest absolute vocabulary error per prompt even when
+    # greedy IDs agree. Keep the earliest position for tied maxima.
+    peaks = (native-expected).abs().amax(dim=-1)
+    largest = [dict(prompt_index=i, step=step, max_logit_error=float(peaks[i, step]),
+                    reference_id=int(expected[i, step].argmax()), native_id=int(native[i, step].argmax()))
+               for i, step in enumerate(peaks.argmax(dim=-1).tolist()) if peaks[i, step] > 0]
+    report = dict(largest_errors=largest, **identity, reference_arithmetic=arithmetic, checkpoint_sha256=digest, transformers=transformers.__version__, nodes=nodes, weights=weights, histories=states,
                   device=torch.cuda.get_device_name(), torch=torch.__version__,
                   worker_sha256=hashlib.sha256(args.worker.read_bytes()).hexdigest(),
                   native_replay_max_error=max_replay_error, reference_positions=expected.size(0)*expected.size(1),
@@ -173,7 +196,9 @@ onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
                   **metrics, cases=[dict(prompt=text, reference=case[1], native=ids)
                       for text, case, ids in zip(prompts, cases, trajectories, strict=True)])
     print(json.dumps(report, indent=2))
-    if args.require_reference_match and not report["exact_reference_match"]:
+    if args.require_exact_logits and report["max_logit_error"] != 0:
+        raise SystemExit("reference logit mismatch")
+    if (args.require_reference_match or args.require_exact_logits) and not report["exact_reference_match"]:
         raise SystemExit("reference token mismatch")
 
 

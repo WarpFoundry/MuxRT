@@ -238,6 +238,10 @@ struct Instruction {
     float eps;
     int width;
     panels::GridPolicy grid;
+    uint32_t skip_limit=0;
+    bool omitted(const TensorModel::Frame& f) const {
+        return skip_limit && prompt_only(f.request,f.position+turn_rows(f.request,f.position,skip_limit));
+    }
     int prompt_rows=0;
     std::shared_ptr<ProjectionChoice> one, prompt;
     const ProjectionChoice* choice(int rows) const {
@@ -299,6 +303,10 @@ struct Instruction {
         frame.record_work(std::move(work));
     }
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
+        if (omitted(frame)) {
+            if (measure) frame.record_work({{"node",index},{"rows",0},{"skipped_prompt_logits",true}});
+            return;
+        }
         auto* out = static_cast<B*>(dst);
         const int m=shape[0], n=shape[1];
         const int first=append ? int(frame.position) : 0;
@@ -437,8 +445,8 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
 // weight, layout and reduction order; history and output storage stay private.
 static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
     using Binding=panels::ScatteredRows;
-    return {limit, [](const auto&,const TensorSpec& out) -> std::optional<Shape> {
-        if (out.shape()[0]>Binding::per_request) return {};
+    return {limit, [inst](const auto& f,const TensorSpec& out) -> std::optional<Shape> {
+        if (out.shape()[0]>Binding::per_request || inst.omitted(f)) return {};
         return Shape{};
     }, [inst](const std::vector<TensorBatch::Row>& batch) {
         Binding binding{};
@@ -612,6 +620,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         // traces must preserve the production shape and scratch plan.
         narrow=!full_trace;
     }
+    bool skip=false;
+    if (graph.contains("prefix") && graph.at("prefix").contains("skip_prompt_logits")) {
+        const auto& proof=graph.at("prefix");
+        require(limit && proof.contains("last_logits") && proof.at("skip_prompt_logits")==true,
+                "invalid skip_prompt_logits");
+        skip=narrow;
+    }
     size_t tail_start=nodes.size()-1;
     if (graph.contains("prefix") && graph.at("prefix").contains("last_rows")) {
         const auto& proof=graph.at("prefix");
@@ -723,6 +738,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
+        if (skip && i+1==nodes.size()) inst.skip_limit=limit;
         if (policy.timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
             inst.one=policy.bind(1,k,n,op==Op::gated,inst.args[1].eight);
@@ -781,15 +797,20 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::I32,c.domain,{block(c.request,c.position)});
         },
             {{"cuda.argmax",[](auto&,auto&){return true;},
-              [measure,narrow,stepped_rows=prefix.phase=="append",routed=bool(layouts_in_use),reuse](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
+              [measure,narrow,skip,stepped_rows=prefix.phase=="append",routed=bool(layouts_in_use),reuse](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
                   if (measure && routed)
                       f.record_work({{"graph_profile",reuse ? "candidate" : "control"}});
-                  const auto& scores=f.input(0);
-                  auto shape=scores.spec().shape();
-                  auto* row=static_cast<const B*>(scores.data())+(stepped_rows ? 0 : f.position*shape[1]);
                   auto count=spec.elements();
                   const bool trace_logits=measure && f.request.value("trace_logits",false);
                   require(!narrow || !trace_logits,"full logits require MUXRT_MEASURE_WORKER_STEPS=1");
+                  if (skip && prompt_only(f.request,f.position+count)) {
+                      clear_feedback<<<1,32>>>(static_cast<int*>(dst),count);
+                      check(cudaGetLastError());
+                      return;
+                  }
+                  const auto& scores=f.input(0);
+                  auto shape=scores.spec().shape();
+                  auto* row=static_cast<const B*>(scores.data())+(stepped_rows ? 0 : f.position*shape[1]);
                   auto unused=narrow ? count-1 : 0;
                   if (count-unused==1 && shape[1]>=split_vocab) {
                       auto temp=f.allocate(scan_bytes);
@@ -845,6 +866,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (graph.contains("prefix") && graph.at("prefix").contains("skip_prompt_logits"))
+            (*inspected)["skip_prompt_logits"]=true;
         if (tail_start+1<nodes.size()) (*inspected)["last_rows"]=graph.at("prefix").at("last_rows");
         if (assignments) (*inspected)["scratch_assignments"]=*assignments;
         return nullptr;

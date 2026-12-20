@@ -1,5 +1,27 @@
 # 需求、实现与提交对照
 
+## 中间提示块的词表投影
+
+[外部基线](../replays/evidence/graph-checkpoint/prompt-logits/external.json)使用 MuxRT 534a0fd2 与 vLLM 0.35.0。RTX 5060 Ti，SmolLM2-135M-Instruct，单流，BF16 权重和 KV，核对 272 个参数，未剪枝、未量化、未启用推测解码。运行 `replays.benchmarks.graph_baseline` 并启用 `--capture-lengths`。按 ABBA 顺序启动，固定随机种子，每次预热后计时 24 条请求。首词包含客户端和引擎开销，解码按后续 15 个词元计。
+
+| 提示长度 | 首词 ms，MuxRT / vLLM | 解码词元每秒，MuxRT / vLLM |
+|---:|---:|---:|
+| 16 | 2.42 / 5.56 | 501 / 729 |
+| 128 | 3.32 / 5.66 | 504 / 730 |
+| 512 | 13.89 / 6.47 | 461 / 716 |
+
+两次启动的峰值采样均为 546 / 628 MiB。各引擎内部生成稳定，跨引擎有 7 条序列不同。随机提示仅检查生成差异，无法证明任务准确率。长提示首词及全部解码指标均未达标。
+
+另用同一新版执行器比较默认计划与 AxonMill 02f4a3b 的 `--skip-prompt-logits`。容量 528，块上限 128，会话预留均为 25 MiB。运行 `graph_layouts --compare-plans 16 128 512`，三轮分别指定下表的 `--token-start`。各组生成 ID 和生成位置 Top‑8 完全相同，另核对短提示 17 个位置的完整词表。下表为长度 512 的中位数。
+
+| 起始 ID | 首词 ms，默认 / 候选 | 后续 16 词元 ms，默认 / 候选 |
+|---:|---:|---:|
+| [0](../replays/evidence/graph-checkpoint/prompt-logits/sdk0.json) | 14.16 / 13.62 | 34.77 / 34.76 |
+| [1024](../replays/evidence/graph-checkpoint/prompt-logits/sdk1024.json) | 14.26 / 13.85 | 34.76 / 34.84 |
+| [2048](../replays/evidence/graph-checkpoint/prompt-logits/sdk2048.json) | 14.05 / 13.74 | 34.93 / 34.88 |
+
+用 AxonMill 的 `graph_profile --prompt-tokens 512 --decode-steps 16 --verify-projections` 单独核对 CUPTI。[默认](../replays/evidence/graph-checkpoint/prompt-logits/control-profile.json)与[候选](../replays/evidence/graph-checkpoint/prompt-logits/skip-profile.json)的词表投影在预填充时由 4 次降到 1 次，合计从 556 降至 139 微秒。解码均为 16 次。三份报告交给 `select_decoder --max-session-mib 25 --route-lengths --shared-worker`，两阶段没有持续共同改善，保留默认计划。[生成回归](../replays/evidence/graph-checkpoint/prompt-logits/generation.log)覆盖跨页续传、同批中部分请求跳过投影、诊断恢复和非法计划。
+
 ## 跨请求分页注意力
 
 以 d57959a6 为对照。CUDA 图执行器复用单请求的因果注意力计算，每个请求继续拥有自己的页表、有效长度、起点和输出地址。同一节点的八查询块与尾部按实际参与请求分别组织，最多两次启动。合批使用直接读取页表的路径，单请求仍可按上下文长度在共享内存中暂存 V。未增加会话预留。

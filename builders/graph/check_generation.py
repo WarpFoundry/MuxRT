@@ -189,10 +189,22 @@ def terminal_check(args, root):
                     "--prefill-rows", "512"], check=True)
     plan = json.loads(path.read_text())
     assert plan["last_logits"] == "n1" and plan["prefill_rows"] == 512
+    path = root/"skip.json"
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                    "--prefill-rows", "512", "--skip-prompt-logits"], check=True)
+    skip = json.loads(path.read_text())
+    assert skip == dict(plan, skip_prompt_logits=True)
+    for bad in (False, 1, "true", None):
+        try:
+            graph.package(root/"bad-skip", args.worker, plan=dict(plan, skip_prompt_logits=bad))
+        except ValueError as exc:
+            assert "invalid skip_prompt_logits" in str(exc), exc
+        else:
+            raise AssertionError("invalid skip flag accepted")
     # A non-page-aligned diagnostic limit must retain every logit position
     # and leave both ordinary generation and binding traces unchanged.
     capped = root/"diagnostic"
-    graph.package(capped, args.worker, plan=dict(plan, diagnostic_rows=17, scratch_slots=[0, 1]))
+    graph.package(capped, args.worker, plan=dict(skip, diagnostic_rows=17, scratch_slots=[0, 1]))
     inspection = json.loads((capped/"mapping.json").read_bytes())
     assert inspection["scratch_bounds"] == {"n0": 16384, "n1": 768}
     for slots, reason in (([0, 0], "overlapping scratch lifetimes"),
@@ -216,17 +228,53 @@ def terminal_check(args, root):
         env = dict(os.environ, MUXRT_MEASURE_WORKER_STEPS=flag, MUXRT_CACHE=str(capped/"cache"))
         ids = [i%16 for i in range(35)]
         request = dict(id="diag", model="graph", task="forward", trace=True,
-                       input=dict(token_ids=ids, max_new_tokens=2, prefill_rows=512, trace_logits=flag=="1"))
+                       input=dict(token_ids=ids, max_new_tokens=2, prefill_rows=512 if flag=="1" else 17,
+                                  trace_logits=flag=="1"))
         answer = json.loads(subprocess.check_output([args.host, "run", capped/"deploy.json"],
                             env=env, input=json.dumps(request)+"\n", text=True, timeout=30))
         assert answer["ok"]["token_ids"] == [2, 2], str(answer)[:300]
         operators = [op for step in answer["trace"] for op in step["resources"]["operators"]]
         rows = [op["rows"] for op in operators if "projection_kernel" in op]
+        skipped = [op["node"] for op in operators if op.get("skipped_prompt_logits")]
+        assert skipped == ([] if flag == "1" else [1, 1]), skipped
         assert rows == ([17, 15, 3, 1] if flag == "1" else [1, 1]), rows
         if flag == "1":
             scores = [op for op in operators if "logits" in op]
             assert [op["position"] for op in scores] == list(range(36))
             assert [op["logits"] for op in scores] == table[ids+[2]].float().tolist()
+    # A paused prompt has no prediction even at its current end.
+    env = dict(os.environ, MUXRT_CACHE=str(capped/"cache"), MUXRT_MEASURE_WORKER_STEPS="bindings")
+    deploy = capped/"deploy.json"
+    resolved, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
+    sdk = [args.host.parent/"examples"/"stream_input", deploy, resolved["id"], "--reuse"]
+    job = dict(id="pause", model="graph", task="forward", trace=True,
+               input=dict(token_ids=[3]*11, max_new_tokens=2, more_prompt=True))
+    chunk = dict(sequence=0, end=True, data=dict(token_ids=[5]*6))
+    wire = "".join(json.dumps(row)+"\n" for row in (job, chunk))
+    out = subprocess.check_output(sdk, input=wire, env=env, text=True, timeout=30)
+    partial, final = map(json.loads, out.splitlines())
+    assert partial["partial"] == {"accepted_tokens": 11}
+    assert final["ok"]["token_ids"] == [5, 5]
+    assert sum(op.get("skipped_prompt_logits", False) for step in final["trace"]
+               for op in step["resources"]["operators"]) == 2
+
+    # A single batch may contain final and nonfinal prompt blocks.
+    batch = root/"skip-batch"
+    graph.package(batch, args.worker, plan=skip, batch_size=4)
+    jobs = [dict(id=str(i), model="graph", task="forward", trace=True,
+                 input=dict(token_ids=[i]*n, max_new_tokens=2, prefill_rows=16))
+            for i, n in enumerate((16, 17, 32, 33), 1)]
+    wire = "".join(json.dumps(row)+"\n" for row in jobs)
+    out = subprocess.check_output([args.host, "run", batch/"deploy.json"], input=wire,
+                                  env=dict(env, MUXRT_CACHE=str(batch/"cache")), text=True, timeout=30)
+    replies = {row["id"]: row for row in map(json.loads, out.splitlines())}
+    for i, count in enumerate((0, 1, 1, 2), 1):
+        reply = replies[str(i)]
+        assert reply["ok"]["token_ids"] == [i, i]
+        ops = [op for step in reply["trace"] for op in step["resources"]["operators"]]
+        assert sum(op.get("skipped_prompt_logits", False) for op in ops) == count
+        assert sum("projection_kernel" in op for op in ops) == 2
+    print("Intermediate prompt projection omission checked across pauses, mixed blocks and full traces")
     prompt = [1]*511+[9]
     for mode in ("tail", "all"):
         dest = root/mode

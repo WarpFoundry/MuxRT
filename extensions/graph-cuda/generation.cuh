@@ -19,6 +19,16 @@ static uint64_t turn_rows(const Json& request,uint64_t pos,uint32_t limit) {
     return std::min<uint64_t>(prompt-pos,limit);
 }
 
+static bool prompt_only(const Json& request,uint64_t end) {
+    auto size=request.at("token_ids").size();
+    return end<size || (end==size && request.value("more_prompt",false));
+}
+
+// Keep the feedback page initialized even when the prompt supplies the next ID.
+__global__ void clear_feedback(int* output,unsigned count) {
+    for (unsigned i=threadIdx.x;i<count;i+=blockDim.x) output[i]=0;
+}
+
 static uint64_t token_steps(const Json& request, uint64_t capacity, bool greedy) {
     const auto& tokens=request.at("token_ids");
     require(tokens.is_array() && !tokens.empty() && tokens.size()<=capacity,"invalid token count");

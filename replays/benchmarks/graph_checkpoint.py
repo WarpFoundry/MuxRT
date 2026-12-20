@@ -21,20 +21,43 @@ PROMPTS = ("The capital of France is", "One plus one is",
 
 
 @torch.no_grad()
-def reference(source, count):
+def reference(source, count, prompts):
     tokenizer = AutoTokenizer.from_pretrained(source, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(source, local_files_only=True, dtype=torch.bfloat16,
                                                 attn_implementation="eager").eval().cuda()
-    cases = []
-    for text in PROMPTS:
+    cases, full, cached = [], [], []
+    for text in prompts:
         prompt = tokenizer.encode(text)
+        if not prompt:
+            raise ValueError("each prompt must encode at least one token")
         ids, scores = prompt.copy(), []
         for _ in range(count):
             row = model(torch.tensor([ids], device="cuda"), use_cache=False).logits[0, -1].float().cpu()
             scores.append(row)
             ids.append(int(row.argmax()))
         cases.append((prompt, ids[len(prompt):], torch.stack(scores)))
-    return cases
+        # The same causal prefix is also valid inside one longer forward.
+        # Keep both controls teacher-forced to isolate numerical shape effects.
+        tokens = torch.tensor([ids[:-1]], device="cuda")
+        full.append(model(tokens, use_cache=False).logits[0, len(prompt)-1:].float().cpu())
+        past, rows = None, []
+        for step in range(count):
+            end = len(prompt) + step
+            chunk = tokens[:, end-1:end] if step else tokens[:, :end]
+            output = model(chunk, cache=past, use_cache=True)
+            past = output.cache
+            assert past is not None and past.get_seq_length() == end
+            rows.append(output.logits[0, -1].float().cpu())
+        cached.append(torch.stack(rows))
+    return cases, torch.stack(full), torch.stack(cached)
+
+
+def compare(scores, expected):
+    assert scores.shape == expected.shape and torch.isfinite(scores).all() and torch.isfinite(expected).all()
+    kl = torch.nn.functional.kl_div(scores.log_softmax(-1), expected.softmax(-1), reduction="none").sum(-1)
+    return dict(top1_mismatches=(scores.argmax(-1) != expected.argmax(-1)).nonzero().tolist(),
+                max_logit_error=float((scores-expected).abs().max()), mean_kl=float(kl.mean()),
+                max_kl=float(kl.max()))
 
 
 def run(host, folder, cases, trace, limit=None):
@@ -74,9 +97,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("host", "worker", "optimizer", "source", "exports"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--prompts", type=Path, help="UTF-8 JSON array of prompt strings")
+    parser.add_argument("--require-reference-match", action="store_true",
+                        help="exit with failure after writing results if any greedy ID differs")
     args = parser.parse_args()
+    prompts = PROMPTS
+    if args.prompts:
+        prompts = json.loads(args.prompts.read_text(encoding="utf-8"))
+        if not isinstance(prompts, list) or not prompts or not all(isinstance(t, str) and t.strip() for t in prompts):
+            parser.error("--prompts must contain a nonempty array of nonblank strings")
     torch.set_num_threads(4)
-    cases = reference(args.source, 16)
+    cases, full, cached = reference(args.source, 16, prompts)
     torch.cuda.empty_cache()
     native = trajectories = identity = None
     max_replay_error = 0.0
@@ -119,22 +150,25 @@ onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
                 print(name, mode, "checked", file=sys.stderr, flush=True)
 
     expected = torch.stack([item[2] for item in cases])
-    kl = torch.nn.functional.kl_div(native.log_softmax(-1), expected.softmax(-1), reduction="none").sum(-1)
-    mismatches = (native.argmax(-1) != expected.argmax(-1)).nonzero().tolist()
+    metrics = compare(native, expected)
+    mismatches = metrics.pop("top1_mismatches")
     with (args.source/"model.safetensors").open("rb") as handle:
         digest = hashlib.file_digest(handle, "sha256").hexdigest()
     report = dict(**identity, checkpoint_sha256=digest, transformers=transformers.__version__, nodes=nodes, weights=weights, histories=states,
                   device=torch.cuda.get_device_name(), torch=torch.__version__,
                   worker_sha256=hashlib.sha256(args.worker.read_bytes()).hexdigest(),
-                  native_replay_max_error=max_replay_error, reference_positions=kl.numel(),
+                  native_replay_max_error=max_replay_error, reference_positions=expected.size(0)*expected.size(1),
+                  reference_controls=dict(full_sequence=compare(full, expected), cached=compare(cached, expected)),
+                  native_vs_cached=compare(native, cached),
                   exact_reference_match=not mismatches and all(c[1] == ids for c, ids in zip(cases, trajectories)),
                   top1_mismatches=[dict(prompt_index=i, step=j, reference_id=int(expected[i,j].argmax()),
                                         native_id=int(native[i,j].argmax()), reference_top2=expected[i,j].topk(2).values.tolist(),
                                         native_top2=native[i,j].topk(2).values.tolist()) for i,j in mismatches],
-                  max_logit_error=float((native-expected).abs().max()), mean_kl=float(kl.mean()),
-                  max_kl=float(kl.max()), cases=[dict(prompt=text, reference=case[1], native=ids)
-                      for text, case, ids in zip(PROMPTS, cases, trajectories, strict=True)])
+                  **metrics, cases=[dict(prompt=text, reference=case[1], native=ids)
+                      for text, case, ids in zip(prompts, cases, trajectories, strict=True)])
     print(json.dumps(report, indent=2))
+    if args.require_reference_match and not report["exact_reference_match"]:
+        raise SystemExit("reference token mismatch")
 
 
 if __name__ == "__main__":

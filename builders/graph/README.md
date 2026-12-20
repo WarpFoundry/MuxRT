@@ -140,7 +140,9 @@ python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker"
     "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports"
 ```
 
-输出的 `decoder.pt2` 和 `decoder.onnx` 可按上文分别构建基础包、生成计划和增量包。复现命令对普通文本使用检查点分词器，部署接受 token ID。检查脚本对原生路径之间的差异报错，对外部参考输出独立报告 `exact_reference_match` 和每个不符的位置。命令正常退出并不表明参考精度已通过。
+输出的 `decoder.pt2` 和 `decoder.onnx` 可按上文分别构建基础包、生成计划和增量包。复现命令对普通文本使用检查点分词器，部署接受 token ID。检查脚本对原生路径之间的差异报错，对外部参考输出独立报告 `exact_reference_match` 和每个不符的位置。默认命令正常退出并不表明参考精度已通过。追加 `--require-reference-match` 可在输出完整报告后，因任意贪心 ID 不一致返回失败。追加 `--prompts replays/benchmarks/graph_prompts.json` 可运行另一组提示，也可以提供自有的 UTF-8 JSON 字符串数组。提示编码长度加 15 个反馈 ID 须在图容量内。
+
+主参考始终逐步重算。报告的 `reference_controls` 固定相同的正确前缀，单独比较 Transformers 整段因果前向和启用 KV 缓存的逐步执行。每步检查缓存长度。对照中的位置为从零开始的提示索引和生成步索引。`native_vs_cached` 单列与缓存参考的差异。参考内部误差不扣除，不用于放宽主验收条件。
 
 | 原生算子 | Torch 图 | ONNX 图 | 语义 |
 |---|---|---|---|

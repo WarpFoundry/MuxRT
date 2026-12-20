@@ -86,7 +86,7 @@ public:
                                 auto frame = turn.frame(i,budget);
                                 const auto& spec = turn.prepared[i].output;
                                 auto& output = turn.output(i);
-                                output.emplace(spec,frame.allocate(spec.bytes()));
+                                output.emplace(turn.prepared[i].allocate(frame));
                                 args.push_back({frame,spec,output->writable()});
                                 participating.push_back(r);
                             } catch (const std::exception& e) { fail(r,e); }

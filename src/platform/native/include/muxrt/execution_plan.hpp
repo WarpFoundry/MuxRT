@@ -228,6 +228,7 @@ public:
                     if (n.write)
                         for (size_t slot : invalidate[*n.write]) cache[slot].reset();
             }
+            if constexpr (!std::is_void_v<Planner>) Planner::commit(pending);
             bank.swap(pending);
             phase.swap(d.next);
             position += d.advance;

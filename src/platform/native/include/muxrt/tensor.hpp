@@ -1,6 +1,6 @@
 // A single dense or non-overlapping strided value in a session memory domain.
 #pragma once
-#include "execution_memory.hpp"
+#include "tensor_pages.hpp"
 #include <numeric>
 
 namespace muxrt::execution {
@@ -70,17 +70,31 @@ public:
 
 class Tensor {
     TensorSpec spec_;
-    Buffer buffer_;
+    std::optional<Buffer> buffer_;
+    std::shared_ptr<PagedRow> row_;
+    friend struct TensorOp;
+    void commit() noexcept { if (row_) row_->commit(); }
 public:
     Tensor(TensorSpec spec, Buffer buffer) : spec_(std::move(spec)), buffer_(std::move(buffer)) {
-        if (buffer_.domain() != spec_.domain()) throw std::invalid_argument("tensor memory domain mismatch");
-        if (buffer_.size() < spec_.bytes()) throw std::length_error("undersized tensor storage");
+        if (buffer_->domain() != spec_.domain()) throw std::invalid_argument("tensor memory domain mismatch");
+        if (buffer_->size() < spec_.bytes()) throw std::length_error("undersized tensor storage");
+    }
+    Tensor(TensorSpec spec, std::shared_ptr<PagedRow> row)
+        : spec_(std::move(spec)), row_(std::move(row)) {
+        if (!row_ || row_->bytes()!=spec_.bytes() || row_->domain()!=spec_.domain())
+            throw std::invalid_argument("incompatible tensor history");
     }
     uint64_t charge_in(const BufferArena& arena) const {
-        return arena.owns(buffer_) ? BufferArena::charge(buffer_.size()) : 0;
+        if (row_) return row_->charge_in(arena);
+        return arena.owns(*buffer_) ? BufferArena::charge(buffer_->size()) : 0;
     }
     const TensorSpec& spec() const { return spec_; }
-    const void* data() const { return buffer_.data(); }
-    void* writable() { return buffer_.writable(); }
+    const PagedRow* history() const { return row_.get(); }
+    const void* data() const { return row_ ? row_->data() : buffer_->data(); }
+    void* writable() {
+        if (!row_) return buffer_->writable();
+        if (!row_.unique()) throw std::logic_error("shared tensor row");
+        return row_->writable();
+    }
 };
 } // namespace muxrt::execution

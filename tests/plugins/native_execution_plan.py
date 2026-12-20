@@ -129,7 +129,7 @@ def trial(cuda=False):
             test = Path(tmp) / "recovery"
             subprocess.run([*flags, SOURCE / "recovery.cpp", "-o", test], check=True)
             subprocess.run([test, SOURCE / "plan.json"], check=True)
-        for fixture in ("buffers", "tensors", "profiles"):
+        for fixture in ("buffers", "tensors", "profiles", "paged_rows"):
             test = Path(tmp) / fixture
             stream = ["--default-stream", "per-thread"] if cuda and fixture == "profiles" else []
             subprocess.run([*flags, *stream, "-I", ROOT / "src/plugins/devices/cuda/native/include",

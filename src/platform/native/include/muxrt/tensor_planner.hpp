@@ -60,6 +60,10 @@ struct TensorOp {
     std::string identity;
     std::shared_ptr<const TensorBatch> batch;
     std::shared_ptr<TensorProfiles> profiles;
+    std::shared_ptr<const RowLayout> pages;
+    template<class Bank> static void commit(Bank& bank) noexcept {
+        for (auto& value:bank) if (value) value->commit();
+    }
     explicit operator bool() const { return infer && !variants.empty(); }
 
     struct Step {
@@ -68,8 +72,17 @@ struct TensorOp {
         TensorTuning* tuning;
         std::vector<const TensorVariant*> eligible;
         std::string key;
+        std::shared_ptr<const RowLayout> pages;
+        Tensor allocate(const TensorModel::Frame& frame) const {
+            if (!pages) return Tensor(output, frame.allocate(output.bytes()));
+            const auto& prior=frame.state(0);
+            if (prior && !(prior->spec()==output)) throw std::invalid_argument("changed page format");
+            auto row=PagedRow::stage(pages,prior ? prior->history() : nullptr,frame.arena(),
+                                     frame.position,output.bytes(),[&](auto n) { return frame.allocate(n); });
+            return Tensor(output,std::move(row));
+        }
         Tensor operator()(const TensorModel::Frame& frame) const {
-            Tensor result(output, frame.allocate(output.bytes()));
+            Tensor result=allocate(frame);
             if (!tuning) variant->launch(frame, output, result.writable());
             else tuning->run(key, eligible.size(), [&](size_t i) {
                 eligible[i]->launch(frame, output, result.writable());
@@ -92,7 +105,7 @@ struct TensorOp {
     }
 
     Step select(const ShapeContext& ctx, TensorSpec spec) const {
-        Step step{std::move(spec), nullptr, nullptr, {}, {}};
+        Step step{std::move(spec), nullptr, nullptr, {}, {}, pages};
         for (const auto& v : variants) {
             if (!v.supports(ctx, step.output)) continue;
             if (!step.variant) step.variant = &v;
@@ -154,6 +167,10 @@ struct TensorOp {
             if (signature) {
                 key.first = std::move(*signature);
                 for (const auto& value : bank) append(key.second, value ? &value->spec() : nullptr);
+                // The activation shape can stay constant while a page boundary
+                // changes allocation cost. Do not reuse an interior budget there.
+                for (const auto& n:stage.nodes) if (auto* layout=n.run.pages.get())
+                    key.second.push_back(!position ? 0 : position%layout->width ? 1 : 2);
                 auto item = plans.entries.find(key);
                 if (item != plans.entries.end()) {
                     const auto& plan = *item->second.plan;
@@ -191,7 +208,11 @@ struct TensorOp {
                 throw std::invalid_argument("reusable tensor changed shape, dtype or layout");
 
             // Unrelated snapshots and fragmentation remain subject to the allocator's hard limit.
-            const auto charge = BufferArena::charge(spec.bytes());
+            const auto& pages=node.run.pages;
+            if (pages && (!node.write || node.reads.size()!=1 || node.reads.front()!=*node.write ||
+                          !spec.contiguous()))
+                throw std::invalid_argument("paged output must append to its own state");
+            const auto charge = pages ? pages->growth(position,spec.bytes()) : BufferArena::charge(spec.bytes());
             if (charge > capacity - live) throw std::length_error("phase exceeds session memory");
             live += charge;
             plan.peak = std::max(plan.peak, live - baseline);
@@ -231,8 +252,14 @@ public:
                 throw std::invalid_argument("invalid tensor implementation");
         auto identity = Json::array({op, provider}).dump();
         if (!ops.emplace(Key{std::move(op), std::move(provider)},
-                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), {}, profiles}).second)
+                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), {}, profiles, {}}).second)
             throw std::invalid_argument("duplicate tensor op and provider");
+    }
+    void append_rows(const std::string& op, const std::string& provider, RowLayout layout) {
+        auto& target=ops.at({op,provider});
+        layout.count();
+        if (target.pages) throw std::invalid_argument("duplicate page layout");
+        target.pages=std::make_shared<const RowLayout>(std::move(layout));
     }
     void add_batch(const std::string& op, const std::string& provider, TensorBatch batch) {
         auto& target = ops.at({op, provider});

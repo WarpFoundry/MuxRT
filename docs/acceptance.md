@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 隐式卷积候选筛选与复验
+
+MuxRT `2fcc8c3d`，AxonMill `a57f926`。RTX 5060 Ti，DDPM CIFAR-10 32 FP32。引擎新增可选 CUDA 3×3 隐式卷积，提供从物理节点回溯到逻辑图的观测。优化器按单次消费边与展开张量大小生成四个候选，使用冻结的二进制、权重和输入比较。默认包保留显式展开路径。
+
+[10 轮筛选与 12 轮独立复验](../replays/evidence/denoise-plan/README.md#implicit-convolution)选择 52 个卷积全部替换。20 步请求的热 SDK 中位耗时从 424.05 降至 325.18 ms，降幅 23.3%。会话预留从 31 降至 7 MiB，物理节点从 240 降至 188。服务和 SDK 的 5 个回归请求最终 RGB 与历史结果一致，23 步 FP32 潜变量逐字节相同。该结果限于 MuxRT 内部对照，尚未实测进程显存峰值或对标 SGLang Diffusion。
+
 ## 去噪图双入口导入
 
 MuxRT `1e0b2405`，AxonMill `e5527b6`。RTX 5060 Ti、CUDA 13.0.88，DDPM CIFAR-10 32 原始 FP32 权重。AxonMill 保留 Diffusers 的 UNet 前向，外置时间编码并改写空间注意力的表示。重新读取 Torch 导出文件后，三个时间步相对未修改模型的最大绝对误差为 1.91e-6。此比较只覆盖导出端。

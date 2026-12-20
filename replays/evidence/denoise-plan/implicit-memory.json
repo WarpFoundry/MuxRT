@@ -1,0 +1,22 @@
+{
+  "baseline": {
+    "session_mib": 31,
+    "descriptor_sha256": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957",
+    "worker_sha256": "737d562719b1c7b8c547acd8013fe1374558eebf9d60dc1132af19c10ad4e4eb",
+    "nodes": 240,
+    "transient_outputs": 239,
+    "peak_payload_bytes": 18364416,
+    "peak_at": "n211",
+    "cumulative_payload_bytes": 164540416
+  },
+  "selected": {
+    "session_mib": 7,
+    "descriptor_sha256": "84a4e237b559c415571f5bb19bf6435bfd15724ed2ef7a23046f78ff64f7f626",
+    "worker_sha256": "737d562719b1c7b8c547acd8013fe1374558eebf9d60dc1132af19c10ad4e4eb",
+    "nodes": 188,
+    "transient_outputs": 187,
+    "peak_payload_bytes": 4732928,
+    "peak_at": "n166",
+    "cumulative_payload_bytes": 40861696
+  }
+}

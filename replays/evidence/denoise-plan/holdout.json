@@ -1,0 +1,120 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "files": {
+    "config.json": "49579448cd5728fb83f14186de12464eee143d2f5dccb11b8e13744d712eae9d",
+    "scheduler_config.json": "da5d9d26605d2aab854e8f2f2b26d3a407618de17b948bdb7d3846fb0561c7d3",
+    "diffusion_pytorch_model.safetensors": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+  },
+  "seed": 3000,
+  "rgb_sha256": [
+    "2848b5fed79db8a7e57e98894d89f49976475ce4bdade7836e4166fec7cf99cb",
+    "50b03d12748852e96b0d1525ceeb2dcfd4c5c66f5070bc94310f4de2cbb305f9",
+    "d0d674fcaa90f4df6a0b1ef30ec5c6071042620acbce28c1d11f6f92b61844a9",
+    "ec99596c29597d44b25d8b6e090b0f99260248e852a9f3252fbbb2c517ce0d74",
+    "a49bde8cabb8d4f91ee977c9b26cbac6407339b24db69a50e9469a1be48baf0a",
+    "6a6b2d55ce976e5dca5eb2d2f25ac5f7b186b15953b7458678cdb45dddbc2ce3",
+    "f3a56996cfc2ddac41433bfde46ceabf0fed452c61e726fa3d02547c26026b21",
+    "f7be1b8209cc5e72e419b97954b245e19146fb7213fa0ab70aa74190d84db9f4",
+    "c3e48c536e85985fb8bb4a1224aeb9fdedeb4b05431a9dac704de33055e43315",
+    "8d209f6fafa47dc74be7b26f3f32d9b9f55a52bfae7d2b889d447519aefcf9fa",
+    "0cf00830b12de2d91201e2283745d898e31ed5328cfb6031db11ed11ac2f4f95",
+    "440fba20e6157ce039de16b87d7648507755f33ac25002549dd92a8628c88304"
+  ],
+  "sdk_sha256": "82b3ae0d94db9f86205893c948419d2006423017c1e83cf138299aaa6f3aabbf",
+  "worker_sha256": "737d562719b1c7b8c547acd8013fe1374558eebf9d60dc1132af19c10ad4e4eb",
+  "steps": 20,
+  "orders": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      1
+    ]
+  ],
+  "variants": [
+    {
+      "name": "ddpm",
+      "session_mib": 31,
+      "implicit": 0,
+      "descriptor_sha256": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957",
+      "request_ms": [
+        424.92838,
+        424.69947,
+        425.058949,
+        423.966315,
+        423.945394,
+        422.935365,
+        424.192221,
+        424.193934,
+        424.134676,
+        423.94537,
+        423.361977,
+        423.647406
+      ],
+      "median_ms": 424.0504955
+    },
+    {
+      "name": "m0",
+      "session_mib": 7,
+      "implicit": 52,
+      "descriptor_sha256": "84a4e237b559c415571f5bb19bf6435bfd15724ed2ef7a23046f78ff64f7f626",
+      "request_ms": [
+        325.91542,
+        324.985662,
+        324.711528,
+        325.270033,
+        325.820255,
+        325.082599,
+        325.531934,
+        325.00898,
+        325.969788,
+        325.098608,
+        324.612658,
+        326.200302
+      ],
+      "median_ms": 325.1843205
+    }
+  ]
+}

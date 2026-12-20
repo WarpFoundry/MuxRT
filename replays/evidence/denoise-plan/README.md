@@ -74,3 +74,56 @@ cmp "$work/latents.json" replays/evidence/denoise-plan/latents.json
 ```
 
 The imported graph schedules the first image projection before the time projections. Its intermediate identifiers can differ from the previous observation file. The 31 MiB session allowance, 240 physical nodes and 18,364,416 byte peak live payload remained unchanged.
+
+## Implicit convolution
+
+MuxRT 2fcc8c3d and AxonMill a57f926. One RTX 5060 Ti, CUDA 13.0.88, the same FP32 safetensors and one worker binary across all variants. The [screen](screen.json) varies the minimum unfolded tensor size. Each worker stays warm in its own SDK process. Each round sends the same seed to each process serially in shuffled order. Timings cover JSONL write through response read, including the SDK, GPU synchronization and IPC. Loading, two warmup requests and output comparison are excluded. A mismatch aborts the replay.
+
+| Minimum size | Implicit projections | Session MiB | 12-step median ms |
+|---|---:|---:|---:|
+| Baseline | 0 | 31 | 255.20 |
+| 8 MiB | 4 | 14 | 244.33 |
+| 4 MiB | 14 | 9 | 232.54 |
+| 1 MiB | 27 | 7 | 218.54 |
+| 0 | 52 | 7 | 195.91 |
+
+The [holdout](holdout.json) uses 12 new seeds and 20 steps. The 52-projection variant reduced median request time from 424.05 to 325.18 ms. [Observed tensor lifetimes](implicit-memory.json) show 123,678,720 fewer bytes of cumulative temporary outputs per step and a reduction in peak live payload from 18,364,416 to 4,732,928 bytes. These are logical tensor sizes. The session allowance includes slot sizing and state. Neither number measures actual GPU traffic or process memory. The unmodified descriptor remains the default for other machines.
+
+From MuxRT, with AXONMILL pointing to the optimizer checkout and the host and SDK built as above, use the same worker for every candidate. The commands below replay the measured winner. On a new system, check the selected digest before choosing the holdout package.
+
+```sh
+work=$(mktemp -d)
+bench=replays/benchmarks/native_stock
+evidence=replays/evidence/denoise-plan
+host=target/release/muxrt
+sh extensions/ddpm-cuda/build.sh "$work"
+base="$work/ddpm"
+python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$base" "$base" \
+  --observations "$work/base.json" > "$work/images.json"
+cmp "$work/images.json" "$evidence/images.json"
+for mb in 0 1 4 8; do
+  mkdir "$work/m$mb"
+  cp "$base/worker" "$work/m$mb/"
+  (cd "$AXONMILL" && python3 -m axonmill.compilers.implicit_conv "$base/plugin.json" \
+    "$work/base.json" "$work/m$mb/plugin.json" --minimum-bytes "$((mb*1048576))")
+done
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$base" "$work/m0" \
+  "$work/m1" "$work/m4" "$work/m8" --rounds 10 --steps 12 > "$work/screen.json"
+(cd "$AXONMILL" && python3 -m axonmill.compilers.select_variant "$work/screen.json")
+sha256sum "$work"/m*/plugin.json
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$base" "$work/m0" \
+  --rounds 12 --steps 20 --seed 3000 > "$work/holdout.json"
+(cd "$AXONMILL" && python3 -m axonmill.compilers.select_variant "$work/screen.json" \
+  --holdout "$work/holdout.json" --candidate "$work/m0/plugin.json")
+python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$base" "$work/m0" \
+  --observations "$work/selected.json" > "$work/images.json"
+cmp "$work/images.json" "$evidence/images.json"
+python3 "$bench/denoise_latents.py" "$host" "$CHECKPOINT" "$PWD" "$PWD" \
+  --candidate-descriptor "$work/m0/plugin.json" > "$work/latents.json"
+cmp "$work/latents.json" "$evidence/latents.json"
+for variant in base selected; do
+  python3 -I "$AXONMILL/axonmill/compilers/phase_memory.py" "$work/$variant.json" > "$work/$variant-memory.json"
+done
+```
+
+Deploy the selected worker with its descriptor. The optional second argument to extensions/ddpm-cuda/build.sh installs an external descriptor into a fresh build. Repeat validation for a new binary. The extra logical field on observations identifies the producing descriptor value. Zero marks operations outside the imported graph.

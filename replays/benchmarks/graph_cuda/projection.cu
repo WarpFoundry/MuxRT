@@ -45,7 +45,44 @@ void verify(int k,int n,int rows) {
     for (auto p:{x,w,y,gold}) check(cudaFree(p));
 }
 
+void verify_eight(int k,int n) {
+    constexpr int cap=512;
+    B *x=allocate(cap*k), *w=allocate(n*k), *packed=allocate(n*k);
+    B *gold=allocate(cap*n), *y=allocate(cap*n+1);
+    std::mt19937 rng(1597);
+    auto sample=[&](){return B((int(rng()%2049)-1024)/512.f);};
+    for (int i=0;i<cap*k;++i) x[i]=sample();
+    for (int i=0;i<n*k;++i) w[i]=sample();
+    auto dst=reinterpret_cast<uint4*>(packed);
+    if (k<=1536) {
+        check(cudaMemcpy(packed,w,n*k*sizeof(B),cudaMemcpyDefault));
+        pack_projection<<<n/16,256,16*k*sizeof(B)>>>(dst,k,true);
+    } else {
+        pack_projection_wide<<<dim3((2*k+255)/256,n/16),256>>>(reinterpret_cast<uint4*>(w),dst,k,true);
+    }
+    check(cudaDeviceSynchronize());
+    for (int rows:{1,2,7,8,9,15,16,17,31,32,33,64,127,128,129,224,255,256,511,512}) {
+        tiled<1,false>(ContiguousRows{x,gold},w,k,n,rows);
+        for (int index=0;index<2;++index) {
+            check(cudaMemset(y,0xff,(rows*n+1)*sizeof(B)));
+            launch_eight(ContiguousRows{x,y},packed,k,n,rows,index,GridPolicy{36});
+            check(cudaDeviceSynchronize());
+            unsigned short guard;
+            std::memcpy(&guard,y+rows*n,sizeof(guard));
+            if (guard!=0xffff || std::memcmp(y,gold,rows*n*sizeof(B)))
+                throw std::runtime_error("eight-output projection mismatch or tail overwrite");
+        }
+    }
+    for (auto p:{x,w,packed,y,gold}) check(cudaFree(p));
+}
+
 int main() {
+    if (GridPolicy{16}.eight_outputs(1024,1024) || !GridPolicy{36}.eight_outputs(1024,1024) ||
+        GridPolicy{36}.eight_outputs(1024,2048) || GridPolicy{36}.eight_outputs(1024,1008) ||
+        GridPolicy{36}.eight_outputs(768,1024) || GridPolicy{36}.eight_outputs(1088,1024))
+        throw std::runtime_error("eight-output dispatch policy");
+    for (int k:{1024,1280,1536,2048,3072}) verify_eight(k,1024);
+    std::cout<<"100 eight-output shapes matched canonical rows for both candidates\n";
     for (int k:{64,192,256,1024,2048,3072}) verify(k,1024,1);
     for (int rows:{32,63,64,65,127,128,512}) verify(256,2048,rows);
     if (GridPolicy{36}.variant(1,1024,2048,0)!=2 ||

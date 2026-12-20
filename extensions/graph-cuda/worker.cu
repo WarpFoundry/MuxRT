@@ -70,6 +70,7 @@ struct Operand {
     Axis axis = Axis::weight;
     bool compact = false;
     bool packed = false;
+    bool eight = false;
     const B* get(const TensorModel::Frame& frame, size_t first) const {
         auto* data = weight ? weight : static_cast<const B*>(frame.input(input).data());
         return compact ? data : data + first*shape[1];
@@ -196,15 +197,15 @@ struct ProjectionPolicy {
         }
         timer=muxrt::cuda::tensor_timing_cache(cudaStreamPerThread,cache,revision.dump(),128,&record_name);
     }
-    std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false) {
+    std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false,bool eight=false) {
         if ((gates_only && !gated) || (gated && rows!=1)) return {};
         if (!timer || !(rows==1 ? k%64==0 : rows>=32 && n%32==0)) return {};
-        auto key=Json::array({"packed",rows,k,n,gated}).dump();
+        auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
         auto& choice=choices[key];
         if (!choice) {
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
-            if (!gated) choice->candidates=panels::GridPolicy::candidates(rows,k,n);
+            if (!gated && !eight) choice->candidates=panels::GridPolicy::candidates(rows,k,n);
             if (calibrate) choice->calibration=timer;
             else if (auto winner=timer->cached_winner(key,choice->candidates,choice->medians)) {
                 choice->selected=*winner;
@@ -239,6 +240,9 @@ struct Instruction {
         const int k=args[0].shape[1], n=shape[1];
         const auto& w=args[1];
         auto packed=[&](int variant) {
+            if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
+                if (w.eight) return panels::launch_eight(binding,w.weight,k,n,rows,variant,grid);
+            }
             if (op==Op::gated)
                 return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows,variant==1);
             return panels::launch_projection<true>(binding,w.weight,k,n,rows,variant,grid);
@@ -495,14 +499,35 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
 
     // A projection and its embedding can share one packed allocation.
     // Any other consumer still requires canonical rows.
-    std::set<string> projections,canonical;
+    Prefix prefix(graph);
+    prefix.host_weights=inspected!=nullptr;
+    const auto rewrites=RewritePlan(graph,prefix);
+    const auto limit=prefix.prefill;
+    const auto declared_batch=plan.value("step_batch",Json::object()).value("forward",Json(1u));
+    require(declared_batch.is_number_unsigned(),"invalid graph batch width");
+    const auto batch=declared_batch.get<uint64_t>();
+    require(batch>=1 && batch<=panels::ScatteredRows::requests &&
+            (batch==1 || (prefix.greedy && limit && prefix.phase=="append" &&
+                          batch<=plan.at("max_sessions"))),"invalid graph batch width");
+    panels::GridPolicy grid;
+    if (!inspected) {
+        int device;
+        check(cudaGetDevice(&device));
+        check(cudaDeviceGetAttribute(&grid.multiprocessors,cudaDevAttrMultiProcessorCount,device));
+    }
+    std::set<string> projections,canonical,standard;
+    for (const auto& entry:rewrites.projections) {
+        standard.insert(entry.second[1]);
+        standard.insert(entry.second[2]);
+    }
     for (const auto& node:nodes) {
         const auto& args=node.at("args");
         for (size_t i=0;i<args.size();++i) {
             auto name=args.at(i).get<string>();
             if (!values.count(name)) continue;
             if (node.at("op")=="linear" && i==1) projections.insert(name);
-            else if (node.at("op")!="embedding" || i!=0) canonical.insert(name);
+            else if (node.at("op")=="embedding" && i==0) standard.insert(name);
+            else canonical.insert(name);
         }
     }
     // A 16-row panel at the largest legal matrix width occupies 8 MiB.
@@ -520,6 +545,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         else if (n%16 || k%16) reason="channel_alignment";
         else if (uintptr_t(op.weight)%16) reason="address_alignment";
         op.packed=!reason;
+        op.eight=op.packed && batch==1 && limit && !standard.count(id) && grid.eight_outputs(k,n);
         size_t panel_bytes=16*k*sizeof(B);
         if (op.packed && panel_bytes>48*1024) {
             auto stripe=std::min<size_t>(n/16,stripe_limit/panel_bytes)*panel_bytes;
@@ -537,7 +563,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         }
         if (!op.packed) continue;
         auto* panel=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
-        panels::pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k);
+        panels::pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k,op.eight);
         check(cudaGetLastError());
     }
 
@@ -550,7 +576,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                 auto* src=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
                 for (size_t left=shape[0]/16;left;) {
                     size_t count=std::min(left,staging/panel_bytes);
-                    panels::pack_projection_wide<<<dim3((2*k+255)/256,count),256>>>(src,dst,k);
+                    panels::pack_projection_wide<<<dim3((2*k+255)/256,count),256>>>(src,dst,k,values.at(id).eight);
                     check(cudaGetLastError());
                     check(cudaMemcpyAsync(src,dst,count*panel_bytes,cudaMemcpyDeviceToDevice,cudaStreamPerThread));
                     src+=count*2*k;
@@ -559,22 +585,6 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             }
         });
         require(packed,"insufficient projection packing workspace");
-    }
-    Prefix prefix(graph);
-    prefix.host_weights=inspected!=nullptr;
-    const auto rewrites=RewritePlan(graph,prefix);
-    const auto limit=prefix.prefill;
-    const auto declared_batch=plan.value("step_batch",Json::object()).value("forward",Json(1u));
-    require(declared_batch.is_number_unsigned(),"invalid graph batch width");
-    const auto batch=declared_batch.get<uint64_t>();
-    require(batch>=1 && batch<=panels::ScatteredRows::requests &&
-            (batch==1 || (prefix.greedy && limit && prefix.phase=="append" &&
-                          batch<=plan.at("max_sessions"))),"invalid graph batch width");
-    panels::GridPolicy grid;
-    if (!inspected) {
-        int device;
-        check(cudaGetDevice(&device));
-        check(cudaDeviceGetAttribute(&grid.multiprocessors,cudaDevAttrMultiProcessorCount,device));
     }
     ProjectionPolicy policy(plan,!inspected && limit && batch==1);
     bool grouped=false;
@@ -698,10 +708,10 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
         if (policy.timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
-            inst.one=policy.bind(1,k,n,op==Op::gated);
-            if (op==Op::linear && !last_only && limit>=32) {
+            inst.one=policy.bind(1,k,n,op==Op::gated,inst.args[1].eight);
+            if (op==Op::linear && !last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
                 inst.prompt_rows=limit;
-                inst.prompt=policy.bind(limit,k,n);
+                inst.prompt=policy.bind(limit,k,n,false,inst.args[1].eight);
             }
         }
         auto storage=shape;

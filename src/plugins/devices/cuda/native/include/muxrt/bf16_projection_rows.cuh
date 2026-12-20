@@ -12,27 +12,44 @@ __device__ inline uint4 pack_fragment(const unsigned* panel,int inputs,int i) {
     return make_uint4(panel[j],panel[4*inputs+j],panel[j+4],panel[4*inputs+j+4]);
 }
 
+// Two 8-output panels within the same stripe. Each lane owns four K
+// channels of one output, ordered as the B operand of m16n8k16.
+__device__ inline uint2 pack_eight(const unsigned* panel,int inputs,int i) {
+    int lane=i%32, col=(i/(2*inputs))*8+lane/4;
+    int j=col*(inputs/2)+((i%(2*inputs))/32)*8+lane%4;
+    return make_uint2(panel[j],panel[j+4]);
+}
+
 // Transform one disjoint 16-feature panel in place at load time.
 // Each lane then reads a complete MMA A fragment with one aligned load.
-__global__ void pack_projection(uint4* w,int inputs) {
+__global__ void pack_projection(uint4* w,int inputs,bool eight=false) {
     extern __shared__ uint4 packed_panel[];
     auto panel=reinterpret_cast<const unsigned*>(packed_panel);
     auto dst=w+blockIdx.x*(2*inputs);
     for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x)
         packed_panel[i]=dst[i];
     __syncthreads();
-    for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x)
-        dst[i]=pack_fragment(panel,inputs,i);
+    if (eight) {
+        for (int i=threadIdx.x;i<4*inputs;i+=blockDim.x)
+            reinterpret_cast<uint2*>(dst)[i]=pack_eight(panel,inputs,i);
+    } else {
+        for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x)
+            dst[i]=pack_fragment(panel,inputs,i);
+    }
 }
 
 // Panel reads can span many blocks. Use a disjoint temporary destination
 // until the entire stripe has been read, then copy back on the same stream.
-__global__ void pack_projection_wide(const uint4* w,uint4* dst,int inputs) {
+__global__ void pack_projection_wide(const uint4* w,uint4* dst,int inputs,bool eight=false) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i>=2*inputs) return;
     int offset=blockIdx.y*(2*inputs);
     auto panel=reinterpret_cast<const unsigned*>(w+offset);
-    dst[offset+i]=pack_fragment(panel,inputs,i);
+    if (eight) {
+        auto out=reinterpret_cast<uint2*>(dst+offset);
+        out[i]=pack_eight(panel,inputs,i);
+        out[i+2*inputs]=pack_eight(panel,inputs,i+2*inputs);
+    } else dst[offset+i]=pack_fragment(panel,inputs,i);
 }
 
 // Inverse of pack_projection for row gathers. A lane owns two adjacent
@@ -45,9 +62,13 @@ __device__ inline B lookup(const B* table,unsigned row,unsigned feature,unsigned
     return table[panel+lane*8+element];
 }
 
-template<bool Packed>
+template<bool Packed,bool Eight=false>
 __device__ inline muxrt::cuda::bf16_detail::A fragment(const B* w,int panel,int inputs,int j) {
-    if constexpr (Packed) {
+    if constexpr (Eight) {
+        auto ptr=reinterpret_cast<const uint2*>(w)+panel*(4*inputs)+(j/8)*32+threadIdx.x;
+        uint2 lo=*ptr, hi=ptr[2*inputs];
+        return {{lo.x,hi.x,lo.y,hi.y}};
+    } else if constexpr (Packed) {
         auto a=reinterpret_cast<const uint4*>(w)[panel*(2*inputs)+(j/8)*32+threadIdx.x];
         return {{a.x,a.y,a.z,a.w}};
     } else {
@@ -75,8 +96,8 @@ struct ScatteredRows {
 
 // A warp projects up to eight input rows onto sixteen output features.
 // Use the same FP32 accumulation order for prefill tails and single-row decode.
-template<int Tiles,bool Packed,class Rows>
-__global__ void tiled_projection(const __grid_constant__ Rows binding,const B* w,int inputs,int outputs,int rows) {
+template<int Tiles,bool Packed,bool Eight,class Rows>
+__device__ inline void project_tile(const Rows& binding,const B* w,int inputs,int outputs,int rows) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
     int col=blockIdx.x*16+group, row=blockIdx.y*8+group;
@@ -88,7 +109,7 @@ __global__ void tiled_projection(const __grid_constant__ Rows binding,const B* w
         #pragma unroll
         for (int tile=0;tile<Tiles;++tile) {
             int j=base+tile*8+pair;
-            A a=fragment<Packed>(w,blockIdx.x,inputs,j);
+            A a=fragment<Packed,Eight>(w,blockIdx.x,inputs,j);
             R b{{activation[j],activation[j+4]}};
             dot(sum,a,b);
         }
@@ -103,11 +124,45 @@ __global__ void tiled_projection(const __grid_constant__ Rows binding,const B* w
     }
 }
 
+template<int Tiles,bool Packed,class Rows>
+__global__ void tiled_projection(const __grid_constant__ Rows binding,const B* w,int inputs,int outputs,int rows) {
+    project_tile<Tiles,Packed,false>(binding,w,inputs,outputs,rows);
+}
+
+template<int Tiles>
+__global__ void narrow_prompt(const __grid_constant__ ContiguousRows binding,const B* w,int inputs,int outputs,int rows) {
+    project_tile<Tiles,true,true>(binding,w,inputs,outputs,rows);
+}
+
+// Decode with twice as many independent warps on small grids. Exchanging
+// MMA operands leaves K traversal and the FP32 accumulation order intact.
+template<int Tiles>
+__global__ void narrow_projection(const B* x,const uint2* w,B* y,int inputs) {
+    using namespace muxrt::cuda::bf16_detail;
+    int pair=threadIdx.x%4;
+    auto activation=reinterpret_cast<const unsigned*>(x);
+    F sum{};
+    for (int base=0;base<inputs/2;base+=Tiles*8) {
+        #pragma unroll
+        for (int t=0;t<Tiles;++t) {
+            int j=base+t*8+pair;
+            auto v=w[blockIdx.x*(2*inputs)+(j/8)*32+threadIdx.x];
+            unsigned a=activation[j], b=activation[j+4];
+            dot(sum,{{a,a,b,b}},{{v.x,v.y}});
+        }
+    }
+    if (threadIdx.x<4) {
+        int col=blockIdx.x*8+2*pair;
+        y[col]=B(sum.x[0]);
+        y[col+1]=B(sum.x[1]);
+    }
+}
+
 // Reuse each weight fragment across four or eight groups of eight prompt rows,
 // and each activation fragment across two groups of sixteen output features.
 // Each accumulator follows tiled_projection's original K order.
-template<bool Packed,int Groups>
-__global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
+template<bool Packed,int Groups,bool Eight>
+__device__ inline void project_block(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
     int col=blockIdx.x*32+group, row=blockIdx.y*(8*Groups);
@@ -126,7 +181,7 @@ __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outpu
         for (int r=0;r<Groups;++r) b[r]={{activation[r][j],activation[r][j+4]}};
         #pragma unroll
         for (int c=0;c<2;++c) {
-            A a=fragment<Packed>(w,blockIdx.x*2+c,inputs,j);
+            A a=fragment<Packed,Eight>(w,blockIdx.x*2+c,inputs,j);
             #pragma unroll
             for (int r=0;r<Groups;++r) dot(sum[c][r],a,b[r]);
         }
@@ -147,6 +202,16 @@ __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outpu
     }
 }
 
+template<bool Packed,int Groups>
+__global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
+    project_block<Packed,Groups,false>(x,w,y,inputs,outputs,rows);
+}
+
+template<int Groups>
+__global__ void narrow_block(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
+    project_block<true,Groups,true>(x,w,y,inputs,outputs,rows);
+}
+
 // Return the specialization that was actually launched. No string
 // formatting or shape selection is repeated on the observation path.
 struct Dispatch {
@@ -165,6 +230,9 @@ static Dispatch tiled(const Rows& binding,const B* w,int k,int n,int rows) {
 // across more rows only if enough blocks remain to cover the device.
 struct GridPolicy {
     int multiprocessors=0;
+    bool eight_outputs(int k,int n) const {
+        return k>=1024 && k%256==0 && n%32==0 && n/16<=2*multiprocessors;
+    }
     static int candidates(int rows,int k,int n) {
         return (rows==1 && k%256==0) || (rows>=64 && n%32==0) ? 3 : 2;
     }
@@ -175,6 +243,24 @@ struct GridPolicy {
         return prefer ? 2-index : index;
     }
 };
+
+static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int rows,int index,GridPolicy grid) {
+    if (rows==1) {
+        auto kernel=index ? narrow_projection<8> : narrow_projection<16>;
+        kernel<<<n/8,32>>>(binding.x,reinterpret_cast<const uint2*>(w),binding.y,k);
+        return {"narrow_projection",index ? 8 : 16};
+    }
+    bool small=rows<32 || ((rows+31)/32)*(n/32)<256;
+    if (small != (index!=0)) {
+        narrow_prompt<16><<<dim3(n/16,(rows+7)/8),32>>>(binding,w,k,n,rows);
+        return {"narrow_prompt",16};
+    }
+    bool large=rows>=64 && grid.variant(rows,k,n,0)==2;
+    int groups=large ? 8 : 4;
+    auto kernel=large ? narrow_block<8> : narrow_block<4>;
+    kernel<<<dim3(n/32,(rows+groups*8-1)/(groups*8)),32>>>(binding.x,w,binding.y,k,n,rows);
+    return {"narrow_block",0,groups};
+}
 
 template<bool Packed,class Rows>
 static Dispatch launch_projection(const Rows& binding,const B* w,int k,int n,int rows,

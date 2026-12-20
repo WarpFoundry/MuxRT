@@ -5050,3 +5050,36 @@ RTX 5060 Ti，Qwen3-0.6B BF16，容量 528。在相同清单、权重和宿主�
 外部比较仍有 7/24 条序列不同，三档解码未达标。128 档首 ID 领先幅度小，
 不据此判定稳定领先。[384 道题复测](../replays/evidence/graph-checkpoint/qwen3-grouped-quality.json)
 与上一轮三组答案逐题相同。MuxRT 86 题，vLLM 87 题，严格准确率检查仍失败。
+
+## 单流 BF16 投影的八输出布局
+
+[复现命令](../builders/graph/README.md#单流-bf16-投影的八输出布局)。
+RTX 5060 Ti，Qwen3-0.6B BF16，单请求，容量 528，基线 4dab2332。
+[原版 512 行](../replays/evidence/graph-checkpoint/qwen3-grouped-fixed.json)与
+[候选 512 行](../replays/evidence/graph-checkpoint/qwen3-panel8-fixed512.json)
+使用相同权重、宿主、逻辑图和生成参数。输出宽度 1024 时，输入宽度
+1024、2048、3072 的每次解码投影分别从 8.49、16.05、24.24 微秒降至
+6.92、12.64、19.11 微秒。面板在加载时重新排列，磁盘格式与会话内存不变。
+
+首版短提示直接复用长提示分块，16 行首 ID 耗时升至 8.31 毫秒，未采用。
+最终的短提示路径复用同一份权重，按 16 个输出、8 行提示执行。
+[128 行基线](../replays/evidence/graph-checkpoint/qwen3-panel8-base128.json)
+与[候选](../replays/evidence/graph-checkpoint/qwen3-panel8-fixed128.json)
+确认了实际执行的内核和生成 ID。直接 CUDA 测试覆盖两种权重打包方法，
+5 个输入宽度与 20 个行数，两个候选均与原始行主序逐字节一致，输出边界未越写。
+
+| 输入 token | 配对首 ID 毫秒，原版 / 候选 | 配对后续 16 ID 毫秒，原版 / 候选 | 外部首 ID 毫秒，候选 / vLLM | 外部解码 ID/s，候选 / vLLM |
+|---:|---:|---:|---:|---:|
+| 16 | 4.635 / 4.682 | 65.994 / 60.824 | 4.679 / 7.024 | 262.83 / 287.10 |
+| 128 | 8.116 / 8.103 | 66.677 / 61.528 | 8.085 / 7.351 | 259.16 / 286.08 |
+| 512 | 19.811 / 19.041 | 71.615 / 66.268 | 19.163 / 16.587 | 241.22 / 275.75 |
+
+[每档 24 对 SDK 测试](../replays/evidence/graph-checkpoint/qwen3-panel8-paired.json)
+中，16 行首 ID 慢约 1.02%，后续 16 个 ID 三档耗时下降 7.47% 到 7.83%。
+[跨引擎测试](../replays/evidence/graph-checkpoint/qwen3-panel8-vllm.json)
+每次生成 16 个 ID，解码速度按后 15 个计算。仍有 7/24 条序列不同，
+三档解码均低于 vLLM。[选择题](../replays/evidence/graph-checkpoint/qwen3-panel8-quality.json)
+三组答案分别与上一轮逐题一致，MuxRT 86/384，vLLM 87/384。
+[校准和重启](../replays/evidence/graph-checkpoint/qwen3-panel8-calibration.json)
+恢复 10 组记录。额外的门控切换未达到 5% 收益，未发布缓存。
+上述性能数据来自默认调度。多设备收益和其他模型的端到端收益尚未验证。

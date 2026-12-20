@@ -544,3 +544,58 @@ class BaselineTest(unittest.TestCase):
             self.assertEqual(quality["identities"][mode]["worker_sha256"], external["identity"]["worker_sha256"])
             for key in ("graph_sha256", "weights_sha256", "config_sha256", "checkpoint_sha256"):
                 self.assertEqual(quality["identities"][mode][key], previous["identities"][mode][key])
+
+    def test_eight_output_panels(self):
+        from statistics import median
+        sdk = read("qwen3-panel8-paired")
+        prior, current = read("qwen3-grouped-abba"), read("qwen3-panel8-vllm")
+        self.assertEqual(prior["prompts_sha256"], current["prompts_sha256"])
+        self.assertEqual(current["medians"], json.loads(json.dumps(summarize(current["runs"]))))
+        self.assertEqual(prior["mismatched_cases"], current["mismatched_cases"])
+        for a, b in zip(prior["runs"], current["runs"], strict=True):
+            self.assertEqual((a["engine"], a["runtime"]), (b["engine"], b["runtime"]))
+            for old, new in zip(a["samples"], b["samples"], strict=True):
+                self.assertEqual((old["case"], old["ids"]), (new["case"], new["ids"]))
+        for before, after, prompt in (("grouped-fixed", "panel8-fixed512", "narrow_block"),
+                                      ("panel8-base128", "panel8-fixed128", "narrow_prompt")):
+            base, variant = read("qwen3-"+before), read("qwen3-"+after)
+            for key in ("generated", "host_sha256", "graph_sha256", "weights_sha256", "prompt_tokens"):
+                self.assertEqual(base[key], variant[key])
+            for profile, mode in ((base, "baseline"), (variant, "candidate")):
+                self.assertEqual(profile["worker_sha256"], sdk["workers_sha256"][mode])
+            for key in ("worker_sha256", "graph_sha256", "weights_sha256"):
+                self.assertEqual(variant[key], current["identity"][key])
+            def sites(profile):
+                return {(r["phase"], r["inputs"], r["outputs"], tuple(r["nodes"])): r
+                        for r in profile["verified_projections"]}
+            old, new = sites(base), sites(variant)
+            self.assertEqual(old.keys(), new.keys())
+            for key, row in new.items():
+                self.assertEqual(row["launches_per_request"], old[key]["launches_per_request"])
+                if row["outputs"] == 1024:
+                    family = prompt if row["phase"] == "prefill" else "narrow_projection"
+                    self.assertTrue(row["kernel"].startswith(family+"<"))
+                else:
+                    self.assertEqual(row["kernel"], old[key]["kernel"])
+        for result in sdk["reports"].values():
+            for mode in ("baseline", "candidate"):
+                samples = [s for s in result["samples"] if s["mode"] == mode]
+                self.assertEqual([s["pair"] for s in samples], list(range(24)))
+                for k in ("first_ms", "next16_ms"):
+                    self.assertEqual(median(s[k] for s in samples), result["medians"][mode][k])
+        quality = read("qwen3-panel8-quality")
+        previous = read("qwen3-grouped-quality")
+        for key in ("answers", "orders", "panel_sha256", "reference", "tokenizer_sha256"):
+            self.assertEqual(quality[key], previous[key])
+        for name in ("plain", "fused"):
+            self.assertEqual(quality["identities"][name]["worker_sha256"], current["identity"]["worker_sha256"])
+            for key in ("graph_sha256", "weights_sha256", "config_sha256", "checkpoint_sha256"):
+                self.assertEqual(quality["identities"][name][key], previous["identities"][name][key])
+        calibration = read("qwen3-panel8-calibration")
+        self.assertEqual(calibration["generated"], read("qwen3-panel8-fixed512")["generated"])
+        self.assertEqual(calibration["worker_sha256"], current["identity"]["worker_sha256"])
+        self.assertFalse(calibration["qualification"]["accepted"])
+        self.assertTrue(all(row["status"] == "restored" for row in calibration["projection_choices"]))
+        narrow = [row for row in calibration["projection_choices"] if row["kernel"].startswith("narrow_")]
+        self.assertEqual(len(narrow), 6)
+        self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))

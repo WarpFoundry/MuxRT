@@ -768,3 +768,33 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 在 64 和 128 通道上，8 个查询一组的预填充路径使用固定头宽。其余宽度继续使用
 通用内核。遇到末块中含有非有限值的片段时，按每个查询可见的值逐列计算，
 避免未来位置的异常值影响较早输出。129 个输入的回放也检查额外的单行尾部。
+
+### 单流 BF16 投影的八输出布局
+
+装载时从 GPU 多处理器数量与权重形状选择布局。输入宽度至少 1024 且为 256 的倍数，
+输出宽度为 32 的倍数，原 16 输出网格的块数不超过多处理器数的两倍时才考虑。
+限于单流增量图的可打包投影。与词嵌入共享、已配对的门控权重以及合批请求
+保留原路径。模型文件仍是标准 BF16，布局转换不额外保留一份权重。
+
+解码将 MMA 的权重和激活互换位置，每个 warp 产生 8 个输出。
+短提示从两个相邻的 8 输出面板重建 16 输出片段。长提示复用原分块算法。
+布局选择与校准缓存键绑定。硬件相关的实际选择以运行时绑定和 CUPTI 记录为准。
+
+```sh
+nvcc -std=c++17 --default-stream per-thread -O3 -arch=sm_120 \
+  -Isrc/plugins/devices/cuda/native/include replays/benchmarks/graph_cuda/projection.cu \
+  -o /tmp/muxrt-projection-check
+/tmp/muxrt-projection-check
+for folder in "$BASELINE" "$CANDIDATE"; do
+  for n in 128 512; do
+    steps=3
+    if [ "$n" = 512 ]; then steps=15; fi
+    python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$folder" "$ACTIVITY" \
+      --prompt-tokens "$n" --decode-steps "$steps" --verify-projections
+  done
+done
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --panel
+```
+
+与分组预填充测试共用容量 528 的融合计划，BASELINE 为 4dab2332。
+复用有标签测试时，以候选 worker 重新打包容量 640 的两个计划。

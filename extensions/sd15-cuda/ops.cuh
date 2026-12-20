@@ -1,5 +1,6 @@
 #pragma once
 #include "clip.cuh"
+#include "../cuda-common/spatial.cuh"
 
 namespace sd15::ops {
 using muxrt_cuda::blocks;
@@ -32,11 +33,7 @@ __global__ void patches(const half* x,half* y,int c,int side,int stride,int star
 }
 
 __global__ void up(const half* x,half* y,int c,int side,int size) {
-    int i=blockIdx.x*256+threadIdx.x;
-    if(i>=size) return;
-    int p=i/c;
-    int old=(p/(side*2)/2)*side+(p%(side*2))/2;
-    y[i]=x[old*c+i%c];
+    muxrt_cuda::nearest2x(x,y,c,side,size);
 }
 
 __global__ void concat(const half* a,const half* b,half* y,int ca,int cb,int size) {
@@ -46,27 +43,9 @@ __global__ void concat(const half* a,const half* b,half* y,int ca,int cb,int siz
     y[i]=c<ca ? a[p*ca+c] : b[p*cb+c-ca];
 }
 
-using muxrt_cuda::reduce;
-
 __global__ void group(const half* x,half* y,const half* w,const half* b,
                       int pixels,int c,float eps,bool activate) {
-    int g=c/32,start=blockIdx.x/32*pixels*c+blockIdx.x%32*g;
-    float mean=0,inv=0;
-    for(int pass=0;pass<2;pass++) {
-        float sum=0;
-        for(int i=threadIdx.x;i<pixels*g;i+=256) {
-            float v=float(x[start+i/g*c+i%g])-mean;
-            sum+=pass ? v*v : v;
-        }
-        float value=reduce(sum)/(pixels*g);
-        if(pass) inv=rsqrtf(value+eps);
-        else mean=value;
-    }
-    for(int i=threadIdx.x;i<pixels*g;i+=256) {
-        int idx=start+i/g*c+i%g;
-        float v=(float(x[idx])-mean)*inv*float(w[idx%c])+float(b[idx%c]);
-        y[idx]=__float2half(activate ? v/(1.f+expf(-v)) : v);
-    }
+    muxrt_cuda::group_norm_hwc(x,y,w,b,pixels,c,32,eps,activate);
 }
 
 using muxrt_cuda::softmax;

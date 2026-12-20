@@ -25,6 +25,9 @@ HOOK = """
 def instrument(source, scratch, *, keyed=False):
     folder = scratch/"extensions/ddpm-cuda"
     shutil.copytree(source/"extensions/ddpm-cuda", folder)
+    common = source/"extensions/cuda-common"
+    if common.is_dir():
+        (folder.parent/"cuda-common").symlink_to(common.resolve(), target_is_directory=True)
     (scratch/"src").symlink_to((source/"src").resolve(), target_is_directory=True)
     worker = folder/"worker.cu"
     code = worker.read_text()

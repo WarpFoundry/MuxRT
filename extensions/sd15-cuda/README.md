@@ -94,3 +94,27 @@ least one block, always before the latent update and final image. The
 reported block count covers the work completed in that turn. Omit the
 target or use zero for one block per turn. A single block can exceed the
 target. See the four-model replay for a 50 ms example.
+
+### Exact latent regression across CUDA implementations
+
+Compile the current sd15_image.cu probe twice using the same compiler flags.
+Point the extension include directory at each source tree in turn. Use
+the current probe for both runs because older probes only emit two steps.
+
+```sh
+tests=replays/benchmarks/native_stock
+for version in baseline candidate; do
+  tree="$WORK/$version"
+  nvcc -std=c++17 -O3 -arch=compute_80 -code=compute_80 \
+    -I"$tree/extensions/sd15-cuda" -I"$tree/src/platform/native/include" \
+    -I"$tree/src/plugins/devices/cuda/native/include" \
+    "$tests/sd15_image.cu" -o "$WORK/$version-image"
+done
+python3 "$tests/sd15_latents.py" "$model" "$WORK/baseline-image" "$WORK/candidate-image"
+```
+
+The driver enables all-step output only in the child probes. It checks
+20 FP16 states per prompt followed by the complete RGB image. Run the
+same pair again with the target's native architecture flag. Compare each
+candidate with its own baseline. PTX JIT and native compilation can
+produce different FP32 contraction choices even on the same GPU.

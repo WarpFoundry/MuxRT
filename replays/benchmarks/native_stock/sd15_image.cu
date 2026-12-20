@@ -1,9 +1,11 @@
 #include "pipeline.cuh"
 #include <iostream>
+#include <cstdlib>
 using namespace sd15;
 
 int main(int argc,char** argv) try {
     require(argc>2,"expected checkpoint and prompts");
+    const bool all_steps=std::getenv("MUXRT_TEST_ALL_LATENTS")!=nullptr;
     Pipeline pipe(argv[1]);
     pipe.load([](size_t n,const char*) {void* p;check(cudaMalloc(&p,n));return p;});
     for(int j=2;j<argc;j++) {
@@ -13,7 +15,7 @@ int main(int argc,char** argv) try {
         auto ctx=pipe.condition(argv[j],"");
         for(int i=0;i<20;++i) {
             pipe.denoise(latent,ctx,i,20,7.5f);
-            if(i==0 || i==19) {
+            if(all_steps || i==0 || i==19) {
                 check(cudaMemcpy(cpu.data(),latent.ptr(),32768,cudaMemcpyDeviceToHost));
                 std::cout.write((char*)cpu.data(),32768);
             }

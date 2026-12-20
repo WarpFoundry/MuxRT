@@ -1,5 +1,6 @@
 #pragma once
 #include <cuda_runtime.h>
+#include "../cuda-common/spatial.cuh"
 #include <muxrt/fp32_conv.cuh>
 #include <muxrt/request_rows.cuh>
 #include <stdexcept>
@@ -78,19 +79,6 @@ __device__ __forceinline__ void gemm_tile(const float* w, Input x, float* y, con
     }
 }
 
-__device__ float total(float v) {
-    __shared__ float values[256];
-    values[threadIdx.x]=v;
-    __syncthreads();
-    for (int n=128; n; n/=2) {
-        if (threadIdx.x<n) values[threadIdx.x]+=values[threadIdx.x+n];
-        __syncthreads();
-    }
-    float result=values[0];
-    __syncthreads();
-    return result;
-}
-
 template<class Rows>
 __global__ void gemm(const float* w, const __grid_constant__ Rows rows, const float* bias,
                      int out, int in, int pixels, bool activate) {
@@ -102,24 +90,7 @@ template<class Rows>
 __global__ void norm(const __grid_constant__ Rows rows, const float* gamma, const float* bias,
                      int count, int pixels, bool activate) {
     auto [x,y,time]=rows.get();
-    int start=blockIdx.x*count;
-    float sum=0;
-    for (int i=start+threadIdx.x; i<start+count; i+=256) {
-        float v=x[i]+(time ? time[i/pixels] : 0);
-        y[i]=v;
-        sum+=v;
-    }
-    float mean=total(sum)/count;
-    sum=0;
-    for (int i=start+threadIdx.x; i<start+count; i+=256) {
-        float v=y[i]-mean;
-        sum+=v*v;
-    }
-    float scale=rsqrtf(total(sum)/count+1e-6f);
-    for (int i=start+threadIdx.x; i<start+count; i+=256) {
-        float v=(y[i]-mean)*scale*gamma[i/pixels]+bias[i/pixels];
-        y[i]=activate ? silu(v) : v;
-    }
+    muxrt_cuda::group_norm_chw(x,y,time,gamma,bias,count,pixels,1e-6f,activate);
 }
 
 // The checkpoint uses one full-channel attention head.
@@ -149,8 +120,7 @@ __global__ void attend(const __grid_constant__ Rows rows, int pixels) {
 template<class Rows>
 __global__ void nearest(const __grid_constant__ Rows rows, int side, int size) {
     auto [x,y,unused]=rows.get();
-    int i=blockIdx.x*256+threadIdx.x;
-    if (i<size) y[i]=x[(i/(4*side))*side+i%(2*side)/2];
+    muxrt_cuda::nearest2x(x,y,1,side,size);
 }
 
 __global__ void advance(const float* x, const float* noise, float* y, float alpha, float prev) {

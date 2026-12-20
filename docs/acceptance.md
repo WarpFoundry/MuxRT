@@ -5631,3 +5631,26 @@ Torch 图和 Qwen3 ONNX 解码未在每档双向复现收益。三组首 ID 均�
 为验证路由，测试中将 16 和 128 行分给候选，其余分给对照。共享包通过原生检查，
 16、128、144 行各生成 13 个 ID，两个独立包和共享包的输出逐项一致。
 复现测试见 `python3 -m unittest builders.graph.test_batch replays.benchmarks.test_graph_layouts`。
+
+### 扩散空间算子与归约迁移
+
+[回归摘要](../replays/evidence/denoise-plan/spatial-regression.json)以 f5eafa92 为对照。
+DDPM 和 SD1.5 删除各自的分组归一化、最近邻上采样计算循环。
+[公共空间算子](../extensions/cuda-common/spatial.cuh)保留 CHW 的跨请求输入、
+双源通道视图、时间偏置和 HWC 的多图偏移。插件提供张量和启动参数，
+临时内存仍由原执行器管理。分组归一化、LayerNorm 和 softmax 共用
+[256 线程归约](../extensions/cuda-common/reduce.cuh)。
+
+- DDPM CIFAR-10 的 Torch Export 和标准 ONNX 生成相同的 185 节点描述。
+  AxonMill ff1647b 一次遍历确认 12 个通道视图和 3 个上采样视图，
+  计划与迁移前逐字节一致。原图和视图计划通过五个请求、合计 23 步的
+  FP32 潜变量对照。服务和 SDK 逐位置输出一致，最终图像与旧版一致。
+- SD1.5 在 RTX 5060 Ti 上分别使用 sm_120 和 compute_80 PTX 两种构建。
+  每种构建的两个提示、各 20 个 FP16 状态和 512 × 512 RGB 均与同配置旧版
+  逐字节一致。拆开方差累加表达式的试验改变了舍入，已保留双遍表达式。
+  两种编译方式之间的结果不同。[复现说明](../extensions/sd15-cuda/README.md#exact-latent-regression-across-cuda-implementations)
+- Whisper-tiny 复用 LayerNorm 和 softmax。对 16 kHz 单声道录音及其前两秒，
+  通过服务分别运行新旧 worker，输出 ID 相同，均未截断。
+
+本次迁移覆盖算子复用和数值回归。SD1.5 仍使用自己的网络连线，
+跨引擎吞吐与任务质量另行验收。

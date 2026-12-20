@@ -1,28 +1,22 @@
 #pragma once
 #include <cuda_fp16.h>
 #include <mma.h>
+#include "reduce.cuh"
 
 namespace muxrt_cuda {
 __global__ void layernorm(const half* x,half* y,const half* w,const half* b,int channels,float eps) {
-    __shared__ float scratch[256];
     int i=threadIdx.x,offset=blockIdx.x*channels;
-    float mean=0;
+    float mean=0,inv=0;
     for (int pass=0;pass<2;++pass) {
         float sum=0;
         for (int c=i;c<channels;c+=256) {
             float f=float(x[offset+c])-mean;
             sum+=pass ? f*f : f;
         }
-        scratch[i]=sum;
-        __syncthreads();
-        for (int stride=128;stride;stride/=2) {
-            if (i<stride) scratch[i]+=scratch[i+stride];
-            __syncthreads();
-        }
-        if (!pass) mean=scratch[0]/channels;
-        __syncthreads();
+        float value=reduce(sum)/channels;
+        if (!pass) mean=value;
+        else inv=rsqrtf(value+eps);
     }
-    float inv=rsqrtf(scratch[0]/channels+eps);
     for (int c=i;c<channels;c+=256)
         y[offset+c]=__float2half((float(x[offset+c])-mean)*inv*float(w[c])+float(b[c]));
 }
@@ -71,20 +65,6 @@ __global__ void product(const half* a,const half* b,half* dst,const half* bias,
         }
         __syncwarp();
     }
-}
-
-__device__ float reduce(float value,bool maximum=false) {
-    __shared__ float buf[256];
-    int t=threadIdx.x;
-    buf[t]=value;
-    __syncthreads();
-    for(int k=128;k;k/=2) {
-        if(t<k) buf[t]=maximum ? fmaxf(buf[t],buf[t+k]) : buf[t]+buf[t+k];
-        __syncthreads();
-    }
-    float result=buf[0];
-    __syncthreads();
-    return result;
 }
 
 __global__ void softmax(half* x,int valid,int stride,const int* prefix=nullptr) {

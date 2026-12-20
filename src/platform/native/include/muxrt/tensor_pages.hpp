@@ -21,6 +21,21 @@ struct RowLayout {
     // Including the first query of the pending block. Zero keeps full history.
     // Readers of bounded histories must respect first_page() in the directory.
     uint32_t window=0;
+    // Nonzero only for providers that bound each turn. Logical page IDs
+    // remain absolute. Extra pinned views may prevent a wrap.
+    uint32_t ring_block=0;
+    uint32_t physical_pages() const {
+        auto total=count();
+        if (!ring_block) return total;
+        if (!window || window>capacity || ring_block>capacity)
+            throw std::invalid_argument("invalid bounded page layout");
+        // At a page boundary the preceding turn can still pin its whole
+        // block and window-1 earlier rows. A contiguous write can leave
+        // at most run-1 unused slots when wrapping.
+        uint64_t prior=(uint64_t(ring_block)+window-1+width-1)/width;
+        uint64_t run=1+(ring_block-1)/width;
+        return std::min<uint64_t>(total,prior+run+run-1);
+    }
     uint64_t rows(uint64_t pos, const std::vector<uint64_t>& shape) const {
         if (leading_rows && shape.empty()) throw std::invalid_argument("missing page row extent");
         auto n=leading_rows ? shape.front() : 1;
@@ -38,20 +53,21 @@ struct RowLayout {
             throw std::length_error("invalid tensor page extent");
         return row*width;
     }
-    // Return logical state bytes and charge the full physical reservation.
+    // Reserve the payload and the full logical directory independently.
     // The final page is allocated in full even for a partial tail.
     uint64_t reserve(uint64_t row, uint64_t& workspace) const {
-        auto charged=growth(0,row,capacity);
+        auto charged=growth(0,row,ring_block ? ring_block : capacity);
         workspace=workspace_sum(workspace,charged);
         // growth checked the larger aligned product and directory sum.
-        return count()*page_bytes(row)+directory_bytes();
+        return physical_pages()*page_bytes(row)+directory_bytes();
     }
     uint64_t growth(uint64_t pos, uint64_t row, uint64_t n) const {
         if (pos>=capacity || !width || !n || n>capacity-pos || (pos%width && n>width-pos%width))
             throw std::length_error("noncontiguous page write");
-        if (pos%width) return 0;
+        if (ring_block && n>ring_block) throw std::length_error("page block exceeds ring bound");
+        if (pos%width || (ring_block && pos)) return 0;
         auto size=BufferArena::charge(page_bytes(row));
-        auto added=1+(n-1)/width;
+        auto added=ring_block ? physical_pages() : 1+(n-1)/width;
         if (added>UINT64_MAX/size) throw std::length_error("tensor page run overflow");
         size*=added;
         if (pos) return size;
@@ -66,6 +82,7 @@ class PagedRow {
         std::optional<Buffer> buffer;
         unsigned char* base;
         uint32_t run_start, pins=0;
+        explicit Page(unsigned char* ptr):base(ptr),run_start(0) {}
         Page(const Buffer& run,unsigned char* ptr,uint32_t start):buffer(run),base(ptr),run_start(start) {}
     };
     struct Store {
@@ -73,6 +90,18 @@ class PagedRow {
         PagePool pool;
         PageTable table;
         Buffer directory;
+        std::optional<Buffer> ring;
+        unsigned char* origin=nullptr;
+        unsigned char* next_run(size_t added,uint64_t stride) const {
+            if (pages.empty()) return origin;
+            const auto slots=layout->physical_pages();
+            const auto first=(pages[oldest].base-origin)/stride;
+            auto next=(pages.back().base-origin)/stride+1;
+            if (next>first && next+added>slots) next=0;
+            if (next+added>(next<=first ? first : slots))
+                throw std::length_error("tensor page ring pinned by an older view");
+            return origin+next*stride;
+        }
         std::vector<Page> pages;
         uint64_t row_bytes;
         uint32_t direct_pages=0, oldest=0;
@@ -126,13 +155,24 @@ public:
         if (pos%layout->width==0) {
             auto stride=layout->page_bytes(bytes);
             auto added=view.count-row->checkpoint;
-            auto run=allocate(added*BufferArena::charge(stride));
-            auto* base=static_cast<unsigned char*>(run.writable());
+            std::optional<Buffer> run;
+            unsigned char* base;
+            if (layout->ring_block) {
+                if (!s->ring) {
+                    s->ring.emplace(allocate(layout->physical_pages()*BufferArena::charge(stride)));
+                    s->origin=static_cast<unsigned char*>(s->ring->writable());
+                }
+                base=s->next_run(added,stride);
+            } else {
+                run.emplace(allocate(added*BufferArena::charge(stride)));
+                base=static_cast<unsigned char*>(run->writable());
+            }
             for (size_t index=row->checkpoint;index<view.count;++index) {
                 auto id=view.ids[index];
                 if (id!=index) throw std::logic_error("unexpected page index");
                 auto* ptr=base+(index-row->checkpoint)*stride;
-                s->pages.emplace_back(run,ptr,row->checkpoint);
+                if (run) s->pages.emplace_back(*run,ptr,row->checkpoint);
+                else s->pages.emplace_back(ptr);
             }
             // Views of the original run never consult the directory, even
             // if a later turn partly filled it before a rollback.
@@ -181,6 +221,7 @@ public:
     }
     uint64_t charge_in(const BufferArena& arena) const {
         if (!arena.owns(store->directory)) return 0;
+        if (store->ring) return BufferArena::charge(store->directory.size())+store->ring->size();
         // Releasing a partial run does not return its allocation.
         const auto start=store->pages[store->oldest].run_start;
         return BufferArena::charge(store->directory.size())+

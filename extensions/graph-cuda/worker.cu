@@ -715,7 +715,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     Json lowered=Json::array();
     uint64_t workspace=0;
     std::map<string,uint64_t> scratch;
-    auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size,uint32_t window=0){
+    auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size,const string& state){
         RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t first,const void* ptr,
                                                         uint32_t count,uint64_t stride){
             map_pages<<<1,32>>>(static_cast<const void**>(dir),first,
@@ -730,7 +730,12 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             check(cudaGetLastError());
         };
         layout.leading_rows=true;
-        layout.window=window;
+        if (prefix.windows.count(state)) layout.window=prefix.windows.at(state);
+        if (prefix.rings.count(state)) {
+            layout.ring_block=limit ? limit : 1;
+            require(layout.physical_pages()<layout.count() &&
+                    layout.physical_pages()==prefix.rings.at(state),"incorrect history page reservation");
+        }
         auto bytes=layout.reserve(size,workspace);
         registry.append_rows(key,"",std::move(layout));
         return bytes;
@@ -863,7 +868,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
-            size=reserve_pages(key,capacity,size,prefix.windows.count(id) ? prefix.windows.at(id) : 0);
+            size=reserve_pages(key,capacity,size,id);
         } else {
             auto rows=limit && !last_only ? limit : 1;
             if (limit && i+1==nodes.size() && !last_only) rows=diagnostic_rows;
@@ -927,7 +932,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                           f.record_work({{"position",f.position+i},{"logits",download(row+i*shape[1],shape[1])}});
               }}});
         prefix.history.insert("sample");
-        prefix.bind(lowered.back(),"sample",reserve_pages("greedy",capacity,sizeof(int)),"i32");
+        prefix.bind(lowered.back(),"sample",reserve_pages("greedy",capacity,sizeof(int),"sample"),"i32");
     }
     const auto& entry=prefix.phase;
     const bool stepped=entry!="forward";
@@ -963,6 +968,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
+        if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;
         if (graph.contains("prefix") && graph.at("prefix").contains("skip_prompt_logits"))
             (*inspected)["skip_prompt_logits"]=true;
         if (tail_start+1<nodes.size()) (*inspected)["last_rows"]=graph.at("prefix").at("last_rows");

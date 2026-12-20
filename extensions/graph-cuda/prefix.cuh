@@ -14,7 +14,7 @@ struct Prefix {
     std::map<string,string> views;
     // One immutable allocation per weight and one Prefix per lowering.
     std::map<const B*,uint32_t> proven_masks;
-    std::map<string,uint32_t> windows, bias_spans;
+    std::map<string,uint32_t> windows, bias_spans, rings;
     Json states = Json::object(), groups = Json::array();
 
     explicit Prefix(const Json& graph) {
@@ -35,7 +35,7 @@ struct Prefix {
         require(axes.size()==nodes.size() && axes.back()=="rows","invalid sequence axes");
         if (!proof.at("fallback").is_null()) {
             require(proof.at("fallback").is_string(),"invalid fallback reason");
-            require(!proof.contains("history_windows"),"replay cannot trim history");
+            require(!proof.contains("history_windows") && !proof.contains("history_pages"),"replay cannot trim history");
             require(!proof.contains("key_views"),"replay cannot alias key pages");
             phase = "replay";
             return;
@@ -62,6 +62,15 @@ struct Prefix {
                 require(it.value().is_number_unsigned() && it.value()>0 &&
                         it.value()<nodes.front().at("shape").at(0),"invalid history window");
                 windows.emplace(it.key(),it.value().get<uint32_t>());
+            }
+        }
+        if (proof.contains("history_pages")) {
+            const auto& pages=proof.at("history_pages");
+            require(pages.is_object() && !pages.empty(),"invalid history pages");
+            for (auto it=pages.begin();it!=pages.end();++it) {
+                require(windows.count(it.key()) && it.value().is_number_unsigned() &&
+                        it.value()>0 && it.value()<=UINT32_MAX,"invalid history page claim");
+                rings.emplace(it.key(),it.value().get<uint32_t>());
             }
         }
         if (!greedy) history.insert("n"+std::to_string(nodes.size()-1));

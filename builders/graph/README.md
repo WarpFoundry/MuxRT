@@ -97,6 +97,7 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 | `axes` | 逐节点标注 `rows`、`keys`、`scores`、`bias` 或 `probability`，首尾均为 `rows`。 |
 | `history` | 增量模式保留转置键和参与注意力的值。返回完整前缀时还保留最终输出。重算时为空数组。 |
 | `history_windows` | 可选的状态 ID 到最大回看跨度的映射，含当前行。仅增量计划可用。共享历史取所有读者需要的最大跨度，不限长的消费者禁止缩减。 |
+| `history_pages` | 可选的物理页数映射，仅限已证明窗口的状态。检查器按最大写入块独立计算并核对。 |
 | `key_views` | 可选，仅增量计划使用。键是转置节点 ID，值必须为该节点的直接输入 ID。历史由行张量持有。引擎核对原图后跳过该转置，按原始轴语义从行页读取键。未声明时继续支持独立存储。 |
 | `fallback` | 空值 null 表示请求追加。非空原因字符串表示每轮重算当前前缀。 |
 
@@ -112,12 +113,19 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 采样历史仍按原方式保留。此选项只影响会话内部页的使用，不改变调度预留。
 见[历史页回收测试](../../docs/acceptance.md#按消费者回收历史页)。
 
+指定 `--ring-history` 会同时分析窗口。设页宽为 16、最大块为 B、跨度为 W，
+一次新写最多用 R = ceil(B / 16) 页。为上轮仍持有的历史预留
+ceil((B + W − 1) / 16) 页，另留 R 页写入和最多 R − 1 页尾部空隙。
+仅在总数小于完整容量时声明 `history_pages`。目录仍使用绝对页号。
+原生提供方通过 `RowLayout.ring_block` 声明最大块，持有旧视图时可能无法
+环绕写入，需释放旧视图后重试。见[环形历史预留](../../docs/acceptance.md#环形历史预留)。
+
 原生提供方使用 `RowLayout.window` 时必须按绝对页号访问
 `[first_page(), count())`。页表前部的地址可能已失效，不允许直接遍历整张表。
 多页连续写入共用一次分配，最后一个引用释放时整块归还。原生头文件已变化，
 使用它的插件需要重新编译。
 
-[原生执行器](../../src/platform/native/include/muxrt/tensor_pages.hpp)按会话额度管理每页 16 行的历史。转置键按连续向量存储，每步只写新行，整轮成功才提交。恢复策略为重放。会话仍按容量预留空间。开启 `MUXRT_MEASURE_WORKER_STEPS=1` 并请求 `trace` 后，`resources.operators` 记录计算范围、当前输出逻辑字节数和右操作数访问的页数 `rhs_pages`。这些数值不代表实际显存峰值。
+[原生执行器](../../src/platform/native/include/muxrt/tensor_pages.hpp)按会话额度管理每页 16 行的历史。转置键按连续向量存储，每步只写新行，整轮成功才提交。恢复策略为重放。未启用环形区的状态仍按容量预留空间。开启 `MUXRT_MEASURE_WORKER_STEPS=1` 并请求 `trace` 后，`resources.operators` 记录计算范围、当前输出逻辑字节数和右操作数访问的页数 `rhs_pages`。这些数值不代表实际显存峰值。
 
 ## 从整数输入生成 token
 

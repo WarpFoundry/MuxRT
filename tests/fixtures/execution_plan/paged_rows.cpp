@@ -149,6 +149,61 @@ int main() {
         current.reset();
         assert(arena.stats().live==0);
     }
+    // The ring has exactly the inspected budget. Exercise non-page-sized
+    // chunks, tail completion, wrap padding and discarded writes.
+    for (unsigned block : {1u,4u,5u,8u,11u,16u}) for (unsigned window : {1u,3u,5u,12u,19u}) {
+        auto pages=std::make_shared<RowLayout>();
+        pages->capacity=513;
+        pages->width=4;
+        pages->window=window;
+        pages->ring_block=block;
+        pages->map=[](void* dir,unsigned first,const void* data,unsigned count,uint64_t stride) {
+            for (unsigned i=0;i<count;++i)
+                static_cast<const void**>(dir)[first+i]=static_cast<const unsigned char*>(data)+i*stride;
+        };
+        uint64_t bytes=0;
+        pages->reserve(4,bytes);
+        assert(bytes==BufferArena::charge(pages->directory_bytes())+256*pages->physical_pages());
+        BufferArena arena(SessionMemory(plan,"cpu:0",pool,bytes));
+        auto allocate=[&](uint64_t n){return arena.allocate(n,[]{});};
+        std::shared_ptr<PagedRow> current, pin;
+        bool blocked=false;
+        for (unsigned pos=0;pos<pages->capacity;) {
+            auto n=std::min(block,pages->capacity-pos);
+            if (pos%4) n=std::min(n,4-pos%4);
+            else if (pos%12==4) n=std::min(n,3u);
+            auto stage=[&] {return PagedRow::stage(pages,current.get(),arena,pos,4,n,allocate);};
+            auto verify=[](const PagedRow& view) {
+                auto dir=static_cast<const unsigned* const*>(view.directory());
+                for (unsigned i=view.first_page()*4;i<view.size();++i) {
+                    assert(view.page(i/4)==dir[i/4]);
+                    assert(dir[i/4][i%4]==i+1);
+                }
+            };
+            try {
+                auto failed=stage();
+                std::fill_n(static_cast<unsigned*>(failed->writable()),n,0u);
+            } catch (const std::length_error&) {
+                assert(pin && !blocked);
+                verify(*pin);
+                pin.reset();
+                blocked=true;
+            }
+            if (current) verify(*current);
+            auto next=stage();
+            for (unsigned i=0;i<n;++i) static_cast<unsigned*>(next->writable())[i]=pos+i+1;
+            next->commit();
+            current=std::move(next);
+            verify(*current);
+            if (!pos) pin=current;
+            pos+=n;
+            assert(arena.stats().live==bytes && current->charge_in(arena)==bytes);
+        }
+        // One directory and ring each for the abandoned first turn and its retry.
+        assert(blocked && arena.stats().allocations==4);
+        current.reset();
+        assert(!arena.stats().live);
+    }
     // Widths 2, 3, 2 give five profiles at positions 0..6. Positions
     // 4 and 5 reuse the boundary and interior profiles from 2 and 1.
     {

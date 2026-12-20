@@ -297,7 +297,7 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
             proof["scratch_slots"] = assignments
         if fallback is None or "generation" in plan:
             proof["page_rows"] = 16
-        for key in ("key_views", "history_windows", "rms_rotary", "residual_rms", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
+        for key in ("key_views", "history_windows", "history_pages", "rms_rotary", "residual_rms", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
             if key in plan:
                 proof[key] = plan[key]
 
@@ -335,10 +335,12 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         if plan is not None and "last_rows" in plan and (
                 "last_rows" not in info or info["last_rows"] != plan["last_rows"]):
             raise ValueError("worker did not confirm terminal suffix")
-        if plan is not None and "history_windows" in plan and (
-                not isinstance(plan["history_windows"], dict) or not plan["history_windows"]
-                or info.get("history_windows") != plan["history_windows"]):
-            raise ValueError("worker did not confirm history windows")
+        for field in ("history_windows", "history_pages"):
+            if plan is not None and field in plan and (
+                    not isinstance(plan[field], dict) or not plan[field]
+                    or any(type(n) is not int or n <= 0 for n in plan[field].values())
+                    or info.get(field) != plan[field]):
+                raise ValueError("worker did not confirm "+field.replace("_", " "))
         if plan is not None and "scratch_slots" in plan and info.get("scratch_assignments") != plan["scratch_slots"]:
             raise ValueError("worker did not bind requested scratch slots")
         for kind, label in (("rms_rotary", "RMS rotary"), ("residual_rms", "residual RMS")):

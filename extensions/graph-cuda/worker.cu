@@ -4,6 +4,7 @@
 #include <muxrt/tensor_planner.hpp>
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
+#include <muxrt/bf16_rms.cuh>
 #include <fstream>
 #include <cmath>
 #include <cstdlib>
@@ -180,9 +181,7 @@ struct Instruction {
                 else launch_projection<false>(a,args[1].weight,out,k,n,rows);
             } else projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(a,args[1].weight,out,k,n);
         } else if (op==Op::norm) {
-            bool packed=n%4==0 && ((uintptr_t(a)|uintptr_t(args[1].weight)|uintptr_t(out))&7)==0;
-            if (packed && n<=1024) short_rms<4><<<rows,32>>>(a,args[1].weight,out,n,eps);
-            else rms<<<rows,32>>>(a,args[1].weight,out,n,eps);
+            muxrt::cuda::bf16_rms(a,args[1].weight,out,rows,n,eps,cudaStreamPerThread);
         } else if (op==Op::rotary) {
             auto d=args[1].shape[1];
             rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,n,rows*n);

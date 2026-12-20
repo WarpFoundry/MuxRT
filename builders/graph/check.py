@@ -211,6 +211,31 @@ def rms_boundaries(root, host, worker):
     print("RMS vector and warp boundaries passed")
 
 
+def rms_row_stability(root, host, worker):
+    # A synthetic row with three BF16 values straddling rounding boundaries
+    # when the sum-of-squares tree switches between 32 and 64 lanes.
+    i = torch.arange(576)
+    row = (((245*i+31) % 997-499)*torch.exp2(((i+245) % 19-10).float())).bfloat16()
+    scale = torch.ones_like(row)
+    expected = (row.float()*torch.rsqrt(row.float().square().mean()+1e-5)).bfloat16().float()
+    baseline = None
+    for rows in (1, 8, 15, 16, 32):
+        graph = Graph()
+        data = graph.input("x", [rows, row.numel()])
+        weight = graph.weight("scale", [row.numel()], scale.view(torch.uint16).numpy().tobytes())
+        graph.emit("norm", "rms", [data, weight], eps=1e-5)
+        folder = root/f"rms-rows-{rows}"
+        graph.package(folder, worker)
+        results, _ = replay(host, folder, [row.repeat(rows, 1)], [expected.repeat(rows, 1)], True)
+        y = torch.tensor(results[0]["values"]).view(rows, -1)
+        if baseline is None:
+            baseline = y[0]
+            bits = baseline[[11, 62, 484]].bfloat16().view(torch.int16)
+            assert bits.tolist() == [15289, -18247, 15161], bits
+        assert torch.equal(y, baseline.expand_as(y)), rows
+    print("RMS rounding is independent of prompt rows")
+
+
 def aligned_kernels(root, host, worker):
     cases = [(3, w) for w in (48, 64, 128, 192, 256)]
     cases.extend([(19, 48), (24, 256), (1024, 16), (1032, 16)])
@@ -394,6 +419,7 @@ def main():
         standalone(root, args.host, args.worker)
         grouped_attention(root, args.host, args.worker)
         rms_boundaries(root, args.host, args.worker)
+        rms_row_stability(root, args.host, args.worker)
         gate_check(root, args.host, args.worker)
         aligned_kernels(root, args.host, args.worker)
         projection_tails(root, args.host, args.worker)

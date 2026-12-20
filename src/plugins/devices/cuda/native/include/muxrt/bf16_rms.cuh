@@ -1,0 +1,87 @@
+#pragma once
+#include <cuda_bf16.h>
+#include <cuda_runtime.h>
+#include <cstdint>
+
+namespace muxrt::cuda {
+namespace bf16_detail {
+
+using RmsValue = __nv_bfloat16;
+
+// Only the load and store paths depend on alignment. A fixed reduction
+// tree makes cached rows invariant to the size of the surrounding chunk.
+template<bool Packed>
+__global__ void rms_rows(const RmsValue* x, const RmsValue* scale, RmsValue* y,
+                         int n, float eps) {
+    constexpr int tiles=8;
+    x+=blockIdx.x*n;
+    y+=blockIdx.x*n;
+    ushort4 data[tiles]{}, weights[tiles]{};
+    if constexpr (Packed) {
+        #pragma unroll
+        for (int t=0;t<tiles;++t) {
+            int i=t*32+threadIdx.x;
+            if (i<n/4) {
+                data[t]=reinterpret_cast<const ushort4*>(x)[i];
+                weights[t]=reinterpret_cast<const ushort4*>(scale)[i];
+            }
+        }
+    }
+
+    float sum=0;
+    #pragma unroll
+    for (int group=0;group<2;++group) {
+        float partial[4]{};
+        const int blocks=Packed ? tiles : (n+127)/128;
+        #pragma unroll
+        for (int t=group;t<blocks;t+=2) {
+            int i=4*(t*32+threadIdx.x);
+            ushort4 v;
+            if constexpr (Packed) v=data[t];
+            else {
+                auto load=[&](int j) {return i+j<n ? __bfloat16_as_ushort(x[i+j]) : 0;};
+                v=make_ushort4(load(0),load(1),load(2),load(3));
+            }
+            unsigned short bits[]={v.x,v.y,v.z,v.w};
+            #pragma unroll
+            for (int j=0;j<4;++j) {
+                float f=float(__ushort_as_bfloat16(bits[j]));
+                partial[j]=fmaf(f,f,partial[j]);
+            }
+        }
+        sum+=partial[0]+partial[1]+partial[2]+partial[3];
+    }
+    for (int d=16;d;d/=2) sum+=__shfl_xor_sync(0xffffffff,sum,d);
+    float inv=rsqrtf(__fmul_rn(sum,1.f/n)+eps);
+    auto apply=[inv](RmsValue a,RmsValue b) {
+        // BF16 rounding before applying the learned scale is observable.
+        return RmsValue(float(RmsValue(float(a)*inv))*float(b));
+    };
+    if constexpr (Packed) {
+        auto pack=[&](unsigned short a,unsigned short b) {
+            return __bfloat16_as_ushort(apply(__ushort_as_bfloat16(a),__ushort_as_bfloat16(b)));
+        };
+        #pragma unroll
+        for (int t=0;t<tiles;++t) {
+            int i=t*32+threadIdx.x;
+            if (i<n/4) {
+                auto v=data[t],w=weights[t];
+                reinterpret_cast<ushort4*>(y)[i]=make_ushort4(
+                    pack(v.x,w.x),pack(v.y,w.y),pack(v.z,w.z),pack(v.w,w.w));
+            }
+        }
+    } else {
+        for (int i=threadIdx.x;i<n;i+=32) y[i]=apply(x[i],scale[i]);
+    }
+}
+} // namespace bf16_detail
+
+inline void bf16_rms(const __nv_bfloat16* x,const __nv_bfloat16* scale,__nv_bfloat16* y,
+                     int rows,int n,float eps,cudaStream_t stream=nullptr) {
+    bool aligned=((uintptr_t(x)|uintptr_t(scale)|uintptr_t(y))&7)==0;
+    if (aligned && n%4==0 && n<=1024)
+        bf16_detail::rms_rows<true><<<rows,32,0,stream>>>(x,scale,y,n,eps);
+    else
+        bf16_detail::rms_rows<false><<<rows,32,0,stream>>>(x,scale,y,n,eps);
+}
+} // namespace muxrt::cuda

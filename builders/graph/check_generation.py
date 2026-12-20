@@ -107,23 +107,41 @@ def run(host, folder, cases, expected, phase, limit=None):
     return gold, peak, turns
 
 
-def terminal_suffix_check(args, root):
+def terminal_suffix_check(args, root, mode="chain"):
+    root = root/mode
+    root.mkdir()
     from .ir import Graph
     graph = Graph()
     table = torch.eye(16, dtype=torch.bfloat16)
     weight = graph.weight("tied", [16, 16], table.view(torch.uint16).numpy().tobytes())
     scale = graph.weight("scale", [16], torch.ones(16, dtype=torch.bfloat16).view(torch.uint16).numpy().tobytes())
     x = graph.embedding("ids", weight, 64)
-    y = graph.emit("residual", "add", [x, x])
+    if mode == "chain":
+        y = graph.emit("residual", "add", [x, x])
+    else:
+        # The two projections share an input but neither consumes the other.
+        left = graph.weight("gate", [16, 16], table.view(torch.uint16).numpy().tobytes())
+        right = graph.weight("up", [16, 16], table.view(torch.uint16).numpy().tobytes())
+        a = graph.emit("gate_projection", "linear", [x, left])
+        b = graph.emit("up_projection", "linear", [x, right])
+        gate = graph.emit("activation", "silu", [a])
+        y = graph.emit("product", "mul", [b, gate])
     y = graph.emit("skip", "add", [y, x])
     y = graph.emit("norm", "rms", [y, scale], eps=1e-5)
     graph.emit("scores", "linear", [y, weight])
     base, path = root/"suffix-base", root/"suffix.json"
     graph.package(base, args.worker)
-    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy"], check=True)
+    options = [] if mode=="chain" else ["--terminal-projections", mode]
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy", *options], check=True)
     plan = json.loads(path.read_bytes())
-    assert plan["last_rows"] == ["n1", "n2", "n3"]
-    for bad in ([], ["n2"], ["n0", "n1", "n2", "n3"], ["n3", "n2"]):
+    terminal = len(graph.nodes)-1
+    expected = [f"n{i}" for i in range(1, terminal)]
+    assert plan["last_rows"] == expected
+    active = set(range(1, terminal+1))
+    if mode == "--pair-projections":
+        assert plan["paired_gates"] == ["n4"]
+        active -= {1, 2, 3}
+    for bad in ([], expected[:-1], ["n0", *expected], expected[::-1]):
         try:
             graph.package(root/"bad-suffix", args.worker, plan=dict(plan, last_rows=bad))
         except ValueError as exc:
@@ -148,7 +166,8 @@ def terminal_suffix_check(args, root):
                 for step in answer["trace"]:
                     ops = step["resources"]["operators"]
                     counts = {op["node"]: op["rows"] for op in ops if "rows" in op and "node" in op}
-                    assert [counts[i] for i in (1, 2, 3, 4)] == [1 if flag=="bindings" else counts[0]]*4
+                    assert set(counts) == active | {0}
+                    assert {counts[i] for i in active} == {1 if flag=="bindings" else counts[0]}
                 if flag=="1":
                     scores = [op["logits"] for step in answer["trace"]
                               for op in step["resources"]["operators"] if "logits" in op]
@@ -508,7 +527,8 @@ def check(args, root):
     rotary_blocks(args, root/"shared-rms", 64, shared=True)
     rotary_blocks(args, root/"mismatch", 64, mismatch=True)
     terminal_check(args, root)
-    terminal_suffix_check(args, root)
+    for mode in ("chain", "--no-fusion", "--pair-projections"):
+        terminal_suffix_check(args, root, mode)
     token_batch_check(args, root)
     shared_table_check(args, root)
     gated_blocks(args, root)

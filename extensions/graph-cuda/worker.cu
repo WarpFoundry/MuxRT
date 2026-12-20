@@ -619,6 +619,15 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         require(proof.contains("last_logits") && tail.is_array() && !tail.empty() &&
                 tail.size()<nodes.size(),"invalid terminal suffix");
         tail_start-=tail.size();
+        // Walk the logical DAG before any fusion removes producers. A selected
+        // branch may feed a join several instructions later.
+        std::set<string> demanded;
+        for (size_t i=nodes.size()-1;i>tail_start;--i) {
+            for (const auto& arg:nodes.at(i).at("args"))
+                demanded.insert(arg.get<string>());
+            auto id="n"+std::to_string(i-1);
+            require(tail.at(i-1-tail_start)==id && demanded.count(id),"invalid terminal suffix");
+        }
     }
     Json lowered=Json::array();
     uint64_t workspace=0;
@@ -661,14 +670,11 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto width=node.value("width",0);
         auto op=resolve(name,shape,args,eps,width);
         auto axis=prefix.verify(i,op,args);
-        // A contiguous suffix cannot have earlier consumers in a topological graph.
-        // Every selected node must feed the next and consume only aligned token rows.
+        // In topological order all consumers are also inside this suffix.
         if (i>=tail_start && i+1<nodes.size()) {
-            const auto& next=nodes.at(i+1).at("args");
-            require(graph.at("prefix").at("last_rows").at(i-tail_start)==id &&
-                    !prefix.history.count(id) && axis==Axis::rows &&
-                    std::find(next.begin(),next.end(),id)!=next.end() &&
-                    (op==Op::norm || (op==Op::add && !args[0].weight && !args[1].weight)),
+            require(!prefix.history.count(id) && axis==Axis::rows &&
+                    (op==Op::norm || op==Op::linear || op==Op::relu || op==Op::silu ||
+                     ((op==Op::add || op==Op::mul) && !args[0].weight && !args[1].weight)),
                     "invalid terminal suffix");
         }
         if (rewrites.sources.count(id) || rewrites.elided.count(id)) {

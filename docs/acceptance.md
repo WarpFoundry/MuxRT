@@ -1,5 +1,24 @@
 # 需求、实现与提交对照
 
+## 末端投影分支候选
+
+**保留默认计划。** AxonMill a01dab9 的 `--terminal-projections` 可继续将末行需求传至最后一个注意力输出投影和后续门控前馈分支。MuxRT 根据逻辑图检查依赖与历史边界，再绑定实际融合后的算子。当前在 RTX 5060 Ti 上没有一个测试长度能在三组输入中重复通过首词和后续生成两项筛选。
+
+- 按下节回放方式增加该开关。与删除整个 `last_rows` 字段对照，SmolLM2-135M-Instruct、Qwen3-0.6B 的 Torch 与 ONNX 包各有 9 个实际执行节点从 136 行降到 16 行。[四组回放](../replays/evidence/graph-checkpoint/terminal-projections/rows.jsonl)各覆盖 272 个采样位置，生成 ID 与前八名分数相同。只比较采样位置，不代表完整词表的数值都相同。
+- 性能对照使用同一 SmolLM2 BF16 基础包，容量 528，按默认贪心计划和增加开关的计划分别打包。均保留末行词表投影，默认计划也保留末端残差与 RMS 缩减，每会话均预留 25 MiB。[整次请求正序](../replays/evidence/graph-checkpoint/terminal-projections/timing0.json)和[反序](../replays/evidence/graph-checkpoint/terminal-projections/timing1.json)使用 graph_batch.paired。每个长度分别生成 1 和 16 个词元，预热两对后交替测量十对。128 词元输入、生成 1 个词元时两轮均为默认计划更快。
+- 原生 SDK 另测首词和随后 16 个词元。每个长度每组交替 24 对，依次使用[起始 ID 0](../replays/evidence/graph-checkpoint/terminal-projections/sdk0.json)、[1024](../replays/evidence/graph-checkpoint/terminal-projections/sdk1024.json) 和 [2048](../replays/evidence/graph-checkpoint/terminal-projections/sdk2048.json)。512 词元时三组首词分别快 14、15、17 对，后续生成分别快 14、14、8 对。三组联合筛选不生成路由。所有测量仅比较 MuxRT 内部计划。
+
+```sh
+for start in 0 1024 2048; do
+  python -S -m replays.benchmarks.graph_layouts "$HOST" "$CONTROL" "$CANDIDATE" \
+    --compare-plans 16 128 512 --token-start "$start" > "sdk$start.json"
+done
+PYTHONPATH="$AXONMILL" python -m axonmill.compilers.select_decoder \
+  sdk0.json sdk1024.json sdk2048.json --max-session-mib 25 --route-lengths --shared-worker
+```
+
+最后一条命令在本组证据上应拒绝候选并提示保留对照。
+
 ## 贪心生成末行依赖
 
 AxonMill 0e97ac1 逆向分析词表投影之前的逐行依赖，MuxRT 验证并绑定 `last_rows`。仅从相同计划中移除此字段作为对照，两个版本都保留末行词表投影。RTX 5060 Ti、BF16、合批上限 4，提示长度依次为 1 到 16，各生成 17 个词元。在原生运行时使用 bindings 记录实际行数。[四组结果](../replays/evidence/graph-checkpoint/terminal-rows.jsonl)中，SmolLM2-135M-Instruct 的 n480、n481 和 Qwen3-0.6B 的 n504、n505 分别从 136 行降到 16 行。两个模型各自在 Torch 与 ONNX 下的输出摘要一致，且与对应对照一致。行数只统计末端残差与 RMS 两个算子，不能据此推算端到端加速比。

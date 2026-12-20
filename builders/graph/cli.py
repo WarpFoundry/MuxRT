@@ -6,7 +6,10 @@ from .frontends import torch_graph, onnx_graph
 
 
 def main(worker=None):
-    parser = argparse.ArgumentParser(prog="muxrt import --graph" if worker else None, allow_abbrev=False,
+    policies = ("For measured policies use muxrt import --graph --route --help or "
+                "muxrt import --graph --select --help.") if worker else None
+    parser = argparse.ArgumentParser(epilog=policies,
+                                     prog="muxrt import --graph" if worker else None, allow_abbrev=False,
                                      description="Build a native MuxRT graph package")
     parser.add_argument("source", type=Path, help=".pt2, .onnx or unplanned base directory with --plan")
     parser.add_argument("destination", type=Path)

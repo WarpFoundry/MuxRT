@@ -185,14 +185,20 @@ def select(policy, host, folders, budget):
     return chosen
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None, *, host=None):
+    prog = "muxrt import --graph --select" if host else None
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__, allow_abbrev=False)
     parser.add_argument("policy", type=Path)
-    parser.add_argument("host", type=Path)
+    if host is None:
+        parser.add_argument("host", type=Path)
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--max-session-mib", type=int, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
-        print(select(json.loads(args.policy.read_bytes()), args.host, args.folders, args.max_session_mib))
+        print(select(json.loads(args.policy.read_bytes()), host or args.host, args.folders, args.max_session_mib))
     except (KeyError, ValueError, TypeError, OSError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

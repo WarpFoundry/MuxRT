@@ -1,0 +1,14 @@
+{
+  "schema": "graph-plan-v1",
+  "batch_size": 1,
+  "max_session_mib": 4,
+  "total_session_mib": 4,
+  "graph_sha256": "78683120c50f3113273858a3a3aad22362149b8fd4e58e9f5cbf0c753973509c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "c723087bb2bfb1007f8febf6ccb3daf6bf20cac918233496275613278159933d",
+  "worker_sha256": "cbaab5f20b806c1c729d5bff5566e7b171cad65b6a915a2fc08d48eb6fca42cb",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "selected": "control",
+  "reason": "no repeated phase improvements, retain control",
+  "screened_lengths": []
+}

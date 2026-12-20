@@ -1365,3 +1365,25 @@ python3 -I -B replays/benchmarks/native_stock/spatial_import.py \
 回放使用独立进程执行安装版 Python 入口，每个组合测三次，交替执行顺序。
 每次生成的描述都必须与仓库默认描述逐字节相同。记录导入子进程的峰值常驻
 内存，不包含主程序的部署目录复制、CUDA 加载和推理。
+
+## 安装版计划路由和选择
+
+将同版本主程序和图构建器解压到同一安装根目录。以下命令只需 Python 标准库和
+单卡 NVIDIA 环境中的 nvidia-smi。输入目录必须是可信制品，构建时可能运行其中的
+原生 worker。入口自动使用安装目录的 bin/muxrt 核对测量宿主。升级或重新编译宿主后
+需要重新测量。路由和选包都在部署前执行，在线运行无需 Python 或 AxonMill。
+
+```sh
+bin/muxrt import --graph --route proposal.json plain compact shared --max-session-mib 16
+bin/muxrt import --graph --select decision.json plain shared --max-session-mib 16
+```
+
+第一条命令将两份执行计划和离线路由策略组装到新目录。第二条核对最终决策的
+宿主、设备、批宽、权重、worker、计划、会话额度，输出已有 deploy.json 路径。
+预算单位为 MiB，只覆盖会话预留。选中的计划必须在候选目录中唯一存在。
+选择器也接受已有图及 DDPM 批宽策略。源码调用方式仍可使用。
+
+若 AxonMill 在初筛阶段已返回 graph-plan-v1 或 graph-routed-plan-v1 基础计划，
+跳过路由打包，直接运行选择命令并提供 plain 目录。仅 decoder 系列路由提案
+可交给第一条命令。初筛通过后还要按实际混合负载复核。
+[安装版对照](../../docs/acceptance.md#安装版路由与多轮回退)记录两种执行策略的复测结果。

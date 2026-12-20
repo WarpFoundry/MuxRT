@@ -19,6 +19,13 @@ cd "$work"
 echo 'raise RuntimeError("unexpected module search path")' > argparse.py
 export PYTHONPATH=$work
 "$host" import --graph --help | grep -q -- '--plan'
+"$host" import --graph --route --help | grep -q -- '--max-session-mib'
+"$host" import --graph --select --help | grep -q -- '--max-session-mib'
+echo '{}' > invalid.json
+if "$host" import --graph --select invalid.json out --max-session-mib 4 2>error; then exit 1; fi
+grep -q 'unsupported batch policy' error
+if "$host" import --graph --route invalid.json a b out --max-session-mib 4 2>error; then exit 1; fi
+grep -q 'lengths' error
 if "$host" import --graph x.onnx out --worker ./worker 2>error; then exit 1; fi
 grep -q 'unrecognized arguments: --worker' error
 test ! -e out

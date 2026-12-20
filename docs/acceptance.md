@@ -5709,3 +5709,42 @@ UNet 和 VAE 在加载时绑定前向依赖与让出边界。会话不再维护�
 VAE 双格式匹配与错误图拒绝通过。分块测试覆盖尾块符号位变化、NaN 载荷、
 截短输入、别名和模拟旧版 safetensors 调用签名。旧版真实环境的峰值未测。
 该表只衡量离线主存，未测在线延迟、吞吐或显存。
+
+### 安装版路由与多轮回退
+
+[回放目录](../replays/evidence/graph-checkpoint/installed-routes)使用 RTX 5060 Ti，
+同一批宽内固定 BF16 权重、图、宿主和 worker，比较两份物理计划。用 AxonMill
+73fb7e5 筛选。单会话与四会话使用各自的两份对照包。按安装布局采集报告，
+再用实际构建并解压的图构建器复核选包。非正式发布版本。
+
+- 单会话两组提示从词元 0、257 开始，长度 4、5、8、10、12、16。
+  每个长度各 24 对首词与后续 16 词计时，没有长度能重复改善两阶段。
+  [初筛结果](../replays/evidence/graph-checkpoint/installed-routes/control.json)选择基础图。
+- 四会话相同提示范围，长度 4、5、8、12、16 入围。每条请求生成 17 个词元。
+  下表按三组请求的顺序记录基础耗时中位数除以路由耗时中位数及十对中的胜场。
+  三组分别有 16、16、20 条请求。全量输出摘要均与逐条执行的基础图一致。
+
+| 策略 | 第一组 | 第二组 | 第三组 | 验证时命中候选的请求数 |
+|---|---|---|---|---|
+| 逐请求 | 0.644×，0 胜 | 0.909×，0 胜 | 0.912×，0 胜 | 5、14、5 |
+| 整批一致，首次 | 1.008×，9 胜 | 1.023×，10 胜 | 1.007×，6 胜 | 0、12、4 |
+| 整批一致，复测 | 1.010×，5 胜 | 1.034×，8 胜 | 1.016×，8 胜 | 0、12、4 |
+
+整批路由的第一组验证全部回退，不能据此推断候选图带来收益。复测该组胜场
+未过半。[联合决定](../replays/evidence/graph-checkpoint/installed-routes/final.json)
+保留基础计划。每轮都要求至少两种分布在验证时命中候选，且所有分布中位数
+更快、胜场过半。该测试不涉及 vLLM 或 SGLang。
+
+复现使用[安装版入口](../builders/graph/README.md#安装版计划路由和选择)。
+解压 panel 和 batch 报告，单会话使用 panel 文件及 4 MiB 会话预算。
+四会话使用 batch 文件及 16 MiB。逐请求用 btrials.json，整批用 utrials.json
+和 holdout.json。复测命令在 AxonMill 仓库下执行，路径指向解压后的证据目录。
+
+```sh
+python3 -S -m axonmill.compilers.select_decoder "$E/batch0.json" "$E/batch257.json" \
+  --route-lengths --shared-worker --unanimous --max-session-mib 16 \
+  --qualify "$E/utrials.json" --qualify "$E/holdout.json"
+```
+
+图构建器压缩包通过 smoke-graph-builder.sh。15 MiB 预算无法创建需要 16 MiB
+的路由目录。只提供未选中的包时选择失败。旧宿主的报告不可用于新版部署。

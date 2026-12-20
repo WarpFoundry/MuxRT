@@ -39,16 +39,19 @@ def reference(module, x):
 
 
 def check_work(trace, graph, proof, append):
+    views = getattr(proof, "key_views", {})
+    indices = [i for i in range(len(graph.nodes)) if f"n{i}" not in views]
     for pos, step in enumerate(trace):
         records = step["resources"]["operators"]
-        for i, (record, axis, node) in enumerate(zip(records, proof.axes, graph.nodes, strict=True)):
+        for i, record in zip(indices, records, strict=True):
+            node, axis = graph.nodes[i], proof.axes[i]
             count = 1 if append else pos+1
             m, n = node["shape"]
             extent = {"keys": (m, count), "rows": (count, n)}.get(axis, (count, pos+1))
             assert record["node"] == i and (record["rows"], record["columns"]) == extent
             size = (m if axis == "keys" else n) if append else m*n
             assert record["storage_bytes"] == size*2
-            paged = append and node["op"] == "matmul" and node["args"][1] in proof.history
+            paged = append and node["op"] == "matmul" and (node["args"][1] in proof.history or node["args"][1] in views)
             assert record["rhs_pages"] == (pos//16+1 if paged else 0)
 
 
@@ -98,7 +101,9 @@ def check_case(host, worker, root, masking, length, width, optimizer):
                                (["--replay"] if mode == "replay" else []), check=True)
                 plan = json.loads(path.read_text())
                 assert plan["axes"] == expected_plan["axes"]
-                assert plan["history"] == (expected_plan["history"] if mode == "prefix" else [])
+                use_views = stable and mode == "prefix"
+                assert plan.get("key_views", {}) == ({"n2": "n0", "n10": "n8"} if use_views else {})
+                assert plan["history"] == (["n0", "n16", "n8"] if use_views else [])
                 assert (plan["fallback"] is None) == (stable and mode == "prefix")
             proof = SimpleNamespace(**plan)
             if mode == "prefix":
@@ -110,11 +115,12 @@ def check_case(host, worker, root, masking, length, width, optimizer):
                 if len(trace) == length:
                     # Compare one attention layer and the largest RHS page count, per request.
                     score = proof.axes.index("scores")
-                    samples = [s["resources"]["operators"] for s in trace]
+                    samples = [{op["node"]: op for op in s["resources"]["operators"]} for s in trace]
                     summary = dict(rows=sum(t[score]["rows"] for t in samples),
                                    cells=sum(t[score]["rows"]*t[score]["columns"] for t in samples),
                                    score_bytes=samples[0][score]["storage_bytes"],
-                                   max_rhs_pages=max(op["rhs_pages"] for t in samples for op in t))
+                                   max_rhs_pages=max(op["rhs_pages"] for t in samples for op in t.values()),
+                                   operator_calls=len(samples[0])*len(samples))
                     assert work.setdefault(phase, summary) == summary
 
             out, error = replay(host, folder, inputs, expected, True, phase, observe)
@@ -127,7 +133,18 @@ def check_case(host, worker, root, masking, length, width, optimizer):
             manifest = folder/"package"/"muxrt_model.json"
             original = manifest.read_text()
             package = json.loads(original)
-            del package["targets"]["cuda"]["worker_options"]["graph"]["prefix"]["page_rows"]
+            prefix = package["targets"]["cuda"]["worker_options"]["graph"]["prefix"]
+            if optimizer:
+                prefix["key_views"]["n10"] = "n0"  # same extent, different producer
+                manifest.write_text(json.dumps(package))
+                try:
+                    replay(host, folder, inputs[:1], expected[:1], False)
+                except AssertionError as exc:
+                    assert "invalid key view source" in str(exc), exc
+                else:
+                    raise AssertionError("accepted false key alias")
+                prefix["key_views"]["n10"] = "n8"
+            del prefix["page_rows"]
             manifest.write_text(json.dumps(package))
             try:
                 replay(host, folder, inputs[:1], expected[:1], False)

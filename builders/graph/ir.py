@@ -96,6 +96,7 @@ class Graph:
         groups, states = [], {}
         entry = "forward"
         greedy = False
+        views = {}
         if plan is not None:
             if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
                 raise ValueError("unsupported prefix plan version")
@@ -120,6 +121,15 @@ class Graph:
                 raise ValueError("invalid prefix plan layout")
             entry = "replay" if fallback is not None else "append"
             ir["prefix"] = dict(axes=axes, fallback=fallback)
+            if "key_views" in plan:
+                views = plan["key_views"]
+                allowed = {f"n{i}": n["args"][0] for i, n in enumerate(self.nodes)
+                           if n["op"] == "transpose" and axes[i] == "keys"}
+                if (entry != "append" or not isinstance(views, dict) or not views or
+                        any(key not in allowed or allowed[key] != src or key in history or src not in history
+                            for key, src in views.items())):
+                    raise ValueError("invalid key views")
+                ir["prefix"]["key_views"] = views
         page_rows = 16
         if entry == "append" or greedy:
             ir["prefix"]["page_rows"] = page_rows
@@ -138,6 +148,9 @@ class Graph:
         for index, (node, source) in enumerate(zip(nodes, self.nodes, strict=True)):
             rows, cols = source["shape"]
             name = node["id"]
+            if name in views:
+                continue
+            node["inputs"] = [views.get(arg, arg) for arg in node["inputs"]]
             if entry == "append" and name in history:
                 # Logical K transpose is stored as contiguous token vectors.
                 if axes[index] == "keys":
@@ -146,6 +159,7 @@ class Graph:
             else:
                 size = (1 if entry == "append" else rows)*cols*2
                 workspace += (size+255)//256*256
+        nodes = [n for n in nodes if n["id"] not in views]
         if greedy:
             nodes[0]["reads"].append("sample")
             sample = dict(id="sample", op="greedy", inputs=[nodes[-1]["id"]])

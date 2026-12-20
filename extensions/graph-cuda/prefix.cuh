@@ -9,6 +9,7 @@ struct Prefix {
     string phase = "forward";
     std::vector<string> axes;
     std::set<string> history;
+    std::map<string,string> views;
     Json states = Json::object(), groups = Json::array();
 
     explicit Prefix(const Json& graph) {
@@ -22,14 +23,31 @@ struct Prefix {
         require(axes.size()==nodes.size() && axes.back()=="rows","invalid sequence axes");
         if (!proof.at("fallback").is_null()) {
             require(proof.at("fallback").is_string(),"invalid fallback reason");
+            require(!proof.contains("key_views"),"replay cannot alias key pages");
             phase = "replay";
             return;
         }
         require(proof.value("page_rows",0)==page_rows,"regenerate prefix package with paged rows");
         phase = "append";
+        if (proof.contains("key_views")) {
+            const auto& declared=proof.at("key_views");
+            require(declared.is_object() && !declared.empty(),"invalid key views");
+            for (size_t i=0;i<nodes.size();++i) {
+                auto id="n"+std::to_string(i);
+                if (!declared.contains(id)) continue;
+                auto src=declared.at(id).get<string>();
+                require(axes[i]=="keys" && nodes[i].at("op")=="transpose" &&
+                        nodes[i].at("args")==Json::array({src}),"invalid key view source");
+                views.emplace(id,src);
+            }
+            require(views.size()==declared.size(),"unknown key view");
+        }
         if (!greedy) history.insert("n"+std::to_string(nodes.size()-1));
         for (size_t i=0; i<nodes.size(); ++i) {
-            if (axes[i]=="keys") history.insert("n"+std::to_string(i));
+            if (axes[i]=="keys") {
+                auto id="n"+std::to_string(i);
+                history.insert(views.count(id) ? views.at(id) : id);
+            }
             const auto& n=nodes.at(i);
             if (n.at("op")=="matmul" && axes[i]=="rows") {
                 auto rhs=n.at("args").at(1).get<string>();

@@ -252,12 +252,18 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             auto value=values.at(arg);
             if (!value.weight) {
                 value.input=inputs.size();
-                inputs.push_back(arg);
+                inputs.push_back(prefix.views.count(arg) ? prefix.views.at(arg) : arg);
             }
             args.push_back(value);
         }
         auto op=resolve(name,shape,args);
         auto axis=prefix.verify(i,op,args);
+        if (prefix.views.count(id)) {
+            // The matrix consumer retains the logical key shape and axis.
+            // Its physical input comes from the validated row producer.
+            values.emplace(id,Operand{shape,nullptr,0,axis,true});
+            continue;
+        }
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy};
         auto storage=shape;
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);

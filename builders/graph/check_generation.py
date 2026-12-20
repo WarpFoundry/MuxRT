@@ -123,7 +123,8 @@ def check(args, root):
             subprocess.run([sys.executable, "-I", args.optimizer, base, plan, "--greedy"] +
                            (["--replay"] if phase == "replay" else []), check=True)
             data = json.loads(plan.read_text())
-            assert data["history"] == (["n0", "n2"] if phase == "append" else [])
+            assert data["history"] == (["n0"] if phase == "append" else [])
+            assert data.get("key_views", {}) == ({"n2": "n0"} if phase == "append" else {})
             graph.package(dest, args.worker, plan=data)
             samples, peak = run(args.host, dest, cases, expected, phase)
             if gold is None:

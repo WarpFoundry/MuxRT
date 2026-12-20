@@ -55,9 +55,9 @@ def decoder_pair(folders, max_length):
         del target["session_mib"]["$device"]
         graph = target["worker_options"]["graph"]
         prefix = graph["prefix"]
-        if (width != 1 or graph["dtype"] != "bf16" or graph["generation"] != "greedy"
+        if (graph["dtype"] != "bf16" or graph["generation"] != "greedy"
                 or prefix["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
-            raise ValueError("expected single-session incremental BF16 decoder with sufficient capacity")
+            raise ValueError("expected incremental BF16 decoder with sufficient capacity")
         for key in ("silu_mul", "paired_gates", "rms_rotary", "scratch_slots", "last_logits",
                     "diagnostic_rows", "prefill_rows"):
             prefix.pop(key, None)
@@ -68,7 +68,7 @@ def decoder_pair(folders, max_length):
         raise ValueError("expected different physical plans for the same decoder and worker")
     info, logical = identities[0]
     files = {"worker": info["worker_sha256"], "weights.bin": info["weights_sha256"]}
-    return dict(logical_sha256=logical, files_sha256=files,
+    return dict(batch_size=width, logical_sha256=logical, files_sha256=files,
                 plans_sha256=plans, session_mib=reservations, physical_nodes=counts)
 
 
@@ -109,7 +109,7 @@ def hardware():
 
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
-    schemas = ("graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
+    schemas = ("graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
     if not isinstance(policy, dict) or policy.get("schema") not in schemas:
         raise ValueError("unsupported batch policy")
     width = policy["batch_size"]
@@ -120,9 +120,11 @@ def select(policy, host, folders, budget):
         raise ValueError("invalid batch size or session budget")
     if policy["host_sha256"] != sha(host) or policy["hardware"] != hardware():
         raise ValueError("host or device differs from replay")
-    by_plan = policy["schema"] in ("graph-plan-v1", "denoiser-plan-v1")
+    by_plan = policy["schema"] in ("graph-routed-plan-v1", "graph-plan-v1", "denoiser-plan-v1")
     diffusion = policy["schema"] in ("denoiser-plan-v1", "denoiser-batch-v1")
-    if by_plan and not diffusion and width != 1:
+    if policy["schema"] == "graph-routed-plan-v1" and width < 2:
+        raise ValueError("expected a multi-session decoder")
+    if policy["schema"] == "graph-plan-v1" and width != 1:
         raise ValueError("decoder plan requires a single session")
     read_package = inspect_denoiser if diffusion else inspect
     sessions = policy["max_sessions"] if diffusion else width

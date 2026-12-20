@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from builders.graph.batch import decoder_pair, sha
+from builders.graph.batch import decoder_pair, select, sha
 from builders.graph.routes import package
 from .graph_route_trials import bind
 from .graph_layouts import matched_decoder_plans
@@ -99,6 +99,34 @@ class DecoderPlans(unittest.TestCase):
         (dest/"package/worker").write_bytes(b"stale")
         with self.assertRaisesRegex(ValueError, "shared package"):
             bind(*folders, dest, policy, 8)
+
+    @patch("builders.graph.batch.hardware", return_value="gpu")
+    @patch("builders.graph.routes.hardware", return_value="gpu")
+    @patch("builders.graph.routes.inspect_shared")
+    def test_multi_session_route(self, inspect, *_):
+        self.host.write_bytes(b"host")
+        folders = tuple(self.folders.values())
+        for folder in folders:
+            path = folder/"package/muxrt_model.json"
+            desc = json.loads(path.read_bytes())
+            desc["targets"]["cuda"].update(max_sessions=4, step_batch={"forward": 4},
+                                            open_batch=["forward"])
+            path.write_text(json.dumps(desc))
+        policy = dict(decoder_pair(folders, 8), schema="decoder-shared-batch-v1", lengths=[4, 8],
+                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=16, max_session_mib=16)
+        dest = self.host.parent/"shared"
+        for change in (dict(total_session_mib=4), dict(batch_size=2), dict(schema="decoder-shared-lengths-v1")):
+            with self.assertRaises(ValueError):
+                package(dict(policy, **change), self.host, *folders, dest, 16)
+        inspect.assert_not_called()
+        path = package(policy, self.host, *folders, dest, 16)
+        self.assertEqual(inspect.call_args.args[1]["max_sessions"], 4)
+        chosen = dict(policy, schema="graph-routed-plan-v1", graph_sha256=bind(*folders, dest, policy, 8),
+                      worker_sha256=policy["files_sha256"]["worker"],
+                      weights_sha256=policy["files_sha256"]["weights.bin"])
+        self.assertEqual(select(chosen, self.host, [*folders, dest], 16), path)
+        with self.assertRaises(ValueError):
+            select(chosen, self.host, [dest], 15)
 
     def test_reject_unmatched_plans_before_running_workers(self):
         for lengths in ([4], [4, 4], [4, 17]):

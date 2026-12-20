@@ -42,10 +42,11 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
     env.pop("PYTHONPATH", None)
     catalog = json.loads(subprocess.check_output([host, "resolve", routed], env=env, timeout=60))
     selected = set(policy["lengths"])
-    shared = policy["schema"] == "decoder-shared-lengths-v1"
+    shared = policy["schema"] in ("decoder-shared-lengths-v1", "decoder-shared-batch-v1")
     if shared:
         plan, = catalog["plans"]
-        if plan["options"]["length_route"]["lengths"] != policy["lengths"] or plan["max_sessions"] != 1:
+        if (plan["options"]["length_route"]["lengths"] != policy["lengths"]
+                or plan["max_sessions"] != policy.get("batch_size", 1)):
             raise ValueError("unexpected shared plan")
     else:
         profiles = {plan["id"]: plan["profile"] for plan in catalog["plans"]}
@@ -69,20 +70,29 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
         if outputs(traced, len(lengths), 17) != expected:
             raise ValueError("tracing changed output")
         actual = []
+        peaks = {"control": 0, "candidate": 0}
         for row in sorted(traced, key=lambda r: int(r["id"])):
             steps = [[op["graph_profile"] for op in step["resources"]["operators"]
                       if "graph_profile" in op] for step in row["trace"]]
-            if len(steps) != 17 or len(steps[0]) != 1 or steps != [steps[0]] * 17:
+            phases = [step["phase"] for step in row["trace"]]
+            if (len(steps) < 17 or phases != ["prefill"]*(len(steps)-16) + ["decode"]*16
+                    or len(steps[0]) != 1 or steps != [steps[0]] * len(steps)):
                 raise ValueError("missing or inconsistent graph selection")
-            actual.append(steps[0][0])
+            profile = steps[0][0]
+            actual.append(profile)
+            for step in row["trace"]:
+                for op in step["resources"]["operators"]:
+                    peaks[profile] = max(peaks[profile], op.get("projection_requests", 0))
     else:
         actual = [profiles[row["plan"]] for row in sorted(rows, key=lambda r: int(r["id"]))]
     if actual != ["candidate" if n in selected else "control" for n in lengths]:
         raise ValueError("unexpected native profile")
     result = dict(lengths=lengths, profiles=actual, generated=17, output_sha256=expected,
                   host_sha256=policy["host_sha256"], hardware=policy["hardware"])
+    if shared and policy.get("batch_size", 1) > 1:
+        result["projection_peaks"] = peaks
     if compare_separate:
-        if not shared:
+        if not shared or policy.get("batch_size", 1) > 1:
             raise ValueError("comparison requires shared routing")
         verify(host, control, compare_separate, dict(policy, schema="decoder-lengths-v1"), lengths)
         result["warm_bursts"] = measure(host, dict(control=control, separate=compare_separate,

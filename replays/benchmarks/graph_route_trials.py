@@ -1,4 +1,4 @@
-"""Pair a shared decoder with its single-session control on mixed bursts."""
+"""Pair a shared decoder with its equal-width control on mixed bursts."""
 import argparse
 import json
 import os
@@ -6,12 +6,13 @@ from pathlib import Path
 
 from builders.graph.batch import decoder_pair, digest, inspect
 from builders.graph.routes import shared_target
-from .graph_batch import jobs, outputs, paired
+from .graph_batch import jobs, outputs, paired, warm
 from .graph_routes import verify
 
 
 def bind(control, candidate, shared, policy, maximum):
-    if policy["schema"] != "decoder-shared-lengths-v1":
+    expected = "decoder-shared-batch-v1" if policy.get("batch_size", 1) > 1 else "decoder-shared-lengths-v1"
+    if policy["schema"] != expected:
         raise ValueError("expected a shared decoder policy")
     pair = decoder_pair([control, candidate], maximum)
     for key in ("plans_sha256", "files_sha256", "session_mib", "logical_sha256"):
@@ -20,9 +21,12 @@ def bind(control, candidate, shared, policy, maximum):
     width, actual = inspect(shared)
     base, alt = [json.loads((f/"package/muxrt_model.json").read_bytes()) for f in (control, candidate)]
     shared_target([base["targets"]["cuda"], alt["targets"]["cuda"]], policy["lengths"])
-    base["targets"]["cuda"].pop("max_sessions")  # inspect() hashes the plan independently of width.
-    if (width != 1 or actual["graph_sha256"] != digest(base)
-            or actual["session_mib"] != policy["total_session_mib"]
+    # inspect() validates admission independently of the graph hash.
+    for key in ("max_sessions", "step_batch", "open_batch"):
+        base["targets"]["cuda"].pop(key, None)
+    if (width != policy.get("batch_size", 1) or width != pair["batch_size"]
+            or actual["graph_sha256"] != digest(base)
+            or width * actual["session_mib"] != policy["total_session_mib"]
             or actual["worker_sha256"] != pair["files_sha256"]["worker"]
             or actual["weights_sha256"] != pair["files_sha256"]["weights.bin"]):
         raise ValueError("shared package differs from policy")
@@ -38,12 +42,22 @@ def replay(host, control, candidate, shared, policy, mixes):
     workloads = []
     for mix in mixes:
         check = verify(host, *paths, policy, mix)
-        workloads.append((jobs(mix, 17), len(mix), 17,
-                          dict(prompt_lengths=mix, generated=17, profiles=check["profiles"],
-                               verified_sha256=check["output_sha256"])))
+        metadata = dict(prompt_lengths=mix, generated=17, profiles=check["profiles"],
+                        verified_sha256=check["output_sha256"])
+        if "projection_peaks" in check:
+            metadata["projection_peaks"] = check["projection_peaks"]
+        workloads.append((jobs(mix, 17), len(mix), 17, metadata))
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin")
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)
+    if policy.get("batch_size", 1) > 1:
+        # Wait for every reply before issuing the next control request.
+        with warm([host, "run", paths[0]], env, lambda rows, size, count: rows[0]) as exchange:
+            for wire, size, count, metadata in workloads:
+                rows = [exchange(line, 1, count)[0] for line in wire.splitlines(keepends=True)]
+                metadata["serial_sha256"] = outputs(rows, size, count)
+                if metadata["serial_sha256"] != metadata["verified_sha256"]:
+                    raise ValueError("batched output differs from serial control")
     trials = paired([[host, "run", path] for path in paths], env, outputs, workloads)
     if any(t["output_sha256"] != t["verified_sha256"] for t in trials):
         raise ValueError("warm output differs from traced generation")

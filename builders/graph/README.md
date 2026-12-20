@@ -961,7 +961,7 @@ python3 -S -m replays.benchmarks.graph_routes "$HOST" "$OUT/plain/deploy.json" \
 
 #### 单进程共享解码器权重
 
-用同一版本的工作进程重建 plain、compact 并完成上面两轮测量和双实例打包。AxonMill 输出长度集合和预算。MuxRT 打包时检查两份执行计划、状态及投影权重布局，旧工作进程缺少共享路由回执时拒绝打包。graph-cuda 只上传、重排一次权重，在打开会话时选择图，续写沿用该图。仅支持单会话增量贪心生成，会话预算取两图的较大值。
+用同一版本的工作进程重建 plain、compact 并完成上面两轮测量和双实例打包。AxonMill 输出长度集合和预算。MuxRT 打包时检查两份执行计划、状态及投影权重布局，旧工作进程缺少共享路由回执时拒绝打包。graph-cuda 只上传、重排一次权重，在打开会话时选择图，续写沿用该图。本例使用单会话增量贪心生成，会话预算取两图的较大值。
 
 ```bash
 PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
@@ -991,6 +991,24 @@ python3 -S -m builders.graph.batch "$OUT/decision.json" "$HOST" \
 ```
 
 最后一条命令核对本地制品并输出选中的部署路径。每组都满足耗时中位数下降且胜场过半才选择共享图。任一组打平或退化就选基础图。选图、输出或制品不一致时终止验证。
+
+#### 共享权重与多会话合批
+
+构造 plain 和 compact 时都向 `python3 -m builders.graph` 传入 `--batch-size 4`。批宽可选 2 至 8，两包必须一致。重新测量两个阶段报告，沿用单进程打包和筛选命令，将三处预算及最后选包预算都改为 16 MiB。每会话按两图的较大值预留，因为全部请求都可能命中同一图。多会话只使用共享模式，跳过双实例打包和 `--compare-separate`。下面的回放示例适用于筛选出长度 4、8、10 的情况。
+
+```bash
+python3 -S -m replays.benchmarks.graph_route_trials "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/shared" "$OUT/shared.json" --mix {1..16} \
+  --mix 4 8 10 4 1 2 3 5 8 10 4 8 6 7 9 11 \
+  --mix 4 1 8 2 10 3 4 5 8 6 10 7 4 9 8 11 > "$OUT/trials.json"
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+  "$OUT/panel0.json" "$OUT/panel257.json" --route-lengths --shared-worker \
+  --max-session-mib 16 --qualify "$OUT/trials.json" > "$OUT/decision.json"
+python3 -S -m builders.graph.batch "$OUT/decision.json" "$HOST" \
+  "$OUT/plain" "$OUT/shared" --max-session-mib 16
+```
+
+graph-cuda 将两个程序交给同一次合批操作。执行器检查每个游标归属，按程序内的阶段对象分组，分别执行绑定。不同图不会共用节点、KV 页和临时槽。全批共用调度时间预算，结果按原始请求顺序返回。回放额外逐条执行基础请求，对照每个请求的输出。projection_peaks 表示一次投影合并的最大请求数，零表示未观察到合批。两张图都至少在一组中实际合批且所有负载通过性能筛选才推荐共享方案。
 
 ## 动态解码临时槽
 

@@ -121,8 +121,7 @@ static Decision finish(const std::string&,const std::string&,const Json& req,uin
     return {"",Json{{"sum",sum},{"steps",pos+1}}};
 }
 
-int main() {
-    return muxrt::serve_model([](const std::filesystem::path&,const Json& plan) {
+static auto create(const std::filesystem::path&,const Json& plan) {
 #ifdef __CUDACC__
         auto pool = std::make_shared<muxrt::CudaResidentPool>(domain,4);
 #else
@@ -131,5 +130,28 @@ int main() {
 #endif
         return std::make_unique<BatchedTensorModel>(plan,registry(),finish,
             [](auto& op,auto&) { return op == "delta"; },SessionMemory(plan,domain,pool,65536));
-    });
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2 || std::string(argv[1]) != "--peer-test") return muxrt::serve_model(create);
+    Json plan;
+    std::cin >> plan;
+    auto left=create({},plan), right=create({},plan), foreign=create({},plan);
+    auto open=[](auto& model,int base) {
+        return model->open("run",Json{{"base",base},{"steps",2},{"width",5}});
+    };
+    auto a=open(left,1), b=open(right,2), c=open(left,3), d=open(right,4), e=open(foreign,5);
+    auto rejected=[&](auto* x,auto* y) {
+        try { left->step_with_peer({x,y},10,right.get()); }
+        catch (const std::invalid_argument&) { return true; }
+        return false;
+    };
+    if (!rejected(a.get(),e.get()) || !rejected(b.get(),b.get())) return 1;
+    try {
+        left->step_batch({b.get()});
+        return 1;
+    } catch (const std::invalid_argument&) {}
+    left->step_with_peer({a.get(),b.get(),c.get(),d.get()},10,right.get());
+    auto rows=left->step_with_peer({d.get(),c.get(),b.get(),a.get()},10,right.get());
+    for (const auto& row:rows) std::cout << std::get<Json>(row).dump() << '\n';
 }

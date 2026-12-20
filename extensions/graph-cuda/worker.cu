@@ -809,8 +809,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         assignments=&graph.at("prefix").at("scratch_slots");
     auto slots=bind_scratch(lowered,scratch,registry,assignments,&workspace);
     if (layouts_in_use) {
-        require(prefix.greedy && limit && batch==1 && plan.at("max_sessions")==1,
-                "shared graphs require single-session incremental generation");
+        require(prefix.greedy && limit && plan.at("max_sessions")==batch,
+                "shared graphs require incremental generation with matching admission and batch widths");
         require(plan.at("execution_plan")==expected && plan.at("state_spec")==spec,
                 "shared graph inspection mismatch");
     }
@@ -852,13 +852,22 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory,std::move(resume));
 }
 
-class RoutedDecoder final : public Model {
+class RoutedDecoder final : public Model, public StepBatch {
     std::unique_ptr<Model> control, candidate;
     std::vector<size_t> lengths;
 public:
     RoutedDecoder(std::unique_ptr<Model> base, std::unique_ptr<Model> alternate,
                   std::vector<size_t> selected)
         :control(std::move(base)),candidate(std::move(alternate)),lengths(std::move(selected)) {}
+    BatchRows step_batch(const std::vector<Session*>& sessions) override {
+        return step_batch_with_budget(sessions,0);
+    }
+    BatchRows step_batch_with_budget(const std::vector<Session*>& sessions,double ms) override {
+        auto* base=dynamic_cast<BatchedTensorModel*>(control.get());
+        auto* peer=dynamic_cast<BatchedTensorModel*>(candidate.get());
+        require(base && peer,"routed graphs do not support batching");
+        return base->step_with_peer(sessions,ms,peer);
+    }
     Json load_report() const override {
         auto report=control->load_report();
         report["length_route"]={{"lengths",lengths},{"candidate",candidate->load_report()}};

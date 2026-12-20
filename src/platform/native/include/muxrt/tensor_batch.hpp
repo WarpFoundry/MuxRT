@@ -16,6 +16,13 @@ public:
     }
 
     BatchRows step_batch_with_budget(const std::vector<Session*>& sessions, double ms) override {
+        return step_with_peer(sessions, ms, nullptr);
+    }
+
+    // Both programs share the tick budget. Stage identity below isolates
+    // bindings, while each pending turn keeps its own program and arena.
+    BatchRows step_with_peer(const std::vector<Session*>& sessions, double ms,
+                             const BatchedTensorModel* peer) {
         const auto start = Clock::now();
         auto remaining = [&] {
             if (ms <= 0) return 0.0;
@@ -23,7 +30,7 @@ public:
         };
         std::set<Session*> seen;
         for (auto* session : sessions) {
-            owned_cursor(session);
+            owned_cursor(session, peer);
             if (!seen.insert(session).second) throw std::invalid_argument("duplicate execution cursor");
         }
 
@@ -37,7 +44,7 @@ public:
         std::map<const void*, Rows> phases;
         for (size_t r = 0; r < sessions.size(); ++r) {
             try {
-                active[r] = std::make_unique<PendingTurn>(owned_cursor(sessions[r]));
+                active[r] = std::make_unique<PendingTurn>(owned_cursor(sessions[r], peer));
                 active[r]->prepare();
                 phases[&active[r]->stage].push_back(r);
             } catch (const std::exception& e) { fail(r, e); }

@@ -271,9 +271,10 @@ public:
 
 protected:
     using PendingTurn = typename Cursor::Turn;
-    Cursor& owned_cursor(Session* session) const {
+    Cursor& owned_cursor(Session* session, const PlanModel* alternate = nullptr) const {
         auto* cursor = dynamic_cast<Cursor*>(session);
-        if (!cursor || cursor->owner != program) throw std::invalid_argument("foreign execution cursor");
+        if (!cursor || (cursor->owner != program && (!alternate || cursor->owner != alternate->program)))
+            throw std::invalid_argument("foreign execution cursor");
         return *cursor;
     }
 

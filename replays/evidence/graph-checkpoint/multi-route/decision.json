@@ -1,0 +1,83 @@
+{
+  "schema": "graph-routed-plan-v1",
+  "batch_size": 4,
+  "max_session_mib": 16,
+  "total_session_mib": 16,
+  "graph_sha256": "78683120c50f3113273858a3a3aad22362149b8fd4e58e9f5cbf0c753973509c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "worker_sha256": "5071a9eda8b84033b2bedfb65270eb2fa5cee6362eed8e57339a026b91e29806",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "selected": "control",
+  "burst_metrics": [
+    {
+      "prompt_lengths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "speedup": 0.7022520580939374,
+      "wins": 0,
+      "pairs": 10
+    },
+    {
+      "prompt_lengths": [
+        4,
+        8,
+        10,
+        4,
+        1,
+        2,
+        3,
+        5,
+        8,
+        10,
+        4,
+        8,
+        6,
+        7,
+        9,
+        11
+      ],
+      "speedup": 1.0089932860514519,
+      "wins": 7,
+      "pairs": 10
+    },
+    {
+      "prompt_lengths": [
+        4,
+        1,
+        8,
+        2,
+        10,
+        3,
+        4,
+        5,
+        8,
+        6,
+        10,
+        7,
+        4,
+        9,
+        8,
+        11
+      ],
+      "speedup": 0.6257433169193585,
+      "wins": 0,
+      "pairs": 10
+    }
+  ]
+}

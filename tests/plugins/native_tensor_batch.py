@@ -107,6 +107,9 @@ def trial(cuda):
                         "-I", ROOT / "src/plugins/devices/cuda/native/include",
                         ROOT / "tests/fixtures/execution_plan/batch.cpp", "-o", exe], check=True)
         config = catalog(exe, cuda)
+        rows, log = drive([exe, "--peer-test"], [config["plans"][0]])
+        assert [r["output"] for r in rows] == [expected(job(i, 5, 2)) for i in reversed(range(4))]
+        assert [s for s in log if s.startswith("advance ")] == ["advance 2"]*4, log
         protocol(exe, config["plans"][0])
         service(exe, config)
 

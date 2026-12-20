@@ -23,7 +23,9 @@ def shared_target(targets, lengths):
 
 def inspect_shared(root, target):
     request = dict(options=target["worker_options"], execution_plan=target["execution_plan"],
-                   state_spec=target["state_spec"], max_sessions=1)
+                   state_spec=target["state_spec"], max_sessions=target["max_sessions"])
+    if target["max_sessions"] > 1:
+        request.update(step_batch=target["step_batch"], open_batch=target["open_batch"])
     result = subprocess.run([root/"worker", "--inspect-graph", root], input=json.dumps(request),
                             env=dict(os.environ, CUDA_VISIBLE_DEVICES=""), capture_output=True,
                             text=True, timeout=120)
@@ -39,7 +41,8 @@ def inspect_shared(root, target):
 
 def package(policy, host, control, candidate, destination, budget):
     lengths = policy["lengths"]
-    shared = policy["schema"] == "decoder-shared-lengths-v1"
+    batched = policy["schema"] == "decoder-shared-batch-v1"
+    shared = batched or policy["schema"] == "decoder-shared-lengths-v1"
     if ((not shared and policy["schema"] != "decoder-lengths-v1") or not isinstance(lengths, list) or not lengths
             or any(type(n) is not int or n < 1 for n in lengths) or lengths != sorted(set(lengths))):
         raise ValueError("invalid decoder route lengths")
@@ -49,7 +52,10 @@ def package(policy, host, control, candidate, destination, budget):
     metadata = decoder_pair(folders, max(lengths))
     if any(policy[k] != metadata[k] for k in ("plans_sha256", "logical_sha256", "files_sha256")):
         raise ValueError("decoder route deployment mismatch")
-    total = (max if shared else sum)(metadata["session_mib"])
+    width = policy.get("batch_size", 1)
+    if type(width) is not int or width != metadata["batch_size"] or batched != (width > 1):
+        raise ValueError("decoder batch width mismatch")
+    total = width * (max if shared else sum)(metadata["session_mib"])
     if (any(type(n) is not int for n in (budget, policy["max_session_mib"], policy["total_session_mib"]))
             or policy["session_mib"] != metadata["session_mib"] or total != policy["total_session_mib"]
             or total > min(budget, policy["max_session_mib"])):

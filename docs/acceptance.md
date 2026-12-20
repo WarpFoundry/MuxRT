@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 固定图和计划的 CUDA 工作进程对照
+
+MuxRT `0c7e79f6` 与 `4cc9104b`，AxonMill `bd6d204`。RTX 5060 Ti 上使用原始 BF16 SmolLM2-135M-Instruct，容量 32，无剪枝、量化及投机解码。同一图、权重、454 节点的物理执行计划和 SDK。各进程先预热 4 次，再交替顺序测试 24 对，关闭采集工具。输入为 ID 0 至 15，首个 ID 耗时包括预填充、贪心采样及本地通信。续写在同一会话上追加 16 个 ID。表中是毫秒中位数及新版耗时更短的配对数。
+
+| 图入口 | 首个 ID 旧 → 新 | 更快 | 续写 16 个 ID 旧 → 新 | 更快 |
+|---|---:|---:|---:|---:|
+| [Torch](../replays/evidence/graph-checkpoint/worker-pt2.json) | 3.829 → 3.410 | 23/24 | 53.925 → 43.705 | 24/24 |
+| [ONNX](../replays/evidence/graph-checkpoint/worker-onnx.json) | 3.823 → 3.297 | 24/24 | 53.712 → 43.232 | 24/24 |
+
+单独用 CUPTI 在共享服务记录一次预热后 4 个预填充步骤和 64 个解码步骤。[旧版](../replays/evidence/graph-checkpoint/kernel-before.json)与[新版](../replays/evidence/graph-checkpoint/kernel-after.json)每步解码从嵌入到采样的 GPU 平均跨度为 3228 → 2605 微秒。短行 RMSNorm 在寄存器中复用输入和缩放，451 → 102 微秒。分组注意力由首个 warp 生成概率，短请求分配多个 warp 并行处理输出通道，334 → 177 微秒。线性投影根据归约宽度分组读取，保持 MMA 次序，2112 → 1986 微秒。该跨度包含核间间隔，不包含宿主启动前和采样后开销。
+
+两种来源各比较 16 × 49152 个 logits，最大绝对差为 0，连续生成相同。另用[开发组](../replays/evidence/graph-checkpoint/worker-development.json)和[新增组](../replays/evidence/graph-checkpoint/worker-additional.json)复验，四条原生路径对齐，两个报告与前次固定归约版本相比仅工作进程摘要变化。原有 2/256 个参考首选差异仍在。通过 RMS 宽度 4 至 1028 的新增边界样例及头宽 48、64、128、192、256 的投影和注意力回归。AxonMill 采集、计划和导出相关单测共 11 项通过。
+
+[复现方法](../builders/graph/README.md#固定执行计划比较-cuda-工作进程)。仅限该单卡、单请求短序列的内部对照，未测峰值显存，不能推断相对其他引擎的收益或任务准确率。
+
 ## 由依赖推导 SiLU 与乘法融合
 
 AxonMill `7182f2e`、MuxRT `292ad78e`。在 RTX 5060 Ti 使用下文的 SmolLM2-135M-Instruct 原始 BF16 检查点。两种来源均由 483 个逻辑节点生成 30 对候选。两个阶段各自的物理节点数含采样从 484 降至 454。每行少写入再读取 30 个宽 1536 的 BF16 中间张量，逻辑读写量减少 184320 字节。此计算不代表实测显存流量或峰值。

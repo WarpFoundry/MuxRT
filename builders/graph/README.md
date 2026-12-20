@@ -164,3 +164,16 @@ python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker"
 python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
     "$AXONMILL/axonmill/compilers/prefix.py" "$exports/decoder.pt2"
 ```
+
+## 固定执行计划比较 CUDA 工作进程
+
+指定 `--baseline-worker` 后两边使用同一计划。基准校验计划文件逐字节相同，记录摘要，计时外检查所有提示位置的 logits 以及两端的完整生成 ID。在相同环境构建旧版和新版可执行文件后运行以下命令。此处参考版本为 `0c7e79f6`，工作进程使用 `MUXRT_GRAPH_ARCH=sm_120` 构建。
+
+```sh
+for source in "$exports/decoder.pt2" "$exports/decoder.onnx"; do
+    python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
+        "$AXONMILL/axonmill/compilers/prefix.py" "$source" --baseline-worker "$OLD_WORKER"
+done
+```
+
+核函数耗时由 AxonMill 的可选 CUPTI 工具另行测量，使用说明见其 `docs/prefix-plan.md`。部署和上面的独立计时都无需该工具。

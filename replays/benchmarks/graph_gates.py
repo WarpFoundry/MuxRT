@@ -1,4 +1,4 @@
-"""Compare two plans for one exported decoder with the same CUDA worker."""
+"""Compare plans or CUDA workers for the same exported decoder."""
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -46,28 +46,34 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("host", "worker", "optimizer", "source"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--baseline-worker", type=Path,
+                        help="compare two workers with the same optimized plan instead of toggling fusion")
     args = parser.parse_args()
     torch.set_num_threads(2)
     graph = (torch_graph if args.source.suffix == ".pt2" else onnx_graph)(args.source)
     prompt = list(range(16))
-    modes = ("plain", "fused")
+    modes = ("baseline", "candidate") if args.baseline_worker else ("plain", "fused")
+    workers = [args.baseline_worker or args.worker, args.worker]
     counts, samples, sessions = {}, [], {}
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         root = Path(tmp)
         base = root/"base"
         graph.package(base, args.worker)
-        for mode in modes:
+        for mode, worker in zip(modes, workers, strict=True):
             path = root/f"{mode}.json"
             subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy"] +
                            (["--no-fusion"] if mode == "plain" else []), check=True)
             plan = json.loads(path.read_text())
-            graph.package(root/mode, args.worker, plan=plan)
+            graph.package(root/mode, worker, plan=plan)
             target = json.loads((root/mode/"package/muxrt_model.json").read_text())["targets"]["cuda"]
             phase = target["execution_plan"]["tasks"]["forward"]["phases"]["prefill"]
             counts[mode] = len(phase["nodes"])
             if mode == "fused":
                 gates = plan["silu_mul"]
                 assert counts["plain"]-counts["fused"] == len(gates) > 0
+        if args.baseline_worker:
+            assert (root/"baseline.json").read_bytes() == (root/"candidate.json").read_bytes()
+            assert counts["baseline"] == counts["candidate"]
         # Compare per-position distributions on identical inputs, outside timing.
         case = [(prompt[:1], prompt[1:]+[0], None)]
         a, b = [run(args.host, root/mode, case, trace=True)[0] for mode in modes]
@@ -89,10 +95,13 @@ def main():
                 if pair >= 0:
                     samples.append(dict(pair=pair, mode=mode, first_ms=prefill, next16_ms=decode))
 
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
     timings = {mode: {key: median(s[key] for s in samples if s["mode"] == mode)
                       for key in ("first_ms", "next16_ms")} for mode in modes}
     print(json.dumps(dict(**graph.identity(), hardware=torch.cuda.get_device_name(),
                           worker_sha256=hashlib.sha256(args.worker.read_bytes()).hexdigest(),
+                          baseline_sha256=hashlib.sha256(workers[0].read_bytes()).hexdigest(),
+                          plan_sha256=digest,
                           prompt=prompt, generated=expected, execution_nodes=counts,
                           aligned_logits=list(a.shape), max_absolute_error=float((a-b).abs().max()),
                           medians_ms=timings, samples=samples), indent=2))

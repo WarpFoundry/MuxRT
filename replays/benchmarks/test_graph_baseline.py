@@ -1,10 +1,11 @@
 """Offline validation for the graph/vLLM comparison protocol."""
 from copy import deepcopy
 import json
+import tempfile
 from pathlib import Path
 import unittest
 
-from .graph_baseline import check_vllm, summarize
+from .graph_baseline import check_vllm, checkpoint_digest, digest, summarize
 
 
 def read(name):
@@ -16,6 +17,26 @@ class BaselineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.report = read("vllm-multipage")
+
+    def test_checkpoint_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            single = source/"model.safetensors"
+            single.write_bytes(b"old")
+            self.assertEqual(checkpoint_digest(source), digest(single))
+            index = source/"model.safetensors.index.json"
+            index.write_text(json.dumps(dict(weight_map=dict(a="a.safetensors", b="b.safetensors"))))
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                checkpoint_digest(source)
+            single.rename(source/"a.safetensors")
+            second = source/"b.safetensors"
+            second.write_bytes(b"second")
+            before = checkpoint_digest(source)
+            second.write_bytes(b"changed")
+            self.assertNotEqual(checkpoint_digest(source), before)
+            index.write_text(json.dumps(dict(weight_map=dict(a="../bad.safetensors"))))
+            with self.assertRaisesRegex(ValueError, "shard name"):
+                checkpoint_digest(source)
 
     def test_reject_unmatched_settings(self):
         settings = self.report["runs"][1]["runtime"]

@@ -14,6 +14,7 @@ import transformers
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from builders.graph.frontends import torch_graph
+from .graph_baseline import checkpoint_digest
 
 PROMPTS = ("The capital of France is", "One plus one is",
            "The largest planet in the solar system is", "In the beginning",
@@ -180,8 +181,7 @@ onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
     expected = torch.stack([item[2] for item in cases])
     metrics = compare(native, expected)
     mismatches = metrics.pop("top1_mismatches")
-    with (args.source/"model.safetensors").open("rb") as handle:
-        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    digest = checkpoint_digest(args.source)
     # Select the largest absolute vocabulary error per prompt even when
     # greedy IDs agree. Keep the earliest position for tied maxima.
     peaks = (native-expected).abs().amax(dim=-1)

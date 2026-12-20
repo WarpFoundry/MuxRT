@@ -769,7 +769,7 @@ AxonMill 提议的 `rms_rotary` 从旋转节点指向 RMS 节点。引擎复核�
 
 使用同机 graph_baseline 的 `--capture-lengths` 报告作为 REFERENCE。FOLDER 使用
 支持 `trace_top_scores` 的 graph-cuda worker，图、权重和生成策略须与原报告相同。
-AUDIT 是 check_weights.py 的结果，SOURCE 是已核对的本地检查点。
+AUDIT 是 check_weights.py 的结果，SOURCE 是已核对的本地检查点。支持单个 model.safetensors 或 model.safetensors.index.json 指向的同目录分片。核验时仅保留一种布局，避免两个引擎选择不同文件。单文件摘要沿用文件 SHA-256。分片摘要覆盖索引文件和全部引用文件，按文件名到 SHA-256 十六进制字符串的映射排序，使用 Python 默认分隔符的 json.dumps(files, sort_keys=True) 编码为 UTF-8 后再次计算 SHA-256。更换索引或分片后应重新核验。
 
 ```sh
 python3 -m replays.benchmarks.graph_scores "$HOST" "$FOLDER" "$SOURCE" "$AUDIT" "$REFERENCE" > scores.json

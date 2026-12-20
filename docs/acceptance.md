@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 分片权重与双入口制品核验
+
+[四组核验记录](../replays/evidence/graph-checkpoint/indexed-weights.jsonl)。以 SmolLM2-135M-Instruct 的原始单文件检查点为对照。按参数名称排序，将偶数和奇数位置分别写入两个临时 SafeTensors 分片并生成索引。AxonMill 6cea495 分别对 Torch 和 ONNX 导入的 BF16 增量包逐张量核验，MuxRT 的 graph_baseline.check_package 在容量 32 下独立复算检查点、配置、逻辑图和制品权重摘要。四组均覆盖 272 个参数。不同分片布局产生不同检查点摘要，制品的图和权重摘要不变。此处只验证输入与制品的对应关系。
+
+另对 c8fbb02f 的原生读取器运行 Dense 的 w8_layout.py 和 mixed_layout.py。使用本机 0.2.0-rc36 的 native-chat 宿主和新编译插件，混合 BF16/W8 合成负载在短、长两种提示下各生成八个词元，与 CPU FP64 参考序列一致。没有验证 FP4 性能。
+
 ## 原生权重读取器迁移
 
 以 85486130 为对照，从独立源码目录构建 Dense、Omni、SD15、Whisper 和 DDPM 五个 CUDA 插件。相同 RTX 5060 Ti、原始检查点及请求下，逐一比较检查结果、执行步数和完整输出的 SHA-256。[回放工具](../replays/benchmarks/native_stock/checkpoint_reader.py)在结果不一致时终止。[六组通过记录](../replays/evidence/graph-checkpoint/native-weights.jsonl)只保存匹配后的摘要。

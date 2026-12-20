@@ -25,11 +25,33 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def checkpoint_digest(source):
+    """Recompute the local weight identity independently of the optimizer."""
+    index = source/"model.safetensors.index.json"
+    single = source/"model.safetensors"
+    if not index.exists():
+        return digest(single)
+    if single.exists():
+        raise ValueError("ambiguous single and sharded checkpoint")
+    raw = index.read_bytes()
+    mapping = json.loads(raw)["weight_map"]
+    if not isinstance(mapping, dict) or not mapping:
+        raise ValueError("expected nonempty checkpoint index")
+    hashes = {index.name: hashlib.sha256(raw).hexdigest()}
+    for part in mapping.values():
+        if (not isinstance(part, str) or Path(part).name != part or "\x00" in part
+                or Path(part).suffix != ".safetensors"):
+            raise ValueError("invalid checkpoint shard name")
+        if part not in hashes:
+            hashes[part] = digest(source/part)
+    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+
 def check_package(source, folder, audit, *, capacity=CAPACITY):
     manifest = json.loads((folder/"package/muxrt_model.json").read_text())
     target = manifest["targets"]["cuda"]
     graph = target["worker_options"]["graph"]
-    ids = dict(checkpoint_sha256=digest(source/"model.safetensors"), config_sha256=digest(source/"config.json"),
+    ids = dict(checkpoint_sha256=checkpoint_digest(source), config_sha256=digest(source/"config.json"),
                weights_sha256=digest(folder/"package/weights.bin"),
                graph_sha256=hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest())
     if any(audit.get(k) != v for k, v in ids.items()) or not audit.get("verified_parameters"):

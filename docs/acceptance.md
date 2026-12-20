@@ -1,5 +1,31 @@
 # 需求、实现与提交对照
 
+## 通用图执行与 vLLM 的 BF16 单流对照
+
+**长提示和解码均未达到目标。** MuxRT `5b9bfe7d`、`6b21e9aa`，AxonMill `61748f4`、`3b749d2`，vLLM 0.35.0。RTX 5060 Ti，驱动 595.112.07，SmolLM2-135M-Instruct，原始 BF16，无剪枝、量化、投机解码或跨请求前缀复用。KV 均为 BF16、16 行一页，单卡单请求，容量 528。AxonMill 按名称、形状和原始字节核对 272 个参数张量以及共享嵌入关系，两张派生旋转表单列。Torch 和 ONNX 产出的清单、工作进程及权重文件逐字节相同。计时选择 ONNX 构建的包。
+
+每个进程预热两轮，每轮三个长度，之后各长度 8 条固定随机 ID 输入。隔离进程按 MuxRT、vLLM、vLLM、MuxRT 顺序执行，每长度每引擎合计 16 次测量。以贪心生成 16 个 ID，不因 EOS 提前结束。首个 ID 计时包含请求传输、调度、预填充与采样。续写吞吐取 15 除以首个 ID 至最终结果的中位秒数。MuxRT 使用 Rust SDK 暂停后立即续写，vLLM 使用 AsyncLLM 连续生成，两个客户端仅回传首个及最终结果。包括本地通信和 MuxRT 的续写边界开销，不能单独证明纯预填充吞吐。
+
+| 提示长度 | 首个 ID 毫秒 MuxRT / vLLM | 续写 ID/s MuxRT / vLLM | 续写相对速度 |
+|---|---:|---:|---:|
+| 16 | 3.318 / 5.482 | 371.4 / 730.5 | 50.8% |
+| 128 | 25.253 / 5.561 | 344.2 / 729.8 | 47.2% |
+| 512 | 111.840 / 6.364 | 273.3 / 718.3 | 38.1% |
+
+表中采用[多页并行后的对照](../replays/evidence/graph-checkpoint/vllm-multipage.json)，vLLM 捕获大小为 1、16、128、512，使用 FULL_AND_PIECEWISE，未启用 eager。NVML 每 10 毫秒按进程组采样，观测峰值分别为 544 和 630 MiB，可能漏掉短峰值。每个引擎的两次运行各自可复现。24 个不同输入有 7 个完整输出序列在引擎间不同。随机 ID 无任务标签，不能评价准确率。另用[容量 32 的 16 条文本](../replays/evidence/graph-checkpoint/multi-reference.json)复验，两种来源的增量和重算四条路径最大差异为 0，与 Transformers 逐步重算对齐的 256 个位置仍有 2 个首选不同。
+
+[首轮默认捕获](../replays/evidence/graph-checkpoint/vllm-default.json)与[指定捕获尺寸的旧版](../replays/evidence/graph-checkpoint/vllm-captured.json)都使用修改前的 MuxRT。指定尺寸后，512 个输入的 vLLM 首个 ID 从 7.419 降至 6.058 毫秒。随后 MuxRT 让不同 warp 负责不同的键页，权重乘值时复用页地址。512 个输入下首个 ID 从 168.938 降至 111.840 毫秒，续写从 204.4 提至 273.3 ID/s。各输入的新旧 MuxRT 生成结果相同。
+
+独立 CUPTI 分析使用递增 ID，每次预填充处理 16 行。以下时长单位为微秒，每个预填充块和每个解码步分别取平均。512 个输入仍需 32 个预填充块。新版每块线性投影约 2300 微秒，整次预填充累计约 74 毫秒，已超过对照的完整首个 ID 延迟。
+
+| 输入 | 注意力每块旧 → 新 | 注意力每步旧 → 新 | 采集记录 |
+|---|---:|---:|---|
+| 16 | 123 → 118 | 176 → 137 | [旧](../replays/evidence/graph-checkpoint/cost-16.json) / [新](../replays/evidence/graph-checkpoint/multi-16.json) |
+| 128 | 607 → 204 | 659 → 357 | [旧](../replays/evidence/graph-checkpoint/cost-128.json) / [新](../replays/evidence/graph-checkpoint/multi-128.json) |
+| 512 | 2366 → 580 | 2321 → 1092 | [旧](../replays/evidence/graph-checkpoint/cost-512.json) / [新](../replays/evidence/graph-checkpoint/multi-512.json) |
+
+[复现方法](../builders/graph/README.md#单卡-bf16-的-vllm-对照)。新增 147 行的十页分组注意力用例，SDK 与服务结果一致，分页追加与连续重算逐元素相等，CPU 参考在约定容差内。完整前向、因果状态、非因果回退、生成与续写测试通过。
+
 ## 固定图和计划的 CUDA 工作进程对照
 
 MuxRT `0c7e79f6` 与 `4cc9104b`，AxonMill `bd6d204`。RTX 5060 Ti 上使用原始 BF16 SmolLM2-135M-Instruct，容量 32，无剪枝、量化及投机解码。同一图、权重、454 节点的物理执行计划和 SDK。各进程先预热 4 次，再交替顺序测试 24 对，关闭采集工具。输入为 ID 0 至 15，首个 ID 耗时包括预填充、贪心采样及本地通信。续写在同一会话上追加 16 个 ID。表中是毫秒中位数及新版耗时更短的配对数。

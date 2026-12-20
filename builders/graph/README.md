@@ -177,3 +177,27 @@ done
 ```
 
 核函数耗时由 AxonMill 的可选 CUPTI 工具另行测量，使用说明见其 `docs/prefix-plan.md`。部署和上面的独立计时都无需该工具。
+
+## 单卡 BF16 的 vLLM 对照
+
+此基准需要 Linux、单张 NVML 可见的 CUDA 卡、含 stream_input 示例的 release 构建、本地 vLLM 0.35.0 环境，以及共享词嵌入的 BF16 检查点。沿用上文的模型、外部工具目录及编译好的工作进程，使用新目录和容量 528。先导出两种图并核对权重、部署清单和工作进程，再选其中一份运行。
+
+```sh
+work=$(mktemp -d)
+python "$AXONMILL/axonmill/compilers/export_decoder.py" "$CHECKPOINT" "$work" --capacity 528
+python -m builders.graph "$work/decoder.onnx" "$work/base" --worker "$tmp/worker"
+python -I "$AXONMILL/axonmill/compilers/prefix.py" "$work/base" "$work/plan.json" --greedy
+for ext in pt2 onnx; do
+    python -m builders.graph "$work/decoder.$ext" "$work/$ext" --worker "$tmp/worker" --plan "$work/plan.json"
+    python "$AXONMILL/axonmill/compilers/check_weights.py" "$CHECKPOINT" "$work/$ext" > "$work/$ext-audit.json"
+done
+cmp "$work/pt2-audit.json" "$work/onnx-audit.json"
+for file in muxrt_model.json weights.bin worker; do
+    cmp "$work/pt2/package/$file" "$work/onnx/package/$file"
+done
+python -m replays.benchmarks.graph_baseline target/release/muxrt "$work/onnx" \
+    "$CHECKPOINT" "$work/onnx-audit.json" --capture-lengths > "$work/paired.json"
+python -m unittest replays.benchmarks.test_graph_baseline
+```
+
+移除 `--capture-lengths` 可观察 vLLM 在当前容量和单序列限制下的默认捕获配置。独立采集 GPU 时间线时使用 AxonMill 的 `graph_profile.py`，指定 `--prompt-tokens 512 --decode-steps 15`。基准比较首个 ID 和后续 15 个 ID 的客户端时间，输出全部样本、生成结果和显存采样。随机提示只衡量执行代价和引擎间输出一致性，任务质量需另行评估。

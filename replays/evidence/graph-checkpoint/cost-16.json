@@ -1,0 +1,55 @@
+{
+  "prefill": {
+    "steps": 4,
+    "mean_span_us": 2898.903,
+    "mean_gap_us": 143.0505,
+    "mean_kernel_us": {
+      "tiled_projection": 2291.097,
+      "causal_attention": 122.50525,
+      "short_rms": 91.2075,
+      "compute": 84.265,
+      "argmax_token": 73.95925,
+      "rotate": 49.99325,
+      "map_page": 41.66525,
+      "gather_prompt": 1.16
+    }
+  },
+  "decode": {
+    "steps": 60,
+    "mean_span_us": 2578.313633333333,
+    "mean_gap_us": 133.90323333333333,
+    "mean_kernel_us": {
+      "tiled_projection": 1982.5546333333334,
+      "causal_attention": 176.475,
+      "short_rms": 102.19618333333334,
+      "compute": 83.32983333333333,
+      "rotate": 50.52693333333333,
+      "argmax_token": 45.12141666666666,
+      "map_page": 2.7888,
+      "feedback": 1.4176
+    }
+  },
+  "prompt_tokens": 16,
+  "decode_steps": 15,
+  "generated": [
+    198,
+    1,
+    4093,
+    198,
+    1780,
+    314,
+    260,
+    768,
+    1273,
+    1502,
+    282,
+    2173,
+    338,
+    5547,
+    260,
+    2106
+  ],
+  "graph_sha256": "67b2c0ee42060c1811dbe26086d5142e8475de3d750edcfe41082b67b4fc8892",
+  "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+  "worker_sha256": "195c676d1839ad1a82188b243539aa686f73213ee9a68658569f7669dec3d5b5"
+}

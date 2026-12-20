@@ -4,8 +4,6 @@ import json
 from pathlib import Path
 import shutil
 
-from .prefix import analyze
-
 
 class Graph:
     def __init__(self):
@@ -80,19 +78,35 @@ class Graph:
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"])
         return out
 
-    def package(self, destination, worker, *, mode="full"):
+    def identity(self):
+        ir = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
+        return dict(graph_sha256=hashlib.sha256(json.dumps(ir, sort_keys=True).encode()).hexdigest(),
+                    weights_sha256=hashlib.sha256(self.weights).hexdigest())
+
+    def package(self, destination, worker, *, plan=None):
         ir = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
         nodes = [dict(id=f"n{i}", op=f"{n['op']}.{i}", reads=[],
                       inputs=[x for x in n["args"] if x not in self.constants])
                  for i, n in enumerate(self.nodes)]
         groups, states = [], {}
-        if mode not in ("full", "prefix", "replay"):
-            raise ValueError("unknown graph execution mode")
         entry = "forward"
-        if mode != "full":
-            prefix = analyze(self, mode == "replay")
-            entry = "replay" if prefix.fallback else "append"
-            ir["prefix"] = dict(axes=prefix.axes, fallback=prefix.fallback)
+        if plan is not None:
+            if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
+                raise ValueError("unsupported prefix plan version")
+            for key, digest in self.identity().items():
+                if plan.get(key) != digest:
+                    raise ValueError(f"prefix plan mismatch: {key}")
+            axes, history, fallback = (plan.get(k) for k in ("axes", "history", "fallback"))
+            if (not isinstance(axes, list) or len(axes) != len(nodes)
+                    or not all(isinstance(x, str) for x in axes)
+                    or not isinstance(history, list) or not all(isinstance(x, str) for x in history)
+                    or len(set(history)) != len(history) or set(history) - {n["id"] for n in nodes}
+                    or "fallback" not in plan
+                    or (fallback is not None and (not isinstance(fallback, str) or not fallback or history))
+                    or (fallback is None and nodes[-1]["id"] not in history)):
+                raise ValueError("invalid prefix plan layout")
+            entry = "replay" if fallback is not None else "append"
+            ir["prefix"] = dict(axes=axes, fallback=fallback)
         page_rows = 16
         if entry == "append":
             ir["prefix"]["page_rows"] = page_rows
@@ -100,9 +114,9 @@ class Graph:
         for index, (node, source) in enumerate(zip(nodes, self.nodes, strict=True)):
             rows, cols = source["shape"]
             name = node["id"]
-            if entry == "append" and name in prefix.history:
+            if entry == "append" and name in history:
                 # Logical K transpose is stored as contiguous token vectors.
-                if prefix.axes[index] == "keys":
+                if axes[index] == "keys":
                     rows, cols = cols, rows
                 pages = (rows+page_rows-1)//page_rows
                 size = page_rows*cols*2
@@ -114,7 +128,7 @@ class Graph:
             else:
                 size = (1 if entry == "append" else rows)*cols*2
                 workspace += (size+255)//256*256
-        phase = dict(nodes=nodes, next=[] if mode == "full" else [entry], terminal=True)
+        phase = dict(nodes=nodes, next=[] if entry == "forward" else [entry], terminal=True)
         flow = dict(entry=entry, phases={entry: phase})
         execution = dict(version=1, states=states, tasks=dict(forward=flow))
         mib = 1 << 20

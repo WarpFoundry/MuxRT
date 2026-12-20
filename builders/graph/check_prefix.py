@@ -2,13 +2,15 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 
 import torch
 
 from .check import replay
 from .frontends import torch_graph, onnx_graph
-from .prefix import analyze
 
 
 class Block(torch.nn.Module):
@@ -50,7 +52,17 @@ def check_work(trace, graph, proof, append):
             assert record["rhs_pages"] == (pos//16+1 if paged else 0)
 
 
-def check_case(host, worker, root, masking, length, width):
+def fixture(graph, masking):
+    # Known two-block test vectors. Do not infer dependencies here.
+    block = ["rows", "keys", "scores"] + (["bias"] if masking != "none" else [])
+    block += ["probability", "rows", "rows", "rows"]
+    stable = masking == "strict"
+    return dict(version=1, **graph.identity(), axes=["rows"] + block*2,
+                history=["n0", "n10", "n16", "n2", "n8"] if stable else [],
+                fallback=None if stable else "test replay")
+
+
+def check_case(host, worker, root, masking, length, width, optimizer):
     module = torch.nn.Sequential(Block(masking, length, width), Block(masking, length, width))
     x = torch.randn(length, width).bfloat16()
     pt, on = root/"source.pt2", root/"source.onnx"
@@ -63,12 +75,35 @@ def check_case(host, worker, root, masking, length, width):
     assert torch.equal(expected[0], expected[length-1][:1]) == stable
     gold, peak, work = None, 0., {}
     for source, graph in graphs.items():
-        proof = analyze(graph)
-        assert bool(proof.history) == stable
-        assert (proof.fallback is None) == stable
+        expected_plan = fixture(graph, masking)
+        for change in (dict(version=2), dict(graph_sha256="wrong"), dict(weights_sha256="wrong"),
+                       dict(axes=[]), dict(history=["n999"])):
+            try:
+                graph.package(root/"invalid", worker, plan={**expected_plan, **change})
+            except ValueError:
+                assert not (root/"invalid").exists()
+            else:
+                raise AssertionError(change)
+        if optimizer:
+            base = root/f"{source}-base"
+            graph.package(base, worker)
         for mode in ("prefix", "replay"):
             folder = root/f"{source}-{mode}"
-            graph.package(folder, worker, mode=mode)
+            plan = dict(expected_plan)
+            if mode == "replay":
+                plan.update(history=[], fallback="forced replay")
+            if optimizer:
+                path = root/f"{source}-{mode}.json"
+                subprocess.run([sys.executable, "-I", optimizer, base, path] +
+                               (["--replay"] if mode == "replay" else []), check=True)
+                plan = json.loads(path.read_text())
+                assert plan["axes"] == expected_plan["axes"]
+                assert plan["history"] == (expected_plan["history"] if mode == "prefix" else [])
+                assert (plan["fallback"] is None) == (stable and mode == "prefix")
+            proof = SimpleNamespace(**plan)
+            if mode == "prefix":
+                automatic = proof
+            graph.package(folder, worker, plan=plan)
             phase = "append" if mode == "prefix" and stable else "replay"
             def observe(trace):
                 check_work(trace, graph, proof, phase == "append")
@@ -118,20 +153,21 @@ def check_case(host, worker, root, masking, length, width):
             else:
                 raise AssertionError("accepted false causal proof")
     print(json.dumps(dict(mask=masking, capacity=length, width=width, error=peak,
-                          states=sorted(proof.history), fallback=proof.fallback, work=work)), flush=True)
+                          states=sorted(automatic.history), fallback=automatic.fallback, work=work)), flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("worker", type=Path)
+    parser.add_argument("--optimizer", type=Path, help="optional external Python plan generator")
     args = parser.parse_args()
     torch.manual_seed(83)
     torch.set_num_threads(1)
     for mask, length, width in [("strict", 6, 8), ("finite", 6, 6), ("none", 6, 8),
                                  ("strict", 35, 8)]:
         with tempfile.TemporaryDirectory() as work:
-            check_case(args.host, args.worker, Path(work), mask, length, width)
+            check_case(args.host, args.worker, Path(work), mask, length, width, args.optimizer)
 
 
 if __name__ == "__main__":

@@ -41,6 +41,50 @@ __global__ void tiled_projection(const B* x,const B* w,B* y,int inputs,int outpu
     }
 }
 
+// Reuse each weight fragment across four groups of eight prompt rows,
+// and each activation fragment across two groups of sixteen output features.
+// Each accumulator follows tiled_projection's original K order.
+__global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
+    using namespace muxrt::cuda::bf16_detail;
+    int group=threadIdx.x/4, pair=threadIdx.x%4;
+    int col=blockIdx.x*32+group, row=blockIdx.y*32;
+    auto weights=reinterpret_cast<const unsigned*>(w+col*inputs);
+    const unsigned* activation[4];
+    #pragma unroll
+    for (int r=0;r<4;++r) {
+        int i=row+8*r+group;
+        activation[r]=reinterpret_cast<const unsigned*>(x+(i<rows ? i : 0)*inputs);
+    }
+    F sum[2][4]{};
+    #pragma unroll 2
+    for (int j=pair;j<inputs/2;j+=8) {
+        R b[4];
+        #pragma unroll
+        for (int r=0;r<4;++r) b[r]={{activation[r][j],activation[r][j+4]}};
+        #pragma unroll
+        for (int c=0;c<2;++c) {
+            auto t=weights+c*8*inputs+j;
+            A a{{t[0],t[4*inputs],t[4],t[4*inputs+4]}};
+            #pragma unroll
+            for (int r=0;r<4;++r) dot(sum[c][r],a,b[r]);
+        }
+    }
+    #pragma unroll
+    for (int r=0;r<4;++r) {
+        #pragma unroll
+        for (int i=0;i<2;++i) {
+            int dest=row+8*r+pair*2+i;
+            if (dest>=rows) continue;
+            #pragma unroll
+            for (int c=0;c<2;++c) {
+                auto out=y+dest*outputs+col+c*16;
+                out[0]=B(sum[c][r].x[i]);
+                out[8]=B(sum[c][r].x[i+2]);
+            }
+        }
+    }
+}
+
 __global__ void projection(const B* x,const B* w,B* y,int inputs,int outputs) {
     int col=blockIdx.x*blockDim.y+threadIdx.y;
     if (col>=outputs) return;

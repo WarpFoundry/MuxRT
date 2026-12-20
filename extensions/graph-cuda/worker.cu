@@ -213,6 +213,11 @@ struct Instruction {
             auto k=args[0].shape[1];
             if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*k;
             if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0) {
+                if (rows>=32 && n%32==0 && (rows+31)/32*(n/32)>=256) {
+                    block_projection<<<dim3(n/32,(rows+31)/32),32>>>(a,args[1].weight,out,k,n,rows);
+                    check(cudaGetLastError());
+                    return;
+                }
                 dim3 grid(n/16,(rows+7)/8);
                 if (k%128==0) tiled_projection<8><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
                 else if (k%64==0) tiled_projection<4><<<grid,32>>>(a,args[1].weight,out,k,n,rows);

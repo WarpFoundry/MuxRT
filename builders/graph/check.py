@@ -233,6 +233,25 @@ def aligned_kernels(root, host, worker):
     print("Aligned projections and multi-warp attention passed")
 
 
+def projection_tails(root, host, worker):
+    # Dyadic inputs keep all partial sums exact in FP32. Check both sides of
+    # the row threshold, partial tiles and unpaired K and output fragments.
+    for rows, inputs, outputs in ((31, 64, 32), (32, 48, 64), (33, 128, 96),
+                                  (47, 80, 48), (65, 192, 32), (129, 48, 1664)):
+        graph = Graph()
+        x = torch.randint(-4, 5, (rows, inputs)).bfloat16()/8
+        w = torch.randint(-4, 5, (outputs, inputs)).bfloat16()/8
+        data = graph.input("x", list(x.shape))
+        weight = graph.weight("w", list(w.shape), w.view(torch.uint16).numpy().tobytes())
+        graph.emit("project", "linear", [data, weight])
+        folder = root/f"projection-{rows}"
+        graph.package(folder, worker)
+        gold = (x.float() @ w.float().T).bfloat16().float()
+        _, peak = replay(host, folder, [x], [gold], True)
+        assert peak == 0, (rows, inputs, outputs, peak)
+    print("Projection boundaries and partial tiles passed")
+
+
 def paged_attention(root, host, worker):
     # More than eight pages, so at least one warp must revisit the directory.
     # The incomplete final page exercises both the key and value tails.
@@ -331,6 +350,7 @@ def main():
         rms_boundaries(root, args.host, args.worker)
         gate_check(root, args.host, args.worker)
         aligned_kernels(root, args.host, args.worker)
+        projection_tails(root, args.host, args.worker)
         paged_attention(root, args.host, args.worker)
 
 

@@ -9,7 +9,7 @@ import struct
 import subprocess
 import tempfile
 
-from builders.graph.batch import inspect_denoiser
+from builders.graph.batch import hardware, inspect_denoiser, sha
 from .denoise_batch import jobs, outputs
 from .denoise_latents import instrument
 
@@ -45,18 +45,30 @@ def run(host, deployment, scratch, package, trace, steps):
                for op in step["resources"]["operators"])
     if peak != (0 if width == 1 else width):
         raise ValueError("did not exercise requested width")
+    rgb = outputs(rows, len(steps), steps)
+    # Instrumentation is compiled from source. Cross-check the unmodified
+    # deployment on the same seeds before attaching its identity.
+    production = subprocess.check_output([host, "run", deployment/"deploy.json"],
+        env=dict(env, MUXRT_CACHE=str(scratch/"production-cache"), MUXRT_MEASURE_WORKER_STEPS="0"),
+        input=jobs(model, steps), timeout=120)
+    if outputs(list(map(json.loads, production.splitlines())), len(steps), steps) != rgb:
+        raise ValueError("instrumented images differ from deployed worker")
     return dict(width=width, weights_sha256=info["weights_sha256"],
-                rgb_sha256=outputs(rows, len(steps), steps), states=read_states(trace.read_bytes(), steps))
+                deployment=dict(graph_sha256=info["graph_sha256"], worker_sha256=info["worker_sha256"],
+                                probe_sha256=sha(package/"worker")),
+                rgb_sha256=rgb, states=read_states(trace.read_bytes(), steps))
 
 
 def compare(host, pairs, root, builds):
     steps = [4, 3, 1, 2, 2, 3, 4, 1]
     results = [run(host, folder, root/str(i), *builds[source], steps)
                for i, (source, folder) in enumerate(pairs)]
+    deployments = [result.pop("deployment") for result in results]
     widths = [result.pop("width") for result in results]
     if widths[0] != 1 or max(widths) < 2 or any(row != results[0] for row in results[1:]):
         raise ValueError("missing serial control or inconsistent FP32 states")
-    return dict(widths=widths, steps=steps, **results[0])
+    return dict(widths=widths, steps=steps, deployments=deployments,
+                host_sha256=sha(host), hardware=hardware(), **results[0])
 
 
 if __name__ == "__main__":

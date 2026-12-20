@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -73,7 +74,7 @@ class BatchPolicy(TestCase):
         with self.assertRaises(ValueError):
             select(self.policy, self.host, self.folders, 16)
 
-    def test_denoise_reserves_all_sessions(self, _hardware):
+    def denoiser(self):
         from .batch import inspect_denoiser
 
         folder = self.folders[0]
@@ -88,6 +89,33 @@ class BatchPolicy(TestCase):
         width, data = inspect_denoiser(folder)
         data.pop("session_mib")
         policy = dict(self.policy, **data, schema="denoiser-batch-v1", batch_size=width)
+        return policy, folder, package
+
+    def test_select_plan_by_identity_at_fixed_width(self, _hardware):
+        policy, folder, package = self.denoiser()
+        alternative = self.root/"alternative"
+        shutil.copytree(folder, alternative)
+        (alternative/"package/plugin.json").write_text('{"batch_size":2,"denoiser":{"version":1}}')
+        chosen = dict(policy, schema="denoiser-plan-v1")
+        for paths in ([alternative, folder], [folder, alternative]):
+            self.assertEqual(select(chosen, self.host, paths, 16), folder/"deploy.json")
+            with self.assertRaises(ValueError):
+                select(policy, self.host, paths, 16)
+        for paths in ([alternative], [folder, folder]):
+            with self.assertRaises(ValueError):
+                select(chosen, self.host, paths, 16)
+        with self.assertRaises(ValueError):
+            select(chosen, self.host, [folder], 15)
+        for name in ("worker", "diffusion_pytorch_model.safetensors", "scheduler_config.json"):
+            path = package/name
+            original = path.read_bytes()
+            path.write_bytes(b'{"changed":true}')
+            with self.assertRaises(ValueError):
+                select(chosen, self.host, [alternative, folder], 16)
+            path.write_bytes(original)
+
+    def test_denoise_reserves_all_sessions(self, _hardware):
+        policy, folder, package = self.denoiser()
         self.assertEqual(select(policy, self.host, [folder], 16), folder/"deploy.json")
         covered = dict(policy, required_shared=["attention"], operator_widths={"attention": 2})
         self.assertEqual(select(covered, self.host, [folder], 16), folder/"deploy.json")

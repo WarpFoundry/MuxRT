@@ -80,7 +80,7 @@ def hardware():
 
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
-    if not isinstance(policy, dict) or policy.get("schema") not in ("graph-batch-v1", "denoiser-batch-v1"):
+    if not isinstance(policy, dict) or policy.get("schema") not in ("graph-batch-v1", "denoiser-batch-v1", "denoiser-plan-v1"):
         raise ValueError("unsupported batch policy")
     width = policy["batch_size"]
     total = policy["total_session_mib"]
@@ -90,7 +90,8 @@ def select(policy, host, folders, budget):
         raise ValueError("invalid batch size or session budget")
     if policy["host_sha256"] != sha(host) or policy["hardware"] != hardware():
         raise ValueError("host or device differs from replay")
-    diffusion = policy["schema"] == "denoiser-batch-v1"
+    by_plan = policy["schema"] == "denoiser-plan-v1"
+    diffusion = by_plan or policy["schema"] == "denoiser-batch-v1"
     read_package = inspect_denoiser if diffusion else inspect
     sessions = policy["max_sessions"] if diffusion else width
     if type(sessions) is not int or not width <= sessions <= 64:
@@ -111,15 +112,17 @@ def select(policy, host, folders, budget):
         actual, identity = read_package(folder, requested=width)
         if width != actual:
             continue
+        if by_plan and identity["graph_sha256"] != policy["graph_sha256"]:
+            continue
         if chosen is not None:
-            raise ValueError("duplicate batch width")
+            raise ValueError("duplicate selected plan" if by_plan else "duplicate batch width")
         if identity.pop("session_mib")*sessions != total:
             raise ValueError("session reservation differs from replay")
         if any(policy[k] != value for k, value in identity.items()):
             raise ValueError("graph, worker or weights differ from replay")
         chosen = folder/"deploy.json"
     if chosen is None:
-        raise ValueError("selected width unavailable")
+        raise ValueError("selected plan unavailable" if by_plan else "selected width unavailable")
     return chosen
 
 

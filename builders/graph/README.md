@@ -683,6 +683,31 @@ python3 -m replays.benchmarks.native_stock.denoise_batch_latents "$HOST" \
 
 --compare-plans 校验相同权重、工作进程、逻辑图、调度器配置、会话上限和批宽，允许实现选择、临时槽、物理节点和设备会话预留不同。这类报告只对比执行计划，不能用于筛选批宽。
 
+### 同批宽下筛选去噪计划
+
+沿用[最近邻上采样视图](#最近邻上采样视图)的四个部署包和环境。再导入同样会话数和批宽的基础图。这里 control 是通道视图、隐式卷积和临时槽联合优化计划，在第一轮作为候选，在第二轮作为对照。使用同一份插件源码、工作进程和硬件。
+
+```bash
+"$HOST" import "$CHECKPOINT" base1 --graph "$EXPORTS/denoiser.onnx" --max-sessions 4
+"$HOST" import "$CHECKPOINT" base4 --graph "$EXPORTS/denoiser.pt2" --max-sessions 4 --batch-size 4
+python3 -m replays.benchmarks.native_stock.denoise_batch_latents "$HOST" \
+  --pair "$PWD" base1 --pair "$PWD" base4 --pair "$PWD" control1 --pair "$PWD" control4 \
+  --pair "$PWD" new1 --pair "$PWD" new4 > states.json
+for w in 1 4; do
+  for pair in "base control 124" "control new 32"; do
+    read -r left right budget <<< "$pair"
+    python3 -m replays.benchmarks.native_stock.denoise_batch --compare-plans \
+      "$HOST" "$left$w" "$right$w" > "$left$w.json"
+    PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.select_denoiser \
+      "$left$w.json" states.json --max-session-mib "$budget" > "$left$w-policy.json"
+    python3 -m builders.graph.batch "$left$w-policy.json" "$HOST" "$left$w" "$right$w" \
+      --max-session-mib "$budget"
+  done
+done
+```
+
+诊断程序用临时编译的工作进程采集中间状态，并在原部署上用相同输入复核最终图像。旧状态报告缺少制品标识，须重跑。denoiser-plan-v1 复用批宽建议的身份与预算字段，允许多个同宽候选，按 graph_sha256 选出唯一匹配包，再核验工作进程、权重、宿主、硬件、会话数和总预留。selected 表示报告中的相对角色，选包不依赖目录顺序或名称。只使用可信的测量报告和制品。筛选和本地检查均在部署前执行。
+
 ### 空间算子的覆盖与复测
 
 使用上节流程，改用包含 scratch_slots 的联合计划，每会话 8 MiB，四个会话合计 32 MiB。对照版本为 38088f57。用同一宿主、同一计划和权重分别搭配旧、新 worker 导入 OLD 和 NEW 下的 w1、w2、w4。计时数据来自 ONNX。在 NEW 下另取同一模型的 Torch 图，以 8 个会话和宽度 8 创建 w8。以下 SOURCE_OLD 和 SOURCE_NEW 分别指向两份源码根目录。

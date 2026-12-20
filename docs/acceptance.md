@@ -4911,3 +4911,30 @@ RTX 5060 Ti 上固定 Qwen3-0.6B BF16、模型清单、权重和 512 行生产�
 [外部 ABBA 回放](../replays/evidence/graph-checkpoint/qwen3-vllm-attention.json)
 固定 vLLM 配置，两边各自的 24 条输出均与改动前一致，跨引擎差异仍为 7 条。
 三个长度的解码吞吐分别为 vLLM 的 80.7%、79.8%、77.8%，未达到发布条件。
+
+### 按设备并行度选择普通投影
+
+RTX 5060 Ti，Qwen3-0.6B BF16，同一清单与权重。
+[原始绑定](../replays/evidence/graph-checkpoint/qwen3-projection-base.json)和
+[设备分派](../replays/evidence/graph-checkpoint/qwen3-projection-grid.json)
+逐次对齐算子记录与 CUPTI。512 行提示下，1024→1024 和 2048→1024
+单行投影分别减少约 9.8% 和 10.2% 的内核时间。1024→2048 预填充改为
+64 行复用，其余普通分块投影保持 32 行。预填充设备跨度 20.77→20.47 ms，
+每步解码跨度 4.53→4.39 ms。[校准复验](../replays/evidence/graph-checkpoint/qwen3-projection-qualification.json)
+未选出超过新默认方案的候选，未发布缓存。
+
+[SDK 配对](../replays/evidence/graph-checkpoint/qwen3-projection-paired.json)固定连续输入 ID，
+每档测量 24 对。另用[随机提示 ABBA](../replays/evidence/graph-checkpoint/qwen3-vllm-grid.json)
+对照相同配置的 vLLM。两组提示不同，计时分别列出。
+
+| 输入长度 | SDK 后续 16 ID 旧 / 新 (ms) | MuxRT / vLLM 解码 ID/s |
+|---:|---:|---:|
+| 16 | 68.83 / 66.64 | 239.48 / 287.85 |
+| 128 | 69.76 / 67.21 | 236.60 / 287.26 |
+| 512 | 74.50 / 72.62 | 221.57 / 274.58 |
+
+跨引擎仍有 7/24 条生成序列不同，各自与此前输出一致。三档解码均未达标。
+[CUDA 测试](../replays/benchmarks/graph_cuda/projection.cu)在同一张卡上注入三种
+多处理器数量，13 组形状的所有候选逐字节对齐，实际跨设备收益尚待验证。
+[调优回归](../builders/graph/check_tuning.py)覆盖 65 行尾块和三候选缓存、
+重启、版本变化和损坏记录。Torch 与 ONNX 追加及重算各验证 141 个位置。

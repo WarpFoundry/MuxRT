@@ -51,6 +51,24 @@ def check_gate_logits(host, folder, cache, full_prompt=None):
     return checks
 
 
+def binding_symbol(op):
+    # Distinguish load depths and row groups within a single kernel family.
+    if op.get("packed") is not True:
+        raise ValueError("expected a packed projection binding")
+    name = op["projection_kernel"]
+    rows = "muxrt::cuda::projection::ContiguousRows"
+    if name == "block_projection":
+        suffix = f",{op['groups']}" if "groups" in op else ""
+        return f"{name}<true{suffix}>"
+    if name == "tiled_projection":
+        return f"{name}<{op['tiles']},true,{rows}>"
+    if name == "gated_projection":
+        return f"{name}<{op['groups']},{op['tiles']},{rows}>"
+    if name == "split_gate":
+        return f"{name}<{op['tiles']}>"
+    raise ValueError("unknown projection binding")
+
+
 def verify_choices(choices, report, host, folder, length):
     mapping = json.loads((folder/"mapping.json").read_bytes())
     if (report["qualification"]["accepted"] is not True or report["prompt_tokens"] != length
@@ -58,10 +76,10 @@ def verify_choices(choices, report, host, folder, length):
             or report["host_sha256"] != hashlib.sha256(host.read_bytes()).hexdigest()
             or any(report[key] != mapping[key] for key in ("graph_sha256", "weights_sha256"))):
         raise ValueError("qualification does not match replay")
-    expected = {(r["rows"], r["inputs"], r["outputs"], r["kernel"].split("<")[0],
+    expected = {(r["rows"], r["inputs"], r["outputs"], r["kernel"],
                  r["status"], r.get("candidate"), tuple(r.get("medians_ms", [])))
                 for r in report["projection_choices"]}
-    actual = {(r["rows"], r["input_columns"], r["columns"], r["projection_kernel"],
+    actual = {(r["rows"], r["input_columns"], r["columns"], binding_symbol(r),
                r["selection"], r.get("candidate"), tuple(r.get("medians_ms", [])))
               for r in choices}
     if expected != actual:

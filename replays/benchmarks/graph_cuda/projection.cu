@@ -1,0 +1,57 @@
+// Compare every eligible load grouping with the original contiguous MMA order.
+#include <muxrt/bf16_projection_rows.cuh>
+#include <cstring>
+#include <random>
+#include <stdexcept>
+#include <iostream>
+
+using namespace muxrt::cuda::projection;
+
+void check(cudaError_t result) {
+    if (result!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(result));
+}
+
+B* allocate(size_t elements) {
+    B* p;
+    check(cudaMallocManaged(&p,elements*sizeof(B)));
+    return p;
+}
+
+void verify(int k,int n,int rows) {
+    std::mt19937 rng(493);
+    B *x=allocate(rows*k), *w=allocate(n*k), *gold=allocate(rows*n), *y=allocate(rows*n+1);
+    // Every packed fragment contains independent finite values.
+    auto sample=[&](){return B((int(rng()%2049)-1024)/512.f);};
+    for (int i=0;i<rows*k;++i) x[i]=sample();
+    for (int i=0;i<n*k;++i) w[i]=sample();
+    tiled<1,true>(ContiguousRows{x,gold},w,k,n,rows);
+    check(cudaDeviceSynchronize());
+    const int count=GridPolicy::candidates(rows,k,n);
+    for (int units:{1,36,128}) {
+        GridPolicy grid{units};
+        unsigned visited=0;
+        for (int index=0;index<count;++index) {
+            visited|=1u<<grid.variant(rows,k,n,index);
+            check(cudaMemset(y,0xff,(rows*n+1)*sizeof(B)));
+            launch_projection<true>(ContiguousRows{x,y},w,k,n,rows,index,grid);
+            check(cudaDeviceSynchronize());
+            unsigned short guard;
+            std::memcpy(&guard,y+rows*n,sizeof(guard));
+            if (guard!=0xffff || std::memcmp(y,gold,rows*n*sizeof(B)))
+                throw std::runtime_error("projection mismatch or tail overwrite");
+        }
+        if (visited!=(1u<<count)-1) throw std::runtime_error("candidate permutation");
+    }
+    for (auto p:{x,w,y,gold}) check(cudaFree(p));
+}
+
+int main() {
+    for (int k:{64,192,256,1024,2048,3072}) verify(k,1024,1);
+    for (int rows:{32,63,64,65,127,128,512}) verify(256,2048,rows);
+    if (GridPolicy{36}.variant(1,1024,2048,0)!=2 ||
+        GridPolicy{16}.variant(1,1024,2048,0)!=0 ||
+        GridPolicy{36}.variant(512,1024,2048,0)!=2 ||
+        GridPolicy{128}.variant(512,1024,2048,0)!=0)
+        throw std::runtime_error("device preference");
+    std::cout<<"13 projection shapes matched at three device sizes\n";
+}

@@ -103,35 +103,36 @@ __global__ void tiled_projection(const __grid_constant__ Rows binding,const B* w
     }
 }
 
-// Reuse each weight fragment across four groups of eight prompt rows,
+// Reuse each weight fragment across four or eight groups of eight prompt rows,
 // and each activation fragment across two groups of sixteen output features.
 // Each accumulator follows tiled_projection's original K order.
-template<bool Packed>
+template<bool Packed,int Groups>
 __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
-    int col=blockIdx.x*32+group, row=blockIdx.y*32;
-    const unsigned* activation[4];
+    int col=blockIdx.x*32+group, row=blockIdx.y*(8*Groups);
+    const unsigned* activation[Groups];
     #pragma unroll
-    for (int r=0;r<4;++r) {
+    for (int r=0;r<Groups;++r) {
         int i=row+8*r+group;
         activation[r]=reinterpret_cast<const unsigned*>(x+(i<rows ? i : 0)*inputs);
     }
-    F sum[2][4]{};
-    #pragma unroll 2
+    F sum[2][Groups]{};
+    constexpr int depth=Groups==8 ? 1 : 2;
+    #pragma unroll depth
     for (int j=pair;j<inputs/2;j+=8) {
-        R b[4];
+        R b[Groups];
         #pragma unroll
-        for (int r=0;r<4;++r) b[r]={{activation[r][j],activation[r][j+4]}};
+        for (int r=0;r<Groups;++r) b[r]={{activation[r][j],activation[r][j+4]}};
         #pragma unroll
         for (int c=0;c<2;++c) {
             A a=fragment<Packed>(w,blockIdx.x*2+c,inputs,j);
             #pragma unroll
-            for (int r=0;r<4;++r) dot(sum[c][r],a,b[r]);
+            for (int r=0;r<Groups;++r) dot(sum[c][r],a,b[r]);
         }
     }
     #pragma unroll
-    for (int r=0;r<4;++r) {
+    for (int r=0;r<Groups;++r) {
         #pragma unroll
         for (int i=0;i<2;++i) {
             int dest=row+8*r+pair*2+i;
@@ -159,19 +160,42 @@ static Dispatch tiled(const Rows& binding,const B* w,int k,int n,int rows) {
     return {"tiled_projection",Tiles};
 }
 
+// Candidate zero is always the device preference. With few independent
+// panels, issue more loads per warp. For large grids, reuse each weight
+// across more rows only if enough blocks remain to cover the device.
+struct GridPolicy {
+    int multiprocessors=0;
+    static int candidates(int rows,int k,int n) {
+        return (rows==1 && k%256==0) || (rows>=64 && n%32==0) ? 3 : 2;
+    }
+    int variant(int rows,int k,int n,int index) const {
+        if (!multiprocessors || index==1 || candidates(rows,k,n)!=3) return index;
+        bool prefer=rows==1 ? n/16<=4*multiprocessors :
+            rows%64==0 && (rows/64)*(n/32)>=12*multiprocessors;
+        return prefer ? 2-index : index;
+    }
+};
+
 template<bool Packed,class Rows>
 static Dispatch launch_projection(const Rows& binding,const B* w,int k,int n,int rows,
-                                  bool alternate=false) {
+                                  int index=0,GridPolicy grid={}) {
     if constexpr (std::is_same_v<Rows,ContiguousRows>) {
-        // Both alternatives preserve the MMA reduction order. The tiled
-        // variant changes load grouping only, never the K extent.
+        int variant=grid.variant(rows,k,n,index);
+        if constexpr (Packed) {
+            if (variant==2) {
+                if (rows==1) return tiled<16,true>(binding,w,k,n,rows);
+                block_projection<true,8><<<dim3(n/32,(rows+63)/64),32>>>(binding.x,w,binding.y,k,n,rows);
+                return {"block_projection",0,8};
+            }
+        }
+        bool alternate=variant==1;
         if (alternate && rows==1 && k%64==0) {
             if (k%192==0 || k%128==0) return tiled<4,Packed>(binding,w,k,n,rows);
             return tiled<1,Packed>(binding,w,k,n,rows);
         }
         if (rows>=32 && n%32==0 && (((rows+31)/32*(n/32)>=256) != alternate)) {
-            block_projection<Packed><<<dim3(n/32,(rows+31)/32),32>>>(binding.x,w,binding.y,k,n,rows);
-            return {"block_projection"};
+            block_projection<Packed,4><<<dim3(n/32,(rows+31)/32),32>>>(binding.x,w,binding.y,k,n,rows);
+            return {"block_projection",0,4};
         }
     }
     if (k%192==0 && rows==1) return tiled<12,Packed>(binding,w,k,n,rows);

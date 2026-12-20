@@ -326,3 +326,36 @@ class BaselineTest(unittest.TestCase):
                                     r["staged_width"] == width for r in records))
                 self.assertAlmostEqual(sum(r["kernel_us"] for r in records)/15,
                                        profile["decode"]["mean_kernel_us"]["causal_attention"])
+
+    def test_device_projection_grid(self):
+        from statistics import median
+        sdk = read("qwen3-projection-paired")
+        before, after = read("qwen3-vllm-attention"), read("qwen3-vllm-grid")
+        base, grid = read("qwen3-projection-base"), read("qwen3-projection-grid")
+        trial = read("qwen3-projection-qualification")
+        for mode, profile, panel in (("baseline", base, before), ("candidate", grid, after)):
+            self.assertEqual(sdk["workers_sha256"][mode], profile["worker_sha256"])
+            for key in ("worker_sha256", "graph_sha256", "weights_sha256"):
+                self.assertEqual(profile[key], panel["identity"][key])
+            for result in sdk["reports"].values():
+                samples = [s for s in result["samples"] if s["mode"] == mode]
+                self.assertEqual([s["pair"] for s in samples], list(range(24)))
+                for key in ("first_ms", "next16_ms"):
+                    self.assertEqual(median(s[key] for s in samples), result["medians"][mode][key])
+        self.assertEqual(base["generated"], grid["generated"])
+        self.assertEqual(grid["generated"], trial["generated"])
+        self.assertEqual(grid["worker_sha256"], trial["worker_sha256"])
+        self.assertFalse(trial["qualification"]["accepted"])
+        self.assertTrue(any(len(row["medians_ms"]) == 3 for row in trial["projection_choices"]))
+        kernels = {row["kernel"] for row in grid["verified_projections"]}
+        self.assertIn("block_projection<true,8>", kernels)
+        self.assertIn("block_projection<true,4>", kernels)
+        self.assertTrue(any(k.startswith("tiled_projection<16,true,") for k in kernels))
+        self.assertEqual(after["medians"], json.loads(json.dumps(summarize(after["runs"]))))
+        self.assertEqual(before["prompts_sha256"], after["prompts_sha256"])
+        self.assertEqual(before["mismatched_cases"], after["mismatched_cases"])
+        for a, b in zip(before["runs"], after["runs"], strict=True):
+            self.assertEqual(a["runtime"], b["runtime"])
+            for x, y in zip(a["samples"], b["samples"], strict=True):
+                for key in ("case", "length", "ids"):
+                    self.assertEqual(x[key], y[key])

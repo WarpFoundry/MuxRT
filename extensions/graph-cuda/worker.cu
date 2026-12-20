@@ -146,7 +146,7 @@ struct ProjectionChoice {
     std::string key, record;
     std::shared_ptr<TensorTuning> calibration;
     std::vector<double> medians;
-    bool alternate=false;
+    size_t selected=0, candidates=2;
 };
 
 struct ProjectionPolicy {
@@ -170,7 +170,7 @@ struct ProjectionPolicy {
         auto id=plan.value("id","");
         if (id.empty() || !plan.contains("release")) return;
         const auto& release=plan.at("release");
-        auto revision=Json::array({"graph-projections-v1",id});
+        auto revision=Json::array({"graph-projections-v2",id});
         for (auto file:{"worker","weights.bin","muxrt_model.json"}) {
             if (!release.contains(file)) return;
             const auto hash=release.at(file).value("sha256","");
@@ -187,9 +187,10 @@ struct ProjectionPolicy {
         if (!choice) {
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
+            if (!gated) choice->candidates=panels::GridPolicy::candidates(rows,k,n);
             if (calibrate) choice->calibration=timer;
-            else if (auto winner=timer->cached_winner(key,2,choice->medians)) {
-                choice->alternate=*winner==1;
+            else if (auto winner=timer->cached_winner(key,choice->candidates,choice->medians)) {
+                choice->selected=*winner;
                 choice->record=record_name(key);
             } else choice->medians.clear();
         }
@@ -207,6 +208,7 @@ struct Instruction {
     bool measure, greedy, last_only;
     float eps;
     int width;
+    panels::GridPolicy grid;
     int prompt_rows=0;
     std::shared_ptr<ProjectionChoice> one, prompt;
     const ProjectionChoice* choice(int rows) const {
@@ -219,10 +221,10 @@ struct Instruction {
     panels::Dispatch project(const Rows& binding,int rows) const {
         const int k=args[0].shape[1], n=shape[1];
         const auto& w=args[1];
-        auto packed=[&](bool alternate) {
+        auto packed=[&](int variant) {
             if (op==Op::gated)
-                return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows,alternate);
-            return panels::launch_projection<true>(binding,w.weight,k,n,rows,alternate);
+                return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows,variant==1);
+            return panels::launch_projection<true>(binding,w.weight,k,n,rows,variant,grid);
         };
         if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
             if (!aligned()) {
@@ -231,15 +233,15 @@ struct Instruction {
             }
             if (auto* option=choice(rows)) {
                 if (!option->calibration)
-                    return packed(option->alternate);
+                    return packed(option->selected);
                 panels::Dispatch dispatch{};
-                option->calibration->run(option->key,2,[&](size_t index) {
-                    dispatch=packed(index==1);
+                option->calibration->run(option->key,option->candidates,[&](size_t index) {
+                    dispatch=packed(index);
                 });
                 return dispatch;
             }
         }
-        if (w.packed) return packed(false);
+        if (w.packed) return packed(0);
         return panels::launch_projection<false>(binding,w.weight,k,n,rows);
     }
     void record_projection(const TensorModel::Frame& frame,const TensorSpec& spec,int rows,
@@ -255,7 +257,7 @@ struct Instruction {
             if (!option.medians.empty()) {
                 work["timing_record"]=option.record;
                 work["medians_ms"]=option.medians;
-                work["candidate"]=int(option.alternate);
+                work["candidate"]=option.selected;
             }
         }
         if (requests) {
@@ -545,6 +547,12 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     require(batch>=1 && batch<=panels::ScatteredRows::requests &&
             (batch==1 || (prefix.greedy && limit && prefix.phase=="append" &&
                           batch<=plan.at("max_sessions"))),"invalid graph batch width");
+    panels::GridPolicy grid;
+    if (!inspected) {
+        int device;
+        check(cudaGetDevice(&device));
+        check(cudaDeviceGetAttribute(&grid.multiprocessors,cudaDevAttrMultiProcessorCount,device));
+    }
     ProjectionPolicy policy(plan,!inspected && limit && batch==1);
     bool grouped=false;
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
@@ -651,7 +659,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             continue;
         }
         bool last_only=narrow && i+1==nodes.size();
-        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width};
+        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
         if (policy.timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
             inst.one=policy.bind(1,k,n,op==Op::gated);

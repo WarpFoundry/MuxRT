@@ -1,4 +1,4 @@
-"""Check both projection choices against fixed logits and exercise restart and invalidation."""
+"""Check projection choices against fixed logits and exercise restart and invalidation."""
 import argparse
 import json
 import os
@@ -18,7 +18,8 @@ def exercise(host, worker, optimizer, root, width):
     table = (torch.randn(width, width, generator=rng)/width**0.5).bfloat16()
     graph = Graph()
     w = graph.weight("table", list(table.shape), table.view(torch.uint16).numpy().tobytes())
-    x = graph.embedding("input", w, 64)
+    block = 65 if width == 256 else 32
+    x = graph.embedding("input", w, 96)
     # Give the gate and plain projection identical M, N, K to expose key collisions.
     gated = width in (128, 192)
     if gated:
@@ -29,11 +30,11 @@ def exercise(host, worker, optimizer, root, width):
     graph.emit("scores", "linear", [x, w])
     graph.package(root/"base", worker)
     subprocess.run([sys.executable, "-I", optimizer, root/"base", root/"plan.json",
-                    "--greedy", "--all-logits", "--pair-projections", "--prefill-rows", "32"], check=True)
+                    "--greedy", "--all-logits", "--pair-projections", "--prefill-rows", str(block)], check=True)
     plan = json.loads((root/"plan.json").read_text())
     graph.package(root/"trial", worker, plan=plan)
 
-    def run(mode, count=1, deployment="trial", length=32):
+    def run(mode, count=1, deployment="trial", length=block):
         env = dict(os.environ, MUXRT_CACHE=str(cache), MUXRT_GRAPH_TUNING=mode,
                    MUXRT_MEASURE_WORKER_STEPS="1")
         wire = "".join(json.dumps(dict(id=str(i), model="graph", task="forward", trace=True,
@@ -60,14 +61,19 @@ def exercise(host, worker, optimizer, root, width):
     _, reference = run("off")
     cold, values = run("reuse")
     assert values == reference and all(op["selection"] == "miss" for op in cold[0])
-    trials, values = run("calibrate", 24)
+    trials, values = run("calibrate", 36 if width == 256 else 24)
     assert values == reference
     assert {pair[0]["projection_kernel"] for pair in trials} == {"block_projection", "tiled_projection"}
-    assert len({pair[1]["tiles"] for pair in trials}) == 2
+    if width == 256:
+        assert {pair[1]["tiles"] for pair in trials} == {4, 8, 16}
+        assert {pair[0].get("groups") for pair in trials} == {None, 4, 8}
+    else:
+        assert len({pair[1]["tiles"] for pair in trials}) == 2
     if gated:
         assert {sites[2]["projection_kernel"] for sites in trials} == {"gated_projection", "split_gate"}
     restored, values = run("reuse")
     assert values == reference and all(op["selection"] == "restored" for op in restored[0])
+    assert all(len(op["medians_ms"]) == (3 if width == 256 else 2) for op in restored[0])
     tail, _ = run("reuse", length=17)
     assert "selection" not in tail[0][0] and tail[0][1]["selection"] == "restored"
     # A different declared prompt limit changes the package revision.
@@ -81,7 +87,7 @@ def exercise(host, worker, optimizer, root, width):
     corrupt, values = run("reuse")
     assert values == reference and all(op["selection"] == "miss" for op in corrupt[0])
     assert all(path.read_bytes() == b"partial" for path in files)
-    print(f"width {width}: exact logits, both variants, restart, tail, revision and damaged records passed")
+    print(f"width {width}: exact logits, all variants, restart, tail, revision and damaged records passed")
 
 
 if __name__ == "__main__":
@@ -90,5 +96,5 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        for width in (64, 128, 192):
+        for width in (64, 128, 192, 256):
             exercise(args.host, args.worker, args.optimizer, Path(tmp)/str(width), width)

@@ -1,0 +1,6 @@
+Mixed paged GQA matches all serial logits for head width 64
+Mixed paged GQA matches all serial logits for head width 128
+{"source": "torch", "phase": "append", "peak": 0.0, "cases": 6, "turns": [33, 1, 18, 14, 19, 2], "positions": 141, "distinct": 33}
+{"source": "torch", "phase": "replay", "peak": 0.0, "cases": 6, "turns": [35, 1, 19, 16, 35, 35], "positions": 141, "distinct": 33}
+{"source": "onnx", "phase": "append", "peak": 0.0, "cases": 6, "turns": [33, 1, 18, 14, 19, 2], "positions": 141, "distinct": 33}
+{"source": "onnx", "phase": "replay", "peak": 0.0, "cases": 6, "turns": [35, 1, 19, 16, 35, 35], "positions": 141, "distinct": 33}

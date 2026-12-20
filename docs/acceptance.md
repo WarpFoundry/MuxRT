@@ -1,5 +1,24 @@
 # 需求、实现与提交对照
 
+## 跨请求分页注意力
+
+以 d57959a6 为对照。CUDA 图执行器复用单请求的因果注意力计算，每个请求继续拥有自己的页表、有效长度、起点和输出地址。同一节点的八查询块与尾部按实际参与请求分别组织，最多两次启动。合批使用直接读取页表的路径，单请求仍可按上下文长度在共享内存中暂存 V。未增加会话预留。
+
+RTX 5060 Ti，BF16，四路合批，每组八个请求。每个模型保持权重、逻辑图、部署配置和宿主一致。Torch 制品先启动旧版，ONNX 制品先启动新版，每个负载预热两对，之后交替测量十对。下表是预热后整批请求的耗时中位数。两个生成长度使用的提示集合不同。
+
+| 检查点与来源 | 生成 16 个词元，原版 → 新版 ms | 生成 8 个词元，原版 → 新版 ms |
+|---|---:|---:|
+| [SmolLM2-135M Torch](../replays/evidence/graph-checkpoint/batch-attention/pt2.json) | 92.13 → 79.94 | 48.41 → 41.39 |
+| [SmolLM2-135M ONNX](../replays/evidence/graph-checkpoint/batch-attention/onnx.json) | 91.82 → 81.09 | 47.74 → 41.36 |
+| [Qwen3-0.6B Torch](../replays/evidence/graph-checkpoint/batch-attention/qwen-pt2.json) | 168.97 → 158.13 | 89.83 → 83.58 |
+| [Qwen3-0.6B ONNX](../replays/evidence/graph-checkpoint/batch-attention/qwen-onnx.json) | 169.50 → 158.78 | 88.95 → 84.49 |
+
+AxonMill 对 [SmolLM2](../replays/evidence/graph-checkpoint/batch-attention/summary.json) 和 [Qwen3](../replays/evidence/graph-checkpoint/batch-attention/qwen-summary.json) 分别复算，80 对中新版全部更快。按下节 graph_batch 的命令复现。另用相同请求和绑定跟踪采集 SmolLM2 的 CUPTI 记录。AxonMill 2df5877 的 batch_attention 将实际启动次数与各节点的参与数及输出摘要核对。[两种入口的活动统计](../replays/evidence/graph-checkpoint/batch-attention/activity.json)均显示，两个负载的注意力启动次数分别由 3870 降至 990、1980 降至 510。采集过程未计入上表。
+
+[长提示复验](../replays/evidence/graph-checkpoint/batch-attention/long.json)使用 SmolLM2、容量 528、默认贪心计划、四个请求。按 graph_batch.paired 正反启动各测十对。提示长度 509、510、511、512 时，生成 17 个词元的两轮耗时比分别为 1.089 和 1.101。长度 16、128、257、512 混合时分别为 0.983 和 1.006，未能稳定提速。以上只比较同一引擎的版本，未分离首词和解码耗时，不作为外部性能门槛的证明。
+
+[生成回归](../replays/evidence/graph-checkpoint/batch-attention/generation.log)通过 builders.graph.check_generation 核对 64 和 128 两种头宽。每种头宽测试 12 个不同提示，长度从 3 到 1022，每个生成 4 个词元。逐位置完整 logits 和生成结果与串行一致，覆盖跨页、完整块与尾部同时出现以及最后一页。Torch 与 ONNX 在追加和回放模式下各验证 141 个位置，最大绝对误差为零。
+
 ## 通用执行器的主机调度开销
 
 以 b817dee3 为对照。合批参数和默认分组的容器由一次调度持有，空形状与显式分组仍分开。阶段首次使用缓存时建立页宽和可复用槽索引，后续按不同页宽分别判断边界。会话内存区间保存持有者计数，删除每次分配单独创建的 Lease。缓冲持有共享的会话存储，最后一个引用释放才归还区间。沿用工作进程序列化操作和释放的约定，设备后端负责流顺序。

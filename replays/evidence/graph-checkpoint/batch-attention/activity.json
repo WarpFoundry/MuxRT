@@ -1,0 +1,114 @@
+[
+  {
+    "source": "pt2",
+    "worker": "before",
+    "trial": 0,
+    "output_sha256": "2a18fc9d8fc9d7cf46d6f685720f31256fa61209b9d97e4dd8c44ff9c07d05da",
+    "launches": 3870,
+    "by_phase": {
+      "prefill": 270,
+      "decode": 3600
+    },
+    "unbatched_launches": 3870,
+    "requests": 8,
+    "turns": 128
+  },
+  {
+    "source": "pt2",
+    "worker": "before",
+    "trial": 1,
+    "output_sha256": "328e580d5b0d2d7e6b3e89843305f6226741ea8dede1c1df2ed5fd38f64333a7",
+    "launches": 1980,
+    "by_phase": {
+      "prefill": 300,
+      "decode": 1680
+    },
+    "unbatched_launches": 1980,
+    "requests": 8,
+    "turns": 64
+  },
+  {
+    "source": "pt2",
+    "worker": "after",
+    "trial": 0,
+    "output_sha256": "2a18fc9d8fc9d7cf46d6f685720f31256fa61209b9d97e4dd8c44ff9c07d05da",
+    "launches": 990,
+    "by_phase": {
+      "prefill": 90,
+      "decode": 900
+    },
+    "unbatched_launches": 3870,
+    "requests": 8,
+    "turns": 128
+  },
+  {
+    "source": "pt2",
+    "worker": "after",
+    "trial": 1,
+    "output_sha256": "328e580d5b0d2d7e6b3e89843305f6226741ea8dede1c1df2ed5fd38f64333a7",
+    "launches": 510,
+    "by_phase": {
+      "prefill": 90,
+      "decode": 420
+    },
+    "unbatched_launches": 1980,
+    "requests": 8,
+    "turns": 64
+  },
+  {
+    "source": "onnx",
+    "worker": "before",
+    "trial": 0,
+    "output_sha256": "2a18fc9d8fc9d7cf46d6f685720f31256fa61209b9d97e4dd8c44ff9c07d05da",
+    "launches": 3870,
+    "by_phase": {
+      "prefill": 270,
+      "decode": 3600
+    },
+    "unbatched_launches": 3870,
+    "requests": 8,
+    "turns": 128
+  },
+  {
+    "source": "onnx",
+    "worker": "before",
+    "trial": 1,
+    "output_sha256": "328e580d5b0d2d7e6b3e89843305f6226741ea8dede1c1df2ed5fd38f64333a7",
+    "launches": 1980,
+    "by_phase": {
+      "prefill": 300,
+      "decode": 1680
+    },
+    "unbatched_launches": 1980,
+    "requests": 8,
+    "turns": 64
+  },
+  {
+    "source": "onnx",
+    "worker": "after",
+    "trial": 0,
+    "output_sha256": "2a18fc9d8fc9d7cf46d6f685720f31256fa61209b9d97e4dd8c44ff9c07d05da",
+    "launches": 990,
+    "by_phase": {
+      "prefill": 90,
+      "decode": 900
+    },
+    "unbatched_launches": 3870,
+    "requests": 8,
+    "turns": 128
+  },
+  {
+    "source": "onnx",
+    "worker": "after",
+    "trial": 1,
+    "output_sha256": "328e580d5b0d2d7e6b3e89843305f6226741ea8dede1c1df2ed5fd38f64333a7",
+    "launches": 510,
+    "by_phase": {
+      "prefill": 90,
+      "decode": 420
+    },
+    "unbatched_launches": 1980,
+    "requests": 8,
+    "turns": 64
+  }
+]

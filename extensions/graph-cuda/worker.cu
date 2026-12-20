@@ -354,7 +354,7 @@ struct Instruction {
                           : TokenRows<B>{args[2].get(frame,0)};
             // Bound shared scores to 32 KiB plus padding. Keep the remaining
             // queries on the single-row path without changing KV coordinates.
-            int grouped=width%16==0 && first%8==0 && end<=1024 ? rows/8*8 : 0;
+            int grouped=grouped_queries(first,rows,width);
             if (grouped) {
                 int stride=first+grouped+2;
                 auto kernel=width==128 ? causal_attention<8,128> :
@@ -744,6 +744,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (batch>1 && (op==Op::linear || op==Op::gated) && inst.args[0].compact && inst.aligned()) {
             registry.add_batch(key,"",projection_batch(inst,batch));
             grouped=true;
+        } else if (batch>1 && op==Op::gqa && inst.append) {
+            registry.add_batch(key,"",attention_batch(inst,batch));
         } else if (batch>1 && token_batchable(inst)) {
             registry.add_batch(key,"",token_batch(inst,batch));
         }

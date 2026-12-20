@@ -1,0 +1,345 @@
+{
+  "graph_sha256": "9e2ff759e92fea5f364d05e708a989c755e4c99d549ffa24eb153b853f81a35e",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "session_mib": 1,
+  "task": "forward-worker-comparison",
+  "workers_sha256": [
+    "7a86d4dd4ac1a48921e12cacb5f8a0f76bffdf09e1a0af85b429e6f3e0b29270",
+    "db1e47961d139f6bb8c3d8bdd21d46e1679d49205bb48d01a38c3a5b108f9389"
+  ],
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "widths": [
+    4,
+    4
+  ],
+  "diagnostic_sha256": "6f14a9f0c63097cfe2e6296a24b5b6dd6f8934a76adda49c163227e6c14e3f01",
+  "shared_requests": [
+    {
+      "prefill": 4,
+      "decode": 3
+    },
+    {
+      "prefill": 4,
+      "decode": 3
+    }
+  ],
+  "diagnostic_operator_widths": [
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 4,
+      "prefill.linear": 4,
+      "prefill.rotary": 4,
+      "prefill.causal_gqa": 0,
+      "prefill.add": 4,
+      "prefill.gated": 4,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 3,
+      "decode.linear": 3,
+      "decode.rotary": 3,
+      "decode.causal_gqa": 0,
+      "decode.add": 3,
+      "decode.gated": 3,
+      "decode.greedy": 0
+    },
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 4,
+      "prefill.linear": 4,
+      "prefill.rotary": 4,
+      "prefill.causal_gqa": 4,
+      "prefill.add": 4,
+      "prefill.gated": 4,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 3,
+      "decode.linear": 3,
+      "decode.rotary": 3,
+      "decode.causal_gqa": 3,
+      "decode.add": 3,
+      "decode.gated": 3,
+      "decode.greedy": 0
+    }
+  ],
+  "operator_widths": [
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 4,
+      "prefill.linear": 4,
+      "prefill.rotary": 4,
+      "prefill.causal_gqa": 0,
+      "prefill.add": 4,
+      "prefill.gated": 4,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 4,
+      "decode.linear": 4,
+      "decode.rotary": 4,
+      "decode.causal_gqa": 0,
+      "decode.add": 4,
+      "decode.gated": 4,
+      "decode.greedy": 0
+    },
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 4,
+      "prefill.linear": 4,
+      "prefill.rotary": 4,
+      "prefill.causal_gqa": 4,
+      "prefill.add": 4,
+      "prefill.gated": 4,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 4,
+      "decode.linear": 4,
+      "decode.rotary": 4,
+      "decode.causal_gqa": 4,
+      "decode.add": 4,
+      "decode.gated": 4,
+      "decode.greedy": 0
+    }
+  ],
+  "trials": [
+    {
+      "prompt_lengths": [
+        3,
+        4,
+        1,
+        7,
+        11,
+        4,
+        5,
+        6
+      ],
+      "generated": 16,
+      "output_sha256": "2a18fc9d8fc9d7cf46d6f685720f31256fa61209b9d97e4dd8c44ff9c07d05da",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          91.2222,
+          90.9601,
+          92.409,
+          90.8069,
+          88.1452,
+          92.2715,
+          92.7846,
+          93.7723,
+          91.9808,
+          94.712
+        ],
+        [
+          81.3767,
+          76.8754,
+          80.8487,
+          81.2587,
+          81.6609,
+          80.7158,
+          76.8656,
+          79.1622,
+          75.0404,
+          76.6946
+        ]
+      ],
+      "binding_widths": [
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 4,
+          "prefill.linear": 4,
+          "prefill.rotary": 4,
+          "prefill.causal_gqa": 0,
+          "prefill.add": 4,
+          "prefill.gated": 4,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 4,
+          "decode.linear": 4,
+          "decode.rotary": 4,
+          "decode.causal_gqa": 0,
+          "decode.add": 4,
+          "decode.gated": 4,
+          "decode.greedy": 0
+        },
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 4,
+          "prefill.linear": 4,
+          "prefill.rotary": 4,
+          "prefill.causal_gqa": 4,
+          "prefill.add": 4,
+          "prefill.gated": 4,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 4,
+          "decode.linear": 4,
+          "decode.rotary": 4,
+          "decode.causal_gqa": 4,
+          "decode.add": 4,
+          "decode.gated": 4,
+          "decode.greedy": 0
+        }
+      ]
+    },
+    {
+      "prompt_lengths": [
+        8,
+        9,
+        16,
+        17,
+        2,
+        5,
+        6,
+        1
+      ],
+      "generated": 8,
+      "output_sha256": "328e580d5b0d2d7e6b3e89843305f6226741ea8dede1c1df2ed5fd38f64333a7",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          50.15,
+          46.8572,
+          51.5812,
+          48.5346,
+          48.0982,
+          49.4958,
+          48.2848,
+          47.9729,
+          47.353,
+          49.5294
+        ],
+        [
+          39.8696,
+          40.6038,
+          43.645,
+          40.7949,
+          40.5956,
+          41.9848,
+          44.047,
+          42.8086,
+          40.3865,
+          43.2839
+        ]
+      ],
+      "binding_widths": [
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 4,
+          "prefill.linear": 4,
+          "prefill.rotary": 4,
+          "prefill.causal_gqa": 0,
+          "prefill.add": 4,
+          "prefill.gated": 4,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 4,
+          "decode.linear": 4,
+          "decode.rotary": 4,
+          "decode.causal_gqa": 0,
+          "decode.add": 4,
+          "decode.gated": 4,
+          "decode.greedy": 0
+        },
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 4,
+          "prefill.linear": 4,
+          "prefill.rotary": 4,
+          "prefill.causal_gqa": 4,
+          "prefill.add": 4,
+          "prefill.gated": 4,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 4,
+          "decode.linear": 4,
+          "decode.rotary": 4,
+          "decode.causal_gqa": 4,
+          "decode.add": 4,
+          "decode.gated": 4,
+          "decode.greedy": 0
+        }
+      ]
+    }
+  ]
+}

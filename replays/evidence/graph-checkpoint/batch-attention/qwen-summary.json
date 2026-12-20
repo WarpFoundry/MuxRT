@@ -1,0 +1,68 @@
+{
+  "graph_sha256": "8b6d8e77099fb88f776229f38736b9dc539671b7774b0b228193dd410324294f",
+  "weights_sha256": "ddc61eb7933f243c0b7a77c0cdfb8d62458a4db8bf87eaea07028e1e8db2c33c",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "diagnostic_sha256": "53177e627712cd9cfcbcb5fc0da5c7f2086cf8085210458cd59506fc72e27cb7",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "workers_sha256": [
+    "7a86d4dd4ac1a48921e12cacb5f8a0f76bffdf09e1a0af85b429e6f3e0b29270",
+    "db1e47961d139f6bb8c3d8bdd21d46e1679d49205bb48d01a38c3a5b108f9389"
+  ],
+  "width": 4,
+  "session_mib": 27,
+  "repeated_improvement": true,
+  "trials": [
+    {
+      "prompt_lengths": [
+        3,
+        4,
+        1,
+        7,
+        11,
+        4,
+        5,
+        6
+      ],
+      "generated": 16,
+      "output_sha256": "9abc9b2596aaa2a65e5ee620ec1285e791f0de2127db42b5d59b7dd5c3ce8e29",
+      "measurements": [
+        {
+          "speedup": 1.0685346110077685,
+          "wins": 10,
+          "pairs": 10
+        },
+        {
+          "speedup": 1.0675477452068995,
+          "wins": 10,
+          "pairs": 10
+        }
+      ]
+    },
+    {
+      "prompt_lengths": [
+        8,
+        9,
+        16,
+        17,
+        2,
+        5,
+        6,
+        1
+      ],
+      "generated": 8,
+      "output_sha256": "acffdc9f3bc0ab185bccc8276e6a58c3d700172b6ddb7dbadd59d2336dc16883",
+      "measurements": [
+        {
+          "speedup": 1.0747288192473279,
+          "wins": 10,
+          "pairs": 10
+        },
+        {
+          "speedup": 1.0528761821345296,
+          "wins": 10,
+          "pairs": 10
+        }
+      ]
+    }
+  ]
+}

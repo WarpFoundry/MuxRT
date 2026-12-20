@@ -425,6 +425,48 @@ def rotary_blocks(args, root, width, shared=False, mismatch=False):
     assert sample(root/"plain", plan) == sample(root/"fused", dict(plan, rms_rotary={"n2": "n1"}))
 
 
+def attention_batch_check(args, root, graph, plan, serial, vocab):
+    # Different histories and offsets in the same launch, including a row
+    # with both a complete eight-query tile and an incomplete final tile.
+    dest = root/"gqa-batch"
+    graph.package(dest, args.worker, plan=plan, batch_size=4)
+    for lengths in ((3, 8, 15, 17), (127, 128, 193, 257), (511, 512, 513, 1022)):
+        requests = [dict(id=str(i), model="graph", task="forward", trace=True,
+                         input=dict(token_ids=[(j*37+11+i*13) % vocab for j in range(n)],
+                                    max_new_tokens=4, trace_logits=True))
+                    for i, n in enumerate(lengths)]
+        wire = "".join(json.dumps(request)+"\n" for request in requests)
+        expected = None
+        for folder in (serial, dest):
+            env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin",
+                       MUXRT_MEASURE_WORKER_STEPS="1")
+            raw = subprocess.check_output([args.host, "run", folder/"deploy.json"],
+                                          input=wire, text=True, timeout=60, env=env)
+            replies = sorted(map(json.loads, raw.splitlines()), key=lambda r: int(r["id"]))
+            result, shared = [], set()
+            for row, n in zip(replies, lengths, strict=True):
+                samples = []
+                for step in row["trace"]:
+                    for op in step["resources"]["operators"]:
+                        if "logits" in op:
+                            assert op["position"] == len(samples)
+                            samples.append(op["logits"])
+                        if op.get("attention_tile_requests", 0) > 1:
+                            shared.add("tile")
+                        if op.get("attention_tail_requests", 0) > 1:
+                            shared.add(step["phase"])
+                assert len(samples) == n+3 and len(row["ok"]["token_ids"]) == 4
+                result.append((row["ok"], samples))
+            if expected is None:
+                expected = result
+            else:
+                assert result == expected, lengths
+                assert {"tile", "decode"} <= shared, shared
+                if lengths[0] == 3:
+                    assert "prefill" in shared
+    print(f"Mixed paged GQA matches all serial logits for head width {vocab//2}")
+
+
 def attention_blocks(args, root, width):
     from .ir import Graph
     # Two query heads share one KV head. Expose attention directly as logits
@@ -460,6 +502,7 @@ def attention_blocks(args, root, width):
         if gold is None:
             gold = samples
         assert samples == gold, limit
+    attention_batch_check(args, root, graph, json.loads(path.read_bytes()), dest, len(table))
     print("Paged attention matches serial logits across query groups, tails and offsets")
 
 

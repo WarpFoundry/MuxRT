@@ -109,7 +109,7 @@ struct ValueStage {
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
 template<int Queries,int FixedWidth=0,int Workers=0>
-__global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
+__device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
     static_assert(FixedWidth==0 || FixedWidth==64 || FixedWidth==128);
     constexpr bool Stage=Queries==1 && FixedWidth!=0;
@@ -301,6 +301,16 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
         for (int i=0;i<length;++i) result=fmaf(scores[i],float(v.row(i,kv)[head+j]),result);
         out[base+j]=B(result);
     }
+}
+
+template<int Queries,int FixedWidth=0,int Workers=0>
+__global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
+                                 int n,int kv,int width,int first,int stride) {
+    attention_block<Queries,FixedWidth,Workers>(q,k,v,out,n,kv,width,first,stride);
+}
+
+static int grouped_queries(int first,int rows,int width) {
+    return width%16==0 && first%8==0 && first+rows<=1024 ? rows/8*8 : 0;
 }
 
 // One device per worker. Each block stages a 64-column slice. Splitting

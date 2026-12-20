@@ -35,20 +35,46 @@ def compare(host, worker, optimizer, root):
     for name, graph in (("torch", torch_graph(pt)), ("onnx", onnx_graph(on))):
         base = root/name
         graph.package(base, worker)
-        for phase in ("replay", "append"):
+        for phase in ("replay", "append", "bounded"):
             dest = root/f"{name}-{phase}"
             path = dest.with_suffix(".json")
             subprocess.run([sys.executable, "-I", optimizer, base, path, "--greedy"] +
-                           (["--replay"] if phase == "replay" else []), check=True)
+                           {"replay": ["--replay"], "append": [], "bounded": ["--window-history"]}[phase], check=True)
             plan = json.loads(path.read_text())
-            assert (plan["fallback"] is None) == (phase == "append")
+            assert (plan["fallback"] is None) == (phase != "replay")
+            assert plan.get("history_windows", {}) == ({"n0": window} if phase == "bounded" else {})
             assert plans.setdefault(phase, plan) == plan
             graph.package(dest, worker, plan=plan)
-            samples, peak, _ = run(host, dest, cases, expected, phase, 7 if phase == "append" else None)
+            samples, peak, _ = run(host, dest, cases, expected, "replay" if phase == "replay" else "append",
+                                   None if phase == "replay" else 7)
             errors[f"{name}-{phase}"] = peak
             if previous is not None:
                 assert previous == samples
             previous = samples
+        for state, span in (("n0", window-1), ("sample", window), ("n0", 0), ("n0", True)):
+            try:
+                graph.package(root/"unsafe", worker, plan=dict(plan, history_windows={state: span}))
+            except ValueError as exc:
+                assert "history window" in str(exc) and not (root/"unsafe").exists(), exc
+            else:
+                raise AssertionError("accepted an unproven page lifetime")
+        # Add an unrestricted reader of the same key/value producer. The
+        # original window remains valid for its branch alone.
+        head = graph.nodes.pop()
+        graph.nodes.append(dict(op="causal_gqa", args=["n7", "n0", "n0"], width=16, shape=[capacity, 16]))
+        graph.nodes.append(dict(head, args=["n8", head["args"][1]]))
+        try:
+            shared = dict(plan, **graph.identity(), axes=plan["axes"]+["rows"])
+            graph.package(root/f"{name}-shared", worker, plan={k: v for k, v in shared.items()
+                                                             if k != "history_windows"})
+            try:
+                graph.package(root/"unsafe", worker, plan=shared)
+            except ValueError as exc:
+                assert "unbounded attention history" in str(exc) and not (root/"unsafe").exists(), exc
+            else:
+                raise AssertionError("accepted a window across an unrestricted reader")
+        finally:
+            graph.nodes[-2:] = [head]
         # A forged mask in the last strip must be rejected before publication.
         mask = next(w for w in graph.constants.values() if w["shape"] == [capacity, capacity])
         end = mask["offset"] + capacity*capacity*2
@@ -63,6 +89,27 @@ def compare(host, worker, optimizer, root):
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin")
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)
+    # Isolate the state allocation from timed execution. A page-sized
+    # prompt block keeps each physical lease independently releasable.
+    memory = {}
+    for name in ("torch", "onnx"):
+        for phase in ("append", "bounded"):
+            request = dict(model="graph", task="forward", id="0", trace=True,
+                           input=dict(token_ids=ids[:256].tolist(), max_new_tokens=17, prefill_rows=16))
+            cmd = [host, "run", root/f"{name}-{phase}"/"deploy.json"]
+            result = json.loads(subprocess.check_output(cmd, input=json.dumps(request)+"\n", text=True,
+                                env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"), timeout=60))
+            reads = [op for op in result["trace"][-1]["resources"]["operators"] if op.get("rhs_pages")]
+            assert len(reads) == 2
+            for op in reads:
+                assert op["rhs_pages"] == (2 if phase == "bounded" else 17)
+                assert op["rhs_first_page"] + op["rhs_pages"] == 17
+            snapshot = {k: reads[0][k] for k in ("rhs_first_page", "rhs_pages", "rhs_charged_bytes", "arena_live_bytes")}
+            assert memory.setdefault(phase, snapshot) == snapshot
+    saved = 15*16*16*2
+    for key in ("arena_live_bytes", "rhs_charged_bytes"):
+        assert memory["append"][key]-memory["bounded"][key] == saved, memory
+
     workloads = []
     for n in (32, 128, 256):
         prompt = ids[:n].tolist()
@@ -71,14 +118,14 @@ def compare(host, worker, optimizer, root):
         workloads.append(((json.dumps(request)+"\n").encode(), 1, 17,
                           dict(prompt_lengths=[n], generated=17, reference_sha256=digest({"0": tokens}))))
     panels = {}
-    for source, order in (("torch", ["replay", "append"]), ("onnx", ["append", "replay"])):
+    for source, order in (("torch", ["replay", "append", "bounded"]), ("onnx", ["bounded", "append", "replay"])):
         commands = [[host, "run", root/f"{source}-{phase}"/"deploy.json"] for phase in order]
         trials = paired(commands, env, outputs, workloads)
         assert all(t["output_sha256"] == t["reference_sha256"] for t in trials)
         panels[source] = dict(phases=order, trials=trials)
     return dict(hardware=hardware(), host_sha256=sha(host), worker_sha256=sha(worker),
                 optimizer_sha256=sha(optimizer), capacity=capacity, window=window, plans=plans,
-                diagnostic_cases=cases, diagnostic_max_error=errors, diagnostic_sha256=digest(previous),
+                history_probe=memory, diagnostic_cases=cases, diagnostic_max_error=errors, diagnostic_sha256=digest(previous),
                 panels=panels)
 
 

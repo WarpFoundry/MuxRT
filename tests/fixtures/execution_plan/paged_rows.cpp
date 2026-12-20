@@ -105,6 +105,50 @@ int main() {
         for (unsigned i=0;i<5;++i) assert(directory[i]==last->page(i));
         assert(initial->page(0)==initial->contiguous_data() && !initial->directory());
     }
+    // Bounded views pin the first readable page. A snapshot may outlive
+    // many turns. A failed turn must not advance the release frontier.
+    {
+        BufferArena arena(SessionMemory(plan,"cpu:0",pool,1536));
+        auto allocate=[&](uint64_t n){ return arena.allocate(n,[]{}); };
+        auto pages=std::make_shared<RowLayout>();
+        pages->capacity=80;
+        pages->width=4;
+        pages->window=3;
+        pages->map=[](void* dir,unsigned first,const void* data,unsigned count,uint64_t stride) {
+            for (unsigned i=0;i<count;++i)
+                static_cast<const void**>(dir)[first+i]=static_cast<const unsigned char*>(data)+i*stride;
+        };
+        auto stage=[&](const PagedRow* prev,unsigned n) {
+            return PagedRow::stage(pages,prev,arena,prev ? prev->size() : 0,4,n,allocate);
+        };
+        auto current=stage(nullptr,8);
+        *static_cast<unsigned*>(current->writable())=42;
+        current->commit();
+        auto snapshot=current;
+        auto advance=[&] {
+            auto next=stage(current.get(),4);
+            next->commit();
+            current=std::move(next);
+        };
+        advance();
+        assert(current->first_page()==1 && arena.stats().live==1024);
+        advance();
+        assert(current->first_page()==2 && arena.stats().live==1280);
+        assert(*static_cast<const unsigned*>(snapshot->page(0))==42);
+        snapshot.reset();
+        assert(arena.stats().live==768 && current->charge_in(arena)==768);
+        try { current->page(1); assert(false); } catch (const std::out_of_range&) {}
+        { auto abandoned=stage(current.get(),4); assert(abandoned->first_page()==3); }
+        assert(arena.stats().live==768 && current->size()==16 && current->page(2));
+        while (current->size()<80) {
+            advance();
+            assert(arena.stats().live==768 && current->count()-current->first_page()==2);
+            auto dir=static_cast<const void* const*>(current->directory());
+            for (auto i=current->first_page();i<current->count();++i) assert(current->page(i)==dir[i]);
+        }
+        current.reset();
+        assert(arena.stats().live==0);
+    }
     // Widths 2, 3, 2 give five profiles at positions 0..6. Positions
     // 4 and 5 reuse the boundary and interior profiles from 2 and 1.
     {

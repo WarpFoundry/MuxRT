@@ -126,7 +126,7 @@ __device__ __forceinline__ float element(Op op,const B* a,const B* b,int i) {
     return v;
 }
 
-__global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, int m, int n, int k, int stride, int rows, int cols, bool append) {
+__global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, int m, int n, int k, int stride, int rows, int cols, bool append, int retained) {
     const int local = blockIdx.x * blockDim.x + threadIdx.x;
     if (local >= rows*cols) return;
     const int row = local/cols;
@@ -136,8 +136,11 @@ __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, 
     float v = 0.f;
     if (op == Op::matmul) {
         // A transposed key column is one physical row for the entire dot.
+        // A validated additive mask hides these scores for every query
+        // in this block. Never dereference an expired directory entry.
+        if (keys && col<retained) { out[i]=B(0.f); return; }
         const auto* key=keys ? rhs.row(col,k) : nullptr;
-        for (int j=0; j<k; ++j) {
+        for (int j=keys ? 0 : retained; j<k; ++j) {
             B value=keys ? key[j] : rhs.row(j,n)[col];
             v = fmaf(float(a[row*stride+j]), float(value), v);
         }
@@ -329,13 +332,25 @@ struct Instruction {
         const int cols=axis==Axis::full || axis==Axis::rows ? n :
                        axis==Axis::keys ? end-first : end;
         TokenRows<B> rhs;
-        unsigned pages=0;
+        unsigned pages=0, retained=0;
         const bool keys=append && op==Op::matmul && args[1].axis==Axis::keys;
         if (keys || (append && (op==Op::gqa ||
-                (op==Op::matmul && args[0].axis==Axis::probability))))
-            rhs=TokenRows<B>::paged(frame.input(args[1].input),end,&pages);
-        if (measure && op!=Op::linear && op!=Op::gated) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
-                                        {"rhs_pages",pages},{"storage_bytes",spec.bytes()}});
+                (op==Op::matmul && args[0].axis==Axis::probability)))) {
+            const auto& tensor=frame.input(args[1].input);
+            rhs=TokenRows<B>::paged(tensor,end,&pages);
+            retained=tensor.history()->first_page()*Prefix::page_rows;
+            pages-=tensor.history()->first_page();
+        }
+        if (measure && op!=Op::linear && op!=Op::gated) {
+            Json work={{"node",index},{"rows",rows},{"columns",cols},
+                       {"rhs_pages",pages},{"storage_bytes",spec.bytes()}};
+            if (pages) {
+                work["rhs_first_page"]=retained/Prefix::page_rows;
+                work["rhs_charged_bytes"]=frame.input(args[1].input).charge_in(frame.arena());
+                work["arena_live_bytes"]=frame.arena().stats().live;
+            }
+            frame.record_work(std::move(work));
+        }
         if (op==Op::embedding) {
             embedding(frame,args[0],out,m,first,end,greedy);
             return;
@@ -405,7 +420,7 @@ struct Instruction {
         } else {
             if (!rhs.pages && !rhs.data && args.size()==2) rhs.data=args[1].get(frame,op==Op::matmul ? 0 : first,last_only);
             int k=args[0].axis==Axis::probability ? end : int(args[0].shape[1]);
-            compute<<<(rows*cols+255)/256,256>>>(op,a,rhs,keys,out,m,n,k,args[0].shape[1],rows,cols,append);
+            compute<<<(rows*cols+255)/256,256>>>(op,a,rhs,keys,out,m,n,k,args[0].shape[1],rows,cols,append,retained);
         }
         check(cudaGetLastError());
     }
@@ -700,7 +715,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     Json lowered=Json::array();
     uint64_t workspace=0;
     std::map<string,uint64_t> scratch;
-    auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size){
+    auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size,uint32_t window=0){
         RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t first,const void* ptr,
                                                         uint32_t count,uint64_t stride){
             map_pages<<<1,32>>>(static_cast<const void**>(dir),first,
@@ -715,6 +730,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             check(cudaGetLastError());
         };
         layout.leading_rows=true;
+        layout.window=window;
         auto bytes=layout.reserve(size,workspace);
         registry.append_rows(key,"",std::move(layout));
         return bytes;
@@ -847,7 +863,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
-            size=reserve_pages(key,capacity,size);
+            size=reserve_pages(key,capacity,size,prefix.windows.count(id) ? prefix.windows.at(id) : 0);
         } else {
             auto rows=limit && !last_only ? limit : 1;
             if (limit && i+1==nodes.size() && !last_only) rows=diagnostic_rows;
@@ -856,6 +872,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }
+    prefix.verify_windows(nodes);
     const bool tokens=nodes.front().at("op")=="embedding";
     const bool greedy=prefix.greedy;
     const auto capacity=values.at("n0").shape[0];
@@ -945,6 +962,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
         if (graph.contains("prefix") && graph.at("prefix").contains("skip_prompt_logits"))
             (*inspected)["skip_prompt_logits"]=true;
         if (tail_start+1<nodes.size()) (*inspected)["last_rows"]=graph.at("prefix").at("last_rows");

@@ -96,6 +96,7 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 | `graph_sha256`、`weights_sha256` | 基础包 `mapping.json` 中未加前缀计划的图及权重摘要。分别对 `json.dumps(graph, sort_keys=True).encode()` 和 `weights.bin` 原始字节求 SHA-256。摘要校验对应关系，不能验证来源可信度。 |
 | `axes` | 逐节点标注 `rows`、`keys`、`scores`、`bias` 或 `probability`，首尾均为 `rows`。 |
 | `history` | 增量模式保留转置键和参与注意力的值。返回完整前缀时还保留最终输出。重算时为空数组。 |
+| `history_windows` | 可选的状态 ID 到最大回看跨度的映射，含当前行。仅增量计划可用。共享历史取所有读者需要的最大跨度，不限长的消费者禁止缩减。 |
 | `key_views` | 可选，仅增量计划使用。键是转置节点 ID，值必须为该节点的直接输入 ID。历史由行张量持有。引擎核对原图后跳过该转置，按原始轴语义从行页读取键。未声明时继续支持独立存储。 |
 | `fallback` | 空值 null 表示请求追加。非空原因字符串表示每轮重算当前前缀。 |
 
@@ -104,6 +105,17 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 [CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)独立核验轴、算子、实际权重和状态。显式 Softmax 路径要求每个未来位置为 BF16 负无穷。当前及历史位置允许有限偏置或负无穷，每行至少一个有限值。该规则覆盖静态滑动窗口和带空洞的因果掩码，假设投影、点积和可见位置的加法不会溢出。未屏蔽未来位置或仅使用有限负数时应重算。检查器与设备装载器分别读取实际权重，拒绝未经证明的复用声明。
 
 只有固定的加性掩码适用。使用同一掩码的层在一次装载中共享检查结果，重新装载仍会检查。新规则沿用 v1 计划和原有分页布局。旧 worker 会拒绝此类增量计划，部署时需更新 worker 或显式选择重算。参见[滑动窗口回放](../../docs/acceptance.md#静态滑动窗口的增量执行)。
+
+可在 AxonMill 生成计划时指定 `--window-history`。MuxRT 按整个预填充块的
+第一个查询计算最早可读页，验证跨度后才允许回收。旧构建器和 worker 必须一起
+更新。检查器需原样确认 `history_windows`。未声明的状态、最终完整输出和
+采样历史仍按原方式保留。此选项只影响会话内部页的使用，不改变调度预留。
+见[历史页回收测试](../../docs/acceptance.md#按消费者回收历史页)。
+
+原生提供方使用 `RowLayout.window` 时必须按绝对页号访问
+`[first_page(), count())`。页表前部的地址可能已失效，不允许直接遍历整张表。
+多页连续写入共用一次分配，最后一个引用释放时整块归还。原生头文件已变化，
+使用它的插件需要重新编译。
 
 [原生执行器](../../src/platform/native/include/muxrt/tensor_pages.hpp)按会话额度管理每页 16 行的历史。转置键按连续向量存储，每步只写新行，整轮成功才提交。恢复策略为重放。会话仍按容量预留空间。开启 `MUXRT_MEASURE_WORKER_STEPS=1` 并请求 `trace` 后，`resources.operators` 记录计算范围、当前输出逻辑字节数和右操作数访问的页数 `rhs_pages`。这些数值不代表实际显存峰值。
 

@@ -18,6 +18,9 @@ struct RowLayout {
     using MapSplit = std::function<void(void* directory, const void* prefix, uint32_t first,
                                         const void* base, uint32_t pages, uint64_t stride)>;
     MapSplit map_split = {};
+    // Including the first query of the pending block. Zero keeps full history.
+    // Readers of bounded histories must respect first_page() in the directory.
+    uint32_t window=0;
     uint64_t rows(uint64_t pos, const std::vector<uint64_t>& shape) const {
         if (leading_rows && shape.empty()) throw std::invalid_argument("missing page row extent");
         auto n=leading_rows ? shape.front() : 1;
@@ -60,9 +63,10 @@ struct RowLayout {
 
 class PagedRow {
     struct Page {
-        Buffer buffer;
+        std::optional<Buffer> buffer;
         unsigned char* base;
-        Page(const Buffer& run,unsigned char* ptr):buffer(run),base(ptr) {}
+        uint32_t run_start, pins=0;
+        Page(const Buffer& run,unsigned char* ptr,uint32_t start):buffer(run),base(ptr),run_start(start) {}
     };
     struct Store {
         std::shared_ptr<const RowLayout> layout;
@@ -71,7 +75,7 @@ class PagedRow {
         Buffer directory;
         std::vector<Page> pages;
         uint64_t row_bytes;
-        uint32_t direct_pages=0;
+        uint32_t direct_pages=0, oldest=0;
 
         Store(std::shared_ptr<const RowLayout> l, Buffer b, uint64_t row)
             :layout(std::move(l)),pool(layout->count(),layout->width),table(pool),
@@ -84,13 +88,24 @@ class PagedRow {
     uint32_t length, extent;
     size_t checkpoint;
     unsigned char* destination=nullptr;
+    uint32_t first=0;
 
     PagedRow(std::shared_ptr<Store> s,uint32_t count)
         :store(std::move(s)),length(store->table.length()+count),extent(count),checkpoint(store->pages.size()) {}
 public:
     PagedRow(const PagedRow&)=delete;
     ~PagedRow() {
+        // A snapshot keeps its PagedRow alive. Never trim through an older
+        // view, even when a newer block has already committed.
+        if (destination && store->layout->window) --store->pages[first].pins;
         if (write) while (store->pages.size()>checkpoint) store->pages.pop_back();
+        if (store->layout->window) {
+            while (store->oldest<store->pages.size() && !store->pages[store->oldest].pins) {
+                auto& page=store->pages[store->oldest++];
+                page.buffer.reset();
+                page.base=nullptr;
+            }
+        }
     }
 
     template<class Allocate>
@@ -117,11 +132,11 @@ public:
                 auto id=view.ids[index];
                 if (id!=index) throw std::logic_error("unexpected page index");
                 auto* ptr=base+(index-row->checkpoint)*stride;
-                s->pages.emplace_back(run,ptr);
+                s->pages.emplace_back(run,ptr,row->checkpoint);
             }
             // Views of the original run never consult the directory, even
             // if a later turn partly filled it before a rollback.
-            if (layout->map_split && !row->checkpoint) {
+            if (!layout->window && layout->map_split && !row->checkpoint) {
                 s->direct_pages=added;
             } else if (s->direct_pages && row->checkpoint==s->direct_pages) {
                 layout->map_split(s->directory.writable(),s->pages.front().base,
@@ -129,6 +144,10 @@ public:
             } else {
                 layout->map(s->directory.writable(),row->checkpoint,base,added,stride);
             }
+        }
+        if (layout->window) {
+            if (pos>=layout->window) row->first=(pos+1-layout->window)/layout->width;
+            ++s->pages.at(row->first).pins;
         }
         row->destination=s->pages.at(pos/layout->width).base+(pos%layout->width)*bytes;
         return row;
@@ -151,18 +170,21 @@ public:
     uint32_t size() const { return length; }
     uint32_t width() const { return store->layout->width; }
     uint32_t count() const { return 1+(length-1)/width(); }
+    uint32_t first_page() const { return first; }
     const void* contiguous_data() const {
         return count()<=store->direct_pages ? store->pages.front().base : nullptr;
     }
     const void* directory() const { return contiguous_data() ? nullptr : store->directory.data(); }
     const void* page(uint32_t id) const {
-        if (id>=count()) throw std::out_of_range("page beyond committed view");
+        if (id<first || id>=count()) throw std::out_of_range("page beyond committed view");
         return store->pages.at(id).base;
     }
     uint64_t charge_in(const BufferArena& arena) const {
         if (!arena.owns(store->directory)) return 0;
+        // Releasing a partial run does not return its allocation.
+        const auto start=store->pages[store->oldest].run_start;
         return BufferArena::charge(store->directory.size())+
-               count()*BufferArena::charge(store->layout->page_bytes(store->row_bytes));
+               (count()-start)*BufferArena::charge(store->layout->page_bytes(store->row_bytes));
     }
 };
 } // namespace muxrt::execution

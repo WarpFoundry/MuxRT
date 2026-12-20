@@ -13,7 +13,8 @@ struct Prefix {
     std::set<string> history;
     std::map<string,string> views;
     // One immutable allocation per weight and one Prefix per lowering.
-    std::set<const B*> proven_masks;
+    std::map<const B*,uint32_t> proven_masks;
+    std::map<string,uint32_t> windows, bias_spans;
     Json states = Json::object(), groups = Json::array();
 
     explicit Prefix(const Json& graph) {
@@ -34,6 +35,7 @@ struct Prefix {
         require(axes.size()==nodes.size() && axes.back()=="rows","invalid sequence axes");
         if (!proof.at("fallback").is_null()) {
             require(proof.at("fallback").is_string(),"invalid fallback reason");
+            require(!proof.contains("history_windows"),"replay cannot trim history");
             require(!proof.contains("key_views"),"replay cannot alias key pages");
             phase = "replay";
             return;
@@ -53,6 +55,15 @@ struct Prefix {
             }
             require(views.size()==declared.size(),"unknown key view");
         }
+        if (proof.contains("history_windows")) {
+            const auto& bounds=proof.at("history_windows");
+            require(bounds.is_object() && !bounds.empty(),"invalid history windows");
+            for (auto it=bounds.begin();it!=bounds.end();++it) {
+                require(it.value().is_number_unsigned() && it.value()>0 &&
+                        it.value()<nodes.front().at("shape").at(0),"invalid history window");
+                windows.emplace(it.key(),it.value().get<uint32_t>());
+            }
+        }
         if (!greedy) history.insert("n"+std::to_string(nodes.size()-1));
         for (size_t i=0; i<nodes.size(); ++i) {
             if (axes[i]=="keys") {
@@ -71,10 +82,46 @@ struct Prefix {
         }
     }
 
-    void verify_mask(const Operand& operand) {
+    // Check every history edge against the actual mask, including shared
+    // keys, independent value readers and unrestricted GQA consumers.
+    void verify_windows(const Json& nodes) const {
+        if (windows.empty()) return;
+        std::map<string,size_t> ids;
+        std::set<string> checked;
+        auto check=[&](const string& state,uint32_t span) {
+            auto it=windows.find(state);
+            if (it==windows.end()) return;
+            require(it->second>=span,"history window hides a visible key or value");
+            checked.insert(state);
+        };
+        for (size_t i=0;i<nodes.size();++i) {
+            const auto& node=nodes.at(i);
+            const auto& args=node.at("args");
+            auto id="n"+std::to_string(i);
+            ids.emplace(id,i);
+            if (node.at("op")=="causal_gqa") {
+                require(!windows.count(args.at(1).get<string>()) && !windows.count(args.at(2).get<string>()),
+                        "unbounded attention history");
+            } else if (axes[i]=="bias") {
+                auto score=args.at(0).get<string>();
+                if (!ids.count(score)) score=args.at(1).get<string>();
+                auto key=nodes.at(ids.at(score)).at("args").at(1).get<string>();
+                check(views.count(key) ? views.at(key) : key,bias_spans.at(id));
+            } else if (node.at("op")=="matmul" && axes[i]=="rows") {
+                auto value=args.at(1).get<string>();
+                if (!windows.count(value)) continue;
+                const auto& softmax=nodes.at(ids.at(args.at(0).get<string>()));
+                check(value,bias_spans.at(softmax.at("args").at(0).get<string>()));
+            }
+        }
+        require(checked.size()==windows.size(),"unknown or unused history window");
+    }
+
+    uint32_t verify_mask(const Operand& operand) {
         const size_t width=operand.shape[0];
         require(operand.weight && width==operand.shape[1],"expected square mask");
-        if (proven_masks.count(operand.weight)) return;
+        if (auto it=proven_masks.find(operand.weight);it!=proven_masks.end()) return it->second;
+        uint32_t span=0;
         // Verify bounded strips, avoiding one synchronous device copy per row.
         const size_t rows=std::min(width,std::max<size_t>(1,(256u<<10)/(width*sizeof(uint16_t))));
         std::vector<uint16_t> strip(rows*width);
@@ -90,12 +137,14 @@ struct Prefix {
                 for (size_t j=0; j<width; ++j) {
                     if (row[j]==0xff80) continue;
                     require(j<=start+i && (row[j]&0x7f80)!=0x7f80,"unproven causal mask");
+                    if (!visible) span=std::max(span,uint32_t(start+i+1-j));
                     visible=true;
                 }
                 require(visible,"unproven causal mask: empty attention row");
             }
         }
-        proven_masks.insert(operand.weight);
+        proven_masks.emplace(operand.weight,span);
+        return span;
     }
 
     Axis verify(size_t i, Op op, const std::vector<Operand>& args) {
@@ -138,7 +187,10 @@ struct Prefix {
             if (declared=="rows" && a==Axis::rows && (b==Axis::rows || b==Axis::weight))
                 return Axis::rows;
             if (op==Op::add && declared=="bias" && a==Axis::scores && b==Axis::weight) {
-                if (phase=="append") verify_mask(args[0].weight ? args[0] : args[1]);
+                if (phase=="append") {
+                    auto span=verify_mask(args[0].weight ? args[0] : args[1]);
+                    if (!windows.empty()) bias_spans.emplace("n"+std::to_string(i),span);
+                }
                 return Axis::bias;
             }
             break;

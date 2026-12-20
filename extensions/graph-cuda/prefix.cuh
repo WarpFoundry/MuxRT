@@ -144,25 +144,41 @@ struct Prefix {
 namespace graph {
 // Keep the original DAG as evidence. Accept only a producer/consumer pair
 // whose intermediate has no second reader or persistent storage.
-struct GatePlan {
+struct RewritePlan {
     std::map<string,string> sources,consumers;
     std::map<string,std::array<string,3>> projections;
     std::set<string> elided;
-    GatePlan(const Json& graph,const Prefix& prefix) {
+    std::map<string,size_t> rotations;
+    RewritePlan(const Json& graph,const Prefix& prefix) {
         if (!graph.contains("prefix")) return;
         const auto& proof=graph.at("prefix");
-        if (!proof.contains("silu_mul")) {
-            require(!proof.contains("paired_gates"),"missing SiLU gate bindings");
-            return;
-        }
-        const auto& pairs=graph.at("prefix").at("silu_mul");
-        require(pairs.is_object() && !pairs.empty(),"invalid gate plan");
         const auto& nodes=graph.at("nodes");
         std::map<string,size_t> uses,indices;
         for (size_t i=0;i<nodes.size();++i) {
             indices.emplace("n"+std::to_string(i),i);
             for (const auto& arg:nodes[i].at("args")) ++uses[arg.get<string>()];
         }
+        if (proof.contains("rms_rotary")) {
+            const auto& rotations_plan=proof.at("rms_rotary");
+            require(prefix.phase=="append" && rotations_plan.is_object() && !rotations_plan.empty(),
+                    "invalid RMS rotary plan");
+            for (const auto& item:rotations_plan.items()) {
+                auto id=item.key(), norm=item.value().get<string>();
+                require(indices.count(id) && indices.count(norm),"unknown RMS rotary node");
+                auto i=indices.at(id), j=indices.at(norm);
+                require(j<i && nodes[i].at("op")=="rotary" && nodes[j].at("op")=="rms" &&
+                        nodes[i].at("args").at(0)==norm && uses[norm]==1 && !prefix.history.count(norm),
+                        "invalid RMS rotary dependency");
+                rotations.emplace(id,j);
+                elided.insert(norm);
+            }
+        }
+        if (!proof.contains("silu_mul")) {
+            require(!proof.contains("paired_gates"),"missing SiLU gate bindings");
+            return;
+        }
+        const auto& pairs=graph.at("prefix").at("silu_mul");
+        require(pairs.is_object() && !pairs.empty(),"invalid gate plan");
         for (const auto& item:pairs.items()) {
             auto id=item.key(), gate=item.value().get<string>();
             auto i=indices.at(id), j=indices.at(gate);

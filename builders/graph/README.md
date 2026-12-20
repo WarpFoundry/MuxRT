@@ -654,3 +654,25 @@ python -m replays.benchmarks.graph_workspace "$host" "$checkpoint" \
 ```
 
 示例中诊断上限为 17 行。可选的 `--trace-length` 要求输入超过诊断上限且不超过生产块，使用从 3 开始的连续 ID，需确保输入在词表内并留出一个解码位置。完整 logits 会回传至 CPU，建议仅用于短输入。
+
+### RMSNorm 与旋转位置编码融合
+
+对同一份 Torch 或 ONNX 导入的基础包，使用同一份 CUDA worker。
+以下命令假定模型容量至少为 528，词表可覆盖测试 ID，且有末端线性投影。
+
+```sh
+for mode in control fused; do
+  extra=""
+  if [ "$mode" = fused ]; then extra="--fuse-rms-rotary"; fi
+  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$BASE" "$mode.json" \
+    --greedy --pair-projections --prefill-rows 512 --diagnostic-logits-bytes 5242880 $extra
+  python3 -m builders.graph "$BASE" "$mode" --worker "$WORKER" --plan "$mode.json"
+done
+python3 -m replays.benchmarks.graph_layouts "$HOST" control fused --rms-rotary
+```
+
+AxonMill 提议的 `rms_rotary` 从旋转节点指向 RMS 节点。引擎复核唯一使用者、
+历史状态、追加模式以及 64 或 128 通道分组，仍按原图进行 BF16 舍入。
+打包时检查各阶段是否实际执行融合，旧 worker 静默忽略提议时拒绝打包。
+省略该选项即可保留原来的两步执行。测试先比较 20 个位置的完整 logits，
+随后对每档提示交替测量 24 对请求。外部引擎比较另行运行 graph_baseline。

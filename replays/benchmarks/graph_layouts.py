@@ -14,15 +14,41 @@ from .graph_checkpoint import run
 from .graph_gates import paired_timings, session
 
 
-def compare(host, folders, length):
+def compare(host, folders, length, rotary=False):
     for name in ("MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "CUDA_INJECTION64_PATH"):
         os.environ.pop(name, None)
     control = folders["baseline"]
-    files = ("muxrt_model.json", "weights.bin")
+    files = ("worker", "weights.bin") if rotary else ("muxrt_model.json", "weights.bin")
     identity = {file: digest(control/"package"/file) for file in files}
     if any(digest(folders["candidate"]/"package"/file) != identity[file] for file in files):
-        raise ValueError("expected identical manifests and weights")
+        raise ValueError(f"expected identical {files}")
     workers = {name: digest(folder/"package/worker") for name, folder in folders.items()}
+    diagnostics = {}
+    if rotary:
+        from .graph_workspace import trace
+        manifests = {}
+        for name, folder in folders.items():
+            manifests[name] = manifest = json.loads((folder/"package/muxrt_model.json").read_text())
+            target = manifest["targets"]["cuda"]
+            target.pop("session_mib")
+            phases = target["execution_plan"]["tasks"]["forward"]["phases"]
+            if name == "candidate":
+                pairs = target["worker_options"]["graph"]["prefix"].pop("rms_rotary")
+                if not pairs:
+                    raise ValueError("missing rotary pairs")
+                diagnostics["pairs"] = len(pairs)
+                for phase in phases.values():
+                    nodes = {n["id"]: n for n in phase["nodes"]}
+                    if any(src in nodes or nodes[dst]["op"] != f"rms_rotary.{dst[1:]}"
+                           for dst, src in pairs.items()):
+                        raise ValueError("fusion missing from execution plan")
+            for phase in phases.values():
+                phase.pop("nodes")
+        if manifests["baseline"] != manifests["candidate"]:
+            raise ValueError("unrelated graph or policy change")
+        diagnostics["trace"] = trace(host, control, 19)
+        if diagnostics["trace"] != trace(host, folders["candidate"], 19):
+            raise ValueError("different diagnostic logits or generated IDs")
     if length is None:
         # Large prompts can have hundreds of MiB of logits. Measure the
         # production path separately from the short full-logit check.
@@ -33,7 +59,7 @@ def compare(host, folders, length):
                 ids, timings, samples = paired_timings(sessions, list(range(n)))
                 reports[n] = dict(ids=ids, medians=timings, samples=samples)
         return dict(files_sha256=identity, workers_sha256=workers, hardware=hardware(),
-                    host_sha256=digest(host), reports=reports)
+                    host_sha256=digest(host), reports=reports, **diagnostics)
     prompt = list(range(length))
     case = [(prompt[:1], prompt[1:]+[0], None)]
     memory = {}
@@ -63,6 +89,8 @@ if __name__ == "__main__":
     mode.add_argument("--prompt-tokens", type=int, default=32)
     mode.add_argument("--panel", action="store_true",
                       help="pair SDK timings at all baseline lengths without full-logit diagnostics")
+    mode.add_argument("--rms-rotary", action="store_true",
+                      help="pair SDK timings across a single RMS rotary policy change")
     args = parser.parse_args()
     print(json.dumps(compare(args.host, dict(baseline=args.baseline, candidate=args.candidate),
-                             None if args.panel else args.prompt_tokens), indent=2))
+                             None if args.panel or args.rms_rotary else args.prompt_tokens, args.rms_rotary), indent=2))

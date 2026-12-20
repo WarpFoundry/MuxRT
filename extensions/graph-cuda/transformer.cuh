@@ -23,12 +23,42 @@ __global__ void projection(const B* x,const B* w,B* y,int inputs,int outputs) {
     if (!threadIdx.x) y[blockIdx.y*outputs+col]=B(v);
 }
 
+__device__ inline B rotated(B value,float other,B cosine,B sine) {
+    return B(float(B(float(value)*float(cosine)))+float(B(other*float(sine))));
+}
+
+// One warp per normalization group. Keep four consecutive channels per
+// lane as in rms_rows, then exchange the two halves without a global store.
+template<int Width>
+__global__ void rms_rotary(const B* x,const B* scale,const B* c,const B* s,B* y,int heads,float eps) {
+    static_assert(Width==64 || Width==128);
+    using namespace muxrt::cuda::bf16_detail;
+    int channel=4*threadIdx.x;
+    int i=blockIdx.x*Width+channel, t=(blockIdx.x/heads)*Width+channel;
+    B data[4];
+    float sum=0;
+    #pragma unroll
+    for (int j=0;j<4;++j) {
+        data[j]=channel<Width ? x[i+j] : B(0.f);
+        float v=float(data[j]);
+        sum=fmaf(v,v,sum);
+    }
+    float inv=rms_inverse(sum,Width,eps);
+    #pragma unroll
+    for (int j=0;j<4;++j) {
+        B value=channel<Width ? rms_scaled(data[j],scale[channel+j],inv) : B(0.f);
+        float other=__shfl_xor_sync(0xffffffff,float(value),Width/8);
+        if (channel<Width)
+            y[i+j]=rotated(value,channel<Width/2 ? -other : other,c[t+j],s[t+j]);
+    }
+}
+
 __global__ void rotate(const B* x,const B* c,const B* s,B* y,int width,int n,int elements) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i>=elements) return;
     int channel=i%width, t=(i/n)*width+channel;
     float other=channel<width/2 ? -float(x[i+width/2]) : float(x[i-width/2]);
-    y[i]=B(float(B(float(x[i])*float(c[t])))+float(B(other*float(s[t]))));
+    y[i]=rotated(x[i],other,c[t],s[t]);
 }
 
 __device__ muxrt::cuda::bf16_detail::A value_tile(const B* page,int kv,int pair,int valid) {

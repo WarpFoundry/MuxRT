@@ -8,6 +8,16 @@ namespace bf16_detail {
 
 using RmsValue = __nv_bfloat16;
 
+__device__ inline float rms_inverse(float sum,int n,float eps) {
+    for (int d=16;d;d/=2) sum+=__shfl_xor_sync(0xffffffff,sum,d);
+    return rsqrtf(__fmul_rn(sum,1.f/n)+eps);
+}
+
+__device__ inline RmsValue rms_scaled(RmsValue a,RmsValue b,float inv) {
+    // BF16 rounding before applying the learned scale is observable.
+    return RmsValue(float(RmsValue(float(a)*inv))*float(b));
+}
+
 // Only the load and store paths depend on alignment. A fixed reduction
 // tree makes cached rows invariant to the size of the surrounding chunk.
 template<bool Packed>
@@ -51,15 +61,10 @@ __global__ void rms_rows(const RmsValue* x, const RmsValue* scale, RmsValue* y,
         }
         sum+=partial[0]+partial[1]+partial[2]+partial[3];
     }
-    for (int d=16;d;d/=2) sum+=__shfl_xor_sync(0xffffffff,sum,d);
-    float inv=rsqrtf(__fmul_rn(sum,1.f/n)+eps);
-    auto apply=[inv](RmsValue a,RmsValue b) {
-        // BF16 rounding before applying the learned scale is observable.
-        return RmsValue(float(RmsValue(float(a)*inv))*float(b));
-    };
+    float inv=rms_inverse(sum,n,eps);
     if constexpr (Packed) {
         auto pack=[&](unsigned short a,unsigned short b) {
-            return __bfloat16_as_ushort(apply(__ushort_as_bfloat16(a),__ushort_as_bfloat16(b)));
+            return __bfloat16_as_ushort(rms_scaled(__ushort_as_bfloat16(a),__ushort_as_bfloat16(b),inv));
         };
         #pragma unroll
         for (int t=0;t<tiles;++t) {
@@ -71,7 +76,7 @@ __global__ void rms_rows(const RmsValue* x, const RmsValue* scale, RmsValue* y,
             }
         }
     } else {
-        for (int i=threadIdx.x;i<n;i+=32) y[i]=apply(x[i],scale[i]);
+        for (int i=threadIdx.x;i<n;i+=32) y[i]=rms_scaled(x[i],scale[i],inv);
     }
 }
 } // namespace bf16_detail

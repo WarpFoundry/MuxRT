@@ -4938,3 +4938,25 @@ RTX 5060 Ti，Qwen3-0.6B BF16，同一清单与权重。
 多处理器数量，13 组形状的所有候选逐字节对齐，实际跨设备收益尚待验证。
 [调优回归](../builders/graph/check_tuning.py)覆盖 65 行尾块和三候选缓存、
 重启、版本变化和损坏记录。Torch 与 ONNX 追加及重算各验证 141 个位置。
+
+## RMSNorm 与旋转位置编码融合
+
+[复现命令](../builders/graph/README.md#rmsnorm-与旋转位置编码融合)。
+RTX 5060 Ti，Qwen3-0.6B BF16，容量 528，贪心生成，无剪枝、无投机。
+Torch 导出与 ONNX 生成的融合清单和权重分别逐字节一致。
+[原计划](../replays/evidence/graph-checkpoint/qwen3-rms-control.json)与
+[融合计划](../replays/evidence/graph-checkpoint/qwen3-rms-fused.json)使用相同 worker。
+512 token 预填充少启动 56 次内核，后续 15 步少启动 840 次。
+[配对测试](../replays/evidence/graph-checkpoint/qwen3-rms-sdk.json)中，
+20 个位置各 151936 个 logits 的摘要相同，三档生成 ID 一致。
+
+| 输入 token | 首 ID 毫秒，原版 / 融合 | 后续 16 ID 毫秒，原版 / 融合 | 首 ID 速度比，MuxRT / vLLM | 解码速度比，MuxRT / vLLM |
+|---:|---:|---:|---:|---:|
+| 16 | 4.725 / 4.732 | 66.799 / 65.729 | 1.495 | 0.840 |
+| 128 | 8.444 / 8.361 | 67.781 / 66.992 | 0.879 | 0.837 |
+| 512 | 20.869 / 20.400 | 72.263 / 71.645 | 0.799 | 0.812 |
+
+后两列来自独立的[跨引擎测试](../replays/evidence/graph-checkpoint/qwen3-vllm-rotary.json)，
+每次生成 16 个 ID，首 ID 包含预填充和首轮采样，后 15 个用于计算解码速度。
+两引擎各自与上一轮输出一致，互相比仍有 7/24 条序列不同。
+短输入首 ID 没有观察到收益，融合维持可选。准确率和性能尚未通过发布验收。

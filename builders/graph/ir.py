@@ -198,7 +198,7 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         proof = ir["prefix"] = dict(axes=axes, fallback=fallback)
         if fallback is None or "generation" in plan:
             proof["page_rows"] = 16
-        for key in ("key_views", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "diagnostic_rows"):
+        for key in ("key_views", "rms_rotary", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "diagnostic_rows"):
             if key in plan:
                 proof[key] = plan[key]
 
@@ -231,6 +231,13 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
             raise ValueError("rebuild the worker with --inspect-graph support") from error
         if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
             raise ValueError("graph inspection disagrees with declared history")
+        if rotations := ir.get("prefix", {}).get("rms_rotary"):
+            phases = info["execution_plan"]["tasks"]["forward"]["phases"]
+            for phase in phases.values():
+                ops = {node["id"]: node["op"] for node in phase["nodes"]}
+                if any(ops.get(dst) != f"rms_rotary.{dst[1:]}" or src in ops
+                       for dst, src in rotations.items()):
+                    raise ValueError("worker did not implement requested RMS rotary fusion")
         mib = 1 << 20
         target = dict(native_worker="worker", **policy,
                       resident_mib={"$device": 448+(size+mib-1)//mib, "cpu:0": 256},

@@ -303,6 +303,48 @@ def gated_blocks(args, root):
     print("Gated projection matches unfused logits for all row blocks")
 
 
+def rotary_blocks(args, root, width, shared=False, mismatch=False):
+    from .ir import Graph
+    root.mkdir()
+    graph = Graph()
+    rng = torch.Generator().manual_seed(38)
+    def weight(name, rows, cols):
+        t = torch.randn(rows, cols, generator=rng).bfloat16()
+        return graph.weight(name, list(t.shape), t.view(torch.uint16).numpy().tobytes())
+    x = graph.embedding("ids", weight("table", 2*width, 2*width), 35)
+    group = 2*width if mismatch else width
+    norm = graph.emit("norm", "rms", [x, weight("scale", 1, group)], width=group, eps=1e-5)
+    out = graph.emit("rotate", "rotary", [norm, weight("cos", 35, width), weight("sin", 35, width)])
+    if shared:
+        graph.emit("extra", "add", [norm, out])
+    base, path = root/"base", root/"plan.json"
+    graph.package(base, args.worker)
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                    "--prefill-rows", "17", "--fuse-rms-rotary"], check=True)
+    plan = json.loads(path.read_text())
+    invalid = shared or mismatch
+    assert plan.pop("rms_rotary", None) == (None if invalid else {"n2": "n1"})
+    try:
+        graph.package(root/"bad", args.worker, plan=dict(plan, rms_rotary={"n2": "n1" if invalid else "n0"}))
+    except ValueError as error:
+        assert "RMS rotary" in str(error), error
+    else:
+        raise AssertionError("invalid fusion accepted")
+    if invalid:
+        return
+    req = dict(id="test", model="graph", task="forward", trace=True,
+               input=dict(token_ids=list(range(31)), max_new_tokens=5, trace_logits=True))
+    def sample(folder, proposal):
+        graph.package(folder, args.worker, plan=proposal)
+        result = json.loads(subprocess.check_output([args.host, "run", folder/"deploy.json"],
+                            env=dict(os.environ, MUXRT_CACHE=str(root/"cache"), MUXRT_MEASURE_WORKER_STEPS="1"),
+                            input=json.dumps(req)+"\n", text=True, timeout=60))
+        rows = [op for step in result["trace"] for op in step["resources"]["operators"] if "logits" in op]
+        assert [op["position"] for op in rows] == list(range(35))
+        return result["ok"], [op["logits"] for op in rows]
+    assert sample(root/"plain", plan) == sample(root/"fused", dict(plan, rms_rotary={"n2": "n1"}))
+
+
 def attention_blocks(args, root, width):
     from .ir import Graph
     # Two query heads share one KV head. Expose attention directly as logits
@@ -343,10 +385,13 @@ def attention_blocks(args, root, width):
 
 @torch.no_grad()
 def check(args, root):
+    rotary_blocks(args, root/"shared-rms", 64, shared=True)
+    rotary_blocks(args, root/"mismatch", 64, mismatch=True)
     terminal_check(args, root)
     shared_table_check(args, root)
     gated_blocks(args, root)
     for width in (64, 128):
+        rotary_blocks(args, root/f"rotary-{width}", width)
         folder = root/f"gqa-{width}"
         folder.mkdir()
         attention_blocks(args, folder, width)

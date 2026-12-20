@@ -31,7 +31,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, gated, norm, rotary, gqa };
+enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, gated, norm, rotary, rms_rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
                           unsigned count,uint64_t stride) {
     for (unsigned i=threadIdx.x;i<count;i+=blockDim.x) directory[first+i]=base+i*stride;
@@ -310,6 +310,10 @@ struct Instruction {
             // Group boundaries stay inside a token. History and scheduling still count tokens.
             int features=width ? width : n;
             muxrt::cuda::bf16_rms(a,args[1].weight,out,rows*(n/features),features,eps,cudaStreamPerThread);
+        } else if (op==Op::rms_rotary) {
+            auto kernel=width==64 ? rms_rotary<64> : rms_rotary<128>;
+            kernel<<<rows*(n/width),32>>>(a,args[1].weight,args[2].weight+first*width,
+                args[3].weight+first*width,out,n/width,eps);
         } else if (op==Op::rotary) {
             auto d=args[1].shape[1];
             rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,n,rows*n);
@@ -539,7 +543,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
     Prefix prefix(graph);
     prefix.host_weights=inspected!=nullptr;
-    const auto gates=GatePlan(graph,prefix);
+    const auto rewrites=RewritePlan(graph,prefix);
     const auto limit=prefix.prefill;
     const auto declared_batch=plan.value("step_batch",Json::object()).value("forward",Json(1u));
     require(declared_batch.is_number_unsigned(),"invalid graph batch width");
@@ -627,12 +631,25 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto width=node.value("width",0);
         auto op=resolve(name,shape,args,eps,width);
         auto axis=prefix.verify(i,op,args);
-        if (gates.sources.count(id) || gates.elided.count(id)) {
+        if (rewrites.sources.count(id) || rewrites.elided.count(id)) {
             values.emplace(id,Operand{shape,nullptr,0,axis,prefix.phase=="append"});
             continue;
         }
-        if (gates.projections.count(id)) {
-            const auto& pair=gates.projections.at(id);
+        if (rewrites.rotations.count(id)) {
+            const auto& norm=nodes.at(rewrites.rotations.at(id));
+            auto source=norm.at("args").at(0).get<string>();
+            auto scale=values.at(norm.at("args").at(1).get<string>());
+            width=scale.shape[1];
+            require((width==64 || width==128) && args[1].shape[1]==size_t(width) &&
+                    values.at(source).compact,"incompatible RMS rotary groups");
+            inputs={source};
+            args={values.at(source),scale,args[1],args[2]};
+            args[0].input=0;
+            eps=norm.at("eps").get<float>();
+            op=Op::rms_rotary;
+            key="rms_rotary."+std::to_string(i);
+        } else if (rewrites.projections.count(id)) {
+            const auto& pair=rewrites.projections.at(id);
             inputs={pair[0]};
             args={values.at(pair[0]),values.at(pair[1]),values.at(pair[2])};
             require(args[0].compact && args[1].packed && args[2].packed &&
@@ -640,9 +657,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             args[0].input=0;
             op=Op::gated;
             key="gated."+std::to_string(i);
-        } else if (gates.consumers.count(id)) {
-            auto gate=gates.consumers.at(id);
-            auto source=gates.sources.at(gate);
+        } else if (rewrites.consumers.count(id)) {
+            auto gate=rewrites.consumers.at(id);
+            auto source=rewrites.sources.at(gate);
             if (inputs.at(1)==gate) std::swap(inputs[0],inputs[1]);
             inputs[0]=source;
             args[0]=values.at(source);

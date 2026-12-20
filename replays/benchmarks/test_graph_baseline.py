@@ -359,3 +359,38 @@ class BaselineTest(unittest.TestCase):
             for x, y in zip(a["samples"], b["samples"], strict=True):
                 for key in ("case", "length", "ids"):
                     self.assertEqual(x[key], y[key])
+
+    def test_private_rms_rotary(self):
+        from statistics import median
+        sdk = read("qwen3-rms-sdk")
+        base, fused = read("qwen3-rms-control"), read("qwen3-rms-fused")
+        before, after = read("qwen3-vllm-grid"), read("qwen3-vllm-rotary")
+        self.assertEqual(sdk["pairs"], 56)
+        self.assertEqual((sdk["trace"]["positions"], sdk["trace"]["width"]), (20, 151936))
+        for key in ("worker_sha256", "weights_sha256", "host_sha256", "generated"):
+            self.assertEqual(base[key], fused[key])
+        for key in ("worker_sha256", "weights_sha256", "graph_sha256"):
+            self.assertEqual(fused[key], after["identity"][key])
+        self.assertEqual(base["graph_sha256"], before["identity"]["graph_sha256"])
+        self.assertEqual(sdk["files_sha256"]["worker"], fused["worker_sha256"])
+        self.assertEqual(sdk["files_sha256"]["weights.bin"], fused["weights_sha256"])
+        for phase, steps in (("prefill", 1), ("decode", 15)):
+            launches = dict(base[phase]["mean_request"]["launches"])
+            self.assertEqual(launches.pop("rotate"), steps*sdk["pairs"])
+            launches["rms_rows"] -= steps*sdk["pairs"]
+            launches["rms_rotary"] = steps*sdk["pairs"]
+            self.assertEqual(launches, fused[phase]["mean_request"]["launches"])
+        for report in sdk["reports"].values():
+            for mode in ("baseline", "candidate"):
+                samples = [s for s in report["samples"] if s["mode"] == mode]
+                self.assertEqual([s["pair"] for s in samples], list(range(24)))
+                for key in ("first_ms", "next16_ms"):
+                    self.assertEqual(median(s[key] for s in samples), report["medians"][mode][key])
+        self.assertEqual(after["medians"], json.loads(json.dumps(summarize(after["runs"]))))
+        self.assertEqual(before["prompts_sha256"], after["prompts_sha256"])
+        self.assertEqual(before["mismatched_cases"], after["mismatched_cases"])
+        for a, b in zip(before["runs"], after["runs"], strict=True):
+            self.assertEqual(a["engine"], b["engine"])
+            for x, y in zip(a["samples"], b["samples"], strict=True):
+                for key in ("case", "length", "ids"):
+                    self.assertEqual(x[key], y[key])

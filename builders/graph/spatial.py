@@ -37,6 +37,28 @@ class View:
     source: object
 
 
+def attention_view(g, op, *args):
+    # Keep the head and layout transformations symbolic. Only the complete
+    # sequence restoring the original query shape is a native operation.
+    match op, args:
+        case "flatten", (Ref(_, 4) as x,):
+            return View("flatten", x)
+        case "transpose", (View("flatten", x),):
+            return View("sequence", x)
+        case "head", (View("sequence", x),):
+            return View("head", x)
+        case "sdpa", (View("head", q), View("head", k), View("head", v)):
+            return View("head_result", (q, k, v))
+        case "squeeze", (View("head_result", qkv),):
+            return View("attended", qkv)
+        case "transpose", (View("attended", qkv),):
+            return View("channels", qkv)
+        case "restore", (View("channels", qkv), x) if x == qkv[0]:
+            return g.emit("attention", *qkv)
+        case _:
+            raise ValueError(f"unsupported spatial attention {op}")
+
+
 def expand(x, axis):
     if axis == 2:
         check((isinstance(x, Ref) and x.rank == 2) or
@@ -177,6 +199,20 @@ def from_torch(path, g):
                 value = g.norm(x, w, b)
             case "aten.silu.default", (x,):
                 value = g.emit("silu", x)
+            case "aten.flatten.using_ints", (x, 2):
+                value = attention_view(g, "flatten", x)
+            case "aten.transpose.int", (x, 1, 2):
+                value = attention_view(g, "transpose", x)
+            case "aten.unsqueeze.default", (x, 1):
+                value = attention_view(g, "head", x)
+            case "aten.scaled_dot_product_attention.default", (q, k, v):
+                value = attention_view(g, "sdpa", q, k, v)
+            case "aten.squeeze.dim", (x, 1):
+                value = attention_view(g, "squeeze", x)
+            case "aten.reshape_as.default", (x, target):
+                value = attention_view(g, "restore", x, target)
+            case "aten.contiguous.default", (Ref(_, 4) as x,):
+                value = x
             case "aten.unsqueeze.default", (x, axis):
                 value = expand(x, axis)
             case "aten.add.Tensor", (x, y):
@@ -245,19 +281,23 @@ def from_onnx(path, g):
             case "Mul", [x, View("sigmoid", src)] if not a and src == x:
                 value = g.emit("silu", x)
             case "Reshape", [Ref(_, 4) as x, View("constant", [1, width, -1])] if not a and width == g.attention_width:
-                value = View("flatten", x)
-            case "Transpose", [View("flatten", x)] if a == {"perm": [0, 2, 1]}:
-                value = View("sequence", x)
+                value = attention_view(g, "flatten", x)
+            case "Transpose", [x] if a == {"perm": [0, 2, 1]}:
+                value = attention_view(g, "transpose", x)
+            case "Unsqueeze", [x, View("constant", [1])] if not a:
+                value = attention_view(g, "head", x)
+            case "Attention", [q, k, v] if not a:
+                value = attention_view(g, "sdpa", q, k, v)
+            case "Squeeze", [x, View("constant", [1])] if not a:
+                value = attention_view(g, "squeeze", x)
             case "Attention", [View("sequence", q), View("sequence", k), View("sequence", v)] if a == {
                 "q_num_heads": 1, "kv_num_heads": 1
             }:
                 value = View("attended", (q, k, v))
-            case "Transpose", [View("attended", qkv)] if a == {"perm": [0, 2, 1]}:
-                value = View("channels", qkv)
             case "Shape", [Ref(_, 4) as x] if not a:
                 value = View("shape", x)
-            case "Reshape", [View("channels", qkv), View("shape", x)] if not a and x == qkv[0]:
-                value = g.emit("attention", *qkv)
+            case "Reshape", [data, View("shape", x)] if not a:
+                value = attention_view(g, "restore", data, x)
             case "Unsqueeze", [x, View("constant", [axis])] if not a:
                 value = expand(x, axis)
             case "Add", [x, y] if not a:

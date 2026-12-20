@@ -1,0 +1,26 @@
+{
+  "denoiser": {
+    "shape": [
+      1,
+      3,
+      32,
+      32
+    ],
+    "dtype": "torch.float32",
+    "calls": 524,
+    "sdpa": 6,
+    "sha256": "150503ea2ce559dec846fa678924f51f9d31469eb928dc9bb285a28268b77d22"
+  },
+  "vae": {
+    "shape": [
+      1,
+      3,
+      512,
+      512
+    ],
+    "dtype": "torch.float16",
+    "calls": 167,
+    "sdpa": 1,
+    "sha256": "ae96a31dafeaa119e54e760f0e85cd7069a2e703e1c78c666c3547d457d1a25b"
+  }
+}

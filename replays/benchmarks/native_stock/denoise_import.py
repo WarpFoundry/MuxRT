@@ -51,17 +51,27 @@ def main():
         reject(invalid, checkpoint, template, "bad Conv attributes")
         group.i = 1
         attn = next(n for n in model.graph.node if n.op_type == "Attention")
-        heads = next(a for a in attn.attribute if a.name == "q_num_heads")
-        heads.i = 2
+        heads = next((a for a in attn.attribute if a.name == "q_num_heads"), None)
+        if heads is None:
+            attn.attribute.append(onnx.helper.make_attribute("q_num_heads", 2))
+        else:
+            heads.i = 2
         onnx.save(model, invalid)
         reject(invalid, checkpoint, template, "unsupported ONNX node")
-        heads.i = 1
+        if heads is None:
+            del attn.attribute[-1]
+        else:
+            heads.i = 1
+        attn.attribute.append(onnx.helper.make_attribute("is_causal", 1))
+        onnx.save(model, invalid)
+        reject(invalid, checkpoint, template, "unsupported ONNX node")
+        del attn.attribute[-1]
         # Shape equality alone is insufficient to substitute a different tensor.
         shape = next(n for n in model.graph.node if n.op_type == "Shape")
         original = shape.input[0]
         shape.input[0] = "sample"
         onnx.save(model, invalid)
-        reject(invalid, checkpoint, template, "unsupported ONNX node")
+        reject(invalid, checkpoint, template, "unsupported spatial attention restore")
         shape.input[0] = original
         param = model.graph.initializer[0]
         param.raw_data = bytes([param.raw_data[0] ^ 1])+param.raw_data[1:]

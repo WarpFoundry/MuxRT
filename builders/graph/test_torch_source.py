@@ -74,3 +74,50 @@ class TorchSource(TestCase):
         for load in (torch_graph, lambda path: from_torch(path, None)):
             with self.assertRaisesRegex(ValueError, "one immutable output"):
                 load(path)
+
+
+class SpatialAttentionSource(TestCase):
+    def test_only_unmasked_single_head_restored_to_query(self):
+        import numpy as np
+        from .spatial import Ref, SpatialGraph
+
+        class Graph(SpatialGraph):
+            dtype = np.float32
+            shapes = dict.fromkeys(("q", "k", "v"), (1, 8, 3, 5))
+            prefixes = ("",)
+
+            def finish(self, output):
+                self.output = output
+                return self.nodes
+
+        class Block(torch.nn.Module):
+            def __init__(self, variant):
+                super().__init__()
+                self.variant = variant
+
+            def forward(self, q, k, v):
+                def head(x):
+                    return x.flatten(2).transpose(1, 2).unsqueeze(1)
+                options = {"scale": 0.25} if self.variant == "scale" else {}
+                if self.variant == "causal":
+                    options["is_causal"] = True
+                if self.variant == "mask":
+                    options["attn_mask"] = head(q) @ head(k).transpose(-2, -1)
+                y = torch.nn.functional.scaled_dot_product_attention(head(q), head(k), head(v), **options)
+                target = k if self.variant == "key" else q
+                return y.squeeze(1).transpose(1, 2).reshape_as(target).contiguous()
+
+        with TemporaryDirectory() as tmp:
+            inputs = tuple(torch.randn(s) for s in Graph.shapes.values())
+            for variant in ("plain", "key", "scale", "causal", "mask"):
+                with self.subTest(variant=variant):
+                    path = Path(tmp)/"block.pt2"
+                    torch.export.save(torch.export.export(Block(variant), inputs), path)
+                    g = Graph({})
+                    if variant == "plain":
+                        nodes = from_torch(path, g)
+                        self.assertEqual(g.output, Ref(3, 4))
+                        self.assertEqual(nodes[3:], [dict(op="attention", inputs=(0, 1, 2))])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "unsupported"):
+                            from_torch(path, g)

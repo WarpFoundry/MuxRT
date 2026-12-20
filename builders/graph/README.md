@@ -441,6 +441,25 @@ python3 "$check" "$HOST" final candidate base
 AxonMill 在暂存目录核对导入结果并保留 denoiser-plan.json，运行时无需读取该文件。
 物理拓扑变化后重新采集再规划临时槽。
 
+## 空间注意力独立回放
+
+DDPM 去噪器和 SD1.5 VAE 共用空间注意力匹配。输入按 NCHW 展平空间维，交换序列和通道，
+插入长度为 1 的头维。无掩码、默认缩放的 SDPA 结果去掉头维并恢复查询张量原形。
+只有完整的路径生成原生 attention 节点。旧三维 ONNX Attention 仍按单头属性校验。
+旧 Torch 图可由导入器读取，直接用原版 PyTorch 运行时请重新导出。
+
+在 AxonMill 根目录运行以下命令。独立对照需要 CPU ONNX Runtime 和 CUDA 版 Torch。
+
+```sh
+python -m axonmill.compilers.export_denoiser "$CHECKPOINT" "$EXPORTS"
+python -m axonmill.compilers.export_vae "$SD15" "$EXPORTS"
+python -m axonmill.compilers.check_standard_onnx "$EXPORTS" --denoiser "$CHECKPOINT" --vae
+```
+
+在 MuxRT 仓库按下节导入 DDPM，并运行
+`replays/benchmarks/native_stock/denoise_import.py` 检查错误头数、因果掩码和输出形状来源。
+VAE 使用[插件验证步骤](../../extensions/sd15-cuda/README.md#vae-graph-import)。
+
 ## 安装版去噪图导入
 
 安装同版本主包、DDPM 插件和图导入器。构建时使用 Python 3.11 以上、NumPy、safetensors 和对应的源框架。以下从 MuxRT 仓库运行验证命令，HOST 指向安装版的 bin/muxrt。CHECKPOINT 和 EXPORTS 使用绝对路径。单独构建基础部署包只需第一组命令中的任意一条，不需要优化器。
@@ -481,7 +500,7 @@ python replays/benchmarks/native_stock/denoise_import.py target/release/muxrt \
 cmp "$work/import.json" replays/evidence/denoise-plan/import.json
 ```
 
-此入口限于 DDPM CIFAR-10 32 的单样本去噪子图。输入为 sample [1,3,32,32] 和 code [1,128]，输出为同图像形状的噪声预测。Torch 使用 ATen 与 denoise::attention。ONNX 使用标准 opset 23。GroupNormalization 直接使用逐通道仿射参数，SiLU 由 Sigmoid 和 Mul 表达。空间注意力将 NCHW 转成单批次序列，执行 Attention 后按查询的原始形状还原。注意力为单头、无掩码，按空间位置计算，缩放因子为 1/16。归一化使用 32 组，epsilon 为 1e-6。导入器核对图中参数及别名对应的原始权重，合并重复表达式，按输出依赖顺序编号并匹配已有 CUDA 算子。
+此入口限于 DDPM CIFAR-10 32 的单样本去噪子图。输入为 sample [1,3,32,32] 和 code [1,128]，输出为同图像形状的噪声预测。新 Torch 空间图只使用 ATen，旧 denoise::attention 仅保留导入兼容。ONNX 使用标准 opset 23。GroupNormalization 直接使用逐通道仿射参数，SiLU 由 Sigmoid 和 Mul 表达。空间注意力将 NCHW 转成单批次序列，执行 Attention 后按查询的原始形状还原。注意力为单头、无掩码，按空间位置计算，缩放因子为 1/16。归一化使用 32 组，epsilon 为 1e-6。导入器核对图中参数及别名对应的原始权重，合并重复表达式，按输出依赖顺序编号并匹配已有 CUDA 算子。
 
 生成文件中 denoiser.version 为 1，编号 0、1 分别指向 sample 和 code，后续从 2 起按数组顺序编号。节点仅可引用更小的编号，最后一个节点输出噪声。project 可带残差，kernel 为 0 时引用二维权重。norm 可带时间偏置。两者的 activate 表示末尾 SiLU。其余节点为 attention、concat 和 nearest。修改图后需重新检查、打包。宿主只调度完整去噪步。
 

@@ -207,7 +207,8 @@ python -m unittest replays.benchmarks.test_graph_baseline
 ### Session scratch
 
 The builder budgets temporary BF16 storage from physical input edges after
-alias and fusion lowering. The worker reconstructs the slots independently.
+alias and fusion lowering. The worker reconstructs the stack layout independently. It also tries a
+best-fit assignment and uses it only when the total reservation shrinks.
 Each output reserves a slot before its last-use inputs are released. Repeated
 reads count separately and dead outputs retire immediately. Each slot costs
 its largest aligned output. Leases reject reuse while another reader holds

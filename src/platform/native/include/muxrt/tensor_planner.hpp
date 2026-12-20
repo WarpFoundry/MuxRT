@@ -293,4 +293,74 @@ public:
         return it == ops.end() ? TensorOp{} : it->second;
     }
 };
+
+// Assign slots after lowering, from physical edges and trusted maximum byte
+// charges. Exclude state writers and caches whose leases can outlive the turn.
+// Each transient operator must have a unique registry key within the phase.
+inline std::vector<uint64_t> bind_scratch(const Json& nodes,
+                                          const std::map<std::string,uint64_t>& sizes,
+                                          TensorRegistry& registry) {
+    struct Layout {
+        std::vector<uint64_t> slots;
+        std::vector<std::pair<std::string,size_t>> assignments;
+        uint64_t total=0;
+    };
+    auto plan=[&](bool best_fit) {
+        Layout layout;
+        auto& slots=layout.slots;
+        std::map<std::string,size_t> uses,bound;
+        std::vector<size_t> free;
+        for (const auto& node:nodes)
+            for (const auto& arg:node.at("inputs")) ++uses[arg.get<std::string>()];
+        auto release=[&](const std::string& id) {
+            auto it=bound.find(id);
+            if (it!=bound.end() && !uses[id]) {
+                free.push_back(it->second);
+                bound.erase(it);
+            }
+        };
+        for (const auto& node:nodes) {
+            std::string id=node.at("id");
+            if (sizes.count(id)) {
+                if (node.contains("write") || (node.contains("reuse") && !node.at("reuse").is_null()))
+                    throw std::invalid_argument("persistent tensor cannot use scratch");
+                uint64_t bytes=BufferArena::charge(sizes.at(id));
+                if (free.empty()) {
+                    free.push_back(slots.size());
+                    slots.push_back(0);
+                } else if (best_fit) {
+                    // Prefer the least growth, then the smallest fitting slot.
+                    auto cost=[&](size_t i) {
+                        return std::make_pair(bytes-std::min(bytes,slots[i]),slots[i]);
+                    };
+                    auto best=std::min_element(free.begin(),free.end(),
+                        [&](size_t a,size_t b){return cost(a)<cost(b);});
+                    std::iter_swap(best,free.end()-1);
+                }
+                auto slot=free.back();
+                free.pop_back();
+                slots[slot]=std::max(slots[slot],bytes);
+                bound[id]=slot;
+                layout.assignments.emplace_back(node.at("op").get<std::string>(),slot);
+            }
+            for (const auto& arg:node.at("inputs")) {
+                auto name=arg.get<std::string>();
+                --uses.at(name);
+                release(name);
+            }
+            release(id);
+        }
+        for (auto size:slots) {
+            if (size>UINT64_MAX-layout.total) throw std::overflow_error("scratch layout overflow");
+            layout.total+=size;
+        }
+        return layout;
+    };
+    // The builder budgets a stack of free slots. Keep that bound even if
+    // local best-fit decisions would increase the total reservation.
+    auto stack=plan(false), fitted=plan(true);
+    auto& chosen=fitted.total<stack.total ? fitted : stack;
+    for (const auto& [op,slot]:chosen.assignments) registry.bind_scratch(op,"",slot);
+    return std::move(chosen.slots);
+}
 } // namespace muxrt::execution

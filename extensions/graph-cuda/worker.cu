@@ -17,45 +17,6 @@ using std::string;
 static void require(bool ok, const string& reason) {
     if (!ok) throw std::invalid_argument(reason);
 }
-// Reconstruct lifetimes after alias elimination and fusion. Never trust package
-// offsets. Paged writers have no scratch entry and stay live across turns.
-static std::vector<uint64_t> bind_scratch(const Json& nodes,const std::map<string,uint64_t>& sizes,
-                                          TensorRegistry& registry) {
-    std::map<string,size_t> uses,bound;
-    std::vector<size_t> free;
-    std::vector<uint64_t> slots;
-    for (const auto& node:nodes)
-        for (const auto& arg:node.at("inputs")) ++uses[arg.get<string>()];
-    auto release=[&](const string& id) {
-        auto it=bound.find(id);
-        if (it!=bound.end() && !uses[id]) {
-            free.push_back(it->second);
-            bound.erase(it);
-        }
-    };
-    for (const auto& node:nodes) {
-        string id=node.at("id");
-        if (sizes.count(id)) {
-            if (free.empty()) {
-                free.push_back(slots.size());
-                slots.push_back(0);
-            }
-            auto slot=free.back();
-            free.pop_back();
-            slots[slot]=std::max(slots[slot],sizes.at(id));
-            bound[id]=slot;
-            registry.bind_scratch(node.at("op"),"",slot);
-        }
-        for (const auto& arg:node.at("inputs")) {
-            auto name=arg.get<string>();
-            --uses.at(name);
-            release(name);
-        }
-        release(id);
-    }
-    return slots;
-}
-
 static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }

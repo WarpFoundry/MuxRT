@@ -37,6 +37,30 @@ static void rejects(F test) {
     throw std::logic_error("expected rejection");
 }
 
+static void scratch_layout() {
+    TensorRegistry ops;
+    for (auto op:{"a","b","c","d"}) {
+        ops.add(op,"",[](const ShapeContext& c){ return TensorSpec(type,c.domain,{1}); },
+            {{"copy",[](auto&,auto&){return true;},[](const Frame&,const TensorSpec&,void*){}}});
+    }
+    auto nodes=Json::parse(R"([
+        {"id":"a","op":"a","inputs":[]},
+        {"id":"b","op":"b","inputs":[]},
+        {"id":"c","op":"c","inputs":["a","a","b"]},
+        {"id":"d","op":"d","inputs":["c"]}
+    ])");
+    std::map<std::string,uint64_t> sizes{{"a",1024},{"b",256},{"c",256},{"d",1024}};
+    for (auto key:{"write","reuse"}) {
+        auto invalid=nodes;
+        invalid[0][key]="dependencies";
+        rejects<std::invalid_argument>([&]{bind_scratch(invalid,sizes,ops);});
+    }
+    auto slots=bind_scratch(nodes,sizes,ops);
+    assert((slots==std::vector<uint64_t>{1024,256,256}));
+    assert(ops("a","").scratch==ops("d","").scratch);
+    assert(ops("c","").scratch!=ops("a","").scratch);
+}
+
 static void descriptors() {
     TensorSpec padded(DType::BF16, domain, {2,3}, {5,1});
     assert(!padded.contiguous() && padded.bytes() == 16 && padded.elements() == 6);
@@ -152,6 +176,7 @@ int main(int argc, char** argv) {
         });
     }
     descriptors();
+    scratch_layout();
     auto ops = registry(counts);
     assert(!ops("double", "other"));
     Json plan;

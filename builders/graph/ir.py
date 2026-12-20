@@ -9,7 +9,7 @@ import shutil
 
 
 def scratch_bytes(nodes, sizes):
-    """Mirror the worker's slot order on physical edges, including duplicate reads."""
+    """Bound scratch with the worker's stack policy, including duplicate reads."""
     uses = Counter(arg for node in nodes for arg in node["inputs"])
     free, slots, bound = [], [], {}
     for node in nodes:

@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## 相邻查询共用分页 KV
+
+MuxRT `02dc4bea`，AxonMill `ec223ca`。沿用下节单卡 BF16 检查点、528 行容量、随机输入和 ABBA 计时协议。两组计划均核对 Torch Export 和 ONNX 构建出的清单、权重、工作进程逐字节一致，验证 272 个参数。只在 ONNX 包计时。下表为 512 个输入、16 个生成 ID 的结果，峰值覆盖全部测试长度。
+
+| 预填充块 | 首 ID 毫秒 上版 → 本版 | 同轮 vLLM 毫秒 | 续写 ID/s 本版 / vLLM | 峰值 MiB 本版 / vLLM |
+|---|---:|---:|---:|---:|
+| [128](../replays/evidence/graph-checkpoint/vllm-query128.json) | 30.046 → 22.216 | 6.253 | 273.3 / 716.0 | 544 / 630 |
+| [512](../replays/evidence/graph-checkpoint/vllm-query512.json) | 18.953 → 10.598 | 6.793 | 272.9 / 716.8 | 576 / 630 |
+
+独立 CUPTI 测量递增输入 ID。AxonMill 从符号识别实际执行的模板参数，分项已包含在同名内核总计内。[128 行计划](../replays/evidence/graph-checkpoint/query128-activity.json)每请求 120 次八行注意力，共 3.213 毫秒。[512 行计划](../replays/evidence/graph-checkpoint/query512-activity.json)为 30 次，共 1.948 毫秒，上版为 10.347 毫秒。[511 个输入](../replays/evidence/graph-checkpoint/query512-511-activity.json)前 504 行分组，剩余 7 行由单行内核处理。每层分别启动两种内核各一次。[16 个输入](../replays/evidence/graph-checkpoint/query512-16-activity.json)也走分组路径。四次测量中每请求解码均为 450 次单行注意力。
+
+- 对齐条件为头宽是 16 的倍数，起点按 8 行对齐，结束位置不超过 1024。逐行对照覆盖 8、16、24、128、155 个输入和 1、8、23、128、155 行分块上限，每个位置的全部 128 个 BF16 输出一致。完整前向另测 1024 与 1032 行的切换边界。
+- 24 条随机输入相对上版各自引擎的轨迹不变。跨引擎有 7 条不同。[短文本复验](../replays/evidence/graph-checkpoint/query-reference.json)相对上版仅工作进程摘要改变，参考首选仍有 2/256 处不同。解码未获明确收益，速度和质量条件仍未满足。保留默认 128 行，512 行为指定计划。
+
 ## 大矩阵投影复用与连续页目录更新
 
 MuxRT `e2e98157`、`3ab2110e`，AxonMill `f0a1ead`。沿用下节的 RTX 5060 Ti、SmolLM2-135M-Instruct 原始 BF16、单流、容量 528 和 vLLM 0.35.0 捕获设置。两种块大小都分别从 Torch Export 和 ONNX 构建，核对 272 个参数及权重、清单、工作进程逐字节一致。计时使用 ONNX 包，512 个随机输入 ID，生成 16 个 ID。下表对应未挂载 CUPTI 的进程隔离 ABBA 结果。

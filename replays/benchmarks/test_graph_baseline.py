@@ -24,6 +24,39 @@ class BaselineTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_vllm(altered)
 
+    def test_attention_dispatch(self):
+        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
+        def read(name):
+            return json.loads((evidence/(name+".json")).read_text())
+        previous, current = read("runmap-reference"), read("query-reference")
+        previous.pop("worker_sha256")
+        worker = current.pop("worker_sha256")
+        self.assertEqual(previous, current)
+        for rows in (128, 512):
+            old, new = [read(f"vllm-{key}{rows}") for key in ("runmap", "query")]
+            self.assertEqual(worker, new["identity"]["worker_sha256"])
+            self.assertEqual(old["prompts_sha256"], new["prompts_sha256"])
+            self.assertEqual(new["medians"], json.loads(json.dumps(summarize(new["runs"]))))
+            for key in ("weights_sha256", "graph_sha256", "checkpoint_sha256"):
+                self.assertEqual(old["identity"][key], new["identity"][key])
+            for a, b in zip(old["runs"], new["runs"], strict=True):
+                self.assertEqual(a["engine"], b["engine"])
+                self.assertEqual(a["runtime"], b["runtime"])
+                self.assertEqual([s["ids"] for s in a["samples"]], [s["ids"] for s in b["samples"]])
+            for length in ([512] if rows == 128 else [16, 511, 512]):
+                suffix = "" if length == 512 else f"-{length}"
+                report = read(f"query{rows}{suffix}-activity")
+                self.assertEqual(report["worker_sha256"], new["identity"]["worker_sha256"])
+                self.assertEqual(report["prompt_tokens"], length)
+                prefill = report["prefill"]["mean_request"]
+                kernels = prefill["specializations"]
+                self.assertEqual(kernels["causal_attention<8>"]["launches"], 30*len(report["prompt_blocks"]))
+                self.assertEqual(kernels.get("causal_attention<1>", {}).get("launches", 0),
+                                 30 if length == 511 else 0)
+                decode = report["decode"]["mean_request"]["specializations"]
+                self.assertNotIn("causal_attention<8>", decode)
+                self.assertEqual(decode["causal_attention<1>"]["launches"], 30*report["decode_steps"])
+
     def test_projection_and_page_runs(self):
         evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
         def read(name):

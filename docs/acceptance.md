@@ -1,5 +1,22 @@
 # 需求、实现与提交对照
 
+## BF16 累加方式与逐节点误差
+
+MuxRT `d2834e7b`、`24da5705`，AxonMill `1bdd026`。RTX 5060 Ti，Torch 2.14.0+cu130，SmolLM2-135M-Instruct BF16，容量 32。[复现命令](../builders/graph/README.md#bf16-节点误差定位)覆盖 16 条提示各 16 步，服务自由生成与 SDK 固定前缀回放分开检查。两种来源各测增量执行和强制重算。四条原生路径的逐元素最大差为零。原生工作进程、模型、精度及输入提示固定，参考设置独立记录。
+
+| Transformers CUDA 参考设置 | 首选一致 | 生成轨迹一致 | 最大 logits 绝对误差 | 平均 KL |
+|---|---:|---:|---:|---:|
+| [默认](../replays/evidence/graph-checkpoint/arithmetic-default.json) | 254/256 | 14/16 | 0.837890625 | 0.000513 |
+| [cuBLASLt 偏好，关闭低精度归约和 split-K](../replays/evidence/graph-checkpoint/arithmetic-serial.json) | 256/256 | 16/16 | 0.4375 | 0.000085 |
+
+默认参考的严格 token 检查仍失败。第二组通过 token 检查，未通过全词表完全相等检查。两组原生自由生成 ID 相同。相对上一版，合并 RMSNorm 实现前后各自复验，已有指标和轨迹均未改变。该对照不能证明任务精度或速度达标。
+
+[投影诊断](../replays/evidence/graph-checkpoint/arithmetic-projections.json)固定默认参考出现分歧的两个前缀，长度 17 和 18。每个前缀的首个差异均出现在节点 4 的 576×192 投影。逐个算子使用相同原生输入时，两次合计只有线性投影出现差异。默认设置下共 158,516 个元素不同。仅关闭低精度归约时为 662 个。改用 cuBLASLt 偏好并关闭低精度归约和 split-K 时，这两个前缀的 483 个节点全部一致。以上设置只表示允许使用的算法，未跟踪每次框架调用实际选择的内核。
+
+[串行参考的残余差异](../replays/evidence/graph-checkpoint/arithmetic-rms.json)来自有非零误差的三条提示。每条取最大误差位置，局部比较分别只有一个 RMSNorm 节点的 6、3、3 个元素不同。固定输入向量重复成 8 行时，三者均与原生一致，重复成 16 行时差异重现。尝试把固定的两组部分和改为单组后，同样 256 个位置最大误差升至 0.5，平均 KL 升至 0.000139，未采用。
+
+删除扩展内的两个重复归约实现，改由 [CUDA 设备层](../src/plugins/devices/cuda/native/include/muxrt/bf16_rms.cuh)维护统一求和顺序。未按实际行数改变归约树，避免分块改变已缓存的行。SDK 与服务覆盖 12 个特征宽度，额外使用舍入边界输入逐位核对 1、8、15、16、32 行。通用图导入、非法算子、投影尾部、布局和跨页注意力回归通过。AxonMill 的记录顺序、损坏数据和后端状态恢复测试通过。
+
 ## 标准 ONNX 双模型导入
 
 MuxRT `4957c88d`，AxonMill `3c00143`。导出端删除两套 TorchScript ONNX 符号注册，从同一份 Torch Export 捕获写出标准域 opset 23 文件。两个检查点重复导出的 ONNX 文件摘要稳定。导入端删除原先的两个私有 ONNX 域分支，按算子语义、标量、形状及连线匹配。旧自定义域文件须[重新导出](../builders/graph/README.md#标准-onnx-迁移与独立验证)。原生部署不依赖 ONNX Runtime。仅覆盖已支持的静态子集。

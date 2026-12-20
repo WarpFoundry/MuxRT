@@ -1,0 +1,263 @@
+{
+  "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "worker_sha256": "9ae9c52bc481ae4cfc772a5d876c5a22346dd42b7f059447c2469f55aa40feb7",
+  "nodes": 483,
+  "runs": [
+    {
+      "blas": "_BlasBackend.Cublas",
+      "reduced_precision": true,
+      "split_k": true,
+      "cases": [
+        {
+          "prompt_index": 5,
+          "step": 14,
+          "length": 17,
+          "reference_id": 284,
+          "native_id": 260,
+          "first": {
+            "index": 4,
+            "source": "linear_1",
+            "differing": 926,
+            "max_absolute_error": 0.0625
+          },
+          "max_logit_error": 0.375,
+          "local_elements": {
+            "linear": 77722
+          },
+          "local_nodes": {
+            "linear": 90
+          },
+          "projection_elements": {
+            "576x192": 77470,
+            "1536x576": 252
+          }
+        },
+        {
+          "prompt_index": 11,
+          "step": 9,
+          "length": 18,
+          "reference_id": 1072,
+          "native_id": 2478,
+          "first": {
+            "index": 4,
+            "source": "linear_1",
+            "differing": 999,
+            "max_absolute_error": 0.0625
+          },
+          "max_logit_error": 0.4375,
+          "local_elements": {
+            "linear": 80794
+          },
+          "local_nodes": {
+            "linear": 90
+          },
+          "projection_elements": {
+            "576x192": 80514,
+            "1536x576": 280
+          }
+        }
+      ]
+    },
+    {
+      "blas": "_BlasBackend.Cublas",
+      "reduced_precision": false,
+      "split_k": true,
+      "cases": [
+        {
+          "prompt_index": 5,
+          "step": 14,
+          "length": 17,
+          "reference_id": 284,
+          "native_id": 260,
+          "first": {
+            "index": 15,
+            "source": "linear_6",
+            "differing": 5,
+            "max_absolute_error": 0.00048828125
+          },
+          "max_logit_error": 0.28125,
+          "local_elements": {
+            "linear": 324
+          },
+          "local_nodes": {
+            "linear": 69
+          },
+          "projection_elements": {
+            "1536x576": 252,
+            "576x192": 72
+          }
+        },
+        {
+          "prompt_index": 11,
+          "step": 9,
+          "length": 18,
+          "reference_id": 2478,
+          "native_id": 2478,
+          "first": {
+            "index": 4,
+            "source": "linear_1",
+            "differing": 1,
+            "max_absolute_error": 0.000244140625
+          },
+          "max_logit_error": 0.375,
+          "local_elements": {
+            "linear": 338
+          },
+          "local_nodes": {
+            "linear": 67
+          },
+          "projection_elements": {
+            "576x192": 58,
+            "1536x576": 280
+          }
+        }
+      ]
+    },
+    {
+      "blas": "_BlasBackend.Cublaslt",
+      "reduced_precision": true,
+      "split_k": true,
+      "cases": [
+        {
+          "prompt_index": 5,
+          "step": 14,
+          "length": 17,
+          "reference_id": 260,
+          "native_id": 260,
+          "first": {
+            "index": 2,
+            "source": "linear",
+            "differing": 2356,
+            "max_absolute_error": 0.03125
+          },
+          "max_logit_error": 0.375,
+          "local_elements": {
+            "linear": 876820
+          },
+          "local_nodes": {
+            "linear": 150
+          },
+          "projection_elements": {
+            "576x576": 227014,
+            "576x1536": 530354,
+            "1536x576": 119452
+          }
+        },
+        {
+          "prompt_index": 11,
+          "step": 9,
+          "length": 18,
+          "reference_id": 1072,
+          "native_id": 2478,
+          "first": {
+            "index": 2,
+            "source": "linear",
+            "differing": 2318,
+            "max_absolute_error": 0.03125
+          },
+          "max_logit_error": 0.5,
+          "local_elements": {
+            "linear": 935837
+          },
+          "local_nodes": {
+            "linear": 150
+          },
+          "projection_elements": {
+            "576x576": 241012,
+            "576x1536": 569119,
+            "1536x576": 125706
+          }
+        }
+      ]
+    },
+    {
+      "blas": "_BlasBackend.Cublaslt",
+      "reduced_precision": false,
+      "split_k": true,
+      "cases": [
+        {
+          "prompt_index": 5,
+          "step": 14,
+          "length": 17,
+          "reference_id": 260,
+          "native_id": 260,
+          "first": {
+            "index": 2,
+            "source": "linear",
+            "differing": 2,
+            "max_absolute_error": 0.00390625
+          },
+          "max_logit_error": 0.375,
+          "local_elements": {
+            "linear": 426
+          },
+          "local_nodes": {
+            "linear": 88
+          },
+          "projection_elements": {
+            "576x576": 160,
+            "1536x576": 266
+          }
+        },
+        {
+          "prompt_index": 11,
+          "step": 9,
+          "length": 18,
+          "reference_id": 2478,
+          "native_id": 2478,
+          "first": {
+            "index": 8,
+            "source": "linear_3",
+            "differing": 5,
+            "max_absolute_error": 0.000244140625
+          },
+          "max_logit_error": 0.328125,
+          "local_elements": {
+            "linear": 463
+          },
+          "local_nodes": {
+            "linear": 83
+          },
+          "projection_elements": {
+            "576x576": 157,
+            "1536x576": 306
+          }
+        }
+      ]
+    },
+    {
+      "blas": "_BlasBackend.Cublaslt",
+      "reduced_precision": false,
+      "split_k": false,
+      "cases": [
+        {
+          "prompt_index": 5,
+          "step": 14,
+          "length": 17,
+          "reference_id": 260,
+          "native_id": 260,
+          "first": null,
+          "max_logit_error": 0.0,
+          "local_elements": {},
+          "local_nodes": {},
+          "projection_elements": {}
+        },
+        {
+          "prompt_index": 11,
+          "step": 9,
+          "length": 18,
+          "reference_id": 2478,
+          "native_id": 2478,
+          "first": null,
+          "max_logit_error": 0.0,
+          "local_elements": {},
+          "local_nodes": {},
+          "projection_elements": {}
+        }
+      ]
+    }
+  ],
+  "torch": "2.14.0+cu130",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti"
+}

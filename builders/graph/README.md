@@ -298,3 +298,41 @@ python -m unittest builders.graph.test_standard_onnx
 ```
 
 [独立参考报告](../../replays/evidence/graph-checkpoint/standard-onnx.json)记录标准域算子、文件摘要和两种 CPU 参考结果。文本使用 ONNX ReferenceEvaluator，去噪使用 ONNX Runtime。文本默认报告首选 token 分歧，添加 `--require-reference-match` 可将分歧视为失败。[原生回放](../../replays/evidence/graph-checkpoint/standard-native.json)使用另一组输入，比较 Torch 和 ONNX 的全量重算、增量运行及外部参考。两项测试独立判定。
+
+## BF16 节点误差定位
+
+在上述容量 32 的解码器导出目录上执行。默认参考保留 Torch 对 BLAS、低精度中间归约及分段累加的设置。`fp32-serial` 单独指定 cuBLASLt 偏好并关闭低精度中间归约和 split-K，以对照原生投影的 FP32 累加顺序。需要本机验证的 Torch 2.14 CUDA 后端选项，cuBLASLt 偏好接口仍属实验功能。两次运行使用同一工作进程。各自从相同提示出发生成参考前缀，若参考 ID 分叉，后续输入可能不同。
+
+```sh
+audit=$(mktemp -d)
+export MUXRT_GRAPH_ARCH=sm_120
+extensions/graph-cuda/build.sh "$audit/worker"
+for mode in default fp32-serial; do
+    python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$audit/worker" \
+        "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports" \
+        --prompts replays/benchmarks/graph_prompts.json --include-default-prompts \
+        --reference-accumulation "$mode" > "$audit/$mode.json"
+done
+```
+
+`--require-reference-match` 要求相同参考前缀下每步首选 ID 与自由生成轨迹均一致。`--require-exact-logits` 还要求全词表逐元素一致。两项均先写报告再以退出码判定。报告中的 `largest_errors` 记录每条有非零误差的提示上绝对误差最大的生成步，并列时取最早一步。
+
+下列命令抓取默认参考的首选分歧和串行参考的最大误差位置。测试在临时目录单独编译，关闭门融合与末行裁剪，要求一个预填充块能容纳整个前缀。逐节点记录发生在输出释放前，仅用于精度分析。抓取结果包含原始 token 和激活，不要提交或公开。使用绝对路径指定两个仓库与导出目录。
+
+```sh
+for mode in default fp32-serial; do
+    select=top1_mismatches
+    options=--accumulation-controls
+    if [ "$mode" = fp32-serial ]; then
+        select=largest_errors
+        options=--details
+    fi
+    python -m replays.benchmarks.graph_intermediates target/release/muxrt "$exports/decoder.pt2" \
+        "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$audit/$mode.json" \
+        "$audit/$mode" --select "$select"
+    (cd "$AXONMILL" && python -m axonmill.compilers.node_error "$exports/decoder.pt2" \
+        "$audit/$mode" "$options" > "$audit/$mode-nodes.json")
+done
+```
+
+`node_error` 仅导入 Torch 源图，校验源文件摘要和记录顺序。完整重算定位首个分歧；逐算子重放改用捕获的原生操作数，隔离局部误差。控制组固定前缀、原生输入与权重，只修改 Torch 的矩阵乘设置。详见[实测结果](../../docs/acceptance.md#bf16-累加方式与逐节点误差)。

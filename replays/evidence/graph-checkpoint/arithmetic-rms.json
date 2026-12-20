@@ -1,0 +1,143 @@
+{
+  "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "worker_sha256": "cec1f3316063ab362000f81efeb1ab9a5658e5f1cdc25ac305fadf82dde16ebc",
+  "nodes": 483,
+  "runs": [
+    {
+      "blas": "_BlasBackend.Cublaslt",
+      "reduced_precision": false,
+      "split_k": false,
+      "cases": [
+        {
+          "prompt_index": 1,
+          "step": 15,
+          "length": 19,
+          "reference_id": 32,
+          "native_id": 32,
+          "first": {
+            "index": 74,
+            "source": "rms_9",
+            "differing": 6,
+            "max_absolute_error": 0.0009765625
+          },
+          "max_logit_error": 0.4296875,
+          "local_elements": {
+            "rms": 6
+          },
+          "local_nodes": {
+            "rms": 1
+          },
+          "projection_elements": {},
+          "differences": [
+            {
+              "index": 74,
+              "source": "rms_9",
+              "differing": 6,
+              "max_absolute_error": 0.0009765625,
+              "row_probes": [
+                {
+                  "row": 3,
+                  "differing_by_rows": {
+                    "1": 0,
+                    "7": 0,
+                    "8": 0,
+                    "15": 0,
+                    "16": 6,
+                    "32": 6
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "prompt_index": 7,
+          "step": 15,
+          "length": 21,
+          "reference_id": 1971,
+          "native_id": 1971,
+          "first": {
+            "index": 378,
+            "source": "rms_47",
+            "differing": 3,
+            "max_absolute_error": 0.0009765625
+          },
+          "max_logit_error": 0.375,
+          "local_elements": {
+            "rms": 3
+          },
+          "local_nodes": {
+            "rms": 1
+          },
+          "projection_elements": {},
+          "differences": [
+            {
+              "index": 378,
+              "source": "rms_47",
+              "differing": 3,
+              "max_absolute_error": 0.0009765625,
+              "row_probes": [
+                {
+                  "row": 4,
+                  "differing_by_rows": {
+                    "1": 0,
+                    "7": 0,
+                    "8": 0,
+                    "15": 0,
+                    "16": 3,
+                    "32": 3
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "prompt_index": 15,
+          "step": 11,
+          "length": 16,
+          "reference_id": 339,
+          "native_id": 339,
+          "first": {
+            "index": 369,
+            "source": "rms_46",
+            "differing": 3,
+            "max_absolute_error": 0.00390625
+          },
+          "max_logit_error": 0.4375,
+          "local_elements": {
+            "rms": 3
+          },
+          "local_nodes": {
+            "rms": 1
+          },
+          "projection_elements": {},
+          "differences": [
+            {
+              "index": 369,
+              "source": "rms_46",
+              "differing": 3,
+              "max_absolute_error": 0.00390625,
+              "row_probes": [
+                {
+                  "row": 8,
+                  "differing_by_rows": {
+                    "1": 3,
+                    "7": 3,
+                    "8": 0,
+                    "15": 0,
+                    "16": 3,
+                    "32": 3
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "torch": "2.14.0+cu130",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti"
+}

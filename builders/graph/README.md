@@ -484,7 +484,9 @@ python -m builders.graph.batch "$POLICY" "$HOST" "$NEW/w1" "$NEW/w2" "$NEW/w4" -
 python -m builders.graph.check_generation "$HOST" "$WORKER" --optimizer "$AXONMILL/axonmill/compilers/prefix.py"
 ```
 
-以上预算与算子名适用于 SmolLM2 的实测制品。operator_widths 根据阶段和物理算子命名，例如融合后使用 decode.rms_rotary。每类节点的值是各节点实际达到的最大合批数中的最小值，零表示至少有一个节点没有合批。只在需要每个节点都曾达到候选宽度时传入 --require-shared。诊断结果受输入和调度顺序影响，不能用来推断生产环境始终满批。比较两个工作进程时须固定宽度，报告不能用于选择宽度。
+以上预算与算子名适用于 SmolLM2 的实测制品。完整分数诊断会改变提示块大小。shared_requests 和 diagnostic_operator_widths 仅记录该诊断的投影峰值与各类算子覆盖情况。每组计时结束后另用相同输入和生成长度回放，设置 MUXRT_MEASURE_WORKER_STEPS=bindings，保留部署提示块和末行投影。回放输出须与无跟踪计时输出摘要一致。每组 binding_widths 记录对应的算子覆盖情况，跨组取最小值得到 operator_widths。旧的解码器报告仍可按时间与预算筛选，使用 --require-shared 前须重新测量。
+
+operator_widths 根据阶段和物理算子命名，例如融合后使用 decode.rms_rotary。每类节点的值是各节点实际达到的最大合批数中的最小值，零表示至少有一个节点没有合批。只在需要每个节点在每组回放中都曾达到候选宽度时传入 --require-shared。诊断结果受输入和调度顺序影响，不能用来推断生产环境始终满批。比较两个工作进程时须固定宽度，报告不能用于选择宽度。
 
 ### 离线批宽建议契约
 

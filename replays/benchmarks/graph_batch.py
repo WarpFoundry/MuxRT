@@ -10,10 +10,10 @@ import time
 from builders.graph.batch import digest, hardware, inspect, sha
 
 
-def jobs(lengths, count, trace=False):
+def jobs(lengths, count, trace=False, *, logits=False):
     return b"".join((json.dumps(dict(model="graph", task="forward", trace=trace, id=str(i),
         input=dict(token_ids=list(range(20+i, 20+i+n)), max_new_tokens=count,
-                   trace_logits=trace)))+"\n").encode() for i, n in enumerate(lengths))
+                   trace_logits=logits)))+"\n").encode() for i, n in enumerate(lengths))
 
 
 def outputs(rows, size, count):
@@ -48,25 +48,52 @@ def coverage(kinds, peaks):
     return result
 
 
-def diagnostic(cmd, env):
-    lengths = [3, 4, 1, 7, 8, 8, 6, 5]
-    wire = jobs(lengths, 3, True)
-    data = subprocess.check_output(cmd, input=wire, timeout=60,
-                                   env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"))
-    rows = list(map(json.loads, data.splitlines()))
-    logits, shared = {}, {"prefill": 0, "decode": 0}
+def node_widths(cmd, rows):
     manifest = json.loads((Path(cmd[-1]).parent/"package/muxrt_model.json").read_bytes())
     phases = manifest["targets"]["cuda"]["execution_plan"]["tasks"]["forward"]["phases"]
     kinds = {(phase, node["id"]): phase+"."+node["op"].split(".")[0]
-             for phase in shared for node in phases[phase]["nodes"]}
+             for phase in ("prefill", "decode") for node in phases[phase]["nodes"]}
     peaks = dict.fromkeys(kinds, 0)
     for row in rows:
-        scores = []
         for step in row["trace"]:
             for op in step["resources"]["operators"]:
                 if "node" in op:
                     node = step["phase"], "n"+str(op["node"])
                     peaks[node] = max(peaks[node], op.get("projection_requests", 0), op.get("token_requests", 0))
+    return coverage(kinds, peaks)
+
+
+def binding_widths(cmd, env, trial):
+    lengths, count = trial["prompt_lengths"], trial["generated"]
+    data = subprocess.check_output(cmd, input=jobs(lengths, count, True), timeout=60,
+                                   env=dict(env, MUXRT_MEASURE_WORKER_STEPS="bindings"))
+    rows = list(map(json.loads, data.splitlines()))
+    if outputs(rows, len(lengths), count) != trial["output_sha256"]:
+        raise ValueError("binding replay differs from timed output")
+    for row in rows:
+        phases = [step["phase"] for step in row["trace"]]
+        prompts = len(phases) - count + 1
+        if prompts < 1 or phases != ["prefill"]*prompts + ["decode"]*(count-1):
+            raise ValueError("incomplete binding replay")
+    return node_widths(cmd, rows)
+
+
+def weakest_burst(trials):
+    return [{k: min(ops[k] for ops in group) for k in group[0]}
+            for group in zip(*(t["binding_widths"] for t in trials), strict=True)]
+
+
+def diagnostic(cmd, env):
+    lengths = [3, 4, 1, 7, 8, 8, 6, 5]
+    wire = jobs(lengths, 3, True, logits=True)
+    data = subprocess.check_output(cmd, input=wire, timeout=60,
+                                   env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"))
+    rows = list(map(json.loads, data.splitlines()))
+    logits, shared = {}, {"prefill": 0, "decode": 0}
+    for row in rows:
+        scores = []
+        for step in row["trace"]:
+            for op in step["resources"]["operators"]:
                 if "logits" in op:
                     if op["position"] != len(scores) or not op["logits"]:
                         raise ValueError("invalid logit trace")
@@ -85,7 +112,7 @@ def diagnostic(cmd, env):
     if (len(peers) != len(lengths) or peers["2"].get("error") != "token out of vocabulary"
             or any(peers[r["id"]].get("ok") != r["ok"] for r in rows if r["id"] != "2")):
         raise ValueError("failed request affected peers")
-    return digest([outputs(rows, len(lengths), 3), logits]), shared, coverage(kinds, peaks)
+    return digest([outputs(rows, len(lengths), 3), logits]), shared, node_widths(cmd, rows)
 
 
 @contextmanager
@@ -152,10 +179,13 @@ def main():
     trials = paired(commands, env, outputs, [
         (jobs(lengths, count), len(lengths), count, dict(prompt_lengths=lengths, generated=count))
         for lengths, count in [([3, 4, 1, 7, 11, 4, 5, 6], 16), ([8, 9, 16, 17, 2, 5, 6, 1], 8)]])
+    for trial in trials:
+        trial["binding_widths"] = [binding_widths(cmd, env, trial) for cmd in commands]
     print(json.dumps(dict(**metadata, host_sha256=sha(args.host), hardware=device,
                           widths=widths, diagnostic_sha256=checks[0][0],
                           shared_requests=[d for _, d, _ in checks],
-                          operator_widths=[c for _, _, c in checks], trials=trials), indent=2))
+                          diagnostic_operator_widths=[c for _, _, c in checks],
+                          operator_widths=weakest_burst(trials), trials=trials), indent=2))
 
 
 if __name__ == "__main__":

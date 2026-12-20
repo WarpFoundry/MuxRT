@@ -7,6 +7,17 @@ using namespace muxrt::execution;
 using muxrt::Json;
 
 int main() {
+    RowLayout layout{5,2,[](void*,uint32_t,const void*,uint32_t,uint64_t){}};
+    uint64_t budget=37;
+    assert(layout.reserve(4,budget)==3*8+3*sizeof(uint64_t));
+    assert(budget==37+layout.growth(0,4,2)+layout.growth(2,4,2)+layout.growth(4,4,1));
+    for (auto row:{UINT64_MAX,UINT64_MAX/4,uint64_t(4)}) {
+        uint64_t full=UINT64_MAX-1;
+        try { layout.reserve(row,full); assert(false); }
+        catch (const std::length_error&) { assert(row!=4); }
+        catch (const std::overflow_error&) { assert(row==4); }
+        assert(full==UINT64_MAX-1);
+    }
     auto pool=std::make_shared<muxrt::HostFixedArena>();
     pool->prepare({{"domain","cpu:0"},{"peak_mib",1},{"outside_pool_mib",0}});
     auto profiles=std::make_shared<TensorProfiles>(3,[](auto&,auto){return Shape{1};});

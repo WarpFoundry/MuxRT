@@ -30,6 +30,14 @@ struct RowLayout {
             throw std::length_error("invalid tensor page extent");
         return row*width;
     }
+    // Return logical state bytes and charge the full physical reservation.
+    // The final page is allocated in full even for a partial tail.
+    uint64_t reserve(uint64_t row, uint64_t& workspace) const {
+        auto charged=growth(0,row,capacity);
+        workspace=workspace_sum(workspace,charged);
+        // growth checked the larger aligned product and directory sum.
+        return count()*page_bytes(row)+directory_bytes();
+    }
     uint64_t growth(uint64_t pos, uint64_t row, uint64_t n) const {
         if (pos>=capacity || !width || !n || n>capacity-pos || (pos%width && n>width-pos%width))
             throw std::length_error("noncontiguous page write");

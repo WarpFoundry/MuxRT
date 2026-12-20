@@ -638,9 +638,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             check(cudaGetLastError());
         }};
         layout.leading_rows=true;
-        workspace+=layout.count()*BufferArena::charge(layout.page_bytes(size))+
-                   BufferArena::charge(layout.directory_bytes());
-        auto bytes=layout.count()*layout.page_bytes(size)+layout.directory_bytes();
+        auto bytes=layout.reserve(size,workspace);
         registry.append_rows(key,"",std::move(layout));
         return bytes;
     };
@@ -762,7 +760,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         require(tokens && logits[0]==capacity &&
                 logits[1]==values.at(nodes.front().at("args").at(0).get<string>()).shape[0],
                 "incompatible generation vocabulary");
-        if (logits[1]>=split_vocab) workspace+=BufferArena::charge(scan_bytes);
+        if (logits[1]>=split_vocab) workspace=workspace_sum(workspace,BufferArena::charge(scan_bytes));
         resume=[capacity,vocab=logits[1]](const Json& input,uint64_t pos,const Json& chunk){
             return resume_tokens(input,pos,chunk,capacity,vocab);
         };
@@ -823,11 +821,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     const Json* assignments=nullptr;
     if (graph.contains("prefix") && graph.at("prefix").contains("scratch_slots"))
         assignments=&graph.at("prefix").at("scratch_slots");
-    auto slots=bind_scratch(lowered,scratch,registry,assignments);
-    for (auto bytes:slots) {
-        require(bytes<=UINT64_MAX-workspace,"graph workspace overflow");
-        workspace+=bytes;
-    }
+    auto slots=bind_scratch(lowered,scratch,registry,assignments,&workspace);
     if (inspected) {
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},

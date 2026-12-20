@@ -300,7 +300,8 @@ public:
 inline std::vector<uint64_t> bind_scratch(const Json& nodes,
                                           const std::map<std::string,uint64_t>& sizes,
                                           TensorRegistry& registry,
-                                          const Json* assignments=nullptr) {
+                                          const Json* assignments=nullptr,
+                                          uint64_t* workspace=nullptr) {
     if (assignments && (!assignments->is_array() || assignments->size()!=sizes.size()))
         throw std::invalid_argument("scratch assignment count mismatch");
     struct Layout {
@@ -368,19 +369,18 @@ inline std::vector<uint64_t> bind_scratch(const Json& nodes,
             }
             release(id);
         }
-        for (auto size:slots) {
-            if (size>UINT64_MAX-layout.total) throw std::overflow_error("scratch layout overflow");
-            layout.total+=size;
-        }
+        for (auto size:slots) layout.total=workspace_sum(layout.total,size);
         return layout;
     };
     // The builder budgets a stack of free slots. Keep that bound even if
     // local best-fit decisions would increase the total reservation.
     auto stack=plan(false), fitted=assignments ? Layout{} : plan(true);
-    if (assignments && stack.assignments.size()!=sizes.size())
+    if (stack.assignments.size()!=sizes.size())
         throw std::invalid_argument("unknown scratch output");
     auto& chosen=!assignments && fitted.total<stack.total ? fitted : stack;
+    auto total=workspace_sum(workspace ? *workspace : 0,chosen.total);
     for (const auto& [op,slot]:chosen.assignments) registry.bind_scratch(op,"",slot);
+    if (workspace) *workspace=total;
     return std::move(chosen.slots);
 }
 } // namespace muxrt::execution

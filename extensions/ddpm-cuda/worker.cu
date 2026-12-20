@@ -70,8 +70,7 @@ struct Denoise {
         graph.nodes.back()["write"]="latent";
         graph.scratch.erase(next.id);
         slots=execution::bind_scratch(graph.nodes,graph.scratch,graph.ops,
-                                      graph.scratch_plan ? &*graph.scratch_plan : nullptr);
-        for (auto size:slots) bytes+=size;
+                                      graph.scratch_plan ? &*graph.scratch_plan : nullptr,&bytes);
     }
 
     Json target() const {
@@ -91,7 +90,7 @@ struct Denoise {
         }
         plan["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]=graph.nodes;
         plan["state_spec"]["groups"][0]["bytes_per_seq"]=latent_bytes;
-        plan["session_mib"]["$device"]=(bytes+(1<<20)-1)>>20;
+        plan["session_mib"]["$device"]=1+((bytes-1)>>20);
         return plan;
     }
 };

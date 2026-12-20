@@ -10,6 +10,11 @@
 
 namespace muxrt::execution {
 
+inline uint64_t workspace_sum(uint64_t used, uint64_t extra) {
+    if (extra>UINT64_MAX-used) throw std::overflow_error("execution workspace overflow");
+    return used+extra;
+}
+
 struct BufferStats {
     uint64_t capacity = 0, live = 0, peak = 0, allocations = 0, pressure = 0;
 };

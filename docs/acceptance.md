@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 分页与临时槽预留统一核算
+
+[回归数据](../replays/evidence/graph-checkpoint/phase-reserve)。平台层 RowLayout 沿用 growth 的页对齐与目录计费，容量末尾的部分页按整页预留。状态描述保留未对齐的字节数。bind_scratch 在绑定算子前把选定布局的总大小加到已有工作区，拒绝溢出和未知临时输出。删除图解码器的手写分页公式以及图解码器和 DDPM 各自累加槽容量的循环。插件继续定义状态种类、形状与计算方式。
+
+- 用 C++17 和平台头文件编译 tests/fixtures/execution_plan 下的 paged_rows.cpp 和 tensors.cpp，分别无参运行和传入同目录 tensors.json。验证逐页增长与整体预留相等、尾页、溢出拒绝、预算保持、未知输出、外部槽和自动布局。
+- 重编 graph-cuda，运行 [check_generation](../builders/graph/README.md#解码器逐行算子合批)。Torch 和标准 ONNX 小图分别在增量和回放模式验证 141 个位置，最大绝对误差为零。[SmolLM2 复测](../replays/evidence/graph-checkpoint/phase-reserve/report.json)使用上一轮相同制品替换 worker，宽度 1、4 使用 ONNX，2 使用 Torch。与 [085782eb 的报告](../replays/evidence/graph-checkpoint/binding-width/report.json)相比，图、权重、诊断、生成结果摘要和每会话 1 MiB 预留均相同。4 MiB 预算下仍选宽度 4，制品复核通过。
+- 重编 ddpm-cuda，按[空间算子流程](../builders/graph/README.md#空间算子的覆盖与复测)导入标准 ONNX 宽度 1 和 Torch 宽度 4。与[前次记录](../replays/evidence/graph-checkpoint/token-batch/dd.json)相比，图、权重、诊断、两组图像摘要和每会话 8 MiB 预留均相同。
+- AxonMill 1c87109 在 SmolLM2、Qwen3、DDPM 上离线计算的临时槽编号及总量与 a8ca87c 一致。此处验证资源核算和输出等价，不据此宣称推理加速。
+
 ## 解码器批宽按计时负载复核
 
 [两轮计时、逐组回放与建议](../replays/evidence/graph-checkpoint/binding-width)沿用下节 SmolLM2 的 A、B 组和 66740c73 的宿主、工作进程、模型图与权重。宽度 1 和 4 来自 ONNX，2 来自 Torch。两轮的诊断和生成结果摘要均与下节 widths.json 相同。单位为 8 个请求整组完成耗时中位数，毫秒。

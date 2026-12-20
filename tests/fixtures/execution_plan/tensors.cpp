@@ -61,7 +61,15 @@ static void scratch_layout() {
     }
     auto external=ops;
     auto assignments=Json::parse("[0,1,2,1]");
-    auto explicit_slots=bind_scratch(nodes,sizes,external,&assignments);
+    auto extra=sizes;
+    extra["unknown"]=256;
+    rejects<std::invalid_argument>([&]{bind_scratch(nodes,extra,external);});
+    uint64_t workspace=UINT64_MAX-2048;
+    rejects<std::overflow_error>([&]{bind_scratch(nodes,sizes,external,&assignments,&workspace);});
+    assert(workspace==UINT64_MAX-2048 && !external("a","").scratch);
+    workspace=512;
+    auto explicit_slots=bind_scratch(nodes,sizes,external,&assignments,&workspace);
+    assert(workspace==512+1024+1024+256);
     assert((explicit_slots==std::vector<uint64_t>{1024,1024,256}));
     assert(external("b","").scratch==external("d","").scratch);
     auto slots=bind_scratch(nodes,sizes,ops);

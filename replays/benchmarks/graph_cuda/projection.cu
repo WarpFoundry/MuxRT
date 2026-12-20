@@ -61,12 +61,16 @@ void verify_eight(int k,int n) {
         pack_projection_wide<<<dim3((2*k+255)/256,n/16),256>>>(reinterpret_cast<uint4*>(w),dst,k,true);
     }
     check(cudaDeviceSynchronize());
-    for (int rows:{1,2,7,8,9,15,16,17,31,32,33,64,127,128,129,224,255,256,511,512}) {
+    for (int rows:{1,2,7,8,9,15,16,17,31,32,33,64,95,96,97,127,128,129,224,255,256,511,512}) {
         tiled<1,false>(ContiguousRows{x,gold},w,k,n,rows);
         for (int index=0;index<2;++index) {
             check(cudaMemset(y,0xff,(rows*n+1)*sizeof(B)));
             auto dispatch=launch_eight(ContiguousRows{x,y},packed,k,n,rows,index,GridPolicy{36});
-            if (rows>1 && !std::strcmp(dispatch.name,"narrow_prompt") && k%(dispatch.tiles*16))
+            bool paired=!std::strcmp(dispatch.name,"paired_prompt");
+            bool small=((rows+31)/32)*(n/32)<256;
+            if (paired!=(rows>=96 && (small != bool(index))))
+                throw std::runtime_error("paired prompt dispatch mismatch");
+            if ((paired || !std::strcmp(dispatch.name,"narrow_prompt")) && k%(dispatch.tiles*16))
                 throw std::runtime_error("partial MMA load group");
             check(cudaDeviceSynchronize());
             unsigned short guard;
@@ -148,7 +152,7 @@ int main(int argc,char** argv) {
     verify_eight(512,1536);
     verify_eight(576,1536);
     verify_eight(576,1728);
-    std::cout<<"280 eight-output shapes matched canonical rows for both candidates\n";
+    std::cout<<"322 eight-output shapes matched canonical rows for both candidates\n";
     for (int k:{64,192,256,1024,2048,3072}) verify(k,1024,1);
     for (int rows:{32,63,64,65,127,128,512}) verify(256,2048,rows);
     if (GridPolicy{36}.variant(1,1024,2048,0)!=2 ||

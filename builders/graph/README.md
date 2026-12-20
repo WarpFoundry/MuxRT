@@ -1037,6 +1037,24 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 通用内核。遇到末块中含有非有限值的片段时，按每个查询可见的值逐列计算，
 避免未来位置的异常值影响较早输出。129 个输入的回放也检查额外的单行尾部。
 
+### 长提示的双 warp 投影复验
+
+八输出布局下，原先选择 narrow_prompt 且实际行数至少 96 时改用 paired_prompt。
+每个线程块的两个 warp 读取相同的八行输入，各自写相邻的 16 列，K 方向顺序不变。
+短尾、单行和 narrow_block 保持原有执行方式。无需重打包权重。
+用下文短归约投影的编译命令检查 95、96、97 行边界。对 ONNX 和 Torch 分别执行两次，
+第二次交换 OLD 与 NEW，CPU 为本机允许使用的一个逻辑 CPU。
+
+```sh
+taskset -c "$CPU" python -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" \
+  --compare-workers 16 96 128 512 --token-start 1024
+```
+
+在 AxonMill 以 compare_workers 的 --peer-graph 检查两组正逆序记录。
+另用 graph_profile.py --prompt-tokens 512 --decode-steps 4 --verify-projections
+分别采集新旧 ONNX 包，再用 compare_workers --activity 对齐。
+额外的全词表诊断使用 graph_workspace.trace(host, folder, 97, prompt=list(range(1024,1121)))。
+
 ### 解码步间复验
 
 Linux SDK 在加载执行器前进入 `with_cpu_placement`，在作用域内关闭子进程。

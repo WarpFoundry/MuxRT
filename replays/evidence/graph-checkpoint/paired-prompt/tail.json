@@ -1,0 +1,74 @@
+{
+  "start": 1024,
+  "count": 97,
+  "checks": {
+    "base": {
+      "worker": "0357e71e47979d84ce3c3b28ca31aa12b10a0c09ae5f212e5cd9273904488f5d",
+      "manifest": "de8adc0750588f03ca3b6ebcad0d6a58d43fd6bef3cd311555b5be5191959635",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          1108
+        ],
+        "positions": 98,
+        "width": 49152,
+        "logits_sha256": "adf5c559f785d6eb194410da8652b8fe5e1c7067976d6d95d8911cb100848f34"
+      }
+    },
+    "base-new": {
+      "worker": "57ff5682783926d8f62a00fe3a3d9996b2cf010281299a24f6f5f514f2d4bf5c",
+      "manifest": "de8adc0750588f03ca3b6ebcad0d6a58d43fd6bef3cd311555b5be5191959635",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          1108
+        ],
+        "positions": 98,
+        "width": 49152,
+        "logits_sha256": "adf5c559f785d6eb194410da8652b8fe5e1c7067976d6d95d8911cb100848f34"
+      }
+    },
+    "pt": {
+      "worker": "0357e71e47979d84ce3c3b28ca31aa12b10a0c09ae5f212e5cd9273904488f5d",
+      "manifest": "2e28ec844ab1cd54959a6f083e684204df48eac363649c1025c6595790390ac7",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          1108
+        ],
+        "positions": 98,
+        "width": 49152,
+        "logits_sha256": "adf5c559f785d6eb194410da8652b8fe5e1c7067976d6d95d8911cb100848f34"
+      }
+    },
+    "pt-new": {
+      "worker": "57ff5682783926d8f62a00fe3a3d9996b2cf010281299a24f6f5f514f2d4bf5c",
+      "manifest": "2e28ec844ab1cd54959a6f083e684204df48eac363649c1025c6595790390ac7",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          1108
+        ],
+        "positions": 98,
+        "width": 49152,
+        "logits_sha256": "adf5c559f785d6eb194410da8652b8fe5e1c7067976d6d95d8911cb100848f34"
+      }
+    }
+  }
+}

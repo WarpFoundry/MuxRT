@@ -62,7 +62,7 @@ def binding_symbol(op):
         raise ValueError("expected a packed projection binding")
     name = op["projection_kernel"]
     rows = "muxrt::cuda::projection::ContiguousRows"
-    if name in ("narrow_projection", "narrow_prompt", "narrow_block"):
+    if name in ("narrow_projection", "narrow_prompt", "paired_prompt", "narrow_block"):
         count = op["groups" if name == "narrow_block" else "tiles"]
         return f"{name}<{count}>"
     if name == "block_projection":

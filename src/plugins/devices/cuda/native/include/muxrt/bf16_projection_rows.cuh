@@ -96,11 +96,12 @@ struct ScatteredRows {
 
 // A warp projects up to eight input rows onto sixteen output features.
 // Use the same FP32 accumulation order for prefill tails and single-row decode.
-template<int Tiles,bool Packed,bool Eight,class Rows>
+template<int Tiles,bool Packed,bool Eight,int Warps=1,class Rows>
 __device__ inline void project_tile(const Rows& binding,const B* w,int inputs,int outputs,int rows) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
-    int col=blockIdx.x*16+group, row=blockIdx.y*8+group;
+    int panel=blockIdx.x*Warps+(Warps==1 ? 0 : threadIdx.y);
+    int col=panel*16+group, row=blockIdx.y*8+group;
     auto activation=reinterpret_cast<const unsigned*>(binding.input(row<rows ? row : 0,inputs));
     F sum{};
     // Issue independent loads ahead of the serial MMA chain. Keep
@@ -109,7 +110,7 @@ __device__ inline void project_tile(const Rows& binding,const B* w,int inputs,in
         #pragma unroll
         for (int tile=0;tile<Tiles;++tile) {
             int j=base+tile*8+pair;
-            A a=fragment<Packed,Eight>(w,blockIdx.x,inputs,j);
+            A a=fragment<Packed,Eight>(w,panel,inputs,j);
             R b{{activation[j],activation[j+4]}};
             dot(sum,a,b);
         }
@@ -132,6 +133,13 @@ __global__ void tiled_projection(const __grid_constant__ Rows binding,const B* w
 template<int Tiles>
 __global__ void narrow_prompt(const __grid_constant__ ContiguousRows binding,const B* w,int inputs,int outputs,int rows) {
     project_tile<Tiles,true,true>(binding,w,inputs,outputs,rows);
+}
+
+// Two warps share the same eight activation rows, each writing a distinct
+// 16-column panel. The packed layout requires a multiple of 32 columns.
+template<int Tiles>
+__global__ void paired_prompt(const __grid_constant__ ContiguousRows binding,const B* w,int inputs,int outputs,int rows) {
+    project_tile<Tiles,true,true,2>(binding,w,inputs,outputs,rows);
 }
 
 // Decode with twice as many independent warps on small grids. Exchanging
@@ -275,6 +283,11 @@ static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int r
     int alternate=index ? grid.prompt_alternate(rows,k,n) : 0;
     if (alternate || small != (index!=0)) {
         int depth=alternate ? alternate : k%256==0 ? 16 : 12;
+        if (rows>=96 && n%32==0) {
+            auto kernel=depth==16 ? paired_prompt<16> : paired_prompt<12>;
+            kernel<<<dim3(n/32,(rows+7)/8),dim3(32,2)>>>(binding,w,k,n,rows);
+            return {"paired_prompt",depth};
+        }
         auto kernel=depth==32 ? narrow_prompt<32> : depth==24 ? narrow_prompt<24> :
                     depth==16 ? narrow_prompt<16> : narrow_prompt<12>;
         kernel<<<dim3(n/16,(rows+7)/8),32>>>(binding,w,k,n,rows);

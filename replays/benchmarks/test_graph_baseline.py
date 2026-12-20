@@ -638,6 +638,29 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
 
+    def test_paired_prompt_across_graphs(self):
+        root = "paired-prompt/"
+        panel, trace = read(root+"both"), read(root+"tail")
+        self.assertEqual(trace["count"], 97)
+        expected = trace["checks"]["base"]["result"]
+        self.assertEqual((expected["positions"], expected["width"]), (98, 49152))
+        for label, graph in (("primary", "base"), ("peer", "pt")):
+            run = panel[label]
+            for slot, suffix in (("baseline", ""), ("candidate", "-new")):
+                check = trace["checks"][graph+suffix]
+                self.assertEqual(check["result"], expected)
+                self.assertEqual(check["manifest"], run["files_sha256"]["muxrt_model.json"])
+                self.assertEqual(check["worker"], run["workers_sha256"][slot])
+            for direction in ("forward", "reverse"):
+                for length in ("96", "128", "512"):
+                    self.assertGreater(run[direction][length]["prefill"]["speedup"], 1.05)
+        changes = read(root+"result")["activity"]["changes"]
+        self.assertEqual(len(changes), 4)
+        for site in changes:
+            self.assertEqual(site["phase"], "prefill")
+            self.assertEqual(site["candidate"], site["baseline"].replace("narrow_prompt", "paired_prompt"))
+            self.assertLess(site["after_us"], site["before_us"])
+
     def test_worker_turn_gaps_and_cpu_placement(self):
         prefix = "worker-turns/"
         reference = read(prefix+"inherit")

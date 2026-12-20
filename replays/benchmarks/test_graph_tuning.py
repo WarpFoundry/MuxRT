@@ -45,7 +45,7 @@ class PromptCheck(unittest.TestCase):
                 replay_length(graph, dict(prompt_tokens=n))
 
     def test_narrow_symbols(self):
-        for name, field, count in (("narrow_prompt", "tiles", 16), ("narrow_projection", "tiles", 8),
+        for name, field, count in (("paired_prompt", "tiles", 12), ("narrow_prompt", "tiles", 16), ("narrow_projection", "tiles", 8),
                                    ("narrow_block", "groups", 4)):
             self.assertEqual(binding_symbol({"projection_kernel": name, "packed": True, field: count}),
                              f"{name}<{count}>")

@@ -8,6 +8,30 @@
 #include <vector>
 
 namespace muxrt::execution::detail {
+// Shared by phase plans and graphs that can yield between blocks.
+template<class Nodes>
+size_t assign_slots(Nodes& nodes) {
+    std::vector<size_t> last(nodes.size());
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        last[i] = i;
+        for (size_t input : nodes[i].inputs) last[input] = i;
+    }
+    // A slot becomes available after its final consumer returns. Writes are
+    // staged separately, so even a state producer can release its slot early.
+    std::vector<size_t> free;
+    size_t count = 0;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        auto& n = nodes[i];
+        for (auto& input : n.inputs) input = nodes[input].output;
+        if (free.empty()) free.push_back(count++);
+        n.output = free.back();
+        free.pop_back();
+        if (i + 1 != nodes.size()) nodes[last[i]].release.push_back(n.output);
+        for (size_t slot : n.release) free.push_back(slot);
+    }
+    return count;
+}
+
 struct Layout {
     size_t cache_slots = 0;
     std::vector<std::vector<size_t>> invalidate;
@@ -16,14 +40,12 @@ struct Layout {
     // dependencies, so sharing a slot cannot introduce a spurious dependency.
     template<class Nodes>
     size_t compile(Nodes& nodes) {
-        std::vector<size_t> last(nodes.size());
         std::vector<std::set<size_t>> deps(nodes.size());
         for (size_t i = 0; i < nodes.size(); ++i) {
             auto& n = nodes[i];
-            last[i] = i;
             bool enabled = n.allowed;
             for (size_t input : n.inputs) {
-                last[input] = i;
+                if (input >= i) throw std::invalid_argument("forward phase edge");
                 if (!n.reusable) continue;
                 if (!nodes[input].reusable) throw std::runtime_error("dynamic reuse input");
                 enabled &= nodes[input].cache.has_value();
@@ -37,20 +59,7 @@ struct Layout {
             for (auto group : deps[i]) invalidate.at(group).push_back(*n.cache);
         }
 
-        // A slot becomes available after its final consumer returns. Writes are
-        // staged separately, so even a state producer can release its slot early.
-        std::vector<size_t> free;
-        size_t count = 0;
-        for (size_t i = 0; i < nodes.size(); ++i) {
-            auto& n = nodes[i];
-            for (auto& input : n.inputs) input = nodes[input].output;
-            if (free.empty()) free.push_back(count++);
-            n.output = free.back();
-            free.pop_back();
-            if (i + 1 != nodes.size()) nodes[last[i]].release.push_back(n.output);
-            for (size_t slot : n.release) free.push_back(slot);
-        }
-        return count;
+        return assign_slots(nodes);
     }
 };
 } // namespace muxrt::execution::detail

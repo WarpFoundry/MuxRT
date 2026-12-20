@@ -61,9 +61,10 @@ python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optim
 | `graph_sha256`、`weights_sha256` | 基础包 `mapping.json` 中未加前缀计划的图及权重摘要。分别对 `json.dumps(graph, sort_keys=True).encode()` 和 `weights.bin` 原始字节求 SHA-256。摘要校验对应关系，不能验证来源可信度。 |
 | `axes` | 逐节点标注 `rows`、`keys`、`scores`、`bias` 或 `probability`，首尾均为 `rows`。 |
 | `history` | 增量模式保留转置键和参与注意力的值。返回完整前缀时还保留最终输出。重算时为空数组。 |
+| `key_views` | 可选，仅增量计划使用。键是转置节点 ID，值必须为该节点的直接输入 ID。历史由行张量持有。引擎核对原图后跳过该转置，按原始轴语义从行页读取键。未声明时继续支持独立存储。 |
 | `fallback` | 空值 null 表示请求追加。非空原因字符串表示每轮重算当前前缀。 |
 
-输入第一维为容量 T，第二维为特征宽度 D。一次提供 L × D 个元素，1 ≤ L ≤ T。一个请求内逐步执行前缀 1 到 L，最后返回完整的 L 行。自回归输入见下节。当前不支持边运行边追加外部输入。
+输入第一维为容量 T，第二维为特征宽度 D。一次提供 L × D 个元素，1 ≤ L ≤ T。一个请求内逐步执行前缀 1 到 L，最后返回完整的 L 行。自回归输入见下节。整数生成入口可按下文的输入边界追加。
 
 [CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)独立核验轴、算子、实际权重和状态。增量注意力要求加性掩码上三角严格为 BF16 负无穷，其余位置有限。假设普通投影和点积不会溢出。无掩码或有限掩码需提供重算计划。伪造的复用声明会被拒绝。
 
@@ -91,4 +92,21 @@ python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" --o
 
 外部计划沿用前缀 v1 并声明 `"generation":"greedy"`。引擎将采样节点绑定到图末尾，选择最大值并在相等时取最小 ID。向量历史与整数反馈页在同一步提交。下一步嵌入从已提交的样本页读取 ID。每步校验采样结果，遇到非有限 logits 时拒绝提交。每轮仅保留当前 logits 行用于增量采样。重算计划使用同一采样方式，逐轮计算全部前缀。
 
-设输入长度为 P，生成长度为 N，两者必须为正，且 P + N − 1 不超过导出容量。响应 `ok.token_ids` 只包含生成的 N 个 ID。请求输入 `trace_logits=true` 配合 `trace=true` 和工作进程采样开关可记录逐步 logits，仅限小规模诊断，存在设备回传和日志开销。当前为单序列、固定步数的贪心选择，未包含分词器、停止词或流式输出。
+设输入长度为 P，生成长度为 N，两者必须为正，且 P + N − 1 不超过导出容量。响应 `ok.token_ids` 只包含生成的 N 个 ID。请求输入 `trace_logits=true` 配合 `trace=true` 和工作进程采样开关可记录逐步 logits，仅限小规模诊断，存在设备回传和日志开销。当前只支持单序列贪心选择，未包含分词器或停止词。
+
+## 保留页的在线续写
+
+使用共享服务的 `append_input` 或 SDK 的 `Executor::append_input`。只在收到输入边界后继续。会话及页表仍在原生工作进程内，直到请求完成、取消或工作进程退出。两个模式互斥。
+
+- `more_prompt=true` 表示提示还未输完。每段处理完毕后，服务返回累计的 `partial.accepted_tokens`。后续块提供非空的 `data.token_ids`。最后一块设置 `end=true`，引擎按初次请求的生成长度继续解码。
+- `more_generation=true` 表示希望在生成指定数量的 token 后暂停。返回的 `partial.token_ids` 是到目前为止生成的全部 ID，`partial.position` 是已处理的输入位置数。后续块提供正数 `data.max_new_tokens`，表示这次额外生成的数量。最后一块设置 `end=true`，最终回复也包含全部生成 ID。客户端显示增量时需按已显示的长度截取。
+
+下面三行是分三次发给共享服务的请求，每次等待回复后再发送下一行。SDK 示例 `stream_input` 的第一行相同，后两行只提供 `chunk` 对象的内容。
+
+```json
+{"id":"live","model":"graph","task":"forward","input":{"token_ids":[1,8,15],"max_new_tokens":14,"more_generation":true}}
+{"append_input":"live","chunk":{"sequence":0,"end":false,"data":{"max_new_tokens":16}}}
+{"append_input":"live","chunk":{"sequence":1,"end":true,"data":{"max_new_tokens":3}}}
+```
+
+每个未结束的请求必须至少留一个可用位置。上例要求图容量至少 35，词表覆盖所有输入 ID。收到可重试的拒绝时，使用服务返回的 `next_sequence` 修正该块。若不再继续，可用 `{"cancel":"live"}` 释放会话。此接口不提供跨进程持久化。

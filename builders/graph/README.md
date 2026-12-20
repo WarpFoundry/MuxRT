@@ -819,3 +819,27 @@ done
 ```
 
 `denoiser-scratch-v1` 保留原始图与权重摘要、已测量的 choices 和 scratch_slots。数组按物理图的临时输出顺序排列，编号从零开始，首次出现的新编号必须连续。每个槽容量由执行器根据分配给它的最大张量按 256 字节向上取整。输入到最后一次读取完成才释放。检查失败即拒绝导入。省略计划时仍可独立构建。可用 `replays/benchmarks/native_stock/denoise_plan.py` 对比基础包和优化包，验证 SDK、服务和错误计划处理。
+
+## 动态解码临时槽
+
+在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向带有同级 examples/stream_input 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。
+
+```sh
+python3 -m builders.graph "$SOURCE" "$OUT/base" --worker "$WORKER"
+python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$OUT/base" "$OUT/default.json" \
+  --greedy --prefill-rows 64 --pair-projections --fuse-rms-rotary
+python3 -m builders.graph "$OUT/base" "$OUT/default" --worker "$WORKER" --plan "$OUT/default.json"
+for mode in packed compact
+do
+    set --
+    if [ "$mode" = compact ]; then set -- --compact-diagnostics; fi
+    PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.prefix_memory \
+      "$OUT/default" "$OUT/default.json" "$OUT/$mode.json" "$@"
+    python3 -m builders.graph "$OUT/base" "$OUT/$mode" --worker "$WORKER" --plan "$OUT/$mode.json"
+done
+python3 -m builders.graph.check_slots "$HOST" "$OUT/default" "$OUT/packed" "$OUT/compact"
+```
+
+在 mapping.json 中，scratch_bounds 按物理输出 ID 记录字节上界，scratch_slots 是各槽容量。外部 prefix 计划的 scratch_slots 是按物理临时输出顺序排列的槽号，排除写入 KV 页和采样历史的节点。检查和加载都从实际图重新计算容量并验证最后一次读取。导入器要求 worker 回传已接受的槽号，以防旧版本静默忽略。未提供该字段时继续使用引擎自身的分配策略。
+
+compact 可以增加全量诊断的调度次数。生产请求仍按 prefill_rows 分块。验收脚本比较同一模型和二进制，五组输入覆盖分页边界及接近最大容量的提示，另用 17 个提示 ID 和 3 个新 ID 检查全部 19 行 logits。每个 cases 数组依次记录提示长度、新 ID 数量和请求的预填充块上限。

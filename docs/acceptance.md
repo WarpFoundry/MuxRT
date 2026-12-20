@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## 动态解码临时槽
+
+[复现流程](../builders/graph/README.md#动态解码临时槽)。RTX 5060 Ti，原始 BF16 权重，AxonMill acda783。比较引擎默认分配、外部临时槽和外部临时槽加紧凑诊断。三者使用同一二进制，执行图、状态布局与生产预填充上限相同。
+
+| 模型与入口 | 容量 | 生产预填充上限 | 默认每会话 MiB | 外部槽 MiB | 加紧凑诊断 MiB |
+|---|---:|---:|---:|---:|---:|
+| [SmolLM2-135M-Instruct，Torch 与 ONNX](../replays/evidence/graph-checkpoint/prefix-slots-smollm2.json) | 32 | 32 | 4 | 4 | 1 |
+| [Qwen3-0.6B，既有基础包](../replays/evidence/graph-checkpoint/prefix-slots-qwen3.json) | 528 | 64 | 77 | 77 | 59 |
+
+单独分配临时槽没有降低额度。紧凑诊断将全量 logits 的每次输出限制为一行，降低了检查阶段为诊断保留的上界。两模型各五组生成的 SDK 与服务 ID 一致，诊断另测 19 行，分别比较 49152 和 151936 列，最大绝对差均为零。SmolLM2 另测并发上限 4 的配置。以上只验证样本等价和预算，不代表实际批宽、整卡显存峰值、任务精度或吞吐提升。
+
+`builders.graph.check_generation` 覆盖非整页的 17 行诊断、非法槽号、重叠寿命及槽数不符。Torch 和 ONNX 的增量与回放各比较 141 个位置，最大绝对差均为零。
+
 ## 去噪图临时内存计划
 
 [复现流程](../builders/graph/README.md#去噪图临时内存计划)和[七个部署结果](../replays/evidence/denoise-plan/slots.json)。RTX 5060 Ti，DDPM CIFAR-10 FP32，AxonMill 1975e24。每种物理图的算子和输出形状保持不变，Torch 与标准 ONNX 使用同一份对应计划。安装版共用同一个原生 worker，部署后禁用 Python 搜索路径。SDK 与服务各执行五次请求，含一个重复种子和一次指定噪声，输出 RGB 摘要和阶段计数匹配。
@@ -9,7 +22,7 @@
 | [基础图](../replays/evidence/denoise-plan/slots-baseline-onnx.json) | 240 | 31 MiB | 20 MiB |
 | [通道视图与隐式卷积](../replays/evidence/denoise-plan/slots-joint.json) | 214 | 9 MiB | 8 MiB |
 
-两份计划均使用 19 个临时槽。工作进程拒绝缺少分配项、跳号和覆盖存活输入的计划。通用张量测试在主机与 CUDA 上覆盖重复读取和按最大输出扩容。额度包含迭代状态，未测整卡峰值、吞吐或外部引擎差距。当前外部临时槽入口用于静态形状去噪阶段，动态解码图仍使用既有布局。
+两份计划均使用 19 个临时槽。工作进程拒绝缺少分配项、跳号和覆盖存活输入的计划。通用张量测试在主机与 CUDA 上覆盖重复读取和按最大输出扩容。额度包含迭代状态，未测整卡峰值、吞吐或外部引擎差距。当前外部临时槽入口用于静态形状去噪阶段，动态解码图的后续进展见[动态解码临时槽](#动态解码临时槽)。
 
 ## SD15 工作区迁移
 

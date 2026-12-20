@@ -196,6 +196,12 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
             ir["generation"] = plan["generation"]
             declared.add("sample")
         proof = ir["prefix"] = dict(axes=axes, fallback=fallback)
+        if "scratch_slots" in plan:
+            assignments = plan["scratch_slots"]
+            if (not isinstance(assignments, list) or len(assignments) > len(axes)
+                    or any(type(i) is not int or i < 0 or i >= len(assignments) for i in assignments)):
+                raise ValueError("invalid prefix scratch slots")
+            proof["scratch_slots"] = assignments
         if fallback is None or "generation" in plan:
             proof["page_rows"] = 16
         for key in ("key_views", "rms_rotary", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "diagnostic_rows"):
@@ -231,6 +237,8 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
             raise ValueError("rebuild the worker with --inspect-graph support") from error
         if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
             raise ValueError("graph inspection disagrees with declared history")
+        if plan is not None and "scratch_slots" in plan and info.get("scratch_assignments") != plan["scratch_slots"]:
+            raise ValueError("worker did not bind requested scratch slots")
         if rotations := ir.get("prefix", {}).get("rms_rotary"):
             phases = info["execution_plan"]["tasks"]["forward"]["phases"]
             for phase in phases.values():
@@ -257,6 +265,8 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
                        scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
                        weights_sha256=digest)
+        if "scratch_bounds" in info:
+            mapping["scratch_bounds"] = info["scratch_bounds"]
         if "projection_layouts" in info:
             mapping["projection_layouts"] = info["projection_layouts"]
         write(root/"mapping.json", mapping)

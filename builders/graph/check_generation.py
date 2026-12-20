@@ -124,7 +124,19 @@ def terminal_check(args, root):
     # A non-page-aligned diagnostic limit must retain every logit position
     # and leave both ordinary generation and binding traces unchanged.
     capped = root/"diagnostic"
-    graph.package(capped, args.worker, plan=dict(plan, diagnostic_rows=17))
+    graph.package(capped, args.worker, plan=dict(plan, diagnostic_rows=17, scratch_slots=[0, 1]))
+    inspection = json.loads((capped/"mapping.json").read_bytes())
+    assert inspection["scratch_bounds"] == {"n0": 16384, "n1": 768}
+    for slots, reason in (([0, 0], "overlapping scratch lifetimes"),
+                          ([0], "scratch assignment count mismatch"),
+                          ([1, 0], "invalid scratch slot"),
+                          ([False, 1], "invalid prefix scratch slots")):
+        try:
+            graph.package(root/"bad-slots", args.worker, plan=dict(plan, scratch_slots=slots))
+        except ValueError as exc:
+            assert reason in str(exc), exc
+        else:
+            raise AssertionError("invalid prefix scratch layout accepted")
     for bad in (0, -1, 513, 1.5, True):
         try:
             graph.package(root/"bad-budget", args.worker, plan=dict(plan, diagnostic_rows=bad))

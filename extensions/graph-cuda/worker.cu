@@ -808,15 +808,19 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         require(plan.at("execution_plan")==expected,"graph and execution plan disagree");
         require(plan.value("state_spec",Json(nullptr))==spec,"graph history layout mismatch");
     }
-    auto slots=bind_scratch(lowered,scratch,registry);
+    const Json* assignments=nullptr;
+    if (graph.contains("prefix") && graph.at("prefix").contains("scratch_slots"))
+        assignments=&graph.at("prefix").at("scratch_slots");
+    auto slots=bind_scratch(lowered,scratch,registry,assignments);
     for (auto bytes:slots) {
         require(bytes<=UINT64_MAX-workspace,"graph workspace overflow");
         workspace+=bytes;
     }
     if (inspected) {
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
-                    {"workspace_bytes",workspace},{"scratch_slots",slots},
+                    {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (assignments) (*inspected)["scratch_assignments"]=*assignments;
         return nullptr;
     }
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));

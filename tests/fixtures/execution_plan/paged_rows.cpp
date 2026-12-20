@@ -56,6 +56,32 @@ int main() {
         "execution_plan":{"version":1,"states":{"h":{"group":0,"recovery":"replay"}},"tasks":{
         "run":{"entry":"loop","phases":{"loop":{"next":["loop"],"terminal":true,
         "nodes":[{"id":"x","op":"emit","reads":["h"],"write":"h"}]}}}}}})");
+    // Widths 2, 3, 2 give five profiles at positions 0..6. Positions
+    // 4 and 5 reuse the boundary and interior profiles from 2 and 1.
+    {
+        auto mixed=plan;
+        auto& ir=mixed["execution_plan"];
+        auto& nodes=ir["tasks"]["run"]["phases"]["loop"]["nodes"];
+        auto keys=std::make_shared<TensorProfiles>(5,[](auto&,auto){return Shape{1};});
+        TensorRegistry registry(keys);
+        nodes.clear();
+        ir["states"]=Json::object();
+        mixed["state_spec"]["groups"]=Json::array();
+        for (unsigned i=0;i<3;++i) {
+            auto id="p"+std::to_string(i);
+            mixed["state_spec"]["groups"].push_back({{"kind","recurrent"}});
+            ir["states"][id]={{"group",i},{"recovery","replay"}};
+            nodes.push_back({{"id",id},{"op",id},{"reads",Json::array({id})},{"write",id}});
+            registry.add(id,"",[](const ShapeContext& c){return TensorSpec(DType::I32,c.domain,{1});},
+                {{"host",[](auto&,auto&){return true;},[](auto&,auto&,void*){}}});
+            registry.append_rows(id,"",{7,i==1 ? 3u : 2u,layout.map});
+        }
+        TensorModel model(mixed,registry,[](auto&,auto&,auto&,auto,auto&)->Decision{return {"loop"};},
+                          {},SessionMemory(mixed,"cpu:0",pool,4096));
+        auto cursor=model.start("run",{});
+        for (int i=0;i<7;++i) cursor->step();
+        assert(keys->stats.misses==5 && keys->stats.hits==2);
+    }
     for (unsigned budget:{1024,768}) {
         TensorModel model(plan,ops,finish,{},SessionMemory(plan,"cpu:0",pool,budget));
         auto c=model.start("run",{});

@@ -1,0 +1,1 @@
+{"model": "ddpm-cifar10-32", "inspect_sha256": "3ecddb97af326b44b3df2091465d84b6535c7c38d7b4230d17909480cd1f548e", "input_sha256": "b28da04629ebf614da53e4edbbcdb802dec17db6ef2b176a960833bda47fd430", "output_sha256": "251dccd404500c2636d67cfcdd8bf3e6320c007a6695eb57e7538b4a8be32ca6", "steps": 3, "fields": ["height", "rgb", "width"]}

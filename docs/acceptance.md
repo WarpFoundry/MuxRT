@@ -1,5 +1,29 @@
 # 需求、实现与提交对照
 
+## 通用执行器的主机调度开销
+
+以 b817dee3 为对照。合批参数和默认分组的容器由一次调度持有，空形状与显式分组仍分开。阶段首次使用缓存时建立页宽和可复用槽索引，后续按不同页宽分别判断边界。会话内存区间保存持有者计数，删除每次分配单独创建的 Lease。缓冲持有共享的会话存储，最后一个引用释放才归还区间。沿用工作进程序列化操作和释放的约定，设备后端负责流顺序。
+
+[主机测试](../replays/benchmarks/dispatch.cpp)使用两个固定槽和 256 个整数加一节点，每次求值检查终值。GCC 12.3，分别使用基线和当前版本的头文件编译同一测试。两版交替先后运行 12 对，每组预热 10 步、计量 500 步。[原始数据](../replays/evidence/graph-checkpoint/dispatch/cpu.jsonl)统计 Linux 链接器捕获的标量 operator new 次数及每轮平均耗时，下表给出各轮中位数。
+
+| 合批宽度 | 每步调用次数，原版 → 当前 | 每步微秒，原版 → 当前 |
+|---|---:|---:|
+| 1 | 806 → 39 | 17.94 → 13.63 |
+| 4 | 2702 → 147 | 54.33 → 41.85 |
+| 8 | 4119 → 285 | 85.51 → 74.60 |
+
+**未通过 GPU 稳定提速验收。** RTX 5060 Ti 上固定 SmolLM2 BF16 的图、权重、四路合批和每会话 1 MiB 预留。[Torch 制品正序](../replays/evidence/graph-checkpoint/dispatch/pt2.json)和[ONNX 制品反序](../replays/evidence/graph-checkpoint/dispatch/onnx.json)均各跑两种八请求负载，每种交替计时十对。生成 16 个词元的两轮耗时中位数分别从 93.19、92.40 ms 降至 88.33、91.59 ms。生成 8 个词元时分别从 48.56、48.01 ms 变为 47.21、49.37 ms。AxonMill 0a43677 [联合核验](../replays/evidence/graph-checkpoint/dispatch/summary.json)确认两轮输出、诊断和制品身份匹配，未满足每组都提速且多数配对更快的条件。主机微基准不能替代 GPU 端到端性能或外部引擎对比。
+
+CPU 和 CUDA 均通过 tests.plugins.native_execution_plan、tests.plugins.native_tensor_batch。覆盖跨池持有、页宽 2/3/2 的边界组合、分组失败隔离和游标恢复。buffers 和 paged_rows 另通过 AddressSanitizer 与 UndefinedBehaviorSanitizer。[双入口生成](../replays/evidence/graph-checkpoint/dispatch/generation.jsonl)每种模式检查 141 个位置，最大误差为零。[DDPM](../replays/evidence/graph-checkpoint/dispatch/ddpm.jsonl)的三步 RGB 结果和尺寸保持一致。
+
+```sh
+c++ -O3 -std=c++17 -I "$SOURCE/src/platform/native/include" -Wl,--wrap=_Znwm replays/benchmarks/dispatch.cpp -o "$BIN"
+"$BIN"
+python -S -m replays.benchmarks.graph_batch "$HOST" "$PT2_BEFORE" "$PT2_AFTER" --compare-workers > pt2.json
+python -S -m replays.benchmarks.graph_batch "$HOST" "$ONNX_AFTER" "$ONNX_BEFORE" --compare-workers > onnx.json
+PYTHONPATH="$AXONMILL" python -S -m axonmill.compilers.compare_workers pt2.json onnx.json
+```
+
 ## 末端投影分支候选
 
 **保留默认计划。** AxonMill a01dab9 的 `--terminal-projections` 可继续将末行需求传至最后一个注意力输出投影和后续门控前馈分支。MuxRT 根据逻辑图检查依赖与历史边界，再绑定实际融合后的算子。当前在 RTX 5060 Ti 上没有一个测试长度能在三组输入中重复通过首词和后续生成两项筛选。

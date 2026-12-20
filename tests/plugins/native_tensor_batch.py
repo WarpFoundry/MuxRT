@@ -47,8 +47,8 @@ def protocol(exe, plan):
     a, b, c, d = job(0, 9, 3), job(1, 259, 1), job(2, 512, 3), job(3, 63, 2)
     bad, rejected = job(4, 0, 2), job(5, 16, 2, reject=True)
     tasks = [a, b, bad, c]
-    fault = [job(6, 17, 1, fault=True), job(7, 9, 1), job(8, 31, 1, group=2),
-             job(9, 99, 1, group=2)]
+    fault = [job(6, 17, 1, fault=True), job(7, 9, 1), job(8, 31, 1, group=0),
+             job(9, 99, 1, group=0)]
     commands = [dict(op="load", plan=plan),
                 dict(op="open_tick_batch", requests=tasks, budget_ms=10),
                 dict(op="open", request=d), dict(op="open", request=rejected),

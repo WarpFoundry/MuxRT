@@ -150,6 +150,13 @@ struct TensorOp {
             uint64_t age;
             std::shared_ptr<const Plan> plan;
         };
+        // A phase owns immutable bindings. Only distinct page widths and
+        // reusable outputs affect its cache lookup after the first plan.
+        struct Index {
+            std::vector<uint32_t> widths;
+            std::vector<std::pair<size_t,size_t>> reusable;
+        };
+        std::optional<Index> index;
         uint64_t clock = 0;
         // The loaded phase already fixes the provider and session memory domain.
         using Key = std::pair<Shape, std::string>;
@@ -183,16 +190,26 @@ struct TensorOp {
                 for (const auto& value : bank) append(key.second, value ? &value->spec() : nullptr);
                 // The activation shape can stay constant while a page boundary
                 // changes allocation cost. Do not reuse an interior budget there.
-                for (const auto& n:stage.nodes) if (auto* layout=n.run.pages.get())
-                    key.second.push_back(!position ? 0 : position%layout->width ? 1 : 2);
+                if (!plans.index) {
+                    PhasePlans::Index index;
+                    std::set<uint32_t> widths;
+                    for (size_t i = 0; i < stage.nodes.size(); ++i) {
+                        const auto& node = stage.nodes[i];
+                        if (node.run.pages) widths.insert(node.run.pages->width);
+                        if (node.cache) index.reusable.emplace_back(i, *node.cache);
+                    }
+                    index.widths.assign(widths.begin(), widths.end());
+                    plans.index.emplace(std::move(index));
+                }
+                for (auto width : plans.index->widths)
+                    key.second.push_back(!position ? 0 : position%width ? 1 : 2);
                 auto item = plans.entries.find(key);
                 if (item != plans.entries.end()) {
                     const auto& plan = *item->second.plan;
                     if (plan.peak > capacity - live)
                         throw std::length_error("phase exceeds session memory");
-                    for (size_t i = 0; !cache.empty() && i < stage.nodes.size(); ++i) {
-                        auto slot = stage.nodes[i].cache;
-                        if (slot && cache[*slot] && !(cache[*slot]->spec() == plan.steps[i].output))
+                    for (const auto& [i, slot] : plans.index->reusable) {
+                        if (cache[slot] && !(cache[slot]->spec() == plan.steps[i].output))
                             throw std::invalid_argument("reusable tensor changed shape, dtype or layout");
                     }
                     item->second.age = ++plans.clock;

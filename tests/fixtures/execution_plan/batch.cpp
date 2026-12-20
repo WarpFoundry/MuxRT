@@ -93,7 +93,8 @@ static TensorRegistry registry() {
     ops.add_batch("advance","", {limit,
         [](const Frame& f,const TensorSpec&) -> std::optional<Shape> {
             if (f.request.value("solo",false)) return {};
-            return Shape{f.request.value("group",0u)};
+            if (!f.request.contains("group")) return Shape{};
+            return Shape{f.request.at("group").get<unsigned>()};
         },
         [](const std::vector<TensorBatch::Row>& rows) {
             Pack pack{};

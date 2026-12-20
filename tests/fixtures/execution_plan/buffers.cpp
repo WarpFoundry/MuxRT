@@ -185,6 +185,30 @@ static void fragmentation() {
         try { fixed.claim(0, 513); assert(false); } catch (const std::length_error&) {}
         assert(fixed.claim(0, 512).data() == address);
     }
+    // Handles can outlive the arena, including through cross-owner assignment.
+    {
+        std::optional<Buffer> kept;
+        std::weak_ptr<const void> reservation;
+        BufferArena other(SessionMemory(plan, domain, pool(), 512));
+        auto target = other.allocate(8, [] {});
+        {
+            BufferArena arena(SessionMemory(plan, domain, pool(), 512, {256}));
+            reservation = arena.reservation();
+            auto first = arena.claim(0, 128);
+            kept.emplace(first);
+            target = std::move(first);
+            assert(!other.stats().live && arena.owns(target) && !other.owns(target));
+            target = *kept;
+            try { target.writable(); assert(false); } catch (const std::logic_error&) {}
+            try { arena.claim(0, 1); assert(false); } catch (const std::logic_error&) {}
+        }
+        assert(!reservation.expired());
+        auto address = kept->data();
+        kept.reset();
+        assert(target.writable() == address);
+        target = other.allocate(1, [] {});
+        assert(reservation.expired());
+    }
     BufferArena arena(SessionMemory(plan, domain, memory, MiB));
     auto take = [&](uint64_t n) { return arena.allocate(n, [] {}); };
     {

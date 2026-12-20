@@ -49,11 +49,16 @@ public:
                 phases[&active[r]->stage].push_back(r);
             } catch (const std::exception& e) { fail(r, e); }
         }
+        // Only reuse storage within this tick. Frames and destinations belong
+        // to one launch and must not carry over into another group.
+        Rows common, participating;
+        std::vector<TensorBatch::Row> args;
         for (auto& item : phases) {
             const auto& rows = item.second;
             const auto& nodes = active[rows.front()]->stage.nodes;
             for (size_t i = 0; i < nodes.size(); ++i) {
                 const auto& batch = nodes[i].run.batch;
+                common.clear();
                 std::map<Shape, Rows> groups;
                 for (auto r : rows) {
                     if (!active[r]) continue;
@@ -63,15 +68,15 @@ public:
                         if (batch) {
                             auto key = batch->group(turn.frame(i,remaining()), turn.prepared[i].output);
                             if (key) {
-                                groups[*key].push_back(r);
+                                if (key->empty()) common.push_back(r);
+                                else groups[std::move(*key)].push_back(r);
                                 continue;
                             }
                         }
                         turn.single(i,remaining());
                     } catch (const std::exception& e) { fail(r, e); }
                 }
-                for (auto& group : groups) {
-                    auto& indices = group.second;
+                auto dispatch = [&](const Rows& indices) {
                     size_t next = 0;
                     while (next < indices.size()) {
                         if (indices.size()-next == 1) {
@@ -81,8 +86,8 @@ public:
                             continue;
                         }
                         const double budget = remaining();
-                        std::vector<TensorBatch::Row> args;
-                        Rows participating;
+                        args.clear();
+                        participating.clear();
                         const auto width = std::min(batch->limit, indices.size()-next);
                         args.reserve(width);
                         participating.reserve(width);
@@ -118,7 +123,11 @@ public:
                             catch (const std::exception& e) { fail(r,e); }
                         }
                     }
-                }
+                };
+                // The empty shape sorts before all other keys. A missing key
+                // still invokes the single-row implementation immediately.
+                if (!common.empty()) dispatch(common);
+                for (const auto& group : groups) dispatch(group.second);
             }
         }
         for (size_t i = 0; i < active.size(); ++i) {

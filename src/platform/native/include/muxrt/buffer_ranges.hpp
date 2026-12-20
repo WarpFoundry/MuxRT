@@ -9,7 +9,7 @@
 namespace muxrt::execution::detail {
 class BufferRanges {
 public:
-    struct Span { uint64_t offset, size; bool free; bool fixed = false; };
+    struct Span { uint64_t offset, size; bool free; bool fixed = false; uint64_t holders = 0; };
     using Spans = std::list<Span>;
     using Iter = Spans::iterator;
     enum class Fit { first, best };

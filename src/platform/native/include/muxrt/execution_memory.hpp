@@ -84,26 +84,38 @@ class BufferArena {
             else spans.release(it);
         }
     };
-    struct Lease {
-        std::shared_ptr<Storage> owner;
-        Iter span;
-        Lease(std::shared_ptr<Storage> s, Iter it) : owner(std::move(s)), span(it) {}
-        ~Lease() { owner->release(span); }
-    };
     std::shared_ptr<Storage> storage;
 public:
     class Buffer {
         friend class BufferArena;
-        std::shared_ptr<Lease> lease;
+        // Span iterators stay valid until the last handle returns the range.
+        // The worker serializes handle changes, including snapshot release.
+        std::shared_ptr<Storage> owner;
+        Iter span;
         uint64_t length;
-        Buffer(std::shared_ptr<Lease> l, uint64_t bytes) : lease(std::move(l)), length(bytes) {}
+        Buffer(std::shared_ptr<Storage> s, Iter it, uint64_t bytes) noexcept
+            : owner(std::move(s)), span(it), length(bytes) { ++span->holders; }
     public:
+        Buffer(const Buffer& other) noexcept
+            : owner(other.owner), span(other.span), length(other.length) {
+            if (owner) ++span->holders;
+        }
+        Buffer(Buffer&&) noexcept = default;
+        Buffer& operator=(Buffer other) noexcept {
+            owner.swap(other.owner);
+            std::swap(span, other.span);
+            std::swap(length, other.length);
+            return *this;
+        }
+        ~Buffer() {
+            if (owner && !--span->holders) owner->release(span);
+        }
         uint64_t size() const { return length; }
-        const std::string& domain() const { return lease->owner->source->domain; }
-        const void* data() const { return lease->owner->base + lease->span->offset; }
+        const std::string& domain() const { return owner->source->domain; }
+        const void* data() const { return owner->base + span->offset; }
         void* writable() {
-            if (!lease.unique()) throw std::logic_error("shared execution buffer");
-            return lease->owner->base + lease->span->offset;
+            if (span->holders != 1) throw std::logic_error("shared execution buffer");
+            return owner->base + span->offset;
         }
     };
 
@@ -116,22 +128,16 @@ public:
     }
     static uint64_t charge(uint64_t bytes) { return Ranges::charge(bytes); }
     std::weak_ptr<const void> reservation() const { return storage; }
-    bool owns(const Buffer& b) const { return b.lease->owner == storage; }
+    bool owns(const Buffer& b) const { return b.owner == storage; }
     BufferStats stats() const { return storage ? storage->stats : BufferStats{}; }
 
 private:
     Buffer acquire(Iter span, uint64_t bytes) const {
         auto& s = *storage;
         s.stats.live += span->size;
-        try {
-            auto lease = std::make_shared<Lease>(storage, span);
-            s.stats.peak = std::max(s.stats.peak, s.stats.live);
-            ++s.stats.allocations;
-            return Buffer(std::move(lease), bytes);
-        } catch (...) {
-            s.release(span);
-            throw;
-        }
+        s.stats.peak = std::max(s.stats.peak, s.stats.live);
+        ++s.stats.allocations;
+        return Buffer(storage, span, bytes);
     }
 public:
     // A fixed slot never participates in page allocation or coalescing.

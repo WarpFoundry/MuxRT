@@ -6,6 +6,14 @@ import json
 import numpy as np
 from safetensors.numpy import load_file
 
+# The installed plugin is also executable as a standalone directory.
+if __package__:
+    from .onnx_source import initializer, load_graph
+    from .torch_source import nodes as torch_nodes
+else:
+    from onnx_source import initializer, load_graph
+    from torch_source import nodes as torch_nodes
+
 
 def check(ok, reason):
     if not ok:
@@ -150,22 +158,17 @@ SHAPES = {"sample": (1, 3, 32, 32), "code": (1, 128)}
 
 def from_torch(path, g):
     import torch
-    lib = torch.library.Library("denoise", "FRAGMENT")
-    if not hasattr(torch.ops.denoise, "attention"):
-        lib.define("attention(Tensor q, Tensor k, Tensor v) -> Tensor")
-    p = torch.export.load(path)
-    specs = {s.arg.name: s for s in p.graph_signature.input_specs}
     values = {}
-    for n in p.graph.nodes:
+    schemas = ("attention(Tensor q, Tensor k, Tensor v) -> Tensor",)
+    for n, target, tensor in torch_nodes(path, "denoise", schemas):
         if n.op == "placeholder":
-            spec = specs[n.name]
-            if spec.kind.name == "PARAMETER":
-                values[n] = g.weight(spec.target, p.state_dict[spec.target].detach().numpy())
+            if target is not None:
+                check(tensor.dtype == torch.float32, "bad denoiser weight")
+                values[n] = g.weight(target, tensor.detach().cpu().numpy())
             else:
-                meta = n.meta["val"]
-                check(spec.kind.name == "USER_INPUT" and meta.dtype == torch.float32
-                      and tuple(meta.shape) == SHAPES[n.name], "bad graph input")
-                values[n] = Ref(list(SHAPES).index(n.name), len(meta.shape))
+                check(tensor.dtype == torch.float32 and tuple(tensor.shape) == SHAPES.get(n.name),
+                      "bad graph input")
+                values[n] = Ref(list(SHAPES).index(n.name), tensor.ndim)
             continue
         args = torch.fx.map_arg(n.args, values.__getitem__)
         if n.op == "output":
@@ -214,10 +217,6 @@ def from_torch(path, g):
 
 def from_onnx(path, g):
     from onnx import helper, numpy_helper
-    if __package__:
-        from .onnx_source import initializer, load_graph
-    else:
-        from onnx_source import initializer, load_graph
     graph = load_graph(path)
     values = {"": None}
     check([x.name for x in graph.input] == list(SHAPES), "expected sample and code")

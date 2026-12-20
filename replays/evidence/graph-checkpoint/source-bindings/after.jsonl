@@ -1,0 +1,4 @@
+{"task": "decoder", "source": "onnx", "nodes": 483, "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305", "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"}
+{"task": "denoiser", "source": "onnx", "nodes": 185, "descriptor": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957"}
+{"task": "decoder", "source": "pt2", "nodes": 483, "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305", "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"}
+{"task": "denoiser", "source": "pt2", "nodes": 185, "descriptor": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957"}

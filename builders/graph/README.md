@@ -1175,3 +1175,32 @@ done
 ```
 
 按实际 GPU 调整架构。AxonMill 842971a 的 CPU 模式可省略 --cuda-linear 独立运行。first 是从头重算时首次不同的位置。first_local 以抓取的原生输入回放该操作，融合内部只有整组的输出可验证。先确认 reproduces_baseline，再解释分歧。不要公开私有输入和激活文件。
+
+### 双入口权重绑定
+
+解码器与 DDPM 去噪器共用 [Torch 导出图读取器](torch_source.py) 和 [ONNX 读取器](onnx_source.py)。Torch 读取器按导出签名区分请求输入、参数、持久缓冲区、非持久缓冲区和张量常量。后两者来自导出程序的 constants。仅接收单个不可变输出。去噪器还会核对检查点中的对应权重。两种框架均在读取对应文件时导入。原生执行不依赖这两个 Python 包。
+
+以下命令在 MuxRT 根目录运行，使用带有 Torch、ONNX、NumPy 和 safetensors 的构建环境。最后一项是跨项目回归，AXONMILL 指向独立优化器源码目录。HOST 指向带有同级 examples/stream_input 的发行版宿主，WORKER 指向安装包中的 CUDA 工作进程。
+
+```bash
+python3 -m unittest builders.graph.test_torch_source builders.graph.test_standard_onnx builders.graph.test_denoiser_plan
+python3 -m builders.graph.check "$HOST" "$WORKER"
+PYTHONPATH="$AXONMILL" python3 - <<'PY'
+import tempfile
+from pathlib import Path
+import torch
+from builders.graph.test_torch_source import Frozen
+from builders.graph.frontends import torch_graph, onnx_graph
+from axonmill.compilers.standard_onnx import Writer
+
+x = torch.ones(4, 8, dtype=torch.bfloat16)
+program = torch.export.export(Frozen(), (x,))
+with tempfile.TemporaryDirectory() as root:
+    pt, on = Path(root)/"source.pt2", Path(root)/"source.onnx"
+    torch.export.save(program, pt)
+    writer = Writer(program)
+    for external in (False, True):
+        writer.save(on, external=external)
+        assert torch_graph(pt).identity() == onnx_graph(on).identity()
+PY
+```

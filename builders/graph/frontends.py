@@ -1,23 +1,16 @@
 """Decode source dialects without importing the other framework."""
 from .ir import SourceGraph
+from .torch_source import nodes as torch_nodes
 from .onnx_source import initializer, load_graph
 
 
 def torch_graph(path):
     import torch
 
-    # Deserialization needs schemas, not executable Python implementations.
-    library = torch.library.Library("muxrt", "FRAGMENT")
-    for schema in ("rms(Tensor x, Tensor weight, float eps) -> Tensor",
-                   "group_rms(Tensor x, Tensor weight, float eps) -> Tensor",
-                   "rotary(Tensor x, Tensor cos, Tensor sin) -> Tensor",
-                   "causal_gqa(Tensor q, Tensor k, Tensor v, int width) -> Tensor"):
-        if not hasattr(torch.ops.muxrt, schema.split("(")[0]):
-            library.define(schema)
-    program = torch.export.load(path)
-    inputs = {i.arg.name: i for i in program.graph_signature.input_specs}
-    if [i.kind.name for i in program.graph_signature.output_specs] != ["USER_OUTPUT"]:
-        raise ValueError("expected one immutable output")
+    schemas = ("rms(Tensor x, Tensor weight, float eps) -> Tensor",
+               "group_rms(Tensor x, Tensor weight, float eps) -> Tensor",
+               "rotary(Tensor x, Tensor cos, Tensor sin) -> Tensor",
+               "causal_gqa(Tensor q, Tensor k, Tensor v, int width) -> Tensor")
     graph, refs = SourceGraph(), {}
     tokens = None
     weights = {}
@@ -29,14 +22,12 @@ def torch_graph(path):
            "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
            "aten.relu.default": "relu", "aten.softmax.int": "softmax",
            "aten.transpose.int": "transpose", "aten.t.default": "transpose"}
-    for n in program.graph.nodes:
+    for n, target, value in torch_nodes(path, "muxrt", schemas):
         if n.op == "output":
             result, = torch.utils._pytree.tree_leaves(n.args)
             return graph.finish(refs[result])
         if n.op == "placeholder":
-            spec = inputs[n.name]
-            if spec.kind.name == "USER_INPUT":
-                value = n.meta["val"]
+            if target is None:
                 if value.dtype in (torch.int32, torch.int64) and value.ndim == 1:
                     if tokens is not None or graph.nodes:
                         raise ValueError("expected one token vector")
@@ -48,16 +39,13 @@ def torch_graph(path):
                     raise ValueError(f"{n.name}: expected BF16 input")
                 refs[n] = graph.input(n.name, list(value.shape))
                 continue
-            if spec.kind.name not in ("BUFFER", "PARAMETER", "CONSTANT_TENSOR"):
-                raise ValueError(f"{n.name}: unsupported Torch input")
-            value = (program.state_dict if spec.target in program.state_dict else program.constants)[spec.target]
             if value.dtype != torch.bfloat16:
                 raise ValueError(f"{n.name}: expected BF16 weight")
             alias = (value.device, value.data_ptr(), tuple(value.shape), value.stride())
             if alias not in weights:
                 def read(tensor=value):
                     return memoryview(tensor.detach().cpu().contiguous().view(torch.uint8).numpy()).cast("B")
-                weights[alias] = graph.bind(spec.target, list(value.shape), read)
+                weights[alias] = graph.bind(target, list(value.shape), read)
             refs[n] = weights[alias]
         elif n.op == "call_function" and str(n.target) == "aten.embedding.default":
             if (tokens is None or n.args[1] is not tokens or n.kwargs or

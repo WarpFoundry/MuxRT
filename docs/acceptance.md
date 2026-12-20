@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 双入口权重绑定
+
+[复现步骤](../builders/graph/README.md#双入口权重绑定)和[改动前、改动后及安装包记录](../replays/evidence/graph-checkpoint/source-bindings)。以 1216babb 为对照，使用相同的 Torch 导出图、标准 ONNX 图及 DDPM 检查点。分别禁用另一框架的 Python 导入，解包安装版构建工具后独立读取两类来源。三份记录逐字节相同。
+
+| 负载 | 节点数 | 核对项 |
+|---|---:|---|
+| SmolLM2-135M-Instruct BF16 | 483 | 两种来源的逻辑图与权重摘要一致 |
+| DDPM FP32 去噪单步 | 185 | 两种来源的完整插件描述摘要一致 |
+
+额外构造一个只依赖非持久缓冲区和张量常量的 BF16 图。AxonMill fddf4b0 导出的内嵌及外置权重 ONNX 都与原始 pt2 生成相同逻辑图和 128 字节权重。用解包后的构建器将 pt2 和外置权重 ONNX 分别打包，原生 SDK 及服务各运行三组输入，最大绝对误差为零。安装包内 CUDA worker 通过 builders.graph.check，包括分支、逐节点输出、临时槽复用、投影边界及分页注意力。真实模型本项核验导入制品，未重测其生成性能或任务准确率。
+
 ## 开批时统一选择计算图
 
 [复现命令](../builders/graph/README.md#按开批请求统一选图)和[原始证据](../replays/evidence/graph-checkpoint/opening-batches)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，ONNX 基础图和 Torch 候选图。新工作进程在两轮阶段测量后筛出长度 5 和 10。两种路由共用这两份报告、权重和批宽 4。每批 16 个请求，每个请求生成 17 个词元。用 graph_batch.paired 预热两对后交替测量十对，直接对比两种路由。direct.json 保存原始毫秒值与顺序。

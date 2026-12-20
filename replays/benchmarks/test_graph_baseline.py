@@ -638,6 +638,34 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
 
+    def test_short_attention_dispatch_and_bindings(self):
+        prefix = "short-attention/"
+        anchor = read(prefix+"comparison")["primary"]
+        for length in (16, 63, 64, 112, 128):
+            old, new = [read(f"{prefix}{w}-{length}") for w in ("old", "new")]
+            self.assertEqual(old["generated"], new["generated"])
+            self.assertEqual(len(new["generated"]), 17)
+            for profile, worker in ((old, "baseline"), (new, "candidate")):
+                self.assertEqual(profile["worker_sha256"], anchor["workers_sha256"][worker])
+                # The SDK worker comparison historically calls the physical plan hash graph_sha256.
+                self.assertEqual(profile["plan_sha256"], anchor["graph_sha256"])
+                self.assertEqual(profile["graph_sha256"], old["graph_sha256"])
+                for key in ("hardware", "host_sha256", "weights_sha256"):
+                    self.assertEqual(profile[key], anchor[key])
+                rows = profile["decode_attention"]
+                self.assertEqual([r["context"] for r in rows], list(range(length+1, length+17)))
+                for row in rows:
+                    short = worker == "candidate" and row["context"] < 128
+                    self.assertEqual(row.get("direct_width"), 64 if short else None)
+                    self.assertEqual(row["staged_width"], 64 if row["context"] >= 128 else 0)
+                    self.assertEqual(row["launches"], 30)
+                request = profile["decode"]["mean_request"]
+                self.assertAlmostEqual(sum(r["kernel_us"] for r in rows), request["kernel_us"]["causal_attention"])
+                if length == 63:
+                    tail = profile["prefill_attention"][-1]
+                    self.assertEqual((tail["first"], tail["rows"]), (56, 7))
+                    self.assertEqual(tail.get("direct_width"), 64 if worker == "candidate" else None)
+
     def test_staged_decode_attention(self):
         from statistics import median
         for name, width, layers in (("qwen", 128, 28), ("small", 64, 30)):

@@ -108,12 +108,14 @@ struct ValueStage {
 // A 16x8 MMA can consume eight adjacent queries from the same head.
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
-template<int Queries,int FixedWidth=0,int Workers=0>
+template<int Queries,int FixedWidth=0,int Workers=0,int DirectWidth=0>
 __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
     static_assert(FixedWidth==0 || FixedWidth==64 || FixedWidth==128);
     constexpr bool Stage=Queries==1 && FixedWidth!=0;
     static_assert(!Workers || (Stage && Workers==ValueStage::threads));
+    static_assert(!DirectWidth || (Queries==1 && !FixedWidth && DirectWidth==64));
+    if constexpr (DirectWidth) width=DirectWidth;
     if constexpr (Queries==8 && FixedWidth) width=FixedWidth;
     extern __shared__ __align__(16) float scores[];
     int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+(blockIdx.y+1)*Queries;
@@ -205,6 +207,26 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
         for (int j=0;j<2;++j) {
             int i=threadIdx.x+j*Workers;
             if (i<length) scores[i]=float(B(value[j]/scalar));
+        }
+    } else if constexpr (DirectWidth) {
+        // A short row fits in four registers per lane. Preserve the serial
+        // per-lane sum and shuffle tree, with one final write to shared memory.
+        if (!warp) {
+            float values[4]{}, peak=-INFINITY;
+            #pragma unroll
+            for (int j=0;j<4;++j) {
+                int i=lane+j*32;
+                if (i<length) peak=fmaxf(peak,values[j]=scores[i]);
+            }
+            for (int d=16;d;d/=2) peak=fmaxf(peak,__shfl_xor_sync(0xffffffff,peak,d));
+            float sum=0;
+            #pragma unroll
+            for (int j=0;j<4;++j)
+                if (lane+j*32<length) sum+=values[j]=expf(values[j]-peak);
+            sum=warp_sum(sum);
+            #pragma unroll
+            for (int j=0;j<4;++j)
+                if (lane+j*32<length) scores[lane+j*32]=float(B(values[j]/sum));
         }
     } else if (warp<Queries) {
         int visible=prefix+warp+1;
@@ -307,6 +329,16 @@ template<int Queries,int FixedWidth=0,int Workers=0>
 __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
     attention_block<Queries,FixedWidth,Workers>(q,k,v,out,n,kv,width,first,stride);
+}
+
+template<int Width>
+__global__ void direct_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
+                                 int n,int kv,int width,int first,int stride) {
+    attention_block<1,0,0,Width>(q,k,v,out,n,kv,width,first,stride);
+}
+
+static auto direct_kernel(int width,int end) {
+    return width==64 && end<=128 ? direct_attention<64> : causal_attention<1>;
 }
 
 static int grouped_queries(int first,int rows,int width) {

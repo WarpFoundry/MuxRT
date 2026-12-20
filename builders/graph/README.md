@@ -977,6 +977,41 @@ root=$PWD
 返回 1 表示至少一项未达标，2 表示报告不匹配或无效。
 [本机记录](../../docs/acceptance.md#同一执行包的准确率与性能联合验收)包含未通过的样例。
 
+### 短上下文直接注意力
+
+按下节编译 attention.cu，覆盖非连续 KV 页、128 边界和分组尾行。
+沿用[张量阶段缓存与状态计费](#张量阶段缓存与状态计费)两份部署。
+每份包复制为 OLD 和 NEW，保留 mapping.json，仅替换 worker。
+旧版使用 92d7b6f2。先设 FRONT 为 onnx，再用 pt2 重跑。
+OUT 为同一绝对目录，ACTIVITY 为 AxonMill 的 CUPTI 采集库。
+
+```sh
+mkdir -p "$OUT/hold"
+for order in forward reverse; do
+  a=$OLD
+  b=$NEW
+  if [ "$order" = reverse ]; then a=$NEW; b=$OLD; fi
+  python3 -m replays.benchmarks.graph_layouts "$HOST" "$a" "$b" \
+    --compare-workers 16 64 112 128 --token-start 1024 > "$OUT/$FRONT-$order.json"
+  python3 -m replays.benchmarks.graph_layouts "$HOST" "$a" "$b" \
+    --compare-workers 32 80 104 --token-start 2304 > "$OUT/hold/$FRONT-$order.json"
+done
+```
+
+两组 SDK 结果分别用 compare_workers --peer-graph 复算。独立采集 ONNX GPU 活动时，
+OLD 和 NEW 指向 ONNX 部署。重叠或丢失事件的记录作废。每条命令使用独立进程。
+
+```sh
+for n in 16 63 64 112 128; do
+  for w in old new; do
+    folder=$OLD
+    if [ "$w" = new ]; then folder=$NEW; fi
+    python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$folder" "$ACTIVITY" \
+      --prompt-tokens "$n" --decode-steps 16 --verify-projections > "$OUT/$w-$n.json"
+  done
+done
+```
+
 ### 分组预填充注意力
 
 使用同一容量 528 的 BF16 融合计划，分别以 126cc777 和当前 graph-cuda worker

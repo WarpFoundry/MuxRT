@@ -430,7 +430,7 @@ struct Instruction {
                 check(cudaGetLastError());
                 return;
             }
-            causal_attention<1><<<dim3(n/width,tail),32*warps,end*sizeof(float)>>>(
+            direct_kernel(width,end)<<<dim3(n/width,tail),32*warps,end*sizeof(float)>>>(
                 a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,stride);

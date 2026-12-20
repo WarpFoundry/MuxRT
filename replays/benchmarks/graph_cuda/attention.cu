@@ -25,6 +25,10 @@ template<int Width> void verify_grouped() {
         causal_attention<1><<<dim3(heads,8),256,end*sizeof(float)>>>(
             q,{k},{v},direct,n,kv,Width,first,end);
         check(cudaGetLastError());
+        direct_kernel(Width,end)<<<dim3(heads,8),32*tail_warps(Width,end,8),end*sizeof(float)>>>(
+            q,{k},{v},grouped,n,kv,Width,first,end);
+        check(cudaDeviceSynchronize());
+        require(!std::memcmp(direct,grouped,8*n*sizeof(B)),"direct tail mismatch");
         auto launch=[&](){
             causal_attention<8,Width><<<heads,256,8*stride*sizeof(float)>>>(
                 q,{k},{v},grouped,n,kv,Width,first,stride);
@@ -123,6 +127,18 @@ template<int Width> void verify_staging() {
         vd[i]=values+((7*i)%pages)*Prefix::page_rows*kv;
     }
     TokenRows<B> k{nullptr,kd},v{nullptr,vd};
+    if constexpr (Width==64) {
+        require(direct_kernel(64,128)==direct_attention<64> && direct_kernel(64,129)==causal_attention<1>
+                && direct_kernel(128,32)==causal_attention<1>,"incorrect short attention dispatch");
+        for (int length=1;length<=128;++length) {
+            causal_attention<1><<<heads,256,length*sizeof(float)>>>(q,k,v,direct,n,kv,Width,length-1,length);
+            check(cudaGetLastError());
+            direct_kernel(Width,length)<<<heads,32*tail_warps(Width,length),length*sizeof(float)>>>(
+                q,k,v,staged,n,kv,Width,length-1,length);
+            check(cudaDeviceSynchronize());
+            require(!std::memcmp(direct,staged,n*sizeof(B)),"short paged attention mismatch");
+        }
+    }
     int tested=0;
     for (int length:{1,2,15,16,17,63,127,128,129,191,192,193,207,208,209,255,256,511,512,513,527,640,1024,1025}) {
         bool fits=stage_values<Width>(length);

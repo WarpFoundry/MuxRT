@@ -329,8 +329,9 @@ struct Instruction {
             int warps=1;
             if (width%16==0 && (tail<=4 || end>16))
                 warps=std::min(8,std::max(width/16,(end+15)/16));
-            if (tail==1 && width==ValueStage::features && stage_values(end)) {
-                causal_attention<1,true><<<n/width,ValueStage::threads,ValueStage::bytes(end)>>>(
+            if (tail==1 && ((width==64 && stage_values<64>(end)) || (width==128 && stage_values<128>(end)))) {
+                auto kernel=width==64 ? causal_attention<1,64> : causal_attention<1,128>;
+                kernel<<<dim3(n/width,1,width/ValueStage::features),ValueStage::threads,ValueStage::bytes(end)>>>(
                     a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
                 check(cudaGetLastError());
                 return;

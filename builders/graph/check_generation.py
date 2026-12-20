@@ -303,12 +303,12 @@ def gated_blocks(args, root):
     print("Gated projection matches unfused logits for all row blocks")
 
 
-def attention_blocks(args, root):
+def attention_blocks(args, root, width):
     from .ir import Graph
     # Two query heads share one KV head. Expose attention directly as logits
     # so every output channel is checked, including the partial final page.
     graph = Graph()
-    width, capacity = 64, 1025
+    capacity = 1025
     table = torch.randint(-4, 5, (2*width, 2*width), generator=torch.Generator().manual_seed(19)).bfloat16()/8
     def weight(name, t):
         return graph.weight(name, list(t.shape), t.contiguous().view(torch.uint16).numpy().tobytes())
@@ -325,7 +325,7 @@ def attention_blocks(args, root):
     prompt = [(i*37+11) % len(table) for i in range(capacity)]
     q = table[prompt]
     k, v = q.chunk(2, dim=1)
-    scores = q.view(capacity, 2, width).transpose(0, 1) @ k.T / 8
+    scores = q.view(capacity, 2, width).transpose(0, 1) @ k.T * (width**-0.5)
     scores += torch.full_like(scores, -torch.inf).triu(1)
     logits = (scores.float().softmax(-1).bfloat16() @ v).transpose(0, 1).reshape_as(q).float()
     cases, expected = [], []
@@ -346,7 +346,10 @@ def check(args, root):
     terminal_check(args, root)
     shared_table_check(args, root)
     gated_blocks(args, root)
-    attention_blocks(args, root)
+    for width in (64, 128):
+        folder = root/f"gqa-{width}"
+        folder.mkdir()
+        attention_blocks(args, folder, width)
     capacity, vocab = 35, 37
     with torch.enable_grad():
         model = train(capacity, vocab)

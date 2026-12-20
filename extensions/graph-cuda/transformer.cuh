@@ -68,7 +68,7 @@ struct ValueStage {
 // A 16x8 MMA can consume eight adjacent queries from the same head.
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
-template<int Queries,bool Stage=false>
+template<int Queries,int Stage=0>
 __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
     extern __shared__ __align__(16) float scores[];
@@ -79,10 +79,14 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
     auto* staged=reinterpret_cast<B*>(scores+((stride+3)&~3));
     if constexpr (Stage) {
         static_assert(Queries==1);
-        width=ValueStage::features;
+        // Each z slice computes the entire score row but consumes only
+        // its own 64 value columns. MMA accumulation order stays fixed.
+        width=Stage;
+        static_assert(Stage==64 || Stage==128);
         for (int index=threadIdx.x;index<length*8;index+=blockDim.x) {
             int row=index/8, col=index%8*8;
-            __pipeline_memcpy_async(staged+row*ValueStage::pitch+col,v.row(row,kv)+head+col,16);
+            auto src=v.row(row,kv)+head+blockIdx.z*ValueStage::features+col;
+            __pipeline_memcpy_async(staged+row*ValueStage::pitch+col,src,16);
         }
         __pipeline_commit();
     }
@@ -138,6 +142,8 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
     if constexpr (Stage) {
         __pipeline_wait_prior(0);
         v={staged};
+        base+=blockIdx.z*ValueStage::features;
+        width=ValueStage::features;
         kv=ValueStage::pitch;
         head=0;
     }
@@ -189,19 +195,19 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
     }
 }
 
-// One device per worker. Keep direct reads for short prompts, other head
-// widths, or when the full value prefix cannot fit in one block.
-static bool stage_values(int length) {
+// One device per worker. Each block stages a 64-column slice. Splitting
+// a wide head also exposes parallelism on short sequences.
+template<int Width> static bool stage_values(int length) {
     // At most 16 asynchronous copies per thread before the commit.
     constexpr int max_rows=ValueStage::threads*16/(ValueStage::features/8);
-    if (length<128 || length>max_rows) return false;
+    if ((Width==64 && length<128) || length>max_rows) return false;
     static const int limit=[] {
         int device,capacity;
         check(cudaGetDevice(&device));
         check(cudaDeviceGetAttribute(&capacity,cudaDevAttrMaxSharedMemoryPerBlockOptin,device));
         int bytes=std::min(capacity,ValueStage::bytes(max_rows));
         if (bytes>48*1024)
-            check(cudaFuncSetAttribute(causal_attention<1,true>,cudaFuncAttributeMaxDynamicSharedMemorySize,bytes));
+            check(cudaFuncSetAttribute(causal_attention<1,Width>,cudaFuncAttributeMaxDynamicSharedMemorySize,bytes));
         return bytes;
     }();
     return ValueStage::bytes(length)<=limit;

@@ -294,3 +294,35 @@ class BaselineTest(unittest.TestCase):
             for x, y in zip(a["samples"], b["samples"], strict=True):
                 for key in ("case", "length", "ids"):
                     self.assertEqual(x[key], y[key])
+
+    def test_wide_attention_staging(self):
+        from statistics import median
+        before = read("qwen3-vllm-split")
+        after = read("qwen3-vllm-attention")
+        sdk = read("qwen3-attention-sdk")
+        profiles = read("qwen3-attention-profiles")
+        self.assertEqual(after["medians"], json.loads(json.dumps(summarize(after["runs"]))))
+        self.assertEqual(before["prompts_sha256"], after["prompts_sha256"])
+        self.assertEqual(before["mismatched_cases"], after["mismatched_cases"])
+        for a, b in zip(before["runs"], after["runs"], strict=True):
+            self.assertEqual(a["runtime"], b["runtime"])
+            for x, y in zip(a["samples"], b["samples"], strict=True):
+                self.assertEqual((x["case"], x["length"], x["ids"]), (y["case"], y["length"], y["ids"]))
+        for mode, report, width in (("baseline", before, 0), ("candidate", after, 128)):
+            worker = report["identity"]["worker_sha256"]
+            self.assertEqual(sdk["workers_sha256"][mode], worker)
+            for n in ("16", "128", "512"):
+                trial = sdk["reports"][n]
+                samples = [s for s in trial["samples"] if s["mode"] == mode]
+                self.assertEqual([s["pair"] for s in samples], list(range(24)))
+                for key in ("first_ms", "next16_ms"):
+                    self.assertEqual(median(s[key] for s in samples), trial["medians"][mode][key])
+                profile = profiles[n][mode]
+                self.assertEqual(profile["worker_sha256"], worker)
+                self.assertEqual(profile["generated"], trial["ids"][:16])
+                records = profile["decode_attention"]
+                self.assertEqual([r["context"] for r in records], list(range(int(n)+1, int(n)+16)))
+                self.assertTrue(all(r["launches"] == 28 and r["head_width"] == 128 and
+                                    r["staged_width"] == width for r in records))
+                self.assertAlmostEqual(sum(r["kernel_us"] for r in records)/15,
+                                       profile["decode"]["mean_kernel_us"]["causal_attention"])

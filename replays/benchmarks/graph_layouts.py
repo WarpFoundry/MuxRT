@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import torch
 
+from builders.graph.batch import hardware
 from .graph_baseline import digest, LENGTHS, run as monitor
 from .graph_checkpoint import run
 from .graph_gates import paired_timings, session
@@ -21,12 +22,23 @@ def compare(host, folders, length):
     identity = {file: digest(control/"package"/file) for file in files}
     if any(digest(folders["candidate"]/"package"/file) != identity[file] for file in files):
         raise ValueError("expected identical manifests and weights")
+    workers = {name: digest(folder/"package/worker") for name, folder in folders.items()}
+    if length is None:
+        # Large prompts can have hundreds of MiB of logits. Measure the
+        # production path separately from the short full-logit check.
+        reports = {}
+        with ExitStack() as stack:
+            sessions = {name: session(stack, host, folder) for name, folder in folders.items()}
+            for n in LENGTHS:
+                ids, timings, samples = paired_timings(sessions, list(range(n)))
+                reports[n] = dict(ids=ids, medians=timings, samples=samples)
+        return dict(files_sha256=identity, workers_sha256=workers, hardware=hardware(),
+                    host_sha256=digest(host), reports=reports)
     prompt = list(range(length))
     case = [(prompt[:1], prompt[1:]+[0], None)]
-    memory, workers = {}, {}
+    memory = {}
     reference = None
     for name, folder in folders.items():
-        workers[name] = digest(folder/"package/worker")
         logits = run(host, folder, case, trace=True)[0]
         if reference is not None:
             torch.testing.assert_close(logits, reference, rtol=0, atol=0)
@@ -47,7 +59,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("host", "baseline", "candidate"):
         parser.add_argument(key, type=Path)
-    parser.add_argument("--prompt-tokens", type=int, default=32)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prompt-tokens", type=int, default=32)
+    mode.add_argument("--panel", action="store_true",
+                      help="pair SDK timings at all baseline lengths without full-logit diagnostics")
     args = parser.parse_args()
     print(json.dumps(compare(args.host, dict(baseline=args.baseline, candidate=args.candidate),
-                             args.prompt_tokens), indent=2))
+                             None if args.panel else args.prompt_tokens), indent=2))

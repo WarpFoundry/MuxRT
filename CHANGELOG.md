@@ -6,6 +6,12 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 
 ## Unreleased
 
+### Native SDK
+
+- CUDA workers using `<muxrt/cuda_fixed_pool.hpp>` must add
+  `-Isrc/plugins/devices/cuda/native/include` alongside the platform headers.
+  The platform no longer forwards includes into the CUDA plugin.
+
 ### Added
 - Paired BF16 decode on SM120 can reuse each weight across two independent
   reductions in the full Qwen3-4B plan with all gate/up layers cached.

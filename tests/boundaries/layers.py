@@ -331,8 +331,7 @@ def rust_violations(packages):
 def native_violations():
     """The platform native tree holds only the vendor-neutral C++ SDK headers.
 
-    Device-specific native code lives in its plugin unit. A vendor-named header may remain at its
-    old include path only as a forwarding shim into a plugin unit.
+    The public SDK must not include headers from plugin units.
     """
     found = set()
     for path in sorted((ROOT / PLATFORM_NATIVE).rglob("*")):
@@ -342,12 +341,7 @@ def native_violations():
             found.add(f"native-platform-source {rel(path)}")
             continue
         text = path.read_text()
-        if not VENDOR.search(text):
-            continue
-        code = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("//")]
-        shim = code and code[0] == "#pragma once" and all(
-            line.startswith("#include") and "/plugins/" in line for line in code[1:])
-        if not shim:
+        if VENDOR.search(text) or re.search(r'^\s*#\s*include.*?/plugins/', text, re.MULTILINE):
             found.add(f"native-platform-vendor {rel(path)}")
     return found
 

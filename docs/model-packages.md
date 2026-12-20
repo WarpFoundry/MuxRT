@@ -429,7 +429,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../src/platform/native/include/muxrt/forward_worker.hpp) · [会话接口](../src/platform/native/include/muxrt/model_worker.hpp)
 
-`src/platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
+`src/platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。原平台转发头已删除。使用 `<muxrt/cuda_fixed_pool.hpp>` 时须显式传入 `-Isrc/plugins/devices/cuda/native/include`。
 
 自回归执行器可向 `Generation` 构造函数传入由模型持有的 `SessionStorage*`。对象须覆盖所有会话的生命周期。`slots()` 返回 1 表示共享池，返回并发上限表示每个槽位独占一段页号。执行器负责分配槽位，在打开、执行和释放时调用 `touch`。设备插件负责驻留状态，执行器在写页前通过 `available` 检查，缺页行直接返回 `wait_for` 回执，其余行按原顺序执行。回执中的 `cache_debt_target_mib` 是恢复该行后允许剩余的实例欠额。未传入该接口时继续使用公共页池。
 

@@ -24,6 +24,41 @@ class BaselineTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_vllm(altered)
 
+    def test_projection_and_page_runs(self):
+        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
+        def read(name):
+            return json.loads((evidence/(name+".json")).read_text())
+        previous, current = read("slots-reference"), read("runmap-reference")
+        previous.pop("worker_sha256")
+        worker = current.pop("worker_sha256")
+        self.assertEqual(previous, current)
+        for rows in (128, 512):
+            before, after = [read(f"vllm-{name}{rows}") for name in ("slots", "runmap")]
+            self.assertEqual(after["identity"]["worker_sha256"], worker)
+            self.assertEqual(after["prompts_sha256"], before["prompts_sha256"])
+            self.assertEqual(after["identity"]["graph_sha256"], before["identity"]["graph_sha256"])
+            self.assertEqual(after["medians"], json.loads(json.dumps(summarize(after["runs"]))))
+            for old, new in zip(before["runs"], after["runs"], strict=True):
+                self.assertEqual(new["engine"], old["engine"])
+                self.assertEqual(new["runtime"], old["runtime"])
+                self.assertEqual([s["ids"] for s in new["samples"]], [s["ids"] for s in old["samples"]])
+            a, b = [read(f"{name}{rows}-activity") for name in ("slots", "runmap")]
+            self.assertEqual(a["generated"], b["generated"])
+            for report, timing in ((a, before), (b, after)):
+                for key in ("worker_sha256", "weights_sha256"):
+                    self.assertEqual(report[key], timing["identity"][key])
+                self.assertEqual(report["prompt_blocks"], [rows]*(512//rows))
+                request = report["prefill"]["mean_request"]
+                self.assertAlmostEqual(request["span_us"], request["inter_step_gap_us"] +
+                                       report["prefill"]["mean_span_us"]*(512//rows))
+            old = a["prefill"]["mean_request"]["launches"]
+            new = b["prefill"]["mean_request"]["launches"]
+            self.assertEqual(old["map_page"], 61*32)
+            self.assertEqual(new["map_pages"], 61*(512//rows))
+            self.assertEqual(new.get("block_projection", 0), 150 if rows == 512 else 0)
+            self.assertEqual(new.get("block_projection", 0)+new["tiled_projection"], old["tiled_projection"])
+            self.assertNotIn("block_projection", b["decode"]["mean_request"]["launches"])
+
     def test_scratch_preserves_outputs(self):
         evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
         def read(name):

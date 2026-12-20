@@ -1,0 +1,106 @@
+{
+  "prefill": {
+    "steps": 4,
+    "mean_request": {
+      "span_us": 26762.99475,
+      "inter_step_gap_us": 0.0,
+      "kernel_us": {
+        "tiled_projection": 13532.276,
+        "causal_attention": 10375.76325,
+        "map_page": 1309.00925,
+        "compute": 531.293,
+        "rotate": 170.9925,
+        "short_rms": 110.0155,
+        "argmax_token": 37.21575,
+        "gather_prompt": 36.63975
+      },
+      "launches": {
+        "gather_prompt": 32.0,
+        "short_rms": 61.0,
+        "tiled_projection": 211.0,
+        "rotate": 60.0,
+        "map_page": 1952.0,
+        "causal_attention": 30.0,
+        "compute": 90.0,
+        "argmax_token": 1.0
+      }
+    },
+    "mean_span_us": 26762.99475,
+    "mean_gap_us": 659.78975,
+    "mean_kernel_us": {
+      "tiled_projection": 13532.276,
+      "causal_attention": 10375.76325,
+      "map_page": 1309.00925,
+      "compute": 531.293,
+      "rotate": 170.9925,
+      "short_rms": 110.0155,
+      "argmax_token": 37.21575,
+      "gather_prompt": 36.63975
+    }
+  },
+  "decode": {
+    "steps": 60,
+    "mean_request": {
+      "span_us": 56999.68925,
+      "inter_step_gap_us": 4449.34175,
+      "kernel_us": {
+        "tiled_projection": 29865.04125,
+        "causal_attention": 16538.178,
+        "short_rms": 1534.84075,
+        "compute": 1255.0935,
+        "rotate": 758.06475,
+        "argmax_token": 677.90725,
+        "map_page": 41.376,
+        "feedback": 21.64
+      },
+      "launches": {
+        "feedback": 15.0,
+        "short_rms": 915.0,
+        "tiled_projection": 3165.0,
+        "rotate": 900.0,
+        "map_page": 61.0,
+        "causal_attention": 450.0,
+        "compute": 1350.0,
+        "argmax_token": 15.0
+      }
+    },
+    "mean_span_us": 3503.3565,
+    "mean_gap_us": 123.8804,
+    "mean_kernel_us": {
+      "tiled_projection": 1991.00275,
+      "causal_attention": 1102.5452,
+      "short_rms": 102.32271666666666,
+      "compute": 83.6729,
+      "rotate": 50.53765,
+      "argmax_token": 45.19381666666666,
+      "map_page": 2.7584,
+      "feedback": 1.4426666666666668
+    }
+  },
+  "prompt_tokens": 512,
+  "prompt_blocks": [
+    512
+  ],
+  "decode_steps": 15,
+  "generated": [
+    216,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33
+  ],
+  "graph_sha256": "598ac1113ec889343ddd7bdbc2f6a6893501d64cced0f9c4a93de53435a4986f",
+  "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+  "worker_sha256": "368752644b6f801192e84a2a020a0f5572a194874bcefacf974e5ad3af967b29"
+}

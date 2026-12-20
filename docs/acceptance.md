@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 大矩阵投影复用与连续页目录更新
+
+MuxRT `e2e98157`、`3ab2110e`，AxonMill `f0a1ead`。沿用下节的 RTX 5060 Ti、SmolLM2-135M-Instruct 原始 BF16、单流、容量 528 和 vLLM 0.35.0 捕获设置。两种块大小都分别从 Torch Export 和 ONNX 构建，核对 272 个参数及权重、清单、工作进程逐字节一致。计时使用 ONNX 包，512 个随机输入 ID，生成 16 个 ID。下表对应未挂载 CUPTI 的进程隔离 ABBA 结果。
+
+| 块大小 | 首 ID 毫秒 上版 → 本版 | 同轮 vLLM 毫秒 | 续写 ID/s 本版 / vLLM | 进程峰值 MiB 本版 / vLLM |
+|---|---:|---:|---:|---:|
+| [128](../replays/evidence/graph-checkpoint/vllm-runmap128.json) | 31.086 → 30.046 | 6.593 | 275.3 / 715.5 | 544 / 630 |
+| [512](../replays/evidence/graph-checkpoint/vllm-runmap512.json) | 26.567 → 18.953 | 6.343 | 272.5 / 716.4 | 576 / 630 |
+
+独立分析用 512 个递增 ID，排除一次预热后测四次。AxonMill 按请求累计各内核时间与启动次数，在每个阶段内保留跨步间隔。以下数字是 GPU 时间线上的阶段跨度，不包含完整服务开销。
+
+- 512 行的[旧工作进程](../replays/evidence/graph-checkpoint/slots512-activity.json)与[新工作进程](../replays/evidence/graph-checkpoint/runmap512-activity.json)预填充跨度为 26.763 和 18.542 毫秒。投影从 13.532 降至 7.100 毫秒。211 次投影中 150 次采用 32 × 32 分块，其他沿用小分块。目录更新从 1952 次降至 61 次，耗时从 1.309 降至 0.042 毫秒。注意力占 10.347 毫秒，成为最大单项。
+- 128 行的[旧工作进程](../replays/evidence/graph-checkpoint/slots128-activity.json)与[新工作进程](../replays/evidence/graph-checkpoint/runmap128-activity.json)预填充跨度为 32.445 和 30.728 毫秒。小网格沿用原投影，目录更新降至 244 次。按 270 ID/s 的实验下限，550 和 630 MiB 预算分别选中 128 和 512 行。保留默认 128 行。
+- 新旧两种块大小在 16、128、512 输入长度上的 24 条轨迹逐条一致。跨引擎仍有 7 条不同。[短文本复测](../replays/evidence/graph-checkpoint/runmap-reference.json)中四条原生路径相同，参考首选仍有 2/256 处不同。另用 257 × 192 输入和 1024 个输出特征验证大分块与单行执行，263168 个 BF16 结果完全一致。解码没有获得明确收益，尚未通过发布门槛。这里的阈值仅在单卡单模型上测过。
+
 ## 按临时张量生命周期复用显存
 
 MuxRT `31a05742` 在别名消除与融合后计算最后一次读取。输出先占用独立空间，消费完成后再归还输入。每个会话的固定槽与动态页分区，仍有引用时禁止覆盖。使用下节相同的硬件、检查点、输入和 vLLM 捕获设置。两种块大小均以 ONNX 包执行 ABBA 对照，每次生成 16 个 ID。表中延迟和速率取 512 个输入 ID 的中位数，进程峰值取各长度及两轮的最大采样值。

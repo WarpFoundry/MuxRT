@@ -249,7 +249,23 @@ def projection_tails(root, host, worker):
         gold = (x.float() @ w.float().T).bfloat16().float()
         _, peak = replay(host, folder, [x], [gold], True)
         assert peak == 0, (rows, inputs, outputs, peak)
-    print("Projection boundaries and partial tiles passed")
+    # Force the wide grid and compare every BF16 result with serial MMA
+    # execution on non-exact reductions. No tolerance on the native comparison.
+    graph = Graph()
+    x = torch.randn(257, 192).bfloat16()/16
+    w = torch.randn(1024, 192).bfloat16()/16
+    data = graph.input("x", list(x.shape))
+    weight = graph.weight("w", list(w.shape), w.view(torch.uint16).numpy().tobytes())
+    graph.emit("project", "linear", [data, weight])
+    gold = (x.float() @ w.float().T).bfloat16().float()
+    full, serial = root/"wide-full", root/"wide-serial"
+    graph.package(full, worker)
+    graph.package(serial, worker, plan=dict(version=1, **graph.identity(), axes=["rows"]*2,
+                                            fallback=None, history=["n1"]))
+    wide, _ = replay(host, full, [x], [gold], False)
+    single, _ = replay(host, serial, [x], [gold], False)
+    assert wide == single
+    print("Projection boundaries, partial tiles and serial equivalence passed")
 
 
 def paged_attention(root, host, worker):

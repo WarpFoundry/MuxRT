@@ -37,7 +37,20 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
         assert nodes[0]["reads"] == ["latent"] and nodes[-1]["write"] == "latent"
         kinds = {n["op"].split(".")[0] for n in nodes}
         assert {"gemm", "group_norm", "attention", "nearest", "advance"} <= kinds
-        logical = json.loads((package/"plugin.json").read_bytes())["denoiser"]["nodes"]
+        graph = json.loads((package/"plugin.json").read_bytes())["denoiser"]
+        logical = graph["nodes"]
+        if "scratch_slots" in graph:
+            slots = graph["scratch_slots"]
+            for invalid, reason in ((slots[:-1], "scratch assignment count mismatch"),
+                                    ([0, 0, *slots[2:]], "overlapping scratch lifetimes"),
+                                    ([1, *slots[1:]], "invalid scratch slot")):
+                bad = json.loads((package/"plugin.json").read_bytes())
+                bad["denoiser"]["scratch_slots"] = invalid
+                path = work/"bad-scratch.json"
+                path.write_text(json.dumps(bad))
+                rejected = subprocess.run([folder/"worker", "--inspect", checkpoint, path],
+                                          capture_output=True, text=True, timeout=30)
+                assert rejected.returncode and reason in rejected.stderr, rejected.stderr
         joins = [n for n in logical if n["op"] == "concat"]
         assert joins and sum(n["op"].startswith("concat.") for n in nodes) == sum(
             n.get("implementation") != "channel_view" for n in joins)

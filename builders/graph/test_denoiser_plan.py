@@ -22,6 +22,17 @@ class DenoiserPlanTest(unittest.TestCase):
                          graph_sha256=hashlib.sha256(canonical).hexdigest(),
                          weights_sha256=hashlib.sha256(b"weights").hexdigest())
 
+    def test_scratch_plan(self):
+        plan = dict(self.plan, schema="denoiser-scratch-v1", scratch_slots=[0, 1, 0])
+        plan["choices"] = []
+        graph = deepcopy(self.graph)
+        apply_plan(graph, self.checkpoint, plan)
+        self.assertEqual(graph, dict(self.graph, scratch_slots=[0, 1, 0]))
+        for patch in (dict(choices=None), dict(scratch_slots=[True]), dict(scratch_slots=[0, 2]),
+                      dict(scratch_slots=[]), dict(weights_sha256="changed")):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                apply_plan(deepcopy(self.graph), self.checkpoint, dict(plan, **patch))
+
     def test_preserve_dependencies(self):
         result = deepcopy(self.graph)
         apply_plan(result, self.checkpoint, self.plan)

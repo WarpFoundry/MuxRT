@@ -296,15 +296,28 @@ def from_onnx(path, g):
 
 
 def apply_plan(graph, checkpoint, plan):
-    check(isinstance(plan, dict) and set(plan) == {"schema", "graph_sha256", "weights_sha256", "choices"}
-          and plan["schema"] == "denoiser-implementations-v1", "invalid implementation plan")
+    scratch = isinstance(plan, dict) and plan.get("schema") == "denoiser-scratch-v1"
+    fields = {"schema", "graph_sha256", "weights_sha256", "choices"}
+    if scratch:
+        fields.add("scratch_slots")
+    check(isinstance(plan, dict) and set(plan) == fields
+          and (scratch or plan["schema"] == "denoiser-implementations-v1"), "invalid implementation plan")
     canonical = json.dumps(graph, sort_keys=True, separators=(",", ":")).encode()
     check(hashlib.sha256(canonical).hexdigest() == plan["graph_sha256"], "denoiser graph mismatch")
     with (checkpoint/"diffusion_pytorch_model.safetensors").open("rb") as stream:
         check(hashlib.file_digest(stream, "sha256").hexdigest() == plan["weights_sha256"],
               "denoiser weights mismatch")
+    if scratch:
+        slots = plan["scratch_slots"]
+        check(isinstance(slots, list) and 0 < len(slots) <= 2 + 2 * len(graph["nodes"]),
+              "invalid scratch assignment count")
+        count = 0
+        for slot in slots:
+            check(type(slot) is int and 0 <= slot <= count, "invalid scratch slot")
+            count += slot == count
+        graph["scratch_slots"] = slots.copy()
     choices = plan["choices"]
-    check(isinstance(choices, list) and choices, "missing implementation choices")
+    check(isinstance(choices, list) and (scratch or choices), "missing implementation choices")
     for item in choices:
         check(isinstance(item, dict) and set(item) == {"node", "implementation"},
               "expected a node and implementation")

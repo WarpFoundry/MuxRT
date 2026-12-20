@@ -51,6 +51,7 @@ struct Graph {
         const char* value=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
         return value && string(value)=="1";
     }();
+    std::optional<Json> scratch_plan;
     std::map<string,uint64_t> scratch;
     execution::TensorRegistry ops{std::make_shared<execution::TensorProfiles>(
         1,[](const Json&,uint64_t){return execution::Shape{3,32,32};})};
@@ -278,6 +279,7 @@ public:
         require(sessions.is_number_unsigned() && sessions>=width && sessions<=64,"bad session count");
         graph.sessions=sessions.get<size_t>();
         auto& program=config.at("denoiser");
+        if (program.contains("scratch_slots")) graph.scratch_plan=program.at("scratch_slots");
         auto& nodes=program.at("nodes");
         require(program.at("version")==1 && nodes.is_array() && !nodes.empty() && nodes.size()<=1024,
                 "unsupported denoiser graph");

@@ -1,0 +1,55 @@
+{
+  "deployments": [
+    {
+      "deployment": "baseline-pt2",
+      "physical_nodes": 240,
+      "session_mib": 31,
+      "descriptor_sha256": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957"
+    },
+    {
+      "deployment": "baseline-onnx",
+      "physical_nodes": 240,
+      "session_mib": 31,
+      "descriptor_sha256": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957"
+    },
+    {
+      "deployment": "joint",
+      "physical_nodes": 214,
+      "session_mib": 9,
+      "descriptor_sha256": "a4a336265f73c06cbbbeb89cb873816913b6d38ecbb3b213f9a3f7f96000e4df"
+    },
+    {
+      "deployment": "baseline-onnx-slots-pt2",
+      "physical_nodes": 240,
+      "session_mib": 20,
+      "descriptor_sha256": "26e8ec8b4fcb55c1e63243a69e76379e8bf8d30f3c4b55f31aaf9ab861cb34db"
+    },
+    {
+      "deployment": "baseline-onnx-slots-onnx",
+      "physical_nodes": 240,
+      "session_mib": 20,
+      "descriptor_sha256": "26e8ec8b4fcb55c1e63243a69e76379e8bf8d30f3c4b55f31aaf9ab861cb34db"
+    },
+    {
+      "deployment": "joint-slots-pt2",
+      "physical_nodes": 214,
+      "session_mib": 8,
+      "descriptor_sha256": "566a98f11538e7780684a08bb525616a8bf2759fb5ae639afee557eedae557d7"
+    },
+    {
+      "deployment": "joint-slots-onnx",
+      "physical_nodes": 214,
+      "session_mib": 8,
+      "descriptor_sha256": "566a98f11538e7780684a08bb525616a8bf2759fb5ae639afee557eedae557d7"
+    }
+  ],
+  "rgb_sha256": [
+    "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+    "10f66ae8742d5e9f5c1ea3d524a61476289a48ddb78655c8772d0cdccc0a16dd",
+    "18567c51c557ada49e73fcf5892cdcaa08345c5bb763eed567753cf429f02aff",
+    "4e55eac596ee792920ec718db349e4278f82031b717ab3ca8876eaec5313f5c6",
+    "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626"
+  ],
+  "optimizer": "AxonMill 1975e24",
+  "worker_sha256": "2c3d01e75059cf654235a1a3121d94c3dd918f08a9a349c0b422d1401b46954f"
+}

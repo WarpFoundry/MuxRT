@@ -55,6 +55,15 @@ static void scratch_layout() {
         invalid[0][key]="dependencies";
         rejects<std::invalid_argument>([&]{bind_scratch(invalid,sizes,ops);});
     }
+    for (auto value:{"null","[0,1]","[0,1,0,2]","[0,1,2,2]","[0,1,2,4]","[0,1,2,true]"}) {
+        auto invalid=Json::parse(value);
+        rejects<std::invalid_argument>([&]{bind_scratch(nodes,sizes,ops,&invalid);});
+    }
+    auto external=ops;
+    auto assignments=Json::parse("[0,1,2,1]");
+    auto explicit_slots=bind_scratch(nodes,sizes,external,&assignments);
+    assert((explicit_slots==std::vector<uint64_t>{1024,1024,256}));
+    assert(external("b","").scratch==external("d","").scratch);
     auto slots=bind_scratch(nodes,sizes,ops);
     assert((slots==std::vector<uint64_t>{1024,256,256}));
     assert(ops("a","").scratch==ops("d","").scratch);

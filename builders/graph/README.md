@@ -798,3 +798,24 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 
 与分组预填充测试共用容量 528 的融合计划，BASELINE 为 4dab2332。
 复用有标签测试时，以候选 worker 重新打包容量 640 的两个计划。
+
+## 去噪图临时内存计划
+
+沿用[安装版导入](#安装版去噪图导入)的环境和基础部署。用同一次导入产生的描述、worker 和测量记录生成计划。算子改写改变物理节点时需要重新采集。以下分别测量基础图和已改写的图。
+
+```sh
+for pair in "onnx pt2" "joint-onnx joint-pt2"
+do
+    set -- $pair
+    python3 "$check" "$HOST" "$1" "$2" --observations "$1-trace.json"
+    PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.denoiser_plan "$1" "$1-slots.json" \
+        --scratch --observations "$1-trace.json"
+    for fmt in pt2 onnx
+    do
+        "$HOST" import "$CHECKPOINT" "$1-packed-$fmt" --graph "$EXPORTS/denoiser.$fmt" --plan "$1-slots.json"
+    done
+    python3 "$check" "$HOST" "$1" "$2" "$1-packed-pt2" "$1-packed-onnx"
+done
+```
+
+`denoiser-scratch-v1` 保留原始图与权重摘要、已测量的 choices 和 scratch_slots。数组按物理图的临时输出顺序排列，编号从零开始，首次出现的新编号必须连续。每个槽容量由执行器根据分配给它的最大张量按 256 字节向上取整。输入到最后一次读取完成才释放。检查失败即拒绝导入。省略计划时仍可独立构建。可用 `replays/benchmarks/native_stock/denoise_plan.py` 对比基础包和优化包，验证 SDK、服务和错误计划处理。

@@ -69,7 +69,8 @@ struct Denoise {
         });
         graph.nodes.back()["write"]="latent";
         graph.scratch.erase(next.id);
-        slots=execution::bind_scratch(graph.nodes,graph.scratch,graph.ops);
+        slots=execution::bind_scratch(graph.nodes,graph.scratch,graph.ops,
+                                      graph.scratch_plan ? &*graph.scratch_plan : nullptr);
         for (auto size:slots) bytes+=size;
     }
 

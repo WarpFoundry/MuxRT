@@ -299,7 +299,10 @@ public:
 // Each transient operator must have a unique registry key within the phase.
 inline std::vector<uint64_t> bind_scratch(const Json& nodes,
                                           const std::map<std::string,uint64_t>& sizes,
-                                          TensorRegistry& registry) {
+                                          TensorRegistry& registry,
+                                          const Json* assignments=nullptr) {
+    if (assignments && (!assignments->is_array() || assignments->size()!=sizes.size()))
+        throw std::invalid_argument("scratch assignment count mismatch");
     struct Layout {
         std::vector<uint64_t> slots;
         std::vector<std::pair<std::string,size_t>> assignments;
@@ -325,7 +328,22 @@ inline std::vector<uint64_t> bind_scratch(const Json& nodes,
                 if (node.contains("write") || (node.contains("reuse") && !node.at("reuse").is_null()))
                     throw std::invalid_argument("persistent tensor cannot use scratch");
                 uint64_t bytes=BufferArena::charge(sizes.at(id));
-                if (free.empty()) {
+                if (assignments) {
+                    // A slot is free only after its final consumer has executed.
+                    // Recompute sizes locally and require dense first-use numbering.
+                    const auto& value=assignments->at(layout.assignments.size());
+                    if (!value.is_number_unsigned() || value.get<uint64_t>()>slots.size())
+                        throw std::invalid_argument("invalid scratch slot");
+                    auto slot=value.get<size_t>();
+                    if (slot==slots.size()) {
+                        free.push_back(slot);
+                        slots.push_back(0);
+                    } else {
+                        auto it=std::find(free.begin(),free.end(),slot);
+                        if (it==free.end()) throw std::invalid_argument("overlapping scratch lifetimes");
+                        std::iter_swap(it,free.end()-1);
+                    }
+                } else if (free.empty()) {
                     free.push_back(slots.size());
                     slots.push_back(0);
                 } else if (best_fit) {
@@ -358,8 +376,10 @@ inline std::vector<uint64_t> bind_scratch(const Json& nodes,
     };
     // The builder budgets a stack of free slots. Keep that bound even if
     // local best-fit decisions would increase the total reservation.
-    auto stack=plan(false), fitted=plan(true);
-    auto& chosen=fitted.total<stack.total ? fitted : stack;
+    auto stack=plan(false), fitted=assignments ? Layout{} : plan(true);
+    if (assignments && stack.assignments.size()!=sizes.size())
+        throw std::invalid_argument("unknown scratch output");
+    auto& chosen=!assignments && fitted.total<stack.total ? fitted : stack;
     for (const auto& [op,slot]:chosen.assignments) registry.bind_scratch(op,"",slot);
     return std::move(chosen.slots);
 }

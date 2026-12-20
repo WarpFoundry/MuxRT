@@ -132,15 +132,26 @@ def standalone(root, host, worker):
                           "square", [matrix("x")], [matrix("y")])
     model = helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)])
     onnx.save(model, src)
-    folder = root/"independent"
-    subprocess.run([sys.executable, "-c", """
+    def build(folder):
+        subprocess.run([sys.executable, "-c", """
 import sys
 sys.modules['torch'] = None
 from builders.graph.frontends import onnx_graph
 onnx_graph(sys.argv[1]).package(sys.argv[2], sys.argv[3])
 """, src, folder, worker], check=True)
+    folder = root/"independent"
+    build(folder)
     x = torch.arange(-3, 3).float().reshape(2, 3)
     replay(host, folder, [x], [x*x], True)
+    weighted = copy(model)
+    tensor = helper.make_tensor("w", TensorProto.BFLOAT16, [2, 3], bytes.fromhex("0040")*6, raw=True)
+    weighted.graph.initializer.append(tensor)
+    weighted.graph.node[0].input[1] = "w"
+    onnx.save(weighted, src, save_as_external_data=True, location="scale.bin", size_threshold=0)
+    external = root/"external"
+    build(external)
+    (root/"scale.bin").unlink()
+    replay(host, external, [x], [x*2], True)
     model.graph.node[0].op_type = "Sub"
     onnx.save(model, src)
     try:

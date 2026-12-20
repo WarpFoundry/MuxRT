@@ -213,13 +213,12 @@ def from_torch(path, g):
 
 
 def from_onnx(path, g):
-    import onnx
     from onnx import helper, numpy_helper
-    model = onnx.load(path, load_external_data=False)
-    onnx.checker.check_model(model)
-    check([(x.domain, x.version) for x in model.opset_import] == [("", 23)]
-          and not model.functions, "unsupported ONNX dialect")
-    graph = model.graph
+    if __package__:
+        from .onnx_source import initializer, load_graph
+    else:
+        from onnx_source import initializer, load_graph
+    graph = load_graph(path)
     values = {"": None}
     check([x.name for x in graph.input] == list(SHAPES), "expected sample and code")
     for i, x in enumerate(graph.input):
@@ -228,13 +227,12 @@ def from_onnx(path, g):
               "bad denoiser input")
         values[x.name] = Ref(i, len(t.shape.dim))
     for item in graph.initializer:
-        values[item.name] = g.weight(item.name, numpy_helper.to_array(item))
+        values[item.name] = g.weight(item.name, initializer(item, path))
     for n in graph.node:
         name, = n.output
         args = [values[x] for x in n.input]
         a = {i.name: helper.get_attribute_value(i) for i in n.attribute}
         op = n.op_type
-        check(not n.domain, "unexpected operator domain")
         match op, args:
             case "Identity", [Weight() as w] if not a:
                 value = g.weight(name, g.params[w.name])

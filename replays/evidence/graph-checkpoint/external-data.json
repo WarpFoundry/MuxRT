@@ -1,0 +1,39 @@
+{
+  "axonmill": "461e879",
+  "onnx": "1.24.0",
+  "sources": [
+    "torch.export",
+    "inline ONNX",
+    "external ONNX"
+  ],
+  "matched": {
+    "denoiser": {
+      "nodes": 185,
+      "graph_sha256": "b3f91ab24a44c3ab81ae27dd65012b41a565e721d1d3993dd972b20acf7503d2",
+      "onnx_bytes": 117052,
+      "onnx_sha256": "cc3c37492947805696d576c1cfd57c6426570cbc4e759bcb48af0cc7895cb15b",
+      "external_sha256": "b6e4d6a65bf975355b790c2f01d1cf353482f5e5045e830afeb94245f43f320f",
+      "external_bytes": 142985228
+    },
+    "small": {
+      "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+      "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+      "nodes": 483,
+      "weight_bytes": 269038208,
+      "onnx_bytes": 130209,
+      "onnx_sha256": "b93d10e10cc118fdbe8a0bdbd2d5023116aaa0471405882def46cb8c2a08496f",
+      "external_sha256": "e619767b9cddd94f77f4099adc802416f0a1e3ef3c8ac8261d1f470d28be2126",
+      "external_bytes": 269034112
+    },
+    "qwen": {
+      "graph_sha256": "9a22ff578d9174fef31d433a2a173b3171a3a3971b189c073830af7c31865802",
+      "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+      "nodes": 507,
+      "weight_bytes": 1192370176,
+      "onnx_bytes": 148362,
+      "onnx_sha256": "2506a70c75a9901641caccc26cfd8a95f5a8df4ef1b4516eba6848fc43f8fd86",
+      "external_sha256": "5ff51328f6b46e52833e4b9fe067284b68ebd83b15e5b90697eec1d5abee64c3",
+      "external_bytes": 1192235008
+    }
+  }
+}

@@ -1,5 +1,6 @@
 """Decode source dialects without importing the other framework."""
 from .ir import Graph
+from .onnx_source import initializer, load_graph
 
 
 def torch_graph(path):
@@ -93,12 +94,7 @@ def torch_graph(path):
 def onnx_graph(path):
     import onnx
 
-    model = onnx.load(path)
-    onnx.checker.check_model(model)
-    versions = [v.version for v in model.opset_import if v.domain == ""]
-    if len(versions) != 1 or not 13 <= versions[0] <= 23 or model.functions:
-        raise ValueError("expected ONNX opset 13..23")
-    g = model.graph
+    g = load_graph(path, minimum=13)
     graph, refs = Graph(), {}
     x, = g.input
     y, = g.output
@@ -120,20 +116,18 @@ def onnx_graph(path):
     for w in g.initializer:
         if w.data_type != onnx.TensorProto.BFLOAT16 or w.name in refs:
             raise ValueError(f"{w.name}: expected immutable BF16 initializer")
-        data = onnx.numpy_helper.to_array(w)
+        data = initializer(w, path)
         if len(w.dims) == 3 and w.dims[0] == 1 and tokens:
             import numpy as np
             # ONNX split-half RoPE stores only one copy of each angle.
             full = np.concatenate((data[0], data[0]), axis=1)
             tables[w.name] = graph.weight(w.name, list(full.shape), full.tobytes())
         else:
-            refs[w.name] = graph.weight(w.name, list(w.dims), data.tobytes())
+            refs[w.name] = graph.weight(w.name, list(w.dims), memoryview(data.view("u1")).cast("B"))
     ops = {"MatMul": "matmul", "Add": "add", "Mul": "mul",
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
     for node in g.node:
         name, = node.output
-        if node.domain:
-            raise ValueError(f"{name}: expected a standard ONNX operator")
         kind = node.op_type
         attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
         args = list(node.input)

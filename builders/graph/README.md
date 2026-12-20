@@ -893,3 +893,16 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" --lengths 16 1
 ```
 
 从 121 行开始可在解码阶段跨过 128 行边界。step_gaps 按下一步是否调用 map_pages 分组，同一步多次调用只计一次。时间从上一步 argmax_token 结束量到下一步 feedback 开始，包含服务调度与设备等待，不含页表内核自身耗时。四次有效请求各有 15 个解码间隔，排除预热与阶段切换。采样区间重叠时整次采集作废，重新运行。SDK 计时单独执行。
+
+## ONNX 外部权重
+
+解码器和 DDPM 去噪器共享 [ONNX 源文件校验](onnx_source.py)。构建时把图及其引用的外部初始化器文件一起放在同一目录树下。使用相对路径，禁止父目录跳转。AxonMill 461e879 按导出状态张量大小估算，达到 1 GiB 时默认将权重写到独立文件。两个导出命令都可用 `--external-data` 强制分离。小模型也可以用 `--no-external-data` 生成内嵌对照。对于按 64 位小写十六进制 SHA-256 命名的 .data 文件，导入时逐文件核对摘要。普通文件名没有这项内容保证。
+
+导入命令仍然指向 .onnx。工具先校验图，再逐个读取初始化器，避免把外部数据重新合并进同一个 protobuf。解码器仍需在主机内存中构建原生权重，去噪器仍需提供原始检查点。部署只依赖生成的原生模型包。
+
+```sh
+python3 -m unittest builders.graph.test_standard_onnx builders.graph.test_denoiser_plan builders.graph.test_batch
+python3 -m builders.graph.check "$HOST" "$WORKER"
+```
+
+独立回归在禁止加载 Torch 的进程中导入外部 BF16 初始化器。构建完成后删除测试用的外部权重文件，经共享服务和 SDK 核对乘法输出。测试同时保留原有的无权重图和不支持算子的拒绝路径。

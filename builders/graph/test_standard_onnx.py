@@ -1,4 +1,5 @@
 """Independent opset-23 fixtures. No framework or model weights required."""
+import hashlib
 from pathlib import Path
 import tempfile
 import unittest
@@ -67,6 +68,55 @@ class StandardDecoderTest(unittest.TestCase):
             path = Path(tmp)/"grouped.onnx"
             onnx.save(h.make_model(graph, opset_imports=[h.make_opsetid("", 23)]), path)
             return onnx_graph(path)
+
+    def test_external_initializer(self):
+        data = bytes.fromhex("803f")*4
+        def info(name):
+            return h.make_tensor_value_info(name, T.BFLOAT16, [2, 2])
+        w = h.make_tensor("w", T.BFLOAT16, [2, 2], data, raw=True)
+        g = h.make_graph([h.make_node("Mul", ["x", "w"], ["y"])],
+                         "multiply", [info("x")], [info("y")], [w])
+        model = h.make_model(g, opset_imports=[h.make_opsetid("", 17)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"model.onnx"
+            onnx.save(model, path)
+            expected = onnx_graph(path).identity()
+            sidecar = path.with_name(hashlib.sha256(data).hexdigest()+".data")
+            onnx.save(model, path, save_as_external_data=True,
+                      location=sidecar.name, size_threshold=0)
+            self.assertEqual(onnx_graph(path).identity(), expected)
+            for invalid in (data[:-1], bytes(len(data))):
+                sidecar.write_bytes(invalid)
+                with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                    onnx_graph(path)
+            sidecar.unlink()
+            with self.assertRaisesRegex(ValueError, "missing external"):
+                onnx_graph(path)
+            model = onnx.load(path, load_external_data=False)
+            for entry in model.graph.initializer[0].external_data:
+                if entry.key == "location":
+                    entry.value = "../w.bin"
+            path.write_bytes(model.SerializeToString())
+            with self.assertRaisesRegex(ValueError, "outside graph directory"):
+                onnx_graph(path)
+
+    def test_large_external_offset(self):
+        # A sparse file exercises 64-bit offsets without allocating a giant fixture.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"large.onnx"
+            offset = (1 << 31) + 64
+            data = bytes.fromhex("803f")*4
+            with (path.parent/"large.bin").open("wb") as stream:
+                stream.seek(offset)
+                stream.write(data)
+            w = h.make_tensor("w", T.BFLOAT16, [2, 2], data, raw=True)
+            onnx.external_data_helper.set_external_data(w, "large.bin", offset, len(data))
+            w.ClearField("raw_data")
+            g = h.make_graph([h.make_node("Mul", ["x", "w"], ["y"])], "multiply",
+                             [h.make_tensor_value_info("x", T.BFLOAT16, [2, 2])],
+                             [h.make_tensor_value_info("y", T.BFLOAT16, [2, 2])], [w])
+            path.write_bytes(h.make_model(g, opset_imports=[h.make_opsetid("", 17)]).SerializeToString())
+            self.assertEqual(onnx_graph(path).weights, data)
 
     def test_contiguous_group_normalization(self):
         x, norm = self.grouped().nodes

@@ -44,10 +44,10 @@ def check_work(trace, graph, proof, append):
             m, n = node["shape"]
             extent = {"keys": (m, count), "rows": (count, n)}.get(axis, (count, pos+1))
             assert record["node"] == i and (record["rows"], record["columns"]) == extent
-            history = append and f"n{i}" in proof.history
-            assert record["storage_bytes"] == (1 if append and not history else m)*n*2
-            copied = 2*pos*(m if axis == "keys" else n) if history else 0
-            assert record["history_bytes"] == copied
+            size = (m if axis == "keys" else n) if append else m*n
+            assert record["storage_bytes"] == size*2
+            paged = append and node["op"] == "matmul" and node["args"][1] in proof.history
+            assert record["rhs_pages"] == (pos//16+1 if paged else 0)
 
 
 def check_case(host, worker, root, masking, length, width):
@@ -73,13 +73,13 @@ def check_case(host, worker, root, masking, length, width):
             def observe(trace):
                 check_work(trace, graph, proof, phase == "append")
                 if len(trace) == length:
-                    # Compare one attention layer and all history copies, per request.
+                    # Compare one attention layer and the largest RHS page count, per request.
                     score = proof.axes.index("scores")
                     samples = [s["resources"]["operators"] for s in trace]
                     summary = dict(rows=sum(t[score]["rows"] for t in samples),
                                    cells=sum(t[score]["rows"]*t[score]["columns"] for t in samples),
                                    score_bytes=samples[0][score]["storage_bytes"],
-                                   copied=sum(op["history_bytes"] for t in samples for op in t))
+                                   max_rhs_pages=max(op["rhs_pages"] for t in samples for op in t))
                     assert work.setdefault(phase, summary) == summary
 
             out, error = replay(host, folder, inputs, expected, True, phase, observe)
@@ -88,9 +88,21 @@ def check_case(host, worker, root, masking, length, width):
             assert out == gold, (source, mode)
             peak = max(error, peak)
         if stable:
+            folder = root/f"{source}-prefix"
+            manifest = folder/"package"/"muxrt_model.json"
+            original = manifest.read_text()
+            package = json.loads(original)
+            del package["targets"]["cuda"]["worker_options"]["graph"]["prefix"]["page_rows"]
+            manifest.write_text(json.dumps(package))
+            try:
+                replay(host, folder, inputs[:1], expected[:1], False)
+            except AssertionError as exc:
+                assert "regenerate prefix package" in str(exc), exc
+            else:
+                raise AssertionError("accepted incompatible history layout")
+            manifest.write_text(original)
             # Keep the plan and its metadata identical. Change one future
             # position in a packed causal mask from -inf to finite zero.
-            folder = root/f"{source}-prefix"
             weights = folder/"package"/"weights.bin"
             data = bytearray(weights.read_bytes())
             bias = next(n for n, kind in zip(graph.nodes, proof.axes, strict=True) if kind == "bias")

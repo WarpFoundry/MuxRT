@@ -4,6 +4,7 @@
 namespace graph {
 
 struct Prefix {
+    static constexpr uint32_t page_rows=16;
     string phase = "forward";
     std::vector<string> axes;
     std::set<string> history;
@@ -20,6 +21,7 @@ struct Prefix {
             phase = "replay";
             return;
         }
+        require(proof.value("page_rows",0)==page_rows,"regenerate prefix package with paged rows");
         phase = "append";
         history.insert("n"+std::to_string(nodes.size()-1));
         for (size_t i=0; i<nodes.size(); ++i) {
@@ -87,7 +89,7 @@ struct Prefix {
         if (!history.count(id)) return;
         states[id]={{"group",groups.size()},{"recovery","replay"}};
         groups.push_back({{"kind","recurrent"},{"layers",1},{"dtype","bf16"},
-                          {"bytes_per_token",0},{"bytes_per_seq",bytes},{"format","matrix-v1-"+id}});
+                          {"bytes_per_token",0},{"bytes_per_seq",bytes},{"format","paged-rows-v1-"+std::to_string(page_rows)+"-"+id}});
         node["reads"]={id};
         node["write"]=id;
     }

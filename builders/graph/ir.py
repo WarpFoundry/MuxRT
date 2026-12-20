@@ -93,22 +93,27 @@ class Graph:
             prefix = analyze(self, mode == "replay")
             entry = "replay" if prefix.fallback else "append"
             ir["prefix"] = dict(axes=prefix.axes, fallback=prefix.fallback)
+        page_rows = 16
+        if entry == "append":
+            ir["prefix"]["page_rows"] = page_rows
         workspace = 0
-        for node, source in zip(nodes, self.nodes, strict=True):
+        for index, (node, source) in enumerate(zip(nodes, self.nodes, strict=True)):
             rows, cols = source["shape"]
             name = node["id"]
-            # Row-local temporaries only need the current query. Transposed
-            # keys and tensors used as history keep their original strides.
-            compact = entry == "append" and name not in prefix.history
-            size = (1 if compact else rows)*cols*2
-            workspace += (size+255)//256*256
             if entry == "append" and name in prefix.history:
-                # Preserve the committed version while the next turn runs.
-                workspace += (size+255)//256*256
+                # Logical K transpose is stored as contiguous token vectors.
+                if prefix.axes[index] == "keys":
+                    rows, cols = cols, rows
+                pages = (rows+page_rows-1)//page_rows
+                size = page_rows*cols*2
+                workspace += pages*((size+255)//256*256) + (pages*8+255)//256*256
                 states[name] = dict(group=len(groups), recovery="replay")
                 groups.append(dict(kind="recurrent", layers=1, dtype="bf16", bytes_per_token=0,
-                                   bytes_per_seq=size, format=f"matrix-v1-{name}"))
+                                   bytes_per_seq=pages*(size+8), format=f"paged-rows-v1-{page_rows}-{name}"))
                 node.update(reads=[name], write=name)
+            else:
+                size = (1 if entry == "append" else rows)*cols*2
+                workspace += (size+255)//256*256
         phase = dict(nodes=nodes, next=[] if mode == "full" else [entry], terminal=True)
         flow = dict(entry=entry, phases={entry: phase})
         execution = dict(version=1, states=states, tasks=dict(forward=flow))

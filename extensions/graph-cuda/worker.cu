@@ -21,18 +21,33 @@ static void check(cudaError_t status) {
 }
 
 enum class Op { input, matmul, transpose, add, mul, relu, softmax };
-__global__ void compute(Op op, const B* a, const B* b, B* out, int m, int n, int k, int stride, int first, int rows, int cols) {
+__global__ void map_page(const B** directory, unsigned index, const B* page) {
+    directory[index]=page;
+}
+struct History {
+    const B* const* pages=nullptr;
+    unsigned width=0;
+    bool keys=false;
+    __device__ B get(int row, int column, int stride) const {
+        return pages[row/width][(row%width)*stride+column];
+    }
+};
+__global__ void compute(History history, Op op, const B* a, const B* b, B* out, int m, int n, int k, int stride, int rows, int cols, bool append) {
     const int local = blockIdx.x * blockDim.x + threadIdx.x;
     if (local >= rows*cols) return;
     const int row = local/cols;
-    const int col = local%cols + (op==Op::transpose ? first : 0);
+    const int col = local%cols;
     const int i = row*n+col;
     float v = 0.f;
     if (op == Op::matmul) {
-        for (int j=0; j<k; ++j)
-            v = fmaf(float(a[row*stride+j]), float(b[j*n+col]), v);
+        for (int j=0; j<k; ++j) {
+            B rhs=!history.pages ? b[j*n+col] : history.keys ?
+                history.get(col,j,k) : history.get(j,col,n);
+            v = fmaf(float(a[row*stride+j]), float(rhs), v);
+        }
     } else if (op == Op::transpose) {
-        v = float(a[(col-first)*m+row]);
+        if (append) { out[local]=a[local]; return; }
+        v = float(a[col*m+row]);
     } else if (op == Op::add) {
         v = float(a[i]) + float(b[i]);
     } else if (op == Op::mul) {
@@ -107,22 +122,17 @@ struct Instruction {
         const int rows=axis==Axis::keys ? m : end-first;
         const int cols=axis==Axis::full || axis==Axis::rows ? n :
                        axis==Axis::keys ? end-first : end;
-        size_t copied=0;
-        if (first && frame.state_count()) {
-            const auto& prev=frame.state(0).value();
-            require(prev.spec()==spec,"incompatible prefix history");
-            // Copy only committed coordinates. Pending storage belongs to this
-            // turn and is dropped by the cursor on any subsequent failure.
-            const auto width=(axis==Axis::keys ? first : n)*sizeof(B);
-            copied=width*(axis==Axis::keys ? m : first);
-            check(cudaMemcpy2DAsync(out,n*sizeof(B),prev.data(),n*sizeof(B),width,
-                                    axis==Axis::keys ? m : first,cudaMemcpyDeviceToDevice));
+        History history;
+        unsigned pages=0;
+        if (append && op==Op::matmul &&
+            (args[1].axis==Axis::keys || args[0].axis==Axis::probability)) {
+            auto* rhs=frame.input(args[1].input).history();
+            require(rhs && rhs->size()==unsigned(end),"missing attention history");
+            history={static_cast<const B* const*>(rhs->directory()),rhs->width(),args[1].axis==Axis::keys};
+            pages=rhs->count();
         }
         if (measure) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
-                                        {"history_bytes",copied},{"storage_bytes",spec.bytes()}});
-        // Offset persistent rows once. Query-local operands already begin at
-        // the current row. A key update writes a column, not a contiguous row.
-        if (frame.state_count() && axis!=Axis::keys) out+=first*n;
+                                        {"rhs_pages",pages},{"storage_bytes",spec.bytes()}});
         if (op == Op::input) {
             const auto& values = frame.request.at("values");
             require(values.is_array() && values.size()<=size_t(m)*n &&
@@ -144,7 +154,7 @@ struct Instruction {
         } else {
             const auto* b = args.size()==2 ? args[1].get(frame,op==Op::matmul ? 0 : first) : nullptr;
             int k=args[0].axis==Axis::probability ? end : int(args[0].shape[1]);
-            compute<<<(rows*cols+255)/256,256>>>(op,a,b,out,m,n,k,args[0].shape[1],first,rows,cols);
+            compute<<<(rows*cols+255)/256,256>>>(history,op,a,b,out,m,n,k,args[0].shape[1],rows,cols,append);
         }
         check(cudaGetLastError());
     }
@@ -203,7 +213,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     // A single static shape signature per immutable package. Profiles cache
     // descriptors and kernel selections only, never session buffers or values.
     TensorRegistry registry(std::make_shared<TensorProfiles>(
-        1, [](const Json&, uint64_t) { return Shape{1}; }));
+        3, [](const Json&, uint64_t) { return Shape{1}; }));
     Prefix prefix(graph);
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
     const bool measure=flag && string(flag)=="1";
@@ -229,16 +239,26 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto op=resolve(name,shape,args);
         auto axis=prefix.verify(i,op,args);
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure};
-        const bool compact=inst.append && !prefix.history.count(id);
         auto storage=shape;
-        if (compact) storage[0]=1;
+        if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
+        auto capacity=uint32_t(storage[0]);
+        if (inst.append) storage[0]=1;
         registry.add(key,"",[storage](const ShapeContext& c) {
             return TensorSpec(DType::BF16,c.domain,storage);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
-        values.emplace(id,Operand{shape,nullptr,0,axis,compact});
-        const auto size=storage[0]*storage[1]*2;
-        workspace+=(size+255)/256*256*(1+prefix.history.count(id));
+        values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
+        auto size=storage[0]*storage[1]*2;
+        if (prefix.history.count(id)) {
+            RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t index,const void* ptr){
+                map_page<<<1,1>>>(static_cast<const B**>(dir),index,static_cast<const B*>(ptr));
+                check(cudaGetLastError());
+            }};
+            workspace+=layout.count()*BufferArena::charge(layout.page_bytes(size))+
+                       BufferArena::charge(layout.directory_bytes());
+            size=layout.count()*layout.page_bytes(size)+layout.directory_bytes();
+            registry.append_rows(key,"",std::move(layout));
+        } else workspace+=BufferArena::charge(size);
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }
@@ -264,7 +284,17 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             }
             shape[0]=pos+1;
         }
-        return {"",Json{{"shape",shape},{"values",download(value.data(),shape[0]*shape[1])}},
+        std::vector<float> output;
+        if (auto* rows=value.history()) {
+            require(rows->size()==shape[0],"incomplete graph result");
+            output.reserve(shape[0]*shape[1]);
+            for (uint32_t i=0;i<rows->count();++i) {
+                auto count=std::min(rows->width(),rows->size()-i*rows->width());
+                auto part=download(rows->page(i),count*shape[1]);
+                output.insert(output.end(),part.begin(),part.end());
+            }
+        } else output=download(value.data(),shape[0]*shape[1]);
+        return {"",Json{{"shape",shape},{"values",output}},
                 1,stepped ? "rows" : "steps"};
     };
     return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory);

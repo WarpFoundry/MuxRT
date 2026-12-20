@@ -50,6 +50,34 @@ class BaselineTest(unittest.TestCase):
                         self.assertEqual(left[key], right[key])
             yield rows, before, after
 
+    def test_gate_candidate_preserves_outputs(self):
+        reference = {}
+        for tag, pairs in (("plain", 0), ("paired", 30)):
+            report = read(f"vllm-gate-{tag}")
+            self.assertEqual(report["medians"], json.loads(json.dumps(summarize(report["runs"]))))
+            for key in ("prompts_sha256", "hardware", "generated", "capacity", "mismatched_cases"):
+                self.assertEqual(report[key], reference.setdefault(key, report[key]))
+            for key in ("worker_sha256", "weights_sha256", "checkpoint_sha256", "config_sha256", "prefill_rows"):
+                value = report["identity"][key]
+                self.assertEqual(value, reference.setdefault(key, value))
+            for run in report["runs"]:
+                if run["engine"] == "vllm":
+                    check_vllm(run["runtime"])
+                ids = [(s["case"], s["length"], s["ids"]) for s in run["samples"]]
+                self.assertEqual(len(ids), 24)
+                self.assertEqual(ids, reference.setdefault(run["engine"], ids))
+            for length in (16, 128, 512):
+                activity = read(f"gate-{tag}-{length}-activity")
+                for key in ("worker_sha256", "graph_sha256", "weights_sha256"):
+                    self.assertEqual(activity[key], report["identity"][key])
+                self.assertEqual(activity["generated"], reference.setdefault(length, activity["generated"]))
+                for phase, steps in (("prefill", 1), ("decode", 15)):
+                    calls = activity[phase]["mean_request"]["launches"]
+                    self.assertEqual(calls.get("gated_projection", 0), pairs*steps)
+                    self.assertEqual(calls["compute"], (90-pairs)*steps)
+                    self.assertEqual(calls["tiled_projection"]+calls.get("block_projection", 0),
+                                     (211-2*pairs)*steps)
+
     def test_shared_value_staging(self):
         controls = {}
         for tag in ("base", "async"):

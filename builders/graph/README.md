@@ -393,3 +393,31 @@ python -m unittest replays.benchmarks.test_graph_baseline
 ```
 
 单查询尾部、头宽 64、可见行数在 128 至 1024 之间且单个线程块的共享内存足够时，CUDA 内核在计算 QK 和 Softmax 期间异步暂存当前头的 V。每行使用 72 个 BF16 位置，分数区按 16 字节对齐。设备额度由单卡工作进程查询，超出时沿用直接读取。两种路径保持原有归约顺序和掩码语义，分页状态归执行器管理。见[配对记录](../../docs/acceptance.md#单查询注意力异步读取-v)。
+
+## 共享输入的门控投影
+
+沿用 528 行容量的 BF16 单流对照，固定同一个工作进程。使用 AxonMill 5f6e4a4 或兼容的计划生成器。在已有基础包和双格式导出目录上运行以下命令。
+
+```sh
+for mode in plain paired; do
+    set --
+    if [ "$mode" = paired ]; then set -- --pair-projections; fi
+    python -I "$AXONMILL/axonmill/compilers/prefix.py" "$work/base" "$work/$mode.json" \
+        --greedy --prefill-rows 512 "$@"
+    python -m builders.graph "$work/decoder.onnx" "$work/$mode" --worker "$tmp/worker" --plan "$work/$mode.json"
+    python -I "$AXONMILL/axonmill/compilers/check_weights.py" "$CHECKPOINT" "$work/$mode" > "$work/$mode-audit.json"
+    python -m replays.benchmarks.graph_baseline target/release/muxrt "$work/$mode" "$CHECKPOINT" \
+        "$work/$mode-audit.json" --capture-lengths > "$work/$mode-abba.json"
+    for length in 16 128 512; do
+        python -I "$AXONMILL/axonmill/compilers/graph_profile.py" target/release/muxrt \
+            "$work/$mode" "$COLLECTOR" --prompt-tokens "$length" --decode-steps 15 > "$work/$mode-$length.json"
+    done
+done
+python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" \
+    --optimizer "$AXONMILL/axonmill/compilers/prefix.py"
+python -m unittest replays.benchmarks.test_graph_baseline
+```
+
+前缀计划 v1 可选字段 paired_gates 是乘法节点 ID 的非空列表。每个节点都必须在 silu_mul 中声明激活分支。仅允许增量追加图，两次线性投影必须读取同一输入、形状相同、权重均支持原生面板布局，各投影均只有一个读取方且不写历史。检查器和加载器分别核验原始边。无法应用的声明会被拒绝，保留不带该字段的控制计划可独立部署。
+
+物理计划用一个 gated 节点取代两个 linear 和一个 silu_mul。内核在寄存器中保留两个独立的 FP32 累加器，沿用投影及激活输出处的 BF16 舍入。单请求与跨请求合批使用相同计算顺序。见[测试记录](../../docs/acceptance.md#共享输入的门控投影)。

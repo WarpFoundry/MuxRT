@@ -6,6 +6,7 @@
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
 #include <muxrt/bf16_rms.cuh>
+#include <array>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -28,7 +29,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, norm, rotary, gqa };
+enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, gated, norm, rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
                           unsigned count,uint64_t stride) {
     for (unsigned i=threadIdx.x;i<count;i+=blockDim.x) directory[first+i]=base+i*stride;
@@ -179,7 +180,10 @@ struct Instruction {
             return;
         }
         const auto* a = args[0].get(frame,first);
-        if (op==Op::linear) {
+        if (op==Op::gated) {
+            panels::launch_gate(panels::ContiguousRows{a,out},args[1].weight,args[2].weight,
+                                args[0].shape[1],n,rows);
+        } else if (op==Op::linear) {
             auto k=args[0].shape[1];
             if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*k;
             if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0) {
@@ -292,7 +296,8 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
             }
         }
         const auto& w=inst.args[1];
-        if (w.packed) panels::launch_projection<true>(binding,w.weight,k,n,count);
+        if (inst.op==Op::gated) panels::launch_gate(binding,w.weight,inst.args[2].weight,k,n,count);
+        else if (w.packed) panels::launch_projection<true>(binding,w.weight,k,n,count);
         else panels::launch_projection<false>(binding,w.weight,k,n,count);
         check(cudaGetLastError());
         if (inst.measure) for (const auto& row:batch)
@@ -361,14 +366,15 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             else canonical.insert(name);
         }
     }
-    if (!inspected) for (const auto& id:projections) {
+    for (const auto& id:projections) {
         auto& op=values.at(id);
         auto n=op.shape[0], k=op.shape[1];
         if (canonical.count(id) || n%16 || k%16 || 16*k*sizeof(B)>48*1024 || uintptr_t(op.weight)%16) continue;
+        op.packed=true;
+        if (inspected) continue;
         auto* panel=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
         panels::pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k);
         check(cudaGetLastError());
-        op.packed=true;
     }
 
     Prefix prefix(graph);
@@ -438,11 +444,20 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto width=node.value("width",0);
         auto op=resolve(name,shape,args,eps,width);
         auto axis=prefix.verify(i,op,args);
-        if (gates.sources.count(id)) {
+        if (gates.sources.count(id) || gates.elided.count(id)) {
             values.emplace(id,Operand{shape,nullptr,0,axis,prefix.phase=="append"});
             continue;
         }
-        if (gates.consumers.count(id)) {
+        if (gates.projections.count(id)) {
+            const auto& pair=gates.projections.at(id);
+            inputs={pair[0]};
+            args={values.at(pair[0]),values.at(pair[1]),values.at(pair[2])};
+            require(args[0].compact && args[1].packed && args[2].packed &&
+                    args[1].shape==args[2].shape,"paired projections require matching packed weights");
+            args[0].input=0;
+            op=Op::gated;
+            key="gated."+std::to_string(i);
+        } else if (gates.consumers.count(id)) {
             auto gate=gates.consumers.at(id);
             auto source=gates.sources.at(gate);
             if (inputs.at(1)==gate) std::swap(inputs[0],inputs[1]);
@@ -472,7 +487,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
-        if (batch>1 && op==Op::linear && inst.args[0].compact && inst.args[0].shape[1]%16==0 &&
+        if (batch>1 && (op==Op::linear || op==Op::gated) && inst.args[0].compact && inst.args[0].shape[1]%16==0 &&
             shape[1]%16==0 && uintptr_t(inst.args[1].weight)%4==0) {
             registry.add_batch(key,"",projection_batch(inst,batch));
             grouped=true;

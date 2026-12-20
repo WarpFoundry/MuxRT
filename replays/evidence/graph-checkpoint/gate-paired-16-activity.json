@@ -1,0 +1,166 @@
+{
+  "setup": {
+    "pack_projection": {
+      "launches": 210,
+      "kernel_us": 1326.492
+    }
+  },
+  "prefill": {
+    "steps": 4,
+    "mean_request": {
+      "span_us": 2179.31425,
+      "inter_step_gap_us": 0.0,
+      "kernel_us": {
+        "tiled_projection": 1287.58625,
+        "gated_projection": 373.10075,
+        "causal_attention": 110.68075,
+        "rms_rows": 91.57625,
+        "compute": 51.98275,
+        "rotate": 50.04775,
+        "argmax_token": 45.32725,
+        "map_pages": 44.1525,
+        "gather_prompt": 1.224
+      },
+      "launches": {
+        "gather_prompt": 1.0,
+        "rms_rows": 61.0,
+        "tiled_projection": 151.0,
+        "rotate": 60.0,
+        "map_pages": 61.0,
+        "causal_attention": 30.0,
+        "compute": 60.0,
+        "gated_projection": 30.0,
+        "argmax_token": 1.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 61.0,
+          "kernel_us": 91.57625
+        },
+        "tiled_projection<4,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 120.0,
+          "kernel_us": 645.7255
+        },
+        "causal_attention<8,false>": {
+          "launches": 30.0,
+          "kernel_us": 110.68075
+        },
+        "gated_projection<1,4,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 30.0,
+          "kernel_us": 373.10075
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 30.0,
+          "kernel_us": 405.48575
+        },
+        "tiled_projection<12,false,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 1.0,
+          "kernel_us": 236.375
+        }
+      }
+    },
+    "mean_span_us": 2179.31425,
+    "mean_gap_us": 123.636,
+    "mean_kernel_us": {
+      "tiled_projection": 1287.58625,
+      "gated_projection": 373.10075,
+      "causal_attention": 110.68075,
+      "rms_rows": 91.57625,
+      "compute": 51.98275,
+      "rotate": 50.04775,
+      "argmax_token": 45.32725,
+      "map_pages": 44.1525,
+      "gather_prompt": 1.224
+    }
+  },
+  "decode": {
+    "steps": 60,
+    "mean_request": {
+      "span_us": 36307.3115,
+      "inter_step_gap_us": 5173.41725,
+      "kernel_us": {
+        "tiled_projection": 18234.39925,
+        "gated_projection": 5512.271,
+        "causal_attention": 1714.65675,
+        "rms_rows": 1535.81725,
+        "compute": 788.0825,
+        "rotate": 749.72475,
+        "argmax_token": 676.708,
+        "map_pages": 43.44675,
+        "feedback": 21.5595
+      },
+      "launches": {
+        "feedback": 15.0,
+        "rms_rows": 915.0,
+        "tiled_projection": 2265.0,
+        "rotate": 900.0,
+        "map_pages": 61.0,
+        "causal_attention": 450.0,
+        "compute": 900.0,
+        "gated_projection": 450.0,
+        "argmax_token": 15.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 915.0,
+          "kernel_us": 1535.81725
+        },
+        "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 2250.0,
+          "kernel_us": 14705.494
+        },
+        "causal_attention<1,false>": {
+          "launches": 450.0,
+          "kernel_us": 1714.65675
+        },
+        "gated_projection<1,4,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 450.0,
+          "kernel_us": 5512.271
+        },
+        "tiled_projection<12,false,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 15.0,
+          "kernel_us": 3528.90525
+        }
+      }
+    },
+    "mean_span_us": 2075.5929499999997,
+    "mean_gap_us": 123.81523333333334,
+    "mean_kernel_us": {
+      "tiled_projection": 1215.6266166666667,
+      "gated_projection": 367.48473333333334,
+      "causal_attention": 114.31045,
+      "rms_rows": 102.38781666666667,
+      "compute": 52.538833333333336,
+      "rotate": 49.98165,
+      "argmax_token": 45.11386666666667,
+      "map_pages": 2.8964499999999997,
+      "feedback": 1.4373
+    }
+  },
+  "prompt_tokens": 16,
+  "prompt_blocks": [
+    16
+  ],
+  "decode_steps": 15,
+  "generated": [
+    198,
+    1,
+    4093,
+    198,
+    1780,
+    314,
+    260,
+    768,
+    1273,
+    1502,
+    282,
+    2173,
+    338,
+    5547,
+    260,
+    2106
+  ],
+  "graph_sha256": "bc0500c83ed4018ca7a92c3439a5c69720ec2e599b54410a1cd1479af0de257d",
+  "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+  "worker_sha256": "b1ed18ff599e0eaa0adab19abf190e52cd0369df09a28440179d412a62c35788"
+}

@@ -145,6 +145,59 @@ def terminal_check(args, root):
     print("Terminal projection, 32-page appends and invalid plans checked")
 
 
+def gated_blocks(args, root):
+    from .ir import Graph
+    # Expose the product directly as logits. Include reversed operands,
+    # one-row steps, incomplete tiles and each packed K loop.
+    for width in (16, 32, 64, 192):
+        graph = Graph()
+        rng = torch.Generator().manual_seed(width)
+        def weight(name):
+            value = torch.randint(-5, 6, (32, width), generator=rng).bfloat16()/16
+            return graph.weight(name, list(value.shape), value.view(torch.uint16).numpy().tobytes()), value
+        ids, table = weight("table")
+        left, a = weight("gate")
+        right, b = weight("up")
+        x = graph.embedding("input", ids, 65)
+        gate = graph.emit("left", "linear", [x, left])
+        activated = graph.emit("activation", "silu", [gate])
+        up = graph.emit("right", "linear", [x, right])
+        graph.emit("product", "mul", [up, activated])
+        base, path = root/f"base-{width}", root/f"pair-{width}.json"
+        graph.package(base, args.worker)
+        subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                        "--pair-projections"], check=True)
+        plan = json.loads(path.read_text())
+        assert plan["paired_gates"] == ["n4"]
+        prompt = [(i*11+3) % len(table) for i in range(65)]
+        rows = table[prompt]
+        logits = (torch.nn.functional.silu(rows @ a.T)*(rows @ b.T)).float()
+        expected = [([int(logits[-1].argmax())], logits)]
+        gold = None
+        for mode in ("control", "paired"):
+            candidate = dict(plan)
+            if mode == "control":
+                del candidate["paired_gates"]
+            dest = root/f"gate-{width}-{mode}"
+            graph.package(dest, args.worker, plan=candidate)
+            for limit in ((65,) if mode == "control" else (1, 7, 32, 65)):
+                samples, _, _ = run(args.host, dest, [(prompt, 1)], expected, "append", limit)
+                if gold is None:
+                    gold = samples
+                assert gold == samples, (width, limit)
+        # An extra reader invalidates the proof even with updated digests.
+        if width == 32:
+            graph.nodes[3]["args"][0] = "n1"
+            # n1 is also read by the SiLU, so it cannot be elided.
+            try:
+                graph.package(root/"invalid-pair", args.worker, plan={**plan, **graph.identity()})
+            except ValueError as exc:
+                assert "paired projection must be private" in str(exc), exc
+            else:
+                raise AssertionError("accepted a shared gate branch")
+    print("Gated projection matches unfused logits for all row blocks")
+
+
 def attention_blocks(args, root):
     from .ir import Graph
     # Two query heads share one KV head. Expose attention directly as logits
@@ -186,6 +239,7 @@ def attention_blocks(args, root):
 @torch.no_grad()
 def check(args, root):
     terminal_check(args, root)
+    gated_blocks(args, root)
     attention_blocks(args, root)
     capacity, vocab = 35, 37
     with torch.enable_grad():

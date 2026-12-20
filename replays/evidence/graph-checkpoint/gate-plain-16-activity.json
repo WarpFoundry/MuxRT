@@ -1,0 +1,152 @@
+{
+  "setup": {
+    "pack_projection": {
+      "launches": 210,
+      "kernel_us": 1325.361
+    }
+  },
+  "prefill": {
+    "steps": 4,
+    "mean_request": {
+      "span_us": 2250.83375,
+      "inter_step_gap_us": 0.0,
+      "kernel_us": {
+        "tiled_projection": 1682.41225,
+        "causal_attention": 109.599,
+        "rms_rows": 91.951,
+        "compute": 84.665,
+        "rotate": 50.15225,
+        "argmax_token": 45.2315,
+        "map_pages": 44.1995,
+        "gather_prompt": 1.13625
+      },
+      "launches": {
+        "gather_prompt": 1.0,
+        "rms_rows": 61.0,
+        "tiled_projection": 211.0,
+        "rotate": 60.0,
+        "map_pages": 61.0,
+        "causal_attention": 30.0,
+        "compute": 90.0,
+        "argmax_token": 1.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 61.0,
+          "kernel_us": 91.951
+        },
+        "tiled_projection<4,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 180.0,
+          "kernel_us": 1041.1365
+        },
+        "causal_attention<8,false>": {
+          "launches": 30.0,
+          "kernel_us": 109.599
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 30.0,
+          "kernel_us": 404.3415
+        },
+        "tiled_projection<12,false,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 1.0,
+          "kernel_us": 236.93425
+        }
+      }
+    },
+    "mean_span_us": 2250.83375,
+    "mean_gap_us": 141.487,
+    "mean_kernel_us": {
+      "tiled_projection": 1682.41225,
+      "causal_attention": 109.599,
+      "rms_rows": 91.951,
+      "compute": 84.665,
+      "rotate": 50.15225,
+      "argmax_token": 45.2315,
+      "map_pages": 44.1995,
+      "gather_prompt": 1.13625
+    }
+  },
+  "decode": {
+    "steps": 60,
+    "mean_request": {
+      "span_us": 39625.4285,
+      "inter_step_gap_us": 7530.78325,
+      "kernel_us": {
+        "tiled_projection": 23851.9115,
+        "causal_attention": 1712.353,
+        "rms_rows": 1536.90875,
+        "compute": 1256.6375,
+        "rotate": 757.14625,
+        "argmax_token": 676.72475,
+        "map_pages": 43.7255,
+        "feedback": 21.2325
+      },
+      "launches": {
+        "feedback": 15.0,
+        "rms_rows": 915.0,
+        "tiled_projection": 3165.0,
+        "rotate": 900.0,
+        "map_pages": 61.0,
+        "causal_attention": 450.0,
+        "compute": 1350.0,
+        "argmax_token": 15.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 915.0,
+          "kernel_us": 1536.90875
+        },
+        "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 3150.0,
+          "kernel_us": 20299.936
+        },
+        "causal_attention<1,false>": {
+          "launches": 450.0,
+          "kernel_us": 1712.353
+        },
+        "tiled_projection<12,false,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 15.0,
+          "kernel_us": 3551.9755
+        }
+      }
+    },
+    "mean_span_us": 2139.6430166666664,
+    "mean_gap_us": 149.20036666666667,
+    "mean_kernel_us": {
+      "tiled_projection": 1590.1274333333333,
+      "causal_attention": 114.15686666666667,
+      "rms_rows": 102.46058333333333,
+      "compute": 83.77583333333332,
+      "rotate": 50.476416666666665,
+      "argmax_token": 45.11498333333333,
+      "map_pages": 2.915033333333333,
+      "feedback": 1.4155
+    }
+  },
+  "prompt_tokens": 16,
+  "prompt_blocks": [
+    16
+  ],
+  "decode_steps": 15,
+  "generated": [
+    198,
+    1,
+    4093,
+    198,
+    1780,
+    314,
+    260,
+    768,
+    1273,
+    1502,
+    282,
+    2173,
+    338,
+    5547,
+    260,
+    2106
+  ],
+  "graph_sha256": "598ac1113ec889343ddd7bdbc2f6a6893501d64cced0f9c4a93de53435a4986f",
+  "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+  "worker_sha256": "b1ed18ff599e0eaa0adab19abf190e52cd0369df09a28440179d412a62c35788"
+}

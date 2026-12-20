@@ -146,8 +146,15 @@ namespace graph {
 // whose intermediate has no second reader or persistent storage.
 struct GatePlan {
     std::map<string,string> sources,consumers;
+    std::map<string,std::array<string,3>> projections;
+    std::set<string> elided;
     GatePlan(const Json& graph,const Prefix& prefix) {
-        if (!graph.contains("prefix") || !graph.at("prefix").contains("silu_mul")) return;
+        if (!graph.contains("prefix")) return;
+        const auto& proof=graph.at("prefix");
+        if (!proof.contains("silu_mul")) {
+            require(!proof.contains("paired_gates"),"missing SiLU gate bindings");
+            return;
+        }
         const auto& pairs=graph.at("prefix").at("silu_mul");
         require(pairs.is_object() && !pairs.empty(),"invalid gate plan");
         const auto& nodes=graph.at("nodes");
@@ -170,6 +177,27 @@ struct GatePlan {
                     "invalid gate inputs");
             sources.emplace(gate,source);
             consumers.emplace(id,gate);
+        }
+        if (!proof.contains("paired_gates")) return;
+        const auto& selected=proof.at("paired_gates");
+        require(selected.is_array() && !selected.empty() && prefix.phase=="append",
+                "invalid paired gate plan");
+        for (const auto& item:selected) {
+            auto id=item.get<string>();
+            require(consumers.count(id) && !projections.count(id),"unknown or duplicate paired gate");
+            const auto& gate=consumers.at(id);
+            const auto& left=sources.at(gate);
+            const auto& args=nodes.at(indices.at(id)).at("args");
+            auto right=args.at(args.at(0)==gate ? 1 : 0).get<string>();
+            for (const auto& value:{left,right}) {
+                require(nodes.at(indices.at(value)).at("op")=="linear" && uses[value]==1 &&
+                        !prefix.history.count(value),"paired projection must be private");
+                elided.insert(value);
+            }
+            const auto& a=nodes.at(indices.at(left)).at("args");
+            const auto& b=nodes.at(indices.at(right)).at("args");
+            require(a.at(0)==b.at(0),"paired projections need the same input");
+            projections.emplace(id,std::array<string,3>{a.at(0),a.at(1),b.at(1)});
         }
     }
 };

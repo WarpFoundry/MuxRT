@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## 共享输入的门控投影
+
+[复现命令](../builders/graph/README.md#共享输入的门控投影)。AxonMill `5f6e4a4` 根据数据依赖筛出 30 组共享输入的投影。原生检查和加载以同一套规则复核，保留逻辑图，消去 60 个物理中间张量。每个阶段的物理节点由 454 降至 394。会话额度 64 → 62 MiB，进程采样峰值均为 576 MiB。Torch 与标准 ONNX 导入的候选清单、权重、程序及 272 个参数的审计结果一致。
+
+RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528。沿用下节配置和 ABBA 协议，预填充上限 512。[控制计划](../replays/evidence/graph-checkpoint/vllm-gate-plain.json)保留 SiLU 与乘法融合，[候选计划](../replays/evidence/graph-checkpoint/vllm-gate-paired.json)额外融合两个线性投影。使用同一个原生二进制。vLLM 0.35.0 数据取候选同轮，环境报告 FlashInfer 不可用。
+
+| 输入长度 | 首 ID 毫秒 控制 → 候选 / vLLM | 续写 ID/s 控制 → 候选 / vLLM | 独立 GPU 采集 |
+|---|---:|---:|---|
+| 16 | 2.618 → 2.578 / 5.426 | 442.2 → 453.0 / 731.4 | [控制](../replays/evidence/graph-checkpoint/gate-plain-16-activity.json) · [候选](../replays/evidence/graph-checkpoint/gate-paired-16-activity.json) |
+| 128 | 3.607 → 3.165 / 5.294 | 435.7 → 445.0 / 729.2 | [控制](../replays/evidence/graph-checkpoint/gate-plain-128-activity.json) · [候选](../replays/evidence/graph-checkpoint/gate-paired-128-activity.json) |
+| 512 | 8.183 → 7.611 / 6.376 | 392.5 → 401.4 / 715.1 | [控制](../replays/evidence/graph-checkpoint/gate-plain-512-activity.json) · [候选](../replays/evidence/graph-checkpoint/gate-paired-512-activity.json) |
+
+独立采集每个前向少启动 60 次内核。发生时间区间重叠的采集由分析器拒绝后重新采集。SDK 与服务的门控测试覆盖输入宽度 16、32、64、192 和分块 1、7、32、65，逐位置输出与控制相等。额外读取中间值的伪造声明在打包时被拒绝。真实检查点 8 请求诊断中，控制和候选单请求、候选宽度 4 和 8 的全词表 logits 与生成 ID 摘要一致。24 条随机输入新旧结果相同，跨引擎仍有 7 条轨迹不同。该优化默认关闭，长提示、续写和质量验收仍未完成。
+
 ## 单查询注意力异步读取 V
 
 [复现步骤](../builders/graph/README.md#单查询注意力对照)。RTX 5060 Ti，驱动 595.112.07，SmolLM2-135M-Instruct BF16，容量 528，预填充上限 512，无剪枝、量化和投机解码。AxonMill `cbb11a6` 核对 Torch 与标准 ONNX 的 272 个原始参数，旋转表单列，两个入口的权重、执行清单、程序逐字节相同。按图操作数校验共享嵌入和旋转表别名。CUPTI 采集识别共享投影和 RMS 内核，按模板参数区分注意力路径。

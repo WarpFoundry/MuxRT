@@ -137,4 +137,61 @@ static void launch_projection(const Rows& binding,const B* w,int k,int n,int row
     else tiled_projection<1,Packed><<<grid,32>>>(binding,w,k,n,rows);
 }
 
+// Two independent packed weight panels consume the same activation tile.
+// Round at both linear outputs and after SiLU, just as in the original DAG.
+__device__ inline B gated_product(float gate,float up) {
+    float g=float(B(gate));
+    return B(float(B(g/(1.f+expf(-g))))*float(B(up)));
+}
+
+template<int Groups,int Tiles,class Rows>
+__global__ void gated_projection(const __grid_constant__ Rows binding,const B* gate,const B* up,
+                                  int inputs,int outputs,int rows) {
+    using namespace muxrt::cuda::bf16_detail;
+    int group=threadIdx.x/4, pair=threadIdx.x%4;
+    int col=blockIdx.x*16+group, row=blockIdx.y*8*Groups;
+    const unsigned* activation[Groups];
+    F left[Groups]{},right[Groups]{};
+    #pragma unroll
+    for (int r=0;r<Groups;++r) {
+        int i=row+8*r+group;
+        activation[r]=reinterpret_cast<const unsigned*>(binding.input(i<rows ? i : 0,inputs));
+    }
+    for (int base=0;base<inputs/2;base+=Tiles*8) {
+        #pragma unroll
+        for (int t=0;t<Tiles;++t) {
+            int j=base+t*8+pair;
+            A a=fragment<true>(gate,blockIdx.x,inputs,j);
+            A b=fragment<true>(up,blockIdx.x,inputs,j);
+            #pragma unroll
+            for (int r=0;r<Groups;++r) {
+                R x{{activation[r][j],activation[r][j+4]}};
+                dot(left[r],a,x);
+                dot(right[r],b,x);
+            }
+        }
+    }
+    #pragma unroll
+    for (int r=0;r<Groups;++r) {
+        #pragma unroll
+        for (int i=0;i<2;++i) {
+            int dest=row+8*r+pair*2+i;
+            if (dest>=rows) continue;
+            auto out=binding.output(dest,outputs)+col;
+            out[0]=gated_product(left[r].x[i],right[r].x[i]);
+            out[8]=gated_product(left[r].x[i+2],right[r].x[i+2]);
+        }
+    }
+}
+
+template<class Rows>
+static void launch_gate(const Rows& binding,const B* gate,const B* up,int k,int n,int rows) {
+    dim3 grid(n/16,(rows+7)/8);
+    dim3 wide(n/16,(rows+31)/32);
+    if (rows>=32 && k%96==0) gated_projection<4,6><<<wide,32>>>(binding,gate,up,k,n,rows);
+    else if (rows>=32 && k%64==0) gated_projection<4,4><<<wide,32>>>(binding,gate,up,k,n,rows);
+    else if (k%64==0) gated_projection<1,4><<<grid,32>>>(binding,gate,up,k,n,rows);
+    else gated_projection<1,1><<<grid,32>>>(binding,gate,up,k,n,rows);
+}
+
 } // namespace muxrt::cuda::projection

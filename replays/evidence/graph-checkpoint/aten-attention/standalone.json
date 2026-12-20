@@ -1,0 +1,22 @@
+{
+  "smol": {
+    "shape": [
+      528,
+      49152
+    ],
+    "dtype": "torch.bfloat16",
+    "finite": true,
+    "last_argmax": 216,
+    "private_schemas": false
+  },
+  "qwen": {
+    "shape": [
+      528,
+      151936
+    ],
+    "dtype": "torch.bfloat16",
+    "finite": true,
+    "last_argmax": 291,
+    "private_schemas": false
+  }
+}

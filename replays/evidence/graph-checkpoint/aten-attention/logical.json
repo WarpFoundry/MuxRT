@@ -1,0 +1,39 @@
+{
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.14.0+cu130",
+  "capacity": 528,
+  "smol": {
+    "current": {
+      "logical": 483,
+      "rotary": 60,
+      "causal_gqa": 30,
+      "raw": 1774,
+      "private_ops": 0,
+      "source_names_verified": true
+    },
+    "legacy": {
+      "logical": 483,
+      "rotary": 60,
+      "causal_gqa": 30,
+      "source_names_verified": true
+    },
+    "same_ir": true
+  },
+  "qwen": {
+    "current": {
+      "logical": 507,
+      "rotary": 56,
+      "causal_gqa": 28,
+      "raw": 1880,
+      "private_ops": 0,
+      "source_names_verified": true
+    },
+    "legacy": {
+      "logical": 507,
+      "rotary": 56,
+      "causal_gqa": 28,
+      "source_names_verified": true
+    },
+    "same_ir": true
+  }
+}

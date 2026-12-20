@@ -239,8 +239,15 @@ HOST 指向含图构建组件的安装版宿主。两个参考设置只改变 Py
 | rms | aten.rms_norm、aten.mul | RMSNormalization | FP32 归一化，正 epsilon，BF16 特征缩放 |
 | rms 带 width | aten.reshape、aten.rms_norm、aten.mul、aten.reshape_as | Reshape、RMSNormalization、Reshape | 每个 token 内连续分组，组间共享缩放向量 |
 | silu | aten.silu | Cast、Neg、Exp、Add、Div、Cast | 逐元素 SiLU |
-| rotary | muxrt.rotary | RotaryEmbedding | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
-| causal_gqa | muxrt.causal_gqa | Attention | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
+| rotary | view、chunk、neg、cat、mul、add、reshape_as | RotaryEmbedding | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
+| causal_gqa | view、transpose、repeat_interleave、matmul、缩放、因果掩码、softmax | Attention | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
+
+[Torch 注意力导入](torch_attention.py)校验按导出顺序连续出现的完整子图。RoPE 使用
+`[-第二半, 第一半]` 旋转，正弦和余弦常量沿头维广播。因果注意力将每个 KV 头连续重复到
+对应查询头数，按头宽的平方根倒数缩放点积，在主对角线上方加负无穷，按末维执行
+FP32 softmax，再转回 BF16 与 V 相乘。中间结果被外部节点读取、改变掩码或调整计算顺序都将
+拒绝导入。旧 muxrt.rotary 与 muxrt.causal_gqa 仅保留读取兼容。当前仅识别这些已验证的
+静态序列，其他等价图仍需单独适配。
 
 Torch 新图必须显式指定正 epsilon，先用无权重的 rms_norm 得到 BF16 行，再以一维常量向量左乘。内置权重可能改变舍入位置，导入器拒绝这种写法。折叠的中间值只能有一个消费者，诊断记录使用末节点名。旧图仍可读取 muxrt.rms 与 muxrt.group_rms。
 

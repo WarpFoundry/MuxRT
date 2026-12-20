@@ -1,5 +1,28 @@
 # 需求、实现与提交对照
 
+## 解码器注意力标准算子迁移
+
+AxonMill `ca54f9c` 移除文本导出的私有 RoPE 和因果 GQA 算子。MuxRT 在构建器中校验
+[完整 ATen 数据流](../builders/graph/torch_attention.py)，拒绝错误旋转方向、缩放系数、
+掩码边界以及额外消费者。保留旧图读取兼容，原生 CUDA 指令和计划协议不变。
+
+| 模型 | Torch 调用 | 私有调用 | RoPE / GQA | 逻辑节点 | 独立 Torch 前向输出 |
+|---|---:|---:|---:|---:|---|
+| SmolLM2-135M-Instruct | 1774 | 0 | 60 / 30 | 483 | 528 × 49152 BF16 |
+| Qwen3-0.6B | 1880 | 0 | 56 / 28 | 507 | 528 × 151936 BF16 |
+
+导出时以 0 至 527 的 token ID 对照 Transformers eager，适配器和导出程序在 CPU 上的
+logits 均通过零容差检查。[独立前向](../replays/evidence/graph-checkpoint/aten-attention/standalone.json)
+另以 Python 隔离模式只加载 Torch 2.14.0+cu130，未注册四个旧 schema，全部输出有限。
+[回放核对](../replays/evidence/graph-checkpoint/aten-attention/logical.json)检查新旧图的原生逻辑表示相同，
+两个版本的每个诊断节点均与导入器来源名称一致。
+
+用 `.github/scripts/package-graph-builder.sh aten` 构建并核验压缩包，解压至安装版宿主目录。
+在 RTX 5060 Ti 上沿用[归一化验收](#解码器归一化标准算子迁移)的两种输入格式、计划选项和生成请求。
+[四次原生部署](../replays/evidence/graph-checkpoint/aten-attention/native.json)逐模型核对，
+两种格式的审计、计划、部署文件、工作进程和 16 个 ID 全部相同。与前次归一化验收相比，
+重新编译的工作进程摘要变化，其余记录一致。该测试未覆盖任意 Torch 图、任务精度或外部吞吐基线。
+
 ## 解码器归一化标准算子迁移
 
 AxonMill `25d1733` 在离线导出时改用标准 ATen 归一化和乘法。MuxRT 构建器独立匹配完整子图，

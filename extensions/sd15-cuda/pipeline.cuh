@@ -17,8 +17,8 @@ class Pipeline {
     UNet net;
     VAE vae;
 public:
-    explicit Pipeline(const fs::path& root)
-        :tokenize(root),schedule(root),encoder(root),net(arena,root),vae(arena,root) {
+    explicit Pipeline(const fs::path& root,const Json& profile)
+        :tokenize(root),schedule(root),encoder(root),net(arena,root),vae(arena,root,profile.at("vae")) {
         // Walk all shapes without CUDA before a device grant is requested.
         Tensor context{arena.take(clip::elements),154,768};
         Tensor latent{arena.take(16384),4096,4};

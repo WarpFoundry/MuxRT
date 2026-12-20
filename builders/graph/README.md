@@ -1324,3 +1324,19 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$CANDIDATE" "$BASELINE" \
   --compare-workers 8 16 128 512 --token-start 1024 > "$OUT/reverse.json"
 (cd "$AXONMILL" && python3 -m axonmill.compilers.compare_workers "$OUT/forward.json" "$OUT/reverse.json")
 ```
+
+## SD1.5 VAE 解码图导入
+
+安装同版本的主程序、SD1.5 CUDA 插件和图导入器。使用原始 Diffusers FP16 检查点。
+构建机需要 NumPy、safetensors 和对应源框架。以下两条导入命令任选其一。
+ONNX 的外部权重文件需与模型同目录。
+
+```sh
+bin/muxrt import "$SD15" from-torch --graph "$EXPORTS/vae.pt2"
+bin/muxrt import "$SD15" from-onnx --graph "$EXPORTS/vae.onnx"
+```
+
+两种输入都从已缩放的 1×4×64×64 潜变量开始，输出裁剪前的 1×3×512×512 张量。
+导入器逐个检查权重、投影和残差连接，从输出回溯得到有序块，替换暂存描述的
+`vae` 字段。当前不支持外部 VAE 实现计划。省略 `--graph` 时使用插件内置的
+相同描述，无需 Python。完整验证见[插件说明](../../extensions/sd15-cuda/README.md#vae-graph-import)。

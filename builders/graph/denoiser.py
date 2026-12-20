@@ -1,4 +1,4 @@
-"""Build the static DDPM worker descriptor from an exported FP32 denoiser."""
+"""Normalize static spatial graphs for checkpoint-backed CUDA plugins."""
 import hashlib
 from dataclasses import dataclass
 import json
@@ -48,6 +48,11 @@ def expand(x, axis):
 
 
 class Graph:
+    shapes = {"sample": (1, 3, 32, 32), "code": (1, 128)}
+    dtype = np.float32
+    output_shape = (1, 3, 32, 32)
+    attention_width = 256
+
     def __init__(self, checkpoint):
         self.params = load_file(checkpoint/"diffusion_pytorch_model.safetensors")
         self.used = set()
@@ -57,7 +62,7 @@ class Graph:
     def weight(self, key, array):
         name = key.removeprefix("model.")
         ref = self.params[name]
-        check(array.dtype == ref.dtype == np.float32 and ref.shape == array.shape
+        check(array.dtype == ref.dtype == self.dtype and ref.shape == array.shape
               and array.tobytes() == ref.tobytes(), f"checkpoint mismatch for {name}")
         return Weight(name, array.shape)
 
@@ -153,22 +158,20 @@ class Graph:
         return result
 
 
-SHAPES = {"sample": (1, 3, 32, 32), "code": (1, 128)}
-
-
 def from_torch(path, g):
     import torch
     values = {}
     schemas = ("attention(Tensor q, Tensor k, Tensor v) -> Tensor",)
     for n, target, tensor in torch_nodes(path, "denoise", schemas):
         if n.op == "placeholder":
+            dtype = torch.float16 if g.dtype == np.float16 else torch.float32
             if target is not None:
-                check(tensor.dtype == torch.float32, "bad denoiser weight")
+                check(tensor.dtype == dtype, "bad denoiser weight")
                 values[n] = g.weight(target, tensor.detach().cpu().numpy())
             else:
-                check(tensor.dtype == torch.float32 and tuple(tensor.shape) == SHAPES.get(n.name),
+                check(tensor.dtype == dtype and tuple(tensor.shape) == g.shapes.get(n.name),
                       "bad graph input")
-                values[n] = Ref(list(SHAPES).index(n.name), tensor.ndim)
+                values[n] = Ref(list(g.shapes).index(n.name), tensor.ndim)
             continue
         args = torch.fx.map_arg(n.args, values.__getitem__)
         if n.op == "output":
@@ -219,10 +222,11 @@ def from_onnx(path, g):
     from onnx import helper, numpy_helper
     graph, initializer = load_graph(path)
     values = {"": None}
-    check([x.name for x in graph.input] == list(SHAPES), "expected sample and code")
+    dtype = helper.np_dtype_to_tensor_dtype(np.dtype(g.dtype))
+    check([x.name for x in graph.input] == list(g.shapes), "unexpected spatial inputs")
     for i, x in enumerate(graph.input):
         t = x.type.tensor_type
-        check(t.elem_type == 1 and tuple(d.dim_value for d in t.shape.dim) == SHAPES[x.name],
+        check(t.elem_type == dtype and tuple(d.dim_value for d in t.shape.dim) == g.shapes[x.name],
               "bad denoiser input")
         values[x.name] = Ref(i, len(t.shape.dim))
     for item in graph.initializer:
@@ -259,7 +263,7 @@ def from_onnx(path, g):
                 value = View("sigmoid", x)
             case "Mul", [x, View("sigmoid", src)] if not a and src == x:
                 value = g.emit("silu", x)
-            case "Reshape", [Ref(_, 4) as x, View("constant", [1, 256, -1])] if not a:
+            case "Reshape", [Ref(_, 4) as x, View("constant", [1, width, -1])] if not a and width == g.attention_width:
                 value = View("flatten", x)
             case "Transpose", [View("flatten", x)] if a == {"perm": [0, 2, 1]}:
                 value = View("sequence", x)
@@ -289,6 +293,9 @@ def from_onnx(path, g):
                 raise ValueError(f"unsupported ONNX node {n.name} ({op})")
         values[name] = value
     output, = graph.output
+    t = output.type.tensor_type
+    check(t.elem_type == dtype and tuple(d.dim_value for d in t.shape.dim) == g.output_shape,
+          "unexpected spatial output")
     return g.finish(values[output.name])
 
 

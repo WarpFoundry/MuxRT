@@ -131,8 +131,8 @@ cursor drops its live tensor handles. The graph must outlive its cursors.
 The UNet output callback commits the DDIM update only after the last
 residual block. VAE output is taken once by the image phase. Scheduling
 uses the final boundary reported by the cursor. The plugin retains the
-implementation of each block and the checkpoint layout checks. This path
-does not yet accept exported SD 1.5 graphs.
+implementation of each block and the checkpoint layout checks. The UNet and text encoder
+still use plugin-defined wiring.
 
 Build both plugin directories with their respective build.sh scripts.
 Use the host with its GPU probe installed next to it.
@@ -146,3 +146,24 @@ The replay rejects unsupported block types, checks the device reservation
 and compares all output bytes by digest in whole-step, single-block and
 8 ms cooperative modes. The number of turns in the last mode depends on
 device load. The replay expands work counts before comparing phases.
+
+### VAE graph import
+
+The worker reads version 1 of the VAE block sequence from plugin.json during
+inspection and execution. The default sequence was captured with AxonMill
+c4fea85. An external import replaces it before inspection. The same native
+executor serves both cases. See [builder usage](../../builders/graph/README.md#sd15-vae-解码图导入).
+
+```sh
+# In the AxonMill checkout
+python3 -m axonmill.compilers.export_vae "$model" "$EXPORTS"
+# In the MuxRT checkout, with the sd15_image probe built above
+python3 replays/benchmarks/native_stock/sd15_import.py "$model" "$EXPORTS" --probe "$PROBE"
+```
+
+The replay rebuilds both descriptors from an empty VAE template. It checks
+invalid residual edges, mismatched biases and incorrect RGB dimensions.
+The optional probe swaps two shape-compatible residuals in a temporary
+descriptor. It verifies identical denoising snapshots and different RGB.
+Run the probe from the repository root or set MUXRT_TEST_DESCRIPTOR to a
+plugin.json path. The production worker always reads its packaged descriptor.

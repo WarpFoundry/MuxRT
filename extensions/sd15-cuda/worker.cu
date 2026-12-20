@@ -106,7 +106,7 @@ public:
 class Model final:public muxrt::Model {
     Pipeline pipeline;
 public:
-    Model(muxrt::CudaFixedPool& pool,const fs::path& root):pipeline(root) {
+    Model(muxrt::CudaFixedPool& pool,const fs::path& root):pipeline(root,metadata(root/"plugin.json")) {
         validate(root);
         pipeline.load([&](size_t n,const char* label){return pool.take(n,label);});
     }
@@ -121,7 +121,7 @@ int main(int argc,char** argv) try {
     using namespace sd15;
     if(argc==4 && string(argv[1])=="--inspect") {
         validate(argv[2]);
-        Pipeline inspected{argv[2]};
+        Pipeline inspected{argv[2],metadata(argv[3])};
         Json files={"model_index.json","scheduler/scheduler_config.json","tokenizer/merges.txt",
             "tokenizer/vocab.json","text_encoder/config.json","text_encoder/model.fp16.safetensors",
             "unet/config.json","unet/diffusion_pytorch_model.fp16.safetensors",

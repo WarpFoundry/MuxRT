@@ -2,9 +2,122 @@
   "abi": 1,
   "matches": {
     "_class_name": "StableDiffusionPipeline",
-    "text_encoder": ["transformers", "CLIPTextModel"],
-    "unet": ["diffusers", "UNet2DConditionModel"],
-    "vae": ["diffusers", "AutoencoderKL"]
+    "text_encoder": [
+      "transformers",
+      "CLIPTextModel"
+    ],
+    "unet": [
+      "diffusers",
+      "UNet2DConditionModel"
+    ],
+    "vae": [
+      "diffusers",
+      "AutoencoderKL"
+    ]
   },
-  "tasks": ["text-to-image"]
+  "tasks": [
+    "text-to-image"
+  ],
+  "vae": {
+    "version": 1,
+    "blocks": [
+      {
+        "op": "conv",
+        "name": "post_quant_conv"
+      },
+      {
+        "op": "conv",
+        "name": "decoder.conv_in"
+      },
+      {
+        "op": "residual",
+        "name": "decoder.mid_block.resnets.0",
+        "channels": 512
+      },
+      {
+        "op": "attention",
+        "name": "decoder.mid_block.attentions.0"
+      },
+      {
+        "op": "residual",
+        "name": "decoder.mid_block.resnets.1",
+        "channels": 512
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.0.resnets.0",
+        "channels": 512
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.0.resnets.1",
+        "channels": 512
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.0.resnets.2",
+        "channels": 512
+      },
+      {
+        "op": "upsample",
+        "name": "decoder.up_blocks.0.upsamplers.0.conv"
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.1.resnets.0",
+        "channels": 512
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.1.resnets.1",
+        "channels": 512
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.1.resnets.2",
+        "channels": 512
+      },
+      {
+        "op": "upsample",
+        "name": "decoder.up_blocks.1.upsamplers.0.conv"
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.2.resnets.0",
+        "channels": 256
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.2.resnets.1",
+        "channels": 256
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.2.resnets.2",
+        "channels": 256
+      },
+      {
+        "op": "upsample",
+        "name": "decoder.up_blocks.2.upsamplers.0.conv"
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.3.resnets.0",
+        "channels": 128
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.3.resnets.1",
+        "channels": 128
+      },
+      {
+        "op": "residual",
+        "name": "decoder.up_blocks.3.resnets.2",
+        "channels": 128
+      },
+      {
+        "op": "rgb"
+      }
+    ]
+  }
 }

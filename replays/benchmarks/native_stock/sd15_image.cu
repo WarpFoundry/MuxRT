@@ -6,7 +6,8 @@ using namespace sd15;
 int main(int argc,char** argv) try {
     require(argc>2,"expected checkpoint and prompts");
     const bool all_steps=std::getenv("MUXRT_TEST_ALL_LATENTS")!=nullptr;
-    Pipeline pipe(argv[1]);
+    auto descriptor=std::getenv("MUXRT_TEST_DESCRIPTOR");
+    Pipeline pipe(argv[1],metadata(descriptor ? descriptor : "extensions/sd15-cuda/plugin.json"));
     pipe.load([](size_t n,const char*) {void* p;check(cudaMalloc(&p,n));return p;});
     for(int j=2;j<argc;j++) {
         std::vector<half> cpu(16384);

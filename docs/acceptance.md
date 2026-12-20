@@ -5675,3 +5675,18 @@ UNet 和 VAE 在加载时绑定前向依赖与让出边界。会话不再维护�
 
 该结果覆盖固定拓扑和会话让出语义。SD1.5 的 Torch Export、ONNX 图导入和
 与 SGLang Diffusion 的对照仍未完成。
+
+### SD15 VAE 双入口导入
+
+[回放数据](../replays/evidence/sd15/vae-graph.json)以 MuxRT 6c22363d 为对照，
+使用 AxonMill c4fea85 的 FP16 捕获。此前的整条流水线导入缺口已覆盖 VAE 解码部分。
+
+- [导入回放](../extensions/sd15-cuda/README.md#vae-graph-import)从空模板生成
+  21 个块。安装布局下两次 `muxrt import` 生成的描述与插件默认文件逐字节一致。
+  禁用 PATH 查找 Python 后，省略外部图仍可导入。错误连线、偏置与输出尺寸被拒绝。
+- 同一探针交换两个同形状残差块后，去噪快照相同而 RGB 改变。原生检查还拒绝
+  非法通道数、第二次注意力、重复块名和缺失 RGB 输出。
+- compute_80 PTX 对照覆盖两条提示各 20 步。全部 FP16 潜变量与最终 RGB 逐字节一致。
+  两步服务回放在整步、单块、时间片三种调度下均得到同一 RGB，常驻额度均为 2964 MiB。
+- 独立的 Diffusers 对照只检查了一个输入上的注意力适配误差。它与新版和旧版
+  MuxRT 的逐字节对照分开统计。尚未验证完整模型的图像质量和 SGLang Diffusion 性能。

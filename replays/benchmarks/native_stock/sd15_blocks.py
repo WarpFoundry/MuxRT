@@ -77,6 +77,16 @@ def reject_unknown_topology(model, plugin, root):
         assert result.returncode and f"unsupported {expected} topology" in result.stderr, result.stderr
         shutil.copyfile(model/part/"config.json", path)
 
+    for index, change in ((2, {"channels": 513}), (4, {"op": "attention"}),
+                          (5, {"name": "decoder.mid_block.resnets.1"}), (-1, {"op": "conv"})):
+        descriptor = json.loads((plugin/"plugin.json").read_bytes())
+        descriptor["vae"]["blocks"][index].update(change)
+        path = root/"bad.json"
+        path.write_text(json.dumps(descriptor))
+        result = subprocess.run([plugin/"worker", "--inspect", root, path],
+                                text=True, capture_output=True, timeout=30)
+        assert result.returncode and "VAE" in result.stderr, result.stderr
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

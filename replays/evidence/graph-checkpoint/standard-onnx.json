@@ -1,0 +1,59 @@
+{
+  "onnx": "1.24.0",
+  "torch": "2.14.0+cu130",
+  "opset": 23,
+  "decoder": {
+    "sha256": "7ec893df26ba29e3c71f09b831a04d5e748a53478b1c9ca292fbd7e57bd22ab6",
+    "operations": {
+      "Gather": 1,
+      "RMSNormalization": 61,
+      "Gemm": 211,
+      "Constant": 300,
+      "Unsqueeze": 150,
+      "RotaryEmbedding": 60,
+      "Squeeze": 90,
+      "Mul": 60,
+      "Attention": 30,
+      "Add": 90,
+      "Cast": 60,
+      "Neg": 30,
+      "Exp": 30,
+      "Div": 30
+    },
+    "length": 32,
+    "max_absolute_error": 7.515625,
+    "mean_absolute_error": 0.27895697951316833,
+    "top1_mismatches": [
+      8,
+      23,
+      26
+    ]
+  },
+  "denoiser": {
+    "sha256": "c9e7f0cfef1e1894daefc27af5f23ca07f3ac15cda1ed2366291edb3220f31a4",
+    "operations": {
+      "Constant": 117,
+      "Mul": 69,
+      "Cast": 1,
+      "Gemm": 24,
+      "Sigmoid": 68,
+      "Conv": 89,
+      "GroupNormalization": 51,
+      "Unsqueeze": 92,
+      "Add": 50,
+      "Pad": 3,
+      "Reshape": 24,
+      "Transpose": 24,
+      "Attention": 6,
+      "Shape": 6,
+      "Concat": 12,
+      "Resize": 3
+    },
+    "onnxruntime": "1.32.0",
+    "max_absolute_errors": {
+      "0": 6.198883056640625e-06,
+      "123": 5.245208740234375e-06,
+      "999": 3.814697265625e-06
+    }
+  }
+}

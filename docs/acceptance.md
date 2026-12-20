@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## 标准 ONNX 双模型导入
+
+MuxRT `4957c88d`，AxonMill `3c00143`。导出端删除两套 TorchScript ONNX 符号注册，从同一份 Torch Export 捕获写出标准域 opset 23 文件。两个检查点重复导出的 ONNX 文件摘要稳定。导入端删除原先的两个私有 ONNX 域分支，按算子语义、标量、形状及连线匹配。旧自定义域文件须[重新导出](../builders/graph/README.md#标准-onnx-迁移与独立验证)。原生部署不依赖 ONNX Runtime。仅覆盖已支持的静态子集。
+
+- DDPM CIFAR-10 32 FP32 的两个入口产出相同的 185 节点描述文件，与已发布在仓库中的描述文件逐字节一致。相同二进制的 SDK 和服务通过[改图及非法输入测试](../replays/benchmarks/native_stock/denoise_import.py)。独立 ONNX Runtime 1.32 CPU 回放三个时间步，相对 Diffusers 的最大绝对误差为 6.20e-6。
+- SmolLM2-135M-Instruct BF16 的两个入口产出相同的 483 节点、274 份常量和 60 份历史状态。ONNX 导入在禁用 Torch 的子进程中执行。RTX 5060 Ti 上[原生重算与增量](../replays/evidence/graph-checkpoint/standard-native.json)的 logits 最大差为零。与 Transformers 相同前缀的 256 个位置仍有 2 个首选 token 不同。未通过严格精度验收。
+- [独立 CPU 检查](../replays/evidence/graph-checkpoint/standard-onnx.json)使用连续编号 0 至 31 作为另一组输入。本机 ONNX Runtime CPU 缺少 BF16 Gemm，改用 ONNX 1.24 ReferenceEvaluator 执行原始 BF16 图。位置 8、23、26 与 Transformers 的首选 token 不同，最大 logits 绝对误差为 7.515625。已验证严格检查返回失败。该结果与 MuxRT 的 GPU 回放分别统计。
+
+普通 opset 17 矩阵图继续通过两个拓扑的逐节点验证。新增独立 opset 23 测试拒绝改动因果约束、缩放、头数、批次轴、归一化参数、旋转布局和激活输入的样例。尚未覆盖任意 ONNX 网络、动态批次和主流引擎性能对标。
+
 ## 隐式卷积候选筛选与复验
 
 MuxRT `2fcc8c3d`，AxonMill `a57f926`。RTX 5060 Ti，DDPM CIFAR-10 32 FP32。引擎新增可选 CUDA 3×3 隐式卷积，提供从物理节点回溯到逻辑图的观测。优化器按单次消费边与展开张量大小生成四个候选，使用冻结的二进制、权重和输入比较。默认包保留显式展开路径。

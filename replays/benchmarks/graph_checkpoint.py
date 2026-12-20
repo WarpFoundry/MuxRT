@@ -98,6 +98,8 @@ def main():
     for name in ("host", "worker", "optimizer", "source", "exports"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--prompts", type=Path, help="UTF-8 JSON array of prompt strings")
+    parser.add_argument("--include-default-prompts", action="store_true",
+                        help="prepend the built-in prompts to the supplied panel")
     parser.add_argument("--require-reference-match", action="store_true",
                         help="exit with failure after writing results if any greedy ID differs")
     args = parser.parse_args()
@@ -106,6 +108,10 @@ def main():
         prompts = json.loads(args.prompts.read_text(encoding="utf-8"))
         if not isinstance(prompts, list) or not prompts or not all(isinstance(t, str) and t.strip() for t in prompts):
             parser.error("--prompts must contain a nonempty array of nonblank strings")
+    if args.include_default_prompts:
+        if not args.prompts:
+            parser.error("--include-default-prompts requires --prompts")
+        prompts = [*PROMPTS, *prompts]
     torch.set_num_threads(4)
     cases, full, cached = reference(args.source, 16, prompts)
     torch.cuda.empty_cache()

@@ -33,7 +33,7 @@ target/release/muxrt run "$tmp/onnx/deploy.json" < requests.jsonl
 ## 当前支持范围
 
 - 单个二维 BF16 输入或一维整数 token 输入，二维 BF16 图输出，每维 1 至 262144，矩阵元素总数最多 2³⁰。线性投影最多 65535 行，分组查询注意力最多 8192 个位置，实际规模还受内存及传输限制。不指定计划时每请求一次完整前向。
-- 原生实现覆盖矩阵乘、二维转置、同形加法和逐元素乘法、ReLU、最后一维 Softmax。普通矩阵注意力的因果掩码由原图显式相加。下文的 CausalGQA 内置因果约束。矩阵乘使用 FP32 累加，节点输出舍入到 BF16。
+- 原生实现覆盖矩阵乘、二维转置、同形加法和逐元素乘法、ReLU、最后一维 Softmax。普通矩阵注意力的因果掩码由原图显式相加。下文的分组查询注意力内置因果约束。矩阵乘使用 FP32 累加，节点输出舍入到 BF16。
 - ONNX 支持默认域 opset 13 至 23 中上述子集，验证样例使用 opset 17。Torch 前端接受对应 ATen 调用，详见 [frontends.py](frontends.py)。不支持的操作或布局拒绝构建。当前没有自动替换任意自定义内核的能力。
 - 图执行使用参考 CUDA 算子和保守的静态显存额度。接受下述有界前缀计划。尚未覆盖通用动态形状、连续合批或大模型性能验收。上面的 CLI 是独立构建工具，未接入发布包的 `muxrt import`。
 
@@ -142,19 +142,19 @@ python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker"
     "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports"
 ```
 
-输出的 `decoder.pt2` 和 `decoder.onnx` 可按上文分别构建基础包、生成计划和增量包。复现命令对普通文本使用检查点分词器，部署接受 token ID。检查脚本对原生路径之间的差异报错，对外部参考输出独立报告 `exact_reference_match` 和每个不符的位置。默认命令正常退出并不表明参考精度已通过。追加 `--require-reference-match` 可在输出完整报告后，因任意贪心 ID 不一致返回失败。追加 `--prompts replays/benchmarks/graph_prompts.json` 可运行另一组提示，也可以提供自有的 UTF-8 JSON 字符串数组。提示编码长度加 15 个反馈 ID 须在图容量内。
+输出的 `decoder.pt2` 和 `decoder.onnx` 可按上文分别构建基础包、生成计划和增量包。复现命令对普通文本使用检查点分词器，部署接受 token ID。检查脚本对原生路径之间的差异报错，对外部参考输出独立报告 `exact_reference_match` 和每个不符的位置。默认命令正常退出并不表明参考精度已通过。追加 `--require-reference-match` 可在输出完整报告后，因任意贪心 ID 不一致返回失败。追加 `--prompts replays/benchmarks/graph_prompts.json` 可运行另一组提示，也可以提供自有的 UTF-8 JSON 字符串数组。默认替换内置提示集。复现 256 个位置的对照时同时传入 `--prompts replays/benchmarks/graph_prompts.json --include-default-prompts`，依次运行内置和附加的两组提示。提示编码长度加 15 个反馈 ID 须在图容量内。
 
 主参考始终逐步重算。报告的 `reference_controls` 固定相同的正确前缀，单独比较 Transformers 整段因果前向和启用 KV 缓存的逐步执行。每步检查缓存长度。对照中的位置为从零开始的提示索引和生成步索引。`native_vs_cached` 单列与缓存参考的差异。参考内部误差不扣除，不用于放宽主验收条件。
 
 | 原生算子 | Torch 图 | ONNX 图 | 语义 |
 |---|---|---|---|
 | linear | aten.linear | Gemm | 无偏置，权重布局为输出 × 输入，ONNX 使用 transB=1 |
-| rms | muxrt.rms | muxrt.graph.RMS | FP32 归一化，正 epsilon，BF16 特征缩放 |
-| silu | aten.silu | muxrt.graph.SiLU | 逐元素 SiLU |
-| rotary | muxrt.rotary | muxrt.graph.Rotary | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
-| causal_gqa | muxrt.causal_gqa | muxrt.graph.CausalGQA | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
+| rms | muxrt.rms | RMSNormalization | FP32 归一化，正 epsilon，BF16 特征缩放 |
+| silu | aten.silu | Cast、Neg、Exp、Add、Div、Cast | 逐元素 SiLU |
+| rotary | muxrt.rotary | RotaryEmbedding | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
+| causal_gqa | muxrt.causal_gqa | Attention | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
 
-以上 ONNX 导出采用默认域 opset 17 及自定义域 `muxrt.graph` 第 1 版。其他运行时需要提供相应扩展。MuxRT 的 ONNX 导入无需安装 Torch。张量核路径要求支持 BF16 MMA 的 NVIDIA 架构，矩阵维度不对齐时使用标量累加路径。当前只覆盖单序列、固定容量、普通因果掩码和共享 KV 头，不支持任意 ONNX 模型。
+以上 ONNX 导出仅使用默认域 opset 23。旋转位置编码使用单批次半宽角度表。注意力要求因果约束、FP32 softmax 和一致的头宽。若提前缩放查询，导入器验证缩放系数与头宽相符。SiLU 中间值为 FP32，输出时舍入到 BF16。MuxRT 的 ONNX 导入无需安装 Torch。张量核路径要求支持 BF16 MMA 的 NVIDIA 架构，矩阵维度不对齐时使用标量累加路径。当前只覆盖单序列、固定容量、普通因果掩码和共享 KV 头，不支持任意 ONNX 模型。
 
 ## 单次使用的 SiLU 与乘法融合
 
@@ -282,6 +282,19 @@ python replays/benchmarks/native_stock/denoise_import.py target/release/muxrt \
 cmp "$work/import.json" replays/evidence/denoise-plan/import.json
 ```
 
-此入口限于 DDPM CIFAR-10 32 的单样本去噪子图。输入为 sample [1,3,32,32] 和 code [1,128]，输出为同图像形状的噪声预测。Torch 使用 ATen 与 denoise::attention。ONNX 使用 opset 17 和 muxrt.denoise v1 的 GroupNorm、SiLU 和 Attention。注意力为单头、无掩码，按空间位置计算，缩放因子为 1/16。归一化使用 32 组，epsilon 为 1e-6。导入器核对图中参数及别名对应的原始权重，合并重复表达式，按输出依赖顺序编号并匹配已有 CUDA 算子。
+此入口限于 DDPM CIFAR-10 32 的单样本去噪子图。输入为 sample [1,3,32,32] 和 code [1,128]，输出为同图像形状的噪声预测。Torch 使用 ATen 与 denoise::attention。ONNX 使用标准 opset 23。GroupNormalization 直接使用逐通道仿射参数，SiLU 由 Sigmoid 和 Mul 表达。空间注意力将 NCHW 转成单批次序列，执行 Attention 后按查询的原始形状还原。注意力为单头、无掩码，按空间位置计算，缩放因子为 1/16。归一化使用 32 组，epsilon 为 1e-6。导入器核对图中参数及别名对应的原始权重，合并重复表达式，按输出依赖顺序编号并匹配已有 CUDA 算子。
 
 生成文件中 denoiser.version 为 1，编号 0、1 分别指向 sample 和 code，后续从 2 起按数组顺序编号。节点仅可引用更小的编号，最后一个节点输出噪声。project 可带残差，kernel 为 0 时引用二维权重。norm 可带时间偏置。两者的 activate 表示末尾 SiLU。其余节点为 attention、concat 和 nearest。修改图后需重新检查、打包。宿主只调度完整去噪步。
+
+## 标准 ONNX 迁移与独立验证
+
+文本和去噪示例均从同一次 Torch Export 捕获写出两种制品。两个导入器相互独立。旧 `muxrt.graph` 和 `muxrt.denoise` 自定义域文件需要按上文从检查点重新导出。已构建的原生包及普通矩阵图不受影响。这里验证的子集不涵盖任意标准 ONNX 网络。
+
+把两种模型的导出文件放在同一个目录，设置 `EXPORTS`、`DECODER` 和 `DENOISER` 为绝对路径。从 MuxRT 根目录运行以下命令。独立验证使用 AxonMill 的开发环境和 ONNX Runtime CPU 1.32。单独指定一个检查点即可仅验证该模型。
+
+```sh
+python -m unittest builders.graph.test_standard_onnx
+(cd "$AXONMILL" && OPENBLAS_NUM_THREADS=3 python -m axonmill.compilers.check_standard_onnx "$EXPORTS" --decoder "$DECODER" --denoiser "$DENOISER")
+```
+
+[独立参考报告](../../replays/evidence/graph-checkpoint/standard-onnx.json)记录标准域算子、文件摘要和两种 CPU 参考结果。文本使用 ONNX ReferenceEvaluator，去噪使用 ONNX Runtime。文本默认报告首选 token 分歧，添加 `--require-reference-match` 可将分歧视为失败。[原生回放](../../replays/evidence/graph-checkpoint/standard-native.json)使用另一组输入，比较 Torch 和 ONNX 的全量重算、增量运行及外部参考。两项测试独立判定。

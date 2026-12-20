@@ -76,7 +76,9 @@ def trial():
         target = package["targets"]["fixture"]
         package["targets"]["fixture"] = [
             dict(target, profile="single", input_equals={"/n": 1}, input_max_items={"classify": {"/frames": 0}}),
-            dict(target, profile="double", input_equals={"/n": 2}),
+            dict(target, profile="double", input_equals={"/n": 2},
+                 input_max_items={"classify": {"/frames": {"only": [2, 4]}}}),
+            dict(target, profile="unsorted", input_max_items={"classify": {"/frames": {"except": [4, 2]}}}),
             dict(target, profile="invalid", tasks=["missing"]),
             dict(target, profile="bad-path", input_equals={"/mode~3": "score"}),
             dict(target, profile="bad-limit", input_max_items={"classify": {"/frames": True}}),
@@ -98,6 +100,8 @@ def trial():
         )
         assert len({p["id"] for p in named.values()}) == 2
         assert len({p["options"]["revision"] for p in result["plans"]}) == 1
+        assert named["double"]["input_max_items"] == {"classify": {"/frames": {"only": [2, 4]}}}
+        assert "invalid input_max_items" in result["device_probe_errors"][f"test:1@profile=unsorted/{root.name}"]
         assert named["single"]["input_max_items"] == {"classify": {"/frames": 0}}
         assert "invalid input_max_items" in result["device_probe_errors"][f"test:1@profile=bad-limit/{root.name}"]
         for name, n in [("single", 1), ("double", 2)]:

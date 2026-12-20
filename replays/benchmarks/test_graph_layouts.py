@@ -4,6 +4,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from builders.graph.batch import decoder_pair, sha
+from builders.graph.routes import package
 from .graph_layouts import matched_decoder_plans
 
 
@@ -40,6 +42,31 @@ class DecoderPlans(unittest.TestCase):
         trace.side_effect = [dict(steps=[], logits_sha256=k) for k in ("a", "b")]
         with self.assertRaisesRegex(ValueError, "diagnostic"):
             matched_decoder_plans(self.host, self.folders, [4, 8])
+
+    @patch("builders.graph.routes.hardware", return_value="gpu")
+    def test_package_routes(self, _):
+        self.host.write_bytes(b"host")
+        folders = tuple(self.folders.values())
+        policy = dict(decoder_pair(folders, 8), schema="decoder-lengths-v1", lengths=[4, 8],
+                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=8, max_session_mib=8)
+        dest = self.host.parent/"routed"
+        for changes in (dict(lengths=[8, 4]), dict(lengths=[4, 4]), dict(lengths=[True]),
+                        dict(host_sha256="bad"), dict(total_session_mib=4), dict(hardware="other")):
+            with self.assertRaises(ValueError):
+                package(dict(policy, **changes), self.host, *folders, dest, 8)
+        with self.assertRaises(ValueError):
+            package(policy, self.host, *folders[::-1], dest, 8)
+        with self.assertRaises(ValueError):
+            package(policy, self.host, *folders, dest, 7)
+        self.assertFalse(dest.exists())
+        path = package(policy, self.host, *folders, dest, 8)
+        self.assertEqual([m["profile"] for m in json.loads(path.read_bytes())["models"]],
+                         ["control", "candidate"])
+        profiles = json.loads((dest/"package/muxrt_model.json").read_bytes())["targets"]["cuda"]
+        self.assertEqual([p["input_max_items"]["forward"]["/token_ids"] for p in profiles],
+                         [{"except": [4, 8]}, {"only": [4, 8]}])
+        with self.assertRaises(ValueError):
+            package(policy, self.host, *folders, dest, 8)
 
     def test_reject_unmatched_plans_before_running_workers(self):
         for lengths in ([4], [4, 4], [4, 17]):

@@ -940,6 +940,25 @@ python3 -S -m builders.graph.batch "$OUT/policy.json" "$HOST" "$OUT"/{plain,fuse
 
 每份报告含至少两个长度。先在短输入上比较逐位置全词表分数，再交替测量首个 ID 和随后 16 个 ID 的 SDK 往返耗时，另用生产形状逐步核对前八个分数及生成 ID。AxonMill 按长度重算两个阶段的中位数比和配对胜数。每个阶段在每个长度都必须更快且赢得超过一半的配对。不同报告间长度须互斥。复测相同长度时单独筛选，不混作额外长度。graph-plan-v1 只用于单会话部署，按物理图摘要选包，沿用本地硬件、宿主、工作进程、权重和预算复核。完整诊断和计时使用不同输入，结果仅适用于已测样本。
 
+### 按初始输入长度选择解码器计划
+
+沿用上节 plain 和 compact，宿主同目录需有 muxrt-cuda-probe，测量时还需 examples/stream_input。两轮输入的词元 ID 分别从 0、257 开始。与单计划筛选不同，这里每轮测试相同长度，词元范围不重叠。每轮各长度的首词和后续解码都达标才会列入候选集合，其余长度走基础计划。没有合格长度时继续使用原部署。
+
+```bash
+for start in 0 257; do
+  python3 -S -m replays.benchmarks.graph_layouts "$HOST" "$OUT/plain" "$OUT/compact" \
+    --compare-plans 4 5 8 10 12 16 --token-start "$start" > "$OUT/panel$start.json"
+done
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+  "$OUT/panel0.json" "$OUT/panel257.json" --route-lengths --max-session-mib 5 > "$OUT/routes.json"
+python3 -S -m builders.graph.routes "$OUT/routes.json" "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/routed" --max-session-mib 5
+python3 -S -m replays.benchmarks.graph_routes "$HOST" "$OUT/plain/deploy.json" \
+  "$OUT/routed/deploy.json" "$OUT/routes.json" {1..16}
+```
+
+只使用可信报告。打包器核验本机硬件、宿主、逻辑图、两份物理图、工作进程、权重和会话额度。生成的目录只有一个 worker 文件和一份权重，部署清单用两个命名目标和互补的 [input_max_items 条件](../../docs/model-packages.md) 准入。每个目标可独立装载一个工作进程。5 MiB 只包含两个会话的预留，还需为两个实例考虑常驻和工作显存。路由只依据初始数组长度，不随生成步数切换计划。仅在确认内存和请求分布合适时启用。
+
 ## 动态解码临时槽
 
 在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向带有同级 examples/stream_input 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。

@@ -230,9 +230,9 @@ pub struct Plan {
     /// Equality constraints for which the model also accepts an absent field.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub input_optional: BTreeSet<String>,
-    /// Maximum initial array lengths, keyed by task and input JSON pointer.
+    /// Initial array length constraints, keyed by task and input JSON pointer.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub input_max_items: BTreeMap<String, BTreeMap<String, usize>>,
+    pub input_max_items: BTreeMap<String, BTreeMap<String, ArrayLimit>>,
     pub plugin: String,
     #[serde(default)]
     pub release: BTreeMap<PathBuf, Object>,
@@ -354,6 +354,45 @@ fn no_limit(value: &usize) -> bool {
 
 fn read_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error> {
     Ok(std::num::NonZeroUsize::deserialize(d)?.get())
+}
+
+/// Numeric limits preserve the original wire format. Exact sets route
+/// sparse measured shapes without treating the intervening sizes as tested.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ArrayLimit {
+    Max(usize),
+    Only { only: Vec<usize> },
+    Except { except: Vec<usize> },
+}
+
+impl ArrayLimit {
+    pub fn valid(&self) -> bool {
+        let values = match self {
+            Self::Max(_) => return true,
+            Self::Only { only } => only,
+            Self::Except { except } => except,
+        };
+        !values.is_empty() && values.windows(2).all(|pair| pair[0] < pair[1])
+    }
+
+    fn matches(&self, count: usize) -> bool {
+        match self {
+            Self::Max(max) => count <= *max,
+            Self::Only { only } => only.binary_search(&count).is_ok(),
+            Self::Except { except } => except.binary_search(&count).is_err(),
+        }
+    }
+}
+
+impl std::fmt::Display for ArrayLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Max(n) => write!(f, "at most {n} items"),
+            Self::Only { only } => write!(f, "length in {only:?}"),
+            Self::Except { except } => write!(f, "length outside {except:?}"),
+        }
+    }
 }
 
 fn valid_input_pointer(pointer: &str) -> bool {
@@ -516,7 +555,10 @@ impl Plan {
             .iter()
             .all(|path| self.input_equals.contains_key(path))
             && self.input_max_items.iter().all(|(task, bounds)| {
-                self.tasks.contains(task) && bounds.keys().all(|path| valid_input_pointer(path))
+                self.tasks.contains(task)
+                    && bounds
+                        .iter()
+                        .all(|(path, limit)| valid_input_pointer(path) && limit.valid())
             })
             && self.compute.iter().all(|dev| catalog.compute_ready(dev))
             && [
@@ -564,11 +606,11 @@ impl Plan {
         &self,
         task: &str,
         length: impl Fn(&str) -> Option<usize>,
-    ) -> Option<(&String, &usize)> {
+    ) -> Option<(&String, &ArrayLimit)> {
         self.input_max_items
             .get(task)?
             .iter()
-            .find(|(path, max)| length(path).is_none_or(|count| count > **max))
+            .find(|(path, max)| length(path).is_none_or(|count| !max.matches(count)))
     }
 
     pub fn input_error(&self, request: &Request) -> Option<String> {
@@ -578,7 +620,7 @@ impl Plan {
         let (path, max) = self.array_mismatch(&request.task, |path| {
             request.input.pointer(path)?.as_array().map(Vec::len)
         })?;
-        Some(format!("{path} requires an array with at most {max} items"))
+        Some(format!("{path} requires an array with {max}"))
     }
 
     pub fn accepts(&self, r: &Request) -> bool {

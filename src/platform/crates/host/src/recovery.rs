@@ -35,9 +35,7 @@ impl Executor {
             .plan
             .array_mismatch(&admission.task, |p| admission.array_lengths.get(p).copied())
         {
-            anyhow::bail!(
-                "destination input constraint: {path} requires an array with at most {max} items"
-            );
+            anyhow::bail!("destination input constraint: {path} requires an array with {max}");
         }
         for (path, expected) in &target.plan.input_equals {
             ensure!(

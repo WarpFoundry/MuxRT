@@ -85,9 +85,11 @@ fn check_limits(plan: &Value, target: &serde_json::Map<String, Value>) -> Result
             .context("input_max_items must be keyed by supported task")?;
         for (task, arrays) in bounds {
             ensure!(
-                arrays.as_object().is_some_and(|a| a
-                    .iter()
-                    .all(|(path, limit)| valid_pointer(path) && limit.is_u64())),
+                arrays
+                    .as_object()
+                    .is_some_and(|a| a.iter().all(|(path, limit)| valid_pointer(path)
+                        && serde_json::from_value::<contracts::ArrayLimit>(limit.clone())
+                            .is_ok_and(|bound| bound.valid()))),
                 "invalid input_max_items bounds for {task}"
             );
         }

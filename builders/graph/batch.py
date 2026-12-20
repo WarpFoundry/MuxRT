@@ -43,6 +43,35 @@ def inspect(folder, *, requested=None):
                        session_mib=memory)
 
 
+def decoder_pair(folders, max_length):
+    """Compare artifact identities while allowing only physical plan changes."""
+    plans, reservations, identities, counts = [], [], [], []
+    for folder in folders:
+        width, info = inspect(folder)
+        plans.append(info.pop("graph_sha256"))
+        reservations.append(info.pop("session_mib"))
+        manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
+        target = manifest["targets"]["cuda"]
+        del target["session_mib"]["$device"]
+        graph = target["worker_options"]["graph"]
+        prefix = graph["prefix"]
+        if (width != 1 or graph["dtype"] != "bf16" or graph["generation"] != "greedy"
+                or prefix["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
+            raise ValueError("expected single-session incremental BF16 decoder with sufficient capacity")
+        for key in ("silu_mul", "paired_gates", "rms_rotary", "scratch_slots", "last_logits",
+                    "diagnostic_rows", "prefill_rows"):
+            prefix.pop(key, None)
+        phases = target["execution_plan"]["tasks"]["forward"]["phases"]
+        counts.append({phase: len(phases[phase].pop("nodes")) for phase in ("prefill", "decode")})
+        identities.append((info, digest(manifest)))
+    if len(plans) != 2 or identities[0] != identities[1] or plans[0] == plans[1]:
+        raise ValueError("expected different physical plans for the same decoder and worker")
+    info, logical = identities[0]
+    files = {"worker": info["worker_sha256"], "weights.bin": info["weights_sha256"]}
+    return dict(logical_sha256=logical, files_sha256=files,
+                plans_sha256=plans, session_mib=reservations, physical_nodes=counts)
+
+
 def inspect_denoiser(folder, *, requested=None):
     package = folder/"package"
     manifest = json.loads((package/"muxrt_model.json").read_bytes())

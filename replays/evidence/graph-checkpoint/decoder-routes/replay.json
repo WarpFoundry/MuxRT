@@ -1,0 +1,42 @@
+{
+  "lengths": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+  ],
+  "profiles": [
+    "control",
+    "control",
+    "control",
+    "candidate",
+    "candidate",
+    "control",
+    "control",
+    "candidate",
+    "control",
+    "control",
+    "control",
+    "control",
+    "control",
+    "control",
+    "control",
+    "candidate"
+  ],
+  "generated": 17,
+  "output_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0"
+}

@@ -22,6 +22,17 @@ def valid_pointer(path):
     return isinstance(path, str) and re.fullmatch(r"(?:/(?:[^~/]|~[01])*)*", path) is not None
 
 
+def valid_array_limit(limit):
+    if type(limit) is int:
+        return 0 <= limit < 2**64
+    if not isinstance(limit, dict) or limit.keys() not in ({"only"}, {"except"}):
+        return False
+    values = next(iter(limit.values()))
+    return (isinstance(values, list) and bool(values)
+            and all(type(v) is int and 0 <= v < 2**64 for v in values)
+            and all(a < b for a, b in zip(values, values[1:])))
+
+
 def resource_envelope(target, *, model, tasks, device, memory_domains, batch_resident):
     envelope = {}
     if "outside_pool_mib" in target:
@@ -51,7 +62,7 @@ def resource_envelope(target, *, model, tasks, device, memory_domains, batch_res
             raise ValueError("input_max_items must be keyed by supported task")
         for task, arrays in bounds.items():
             if not isinstance(arrays, dict) or any(
-                not valid_pointer(path) or type(limit) is not int or not 0 <= limit < 2**64
+                not valid_pointer(path) or not valid_array_limit(limit)
                 for path, limit in arrays.items()
             ):
                 raise ValueError(f"invalid input_max_items bounds for {task}")

@@ -4422,9 +4422,10 @@ fn array_length_bounds_are_scoped_to_the_task_and_follow_json_pointers() {
     let mut cat = catalog();
     let fixed = &mut cat.plans[0];
     fixed.tasks.push("stream".into());
-    fixed
-        .input_max_items
-        .insert("test".into(), [("/a~1b/~0rows".to_string(), 2)].into());
+    fixed.input_max_items.insert(
+        "test".into(),
+        [("/a~1b/~0rows".to_string(), contracts::ArrayLimit::Max(2))].into(),
+    );
     let p = fixed.clone();
     let mut request = job("row", "large", 0);
     for (input, ok) in [
@@ -7173,4 +7174,48 @@ fn cancelling_local_demand_releases_the_queue_before_installation_finishes() {
     assert!(d.next_action().is_none());
     d.cancel("need").unwrap();
     assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })));
+}
+
+#[test]
+fn sparse_array_profiles_are_disjoint_and_do_not_interpolate() {
+    let cat = catalog();
+    let mut base = cat.plans[0].clone();
+    let mut fast = base.clone();
+    fast.id = "fast".into();
+    base.input_max_items =
+        serde_json::from_value(json!({"test":{"/rows":{"except":[2,4]}}})).unwrap();
+    fast.input_max_items =
+        serde_json::from_value(json!({"test":{"/rows":{"only":[2,4]}}})).unwrap();
+    for n in 0..=5 {
+        let mut request = job("shape", &base.model, 0);
+        request.input = json!({"rows":vec![0;n]});
+        let expected = if n == 2 || n == 4 { 1 } else { 0 };
+        let mut scheduler = Dispatcher::new(
+            Catalog {
+                plans: vec![base.clone(), fast.clone()],
+                ..catalog()
+            },
+            Box::new(Interactive),
+        )
+        .unwrap();
+        scheduler.add(request).unwrap();
+        assert_eq!(step(&mut scheduler, "shape").plan(), expected);
+    }
+    for input in [json!({}), json!({"rows":1})] {
+        let mut request = job("wrong", &base.model, 0);
+        request.input = input;
+        assert!(!base.accepts(&request) && !fast.accepts(&request));
+    }
+    for values in [json!([]), json!([3, 2]), json!([2, 2])] {
+        fast.input_max_items =
+            serde_json::from_value(json!({"test":{"/rows":{"only":values}}})).unwrap();
+        assert!(!fast.compatible(&cat));
+    }
+    for invalid in [
+        json!({"only":[1],"except":[2]}),
+        json!({"only":[true]}),
+        json!({"except":[-1]}),
+    ] {
+        assert!(serde_json::from_value::<contracts::ArrayLimit>(invalid).is_err());
+    }
 }

@@ -3,6 +3,7 @@
 #include "tensor_pages.hpp"
 #include <memory>
 #include <numeric>
+#include <tuple>
 
 namespace muxrt::execution {
 enum class DType { U8, I32, F16, BF16, F32 };
@@ -70,6 +71,13 @@ public:
     bool contiguous() const { return layout_->dense_; }
     uint64_t elements() const { return layout_->elements_; }
     uint64_t bytes() const { return layout_->bytes_; }
+    bool operator<(const TensorSpec& other) const {
+        if (layout_ == other.layout_) return false;
+        auto fields = [](const Layout& l) {
+            return std::tie(l.type_, l.domain_, l.dims_, l.strides_);
+        };
+        return fields(*layout_) < fields(*other.layout_);
+    }
     bool operator==(const TensorSpec& other) const {
         return layout_ == other.layout_ ||
                (dtype() == other.dtype() && domain() == other.domain() &&

@@ -87,6 +87,14 @@ static void descriptors() {
     assert(!(copy == padded));
     padded = TensorSpec(DType::BF16, domain, {2,3}, {5,1});
     assert(copy == padded);
+    // Equal layouts allocated independently must be equivalent keys. Missing
+    // state, stride, dtype, shape and memory domain each distinguish a plan.
+    std::set<std::optional<TensorSpec>> keys{
+        std::nullopt, copy, padded, TensorSpec(DType::BF16, domain, {2,3}),
+        TensorSpec(DType::BF16, domain, {1,3}, {5,1}),
+        TensorSpec(DType::F16, domain, {2,3}, {5,1}),
+        TensorSpec(DType::BF16, "other", {2,3}, {5,1})};
+    assert(keys.size() == 6);
     assert(!padded.contiguous() && padded.bytes() == 16 && padded.elements() == 6);
     TensorSpec transposed(DType::F32, domain, {3,2}, {1,3});
     assert(transposed.bytes() == 24 && !transposed.contiguous());

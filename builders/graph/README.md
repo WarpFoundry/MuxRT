@@ -928,6 +928,35 @@ python3 -I "$AXONMILL/axonmill/compilers/choice_quality.py" \
 无效选项计错。最后一条命令在融合改变输出 ID 或总分低于 vLLM 时返回 1。
 这是选择题准确率的单独检查，不能替代生成、性能或显存验收。
 
+### 张量阶段缓存与状态计费
+
+从 MuxRT 根目录编译 CPU 探针，使用相同编译器和 nlohmann/json 依赖。
+OUT 为已有的临时绝对目录，CPU 为当前进程可用的逻辑核编号。
+
+```sh
+git archive bc69c178 src/platform/native/include | tar -x -C "$OUT"
+for v in old new; do
+  inc=src/platform/native/include
+  if [ "$v" = old ]; then inc="$OUT/$inc"; fi
+  c++ -std=c++17 -O3 -I"$inc" replays/benchmarks/phase_lookup.cpp -o "$OUT/$v-lookup"
+done
+for v in old new new old old new new old; do
+  echo "$v"
+  taskset -c "$CPU" "$OUT/$v-lookup"
+done
+```
+
+对两份容量 528、预填充块 128 的 SmolLM2 BF16 部署，分别以旧版与新版 worker
+运行 graph_layouts 的 --compare-workers 16 128 512 --token-start 1024，交换顺序重跑。
+保留同一份包内的清单和权重。也可直接复算下列归档。
+
+```sh
+r=$PWD/replays/evidence/graph-checkpoint/phase-lookup
+(cd "$AXONMILL" && python3 -S -m axonmill.compilers.compare_workers \
+  "$r/onnx-forward.json" "$r/onnx-reverse.json" --peer-graph \
+  "$r/pt2-forward.json" "$r/pt2-reverse.json")
+```
+
 ### 同一执行包的联合验收
 
 保留上节的 answers.json 和 fused 目录，即使单项分数未通过也可以继续测量。

@@ -183,7 +183,17 @@ struct TensorOp {
         std::optional<Index> index;
         uint64_t clock = 0;
         // The loaded phase already fixes the provider and session memory domain.
-        using Key = std::pair<Shape, std::string>;
+        // Compare the small signature and page classes before inspecting state
+        // layouts. Retain immutable descriptors only, never tensors or arena addresses.
+        struct Key {
+            Shape signature;
+            std::string boundaries;
+            std::vector<std::optional<TensorSpec>> states;
+            bool operator<(const Key& other) const {
+                return std::tie(signature, boundaries, states) <
+                       std::tie(other.signature, other.boundaries, other.states);
+            }
+        };
         std::map<Key, Entry> entries;
     };
     struct Prepared {
@@ -199,10 +209,15 @@ struct TensorOp {
         const auto capacity = arena.stats().capacity;
         // Committed values stay live through the decision, even when overwritten.
         // A restored snapshot can still belong to a different reservation.
-        std::set<const void*> seen;
-        for (const auto& value : bank) {
-            if (value && seen.insert(value->data()).second) live += value->charge_in(arena);
-        }
+        std::vector<std::pair<uintptr_t, size_t>> addresses;
+        addresses.reserve(bank.size());
+        for (size_t i = 0; i < bank.size(); ++i)
+            if (bank[i]) addresses.emplace_back(reinterpret_cast<uintptr_t>(bank[i]->data()), i);
+        // For aliases keep the first bank entry, as in the original bank walk.
+        std::sort(addresses.begin(), addresses.end());
+        for (size_t i = 0; i < addresses.size(); ++i)
+            if (!i || addresses[i].first != addresses[i-1].first)
+                live += bank[addresses[i].second]->charge_in(arena);
         auto& plans = stage.plans;
         const auto& profiles = stage.nodes.front().run.profiles;
         std::optional<Shape> signature;
@@ -210,8 +225,12 @@ struct TensorOp {
         if (profiles) {
             signature = profiles->signature(request, position);
             if (signature) {
-                key.first = std::move(*signature);
-                for (const auto& value : bank) append(key.second, value ? &value->spec() : nullptr);
+                key.signature = std::move(*signature);
+                key.states.reserve(bank.size());
+                for (const auto& value : bank) {
+                    if (value) key.states.emplace_back(value->spec());
+                    else key.states.emplace_back();
+                }
                 // The activation shape can stay constant while a page boundary
                 // changes allocation cost. Do not reuse an interior budget there.
                 if (!plans.index) {
@@ -226,7 +245,7 @@ struct TensorOp {
                     plans.index.emplace(std::move(index));
                 }
                 for (auto width : plans.index->widths)
-                    key.second.push_back(!position ? 0 : position%width ? 1 : 2);
+                    key.boundaries.push_back(!position ? 0 : position%width ? 1 : 2);
                 auto item = plans.entries.find(key);
                 if (item != plans.entries.end()) {
                     const auto& plan = *item->second.plan;

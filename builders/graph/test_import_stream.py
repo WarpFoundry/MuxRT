@@ -1,12 +1,13 @@
 """Package live BF16 constants without retaining a second copy of the model."""
 import hashlib
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 import weakref
 
-from .ir import SourceGraph, _stage_weights
+from .ir import SourceGraph, _stage_weights, inspect_plan
 
 
 class ImportStreamTest(unittest.TestCase):
@@ -20,6 +21,48 @@ class ImportStreamTest(unittest.TestCase):
         b = g.emit("b", "mul", [a, later])
         y = g.emit("y", "add", [b, first])
         return g.finish(y, stream=True)
+
+    @patch("builders.graph.ir.shutil.copy2", side_effect=AssertionError("copied worker"))
+    @patch("builders.graph.ir._stage_weights", side_effect=AssertionError("staged weights"))
+    @patch("builders.graph.ir.subprocess.run")
+    def test_inert_inspection_checks_weight_revision(self, run, stage, copy):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            package = base/"package"
+            package.mkdir()
+            graph = self.graph(lambda _: bytes(8))
+            ir = graph.logical_graph()
+            manifest = dict(abi=1, model="graph", targets=dict(cuda=dict(worker_options=dict(graph=ir))))
+            (package/"muxrt_model.json").write_text(json.dumps(manifest))
+            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources)))
+            weights = package/"weights.bin"
+            weights.write_bytes(b"".join(graph._chunks()))
+            (package/"worker").write_bytes(b"untrusted")
+            trusted = Path(__file__).resolve()
+            plan = dict(version=1, graph_sha256=hashlib.sha256(json.dumps(ir, sort_keys=True).encode()).hexdigest(),
+                        weights_sha256=hashlib.sha256(weights.read_bytes()).hexdigest(),
+                        axes=["rows"]*len(ir["nodes"]), fallback="replay", history=[])
+            run.return_value.returncode = 0
+            run.return_value.stdout = json.dumps(dict(version=1, execution_plan=dict(states={}),
+                workspace_bytes=512, state_spec=None, scratch_slots=[512]))
+            result = inspect_plan(base, trusted, plan=plan)
+            self.assertEqual(run.call_args.args[0], [trusted, "--inspect-graph", package])
+            self.assertEqual(result["mapping"]["weights_sha256"], plan["weights_sha256"])
+            self.assertEqual(result["manifest"]["targets"]["cuda"]["session_mib"], {"$device": 1})
+            self.assertFalse((base/"deploy.json").exists())
+            with self.assertRaisesRegex(ValueError, "weights_sha256"):
+                inspect_plan(base, trusted, plan=dict(plan, weights_sha256="stale"))
+            run.assert_called_once()
+
+            def replace(*args, **kwargs):
+                new = base/"replacement"
+                new.write_bytes(weights.read_bytes())
+                new.replace(weights)
+                return run.return_value
+
+            run.side_effect = replace
+            with self.assertRaisesRegex(ValueError, "changed during inspection"):
+                inspect_plan(base, trusted, plan=plan)
 
     def test_check_each_weight_before_starting_the_next(self):
         for stream in (False, True):

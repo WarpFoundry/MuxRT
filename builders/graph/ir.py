@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import os
 import struct
 from pathlib import Path
 import shutil
@@ -243,7 +244,7 @@ def _digest(ir):
     return hashlib.sha256(json.dumps(ir, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def apply_plan(base, destination, worker, *, plan, batch_size=1):
+def _read_base(base, plan):
     """Rebuild from inert logical data only. Ignore all previous executable and runtime settings."""
     package = Path(base)/"package"
     manifest = json.loads((package/"muxrt_model.json").read_bytes())
@@ -259,7 +260,31 @@ def apply_plan(base, destination, worker, *, plan, batch_size=1):
         raise ValueError("invalid base graph package") from error
     if not isinstance(plan, dict):
         raise ValueError("base graph requires a plan")
+    return package, ir, sources
+
+
+def apply_plan(base, destination, worker, *, plan, batch_size=1):
+    package, ir, sources = _read_base(base, plan)
     _package(ir, sources, _file_chunks(package/"weights.bin"), destination, worker, plan, batch_size)
+
+
+def inspect_plan(base, worker, *, plan, batch_size=1):
+    """Inspect a candidate against inert base weights without staging another deployment."""
+    package, ir, sources = _read_base(base, plan)
+    declared = _prepare(ir, plan, batch_size)
+    path = package/"weights.bin"
+
+    def revision(stat):
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    with path.open("rb") as stream:
+        before = os.fstat(stream.fileno())
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        manifest, mapping = _describe(package, Path(worker).resolve(strict=True), ir, sources, plan,
+                                      batch_size, declared, before.st_size, digest)
+        if revision(before) != revision(path.stat()) or revision(before) != revision(os.fstat(stream.fileno())):
+            raise ValueError("weights changed during inspection")
+    return dict(version=1, manifest=manifest, mapping=mapping)
 
 
 def _file_chunks(path):
@@ -279,7 +304,7 @@ def _stage_weights(chunks, path):
         return dest.tell(), digest.hexdigest()
 
 
-def _package(ir, sources, weights, destination, worker, plan, batch_size):
+def _prepare(ir, plan, batch_size):
     if type(batch_size) is not int or not 1 <= batch_size <= 8:
         raise ValueError("expected batch size 1..8")
     declared = set()
@@ -313,7 +338,77 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         for key in ("key_views", "history_windows", "history_pages", "score_windows", "rms_rotary", "residual_rms", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows"):
             if key in plan:
                 proof[key] = plan[key]
+    return declared
 
+
+def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, digest):
+    if plan is not None and plan.get("weights_sha256") != digest:
+        raise ValueError("prefix plan mismatch: weights_sha256")
+    # Execute only the explicitly supplied, trusted native worker.
+    # Its inspector shares lowering and resource accounting with load.
+    options = dict(graph=ir)
+    policy = dict(max_sessions=batch_size)
+    if batch_size > 1:
+        policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
+    request = dict(options=options, **policy)
+    result = subprocess.run([worker, "--inspect-graph", folder],
+                            input=json.dumps(request), text=True, capture_output=True, timeout=120)
+    if result.returncode:
+        raise ValueError(f"graph inspection failed: {result.stderr.strip()}")
+    try:
+        info = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise ValueError("rebuild the worker with --inspect-graph support") from error
+    if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
+        raise ValueError("graph inspection disagrees with declared history")
+    if plan is not None and "skip_prompt_logits" in plan and info.get("skip_prompt_logits") is not True:
+        raise ValueError("worker did not confirm skip_prompt_logits")
+    if plan is not None and "last_rows" in plan and (
+            "last_rows" not in info or info["last_rows"] != plan["last_rows"]):
+        raise ValueError("worker did not confirm terminal suffix")
+    for field in ("history_windows", "history_pages", "score_windows"):
+        if plan is not None and field in plan and (
+                not isinstance(plan[field], dict) or not plan[field]
+                or any(type(n) is not int or n <= 0 for n in plan[field].values())
+                or info.get(field) != plan[field]):
+            raise ValueError("worker did not confirm "+field.replace("_", " "))
+    if plan is not None and "scratch_slots" in plan and info.get("scratch_assignments") != plan["scratch_slots"]:
+        raise ValueError("worker did not bind requested scratch slots")
+    for kind, label in (("rms_rotary", "RMS rotary"), ("residual_rms", "residual RMS")):
+        if kind not in ir.get("prefix", {}):
+            continue
+        pairs = ir["prefix"][kind]
+        if not isinstance(pairs, dict) or not pairs:
+            raise ValueError(f"invalid {label} fusion")
+        phases = info["execution_plan"]["tasks"]["forward"]["phases"]
+        for phase in phases.values():
+            ops = {node["id"]: node["op"] for node in phase["nodes"]}
+            if any(ops.get(dst) != f"{kind}.{dst[1:]}" or src in ops
+                   for dst, src in pairs.items()):
+                raise ValueError(f"worker did not implement requested {label} fusion")
+    mib = 1 << 20
+    target = dict(native_worker="worker", **policy,
+                  resident_mib={"$device": 448+(size+mib-1)//mib, "cpu:0": 256},
+                  session_mib={"$device": (info["workspace_bytes"]+mib-1)//mib},
+                  work_mib={"$device": 16}, worker_options=options,
+                  execution_plan=info["execution_plan"])
+    if info["state_spec"] is not None:
+        target["state_spec"] = info["state_spec"]
+    manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
+                    files=["weights.bin", "worker"])
+
+    mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
+                   scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
+                   weights_sha256=digest)
+    if "scratch_bounds" in info:
+        mapping["scratch_bounds"] = info["scratch_bounds"]
+    if "projection_layouts" in info:
+        mapping["projection_layouts"] = info["projection_layouts"]
+    return manifest, mapping
+
+
+def _package(ir, sources, weights, destination, worker, plan, batch_size):
+    declared = _prepare(ir, plan, batch_size)
     destination = Path(destination)
     if destination.exists():
         raise FileExistsError(destination)
@@ -324,72 +419,13 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         folder.mkdir(parents=True)
         shutil.copy2(worker, folder/"worker")
         size, digest = _stage_weights(weights, folder/"weights.bin")
-        if plan is not None and plan.get("weights_sha256") != digest:
-            raise ValueError("prefix plan mismatch: weights_sha256")
-        # Execute only the explicitly supplied, trusted native worker.
-        # Its inspector shares lowering and resource accounting with load.
-        options = dict(graph=ir)
-        policy = dict(max_sessions=batch_size)
-        if batch_size > 1:
-            policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
-        request = dict(options=options, **policy)
-        result = subprocess.run([folder/"worker", "--inspect-graph", folder],
-                                input=json.dumps(request), text=True, capture_output=True, timeout=120)
-        if result.returncode:
-            raise ValueError(f"graph inspection failed: {result.stderr.strip()}")
-        try:
-            info = json.loads(result.stdout)
-        except json.JSONDecodeError as error:
-            raise ValueError("rebuild the worker with --inspect-graph support") from error
-        if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
-            raise ValueError("graph inspection disagrees with declared history")
-        if plan is not None and "skip_prompt_logits" in plan and info.get("skip_prompt_logits") is not True:
-            raise ValueError("worker did not confirm skip_prompt_logits")
-        if plan is not None and "last_rows" in plan and (
-                "last_rows" not in info or info["last_rows"] != plan["last_rows"]):
-            raise ValueError("worker did not confirm terminal suffix")
-        for field in ("history_windows", "history_pages", "score_windows"):
-            if plan is not None and field in plan and (
-                    not isinstance(plan[field], dict) or not plan[field]
-                    or any(type(n) is not int or n <= 0 for n in plan[field].values())
-                    or info.get(field) != plan[field]):
-                raise ValueError("worker did not confirm "+field.replace("_", " "))
-        if plan is not None and "scratch_slots" in plan and info.get("scratch_assignments") != plan["scratch_slots"]:
-            raise ValueError("worker did not bind requested scratch slots")
-        for kind, label in (("rms_rotary", "RMS rotary"), ("residual_rms", "residual RMS")):
-            if kind not in ir.get("prefix", {}):
-                continue
-            pairs = ir["prefix"][kind]
-            if not isinstance(pairs, dict) or not pairs:
-                raise ValueError(f"invalid {label} fusion")
-            phases = info["execution_plan"]["tasks"]["forward"]["phases"]
-            for phase in phases.values():
-                ops = {node["id"]: node["op"] for node in phase["nodes"]}
-                if any(ops.get(dst) != f"{kind}.{dst[1:]}" or src in ops
-                       for dst, src in pairs.items()):
-                    raise ValueError(f"worker did not implement requested {label} fusion")
-        mib = 1 << 20
-        target = dict(native_worker="worker", **policy,
-                      resident_mib={"$device": 448+(size+mib-1)//mib, "cpu:0": 256},
-                      session_mib={"$device": (info["workspace_bytes"]+mib-1)//mib},
-                      work_mib={"$device": 16}, worker_options=options,
-                      execution_plan=info["execution_plan"])
-        if info["state_spec"] is not None:
-            target["state_spec"] = info["state_spec"]
-        manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
-                        files=["weights.bin", "worker"])
+        manifest, mapping = _describe(folder, folder/"worker", ir, sources, plan,
+                                      batch_size, declared, size, digest)
 
         def write(path, value):
             path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":"))+"\n")
 
         write(folder/"muxrt_model.json", manifest)
         write(root/"deploy.json", dict(models=[dict(path="package", device="gpu", prewarm=False)]))
-        mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
-                       scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
-                       weights_sha256=digest)
-        if "scratch_bounds" in info:
-            mapping["scratch_bounds"] = info["scratch_bounds"]
-        if "projection_layouts" in info:
-            mapping["projection_layouts"] = info["projection_layouts"]
         write(root/"mapping.json", mapping)
         root.rename(destination)

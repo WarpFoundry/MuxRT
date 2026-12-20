@@ -270,6 +270,29 @@ done
 
 核函数耗时由 AxonMill 的可选 CUPTI 工具另行测量，使用说明见其 `docs/prefix-plan.md`。部署和上面的独立计时都无需该工具。
 
+## 只读检查临时空间
+
+使用安装版构建器的 `--inspect-plan` 可直接检查未规划的基础包。输入必须是基础包目录和
+`--plan`，输出是新 JSON 文件。报告 v1 包含 version、manifest 和 mapping。
+manifest 描述该候选将生成的部署，mapping 包含当前 worker 的节点临时空间上限和布局。
+检查时仅运行安装版或显式指定的 worker，不执行基础包内的程序。权重参与摘要和原生检查，
+检查期间应保持基础包不变。检查结果不含可执行文件，发布时还会重新校验。
+
+以下使用已解压的 HOST 和匹配的图构建器。base 可从容量 528 的 Torch 或 ONNX 构建。
+手动生成 inspection.json 仅用于审查，最后一个命令会自行完成检查、优化与最终打包。
+
+```sh
+compiler="$AXONMILL/axonmill/compilers/prefix.py"
+python3 -I "$compiler" base plan.json --greedy --prefill-rows 512 --pair-projections --fuse-rms-rotary
+"$HOST" import --graph base inspection.json --plan plan.json --inspect-plan
+python3 -I "$compiler" base optimized --muxrt "$HOST" --greedy --prefill-rows 512 \
+  --pair-projections --fuse-rms-rotary --compact-diagnostics --max-session-mib 15
+```
+
+上述预算针对[实测 SmolLM2 样例](../../docs/acceptance.md#基础包只读检查与真实-bf16-外部复验)。
+只需分配临时槽时用 `--pack-scratch` 代替 `--compact-diagnostics`，按实际情况调整预算。
+源码版检查命令为 `python3 -m builders.graph base inspection.json --worker "$worker" --plan plan.json --inspect-plan`。
+
 ## 单卡 BF16 的 vLLM 对照
 
 此基准需要 Linux、单张 NVML 可见的 CUDA 卡、含 stream_input 示例的 release 构建、本地 vLLM 0.35.0 环境，以及共享词嵌入的 BF16 检查点。沿用上文的模型、外部工具目录及编译好的工作进程，使用新目录和容量 528。先导出两种图并核对权重、部署清单和工作进程，再选其中一份运行。

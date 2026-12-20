@@ -132,19 +132,31 @@ __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outpu
     }
 }
 
+// Return the specialization that was actually launched. No string
+// formatting or shape selection is repeated on the observation path.
+struct Dispatch {
+    const char* name;
+    int tiles=0, groups=0;
+};
+
+template<int Tiles,bool Packed,class Rows>
+static Dispatch tiled(const Rows& binding,const B* w,int k,int n,int rows) {
+    tiled_projection<Tiles,Packed><<<dim3(n/16,(rows+7)/8),32>>>(binding,w,k,n,rows);
+    return {"tiled_projection",Tiles};
+}
+
 template<bool Packed,class Rows>
-static void launch_projection(const Rows& binding,const B* w,int k,int n,int rows) {
+static Dispatch launch_projection(const Rows& binding,const B* w,int k,int n,int rows) {
     if constexpr (std::is_same_v<Rows,ContiguousRows>) {
         if (rows>=32 && n%32==0 && (rows+31)/32*(n/32)>=256) {
             block_projection<Packed><<<dim3(n/32,(rows+31)/32),32>>>(binding.x,w,binding.y,k,n,rows);
-            return;
+            return {"block_projection"};
         }
     }
-    dim3 grid(n/16,(rows+7)/8);
-    if (k%192==0 && rows==1) tiled_projection<12,Packed><<<grid,32>>>(binding,w,k,n,rows);
-    else if (k%128==0) tiled_projection<8,Packed><<<grid,32>>>(binding,w,k,n,rows);
-    else if (k%64==0) tiled_projection<4,Packed><<<grid,32>>>(binding,w,k,n,rows);
-    else tiled_projection<1,Packed><<<grid,32>>>(binding,w,k,n,rows);
+    if (k%192==0 && rows==1) return tiled<12,Packed>(binding,w,k,n,rows);
+    if (k%128==0) return tiled<8,Packed>(binding,w,k,n,rows);
+    if (k%64==0) return tiled<4,Packed>(binding,w,k,n,rows);
+    return tiled<1,Packed>(binding,w,k,n,rows);
 }
 
 // Two independent packed weight panels consume the same activation tile.
@@ -194,14 +206,19 @@ __global__ void gated_projection(const __grid_constant__ Rows binding,const B* g
     }
 }
 
+template<int Groups,int Tiles,class Rows>
+static Dispatch gate_tile(const Rows& binding,const B* gate,const B* up,int k,int n,int rows) {
+    constexpr int height=8*Groups;
+    gated_projection<Groups,Tiles><<<dim3(n/16,(rows+height-1)/height),32>>>(binding,gate,up,k,n,rows);
+    return {"gated_projection",Tiles,Groups};
+}
+
 template<class Rows>
-static void launch_gate(const Rows& binding,const B* gate,const B* up,int k,int n,int rows) {
-    dim3 grid(n/16,(rows+7)/8);
-    dim3 wide(n/16,(rows+31)/32);
-    if (rows>=32 && k%96==0) gated_projection<4,6><<<wide,32>>>(binding,gate,up,k,n,rows);
-    else if (rows>=32 && k%64==0) gated_projection<4,4><<<wide,32>>>(binding,gate,up,k,n,rows);
-    else if (k%64==0) gated_projection<1,4><<<grid,32>>>(binding,gate,up,k,n,rows);
-    else gated_projection<1,1><<<grid,32>>>(binding,gate,up,k,n,rows);
+static Dispatch launch_gate(const Rows& binding,const B* gate,const B* up,int k,int n,int rows) {
+    if (rows>=32 && k%96==0) return gate_tile<4,6>(binding,gate,up,k,n,rows);
+    if (rows>=32 && k%64==0) return gate_tile<4,4>(binding,gate,up,k,n,rows);
+    if (k%64==0) return gate_tile<1,4>(binding,gate,up,k,n,rows);
+    return gate_tile<1,1>(binding,gate,up,k,n,rows);
 }
 
 } // namespace muxrt::cuda::projection

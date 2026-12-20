@@ -136,6 +136,36 @@ struct Instruction {
     bool measure, greedy, last_only;
     float eps;
     int width;
+    bool aligned() const {
+        return args[0].shape[1]%16==0 && shape[1]%16==0 && uintptr_t(args[1].weight)%4==0;
+    }
+    template<class Rows>
+    panels::Dispatch project(const Rows& binding,int rows) const {
+        const int k=args[0].shape[1], n=shape[1];
+        const auto& w=args[1];
+        if (op==Op::gated) return panels::launch_gate(binding,w.weight,args[2].weight,k,n,rows);
+        if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
+            if (!aligned()) {
+                projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(binding.x,w.weight,binding.y,k,n);
+                return {"projection"};
+            }
+        }
+        if (w.packed) return panels::launch_projection<true>(binding,w.weight,k,n,rows);
+        return panels::launch_projection<false>(binding,w.weight,k,n,rows);
+    }
+    void record_projection(const TensorModel::Frame& frame,const TensorSpec& spec,int rows,
+                           panels::Dispatch dispatch,size_t requests=0) const {
+        Json work={{"node",index},{"rows",requests ? spec.shape()[0] : size_t(rows)},{"columns",shape[1]},
+                   {"rhs_pages",0},{"storage_bytes",spec.bytes()},{"input_columns",args[0].shape[1]},
+                   {"projection_kernel",dispatch.name},{"packed",args[1].packed}};
+        if (dispatch.tiles) work["tiles"]=dispatch.tiles;
+        if (dispatch.groups) work["groups"]=dispatch.groups;
+        if (requests) {
+            work["projection_requests"]=requests;
+            work["projection_rows"]=rows;
+        }
+        frame.record_work(std::move(work));
+    }
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
         auto* out = static_cast<B*>(dst);
         const int m=shape[0], n=shape[1];
@@ -158,7 +188,7 @@ struct Instruction {
             require(h,"missing grouped key history");
             pages=h->count();
         }
-        if (measure) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
+        if (measure && op!=Op::linear && op!=Op::gated) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
                                         {"rhs_pages",pages},{"storage_bytes",spec.bytes()}});
         if (op==Op::embedding) {
             embedding(frame,args[0],out,m,first,end,greedy);
@@ -180,17 +210,10 @@ struct Instruction {
             return;
         }
         const auto* a = args[0].get(frame,first);
-        if (op==Op::gated) {
-            panels::launch_gate(panels::ContiguousRows{a,out},args[1].weight,args[2].weight,
-                                args[0].shape[1],n,rows);
-        } else if (op==Op::linear) {
-            auto k=args[0].shape[1];
-            if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*k;
-            if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0) {
-                panels::ContiguousRows binding{a,out};
-                if (args[1].packed) panels::launch_projection<true>(binding,args[1].weight,k,n,rows);
-                else panels::launch_projection<false>(binding,args[1].weight,k,n,rows);
-            } else projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(a,args[1].weight,out,k,n);
+        if (op==Op::linear || op==Op::gated) {
+            if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*args[0].shape[1];
+            auto dispatch=project(panels::ContiguousRows{a,out},rows);
+            if (measure) record_projection(frame,spec,rows,dispatch);
         } else if (op==Op::norm) {
             muxrt::cuda::bf16_rms(a,args[1].weight,out,rows,n,eps,cudaStreamPerThread);
         } else if (op==Op::rotary) {
@@ -295,15 +318,10 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
                 binding.y[count++]=result+i*n;
             }
         }
-        const auto& w=inst.args[1];
-        if (inst.op==Op::gated) panels::launch_gate(binding,w.weight,inst.args[2].weight,k,n,count);
-        else if (w.packed) panels::launch_projection<true>(binding,w.weight,k,n,count);
-        else panels::launch_projection<false>(binding,w.weight,k,n,count);
+        auto dispatch=inst.project(binding,count);
         check(cudaGetLastError());
         if (inst.measure) for (const auto& row:batch)
-            row.frame.record_work({{"node",inst.index},{"rows",row.output.shape()[0]},{"columns",n},
-                {"rhs_pages",0},{"storage_bytes",row.output.bytes()},
-                {"projection_requests",batch.size()},{"projection_rows",count}});
+            inst.record_projection(row.frame,row.output,count,dispatch,batch.size());
     }};
 }
 
@@ -406,15 +424,16 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     TensorRegistry registry(std::make_shared<TensorProfiles>(
         limit ? 32 : 3, [block](const Json& input,uint64_t pos){return Shape{block(input,pos)};}));
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
-    const bool measure=inspected || (flag && string(flag)=="1");
+    const bool full_trace=inspected || (flag && string(flag)=="1");
+    const bool measure=full_trace || (flag && string(flag)=="bindings");
     bool narrow=false;
     if (graph.contains("prefix") && graph.at("prefix").contains("last_logits")) {
         require(prefix.greedy && prefix.phase=="append" && nodes.back().at("op")=="linear" &&
                 graph.at("prefix").at("last_logits")=="n"+std::to_string(nodes.size()-1),
                 "invalid terminal projection");
-        // Diagnostic runs expose every prompt logit. Their tensor profiles
-        // belong to a separate worker and never share a narrowed descriptor.
-        narrow=!measure;
+        // Only full logit diagnostics require every prompt row. Binding
+        // traces must preserve the production shape and scratch plan.
+        narrow=!full_trace;
     }
     Json lowered=Json::array();
     uint64_t workspace=0;
@@ -499,8 +518,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
-        if (batch>1 && (op==Op::linear || op==Op::gated) && inst.args[0].compact && inst.args[0].shape[1]%16==0 &&
-            shape[1]%16==0 && uintptr_t(inst.args[1].weight)%4==0) {
+        if (batch>1 && (op==Op::linear || op==Op::gated) && inst.args[0].compact && inst.aligned()) {
             registry.add_batch(key,"",projection_batch(inst,batch));
             grouped=true;
         }
@@ -536,10 +554,12 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                   auto shape=scores.spec().shape();
                   auto* row=static_cast<const B*>(scores.data())+(stepped_rows ? 0 : f.position*shape[1]);
                   auto count=spec.elements();
+                  const bool trace_logits=measure && f.request.value("trace_logits",false);
+                  require(!narrow || !trace_logits,"full logits require MUXRT_MEASURE_WORKER_STEPS=1");
                   auto unused=narrow ? count-1 : 0;
                   argmax_token<<<count-unused,32>>>(row,shape[1],static_cast<int*>(dst),unused);
                   check(cudaGetLastError());
-                  if (measure && f.request.value("trace_logits",false))
+                  if (trace_logits)
                       for (uint64_t i=0;i<spec.elements();++i)
                           f.record_work({{"position",f.position+i},{"logits",download(row+i*shape[1],shape[1])}});
               }}});

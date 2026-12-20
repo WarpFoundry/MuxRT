@@ -427,6 +427,22 @@ python -m unittest replays.benchmarks.test_graph_baseline
 
 单查询尾部、头宽 64、可见行数在 128 至 1024 之间且单个线程块的共享内存足够时，CUDA 内核在计算 QK 和 Softmax 期间异步暂存当前头的 V。每行使用 72 个 BF16 位置，分数区按 16 字节对齐。设备额度由单卡工作进程查询，超出时沿用直接读取。两种路径保持原有归约顺序和掩码语义，分页状态归执行器管理。见[配对记录](../../docs/acceptance.md#单查询注意力异步读取-v)。
 
+## 实际投影绑定与耗时
+
+诊断请求设置 `trace: true`，运行进程设置 `MUXRT_MEASURE_WORKER_STEPS=bindings`。每步 `resources.operators` 的投影记录含节点序号、实际行数、输入输出列数、`projection_kernel`、`packed` 和适用的 `tiles`、`groups`。合批时 `projection_requests` 与 `projection_rows` 表示本次启动服务的请求数和总行数，不能跨请求累加同一次启动。普通运行不创建投影诊断记录。
+
+`bindings` 保留生产用的末行投影。需要所有提示行 logits 时使用独立进程设置 `MUXRT_MEASURE_WORKER_STEPS=1` 和输入字段 `trace_logits: true`，此时末层会计算全部行，不能直接用于解释生产模式的内核耗时。
+
+在下文的单请求配对计划和 CUPTI 采集器上执行，使用 AxonMill 067e081 或兼容版本。
+
+```sh
+for n in 16 128 512; do
+    python -I "$AXONMILL/axonmill/compilers/graph_profile.py" target/release/muxrt \
+        "$work/paired" "$COLLECTOR" --prompt-tokens "$n" --decode-steps 15 \
+        --verify-projections > "$work/bindings-$n.json"
+done
+```
+
 ## 原生投影布局能力
 
 构建端的 `mapping.json` 在图、权重摘要旁记录 `projection_layouts`。版本 1 按逻辑常量 ID 列出所有线性投影的右操作数。下面示例中只有 w0 能作为门控配对权重。

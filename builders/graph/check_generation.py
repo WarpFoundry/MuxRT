@@ -130,6 +130,19 @@ def terminal_check(args, root):
         for limit in (127, 512):
             result = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=17, prefill_rows=limit))
             assert result["ok"]["token_ids"] == [9]*17
+        # Kernel observation preserves the production terminal extent.
+        # Full logit diagnostics deliberately expand it to all prompt rows.
+        request = dict(id="bindings", model="graph", task="forward", trace=True,
+                       input=dict(token_ids=[1, 2, 9], max_new_tokens=2))
+        for flag in ("bindings", "1"):
+            env = dict(os.environ, MUXRT_MEASURE_WORKER_STEPS=flag, MUXRT_CACHE=str(dest/"cache"))
+            answer = json.loads(subprocess.check_output([args.host, "run", dest/"deploy.json"],
+                                env=env, input=json.dumps(request)+"\n", text=True, timeout=30))
+            assert answer["ok"]["token_ids"] == [9, 9]
+            projections = [op for step in answer["trace"] for op in step["resources"]["operators"]
+                           if "projection_kernel" in op]
+            assert [op["rows"] for op in projections] == [1 if flag == "bindings" and mode == "tail" else 3, 1]
+            assert all(op["packed"] and op["tiles"] == 1 for op in projections)
     try:
         graph.package(root/"bad-tail", args.worker, plan=dict(plan, last_logits="n0"))
     except ValueError as exc:

@@ -1,0 +1,111 @@
+{
+  "schema": "denoiser-implementations-v1",
+  "graph_sha256": "a86721b2c40eb8f2bfbdf07369cdba86c96bee3faec5a1fff3f6ea90d86ca37e",
+  "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f",
+  "choices": [
+    {
+      "node": 4,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 9,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 11,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 14,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 77,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 84,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 91,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 100,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 107,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 114,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 123,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 125,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 136,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 138,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 149,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 163,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 164,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 166,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 170,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 171,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 173,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 177,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 178,
+      "implementation": "channel_view"
+    },
+    {
+      "node": 180,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 184,
+      "implementation": "implicit_3x3"
+    },
+    {
+      "node": 186,
+      "implementation": "implicit_3x3"
+    }
+  ]
+}

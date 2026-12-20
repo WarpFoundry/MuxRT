@@ -659,7 +659,7 @@ Previously imported deployments keep their own worker copy.
 
 Extract the matching muxrt-graph-builder archive next to the original archive
 into the same parent directory. Activate a trusted Python virtual environment
-with ONNX for .onnx or Torch for .pt2. Only supported BF16 graphs are accepted.
+with ONNX for .onnx or Torch for .pt2. The standalone graph command accepts the supported BF16 subset.
 The importer runs python3 in isolated mode and uses the bundled CUDA worker.
 
 ```sh
@@ -670,3 +670,21 @@ bin/muxrt run new-directory/deploy.json < requests.jsonl
 Add `--plan plan.json` to import a matching external prefix plan. For deployment,
 copy the complete generated directory and the original host distribution.
 The graph builder under libexec/muxrt-graph can be removed after import.
+
+### Import an exported DDPM step
+
+For a trusted FP32 DDPM CIFAR-10 32 checkpoint, install the native DDPM
+plugin and graph builder on the build machine. Use Python 3.11 or later
+with NumPy, safetensors and the source framework. Choose a new destination.
+
+```sh
+bin/muxrt import "$CHECKPOINT" image-model --graph denoiser.onnx
+echo '{"model":"ddpm-cifar10-32","task":"diffuse","id":"image","input":{"seed":123,"steps":7}}' | \
+    bin/muxrt run image-model/deploy.json
+```
+
+The model name is the checkpoint directory name. Use `denoiser.pt2` for
+Torch export. An optional `--plan FILE` accepts matching implementation
+choices. The package contains its own copy of the checkpoint files and the
+installed native worker. The source export, checkpoint, graph builder and
+plugin directory are unnecessary when running this deployment.

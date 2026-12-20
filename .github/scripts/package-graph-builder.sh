@@ -17,6 +17,8 @@ else
 fi
 cp builders/graph/installed.py "$dest/__main__.py"
 touch "$dest/graph/__init__.py"
+cp builders/graph/plugin.py "$dest/graph/__main__.py"
+cp builders/graph/denoiser.py "$dest/graph/"
 cp builders/graph/cli.py builders/graph/frontends.py builders/graph/ir.py "$dest/graph/"
 cp LICENSE "$dest/"
 .github/scripts/notices.sh --graph-worker > "$dest/THIRD-PARTY-NOTICES.txt"

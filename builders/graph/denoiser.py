@@ -1,5 +1,6 @@
 """Build the static DDPM worker descriptor from an exported FP32 denoiser."""
 import argparse
+import hashlib
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -296,16 +297,43 @@ def from_onnx(path, g):
     return g.finish(values[output.name])
 
 
-def build(source, checkpoint):
-    frontend = {".onnx": from_onnx, ".pt2": from_torch}[source.suffix]
-    nodes = frontend(source, Graph(checkpoint))
-    rows = ",\n".join("    "+json.dumps(n, sort_keys=True, separators=(",", ":")) for n in nodes)
-    return """{
-  "abi": 1,
-  "matches": {"_class_name": "UNet2DModel", "sample_size": 32, "block_out_channels": [128,256,256,256]},
-  "tasks": ["diffuse"],
-  "denoiser": {"version": 1, "nodes": [
-""" + rows + "\n  ]}\n}\n"
+def apply_plan(graph, checkpoint, plan):
+    check(isinstance(plan, dict) and set(plan) == {"schema", "graph_sha256", "weights_sha256", "choices"}
+          and plan["schema"] == "denoiser-implementations-v1", "invalid implementation plan")
+    canonical = json.dumps(graph, sort_keys=True, separators=(",", ":")).encode()
+    check(hashlib.sha256(canonical).hexdigest() == plan["graph_sha256"], "denoiser graph mismatch")
+    with (checkpoint/"diffusion_pytorch_model.safetensors").open("rb") as stream:
+        check(hashlib.file_digest(stream, "sha256").hexdigest() == plan["weights_sha256"],
+              "denoiser weights mismatch")
+    choices = plan["choices"]
+    check(isinstance(choices, list) and choices, "missing implementation choices")
+    for item in choices:
+        check(isinstance(item, dict) and set(item) == {"node", "implementation"},
+              "expected a node and implementation")
+        index = item["node"]
+        check(type(index) is int and 2 <= index < len(graph["nodes"])+2, "invalid denoiser node")
+        node = graph["nodes"][index-2]
+        check("implementation" not in node and isinstance(item["implementation"], str),
+              "duplicate or invalid implementation")
+        node["implementation"] = item["implementation"]
+
+
+def build(source, checkpoint, template=None, plan=None):
+    # Keep the installed matcher, ABI and task contract outside the exported graph.
+    if template is None:
+        template = Path(__file__).resolve().parents[2]/"extensions/ddpm-cuda/plugin.json"
+    original = template.read_text()
+    descriptor = json.loads(original)
+    check("denoiser" in descriptor, "expected a denoiser plugin")
+    frontend = {".onnx": from_onnx, ".pt2": from_torch}.get(source.suffix)
+    check(frontend is not None, "expected .pt2 or .onnx")
+    graph = dict(version=1, nodes=frontend(source, Graph(checkpoint)))
+    if plan is not None:
+        apply_plan(graph, checkpoint, plan)
+    if descriptor["denoiser"] == graph:
+        return original
+    descriptor["denoiser"] = graph
+    return json.dumps(descriptor, sort_keys=True, separators=(",", ":"))+"\n"
 
 
 if __name__ == "__main__":

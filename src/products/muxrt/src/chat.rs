@@ -17,7 +17,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]\nmuxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]\nmuxrt import MODEL NEW_DIRECTORY --graph SOURCE [--plan FILE]\nmuxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -163,18 +163,33 @@ fn select(plugins: &Path, config: &Value) -> Result<(PathBuf, Profile)> {
 }
 
 // The installed worker owns supported values, combinations and memory costs.
-// Only these numeric limits may be overridden, never the plugin's task or loader.
+// The installed graph builder may replace graph data in the staged copy.
 #[derive(Default)]
-struct ImportLimits {
+struct ImportOptions {
+    graph: Option<PathBuf>,
+    plan: Option<PathBuf>,
     sessions: Option<u32>,
     context: Option<u32>,
 }
 
-impl ImportLimits {
+impl ImportOptions {
     fn parse(args: &[String]) -> Result<Self> {
         let mut limits = Self::default();
         for pair in args.chunks(2) {
             let flag = pair[0].as_str();
+            if matches!(flag, "--graph" | "--plan") {
+                let slot = if flag == "--graph" {
+                    &mut limits.graph
+                } else {
+                    &mut limits.plan
+                };
+                ensure!(slot.is_none(), "duplicate {flag}");
+                let path = pair
+                    .get(1)
+                    .with_context(|| format!("{flag} requires a file"))?;
+                *slot = Some(Path::new(path).canonicalize()?);
+                continue;
+            }
             let slot = match flag {
                 "--max-sessions" => &mut limits.sessions,
                 "--context-tokens" => &mut limits.context,
@@ -188,6 +203,10 @@ impl ImportLimits {
                 .with_context(|| format!("{flag} requires a positive integer"))?;
             *slot = Some(value);
         }
+        ensure!(
+            limits.plan.is_none() || limits.graph.is_some(),
+            "--plan requires --graph"
+        );
         Ok(limits)
     }
 
@@ -226,7 +245,7 @@ impl ImportLimits {
 fn import_targets(
     primary: Value,
     alternatives: Vec<Value>,
-    limits: &ImportLimits,
+    limits: &ImportOptions,
 ) -> Result<Value> {
     let multiple = !alternatives.is_empty();
     let mut profiles = std::collections::BTreeSet::new();
@@ -255,7 +274,7 @@ fn package(
     plugins: &Path,
     checkpoint: &Path,
     out: &Path,
-    limits: &ImportLimits,
+    limits: &ImportOptions,
 ) -> Result<Profile> {
     let metadata = if checkpoint.join("config.json").try_exists()? {
         "config.json"
@@ -267,8 +286,20 @@ fn package(
     let (folder, profile) = select(plugins, &config)?;
     let release = out.join("package");
     fs::create_dir(&release)?;
-    let descriptor =
-        limits.descriptor(&folder.join("plugin.json"), &release.join("plugin.json"))?;
+    let staged = release.join("plugin.json");
+    let mut descriptor = limits.descriptor(&folder.join("plugin.json"), &staged)?;
+    if let Some(source) = &limits.graph {
+        let mut builder = graph_builder("graph")?;
+        builder.arg(source).arg(checkpoint).arg(&staged);
+        if let Some(plan) = &limits.plan {
+            builder.arg("--plan").arg(plan);
+        }
+        ensure!(
+            builder.status()?.success(),
+            "checkpoint graph import failed"
+        );
+        descriptor = staged;
+    }
     let worker = folder.join("worker");
     let result = Command::new(&worker)
         .arg("--inspect")
@@ -308,7 +339,11 @@ fn package(
         ensure!(source.is_file(), "missing {file}");
         let dest = release.join(file);
         fs::create_dir_all(dest.parent().context("invalid package path")?)?;
-        symlink(source, dest)?;
+        if limits.graph.is_some() {
+            fs::copy(source, dest)?;
+        } else {
+            symlink(source, dest)?;
+        }
     }
     fs::copy(worker, release.join("worker"))?;
     files.extend(["plugin.json".to_owned(), "worker".to_owned()]);
@@ -455,24 +490,27 @@ fn infer(
     }
 }
 
+fn graph_builder(entry: &str) -> Result<Command> {
+    let root = env::current_exe()?
+        .parent()
+        .context("missing installation directory")?
+        .join("../libexec/muxrt-graph");
+    let builder = root.join(entry);
+    ensure!(
+        builder.join("__main__.py").is_file() && root.join("worker").is_file(),
+        "install the matching muxrt-graph-builder archive alongside bin/muxrt"
+    );
+    let mut command = Command::new("python3");
+    command.args(["-I", "-B"]).arg(builder);
+    Ok(command)
+}
+
 pub fn dispatch() -> Result<bool> {
     let args: Vec<_> = env::args().collect();
     if args.get(1).is_some_and(|s| s == "import") && args.get(2).is_some_and(|s| s == "--graph") {
         use std::os::unix::process::CommandExt;
-        let builder = env::current_exe()?
-            .parent()
-            .context("missing installation directory")?
-            .join("../libexec/muxrt-graph");
-        ensure!(
-            builder.join("__main__.py").is_file() && builder.join("worker").is_file(),
-            "install the matching muxrt-graph-builder archive alongside bin/muxrt"
-        );
-        return Err(Command::new("python3")
-            .args(["-I", "-B"])
-            .arg(builder)
-            .args(&args[3..])
-            .exec())
-        .context("cannot start python3 for offline graph import");
+        return Err(graph_builder("")?.args(&args[3..]).exec())
+            .context("cannot start python3 for offline graph import");
     }
     let import = match args.get(1).map(String::as_str) {
         Some("import") if args.len() >= 4 => true,
@@ -493,9 +531,9 @@ pub fn dispatch() -> Result<bool> {
         _ => return Ok(false),
     };
     let limits = if import {
-        ImportLimits::parse(&args[4..])?
+        ImportOptions::parse(&args[4..])?
     } else {
-        ImportLimits::default()
+        ImportOptions::default()
     };
     let plugins = match env::var_os("MUXRT_MODEL_PLUGINS") {
         Some(dir) => PathBuf::from(dir),
@@ -620,6 +658,9 @@ mod tests {
     fn import_limits_require_unique_positive_numbers() {
         for args in [
             "--unknown 1",
+            "--graph",
+            "--plan Cargo.toml",
+            "--graph Cargo.toml --graph Cargo.toml",
             "--max-sessions",
             "--max-sessions 0",
             "--max-sessions 4 --max-sessions 2",
@@ -628,7 +669,7 @@ mod tests {
             "--context-tokens auto",
         ] {
             let args: Vec<_> = args.split_whitespace().map(String::from).collect();
-            assert!(ImportLimits::parse(&args).is_err());
+            assert!(ImportOptions::parse(&args).is_err());
         }
     }
 
@@ -639,9 +680,9 @@ mod tests {
         let installed = root.path().join("custom/plugin.json");
         let original = fs::read(&installed)?;
         let staged = root.path().join("plugin.json");
-        ImportLimits::default().descriptor(&installed, &staged)?;
+        ImportOptions::default().descriptor(&installed, &staged)?;
         assert_eq!(fs::read(&staged)?, original);
-        let limits = ImportLimits::parse(
+        let limits = ImportOptions::parse(
             &["--context-tokens", "4096", "--max-sessions", "4"].map(String::from),
         )?;
         assert_eq!(limits.descriptor(&installed, &staged)?, staged);
@@ -694,9 +735,10 @@ mod tests {
 
     #[test]
     fn alternatives_share_worker_and_confirm_import_limits() -> Result<()> {
-        let limits = ImportLimits {
+        let limits = ImportOptions {
             sessions: Some(4),
             context: Some(1024),
+            ..Default::default()
         };
         let base = json!({"profile":"base","max_sessions":4,"context":1024});
         let mut other =
@@ -727,7 +769,7 @@ mod tests {
             plugins.path(),
             data.path(),
             out.path(),
-            &ImportLimits::default(),
+            &ImportOptions::default(),
         )?;
         assert_eq!(
             fs::read(out.path().join("package/worker"))?,
@@ -755,7 +797,7 @@ mod tests {
             r#"{"_class_name":"Fixture","size":8}"#,
         )?;
         let out = tempfile::tempdir()?;
-        package(root.path(), &cp, out.path(), &ImportLimits::default())?;
+        package(root.path(), &cp, out.path(), &ImportOptions::default())?;
         let manifest: Value = read(&out.path().join("package/muxrt_model.json"))?;
         assert_eq!(manifest["tasks"], json!(["render"]));
         Ok(())
@@ -791,7 +833,7 @@ mod tests {
                 plugins.path(),
                 cp.path(),
                 out.path(),
-                &ImportLimits::default(),
+                &ImportOptions::default(),
             );
             if role == "decoder/weights" {
                 result?;

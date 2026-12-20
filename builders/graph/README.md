@@ -303,6 +303,26 @@ vLLM measurements use the [paired commands](#共享输入的门控投影) below.
 The same worker performs both row-major and packed lookup tests in
 `builders.graph.check_generation`.
 
+## 安装版去噪图导入
+
+安装同版本主包、DDPM 插件和图导入器。构建时使用 Python 3.11 以上、NumPy、safetensors 和对应的源框架。以下从 MuxRT 仓库运行验证命令，HOST 指向安装版的 bin/muxrt。CHECKPOINT 和 EXPORTS 使用绝对路径。单独构建基础部署包只需第一组命令中的任意一条，不需要优化器。
+
+```sh
+"$HOST" import "$CHECKPOINT" onnx --graph "$EXPORTS/denoiser.onnx"
+"$HOST" import "$CHECKPOINT" pt2 --graph "$EXPORTS/denoiser.pt2"
+check=replays/benchmarks/native_stock/denoise_installed.py
+python3 "$check" "$HOST" onnx pt2 --observations trace.json
+PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.denoiser_plan onnx plan.json \
+    --channel-views --observations trace.json --minimum-bytes 4194304
+"$HOST" import "$CHECKPOINT" joint-onnx --graph "$EXPORTS/denoiser.onnx" --plan plan.json
+"$HOST" import "$CHECKPOINT" joint-pt2 --graph "$EXPORTS/denoiser.pt2" --plan plan.json
+python3 "$check" "$HOST" onnx pt2 joint-onnx joint-pt2
+```
+
+主程序根据检查点选择已安装的插件。导入器只更新暂存目录中插件描述的 denoiser 字段，核对导出图中每份权重和检查点。原生 worker 检查算子实现、依赖和形状，生成去噪阶段、状态及资源额度。部署目录包含检查点文件副本，不要求部署机保留插件或 Python。模型名取检查点目录名，任务为 diffuse。
+
+[外部计划示例](../../replays/evidence/denoise-plan/installed-plan.json)采用 denoiser-implementations-v1。graph_sha256 覆盖基础 denoiser 对象按键排序、无多余空白的 JSON，weights_sha256 覆盖完整 safetensors 文件。choices 每项只允许 node 和 implementation，节点从 2 开始编号，0 和 1 保留给输入与时间编码。优化器不能改写连线、选择可执行文件或覆盖任务。旧的完整描述文件生成命令仍可用于源码验证。
+
 ## DDPM 去噪图
 
 [独立入口](denoiser.py)接收可信的静态 FP32 图和原始检查点。使用 Python 3.10 以上、NumPy 和 safetensors。按输入格式分别安装 Torch 或 ONNX。导入 ONNX 无需 Torch。预构建的插件已带有生成好的描述文件，部署时无需安装导出器和导入器。

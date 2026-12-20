@@ -6,6 +6,8 @@ Each model runs in its own worker process.
 
 The optional [offline graph builder](builders/graph/README.md) adds
 `muxrt import --graph` for supported BF16 Torch exports and ONNX graphs.
+For the FP32 DDPM CIFAR-10 plugin, use
+`muxrt import CHECKPOINT DEST --graph SOURCE` with either export format.
 Deployment uses the native host and generated package without Python.
 
 The first release supports multiple models on **one NVIDIA CUDA GPU**. The device plugin

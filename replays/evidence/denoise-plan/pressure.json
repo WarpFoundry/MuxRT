@@ -1,0 +1,1004 @@
+{
+  "nodes": 240,
+  "transient_outputs": 239,
+  "peak_payload_bytes": 18364416,
+  "peak_at": "n211",
+  "cumulative_payload_bytes": 164540416,
+  "single_use_edges": [
+    {
+      "producer": "unfold.n211",
+      "consumer": "gemm.n212",
+      "bytes": 14155776
+    },
+    {
+      "producer": "unfold.n207",
+      "consumer": "gemm.n208",
+      "bytes": 9437184
+    },
+    {
+      "producer": "unfold.n220",
+      "consumer": "gemm.n221",
+      "bytes": 9437184
+    },
+    {
+      "producer": "unfold.n229",
+      "consumer": "gemm.n230",
+      "bytes": 9437184
+    },
+    {
+      "producer": "unfold.n7",
+      "consumer": "gemm.n8",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n11",
+      "consumer": "gemm.n12",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n14",
+      "consumer": "gemm.n15",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n18",
+      "consumer": "gemm.n19",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n163",
+      "consumer": "gemm.n164",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n178",
+      "consumer": "gemm.n179",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n216",
+      "consumer": "gemm.n217",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n225",
+      "consumer": "gemm.n226",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n234",
+      "consumer": "gemm.n235",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n237",
+      "consumer": "gemm.n238",
+      "bytes": 4718592
+    },
+    {
+      "producer": "unfold.n193",
+      "consumer": "gemm.n194",
+      "bytes": 3538944
+    },
+    {
+      "producer": "unfold.n28",
+      "consumer": "gemm.n29",
+      "bytes": 2359296
+    },
+    {
+      "producer": "unfold.n37",
+      "consumer": "gemm.n38",
+      "bytes": 2359296
+    },
+    {
+      "producer": "unfold.n41",
+      "consumer": "gemm.n42",
+      "bytes": 2359296
+    },
+    {
+      "producer": "unfold.n159",
+      "consumer": "gemm.n160",
+      "bytes": 2359296
+    },
+    {
+      "producer": "unfold.n168",
+      "consumer": "gemm.n169",
+      "bytes": 2359296
+    },
+    {
+      "producer": "unfold.n183",
+      "consumer": "gemm.n184",
+      "bytes": 2359296
+    },
+    {
+      "producer": "unfold.n198",
+      "consumer": "gemm.n199",
+      "bytes": 2359296
+    },
+    {
+      "producer": "group_norm.n210",
+      "consumer": "unfold.n211",
+      "bytes": 1572864
+    },
+    {
+      "producer": "unfold.n20",
+      "consumer": "gemm.n21",
+      "bytes": 1179648
+    },
+    {
+      "producer": "unfold.n23",
+      "consumer": "gemm.n24",
+      "bytes": 1179648
+    },
+    {
+      "producer": "unfold.n133",
+      "consumer": "gemm.n134",
+      "bytes": 1179648
+    },
+    {
+      "producer": "unfold.n142",
+      "consumer": "gemm.n143",
+      "bytes": 1179648
+    },
+    {
+      "producer": "unfold.n151",
+      "consumer": "gemm.n152",
+      "bytes": 1179648
+    },
+    {
+      "producer": "nearest.n206",
+      "consumer": "unfold.n207",
+      "bytes": 1048576
+    },
+    {
+      "producer": "gemm.n208",
+      "consumer": "concat.n209",
+      "bytes": 1048576
+    },
+    {
+      "producer": "group_norm.n219",
+      "consumer": "unfold.n220",
+      "bytes": 1048576
+    },
+    {
+      "producer": "group_norm.n228",
+      "consumer": "unfold.n229",
+      "bytes": 1048576
+    },
+    {
+      "producer": "unfold.n49",
+      "consumer": "gemm.n50",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n52",
+      "consumer": "gemm.n53",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n56",
+      "consumer": "gemm.n57",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n59",
+      "consumer": "gemm.n60",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n63",
+      "consumer": "gemm.n64",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n129",
+      "consumer": "gemm.n130",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n138",
+      "consumer": "gemm.n139",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n147",
+      "consumer": "gemm.n148",
+      "bytes": 589824
+    },
+    {
+      "producer": "unfold.n156",
+      "consumer": "gemm.n157",
+      "bytes": 589824
+    },
+    {
+      "producer": "group_norm.n6",
+      "consumer": "unfold.n7",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n8",
+      "consumer": "group_norm.n10",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n10",
+      "consumer": "unfold.n11",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n13",
+      "consumer": "unfold.n14",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n15",
+      "consumer": "group_norm.n17",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n17",
+      "consumer": "unfold.n18",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n162",
+      "consumer": "unfold.n163",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n177",
+      "consumer": "unfold.n178",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n212",
+      "consumer": "group_norm.n214",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n214",
+      "consumer": "unfold.n216",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n215",
+      "consumer": "gemm.n217",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n217",
+      "consumer": "concat.n218",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n221",
+      "consumer": "group_norm.n223",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n223",
+      "consumer": "unfold.n225",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n224",
+      "consumer": "gemm.n226",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n226",
+      "consumer": "concat.n227",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n230",
+      "consumer": "group_norm.n232",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n232",
+      "consumer": "unfold.n234",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n233",
+      "consumer": "gemm.n235",
+      "bytes": 524288
+    },
+    {
+      "producer": "gemm.n235",
+      "consumer": "group_norm.n236",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n236",
+      "consumer": "unfold.n237",
+      "bytes": 524288
+    },
+    {
+      "producer": "group_norm.n192",
+      "consumer": "unfold.n193",
+      "bytes": 393216
+    },
+    {
+      "producer": "unfold.n103",
+      "consumer": "gemm.n104",
+      "bytes": 294912
+    },
+    {
+      "producer": "unfold.n112",
+      "consumer": "gemm.n113",
+      "bytes": 294912
+    },
+    {
+      "producer": "unfold.n121",
+      "consumer": "gemm.n122",
+      "bytes": 294912
+    },
+    {
+      "producer": "gemm.n24",
+      "consumer": "group_norm.n26",
+      "bytes": 262144
+    },
+    {
+      "producer": "group_norm.n26",
+      "consumer": "unfold.n28",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n27",
+      "consumer": "gemm.n29",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n31",
+      "consumer": "attention.n34",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n32",
+      "consumer": "attention.n34",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n33",
+      "consumer": "attention.n34",
+      "bytes": 262144
+    },
+    {
+      "producer": "attention.n34",
+      "consumer": "gemm.n35",
+      "bytes": 262144
+    },
+    {
+      "producer": "group_norm.n36",
+      "consumer": "unfold.n37",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n38",
+      "consumer": "group_norm.n40",
+      "bytes": 262144
+    },
+    {
+      "producer": "group_norm.n40",
+      "consumer": "unfold.n41",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n44",
+      "consumer": "attention.n47",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n45",
+      "consumer": "attention.n47",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n46",
+      "consumer": "attention.n47",
+      "bytes": 262144
+    },
+    {
+      "producer": "attention.n47",
+      "consumer": "gemm.n48",
+      "bytes": 262144
+    },
+    {
+      "producer": "nearest.n158",
+      "consumer": "unfold.n159",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n160",
+      "consumer": "concat.n161",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n164",
+      "consumer": "group_norm.n166",
+      "bytes": 262144
+    },
+    {
+      "producer": "group_norm.n166",
+      "consumer": "unfold.n168",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n167",
+      "consumer": "gemm.n169",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n171",
+      "consumer": "attention.n174",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n172",
+      "consumer": "attention.n174",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n173",
+      "consumer": "attention.n174",
+      "bytes": 262144
+    },
+    {
+      "producer": "attention.n174",
+      "consumer": "gemm.n175",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n175",
+      "consumer": "concat.n176",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n179",
+      "consumer": "group_norm.n181",
+      "bytes": 262144
+    },
+    {
+      "producer": "group_norm.n181",
+      "consumer": "unfold.n183",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n182",
+      "consumer": "gemm.n184",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n186",
+      "consumer": "attention.n189",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n187",
+      "consumer": "attention.n189",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n188",
+      "consumer": "attention.n189",
+      "bytes": 262144
+    },
+    {
+      "producer": "attention.n189",
+      "consumer": "gemm.n190",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n190",
+      "consumer": "concat.n191",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n194",
+      "consumer": "group_norm.n196",
+      "bytes": 262144
+    },
+    {
+      "producer": "group_norm.n196",
+      "consumer": "unfold.n198",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n197",
+      "consumer": "gemm.n199",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n201",
+      "consumer": "attention.n204",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n202",
+      "consumer": "attention.n204",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n203",
+      "consumer": "attention.n204",
+      "bytes": 262144
+    },
+    {
+      "producer": "attention.n204",
+      "consumer": "gemm.n205",
+      "bytes": 262144
+    },
+    {
+      "producer": "gemm.n205",
+      "consumer": "nearest.n206",
+      "bytes": 262144
+    },
+    {
+      "producer": "unfold.n65",
+      "consumer": "gemm.n66",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n68",
+      "consumer": "gemm.n69",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n72",
+      "consumer": "gemm.n73",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n75",
+      "consumer": "gemm.n76",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n79",
+      "consumer": "gemm.n80",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n82",
+      "consumer": "gemm.n83",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n86",
+      "consumer": "gemm.n87",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n95",
+      "consumer": "gemm.n96",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n99",
+      "consumer": "gemm.n100",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n108",
+      "consumer": "gemm.n109",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n117",
+      "consumer": "gemm.n118",
+      "bytes": 147456
+    },
+    {
+      "producer": "unfold.n126",
+      "consumer": "gemm.n127",
+      "bytes": 147456
+    },
+    {
+      "producer": "group_norm.n22",
+      "consumer": "unfold.n23",
+      "bytes": 131072
+    },
+    {
+      "producer": "group_norm.n132",
+      "consumer": "unfold.n133",
+      "bytes": 131072
+    },
+    {
+      "producer": "group_norm.n141",
+      "consumer": "unfold.n142",
+      "bytes": 131072
+    },
+    {
+      "producer": "group_norm.n150",
+      "consumer": "unfold.n151",
+      "bytes": 131072
+    },
+    {
+      "producer": "unfold.n4",
+      "consumer": "gemm.n5",
+      "bytes": 110592
+    },
+    {
+      "producer": "group_norm.n51",
+      "consumer": "unfold.n52",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n53",
+      "consumer": "group_norm.n55",
+      "bytes": 65536
+    },
+    {
+      "producer": "group_norm.n55",
+      "consumer": "unfold.n56",
+      "bytes": 65536
+    },
+    {
+      "producer": "group_norm.n58",
+      "consumer": "unfold.n59",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n60",
+      "consumer": "group_norm.n62",
+      "bytes": 65536
+    },
+    {
+      "producer": "group_norm.n62",
+      "consumer": "unfold.n63",
+      "bytes": 65536
+    },
+    {
+      "producer": "nearest.n128",
+      "consumer": "unfold.n129",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n130",
+      "consumer": "concat.n131",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n134",
+      "consumer": "group_norm.n136",
+      "bytes": 65536
+    },
+    {
+      "producer": "group_norm.n136",
+      "consumer": "unfold.n138",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n137",
+      "consumer": "gemm.n139",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n139",
+      "consumer": "concat.n140",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n143",
+      "consumer": "group_norm.n145",
+      "bytes": 65536
+    },
+    {
+      "producer": "group_norm.n145",
+      "consumer": "unfold.n147",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n146",
+      "consumer": "gemm.n148",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n148",
+      "consumer": "concat.n149",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n152",
+      "consumer": "group_norm.n154",
+      "bytes": 65536
+    },
+    {
+      "producer": "group_norm.n154",
+      "consumer": "unfold.n156",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n155",
+      "consumer": "gemm.n157",
+      "bytes": 65536
+    },
+    {
+      "producer": "gemm.n157",
+      "consumer": "nearest.n158",
+      "bytes": 65536
+    },
+    {
+      "producer": "group_norm.n102",
+      "consumer": "unfold.n103",
+      "bytes": 32768
+    },
+    {
+      "producer": "group_norm.n111",
+      "consumer": "unfold.n112",
+      "bytes": 32768
+    },
+    {
+      "producer": "group_norm.n120",
+      "consumer": "unfold.n121",
+      "bytes": 32768
+    },
+    {
+      "producer": "group_norm.n67",
+      "consumer": "unfold.n68",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n69",
+      "consumer": "group_norm.n71",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n71",
+      "consumer": "unfold.n72",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n74",
+      "consumer": "unfold.n75",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n76",
+      "consumer": "group_norm.n78",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n78",
+      "consumer": "unfold.n79",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n81",
+      "consumer": "unfold.n82",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n83",
+      "consumer": "group_norm.n85",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n85",
+      "consumer": "unfold.n86",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n89",
+      "consumer": "attention.n92",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n90",
+      "consumer": "attention.n92",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n91",
+      "consumer": "attention.n92",
+      "bytes": 16384
+    },
+    {
+      "producer": "attention.n92",
+      "consumer": "gemm.n93",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n94",
+      "consumer": "unfold.n95",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n96",
+      "consumer": "group_norm.n98",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n98",
+      "consumer": "unfold.n99",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n100",
+      "consumer": "concat.n101",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n104",
+      "consumer": "group_norm.n106",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n106",
+      "consumer": "unfold.n108",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n107",
+      "consumer": "gemm.n109",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n109",
+      "consumer": "concat.n110",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n113",
+      "consumer": "group_norm.n115",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n115",
+      "consumer": "unfold.n117",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n116",
+      "consumer": "gemm.n118",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n118",
+      "consumer": "concat.n119",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n122",
+      "consumer": "group_norm.n124",
+      "bytes": 16384
+    },
+    {
+      "producer": "group_norm.n124",
+      "consumer": "unfold.n126",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n125",
+      "consumer": "gemm.n127",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n127",
+      "consumer": "nearest.n128",
+      "bytes": 16384
+    },
+    {
+      "producer": "gemm.n238",
+      "consumer": "advance.n239",
+      "bytes": 12288
+    },
+    {
+      "producer": "gemm.n2",
+      "consumer": "gemm.n3",
+      "bytes": 2048
+    },
+    {
+      "producer": "gemm.n25",
+      "consumer": "group_norm.n26",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n39",
+      "consumer": "group_norm.n40",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n54",
+      "consumer": "group_norm.n55",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n61",
+      "consumer": "group_norm.n62",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n70",
+      "consumer": "group_norm.n71",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n77",
+      "consumer": "group_norm.n78",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n84",
+      "consumer": "group_norm.n85",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n97",
+      "consumer": "group_norm.n98",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n105",
+      "consumer": "group_norm.n106",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n114",
+      "consumer": "group_norm.n115",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n123",
+      "consumer": "group_norm.n124",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n135",
+      "consumer": "group_norm.n136",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n144",
+      "consumer": "group_norm.n145",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n153",
+      "consumer": "group_norm.n154",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n165",
+      "consumer": "group_norm.n166",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n180",
+      "consumer": "group_norm.n181",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n195",
+      "consumer": "group_norm.n196",
+      "bytes": 1024
+    },
+    {
+      "producer": "gemm.n9",
+      "consumer": "group_norm.n10",
+      "bytes": 512
+    },
+    {
+      "producer": "gemm.n16",
+      "consumer": "group_norm.n17",
+      "bytes": 512
+    },
+    {
+      "producer": "gemm.n213",
+      "consumer": "group_norm.n214",
+      "bytes": 512
+    },
+    {
+      "producer": "gemm.n222",
+      "consumer": "group_norm.n223",
+      "bytes": 512
+    },
+    {
+      "producer": "gemm.n231",
+      "consumer": "group_norm.n232",
+      "bytes": 512
+    }
+  ]
+}

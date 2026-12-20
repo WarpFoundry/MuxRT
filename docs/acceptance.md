@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## 扩散迭代拆分与通用临时内存
+
+MuxRT `b11defd7`、`9b2f3fb9`，AxonMill `b90a52f`。RTX 5060 Ti、CUDA 13.0.88、本机 DDPM CIFAR-10 32 原始 FP32 权重。对照为 `fd465265`，主机和 SDK 相同。
+
+删除原有 ddpm.update 单节点、每轮重建网络、256 MiB 私有激活池和 18 MiB 独立卷积暂存。检查和装载时各构造一次[240 个节点](../replays/evidence/denoise-plan/tensors.json)。每轮由同一个原生张量执行器处理，只有 latent 跨步提交。声明的设备常驻预算从 1280 降到 1024 MiB，每会话从 1 增至 31 MiB。两会话加上一次 16 MiB 工作区的预算合计从 1298 降到 1102 MiB。这是准入额度，未实测进程显存峰值或吞吐。通用临时槽规划在栈式 59 MiB 与按大小匹配的 31 MiB 会话方案中选小者。
+
+[对照回放](../replays/evidence/denoise-plan/README.md)覆盖 5 个请求共 23 步，SDK 与服务最终 RGB 按请求一致，SDK 每步 FP32 潜变量与旧版完全一致。服务的步号及潜变量按多重集合与 SDK 核对。交换采样输入和减少 1 MiB 会话预算均被拒绝。主机五组测试、CUDA 原生执行计划、双前端全量与增量回归通过。[BF16 文本复验](../replays/evidence/graph-checkpoint/shared-slots-reference.json)相对上一版只有工作进程摘要变化。
+
+AxonMill [离线分析](../replays/evidence/denoise-plan/pressure.json)识别 239 个临时输出，同时存活的有效载荷最高 18,364,416 字节。最大的单次消费边从 unfold.n211 到 gemm.n212，大小为 13.5 MiB。此估计不含对齐、槽上限和持久状态。当前 UNet 拓扑仍由扩展构造，未实现该模型的双前端自动导入，未对标 SGLang。
+
 ## 装载时重排投影权重与整页读取
 
 MuxRT `d679276b`，AxonMill `345c054`。沿用下节单卡 BF16 与 vLLM 0.35.0 对照协议。以 RTX 5060 Ti、原始 SmolLM2-135M-Instruct 权重和 528 行容量测试。两组计划分别从 Torch Export 和 ONNX 构建，权重、清单和工作进程逐字节一致，核对 272 个参数。计时为 ONNX 包下的独立进程 ABBA 中位数。每次生成 16 个 ID，首 ID 包含调度与采样。

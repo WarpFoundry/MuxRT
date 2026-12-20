@@ -16,3 +16,41 @@ python3 replays/benchmarks/native_stock/denoise_plan.py target/release/muxrt "$C
 ```
 
 The test rebuilds manifests using each worker's inspector. An installed old package keeps its own binary and manifest. Repackage the new binary with its new execution plan and session budget together.
+
+## Operator-level migration
+
+The preceding single-update plan is the historical baseline. Version
+9b2f3fb9 emits 240 physical nodes and uses the shared tensor planner. Its
+[observations](tensors.json) cover one iteration, checked against another
+iteration with the same shapes. The [offline estimate](pressure.json)
+comes from AxonMill b90a52f. The [latent hashes](latents.json) are grouped
+by SDK request, then step. Each digest covers 3072 little-endian FP32 values
+before the next step or RGB conversion.
+
+Run from MuxRT with CHECKPOINT, CUDA_HOME, CPATH and AXONMILL set. Use
+the same build of the host and SDK example for both workers. The baseline
+here already uses execution_plan and differs from the older control above.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/base"
+git archive fd465265 extensions/ddpm-cuda src/platform/native/include src/plugins/devices/cuda/native/include | tar -x -C "$work/base"
+(cd "$work/base" && sh extensions/ddpm-cuda/build.sh "$work/old")
+sh extensions/ddpm-cuda/build.sh "$work/new"
+python3 replays/benchmarks/native_stock/denoise_plan.py target/release/muxrt "$CHECKPOINT" "$work/old/ddpm" "$work/new/ddpm" --observations "$work/tensors.json" > "$work/images.json"
+cmp "$work/images.json" replays/evidence/denoise-plan/images.json
+python3 replays/benchmarks/native_stock/denoise_latents.py target/release/muxrt "$CHECKPOINT" "$work/base" "$PWD" > "$work/latents.json"
+cmp "$work/latents.json" replays/evidence/denoise-plan/latents.json
+python3 -I "$AXONMILL/axonmill/compilers/phase_memory.py" "$work/tensors.json" > "$work/pressure.json"
+cmp "$work/pressure.json" replays/evidence/denoise-plan/pressure.json
+```
+
+The latent test builds temporary copies with a pre-commit download hook.
+It compares ordered SDK tensors between versions. Within each build it
+also compares all service position and tensor pairs against the SDK as a
+multiset, allowing interleaving. The service trace does not associate a
+latent with a request ID. The uninstrumented replay compares final images
+by request and rejects swapped sampler inputs and insufficient memory.
+No instrumented binary is deployed. These checks establish parity with
+the previous FP32 implementation only. They do not qualify throughput,
+model quality or automatic frontend coverage.

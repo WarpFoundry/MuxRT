@@ -72,6 +72,13 @@ static void scratch_layout() {
 
 static void descriptors() {
     TensorSpec padded(DType::BF16, domain, {2,3}, {5,1});
+    auto copy = padded;
+    static_assert(std::is_nothrow_copy_constructible_v<TensorSpec>);
+    assert(&copy.shape() == &padded.shape() && &copy.strides() == &padded.strides());
+    padded = TensorSpec(DType::BF16, domain, {2,3});
+    assert(!(copy == padded));
+    padded = TensorSpec(DType::BF16, domain, {2,3}, {5,1});
+    assert(copy == padded);
     assert(!padded.contiguous() && padded.bytes() == 16 && padded.elements() == 6);
     TensorSpec transposed(DType::F32, domain, {3,2}, {1,3});
     assert(transposed.bytes() == 24 && !transposed.contiguous());

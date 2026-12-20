@@ -879,3 +879,17 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" --lengths 192 
 ```
 
 复测命令在计时结束后重新执行生产形状的推理，核对首个与后续 16 个生成位置的前 8 个候选及其得分，并记录摘要。外部引擎对照另用 512 行提示块，按八输出布局相同制品参数和 `graph_baseline --capture-lengths` 执行。
+
+## 张量描述共享与解码间隔
+
+沿用上节的两组 BF16 包。对照 worker 取自 b9c5a78e，候选重新编译相同 CUDA 架构的 worker。原生 TensorSpec 的对象布局已改变，引用该头文件的插件需同步重编。磁盘格式不变。PROFILER 使用 AxonMill 7628175 的 graph_profile.py。
+
+```sh
+for folder in "$OLD" "$NEW"; do
+    python3 -I "$PROFILER" "$HOST" "$folder" "$ACTIVITY" \
+        --prompt-tokens 121 --decode-steps 16 --verify-projections
+done
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" --lengths 16 128 512 --verify-scores
+```
+
+从 121 行开始可在解码阶段跨过 128 行边界。step_gaps 按下一步是否调用 map_pages 分组，同一步多次调用只计一次。时间从上一步 argmax_token 结束量到下一步 feedback 开始，包含服务调度与设备等待，不含页表内核自身耗时。四次有效请求各有 15 个解码间隔，排除预热与阶段切换。采样区间重叠时整次采集作废，重新运行。SDK 计时单独执行。

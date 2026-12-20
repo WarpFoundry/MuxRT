@@ -164,6 +164,9 @@ def shared_table_check(args, root):
             expected += rows @ table
         dest = root/f"shared-{mixed}"
         graph.package(dest, args.worker)
+        layouts = json.loads((dest/"mapping.json").read_text())["projection_layouts"]["weights"]
+        assert layouts[tied]["paired_gate"] is not mixed
+        assert layouts[tied].get("reason") == ("canonical_reader" if mixed else None)
         result = plain(args.host, dest, dict(token_ids=prompt))
         actual = torch.tensor(result["ok"]["values"]).reshape_as(expected)
         torch.testing.assert_close(actual, expected.float(), rtol=0, atol=0)
@@ -174,7 +177,7 @@ def gated_blocks(args, root):
     from .ir import Graph
     # Expose the product directly as logits. Include reversed operands,
     # one-row steps, incomplete tiles and each packed K loop.
-    for width in (16, 32, 64, 192):
+    for width in (16, 17, 32, 64, 192):
         graph = Graph()
         rng = torch.Generator().manual_seed(width)
         def weight(name):
@@ -193,6 +196,29 @@ def gated_blocks(args, root):
         subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
                         "--pair-projections"], check=True)
         plan = json.loads(path.read_text())
+        if width == 17:
+            # An offline recommendation cannot override the actual loader.
+            from .ir import apply_plan
+            assert "paired_gates" not in plan
+            mapping = json.loads((base/"mapping.json").read_text())
+            for item in mapping["projection_layouts"]["weights"].values():
+                assert item["reason"] == "channel_alignment"
+                item.update(layout="packed", paired_gate=True)
+                del item["reason"]
+            (base/"mapping.json").write_text(json.dumps(mapping))
+            forged = root/"forged.json"
+            subprocess.run([sys.executable, "-I", args.optimizer, base, forged, "--greedy",
+                            "--pair-projections"], check=True)
+            plan = json.loads(forged.read_text())
+            assert plan["paired_gates"] == ["n4"]
+            try:
+                apply_plan(base, root/"invalid-layout", args.worker, plan=plan)
+            except ValueError as exc:
+                assert "matching packed weights" in str(exc), exc
+            else:
+                raise AssertionError("accepted incompatible projection layout")
+            assert not (root/"invalid-layout").exists()
+            continue
         assert plan["paired_gates"] == ["n4"]
         prompt = [(i*11+3) % len(table) for i in range(65)]
         rows = table[prompt]

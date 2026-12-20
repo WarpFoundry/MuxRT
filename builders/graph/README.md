@@ -427,9 +427,27 @@ python -m unittest replays.benchmarks.test_graph_baseline
 
 单查询尾部、头宽 64、可见行数在 128 至 1024 之间且单个线程块的共享内存足够时，CUDA 内核在计算 QK 和 Softmax 期间异步暂存当前头的 V。每行使用 72 个 BF16 位置，分数区按 16 字节对齐。设备额度由单卡工作进程查询，超出时沿用直接读取。两种路径保持原有归约顺序和掩码语义，分页状态归执行器管理。见[配对记录](../../docs/acceptance.md#单查询注意力异步读取-v)。
 
+## 原生投影布局能力
+
+构建端的 `mapping.json` 在图、权重摘要旁记录 `projection_layouts`。版本 1 按逻辑常量 ID 列出所有线性投影的右操作数。下面示例中只有 w0 能作为门控配对权重。
+
+```json
+{
+  "version": 1,
+  "weights": {
+    "w0": {"layout": "packed", "paired_gate": true},
+    "w1": {"layout": "row_major", "paired_gate": false, "reason": "canonical_reader"}
+  }
+}
+```
+
+拒绝原因按优先级依次为其他读取方要求行主序 `canonical_reader`、通道维度未对齐 `channel_alignment`、面板超出共享内存限制 `panel_capacity`、起始地址未对齐 `address_alignment`。这些条件由原生后端维护。离线检查不需要 GPU，描述的是此版本 worker 可用的布局，不能证明实机耗时或某个执行方案更快。
+
+生成器核对图与权重摘要，读取两份权重的 `paired_gate` 后再判断数据依赖。旧基础目录缺少能力信息时仍可生成普通增量计划。要启用配对，请用当前版本重新导入原始图。已生成的部署目录无需迁移。重新打包和运行时装载都独立检查原始算子与布局，执行器不会读取 `mapping.json`。
+
 ## 共享输入的门控投影
 
-沿用 528 行容量的 BF16 单流对照，固定同一个工作进程。使用 AxonMill 5f6e4a4 或兼容的计划生成器。在已有基础包和双格式导出目录上运行以下命令。
+沿用 528 行容量的 BF16 单流对照，固定同一个工作进程。使用 AxonMill 86d6bae 或兼容的计划生成器。在已有基础包和双格式导出目录上运行以下命令。
 
 ```sh
 for mode in plain paired; do

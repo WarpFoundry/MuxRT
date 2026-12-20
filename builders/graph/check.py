@@ -351,6 +351,12 @@ def projection_layouts(root, host, worker):
             graph.emit("sum", "add", [left, right])
             folder = root/f"layout-{inputs}-{pad}"
             graph.package(folder, worker)
+            offer = json.loads((folder/"mapping.json").read_text())["projection_layouts"]
+            assert offer["version"] == 1 and list(offer["weights"]) == [weight]
+            item = offer["weights"][weight]
+            reason = "panel_capacity" if inputs == 1552 else "address_alignment" if pad else None
+            assert item.get("reason") == reason
+            assert item["paired_gate"] is (reason is None)
             result, _ = replay(host, folder, [x], [expected*2], False)
             results.append(result)
         assert results[0] == results[1], (rows, inputs, outputs)

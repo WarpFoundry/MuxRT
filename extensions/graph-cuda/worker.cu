@@ -366,12 +366,24 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             else if (node.at("op")!="embedding" || i!=0) canonical.insert(name);
         }
     }
+    Json layouts;
+    if (inspected) layouts=Json::object();
     for (const auto& id:projections) {
         auto& op=values.at(id);
         auto n=op.shape[0], k=op.shape[1];
-        if (canonical.count(id) || n%16 || k%16 || 16*k*sizeof(B)>48*1024 || uintptr_t(op.weight)%16) continue;
-        op.packed=true;
-        if (inspected) continue;
+        const char* reason=nullptr;
+        if (canonical.count(id)) reason="canonical_reader";
+        else if (n%16 || k%16) reason="channel_alignment";
+        else if (16*k*sizeof(B)>48*1024) reason="panel_capacity";
+        else if (uintptr_t(op.weight)%16) reason="address_alignment";
+        op.packed=!reason;
+        if (inspected) {
+            layouts[id]={{"layout",op.packed ? "packed" : "row_major"},
+                         {"paired_gate",op.packed}};
+            if (reason) layouts[id]["reason"]=reason;
+            continue;
+        }
+        if (!op.packed) continue;
         auto* panel=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
         panels::pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k);
         check(cudaGetLastError());
@@ -560,7 +572,8 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
     if (inspected) {
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
-                    {"workspace_bytes",workspace},{"scratch_slots",slots}};
+                    {"workspace_bytes",workspace},{"scratch_slots",slots},
+                    {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
         return nullptr;
     }
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));

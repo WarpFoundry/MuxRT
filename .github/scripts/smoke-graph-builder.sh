@@ -25,9 +25,11 @@ test ! -e out
 python3 -I - <<'PY'
 from onnx import TensorProto, helper, save
 def value(name):
-    return helper.make_tensor_value_info(name, TensorProto.BFLOAT16, [2, 3])
-graph = helper.make_graph([helper.make_node("Relu", ["x"], ["y"])],
-                          "smoke", [value("x")], [value("y")])
+    return helper.make_tensor_value_info(name, TensorProto.BFLOAT16, [2, 16])
+weight = helper.make_tensor("w", TensorProto.BFLOAT16, [16, 16], [1.0]*256)
+graph = helper.make_graph([helper.make_node("Gemm", ["x", "w"], ["z"], transB=1),
+                           helper.make_node("Relu", ["z"], ["y"])],
+                          "smoke", [value("x")], [value("y")], [weight])
 save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)]), "relu.onnx")
 PY
 "$host" import --graph relu.onnx out
@@ -38,7 +40,8 @@ import json
 from pathlib import Path
 mapping = json.loads(Path("out/mapping.json").read_bytes())
 plan = {key: mapping[key] for key in ("graph_sha256", "weights_sha256")}
-plan.update(version=1, axes=["rows", "rows"], history=["n1"], fallback=None)
+assert mapping["projection_layouts"] == dict(version=1, weights={"w0": dict(layout="packed", paired_gate=True)})
+plan.update(version=1, axes=["rows"]*3, history=["n2"], fallback=None)
 Path("plan.json").write_text(json.dumps(plan))
 PY
 "$host" import --graph relu.onnx control --plan plan.json

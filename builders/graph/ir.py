@@ -245,8 +245,10 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
 
         write(folder/"muxrt_model.json", manifest)
         write(root/"deploy.json", dict(models=[dict(path="package", device="gpu", prewarm=False)]))
-        write(root/"mapping.json", dict(sources=sources,
-              workspace_bytes=info["workspace_bytes"], scratch_slots=info["scratch_slots"],
-              graph_sha256=_digest(ir),
-              weights_sha256=digest))
+        mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
+                       scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
+                       weights_sha256=digest)
+        if "projection_layouts" in info:
+            mapping["projection_layouts"] = info["projection_layouts"]
+        write(root/"mapping.json", mapping)
         root.rename(destination)

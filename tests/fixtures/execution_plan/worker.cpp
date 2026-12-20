@@ -48,7 +48,10 @@ static Engine::Kernel bind_op(const std::string& op, const std::string& provider
     if (op == "shift")
         return [](const Engine::Frame& f) { return f.input(0) + f.input(1); };
     if (op == "read")
-        return [](const Engine::Frame& f) { return f.request.at("items").at(f.position).get<double>(); };
+        return [](const Engine::Frame& f) {
+            f.record_work({{"read_position",f.position}});
+            return f.request.at("items").at(f.position).get<double>();
+        };
     if (op == "halve")
         return [](const Engine::Frame& f) { return f.state(0).value() * 0.5; };
     return {};

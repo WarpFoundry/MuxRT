@@ -30,6 +30,12 @@ public:
         Buffer allocate(uint64_t bytes) const {
             return cursor.arena.allocate(bytes, [this] { cursor.discard_reuse(); });
         }
+        // Optional provider diagnostics. Keep them confined to this row and
+        // turn. They cannot override memory or scheduling fields in telemetry.
+        void record_work(Json sample) const {
+            if (!sample.is_object()) throw std::invalid_argument("expected operator work object");
+            samples.push_back(std::move(sample));
+        }
         size_t input_count() const { return inputs.size(); }
         size_t state_count() const { return reads.size(); }
         const BufferArena& arena() const { return cursor.arena; }
@@ -38,9 +44,10 @@ public:
     private:
         friend class Cursor;
         Cursor& cursor;
-        Frame(Cursor& c, const Json& r, uint64_t pos, double ms, const Bank& v,
+        Json& samples;
+        Frame(Cursor& c, Json& work, const Json& r, uint64_t pos, double ms, const Bank& v,
               const Bank& b, const std::vector<size_t>& args, const std::vector<size_t>& states)
-            : request(r), position(pos), phase_budget_ms(ms), cursor(c), values(v), bank(b),
+            : request(r), position(pos), phase_budget_ms(ms), cursor(c), samples(work), values(v), bank(b),
               inputs(args), reads(states) {}
         const Bank& values;
         const Bank& bank;
@@ -154,6 +161,7 @@ public:
             Cursor& c;
             const Phase& stage;
             Bank values, pending;
+            Json samples;
             typename std::conditional_t<std::is_void_v<Planner>, Direct, Planner>::Prepared prepared;
             bool committed = false;
 
@@ -167,7 +175,7 @@ public:
             }
             Frame frame(size_t i, double ms) {
                 const auto& n = stage.nodes[i];
-                return Frame{c, c.request, c.position, ms, values, c.bank, n.inputs, n.reads};
+                return Frame{c, samples, c.request, c.position, ms, values, c.bank, n.inputs, n.reads};
             }
             std::optional<T>& output(size_t i) { return values[stage.nodes[i].output]; }
             void publish(size_t i) {
@@ -191,13 +199,13 @@ public:
                 publish(i);
             }
             Json finish() {
-                auto progress = c.commit(stage, values, pending);
+                auto progress = c.commit(stage, values, pending, std::move(samples));
                 committed = true;
                 return progress;
             }
         };
 
-        Json commit(const Phase& stage, const Bank& values, Bank& pending) {
+        Json commit(const Phase& stage, const Bank& values, Bank& pending, Json&& samples) {
             auto d = owner->finish(task, phase, request, position, *values[stage.nodes.back().output]);
             const bool done = !d.output.is_null();
             if (done ? (!stage.terminal || !d.next.empty()) : !stage.next.count(d.next))
@@ -205,6 +213,7 @@ public:
             if (!d.advance || d.advance > std::numeric_limits<uint64_t>::max() - position ||
                 d.unit.empty()) throw std::runtime_error("invalid phase progress");
             Json progress = {{"phase", phase}, {"work", {{"unit", d.unit}, {"count", d.advance}}}};
+            if (!samples.is_null()) progress["telemetry"]["operators"] = std::move(samples);
             if (done) progress["output"] = std::move(d.output);
             else {
                 progress["next_phase"] = d.next;

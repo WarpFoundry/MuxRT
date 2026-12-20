@@ -55,6 +55,10 @@ def exercise(exe, cuda):
     for direct, job in zip(sdk, jobs(), strict=True):
         shared = results[job["id"]]
         assert direct["ok"] == shared["ok"]
+        for output in (direct, shared):
+            for i, step in enumerate(output["trace"]):
+                samples = (step.get("resources") or {}).get("operators", [])
+                assert samples == ([] if step["phase"] == "refine" else [{"read_position": i}])
         assert [t["phase"] for t in direct["trace"]] == [t["phase"] for t in shared["trace"]]
     for key, value, phases in [("a", 12, ["scan"] * 3), ("b", 4, ["init"] + ["refine"] * 3)]:
         row = results[key]

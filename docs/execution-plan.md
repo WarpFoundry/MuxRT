@@ -9,6 +9,10 @@
 3. 按[原生样例](../tests/fixtures/execution_plan/worker.cpp)实现算子绑定和阶段决策。用 `muxrt::serve_model` 创建 [PlanModel<T>](../src/platform/native/include/muxrt/execution_plan.hpp)。工厂可以从包目录读取权重，绑定器按算子名和已选 provider 返回可调用对象。未指定槽位时 provider 为空。拒绝未知组合。加载回执包含实际绑定和 `execution_plan: {ir, state_spec}`，宿主拒绝缺失或不一致的回执。回执检查不能证明算子实现的数学正确性。
 4. 调度器每次派发一个阶段。执行器返回阶段名、工作量，以及下一阶段或最终输出。宿主继续管理准入、时间片和取消，算子负责遵守阶段预算。长阶段需要编译器拆分或算子主动分块。
 
+## 逐算子工作量
+
+原生算子可调用 `Frame::record_work(Json)` 提交一个对象。执行器按调用顺序把记录附在本轮当前请求的 `telemetry.operators`，开启 trace 后从 `resources.operators` 读取。记录只随成功提交的阶段返回，失败或取消的记录不会带入下一轮。交给算子的诊断对象不能覆盖调度字段。未记录时不增加回执字段。算子自行控制采样开关，工作量与耗时分别报告。
+
 ## 计算与状态
 
 | 字段 | 约定 |

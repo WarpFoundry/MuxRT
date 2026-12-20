@@ -418,6 +418,29 @@ vLLM measurements use the [paired commands](#共享输入的门控投影) below.
 The same worker performs both row-major and packed lookup tests in
 `builders.graph.check_generation`.
 
+## 去噪图发布前检查
+
+源码和安装版回放共用 observe_phase。两步观测包含执行器、插件描述与权重的 SHA-256。
+旧记录缺少 weights_sha256 时请重新采集。观测文件使用新路径。若只使用静态视图，
+仍可按下节生成独立 JSON 计划。完整发布沿用下节的变量，先创建基础部署并采集。
+
+```sh
+check=replays/benchmarks/native_stock/denoise_installed.py
+"$HOST" import "$CHECKPOINT" base --graph "$EXPORTS/denoiser.onnx"
+python3 "$check" "$HOST" base --observations base-trace.json
+PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.denoiser_plan base candidate \
+  --observations base-trace.json --channel-views --nearest-views \
+  --muxrt "$HOST" --checkpoint "$CHECKPOINT" --graph "$EXPORTS/denoiser.pt2"
+python3 "$check" "$HOST" candidate base --observations joint-trace.json
+PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.denoiser_plan candidate final \
+  --observations joint-trace.json --scratch \
+  --muxrt "$HOST" --checkpoint "$CHECKPOINT" --graph "$EXPORTS/denoiser.onnx"
+python3 "$check" "$HOST" final candidate base
+```
+
+AxonMill 在暂存目录核对导入结果并保留 denoiser-plan.json，运行时无需读取该文件。
+物理拓扑变化后重新采集再规划临时槽。
+
 ## 安装版去噪图导入
 
 安装同版本主包、DDPM 插件和图导入器。构建时使用 Python 3.11 以上、NumPy、safetensors 和对应的源框架。以下从 MuxRT 仓库运行验证命令，HOST 指向安装版的 bin/muxrt。CHECKPOINT 和 EXPORTS 使用绝对路径。单独构建基础部署包只需第一组命令中的任意一条，不需要优化器。

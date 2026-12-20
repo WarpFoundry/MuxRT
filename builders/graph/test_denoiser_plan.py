@@ -33,6 +33,16 @@ class DenoiserPlanTest(unittest.TestCase):
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 apply_plan(deepcopy(self.graph), self.checkpoint, dict(plan, **patch))
 
+    def test_invalid_last_choice_preserves_graph(self):
+        before = deepcopy(self.graph)
+        plan = dict(self.plan, schema="denoiser-scratch-v1", scratch_slots=[0],
+                    choices=[self.choice, self.choice])
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            apply_plan(self.graph, self.checkpoint, plan)
+        self.assertEqual(self.graph, before)
+        apply_plan(self.graph, self.checkpoint, self.plan)
+        self.assertNotIn("scratch_slots", self.graph)
+
     def test_preserve_dependencies(self):
         result = deepcopy(self.graph)
         apply_plan(result, self.checkpoint, self.plan)

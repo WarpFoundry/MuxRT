@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from denoise_plan import check_samples, requests
+from denoise_plan import observe_phase, requests
 
 
 def evaluate(host, folder, cache, observe):
@@ -23,17 +23,7 @@ def evaluate(host, folder, cache, observe):
         job["model"] = manifest["model"]
     cmd = [host, "run", deployment]
     if observe:
-        probe = dict(jobs[0], input=dict(seed=123, steps=2, trace_tensors=True, trace_state_inputs=True))
-        response = json.loads(subprocess.check_output(cmd, input=json.dumps(probe)+"\n", text=True,
-            env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"), timeout=120))
-        first, second = [s["resources"]["operators"] for s in response["trace"]]
-        check_samples(nodes, first, second)
-        observation = dict(nodes=nodes, outputs=first, continuation_outputs=second,
-            session_mib=target["session_mib"]["$device"],
-            descriptor_sha256=hashlib.sha256((package/"plugin.json").read_bytes()).hexdigest(),
-            worker_sha256=hashlib.sha256((package/"worker").read_bytes()).hexdigest())
-        with observe.open("x") as stream:
-            json.dump(observation, stream)
+        observe_phase(cmd, env, jobs[0], package, target, observe)
     replies = subprocess.check_output(cmd, text=True, env=env, timeout=180,
         input="".join(json.dumps(job)+"\n" for job in jobs))
     results = sorted(map(json.loads, replies.splitlines()), key=lambda r: int(r["id"]))

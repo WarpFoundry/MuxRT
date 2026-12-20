@@ -68,9 +68,6 @@ def apply_plan(graph, checkpoint, plan):
           and (scratch or plan["schema"] == "denoiser-implementations-v1"), "invalid implementation plan")
     canonical = json.dumps(graph, sort_keys=True, separators=(",", ":")).encode()
     check(hashlib.sha256(canonical).hexdigest() == plan["graph_sha256"], "denoiser graph mismatch")
-    with (checkpoint/"diffusion_pytorch_model.safetensors").open("rb") as stream:
-        check(hashlib.file_digest(stream, "sha256").hexdigest() == plan["weights_sha256"],
-              "denoiser weights mismatch")
     if scratch:
         slots = plan["scratch_slots"]
         check(isinstance(slots, list) and 0 < len(slots) <= 2 + 2 * len(graph["nodes"]),
@@ -79,18 +76,26 @@ def apply_plan(graph, checkpoint, plan):
         for slot in slots:
             check(type(slot) is int and 0 <= slot <= count, "invalid scratch slot")
             count += slot == count
-        graph["scratch_slots"] = slots.copy()
     choices = plan["choices"]
     check(isinstance(choices, list) and (scratch or choices), "missing implementation choices")
+    selected = {}
     for item in choices:
         check(isinstance(item, dict) and set(item) == {"node", "implementation"},
               "expected a node and implementation")
         index = item["node"]
         check(type(index) is int and 2 <= index < len(graph["nodes"])+2, "invalid denoiser node")
         node = graph["nodes"][index-2]
-        check("implementation" not in node and isinstance(item["implementation"], str),
+        check(index not in selected and "implementation" not in node and isinstance(item["implementation"], str),
               "duplicate or invalid implementation")
-        node["implementation"] = item["implementation"]
+        selected[index] = item["implementation"]
+    # Validate every choice before hashing the checkpoint or mutating the graph.
+    with (checkpoint/Denoiser.weights).open("rb") as stream:
+        check(hashlib.file_digest(stream, "sha256").hexdigest() == plan["weights_sha256"],
+              "denoiser weights mismatch")
+    if scratch:
+        graph["scratch_slots"] = slots.copy()
+    for index, implementation in selected.items():
+        graph["nodes"][index-2]["implementation"] = implementation
 
 
 def build(source, checkpoint, template, plan=None):

@@ -29,13 +29,44 @@ def prepare(host, checkpoint, package, work):
     return info, manifest, deployment, env, catalog["plans"][0]["id"]
 
 
-def check_samples(nodes, first, second):
-    assert [s["id"] for s in first] == [n["id"] for n in nodes]
+def observe_phase(command, env, job, package, target, destination):
+    """Measure two consecutive steps and bind the trace to the sampled artifacts."""
+    files = {"descriptor_sha256": package/"plugin.json", "worker_sha256": package/"worker",
+             "weights_sha256": package/"diffusion_pytorch_model.safetensors"}
+
+    def revision():
+        result = []
+        for path in files.values():
+            stat = path.stat()
+            result.append((stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+        return result
+
+    if destination:
+        before = revision()
+    probe = dict(job, input=dict(seed=123, steps=2, trace_tensors=True, trace_state_inputs=True))
+    reply = json.loads(subprocess.check_output(command, input=json.dumps(probe)+"\n", text=True,
+                       env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"), timeout=120))
+    nodes = target["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]
+    if "ok" not in reply or [step["phase"] for step in reply["trace"]] != ["denoise", "denoise"]:
+        raise ValueError("expected two successful denoising steps")
+    first, second = [step["resources"]["operators"] for step in reply["trace"]]
     for node, initial, later in zip(nodes, first, second, strict=True):
         sample = later.copy()
-        if "borrowed_state" in sample:
-            assert node["reads"] == [sample.pop("borrowed_state")]
-        assert "borrowed_state" not in initial and sample == initial
+        if "borrowed_state" in sample and node.get("reads") != [sample.pop("borrowed_state")]:
+            raise ValueError("invalid borrowed denoiser state")
+        if initial["id"] != node["id"] or "borrowed_state" in initial or sample != initial:
+            raise ValueError("inconsistent denoiser observations")
+    if destination:
+        report = dict(nodes=nodes, outputs=first, continuation_outputs=second,
+                      session_mib=target["session_mib"]["$device"])
+        for key, path in files.items():
+            with path.open("rb") as stream:
+                report[key] = hashlib.file_digest(stream, "sha256").hexdigest()
+        if before != revision():
+            raise ValueError("denoiser artifacts changed during measurement")
+        with destination.open("x") as stream:
+            json.dump(report, stream)
+            stream.write("\n")
 
 
 def run(host, checkpoint, package, work, jobs, planned, observations):
@@ -45,7 +76,7 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
         nodes = info["target"]["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]
         assert nodes[0]["reads"] == ["latent"] and nodes[-1]["write"] == "latent"
         kinds = {n["op"].split(".")[0] for n in nodes}
-        assert {"gemm", "group_norm", "attention", "nearest", "advance"} <= kinds
+        assert {"gemm", "group_norm", "attention", "advance"} <= kinds
         graph = json.loads((package/"plugin.json").read_bytes())["denoiser"]
         logical = graph["nodes"]
         if "scratch_slots" in graph:
@@ -60,9 +91,12 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
                 rejected = subprocess.run([folder/"worker", "--inspect", checkpoint, path],
                                           capture_output=True, text=True, timeout=30)
                 assert rejected.returncode and reason in rejected.stderr, rejected.stderr
-        joins = [n for n in logical if n["op"] == "concat"]
-        assert joins and sum(n["op"].startswith("concat.") for n in nodes) == sum(
-            n.get("implementation") != "channel_view" for n in joins)
+        for op, view in (("concat", "channel_view"), ("nearest", "nearest_view")):
+            sources = [n for n in logical if n["op"] == op]
+            assert sources and sum(n["op"].startswith(op+".") for n in nodes) == sum(
+                n.get("implementation") != view for n in sources)
+        assert sum(n["op"].startswith("conv3x3.") for n in nodes) == sum(
+            n.get("implementation") == "implicit_3x3" for n in logical)
         assert kinds & {"unfold", "conv3x3"}
         for index, join in enumerate(logical, 2):
             if join.get("implementation") != "channel_view":
@@ -101,18 +135,7 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
         assert bytes(row["ok"]["rgb"]) == image
         assert [s["phase"] for s in row["trace"]] == ["denoise"] * job["input"]["steps"]
     if planned:
-        job = dict(jobs[0], input=dict(seed=123, steps=2, trace_tensors=True, trace_state_inputs=True))
-        records = subprocess.check_output([host, "run", deployment], input=json.dumps(job)+"\n",
-                                          env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"), text=True, timeout=60)
-        steps = json.loads(records)["trace"]
-        assert len(steps) == 2
-        samples = [step["resources"]["operators"] for step in steps]
-        check_samples(nodes, *samples)
-        if observations:
-            observations.write_text(json.dumps(dict(nodes=nodes, outputs=samples[0], continuation_outputs=samples[1],
-                session_mib=info["target"]["session_mib"]["$device"],
-                descriptor_sha256=hashlib.sha256((folder/"plugin.json").read_bytes()).hexdigest(),
-                worker_sha256=hashlib.sha256((folder/"worker").read_bytes()).hexdigest()), indent=2)+"\n")
+        observe_phase([host, "run", deployment], env, jobs[0], folder, info["target"], observations)
 
         # Both plans remain well-formed for the host. The native worker must
         # reject altered semantics or a reservation below its computed bound.
@@ -124,7 +147,7 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
             else:
                 target["session_mib"]["$device"] -= 1
             (folder/"muxrt_model.json").write_text(json.dumps(bad))
-            reject = subprocess.run([host, "run", deployment], input=json.dumps(job)+"\n",
+            reject = subprocess.run([host, "run", deployment], input=json.dumps(jobs[0])+"\n",
                                     text=True, env=env, capture_output=True, timeout=60)
             assert problem in reject.stdout+reject.stderr, (reject.stdout+reject.stderr)[:500]
     return outputs

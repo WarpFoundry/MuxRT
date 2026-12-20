@@ -625,3 +625,22 @@ python -m builders.graph.batch "$WORK/policy.json" "$HOST" "$WORK"/w{1,2,4} --ma
 ```
 
 使用绝对路径。36 MiB 仅为本次每会话 9 MiB 的计划预留，不含权重和常驻开销。最后一条命令核对本机硬件、宿主、插件、图、权重、调度器配置和预算后打印部署路径。测量采用 MUXRT_POLICY=round-robin。部署时保持相同调度配置。更换负载或运行环境后重新测量。
+
+### 诊断投影的空间预算
+
+AxonMill 生成末行投影计划时可选用 `--diagnostic-logits-bytes 5242880`。
+优化器按词表宽度换算成 `diagnostic_rows`，引擎只接受带有合法
+`last_logits` 且行数在 1 到 `prefill_rows` 之间的整数配置。
+省略该字段时沿用原来的诊断上限。该预算只约束末层 BF16 logits，
+实际会话预留还包含状态页、其他临时值与分配对齐。
+
+生产模式及 `bindings` 继续使用原提示块，完整诊断模式按较小上限分块。
+请求指定的 `prefill_rows` 仍需通过生产上限检查。诊断块可能改变内核选择，
+逐节点比较时应固定诊断行数。完成打包和权重审计后可运行以下回放。
+
+```sh
+python -m replays.benchmarks.graph_workspace "$host" "$checkpoint" \
+  "$control" "$control_audit" "$candidate" "$candidate_audit" --trace-length 19
+```
+
+示例中诊断上限为 17 行。可选的 `--trace-length` 要求输入超过诊断上限且不超过生产块，使用从 3 开始的连续 ID，需确保输入在词表内并留出一个解码位置。完整 logits 会回传至 CPU，建议仅用于短输入。

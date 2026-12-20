@@ -538,14 +538,26 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                           batch<=plan.at("max_sessions"))),"invalid graph batch width");
     ProjectionPolicy policy(plan,!inspected && limit && batch==1);
     bool grouped=false;
-    auto block=[limit](const Json& input,uint64_t pos){return turn_rows(input,pos,limit);};
+    const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
+    const bool full_trace=inspected || (flag && string(flag)=="1");
+    const bool measure=full_trace || (flag && string(flag)=="bindings");
+    // The production prompt block is independent of the diagnostic
+    // projection budget. Validate request overrides against the plan first.
+    uint32_t diagnostic_rows=limit;
+    if (graph.contains("prefix") && graph.at("prefix").contains("diagnostic_rows")) {
+        const auto& rows=graph.at("prefix").at("diagnostic_rows");
+        require(graph.at("prefix").contains("last_logits") && rows.is_number_integer() &&
+                rows>0 && rows<=limit,"invalid diagnostic_rows");
+        diagnostic_rows=rows.get<uint32_t>();
+    }
+    auto block=[limit,cap=full_trace ? diagnostic_rows : limit](const Json& input,uint64_t pos){
+        auto count=turn_rows(input,pos,limit);
+        return cap ? std::min<uint64_t>(count,cap) : count;
+    };
     // A profile retains descriptors only. Partial pages and decode may have
     // different leading extents even within one request.
     TensorRegistry registry(std::make_shared<TensorProfiles>(
         limit ? 32 : 3, [block](const Json& input,uint64_t pos){return Shape{block(input,pos)};}));
-    const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
-    const bool full_trace=inspected || (flag && string(flag)=="1");
-    const bool measure=full_trace || (flag && string(flag)=="bindings");
     bool narrow=false;
     if (graph.contains("prefix") && graph.at("prefix").contains("last_logits")) {
         require(prefix.greedy && prefix.phase=="append" && nodes.back().at("op")=="linear" &&
@@ -657,7 +669,11 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
             size=reserve_pages(key,capacity,size);
-        } else scratch[id]=BufferArena::charge(size*(limit && !last_only ? limit : 1));
+        } else {
+            auto rows=limit && !last_only ? limit : 1;
+            if (limit && i+1==nodes.size() && !last_only) rows=diagnostic_rows;
+            scratch[id]=BufferArena::charge(size*rows);
+        }
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }

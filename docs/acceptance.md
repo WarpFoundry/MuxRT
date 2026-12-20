@@ -4818,3 +4818,19 @@ use 32 warps, retaining the lowest index on ties. The standalone
 graph worker build flags and covers ties, invalid scores and unused
 slots. The timing profiles are qwen3-profile-{warp,block}.json next to
 the ABBA reports. Projection calibration produced no accepted change.
+
+### 诊断投影预算与生产显存
+
+[四轮交错回放](../replays/evidence/graph-checkpoint/qwen3-workspace.json)
+固定 RTX 5060 Ti、Qwen3-0.6B BF16、同一 CUDA 工作程序、权重和 512 行生产上限。
+对照计划允许完整诊断一次投影 512 行，候选由 AxonMill 按 5 MiB 预算推导出
+17 行。工作区从 222466816 字节降至 72050176 字节，每会话预留从 213 MiB
+降至 69 MiB。两次对照的进程峰值均为 1600 MiB，两次候选均为 1472 MiB。
+24 组生产输入在四轮中的生成 ID 与前次基线完全相同。该结论限单会话。
+
+[生成测试](../builders/graph/check_generation.py)另用小词表核对 35 个提示
+位置和一个解码位置。完整诊断按 17、15、3、1 行执行，逐行 logits 精确匹配，
+绑定观测仍只投影两次末行。Torch 和 ONNX 的追加及重放回归各验证 141 个位置。
+真实 Qwen3 输入 ID 3 至 21 时，诊断预填充从一次变为两次，20 个位置各
+151936 个 logits 全部一致，输出均为 22、23。此例仅验证分块前后，
+与外部引擎的差异仍按独立对照记录。

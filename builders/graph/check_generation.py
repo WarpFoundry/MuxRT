@@ -121,6 +121,32 @@ def terminal_check(args, root):
                     "--prefill-rows", "512"], check=True)
     plan = json.loads(path.read_text())
     assert plan["last_logits"] == "n1" and plan["prefill_rows"] == 512
+    # A non-page-aligned diagnostic limit must retain every logit position
+    # and leave both ordinary generation and binding traces unchanged.
+    capped = root/"diagnostic"
+    graph.package(capped, args.worker, plan=dict(plan, diagnostic_rows=17))
+    for bad in (0, -1, 513, 1.5, True):
+        try:
+            graph.package(root/"bad-budget", args.worker, plan=dict(plan, diagnostic_rows=bad))
+        except ValueError as exc:
+            assert "invalid diagnostic_rows" in str(exc)
+        else:
+            raise AssertionError("invalid diagnostic row count accepted")
+    for flag in ("1", "bindings"):
+        env = dict(os.environ, MUXRT_MEASURE_WORKER_STEPS=flag, MUXRT_CACHE=str(capped/"cache"))
+        ids = [i%16 for i in range(35)]
+        request = dict(id="diag", model="graph", task="forward", trace=True,
+                       input=dict(token_ids=ids, max_new_tokens=2, prefill_rows=512, trace_logits=flag=="1"))
+        answer = json.loads(subprocess.check_output([args.host, "run", capped/"deploy.json"],
+                            env=env, input=json.dumps(request)+"\n", text=True, timeout=30))
+        assert answer["ok"]["token_ids"] == [2, 2], str(answer)[:300]
+        operators = [op for step in answer["trace"] for op in step["resources"]["operators"]]
+        rows = [op["rows"] for op in operators if "projection_kernel" in op]
+        assert rows == ([17, 15, 3, 1] if flag == "1" else [1, 1]), rows
+        if flag == "1":
+            scores = [op for op in operators if "logits" in op]
+            assert [op["position"] for op in scores] == list(range(36))
+            assert [op["logits"] for op in scores] == table[ids+[2]].float().tolist()
     prompt = [1]*511+[9]
     for mode in ("tail", "all"):
         dest = root/mode

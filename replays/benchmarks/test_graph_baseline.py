@@ -242,3 +242,28 @@ class BaselineTest(unittest.TestCase):
             for x, y in zip(a["samples"], b["samples"], strict=True):
                 for key in ("case", "length", "ids"):
                     self.assertEqual(x[key], y[key])
+
+    def test_diagnostic_workspace(self):
+        report = read("qwen3-workspace")
+        ref = read("qwen3-vllm-block")
+        self.assertEqual(report["prompts_sha256"], ref["prompts_sha256"])
+        self.assertEqual(report["order"], ["uncapped", "capped", "capped", "uncapped"])
+        before, after = [report[k]["identity"] for k in ("uncapped", "capped")]
+        for k in ("checkpoint_sha256", "config_sha256", "worker_sha256", "weights_sha256", "prefill_rows"):
+            self.assertEqual(before[k], after[k])
+        left, right = [report[k]["trace"] for k in ("uncapped", "capped")]
+        self.assertEqual(left["steps"], ["prefill", "decode"])
+        self.assertEqual(right["steps"], ["prefill", "prefill", "decode"])
+        for key in ("logits_sha256", "ids", "positions", "width"):
+            self.assertEqual(left[key], right[key])
+        self.assertEqual((left["positions"], left["width"]), (20, 151936))
+        self.assertIsNone(before["diagnostic_rows"])
+        self.assertEqual(after["diagnostic_rows"], 17)
+        self.assertLess(after["workspace_bytes"], before["workspace_bytes"])
+        self.assertLess(after["session_mib"], before["session_mib"])
+        for mode in ("uncapped", "capped"):
+            self.assertEqual(len(report[mode]["runs"]), 2)
+            for run in report[mode]["runs"]:
+                for x, y in zip(run["samples"], ref["runs"][0]["samples"], strict=True):
+                    for key in ("case", "length", "ids"):
+                        self.assertEqual(x[key], y[key])

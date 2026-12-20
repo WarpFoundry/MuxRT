@@ -198,7 +198,7 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         proof = ir["prefix"] = dict(axes=axes, fallback=fallback)
         if fallback is None or "generation" in plan:
             proof["page_rows"] = 16
-        for key in ("key_views", "silu_mul", "paired_gates", "prefill_rows", "last_logits"):
+        for key in ("key_views", "silu_mul", "paired_gates", "prefill_rows", "last_logits", "diagnostic_rows"):
             if key in plan:
                 proof[key] = plan[key]
 

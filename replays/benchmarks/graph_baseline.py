@@ -96,7 +96,8 @@ def request(proc, native, prompt, ident):
 def run(args, engine, cases, cache):
     native = engine == "muxrt"
     env = dict(os.environ, MUXRT_CACHE=cache, VLLM_NO_USAGE_STATS="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
-    for name in ("CUDA_INJECTION64_PATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
+    for name in ("CUDA_INJECTION64_PATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS",
+                 "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE"):
         env.pop(name, None)
     if native:
         env.pop("PYTHONPATH", None)
@@ -165,6 +166,13 @@ def summarize(runs):
     return table
 
 
+def panel(source, seed):
+    rng = random.Random(seed)
+    vocab = json.loads((source/"config.json").read_text())["vocab_size"]
+    cases = [(n, [rng.randrange(3, vocab) for _ in range(n)]) for _ in range(10) for n in LENGTHS]
+    return cases
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("host", "folder", "source", "audit"):
@@ -176,9 +184,7 @@ def main():
     hardware, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
                                         text=True).splitlines()
     seed = 2901
-    rng = random.Random(seed)
-    vocab = json.loads((args.source/"config.json").read_text())["vocab_size"]
-    cases = [(n, [rng.randrange(3, vocab) for _ in range(n)]) for _ in range(10) for n in LENGTHS]
+    cases = panel(args.source, seed)
     runs = []
     for name in ("muxrt", "vllm", "vllm", "muxrt"):
         with tempfile.TemporaryDirectory() as cache:

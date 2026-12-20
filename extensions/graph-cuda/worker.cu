@@ -123,7 +123,7 @@ struct Instruction {
     Axis axis;
     bool append;
     size_t index;
-    bool measure, greedy;
+    bool measure, greedy, last_only;
     float eps;
     int width;
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
@@ -172,6 +172,7 @@ struct Instruction {
         const auto* a = args[0].get(frame,first);
         if (op==Op::linear) {
             auto k=args[0].shape[1];
+            if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*k;
             if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0) {
                 dim3 grid(n/16,(rows+7)/8);
                 if (k%128==0) tiled_projection<8><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
@@ -285,6 +286,15 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         limit ? 32 : 3, [block](const Json& input,uint64_t pos){return Shape{block(input,pos)};}));
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
     const bool measure=flag && string(flag)=="1";
+    bool narrow=false;
+    if (graph.contains("prefix") && graph.at("prefix").contains("last_logits")) {
+        require(prefix.greedy && prefix.phase=="append" && nodes.back().at("op")=="linear" &&
+                graph.at("prefix").at("last_logits")=="n"+std::to_string(nodes.size()-1),
+                "invalid terminal projection");
+        // Diagnostic runs expose every prompt logit. Their tensor profiles
+        // belong to a separate worker and never share a narrowed descriptor.
+        narrow=!measure;
+    }
     Json lowered=Json::array();
     uint64_t workspace=0;
     auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size){
@@ -344,14 +354,15 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             values.emplace(id,Operand{shape,nullptr,0,axis,true});
             continue;
         }
-        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,eps,width};
+        bool last_only=narrow && i+1==nodes.size();
+        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width};
         auto storage=shape;
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);
         if (inst.append) storage[0]=1;
-        registry.add(key,"",[storage,block](const ShapeContext& c) {
+        registry.add(key,"",[storage,block,last_only](const ShapeContext& c) {
             auto shape=storage;
-            if (shape[0]==1) shape[0]=block(c.request,c.position);
+            if (!last_only && shape[0]==1) shape[0]=block(c.request,c.position);
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
@@ -359,7 +370,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
             size=reserve_pages(key,capacity,size);
-        } else workspace+=BufferArena::charge(size*(limit ? limit : 1));
+        } else workspace+=BufferArena::charge(size*(limit && !last_only ? limit : 1));
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }
@@ -382,11 +393,13 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::I32,c.domain,{block(c.request,c.position)});
         },
             {{"cuda.argmax",[](auto&,auto&){return true;},
-              [measure,stepped_rows=prefix.phase=="append"](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
+              [measure,narrow,stepped_rows=prefix.phase=="append"](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
                   const auto& scores=f.input(0);
                   auto shape=scores.spec().shape();
                   auto* row=static_cast<const B*>(scores.data())+(stepped_rows ? 0 : f.position*shape[1]);
-                  argmax_token<<<spec.elements(),32>>>(row,shape[1],static_cast<int*>(dst));
+                  auto count=spec.elements();
+                  auto unused=narrow ? count-1 : 0;
+                  argmax_token<<<count-unused,32>>>(row,shape[1],static_cast<int*>(dst),unused);
                   check(cudaGetLastError());
                   if (measure && f.request.value("trace_logits",false))
                       for (uint64_t i=0;i<spec.elements();++i)

@@ -12,7 +12,11 @@ static uint64_t turn_rows(const Json& request,uint64_t pos,uint32_t limit) {
         require(value.is_number_integer() && value>0 && value<=limit,"invalid request prefill_rows");
         limit=value.get<uint32_t>();
     }
-    return std::min<uint64_t>({prompt-pos,limit,Prefix::page_rows-pos%Prefix::page_rows});
+    // A previous chunk may have stopped inside a page. Complete its
+    // tail first, then reserve a contiguous run on the next turn.
+    auto offset=pos%Prefix::page_rows;
+    if (offset) limit=std::min<uint32_t>(limit,Prefix::page_rows-offset);
+    return std::min<uint64_t>(prompt-pos,limit);
 }
 
 static uint64_t token_steps(const Json& request, uint64_t capacity, bool greedy) {
@@ -108,7 +112,7 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
     check(cudaGetLastError());
 }
 
-__global__ void argmax_token(const B* logits, int n, int* output) {
+__global__ void argmax_token(const B* logits, int n, int* output, unsigned unused) {
     logits+=blockIdx.x*n;
     const int lane=threadIdx.x;
     float best=-INFINITY;
@@ -125,16 +129,19 @@ __global__ void argmax_token(const B* logits, int n, int* output) {
         if (other>best || (other==best && id<token)) { best=other; token=id; }
     }
     int bad=__any_sync(0xffffffff,invalid);
-    if (!lane) output[blockIdx.x]=bad ? -1 : token;
+    // Feedback is indexed by absolute position. Earlier prompt slots
+    // are never sampled or returned, and must not retain old arena data.
+    for (unsigned i=lane;i<unused;i+=32) output[i]=0;
+    if (!lane) output[unused+blockIdx.x]=bad ? -1 : token;
 }
 
 static Decision finish_tokens(const Json& input, const string& phase, uint64_t pos,
                               uint64_t capacity, const Tensor& sample) {
     auto steps=token_steps(input,capacity,true);
-    int latest[Prefix::page_rows];
+    int latest[Prefix::max_prefill];
     auto count=sample.spec().elements();
     auto end=pos+count;
-    require(count<=Prefix::page_rows && end<=steps,"invalid token block");
+    require(count<=Prefix::max_prefill && end<=steps,"invalid token block");
     check(cudaMemcpy(latest,sample.data(),count*sizeof(int),cudaMemcpyDeviceToHost));
     for (uint64_t i=0;i<count;++i) require(latest[i]>=0,"nonfinite generation logits");
     auto prompt=input.at("token_ids").size();

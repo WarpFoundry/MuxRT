@@ -87,7 +87,8 @@ def run(host, folder, cases, expected, phase, limit=None):
                 prompt = len(cases[i][0])
                 widths, start = [], 0
                 while start < prompt:
-                    widths.append(min(limit or 16, 16-start%16, prompt-start))
+                    available = 16-start%16 if start%16 else prompt-start
+                    widths.append(min(limit or prompt, available, prompt-start))
                     start += widths[-1]
                 assert [s["phase"] for s in trace] == ["prefill"]*len(widths)+["decode"]*(len(ids)-1)
                 assert [s["resources"]["operators"][0]["rows"] for s in trace] == widths+[1]*(len(ids)-1)
@@ -106,8 +107,47 @@ def run(host, folder, cases, expected, phase, limit=None):
     return gold, peak, turns
 
 
+def terminal_check(args, root):
+    from .ir import Graph
+    graph = Graph()
+    table = torch.eye(16, dtype=torch.bfloat16)
+    weight = graph.weight("tied", [16, 16], table.view(torch.uint16).numpy().tobytes())
+    x = graph.embedding("ids", weight, 528)
+    graph.emit("scores", "linear", [x, weight])
+    base = root/"terminal-base"
+    path = root/"terminal.json"
+    graph.package(base, args.worker)
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                    "--prefill-rows", "512"], check=True)
+    plan = json.loads(path.read_text())
+    assert plan["last_logits"] == "n1" and plan["prefill_rows"] == 512
+    prompt = [1]*511+[9]
+    for mode in ("tail", "all"):
+        dest = root/mode
+        if mode == "all":
+            del plan["last_logits"]
+        graph.package(dest, args.worker, plan=plan)
+        for limit in (127, 512):
+            result = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=17, prefill_rows=limit))
+            assert result["ok"]["token_ids"] == [9]*17
+    try:
+        graph.package(root/"bad-tail", args.worker, plan=dict(plan, last_logits="n0"))
+    except ValueError as exc:
+        assert "invalid terminal projection" in str(exc)
+    else:
+        raise AssertionError("invalid terminal projection accepted")
+    manifest = root/"tail/package/muxrt_model.json"
+    package = json.loads(manifest.read_text())
+    package["targets"]["cuda"]["worker_options"]["graph"]["prefix"]["last_logits"] = "n0"
+    manifest.write_text(json.dumps(package))
+    result = plain(args.host, root/"tail", dict(token_ids=[1], max_new_tokens=1))
+    assert "invalid terminal projection" in str(result)
+    print("Terminal projection, 32-page appends and invalid plans checked")
+
+
 @torch.no_grad()
 def check(args, root):
+    terminal_check(args, root)
     capacity, vocab = 35, 37
     with torch.enable_grad():
         model = train(capacity, vocab)
@@ -145,7 +185,7 @@ def check(args, root):
                                      ([0, 7], capacity, "generation length")]:
                     row = plain(args.host, dest, dict(token_ids=p, max_new_tokens=n))
                     assert "ok" not in row and reason in str(row), row
-                for bad in (0, 17, 1.5):
+                for bad in (0, capacity+1, 1.5):
                     row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=2, prefill_rows=bad))
                     assert "invalid request prefill_rows" in str(row), row
                 # Run without sampling instrumentation, including a page crossing.
@@ -154,11 +194,11 @@ def check(args, root):
                 gold = samples
             assert samples == gold
             if phase == "append":
-                for limit in (1, 7):
+                for limit in (1, 7, 16, 17, 32):
                     control, _, counts = run(args.host, dest, cases, expected, phase, limit)
                     assert control == samples
-                    assert counts[-1] == (35 if limit == 1 else 8)
-                assert turns[-1] == 4
+                    assert counts[-1] == {1: 35, 7: 8, 16: 4, 17: 4, 32: 3}[limit]
+                assert turns[-1] == 2
                 check_resume(args.host, dest, prompt, ids, samples[0])
             print(json.dumps(dict(source=name, phase=phase, peak=peak, cases=len(cases),
                                   turns=turns, positions=sum(len(t) for t in samples), distinct=len(set(ids)))), flush=True)

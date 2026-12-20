@@ -199,9 +199,14 @@ class Graph:
         if plan is not None and "prefill_rows" in plan:
             prefill = plan["prefill_rows"]
             if (not greedy or entry != "append" or type(prefill) is not int or
-                    not 1 <= prefill <= min(page_rows, first["shape"][0])):
+                    not 1 <= prefill <= min(512, first["shape"][0])):
                 raise ValueError("invalid prefill_rows for generation plan")
             ir["prefix"]["prefill_rows"] = prefill
+        if plan is not None and "last_logits" in plan:
+            if (not greedy or entry != "append" or last["op"] != "linear" or
+                    plan["last_logits"] != nodes[-1]["id"] or axes[-1] != "rows"):
+                raise ValueError("invalid terminal projection")
+            ir["prefix"]["last_logits"] = plan["last_logits"]
         if entry == "append" or greedy:
             ir["prefix"]["page_rows"] = page_rows
 

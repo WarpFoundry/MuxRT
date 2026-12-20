@@ -73,6 +73,11 @@ def onnx_graph(path):
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
     for node in g.node:
         name, = node.output
+        # Exporters often share identical immutable masks across layers.
+        if not node.domain and node.op_type == "Identity" and not node.attribute:
+            arg, = node.input
+            refs[name] = refs[arg]
+            continue
         if node.domain or node.op_type not in ops:
             raise ValueError(f"{name}: unsupported ONNX operation {node.domain}.{node.op_type}")
         attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}

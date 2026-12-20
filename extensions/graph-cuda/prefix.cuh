@@ -1,0 +1,95 @@
+// Validate the producer's row-dependency proof before admitting any state.
+// Equal extents alone do not imply equal semantics (T may equal head width).
+#pragma once
+namespace graph {
+
+struct Prefix {
+    string phase = "forward";
+    std::vector<string> axes;
+    std::set<string> history;
+    Json states = Json::object(), groups = Json::array();
+
+    explicit Prefix(const Json& graph) {
+        if (!graph.contains("prefix")) return;
+        const auto& proof = graph.at("prefix");
+        axes = proof.at("axes").get<std::vector<string>>();
+        const auto& nodes = graph.at("nodes");
+        require(axes.size()==nodes.size() && axes.back()=="rows","invalid sequence axes");
+        if (!proof.at("fallback").is_null()) {
+            require(proof.at("fallback").is_string(),"invalid fallback reason");
+            phase = "replay";
+            return;
+        }
+        phase = "append";
+        history.insert("n"+std::to_string(nodes.size()-1));
+        for (size_t i=0; i<nodes.size(); ++i) {
+            if (axes[i]=="keys") history.insert("n"+std::to_string(i));
+            const auto& n=nodes.at(i);
+            if (n.at("op")=="matmul" && axes[i]=="rows") {
+                auto rhs=n.at("args").at(1).get<string>();
+                if (!graph.at("constants").contains(rhs)) history.insert(rhs);
+            }
+        }
+    }
+
+    static void verify_mask(const Operand& operand) {
+        auto width=operand.shape[0];
+        require(operand.weight && width==operand.shape[1],"expected square mask");
+        std::vector<uint16_t> row(width);
+        for (size_t i=0; i<width; ++i) {
+            check(cudaMemcpy(row.data(),operand.weight+i*width,width*2,cudaMemcpyDeviceToHost));
+            for (size_t j=0; j<width; ++j)
+                require(j>i ? row[j]==0xff80 : (row[j]&0x7f80)!=0x7f80,
+                        "unproven causal mask");
+        }
+    }
+
+    Axis verify(size_t i, Op op, const std::vector<Operand>& args) const {
+        if (phase=="forward") return Axis::full;
+        auto a=args.empty() ? Axis::full : args[0].axis;
+        auto b=args.size()<2 ? Axis::full : args[1].axis;
+        const auto& declared=axes.at(i);
+        switch (op) {
+        case Op::input:
+            if (declared=="rows") return Axis::rows;
+            break;
+        case Op::relu:
+            if (a==Axis::rows && declared=="rows") return Axis::rows;
+            break;
+        case Op::transpose:
+            if (a==Axis::rows && declared=="keys") return Axis::keys;
+            break;
+        case Op::matmul:
+            if (a==Axis::rows && b==Axis::weight && declared=="rows") return Axis::rows;
+            if (a==Axis::rows && b==Axis::keys && declared=="scores") return Axis::scores;
+            if (a==Axis::probability && b==Axis::rows && declared=="rows") return Axis::rows;
+            break;
+        case Op::softmax:
+            if (a==Axis::rows && declared=="rows") return Axis::rows;
+            if (declared=="probability" && (a==Axis::bias || (a==Axis::scores && phase=="replay")))
+                return Axis::probability;
+            break;
+        case Op::add:
+        case Op::mul:
+            if (a==Axis::weight) std::swap(a,b);
+            if (declared=="rows" && a==Axis::rows && (b==Axis::rows || b==Axis::weight))
+                return Axis::rows;
+            if (op==Op::add && declared=="bias" && a==Axis::scores && b==Axis::weight) {
+                if (phase=="append") verify_mask(args[0].weight ? args[0] : args[1]);
+                return Axis::bias;
+            }
+            break;
+        }
+        throw std::invalid_argument("invalid prefix proof at node "+std::to_string(i));
+    }
+
+    void bind(Json& node, const string& id, uint64_t bytes) {
+        if (!history.count(id)) return;
+        states[id]={{"group",groups.size()},{"recovery","replay"}};
+        groups.push_back({{"kind","recurrent"},{"layers",1},{"dtype","bf16"},
+                          {"bytes_per_token",0},{"bytes_per_seq",bytes},{"format","matrix-v1-"+id}});
+        node["reads"]={id};
+        node["write"]=id;
+    }
+};
+} // namespace graph

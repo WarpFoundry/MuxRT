@@ -5,6 +5,7 @@
 #include <cuda_bf16.h>
 #include <fstream>
 #include <cmath>
+#include <cstdlib>
 
 namespace graph {
 using namespace muxrt;
@@ -20,16 +21,18 @@ static void check(cudaError_t status) {
 }
 
 enum class Op { input, matmul, transpose, add, mul, relu, softmax };
-__global__ void compute(Op op, const B* a, const B* b, B* out, int m, int n, int k) {
-    const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= m*n) return;
-    const int row = i/n, col = i%n;
+__global__ void compute(Op op, const B* a, const B* b, B* out, int m, int n, int k, int stride, int first, int rows, int cols) {
+    const int local = blockIdx.x * blockDim.x + threadIdx.x;
+    if (local >= rows*cols) return;
+    const int row = local/cols;
+    const int col = local%cols + (op==Op::transpose ? first : 0);
+    const int i = row*n+col;
     float v = 0.f;
     if (op == Op::matmul) {
         for (int j=0; j<k; ++j)
-            v = fmaf(float(a[row*k+j]), float(b[j*n+col]), v);
+            v = fmaf(float(a[row*stride+j]), float(b[j*n+col]), v);
     } else if (op == Op::transpose) {
-        v = float(a[col*m+row]);
+        v = float(a[(col-first)*m+row]);
     } else if (op == Op::add) {
         v = float(a[i]) + float(b[i]);
     } else if (op == Op::mul) {
@@ -41,11 +44,11 @@ __global__ void compute(Op op, const B* a, const B* b, B* out, int m, int n, int
     out[i] = __float2bfloat16(v);
 }
 
-__global__ void normalize(const B* a, B* out, int n) {
+__global__ void normalize(const B* a, B* out, int n, int stride) {
     const int row = blockIdx.x;
     const int lane = threadIdx.x;
-    a += row*n;
-    out += row*n;
+    a += row*stride;
+    out += row*stride;
     float peak = -INFINITY;
     for (int i=lane; i<n; i+=32) peak = fmaxf(peak, float(a[i]));
     for (int d=16; d; d/=2) peak = fmaxf(peak, __shfl_xor_sync(0xffffffff,peak,d));
@@ -62,14 +65,23 @@ static Shape matrix(const Json& value) {
     return value.get<Shape>();
 }
 
+enum class Axis { full, weight, rows, keys, scores, bias, probability };
+
 struct Operand {
     Shape shape;
     const B* weight = nullptr;
     size_t input = 0;
-    const B* get(const TensorModel::Frame& frame) const {
-        return weight ? weight : static_cast<const B*>(frame.input(input).data());
+    Axis axis = Axis::weight;
+    bool compact = false;
+    const B* get(const TensorModel::Frame& frame, size_t first) const {
+        auto* data = weight ? weight : static_cast<const B*>(frame.input(input).data());
+        return compact ? data : data + first*shape[1];
     }
 };
+
+} // namespace graph
+#include "prefix.cuh"
+namespace graph {
 
 static std::vector<float> download(const void* ptr, size_t count) {
     std::vector<B> raw(count);
@@ -83,27 +95,56 @@ struct Instruction {
     Op op;
     Shape shape;
     std::vector<Operand> args;
+    Axis axis;
+    bool append;
+    size_t index;
+    bool measure;
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
         auto* out = static_cast<B*>(dst);
+        const int m=shape[0], n=shape[1];
+        const int first=append ? int(frame.position) : 0;
+        const int end=axis==Axis::full ? m : int(frame.position+1);
+        const int rows=axis==Axis::keys ? m : end-first;
+        const int cols=axis==Axis::full || axis==Axis::rows ? n :
+                       axis==Axis::keys ? end-first : end;
+        size_t copied=0;
+        if (first && frame.state_count()) {
+            const auto& prev=frame.state(0).value();
+            require(prev.spec()==spec,"incompatible prefix history");
+            // Copy only committed coordinates. Pending storage belongs to this
+            // turn and is dropped by the cursor on any subsequent failure.
+            const auto width=(axis==Axis::keys ? first : n)*sizeof(B);
+            copied=width*(axis==Axis::keys ? m : first);
+            check(cudaMemcpy2DAsync(out,n*sizeof(B),prev.data(),n*sizeof(B),width,
+                                    axis==Axis::keys ? m : first,cudaMemcpyDeviceToDevice));
+        }
+        if (measure) frame.record_work({{"node",index},{"rows",rows},{"columns",cols},
+                                        {"history_bytes",copied},{"storage_bytes",spec.bytes()}});
+        // Offset persistent rows once. Query-local operands already begin at
+        // the current row. A key update writes a column, not a contiguous row.
+        if (frame.state_count() && axis!=Axis::keys) out+=first*n;
         if (op == Op::input) {
             const auto& values = frame.request.at("values");
-            require(values.is_array() && values.size()==spec.elements(), "wrong graph input size");
+            require(values.is_array() && values.size()<=size_t(m)*n &&
+                    values.size()%n==0 && values.size()/n>=size_t(end), "wrong graph input size");
             std::vector<B> data;
-            data.reserve(values.size());
-            for (auto& v:values) {
+            data.reserve(rows*n);
+            for (int i=first*n; i<end*n; ++i) {
+                const auto& v=values.at(i);
                 require(v.is_number(), "invalid graph input");
                 data.emplace_back(v.get<float>());
                 require(std::isfinite(float(data.back())), "nonfinite BF16 input");
             }
-            check(cudaMemcpy(out,data.data(),spec.bytes(),cudaMemcpyHostToDevice));
+            check(cudaMemcpy(out,data.data(),data.size()*sizeof(B),cudaMemcpyHostToDevice));
             return;
         }
-        const auto* a = args[0].get(frame);
+        const auto* a = args[0].get(frame,first);
         if (op == Op::softmax) {
-            normalize<<<shape[0],32>>>(a,out,shape[1]);
+            normalize<<<rows,32>>>(a,out,cols,n);
         } else {
-            const auto* b = args.size()==2 ? args[1].get(frame) : nullptr;
-            compute<<<(spec.elements()+255)/256,256>>>(op,a,b,out,shape[0],shape[1],args[0].shape[1]);
+            const auto* b = args.size()==2 ? args[1].get(frame,op==Op::matmul ? 0 : first) : nullptr;
+            int k=args[0].axis==Axis::probability ? end : int(args[0].shape[1]);
+            compute<<<(rows*cols+255)/256,256>>>(op,a,b,out,m,n,k,args[0].shape[1],first,rows,cols);
         }
         check(cudaGetLastError());
     }
@@ -163,6 +204,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     // descriptors and kernel selections only, never session buffers or values.
     TensorRegistry registry(std::make_shared<TensorProfiles>(
         1, [](const Json&, uint64_t) { return Shape{1}; }));
+    Prefix prefix(graph);
+    const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
+    const bool measure=flag && string(flag)=="1";
     Json lowered=Json::array();
     uint64_t workspace=0;
     for (size_t i=0; i<nodes.size(); ++i) {
@@ -183,23 +227,45 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             args.push_back(value);
         }
         auto op=resolve(name,shape,args);
-        Instruction inst{op,shape,std::move(args)};
-        registry.add(key,"",[shape](const ShapeContext& c) {
-            return TensorSpec(DType::BF16,c.domain,shape);
+        auto axis=prefix.verify(i,op,args);
+        Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure};
+        const bool compact=inst.append && !prefix.history.count(id);
+        auto storage=shape;
+        if (compact) storage[0]=1;
+        registry.add(key,"",[storage](const ShapeContext& c) {
+            return TensorSpec(DType::BF16,c.domain,storage);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
-        values.emplace(id,Operand{shape});
-        workspace+=(shape[0]*shape[1]*2+255)/256*256;
+        values.emplace(id,Operand{shape,nullptr,0,axis,compact});
+        const auto size=storage[0]*storage[1]*2;
+        workspace+=(size+255)/256*256*(1+prefix.history.count(id));
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
+        prefix.bind(lowered.back(),id,size);
     }
-    Json phase={{"nodes",lowered},{"next",Json::array()},{"terminal",true}};
-    Json flow={{"entry","forward"},{"phases",{{"forward",phase}}}};
-    Json expected={{"version",1},{"states",Json::object()},{"tasks",{{"forward",flow}}}};
+    const auto& entry=prefix.phase;
+    const bool stepped=entry!="forward";
+    Json next=Json::array();
+    if (stepped) next.push_back(entry);
+    Json phase={{"nodes",lowered},{"next",next},{"terminal",true}};
+    Json flow={{"entry",entry},{"phases",{{entry,phase}}}};
+    Json expected={{"version",1},{"states",prefix.states},{"tasks",{{"forward",flow}}}};
     require(plan.at("execution_plan")==expected,"graph and execution plan disagree");
+    Json spec=prefix.groups.empty() ? Json(nullptr) : Json{{"groups",prefix.groups}};
+    require(plan.value("state_spec",Json(nullptr))==spec,"graph history layout mismatch");
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace);
-    auto finish=[](const string&,const string&,const Json&,uint64_t,const Tensor& value) -> Decision {
-        return {"",Json{{"shape",value.spec().shape()},
-                        {"values",download(value.data(),value.spec().elements())}},1,"steps"};
+    auto width=values.at("n0").shape[1];
+    auto finish=[width,stepped](const string&,const string& phase,const Json& input,
+                                uint64_t pos,const Tensor& value) -> Decision {
+        auto shape=value.spec().shape();
+        if (stepped) {
+            if (pos+1<input.at("values").size()/width) {
+                check(cudaStreamSynchronize(cudaStreamPerThread));
+                return {phase,nullptr,1,"rows"};
+            }
+            shape[0]=pos+1;
+        }
+        return {"",Json{{"shape",shape},{"values",download(value.data(),shape[0]*shape[1])}},
+                1,stepped ? "rows" : "steps"};
     };
     return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory);
 }

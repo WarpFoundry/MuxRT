@@ -36,16 +36,18 @@ class Reference(torch.fx.Interpreter):
         return value
 
 
-def replay(host, folder, inputs, expected, direct):
+def replay(host, folder, inputs, expected, direct, phase=None, observer=None):
     env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin")
     env.pop("PYTHONPATH", None)
+    if observer:
+        env["MUXRT_MEASURE_WORKER_STEPS"] = "1"
     deploy = folder/"deploy.json"
     catalog = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))
     plan, = catalog["plans"]
     commands = [[host, "run", deploy]]
     if direct:
         commands.append([host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"])
-    lines = "".join(json.dumps(dict(id=str(i), model="graph", task="forward",
+    lines = "".join(json.dumps(dict(id=str(i), model="graph", task="forward", trace=bool(phase),
                                     input=dict(values=x.flatten().float().tolist())))+"\n"
                     for i, x in enumerate(inputs))
     outputs = []
@@ -59,6 +61,10 @@ def replay(host, folder, inputs, expected, direct):
             rows.sort(key=lambda r: int(r["id"]))
         for i, (row, ref) in enumerate(zip(rows, expected, strict=True)):
             assert "ok" in row, row
+            if phase:
+                assert [s["phase"] for s in row["trace"]] == [phase]*len(inputs[i]), row
+            if observer:
+                observer(row["trace"])
             y = row["ok"]
             actual = torch.tensor(y["values"]).reshape(y["shape"])
             torch.testing.assert_close(actual, ref, atol=0.0078125, rtol=0.01)

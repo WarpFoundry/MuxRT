@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import shutil
 
+from .prefix import analyze
+
 
 class Graph:
     def __init__(self):
@@ -78,20 +80,45 @@ class Graph:
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"])
         return out
 
-    def package(self, destination, worker):
+    def package(self, destination, worker, *, mode="full"):
         ir = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
         nodes = [dict(id=f"n{i}", op=f"{n['op']}.{i}", reads=[],
                       inputs=[x for x in n["args"] if x not in self.constants])
                  for i, n in enumerate(self.nodes)]
-        phase = dict(nodes=nodes, next=[], terminal=True)
-        flow = dict(entry="forward", phases=dict(forward=phase))
-        execution = dict(version=1, states={}, tasks=dict(forward=flow))
-        workspace = sum((n["shape"][0]*n["shape"][1]*2+255)//256*256 for n in self.nodes)
+        groups, states = [], {}
+        if mode not in ("full", "prefix", "replay"):
+            raise ValueError("unknown graph execution mode")
+        entry = "forward"
+        if mode != "full":
+            prefix = analyze(self, mode == "replay")
+            entry = "replay" if prefix.fallback else "append"
+            ir["prefix"] = dict(axes=prefix.axes, fallback=prefix.fallback)
+        workspace = 0
+        for node, source in zip(nodes, self.nodes, strict=True):
+            rows, cols = source["shape"]
+            name = node["id"]
+            # Row-local temporaries only need the current query. Transposed
+            # keys and tensors used as history keep their original strides.
+            compact = entry == "append" and name not in prefix.history
+            size = (1 if compact else rows)*cols*2
+            workspace += (size+255)//256*256
+            if entry == "append" and name in prefix.history:
+                # Preserve the committed version while the next turn runs.
+                workspace += (size+255)//256*256
+                states[name] = dict(group=len(groups), recovery="replay")
+                groups.append(dict(kind="recurrent", layers=1, dtype="bf16", bytes_per_token=0,
+                                   bytes_per_seq=size, format=f"matrix-v1-{name}"))
+                node.update(reads=[name], write=name)
+        phase = dict(nodes=nodes, next=[] if mode == "full" else [entry], terminal=True)
+        flow = dict(entry=entry, phases={entry: phase})
+        execution = dict(version=1, states=states, tasks=dict(forward=flow))
         mib = 1 << 20
         target = dict(native_worker="worker", max_sessions=1,
                       resident_mib={"$device": 448+(len(self.weights)+mib-1)//mib, "cpu:0": 256},
                       session_mib={"$device": (workspace+mib-1)//mib}, work_mib={"$device": 16},
                       worker_options=dict(graph=ir), execution_plan=execution)
+        if groups:
+            target["state_spec"] = dict(groups=groups)
         manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
                         files=["weights.bin", "worker"])
         destination = Path(destination)

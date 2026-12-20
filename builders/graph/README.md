@@ -269,14 +269,16 @@ neither the graph nor the stored KV layout.
 
 ### Projection weight layout
 
-The worker scans the physical uses of each constant during load. Only
-weights used exclusively as linear right-hand operands are eligible for
-in-place packing. The base address must be 16-byte aligned, both matrix
+The worker scans the physical uses of each constant during load. A linear
+right-hand operand can be packed in place if all its other consumers
+are projections or embedding lookups. The base address must be 16-byte aligned, both matrix
 dimensions must be multiples of 16, and one 16-feature panel must fit in
 48 KiB of shared memory. The loader stages each disjoint panel once before
-overwriting its device storage. Tied embeddings, mixed-use constants and
-larger panels keep the on-disk layout. Neither the package bytes nor the
-resident weight allocation changes.
+overwriting its device storage. Prompt and feedback lookups translate the
+selected row and feature directly to packed fragment offsets. A third use
+such as ordinary matrix multiplication requires canonical rows for all
+consumers. Embedding-only weights remain untouched. This preserves the
+package bytes and resident allocation.
 
 Packed projections read four consecutive 32-bit words per lane for each
 16-channel fragment. Both layouts use the same FP32 MMA reduction order.
@@ -284,6 +286,22 @@ Single-row calls with input widths divisible by 192 load twelve fragments
 per iteration. Causal attention handles complete 16-key pages separately
 from the masked last page. In particular, a query exactly at the end of a
 page still processes that page once.
+
+To compare with the row-major embedding path, build the control worker
+from MuxRT f283a999 and the candidate from the current checkout with the
+same CUDA architecture. Use the capacity-528 ONNX export and the same
+installed host for both workers.
+
+```sh
+python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
+    "$AXONMILL/axonmill/compilers/prefix.py" "$work/decoder.onnx" \
+    --baseline-worker "$CONTROL_WORKER"
+```
+
+The SDK comparison uses the default unpaired plan. For paired gate and
+vLLM measurements use the [paired commands](#共享输入的门控投影) below.
+The same worker performs both row-major and packed lookup tests in
+`builders.graph.check_generation`.
 
 ## DDPM 去噪图
 

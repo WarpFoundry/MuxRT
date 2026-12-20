@@ -68,18 +68,18 @@ static Json resume_tokens(const Json& input,uint64_t position,const Json& chunk,
 }
 
 __global__ void feedback(const int* const* pages, unsigned width, unsigned start,
-                         const B* table, B* output, int features, int elements) {
+                         const B* table, B* output, int features, int elements, bool packed) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i>=elements) return;
     unsigned pos=start+i/features;
     int id=pages[pos/width][pos%width];
-    output[i]=table[id*features+i%features];
+    output[i]=panels::lookup(table,id,i%features,features,packed);
 }
 
 struct PromptIds { unsigned ids[Prefix::page_rows]; };
-__global__ void gather_prompt(PromptIds prompt,const B* table,B* out,unsigned features,unsigned n) {
+__global__ void gather_prompt(PromptIds prompt,const B* table,B* out,unsigned features,unsigned n,bool packed) {
     unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
-    if (i<n) out[i]=table[prompt.ids[i/features]*features+i%features];
+    if (i<n) out[i]=panels::lookup(table,prompt.ids[i/features],i%features,features,packed);
 }
 
 static void embedding(const TensorModel::Frame& frame, const Operand& table, B* output,
@@ -98,7 +98,7 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
             prompt.ids[j]=id.get<unsigned>();
         }
         unsigned n=count*features;
-        gather_prompt<<<(n+255)/256,256>>>(prompt,table.weight,output+(i-first)*features,features,n);
+        gather_prompt<<<(n+255)/256,256>>>(prompt,table.weight,output+(i-first)*features,features,n,table.packed);
         check(cudaGetLastError());
         i+=count;
     }
@@ -108,7 +108,7 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
     // Prediction at position p supplies input p+1. No CPU token round trip.
     int elements=(end-i)*features;
     feedback<<<(elements+255)/256,256>>>(static_cast<const int* const*>(rows->directory()),
-        rows->width(),i-1,table.weight,output+(i-first)*features,features,elements);
+        rows->width(),i-1,table.weight,output+(i-first)*features,features,elements,table.packed);
     check(cudaGetLastError());
 }
 

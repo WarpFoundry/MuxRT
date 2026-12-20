@@ -354,8 +354,8 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
     require(offset==bytes, "unclaimed weights");
 
-    // Preserve canonical row layout for every non-projection consumer,
-    // including tied embedding tables. Each constant is transformed once.
+    // A projection and its embedding can share one packed allocation.
+    // Any other consumer still requires canonical rows.
     std::set<string> projections,canonical;
     for (const auto& node:nodes) {
         const auto& args=node.at("args");
@@ -363,7 +363,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             auto name=args.at(i).get<string>();
             if (!values.count(name)) continue;
             if (node.at("op")=="linear" && i==1) projections.insert(name);
-            else canonical.insert(name);
+            else if (node.at("op")!="embedding" || i!=0) canonical.insert(name);
         }
     }
     for (const auto& id:projections) {

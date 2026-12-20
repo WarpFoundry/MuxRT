@@ -21,6 +21,16 @@ __global__ void pack_projection(uint4* w,int inputs) {
     }
 }
 
+// Inverse of pack_projection for row gathers. A lane owns two adjacent
+// features in each half of the tile and both rows separated by eight.
+__device__ inline B lookup(const B* table,unsigned row,unsigned feature,unsigned inputs,bool packed) {
+    if (!packed) return table[row*inputs+feature];
+    unsigned panel=(row/16)*16*inputs+(feature/16)*256;
+    unsigned lane=(row%8)*4+(feature%8)/2;
+    unsigned element=(feature/8%2)*4+(row/8%2)*2+feature%2;
+    return table[panel+lane*8+element];
+}
+
 template<bool Packed>
 __device__ inline muxrt::cuda::bf16_detail::A fragment(const B* w,int panel,int inputs,int j) {
     if constexpr (Packed) {

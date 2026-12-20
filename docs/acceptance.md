@@ -1,5 +1,21 @@
 # 需求、实现与提交对照
 
+## 共享嵌入与输出投影的显存布局
+
+[布局与复现](../builders/graph/README.md#projection-weight-layout)。删除共享嵌入强制保留行主序的分支。CUDA 装载器为符合条件的权重原地重排一次，提示和反馈查表直接读取同一块显存。若还存在普通矩阵乘等消费者，整个常量回退到行主序。AxonMill `2508732` 也允许符合条件的共享门控分支参与配对。48 × 48 非对称表覆盖所有行、面板和混合消费者，逐元素误差为零。门控测试覆盖共享和独立权重。Torch 与 ONNX 的生成回放各在增量和重算下检查 141 个位置，包含跨页、续写和恢复。
+
+[SDK 交替测试](../replays/evidence/graph-checkpoint/tied-sdk.json)固定未配对计划，16 × 49152 个 logits 完全一致，24 对请求首 ID 中位数从 2.722 降到 2.503 ms，后续 16 个 ID 从 35.791 降到 33.935 ms。[独立 CUPTI 采样](../replays/evidence/graph-checkpoint/tied-512-activity.json)使用下表的配对计划，旧新新旧顺序。512 行提示后每步 GPU 执行跨度从约 2352 降至 2250 µs，装载重排从 210 次增到 211 次，增加约 0.26 ms。该工作进程使用 sm_120 编译，未测其他硬件。
+
+RTX 5060 Ti 上使用 SmolLM2-135M-Instruct BF16，容量 528，预填充上限 512。对照[此前配对计划](../replays/evidence/graph-checkpoint/vllm-gate-paired.json)与[本轮 ABBA](../replays/evidence/graph-checkpoint/vllm-tied.json)，图、权重、输入、策略和参考配置相同。旧版和新版各自独立跑 ABBA。下表 vLLM 为本轮结果。MuxRT 峰值 576 MiB，vLLM 628 MiB。
+
+| 提示长度 | 首 ID 毫秒 旧版 → 新版 / vLLM | 续写 ID/s 旧版 → 新版 / vLLM |
+|---|---:|---:|
+| 16 | 2.578 → 2.442 / 5.598 | 453.0 → 481.6 / 729.8 |
+| 128 | 3.165 → 2.947 / 5.639 | 445.0 → 472.2 / 729.7 |
+| 512 | 7.611 → 7.494 / 6.497 | 401.4 → 420.1 / 715.2 |
+
+新旧 MuxRT 的 30 条生成序列全部相同。两版与 vLLM 均有相同的 7 条序列不同。输出一致性、长提示首 ID 和各档解码性能仍未通过。
+
 ## 复用基础图生成候选
 
 [安装与命令](../builders/graph/README.md#使用安装包)。AxonMill `44a185b` 删除计划生成后重读 Torch 或 ONNX 的步骤。MuxRT 的检查点回放也从原先每种格式导入三次改为一次，完整重算和增量候选共用同一基础图。基础包中的 worker、旧执行计划与资源声明不参与新制品构建。[发布测试](../.github/scripts/smoke-graph-builder.sh)移除源模型和旧 worker 后重建并逐文件对照，拒绝重复叠加计划、权重损坏及未通过检查的输出。

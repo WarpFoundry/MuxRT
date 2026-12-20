@@ -145,6 +145,31 @@ def terminal_check(args, root):
     print("Terminal projection, 32-page appends and invalid plans checked")
 
 
+def shared_table_check(args, root):
+    from .ir import Graph
+    # Every row, 16-feature panel and lane must round-trip. A third reader
+    # using ordinary matrix multiplication forces the canonical layout.
+    table = torch.randint(-3, 4, (48, 48), generator=torch.Generator().manual_seed(11)).bfloat16()
+    prompt = [(i*17+11) % 48 for i in range(48)]
+    rows = table[prompt]
+    for mixed in (False, True):
+        graph = Graph()
+        tied = graph.weight("table", [48, 48], table.view(torch.uint16).numpy().tobytes())
+        x = graph.embedding("ids", tied, len(prompt))
+        scores = graph.emit("head", "linear", [x, tied])
+        expected = rows @ table.T
+        if mixed:
+            other = graph.emit("other", "matmul", [x, tied])
+            graph.emit("sum", "add", [scores, other])
+            expected += rows @ table
+        dest = root/f"shared-{mixed}"
+        graph.package(dest, args.worker)
+        result = plain(args.host, dest, dict(token_ids=prompt))
+        actual = torch.tensor(result["ok"]["values"]).reshape_as(expected)
+        torch.testing.assert_close(actual, expected.float(), rtol=0, atol=0)
+    print("Packed and mixed-use embedding tables match the canonical reference")
+
+
 def gated_blocks(args, root):
     from .ir import Graph
     # Expose the product directly as logits. Include reversed operands,
@@ -156,7 +181,7 @@ def gated_blocks(args, root):
             value = torch.randint(-5, 6, (32, width), generator=rng).bfloat16()/16
             return graph.weight(name, list(value.shape), value.view(torch.uint16).numpy().tobytes()), value
         ids, table = weight("table")
-        left, a = weight("gate")
+        left, a = (ids, table) if width in (32, 192) else weight("gate")
         right, b = weight("up")
         x = graph.embedding("input", ids, 65)
         gate = graph.emit("left", "linear", [x, left])
@@ -239,6 +264,7 @@ def attention_blocks(args, root):
 @torch.no_grad()
 def check(args, root):
     terminal_check(args, root)
+    shared_table_check(args, root)
     gated_blocks(args, root)
     attention_blocks(args, root)
     capacity, vocab = 35, 37

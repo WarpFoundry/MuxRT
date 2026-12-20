@@ -1340,3 +1340,28 @@ bin/muxrt import "$SD15" from-onnx --graph "$EXPORTS/vae.onnx"
 导入器逐个检查权重、投影和残差连接，从输出回溯得到有序块，替换暂存描述的
 `vae` 字段。当前不支持外部 VAE 实现计划。省略 `--graph` 时使用插件内置的
 相同描述，无需 Python。完整验证见[插件说明](../../extensions/sd15-cuda/README.md#vae-graph-import)。
+
+## 空间图权重分块核对
+
+[共用空间图前端](spatial.py)将 Torch 和 ONNX 算子转换成相同的空间节点，
+再交给 DDPM 或 VAE 的匹配器。按权重名、形状、精度和原始字节匹配已有
+safetensors 检查点。每批约 4 MiB，至少读取一整行。支持 pread 的 safetensors
+按需读取，旧接口沿用内存映射。外部 ONNX 文件直接按偏移读取。
+内联 ONNX 仍需解析 protobuf，Torch 仍需加载导出程序。
+
+使用包含 torch、onnx、numpy、safetensors 的 Python 环境，在 Linux 上运行。
+两个目录参数分别指向对照和候选安装包的 libexec/muxrt-graph/graph。
+导出目录包含 denoiser.pt2、vae.pt2 及对应的 ONNX 文件和外部权重。
+
+```sh
+# AxonMill 仓库
+python3 -m axonmill.compilers.export_denoiser "$DDPM" "$EXPORTS" --external-data
+python3 -m axonmill.compilers.export_vae "$SD15" "$EXPORTS"
+# MuxRT 仓库
+python3 -I -B replays/benchmarks/native_stock/spatial_import.py \
+  "$CONTROL" "$CANDIDATE" "$EXPORTS" "$DDPM" "$SD15"
+```
+
+回放使用独立进程执行安装版 Python 入口，每个组合测三次，交替执行顺序。
+每次生成的描述都必须与仓库默认描述逐字节相同。记录导入子进程的峰值常驻
+内存，不包含主程序的部署目录复制、CUDA 加载和推理。

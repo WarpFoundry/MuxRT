@@ -5,7 +5,7 @@ from unittest import TestCase
 
 import torch
 
-from .denoiser import from_torch
+from .spatial import from_torch
 from .frontends import torch_graph
 
 

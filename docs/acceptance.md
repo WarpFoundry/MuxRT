@@ -5690,3 +5690,22 @@ UNet 和 VAE 在加载时绑定前向依赖与让出边界。会话不再维护�
   两步服务回放在整步、单块、时间片三种调度下均得到同一 RGB，常驻额度均为 2964 MiB。
 - 独立的 Diffusers 对照只检查了一个输入上的注意力适配误差。它与新版和旧版
   MuxRT 的逐字节对照分开统计。尚未验证完整模型的图像质量和 SGLang Diffusion 性能。
+
+### 空间图权重分块核对
+
+[原始记录](../replays/evidence/graph-checkpoint/spatial-import.json)对照 MuxRT
+6f642fec 和当前导入器，按安装布局暂存两个版本的入口，使用 AxonMill 480511d
+产物、Torch 2.14、ONNX 1.24、safetensors 0.8.0。Linux 子进程峰值 RSS
+如下，单位为 MiB，取三次中位数。[复现步骤](../builders/graph/README.md#空间图权重分块核对)。
+
+| 输入 | 旧版 | 分块读取 | 降幅 |
+|---|---:|---:|---:|
+| DDPM FP32 外部 ONNX | 305.1 | 73.5 | 75.9% |
+| DDPM FP32 Torch Export | 949.1 | 812.6 | 14.4% |
+| SD1.5 VAE FP16 外部 ONNX | 351.7 | 72.2 | 79.5% |
+| SD1.5 VAE FP16 Torch Export | 854.3 | 760.3 | 11.0% |
+
+24 次导入的描述均与各自内置描述逐字节相同。DDPM 的 185 节点 CUDA 回放、
+VAE 双格式匹配与错误图拒绝通过。分块测试覆盖尾块符号位变化、NaN 载荷、
+截短输入、别名和模拟旧版 safetensors 调用签名。旧版真实环境的峰值未测。
+该表只衡量离线主存，未测在线延迟、吞吐或显存。

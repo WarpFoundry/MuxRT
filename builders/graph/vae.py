@@ -1,26 +1,21 @@
 """Match a decoder chain from the checked spatial graph, walking back from RGB."""
 import json
 import numpy as np
-from safetensors.numpy import load_file
 
 if __package__:
-    from .denoiser import Graph, Ref, check, from_onnx, from_torch
+    from .spatial import SpatialGraph, Ref, check, import_spatial
 else:
-    from denoiser import Graph, Ref, check, from_onnx, from_torch
+    from spatial import SpatialGraph, Ref, check, import_spatial
 
 
-class Decoder(Graph):
+class Decoder(SpatialGraph):
     shapes = {"latent": (1, 4, 64, 64)}
     output_shape = (1, 3, 512, 512)
     dtype = np.float16
     attention_width = 512
 
-    def __init__(self, checkpoint):
-        params = load_file(checkpoint/"vae/diffusion_pytorch_model.fp16.safetensors")
-        self.params = {k: v for k, v in params.items() if k.startswith(("post_quant_conv.", "decoder."))}
-        self.nodes = [{"op": "latent"}]
-        self.used = set()
-        self.cache = {}
+    weights = "vae/diffusion_pytorch_model.fp16.safetensors"
+    prefixes = ("post_quant_conv.", "decoder.")
 
     def finish(self, output):
         check(isinstance(output, Ref) and output.rank == 4, "expected spatial decoder output")
@@ -80,7 +75,7 @@ class Decoder(Graph):
                     skip = projection(skip, name+".conv_shortcut", 1)
                 blocks.append(dict(op="residual", name=name, channels=end["channels"]))
             check(skip == i, "decoder residual edge mismatch")
-        check(len(visited) == len(self.nodes)-1 and self.used == self.params.keys(),
+        check(len(visited) == len(self.nodes)-1 and self.used == self.params,
               "unreachable nodes or missing decoder parameters")
         return list(reversed(blocks))
 
@@ -89,8 +84,6 @@ def build(source, checkpoint, template, plan=None):
     if plan is not None:
         raise ValueError("VAE implementation plans are unsupported")
     profile = json.loads(template.read_bytes())
-    frontend = {".onnx": from_onnx, ".pt2": from_torch}.get(source.suffix)
-    check(frontend is not None, "expected .pt2 or .onnx")
-    blocks = frontend(source, Decoder(checkpoint))
+    blocks = import_spatial(source, checkpoint, Decoder)
     profile["vae"] = dict(version=1, blocks=blocks)
     return json.dumps(profile, indent=2)+"\n"

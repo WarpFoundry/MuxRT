@@ -114,7 +114,7 @@ def onnx_graph(path, *, stream=False):
             tables[w.name] = graph.bind(w.name, [w.dims[1], 2*w.dims[2]], angles)
         else:
             def chunks(tensor=w):
-                return initializer(tensor, bf16_chunks=True)
+                return initializer(tensor, chunk_bytes=4 << 20)
             refs[w.name] = graph.bind_chunks(w.name, list(w.dims), chunks)
     ops = {"MatMul": "matmul", "Add": "add", "Mul": "mul",
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}

@@ -1,0 +1,78 @@
+{
+  "denoiser.onnx": {
+    "descriptor_sha256": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957",
+    "peak_kib": {
+      "control": [
+        312520,
+        312156,
+        312424
+      ],
+      "candidate": [
+        75244,
+        75156,
+        75248
+      ]
+    },
+    "median_kib": {
+      "control": 312424,
+      "candidate": 75244
+    }
+  },
+  "denoiser.pt2": {
+    "descriptor_sha256": "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957",
+    "peak_kib": {
+      "control": [
+        972056,
+        971876,
+        971892
+      ],
+      "candidate": [
+        832116,
+        831964,
+        832140
+      ]
+    },
+    "median_kib": {
+      "control": 971892,
+      "candidate": 832116
+    }
+  },
+  "vae.onnx": {
+    "descriptor_sha256": "a0705e654a1a1003a46eea9177e1c354ffa5866615a8410966defe545ed2d6ea",
+    "peak_kib": {
+      "control": [
+        360148,
+        360052,
+        360140
+      ],
+      "candidate": [
+        73912,
+        73988,
+        73944
+      ]
+    },
+    "median_kib": {
+      "control": 360140,
+      "candidate": 73944
+    }
+  },
+  "vae.pt2": {
+    "descriptor_sha256": "a0705e654a1a1003a46eea9177e1c354ffa5866615a8410966defe545ed2d6ea",
+    "peak_kib": {
+      "control": [
+        874788,
+        873908,
+        875036
+      ],
+      "candidate": [
+        778544,
+        778724,
+        778536
+      ]
+    },
+    "median_kib": {
+      "control": 874788,
+      "candidate": 778544
+    }
+  }
+}

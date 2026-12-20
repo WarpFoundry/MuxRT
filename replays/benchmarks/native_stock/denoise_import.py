@@ -18,9 +18,9 @@ sys.path.insert(0, str(ROOT))
 from builders.graph.denoiser import build
 
 
-def reject(source, checkpoint, reason):
+def reject(source, checkpoint, template, reason):
     try:
-        build(source, checkpoint)
+        build(source, checkpoint, template)
     except ValueError as error:
         if reason in str(error):
             return
@@ -35,9 +35,10 @@ def main():
     args = parser.parse_args()
     source = args.exports/"denoiser.onnx"
     checkpoint = args.checkpoint.resolve()
-    descriptor = build(source, checkpoint)
+    template = args.package/"plugin.json"
+    descriptor = build(source, checkpoint, template)
     assert "torch" not in sys.modules
-    assert descriptor == build(args.exports/"denoiser.pt2", checkpoint)
+    assert descriptor == build(args.exports/"denoiser.pt2", checkpoint, template)
     assert descriptor == (args.package/"plugin.json").read_text()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -47,25 +48,25 @@ def main():
         group = next(a for a in conv.attribute if a.name == "group")
         group.i = 2
         onnx.save(model, invalid)
-        reject(invalid, checkpoint, "bad Conv attributes")
+        reject(invalid, checkpoint, template, "bad Conv attributes")
         group.i = 1
         attn = next(n for n in model.graph.node if n.op_type == "Attention")
         heads = next(a for a in attn.attribute if a.name == "q_num_heads")
         heads.i = 2
         onnx.save(model, invalid)
-        reject(invalid, checkpoint, "unsupported ONNX node")
+        reject(invalid, checkpoint, template, "unsupported ONNX node")
         heads.i = 1
         # Shape equality alone is insufficient to substitute a different tensor.
         shape = next(n for n in model.graph.node if n.op_type == "Shape")
         original = shape.input[0]
         shape.input[0] = "sample"
         onnx.save(model, invalid)
-        reject(invalid, checkpoint, "unsupported ONNX node")
+        reject(invalid, checkpoint, template, "unsupported ONNX node")
         shape.input[0] = original
         param = model.graph.initializer[0]
         param.raw_data = bytes([param.raw_data[0] ^ 1])+param.raw_data[1:]
         onnx.save(model, invalid)
-        reject(invalid, checkpoint, "checkpoint mismatch")
+        reject(invalid, checkpoint, template, "checkpoint mismatch")
 
         package = work/"edited"
         package.mkdir()

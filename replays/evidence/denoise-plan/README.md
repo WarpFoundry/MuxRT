@@ -89,66 +89,64 @@ MuxRT 2fcc8c3d and AxonMill a57f926. One RTX 5060 Ti, CUDA 13.0.88, the same FP3
 
 The [holdout](holdout.json) uses 12 new seeds and 20 steps. The 52-projection variant reduced median request time from 424.05 to 325.18 ms. [Observed tensor lifetimes](implicit-memory.json) show 123,678,720 fewer bytes of cumulative temporary outputs per step and a reduction in peak live payload from 18,364,416 to 4,732,928 bytes. These are logical tensor sizes. The session allowance includes slot sizing and state. Neither number measures actual GPU traffic or process memory. The unmodified descriptor remains the default for other machines.
 
-From MuxRT, with AXONMILL pointing to the optimizer checkout and the host and SDK built as above, use the same worker for every candidate. The commands below replay the measured winner. On a new system, check the selected digest before choosing the holdout package.
+Use the installed host with its graph builder and DDPM plugin, absolute CHECKPOINT and EXPORTS paths, and AXONMILL pointing to the optimizer checkout. Keep the local host and SDK built as above for the probe harness. Generate every plan from the same base deployment. Import each plan through the installed host. The commands below replay the measured winner. On a new system check the selected digest before choosing the holdout package.
 
 ```sh
 work=$(mktemp -d)
 bench=replays/benchmarks/native_stock
 evidence=replays/evidence/denoise-plan
 host=target/release/muxrt
-sh extensions/ddpm-cuda/build.sh "$work"
-base="$work/ddpm"
-python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$base" "$base" \
-  --observations "$work/base.json" > "$work/images.json"
-cmp "$work/images.json" "$evidence/images.json"
+"$HOST" import "$CHECKPOINT" "$work/original" --graph "$EXPORTS/denoiser.onnx"
+base="$work/original/package"
+python3 "$bench/denoise_installed.py" "$HOST" "$work/original" --observations "$work/base.json" > "$work/images.json"
 for mb in 0 1 4 8; do
-  mkdir "$work/m$mb"
-  cp "$base/worker" "$work/m$mb/"
-  (cd "$AXONMILL" && python3 -m axonmill.compilers.implicit_conv "$base/plugin.json" \
-    "$work/base.json" "$work/m$mb/plugin.json" --minimum-bytes "$((mb*1048576))")
+  (cd "$AXONMILL" && python3 -m axonmill.compilers.denoiser_plan "$work/original" "$work/m$mb.json" \
+    --observations "$work/base.json" --minimum-bytes "$((mb*1048576))")
+  "$HOST" import "$CHECKPOINT" "$work/m$mb" --graph "$EXPORTS/denoiser.onnx" --plan "$work/m$mb.json"
+  cmp "$base/worker" "$work/m$mb/package/worker"
 done
-python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$base" "$work/m0" \
-  "$work/m1" "$work/m4" "$work/m8" --rounds 10 --steps 12 > "$work/screen.json"
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$base" "$work/m0/package" \
+  "$work/m1/package" "$work/m4/package" "$work/m8/package" --rounds 10 --steps 12 > "$work/screen.json"
 (cd "$AXONMILL" && python3 -m axonmill.compilers.select_variant "$work/screen.json")
-sha256sum "$work"/m*/plugin.json
-python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$base" "$work/m0" \
+sha256sum "$work"/m*/package/plugin.json
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$base" "$work/m0/package" \
   --rounds 12 --steps 20 --seed 3000 > "$work/holdout.json"
 (cd "$AXONMILL" && python3 -m axonmill.compilers.select_variant "$work/screen.json" \
-  --holdout "$work/holdout.json" --candidate "$work/m0/plugin.json")
-python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$base" "$work/m0" \
+  --holdout "$work/holdout.json" --candidate "$work/m0/package/plugin.json")
+python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$base" "$work/m0/package" \
   --observations "$work/selected.json" > "$work/images.json"
 cmp "$work/images.json" "$evidence/images.json"
 python3 "$bench/denoise_latents.py" "$host" "$CHECKPOINT" "$PWD" "$PWD" \
-  --candidate-descriptor "$work/m0/plugin.json" > "$work/latents.json"
+  --candidate-descriptor "$work/m0/package/plugin.json" > "$work/latents.json"
 cmp "$work/latents.json" "$evidence/latents.json"
 for variant in base selected; do
   python3 -I "$AXONMILL/axonmill/compilers/phase_memory.py" "$work/$variant.json" > "$work/$variant-memory.json"
 done
 ```
 
-Deploy the selected worker with its descriptor. The optional second argument to extensions/ddpm-cuda/build.sh installs an external descriptor into a fresh build. Repeat validation for a new binary. The extra logical field on observations identifies the producing descriptor value. Zero marks operations outside the imported graph.
+Deploy the selected imported package. Recollect observations whenever the worker or base descriptor changes. Logical indices refer to values in the normalized graph. Zero marks operations outside the imported graph.
 
 ## Two-source channel views
 
-Start with the m0 descriptor from the implicit convolution replay above. AxonMill b3a8def marks compatible logical joins with `implementation: "channel_view"`. Both Torch and ONNX imports produced the same candidate bytes. The native extension independently checks every reader, exposes both inputs to the existing scratch planner and preserves the original channel order. Baseline descriptors keep explicit copies, including for consumers without view support.
+Generate a combined plan from the original deployment and trace. Both Torch and ONNX imports can consume the same choices. The native extension independently checks each reader and keeps both sources live through their last use. Unsupported consumers retain explicit copies.
 
 ```sh
-mkdir -p "$work/joined"
-cp "$work/m0/worker" "$work/joined/"
-python3 -I "$AXONMILL/axonmill/compilers/channel_view.py" "$work/m0/plugin.json" "$work/joined/plugin.json"
-python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$work/m0" "$work/joined" \
+(cd "$AXONMILL" && python3 -m axonmill.compilers.denoiser_plan "$work/original" "$work/views.json" \
+  --observations "$work/base.json" --minimum-bytes 0 --channel-views)
+"$HOST" import "$CHECKPOINT" "$work/joined" --graph "$EXPORTS/denoiser.pt2" --plan "$work/views.json"
+python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$work/m0/package" "$work/joined/package" \
   --observations "$work/joined.json" > "$work/view-images.json"
 cmp "$work/view-images.json" "$evidence/images.json"
 python3 "$bench/denoise_latents.py" "$host" "$CHECKPOINT" "$PWD" "$PWD" \
-  --baseline-descriptor "$work/m0/plugin.json" --candidate-descriptor "$work/joined/plugin.json" > "$work/view-latents.json"
+  --baseline-descriptor "$work/m0/package/plugin.json" --candidate-descriptor "$work/joined/package/plugin.json" > "$work/view-latents.json"
 cmp "$work/view-latents.json" "$evidence/latents.json"
 python3 -I "$AXONMILL/axonmill/compilers/phase_memory.py" "$work/joined.json" > "$work/joined-memory.json"
-python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$work/m0" "$work/joined" \
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$work/m0/package" "$work/joined/package" \
   --rounds 20 --steps 12 --seed 1000 > "$work/view-screen.json"
-python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$work/m0" "$work/joined" \
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$work/m0/package" "$work/joined/package" \
   --rounds 20 --steps 16 --seed 2000 > "$work/view-holdout.json"
 python3 -I "$AXONMILL/axonmill/compilers/select_variant.py" "$work/view-screen.json" \
-  --holdout "$work/view-holdout.json" --candidate "$work/joined/plugin.json"
+  --holdout "$work/view-holdout.json" --candidate "$work/joined/package/plugin.json"
 ```
 
 The m0 package appears as base in the [screen](channel-view/screen.json) and [holdout](channel-view/holdout.json). Both used a single worker binary across variants. The separate latent comparison used an instrumented binary. The replay also changes one reader after another compatible reader and checks that native inspection refuses the invalid descriptor.

@@ -54,7 +54,8 @@ def benchmark(host, checkpoint, packages, rounds, steps, seed):
             clients.append(proc)
             target = info["target"]
             nodes = target["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]
-            variants.append(dict(name=package.name, session_mib=target["session_mib"]["$device"],
+            name = package.parent.name if package.name == "package" else package.name
+            variants.append(dict(name=name, session_mib=target["session_mib"]["$device"],
                                  implicit=sum(n["op"].startswith("conv3x3.") for n in nodes),
                                  descriptor_sha256=hashlib.sha256((package/"plugin.json").read_bytes()).hexdigest(),
                                  request_ms=[]))

@@ -1,9 +1,7 @@
 """Build the static DDPM worker descriptor from an exported FP32 denoiser."""
-import argparse
 import hashlib
 from dataclasses import dataclass
 import json
-from pathlib import Path
 
 import numpy as np
 from safetensors.numpy import load_file
@@ -318,10 +316,8 @@ def apply_plan(graph, checkpoint, plan):
         node["implementation"] = item["implementation"]
 
 
-def build(source, checkpoint, template=None, plan=None):
+def build(source, checkpoint, template, plan=None):
     # Keep the installed matcher, ABI and task contract outside the exported graph.
-    if template is None:
-        template = Path(__file__).resolve().parents[2]/"extensions/ddpm-cuda/plugin.json"
     original = template.read_text()
     descriptor = json.loads(original)
     check("denoiser" in descriptor, "expected a denoiser plugin")
@@ -334,11 +330,3 @@ def build(source, checkpoint, template=None, plan=None):
         return original
     descriptor["denoiser"] = graph
     return json.dumps(descriptor, sort_keys=True, separators=(",", ":"))+"\n"
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("source", "checkpoint", "output"):
-        parser.add_argument(key, type=Path)
-    args = parser.parse_args()
-    args.output.write_text(build(args.source, args.checkpoint))

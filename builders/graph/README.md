@@ -325,17 +325,17 @@ python3 "$check" "$HOST" onnx pt2 joint-onnx joint-pt2
 
 ## DDPM 去噪图
 
-[独立入口](denoiser.py)接收可信的静态 FP32 图和原始检查点。使用 Python 3.10 以上、NumPy 和 safetensors。按输入格式分别安装 Torch 或 ONNX。导入 ONNX 无需 Torch。预构建的插件已带有生成好的描述文件，部署时无需安装导出器和导入器。
+[去噪图前端](denoiser.py)由安装版导入命令调用，接收可信的静态 FP32 图、原始检查点和引擎提供的插件模板。使用 Python 3.11 以上、NumPy 和 safetensors。按输入格式分别安装 Torch 或 ONNX。导入 ONNX 无需 Torch。预构建的插件已带有生成好的描述文件，部署时无需安装导出器和导入器。
 
 在 AxonMill 仓库运行 `python -m axonmill.compilers.export_denoiser "$CHECKPOINT" "$EXPORTS"`，或提供符合下述约定的等价图。在 MuxRT 根目录运行以下命令。
 
 ```sh
 work=$(mktemp -d)
 for format in pt2 onnx; do
-  python -m builders.graph.denoiser "$EXPORTS/denoiser.$format" "$CHECKPOINT" "$work/$format.json"
+  "$HOST" import "$CHECKPOINT" "$work/$format" --graph "$EXPORTS/denoiser.$format"
 done
-cmp "$work/onnx.json" "$work/pt2.json"
-cmp "$work/pt2.json" extensions/ddpm-cuda/plugin.json
+cmp "$work/onnx/package/plugin.json" "$work/pt2/package/plugin.json"
+cmp "$work/pt2/package/plugin.json" extensions/ddpm-cuda/plugin.json
 sh extensions/ddpm-cuda/build.sh "$work/current"
 cargo build --locked --release -p muxrt --bin muxrt --example stream_input
 python replays/benchmarks/native_stock/denoise_import.py target/release/muxrt \

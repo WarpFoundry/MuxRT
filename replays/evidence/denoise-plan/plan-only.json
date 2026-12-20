@@ -1,0 +1,41 @@
+{
+  "deployments": [
+    {
+      "deployment": "base",
+      "physical_nodes": 240,
+      "session_mib": 31
+    },
+    {
+      "deployment": "m0",
+      "physical_nodes": 188,
+      "session_mib": 7
+    },
+    {
+      "deployment": "m1",
+      "physical_nodes": 213,
+      "session_mib": 7
+    },
+    {
+      "deployment": "m4",
+      "physical_nodes": 226,
+      "session_mib": 9
+    },
+    {
+      "deployment": "m8",
+      "physical_nodes": 236,
+      "session_mib": 14
+    },
+    {
+      "deployment": "mjoined",
+      "physical_nodes": 214,
+      "session_mib": 9
+    }
+  ],
+  "rgb_sha256": [
+    "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+    "10f66ae8742d5e9f5c1ea3d524a61476289a48ddb78655c8772d0cdccc0a16dd",
+    "18567c51c557ada49e73fcf5892cdcaa08345c5bb763eed567753cf429f02aff",
+    "4e55eac596ee792920ec718db349e4278f82031b717ab3ca8876eaec5313f5c6",
+    "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626"
+  ]
+}

@@ -212,22 +212,24 @@ def rms_boundaries(root, host, worker):
 
 
 def aligned_kernels(root, host, worker):
-    for width in (48, 64, 128, 192, 256):
+    cases = [(3, w) for w in (48, 64, 128, 192, 256)]
+    cases.extend([(19, 48), (24, 256), (1024, 16), (1032, 16)])
+    for length, width in cases:
         graph = Graph()
-        x = torch.randn(3, width).bfloat16()
+        x = torch.randn(length, width).bfloat16()
         data = graph.input("x", list(x.shape))
         w = torch.eye(width, dtype=torch.bfloat16)
         weight = graph.weight("w", list(w.shape), w.view(torch.uint16).numpy().tobytes())
         q = graph.emit("project", "linear", [data, weight])
-        # Zero keys make each attention row uniform. With three rows this
-        # also checks BF16 probability rounding and partial sequence tiles.
+        # Uniform scores expose changes to visibility, including partial groups
+        # and the shared-memory cutoff for grouped queries.
         zero = torch.zeros_like(w)
         z = graph.weight("zero", list(w.shape), zero.view(torch.uint16).numpy().tobytes())
         k = graph.emit("keys", "linear", [data, z])
         graph.emit("context", "causal_gqa", [data, k, q], width=width)
-        folder = root/f"aligned-{width}"
+        folder = root/f"aligned-{length}-{width}"
         graph.package(folder, worker)
-        prob = torch.ones(3, 3).tril()/torch.arange(1, 4).view(-1, 1)
+        prob = torch.ones(length, length).tril()/torch.arange(1, length+1).view(-1, 1)
         gold = prob.bfloat16() @ x
         replay(host, folder, [x], [gold.float()], True)
     print("Aligned projections and multi-warp attention passed")

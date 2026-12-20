@@ -145,9 +145,48 @@ def terminal_check(args, root):
     print("Terminal projection, 32-page appends and invalid plans checked")
 
 
+def attention_blocks(args, root):
+    from .ir import Graph
+    # Two query heads share one KV head. Expose attention directly as logits
+    # so every output channel is checked, including the partial final page.
+    graph = Graph()
+    width, capacity = 64, 155
+    table = torch.randint(-4, 5, (2*width, 2*width), generator=torch.Generator().manual_seed(19)).bfloat16()/8
+    def weight(name, t):
+        return graph.weight(name, list(t.shape), t.contiguous().view(torch.uint16).numpy().tobytes())
+    x = graph.embedding("ids", weight("table", table), capacity)
+    refs = []
+    for i, part in enumerate(torch.eye(2*width, dtype=torch.bfloat16).chunk(2)):
+        refs.append(graph.emit(f"proj{i}", "linear", [x, weight(f"w{i}", part)]))
+    graph.emit("context", "causal_gqa", [x, *refs], width=width)
+    base, dest, path = root/"gqa-base", root/"gqa-append", root/"gqa.json"
+    graph.package(base, args.worker)
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                    "--prefill-rows", str(capacity)], check=True)
+    graph.package(dest, args.worker, plan=json.loads(path.read_text()))
+    prompt = [(i*37+11) % len(table) for i in range(capacity)]
+    q = table[prompt]
+    k, v = q.chunk(2, dim=1)
+    scores = q.view(capacity, 2, width).transpose(0, 1) @ k.T / 8
+    scores += torch.full_like(scores, -torch.inf).triu(1)
+    logits = (scores.float().softmax(-1).bfloat16() @ v).transpose(0, 1).reshape_as(q).float()
+    cases, expected = [], []
+    for length in (8, 16, 24, 128, 155):
+        cases.append((prompt[:length], 1))
+        expected.append(([int(logits[length-1].argmax())], logits[:length]))
+    gold = None
+    for limit in (1, 8, 23, 128, capacity):
+        samples, _, _ = run(args.host, dest, cases, expected, "append", limit)
+        if gold is None:
+            gold = samples
+        assert samples == gold, limit
+    print("Paged attention matches serial logits across query groups, tails and offsets")
+
+
 @torch.no_grad()
 def check(args, root):
     terminal_check(args, root)
+    attention_blocks(args, root)
     capacity, vocab = 35, 37
     with torch.enable_grad():
         model = train(capacity, vocab)

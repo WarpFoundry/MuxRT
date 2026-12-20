@@ -187,16 +187,46 @@ static Sequence sequence(const Tensor& t,bool paged,unsigned end) {
     return {nullptr,static_cast<const B* const*>(h->directory()),h->width()};
 }
 
+__device__ muxrt::cuda::bf16_detail::A value_tile(const B* page,int kv,int pair,int valid) {
+    muxrt::cuda::bf16_detail::A data{};
+    #pragma unroll
+    for (int half=0;half<2;++half) {
+        int j=pair*2+half*8;
+        if (j<valid) {
+            auto* a=page+j*kv;
+            auto* b=j+1<valid ? a+kv : a;
+            data.x[2*half]=pair_bits(a[0],b[0]);
+            data.x[2*half+1]=pair_bits(a[8],b[8]);
+        }
+    }
+    return data;
+}
+
+__device__ muxrt::cuda::bf16_detail::R prob_tile(const float* p,int pair,int valid) {
+    muxrt::cuda::bf16_detail::R prob{};
+    #pragma unroll
+    for (int half=0;half<2;++half) {
+        int j=pair*2+half*8;
+        if (j<valid) prob.x[half]=pair_bits(B(p[j]),B(j+1<valid ? p[j+1] : 0.f));
+    }
+    return prob;
+}
+
+// A 16x8 MMA can consume eight adjacent queries from the same head.
+// The grouped path starts on an eight-row boundary so all queries end
+// in the same 16-key tile. Only that tile needs per-query V masking.
+template<int Queries>
 __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
-                                 int n,int kv,int width,int first) {
-    extern __shared__ float p[];
-    int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+blockIdx.y+1;
+                                 int n,int kv,int width,int first,int stride) {
+    extern __shared__ float scores[];
+    int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+(blockIdx.y+1)*Queries;
+    int prefix=length-Queries;
     int head=blockIdx.x/(n/kv)*width;
-    int base=blockIdx.y*n+blockIdx.x*width;
+    int base=blockIdx.y*Queries*n+blockIdx.x*width;
     if (width%16==0) {
         using namespace muxrt::cuda::bf16_detail;
         int group=lane/4,pair=lane%4;
-        auto query=reinterpret_cast<const unsigned*>(q+base);
+        auto query=reinterpret_cast<const unsigned*>(q+base+(Queries==1 ? 0 : group*n));
         for (int start=16*warp;start<length;start+=blockDim.x/2) {
             int i=start+group;
             // One directory lookup serves a complete 16-token tile.
@@ -209,9 +239,13 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
                 R b{{query[j],query[j+4]}};
                 dot(acc,a,b);
             }
-            if (pair==0) {
-                if (i<length) p[i]=float(B(float(B(acc.x[0]))*rsqrtf(float(width))));
-                if (i+8<length) p[i+8]=float(B(float(B(acc.x[2]))*rsqrtf(float(width))));
+            #pragma unroll
+            for (int t=0;t<(Queries==1 ? 1 : 2);++t) {
+                int r=pair*2+t;
+                if (r>=Queries) continue;
+                auto p=scores+r*stride;
+                if (i<length) p[i]=float(B(float(B(acc.x[t]))*rsqrtf(float(width))));
+                if (i+8<length) p[i+8]=float(B(float(B(acc.x[t+2]))*rsqrtf(float(width))));
             }
         }
     } else {
@@ -219,22 +253,24 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
             auto* key=k.row(i,kv)+head;
             float dot=0;
             for (int j=0;j<width;++j) dot=fmaf(float(q[base+j]),float(key[j]),dot);
-            p[i]=float(B(float(B(dot))*rsqrtf(float(width))));
+            scores[i]=float(B(float(B(dot))*rsqrtf(float(width))));
         }
     }
     __syncthreads();
     // Reduce in the same order across prompt blocks and single-token calls.
-    if (!warp) {
+    if (warp<Queries) {
+        int visible=prefix+warp+1;
+        auto p=scores+warp*stride;
         float peak=-INFINITY;
-        for (int i=lane;i<length;i+=32) peak=fmaxf(peak,p[i]);
+        for (int i=lane;i<visible;i+=32) peak=fmaxf(peak,p[i]);
         for (int d=16;d;d/=2) peak=fmaxf(peak,__shfl_xor_sync(0xffffffff,peak,d));
         float sum=0;
-        for (int i=lane;i<length;i+=32) {
+        for (int i=lane;i<visible;i+=32) {
             p[i]=expf(p[i]-peak);
             sum+=p[i];
         }
         sum=warp_sum(sum);
-        for (int i=lane;i<length;i+=32) p[i]=float(B(p[i]/sum));
+        for (int i=lane;i<visible;i+=32) p[i]=float(B(p[i]/sum));
     }
     __syncthreads();
     if (width%16==0) {
@@ -242,23 +278,29 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
         int group=lane/4,pair=lane%4;
         for (int start=warp*16;start<width;start+=blockDim.x/2) {
             F acc{};
+            int row=Queries==1 ? 0 : group;
+            auto p=scores+row*stride;
+            int shared=Queries==1 ? length : (prefix/16)*16;
             #pragma unroll 4
-            for (int i=0;i<length;i+=16) {
+            for (int i=0;i<shared;i+=16) {
                 auto page=v.row(i,kv)+head+start+group;
-                A data{}; R prob{};
-                for (int half=0;half<2;++half) {
-                    int j=i+pair*2+half*8;
-                    if (j<length) {
-                        auto* a=page+(j-i)*kv;
-                        auto* b=j+1<length ? a+kv : a;
-                        data.x[2*half]=pair_bits(a[0],b[0]);
-                        data.x[2*half+1]=pair_bits(a[8],b[8]);
-                        prob.x[half]=pair_bits(B(p[j]),B(j+1<length ? p[j+1] : 0.f));
+                dot(acc,value_tile(page,kv,pair,shared-i),prob_tile(p+i,pair,shared-i));
+            }
+            if constexpr (Queries==8) {
+                // A future value can be infinite even with a zero probability.
+                // Mask the data itself before the final MMA, one column at a time.
+                auto page=v.row(shared,kv)+head+start+group;
+                auto prob=prob_tile(p+shared,pair,prefix+row+1-shared);
+                #pragma unroll
+                for (int r=0;r<8;++r) {
+                    auto last=acc;
+                    dot(last,value_tile(page,kv,pair,prefix+r+1-shared),prob);
+                    if (pair==r/2) {
+                        out[base+r*n+start+group]=B(last.x[r%2]);
+                        out[base+r*n+start+group+8]=B(last.x[r%2+2]);
                     }
                 }
-                dot(acc,data,prob);
-            }
-            if (!pair) {
+            } else if (!pair) {
                 out[base+start+group]=B(acc.x[0]);
                 out[base+start+group+8]=B(acc.x[2]);
             }
@@ -267,7 +309,7 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
     }
     for (int j=lane;j<width;j+=32) {
         float result=0;
-        for (int i=0;i<length;++i) result=fmaf(p[i],float(v.row(i,kv)[head+j]),result);
+        for (int i=0;i<length;++i) result=fmaf(scores[i],float(v.row(i,kv)[head+j]),result);
         out[base+j]=B(result);
     }
 }

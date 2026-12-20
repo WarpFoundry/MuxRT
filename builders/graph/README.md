@@ -231,3 +231,14 @@ the old per-page callback must update and recompile. Map directory entries
 `first+i` to byte addresses `base+i*stride`. Only new entries may change.
 A failed turn leaves the previous length visible and subsequent attempts
 rewrite the run. The graph package format is unchanged.
+
+### CUDA causal attention
+
+For head widths divisible by 16, the CUDA worker can share a KV tile
+across eight adjacent query rows. The starting position must be divisible
+by eight and the end position must not exceed 1024. A group never crosses
+a 16-key tile boundary. Each row reduces only its visible prefix. The
+last tile masks values before multiplication to avoid future values
+affecting earlier rows. Leftover rows, single-token steps, unaligned
+starts and longer sequences keep single-query execution. This changes
+neither the graph nor the stored KV layout.

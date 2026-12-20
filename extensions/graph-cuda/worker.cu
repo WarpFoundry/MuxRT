@@ -234,10 +234,22 @@ struct Instruction {
         } else if (op==Op::gqa) {
             auto k=sequence(frame.input(args[1].input),append,end);
             auto v=sequence(frame.input(args[2].input),append,end);
+            // Bound shared scores to 32 KiB plus padding. Keep the remaining
+            // queries on the single-row path without changing KV coordinates.
+            int grouped=width%16==0 && first%8==0 && end<=1024 ? rows/8*8 : 0;
+            if (grouped) {
+                int stride=first+grouped+2;
+                causal_attention<8><<<dim3(n/width,grouped/8),256,8*stride*sizeof(float)>>>(
+                    a,k,v,out,n,args[1].shape[1],width,first,stride);
+                check(cudaGetLastError());
+                if (grouped==rows) return;
+            }
+            int tail=rows-grouped;
             int warps=1;
-            if (width%16==0 && (rows<=4 || end>16))
+            if (width%16==0 && (tail<=4 || end>16))
                 warps=std::min(8,std::max(width/16,(end+15)/16));
-            causal_attention<<<dim3(n/width,rows),32*warps,end*sizeof(float)>>>(a,k,v,out,n,args[1].shape[1],width,first);
+            causal_attention<1><<<dim3(n/width,tail),32*warps,end*sizeof(float)>>>(
+                a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,n);
         } else {

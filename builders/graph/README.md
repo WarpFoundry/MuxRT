@@ -236,11 +236,13 @@ HOST 指向含图构建组件的安装版宿主。两个参考设置只改变 Py
 | 原生算子 | Torch 图 | ONNX 图 | 语义 |
 |---|---|---|---|
 | linear | aten.linear | Gemm | 无偏置，权重布局为输出 × 输入，ONNX 使用 transB=1 |
-| rms | muxrt.rms | RMSNormalization | FP32 归一化，正 epsilon，BF16 特征缩放 |
-| rms 带 width | muxrt.group_rms | Reshape、RMSNormalization、Reshape | 每个 token 内连续分组，组间共享缩放向量 |
+| rms | aten.rms_norm、aten.mul | RMSNormalization | FP32 归一化，正 epsilon，BF16 特征缩放 |
+| rms 带 width | aten.reshape、aten.rms_norm、aten.mul、aten.reshape_as | Reshape、RMSNormalization、Reshape | 每个 token 内连续分组，组间共享缩放向量 |
 | silu | aten.silu | Cast、Neg、Exp、Add、Div、Cast | 逐元素 SiLU |
 | rotary | muxrt.rotary | RotaryEmbedding | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
 | causal_gqa | muxrt.causal_gqa | Attention | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
+
+Torch 新图必须显式指定正 epsilon，先用无权重的 rms_norm 得到 BF16 行，再以一维常量向量左乘。内置权重可能改变舍入位置，导入器拒绝这种写法。折叠的中间值只能有一个消费者，诊断记录使用末节点名。旧图仍可读取 muxrt.rms 与 muxrt.group_rms。
 
 分组归一化只接受重排为 [-1, width]、沿末轴归一化、恢复为原始二维形状的完整子图。width 必须整除特征数，等于缩放向量长度。物理执行把每个组作为一行调用现有 BF16 RMS 内核。图中 token 行数、增量依赖和 KV 页布局不变。省略 width 时每个 token 整行归一化。
 

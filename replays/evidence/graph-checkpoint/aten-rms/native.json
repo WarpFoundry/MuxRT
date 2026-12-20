@@ -1,0 +1,162 @@
+{
+  "smol": {
+    "pt2": {
+      "audit": {
+        "graph_sha256": "556690f09e2adc1e40064d8b0edfa98ebb66e22e36a3538378feddb7a5573c8e",
+        "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+        "checkpoint_sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+        "config_sha256": "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a",
+        "verified_parameters": 272,
+        "derived_tables": [
+          "cos",
+          "sin"
+        ]
+      },
+      "files": {
+        "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+        "package/muxrt_model.json": "c89cbb613d00cf1fd62ecf1a48180053ac449fc044770a347fd470898be31b57",
+        "prefix-plan.json": "29106ded33d356e22601fe2d8c2d8f667e40b52a90fece3760dc9dfca452e727",
+        "package/worker": "c31b8626089de46b85f58dd0e18aee11a8e1bf288a7bdb50ea2f08bf90248b67"
+      },
+      "base": "10e9f59ea866f6a0611db900f84844ee398c6dab4b81dbf63c8948cc6d27930f",
+      "fusions": 0,
+      "ids": [
+        288,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325
+      ]
+    },
+    "onnx": {
+      "audit": {
+        "graph_sha256": "556690f09e2adc1e40064d8b0edfa98ebb66e22e36a3538378feddb7a5573c8e",
+        "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+        "checkpoint_sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+        "config_sha256": "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a",
+        "verified_parameters": 272,
+        "derived_tables": [
+          "cos",
+          "sin"
+        ]
+      },
+      "files": {
+        "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+        "package/muxrt_model.json": "c89cbb613d00cf1fd62ecf1a48180053ac449fc044770a347fd470898be31b57",
+        "prefix-plan.json": "29106ded33d356e22601fe2d8c2d8f667e40b52a90fece3760dc9dfca452e727",
+        "package/worker": "c31b8626089de46b85f58dd0e18aee11a8e1bf288a7bdb50ea2f08bf90248b67"
+      },
+      "base": "10e9f59ea866f6a0611db900f84844ee398c6dab4b81dbf63c8948cc6d27930f",
+      "fusions": 0,
+      "ids": [
+        288,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325,
+        253,
+        325
+      ]
+    }
+  },
+  "qwen": {
+    "pt2": {
+      "audit": {
+        "graph_sha256": "dc8c0587b6644f64698e9b3396dc3cd2cb36f147cd1394220916a4d9c3676f62",
+        "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+        "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+        "config_sha256": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+        "verified_parameters": 311,
+        "derived_tables": [
+          "cos",
+          "sin"
+        ]
+      },
+      "files": {
+        "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+        "package/muxrt_model.json": "7a7db36b262ea8216b779af614e355c2e81e70407dfd7ea68566990f001d7d23",
+        "prefix-plan.json": "d674f3518638abd4fc3e5b676c733ffbb61ebc3e2a699998bb99947153b3f8d6",
+        "package/worker": "c31b8626089de46b85f58dd0e18aee11a8e1bf288a7bdb50ea2f08bf90248b67"
+      },
+      "base": "9a22ff578d9174fef31d433a2a173b3171a3a3971b189c073830af7c31865802",
+      "fusions": 56,
+      "ids": [
+        198,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874
+      ]
+    },
+    "onnx": {
+      "audit": {
+        "graph_sha256": "dc8c0587b6644f64698e9b3396dc3cd2cb36f147cd1394220916a4d9c3676f62",
+        "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+        "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+        "config_sha256": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+        "verified_parameters": 311,
+        "derived_tables": [
+          "cos",
+          "sin"
+        ]
+      },
+      "files": {
+        "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+        "package/muxrt_model.json": "7a7db36b262ea8216b779af614e355c2e81e70407dfd7ea68566990f001d7d23",
+        "prefix-plan.json": "d674f3518638abd4fc3e5b676c733ffbb61ebc3e2a699998bb99947153b3f8d6",
+        "package/worker": "c31b8626089de46b85f58dd0e18aee11a8e1bf288a7bdb50ea2f08bf90248b67"
+      },
+      "base": "9a22ff578d9174fef31d433a2a173b3171a3a3971b189c073830af7c31865802",
+      "fusions": 56,
+      "ids": [
+        198,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874,
+        3989,
+        13874
+      ]
+    }
+  }
+}

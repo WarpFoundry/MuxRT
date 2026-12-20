@@ -1,5 +1,28 @@
 # 需求、实现与提交对照
 
+## 解码器归一化标准算子迁移
+
+AxonMill `25d1733` 在离线导出时改用标准 ATen 归一化和乘法。MuxRT 构建器独立匹配完整子图，
+沿用原生 rms 指令、计划格式和 CUDA 工作进程。保留旧 Torch 图读取兼容。
+
+[舍入与回放记录](../replays/evidence/graph-checkpoint/aten-rms/logical.json)使用 Torch 2.14.0+cu130，
+种子 123，CPU 和 RTX 5060 Ti 各生成 528 行 BF16 正态输入和一维权重，epsilon 为 1e-5。
+每对计数分别为后乘权重和内置权重相对原 FP32 归一化、BF16 舍入后缩放的差异元素数。
+五种宽度后乘均为零。宽度 1024 时 CUDA 内置权重有 140341 个元素不同。
+
+| 模型 | Torch 原始调用 | 逻辑节点 | 其中普通 / 分组 RMS | 核验参数张量 |
+|---|---:|---:|---:|---:|
+| SmolLM2-135M-Instruct | 544 | 483 | 61 / 0 | 272 |
+| Qwen3-0.6B | 732 | 507 | 57 / 56 | 311 |
+
+新旧 Torch 图生成的原生逻辑图相同。两版逐节点核对 AxonMill 回放与 MuxRT 来源名称均通过。
+按[双前端说明](../builders/graph/README.md)使用 export_decoder 的
+`--capacity 528 --external-data`，分别对 pt2 和 ONNX opset 23 调用 prefix.py，
+启用 `--greedy --pair-projections --fuse-rms-rotary --pack-scratch --compact-diagnostics`。
+以连续 ID 1024 至 1535 请求生成 16 个 token。
+[原生结果](../replays/evidence/graph-checkpoint/aten-rms/native.json)中各模型两种格式的权重审计、
+计划、部署文件、清单、工作进程摘要及输出 ID 全部一致。该项只验证迁移，未评测外部基线速度或任务精度。
+
 ## 空间注意力标准算子迁移
 
 2026-12-21，RTX 5060 Ti，Torch 2.14，ONNX 1.24，ONNX Runtime 1.32 CPU。

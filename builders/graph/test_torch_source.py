@@ -29,6 +29,45 @@ class TorchSource(TestCase):
         torch.export.save(program, path)
         return path
 
+    def test_standard_rms_rounding_and_groups(self):
+        class Norm(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.register_buffer("scale", torch.ones(8, dtype=torch.bfloat16))
+                self.register_buffer("head", torch.ones(4, dtype=torch.bfloat16))
+
+            def forward(self, x):
+                y = self.scale * torch.nn.functional.rms_norm(x, [8], None, 1e-5)
+                rows = torch.nn.functional.rms_norm(y.reshape(-1, 4), [4], None, 1e-6)
+                return (self.head * rows).reshape_as(y)
+
+        graph = torch_graph(self.export(Norm()))
+        self.assertEqual([n["op"] for n in graph.nodes], ["input", "rms", "rms"])
+        self.assertNotIn("width", graph.nodes[1])
+        self.assertEqual(graph.nodes[2]["width"], 4)
+        self.assertEqual(graph.sources["n2"], "reshape_as")
+
+    def test_reject_ambiguous_rms(self):
+        class Invalid(torch.nn.Module):
+            def __init__(self, mode):
+                super().__init__()
+                self.mode = mode
+                self.register_buffer("scale", torch.ones(4, dtype=torch.bfloat16))
+
+            def forward(self, x):
+                w = self.scale if self.mode == "inline" else None
+                rows = torch.nn.functional.rms_norm(x.reshape(-1, 4), [4], w, 1e-5)
+                scaled = self.scale * rows
+                if self.mode == "shared":
+                    return (scaled + rows).reshape_as(x)
+                return scaled.reshape_as(x + x if self.mode == "restore" else x)
+
+        for mode in ("inline", "shared", "restore"):
+            with self.subTest(mode=mode):
+                path = self.export(Invalid(mode))
+                with self.assertRaisesRegex(ValueError, "RMS"):
+                    torch_graph(path)
+
     def test_chunks_preserve_layout_and_singleton_tail(self):
         for dtype in (torch.bfloat16, torch.float16, torch.float32):
             w = torch.arange(35).reshape(5, 7).to(dtype)

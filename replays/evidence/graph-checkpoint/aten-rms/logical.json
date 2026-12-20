@@ -1,0 +1,82 @@
+{
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.14.0+cu130",
+  "seed": 123,
+  "rows": 528,
+  "cpu_mismatches_post_scale_vs_inline": {
+    "32": [
+      0,
+      4367
+    ],
+    "64": [
+      0,
+      8560
+    ],
+    "128": [
+      0,
+      17856
+    ],
+    "576": [
+      0,
+      76999
+    ],
+    "1024": [
+      0,
+      140465
+    ]
+  },
+  "cuda_mismatches_post_scale_vs_inline": {
+    "32": [
+      0,
+      4375
+    ],
+    "64": [
+      0,
+      8842
+    ],
+    "128": [
+      0,
+      17467
+    ],
+    "576": [
+      0,
+      77843
+    ],
+    "1024": [
+      0,
+      140341
+    ]
+  },
+  "smol": {
+    "current": {
+      "logical": 483,
+      "rms": 61,
+      "group_rms": 0,
+      "raw": 544,
+      "source_names_verified": true
+    },
+    "legacy": {
+      "logical": 483,
+      "rms": 61,
+      "group_rms": 0,
+      "source_names_verified": true
+    },
+    "same_ir": true
+  },
+  "qwen": {
+    "current": {
+      "logical": 507,
+      "rms": 57,
+      "group_rms": 56,
+      "raw": 732,
+      "source_names_verified": true
+    },
+    "legacy": {
+      "logical": 507,
+      "rms": 57,
+      "group_rms": 56,
+      "source_names_verified": true
+    },
+    "same_ir": true
+  }
+}

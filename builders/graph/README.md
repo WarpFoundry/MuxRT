@@ -32,22 +32,39 @@ target/release/muxrt run "$tmp/onnx/deploy.json" < requests.jsonl
 
 ## 当前支持范围
 
-- 单个二维 BF16 输入与输出，导出容量每维 1 至 16384，实际规模受内存及传输限制。默认 `full` 每请求一次完整前向。
+- 单个二维 BF16 输入与输出，导出容量每维 1 至 16384，实际规模受内存及传输限制。不指定计划时 每请求一次完整前向。
 - 原生实现覆盖矩阵乘、二维转置、同形加法和逐元素乘法、ReLU、最后一维 Softmax。因果掩码由原图显式相加。矩阵乘使用 FP32 累加，节点输出舍入到 BF16。
 - ONNX 支持默认域 opset 13 至 23 中上述子集，验证样例使用 opset 17。Torch 前端接受对应 ATen 调用，详见 [frontends.py](frontends.py)。不支持的操作或布局拒绝构建。当前没有自动替换任意自定义内核的能力。
 - 图执行使用参考 CUDA 算子和保守的静态显存额度。支持下述有界前缀分析。尚未覆盖通用动态形状、连续合批或大模型性能验收。上面的 CLI 是独立构建工具，未接入发布包的 `muxrt import`。
 
 ## 有界前缀与自动状态推导
 
+MuxRT 自带基础导入和完整前向。增量分析独立部署在 AxonMill，其他生产者也可按下述约定提供 JSON。旧的 `--mode prefix` 和 `--mode replay` 分别迁移到外部生成器默认模式和 `--replay`。旧双缓冲增量包需用新工具重新生成。运行已生成的包无需优化器。
+
+先按上文生成基础包。以下命令假设环境变量 `AXONMILL` 指向该项目的独立检出目录，输入也可改为同一份 Torch 源和对应的基础包。
+
 ```sh
-python -m builders.graph model.pt2 "$tmp/append" --worker "$tmp/worker" --mode prefix
-python -m builders.graph model.onnx "$tmp/reference" --worker "$tmp/worker" --mode replay
+planner="$AXONMILL/axonmill/compilers/prefix.py"
+python3 -I "$planner" "$tmp/onnx" "$tmp/plan.json"
+python -m builders.graph model.onnx "$tmp/optimized" --worker "$tmp/worker" --plan "$tmp/plan.json"
 python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker"
+python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker" --optimizer "$planner"
 ```
 
-两种来源都支持这两个模式。显式选择后，输入第一维表示序列容量 T，第二维为固定特征宽度 D。一次提供 L × D 个元素，1 ≤ L ≤ T。一个请求内逐步执行前缀 1 到 L，每步可以让出。最后返回完整的 L 行。这里验证已有序列的增量求值，尚未接入自回归采样循环或流式输入。
+第一条检查使用预先写好的测试计划，只验证引擎。第二条检查在隔离的 Python 子进程内生成计划，验证两个项目的文件接口。
 
-- [编译端分析](prefix.py)依据算子签名传播行、转置键、分数、偏置、概率等轴语义。仅在能证明追加输入不会改变旧行时生成 `append`。注意力要求加性掩码上三角严格为 BF16 负无穷，其余元素有限。数值假设是普通投影与点积不会溢出。有限负数不足以证明因果性。
-- `prefix` 遇到有限偏置或无掩码的跨行 Softmax 时，整个阶段退回 `replay`，每步重算当前长度的全部行。原因写入 `worker_options.graph.prefix.fallback`。显式 `replay` 为相同的前缀语义强制重算。无法确定轴含义的输入拒绝生成前缀制品，仍可独立尝试 `full`。
-- [CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)检查轴、算子、真实掩码字节和状态声明。需要保留的转置键、历史值和完整输出占用会话额度，普通查询和分数临时张量只分配一行。提交新状态前复制已生效的行或列。恢复策略为重放，尚无任意位置截断的保证。
-- 开启 `MUXRT_MEASURE_WORKER_STEPS=1` 并请求 `trace` 后，`resources.operators` 记录各节点的计算范围、输出逻辑字节数和复制历史字节数。逻辑字节数不含分配器对齐。打开采样会增加开销。
+### 前缀计划 v1
+
+| 字段 | 规则 |
+|---|---|
+| `version` | 整数 1 |
+| `graph_sha256`、`weights_sha256` | 基础包 `mapping.json` 中未加前缀计划的图及权重摘要。分别对 `json.dumps(graph, sort_keys=True).encode()` 和 `weights.bin` 原始字节求 SHA-256。摘要校验对应关系，不能验证来源可信度。 |
+| `axes` | 逐节点标注 `rows`、`keys`、`scores`、`bias` 或 `probability`，首尾均为 `rows`。 |
+| `history` | 增量模式保留转置键、参与注意力的值和最终输出的节点 ID。重算时为空数组。 |
+| `fallback` | 空值 null 表示请求追加。非空原因字符串表示每轮重算当前前缀。 |
+
+输入第一维为容量 T，第二维为特征宽度 D。一次提供 L × D 个元素，1 ≤ L ≤ T。一个请求内逐步执行前缀 1 到 L，最后返回完整的 L 行。尚未接入自回归采样或流式输入。
+
+[CUDA 装载器](../../extensions/graph-cuda/prefix.cuh)独立核验轴、算子、实际权重和状态。增量注意力要求加性掩码上三角严格为 BF16 负无穷，其余位置有限。假设普通投影和点积不会溢出。无掩码或有限掩码需提供重算计划。伪造的复用声明会被拒绝。
+
+[原生执行器](../../src/platform/native/include/muxrt/tensor_pages.hpp)按会话额度管理每页 16 行的历史。转置键按连续向量存储，每步只写新行，整轮成功才提交。恢复策略为重放。会话仍按容量预留空间。开启 `MUXRT_MEASURE_WORKER_STEPS=1` 并请求 `trace` 后，`resources.operators` 记录计算范围、当前输出逻辑字节数和右操作数访问的页数 `rhs_pages`。这些数值不代表实际显存峰值。

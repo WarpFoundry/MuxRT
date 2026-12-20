@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 去噪图双入口导入
+
+MuxRT `1e0b2405`，AxonMill `e5527b6`。RTX 5060 Ti、CUDA 13.0.88，DDPM CIFAR-10 32 原始 FP32 权重。AxonMill 保留 Diffusers 的 UNet 前向，外置时间编码并改写空间注意力的表示。重新读取 Torch 导出文件后，三个时间步相对未修改模型的最大绝对误差为 1.91e-6。此比较只覆盖导出端。
+
+MuxRT 分别导入 Torch 与带自定义域的 ONNX，核对 328 个参数，生成逐字节一致的 185 节点描述文件。删除 CUDA 扩展手写的残差块、注意力连接和上下采样循环。检查与装载各自按描述文件展开为 240 个物理节点。每会话预算仍为 31 MiB。[验收回放](../replays/evidence/denoise-plan/README.md#imported-denoiser)相对 `31af52dc` 的 5 个请求、23 步潜变量和最终 RGB 逐字节一致。相同二进制关闭末次归一化的激活后输出变化，六种错误输入均被拒绝。尚未验证任意标准 ONNX、跨请求合批或相对 SGLang Diffusion 的速度与质量。
+
 ## 扩散迭代拆分与通用临时内存
 
 MuxRT `b11defd7`、`9b2f3fb9`，AxonMill `b90a52f`。RTX 5060 Ti、CUDA 13.0.88、本机 DDPM CIFAR-10 32 原始 FP32 权重。对照为 `fd465265`，主机和 SDK 相同。

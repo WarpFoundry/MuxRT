@@ -261,3 +261,27 @@ Single-row calls with input widths divisible by 192 load twelve fragments
 per iteration. Causal attention handles complete 16-key pages separately
 from the masked last page. In particular, a query exactly at the end of a
 page still processes that page once.
+
+## DDPM 去噪图
+
+[独立入口](denoiser.py)接收可信的静态 FP32 图和原始检查点。使用 Python 3.10 以上、NumPy 和 safetensors。按输入格式分别安装 Torch 或 ONNX。导入 ONNX 无需 Torch。预构建的插件已带有生成好的描述文件，部署时无需安装导出器和导入器。
+
+在 AxonMill 仓库运行 `python -m axonmill.compilers.export_denoiser "$CHECKPOINT" "$EXPORTS"`，或提供符合下述约定的等价图。在 MuxRT 根目录运行以下命令。
+
+```sh
+work=$(mktemp -d)
+for format in pt2 onnx; do
+  python -m builders.graph.denoiser "$EXPORTS/denoiser.$format" "$CHECKPOINT" "$work/$format.json"
+done
+cmp "$work/onnx.json" "$work/pt2.json"
+cmp "$work/pt2.json" extensions/ddpm-cuda/plugin.json
+sh extensions/ddpm-cuda/build.sh "$work/current"
+cargo build --locked --release -p muxrt --bin muxrt --example stream_input
+python replays/benchmarks/native_stock/denoise_import.py target/release/muxrt \
+  "$CHECKPOINT" "$EXPORTS" "$work/current/ddpm" > "$work/import.json"
+cmp "$work/import.json" replays/evidence/denoise-plan/import.json
+```
+
+此入口限于 DDPM CIFAR-10 32 的单样本去噪子图。输入为 sample [1,3,32,32] 和 code [1,128]，输出为同图像形状的噪声预测。Torch 使用 ATen 与 denoise::attention。ONNX 使用 opset 17 和 muxrt.denoise v1 的 GroupNorm、SiLU 和 Attention。注意力为单头、无掩码，按空间位置计算，缩放因子为 1/16。归一化使用 32 组，epsilon 为 1e-6。导入器核对图中参数及别名对应的原始权重，合并重复表达式，按输出依赖顺序编号并匹配已有 CUDA 算子。
+
+生成文件中 denoiser.version 为 1，编号 0、1 分别指向 sample 和 code，后续从 2 起按数组顺序编号。节点仅可引用更小的编号，最后一个节点输出噪声。project 可带残差，kernel 为 0 时引用二维权重。norm 可带时间偏置。两者的 activate 表示末尾 SiLU。其余节点为 attention、concat 和 nearest。修改图后需重新检查、打包。宿主只调度完整去噪步。

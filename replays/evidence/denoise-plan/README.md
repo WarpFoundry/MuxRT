@@ -54,3 +54,23 @@ by request and rejects swapped sampler inputs and insufficient memory.
 No instrumented binary is deployed. These checks establish parity with
 the previous FP32 implementation only. They do not qualify throughput,
 model quality or automatic frontend coverage.
+
+## Imported denoiser
+
+MuxRT 1e0b2405 and AxonMill e5527b6 used the same checkpoint and GPU as above. Follow the [dual import instructions](../../../builders/graph/README.md#ddpm-去噪图) to generate the current worker and [descriptor comparison](import.json). The two image hashes refer to seed 0 with one step, first with the original graph and then with the final normalization activation disabled. Both used the same binary. The replay also rejects a changed weight, unsupported convolution grouping, wrong descriptor version, self-reference, wrong projection input and unknown operator.
+
+Compare with the last handwritten topology in the same shell.
+
+```sh
+mkdir -p "$work/before"
+git archive 31af52dc extensions/ddpm-cuda src/platform/native/include src/plugins/devices/cuda/native/include | tar -x -C "$work/before"
+(cd "$work/before" && sh extensions/ddpm-cuda/build.sh "$work/old")
+python3 replays/benchmarks/native_stock/denoise_plan.py target/release/muxrt "$CHECKPOINT" \
+  "$work/old/ddpm" "$work/current/ddpm" --observations "$work/observed.json" > "$work/images.json"
+python3 replays/benchmarks/native_stock/denoise_latents.py target/release/muxrt "$CHECKPOINT" \
+  "$work/before" "$PWD" > "$work/latents.json"
+cmp "$work/images.json" replays/evidence/denoise-plan/images.json
+cmp "$work/latents.json" replays/evidence/denoise-plan/latents.json
+```
+
+The imported graph schedules the first image projection before the time projections. Its intermediate identifiers can differ from the previous observation file. The 31 MiB session allowance, 240 physical nodes and 18,364,416 byte peak live payload remained unchanged.

@@ -1,6 +1,7 @@
 """Compare native workers with identical BF16 packages, including the warm SDK path."""
 import argparse
 from contextlib import ExitStack
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ from .graph_checkpoint import run
 from .graph_gates import paired_timings, session
 
 
-def compare(host, folders, length, rotary=False, lengths=LENGTHS):
+def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=False):
     for name in ("MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "CUDA_INJECTION64_PATH"):
         os.environ.pop(name, None)
     control = folders["baseline"]
@@ -58,6 +59,16 @@ def compare(host, folders, length, rotary=False, lengths=LENGTHS):
             for n in lengths:
                 ids, timings, samples = paired_timings(sessions, list(range(n)))
                 reports[n] = dict(ids=ids, medians=timings, samples=samples)
+        if verify_scores:
+            from .graph_scores import token_scores
+            for n, report in reports.items():
+                expected = None
+                for folder in folders.values():
+                    ids, scores = token_scores(host, folder, list(range(n)), 17, folder/"cache")
+                    if ids != report["ids"] or (expected is not None and scores != expected):
+                        raise ValueError("score trace differs from timed IDs or baseline scores")
+                    expected = scores
+                report["top8_sha256"] = hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
         return dict(files_sha256=identity, workers_sha256=workers, hardware=hardware(),
                     host_sha256=digest(host), reports=reports, **diagnostics)
     prompt = list(range(length))
@@ -92,9 +103,12 @@ if __name__ == "__main__":
     mode.add_argument("--rms-rotary", action="store_true",
                       help="pair SDK timings across a single RMS rotary policy change")
     mode.add_argument("--lengths", type=int, nargs="+", help="paired SDK prompt lengths without diagnostics")
+    parser.add_argument("--verify-scores", action="store_true", help="compare all 17 top-eight score lists after timing")
     args = parser.parse_args()
+    if args.verify_scores and not (args.panel or args.lengths):
+        parser.error("--verify-scores requires --panel or --lengths")
     if args.lengths and (min(args.lengths) < 1 or len(set(args.lengths)) != len(args.lengths)):
         parser.error("expected distinct positive prompt lengths")
     print(json.dumps(compare(args.host, dict(baseline=args.baseline, candidate=args.candidate),
                              None if args.panel or args.rms_rotary or args.lengths else args.prompt_tokens,
-                             args.rms_rotary, args.lengths or LENGTHS), indent=2))
+                             args.rms_rotary, args.lengths or LENGTHS, args.verify_scores), indent=2))

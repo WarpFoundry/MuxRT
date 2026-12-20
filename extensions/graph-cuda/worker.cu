@@ -85,7 +85,7 @@ namespace graph {
 template<class T> struct TokenRows {
     const T* data=nullptr;
     const T* const* pages=nullptr;
-    unsigned width=0;
+    static constexpr unsigned width=Prefix::page_rows;
     __device__ const T* row(unsigned pos,unsigned stride) const {
         return pages ? pages[pos/width]+(pos%width)*stride : data+pos*stride;
     }
@@ -94,7 +94,7 @@ template<class T> struct TokenRows {
         require(h && h->size()==end && h->width()==Prefix::page_rows && h->directory(),
                 "invalid token row history");
         if (count) *count=h->count();
-        return {nullptr,static_cast<const T* const*>(h->directory()),h->width()};
+        return {nullptr,static_cast<const T* const*>(h->directory())};
     }
 };
 
@@ -360,7 +360,7 @@ struct Instruction {
             if (width%16==0 && (tail<=4 || end>16))
                 warps=std::min(8,std::max(width/16,(end+15)/16));
             if (tail==1 && ((width==64 && stage_values<64>(end)) || (width==128 && stage_values<128>(end)))) {
-                auto kernel=width==64 ? causal_attention<1,64> : causal_attention<1,128>;
+                auto kernel=width==64 ? staged_kernel<64>(end) : staged_kernel<128>(end);
                 kernel<<<dim3(n/width,1,width/ValueStage::features),ValueStage::threads,ValueStage::bytes(end)>>>(
                     a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
                 check(cudaGetLastError());

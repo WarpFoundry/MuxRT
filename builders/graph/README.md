@@ -862,3 +862,20 @@ python3 -I "$PROFILER" "$HOST" "$NEW" "$ACTIVITY" --prompt-tokens 64 --decode-st
     --gates-only --calibrate-projections "$FRESH_CACHE"
 python3 -m builders.graph.check_tuning "$HOST" "$WORKER" "$AXONMILL/axonmill/compilers/prefix.py"
 ```
+
+## 单查询注意力的并行归一化
+
+长度至少 192 且共享内存允许暂存 V 时，512 个线程分担指数与归一化，最大值与求和沿用原线程束内顺序。完整 16 行块使用共享内存转置载入，尾块使用可见性检查。暂存 64 列的块最多处理 1024 行，实际还受 GPU 共享内存限制。页目录在绑定时检查每页 16 行，内核直接使用这个常量寻址。分组预填充及未暂存 V 的单行内核继续使用原归一化方式。
+
+按[分组预填充注意力](#分组预填充注意力)编译独立 CUDA 检查。对照 worker 使用 007c1ac8，候选与对照使用相同 BF16 清单和权重。容量 528，Qwen3-0.6B 使用 64 行提示块，SmolLM2-135M-Instruct 使用 448 行。均开启配对门控。PROFILER 使用 AxonMill 6211a97 的 graph_profile.py。
+
+```sh
+for folder in "$OLD" "$NEW"; do
+    python3 -I "$PROFILER" "$HOST" "$folder" "$ACTIVITY" \
+        --prompt-tokens 512 --decode-steps 15 --verify-projections
+done
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" --lengths 512 256 128
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" --lengths 192 384 512 --verify-scores
+```
+
+复测命令在计时结束后重新执行生产形状的推理，核对首个与后续 16 个生成位置的前 8 个候选及其得分，并记录摘要。外部引擎对照另用 512 行提示块，按八输出布局相同制品参数和 `graph_baseline --capture-lengths` 执行。

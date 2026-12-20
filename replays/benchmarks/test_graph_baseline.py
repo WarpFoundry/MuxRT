@@ -599,3 +599,46 @@ class BaselineTest(unittest.TestCase):
         narrow = [row for row in calibration["projection_choices"] if row["kernel"].startswith("narrow_")]
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
+
+    def test_staged_decode_attention(self):
+        from statistics import median
+        for name, width, layers in (("qwen", 128, 28), ("small", 64, 30)):
+            prefix = "decode-attention/"+name+"-"
+            old, new = read(prefix+"before"), read(prefix+"after")
+            for key in ("generated", "host_sha256", "graph_sha256", "weights_sha256", "hardware"):
+                self.assertEqual(old[key], new[key])
+            for profile, threads in [(old, None), (new, 512)]:
+                rows = profile["decode_attention"]
+                self.assertEqual([r["context"] for r in rows], list(range(513, 528)))
+                for row in rows:
+                    self.assertEqual((row["head_width"], row["staged_width"], row["launches"],
+                                      row.get("softmax_threads")), (width, width, layers, threads))
+                self.assertAlmostEqual(sum(r["kernel_us"] for r in rows),
+                                       profile["decode"]["mean_request"]["kernel_us"]["causal_attention"])
+            first, repeat = read(prefix+"paired"), read(prefix+"repeat")
+            self.assertEqual(first["files_sha256"], repeat["files_sha256"])
+            self.assertEqual(first["reports"]["512"]["ids"], repeat["reports"]["512"]["ids"])
+            for report in (first, repeat):
+                self.assertEqual(report["workers_sha256"], dict(baseline=old["worker_sha256"],
+                                                               candidate=new["worker_sha256"]))
+                self.assertEqual(report["files_sha256"]["weights.bin"], new["weights_sha256"])
+                for run in report["reports"].values():
+                    if report is repeat:
+                        self.assertRegex(run["top8_sha256"], "^[0-9a-f]{64}$")
+                    for mode in ("baseline", "candidate"):
+                        samples = [s for s in run["samples"] if s["mode"] == mode]
+                        self.assertEqual([s["pair"] for s in samples], list(range(24)))
+                        for key in ("first_ms", "next16_ms"):
+                            self.assertEqual(median(s[key] for s in samples), run["medians"][mode][key])
+
+    def test_attention_comparison_preserves_both_engines(self):
+        baseline = read("qwen3-panel8-vllm")
+        current = read("decode-attention/vllm")
+        self.assertEqual(current["identity"]["worker_sha256"], read("decode-attention/qwen-after")["worker_sha256"])
+        self.assertEqual(current["medians"], json.loads(json.dumps(summarize(current["runs"]))))
+        for key in ("hardware", "prompts_sha256", "mismatched_cases"):
+            self.assertEqual(current[key], baseline[key])
+        for before, after in zip(baseline["runs"], current["runs"], strict=True):
+            self.assertEqual((before["engine"], before["runtime"]), (after["engine"], after["runtime"]))
+            for a, b in zip(before["samples"], after["samples"], strict=True):
+                self.assertEqual((a["case"], a["ids"]), (b["case"], b["ids"]))

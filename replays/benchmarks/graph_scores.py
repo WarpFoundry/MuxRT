@@ -11,6 +11,27 @@ import tempfile
 from .graph_baseline import CAPACITY, LENGTHS, NEW, check_package, check_vllm, digest, panel, receive
 
 
+def token_scores(host, folder, prompt, count, cache, case=0):
+    """Collect the top eight scores at each sampled position with production shapes."""
+    n = len(prompt)
+    env = dict(os.environ, HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
+    for key in ("CUDA_INJECTION64_PATH", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "PYTHONPATH"):
+        env.pop(key, None)
+    job = dict(id=str(case), model="graph", task="forward", trace=True,
+               input=dict(token_ids=prompt, max_new_tokens=count, trace_top_scores=True))
+    result = json.loads(subprocess.check_output(
+        [host, "run", folder/"deploy.json"], input=json.dumps(job)+"\n", text=True,
+        env=dict(env, MUXRT_CACHE=cache, MUXRT_MEASURE_WORKER_STEPS="bindings"), timeout=120))
+    records = [op for step in result["trace"] for op in step["resources"]["operators"]
+               if "top_scores" in op and op["position"] >= n-1]
+    ids = result["ok"]["token_ids"]
+    if (len(ids) != count or [op["position"] for op in records] != list(range(n-1, n-1+count))
+            or any(len(op["top_scores"]) != 8 or op["top_scores"][0][0] != token
+                   for token, op in zip(ids, records, strict=True))):
+        raise ValueError("incomplete or inconsistent score trace")
+    return ids, records
+
+
 def capture(args):
     reference = json.loads(args.reference.read_text())
     cases = panel(args.source, reference["seed"])
@@ -46,15 +67,8 @@ def capture(args):
     with tempfile.TemporaryDirectory() as cache:
         for row in rows:
             n, prompt = cases[row["case"]]
-            job = dict(id=str(row["case"]), model="graph", task="forward", trace=True,
-                       input=dict(token_ids=prompt, max_new_tokens=NEW, trace_top_scores=True))
-            result = json.loads(subprocess.check_output(
-                [args.host, "run", args.folder/"deploy.json"], input=json.dumps(job)+"\n", text=True,
-                env=dict(env, MUXRT_CACHE=cache, MUXRT_MEASURE_WORKER_STEPS="bindings"), timeout=120))
-            records = [op for step in result["trace"] for op in step["resources"]["operators"]
-                       if "top_scores" in op and op["position"] >= n-1]
-            if (result["ok"]["token_ids"] != row["muxrt"]["ids"] or
-                    [op["position"] for op in records] != list(range(n-1, n-1+NEW))):
+            ids, records = token_scores(args.host, args.folder, prompt, NEW, cache, row["case"])
+            if ids != row["muxrt"]["ids"]:
                 raise ValueError("native diagnostic changed output or skipped positions")
             row["muxrt"]["scores"] = records[row["step"]]["top_scores"]
     stock = Path(__file__).resolve().parent/"native_stock"

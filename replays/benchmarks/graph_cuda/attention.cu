@@ -71,16 +71,16 @@ template<int Width> void verify_staging() {
         kd[i]=keys+(pages-1-i)*Prefix::page_rows*kv;
         vd[i]=values+((7*i)%pages)*Prefix::page_rows*kv;
     }
-    TokenRows<B> k{nullptr,kd,Prefix::page_rows},v{nullptr,vd,Prefix::page_rows};
+    TokenRows<B> k{nullptr,kd},v{nullptr,vd};
     int tested=0;
-    for (int length:{1,2,15,16,17,63,127,128,129,255,256,511,512,513,527,640,1024,1025}) {
+    for (int length:{1,2,15,16,17,63,127,128,129,191,192,193,207,208,209,255,256,511,512,513,527,640,1024,1025}) {
         bool fits=stage_values<Width>(length);
         require(!fits || (length<=1024 && (Width==128 || length>=128)),"invalid dispatch");
         if (!fits) continue;
         check(cudaMemset(staged,0xff,n*sizeof(B)));
         causal_attention<1><<<heads,256,length*sizeof(float)>>>(q,k,v,direct,n,kv,Width,length-1,length);
         check(cudaGetLastError());
-        causal_attention<1,Width><<<dim3(heads,1,Width/ValueStage::features),
+        staged_kernel<Width>(length)<<<dim3(heads,1,Width/ValueStage::features),
             ValueStage::threads,ValueStage::bytes(length)>>>(q,k,v,staged,n,kv,Width,length-1,length);
         check(cudaDeviceSynchronize());
         require(!std::memcmp(direct,staged,n*sizeof(B)),"attention output mismatch");

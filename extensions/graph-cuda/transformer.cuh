@@ -90,32 +90,37 @@ __device__ muxrt::cuda::bf16_detail::R prob_tile(const float* p,int pair,int val
 // 16-byte loads aligned and shifts successive rows across shared banks.
 struct ValueStage {
     static constexpr int features=64, pitch=features+8, threads=512;
+    static constexpr int parallel_from=192;
     static constexpr int bytes(int rows) {
-        return ((rows+3)&~3)*sizeof(float)+rows*pitch*sizeof(B);
+        return ((rows+4)&~3)*sizeof(float)+rows*pitch*sizeof(B);
     }
 };
 
 // A 16x8 MMA can consume eight adjacent queries from the same head.
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
-template<int Queries,int FixedWidth=0>
+template<int Queries,int FixedWidth=0,int Workers=0>
 __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
     static_assert(FixedWidth==0 || FixedWidth==64 || FixedWidth==128);
     constexpr bool Stage=Queries==1 && FixedWidth!=0;
+    static_assert(!Workers || (Stage && Workers==ValueStage::threads));
     if constexpr (Queries==8 && FixedWidth) width=FixedWidth;
     extern __shared__ __align__(16) float scores[];
     int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+(blockIdx.y+1)*Queries;
     int prefix=length-Queries;
     int head=blockIdx.x/(n/kv)*width;
     int base=blockIdx.y*Queries*n+blockIdx.x*width;
-    auto* staged=reinterpret_cast<B*>(scores+((stride+3)&~3));
+    auto* staged=reinterpret_cast<B*>(scores+((stride+4)&~3));
     if constexpr (Stage) {
         static_assert(Queries==1);
         // Each z slice computes the entire score row but consumes only
         // its own 64 value columns. MMA accumulation order stays fixed.
         width=FixedWidth;
-        for (int index=threadIdx.x;index<length*8;index+=blockDim.x) {
+        // Issue independent page lookups before waiting on the value loads.
+        constexpr int copies=Workers ? 8 : 1;
+        #pragma unroll copies
+        for (int index=threadIdx.x;index<length*8;index+=ValueStage::threads) {
             int row=index/8, col=index%8*8;
             auto src=v.row(row,kv)+head+blockIdx.z*ValueStage::features+col;
             __pipeline_memcpy_async(staged+row*ValueStage::pitch+col,src,16);
@@ -157,7 +162,42 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
     }
     __syncthreads();
     // Reduce in the same order across prompt blocks and single-token calls.
-    if (warp<Queries) {
+    if constexpr (Workers) {
+        // Keep the original lane-wise sum and shuffle tree. Parallelize
+        // independent exponentials and divisions across the staging block.
+        float& scalar=scores[stride];
+        float value[2]{};
+        #pragma unroll
+        for (int j=0;j<2;++j) {
+            int i=threadIdx.x+j*Workers;
+            if (i<length) value[j]=scores[i];
+        }
+        if (!warp) {
+            float peak=-INFINITY;
+            for (int i=lane;i<length;i+=32) peak=fmaxf(peak,scores[i]);
+            for (int d=16;d;d/=2) peak=fmaxf(peak,__shfl_xor_sync(0xffffffff,peak,d));
+            if (!lane) scalar=peak;
+        }
+        __syncthreads();
+        #pragma unroll
+        for (int j=0;j<2;++j) {
+            int i=threadIdx.x+j*Workers;
+            if (i<length) scores[i]=value[j]=expf(value[j]-scalar);
+        }
+        __syncthreads();
+        if (!warp) {
+            float sum=0;
+            for (int i=lane;i<length;i+=32) sum+=scores[i];
+            sum=warp_sum(sum);
+            if (!lane) scalar=sum;
+        }
+        __syncthreads();
+        #pragma unroll
+        for (int j=0;j<2;++j) {
+            int i=threadIdx.x+j*Workers;
+            if (i<length) scores[i]=float(B(value[j]/scalar));
+        }
+    } else if (warp<Queries) {
         int visible=prefix+warp+1;
         auto p=scores+warp*stride;
         float peak=-INFINITY;
@@ -193,7 +233,16 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
             #pragma unroll 16
             for (int i=0;i<shared;i+=16) {
                 auto page=v.row(i,kv)+head+start+group;
-                dot(acc,value_tile(page,kv,pair,16),prob_tile(p+i,pair,16));
+                if constexpr (Workers) {
+                    // Four 8x8 submatrices transpose token-major shared V
+                    // into the feature-major MMA fragment, in original K order.
+                    A a;
+                    auto src=staged+(i+lane%8+(lane/16)*8)*ValueStage::pitch+start+(lane/8%2)*8;
+                    unsigned addr=__cvta_generic_to_shared(src);
+                    asm("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0,%1,%2,%3}, [%4];"
+                        : "=r"(a.x[0]),"=r"(a.x[1]),"=r"(a.x[2]),"=r"(a.x[3]) : "r"(addr));
+                    dot(acc,a,prob_tile(p+i,pair,16));
+                } else dot(acc,value_tile(page,kv,pair,16),prob_tile(p+i,pair,16));
             }
             if constexpr (Queries==8) {
                 auto page=v.row(shared,kv)+head+start+group;
@@ -247,6 +296,11 @@ __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out
 
 // One device per worker. Each block stages a 64-column slice. Splitting
 // a wide head also exposes parallelism on short sequences.
+template<int Width> static auto staged_kernel(int length) {
+    return length>=ValueStage::parallel_from
+        ? causal_attention<1,Width,ValueStage::threads> : causal_attention<1,Width>;
+}
+
 template<int Width> static bool stage_values(int length) {
     // At most 16 asynchronous copies per thread before the commit.
     constexpr int max_rows=ValueStage::threads*16/(ValueStage::features/8);
@@ -257,7 +311,7 @@ template<int Width> static bool stage_values(int length) {
         check(cudaDeviceGetAttribute(&capacity,cudaDevAttrMaxSharedMemoryPerBlockOptin,device));
         int bytes=std::min(capacity,ValueStage::bytes(max_rows));
         if (bytes>48*1024)
-            check(cudaFuncSetAttribute(causal_attention<1,Width>,cudaFuncAttributeMaxDynamicSharedMemorySize,bytes));
+            check(cudaFuncSetAttribute(staged_kernel<Width>(max_rows),cudaFuncAttributeMaxDynamicSharedMemorySize,bytes));
         return bytes;
     }();
     return ValueStage::bytes(length)<=limit;

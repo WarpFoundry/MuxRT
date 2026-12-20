@@ -47,67 +47,112 @@ class UNet : public Layers {
         time=activate(linear("time_embedding.linear_1",time,1280));
         return activate(linear("time_embedding.linear_2",time,1280));
     }
-public:
-    UNet(Arena& a,const fs::path& root):Layers(a,root/"unet/diffusion_pytorch_model.fp16.safetensors") {}
-
-    // The request owns every live activation, including the skip stack.
-    // Only the final block commits the DDIM update to the latent.
-    struct State {
-        int block=0, side=64;
-        Tensor x{}, time{};
-        std::vector<Tensor> skips;
+    struct Step {
+        Tensor latent,context;
+        int t;
+        float guidance,alpha,prev;
     };
-    bool advance(State& state,Tensor latent,Tensor context,const Schedule& schedule,
-                 int index,int count,float guidance) {
-        auto& [block,side,x,time,skips]=state;
-        constexpr int channels[]={320,640,1280,1280};
-        int t=schedule.at(index,count).t;
-        if(block==0) {
-            time=embedding(t);
+    using Graph=muxrt::execution::BlockGraph<Tensor,Step>;
+    using Inputs=Graph::Inputs;
+    Graph graph;
+
+    void bind(const Json& config) {
+        require(config.at("block_out_channels")==Json({320,640,1280,1280}) &&
+                config.at("layers_per_block")==2 &&
+                config.at("down_block_types")==Json({"CrossAttnDownBlock2D","CrossAttnDownBlock2D",
+                                                     "CrossAttnDownBlock2D","DownBlock2D"}) &&
+                config.at("up_block_types")==Json({"UpBlock2D","CrossAttnUpBlock2D",
+                                                   "CrossAttnUpBlock2D","CrossAttnUpBlock2D"}),
+                "unsupported UNet topology");
+        auto channels=config.at("block_out_channels").get<std::vector<int>>();
+        int layers=config.at("layers_per_block"),side=64;
+        auto time=graph.add({},[this](const Step& s,Inputs){return embedding(s.t);});
+        auto x=graph.add({},[this](const Step& s,Inputs) {
             auto paired=make(8192,4);
             if(arena) for(int i=0;i<2;++i)
-                check(cudaMemcpyAsync(paired.ptr()+i*16384,latent.ptr(),32768,cudaMemcpyDeviceToDevice));
-            x=conv("conv_in",paired,320,side);
-            skips.push_back(x);
-        }
-        if(block<8) {
-            int i=block/2, j=block%2;
+                check(cudaMemcpyAsync(paired.ptr()+i*16384,s.latent.ptr(),32768,cudaMemcpyDeviceToDevice));
+            return conv("conv_in",paired,320,64);
+        });
+        // Resolve skip edges once. The platform computes their final readers
+        // and retains only the live tensor handles at each safe point.
+        std::vector<size_t> skips{x};
+        int levels=channels.size();
+        for(int i=0;i<levels;++i) {
             string name="down_blocks."+std::to_string(i);
-            auto suffix=std::to_string(j);
-            x=residual(name+".resnets."+suffix,x,channels[i],side,time);
-            if(i!=3) x=transformer(name+".attentions."+suffix,x,side,context);
-            skips.push_back(x);
-            if(j==1 && i<3) {
-                x=conv(name+".downsamplers.0.conv",x,x.c,side,2);
+            bool attention=config.at("down_block_types").at(i)=="CrossAttnDownBlock2D";
+            int out=channels[i];
+            for(int j=0;j<layers;++j) {
+                auto suffix=std::to_string(j);
+                bool sample=j+1==layers && i+1<levels;
+                x=graph.add({x,time},[=](const Step& s,Inputs in) {
+                    auto y=residual(name+".resnets."+suffix,in[0],out,side,in[1]);
+                    return attention ? transformer(name+".attentions."+suffix,y,side,s.context) : y;
+                },!sample);
                 skips.push_back(x);
-                side/=2;
-            }
-        } else if(block==8) {
-            x=residual("mid_block.resnets.0",x,1280,side,time);
-            x=transformer("mid_block.attentions.0",x,side,context);
-            x=residual("mid_block.resnets.1",x,1280,side,time);
-        } else {
-            int i=(block-9)/3, j=(block-9)%3;
-            string name="up_blocks."+std::to_string(i);
-            auto skip=skips.back();
-            skips.pop_back();
-            require(x.rows==skip.rows,"skip activation mismatch");
-            auto cat=make(x.rows,x.c+skip.c);
-            if(arena) ops::concat<<<ops::blocks(cat.size()),256>>>(
-                x.ptr(),skip.ptr(),cat.ptr(),x.c,skip.c,cat.size());
-            auto suffix=std::to_string(j);
-            x=residual(name+".resnets."+suffix,cat,channels[3-i],side,time);
-            if(i) x=transformer(name+".attentions."+suffix,x,side,context);
-            if(j==2 && i<3) {
-                x=upsample(name+".upsamplers.0.conv",x,side);
-                side*=2;
+                if(sample) {
+                    x=graph.add({x},[=](const Step&,Inputs in) {
+                        return conv(name+".downsamplers.0.conv",in[0],out,side,2);
+                    },true);
+                    skips.push_back(x);
+                    side/=2;
+                }
             }
         }
-        if(++block<21) return false;
-        auto eps=conv("conv_out",norm("conv_norm_out",x,64,1e-5f),4,64);
-        if(arena) ops::update<<<64,256>>>(latent.ptr(),eps.ptr(),guidance,
-            schedule.alpha[t],schedule.alpha[std::max(0,t-1000/count)]);
-        state=State{};
+        x=graph.add({x,time},[=](const Step& s,Inputs in) {
+            auto y=residual("mid_block.resnets.0",in[0],1280,side,in[1]);
+            y=transformer("mid_block.attentions.0",y,side,s.context);
+            return residual("mid_block.resnets.1",y,1280,side,in[1]);
+        },true);
+        for(int i=0;i<levels;++i) {
+            string name="up_blocks."+std::to_string(i);
+            bool attention=config.at("up_block_types").at(i)=="CrossAttnUpBlock2D";
+            int out=channels[levels-1-i];
+            for(int j=0;j<=layers;++j) {
+                auto suffix=std::to_string(j);
+                require(!skips.empty(),"missing skip activation");
+                x=graph.add({x,skips.back()},[this](const Step&,Inputs in) {
+                    const auto& a=in[0];
+                    const auto& b=in[1];
+                    require(a.rows==b.rows,"skip activation mismatch");
+                    auto cat=make(a.rows,a.c+b.c);
+                    if(arena) ops::concat<<<ops::blocks(cat.size()),256>>>(
+                        a.ptr(),b.ptr(),cat.ptr(),a.c,b.c,cat.size());
+                    return cat;
+                });
+                skips.pop_back();
+                bool sample=j==layers && i+1<levels;
+                bool last=j==layers && i+1==levels;
+                x=graph.add({x,time},[=](const Step& s,Inputs in) {
+                    auto y=residual(name+".resnets."+suffix,in[0],out,side,in[1]);
+                    return attention ? transformer(name+".attentions."+suffix,y,side,s.context) : y;
+                },!sample && !last);
+                if(sample) {
+                    x=graph.add({x},[=](const Step&,Inputs in) {
+                        return upsample(name+".upsamplers.0.conv",in[0],side);
+                    },true);
+                    side*=2;
+                }
+            }
+        }
+        require(skips.empty() && side==64,"incomplete UNet topology");
+        graph.add({x},[this](const Step& s,Inputs in) {
+            auto eps=conv("conv_out",norm("conv_norm_out",in[0],64,1e-5f),4,64);
+            if(arena) ops::update<<<64,256>>>(s.latent.ptr(),eps.ptr(),s.guidance,s.alpha,s.prev);
+            return s.latent;
+        });
+        graph.compile();
+    }
+public:
+    using State=Graph::Cursor;
+    UNet(Arena& a,const fs::path& root):Layers(a,root/"unet/diffusion_pytorch_model.fp16.safetensors") {
+        bind(metadata(root/"unet/config.json"));
+    }
+    bool advance(State& state,Tensor latent,Tensor context,const Schedule& schedule,
+                 int index,int count,float guidance) {
+        int t=schedule.at(index,count).t;
+        if(!graph.advance(state,{latent,context,t,guidance,schedule.alpha[t],
+                                 schedule.alpha[std::max(0,t-1000/count)]})) return false;
+        state.take();
         return true;
     }
     void step(Tensor latent,Tensor context,const Schedule& schedule,int index,int count,float guidance) {

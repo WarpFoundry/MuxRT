@@ -5654,3 +5654,24 @@ DDPM 和 SD1.5 删除各自的分组归一化、最近邻上采样计算循环�
 
 本次迁移覆盖算子复用和数值回归。SD1.5 仍使用自己的网络连线，
 跨引擎吞吐与任务质量另行验收。
+
+### SD15 分块执行计划
+
+[新旧 worker 对照](../replays/evidence/sd15/block-graph.json)以 a5537551 为基线。
+UNet 和 VAE 在加载时绑定前向依赖与让出边界。会话不再维护跳连栈、空间尺寸
+和手写层号分支。平台的 [BlockGraph](../src/platform/native/include/muxrt/block_graph.hpp)
+按最后一次读取释放张量句柄，与原生阶段执行器复用槽位分配逻辑。
+插件仍负责块内算子、CUDA 同步和最后一步 DDIM 提交。
+
+- CPU 和 CUDA 的 `python3 -m tests.plugins.native_execution_plan` 均通过。
+  CUDA 使用 `MUXRT_TEST_PLAN_CUDA=1`。CPU 另测重复输入、跨块生存期、
+  两个请求交错、提前读取、错误游标和取消释放。
+- RTX 5060 Ti 上使用发布用 compute_80 PTX，两组提示各 20 步，
+  所有 FP16 中间状态及最终 RGB 与对照逐字节相同。
+- [服务对照](../extensions/sd15-cuda/README.md#block-scheduling-and-lifetimes)
+  固定两步与种子 193，整步与单块分别返回 4 和 57 次。8 毫秒时间片
+  本次各返回 31 次。按工作量展开后的阶段序列一致，六次图像摘要相同。
+  GPU 常驻额度均为 2964 MiB。替换任一网络的上采样块类型后，检查阶段拒绝。
+
+该结果覆盖固定拓扑和会话让出语义。SD1.5 的 Torch Export、ONNX 图导入和
+与 SGLang Diffusion 的对照仍未完成。

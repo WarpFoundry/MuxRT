@@ -1,6 +1,7 @@
 #pragma once
 #include "ops.cuh"
 #include <muxrt/fixed_workspace.hpp>
+#include <muxrt/block_graph.hpp>
 
 namespace sd15 {
 using Arena = muxrt::execution::FixedWorkspace<half>;

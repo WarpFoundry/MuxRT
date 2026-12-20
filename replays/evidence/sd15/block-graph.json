@@ -1,0 +1,87 @@
+{
+  "control": "a5537551",
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "target": "compute_80 PTX",
+  "service": {
+    "control": {
+      "rgb_sha256": "6290e15e2a805883c8bb297f582449d02d32c853d9acc35b06c8ddab818aa5c5",
+      "turns": {
+        "whole": 4,
+        "single": 57,
+        "sliced": 31
+      },
+      "resident_mib": 2964
+    },
+    "candidate": {
+      "rgb_sha256": "6290e15e2a805883c8bb297f582449d02d32c853d9acc35b06c8ddab818aa5c5",
+      "turns": {
+        "whole": 4,
+        "single": 57,
+        "sliced": 31
+      },
+      "resident_mib": 2964
+    }
+  },
+  "all_steps": {
+    "seed": 193,
+    "noise_sha256": "64f5d408d1567e5708fb0a91e2743a481c1777a1e8d00f662353c15e0ec90162",
+    "cases": [
+      {
+        "prompt": "a lighthouse on a rocky coast",
+        "latents_sha256": [
+          "69bcab7c8041ed5b2266c22ebceb1c77a4cb63070868a0f29215538aa23bbc33",
+          "037c5949c23959e9544a6171ecf8410ff982e9ec644bc79aa12a99e2a4fa58d5",
+          "72d15e9547bce7dd55d781af6f00a5cc3f5e599e1bccd85a57c41b7cc27d8bc1",
+          "29f53263a9106bc686c2b6fb0b07324d74bb3f2e66de00c41ba400660454784b",
+          "54424c3752b231ad4ca0f88cbad2e9b1e8ef77ef442fedd3e661fd0b4084f861",
+          "a8ba1c7e7205ee2eadef48392493fb6d7bc3c6c4848b008dca2748788ce5e650",
+          "ec3e1ecef4cb467efc7e6c0ab656836079c8bd4a7d63fb50c8a1784c9348a6c5",
+          "20d332dcfb29919b3c3abed5809c9463b9481ff0c50fcb9afaa88b7a0d715719",
+          "7c6c1339c72db744e9d32bb5e4877c9049b778cf38978742a63c42b586ee026f",
+          "793a12eec3826f3c5a5ec38f07b7c0fc63c153b53c4646603be17a2cad28ea6a",
+          "1f695dba524c91d0fadf895ddedd8a923f3cd18ab586ab4936b58d8967634811",
+          "ac85d497adc6bb4238366a53bccc5b0fcbf70f0d85a2548f8d4e8f03f4a40668",
+          "676cc3439b36557b572870383fa2ff2ee75d0f16a2ef722e40790663eb108386",
+          "c454a855ffcd664d317658f6232e92f0999fda342558b4b8541fa3cffffa6fc6",
+          "ac7a421a8c2dfe7a2744aa2aa706830120e942be00f7e4f01512aca44de748f9",
+          "d848613efdcf0f71a4c88ec04a69820d330d05c70d57d04e1e61d304748b54af",
+          "805d62e4a0f4e1fff0e8fbfd0934b130ae74a9bc19f29a63a09adccd85a3bc9a",
+          "4188bd676e63ebf758868381e7e0ace58b89a89f9d99c3636e38dee86aa70ce5",
+          "6124f1505c357527c4d0de0f3bed7051c8fff41be52ad711f815b94e3e06550f",
+          "6a2b5a93bfa18d61727b8d8ec6a2005eb32c9d63c8c0f72e9ee0ebd2ab3ab304"
+        ],
+        "rgb_sha256": "e2fabb0ff3dd0abec819503553ca4d576824374ff8ec0fb2b5298ccf26b99e74"
+      },
+      {
+        "prompt": "a wooden cabin by a lake",
+        "latents_sha256": [
+          "43012d9c0c097b692976a3faf51c32b60a4969073761ea358a75812e4e6ab603",
+          "963bf7c2e7c97d9224df578370945d844a4f9b3121065b13485e4a261f083427",
+          "70093ed5e1efad9a0f913888cbe2b81e0310a040b1f956ca9a12b227e9822865",
+          "f7e7bb8375ed89fa28768e1266f5631ee9588e74e5cbcf8bef50656ef960a468",
+          "75b1c83d181ae48f4f74f7637a3dd83b74b0b373523cd23db0359c7816e90855",
+          "0941b9c66486e16fa058e4a61bb7307024ef5debe7b97e0286f0598652214bb5",
+          "4c3b25e5bc8387eac323be7320ca528d39204f5f9211ec6423f803b0667527c4",
+          "da58710c2f134587fb34306de4bd257561d1b2e29c6ef6d2da257a1562cb4351",
+          "72e087f417894eea0d22406a50c6347060cfccfa6694e4d13f3f7e06243aaba9",
+          "7be329932cd79d16ddf8b61c294e7de553a2f1fe9fc58688f391b76e63f046a7",
+          "93bd942ecea96ee7024ef8ca0b5cec59c4ac9857ed561a3e816ce583cc9335e0",
+          "b2103735617fd2c2525298f51e14ab601fdfb954f04eef3d79b84fcaf025e33f",
+          "156de7e17fb0ae874eeb488ff519dc4d7490ad9d3972789784e8529542c188fc",
+          "be8b03622ad275c78722a8a4342cd0a4045fd31d9c8f2e1e1bb358a84c0cd2e4",
+          "a2a38d55f87f9334c61d84a8e007916473ca9fc213adfa05e4967087c5c42721",
+          "24e0930b6692b59f18fd0401450b43faaae5244b21c566d3f702507851e75232",
+          "794668d1abfc575c18208c4968b06daf7485ab363340aab3f7f35bc1a0d6f3b6",
+          "dbfe24fa5cae85b4acbb5d06218924ad7df3bbe2c82ac4a3b93cba8aa405bceb",
+          "6d6e04c9d2aa09c20042abeefb056d092b2e1920507a4c1b849aaa67d13e1231",
+          "0245fc130f2c936703b97c6a2ea0eb2ea1abfd173eacadd24df56afe917e3f65"
+        ],
+        "rgb_sha256": "7c9d736e440d035848fa0e80bd9976cf7ba4e3b766c55c51ed06a27d375de83f"
+      }
+    ]
+  },
+  "worker_sha256": [
+    "6d6e0985a37299fde61680465c666e6a599211dd7649a6b8bfea0684523c40a9",
+    "e6b3625214302fdd1058d9c880695603dfce8883539aa935d21efad5b65a2ce4"
+  ]
+}

@@ -118,3 +118,31 @@ The driver enables all-step output only in the child probes. It checks
 same pair again with the target's native architecture flag. Compare each
 candidate with its own baseline. PTX JIT and native compilation can
 produce different FP32 contraction choices even on the same GPU.
+
+### Block scheduling and lifetimes
+
+The plugin binds the supported UNet and VAE topology at load time.
+[BlockGraph](../../src/platform/native/include/muxrt/block_graph.hpp)
+takes ordered callbacks with explicit tensor dependencies and yield
+boundaries. Both phase plans and block graphs use the same last-reader
+slot allocator. Each request owns one cursor per graph. Destroying the
+cursor drops its live tensor handles. The graph must outlive its cursors.
+
+The UNet output callback commits the DDIM update only after the last
+residual block. VAE output is taken once by the image phase. Scheduling
+uses the final boundary reported by the cursor. The plugin retains the
+implementation of each block and the checkpoint layout checks. This path
+does not yet accept exported SD 1.5 graphs.
+
+Build both plugin directories with their respective build.sh scripts.
+Use the host with its GPU probe installed next to it.
+
+```sh
+python3 replays/benchmarks/native_stock/sd15_blocks.py "$HOST" "$model" \
+  "$WORK/baseline/sd15" "$WORK/candidate/sd15"
+```
+
+The replay rejects unsupported block types, checks the device reservation
+and compares all output bytes by digest in whole-step, single-block and
+8 ms cooperative modes. The number of turns in the last mode depends on
+device load. The replay expands work counts before comparing phases.

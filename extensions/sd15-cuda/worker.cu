@@ -13,14 +13,12 @@ void validate(const fs::path& root) {
             text.at("num_hidden_layers")==12 && text.at("max_position_embeddings")==77 &&
             text.at("layer_norm_eps")==1e-5,"expected SD 1.5 CLIP");
     require(net.at("sample_size")==64 && net.at("attention_head_dim")==8 &&
-            net.at("block_out_channels")==Json({320,640,1280,1280}) &&
             net.at("cross_attention_dim")==768 && net.at("norm_num_groups")==32 &&
             net.at("norm_eps")==1e-5 && net.at("flip_sin_to_cos")==true &&
             net.at("freq_shift")==0 && net.at("center_input_sample")==false &&
-            net.at("layers_per_block")==2 && net.at("act_fn")=="silu","expected SD 1.5 UNet");
+            net.at("act_fn")=="silu","expected SD 1.5 UNet");
     require(vae.at("sample_size")==512 && vae.at("latent_channels")==4 &&
-            vae.at("norm_num_groups")==32 && vae.value("scaling_factor",0.18215)==0.18215 &&
-            vae.at("block_out_channels")==Json({128,256,512,512}),"expected SD 1.5 VAE");
+            vae.at("norm_num_groups")==32 && vae.value("scaling_factor",0.18215)==0.18215,"expected SD 1.5 VAE");
 }
 
 class Image final:public muxrt::Session {
@@ -84,8 +82,8 @@ public:
                 while(!pipeline.denoise_block(unet,latent,context,index,steps,guidance)) {
                     ++blocks;
                     // Keep the final latent update a separate, predictable phase.
-                    if(unet.block==20 || Clock::now()>=until)
-                        return yielded("unet_block",unet.block==20 ? "denoise" : "unet_block",blocks);
+                    if(unet.final_block() || Clock::now()>=until)
+                        return yielded("unet_block",unet.final_block() ? "denoise" : "unet_block",blocks);
                 }
             } else pipeline.denoise(latent,context,index,steps,guidance);
             ++index;
@@ -95,11 +93,11 @@ public:
             int blocks=0;
             while(!pipeline.decode_block(vae,latent)) {
                 ++blocks;
-                if(vae.block==13 || Clock::now()>=until)
-                    return yielded("vae_block",vae.block==13 ? "decode_image" : "vae_block",blocks);
+                if(vae.final_block() || Clock::now()>=until)
+                    return yielded("vae_block",vae.final_block() ? "decode_image" : "vae_block",blocks);
             }
         }
-        auto pixels=cooperative ? pipeline.pixels(vae.x) : pipeline.decode(latent);
+        auto pixels=cooperative ? pipeline.pixels(vae.take()) : pipeline.decode(latent);
         return {{"phase","decode_image"},{"work",work},
                 {"output",{{"width",512},{"height",512},{"rgb",pixels}}}};
     }

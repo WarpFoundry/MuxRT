@@ -26,7 +26,7 @@ public:
         // The whole decoder holds the scaled input longer than the sliced path.
         vae.decode(scale(latent));
         VAE::State state;
-        while(!vae.advance(state,state.block==0 ? scale(latent) : Tensor{})) {}
+        while(!vae.advance(state,state.initial() ? scale(latent) : Tensor{})) {}
     }
     size_t bytes() const {
         return encoder.bytes()+net.parameter_bytes()+vae.parameter_bytes()+workspace_bytes();
@@ -70,7 +70,7 @@ public:
         return scaled;
     }
     bool decode_block(VAE::State& state,Tensor latent) {
-        bool done=vae.advance(state,state.block==0 ? scale(latent) : Tensor{});
+        bool done=vae.advance(state,state.initial() ? scale(latent) : Tensor{});
         check(cudaGetLastError());
         check(cudaStreamSynchronize(0));
         return done;

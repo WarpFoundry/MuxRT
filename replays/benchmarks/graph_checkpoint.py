@@ -1,0 +1,141 @@
+"""Compare installed BF16 weights, Torch export, ONNX, and native grouped attention."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+import torch
+import transformers
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from builders.graph.frontends import torch_graph
+
+PROMPTS = ("The capital of France is", "One plus one is",
+           "The largest planet in the solar system is", "In the beginning",
+           "Water freezes at", "A triangle has", "Once upon a time,",
+           "The quick brown fox jumps over")
+
+
+@torch.no_grad()
+def reference(source, count):
+    tokenizer = AutoTokenizer.from_pretrained(source, local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(source, local_files_only=True, dtype=torch.bfloat16,
+                                                attn_implementation="eager").eval().cuda()
+    cases = []
+    for text in PROMPTS:
+        prompt = tokenizer.encode(text)
+        ids, scores = prompt.copy(), []
+        for _ in range(count):
+            row = model(torch.tensor([ids], device="cuda"), use_cache=False).logits[0, -1].float().cpu()
+            scores.append(row)
+            ids.append(int(row.argmax()))
+        cases.append((prompt, ids[len(prompt):], torch.stack(scores)))
+    return cases
+
+
+def run(host, folder, cases, trace, limit=None):
+    env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_MEASURE_WORKER_STEPS=str(int(trace)))
+    env.pop("PYTHONPATH", None)
+    deploy = folder/"deploy.json"
+    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
+    command = ([host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
+               if trace else [host, "run", deploy])
+    jobs = []
+    for i, (prompt, gold, _) in enumerate(cases):
+        # Teacher forcing fixes the input even when greedy trajectories diverge.
+        data = dict(token_ids=prompt+gold[:-1] if trace else prompt,
+                    max_new_tokens=1 if trace else len(gold), trace_logits=trace)
+        if limit:
+            data["prefill_rows"] = limit
+        jobs.append(dict(id=str(i), model="graph", task="forward", trace=trace, input=data))
+    lines = "".join(json.dumps(job)+"\n" for job in jobs)
+    out = subprocess.check_output(command, input=lines, text=True, env=env, timeout=180)
+    rows = list(map(json.loads, out.splitlines()))
+    assert len(rows) == len(jobs)
+    if not trace:
+        rows.sort(key=lambda r: int(r["id"]))
+    result = []
+    for row, (prompt, gold, _) in zip(rows, cases, strict=True):
+        assert "ok" in row, str(row)[:300]
+        if trace:
+            samples = [op for t in row["trace"] for op in t["resources"]["operators"] if "logits" in op]
+            assert [s["position"] for s in samples] == list(range(len(prompt)+len(gold)-1))
+            result.append(torch.tensor([s["logits"] for s in samples[len(prompt)-1:]]))
+        else:
+            result.append(row["ok"]["token_ids"])
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("host", "worker", "optimizer", "source", "exports"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    torch.set_num_threads(4)
+    cases = reference(args.source, 16)
+    torch.cuda.empty_cache()
+    native = trajectories = identity = None
+    max_replay_error = 0.0
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name in ("pt2", "onnx"):
+            path = args.exports/f"decoder.{name}"
+            base = root/name
+            if name == "pt2":
+                graph = torch_graph(path)
+                graph.package(base, args.worker)
+                identity = graph.identity()
+                nodes, weights = len(graph.nodes), len(graph.constants)
+                del graph
+            else:
+                subprocess.run([sys.executable, "-c", """
+import sys
+sys.modules['torch'] = None
+from builders.graph.frontends import onnx_graph
+onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
+""", path, base, args.worker], check=True)
+            mapping = json.loads((base/"mapping.json").read_text())
+            assert {k: mapping[k] for k in identity} == identity
+            for mode in ("incremental", "replay"):
+                dest, plan = root/f"{name}-{mode}", root/f"{name}-{mode}.json"
+                subprocess.run([sys.executable, "-I", args.optimizer, base, plan, "--greedy"] +
+                               (["--replay"] if mode == "replay" else []), check=True)
+                subprocess.run([sys.executable, "-m", "builders.graph", path, dest, "--plan", plan,
+                                "--worker", args.worker], check=True)
+                result = run(args.host, dest, cases, trace=False)
+                scores = torch.stack(run(args.host, dest, cases, trace=True))
+                if native is None:
+                    native, trajectories = scores, result
+                assert trajectories == result, (name, mode, result)
+                max_replay_error = max(max_replay_error, float((scores-native).abs().max()))
+                torch.testing.assert_close(scores, native, rtol=0, atol=0)
+                if mode == "incremental":
+                    assert run(args.host, dest, cases, trace=False, limit=1) == trajectories
+                    states = len(json.loads(plan.read_text())["history"])
+                print(name, mode, "checked", file=sys.stderr, flush=True)
+
+    expected = torch.stack([item[2] for item in cases])
+    kl = torch.nn.functional.kl_div(native.log_softmax(-1), expected.softmax(-1), reduction="none").sum(-1)
+    mismatches = (native.argmax(-1) != expected.argmax(-1)).nonzero().tolist()
+    with (args.source/"model.safetensors").open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    report = dict(**identity, checkpoint_sha256=digest, transformers=transformers.__version__, nodes=nodes, weights=weights, histories=states,
+                  device=torch.cuda.get_device_name(), torch=torch.__version__,
+                  worker_sha256=hashlib.sha256(args.worker.read_bytes()).hexdigest(),
+                  native_replay_max_error=max_replay_error, reference_positions=kl.numel(),
+                  exact_reference_match=not mismatches and all(c[1] == ids for c, ids in zip(cases, trajectories)),
+                  top1_mismatches=[dict(prompt_index=i, step=j, reference_id=int(expected[i,j].argmax()),
+                                        native_id=int(native[i,j].argmax()), reference_top2=expected[i,j].topk(2).values.tolist(),
+                                        native_top2=native[i,j].topk(2).values.tolist()) for i,j in mismatches],
+                  max_logit_error=float((native-expected).abs().max()), mean_kl=float(kl.mean()),
+                  max_kl=float(kl.max()), cases=[dict(prompt=text, reference=case[1], native=ids)
+                      for text, case, ids in zip(PROMPTS, cases, trajectories, strict=True)])
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -242,3 +242,21 @@ last tile masks values before multiplication to avoid future values
 affecting earlier rows. Leftover rows, single-token steps, unaligned
 starts and longer sequences keep single-query execution. This changes
 neither the graph nor the stored KV layout.
+
+### Projection weight layout
+
+The worker scans the physical uses of each constant during load. Only
+weights used exclusively as linear right-hand operands are eligible for
+in-place packing. The base address must be 16-byte aligned, both matrix
+dimensions must be multiples of 16, and one 16-feature panel must fit in
+48 KiB of shared memory. The loader stages each disjoint panel once before
+overwriting its device storage. Tied embeddings, mixed-use constants and
+larger panels keep the on-disk layout. Neither the package bytes nor the
+resident weight allocation changes.
+
+Packed projections read four consecutive 32-bit words per lane for each
+16-channel fragment. Both layouts use the same FP32 MMA reduction order.
+Single-row calls with input widths divisible by 192 load twelve fragments
+per iteration. Causal attention handles complete 16-key pages separately
+from the masked last page. In particular, a query exactly at the end of a
+page still processes that page once.

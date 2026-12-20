@@ -11,14 +11,39 @@ __device__ float warp_sum(float x) {
     return x;
 }
 
+// Transform one disjoint 16-feature panel in place at load time.
+// Each lane then reads a complete MMA A fragment with one aligned load.
+__global__ void pack_projection(uint4* w,int inputs) {
+    extern __shared__ uint4 packed_panel[];
+    auto panel=reinterpret_cast<const unsigned*>(packed_panel);
+    auto dst=w+blockIdx.x*(2*inputs);
+    for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x)
+        packed_panel[i]=dst[i];
+    __syncthreads();
+    for (int i=threadIdx.x;i<2*inputs;i+=blockDim.x) {
+        int lane=i%32, j=(lane/4)*(inputs/2)+(i/32)*8+lane%4;
+        dst[i]=make_uint4(panel[j],panel[4*inputs+j],panel[j+4],panel[4*inputs+j+4]);
+    }
+}
+
+template<bool Packed>
+__device__ inline muxrt::cuda::bf16_detail::A fragment(const B* w,int panel,int inputs,int j) {
+    if constexpr (Packed) {
+        auto a=reinterpret_cast<const uint4*>(w)[panel*(2*inputs)+(j/8)*32+threadIdx.x];
+        return {{a.x,a.y,a.z,a.w}};
+    } else {
+        auto t=reinterpret_cast<const unsigned*>(w+(panel*16+threadIdx.x/4)*inputs)+j;
+        return {{t[0],t[4*inputs],t[4],t[4*inputs+4]}};
+    }
+}
+
 // A warp projects up to eight input rows onto sixteen output features.
 // Use the same FP32 accumulation order for prefill tails and single-row decode.
-template<int Tiles>
+template<int Tiles,bool Packed>
 __global__ void tiled_projection(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
     int col=blockIdx.x*16+group, row=blockIdx.y*8+group;
-    auto weights=reinterpret_cast<const unsigned*>(w+col*inputs);
     auto activation=reinterpret_cast<const unsigned*>(x+(row<rows ? row : 0)*inputs);
     F sum{};
     // Issue independent loads ahead of the serial MMA chain. Keep
@@ -27,7 +52,7 @@ __global__ void tiled_projection(const B* x,const B* w,B* y,int inputs,int outpu
         #pragma unroll
         for (int tile=0;tile<Tiles;++tile) {
             int j=base+tile*8+pair;
-            A a{{weights[j],weights[4*inputs+j],weights[j+4],weights[4*inputs+j+4]}};
+            A a=fragment<Packed>(w,blockIdx.x,inputs,j);
             R b{{activation[j],activation[j+4]}};
             dot(sum,a,b);
         }
@@ -44,11 +69,11 @@ __global__ void tiled_projection(const B* x,const B* w,B* y,int inputs,int outpu
 // Reuse each weight fragment across four groups of eight prompt rows,
 // and each activation fragment across two groups of sixteen output features.
 // Each accumulator follows tiled_projection's original K order.
+template<bool Packed>
 __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
     int col=blockIdx.x*32+group, row=blockIdx.y*32;
-    auto weights=reinterpret_cast<const unsigned*>(w+col*inputs);
     const unsigned* activation[4];
     #pragma unroll
     for (int r=0;r<4;++r) {
@@ -63,8 +88,7 @@ __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outpu
         for (int r=0;r<4;++r) b[r]={{activation[r][j],activation[r][j+4]}};
         #pragma unroll
         for (int c=0;c<2;++c) {
-            auto t=weights+c*8*inputs+j;
-            A a{{t[0],t[4*inputs],t[4],t[4*inputs+4]}};
+            A a=fragment<Packed>(w,blockIdx.x*2+c,inputs,j);
             #pragma unroll
             for (int r=0;r<4;++r) dot(sum[c][r],a,b[r]);
         }
@@ -83,6 +107,19 @@ __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outpu
             }
         }
     }
+}
+
+template<bool Packed>
+static void launch_projection(const B* a,const B* w,B* out,int k,int n,int rows) {
+    if (rows>=32 && n%32==0 && (rows+31)/32*(n/32)>=256) {
+        block_projection<Packed><<<dim3(n/32,(rows+31)/32),32>>>(a,w,out,k,n,rows);
+        return;
+    }
+    dim3 grid(n/16,(rows+7)/8);
+    if (k%192==0 && rows==1) tiled_projection<12,Packed><<<grid,32>>>(a,w,out,k,n,rows);
+    else if (k%128==0) tiled_projection<8,Packed><<<grid,32>>>(a,w,out,k,n,rows);
+    else if (k%64==0) tiled_projection<4,Packed><<<grid,32>>>(a,w,out,k,n,rows);
+    else tiled_projection<1,Packed><<<grid,32>>>(a,w,out,k,n,rows);
 }
 
 __global__ void projection(const B* x,const B* w,B* y,int inputs,int outputs) {
@@ -280,11 +317,13 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
             F acc{};
             int row=Queries==1 ? 0 : group;
             auto p=scores+row*stride;
-            int shared=Queries==1 ? length : (prefix/16)*16;
-            #pragma unroll 4
+            // Complete tiles need no visibility checks. Let the compiler
+            // issue independent directory and value loads ahead of the MMA.
+            int shared=(prefix/16)*16;
+            #pragma unroll 16
             for (int i=0;i<shared;i+=16) {
                 auto page=v.row(i,kv)+head+start+group;
-                dot(acc,value_tile(page,kv,pair,shared-i),prob_tile(p+i,pair,shared-i));
+                dot(acc,value_tile(page,kv,pair,16),prob_tile(p+i,pair,16));
             }
             if constexpr (Queries==8) {
                 // A future value can be infinite even with a zero probability.
@@ -300,9 +339,13 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
                         out[base+r*n+start+group+8]=B(last.x[r%2+2]);
                     }
                 }
-            } else if (!pair) {
-                out[base+start+group]=B(acc.x[0]);
-                out[base+start+group+8]=B(acc.x[2]);
+            } else {
+                auto page=v.row(shared,kv)+head+start+group;
+                dot(acc,value_tile(page,kv,pair,length-shared),prob_tile(p+shared,pair,length-shared));
+                if (!pair) {
+                    out[base+start+group]=B(acc.x[0]);
+                    out[base+start+group+8]=B(acc.x[2]);
+                }
             }
         }
         return;

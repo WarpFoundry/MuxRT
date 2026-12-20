@@ -270,6 +270,34 @@ def projection_tails(root, host, worker):
     print("Projection boundaries, partial tiles and serial equivalence passed")
 
 
+def projection_layouts(root, host, worker):
+    # Four-byte alignment permits normal MMA loads while deliberately
+    # excluding the sixteen-byte fragment layout from the control.
+    rng = torch.Generator().manual_seed(13)
+    for rows, inputs, outputs in ((1, 576, 192), (1, 1536, 32), (7, 48, 16),
+                                  (8, 1552, 32), (129, 192, 1664)):
+        x = torch.randn(rows, inputs, generator=rng).bfloat16()/16
+        w = torch.randn(outputs, inputs, generator=rng).bfloat16()/16
+        expected = (x.float() @ w.float().T).bfloat16().float()
+        results = []
+        for pad in (True, False):
+            graph = Graph()
+            data = graph.input("x", list(x.shape))
+            if pad:
+                graph.weight("padding", [1, 2], bytes(4))
+            weight = graph.weight("w", list(w.shape), w.view(torch.uint16).numpy().tobytes())
+            # A shared constant must be rearranged at most once.
+            left = graph.emit("left", "linear", [data, weight])
+            right = graph.emit("right", "linear", [data, weight])
+            graph.emit("sum", "add", [left, right])
+            folder = root/f"layout-{inputs}-{pad}"
+            graph.package(folder, worker)
+            result, _ = replay(host, folder, [x], [expected*2], False)
+            results.append(result)
+        assert results[0] == results[1], (rows, inputs, outputs)
+    print("Packed and row-major projection layouts match")
+
+
 def paged_attention(root, host, worker):
     # More than eight pages, so at least one warp must revisit the directory.
     # The incomplete final page exercises both the key and value tails.
@@ -369,6 +397,7 @@ def main():
         gate_check(root, args.host, args.worker)
         aligned_kernels(root, args.host, args.worker)
         projection_tails(root, args.host, args.worker)
+        projection_layouts(root, args.host, args.worker)
         paged_attention(root, args.host, args.worker)
 
 

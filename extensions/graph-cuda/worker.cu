@@ -136,6 +136,7 @@ struct Operand {
     size_t input = 0;
     Axis axis = Axis::weight;
     bool compact = false;
+    bool packed = false;
     const B* get(const TensorModel::Frame& frame, size_t first) const {
         auto* data = weight ? weight : static_cast<const B*>(frame.input(input).data());
         return compact ? data : data + first*shape[1];
@@ -214,15 +215,8 @@ struct Instruction {
             auto k=args[0].shape[1];
             if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*k;
             if (k%16==0 && n%16==0 && (uintptr_t(args[1].weight)%4)==0) {
-                if (rows>=32 && n%32==0 && (rows+31)/32*(n/32)>=256) {
-                    block_projection<<<dim3(n/32,(rows+31)/32),32>>>(a,args[1].weight,out,k,n,rows);
-                    check(cudaGetLastError());
-                    return;
-                }
-                dim3 grid(n/16,(rows+7)/8);
-                if (k%128==0) tiled_projection<8><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
-                else if (k%64==0) tiled_projection<4><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
-                else tiled_projection<1><<<grid,32>>>(a,args[1].weight,out,k,n,rows);
+                if (args[1].packed) launch_projection<true>(a,args[1].weight,out,k,n,rows);
+                else launch_projection<false>(a,args[1].weight,out,k,n,rows);
             } else projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(a,args[1].weight,out,k,n);
         } else if (op==Op::norm) {
             bool packed=n%4==0 && ((uintptr_t(a)|uintptr_t(args[1].weight)|uintptr_t(out))&7)==0;
@@ -332,6 +326,28 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         offset+=extent;
     }
     require(offset==bytes, "unclaimed weights");
+
+    // Preserve canonical row layout for every non-projection consumer,
+    // including tied embedding tables. Each constant is transformed once.
+    std::set<string> projections,canonical;
+    for (const auto& node:nodes) {
+        const auto& args=node.at("args");
+        for (size_t i=0;i<args.size();++i) {
+            auto name=args.at(i).get<string>();
+            if (!values.count(name)) continue;
+            if (node.at("op")=="linear" && i==1) projections.insert(name);
+            else canonical.insert(name);
+        }
+    }
+    for (const auto& id:projections) {
+        auto& op=values.at(id);
+        auto n=op.shape[0], k=op.shape[1];
+        if (canonical.count(id) || n%16 || k%16 || 16*k*sizeof(B)>48*1024 || uintptr_t(op.weight)%16) continue;
+        auto* panel=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
+        pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k);
+        check(cudaGetLastError());
+        op.packed=true;
+    }
 
     Prefix prefix(graph);
     const auto gates=GatePlan(graph,prefix);

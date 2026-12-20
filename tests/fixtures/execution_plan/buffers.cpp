@@ -166,6 +166,24 @@ static void fragmentation() {
     try { SessionMemory bad(plan, domain, memory, MiB); assert(false); }
     catch (const std::invalid_argument&) {}
     plan["session_mib"][domain] = 1;
+    {
+        try { SessionMemory bad(plan, domain, memory, 512, {256, 512}); assert(false); }
+        catch (const std::invalid_argument&) {}
+        BufferArena fixed(SessionMemory(plan, domain, pool(), 1024, {512, 256}));
+        auto page = fixed.allocate(256, [] {});
+        auto second = fixed.claim(1, 8);
+        const void* address;
+        {
+            auto first = fixed.claim(0, 1);
+            address = first.data();
+            assert(address != second.data() && address != page.data());
+            assert(fixed.stats().live == 1024);
+            try { fixed.claim(0, 256); assert(false); } catch (const std::logic_error&) {}
+        }
+        try { fixed.allocate(1, [] {}); assert(false); } catch (const std::runtime_error&) {}
+        try { fixed.claim(0, 513); assert(false); } catch (const std::length_error&) {}
+        assert(fixed.claim(0, 512).data() == address);
+    }
     BufferArena arena(SessionMemory(plan, domain, memory, MiB));
     auto take = [&](uint64_t n) { return arena.allocate(n, [] {}); };
     {

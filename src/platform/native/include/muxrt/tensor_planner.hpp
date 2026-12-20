@@ -61,6 +61,7 @@ struct TensorOp {
     std::shared_ptr<const TensorBatch> batch;
     std::shared_ptr<TensorProfiles> profiles;
     std::shared_ptr<const RowLayout> pages;
+    std::optional<size_t> scratch;
     template<class Bank> static void commit(Bank& bank, uint64_t advance) {
         // Validate all groups before publishing any one of them.
         for (const auto& value:bank)
@@ -77,7 +78,9 @@ struct TensorOp {
         std::vector<const TensorVariant*> eligible;
         std::string key;
         std::shared_ptr<const RowLayout> pages;
+        std::optional<size_t> scratch;
         Tensor allocate(const TensorModel::Frame& frame) const {
+            if (scratch) return Tensor(output, frame.arena().claim(*scratch, output.bytes()));
             if (!pages) return Tensor(output, frame.allocate(output.bytes()));
             const auto& prior=frame.state(0);
             auto count=pages->rows(frame.position,output.shape());
@@ -116,7 +119,7 @@ struct TensorOp {
     }
 
     Step select(const ShapeContext& ctx, TensorSpec spec) const {
-        Step step{std::move(spec), nullptr, nullptr, {}, {}, pages};
+        Step step{std::move(spec), nullptr, nullptr, {}, {}, pages, scratch};
         for (const auto& v : variants) {
             if (!v.supports(ctx, step.output)) continue;
             if (!step.variant) step.variant = &v;
@@ -265,13 +268,18 @@ public:
                 throw std::invalid_argument("invalid tensor implementation");
         auto identity = Json::array({op, provider}).dump();
         if (!ops.emplace(Key{std::move(op), std::move(provider)},
-                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), {}, profiles, {}}).second)
+                         TensorOp{std::move(infer), std::move(variants), std::move(tuning), std::move(identity), {}, profiles, {}, {}}).second)
             throw std::invalid_argument("duplicate tensor op and provider");
+    }
+    void bind_scratch(const std::string& op, const std::string& provider, size_t slot) {
+        auto& target = ops.at({op, provider});
+        if (target.pages || target.scratch) throw std::invalid_argument("duplicate tensor layout");
+        target.scratch = slot;
     }
     void append_rows(const std::string& op, const std::string& provider, RowLayout layout) {
         auto& target=ops.at({op,provider});
         layout.count();
-        if (target.pages) throw std::invalid_argument("duplicate page layout");
+        if (target.pages || target.scratch) throw std::invalid_argument("duplicate page layout");
         target.pages=std::make_shared<const RowLayout>(std::move(layout));
     }
     void add_batch(const std::string& op, const std::string& provider, TensorBatch batch) {

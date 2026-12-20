@@ -203,3 +203,15 @@ python -m unittest replays.benchmarks.test_graph_baseline
 ```
 
 移除 `--capture-lengths` 可观察 vLLM 在当前容量和单序列限制下的默认捕获配置。独立采集 GPU 时间线时使用 AxonMill 的 `graph_profile.py`，指定 `--prompt-tokens 512 --decode-steps 15`。基准比较首个 ID 和后续 15 个 ID 的客户端时间，输出全部样本、生成结果和显存采样。随机提示只衡量执行代价和引擎间输出一致性，任务质量需另行评估。
+
+### Session scratch
+
+The builder budgets temporary BF16 storage from physical input edges after
+alias and fusion lowering. The worker reconstructs the slots independently.
+Each output reserves a slot before its last-use inputs are released. Repeated
+reads count separately and dead outputs retire immediately. Each slot costs
+its largest aligned output. Leases reject reuse while another reader holds
+the buffer. Paged state and directories stay in the separate dynamic region
+of the same session reservation. The manifest allows full logits for traces,
+while ordinary greedy execution can reserve just the last row where proven.
+Rebuild the worker when packaging with the smaller session budget.

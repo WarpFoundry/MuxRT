@@ -8,6 +8,28 @@ from pathlib import Path
 import shutil
 
 
+def scratch_bytes(nodes, sizes):
+    """Mirror the worker's slot order on physical edges, including duplicate reads."""
+    uses = Counter(arg for node in nodes for arg in node["inputs"])
+    free, slots, bound = [], [], {}
+    for node in nodes:
+        name = node["id"]
+        if name in sizes:
+            if not free:
+                free.append(len(slots))
+                slots.append(0)
+            slot = bound[name] = free.pop()
+            slots[slot] = max(slots[slot], sizes[name])
+        # Input and output storage must coexist until the kernel returns.
+        for arg in node["inputs"]:
+            uses[arg] -= 1
+            if not uses[arg] and arg in bound:
+                free.append(bound.pop(arg))
+        if not uses[name] and name in bound:
+            free.append(bound.pop(name))
+    return sum(slots)
+
+
 class Graph:
     def __init__(self):
         self.shapes = {}
@@ -221,6 +243,7 @@ class Graph:
             return pages*((size+255)//256*256) + (pages*8+255)//256*256
 
         workspace = 0
+        scratch = {}
         for index, (node, source) in enumerate(zip(nodes, self.nodes, strict=True)):
             rows, cols = source["shape"]
             name = node["id"]
@@ -234,13 +257,14 @@ class Graph:
                 workspace += bind_pages(node, rows, cols*2, "bf16")
             else:
                 size = (prefill if entry == "append" else rows)*cols*2
-                workspace += (size+255)//256*256
+                scratch[name] = (size+255)//256*256
         nodes = [n for n in nodes if n["id"] not in views and n["id"] not in folded]
         if greedy:
             nodes[0]["reads"].append("sample")
             sample = dict(id="sample", op="greedy", inputs=[nodes[-1]["id"]])
             workspace += bind_pages(sample, first["shape"][0], 4, "i32")
             nodes.append(sample)
+        workspace += scratch_bytes(nodes, scratch)
         phase = dict(nodes=nodes, next=[] if entry == "forward" else [entry], terminal=True)
         flow = dict(entry=entry, phases={entry: phase})
         if "prefill_rows" in ir.get("prefix", {}):

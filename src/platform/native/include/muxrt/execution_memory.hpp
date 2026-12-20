@@ -7,6 +7,7 @@
 #include <iterator>
 #include <list>
 #include <limits>
+#include <vector>
 
 namespace muxrt::execution {
 
@@ -20,6 +21,7 @@ class SessionMemory {
         uint64_t bytes;
         std::string domain;
         std::exception_ptr failure;
+        std::vector<uint64_t> scratch;
     };
     std::shared_ptr<Source> source;
     friend class BufferArena;
@@ -27,30 +29,44 @@ class SessionMemory {
 public:
     SessionMemory() = default;
     SessionMemory(const Json& plan, const std::string& domain,
-                  std::shared_ptr<ProgramMemory> memory, uint64_t bytes) {
+                  std::shared_ptr<ProgramMemory> memory, uint64_t bytes,
+                  std::vector<uint64_t> scratch = {}) {
         const auto& budget = plan.at("session_mib").at(domain);
         if (!memory || !budget.is_number_integer() || budget < 0 || !bytes ||
             bytes > std::numeric_limits<size_t>::max() || bytes % 256 ||
             (bytes - 1) / (1ull << 20) >= budget.get<uint64_t>() ||
             bytes > memory->grant_bytes())
             throw std::invalid_argument("invalid execution session reservation");
-        source = std::make_shared<Source>(Source{std::move(memory), bytes, domain, {}});
+        auto remaining = bytes;
+        for (auto size : scratch) {
+            if (!size || size % 256 || size > remaining)
+                throw std::invalid_argument("invalid execution scratch layout");
+            remaining -= size;
+        }
+        source = std::make_shared<Source>(Source{std::move(memory), bytes, domain, {}, std::move(scratch)});
     }
 };
 
 class BufferArena {
-    struct Span { uint64_t offset, size; bool free; };
+    struct Span { uint64_t offset, size; bool free; bool fixed = false; };
     using Spans = std::list<Span>;
     using Iter = Spans::iterator;
 
     struct Storage {
         std::shared_ptr<SessionMemory::Source> source;
         BufferStats stats;
-        Spans spans;
+        Spans spans, fixed;
+        std::vector<Iter> slots;
         unsigned char* base;
         explicit Storage(std::shared_ptr<SessionMemory::Source> s)
-            : source(std::move(s)), stats{source->bytes}, spans{{0, source->bytes, true}} {
+            : source(std::move(s)), stats{source->bytes} {
             if (source->failure) std::rethrow_exception(source->failure);
+            uint64_t offset = 0;
+            for (auto size : source->scratch) {
+                slots.push_back(fixed.insert(fixed.end(), {offset, size, true, true}));
+                offset += size;
+            }
+            if (offset < source->bytes) spans.push_back({offset, source->bytes-offset, true});
             base = static_cast<unsigned char*>(source->memory->take(source->bytes, "execution session"));
             if (!base) throw std::bad_alloc();
         }
@@ -61,6 +77,7 @@ class BufferArena {
         void release(Iter it) noexcept {
             stats.live -= it->size;
             it->free = true;
+            if (it->fixed) return;
             auto next = std::next(it);
             if (next != spans.end() && next->free) {
                 it->size += next->size;
@@ -110,6 +127,31 @@ public:
     bool owns(const Buffer& b) const { return b.lease->owner == storage; }
     BufferStats stats() const { return storage ? storage->stats : BufferStats{}; }
 
+private:
+    Buffer acquire(Iter span, uint64_t bytes) const {
+        auto& s = *storage;
+        span->free = false;
+        s.stats.live += span->size;
+        try {
+            auto lease = std::make_shared<Lease>(storage, span);
+            s.stats.peak = std::max(s.stats.peak, s.stats.live);
+            ++s.stats.allocations;
+            return Buffer(std::move(lease), bytes);
+        } catch (...) {
+            s.release(span);
+            throw;
+        }
+    }
+public:
+    // A fixed slot never participates in page allocation or coalescing.
+    Buffer claim(size_t slot, uint64_t bytes) const {
+        if (!storage) throw std::logic_error("no session memory configured");
+        auto span = storage->slots.at(slot);
+        if (!span->free) throw std::logic_error("scratch slot still live");
+        if (!bytes || bytes > span->size) throw std::length_error("scratch slot too small");
+        return acquire(span, bytes);
+    }
+
     template<class Evict>
     Buffer allocate(uint64_t bytes, Evict evict) {
         if (!storage) throw std::logic_error("no session memory configured");
@@ -129,17 +171,7 @@ public:
                     s.spans.insert(std::next(best), {best->offset + size, best->size - size, true});
                     best->size = size;
                 }
-                best->free = false;
-                s.stats.live += size;
-                try {
-                    auto lease = std::make_shared<Lease>(storage, best);
-                    s.stats.peak = std::max(s.stats.peak, s.stats.live);
-                    ++s.stats.allocations;
-                    return Buffer(std::move(lease), bytes);
-                } catch (...) {
-                    s.release(best);
-                    throw;
-                }
+                return acquire(best, bytes);
             }
             if (!attempt) {
                 ++s.stats.pressure;

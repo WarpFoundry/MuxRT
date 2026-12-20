@@ -17,6 +17,45 @@ using std::string;
 static void require(bool ok, const string& reason) {
     if (!ok) throw std::invalid_argument(reason);
 }
+// Reconstruct lifetimes after alias elimination and fusion. Never trust package
+// offsets. Paged writers have no scratch entry and stay live across turns.
+static std::vector<uint64_t> bind_scratch(const Json& nodes,const std::map<string,uint64_t>& sizes,
+                                          TensorRegistry& registry) {
+    std::map<string,size_t> uses,bound;
+    std::vector<size_t> free;
+    std::vector<uint64_t> slots;
+    for (const auto& node:nodes)
+        for (const auto& arg:node.at("inputs")) ++uses[arg.get<string>()];
+    auto release=[&](const string& id) {
+        auto it=bound.find(id);
+        if (it!=bound.end() && !uses[id]) {
+            free.push_back(it->second);
+            bound.erase(it);
+        }
+    };
+    for (const auto& node:nodes) {
+        string id=node.at("id");
+        if (sizes.count(id)) {
+            if (free.empty()) {
+                free.push_back(slots.size());
+                slots.push_back(0);
+            }
+            auto slot=free.back();
+            free.pop_back();
+            slots[slot]=std::max(slots[slot],sizes.at(id));
+            bound[id]=slot;
+            registry.bind_scratch(node.at("op"),"",slot);
+        }
+        for (const auto& arg:node.at("inputs")) {
+            auto name=arg.get<string>();
+            --uses.at(name);
+            release(name);
+        }
+        release(id);
+    }
+    return slots;
+}
+
 static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
@@ -297,6 +336,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
     Json lowered=Json::array();
     uint64_t workspace=0;
+    std::map<string,uint64_t> scratch;
     auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size){
         RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t index,const void* ptr){
             map_page<<<1,1>>>(static_cast<const void**>(dir),index,ptr);
@@ -370,7 +410,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         auto size=storage[0]*storage[1]*2;
         if (prefix.history.count(id)) {
             size=reserve_pages(key,capacity,size);
-        } else workspace+=BufferArena::charge(size*(limit && !last_only ? limit : 1));
+        } else scratch[id]=BufferArena::charge(size*(limit && !last_only ? limit : 1));
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }
@@ -424,7 +464,12 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     require(plan.at("execution_plan")==expected,"graph and execution plan disagree");
     Json spec=prefix.groups.empty() ? Json(nullptr) : Json{{"groups",prefix.groups}};
     require(plan.value("state_spec",Json(nullptr))==spec,"graph history layout mismatch");
-    SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace);
+    auto slots=bind_scratch(lowered,scratch,registry);
+    for (auto bytes:slots) {
+        require(bytes<=UINT64_MAX-workspace,"graph workspace overflow");
+        workspace+=bytes;
+    }
+    SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
     auto finish=[width,stepped,tokens,greedy,capacity](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {

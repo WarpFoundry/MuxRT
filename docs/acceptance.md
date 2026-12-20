@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## 单查询注意力异步读取 V
+
+[复现步骤](../builders/graph/README.md#单查询注意力对照)。RTX 5060 Ti，驱动 595.112.07，SmolLM2-135M-Instruct BF16，容量 528，预填充上限 512，无剪枝、量化和投机解码。AxonMill `cbb11a6` 核对 Torch 与标准 ONNX 的 272 个原始参数，旋转表单列，两个入口的权重、执行清单、程序逐字节相同。按图操作数校验共享嵌入和旋转表别名。CUPTI 采集识别共享投影和 RMS 内核，按模板参数区分注意力路径。
+
+[旧版 f509eb9d](../replays/evidence/graph-checkpoint/vllm-value-base.json)与[本版](../replays/evidence/graph-checkpoint/vllm-value-async.json)分别按 MuxRT、vLLM、vLLM、MuxRT 顺序测量，预热后每种长度各 16 条记录。vLLM 0.35.0 使用 Transformers 模型后端、FULL_AND_PIECEWISE 捕获、尺寸 1/16/128/512。环境日志报告 FlashInfer 不可用，贪心生成。表中 vLLM 取本版同轮结果。首 ID 包含预填充和客户端开销，续写速度按其余 15 个 ID 计算。
+
+| 输入长度 | 首 ID 毫秒 旧 → 新 / vLLM | 续写 ID/s 旧 → 新 / vLLM | 每步注意力微秒 旧 → 新 |
+|---|---:|---:|---:|
+| 16 | 2.584 → 2.566 / 5.935 | 446.8 → 442.7 / 729.8 | [113.92](../replays/evidence/graph-checkpoint/value-base-16-activity.json) → [114.08](../replays/evidence/graph-checkpoint/value-async-16-activity.json) |
+| 128 | 3.590 → 3.568 / 6.079 | 415.8 → 437.6 / 732.8 | [263.28](../replays/evidence/graph-checkpoint/value-base-128-activity.json) → [144.75](../replays/evidence/graph-checkpoint/value-async-128-activity.json) |
+| 512 | 8.198 → 8.213 / 6.557 | 357.8 → 395.3 / 713.5 | [640.18](../replays/evidence/graph-checkpoint/value-base-512-activity.json) → [389.03](../replays/evidence/graph-checkpoint/value-async-512-activity.json) |
+
+内核时间单独采集，使用递增 ID。512 输入下每步投影仍占约 1.59 毫秒。新旧 MuxRT 进程采样峰值均为 576 MiB，本轮 vLLM 为 628 MiB。两版 MuxRT 的 24 条随机输入轨迹一致，跨引擎 7 条不同。未通过长提示、续写或精度发布验收。扩展的分组查询测试覆盖 127/128/129、513、1025 等长度，各位置 logits 在单行与多种分块方式下完全一致。多页和完整重算结果一致，非对齐头宽继续走通用路径。
+
 ## 统一图打包与装载规划
 
 [检查流程与复现命令](../builders/graph/README.md#原生图检查与会话预算)。删除 Python 中重复的临时槽分配、状态页计费、融合节点改线、阶段和执行计划生成。两入口调用同一原生图检查器，与加载共用前缀验证、物理节点生成及 bind_scratch。基础图可独立运行。检查、装载各自校验因果掩码，装载再次验证执行计划、状态及额度。

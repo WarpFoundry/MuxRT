@@ -1,6 +1,7 @@
 // Stateless BF16 primitives. A causal attention call accepts either complete
 // matrices or the same token-major history directory used by prefix matmuls.
 #pragma once
+#include <cuda_pipeline.h>
 namespace graph {
 __device__ unsigned pair_bits(B a,B b) {
     return unsigned(__bfloat16_as_ushort(a)) | (unsigned(__bfloat16_as_ushort(b))<<16);
@@ -71,17 +72,36 @@ __device__ muxrt::cuda::bf16_detail::R prob_tile(const float* p,int pair,int val
     return prob;
 }
 
+// Stage one 64-feature value head while computing QK. A padded row keeps
+// 16-byte loads aligned and shifts successive rows across shared banks.
+struct ValueStage {
+    static constexpr int features=64, pitch=features+8, threads=512;
+    static constexpr int bytes(int rows) {
+        return ((rows+3)&~3)*sizeof(float)+rows*pitch*sizeof(B);
+    }
+};
+
 // A 16x8 MMA can consume eight adjacent queries from the same head.
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
-template<int Queries>
+template<int Queries,bool Stage=false>
 __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
                                  int n,int kv,int width,int first,int stride) {
-    extern __shared__ float scores[];
+    extern __shared__ __align__(16) float scores[];
     int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+(blockIdx.y+1)*Queries;
     int prefix=length-Queries;
     int head=blockIdx.x/(n/kv)*width;
     int base=blockIdx.y*Queries*n+blockIdx.x*width;
+    auto* staged=reinterpret_cast<B*>(scores+((stride+3)&~3));
+    if constexpr (Stage) {
+        static_assert(Queries==1);
+        width=ValueStage::features;
+        for (int index=threadIdx.x;index<length*8;index+=blockDim.x) {
+            int row=index/8, col=index%8*8;
+            __pipeline_memcpy_async(staged+row*ValueStage::pitch+col,v.row(row,kv)+head+col,16);
+        }
+        __pipeline_commit();
+    }
     if (width%16==0) {
         using namespace muxrt::cuda::bf16_detail;
         int group=lane/4,pair=lane%4;
@@ -131,6 +151,12 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
         sum=warp_sum(sum);
         for (int i=lane;i<visible;i+=32) p[i]=float(B(p[i]/sum));
     }
+    if constexpr (Stage) {
+        __pipeline_wait_prior(0);
+        v={staged,nullptr,0};
+        kv=ValueStage::pitch;
+        head=0;
+    }
     __syncthreads();
     if (width%16==0) {
         using namespace muxrt::cuda::bf16_detail;
@@ -177,5 +203,23 @@ __global__ void causal_attention(const B* q,Sequence k,Sequence v,B* out,
         for (int i=0;i<length;++i) result=fmaf(scores[i],float(v.row(i,kv)[head+j]),result);
         out[base+j]=B(result);
     }
+}
+
+// One device per worker. Keep direct reads for short prompts, other head
+// widths, or when the full value prefix cannot fit in one block.
+static bool stage_values(int length) {
+    // At most 16 asynchronous copies per thread before the commit.
+    constexpr int max_rows=ValueStage::threads*16/(ValueStage::features/8);
+    if (length<128 || length>max_rows) return false;
+    static const int limit=[] {
+        int device,capacity;
+        check(cudaGetDevice(&device));
+        check(cudaDeviceGetAttribute(&capacity,cudaDevAttrMaxSharedMemoryPerBlockOptin,device));
+        int bytes=std::min(capacity,ValueStage::bytes(max_rows));
+        if (bytes>48*1024)
+            check(cudaFuncSetAttribute(causal_attention<1,true>,cudaFuncAttributeMaxDynamicSharedMemorySize,bytes));
+        return bytes;
+    }();
+    return ValueStage::bytes(length)<=limit;
 }
 } // namespace graph

@@ -1,0 +1,155 @@
+{
+  "setup": {
+    "pack_projection": {
+      "launches": 210,
+      "kernel_us": 1324.24
+    }
+  },
+  "prefill": {
+    "steps": 4,
+    "mean_request": {
+      "span_us": 7778.5225,
+      "inter_step_gap_us": 0.0,
+      "kernel_us": {
+        "block_projection": 4305.64425,
+        "causal_attention": 1635.35625,
+        "tiled_projection": 741.244,
+        "compute": 532.5965,
+        "rotate": 170.1685,
+        "rms_rows": 110.41475,
+        "map_pages": 43.255,
+        "gather_prompt": 36.5455,
+        "argmax_token": 36.16775
+      },
+      "launches": {
+        "gather_prompt": 32.0,
+        "rms_rows": 61.0,
+        "block_projection": 150.0,
+        "rotate": 60.0,
+        "tiled_projection": 61.0,
+        "map_pages": 61.0,
+        "causal_attention": 30.0,
+        "compute": 90.0,
+        "argmax_token": 1.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 61.0,
+          "kernel_us": 110.41475
+        },
+        "block_projection<true>": {
+          "launches": 150.0,
+          "kernel_us": 4305.64425
+        },
+        "tiled_projection<4,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 60.0,
+          "kernel_us": 494.64575
+        },
+        "causal_attention<8>": {
+          "launches": 30.0,
+          "kernel_us": 1635.35625
+        },
+        "tiled_projection<12,false,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 1.0,
+          "kernel_us": 246.59825
+        }
+      }
+    },
+    "mean_span_us": 7778.5225,
+    "mean_gap_us": 167.13,
+    "mean_kernel_us": {
+      "block_projection": 4305.64425,
+      "causal_attention": 1635.35625,
+      "tiled_projection": 741.244,
+      "compute": 532.5965,
+      "rotate": 170.1685,
+      "rms_rows": 110.41475,
+      "map_pages": 43.255,
+      "gather_prompt": 36.5455,
+      "argmax_token": 36.16775
+    }
+  },
+  "decode": {
+    "steps": 60,
+    "mean_request": {
+      "span_us": 46003.6995,
+      "inter_step_gap_us": 5949.1675,
+      "kernel_us": {
+        "tiled_projection": 23846.72925,
+        "causal_attention": 9602.74925,
+        "rms_rows": 1536.06275,
+        "compute": 1254.79175,
+        "rotate": 762.4315,
+        "argmax_token": 677.33175,
+        "map_pages": 43.4325,
+        "feedback": 21.4165
+      },
+      "launches": {
+        "feedback": 15.0,
+        "rms_rows": 915.0,
+        "tiled_projection": 3165.0,
+        "rotate": 900.0,
+        "map_pages": 61.0,
+        "causal_attention": 450.0,
+        "compute": 1350.0,
+        "argmax_token": 15.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 915.0,
+          "kernel_us": 1536.06275
+        },
+        "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 3150.0,
+          "kernel_us": 20306.17875
+        },
+        "causal_attention<1>": {
+          "launches": 450.0,
+          "kernel_us": 9602.74925
+        },
+        "tiled_projection<12,false,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 15.0,
+          "kernel_us": 3540.5505
+        }
+      }
+    },
+    "mean_span_us": 2670.302133333333,
+    "mean_gap_us": 153.97245,
+    "mean_kernel_us": {
+      "tiled_projection": 1589.78195,
+      "causal_attention": 640.1832833333333,
+      "rms_rows": 102.40418333333334,
+      "compute": 83.65278333333335,
+      "rotate": 50.82876666666667,
+      "argmax_token": 45.155449999999995,
+      "map_pages": 2.8955,
+      "feedback": 1.4277666666666666
+    }
+  },
+  "prompt_tokens": 512,
+  "prompt_blocks": [
+    512
+  ],
+  "decode_steps": 15,
+  "generated": [
+    216,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33
+  ],
+  "graph_sha256": "598ac1113ec889343ddd7bdbc2f6a6893501d64cced0f9c4a93de53435a4986f",
+  "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+  "worker_sha256": "9b895e0c0718bd167677b67527adf4efdc015babb0a15c37ee344b519d3818cc"
+}

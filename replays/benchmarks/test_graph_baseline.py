@@ -50,6 +50,36 @@ class BaselineTest(unittest.TestCase):
                         self.assertEqual(left[key], right[key])
             yield rows, before, after
 
+    def test_shared_value_staging(self):
+        controls = {}
+        for tag in ("base", "async"):
+            report = read(f"vllm-value-{tag}")
+            self.assertEqual(report["medians"], json.loads(json.dumps(summarize(report["runs"]))))
+            self.assertEqual([run["engine"] for run in report["runs"]], ["muxrt", "vllm", "vllm", "muxrt"])
+            for run in report["runs"]:
+                if run["engine"] == "vllm":
+                    check_vllm(run["runtime"])
+                ids = [(r["case"], r["length"], r["ids"]) for r in run["samples"]]
+                self.assertEqual(len(ids), 24)
+                self.assertEqual(ids, controls.setdefault(run["engine"], ids))
+            identity = report["identity"].copy()
+            worker = identity.pop("worker_sha256")
+            self.assertEqual(identity, controls.setdefault("identity", identity))
+            for key in ("hardware", "prompts_sha256", "mismatched_cases"):
+                self.assertEqual(report[key], controls.setdefault(key, report[key]))
+            for length in (16, 128, 512):
+                activity = read(f"value-{tag}-{length}-activity")
+                self.assertEqual(activity["worker_sha256"], worker)
+                for field in ("weights_sha256", "graph_sha256"):
+                    self.assertEqual(activity[field], identity[field])
+                self.assertEqual(activity["generated"], controls.setdefault(length, activity["generated"]))
+                self.assertEqual(activity["prompt_tokens"], length)
+                step = activity["decode"]["mean_request"]
+                flag = "" if tag == "base" else (",true" if length >= 128 else ",false")
+                self.assertEqual(step["specializations"][f"causal_attention<1{flag}>"]["launches"], 450)
+                self.assertEqual(step["launches"]["tiled_projection"], 211*15)
+                self.assertEqual(step["launches"]["rms_rows"], 61*15)
+
     def test_projection_setup_and_decode(self):
         for rows, _, new in self.paired_versions("query", "panels"):
             for length in ([512] if rows == 128 else [16, 512]):

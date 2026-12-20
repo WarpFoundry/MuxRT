@@ -209,6 +209,12 @@ struct Instruction {
             int warps=1;
             if (width%16==0 && (tail<=4 || end>16))
                 warps=std::min(8,std::max(width/16,(end+15)/16));
+            if (tail==1 && width==ValueStage::features && stage_values(end)) {
+                causal_attention<1,true><<<n/width,ValueStage::threads,ValueStage::bytes(end)>>>(
+                    a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
+                check(cudaGetLastError());
+                return;
+            }
             causal_attention<1><<<dim3(n/width,tail),32*warps,end*sizeof(float)>>>(
                 a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
         } else if (op == Op::softmax) {

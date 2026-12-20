@@ -377,3 +377,19 @@ done
 `graph-batch-v1` 仅供部署前选包。任意生产者都可写出相同字段。离线工具核对 schema、batch_size、筛选上限 max_session_mib 及实际预留 total_session_mib，同时执行本地预算上限。候选包中应恰有一个匹配批宽。hardware 沿用单卡 nvidia-smi 的型号、驱动和计算能力三列。host_sha256、worker_sha256 和 weights_sha256 分别绑定原生宿主、工作进程和权重文件。graph_sha256 绑定去除 max_sessions、step_batch 和 open_batch 后的整个包描述，计算方式见 [batch.py](batch.py)。显式检查这三个字段与目标批宽一致。性能评分只用于离线分析。
 
 用可信来源的建议和包，摘要用于检测错配，不证明来源。校验仅覆盖选包当时的文件和设备，部署时保持制品不变，迁移后重新验证。共享服务与 SDK 仍只需要原生部署文件。原有手动批宽选项保留用于生成测量候选。运行 `python -m unittest builders.graph.test_batch` 可无 GPU 检查拒绝路径。
+
+## 单查询注意力对照
+
+沿用上文 528 容量的 vLLM 对照流程，生成计划时显式传入 `--greedy --prefill-rows 512`。旧程序从 f509eb9d 构建。两版均指定 MUXRT_GRAPH_ARCH=sm_120，分别用各自的工作进程重新打包、核对双入口与参数，运行相同的 `graph_baseline --capture-lengths` 命令。另按 AxonMill 的 docs/prefix-plan.md 构建 CUPTI 采集库，并指定其路径为 COLLECTOR。
+
+```sh
+for length in 16 128 512; do
+    python -I "$AXONMILL/axonmill/compilers/graph_profile.py" target/release/muxrt \
+        "$work/onnx" "$COLLECTOR" --prompt-tokens "$length" --decode-steps 15 > "$work/attention-$length.json"
+done
+python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" \
+    --optimizer "$AXONMILL/axonmill/compilers/prefix.py"
+python -m unittest replays.benchmarks.test_graph_baseline
+```
+
+单查询尾部、头宽 64、可见行数在 128 至 1024 之间且单个线程块的共享内存足够时，CUDA 内核在计算 QK 和 Softmax 期间异步暂存当前头的 V。每行使用 72 个 BF16 位置，分数区按 16 字节对齐。设备额度由单卡工作进程查询，超出时沿用直接读取。两种路径保持原有归约顺序和掩码语义，分页状态归执行器管理。见[配对记录](../../docs/acceptance.md#单查询注意力异步读取-v)。

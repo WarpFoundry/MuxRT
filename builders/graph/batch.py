@@ -43,21 +43,26 @@ def inspect(folder, *, requested=None):
                        session_mib=memory)
 
 
+def inspect_decoder(folder, max_length):
+    width, info = inspect(folder)
+    manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
+    graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
+    if (graph["dtype"] != "bf16" or graph["generation"] != "greedy"
+            or graph["prefix"]["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
+        raise ValueError("expected incremental BF16 decoder with sufficient capacity")
+    return width, info, manifest
+
+
 def decoder_pair(folders, max_length):
     """Compare artifact identities while allowing only physical plan changes."""
     plans, reservations, identities, counts = [], [], [], []
     for folder in folders:
-        width, info = inspect(folder)
+        width, info, manifest = inspect_decoder(folder, max_length)
         plans.append(info.pop("graph_sha256"))
         reservations.append(info.pop("session_mib"))
-        manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
         target = manifest["targets"]["cuda"]
         del target["session_mib"]["$device"]
-        graph = target["worker_options"]["graph"]
-        prefix = graph["prefix"]
-        if (graph["dtype"] != "bf16" or graph["generation"] != "greedy"
-                or prefix["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
-            raise ValueError("expected incremental BF16 decoder with sufficient capacity")
+        prefix = target["worker_options"]["graph"]["prefix"]
         for key in ("silu_mul", "paired_gates", "rms_rotary", "scratch_slots", "last_logits", "skip_prompt_logits", "last_rows",
                     "diagnostic_rows", "prefill_rows"):
             prefix.pop(key, None)

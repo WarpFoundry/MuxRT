@@ -8,7 +8,7 @@ from builders.graph.batch import decoder_pair, select, sha
 from builders.graph.routes import package
 from .graph_route_trials import bind
 from .graph_routes import opening_batches
-from .graph_layouts import matched_decoder_plans
+from .graph_layouts import matched_decoders
 
 
 class DecoderPlans(unittest.TestCase):
@@ -37,13 +37,29 @@ class DecoderPlans(unittest.TestCase):
                 files=["weights.bin", "worker"], targets=dict(cuda=target))))
 
     @patch("replays.benchmarks.graph_workspace.trace")
+    def test_workers_must_differ_on_a_fixed_deployment(self, trace):
+        control, variant = (f/"package" for f in self.folders.values())
+        trace.side_effect = [dict(steps=[], logits_sha256="a") for _ in range(2)]
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            matched_decoders(self.host, self.folders, [4, 8], workers=True)
+        (variant/"worker").write_bytes(b"new")
+        with self.assertRaisesRegex(ValueError, "fixed deployment"):
+            matched_decoders(self.host, self.folders, [4, 8], workers=True)
+        (variant/"muxrt_model.json").write_bytes((control/"muxrt_model.json").read_bytes())
+        with self.assertRaisesRegex(ValueError, "capacity"):
+            matched_decoders(self.host, self.folders, [4, 17], workers=True)
+        info = matched_decoders(self.host, self.folders, [4, 8], workers=True)
+        self.assertEqual(info["task"], "decoder-worker-comparison")
+        self.assertEqual(info["session_mib"], 4)
+
+    @patch("replays.benchmarks.graph_workspace.trace")
     def test_trace_may_split_prompts_but_not_change_scores(self, trace):
         trace.side_effect = [dict(steps=[1, 2], logits_sha256="a"), dict(steps=[1], logits_sha256="a")]
-        result = matched_decoder_plans(self.host, self.folders, [4, 8])
+        result = matched_decoders(self.host, self.folders, [4, 8])
         self.assertEqual(len(set(result["plans_sha256"])), 2)
         trace.side_effect = [dict(steps=[], logits_sha256=k) for k in ("a", "b")]
         with self.assertRaisesRegex(ValueError, "diagnostic"):
-            matched_decoder_plans(self.host, self.folders, [4, 8])
+            matched_decoders(self.host, self.folders, [4, 8])
 
     @patch("builders.graph.routes.hardware", return_value="gpu")
     def test_package_routes(self, _):
@@ -145,16 +161,16 @@ class DecoderPlans(unittest.TestCase):
     def test_reject_unmatched_plans_before_running_workers(self):
         for lengths in ([4], [4, 4], [4, 17]):
             with self.assertRaises(ValueError):
-                matched_decoder_plans(self.host, self.folders, lengths)
+                matched_decoders(self.host, self.folders, lengths)
         package = self.folders["candidate"]/"package"
         for key in ("weights.bin", "worker"):
             (package/key).write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "same decoder"):
-                matched_decoder_plans(self.host, self.folders, [4, 8])
+                matched_decoders(self.host, self.folders, [4, 8])
             (package/key).write_bytes(key.encode())
         path = package/"muxrt_model.json"
         manifest = json.loads(path.read_bytes())
         manifest["targets"]["cuda"]["worker_options"]["graph"]["nodes"][0]["shape"][1] = 2
         path.write_text(json.dumps(manifest))
         with self.assertRaisesRegex(ValueError, "same decoder"):
-            matched_decoder_plans(self.host, self.folders, [4, 8])
+            matched_decoders(self.host, self.folders, [4, 8])

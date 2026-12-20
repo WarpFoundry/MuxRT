@@ -1,0 +1,86 @@
+{
+  "schema": "graph-plan-v1",
+  "batch_size": 1,
+  "max_session_mib": 4,
+  "total_session_mib": 4,
+  "graph_sha256": "78683120c50f3113273858a3a3aad22362149b8fd4e58e9f5cbf0c753973509c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "80bb1a331ccd4de6d99fc65b55bc8766e807451e091fd5000ebf76afb2941e4e",
+  "worker_sha256": "901ebcf8f9af20180ef07ffc8151bfce61ae321f79e07f3e1a8e152a474cd2cf",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "selected": "control",
+  "candidate_metrics": {
+    "4": {
+      "prefill": {
+        "speedup": 1.0183825363937284,
+        "wins": 13,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.03261797085166,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "16": {
+      "prefill": {
+        "speedup": 1.055918627357543,
+        "wins": 14,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0243547742960235,
+        "wins": 21,
+        "pairs": 24
+      }
+    },
+    "8": {
+      "prefill": {
+        "speedup": 1.0646858718798913,
+        "wins": 16,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0303562032448843,
+        "wins": 23,
+        "pairs": 24
+      }
+    },
+    "12": {
+      "prefill": {
+        "speedup": 1.0377207326460136,
+        "wins": 17,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0271342687153322,
+        "wins": 23,
+        "pairs": 24
+      }
+    },
+    "5": {
+      "prefill": {
+        "speedup": 0.9827406012093759,
+        "wins": 11,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0267956988970752,
+        "wins": 19,
+        "pairs": 24
+      }
+    },
+    "10": {
+      "prefill": {
+        "speedup": 1.0341180840937059,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0507102120681477,
+        "wins": 22,
+        "pairs": 24
+      }
+    }
+  }
+}

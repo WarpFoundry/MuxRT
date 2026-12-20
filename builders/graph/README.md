@@ -908,6 +908,38 @@ done
 
 `denoiser-scratch-v1` 保留原始图与权重摘要、已测量的 choices 和 scratch_slots。数组按物理图的临时输出顺序排列，编号从零开始，首次出现的新编号必须连续。每个槽容量由执行器根据分配给它的最大张量按 256 字节向上取整。输入到最后一次读取完成才释放。检查失败即拒绝导入。省略计划时仍可独立构建。可用 `replays/benchmarks/native_stock/denoise_plan.py` 对比基础包和优化包，验证 SDK、服务和错误计划处理。
 
+## 单会话解码器计划筛选
+
+准备下节的 HOST、WORKER、AXONMILL、OUT 和 SOURCE。示例以容量 32 的 SmolLM2 BF16 导出图构建，SOURCE 可以是 Torch 或标准 ONNX。对比时使用同一宿主、SDK、工作进程、权重、逻辑图和状态约定。仅允许调整前缀计划中的实现选择、提示块、诊断块、末行投影和临时槽，以及相应的物理节点和会话预留。采集使用本机单卡。回放现成制品时可禁用 Python 的 site 模块。
+
+```bash
+python3 -m builders.graph "$SOURCE" "$OUT/base" --worker "$WORKER"
+for mode in plain fused paired; do
+  flags=()
+  if [ "$mode" = plain ]; then flags=(--no-fusion); fi
+  if [ "$mode" = paired ]; then flags=(--pair-projections); fi
+  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$OUT/base" "$OUT/$mode-plan.json" \
+    --greedy --prefill-rows 32 "${flags[@]}"
+  python3 -m builders.graph "$OUT/base" "$OUT/$mode" --worker "$WORKER" --plan "$OUT/$mode-plan.json"
+done
+PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.prefix_memory \
+  "$OUT/paired" "$OUT/paired-plan.json" "$OUT/compact-plan.json" --compact-diagnostics
+python3 -m builders.graph "$OUT/base" "$OUT/compact" --worker "$WORKER" --plan "$OUT/compact-plan.json"
+for mode in fused paired compact; do
+  python3 -S -m replays.benchmarks.graph_layouts "$HOST" "$OUT/plain" "$OUT/$mode" \
+    --compare-plans 4 16 > "$OUT/$mode.json"
+  python3 -S -m replays.benchmarks.graph_layouts "$HOST" "$OUT/plain" "$OUT/$mode" \
+    --compare-plans 8 12 > "$OUT/$mode-hold.json"
+done
+python3 -S -m replays.benchmarks.graph_layouts "$HOST" "$OUT/plain" "$OUT/compact" \
+  --compare-plans 5 10 > "$OUT/extra.json"
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+  "$OUT/compact.json" "$OUT/compact-hold.json" "$OUT/extra.json" --max-session-mib 4 > "$OUT/policy.json"
+python3 -S -m builders.graph.batch "$OUT/policy.json" "$HOST" "$OUT"/{plain,fused,paired,compact} --max-session-mib 4
+```
+
+每份报告含至少两个长度。先在短输入上比较逐位置全词表分数，再交替测量首个 ID 和随后 16 个 ID 的 SDK 往返耗时，另用生产形状逐步核对前八个分数及生成 ID。AxonMill 按长度重算两个阶段的中位数比和配对胜数。每个阶段在每个长度都必须更快且赢得超过一半的配对。不同报告间长度须互斥。复测相同长度时单独筛选，不混作额外长度。graph-plan-v1 只用于单会话部署，按物理图摘要选包，沿用本地硬件、宿主、工作进程、权重和预算复核。完整诊断和计时使用不同输入，结果仅适用于已测样本。
+
 ## 动态解码临时槽
 
 在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向带有同级 examples/stream_input 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。

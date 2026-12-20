@@ -13,11 +13,6 @@ import sys
 import tempfile
 import time
 
-import torch
-
-from builders.graph.frontends import torch_graph, onnx_graph
-from .graph_checkpoint import run
-
 
 def session(stack, host, folder, tuning_cache=None):
     env = dict(os.environ, MUXRT_CACHE=str(tuning_cache or folder/"cache"),
@@ -54,10 +49,12 @@ def paired_timings(sessions, prompt):
                 input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True)))
             rest, decode = exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
             ids = rest["ok"]["token_ids"]
-            assert len(ids) == 17 and first["partial"]["token_ids"] == ids[:1]
+            if len(ids) != 17 or first["partial"]["token_ids"] != ids[:1]:
+                raise ValueError("invalid streamed generation")
             if expected is None:
                 expected = ids
-            assert ids == expected
+            if ids != expected:
+                raise ValueError("inconsistent paired generation")
             if pair >= 0:
                 samples.append(dict(pair=pair, mode=mode, first_ms=prefill, next16_ms=decode))
 
@@ -67,6 +64,10 @@ def paired_timings(sessions, prompt):
 
 
 def main():
+    import torch
+    from builders.graph.frontends import torch_graph, onnx_graph
+    from .graph_checkpoint import run
+
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("host", "worker", "optimizer", "source"):
         parser.add_argument(name, type=Path)

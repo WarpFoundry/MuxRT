@@ -80,7 +80,8 @@ def hardware():
 
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
-    if not isinstance(policy, dict) or policy.get("schema") not in ("graph-batch-v1", "denoiser-batch-v1", "denoiser-plan-v1"):
+    schemas = ("graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
+    if not isinstance(policy, dict) or policy.get("schema") not in schemas:
         raise ValueError("unsupported batch policy")
     width = policy["batch_size"]
     total = policy["total_session_mib"]
@@ -90,8 +91,10 @@ def select(policy, host, folders, budget):
         raise ValueError("invalid batch size or session budget")
     if policy["host_sha256"] != sha(host) or policy["hardware"] != hardware():
         raise ValueError("host or device differs from replay")
-    by_plan = policy["schema"] == "denoiser-plan-v1"
-    diffusion = by_plan or policy["schema"] == "denoiser-batch-v1"
+    by_plan = policy["schema"] in ("graph-plan-v1", "denoiser-plan-v1")
+    diffusion = policy["schema"] in ("denoiser-plan-v1", "denoiser-batch-v1")
+    if by_plan and not diffusion and width != 1:
+        raise ValueError("decoder plan requires a single session")
     read_package = inspect_denoiser if diffusion else inspect
     sessions = policy["max_sessions"] if diffusion else width
     if type(sessions) is not int or not width <= sessions <= 64:

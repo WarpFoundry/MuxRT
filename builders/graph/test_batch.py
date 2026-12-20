@@ -42,6 +42,24 @@ class BatchPolicy(TestCase):
             policy = dict(self.policy, batch_size=width, total_session_mib=4*width)
             self.assertEqual(select(policy, self.host, self.folders, 16), folder/"deploy.json")
 
+    def test_decoder_plan_uses_physical_digest(self, _):
+        first, batch = self.folders
+        second = self.root/"other"
+        shutil.copytree(first, second)
+        manifest = second/"package/muxrt_model.json"
+        data = json.loads(manifest.read_bytes())
+        data["targets"]["cuda"]["worker_options"] = {"plan": 2}
+        manifest.write_text(json.dumps(data))
+        plan = dict(self.policy, schema="graph-plan-v1", batch_size=1, total_session_mib=4)
+        self.assertEqual(select(plan, self.host, [second, first], 4), first/"deploy.json")
+        alternative = dict(plan, graph_sha256=inspect(second)[1]["graph_sha256"])
+        self.assertEqual(select(alternative, self.host, [first, second], 4), second/"deploy.json")
+        for paths in ([second], [first, first]):
+            with self.assertRaises(ValueError):
+                select(plan, self.host, paths, 4)
+        with self.assertRaises(ValueError):
+            select(dict(self.policy, schema="graph-plan-v1"), self.host, [batch], 16)
+
     def test_phase_coverage(self, _):
         policy = dict(self.policy, required_shared=["decode.rms"],
                       operator_widths={"decode.rms": 4, "prefill.rms": 3})

@@ -1,0 +1,436 @@
+{
+  "graph_sha256": "91330fd31344b8b2e53e036eb5b52c11b0cb412d26a9242c28ad1d3e88fbedae",
+  "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+  "reference_sha256": "bdc8094a976e665594e1e97d99323f82d74c1728532ee15ad2945fab9b971c90",
+  "values_sha256": "5c4dae754e8059cde0529958ab06958be5fd9d39b4b70db380d0403303b5ef10",
+  "source_sha256": "c2fd54c9e3492ee9f10d93035287bfb7476f0400fe29fe9a68362bd490c41743",
+  "worker_sha256": "221fe50b0e600e00f66b22c3c36b39846d6759361844d1799f1aa2745ab26856",
+  "settings": {
+    "blas": "_BlasBackend.Cublaslt",
+    "reduced_precision": false,
+    "split_k": false
+  },
+  "torch": "2.14.0+cu130",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "physical_nodes": 367,
+  "cases": [
+    {
+      "case": 8,
+      "step": 0,
+      "blocks": [
+        512
+      ],
+      "first": {
+        "index": 228,
+        "op": "rms",
+        "source": "rms_25",
+        "elements": 9,
+        "max_error": 0.0078125
+      },
+      "first_last_row": {
+        "index": 243,
+        "op": "causal_gqa",
+        "source": "causal_gqa_13",
+        "elements": 20,
+        "max_error": 0.001953125
+      },
+      "native_id": 198,
+      "baseline_id": 9370,
+      "controls": {
+        "rms": {
+          "winner": 198,
+          "differing": 0
+        },
+        "attention": {
+          "winner": 9370,
+          "differing": 51411402
+        },
+        "both": {
+          "winner": 198,
+          "differing": 0
+        }
+      },
+      "torch_id": 9370,
+      "max_logit_error": 0.1875,
+      "local_elements": {
+        "rms": 18
+      },
+      "local_last_row": {
+        "rms": 0
+      },
+      "local_nodes": {
+        "rms": 2
+      },
+      "shape_controls": {
+        "rms": {
+          "nodes": 2,
+          "full": 18,
+          "reshaped": 0,
+          "changed": 18
+        }
+      }
+    },
+    {
+      "case": 9,
+      "step": 2,
+      "blocks": [
+        16,
+        1,
+        1
+      ],
+      "first": {
+        "index": 228,
+        "op": "rms",
+        "source": "rms_25",
+        "elements": 8,
+        "max_error": 0.015625
+      },
+      "first_last_row": {
+        "index": 243,
+        "op": "causal_gqa",
+        "source": "causal_gqa_13",
+        "elements": 84,
+        "max_error": 0.00390625
+      },
+      "native_id": 220,
+      "baseline_id": 17,
+      "controls": {
+        "rms": {
+          "winner": 220,
+          "differing": 0
+        },
+        "attention": {
+          "winner": 220,
+          "differing": 1040695
+        },
+        "both": {
+          "winner": 220,
+          "differing": 0
+        }
+      },
+      "torch_id": 220,
+      "max_logit_error": 0.1875,
+      "local_elements": {
+        "rms": 8
+      },
+      "local_last_row": {
+        "rms": 0
+      },
+      "local_nodes": {
+        "rms": 1
+      },
+      "shape_controls": {
+        "rms": {
+          "nodes": 1,
+          "full": 8,
+          "reshaped": 0,
+          "changed": 8
+        }
+      }
+    },
+    {
+      "case": 13,
+      "step": 11,
+      "blocks": [
+        128,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "first": {
+        "index": 9,
+        "op": "causal_gqa",
+        "source": "causal_gqa",
+        "elements": 2,
+        "max_error": 5.960464477539063e-08
+      },
+      "first_last_row": {
+        "index": 63,
+        "op": "causal_gqa",
+        "source": "causal_gqa_3",
+        "elements": 12,
+        "max_error": 0.000244140625
+      },
+      "native_id": 6514,
+      "baseline_id": 15493,
+      "controls": {
+        "rms": {
+          "winner": 15493,
+          "differing": 37069621
+        },
+        "attention": {
+          "winner": 6514,
+          "differing": 0
+        },
+        "both": {
+          "winner": 6514,
+          "differing": 0
+        }
+      },
+      "torch_id": 15493,
+      "max_logit_error": 0.375,
+      "local_elements": {
+        "causal_gqa": 244
+      },
+      "local_last_row": {
+        "causal_gqa": 1
+      },
+      "local_nodes": {
+        "causal_gqa": 27
+      },
+      "shape_controls": {
+        "causal_gqa": {
+          "nodes": 27,
+          "full": 192,
+          "reshaped": 0,
+          "changed": 192
+        }
+      }
+    },
+    {
+      "case": 14,
+      "step": 2,
+      "blocks": [
+        512,
+        1,
+        1
+      ],
+      "first": {
+        "index": 9,
+        "op": "causal_gqa",
+        "source": "causal_gqa",
+        "elements": 12,
+        "max_error": 0.00048828125
+      },
+      "first_last_row": {
+        "index": 27,
+        "op": "causal_gqa",
+        "source": "causal_gqa_1",
+        "elements": 54,
+        "max_error": 0.000244140625
+      },
+      "native_id": 2303,
+      "baseline_id": 198,
+      "controls": {
+        "rms": {
+          "winner": 198,
+          "differing": 201407017
+        },
+        "attention": {
+          "winner": 198,
+          "differing": 135356678
+        },
+        "both": {
+          "winner": 2303,
+          "differing": 0
+        }
+      },
+      "torch_id": 198,
+      "max_logit_error": 0.328125,
+      "local_elements": {
+        "causal_gqa": 877,
+        "rms": 51
+      },
+      "local_last_row": {
+        "causal_gqa": 2,
+        "rms": 0
+      },
+      "local_nodes": {
+        "causal_gqa": 28,
+        "rms": 7
+      },
+      "shape_controls": {
+        "causal_gqa": {
+          "nodes": 28,
+          "full": 874,
+          "reshaped": 0,
+          "changed": 874
+        },
+        "rms": {
+          "nodes": 7,
+          "full": 51,
+          "reshaped": 0,
+          "changed": 51
+        }
+      }
+    },
+    {
+      "case": 22,
+      "step": 5,
+      "blocks": [
+        128,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "first": {
+        "index": 9,
+        "op": "causal_gqa",
+        "source": "causal_gqa",
+        "elements": 2,
+        "max_error": 0.000244140625
+      },
+      "first_last_row": {
+        "index": 27,
+        "op": "causal_gqa",
+        "source": "causal_gqa_1",
+        "elements": 143,
+        "max_error": 0.0009765625
+      },
+      "native_id": 42140,
+      "baseline_id": 46944,
+      "controls": {
+        "rms": {
+          "winner": 42140,
+          "differing": 45694235
+        },
+        "attention": {
+          "winner": 42140,
+          "differing": 22419448
+        },
+        "both": {
+          "winner": 42140,
+          "differing": 0
+        }
+      },
+      "torch_id": 46944,
+      "max_logit_error": 0.3125,
+      "local_elements": {
+        "causal_gqa": 215,
+        "rms": 15
+      },
+      "local_last_row": {
+        "causal_gqa": 6,
+        "rms": 0
+      },
+      "local_nodes": {
+        "causal_gqa": 28,
+        "rms": 2
+      },
+      "shape_controls": {
+        "causal_gqa": {
+          "nodes": 28,
+          "full": 189,
+          "reshaped": 0,
+          "changed": 189
+        },
+        "rms": {
+          "nodes": 2,
+          "full": 15,
+          "reshaped": 0,
+          "changed": 15
+        }
+      }
+    },
+    {
+      "case": 23,
+      "step": 1,
+      "blocks": [
+        512,
+        1
+      ],
+      "first": {
+        "index": 9,
+        "op": "causal_gqa",
+        "source": "causal_gqa",
+        "elements": 54,
+        "max_error": 0.001953125
+      },
+      "first_last_row": {
+        "index": 27,
+        "op": "causal_gqa",
+        "source": "causal_gqa_1",
+        "elements": 212,
+        "max_error": 0.001953125
+      },
+      "native_id": 151645,
+      "baseline_id": 26381,
+      "controls": {
+        "rms": {
+          "winner": 26381,
+          "differing": 209225995
+        },
+        "attention": {
+          "winner": 151645,
+          "differing": 104019864
+        },
+        "both": {
+          "winner": 151645,
+          "differing": 0
+        }
+      },
+      "torch_id": 26381,
+      "max_logit_error": 0.25,
+      "local_elements": {
+        "causal_gqa": 5206,
+        "rms": 77
+      },
+      "local_last_row": {
+        "causal_gqa": 10,
+        "rms": 0
+      },
+      "local_nodes": {
+        "causal_gqa": 28,
+        "rms": 8
+      },
+      "shape_controls": {
+        "causal_gqa": {
+          "nodes": 28,
+          "full": 5196,
+          "reshaped": 0,
+          "changed": 5196
+        },
+        "rms": {
+          "nodes": 8,
+          "full": 77,
+          "reshaped": 0,
+          "changed": 77
+        }
+      }
+    },
+    {
+      "case": 27,
+      "step": 3,
+      "blocks": [
+        16,
+        1,
+        1,
+        1
+      ],
+      "first": null,
+      "first_last_row": null,
+      "native_id": 498,
+      "baseline_id": 374,
+      "controls": {
+        "rms": {
+          "winner": 498,
+          "differing": 0
+        },
+        "attention": {
+          "winner": 498,
+          "differing": 0
+        },
+        "both": {
+          "winner": 498,
+          "differing": 0
+        }
+      },
+      "torch_id": 498,
+      "max_logit_error": 0.0,
+      "local_elements": {},
+      "local_last_row": {},
+      "local_nodes": {},
+      "shape_controls": {}
+    }
+  ]
+}

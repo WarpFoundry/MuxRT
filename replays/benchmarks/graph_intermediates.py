@@ -16,18 +16,21 @@ ROOT = Path(__file__).resolve().parents[2]
 # Only the private test build copies device outputs. Keep the production binary
 # and its protocol free of filesystem paths and tensor inspection commands.
 HOOK = """
-    if (f.position != 0) throw std::runtime_error("expected a single prompt block");
+    POSITION_CHECK
     std::vector<B> data(spec.elements());
     check(cudaMemcpy(data.data(), dst, spec.bytes(), cudaMemcpyDeviceToHost));
     std::ofstream file(TRACE_FILE, std::ios::binary | std::ios::app);
-    uint64_t header[] = {inst.index, spec.shape().at(0), spec.shape().at(1)};
+    uint64_t header[] = {POSITION_FIELDinst.index, spec.shape().at(0), spec.shape().at(1)};
     file.write(reinterpret_cast<const char*>(header), sizeof(header));
     file.write(reinterpret_cast<const char*>(data.data()), spec.bytes());
     require(bool(file), "failed to write BF16 observation");
 """
 
 
-def instrument(root, trace):
+def instrument(root, trace, *, append=False):
+    guard = 'if (f.position != 0) throw std::runtime_error("expected a single prompt block");'
+    hook = HOOK.replace("POSITION_CHECK", "" if append else guard)
+    hook = hook.replace("POSITION_FIELD", "f.position, " if append else "")
     source = root/"extensions/graph-cuda"
     shutil.copytree(ROOT/"extensions/graph-cuda", source)
     (root/"src").symlink_to(ROOT/"src", target_is_directory=True)
@@ -36,7 +39,7 @@ def instrument(root, trace):
     marker = "inst.launch(f,spec,dst);"
     if code.count(marker) != 1:
         raise ValueError("missing unique instruction dispatch")
-    worker.write_text(code.replace(marker, marker+HOOK.replace("TRACE_FILE", json.dumps(str(trace)))))
+    worker.write_text(code.replace(marker, marker+hook.replace("TRACE_FILE", json.dumps(str(trace)))))
     target = root/"worker"
     subprocess.run(["sh", "extensions/graph-cuda/build.sh", target], cwd=root, check=True)
     return target

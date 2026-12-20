@@ -427,3 +427,28 @@ class BaselineTest(unittest.TestCase):
             self.assertNotEqual(diff["muxrt"]["winner"], diff["vllm"]["winner"])
             ties += min(leads) == 0
         self.assertEqual(ties, report["tied_leaders"])
+
+    def test_append_node_controls(self):
+        report = read("qwen3-append-nodes")
+        scores = read("qwen3-first-scores")
+        self.assertEqual(report["reference_sha256"], scores["reference_sha256"])
+        for key in ("weights_sha256", "graph_sha256"):
+            self.assertEqual(report[key], scores["identity"][key])
+        self.assertEqual(report["physical_nodes"], 367)
+        self.assertFalse(report["settings"]["reduced_precision"])
+        self.assertFalse(report["settings"]["split_k"])
+        equal = dict.fromkeys(("rms", "attention", "both"), 0)
+        for row, sample in zip(report["cases"], scores["rows"], strict=True):
+            self.assertEqual((row["case"], row["step"]), (sample["case"], sample["step"]))
+            self.assertEqual(row["blocks"], [sample["length"]]+[1]*row["step"])
+            self.assertEqual(row["native_id"], sample["muxrt"]["ids"][row["step"]])
+            self.assertEqual(row["baseline_id"], sample["vllm"]["ids"][row["step"]])
+            self.assertLessEqual(set(row["local_elements"]), {"rms", "causal_gqa"})
+            for control in row["shape_controls"].values():
+                self.assertEqual(control["reshaped"], 0)
+                self.assertEqual(control["changed"], control["full"])
+            for mode, control in row["controls"].items():
+                if control["differing"] == 0:
+                    equal[mode] += 1
+                    self.assertEqual(control["winner"], row["native_id"])
+        self.assertEqual(equal, dict(rms=3, attention=2, both=7))

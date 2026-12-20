@@ -692,3 +692,21 @@ python3 -I "$AXONMILL/axonmill/compilers/score_differences.py" "$REFERENCE" scor
 每块回传末行最高的 8 个原始分数。vLLM 使用 raw_logits。逐条核对两端
 生成的全部 ID，报告只保留共享前缀后首次分歧的候选。该诊断包含设备同步和
 主机排序，耗时不得作为性能数据。完整 logits 仍使用原来的 trace_logits 模式。
+
+### 融合图增量执行逐节点回放
+
+使用前述 ABBA 基准的原始报告、权重审计、部署时的计划和对应 Torch 导出。
+如果部署包来自 ONNX，需提供生成相同图和权重的配套 Torch 导出供独立算子重算。
+以下路径均为绝对路径，CAPTURE 必须为尚未创建的本地私有目录。
+
+```sh
+MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture \
+  "$HOST" "$EXPORT/decoder.pt2" "$PLAN" "$SOURCE" "$AUDIT" "$REFERENCE" "$CAPTURE"
+(cd "$AXONMILL" && python3 -m axonmill.compilers.append_error "$EXPORT/decoder.pt2" "$CAPTURE")
+```
+
+按本机 GPU 修改编译架构。临时编译的测试 worker 在释放前复制设备输出，
+正式 worker 无文件抓取入口。保留原融合、预填充分块、KV 缓存、单步解码和末行投影。
+抓取到首个分歧为止，核对每一个输出 ID。每条记录按小端 64 位无符号整数依次
+存储起始位置、逻辑节点编号、行数和列数，随后为 BF16 行主序数据。
+本机 7 条样本约占 1.8 GiB。目录包含输入与激活，禁止上传，分析后可删除。

@@ -38,7 +38,9 @@ static void check(cudaError_t status) {
 
 enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, gated, norm, rotary, rms_rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
-                          unsigned count,uint64_t stride) {
+                          unsigned count,uint64_t stride,const unsigned char* prefix=nullptr) {
+    if (prefix)
+        for (unsigned i=threadIdx.x;i<first;i+=blockDim.x) directory[i]=prefix+i*stride;
     for (unsigned i=threadIdx.x;i<count;i+=blockDim.x) directory[first+i]=base+i*stride;
 }
 __global__ void normalize(const B* a, B* out, int n, int stride) {
@@ -96,9 +98,10 @@ template<class T> struct TokenRows {
     }
     static TokenRows paged(const Tensor& tensor,uint64_t end,unsigned* count=nullptr) {
         const auto* h=tensor.history();
-        require(h && h->size()==end && h->width()==Prefix::page_rows && h->directory(),
+        require(h && h->size()==end && h->width()==Prefix::page_rows,
                 "invalid token row history");
         if (count) *count=h->count();
+        if (auto base=h->contiguous_data()) return {static_cast<const T*>(base)};
         return {nullptr,static_cast<const T* const*>(h->directory())};
     }
 };
@@ -396,7 +399,7 @@ struct Instruction {
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,n);
         } else {
-            if (!rhs.pages && args.size()==2) rhs.data=args[1].get(frame,op==Op::matmul ? 0 : first,last_only);
+            if (!rhs.pages && !rhs.data && args.size()==2) rhs.data=args[1].get(frame,op==Op::matmul ? 0 : first,last_only);
             int k=args[0].axis==Axis::probability ? end : int(args[0].shape[1]);
             compute<<<(rows*cols+255)/256,256>>>(op,a,rhs,keys,out,m,n,k,args[0].shape[1],rows,cols,append);
         }
@@ -662,6 +665,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                                 static_cast<const unsigned char*>(ptr),count,stride);
             check(cudaGetLastError());
         }};
+        layout.map_split=[](void* dir,const void* prefix,uint32_t first,const void* ptr,
+                            uint32_t count,uint64_t stride) {
+            map_pages<<<1,32>>>(static_cast<const void**>(dir),first,
+                                static_cast<const unsigned char*>(ptr),count,stride,
+                                static_cast<const unsigned char*>(prefix));
+            check(cudaGetLastError());
+        };
         layout.leading_rows=true;
         auto bytes=layout.reserve(size,workspace);
         registry.append_rows(key,"",std::move(layout));

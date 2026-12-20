@@ -1,0 +1,302 @@
+{
+  "baseline": "7df52f69",
+  "axonmill": "f2cec25",
+  "sdk_comparison": {
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+    "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+    "graph_sha256": "376ee99cc40cbf33eae9174124988831042bc4c69578b6a86364060526c808e9",
+    "weights_sha256": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8",
+    "files_sha256": {
+      "muxrt_model.json": "8253197763d1ec72449362f106a2ce877e14e99a3790c154ed6c856cf9f52626",
+      "weights.bin": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8"
+    },
+    "diagnostic": {
+      "ids": [
+        19,
+        20
+      ],
+      "positions": 17,
+      "width": 151936,
+      "logits_sha256": "f5eef101d5c420de385c5dde150706b4b75003f2a528117fab8e5a6388a6677f"
+    },
+    "session_mib": 77,
+    "token_start": 1024,
+    "workers_sha256": {
+      "baseline": "9793c5bb6d8a96ab8e860abcffe8f553c1b19144044f729fda250632e27e6615",
+      "candidate": "a138c5812da3adc6daaf828eddfbdc7e9aaf5bceb9a5e69d5058528b80f5b03f"
+    },
+    "repeated_improvement": {
+      "prefill": false,
+      "decode": false
+    },
+    "forward": {
+      "8": {
+        "prefill": {
+          "speedup": 1.0331585208626728,
+          "wins": 16,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 1.0056909140583903,
+          "wins": 14,
+          "pairs": 24
+        }
+      },
+      "16": {
+        "prefill": {
+          "speedup": 0.9998230496753063,
+          "wins": 12,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 0.9983248010502709,
+          "wins": 13,
+          "pairs": 24
+        }
+      },
+      "128": {
+        "prefill": {
+          "speedup": 1.007586972263637,
+          "wins": 13,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 1.0003555460152258,
+          "wins": 10,
+          "pairs": 24
+        }
+      },
+      "512": {
+        "prefill": {
+          "speedup": 0.999595872516817,
+          "wins": 12,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 1.001605642020574,
+          "wins": 13,
+          "pairs": 24
+        }
+      }
+    },
+    "reverse": {
+      "8": {
+        "prefill": {
+          "speedup": 0.995727719315968,
+          "wins": 11,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 1.0047964307401311,
+          "wins": 17,
+          "pairs": 24
+        }
+      },
+      "16": {
+        "prefill": {
+          "speedup": 1.0161056347404787,
+          "wins": 15,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 0.997429712479813,
+          "wins": 11,
+          "pairs": 24
+        }
+      },
+      "128": {
+        "prefill": {
+          "speedup": 0.9915325516259257,
+          "wins": 9,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 1.0001923652527285,
+          "wins": 10,
+          "pairs": 24
+        }
+      },
+      "512": {
+        "prefill": {
+          "speedup": 1.0036124565170863,
+          "wins": 13,
+          "pairs": 24
+        },
+        "decode": {
+          "speedup": 1.000731540188943,
+          "wins": 15,
+          "pairs": 24
+        }
+      }
+    }
+  },
+  "profiles": [
+    {
+      "graph_sha256": "0d493de4cb82116bdd4c22c873b2fba177fab433bba4d2b4f60291dfdc0b337c",
+      "generated": [
+        873,
+        0,
+        3,
+        4,
+        5,
+        6,
+        368,
+        0,
+        3,
+        4,
+        5,
+        6,
+        368
+      ],
+      "measured_requests": 4,
+      "prompt_blocks": [
+        8
+      ],
+      "prompt_tokens": 8,
+      "decode_steps": 12,
+      "baseline": {
+        "schedule": {
+          "mode": "eager",
+          "prefill": [
+            57
+          ],
+          "decode": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            57,
+            0,
+            0,
+            0
+          ]
+        },
+        "prefill": {
+          "map_launches": 57.0
+        },
+        "decode": {
+          "map_launches": 57.0
+        }
+      },
+      "candidate": {
+        "schedule": {
+          "mode": "deferred",
+          "prefill": [
+            0
+          ],
+          "decode": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            57,
+            0,
+            0,
+            0
+          ]
+        },
+        "prefill": {
+          "map_launches": 0
+        },
+        "decode": {
+          "map_launches": 57.0
+        }
+      }
+    },
+    {
+      "graph_sha256": "0d493de4cb82116bdd4c22c873b2fba177fab433bba4d2b4f60291dfdc0b337c",
+      "generated": [
+        99,
+        143,
+        99,
+        143,
+        99,
+        143,
+        99,
+        143,
+        99,
+        143,
+        99,
+        143,
+        99
+      ],
+      "measured_requests": 4,
+      "prompt_blocks": [
+        64,
+        64,
+        16
+      ],
+      "prompt_tokens": 144,
+      "decode_steps": 12,
+      "baseline": {
+        "schedule": {
+          "mode": "eager",
+          "prefill": [
+            57,
+            57,
+            57
+          ],
+          "decode": [
+            57,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "prefill": {
+          "map_launches": 171.0
+        },
+        "decode": {
+          "map_launches": 57.0
+        }
+      },
+      "candidate": {
+        "schedule": {
+          "mode": "deferred",
+          "prefill": [
+            0,
+            57,
+            57
+          ],
+          "decode": [
+            57,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "prefill": {
+          "map_launches": 114.0
+        },
+        "decode": {
+          "map_launches": 57.0
+        }
+      }
+    }
+  ]
+}

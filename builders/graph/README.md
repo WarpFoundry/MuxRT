@@ -1282,3 +1282,23 @@ for model in SmolLM2-135M-Instruct Qwen3-0.6B; do
   (cd "$AXONMILL" && python3 -m axonmill.compilers.check_weights "$MODELS/$model" "$work/$model-pkg")
 done
 ```
+
+## 首段历史直接寻址
+
+CUDA 图 worker 在首段历史仍连续时直接传入基地址。使用相同部署分别装载 7df52f69 和当前 worker，保持模型清单、权重、主程序和 SDK 不变。AxonMill f2cec25 起可逐步核对建表次数。沿用上文的 HOST、ACTIVITY、BASELINE 和 CANDIDATE 路径，在 MuxRT 根目录执行以下命令。计时与 GPU 跟踪分开运行。
+
+```sh
+for n in 8 144; do
+  for mode in eager deferred; do
+    folder="$BASELINE"
+    if test "$mode" = deferred; then folder="$CANDIDATE"; fi
+    python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$folder" "$ACTIVITY" \
+      --prompt-tokens "$n" --decode-steps 12 --verify-page-maps "$mode" --verify-projections
+  done
+done
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" \
+  --compare-workers 8 16 128 512 --token-start 1024 > "$OUT/forward.json"
+python3 -m replays.benchmarks.graph_layouts "$HOST" "$CANDIDATE" "$BASELINE" \
+  --compare-workers 8 16 128 512 --token-start 1024 > "$OUT/reverse.json"
+(cd "$AXONMILL" && python3 -m axonmill.compilers.compare_workers "$OUT/forward.json" "$OUT/reverse.json")
+```

@@ -56,6 +56,55 @@ int main() {
         "execution_plan":{"version":1,"states":{"h":{"group":0,"recovery":"replay"}},"tasks":{
         "run":{"entry":"loop","phases":{"loop":{"next":["loop"],"terminal":true,
         "nodes":[{"id":"x","op":"emit","reads":["h"],"write":"h"}]}}}}}})");
+    // A six-row initial run spans two pages. The first extension must
+    // reconstruct both addresses, including after a partially failed map.
+    {
+        BufferArena arena(SessionMemory(plan,"cpu:0",pool,1536));
+        auto allocate=[&](uint64_t bytes){return arena.allocate(bytes,[]{});};
+        unsigned splits=0, extensions=0;
+        auto pages=std::make_shared<RowLayout>();
+        pages->capacity=20;
+        pages->width=4;
+        auto fill=[](void* dir,unsigned first,const void* data,unsigned n,uint64_t stride) {
+            for (unsigned i=0;i<n;++i)
+                static_cast<const void**>(dir)[first+i]=static_cast<const unsigned char*>(data)+stride*i;
+        };
+        pages->map=[&](auto dir,auto first,auto data,auto n,auto stride) {
+            assert(first==4 && n==1);
+            ++extensions;
+            fill(dir,first,data,n,stride);
+        };
+        pages->map_split=[&](auto dir,auto prefix,auto first,auto data,auto n,auto stride) {
+            assert(first==2 && n==2 && stride==16);
+            fill(dir,0,prefix,first,stride);
+            if (++splits==1) throw std::runtime_error("split");
+            fill(dir,first,data,n,stride);
+        };
+        auto stage=[&](const PagedRow* prev,unsigned n){
+            return PagedRow::stage(pages,prev,arena,prev ? prev->size() : 0,4,n,allocate);
+        };
+        auto initial=stage(nullptr,6);
+        initial->commit();
+        auto tail=stage(initial.get(),2);
+        tail->commit();
+        assert(!initial->directory() && !tail->directory());
+        assert(initial->contiguous_data()==tail->contiguous_data());
+        assert(static_cast<const unsigned*>(tail->contiguous_data())+6==tail->data());
+        assert(splits==0 && extensions==0);
+        try { stage(tail.get(),8); assert(false); }
+        catch (const std::runtime_error& e) { assert(std::string(e.what())=="split"); }
+        assert(arena.stats().live==768 && !tail->directory());
+        { auto discarded=stage(tail.get(),8); assert(discarded->directory()); }
+        assert(arena.stats().live==768 && !tail->directory());
+        auto split=stage(tail.get(),8);
+        split->commit();
+        auto last=stage(split.get(),1);
+        last->commit();
+        assert(splits==3 && extensions==1 && !last->contiguous_data());
+        auto directory=static_cast<const void* const*>(last->directory());
+        for (unsigned i=0;i<5;++i) assert(directory[i]==last->page(i));
+        assert(initial->page(0)==initial->contiguous_data() && !initial->directory());
+    }
     // Widths 2, 3, 2 give five profiles at positions 0..6. Positions
     // 4 and 5 reuse the boundary and interior profiles from 2 and 1.
     {

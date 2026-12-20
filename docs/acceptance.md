@@ -17,6 +17,22 @@
 
 三组略慢，一组略快。未证明端到端提速或显存峰值降低。本次仅比较 MuxRT 的两个版本，尚未对比 SGLang Diffusion。
 
+## 连续首段免建页表
+
+[复现步骤](../builders/graph/README.md#首段历史直接寻址)使用 RTX 5060 Ti、BF16、同一组权重和执行计划。基线为 7df52f69。AxonMill f2cec25 从实际分块和状态组数计算每轮应有的建表内核次数，用 CUPTI 逐轮核对，包含一次预热和四次正式请求。下表记录每个请求预填充阶段的调用数。每个页面含 16 行，一次新分配可以覆盖多页。
+
+| 部署 | 8 token 旧版 → 新版 | 144 token 分块 | 144 token 旧版 → 新版 |
+| --- | ---: | --- | ---: |
+| [SmolLM2-135M Torch](../replays/evidence/graph-checkpoint/direct-first-run/smollm-torch.json) | 61 → 0 | 128、16 | 122 → 61 |
+| [SmolLM2-135M ONNX](../replays/evidence/graph-checkpoint/direct-first-run/smollm-onnx.json) | 61 → 0 | 128、16 | 122 → 61 |
+| [Qwen3-0.6B ONNX](../replays/evidence/graph-checkpoint/direct-first-run/qwen-onnx.json) | 57 → 0 | 64、64、16 | 171 → 114 |
+
+后续 12 步解码均只在跨页时执行一次每状态组的映射，旧版与新版每步调用数一致。目录空间仍按容量预留。另有[四路合批对照](../replays/evidence/graph-checkpoint/direct-first-run/batch.json)覆盖跨页和未跨页请求混合执行。
+
+通用矩阵乘的回归曾发现连续历史起点被当前块地址覆盖。修复后 `builders.graph.check_generation` 在 Torch、ONNX 两种输入的增量和重算路径各验证 6 个样例、141 个位置，对参考模型的 logits 最大绝对差值为 0。另测了非对齐暂停、继续、取消、错误回滚及首段包含多页时的映射重试。此数值结论限于测试图。
+
+SDK 另以 8、16、128、512 token 做双向计时，每个方向各测 24 对。旧版与新版的全词表短输入诊断、各长度的生成 ID 和前八候选分数一致。预填充加速比范围 0.949 至 1.065，解码 0.987 至 1.020。SmolLM2 Torch 的 16 token 预填充分别为 0.949 和 1.053。顺序变化可使结论反转，未证明端到端稳定提速。测试没有与外部引擎比较。
+
 ## BF16 短提示与尾块投影校准
 
 [实验与验收摘要](../replays/evidence/graph-checkpoint/short-prompt-depth.json) · [复现入口](../builders/graph/README.md#单流-bf16-投影的八输出布局)

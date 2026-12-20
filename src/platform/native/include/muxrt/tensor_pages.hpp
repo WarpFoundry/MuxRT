@@ -13,6 +13,11 @@ struct RowLayout {
                                    uint32_t pages, uint64_t stride)>;
     Map map;
     bool leading_rows=false; // Leading dimension counts rows in the pending block.
+    // Opt in only if readers can use contiguous_data() without a directory.
+    // Publish the original run and the first extension together on transition.
+    using MapSplit = std::function<void(void* directory, const void* prefix, uint32_t first,
+                                        const void* base, uint32_t pages, uint64_t stride)>;
+    MapSplit map_split = {};
     uint64_t rows(uint64_t pos, const std::vector<uint64_t>& shape) const {
         if (leading_rows && shape.empty()) throw std::invalid_argument("missing page row extent");
         auto n=leading_rows ? shape.front() : 1;
@@ -66,6 +71,7 @@ class PagedRow {
         Buffer directory;
         std::vector<Page> pages;
         uint64_t row_bytes;
+        uint32_t direct_pages=0;
 
         Store(std::shared_ptr<const RowLayout> l, Buffer b, uint64_t row)
             :layout(std::move(l)),pool(layout->count(),layout->width),table(pool),
@@ -113,9 +119,16 @@ public:
                 auto* ptr=base+(index-row->checkpoint)*stride;
                 s->pages.emplace_back(run,ptr);
             }
-            // Only unpublished IDs may be written. A failed map leaves the
-            // committed prefix intact and the retry remaps the entire run.
-            layout->map(s->directory.writable(),row->checkpoint,base,added,stride);
+            // Views of the original run never consult the directory, even
+            // if a later turn partly filled it before a rollback.
+            if (layout->map_split && !row->checkpoint) {
+                s->direct_pages=added;
+            } else if (s->direct_pages && row->checkpoint==s->direct_pages) {
+                layout->map_split(s->directory.writable(),s->pages.front().base,
+                                  s->direct_pages,base,added,stride);
+            } else {
+                layout->map(s->directory.writable(),row->checkpoint,base,added,stride);
+            }
         }
         row->destination=s->pages.at(pos/layout->width).base+(pos%layout->width)*bytes;
         return row;
@@ -138,7 +151,10 @@ public:
     uint32_t size() const { return length; }
     uint32_t width() const { return store->layout->width; }
     uint32_t count() const { return 1+(length-1)/width(); }
-    const void* directory() const { return store->directory.data(); }
+    const void* contiguous_data() const {
+        return count()<=store->direct_pages ? store->pages.front().base : nullptr;
+    }
+    const void* directory() const { return contiguous_data() ? nullptr : store->directory.data(); }
     const void* page(uint32_t id) const {
         if (id>=count()) throw std::out_of_range("page beyond committed view");
         return store->pages.at(id).base;

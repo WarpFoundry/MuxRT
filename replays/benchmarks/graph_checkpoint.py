@@ -13,7 +13,7 @@ import torch
 import transformers
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from builders.graph.frontends import torch_graph
+from builders.graph.batch import digest as graph_digest, sha
 from .graph_baseline import checkpoint_digest
 
 PROMPTS = ("The capital of France is", "One plus one is",
@@ -141,21 +141,24 @@ def main():
         for name in ("pt2", "onnx"):
             path = args.exports/f"decoder.{name}"
             base = root/name
-            if name == "pt2":
-                graph = torch_graph(path)
-                graph.package(base, args.worker)
-                identity = graph.identity()
-                nodes, weights = len(graph.nodes), len(graph.constants)
-                del graph
-            else:
-                subprocess.run([sys.executable, "-c", """
+            # Exercise the production importer in isolation. Neither source
+            # framework may depend on the other for decoding the graph.
+            disabled = "torch" if name == "onnx" else "onnx"
+            subprocess.run([sys.executable, "-c", """
 import sys
-sys.modules['torch'] = None
-from builders.graph.frontends import onnx_graph
-onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
-""", path, base, args.worker], check=True)
+sys.modules[sys.argv.pop(1)] = None
+from builders.graph.cli import main
+main()
+""", disabled, path, base, "--worker", args.worker], check=True)
             mapping = json.loads((base/"mapping.json").read_text())
-            assert {k: mapping[k] for k in identity} == identity
+            package = base/"package"
+            graph = json.loads((package/"muxrt_model.json").read_bytes())["targets"]["cuda"]["worker_options"]["graph"]
+            observed = dict(graph_sha256=graph_digest(graph), weights_sha256=sha(package/"weights.bin"))
+            if identity is None:
+                identity = observed
+                nodes, weights = len(graph["nodes"]), len(graph["constants"])
+            if observed != identity or any(mapping[k] != v for k, v in observed.items()):
+                raise ValueError("imported graph or weights differ across sources")
             for mode in ("incremental", "replay"):
                 dest, plan = root/f"{name}-{mode}", root/f"{name}-{mode}.json"
                 subprocess.run([sys.executable, "-I", args.optimizer, base, plan, "--greedy"] +

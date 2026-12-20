@@ -106,7 +106,7 @@ class SourceGraph(_Topology):
         self.constants[name] = read
         return name
 
-    def finish(self, result):
+    def finish(self, result, *, stream=False):
         # Slice back from the actual output. Number live weights by first
         # consumer so initializer serialization order cannot affect placement.
         live = {result}
@@ -115,45 +115,80 @@ class SourceGraph(_Topology):
                 live.update(self.nodes[i]["args"])
         if "n0" not in live:
             raise ValueError("output must depend on the graph input")
-        out, refs = Graph(), {}
+        out, refs = (_ImportGraph() if stream else Graph()), {}
         for i, node in enumerate(self.nodes):
             old = f"n{i}"
             if old not in live:
                 continue
             for x in node["args"]:
                 if x in self.constants and x not in refs:
-                    refs[x] = out.weight(self.sources[x], self.shapes[x], self.constants[x]())
+                    refs[x] = out.bind(self.sources[x], self.shapes[x], self.constants[x])
             args = [refs[x] for x in node["args"]]
             attrs = {k: node[k] for k in ("eps", "width") if k in node}
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
         return out
 
 
-class Graph(_Topology):
+class _NativeGraph(_Topology):
+    def _place(self, source, shape, offset):
+        name = self._declare(source, shape)
+        shape = self.shapes[name]
+        self.constants[name] = dict(offset=offset, shape=shape.copy())
+        return name, shape[0]*shape[1]*2
+
+    def logical_graph(self):
+        return dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
+
+    def package(self, destination, worker, *, plan=None, batch_size=1):
+        _package(self.logical_graph(), self.sources, self._chunks(), destination, worker, plan, batch_size)
+
+
+class _ImportGraph(_NativeGraph):
+    """Keep readers in native order until the temporary package is open."""
+
+    def __init__(self):
+        super().__init__()
+        self.readers = []
+        self.size = 0
+
+    def bind(self, source, shape, read):
+        name, size = self._place(source, shape, self.size)
+        self.readers.append((source, size, read))
+        self.size += size
+        return name
+
+    def _chunks(self):
+        for source, size, read in self.readers:
+            data = read()
+            if len(data) != size:
+                raise ValueError(f"{source}: wrong BF16 extent")
+            yield data
+            del data
+
+
+class Graph(_NativeGraph):
     """Materialized native graph, independent of framework and source files."""
 
     def __init__(self):
         super().__init__()
         self.weights = bytearray()
 
+    def bind(self, source, shape, read):
+        return self.weight(source, shape, read())
+
     def weight(self, source, shape, data):
-        name = self._declare(source, shape)
-        shape = self.shapes[name]
-        if len(data) != shape[0]*shape[1]*2:
+        name, size = self._place(source, shape, len(self.weights))
+        if len(data) != size:
             raise ValueError(f"{source}: wrong BF16 extent")
-        self.constants[name] = dict(offset=len(self.weights), shape=shape.copy())
         self.weights.extend(data)
         return name
 
-    def logical_graph(self):
-        return dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
+    def _chunks(self):
+        yield self.weights
 
     def identity(self):
         return dict(graph_sha256=_digest(self.logical_graph()),
                     weights_sha256=hashlib.sha256(self.weights).hexdigest())
-
-    def package(self, destination, worker, *, plan=None, batch_size=1):
-        _package(self.logical_graph(), self.sources, self.weights, destination, worker, plan, batch_size)
 
 
 def _digest(ir):
@@ -176,19 +211,24 @@ def apply_plan(base, destination, worker, *, plan, batch_size=1):
         raise ValueError("invalid base graph package") from error
     if not isinstance(plan, dict):
         raise ValueError("base graph requires a plan")
-    _package(ir, sources, package/"weights.bin", destination, worker, plan, batch_size)
+    _package(ir, sources, _file_chunks(package/"weights.bin"), destination, worker, plan, batch_size)
 
 
-def _stage_weights(weights, path):
-    # Hash the same bytes that are written, even if the base changes during copying.
-    if isinstance(weights, Path):
-        digest = hashlib.sha256()
-        with weights.open("rb") as src, path.open("xb") as dest:
-            while chunk := src.read(1 << 20):
-                digest.update(chunk)
-                dest.write(chunk)
-            return dest.tell(), digest.hexdigest()
-    return path.write_bytes(weights), hashlib.sha256(weights).hexdigest()
+def _file_chunks(path):
+    with path.open("rb") as src:
+        while chunk := src.read(1 << 20):
+            yield chunk
+
+
+def _stage_weights(chunks, path):
+    # Bind the plan to exactly the bytes written, including when re-planning.
+    digest = hashlib.sha256()
+    with path.open("xb") as dest:
+        for chunk in chunks:
+            dest.write(chunk)
+            digest.update(chunk)
+            del chunk
+        return dest.tell(), digest.hexdigest()
 
 
 def _package(ir, sources, weights, destination, worker, plan, batch_size):

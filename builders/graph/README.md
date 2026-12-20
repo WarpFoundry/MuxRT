@@ -1138,7 +1138,7 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$OLD" "$NEW" --lengths 16 1
 
 解码器和 DDPM 去噪器共享 [ONNX 源文件校验](onnx_source.py)。构建时把图及其引用的外部初始化器文件一起放在同一目录树下。使用相对路径，禁止父目录跳转。AxonMill 461e879 按导出状态张量大小估算，达到 1 GiB 时默认将权重写到独立文件。两个导出命令都可用 `--external-data` 强制分离。小模型也可以用 `--no-external-data` 生成内嵌对照。对于按 64 位小写十六进制 SHA-256 命名的 .data 文件，导入时逐文件核对摘要。普通文件名没有这项内容保证。
 
-导入命令仍然指向 .onnx。工具先校验图，再逐个读取初始化器，避免把外部数据重新合并进同一个 protobuf。解码器仍需在主机内存中构建原生权重，去噪器仍需提供原始检查点。部署只依赖生成的原生模型包。
+导入命令仍然指向 .onnx。工具先校验图，再逐个读取初始化器，避免把外部数据重新合并进同一个 protobuf。命令行导入解码器时，每个活跃初始化器转换后直接写入临时部署目录。去噪器仍需提供原始检查点。部署只依赖生成的原生模型包。
 
 ```sh
 python3 -m unittest builders.graph.test_standard_onnx builders.graph.test_denoiser_plan builders.graph.test_batch
@@ -1149,9 +1149,24 @@ python3 -m builders.graph.check "$HOST" "$WORKER"
 
 ## 按首个消费者装入权重
 
-Torch 和 ONNX 解码器前端通过 SourceGraph.bind 登记名称、形状与读取方法。先从输出沿依赖筛选节点，再按首次使用顺序将权重装入 Graph。共享参数只物化一次，无关分支不转换为原生权重。外部文件摘要校验仍会读取整个文件。Graph 负责打包，手工构造的测试图仍可直接调用 Graph.weight。仅 SourceGraph 提供 finish。
+Torch 和 ONNX 解码器前端通过 SourceGraph.bind 登记名称、形状与读取方法。先从输出沿依赖筛选节点，再按首次使用顺序确定常量偏移。共享参数只转换一次，无关分支不转换。外部文件摘要校验仍会读取整个文件。ONNX 通过路径执行模型检查，避免在 Python 中再次序列化整张图。读取外部参数前后核对文件标识、长度和时间戳。导入期间请保持源文件不变。
 
-在 Linux 上对同一份输入使用独立进程测量峰值常驻内存。对照使用 cf6f2da7。使用 AxonMill cd4540a 的 export_decoder 导出容量 64 的 SmolLM2-1.7B-Instruct。只需 ONNX 时，给导出器加 `--onnx-only` 可省去写入 .pt2。
+命令行使用 `stream=True`，临时目录建立后才按顺序读取活跃权重。直接导入、手工构图和从基础包重新规划使用相同的写入和摘要计算逻辑。通过计划校验与原生检查后才发布目录。框架加载的图和源参数仍占内存，单个权重的转换也可能需要副本。需要在源文件释放后继续检查或编辑权重的测试可用默认的内存 Graph。
+
+[导入峰值回归](../../docs/acceptance.md#双入口直接写入部署权重)在 Linux 上以相同 worker、相同源文件对比两版构建器。以下命令在当前仓库运行，EXPORTS 指向同一份容量 528 的双格式导出。把 ONNX 外置权重合并为内嵌对照的步骤只适合能放入单个 protobuf 的样例。
+
+```sh
+old=$(mktemp -d)
+git archive cd181bab builders/graph | tar -x -C "$old"
+python3 -c 'import onnx,sys; onnx.save(onnx.load(sys.argv[1]),sys.argv[2])' \
+  "$EXPORTS/decoder.onnx" "$old/inline.onnx"
+for source in "$EXPORTS/decoder.pt2" "$EXPORTS/decoder.onnx" "$old/inline.onnx"; do
+  python3 -m replays.benchmarks.graph_import "$old" "$PWD" "$WORKER" "$source"
+done
+python3 -m unittest builders.graph.test_import_stream builders.graph.test_standard_onnx
+```
+
+历史测试使用内存 Graph，在 Linux 上对同一份输入使用独立进程测量峰值常驻内存。对照使用 cf6f2da7。使用 AxonMill cd4540a 的 export_decoder 导出容量 64 的 SmolLM2-1.7B-Instruct。只需 ONNX 时，给导出器加 `--onnx-only` 可省去写入 .pt2。
 
 ```sh
 for src in "$EXPORTS/decoder.pt2" "$EXPORTS/decoder.onnx"; do

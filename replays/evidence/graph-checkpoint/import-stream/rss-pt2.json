@@ -1,0 +1,24 @@
+{
+  "source_sha256": "7de854b54e5db731cf2e0c8f7800635b0731178032a4455972518bed34cb84f5",
+  "files_sha256": {
+    "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+    "mapping.json": "4586ff462841b98ff830531daf658a49520b1bc27bea7c31f3146e3f35798def",
+    "package/muxrt_model.json": "aef2093508fcbc809544f22bf356271818151239ae1025ccd86fe132f6da4a54",
+    "package/weights.bin": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+    "package/worker": "e42d2c2907183fbb0925d14db1b7fcfdcf6fd45ce9efa4ac228cd92d1ebc3b2f"
+  },
+  "peak_kib": {
+    "baseline": [
+      1205744,
+      1205688
+    ],
+    "candidate": [
+      942924,
+      942836
+    ]
+  },
+  "median_mib": {
+    "baseline": 1177.45703125,
+    "candidate": 920.78125
+  }
+}

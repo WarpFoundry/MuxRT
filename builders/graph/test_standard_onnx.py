@@ -85,6 +85,13 @@ class StandardDecoderTest(unittest.TestCase):
             onnx.save(model, path, save_as_external_data=True,
                       location=sidecar.name, size_threshold=0)
             self.assertEqual(onnx_graph(path).identity(), expected)
+            pending = onnx_graph(path, stream=True)
+            replacement = path.parent/"replacement"
+            replacement.write_bytes(bytes(len(data)))
+            replacement.replace(sidecar)
+            with self.assertRaisesRegex(ValueError, "changed after validation"):
+                pending.package(path.parent/"out", path)
+            self.assertFalse((path.parent/"out").exists())
             for invalid in (data[:-1], bytes(len(data))):
                 sidecar.write_bytes(invalid)
                 with self.assertRaisesRegex(ValueError, "digest mismatch"):

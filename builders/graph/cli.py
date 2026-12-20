@@ -30,6 +30,6 @@ def main(worker=None):
         if load is None:
             apply_plan(args.source, args.destination, **options)
         else:
-            load(args.source).package(args.destination, **options)
+            load(args.source, stream=True).package(args.destination, **options)
     except (ImportError, ValueError, OSError) as error:
         parser.error(str(error))

@@ -1,10 +1,10 @@
 """Decode source dialects without importing the other framework."""
 from .ir import SourceGraph
 from .torch_source import nodes as torch_nodes
-from .onnx_source import initializer, load_graph
+from .onnx_source import load_graph
 
 
-def torch_graph(path):
+def torch_graph(path, *, stream=False):
     import torch
 
     schemas = ("rms(Tensor x, Tensor weight, float eps) -> Tensor",
@@ -25,7 +25,7 @@ def torch_graph(path):
     for n, target, value in torch_nodes(path, "muxrt", schemas):
         if n.op == "output":
             result, = torch.utils._pytree.tree_leaves(n.args)
-            return graph.finish(refs[result])
+            return graph.finish(refs[result], stream=stream)
         if n.op == "placeholder":
             if target is None:
                 if value.dtype in (torch.int32, torch.int64) and value.ndim == 1:
@@ -80,10 +80,10 @@ def torch_graph(path):
     raise ValueError("missing Torch output")
 
 
-def onnx_graph(path):
+def onnx_graph(path, *, stream=False):
     import onnx
 
-    g = load_graph(path, minimum=13)
+    g, initializer = load_graph(path, minimum=13)
     graph, refs = SourceGraph(), {}
     x, = g.input
     y, = g.output
@@ -109,12 +109,12 @@ def onnx_graph(path):
             # ONNX split-half RoPE stores only one copy of each angle.
             def angles(tensor=w):
                 import numpy as np
-                half = initializer(tensor, path)[0]
+                half = initializer(tensor)[0]
                 return np.concatenate((half, half), axis=1).tobytes()
             tables[w.name] = graph.bind(w.name, [w.dims[1], 2*w.dims[2]], angles)
         else:
             def read(tensor=w):
-                return memoryview(initializer(tensor, path).view("u1")).cast("B")
+                return memoryview(initializer(tensor).view("u1")).cast("B")
             refs[w.name] = graph.bind(w.name, list(w.dims), read)
     ops = {"MatMul": "matmul", "Add": "add", "Mul": "mul",
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
@@ -252,4 +252,4 @@ def onnx_graph(path):
         refs[name] = graph.emit(name, op, [refs[i] for i in node.input])
     if y.name not in refs or graph.shapes[refs[y.name]] != [d.dim_value for d in y.type.tensor_type.shape.dim]:
         raise ValueError("ONNX output shape mismatch")
-    return graph.finish(refs[y.name])
+    return graph.finish(refs[y.name], stream=stream)

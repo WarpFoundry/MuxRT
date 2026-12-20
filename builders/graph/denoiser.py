@@ -8,10 +8,10 @@ from safetensors.numpy import load_file
 
 # The installed plugin is also executable as a standalone directory.
 if __package__:
-    from .onnx_source import initializer, load_graph
+    from .onnx_source import load_graph
     from .torch_source import nodes as torch_nodes
 else:
-    from onnx_source import initializer, load_graph
+    from onnx_source import load_graph
     from torch_source import nodes as torch_nodes
 
 
@@ -217,7 +217,7 @@ def from_torch(path, g):
 
 def from_onnx(path, g):
     from onnx import helper, numpy_helper
-    graph = load_graph(path)
+    graph, initializer = load_graph(path)
     values = {"": None}
     check([x.name for x in graph.input] == list(SHAPES), "expected sample and code")
     for i, x in enumerate(graph.input):
@@ -226,7 +226,7 @@ def from_onnx(path, g):
               "bad denoiser input")
         values[x.name] = Ref(i, len(t.shape.dim))
     for item in graph.initializer:
-        values[item.name] = g.weight(item.name, initializer(item, path))
+        values[item.name] = g.weight(item.name, initializer(item))
     for n in graph.node:
         name, = n.output
         args = [values[x] for x in n.input]

@@ -1,0 +1,35 @@
+{
+  "audit": {
+    "graph_sha256": "10e9f59ea866f6a0611db900f84844ee398c6dab4b81dbf63c8948cc6d27930f",
+    "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+    "checkpoint_sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+    "config_sha256": "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a",
+    "verified_parameters": 272,
+    "derived_tables": [
+      "cos",
+      "sin"
+    ]
+  },
+  "plan_sha256": "7c87e8c7feb6993184caa870a02766ad54f50331800861305356ba390e143b49",
+  "prompt_lengths": [
+    16,
+    128,
+    257,
+    512
+  ],
+  "generated": 17,
+  "deployments": {
+    "pt2": {
+      "outputs_sha256": "3f431828cdb7fa8c1d326b2e7a9bae843f0b382155aeb9c887520bc85ec73979",
+      "manifest_sha256": "3fb58b469e87a8329b58dc67e730e494fd5e1f936c394b55ab89cb794e3efaae"
+    },
+    "onnx": {
+      "outputs_sha256": "3f431828cdb7fa8c1d326b2e7a9bae843f0b382155aeb9c887520bc85ec73979",
+      "manifest_sha256": "3fb58b469e87a8329b58dc67e730e494fd5e1f936c394b55ab89cb794e3efaae"
+    },
+    "base": {
+      "outputs_sha256": "3f431828cdb7fa8c1d326b2e7a9bae843f0b382155aeb9c887520bc85ec73979",
+      "manifest_sha256": "3fb58b469e87a8329b58dc67e730e494fd5e1f936c394b55ab89cb794e3efaae"
+    }
+  }
+}

@@ -136,9 +136,9 @@ def standalone(root, host, worker):
         subprocess.run([sys.executable, "-c", """
 import sys
 sys.modules['torch'] = None
-from builders.graph.frontends import onnx_graph
-onnx_graph(sys.argv[1]).package(sys.argv[2], sys.argv[3])
-""", src, folder, worker], check=True)
+from builders.graph.cli import main
+main()
+""", src, folder, "--worker", worker], check=True)
     folder = root/"independent"
     build(folder)
     x = torch.arange(-3, 3).float().reshape(2, 3)

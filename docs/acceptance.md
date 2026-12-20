@@ -1,5 +1,21 @@
 # 需求、实现与提交对照
 
+## 双入口直接写入部署权重
+
+[复现命令](../builders/graph/README.md#按首个消费者装入权重)。固定 cd181bab 的 CUDA worker，比较该提交与新版构建器。SmolLM2-135M-Instruct，BF16，容量 528。用 AxonMill 导出 Torch 图和带外部权重的 ONNX，再把同一份 ONNX 合并为内嵌权重对照。每个输入按旧、新、新、旧顺序在独立 Linux Python 进程运行。下表为构建器自身峰值常驻内存中位数，不含子进程和 GPU 显存。
+
+| 输入及逐次记录 | 原版 MiB | 新版 MiB | 降幅 |
+|---|---:|---:|---:|
+| [Torch 导出图](../replays/evidence/graph-checkpoint/import-stream/rss-pt2.json) | 1177.5 | 920.8 | 21.8% |
+| [ONNX 内嵌权重](../replays/evidence/graph-checkpoint/import-stream/rss-inline.json) | 825.8 | 570.1 | 31.0% |
+| [ONNX 外置权重](../replays/evidence/graph-checkpoint/import-stream/rss-onnx.json) | 315.0 | 110.6 | 64.9% |
+
+每种输入各自的新旧部署逐文件相同。三种输入的原生图和权重摘要一致。AxonMill c4a380e 在单次顺序读取中核对 272 个检查点参数，把两个派生旋转表计入摘要。相同的贪心计划启用 `--skip-prompt-logits`，分别从 Torch、外置 ONNX 和未优化基础包生成部署。使用从零递增的 16、128、257、512 个提示 ID，每次生成 17 个 ID。[部署清单和生成摘要](../replays/evidence/graph-checkpoint/import-stream/identity.json)一致。
+
+[原生回归](../replays/evidence/graph-checkpoint/import-stream/graph.log)和[前缀回归](../replays/evidence/graph-checkpoint/import-stream/prefix.jsonl)通过。独立 ONNX 输入删除外置文件后仍可通过服务和 SDK 执行。DDPM CIFAR‑10 的 Torch 和 ONNX 两种输入均重建出与原模板逐字节相同的 185 节点描述。该检查只覆盖去噪图导入。
+
+[另一次容量 32 的检查点回归](../replays/evidence/graph-checkpoint/import-stream/checkpoint.json)在两个子进程中分别禁用另一套框架，使用正式导入器生成部署。两种来源、增量和重算四条执行路径对齐 128 个位置，原生路径之间最大绝对误差为零。与默认 Torch 参考相比，有 1 个位置的首选 ID 不同，8 个提示有 1 条生成序列不同。仍需独立验收模型精度。
+
 ## 按输入宽度选择单流投影
 
 以 a234c4d8 为对照。设备后端根据输入宽度、输出网格和多处理器数选择投影布局。八输出布局现在也覆盖能被 192 整除的输入宽度，最低宽度降至 512。单行默认加载组从 16 个片段改为 4 个。打包不改变模型文件和线上接口。[CUDA 检查](../replays/evidence/graph-checkpoint/decode-grid/verify.log)逐位核对 220 种八输出形状、两种候选与行尾保护值。另验证 13 种原有投影形状。[生成回归](../replays/evidence/graph-checkpoint/decode-grid/generation.log)覆盖两种来源的追加与重算。

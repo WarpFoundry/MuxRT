@@ -1,7 +1,7 @@
 #include <stdexcept>
 #include "../ops.cuh"
 #include "../prefill_tuning.cuh"
-#include "../greedy.cuh"
+#include <muxrt/greedy.cuh>
 #include <algorithm>
 #include <cassert>
 #include <cstring>
@@ -9,6 +9,8 @@
 #include <vector>
 
 using namespace dense;
+using muxrt::cuda::greedy::Choice;
+using muxrt::cuda::greedy::argmax;
 
 template<typename T>
 T* managed(size_t n) {

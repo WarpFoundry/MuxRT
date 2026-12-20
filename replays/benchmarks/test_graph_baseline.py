@@ -267,3 +267,30 @@ class BaselineTest(unittest.TestCase):
                 for x, y in zip(run["samples"], ref["runs"][0]["samples"], strict=True):
                     for key in ("case", "length", "ids"):
                         self.assertEqual(x[key], y[key])
+
+    def test_shared_greedy_scan(self):
+        report, ref = read("qwen3-vllm-split"), read("qwen3-vllm-block")
+        sdk, batch = read("qwen3-split-sdk"), read("smollm2-split-batch")
+        self.assertEqual(report["identity"]["worker_sha256"], batch["worker_sha256"])
+        self.assertEqual(batch["widths"], [1, 2])
+        self.assertEqual(batch["shared_requests"][1], {"prefill": 2, "decode": 2})
+        self.assertEqual(sdk["max_absolute_error"], 0)
+        self.assertEqual(sdk["workers_sha256"]["candidate"], batch["worker_sha256"])
+        self.assertEqual(sdk["files_sha256"]["weights.bin"], report["identity"]["weights_sha256"])
+        for mode, name in (("baseline", "rows"), ("candidate", "split")):
+            profile = read("qwen3-profile-"+name)
+            self.assertEqual(profile["worker_sha256"], sdk["workers_sha256"][mode])
+            self.assertEqual(profile["graph_sha256"], report["identity"]["graph_sha256"])
+            for phase in ("prefill", "decode"):
+                costs = profile[phase]["mean_kernel_us"]
+                self.assertEqual("argmax" in costs, mode == "candidate")
+                self.assertAlmostEqual(profile[phase]["mean_sampling_us"],
+                                       costs["argmax_token"]+costs.get("argmax", 0))
+        self.assertEqual(report["prompts_sha256"], ref["prompts_sha256"])
+        self.assertEqual(report["mismatched_cases"], ref["mismatched_cases"])
+        self.assertEqual(report["medians"], json.loads(json.dumps(summarize(report["runs"]))))
+        for a, b in zip(report["runs"], ref["runs"], strict=True):
+            self.assertEqual(a["runtime"], b["runtime"])
+            for x, y in zip(a["samples"], b["samples"], strict=True):
+                for key in ("case", "length", "ids"):
+                    self.assertEqual(x[key], y[key])

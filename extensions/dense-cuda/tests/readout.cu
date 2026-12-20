@@ -2,10 +2,12 @@
 #include <stdexcept>
 #include <vector>
 #include "../readout.cuh"
-#include "../greedy.cuh"
+#include <muxrt/greedy.cuh>
 #include "../compact_vocab.hpp"
 
 using namespace dense;
+using muxrt::cuda::greedy::Choice;
+using muxrt::cuda::greedy::argmax;
 
 template<class T> T* managed(size_t n) {
     T* p;

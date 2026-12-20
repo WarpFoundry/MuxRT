@@ -7,6 +7,7 @@
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
 #include <muxrt/bf16_rms.cuh>
+#include <muxrt/greedy.cuh>
 #include <array>
 #include <cstring>
 #include <fcntl.h>
@@ -694,6 +695,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         require(tokens && logits[0]==capacity &&
                 logits[1]==values.at(nodes.front().at("args").at(0).get<string>()).shape[0],
                 "incompatible generation vocabulary");
+        if (logits[1]>=split_vocab) workspace+=BufferArena::charge(scan_bytes);
         resume=[capacity,vocab=logits[1]](const Json& input,uint64_t pos,const Json& chunk){
             return resume_tokens(input,pos,chunk,capacity,vocab);
         };
@@ -711,7 +713,16 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                   const bool trace_logits=measure && f.request.value("trace_logits",false);
                   require(!narrow || !trace_logits,"full logits require MUXRT_MEASURE_WORKER_STEPS=1");
                   auto unused=narrow ? count-1 : 0;
-                  argmax_token<<<count-unused,shape[1]>=32768 ? 1024 : 32>>>(row,shape[1],static_cast<int*>(dst),unused);
+                  if (count-unused==1 && shape[1]>=split_vocab) {
+                      auto temp=f.allocate(scan_bytes);
+                      auto* partial=static_cast<selection::Choice*>(temp.writable());
+                      selection::argmax<true><<<scan_blocks,scan_threads>>>(row,shape[1],partial);
+                      check(cudaGetLastError());
+                      argmax_token<<<1,partials>>>(row,shape[1],static_cast<int*>(dst),unused,partial);
+                  } else {
+                      argmax_token<<<count-unused,shape[1]>=split_vocab ? 1024 : 32>>>(
+                          row,shape[1],static_cast<int*>(dst),unused);
+                  }
                   check(cudaGetLastError());
                   if (trace_logits)
                       for (uint64_t i=0;i<spec.elements();++i)

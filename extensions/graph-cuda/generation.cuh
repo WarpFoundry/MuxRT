@@ -110,45 +110,36 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
     check(cudaGetLastError());
 }
 
-__device__ inline void warp_argmax(float& best,int& token) {
-    for (int d=16;d;d/=2) {
-        float other=__shfl_xor_sync(0xffffffff,best,d);
-        int id=__shfl_xor_sync(0xffffffff,token,d);
-        if (other>best || (other==best && id<token)) { best=other; token=id; }
-    }
-}
+namespace selection=muxrt::cuda::greedy;
+constexpr unsigned scan_blocks=128, scan_threads=128;
+constexpr unsigned partials=scan_blocks*scan_threads/32;
+constexpr unsigned scan_bytes=partials*sizeof(selection::Choice);
+constexpr unsigned split_vocab=32768;
 
-__global__ void argmax_token(const B* logits, int n, int* output, unsigned unused) {
-    logits+=blockIdx.x*n;
+__global__ void argmax_token(const B* logits, int n, int* output, unsigned unused,
+                             const selection::Choice* partial=nullptr) {
     const int lane=threadIdx.x%32, warp=threadIdx.x/32;
-    float best=-INFINITY;
-    int token=n;
-    bool invalid=false;
-    for (int i=threadIdx.x;i<n;i+=blockDim.x) {
-        float v=float(logits[i]);
-        invalid|=!isfinite(v);
-        if (v>best) { best=v; token=i; }
-    }
-    warp_argmax(best,token);
-    int bad=__any_sync(0xffffffff,invalid);
-    if (blockDim.x>32) {
-        __shared__ float values[32];
-        __shared__ int indices[32];
-        if (!lane) {
-            values[warp]=best;
-            indices[warp]=bad ? -1 : token;
+    selection::Choice best=0;
+    if (partial) best=partial[threadIdx.x];
+    else {
+        logits+=blockIdx.x*n;
+        for (int i=threadIdx.x;i<n;i+=blockDim.x) {
+            auto candidate=selection::rank<true>(float(logits[i]),i);
+            if (candidate>best) best=candidate;
         }
+    }
+    best=selection::warp_best(best);
+    if (blockDim.x>32) {
+        __shared__ selection::Choice values[32];
+        if (!lane) values[warp]=best;
         __syncthreads();
         if (warp) return;
-        best=lane<blockDim.x/32 ? values[lane] : -INFINITY;
-        token=lane<blockDim.x/32 ? indices[lane] : n;
-        bad=__any_sync(0xffffffff,token<0);
-        warp_argmax(best,token);
+        best=selection::warp_best(lane<blockDim.x/32 ? values[lane] : 0);
     }
     // Feedback is indexed by absolute position. Earlier prompt slots
     // are never sampled or returned, and must not retain old arena data.
     for (unsigned i=lane;i<unused;i+=32) output[i]=0;
-    if (!lane) output[unused+blockIdx.x]=bad ? -1 : token;
+    if (!lane) output[unused+blockIdx.x]=best==~selection::Choice(0) ? -1 : int(~unsigned(best));
 }
 
 static Decision finish_tokens(const Json& input, const string& phase, uint64_t pos,

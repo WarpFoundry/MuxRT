@@ -4857,3 +4857,29 @@ Qwen3 工作区回放中的 24 个样本生成序列及 19 行提示的诊断摘
 
 本地解包的 CLI 与更新后的导入器、工作程序组合验证 AxonMill 的导入后检查。
 在同一 17 行诊断配置下，69 MiB 会话预算通过，68 MiB 被拒绝，未发布部分制品。
+
+### Dense 与通用图共享贪心选词
+
+删除 Dense 的私有 greedy.cuh。两条路径共用[设备端分数排序和跨块扫描](../src/plugins/devices/cuda/native/include/muxrt/greedy.cuh)，
+并列分数选最小 ID，正负零等价。Dense 保留 FP32 原子归约和原有 NaN 规则。
+通用图遇到非有限分数时拒绝生成。单行且词表至少 32768 项时，用 128 个线程块
+生成 512 个局部结果，再合并到原有的整数反馈页。额外 4096 字节由会话工作区
+计入预留。多行完整诊断保留每行一个线程块。
+
+Dense 的 readout 和 prefill CUDA 回归在迁移前后均通过。通用图的 CUDA 回归
+覆盖跨块并列、尾项、无穷、NaN、正负零以及重复使用临时空间。Torch 和 ONNX 的追加
+与完整重放各核对 141 个位置。[SmolLM2 合批](../replays/evidence/graph-checkpoint/smollm2-split-batch.json)
+在宽度 1 和 2 下生成一致，宽度 2 在两个阶段均实际合批。此处基础包无配对投影元数据，
+使用独立投影。
+
+在 RTX 5060 Ti 上，Qwen3-0.6B BF16 输入 512 行，后续解码 15 步。
+[旧版本](../replays/evidence/graph-checkpoint/qwen3-profile-rows.json)每步选词 46.23 微秒，
+[新版本](../replays/evidence/graph-checkpoint/qwen3-profile-split.json)两次内核合计 5.44 微秒。
+[SDK 交错测试](../replays/evidence/graph-checkpoint/qwen3-split-sdk.json)固定清单、权重和 19 行提示，
+逐值对齐 19 × 151936 个 logits。24 对样本中后续 16 个 ID 的中位耗时从 70.60
+降至 69.95 毫秒，约减少 0.9%。
+
+[外部 ABBA 对照](../replays/evidence/graph-checkpoint/qwen3-vllm-split.json)
+在 16、128、512 行输入下的解码吞吐依次为 vLLM 的 79.9%、76.9%、72.3%。
+两边各自的生成序列与上次外部对照完全一致，仍有 7/24 个跨引擎差异。
+三档均未达到外部目标。Dense 的手写层内前向仍保留。

@@ -9,7 +9,7 @@
 #include <muxrt/bf16_prefix.cuh>
 #include "routed.cuh"
 #include "readout.cuh"
-#include "greedy.cuh"
+#include <muxrt/greedy.cuh>
 #include "decode_graph.cuh"
 #include "prefill_tuning.cuh"
 #include <chrono>
@@ -19,6 +19,8 @@
 #endif
 
 namespace dense {
+using muxrt::cuda::greedy::Choice;
+using muxrt::cuda::greedy::argmax;
 using namespace muxrt;
 inline Json kv_layout(const Shape& s) {
     return llm::GenerationPlan::layout(s.layers, Shape::page,

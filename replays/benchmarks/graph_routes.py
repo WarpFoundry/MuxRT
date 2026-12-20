@@ -87,6 +87,7 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
             raise ValueError("tracing changed output")
         actual = []
         peaks = {"control": 0, "candidate": 0}
+        mixed = {}
         for row in sorted(traced, key=lambda r: int(r["id"])):
             steps = [[op["graph_profile"] for op in step["resources"]["operators"]
                       if "graph_profile" in op] for step in row["trace"]]
@@ -98,7 +99,17 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
             actual.append(profile)
             for step in row["trace"]:
                 for op in step["resources"]["operators"]:
-                    peaks[profile] = max(peaks[profile], op.get("projection_requests", 0))
+                    count = op.get("projection_requests", 0)
+                    if "profile_requests" in op:
+                        local = op["profile_requests"]
+                        if not 0 < local < count <= policy["batch_size"]:
+                            raise ValueError("invalid mixed projection width")
+                        base_width = local if profile == "control" else count-local
+                        key = (step["phase"], op["node"], base_width, count-base_width)
+                        hits = mixed.setdefault(key, {"control": 0, "candidate": 0})
+                        hits[profile] += 1
+                    else:
+                        peaks[profile] = max(peaks[profile], count)
     else:
         actual = [profiles[row["plan"]] for row in sorted(rows, key=lambda r: int(r["id"]))]
     wanted = ["candidate" if n in selected else "control" for n in lengths]
@@ -114,6 +125,17 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
                   host_sha256=policy["host_sha256"], hardware=policy["hardware"])
     if shared and policy.get("batch_size", 1) > 1:
         result["projection_peaks"] = peaks
+        if mixed:
+            launches = {}
+            for (phase, _, left, right), hits in mixed.items():
+                n, rem = divmod(hits["control"], left)
+                if rem or hits["candidate"] != n*right:
+                    raise ValueError("inconsistent mixed projection trace")
+                key = (phase, left, right)
+                launches[key] = launches.get(key, 0) + n
+            result["mixed_projections"] = [
+                dict(phase=phase, control=a, candidate=b, launches=n)
+                for (phase, a, b), n in sorted(launches.items())]
     if unanimous:
         result["opening_batches"] = batches
     if compare_separate:

@@ -110,6 +110,13 @@ def trial(cuda):
         rows, log = drive([exe, "--peer-test"], [config["plans"][0]])
         assert [r["output"] for r in rows] == [expected(job(i, 5, 2)) for i in reversed(range(4))]
         assert [s for s in log if s.startswith("advance ")] == ["advance 2"]*4, log
+        rows, log = drive([exe, "--joined-test"], [config["plans"][0]])
+        assert [r["output"] for r in rows] == [expected(job(i, 5, 2)) for i in reversed(range(4))]
+        assert [s for s in log if s.startswith("advance ")] == ["advance 4"]*2, log
+        # Shared handle, but only the second step is in the same phase.
+        rows, log = drive([exe, "--different-phase"], [config["plans"][0]])
+        assert [r["output"] for r in rows] == [expected(job(i, 5, 2)) for i in reversed(range(4))]
+        assert [s for s in log if s.startswith("advance ")] == ["advance 2", "advance 2", "advance 4"], log
         protocol(exe, config["plans"][0])
         service(exe, config)
 

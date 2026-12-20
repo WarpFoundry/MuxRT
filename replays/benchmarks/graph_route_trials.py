@@ -45,6 +45,8 @@ def replay(host, control, candidate, shared, policy, mixes):
                         verified_sha256=check["output_sha256"])
         if "projection_peaks" in check:
             metadata["projection_peaks"] = check["projection_peaks"]
+        if "mixed_projections" in check:
+            metadata["mixed_projections"] = check["mixed_projections"]
         if "opening_batches" in check:
             metadata["opening_batches"] = check["opening_batches"]
         workloads.append((jobs(mix, 17), len(mix), 17, metadata))

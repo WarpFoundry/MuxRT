@@ -5748,3 +5748,34 @@ python3 -S -m axonmill.compilers.select_decoder "$E/batch0.json" "$E/batch257.js
 
 图构建器压缩包通过 smoke-graph-builder.sh。15 MiB 预算无法创建需要 16 MiB
 的路由目录。只提供未选中的包时选择失败。旧宿主的报告不可用于新版部署。
+
+### 跨计划合批
+
+RTX 5060 Ti，sm_120，BF16，四会话。两图每阶段分别有 484 和 394 个物理
+节点。CPU 和 CUDA 的 `python3 -m tests.plugins.native_tensor_batch` 均通过，
+CUDA 另设 `MUXRT_TEST_PLAN_CUDA=1`。测试覆盖不同物理序号、不同绑定、
+不同阶段后再次汇合、重复游标、外部游标、状态提交、故障隔离和串行对照。
+
+**固定路由的 worker 对照**以 59285e7d 为基线，只有 worker 不同，固定长度
+5、10 走候选图，每组 8 个请求，各生成 17 词。两轮每组各预热两对后交替测
+10 对。[首轮](../replays/evidence/graph-checkpoint/peer-batch/first.json)和
+[复测](../replays/evidence/graph-checkpoint/peer-batch/peer.json)的词元摘要一致。
+复测另核对短序列全词表输出及非法词元对其他请求的影响。
+下表为整组耗时中位数，单位毫秒。请求比例按基础图与候选图计。
+
+| 比例 | 首轮旧版 → 新版 | 复测旧版 → 新版 | 复测胜场 |
+|---|---:|---:|---:|
+| 2∶2 | 153.30 → 96.17 | 150.35 → 98.03 | 10/10 |
+| 1∶3 | 151.58 → 96.02 | 145.82 → 97.65 | 10/10 |
+| 全基础 | 86.21 → 86.79 | 81.95 → 83.63 | 5/10 |
+
+两组混合负载各在解码验证中观察到 4832 次跨计划投影发射。全基础组未观察到
+加速，复测中位数增加约 2%。[复现命令](../builders/graph/README.md#两份物理计划之间的合批)。
+
+**重新筛选后的部署对照**使用新 worker 和 AxonMill 9ad7288。
+[两组提示](../replays/evidence/graph-checkpoint/peer-batch/)从词元 0、257
+开始，候选长度为 4、12、16，会话总预算 16 MiB。按[三组混合请求](../replays/evidence/graph-checkpoint/peer-batch/trials.json)
+核对逐条生成摘要，分别观察到 7401、7551、5134 次联合投影发射。
+基础单计划耗时除以路由耗时分别为 0.939、0.900、0.902，每组 0/10 胜。
+[部署决定](../replays/evidence/graph-checkpoint/peer-batch/decision.json)
+保留单计划。上述结果没有比较外部推理引擎。

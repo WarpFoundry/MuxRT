@@ -63,6 +63,7 @@ static void submit(const Pack& pack, unsigned width) {
     std::cerr << "advance " << width << '\n';
 }
 
+static bool join_plans = false;
 static TensorRegistry registry() {
     TensorRegistry ops(std::make_shared<TensorProfiles>(8, [](const Json& req, uint64_t) {
         return Shape{req.at("width").get<uint64_t>()};
@@ -90,7 +91,7 @@ static TensorRegistry registry() {
               pack.rows[0] = bind_row(f,s,dest);
               submit(pack,1);
           }}});
-    ops.add_batch("advance","", {limit,
+    auto binding = std::make_shared<const TensorBatch>(TensorBatch{limit,
         [](const Frame& f,const TensorSpec&) -> std::optional<Shape> {
             if (f.request.value("solo",false)) return {};
             if (!f.request.contains("group")) return Shape{};
@@ -104,7 +105,9 @@ static TensorRegistry registry() {
                 pack.rows[i] = bind_row(r.frame,r.output,r.destination);
             }
             submit(pack,rows.size());
-        }});
+        }, 2});
+    static auto common = binding;
+    ops.bind_batch("advance","",join_plans ? common : binding);
     return ops;
 }
 
@@ -134,10 +137,22 @@ static auto create(const std::filesystem::path&,const Json& plan) {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 2 || std::string(argv[1]) != "--peer-test") return muxrt::serve_model(create);
+    bool separate = argc == 2 && std::string(argv[1]) == "--different-phase";
+    join_plans = separate || (argc == 2 && std::string(argv[1]) == "--joined-test");
+    if (!join_plans && (argc != 2 || std::string(argv[1]) != "--peer-test"))
+        return muxrt::serve_model(create);
     Json plan;
     std::cin >> plan;
-    auto left=create({},plan), right=create({},plan), foreign=create({},plan);
+    auto alternate=plan;
+    auto& nodes=alternate["execution_plan"]["tasks"]["run"]["phases"]["loop"]["nodes"];
+    nodes.insert(nodes.begin(),Json{{"id","extra"},{"op","delta"}});
+    if (separate) {
+        auto& task=alternate["execution_plan"]["tasks"]["run"];
+        auto phase=task.at("phases").at("loop");
+        task["phases"]["start"]=phase;
+        task["entry"]="start";
+    }
+    auto left=create({},plan), right=create({},alternate), foreign=create({},plan);
     auto open=[](auto& model,int base) {
         return model->open("run",Json{{"base",base},{"steps",2},{"width",5}});
     };

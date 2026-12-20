@@ -294,7 +294,7 @@ struct Instruction {
         return panels::launch_projection<false>(binding,w.weight,k,n,rows);
     }
     void record_projection(const TensorModel::Frame& frame,const TensorSpec& spec,int rows,
-                           panels::Dispatch dispatch,size_t requests=0) const {
+                           panels::Dispatch dispatch,size_t requests=0,size_t local=0) const {
         Json work={{"node",index},{"rows",requests ? spec.shape()[0] : size_t(rows)},{"columns",shape[1]},
                    {"rhs_pages",0},{"storage_bytes",spec.bytes()},{"input_columns",args[0].shape[1]},
                    {"projection_kernel",dispatch.name},{"packed",args[1].packed}};
@@ -312,6 +312,7 @@ struct Instruction {
         if (requests) {
             work["projection_requests"]=requests;
             work["projection_rows"]=rows;
+            if (local && local<requests) work["profile_requests"]=local;
         }
         frame.record_work(std::move(work));
     }
@@ -480,17 +481,54 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
         }
         auto dispatch=inst.project(binding,count);
         check(cudaGetLastError());
-        if (inst.measure) for (const auto& row:batch)
-            inst.record_projection(row.frame,row.output,count,dispatch,batch.size());
+        if (inst.measure) for (const auto& row:batch) {
+            auto local=std::count_if(batch.begin(),batch.end(),[&](const auto& r){return r.stage==row.stage;});
+            inst.record_projection(row.frame,row.output,count,dispatch,batch.size(),local);
+        }
     }};
 }
 
 // A second lowering borrows the first plan's device allocation. The
 // original graph and constant offsets are shared, only its prefix changes.
 using PanelLayouts = std::map<string,std::pair<bool,bool>>;
+
+// Scope sharing to a pair lowered from the same graph and device allocation.
+// Compare projection and token launch bindings, including the per-frame
+// accessor. Equal logical indices or equal matrix dimensions alone are unsafe.
+struct SharedBindings {
+    struct Entry {
+        Instruction inst;
+        std::shared_ptr<const TensorBatch> batch;
+    };
+    std::map<size_t,Entry> entries;
+    static bool compatible(const Instruction& a,const Instruction& b) {
+        if (a.op!=b.op || a.shape!=b.shape || a.args.size()!=b.args.size() ||
+            a.axis!=b.axis || a.append!=b.append || a.width!=b.width || a.eps!=b.eps ||
+            a.last_only!=b.last_only || a.skip_limit!=b.skip_limit || a.measure!=b.measure ||
+            a.grid.multiprocessors!=b.grid.multiprocessors) return false;
+        for (size_t i=0;i<a.args.size();++i) {
+            const auto& x=a.args[i];
+            const auto& y=b.args[i];
+            if (x.shape!=y.shape || x.weight!=y.weight || x.input!=y.input || x.axis!=y.axis ||
+                x.compact!=y.compact || x.packed!=y.packed || x.eight!=y.eight ||
+                x.residual!=y.residual) return false;
+        }
+        return true;
+    }
+    std::shared_ptr<const TensorBatch> bind(const Instruction& inst,TensorBatch batch) {
+        auto it=entries.find(inst.index);
+        if (it!=entries.end() && it->second.batch->limit==batch.limit && compatible(it->second.inst,inst))
+            return it->second.batch;
+        batch.order=inst.index+1;
+        auto handle=std::make_shared<const TensorBatch>(std::move(batch));
+        entries.emplace(inst.index,Entry{inst,handle});
+        return handle;
+    }
+};
 static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                                    const Json& plan, Json* inspected, B* weights,
-                                   uint64_t bytes, PanelLayouts* layouts_in_use, bool reuse) {
+                                   uint64_t bytes, PanelLayouts* layouts_in_use, bool reuse,
+                                   SharedBindings* shared=nullptr) {
     const auto& graph = plan.at("options").at("graph");
     const auto& nodes = graph.at("nodes");
     const auto& constants = graph.at("constants");
@@ -794,13 +832,19 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
+        auto bind=[&](TensorBatch implementation) {
+            if (shared) registry.bind_batch(key,"",shared->bind(inst,std::move(implementation)));
+            else registry.add_batch(key,"",std::move(implementation));
+        };
         if (batch>1 && (op==Op::linear || op==Op::gated) && inst.args[0].compact && inst.aligned()) {
-            registry.add_batch(key,"",projection_batch(inst,batch));
+            bind(projection_batch(inst,batch));
             grouped=true;
         } else if (batch>1 && op==Op::gqa && inst.append) {
+            // The maximum visible KV length affects the reduction geometry.
+            // Keep each plan's attention batch independent.
             registry.add_batch(key,"",attention_batch(inst,batch));
         } else if (batch>1 && token_batchable(inst)) {
-            registry.add_batch(key,"",token_batch(inst,batch));
+            bind(token_batch(inst,batch));
         }
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         auto size=storage[0]*storage[1]*2;
@@ -1030,9 +1074,10 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     alternate["options"]["graph"]["prefix"]=route.at("prefix");
     alternate["execution_plan"]=route.at("execution_plan");
     PanelLayouts layouts;
-    auto base=lower(pool,plan,inspected,weights,bytes,&layouts,false);
+    SharedBindings bindings;
+    auto base=lower(pool,plan,inspected,weights,bytes,&layouts,false,&bindings);
     Json check;
-    auto candidate=lower(pool,alternate,inspected ? &check : nullptr,weights,bytes,&layouts,true);
+    auto candidate=lower(pool,alternate,inspected ? &check : nullptr,weights,bytes,&layouts,true,&bindings);
     if (inspected) {
         (*inspected)["length_route"]={{"lengths",lengths},{"workspace_bytes",check.at("workspace_bytes")}};
         if (together) (*inspected)["length_route"]["batch_rule"]="unanimous";

@@ -1,0 +1,431 @@
+{
+  "graph_sha256": "2b80de4f611206a17f50c1bf9bc3cfc6a61e1fee5f1a141701a3ec1c17aaf28a",
+  "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+  "session_mib": 4,
+  "task": "routed-worker-comparison",
+  "workers_sha256": [
+    "eb80fdd44ddbdedc2129f872122aa84a41ad0cd17f88dbd9dfadb176ee35404e",
+    "4e86a852b8d4bc3b259dc511ab605f81f36fd992269ea066442af66a1c984cd7"
+  ],
+  "route": {
+    "schema": "decoder-shared-batch-v1",
+    "lengths": [
+      5,
+      10
+    ],
+    "batch_size": 4,
+    "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0"
+  },
+  "diagnostic_sha256": "6f14a9f0c63097cfe2e6296a24b5b6dd6f8934a76adda49c163227e6c14e3f01",
+  "trials": [
+    {
+      "lengths": [
+        5,
+        1,
+        10,
+        2,
+        5,
+        1,
+        10,
+        2
+      ],
+      "checks": [
+        {
+          "lengths": [
+            5,
+            1,
+            10,
+            2,
+            5,
+            1,
+            10,
+            2
+          ],
+          "profiles": [
+            "candidate",
+            "control",
+            "candidate",
+            "control",
+            "candidate",
+            "control",
+            "candidate",
+            "control"
+          ],
+          "generated": 17,
+          "output_sha256": "3da5ba6995c0a6a2befbd909e1f4de2c0809f42d00e4c7b800b5a45dddefa5af",
+          "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "projection_peaks": {
+            "control": 2,
+            "candidate": 2
+          }
+        },
+        {
+          "lengths": [
+            5,
+            1,
+            10,
+            2,
+            5,
+            1,
+            10,
+            2
+          ],
+          "profiles": [
+            "candidate",
+            "control",
+            "candidate",
+            "control",
+            "candidate",
+            "control",
+            "candidate",
+            "control"
+          ],
+          "generated": 17,
+          "output_sha256": "3da5ba6995c0a6a2befbd909e1f4de2c0809f42d00e4c7b800b5a45dddefa5af",
+          "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "projection_peaks": {
+            "control": 2,
+            "candidate": 2
+          },
+          "mixed_projections": [
+            {
+              "phase": "decode",
+              "control": 2,
+              "candidate": 2,
+              "launches": 4832
+            },
+            {
+              "phase": "prefill",
+              "control": 2,
+              "candidate": 1,
+              "launches": 300
+            },
+            {
+              "phase": "prefill",
+              "control": 2,
+              "candidate": 2,
+              "launches": 2
+            }
+          ]
+        }
+      ],
+      "output_sha256": "3da5ba6995c0a6a2befbd909e1f4de2c0809f42d00e4c7b800b5a45dddefa5af",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          154.2907,
+          153.2049,
+          151.8202,
+          151.8492,
+          153.9795,
+          146.7545,
+          146.7734,
+          148.8895,
+          146.6969,
+          147.2441
+        ],
+        [
+          99.8379,
+          97.7572,
+          97.3788,
+          98.1048,
+          97.9245,
+          98.9039,
+          98.5643,
+          98.0667,
+          97.9969,
+          97.7683
+        ]
+      ]
+    },
+    {
+      "lengths": [
+        5,
+        10,
+        5,
+        1,
+        5,
+        10,
+        5,
+        1
+      ],
+      "checks": [
+        {
+          "lengths": [
+            5,
+            10,
+            5,
+            1,
+            5,
+            10,
+            5,
+            1
+          ],
+          "profiles": [
+            "candidate",
+            "candidate",
+            "candidate",
+            "control",
+            "candidate",
+            "candidate",
+            "candidate",
+            "control"
+          ],
+          "generated": 17,
+          "output_sha256": "00f4bb9f0f254ccfa84bcdf43bc955ec7a84208626c6451a0b7657e419d01bd5",
+          "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "projection_peaks": {
+            "control": 0,
+            "candidate": 3
+          }
+        },
+        {
+          "lengths": [
+            5,
+            10,
+            5,
+            1,
+            5,
+            10,
+            5,
+            1
+          ],
+          "profiles": [
+            "candidate",
+            "candidate",
+            "candidate",
+            "control",
+            "candidate",
+            "candidate",
+            "candidate",
+            "control"
+          ],
+          "generated": 17,
+          "output_sha256": "00f4bb9f0f254ccfa84bcdf43bc955ec7a84208626c6451a0b7657e419d01bd5",
+          "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "projection_peaks": {
+            "control": 0,
+            "candidate": 3
+          },
+          "mixed_projections": [
+            {
+              "phase": "decode",
+              "control": 1,
+              "candidate": 3,
+              "launches": 4832
+            },
+            {
+              "phase": "prefill",
+              "control": 1,
+              "candidate": 2,
+              "launches": 300
+            },
+            {
+              "phase": "prefill",
+              "control": 1,
+              "candidate": 3,
+              "launches": 2
+            }
+          ]
+        }
+      ],
+      "output_sha256": "00f4bb9f0f254ccfa84bcdf43bc955ec7a84208626c6451a0b7657e419d01bd5",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          146.6761,
+          143.398,
+          140.0526,
+          144.2981,
+          143.3751,
+          148.9586,
+          144.9597,
+          151.2887,
+          151.1468,
+          149.8535
+        ],
+        [
+          96.1669,
+          96.5286,
+          99.1521,
+          97.3524,
+          98.2388,
+          99.0024,
+          97.9844,
+          97.948,
+          92.9271,
+          91.5756
+        ]
+      ]
+    },
+    {
+      "lengths": [
+        1,
+        2,
+        3,
+        4,
+        1,
+        2,
+        3,
+        4
+      ],
+      "checks": [],
+      "output_sha256": "a2dc9cbf73e419a99f2c813b860a08b5e90424f75257dafb5b0e928b7f06b359",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          79.2974,
+          82.971,
+          78.7707,
+          87.1848,
+          83.5907,
+          81.1141,
+          75.3798,
+          78.5246,
+          82.7926,
+          87.012
+        ],
+        [
+          80.3045,
+          81.1131,
+          85.4165,
+          83.329,
+          82.3478,
+          80.5316,
+          84.8822,
+          85.8224,
+          84.8101,
+          83.9405
+        ]
+      ]
+    }
+  ]
+}

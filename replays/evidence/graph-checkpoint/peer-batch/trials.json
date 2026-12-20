@@ -1,0 +1,404 @@
+{
+  "task": "decoder-shared-bursts-v1",
+  "policy": {
+    "schema": "decoder-shared-batch-v1",
+    "batch_size": 4,
+    "lengths": [
+      4,
+      12,
+      16
+    ],
+    "total_session_mib": 16,
+    "max_session_mib": 16,
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+    "logical_sha256": "a835cbaee27791fbeef48feb72c1bfb7cb97d927c36f39f21dfd5b8d6e7831b1",
+    "files_sha256": {
+      "worker": "4e86a852b8d4bc3b259dc511ab605f81f36fd992269ea066442af66a1c984cd7",
+      "weights.bin": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+    },
+    "plans_sha256": [
+      "78683120c50f3113273858a3a3aad22362149b8fd4e58e9f5cbf0c753973509c",
+      "9e2ff759e92fea5f364d05e708a989c755e4c99d549ffa24eb153b853f81a35e"
+    ],
+    "session_mib": [
+      4,
+      1
+    ]
+  },
+  "shared_sha256": "46d32b24a7b4dee9eb21a22f8bc599c5d477afc402a1eff109db761e280b07f3",
+  "trials": [
+    {
+      "prompt_lengths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "generated": 17,
+      "profiles": [
+        "control",
+        "control",
+        "control",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "candidate"
+      ],
+      "verified_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "projection_peaks": {
+        "control": 4,
+        "candidate": 0
+      },
+      "mixed_projections": [
+        {
+          "phase": "decode",
+          "control": 3,
+          "candidate": 1,
+          "launches": 7248
+        },
+        {
+          "phase": "prefill",
+          "control": 3,
+          "candidate": 1,
+          "launches": 153
+        }
+      ],
+      "serial_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "output_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          170.3325,
+          175.0682,
+          178.3682,
+          182.5918,
+          181.4598,
+          182.2589,
+          180.8598,
+          180.2623,
+          179.7542,
+          179.6073
+        ],
+        [
+          193.8904,
+          199.8549,
+          182.3649,
+          203.2791,
+          183.5734,
+          186.7493,
+          192.1631,
+          189.5967,
+          192.1009,
+          191.4795
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        4,
+        1,
+        12,
+        2,
+        16,
+        3,
+        4,
+        5,
+        12,
+        6,
+        16,
+        7
+      ],
+      "generated": 17,
+      "profiles": [
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control"
+      ],
+      "verified_sha256": "63b0d295f98b55a473800aac29c6ce0020860ae93d444cb83a6a1a434c8b7bf6",
+      "projection_peaks": {
+        "control": 2,
+        "candidate": 2
+      },
+      "mixed_projections": [
+        {
+          "phase": "decode",
+          "control": 2,
+          "candidate": 2,
+          "launches": 7248
+        },
+        {
+          "phase": "prefill",
+          "control": 2,
+          "candidate": 1,
+          "launches": 300
+        },
+        {
+          "phase": "prefill",
+          "control": 2,
+          "candidate": 2,
+          "launches": 3
+        }
+      ],
+      "serial_sha256": "63b0d295f98b55a473800aac29c6ce0020860ae93d444cb83a6a1a434c8b7bf6",
+      "output_sha256": "63b0d295f98b55a473800aac29c6ce0020860ae93d444cb83a6a1a434c8b7bf6",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          134.0404,
+          124.4773,
+          127.8829,
+          136.3511,
+          134.5602,
+          130.3624,
+          118.1257,
+          134.1538,
+          136.3423,
+          131.8306
+        ],
+        [
+          148.2941,
+          145.1335,
+          150.5285,
+          148.2156,
+          146.5803,
+          148.645,
+          147.0683,
+          141.3,
+          151.3164,
+          144.1714
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        4,
+        12,
+        16,
+        2,
+        4,
+        12,
+        16,
+        1
+      ],
+      "generated": 17,
+      "profiles": [
+        "candidate",
+        "candidate",
+        "candidate",
+        "control",
+        "candidate",
+        "candidate",
+        "candidate",
+        "control"
+      ],
+      "verified_sha256": "460e4e540a12e426621824723e03820fac7acfcce5e2ecefe9f4d565c57397fc",
+      "projection_peaks": {
+        "control": 0,
+        "candidate": 3
+      },
+      "mixed_projections": [
+        {
+          "phase": "decode",
+          "control": 1,
+          "candidate": 3,
+          "launches": 4832
+        },
+        {
+          "phase": "prefill",
+          "control": 1,
+          "candidate": 1,
+          "launches": 300
+        },
+        {
+          "phase": "prefill",
+          "control": 1,
+          "candidate": 3,
+          "launches": 2
+        }
+      ],
+      "serial_sha256": "460e4e540a12e426621824723e03820fac7acfcce5e2ecefe9f4d565c57397fc",
+      "output_sha256": "460e4e540a12e426621824723e03820fac7acfcce5e2ecefe9f4d565c57397fc",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          91.6243,
+          91.3697,
+          89.3955,
+          84.5824,
+          90.9517,
+          88.2426,
+          90.2979,
+          90.9024,
+          88.5535,
+          89.0017
+        ],
+        [
+          99.2304,
+          98.4659,
+          98.7755,
+          99.8886,
+          98.3523,
+          98.3421,
+          100.1562,
+          101.2114,
+          100.2768,
+          100.1906
+        ]
+      ]
+    }
+  ]
+}

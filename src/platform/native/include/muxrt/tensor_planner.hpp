@@ -46,10 +46,14 @@ struct TensorBatch {
         TensorModel::Frame frame;
         const TensorSpec& output;
         void* destination;
+        const void* stage = nullptr;
     };
     size_t limit;
     std::function<std::optional<Shape>(const TensorModel::Frame&, const TensorSpec&)> group;
     std::function<void(const std::vector<Row>&)> launch;
+    // Only the same provider-owned batch object may join two physical plans.
+    // Nonzero order is a logical position, independent of lowering or fusion.
+    size_t order = 0;
 };
 
 struct TensorOp {
@@ -333,10 +337,14 @@ public:
         target.pages=std::make_shared<const RowLayout>(std::move(layout));
     }
     void add_batch(const std::string& op, const std::string& provider, TensorBatch batch) {
+        bind_batch(op, provider, std::make_shared<const TensorBatch>(std::move(batch)));
+    }
+    void bind_batch(const std::string& op, const std::string& provider,
+                    std::shared_ptr<const TensorBatch> batch) {
         auto& target = ops.at({op, provider});
-        if (target.batch || target.state_input || batch.limit < 2 || !batch.group || !batch.launch)
+        if (target.batch || target.state_input || !batch || batch->limit < 2 || !batch->group || !batch->launch)
             throw std::invalid_argument("invalid or duplicate tensor batch implementation");
-        target.batch = std::make_shared<const TensorBatch>(std::move(batch));
+        target.batch = std::move(batch);
     }
     TensorOp operator()(const std::string& op, const std::string& provider) const {
         auto it = ops.find({op, provider});

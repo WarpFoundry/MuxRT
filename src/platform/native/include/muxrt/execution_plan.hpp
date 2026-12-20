@@ -176,6 +176,9 @@ public:
 
             explicit Turn(Cursor& cursor)
                 : c(cursor), stage(c.flow().phases.at(c.phase)), values(stage.slots), pending(c.bank) {}
+            bool same_phase(const Turn& other) const {
+                return c.task == other.c.task && c.phase == other.c.phase;
+            }
             Turn(const Turn&) = delete;
             ~Turn() { if (!committed) c.discard_reuse(); }
             void prepare() {

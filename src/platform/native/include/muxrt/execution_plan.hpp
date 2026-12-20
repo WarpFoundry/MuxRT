@@ -15,6 +15,7 @@ struct Decision {
     Json output = nullptr;
     uint64_t advance = 1;
     std::string unit = "step";
+    Json input_update = nullptr; // Non-null parks the cursor after this turn commits.
 };
 
 template<class T, class Planner = void>
@@ -60,6 +61,9 @@ public:
     using AllowReuse = std::function<bool(const std::string& op, const std::string& provider)>;
     using Finish = std::function<Decision(const std::string& task, const std::string& phase,
                                           const Json& request, uint64_t position, const T&)>;
+    // Build a replacement request without mutating the live cursor. The provider
+    // must preserve the meaning of all already committed positions.
+    using Resume = std::function<Json(const Json& request, uint64_t position, const Json& chunk)>;
     using Slice = std::function<T(size_t group, const T&, uint64_t length)>;
 
 private:
@@ -90,6 +94,7 @@ private:
         std::vector<Recovery> recovery;
         std::map<std::string, Flow> tasks;
         Finish finish;
+        Resume resume;
         SessionMemory memory;
     };
     std::shared_ptr<const Program> program;
@@ -105,6 +110,7 @@ public:
         BufferArena arena;
         Bank bank, cache;
         uint64_t position = 0;
+        bool waiting = false;
         const Flow& flow() const { return owner->tasks.at(task); }
 
     public:
@@ -131,7 +137,10 @@ public:
             explicit Snapshot(const Cursor& c)
                 : owner(c.owner), task(c.task), phase(c.phase), bank(c.bank), position(c.position) {}
         };
-        Snapshot checkpoint() const { return Snapshot(*this); }
+        Snapshot checkpoint() const {
+            if (waiting) throw std::logic_error("cannot detach an input boundary from its cursor");
+            return Snapshot(*this);
+        }
 
         // Caller must verify input prefix and continuation phase, including any
         // conditioning or sampling state. Restore only into a fresh cursor.
@@ -170,6 +179,7 @@ public:
             Turn(const Turn&) = delete;
             ~Turn() { if (!committed) c.discard_reuse(); }
             void prepare() {
+                if (c.waiting) throw std::logic_error("execution cursor needs input");
                 if constexpr (!std::is_void_v<Planner>)
                     prepared = Planner::prepare(stage, c.request, c.position, c.bank, c.cache, c.arena);
             }
@@ -208,6 +218,9 @@ public:
         Json commit(const Phase& stage, const Bank& values, Bank& pending, Json&& samples) {
             auto d = owner->finish(task, phase, request, position, *values[stage.nodes.back().output]);
             const bool done = !d.output.is_null();
+            const bool park = !d.input_update.is_null();
+            if (park && (done || !owner->resume))
+                throw std::runtime_error("invalid execution_plan input boundary");
             if (done ? (!stage.terminal || !d.next.empty()) : !stage.next.count(d.next))
                 throw std::runtime_error("illegal execution_plan transition from " + phase);
             if (!d.advance || d.advance > std::numeric_limits<uint64_t>::max() - position ||
@@ -217,7 +230,8 @@ public:
             if (done) progress["output"] = std::move(d.output);
             else {
                 progress["next_phase"] = d.next;
-                if (flow().step_batch) progress["batch_key"] = d.next;
+                if (park) progress["input_boundary"] = {{"update",std::move(d.input_update)}};
+                else if (flow().step_batch) progress["batch_key"] = d.next;
             }
 
             // Publish only after every callback and the transition have succeeded.
@@ -231,11 +245,20 @@ public:
             if constexpr (!std::is_void_v<Planner>) Planner::commit(pending);
             bank.swap(pending);
             phase.swap(d.next);
+            waiting = park;
             position += d.advance;
             return progress;
         }
 
     public:
+        void append(const Json& chunk) override {
+            if (!waiting) throw std::logic_error("execution cursor is not waiting");
+            auto updated = owner->resume(request, position, chunk);
+            // Rejected chunks leave the old request, reusable values and pages intact.
+            discard_reuse();
+            request.swap(updated);
+            waiting = false;
+        }
         Json step() override { return step_with_budget(0); }
         Json step_with_budget(double ms) override {
             Turn turn(*this);
@@ -256,12 +279,13 @@ protected:
 
 public:
     PlanModel(const Json& plan, const Binder& bind, Finish finish, AllowReuse allow = {},
-              SessionMemory memory = {}) {
+              SessionMemory memory = {}, Resume resume = {}) {
         const auto& ir = plan.at("execution_plan");
         if (ir.at("version") != 1 || !finish) throw std::runtime_error("bad execution_plan");
         auto p = std::make_shared<Program>();
         p->memory = std::move(memory);
         p->finish = std::move(finish);
+        p->resume = std::move(resume);
         auto spec = plan.value("state_spec", Json(nullptr));
         auto bindings = plan.value("stage_bindings", Json::object());
         Json active = Json::object();

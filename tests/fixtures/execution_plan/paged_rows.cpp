@@ -69,4 +69,31 @@ int main() {
         try { c->step(); assert(false); } catch (const std::length_error&) {}
         assert(live()==budget);
     }
+
+    // The same committed page must survive a boundary and a rejected chunk.
+    const void* first=nullptr;
+    auto pause=[&](auto&,auto&,const Json& input,uint64_t pos,const Tensor& t)->Decision {
+        if (!pos) {
+            first=t.history()->page(0);
+            return {"loop",nullptr,1,"rows",{{"ready",1}}};
+        }
+        assert(t.history()->page(0)==first && maps==1);
+        assert(input.at("limit")==2 && pos==1);
+        return {"",42};
+    };
+    auto resume=[](const Json& input,uint64_t pos,const Json& chunk) {
+        assert(input.at("limit")==1 && pos==1);
+        if (chunk!=2) throw std::invalid_argument("limit");
+        return Json{{"limit",chunk}};
+    };
+    maps=0;
+    TensorModel interactive(plan,ops,pause,{},SessionMemory(plan,"cpu:0",pool,512),resume);
+    auto c=interactive.start("run",{{"limit",1}});
+    try { c->append(2); assert(false); } catch (const std::logic_error&) {}
+    assert(c->step().at("input_boundary").at("update").at("ready")==1);
+    try { c->step(); assert(false); } catch (const std::logic_error&) {}
+    try { c->append(3); assert(false); } catch (const std::invalid_argument&) {}
+    assert(c->buffer_stats().live==512);
+    c->append(2);
+    assert(c->step().at("output")==42);
 }

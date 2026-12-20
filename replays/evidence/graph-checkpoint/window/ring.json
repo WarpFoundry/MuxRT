@@ -1,7 +1,7 @@
 {
   "cases": [
     [
-      498,
+      497,
       17
     ],
     [
@@ -37,17 +37,17 @@
     "onnx-ring": 0.0
   },
   "max_projection_requests": {
-    "torch-window": 3,
-    "torch-ring": 3,
-    "onnx-window": 3,
-    "onnx-ring": 3
+    "torch-window": 2,
+    "torch-ring": 2,
+    "onnx-window": 2,
+    "onnx-ring": 2
   },
-  "output_digest": "39d0accc9730a1371286e34a609e3954980863d42435aa2636ecfe8a1f407b1f",
+  "output_digest": "5c6c0fabe85b0f2d6d1bbae5aacf868fbb306a292099b67b953a9ae10e5e246b",
   "plans": {
     "window": {
       "version": 1,
-      "graph_sha256": "0f2eb25ff2bd2e3213980eac0a77578bfe8d578783a5cb9b2355ee58e5823849",
-      "weights_sha256": "177d0ff16ec7995487f2954ad60f80c7b25e14b679a8a147ebd263e85b8fd21c",
+      "graph_sha256": "e8200aae84ab1a2fdd429406575fd7baa9f1a8d77ba81f4448d1549569df9bb8",
+      "weights_sha256": "852a06e8edc5d4105815c0b5479678918cb63712f04ee91812154badd7f3a8ee",
       "axes": [
         "rows",
         "keys",
@@ -77,8 +77,8 @@
     },
     "ring": {
       "version": 1,
-      "graph_sha256": "0f2eb25ff2bd2e3213980eac0a77578bfe8d578783a5cb9b2355ee58e5823849",
-      "weights_sha256": "177d0ff16ec7995487f2954ad60f80c7b25e14b679a8a147ebd263e85b8fd21c",
+      "graph_sha256": "e8200aae84ab1a2fdd429406575fd7baa9f1a8d77ba81f4448d1549569df9bb8",
+      "weights_sha256": "852a06e8edc5d4105815c0b5479678918cb63712f04ee91812154badd7f3a8ee",
       "axes": [
         "rows",
         "keys",

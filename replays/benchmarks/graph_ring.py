@@ -19,8 +19,8 @@ class Decoder(torch.nn.Module):
         super().__init__()
         self.table = torch.nn.Embedding(64, 1024)
         self.head = torch.nn.Linear(1024, 64, bias=False)
-        # An even extent keeps the subsequent BF16 projection weight 4-byte aligned.
-        self.register_buffer("mask", torch.full((514, 514), -torch.inf).triu(1))
+        # The odd mask would misalign the output weight in first-use order.
+        self.register_buffer("mask", torch.full((513, 513), -torch.inf).triu(1))
 
     def forward(self, ids):
         x = self.table(ids)
@@ -70,13 +70,13 @@ def compare(host, worker, optimizer, root):
     model = Decoder().eval().bfloat16()
     model.table.weight.sign_().div_(32)
     model.head.weight.copy_(model.table.weight.roll(1, 0))
-    pos = torch.arange(514)
+    pos = torch.arange(513)
     model.mask.masked_fill_(pos[:, None]-pos[None, :] >= 17, -torch.inf)
     ids = pos % 64
     pt, on = root/"window.pt2", root/"window.onnx"
     torch.export.save(torch.export.export(model, (ids,)), pt)
     torch.onnx.export(model, (ids,), on, opset_version=17, dynamo=False, do_constant_folding=False)
-    cases = [(498, 17), (489, 16), (482, 7), (465, 13)]
+    cases = [(497, 17), (489, 16), (482, 7), (465, 13)]
     jobs = [dict(id=str(i), model="graph", task="forward", trace=True,
                  input=dict(token_ids=((pos[:n]*7+i)%64).tolist(), max_new_tokens=17,
                             trace_logits=True, prefill_rows=width)) for i, (n, width) in enumerate(cases)]
@@ -85,6 +85,10 @@ def compare(host, worker, optimizer, root):
     for name, graph in (("torch", torch_graph(pt)), ("onnx", onnx_graph(on))):
         base = root/name
         graph.package(base, worker)
+        head = graph.nodes[-1]["args"][1]
+        offer = json.loads((base/"mapping.json").read_bytes())["projection_layouts"]["weights"]
+        assert offer[head]["layout"] == "packed"
+        assert len(graph.weights) == (513*513 + 2*64*1024)*2
         for mode, slots in (("window", 0), ("ring", 6)):
             dest = root/f"{name}-{mode}"
             path = dest.with_suffix(".json")

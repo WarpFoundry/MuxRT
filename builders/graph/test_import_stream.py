@@ -33,6 +33,25 @@ class ImportStreamTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "first: wrong BF16 extent"):
                         list(g.finish(y, stream=stream)._chunks())
 
+    def test_projection_after_odd_weight_keeps_aliases_and_no_padding(self):
+        for stream in (True, False):
+            calls = []
+            g = SourceGraph()
+            def weight(name, shape, size):
+                return g.bind(name, shape, lambda: calls.append(name) or name.encode()*size)
+            x = g.input("x", [3, 1])
+            w = weight("w", [16, 16], 512)
+            odd = weight("a", [3, 1], 6)
+            lift = weight("b", [16, 1], 32)
+            x = g.emit("sum", "add", [x, odd])
+            x = g.emit("lift", "linear", [x, lift])
+            x = g.emit("head", "linear", [x, w])
+            graph = g.finish(g.emit("again", "linear", [x, w]), stream=stream)
+            self.assertEqual([node["args"][1] for node in graph.nodes[1:]], ["w2", "w0", "w1", "w1"])
+            self.assertEqual([v["offset"] for v in graph.constants.values()], [0, 32, 544])
+            self.assertEqual(b"".join(graph._chunks()), b"b"*32+b"w"*512+b"a"*6)
+            self.assertEqual(calls, ["b", "w", "a"])
+
     def test_weight_view_keeps_other_readers(self):
         g = SourceGraph()
         x = g.input("x", [4, 4])

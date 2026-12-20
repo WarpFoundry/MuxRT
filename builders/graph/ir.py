@@ -133,9 +133,25 @@ class SourceGraph(_Topology):
         self.constants[name] = chunks
         return name
 
+    def _weight_order(self, nodes):
+        # Keep first-use order unless an earlier odd-sized tensor would
+        # misalign a projection. Moving whole 16-byte multiples to the
+        # front cannot disturb the alignment of any other constant.
+        order = dict.fromkeys(x for node in nodes for x in node["args"] if x in self.constants)
+        projections = {node["args"][1] for node in nodes if node["op"] == "linear"}
+        front, rest = [], []
+        offset = 0
+        for x in order:
+            size = 2*math.prod(self.shapes[x])
+            if x in projections and offset % 16 and not size % 16:
+                front.append(x)
+            else:
+                rest.append(x)
+            offset += size
+        return front + rest
+
     def finish(self, result, *, stream=False):
-        # Slice back from the actual output. Number live weights by first
-        # consumer so initializer serialization order cannot affect placement.
+        # Slice back from the actual output before assigning weight IDs.
         result = self._matrix(result)
         live = {result}
         for i in reversed(range(len(self.nodes))):
@@ -144,13 +160,10 @@ class SourceGraph(_Topology):
         if "n0" not in live or self.nodes[0]["op"] not in ("input", "embedding"):
             raise ValueError("output must depend on the graph input")
         out, refs = (_ImportGraph() if stream else Graph()), {}
-        for i, node in enumerate(self.nodes):
-            old = f"n{i}"
-            if old not in live:
-                continue
-            for x in node["args"]:
-                if x in self.constants and x not in refs:
-                    refs[x] = out.bind_chunks(self.sources[x], self.shapes[x], self.constants[x])
+        nodes = {f"n{i}": node for i, node in enumerate(self.nodes) if f"n{i}" in live}
+        for x in self._weight_order(nodes.values()):
+            refs[x] = out.bind_chunks(self.sources[x], self.shapes[x], self.constants[x])
+        for old, node in nodes.items():
             args = [refs[x] for x in node["args"]]
             attrs = {k: node[k] for k in ("eps", "width") if k in node}
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)

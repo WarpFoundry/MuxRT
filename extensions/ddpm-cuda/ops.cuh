@@ -112,9 +112,9 @@ __global__ void nearest(const float* x, float* y, int side, int size) {
     if (i<size) y[i]=x[(i/(4*side))*side+i%(2*side)/2];
 }
 
-__global__ void advance(float* x, const float* noise, float alpha, float prev) {
+__global__ void advance(const float* x, const float* noise, float* y, float alpha, float prev) {
     int i=blockIdx.x*256+threadIdx.x;
     float original=(x[i]-sqrtf(1-alpha)*noise[i])/sqrtf(alpha);
-    x[i]=sqrtf(prev)*fminf(1,fmaxf(-1,original))+sqrtf(1-prev)*noise[i];
+    y[i]=sqrtf(prev)*fminf(1,fmaxf(-1,original))+sqrtf(1-prev)*noise[i];
 }
 } // namespace ddpm

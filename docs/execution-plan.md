@@ -120,7 +120,9 @@ MUXRT_TEST_PLAN_CUDA=1 python3 -m tests.plugins.native_tensor_batch
 
 ## 完整模型接入
 
-[DDPM 参考扩展](../extensions/ddpm-cuda/worker.cu)保留包内的 UNet、采样公式和 RGB 编码。检查器导出迭代计划及状态布局，通用执行器负责每步派发、状态双缓冲和提交。该扩展按请求逐步执行，尚未登记多图合批实现。[检查点对照](../replays/evidence/denoise-plan/README.md)包含新旧制品的构建命令。
+[DDPM 参考扩展](../extensions/ddpm-cuda/worker.cu)在检查和装载时展开静态 UNet 拓扑。输入、时间编码、卷积展开、矩阵投影、归一化、注意力、拼接、上采样及扩散更新形成显式节点，整次迭代仍对应一个调度安全点。首节点读已提交的 latent，末节点写待提交的 latent，只有阶段成功才推进步号。运行时按实际模型重新构造依赖，拒绝与制品不一致的边或状态。形状和临时存储由通用 TensorRegistry 和会话内存处理。原生扩展与 BF16 图入口共用 bind_scratch，按最后使用位置分配临时槽，比较栈式与按大小匹配的总预留。写入状态的输出和跨步可复用输出不能绑定临时槽。
+
+本扩展的拓扑构造、时间编码、采样及 RGB 编码仍由包定义，尚未从 Torch 或 ONNX 自动导入此 UNet，也未实现扩散多图合批。更换工作进程须重新检查并打包。[检查点对照](../replays/evidence/denoise-plan/README.md)包含新旧制品的构建、逐步验证和观测命令。
 
 [分页生成绑定](../src/plugins/llm/execution/native/include/muxrt/generation_plan.hpp)在装载时匹配两种固定计划。检查器从真实 KV 形状导出每层每 token 的 K、V 总字节数、页长、层数、数据类型和布局标识。页池已计入常驻预算。工作进程验证整个图和布局后回执，额外节点、替换边、截断恢复和不匹配的布局均拒绝。旧制品缺少执行计划时保留原有行为。
 

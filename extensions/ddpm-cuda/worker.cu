@@ -1,29 +1,12 @@
 #include "unet.cuh"
-#include <muxrt/tensor_planner.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <array>
 #include <random>
 
 namespace ddpm {
-namespace execution = muxrt::execution;
 constexpr size_t pixels = 32*32;
 constexpr size_t elements = 3*pixels;
 constexpr size_t latent_bytes = elements*sizeof(float);
-
-static Json target() {
-    auto plan = Json::parse(R"({
-        "max_sessions":2, "resident_mib":{"$device":1280,"cpu:0":256},
-        "work_mib":{"$device":16}, "session_mib":{"$device":1},
-        "state_spec":{"groups":[{"kind":"recurrent","layers":1,"dtype":"f32","format":"chw"}]},
-        "execution_plan":{"version":1,"states":{"latent":{"group":0,"recovery":"replay"}},
-            "tasks":{"diffuse":{"entry":"denoise","phases":{"denoise":{
-                "nodes":[{"id":"image","op":"ddpm.update","reads":["latent"],"write":"latent"}],
-                "next":["denoise"],"terminal":true
-            }}}}}
-    })");
-    plan["state_spec"]["groups"][0]["bytes_per_seq"] = latent_bytes;
-    return plan;
-}
 
 static std::vector<float> initial(const Json& input) {
     std::vector<float> state(elements);
@@ -42,33 +25,68 @@ static std::vector<float> initial(const Json& input) {
     return state;
 }
 
-// Weights and activation scratch are shared by the serialized worker. Each
-// cursor owns two disjoint latent buffers for committed and pending values.
+static int timestep(const Frame& f) {
+    const auto& steps=f.request.at("steps");
+    require(steps.is_number_unsigned() && steps>=1 && steps<=50 && f.position<steps.get<unsigned>(),
+            "expected 1 to 50 steps");
+    int count=steps.get<int>();
+    return (count-int(f.position)-1)*(1000/count);
+}
+
 struct Denoise {
-    UNet net;
-    std::array<float,1000> alpha;
-    Denoise(muxrt::CudaFixedPool& pool, const fs::path& root) : net(root) {
-        net.load(pool,root);
+    Graph graph;
+    std::vector<uint64_t> slots;
+    uint64_t bytes=2*latent_bytes; // Prior and pending iteration state.
+
+    Denoise(const fs::path& root,muxrt::CudaFixedPool* pool=nullptr) {
+        UNet net(graph,root);
+        if (pool) net.load(*pool,root);
+        auto image=graph.emit("latent",3,32,{},[](const Frame& f,float* x) {
+            if (!f.position) {
+                auto state=initial(f.request);
+                check(cudaMemcpy(x,state.data(),latent_bytes,cudaMemcpyHostToDevice));
+            } else {
+                check(cudaMemcpyAsync(x,f.state(0).value().data(),latent_bytes,cudaMemcpyDeviceToDevice));
+            }
+        });
+        graph.nodes.back()["reads"]={"latent"};
+        auto time=graph.emit("timestep",128,1,{},[](const Frame& f,float* y) {
+            int t=timestep(f);
+            float code[128];
+            for (int i=0;i<64;++i) {
+                float angle=t*expf(-logf(10000.f)*i/63.f);
+                code[i]=sinf(angle); code[i+64]=cosf(angle);
+            }
+            check(cudaMemcpy(y,code,sizeof(code),cudaMemcpyHostToDevice));
+        });
+        auto noise=net.lower(image,time);
+        std::array<float,1000> alpha;
         double product=1;
         for (int i=0;i<1000;++i) alpha[i]=product*=1-(0.0001+i*0.0199/999);
+        auto next=graph.emit("advance",3,32,{image.id,noise.id},[alpha](const Frame& f,float* y) {
+            int t=timestep(f),stride=1000/f.request.at("steps").get<int>();
+            advance<<<12,256>>>(input(f,0),input(f,1),y,alpha[t],t ? alpha[t-stride] : 1.f);
+        });
+        graph.nodes.back()["write"]="latent";
+        graph.scratch.erase(next.id);
+        slots=execution::bind_scratch(graph.nodes,graph.scratch,graph.ops);
+        for (auto size:slots) bytes+=size;
     }
 
-    void update(const execution::TensorModel::Frame& f, float* x) {
-        const auto& steps=f.request.at("steps");
-        require(steps.is_number_unsigned() && steps>=1 && steps<=50 && f.position<steps.get<unsigned>(),
-                "expected 1 to 50 steps");
-        const int count=steps.get<int>(), stride=1000/count;
-        const int t=(count-int(f.position)-1)*stride;
-        if (!f.position) {
-            auto state=initial(f.request);
-            check(cudaMemcpy(x,state.data(),latent_bytes,cudaMemcpyHostToDevice));
-        } else {
-            const auto& prior=f.state(0).value();
-            check(cudaMemcpyAsync(x,prior.data(),latent_bytes,cudaMemcpyDeviceToDevice));
-        }
-        auto noise=net.predict(x,t);
-        advance<<<12,256>>>(x,noise,alpha[t],t ? alpha[t-stride] : 1.f);
-        check(cudaGetLastError());
+    Json target() const {
+        auto plan=Json::parse(R"({
+            "max_sessions":2, "resident_mib":{"$device":1024,"cpu:0":256},
+            "work_mib":{"$device":16},
+            "state_spec":{"groups":[{"kind":"recurrent","layers":1,"bytes_per_token":0,"dtype":"f32","format":"chw"}]},
+            "execution_plan":{"version":1,"states":{"latent":{"group":0,"recovery":"replay"}},
+                "tasks":{"diffuse":{"entry":"denoise","phases":{"denoise":{
+                    "next":["denoise"],"terminal":true
+                }}}}}
+        })");
+        plan["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]=graph.nodes;
+        plan["state_spec"]["groups"][0]["bytes_per_seq"]=latent_bytes;
+        plan["session_mib"]["$device"]=(bytes+(1<<20)-1)>>20;
+        return plan;
     }
 };
 
@@ -95,23 +113,20 @@ static execution::Decision finish(const string&, const string&, const Json& inpu
 int main(int argc, char** argv) try {
     using namespace ddpm;
     if (argc==4 && string(argv[1])=="--inspect") {
-        UNet inspected{argv[2]};
-        std::cout << Json{{"files",{"config.json","scheduler_config.json",filename}},{"target",target()}} << '\n';
+        Denoise inspected{argv[2]};
+        std::cout << Json{{"files",{"config.json","scheduler_config.json",filename}},{"target",inspected.target()}} << '\n';
         return 0;
     }
     require(argc==1,"invalid arguments");
     auto pool=std::make_shared<muxrt::CudaFixedPool>();
     return muxrt::serve_model([&](const fs::path& root, const Json& plan) {
         auto domain=plan.at("compute").at(0).get<string>();
-        execution::SessionMemory memory(plan,domain,pool,2*latent_bytes);
-        auto op=std::make_shared<Denoise>(*pool,root);
-        execution::TensorRegistry ops(std::make_shared<execution::TensorProfiles>(
-            2, [](const Json&,uint64_t) { return execution::Shape{3,32,32}; }));
-        ops.add("ddpm.update","",[](const execution::ShapeContext& c) {
-            return execution::TensorSpec(execution::DType::F32,c.domain,{3,32,32});
-        },{{"cuda",[](auto&,auto&) { return true; },
-            [op](const auto& f, const auto&, void* out) { op->update(f,static_cast<float*>(out)); }}});
-        return std::make_unique<execution::TensorModel>(plan,ops,finish,
+        Denoise program(root,pool.get());
+        auto expected=program.target();
+        require(plan.at("execution_plan")==expected.at("execution_plan") &&
+                plan.at("state_spec")==expected.at("state_spec"),"DDPM graph or state mismatch");
+        execution::SessionMemory memory(plan,domain,pool,program.bytes,std::move(program.slots));
+        return std::make_unique<execution::TensorModel>(plan,program.graph.ops,finish,
             execution::TensorModel::AllowReuse{},memory);
     }, pool.get());
 } catch (const std::exception& e) {

@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## 贪心生成末行依赖
+
+AxonMill 0e97ac1 逆向分析词表投影之前的逐行依赖，MuxRT 验证并绑定 `last_rows`。仅从相同计划中移除此字段作为对照，两个版本都保留末行词表投影。RTX 5060 Ti、BF16、合批上限 4，提示长度依次为 1 到 16，各生成 17 个词元。在原生运行时使用 bindings 记录实际行数。[四组结果](../replays/evidence/graph-checkpoint/terminal-rows.jsonl)中，SmolLM2-135M-Instruct 的 n480、n481 和 Qwen3-0.6B 的 n504、n505 分别从 136 行降到 16 行。两个模型各自在 Torch 与 ONNX 下的输出摘要一致，且与对应对照一致。行数只统计末端残差与 RMS 两个算子，不能据此推算端到端加速比。
+
+复现时用各来源未应用计划的基础包和相同 worker，按来源填写 pt2 或 onnx。
+
+```sh
+python -I "$AXONMILL/axonmill/compilers/prefix.py" "$BASE" "$PLAN" --greedy
+python -S -m replays.benchmarks.graph_terminal_rows "$HOST" "$WORKER" "$BASE" "$PLAN" --source "$SOURCE"
+```
+
+另由 builders.graph.check_generation 检查空列表、非连续节点、错误顺序和非法算子拒绝，在单请求和四路合批下核对跨页末行及完整诊断。Torch 与 ONNX 两类入口在追加和回放中各检查 141 个位置，最大绝对误差为 0。
+
 ## CUDA 权重上传
 
 [设备层实现](../src/plugins/devices/cuda/native/include/muxrt/weight_upload.cuh)统一分块、文件排序与暂存。图执行器、DDPM、SD15、Dense 和复用 Dense 的 Omni 最多使用四个读取线程，单块上限依次为 256 KiB、1 MiB、2 MiB、4 MiB、4 MiB。Whisper 串行读取普通主机内存块并在设备端转换。上限仅指传输缓冲。[设备测试](../src/plugins/devices/cuda/native/tests/weight_upload.cu)覆盖多文件、非连续区间、尾块、强制页锁定分配失败、越界、目标重叠与截断。

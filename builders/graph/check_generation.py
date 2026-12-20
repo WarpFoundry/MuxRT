@@ -107,6 +107,55 @@ def run(host, folder, cases, expected, phase, limit=None):
     return gold, peak, turns
 
 
+def terminal_suffix_check(args, root):
+    from .ir import Graph
+    graph = Graph()
+    table = torch.eye(16, dtype=torch.bfloat16)
+    weight = graph.weight("tied", [16, 16], table.view(torch.uint16).numpy().tobytes())
+    scale = graph.weight("scale", [16], torch.ones(16, dtype=torch.bfloat16).view(torch.uint16).numpy().tobytes())
+    x = graph.embedding("ids", weight, 64)
+    y = graph.emit("residual", "add", [x, x])
+    y = graph.emit("skip", "add", [y, x])
+    y = graph.emit("norm", "rms", [y, scale], eps=1e-5)
+    graph.emit("scores", "linear", [y, weight])
+    base, path = root/"suffix-base", root/"suffix.json"
+    graph.package(base, args.worker)
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy"], check=True)
+    plan = json.loads(path.read_bytes())
+    assert plan["last_rows"] == ["n1", "n2", "n3"]
+    for bad in ([], ["n2"], ["n0", "n1", "n2", "n3"], ["n3", "n2"]):
+        try:
+            graph.package(root/"bad-suffix", args.worker, plan=dict(plan, last_rows=bad))
+        except ValueError as exc:
+            assert "invalid terminal suffix" in str(exc), exc
+        else:
+            raise AssertionError("invalid terminal suffix accepted")
+    for width in (1, 4):
+        dest = root/f"suffix-{width}"
+        graph.package(dest, args.worker, plan=plan, batch_size=width)
+        prompts = [[i % 16 for i in range(n)] for n in (3, 8, 17, 35)]
+        for flag in ("bindings", "1"):
+            wire = "".join(json.dumps(dict(id=str(i), model="graph", task="forward", trace=True,
+                           input=dict(token_ids=ids, max_new_tokens=2, trace_logits=flag=="1")))+"\n"
+                           for i, ids in enumerate(prompts))
+            env = dict(os.environ, MUXRT_CACHE=str(dest/"cache"), MUXRT_POLICY="round-robin",
+                       MUXRT_MEASURE_WORKER_STEPS=flag)
+            data = subprocess.check_output([args.host, "run", dest/"deploy.json"], env=env,
+                                           input=wire, text=True, timeout=60)
+            answers = sorted(map(json.loads, data.splitlines()), key=lambda r: int(r["id"]))
+            for answer, ids in zip(answers, prompts, strict=True):
+                assert answer["ok"]["token_ids"] == [ids[-1]]*2
+                for step in answer["trace"]:
+                    ops = step["resources"]["operators"]
+                    counts = {op["node"]: op["rows"] for op in ops if "rows" in op and "node" in op}
+                    assert [counts[i] for i in (1, 2, 3, 4)] == [1 if flag=="bindings" else counts[0]]*4
+                if flag=="1":
+                    scores = [op["logits"] for step in answer["trace"]
+                              for op in step["resources"]["operators"] if "logits" in op]
+                    assert torch.tensor(scores).argmax(1).tolist() == ids+[ids[-1]]
+    print("Terminal suffix matches across page boundaries, mixed requests and complete diagnostics")
+
+
 def terminal_check(args, root):
     from .ir import Graph
     graph = Graph()
@@ -459,6 +508,7 @@ def check(args, root):
     rotary_blocks(args, root/"shared-rms", 64, shared=True)
     rotary_blocks(args, root/"mismatch", 64, mismatch=True)
     terminal_check(args, root)
+    terminal_suffix_check(args, root)
     token_batch_check(args, root)
     shared_table_check(args, root)
     gated_blocks(args, root)

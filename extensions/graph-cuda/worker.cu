@@ -73,8 +73,10 @@ struct Operand {
     bool compact = false;
     bool packed = false;
     bool eight = false;
-    const B* get(const TensorModel::Frame& frame, size_t first) const {
+    const B* get(const TensorModel::Frame& frame, size_t first, bool tail=false) const {
         auto* data = weight ? weight : static_cast<const B*>(frame.input(input).data());
+        // Each producer may already have been narrowed independently.
+        if (tail && compact) return data + (frame.input(input).spec().shape()[0]-1)*shape[1];
         return compact ? data : data + first*shape[1];
     }
 };
@@ -331,9 +333,8 @@ struct Instruction {
             check(cudaMemcpy(out,data.data(),data.size()*sizeof(B),cudaMemcpyHostToDevice));
             return;
         }
-        const auto* a = args[0].get(frame,first);
+        const auto* a = args[0].get(frame,first,last_only);
         if (op==Op::linear || op==Op::gated) {
-            if (last_only) a+=(frame.input(0).spec().shape()[0]-1)*args[0].shape[1];
             auto dispatch=project(panels::ContiguousRows{a,out},rows);
             if (measure) record_projection(frame,spec,rows,dispatch);
         } else if (op==Op::norm) {
@@ -379,7 +380,7 @@ struct Instruction {
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,n);
         } else {
-            if (!rhs.pages && args.size()==2) rhs.data=args[1].get(frame,op==Op::matmul ? 0 : first);
+            if (!rhs.pages && args.size()==2) rhs.data=args[1].get(frame,op==Op::matmul ? 0 : first,last_only);
             int k=args[0].axis==Axis::probability ? end : int(args[0].shape[1]);
             compute<<<(rows*cols+255)/256,256>>>(op,a,rhs,keys,out,m,n,k,args[0].shape[1],rows,cols,append);
         }
@@ -446,8 +447,7 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
         for (const auto& row:batch) {
             const auto& f=row.frame;
             const auto rows=row.output.shape()[0];
-            auto* input=inst.args[0].get(f,f.position);
-            if (inst.last_only) input+=(f.input(0).spec().shape()[0]-1)*k;
+            auto* input=inst.args[0].get(f,f.position,inst.last_only);
             auto* result=static_cast<B*>(row.destination);
             for (size_t i=0;i<rows;++i) {
                 binding.x[count]=input+i*k;
@@ -612,6 +612,14 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         // traces must preserve the production shape and scratch plan.
         narrow=!full_trace;
     }
+    size_t tail_start=nodes.size()-1;
+    if (graph.contains("prefix") && graph.at("prefix").contains("last_rows")) {
+        const auto& proof=graph.at("prefix");
+        const auto& tail=proof.at("last_rows");
+        require(proof.contains("last_logits") && tail.is_array() && !tail.empty() &&
+                tail.size()<nodes.size(),"invalid terminal suffix");
+        tail_start-=tail.size();
+    }
     Json lowered=Json::array();
     uint64_t workspace=0;
     std::map<string,uint64_t> scratch;
@@ -653,6 +661,16 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto width=node.value("width",0);
         auto op=resolve(name,shape,args,eps,width);
         auto axis=prefix.verify(i,op,args);
+        // A contiguous suffix cannot have earlier consumers in a topological graph.
+        // Every selected node must feed the next and consume only aligned token rows.
+        if (i>=tail_start && i+1<nodes.size()) {
+            const auto& next=nodes.at(i+1).at("args");
+            require(graph.at("prefix").at("last_rows").at(i-tail_start)==id &&
+                    !prefix.history.count(id) && axis==Axis::rows &&
+                    std::find(next.begin(),next.end(),id)!=next.end() &&
+                    (op==Op::norm || (op==Op::add && !args[0].weight && !args[1].weight)),
+                    "invalid terminal suffix");
+        }
         if (rewrites.sources.count(id) || rewrites.elided.count(id)) {
             values.emplace(id,Operand{shape,nullptr,0,axis,prefix.phase=="append"});
             continue;
@@ -697,7 +715,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             values.emplace(id,Operand{shape,nullptr,0,axis,true});
             continue;
         }
-        bool last_only=narrow && i+1==nodes.size();
+        bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
         if (policy.timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
@@ -819,6 +837,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (tail_start+1<nodes.size()) (*inspected)["last_rows"]=graph.at("prefix").at("last_rows");
         if (assignments) (*inspected)["scratch_assignments"]=*assignments;
         return nullptr;
     }

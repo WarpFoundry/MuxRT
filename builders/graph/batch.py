@@ -58,7 +58,7 @@ def decoder_pair(folders, max_length):
         if (graph["dtype"] != "bf16" or graph["generation"] != "greedy"
                 or prefix["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
             raise ValueError("expected incremental BF16 decoder with sufficient capacity")
-        for key in ("silu_mul", "paired_gates", "rms_rotary", "scratch_slots", "last_logits",
+        for key in ("silu_mul", "paired_gates", "rms_rotary", "scratch_slots", "last_logits", "last_rows",
                     "diagnostic_rows", "prefill_rows"):
             prefix.pop(key, None)
         phases = target["execution_plan"]["tasks"]["forward"]["phases"]

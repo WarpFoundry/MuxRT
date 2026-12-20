@@ -61,9 +61,9 @@ static TensorBatch token_batch(const Instruction& inst,size_t limit) {
         auto rows=muxrt::cuda::bind_requests<Binding::requests>(batch,[&](const auto& row) {
             int count=row.output.shape()[0], first=row.frame.position;
             extent=std::max(extent,count);
-            const B* x=args[0].get(row.frame,first);
+            const B* x=args[0].get(row.frame,first,inst.last_only);
             auto* y=static_cast<B*>(row.destination);
-            const B* other=args.size()==2 && inst.op!=Op::norm ? args[1].get(row.frame,first) : nullptr;
+            const B* other=args.size()==2 && inst.op!=Op::norm ? args[1].get(row.frame,first,inst.last_only) : nullptr;
             aligned=aligned && ((uintptr_t(x)|uintptr_t(y))&7)==0;
             return TokenSlice{x,other,y,first,count};
         });

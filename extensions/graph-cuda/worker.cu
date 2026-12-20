@@ -298,7 +298,9 @@ struct Instruction {
             auto dispatch=project(panels::ContiguousRows{a,out},rows);
             if (measure) record_projection(frame,spec,rows,dispatch);
         } else if (op==Op::norm) {
-            muxrt::cuda::bf16_rms(a,args[1].weight,out,rows,n,eps,cudaStreamPerThread);
+            // Group boundaries stay inside a token. History and scheduling still count tokens.
+            int features=width ? width : n;
+            muxrt::cuda::bf16_rms(a,args[1].weight,out,rows*(n/features),features,eps,cudaStreamPerThread);
         } else if (op==Op::rotary) {
             auto d=args[1].shape[1];
             rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,n,rows*n);
@@ -359,7 +361,9 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
                 "invalid projection");
         expected[1]=args[1].shape[0];
     } else if (op==Op::norm) {
-        require(args[1].weight && args[1].shape==Shape{1,expected[1]} && eps>0 && std::isfinite(eps),
+        uint64_t features=width ? uint64_t(width) : expected[1];
+        require(args[1].weight && expected[1]%features==0 && args[1].shape==Shape{1,features}
+                && eps>0 && std::isfinite(eps),
                 "invalid RMS normalization");
     } else if (op==Op::rotary) {
         auto table=args[1].shape;
@@ -555,6 +559,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         }
         if (name=="causal_gqa") require(node.at("width").is_number_integer() &&
             node.at("width")>0 && node.at("width")<=256,"invalid attention width");
+        if (name=="rms" && node.contains("width"))
+            require(node.at("width").is_number_unsigned() && node.at("width")>0 &&
+                    node.at("width")<=shape[1],"invalid RMS group width");
         auto eps=node.value("eps",0.f);
         auto width=node.value("width",0);
         auto op=resolve(name,shape,args,eps,width);

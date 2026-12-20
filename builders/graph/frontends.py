@@ -8,6 +8,7 @@ def torch_graph(path):
     # Deserialization needs schemas, not executable Python implementations.
     library = torch.library.Library("muxrt", "FRAGMENT")
     for schema in ("rms(Tensor x, Tensor weight, float eps) -> Tensor",
+                   "group_rms(Tensor x, Tensor weight, float eps) -> Tensor",
                    "rotary(Tensor x, Tensor cos, Tensor sin) -> Tensor",
                    "causal_gqa(Tensor q, Tensor k, Tensor v, int width) -> Tensor"):
         if not hasattr(torch.ops.muxrt, schema.split("(")[0]):
@@ -20,6 +21,7 @@ def torch_graph(path):
     tokens = None
     weights = {}
     primitives = {"muxrt.rms.default": ("rms", 2, "eps"), "muxrt.rotary.default": ("rotary", 3, None),
+                  "muxrt.group_rms.default": ("rms", 2, "eps"),
                   "muxrt.causal_gqa.default": ("causal_gqa", 3, "width"),
                   "aten.linear.default": ("linear", 2, None), "aten.silu.default": ("silu", 1, None)}
     ops = {"aten.mm.default": "matmul", "aten.matmul.default": "matmul",
@@ -66,6 +68,11 @@ def torch_graph(path):
             if n.kwargs or len(n.args) != count + int(attr is not None):
                 raise ValueError(f"{n.name}: unsupported {op} attributes or bias")
             attrs = {attr: n.args[-1]} if attr else {}
+            if str(n.target) == "muxrt.group_rms.default":
+                scale = refs[n.args[1]]
+                if scale not in graph.vectors:
+                    raise ValueError(f"{n.name}: expected a group RMS scale vector")
+                attrs["width"] = graph.shapes[scale][1]
             refs[n] = graph.emit(n.name, op, [refs[x] for x in n.args[:count]], **attrs)
         elif n.op == "call_function" and str(n.target) in ops:
             op = ops[str(n.target)]
@@ -109,6 +116,7 @@ def onnx_graph(path):
     # unsupported consumer cannot silently drop a batch or reinterpret a table.
     tables, batched, axes = {}, {}, set()
     factors, queries, pointwise = {}, {}, {}
+    layouts, grouped, normalized = {}, {}, {}
     for w in g.initializer:
         if w.data_type != onnx.TensorProto.BFLOAT16 or w.name in refs:
             raise ValueError(f"{w.name}: expected immutable BF16 initializer")
@@ -137,10 +145,22 @@ def onnx_graph(path):
             if not value.dims and value.data_type == onnx.TensorProto.FLOAT and onnx.numpy_helper.to_array(value).item() == 1:
                 pointwise[name] = ("one", None)
                 continue
+            if value.data_type == onnx.TensorProto.INT64 and list(value.dims) == [2]:
+                layouts[name] = onnx.numpy_helper.to_array(value).tolist()
+                continue
             if (value.data_type != onnx.TensorProto.INT64 or list(value.dims) != [1] or
                     onnx.numpy_helper.to_array(value).item() != 0):
                 raise ValueError(f"{name}: expected batch axis zero")
             axes.add(name)
+            continue
+        if kind == "Reshape" and not attrs and len(args) == 2 and args[1] in layouts:
+            layout = layouts[args[1]]
+            if args[0] in refs and layout[0] == -1 and layout[1] > 0:
+                grouped[name] = (refs[args[0]], layout[1])
+            elif args[0] in normalized and layout == graph.shapes[normalized[args[0]]]:
+                refs[name] = normalized[args[0]]
+            else:
+                raise ValueError(f"{name}: expected contiguous groups and original token layout")
             continue
         if kind == "Unsqueeze" and not attrs and args[1] in axes and args[0] in refs:
             batched[name] = refs[args[0]]
@@ -200,14 +220,23 @@ def onnx_graph(path):
                 case _:
                     raise ValueError(f"{name}: unsupported FP32 expression")
             continue
+        if kind == "RMSNormalization":
+            if (len(args) != 2 or attrs.pop("axis", -1) != -1 or attrs.pop("stash_type", 1) != 1
+                    or set(attrs) - {"epsilon"} or args[1] not in refs):
+                raise ValueError(f"{name}: expected last-axis RMS with FP32 accumulation")
+            eps = attrs.get("epsilon", 1e-5)
+            if args[0] in grouped:
+                data, width = grouped[args[0]]
+                if refs[args[1]] not in graph.vectors:
+                    raise ValueError(f"{name}: expected a group RMS scale vector")
+                normalized[name] = graph.emit(name, "rms", [data, refs[args[1]]], eps=eps, width=width)
+            elif args[0] in refs:
+                refs[name] = graph.emit(name, "rms", [refs[i] for i in args], eps=eps)
+            else:
+                raise ValueError(f"{name}: unexpected RMS layout")
+            continue
         if any(i not in refs for i in args) and kind != "Gather":
             raise ValueError(f"{name}: unsupported {kind} operand or layout")
-        if kind == "RMSNormalization":
-            if (attrs.pop("axis", -1) != -1 or attrs.pop("stash_type", 1) != 1
-                    or set(attrs) - {"epsilon"}):
-                raise ValueError(f"{name}: expected last-axis RMS with FP32 accumulation")
-            refs[name] = graph.emit(name, "rms", [refs[i] for i in args], eps=attrs.get("epsilon", 1e-5))
-            continue
         # Exporters often share identical immutable masks across layers.
         if kind == "Identity" and not attrs:
             arg, = node.input

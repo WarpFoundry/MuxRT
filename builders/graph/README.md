@@ -156,7 +156,7 @@ python -m replays.benchmarks.graph_prefill target/release/muxrt "$tmp/worker" "$
 
 ## 真实 BF16 检查点回放
 
-AxonMill 提供独立导出适配器。它保留原始解码层和 MLP 的前向，使用显式的无状态算子边界。MuxRT 运行时只认识计算图、算子和状态，不读取模型类型。本次验证使用本地 SmolLM2-135M-Instruct。需要另备 Python 构建环境、Transformers、Safetensors 和本地检查点。以下命令在 MuxRT 根目录执行，工作进程和 SDK 按上文构建。
+AxonMill 提供独立导出适配器。它保留原始解码层和 MLP 的前向，使用显式的无状态算子边界。MuxRT 运行时只认识计算图、算子和状态，不读取模型类型。本地已验证 SmolLM2-135M-Instruct 和 Qwen3-0.6B 的导入与原生回放。需要另备 Python 构建环境、Transformers、Safetensors 和本地检查点。以下命令在 MuxRT 根目录执行，工作进程和 SDK 按上文构建。
 
 ```sh
 exports=$(mktemp -d)
@@ -164,6 +164,23 @@ python "$AXONMILL/axonmill/compilers/export_decoder.py" "$CHECKPOINT" "$exports"
 python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker" \
     "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports"
 ```
+
+Qwen3-0.6B 使用 AxonMill 7a10454 或兼容版本，将容量改为 64。检查点回放逐个释放不同格式和计划的临时部署包。若系统临时目录空间有限，运行前将 TMPDIR 指向有足够空间的本地目录。再以完全相同的导出文件和工作进程运行以下对照，保留两次报告。
+
+```sh
+python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker" \
+    "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports" \
+    --reference-accumulation fp32-serial --require-reference-match
+for f in onnx pt2; do
+  "$HOST" import --graph "$exports/decoder.$f" "$exports/base-$f"
+  python -I "$AXONMILL/axonmill/compilers/check_weights.py" "$CHECKPOINT" "$exports/base-$f"
+done
+python -I "$AXONMILL/axonmill/compilers/prefix.py" "$exports/base-onnx" "$exports/p32.json" \
+    --greedy --pair-projections --prefill-rows 32
+"$HOST" import --graph "$exports/base-pt2" "$exports/paired" --plan "$exports/p32.json"
+```
+
+HOST 指向含图构建组件的安装版宿主。两个参考设置只改变 PyTorch 的浮点累加配置。原生内核、输入和计划保持不变。
 
 输出的 `decoder.pt2` 和 `decoder.onnx` 可按上文分别构建基础包、生成计划和增量包。复现命令对普通文本使用检查点分词器，部署接受 token ID。检查脚本对原生路径之间的差异报错，对外部参考输出独立报告 `exact_reference_match` 和每个不符的位置。默认命令正常退出并不表明参考精度已通过。追加 `--require-reference-match` 可在输出完整报告后，因任意贪心 ID 不一致返回失败。追加 `--prompts replays/benchmarks/graph_prompts.json` 可运行另一组提示，也可以提供自有的 UTF-8 JSON 字符串数组。默认替换内置提示集。复现 256 个位置的对照时同时传入 `--prompts replays/benchmarks/graph_prompts.json --include-default-prompts`，依次运行内置和附加的两组提示。提示编码长度加 15 个反馈 ID 须在图容量内。
 
@@ -173,9 +190,12 @@ python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker"
 |---|---|---|---|
 | linear | aten.linear | Gemm | 无偏置，权重布局为输出 × 输入，ONNX 使用 transB=1 |
 | rms | muxrt.rms | RMSNormalization | FP32 归一化，正 epsilon，BF16 特征缩放 |
+| rms 带 width | muxrt.group_rms | Reshape、RMSNormalization、Reshape | 每个 token 内连续分组，组间共享缩放向量 |
 | silu | aten.silu | Cast、Neg、Exp、Add、Div、Cast | 逐元素 SiLU |
 | rotary | muxrt.rotary | RotaryEmbedding | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
 | causal_gqa | muxrt.causal_gqa | Attention | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
+
+分组归一化只接受重排为 [-1, width]、沿末轴归一化、恢复为原始二维形状的完整子图。width 必须整除特征数，等于缩放向量长度。物理执行把每个组作为一行调用现有 BF16 RMS 内核。图中 token 行数、增量依赖和 KV 页布局不变。省略 width 时每个 token 整行归一化。
 
 以上 ONNX 导出仅使用默认域 opset 23。旋转位置编码使用单批次半宽角度表。注意力要求因果约束、FP32 softmax 和一致的头宽。若提前缩放查询，导入器验证缩放系数与头宽相符。SiLU 中间值为 FP32，输出时舍入到 BF16。MuxRT 的 ONNX 导入无需安装 Torch。张量核路径要求支持 BF16 MMA 的 NVIDIA 架构，矩阵维度不对齐时使用标量累加路径。当前只覆盖单序列、固定容量、普通因果掩码和共享 KV 头，不支持任意 ONNX 模型。
 

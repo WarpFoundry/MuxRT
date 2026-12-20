@@ -64,8 +64,10 @@ class Graph:
                 if type(attrs.get("eps")) not in (float, int):
                     raise ValueError(f"{source}: expected numeric epsilon")
                 eps = struct.unpack("f", struct.pack("f", attrs["eps"]))[0]
-                if (not math.isfinite(eps) or eps <= 0 or args[1] not in self.constants
-                        or self.shapes[args[1]] != [1, a[1]]):
+                width = attrs.get("width", a[1])
+                if (type(width) is not int or width <= 0 or a[1] % width
+                        or not math.isfinite(eps) or eps <= 0 or args[1] not in self.constants
+                        or self.shapes[args[1]] != [1, width]):
                     raise ValueError(f"{source}: invalid RMS normalization")
                 attrs["eps"] = eps
                 shape = a

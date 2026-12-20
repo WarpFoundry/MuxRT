@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 第二种真实解码器拓扑
+
+[复现命令](../builders/graph/README.md#真实-bf16-检查点回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64。AxonMill `7a10454` 沿用原始层和 MLP 前向，导出前对递增 ID 输入检查原模型、适配器和 Torch 导出程序的 CPU logits 完全一致。Torch 与标准 ONNX 图在隐藏 GPU 时由同一 worker 导入，两份清单及权重逐字节相同。[权重审计](../replays/evidence/graph-checkpoint/qwen3-weights.json)核对全部 311 个源张量，包括另存的输出层副本。导入后只存一次共享权重，另有一对旋转表。
+
+507 个节点中有 56 个按头归一化节点，输入特征数 2048 或 1024，组宽 128。共用一个原生 RMS 算子和现有前缀规则，推导出 56 份历史。原生检查器拒绝缺失、布尔、零、不整除和缩放长度不符的组宽。安装版从 ONNX 基础包生成的 28 组配对计划也能部署在 Torch 基础包上。关闭 Python 搜索路径后服务生成的 8 条序列与无配对方案一致。
+
+每个前端分别执行增量、单行提示及全量重算。两个前端的增量与重算在 8 条提示 × 16 个位置的原生 logits 最大差为 0，单行提示的生成 ID 一致。下表为与 Transformers 逐步重算的独立比较。
+
+| 参考设置 | 固定前缀首选 ID 一致 | 自由生成序列一致 | 最大 logits 绝对误差 |
+|---|---:|---:|---:|
+| [默认](../replays/evidence/graph-checkpoint/qwen3-default.json) | 126/128 | 6/8 | 0.53125 |
+| [偏好 cuBLASLt，关闭低精度归约和 split-K](../replays/evidence/graph-checkpoint/qwen3-serial.json) | 128/128 | 8/8 | 0.234375 |
+
+两轮 MuxRT 输出相同。默认参考的一致性目标仍未通过。第二轮是算术诊断，未证明任务准确率或外部性能达标。[32 行校准](../replays/evidence/graph-checkpoint/qwen3-tuning.json)沿用 5% 门槛，6 种形状均保留默认实现，未发布缓存。输入宽度 2048 和 3072 的投影仍受 48 KiB 打包工作区限制，使用行主序。
+
 ## 预填充与解码联合筛选
 
 [复现方法](../builders/graph/README.md#联合筛选预填充与解码候选)。AxonMill `298234b` 使用 MuxRT 提供的计时记录标识构建临时缓存，重启后检查筛除项回退和保留项恢复，并按相同门槛复验。RTX 5060 Ti，SmolLM2-135M-Instruct 原始 BF16，容量 528，448 个递增输入 ID。两个前端重新打包后的清单及权重逐字节一致。以下为引擎内部单流对照，每轮预热四对、交替计时 24 对，括号内为更快的对数。

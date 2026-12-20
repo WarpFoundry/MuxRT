@@ -51,6 +51,32 @@ class StandardDecoderTest(unittest.TestCase):
             onnx.save(h.make_model(graph, opset_imports=[h.make_opsetid("", 23)]), path)
             return onnx_graph(path)
 
+    def grouped(self, width=4, scale=4, restore=(3, 8), axis=-1, bypass=False):
+        def layout(name, dims):
+            return h.make_node("Constant", [], [name], value=h.make_tensor(name, T.INT64, [2], dims))
+
+        nodes = [layout("groups", [-1, width]), h.make_node("Reshape", ["x", "groups"], ["g"]),
+                 h.make_node("RMSNormalization", ["g", "w"], ["n"], axis=axis),
+                 layout("tokens", restore), h.make_node("Reshape", ["n", "tokens"], ["y"])]
+        if bypass:
+            nodes[-1] = h.make_node("Relu", ["n"], ["y"])
+        graph = h.make_graph(nodes, "grouped", [h.make_tensor_value_info("x", T.BFLOAT16, [3, 8])],
+                             [h.make_tensor_value_info("y", T.BFLOAT16, list(restore))],
+                             [h.make_tensor("w", T.BFLOAT16, [scale], [1.]*scale)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"grouped.onnx"
+            onnx.save(h.make_model(graph, opset_imports=[h.make_opsetid("", 23)]), path)
+            return onnx_graph(path)
+
+    def test_contiguous_group_normalization(self):
+        x, norm = self.grouped().nodes
+        self.assertEqual((x["shape"], norm["shape"], norm["width"], norm["op"]),
+                         ([3, 8], [3, 8], 4, "rms"))
+        for change in (dict(width=3, scale=3), dict(scale=8), dict(axis=0),
+                       dict(restore=(6, 4)), dict(bypass=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.grouped(**change)
+
     def test_normalize(self):
         graph = self.graph()
         self.assertEqual([n["op"] for n in graph.nodes],

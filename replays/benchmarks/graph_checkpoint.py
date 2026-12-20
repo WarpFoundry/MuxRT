@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -170,7 +171,11 @@ onnx_graph(sys.argv[1]).package(sys.argv[2],sys.argv[3])
                 if mode == "incremental":
                     assert run(args.host, dest, cases, trace=False, limit=1) == trajectories
                     states = len(json.loads(plan.read_text())["history"])
+                # Release the staged weights and runtime cache before the next
+                # combination. Only the reference tensors and digests are reused.
+                shutil.rmtree(dest)
                 print(name, mode, "checked", file=sys.stderr, flush=True)
+            shutil.rmtree(base)
 
     expected = torch.stack([item[2] for item in cases])
     metrics = compare(native, expected)

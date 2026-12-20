@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 实测投影选择与缓存复核
+
+[复现命令](../builders/graph/README.md#按实测成本选择投影)。AxonMill `2fa05c6` 组织隔离校准和独立复测。MuxRT 使用原生计时器，按设备、软件版本、包身份和形状恢复候选。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528，配对门控。以下仅比较同一版引擎的两种绑定。
+
+- 128 行计划的一次早期试验中，事件计时将 576 → 192 单行投影从 12 组改为 4 组。15 步解码的该组 GPU 耗时从[默认](../replays/evidence/graph-checkpoint/tuning-fixed-128.json)的 4582 µs 增至[试验](../replays/evidence/graph-checkpoint/tuning-reuse-128.json)的 4854 µs。新增独立复核后该对照不满足发布要求。
+- [448 行校准](../replays/evidence/graph-checkpoint/tuning-qualified-448.json)选择两组块投影。另起进程比较[默认](../replays/evidence/graph-checkpoint/tuning-default-448.json)和[复用](../replays/evidence/graph-checkpoint/tuning-reuse-448.json)，1536 → 576 从 1625 降至 1456 µs，576 → 576 从 1259 降至 1132 µs。预填充阶段 GPU 跨度从 6.781 降至 6.484 ms。
+- [SDK 测量](../replays/evidence/graph-checkpoint/tuning-sdk.json)预热四对后交替测量 24 对。缓存方案 20 对首 ID 更快，中位延迟 7.322 → 6.994 ms，后续 16 个 ID 耗时 37.017 → 37.123 ms。生成 ID 完全相同。没有证据表明解码改善。
+- 合成图输入宽度 64、128、192，每组 24 次校准。两种预填充实现和两种单行加载分组都实际执行，逐位置 logits 与固定实现完全一致。验证进程重启、17 行尾块、计划变化和截断缓存回退。AxonMill 12 项采集和资格判断测试通过。
+
 ## 生产形状与投影计时核对
 
 [复现命令](../builders/graph/README.md#实际投影绑定与耗时)。删除单请求与合批路径各自维护的门控、布局分派和重复对齐判断。启动入口返回实际选择的内核及模板参数。AxonMill `067e081` 在计时外单独获取生产形状、节点顺序和输出 ID，对照单流 CUPTI 事件。每轮预热一次，测量四次。一次初始 512 行采样因事件区间重叠被拒绝，重新采样。下表按请求统计，分母是该阶段首个内核开始至末个内核结束的时间，含间隙。每条请求的预填充与 15 步解码分别启动 181 和 2715 次投影。

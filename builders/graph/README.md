@@ -427,6 +427,34 @@ python -m unittest replays.benchmarks.test_graph_baseline
 
 单查询尾部、头宽 64、可见行数在 128 至 1024 之间且单个线程块的共享内存足够时，CUDA 内核在计算 QK 和 Softmax 期间异步暂存当前头的 V。每行使用 72 个 BF16 位置，分数区按 16 字节对齐。设备额度由单卡工作进程查询，超出时沿用直接读取。两种路径保持原有归约顺序和掩码语义，分页状态归执行器管理。见[配对记录](../../docs/acceptance.md#单查询注意力异步读取-v)。
 
+## 按实测成本选择投影
+
+单流 BF16 增量生成可复用本机校准结果。默认关闭。仅对已打包的线性层开放两个候选，二者保持相同 MMA 归约顺序和工作空间。单行且输入宽度为 64 的倍数时比较加载分组，完整提示块至少 32 行且输出宽度为 32 的倍数时比较分块与普通投影。部分提示块、合批和其他算子继续使用默认分派。单行候选也适用于仅计算末行的输出投影。
+
+在构建机上使用相同 GPU、工作进程和部署包。沿用下文的基础图、采集器和 `sm_120` 工作进程，输入容量至少 464。使用 AxonMill 2fa05c6 或兼容版本，校准目标必须是新目录。
+
+```sh
+host=target/release/muxrt
+planner="$AXONMILL/axonmill/compilers/prefix.py"
+profiler="$AXONMILL/axonmill/compilers/graph_profile.py"
+python -I "$planner" "$work/base" "$work/p448.json" --greedy --pair-projections --prefill-rows 448
+python -m builders.graph "$work/base" "$work/p448" --worker "$tmp/worker" --plan "$work/p448.json"
+python -I "$profiler" "$host" "$work/p448" "$COLLECTOR" --prompt-tokens 448 --decode-steps 15 \
+    --calibrate-projections "$work/qualified" > "$work/trial.json"
+python -m builders.graph.check_tuning "$host" "$tmp/worker" "$planner"
+```
+
+AxonMill 在隔离目录中使用 `MUXRT_GRAPH_TUNING=calibrate` 发起真实生成请求。引擎使用当前 CUDA 流和既有 TensorTuning，预热每个候选后交替采集七轮。中位数改善不超过 5% 时保留默认项。记录与解析后的计划 ID、GPU、驱动、运行时、部署清单、权重、工作进程和矩阵形状绑定。校准过程允许写入试验记录，仅供离线使用。
+
+优化器在重启后按实际内核重新采集，核对输出 ID 和节点归属。每个改变的形状都须经独立 CUPTI 采样确认耗时下降超过 5%，才会发布缓存。无变化或复测未通过时不会生成目标目录。仅当 `trial.json` 的 `qualification.accepted` 为真时继续。
+
+```sh
+python -m replays.benchmarks.graph_tuning "$host" "$work/p448" "$work/qualified"
+MUXRT_CACHE="$work/qualified" MUXRT_GRAPH_TUNING=reuse "$host" run "$work/p448/deploy.json" < requests.jsonl
+```
+
+复用模式在装载期绑定结果。请求期间不访问计时文件、不试跑候选。记录缺失、损坏或不匹配时走默认实现。绑定诊断的 `selection` 区分校准、缺失和命中，命中时给出 `candidate` 和 `medians_ms`。这些时间仅用于初筛，不能替代输出精度和端到端验收。
+
 ## 实际投影绑定与耗时
 
 诊断请求设置 `trace: true`，运行进程设置 `MUXRT_MEASURE_WORKER_STEPS=bindings`。每步 `resources.operators` 的投影记录含节点序号、实际行数、输入输出列数、`projection_kernel`、`packed` 和适用的 `tiles`、`groups`。合批时 `projection_requests` 与 `projection_rows` 表示本次启动服务的请求数和总行数，不能跨请求累加同一次启动。普通运行不创建投影诊断记录。

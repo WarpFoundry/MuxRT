@@ -266,6 +266,10 @@ int main(int argc, char** argv) {
     auto tied = std::make_shared<TensorTuning>(
         [](const auto&) -> TensorTuning::Poll { throw std::logic_error("unexpected sampling"); }, 1,
         [](const auto&, auto& times) { times = {1.,0.97}; return true; });
+    std::vector<double> medians;
+    assert(tied->cached_winner("tie", 2, medians) == 0);
+    assert(!tied->cached_winner("wrong extent", 3, medians));
+    assert(!tied->stats().restored && !tied->stats().measured);
     trial(tied, 32, 2);
     assert(counts.paired == 2 && tied->stats().restored == 1);
     deterministic->freeze();

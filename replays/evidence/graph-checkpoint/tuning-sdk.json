@@ -1,0 +1,325 @@
+{
+  "graph_sha256": "09b8e94a03bf3d39f0b7dc884af85386ea6bbebb1ea447e9938bca3b7dac9049",
+  "weights_sha256": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f",
+  "worker_sha256": "66ccc5c5364a203d35ef101f285384ce08a5aca82dc244b651d463ca8bb5cf49",
+  "prompt_tokens": 448,
+  "generated": [
+    260,
+    216,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33,
+    33
+  ],
+  "medians_ms": {
+    "default": {
+      "first_ms": 7.3220849999999995,
+      "next16_ms": 37.016892
+    },
+    "reuse": {
+      "first_ms": 6.9943835,
+      "next16_ms": 37.122757500000006
+    }
+  },
+  "samples": [
+    {
+      "pair": 0,
+      "mode": "default",
+      "first_ms": 6.894981,
+      "next16_ms": 36.346617
+    },
+    {
+      "pair": 0,
+      "mode": "reuse",
+      "first_ms": 7.034553,
+      "next16_ms": 37.583034
+    },
+    {
+      "pair": 1,
+      "mode": "reuse",
+      "first_ms": 6.838222,
+      "next16_ms": 36.587016
+    },
+    {
+      "pair": 1,
+      "mode": "default",
+      "first_ms": 7.469691,
+      "next16_ms": 36.737869
+    },
+    {
+      "pair": 2,
+      "mode": "default",
+      "first_ms": 7.146754,
+      "next16_ms": 37.009279
+    },
+    {
+      "pair": 2,
+      "mode": "reuse",
+      "first_ms": 7.11445,
+      "next16_ms": 37.165836
+    },
+    {
+      "pair": 3,
+      "mode": "reuse",
+      "first_ms": 6.853005,
+      "next16_ms": 37.799446
+    },
+    {
+      "pair": 3,
+      "mode": "default",
+      "first_ms": 7.416905,
+      "next16_ms": 36.735463
+    },
+    {
+      "pair": 4,
+      "mode": "default",
+      "first_ms": 7.116162,
+      "next16_ms": 38.010623
+    },
+    {
+      "pair": 4,
+      "mode": "reuse",
+      "first_ms": 6.990858,
+      "next16_ms": 36.380099
+    },
+    {
+      "pair": 5,
+      "mode": "reuse",
+      "first_ms": 6.694955,
+      "next16_ms": 35.937233
+    },
+    {
+      "pair": 5,
+      "mode": "default",
+      "first_ms": 7.369062,
+      "next16_ms": 37.438471
+    },
+    {
+      "pair": 6,
+      "mode": "default",
+      "first_ms": 7.147033,
+      "next16_ms": 37.194211
+    },
+    {
+      "pair": 6,
+      "mode": "reuse",
+      "first_ms": 7.178394,
+      "next16_ms": 37.163203
+    },
+    {
+      "pair": 7,
+      "mode": "reuse",
+      "first_ms": 6.974519,
+      "next16_ms": 36.729099
+    },
+    {
+      "pair": 7,
+      "mode": "default",
+      "first_ms": 7.391745,
+      "next16_ms": 38.27929
+    },
+    {
+      "pair": 8,
+      "mode": "default",
+      "first_ms": 6.904138,
+      "next16_ms": 37.57173
+    },
+    {
+      "pair": 8,
+      "mode": "reuse",
+      "first_ms": 6.968519,
+      "next16_ms": 36.429146
+    },
+    {
+      "pair": 9,
+      "mode": "reuse",
+      "first_ms": 7.141324,
+      "next16_ms": 37.187545
+    },
+    {
+      "pair": 9,
+      "mode": "default",
+      "first_ms": 7.32759,
+      "next16_ms": 36.961669
+    },
+    {
+      "pair": 10,
+      "mode": "default",
+      "first_ms": 7.129525,
+      "next16_ms": 36.917528
+    },
+    {
+      "pair": 10,
+      "mode": "reuse",
+      "first_ms": 6.955137,
+      "next16_ms": 36.472023
+    },
+    {
+      "pair": 11,
+      "mode": "reuse",
+      "first_ms": 6.997909,
+      "next16_ms": 36.822948
+    },
+    {
+      "pair": 11,
+      "mode": "default",
+      "first_ms": 7.326165,
+      "next16_ms": 36.422549
+    },
+    {
+      "pair": 12,
+      "mode": "default",
+      "first_ms": 7.198834,
+      "next16_ms": 36.900403
+    },
+    {
+      "pair": 12,
+      "mode": "reuse",
+      "first_ms": 6.76101,
+      "next16_ms": 36.975698
+    },
+    {
+      "pair": 13,
+      "mode": "reuse",
+      "first_ms": 6.789132,
+      "next16_ms": 37.247351
+    },
+    {
+      "pair": 13,
+      "mode": "default",
+      "first_ms": 7.606315,
+      "next16_ms": 37.024505
+    },
+    {
+      "pair": 14,
+      "mode": "default",
+      "first_ms": 7.157112,
+      "next16_ms": 37.521542
+    },
+    {
+      "pair": 14,
+      "mode": "reuse",
+      "first_ms": 7.06838,
+      "next16_ms": 37.890517
+    },
+    {
+      "pair": 15,
+      "mode": "reuse",
+      "first_ms": 7.041731,
+      "next16_ms": 37.393494
+    },
+    {
+      "pair": 15,
+      "mode": "default",
+      "first_ms": 7.375636,
+      "next16_ms": 37.340951
+    },
+    {
+      "pair": 16,
+      "mode": "default",
+      "first_ms": 7.248221,
+      "next16_ms": 36.201383
+    },
+    {
+      "pair": 16,
+      "mode": "reuse",
+      "first_ms": 7.187214,
+      "next16_ms": 37.684595
+    },
+    {
+      "pair": 17,
+      "mode": "reuse",
+      "first_ms": 6.809996,
+      "next16_ms": 37.209439
+    },
+    {
+      "pair": 17,
+      "mode": "default",
+      "first_ms": 7.471212,
+      "next16_ms": 36.554931
+    },
+    {
+      "pair": 18,
+      "mode": "default",
+      "first_ms": 7.318005,
+      "next16_ms": 37.08392
+    },
+    {
+      "pair": 18,
+      "mode": "reuse",
+      "first_ms": 7.089092,
+      "next16_ms": 37.082312
+    },
+    {
+      "pair": 19,
+      "mode": "reuse",
+      "first_ms": 7.029916,
+      "next16_ms": 38.057145
+    },
+    {
+      "pair": 19,
+      "mode": "default",
+      "first_ms": 7.581607,
+      "next16_ms": 37.285267
+    },
+    {
+      "pair": 20,
+      "mode": "default",
+      "first_ms": 7.107835,
+      "next16_ms": 37.350803
+    },
+    {
+      "pair": 20,
+      "mode": "reuse",
+      "first_ms": 7.197359,
+      "next16_ms": 36.495456
+    },
+    {
+      "pair": 21,
+      "mode": "reuse",
+      "first_ms": 6.807731,
+      "next16_ms": 36.734247
+    },
+    {
+      "pair": 21,
+      "mode": "default",
+      "first_ms": 7.434875,
+      "next16_ms": 36.796591
+    },
+    {
+      "pair": 22,
+      "mode": "default",
+      "first_ms": 7.294596,
+      "next16_ms": 37.277563
+    },
+    {
+      "pair": 22,
+      "mode": "reuse",
+      "first_ms": 7.073064,
+      "next16_ms": 37.569365
+    },
+    {
+      "pair": 23,
+      "mode": "reuse",
+      "first_ms": 6.894712,
+      "next16_ms": 36.367207
+    },
+    {
+      "pair": 23,
+      "mode": "default",
+      "first_ms": 7.780324,
+      "next16_ms": 36.931641
+    }
+  ]
+}

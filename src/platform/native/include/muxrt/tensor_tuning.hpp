@@ -71,6 +71,19 @@ public:
             if (item.second.ready) visit(item.first, item.second.medians, item.second.winner);
     }
 
+    // Read qualified medians without creating a live tuning entry. A worker
+    // can bind the returned choice during load and serve without sampling.
+    std::optional<size_t> cached_winner(const std::string& key, size_t n,
+                                        std::vector<double>& times) const {
+        if (!read || n < 2) return {};
+        times.assign(n, 0.);
+        if (!read(key, times) || times.size() != n || !std::all_of(times.begin(), times.end(), valid))
+            return {};
+        Entry entry;
+        choose(entry, times);
+        return entry.winner;
+    }
+
     template<class Run>
     void run(const std::string& key, size_t n, Run launch) {
         if (n < 2 || n > SIZE_MAX / (rounds+1)) throw std::invalid_argument("invalid candidate count");
@@ -90,12 +103,10 @@ public:
             }
             it = table.try_emplace(key).first;
             it->second.candidates = n;
-            if (read) {
-                std::vector<double> times(n);
-                if (read(key, times) && times.size() == n && std::all_of(times.begin(), times.end(), valid)) {
-                    choose(it->second, times);
-                    ++counts.restored;
-                }
+            if (auto winner = cached_winner(key, n, it->second.medians)) {
+                it->second.winner = *winner;
+                it->second.ready = true;
+                ++counts.restored;
             }
         }
         auto& entry = it->second;

@@ -19,8 +19,9 @@ from builders.graph.frontends import torch_graph, onnx_graph
 from .graph_checkpoint import run
 
 
-def session(stack, host, folder):
-    env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"))
+def session(stack, host, folder, tuning_cache=None):
+    env = dict(os.environ, MUXRT_CACHE=str(tuning_cache or folder/"cache"),
+               MUXRT_GRAPH_TUNING="reuse" if tuning_cache else "off")
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)
     deploy = folder/"deploy.json"
@@ -43,6 +44,28 @@ def session(stack, host, folder):
     return exchange
 
 
+def paired_timings(sessions, prompt):
+    modes, samples = tuple(sessions), []
+    expected = None
+    for pair in range(-4, 24):
+        for mode in modes if pair % 2 == 0 else modes[::-1]:
+            exchange = sessions[mode]
+            first, prefill = exchange(dict(id="paired", task="forward", model="graph",
+                input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True)))
+            rest, decode = exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
+            ids = rest["ok"]["token_ids"]
+            assert len(ids) == 17 and first["partial"]["token_ids"] == ids[:1]
+            if expected is None:
+                expected = ids
+            assert ids == expected
+            if pair >= 0:
+                samples.append(dict(pair=pair, mode=mode, first_ms=prefill, next16_ms=decode))
+
+    timings = {mode: {key: median(s[key] for s in samples if s["mode"] == mode)
+                      for key in ("first_ms", "next16_ms")} for mode in modes}
+    return expected, timings, samples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("host", "worker", "optimizer", "source"):
@@ -55,7 +78,7 @@ def main():
     prompt = list(range(16))
     modes = ("baseline", "candidate") if args.baseline_worker else ("plain", "fused")
     workers = [args.baseline_worker or args.worker, args.worker]
-    counts, samples, sessions = {}, [], {}
+    counts, sessions = {}, {}
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         root = Path(tmp)
         base = root/"base"
@@ -85,24 +108,8 @@ def main():
         torch.testing.assert_close(a, b, rtol=0, atol=0)
         for mode in modes:
             sessions[mode] = session(stack, args.host, root/mode)
-        expected = None
-        for pair in range(-4, 24):
-            for mode in modes if pair % 2 == 0 else modes[::-1]:
-                exchange = sessions[mode]
-                first, prefill = exchange(dict(id="paired", task="forward", model="graph",
-                    input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True)))
-                rest, decode = exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
-                ids = rest["ok"]["token_ids"]
-                assert len(ids) == 17 and first["partial"]["token_ids"] == ids[:1]
-                if expected is None:
-                    expected = ids
-                assert ids == expected
-                if pair >= 0:
-                    samples.append(dict(pair=pair, mode=mode, first_ms=prefill, next16_ms=decode))
-
+        expected, timings, samples = paired_timings(sessions, prompt)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    timings = {mode: {key: median(s[key] for s in samples if s["mode"] == mode)
-                      for key in ("first_ms", "next16_ms")} for mode in modes}
     print(json.dumps(dict(**graph.identity(), hardware=torch.cuda.get_device_name(),
                           worker_sha256=hashlib.sha256(args.worker.read_bytes()).hexdigest(),
                           baseline_sha256=hashlib.sha256(workers[0].read_bytes()).hexdigest(),

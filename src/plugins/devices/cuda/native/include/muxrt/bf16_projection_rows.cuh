@@ -146,9 +146,16 @@ static Dispatch tiled(const Rows& binding,const B* w,int k,int n,int rows) {
 }
 
 template<bool Packed,class Rows>
-static Dispatch launch_projection(const Rows& binding,const B* w,int k,int n,int rows) {
+static Dispatch launch_projection(const Rows& binding,const B* w,int k,int n,int rows,
+                                  bool alternate=false) {
     if constexpr (std::is_same_v<Rows,ContiguousRows>) {
-        if (rows>=32 && n%32==0 && (rows+31)/32*(n/32)>=256) {
+        // Both alternatives preserve the MMA reduction order. The tiled
+        // variant changes load grouping only, never the K extent.
+        if (alternate && rows==1 && k%64==0) {
+            if (k%192==0 || k%128==0) return tiled<4,Packed>(binding,w,k,n,rows);
+            return tiled<1,Packed>(binding,w,k,n,rows);
+        }
+        if (rows>=32 && n%32==0 && (((rows+31)/32*(n/32)>=256) != alternate)) {
             block_projection<Packed><<<dim3(n/32,(rows+31)/32),32>>>(binding.x,w,binding.y,k,n,rows);
             return {"block_projection"};
         }

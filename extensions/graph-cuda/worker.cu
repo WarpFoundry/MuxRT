@@ -2,6 +2,7 @@
 // executor owns dependency order, temporary lifetimes and session admission.
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/tensor_batch.hpp>
+#include <muxrt/tensor_timing.hpp>
 #include <muxrt/bf16_projection_rows.cuh>
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
@@ -126,6 +127,53 @@ static std::vector<float> download(const void* ptr, size_t count) {
     return result;
 }
 
+struct ProjectionChoice {
+    std::string key;
+    std::shared_ptr<TensorTuning> calibration;
+    std::vector<double> medians;
+    bool alternate=false;
+};
+
+struct ProjectionPolicy {
+    std::shared_ptr<TensorTuning> timer;
+    bool calibrate=false;
+    std::map<std::string,std::shared_ptr<ProjectionChoice>> choices;
+
+    ProjectionPolicy(const Json& plan,bool enabled) {
+        const char* mode=std::getenv("MUXRT_GRAPH_TUNING");
+        const char* cache=std::getenv("MUXRT_CACHE");
+        if (!enabled || !mode || !cache || !*cache) return;
+        calibrate=string(mode)=="calibrate";
+        if (!calibrate && string(mode)!="reuse") return;
+        // The resolved plan binds the package revision and selected GPU.
+        auto id=plan.value("id","");
+        if (id.empty() || !plan.contains("release")) return;
+        const auto& release=plan.at("release");
+        auto revision=Json::array({"graph-projections-v1",id});
+        for (auto file:{"worker","weights.bin","muxrt_model.json"}) {
+            if (!release.contains(file)) return;
+            const auto hash=release.at(file).value("sha256","");
+            if (hash.size()!=64) return;
+            revision.push_back(hash);
+        }
+        timer=muxrt::cuda::tensor_timing_cache(cudaStreamPerThread,cache,revision.dump());
+    }
+    std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n) {
+        if (!timer || !(rows==1 ? k%64==0 : rows>=32 && n%32==0)) return {};
+        auto key=Json::array({"packed",rows,k,n}).dump();
+        auto& choice=choices[key];
+        if (!choice) {
+            choice=std::make_shared<ProjectionChoice>();
+            choice->key=key;
+            if (calibrate) choice->calibration=timer;
+            else if (auto winner=timer->cached_winner(key,2,choice->medians))
+                choice->alternate=*winner==1;
+            else choice->medians.clear();
+        }
+        return choice;
+    }
+};
+
 struct Instruction {
     Op op;
     Shape shape;
@@ -136,6 +184,11 @@ struct Instruction {
     bool measure, greedy, last_only;
     float eps;
     int width;
+    int prompt_rows=0;
+    std::shared_ptr<ProjectionChoice> one, prompt;
+    const ProjectionChoice* choice(int rows) const {
+        return rows==1 ? one.get() : rows==prompt_rows ? prompt.get() : nullptr;
+    }
     bool aligned() const {
         return args[0].shape[1]%16==0 && shape[1]%16==0 && uintptr_t(args[1].weight)%4==0;
     }
@@ -149,6 +202,15 @@ struct Instruction {
                 projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(binding.x,w.weight,binding.y,k,n);
                 return {"projection"};
             }
+            if (auto* option=choice(rows)) {
+                if (!option->calibration)
+                    return panels::launch_projection<true>(binding,w.weight,k,n,rows,option->alternate);
+                panels::Dispatch dispatch{};
+                option->calibration->run(option->key,2,[&](size_t index) {
+                    dispatch=panels::launch_projection<true>(binding,w.weight,k,n,rows,index==1);
+                });
+                return dispatch;
+            }
         }
         if (w.packed) return panels::launch_projection<true>(binding,w.weight,k,n,rows);
         return panels::launch_projection<false>(binding,w.weight,k,n,rows);
@@ -160,6 +222,14 @@ struct Instruction {
                    {"projection_kernel",dispatch.name},{"packed",args[1].packed}};
         if (dispatch.tiles) work["tiles"]=dispatch.tiles;
         if (dispatch.groups) work["groups"]=dispatch.groups;
+        if (!requests && choice(rows)) {
+            const auto& option=*choice(rows);
+            work["selection"]=option.calibration ? "calibrate" : option.medians.empty() ? "miss" : "restored";
+            if (!option.medians.empty()) {
+                work["medians_ms"]=option.medians;
+                work["candidate"]=int(option.alternate);
+            }
+        }
         if (requests) {
             work["projection_requests"]=requests;
             work["projection_rows"]=rows;
@@ -417,6 +487,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     require(batch>=1 && batch<=panels::ScatteredRows::requests &&
             (batch==1 || (prefix.greedy && limit && prefix.phase=="append" &&
                           batch<=plan.at("max_sessions"))),"invalid graph batch width");
+    ProjectionPolicy policy(plan,!inspected && limit && batch==1);
     bool grouped=false;
     auto block=[limit](const Json& input,uint64_t pos){return turn_rows(input,pos,limit);};
     // A profile retains descriptors only. Partial pages and decode may have
@@ -508,6 +579,14 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i+1==nodes.size();
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width};
+        if (policy.timer && op==Op::linear && inst.args[1].packed) {
+            int k=inst.args[0].shape[1], n=shape[1];
+            inst.one=policy.bind(1,k,n);
+            if (!last_only && limit>=32) {
+                inst.prompt_rows=limit;
+                inst.prompt=policy.bind(limit,k,n);
+            }
+        }
         auto storage=shape;
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);

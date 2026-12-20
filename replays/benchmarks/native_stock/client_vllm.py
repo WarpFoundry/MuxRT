@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 
 
-async def serve(model, out, fixed_tokens=None):
+async def serve(model, out, fixed_tokens=None, single_capacity=None, capture_sizes=None):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
@@ -15,16 +15,22 @@ async def serve(model, out, fixed_tokens=None):
     from vllm_runtime import bf16_kv_bytes, engine_options, runtime_settings
 
     config = json.loads((model / "config.json").read_text())
-    kv = bf16_kv_bytes(config, 4)
+    slots = 1 if single_capacity else 4
+    kv = bf16_kv_bytes(config, slots)
+    if single_capacity:
+        # Reserve complete pages plus one spare block for a single stream.
+        kv = kv // 1024 * (((single_capacity + 15)//16 + 1)*16)
     policy = "observe" if config.get("quantization_config") else "full"
     extra = {}
+    if capture_sizes:
+        extra["cudagraph_capture_sizes"] = capture_sizes
     backend = os.environ.get("MUXRT_BENCH_VLLM_MOE_BACKEND")
     if backend:
         if not (config.get("num_experts") or config.get("num_local_experts")):
             raise ValueError("MoE backend requested for a dense checkpoint")
         extra["moe_backend"] = backend
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
-        model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=4,
+        model=str(model), dtype="bfloat16", max_model_len=single_capacity or 1024, max_num_seqs=slots,
         kv_cache_memory_bytes=kv, enable_prefix_caching=False, skip_tokenizer_init=True,
         **engine_options(16, policy), **extra))
 
@@ -46,6 +52,8 @@ async def serve(model, out, fixed_tokens=None):
                 raise ValueError(f"expected one token per vLLM update, got {len(chunk)} "
                                  f"after {len(tokens)} of {request['max_new_tokens']} tokens")
             tokens.extend(chunk)
+            if single_capacity and not packet.finished and len(tokens) > 1:
+                continue  # Match the first-token and final-result client boundaries.
             if packet.finished:
                 reply = dict(id=job["id"], ok=dict(token_ids=tokens))
             else:
@@ -53,6 +61,10 @@ async def serve(model, out, fixed_tokens=None):
             print(json.dumps(reply, separators=(",", ":")), file=out, flush=True)
     try:
         settings = runtime_settings(SimpleNamespace(llm_engine=engine), params(64 if fixed_tokens is None else fixed_tokens))
+        if single_capacity:
+            settings["cuda_graph_mode"] = str(engine.vllm_config.compilation_config.cudagraph_mode)
+            settings["capture_sizes"] = engine.vllm_config.compilation_config.cudagraph_capture_sizes
+            settings["eager"] = engine.vllm_config.model_config.enforce_eager
         if backend:
             settings["moe_backend"] = engine.vllm_config.kernel_config.moe_backend
             if settings["moe_backend"] != backend:
@@ -69,4 +81,6 @@ if __name__ == "__main__":
     # Keep worker logs off the client's protocol pipe, including native writes.
     with os.fdopen(os.dup(1), "w") as output:
         os.dup2(2, 1)
-        asyncio.run(serve(Path(sys.argv[1]), output, int(sys.argv[2]) if len(sys.argv) > 2 else None))
+        asyncio.run(serve(Path(sys.argv[1]), output, int(sys.argv[2]) if len(sys.argv) > 2 else None,
+                          int(sys.argv[3]) if len(sys.argv) > 3 else None,
+                          json.loads(sys.argv[4]) if len(sys.argv) > 4 else None))

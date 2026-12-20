@@ -1,0 +1,197 @@
+"""Single-stream GPU comparison at the first-ID and final-ID client boundaries."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import select
+from statistics import median
+import subprocess
+import sys
+import tempfile
+from threading import Event, Thread
+from time import perf_counter_ns
+
+from .native_stock.paired import Monitor
+
+LENGTHS = (16, 128, 512)
+NEW = 16
+CAPACITY = max(LENGTHS)+NEW
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def check_package(source, folder, audit):
+    manifest = json.loads((folder/"package/muxrt_model.json").read_text())
+    target = manifest["targets"]["cuda"]
+    graph = target["worker_options"]["graph"]
+    ids = dict(checkpoint_sha256=digest(source/"model.safetensors"), config_sha256=digest(source/"config.json"),
+               weights_sha256=digest(folder/"package/weights.bin"),
+               graph_sha256=hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest())
+    if any(audit.get(k) != v for k, v in ids.items()) or not audit.get("verified_parameters"):
+        raise ValueError("checkpoint audit does not match package")
+    if (graph["nodes"][0]["shape"][0] != CAPACITY or graph["generation"] != "greedy" or
+            graph["dtype"] != "bf16" or graph["prefix"]["page_rows"] != 16 or
+            graph["prefix"]["fallback"] is not None or target["max_sessions"] != 1 or
+            any(s["dtype"] != "bf16" for s in target["state_spec"]["groups"][:-1])):
+        raise ValueError("unexpected graph execution policy")
+    return dict(**audit, worker_sha256=digest(folder/"package/worker"),
+                prefill_rows=graph["prefix"]["prefill_rows"])
+
+
+def check_vllm(settings):
+    cfg = settings["runtime"]
+    required = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
+                    max_len=CAPACITY, block_size=16, prefix=False, speculative=False, quantization=None,
+                    sequences=1, tp=1, pp=1, dp=1, temperature=0, ignore_eos=True, max_tokens=NEW, eager=False)
+    if (any(k not in cfg or cfg[k] != v for k, v in required.items()) or
+            cfg["reduction"]["bf16_reduced"] is not False or cfg["blocks"]*16 < CAPACITY):
+        raise ValueError(f"unmatched vLLM configuration: {cfg}")
+
+
+def receive(proc, timeout=120):
+    data = getattr(proc, "pending", b"")
+    while b"\n" not in data:
+        if not select.select([proc.stdout], [], [], timeout)[0]:
+            proc.kill()
+            raise TimeoutError("engine response")
+        chunk = os.read(proc.stdout.fileno(), 65536)
+        if not chunk:
+            raise RuntimeError("engine exited before reply")
+        data += chunk
+    stamp = perf_counter_ns()
+    line, proc.pending = data.split(b"\n", 1)
+    return json.loads(line), stamp
+
+
+def request(proc, native, prompt, ident):
+    job = dict(id=ident, model="graph", task="forward",
+               input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True))
+    if not native:
+        job = [dict(id=ident, input=dict(input_ids=prompt, max_new_tokens=NEW, stream=True))]
+    first = (json.dumps(job, separators=(",", ":"))+"\n").encode()
+    resume = (json.dumps(dict(sequence=0, end=True, data=dict(max_new_tokens=NEW-1)))+"\n").encode()
+    start = perf_counter_ns()
+    proc.stdin.write(first)
+    proc.stdin.flush()
+    packet, split = receive(proc)
+    if native:
+        proc.stdin.write(resume)
+        proc.stdin.flush()
+    reply, end = receive(proc)
+    ids = reply["ok"]["token_ids"]
+    token = packet["partial"]["token_ids"] if native else [packet["delta"]["token_id"]]
+    if len(ids) != NEW or ids[:1] != token:
+        raise ValueError("invalid response boundaries")
+    return dict(first_ms=(split-start)/1e6, remaining_ms=(end-split)/1e6, ids=ids)
+
+
+def run(args, engine, cases, cache):
+    native = engine == "muxrt"
+    env = dict(os.environ, MUXRT_CACHE=cache, VLLM_NO_USAGE_STATS="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
+    for name in ("CUDA_INJECTION64_PATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
+        env.pop(name, None)
+    if native:
+        env.pop("PYTHONPATH", None)
+        deploy = args.folder/"deploy.json"
+        plan, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
+        command = [args.host.parent/"examples/stream_input", deploy, plan["id"], "--reuse"]
+    else:
+        stock = Path(__file__).resolve().parent/"native_stock"
+        env["PYTHONPATH"] = str(stock)
+        command = [sys.executable, stock/"client_vllm.py", args.source, str(NEW), str(CAPACITY)]
+        if args.capture_lengths:
+            command.append(json.dumps([1, *LENGTHS]))
+    monitor = Monitor()
+    stop = Event()
+    peak = [0, 0]
+    measured = Event()
+    settings = None
+    samples = []
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          env=env, start_new_session=True) as proc:
+        def watch():
+            while not stop.wait(.01):
+                used = monitor.sample(proc.pid)
+                peak[0] = max(peak[0], used)
+                if measured.is_set():
+                    peak[1] = max(peak[1], used)
+        thread = Thread(target=watch)
+        thread.start()
+        try:
+            if not native:
+                settings, _ = receive(proc, 600)
+                check_vllm(settings)
+                if args.capture_lengths and not {1, *LENGTHS}.issubset(settings["runtime"]["capture_sizes"]):
+                    raise ValueError("requested CUDA graph sizes were not applied")
+            for i, (length, prompt) in enumerate(cases):
+                if i == 2*len(LENGTHS):
+                    measured.set()
+                result = request(proc, native, prompt, str(i))
+                if measured.is_set():
+                    samples.append(dict(case=i, length=length, **result))
+        finally:
+            proc.stdin.close()
+            stop.set()
+            thread.join()
+            if proc.wait(timeout=60):
+                raise RuntimeError(f"{engine} failed")
+    if not peak[1]:
+        raise RuntimeError(f"no tracked GPU process for {engine}")
+    return dict(engine=engine, runtime=settings, peak_mib=peak[0]/2**20,
+                warm_peak_mib=peak[1]/2**20, samples=samples)
+
+
+def summarize(runs):
+    table = {}
+    for length in LENGTHS:
+        groups = {}
+        for name in ("muxrt", "vllm"):
+            rows = [s for r in runs if r["engine"] == name for s in r["samples"] if s["length"] == length]
+            first = median(s["first_ms"] for s in rows)
+            rest = median(s["remaining_ms"] for s in rows)
+            groups[name] = dict(first_ms=first, remaining_ms=rest, prompt_ids_per_s=length*1000/first,
+                                decode_ids_per_s=(NEW-1)*1000/rest)
+        for key in ("prompt_ids_per_s", "decode_ids_per_s"):
+            groups["relative_"+key] = groups["muxrt"][key]/groups["vllm"][key]
+        table[length] = groups
+    return table
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("host", "folder", "source", "audit"):
+        parser.add_argument(key, type=Path)
+    parser.add_argument("--capture-lengths", action="store_true",
+                        help="include all measured prompt lengths in vLLM CUDA graph sizes")
+    args = parser.parse_args()
+    identity = check_package(args.source, args.folder, json.loads(args.audit.read_text()))
+    hardware, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
+                                        text=True).splitlines()
+    seed = 2901
+    rng = random.Random(seed)
+    vocab = json.loads((args.source/"config.json").read_text())["vocab_size"]
+    cases = [(n, [rng.randrange(3, vocab) for _ in range(n)]) for _ in range(10) for n in LENGTHS]
+    runs = []
+    for name in ("muxrt", "vllm", "vllm", "muxrt"):
+        with tempfile.TemporaryDirectory() as cache:
+            record = run(args, name, cases, cache)
+        runs.append(record)
+        print(name, record["peak_mib"], "MiB", file=sys.stderr, flush=True)
+    for a, b in ((0, 3), (1, 2)):
+        if [x["ids"] for x in runs[a]["samples"]] != [x["ids"] for x in runs[b]["samples"]]:
+            raise ValueError("unstable repeated generation")
+    mismatch = [a["case"] for a, b in zip(runs[0]["samples"], runs[1]["samples"], strict=True)
+                if a["ids"] != b["ids"]]
+    print(json.dumps(dict(identity=identity, hardware=hardware, seed=seed, capacity=CAPACITY,
+                          prompts_sha256=hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
+                          generated=NEW, nvml_poll_ms=10, mismatched_cases=mismatch,
+                          medians=summarize(runs), runs=runs), indent=2))
+
+
+if __name__ == "__main__":
+    main()

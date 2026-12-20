@@ -24,6 +24,25 @@ class BaselineTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_vllm(altered)
 
+    def test_wide_blocks_preserve_trajectories(self):
+        evidence = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"
+        wide = json.loads((evidence/"vllm-block128.json").read_text())
+        screen = json.loads((evidence/"block512-screen.json").read_text())
+        self.assertEqual(wide["identity"]["prefill_rows"], 128)
+        self.assertEqual(screen["identity"]["prefill_rows"], 512)
+        self.assertEqual(json.loads(json.dumps(summarize(wide["runs"]))), wide["medians"])
+        for report in (wide, screen):
+            self.assertEqual(report["prompts_sha256"], self.report["prompts_sha256"])
+            for key in ("checkpoint_sha256", "weights_sha256", "config_sha256"):
+                self.assertEqual(report["identity"][key], self.report["identity"][key])
+        for old, new in zip(self.report["runs"], wide["runs"], strict=True):
+            self.assertEqual(old["engine"], new["engine"])
+            self.assertEqual([s["ids"] for s in old["samples"]], [s["ids"] for s in new["samples"]])
+            if new["engine"] == "muxrt":
+                self.assertEqual([s["ids"] for s in new["samples"]], [s["ids"] for s in screen["samples"]])
+            else:
+                check_vllm(new["runtime"])
+
     def test_report(self):
         runs = self.report["runs"]
         self.assertEqual([row["engine"] for row in runs], ["muxrt", "vllm", "vllm", "muxrt"])

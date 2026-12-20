@@ -929,3 +929,33 @@ python3 -m builders.graph "$BASE" "$NATIVE" --worker "$WORKER" --plan "$PLAN"
 ```
 
 使用不同的计划和部署目录，给 prefix.py 加 `--replay` 生成完整重算对照。按[验证记录](../../replays/evidence/graph-checkpoint/smollm17-import.json)中的 requests 逐条提交 input，分别经服务和 stream_input 运行。PyTorch 参考在 CPU 用 eager 注意力，每次对完整前缀执行 BF16 前向，关闭缓存，取最后一行最大值的下标，固定追加 8 次，不在特殊 ID 处中断。
+
+## 配对轨迹逐节点诊断
+
+在没有 ABBA 性能报告时，可用两条已知轨迹复现首个分歧。此模式只用于数值分析，不验收跨引擎基准。保留完整原始计划文件，按文件字节计算 plan_sha256。identity 只包含 graph_sha256 和 weights_sha256，取自 Graph.identity()。cases 中每项包含 prompt、native 和 baseline 三个非空整数数组，两个输出必须等长。工具只重放分歧之前的共同前缀及首次不同的决策。临时 worker 必须复现原生路径截至分歧点的全部 ID。
+
+下面用[1.7B 导入记录](../../replays/evidence/graph-checkpoint/smollm17-import.json)生成私有输入。沿用上节容量 64、配对投影、32 行预填充的计划和对应 Torch 程序。HOST、PROGRAM、PLAN、PAIR、CAPTURE 均使用绝对路径，CAPTURE 是尚不存在的私有目录，临时目录需要足够空间存放测试包和缓存。
+
+```sh
+python3 - "$PLAN" "$PAIR" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+r = json.loads(Path("replays/evidence/graph-checkpoint/smollm17-import.json").read_bytes())
+identity = {k: r["import_profiles"]["torch_after"][k] for k in ("graph_sha256", "weights_sha256")}
+cases = [dict(prompt=row["input"]["token_ids"], native=row["sdk"], baseline=row["torch"])
+         for row in r["requests"]]
+with Path(sys.argv[2]).open("x") as f:
+    json.dump(dict(identity=identity, cases=cases,
+                   plan_sha256=hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest()), f)
+PY
+MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture --paired \
+    "$HOST" "$PROGRAM" "$PLAN" "$PAIR" "$CAPTURE"
+(cd "$AXONMILL" && OMP_NUM_THREADS=4 python3 -m axonmill.compilers.append_error \
+    "$PROGRAM" "$CAPTURE" --reference cpu --cuda-linear)
+for mode in cuda-default cuda; do
+    (cd "$AXONMILL" && python3 -m axonmill.compilers.append_error \
+        "$PROGRAM" "$CAPTURE" --reference "$mode")
+done
+```
+
+按实际 GPU 调整架构。AxonMill 842971a 的 CPU 模式可省略 --cuda-linear 独立运行。first 是从头重算时首次不同的位置。first_local 以抓取的原生输入回放该操作，融合内部只有整组的输出可验证。先确认 reproduces_baseline，再解释分歧。不要公开私有输入和激活文件。

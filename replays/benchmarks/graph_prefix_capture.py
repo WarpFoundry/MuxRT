@@ -37,18 +37,51 @@ def cases(report, prompts):
     return observations
 
 
+def paired_cases(report):
+    """Compare explicit paired trajectories without assuming a benchmark panel."""
+    observations = []
+    for i, case in enumerate(report["cases"]):
+        prompt, native, baseline = (case[k] for k in ("prompt", "native", "baseline"))
+        if (not all(type(seq) is list and seq for seq in (prompt, native, baseline))
+                or len(native) != len(baseline)
+                or any(type(x) is not int or x < 0 for seq in (prompt, native, baseline) for x in seq)):
+            raise ValueError("invalid paired trajectory")
+        for step, (a, b) in enumerate(zip(native, baseline)):
+            if a != b:
+                observations.append(dict(prompt_index=i, tokens=prompt+native[:step], step=step,
+                                         native_id=a, baseline_id=b))
+                break
+    if not observations:
+        raise ValueError("no divergent cases")
+    return observations
+
+
 def capture(args, root):
     report = json.loads(args.reference.read_bytes())
-    observations = cases(report, panel(args.checkpoint, report["seed"]))
+    if args.paired:
+        observations = paired_cases(report)
+        if digest(args.plan) != report["plan_sha256"]:
+            raise ValueError("paired plan mismatch")
+    else:
+        observations = cases(report, panel(args.checkpoint, report["seed"]))
+    worker = instrument(root, root/"values.bin", append=True)
+    record(args, root, report, observations, worker)
+
+
+def record(args, root, report, observations, worker):
     plan = json.loads(args.plan.read_bytes())
     trace = root/"values.bin"
-    worker = instrument(root, trace, append=True)
     graph = torch_graph(args.source)
     folder = root/"audit"
     graph.package(folder, worker, plan=plan)
-    identity = check_package(args.checkpoint, folder, json.loads(args.audit.read_bytes()))
-    if any(v != report["identity"][k] for k, v in identity.items() if k != "worker_sha256"):
-        raise ValueError("capture differs from measured graph or checkpoint")
+    if args.paired:
+        identity = graph.identity()
+        if identity != report["identity"]:
+            raise ValueError("paired graph or weight mismatch")
+    else:
+        identity = check_package(args.checkpoint, folder, json.loads(args.audit.read_bytes()))
+        if any(v != report["identity"][k] for k, v in identity.items() if k != "worker_sha256"):
+            raise ValueError("capture differs from measured graph or checkpoint")
     target = json.loads((folder/"package/muxrt_model.json").read_bytes())["targets"]["cuda"]
     phases = target["execution_plan"]["tasks"]["forward"]["phases"]
     def physical(phase):
@@ -73,6 +106,7 @@ def capture(args, root):
             raise ValueError("instrumentation changed native trajectory")
     index = dict(version=2, graph_sha256=identity["graph_sha256"], weights_sha256=identity["weights_sha256"],
                  reference_sha256=digest(args.reference), values_sha256=digest(trace),
+                 plan_sha256=digest(args.plan),
                  source_sha256=digest(args.source), worker_sha256=digest(worker), observations=observations,
                  nodes=[dict(source=graph.sources[f"n{i}"], op=node["op"], width=node["shape"][1],
                              physical=ops.get(f"n{i}")) for i, node in enumerate(graph.nodes)])
@@ -83,7 +117,15 @@ def capture(args, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ("host", "source", "plan", "checkpoint", "audit", "reference", "output"):
+    parser.add_argument("--paired", action="store_true", help="use explicit trajectories instead of ABBA")
+    for arg in ("host", "source", "plan"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("checkpoint", type=Path, nargs="?")
+    parser.add_argument("audit", type=Path, nargs="?")
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if any((p is None) != args.paired for p in (args.checkpoint, args.audit)):
+        parser.error("checkpoint and audit are required only for ABBA")
     with tempfile.TemporaryDirectory() as tmp:
-        capture(parser.parse_args(), Path(tmp))
+        capture(args, Path(tmp))

@@ -1,0 +1,377 @@
+{
+  "axonmill": "842971a",
+  "inputs": "smollm17-import.json",
+  "identical_captures": 2,
+  "transformers_cuda_eager": [
+    {
+      "settings": {
+        "blas": "_BlasBackend.Cublas",
+        "reduced_precision": true,
+        "split_k": true
+      },
+      "samples": [
+        {
+          "id": "0",
+          "match": true,
+          "matched_positions": 8
+        },
+        {
+          "id": "1",
+          "match": true,
+          "matched_positions": 8
+        },
+        {
+          "id": "2",
+          "match": true,
+          "matched_positions": 8
+        }
+      ],
+      "fourth_top8": [
+        [
+          520,
+          22.0
+        ],
+        [
+          198,
+          20.75
+        ],
+        [
+          4093,
+          19.75
+        ],
+        [
+          1,
+          17.375
+        ],
+        [
+          2,
+          14.375
+        ],
+        [
+          11126,
+          13.375
+        ],
+        [
+          9690,
+          13.3125
+        ],
+        [
+          2439,
+          12.875
+        ]
+      ]
+    },
+    {
+      "settings": {
+        "blas": "_BlasBackend.Cublaslt",
+        "reduced_precision": false,
+        "split_k": false
+      },
+      "samples": [
+        {
+          "id": "0",
+          "match": true,
+          "matched_positions": 8
+        },
+        {
+          "id": "1",
+          "match": true,
+          "matched_positions": 8
+        },
+        {
+          "id": "2",
+          "match": true,
+          "matched_positions": 8
+        }
+      ],
+      "fourth_top8": [
+        [
+          520,
+          22.0
+        ],
+        [
+          198,
+          20.75
+        ],
+        [
+          4093,
+          19.75
+        ],
+        [
+          1,
+          17.375
+        ],
+        [
+          2,
+          14.375
+        ],
+        [
+          11126,
+          13.375
+        ],
+        [
+          9690,
+          13.3125
+        ],
+        [
+          2439,
+          12.875
+        ]
+      ]
+    }
+  ],
+  "references": {
+    "cpu": {
+      "graph_sha256": "2e1f0ac2678f1da0013f49e58bd1fdea3c80a694acff25257488ab0d52288000",
+      "weights_sha256": "bfd53f6cc22aaceaa9c3205e2f33a5a4ec4367875f0861b6a26733938693ac67",
+      "reference_sha256": "1bba3df076f4364355f17dcd7ee47efc310b54cf15f1a0fc9926f5c43ad78ed8",
+      "values_sha256": "fa820932b77fff6364ad3a672f050b78eef30d66c8e76d698076c8624aa62b98",
+      "plan_sha256": "222188951957aafedf2f8a40f653a86cb071afeb701c5f5de9b1868bc76dffa9",
+      "source_sha256": "2023b77d3fd2e7268b8b352ee9532367964e6ba1e50c6f5f5ca01ae25601503c",
+      "worker_sha256": "0f6604d5693c3fd6cff879308df914b64fcbcbbeb5beb88ec3d07b63f3fab6ad",
+      "settings": {
+        "threads": 4,
+        "linear_cuda": {
+          "blas": "_BlasBackend.Cublas",
+          "reduced_precision": true,
+          "split_k": true
+        }
+      },
+      "torch": "2.14.0+cu130",
+      "reference": "cpu",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "physical_nodes": 315,
+      "cases": [
+        {
+          "first_local": {
+            "index": 2,
+            "op": "linear",
+            "source": "linear",
+            "elements": 28,
+            "max_error": 0.0078125
+          },
+          "candidate_scores": [
+            {
+              "token_id": 520,
+              "torch": 20.375,
+              "native": 22.0
+            },
+            {
+              "token_id": 198,
+              "torch": 22.75,
+              "native": 20.75
+            }
+          ],
+          "reproduces_baseline": true,
+          "case": 0,
+          "step": 3,
+          "blocks": [
+            4,
+            1,
+            1,
+            1
+          ],
+          "first": {
+            "index": 2,
+            "op": "linear",
+            "source": "linear",
+            "elements": 28,
+            "max_error": 0.0078125
+          },
+          "first_last_row": {
+            "index": 2,
+            "op": "linear",
+            "source": "linear",
+            "elements": 7,
+            "max_error": 0.0078125
+          },
+          "native_id": 520,
+          "baseline_id": 198,
+          "controls": {
+            "rms": {
+              "winner": 198,
+              "differing": 3784706
+            },
+            "attention": {
+              "winner": 198,
+              "differing": 3784706
+            },
+            "both": {
+              "winner": 198,
+              "differing": 3784706
+            },
+            "linear_fp32": {
+              "winner": 198,
+              "differing": 3621203
+            },
+            "linear_cuda": {
+              "winner": 520,
+              "differing": 310043
+            }
+          },
+          "torch_id": 198,
+          "max_logit_error": 3.7734375,
+          "local_elements": {
+            "linear": 4286,
+            "gated": 2577,
+            "causal_gqa": 10
+          },
+          "local_last_row": {
+            "linear": 518,
+            "gated": 336,
+            "causal_gqa": 1
+          },
+          "local_nodes": {
+            "linear": 121,
+            "gated": 24,
+            "causal_gqa": 2
+          },
+          "shape_controls": {
+            "causal_gqa": {
+              "nodes": 2,
+              "full": 0,
+              "reshaped": 0,
+              "changed": 0
+            }
+          }
+        }
+      ]
+    },
+    "cuda-default": {
+      "graph_sha256": "2e1f0ac2678f1da0013f49e58bd1fdea3c80a694acff25257488ab0d52288000",
+      "weights_sha256": "bfd53f6cc22aaceaa9c3205e2f33a5a4ec4367875f0861b6a26733938693ac67",
+      "reference_sha256": "1bba3df076f4364355f17dcd7ee47efc310b54cf15f1a0fc9926f5c43ad78ed8",
+      "values_sha256": "fa820932b77fff6364ad3a672f050b78eef30d66c8e76d698076c8624aa62b98",
+      "plan_sha256": "222188951957aafedf2f8a40f653a86cb071afeb701c5f5de9b1868bc76dffa9",
+      "source_sha256": "2023b77d3fd2e7268b8b352ee9532367964e6ba1e50c6f5f5ca01ae25601503c",
+      "worker_sha256": "0f6604d5693c3fd6cff879308df914b64fcbcbbeb5beb88ec3d07b63f3fab6ad",
+      "settings": {
+        "blas": "_BlasBackend.Cublas",
+        "reduced_precision": true,
+        "split_k": true
+      },
+      "torch": "2.14.0+cu130",
+      "reference": "cuda-default",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "physical_nodes": 315,
+      "cases": [
+        {
+          "first_local": null,
+          "candidate_scores": [
+            {
+              "token_id": 520,
+              "torch": 22.0,
+              "native": 22.0
+            },
+            {
+              "token_id": 198,
+              "torch": 20.75,
+              "native": 20.75
+            }
+          ],
+          "reproduces_baseline": false,
+          "case": 0,
+          "step": 3,
+          "blocks": [
+            4,
+            1,
+            1,
+            1
+          ],
+          "first": null,
+          "first_last_row": null,
+          "native_id": 520,
+          "baseline_id": 198,
+          "controls": {
+            "rms": {
+              "winner": 520,
+              "differing": 0
+            },
+            "attention": {
+              "winner": 520,
+              "differing": 0
+            },
+            "both": {
+              "winner": 520,
+              "differing": 0
+            }
+          },
+          "torch_id": 520,
+          "max_logit_error": 0.0,
+          "local_elements": {},
+          "local_last_row": {},
+          "local_nodes": {},
+          "shape_controls": {}
+        }
+      ]
+    },
+    "cuda": {
+      "graph_sha256": "2e1f0ac2678f1da0013f49e58bd1fdea3c80a694acff25257488ab0d52288000",
+      "weights_sha256": "bfd53f6cc22aaceaa9c3205e2f33a5a4ec4367875f0861b6a26733938693ac67",
+      "reference_sha256": "1bba3df076f4364355f17dcd7ee47efc310b54cf15f1a0fc9926f5c43ad78ed8",
+      "values_sha256": "fa820932b77fff6364ad3a672f050b78eef30d66c8e76d698076c8624aa62b98",
+      "plan_sha256": "222188951957aafedf2f8a40f653a86cb071afeb701c5f5de9b1868bc76dffa9",
+      "source_sha256": "2023b77d3fd2e7268b8b352ee9532367964e6ba1e50c6f5f5ca01ae25601503c",
+      "worker_sha256": "0f6604d5693c3fd6cff879308df914b64fcbcbbeb5beb88ec3d07b63f3fab6ad",
+      "settings": {
+        "blas": "_BlasBackend.Cublaslt",
+        "reduced_precision": false,
+        "split_k": false
+      },
+      "torch": "2.14.0+cu130",
+      "reference": "cuda",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "physical_nodes": 315,
+      "cases": [
+        {
+          "first_local": null,
+          "candidate_scores": [
+            {
+              "token_id": 520,
+              "torch": 22.0,
+              "native": 22.0
+            },
+            {
+              "token_id": 198,
+              "torch": 20.75,
+              "native": 20.75
+            }
+          ],
+          "reproduces_baseline": false,
+          "case": 0,
+          "step": 3,
+          "blocks": [
+            4,
+            1,
+            1,
+            1
+          ],
+          "first": null,
+          "first_last_row": null,
+          "native_id": 520,
+          "baseline_id": 198,
+          "controls": {
+            "rms": {
+              "winner": 520,
+              "differing": 0
+            },
+            "attention": {
+              "winner": 520,
+              "differing": 0
+            },
+            "both": {
+              "winner": 520,
+              "differing": 0
+            }
+          },
+          "torch_id": 520,
+          "max_logit_error": 0.0,
+          "local_elements": {},
+          "local_last_row": {},
+          "local_nodes": {},
+          "shape_controls": {}
+        }
+      ]
+    }
+  }
+}

@@ -218,8 +218,7 @@ def from_onnx(path, g):
     from onnx import helper, numpy_helper
     model = onnx.load(path, load_external_data=False)
     onnx.checker.check_model(model)
-    custom = "muxrt.denoise"
-    check({x.domain: x.version for x in model.opset_import} == {"": 17, custom: 1}
+    check([(x.domain, x.version) for x in model.opset_import] == [("", 23)]
           and not model.functions, "unsupported ONNX dialect")
     graph = model.graph
     values = {"": None}
@@ -236,8 +235,7 @@ def from_onnx(path, g):
         args = [values[x] for x in n.input]
         a = {i.name: helper.get_attribute_value(i) for i in n.attribute}
         op = n.op_type
-        check(n.domain == (custom if op in ("Attention", "SiLU", "GroupNorm") else ""),
-              "unexpected operator domain")
+        check(not n.domain, "unexpected operator domain")
         match op, args:
             case "Identity", [Weight() as w] if not a:
                 value = g.weight(name, g.params[w.name])
@@ -251,18 +249,34 @@ def from_onnx(path, g):
                 value = Ref(1, 2)
             case "Div", [x, View("constant", 1.)] if not a:
                 value = x
-            case "Gemm", [x, w, b] if a == {"alpha": 1., "beta": 1., "transB": 1}:
+            case "Gemm", [x, w, b] if {"alpha": 1., "beta": 1., **a} == {"alpha": 1., "beta": 1., "transB": 1}:
                 value = g.project(x, w, b)
             case "Conv", [x, w, b]:
                 stride, pads, kernel = a.pop("strides"), a.pop("pads"), a.pop("kernel_shape")
                 check(a == {"dilations": [1, 1], "group": 1}, "bad Conv attributes")
                 value = g.project(x, w, b, stride, pads, kernel)
-            case "GroupNorm", [x, w, b] if a == {"groups": 32, "eps": float(np.float32(1e-6))}:
+            case "GroupNormalization", [x, w, b] if a == {
+                "num_groups": 32, "epsilon": float(np.float32(1e-6))
+            }:
                 value = g.norm(x, w, b)
-            case "SiLU", [x] if not a:
+            case "Sigmoid", [Ref() as x] if not a:
+                value = View("sigmoid", x)
+            case "Mul", [x, View("sigmoid", src)] if not a and src == x:
                 value = g.emit("silu", x)
-            case "Attention", [q, k, v] if not a:
-                value = g.emit("attention", q, k, v)
+            case "Reshape", [Ref(_, 4) as x, View("constant", [1, 256, -1])] if not a:
+                value = View("flatten", x)
+            case "Transpose", [View("flatten", x)] if a == {"perm": [0, 2, 1]}:
+                value = View("sequence", x)
+            case "Attention", [View("sequence", q), View("sequence", k), View("sequence", v)] if a == {
+                "q_num_heads": 1, "kv_num_heads": 1
+            }:
+                value = View("attended", (q, k, v))
+            case "Transpose", [View("attended", qkv)] if a == {"perm": [0, 2, 1]}:
+                value = View("channels", qkv)
+            case "Shape", [Ref(_, 4) as x] if not a:
+                value = View("shape", x)
+            case "Reshape", [View("channels", qkv), View("shape", x)] if not a and x == qkv[0]:
+                value = g.emit("attention", *qkv)
             case "Unsqueeze", [x, View("constant", [axis])] if not a:
                 value = expand(x, axis)
             case "Add", [x, y] if not a:
@@ -271,11 +285,8 @@ def from_onnx(path, g):
                 value = View("pad", x)
             case "Concat", [x, y] if a == {"axis": 1}:
                 value = g.emit("concat", x, y)
-            case "Concat", [View("constant", [1., 1.]), View("constant", [2., 2.])] if a == {"axis": 0}:
-                value = "scale2"
-            case "Resize", [x, None, "scale2"] if a == {
-                "coordinate_transformation_mode": b"asymmetric", "cubic_coeff_a": -0.75,
-                "mode": b"nearest", "nearest_mode": b"floor"
+            case "Resize", [x, None, View("constant", [1., 1., 2., 2.])] if a == {
+                "coordinate_transformation_mode": b"asymmetric", "mode": b"nearest", "nearest_mode": b"floor"
             }:
                 value = g.emit("nearest", x)
             case _:

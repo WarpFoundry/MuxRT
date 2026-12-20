@@ -49,6 +49,19 @@ def main():
         onnx.save(model, invalid)
         reject(invalid, checkpoint, "bad Conv attributes")
         group.i = 1
+        attn = next(n for n in model.graph.node if n.op_type == "Attention")
+        heads = next(a for a in attn.attribute if a.name == "q_num_heads")
+        heads.i = 2
+        onnx.save(model, invalid)
+        reject(invalid, checkpoint, "unsupported ONNX node")
+        heads.i = 1
+        # Shape equality alone is insufficient to substitute a different tensor.
+        shape = next(n for n in model.graph.node if n.op_type == "Shape")
+        original = shape.input[0]
+        shape.input[0] = "sample"
+        onnx.save(model, invalid)
+        reject(invalid, checkpoint, "unsupported ONNX node")
+        shape.input[0] = original
         param = model.graph.initializer[0]
         param.raw_data = bytes([param.raw_data[0] ^ 1])+param.raw_data[1:]
         onnx.save(model, invalid)

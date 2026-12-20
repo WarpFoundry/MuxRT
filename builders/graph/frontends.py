@@ -89,7 +89,7 @@ def onnx_graph(path):
     model = onnx.load(path)
     onnx.checker.check_model(model)
     versions = [v.version for v in model.opset_import if v.domain == ""]
-    if len(versions) != 1 or not 13 <= versions[0] <= 23:
+    if len(versions) != 1 or not 13 <= versions[0] <= 23 or model.functions:
         raise ValueError("expected ONNX opset 13..23")
     g = model.graph
     graph, refs = Graph(), {}
@@ -105,46 +105,128 @@ def onnx_graph(path):
         if x.type.tensor_type.elem_type != onnx.TensorProto.BFLOAT16:
             raise ValueError("expected BF16 input")
         refs[x.name] = graph.input(x.name, shape)
+    # Keep layout-only values separate from native matrix references. An
+    # unsupported consumer cannot silently drop a batch or reinterpret a table.
+    tables, batched, axes = {}, {}, set()
+    factors, queries, pointwise = {}, {}, {}
     for w in g.initializer:
         if w.data_type != onnx.TensorProto.BFLOAT16 or w.name in refs:
             raise ValueError(f"{w.name}: expected immutable BF16 initializer")
-        refs[w.name] = graph.weight(w.name, list(w.dims), onnx.numpy_helper.to_array(w).tobytes())
+        data = onnx.numpy_helper.to_array(w)
+        if len(w.dims) == 3 and w.dims[0] == 1 and tokens:
+            import numpy as np
+            # ONNX split-half RoPE stores only one copy of each angle.
+            full = np.concatenate((data[0], data[0]), axis=1)
+            tables[w.name] = graph.weight(w.name, list(full.shape), full.tobytes())
+        else:
+            refs[w.name] = graph.weight(w.name, list(w.dims), data.tobytes())
     ops = {"MatMul": "matmul", "Add": "add", "Mul": "mul",
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
     for node in g.node:
         name, = node.output
+        if node.domain:
+            raise ValueError(f"{name}: expected a standard ONNX operator")
+        kind = node.op_type
+        attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
+        args = list(node.input)
+        if kind == "Constant" and list(attrs) == ["value"]:
+            value = attrs["value"]
+            if not value.dims and value.data_type == onnx.TensorProto.BFLOAT16:
+                factors[name] = float(onnx.numpy_helper.to_array(value).item())
+                continue
+            if not value.dims and value.data_type == onnx.TensorProto.FLOAT and onnx.numpy_helper.to_array(value).item() == 1:
+                pointwise[name] = ("one", None)
+                continue
+            if (value.data_type != onnx.TensorProto.INT64 or list(value.dims) != [1] or
+                    onnx.numpy_helper.to_array(value).item() != 0):
+                raise ValueError(f"{name}: expected batch axis zero")
+            axes.add(name)
+            continue
+        if kind == "Unsqueeze" and not attrs and args[1] in axes and args[0] in refs:
+            batched[name] = refs[args[0]]
+            continue
+        if kind == "Squeeze" and len(args) == 2 and not attrs and args[1] in axes and args[0] in batched:
+            refs[name] = batched[args[0]]
+            continue
+        if kind == "RotaryEmbedding":
+            if (len(args) != 3 or args[0] not in batched or any(i not in tables for i in args[1:])
+                    or set(attrs) != {"num_heads"}):
+                raise ValueError(f"{name}: expected full split-half rotary embedding")
+            data = batched[args[0]]
+            cos, sin = (tables[i] for i in args[1:])
+            if attrs["num_heads"]*graph.shapes[cos][1] != graph.shapes[data][1]:
+                raise ValueError(f"{name}: inconsistent rotary heads")
+            batched[name] = graph.emit(name, "rotary", [data, cos, sin])
+            continue
+        if kind == "Mul" and not attrs and args[0] in batched and args[1] in factors:
+            queries[name] = (batched[args[0]], factors[args[1]])
+            continue
+        if kind == "Attention":
+            if (len(args) != 3 or any(i not in batched for i in args[1:])
+                    or (args[0] not in queries and args[0] not in batched)
+                    or attrs.pop("scale", None) != (1.0 if args[0] in queries else None)
+                    or set(attrs) != {"q_num_heads", "kv_num_heads", "is_causal", "softmax_precision"}
+                    or attrs["is_causal"] != 1 or attrs["softmax_precision"] != onnx.TensorProto.FLOAT):
+                raise ValueError(f"{name}: expected unmasked causal self-attention with FP32 softmax")
+            k, v = (batched[i] for i in args[1:])
+            q, scale = queries.get(args[0], (batched.get(args[0]), None))
+            heads, kv = attrs["q_num_heads"], attrs["kv_num_heads"]
+            if heads <= 0 or kv <= 0 or graph.shapes[q][1] % heads:
+                raise ValueError(f"{name}: invalid head count")
+            width = graph.shapes[q][1]//heads
+            if scale is not None and (width <= 0 or scale != width**-0.5):
+                raise ValueError(f"{name}: inconsistent query scale")
+            if graph.shapes[k][1] != width*kv:
+                raise ValueError(f"{name}: inconsistent KV heads")
+            batched[name] = graph.emit(name, "causal_gqa", [q, k, v], width=width)
+            continue
+        # Collapse only a complete FP32 SiLU expression with one final
+        # BF16 rounding. A sigmoid stored in BF16 has different semantics.
+        if kind == "Cast" and attrs == {"to": onnx.TensorProto.FLOAT} and args[0] in refs:
+            pointwise[name] = ("x", refs[args[0]])
+            continue
+        if any(i in pointwise for i in args):
+            match kind, [pointwise.get(i) for i in args]:
+                case "Neg", [("x", src)] if not attrs:
+                    pointwise[name] = ("neg", src)
+                case "Exp", [("neg", src)] if not attrs:
+                    pointwise[name] = ("exp", src)
+                case "Add", [("exp", src), ("one", None)] if not attrs:
+                    pointwise[name] = ("denominator", src)
+                case "Div", [("x", src), ("denominator", other)] if not attrs and src == other:
+                    pointwise[name] = ("silu", src)
+                case "Cast", [("silu", src)] if attrs == {"to": onnx.TensorProto.BFLOAT16}:
+                    refs[name] = graph.emit(name, "silu", [src])
+                case _:
+                    raise ValueError(f"{name}: unsupported FP32 expression")
+            continue
+        if any(i not in refs for i in args) and kind != "Gather":
+            raise ValueError(f"{name}: unsupported {kind} operand or layout")
+        if kind == "RMSNormalization":
+            if (attrs.pop("axis", -1) != -1 or attrs.pop("stash_type", 1) != 1
+                    or set(attrs) - {"epsilon"}):
+                raise ValueError(f"{name}: expected last-axis RMS with FP32 accumulation")
+            refs[name] = graph.emit(name, "rms", [refs[i] for i in args], eps=attrs.get("epsilon", 1e-5))
+            continue
         # Exporters often share identical immutable masks across layers.
-        if not node.domain and node.op_type == "Identity" and not node.attribute:
+        if kind == "Identity" and not attrs:
             arg, = node.input
             refs[name] = refs[arg]
             continue
-        if not node.domain and node.op_type == "Gather" and tokens:
+        if kind == "Gather" and tokens:
             table, indices = node.input
-            attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
             if indices != x.name or attrs.pop("axis", 0) != 0 or attrs:
                 raise ValueError(f"{name}: expected token Gather on axis zero")
             refs[name] = graph.embedding(name, refs[table], shape[0])
             continue
-        if node.domain == "muxrt.graph":
-            if [v.version for v in model.opset_import if v.domain == node.domain] != [1]:
-                raise ValueError("expected muxrt.graph operator set 1")
-            schema = {"SiLU": ("silu", 1, set()), "RMS": ("rms", 2, {"eps"}),
-                      "Rotary": ("rotary", 3, set()), "CausalGQA": ("causal_gqa", 3, {"width"})}
-            attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
-            if node.op_type not in schema or schema[node.op_type][1:] != (len(node.input), set(attrs)):
-                raise ValueError(f"{name}: invalid muxrt.graph operator")
-            refs[name] = graph.emit(name, schema[node.op_type][0], [refs[i] for i in node.input], **attrs)
-            continue
-        if not node.domain and node.op_type == "Gemm":
-            attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
+        if kind == "Gemm":
             if (len(node.input) != 2 or attrs.pop("transB", 0) != 1 or attrs.pop("transA", 0) or
                     attrs.pop("alpha", 1) != 1 or attrs.pop("beta", 1) != 1 or attrs):
                 raise ValueError(f"{name}: expected bias-free transposed Gemm")
             refs[name] = graph.emit(name, "linear", [refs[i] for i in node.input])
             continue
-        if node.domain or node.op_type not in ops:
+        if kind not in ops:
             raise ValueError(f"{name}: unsupported ONNX operation {node.domain}.{node.op_type}")
-        attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
         op = ops[node.op_type]
         if op == "softmax" and attrs.pop("axis", -1) not in (-1, 1):
             raise ValueError(f"{name}: softmax requires last axis")
@@ -153,6 +235,6 @@ def onnx_graph(path):
         if attrs:
             raise ValueError(f"{name}: unsupported attributes {attrs}")
         refs[name] = graph.emit(name, op, [refs[i] for i in node.input])
-    if graph.shapes[refs[y.name]] != [d.dim_value for d in y.type.tensor_type.shape.dim]:
+    if y.name not in refs or graph.shapes[refs[y.name]] != [d.dim_value for d in y.type.tensor_type.shape.dim]:
         raise ValueError("ONNX output shape mismatch")
     return graph.finish(refs[y.name])

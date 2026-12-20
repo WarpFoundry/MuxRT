@@ -12,6 +12,9 @@ from .graph_routes import verify
 
 def bind(control, candidate, shared, policy, maximum):
     expected = "decoder-shared-batch-v1" if policy.get("batch_size", 1) > 1 else "decoder-shared-lengths-v1"
+    unanimous = policy["schema"] == "decoder-unanimous-v1"
+    if unanimous and policy.get("batch_size", 1) > 1:
+        expected = "decoder-unanimous-v1"
     if policy["schema"] != expected:
         raise ValueError("expected a shared decoder policy")
     pair = decoder_pair([control, candidate], maximum)
@@ -20,7 +23,7 @@ def bind(control, candidate, shared, policy, maximum):
             raise ValueError("different decoder pair")
     width, actual = inspect(shared)
     base, alt = [json.loads((f/"package/muxrt_model.json").read_bytes()) for f in (control, candidate)]
-    shared_target([base["targets"]["cuda"], alt["targets"]["cuda"]], policy["lengths"])
+    shared_target([base["targets"]["cuda"], alt["targets"]["cuda"]], policy["lengths"], unanimous=unanimous)
     # inspect() validates admission independently of the graph hash.
     for key in ("max_sessions", "step_batch", "open_batch"):
         base["targets"]["cuda"].pop(key, None)
@@ -46,6 +49,8 @@ def replay(host, control, candidate, shared, policy, mixes):
                         verified_sha256=check["output_sha256"])
         if "projection_peaks" in check:
             metadata["projection_peaks"] = check["projection_peaks"]
+        if "opening_batches" in check:
+            metadata["opening_batches"] = check["opening_batches"]
         workloads.append((jobs(mix, 17), len(mix), 17, metadata))
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin")
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):

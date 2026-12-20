@@ -68,6 +68,9 @@ class Model {
 public:
     virtual ~Model() = default;
     virtual std::unique_ptr<Session> open(std::string task, Json input) = 0;
+    // Select an opener for this initial tick only. The parent owns it and
+    // continues stepping all sessions. Invalid rows are still refused by open.
+    virtual Model& initial_batch(const Json&) { return *this; }
     virtual Json load_report() const { return nullptr; }
     virtual ResidentPool* resident_pool() { return nullptr; }
     virtual Json resident_pool_bytes() const { return nullptr; }
@@ -209,9 +212,10 @@ inline Json tick_sessions(StepBatch& batch, Model& model, Sessions& sessions, Js
                 throw std::runtime_error("duplicate session in initial batch");
             requested.push_back(std::move(id));
         }
+        auto& opener = model.initial_batch(jobs);
         for (size_t i = 0; i < jobs.size(); ++i) {
             try {
-                open_session(model, sessions, requested[i], jobs[i]);
+                open_session(opener, sessions, requested[i], jobs[i]);
             } catch (const std::exception& error) {
                 result.push_back({{"id", requested[i]}, {"error", error.what()}});
                 continue;

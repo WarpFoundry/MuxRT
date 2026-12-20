@@ -855,10 +855,23 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
 class RoutedDecoder final : public Model, public StepBatch {
     std::unique_ptr<Model> control, candidate;
     std::vector<size_t> lengths;
+    bool unanimous;
+    bool eligible(const Json& ids) const {
+        return ids.is_array() && std::binary_search(lengths.begin(),lengths.end(),ids.size());
+    }
 public:
     RoutedDecoder(std::unique_ptr<Model> base, std::unique_ptr<Model> alternate,
-                  std::vector<size_t> selected)
-        :control(std::move(base)),candidate(std::move(alternate)),lengths(std::move(selected)) {}
+                  std::vector<size_t> selected,bool together)
+        :control(std::move(base)),candidate(std::move(alternate)),lengths(std::move(selected)),unanimous(together) {}
+    Model& initial_batch(const Json& requests) override {
+        if (!unanimous) return *this;
+        for (const auto& row:requests) {
+            // A malformed request must not prevent valid peers from opening.
+            if (!row.contains("input") || !row["input"].contains("token_ids") ||
+                !eligible(row["input"]["token_ids"])) return *control;
+        }
+        return *candidate;
+    }
     BatchRows step_batch(const std::vector<Session*>& sessions) override {
         return step_batch_with_budget(sessions,0);
     }
@@ -871,12 +884,13 @@ public:
     Json load_report() const override {
         auto report=control->load_report();
         report["length_route"]={{"lengths",lengths},{"candidate",candidate->load_report()}};
+        if (unanimous) report["length_route"]["batch_rule"]="unanimous";
         return report;
     }
     std::unique_ptr<Session> open(string task,Json input) override {
         const auto& ids=input.at("token_ids");
         require(ids.is_array(),"expected token array");
-        bool selected=std::binary_search(lengths.begin(),lengths.end(),ids.size());
+        bool selected=eligible(ids);
         return (selected ? candidate : control)->open(std::move(task),std::move(input));
     }
 };
@@ -914,7 +928,10 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     if (!options.contains("length_route"))
         return lower(pool,plan,inspected,weights,bytes,nullptr,false);
     const auto& route=options.at("length_route");
-    require(route.is_object() && route.size()==3,"invalid shared graph route");
+    const bool together=route.contains("batch_rule");
+    require(route.is_object() && route.size()==(together ? 4 : 3),"invalid shared graph route");
+    if (together) require(route.at("batch_rule")=="unanimous" && plan.at("max_sessions")>1,
+                          "invalid shared graph batch rule");
     const auto& selected=route.at("lengths");
     const auto& capacity=options.at("graph").at("nodes").at(0).at("shape").at(0);
     require(selected.is_array() && !selected.empty(),"missing shared graph lengths");
@@ -934,9 +951,10 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     auto candidate=lower(pool,alternate,inspected ? &check : nullptr,weights,bytes,&layouts,true);
     if (inspected) {
         (*inspected)["length_route"]={{"lengths",lengths},{"workspace_bytes",check.at("workspace_bytes")}};
+        if (together) (*inspected)["length_route"]["batch_rule"]="unanimous";
         return nullptr;
     }
-    return std::make_unique<RoutedDecoder>(std::move(base),std::move(candidate),std::move(lengths));
+    return std::make_unique<RoutedDecoder>(std::move(base),std::move(candidate),std::move(lengths),together);
 }
 } // namespace graph
 

@@ -1,0 +1,373 @@
+{
+  "task": "decoder-shared-bursts-v1",
+  "policy": {
+    "schema": "decoder-shared-batch-v1",
+    "batch_size": 4,
+    "lengths": [
+      5,
+      10
+    ],
+    "total_session_mib": 16,
+    "max_session_mib": 16,
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+    "logical_sha256": "a835cbaee27791fbeef48feb72c1bfb7cb97d927c36f39f21dfd5b8d6e7831b1",
+    "files_sha256": {
+      "worker": "09bb78a8bf7e9f698f2a4880fc1d6b128f432b2abf229a8d1de860089903c0a1",
+      "weights.bin": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+    },
+    "plans_sha256": [
+      "78683120c50f3113273858a3a3aad22362149b8fd4e58e9f5cbf0c753973509c",
+      "9e2ff759e92fea5f364d05e708a989c755e4c99d549ffa24eb153b853f81a35e"
+    ],
+    "session_mib": [
+      4,
+      1
+    ]
+  },
+  "shared_sha256": "2b80de4f611206a17f50c1bf9bc3cfc6a61e1fee5f1a141701a3ec1c17aaf28a",
+  "trials": [
+    {
+      "prompt_lengths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "generated": 17,
+      "profiles": [
+        "control",
+        "control",
+        "control",
+        "control",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "control",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control",
+        "control"
+      ],
+      "verified_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "projection_peaks": {
+        "control": 4,
+        "candidate": 0
+      },
+      "serial_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "output_sha256": "ec28231dc6e2b9b1ba9cbca374f1e57d1740083540a3c9431b88240abdbae784",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          207.7536,
+          208.1487,
+          207.6836,
+          207.4674,
+          208.4536,
+          205.8605,
+          202.9116,
+          202.1065,
+          202.4164,
+          204.1389
+        ],
+        [
+          265.3195,
+          264.0977,
+          264.2406,
+          263.5805,
+          265.4196,
+          265.5194,
+          269.5922,
+          259.6673,
+          263.0358,
+          261.8294
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        5,
+        10,
+        5,
+        10,
+        1,
+        2,
+        3,
+        4,
+        5,
+        10,
+        5,
+        10,
+        6,
+        7,
+        8,
+        9
+      ],
+      "generated": 17,
+      "profiles": [
+        "candidate",
+        "candidate",
+        "candidate",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "control",
+        "candidate",
+        "candidate",
+        "candidate",
+        "candidate",
+        "control",
+        "control",
+        "control",
+        "control"
+      ],
+      "verified_sha256": "79815dcad7017f6b1c9933a1c420819c76afced60a69b273cdd62593d4d2218c",
+      "projection_peaks": {
+        "control": 4,
+        "candidate": 4
+      },
+      "serial_sha256": "79815dcad7017f6b1c9933a1c420819c76afced60a69b273cdd62593d4d2218c",
+      "output_sha256": "79815dcad7017f6b1c9933a1c420819c76afced60a69b273cdd62593d4d2218c",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          204.5726,
+          202.3758,
+          203.7549,
+          206.2226,
+          198.7678,
+          203.8266,
+          193.6606,
+          197.3282,
+          196.4626,
+          207.2493
+        ],
+        [
+          194.0627,
+          202.5991,
+          193.9206,
+          203.3302,
+          205.5934,
+          202.2309,
+          203.8456,
+          201.7868,
+          204.079,
+          195.4165
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        5,
+        1,
+        10,
+        2,
+        5,
+        3,
+        10,
+        4,
+        5,
+        6,
+        10,
+        7,
+        5,
+        8,
+        10,
+        9
+      ],
+      "generated": 17,
+      "profiles": [
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control",
+        "candidate",
+        "control"
+      ],
+      "verified_sha256": "670d96e260bb0a3c6371b2d68bc8cc982ac7dcabdbec8f26227568729a595dec",
+      "projection_peaks": {
+        "control": 2,
+        "candidate": 2
+      },
+      "serial_sha256": "670d96e260bb0a3c6371b2d68bc8cc982ac7dcabdbec8f26227568729a595dec",
+      "output_sha256": "670d96e260bb0a3c6371b2d68bc8cc982ac7dcabdbec8f26227568729a595dec",
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          193.8472,
+          199.4663,
+          212.8305,
+          192.3328,
+          192.9717,
+          195.6071,
+          203.2838,
+          209.4835,
+          206.6371,
+          209.0354
+        ],
+        [
+          326.2651,
+          331.593,
+          331.382,
+          328.919,
+          327.4311,
+          329.3383,
+          330.7264,
+          328.5012,
+          331.9643,
+          327.0188
+        ]
+      ]
+    }
+  ]
+}

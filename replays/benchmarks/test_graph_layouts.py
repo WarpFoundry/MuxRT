@@ -7,6 +7,7 @@ from unittest.mock import patch
 from builders.graph.batch import decoder_pair, select, sha
 from builders.graph.routes import package
 from .graph_route_trials import bind
+from .graph_routes import opening_batches
 from .graph_layouts import matched_decoder_plans
 
 
@@ -127,6 +128,19 @@ class DecoderPlans(unittest.TestCase):
         self.assertEqual(select(chosen, self.host, [*folders, dest], 16), path)
         with self.assertRaises(ValueError):
             select(chosen, self.host, [dest], 15)
+
+        together = dict(policy, schema="decoder-unanimous-v1")
+        folder = self.host.parent/"together"
+        package(together, self.host, *folders, folder, 16)
+        self.assertNotEqual(bind(*folders, folder, together, 8), chosen["graph_sha256"])
+        with self.assertRaises(ValueError):
+            bind(*folders, folder, policy, 8)
+
+    def test_opening_batches_from_dispatch(self):
+        rows = [dict(id=str(i), trace=[dict(turn=1, dispatch_us=100+i%2, batch_width=2)]) for i in range(4)]
+        self.assertEqual(opening_batches(rows, 4), [[0, 2], [1, 3]])
+        with self.assertRaises(ValueError):
+            opening_batches(rows[:-1], 4)
 
     def test_reject_unmatched_plans_before_running_workers(self):
         for lengths in ([4], [4, 4], [4, 17]):

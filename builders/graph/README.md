@@ -1010,6 +1010,32 @@ python3 -S -m builders.graph.batch "$OUT/decision.json" "$HOST" \
 
 graph-cuda 将两个程序交给同一次合批操作。执行器检查每个游标归属，按程序内的阶段对象分组，分别执行绑定。不同图不会共用节点、KV 页和临时槽。全批共用调度时间预算，结果按原始请求顺序返回。回放额外逐条执行基础请求，对照每个请求的输出。projection_peaks 表示一次投影合并的最大请求数，零表示未观察到合批。两张图都至少在一组中实际合批且所有负载通过性能筛选才推荐共享方案。
 
+#### 按开批请求统一选图
+
+在上一节的多会话筛选和最终复验中同时加上 `--unanimous`。AxonMill 输出 `decoder-unanimous-v1`。MuxRT 在一次开批的全部输入长度都通过筛选时使用候选图，其他情况整批走基础图。独立打开的请求仍按自身长度选图。工作进程只在创建会话时做一次决定，不会改写已有会话的状态或要求宿主重新排序。该策略不等待未来请求。
+
+以下命令沿用宽度 4 和两轮阶段报告。示例筛选长度为 5 和 10，复现时应按自身报告调整输入。去掉两处 `--unanimous` 并改用新的输出路径，即可对照逐条路由。
+
+```bash
+select_route() {
+  PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
+    "$OUT/panel0.json" "$OUT/panel257.json" --route-lengths --shared-worker \
+    --max-session-mib 16 "$@"
+}
+select_route --unanimous > "$OUT/together.json"
+python3 -S -m builders.graph.routes "$OUT/together.json" "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/together" --max-session-mib 16
+python3 -S -m replays.benchmarks.graph_route_trials "$HOST" "$OUT/plain" "$OUT/compact" \
+  "$OUT/together" "$OUT/together.json" --mix {1..16} \
+  --mix 5 10 5 10 1 2 3 4 5 10 5 10 6 7 8 9 \
+  --mix 5 1 10 2 5 3 10 4 5 6 10 7 5 8 10 9 > "$OUT/together-trials.json"
+select_route --unanimous --qualify "$OUT/together-trials.json" > "$OUT/together-decision.json"
+python3 -S -m builders.graph.batch "$OUT/together-decision.json" "$HOST" \
+  "$OUT/plain" "$OUT/together" --max-session-mib 16
+```
+
+诊断回放按首步的调度轮次和派发时间还原开批成员，核对批宽、整批选图和每个请求的后续步骤。报告只记录批内的请求下标。AxonMill 校验每个下标恰好出现一次，并按这些批次重算预期选图。独立计时回放关闭跟踪，另与串行输出摘要核对。
+
 ## 动态解码临时槽
 
 在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向带有同级 examples/stream_input 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。

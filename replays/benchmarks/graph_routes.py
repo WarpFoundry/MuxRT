@@ -35,6 +35,19 @@ def measure(host, deployments, wire, size, expected, env):
     return results
 
 
+def opening_batches(rows, width):
+    groups = {}
+    for row in rows:
+        step = row["trace"][0]
+        groups.setdefault((step["turn"], step["dispatch_us"]), []).append(int(row["id"]))
+    batches = list(groups.values())
+    sizes = {i: len(batch) for batch in batches for i in batch}
+    if any(not 1 <= sizes[int(row["id"])] <= width or
+           sizes[int(row["id"])] != row["trace"][0]["batch_width"] for row in rows):
+        raise ValueError("incomplete opening batch")
+    return batches
+
+
 def verify(host, control, routed, policy, lengths, compare_separate=None):
     if sha(host) != policy["host_sha256"] or hardware() != policy["hardware"]:
         raise ValueError("route replay host or hardware mismatch")
@@ -42,10 +55,13 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
     env.pop("PYTHONPATH", None)
     catalog = json.loads(subprocess.check_output([host, "resolve", routed], env=env, timeout=60))
     selected = set(policy["lengths"])
-    shared = policy["schema"] in ("decoder-shared-lengths-v1", "decoder-shared-batch-v1")
+    unanimous = policy["schema"] == "decoder-unanimous-v1"
+    shared = unanimous or policy["schema"] in ("decoder-shared-lengths-v1", "decoder-shared-batch-v1")
     if shared:
         plan, = catalog["plans"]
-        if (plan["options"]["length_route"]["lengths"] != policy["lengths"]
+        rule = "unanimous" if unanimous else None
+        if (plan["options"]["length_route"].get("batch_rule") != rule
+                or plan["options"]["length_route"]["lengths"] != policy["lengths"]
                 or plan["max_sessions"] != policy.get("batch_size", 1)):
             raise ValueError("unexpected shared plan")
     else:
@@ -85,12 +101,21 @@ def verify(host, control, routed, policy, lengths, compare_separate=None):
                     peaks[profile] = max(peaks[profile], op.get("projection_requests", 0))
     else:
         actual = [profiles[row["plan"]] for row in sorted(rows, key=lambda r: int(r["id"]))]
-    if actual != ["candidate" if n in selected else "control" for n in lengths]:
+    wanted = ["candidate" if n in selected else "control" for n in lengths]
+    if unanimous:
+        batches = opening_batches(traced, policy["batch_size"])
+        for batch in batches:
+            if any(lengths[i] not in selected for i in batch):
+                for i in batch:
+                    wanted[i] = "control"
+    if actual != wanted:
         raise ValueError("unexpected native profile")
     result = dict(lengths=lengths, profiles=actual, generated=17, output_sha256=expected,
                   host_sha256=policy["host_sha256"], hardware=policy["hardware"])
     if shared and policy.get("batch_size", 1) > 1:
         result["projection_peaks"] = peaks
+    if unanimous:
+        result["opening_batches"] = batches
     if compare_separate:
         if not shared or policy.get("batch_size", 1) > 1:
             raise ValueError("comparison requires shared routing")

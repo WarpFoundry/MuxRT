@@ -413,10 +413,7 @@ for line in sys.stdin:
                 assert_eq!(rows[i]["id"], job.id);
                 assert_eq!(rows[i]["calls"], calls);
                 assert_eq!(rows[i]["ms"], 42.);
-                assert_eq!(
-                    rows[i]["cutoff"].is_u64(),
-                    enabled == "timed" && competitor
-                );
+                assert_eq!(rows[i]["cutoff"].is_u64(), enabled == "timed" && competitor);
                 assert_eq!(
                     rows[i]["op"],
                     if calls == 1 {

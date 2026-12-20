@@ -3,11 +3,23 @@
 
 namespace muxrt::cuda {
 
+// Coordinates are already checked against the logical image before
+// mapping a virtual 2x nearest-neighbour image to its physical source.
+template<bool Upsampled>
+__device__ __forceinline__ int chw_offset(int c,int y,int x,int width) {
+    if constexpr (Upsampled) {
+        width>>=1;
+        x>>=1;
+        y>>=1;
+    }
+    return (c*width+y)*width+x;
+}
+
 // 128 threads per block. OIHW weights, square CHW input, 3x3 correlation.
 // Stride 1 uses symmetric padding, stride 2 pads on the right and bottom.
 // Output side must be a power of two. Preserve the flattened K order of
 // explicit im2col, but gather only a shared 16x32 tile at a time.
-template<class Rows>
+template<bool Upsampled=false,class Rows>
 __global__ void conv3x3(const float* w, const __grid_constant__ Rows rows, const float* bias,
                         int out, int in, int side, int stride, bool activate) {
     auto [x,y,skip]=rows.get();
@@ -27,7 +39,7 @@ __global__ void conv3x3(const float* w, const __grid_constant__ Rows rows, const
         for (int i=tid/32;i<16;i+=4) {
             int d=k+i, h=v+d/3%3, l=u+d%3;
             bool valid=d<in && col<pixels && unsigned(h)<unsigned(width) && unsigned(l)<unsigned(width);
-            b[i][tid%32]=valid ? x[(d/9*width+h)*width+l] : 0;
+            b[i][tid%32]=valid ? x[chw_offset<Upsampled>(d/9,h,l,width)] : 0;
         }
         __syncthreads();
         #pragma unroll

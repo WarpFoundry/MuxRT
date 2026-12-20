@@ -1,5 +1,6 @@
 #pragma once
 #include <cuda_runtime.h>
+#include <muxrt/fp32_conv.cuh>
 #include <muxrt/request_rows.cuh>
 #include <stdexcept>
 
@@ -25,7 +26,7 @@ struct Attention {
 };
 
 // CHW layout. Sampling convolutions use right/bottom zero padding only.
-template<class Rows>
+template<bool Upsampled=false,class Rows>
 __global__ void unfold(const __grid_constant__ Rows rows, int side, int stride, int size) {
     auto [x,y,unused]=rows.get();
     int i = blockIdx.x*blockDim.x + threadIdx.x;
@@ -33,7 +34,7 @@ __global__ void unfold(const __grid_constant__ Rows rows, int side, int stride, 
     int width = side/stride, at = i/(width*width);
     int u = (i%width)*stride + at%3 - (stride==1);
     int v = (i/width%width)*stride + at/3%3 - (stride==1);
-    y[i] = u<0 || u>=side || v<0 || v>=side ? 0 : x[(at/9*side+v)*side+u];
+    y[i] = u<0 || u>=side || v<0 || v>=side ? 0 : x[muxrt::cuda::chw_offset<Upsampled>(at/9,v,u,side)];
 }
 
 // A CHW channel join is two contiguous ranges in flattened element order.

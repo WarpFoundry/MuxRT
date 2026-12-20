@@ -56,14 +56,48 @@ def diagnostic(cmd, env, model):
     return gold, dict(denoise=max(peaks.values())), coverage(kinds, peaks)
 
 
+def matched_plans(folders):
+    if len(folders) != 2:
+        raise ValueError("expected exactly two denoising plans")
+    identities, hashes, reservations, counts = [], [], [], []
+    for folder in folders:
+        width, info = inspect_denoiser(folder)
+        hashes.append(info.pop("graph_sha256"))
+        reservations.append(info.pop("session_mib"))
+        package = folder/"package"
+        manifest, plugin, config, scheduler = [
+            json.loads((package/name).read_bytes()) for name in
+            ("muxrt_model.json", "plugin.json", "config.json", "scheduler_config.json")]
+        target = manifest["targets"]["cuda"]
+        del target["session_mib"]["$device"]
+        phase = target["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]
+        counts.append(len(phase.pop("nodes")))
+        graph = plugin["denoiser"]
+        graph.pop("scratch_slots", None)
+        for node in graph["nodes"]:
+            node.pop("implementation", None)
+        identities.append((width, info, digest([manifest, plugin, config, scheduler])))
+    if identities[0] != identities[1] or hashes[0] == hashes[1]:
+        raise ValueError("expected distinct plans on identical logical inputs and worker")
+    width, info, logical = identities[0]
+    return (width, width), dict(**info, task="diffuse-plan-comparison",
+        logical_sha256=logical, plans_sha256=hashes, session_mib=reservations, physical_nodes=counts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("folders", type=Path, nargs="+")
-    parser.add_argument("--compare-workers", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare-plans", action="store_true",
+                      help="compare two physical plans for the same logical graph and binary")
+    mode.add_argument("--compare-workers", action="store_true",
                         help="compare two binaries at the same width and admission limit")
     args = parser.parse_args()
-    widths, metadata = matched_packages(args.folders, inspect_denoiser, "diffuse", args.compare_workers)
+    if args.compare_plans:
+        widths, metadata = matched_plans(args.folders)
+    else:
+        widths, metadata = matched_packages(args.folders, inspect_denoiser, "diffuse", args.compare_workers)
     model = json.loads((args.folders[0]/"package/muxrt_model.json").read_bytes())["model"]
     commands = [[args.host, "run", f/"deploy.json"] for f in args.folders]
     env = dict(os.environ, MUXRT_POLICY="round-robin", PATH="/nonexistent")

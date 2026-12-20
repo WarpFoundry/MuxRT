@@ -1,6 +1,5 @@
 #pragma once
 #include "ops.cuh"
-#include <muxrt/fp32_conv.cuh>
 #include <muxrt/tensor_batch.hpp>
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -27,6 +26,7 @@ struct Tensor {
     int channels, side;
     string second{};
     int boundary=0;
+    bool upsampled=false;
     std::vector<string> sources() const {
         if (boundary) return {id,second};
         return {id};
@@ -139,20 +139,26 @@ class UNet {
         auto w=param(name+".weight",shape), bias=param(name+".bias",{out});
         int side=x.side/stride, pixels=side*side;
         int in=x.channels*(kernel==3 ? 9 : 1);
+        bool upsampled=x.upsampled;
         if (implicit) {
             require(kernel==3 && (side&(side-1))==0,"unsupported implicit convolution");
             return graph.mapped("conv3x3",out,side,skip.empty() ? std::vector<string>{x.id}
                 : std::vector<string>{x.id,skip},[residual=!skip.empty()](const Frame& f,float* y) {
                     return Spatial<const float*>{input(f,0),y,residual ? input(f,1) : nullptr};
                 },[=](auto rows,int n) {
-                    muxrt::cuda::conv3x3<<<dim3((pixels+31)/32,(out+63)/64,n),128>>>(
-                        w,rows,bias,out,in,side,stride,activate);
+                    dim3 grid((pixels+31)/32,(out+63)/64,n);
+                    if (upsampled)
+                        muxrt::cuda::conv3x3<true><<<grid,128>>>(w,rows,bias,out,in,side,stride,activate);
+                    else
+                        muxrt::cuda::conv3x3<<<grid,128>>>(w,rows,bias,out,in,side,stride,activate);
                 });
         }
         if (kernel==3) {
             int size=in*pixels, source=x.side;
             x=graph.spatial("unfold",in,side,x,"",[=](auto rows,int n) {
-                unfold<<<dim3((size+255)/256,1,n),256>>>(rows,source,stride,size);
+                dim3 grid((size+255)/256,1,n);
+                if (upsampled) unfold<true><<<grid,256>>>(rows,source,stride,size);
+                else unfold<<<grid,256>>>(rows,source,stride,size);
             });
         }
         return graph.spatial("gemm",out,side,x,skip,[=](auto rows,int n) {
@@ -171,14 +177,19 @@ class UNet {
         auto x=args.at(0);
         auto same=[&](Tensor y){return x.channels==y.channels && x.side==y.side;};
         bool implicit=op=="project" && node.contains("implementation");
+        bool resize=op=="nearest" && node.contains("implementation");
         bool view=op=="concat" && node.contains("implementation");
         require(!node.contains("implementation") ||
                 (implicit && node.at("implementation")=="implicit_3x3") ||
+                (resize && node.at("implementation")=="nearest_view") ||
                 (view && node.at("implementation")=="channel_view"),
                 "unsupported denoiser implementation");
         for (size_t i=0;i<args.size();++i)
             require(!args[i].boundary || (i==0 && (op=="norm" ||
                     (op=="project" && node.at("kernel")==1))),"unsupported channel view consumer");
+        for (size_t i=0;i<args.size();++i)
+            require(!args[i].upsampled || (i==0 && op=="project" && node.at("kernel")==3 &&
+                    node.at("stride")==1),"unsupported nearest view consumer");
         if (op=="project") {
             for (auto field:{"channels","kernel","stride"})
                 require(node.at(field).is_number_unsigned() && node.at(field)<=512,"bad projection field");
@@ -222,6 +233,7 @@ class UNet {
                 });
         }
         require(op=="nearest" && args.size()==1 && x.side>1 && x.side<=16,"bad upsample or unknown op");
+        if (resize) return {x.id,x.channels,2*x.side,{},0,true};
         int size=4*x.size(),side=x.side;
         return graph.spatial(op,x.channels,2*side,x,"",[=](auto rows,int n) {
             nearest<<<dim3((size+255)/256,1,n),256>>>(rows,side,size);
@@ -300,7 +312,7 @@ public:
         for (size_t i=0;i+1<values.size();++i) require(consumed[i],"unused denoiser value");
         graph.logical=0;
         auto result=values.back();
-        require(!result.boundary && result.channels==3 && result.side==32,"bad noise shape");
+        require(!result.boundary && !result.upsampled && result.channels==3 && result.side==32,"bad noise shape");
         return result;
     }
 };

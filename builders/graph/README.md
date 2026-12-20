@@ -654,6 +654,35 @@ python -m builders.graph.batch "$WORK/policy.json" "$HOST" "$WORK"/w{1,2,4} --ma
 
 使用绝对路径。36 MiB 仅为本次每会话 9 MiB 的计划预留，不含权重和常驻开销。最后一条命令核对本机硬件、宿主、插件、图、权重、调度器配置和预算后打印部署路径。测量采用 MUXRT_POLICY=round-robin。部署时保持相同调度配置。更换负载或运行环境后重新测量。
 
+### 最近邻上采样视图
+
+可选实现 nearest_view 将逻辑 CHW 图像的高宽扩大两倍，保留原始输入地址。只允许步幅 1 的 3×3 卷积从第一个输入读取。显式展开和隐式卷积先按放大后的坐标检查填充，再将有效坐标移位读取原始输入。每个请求保留独立指针。物理依赖直接连到原始输入，需重新计算临时槽。原有 nearest 仍是默认方案。
+
+沿用[安装版导入](#安装版去噪图导入)的 onnx、trace.json、check 和环境变量。先不带 --nearest-views 生成对照，再带该参数生成候选。两者独立重算槽位。以下命令使用 Bash。
+
+```bash
+for variant in control new; do
+  flags=()
+  if [ "$variant" = new ]; then flags=(--nearest-views); fi
+  PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.denoiser_plan onnx "$variant.json" \
+    --channel-views --observations trace.json --minimum-bytes 4194304 "${flags[@]}"
+  "$HOST" import "$CHECKPOINT" "$variant-probe" --graph "$EXPORTS/denoiser.onnx" --plan "$variant.json"
+  python3 "$check" "$HOST" "$variant-probe" --observations "$variant-trace.json"
+  PYTHONPATH="$AXONMILL" python3 -m axonmill.compilers.denoiser_plan "$variant-probe" \
+    "$variant-slots.json" --scratch --observations "$variant-trace.json"
+  "$HOST" import "$CHECKPOINT" "${variant}1" --graph "$EXPORTS/denoiser.onnx" --max-sessions 4 --plan "$variant-slots.json"
+  "$HOST" import "$CHECKPOINT" "${variant}4" --graph "$EXPORTS/denoiser.pt2" --max-sessions 4 --batch-size 4 --plan "$variant-slots.json"
+done
+for w in 1 4; do
+  python3 -m replays.benchmarks.native_stock.check_nearest_view "control$w" "new$w"
+  python3 -m replays.benchmarks.native_stock.denoise_batch --compare-plans "$HOST" "control$w" "new$w"
+done
+python3 -m replays.benchmarks.native_stock.denoise_batch_latents "$HOST" \
+  --pair "$PWD" control1 --pair "$PWD" control4 --pair "$PWD" new1 --pair "$PWD" new4
+```
+
+--compare-plans 校验相同权重、工作进程、逻辑图、调度器配置、会话上限和批宽，允许实现选择、临时槽、物理节点和设备会话预留不同。这类报告只对比执行计划，不能用于筛选批宽。
+
 ### 空间算子的覆盖与复测
 
 使用上节流程，改用包含 scratch_slots 的联合计划，每会话 8 MiB，四个会话合计 32 MiB。对照版本为 38088f57。用同一宿主、同一计划和权重分别搭配旧、新 worker 导入 OLD 和 NEW 下的 w1、w2、w4。计时数据来自 ONNX。在 NEW 下另取同一模型的 Torch 图，以 8 个会话和宽度 8 创建 w8。以下 SOURCE_OLD 和 SOURCE_NEW 分别指向两份源码根目录。

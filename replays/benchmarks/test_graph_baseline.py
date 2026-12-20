@@ -638,6 +638,32 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
 
+    def test_short_reduction_profiles(self):
+        prefix = "short-reduction/"
+        external = read(prefix+"external")
+        pair = read(prefix+"comparison")["primary"]
+        self.assertEqual(external["identity"]["worker_sha256"], pair["workers_sha256"]["candidate"])
+        self.assertEqual(external["identity"]["manifest_sha256"], pair["files_sha256"]["muxrt_model.json"])
+        self.assertEqual(external["medians"], json.loads(json.dumps(summarize(external["runs"]))))
+        for n in (16, 128, 512):
+            report = read(prefix+f"activity-{n}")["activity"]
+            self.assertEqual(report["prompt_tokens"], n)
+            self.assertEqual(report["graph_sha256"], external["identity"]["graph_sha256"])
+            self.assertEqual(report["plan_sha256"], pair["graph_sha256"])
+            for slot, stage in zip(("old", "new"), report["workers"], strict=True):
+                raw = read(prefix+f"{slot}-{n}")
+                self.assertEqual(stage["worker_sha256"], raw["worker_sha256"])
+                self.assertEqual(raw["generated"], report["generated"])
+                for phase in ("prefill", "decode"):
+                    cost = stage[phase]
+                    self.assertAlmostEqual(cost["span_us"], sum(v for k, v in cost.items() if k != "span_us"))
+                    self.assertAlmostEqual(cost["projection_us"], sum(
+                        row["kernel_us_per_request"] for row in raw["verified_projections"] if row["phase"] == phase))
+            change, = [row for row in report["changes"] if row["phase"] == "decode"]
+            self.assertEqual((change["rows"], change["inputs"], change["outputs"]), (1, 576, 1536))
+            self.assertTrue(change["baseline"].startswith("tiled_projection<"))
+            self.assertEqual(change["candidate"], "narrow_projection<4>")
+
     def test_short_attention_dispatch_and_bindings(self):
         prefix = "short-attention/"
         anchor = read(prefix+"comparison")["primary"]

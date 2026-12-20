@@ -231,7 +231,9 @@ static Dispatch tiled(const Rows& binding,const B* w,int k,int n,int rows) {
 struct GridPolicy {
     int multiprocessors=0;
     bool eight_outputs(int k,int n) const {
-        return k>=512 && (k%256==0 || k%192==0) && n%32==0 && n/16<=2*multiprocessors;
+        // Short reductions can use another wave of panels before the
+        // extra warps of the eight-output layout outweigh their benefit.
+        return k>=512 && (k%256==0 || k%192==0) && n%32==0 && n/16<=(k<768 ? 3 : 2)*multiprocessors;
     }
     // With few independent warps, issue more loads ahead of each MMA
     // dependency chain. Only unroll complete groups of 16 input features.

@@ -1037,10 +1037,36 @@ python3 -m replays.benchmarks.graph_layouts "$HOST" "$BASELINE" "$CANDIDATE" --p
 通用内核。遇到末块中含有非有限值的片段时，按每个查询可见的值逐列计算，
 避免未来位置的异常值影响较早输出。129 个输入的回放也检查额外的单行尾部。
 
+### 短归约投影复验
+
+按下节准备同一份单流部署，分别使用 40be3be4 和本版执行器，保留 mapping.json。
+用 graph_layouts --compare-workers 16 128 512 --token-start 1024 双向测量两份导入图。
+以下命令在 MuxRT 根目录运行，OUT 指向已有绝对目录，HOST 为原生宿主，
+ACTIVITY 为 CUPTI 采集库。保留同一 ONNX 部署上的独立分析，不与 SDK 计时混跑。
+
+```sh
+nvcc -std=c++17 --default-stream per-thread -O3 -arch=sm_120 \
+  -Isrc/plugins/devices/cuda/native/include replays/benchmarks/graph_cuda/projection.cu -o "$OUT/projection"
+"$OUT/projection"
+"$OUT/projection" --measure-panels
+for n in 16 128 512; do
+  for w in old new; do
+    python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$OUT/onnx-$w" "$ACTIVITY" \
+      --prompt-tokens "$n" --decode-steps 16 --verify-projections > "$OUT/$w-$n.json"
+  done
+  (cd "$AXONMILL" && python3 -S -m axonmill.compilers.compare_workers \
+    "$OUT/onnx-forward.json" "$OUT/onnx-reverse.json" --activity "$OUT/old-$n.json" "$OUT/new-$n.json")
+done
+```
+
+独立微基准按 16、8、8、16 输出顺序计时，轮换读取 192 MiB 等值权重。
+每轮先预热 512 次，再以 CUDA 事件测 2048 次的平均微秒数。该测试不参与运行时选择。
+
 ### 单流 BF16 投影的八输出布局
 
 装载时从 GPU 多处理器数量与权重形状选择布局。输入宽度至少 512 且为 192 或 256 的倍数，
-输出宽度为 32 的倍数，原 16 输出网格的块数不超过多处理器数的两倍时才考虑。
+输出宽度为 32 的倍数。用输出宽度除以 16 得到原网格块数。
+输入宽度小于 768 时上限为多处理器数的三倍，其他宽度上限为两倍。
 限于单流增量图的可打包投影。与词嵌入共享、已配对的门控权重以及合批请求
 保留原路径。模型文件仍是标准 BF16，布局转换不额外保留一份权重。
 

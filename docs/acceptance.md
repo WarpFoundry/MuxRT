@@ -1,5 +1,38 @@
 # 需求、实现与提交对照
 
+## 短归约投影的设备分派
+
+2026-12-21，对照 40be3be4，RTX 5060 Ti，SmolLM2-135M-Instruct BF16，
+上下文容量 528，预填充块 128，单流贪心。输入宽度在 [512,768) 且满足原对齐约束时，
+CUDA 设备后端允许原 16 输出网格每个 SM 最多三个块采用八输出布局。
+其余宽度保留两个块上限，不改变磁盘格式、会话预算或图导入。
+[复现命令](../builders/graph/README.md#短归约投影复验)和[归档](../replays/evidence/graph-checkpoint/short-reduction)。
+
+[CUDA 正确性](../replays/evidence/graph-checkpoint/short-reduction/verification.txt)包括 280 组八输出形状、
+两种候选和尾部哨兵。[单行独立计时](../replays/evidence/graph-checkpoint/short-reduction/panels.txt)
+在 36 个 SM 上覆盖输入 512、576、768，输出 1184 到 1760 的五档。768 和 1760
+也有局部收益，缺少对应的整机验证，未继续放宽分派。
+
+[双图 SDK](../replays/evidence/graph-checkpoint/short-reduction/comparison.json)按 16、128、512 个输入，
+每长度两个启动方向、每方向 24 对计时，生成 ID、各位置前八候选摘要及独立短提示的全词表摘要一致。
+ONNX 解码提升 1.25%～4.15%，111/144 对更快。Torch 提升 2.26%～3.14%，127/144 对更快。
+首词没有稳定提升。两份包来自同一模型，不能证明跨架构收益。
+
+AxonMill 用硬件、宿主、计划、权重和执行器摘要核对独立的 ONNX 活动记录。
+在 [16](../replays/evidence/graph-checkpoint/short-reduction/activity-16.json)、
+[128](../replays/evidence/graph-checkpoint/short-reduction/activity-128.json)、
+[512](../replays/evidence/graph-checkpoint/short-reduction/activity-512.json) 输入下，
+576 到 1536 的投影在 16 步解码中的合计分别从 5998、6002、5988 降到
+5237、5238、5229 微秒。128 输入新版一次采集因事件重叠被拒收，重新采集通过。
+步间等待有较大波动，不能把内核节省时间直接当作端到端收益。
+
+[外部 ABBA 复测](../replays/evidence/graph-checkpoint/short-reduction/external.json)
+核对 272 个参数，vLLM 0.35.0 捕获 1、16、128、512，关闭前缀复用和推测解码。
+对应三个长度，MuxRT 首词为 2.37、3.23、13.77 ms，对照为 5.46、5.38、6.34 ms。
+解码为 563、558、508 token/s，对照为 729、730、714 token/s。
+10 ms 采样峰值 546 对 628 MiB。24 条随机请求有 7 条跨引擎序列不同，
+该面板没有任务标签，无法据此判断准确率。未达到发布目标。
+
 ## 短上下文直接注意力
 
 2026-12-21，在 RTX 5060 Ti 上与 92d7b6f2 对照。

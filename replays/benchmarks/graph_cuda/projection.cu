@@ -78,12 +78,64 @@ void verify_eight(int k,int n) {
     for (auto p:{x,w,packed,y,gold}) check(cudaFree(p));
 }
 
-int main() {
+// Isolate the single-row grid choice with a rotating 192 MiB weight working set.
+// Uniform data has the same bytes in both packed layouts. Nonuniform values
+// and output guards are covered separately by verify_eight.
+void measure_panels() {
+    int device, sm;
+    check(cudaGetDevice(&device));
+    check(cudaDeviceGetAttribute(&sm,cudaDevAttrMultiProcessorCount,device));
+    GridPolicy grid{sm};
+    constexpr int bytes=192<<20, repeats=4, launches=512;
+    B *x,*w,*y;
+    check(cudaMalloc(&x,768*sizeof(B)));
+    check(cudaMalloc(&y,1760*sizeof(B)));
+    check(cudaMalloc(&w,bytes));
+    check(cudaMemset(w,0x3c,bytes));
+    check(cudaMemset(x,0x3d,768*sizeof(B)));
+    cudaEvent_t start,end;
+    check(cudaEventCreate(&start));
+    check(cudaEventCreate(&end));
+    std::cout<<"sm inputs outputs tiled_us narrow_us narrow_us tiled_us\n";
+    for (int k:{512,576,768}) for (int n:{1184,1280,1536,1728,1760}) {
+        std::cout<<sm<<" "<<k<<" "<<n;
+        for (bool eight:{false,true,true,false}) {
+            auto run=[&] {
+                for (int i=0;i<launches;++i) {
+                    auto panel=w+k*n*(i%(bytes/sizeof(B)/(k*n)));
+                    if (eight) launch_eight({x,y},panel,k,n,1,0,grid);
+                    else launch_projection<true>(ContiguousRows{x,y},panel,k,n,1,0,grid);
+                }
+            };
+            run();
+            check(cudaEventRecord(start));
+            for (int j=0;j<repeats;++j) run();
+            check(cudaEventRecord(end));
+            check(cudaEventSynchronize(end));
+            float ms;
+            check(cudaEventElapsedTime(&ms,start,end));
+            std::cout<<" "<<ms*1000/(repeats*launches);
+        }
+        std::cout<<"\n";
+    }
+    check(cudaEventDestroy(start));
+    check(cudaEventDestroy(end));
+    for (auto p:{x,w,y}) check(cudaFree(p));
+}
+
+int main(int argc,char** argv) {
+    if (argc==2 && !std::strcmp(argv[1],"--measure-panels")) {
+        measure_panels();
+        return 0;
+    }
+    if (argc!=1) throw std::invalid_argument("expected no arguments or --measure-panels");
     if (GridPolicy{16}.eight_outputs(1024,1024) || !GridPolicy{36}.eight_outputs(1024,1024) ||
         GridPolicy{36}.eight_outputs(1024,2048) || GridPolicy{36}.eight_outputs(1024,1008) ||
         !GridPolicy{36}.eight_outputs(768,1024) || GridPolicy{36}.eight_outputs(1088,1024) ||
         !GridPolicy{36}.eight_outputs(576,192) || GridPolicy{36}.eight_outputs(384,192) ||
-        GridPolicy{36}.eight_outputs(576,1184))
+        !GridPolicy{36}.eight_outputs(576,1728) || GridPolicy{36}.eight_outputs(576,1760) ||
+        !GridPolicy{32}.eight_outputs(512,1536) || GridPolicy{31}.eight_outputs(512,1536) ||
+        GridPolicy{36}.eight_outputs(768,1184) || GridPolicy{36}.eight_outputs(576,1520))
         throw std::runtime_error("eight-output dispatch policy");
     GridPolicy grid{36};
     if (grid.prompt_alternate(16,1024,1024)!=32 || grid.prompt_alternate(17,1024,1024)!=0 ||
@@ -93,7 +145,10 @@ int main() {
         throw std::runtime_error("prompt load depth policy");
     for (int k:{512,576,768,960,1024,1280,1536,1728,2048,3072}) verify_eight(k,1024);
     verify_eight(576,192);
-    std::cout<<"220 eight-output shapes matched canonical rows for both candidates\n";
+    verify_eight(512,1536);
+    verify_eight(576,1536);
+    verify_eight(576,1728);
+    std::cout<<"280 eight-output shapes matched canonical rows for both candidates\n";
     for (int k:{64,192,256,1024,2048,3072}) verify(k,1024,1);
     for (int rows:{32,63,64,65,127,128,512}) verify(256,2048,rows);
     if (GridPolicy{36}.variant(1,1024,2048,0)!=2 ||

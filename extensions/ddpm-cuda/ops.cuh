@@ -19,8 +19,18 @@ __global__ void unfold(const float* x, float* y, int side, int stride, int size)
     y[i] = u<0 || u>=side || v<0 || v>=side ? 0 : x[(at/9*side+v)*side+u];
 }
 
+// A CHW channel join is two contiguous ranges in flattened element order.
+struct ChannelView {
+    const float *first, *second;
+    int boundary;
+    __device__ float operator[](int i) const {
+        return i<boundary ? first[i] : second[i-boundary];
+    }
+};
+
 // Each block forms a 64 x 32 tile of W[out,in] X[in,pixels].
-__global__ void gemm(const float* w, const float* x, float* y, const float* bias,
+template<class Input>
+__global__ void gemm(const float* w, Input x, float* y, const float* bias,
                      int out, int in, int pixels, const float* skip, bool activate) {
     __shared__ float a[64][17], b[16][32];
     int col=blockIdx.x*32+threadIdx.x, row=blockIdx.y*64+threadIdx.y;
@@ -63,7 +73,8 @@ __device__ float total(float v) {
     return result;
 }
 
-__global__ void norm(const float* x, float* y, const float* gamma, const float* bias,
+template<class Input>
+__global__ void norm(Input x, float* y, const float* gamma, const float* bias,
                      int count, int pixels, bool activate, const float* time) {
     int start=blockIdx.x*count;
     float sum=0;

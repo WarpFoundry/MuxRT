@@ -1,0 +1,176 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "files": {
+    "config.json": "49579448cd5728fb83f14186de12464eee143d2f5dccb11b8e13744d712eae9d",
+    "scheduler_config.json": "da5d9d26605d2aab854e8f2f2b26d3a407618de17b948bdb7d3846fb0561c7d3",
+    "diffusion_pytorch_model.safetensors": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+  },
+  "seed": 2000,
+  "rgb_sha256": [
+    "2971f91376832a8da5ea188d8578874300c4b80d351e73d69577a87cf65eb038",
+    "280f48ea152db45a2c34c1decc2c996914cdf7129aaf0880eb24bcc2b65da853",
+    "1ed8e63a82fb0e4530beb33a47a6ba6236869368af1e69c443588e1ae947c0f9",
+    "be6e09922a3eaf95413a0bd0e3cc3f010c63d55b78bda339031af549f02c7ef9",
+    "be0db794e9e05de0af7e3580ea3bf77da0185974e28b71fd869582705d8ce895",
+    "a9a891cd1db67f85a6a38448d4d49fe3f56fa874d24363606321aeb011761c95",
+    "a316211b35999a734a2fb8f9158628a8ee2d1e17c0943f41db263a46009b8865",
+    "0d76802d704c67beef6db1a93f88c80c95fd9a0fa23fa2971dbfd00380e8f7cf",
+    "58ce17ddd3281ee5e87295ee083f10946f91ec1fdeb106a20cbc7b874d7baa84",
+    "40442f30e8d689ac591c61a7d8fbec0a47d19c4ad4ef753559808e90066e2315",
+    "c22deb612c961ef9494aaaba5332c913e6cef971a65df89d9bb422f097be37cf",
+    "9371c5ebe77cdd1061d3d4474d7db408770532a3d4a0a9c53c6ca3ad9ce18ac2",
+    "60a4cff770e4205ac86275a9db542bb2716aac66ce5700d526d20a19e82cae06",
+    "2cc598967debe7a48b632b15e65410f01a577ae081d1a97d6eb26bcc938052a7",
+    "bb1fd55d3a3ea86db411e142e1f3f997b53dd7882927ace828b872636a3a789b",
+    "fd2d5fb81e78fc9bcb88e3cefe11046bda185ee82b928fbc82fe101065862f3d",
+    "b8ae6d496a7beaee1e350e016978bf02b87314aee33e46fdc0941b7fba85f1a6",
+    "47b5b25e2098250314c91d13416c8522a60a4afdeefbb1ca13d2a4394492a5f5",
+    "ab4c421e84948dec4dbb48d8db2d95477c1642aea3a659ddf4455e0607cc4ef1",
+    "682b8c5f822858775f371ddd010e6756b6363fcdae10fd04c7f2de53ea970bd9"
+  ],
+  "sdk_sha256": "82b3ae0d94db9f86205893c948419d2006423017c1e83cf138299aaa6f3aabbf",
+  "worker_sha256": "b14c90b00e38e657cb8d9da7056da6f84bac09aede2f1c726c551ad1063a090e",
+  "steps": 16,
+  "orders": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      1
+    ]
+  ],
+  "variants": [
+    {
+      "name": "base",
+      "session_mib": 7,
+      "implicit": 52,
+      "descriptor_sha256": "84a4e237b559c415571f5bb19bf6435bfd15724ed2ef7a23046f78ff64f7f626",
+      "request_ms": [
+        260.263381,
+        260.779888,
+        260.881603,
+        260.64334,
+        261.141113,
+        260.253949,
+        261.230338,
+        260.427511,
+        260.548802,
+        259.965238,
+        260.305374,
+        260.573334,
+        260.409186,
+        260.662632,
+        260.072877,
+        260.710164,
+        260.782224,
+        260.584639,
+        260.247489,
+        259.612412
+      ],
+      "median_ms": 260.561068
+    },
+    {
+      "name": "joined",
+      "session_mib": 6,
+      "implicit": 52,
+      "descriptor_sha256": "ee283c8713fd40b8648727dc26728f7198014aa2deea445bee17989670f8c162",
+      "request_ms": [
+        258.65874,
+        258.46095,
+        259.276084,
+        259.173394,
+        259.998537,
+        259.923413,
+        258.965178,
+        259.438374,
+        259.582103,
+        258.195235,
+        260.48925,
+        259.414117,
+        259.719915,
+        258.592788,
+        259.199334,
+        259.531406,
+        258.412935,
+        259.382219,
+        259.528072,
+        258.816203
+      ],
+      "median_ms": 259.3291515
+    }
+  ]
+}

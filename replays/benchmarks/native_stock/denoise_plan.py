@@ -36,8 +36,28 @@ def run(host, checkpoint, package, work, jobs, planned, observations):
         nodes = info["target"]["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]
         assert nodes[0]["reads"] == ["latent"] and nodes[-1]["write"] == "latent"
         kinds = {n["op"].split(".")[0] for n in nodes}
-        assert {"gemm", "group_norm", "attention", "concat", "nearest", "advance"} <= kinds
+        assert {"gemm", "group_norm", "attention", "nearest", "advance"} <= kinds
+        logical = json.loads((package/"plugin.json").read_bytes())["denoiser"]["nodes"]
+        joins = [n for n in logical if n["op"] == "concat"]
+        assert joins and sum(n["op"].startswith("concat.") for n in nodes) == sum(
+            n.get("implementation") != "channel_view" for n in joins)
         assert kinds & {"unfold", "conv3x3"}
+        for index, join in enumerate(logical, 2):
+            if join.get("implementation") != "channel_view":
+                continue
+            # A valid first consumer must not hide an incompatible second one.
+            bad = json.loads((package/"plugin.json").read_bytes())
+            changed = bad["denoiser"]["nodes"]
+            uses = [n for n in changed if n["inputs"][0] == index]
+            if len(uses) < 2:
+                continue
+            uses[-1].update(op="project", kernel=3)
+            path = work/"bad-view.json"
+            path.write_text(json.dumps(bad))
+            rejected = subprocess.run([folder/"worker", "--inspect", checkpoint, path],
+                                      capture_output=True, text=True, timeout=30)
+            assert rejected.returncode and "unsupported channel view consumer" in rejected.stderr
+            break
     p = subprocess.run([host, "run", deployment], input="".join(json.dumps(x)+"\n" for x in jobs),
                        text=True, stdout=subprocess.PIPE, env=env, timeout=180, check=True)
     results = {r["id"]:r for r in map(json.loads,p.stdout.splitlines())}

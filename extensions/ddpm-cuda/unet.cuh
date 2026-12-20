@@ -25,9 +25,22 @@ constexpr auto filename="diffusion_pytorch_model.safetensors";
 struct Tensor {
     string id;
     int channels, side;
+    string second{};
+    int boundary=0;
+    std::vector<string> sources() const {
+        if (boundary) return {id,second};
+        return {id};
+    }
     int pixels() const { return side*side; }
     int size() const { return channels*pixels(); }
 };
+
+// The executor tracks both source lifetimes through the last consumer.
+template<class Launch>
+void bind_input(const Frame& f,int boundary,Launch launch) {
+    if (boundary) launch(ChannelView{input(f,0),input(f,1),boundary},2);
+    else launch(input(f,0),1);
+}
 
 // Inspection and load lower the same topology. The platform owns all
 // intermediate buffers, including convolution columns and long skip edges.
@@ -101,31 +114,43 @@ class UNet {
                 unfold<<<(size+255)/256,256>>>(input(f,0),y,source,stride,size);
             });
         }
-        std::vector<string> inputs{x.id};
+        auto inputs=x.sources();
+        int boundary=x.boundary;
         bool residual=!skip.empty();
         if (residual) inputs.push_back(skip);
         return graph.emit("gemm",out,side,inputs,[=](const Frame& f,float* y) {
-            gemm<<<dim3((pixels+31)/32,(out+63)/64),dim3(32,8)>>>(
-                w,input(f,0),y,bias,out,in,pixels,residual ? input(f,1) : nullptr,activate);
+            bind_input(f,boundary,[&](auto source,int extra) {
+                gemm<<<dim3((pixels+31)/32,(out+63)/64),dim3(32,8)>>>(
+                    w,source,y,bias,out,in,pixels,residual ? input(f,extra) : nullptr,activate);
+            });
         });
     }
     Tensor normalize(const string& name, Tensor x, bool activate=true, string time={}) {
         auto g=param(name+".weight",{x.channels}), b=param(name+".bias",{x.channels});
-        std::vector<string> inputs{x.id};
+        auto inputs=x.sources();
+        int boundary=x.boundary;
         bool timed=!time.empty();
         if (timed) inputs.push_back(time);
         int size=x.size()/32,pixels=x.pixels();
         return graph.emit("group_norm",x.channels,x.side,inputs,[=](const Frame& f,float* y) {
-            norm<<<32,256>>>(input(f,0),y,g,b,size,pixels,activate,timed ? input(f,1) : nullptr);
+            bind_input(f,boundary,[&](auto source,int extra) {
+                norm<<<32,256>>>(source,y,g,b,size,pixels,activate,timed ? input(f,extra) : nullptr);
+            });
         });
     }
     Tensor apply(const Json& node,const std::vector<Tensor>& args) {
         auto op=node.at("op").get<string>();
         auto x=args.at(0);
         auto same=[&](Tensor y){return x.channels==y.channels && x.side==y.side;};
-        bool implicit=node.contains("implementation");
-        require(!implicit || (op=="project" && node.at("implementation")=="implicit_3x3"),
+        bool implicit=op=="project" && node.contains("implementation");
+        bool view=op=="concat" && node.contains("implementation");
+        require(!node.contains("implementation") ||
+                (implicit && node.at("implementation")=="implicit_3x3") ||
+                (view && node.at("implementation")=="channel_view"),
                 "unsupported denoiser implementation");
+        for (size_t i=0;i<args.size();++i)
+            require(!args[i].boundary || (i==0 && (op=="norm" ||
+                    (op=="project" && node.at("kernel")==1))),"unsupported channel view consumer");
         if (op=="project") {
             for (auto field:{"channels","kernel","stride"})
                 require(node.at(field).is_number_unsigned() && node.at(field)<=512,"bad projection field");
@@ -155,6 +180,10 @@ class UNet {
         if (op=="concat") {
             require(args.size()==2 && x.side==args[1].side && x.side>1 &&
                     x.channels+args[1].channels<=512,"bad concat");
+            if (view) {
+                require(x.id!=args[1].id,"duplicate channel view source");
+                return {x.id,x.channels+args[1].channels,x.side,args[1].id,x.size()};
+            }
             int a=x.size(),b=args[1].size();
             return graph.emit(op,x.channels+args[1].channels,x.side,{x.id,args[1].id},
                 [a,b](const Frame& f,float* y) {
@@ -233,7 +262,7 @@ public:
         for (size_t i=0;i+1<values.size();++i) require(consumed[i],"unused denoiser value");
         graph.logical=0;
         auto result=values.back();
-        require(result.channels==3 && result.side==32,"bad noise shape");
+        require(!result.boundary && result.channels==3 && result.side==32,"bad noise shape");
         return result;
     }
 };

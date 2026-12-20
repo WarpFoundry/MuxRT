@@ -127,3 +127,28 @@ done
 ```
 
 Deploy the selected worker with its descriptor. The optional second argument to extensions/ddpm-cuda/build.sh installs an external descriptor into a fresh build. Repeat validation for a new binary. The extra logical field on observations identifies the producing descriptor value. Zero marks operations outside the imported graph.
+
+## Two-source channel views
+
+Start with the m0 descriptor from the implicit convolution replay above. AxonMill b3a8def marks compatible logical joins with `implementation: "channel_view"`. Both Torch and ONNX imports produced the same candidate bytes. The native extension independently checks every reader, exposes both inputs to the existing scratch planner and preserves the original channel order. Baseline descriptors keep explicit copies, including for consumers without view support.
+
+```sh
+mkdir -p "$work/joined"
+cp "$work/m0/worker" "$work/joined/"
+python3 -I "$AXONMILL/axonmill/compilers/channel_view.py" "$work/m0/plugin.json" "$work/joined/plugin.json"
+python3 "$bench/denoise_plan.py" "$host" "$CHECKPOINT" "$work/m0" "$work/joined" \
+  --observations "$work/joined.json" > "$work/view-images.json"
+cmp "$work/view-images.json" "$evidence/images.json"
+python3 "$bench/denoise_latents.py" "$host" "$CHECKPOINT" "$PWD" "$PWD" \
+  --baseline-descriptor "$work/m0/plugin.json" --candidate-descriptor "$work/joined/plugin.json" > "$work/view-latents.json"
+cmp "$work/view-latents.json" "$evidence/latents.json"
+python3 -I "$AXONMILL/axonmill/compilers/phase_memory.py" "$work/joined.json" > "$work/joined-memory.json"
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$work/m0" "$work/joined" \
+  --rounds 20 --steps 12 --seed 1000 > "$work/view-screen.json"
+python3 "$bench/denoise_variants.py" "$host" "$CHECKPOINT" "$work/m0" "$work/joined" \
+  --rounds 20 --steps 16 --seed 2000 > "$work/view-holdout.json"
+python3 -I "$AXONMILL/axonmill/compilers/select_variant.py" "$work/view-screen.json" \
+  --holdout "$work/view-holdout.json" --candidate "$work/joined/plugin.json"
+```
+
+The m0 package appears as base in the [screen](channel-view/screen.json) and [holdout](channel-view/holdout.json). Both used a single worker binary across variants. The separate latent comparison used an instrumented binary. The replay also changes one reader after another compatible reader and checks that native inspection refuses the invalid descriptor.

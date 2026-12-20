@@ -60,6 +60,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("host", "checkpoint", "baseline_source", "candidate_source"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--baseline-descriptor", type=Path)
     parser.add_argument("--candidate-descriptor", type=Path)
     args = parser.parse_args()
     jobs = requests()
@@ -73,8 +74,9 @@ def main():
                 trace.unlink()
             else:
                 package, trace = instrument(source, root)
-            if i and args.candidate_descriptor:
-                shutil.copyfile(args.candidate_descriptor, package/"plugin.json")
+            descriptor = args.candidate_descriptor if i else args.baseline_descriptor
+            if descriptor or (i and args.baseline_descriptor):
+                shutil.copyfile(descriptor or source/"extensions/ddpm-cuda/plugin.json", package/"plugin.json")
             # The service can interleave requests. Validate the ordered SDK trace
             # separately and compare the service as a multiset of position/hash pairs.
             run(args.host, args.checkpoint.resolve(), package, root/"run", jobs, False, None)

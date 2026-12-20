@@ -38,7 +38,7 @@ struct Denoise {
     std::vector<uint64_t> slots;
     uint64_t bytes=2*latent_bytes; // Prior and pending iteration state.
 
-    Denoise(const fs::path& root,muxrt::CudaFixedPool* pool=nullptr) {
+    Denoise(const fs::path& root,const fs::path& descriptor,muxrt::CudaFixedPool* pool=nullptr) {
         UNet net(graph,root);
         if (pool) net.load(*pool,root);
         auto image=graph.emit("latent",3,32,{},[](const Frame& f,float* x) {
@@ -59,7 +59,7 @@ struct Denoise {
             }
             check(cudaMemcpy(y,code,sizeof(code),cudaMemcpyHostToDevice));
         });
-        auto noise=net.lower(image,time);
+        auto noise=net.lower(image,time,descriptor);
         std::array<float,1000> alpha;
         double product=1;
         for (int i=0;i<1000;++i) alpha[i]=product*=1-(0.0001+i*0.0199/999);
@@ -113,7 +113,7 @@ static execution::Decision finish(const string&, const string&, const Json& inpu
 int main(int argc, char** argv) try {
     using namespace ddpm;
     if (argc==4 && string(argv[1])=="--inspect") {
-        Denoise inspected{argv[2]};
+        Denoise inspected{argv[2],argv[3]};
         std::cout << Json{{"files",{"config.json","scheduler_config.json",filename}},{"target",inspected.target()}} << '\n';
         return 0;
     }
@@ -121,7 +121,7 @@ int main(int argc, char** argv) try {
     auto pool=std::make_shared<muxrt::CudaFixedPool>();
     return muxrt::serve_model([&](const fs::path& root, const Json& plan) {
         auto domain=plan.at("compute").at(0).get<string>();
-        Denoise program(root,pool.get());
+        Denoise program(root,root/"plugin.json",pool.get());
         auto expected=program.target();
         require(plan.at("execution_plan")==expected.at("execution_plan") &&
                 plan.at("state_spec")==expected.at("state_spec"),"DDPM graph or state mismatch");

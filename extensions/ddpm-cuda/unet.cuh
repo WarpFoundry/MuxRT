@@ -108,23 +108,51 @@ class UNet {
             norm<<<32,256>>>(input(f,0),y,g,b,size,pixels,activate,timed ? input(f,1) : nullptr);
         });
     }
-    Tensor residual(const string& name, Tensor x, int out, Tensor time) {
-        auto h=project(name+".conv1",normalize(name+".norm1",x),out,3);
-        auto t=project(name+".time_emb_proj",time,out);
-        auto y=normalize(name+".norm2",h,true,t.id);
-        auto skip=x.channels==out ? x : project(name+".conv_shortcut",x,out,1);
-        return project(name+".conv2",y,out,3,1,skip.id);
-    }
-    Tensor attention(const string& name, Tensor x) {
-        require(x.channels==256 && x.pixels()<=256,"unsupported attention dimensions");
-        auto h=normalize(name+".group_norm",x,false);
-        auto q=project(name+".query",h,256), k=project(name+".key",h,256);
-        auto v=project(name+".value",h,256);
-        int pixels=x.pixels();
-        h=graph.emit("attention",x.channels,x.side,{q.id,k.id,v.id},[pixels](const Frame& f,float* y) {
-            attend<<<pixels,256>>>(input(f,0),input(f,1),input(f,2),y,pixels);
+    Tensor apply(const Json& node,const std::vector<Tensor>& args) {
+        auto op=node.at("op").get<string>();
+        auto x=args.at(0);
+        auto same=[&](Tensor y){return x.channels==y.channels && x.side==y.side;};
+        if (op=="project") {
+            for (auto field:{"channels","kernel","stride"})
+                require(node.at(field).is_number_unsigned() && node.at(field)<=512,"bad projection field");
+            int out=node.at("channels"), kernel=node.at("kernel"), stride=node.at("stride");
+            require(args.size()<=2 && out>0 && (kernel==0 || kernel==1 || kernel==3) &&
+                    (stride==1 || (stride==2 && kernel==3 && x.side%2==0)) &&
+                    (kernel==0 || x.side>1),"bad projection");
+            if (args.size()==2)
+                require(args[1].channels==out && args[1].side==x.side/stride,"bad residual");
+            return project(node.at("name"),x,out,kernel,stride,
+                           args.size()==2 ? args[1].id : "",node.at("activate"));
+        }
+        if (op=="norm") {
+            require(x.channels%32==0 && x.side>1 && args.size()<=2,"bad group norm");
+            if (args.size()==2)
+                require(args[1].channels==x.channels && args[1].side==1,"bad time bias");
+            return normalize(node.at("name"),x,node.at("activate"),args.size()==2 ? args[1].id : "");
+        }
+        if (op=="attention") {
+            require(args.size()==3 && same(args[1]) && same(args[2]) && x.channels==256 &&
+                    x.side>1 && x.side<=16,"bad attention");
+            int pixels=x.pixels();
+            return graph.emit(op,256,x.side,{x.id,args[1].id,args[2].id},[pixels](const Frame& f,float* y) {
+                attend<<<pixels,256>>>(input(f,0),input(f,1),input(f,2),y,pixels);
+            });
+        }
+        if (op=="concat") {
+            require(args.size()==2 && x.side==args[1].side && x.side>1 &&
+                    x.channels+args[1].channels<=512,"bad concat");
+            int a=x.size(),b=args[1].size();
+            return graph.emit(op,x.channels+args[1].channels,x.side,{x.id,args[1].id},
+                [a,b](const Frame& f,float* y) {
+                    check(cudaMemcpyAsync(y,input(f,0),a*sizeof(float),cudaMemcpyDeviceToDevice));
+                    check(cudaMemcpyAsync(y+a,input(f,1),b*sizeof(float),cudaMemcpyDeviceToDevice));
+                });
+        }
+        require(op=="nearest" && args.size()==1 && x.side>1 && x.side<=16,"bad upsample or unknown op");
+        int size=4*x.size(),side=x.side;
+        return graph.emit(op,x.channels,2*side,{x.id},[=](const Frame& f,float* y) {
+            nearest<<<(size+255)/256,256>>>(input(f,0),y,side,size);
         });
-        return project(name+".proj_attn",h,256,0,1,x.id);
     }
 public:
     UNet(Graph& g,const fs::path& root) : graph(g) {
@@ -167,50 +195,30 @@ public:
             check(cudaMemcpy(weights+i/4,chunk.data(),n,cudaMemcpyHostToDevice));
         }
     }
-    Tensor lower(Tensor image,Tensor time) {
-        for (int i=1;i<=2;++i)
-            time=project("time_embedding.linear_"+std::to_string(i),time,512,0,1,{},true);
-        auto x=project("conv_in",image,128,3);
-        std::vector<Tensor> stored{x};
-        for (int i=0;i<4;++i) {
-            string p="down_blocks."+std::to_string(i)+".";
-            for (int j=0;j<2;++j) {
-                x=residual(p+"resnets."+std::to_string(j),x,i ? 256 : 128,time);
-                if (i==1) x=attention(p+"attentions."+std::to_string(j),x);
-                stored.push_back(x);
+    Tensor lower(Tensor image,Tensor time,const fs::path& descriptor) {
+        require(fs::file_size(descriptor)<=1048576,"oversized descriptor");
+        auto program=Json::parse(std::ifstream(descriptor)).at("denoiser");
+        auto& nodes=program.at("nodes");
+        require(program.at("version")==1 && nodes.is_array() && !nodes.empty() && nodes.size()<=1024,
+                "unsupported denoiser graph");
+        std::vector<Tensor> values{image,time};
+        std::vector<bool> consumed(nodes.size()+2);
+        for (const auto& node:nodes) {
+            auto& edges=node.at("inputs");
+            require(edges.is_array() && !edges.empty() && edges.size()<=3,"bad denoiser arity");
+            std::vector<Tensor> args;
+            for (const auto& edge:edges) {
+                require(edge.is_number_unsigned() && edge<values.size(),"invalid denoiser edge");
+                auto index=edge.get<size_t>();
+                args.push_back(values[index]);
+                consumed[index]=true;
             }
-            if (i<3) {
-                x=project(p+"downsamplers.0.conv",x,x.channels,3,2);
-                stored.push_back(x);
-            }
+            values.push_back(apply(node,args));
         }
-        x=residual("mid_block.resnets.0",x,256,time);
-        x=attention("mid_block.attentions.0",x);
-        x=residual("mid_block.resnets.1",x,256,time);
-        for (int i=0;i<4;++i) {
-            string p="up_blocks."+std::to_string(i)+".";
-            for (int j=0;j<3;++j) {
-                auto skip=stored.back(); stored.pop_back();
-                require(x.side==skip.side,"UNet skip mismatch");
-                int a=x.size(),b=skip.size();
-                auto joined=graph.emit("concat",x.channels+skip.channels,x.side,{x.id,skip.id},
-                    [a,b](const Frame& f,float* y) {
-                        check(cudaMemcpyAsync(y,input(f,0),a*sizeof(float),cudaMemcpyDeviceToDevice));
-                        check(cudaMemcpyAsync(y+a,input(f,1),b*sizeof(float),cudaMemcpyDeviceToDevice));
-                    });
-                x=residual(p+"resnets."+std::to_string(j),joined,
-                           i==3 ? 128 : 256,time);
-                if (i==2) x=attention(p+"attentions."+std::to_string(j),x);
-            }
-            if (i<3) {
-                int size=4*x.size(),side=x.side;
-                auto up=graph.emit("nearest",x.channels,2*side,{x.id},[=](const Frame& f,float* y) {
-                    nearest<<<(size+255)/256,256>>>(input(f,0),y,side,size);
-                });
-                x=project(p+"upsamplers.0.conv",up,x.channels,3);
-            }
-        }
-        return project("conv_out",normalize("conv_norm_out",x),3,3);
+        for (size_t i=0;i+1<values.size();++i) require(consumed[i],"unused denoiser value");
+        auto result=values.back();
+        require(result.channels==3 && result.side==32,"bad noise shape");
+        return result;
     }
 };
 } // namespace ddpm

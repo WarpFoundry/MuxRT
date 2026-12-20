@@ -63,13 +63,16 @@ void verify_eight(int k,int n) {
     check(cudaDeviceSynchronize());
     for (int rows:{1,2,7,8,9,15,16,17,31,32,33,64,95,96,97,127,128,129,224,255,256,511,512}) {
         tiled<1,false>(ContiguousRows{x,gold},w,k,n,rows);
-        for (int index=0;index<2;++index) {
+        int other=GridPolicy::paired_alternate(rows,k,n);
+        unsigned depths=0;
+        for (int index=0;index<(other ? 3 : 2);++index) {
             check(cudaMemset(y,0xff,(rows*n+1)*sizeof(B)));
             auto dispatch=launch_eight(ContiguousRows{x,y},packed,k,n,rows,index,GridPolicy{36});
             bool paired=!std::strcmp(dispatch.name,"paired_prompt");
             bool small=((rows+31)/32)*(n/32)<256;
-            if (paired!=(rows>=96 && (small != bool(index))))
+            if (paired!=(rows>=96 && (index==2 || small != bool(index))))
                 throw std::runtime_error("paired prompt dispatch mismatch");
+            if (paired) depths|=1u<<dispatch.tiles;
             if ((paired || !std::strcmp(dispatch.name,"narrow_prompt")) && k%(dispatch.tiles*16))
                 throw std::runtime_error("partial MMA load group");
             check(cudaDeviceSynchronize());
@@ -78,6 +81,8 @@ void verify_eight(int k,int n) {
             if (guard!=0xffff || std::memcmp(y,gold,rows*n*sizeof(B)))
                 throw std::runtime_error("eight-output projection mismatch or tail overwrite");
         }
+        if (other && depths!=((1u<<16)|(1u<<other)))
+            throw std::runtime_error("incomplete paired depth search");
     }
     for (auto p:{x,w,packed,y,gold}) check(cudaFree(p));
 }
@@ -127,12 +132,69 @@ void measure_panels() {
     for (auto p:{x,w,y}) check(cudaFree(p));
 }
 
+// Capture the rotating panel sequence to exclude host submission gaps.
+// A and B use different load depths on one fixed packed layout.
+void measure_depth() {
+    int device, sm;
+    check(cudaGetDevice(&device));
+    check(cudaDeviceGetAttribute(&sm,cudaDevAttrMultiProcessorCount,device));
+    GridPolicy grid{sm};
+    constexpr int bytes=192<<20, launches=128, repeats=4;
+    B *x,*w,*y;
+    check(cudaMalloc(&x,128*3072*sizeof(B)));
+    check(cudaMalloc(&y,128*576*sizeof(B)));
+    check(cudaMalloc(&w,bytes));
+    check(cudaMemset(w,0x3c,bytes));
+    check(cudaMemset(x,0x3d,128*3072*sizeof(B)));
+    cudaEvent_t start,end;
+    cudaStream_t stream;
+    check(cudaStreamCreate(&stream));
+    check(cudaEventCreate(&start));
+    check(cudaEventCreate(&end));
+    std::cout<<"sm rows inputs outputs default alternate d16_us alt_us alt_us d16_us\n";
+    for (int rows:{96,128}) for (int k:{768,1024,1536,2048,3072}) for (int n:{192,576}) {
+        int other=grid.paired_alternate(rows,k,n);
+        std::cout<<sm<<" "<<rows<<" "<<k<<" "<<n<<" "<<grid.paired_depth(rows,k,n,0)<<" "<<other;
+        for (int depth:{16,other,other,16}) {
+            auto kernel=depth==16 ? paired_prompt<16> : depth==12 ? paired_prompt<12> : paired_prompt<8>;
+            check(cudaStreamBeginCapture(stream,cudaStreamCaptureModeThreadLocal));
+            for (int i=0;i<launches;++i) {
+                auto panel=w+k*n*(i%(bytes/sizeof(B)/(k*n)));
+                kernel<<<dim3(n/32,rows/8),dim3(32,2),0,stream>>>({x,y},panel,k,n,rows);
+            }
+            cudaGraph_t graph;
+            cudaGraphExec_t exec;
+            check(cudaStreamEndCapture(stream,&graph));
+            check(cudaGraphInstantiate(&exec,graph,0));
+            check(cudaGraphLaunch(exec,stream));
+            check(cudaEventRecord(start,stream));
+            for (int i=0;i<repeats;++i) check(cudaGraphLaunch(exec,stream));
+            check(cudaEventRecord(end,stream));
+            check(cudaEventSynchronize(end));
+            float ms;
+            check(cudaEventElapsedTime(&ms,start,end));
+            std::cout<<" "<<ms*1000/(repeats*launches);
+            check(cudaGraphExecDestroy(exec));
+            check(cudaGraphDestroy(graph));
+        }
+        std::cout<<"\n";
+    }
+    check(cudaStreamDestroy(stream));
+    check(cudaEventDestroy(start));
+    check(cudaEventDestroy(end));
+    for (auto p:{x,w,y}) check(cudaFree(p));
+}
+
 int main(int argc,char** argv) {
+    if (argc==2 && !std::strcmp(argv[1],"--measure-depth")) {
+        measure_depth();
+        return 0;
+    }
     if (argc==2 && !std::strcmp(argv[1],"--measure-panels")) {
         measure_panels();
         return 0;
     }
-    if (argc!=1) throw std::invalid_argument("expected no arguments or --measure-panels");
+    if (argc!=1) throw std::invalid_argument("expected no arguments, --measure-depth or --measure-panels");
     if (GridPolicy{16}.eight_outputs(1024,1024) || !GridPolicy{36}.eight_outputs(1024,1024) ||
         GridPolicy{36}.eight_outputs(1024,2048) || GridPolicy{36}.eight_outputs(1024,1008) ||
         !GridPolicy{36}.eight_outputs(768,1024) || GridPolicy{36}.eight_outputs(1088,1024) ||
@@ -147,12 +209,21 @@ int main(int argc,char** argv) {
         grid.prompt_alternate(16,576,1024)!=0 || grid.prompt_alternate(16,1280,1024)!=0 ||
         GridPolicy{32}.prompt_alternate(16,768,1024)!=24 || GridPolicy{31}.prompt_alternate(16,768,1024)!=0)
         throw std::runtime_error("prompt load depth policy");
+    if (grid.paired_alternate(95,1536,576) || grid.paired_alternate(96,1536,576)!=12 ||
+        grid.paired_alternate(128,1024,1024)!=8 || grid.paired_alternate(128,512,576) ||
+        grid.paired_alternate(128,576,576) || grid.paired_alternate(128,1024,1008))
+        throw std::runtime_error("paired depth eligibility");
+    if (grid.paired_depth(128,1536,576,0)!=12 || grid.paired_depth(128,1536,576,2)!=16 ||
+        GridPolicy{35}.paired_depth(128,1536,576,0)!=16 || grid.paired_depth(129,1536,576,0)!=16 ||
+        grid.paired_depth(128,1024,576,0)!=16 || grid.paired_depth(128,1024,576,2)!=8)
+        throw std::runtime_error("paired depth preference");
     for (int k:{512,576,768,960,1024,1280,1536,1728,2048,3072}) verify_eight(k,1024);
     verify_eight(576,192);
     verify_eight(512,1536);
     verify_eight(576,1536);
     verify_eight(576,1728);
-    std::cout<<"322 eight-output shapes matched canonical rows for both candidates\n";
+    verify_eight(1536,576);
+    std::cout<<"345 eight-output shapes matched canonical rows for all candidates\n";
     for (int k:{64,192,256,1024,2048,3072}) verify(k,1024,1);
     for (int rows:{32,63,64,65,127,128,512}) verify(256,2048,rows);
     if (GridPolicy{36}.variant(1,1024,2048,0)!=2 ||

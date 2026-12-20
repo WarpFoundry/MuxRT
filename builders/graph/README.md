@@ -1111,6 +1111,20 @@ for file in prefix-plan.json deploy.json package/{muxrt_model.json,weights.bin,w
 done
 ```
 
+### 长提示的加载深度复验
+
+八输出权重的 paired_prompt 在至少 96 行时使用两个 warp。每个线程块处理 8 行、32 列。
+当 K 同时是 192 和 256 的倍数，且网格块数不超过 SM 数的 8 倍时，默认每次加载 12 个
+MMA 分块，其余可用 16 的形状保留 16。校准时可比较另一种深度和原有 narrow_block。
+K 是 256 的倍数、至少 1024 且无法按 192 分组时，新增的 8 分块深度只参与实测选择。
+权重布局和 K 累加顺序不变。按下节复验，将长度改为 96、128、512。
+对 CUDA projection.cu 测试程序另传 `--measure-depth`，以 192 MiB 轮转权重比较两种深度，
+按 ABBA 顺序各测两次。见[原始计时](../../replays/evidence/graph-checkpoint/paired-depth/depth.txt)。
+
+在 AxonMill 的 graph_profile.py 中以 `--prompt-tokens 128 --decode-steps 4 --verify-projections`
+加 `--calibrate-projections "$CACHE" --filter-regressions` 复测筛选。CACHE 指向新目录。
+检查 compare_workers 的 order_effects 识别请求位置偏差，仍按 repeated_improvement 判定。
+
 ### 长提示的双 warp 投影复验
 
 八输出布局下，原先选择 narrow_prompt 且实际行数至少 96 时改用 paired_prompt。

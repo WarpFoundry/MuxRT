@@ -252,6 +252,23 @@ struct GridPolicy {
         }
         return 0;
     }
+    // Expose a second legal load depth for long paired tiles. Preserve
+    // complete MMA groups so each candidate traverses K in the same order.
+    static int paired_alternate(int rows,int k,int n) {
+        if (rows<96 || n%32 || k%256) return 0;
+        if (k%192==0) return 12;
+        return k>=1024 ? 8 : 0;
+    }
+    int paired_depth(int rows,int k,int n,int index) const {
+        int other=paired_alternate(rows,k,n);
+        int regular=k%256==0 ? 16 : 12;
+        if (!other) return regular;
+        // With up to eight blocks per SM a 12-tile group leaves more
+        // independent warps available. Depth 8 requires measured selection.
+        int blocks=((rows+7)/8)*(n/32);
+        bool prefer=other==12 && blocks<=8*multiprocessors;
+        return prefer!=(index==2) ? other : regular;
+    }
     // Compare the grid for eight-row tiles to the available SMs. Larger
     // tiles reuse both gate panels but reduce the number of independent warps.
     int gate_groups(int rows,int n,int index) const {
@@ -281,10 +298,11 @@ static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int r
     }
     bool small=rows<32 || ((rows+31)/32)*(n/32)<256;
     int alternate=index ? grid.prompt_alternate(rows,k,n) : 0;
-    if (alternate || small != (index!=0)) {
+    if (index==2 || alternate || small != (index!=0)) {
         int depth=alternate ? alternate : k%256==0 ? 16 : 12;
         if (rows>=96 && n%32==0) {
-            auto kernel=depth==16 ? paired_prompt<16> : paired_prompt<12>;
+            depth=grid.paired_depth(rows,k,n,index);
+            auto kernel=depth==16 ? paired_prompt<16> : depth==12 ? paired_prompt<12> : paired_prompt<8>;
             kernel<<<dim3(n/32,(rows+7)/8),dim3(32,2)>>>(binding,w,k,n,rows);
             return {"paired_prompt",depth};
         }

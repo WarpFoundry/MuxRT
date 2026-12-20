@@ -1,0 +1,75 @@
+{
+  "count": 127,
+  "token_start": 2304,
+  "host": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "checks": {
+    "base-control": {
+      "worker": "8303c4baf9c0b5fbe791a3223259450fdcca40dca3a42c512a99cd10893b65c1",
+      "manifest": "de8adc0750588f03ca3b6ebcad0d6a58d43fd6bef3cd311555b5be5191959635",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          325
+        ],
+        "positions": 128,
+        "width": 49152,
+        "logits_sha256": "a26866b32fd2f584b41e0253b83fa5a5197953ddfb01a0c22fea4222ff80a20c"
+      }
+    },
+    "base-candidate": {
+      "worker": "0372e46501d683f42b2753064de6e7bb99944910cca0828a27e8ca9ec62d6dd9",
+      "manifest": "de8adc0750588f03ca3b6ebcad0d6a58d43fd6bef3cd311555b5be5191959635",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          325
+        ],
+        "positions": 128,
+        "width": 49152,
+        "logits_sha256": "a26866b32fd2f584b41e0253b83fa5a5197953ddfb01a0c22fea4222ff80a20c"
+      }
+    },
+    "pt-control": {
+      "worker": "8303c4baf9c0b5fbe791a3223259450fdcca40dca3a42c512a99cd10893b65c1",
+      "manifest": "2e28ec844ab1cd54959a6f083e684204df48eac363649c1025c6595790390ac7",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          325
+        ],
+        "positions": 128,
+        "width": 49152,
+        "logits_sha256": "a26866b32fd2f584b41e0253b83fa5a5197953ddfb01a0c22fea4222ff80a20c"
+      }
+    },
+    "pt-candidate": {
+      "worker": "0372e46501d683f42b2753064de6e7bb99944910cca0828a27e8ca9ec62d6dd9",
+      "manifest": "2e28ec844ab1cd54959a6f083e684204df48eac363649c1025c6595790390ac7",
+      "result": {
+        "steps": [
+          "prefill",
+          "decode"
+        ],
+        "ids": [
+          288,
+          325
+        ],
+        "positions": 128,
+        "width": 49152,
+        "logits_sha256": "a26866b32fd2f584b41e0253b83fa5a5197953ddfb01a0c22fea4222ff80a20c"
+      }
+    }
+  }
+}

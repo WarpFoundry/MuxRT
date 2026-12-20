@@ -235,7 +235,8 @@ struct ProjectionPolicy {
             auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
-            if (gated && rows>1) choice->candidates=3;
+            if ((gated && rows>1) || (eight && panels::GridPolicy::paired_alternate(rows,k,n)))
+                choice->candidates=3;
             if (!gated && !eight) choice->candidates=panels::GridPolicy::candidates(rows,k,n);
             if (calibrate) choice->calibration=timer;
             else if (auto winner=timer->cached_winner(key,choice->candidates,choice->medians)) {

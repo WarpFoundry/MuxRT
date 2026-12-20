@@ -1,5 +1,33 @@
 # 需求、实现与提交对照
 
+## 长提示投影加载深度
+
+2026-12-21，MuxRT 对照 `9f083822`，AxonMill `75faa3a`，RTX 5060 Ti，36 个 SM。
+沿用[双 warp 投影](#长提示的双-warp-投影)的 SmolLM2-135M-Instruct BF16 双图部署，
+容量 528，预填充块 128，SDK 固定 CPU 3。只替换 CUDA 工作进程，未更换权重、执行计划或解码策略。
+[回放记录](../replays/evidence/graph-checkpoint/paired-depth/)中 base 对应 ONNX，pt 对应 Torch。
+
+| 输入长度 | ONNX 正序 | ONNX 逆序 | Torch 正序 | Torch 逆序 |
+|---|---:|---:|---:|---:|
+| 96 | 1.0158 | 1.0067 | 1.0041 | 1.0047 |
+| 128 | 1.0044 | 1.0028 | 1.0104 | 1.0037 |
+| 512 | 1.0058 | 1.0034 | 1.0068 | 1.0057 |
+
+表中为旧版首词中位数除以新版。每档 24 对，先运行的一方每次都更快，第二个位置的中位数高
+1.02% 至 5.21%。新版每档仅赢 12 对。按相邻 ABBA 四次为一组，每方各占两个位置一次，
+新版首词每档赢 10 至 12 组，共 12 组。解码 16 步的配对中位数比为 0.9998 至 1.0015。
+两阶段均未通过原有严格多数判定。分组结果仅用于定位顺序偏差。未重测主流引擎或任务准确率。
+
+[独立 GPU 采集](../replays/evidence/graph-checkpoint/paired-depth/check.json)每次输入 512 个 token。
+仅 128 行、1536 输入、576 输出的预填充投影从 16 改用 12 个 MMA 分块，
+每请求这组内核累计从 1792.48 降到 1730.11 微秒，预填充 GPU 跨度从 12.486 降到 12.414 毫秒。
+四步解码的投影绑定不变。[重启校准](../replays/evidence/graph-checkpoint/paired-depth/selected.json)
+恢复三个候选的计时，保留默认值，未产生通过独立 5% 筛选的替换记录。
+
+[形状检查](../replays/evidence/graph-checkpoint/paired-depth/verification.txt)覆盖 345 组八输出形状及其全部候选，
+与规范 BF16 行逐位一致，尾部保护值不变。[另一组输入](../replays/evidence/graph-checkpoint/paired-depth/tail.json)
+从 ID 2304 开始连续取 127 个，两种图和新旧执行器的 128 × 49152 全词表摘要及两个生成 ID 一致。
+
 ## 解码器注意力标准算子迁移
 
 AxonMill `ca54f9c` 移除文本导出的私有 RoPE 和因果 GQA 算子。MuxRT 在构建器中校验

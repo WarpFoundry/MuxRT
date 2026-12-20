@@ -638,6 +638,36 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
 
+    def test_paired_depth_keeps_order_effects_separate(self):
+        root = "paired-depth/"
+        panel, trace = read(root+"both"), read(root+"tail")
+        expected = trace["checks"]["base-control"]["result"]
+        self.assertEqual((expected["positions"], expected["width"]), (128, 49152))
+        self.assertFalse(panel["repeated_improvement"]["prefill"])
+        for label, graph in (("primary", "base"), ("peer", "pt")):
+            run = panel[label]
+            for slot, suffix in (("baseline", "control"), ("candidate", "candidate")):
+                check = trace["checks"][graph+"-"+suffix]
+                self.assertEqual(check["result"], expected)
+                self.assertEqual(check["manifest"], run["files_sha256"]["muxrt_model.json"])
+                self.assertEqual(check["worker"], run["workers_sha256"][slot])
+            for order in ("forward", "reverse"):
+                for length in ("96", "128", "512"):
+                    effects = run["order_effects"][order][length]["prefill"]
+                    self.assertEqual(effects["first_wins"], 24)
+                    self.assertEqual(run[order][length]["prefill"]["wins"], 12)
+                    self.assertGreater(effects["block_wins"], effects["blocks"]//2)
+        site, = read(root+"check")["activity"]["changes"]
+        self.assertEqual((site["phase"], site["baseline"], site["candidate"]),
+                         ("prefill", "paired_prompt<16>", "paired_prompt<12>"))
+        self.assertLess(site["after_us"], site["before_us"])
+        selected = read(root+"selected")
+        self.assertEqual(selected["worker_sha256"], panel["primary"]["workers_sha256"]["candidate"])
+        choice, = [r for r in selected["projection_choices"] if r["rows"] == 128 and r["inputs"] == 1536]
+        self.assertEqual((choice["kernel"], choice["candidate"], len(choice["medians_ms"])),
+                         ("paired_prompt<12>", 0, 3))
+        self.assertFalse(selected["qualification"]["accepted"])
+
     def test_paired_prompt_across_graphs(self):
         root = "paired-prompt/"
         panel, trace = read(root+"both"), read(root+"tail")

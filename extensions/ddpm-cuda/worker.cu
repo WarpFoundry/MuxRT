@@ -83,6 +83,11 @@ struct Denoise {
                     "next":["denoise"],"terminal":true
                 }}}}}
         })");
+        plan["max_sessions"]=graph.sessions;
+        if (graph.width>1) {
+            plan["step_batch"]={{"diffuse",graph.width}};
+            plan["open_batch"]={"diffuse"};
+        }
         plan["execution_plan"]["tasks"]["diffuse"]["phases"]["denoise"]["nodes"]=graph.nodes;
         plan["state_spec"]["groups"][0]["bytes_per_seq"]=latent_bytes;
         plan["session_mib"]["$device"]=(bytes+(1<<20)-1)>>20;
@@ -125,8 +130,10 @@ int main(int argc, char** argv) try {
         auto expected=program.target();
         require(plan.at("execution_plan")==expected.at("execution_plan") &&
                 plan.at("state_spec")==expected.at("state_spec"),"DDPM graph or state mismatch");
+        require(plan.value("step_batch",Json::object()).value("diffuse",Json(1u))==program.graph.width,
+                "DDPM batch width mismatch");
         execution::SessionMemory memory(plan,domain,pool,program.bytes,std::move(program.slots));
-        return std::make_unique<execution::TensorModel>(plan,program.graph.ops,finish,
+        return std::make_unique<execution::BatchedTensorModel>(plan,program.graph.ops,finish,
             execution::TensorModel::AllowReuse{},memory);
     }, pool.get());
 } catch (const std::exception& e) {

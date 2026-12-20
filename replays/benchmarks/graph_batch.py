@@ -57,7 +57,7 @@ def diagnostic(cmd, env):
 
 
 @contextmanager
-def warm(cmd, env):
+def warm(cmd, env, validate=outputs):
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as proc:
         try:
             def exchange(wire, size, count):
@@ -66,7 +66,7 @@ def warm(cmd, env):
                 proc.stdin.flush()
                 lines = [proc.stdout.readline() for _ in range(size)]
                 elapsed = (time.perf_counter_ns()-start)/1e6
-                return outputs(list(map(json.loads, lines)), size, count), elapsed
+                return validate(list(map(json.loads, lines)), size, count), elapsed
             yield exchange
         finally:
             proc.stdin.close()
@@ -75,6 +75,29 @@ def warm(cmd, env):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 raise
+
+
+def paired(commands, env, validate, workloads):
+    trials = []
+    with ExitStack() as stack:
+        hosts = [stack.enter_context(warm(cmd, env, validate)) for cmd in commands]
+        for wire, size, count, workload in workloads:
+            samples = [[] for _ in hosts]
+            orders, hashes = [], set()
+            for i in range(-2, 10):
+                order = [(i+j) % len(hosts) for j in range(len(hosts))]
+                for j in order:
+                    result, ms = hosts[j](wire, size, count)
+                    hashes.add(result)
+                    if len(hashes) != 1:
+                        raise ValueError("request output mismatch")
+                    if i >= 0:
+                        samples[j].append(round(ms, 4))
+                if i >= 0:
+                    orders.append(order)
+            trials.append(dict(**workload, output_sha256=hashes.pop(),
+                               orders=orders, burst_ms=samples))
+    return trials
 
 
 def main():
@@ -94,26 +117,9 @@ def main():
     checks = [diagnostic(cmd, env) for cmd in commands]
     if (len(set(h for h, _ in checks)) != 1 or any(min(d.values()) < 2 for _, d in checks[1:])):
         raise ValueError(f"logit mismatch or missing grouped calls {checks}")
-    trials = []
-    with ExitStack() as stack:
-        hosts = [stack.enter_context(warm(cmd, env)) for cmd in commands]
-        for lengths, count in [([3, 4, 1, 7, 11, 4, 5, 6], 16), ([8, 9, 16, 17, 2, 5, 6, 1], 8)]:
-            wire = jobs(lengths, count)
-            samples = [[] for _ in hosts]
-            orders, hashes = [], set()
-            for i in range(-2, 10):
-                order = [(i+j) % len(hosts) for j in range(len(hosts))]
-                for j in order:
-                    result, ms = hosts[j](wire, len(lengths), count)
-                    hashes.add(result)
-                    if len(hashes) != 1:
-                        raise ValueError("generated token mismatch")
-                    if i >= 0:
-                        samples[j].append(round(ms, 4))
-                if i >= 0:
-                    orders.append(order)
-            trials.append(dict(prompt_lengths=lengths, generated=count, output_sha256=hashes.pop(),
-                               orders=orders, burst_ms=samples))
+    trials = paired(commands, env, outputs, [
+        (jobs(lengths, count), len(lengths), count, dict(prompt_lengths=lengths, generated=count))
+        for lengths, count in [([3, 4, 1, 7, 11, 4, 5, 6], 16), ([8, 9, 16, 17, 2, 5, 6, 1], 8)]])
     print(json.dumps(dict(**metadata[0], host_sha256=sha(args.host), hardware=device,
                           widths=widths, diagnostic_sha256=checks[0][0],
                           shared_requests=[d for _, d in checks], trials=trials), indent=2))

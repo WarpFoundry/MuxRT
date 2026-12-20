@@ -17,7 +17,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]\nmuxrt import MODEL NEW_DIRECTORY --graph SOURCE [--plan FILE]\nmuxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]\nmuxrt import MODEL NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]\nmuxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -168,6 +168,7 @@ fn select(plugins: &Path, config: &Value) -> Result<(PathBuf, Profile)> {
 struct ImportOptions {
     graph: Option<PathBuf>,
     plan: Option<PathBuf>,
+    batch: Option<u32>,
     sessions: Option<u32>,
     context: Option<u32>,
 }
@@ -191,6 +192,7 @@ impl ImportOptions {
                 continue;
             }
             let slot = match flag {
+                "--batch-size" => &mut limits.batch,
                 "--max-sessions" => &mut limits.sessions,
                 "--context-tokens" => &mut limits.context,
                 _ => bail!("unknown import option {flag}\n{USAGE}"),
@@ -211,12 +213,15 @@ impl ImportOptions {
     }
 
     fn descriptor(&self, installed: &Path, staged: &Path) -> Result<PathBuf> {
-        if self.sessions.is_none() && self.context.is_none() {
+        if self.batch.is_none() && self.sessions.is_none() && self.context.is_none() {
             fs::copy(installed, staged)?;
             return Ok(installed.to_owned());
         }
         let mut config: Value = read(installed)?;
         ensure!(config.is_object(), "invalid plugin descriptor");
+        if let Some(n) = self.batch {
+            config["batch_size"] = json!(n);
+        }
         if let Some(n) = self.sessions {
             config["max_sessions"] = json!(n);
         }
@@ -228,6 +233,14 @@ impl ImportOptions {
     }
 
     fn verify(&self, target: &Value) -> Result<()> {
+        if let Some(n) = self.batch {
+            let tasks = target["step_batch"].as_object();
+            ensure!(
+                (n == 1 && target.get("step_batch").is_none())
+                    || tasks.is_some_and(|t| !t.is_empty() && t.values().all(|v| v == n)),
+                "model plugin did not confirm batch size {n}"
+            );
+        }
         for (field, requested) in [("max_sessions", self.sessions), ("context", self.context)] {
             if let Some(n) = requested {
                 ensure!(
@@ -662,6 +675,8 @@ mod tests {
             "--plan Cargo.toml",
             "--graph Cargo.toml --graph Cargo.toml",
             "--max-sessions",
+            "--batch-size 0",
+            "--batch-size 2 --batch-size 4",
             "--max-sessions 0",
             "--max-sessions 4 --max-sessions 2",
             "--context-tokens -1",
@@ -671,6 +686,17 @@ mod tests {
             let args: Vec<_> = args.split_whitespace().map(String::from).collect();
             assert!(ImportOptions::parse(&args).is_err());
         }
+    }
+
+    #[test]
+    fn batch_width_is_independent_of_admission() -> Result<()> {
+        let options =
+            ImportOptions::parse(&["--batch-size", "2", "--max-sessions", "4"].map(String::from))?;
+        assert!(options.verify(&json!({"max_sessions":4})).is_err());
+        assert!(options
+            .verify(&json!({"max_sessions":4,"step_batch":{"diffuse":4}}))
+            .is_err());
+        options.verify(&json!({"max_sessions":4,"step_batch":{"diffuse":2}}))
     }
 
     #[test]

@@ -1,0 +1,13 @@
+{
+  "schema": "denoiser-batch-v1",
+  "batch_size": 4,
+  "max_session_mib": 36,
+  "total_session_mib": 36,
+  "worst_median_speedup": 1.7811946445474962,
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "graph_sha256": "baf3b105e0d60765c8c9c9c94e8efc7cd2f14502f5c1cd4dbb69049d40b37c70",
+  "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f",
+  "worker_sha256": "bb7f13c79745460c2397adc7f89fe8b0b70c184fb2e4f59f49b93eef970ef437",
+  "host_sha256": "80bb1a331ccd4de6d99fc65b55bc8766e807451e091fd5000ebf76afb2941e4e",
+  "max_sessions": 4
+}

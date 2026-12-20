@@ -30,7 +30,7 @@ struct ChannelView {
 
 // Each block forms a 64 x 32 tile of W[out,in] X[in,pixels].
 template<class Input>
-__global__ void gemm(const float* w, Input x, float* y, const float* bias,
+__device__ __forceinline__ void gemm_tile(const float* w, Input x, float* y, const float* bias,
                      int out, int in, int pixels, const float* skip, bool activate) {
     __shared__ float a[64][17], b[16][32];
     int col=blockIdx.x*32+threadIdx.x, row=blockIdx.y*64+threadIdx.y;
@@ -71,6 +71,28 @@ __device__ float total(float v) {
     float result=values[0];
     __syncthreads();
     return result;
+}
+
+// Grid Z selects one request. The same tile code handles scattered and single inputs.
+constexpr int max_rows=8;
+template<class Input>
+struct Bindings {
+    Input x[max_rows];
+    float* y[max_rows];
+    const float* skip[max_rows];
+};
+
+template<class Input>
+__global__ void gemm(const float* w, Input x, float* y, const float* bias,
+                     int out, int in, int pixels, const float* skip, bool activate) {
+    gemm_tile(w,x,y,bias,out,in,pixels,skip,activate);
+}
+
+template<class Input>
+__global__ void grouped_gemm(const float* w, Bindings<Input> rows, const float* bias,
+                             int out, int in, int pixels, bool activate) {
+    int i=blockIdx.z;
+    gemm_tile(w,rows.x[i],rows.y[i],bias,out,in,pixels,rows.skip[i],activate);
 }
 
 template<class Input>

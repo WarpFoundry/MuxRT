@@ -1,7 +1,7 @@
 #pragma once
 #include "ops.cuh"
 #include <muxrt/fp32_conv.cuh>
-#include <muxrt/tensor_planner.hpp>
+#include <muxrt/tensor_batch.hpp>
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <filesystem>
@@ -45,7 +45,7 @@ void bind_input(const Frame& f,int boundary,Launch launch) {
 // Inspection and load lower the same topology. The platform owns all
 // intermediate buffers, including convolution columns and long skip edges.
 struct Graph {
-    size_t logical=0;
+    size_t logical=0, width=1, sessions=2;
     Json nodes=Json::array();
     const bool measure=[] {
         const char* value=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
@@ -56,7 +56,9 @@ struct Graph {
         1,[](const Json&,uint64_t){return execution::Shape{3,32,32};})};
 
     using Launch=std::function<void(const Frame&,float*)>;
-    Tensor emit(string kind,int channels,int side,std::vector<string> inputs,Launch launch) {
+    using Rows=std::vector<execution::TensorBatch::Row>;
+    using Group=std::function<void(const Rows&)>;
+    Tensor emit(string kind,int channels,int side,std::vector<string> inputs,Launch launch,Group group={}) {
         auto id="n"+std::to_string(nodes.size());
         auto op=kind+"."+id;
         nodes.push_back({{"op",op},{"id",id},{"inputs",inputs},{"reads",Json::array()}});
@@ -70,6 +72,19 @@ struct Graph {
                 if (record && f.request.value("trace_tensors",false))
                     f.record_work({{"id",id},{"logical",origin},{"bytes",spec.bytes()},{"shape",spec.shape()}});
             }}});
+        if (width>1 && group) {
+            ops.add_batch(op,"",{width,[](const Frame&,const auto& spec) {
+                return std::optional<execution::Shape>(spec.shape());
+            },[group,record=measure,id,origin=logical](const Rows& rows) {
+                group(rows);
+                check(cudaGetLastError());
+                if (record) for (const auto& row:rows) {
+                    if (row.frame.request.value("trace_tensors",false))
+                        row.frame.record_work({{"id",id},{"logical",origin},{"bytes",row.output.bytes()},
+                            {"shape",row.output.shape()},{"batch_requests",rows.size()}});
+                }
+            }});
+        }
         scratch[id]=execution::BufferArena::charge(uint64_t(channels)*side*side*sizeof(float));
         return {id,channels,side};
     }
@@ -123,6 +138,21 @@ class UNet {
                 gemm<<<dim3((pixels+31)/32,(out+63)/64),dim3(32,8)>>>(
                     w,source,y,bias,out,in,pixels,residual ? input(f,extra) : nullptr,activate);
             });
+        },[=](const Graph::Rows& rows) {
+            auto submit=[&](auto bindings,auto source,int extra) {
+                for (size_t i=0;i<rows.size();++i) {
+                    const auto& f=rows[i].frame;
+                    bindings.x[i]=source(f);
+                    bindings.y[i]=static_cast<float*>(rows[i].destination);
+                    if (residual) bindings.skip[i]=input(f,extra);
+                }
+                grouped_gemm<<<dim3((pixels+31)/32,(out+63)/64,rows.size()),dim3(32,8)>>>(
+                    w,bindings,bias,out,in,pixels,activate);
+            };
+            if (boundary) submit(Bindings<ChannelView>{},[=](const Frame& f) {
+                return ChannelView{input(f,0),input(f,1),boundary};
+            },2);
+            else submit(Bindings<const float*>{},[](const Frame& f){return input(f,0);},1);
         });
     }
     Tensor normalize(const string& name, Tensor x, bool activate=true, string time={}) {
@@ -240,7 +270,14 @@ public:
     }
     Tensor lower(Tensor image,Tensor time,const fs::path& descriptor) {
         require(fs::file_size(descriptor)<=1048576,"oversized descriptor");
-        auto program=Json::parse(std::ifstream(descriptor)).at("denoiser");
+        auto config=Json::parse(std::ifstream(descriptor));
+        auto width=config.value("batch_size",Json(1u));
+        require(width.is_number_unsigned() && width>=1 && width<=max_rows,"bad batch size");
+        graph.width=width.get<size_t>();
+        auto sessions=config.value("max_sessions",Json(std::max(size_t(2),graph.width)));
+        require(sessions.is_number_unsigned() && sessions>=width && sessions<=64,"bad session count");
+        graph.sessions=sessions.get<size_t>();
+        auto& program=config.at("denoiser");
         auto& nodes=program.at("nodes");
         require(program.at("version")==1 && nodes.is_array() && !nodes.empty() && nodes.size()<=1024,
                 "unsupported denoiser graph");

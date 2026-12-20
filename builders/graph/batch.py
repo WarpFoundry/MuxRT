@@ -1,4 +1,4 @@
-"""Verify a graph-batch-v1 recommendation against local deployment packages."""
+"""Verify a batch recommendation against local deployment packages."""
 import argparse
 import hashlib
 import json
@@ -43,6 +43,33 @@ def inspect(folder, *, requested=None):
                        session_mib=memory)
 
 
+def inspect_denoiser(folder, *, requested=None):
+    package = folder/"package"
+    manifest = json.loads((package/"muxrt_model.json").read_bytes())
+    target = manifest["targets"]["cuda"]
+    config = json.loads((package/"plugin.json").read_bytes())
+    width = config.pop("batch_size", 1)
+    sessions = target["max_sessions"]
+    memory = target["session_mib"]["$device"]
+    if (any(type(v) is not int for v in (width, sessions, memory))
+            or not 1 <= width <= min(sessions, 8) or sessions > 64 or memory < 1):
+        raise ValueError("invalid diffusion session policy")
+    if requested is not None and width != requested:
+        return width, None
+    if (target.pop("step_batch", {}) != ({"diffuse": width} if width > 1 else {})
+            or target.pop("open_batch", []) != (["diffuse"] if width > 1 else [])
+            or target["native_worker"] != "worker"):
+        raise ValueError("inconsistent batch policy")
+    inputs = [json.loads((package/name).read_bytes()) for name in ("config.json", "scheduler_config.json")]
+    deployment = json.loads((folder/"deploy.json").read_bytes())
+    if deployment != dict(models=[dict(device="gpu", path="package", prewarm=False)]):
+        raise ValueError("unexpected deployment")
+    return width, dict(max_sessions=sessions,
+                       session_mib=memory, worker_sha256=sha(package/"worker"),
+                       graph_sha256=digest([manifest, config, inputs]),
+                       weights_sha256=sha(package/"diffusion_pytorch_model.safetensors"))
+
+
 def hardware():
     devices = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version,compute_cap",
                                        "--format=csv,noheader"], text=True).splitlines()
@@ -53,7 +80,7 @@ def hardware():
 
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
-    if not isinstance(policy, dict) or policy.get("schema") != "graph-batch-v1":
+    if not isinstance(policy, dict) or policy.get("schema") not in ("graph-batch-v1", "denoiser-batch-v1"):
         raise ValueError("unsupported batch policy")
     width = policy["batch_size"]
     total = policy["total_session_mib"]
@@ -63,14 +90,19 @@ def select(policy, host, folders, budget):
         raise ValueError("invalid batch size or session budget")
     if policy["host_sha256"] != sha(host) or policy["hardware"] != hardware():
         raise ValueError("host or device differs from replay")
+    diffusion = policy["schema"] == "denoiser-batch-v1"
+    read_package = inspect_denoiser if diffusion else inspect
+    sessions = policy["max_sessions"] if diffusion else width
+    if type(sessions) is not int or not width <= sessions <= 64:
+        raise ValueError("invalid admission limit")
     chosen = None
     for folder in folders:
-        actual, identity = inspect(folder, requested=width)
+        actual, identity = read_package(folder, requested=width)
         if width != actual:
             continue
         if chosen is not None:
             raise ValueError("duplicate batch width")
-        if identity.pop("session_mib")*width != total:
+        if identity.pop("session_mib")*sessions != total:
             raise ValueError("session reservation differs from replay")
         if any(policy[k] != value for k, value in identity.items()):
             raise ValueError("graph, worker or weights differ from replay")

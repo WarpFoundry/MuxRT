@@ -64,3 +64,26 @@ class BatchPolicy(TestCase):
         manifest.write_text(json.dumps(data))
         with self.assertRaises(ValueError):
             select(self.policy, self.host, self.folders, 16)
+
+    def test_denoise_reserves_all_sessions(self, _hardware):
+        from .batch import inspect_denoiser
+
+        folder = self.folders[0]
+        package = folder/"package"
+        for name in ("config.json", "scheduler_config.json"):
+            (package/name).write_text("{}")
+        (package/"plugin.json").write_text('{"batch_size":2}')
+        (package/"diffusion_pytorch_model.safetensors").write_bytes(b"weights")
+        target = dict(native_worker="worker", max_sessions=4, session_mib={"$device": 4},
+                      step_batch={"diffuse": 2}, open_batch=["diffuse"])
+        (package/"muxrt_model.json").write_text(json.dumps(dict(targets=dict(cuda=target))))
+        width, data = inspect_denoiser(folder)
+        data.pop("session_mib")
+        policy = dict(self.policy, **data, schema="denoiser-batch-v1", batch_size=width)
+        self.assertEqual(select(policy, self.host, [folder], 16), folder/"deploy.json")
+        for change in (dict(total_session_mib=8), dict(max_sessions=2)):
+            with self.assertRaises(ValueError):
+                select(dict(policy, **change), self.host, [folder], 16)
+        (package/"scheduler_config.json").write_text('{"different":true}')
+        with self.assertRaises(ValueError):
+            select(policy, self.host, [folder], 16)

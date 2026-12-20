@@ -536,3 +536,21 @@ python -m unittest replays.benchmarks.test_graph_baseline
 前缀计划 v1 可选字段 paired_gates 是乘法节点 ID 的非空列表。每个节点都必须在 silu_mul 中声明激活分支。仅允许增量追加图，两次线性投影必须读取同一输入、形状相同、权重均支持原生面板布局，各投影均只有一个读取方且不写历史。检查器和加载器分别核验原始边。无法应用的声明会被拒绝，保留不带该字段的控制计划可独立部署。
 
 物理计划用一个 gated 节点取代两个 linear 和一个 silu_mul。内核在寄存器中保留两个独立的 FP32 累加器，沿用投影及激活输出处的 BF16 舍入。单请求与跨请求合批使用相同计算顺序。见[测试记录](../../docs/acceptance.md#共享输入的门控投影)。
+
+### 固定并发的扩散合批
+
+单样本图可以共享矩阵乘法。MuxRT 按当前阶段和节点分组，每个请求单独保留时间步、随机输入、残差和迭代状态。DDPM 插件允许 1 至 8 的合批宽度，默认 1。会话上限默认为 2 或更大的指定宽度，显式值需在合批宽度至 64 之间。以下实验使用同一份去噪算子计划和固定的 4 个会话。宽度 1 省略参数。
+
+```bash
+for w in 1 2 4; do
+  flags=()
+  if [ "$w" != 1 ]; then flags=(--batch-size "$w"); fi
+  "$HOST" import "$CHECKPOINT" "$WORK/w$w" --graph "$EXPORTS/denoiser.onnx" \
+    --plan "$PLAN" --max-sessions 4 "${flags[@]}"
+done
+python -m replays.benchmarks.native_stock.denoise_batch "$HOST" "$WORK"/w{1,2,4} > "$WORK/report.json"
+(cd "$AXONMILL" && python -m axonmill.compilers.select_batch "$WORK/report.json" --max-session-mib 36) > "$WORK/policy.json"
+python -m builders.graph.batch "$WORK/policy.json" "$HOST" "$WORK"/w{1,2,4} --max-session-mib 36
+```
+
+使用绝对路径。36 MiB 仅为本次每会话 9 MiB 的计划预留，不含权重和常驻开销。最后一条命令核对本机硬件、宿主、插件、图、权重、调度器配置和预算后打印部署路径。测量采用 MUXRT_POLICY=round-robin。部署时保持相同调度配置。更换负载或运行环境后重新测量。

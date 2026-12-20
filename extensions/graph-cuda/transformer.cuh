@@ -19,15 +19,12 @@ __global__ void tiled_projection(const B* x,const B* w,B* y,int inputs,int outpu
     int col=blockIdx.x*16+group, row=blockIdx.y*8+group;
     auto weights=reinterpret_cast<const unsigned*>(w+col*inputs);
     auto activation=reinterpret_cast<const unsigned*>(x+(row<rows ? row : 0)*inputs);
-    F sum{},tail{};
-    // Two independent chains on long reductions also shorten the dependency path.
+    F sum{};
     for (int j=pair;j<inputs/2;j+=8) {
         A a{{weights[j],weights[4*inputs+j],weights[j+4],weights[4*inputs+j+4]}};
         R b{{activation[j],activation[j+4]}};
-        if (inputs>=1024 && j>=inputs/4) dot(tail,a,b);
-        else dot(sum,a,b);
+        dot(sum,a,b);
     }
-    if (inputs>=1024) for (int i=0;i<4;++i) sum.x[i]+=tail.x[i];
     for (int i=0;i<2;++i) {
         int r=blockIdx.y*8+pair*2+i;
         if (r<rows) {
@@ -52,8 +49,20 @@ __global__ void rms(const B* x,const B* scale,B* y,int n,float eps) {
     x+=blockIdx.x*n;
     y+=blockIdx.x*n;
     float sum=0;
-    for (int i=threadIdx.x;i<n;i+=32) sum=fmaf(float(x[i]),float(x[i]),sum);
-    float inv=rsqrtf(warp_sum(sum)/n+eps);
+    // Four independent sums per lane, with a fixed tree across all row counts.
+    // Pair the two 32-lane groups before shuffling so that a row needs one warp.
+    for (int group=0;group<2;++group) {
+        float partial[4]{};
+        for (int i=4*(threadIdx.x+32*group);i<n;i+=256) {
+            #pragma unroll
+            for (int j=0;j<4;++j) if (i+j<n) {
+                float value=float(x[i+j]);
+                partial[j]=fmaf(value,value,partial[j]);
+            }
+        }
+        sum+=partial[0]+partial[1]+partial[2]+partial[3];
+    }
+    float inv=rsqrtf(__fmul_rn(warp_sum(sum),1.f/n)+eps);
     for (int i=threadIdx.x;i<n;i+=32) y[i]=B(float(B(float(x[i])*inv))*float(scale[i]));
 }
 

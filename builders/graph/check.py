@@ -152,6 +152,25 @@ onnx_graph(sys.argv[1]).package(sys.argv[2], sys.argv[3])
     print("Standalone ONNX and unsupported operator checks passed")
 
 
+def rms_boundaries(root, host, worker):
+    # Both groups of 32 lanes, vector tails, second iteration and an all-zero row.
+    for n in (1, 127, 128, 129, 255, 256, 257, 513):
+        graph = Graph()
+        x = torch.zeros(3, n, dtype=torch.bfloat16)
+        x[1, -1] = 32
+        x[2] = torch.arange(n) % 7 - 3
+        scale = (torch.arange(n) % 5 + 1).bfloat16()
+        data = graph.input("x", list(x.shape))
+        weight = graph.weight("scale", [n], scale.view(torch.uint16).numpy().tobytes())
+        graph.emit("normalize", "rms", [data, weight], eps=1e-5)
+        folder = root/f"rms-{n}"
+        graph.package(folder, worker)
+        gold = (x.float()*torch.rsqrt(x.float().square().mean(-1, keepdim=True)+1e-5)).bfloat16()*scale
+        _, peak = replay(host, folder, [x], [gold.float()], True)
+        assert peak == 0, (n, peak)
+    print("RMS vector and warp boundaries passed")
+
+
 def grouped_attention(root, host, worker):
     # Odd feature extent exercises the warp fallback. The aligned checkpoint
     # replay independently covers Tensor Core projections and grouped heads.
@@ -218,6 +237,7 @@ def main():
             compare(case, args.host, args.worker, branch)
         standalone(root, args.host, args.worker)
         grouped_attention(root, args.host, args.worker)
+        rms_boundaries(root, args.host, args.worker)
 
 
 if __name__ == "__main__":

@@ -131,4 +131,50 @@ int main() {
     count=advance=3;
     cursor->step();
     assert(cursor->buffer_stats().live==768);
+
+    cursor.reset();
+    // One page already committed. A three-page run must either become
+    // visible in full or release its entire reservation on failure.
+    unsigned fail_id=99;
+    TensorRegistry runs(std::make_shared<TensorProfiles>(8,[&](auto&,auto){return Shape{count};}));
+    runs.add("emit","",[&](const ShapeContext& ctx){
+        return TensorSpec(DType::I32,ctx.domain,{count,1});
+    },{{"fill",[](auto&,auto&){return true;},
+        [](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
+            for (unsigned i=0;i<spec.elements();++i)
+                static_cast<unsigned*>(dst)[i]=f.position+i+1;
+        }}});
+    runs.append_rows("emit","",{16,4,[&](void* dir,uint32_t id,const void* ptr){
+        ++maps;
+        static_cast<const void**>(dir)[id]=ptr;
+        if (id==fail_id) throw std::runtime_error("rejected page");
+    },true});
+    for (unsigned budget:{1024,1280}) {
+        maps=0;
+        TensorModel model(plan,runs,publish,{},SessionMemory(plan,"cpu:0",pool,budget));
+        auto session=model.start("run",{});
+        count=advance=4;
+        session->step();
+        count=advance=10;
+        if (budget==1024) {
+            try { session->step(); assert(false); } catch (const std::length_error&) {}
+            assert(maps==1 && session->buffer_stats().live==512);
+            continue;
+        }
+        fail_id=2;
+        try { session->step(); assert(false); } catch (const std::runtime_error& e) {
+            assert(std::string(e.what())=="rejected page");
+        }
+        assert(maps==3 && session->buffer_stats().live==512);
+        fail_id=99;
+        advance=9;
+        try { session->step(); assert(false); } catch (const std::invalid_argument&) {}
+        assert(maps==6 && session->buffer_stats().live==512);
+        advance=10;
+        session->step();
+        assert(maps==9 && session->buffer_stats().live==1280);
+        count=advance=2;
+        session->step();
+        assert(maps==9 && session->buffer_stats().live==1280);
+    }
 }

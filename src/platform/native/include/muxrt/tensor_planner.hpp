@@ -223,7 +223,9 @@ struct TensorOp {
             if (pages && (!node.write || node.reads.empty() || node.reads.front()!=*node.write ||
                           !spec.contiguous()))
                 throw std::invalid_argument("paged output must append to its own state");
-            const auto charge = pages ? pages->growth(position,spec.bytes()/pages->rows(position,spec.shape())) : BufferArena::charge(spec.bytes());
+            const auto extent = pages ? pages->rows(position,spec.shape()) : 1;
+            const auto charge = pages ? pages->growth(position,spec.bytes()/extent,extent)
+                                      : BufferArena::charge(spec.bytes());
             if (charge > capacity - live) throw std::length_error("phase exceeds session memory");
             live += charge;
             plan.peak = std::max(plan.peak, live - baseline);

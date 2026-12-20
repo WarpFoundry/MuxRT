@@ -1,4 +1,4 @@
-// Append a contiguous range within one page per committed turn. Page IDs are local to one
+// A turn fills an existing tail or writes one contiguous run of new pages in a
 // state group. The provider maps page addresses in its own stream order.
 #pragma once
 #include "execution_memory.hpp"
@@ -15,7 +15,7 @@ struct RowLayout {
     uint64_t rows(uint64_t pos, const std::vector<uint64_t>& shape) const {
         if (leading_rows && shape.empty()) throw std::invalid_argument("missing page row extent");
         auto n=leading_rows ? shape.front() : 1;
-        if (!width || !n || pos>=capacity || n>capacity-pos || n>width-pos%width)
+        if (!width || !n || pos>=capacity || n>capacity-pos || (pos%width && n>width-pos%width))
             throw std::length_error("tensor block exceeds page or capacity");
         return n;
     }
@@ -29,10 +29,14 @@ struct RowLayout {
             throw std::length_error("invalid tensor page extent");
         return row*width;
     }
-    uint64_t growth(uint64_t pos, uint64_t row) const {
-        if (pos>=capacity || !width) throw std::length_error("tensor history is full");
+    uint64_t growth(uint64_t pos, uint64_t row, uint64_t n) const {
+        if (pos>=capacity || !width || !n || n>capacity-pos || (pos%width && n>width-pos%width))
+            throw std::length_error("noncontiguous page write");
         if (pos%width) return 0;
         auto size=BufferArena::charge(page_bytes(row));
+        auto added=1+(n-1)/width;
+        if (added>UINT64_MAX/size) throw std::length_error("tensor page run overflow");
+        size*=added;
         if (pos) return size;
         auto metadata=BufferArena::charge(directory_bytes());
         if (size>UINT64_MAX-metadata) throw std::length_error("tensor pages overflow");
@@ -44,7 +48,7 @@ class PagedRow {
     struct Page {
         Buffer buffer;
         unsigned char* base;
-        explicit Page(Buffer b):buffer(std::move(b)),base(static_cast<unsigned char*>(buffer.writable())) {}
+        Page(const Buffer& run,unsigned char* ptr):buffer(run),base(ptr) {}
     };
     struct Store {
         std::shared_ptr<const RowLayout> layout;
@@ -63,24 +67,22 @@ class PagedRow {
     std::shared_ptr<Store> store;
     std::optional<PageTable::Append> write;
     uint32_t length, extent;
-    bool grew=false;
+    size_t checkpoint;
     unsigned char* destination=nullptr;
 
     PagedRow(std::shared_ptr<Store> s,uint32_t count)
-        :store(std::move(s)),length(store->table.length()+count),extent(count) {}
+        :store(std::move(s)),length(store->table.length()+count),extent(count),checkpoint(store->pages.size()) {}
 public:
     PagedRow(const PagedRow&)=delete;
     ~PagedRow() {
-        if (write && grew) store->pages.pop_back();
+        if (write) while (store->pages.size()>checkpoint) store->pages.pop_back();
     }
 
     template<class Allocate>
     static std::shared_ptr<PagedRow> stage(const std::shared_ptr<const RowLayout>& layout,
                                            const PagedRow* prev, const BufferArena& arena,
                                            uint64_t pos, uint64_t bytes, uint64_t count, Allocate allocate) {
-        layout->growth(pos,bytes);
-        if (!count || count>layout->capacity-pos || count>layout->width-pos%layout->width)
-            throw std::length_error("noncontiguous page write");
+        layout->growth(pos,bytes,count);
         if (bool(pos)!=bool(prev)) throw std::invalid_argument("missing or unexpected page history");
         auto s=prev ? prev->store : std::make_shared<Store>(layout,allocate(layout->directory_bytes()),bytes);
         if (s->layout!=layout || s->row_bytes!=bytes || !arena.owns(s->directory) ||
@@ -89,15 +91,22 @@ public:
         auto row=std::shared_ptr<PagedRow>(new PagedRow(s,count));
         row->write.emplace(s->table.append(count));
         auto view=row->write->view();
-        auto id=view.ids[view.count-1];
-        // A private pool starts at zero and returns rejected pages in LIFO order.
+        // New pages share one lease. The directory still exposes the original
+        // page stride, with allocator padding only at the end of the run.
         if (pos%layout->width==0) {
-            if (id!=s->pages.size()) throw std::logic_error("unexpected page index");
-            s->pages.emplace_back(allocate(layout->page_bytes(bytes)));
-            row->grew=true;
-            layout->map(s->directory.writable(),id,s->pages.back().base);
+            auto stride=layout->page_bytes(bytes);
+            auto added=view.count-row->checkpoint;
+            auto run=allocate(added*BufferArena::charge(stride));
+            auto* base=static_cast<unsigned char*>(run.writable());
+            for (size_t index=row->checkpoint;index<view.count;++index) {
+                auto id=view.ids[index];
+                if (id!=index) throw std::logic_error("unexpected page index");
+                auto* ptr=base+(index-row->checkpoint)*stride;
+                s->pages.emplace_back(run,ptr);
+                layout->map(s->directory.writable(),id,ptr);
+            }
         }
-        row->destination=s->pages.at(id).base+(pos%layout->width)*bytes;
+        row->destination=s->pages.at(pos/layout->width).base+(pos%layout->width)*bytes;
         return row;
     }
 

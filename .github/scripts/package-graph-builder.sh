@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+version=${1:?usage: package-graph-builder.sh VERSION}
+case "$version" in *[!a-zA-Z0-9._-]*) echo 'invalid version' >&2; exit 2;; esac
+name=muxrt-$version-linux-x86_64
+archive=muxrt-graph-builder-$version-linux-x86_64.tar.gz
+mkdir -p dist
+work=$(mktemp -d dist/graph.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+dest=$work/$name/libexec/muxrt-graph
+mkdir -p "$dest/graph"
+if [ "${MUXRT_BUILD_CONTAINER:-}" ]; then
+    docker run --rm -v "$PWD:/src:ro" -v "$PWD/$dest:/stage" -w /src \
+        "$MUXRT_BUILD_CONTAINER" bash -ec 'apt-get update && apt-get install -y --no-install-recommends nlohmann-json3-dev g++ && extensions/graph-cuda/build.sh /stage/worker && chown --reference=/stage /stage/worker'
+else
+    extensions/graph-cuda/build.sh "$dest/worker"
+fi
+cp builders/graph/installed.py "$dest/__main__.py"
+touch "$dest/graph/__init__.py"
+cp builders/graph/cli.py builders/graph/frontends.py builders/graph/ir.py "$dest/graph/"
+cp LICENSE "$dest/"
+.github/scripts/notices.sh --graph-worker > "$dest/THIRD-PARTY-NOTICES.txt"
+tar -C "$work" --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \
+    -czf "$work/$archive" "$name/libexec"
+mv "$work/$archive" dist/
+(cd dist && sha256sum "$archive" > "$archive.sha256")
+echo "dist/$archive"

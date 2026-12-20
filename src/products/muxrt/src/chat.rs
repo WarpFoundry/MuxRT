@@ -17,7 +17,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]\nmuxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -457,6 +457,23 @@ fn infer(
 
 pub fn dispatch() -> Result<bool> {
     let args: Vec<_> = env::args().collect();
+    if args.get(1).is_some_and(|s| s == "import") && args.get(2).is_some_and(|s| s == "--graph") {
+        use std::os::unix::process::CommandExt;
+        let builder = env::current_exe()?
+            .parent()
+            .context("missing installation directory")?
+            .join("../libexec/muxrt-graph");
+        ensure!(
+            builder.join("__main__.py").is_file() && builder.join("worker").is_file(),
+            "install the matching muxrt-graph-builder archive alongside bin/muxrt"
+        );
+        return Err(Command::new("python3")
+            .args(["-I", "-B"])
+            .arg(builder)
+            .args(&args[3..])
+            .exec())
+        .context("cannot start python3 for offline graph import");
+    }
     let import = match args.get(1).map(String::as_str) {
         Some("import") if args.len() >= 4 => true,
         Some("chat") if args.len() >= 4 => false,

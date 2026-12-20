@@ -4,6 +4,10 @@ MuxRT is a modular inference runtime for Linux PCs that run several models on th
 hardware. A Rust scheduler decides when each model may run and reserves memory for it.
 Each model runs in its own worker process.
 
+The optional [offline graph builder](builders/graph/README.md) adds
+`muxrt import --graph` for supported BF16 Torch exports and ONNX graphs.
+Deployment uses the native host and generated package without Python.
+
 The first release supports multiple models on **one NVIDIA CUDA GPU**. The device plugin
 interfaces leave room for future Ascend and AMD GPU backends. Neither backend is implemented.
 

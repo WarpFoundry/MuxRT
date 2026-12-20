@@ -25,6 +25,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 MIT
+if [[ ${1:-} == --graph-worker ]]; then exit 0; fi
 cargo metadata --locked --features native-chat --format-version 1 --filter-platform x86_64-unknown-linux-gnu |
   jq -r '.packages[] | select(.source != null) | [.name,.version,.manifest_path] | @tsv' |
   while IFS=$'\t' read -r name version manifest; do

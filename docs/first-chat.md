@@ -654,3 +654,19 @@ Each directory under `plugins/` contains a profile and an executable named
 the discovery root. Move a profile outside that directory to disable it for
 new imports. Ambiguous profiles and unsupported architectures fail explicitly.
 Previously imported deployments keep their own worker copy.
+
+## Optional offline graph import
+
+Extract the matching muxrt-graph-builder archive next to the original archive
+into the same parent directory. Activate a trusted Python virtual environment
+with ONNX for .onnx or Torch for .pt2. Only supported BF16 graphs are accepted.
+The importer runs python3 in isolated mode and uses the bundled CUDA worker.
+
+```sh
+bin/muxrt import --graph model.onnx new-directory
+bin/muxrt run new-directory/deploy.json < requests.jsonl
+```
+
+Add `--plan plan.json` to import a matching external prefix plan. For deployment,
+copy the complete generated directory and the original host distribution.
+The graph builder under libexec/muxrt-graph can be removed after import.

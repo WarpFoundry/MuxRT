@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+version=${1:?usage: smoke-graph-builder.sh VERSION [host]}
+root=muxrt-$version-linux-x86_64
+addon=muxrt-graph-builder-$version-linux-x86_64.tar.gz
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+host=$work/$root/bin/muxrt
+if [ "$#" -eq 2 ]; then
+    install -D "$2" "$host"
+else
+    tar -C "$work" -xzf "dist/$root.tar.gz"
+fi
+if "$host" import --graph --help 2>"$work/error"; then exit 1; fi
+grep -q muxrt-graph-builder "$work/error"
+(cd dist && sha256sum -c "$addon.sha256")
+tar -C "$work" -xzf "dist/$addon"
+cd "$work"
+echo 'raise RuntimeError("unexpected module search path")' > argparse.py
+export PYTHONPATH=$work
+"$host" import --graph --help | grep -q -- '--plan'
+if "$host" import --graph x.onnx out --worker ./worker 2>error; then exit 1; fi
+grep -q 'unrecognized arguments: --worker' error
+test ! -e out
+python3 -I - <<'PY'
+from onnx import TensorProto, helper, save
+def value(name):
+    return helper.make_tensor_value_info(name, TensorProto.BFLOAT16, [2, 3])
+graph = helper.make_graph([helper.make_node("Relu", ["x"], ["y"])],
+                          "smoke", [value("x")], [value("y")])
+save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)]), "relu.onnx")
+PY
+"$host" import --graph relu.onnx out
+test -f out/deploy.json
+cmp "$root/libexec/muxrt-graph/worker" out/package/worker

@@ -1,0 +1,369 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+  "logical_sha256": "d213c8a8ca1397b77e23e932c206c5eb9a6bef613bcb9797ab2d0bcdaef9cefc",
+  "files_sha256": {
+    "worker": "a5a2f2487a0f824f3cef2a6cda427d81f3bb1347eb76ca1a8b25fc6abc791248",
+    "weights.bin": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f"
+  },
+  "diagnostic": {
+    "ids": [
+      198,
+      198
+    ],
+    "positions": 17,
+    "width": 49152,
+    "logits_sha256": "b8d353bbf5e267366ddaacd415d0fb050115c8663585b70d1f17224131b65acd"
+  },
+  "token_start": 1024,
+  "batch_size": 1,
+  "plans_sha256": [
+    "1dade3d62ee56f25ee36da85b14367f54e3865ce7e20785fc036b8ed4f30db14",
+    "489453c109be42335c5c73f4f348d5f95fe0b0fa070a777478c5ed55d1dd5455"
+  ],
+  "session_mib": [
+    25,
+    19
+  ],
+  "physical_nodes": [
+    {
+      "prefill": 454,
+      "decode": 454
+    },
+    {
+      "prefill": 454,
+      "decode": 454
+    }
+  ],
+  "workers_sha256": {
+    "baseline": "a5a2f2487a0f824f3cef2a6cda427d81f3bb1347eb76ca1a8b25fc6abc791248",
+    "candidate": "a5a2f2487a0f824f3cef2a6cda427d81f3bb1347eb76ca1a8b25fc6abc791248"
+  },
+  "repeated_improvement": {
+    "prefill": false,
+    "decode": false
+  },
+  "forward": {
+    "16": {
+      "prefill": {
+        "speedup": 0.9862779114485731,
+        "wins": 11,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 0.9998486649601898,
+        "wins": 13,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 0.6548963688143058,
+        "wins": 0,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 0.9992126229278288,
+        "wins": 13,
+        "pairs": 24
+      }
+    },
+    "512": {
+      "prefill": {
+        "speedup": 0.6377669263221122,
+        "wins": 0,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.006407299044161,
+        "wins": 15,
+        "pairs": 24
+      }
+    }
+  },
+  "reverse": {
+    "16": {
+      "prefill": {
+        "speedup": 1.0035460739880144,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 0.9885727066180022,
+        "wins": 12,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 0.6449062790590814,
+        "wins": 0,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 0.9995752738325168,
+        "wins": 15,
+        "pairs": 24
+      }
+    },
+    "512": {
+      "prefill": {
+        "speedup": 0.6211584079963955,
+        "wins": 0,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 0.9964728089131321,
+        "wins": 9,
+        "pairs": 24
+      }
+    }
+  },
+  "activity": {
+    "prompt_tokens": 144,
+    "decode_steps": 12,
+    "measured_requests": 4,
+    "generated": [
+      218,
+      142,
+      225,
+      142,
+      228,
+      142,
+      229,
+      142,
+      230,
+      142,
+      231,
+      142,
+      232
+    ],
+    "plans": [
+      {
+        "plan_sha256": "1dade3d62ee56f25ee36da85b14367f54e3865ce7e20785fc036b8ed4f30db14",
+        "graph_sha256": "2ba9235a7f73c65ee53b52fa912a3c4569c67f48e46de164f47e4e8f5ce097d1",
+        "prefill": {
+          "span_us": 5530.48425,
+          "inter_step_gap_us": 410.54925,
+          "kernel_us": {
+            "narrow_prompt": 2284.824,
+            "tiled_projection": 1526.316,
+            "causal_attention": 391.87725,
+            "compute": 270.46325,
+            "rms_rows": 186.52825,
+            "rotate": 124.4155,
+            "map_pages": 46.528,
+            "gather_prompt": 10.608,
+            "argmax": 3.464,
+            "argmax_token": 3.072
+          },
+          "launches": {
+            "gather_prompt": 9.0,
+            "rms_rows": 122.0,
+            "narrow_prompt": 300.0,
+            "rotate": 120.0,
+            "causal_attention": 60.0,
+            "compute": 180.0,
+            "tiled_projection": 122.0,
+            "argmax": 2.0,
+            "argmax_token": 2.0,
+            "map_pages": 61.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 122.0,
+              "kernel_us": 186.52825
+            },
+            "narrow_prompt<12>": {
+              "launches": 240.0,
+              "kernel_us": 1364.037
+            },
+            "causal_attention<8,64,0>": {
+              "launches": 60.0,
+              "kernel_us": 391.87725
+            },
+            "tiled_projection<4,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 120.0,
+              "kernel_us": 1251.694
+            },
+            "narrow_prompt<16>": {
+              "launches": 60.0,
+              "kernel_us": 920.787
+            },
+            "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 2.0,
+              "kernel_us": 274.622
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 2.0,
+              "kernel_us": 3.464
+            }
+          }
+        },
+        "decode": {
+          "span_us": 25470.747,
+          "inter_step_gap_us": 4705.0015,
+          "kernel_us": {
+            "narrow_projection": 8064.82,
+            "tiled_projection": 6115.8735,
+            "causal_attention": 1786.20525,
+            "rms_rows": 1227.19725,
+            "compute": 995.2355,
+            "rotate": 606.772,
+            "map_pages": 43.895,
+            "argmax": 21.143,
+            "feedback": 17.2,
+            "argmax_token": 17.032
+          },
+          "launches": {
+            "feedback": 12.0,
+            "rms_rows": 732.0,
+            "narrow_projection": 1800.0,
+            "rotate": 720.0,
+            "map_pages": 61.0,
+            "causal_attention": 360.0,
+            "compute": 1080.0,
+            "tiled_projection": 732.0,
+            "argmax": 12.0,
+            "argmax_token": 12.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 732.0,
+              "kernel_us": 1227.19725
+            },
+            "narrow_projection<4>": {
+              "launches": 1800.0,
+              "kernel_us": 8064.82
+            },
+            "causal_attention<1,64,0>": {
+              "launches": 360.0,
+              "kernel_us": 1786.20525
+            },
+            "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 732.0,
+              "kernel_us": 6115.8735
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 12.0,
+              "kernel_us": 21.143
+            }
+          }
+        }
+      },
+      {
+        "plan_sha256": "489453c109be42335c5c73f4f348d5f95fe0b0fa070a777478c5ed55d1dd5455",
+        "graph_sha256": "9df6fd9ee32e35d6854e2da55a69d540f26ec5225a1730a467811109d4fff102",
+        "prefill": {
+          "span_us": 7799.494,
+          "inter_step_gap_us": 1038.9855,
+          "kernel_us": {
+            "narrow_prompt": 3279.18825,
+            "tiled_projection": 1665.93375,
+            "causal_attention": 528.47025,
+            "compute": 318.90675,
+            "rms_rows": 278.88475,
+            "rotate": 164.9535,
+            "map_pages": 91.32875,
+            "gather_prompt": 10.6155,
+            "argmax": 5.224,
+            "argmax_token": 4.51175
+          },
+          "launches": {
+            "gather_prompt": 9.0,
+            "rms_rows": 183.0,
+            "narrow_prompt": 450.0,
+            "rotate": 180.0,
+            "causal_attention": 90.0,
+            "compute": 270.0,
+            "tiled_projection": 183.0,
+            "argmax": 3.0,
+            "argmax_token": 3.0,
+            "map_pages": 122.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 183.0,
+              "kernel_us": 278.88475
+            },
+            "narrow_prompt<12>": {
+              "launches": 360.0,
+              "kernel_us": 1981.572
+            },
+            "causal_attention<8,64,0>": {
+              "launches": 90.0,
+              "kernel_us": 528.47025
+            },
+            "tiled_projection<4,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 180.0,
+              "kernel_us": 1255.99275
+            },
+            "narrow_prompt<16>": {
+              "launches": 90.0,
+              "kernel_us": 1297.61625
+            },
+            "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 3.0,
+              "kernel_us": 409.941
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 3.0,
+              "kernel_us": 5.224
+            }
+          }
+        },
+        "decode": {
+          "span_us": 25289.11875,
+          "inter_step_gap_us": 4631.48975,
+          "kernel_us": {
+            "narrow_projection": 8067.667,
+            "tiled_projection": 6112.8715,
+            "causal_attention": 1783.08275,
+            "rms_rows": 1226.763,
+            "compute": 995.199,
+            "rotate": 606.57925,
+            "map_pages": 44.1115,
+            "argmax": 21.34375,
+            "feedback": 17.26425,
+            "argmax_token": 17.144
+          },
+          "launches": {
+            "feedback": 12.0,
+            "rms_rows": 732.0,
+            "narrow_projection": 1800.0,
+            "rotate": 720.0,
+            "map_pages": 61.0,
+            "causal_attention": 360.0,
+            "compute": 1080.0,
+            "tiled_projection": 732.0,
+            "argmax": 12.0,
+            "argmax_token": 12.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 732.0,
+              "kernel_us": 1226.763
+            },
+            "narrow_projection<4>": {
+              "launches": 1800.0,
+              "kernel_us": 8067.667
+            },
+            "causal_attention<1,64,0>": {
+              "launches": 360.0,
+              "kernel_us": 1783.08275
+            },
+            "tiled_projection<12,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 732.0,
+              "kernel_us": 6112.8715
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 12.0,
+              "kernel_us": 21.34375
+            }
+          }
+        }
+      }
+    ]
+  }
+}

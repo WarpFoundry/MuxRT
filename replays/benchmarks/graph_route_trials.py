@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from builders.graph.batch import decoder_pair, digest, inspect
+from builders.graph.batch import inspect_pair, plan_digest, inspect
 from builders.graph.routes import shared_target
 from .graph_batch import jobs, outputs, paired, warm
 from .graph_routes import verify
@@ -17,18 +17,14 @@ def bind(control, candidate, shared, policy, maximum):
         expected = "decoder-unanimous-v1"
     if policy["schema"] != expected:
         raise ValueError("expected a shared decoder policy")
-    pair = decoder_pair([control, candidate], maximum)
+    pair, (base, alt) = inspect_pair([control, candidate], maximum)
     for key in ("plans_sha256", "files_sha256", "session_mib", "logical_sha256"):
         if pair[key] != policy[key]:
             raise ValueError("different decoder pair")
     width, actual = inspect(shared)
-    base, alt = [json.loads((f/"package/muxrt_model.json").read_bytes()) for f in (control, candidate)]
     shared_target([base["targets"]["cuda"], alt["targets"]["cuda"]], policy["lengths"], unanimous=unanimous)
-    # inspect() validates admission independently of the graph hash.
-    for key in ("max_sessions", "step_batch", "open_batch"):
-        base["targets"]["cuda"].pop(key, None)
     if (width != policy.get("batch_size", 1) or width != pair["batch_size"]
-            or actual["graph_sha256"] != digest(base)
+            or actual["graph_sha256"] != plan_digest(base)
             or width * actual["session_mib"] != policy["total_session_mib"]
             or actual["worker_sha256"] != pair["files_sha256"]["worker"]
             or actual["weights_sha256"] != pair["files_sha256"]["weights.bin"]):

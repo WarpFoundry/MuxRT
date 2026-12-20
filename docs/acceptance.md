@@ -5613,3 +5613,21 @@ Qwen3 从 179.45 增至 198.26 微秒。追踪时间仅用于归因。
 Torch 图和 Qwen3 ONNX 解码未在每档双向复现收益。三组首 ID 均未在每档
 双向取得多数配对胜出且中位耗时下降。保持默认关闭。这组同引擎实验
 不能证明相对外部引擎的速度优势或任务准确率。
+
+### 路由打包与离线测量的计划一致性
+
+[同一 worker 的两份计划和 GPU 记录](../replays/evidence/graph-checkpoint/plan-activity.json)
+来自 RTX 5060 Ti 的 SmolLM2-135M-Instruct BF16 ONNX 图。对照和候选的提示块
+分别为 128、64 行。双向 SDK 面板覆盖 16、128、512 个提示 ID，每档每序
+24 对。两阶段均未达到所有长度和顺序重复胜出的条件，不改变默认计划。
+
+另对两包各采集四次 144 个提示 ID 和 12 个解码步的活动记录。预填充分别调用
+978 和 1493 次 GPU 内核。AxonMill 将两份记录按物理计划摘要绑定到 SDK 对照。
+颠倒记录时因计划不符拒绝，替换为同图旧 worker 记录时因 worker 不符拒绝。
+用 SmolLM2 的 Torch 和 ONNX 图及 Qwen3-0.6B ONNX 图分别核对新旧 worker，
+六份记录的物理计划、权重和 worker 摘要均与 MuxRT 独立读取结果一致。
+
+路由打包和回放复用已校验的清单，移除从部署目录重复读取和单独剥离批配置的分支。
+为验证路由，测试中将 16 和 128 行分给候选，其余分给对照。共享包通过原生检查，
+16、128、144 行各生成 13 个 ID，两个独立包和共享包的输出逐项一致。
+复现测试见 `python3 -m unittest builders.graph.test_batch replays.benchmarks.test_graph_layouts`。

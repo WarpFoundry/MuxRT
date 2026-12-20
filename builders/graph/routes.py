@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from .batch import decoder_pair, hardware, sha
+from .batch import inspect_pair, hardware, sha
 
 
 def shared_target(targets, lengths, *, unanimous=False):
@@ -53,7 +53,7 @@ def package(policy, host, control, candidate, destination, budget):
     if policy["hardware"] != hardware() or policy["host_sha256"] != sha(host):
         raise ValueError("different host or hardware")
     folders = (control, candidate)
-    metadata = decoder_pair(folders, max(lengths))
+    metadata, manifests = inspect_pair(folders, max(lengths))
     if any(policy[k] != metadata[k] for k in ("plans_sha256", "logical_sha256", "files_sha256")):
         raise ValueError("decoder route deployment mismatch")
     width = policy.get("batch_size", 1)
@@ -66,7 +66,6 @@ def package(policy, host, control, candidate, destination, budget):
         raise ValueError("insufficient or mismatched session reservation")
     if destination.exists():
         raise ValueError("destination already exists")
-    manifests = [json.loads((f/"package/muxrt_model.json").read_bytes()) for f in folders]
     profiles = [manifest["targets"]["cuda"] for manifest in manifests]
     if any("input_max_items" in target or "profile" in target for target in profiles):
         raise ValueError("expected unrouted decoder targets")

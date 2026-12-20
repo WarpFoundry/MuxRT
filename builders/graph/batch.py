@@ -1,5 +1,6 @@
 """Verify a batch recommendation against local deployment packages."""
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -15,15 +16,23 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def inspect(folder, *, requested=None):
+def plan_digest(manifest):
+    """Batch admission has its own identity and is checked separately."""
+    target = manifest["targets"]["cuda"].copy()
+    for key in ("max_sessions", "step_batch", "open_batch"):
+        target.pop(key, None)
+    return digest(dict(manifest, targets=dict(manifest["targets"], cuda=target)))
+
+
+def _inspect(folder, requested=None):
     package = folder/"package"
     desc = json.loads((package/"muxrt_model.json").read_bytes())
     target = desc["targets"]["cuda"]
-    width = target.pop("max_sessions")
+    width = target["max_sessions"]
     if type(width) is not int or not 1 <= width <= 8:
         raise ValueError("invalid batch width")
     if requested is not None and width != requested:
-        return width, None
+        return width, None, desc
     if target["native_worker"] != "worker" or desc["files"] != ["weights.bin", "worker"]:
         raise ValueError("unexpected graph artifacts")
     memory = target["session_mib"]["$device"]
@@ -33,19 +42,23 @@ def inspect(folder, *, requested=None):
         if "step_batch" in target or "open_batch" in target:
             raise ValueError("unexpected serial batch settings")
     else:
-        if target.pop("open_batch") != ["forward"] or digest(target.pop("step_batch")) != digest({"forward": width}):
+        if target["open_batch"] != ["forward"] or digest(target["step_batch"]) != digest({"forward": width}):
             raise ValueError("inconsistent batch policy")
     if json.loads((folder/"deploy.json").read_bytes()) != dict(
             models=[dict(device="gpu", path="package", prewarm=False)]):
         raise ValueError("expected local graph deployment")
-    return width, dict(graph_sha256=digest(desc), worker_sha256=sha(package/"worker"),
+    return width, dict(graph_sha256=plan_digest(desc), worker_sha256=sha(package/"worker"),
                        weights_sha256=sha(package/"weights.bin"),
-                       session_mib=memory)
+                       session_mib=memory), desc
+
+
+def inspect(folder, *, requested=None):
+    width, info, _ = _inspect(folder, requested)
+    return width, info
 
 
 def inspect_decoder(folder, max_length):
-    width, info = inspect(folder)
-    manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
+    width, info, manifest = _inspect(folder)
     graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
     if (graph["dtype"] != "bf16" or graph["generation"] != "greedy"
             or graph["prefix"]["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
@@ -54,10 +67,17 @@ def inspect_decoder(folder, max_length):
 
 
 def decoder_pair(folders, max_length):
-    """Compare artifact identities while allowing only physical plan changes."""
+    return inspect_pair(folders, max_length)[0]
+
+
+def inspect_pair(folders, max_length):
+    """Keep the exact manifests checked against the policy for route assembly."""
+    manifests = []
     plans, reservations, identities, counts = [], [], [], []
     for folder in folders:
         width, info, manifest = inspect_decoder(folder, max_length)
+        manifests.append(manifest)
+        manifest = deepcopy(manifest)
         plans.append(info.pop("graph_sha256"))
         reservations.append(info.pop("session_mib"))
         target = manifest["targets"]["cuda"]
@@ -74,7 +94,7 @@ def decoder_pair(folders, max_length):
     info, logical = identities[0]
     files = {"worker": info["worker_sha256"], "weights.bin": info["weights_sha256"]}
     return dict(batch_size=width, logical_sha256=logical, files_sha256=files,
-                plans_sha256=plans, session_mib=reservations, physical_nodes=counts)
+                plans_sha256=plans, session_mib=reservations, physical_nodes=counts), manifests
 
 
 def inspect_denoiser(folder, *, requested=None):

@@ -77,7 +77,18 @@ class DecoderPlans(unittest.TestCase):
         with self.assertRaises(ValueError):
             package(policy, self.host, *folders, dest, 7)
         self.assertFalse(dest.exists())
-        path = package(policy, self.host, *folders, dest, 8)
+        # A second read could publish a different plan than the one audited.
+        reads = []
+        read = Path.read_bytes
+
+        def snapshot(path):
+            if path.name == "muxrt_model.json":
+                reads.append(path)
+            return read(path)
+
+        with patch.object(Path, "read_bytes", snapshot):
+            path = package(policy, self.host, *folders, dest, 8)
+        self.assertEqual(reads, [folder/"package/muxrt_model.json" for folder in folders])
         self.assertEqual([m["profile"] for m in json.loads(path.read_bytes())["models"]],
                          ["control", "candidate"])
         profiles = json.loads((dest/"package/muxrt_model.json").read_bytes())["targets"]["cuda"]

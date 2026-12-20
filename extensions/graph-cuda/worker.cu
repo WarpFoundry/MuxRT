@@ -6,6 +6,10 @@
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
 #include <muxrt/bf16_rms.cuh>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <fstream>
 #include <cmath>
 #include <cstdlib>
@@ -293,7 +297,8 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
 }
 
 static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
-                                  const std::filesystem::path& root, const Json& plan) {
+                                  const std::filesystem::path& root, const Json& plan,
+                                  Json* inspected=nullptr) {
     const auto& graph = plan.at("options").at("graph");
     const auto& nodes = graph.at("nodes");
     const auto& constants = graph.at("constants");
@@ -301,14 +306,29 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             !nodes.empty() && constants.is_object(), "unsupported graph");
     const auto path = root/"weights.bin";
     const auto bytes = std::filesystem::file_size(path);
-    require(bytes%2==0 && bytes<=pool->grant_bytes(), "invalid graph weight extent");
-    B* weights = bytes ? static_cast<B*>(pool->take(bytes,"graph weights")) : nullptr;
-    std::ifstream file(path,std::ios::binary);
-    std::vector<char> chunk(std::min<uint64_t>(bytes,1<<20));
-    for (size_t i=0; i<bytes; i+=chunk.size()) {
-        size_t n = std::min<size_t>(chunk.size(),bytes-i);
-        require(bool(file.read(chunk.data(),n)), "short weight file");
-        check(cudaMemcpy(weights+i/2,chunk.data(),n,cudaMemcpyHostToDevice));
+    require(bytes%2==0 && (inspected || bytes<=pool->grant_bytes()), "invalid graph weight extent");
+    // The offline inspector reads only mask values and metadata. Map the
+    // file read-only so constant offsets and alignment match the device.
+    auto unmap=[bytes](void* address){munmap(address,bytes);};
+    std::unique_ptr<void,decltype(unmap)> mapping(nullptr,unmap);
+    B* weights=nullptr;
+    if (bytes && inspected) {
+        int fd=open(path.c_str(),O_RDONLY);
+        require(fd>=0,"cannot open graph weights");
+        auto address=mmap(nullptr,bytes,PROT_READ,MAP_PRIVATE,fd,0);
+        close(fd);
+        require(address!=MAP_FAILED,"cannot map graph weights");
+        mapping.reset(address);
+        weights=static_cast<B*>(address);
+    } else if (bytes) {
+        weights=static_cast<B*>(pool->take(bytes,"graph weights"));
+        std::ifstream file(path,std::ios::binary);
+        std::vector<char> chunk(std::min<uint64_t>(bytes,1<<20));
+        for (size_t i=0; i<bytes; i+=chunk.size()) {
+            size_t n = std::min<size_t>(chunk.size(),bytes-i);
+            require(bool(file.read(chunk.data(),n)), "short weight file");
+            check(cudaMemcpy(weights+i/2,chunk.data(),n,cudaMemcpyHostToDevice));
+        }
     }
     std::map<string,Operand> values;
     size_t offset = 0;
@@ -335,7 +355,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
             else canonical.insert(name);
         }
     }
-    for (const auto& id:projections) {
+    if (!inspected) for (const auto& id:projections) {
         auto& op=values.at(id);
         auto n=op.shape[0], k=op.shape[1];
         if (canonical.count(id) || n%16 || k%16 || 16*k*sizeof(B)>48*1024 || uintptr_t(op.weight)%16) continue;
@@ -346,6 +366,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
 
     Prefix prefix(graph);
+    prefix.host_weights=inspected!=nullptr;
     const auto gates=GatePlan(graph,prefix);
     const auto limit=prefix.prefill;
     const auto declared_batch=plan.value("step_batch",Json::object()).value("forward",Json(1u));
@@ -361,7 +382,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     TensorRegistry registry(std::make_shared<TensorProfiles>(
         limit ? 32 : 3, [block](const Json& input,uint64_t pos){return Shape{block(input,pos)};}));
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
-    const bool measure=flag && string(flag)=="1";
+    const bool measure=inspected || (flag && string(flag)=="1");
     bool narrow=false;
     if (graph.contains("prefix") && graph.at("prefix").contains("last_logits")) {
         require(prefix.greedy && prefix.phase=="append" && nodes.back().at("op")=="linear" &&
@@ -505,13 +526,21 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         flow["phases"]["decode"]=phase;
     }
     Json expected={{"version",1},{"states",prefix.states},{"tasks",{{"forward",flow}}}};
-    require(plan.at("execution_plan")==expected,"graph and execution plan disagree");
+    require(batch==1 || grouped,"no batchable graph projections");
     Json spec=prefix.groups.empty() ? Json(nullptr) : Json{{"groups",prefix.groups}};
-    require(plan.value("state_spec",Json(nullptr))==spec,"graph history layout mismatch");
+    if (!inspected) {
+        require(plan.at("execution_plan")==expected,"graph and execution plan disagree");
+        require(plan.value("state_spec",Json(nullptr))==spec,"graph history layout mismatch");
+    }
     auto slots=bind_scratch(lowered,scratch,registry);
     for (auto bytes:slots) {
         require(bytes<=UINT64_MAX-workspace,"graph workspace overflow");
         workspace+=bytes;
+    }
+    if (inspected) {
+        *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
+                    {"workspace_bytes",workspace},{"scratch_slots",slots}};
+        return nullptr;
     }
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
@@ -539,16 +568,26 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         return {"",Json{{"shape",shape},{"values",output}},
                 1,stepped ? "rows" : "steps"};
     };
-    require(batch==1 || grouped,"no batchable graph projections");
     if (grouped) return std::make_unique<BatchedTensorModel>(plan,registry,finish,
         TensorModel::AllowReuse{},memory,std::move(resume));
     return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory,std::move(resume));
 }
 } // namespace graph
 
-int main() {
+int main(int argc,char** argv) try {
+    if (argc==3 && std::string(argv[1])=="--inspect-graph") {
+        auto request=graph::Json::parse(std::cin);
+        graph::Json inspected;
+        graph::load(nullptr,argv[2],request,&inspected);
+        std::cout<<inspected.dump()<<'\n';
+        return 0;
+    }
+    graph::require(argc==1,"invalid worker arguments");
     auto pool=std::make_shared<muxrt::CudaFixedPool>();
     return muxrt::serve_model([&](const auto& root,const auto& plan){
         return graph::load(pool,root,plan);
     },pool.get());
+} catch (const std::exception& e) {
+    std::cerr<<e.what()<<'\n';
+    return 1;
 }

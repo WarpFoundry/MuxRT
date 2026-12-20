@@ -30,12 +30,20 @@ target/release/muxrt run "$tmp/onnx/deploy.json" < requests.jsonl
 
 输入和输出按行展开。结果位于 `ok.shape` 和 `ok.values`。部署目录中的 `mapping.json` 记录源节点名称、图与权重的 SHA-256，供构建端追溯。模型包中的 `muxrt_model.json` 携带 `worker_options.graph`、节点依赖和资源预算，`weights.bin` 保存连续 BF16 权重。运行时按算子形状重新检查依赖、权重边界和执行计划，使用 TensorRegistry、TensorModel、会话内存和 CUDA 固定池。缓存只含静态形状和执行选择。
 
+## 原生图检查与会话预算
+
+打包器会执行 `--worker` 指定的程序。只使用自己构建或已信任的 Linux 原生二进制，目标目录所在文件系统需要允许执行。旧版二进制不提供 `--inspect-graph` 时请按上文重新编译。现有已安装包可继续由原版本执行。跨架构构建时需要能运行目标工作进程的环境。
+
+两个前端都先导入逻辑图，再把权重写到临时包。打包器通过标准输入向 `worker --inspect-graph PACKAGE_DIR` 传递 JSON，包含 `options.graph`、`max_sessions` 和可选的合批设置。检查过程只读映射权重并在 CPU 上核对因果掩码，不分配设备显存。原生程序以 JSON 返回 version 1、execution_plan、state_spec、workspace_bytes 和 scratch_slots。打包器核对历史状态集合后发布目录。失败时清理临时制品。
+
+`mapping.json` 的 workspace_bytes 包含每会话页、目录和临时槽上界，scratch_slots 是各槽的字节数。规划器比较栈式复用和按大小匹配，以总字节数较小者为准。预算覆盖诊断模式需要的全部提示 logits。部署时重新从逻辑图生成执行计划，核对状态和会话额度。运行时无需读取 mapping.json 或调用优化器。
+
 ## 当前支持范围
 
 - 单个二维 BF16 输入或一维整数 token 输入，二维 BF16 图输出，每维 1 至 262144，矩阵元素总数最多 2³⁰。线性投影最多 65535 行，分组查询注意力最多 8192 个位置，实际规模还受内存及传输限制。不指定计划时每请求一次完整前向。
 - 原生实现覆盖矩阵乘、二维转置、同形加法和逐元素乘法、ReLU、最后一维 Softmax。普通矩阵注意力的因果掩码由原图显式相加。下文的分组查询注意力内置因果约束。矩阵乘使用 FP32 累加，节点输出舍入到 BF16。
 - ONNX 支持默认域 opset 13 至 23 中上述子集，验证样例使用 opset 17。Torch 前端接受对应 ATen 调用，详见 [frontends.py](frontends.py)。不支持的操作或布局拒绝构建。当前没有自动替换任意自定义内核的能力。
-- 图执行使用参考 CUDA 算子和保守的静态显存额度。接受下述有界前缀计划。尚未覆盖通用动态形状、连续合批或大模型性能验收。上面的 CLI 是独立构建工具，未接入发布包的 `muxrt import`。
+- 图执行使用参考 CUDA 算子和保守的静态显存额度。接受下述有界前缀计划。增量贪心图支持有限宽度的[跨请求投影合批](#跨请求投影合批)。尚未覆盖通用动态形状或大模型性能验收。上面的 CLI 是独立构建工具，未接入发布包的 `muxrt import`。
 
 ## 有界前缀与自动状态推导
 

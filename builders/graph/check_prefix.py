@@ -169,6 +169,16 @@ def check_case(host, worker, root, masking, length, width, optimizer):
                 assert "unproven causal mask" in str(exc), exc
             else:
                 raise AssertionError("accepted false causal proof")
+            # Refresh the artifact hash as a faulty external producer could.
+            # The CPU inspector must still prove the values before publication.
+            graph.weights = data
+            invalid = root/f"{source}-bad-mask"
+            try:
+                graph.package(invalid, worker, plan={**vars(automatic), **graph.identity()})
+            except ValueError as exc:
+                assert "unproven causal mask" in str(exc) and not invalid.exists(), exc
+            else:
+                raise AssertionError("inspector accepted false causal proof")
     print(json.dumps(dict(mask=masking, capacity=length, width=width, error=peak,
                           states=sorted(automatic.history), fallback=automatic.fallback, work=work)), flush=True)
 

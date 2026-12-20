@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import select
+import shutil
 from statistics import median
 import subprocess
 import sys
@@ -64,7 +65,11 @@ def main():
             subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy"] +
                            (["--no-fusion"] if mode == "plain" else []), check=True)
             plan = json.loads(path.read_text())
-            graph.package(root/mode, worker, plan=plan)
+            graph.package(root/mode, args.worker, plan=plan)
+            if worker != args.worker:
+                # Older controls predate offline inspection. Hold the deployment
+                # fixed and let each binary independently validate it at load.
+                shutil.copy2(worker, root/mode/"package/worker")
             target = json.loads((root/mode/"package/muxrt_model.json").read_text())["targets"]["cuda"]
             phase = target["execution_plan"]["tasks"]["forward"]["phases"]["prefill"]
             counts[mode] = len(phase["nodes"])

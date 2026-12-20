@@ -192,6 +192,40 @@ def gate_check(root, host, worker):
     print("Gate folding, shared-use and worker proof checks passed")
 
 
+def scratch_reuse(root, host, worker):
+    # The large embedding dies after b. The join reuses it and expires
+    # before a, leaving a small slot at the top of the free stack.
+    graph = Graph()
+    table = graph.weight("table", [2, 768], bytes(2*768*2))
+    down = graph.weight("down", [16, 768], bytes(16*768*2))
+    up = graph.weight("up", [768, 16], bytes(768*16*2))
+    x = graph.embedding("x", table, 1024)
+    a = graph.emit("a", "linear", [x, down])
+    b = graph.emit("b", "linear", [x, down])
+    join = graph.emit("join", "add", [a, b])
+    narrow = graph.emit("narrow", "add", [join, a])
+    wide = graph.emit("wide", "linear", [narrow, up])
+    graph.emit("out", "linear", [wide, down])
+    folder = root/"slots"
+    graph.package(folder, worker)
+    info = json.loads((folder/"mapping.json").read_bytes())
+    assert sorted(info["scratch_slots"]) == [32768, 32768, 1572864], info
+    assert info["workspace_bytes"] == 1638400
+    path = folder/"package/muxrt_model.json"
+    manifest = json.loads(path.read_bytes())
+    budget = manifest["targets"]["cuda"]["session_mib"]
+    assert budget["$device"] == 2
+    line = json.dumps(dict(id="slots", model="graph", task="forward", input=dict(token_ids=[1]*1024)))
+    def submit():
+        return json.loads(subprocess.check_output([host, "run", folder/"deploy.json"],
+                          input=line+"\n", text=True, timeout=30))
+    assert submit()["ok"]["values"] == [0.]*(1024*16)
+    budget["$device"] = 1
+    path.write_text(json.dumps(manifest))
+    assert "invalid execution session reservation" in submit()["error"]
+    print("Native slot reuse and rejection of undersized reservations passed")
+
+
 def rms_boundaries(root, host, worker):
     # Both groups of 32 lanes, vector tails, second iteration and an all-zero row.
     for n in (1, 4, 127, 128, 129, 255, 256, 257, 513, 1020, 1024, 1028):
@@ -418,6 +452,7 @@ def main():
             compare(case, args.host, args.worker, branch)
         standalone(root, args.host, args.worker)
         grouped_attention(root, args.host, args.worker)
+        scratch_reuse(root, args.host, args.worker)
         rms_boundaries(root, args.host, args.worker)
         rms_row_stability(root, args.host, args.worker)
         gate_check(root, args.host, args.worker)

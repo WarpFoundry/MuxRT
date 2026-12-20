@@ -5,6 +5,7 @@ namespace graph {
 
 struct Prefix {
     static constexpr uint32_t page_rows=16, max_prefill=512;
+    bool host_weights=false;
     bool greedy=false;
     uint32_t prefill=0;
     string phase = "forward";
@@ -68,12 +69,13 @@ struct Prefix {
         }
     }
 
-    static void verify_mask(const Operand& operand) {
+    void verify_mask(const Operand& operand) const {
         auto width=operand.shape[0];
         require(operand.weight && width==operand.shape[1],"expected square mask");
         std::vector<uint16_t> row(width);
         for (size_t i=0; i<width; ++i) {
-            check(cudaMemcpy(row.data(),operand.weight+i*width,width*2,cudaMemcpyDeviceToHost));
+            if (host_weights) std::memcpy(row.data(),operand.weight+i*width,width*2);
+            else check(cudaMemcpy(row.data(),operand.weight+i*width,width*2,cudaMemcpyDeviceToHost));
             for (size_t j=0; j<width; ++j)
                 require(j>i ? row[j]==0xff80 : (row[j]&0x7f80)!=0x7f80,
                         "unproven causal mask");

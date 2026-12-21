@@ -84,6 +84,13 @@ of the same checkpoint. Use an optimizer and builder supporting measured
 reserved sessions. Selection still checks peak memory, outputs and latency
 on both imports. Use a separate run for CUPTI profiling.
 
+For a reproducible local comparison, add `--save-trials ./tuned-reports`
+to a measured build with a matching AxonMill. Choose a new directory
+outside the deployment. It holds the candidate plans, rejected proposals,
+both measurement runs, selection policy and source receipt. These are
+offline build results. They may remain if the final runtime smoke test
+fails. Only deploy the runtime after the builder exits successfully.
+
 To limit additional prefill weight storage, pass the
 [bounded strategy](../replays/evidence/graph-checkpoint/bounded-prefill/strategy.json)
 to an AxonMill optimizer supporting `prefill_weight_mib` (221b6dc or compatible).

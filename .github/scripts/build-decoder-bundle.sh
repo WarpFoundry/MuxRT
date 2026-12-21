@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--save-trials DIRECTORY]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -38,6 +38,7 @@ decode=
 protected=
 collector=
 strategy=
+reports=
 events=
 reserve=
 provider=
@@ -85,6 +86,12 @@ case "$#" in
                     [ "$#" -ge 2 ] && [ -z "$collector$events" ] || usage
                     collector=$(realpath -e -- "$2")
                     test -f "$collector";;
+                --save-trials)
+                    [ "$#" -ge 2 ] && [ -z "$reports" ] && [ -n "$2" ] || usage
+                    [ ! -e "$2" ] && [ ! -L "$2" ] || usage
+                    reports=$(realpath -- "$2")
+                    case "$reports/" in "$output/"*) usage;; esac
+                    case "$output/" in "$reports/"*) usage;; esac;;
                 --strategy-file)
                     [ "$#" -ge 2 ] && [ -z "$strategy" ] || usage
                     strategy=$(realpath -e -- "$2")
@@ -117,6 +124,7 @@ case "$#" in
         fi
         if [ -n "$provider" ]; then set -- --linear-provider "$provider" "$@"; fi
         if [ -n "$reserve" ]; then set -- --reserve-session "$@"; fi
+        if [ -n "$reports" ]; then set -- --save-trials "$reports" "$@"; fi
         if [ -n "$strategy" ]; then set -- --strategy-file "$strategy" "$@"; fi
         if [ -n "$protected" ]; then set -- --protect-graph "$protected" "$@"; fi
         if [ -n "$decode" ]; then set -- --decode-first "$@"; fi
@@ -143,6 +151,13 @@ test "$("$host" --version)" = "MuxRT $version"
         --capacity 640 "$@" \
         --bundle-runtime --audit-weights --output decoder
 )
+if [ -n "$reports" ]; then
+    cmp "$reports/sources.json" "$work/build/decoder/sources.json"
+    jq -e --slurpfile receipt "$reports/sources.json" '
+        .selected == $receipt[0].tuning.selected and
+        .artifact.graph_sha256 == $receipt[0].tuning.graph_sha256
+    ' "$reports/policy.json" >/dev/null
+fi
 if [ -n "$decode" ]; then
     jq -e '.tuning.ranking == "decode-first"' "$work/build/decoder/sources.json" >/dev/null
 fi

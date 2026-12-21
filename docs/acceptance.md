@@ -1,5 +1,30 @@
 # 需求、实现与提交对照
 
+## 加载后封闭的 CUDA 固定池
+
+2026-12-21，RTX 5060 Ti，MuxRT `9752aa63` 对应的主包和图导入器 `pool`，AxonMill `af4370a`。
+[公共设备插件](model-packages.md)允许加载期间完成全部分配的执行器选择 LoadOnly。
+`python3 -m tests.plugins.native_cuda_workspace` 在真实 CUDA 上检查空池拒绝、封闭后禁止新增分配、
+零工作区调用、默认池隔离和动态池在压力下的回退。
+
+[混合服务回执](../replays/evidence/graph-checkpoint/release-parity/pool/media.json)显示语音和扩散启用封闭模式，
+文本与 Omni 仍使用动态池。语音固定池物理分配 160 MiB，进程就绪占用 288 MiB，
+加上仍保留的 315 MiB 等于独占额度 603 MiB。扩散池物理分配 2528 MiB，进程就绪占用
+2656 MiB，独占额度 2980 MiB。节省的物理显存没有再次分配给其他实例。
+
+[五对交替进程的常驻复算](../replays/evidence/graph-checkpoint/release-parity/pool/resident.json)
+按 20 ms 采样，取五次进程组峰值的中位数。`check_archive.py --require-pass` 通过。
+
+| 负载 | MuxRT | 对照 | 峰值 MiB（MuxRT / 对照） | 质量 |
+| --- | ---: | ---: | ---: | --- |
+| FP16 语音，11 秒 | 13.46 ms | faster-whisper 18.19 ms | 290 / 300 | 双方每次词错率均为 0 |
+| BF16 文本，256 输入、128 输出 | 380.92 ms | vLLM 458.13 ms | 2318 / 12510 | 双方每次均答对 5/5 |
+
+与上次同协议回放相比，语音峰值下降 96 MiB。
+[双入口回放](../replays/evidence/graph-checkpoint/release-parity/pool/graph.json)通过续传和交错执行检查。
+本次通过范围为上述常驻负载及功能回归。独立的预填充和解码、SGLang、SGLang-Omni 与
+SGLang Diffusion 等条件对照仍需逐项验收。
+
 ## 同一发布包的常驻对照和离线复核
 
 2026-12-21，RTX 5060 Ti，主包和图导入器从 MuxRT `e946a203` 打包，测试版本 `gate`，

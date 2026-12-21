@@ -19,8 +19,29 @@ def check_files(results):
         raise ValueError("file or framed audio regression")
 
 
+def check_allocations(models, allocations):
+    if set(models) != set(allocations):
+        raise ValueError("incomplete activation receipts")
+    for row in allocations.values():
+        receipt = row["receipt"]
+        counters = ("used_bytes", "high_water_bytes", "pool_limit_bytes", "backed_bytes", "driver_mib", "peak_mib")
+        if (any(type(receipt[k]) is not int for k in counters)
+                or type(row["reserved_mib"]) is not int or type(row["unbacked_mib"]) is not int
+                or type(receipt.get("sealed", False)) is not bool
+                or (receipt.get("sealed") and receipt["pool_limit_bytes"] != receipt["backed_bytes"])
+                or not 0 < receipt["used_bytes"] <= receipt["high_water_bytes"]
+                <= receipt["pool_limit_bytes"] <= receipt["backed_bytes"] <= receipt["driver_mib"] << 20
+                or not 0 < receipt["driver_mib"] <= receipt["peak_mib"] == row["reserved_mib"]
+                or row["unbacked_mib"] != row["reserved_mib"] - receipt["driver_mib"]):
+            raise ValueError("invalid fixed pool usage or accounting margin")
+
+
 def check_panels(panels, isolated_rgb):
+    if len({"allocations" in panel for panel in panels}) > 1:
+        raise ValueError("partial activation evidence")
     for panel, third in zip(panels, ("sd", "omni"), strict=True):
+        if "allocations" in panel:
+            check_allocations(panel["models"], panel["allocations"])
         rows = panel["outputs"]
         if (set(rows) != {"asr", "llm", third} or wer(TEXT, rows["asr"]["text"]) > .10
                 or rows["llm"]["text"].strip().strip(".").lower() != "paris"):

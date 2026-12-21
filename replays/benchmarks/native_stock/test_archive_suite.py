@@ -70,6 +70,21 @@ class OfflineAuditTest(unittest.TestCase):
         self.assertEqual(actual, read(root/"resident.json"))
         self.assertTrue(all(row["bound"] for row in actual["resident"].values()))
 
+    def test_sealed_and_dynamic_pool_evidence(self):
+        from check_archive import audit, read
+        root = Path(__file__).resolve().parents[2]/"evidence/graph-checkpoint/release-parity/pool"
+        report = audit(root)
+        self.assertEqual(report, read(root/"resident.json"))
+        self.assertTrue(all(row["passed"] for row in report["resident"].values()))
+        panels = read(root/"media.json")["panels"]
+        policies = {}
+        for panel in panels:
+            for name, data in panel["allocations"].items():
+                sealed = data["receipt"]["sealed"]
+                self.assertEqual(policies.setdefault(name, sealed), sealed)
+        self.assertEqual(sum(policies.values()), 2)
+        self.assertEqual(len(policies), 4)
+
     def test_media_audit_replays_live_checks(self):
         from check_archive import audit, read
         from media_checks import check_files, check_images, check_panels
@@ -92,6 +107,22 @@ class OfflineAuditTest(unittest.TestCase):
         panels[1]["outputs"]["omni"]["text"] = "blue"
         with self.assertRaises(ValueError):
             check_panels(panels, images[0]["rgb_sha256"])
+
+    def test_fixed_pool_accounting(self):
+        from media_checks import check_allocations
+        receipt = dict(sealed=True, used_bytes=100, high_water_bytes=100,
+                       pool_limit_bytes=256, backed_bytes=256, driver_mib=1, peak_mib=3)
+        row = dict(receipt=receipt, reserved_mib=3, unbacked_mib=2)
+        check_allocations(["test"], {"test": row})
+        for bad in (dict(unbacked_mib=0), dict(reserved_mib=1),
+                    dict(receipt=dict(receipt, used_bytes=257)),
+                    dict(receipt=dict(receipt, driver_mib=True)),
+                    dict(receipt=dict(receipt, pool_limit_bytes=128)),
+                    dict(receipt=dict(receipt, backed_bytes=128))):
+            with self.assertRaises(ValueError):
+                check_allocations(["test"], {"test": dict(row, **bad)})
+        with self.assertRaises(ValueError):
+            check_allocations(["test"], {})
 
     def test_recompute_quality(self):
         from check_archive import quality, QUESTIONS, TEXT

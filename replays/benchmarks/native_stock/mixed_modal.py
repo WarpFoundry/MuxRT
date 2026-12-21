@@ -28,10 +28,30 @@ def panel(binary, root, jobs, check):
         path.write_text(json.dumps(dict(models=models)))
         raw = "".join(json.dumps(job)+"\n" for job in jobs)
         start = perf_counter()
-        output = subprocess.check_output([binary, "run", path], input=raw, text=True)
-        elapsed = perf_counter()-start
+        with subprocess.Popen([binary, "run", path], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) as proc:
+            proc.stdin.write(raw)
+            proc.stdin.flush()
+            replies = [json.loads(proc.stdout.readline()) for _ in jobs]
+            elapsed = perf_counter()-start
+            print('{"instances":true}', file=proc.stdin, flush=True)
+            states = json.loads(proc.stdout.readline())["instances"]
+            proc.stdin.close()
+            if proc.wait(timeout=60) or proc.stdout.read():
+                raise RuntimeError("unexpected service termination")
+        allocations = {}
+        for plan, state in states.items():
+            fixed = state["load_report"]["fixed_memory"]
+            receipt = fixed["receipt"]
+            domain = fixed["device"]
+            name = plan.split("@", 1)[0]
+            if name in allocations or state["state"] != "ready":
+                raise ValueError("expected one ready instance per model")
+            allocations[name] = dict(reserved_mib=fixed["reserved_mib"][domain],
+                                     unbacked_mib=fixed["unbacked_mib"][domain],
+                                     receipt=receipt)
         rows = {}
-        for row in map(json.loads, output.splitlines()):
+        for row in replies:
             key = row["id"]
             if "ok" not in row:
                 raise RuntimeError(row.get("error"))
@@ -41,7 +61,7 @@ def panel(binary, root, jobs, check):
             rows[key]["phases"] = [s["phase"] for s in row["trace"]]
         if set(rows) != {job["id"] for job in jobs}:
             raise ValueError("missing replies")
-        return dict(models=[j["model"] for j in jobs], seconds=elapsed, outputs=rows)
+        return dict(models=[j["model"] for j in jobs], response_seconds=elapsed, outputs=rows, allocations=allocations)
 
 
 def main(binary, root, wav, ref, isolated=None):

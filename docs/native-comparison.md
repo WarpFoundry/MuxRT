@@ -111,7 +111,14 @@ file, including a unique measurement series ID. Keep that file byte-for-byte.
 The audit checks the physical GPU identity from NVML against both graph
 frontends, the installed worker digests, the text checkpoint recipe and
 stream host, the converted speech weights and the pinned audio fixture.
-It rechecks recorded file and mixed-service outputs, image phase sequences
+The mixed service records the fixed-memory readiness receipt for each
+instance after all responses. Its response_seconds excludes the subsequent
+inspection and shutdown. Compare the reservation with the sum of driver
+usage at readiness and the outstanding margin. The backed bytes are the
+physical pool allocation. Neither quantity substitutes for process peak
+sampling during the paired trials.
+
+The audit rechecks recorded file and mixed-service outputs, image phase sequences
 and reported image scores. Recomputing scores from pixels still requires
 the live reference replay. Digest matching detects accidental mixing and
 does not authenticate untrusted reports. Legacy unbound series remain

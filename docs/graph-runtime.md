@@ -82,7 +82,7 @@ The first 128 limits session memory in MiB. The second is a row threshold.
 The protected receipt in this example comes from the default fast build
 of the same checkpoint. Use an optimizer and builder supporting measured
 reserved sessions. Selection still checks peak memory, outputs and latency
-on both imports. Keep dispatch calibration separate from this comparison.
+on both imports. Use a separate run for CUPTI profiling.
 
 To measure plans on the target GPU during the same build, set a
 per-session workspace budget in MiB. For example, run
@@ -112,6 +112,18 @@ GPU timings without building a collector. This requires a worker that
 reports dispatch keys and a matching optimizer. The same option is
 available for fresh builds in the multi-checkpoint suite. Both imports
 still have to pass the ordinary output and end-to-end measurement checks.
+
+With replay-aware AxonMill, use the following to compare hardware timing
+proposals against the default decoder and its reserved-session variant.
+The worker collects events outside CUDA Graph capture. The optimizer then
+times complete deployments with replay enabled, including the unchanged
+baseline. The installed runtime only needs the selected plan.
+
+```sh
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" measured \
+  --auto-tune 128 --reserve-session --event-trials --decode-first \
+  --protect-from decoder/sources.json
+```
 
 Alternatively, append `--calibrate-with "$COLLECTOR"` to include native dispatch
 calibration with a trusted CUPTI collector. With a current AxonMill build, `--decode-first` prioritizes continuation

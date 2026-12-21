@@ -457,3 +457,21 @@ let result = executor.complete_with_input(request, |partial| {
 The executor must be idle. On callback error the SDK cancels the active
 request before returning. Discard the executor if cancellation fails.
 Use `start`, `step` and `append_input` for manually interleaved sessions.
+
+## Stage a decoder runtime from an offline planner
+
+Both builder packages install `libexec/muxrt-graph/stage-runtime-v1`.
+An offline planner supplies a private writable directory containing the
+imported decoder, deployment settings and text assets, plus the SHA-256
+of the native host used for import.
+
+```sh
+libexec/muxrt-graph/stage-runtime-v1 "$STAGE" "$HOST_SHA256"
+```
+
+MuxRT copies its own binaries and notices, checks the host digest, then
+compares streamed and whole generation on the GPU with only the staged
+binaries on PATH. Success writes a `decoder-runtime-v1` receipt to
+`runtime.json`. The caller owns cleanup on failure and publishes the
+directory only after verifying the receipt. Use a fresh stage for each
+attempt. The helper stays on the build machine.

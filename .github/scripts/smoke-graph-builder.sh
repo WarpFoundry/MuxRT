@@ -31,6 +31,7 @@ if "$host" import --graph --help 2>"$work/error"; then exit 1; fi
 grep -q muxrt-graph-builder "$work/error"
 (cd dist && sha256sum -c "$addon.sha256")
 tar -C "$work" -xzf "dist/$addon"
+"$work/$root/libexec/muxrt-graph/stage-runtime-v1" --help >/dev/null
 cd "$work"
 if [ "${2:-}" = --decoder-only ]; then
     "$host" generate --help | grep -F 'muxrt generate'

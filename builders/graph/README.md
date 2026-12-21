@@ -2,6 +2,24 @@
 
 这是独立构建工具。Torch 前端读取 `torch.export.save` 保存的 `.pt2`。ONNX 前端直接读取 `.onnx`。两者都从输出反向找出必要节点，删除未使用的权重和分支，按首次使用顺序和投影对齐要求排列常量，生成相同格式的算子图及[执行计划 v1](../../docs/execution-plan.md)。CUDA 工作进程只读取原生制品。导入时只使用可信的模型文件和工作进程。
 
+## 导入标准因果 SDPA
+
+静态 BF16 图可直接使用 PyTorch 的 `scaled_dot_product_attention`。Q、K、V
+从二维矩阵经 `view(rows, heads, width).transpose(0, 1)` 分头，头数允许用 -1 推导。
+返回值用 `transpose(0, 1).reshape_as(q)` 恢复原查询矩阵形状。各投影可以交错出现，
+分头和恢复形状的中间值只能在该段内使用。要求因果模式、默认缩放、零 dropout、无外加掩码。
+查询头数与 KV 头数不同时须开启 `enable_gqa` 且前者为后者的整数倍。
+
+构建器将该段和 ONNX opset 23 的因果 Attention 归一到同一个 `causal_gqa` 节点。
+已有的显式矩阵乘和三角掩码表达式仍可导入。生成阶段沿用原生分页状态和会话调度。
+
+在仓库根目录执行以下联合检查。`HOST` 为已安装图构建器的 muxrt 路径，
+`AXONMILL` 为独立优化项目根目录。测试使用临时目录，结束后清理导出图和模型包。
+
+```sh
+python3 -m builders.graph.check_sdpa "$HOST" "$AXONMILL/axonmill/compilers"
+```
+
 ## 按会话预算自动选择历史存储
 
 AxonMill 可以在构建机上调用已安装的 MuxRT 图导入器，对两种来源执行同一套候选检查。

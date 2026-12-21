@@ -53,3 +53,31 @@ class TorchAttention(TestCase):
         for fault in ("direction", "scale", "mask", "shared"):
             with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, "expected aten|shared attention"):
                 self.capture(fault)
+
+
+class StandardSDPA(TestCase):
+    def capture(self, **options):
+        class Block(torch.nn.Module):
+            def forward(self, x):
+                # The same private projection can fill multiple SDPA roles.
+                h = x.view(4, -1, 4).transpose(0, 1)
+                mask = h if options.get("masked") else None
+                kwargs = {} if mask is not None else options
+                out = torch.nn.functional.scaled_dot_product_attention(h, h, h, attn_mask=mask, **kwargs)
+                return out.transpose(0, 1).reshape_as(x)
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"attention.pt2"
+            torch.export.save(torch.export.export(Block(), (torch.ones(4, 16, dtype=torch.bfloat16),)), path)
+            return torch_graph(path)
+
+    def test_multi_head(self):
+        graph = self.capture(is_causal=True)
+        self.assertEqual([n["op"] for n in graph.nodes], ["input", "causal_gqa"])
+        self.assertEqual(graph.nodes[-1]["args"], ["n0"]*3)
+        self.assertEqual(graph.nodes[-1]["width"], 4)
+
+    def test_reject_changed_semantics(self):
+        for opts in ({}, dict(masked=True), dict(is_causal=True, scale=0.25), dict(is_causal=True, dropout_p=0.1)):
+            with self.subTest(opts=opts), self.assertRaisesRegex(ValueError, "causal SDPA"):
+                self.capture(**opts)

@@ -1,6 +1,6 @@
 """Decode source dialects without importing the other framework."""
 from .ir import OPERANDS, SourceGraph
-from .torch_attention import lower as lower_attention
+from .torch_attention import CausalAttention, collect_heads, lower as lower_attention, lower_sdpa
 from .torch_source import nodes as torch_nodes, weight_chunks
 from .onnx_source import load_graph
 
@@ -49,6 +49,7 @@ def torch_graph(path, *, row_range=None, bindings=None):
     _bounds(row_range)
     graph, refs = SourceGraph(), {}
     pending = {}
+    heads = {}
     tokens = None
     weights = {}
     ops = {"aten.linear.default": "linear", "aten.silu.default": "silu",
@@ -98,6 +99,9 @@ def torch_graph(path, *, row_range=None, bindings=None):
             binding = pending.pop(n)
             if binding is None:
                 continue
+            if isinstance(binding, CausalAttention):
+                refs[n] = graph.emit(n.name, "causal_gqa", binding.args, width=binding.width)
+                continue
             data, scale, width, eps, grouped = binding
             x, w = refs.get(data), refs.get(scale)
             if (x is None or w not in graph.vectors or graph.shapes[w] != [1, width]
@@ -106,7 +110,10 @@ def torch_graph(path, *, row_range=None, bindings=None):
             attrs = {"width": width} if grouped else {}
             refs[n] = graph.emit(n.name, "rms", [x, w], eps=eps, **attrs)
         elif n.op == "call_function" and str(n.target) == "aten.view.default":
-            lower_attention(n, graph, refs, pending)
+            if not collect_heads(n, graph, refs, pending, heads):
+                lower_attention(n, graph, refs, pending)
+        elif n.op == "call_function" and n.target == torch.ops.aten.scaled_dot_product_attention.default:
+            lower_sdpa(n, graph, refs, pending, heads)
         elif n.op == "call_function" and str(n.target) in ("aten.rms_norm.default", "aten.reshape.default"):
             _torch_norm(n, pending)
         elif n.op == "call_function" and str(n.target) == "aten.embedding.default":

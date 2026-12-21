@@ -1,5 +1,11 @@
 """Validate contiguous ATen split-half rotation and causal grouped attention."""
 import operator
+from typing import NamedTuple
+
+
+class CausalAttention(NamedTuple):
+    args: list[str]
+    width: int
 
 
 def lower(start, graph, refs, pending):
@@ -76,3 +82,57 @@ def lower(start, graph, refs, pending):
         raise ValueError(f"{start.name}: shared attention intermediate")
     refs[result] = graph.emit(result.name, op, [refs[n] for n in inputs], **attrs)
     pending.update(dict.fromkeys(matched - {start}))
+
+
+def collect_heads(view, graph, refs, pending, heads):
+    """Track private head views by their use, even with interleaved projections."""
+    import torch
+    aten = torch.ops.aten
+    if len(view.users) != 1:
+        return False
+    transposed, = view.users
+    if transposed.target != aten.transpose.int or len(transposed.users) != 1:
+        return False
+    consumer, = transposed.users
+    if consumer.target != aten.scaled_dot_product_attention.default:
+        return False
+    if (view.kwargs or len(view.args) != 2 or view.args[0] not in refs or
+            transposed.args != (view, 0, 1) or transposed.kwargs):
+        raise ValueError(f"{view.name}: expected SDPA head transpose")
+    x, dims = view.args
+    rows, columns = graph.shapes[refs[x]]
+    if (len(dims) != 3 or any(type(d) is not int for d in dims) or dims[0] != rows
+            or dims[2] <= 0 or columns % dims[2] or dims[1] not in (-1, columns//dims[2])):
+        raise ValueError(f"{view.name}: invalid SDPA head layout")
+    heads[transposed] = x, dims[2]
+    pending[transposed] = None
+    return True
+
+
+def lower_sdpa(node, graph, refs, pending, heads):
+    import torch
+    aten = torch.ops.aten
+    if (node.args[3:] != (None, 0., True) or set(node.kwargs) - {"enable_gqa"}
+            or type(node.kwargs.get("enable_gqa", False)) is not bool
+            or any(arg not in heads for arg in node.args[:3])):
+        raise ValueError(f"{node.name}: expected causal SDPA with default scale and no dropout")
+    (q, width), (k, kw), (v, vw) = (heads[x] for x in node.args[:3])
+    for arg in set(node.args[:3]):
+        del heads[arg]
+    args = [refs[x] for x in (q, k, v)]
+    if not width == kw == vw or (not node.kwargs.get("enable_gqa") and
+                                  graph.shapes[args[0]] != graph.shapes[args[1]]):
+        raise ValueError(f"{node.name}: inconsistent SDPA head counts")
+    if len(node.users) != 1:
+        raise ValueError(f"{node.name}: shared SDPA output")
+    out, = node.users
+    if (out.target != aten.transpose.int or out.args != (node, 0, 1)
+            or out.kwargs or len(out.users) != 1):
+        raise ValueError(f"{node.name}: expected private SDPA output transpose")
+    result, = out.users
+    if result.target != aten.reshape_as.default or result.args != (out, q) or result.kwargs:
+        raise ValueError(f"{node.name}: expected SDPA query layout")
+    # Emit at the matrix result, preserving topological order when unrelated
+    # operations appear between SDPA and its output reshape.
+    pending[out] = None
+    pending[result] = CausalAttention(args, width)

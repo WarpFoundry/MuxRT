@@ -7,7 +7,7 @@ from tests.harness.package_checkpoints import serve
 from tests.harness.service import call
 
 
-def check_resume(host, folder, prompt, ids, reference):
+def check_resume(host, folder, prompt, ids, reference, *, capacity=35):
     env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin",
                MUXRT_MEASURE_WORKER_STEPS="1")
     env.pop("PYTHONPATH", None)
@@ -20,15 +20,15 @@ def check_resume(host, folder, prompt, ids, reference):
         (dict(token_ids=prompt, max_new_tokens=14, more_generation=True),
          [dict(max_new_tokens=16), dict(max_new_tokens=3)],
          [dict(position=16, token_ids=ids[:14]), dict(position=32, token_ids=ids[:30])],
-         ids, dict(max_new_tokens=20)),
+         ids, dict(max_new_tokens=capacity-16+1)),
         (dict(token_ids=prompt, max_new_tokens=14, more_generation=True, stream_delta=True),
          [dict(max_new_tokens=16), dict(max_new_tokens=3)],
          [dict(position=16, token_ids=ids[:14]), dict(position=32, token_ids=ids[14:30])],
-         ids[30:], dict(max_new_tokens=20)),
+         ids[30:], dict(max_new_tokens=capacity-16+1)),
         (dict(token_ids=prompt, max_new_tokens=1, more_generation=True, stream_delta=True),
          [dict(max_new_tokens=18), dict(max_new_tokens=14)],
          [dict(position=3, token_ids=ids[:1]), dict(position=21, token_ids=ids[1:19])],
-         ids[19:], dict(max_new_tokens=33)),
+         ids[19:], dict(max_new_tokens=capacity-3+1)),
         (dict(token_ids=prompt+ids[:13], max_new_tokens=2, more_prompt=True),
          [dict(token_ids=ids[13:29]), dict(token_ids=ids[29:31])],
          [dict(accepted_tokens=16), dict(accepted_tokens=32)],

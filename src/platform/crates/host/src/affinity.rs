@@ -23,19 +23,33 @@ mod linux {
             .max_by_key(|&cpu| (capacity(cpu), cpu == current))
     }
 
-    // Keep both scheduling and launch threads on one socket, with two
-    // physical cores available even on SMT machines.
-    fn partner(
+    // Rank complete same-socket pairs. The fastest logical CPU may be
+    // isolated by the process mask, or its topology may be unreadable.
+    // Break ties by CPU ID so separate launches get the same pair.
+    fn choose_pair(
         allowed: &CpuSet,
-        first: usize,
         capacity: impl Fn(usize) -> u64,
         topology: impl Fn(usize) -> Option<(u64, u64)>,
-    ) -> Option<usize> {
-        let (package, core) = topology(first)?;
-        (0..CpuSet::MAX_CPU)
-            .filter(|&cpu| cpu != first && allowed.is_set(cpu))
-            .filter(|&cpu| topology(cpu).is_some_and(|(p, c)| p == package && c != core))
-            .max_by_key(|&cpu| capacity(cpu))
+    ) -> Option<(usize, usize)> {
+        let mut cores = std::collections::BTreeMap::new();
+        for cpu in (0..CpuSet::MAX_CPU).filter(|&cpu| allowed.is_set(cpu)) {
+            if let Some(key) = topology(cpu) {
+                let rank = (capacity(cpu), cpu);
+                let best = cores.entry(key).or_insert(rank);
+                *best = rank.max(*best);
+            }
+        }
+        let mut leaders = std::collections::BTreeMap::new();
+        let mut winner = None;
+        for ((socket, _), rank) in cores {
+            if let Some(previous) = leaders.get(&socket).copied() {
+                winner = winner.max(Some((rank.max(previous), rank.min(previous))));
+                leaders.insert(socket, rank.max(previous));
+            } else {
+                leaders.insert(socket, rank);
+            }
+        }
+        winner.map(|((_, first), (_, second))| (first, second))
     }
 
     fn attribute(cpu: usize, field: &str) -> Option<u64> {
@@ -49,10 +63,7 @@ mod linux {
     pub(super) fn place(pair: bool) -> Result<Option<Placement>> {
         let saved = sched_getaffinity(None).context("read service CPU affinity")?;
         let capacity = |cpu| attribute(cpu, "cpufreq/cpuinfo_max_freq").unwrap_or(0);
-        let cpu = choose(&saved, sched_getcpu(), capacity)
-            .context("no allowed CPU for service placement")?;
         let mut target = CpuSet::new();
-        target.set(cpu);
         if pair {
             let topology = |id| {
                 Some((
@@ -60,11 +71,16 @@ mod linux {
                     attribute(id, "topology/core_id")?,
                 ))
             };
-            let Some(other) = partner(&saved, cpu, capacity, topology) else {
+            let Some((cpu, other)) = choose_pair(&saved, capacity, topology) else {
                 // No verified pair. Avoid collapsing several CPUs onto one.
                 return Ok(None);
             };
+            target.set(cpu);
             target.set(other);
+        } else {
+            let cpu = choose(&saved, sched_getcpu(), capacity)
+                .context("no allowed CPU for service placement")?;
+            target.set(cpu);
         }
         sched_setaffinity(None, &target).context("set service CPU affinity")?;
         Ok(Some(Placement(saved)))
@@ -89,7 +105,7 @@ mod linux {
         }
 
         #[test]
-        fn pair_excludes_siblings_other_sockets_and_unavailable_cpus() {
+        fn pair_skips_siblings_isolated_cores_and_unknown_topology() {
             let mut allowed = CpuSet::new();
             for cpu in [0, 1, 2, 3, 5, 6] {
                 allowed.set(cpu);
@@ -100,9 +116,48 @@ mod linux {
                     .copied()
             };
             let capacity = |id| [8, 9, 9, 4, 9, 6, 9][id];
-            assert_eq!(partner(&allowed, 0, capacity, topology), Some(5));
-            assert_eq!(partner(&allowed, 2, capacity, topology), None);
-            assert_eq!(partner(&allowed, 6, capacity, topology), None);
+            assert_eq!(choose_pair(&allowed, capacity, topology), Some((1, 5)));
+            assert_eq!(choose_pair(&allowed, |_| 5, topology), Some((5, 3)));
+            let mut isolated = CpuSet::new();
+            for cpu in [0, 1, 2, 6] {
+                isolated.set(cpu);
+            }
+            assert_eq!(choose_pair(&isolated, capacity, topology), None);
+            // CPU 2 is the fastest, but its socket has only one allowed core.
+            assert_eq!(
+                choose_pair(
+                    &allowed,
+                    |id| if id == 2 { 10 } else { capacity(id) },
+                    topology
+                ),
+                Some((1, 5))
+            );
+        }
+
+        #[test]
+        fn pair_matches_exhaustive_search_across_cpuset_restrictions() {
+            let cores = [(0, 0), (0, 0), (0, 1), (1, 0), (1, 1), (1, 2)];
+            let rank = |i: usize| ([7, 9, 4, 9, 8, 8][i], i);
+            for mask in 0..(1 << cores.len()) {
+                let mut allowed = CpuSet::new();
+                let mut best = None;
+                for (i, &(socket, core)) in cores.iter().enumerate() {
+                    if mask & (1 << i) == 0 {
+                        continue;
+                    }
+                    allowed.set(i);
+                    for (j, &(s, c)) in cores.iter().enumerate() {
+                        if mask & (1 << j) != 0 && socket == s && core != c {
+                            best = best.max(Some((rank(i), rank(j))));
+                        }
+                    }
+                }
+                assert_eq!(
+                    choose_pair(&allowed, |i| rank(i).0, |i| Some(cores[i])),
+                    best.map(|((_, a), (_, b))| (a, b)),
+                    "mask {mask}"
+                );
+            }
         }
 
         #[test]

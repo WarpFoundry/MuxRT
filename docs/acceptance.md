@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 独立分支的单请求端到端解码（2026-12-22）
+
+MuxRT 254e878c 的[三种提交方式对照](../replays/evidence/graph-checkpoint/decode-one-shot/)
+计入首 token 返回后到收到后续 15 个 token 的全部耗时。两个模型双入口共 288 次计时请求均复现归档序列。
+每次新建并执行一次分支图多耗时 8.396 至 9.354 毫秒。双流在 SmolLM2 略慢，在 Qwen3 略快，差异均小于 1%。
+保留原生直接提交。61 项相关测试和三份解码实验复算通过。未复测外部基线，未改变发布结论。
+
 ## 解码图独立分支调度（2026-12-22）
 
 MuxRT 87d433b8 的[独立测试程序与实测](../replays/evidence/graph-checkpoint/decode-branches/)

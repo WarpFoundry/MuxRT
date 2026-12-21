@@ -2,7 +2,8 @@
 // state group. The provider maps page addresses in its own stream order.
 #pragma once
 #include "execution_memory.hpp"
-#include "page_table.hpp"
+#include <algorithm>
+#include <memory>
 #include <functional>
 #include <optional>
 
@@ -87,8 +88,10 @@ class PagedRow {
     };
     struct Store {
         std::shared_ptr<const RowLayout> layout;
-        PagePool pool;
-        PageTable table;
+        // Logical IDs are indices into pages. Only a shared physical pool
+        // needs a free list. This store has one writer and owns every run.
+        uint32_t committed=0;
+        const PagedRow* pending=nullptr;
         Buffer directory;
         std::optional<Buffer> ring;
         unsigned char* origin=nullptr;
@@ -107,27 +110,30 @@ class PagedRow {
         uint32_t direct_pages=0, oldest=0;
 
         Store(std::shared_ptr<const RowLayout> l, Buffer b, uint64_t row)
-            :layout(std::move(l)),pool(layout->count(),layout->width),table(pool),
-             directory(std::move(b)),row_bytes(row) {
-            pages.reserve(layout->count());
-        }
+            :layout(std::move(l)),directory(std::move(b)),row_bytes(row) {}
     };
     std::shared_ptr<Store> store;
-    std::optional<PageTable::Append> write;
     uint32_t length, extent;
     size_t checkpoint;
     unsigned char* destination=nullptr;
     uint32_t first=0;
 
-    PagedRow(std::shared_ptr<Store> s,uint32_t count)
-        :store(std::move(s)),length(store->table.length()+count),extent(count),checkpoint(store->pages.size()) {}
+    struct Staging { explicit Staging() = default; };
 public:
+    PagedRow(Staging, std::shared_ptr<Store> s,uint32_t count)
+        :store(std::move(s)),length(store->committed+count),extent(count),checkpoint(store->pages.size()) {
+        if (store->pending) throw std::logic_error("overlapping page appends");
+        store->pending=this;
+    }
     PagedRow(const PagedRow&)=delete;
     ~PagedRow() {
         // A snapshot keeps its PagedRow alive. Never trim through an older
         // view, even when a newer block has already committed.
         if (destination && store->layout->window) --store->pages[first].pins;
-        if (write) while (store->pages.size()>checkpoint) store->pages.pop_back();
+        if (store->pending==this) {
+            while (store->pages.size()>checkpoint) store->pages.pop_back();
+            store->pending=nullptr;
+        }
         if (store->layout->window) {
             while (store->oldest<store->pages.size() && !store->pages[store->oldest].pins) {
                 auto& page=store->pages[store->oldest++];
@@ -145,16 +151,20 @@ public:
         if (bool(pos)!=bool(prev)) throw std::invalid_argument("missing or unexpected page history");
         auto s=prev ? prev->store : std::make_shared<Store>(layout,allocate(layout->directory_bytes()),bytes);
         if (s->layout!=layout || s->row_bytes!=bytes || !arena.owns(s->directory) ||
-            s->table.length()!=pos || (prev && prev->length!=pos))
+            s->committed!=pos || (prev && prev->length!=pos))
             throw std::invalid_argument("incompatible page history");
-        auto row=std::shared_ptr<PagedRow>(new PagedRow(s,count));
-        row->write.emplace(s->table.append(count));
-        auto view=row->write->view();
+        auto row=std::make_shared<PagedRow>(Staging{},s,count);
         // New pages share one lease. The directory still exposes the original
         // page stride, with allocator padding only at the end of the run.
         if (pos%layout->width==0) {
             auto stride=layout->page_bytes(bytes);
-            auto added=view.count-row->checkpoint;
+            const auto end=row->count();
+            auto added=end-row->checkpoint;
+            // Grow with the touched prefix instead of the maximum context.
+            if (end>s->pages.capacity()) {
+                auto growth=s->pages.capacity()+s->pages.capacity()/2;
+                s->pages.reserve(std::max<size_t>(end,std::min<size_t>(layout->count(),growth)));
+            }
             std::optional<Buffer> run;
             unsigned char* base;
             if (layout->ring_block) {
@@ -167,9 +177,7 @@ public:
                 run.emplace(allocate(added*BufferArena::charge(stride)));
                 base=static_cast<unsigned char*>(run->writable());
             }
-            for (size_t index=row->checkpoint;index<view.count;++index) {
-                auto id=view.ids[index];
-                if (id!=index) throw std::logic_error("unexpected page index");
+            for (size_t index=row->checkpoint;index<end;++index) {
                 auto* ptr=base+(index-row->checkpoint)*stride;
                 if (run) s->pages.emplace_back(*run,ptr,row->checkpoint);
                 else s->pages.emplace_back(ptr);
@@ -193,16 +201,16 @@ public:
         return row;
     }
 
-    bool valid_advance(uint64_t advance) const { return !write || advance==extent; }
+    bool valid_advance(uint64_t advance) const { return store->pending!=this || advance==extent; }
     void commit() noexcept {
-        if (write) {
-            write->commit(extent);
-            write.reset();
+        if (store->pending==this) {
+            store->committed=length;
+            store->pending=nullptr;
         }
     }
     const void* data() const { return destination; }
     void* writable() {
-        if (!write) throw std::logic_error("committed tensor row");
+        if (store->pending!=this) throw std::logic_error("committed tensor row");
         return destination;
     }
     uint64_t bytes() const { return store->row_bytes*extent; }

@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## 私有张量历史移除重复页索引
+
+2026-12-21，对照版本 `bd5d4f02`。执行器的 [PagedRow](../src/platform/native/include/muxrt/tensor_pages.hpp)
+取消每组私有历史的空闲页列表和恒等映射。实际页记录按需增长，同一存储只接受一个待提交写入。
+共享物理池的 PageTable 保留。设备目录、页大小和会话额度不变。
+[主机和 CUDA 记录](../replays/evidence/graph-checkpoint/page-history/README.md)显示，
+容量 131072 行的单行历史，主机标量 new 请求总量从 491932 降到 384 字节。
+追加 512 行时，分配次数从 1070 降到 556。该数据不代表 GPU 显存。
+ASan 和 UBSan 下通过 paged_rows、blocks、native_pages/pages、incremental、profiles 和 recurrent_input。
+CUDA 生成复验中，Torch 和 ONNX 的追加和回放路径分别覆盖 6 例、141 个位置，最大误差均为 0。
+AxonMill 对两组不同输入和各自反向顺序核验通过，未观察到可重复的端到端加速。
+
 ## 实测筛选拒绝两份未达标的图制品
 
 2026-12-21，AxonMill `2e389e3` 的独立工具用原始答题和计时记录复算，外部选择器只能看到合格候选。

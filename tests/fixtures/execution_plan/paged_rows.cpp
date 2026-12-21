@@ -86,7 +86,17 @@ int main() {
         auto initial=stage(nullptr,6);
         initial->commit();
         auto tail=stage(initial.get(),2);
+        // A failed second writer must leave the first reservation intact.
+        try { stage(initial.get(),1); assert(false); }
+        catch (const std::logic_error&) {}
+        assert(tail->valid_advance(2) && !tail->valid_advance(1));
+        try { initial->writable(); assert(false); }
+        catch (const std::logic_error&) {}
+        initial->commit();
+        assert(tail->writable());
         tail->commit();
+        try { stage(initial.get(),1); assert(false); }
+        catch (const std::invalid_argument&) {}
         assert(!initial->directory() && !tail->directory());
         assert(initial->contiguous_data()==tail->contiguous_data());
         assert(static_cast<const unsigned*>(tail->contiguous_data())+6==tail->data());
@@ -94,7 +104,13 @@ int main() {
         try { stage(tail.get(),8); assert(false); }
         catch (const std::runtime_error& e) { assert(std::string(e.what())=="split"); }
         assert(arena.stats().live==768 && !tail->directory());
-        { auto discarded=stage(tail.get(),8); assert(discarded->directory()); }
+        {
+            auto discarded=stage(tail.get(),8);
+            assert(discarded->directory());
+            try { stage(tail.get(),4); assert(false); }
+            catch (const std::logic_error&) {}
+            assert(discarded->writable());
+        }
         assert(arena.stats().live==768 && !tail->directory());
         auto split=stage(tail.get(),8);
         split->commit();

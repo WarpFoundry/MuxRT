@@ -1,0 +1,176 @@
+{
+  "runtime": "ec40dcc87eb8f8954e903049ba2c06dfccadea74891d1043a6c5b90c099bda8f",
+  "optimizer": "ea2161966ef77a3ae88187ac76993250e4f537164ba29a18ba65eb7eca486001",
+  "models": {
+    "SmolLM2-135M-Instruct": {
+      "text": {
+        "eos_token_ids": [
+          2
+        ],
+        "manifest_sha256": "e57fbd0867dad184e8afdc8b31292ea258c4b9beeb6e8ae7cc0731d137ed5e45",
+        "schema": "decoder-text-v1",
+        "tokenizer_sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"
+      },
+      "pair": {
+        "files": {
+          "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+          "package/muxrt_model.json": "e57fbd0867dad184e8afdc8b31292ea258c4b9beeb6e8ae7cc0731d137ed5e45",
+          "package/weights.bin": "16d7b9c2818cdaa6026daea1f7ca7275543f3467fe16367a558af62b4d3831fa",
+          "package/worker": "14fa55cc0a3a41e504195b66f67a5e70249bc3a4a796fe9f5fd99114cd1e9cf6",
+          "prefix-plan.json": "0acab4034619c3263cde9ea2a621fd97d02823f9b535e89287154cad43a5f509"
+        },
+        "host_sha256": "ec40dcc87eb8f8954e903049ba2c06dfccadea74891d1043a6c5b90c099bda8f",
+        "mappings": {
+          "onnx": "30fe57c213c452c4997fd1e683af515b658312057f3770ba8bee3cddc091df45",
+          "pt2": "88335fa16f64cc27c179095f09bd80f6ba8288f70803561c418c5c4bdfb63a72"
+        },
+        "planned_from": "onnx",
+        "planner_sha256": "ea2161966ef77a3ae88187ac76993250e4f537164ba29a18ba65eb7eca486001",
+        "schema": "decoder-pair-v1",
+        "sources": {
+          "onnx": "04887ed7eb27adad0bfc8081a2bfd537fadb17d36ae9e28d36dcb6773463807f",
+          "pt2": "2a455cb3b174a159c402e429080be2195f2823c57b0de690bdeb40d7506538ff"
+        }
+      },
+      "cases": [
+        {
+          "prompt": "The capital of France is",
+          "input_ids": [
+            504,
+            3575,
+            282,
+            4649,
+            314
+          ],
+          "output_ids": [
+            7042,
+            30,
+            7042,
+            314,
+            260,
+            3995,
+            2240,
+            281,
+            4649,
+            284,
+            260,
+            3575
+          ],
+          "continuation": " Paris. Paris is the largest city in France and the capital"
+        },
+        {
+          "prompt": "中国的首都是",
+          "input_ids": [
+            28589,
+            23022,
+            138,
+            11567,
+            180,
+            116,
+            240,
+            180,
+            38466,
+            27830
+          ],
+          "output_ids": [
+            22924,
+            18645,
+            231,
+            177,
+            126,
+            138,
+            42019,
+            116,
+            12831,
+            177,
+            126,
+            138
+          ],
+          "continuation": "一位汽车，汽"
+        }
+      ]
+    },
+    "Qwen3-0.6B": {
+      "text": {
+        "eos_token_ids": [
+          151643,
+          151645
+        ],
+        "manifest_sha256": "6b9dba814338a38f98002bc11b72f7ac9e4de6f7171ba86444ed669ea4ac34a7",
+        "schema": "decoder-text-v1",
+        "tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "pair": {
+        "files": {
+          "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+          "package/muxrt_model.json": "6b9dba814338a38f98002bc11b72f7ac9e4de6f7171ba86444ed669ea4ac34a7",
+          "package/weights.bin": "0a149801e8c2e612707a6ba1d99126c2a3156eba628e8f16ab392128388f7465",
+          "package/worker": "14fa55cc0a3a41e504195b66f67a5e70249bc3a4a796fe9f5fd99114cd1e9cf6",
+          "prefix-plan.json": "53b47ed2ce64988c024b4cd3083e0db1c4c44ba4427c9312b77f033f8d3e65c8"
+        },
+        "host_sha256": "ec40dcc87eb8f8954e903049ba2c06dfccadea74891d1043a6c5b90c099bda8f",
+        "mappings": {
+          "onnx": "c58f4b1855182a9bc3de2c2ba7e46f9e13f2249099bbb909b3bdf525361b742a",
+          "pt2": "6489d6aa5703c048aeeccd6bf85d7369da5f7dd541f28b0f3209b8658da73ffe"
+        },
+        "planned_from": "onnx",
+        "planner_sha256": "ea2161966ef77a3ae88187ac76993250e4f537164ba29a18ba65eb7eca486001",
+        "schema": "decoder-pair-v1",
+        "sources": {
+          "onnx": "fb64da7fe639704d71afa45e05c298441eddb2599a4c965bef41c3d94144c5e4",
+          "pt2": "e26109ec7ec3de948a9ed00b2f5f3d200c46550a0aa744cb3a2d1d5bc4d1b8b2"
+        }
+      },
+      "cases": [
+        {
+          "prompt": "The capital of France is",
+          "input_ids": [
+            785,
+            6722,
+            315,
+            9625,
+            374
+          ],
+          "output_ids": [
+            12095,
+            13,
+            576,
+            6722,
+            315,
+            9625,
+            374,
+            1083,
+            279,
+            6722,
+            315,
+            279
+          ],
+          "continuation": " Paris. The capital of France is also the capital of the"
+        },
+        {
+          "prompt": "中国的首都是",
+          "input_ids": [
+            105538,
+            59975,
+            100132
+          ],
+          "output_ids": [
+            2130,
+            563,
+            3837,
+            20412,
+            102506,
+            102888,
+            105961,
+            1773,
+            2130,
+            563,
+            3837,
+            20412
+          ],
+          "continuation": "______，是世界上最早的城市。______，是"
+        }
+      ]
+    }
+  }
+}

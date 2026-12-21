@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 原生自回归文本续写
+
+2026-12-21，MuxRT 4ae64871 和 AxonMill 36f05bc 的[独立运行时验证](../replays/evidence/graph-checkpoint/native-text/)。
+SmolLM2 和 Qwen3 的中英文输入经过 Torch 和 ONNX 制品后，文本续写均与原始 token 序列解码一致。
+错误分词器被拒绝。当前只验证原始文本续写，部分中文输出不正确，未改变外部发布结论。
+
 ## 本地检查点到独立原生运行时
 
 2026-12-21，MuxRT c9990421 与 AxonMill e15b3c6 完成[两种架构的安装包验证](../replays/evidence/graph-checkpoint/checkpoint-pair/)。

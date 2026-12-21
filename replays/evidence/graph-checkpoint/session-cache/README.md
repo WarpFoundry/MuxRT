@@ -51,3 +51,20 @@ Inter-step gaps in each control averaged under 4 microseconds total
 per 15-step decode, excluding first-token handoff. At 512 tokens the
 mean SmolLM2 attention time per step fell from 286 to 209 microseconds.
 Qwen3 stayed near 383 microseconds. Profiles do not supply client timings.
+
+## Oversized sessions
+
+A follow-up on 5a3972b6 tried a [fractional window](fractional/fraction.patch.gz)
+for sessions larger than the persistence budget but within the device
+window. The CUDA workspace test passed. Repeat the paired comparison above
+with the files in fractional/ and AxonMill c42c507. For each length, pool
+remaining_ms by worker across both reports and take the median.
+
+| Checkpoint | Next 15 at 16 tokens, ms | At 128 | At 512 |
+|---|---|---|---|
+| Qwen3 | 55.372 / 55.669 | 55.992 / 56.036 | 59.617 / 59.963 |
+| SmolLM2 | 21.585 / 21.565 | 21.969 / 21.965 | 23.714 / 23.719 |
+
+The two paths agreed on timed output IDs. No consistent speedup appeared.
+The worker retains the original bypass for oversized sessions. No external
+engine or question panel was run for this discarded change.

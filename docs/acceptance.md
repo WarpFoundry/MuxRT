@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 双入口候选计划校验（2026-12-22）
+
+AxonMill 36b4df4 在每次导入和每次实测后的校验中分别读取共享权重。每份计划独立核验。
+用本机 MuxRT 5a3972b6 重新导入两份 BF16 检查点的 Torch 和 ONNX 图，分别暂存
+[上轮外部验收](../replays/evidence/graph-checkpoint/decoder-runtime-suite/)的八份计划。
+在暂存目录上先逐份运行 verify_import，再按入口复用 WeightDigests。每组完整权重读取从 16 次降至 2 次。
+SmolLM2 校验用时从 1.154 秒降至 0.162 秒，Qwen3 从 5.086 秒降至 0.658 秒。
+这是单次离线校验，未计入模型导出、暂存或推理。160 项相关测试通过，重新打包后复算原验收报告一致。
+
+[大工作区部分缓存试验](../replays/evidence/graph-checkpoint/session-cache/#oversized-sessions)没有稳定收益，未合入执行路径。
+
 ## 自回归构建包和独立验收工具（2026-12-22）
 
 [构建脚本](../.github/scripts/package-graph-builder.sh)将去噪模型批处理检查器限定在完整图构建包。

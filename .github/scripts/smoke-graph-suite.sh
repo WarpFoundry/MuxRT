@@ -3,7 +3,8 @@
 set -eu
 case "$#:${6:-}" in
     5:|6:--feedback|7:--strategy) ;;
-    *) echo "usage: $0 VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback | --strategy EXECUTABLE]" >&2; exit 2;;
+    *:--pipeline) [ "$#" -ge 7 ] || exit 2;;
+    *) echo "usage: $0 VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback | --strategy EXECUTABLE | --pipeline EXECUTABLE ...]" >&2; exit 2;;
 esac
 mode=${6:-}
 strategy=
@@ -39,15 +40,26 @@ for file in "$name.tar.gz" "muxrt-graph-builder-$version-linux-x86_64.tar.gz"; d
 done
 test "$("$host" --version)" = "MuxRT $version"
 repo=$PWD
+shift 5
+if [ "$mode" = --pipeline ]; then
+    shift
+    # Preserve executable paths with whitespace across the working directory change.
+    for step do
+        absolute=$(realpath -e "$step")
+        [ -f "$absolute" ] && [ -x "$absolute" ] || exit 2
+        sha256sum < "$absolute" | cut -d ' ' -f1 >> "$work/pipeline"
+        shift
+        set -- "$@" "$absolute"
+    done
+    set -- --pipeline "$@"
+elif [ -n "$strategy" ]; then
+    set -- --propose-with "$strategy" --search-with "$strategy" --select-with "$strategy"
+fi
 cd "$work"
 for fmt in onnx pt2; do
     "$host" import "$checkpoint" "$fmt" --graph "$exports/denoiser.$fmt" >&2
 done
 python3 -S "$check" "$host" onnx pt2 --observations trace.json > base.json
-set -- ${mode:+"$mode"}
-if [ -n "$strategy" ]; then
-    set -- --propose-with "$strategy" --search-with "$strategy" --select-with "$strategy"
-fi
 for fmt in onnx pt2; do
     "$optimizer" denoiser-v1 --base "$work/$fmt" --output "$work/joint-$fmt" \
         --muxrt "$host" --graph "$exports/denoiser.$fmt" --checkpoint "$checkpoint" \
@@ -55,7 +67,9 @@ for fmt in onnx pt2; do
 done
 cmp joint-onnx/denoiser-plan.json joint-pt2/denoiser-plan.json
 python3 -S "$check" "$host" onnx pt2 joint-onnx joint-pt2 > diffusion.json
-set -- ${mode:+"$mode"} ${strategy:+"$strategy"}
+if [ -n "$strategy" ]; then
+    set -- --strategy "$strategy"
+fi
 (cd "$repo" && python3 -S -m replays.benchmarks.graph_release "$host" "$optimizer" \
     "$exports/decoder.onnx" "$exports/decoder.pt2" --diffusion "$work" "$@") > decoder.json
 test "$(sha256sum < "$optimizer" | cut -d ' ' -f1)" = "$identity"
@@ -90,6 +104,11 @@ else:
     diffusion["canonical_plan_sha256"] = diffusion["plan_sha256"]
 report = dict(version=sys.argv[1], archives=archives, optimizer_sha256=sys.argv[2],
               decoder=decoder, diffusion=diffusion)
+if sys.argv[4] == "--pipeline":
+    steps = Path("pipeline").read_text().splitlines()
+    if decoder["pipeline_sha256"] != steps:
+        raise ValueError("pipeline changed between workloads")
+    report["pipeline_sha256"] = diffusion["pipeline_sha256"] = steps
 if sys.argv[5]:
     if decoder["strategy_sha256"] != sys.argv[5]:
         raise ValueError("strategy changed between workloads")

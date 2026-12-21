@@ -66,8 +66,8 @@ def stream(host, deploy, env, prompt, expected):
     return replies
 
 
-def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=False, strategy=None):
-    if strategy and feedback:
+def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=False, strategy=None, pipeline=None):
+    if sum(map(bool, (strategy, feedback, pipeline))) > 1:
         raise ValueError("choose one strategy")
     if set(sources) != {"onnx", "pt2"}:
         raise ValueError("both decoder exports required")
@@ -80,6 +80,9 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
     if strategy:
         strategy = strategy.resolve(strict=True)
         report["strategy_sha256"] = sha(strategy)
+    if pipeline:
+        pipeline = [path.resolve(strict=True) for path in pipeline]
+        report["pipeline_sha256"] = list(map(sha, pipeline))
     with tempfile.TemporaryDirectory(prefix="graph-release-") as tmp:
         root = Path(tmp)
         env = dict(os.environ, MUXRT_CACHE=str(root/"cache"), CUDA_CACHE_PATH=str(root/"cuda"),
@@ -93,7 +96,11 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
                 command.append("--feedback")
             if strategy:
                 command.extend(["--propose-with", strategy, "--search-with", strategy, "--select-with", strategy])
+            if pipeline:
+                command.extend(["--pipeline", *pipeline])
             subprocess.run(command, check=True, cwd=root, env=env, stdout=subprocess.DEVNULL)
+            if pipeline and list(map(sha, pipeline)) != report["pipeline_sha256"]:
+                raise ValueError("pipeline changed during replay")
             if strategy and sha(strategy) != report["strategy_sha256"]:
                 raise ValueError("strategy changed during replay")
             if sha(planner) != report["planner_sha256"]:
@@ -103,7 +110,7 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
                                           worker_sha256=sha(files/"worker"),
                                           weights_sha256=sha(files/"weights.bin"),
                                           manifest_sha256=sha(files/"muxrt_model.json"))
-            if feedback or strategy:
+            if feedback or strategy or pipeline:
                 report["imports"][fmt]["choice"] = json.loads((package/"plan-choice.json").read_bytes())
         imports = report["imports"]
         if imports["onnx"]["worker_sha256"] != imports["pt2"]["worker_sha256"]:
@@ -147,7 +154,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--feedback", action="store_true")
     mode.add_argument("--strategy", type=Path)
+    mode.add_argument("--pipeline", nargs="+", type=Path)
     args = parser.parse_args()
     sources = {name: getattr(args, name).resolve() for name in ("onnx", "pt2")}
     print(json.dumps(verify(args.host.resolve(), args.planner.resolve(), sources, args.prompt, args.count,
-                            diffusion=args.diffusion, feedback=args.feedback, strategy=args.strategy), indent=2))
+                            diffusion=args.diffusion, feedback=args.feedback, strategy=args.strategy,
+                            pipeline=args.pipeline), indent=2))

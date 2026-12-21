@@ -2221,6 +2221,9 @@ suite=.github/scripts/smoke-graph-suite.sh
 "$OPTIMIZER" verify-v1 external.json --strategy "$STRATEGY" --control fixed.json
 ```
 
+联合脚本也接受 `--pipeline 可执行文件1 可执行文件2 ...`。它向两类部署命令传入同一组有序转换，
+分别与原始计划比较。复验时提供相同顺序的文件和固定报告。参见[命令与记录](../../replays/evidence/pipeline-mixed/README.md)。
+
 ## 外部策略的双入口性能与质量对照
 
 图回放使用安装包内的 `muxrt stream 部署文件 --reuse`。多计划目录仍须显式选择计划，

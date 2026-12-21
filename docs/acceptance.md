@@ -7407,3 +7407,7 @@ sm_120、BF16、四会话和相同 worker。以 AxonMill 9630233 重筛，提示
 [实测与复现](../replays/evidence/graph-checkpoint/native-prefix/README.md)覆盖 ONNX 和 Torch 导入。Qwen3-0.6B 的 24 条历史轨迹全部复现，每个入口的 24 个首 token、360 个解码位置上，前八候选 ID、排序及 BF16 分数与新请求重算一致。短输入另测 256 个位置，限制首块止于原提示末尾，结果一致。主程序及执行器重新构建，哈希与原测速版本不同。此次没有复测性能。
 
 常规发布检查新增逐步重算。Qwen3-0.6B、SmolLM2-135M-Instruct 各用 15 个输入生成 18 个 token，两个入口共 68 次解码重算通过 AxonMill 独立复核。仅验证单活动序列可见输出，尚未覆盖抢占和并发状态隔离。原双基线准确率、时延结论不变。
+
+### 自回归会话容量与批宽独立验收
+
+MuxRT 2f077edc 与 AxonMill 2be580a 在 RTX 5060 Ti 上完成[双入口服务验证](../replays/evidence/graph-checkpoint/session-capacity/README.md)。单图增量贪心部署设 4 个驻留会话、每步批宽 2。SmolLM2-135M-Instruct 和 Qwen3-0.6B 的 ONNX、Torch 导入均通过满载等待、取消、补位、并发续写。每组 4 个完整输出与隔离执行一致，结束后服务无会话占用。每组 68 个解码位置中 64 个进入双请求批次。SmolLM2 会话预算 39 MiB 拒绝发布，40 MiB 通过。此处为工作区预留，不代表整卡峰值。未覆盖显存压力抢占，未重测 vLLM 和 SGLang。

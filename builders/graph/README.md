@@ -23,6 +23,20 @@ python3 -I "$planner" source.onnx onnx-deploy --muxrt "$HOST" --fit-history --ma
 python3 -m replays.benchmarks.graph_history "$HOST" "$planner"
 ```
 
+## 自回归会话容量与每步批量
+
+单图增量贪心解码可以分别设置驻留会话数和每步最多执行的请求数。流式调用等待续写时仍持有状态，其他会话可以先执行。
+
+```sh
+"$HOST" import --graph decoder.onnx deployed --plan prefix-plan.json --batch-size 2 --max-sessions 4
+```
+
+批宽为 1 到 8，未指定会话上限时沿用批宽。会话上限可从批宽设到 64，实际准入还受显存限制。
+导入时把上限写入 `max_sessions`，调度器按 `step_batch.forward` 组批，批宽为 1 时使用串行执行。
+单会话工作区按执行器检查结果预留。总会话预算按全部槽位核算，另计常驻权重和执行开销。
+导入、单计划检查及多计划检查使用同一组参数。历史双计划路由和按批宽选包的证据要求会话上限等于批宽。
+[实测与复现](../../replays/evidence/graph-checkpoint/session-capacity/README.md)覆盖取消、复用和并发续写。
+
 ## 迁移旧版 Torch 图
 
 MuxRT 只导入受支持的标准 Torch 图和 ONNX 图。包含私有 RMS、分组 RMS、旋转位置编码、GQA 或去噪注意力调用的旧 `.pt2` 需要从原始权重重新导出，或在 AxonMill 仓库中执行一次离线迁移。

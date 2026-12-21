@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "workspace_bytes": {
+    "original": 59626240,
+    "smaller": 38998784
+  },
+  "selected": "smaller",
+  "fallback": null,
+  "graph_sha256": "257768f8fbf9fa5d5ad771573201757259c2d10dca85644ba1d29f1cc863582d",
+  "weights_sha256": "16ff41b71fd6d3dd15cb7c83475cbeb704c918b6104bfae7eddbf55535ec4f38",
+  "trial_sha256": {
+    "original": "93e03578e987cf35382fd18e22f8f002eb895acedfae541b73b58d8caa0c5200",
+    "smaller": "baa06a0152e0ef8dbe30b61e425961be4fcaf207588906c33f6a1d664193aee8"
+  }
+}

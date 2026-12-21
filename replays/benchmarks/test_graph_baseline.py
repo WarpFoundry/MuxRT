@@ -67,11 +67,16 @@ class BaselineTest(unittest.TestCase):
         cls.report = read("vllm-multipage")
 
     def test_dual_reference_capture(self):
+        for name in ("dual-reference", "device-bound"):
+            with self.subTest(name=name):
+                self.check_capture(name)
+
+    def check_capture(self, name):
         import gzip
         import hashlib
         from .graph_baseline import check_sglang
 
-        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/dual-reference"
+        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint"/name
         decision = json.loads((root/"decision.json").read_bytes())
         promotion = json.loads((root/"promotion.json").read_bytes())
         self.assertIsNone(promotion["selected"])
@@ -85,6 +90,10 @@ class BaselineTest(unittest.TestCase):
                                  promotion["evidence"]["paired"][f"{engine}_{kind}_sha256"])
                 reports.append(json.loads(data))
             answers, perf = reports
+            if name == "device-bound":
+                self.assertRegex(perf["device_sha256"], "^[0-9a-f]{64}$")
+                self.assertRegex(perf["identity"]["plan_sha256"], "^[0-9a-f]{64}$")
+                self.assertEqual(answers["device_sha256"], perf["device_sha256"])
             self.assertEqual(answers["identities"]["pt2"], perf["identity"])
             self.assertEqual(answers["identities"]["onnx"], perf["identity"])
             self.assertEqual(answers["answers"]["pt2"], answers["answers"]["onnx"])
@@ -94,7 +103,7 @@ class BaselineTest(unittest.TestCase):
                 check(run["runtime"], capacity=640)
             self.assertEqual(perf["by_order"], json.loads(json.dumps(summarize_orders(runs, engine))))
             self.assertEqual(perf["medians"], json.loads(json.dumps(summarize(runs, engine))))
-            native.append((perf["identity"], answers["answers"]["pt2"], perf["prompts_sha256"],
+            native.append((perf.get("device_sha256"), perf["identity"], answers["answers"]["pt2"], perf["prompts_sha256"],
                            [s["ids"] for s in runs[0]["samples"]]))
         self.assertEqual(*native)
 
@@ -117,6 +126,53 @@ class BaselineTest(unittest.TestCase):
                 check(dict(cfg, **{field: value}))
         with self.assertRaises(ValueError):
             reference_command("sglang", "model", 16, 640, {}, capture=True)
+
+    def test_device_and_plan_identity_match_installed_selection(self):
+        import hashlib
+        from types import SimpleNamespace
+        from builders.graph.batch import select
+        device = SimpleNamespace(hardware="GPU, driver, 12.0", queue="cuda:GPU-one")
+        queue = hashlib.sha256(device.queue.encode()).hexdigest()
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(graph_baseline, "CudaDevice", return_value=device),
+              patch.object(graph_baseline, "Monitor") as monitor,
+              patch("builders.graph.batch.CudaDevice", return_value=device)):
+            root = Path(tmp)
+            host = root/"muxrt"
+            package = root/"package"
+            package.mkdir()
+            for path in (host, root/"tokenizer.json", root/"model.safetensors", root/"config.json",
+                         package/"worker", package/"weights.bin"):
+                path.write_bytes(path.name.encode())
+            monitor.return_value.identity.return_value = dict(device_sha256="0"*64)
+            with self.assertRaisesRegex(ValueError, "different devices"):
+                graph_baseline.environment(host, root)
+            monitor.return_value.identity.return_value = dict(device_sha256=queue)
+            env = graph_baseline.environment(host, root)
+            graph = dict(dtype="bf16", generation="greedy", nodes=[dict(op="embedding", shape=[640, 8])],
+                         prefix=dict(fallback=None, page_rows=16, prefill_rows=512))
+            target = dict(native_worker="worker", max_sessions=1, session_mib={"$device": 4},
+                          worker_options=dict(graph=graph), state_spec=dict(groups=[]))
+            manifest = dict(model="graph", tasks=["forward"], targets=dict(cuda=target), files=["weights.bin", "worker"])
+            path = package/"muxrt_model.json"
+            path.write_text(json.dumps(manifest))
+            (root/"deploy.json").write_text(json.dumps(dict(models=[dict(device="gpu", path="package", prewarm=False)])))
+            audit = dict(graph_sha256=hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest(),
+                         weights_sha256=digest(package/"weights.bin"), checkpoint_sha256=digest(root/"model.safetensors"),
+                         config_sha256=digest(root/"config.json"), verified_parameters=1)
+            measured = graph_baseline.check_package(root, root, audit, capacity=640)
+            artifact = {k: measured[k] for k in ("worker_sha256", "manifest_sha256", "weights_sha256", "session_mib")}
+            artifact["graph_sha256"] = measured["plan_sha256"]
+            policy = dict(**env, artifact=artifact, schema="graph-decoder-v1", max_session_mib=4)
+            self.assertEqual(select(policy, host, [root], 4), root/"deploy.json")
+            device.queue = "cuda:GPU-two"
+            with self.assertRaisesRegex(ValueError, "different host or CUDA device"):
+                select(policy, host, [root], 4)
+            device.queue = "cuda:GPU-one"
+            graph["prefix"]["prefill_rows"] = 32
+            path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "one measured graph"):
+                select(policy, host, [root], 4)
 
     def test_measured_manifest_cannot_redirect_runtime(self):
         from .graph_baseline import measured_manifest

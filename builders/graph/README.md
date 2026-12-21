@@ -1306,6 +1306,19 @@ token 和收到剩余 15 个 token 的耗时，分别核算两种进程启动顺
 的 `promote-decoder-v2` 要求两套报告对应相同的 MuxRT 产物、输入、运行设置和输出。
 任一对照存在退化时，该方案不能入选。详见[双对照复验步骤](../../replays/evidence/graph-checkpoint/dual-reference/README.md)。
 
+新报告同时记录物理 GPU 的队列摘要 `device_sha256` 和执行计划摘要 `plan_sha256`。
+同型号显卡也要分别实测。AxonMill d466549 及后续版本允许复算没有这两个字段的历史报告。
+生成新部署需提供带绑定信息的报告。仅当候选通过发布条件后，才会写出部署目录及
+`policy.json`。在目标设备上执行以下命令核对部署路径。
+
+```sh
+"$HOST" import --graph --select "$RELEASE/policy.json" "$RELEASE" --max-session-mib "$BUDGET"
+```
+
+选择命令检查设备、宿主、制品和预算。CPU 绑定与流式轮数仍由启动方按
+`measured_runtime` 设置。[实测记录](../../replays/evidence/graph-checkpoint/device-bound/README.md)
+包含双入口与双对照的校验结果。
+
 #### 对照单个引擎的融合实验
 
 复用[原始面板构造流程](../../replays/evidence/agent-mix/channel/README.md#quality)

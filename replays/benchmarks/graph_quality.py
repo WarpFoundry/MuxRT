@@ -144,11 +144,13 @@ def disagreements(answers, count):
 def capture(args):
     reference = getattr(args, "reference", "vllm")
     prompts = questions(args.panel, args.source)
-    pair = (frontend_pair(args) if args.frontends else
-            dict(projection_fusion=args.projection_fusion, identities=packages(args)))
-    identity = dict(**pair, panel_sha256=digest(args.panel),
-                    **environment(args.host, args.source), capacity=CAPACITY,
-                    orders=["forward", "reverse"])
+    def snapshot():
+        pair = (frontend_pair(args) if args.frontends else
+                dict(projection_fusion=args.projection_fusion, identities=packages(args)))
+        return dict(**pair, panel_sha256=digest(args.panel), **environment(args.host, args.source),
+                    capacity=CAPACITY, orders=["forward", "reverse"])
+
+    identity = snapshot()
     baseline = None
     if args.diagnose:
         raw = args.diagnose.read_bytes()
@@ -162,7 +164,7 @@ def capture(args):
         if not rows:
             return dict(answers_sha256=report_digest, rows=[])
     answers, placements = {}, {}
-    for name in (*pair["identities"], reference):
+    for name in (*identity["identities"], reference):
         with tempfile.TemporaryDirectory() as cache:
             result, settings = run(args, name, prompts, cache, scores=baseline is not None)
         if name != reference:
@@ -178,6 +180,8 @@ def capture(args):
                     raise ValueError(f"score capture changed {name} output")
                 row[name] = ranked
         print(name, "verified in both orders", file=sys.stderr, flush=True)
+    if snapshot() != identity:
+        raise ValueError("deployment or environment changed during quality capture")
     if baseline is not None:
         return dict(answers_sha256=report_digest, rows=rows)
     return dict(**identity, placements=placements, reference_engine=reference, reference=settings, answers=answers)

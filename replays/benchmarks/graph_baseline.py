@@ -13,6 +13,7 @@ from threading import Event, Thread
 from time import perf_counter_ns
 
 from builders.graph.wire import receive
+from builders.graph.batch import plan_digest
 from builders.graph.device import CudaDevice
 from .native_stock.paired import Monitor
 
@@ -27,9 +28,12 @@ def digest(path):
 
 
 def environment(host, source):
-    gpu = CudaDevice(host).label
+    device = CudaDevice(host)
+    queue = hashlib.sha256(device.queue.encode()).hexdigest()
+    if Monitor().identity()["device_sha256"] != queue:
+        raise ValueError("NVML and host selected different devices")
     identity = digest(host)
-    return dict(hardware=gpu, host_sha256=identity, sdk_sha256=identity,
+    return dict(hardware=device.hardware, device_sha256=queue, host_sha256=identity, sdk_sha256=identity,
                 tokenizer_sha256=digest(source/"tokenizer.json"))
 
 
@@ -84,9 +88,10 @@ def check_package(source, folder, audit, *, capacity=CAPACITY):
             graph["prefix"]["fallback"] is not None or target["max_sessions"] != 1 or
             any(s["dtype"] != "bf16" for s in target["state_spec"]["groups"][:-1])):
         raise ValueError("unexpected graph execution policy")
+    physical = plan_digest(manifest)
     rows = graph["prefix"].pop("prefill_rows")
     policy = hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest()
-    return dict(**audit, manifest_sha256=digest(folder/"package/muxrt_model.json"),
+    return dict(**audit, plan_sha256=physical, manifest_sha256=digest(folder/"package/muxrt_model.json"),
                 worker_sha256=digest(folder/"package/worker"),
                 prefill_rows=rows, graph_without_prefill_rows_sha256=policy,
                 session_mib=target["session_mib"]["$device"])
@@ -321,6 +326,9 @@ def main():
             record = run(args, name, cases, cache)
         runs.append(record)
         print(name, record["peak_mib"], "MiB", file=sys.stderr, flush=True)
+    if (environment(args.host, args.source) != env or
+            check_package(args.source, args.folder, json.loads(args.audit.read_text()), capacity=args.capacity) != identity):
+        raise ValueError("deployment or environment changed during measurement")
     for a, b in ((0, 3), (1, 2)):
         if [x["ids"] for x in runs[a]["samples"]] != [x["ids"] for x in runs[b]["samples"]]:
             raise ValueError("unstable repeated generation")

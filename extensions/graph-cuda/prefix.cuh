@@ -6,7 +6,7 @@ namespace graph {
 struct Prefix {
     static constexpr uint32_t page_rows=16, max_prefill=512;
     bool host_weights=false;
-    bool greedy=false;
+    bool greedy=false, contiguous=false;
     uint32_t prefill=0;
     string phase = "forward";
     std::vector<string> axes;
@@ -23,6 +23,11 @@ struct Prefix {
                             graph.at("prefix").value("page_rows",0)==page_rows,"invalid generation plan");
         if (!graph.contains("prefix")) return;
         const auto& proof = graph.at("prefix");
+        if (proof.contains("contiguous_history")) {
+            require(greedy && proof.at("fallback").is_null() && proof.at("contiguous_history")==true,
+                    "invalid contiguous history plan");
+            contiguous=true;
+        }
         if (proof.contains("prefill_rows")) {
             const auto& limit=proof.at("prefill_rows");
             require(greedy && proof.at("fallback").is_null() && limit.is_number_integer() &&

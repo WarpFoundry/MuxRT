@@ -75,6 +75,18 @@ class ImportStreamTest(unittest.TestCase):
                 inspect_plan(base, trusted, plan=plan)
             (base/"mapping.json").write_text(json.dumps(mapping))
             run.assert_called_once()
+            direct = dict(plan, generation="greedy", fallback=None, contiguous_history=True)
+            for bad in (dict(plan, contiguous_history=True), dict(direct, contiguous_history=1),
+                        dict(direct, generation=None)):
+                with self.assertRaisesRegex(ValueError, "invalid contiguous"):
+                    inspect_plan(base, trusted, plan=bad)
+            saved = run.return_value.stdout
+            info = json.loads(saved)
+            info["execution_plan"]["states"]["sample"] = {}
+            run.return_value.stdout = json.dumps(info)
+            with self.assertRaisesRegex(ValueError, "confirm contiguous_history"):
+                inspect_plan(base, trusted, plan=direct)
+            run.return_value.stdout = saved
             alt = dict(plan, prefill_rows=8)
             with patch("builders.graph.ir.hashlib.file_digest", wraps=hashlib.file_digest) as digest:
                 reports = inspect_plans(base, trusted, plans=[plan, alt])
@@ -86,7 +98,7 @@ class ImportStreamTest(unittest.TestCase):
                         [plan, dict(plan, graph_sha256="stale")]):
                 with self.assertRaises(ValueError):
                     inspect_plans(base, trusted, plans=bad)
-            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_count, 4)
 
             def replace(*args, **kwargs):
                 new = base/"replacement"
@@ -97,7 +109,7 @@ class ImportStreamTest(unittest.TestCase):
             run.side_effect = replace
             with self.assertRaisesRegex(ValueError, "changed during inspection"):
                 inspect_plans(base, trusted, plans=[plan, alt])
-            self.assertEqual(run.call_count, 4)
+            self.assertEqual(run.call_count, 5)
 
     def test_check_each_weight_before_starting_the_next(self):
         for stream in (False, True):

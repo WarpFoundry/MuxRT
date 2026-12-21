@@ -93,7 +93,7 @@ def inspect_pair(folders, max_length):
         del target["session_mib"]["$device"]
         prefix = target["worker_options"]["graph"]["prefix"]
         for key in ("silu_mul", "paired_gates", "parallel_linear", "rms_rotary", "residual_rms", "scratch_slots", "last_logits", "skip_prompt_logits", "last_rows",
-                    "diagnostic_rows", "prefill_rows", "score_windows"):
+                    "diagnostic_rows", "prefill_rows", "score_windows", "contiguous_history"):
             prefix.pop(key, None)
         phases = target["execution_plan"]["tasks"]["forward"]["phases"]
         counts.append({phase: len(phases[phase].pop("nodes")) for phase in ("prefill", "decode")})

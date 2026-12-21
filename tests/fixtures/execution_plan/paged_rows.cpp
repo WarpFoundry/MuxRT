@@ -56,6 +56,43 @@ int main() {
         "execution_plan":{"version":1,"states":{"h":{"group":0,"recovery":"replay"}},"tasks":{
         "run":{"entry":"loop","phases":{"loop":{"next":["loop"],"terminal":true,
         "nodes":[{"id":"x","op":"emit","reads":["h"],"write":"h"}]}}}}}})");
+    // A fixed reservation has one stable base, including after a failed
+    // extension. Logical views can only read their own committed pages.
+    {
+        BufferArena arena(SessionMemory(plan,"cpu:0",pool,2048));
+        unsigned allocations=0;
+        auto allocate=[&](uint64_t bytes){++allocations;return arena.allocate(bytes,[]{});};
+        auto pages=std::make_shared<RowLayout>();
+        pages->capacity=13;
+        pages->width=4;
+        pages->contiguous=true;
+        pages->map=[](auto...){assert(false);};
+        try { pages->growth(0,4,1); assert(false); }
+        catch (const std::invalid_argument&) {}
+        pages->map_split=[](auto...){assert(false);};
+        pages->window=4;
+        try { pages->growth(0,4,1); assert(false); }
+        catch (const std::invalid_argument&) {}
+        pages->window=0;
+        auto stage=[&](const PagedRow* prev,unsigned n){
+            return PagedRow::stage(pages,prev,arena,prev ? prev->size() : 0,4,n,allocate);
+        };
+        auto initial=stage(nullptr,4);
+        initial->commit();
+        auto base=static_cast<const unsigned*>(initial->contiguous_data());
+        assert(base && !initial->directory() && initial->charge_in(arena)==pages->growth(0,4,4));
+        assert(!pages->growth(4,4,8));
+        stage(initial.get(),8).reset();
+        auto next=stage(initial.get(),8);
+        assert(next->writable()==base+4 && next->page(2)==base+8);
+        next->commit();
+        auto tail=stage(next.get(),1);
+        assert(tail->writable()==base+12 && !tail->directory() && allocations==1);
+        tail->commit();
+        try { initial->page(1); assert(false); }
+        catch (const std::out_of_range&) {}
+        assert(tail->charge_in(arena)==initial->charge_in(arena));
+    }
     // A six-row initial run spans two pages. The first extension must
     // reconstruct both addresses, including after a partially failed map.
     {

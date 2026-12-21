@@ -25,7 +25,12 @@ struct RowLayout {
     // Nonzero only for providers that bound each turn. Logical page IDs
     // remain absolute. Extra pinned views may prevent a wrap.
     uint32_t ring_block=0;
+    // Full history only. Readers must accept a direct base instead of a directory.
+    bool contiguous=false;
+    bool pooled() const { return contiguous || ring_block; }
     uint32_t physical_pages() const {
+        if (contiguous && (!map_split || window || ring_block))
+            throw std::invalid_argument("incompatible contiguous history");
         auto total=count();
         if (!ring_block) return total;
         if (!window || window>capacity || ring_block>capacity)
@@ -66,9 +71,9 @@ struct RowLayout {
         if (pos>=capacity || !width || !n || n>capacity-pos || (pos%width && n>width-pos%width))
             throw std::length_error("noncontiguous page write");
         if (ring_block && n>ring_block) throw std::length_error("page block exceeds ring bound");
-        if (pos%width || (ring_block && pos)) return 0;
+        if (pos%width || (pooled() && pos)) return 0;
         auto size=BufferArena::charge(page_bytes(row));
-        auto added=ring_block ? physical_pages() : 1+(n-1)/width;
+        auto added=pooled() ? physical_pages() : 1+(n-1)/width;
         if (added>UINT64_MAX/size) throw std::length_error("tensor page run overflow");
         size*=added;
         if (pos) return size;
@@ -92,7 +97,8 @@ class PagedRow {
         // needs a free list. This store has one writer and owns every run.
         uint32_t committed=0;
         const PagedRow* pending=nullptr;
-        Buffer directory;
+        // The first lease holds the directory or the entire direct run.
+        Buffer storage;
         std::optional<Buffer> ring;
         unsigned char* origin=nullptr;
         unsigned char* next_run(size_t added,uint64_t stride) const {
@@ -110,7 +116,7 @@ class PagedRow {
         uint32_t direct_pages=0, oldest=0;
 
         Store(std::shared_ptr<const RowLayout> l, Buffer b, uint64_t row)
-            :layout(std::move(l)),directory(std::move(b)),row_bytes(row) {}
+            :layout(std::move(l)),storage(std::move(b)),row_bytes(row) {}
     };
     std::shared_ptr<Store> store;
     uint32_t length, extent;
@@ -147,13 +153,19 @@ public:
     static std::shared_ptr<PagedRow> stage(const std::shared_ptr<const RowLayout>& layout,
                                            const PagedRow* prev, const BufferArena& arena,
                                            uint64_t pos, uint64_t bytes, uint64_t count, Allocate allocate) {
-        layout->growth(pos,bytes,count);
+        auto growth=layout->growth(pos,bytes,count);
         if (bool(pos)!=bool(prev)) throw std::invalid_argument("missing or unexpected page history");
-        auto s=prev ? prev->store : std::make_shared<Store>(layout,allocate(layout->directory_bytes()),bytes);
-        if (s->layout!=layout || s->row_bytes!=bytes || !arena.owns(s->directory) ||
+        auto s=prev ? prev->store : std::make_shared<Store>(layout,allocate(layout->contiguous ? growth : layout->directory_bytes()),bytes);
+        if (s->layout!=layout || s->row_bytes!=bytes || !arena.owns(s->storage) ||
             s->committed!=pos || (prev && prev->length!=pos))
             throw std::invalid_argument("incompatible page history");
         auto row=std::make_shared<PagedRow>(Staging{},s,count);
+        // Preserve the same conservative session reservation and logical
+        // page format, but never create or publish per-page metadata.
+        if (layout->contiguous) {
+            row->destination=static_cast<unsigned char*>(s->storage.writable())+pos*bytes;
+            return row;
+        }
         // New pages share one lease. The directory still exposes the original
         // page stride, with allocator padding only at the end of the run.
         if (pos%layout->width==0) {
@@ -187,10 +199,10 @@ public:
             if (!layout->window && layout->map_split && !row->checkpoint) {
                 s->direct_pages=added;
             } else if (s->direct_pages && row->checkpoint==s->direct_pages) {
-                layout->map_split(s->directory.writable(),s->pages.front().base,
+                layout->map_split(s->storage.writable(),s->pages.front().base,
                                   s->direct_pages,base,added,stride);
             } else {
-                layout->map(s->directory.writable(),row->checkpoint,base,added,stride);
+                layout->map(s->storage.writable(),row->checkpoint,base,added,stride);
             }
         }
         if (layout->window) {
@@ -214,25 +226,29 @@ public:
         return destination;
     }
     uint64_t bytes() const { return store->row_bytes*extent; }
-    const std::string& domain() const { return store->directory.domain(); }
+    const std::string& domain() const { return store->storage.domain(); }
     uint32_t size() const { return length; }
     uint32_t width() const { return store->layout->width; }
     uint32_t count() const { return 1+(length-1)/width(); }
     uint32_t first_page() const { return first; }
     const void* contiguous_data() const {
+        if (store->layout->contiguous) return store->storage.data();
         return count()<=store->direct_pages ? store->pages.front().base : nullptr;
     }
-    const void* directory() const { return contiguous_data() ? nullptr : store->directory.data(); }
+    const void* directory() const { return contiguous_data() ? nullptr : store->storage.data(); }
     const void* page(uint32_t id) const {
         if (id<first || id>=count()) throw std::out_of_range("page beyond committed view");
+        if (store->layout->contiguous)
+            return static_cast<const unsigned char*>(store->storage.data())+id*store->layout->page_bytes(store->row_bytes);
         return store->pages.at(id).base;
     }
     uint64_t charge_in(const BufferArena& arena) const {
-        if (!arena.owns(store->directory)) return 0;
-        if (store->ring) return BufferArena::charge(store->directory.size())+store->ring->size();
+        if (!arena.owns(store->storage)) return 0;
+        if (store->layout->contiguous) return store->storage.size();
+        if (store->ring) return BufferArena::charge(store->storage.size())+store->ring->size();
         // Releasing a partial run does not return its allocation.
         const auto start=store->pages[store->oldest].run_start;
-        return BufferArena::charge(store->directory.size())+
+        return BufferArena::charge(store->storage.size())+
                (count()-start)*BufferArena::charge(store->layout->page_bytes(store->row_bytes));
     }
 };

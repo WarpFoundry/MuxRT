@@ -858,6 +858,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         };
         layout.leading_rows=true;
         if (prefix.windows.count(state)) layout.window=prefix.windows.at(state);
+        layout.contiguous=prefix.contiguous && !layout.window;
         if (prefix.rings.count(state)) {
             layout.ring_block=limit ? limit : 1;
             require(layout.physical_pages()<layout.count() &&
@@ -1129,6 +1130,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             (*inspected)["row_batch"]=batch;
         }
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
+        if (prefix.contiguous) (*inspected)["contiguous_history"]=true;
         if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;
         if (graph.contains("prefix") && graph.at("prefix").contains("skip_prompt_logits"))

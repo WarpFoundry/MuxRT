@@ -13,6 +13,25 @@ from .graph_gates import paired_timings
 
 
 class SessionTiming(unittest.TestCase):
+    def test_prefill_limits_share_a_session_without_changing_resume(self):
+        from .graph_prefill import with_rows
+        requests = []
+
+        def sdk(request):
+            requests.append(request)
+            if "input" in request:
+                return {"partial": {"token_ids": [1]}}, 2
+            return {"ok": {"token_ids": [1]*17}}, 10
+
+        modes = {n: with_rows(sdk, n) for n in (64, 512)}
+        prompt = list(range(65))
+        _, _, samples = paired_timings(modes, prompt)
+        self.assertEqual(len(samples), 48)
+        self.assertEqual([r["input"]["prefill_rows"] for r in requests[::2]], [64, 512, 512, 64]*14)
+        for opening, resume in zip(requests[::2], requests[1::2], strict=True):
+            self.assertEqual(opening["input"]["token_ids"], prompt)
+            self.assertEqual(resume, dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
+
     def test_repeats_follow_the_same_sdk_session(self):
         turns = []
 

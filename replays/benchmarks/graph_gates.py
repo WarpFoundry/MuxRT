@@ -14,8 +14,8 @@ import tempfile
 import time
 
 
-def session(stack, host, folder, tuning_cache=None):
-    env = dict(os.environ, MUXRT_CACHE=str(tuning_cache or folder/"cache"),
+def session(stack, host, folder, tuning_cache=None, *, cache_dir=None):
+    env = dict(os.environ, MUXRT_CACHE=str(tuning_cache or cache_dir or folder/"cache"),
                MUXRT_GRAPH_TUNING="reuse" if tuning_cache else "off")
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)

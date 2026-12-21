@@ -1,65 +1,103 @@
 """Paired end-to-end timing for prompt blocks on a single loaded CUDA graph."""
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
-import os
 from pathlib import Path
-import select
 import statistics
 import subprocess
 import sys
 import tempfile
-import time
 
-import torch
+from .graph_gates import session, paired_timings
 
-from builders.graph.check_generation import train, reference
-from builders.graph.frontends import torch_graph, onnx_graph
+
+def with_rows(exchange, width):
+    """Only opening requests carry the per-request prefill limit."""
+    def send(message):
+        if "input" in message:
+            message = dict(message, input=dict(message["input"], prefill_rows=width))
+        return exchange(message)
+    return send
 
 
 def measure(host, folder, tokens, expected):
-    env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"))
-    for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
-        env.pop(key, None)
-    deploy = folder/"deploy.json"
-    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
-    command = [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
-    samples = []
-    with subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-        def exchange(message):
-            wire = (json.dumps(message)+"\n").encode()
-            start = time.perf_counter_ns()
-            proc.stdin.write(wire)
-            proc.stdin.flush()
-            if not select.select([proc.stdout], [], [], 30)[0]:
-                proc.kill()
-                raise TimeoutError("SDK response")
-            line = proc.stdout.readline()
-            elapsed = (time.perf_counter_ns()-start)/1e6
-            return json.loads(line), elapsed
+    with ExitStack() as stack:
+        exchange = session(stack, host, folder)
+        modes = {rows: with_rows(exchange, rows) for rows in (1, 16)}
+        ids, _, samples = paired_timings(modes, tokens)
+        if ids != expected:
+            raise ValueError("different reference generation")
+        for sample in samples:
+            sample["rows"] = sample.pop("mode")
+        return samples
 
-        try:
-            for pair in range(-4, 24):
-                for width in ((1, 16) if pair % 2 == 0 else (16, 1)):
-                    row, first = exchange(dict(id="paired", task="forward", model="graph",
-                        input=dict(token_ids=tokens, max_new_tokens=1, more_generation=True,
-                                   prefill_rows=width)))
-                    assert row["partial"]["token_ids"] == expected[:1], row
-                    row, rest = exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=16)))
-                    assert row["ok"]["token_ids"] == expected, row
-                    if pair >= 0:
-                        samples.append(dict(pair=pair, rows=width, first_ms=first, next16_ms=rest))
-        finally:
-            proc.stdin.close()
-        assert proc.wait(timeout=15) == 0
-    return samples
+
+def compare_rows(host, folder, widths, lengths, start):
+    from builders.graph.batch import hardware, inspect_decoder, sha
+    from .graph_scores import score_trace
+    from .graph_workspace import trace
+
+    if len(set(lengths)) != len(lengths) or len(lengths) < 2 or min(lengths) < 1:
+        raise ValueError("expected at least two distinct positive prompt lengths")
+    batch, identity, manifest = inspect_decoder(folder, max(lengths))
+    graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
+    limit = graph["prefix"]["prefill_rows"]
+    vocab = graph["nodes"][-1]["shape"][1]
+    if (batch != 1 or len(widths) != 2 or widths[0] == widths[1]
+            or any(type(w) is not int or not 1 <= w <= limit for w in widths)
+            or start < 0 or start+max(lengths) > vocab):
+        raise ValueError("invalid serial prefill comparison")
+    prompt = list(range(start, start+max(lengths)))
+    probes = [trace(host, folder, len(prompt[:16]), prompt=prompt[:16], prefill_rows=w) for w in widths]
+    for probe in probes:
+        probe.pop("steps")
+    if probes[0] != probes[1] or probes[0]["width"] != vocab:
+        raise ValueError("prefill changed full-vocabulary logits")
+    probes[0]["prompt_ids"] = prompt[:16]
+    reports = {}
+    with tempfile.TemporaryDirectory() as cache:
+        with ExitStack() as stack:
+            exchange = session(stack, host, folder, cache_dir=cache)
+            modes = dict(baseline=with_rows(exchange, widths[0]), candidate=with_rows(exchange, widths[1]))
+            for n in lengths:
+                ids, medians, samples = paired_timings(modes, prompt[:n])
+                reports[n] = dict(ids=ids, medians=medians, samples=samples, blocks=[])
+        for n, report in reports.items():
+            for w in widths:
+                ids, scores, blocks = score_trace(host, folder, prompt[:n], 17, cache, prefill_rows=w)
+                digest = hashlib.sha256(json.dumps(scores, sort_keys=True).encode()).hexdigest()
+                if ids != report["ids"] or report.setdefault("top8_sha256", digest) != digest:
+                    raise ValueError("prefill changed generation or scores")
+                report["blocks"].append(blocks)
+    if inspect_decoder(folder, max(lengths))[1] != identity:
+        raise ValueError("deployment changed during replay")
+    return dict(task="decoder-prefill-comparison", hardware=hardware(), host_sha256=sha(host),
+                sdk_sha256=sha(host.parent/"examples/stream_input"), token_start=start, diagnostic=probes[0],
+                prefill_limit=limit, widths=widths, reports=reports, **identity)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("host", "worker", "optimizer"):
-        parser.add_argument(name, type=Path)
+    parser.add_argument("host", type=Path)
+    parser.add_argument("worker", type=Path, help="CUDA worker or deployed folder with --compare-rows")
+    parser.add_argument("optimizer", type=Path, nargs="?")
+    parser.add_argument("--compare-rows", nargs=2, type=int, metavar=("CONTROL", "CANDIDATE"))
+    parser.add_argument("--lengths", nargs="+", type=int)
+    parser.add_argument("--token-start", type=int, default=0)
     args = parser.parse_args()
+    if args.compare_rows:
+        if args.optimizer or not args.lengths:
+            parser.error("--compare-rows needs a deployment, --lengths and no optimizer")
+        print(json.dumps(compare_rows(args.host, args.worker, args.compare_rows, args.lengths, args.token_start),
+                         indent=2, allow_nan=False))
+        return
+    if not args.optimizer or args.lengths or args.token_start:
+        parser.error("the training fixture requires a worker and optimizer")
+    import torch
+    from builders.graph.check_generation import train, reference
+    from builders.graph.frontends import torch_graph, onnx_graph
+
     torch.manual_seed(83)
     torch.set_num_threads(1)
     model = train(144, 37)

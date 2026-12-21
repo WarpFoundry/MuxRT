@@ -1028,6 +1028,37 @@ root=$PWD
 返回 1 表示至少一项未达标，2 表示报告不匹配或无效。
 [本机记录](../../docs/acceptance.md#同一执行包的准确率与性能联合验收)包含未通过的样例。
 
+### 预填充分块复验
+
+沿用下节的 base、检查点和环境变量。ACTIVITY 指向 CUPTI 采集库。分别部署两个上限，
+再在较大部署内只改变请求参数。两次进程启动交换测量顺序。
+
+```bash
+root=$PWD
+for rows in 64 512; do
+  pkg=width$rows
+  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" base "$pkg.json" --greedy \
+    --prefill-rows "$rows" --diagnostic-logits-bytes 5242880 --fuse-rms-rotary --parallel-linear
+  python3 -m builders.graph base "$pkg" --plan "$pkg.json" --worker "$WORKER"
+  python3 -I "$AXONMILL/axonmill/compilers/check_weights.py" "$SOURCE" "$pkg" > "$pkg-audit.json"
+  python3 -m replays.benchmarks.graph_baseline "$HOST" "$pkg" "$SOURCE" "$pkg-audit.json" \
+    --capacity 640 --capture-lengths > "abba-$rows.json"
+  taskset -c 3 python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$pkg" "$ACTIVITY" \
+    --prompt-tokens 512 --decode-steps 16 --verify-projections > "activity-$rows.json"
+done
+for order in ab ba; do
+  pair=(64 512)
+  if [ "$order" = ba ]; then pair=(512 64); fi
+  taskset -c 3 python3 -S -m replays.benchmarks.graph_prefill "$HOST" width512 \
+    --compare-rows "${pair[@]}" --lengths 16 65 128 257 512 --token-start 1024 > "$order.json"
+done
+(cd "$AXONMILL" && python3 -S -m axonmill.compilers.compare_workers "$root/ab.json" "$root/ba.json" \
+  --prefill-evidence "$root"/abba-{64,512}.json "$root"/activity-{64,512}.json) > summary.json
+```
+
+质量复验按下节将两份计划的行数改为 512，使用 width512 和对应审计文件作为 fused 一侧，
+判定时传入 abba-512.json。仅有分块加速不足以通过[发布验收](../../docs/acceptance.md#预填充分块对照)。
+
 ### 联合投影的外部复验
 
 沿用上面有标签对照的检查点、容量 640 的 ONNX 基础包和标签。两份部署均读取同一个 base。

@@ -13,12 +13,18 @@ from .graph_baseline import CAPACITY, LENGTHS, NEW, check_package, check_vllm, d
 
 def token_scores(host, folder, prompt, count, cache, case=0):
     """Collect the top eight scores at each sampled position with production shapes."""
+    return score_trace(host, folder, prompt, count, cache, case)[:2]
+
+
+def score_trace(host, folder, prompt, count, cache, case=0, *, prefill_rows=None):
     n = len(prompt)
     env = dict(os.environ, HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
     for key in ("CUDA_INJECTION64_PATH", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "PYTHONPATH"):
         env.pop(key, None)
     job = dict(id=str(case), model="graph", task="forward", trace=True,
                input=dict(token_ids=prompt, max_new_tokens=count, trace_top_scores=True))
+    if prefill_rows is not None:
+        job["input"]["prefill_rows"] = prefill_rows
     result = json.loads(subprocess.check_output(
         [host, "run", folder/"deploy.json"], input=json.dumps(job)+"\n", text=True,
         env=dict(env, MUXRT_CACHE=cache, MUXRT_MEASURE_WORKER_STEPS="bindings"), timeout=120))
@@ -29,7 +35,14 @@ def token_scores(host, folder, prompt, count, cache, case=0):
             or any(len(op["top_scores"]) != 8 or op["top_scores"][0][0] != token
                    for token, op in zip(ids, records, strict=True))):
         raise ValueError("incomplete or inconsistent score trace")
-    return ids, records
+    blocks = []
+    if prefill_rows is not None:
+        blocks = [step["resources"]["operators"][0]["rows"] for step in result["trace"]
+                  if step["phase"] == "prefill"]
+        if (sum(blocks) != n or [step["phase"] for step in result["trace"]] !=
+                ["prefill"]*len(blocks)+["decode"]*(count-1)):
+            raise ValueError("incomplete prompt block trace")
+    return ids, records, blocks
 
 
 def capture(args):

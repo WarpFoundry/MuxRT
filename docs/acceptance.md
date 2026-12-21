@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 自定义 Torch 调用的离线转换
+
+2026-12-21，AxonMill 0a2e1f1 的外部规则将测试图里的 `demo::square` 展开为乘法，
+以 torch.square 为参考。错误规则及重复注册均被拒绝。memory 安装包导入转换后的图，
+在 CUDA 上通过 run 和 stream --reuse 分别执行三组 2×4 BF16 输入，结果与参考一致。
+该验证覆盖静态单输出样例，未加载第三方原生内核。
+
 ## 组合策略与固定计划联合验收
 
 2026-12-21，[安装包对照](../replays/evidence/pipeline-mixed/README.md)使用 AxonMill 5235692。

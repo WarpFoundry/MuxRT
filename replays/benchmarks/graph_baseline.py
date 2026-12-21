@@ -55,8 +55,23 @@ def checkpoint_digest(source):
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
 
 
+def measured_manifest(folder):
+    """Bind the stream launch to the directory whose binary and weights we audit."""
+    deploy = json.loads((folder/"deploy.json").read_bytes())
+    expected = dict(models=[dict(device="gpu", path="package", prewarm=False)])
+    if json.dumps(deploy, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError("benchmark must launch the audited graph package")
+    manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
+    if (manifest["model"] != "graph" or manifest["tasks"] != ["forward"]
+            or set(manifest["targets"]) != {"cuda"}
+            or manifest["targets"]["cuda"]["native_worker"] != "worker"
+            or sorted(manifest["files"]) != ["weights.bin", "worker"]):
+        raise ValueError("unexpected measured graph package")
+    return manifest
+
+
 def check_package(source, folder, audit, *, capacity=CAPACITY):
-    manifest = json.loads((folder/"package/muxrt_model.json").read_text())
+    manifest = measured_manifest(folder)
     target = manifest["targets"]["cuda"]
     graph = target["worker_options"]["graph"]
     ids = dict(checkpoint_sha256=checkpoint_digest(source), config_sha256=digest(source/"config.json"),

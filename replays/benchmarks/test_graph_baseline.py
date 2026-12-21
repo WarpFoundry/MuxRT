@@ -18,6 +18,28 @@ class BaselineTest(unittest.TestCase):
     def setUpClass(cls):
         cls.report = read("vllm-multipage")
 
+    def test_measured_manifest_cannot_redirect_runtime(self):
+        from .graph_baseline import measured_manifest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"package").mkdir()
+            manifest = dict(model="graph", tasks=["forward"], files=["worker", "weights.bin"],
+                            targets=dict(cuda=dict(native_worker="worker")))
+            path = root/"package/muxrt_model.json"
+            path.write_text(json.dumps(manifest))
+            deploy = root/"deploy.json"
+            model = dict(path="package", device="gpu", prewarm=False)
+            for bad in (dict(path="unmeasured"), dict(prewarm=0), dict(device="cpu")):
+                deploy.write_text(json.dumps(dict(models=[dict(model, **bad)])))
+                with self.assertRaisesRegex(ValueError, "audited"):
+                    measured_manifest(root)
+            deploy.write_text(json.dumps(dict(models=[model])))
+            self.assertEqual(measured_manifest(root), manifest)
+            manifest["targets"]["cuda"]["native_worker"] = "unmeasured"
+            path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "unexpected"):
+                measured_manifest(root)
+
     def test_shared_timing_requires_distinct_imports_and_same_deployment(self):
         from types import SimpleNamespace
         from unittest.mock import patch

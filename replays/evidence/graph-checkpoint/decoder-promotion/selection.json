@@ -1,0 +1,57 @@
+{
+  "schema": "decoder-promotion-v1",
+  "selected": null,
+  "trials": {
+    "external": {
+      "manifest_sha256": "a92e2f22326a19a5aad969ac910af49c7839a9042f1fda4fa07d5bffffc8dc83",
+      "session_mib": 80,
+      "failures": [
+        "no_score_drop_vs_vllm",
+        "lost_reference_answers",
+        "decode_speedup@16",
+        "first_speedup@128",
+        "decode_speedup@128",
+        "first_speedup@512",
+        "decode_speedup@512"
+      ],
+      "worst_speedup": {
+        "first": 0.20597490449234596,
+        "decode": 0.8238001293198516
+      },
+      "peak_mib": 1474.0,
+      "correct": 86
+    },
+    "fixed": {
+      "manifest_sha256": "4f832f9022df3f3f4e8e8f8bce4fcec2b24f53f581843f9c73d1faad7837fb6f",
+      "session_mib": 110,
+      "failures": [
+        "no_score_drop_vs_vllm",
+        "lost_reference_answers",
+        "decode_speedup@16",
+        "first_speedup@128",
+        "decode_speedup@128",
+        "first_speedup@512",
+        "decode_speedup@512"
+      ],
+      "worst_speedup": {
+        "first": 0.46267183718202465,
+        "decode": 0.8251986815507865
+      },
+      "peak_mib": 1506.0,
+      "correct": 86
+    }
+  },
+  "max_session_mib": null,
+  "evidence": {
+    "external": {
+      "answers_sha256": "31c42e90516764fedf46523a930bb5f21bb4ad3f5a9525a5f4456149eabefdf7",
+      "perf_sha256": "a6cc75af3d37badfb65c52ddda484b06759da5509c662cd729e72bb4732c1578"
+    },
+    "fixed": {
+      "answers_sha256": "d835339223da5be85ed98bea0c0d2026deefbfe8774e4632f63f0a9b379fc9d4",
+      "perf_sha256": "1da7a34201fa8d7280e5b7565a16cab2e51071d004ac57d87f675fa73933cb51"
+    }
+  },
+  "labels_sha256": "81d336c59521f353fca47054cd83b3f9b28d18267c0a1dc4d23e9fe7d08d5018",
+  "selector_sha256": null
+}

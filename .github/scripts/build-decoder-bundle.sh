@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -47,7 +47,7 @@ case "$#" in
             *--fast-decode*) set -- --fast-decode;;
             *) set -- --prefill-rows 512 --stream-turns 16;;
         esac;;
-    1) usage;;
+    1) [ "$1" = --reserve-session ] || usage;;
     *)
         [ "$1" = --auto-tune ] || usage
         case "$2" in ''|0*|*[!0-9]*) usage;; esac

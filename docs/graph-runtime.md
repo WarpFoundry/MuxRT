@@ -55,6 +55,20 @@ keep the seed. Older optimizers use the original fixed build. This path
 does not time candidates. See the [preview comparison](../replays/evidence/graph-checkpoint/fast-build/)
 in the source checkout.
 
+For a smaller physical CUDA pool on a single-session decoder, run
+
+```sh
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" compact --reserve-session
+```
+
+This optional fast build requires an importer, worker and optimizer supporting
+`reserved_session`. AxonMill requests graph replay with one contiguous arena.
+MuxRT allocates the weights and arena before readiness and seals the pool.
+Each request leases the arena exclusively and constructs fresh logical state.
+No KV entries are shared across requests. The scheduler retains the original
+admission budget. Physical backing can shrink without promising extra slots.
+Unsupported graphs fail explicitly. Keep this option separate from auto-tuning.
+
 To measure plans on the target GPU during the same build, set a
 per-session workspace budget in MiB. For example, run
 

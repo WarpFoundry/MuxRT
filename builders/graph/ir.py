@@ -372,7 +372,7 @@ def _stage_weights(chunks, path):
 _PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}
 _PREFIX_FIELDS = {
     "linear_providers", "linear_dispatch",
-    "axes", "fallback", "decode_graph", "contiguous_history", "coalesce_rows", "scratch_slots", "key_views", "history_windows", "history_pages",
+    "axes", "fallback", "decode_graph", "reserved_session", "contiguous_history", "coalesce_rows", "scratch_slots", "key_views", "history_windows", "history_pages",
     "score_windows", "parallel_linear", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
     "prefill_rows", "last_logits", "skip_prompt_logits", "prompt_tail", "last_rows", "diagnostic_rows",
 }
@@ -412,6 +412,9 @@ def _prepare(ir, plan, batch_size):
         unknown = proof.keys() - _PREFIX_FIELDS
         if unknown:
             raise ValueError(f"unsupported prefix plan fields: {sorted(map(str, unknown))}")
+        if "reserved_session" in proof and (proof["reserved_session"] is not True
+                or proof.get("decode_graph") is not True):
+            raise ValueError("reserved session requires decode graph replay")
         if "decode_graph" in proof and (proof["decode_graph"] is not True or batch_size != 1
                 or proof.get("contiguous_history") is not True or not proof.get("prefill_rows")
                 or "history_windows" in proof
@@ -568,7 +571,7 @@ def _describe(request, info, sources, plan, declared, size, digest):
         raise ValueError("worker did not confirm prompt coalescing limit")
     if plan is not None and "prompt_tail" in plan and info.get("prompt_tail") != plan["prompt_tail"]:
         raise ValueError("worker did not confirm prompt tail")
-    for flag in ("skip_prompt_logits", "contiguous_history", "decode_graph"):
+    for flag in ("skip_prompt_logits", "contiguous_history", "decode_graph", "reserved_session"):
         if plan is not None and flag in plan and info.get(flag) is not True:
             raise ValueError(f"worker did not confirm {flag}")
     if plan is not None and "last_rows" in plan and (
@@ -622,6 +625,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
         mapping["scratch_bounds"] = info["scratch_bounds"]
     if info.get("decode_graph") is True and "operator_abi" not in options:
         mapping["decode_graph"] = True
+        if info.get("reserved_session") is True:
+            mapping["reserved_session"] = True
         if info.get("unpaired_decode_graph") is True:
             mapping["unpaired_decode_graph"] = True
         if info.get("graph_prefill") is True:

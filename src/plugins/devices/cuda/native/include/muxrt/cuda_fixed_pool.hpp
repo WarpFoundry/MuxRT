@@ -10,13 +10,13 @@
 namespace muxrt {
 class CudaFixedPool final : public FixedDeviceMemory, public ProgramMemory {
 public:
-    enum class Lifetime { Dynamic, LoadOnly };
+    enum class Lifetime { Dynamic, LoadOnly, Pending };
     explicit CudaFixedPool(Lifetime policy = Lifetime::Dynamic) : lifetime(policy) {}
     CudaFixedPool(const CudaFixedPool&) = delete;
     CudaFixedPool& operator=(const CudaFixedPool&) = delete;
 
 private:
-    const Lifetime lifetime;
+    Lifetime lifetime;
     bool sealed = false;
     cudaMemPool_t pool{};
     std::string domain;
@@ -78,7 +78,18 @@ public:
         checked(cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &limit));
         // Load-only workers explicitly allocate every live block from this
         // private pool before ready(). No runtime growth needs pre-backing.
-        if (lifetime == Lifetime::LoadOnly) return;
+        if (lifetime == Lifetime::Dynamic) reserve_dynamic();
+    }
+    // The graph worker receives the grant before its execution plan.
+    // Resolve exactly once, before loading any model or workspace.
+    void select_lifetime(Lifetime selected) {
+        if (!pool || lifetime != Lifetime::Pending || selected == Lifetime::Pending)
+            throw std::logic_error("invalid CUDA allocation policy transition");
+        lifetime = selected;
+        if (selected == Lifetime::Dynamic) reserve_dynamic();
+    }
+private:
+    void reserve_dynamic() {
         checked(cudaDeviceSetMemPool(0, pool));
         void* reservation = nullptr;
         checked(cudaMallocAsync(&reservation, limit, 0));
@@ -88,7 +99,9 @@ public:
         uint64_t zero = 0;
         checked(cudaMemPoolSetAttribute(pool, cudaMemPoolAttrUsedMemHigh, &zero));
     }
+public:
     Json ready(const Json& peak) override {
+        if (lifetime == Lifetime::Pending) throw std::logic_error("missing CUDA allocation policy");
         if (!pool || peak.at(domain) != peak_mib) throw std::runtime_error("fixed grant changed");
         checked(cudaDeviceSynchronize());
         const auto backing = attribute(cudaMemPoolAttrReservedMemCurrent);
@@ -106,7 +119,7 @@ public:
                 {"high_water_bytes",attribute(cudaMemPoolAttrUsedMemHigh)},{"driver_mib",usage},{"peak_mib",peak_mib}};
     }
     void* take(uint64_t bytes, const std::string& purpose) override {
-        if (!pool) throw std::runtime_error("fixed CUDA pool is not prepared");
+        if (!pool || lifetime == Lifetime::Pending) throw std::runtime_error("fixed CUDA pool is not prepared");
         if (sealed) throw std::logic_error("cannot allocate after fixed CUDA readiness");
         void* p = nullptr;
         const auto rc = cudaMallocFromPoolAsync(&p, bytes, pool, 0);
@@ -124,7 +137,7 @@ public:
     // refused reservation returns false, before any callback has run.
     template<class Use>
     bool with_workspace(size_t bytes, cudaStream_t stream, Use&& use) {
-        if (!pool) throw std::logic_error("fixed CUDA pool is not prepared");
+        if (!pool || lifetime == Lifetime::Pending) throw std::logic_error("fixed CUDA pool is not prepared");
         if (sealed && bytes) return false;
         checked(cudaPeekAtLastError());
         cudaStreamCaptureStatus capture;

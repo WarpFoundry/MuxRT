@@ -24,6 +24,11 @@ class DecoderAdmission(TestCase):
             _prepare(graph.copy(), plan, 2)
         with self.assertRaisesRegex(ValueError, "parallel linear pairs"):
             _prepare(graph.copy(), dict(plan, parallel_linear={}), 1)
+        reserved = dict(plan, reserved_session=True)
+        _prepare(graph.copy(), reserved, 1)
+        for invalid in (dict(plan, reserved_session=1), {k:v for k,v in reserved.items() if k != "decode_graph"}):
+            with self.assertRaisesRegex(ValueError, "reserved session"):
+                _prepare(graph.copy(), invalid, 1)
         unpaired = plan.copy()
         del unpaired["parallel_linear"]
         independent = graph.copy()
@@ -38,6 +43,9 @@ class DecoderAdmission(TestCase):
         info = dict(version=1, execution_plan=dict(states={"sample": {}}), contiguous_history=True)
         with self.assertRaisesRegex(ValueError, "confirm decode_graph"):
             _describe(_request(graph, 1), info, {}, plan, declared, 0, "")
+
+        with self.assertRaisesRegex(ValueError, "confirm reserved_session"):
+            _describe(_request(graph, 1), dict(info, decode_graph=True), {}, reserved, declared, 0, "")
 
     def test_width_panel_respects_capacity_and_vocabulary(self):
         from .widths import width_workloads, jobs

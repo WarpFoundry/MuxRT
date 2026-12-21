@@ -4,6 +4,7 @@
 #include <muxrt/weight_upload.cuh>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/session_cache.hpp>
+#include <muxrt/session_slot.hpp>
 #include <muxrt/tensor_batch.hpp>
 #include <muxrt/serial_models.hpp>
 #include <muxrt/request_rows.cuh>
@@ -788,6 +789,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         check(cudaGetDevice(&device));
         check(cudaDeviceGetAttribute(&grid.multiprocessors,cudaDevAttrMultiProcessorCount,device));
     }
+    const bool reserved=graph.contains("prefix") && graph.at("prefix").contains("reserved_session");
     const bool replay=graph.contains("prefix") && graph.at("prefix").contains("decode_graph");
     const Json* dispatch=nullptr;
     if (graph.contains("prefix") && graph.at("prefix").contains("linear_dispatch")) {
@@ -961,6 +963,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 plan.at("max_sessions")==1 && !layouts_in_use && libraries.empty() &&
                 !proof.contains("history_windows"),"invalid decode graph plan");
     }
+    if (reserved) require(replay && graph.at("prefix").at("reserved_session")==true,
+                          "reserved session requires decode graph replay");
     auto* step_fence=replay && !measure && !policy->calibrate ? fence : nullptr;
     // The native decode variant of a split provider must obey the same
     // graph edges as an instruction used in both phases.
@@ -1383,6 +1387,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
         if (prefix.coalesce_rows) (*inspected)["coalesce_rows"]=prefix.coalesce_rows;
+        if (reserved || !graph.contains("prefix")) (*inspected)["reserved_session"]=true;
         if (replay || !graph.contains("prefix")) {
             (*inspected)["decode_graph"]=true;
             (*inspected)["unpaired_decode_graph"]=true;
@@ -1403,6 +1408,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     std::shared_ptr<ProgramMemory> arena=pool;
     if (prefix.contiguous && limit && !layouts_in_use && plan.at("max_sessions")==1)
         arena=std::make_shared<muxrt::cuda::SessionCache>(pool,workspace);
+    if (reserved) arena=std::make_shared<SessionSlot>(arena,workspace);
     SessionMemory memory(plan,plan.at("compute").at(0),std::move(arena),workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
     auto finish=[width,stepped,tokens,greedy,capacity,iteration,narrow,skip,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
@@ -1641,10 +1647,17 @@ int main(int argc,char** argv) try {
         return 0;
     }
     graph::require(argc==1,"invalid worker arguments");
-    auto pool=std::make_shared<muxrt::CudaFixedPool>();
+    using Lifetime=muxrt::CudaFixedPool::Lifetime;
+    auto pool=std::make_shared<muxrt::CudaFixedPool>(Lifetime::Pending);
     graph::GraphFence fence;
     return muxrt::serve_model([&](const auto& root,const auto& plan){
-        if (plan.at("options").contains("resident_graphs")) return graph::load_group(pool,root,plan,&fence);
+        const auto& options=plan.at("options");
+        // Lowering rejects replay unless a single contiguous session owns
+        // the complete workspace. Other graphs can allocate after readiness.
+        const bool reserved=options.contains("graph") && options.at("graph").contains("prefix") &&
+                            options.at("graph").at("prefix").contains("reserved_session");
+        pool->select_lifetime(reserved ? Lifetime::LoadOnly : Lifetime::Dynamic);
+        if (options.contains("resident_graphs")) return graph::load_group(pool,root,plan,&fence);
         return graph::load(pool,root,plan,"weights.bin",&fence);
     },pool.get(),true,&fence);
 } catch (const std::exception& e) {

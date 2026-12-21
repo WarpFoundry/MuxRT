@@ -2,6 +2,7 @@
 #include <muxrt/execution_plan.hpp>
 #include <muxrt/step_program.hpp>
 #include <muxrt/fixed_workspace.hpp>
+#include <muxrt/session_slot.hpp>
 #include <cassert>
 #include <cstring>
 #ifdef __CUDACC__
@@ -273,7 +274,30 @@ static void workspace() {
     assert(ranges.take(1, Ranges::Fit::best)->offset == 768);
 }
 
+static void serial_sessions() {
+    auto backing = pool();
+    auto slot = std::make_shared<muxrt::SessionSlot>(backing, MiB);
+    assert(backing->used_bytes() == MiB);
+    assert(!slot->used_bytes() && slot->grant_bytes() == MiB);
+    try { slot->take(256, "short"); assert(false); } catch (const std::logic_error&) {}
+    auto* ptr = slot->take(MiB, "first");
+    try { slot->take(MiB, "overlap"); assert(false); } catch (const std::logic_error&) {}
+    try { slot->release(nullptr); assert(false); } catch (const std::logic_error&) {}
+    assert(slot->used_bytes() == MiB);
+    slot->release(ptr);
+    try { slot->release(ptr); assert(false); } catch (const std::logic_error&) {}
+    assert(slot->take(MiB, "next") == ptr);
+    slot->release(ptr);
+    assert(slot->used_bytes() == 0 && slot->high_water_bytes() == MiB);
+    assert(backing->used_bytes() == MiB);
+    slot.reset();
+#ifdef __CUDACC__
+    assert(backing->used_bytes() == 0);
+#endif
+}
+
 int main() {
+    serial_sessions();
     workspace();
     fragmentation();
     pinned_state();

@@ -1,6 +1,7 @@
 // Exercise the real fixed pool, including allocator refusal below the grant.
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/session_cache.hpp>
+#include <muxrt/session_slot.hpp>
 #include <muxrt/kernel_pair_tuning.cuh>
 #include <cassert>
 
@@ -46,9 +47,34 @@ int main(int argc,char** argv) {
         assert(fixed.ready(peak).at("backed_bytes")==backing);
         fixed.release(block);
     }
-    auto backing=std::make_shared<muxrt::CudaFixedPool>();
+    using Lifetime=muxrt::CudaFixedPool::Lifetime;
+    {
+        auto fixed=std::make_shared<muxrt::CudaFixedPool>(Lifetime::Pending);
+        fixed->prepare(funding);
+        try { fixed->take(mib,"unplanned"); assert(false); } catch (const std::runtime_error&) {}
+        try { fixed->ready(peak); assert(false); } catch (const std::logic_error&) {}
+        try { fixed->with_workspace(mib,0,[](void*){}); assert(false); } catch (const std::logic_error&) {}
+        fixed->select_lifetime(Lifetime::LoadOnly);
+        try { fixed->select_lifetime(Lifetime::Dynamic); assert(false); } catch (const std::logic_error&) {}
+        {
+            auto arena=std::make_shared<muxrt::cuda::SessionCache>(fixed,mib);
+            muxrt::SessionSlot session(arena,mib);
+            const auto receipt=fixed->ready(peak);
+            assert(receipt.at("sealed")==true);
+            for (int i=0;i<3;++i) {
+                auto* block=session.take(mib,"session");
+                check(cudaMemsetAsync(block,i,mib,cudaStreamPerThread));
+                check(cudaStreamSynchronize(cudaStreamPerThread));
+                session.release(block);
+                assert(fixed->ready(peak).at("used_bytes")==receipt.at("used_bytes"));
+            }
+        }
+        assert(!fixed->used_bytes());
+    }
+    auto backing=std::make_shared<muxrt::CudaFixedPool>(Lifetime::Pending);
     auto& pool=*backing;
     pool.prepare(funding);
+    pool.select_lifetime(Lifetime::Dynamic);
     const auto receipt=pool.ready(peak);
     assert(receipt.at("sealed")==false && receipt.at("backed_bytes")>=pool.grant_bytes());
     int capacity,maximum;

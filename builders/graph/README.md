@@ -99,6 +99,17 @@ muxrt import --graph --select policy.json base first both --max-session-mib 64
 唯一部署目录。[三种分块的实测与命令](../../replays/evidence/graph-checkpoint/decoder-variants/README.md)
 包括输入、进程启动顺序、显存和延迟记录。此流程只覆盖单会话，批量请求沿用原有批处理验收。
 
+## 多请求解码的批宽选择
+
+在同一张图、相同权重和工作进程下，以单会话为对照，用
+`graph_variants --bursts round-robin` 测量不同批宽。AxonMill 离线筛选，
+MuxRT 在 `import --graph --select` 时核对设备、驱动、宿主、部署文件和调度策略。
+选择和运行时都要保持 `export MUXRT_POLICY=round-robin`。
+会话预算按每槽容量乘以批宽计算，与整个进程组的显存采样峰值分开检查。
+
+[复验命令与样本](../../replays/evidence/graph-checkpoint/burst-selection/README.md)
+使用增量解码图。此结果不扩展静态自定义算子 ABI 的适用范围。
+
 ## 独立优化器接口
 
 联合验收接收一个可信的外部可执行文件。旧脚本第三个参数是源码目录，现改为可执行文件路径。

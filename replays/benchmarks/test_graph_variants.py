@@ -37,3 +37,31 @@ class VariantTests(TestCase):
         read.return_value = {"graph_sha256": "a"*64}
         with self.assertRaisesRegex(ValueError, "duplicate"):
             decoder_plans({"original": "a", "same": "b"}, 16)
+
+
+class BurstTests(TestCase):
+    def test_disjoint_matching_profiles(self):
+        from .graph_bursts import validate
+
+        def panel(n):
+            return [dict(prompts=[[n], [n+1]], generated=2),
+                    dict(prompts=[[n+2], [n+3, n]], generated=3)]
+
+        screen, holdout = panel(0), panel(4)
+        profiles = validate(dict(screen=screen, holdout=holdout))
+        self.assertEqual(profiles[1], dict(lengths=[1, 2], generated=3))
+        for bad in (panel(1), holdout[::-1]):
+            with self.assertRaises(ValueError):
+                validate(dict(screen=screen, holdout=bad))
+
+    @patch("replays.benchmarks.graph_bursts.perf_counter_ns", return_value=100)
+    @patch("replays.benchmarks.graph_bursts.receive")
+    def test_reply_times_follow_arrival_and_outputs_follow_ids(self, receive, clock):
+        from . import graph_bursts
+
+        receive.side_effect = [(dict(id="1", ok=dict(token_ids=[3, 4])), 130),
+                               (dict(id="0", ok=dict(token_ids=[5, 6])), 170)]
+        case = dict(prompts=[[1], [2]], generated=2)
+        proc = SimpleNamespace(stdin=io.BytesIO())
+        result = graph_bursts.exchange(proc, graph_bursts.wire(case), case)
+        self.assertEqual(result, (digest({"0": [5, 6], "1": [3, 4]}), 70, [30, 70]))

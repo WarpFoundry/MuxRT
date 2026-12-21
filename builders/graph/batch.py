@@ -3,6 +3,7 @@ import argparse
 from copy import deepcopy
 import hashlib
 import json
+import os
 from pathlib import Path
 from .device import CudaDevice, hardware
 
@@ -163,17 +164,38 @@ def decoder_identity(folder, max_length=1):
     return info
 
 
+def burst_identity(folder, required=1):
+    width, info, manifest = _inspect(folder)
+    options = manifest["targets"]["cuda"]["worker_options"]
+    graph = options["graph"]
+    first = graph["nodes"][0]
+    if (manifest["model"] != "graph" or manifest["tasks"] != ["forward"]
+            or set(manifest["targets"]) != {"cuda"} or set(options) != {"graph"}
+            or graph["dtype"] != "bf16" or graph.get("generation") != "greedy"
+            or graph["prefix"]["fallback"] is not None or first["op"] != "embedding"
+            or first["shape"][0] < required):
+        raise ValueError("expected incremental BF16 decoder with sufficient capacity")
+    slot = info.pop("session_mib")
+    return dict(info, width=width, slot_mib=slot, session_mib=width*slot,
+                manifest_sha256=sha(folder/"package/muxrt_model.json"))
+
+
 def select_bound(policy, host, folders, budget):
     device = CudaDevice(host)
     if (policy["host_sha256"] != sha(host) or policy["hardware"] != device.hardware
             or policy["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest()):
         raise ValueError("different host or CUDA device")
+    if policy["schema"] == "graph-burst-v1":
+        scheduler = os.environ.get("MUXRT_POLICY", os.environ.get("EDGE_POLICY", "interactive"))
+        if scheduler != policy["scheduler"]:
+            raise ValueError("scheduler differs from the measured batch policy")
     identity = policy["artifact"]
     if (type(budget) is not int or type(policy["max_session_mib"]) is not int
             or type(identity["session_mib"]) is not int
             or not 1 <= identity["session_mib"] <= min(budget, policy["max_session_mib"])):
         raise ValueError("invalid measured graph session budget")
-    inspect_files = decoder_identity if policy["schema"] == "graph-decoder-v1" else static_identity
+    inspect_files = {"graph-decoder-v1": decoder_identity, "graph-static-v1": static_identity,
+                     "graph-burst-v1": burst_identity}[policy["schema"]]
     matches = [folder/"deploy.json" for folder in folders if inspect_files(folder) == identity]
     if len(matches) != 1:
         raise ValueError("expected one measured graph deployment")
@@ -182,7 +204,7 @@ def select_bound(policy, host, folders, budget):
 
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
-    if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1"):
+    if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1", "graph-burst-v1"):
         return select_bound(policy, host, folders, budget)
     schemas = ("graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
     if not isinstance(policy, dict) or policy.get("schema") not in schemas:

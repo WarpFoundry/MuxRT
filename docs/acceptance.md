@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 多请求解码的调度与批宽选择
+
+2026-12-21，AxonMill 7b5b1cc 在 [Torch 与 ONNX 回放](../replays/evidence/graph-checkpoint/burst-selection/README.md)
+中选中双会话。相对 MuxRT 单会话，留出组最小整批吞吐比为 1.453，
+请求完成时间 P95 至少下降 33%，生成 ID 一致。四会话因采样显存峰值增加被拒绝。
+该结果只覆盖同时到达的请求，通用引擎对照仍需独立验收。
+
 ## 增量解码多候选的分阶段测量和设备校验
 
 2026-12-21，AxonMill 0e70eeb 使用 [Torch 与 ONNX 实测](../replays/evidence/graph-checkpoint/decoder-variants/README.md)

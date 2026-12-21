@@ -1,0 +1,4 @@
+smol onnx shared ["packed8",1,576,192,false] [[90, 0], [0, 30], [0, 30]]
+smol pt2 private ["packed8",1,576,192,false] [[90, 0], [0, 30], [0, 30]]
+qwen onnx shared ["packed8",1,1024,1024,false] [[84, 0], [0, 28], [0, 28]]
+qwen pt2 private ["packed8",1,1024,1024,false] [[84, 0], [0, 28], [0, 28]]

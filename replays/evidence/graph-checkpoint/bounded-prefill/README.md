@@ -5,6 +5,42 @@ MuxRT decoder-preview-eb185542 with the standalone optimizer built from
 AxonMill 221b6dc. The [strategy](strategy.json) budgets 80 MiB of
 additional BF16 layouts independently of 128 MiB for session memory.
 
+## External qualification on the selected deployments
+
+2026-12-22. First ID passed 9 of 12 comparisons, up from 8 in the
+[previous suite](../composed-suite/). Decode passed 2 of 12. Neither
+checkpoint qualified. All four measured memory comparisons passed.
+
+Ratios are peer latency divided by MuxRT latency at 16, 128 and 512
+input tokens. Each order must also pass. Lost counts questions answered
+correctly by the peer and missed by MuxRT. ONNX and Torch Export agreed
+on all 384 answers per checkpoint. The timing path used ONNX.
+
+| Workload | Peer | First ID | Next 15 | Correct MuxRT / peer | Lost | Peak MiB MuxRT / peer |
+|---|---|---|---|---:|---:|---|
+| SmolLM2-135M-Instruct | vLLM 0.35.0 | 2.463 / 2.196 / 1.095 | 1.084 / 1.059 / 0.989 | 44 / 43 | 0 | 494 / 634 |
+| SmolLM2-135M-Instruct | SGLang 1.0.0 | 2.534 / 2.168 / 1.266 | 0.953 / 0.994 / 0.924 | 44 / 44 | 1 | 494 / 1218 |
+| Qwen3-0.6B | vLLM 0.35.0 | 1.684 / 1.100 / 0.911 | 0.972 / 0.965 / 0.943 | 86 / 87 | 2 | 1474 / 1762 |
+| Qwen3-0.6B | SGLang 1.0.0 | 1.426 / 0.980 / 0.869 | 0.924 / 0.946 / 0.899 | 86 / 87 | 1 | 1474 / 2358 |
+
+Recheck from the MuxRT root. Exit 1 is the recorded negative decision.
+
+```sh
+D=replays/evidence/graph-checkpoint/bounded-prefill
+rc=0
+"$OPTIMIZER" check-decoder-suite-v1 --require-selection \
+  --workload smol "$D/smol/labels.json.gz" "$D/smol" \
+  --workload qwen replays/evidence/agent-mix/channel/labels.json.gz "$D/qwen" \
+  > replay.json || rc=$?
+test "$rc" = 1 && cmp replay.json "$D/suite.json"
+```
+
+For a fresh external run use graph_suite as in docs/graph-runtime.md
+with --strategy-file "$D/strategy.json" --event-trials --decode-first
+--protect-from "$D/../composed-suite". This run used --pairs with the
+measured deployments, both original export digests verified and fresh
+dual-import weight audits. Times and plan choices can vary.
+
 ## Fixed comparison
 
 Reuse the [previous trial](../replay-events/) and its dispatch choices.
@@ -27,8 +63,7 @@ import. ONNX ran native then bounded. Torch Export reversed the order.
 
 Both imports reproduced the archived native IDs on all 384 questions
 per checkpoint. All timed sequences matched. The 272 and 311 parameter
-audits passed. The prior external quality gaps remain. No external
-engine was measured in this experiment.
+audits passed. The prior external quality gaps remain. The separate external run below uses the selected plans.
 
 ## Automatic selection
 

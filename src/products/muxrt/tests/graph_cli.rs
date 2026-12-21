@@ -17,6 +17,10 @@ fn offline_graph_entry_is_independent_of_chat() -> anyhow::Result<()> {
         assert!(help.status.success());
         let text = String::from_utf8(help.stdout)?;
         assert_eq!(text.matches("muxrt import --graph").count(), 1);
+        assert_eq!(
+            text.contains("muxrt import CHECKPOINT"),
+            cfg!(feature = "checkpoint-providers")
+        );
         assert_eq!(text.contains("import MODEL"), cfg!(feature = "native-chat"));
     }
 

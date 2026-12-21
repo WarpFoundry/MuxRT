@@ -6,6 +6,11 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 
 ## Unreleased
 
+- Removed provider-based checkpoint import from decoder-runtime. Use
+  AxonMill for checkpoint export or supply Torch Export or ONNX via
+  `muxrt import --graph`. The default Cargo build, graph-runtime and
+  native-chat retain the `checkpoint-providers` feature.
+
 - Removed the eager `llm.transformers` worker from product composition.
   Its packaging tool and worker now live together in `tests/fixtures/transformers/`
   for sampling and chat regression tests. For native BF16 completion see

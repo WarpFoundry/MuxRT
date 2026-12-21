@@ -34,6 +34,10 @@ tar -C "$work" -xzf "dist/$addon"
 cd "$work"
 if [ "${2:-}" = --decoder-only ]; then
     "$host" generate --help | grep -F 'muxrt generate'
+    if "$host" import --help | grep -F 'import CHECKPOINT'; then exit 1; fi
+    if "$host" import checkpoint unexpected --graph file.onnx 2>error; then exit 1; fi
+    grep -F 'expected muxrt import --graph' error
+    test ! -e unexpected
     builder=$root/libexec/muxrt-graph
     test ! -e "$builder/providers"
     for module in __main__ spatial denoiser vae; do

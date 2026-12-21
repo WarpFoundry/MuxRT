@@ -8,6 +8,10 @@ to bin/muxrt on the NVIDIA CUDA host.
 For offline import, extract one matching builder into the same parent
 directory. Use muxrt-decoder-builder for autoregressive exports or
 muxrt-graph-builder for the complete set of checkpoint providers.
+The decoder runtime accepts exported graphs through `import --graph`.
+Use AxonMill's `decoder-v1 --checkpoint` to start from local weights.
+The provider-based `import CHECKPOINT OUT --graph SOURCE` command
+requires graph-runtime or the full product with the corresponding providers.
 Use a fresh directory when switching builders. Activate a trusted Python environment with
 ONNX for .onnx or PyTorch for torch.export .pt2 files. Run from the
 installation root, using a new destination for each trusted input.

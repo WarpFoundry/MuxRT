@@ -5,9 +5,9 @@ version=${1:?usage: package-release.sh VERSION [--graph-only|--decoder-only]}
 case "$version" in *[!a-zA-Z0-9._-]*) echo 'invalid version' >&2; exit 2;; esac
 name=muxrt-$version-linux-x86_64
 case "$#:${2:-}" in
-    1:) archive=$name.tar.gz; features=native-chat; mode=full;;
-    2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler; mode=graph;;
-    2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=native-text; mode=graph;;
+    1:) archive=$name.tar.gz; features=scheduler,native-chat; mode=full;;
+    2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler,checkpoint-providers; mode=graph;;
+    2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=scheduler,native-text; mode=graph;;
     *) echo 'expected VERSION [--graph-only|--decoder-only]' >&2; exit 2;;
 esac
 mkdir -p dist
@@ -15,7 +15,7 @@ work=$(mktemp -d dist/build.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 stage=$work/$name
 mkdir -p "$stage/bin"
-MUXRT_RELEASE_VERSION="$version" cargo build --release --locked -p muxrt --features "$features" --bin muxrt
+MUXRT_RELEASE_VERSION="$version" cargo build --release --locked -p muxrt --no-default-features --features "$features" --bin muxrt
 install -m 755 "${CARGO_TARGET_DIR:-target}/release/muxrt" "$stage/bin/muxrt"
 strip --strip-debug "$stage/bin/muxrt"
 if [ "${MUXRT_BUILD_CONTAINER:-}" ]; then

@@ -8,10 +8,11 @@ license.workspace = true
 [lints]
 workspace = true
 [features]
-default = ["scheduler"]
+default = ["scheduler", "checkpoint-providers"]
+checkpoint-providers = []
 scheduler = ["muxrt-host/scheduler", "dep:tempfile", "dep:serde"]
 native-text = ["dep:tokenizers", "dep:sha2"]
-native-chat = ["dep:base64", "dep:png", "native-text"]
+native-chat = ["dep:base64", "dep:png", "native-text", "checkpoint-providers"]
 intel-npu = ["dep:muxrt-device-intel-npu"]
 
 [[bin]]

@@ -1,5 +1,6 @@
 #[cfg(feature = "native-chat")]
 mod chat;
+#[cfg(feature = "checkpoint-providers")]
 mod checkpoint;
 mod graph;
 #[cfg(feature = "native-text")]

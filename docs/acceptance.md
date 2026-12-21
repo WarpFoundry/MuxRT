@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 自回归安装包与离线优化器的边界
+
+MuxRT 的 decoder-runtime 仅启用 `scheduler,native-text`，不编译检查点插件导入模块。
+同版本、同工具链、相同剥离参数下，主程序从 14,604,464 字节减至 14,482,832 字节。
+[安装包测试](../.github/scripts/smoke-graph-builder.sh)检查帮助、拒绝未提供的插件入口、
+ONNX 导入、计划重建和损坏权重拒绝。完整构建和 graph-runtime 保留检查点插件接口。
+
+AxonMill 3f8fa2 源码入口与独立 `--decoder-only` 工具的摘要相同。
+用本机 RTX 5060 Ti、BF16、SDPA 捕获、容量 128、16 步、权重审计和
+`--bundle-runtime` 分别构建 SmolLM2-135M-Instruct 与 Qwen3-0.6B。
+两份 sources.json 均记录从 ONNX 生成、以 PT2 交叉检查，核验 272 和 311 个参数。
+[独立运行测试](../.github/scripts/smoke-decoder-bundle.sh)限 PATH 到交付目录的 bin，
+两组均通过冷、热启动 12 token 输出比对。本项未重测性能与外部准确率。
+
+
 ## 中间提示块按状态依赖省略计算
 
 2026-12-21，AxonMill 322cadb 与 MuxRT 1defce65 在两种自回归拓扑上

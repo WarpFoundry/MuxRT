@@ -2,7 +2,14 @@
 use anyhow::{ensure, Context, Result};
 use std::{env, os::unix::process::CommandExt, process::Command};
 
-const USAGE: &str = "muxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N] [--max-sessions N]\nmuxrt import CHECKPOINT NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]";
+const USAGE: &str =
+    "muxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N] [--max-sessions N]";
+
+fn usage() {
+    println!("{USAGE}");
+    #[cfg(feature = "checkpoint-providers")]
+    println!("muxrt import CHECKPOINT NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]");
+}
 
 pub(super) fn builder(entry: &str) -> Result<Command> {
     let root = env::current_exe()?
@@ -25,13 +32,16 @@ pub(super) fn dispatch() -> Result<bool> {
         return Ok(false);
     };
     if command == "--help" || command == "-h" {
-        println!("{USAGE}");
+        usage();
     } else if command == "import" {
         if let Some(mode) = args.next() {
             if mode == "--graph" {
                 return Err(builder("")?.args(args).exec())
                     .context("cannot start python3 for offline graph import");
             }
+            #[cfg(not(feature = "checkpoint-providers"))]
+            ensure!(mode == "--help", "expected {USAGE}");
+            #[cfg(feature = "checkpoint-providers")]
             if mode != "--help" {
                 let local: Vec<_> = env::args().skip(2).collect();
                 if !local[0].starts_with('@') {
@@ -40,7 +50,7 @@ pub(super) fn dispatch() -> Result<bool> {
                 }
             }
             if mode == "--help" && args.next().is_none() {
-                println!("{USAGE}");
+                usage();
                 // The full product also lists checkpoint import options.
                 return Ok(!cfg!(feature = "native-chat"));
             }

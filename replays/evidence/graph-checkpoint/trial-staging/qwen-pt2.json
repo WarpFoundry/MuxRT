@@ -1,0 +1,21 @@
+{
+  "graph": "4f9748e224a58bacf87d1b03e10530e6f038055e07eb0ff9438bfc29621239d1",
+  "weights": "367169ab11fbee90b05105b3dd47df41b76a5029c61f78a3939bb5eb0204a080",
+  "host": "9214e671ab24af9fca02c0ecf71b14b8db39c511b4319e6c0490704008b6d215",
+  "manifests": [
+    "a92e2f22326a19a5aad969ac910af49c7839a9042f1fda4fa07d5bffffc8dc83",
+    "8ec0a875e7b72169b6f7d0c83a865e737c45f315d66b0558acdb0a57cac2c36d",
+    "bae22ca705677edeeb1852365a34f352af30fd76e3281fca9daaa3ca6f388921",
+    "ca4170315d84ee0676ca475e709654968125eb0455056e379701dc63fb249506"
+  ],
+  "individual": {
+    "seconds": 6.218576098093763,
+    "weight_files": 4,
+    "unique_weight_bytes": 4769710080
+  },
+  "group": {
+    "seconds": 1.2959052741061896,
+    "weight_files": 1,
+    "unique_weight_bytes": 1192427520
+  }
+}

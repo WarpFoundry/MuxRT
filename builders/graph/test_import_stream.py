@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import weakref
 
-from .ir import Graph, SourceGraph, _stage_weights, inspect_plan, inspect_plans
+from .ir import Graph, SourceGraph, _stage_weights, inspect_plan, inspect_plans, stage_plans
 
 
 class ImportStreamTest(unittest.TestCase):
@@ -139,6 +139,29 @@ class ImportStreamTest(unittest.TestCase):
                 run.return_value.stdout = malformed
                 with self.assertRaisesRegex(ValueError, "incomplete graph inspection"):
                     inspect_plans(base, trusted, plans=[plan, alt])
+
+    def test_trial_group_shares_only_private_weights(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base/"package").mkdir()
+            weights = base/"package/weights.bin"
+            weights.write_bytes(b"private")
+            plan = {"weights_sha256": hashlib.sha256(weights.read_bytes()).hexdigest()}
+            reports = [dict(manifest={"index": n}, mapping={}) for n in range(2)]
+            with patch("builders.graph.ir.inspect_plans", return_value=reports):
+                dest = base/"group"
+                stage_plans(base, dest, __file__, plans=[plan, plan])
+                a, b = [dest/str(n)/"package/weights.bin" for n in range(2)]
+                self.assertTrue(a.samefile(b))
+                self.assertFalse(weights.samefile(a))
+                self.assertEqual(json.loads((b.parent/"muxrt_model.json").read_bytes()), {"index": 1})
+                with self.assertRaises(FileExistsError):
+                    stage_plans(base, dest, __file__, plans=[plan, plan])
+                weights.write_bytes(b"changed")
+                self.assertEqual(a.read_bytes(), b"private")
+                with self.assertRaisesRegex(ValueError, "changed during staging"):
+                    stage_plans(base, base/"bad", __file__, plans=[plan, plan])
+                self.assertFalse((base/"bad").exists())
 
     def test_check_each_weight_before_starting_the_next(self):
         for tail in (3, 5):

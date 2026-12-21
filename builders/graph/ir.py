@@ -1,4 +1,5 @@
 """Shared lowering for dense rank-two BF16 graphs. No framework imports."""
+import errno
 import hashlib
 import json
 import math
@@ -551,10 +552,48 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size, *, nat
         if native:
             mapping["native_plan"] = offer
 
-        def write(path, value):
-            path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":"))+"\n")
-
-        write(folder/"muxrt_model.json", manifest)
-        write(root/"deploy.json", dict(models=[dict(path="package", device="gpu", prewarm=False)]))
-        write(root/"mapping.json", mapping)
+        _write_deployment(root, manifest, mapping)
         root.rename(destination)
+
+
+def _write_deployment(root, manifest, mapping):
+    def write(path, value):
+        path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":"))+"\n")
+
+    write(root/"package/muxrt_model.json", manifest)
+    write(root/"deploy.json", dict(models=[dict(path="package", device="gpu", prewarm=False)]))
+    write(root/"mapping.json", mapping)
+
+
+def stage_plans(base, destination, worker, *, plans, batch_size=1, max_sessions=None):
+    """Stage a private, immutable trial group. Never link a caller's input files."""
+    destination = Path(destination)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        group = Path(tmp)/"trials"
+        group.mkdir()
+        first = group/"0/package"
+        first.mkdir(parents=True)
+        shutil.copy2(worker, first/"worker")
+        reports = inspect_plans(base, first/"worker", plans=plans, batch_size=batch_size,
+                                max_sessions=max_sessions)
+        # Hash the private copy too. The base may have changed since inspection.
+        _, digest = _stage_weights(_file_chunks(Path(base)/"package/weights.bin"), first/"weights.bin")
+        if digest != plans[0]["weights_sha256"]:
+            raise ValueError("weights changed during staging")
+        for index, report in enumerate(reports):
+            root = group/str(index)
+            if index:
+                package = root/"package"
+                package.mkdir(parents=True)
+                shutil.copy2(first/"worker", package/"worker")
+                try:
+                    os.link(first/"weights.bin", package/"weights.bin")
+                except OSError as error:
+                    if error.errno not in (errno.EXDEV, errno.EMLINK, errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS):
+                        raise
+                    shutil.copyfile(first/"weights.bin", package/"weights.bin")
+            _write_deployment(root, report["manifest"], report["mapping"])
+        group.rename(destination)

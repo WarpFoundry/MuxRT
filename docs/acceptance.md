@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 自回归候选计划批量构建
+
+2026-12-21，AxonMill 173762d 与 MuxRT [批量构建实测](../replays/evidence/graph-checkpoint/trial-staging/)。
+两种拓扑、两个图入口上，四个候选共用一份私有权重，逐个导入和整组导入的制品一致。
+旧流程在写入之后去重，新流程在构建阶段避免重复写入。SmolLM2 自动选型、策略复算和
+移走交付目录后的原生生成均通过。使用测量选型时须配套支持 `--stage-plans` 的构建器。
+
 ## 从产品中移除 Transformers eager 解码入口
 
 2026-12-21，删除 `llm.transformers` 产品注册、插件清单和失去调用方的 `unit_module`。

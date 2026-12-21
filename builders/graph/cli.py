@@ -2,7 +2,7 @@ import argparse
 import sys
 import json
 from pathlib import Path
-from .ir import apply_plan, inspect_plan, inspect_plans
+from .ir import apply_plan, inspect_plan, inspect_plans, stage_plans
 from .frontends import torch_graph, onnx_graph
 
 
@@ -29,6 +29,8 @@ def main(worker=None):
     inspect = parser.add_mutually_exclusive_group()
     inspect.add_argument("--inspect-source", action="store_true",
                          help="write normalized graph and live BF16 weight digests without a deployment")
+    inspect.add_argument("--stage-plans", action="store_true",
+                         help="stage a private ordered group of trials with shared weights")
     inspect.add_argument("--inspect-plans", action="store_true",
                          help="inspect an ordered JSON list of plans against one weight revision")
     inspect.add_argument("--inspect-plan", action="store_true",
@@ -56,7 +58,7 @@ def main(worker=None):
     if args.row_range and (args.source.is_dir() or args.plan):
         parser.error("--row-range requires an export without a prefix plan")
     load = {".pt2": torch_graph, ".onnx": onnx_graph}.get(args.source.suffix)
-    if (args.inspect_plan or args.inspect_plans) and not args.source.is_dir():
+    if (args.inspect_plan or args.inspect_plans or args.stage_plans) and not args.source.is_dir():
         parser.error("plan inspection requires an unplanned base directory")
     if args.source.is_dir():
         if not args.plan:
@@ -66,7 +68,7 @@ def main(worker=None):
         parser.error("expected .pt2, .onnx or base graph directory")
     try:
         plan = json.loads(args.plan.read_text()) if args.plan else None
-        if args.plan and not args.inspect_plans and not isinstance(plan, dict):
+        if args.plan and not (args.inspect_plans or args.stage_plans) and not isinstance(plan, dict):
             parser.error("expected a prefix plan object")
         options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size,
                        max_sessions=args.max_sessions)
@@ -82,10 +84,13 @@ def main(worker=None):
                           native=([args.operator_library, *args.extra_library], offer), **options)
         elif args.operator_library:
             from .native import apply_regions
-            if not args.source.is_dir() or args.inspect_plan or args.inspect_plans:
+            if not args.source.is_dir() or args.inspect_plan or args.inspect_plans or args.stage_plans:
                 parser.error("--operator-library requires a base directory and --plan")
             apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library,
                           args.batch_size, retained=args.retained_library)
+        elif args.stage_plans:
+            stage_plans(args.source, args.destination, options["worker"], plans=plan,
+                        batch_size=args.batch_size, max_sessions=args.max_sessions)
         elif args.inspect_source or args.inspect_plan or args.inspect_plans:
             if args.inspect_source:
                 graph = load(args.source)

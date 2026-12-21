@@ -617,7 +617,11 @@ manifest 描述该候选将生成的部署，mapping 包含当前 worker 的节�
 
 离线优化器可用 `"$HOST" import --graph base reports.json --plan plans.json --inspect-plans`
 一次检查同一基础包的多份计划。输入为非空 JSON 数组，报告按输入顺序返回。
-每组只计算一次权重摘要，每份计划仍由 worker 独立检查。图或权重身份不匹配、
+每组只计算一次权重摘要。多份计划由匹配版本的原生 worker 在同一进程内检查，
+只读映射一次权重，基础图和批大小只传一次。各份计划独立计算执行图、状态和工作区。
+旧 worker 仍可执行单份检查，批量检查需要同步更新构建器和 worker。
+[双入口复验](../../replays/evidence/graph-checkpoint/plan-groups/README.md)覆盖不同生成模式和多会话。
+图或权重身份不匹配、
 检查期间权重文件发生变更或任一计划失败时，整组失败，不写出部分报告。
 此模式与 `--inspect-plan` 互斥，不接受算子库绑定。候选生成、计时和选择由 AxonMill 负责。
 

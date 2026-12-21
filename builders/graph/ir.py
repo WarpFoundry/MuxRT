@@ -304,11 +304,14 @@ def inspect_plans(base, worker, *, plans, batch_size=1):
     with path.open("rb") as stream:
         before = os.fstat(stream.fileno())
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        for plan, (graph, declared) in zip(plans, prepared, strict=True):
-            manifest, mapping = _describe(package, worker, graph, sources, plan,
-                                          batch_size, declared, before.st_size, digest)
-            if revision(before) != revision(path.stat()) or revision(before) != revision(os.fstat(stream.fileno())):
-                raise ValueError("weights changed during inspection")
+        if plans[0].get("weights_sha256") != digest:
+            raise ValueError("prefix plan mismatch: weights_sha256")
+        requests = [_request(graph, batch_size) for graph, _ in prepared]
+        results = _inspect(package, worker, requests, base=ir)
+        if revision(before) != revision(path.stat()) or revision(before) != revision(os.fstat(stream.fileno())):
+            raise ValueError("weights changed during inspection")
+        for plan, (_, declared), request, info in zip(plans, prepared, requests, results, strict=True):
+            manifest, mapping = _describe(request, info, sources, plan, declared, before.st_size, digest)
             reports.append(dict(version=1, manifest=manifest, mapping=mapping))
     return reports
 
@@ -402,26 +405,43 @@ def _prepare(ir, plan, batch_size):
     return declared
 
 
-def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, digest, *, native=False):
-    if plan is not None and plan.get("weights_sha256") != digest:
-        raise ValueError("prefix plan mismatch: weights_sha256")
-    # Execute only the explicitly supplied, trusted native worker.
-    # Its inspector shares lowering and resource accounting with load.
+def _request(ir, batch_size, native=False):
     options = dict(graph=ir)
     if native:
         options["operator_abi"] = 2 if len(filenames(ir)) > 1 else 1
     policy = dict(max_sessions=batch_size)
     if batch_size > 1:
         policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
-    request = dict(options=options, **policy)
-    result = subprocess.run([worker, "--inspect-graph", folder],
-                            input=json.dumps(request), text=True, capture_output=True, timeout=120)
+    return dict(options=options, **policy)
+
+
+def _inspect(folder, worker, requests, *, base=None):
+    # Only the explicitly supplied trusted worker may inspect the inert base.
+    request = requests[0]
+    grouped = len(requests) > 1
+    mode = "--inspect-plans" if grouped else "--inspect-graph"
+    if grouped:
+        variants = [{k: v for k, v in row["options"]["graph"].items() if k in ("prefix", "generation")}
+                    for row in requests]
+        request = dict(request, options=dict(graph=base), prefix_variants_v1=variants)
+    result = subprocess.run([worker, mode, folder], input=json.dumps(request), text=True,
+                            capture_output=True, timeout=120*len(requests))
     if result.returncode:
         raise ValueError(f"graph inspection failed: {result.stderr.strip()}")
     try:
-        info = json.loads(result.stdout)
+        data = json.loads(result.stdout)
     except json.JSONDecodeError as error:
-        raise ValueError("rebuild the worker with --inspect-graph support") from error
+        raise ValueError(f"rebuild the worker with {mode} support") from error
+    rows = data if grouped else [data]
+    if not isinstance(rows, list) or len(rows) != len(requests) or not all(isinstance(r, dict) for r in rows):
+        raise ValueError("incomplete graph inspection")
+    return rows
+
+
+def _describe(request, info, sources, plan, declared, size, digest):
+    policy = request.copy()
+    options = policy.pop("options")
+    ir, batch_size = options["graph"], policy["max_sessions"]
     if "max_iterations" in ir and info.get("max_iterations") != ir["max_iterations"]:
         raise ValueError("worker did not confirm iteration limit")
     if "row_range" in ir and info.get("row_range") != ir["row_range"]:
@@ -467,7 +487,7 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
     manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
                     files=["weights.bin", "worker"])
 
-    if native:
+    if "operator_abi" in options:
         manifest["files"].extend(filenames(ir))
     mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
                    scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
@@ -506,8 +526,11 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size, *, nat
                 _, identity = _stage_weights(_file_chunks(src), folder/name)
                 if identity != wanted:
                     raise ValueError("native region library identity mismatch")
-        manifest, mapping = _describe(folder, folder/"worker", ir, sources, plan,
-                                      batch_size, declared, size, digest, native=bool(native))
+        if plan is not None and plan.get("weights_sha256") != digest:
+            raise ValueError("prefix plan mismatch: weights_sha256")
+        request = _request(ir, batch_size, native)
+        info, = _inspect(folder, folder/"worker", [request])
+        manifest, mapping = _describe(request, info, sources, plan, declared, size, digest)
         if native:
             mapping["native_plan"] = offer
 

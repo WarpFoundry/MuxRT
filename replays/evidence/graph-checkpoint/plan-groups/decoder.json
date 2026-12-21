@@ -1,0 +1,88 @@
+{
+  "onnx": {
+    "wall_ms": {
+      "single": [
+        641.404307,
+        630.11107
+      ],
+      "grouped": [
+        160.241163,
+        156.922355
+      ]
+    },
+    "reports_sha256": "251661d81d78772e4c9dc73bfc74db0576f8a055897a84dec57822ca37af61e7",
+    "pair_sha256": "29e3db75ef6e535c0838960114c51ea001ac088623e65200cb3f14bee1872699",
+    "host_sha256": "b02617dfdecfe306430af7f0b4ca3be185fa915ff8b81aedfbb497db2b5d64f2",
+    "worker_sha256": "290ef1d17df45400efe546c2deceaac8d2e939685f4caf9807c7167f3eee3202",
+    "choice": {
+      "version": 1,
+      "workspace_bytes": {
+        "32": 4136704,
+        "16": 2447104,
+        "8": 1602304,
+        "4": 1179904,
+        "2": 968704
+      },
+      "selected": "2",
+      "fallback": null,
+      "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+      "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+      "trial_sha256": {
+        "32": "83d6b3f46a4e5e7ac12039ac63a46ba6d8ad3eaf04edfde895998a50989431e8",
+        "16": "9fce0d7214496393efacf523a04311b16af12840992532459522d2088f91ed14",
+        "8": "6171438d8fe222fb74a74d6e899ccee6687999b26405c66481f40478d25b9a94",
+        "4": "4fd6a2356c3de31fdda9e84381401df34da0bc87147aa11ce797c2a402388ad9",
+        "2": "1dabcbb9afd0b30f8ecda3e97ca6f0e2173b227ba4a32d0e22a88719eeac6e80"
+      }
+    },
+    "token_ids": [
+      198,
+      1,
+      520,
+      9531
+    ]
+  },
+  "pt2": {
+    "wall_ms": {
+      "single": [
+        631.87733,
+        629.51224
+      ],
+      "grouped": [
+        162.694293,
+        160.436778
+      ]
+    },
+    "reports_sha256": "f33e4085aebdd647d01fd374a75c9b8f4123f58ededc145a2d58c42dc3414f39",
+    "pair_sha256": "75ebc49658ad2bae7d1621207fb6e9b5a88e21d7accd43a8caf93b2be3aae4b0",
+    "host_sha256": "b02617dfdecfe306430af7f0b4ca3be185fa915ff8b81aedfbb497db2b5d64f2",
+    "worker_sha256": "290ef1d17df45400efe546c2deceaac8d2e939685f4caf9807c7167f3eee3202",
+    "choice": {
+      "version": 1,
+      "workspace_bytes": {
+        "32": 4136704,
+        "16": 2447104,
+        "8": 1602304,
+        "4": 1179904,
+        "2": 968704
+      },
+      "selected": "2",
+      "fallback": null,
+      "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+      "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+      "trial_sha256": {
+        "32": "83d6b3f46a4e5e7ac12039ac63a46ba6d8ad3eaf04edfde895998a50989431e8",
+        "16": "9fce0d7214496393efacf523a04311b16af12840992532459522d2088f91ed14",
+        "8": "6171438d8fe222fb74a74d6e899ccee6687999b26405c66481f40478d25b9a94",
+        "4": "4fd6a2356c3de31fdda9e84381401df34da0bc87147aa11ce797c2a402388ad9",
+        "2": "1dabcbb9afd0b30f8ecda3e97ca6f0e2173b227ba4a32d0e22a88719eeac6e80"
+      }
+    },
+    "token_ids": [
+      198,
+      1,
+      520,
+      9531
+    ]
+  }
+}

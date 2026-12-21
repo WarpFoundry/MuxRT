@@ -1214,32 +1214,9 @@ public:
     }
 };
 
-static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
-                                  const std::filesystem::path& root, const Json& plan,
-                                  Json* inspected=nullptr,const char* file="weights.bin",
-                                  GraphFence* fence=nullptr) {
-    const auto path = root/file;
-    const auto bytes = std::filesystem::file_size(path);
-    require(bytes%2==0 && (inspected || bytes<=pool->grant_bytes()), "invalid graph weight extent");
-    // The offline inspector reads only mask values and metadata. Map the
-    // file read-only so constant offsets and alignment match the device.
-    auto unmap=[bytes](void* address){munmap(address,bytes);};
-    std::unique_ptr<void,decltype(unmap)> mapping(nullptr,unmap);
-    B* weights=nullptr;
-    if (bytes && inspected) {
-        int fd=open(path.c_str(),O_RDONLY);
-        require(fd>=0,"cannot open graph weights");
-        auto address=mmap(nullptr,bytes,PROT_READ,MAP_PRIVATE,fd,0);
-        close(fd);
-        require(address!=MAP_FAILED,"cannot map graph weights");
-        mapping.reset(address);
-        weights=static_cast<B*>(address);
-    } else if (bytes) {
-        weights=static_cast<B*>(pool->take(bytes,"graph weights"));
-        muxrt::cuda::upload::Ranges ranges(std::min<uint64_t>(bytes,1<<18));
-        ranges.add(path,0,bytes);
-        ranges.copy_to(weights,bytes);
-    }
+static std::unique_ptr<Model> bind_graph(std::shared_ptr<CudaFixedPool> pool,
+                                        const std::filesystem::path& root, const Json& plan,
+                                        Json* inspected, B* weights, size_t bytes, GraphFence* fence) {
     const auto& options=plan.at("options");
     if (options.contains("operator_abi")) {
         const auto& g=options.at("graph");
@@ -1301,6 +1278,63 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
     return std::make_unique<RoutedDecoder>(std::move(base),std::move(candidate),std::move(lengths),rule);
 }
+
+static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
+                                  const std::filesystem::path& root, const Json& plan,
+                                  const char* file, GraphFence* fence) {
+    const auto path=root/file;
+    const auto bytes=std::filesystem::file_size(path);
+    require(bytes%2==0 && bytes<=pool->grant_bytes(),"invalid graph weight extent");
+    B* weights=nullptr;
+    if (bytes) {
+        weights=static_cast<B*>(pool->take(bytes,"graph weights"));
+        muxrt::cuda::upload::Ranges ranges(std::min<uint64_t>(bytes,1<<18));
+        ranges.add(path,0,bytes);
+        ranges.copy_to(weights,bytes);
+    }
+    return bind_graph(pool,root,plan,nullptr,weights,bytes,fence);
+}
+
+// Share only immutable bytes. Each lowering owns its proof, resource accounting
+// and result. A failed variant prevents the entire response from being emitted.
+static Json inspect(const std::filesystem::path& root,Json request,bool grouped) {
+    const auto path=root/"weights.bin";
+    const auto bytes=std::filesystem::file_size(path);
+    require(bytes%2==0,"invalid graph weight extent");
+    auto unmap=[bytes](void* address){munmap(address,bytes);};
+    std::unique_ptr<void,decltype(unmap)> mapping(nullptr,unmap);
+    if (bytes) {
+        int fd=open(path.c_str(),O_RDONLY);
+        require(fd>=0,"cannot open graph weights");
+        auto address=mmap(nullptr,bytes,PROT_READ,MAP_PRIVATE,fd,0);
+        close(fd);
+        require(address!=MAP_FAILED,"cannot map graph weights");
+        mapping.reset(address);
+    }
+    auto one=[&] {
+        Json result;
+        bind_graph(nullptr,root,request,&result,static_cast<B*>(mapping.get()),bytes,nullptr);
+        return result;
+    };
+    if (!grouped) return one();
+    auto variants=std::move(request.at("prefix_variants_v1"));
+    request.erase("prefix_variants_v1");
+    auto& options=request.at("options");
+    auto& graph=options.at("graph");
+    require(variants.is_array() && !variants.empty() && options.size()==1 &&
+            !graph.contains("prefix") && !graph.contains("generation"),"invalid inspection base");
+    Json results=Json::array();
+    for (auto& variant:variants) {
+        require(variant.is_object() && variant.contains("prefix") &&
+                variant.size()==(variant.contains("generation") ? 2 : 1),"invalid inspection variant");
+        graph["prefix"]=std::move(variant.at("prefix"));
+        graph.erase("generation");
+        if (variant.contains("generation")) graph["generation"]=std::move(variant.at("generation"));
+        results.push_back(one());
+    }
+    return results;
+}
+
 // One host admission domain. Both slots may be assigned to either child.
 // File paths and device grants always come from the enclosing deployment.
 static std::unique_ptr<Model> load_group(const std::shared_ptr<CudaFixedPool>& pool,
@@ -1322,17 +1356,15 @@ static std::unique_ptr<Model> load_group(const std::shared_ptr<CudaFixedPool>& p
         Json child={{"options",{{"graph",g}}},{"compute",plan.at("compute")},
                     {"session_mib",plan.at("session_mib")},{"max_sessions",2},
                     {"execution_plan",item.at("execution_plan")},{"state_spec",item.at("state_spec")}};
-        group->bind(task,load(pool,root,child,nullptr,i ? "weights1.bin" : "weights0.bin",fence),"forward",2);
+        group->bind(task,load(pool,root,child,i ? "weights1.bin" : "weights0.bin",fence),"forward",2);
     }
     return group;
 }
 } // namespace graph
 
 int main(int argc,char** argv) try {
-    if (argc==3 && std::string(argv[1])=="--inspect-graph") {
-        auto request=graph::Json::parse(std::cin);
-        graph::Json inspected;
-        graph::load(nullptr,argv[2],request,&inspected);
+    if (argc==3 && (std::string(argv[1])=="--inspect-graph" || std::string(argv[1])=="--inspect-plans")) {
+        auto inspected=graph::inspect(argv[2],graph::Json::parse(std::cin),std::string(argv[1])=="--inspect-plans");
         std::cout<<inspected.dump()<<'\n';
         return 0;
     }
@@ -1341,7 +1373,7 @@ int main(int argc,char** argv) try {
     graph::GraphFence fence;
     return muxrt::serve_model([&](const auto& root,const auto& plan){
         if (plan.at("options").contains("resident_graphs")) return graph::load_group(pool,root,plan,&fence);
-        return graph::load(pool,root,plan,nullptr,"weights.bin",&fence);
+        return graph::load(pool,root,plan,"weights.bin",&fence);
     },pool.get(),true,&fence);
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';

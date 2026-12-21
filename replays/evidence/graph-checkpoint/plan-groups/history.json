@@ -1,0 +1,122 @@
+{
+  "sha256": {
+    "host": "b02617dfdecfe306430af7f0b4ca3be185fa915ff8b81aedfbb497db2b5d64f2",
+    "probe": "d08fbbc35993a285ec25e609fd2d74258d5840b62d49f7ef8d27efaee3bce0d2",
+    "planner": "70e2459a14a2b1ea75ae22ceaf041bf2ffa5f0192b983e8c781b3d57fec7a295",
+    "worker": "290ef1d17df45400efe546c2deceaac8d2e939685f4caf9807c7167f3eee3202"
+  },
+  "results": [
+    {
+      "phase": "append",
+      "capacity": 1057,
+      "width": 128,
+      "budget_mib": 1,
+      "lengths": [
+        1,
+        16,
+        17,
+        49,
+        97,
+        1057,
+        3
+      ],
+      "imports": {
+        "onnx": {
+          "choice": {
+            "version": 1,
+            "workspace_bytes": {
+              "full": 1107968,
+              "bounded": 311296
+            },
+            "selected": "bounded",
+            "fallback": null,
+            "graph_sha256": "a912eb4437be25cdac5f7c2d24038469384faebc6377961bad6cfeb8d2b5fb0b",
+            "weights_sha256": "e4deee687848b0fa3a9d73bcc3472d3534222bc0e28cc950d291ab3ca0cae68a",
+            "trial_sha256": {
+              "full": "31b5098049e7f4c925f6accd80ed243b0f034ed96fca7b6705d827fd6fd87a47",
+              "bounded": "5b6ccd5c3289bb0c4086c23dd1735d36653206f589fdade0930a8c24394b93d5"
+            }
+          },
+          "plan_sha256": "5b6ccd5c3289bb0c4086c23dd1735d36653206f589fdade0930a8c24394b93d5",
+          "worker_sha256": "290ef1d17df45400efe546c2deceaac8d2e939685f4caf9807c7167f3eee3202",
+          "peak_abs_error": 0.0
+        },
+        "pt2": {
+          "choice": {
+            "version": 1,
+            "workspace_bytes": {
+              "full": 1107968,
+              "bounded": 311296
+            },
+            "selected": "bounded",
+            "fallback": null,
+            "graph_sha256": "a912eb4437be25cdac5f7c2d24038469384faebc6377961bad6cfeb8d2b5fb0b",
+            "weights_sha256": "e4deee687848b0fa3a9d73bcc3472d3534222bc0e28cc950d291ab3ca0cae68a",
+            "trial_sha256": {
+              "full": "31b5098049e7f4c925f6accd80ed243b0f034ed96fca7b6705d827fd6fd87a47",
+              "bounded": "5b6ccd5c3289bb0c4086c23dd1735d36653206f589fdade0930a8c24394b93d5"
+            }
+          },
+          "plan_sha256": "5b6ccd5c3289bb0c4086c23dd1735d36653206f589fdade0930a8c24394b93d5",
+          "worker_sha256": "290ef1d17df45400efe546c2deceaac8d2e939685f4caf9807c7167f3eee3202",
+          "peak_abs_error": 0.0
+        }
+      },
+      "outputs_sha256": "bc1fb7090443dab1cdf8334ad31e0e67434e7460add73c1389e583221f415bd4"
+    },
+    {
+      "phase": "replay",
+      "capacity": 97,
+      "width": 32,
+      "budget_mib": 1,
+      "lengths": [
+        1,
+        16,
+        17,
+        49,
+        97,
+        97,
+        3
+      ],
+      "imports": {
+        "onnx": {
+          "choice": {
+            "version": 1,
+            "workspace_bytes": {
+              "full": 69632
+            },
+            "selected": "full",
+            "fallback": "n9: expected a nonempty finite causal support in each mask row",
+            "graph_sha256": "7c0f69fb3233493b50f9e1ef702b936179f6d823b157a4d5ebc54e1bfc0bc2ce",
+            "weights_sha256": "9df463c1d9e34d5e8ea1ca8c5399c86cec34e14f9f5e9971fc4991e8346fee78",
+            "trial_sha256": {
+              "full": "3b259a3e05803763b2d075f67612060faa5ca39c4994e65f78ea0588c24432fb"
+            }
+          },
+          "plan_sha256": "3b259a3e05803763b2d075f67612060faa5ca39c4994e65f78ea0588c24432fb",
+          "worker_sha256": "290ef1d17df45400efe546c2deceaac8d2e939685f4caf9807c7167f3eee3202",
+          "peak_abs_error": 0.0
+        },
+        "pt2": {
+          "choice": {
+            "version": 1,
+            "workspace_bytes": {
+              "full": 69632
+            },
+            "selected": "full",
+            "fallback": "n9: expected a nonempty finite causal support in each mask row",
+            "graph_sha256": "7c0f69fb3233493b50f9e1ef702b936179f6d823b157a4d5ebc54e1bfc0bc2ce",
+            "weights_sha256": "9df463c1d9e34d5e8ea1ca8c5399c86cec34e14f9f5e9971fc4991e8346fee78",
+            "trial_sha256": {
+              "full": "3b259a3e05803763b2d075f67612060faa5ca39c4994e65f78ea0588c24432fb"
+            }
+          },
+          "plan_sha256": "3b259a3e05803763b2d075f67612060faa5ca39c4994e65f78ea0588c24432fb",
+          "worker_sha256": "290ef1d17df45400efe546c2deceaac8d2e939685f4caf9807c7167f3eee3202",
+          "peak_abs_error": 0.0
+        }
+      },
+      "outputs_sha256": "cb5ebcf154425d23c8b4b35fd4e003d932f043e99d3574a7e2ec04ec890632fa"
+    }
+  ]
+}

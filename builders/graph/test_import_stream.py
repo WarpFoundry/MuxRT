@@ -86,11 +86,16 @@ class ImportStreamTest(unittest.TestCase):
             run.return_value.stdout = json.dumps(info)
             with self.assertRaisesRegex(ValueError, "confirm contiguous_history"):
                 inspect_plan(base, trusted, plan=direct)
-            run.return_value.stdout = saved
+            run.return_value.stdout = json.dumps([json.loads(saved)]*2)
             alt = dict(plan, prefill_rows=8)
             with patch("builders.graph.ir.hashlib.file_digest", wraps=hashlib.file_digest) as digest:
                 reports = inspect_plans(base, trusted, plans=[plan, alt])
                 digest.assert_called_once()
+            self.assertEqual(run.call_args.args[0], [trusted, "--inspect-plans", package])
+            payload = json.loads(run.call_args.kwargs["input"])
+            self.assertEqual(payload["options"]["graph"], ir)
+            self.assertEqual(len(payload["prefix_variants_v1"]), 2)
+            self.assertEqual(payload["prefix_variants_v1"][1]["prefix"]["prefill_rows"], 8)
             self.assertEqual(reports[0], result)
             self.assertEqual(reports[1]["manifest"]["targets"]["cuda"]["worker_options"]
                              ["graph"]["prefix"]["prefill_rows"], 8)
@@ -98,7 +103,7 @@ class ImportStreamTest(unittest.TestCase):
                         [plan, dict(plan, graph_sha256="stale")]):
                 with self.assertRaises(ValueError):
                     inspect_plans(base, trusted, plans=bad)
-            self.assertEqual(run.call_count, 4)
+            self.assertEqual(run.call_count, 3)
 
             def replace(*args, **kwargs):
                 new = base/"replacement"
@@ -109,7 +114,12 @@ class ImportStreamTest(unittest.TestCase):
             run.side_effect = replace
             with self.assertRaisesRegex(ValueError, "changed during inspection"):
                 inspect_plans(base, trusted, plans=[plan, alt])
-            self.assertEqual(run.call_count, 5)
+            self.assertEqual(run.call_count, 4)
+            run.side_effect = None
+            for malformed in (saved, "[]", "[{}, null]"):
+                run.return_value.stdout = malformed
+                with self.assertRaisesRegex(ValueError, "incomplete graph inspection"):
+                    inspect_plans(base, trusted, plans=[plan, alt])
 
     def test_check_each_weight_before_starting_the_next(self):
         for tail in (3, 5):

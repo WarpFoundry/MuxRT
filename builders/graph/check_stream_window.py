@@ -74,7 +74,8 @@ def check_shared(root, host, worker, optimizer):
 def check_prompt_blocks(root, host, worker, optimizer):
     """Exercise prompt boundaries, invalid first predictions and multi-page reads."""
     checked = rejected = 0
-    for mode, flags in (("full", ["--all-logits"]), ("last", []), ("skip", ["--skip-prompt-logits"])):
+    for mode, flags in (("full", ["--all-logits"]), ("last", []), ("skip", ["--skip-prompt-logits"]),
+                        ("joined", ["--skip-prompt-logits", "--coalesce-rows", "16"])):
         deploy, = package(root/mode, [worker], optimizer, block=16, flags=flags, contiguous=mode == "skip")
         bad, = package(root/(mode+"-poison"), [worker], optimizer, poison=7, block=16, flags=flags)
         for turns in (1, 16):
@@ -96,6 +97,17 @@ def check_prompt_blocks(root, host, worker, optimizer):
                     expect(dict(sequence=0, end=True, data=dict(max_new_tokens=17)),
                            dict(ok=dict(token_ids=list(range(19 if delta else 1, 36)))))
                     checked += 2
+                    if mode == "joined":
+                        # Several unaligned chunks reuse the same cached profile.
+                        initial = job("joined", 20)
+                        initial["input"].update(token_ids=[3]*5, more_prompt=True, stop_ids=[9])
+                        expect(initial, dict(partial=dict(accepted_tokens=5)))
+                        for sequence in range(3):
+                            expect(dict(sequence=sequence, end=False, data=dict(token_ids=[4]*16)),
+                                   dict(partial=dict(accepted_tokens=5+16*(sequence+1))))
+                        expect(dict(sequence=3, end=True, data=dict(token_ids=[5]*16)),
+                               dict(ok=dict(token_ids=[6, 7, 8, 9])))
+                        checked += 1
             # Full logits must reject an invalid interior row even if the
             # final one is valid. Narrowed blocks predict only their last ID.
             cases = [([0, 7], 1), ([0, 7], 18)]

@@ -319,8 +319,9 @@ struct Instruction {
 #endif
     int score_window=0;
     uint32_t skip_limit=0;
+    uint32_t coalesce_rows=0;
     bool omitted(const TensorModel::Frame& f) const {
-        return skip_limit && prompt_only(f.request,f.position+turn_rows(f.request,f.position,skip_limit));
+        return skip_limit && prompt_only(f.request,f.position+turn_rows(f.request,f.position,skip_limit,coalesce_rows));
     }
     int prompt_rows=0;
     std::shared_ptr<ProjectionChoice> one, prompt;
@@ -674,6 +675,7 @@ struct SharedBindings {
         if (a.op!=b.op || a.shape!=b.shape || a.args.size()!=b.args.size() ||
             a.axis!=b.axis || a.append!=b.append || a.width!=b.width || a.eps!=b.eps ||
             a.last_only!=b.last_only || a.skip_limit!=b.skip_limit || a.measure!=b.measure ||
+            a.coalesce_rows!=b.coalesce_rows ||
             a.grid.multiprocessors!=b.grid.multiprocessors) return false;
         for (size_t i=0;i<a.args.size();++i) {
             const auto& x=a.args[i];
@@ -865,8 +867,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 rows>0 && rows<=limit,"invalid diagnostic_rows");
         diagnostic_rows=rows.get<uint32_t>();
     }
-    auto block=[limit,cap=full_trace ? diagnostic_rows : limit](const Json& input,uint64_t pos){
-        auto count=turn_rows(input,pos,limit);
+    const auto coalesce_rows=prefix.coalesce_rows;
+    auto block=[limit,coalesce_rows,cap=full_trace ? diagnostic_rows : limit](const Json& input,uint64_t pos){
+        auto count=turn_rows(input,pos,limit,coalesce_rows);
         return cap ? std::min<uint64_t>(count,cap) : count;
     };
     // A profile retains descriptors only. Partial pages and decode may have
@@ -1059,7 +1062,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (axis==Axis::scores && prefix.scores.count(id)) inst.score_window=prefix.scores.at(id);
         if (axis==Axis::bias || axis==Axis::probability)
             for (const auto& arg:inst.args) if (arg.score_window) inst.score_window=arg.score_window;
-        if (skip && i+1==nodes.size()) inst.skip_limit=limit;
+        if (skip && i+1==nodes.size()) {
+            inst.skip_limit=limit;
+            inst.coalesce_rows=coalesce_rows;
+        }
         if (policy->timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
             inst.one=policy->bind(1,k,n,op==Op::gated,inst.args[1].eight);
@@ -1225,6 +1231,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             (*inspected)["row_batch"]=batch;
         }
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
+        if (prefix.coalesce_rows) (*inspected)["coalesce_rows"]=prefix.coalesce_rows;
         if (prefix.contiguous) (*inspected)["contiguous_history"]=true;
         if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;

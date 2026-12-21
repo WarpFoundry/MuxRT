@@ -105,6 +105,13 @@ class ImportStreamTest(unittest.TestCase):
             run.return_value.stdout = json.dumps(info)
             with self.assertRaisesRegex(ValueError, "confirm contiguous_history"):
                 inspect_plan(base, trusted, plan=direct)
+            joined = dict(direct, prefill_rows=16, coalesce_rows=12)
+            for bad in (dict(joined, coalesce_rows=17), dict(joined, coalesce_rows=True),
+                        dict(joined, history_windows={"n0": 2}), dict(joined, contiguous_history=False)):
+                with self.assertRaisesRegex(ValueError, "coalescing"):
+                    inspect_plan(base, trusted, plan=bad)
+            with self.assertRaisesRegex(ValueError, "confirm prompt coalescing"):
+                inspect_plan(base, trusted, plan=joined)
             run.return_value.stdout = json.dumps([json.loads(saved)]*2)
             alt = dict(plan, prefill_rows=8)
             with patch("builders.graph.ir.hashlib.file_digest", wraps=hashlib.file_digest) as digest:
@@ -122,7 +129,7 @@ class ImportStreamTest(unittest.TestCase):
                         [plan, dict(plan, graph_sha256="stale")]):
                 with self.assertRaises(ValueError):
                     inspect_plans(base, trusted, plans=bad)
-            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_count, 4)
 
             def replace(*args, **kwargs):
                 new = base/"replacement"
@@ -133,7 +140,7 @@ class ImportStreamTest(unittest.TestCase):
             run.side_effect = replace
             with self.assertRaisesRegex(ValueError, "changed during inspection"):
                 inspect_plans(base, trusted, plans=[plan, alt])
-            self.assertEqual(run.call_count, 4)
+            self.assertEqual(run.call_count, 5)
             run.side_effect = None
             for malformed in (saved, "[]", "[{}, null]"):
                 run.return_value.stdout = malformed

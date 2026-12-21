@@ -77,14 +77,29 @@ int main() {
         auto stage=[&](const PagedRow* prev,unsigned n){
             return PagedRow::stage(pages,prev,arena,prev ? prev->size() : 0,4,n,allocate);
         };
-        auto initial=stage(nullptr,4);
+        pages->leading_rows=true;
+        assert(pages->rows(3,{9,1})==9 && !pages->growth(3,4,9));
+        TensorOp::Plan cached;
+        cached.record_write(*pages,9);
+        cached.validate_position(3);
+        try { cached.validate_position(5); assert(false); }
+        catch (const std::length_error&) {}
+        // A mixed phase must retain the stricter writer's constraint.
+        RowLayout split=*pages;
+        split.contiguous=false;
+        cached.record_write(split,9);
+        try { cached.validate_position(3); assert(false); }
+        catch (const std::length_error&) {}
+        try { split.growth(3,4,9); assert(false); }
+        catch (const std::length_error&) {}
+        auto initial=stage(nullptr,3);
         initial->commit();
         auto base=static_cast<const unsigned*>(initial->contiguous_data());
         assert(base && !initial->directory() && initial->charge_in(arena)==pages->growth(0,4,4));
         assert(!pages->growth(4,4,8));
-        stage(initial.get(),8).reset();
-        auto next=stage(initial.get(),8);
-        assert(next->writable()==base+4 && next->page(2)==base+8);
+        stage(initial.get(),9).reset();
+        auto next=stage(initial.get(),9);
+        assert(next->writable()==base+3 && next->page(2)==base+8);
         next->commit();
         auto tail=stage(next.get(),1);
         assert(tail->writable()==base+12 && !tail->directory() && allocations==1);

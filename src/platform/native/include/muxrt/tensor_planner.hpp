@@ -174,7 +174,7 @@ struct TensorOp {
         std::map<uint32_t, uint32_t> max_offset;
         void record_write(const RowLayout& layout, uint64_t extent) {
             last_start = std::min(last_start, layout.capacity - extent);
-            if (extent == 1) return;
+            if (extent == 1 || layout.contiguous) return;
             uint32_t limit = extent >= layout.width ? 0 : layout.width - extent;
             auto it = max_offset.emplace(layout.width, limit).first;
             it->second = std::min(it->second, limit);

@@ -42,10 +42,16 @@ struct RowLayout {
         uint64_t run=1+(ring_block-1)/width;
         return std::min<uint64_t>(total,prior+run+run-1);
     }
+    // A full contiguous reservation has no physical boundary at a logical
+    // page edge. Lazy pages and bounded rings still need a single write run.
+    bool accepts(uint64_t pos, uint64_t n) const {
+        return width && n && pos<capacity && n<=capacity-pos &&
+               (contiguous || pos%width==0 || n<=width-pos%width);
+    }
     uint64_t rows(uint64_t pos, const std::vector<uint64_t>& shape) const {
         if (leading_rows && shape.empty()) throw std::invalid_argument("missing page row extent");
         auto n=leading_rows ? shape.front() : 1;
-        if (!width || !n || pos>=capacity || n>capacity-pos || (pos%width && n>width-pos%width))
+        if (!accepts(pos,n))
             throw std::length_error("tensor block exceeds page or capacity");
         return n;
     }
@@ -68,7 +74,7 @@ struct RowLayout {
         return physical_pages()*page_bytes(row)+directory_bytes();
     }
     uint64_t growth(uint64_t pos, uint64_t row, uint64_t n) const {
-        if (pos>=capacity || !width || !n || n>capacity-pos || (pos%width && n>width-pos%width))
+        if (!accepts(pos,n))
             throw std::length_error("noncontiguous page write");
         if (ring_block && n>ring_block) throw std::length_error("page block exceeds ring bound");
         if (pos%width || (pooled() && pos)) return 0;

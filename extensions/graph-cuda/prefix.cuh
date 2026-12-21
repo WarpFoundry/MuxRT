@@ -7,7 +7,7 @@ struct Prefix {
     static constexpr uint32_t page_rows=16, max_prefill=512;
     bool host_weights=false;
     bool greedy=false, contiguous=false;
-    uint32_t prefill=0;
+    uint32_t prefill=0, coalesce_rows=0;
     string phase = "forward";
     std::vector<string> axes;
     std::set<string> history;
@@ -34,6 +34,12 @@ struct Prefix {
                     limit>0 && limit<=max_prefill && limit<=graph.at("nodes").front().at("shape").at(0),
                     "invalid prefill_rows for generation plan");
             prefill=limit.get<uint32_t>();
+        }
+        if (proof.contains("coalesce_rows")) {
+            const auto& bound=proof.at("coalesce_rows");
+            require(contiguous && !proof.contains("history_windows") && bound.is_number_unsigned() &&
+                    bound>=2 && bound<=prefill,"invalid prompt coalescing limit");
+            coalesce_rows=bound.get<uint32_t>();
         }
         axes = proof.at("axes").get<std::vector<string>>();
         const auto& nodes = graph.at("nodes");

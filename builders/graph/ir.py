@@ -349,7 +349,7 @@ def _stage_weights(chunks, path):
 _PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}
 _PREFIX_FIELDS = {
     "linear_providers",
-    "axes", "fallback", "contiguous_history", "scratch_slots", "key_views", "history_windows", "history_pages",
+    "axes", "fallback", "contiguous_history", "coalesce_rows", "scratch_slots", "key_views", "history_windows", "history_pages",
     "score_windows", "parallel_linear", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
     "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows",
 }
@@ -389,6 +389,11 @@ def _prepare(ir, plan, batch_size):
         unknown = proof.keys() - _PREFIX_FIELDS
         if unknown:
             raise ValueError(f"unsupported prefix plan fields: {sorted(map(str, unknown))}")
+        if "coalesce_rows" in proof and (proof.get("contiguous_history") is not True
+                or "history_windows" in proof or type(proof["coalesce_rows"]) is not int
+                or type(proof.get("prefill_rows")) is not int
+                or not 2 <= proof["coalesce_rows"] <= proof["prefill_rows"]):
+            raise ValueError("invalid prompt coalescing limit")
         if "contiguous_history" in proof and (proof["contiguous_history"] is not True
                 or plan.get("generation") != "greedy" or fallback is not None):
             raise ValueError("invalid contiguous history plan")
@@ -474,6 +479,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
         raise ValueError("worker did not confirm row batch width")
     if "linear_providers" in ir.get("prefix", {}) and info.get("linear_providers") != ir["prefix"]["linear_providers"]:
         raise ValueError("worker did not confirm linear provider")
+    if plan is not None and "coalesce_rows" in plan and info.get("coalesce_rows") != plan["coalesce_rows"]:
+        raise ValueError("worker did not confirm prompt coalescing limit")
     for flag in ("skip_prompt_logits", "contiguous_history"):
         if plan is not None and flag in plan and info.get(flag) is not True:
             raise ValueError(f"worker did not confirm {flag}")

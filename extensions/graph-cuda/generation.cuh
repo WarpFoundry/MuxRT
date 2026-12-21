@@ -3,7 +3,7 @@
 #pragma once
 namespace graph {
 
-static uint64_t turn_rows(const Json& request,uint64_t pos,uint32_t limit) {
+static uint64_t turn_rows(const Json& request,uint64_t pos,uint32_t limit,uint32_t coalesce_rows) {
     if (!limit) return 1;
     auto prompt=request.at("token_ids").size();
     if (pos>=prompt) return 1;
@@ -12,10 +12,12 @@ static uint64_t turn_rows(const Json& request,uint64_t pos,uint32_t limit) {
         require(value.is_number_integer() && value>0 && value<=limit,"invalid request prefill_rows");
         limit=value.get<uint32_t>();
     }
-    // A previous chunk may have stopped inside a page. Complete its
-    // tail first, then reserve a contiguous run on the next turn.
+    // The planner may allow a short continuation to cross a logical page
+    // edge when every writer has one contiguous reservation. Never exceed
+    // the request block limit or change the alignment of a longer run.
     auto offset=pos%Prefix::page_rows;
-    if (offset) limit=std::min<uint32_t>(limit,Prefix::page_rows-offset);
+    if (offset && prompt-pos>std::min(limit,coalesce_rows))
+        limit=std::min<uint32_t>(limit,Prefix::page_rows-offset);
     return std::min<uint64_t>(prompt-pos,limit);
 }
 

@@ -31,11 +31,21 @@ def histories(source, report):
         yield i, prompt, a["ids"]
 
 
-def query(proc, prompt, count, width):
+def query(proc, prompt, count, width, *, split_last=False):
     job = dict(id="kv", model="graph", task="forward", trace=True,
                input=dict(token_ids=prompt, max_new_tokens=count, trace_top_scores=True))
     if width is not None:
         job["input"]["prefill_rows"] = width
+    if split_last:
+        if len(prompt) < 2:
+            raise ValueError("need a prefix before the final token")
+        job["input"].update(token_ids=prompt[:-1], more_prompt=True)
+        proc.stdin.write((json.dumps(job)+"\n").encode())
+        proc.stdin.flush()
+        partial, _ = receive(proc)
+        if partial != dict(partial=dict(accepted_tokens=len(prompt)-1)):
+            raise ValueError("wrong prompt boundary")
+        job = dict(sequence=0, end=True, data=dict(token_ids=prompt[-1:]))
     proc.stdin.write((json.dumps(job)+"\n").encode())
     proc.stdin.flush()
     result, _ = receive(proc)

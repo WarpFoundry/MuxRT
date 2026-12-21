@@ -1,0 +1,378 @@
+{
+  "cases": 24,
+  "choices": [
+    {
+      "gold": 52,
+      "id": 8315,
+      "index": 198,
+      "lost": [],
+      "tokens": {
+        "muxrt": 52,
+        "sglang": 49,
+        "vllm": 49
+      }
+    },
+    {
+      "gold": 52,
+      "id": 8873,
+      "index": 210,
+      "lost": [],
+      "tokens": {
+        "muxrt": 49,
+        "sglang": 51,
+        "vllm": 51
+      }
+    },
+    {
+      "gold": 52,
+      "id": 8948,
+      "index": 217,
+      "lost": [
+        "sglang"
+      ],
+      "tokens": {
+        "muxrt": 49,
+        "sglang": 52,
+        "vllm": 49
+      }
+    },
+    {
+      "gold": 50,
+      "id": 8394,
+      "index": 221,
+      "lost": [],
+      "tokens": {
+        "muxrt": 49,
+        "sglang": 52,
+        "vllm": 49
+      }
+    },
+    {
+      "gold": 53,
+      "id": 7768,
+      "index": 239,
+      "lost": [],
+      "tokens": {
+        "muxrt": 49,
+        "sglang": 52,
+        "vllm": 52
+      }
+    },
+    {
+      "gold": 51,
+      "id": 8403,
+      "index": 246,
+      "lost": [],
+      "tokens": {
+        "muxrt": 52,
+        "sglang": 49,
+        "vllm": 52
+      }
+    },
+    {
+      "gold": 50,
+      "id": 8206,
+      "index": 247,
+      "lost": [],
+      "tokens": {
+        "muxrt": 52,
+        "sglang": 49,
+        "vllm": 49
+      }
+    },
+    {
+      "gold": 51,
+      "id": 7956,
+      "index": 249,
+      "lost": [],
+      "tokens": {
+        "muxrt": 52,
+        "sglang": 52,
+        "vllm": 49
+      }
+    },
+    {
+      "gold": 55,
+      "id": 11058,
+      "index": 293,
+      "lost": [],
+      "tokens": {
+        "muxrt": 49,
+        "sglang": 52,
+        "vllm": 52
+      }
+    },
+    {
+      "gold": 54,
+      "id": 11258,
+      "index": 315,
+      "lost": [],
+      "tokens": {
+        "muxrt": 53,
+        "sglang": 49,
+        "vllm": 49
+      }
+    }
+  ],
+  "generations": [
+    {
+      "case": 6,
+      "length": 16,
+      "prefix": [
+        6477,
+        11743,
+        351,
+        260
+      ],
+      "step": 4,
+      "tokens": {
+        "muxrt": 20222,
+        "sglang": 8612,
+        "vllm": 20222
+      }
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "prefix": [
+        99
+      ],
+      "step": 1,
+      "tokens": {
+        "muxrt": 283,
+        "sglang": 216,
+        "vllm": 283
+      }
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "prefix": [],
+      "step": 0,
+      "tokens": {
+        "muxrt": 216,
+        "sglang": 288,
+        "vllm": 216
+      }
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "prefix": [
+        99
+      ],
+      "step": 1,
+      "tokens": {
+        "muxrt": 424,
+        "sglang": 33390,
+        "vllm": 424
+      }
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "prefix": [
+        30,
+        198,
+        198,
+        1780,
+        314,
+        260,
+        768,
+        1273,
+        1502,
+        282
+      ],
+      "step": 10,
+      "tokens": {
+        "muxrt": 260,
+        "sglang": 253,
+        "vllm": 260
+      }
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "prefix": [
+        216,
+        34,
+        32
+      ],
+      "step": 3,
+      "tokens": {
+        "muxrt": 32,
+        "sglang": 33,
+        "vllm": 32
+      }
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "prefix": [
+        2355
+      ],
+      "step": 1,
+      "tokens": {
+        "muxrt": 2355,
+        "sglang": 2355,
+        "vllm": 198
+      }
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "prefix": [],
+      "step": 0,
+      "tokens": {
+        "muxrt": 81,
+        "sglang": 81,
+        "vllm": 519
+      }
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "prefix": [
+        288,
+        325,
+        253,
+        1739
+      ],
+      "step": 4,
+      "tokens": {
+        "muxrt": 7081,
+        "sglang": 725,
+        "vllm": 3075
+      }
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "prefix": [],
+      "step": 0,
+      "tokens": {
+        "muxrt": 85,
+        "sglang": 64,
+        "vllm": 64
+      }
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "prefix": [
+        56,
+        419,
+        2008
+      ],
+      "step": 3,
+      "tokens": {
+        "muxrt": 88,
+        "sglang": 88,
+        "vllm": 2355
+      }
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "prefix": [
+        198,
+        198,
+        26
+      ],
+      "step": 3,
+      "tokens": {
+        "muxrt": 446,
+        "sglang": 446,
+        "vllm": 504
+      }
+    }
+  ],
+  "inputs_sha256": [
+    "cd094d1c7ff27801a65f6f8f142f2eca752597c38e3183b73631fa329432cd34",
+    "cf1ffe66e618c6cc3dd672ff1078617af21adfc85e90331f78748da3af735494",
+    "6025b0ab504d464c083e916d71e15d2874ffd168d0f4a04a274666b84c333577",
+    "32f41c1bcb16a931c96673878db75e531f91a91fbefeb60c575110abe4ca7836",
+    "3c0efd9defc848d36a54f38f175e3f566940da107918c33882cef3a00115f956"
+  ],
+  "qualification_passed": false,
+  "questions": 384,
+  "split_replay": {
+    "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+    "peer_losses": [
+      {
+        "index": 217,
+        "split": {
+          "lead": 0.0,
+          "rival_gap": 0.0,
+          "winner": 49
+        },
+        "whole": {
+          "lead": 0.0,
+          "rival_gap": 0.0,
+          "winner": 49
+        }
+      }
+    ],
+    "rows": 384,
+    "ties": [
+      5,
+      10,
+      12,
+      14,
+      20,
+      21,
+      24,
+      25,
+      40,
+      48,
+      50,
+      53,
+      57,
+      65,
+      83,
+      93,
+      104,
+      106,
+      118,
+      192,
+      193,
+      196,
+      197,
+      199,
+      202,
+      205,
+      208,
+      210,
+      212,
+      214,
+      217,
+      220,
+      221,
+      223,
+      225,
+      230,
+      237,
+      238,
+      239,
+      242,
+      244,
+      248,
+      252,
+      260,
+      270,
+      289,
+      293,
+      296,
+      308,
+      312,
+      314,
+      317,
+      374,
+      381
+    ],
+    "top8_changes": [],
+    "trace_sha256": "1bb776158fc5b02c99b9fe9ba989575f7c7f8e8985c5f48dfdc651bf5eb87797",
+    "winner_changes": [],
+    "worker_sha256": "288928a339cccdd84644a29159228252673754b0e0aa4bb07fb7c91eeeaaf3de"
+  }
+}

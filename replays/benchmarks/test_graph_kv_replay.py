@@ -3,11 +3,28 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from .graph_kv_replay import compare
+from .graph_kv_replay import compare, query
 from .graph_release import stream
 
 
 class PrefixReplayTest(unittest.TestCase):
+    def test_resume_only_after_acknowledged_prefix(self):
+        from unittest.mock import Mock
+        proc = Mock()
+        scores = [[i, 10-i] for i in range(8)]
+        op = dict(position=2, top_scores=scores)
+        final = dict(ok=dict(token_ids=[0]), trace=[dict(phase="prefill", resources=dict(operators=[op]))])
+        replies = [(dict(partial=dict(accepted_tokens=n)), 0) for n in (1, 2)] + [(final, 0)]
+        with patch("replays.benchmarks.graph_kv_replay.receive", side_effect=replies):
+            with self.assertRaisesRegex(ValueError, "wrong prompt boundary"):
+                query(proc, [5, 6, 7], 1, None, split_last=True)
+            self.assertEqual(proc.stdin.write.call_count, 1)
+            self.assertEqual(query(proc, [5, 6, 7], 1, None, split_last=True), [scores])
+        _, start, end = [json.loads(call.args[0]) for call in proc.stdin.write.call_args_list]
+        self.assertEqual(start["input"]["token_ids"], [5, 6])
+        self.assertTrue(start["input"]["more_prompt"])
+        self.assertEqual(end, dict(sequence=0, end=True, data=dict(token_ids=[7])))
+
     def test_force_history_after_divergence(self):
         prompts = []
 

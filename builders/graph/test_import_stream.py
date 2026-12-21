@@ -35,14 +35,14 @@ class ImportStreamTest(unittest.TestCase):
         from . import cli
         with TemporaryDirectory() as tmp, patch.object(Graph, "package", side_effect=AssertionError), \
                 patch("builders.graph.ir.subprocess.run", side_effect=AssertionError):
-            for fmt, frontend in (("pt2", "torch_graph"), ("onnx", "onnx_graph")):
+            for fmt, frontend in (("pt2", "torch_source.torch_graph"), ("onnx", "onnx_source.onnx_graph")):
                 path = Path(tmp)/fmt
                 reads = []
                 def read(name):
                     reads.append(name)
                     return bytes(8)
                 graph = self.graph(read)
-                with patch.object(cli, frontend, return_value=graph), \
+                with patch("builders.graph."+frontend, return_value=graph), \
                         patch("sys.argv", ["tool", "model."+fmt, str(path), "--inspect-source"]):
                     cli.main(Path("unused-worker"))
                 self.assertEqual(reads, ["first", "later"])

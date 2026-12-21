@@ -3,7 +3,7 @@ import sys
 import json
 from pathlib import Path
 from .ir import apply_plan, inspect_plan, inspect_plans, stage_plans
-from .frontends import torch_graph, onnx_graph
+from .frontends import LOADERS
 
 
 def main(worker=None):
@@ -57,7 +57,7 @@ def main(worker=None):
         parser.error("--max-iterations requires a matrix export without a prefix plan")
     if args.row_range and (args.source.is_dir() or args.plan):
         parser.error("--row-range requires an export without a prefix plan")
-    load = {".pt2": torch_graph, ".onnx": onnx_graph}.get(args.source.suffix)
+    load = LOADERS.get(args.source.suffix)
     if (args.inspect_plan or args.inspect_plans or args.stage_plans) and not args.source.is_dir():
         parser.error("plan inspection requires an unplanned base directory")
     if args.source.is_dir():

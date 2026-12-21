@@ -74,3 +74,138 @@ def nodes(path, *, row_range=None):
         if not isinstance(value, torch.Tensor):
             raise ValueError(f"{node.name}: expected a tensor binding")
         yield node, target, value
+
+
+def _torch_norm(start, pending):
+    """Recognize the BF16 rounding boundary before the learned scale."""
+    def only(node, target):
+        if len(node.users) == 1:
+            user, = node.users
+            if str(user.target) == target and not user.kwargs:
+                return user
+        raise ValueError(f"{node.name}: expected one RMS consumer {target}")
+
+    grouped = str(start.target) == "aten.reshape.default"
+    norm = only(start, "aten.rms_norm.default") if grouped else start
+    if start.kwargs or len(norm.args) != 4:
+        raise ValueError(f"{start.name}: expected explicit unweighted RMSNorm")
+    data, dims, scale, eps = norm.args
+    if (scale is not None or type(eps) is not float or len(dims) != 1
+            or type(dims[0]) is not int or dims[0] <= 0):
+        raise ValueError(f"{norm.name}: expected unweighted RMSNorm over the last dimension")
+    mul = only(norm, "aten.mul.Tensor")
+    if len(mul.args) != 2 or mul.args[1] is not norm:
+        raise ValueError(f"{norm.name}: expected scale times normalized rows")
+    if grouped:
+        end = only(mul, "aten.reshape_as.default")
+        if (len(start.args) != 2 or start.args[1] != [-1, dims[0]] or data is not start
+                or end.args != (mul, start.args[0])):
+            raise ValueError(f"{start.name}: invalid grouped RMS reshape")
+        pending[norm] = pending[mul] = None
+        data = start.args[0]
+    else:
+        end = mul
+    pending[end] = data, mul.args[0], dims[0], eps, grouped
+
+
+def torch_graph(path, *, row_range=None, bindings=None):
+    import torch
+
+    from .ir import OPERANDS, SourceGraph, validate_row_range
+    from .torch_attention import CausalAttention, collect_heads, lower as lower_attention, lower_sdpa
+
+    validate_row_range(row_range)
+    graph, refs = SourceGraph(), {}
+    pending = {}
+    heads = {}
+    tokens = None
+    weights = {}
+    ops = {"aten.linear.default": "linear", "aten.silu.default": "silu",
+           "aten.mm.default": "matmul", "aten.matmul.default": "matmul",
+           "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
+           "aten.relu.default": "relu", "aten.softmax.int": "softmax",
+           "aten.transpose.int": "transpose", "aten.t.default": "transpose"}
+    if bindings is not None:
+        bindings.declare_torch(torch)
+    for n, target, value in nodes(path, row_range=row_range):
+        if n.op == "output":
+            result, = torch.utils._pytree.tree_leaves(n.args)
+            return graph.finish(refs[result], row_range=row_range)
+        if n.op == "placeholder":
+            if target is None:
+                if value.dtype in (torch.int32, torch.int64) and value.ndim == 1:
+                    if tokens is not None or graph.nodes:
+                        raise ValueError("expected one token vector")
+                    tokens = n
+                    continue
+                if tokens is not None:
+                    raise ValueError("expected one token vector")
+                if value.dtype != torch.bfloat16:
+                    raise ValueError(f"{n.name}: expected BF16 input")
+                refs[n] = graph.input(n.name, [row_range[1], value.shape[1]] if row_range else list(value.shape))
+                continue
+            if value.dtype != torch.bfloat16:
+                raise ValueError(f"{n.name}: expected BF16 weight")
+            alias = (value.device, value.data_ptr(), tuple(value.shape), value.stride())
+            if alias not in weights:
+                weights[alias] = graph.bind_chunks(target, list(value.shape),
+                                                   lambda tensor=value: weight_chunks(tensor))
+            refs[n] = weights[alias]
+        elif bindings is not None and n.op == "call_function" and str(n.target) in bindings.rules:
+            if n.kwargs:
+                raise ValueError("expected positional native inputs")
+            values = [getattr(arg, "meta", {}).get("val") for arg in (*n.args, n)]
+            if any(not isinstance(v, torch.Tensor) or v.dtype != torch.bfloat16 or v.ndim != 2
+                   for v in values):
+                raise ValueError("native Torch calls require BF16 matrices")
+            def dimensions(v):
+                return tuple(d.node.expr if isinstance(d, torch.SymInt) else d for d in v.shape)
+            if any(dimensions(v) != dimensions(values[0]) for v in values[1:]):
+                raise ValueError("native Torch shape mismatch")
+            refs[n] = bindings.emit(graph, n.name, str(n.target), n.args, refs)
+        elif n in pending:
+            binding = pending.pop(n)
+            if binding is None:
+                continue
+            if isinstance(binding, CausalAttention):
+                refs[n] = graph.emit(n.name, "causal_gqa", binding.args, width=binding.width)
+                continue
+            data, scale, width, eps, grouped = binding
+            x, w = refs.get(data), refs.get(scale)
+            if (x is None or w not in graph.vectors or graph.shapes[w] != [1, width]
+                    or (not grouped and graph.shapes[x][1] != width)):
+                raise ValueError(f"{n.name}: invalid RMS scale or width")
+            attrs = {"width": width} if grouped else {}
+            refs[n] = graph.emit(n.name, "rms", [x, w], eps=eps, **attrs)
+        elif n.op == "call_function" and str(n.target) == "aten.view.default":
+            if not collect_heads(n, graph, refs, pending, heads):
+                lower_attention(n, graph, refs, pending)
+        elif n.op == "call_function" and n.target == torch.ops.aten.scaled_dot_product_attention.default:
+            lower_sdpa(n, graph, refs, pending, heads)
+        elif n.op == "call_function" and str(n.target) in ("aten.rms_norm.default", "aten.reshape.default"):
+            _torch_norm(n, pending)
+        elif n.op == "call_function" and str(n.target) == "aten.embedding.default":
+            if (tokens is None or n.args[1] is not tokens or n.kwargs or
+                    (len(n.args) > 2 and type(n.args[2]) is not int) or
+                    tuple(n.args[3:]) not in ((), (False,), (False, False))):
+                raise ValueError(f"{n.name}: expected plain token embedding")
+            refs[n] = graph.embedding(n.name, refs[n.args[0]], tokens.meta["val"].shape[0])
+        elif n.op == "call_function" and str(n.target) in ops:
+            op = ops[str(n.target)]
+            count = OPERANDS[op]
+            args, extra = n.args[:count], n.args[count:]
+            if n.kwargs or len(args) != count or any(x not in refs for x in args):
+                raise ValueError(f"{n.name}: expected matrix operands without keyword arguments")
+            if op == "softmax":
+                if extra not in ((1,), (-1,)):
+                    raise ValueError(f"{n.name}: expected last-axis softmax")
+            elif str(n.target) == "aten.transpose.int":
+                if (len(extra) != 2 or any(type(d) is not int or not -2 <= d < 2 for d in extra)
+                        or extra[0] % 2 == extra[1] % 2):
+                    raise ValueError(f"{n.name}: expected transposed matrix")
+            elif extra:
+                raise ValueError(f"{n.name}: unsupported {op} attributes or bias")
+            refs[n] = graph.emit(n.name, op, [refs[x] for x in args])
+        else:
+            raise ValueError(f"{n.name}: unsupported Torch operation {n.target}")
+    raise ValueError("missing Torch output")

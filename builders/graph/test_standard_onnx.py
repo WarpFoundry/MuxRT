@@ -7,7 +7,8 @@ import unittest
 import onnx
 from onnx import TensorProto as T, helper as h
 
-from .frontends import onnx_graph, _rotary_chunks
+from .frontends import onnx_graph
+from .onnx_source import _rotary_chunks
 
 
 class StandardDecoderTest(unittest.TestCase):

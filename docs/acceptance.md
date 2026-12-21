@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 源码入口与原生推理隔离
+
+2026-12-21，AxonMill 8f1e582 的 `python3 -m axonmill decoder-v1` 分别读取
+SmolLM2-135M-Instruct 和 Qwen3-0.6B。沿用本地 decoder-memory-27138b8 的原生宿主和
+工作进程，替换安装目录里的图构建器 Python 模块。使用容量 640、预填充上限 512、
+16 步流式窗口、紧凑诊断和权重审计，两份回执中的优化器 SHA-256 均与独立发行文件一致。
+
+移走 libexec/muxrt-graph，设置 PATH=/nonexistent，分别执行四份部署的
+`muxrt run`。输入 [1, 2, 3]，每个模型的 Torch Export 与 ONNX 包返回相同的
+8 个 token。构建器 87 项测试通过，含自定义 CUDA 库。该检查只覆盖交付与执行边界。
+
 ## 显存受限时的自回归选型
 
 2026-12-21，[两组 BF16 双图实测](../replays/evidence/graph-checkpoint/measured-workspace/)。

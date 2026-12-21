@@ -20,6 +20,12 @@ OPERANDS = {
 }
 
 
+def validate_row_range(row_range):
+    if row_range is not None and (len(row_range) != 2 or any(type(n) is not int for n in row_range)
+                                  or not 1 <= row_range[0] < row_range[1] <= 262144):
+        raise ValueError("expected 1 <= MIN < MAX <= 262144")
+
+
 class _Topology:
     def __init__(self):
         self.shapes = {}

@@ -62,7 +62,7 @@ def stream_binding(deployment):
     return dict(direct_stream=profile)
 
 
-def _inspect(folder, requested=None, *, scheduler=None, direct=False, fixed_sessions=None):
+def _inspect(folder, requested=None, *, scheduler=None, direct=False, fixed_sessions=None, weight_hash=sha):
     package = folder/"package"
     desc = json.loads((package/"muxrt_model.json").read_bytes())
     target = desc["targets"]["cuda"]
@@ -106,7 +106,7 @@ def _inspect(folder, requested=None, *, scheduler=None, direct=False, fixed_sess
     if deployment != dict(models=[dict(device="gpu", path="package", prewarm=False)]):
         raise ValueError("expected local graph deployment")
     return width, dict(graph_sha256=plan_digest(desc), worker_sha256=sha(package/"worker"),
-                       weights_sha256=sha(package/"weights.bin"),
+                       weights_sha256=weight_hash(package/"weights.bin"),
                        session_mib=memory, **binding), desc
 
 
@@ -115,8 +115,8 @@ def inspect(folder, *, requested=None, fixed_sessions=None):
     return width, info
 
 
-def inspect_decoder(folder, max_length, *, direct=False):
-    width, info, manifest = _inspect(folder, direct=direct)
+def inspect_decoder(folder, max_length, *, direct=False, weight_hash=sha):
+    width, info, manifest = _inspect(folder, direct=direct, weight_hash=weight_hash)
     graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
     if (graph["dtype"] != "bf16" or graph["generation"] != "greedy"
             or graph["prefix"]["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
@@ -128,12 +128,12 @@ def decoder_pair(folders, max_length):
     return inspect_pair(folders, max_length)[0]
 
 
-def inspect_pair(folders, max_length, *, direct=False):
+def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
     """Keep the exact manifests checked against the policy for route assembly."""
     manifests = []
     plans, reservations, identities, counts = [], [], [], []
     for folder in folders:
-        width, info, manifest = inspect_decoder(folder, max_length, direct=direct)
+        width, info, manifest = inspect_decoder(folder, max_length, direct=direct, weight_hash=weight_hash)
         manifests.append(manifest)
         manifest = deepcopy(manifest)
         plans.append(info.pop("graph_sha256"))
@@ -211,8 +211,8 @@ def static_identity(folder):
                 **({"extra_library_sha256": libraries[1:]} if len(libraries) > 1 else {}))
 
 
-def decoder_identity(folder, max_length=1):
-    width, info, manifest = inspect_decoder(folder, max_length, direct=True)
+def decoder_identity(folder, max_length=1, *, weight_hash=sha):
+    width, info, manifest = inspect_decoder(folder, max_length, direct=True, weight_hash=weight_hash)
     target = manifest["targets"]["cuda"]
     graph = target["worker_options"]["graph"]
     if (width != 1 or set(target["worker_options"]) != {"graph"}

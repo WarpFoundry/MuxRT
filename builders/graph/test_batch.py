@@ -133,6 +133,48 @@ class BatchPolicy(TestCase):
         with self.assertRaises(ValueError):
             inspect(first)
 
+    def test_decoder_plan_weights_read_once_per_inode_per_pass(self, _):
+        from .measure import decoder_plans
+        original = self.folders[0]
+        filename = original/"package/muxrt_model.json"
+        desc = json.loads(filename.read_bytes())
+        desc.update(model="graph", tasks=["forward"])
+        graph = dict(nodes=[dict(op="embedding", shape=[640, 32])], dtype="bf16",
+                     generation="greedy", prefix=dict(fallback=None, prefill_rows=512))
+        phases = {key: dict(nodes=[]) for key in ("prefill", "decode")}
+        desc["targets"]["cuda"].update(worker_options=dict(graph=graph),
+                                       execution_plan=dict(tasks=dict(forward=dict(phases=phases))))
+        filename.write_text(json.dumps(desc))
+        trial = self.root/"trial"
+        shutil.copytree(original, trial)
+        graph["prefix"]["prefill_rows"] = 256
+        (trial/"package/muxrt_model.json").write_text(json.dumps(desc))
+        shared = original/"package/weights.bin"
+        other = trial/"package/weights.bin"
+        other.unlink()
+        other.hardlink_to(shared)
+        folders = dict(original=original, trial=trial)
+        reads = []
+        digest = hashlib.file_digest
+
+        def observed(stream, algorithm):
+            if Path(stream.name).name == "weights.bin":
+                reads.append(stream.name)
+            return digest(stream, algorithm)
+
+        with patch("hashlib.file_digest", side_effect=observed):
+            before = decoder_plans(folders, 512)
+            self.assertEqual(len(reads), 1)
+            shared.write_bytes(b"new contents")
+            after = decoder_plans(folders, 512)
+            self.assertNotEqual(before, after)
+            self.assertEqual(len(reads), 2)
+            other.unlink()
+            other.write_bytes(b"other weight")
+            with self.assertRaisesRegex(ValueError, "same decoder"):
+                decoder_plans(folders, 512)
+            self.assertEqual(len(reads), 4)
+
     def test_decoder_plan_uses_physical_digest(self, _):
         first, batch = self.folders
         second = self.root/"other"

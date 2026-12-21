@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 import tempfile
 from threading import Event
@@ -64,7 +65,27 @@ def inspect(folders):
 
 
 def decoder_plans(folders, maximum):
-    artifacts = {k: decoder_identity(f, maximum) for k, f in folders.items()}
+    # Trial groups can hard-link one immutable payload into every plan.
+    # A new pass after timing must read it again, even on an unchanged inode.
+    weights = {}
+
+    def weight_hash(path):
+        with path.open("rb") as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode):
+                raise ValueError("expected regular decoder weights")
+            key = before.st_dev, before.st_ino
+            stamp = before.st_size, before.st_mtime_ns, before.st_ctime_ns
+            if key not in weights:
+                weights[key] = stamp, hashlib.file_digest(stream, "sha256").hexdigest()
+            saved, digest_value = weights[key]
+            after = path.stat()
+            if (saved != stamp or not os.path.samestat(before, after)
+                    or stamp != (after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+                raise ValueError("decoder weights changed during inspection")
+            return digest_value
+
+    artifacts = {k: decoder_identity(f, maximum, weight_hash=weight_hash) for k, f in folders.items()}
     # Vary either the plan or the stream, never both in one trial.
     fixed = all(item.get("direct_stream") == artifacts["original"].get("direct_stream")
                 for item in artifacts.values())
@@ -74,7 +95,7 @@ def decoder_plans(folders, maximum):
         raise ValueError("duplicate physical decoder plan")
     for name, folder in folders.items():
         if name != "original":
-            inspect_pair([folders["original"], folder], maximum, direct=True)
+            inspect_pair([folders["original"], folder], maximum, direct=True, weight_hash=weight_hash)
     return artifacts
 
 

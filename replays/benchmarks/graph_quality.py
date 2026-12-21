@@ -9,7 +9,8 @@ import subprocess
 import sys
 import tempfile
 
-from .graph_baseline import check_package, check_vllm, digest, environment, placement_state, receive
+from .graph_baseline import (check_package, check_sglang, check_vllm, digest, environment,
+                             placement_state, receive, reference_command)
 
 LABELS = Path(__file__).resolve().parents[1]/"evidence/agent-mix/channel/labels.json.gz"
 CAPACITY = 640
@@ -73,7 +74,7 @@ def run(args, name, prompts, cache, *, scores=False):
     for key in ("PYTHONPATH", "CUDA_INJECTION64_PATH", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE",
                 "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)
-    native = name != "vllm"
+    native = name not in ("vllm", "sglang")
     if native:
         env["MUXRT_CPU_PLACEMENT"] = args.cpu_placement
         if scores:
@@ -81,9 +82,9 @@ def run(args, name, prompts, cache, *, scores=False):
         deploy = getattr(args, name)/"deploy.json"
         command = [args.host, "stream", deploy, "--reuse"]
     else:
-        stock = Path(__file__).resolve().parent/"native_stock"
-        env["PYTHONPATH"] = str(stock)
-        command = [sys.executable, stock/"client_vllm.py", args.source, "1", str(CAPACITY), "[1,16,128,512]"]
+        if name == "sglang" and "PYTHONPATH" in os.environ:
+            env["PYTHONPATH"] = os.environ["PYTHONPATH"]
+        command = reference_command(name, args.source, 1, CAPACITY, env, capture=name == "vllm")
         if scores:
             command.append("--raw-scores")
     settings = None
@@ -91,7 +92,7 @@ def run(args, name, prompts, cache, *, scores=False):
         try:
             if not native:
                 settings, _ = receive(proc, 600)
-                check_vllm(settings, capacity=CAPACITY, generated=1)
+                (check_sglang if name == "sglang" else check_vllm)(settings, capacity=CAPACITY, generated=1)
             def query(i):
                 job = dict(id=str(i), model="graph", task="forward",
                            input=dict(token_ids=prompts[i], max_new_tokens=1))
@@ -140,6 +141,7 @@ def disagreements(answers, count):
 
 
 def capture(args):
+    reference = getattr(args, "reference", "vllm")
     prompts = questions(args.panel, args.source)
     pair = (frontend_pair(args) if args.frontends else
             dict(projection_fusion=args.projection_fusion, identities=packages(args)))
@@ -159,10 +161,10 @@ def capture(args):
         if not rows:
             return dict(answers_sha256=report_digest, rows=[])
     answers, placements = {}, {}
-    for name in (*pair["identities"], "vllm"):
+    for name in (*pair["identities"], reference):
         with tempfile.TemporaryDirectory() as cache:
             result, settings = run(args, name, prompts, cache, scores=baseline is not None)
-        if name != "vllm":
+        if name != reference:
             placements[name] = settings
         if baseline is None:
             answers[name] = result
@@ -177,7 +179,7 @@ def capture(args):
         print(name, "verified in both orders", file=sys.stderr, flush=True)
     if baseline is not None:
         return dict(answers_sha256=report_digest, rows=rows)
-    return dict(**identity, placements=placements, reference=settings, answers=answers)
+    return dict(**identity, placements=placements, reference_engine=reference, reference=settings, answers=answers)
 
 
 if __name__ == "__main__":
@@ -192,7 +194,10 @@ if __name__ == "__main__":
     parser.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
     comparison.add_argument("--frontends", type=Path, nargs=2, metavar=("ONNX", "PT2"),
                         help="compare identical deployments in ONNX then Torch order instead of fusion variants")
+    parser.add_argument("--reference", choices=("vllm", "sglang"), default="vllm")
     args = parser.parse_args()
+    if args.reference == "sglang" and args.diagnose:
+        parser.error("raw score diagnostics require vLLM")
     if args.frontends:
         if args.diagnose:
             parser.error("--diagnose requires a fusion comparison")

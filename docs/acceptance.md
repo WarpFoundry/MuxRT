@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 同一 BF16 生成部署对照 vLLM 和 SGLang
+
+2026-12-21，AxonMill 0d88c13 和 MuxRT 完成[同卡双入口、双参考引擎对照](../replays/evidence/graph-checkpoint/dual-reference/README.md)。
+Qwen3-0.6B 的 311 个参数经核对，Torch 与 ONNX 部署逐文件相同。384 题两种入口分别答对 86 题，
+vLLM 0.35.0 和 SGLang 1.0.0 均答对 87 题。显存峰值低于两者，512 token 的首 token 延迟及全部三档
+Decode 吞吐未达标。独立发布工具返回 1，拒绝产生发布目录。该路径的 BF16 发布条件尚未满足。
+
 ## 动态矩阵自定义调用的离线分解与部署范围
 
 2026-12-21，AxonMill dedcf50 对显式注册的自定义调用执行离线分解，保留 Torch 和 ONNX 的行数范围。

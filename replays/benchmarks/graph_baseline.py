@@ -102,6 +102,33 @@ def check_vllm(settings, *, capacity=CAPACITY, generated=NEW):
         raise ValueError(f"unmatched vLLM configuration: {cfg}")
 
 
+def check_sglang(settings, *, capacity=CAPACITY, generated=NEW):
+    cfg = settings["runtime"]
+    required = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
+                    max_len=capacity, block_size=16, prefix=False, speculative=False, quantization=None,
+                    sequences=1, world_size=1, temperature=0, ignore_eos=True, max_tokens=generated,
+                    skip_tokenizer=True, stream_interval=1, bf16_reduced=False, eager=False,
+                    capacity=((capacity+15)//16+2)*16)
+    if (not settings.get("version") or not cfg.get("attention") or cfg.get("tied_head_equal", True) is not True
+            or any(k not in cfg or type(cfg[k]) is not type(v) or cfg[k] != v for k, v in required.items())):
+        raise ValueError(f"unmatched SGLang configuration: {cfg}")
+
+
+def reference_command(engine, source, generated, capacity, env, capture=False):
+    stock = Path(__file__).resolve().parent/"native_stock"
+    if engine == "sglang":
+        if capture:
+            raise ValueError("custom capture sizes are specific to vLLM")
+        return [sys.executable, stock/"client_sglang.py", source, str(generated), str(capacity)]
+    if engine != "vllm":
+        raise ValueError("unknown reference")
+    env["PYTHONPATH"] = str(stock)
+    command = [sys.executable, stock/"client_vllm.py", source, str(generated), str(capacity)]
+    if capture:
+        command.append(json.dumps([1, *LENGTHS]))
+    return command
+
+
 def receive(proc, timeout=120):
     data = getattr(proc, "pending", b"")
     while b"\n" not in data:
@@ -134,7 +161,8 @@ def request(proc, native, prompt, ident):
     reply, end = receive(proc)
     ids = reply["ok"]["token_ids"]
     token = packet["partial"]["token_ids"] if native else [packet["delta"]["token_id"]]
-    if len(ids) != NEW or ids[:1] != token:
+    if (not native and (packet["id"] != ident or reply["id"] != ident or packet["delta"]["index"] != 0)
+            or len(ids) != NEW or ids[:1] != token or any(type(i) is not int or i < 0 for i in ids)):
         raise ValueError("invalid response boundaries")
     return dict(first_ms=(split-start)/1e6, remaining_ms=(end-split)/1e6, ids=ids)
 
@@ -163,11 +191,7 @@ def run(args, engine, cases, cache):
         deploy = args.folder/"deploy.json"
         command = [args.host, "stream", deploy, "--reuse"]
     else:
-        stock = Path(__file__).resolve().parent/"native_stock"
-        env["PYTHONPATH"] = str(stock)
-        command = [sys.executable, stock/"client_vllm.py", args.source, str(NEW), str(capacity)]
-        if args.capture_lengths:
-            command.append(json.dumps([1, *LENGTHS]))
+        command = reference_command(engine, args.source, NEW, capacity, env, args.capture_lengths)
     monitor = Monitor()
     stop = Event()
     peak = [0, 0]
@@ -187,7 +211,7 @@ def run(args, engine, cases, cache):
         try:
             if not native:
                 settings, _ = receive(proc, 600)
-                check_vllm(settings, capacity=capacity)
+                (check_sglang if engine == "sglang" else check_vllm)(settings, capacity=capacity)
                 if args.capture_lengths and not {1, *LENGTHS}.issubset(settings["runtime"]["capture_sizes"]):
                     raise ValueError("requested CUDA graph sizes were not applied")
             for i, (length, prompt) in enumerate(cases):
@@ -210,26 +234,26 @@ def run(args, engine, cases, cache):
                 warm_peak_mib=peak[1]/2**20, samples=samples)
 
 
-def summarize(runs):
+def summarize(runs, reference="vllm"):
     table = {}
     for length in LENGTHS:
         groups = {}
-        for name in ("muxrt", "vllm"):
+        for name in ("muxrt", reference):
             rows = [s for r in runs if r["engine"] == name for s in r["samples"] if s["length"] == length]
             first = median(s["first_ms"] for s in rows)
             rest = median(s["remaining_ms"] for s in rows)
             groups[name] = dict(first_ms=first, remaining_ms=rest, prompt_ids_per_s=length*1000/first,
                                 decode_ids_per_s=(NEW-1)*1000/rest)
         for key in ("prompt_ids_per_s", "decode_ids_per_s"):
-            groups["relative_"+key] = groups["muxrt"][key]/groups["vllm"][key]
+            groups["relative_"+key] = groups["muxrt"][key]/groups[reference][key]
         table[length] = groups
     return table
 
 
-def summarize_orders(runs):
-    if [r["engine"] for r in runs] != ["muxrt", "vllm", "vllm", "muxrt"]:
+def summarize_orders(runs, reference="vllm"):
+    if [r["engine"] for r in runs] != ["muxrt", reference, reference, "muxrt"]:
         raise ValueError("expected both launch orders")
-    return {"muxrt_first": summarize(runs[:2]), "vllm_first": summarize(runs[2:])}
+    return {"muxrt_first": summarize(runs[:2], reference), reference+"_first": summarize(runs[2:], reference)}
 
 
 def panel(source, seed):
@@ -250,7 +274,10 @@ def main():
     modes.add_argument("--screen-placement", action="store_true",
                        help="compare SDK CPU placement in both orders without launching vLLM")
     parser.add_argument("--capacity", type=int, default=CAPACITY)
+    parser.add_argument("--reference", choices=("vllm", "sglang"), default="vllm")
     args = parser.parse_args()
+    if args.reference == "sglang" and (args.capture_lengths or args.screen_placement):
+        parser.error("SGLang uses its own capture policy and requires paired measurement")
     if args.capacity < CAPACITY:
         parser.error(f"capacity must be at least {CAPACITY}")
     identity = check_package(args.source, args.folder, json.loads(args.audit.read_text()), capacity=args.capacity)
@@ -270,7 +297,8 @@ def main():
                               prompts_sha256=hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
                               generated=NEW, nvml_poll_ms=10, runs=runs)))
         return
-    for name in ("muxrt", "vllm", "vllm", "muxrt"):
+    reference = args.reference
+    for name in ("muxrt", reference, reference, "muxrt"):
         with tempfile.TemporaryDirectory() as cache:
             record = run(args, name, cases, cache)
         runs.append(record)
@@ -283,7 +311,8 @@ def main():
     print(json.dumps(dict(identity=identity, **env, seed=seed, capacity=args.capacity,
                           prompts_sha256=hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
                           generated=NEW, nvml_poll_ms=10, mismatched_cases=mismatch,
-                          medians=summarize(runs), by_order=summarize_orders(runs), runs=runs), indent=2))
+                          reference_engine=reference, medians=summarize(runs, reference),
+                          by_order=summarize_orders(runs, reference), runs=runs), indent=2))
 
 
 if __name__ == "__main__":

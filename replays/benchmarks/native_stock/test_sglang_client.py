@@ -32,6 +32,24 @@ class SGLangClientTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check(dict(cfg, **{key: val}))
 
+    def test_single_answer_requires_a_token(self):
+        class Fake:
+            async def async_generate(self, input_ids, sampling_params, stream):
+                self.streaming = stream
+                return dict(output_ids=self.ids)
+
+        engine = Fake()
+        job = dict(id="q", input=dict(input_ids=[7], max_new_tokens=1))
+        output = StringIO()
+        for invalid in ([], [3, 5]):
+            engine.ids = invalid
+            with self.assertRaisesRegex(ValueError, "expected one SGLang answer"):
+                asyncio.run(batch(engine, output, [job], 1))
+        engine.ids = [3]
+        asyncio.run(batch(engine, output, [job], 1))
+        self.assertFalse(engine.streaming)
+        self.assertEqual(json.loads(output.getvalue()), dict(id="q", ok=dict(token_ids=[3])))
+
     def test_stream(self):
         async def emit(chunks):
             for ids in chunks:
@@ -51,6 +69,18 @@ class SGLangClientTest(unittest.TestCase):
         self.assertEqual(list(map(json.loads, output.getvalue().splitlines())), [
             dict(id="one", delta=dict(index=0, token_id=3)),
             dict(id="one", ok=dict(token_ids=[3, 5]))])
+        engine.chunks = [[3], [5], [6], [7]]
+        job["input"]["max_new_tokens"] = 4
+        output = StringIO()
+        asyncio.run(batch(engine, output, [job], 4))
+        self.assertEqual(list(map(json.loads, output.getvalue().splitlines())), [
+            dict(id="one", delta=dict(index=0, token_id=3)),
+            dict(id="one", ok=dict(token_ids=[3, 5, 6, 7]))])
+        with self.assertRaises(ValueError):
+            asyncio.run(batch(engine, StringIO(), [job], 3))
+        with self.assertRaises(ValueError):
+            asyncio.run(batch(engine, StringIO(), [job, job], 4))
+        job["input"]["max_new_tokens"] = 2
         for bad in ([[3]], [[3, 5]], [[3], [3, 5]], [[3], [5], [6]]):
             engine.chunks = bad
             with self.assertRaises(ValueError):

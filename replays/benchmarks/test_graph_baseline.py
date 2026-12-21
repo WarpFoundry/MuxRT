@@ -18,6 +18,58 @@ class BaselineTest(unittest.TestCase):
     def setUpClass(cls):
         cls.report = read("vllm-multipage")
 
+    def test_dual_reference_capture(self):
+        import gzip
+        import hashlib
+        from .graph_baseline import check_sglang
+
+        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/dual-reference"
+        decision = json.loads((root/"decision.json").read_bytes())
+        promotion = json.loads((root/"promotion.json").read_bytes())
+        self.assertIsNone(promotion["selected"])
+        self.assertFalse(decision["passed"])
+        native = []
+        for engine, check in (("sglang", check_sglang), ("vllm", check_vllm)):
+            reports = []
+            for kind in ("answers", "perf"):
+                data = gzip.decompress((root/f"{engine}-{kind}.json.gz").read_bytes())
+                self.assertEqual(hashlib.sha256(data).hexdigest(),
+                                 promotion["evidence"]["paired"][f"{engine}_{kind}_sha256"])
+                reports.append(json.loads(data))
+            answers, perf = reports
+            self.assertEqual(answers["identities"]["pt2"], perf["identity"])
+            self.assertEqual(answers["identities"]["onnx"], perf["identity"])
+            self.assertEqual(answers["answers"]["pt2"], answers["answers"]["onnx"])
+            check(answers["reference"], capacity=640, generated=1)
+            runs = perf["runs"]
+            for run in runs[1:3]:
+                check(run["runtime"], capacity=640)
+            self.assertEqual(perf["by_order"], json.loads(json.dumps(summarize_orders(runs, engine))))
+            self.assertEqual(perf["medians"], json.loads(json.dumps(summarize(runs, engine))))
+            native.append((perf["identity"], answers["answers"]["pt2"], perf["prompts_sha256"],
+                           [s["ids"] for s in runs[0]["samples"]]))
+        self.assertEqual(*native)
+
+    def test_sglang_single_stream_receipt(self):
+        from .graph_baseline import check_sglang, reference_command
+        cfg = dict(dtype="torch.bfloat16", head_dtype="torch.bfloat16", kv_dtype="torch.bfloat16",
+                   max_len=640, block_size=16, prefix=False, speculative=False, quantization=None,
+                   sequences=1, world_size=1, temperature=0, ignore_eos=True, max_tokens=16,
+                   skip_tokenizer=True, stream_interval=1, bf16_reduced=False, eager=False,
+                   capacity=672, attention="FlashInferAttnBackend", tied_head_equal=True)
+        def check(runtime):
+            check_sglang(dict(version="1.0.0", runtime=runtime), capacity=640)
+        check(cfg)
+        for field in set(cfg)-{"tied_head_equal"}:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check({k: v for k, v in cfg.items() if k != field})
+        for field, value in (("tied_head_equal", False), ("capacity", 4096), ("sequences", 4),
+                             ("prefix", 0), ("bf16_reduced", True), ("max_tokens", 1), ("eager", True)):
+            with self.assertRaises(ValueError):
+                check(dict(cfg, **{field: value}))
+        with self.assertRaises(ValueError):
+            reference_command("sglang", "model", 16, 640, {}, capture=True)
+
     def test_measured_manifest_cannot_redirect_runtime(self):
         from .graph_baseline import measured_manifest
         with tempfile.TemporaryDirectory() as tmp:

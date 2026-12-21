@@ -1205,6 +1205,21 @@ MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture \
 
 ### BF16 有标签选择题对照
 
+#### 同一部署分别对照 vLLM 和 SGLang
+
+使用相同检查点、导出文件、AxonMill 计划和 MuxRT 运行包。两个参考引擎的 Python
+环境独立。分别运行 `graph_quality --frontends` 和 `graph_baseline`，
+用 `--reference vllm` 或 `--reference sglang` 选择参考引擎。前者的计时命令
+加 `--capture-lengths`，后者保留 SGLang 自己的图捕获策略。两边都按单请求、
+BF16 权重及缓存、16 token 页、贪心解码、关闭前缀复用和推测解码验收。
+
+质量面板要求每题实际返回一个 token，按正序和逆序复验。计时面板比较收到首个
+token 和收到剩余 15 个 token 的耗时，分别核算两种进程启动顺序。AxonMill
+的 `promote-decoder-v2` 要求两套报告对应相同的 MuxRT 产物、输入、运行设置和输出。
+任一对照存在退化时，该方案不能入选。详见[双对照复验步骤](../../replays/evidence/graph-checkpoint/dual-reference/README.md)。
+
+#### 对照单个引擎的融合实验
+
 复用[原始面板构造流程](../../replays/evidence/agent-mix/channel/README.md#quality)
 的 prefix.json。该文件与已归档标签通过 SHA-256 绑定，题目与分词器都不能替换。
 使用 Qwen3-0.6B 原始权重。容量 640，单请求，512 行预填充，贪心生成一个 ID。

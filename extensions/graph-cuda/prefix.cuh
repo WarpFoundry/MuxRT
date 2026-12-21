@@ -226,11 +226,14 @@ struct Prefix {
         throw std::invalid_argument("invalid prefix proof at node "+std::to_string(i));
     }
 
+    bool direct(const string& id) const { return contiguous && !windows.count(id); }
+
     void bind(Json& node, const string& id, uint64_t bytes, const string& dtype="bf16") {
         if (!history.count(id)) return;
         states[id]={{"group",groups.size()},{"recovery","replay"}};
+        const char* format=direct(id) ? "direct-rows-v1-" : "paged-rows-v1-";
         groups.push_back({{"kind","recurrent"},{"layers",1},{"dtype",dtype},
-                          {"bytes_per_token",0},{"bytes_per_seq",bytes},{"format","paged-rows-v1-"+std::to_string(page_rows)+"-"+id}});
+                          {"bytes_per_token",0},{"bytes_per_seq",bytes},{"format",format+std::to_string(page_rows)+"-"+id}});
         node["reads"]={id};
         node["write"]=id;
     }

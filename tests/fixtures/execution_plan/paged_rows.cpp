@@ -59,7 +59,7 @@ int main() {
     // A fixed reservation has one stable base, including after a failed
     // extension. Logical views can only read their own committed pages.
     {
-        BufferArena arena(SessionMemory(plan,"cpu:0",pool,2048));
+        BufferArena arena(SessionMemory(plan,"cpu:0",pool,256));
         unsigned allocations=0;
         auto allocate=[&](uint64_t bytes){++allocations;return arena.allocate(bytes,[]{});};
         auto pages=std::make_shared<RowLayout>();
@@ -74,6 +74,13 @@ int main() {
         try { pages->growth(0,4,1); assert(false); }
         catch (const std::invalid_argument&) {}
         pages->window=0;
+        uint64_t direct_budget=0;
+        assert(pages->directory_bytes()==0);
+        assert(pages->reserve(4,direct_budget)==13*4);
+        assert(direct_budget==256 && pages->growth(0,4,1)==direct_budget);
+        try { pages->reserve(UINT64_MAX/13+1,direct_budget); assert(false); }
+        catch (const std::length_error&) {}
+        assert(direct_budget==256);
         auto stage=[&](const PagedRow* prev,unsigned n){
             return PagedRow::stage(pages,prev,arena,prev ? prev->size() : 0,4,n,allocate);
         };

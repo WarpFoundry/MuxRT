@@ -273,7 +273,10 @@ struct TensorOp {
                     std::set<uint32_t> widths;
                     for (size_t i = 0; i < stage.nodes.size(); ++i) {
                         const auto& node = stage.nodes[i];
-                        if (node.run.pages) widths.insert(node.run.pages->width);
+                        // A direct writer allocates only on the first turn. The
+                        // required prior state already distinguishes that turn.
+                        if (node.run.pages && !node.run.pages->contiguous)
+                            widths.insert(node.run.pages->width);
                         if (node.cache) index.reusable.emplace_back(i, *node.cache);
                     }
                     index.widths.assign(widths.begin(), widths.end());

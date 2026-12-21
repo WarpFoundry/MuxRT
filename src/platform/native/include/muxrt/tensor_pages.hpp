@@ -59,25 +59,32 @@ struct RowLayout {
         if (!capacity || !width || !map) throw std::invalid_argument("invalid tensor pages");
         return 1+(capacity-1)/width;
     }
-    uint64_t directory_bytes() const { return uint64_t(count())*sizeof(uint64_t); }
+    uint64_t directory_bytes() const { return contiguous ? 0 : uint64_t(count())*sizeof(uint64_t); }
     uint64_t page_bytes(uint64_t row) const {
         if (!row || !width || row > UINT64_MAX/width)
             throw std::length_error("invalid tensor page extent");
         return row*width;
     }
-    // Reserve the payload and the full logical directory independently.
-    // The final page is allocated in full even for a partial tail.
+    // Direct histories have a single lease. Only the logical views are paged.
+    uint64_t direct_bytes(uint64_t row) const {
+        physical_pages(); // validate the reader contract and incompatible options
+        if (!row || row > UINT64_MAX/capacity)
+            throw std::length_error("tensor direct history overflow");
+        return row*capacity;
+    }
+    // Lazy pages and rings need a full directory and full physical pages.
     uint64_t reserve(uint64_t row, uint64_t& workspace) const {
         auto charged=growth(0,row,ring_block ? ring_block : capacity);
         workspace=workspace_sum(workspace,charged);
         // growth checked the larger aligned product and directory sum.
-        return physical_pages()*page_bytes(row)+directory_bytes();
+        return contiguous ? row*capacity : physical_pages()*page_bytes(row)+directory_bytes();
     }
     uint64_t growth(uint64_t pos, uint64_t row, uint64_t n) const {
         if (!accepts(pos,n))
             throw std::length_error("noncontiguous page write");
         if (ring_block && n>ring_block) throw std::length_error("page block exceeds ring bound");
-        if (pos%width || (pooled() && pos)) return 0;
+        if (contiguous) return pos ? 0 : BufferArena::charge(direct_bytes(row));
+        if (pos%width || (ring_block && pos)) return 0;
         auto size=BufferArena::charge(page_bytes(row));
         auto added=pooled() ? physical_pages() : 1+(n-1)/width;
         if (added>UINT64_MAX/size) throw std::length_error("tensor page run overflow");
@@ -178,8 +185,7 @@ public:
             s->committed!=pos || (prev && prev->length!=pos))
             throw std::invalid_argument("incompatible page history");
         auto row=std::make_shared<PagedRow>(Staging{},s,count);
-        // Preserve the same conservative session reservation and logical
-        // page format, but never create or publish per-page metadata.
+        // The first write already reserved all rows. No directory is published.
         if (layout->contiguous) {
             row->destination=static_cast<unsigned char*>(s->storage.writable())+pos*bytes;
             return row;
@@ -259,7 +265,7 @@ public:
     const void* page(uint32_t id) const {
         if (id<first || id>=count()) throw std::out_of_range("page beyond committed view");
         if (store->layout->contiguous)
-            return static_cast<const unsigned char*>(store->storage.data())+id*store->layout->page_bytes(store->row_bytes);
+            return static_cast<const unsigned char*>(store->storage.data())+uint64_t(id)*width()*store->row_bytes;
         return store->at(id).base;
     }
     uint64_t charge_in(const BufferArena& arena) const {

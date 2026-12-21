@@ -1029,7 +1029,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         };
         layout.leading_rows=true;
         if (prefix.windows.count(state)) layout.window=prefix.windows.at(state);
-        layout.contiguous=prefix.contiguous && !layout.window;
+        layout.contiguous=prefix.direct(state);
         if (prefix.rings.count(state)) {
             layout.ring_block=limit ? limit : 1;
             require(layout.physical_pages()<layout.count() &&

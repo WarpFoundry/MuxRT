@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 同一子图的多库竞争与单份部署
+
+2026-12-21，AxonMill c75f138 在 [双入口 CUDA 验证](../replays/evidence/graph-checkpoint/region-competition/README.md)
+中剔除输出错误的实现。两个合格库均未满足筛选组 1.03 倍门槛，保留原图。
+删除临时候选后，安装版 MuxRT 独立校验最终目录，留出组输出与两个原始部署一致。
+
 ## 自动识别静态原生子图
 
 2026-12-21，AxonMill 2275ffd 使用同一个离线提供方从 Torch 和 ONNX 归一图

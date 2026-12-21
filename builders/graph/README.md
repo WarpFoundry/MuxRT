@@ -75,6 +75,11 @@ ABI 1 限单会话静态 BF16 矩阵前向图。每次调用有 1 至 16 个连�
 多个提案重叠时优先保留最先提交的区域。MuxRT 仍按同一格式验证具体节点、
 边界输入、图和库的摘要。没有合适的区域时保留原始部署。
 
+若多个库都能替换同一段子图，可以使用 AxonMill 的 `compete_regions`
+分别构建、验证和测量，最终只发布一个部署目录。测量入口由调用方指定。
+MuxRT 通过已有的 `import --graph --select` 校验最终目录，在线执行无需加载
+离线提供方。参见[双库选择与原图回退](../../replays/evidence/graph-checkpoint/region-competition/README.md)。
+
 直接导入只检查结构和 ABI。AxonMill 的 native_regions 命令另行比较原图和候选输出。
 参见[双入口复验](../../replays/evidence/graph-checkpoint/native-regions/README.md)。
 

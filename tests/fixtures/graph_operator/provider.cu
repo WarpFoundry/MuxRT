@@ -2,6 +2,9 @@
 #include "operator_abi.h"
 #include <cuda_bf16.h>
 #include <cstring>
+#ifndef DEMO_THREADS
+#define DEMO_THREADS 128
+#endif
 
 extern "C" uint32_t muxrt_graph_operator_abi() { return MUXRT_GRAPH_OPERATOR_ABI; }
 
@@ -19,7 +22,7 @@ __global__ void square(const __nv_bfloat16* x,__nv_bfloat16* y,int n,bool wrong)
 extern "C" int muxrt_graph_launch(const muxrt_graph_call* c,const void* const* args,
                                   void* output,void* stream) {
     int n=c->output.rows*c->output.columns;
-    square<<<(n+127)/128,128,0,static_cast<cudaStream_t>(stream)>>>(
+    square<<<(n+DEMO_THREADS-1)/DEMO_THREADS,DEMO_THREADS,0,static_cast<cudaStream_t>(stream)>>>(
         static_cast<const __nv_bfloat16*>(args[0]),static_cast<__nv_bfloat16*>(output),
         n,!std::strcmp(c->operation,"demo.incorrect"));
     return cudaPeekAtLastError()!=cudaSuccess;

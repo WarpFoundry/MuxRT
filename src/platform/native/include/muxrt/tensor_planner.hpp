@@ -168,6 +168,23 @@ struct TensorOp {
     struct Plan {
         std::vector<Step> steps;
         uint64_t peak = 0;
+        // Fold validated writes into one capacity bound and at most one
+        // interior-offset bound per width. Aligned runs can span pages.
+        uint64_t last_start = UINT64_MAX;
+        std::map<uint32_t, uint32_t> max_offset;
+        void record_write(const RowLayout& layout, uint64_t extent) {
+            last_start = std::min(last_start, layout.capacity - extent);
+            if (extent == 1) return;
+            uint32_t limit = extent >= layout.width ? 0 : layout.width - extent;
+            auto it = max_offset.emplace(layout.width, limit).first;
+            it->second = std::min(it->second, limit);
+        }
+        void validate_position(uint64_t pos) const {
+            if (pos > last_start) throw std::length_error("tensor block exceeds page or capacity");
+            for (auto [width, limit] : max_offset)
+                if (pos % width > limit)
+                    throw std::length_error("tensor block exceeds page or capacity");
+        }
     };
     struct PhasePlans {
         struct Entry {
@@ -267,6 +284,7 @@ struct TensorOp {
                 auto item = plans.entries.find(PhasePlans::Lookup{key.signature, key.boundaries, bank});
                 if (item != plans.entries.end()) {
                     const auto& plan = *item->second.plan;
+                    plan.validate_position(position);
                     if (plan.peak > capacity - live)
                         throw std::length_error("phase exceeds session memory");
                     for (const auto& [i, slot] : plans.index->reusable) {
@@ -313,6 +331,7 @@ struct TensorOp {
                           !spec.contiguous()))
                 throw std::invalid_argument("paged output must append to its own state");
             const auto extent = pages ? pages->rows(position,spec.shape()) : 1;
+            if (pages && signature) plan.record_write(*pages, extent);
             // The committed bank was charged before the walk. Reserve the
             // initializer only on a miss, even with a fixed scratch layout.
             const bool borrow = node.run.state_input && ctx.state(0);

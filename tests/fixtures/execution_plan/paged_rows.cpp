@@ -246,6 +246,49 @@ int main() {
         for (int i=0;i<7;++i) cursor->step();
         assert(keys->stats.misses==5 && keys->stats.hits==2);
     }
+    // Interior offsets share one profile, but a block may no longer fit.
+    // Reject it before launching even the first unrelated operation.
+    {
+        auto bounded=plan;
+        auto& nodes=bounded["execution_plan"]["tasks"]["run"]["phases"]["loop"]["nodes"];
+        nodes.insert(nodes.begin(),Json{{"id","head"},{"op","head"}});
+        unsigned n=1, launches=0;
+        auto keys=std::make_shared<TensorProfiles>(8,[&](auto&,auto){return Shape{n};});
+        TensorRegistry registry(keys);
+        registry.add("head","",[](const ShapeContext& c){return TensorSpec(DType::I32,c.domain,{1});},
+            {{"host",[](auto&,auto&){return true;},[&](auto&,auto&,void*){++launches;}}});
+        registry.add("emit","",[&](const ShapeContext& c){return TensorSpec(DType::I32,c.domain,{n});},
+            {{"host",[](auto&,auto&){return true;},[](auto&,auto&,void*){}}});
+        registry.append_rows("emit","",{7,4,layout.map,true});
+        TensorModel model(bounded,registry,[&](auto&,auto&,auto&,auto,auto&)->Decision {
+            return {"loop",nullptr,n,"rows"};
+        },{},SessionMemory(bounded,"cpu:0",pool,2048));
+        auto train=model.start("run",{});
+        train->step();
+        n=2;
+        train->step();
+        auto test=model.start("run",{});
+        n=1;
+        test->step();
+        test->step();
+        test->step();
+        auto reject=[&] {
+            auto before=launches;
+            auto live=test->buffer_stats().live;
+            n=2;
+            try { test->step(); assert(false); } catch (const std::length_error&) {}
+            assert(launches==before && test->buffer_stats().live==live);
+            n=1;
+        };
+        reject(); // position 3 crosses the four-row page
+        test->step();
+        test->step();
+        test->step();
+        reject(); // position 6 fits the page but exceeds capacity 7
+        test->step();
+        reject();
+        assert(keys->stats.hits>=3);
+    }
     for (unsigned budget:{1024,768}) {
         TensorModel model(plan,ops,finish,{},SessionMemory(plan,"cpu:0",pool,budget));
         auto c=model.start("run",{});

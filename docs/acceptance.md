@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## 缓存计划在执行前检查分页写入范围
+
+2026-12-21，版本 `eca8ad4d` 运行新增的 [跨请求回归](../tests/fixtures/execution_plan/paged_rows.cpp)
+时，在页内位置 3 追加两行会先启动前序节点，再报告越界。修改后，页宽 4、容量 7 的缓存计划
+在位置 3、6、7 均提前拒绝两行写入，启动计数和存活字节数不变。位置 3 和 6 可重试单行。
+ASan 和 UBSan 下通过 paged_rows、profiles、recurrent_input、incremental。
+重建 CUDA worker 后，check_generation 的 Torch 和 ONNX 追加、回放各覆盖 6 例、141 个位置，最大误差均为 0。
+
+另用 AxonMill `ec07082` 的 decoder-v1 和本机配套图导入器验证两种前端。
+一条路线由两个外部程序依次写入和移除临时标记，另一条返回 null 跳过。
+各前端选中完整路线，生成 33 和 1 个 token 的两例最大误差均为 0。
+该检查只验证组合接口和部署，未测量相对通用引擎的性能。
+
 ## 私有张量历史移除重复页索引
 
 2026-12-21，对照版本 `bd5d4f02`。执行器的 [PagedRow](../src/platform/native/include/muxrt/tensor_pages.hpp)

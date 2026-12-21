@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 自回归分阶段执行
+
+2026-12-21，AxonMill a9bf0e1 和 MuxRT 已支持 Torch Export 与 ONNX 分阶段执行计划。
+[双模型测试与复算](../replays/evidence/graph-checkpoint/phase-providers/)中，仅预填充使用
+cuBLAS 的方案在每个模型的 24 条请求上均复现默认输出，但共享权重布局影响解码。
+512 token 输入时，SmolLM2 和 Qwen3 的后续 15 token 用时分别增加约 34% 和 40%。
+保留原生默认方案。发布仍以同条件下对 vLLM 和 SGLang 的质量与性能验收为准。
+
 ## 自回归整图执行后端对照
 
 2026-12-21，AxonMill 8b8dcaf 与 MuxRT 在同一 CUDA 工作进程中比较原生计划和三种可选的

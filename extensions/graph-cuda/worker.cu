@@ -718,6 +718,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     }
     // A weight has one physical layout even when several nodes read it.
     std::set<string> delegated;
+    // Only the launch changes between phases. Infer shapes, page leases
+    // and scratch assignments once for the shared physical DAG.
+    std::map<string,std::pair<string,Instruction>> phase_native;
+    std::map<string,string> native_phase;
 #ifdef MUXRT_GRAPH_BLAS
     std::shared_ptr<muxrt::cuda::Bf16Gemm> blas;
 #endif
@@ -726,7 +730,14 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         require(providers.is_object() && !providers.empty() && batch==1 && limit && !layouts_in_use,
                 "invalid linear provider plan");
         for (const auto& item:providers.items()) {
-            require(item.value()=="cublas","unknown linear provider");
+            const auto& binding=item.value();
+            if (binding.is_object()) {
+                require(binding.size()==2 && binding.contains("prefill") && binding.contains("decode") &&
+                        ((binding.at("prefill")=="cublas" && binding.at("decode")=="native") ||
+                         (binding.at("prefill")=="native" && binding.at("decode")=="cublas")),
+                        "invalid phase providers");
+                native_phase[item.key()]=binding.at("prefill")=="native" ? "prefill" : "decode";
+            } else require(binding=="cublas","unknown linear provider");
             delegated.insert(item.key());
         }
 #ifdef MUXRT_GRAPH_BLAS
@@ -1010,7 +1021,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
         if (op==Op::linear && !delegated.empty() && delegated.count(node.at("args").at(1).get<string>())) {
             key="cublas_linear."+std::to_string(i);
-            unbound.erase(node.at("args").at(1).get<string>());
+            const auto weight=node.at("args").at(1).get<string>();
+            unbound.erase(weight);
+            if (native_phase.count(weight))
+                phase_native.emplace("linear."+std::to_string(i),std::make_pair(native_phase.at(weight),inst));
 #ifdef MUXRT_GRAPH_BLAS
             inst.blas=blas;
 #endif
@@ -1149,6 +1163,17 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         flow={{"entry","prefill"},{"phases",{{"prefill",phase}}}};
         phase["next"]={"decode"};
         flow["phases"]["decode"]=phase;
+        if (!phase_native.empty()) {
+            for (auto& stage:flow["phases"].items()) {
+                for (auto& node:stage.value()["nodes"]) {
+                    auto key=node.at("op").get<string>();
+                    if (key.find("cublas_linear.")!=0) continue;
+                    auto native=phase_native.find(key.substr(sizeof("cublas_")-1));
+                    if (native!=phase_native.end() && native->second.first==stage.key())
+                        node["op"]=native->first;
+                }
+            }
+        }
     }
     Json expected={{"version",1},{"states",prefix.states},{"tasks",{{"forward",flow}}}};
     require(batch==1 || grouped,"no batchable graph operations");
@@ -1215,7 +1240,18 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     };
     if (grouped) return std::make_unique<BatchedTensorModel>(plan,registry,finish,
         TensorModel::AllowReuse{},memory,std::move(resume));
-    return std::make_unique<TensorModel>(plan,registry,finish,TensorModel::AllowReuse{},memory,std::move(resume));
+    auto bind_phase=[&](const string& key,const string& provider) {
+        auto native=phase_native.find(key);
+        if (native==phase_native.end()) return registry(key,provider);
+        auto op=registry("cublas_"+key,provider);
+        require(op.variants.size()==1 && !op.tuning && !op.batch,"invalid shared phase binding");
+        op.identity=Json::array({key,provider}).dump();
+        op.variants.front().launch=[inst=native->second.second](const auto& f,const auto& spec,void* dst) {
+            inst.launch(f,spec,dst);
+        };
+        return op;
+    };
+    return std::make_unique<TensorModel>(plan,bind_phase,finish,TensorModel::AllowReuse{},memory,std::move(resume));
 }
 
 class RoutedDecoder final : public Model, public StepBatch {

@@ -1,0 +1,97 @@
+{
+  "schema": "graph-decoder-v1",
+  "selected": "original",
+  "screened": "original",
+  "artifact": {
+    "graph_sha256": "a35cb6c1bd5dfca6a1c31134a47f0f3081d1e1ab21fe9fc898a3ec3666fbd348",
+    "worker_sha256": "940845f6b921f3e5e4bca0aa915674f5d9616391d56837dc94d17a81be6a9513",
+    "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+    "session_mib": 65,
+    "direct_stream": {
+      "turns": 16,
+      "cpu_placement": "inherit"
+    },
+    "manifest_sha256": "841287c1eef5eeb1ba911c49d832742f5339a58bb95358795c85adfc79d80455"
+  },
+  "max_session_mib": 512,
+  "scores": {
+    "screen": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "cublas-prefill": {
+        "speedup": 0.8427291144030455,
+        "failures": [
+          "latency",
+          "peak"
+        ],
+        "first_speedup": 0.9826049924805377,
+        "decode_speedup": 0.7227648604447816
+      },
+      "cublas-prefill_terminal": {
+        "speedup": 0.930796301342956,
+        "failures": [
+          "latency",
+          "peak"
+        ],
+        "first_speedup": 0.930402685823188,
+        "decode_speedup": 0.9311900833854349
+      },
+      "cublas-prefill_body": {
+        "speedup": 0.8662182847923369,
+        "failures": [
+          "latency",
+          "peak"
+        ],
+        "first_speedup": 0.9887708320362382,
+        "decode_speedup": 0.7588554320148861
+      }
+    },
+    "holdout": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "cublas-prefill": {
+        "speedup": 0.8491325539612119,
+        "failures": [
+          "latency",
+          "peak"
+        ],
+        "first_speedup": 0.9944225696545251,
+        "decode_speedup": 0.7250701222994004
+      },
+      "cublas-prefill_terminal": {
+        "speedup": 0.9536889515862508,
+        "failures": [
+          "latency",
+          "peak"
+        ],
+        "first_speedup": 0.9727570884887357,
+        "decode_speedup": 0.9349945912917543
+      },
+      "cublas-prefill_body": {
+        "speedup": 0.8786700123551276,
+        "failures": [
+          "latency",
+          "peak"
+        ],
+        "first_speedup": 1.014748556108312,
+        "decode_speedup": 0.76083970355485
+      }
+    }
+  },
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "9214e671ab24af9fca02c0ecf71b14b8db39c511b4319e6c0490704008b6d215",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "min_speedup": 1.0,
+  "report_sha256": "45692b3783eef493e02a4edd720bb3c5b4ded636c5b0d844b6fd30c20bfb68cd",
+  "repeat_sha256": [
+    "91a2e28427a42acbf2639ff951685df03a03d17c827b1bb0f3352e572f6ba788"
+  ]
+}

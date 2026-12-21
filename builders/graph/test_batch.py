@@ -21,6 +21,15 @@ class DecoderAdmission(TestCase):
                 _prepare(graph.copy(), dict(plan, **change), 1)
         with self.assertRaisesRegex(ValueError, "provider"):
             _prepare(graph.copy(), plan, 2)
+        for binding in ({"prefill": "cublas"}, {"decode": "native", "prefill": "native"},
+                        {"decode": "other", "prefill": "cublas"}):
+            with self.assertRaisesRegex(ValueError, "provider"):
+                _prepare(graph.copy(), dict(plan, linear_providers={"w0": binding}), 1)
+        for left, right in (("native", "cublas"), ("cublas", "native")):
+            split = dict(plan, linear_providers={"w0": dict(prefill=left, decode=right)})
+            trial = graph.copy()
+            _prepare(trial, split, 1)
+            self.assertEqual(trial["prefix"]["linear_providers"], split["linear_providers"])
         declared = _prepare(graph, plan, 1)
         info = dict(version=1, execution_plan=dict(states={"sample": {}}))
         with self.assertRaisesRegex(ValueError, "confirm linear provider"):

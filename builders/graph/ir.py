@@ -387,9 +387,10 @@ def _prepare(ir, plan, batch_size):
             raise ValueError("invalid contiguous history plan")
         if "linear_providers" in proof:
             providers = proof["linear_providers"]
+            choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"))
             if (not isinstance(providers, dict) or not providers or batch_size != 1 or fallback is not None
                     or plan.get("generation") != "greedy" or not proof.get("prefill_rows")
-                    or any(k not in ir["constants"] or v != "cublas" for k, v in providers.items())):
+                    or any(k not in ir["constants"] or v not in choices for k, v in providers.items())):
                 raise ValueError("invalid linear provider plan")
         if "parallel_linear" in proof:
             pairs = proof["parallel_linear"]

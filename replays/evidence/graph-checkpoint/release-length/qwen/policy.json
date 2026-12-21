@@ -1,0 +1,61 @@
+{
+  "schema": "graph-decoder-v1",
+  "selected": "original",
+  "screened": "original",
+  "artifact": {
+    "graph_sha256": "ce853f9707b57f84a359a6b44eac3f0274f455a4a68f4d23f1c423b241fadac5",
+    "worker_sha256": "288928a339cccdd84644a29159228252673754b0e0aa4bb07fb7c91eeeaaf3de",
+    "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+    "session_mib": 82,
+    "direct_stream": {
+      "turns": 16,
+      "cpu_placement": "inherit"
+    },
+    "manifest_sha256": "d9fe74499c41348b37f8ae74b23db4261127c283c27a3165749dc9c0a0a579bb"
+  },
+  "max_session_mib": 128,
+  "scores": {
+    "screen": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "contiguous": {
+        "speedup": 0.9947308702463025,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.9855310144907661,
+        "decode_speedup": 1.0040166059433913
+      }
+    },
+    "holdout": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "contiguous": {
+        "speedup": 0.9973143486849292,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.989734046249627,
+        "decode_speedup": 1.0049527081156722
+      }
+    }
+  },
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "ranking": "decode-first",
+  "require_top_scores": true,
+  "min_speedup": 1.0,
+  "report_sha256": "d2ded3b19b0dacb92d58ce0eb1ff18b353218eff5b2e9d3afd4fc1fd323e4b89",
+  "repeat_sha256": [
+    "e21fe0644ab170a29a0480580be5ef6e12020ac9a8199ca7c4ac91b579659b1c"
+  ]
+}

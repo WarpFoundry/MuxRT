@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 自回归选优与对标使用相同的生成长度（2026-12-22）
+
+MuxRT 102a0295 与 AxonMill f1bf96a 将自动选优调整为首 token 和后续 15 个 token。
+[两组双入口实测与复算](../replays/evidence/graph-checkpoint/release-length/)覆盖两种历史布局，
+均保留原方案。两仓共通过 217 项测试。旧版外部验收复算结果逐字节一致。
+本次只验证选优流程，未重测外部引擎，发布仍未通过。
+
 ## 按长短混合请求选择批量大小（2026-12-22）
 
 MuxRT 9d59a6bf 与 AxonMill 43d32ce 使用[同一组请求长度和生成预算](../replays/evidence/graph-checkpoint/mixed-widths/)。

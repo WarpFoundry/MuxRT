@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 从预览记录恢复双入口并完成外部对照（2026-12-22）
+
+MuxRT 70faf922 和 AxonMill 4813db6 从两组预览报告恢复 ONNX、Torch Export 部署。
+两组制品均复现原计划和权重，未重新搜索。使用原安装包执行[完整外部验收](../replays/evidence/graph-checkpoint/restored-suite/)。
+首 token 通过 9/12，后续 15 步通过 2/12，峰值显存通过 4/4。两组均存在 SGLang 答对而 MuxRT 答错的题。
+独立复算与原始判定逐字节相同。未发布。该结果适用于 94ea4d53 预览包的执行器。
+
 ## 解码计划校准和绑定边界（2026-12-22）
 
 [整图调度对照](../replays/evidence/graph-checkpoint/joint-dispatch/)使用 AxonMill 0a69c03 和 MuxRT 94ea4d53 预览包。

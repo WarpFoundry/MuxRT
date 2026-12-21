@@ -1,6 +1,8 @@
 """Explicit offline bindings for pure, shape-preserving BF16 matrix calls."""
 import hashlib
 
+from .libraries import hashes
+
 
 class Bindings:
     def __init__(self, path, offer):
@@ -8,16 +10,26 @@ class Bindings:
         self.revision = path.stat()
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        if (not isinstance(offer, dict) or set(offer) != {"schema", "source_sha256", "library_sha256", "calls"}
-                or offer["schema"] != "matrix-bindings-v1" or offer["source_sha256"] != digest
+        multi = isinstance(offer, dict) and offer.get("schema") == "matrix-bindings-v2"
+        fields = {"schema", "source_sha256", "library_sha256", "calls"}
+        if multi:
+            fields.add("extra_library_sha256")
+        if (not isinstance(offer, dict) or set(offer) != fields
+                or (not multi and offer["schema"] != "matrix-bindings-v1") or offer["source_sha256"] != digest
                 or not isinstance(offer["calls"], list) or not offer["calls"]):
             raise ValueError("invalid native bindings or source identity")
+        count = len(hashes(offer))
+        if multi and count < 2:
+            raise ValueError("expected multiple library identities")
         self.rules = {}
         self.used = set()
         self.libraries = {}
+        fields = {"domain", "name", "version", "arguments", "operation", "contract"}
+        if multi:
+            fields.add("slot")
         for entry in offer["calls"]:
-            if (not isinstance(entry, dict) or set(entry) != {"domain", "name", "version", "arguments",
-                                                             "operation", "contract"}
+            if (not isinstance(entry, dict) or set(entry) != fields
+                    or type(entry.get("slot", 0)) is not int or not 0 <= entry.get("slot", 0) < count
                     or entry["contract"] != "pure-bf16-same-shape"
                     or not all(isinstance(entry[k], str) for k in ("domain", "name", "operation"))):
                 raise ValueError("invalid binding contract")
@@ -67,7 +79,8 @@ class Bindings:
                 or any(x not in refs for x in inputs)):
             raise ValueError(f"{source}: unknown native call or arguments")
         self.used.add(key)
-        return graph.emit(source, "native", [refs[x] for x in inputs], operation=rule["operation"])
+        attrs = {"library": rule["slot"]} if rule.get("slot") else {}
+        return graph.emit(source, "native", [refs[x] for x in inputs], operation=rule["operation"], **attrs)
 
     def check_live(self, graph):
         current = self.path.stat()

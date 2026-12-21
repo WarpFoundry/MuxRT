@@ -20,10 +20,10 @@ public:
     decltype(&muxrt_graph_validate) validate;
     decltype(&muxrt_graph_launch) launch;
 
-    explicit OperatorLibrary(const std::filesystem::path& root) {
-        const auto path = root/"graph_ops.so";
+    explicit OperatorLibrary(const std::filesystem::path& root, unsigned slot=0) {
+        const auto path = root/(slot ? "graph_ops_"+std::to_string(slot)+".so" : "graph_ops.so");
         if (std::filesystem::is_symlink(path) || !std::filesystem::is_regular_file(path))
-            throw std::invalid_argument("expected packaged graph_ops.so");
+            throw std::invalid_argument("expected packaged "+path.filename().string());
         handle.reset(dlopen(std::filesystem::absolute(path).c_str(),RTLD_NOW|RTLD_LOCAL));
         if (!handle) throw std::runtime_error(dlerror());
         auto abi = symbol<decltype(&muxrt_graph_operator_abi)>("muxrt_graph_operator_abi");

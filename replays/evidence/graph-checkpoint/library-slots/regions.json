@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "examples": 3,
+  "host_sha256": "60b60270c3e59aea42b448789f51f6cf881a5b446ca44116a9180d8defa0299b",
+  "examples_sha256": "a18d1d2857f570db1b186083d7845a55982150b7e00044341fadc9bc159c41de",
+  "outputs_sha256": "bf5a62705ee363b588da790df67131dbfa1accf1facff1e7344bf3f1efeeb3ab",
+  "original_manifest_sha256": "846fef223c1ef2e6600d66a4ddcb18e8891163c0a7e980e48e1369a9e23f1dd7",
+  "files": {
+    "weights.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "graph_ops_1.so": "44a62374c56707a8e9caff2f01faa75c981ac21c192fd7432d3e2e7e4cc44267",
+    "worker": "59f453562b4a03e57cce1a5b591da9431103e8e0d19e04adcc409aac5a965fe8",
+    "muxrt_model.json": "0dda47683f972281017c84a8e569a9caabcf3266024f74e26884317f0c6f643b",
+    "graph_ops.so": "d5549390366d229e76bbfaa9ec8c2182ae6fd8cd63b9cd2d481f9cc8dda99e68"
+  },
+  "plan": {
+    "version": 2,
+    "graph_sha256": "7d8bc678a5284062f4855c1c45556cbbc24b368c64f4694a47cfad0d4d498692",
+    "weights_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "library_sha256": "d5549390366d229e76bbfaa9ec8c2182ae6fd8cd63b9cd2d481f9cc8dda99e68",
+    "regions": [
+      {
+        "operation": "demo.surround",
+        "inputs": [
+          "n0"
+        ],
+        "nodes": [
+          "n1",
+          "n2"
+        ]
+      },
+      {
+        "operation": "demo.surround",
+        "inputs": [
+          "n3"
+        ],
+        "nodes": [
+          "n4",
+          "n5"
+        ]
+      }
+    ],
+    "slot": 1,
+    "extra_library_sha256": [
+      "44a62374c56707a8e9caff2f01faa75c981ac21c192fd7432d3e2e7e4cc44267"
+    ]
+  }
+}

@@ -20,6 +20,10 @@ def main(worker=None):
     if worker is None:
         parser.add_argument("--worker", type=Path, required=True, help="trusted native executable run during packaging")
     parser.add_argument("--bindings", type=Path, help="explicit matrix-bindings-v1 for custom calls")
+    parser.add_argument("--extra-library", type=Path, action="append", default=[],
+                        help="additional trusted libraries in slot order for --bindings")
+    parser.add_argument("--retained-library", type=Path, action="append", default=[],
+                        help="other trusted libraries in slot order for a multi-library region plan")
     parser.add_argument("--operator-library", type=Path,
                         help="trusted CUDA graph_ops.so executed during inspection with a region --plan or --bindings")
     parser.add_argument("--inspect-plan", action="store_true",
@@ -31,6 +35,10 @@ def main(worker=None):
     parser.add_argument("--max-iterations", type=int,
                         help="feed the output matrix into the next step, up to this many iterations")
     args = parser.parse_args()
+    if args.extra_library and not args.bindings:
+        parser.error("--extra-library requires --bindings")
+    if args.retained_library and not (args.source.is_dir() and args.operator_library and args.plan):
+        parser.error("--retained-library requires a base, --plan and --operator-library")
     if args.max_iterations is not None and (args.source.is_dir() or args.plan):
         parser.error("--max-iterations requires a matrix export without a prefix plan")
     if args.row_range and (args.source.is_dir() or args.plan):
@@ -58,12 +66,13 @@ def main(worker=None):
             graph = load(args.source, stream=True, row_range=args.row_range, bindings=bindings)
             bindings.check_live(graph)
             graph.package(args.destination, max_iterations=args.max_iterations,
-                          native=(args.operator_library, offer), **options)
+                          native=([args.operator_library, *args.extra_library], offer), **options)
         elif args.operator_library:
             from .native import apply_regions
             if not args.source.is_dir() or args.inspect_plan:
                 parser.error("--operator-library requires a base directory and --plan")
-            apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library, args.batch_size)
+            apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library,
+                          args.batch_size, retained=args.retained_library)
         elif args.inspect_plan:
             report = inspect_plan(args.source, **options)
             payload = json.dumps(report, sort_keys=True, allow_nan=False, separators=(",", ":"))

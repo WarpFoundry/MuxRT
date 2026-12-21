@@ -51,6 +51,22 @@ class NativeRegionTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "same library"):
                     apply_regions(root, root/"out", None, dict(plan, library_sha256=proposed), lib)
 
+    def test_library_slots_append_and_reuse(self):
+        self.graph["nodes"][3] = dict(op="native", operation="keep", args=["n2"], shape=[2, 4])
+        plan = dict(self.plan, version=2, graph_sha256=_digest(self.graph),
+                    slot=1, extra_library_sha256=["c"*64])
+        for change in (dict(slot=0), dict(slot=True), dict(slot=2),
+                       dict(extra_library_sha256=["b"*64]), dict(extra_library_sha256=["c"*64, "d"*64])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                collapse(self.graph, self.sources, dict(plan, **change))
+        first, refs = collapse(self.graph, self.sources, plan)
+        self.assertEqual(first["nodes"][1]["library"], 1)
+        self.assertNotIn("library", first["nodes"][2])
+        for slot in (0, 1):
+            region = dict(operation="reuse", nodes=["n3"], inputs=["n2"])
+            second, _ = collapse(first, refs, dict(plan, graph_sha256=_digest(first), slot=slot, regions=[region]))
+            self.assertEqual(second["nodes"][-1].get("library", 0), slot)
+
     def test_order_and_edges(self):
         result, sources = collapse(self.graph, self.sources, self.plan)
         self.assertEqual(result["nodes"][1], dict(op="native", shape=[2, 4], args=["w0", "n0"],

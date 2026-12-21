@@ -127,15 +127,31 @@ Torch 使用默认重载和空版本，构建进程只声明签名。ONNX 使用
 执行器复用已有原生 ABI，不依赖构建机的框架或提供者代码。
 
 已绑定原生调用的部署仍可作为子图替换的基础包。已有原生节点可作为边界，
-不得被新区域覆盖。当前每张图使用一个原生库，构建时显式提供的库须与基础包、
-绑定记录中的库摘要相同。选择器回退到原图时仍保留该库。
+不得被新区域覆盖。已有库的顺序和文件摘要必须与原包及绑定记录一致。
+选择器回退到原图时保留已有库。
 参见[混合图实测](../../replays/evidence/graph-checkpoint/mixed-regions/README.md)。
 
 ## 将矩阵子图绑定到原生 CUDA 库
 
 图构建器随包提供 [operator_abi.h](../../extensions/graph-cuda/operator_abi.h)。
 只接受显式指定的可信共享库。检查阶段和运行阶段都会执行库内代码。
-图文件不能自行指定库路径。部署目录内的库名固定为 graph_ops.so。
+图文件不能自行指定库路径。首个库固定为 graph_ops.so，后续按编号命名为 graph_ops_1.so 等。
+每图最多 16 个不同的库。单库包沿用原格式。多库包使用 worker_options.operator_abi 2，
+各库仍实现 C ABI 1。工作进程在加载前检查编号连续性，按节点编号分派，并复用已加载的句柄。
+
+```sh
+muxrt import --graph input.onnx direct --bindings pair.json \
+  --operator-library first.so --extra-library second.so
+muxrt import --graph base candidate --plan regions-v2.json \
+  --operator-library second.so --retained-library first.so
+```
+
+直接导入时使用 `matrix-bindings-v2`，每项调用需提供从 0 开始的整数 `slot`。
+按序重复 `--extra-library` 指定其余库。区域替换的 version 2 计划通过顶层 `slot`
+选择本轮替换使用的库，可复用现有编号或在末尾新增一个库。
+`--retained-library` 按编号顺序列出其余库，跳过本轮选中的库。
+两种格式均使用 library_sha256 绑定首个库，extra_library_sha256 数组绑定其余库。
+构建器在检查前核对各文件摘要。参见[双库回放及计划样例](../../replays/evidence/graph-checkpoint/library-slots/README.md)。
 
 ```sh
 muxrt import --graph base candidate --plan regions.json --operator-library /abs/provider.so

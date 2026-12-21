@@ -98,6 +98,12 @@ class RowRange(unittest.TestCase):
         self.assertEqual(json.loads(inspect().stdout)["row_range"], [1, 8])
         graph["nodes"][1].update(op="native", operation="demo.gap")
         self.assertIn("at rows 5", inspect(operator_abi=1).stderr)
+        graph["nodes"][1].update(operation="demo.square", library=1)
+        self.assertIn("invalid operator library slot", inspect(operator_abi=1).stderr)
+        self.assertIn("non-contiguous", inspect(operator_abi=2).stderr)
+        graph["nodes"].append(dict(op="native", operation="demo.square", args=["n1"], shape=[8, 4]))
+        self.assertIn("graph_ops_1.so", inspect(operator_abi=2).stderr)
+        graph["nodes"].pop()
         graph["nodes"][1] = dict(op="transpose", args=["n0"], shape=[4, 4])
         graph["nodes"][0]["shape"] = [4, 4]
         graph["row_range"] = [1, 4]

@@ -662,7 +662,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                                    const Json& plan, Json* inspected, B* weights,
                                    uint64_t bytes, PanelLayouts* layouts_in_use, bool reuse,
                                    SharedBindings* shared=nullptr,
-                                   std::shared_ptr<OperatorLibrary> library={}) {
+                                   const std::vector<std::shared_ptr<OperatorLibrary>>& libraries={}) {
     const auto& graph = plan.at("options").at("graph");
     const auto& nodes = graph.at("nodes");
     const auto& constants = graph.at("constants");
@@ -967,7 +967,11 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
-        if (op==Op::native) inst.native=std::make_shared<NativeCall>(library,node,inst.args,shape,range);
+        if (op==Op::native) {
+            auto slot=node.value("library",0u);
+            require(slot<libraries.size(),"missing native operator library");
+            inst.native=std::make_shared<NativeCall>(libraries[slot],node,inst.args,shape,range);
+        }
         if (axis==Axis::scores && prefix.scores.count(id)) inst.score_window=prefix.scores.at(id);
         if (axis==Axis::bias || axis==Axis::probability)
             for (const auto& arg:inst.args) if (arg.score_window) inst.score_window=arg.score_window;
@@ -1239,14 +1243,28 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     if (options.contains("operator_abi")) {
         const auto& g=options.at("graph");
         const auto& abi=options.at("operator_abi");
-        require(abi.is_number_unsigned() && abi==MUXRT_GRAPH_OPERATOR_ABI &&
+        require(abi.is_number_unsigned() && (abi==1 || abi==2) &&
                 !options.contains("length_route") && !g.contains("prefix") && !g.contains("generation") &&
                 (plan.at("max_sessions")==1 || g.contains("row_range")) && g.at("nodes").at(0).at("op")=="input" &&
                 std::any_of(g.at("nodes").begin(),g.at("nodes").end(),
                             [](const Json& n){return n.at("op")=="native";}),
                 "native operators require a matrix forward graph and supported ABI");
-        return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,
-                     std::make_shared<OperatorLibrary>(root));
+        // Package format 2 selects a library per call. Each DSO still
+        // implements operator ABI 1. Validate all slots before loading any.
+        std::set<unsigned> slots;
+        for (const auto& node:g.at("nodes")) {
+            if (node.contains("library")) {
+                const auto& slot=node.at("library");
+                require(node.at("op")=="native" && abi==2 && slot.is_number_unsigned() &&
+                        slot>0 && slot<16,"invalid operator library slot");
+            }
+            if (node.at("op")=="native") slots.insert(node.value("library",0u));
+        }
+        require(*slots.rbegin()+1==slots.size() && (abi==2)==(slots.size()>1),
+                "non-contiguous operator library slots");
+        std::vector<std::shared_ptr<OperatorLibrary>> libraries;
+        for (auto slot:slots) libraries.push_back(std::make_shared<OperatorLibrary>(root,slot));
+        return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,libraries);
     }
     if (!options.contains("length_route"))
         return lower(pool,plan,inspected,weights,bytes,nullptr,false);

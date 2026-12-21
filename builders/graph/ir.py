@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
+from .libraries import filenames, hashes
+
 
 # Matrix operands only. Source-specific scalar attributes are decoded by each frontend.
 OPERANDS = {
@@ -178,7 +180,7 @@ class SourceGraph(_Topology):
             refs[x] = out.bind_chunks(self.sources[x], self.shapes[x], self.constants[x])
         for old, node in nodes.items():
             args = [refs[x] for x in node["args"]]
-            attrs = {k: node[k] for k in ("eps", "width", "operation") if k in node}
+            attrs = {k: node[k] for k in ("eps", "width", "operation", "library") if k in node}
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
         if row_range is not None:
             out.row_range = list(row_range)
@@ -401,7 +403,7 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
     # Its inspector shares lowering and resource accounting with load.
     options = dict(graph=ir)
     if native:
-        options["operator_abi"] = 1
+        options["operator_abi"] = 2 if len(filenames(ir)) > 1 else 1
     policy = dict(max_sessions=batch_size)
     if batch_size > 1:
         policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
@@ -459,7 +461,7 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
                     files=["weights.bin", "worker"])
 
     if native:
-        manifest["files"].append("graph_ops.so")
+        manifest["files"].extend(filenames(ir))
     mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
                    scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
                    weights_sha256=digest)
@@ -484,13 +486,19 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size, *, nat
         size, digest = _stage_weights(weights, folder/"weights.bin")
         if native:
             library, offer = native
-            if offer.get("schema") == "matrix-bindings-v1":
+            if offer.get("schema") in ("matrix-bindings-v1", "matrix-bindings-v2"):
                 offer = dict(offer, weights_sha256=digest)
             if digest != offer["weights_sha256"]:
                 raise ValueError("native region weight identity mismatch")
-            _, identity = _stage_weights(_file_chunks(library), folder/"graph_ops.so")
-            if identity != offer["library_sha256"]:
+            paths = library if isinstance(library, list) else [library]
+            names = filenames(ir)
+            expected = hashes(offer)
+            if not names or len(paths) != len(names) or len(expected) != len(names):
                 raise ValueError("native region library identity mismatch")
+            for src, name, wanted in zip(paths, names, expected, strict=True):
+                _, identity = _stage_weights(_file_chunks(src), folder/name)
+                if identity != wanted:
+                    raise ValueError("native region library identity mismatch")
         manifest, mapping = _describe(folder, folder/"worker", ir, sources, plan,
                                       batch_size, declared, size, digest, native=bool(native))
         if native:

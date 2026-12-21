@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 同图多原生库的选择与部署
+
+2026-12-21，MuxRT 与 AxonMill 2d34852 完成[双库回放](../replays/evidence/graph-checkpoint/library-slots/README.md)。
+Torch 和 ONNX 直接绑定以及从单库基础包追加第二个库得到相同的部署文件。
+错误候选被拒绝，正确候选在本次小图测试中通过 1.03 门槛。移走源包与构建库后，
+独立包的 3 组留出结果与 PyTorch 一致。缺库和库顺序错误均被拒绝。此记录不覆盖通用引擎性能。
+
 ## 保留原生调用并优化前后子图
 
 2026-12-21，MuxRT 与 AxonMill f05b8de 完成[混合图回放](../replays/evidence/graph-checkpoint/mixed-regions/README.md)。

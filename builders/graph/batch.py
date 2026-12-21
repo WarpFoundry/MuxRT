@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from .libraries import filenames, identities
 from .device import CudaDevice, hardware
 
 
@@ -141,20 +142,22 @@ def static_identity(folder):
     graph = options["graph"]
     session = target["session_mib"]["$device"]
     native = any(n["op"] == "native" for n in graph["nodes"])
-    files = ["weights.bin", "worker"] + (["graph_ops.so"] if native else [])
+    files = ["weights.bin", "worker"] + filenames(graph)
+    libraries = identities(package, graph)
     deploy = json.loads((folder/"deploy.json").read_bytes())
     if (digest(deploy) != digest(dict(models=[dict(device="gpu", path="package", prewarm=False)]))
             or manifest["model"] != "graph" or manifest["tasks"] != ["forward"]
             or set(manifest["targets"]) != {"cuda"} or sorted(manifest["files"]) != sorted(files)
             or target["native_worker"] != "worker" or target["max_sessions"] != 1
             or set(options) != ({"graph", "operator_abi"} if native else {"graph"})
-            or (native and options["operator_abi"] != 1)
+            or (native and options["operator_abi"] != (2 if len(libraries) > 1 else 1))
             or graph["dtype"] != "bf16" or graph["nodes"][0]["op"] != "input"
             or "prefix" in graph or "generation" in graph or type(session) is not int or session < 1):
         raise ValueError("expected single-session static BF16 deployment")
     return dict(manifest_sha256=hashlib.sha256(raw).hexdigest(), worker_sha256=sha(package/"worker"),
                 weights_sha256=sha(package/"weights.bin"), session_mib=session,
-                library_sha256=sha(package/"graph_ops.so") if native else None)
+                library_sha256=libraries[0] if native else None,
+                **({"extra_library_sha256": libraries[1:]} if len(libraries) > 1 else {}))
 
 
 def decoder_identity(folder, max_length=1):

@@ -13,6 +13,7 @@ from time import perf_counter_ns
 from builders.graph.batch import decoder_identity, digest, inspect_pair, sha, static_identity
 from builders.graph.device import CudaDevice
 from builders.graph.native import collapse
+from builders.graph.libraries import hashes
 from .graph_baseline import receive
 from . import graph_bursts
 from .native_stock.paired import Monitor
@@ -30,7 +31,8 @@ def inspect(folders):
     sources = json.loads((folders["original"]/"mapping.json").read_bytes())["sources"]
     if len({digest(v) for v in artifacts.values()}) != len(folders):
         raise ValueError("expected distinct candidates")
-    if base["library_sha256"] and any(a["library_sha256"] != base["library_sha256"] for a in artifacts.values()):
+    retained = hashes(base) if base["library_sha256"] else []
+    if retained and any(hashes(a)[:len(retained)] != retained for a in artifacts.values()):
         raise ValueError("changed library for retained native calls")
     for name, artifact in artifacts.items():
         if name == "original":
@@ -41,7 +43,7 @@ def inspect(folders):
         if (artifact["worker_sha256"] != base["worker_sha256"]
                 or artifact["weights_sha256"] != base["weights_sha256"]
                 or plan["weights_sha256"] != base["weights_sha256"]
-                or artifact["library_sha256"] != plan["library_sha256"]
+                or hashes(artifact) != hashes(plan)
                 or digest(expected) != digest(graph(folder))):
             raise ValueError("candidate does not implement the offered regions on the same base")
     return artifacts

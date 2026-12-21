@@ -190,6 +190,26 @@ class StaticPolicy(TestCase):
         with self.assertRaises(ValueError):
             select(self.policy, self.host, [self.folder, self.folder], 4)
 
+    def test_second_library_is_part_of_selection(self):
+        from .batch import static_identity
+        path = self.package/"muxrt_model.json"
+        data = json.loads(path.read_bytes())
+        options = data["targets"]["cuda"]["worker_options"]
+        options["operator_abi"] = 2
+        options["graph"]["nodes"].append(dict(op="native", library=1))
+        data["files"].append("graph_ops_1.so")
+        path.write_text(json.dumps(data))
+        extra = self.package/"graph_ops_1.so"
+        extra.write_bytes(b"second")
+        policy = dict(self.policy, artifact=static_identity(self.folder))
+        self.assertEqual(select(policy, self.host, [self.folder], 4), self.folder/"deploy.json")
+        extra.write_bytes(b"other")
+        with self.assertRaises(ValueError):
+            select(policy, self.host, [self.folder], 4)
+        extra.unlink()
+        with self.assertRaises(ValueError):
+            select(policy, self.host, [self.folder], 4)
+
     def test_changed_files(self):
         for path in self.package.iterdir():
             original = path.read_bytes()

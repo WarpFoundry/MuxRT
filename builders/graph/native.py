@@ -1,14 +1,26 @@
 """Validate explicit static region offers against an inert normalized graph."""
-import hashlib
 import json
 from pathlib import Path
 
+from .libraries import filenames, hashes, identities
 from .ir import _digest, _file_chunks, _package, _read_base
 
 
 def collapse(graph, sources, plan):
     fields = {"version", "graph_sha256", "weights_sha256", "library_sha256", "regions"}
-    if (set(plan) != fields or type(plan["version"]) is not int or plan["version"] != 1
+    slot = 0
+    existing = len(filenames(graph))
+    if plan.get("version") == 2:
+        fields.update({"extra_library_sha256", "slot"})
+        slot = plan.get("slot")
+        count = len(hashes(plan))
+        if (count < 2 or type(slot) is not int or not 0 <= slot < count
+                or existing not in (count, count-1)
+                or (existing < count and slot != count-1)):
+            raise ValueError("invalid region library slot")
+    elif plan.get("version") != 1 or existing > 1:
+        raise ValueError("expected matching native region plan version")
+    if (set(plan) != fields or type(plan["version"]) is not int
             or plan["graph_sha256"] != _digest(graph)
             or not isinstance(plan["regions"], list) or not plan["regions"]):
         raise ValueError("invalid native region plan or graph identity")
@@ -42,6 +54,8 @@ def collapse(graph, sources, plan):
         hidden.update(ids[:-1])
         calls[ids[-1]] = dict(op="native", operation=region["operation"], args=inputs,
                               shape=nodes[ids[-1]]["shape"])
+        if slot:
+            calls[ids[-1]]["library"] = slot
     refs = {k: k for k in graph["constants"]}
     result = []
     for key, node in nodes.items():
@@ -55,19 +69,20 @@ def collapse(graph, sources, plan):
     return dict(graph, nodes=result), {new: sources[old] for old, new in refs.items()}
 
 
-def apply_regions(base, destination, worker, plan, library, batch_size=1):
+def apply_regions(base, destination, worker, plan, library, batch_size=1, *, retained=()):
     package, graph, sources = _read_base(base, plan)
     if batch_size != 1 and "row_range" not in graph:
         raise ValueError("native batching requires bounded rows")
     if any(node["op"] == "native" for node in graph["nodes"]):
         # Never load executable code from the base. Pin existing operations to
         # their original library and stage only the caller's verified copy.
-        with (package/"graph_ops.so").open("rb") as stream:
-            identity = hashlib.file_digest(stream, "sha256").hexdigest()
+        existing = identities(package, graph)
         receipt = json.loads((Path(base)/"mapping.json").read_bytes()).get("native_plan")
-        if (not isinstance(receipt, dict) or receipt.get("library_sha256") != identity
-                or plan.get("library_sha256") != identity):
+        if (not isinstance(receipt, dict) or hashes(receipt) != existing
+                or hashes(plan)[:len(existing)] != existing):
             raise ValueError("existing native calls require the same library")
     rewritten, mapping = collapse(graph, sources, plan)
+    paths = list(retained)
+    paths.insert(plan.get("slot", 0), library)
     _package(rewritten, mapping, _file_chunks(package/"weights.bin"), destination, worker,
-             None, batch_size, native=(library, plan))
+             None, batch_size, native=(paths, plan))

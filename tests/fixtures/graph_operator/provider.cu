@@ -2,6 +2,9 @@
 #include "operator_abi.h"
 #include <cuda_bf16.h>
 #include <cstring>
+#ifndef DEMO_OPERATION
+#define DEMO_OPERATION "demo.square"
+#endif
 #ifndef DEMO_THREADS
 #define DEMO_THREADS 128
 #endif
@@ -12,7 +15,7 @@ extern "C" int muxrt_graph_validate(const muxrt_graph_call* c) {
     if (!std::strcmp(c->operation,"demo.gap") && c->output.rows==5) return 1;
     return c->count!=1 || c->inputs[0].rows!=c->output.rows ||
            c->inputs[0].columns!=c->output.columns ||
-           (std::strcmp(c->operation,"demo.square") && std::strcmp(c->operation,"demo.gap") &&
+           (std::strcmp(c->operation,DEMO_OPERATION) && std::strcmp(c->operation,"demo.gap") &&
             std::strcmp(c->operation,"demo.incorrect"));
 }
 

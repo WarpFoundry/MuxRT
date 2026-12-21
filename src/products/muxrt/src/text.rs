@@ -124,34 +124,13 @@ fn stream_text(
     let mut decoder = tokenizer.decode_stream(true);
     let mut ids = Vec::new();
     let mut written = String::new();
-    let mut step = executor.start(job)?;
-    loop {
-        let done = step.output.is_some();
-        let value = if let Some(value) = step.output {
-            value
-        } else if let Some(boundary) = step.input_boundary {
-            boundary.update
-        } else {
-            step = executor.step("completion")?;
-            continue;
-        };
-        let [id]: [u32; 1] = serde_json::from_value(value["token_ids"].clone())?;
+    let result = executor.complete_with_input(job, |partial| {
+        let [id]: [u32; 1] = serde_json::from_value(partial["token_ids"].clone())?;
         ids.push(id);
-        let stop = cfg.eos_token_ids.contains(&id);
         ensure!(
-            done == (stop || ids.len() == limit),
+            ids.len() < limit && !cfg.eos_token_ids.contains(&id),
             "invalid completion boundary"
         );
-        if done {
-            // Flush any buffered bytes, including a partial UTF-8 sequence at the limit.
-            let full = decode(tokenizer, &cfg.eos_token_ids, &ids)?;
-            let tail = full
-                .strip_prefix(&written)
-                .context("unstable streaming tokenizer")?;
-            writeln!(out, "{tail}")?;
-            out.flush()?;
-            return Ok(());
-        }
         ensure!(
             tokenizer.id_to_token(id).is_some(),
             "generated ID outside tokenizer vocabulary"
@@ -161,15 +140,26 @@ fn stream_text(
             out.flush()?;
             written.push_str(&text);
         }
-        step = executor.append_input(
-            "completion",
-            muxrt::InputChunk {
-                sequence: (ids.len() - 1) as u64,
-                end: ids.len() + 1 == limit,
-                data: json!({"max_new_tokens":1}),
-            },
-        )?;
-    }
+        Ok(muxrt::InputChunk {
+            sequence: (ids.len() - 1) as u64,
+            end: ids.len() + 1 == limit,
+            data: json!({"max_new_tokens":1}),
+        })
+    })?;
+    let [last]: [u32; 1] = serde_json::from_value(result["token_ids"].clone())?;
+    ids.push(last);
+    ensure!(
+        ids.len() == limit || cfg.eos_token_ids.contains(&last),
+        "incomplete decoder output"
+    );
+    // Flush any buffered bytes, including a partial UTF-8 sequence at the limit.
+    let full = decode(tokenizer, &cfg.eos_token_ids, &ids)?;
+    let tail = full
+        .strip_prefix(&written)
+        .context("unstable streaming tokenizer")?;
+    writeln!(out, "{tail}")?;
+    out.flush()?;
+    Ok(())
 }
 
 fn generate(

@@ -56,8 +56,27 @@ def load_model(context):
     };
     let mut source = load("src")?;
     let mut target = load("dst")?;
+    let interrupted = source.complete_with_input(job("stream"), |update| {
+        assert_eq!(update, json!(1));
+        anyhow::bail!("input interrupted")
+    });
+    assert_eq!(interrupted.unwrap_err().to_string(), "input interrupted");
+    assert!(source
+        .complete_with_input(job("stream"), |_| Ok(chunk(3, 1)))
+        .is_err());
+    let mut seen = Vec::new();
+    let result = source.complete_with_input(job("stream"), |update| {
+        let sequence = seen.len() as u64;
+        seen.push(update);
+        Ok(chunk(sequence, 1))
+    })?;
+    assert_eq!(seen, [json!(1), json!(2)]);
+    assert_eq!(result, json!(3));
     for id in ["held", "stale"] {
         source.start(job(id))?;
+        assert!(source
+            .complete_with_input(job(id), |_| unreachable!())
+            .is_err());
         assert!(source.save_input_boundary(id, 0, &json!(1), 1024)? > 1);
     }
     assert!(source

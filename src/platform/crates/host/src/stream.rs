@@ -1,39 +1,76 @@
-use crate::Executor;
+use crate::{Executor, InputChunk, Request};
 use anyhow::{Context, Result};
+use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 
 impl Executor {
     /// Run one self-contained request to completion using the deployment turn limit.
-    /// Use start and append_input instead for interactive requests.
-    pub fn complete(&mut self, job: crate::Request) -> Result<serde_json::Value> {
+    pub fn complete(&mut self, job: Request) -> Result<Value> {
+        self.complete_with_input(job, |_| {
+            anyhow::bail!("completion requires a self-contained request")
+        })
+    }
+
+    /// Drive one request on an idle executor. The callback receives each
+    /// model-defined partial update and returns the next sequenced input.
+    /// Returning an error cancels this request before returning to the caller.
+    /// If cancellation also fails, drop the executor.
+    pub fn complete_with_input(
+        &mut self,
+        job: Request,
+        next: impl FnMut(Value) -> Result<InputChunk>,
+    ) -> Result<Value> {
         anyhow::ensure!(
             self.sessions.is_empty(),
             "completion needs an idle executor"
         );
+        self.drive(job, self.stream_turns, None, next)
+    }
+
+    fn drive(
+        &mut self,
+        job: Request,
+        limit: u64,
+        mut trace: Option<&mut Vec<Value>>,
+        mut next: impl FnMut(Value) -> Result<InputChunk>,
+    ) -> Result<Value> {
+        let combine = limit > 1 && !job.trace && self.sessions.is_empty();
         let id = job.id.clone();
-        let limit = if job.trace { 1 } else { self.stream_turns };
         let mut step = self.start(job)?;
         loop {
+            if let Some(steps) = &mut trace {
+                steps.push(json!({"phase":step.phase,"resources":step.telemetry}));
+            }
             if let Some(output) = step.output {
                 return Ok(output);
             }
-            if step.input_boundary.is_some() {
-                self.cancel(&id)?;
-                anyhow::bail!("completion requires a self-contained request");
-            }
-            step = self.advance_stream(&id, limit)?;
-        }
-    }
-
-    fn advance_stream(&mut self, id: &str, limit: u64) -> Result<crate::Progress> {
-        if limit > 1 {
-            self.apply(crate::InstanceCommand::StreamTurns {
-                id,
-                limit,
-                chunk: None,
-            })
-        } else {
-            self.step(id)
+            let chunk = step.input_boundary.map(|b| next(b.update)).transpose();
+            let progress = chunk.and_then(|input| {
+                if combine {
+                    self.apply(crate::InstanceCommand::StreamTurns {
+                        id: &id,
+                        limit,
+                        chunk: input.as_ref(),
+                    })
+                } else if let Some(input) = input {
+                    self.append_input(&id, input)
+                } else {
+                    self.step(&id)
+                }
+            });
+            step = match progress {
+                Ok(step) => step,
+                Err(error) => {
+                    // A rejected chunk can leave a retryable session. The
+                    // high-level call owns it until completion or cancellation.
+                    if self.sessions.contains_key(&id) {
+                        self.cancel(&id).with_context(|| {
+                            format!("failed to cancel {id} after stream error: {error:#}")
+                        })?;
+                    }
+                    return Err(error);
+                }
+            };
         }
     }
 }
@@ -61,44 +98,21 @@ pub(crate) fn stream_with_turns(
     let mut lines = input.lines();
     let mut line = lines.next().context("missing request")??;
     loop {
-        let job: crate::Request = serde_json::from_str(&line)?;
-        let trace = reuse && job.trace;
-        let combine = limit > 1 && !job.trace && exec.sessions.is_empty();
-        let id = job.id.clone();
-        let mut steps = Vec::new();
-        let mut step = exec.start(job)?;
-        loop {
-            if trace {
-                steps.push(serde_json::json!({"phase":step.phase,"resources":step.telemetry}));
-            }
-            if let Some(value) = step.output {
-                let mut reply = serde_json::json!({"ok":value});
-                if trace {
-                    reply["trace"] = steps.into();
-                }
-                writeln!(output, "{reply}")?;
-                output.flush()?;
-                break;
-            }
-            step = if let Some(boundary) = step.input_boundary {
-                writeln!(output, "{}", serde_json::json!({"partial":boundary.update}))?;
-                output.flush()?;
-                let chunk = serde_json::from_str(
-                    &lines.next().context("stream ended before final input")??,
-                )?;
-                if combine {
-                    exec.apply(crate::InstanceCommand::StreamTurns {
-                        id: &id,
-                        limit,
-                        chunk: Some(&chunk),
-                    })?
-                } else {
-                    exec.append_input(&id, chunk)?
-                }
-            } else {
-                exec.advance_stream(&id, if combine { limit } else { 1 })?
-            };
+        let job: Request = serde_json::from_str(&line)?;
+        let mut trace = (reuse && job.trace).then(Vec::new);
+        let value = exec.drive(job, limit, trace.as_mut(), |partial| {
+            writeln!(output, "{}", json!({"partial":partial}))?;
+            output.flush()?;
+            Ok(serde_json::from_str(
+                &lines.next().context("stream ended before final input")??,
+            )?)
+        })?;
+        let mut reply = json!({"ok":value});
+        if let Some(steps) = trace {
+            reply["trace"] = steps.into();
         }
+        writeln!(output, "{reply}")?;
+        output.flush()?;
         if !reuse {
             break;
         }

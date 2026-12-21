@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 安装包分阶段验收未通过
+
+2026-12-21，RTX 5060 Ti，Qwen3-0.6B BF16，四路并发，[两种启动顺序的记录](../replays/evidence/installed-stages/summary.json)。
+相对 SGLang 1.0.0，首 token 输入吞吐提升 72.67% / 59.31%，Decode 提升 6.97% / 5.82%。
+相对 vLLM 0.35.0，输入提升 81.36% / 65.54%，Decode 下降 4.68% / 3.72%，端到端下降 2.80% / 2.23%。
+各组均答对 17/32，EOS 前输出一致，MuxRT 采样显存峰值均较低。
+vLLM 初测峰值 2232 MiB 超过旧上限 2060 MiB，保留在 diagnostic/over-budget。
+后续双方上限均为 2304 MiB，diagnostic/probe 为补充运行时精度记录前的试跑。
+SGLang 组双方上限均为 6144 MiB。[复验说明](native-comparison.md#installed-bf16-stage-check)。
+本项仅覆盖原生文本路径，SGLang-Omni 和 SGLang Diffusion 仍需独立验收。
+
 ## 加载后封闭的 CUDA 固定池
 
 2026-12-21，RTX 5060 Ti，MuxRT `9752aa63` 对应的主包和图导入器 `pool`，AxonMill `af4370a`。

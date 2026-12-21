@@ -42,6 +42,17 @@ def memory_samples(proc, report, budget):
             report["gpu_memory"] = pending.result()
 
 
+def verify_checkpoint(files, release):
+    def selected(source):
+        return {name: value for name, value in source.items()
+                if name.endswith(".safetensors") or name == "config.json"}
+
+    expected = selected(files)
+    if ("config.json" not in expected or len(expected) < 2
+            or expected != {k: v["sha256"] for k, v in selected(release).items()}):
+        raise ValueError("deployed checkpoint differs from requested model")
+
+
 @contextmanager
 def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None, calibrated_bundle=None):
     if binary:
@@ -72,13 +83,12 @@ def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None, calib
             timing = plan["options"]["muxrt_resolution"].get("layout_timing")
             if not timing or timing["layout"] != plan["options"].get("muxrt_resident_layout"):
                 raise ValueError("calibrated layout missing or inconsistent")
-            weights = {k: v for k, v in report["files"].items() if k.endswith(".safetensors")}
-            deployed = {k: v["sha256"] for k, v in plan["release"].items() if k.endswith(".safetensors")}
-            if not weights or weights != deployed or plan["release"]["config.json"]["sha256"] != report["files"]["config.json"]:
-                raise ValueError("calibrated checkpoint differs from requested model")
             report["layout_timing"] = timing
         path = tmp / "live.json" if calibrated_bundle is not None else target / "live.json"
         path.write_text(json.dumps(catalog))
+        verify_checkpoint(report["files"] if "files" in report else identity(model)["files"], plan["release"])
+        report["host_sha256"] = sha256(binary.read_bytes()).hexdigest()
+        report["descriptor"] = json.loads((target/"package/plugin.json").read_bytes())
         report.update(reduction_receipt(target, plan))
         if "execution_plan" in plan:
             report.update(execution_plan=plan["execution_plan"], state_spec=plan["state_spec"])
@@ -229,6 +239,14 @@ def run(model, binary, seed, stream=False, lookup_only=False, width=4, sequence_
                 key += len(case)
             if i >= 0:
                 report["trials"].append(trial)
+        if binary and isolate_first:
+            proc.stdin.write(b'{"instances":true}\n')
+            proc.stdin.flush()
+            state, = json.loads(proc.stdout.readline())["instances"].values()
+            if state["state"] != "ready":
+                raise ValueError("expected one ready native instance")
+            loaded = state["load_report"]
+            report["loaded"] = {k: loaded[k] for k in ("weights", "kv_dtype", "kv_bytes", "page_tokens")}
     return report
 
 

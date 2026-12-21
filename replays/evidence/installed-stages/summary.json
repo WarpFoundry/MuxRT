@@ -1,0 +1,435 @@
+{
+  "release": {
+    "archive_sha256": "0305ca57b7511b7a96cff03bb5c6a1e687fedabfe70566fc9625f293db81abb5",
+    "version": "MuxRT stage",
+    "host_sha256": "e792340363510b77398bac710a8b10fa199e95fcf5f78b7bbddf96ad7f686ecf",
+    "plugins": {
+      "7c6e8ea9b4cbe617a70f3a77ca78532fb7bad7b6100b739ac37a1013e0e3b957": "29b8232e563c81ceac79a174991a33821647ddccaab7fe04bf297780447bca33",
+      "98e56d8876b8cf88082acd2b4adbf2edb3e8bde9c6204acb83f478dda12f629f": "055dafca4c363b7c230a0f70c87e0d082ad4b794223f83eec1a6ade2c4397acc",
+      "76e8dddd531926029497dacbd453f981983ecd3642abed4568c9ff9900733ae6": "b76b475a002185b31cb4370c9833d83668341fce9a6a6320545acb14198eb98c",
+      "7abea3839df289c04823db63ab9f0641e14bc528b693310f819349a657ba5d15": "b76b475a002185b31cb4370c9833d83668341fce9a6a6320545acb14198eb98c",
+      "f0ac766e339cc2afd18c535718282a29128cbd7f2171450f9b5dd1329ac66f6e": "b76b475a002185b31cb4370c9833d83668341fce9a6a6320545acb14198eb98c",
+      "a0705e654a1a1003a46eea9177e1c354ffa5866615a8410966defe545ed2d6ea": "37a0a56420c76ef204ee45e72dcf6df23e205fa30ecb38129f03e90d3d2a6d46",
+      "a0691c92c3699a894fc531d97b888acc079ac9633c5cfcfb000b4efcfdb35f0a": "7e934c545bdf795c31e03edc81b05b498136b613b4b12454e418427ea817adf5"
+    }
+  },
+  "seed": 408024,
+  "drift": {
+    "Qwen3-0.6B": 0
+  },
+  "comparisons": [
+    {
+      "order": "bf16",
+      "windows": [
+        [
+          1708092806389051,
+          1708094850431456
+        ],
+        [
+          1708122284988267,
+          1708124132310243
+        ]
+      ],
+      "gains": [
+        72.67155755469135,
+        6.9715505325328,
+        8.843611479489377
+      ],
+      "calibrated": false,
+      "parity": true,
+      "peaks": [
+        3024093184,
+        2665480192
+      ],
+      "correct": [
+        17,
+        17
+      ],
+      "required_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "solved_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "lost": [],
+      "gained": [],
+      "visible_differences": 0,
+      "rates": [
+        [
+          16454.867629309214,
+          1081.345835109381,
+          1048.3643309139404
+        ],
+        [
+          28412.876229090936,
+          1156.7324064354702,
+          1141.0775992295178
+        ]
+      ],
+      "reference_version": "1.0.0",
+      "host_sha256": "e792340363510b77398bac710a8b10fa199e95fcf5f78b7bbddf96ad7f686ecf",
+      "loaded": {
+        "weights": "BF16",
+        "kv_dtype": "BF16",
+        "kv_bytes": 469762048,
+        "page_tokens": 16
+      },
+      "worker": "b76b475a002185b31cb4370c9833d83668341fce9a6a6320545acb14198eb98c",
+      "layout": "row-cache-28",
+      "schedule": "5efbeffd8115f092f9e5e79bc75b4cc497e08fb9bdb9a723266767b49b0ee8a7",
+      "device": [
+        {
+          "device_sha256": "bef6628e82678fba2723e7c6cd6065fce106f95dbf0abb543e8a35e1c9039e8d",
+          "name": "NVIDIA GeForce RTX 5060 Ti",
+          "driver": "595.112.07"
+        }
+      ],
+      "version": "MuxRT stage",
+      "model": "Qwen3-0.6B",
+      "reference": "sglang",
+      "budget_mib": 6144
+    },
+    {
+      "order": "bf16-reverse",
+      "windows": [
+        [
+          1708144933505661,
+          1708146972884559
+        ],
+        [
+          1708127000172649,
+          1708128870948209
+        ]
+      ],
+      "gains": [
+        59.31120311934597,
+        5.821047579444394,
+        7.538247848021373
+      ],
+      "calibrated": false,
+      "parity": true,
+      "peaks": [
+        3024093184,
+        2665480192
+      ],
+      "correct": [
+        17,
+        17
+      ],
+      "required_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "solved_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "lost": [],
+      "gained": [],
+      "visible_differences": 0,
+      "rates": [
+        [
+          17492.341634178287,
+          1080.2349937418412,
+          1047.9963014327404
+        ],
+        [
+          27867.259911155692,
+          1143.115986697362,
+          1126.9968600728375
+        ]
+      ],
+      "reference_version": "1.0.0",
+      "host_sha256": "e792340363510b77398bac710a8b10fa199e95fcf5f78b7bbddf96ad7f686ecf",
+      "loaded": {
+        "weights": "BF16",
+        "kv_dtype": "BF16",
+        "kv_bytes": 469762048,
+        "page_tokens": 16
+      },
+      "worker": "b76b475a002185b31cb4370c9833d83668341fce9a6a6320545acb14198eb98c",
+      "layout": "row-cache-28",
+      "schedule": "5efbeffd8115f092f9e5e79bc75b4cc497e08fb9bdb9a723266767b49b0ee8a7",
+      "device": [
+        {
+          "device_sha256": "bef6628e82678fba2723e7c6cd6065fce106f95dbf0abb543e8a35e1c9039e8d",
+          "name": "NVIDIA GeForce RTX 5060 Ti",
+          "driver": "595.112.07"
+        }
+      ],
+      "version": "MuxRT stage",
+      "model": "Qwen3-0.6B",
+      "reference": "sglang",
+      "budget_mib": 6144
+    },
+    {
+      "order": "bf16",
+      "windows": [
+        [
+          1708157248469059,
+          1708159363383598
+        ],
+        [
+          1708164198638105,
+          1708166328044617
+        ]
+      ],
+      "gains": [
+        81.35520970037307,
+        -4.684985860411384,
+        -2.804648617361627
+      ],
+      "calibrated": false,
+      "parity": false,
+      "peaks": [
+        2116026368,
+        2027945984
+      ],
+      "correct": [
+        17,
+        17
+      ],
+      "required_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "solved_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "lost": [],
+      "gained": [],
+      "visible_differences": 0,
+      "rates": [
+        [
+          14846.372171459743,
+          1047.8394216863285,
+          1016.7302929997074
+        ],
+        [
+          26924.669384448647,
+          998.7482929405076,
+          988.2145808947944
+        ]
+      ],
+      "reference_version": "0.35.0",
+      "host_sha256": "e792340363510b77398bac710a8b10fa199e95fcf5f78b7bbddf96ad7f686ecf",
+      "loaded": {
+        "weights": "BF16",
+        "kv_dtype": "BF16",
+        "kv_bytes": 469762048,
+        "page_tokens": 16
+      },
+      "worker": "b76b475a002185b31cb4370c9833d83668341fce9a6a6320545acb14198eb98c",
+      "layout": null,
+      "schedule": "5efbeffd8115f092f9e5e79bc75b4cc497e08fb9bdb9a723266767b49b0ee8a7",
+      "device": [
+        {
+          "device_sha256": "bef6628e82678fba2723e7c6cd6065fce106f95dbf0abb543e8a35e1c9039e8d",
+          "name": "NVIDIA GeForce RTX 5060 Ti",
+          "driver": "595.112.07"
+        }
+      ],
+      "version": "MuxRT stage",
+      "model": "Qwen3-0.6B",
+      "reference": "vllm",
+      "budget_mib": 2304
+    },
+    {
+      "order": "bf16-reverse",
+      "windows": [
+        [
+          1708180050066603,
+          1708182143029081
+        ],
+        [
+          1708169335304300,
+          1708171440439583
+        ]
+      ],
+      "gains": [
+        65.53567424907116,
+        -3.7172600429741687,
+        -2.2273354803640233
+      ],
+      "calibrated": false,
+      "parity": false,
+      "peaks": [
+        2116026368,
+        2027945984
+      ],
+      "correct": [
+        17,
+        17
+      ],
+      "required_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "solved_ids": [
+        "copy/0",
+        "copy/1",
+        "copy/2",
+        "copy/3",
+        "copy/4",
+        "copy/5",
+        "copy/6",
+        "copy/7",
+        "count/0",
+        "count/1",
+        "count/2",
+        "count/3",
+        "count/4",
+        "count/5",
+        "count/6",
+        "count/7",
+        "sort/6"
+      ],
+      "lost": [],
+      "gained": [],
+      "visible_differences": 0,
+      "rates": [
+        [
+          17359.247371904883,
+          1046.6163517873024,
+          1020.2614229095363
+        ],
+        [
+          28735.747181646915,
+          1007.710900339079,
+          997.5367782446054
+        ]
+      ],
+      "reference_version": "0.35.0",
+      "host_sha256": "e792340363510b77398bac710a8b10fa199e95fcf5f78b7bbddf96ad7f686ecf",
+      "loaded": {
+        "weights": "BF16",
+        "kv_dtype": "BF16",
+        "kv_bytes": 469762048,
+        "page_tokens": 16
+      },
+      "worker": "b76b475a002185b31cb4370c9833d83668341fce9a6a6320545acb14198eb98c",
+      "layout": null,
+      "schedule": "5efbeffd8115f092f9e5e79bc75b4cc497e08fb9bdb9a723266767b49b0ee8a7",
+      "device": [
+        {
+          "device_sha256": "bef6628e82678fba2723e7c6cd6065fce106f95dbf0abb543e8a35e1c9039e8d",
+          "name": "NVIDIA GeForce RTX 5060 Ti",
+          "driver": "595.112.07"
+        }
+      ],
+      "version": "MuxRT stage",
+      "model": "Qwen3-0.6B",
+      "reference": "vllm",
+      "budget_mib": 2304
+    }
+  ],
+  "passed": false
+}

@@ -1,9 +1,15 @@
 import unittest
+from hashlib import sha256
+import json
+import tarfile
+from tempfile import TemporaryDirectory
 
 from pathlib import Path
 from unittest.mock import patch
 
-from check_bf16_release import check_release, qualify, retain_answers
+from check_bf16_release import check_release, qualify, retain_answers, inventory, verify_installed
+from client_burst import verify_checkpoint
+from vllm_runtime import bf16_kv_bytes
 
 
 def sample():
@@ -13,6 +19,48 @@ def sample():
                  windows=[(10*i,10*i+2), (10*i+3,10*i+5)])
             for i,(ref,order) in enumerate((ref,order) for ref in ("sglang","vllm")
                                             for order in ("bf16","bf16-reverse"))]
+
+
+class Installed(unittest.TestCase):
+    def test_checkpoint_requires_complete_matching_weights(self):
+        files = {"config.json": "arch", "model.safetensors": "weights", "tokenizer.json": "tokenizer"}
+        release = {k: {"sha256": v} for k, v in files.items()}
+        verify_checkpoint(files, release)
+        for key in ("model.safetensors", "config.json", "other.safetensors"):
+            with self.assertRaises(ValueError):
+                verify_checkpoint(files, dict(release, **{key: {"sha256": "other"}}))
+        with self.assertRaises(ValueError):
+            verify_checkpoint({"config.json": "arch"}, {"config.json": release["config.json"]})
+
+    def test_archive_binding(self):
+        profile = b'{"model_type":"fixture"}'
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)/"muxrt-test-linux-x86_64"
+            plugin = root/"plugins/fixture"
+            plugin.mkdir(parents=True)
+            (root/"bin").mkdir()
+            (root/"bin/muxrt").write_bytes(b"host")
+            (plugin/"plugin.json").write_bytes(profile)
+            (plugin/"worker").write_bytes(b"native")
+            path = root.with_suffix(".tar.gz")
+            with tarfile.open(path, "w:gz") as bundle:
+                bundle.add(root, arcname=root.name)
+            release = inventory(path)
+            self.assertEqual(release["archive_sha256"], sha256(path.read_bytes()).hexdigest())
+        config = dict(num_key_value_heads=4, num_attention_heads=8, num_hidden_layers=2, hidden_size=16)
+        loaded = dict(weights="BF16", kv_dtype="BF16", page_tokens=16, kv_bytes=bf16_kv_bytes(config, 4))
+        run = dict(version="MuxRT test", host_sha256=sha256(b"host").hexdigest(),
+                   worker=sha256(b"native").hexdigest(), descriptor=dict(json.loads(profile), max_sessions=4),
+                   calibrated=False, loaded=loaded)
+        verify_installed(run, release, profile, config)
+        for bad in (dict(calibrated=True), dict(host_sha256="old"), dict(version="MuxRT old"), dict(worker="other"),
+                    dict(descriptor=dict(run["descriptor"], max_sessions=2)), dict(loaded=None),
+                    dict(loaded=dict(loaded, weights="FP16")), dict(loaded=dict(loaded, kv_dtype="FP32")),
+                    dict(loaded=dict(loaded, kv_bytes=20)), dict(loaded=dict(loaded, page_tokens=32))):
+            with self.assertRaises(ValueError):
+                verify_installed(dict(run, **bad), release, profile, config)
+        with self.assertRaises(ValueError):
+            verify_installed(run, release, b"{}", config)
 
 
 class Release(unittest.TestCase):

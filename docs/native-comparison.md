@@ -66,6 +66,45 @@ recomputes the gains with one burst pair omitted at a time. These
 diagnostics do not account for drift across launches. Check the two
 launch orders separately.
 
+## Installed BF16 stage check
+
+Set HOST to the unpacked binary, ARCHIVE to its original tar.gz, MODEL to the
+checkpoint directory and PROFILE to the corresponding stock plugin.json.
+Use a fresh OUT directory. Run from replays/benchmarks/native_stock in Bash
+with each engine's dependencies available. Keep the GPU exclusive.
+
+```bash
+set -e
+for ref in sglang vllm; do
+  cap=6144
+  if [[ $ref == vllm ]]; then cap=2304; fi
+  dir="$OUT/$ref/$(basename "$MODEL")"
+  mkdir -p "$dir"
+  for tag in bf16 bf16-reverse; do
+    engines=("$ref" muxrt)
+    if [[ $tag == bf16-reverse ]]; then engines=(muxrt "$ref"); fi
+    for engine in "${engines[@]}"; do
+      opts=()
+      case "$engine" in
+        muxrt) opts=(--binary "$HOST") ;;
+        sglang) opts=(--sglang) ;;
+      esac
+      python3 client_burst.py "$MODEL" "$dir/$tag-$engine.json" --isolate-first \
+        --sequence-profile "$PROFILE" --width 4 --budget-mib "$cap" "${opts[@]}"
+    done
+  done
+done
+python3 check_bf16_release.py "$OUT" --seed 408024 --case "$MODEL" "$PROFILE" 6144 2304 \
+  --archive "$ARCHIVE" --report "$OUT/summary.json"
+```
+
+The first-output proxy includes the first token. Decode starts once all
+streams have emitted a token. Check both orders independently. Exit 1 with
+a completed failing report means parity was missed. The report records the
+archive digest and binds host and worker hashes to the stock descriptor
+with four sessions. Calibrated deployments use the separate default check.
+For replay, use the same archive and inputs with the saved json.gz tree.
+
 ## Reproduce the installed archive comparisons
 
 Use a trusted main archive and matching graph builder from the same commit.

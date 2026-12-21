@@ -396,10 +396,16 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if not (engine_target and check_order and sequence_profile):
                 raise ValueError("release observations require timed sequence comparisons")
             observations.append(dict(order=tag, windows=windows[-1], gains=gains,
+                                     calibrated="layout_timing" in configs["muxrt"],
+                                     parity=required <= correct and matched_head(configs["muxrt"]) and meets_engine_target(base, actual, peaks),
                                      peaks=peaks, correct=[len(required),len(correct)],
                                      required_ids=sorted(required), solved_ids=sorted(correct),
                                      lost=sorted(required-correct), gained=sorted(correct-required),
                                      visible_differences=visible, native_tokens=sequences[1],
+                                     rates=[base, actual], reference_version=configs["sglang" if sglang else "vllm"]["version"],
+                                     host_sha256=configs["muxrt"].get("host_sha256"),
+                                     descriptor=configs["muxrt"].get("descriptor"),
+                                     loaded=configs["muxrt"].get("loaded"),
                                      worker=configs["muxrt"]["worker"], layout=configs["muxrt"]["layout"],
                                      schedule=expected["schedule"], device=expected["gpu"],
                                      version=configs["muxrt"]["version"]))

@@ -32,7 +32,7 @@ python "$rp/check_client_burst.py" "$ev/target" "$model" bf16 "${opts[@]}" --bud
 python "$rp/check_client_burst.py" "$ev/tight" "$model" bf16 "${opts[@]}" --budget-mib 2060
 ```
 
-以上核验吞吐均有提升且无答对题目丢失。追加 `--engine-target` 同时要求输入至少提高 10%、解码至少提高 15%、显存峰值不高于对照，三次均应退出 1。
+以上核验吞吐均有提升且无答对题目丢失。当时的 `--engine-target` 要求输入至少提高 10%、解码至少提高 15%、显存峰值不高于对照，三次均退出 1。当前吞吐门槛为持平，显存和质量要求仍有效。
 
 ## 重新测量
 

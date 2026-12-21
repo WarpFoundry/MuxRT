@@ -1,9 +1,50 @@
 """Audit a single-host BF16 release across both references and both launch orders."""
 from argparse import ArgumentParser
+from hashlib import file_digest, sha256
+import json
 from pathlib import Path
+import tarfile
+
+from vllm_runtime import bf16_kv_bytes
 
 from check_client_burst import compare
 from check_prior_answers import audit
+
+
+def inventory(archive):
+    """Bind reports to a trusted distribution without extracting it."""
+    root = archive.name.removesuffix(".tar.gz")
+    version = root.removeprefix("muxrt-").removesuffix("-linux-x86_64")
+    if not version or archive.name != f"muxrt-{version}-linux-x86_64.tar.gz":
+        raise ValueError("unexpected release archive name")
+    with archive.open("rb") as raw:
+        digest = file_digest(raw, "sha256").hexdigest()
+    plugins = {}
+    with tarfile.open(archive) as bundle:
+        def checksum(name):
+            with bundle.extractfile(name) as f:
+                return file_digest(f, "sha256").hexdigest()
+
+        host = checksum(f"{root}/bin/muxrt")
+        for name in bundle.getnames():
+            if name.startswith(f"{root}/plugins/") and name.endswith("/plugin.json"):
+                worker = name.removesuffix("plugin.json")+"worker"
+                if worker in bundle.getnames():
+                    plugins[checksum(name)] = checksum(worker)
+    return dict(archive_sha256=digest, version="MuxRT "+version, host_sha256=host, plugins=plugins)
+
+
+def verify_installed(row, release, profile, config):
+    if row["calibrated"]:
+        raise ValueError("installed comparison cannot use calibrated layouts")
+    digest = sha256(profile).hexdigest()
+    if (row["version"] != release["version"] or row["host_sha256"] != release["host_sha256"]
+            or not row["worker"] or row["worker"] != release["plugins"].get(digest)):
+        raise ValueError("host, profile or worker differs from archive")
+    if row["descriptor"] != dict(json.loads(profile), max_sessions=4):
+        raise ValueError("unexpected changes to the deployed profile")
+    if row["loaded"] != dict(weights="BF16", kv_dtype="BF16", kv_bytes=bf16_kv_bytes(config, 4), page_tokens=16):
+        raise ValueError("native weights or KV allocation differ from the reference")
 
 
 def check_release(rows):
@@ -51,7 +92,7 @@ def retain_answers(rows):
     return passed
 
 
-def qualify(root, cases, seed, history=()):
+def qualify(root, cases, seed, history=(), *, release=None, report=None):
     rows = []
     passed = True
     for directory, profile, sg_mib, vl_mib in cases:
@@ -60,10 +101,15 @@ def qualify(root, cases, seed, history=()):
             observed = []
             ok = compare(root/ref/model.name, model, "bf16", seed, sequence_profile=Path(profile),
                          budget=int(limit), isolate_first=True, engine_target=True, sglang=ref=="sglang",
-                         completion_slack_pct=2, check_order=True, single_profile=ref=="vllm",
+                         completion_slack_pct=2 if release is None else None, check_order=True,
+                         single_profile=release is None and ref=="vllm",
                          observations=observed)
             passed &= ok
-            rows.extend(dict(row, model=model.name, reference=ref) for row in observed)
+            if release is not None:
+                for row in observed:
+                    verify_installed(row, release, Path(profile).read_bytes(),
+                                     json.loads((model/"config.json").read_bytes()))
+            rows.extend(dict(row, model=model.name, reference=ref, budget_mib=int(limit)) for row in observed)
     drift = check_release(rows)
     passed &= retain_answers(rows)
     print("Model, reference, order, prefill/decode/overall gains %, peak MiB and correct (native/reference), lost")
@@ -82,6 +128,10 @@ def qualify(root, cases, seed, history=()):
                 passed &= audit(root/deployment/name, Path(prior), model, profile, ref, int(old_seed),
                                 deployment=deployment)
         print("Release including historical answers", passed)
+    if report is not None:
+        compact = [{k: v for k, v in row.items() if k not in ("native_tokens", "descriptor")} for row in rows]
+        report.write_text(json.dumps(dict(release=release, seed=seed, drift=drift,
+                                          comparisons=compact, passed=passed), indent=2, allow_nan=False)+"\n")
     return passed
 
 
@@ -93,5 +143,8 @@ if __name__ == "__main__":
                         metavar=("MODEL", "PROFILE", "SGLANG_MIB", "VLLM_MIB"))
     parser.add_argument("--history", nargs=4, action="append", default=[],
                         metavar=("MODEL_NAME", "REFERENCE", "PRIOR_DIRECTORY", "PRIOR_SEED"))
+    parser.add_argument("--archive", type=Path, help="verify a stock installed release without offline calibration")
+    parser.add_argument("--report", type=Path, help="write per-order rates, peaks and quality results")
     args = parser.parse_args()
-    raise SystemExit(0 if qualify(args.root, args.case, args.seed, args.history) else 1)
+    raise SystemExit(0 if qualify(args.root, args.case, args.seed, args.history,
+                                  release=inventory(args.archive) if args.archive else None, report=args.report) else 1)

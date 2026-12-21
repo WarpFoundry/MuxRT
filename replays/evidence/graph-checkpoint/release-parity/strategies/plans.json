@@ -1,0 +1,110 @@
+{
+  "archives": {
+    "muxrt-graph-builder-graph-selection-linux-x86_64.tar.gz": "2629e3f3c74d33558be1df14919a963ff7030675151d485fc60c51aae1e1cf20",
+    "muxrt-graph-selection-linux-x86_64.tar.gz": "511bc2801517f4973cd7fae8f6f0463d61a77c47047e3df5a8d036fc8b00404a"
+  },
+  "inputs": {
+    "token_ids": [
+      1,
+      8,
+      15
+    ],
+    "max_new_tokens": 4
+  },
+  "imports": {
+    "pt2": {
+      "source_sha256": "cc6fa76582681fc18a2f1c19005145196d1e82a087103a14090d720f68333f60",
+      "memory": {
+        "choice": {
+          "version": 1,
+          "workspace_bytes": {
+            "original": 4136704,
+            "smaller": 1602304
+          },
+          "selected": "smaller",
+          "fallback": null,
+          "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+          "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+        },
+        "output": {
+          "token_ids": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1"
+      },
+      "original": {
+        "choice": {
+          "version": 1,
+          "workspace_bytes": {
+            "original": 4136704,
+            "smaller": 1602304
+          },
+          "selected": "original",
+          "fallback": null,
+          "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+          "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+        },
+        "output": {
+          "token_ids": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "manifest_sha256": "6f64a2c875b84d0a02bcce9d55d3f40b4e615eee1ce5b9920ca77caca98a5640"
+      }
+    },
+    "onnx": {
+      "source_sha256": "7ec893df26ba29e3c71f09b831a04d5e748a53478b1c9ca292fbd7e57bd22ab6",
+      "memory": {
+        "choice": {
+          "version": 1,
+          "workspace_bytes": {
+            "original": 4136704,
+            "smaller": 1602304
+          },
+          "selected": "smaller",
+          "fallback": null,
+          "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+          "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+        },
+        "output": {
+          "token_ids": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1"
+      },
+      "original": {
+        "choice": {
+          "version": 1,
+          "workspace_bytes": {
+            "original": 4136704,
+            "smaller": 1602304
+          },
+          "selected": "original",
+          "fallback": null,
+          "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+          "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1"
+        },
+        "output": {
+          "token_ids": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "manifest_sha256": "6f64a2c875b84d0a02bcce9d55d3f40b4e615eee1ce5b9920ca77caca98a5640"
+      }
+    }
+  }
+}

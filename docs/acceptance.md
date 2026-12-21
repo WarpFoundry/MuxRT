@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 外部候选生成与选优策略
+
+2026-12-21，RTX 5060 Ti，MuxRT `a6494594` 测试包 `graph-selection`，AxonMill `e6fd465`。
+按 AxonMill 的 `docs/strategies.md` 把两个生成函数和一个选择函数放在仓库外。
+对同一权重的 ONNX 和 Torch 导出分别运行两种策略。
+[四次原生执行](../replays/evidence/graph-checkpoint/release-parity/strategies/plans.json)
+均输出相同的四个 ID，同一策略跨前端的清单摘要相同。优先原计划时检查到每槽工作区
+4,136,704 字节，最小工作区策略选中 1,602,304 字节的候选。此数值是计划的工作区大小，未测进程峰值。
+
+对[同一份交替请求回放](../replays/evidence/graph-checkpoint/release-parity/strategies/batch.json)，
+AxonMill 的[速度策略](../replays/evidence/graph-checkpoint/release-parity/strategies/speed.json)
+和[显存策略](../replays/evidence/graph-checkpoint/release-parity/strategies/memory.json)
+分别选择批宽 2 和 1。安装版 `import --graph --select` 以 64 MiB 会话上限分别定位到对应部署。
+两者使用原有协议，MuxRT 没有加载策略代码。此项只验证策略替换和交接，不判定外部引擎性能。
+
 ## 图策略选包和回放共用原生设备探测器
 
 2026-12-21，RTX 5060 Ti，测试包 `native-probe`，AxonMill `1691ef3`。

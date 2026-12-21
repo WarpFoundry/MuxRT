@@ -43,7 +43,7 @@ def _bounds(row_range):
         raise ValueError("expected 1 <= MIN < MAX <= 262144")
 
 
-def torch_graph(path, *, stream=False, row_range=None, bindings=None):
+def torch_graph(path, *, row_range=None, bindings=None):
     import torch
 
     _bounds(row_range)
@@ -61,7 +61,7 @@ def torch_graph(path, *, stream=False, row_range=None, bindings=None):
     for n, target, value in torch_nodes(path, row_range=row_range):
         if n.op == "output":
             result, = torch.utils._pytree.tree_leaves(n.args)
-            return graph.finish(refs[result], stream=stream, row_range=row_range)
+            return graph.finish(refs[result], row_range=row_range)
         if n.op == "placeholder":
             if target is None:
                 if value.dtype in (torch.int32, torch.int64) and value.ndim == 1:
@@ -150,7 +150,7 @@ def _rotary_chunks(initializer, tensor, limit=4 << 20):
         del half, data
 
 
-def onnx_graph(path, *, stream=False, row_range=None, bindings=None):
+def onnx_graph(path, *, row_range=None, bindings=None):
     import onnx
 
     _bounds(row_range)
@@ -334,4 +334,4 @@ def onnx_graph(path, *, stream=False, row_range=None, bindings=None):
         refs[name] = graph.emit(name, op, [refs[i] for i in node.input])
     if y.name not in refs or graph.shapes[refs[y.name]] != output_shape:
         raise ValueError("ONNX output shape mismatch")
-    return graph.finish(refs[y.name], stream=stream, row_range=row_range)
+    return graph.finish(refs[y.name], row_range=row_range)

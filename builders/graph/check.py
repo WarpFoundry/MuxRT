@@ -1,7 +1,6 @@
 """Exercise both source dialects through one CUDA binary, the service and Rust SDK."""
 import argparse
 from copy import copy
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -83,7 +82,8 @@ def compare(root, host, worker, branch):
     torch.export.save(exported, pt)
     torch.onnx.export(model, (xs[0],), on, opset_version=17, dynamo=False)
     left, right = torch_graph(pt), onnx_graph(on)
-    assert left.nodes == right.nodes and left.constants == right.constants and left.weights == right.weights
+    identity = left.identity()
+    assert identity == right.identity()
     reference = Reference(exported.module())
     results = []
     for x in xs:
@@ -117,7 +117,7 @@ def compare(root, host, worker, branch):
     else:
         raise AssertionError("accepted inconsistent graph")
     print(json.dumps(dict(branch=branch, nodes=len(errors), max_absolute_errors=errors,
-                          weights_sha256=hashlib.sha256(left.weights).hexdigest())))
+                          weights_sha256=identity["weights_sha256"])))
 
 
 def standalone(root, host, worker):
@@ -459,8 +459,9 @@ def slice_check():
     y = graph.emit("y", "matmul", [b, first])
     graph.emit("unused_tail", "relu", [y])
     result = graph.finish(y)
+    assert not reads
+    assert b"".join(result._chunks()) == bytes(range(16, 24)) + bytes(range(8, 16))
     assert reads == [16, 8]
-    assert result.weights == bytes(range(16, 24)) + bytes(range(8, 16))
     assert result.sources == {"n0": "x", "n1": "a", "n2": "b", "n3": "y", "w0": "first", "w1": "second"}
     assert result.nodes[-1]["args"] == ["n2", "w0"]
     assert result.constants["w1"]["offset"] == 8

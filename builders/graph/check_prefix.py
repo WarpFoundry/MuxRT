@@ -1,5 +1,6 @@
 """Compare prefix execution with full recomputation for each source and length."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -11,6 +12,15 @@ import torch
 
 from .check import replay
 from .frontends import torch_graph, onnx_graph
+
+
+def forged_package(graph, data, destination, worker, plan):
+    """Simulate a producer that recomputes both digests after corrupting weights."""
+    from .ir import _digest, _package
+
+    ir = graph.logical_graph()
+    forged = dict(plan, graph_sha256=_digest(ir), weights_sha256=hashlib.sha256(data).hexdigest())
+    _package(ir, graph.sources, (data,), destination, worker, forged, 1)
 
 
 class Block(torch.nn.Module):
@@ -171,10 +181,9 @@ def check_case(host, worker, root, masking, length, width, optimizer):
                     entries = 17 if bits == 0xff80 else 1
                     start = row + (17-entries)*2
                     changed[start:row+34] = bits.to_bytes(2, "little")*entries
-                    graph.weights = changed
                     invalid = root/f"{source}-bad-{bits}"
                     try:
-                        graph.package(invalid, worker, plan={**vars(automatic), **graph.identity()})
+                        forged_package(graph, changed, invalid, worker, vars(automatic))
                     except ValueError as exc:
                         assert "unproven causal mask" in str(exc) and not invalid.exists(), exc
                     else:
@@ -190,10 +199,9 @@ def check_case(host, worker, root, masking, length, width, optimizer):
                 raise AssertionError("accepted false causal proof")
             # Refresh the artifact hash as a faulty external producer could.
             # The CPU inspector must still prove the values before publication.
-            graph.weights = data
             invalid = root/f"{source}-bad-mask"
             try:
-                graph.package(invalid, worker, plan={**vars(automatic), **graph.identity()})
+                forged_package(graph, data, invalid, worker, vars(automatic))
             except ValueError as exc:
                 assert "unproven causal mask" in str(exc) and not invalid.exists(), exc
             else:

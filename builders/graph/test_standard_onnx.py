@@ -31,7 +31,7 @@ class StandardDecoderTest(unittest.TestCase):
         self.assertEqual([n["op"] for n in expected.nodes], ["embedding", "linear"])
         for actual in (load("MatMul", view=True), load("Gemm", view=True), load("Gemm", transB=1, beta=0.)):
             self.assertEqual(actual.logical_graph(), expected.logical_graph())
-            self.assertEqual(actual.weights, expected.weights)
+            self.assertEqual(actual.identity(), expected.identity())
         for attrs in (dict(bias=True, beta=0.), dict(alpha=2.), dict(transA=1)):
             with self.assertRaisesRegex(ValueError, "bias-free Gemm"):
                 load("Gemm", transB=1, **attrs)
@@ -124,7 +124,7 @@ class StandardDecoderTest(unittest.TestCase):
             onnx.save(model, path, save_as_external_data=True,
                       location=sidecar.name, size_threshold=0)
             self.assertEqual(onnx_graph(path).identity(), expected)
-            pending = onnx_graph(path, stream=True)
+            pending = onnx_graph(path)
             replacement = path.parent/"replacement"
             replacement.write_bytes(bytes(len(data)))
             replacement.replace(sidecar)
@@ -162,7 +162,7 @@ class StandardDecoderTest(unittest.TestCase):
                              [h.make_tensor_value_info("y", T.BFLOAT16, shape)], [w])
             model = h.make_model(g, opset_imports=[h.make_opsetid("", 17)])
             path.write_bytes(model.SerializeToString())
-            source = onnx_graph(path, stream=True)
+            source = onnx_graph(path)
             self.assertEqual([len(b) for b in source._chunks()], [4 << 20, 4096])
             chunks = source._chunks()
             next(chunks)
@@ -175,7 +175,7 @@ class StandardDecoderTest(unittest.TestCase):
             weight = model.graph.initializer[0]
             weight.external_data.add(key="length", value=str(size))
             path.write_bytes(model.SerializeToString())
-            self.assertEqual(onnx_graph(path).weights[-1:], b"x")
+            self.assertEqual(list(onnx_graph(path)._chunks())[-1][-1:], b"x")
             weight.external_data[-1].value = str(size-2)
             path.write_bytes(model.SerializeToString())
             with self.assertRaises((ValueError, onnx.checker.ValidationError)):
@@ -197,7 +197,7 @@ class StandardDecoderTest(unittest.TestCase):
                              [h.make_tensor_value_info("x", T.BFLOAT16, [2, 2])],
                              [h.make_tensor_value_info("y", T.BFLOAT16, [2, 2])], [w])
             path.write_bytes(h.make_model(g, opset_imports=[h.make_opsetid("", 17)]).SerializeToString())
-            self.assertEqual(onnx_graph(path).weights, data)
+            self.assertEqual(b"".join(onnx_graph(path)._chunks()), data)
 
     def test_contiguous_group_normalization(self):
         x, norm = self.grouped().nodes

@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## Torch 和 ONNX 共用权重读取路径
+
+2026-12-21，移除 Python 图构建器的整份可变权重副本，命令行、直接调用和手工图共用一个 Graph。
+[对照 f666d39c 的原始记录与命令](../replays/evidence/graph-checkpoint/weight-readers/README.md)
+覆盖 483 个节点、269,038,208 字节的同一组权重。三种来源分别与旧版逐文件核对，部署文件摘要全部相同。
+跨来源的执行清单、权重和工作进程一致，来源映射允许不同。
+直接导入并计算摘要的峰值 RSS 中位数，Torch 从 1212.8 降至 957.6 MiB，外置 ONNX 从 317.3 降至 60.6 MiB。
+内嵌 ONNX 和已采用分块写入的命令行变化较小。以上结果仅适用于构建阶段。
+
+RTX 5060 Ti 上执行 builders.graph 的 check、check_prefix、check_generation 和
+replays.benchmarks 的 graph_window、graph_ring，后四项使用 AxonMill a16e489 的 prefix.py。
+双入口前向、增量、重算、窗口和环形历史验证通过。故意改写掩码并更新摘要后，原生检查仍会拒绝非法计划。
+
 ## 直接流的物理核复核
 
 2026-12-21，在 RTX 5060 Ti 上用同一迭代图分别从 ONNX 和 Torch 导入。

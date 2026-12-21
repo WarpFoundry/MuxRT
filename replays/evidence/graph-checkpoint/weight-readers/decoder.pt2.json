@@ -1,0 +1,40 @@
+{
+  "source_sha256": "3d378b9bc258baf81e2ca05b197ffa50d27f5d026b779f43d3eeec00d8948bf9",
+  "files_sha256": {
+    "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+    "mapping.json": "dd13c33f05ada4f64335846d00a6fb59e70dc48377648194d540fc98b2f22f00",
+    "package/muxrt_model.json": "d9268524d74d83640f9e7c8abfc5383075200ccdd4835e9aa38af03ad4b53273",
+    "package/weights.bin": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+    "package/worker": "cf6f6a901435e9b291016b656c8a50069f7a8de6443ebaf336c0dfab0447959f"
+  },
+  "peak_kib": {
+    "baseline": [
+      981212,
+      980624
+    ],
+    "candidate": [
+      980960,
+      980908
+    ]
+  },
+  "median_mib": {
+    "baseline": 957.927734375,
+    "candidate": 957.943359375
+  },
+  "direct": {
+    "peak_kib": {
+      "baseline": [
+        1241780,
+        1242052
+      ],
+      "candidate": [
+        980832,
+        980324
+      ]
+    },
+    "median_mib": {
+      "baseline": 1212.80859375,
+      "candidate": 957.595703125
+    }
+  }
+}

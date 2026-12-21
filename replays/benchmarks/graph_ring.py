@@ -100,7 +100,7 @@ def compare(host, worker, optimizer, root):
         head = graph.nodes[-1]["args"][1]
         offer = json.loads((base/"mapping.json").read_bytes())["projection_layouts"]["weights"]
         assert offer[head]["layout"] == "packed"
-        assert len(graph.weights) == (513*513 + 2*64*1024)*2
+        assert graph.size == (513*513 + 2*64*1024)*2
         for mode, flags in (("window", ["--window-history"]), ("ring", ["--ring-history"]),
                             ("scores", ["--compact-scores"]), ("both", ["--ring-history", "--compact-scores"])):
             slots = 6 if "--ring-history" in flags else 0

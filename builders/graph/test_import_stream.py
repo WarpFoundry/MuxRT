@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import weakref
 
-from .ir import SourceGraph, _stage_weights, inspect_plan, inspect_plans
+from .ir import Graph, SourceGraph, _stage_weights, inspect_plan, inspect_plans
 
 
 class ImportStreamTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class ImportStreamTest(unittest.TestCase):
         a = g.emit("a", "mul", [x, first])
         b = g.emit("b", "mul", [a, later])
         y = g.emit("y", "add", [b, first])
-        return g.finish(y, stream=True)
+        return g.finish(y)
 
     @patch("builders.graph.ir.shutil.copy2", side_effect=AssertionError("copied worker"))
     @patch("builders.graph.ir._stage_weights", side_effect=AssertionError("staged weights"))
@@ -112,35 +112,55 @@ class ImportStreamTest(unittest.TestCase):
             self.assertEqual(run.call_count, 5)
 
     def test_check_each_weight_before_starting_the_next(self):
-        for stream in (False, True):
-            for tail in (3, 5):
-                with self.subTest(stream=stream, tail=tail):
-                    g = SourceGraph()
-                    x = g.input("x", [2, 2])
-                    w = g.bind_chunks("first", [2, 2], lambda: iter((bytes(4), bytes(tail))))
-                    v = g.bind("later", [2, 2], lambda: self.fail("read past invalid extent"))
-                    y = g.emit("y", "mul", [g.emit("a", "add", [x, w]), v])
-                    with self.assertRaisesRegex(ValueError, "first: wrong BF16 extent"):
-                        list(g.finish(y, stream=stream)._chunks())
+        for tail in (3, 5):
+            with self.subTest(tail=tail):
+                g = SourceGraph()
+                x = g.input("x", [2, 2])
+                w = g.bind_chunks("first", [2, 2], lambda: iter((bytes(4), bytes(tail))))
+                v = g.bind("later", [2, 2], lambda: self.fail("read past invalid extent"))
+                y = g.emit("y", "mul", [g.emit("a", "add", [x, w]), v])
+                with self.assertRaisesRegex(ValueError, "first: wrong BF16 extent"):
+                    list(g.finish(y)._chunks())
+
+    def test_repeated_hashes_and_staging_count_bytes_for_typed_views(self):
+        data = bytes(range(8))
+        g = Graph()
+        g.bind_chunks("typed", [2, 2], lambda: (memoryview(data).cast("H"),))
+        digest = hashlib.sha256(data).hexdigest()
+        self.assertEqual(g.size, 8)
+        self.assertEqual(g.identity()["weights_sha256"], digest)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"weights"
+            self.assertEqual(_stage_weights(g._chunks(), path), (8, digest))
+            self.assertEqual(path.read_bytes(), data)
+
+    def test_manual_graph_binds_an_immutable_snapshot(self):
+        g = Graph()
+        data = bytearray(8)
+        g.weight("gain", [2, 2], data)
+        data[0] = 1
+        self.assertEqual(g.identity()["weights_sha256"], hashlib.sha256(bytes(8)).hexdigest())
+        with self.assertRaisesRegex(ValueError, "wrong BF16 extent"):
+            g.weight("bad", [2, 2], bytes(7))
+        self.assertEqual(g.size, 8)
 
     def test_projection_after_odd_weight_keeps_aliases_and_no_padding(self):
-        for stream in (True, False):
-            calls = []
-            g = SourceGraph()
-            def weight(name, shape, size):
-                return g.bind(name, shape, lambda: calls.append(name) or name.encode()*size)
-            x = g.input("x", [3, 1])
-            w = weight("w", [16, 16], 512)
-            odd = weight("a", [3, 1], 6)
-            lift = weight("b", [16, 1], 32)
-            x = g.emit("sum", "add", [x, odd])
-            x = g.emit("lift", "linear", [x, lift])
-            x = g.emit("head", "linear", [x, w])
-            graph = g.finish(g.emit("again", "linear", [x, w]), stream=stream)
-            self.assertEqual([node["args"][1] for node in graph.nodes[1:]], ["w2", "w0", "w1", "w1"])
-            self.assertEqual([v["offset"] for v in graph.constants.values()], [0, 32, 544])
-            self.assertEqual(b"".join(graph._chunks()), b"b"*32+b"w"*512+b"a"*6)
-            self.assertEqual(calls, ["b", "w", "a"])
+        calls = []
+        g = SourceGraph()
+        def weight(name, shape, size):
+            return g.bind(name, shape, lambda: calls.append(name) or name.encode()*size)
+        x = g.input("x", [3, 1])
+        w = weight("w", [16, 16], 512)
+        odd = weight("a", [3, 1], 6)
+        lift = weight("b", [16, 1], 32)
+        x = g.emit("sum", "add", [x, odd])
+        x = g.emit("lift", "linear", [x, lift])
+        x = g.emit("head", "linear", [x, w])
+        graph = g.finish(g.emit("again", "linear", [x, w]))
+        self.assertEqual([node["args"][1] for node in graph.nodes[1:]], ["w2", "w0", "w1", "w1"])
+        self.assertEqual([v["offset"] for v in graph.constants.values()], [0, 32, 544])
+        self.assertEqual(b"".join(graph._chunks()), b"b"*32+b"w"*512+b"a"*6)
+        self.assertEqual(calls, ["b", "w", "a"])
 
     def test_weight_view_keeps_other_readers(self):
         g = SourceGraph()
@@ -152,7 +172,7 @@ class ImportStreamTest(unittest.TestCase):
         graph = g.finish(g.emit("mul", "mul", [first, view]))
         self.assertEqual([n["op"] for n in graph.nodes], ["input", "linear", "transpose", "add", "mul"])
         self.assertEqual([n["args"][-1] for n in graph.nodes[1:]], ["w0", "w0", "n2", "n2"])
-        self.assertEqual(len(graph.weights), 32)
+        self.assertEqual(graph.size, 32)
 
     def test_projection_row_limit_preserves_matmul(self):
         g = SourceGraph()
@@ -182,6 +202,9 @@ class ImportStreamTest(unittest.TestCase):
             self.assertEqual(_stage_weights(result._chunks(), path), (16, hashlib.sha256(expected).hexdigest()))
             self.assertEqual(path.read_bytes(), expected)
         self.assertEqual(calls, ["first", "later"])
+        self.assertTrue(all(ref() is None for ref in refs))
+        self.assertEqual(result.identity()["weights_sha256"], hashlib.sha256(expected).hexdigest())
+        self.assertEqual(calls, ["first", "later"]*2)
         self.assertTrue(all(ref() is None for ref in refs))
 
     @patch("builders.graph.ir.subprocess.run")

@@ -132,7 +132,7 @@ class TorchSource(TestCase):
 
         model = Transposed()
         path = self.export(model, width=32)
-        blocks = list(torch_graph(path, stream=True)._chunks())
+        blocks = list(torch_graph(path)._chunks())
         self.assertEqual(list(map(len, blocks)), [4 << 20, 64])
         actual = b"".join(blocks)
         self.assertEqual(actual, model.w.contiguous().view(torch.uint8).numpy().tobytes())
@@ -143,7 +143,7 @@ class TorchSource(TestCase):
         graph = torch_graph(self.export(model))
         self.assertEqual([node["op"] for node in graph.nodes], ["input", "mul", "add"])
         expected = torch.cat([model.gain, model.bias]).view(torch.uint8).numpy().tobytes()
-        self.assertEqual(graph.weights, expected)
+        self.assertEqual(b"".join(graph._chunks()), expected)
 
     def test_reject_multiple_outputs_before_task_lowering(self):
         class Pair(torch.nn.Module):

@@ -331,7 +331,7 @@ def transposed_head_check(args, root):
     cases = [([1, 2, 5], 25), (list(range(18)), 13)]
     expected = [reference(model, p, n) for p, n in cases]
     previous = None
-    for name, source in (("pt", torch_graph(pt, stream=True)), ("on", onnx_graph(on, stream=True))):
+    for name, source in (("pt", torch_graph(pt)), ("on", onnx_graph(on))):
         base, dest = root/f"tied-{name}", root/f"tied-{name}-append"
         source.package(base, args.worker)
         full = plain(args.host, base, dict(token_ids=x.tolist()))["ok"]

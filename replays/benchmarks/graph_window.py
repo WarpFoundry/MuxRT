@@ -11,6 +11,7 @@ import torch
 
 from builders.graph.batch import digest, sha
 from builders.graph.device import hardware
+from builders.graph.check_prefix import forged_package
 from builders.graph.check_generation import Decoder, reference, run
 from builders.graph.frontends import onnx_graph, torch_graph
 from .graph_batch import outputs, paired
@@ -79,9 +80,10 @@ def compare(host, worker, optimizer, root):
         # A forged mask in the last strip must be rejected before publication.
         mask = next(w for w in graph.constants.values() if w["shape"] == [capacity, capacity])
         end = mask["offset"] + capacity*capacity*2
-        graph.weights[end-2*capacity:end] = b"\x80\xff"*capacity
+        data = bytearray().join(graph._chunks())
+        data[end-2*capacity:end] = b"\x80\xff"*capacity
         try:
-            graph.package(root/"invalid", worker, plan={**plan, **graph.identity()})
+            forged_package(graph, data, root/"invalid", worker, plan)
         except ValueError as exc:
             assert "empty attention row" in str(exc) and not (root/"invalid").exists(), exc
         else:

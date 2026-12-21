@@ -12,8 +12,7 @@ def _revision(path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def _chunks(file, revision, tensor, encoding, limit):
-    # Read checked row-major bytes without populating protobuf raw_data.
+def _extent(revision, tensor, encoding):
     fields = {}
     for entry in tensor.external_data:
         if entry.key in ("offset", "length"):
@@ -25,6 +24,11 @@ def _chunks(file, revision, tensor, encoding, limit):
     size = width * math.prod(tensor.dims)
     if fields.get("length", revision[2]-offset) != size or offset + size > revision[2]:
         raise ValueError(f"{tensor.name}: wrong external {label} extent")
+    return offset, size
+
+
+def _chunks(file, revision, tensor, limit, offset, size):
+    # Read checked row-major bytes without populating protobuf raw_data.
     with file.open("rb") as stream:
         if _revision(stream) != revision:
             raise ValueError("external weight changed after validation")
@@ -72,6 +76,10 @@ def load_graph(path, minimum=23, *, row_range=None, bindings=None):
     if graph.sparse_initializer or (bindings is None and any(n.domain for n in graph.node)):
         raise ValueError("expected dense initializers and standard ONNX operations")
     inputs = {x.name for x in graph.input}
+    encodings = {onnx.TensorProto.BFLOAT16: ("BF16", 2), onnx.TensorProto.FLOAT16: ("FP16", 2),
+                 onnx.TensorProto.FLOAT: ("FP32", 4)}
+
+    extents = {}
     checked = {}
     for tensor in graph.initializer:
         if tensor.name in inputs:
@@ -93,13 +101,12 @@ def load_graph(path, minimum=23, *, row_range=None, bindings=None):
                 with file.open("rb") as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() != file.stem:
                         raise ValueError("external weight digest mismatch")
+        if tensor.data_type in encodings:
+            extents[tensor.name] = _extent(checked[name], tensor, encodings[tensor.data_type])
     # Check by path so large inline models need no second Python serialization.
     onnx.checker.check_model(str(path))
     if _revision(path) != revision:
         raise ValueError("ONNX graph changed during validation")
-
-    encodings = {onnx.TensorProto.BFLOAT16: ("BF16", 2), onnx.TensorProto.FLOAT16: ("FP16", 2),
-                 onnx.TensorProto.FLOAT: ("FP32", 4)}
 
     def read(tensor, *, chunk_bytes):
         if tensor.data_type not in encodings or chunk_bytes <= 0:
@@ -112,6 +119,6 @@ def load_graph(path, minimum=23, *, row_range=None, bindings=None):
         file = path.parent/name
         if _revision(file) != checked[name]:
             raise ValueError("external weight changed after validation")
-        return _chunks(file, checked[name], tensor, encodings[tensor.data_type], chunk_bytes)
+        return _chunks(file, checked[name], tensor, chunk_bytes, *extents[tensor.name])
 
     return graph, read

@@ -66,7 +66,7 @@ def main(worker=None):
                 parser.error("--bindings requires a source export and --operator-library without --plan")
             offer = json.loads(args.bindings.read_text())
             bindings = Bindings(args.source, offer)
-            graph = load(args.source, stream=True, row_range=args.row_range, bindings=bindings)
+            graph = load(args.source, row_range=args.row_range, bindings=bindings)
             bindings.check_live(graph)
             graph.package(args.destination, max_iterations=args.max_iterations,
                           native=([args.operator_library, *args.extra_library], offer), **options)
@@ -85,7 +85,7 @@ def main(worker=None):
         elif load is None:
             apply_plan(args.source, args.destination, **options)
         else:
-            load(args.source, stream=True, row_range=args.row_range).package(
+            load(args.source, row_range=args.row_range).package(
                 args.destination, max_iterations=args.max_iterations, **options)
     except (ImportError, ValueError, OSError) as error:
         parser.error(str(error))

@@ -165,7 +165,7 @@ class SourceGraph(_Topology):
             offset += size
         return front + rest
 
-    def finish(self, result, *, stream=False, row_range=None):
+    def finish(self, result, *, row_range=None):
         # Slice back from the actual output before assigning weight IDs.
         result = self._matrix(result)
         live = {result}
@@ -174,7 +174,7 @@ class SourceGraph(_Topology):
                 live.update(self.nodes[i]["args"])
         if "n0" not in live or self.nodes[0]["op"] not in ("input", "embedding"):
             raise ValueError("output must depend on the graph input")
-        out, refs = (_ImportGraph() if stream else Graph()), {}
+        out, refs = Graph(), {}
         nodes = {f"n{i}": node for i, node in enumerate(self.nodes) if f"n{i}" in live}
         for x in self._weight_order(nodes.values()):
             refs[x] = out.bind_chunks(self.sources[x], self.shapes[x], self.constants[x])
@@ -187,17 +187,41 @@ class SourceGraph(_Topology):
         return out
 
 
-class _NativeGraph(_Topology):
-    def _place(self, source, shape, offset):
+class Graph(_Topology):
+    """Retain only live readers in native order. Hash and package the same stream."""
+
+    def __init__(self):
+        super().__init__()
+        self._readers = []
+        self.size = 0
+
+    def bind_chunks(self, source, shape, chunks):
         name = self._declare(source, shape)
         shape = self.shapes[name]
-        self.constants[name] = dict(offset=offset, shape=shape.copy())
-        return name, shape[0]*shape[1]*2
+        size = 2*math.prod(shape)
+        self.constants[name] = dict(offset=self.size, shape=shape.copy())
+        self._readers.append((source, size, chunks))
+        self.size += size
+        return name
+
+    def weight(self, source, shape, data):
+        data = bytes(data)
+        if len(data) != 2*math.prod(shape):
+            raise ValueError(f"{source}: wrong BF16 extent")
+        return self.bind_chunks(source, shape, lambda: (data,))
+
+    def _chunks(self):
+        for reader in self._readers:
+            yield from self._checked(*reader)
+
+    def identity(self):
+        return dict(graph_sha256=_digest(self.logical_graph()),
+                    weights_sha256=_consume_weights(self._chunks())[1])
 
     @staticmethod
     def _checked(source, remaining, chunks):
         for data in chunks():
-            remaining -= len(data)
+            remaining -= memoryview(data).nbytes
             if remaining < 0:
                 raise ValueError(f"{source}: wrong BF16 extent")
             yield data
@@ -216,50 +240,6 @@ class _NativeGraph(_Topology):
         if max_iterations is not None:
             graph["max_iterations"] = max_iterations
         _package(graph, self.sources, self._chunks(), destination, worker, plan, batch_size, native=native)
-
-
-class _ImportGraph(_NativeGraph):
-    """Keep readers in native order until the temporary package is open."""
-
-    def __init__(self):
-        super().__init__()
-        self.readers = []
-        self.size = 0
-
-    def bind_chunks(self, source, shape, chunks):
-        name, size = self._place(source, shape, self.size)
-        self.readers.append((source, size, chunks))
-        self.size += size
-        return name
-
-    def _chunks(self):
-        for reader in self.readers:
-            yield from self._checked(*reader)
-
-
-class Graph(_NativeGraph):
-    """Materialized native graph, independent of framework and source files."""
-
-    def __init__(self):
-        super().__init__()
-        self.weights = bytearray()
-
-    def bind_chunks(self, source, shape, chunks):
-        name, size = self._place(source, shape, len(self.weights))
-        for data in self._checked(source, size, chunks):
-            self.weights.extend(data)
-            del data
-        return name
-
-    def weight(self, source, shape, data):
-        return self.bind_chunks(source, shape, lambda: (data,))
-
-    def _chunks(self):
-        yield self.weights
-
-    def identity(self):
-        return dict(graph_sha256=_digest(self.logical_graph()),
-                    weights_sha256=hashlib.sha256(self.weights).hexdigest())
 
 
 def _digest(ir):
@@ -339,15 +319,21 @@ def _file_chunks(path):
             yield chunk
 
 
-def _stage_weights(chunks, path):
-    # Bind the plan to exactly the bytes written, including when re-planning.
+def _consume_weights(chunks, dest=None):
     digest = hashlib.sha256()
-    with path.open("xb") as dest:
-        for chunk in chunks:
+    size = 0
+    for chunk in chunks:
+        if dest is not None:
             dest.write(chunk)
-            digest.update(chunk)
-            del chunk
-        return dest.tell(), digest.hexdigest()
+        digest.update(chunk)
+        size += memoryview(chunk).nbytes
+        del chunk
+    return size, digest.hexdigest()
+
+
+def _stage_weights(chunks, path):
+    with path.open("xb") as dest:
+        return _consume_weights(chunks, dest)
 
 
 _PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}

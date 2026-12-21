@@ -2230,7 +2230,11 @@ Torch 和 ONNX 解码器前端通过 SourceGraph.bind_chunks 登记名称、形�
 
 从旧基础包应用计划时保留原偏移。直接重新导入受影响的源文件会改变常量编号、图摘要和权重摘要，请从新的基础包重新生成计划。旧计划与新图混用时导入器会拒绝发布。
 
-命令行使用 `stream=True`，临时目录建立后才按顺序读取活跃权重。直接导入、手工构图和从基础包重新规划使用相同的写入和摘要计算逻辑。通过计划校验与原生检查后才发布目录。框架加载的图和源参数仍占内存，单个权重的转换也可能需要副本。需要在源文件释放后继续检查或编辑权重的测试可用默认的内存 Graph。
+直接调用 `torch_graph`、`onnx_graph` 和命令行打包共用一套权重读取流程。确定输出依赖和布局后，图只保留活跃权重的读取器。打包时逐块校验长度、计算摘要、写入临时目录，通过计划校验与原生检查后才发布。框架加载的图、源参数和单块转换仍占内存。ONNX 外置文件在导入时检查范围，在读取时复核文件版本。
+
+Python 构建器内部接口已移除 `stream` 参数和可变的 `graph.weights`。读取预期字节数用 `graph.size`，检查图和实际权重摘要用 `graph.identity()`。每次求摘要都会重新读取活跃权重，外置文件需保持可用且不变。需要脱离源文件时先调用 `graph.package(...)`，后续使用部署目录。手工构图的 `graph.weight(...)` 保留传入字节的不可变快照。命令行和部署格式保持不变。
+
+[统一读取路径实测](../../replays/evidence/graph-checkpoint/weight-readers/README.md)同时复核 Python 直接调用与命令行包的摘要。
 
 [导入峰值回归](../../docs/acceptance.md#双入口直接写入部署权重)在 Linux 上以相同 worker、相同源文件对比两版构建器。以下命令在当前仓库运行，EXPORTS 指向同一份容量 528 的双格式导出。把 ONNX 外置权重合并为内嵌对照的步骤只适合能放入单个 protobuf 的样例。
 
@@ -2254,7 +2258,7 @@ import resource, sys
 from builders.graph.frontends import torch_graph, onnx_graph
 source = sys.argv[1]
 graph = (torch_graph if source.endswith(".pt2") else onnx_graph)(source)
-print(graph.identity(), len(graph.nodes), len(graph.weights), resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+print(graph.identity(), len(graph.nodes), graph.size, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
 PY
 done
 python3 -m builders.graph "$EXPORTS/decoder.onnx" "$BASE" --worker "$WORKER"

@@ -25,11 +25,7 @@ fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empt
     let (resources, snapshot) = mpsc::channel();
     tx.send(Event::Resources(resources))?;
     tx.send(Event::Drain)?;
-    drive(
-        startup::prepare(&catalog_path, Box::new(dispatch::policy::Interactive))?,
-        rx,
-        tx,
-    )?;
+    drive(startup::prepare(&catalog_path, None)?, rx, tx)?;
     assert_eq!(replies.into_iter().count(), 256);
     let reply = response.recv()?;
     assert_eq!(
@@ -61,12 +57,7 @@ fn invalid_stage_provider_leaves_the_socket_path_available_for_retry() -> Result
         "providers":{}
     });
     fs::write(&catalog_path, serde_json::to_vec(&catalog)?)?;
-    let error = run(
-        &catalog_path,
-        Some(&socket),
-        Box::new(dispatch::policy::Interactive),
-    )
-    .unwrap_err();
+    let error = run(&catalog_path, Some(&socket), None).unwrap_err();
     assert!(
         format!("{error:#}").contains("unknown provider missing"),
         "{error:#}"
@@ -105,11 +96,7 @@ fn model_queries_report_worker_shapes_and_follow_device_health() -> Result<()> {
         tx.send(Event::Models(reply.clone()))?;
     }
     tx.send(Event::Drain)?;
-    drive(
-        startup::prepare(&path, Box::new(dispatch::policy::Interactive))?,
-        rx,
-        tx,
-    )?;
+    drive(startup::prepare(&path, None)?, rx, tx)?;
     for ready in [true, false, true] {
         let view = answers.recv()?;
         if ready {
@@ -169,11 +156,7 @@ fn late_load_step_and_retirement_cannot_settle_a_replacement() -> Result<()> {
     let (query, resources) = mpsc::channel();
     tx.send(Event::Resources(query))?;
     tx.send(Event::Drain)?;
-    drive(
-        startup::prepare(&path, Box::new(dispatch::policy::Interactive))?,
-        rx,
-        tx,
-    )?;
+    drive(startup::prepare(&path, None)?, rx, tx)?;
     let snapshot = snapshots.recv()?;
     assert!(!snapshot.to_string().contains("obsolete"));
     let ledger = resources.recv()?;
@@ -212,11 +195,7 @@ fn drain_waits_for_resident_worker_teardown() -> Result<()> {
     let (reply, response) = mpsc::channel();
     tx.send(Event::Submit(request, reply, false))?;
     tx.send(Event::Drain)?;
-    drive(
-        startup::prepare(&catalog, Box::new(dispatch::policy::Interactive))?,
-        rx,
-        tx,
-    )?;
+    drive(startup::prepare(&catalog, None)?, rx, tx)?;
     assert!(fixture.path().join("retired").exists());
     assert!(response.recv()?.get("ok").is_some());
     Ok(())

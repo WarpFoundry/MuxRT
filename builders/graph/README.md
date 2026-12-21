@@ -114,7 +114,7 @@ muxrt import --graph --select policy.json base first both --max-session-mib 64
 在同一张图、相同权重和工作进程下，以单会话为对照，用
 `graph_variants --bursts round-robin` 测量不同批宽。AxonMill 离线筛选，
 MuxRT 在 `import --graph --select` 时核对设备、驱动、宿主、部署文件和调度策略。
-选择和运行时都要保持 `export MUXRT_POLICY=round-robin`。
+对没有写入调度器的旧版部署，选择和运行时都要保持 `export MUXRT_POLICY=round-robin`。
 会话预算按每槽容量乘以批宽计算，与整个进程组的显存采样峰值分开检查。
 
 [复验命令与样本](../../replays/evidence/graph-checkpoint/burst-selection/README.md)
@@ -128,8 +128,11 @@ AxonMill 的 `compete_decoder` 接受归一化的 Torch 与 ONNX 基础部署。
 
 发布前，MuxRT 核验设备、宿主、产物和总会话预算。AxonMill 逐条生成完整响应，
 与分段续写或合批对照的留出组逐请求核对。发布后用 `import --graph --select`
-校验目录内的 `competition/policy.json`。合批服务启动时需保持测量时的调度策略，
-直接运行部署文件不会自动读取离线策略。参见[实测与复验命令](../../replays/evidence/graph-checkpoint/decoder-competition/README.md)。
+校验目录内的 `competition/policy.json`。新版 AxonMill 在测量前把合批调度器写入 `deploy.json`，策略保存该文件的摘要。
+`run` 和 `serve` 自动使用部署中的调度器，显式配置冲突时拒绝启动。
+原生服务不需要加载离线报告，设备、预算和文件摘要仍需用上述选择命令检查。
+参见[调度器绑定验证](../../replays/evidence/graph-checkpoint/scheduler-binding/README.md)。
+参见[实测与复验命令](../../replays/evidence/graph-checkpoint/decoder-competition/README.md)。
 
 ## 独立优化器接口
 

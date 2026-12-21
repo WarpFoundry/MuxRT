@@ -10,16 +10,19 @@ def python_plugin_name(name, interpreter):
 
 def read_deployment(path, roots):
     if path is None:
-        return [(root, {}) for root in roots], False, None
+        return [(root, {}) for root in roots], False, None, None
     data = json.loads(path.read_text())
     if (
         not isinstance(data, dict)
-        or set(data) - {"models", "offline", "step_slice_ms"}
+        or set(data) - {"models", "offline", "step_slice_ms", "scheduler"}
         or type(data.get("offline", False)) is not bool
         or "models" not in data
         or not isinstance(data["models"], list)
     ):
         raise ValueError("deployment requires a models array")
+    scheduler = data.get("scheduler")
+    if scheduler is not None and scheduler not in ("interactive", "interactive-resident", "interactive-measured", "round-robin"):
+        raise ValueError("unknown deployment scheduler")
     slice_ms = data.get("step_slice_ms")
     if slice_ms is not None and (type(slice_ms) is not int or not 0 < slice_ms < 2**64):
         raise ValueError("step_slice_ms must be a positive uint64")
@@ -93,7 +96,7 @@ def read_deployment(path, roots):
         models.append((folder, row))
     if roots:
         raise ValueError("give model paths in --deployment or as positional arguments")
-    return models, data.get("offline", False), slice_ms
+    return models, data.get("offline", False), slice_ms, scheduler
 
 
 def accelerator_class(queue_id, queues):

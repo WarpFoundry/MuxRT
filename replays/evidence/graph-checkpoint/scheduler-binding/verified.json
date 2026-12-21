@@ -1,0 +1,8 @@
+{
+  "scheduler": "round-robin",
+  "selected": "width2",
+  "groups": 3,
+  "requests": 16,
+  "socket_requests": 1,
+  "conflicts_rejected": 2
+}

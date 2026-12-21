@@ -25,7 +25,7 @@ def plan_digest(manifest):
     return digest(dict(manifest, targets=dict(manifest["targets"], cuda=target)))
 
 
-def _inspect(folder, requested=None):
+def _inspect(folder, requested=None, *, scheduler=None):
     package = folder/"package"
     desc = json.loads((package/"muxrt_model.json").read_bytes())
     target = desc["targets"]["cuda"]
@@ -45,12 +45,18 @@ def _inspect(folder, requested=None):
     else:
         if target["open_batch"] != ["forward"] or digest(target["step_batch"]) != digest({"forward": width}):
             raise ValueError("inconsistent batch policy")
-    if json.loads((folder/"deploy.json").read_bytes()) != dict(
-            models=[dict(device="gpu", path="package", prewarm=False)]):
+    raw = (folder/"deploy.json").read_bytes()
+    deployment = json.loads(raw)
+    binding = {}
+    if scheduler is not None and "scheduler" in deployment:
+        if deployment.pop("scheduler") != scheduler:
+            raise ValueError("deployment scheduler differs from measured scheduler")
+        binding["deployment_sha256"] = hashlib.sha256(raw).hexdigest()
+    if deployment != dict(models=[dict(device="gpu", path="package", prewarm=False)]):
         raise ValueError("expected local graph deployment")
     return width, dict(graph_sha256=plan_digest(desc), worker_sha256=sha(package/"worker"),
                        weights_sha256=sha(package/"weights.bin"),
-                       session_mib=memory), desc
+                       session_mib=memory, **binding), desc
 
 
 def inspect(folder, *, requested=None):
@@ -164,8 +170,8 @@ def decoder_identity(folder, max_length=1):
     return info
 
 
-def burst_identity(folder, required=1):
-    width, info, manifest = _inspect(folder)
+def burst_identity(folder, required=1, *, scheduler=None):
+    width, info, manifest = _inspect(folder, scheduler=scheduler)
     options = manifest["targets"]["cuda"]["worker_options"]
     graph = options["graph"]
     first = graph["nodes"][0]
@@ -186,7 +192,8 @@ def select_bound(policy, host, folders, budget):
             or policy["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest()):
         raise ValueError("different host or CUDA device")
     if policy["schema"] == "graph-burst-v1":
-        scheduler = os.environ.get("MUXRT_POLICY", os.environ.get("EDGE_POLICY", "interactive"))
+        default = policy["scheduler"] if "deployment_sha256" in policy["artifact"] else "interactive"
+        scheduler = os.environ.get("MUXRT_POLICY", os.environ.get("EDGE_POLICY", default))
         if (scheduler not in ("interactive", "interactive-resident", "interactive-measured", "round-robin")
                 or scheduler != policy["scheduler"]):
             raise ValueError("scheduler differs from the measured batch policy")
@@ -197,7 +204,9 @@ def select_bound(policy, host, folders, budget):
         raise ValueError("invalid measured graph session budget")
     inspect_files = {"graph-decoder-v1": decoder_identity, "graph-static-v1": static_identity,
                      "graph-burst-v1": burst_identity}[policy["schema"]]
-    matches = [folder/"deploy.json" for folder in folders if digest(inspect_files(folder)) == digest(identity)]
+    options = {"scheduler": scheduler} if policy["schema"] == "graph-burst-v1" else {}
+    matches = [folder/"deploy.json" for folder in folders
+               if digest(inspect_files(folder, **options)) == digest(identity)]
     if len(matches) != 1:
         raise ValueError("expected one measured graph deployment")
     return matches[0]

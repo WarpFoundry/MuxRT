@@ -29,9 +29,9 @@ def validate(panels):
     return profiles["screen"]
 
 
-def inspect(folders, profiles):
+def inspect(folders, profiles, scheduler=None):
     maximum = max(max(p["lengths"])+p["generated"]-1 for p in profiles)
-    artifacts = {name: burst_identity(folder, maximum) for name, folder in folders.items()}
+    artifacts = {name: burst_identity(folder, maximum, scheduler=scheduler) for name, folder in folders.items()}
     keys = ("graph_sha256", "weights_sha256", "worker_sha256", "slot_mib")
     if (artifacts["original"]["width"] != 1
             or len({a["width"] for a in artifacts.values()}) != len(artifacts)

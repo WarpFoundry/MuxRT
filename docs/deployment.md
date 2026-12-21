@@ -15,6 +15,15 @@ To run two profiles of one release at the same time, give each profile its own d
 
 For an indexed release, replace each `path` with the same `model` and `release_index`. Each row resolves to a distinct plan, with independent worker startup, fixed grants and session limits. Use the plan ID returned by `models` to address a specific profile. A repeated model, device selector and profile is a configuration error. Two selectors that resolve to the same plan ID are also rejected.
 
+The optional top-level `scheduler` applies to the entire service. Allowed values
+are `interactive`, `interactive-resident`, `interactive-measured` and `round-robin`.
+Both `run` and `serve` read the field from the deployment or resolved catalog.
+If set, `MUXRT_POLICY` takes precedence over `EDGE_POLICY`. A conflicting
+override fails before the service starts. Without a binding or override the
+default remains `interactive`. The single-plan `stream` command bypasses the
+shared scheduler. A scheduler binding does not validate other deployment
+constraints. Use `import --graph --select` to verify a measured graph policy.
+
 Set `step_slice_ms` at the top level of a deployment to give each cooperative worker turn a soft budget in milliseconds. For example, `{"step_slice_ms": 42, "models": [{"path": "models/speech"}]}` works with both the service and the offline SDK. Local, indexed and fallback releases share the setting. The scheduler may shorten a turn for a waiting peer. Each package defines its safe yield points. Omitting the field leaves the deployment without a configured per-turn limit. An explicit `src/products/muxrt/tools/catalog.py --step-slice-ms` overrides the file when generating a catalog.
 
 For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).

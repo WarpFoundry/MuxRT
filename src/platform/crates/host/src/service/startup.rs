@@ -1,7 +1,7 @@
 //! Resolve the catalog and initialize admission before publishing a service endpoint.
 use crate::ReleaseProbes;
 use anyhow::{Context, Result};
-use contracts::{Catalog, Request};
+use contracts::{Catalog, Request, Scheduler};
 use dispatch::{policy::Policy, queue::Dispatcher};
 use serde_json::json;
 use std::{
@@ -50,10 +50,33 @@ pub(super) struct PreparedService {
     pub(super) probes: ReleaseProbes,
 }
 
-pub(super) fn prepare(catalog_path: &Path, policy: Box<dyn Policy>) -> Result<PreparedService> {
+fn resolve_scheduler(
+    required: Option<Scheduler>,
+    configured: Option<Scheduler>,
+) -> Result<Scheduler> {
+    if let (Some(a), Some(b)) = (required, configured) {
+        anyhow::ensure!(
+            a == b,
+            "configured scheduler conflicts with deployment scheduler"
+        );
+    }
+    Ok(required.or(configured).unwrap_or(Scheduler::Interactive))
+}
+
+pub(super) fn prepare(
+    catalog_path: &Path,
+    configured: Option<Scheduler>,
+) -> Result<PreparedService> {
     let path = catalog_path.canonicalize()?;
     let root = path.parent().context("catalog parent")?.to_owned();
     let cat = Arc::new(crate::load_catalog(&path)?);
+    use dispatch::policy::{Interactive, MeasuredInteractive, ResidentInteractive, RoundRobin};
+    let policy: Box<dyn Policy> = match resolve_scheduler(cat.scheduler, configured)? {
+        Scheduler::Interactive => Box::new(Interactive),
+        Scheduler::InteractiveMeasured => Box::new(MeasuredInteractive),
+        Scheduler::InteractiveResident => Box::new(ResidentInteractive),
+        Scheduler::RoundRobin => Box::new(RoundRobin),
+    };
     let mut accounting = (*cat).clone();
     let mut receipts = Vec::new();
     for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
@@ -98,8 +121,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scheduler_binding() {
+        use Scheduler::*;
+        assert_eq!(resolve_scheduler(None, None).unwrap(), Interactive);
+        for name in [
+            "interactive",
+            "interactive-resident",
+            "interactive-measured",
+            "round-robin",
+        ] {
+            let choice = serde_json::from_value(json!(name)).unwrap();
+            assert_eq!(resolve_scheduler(Some(choice), None).unwrap(), choice);
+            assert_eq!(resolve_scheduler(None, Some(choice)).unwrap(), choice);
+            assert_eq!(
+                resolve_scheduler(Some(choice), Some(choice)).unwrap(),
+                choice
+            );
+        }
+        assert!(resolve_scheduler(Some(RoundRobin), Some(Interactive)).is_err());
+        assert!(serde_json::from_value::<Scheduler>(json!("unknown")).is_err());
+    }
+
+    #[test]
     fn reject_incompatible_stages_before_probing_the_profile_launcher() -> Result<()> {
-        use dispatch::policy::Interactive;
         let dir = tempfile::tempdir()?;
         let marker = dir.path().join("probed");
         let path = dir.path().join("catalog.json");
@@ -115,9 +159,7 @@ mod tests {
                     "providers":{"op":{"offers":contract,"devices":["cuda"],"memory_backings":["worker-fixed"]}}}}]});
         for expected in ["encode.kernel", "missing plugin probe"] {
             std::fs::write(&path, serde_json::to_vec(&cfg)?)?;
-            let err = prepare(&path, Box::new(Interactive))
-                .err()
-                .expect("accepted bad deployment");
+            let err = prepare(&path, None).err().expect("accepted bad deployment");
             assert!(format!("{err:#}").contains(expected), "{err:#}");
             assert!(!marker.exists());
             cfg["plans"][0]

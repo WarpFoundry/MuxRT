@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 原生服务自动读取合批调度器
+
+2026-12-21，AxonMill 0e7318f 与新版宿主通过 [双入口部署验证](../replays/evidence/graph-checkpoint/scheduler-binding/README.md)。
+部署文件保存调度器，选择命令校验文件摘要。取消两个调度环境变量后，
+原生 run 的 16 条请求和 serve 的一条请求均匹配对照。显式冲突在启动前被拒绝。
+未绑定调度器的旧部署保留环境变量覆盖与默认行为。
+
 ## 增量解码自动构建与发布
 
 2026-12-21，AxonMill d563b76 在 [Torch 和 ONNX 双入口](../replays/evidence/graph-checkpoint/decoder-competition/README.md)

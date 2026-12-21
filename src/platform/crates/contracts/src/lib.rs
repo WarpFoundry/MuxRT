@@ -739,8 +739,20 @@ fn enabled() -> bool {
     true
 }
 
+/// Built-in scheduling policy required by a deployment, when specified.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Scheduler {
+    Interactive,
+    InteractiveResident,
+    InteractiveMeasured,
+    RoundRobin,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Catalog {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheduler: Option<Scheduler>,
     /// Shared-service pending queue limit. Fixed deployments default to 128.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_pending_requests: Option<std::num::NonZeroUsize>,

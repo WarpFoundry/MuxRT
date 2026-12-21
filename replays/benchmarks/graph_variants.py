@@ -189,7 +189,7 @@ def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None):
 
     def identities():
         if bursts:
-            return graph_bursts.inspect(folders, profiles)
+            return graph_bursts.inspect(folders, profiles, scheduler)
         return decoder_plans(folders, max(prompts)) if decoder else inspect(folders)
     artifacts = identities()
     report = dict(schema="static-replay-v1", hardware=device.hardware, device_sha256=identity["device_sha256"],

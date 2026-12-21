@@ -222,3 +222,18 @@ class StaticPolicy(TestCase):
         with patch.dict("os.environ", MUXRT_POLICY="unknown"):
             with self.assertRaisesRegex(ValueError, "scheduler"):
                 select(dict(policy, scheduler="unknown"), self.host, [self.folder], 8)
+        path = self.folder/"deploy.json"
+        plain = path.read_bytes()
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "scheduler"):
+                select(policy, self.host, [self.folder], 8)
+            path.write_text(json.dumps(dict(json.loads(plain), scheduler="round-robin")))
+            bound = dict(policy, artifact=burst_identity(self.folder, scheduler="round-robin"))
+            self.assertEqual(select(bound, self.host, [self.folder], 8), path)
+            with patch.dict("os.environ", EDGE_POLICY="interactive"):
+                with self.assertRaisesRegex(ValueError, "scheduler"):
+                    select(bound, self.host, [self.folder], 8)
+            for changed in (plain, path.read_bytes()+b" ", path.read_bytes().replace(b"round-robin", b"interactive")):
+                path.write_bytes(changed)
+                with self.assertRaises(ValueError):
+                    select(bound, self.host, [self.folder], 8)

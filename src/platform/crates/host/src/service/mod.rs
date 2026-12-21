@@ -20,10 +20,7 @@ use crate::{
 use actor::{Actor, ActorCommand, Owner};
 use anyhow::{anyhow, Result};
 use contracts::{InputChunk, Request};
-use dispatch::{
-    policy::Policy,
-    queue::{Action, BoundaryCapture, BoundaryWork, SavedBoundary},
-};
+use dispatch::queue::{Action, BoundaryCapture, BoundaryWork, SavedBoundary};
 use events::{deliver, event, reap_idle_workers};
 use serde_json::{json, Value};
 use std::{
@@ -94,8 +91,12 @@ impl Event {
     }
 }
 
-pub(super) fn run(catalog: &Path, socket: Option<&Path>, policy: Box<dyn Policy>) -> Result<()> {
-    let prepared = startup::prepare(catalog, policy)?;
+pub(super) fn run(
+    catalog: &Path,
+    socket: Option<&Path>,
+    scheduler: Option<contracts::Scheduler>,
+) -> Result<()> {
+    let prepared = startup::prepare(catalog, scheduler)?;
     let _placement = affinity::enter()?;
     let (tx, rx) = mpsc::channel();
     let printer = transport::start(socket, tx.clone())?;

@@ -1,6 +1,5 @@
 //! The command-line front end. Products choose the binary name and install devices first.
 use anyhow::{bail, ensure, Context, Result};
-use dispatch::policy::{Interactive, MeasuredInteractive, Policy, ResidentInteractive, RoundRobin};
 use std::{
     env,
     path::{Path, PathBuf},
@@ -108,23 +107,20 @@ pub fn run(name: &str) -> Result<()> {
             }
         }
     }
-    let policy: Box<dyn Policy> = match env::var_os("MUXRT_POLICY")
+    let scheduler = env::var_os("MUXRT_POLICY")
         .or_else(|| env::var_os("EDGE_POLICY"))
-        .and_then(|v| v.into_string().ok())
-        .as_deref()
-    {
-        Some("interactive-resident") => Box::new(ResidentInteractive),
-        Some("interactive-measured") => Box::new(MeasuredInteractive),
-        Some("round-robin") => Box::new(RoundRobin),
-        Some("interactive") | None => Box::new(Interactive),
-        Some(v) => bail!("unknown policy {v}"),
-    };
+        .map(|value| {
+            let name = value.to_str().context("scheduler name is not UTF-8")?;
+            serde_json::from_value(serde_json::Value::String(name.to_owned()))
+                .with_context(|| format!("unknown policy {name}"))
+        })
+        .transpose()?;
     let socket = match args[1].as_str() {
         "run" => None,
         "serve" => Some(Path::new(args.get(3).context("missing Unix socket path")?)),
         _ => bail!("expected run or serve"),
     };
-    crate::service::run(Path::new(&args[2]), socket, policy)
+    crate::service::run(Path::new(&args[2]), socket, scheduler)
 }
 
 fn stream(name: &str, args: &[String]) -> Result<()> {

@@ -27,7 +27,10 @@ SOFTWARE.
 MIT
 if [[ ${1:-} == --graph-worker ]]; then exit 0; fi
 features=native-chat
-if [[ ${1:-} == graph ]]; then features=scheduler; fi
+case ${1:-} in
+    graph|scheduler) features=scheduler;;
+    native-text) features=native-text;;
+esac
 cargo metadata --locked --features "$features" --format-version 1 --filter-platform x86_64-unknown-linux-gnu |
   jq -r '.packages[] | select(.source != null) | [.name,.version,.manifest_path] | @tsv' |
   while IFS=$'\t' read -r name version manifest; do

@@ -33,6 +33,7 @@ jobs:
         run: |
           .github/scripts/package-release.sh "$VERSION"
           .github/scripts/package-release.sh "$VERSION" --graph-only
+          .github/scripts/package-release.sh "$VERSION" --decoder-only
           .github/scripts/package-graph-builder.sh "$VERSION"
           .github/scripts/package-graph-builder.sh "$VERSION" --decoder-only
 
@@ -55,8 +56,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "MuxRT $VERSION" \
-            --notes "See CHANGELOG.md. Linux x86_64 build (Ubuntu 24.04, glibc 2.39); keep bin and plugins together. Run bin/muxrt chat @default with a prompt. The first request downloads verified weights. For exported graphs choose graph-runtime instead of the full package and add decoder-builder for autoregressive graphs or graph-builder for all providers on the import machine." \
+            --notes "See CHANGELOG.md. Linux x86_64 build (Ubuntu 24.04, glibc 2.39); keep bin and plugins together. Run bin/muxrt chat @default with a prompt. The first request downloads verified weights. For text completion choose decoder-runtime and add decoder-builder only on the import machine. For other exported graphs use graph-runtime with graph-builder." \
             "dist/muxrt-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-$VERSION-linux-x86_64.tar.gz.sha256" \
             "dist/muxrt-graph-runtime-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-graph-runtime-$VERSION-linux-x86_64.tar.gz.sha256" \
+            "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz.sha256" \
             "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz.sha256" \
             "dist/muxrt-graph-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-graph-builder-$VERSION-linux-x86_64.tar.gz.sha256"

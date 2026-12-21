@@ -1,6 +1,7 @@
 # MuxRT graph runtime for Linux x86_64
 
-Choose either this runtime or the full MuxRT archive. Extract into a fresh
+Choose decoder-runtime for native text generation, graph-runtime for
+the smaller token ID interface or the full MuxRT archive for plugins. Extract into a fresh
 directory. Both provide the same bin paths. Keep bin/muxrt-cuda-probe next
 to bin/muxrt on the NVIDIA CUDA host.
 
@@ -35,6 +36,27 @@ and decode the returned IDs. Choose a capacity for your context before
 building. Use either pair/onnx or pair/pt2 for deployment. Each is complete.
 Keep pair.json and both directories for audit. Add `--keep-exports` at
 build time only if the original graph files are required for replay.
+
+## Generate text without Python
+
+For decoder-runtime or the full product, add `--text` to the checkpoint
+build. Use a trusted checkpoint with tokenizer.json and EOS token IDs.
+The two deployments each include their own tokenizer and text.json.
+Copy one complete deployment alongside the runtime. The following command
+uses the directory containing deploy.json.
+
+```sh
+"$OPTIMIZER" decoder-v1 --muxrt "$PWD/bin/muxrt" --checkpoint "$CHECKPOINT" \
+  --capacity 128 --stream-turns 16 --text --output text-pair
+bin/muxrt generate text-pair/onnx "The capital of France is" 12
+```
+
+This produces a greedy continuation of the raw prompt. No chat template
+is added. The tokenizer's own special-token processing is enabled and
+padding and truncation are disabled. The optional final argument sets
+the generation budget, default 16. The graph computes the full budget
+and the displayed text ends before the first EOS token. The prompt
+and requested generation must fit the exported capacity.
 
 ## Other imports and deployment
 

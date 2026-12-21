@@ -4,6 +4,7 @@ mod image;
 mod media;
 mod transcribe;
 use super::checkpoint::{filename, package, read, stage_for, ImportOptions, Profile};
+use super::text::load_tokenizer;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::json;
@@ -15,7 +16,6 @@ use std::{
     os::unix::fs::symlink,
     path::{Path, PathBuf},
 };
-use tokenizers::Tokenizer;
 
 const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]";
 #[derive(Deserialize)]
@@ -102,18 +102,6 @@ fn load_executor(root: &Path, out: &Path) -> Result<(muxrt::Executor, String)> {
     ))
 }
 
-fn chat_tokenizer(checkpoint: &Path) -> Result<Tokenizer> {
-    let mut tokenizer = Tokenizer::from_file(checkpoint.join("tokenizer.json"))
-        .map_err(|e| anyhow::anyhow!("invalid tokenizer: {e}"))?;
-    // An export-time length cap can silently drop the question or
-    // assistant suffix. The execution plan checks the entire request.
-    tokenizer
-        .with_truncation(None)
-        .map_err(|e| anyhow::anyhow!("invalid truncation policy: {e}"))?;
-    tokenizer.with_padding(None);
-    Ok(tokenizer)
-}
-
 fn infer(
     root: &Path,
     checkpoint: &Path,
@@ -168,7 +156,7 @@ fn infer(
             json!(data)
         };
     }
-    let tokenizer = chat_tokenizer(checkpoint)?;
+    let tokenizer = load_tokenizer(checkpoint, None)?;
     let stops = profile
         .stops
         .iter()
@@ -187,11 +175,7 @@ fn infer(
         let mut request = json!({"id":"chat","task":"generate","model":model,
             "input":{"input_ids":input.get_ids(),"stop_ids":stops,"max_new_tokens":limit}});
         request["input"]["attachments"] = extras.clone();
-        let mut step = executor.start(serde_json::from_value(request)?)?;
-        while step.output.is_none() {
-            step = executor.step("chat")?;
-        }
-        let output = step.output.context("missing generation output")?;
+        let output = executor.complete(serde_json::from_value(request)?)?;
         let tokens: Vec<u32> = serde_json::from_value(output["token_ids"].clone())?;
         let decoded = tokenizer
             .decode(&tokens, true)
@@ -308,7 +292,7 @@ mod tests {
 
     #[test]
     fn chat_preserves_prompt_beyond_export_cap() -> Result<()> {
-        use tokenizers::{models::bpe::BPE, AddedToken, TruncationParams};
+        use tokenizers::{models::bpe::BPE, AddedToken, Tokenizer, TruncationParams};
 
         let root = tempfile::tempdir()?;
         let mut tokenizer = Tokenizer::new(BPE::default());
@@ -324,7 +308,7 @@ mod tests {
         tokenizer
             .save(root.path().join("tokenizer.json"), false)
             .unwrap();
-        let loaded = chat_tokenizer(root.path())?;
+        let loaded = load_tokenizer(root.path(), None)?;
         let encoded = loaded.encode(text, false).unwrap();
         assert_eq!(encoded.len(), 2049);
         assert_eq!(encoded.get_ids().last().copied(), loaded.token_to_id("!"));

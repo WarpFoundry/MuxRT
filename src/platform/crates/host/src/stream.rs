@@ -2,6 +2,38 @@ use crate::Executor;
 use anyhow::{Context, Result};
 use std::io::{BufRead, Write};
 
+impl Executor {
+    /// Run one self-contained request to completion using the deployment turn limit.
+    /// Use start and append_input instead for interactive requests.
+    pub fn complete(&mut self, job: crate::Request) -> Result<serde_json::Value> {
+        anyhow::ensure!(
+            self.sessions.is_empty(),
+            "completion needs an idle executor"
+        );
+        let id = job.id.clone();
+        let limit = if job.trace { 1 } else { self.stream_turns };
+        let mut step = self.start(job)?;
+        loop {
+            if let Some(output) = step.output {
+                return Ok(output);
+            }
+            if step.input_boundary.is_some() {
+                self.cancel(&id)?;
+                anyhow::bail!("completion requires a self-contained request");
+            }
+            step = self.advance_stream(&id, limit)?;
+        }
+    }
+
+    fn advance_stream(&mut self, id: &str, limit: u64) -> Result<crate::Progress> {
+        if limit > 1 {
+            self.apply(crate::InstanceCommand::StreamTurns { id, limit })
+        } else {
+            self.step(id)
+        }
+    }
+}
+
 /// Execute a JSONL request, accepting one chunk after each partial response.
 /// With reuse enabled, serve sequential requests on the same loaded executor
 /// until EOF. A protocol or I/O error ends the stream. Drop the executor then.
@@ -51,10 +83,8 @@ pub(crate) fn stream_with_turns(
                     &lines.next().context("stream ended before final input")??,
                 )?;
                 exec.append_input(&id, chunk)?
-            } else if combine {
-                exec.apply(crate::InstanceCommand::StreamTurns { id: &id, limit })?
             } else {
-                exec.step(&id)?
+                exec.advance_stream(&id, if combine { limit } else { 1 })?
             };
         }
         if !reuse {

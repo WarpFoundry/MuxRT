@@ -1,13 +1,14 @@
 #!/bin/sh
 # Build a standalone Linux distribution. A CUDA compiler is needed only here.
 set -eu
-version=${1:?usage: package-release.sh VERSION [--graph-only]}
+version=${1:?usage: package-release.sh VERSION [--graph-only|--decoder-only]}
 case "$version" in *[!a-zA-Z0-9._-]*) echo 'invalid version' >&2; exit 2;; esac
 name=muxrt-$version-linux-x86_64
 case "$#:${2:-}" in
     1:) archive=$name.tar.gz; features=native-chat; mode=full;;
     2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler; mode=graph;;
-    *) echo 'expected VERSION [--graph-only]' >&2; exit 2;;
+    2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=native-text; mode=graph;;
+    *) echo 'expected VERSION [--graph-only|--decoder-only]' >&2; exit 2;;
 esac
 mkdir -p dist
 work=$(mktemp -d dist/build.XXXXXXXX)
@@ -32,7 +33,7 @@ else
     cp docs/first-chat.md "$stage/README.md"
 fi
 cp LICENSE CHANGELOG.md SECURITY.md "$stage/"
-.github/scripts/notices.sh "$mode" > "$stage/THIRD-PARTY-NOTICES.txt"
+.github/scripts/notices.sh "$features" > "$stage/THIRD-PARTY-NOTICES.txt"
 tar -C "$work" --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \
     -czf "$work/$archive" "$name"
 mv "$work/$archive" dist/

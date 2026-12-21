@@ -8,6 +8,8 @@ The optional [offline graph builder](builders/graph/README.md) adds
 `muxrt import --graph` for supported BF16 Torch exports and ONNX graphs.
 For a local supported checkpoint, use the smaller decoder builder and
 [build a paired decoder](docs/graph-runtime.md#build-a-paired-bf16-decoder-from-a-local-checkpoint).
+With decoder-runtime and [text assets](docs/graph-runtime.md#generate-text-without-python),
+run `bin/muxrt generate text-pair/onnx "The capital of France is" 12`.
 Deployment uses the native host and generated package without Python.
 
 **Current milestone — BF16 autoregressive inference on one CUDA GPU.**

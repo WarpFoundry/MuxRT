@@ -1,0 +1,189 @@
+//! Raw text completion for a single local greedy decoder. No chat template or model dispatch.
+use anyhow::{bail, ensure, Context, Result};
+use serde::Deserialize;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{env, fs, path::Path};
+use tokenizers::Tokenizer;
+
+const USAGE: &str = "muxrt generate DEPLOYMENT PROMPT [MAX_NEW_TOKENS]";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Text {
+    schema: String,
+    tokenizer_sha256: String,
+    manifest_sha256: String,
+    eos_token_ids: Vec<u32>,
+}
+
+pub(super) fn load_tokenizer(dir: &Path, expected: Option<&str>) -> Result<Tokenizer> {
+    let raw = fs::read(dir.join("tokenizer.json"))?;
+    if let Some(hash) = expected {
+        ensure!(
+            format!("{:x}", Sha256::digest(&raw)) == hash,
+            "different text tokenizer"
+        );
+    }
+    let mut tokenizer =
+        Tokenizer::from_bytes(raw).map_err(|e| anyhow::anyhow!("invalid tokenizer: {e}"))?;
+    // Reject oversized requests at the execution boundary instead of silently truncating them.
+    tokenizer
+        .with_truncation(None)
+        .map_err(|e| anyhow::anyhow!("invalid truncation policy: {e}"))?;
+    tokenizer.with_padding(None);
+    Ok(tokenizer)
+}
+
+fn load(dir: &Path) -> Result<(Text, Tokenizer)> {
+    let cfg: Text = serde_json::from_slice(
+        &fs::read(dir.join("text.json"))
+            .context("missing text.json, build the checkpoint with --text")?,
+    )?;
+    ensure!(cfg.schema == "decoder-text-v1", "unsupported text schema");
+    let manifest = fs::read(dir.join("package/muxrt_model.json"))?;
+    ensure!(
+        format!("{:x}", Sha256::digest(manifest)) == cfg.manifest_sha256,
+        "different decoder manifest"
+    );
+    let deploy: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("deploy.json"))?)?;
+    ensure!(
+        deploy["models"] == json!([{"path":"package","device":"gpu","prewarm":false}]),
+        "expected a single local graph deployment"
+    );
+    let tokenizer = load_tokenizer(dir, Some(&cfg.tokenizer_sha256))?;
+    ensure!(
+        !cfg.eos_token_ids.is_empty()
+            && cfg
+                .eos_token_ids
+                .iter()
+                .all(|&i| tokenizer.id_to_token(i).is_some()),
+        "invalid EOS IDs"
+    );
+    Ok((cfg, tokenizer))
+}
+
+fn generate(dir: &Path, prompt: &str, limit: usize) -> Result<String> {
+    ensure!(limit > 0 && !prompt.is_empty(), "{USAGE}");
+    let (cfg, tokenizer) = load(dir)?;
+    let encoded = tokenizer
+        .encode(prompt, true)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    ensure!(!encoded.is_empty(), "empty encoded prompt");
+    let catalog = muxrt::load_catalog(&dir.join("deploy.json"))?;
+    let [plan] = catalog.plans.as_slice() else {
+        bail!("expected a single eligible graph plan")
+    };
+    let request = serde_json::from_value(
+        json!({"id":"completion","model":plan.model,"task":"forward",
+        "input":{"token_ids":encoded.get_ids(),"max_new_tokens":limit}}),
+    )?;
+    let output = muxrt::with_stream_placement(&catalog, || {
+        muxrt::Executor::load(&catalog, &plan.id, dir)?.complete(request)
+    })?;
+    let ids: Vec<u32> = serde_json::from_value(output["token_ids"].clone())?;
+    ensure!(ids.len() == limit, "incomplete decoder output");
+    decode(&tokenizer, &cfg.eos_token_ids, &ids)
+}
+
+fn decode(tokenizer: &Tokenizer, stops: &[u32], ids: &[u32]) -> Result<String> {
+    let end = ids
+        .iter()
+        .position(|id| stops.contains(id))
+        .unwrap_or(ids.len());
+    ensure!(
+        ids[..end]
+            .iter()
+            .all(|&i| tokenizer.id_to_token(i).is_some()),
+        "generated ID outside tokenizer vocabulary"
+    );
+    tokenizer
+        .decode(&ids[..end], true)
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+pub(super) fn dispatch() -> Result<bool> {
+    let mut args = env::args_os().skip(1);
+    let Some(cmd) = args.next() else {
+        return Ok(false);
+    };
+    if cmd == "--help" || cmd == "-h" {
+        println!("{USAGE}");
+    }
+    if cmd != "generate" {
+        return Ok(false);
+    }
+    let dir = args.next().context(USAGE)?;
+    if dir == "--help" || dir == "-h" {
+        println!("{USAGE}");
+        return Ok(true);
+    }
+    let prompt = args.next().context(USAGE)?;
+    let limit = args
+        .next()
+        .map(|n| n.to_str().context(USAGE)?.parse::<usize>().context(USAGE))
+        .transpose()?
+        .unwrap_or(16);
+    ensure!(args.next().is_none(), "{USAGE}");
+    let path = Path::new(&dir).canonicalize()?;
+    println!(
+        "{}",
+        generate(
+            &path,
+            prompt.to_str().context("expected UTF-8 prompt")?,
+            limit
+        )?
+    );
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokenizers::{models::bpe::BPE, AddedToken};
+
+    #[test]
+    fn first_stop_ends_text_even_when_tokens_follow() -> Result<()> {
+        let mut tokenizer = Tokenizer::new(BPE::default());
+        tokenizer.add_tokens(&[AddedToken::from("a", false), AddedToken::from("b", false)]);
+        let a = tokenizer.token_to_id("a").unwrap();
+        let b = tokenizer.token_to_id("b").unwrap();
+        assert_eq!(decode(&tokenizer, &[4, b], &[a, b, a])?, "a");
+        assert_eq!(decode(&tokenizer, &[b], &[b, a])?, "");
+        assert!(decode(&tokenizer, &[b], &[9999]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn changed_assets_fail_before_loading_the_executor() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        fs::create_dir(dir.join("package"))?;
+        fs::write(dir.join("package/muxrt_model.json"), b"{}")?;
+        fs::write(
+            dir.join("deploy.json"),
+            r#"{"models":[{"path":"package","device":"gpu","prewarm":false}]}"#,
+        )?;
+        let mut tokenizer = Tokenizer::new(BPE::default());
+        tokenizer.add_tokens(&[AddedToken::from("end", false)]);
+        tokenizer.save(dir.join("tokenizer.json"), false).unwrap();
+        let config = json!({"schema":"decoder-text-v1","eos_token_ids":[0],
+            "manifest_sha256":format!("{:x}",Sha256::digest(b"{}")),
+            "tokenizer_sha256":format!("{:x}",Sha256::digest(fs::read(dir.join("tokenizer.json"))?))});
+        fs::write(dir.join("text.json"), config.to_string())?;
+        load(dir)?;
+        fs::write(dir.join("tokenizer.json"), b"{}")?;
+        assert!(load(dir)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("different text tokenizer"));
+        fs::write(dir.join("package/muxrt_model.json"), b"changed")?;
+        assert!(load(dir)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("different decoder manifest"));
+        Ok(())
+    }
+}

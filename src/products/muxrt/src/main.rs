@@ -2,9 +2,15 @@
 mod chat;
 mod checkpoint;
 mod graph;
+#[cfg(feature = "native-text")]
+mod text;
 
 fn main() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
+    #[cfg(feature = "native-text")]
+    if text::dispatch()? {
+        return Ok(());
+    }
     if graph::dispatch()? {
         return Ok(());
     }

@@ -11,6 +11,9 @@ trap 'rm -rf "$work"' EXIT
 host=$work/$root/bin/muxrt
 if [ "${2:-}" = --graph-only ] || [ "${2:-}" = --decoder-only ]; then
     runtime=muxrt-graph-runtime-$version-linux-x86_64.tar.gz
+    if [ "${2:-}" = --decoder-only ]; then
+        runtime=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz
+    fi
     (cd dist && sha256sum -c "$runtime.sha256")
     tar -C "$work" -xzf "dist/$runtime"
     sh src/plugins/devices/cuda/native/tests/probe.sh "$work/$root/bin/muxrt-cuda-probe"
@@ -30,6 +33,7 @@ grep -q muxrt-graph-builder "$work/error"
 tar -C "$work" -xzf "dist/$addon"
 cd "$work"
 if [ "${2:-}" = --decoder-only ]; then
+    "$host" generate --help | grep -F 'muxrt generate'
     builder=$root/libexec/muxrt-graph
     test ! -e "$builder/providers"
     for module in __main__ spatial denoiser vae; do

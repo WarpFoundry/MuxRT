@@ -10,7 +10,8 @@ workspace = true
 [features]
 default = ["scheduler"]
 scheduler = ["muxrt-host/scheduler", "dep:tempfile", "dep:serde"]
-native-chat = ["dep:base64", "dep:png", "dep:tokenizers", "dep:sha2"]
+native-text = ["dep:tokenizers", "dep:sha2"]
+native-chat = ["dep:base64", "dep:png", "native-text"]
 intel-npu = ["dep:muxrt-device-intel-npu"]
 
 [[bin]]

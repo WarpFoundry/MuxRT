@@ -374,7 +374,7 @@ struct Instruction {
         return panels::launch_projection<false>(binding,w.weight,k,n,rows);
     }
     void record_projection(const TensorModel::Frame& frame,const TensorSpec& spec,int rows,
-                           panels::Dispatch dispatch,size_t requests=0,size_t local=0) const {
+                           panels::Dispatch dispatch,size_t requests=0,size_t local=0,panels::Dispatch second={}) const {
         Json work={{"node",index},{"rows",requests ? spec.shape()[0] : size_t(rows)},{"columns",shape[1]},
                    {"rhs_pages",0},{"storage_bytes",spec.bytes()},{"input_columns",args[0].shape[1]},
                    {"projection_kernel",dispatch.name},{"packed",args[1].packed}};
@@ -391,6 +391,13 @@ struct Instruction {
             }
         }
         if (requests) {
+            if (second.name) {
+                work["columns"]=shape[1]+args[2].shape[0];
+                work["parallel_columns"]={shape[1],args[2].shape[0]};
+                work["projection_planes"]=Json::array({
+                    {{"projection_kernel",dispatch.name},{"packed",true},{"columns",shape[1]}},
+                    {{"projection_kernel",second.name},{"packed",true},{"columns",args[2].shape[0]}}});
+            }
             work["projection_requests"]=requests;
             work["projection_rows"]=rows;
             if (local && local<requests) work["profile_requests"]=local;
@@ -625,11 +632,26 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
                 binding.y[count++]=result+i*n;
             }
         }
+        // Dual outputs are packed per request, so the second plane starts
+        // after that request's rows, never after the aggregate batch.
         auto dispatch=inst.project(binding,count);
+        panels::Dispatch second{};
+        if (inst.op==Op::parallel_linear) {
+            check(cudaGetLastError());
+            const auto& right=inst.args[2];
+            int offset=0;
+            for (const auto& row:batch) {
+                const auto rows=row.output.shape()[0];
+                auto* plane=static_cast<B*>(row.destination)+rows*n;
+                for (size_t i=0;i<rows;++i)
+                    binding.y[offset++]=plane+i*right.shape[0];
+            }
+            second=panels::launch_projection<true>(binding,right.weight,k,right.shape[0],count,0,inst.grid);
+        }
         check(cudaGetLastError());
         if (inst.measure) for (const auto& row:batch) {
             auto local=std::count_if(batch.begin(),batch.end(),[&](const auto& r){return r.stage==row.stage;});
-            inst.record_projection(row.frame,row.output,count,dispatch,batch.size(),local);
+            inst.record_projection(row.frame,row.output,count,dispatch,batch.size(),local,second);
         }
     }};
 }
@@ -963,7 +985,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (rewrites.parallel.count(id)) {
             auto peer=rewrites.parallel.at(id);
             auto right=operand(nodes.at(peer).at("args").at(1));
-            require(batch==1 && peer<tail_start && axis==Axis::rows && args[0].axis==Axis::rows && args[0].compact &&
+            require(peer<tail_start && axis==Axis::rows && args[0].axis==Axis::rows && args[0].compact &&
                     args[1].packed && right.packed && args[1].shape[1]==right.shape[1] &&
                     shape[1]%32==0 && right.shape[0]%32==0,"unsupported parallel projection layout");
             args.push_back(right);
@@ -973,7 +995,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             const auto& add=nodes.at(rewrites.sums.at(id)).at("args");
             inputs.clear();
             args={operand(add.at(0)),operand(add.at(1)),args.at(1)};
-            require(batch==1 && i<tail_start && axis==Axis::rows && args[0].axis==Axis::rows &&
+            require(i<tail_start && axis==Axis::rows && args[0].axis==Axis::rows &&
                     args[1].axis==Axis::rows && shape[1]<=1024 && shape[1]%4==0,
                     "unsupported residual RMS layout");
             op=Op::residual_rms;
@@ -1069,7 +1091,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             if (shared) registry.bind_batch(key,"",shared->bind(inst,std::move(implementation)));
             else registry.add_batch(key,"",std::move(implementation));
         };
-        if (batch>1 && (op==Op::linear || op==Op::gated) && inst.aligned() &&
+        if (batch>1 && (op==Op::linear || op==Op::gated || op==Op::parallel_linear) && inst.aligned() &&
                 (inst.args[0].compact || (range.high && range.low<=panels::ScatteredRows::per_request))) {
             bind(projection_batch(inst,batch));
             grouped=true;

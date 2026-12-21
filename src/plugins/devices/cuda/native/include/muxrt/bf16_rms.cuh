@@ -22,7 +22,7 @@ __device__ inline RmsValue rms_scaled(RmsValue a,RmsValue b,float inv) {
 // tree makes cached rows invariant to the size of the surrounding chunk.
 template<bool Packed,bool Residual=false>
 __device__ __forceinline__ void rms_block(const RmsValue* x, const RmsValue* scale, RmsValue* y,
-                         int n, float eps, const RmsValue* other=nullptr) {
+                         int n, float eps, const RmsValue* other=nullptr,int plane_rows=0) {
     constexpr int tiles=8;
     x+=blockIdx.x*n;
     y+=blockIdx.x*n;
@@ -40,7 +40,7 @@ __device__ __forceinline__ void rms_block(const RmsValue* x, const RmsValue* sca
                     };
                     const auto a=data[t];
                     data[t]=make_ushort4(add(a.x,b.x),add(a.y,b.y),add(a.z,b.z),add(a.w,b.w));
-                    reinterpret_cast<ushort4*>(y+size_t(gridDim.x)*n)[i]=data[t];
+                    reinterpret_cast<ushort4*>(y+size_t(plane_rows)*n)[i]=data[t];
                 }
                 weights[t]=reinterpret_cast<const ushort4*>(scale)[i];
             }
@@ -96,19 +96,24 @@ __global__ void rms_rows(const RmsValue* x,const RmsValue* scale,RmsValue* y,int
 
 // Contiguous planes preserve the projection layout and keep the rounded
 // residual available to later adds. One warp owns both planes of a row.
-__global__ void residual_rms(const RmsValue* x,const RmsValue* other,const RmsValue* scale,
-                             RmsValue* y,int n,float eps) {
+__device__ __forceinline__ void residual_block(const RmsValue* x,const RmsValue* other,const RmsValue* scale,
+                             RmsValue* y,int n,float eps,int plane_rows) {
     if (((uintptr_t(x)|uintptr_t(other)|uintptr_t(scale)|uintptr_t(y))&7)==0) {
-        rms_block<true,true>(x,scale,y,n,eps,other);
+        rms_block<true,true>(x,scale,y,n,eps,other,plane_rows);
         return;
     }
-    auto* residual=y+size_t(gridDim.x)*n;
+    auto* residual=y+size_t(plane_rows)*n;
     for (int j=threadIdx.x;j<n;j+=32) {
         size_t i=size_t(blockIdx.x)*n+j;
         residual[i]=RmsValue(float(x[i])+float(other[i]));
     }
     __syncwarp();
     rms_block<false>(residual,scale,y,n,eps);
+}
+
+__global__ void residual_rms(const RmsValue* x,const RmsValue* other,const RmsValue* scale,
+                             RmsValue* y,int n,float eps) {
+    residual_block(x,other,scale,y,n,eps,gridDim.x);
 }
 } // namespace bf16_detail
 

@@ -1,0 +1,324 @@
+{
+  "labels": [
+    "plain/onnx",
+    "plain/pt2",
+    "dual/onnx",
+    "dual/pt2"
+  ],
+  "plans": {
+    "plain": {
+      "changes": {
+        "parallel_linear": 0,
+        "residual_rms": 0
+      },
+      "graph": "e3c1bff7eede6cec25e66bb90fa756fbe6da9c525ab1a9de51e5a450908948ba",
+      "widths": {
+        "prefill.embedding": 0,
+        "prefill.rms": 3,
+        "prefill.linear": 3,
+        "prefill.rotary": 3,
+        "prefill.causal_gqa": 4,
+        "prefill.add": 3,
+        "prefill.silu_mul": 3,
+        "prefill.greedy": 0,
+        "decode.embedding": 0,
+        "decode.rms": 4,
+        "decode.linear": 4,
+        "decode.rotary": 4,
+        "decode.causal_gqa": 4,
+        "decode.add": 4,
+        "decode.silu_mul": 4,
+        "decode.greedy": 0
+      }
+    },
+    "dual": {
+      "changes": {
+        "parallel_linear": 30,
+        "residual_rms": 59
+      },
+      "graph": "f6620e569a0bb42801492148662954498453885f18466b67edf3ea64d8d671fa",
+      "widths": {
+        "prefill.embedding": 0,
+        "prefill.rms": 3,
+        "prefill.parallel_linear": 3,
+        "prefill.rotary": 3,
+        "prefill.linear": 3,
+        "prefill.causal_gqa": 4,
+        "prefill.residual_rms": 3,
+        "prefill.silu_mul": 3,
+        "prefill.add": 4,
+        "prefill.greedy": 0,
+        "decode.embedding": 0,
+        "decode.rms": 4,
+        "decode.parallel_linear": 4,
+        "decode.rotary": 4,
+        "decode.linear": 4,
+        "decode.causal_gqa": 4,
+        "decode.residual_rms": 4,
+        "decode.silu_mul": 4,
+        "decode.add": 4,
+        "decode.greedy": 0
+      }
+    }
+  },
+  "trials": [
+    {
+      "prompt_lengths": [
+        3,
+        4,
+        1,
+        7,
+        11,
+        4,
+        5,
+        6
+      ],
+      "generated": 16,
+      "output_sha256": "2a18fc9d8fc9d7cf46d6f685720f31256fa61209b9d97e4dd8c44ff9c07d05da",
+      "orders": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          75.7854,
+          84.0997,
+          82.0024,
+          78.6788,
+          72.2478,
+          75.631,
+          75.6472,
+          80.3439,
+          74.7552,
+          78.3988
+        ],
+        [
+          79.5897,
+          80.3305,
+          85.0208,
+          83.9467,
+          72.3293,
+          79.7496,
+          82.1942,
+          83.8784,
+          80.7251,
+          81.7203
+        ],
+        [
+          77.5031,
+          77.6776,
+          82.0347,
+          79.4709,
+          71.3843,
+          76.6731,
+          74.8356,
+          77.1349,
+          81.4239,
+          75.4598
+        ],
+        [
+          73.3772,
+          81.8797,
+          81.5252,
+          82.0362,
+          81.4575,
+          81.2527,
+          81.4599,
+          80.9309,
+          81.3431,
+          80.7692
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        8,
+        9,
+        16,
+        17,
+        2,
+        5,
+        6,
+        1
+      ],
+      "generated": 8,
+      "output_sha256": "328e580d5b0d2d7e6b3e89843305f6226741ea8dede1c1df2ed5fd38f64333a7",
+      "orders": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          50.8614,
+          48.9273,
+          47.8227,
+          49.0684,
+          52.0985,
+          51.4914,
+          50.6176,
+          52.0493,
+          49.6551,
+          49.2799
+        ],
+        [
+          48.5521,
+          46.7981,
+          45.5503,
+          48.9307,
+          50.9125,
+          52.2585,
+          50.2115,
+          52.0759,
+          52.796,
+          51.7946
+        ],
+        [
+          45.8214,
+          45.0407,
+          47.0807,
+          46.4364,
+          49.3744,
+          46.9443,
+          51.9586,
+          53.1292,
+          51.1419,
+          50.0393
+        ],
+        [
+          49.4118,
+          47.3437,
+          46.7375,
+          45.3049,
+          44.8964,
+          45.5802,
+          49.287,
+          47.2079,
+          46.535,
+          45.2018
+        ]
+      ]
+    }
+  ],
+  "weights_sha256": "16d7b9c2818cdaa6026daea1f7ca7275543f3467fe16367a558af62b4d3831fa",
+  "worker_sha256": "773325d6e0925ec70b778f52c738b26e800dcddbb459f3472ba9807ceb6ed1d4",
+  "host_sha256": "9214e671ab24af9fca02c0ecf71b14b8db39c511b4319e6c0490704008b6d215",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "diagnostic_sha256": "6f14a9f0c63097cfe2e6296a24b5b6dd6f8934a76adda49c163227e6c14e3f01",
+  "scheduler": "interactive"
+}

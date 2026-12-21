@@ -17,6 +17,14 @@ __global__ void batch_rms(const __grid_constant__ TokenBatch batch,const B* scal
         muxrt::cuda::bf16_detail::rms_block<Packed>(row.x,scale,row.y,features,eps);
 }
 
+// The grid spans the longest request. Each second plane follows only
+// the rows owned by this request, including short prefill tails.
+__global__ void batch_residual(const __grid_constant__ TokenBatch batch,const B* scale,int n,float eps) {
+    auto row=batch.get();
+    if (blockIdx.x<row.count)
+        muxrt::cuda::bf16_detail::residual_block(row.x,row.other,scale,row.y,n,eps,row.count);
+}
+
 template<int Width>
 __global__ void batch_rms_rotary(const __grid_constant__ TokenBatch batch,const B* scale,
                                  const B* c,const B* s,int heads,float eps) {
@@ -42,7 +50,7 @@ __global__ void batch_element(const __grid_constant__ TokenBatch batch,Op op,int
 static bool token_batchable(const Instruction& inst,bool matrix) {
     if (!matrix && (!inst.append || inst.axis!=Axis::rows)) return false;
     switch (inst.op) {
-        case Op::norm: case Op::rotary: case Op::rms_rotary:
+        case Op::norm: case Op::residual_rms: case Op::rotary: case Op::rms_rotary:
         case Op::add: case Op::mul: case Op::relu: case Op::silu: case Op::silu_mul:
             return true;
         default: return false;
@@ -64,12 +72,16 @@ static TensorBatch token_batch(const Instruction& inst,size_t limit,bool matrix)
             extent=std::max(extent,count);
             const B* x=args[0].get(row.frame,first,inst.last_only);
             auto* y=static_cast<B*>(row.destination);
-            const B* other=args.size()==2 && inst.op!=Op::norm ? args[1].get(row.frame,first,inst.last_only) : nullptr;
+            bool binary=inst.op==Op::residual_rms || (args.size()==2 && inst.op!=Op::norm);
+            const B* other=binary ? args[1].get(row.frame,first,inst.last_only) : nullptr;
             aligned=aligned && ((uintptr_t(x)|uintptr_t(y))&7)==0;
             return TokenSlice{x,other,y,first,count};
         });
         dim3 grid((extent*n+255)/256,1,batch.size());
-        if (inst.op==Op::norm) {
+        if (inst.op==Op::residual_rms) {
+            grid.x=extent;
+            batch_residual<<<grid,32>>>(rows,args[2].weight,n,inst.eps);
+        } else if (inst.op==Op::norm) {
             int features=inst.width ? inst.width : n;
             auto* scale=args[1].weight;
             grid.x=extent*(n/features);

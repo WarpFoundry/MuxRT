@@ -1,0 +1,324 @@
+{
+  "labels": [
+    "plain/onnx",
+    "plain/pt2",
+    "dual/onnx",
+    "dual/pt2"
+  ],
+  "plans": {
+    "plain": {
+      "changes": {
+        "parallel_linear": 0,
+        "residual_rms": 0
+      },
+      "graph": "a5c03372bea580ff4f6d44c9c09519d6c3ad2af07983548ddcc2586668f82052",
+      "widths": {
+        "prefill.embedding": 0,
+        "prefill.rms": 3,
+        "prefill.linear": 3,
+        "prefill.rotary": 3,
+        "prefill.causal_gqa": 4,
+        "prefill.add": 3,
+        "prefill.silu_mul": 3,
+        "prefill.greedy": 0,
+        "decode.embedding": 0,
+        "decode.rms": 4,
+        "decode.linear": 4,
+        "decode.rotary": 4,
+        "decode.causal_gqa": 4,
+        "decode.add": 4,
+        "decode.silu_mul": 4,
+        "decode.greedy": 0
+      }
+    },
+    "dual": {
+      "changes": {
+        "parallel_linear": 28,
+        "residual_rms": 55
+      },
+      "graph": "3c84164a179f1b71fccfd24d2e4996c7c5be817a362a9cf5dc66ffbb8463f3f0",
+      "widths": {
+        "prefill.embedding": 0,
+        "prefill.rms": 3,
+        "prefill.parallel_linear": 3,
+        "prefill.rotary": 3,
+        "prefill.linear": 3,
+        "prefill.causal_gqa": 4,
+        "prefill.residual_rms": 3,
+        "prefill.silu_mul": 3,
+        "prefill.add": 4,
+        "prefill.greedy": 0,
+        "decode.embedding": 0,
+        "decode.rms": 4,
+        "decode.parallel_linear": 4,
+        "decode.rotary": 4,
+        "decode.linear": 4,
+        "decode.causal_gqa": 4,
+        "decode.residual_rms": 4,
+        "decode.silu_mul": 4,
+        "decode.add": 4,
+        "decode.greedy": 0
+      }
+    }
+  },
+  "trials": [
+    {
+      "prompt_lengths": [
+        3,
+        4,
+        1,
+        7,
+        11,
+        4,
+        5,
+        6
+      ],
+      "generated": 16,
+      "output_sha256": "9abc9b2596aaa2a65e5ee620ec1285e791f0de2127db42b5d59b7dd5c3ce8e29",
+      "orders": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          157.7736,
+          157.9258,
+          157.9919,
+          157.7944,
+          157.2983,
+          158.8834,
+          158.4254,
+          156.5056,
+          157.809,
+          158.9253
+        ],
+        [
+          157.7945,
+          157.3187,
+          157.6172,
+          158.4202,
+          158.1413,
+          157.6638,
+          158.5712,
+          158.1311,
+          157.6149,
+          157.1368
+        ],
+        [
+          159.1001,
+          157.8993,
+          158.3137,
+          157.6405,
+          158.7811,
+          157.688,
+          153.0999,
+          159.7566,
+          158.9343,
+          160.649
+        ],
+        [
+          158.108,
+          158.3054,
+          158.8795,
+          149.4538,
+          158.4427,
+          158.3774,
+          159.0252,
+          155.9402,
+          158.1733,
+          158.3929
+        ]
+      ]
+    },
+    {
+      "prompt_lengths": [
+        8,
+        9,
+        16,
+        17,
+        2,
+        5,
+        6,
+        1
+      ],
+      "generated": 8,
+      "output_sha256": "acffdc9f3bc0ab185bccc8276e6a58c3d700172b6ddb7dbadd59d2336dc16883",
+      "orders": [
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ],
+        [
+          2,
+          3,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          3,
+          0
+        ]
+      ],
+      "burst_ms": [
+        [
+          97.7579,
+          95.8922,
+          96.9982,
+          96.6444,
+          96.8401,
+          97.448,
+          96.805,
+          96.8506,
+          96.1379,
+          96.036
+        ],
+        [
+          96.6388,
+          97.1308,
+          97.6847,
+          97.441,
+          97.8321,
+          96.5576,
+          97.1329,
+          97.0823,
+          98.2682,
+          98.4648
+        ],
+        [
+          96.71,
+          97.5033,
+          96.9432,
+          97.5029,
+          97.0265,
+          97.1555,
+          97.155,
+          97.1508,
+          97.376,
+          97.5739
+        ],
+        [
+          97.4793,
+          96.8311,
+          96.7863,
+          98.07,
+          97.9023,
+          97.0469,
+          97.0763,
+          97.3672,
+          94.1466,
+          96.121
+        ]
+      ]
+    }
+  ],
+  "weights_sha256": "0a149801e8c2e612707a6ba1d99126c2a3156eba628e8f16ab392128388f7465",
+  "worker_sha256": "773325d6e0925ec70b778f52c738b26e800dcddbb459f3472ba9807ceb6ed1d4",
+  "host_sha256": "9214e671ab24af9fca02c0ecf71b14b8db39c511b4319e6c0490704008b6d215",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "diagnostic_sha256": "53177e627712cd9cfcbcb5fc0da5c7f2086cf8085210458cd59506fc72e27cb7",
+  "scheduler": "interactive"
+}

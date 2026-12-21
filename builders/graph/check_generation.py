@@ -511,7 +511,7 @@ def residual_blocks(args, root, parallel=False):
         data = torch.randn(rows, 576, generator=rng).bfloat16()
         return graph.weight(name, list(data.shape), data.view(torch.uint16).numpy().tobytes())
 
-    table = weight("table", 37)
+    table = weight("table", 48)
     x = graph.embedding("ids", table, 35)
     if parallel:
         def branch(name):
@@ -537,7 +537,7 @@ def residual_blocks(args, root, parallel=False):
         fused = json.loads(path.read_text())
         assert fused == dict(plan, parallel_linear={"n1": "n3"})
         for pairs, batch in (({"n1": "n1"}, 1), ({"n3": "n1"}, 1), ({"n1": "n2"}, 1),
-                             ({"n1": "n8"}, 1), ({"n1": "n3"}, 2)):
+                             ({"n1": "n8"}, 1), ({"n3": "n1"}, 2)):
             try:
                 inspect_plan(base, args.worker, plan=dict(plan, parallel_linear=pairs), batch_size=batch)
             except ValueError as error:
@@ -547,7 +547,7 @@ def residual_blocks(args, root, parallel=False):
         compare_fusion(args, root, graph, plan, fused)
         return
     assert plan.pop("residual_rms") == {"n3": "n2"}
-    for i, (source, batch) in enumerate((("n1", 1), ("n2", 2))):
+    for i, (source, batch) in enumerate((("n1", 1), ("n1", 2))):
         try:
             graph.package(root/f"bad-{i}", args.worker, plan=dict(plan, residual_rms={"n3": source}),
                           batch_size=batch)
@@ -570,6 +570,38 @@ def compare_fusion(args, root, graph, plan, fused):
         assert [op["position"] for op in rows] == list(range(35))
         return result["ok"], [op["logits"] for op in rows]
     assert sample(root/"plain", plan) == sample(root/"fused", fused)
+
+    if "residual_rms" not in fused:
+        return
+
+    # Different prompt lengths make the second plane start at different
+    # offsets. Compare every score and require real cross-request dispatch.
+    def mixed(folder, proposal):
+        graph.package(folder, args.worker, plan=proposal, batch_size=2)
+        wire = "".join(json.dumps(dict(req, id=str(n), input=dict(req["input"],
+                       token_ids=list(range(n)))))+"\n" for n in (4, 7))
+        raw = subprocess.check_output([args.host, "run", folder/"deploy.json"],
+              env=dict(os.environ, MUXRT_CACHE=str(root/"cache"), MUXRT_POLICY="round-robin",
+                       MUXRT_MEASURE_WORKER_STEPS="1"), input=wire, text=True, timeout=60)
+        result = {}
+        shared = set()
+        for row in map(json.loads, raw.splitlines()):
+            scores = []
+            for step in row["trace"]:
+                for op in step["resources"]["operators"]:
+                    if "logits" in op:
+                        assert op["position"] == len(scores)
+                        scores.append(op["logits"])
+                    if op.get("projection_requests") == 2 and "parallel_columns" in op:
+                        shared.add(step["phase"])
+            assert len(scores) == int(row["id"])+4
+            result[row["id"]] = row["ok"], scores
+        assert set(result) == {"4", "7"}
+        if "parallel_linear" in proposal:
+            assert shared == {"prefill", "decode"}, shared
+        return result
+
+    assert mixed(root/"batch-control", plan) == mixed(root/"batch-dual", fused)
 
 
 def attention_batch_check(args, root, graph, plan, serial, vocab):

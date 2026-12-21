@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 多会话自回归执行计划
+
+2026-12-21，AxonMill af1de2e 与 MuxRT 支持双输出计划参与并发选型。
+[同宽实测](../replays/evidence/graph-checkpoint/batched-plans/)覆盖两种 BF16 拓扑、
+Torch Export 与 ONNX。四会话下两类节点在预填充和解码阶段均可合批。
+诊断分数与生成结果一致，错误请求未影响其他会话。四组整批耗时中仅一组有明显改善，
+继续显式启用。尚未证明单会话解码或外部对标达标。
+
 ## 源码入口与原生推理隔离
 
 2026-12-21，AxonMill 8f1e582 的 `python3 -m axonmill decoder-v1` 分别读取

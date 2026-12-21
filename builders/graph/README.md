@@ -1367,7 +1367,7 @@ AxonMill 提议的 `rms_rotary` 从旋转节点指向 RMS 节点。引擎复核�
 AxonMill 的可选参数 `--greedy --fuse-residual-rms` 生成 `residual_rms` 映射，
 键为 RMS 节点 ID，值为紧邻的前一个加法节点 ID。两者都必须是临时行张量。
 加法的两个输入都是行张量，除 RMS 外的读取者只能是后续加法，且至少有一个。
-当前只接受单会话追加计划、无分组且宽度为 4 的倍数并且不超过 1024 的 RMS。
+追加计划支持多会话，要求 RMS 无分组且宽度为 4 的倍数并且不超过 1024。
 历史状态、末行裁剪区域和已交给旋转融合的 RMS 不能参与。
 
 worker 按原图逐节点验证，在一个临时分配中依次保存归一化矩阵和 BF16 残差矩阵。
@@ -1909,6 +1909,13 @@ SCREEN 用绝对路径。基线和质量回放都用同一 `--cpu-placement` 和
 独立诊断时用 `python -m replays.benchmarks.graph_turns "$CUPTI_LIB" "$PROBE"`
 编译临时副本，仅在诊断包副本替换 worker，配合 AxonMill 的
 `graph_profile.py --worker-turns` 查看分段。正式回放恢复原包。
+
+### 多会话双输出计划
+
+同源投影与残差归一化可参与固定会话数的批量选型。每个请求独立保存两个输出，
+第二个输出的偏移按该请求的实际行数计算。符合批处理条件的投影按输出分别合批，
+残差归一化按请求独立寻址并合批执行。超过批处理行数上限时使用原来的独立执行路径。
+参见[两种拓扑的同宽对照](../../replays/evidence/graph-checkpoint/batched-plans/)。
 
 ### 同源投影合并复验
 

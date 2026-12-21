@@ -401,7 +401,7 @@ def _prepare(ir, plan, batch_size):
                 raise ValueError("invalid linear provider plan")
         if "parallel_linear" in proof:
             pairs = proof["parallel_linear"]
-            if (batch_size != 1 or fallback is not None or not isinstance(pairs, dict) or not pairs
+            if (fallback is not None or not isinstance(pairs, dict) or not pairs
                     or any(not isinstance(peer, str) for peer in pairs.values())
                     or len(set(pairs).union(pairs.values())) != 2 * len(pairs)
                     or not set(pairs).union(pairs.values()) <= {f"n{i}" for i in range(len(axes))}):

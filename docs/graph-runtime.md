@@ -120,6 +120,21 @@ Omitting the array or passing `[]` retains fixed-budget execution.
 Checking stops requires reading each generated ID on the host. The prompt
 and requested generation must fit the exported capacity.
 
+For independent prompts in one process, keep stdin open and send one JSON
+object per line. Each response is flushed before reading the next request.
+The tokenizer and executor stay loaded. Each prompt starts a fresh context
+and uses the same EOS and budget rules as one-shot generation.
+
+```sh
+bin/muxrt generate --reuse decoder <<'END'
+{"prompt":"The capital of France is","max_new_tokens":12}
+{"prompt":"The capital of Japan is"}
+END
+```
+
+Each output line is a JSON object with a single `text` field. EOF ends the
+process. An invalid request ends it with an error. Requests run sequentially.
+
 ## Measuring graph deployments
 
 With AxonMill 3b65cec or a compatible optimizer, add

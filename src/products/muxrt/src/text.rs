@@ -3,10 +3,12 @@ use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::io::{self, BufRead, Write};
 use std::{env, fs, path::Path};
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt generate DEPLOYMENT PROMPT [MAX_NEW_TOKENS]";
+const USAGE: &str =
+    "muxrt generate DEPLOYMENT PROMPT [MAX_NEW_TOKENS]\nmuxrt generate --reuse DEPLOYMENT";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,31 +65,58 @@ fn load(dir: &Path) -> Result<(Text, Tokenizer)> {
     Ok((cfg, tokenizer))
 }
 
-fn generate(dir: &Path, prompt: &str, limit: usize) -> Result<String> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Completion {
+    prompt: String,
+    #[serde(default = "default_limit")]
+    max_new_tokens: usize,
+}
+
+fn default_limit() -> usize {
+    16
+}
+
+fn serve(
+    input: impl BufRead,
+    mut out: impl Write,
+    mut run: impl FnMut(Completion) -> Result<String>,
+) -> Result<()> {
+    for (i, line) in input.lines().enumerate() {
+        let request = serde_json::from_str(&line?)
+            .with_context(|| format!("invalid request on line {}", i + 1))?;
+        let text = run(request)?;
+        writeln!(out, "{}", json!({"text":text}))?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+fn generate(
+    executor: &mut muxrt::Executor,
+    model: &str,
+    cfg: &Text,
+    tokenizer: &Tokenizer,
+    Completion {
+        prompt,
+        max_new_tokens: limit,
+    }: Completion,
+) -> Result<String> {
     ensure!(limit > 0 && !prompt.is_empty(), "{USAGE}");
-    let (cfg, tokenizer) = load(dir)?;
     let encoded = tokenizer
         .encode(prompt, true)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     ensure!(!encoded.is_empty(), "empty encoded prompt");
-    let catalog = muxrt::load_catalog(&dir.join("deploy.json"))?;
-    let [plan] = catalog.plans.as_slice() else {
-        bail!("expected a single eligible graph plan")
-    };
-    let request = serde_json::from_value(
-        json!({"id":"completion","model":plan.model,"task":"forward",
-        "input":{"token_ids":encoded.get_ids(),"max_new_tokens":limit,"stop_ids":cfg.eos_token_ids}}),
-    )?;
-    let output = muxrt::with_stream_placement(&catalog, || {
-        muxrt::Executor::load(&catalog, &plan.id, dir)?.complete(request)
-    })?;
+    let request = serde_json::from_value(json!({"id":"completion","model":model,"task":"forward",
+        "input":{"token_ids":encoded.get_ids(),"max_new_tokens":limit,"stop_ids":cfg.eos_token_ids}}))?;
+    let output = executor.complete(request)?;
     let ids: Vec<u32> = serde_json::from_value(output["token_ids"].clone())?;
     ensure!(
         ids.len() == limit
             || (ids.len() < limit && ids.last().is_some_and(|id| cfg.eos_token_ids.contains(id))),
         "incomplete decoder output"
     );
-    decode(&tokenizer, &cfg.eos_token_ids, &ids)
+    decode(tokenizer, &cfg.eos_token_ids, &ids)
 }
 
 fn decode(tokenizer: &Tokenizer, stops: &[u32], ids: &[u32]) -> Result<String> {
@@ -122,22 +151,45 @@ pub(super) fn dispatch() -> Result<bool> {
         println!("{USAGE}");
         return Ok(true);
     }
-    let prompt = args.next().context(USAGE)?;
-    let limit = args
-        .next()
-        .map(|n| n.to_str().context(USAGE)?.parse::<usize>().context(USAGE))
-        .transpose()?
-        .unwrap_or(16);
+    let (dir, single) = if dir == "--reuse" {
+        (args.next().context(USAGE)?, None)
+    } else {
+        let prompt = args
+            .next()
+            .context(USAGE)?
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("expected UTF-8 prompt"))?;
+        let max_new_tokens = args
+            .next()
+            .map(|n| n.to_str().context(USAGE)?.parse::<usize>().context(USAGE))
+            .transpose()?
+            .unwrap_or_else(default_limit);
+        ensure!(max_new_tokens > 0 && !prompt.is_empty(), "{USAGE}");
+        (
+            dir,
+            Some(Completion {
+                prompt,
+                max_new_tokens,
+            }),
+        )
+    };
     ensure!(args.next().is_none(), "{USAGE}");
-    let path = Path::new(&dir).canonicalize()?;
-    println!(
-        "{}",
-        generate(
-            &path,
-            prompt.to_str().context("expected UTF-8 prompt")?,
-            limit
-        )?
-    );
+    let dir = Path::new(&dir).canonicalize()?;
+    let (cfg, tokenizer) = load(&dir)?;
+    let catalog = muxrt::load_catalog(&dir.join("deploy.json"))?;
+    let [plan] = catalog.plans.as_slice() else {
+        bail!("expected a single eligible graph plan")
+    };
+    muxrt::with_stream_placement(&catalog, || {
+        let mut executor = muxrt::Executor::load(&catalog, &plan.id, &dir)?;
+        let mut run = |request| generate(&mut executor, &plan.model, &cfg, &tokenizer, request);
+        if let Some(request) = single {
+            println!("{}", run(request)?);
+            Ok(())
+        } else {
+            serve(io::stdin().lock(), io::stdout().lock(), run)
+        }
+    })?;
     Ok(true)
 }
 
@@ -145,6 +197,26 @@ pub(super) fn dispatch() -> Result<bool> {
 mod tests {
     use super::*;
     use tokenizers::{models::bpe::BPE, AddedToken};
+
+    #[test]
+    fn independent_lines_preserve_text_and_budgets() {
+        let input = r#"{"prompt":"你好\n"}
+{"prompt":"abc","max_new_tokens":3}
+{"unknown":1}
+"#;
+        let mut out = Vec::new();
+        let err = serve(input.as_bytes(), &mut out, |r| {
+            Ok(format!("{}{}", r.prompt, r.max_new_tokens))
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("line 3"));
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            r#"{"text":"你好\n16"}
+{"text":"abc3"}
+"#
+        );
+    }
 
     #[test]
     fn first_stop_ends_text_even_when_tokens_follow() -> Result<()> {

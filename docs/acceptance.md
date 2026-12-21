@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 原生文本连续请求
+
+2026-12-21，RTX 5060 Ti 上用 AxonMill c40cde5 构建 SmolLM2 和 Qwen3 的
+Torch Export 与 ONNX 部署。每个部署使用 `generate --reuse` 连续请求六次，
+交替发送英文和带换行的中文提示，预算分别为 12、6 和默认 16，重复两轮。
+每次收到响应后再发送下一条，24 次文本均与独立进程逐字节一致。
+原生文本宿主测试 12 项通过。此项验证请求隔离，未重测外部基准。
+
 ## 双引擎验收与原生目录交付
 
 2026-12-21，AxonMill c40cde5 接通[通过验收后的原生目录打包](graph-runtime.md#deliver-a-measured-decoder-after-qualification)。

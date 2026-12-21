@@ -23,8 +23,10 @@ def jobs(lengths, count, trace=False, *, logits=False, vocab=None):
 
 def outputs(rows, size, count):
     ids = {r["id"]: r["ok"]["token_ids"] for r in rows}
-    if (len(rows) != size or sorted(map(int, ids)) != list(range(size))
-            or any(len(tokens) != count for tokens in ids.values())):
+    if (len(rows) != size or set(ids) != {str(i) for i in range(size)}
+            or any(not isinstance(tokens, list) or len(tokens) != count
+                   or any(type(token) is not int or token < 0 for token in tokens)
+                   for tokens in ids.values())):
         raise ValueError("missing or incomplete request")
     return digest(ids)
 

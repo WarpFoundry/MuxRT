@@ -187,7 +187,8 @@ def select_bound(policy, host, folders, budget):
         raise ValueError("different host or CUDA device")
     if policy["schema"] == "graph-burst-v1":
         scheduler = os.environ.get("MUXRT_POLICY", os.environ.get("EDGE_POLICY", "interactive"))
-        if scheduler != policy["scheduler"]:
+        if (scheduler not in ("interactive", "interactive-resident", "interactive-measured", "round-robin")
+                or scheduler != policy["scheduler"]):
             raise ValueError("scheduler differs from the measured batch policy")
     identity = policy["artifact"]
     if (type(budget) is not int or type(policy["max_session_mib"]) is not int
@@ -196,7 +197,7 @@ def select_bound(policy, host, folders, budget):
         raise ValueError("invalid measured graph session budget")
     inspect_files = {"graph-decoder-v1": decoder_identity, "graph-static-v1": static_identity,
                      "graph-burst-v1": burst_identity}[policy["schema"]]
-    matches = [folder/"deploy.json" for folder in folders if inspect_files(folder) == identity]
+    matches = [folder/"deploy.json" for folder in folders if digest(inspect_files(folder)) == digest(identity)]
     if len(matches) != 1:
         raise ValueError("expected one measured graph deployment")
     return matches[0]

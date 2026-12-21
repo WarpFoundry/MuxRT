@@ -120,6 +120,17 @@ MuxRT 在 `import --graph --select` 时核对设备、驱动、宿主、部署�
 [复验命令与样本](../../replays/evidence/graph-checkpoint/burst-selection/README.md)
 使用增量解码图。此结果不扩展静态自定义算子 ABI 的适用范围。
 
+## 自动发布增量解码部署
+
+AxonMill 的 `compete_decoder` 接受归一化的 Torch 与 ONNX 基础部署。
+用 `--blocks` 比较单会话预填充分块，用 `--widths` 配合 `--scheduler`
+比较同一计划的合批宽度。每种流量独立生成一个目录。构建、测量和排名入口均可替换。
+
+发布前，MuxRT 核验设备、宿主、产物和总会话预算。AxonMill 逐条生成完整响应，
+与分段续写或合批对照的留出组逐请求核对。发布后用 `import --graph --select`
+校验目录内的 `competition/policy.json`。合批服务启动时需保持测量时的调度策略，
+直接运行部署文件不会自动读取离线策略。参见[实测与复验命令](../../replays/evidence/graph-checkpoint/decoder-competition/README.md)。
+
 ## 独立优化器接口
 
 联合验收接收一个可信的外部可执行文件。旧脚本第三个参数是源码目录，现改为可执行文件路径。

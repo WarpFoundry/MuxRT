@@ -197,3 +197,28 @@ class StaticPolicy(TestCase):
             with self.subTest(file=path.name), self.assertRaises(ValueError):
                 select(self.policy, self.host, [self.folder], 4)
             path.write_bytes(original)
+
+    def test_same_deployment_requires_measured_scheduler_and_total_budget(self):
+        from .batch import burst_identity
+        manifest = self.package/"muxrt_model.json"
+        graph = dict(dtype="bf16", generation="greedy", prefix=dict(fallback=None),
+                     nodes=[dict(op="embedding", shape=[32, 8])])
+        target = dict(native_worker="worker", max_sessions=2, session_mib={"$device": 4},
+                      step_batch={"forward": 2}, open_batch=["forward"], worker_options=dict(graph=graph))
+        manifest.write_text(json.dumps(dict(model="graph", tasks=["forward"], files=["weights.bin", "worker"],
+                                            targets=dict(cuda=target))))
+        (self.package/"graph_ops.so").unlink()
+        policy = dict(self.policy, schema="graph-burst-v1", scheduler="round-robin",
+                      max_session_mib=16, artifact=burst_identity(self.folder))
+        with patch.dict("os.environ", MUXRT_POLICY="round-robin"):
+            self.assertEqual(select(policy, self.host, [self.folder], 8), self.folder/"deploy.json")
+            with self.assertRaises(ValueError):
+                select(policy, self.host, [self.folder], 7)
+            with self.assertRaises(ValueError):
+                select(dict(policy, artifact=dict(policy["artifact"], width=2.0)), self.host, [self.folder], 8)
+        with patch.dict("os.environ", MUXRT_POLICY="interactive"):
+            with self.assertRaisesRegex(ValueError, "scheduler"):
+                select(policy, self.host, [self.folder], 8)
+        with patch.dict("os.environ", MUXRT_POLICY="unknown"):
+            with self.assertRaisesRegex(ValueError, "scheduler"):
+                select(dict(policy, scheduler="unknown"), self.host, [self.folder], 8)

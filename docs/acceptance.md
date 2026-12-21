@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 增量解码自动构建与发布
+
+2026-12-21，AxonMill d563b76 在 [Torch 和 ONNX 双入口](../replays/evidence/graph-checkpoint/decoder-competition/README.md)
+完成单会话续写和多请求合批两种发布。前者保留 32 行分块，后者选中双会话。
+独立逐条生成和发布后的原协议回放都与实测对照一致。两份策略可由归档报告独立复算。
+这里只验证 MuxRT 内部对照，未覆盖外部引擎的发布门槛。
+
 ## 同一子图的多库竞争与单份部署
 
 2026-12-21，AxonMill c75f138 在 [双入口 CUDA 验证](../replays/evidence/graph-checkpoint/region-competition/README.md)

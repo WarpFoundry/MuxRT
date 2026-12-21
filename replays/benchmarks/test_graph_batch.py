@@ -6,6 +6,11 @@ from .graph_batch import binding_widths, coverage, matched_packages, outputs, we
 
 
 class BatchReportTest(unittest.TestCase):
+    def test_exact_request_keys_and_integer_tokens(self):
+        for key, tokens in (("00", [1]), ("0", [True]), ("0", [-1]), ("0", "1")):
+            with self.subTest(key=key, tokens=tokens), self.assertRaises(ValueError):
+                outputs([dict(id=key, ok=dict(token_ids=tokens))], 1, 1)
+
     def test_weakest_node_in_each_phase(self):
         kinds = {1: "prefill.add", 2: "decode.add", 3: "decode.add", 4: "decode.rms"}
         self.assertEqual(coverage(kinds, {1: 4, 2: 3, 3: 2, 4: 0}),

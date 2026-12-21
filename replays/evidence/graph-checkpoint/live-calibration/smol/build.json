@@ -1,0 +1,189 @@
+{
+  "receipt": {
+    "files": {
+      "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+      "package/muxrt_model.json": "d6b8283e94cdee2357fd9c8ab673dfa2f00cf1183ce5f7811afd3aeea220c711",
+      "package/weights.bin": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+      "package/worker": "f1c2f74fb60e12c7955f719d9ebc8bad9cac905b4030fb07eb069b75bf89169b",
+      "prefix-plan.json": "93a322fe20d74c4035b80371ba5b0efb8c0cfade3a130c1aff7049ed4550e0eb"
+    },
+    "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+    "mappings": {
+      "onnx": "967c9b8922aeedee7789a29a597ad31532a0404b4da4328888d8d1d4f5fb79a9",
+      "pt2": "b50bbc459a054a749e5b8dd17c82e8adf005ff5f79ae182c7f426bf27dc3d7da"
+    },
+    "planned_from": "onnx",
+    "planner_sha256": "8283e59777adb149f29618f10ab0d77eae026d14fd29256dc7f03f34fc1d19eb",
+    "schema": "decoder-pair-v1",
+    "sources": {
+      "onnx": "bf7d83b8cab5cc7c8c646dc3679b167546ca61ba180bff15a5b177f428a14535",
+      "pt2": "ce978f0d5ea13305692379d8ee7eaa6bd698c9e193572a3c3d91693806d40d35"
+    }
+  },
+  "selection": {
+    "schema": "graph-decoder-v1",
+    "selected": "calibrated",
+    "screened": "calibrated",
+    "artifact": {
+      "graph_sha256": "fb2223dd2bf857284c5e732b79e9ea98671e184ca9fd47def0aafc0ea2090395",
+      "worker_sha256": "f1c2f74fb60e12c7955f719d9ebc8bad9cac905b4030fb07eb069b75bf89169b",
+      "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+      "session_mib": 18,
+      "direct_stream": {
+        "turns": 16,
+        "cpu_placement": "inherit"
+      },
+      "manifest_sha256": "d6b8283e94cdee2357fd9c8ab673dfa2f00cf1183ce5f7811afd3aeea220c711"
+    },
+    "max_session_mib": 128,
+    "scores": {
+      "screen": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 0.9607680123693023,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9238000349045001,
+          "decode_speedup": 0.9992153482517293
+        },
+        "paired_contiguous": {
+          "speedup": 0.9819289971050359,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9373050525069666,
+          "decode_speedup": 1.028677433005233
+        },
+        "combined": {
+          "speedup": 1.043937040115423,
+          "failures": [],
+          "first_speedup": 1.0143223040196914,
+          "decode_speedup": 1.0744164250417527
+        },
+        "combined_contiguous": {
+          "speedup": 1.0606746179774555,
+          "failures": [],
+          "first_speedup": 1.0073495841400513,
+          "decode_speedup": 1.1168224645489198
+        },
+        "blocked": {
+          "speedup": 1.0082312171584618,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9502437767293573,
+          "decode_speedup": 1.0697572687627872
+        },
+        "blocked_contiguous": {
+          "speedup": 1.0424922677728907,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9689987357580317,
+          "decode_speedup": 1.1215599032913974
+        },
+        "contiguous": {
+          "speedup": 0.9790251780302092,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9384659563842184,
+          "decode_speedup": 1.0213373140460156
+        },
+        "calibrated": {
+          "speedup": 1.1046457817480815,
+          "failures": [],
+          "first_speedup": 1.046281066127939,
+          "decode_speedup": 1.166266257354426
+        }
+      },
+      "holdout": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 0.9899884704191164,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9768159029620076,
+          "decode_speedup": 1.0033386727129288
+        },
+        "paired_contiguous": {
+          "speedup": 1.0128162507302192,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.991160605905182,
+          "decode_speedup": 1.0349450448612258
+        },
+        "combined": {
+          "speedup": 1.0523722121195478,
+          "failures": [],
+          "first_speedup": 1.030749228813484,
+          "decode_speedup": 1.0744488008167041
+        },
+        "combined_contiguous": {
+          "speedup": 1.0824664777774087,
+          "failures": [],
+          "first_speedup": 1.0439577457497022,
+          "decode_speedup": 1.1223956910922352
+        },
+        "blocked": {
+          "speedup": 1.0133896428703224,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9549591014194794,
+          "decode_speedup": 1.0753953407536907
+        },
+        "blocked_contiguous": {
+          "speedup": 1.051918266196775,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9838324684097854,
+          "decode_speedup": 1.1247159189073814
+        },
+        "contiguous": {
+          "speedup": 0.9842653784875486,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9442542193925313,
+          "decode_speedup": 1.0259719420819566
+        },
+        "calibrated": {
+          "speedup": 1.1163508333715366,
+          "failures": [],
+          "first_speedup": 1.0636128808207237,
+          "decode_speedup": 1.1717037332301574
+        }
+      }
+    },
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+    "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+    "ranking": "decode-first",
+    "require_top_scores": true,
+    "min_speedup": 1.0,
+    "report_sha256": "0cbfacffbdc25dc51ad47b8031c335fd79c7fe37d7e420597390d8cee78e62a5",
+    "repeat_sha256": [
+      "1edd3426a2510c05c87d71df4713991f3e7f8afd523e5af98e3407dff8e06866"
+    ]
+  },
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "audit_sha256": "e3eb182239b7aa9dc1ec5b398b7449737adbf05e87df33f48a3ef4397fadc8d1",
+  "panel_sha256": "2592a008390a51b6d6a833d54e06d896a2b5d38e2b19024881e956619c3d1bd4",
+  "labels_sha256": "d0772cdcd650e9407e24029971fea5966510ea6dd112e5c77c93c0d86fb1474a"
+}

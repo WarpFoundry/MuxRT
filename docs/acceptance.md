@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 自动校准与双引擎复测（2026-12-22）
+
+AxonMill 9f81434 在构建期间自动校准原生解码候选，支持优先按解码速度排序。
+MuxRT 42a29ad0 对选定的同一份 BF16 部署执行[双引擎复测](../replays/evidence/graph-checkpoint/live-calibration/)。
+与上次外部实测相比，SmolLM2 后续 15 个 token 的中位延迟下降 5.1% 至 8.3%，Qwen3 变化不足 0.2%。
+本次两种排序均选中相同计划。12 组解码对比都未达到持平，长输入和逐题准确率也有缺口。
+两组 Torch 和 ONNX 输出分别一致。独立复算本轮及上轮报告均逐字节一致，未生成发布包。
+MuxRT 通过 159 项相关测试，AxonMill 通过 202 项。
+
 ## 组合预填充后端与解码校准（2026-12-22）
 
 MuxRT b19da419 和 AxonMill 2ba6a97 在两组 BF16 图上完成[整图选型与执行检查](../replays/evidence/graph-checkpoint/combined-dispatch/)。

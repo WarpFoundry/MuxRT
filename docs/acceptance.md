@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## 安装包与独立搜索方案联合复验
+
+2026-12-21，RTX 5060 Ti，MuxRT 主包及图构建包来自同一提交 `0fc3891b`，AxonMill `35baa1d`。
+[固定方案](../replays/evidence/feedback/fixed.json)和[反馈搜索](../replays/evidence/feedback/adaptive.json)
+分别通过 ONNX 和 Torch 两个入口，每个入口完成 4 对文本与图像交错请求，覆盖流式输入续传、生成续传和复用。
+离线阶段由 AxonMill 选择方案，原生运行阶段的 PATH 仅含宿主与 CUDA 探测程序。
+解码器每会话工作区从 4,136,704 降至 2,447,104 字节，扩散保留原方案。
+两组进程常驻显存均为 1,378 MiB，验证的 token 和 RGB 摘要一致。
+[首次试验](../replays/evidence/feedback/diagnostic/without-incumbent.json)漏掉已有扩散方案，常驻显存为 1,410 MiB，
+[当时的固定对照](../replays/evidence/feedback/diagnostic/first-fixed.json)为 1,378 MiB。保留两份旧记录供诊断。
+本项验证部署选择与运行结果，未测吞吐，也未覆盖 SGLang-Omni 或 SGLang Diffusion。[复验命令](native-comparison.md#offline-search-control)。
+
 ## 安装包分阶段验收未通过
 
 2026-12-21，RTX 5060 Ti，Qwen3-0.6B BF16，四路并发，[两种启动顺序的记录](../replays/evidence/installed-stages/summary.json)。

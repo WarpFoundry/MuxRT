@@ -67,7 +67,7 @@ def stream(host, deploy, env, prompt, expected):
     return replies
 
 
-def verify(host, planner, sources, prompt, count, *, diffusion=None):
+def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=False):
     if set(sources) != {"onnx", "pt2"}:
         raise ValueError("both decoder exports required")
     if not prompt or min(prompt) < 0 or count < 1:
@@ -83,9 +83,15 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None):
                    TMPDIR=tmp, PYTHONDONTWRITEBYTECODE="1")
         for fmt, source in sources.items():
             base, plan, package = root/(fmt+"-base"), root/(fmt+".json"), root/fmt
-            commands = ([host, "import", "--graph", source, base],
-                        [sys.executable, "-I", "-B", planner, base, plan, "--greedy"],
-                        [host, "import", "--graph", base, package, "--plan", plan])
+            if feedback:
+                plan = package/"prefix-plan.json"
+                commands = ([sys.executable, "-I", "-B", planner, source, package,
+                             "--muxrt", host, "--greedy", "--proposer", "axonmill.compilers.strategies:incumbent",
+                             "--search", "axonmill.compilers.feedback:decoder"],)
+            else:
+                commands = ([host, "import", "--graph", source, base],
+                            [sys.executable, "-I", "-B", planner, base, plan, "--greedy"],
+                            [host, "import", "--graph", base, package, "--plan", plan])
             for command in commands:
                 subprocess.run(command, check=True, cwd=root, env=env, stdout=sys.stderr)
             files = package/"package"
@@ -93,8 +99,11 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None):
                                           worker_sha256=sha(files/"worker"),
                                           weights_sha256=sha(files/"weights.bin"),
                                           manifest_sha256=sha(files/"muxrt_model.json"))
-            shutil.rmtree(base)
-            plan.unlink()
+            if feedback:
+                report["imports"][fmt]["choice"] = json.loads((package/"plan-choice.json").read_bytes())
+            else:
+                shutil.rmtree(base)
+                plan.unlink()
         imports = report["imports"]
         if imports["onnx"]["worker_sha256"] != imports["pt2"]["worker_sha256"]:
             raise ValueError("different worker builds")
@@ -134,7 +143,8 @@ if __name__ == "__main__":
     parser.add_argument("--prompt", type=int, nargs="+", default=[1, 8, 15])
     parser.add_argument("--count", type=int, default=4)
     parser.add_argument("--diffusion", type=Path, help="directory containing matching DDPM plans and reference")
+    parser.add_argument("--feedback", action="store_true")
     args = parser.parse_args()
     sources = {name: getattr(args, name).resolve() for name in ("onnx", "pt2")}
     print(json.dumps(verify(args.host.resolve(), args.planner.resolve(), sources, args.prompt, args.count,
-                            diffusion=args.diffusion), indent=2))
+                            diffusion=args.diffusion, feedback=args.feedback), indent=2))

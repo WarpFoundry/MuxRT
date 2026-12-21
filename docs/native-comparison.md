@@ -66,6 +66,29 @@ recomputes the gains with one burst pair omitted at a time. These
 diagnostics do not account for drift across launches. Check the two
 launch orders separately.
 
+## Offline search control
+
+The optional feedback replay uses trusted AxonMill example callbacks.
+Use matching main and graph builder archives, a checkout with the feedback
+module and two standard exports each for decoder and denoiser. Set OUT to
+an empty directory. The installed builder needs Torch and ONNX on its
+isolated Python path. Use the offline upgrade_torch tool for trusted
+legacy captures before running either arm. The recorded run used this
+migration for both Torch files and verified exact example output equality.
+
+```sh
+set -eu
+suite=.github/scripts/smoke-graph-suite.sh
+"$suite" "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" "$MODELS/ddpm-cifar10-32" > "$OUT/fixed.json"
+"$suite" "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" "$MODELS/ddpm-cifar10-32" --feedback > "$OUT/adaptive.json"
+PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.check_mixed_graphs \
+  "$OUT/adaptive.json" --control "$OUT/fixed.json"
+```
+
+Use OUT=replays/evidence/feedback for the final check alone. Both trial
+sets include the fixed plan. A smaller workspace can change scheduling
+or throughput, so benchmark separately before promotion.
+
 ## Installed BF16 stage check
 
 Set HOST to the unpacked binary, ARCHIVE to its original tar.gz, MODEL to the

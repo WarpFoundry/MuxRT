@@ -58,7 +58,9 @@ def main(worker=None):
     if args.row_range and (args.source.is_dir() or args.plan):
         parser.error("--row-range requires an export without a prefix plan")
     load = LOADERS.get(args.source.suffix)
-    if (args.inspect_plan or args.inspect_plans or args.stage_plans) and not args.source.is_dir():
+    if args.stage_plans and (not args.plan or args.bindings or args.operator_library):
+        parser.error("--stage-plans requires --plan without operator bindings")
+    if (args.inspect_plan or args.inspect_plans) and not args.source.is_dir():
         parser.error("plan inspection requires an unplanned base directory")
     if args.source.is_dir():
         if not args.plan:
@@ -89,7 +91,7 @@ def main(worker=None):
             apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library,
                           args.batch_size, retained=args.retained_library)
         elif args.stage_plans:
-            stage_plans(args.source, args.destination, options["worker"], plans=plan,
+            stage_plans(load(args.source) if load else args.source, args.destination, options["worker"], plans=plan,
                         batch_size=args.batch_size, max_sessions=args.max_sessions)
         elif args.inspect_source or args.inspect_plan or args.inspect_plans:
             if args.inspect_source:

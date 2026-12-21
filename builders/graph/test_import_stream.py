@@ -172,6 +172,18 @@ class ImportStreamTest(unittest.TestCase):
                 self.assertEqual((a.parent/"muxrt_model.json").read_bytes(), (b.parent/"muxrt_model.json").read_bytes())
                 with self.assertRaises(FileExistsError):
                     stage_plans(base, dest, __file__, plans=[plan, plan])
+                raw = base/"export-trials"
+                stage_plans(graph, raw, __file__, plans=[plan, plan])
+                c, d = [raw/str(n)/"package/weights.bin" for n in range(2)]
+                self.assertTrue(c.samefile(d))
+                self.assertFalse(c.samefile(a))
+                self.assertEqual(c.read_bytes(), data)
+                self.assertEqual((raw/"1/mapping.json").read_bytes(), (dest/"1/mapping.json").read_bytes())
+                bad = dict(plan, weights_sha256="0"*64)
+                with self.assertRaisesRegex(ValueError, "weights_sha256"):
+                    stage_plans(graph, base/"invalid", __file__, plans=[bad])
+                self.assertFalse((base/"invalid").exists())
+
                 def replace(*args, **kwargs):
                     (base/"replacement").write_bytes(data)
                     (base/"replacement").replace(weights)

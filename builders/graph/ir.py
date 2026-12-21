@@ -297,7 +297,13 @@ def inspect_plans(base, worker, *, plans, batch_size=1, max_sessions=None):
 def _inspect_plans(base, worker, plans, batch_size, max_sessions, *, stage=None):
     if not isinstance(plans, list) or not plans or not all(isinstance(p, dict) for p in plans):
         raise ValueError("expected a nonempty list of prefix plans")
-    package, ir, sources = _read_base(base, plans[0])
+    exported = isinstance(base, Graph)
+    if exported:
+        if stage is None:
+            raise ValueError("export trials require private staging")
+        package, ir, sources = stage.parent, base.logical_graph(), base.sources
+    else:
+        package, ir, sources = _read_base(base, plans[0])
     path = package/"weights.bin"
     worker = Path(worker).resolve(strict=True)
     prepared = []
@@ -312,9 +318,15 @@ def _inspect_plans(base, worker, plans, batch_size, max_sessions, *, stage=None)
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
     reports = []
+    if exported:
+        # The export reader supplies the private trial bytes exactly once.
+        size, digest = _stage_weights(base._chunks(), stage)
     with path.open("rb") as stream:
         before = os.fstat(stream.fileno())
-        if stage is None:
+        if exported:
+            if size != before.st_size:
+                raise ValueError("weights changed during staging")
+        elif stage is None:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         else:
             # One open revision supplies both the inspection digest and all
@@ -624,6 +636,8 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size, *, nat
         request = _request(ir, batch_size, native, max_sessions=max_sessions)
         info, = _inspect(folder, folder/"worker", [request])
         manifest, mapping = _describe(request, info, sources, plan, declared, size, digest)
+        if plan is None and not native:
+            mapping["stage_exports"] = True
         if native:
             mapping["native_plan"] = offer
 

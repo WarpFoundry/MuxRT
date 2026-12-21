@@ -2742,9 +2742,14 @@ labels="$PWD/replays/evidence/agent-mix/channel/labels.json.gz"
 
 ```sh
 muxrt import --graph BASE TRIALS --plan plans.json --stage-plans
+muxrt import --graph model.pt2 TORCH_TRIALS --plan plans.json --stage-plans
+muxrt import --graph model.onnx ONNX_TRIALS --plan plans.json --stage-plans
 ```
 
-输入为未优化的基础目录和同一张图的非空计划数组。构建器按输入顺序生成
+基础包的 mapping.json 中 `stage_exports: true` 表明构建器也能直接从导出文件构建候选。
+输入可以是未优化的基础目录、Torch Export 或 ONNX，计划必须是同一张图的非空计划数组。
+直接读取导出文件时只将有效权重写入首个私有候选一次，校验图和权重摘要后由同一工作进程检查全部计划。
+使用已有基础目录时保留文件版本检查。构建器按输入顺序生成
 `TRIALS/0`、`TRIALS/1` 等目录。整组检查通过后才发布。构建器打开一次基础权重，在写入私有副本时同步计算摘要，
 并在设备检查结束后核对源文件版本。组内通过硬链接共享，不支持硬链接时回退到复制。候选权重不得就地修改。
 选择完成后移出获选目录并清理其余候选。普通单计划导入和仅检查计划的接口保持不变。

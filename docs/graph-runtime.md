@@ -278,3 +278,32 @@ worker to enable the new command.
 This archive excludes checkpoint adapters, model plugins, download recipes
 and the chat, image and transcribe commands. Use the full distribution
 for those workflows.
+
+## Share a decoder between the direct SDK and service
+
+With AxonMill 6856004 or later, a fixed decoder build can combine
+`--stream-turns 16 --max-sessions 3 --batch-size 2`. Direct execution
+uses the configured turn limit when a single request runs without tracing.
+The shared service continues to schedule individual requests and batch
+compatible steps. See the [paired SDK and service replay](../replays/evidence/graph-checkpoint/forward-capture/#one-deployment-through-the-rust-sdk-and-shared-service).
+
+Rust callers can drive a single request with
+`Executor::complete_with_input(request, callback)`. The callback receives
+the model's partial JSON value and returns a sequenced `InputChunk`.
+For example, start a greedy decoder with `max_new_tokens=1` and
+`more_generation=true`, then ask for another 17 IDs.
+
+```rust
+let result = executor.complete_with_input(request, |partial| {
+    println!("{}", partial["token_ids"]);
+    Ok(muxrt::InputChunk {
+        sequence: 0,
+        end: true,
+        data: serde_json::json!({"max_new_tokens": 17}),
+    })
+})?;
+```
+
+The executor must be idle. On callback error the SDK cancels the active
+request before returning. Discard the executor if cancellation fails.
+Use `start`, `step` and `append_input` for manually interleaved sessions.

@@ -52,3 +52,31 @@ Peer comparisons use that suite's recorded answers.
 The eager control also missed all four listed zero-based indices.
 This does not establish numerical equivalence, excuse lost answers or
 qualify performance. No external engine was retimed in this run.
+
+## One deployment through the Rust SDK and shared service
+
+With MuxRT bc68ffb4 and AxonMill 6856004 on RTX 5060 Ti, the [paired
+artifacts](shared-pair.json) use an SDK turn limit of 16, three service
+slots and a maximum batch width of two. The [session replay](shared.json)
+compares each isolated service response with a Rust stream_input process
+that handles all four split requests. Both imports matched uncached source
+recomputation on all 72 generated IDs. Each service then held three sessions,
+cancelled one, reused its slot, resumed the active sessions concurrently
+and reported no remaining session owners. Each import recorded 48 of 51
+per-request decode steps at width two. Scheduling can vary on another run.
+
+To replay, first export the branch as above. From MuxRT use the matching
+host, graph builder and optimizer, with SDK set to the release build of
+`cargo build --locked --release -p muxrt --example stream_input`. AXONMILL
+is the source checkout and D is this evidence directory.
+
+```sh
+"$OPTIMIZER" decoder-v1 --muxrt "$HOST" --graph "$ROOT/branch/exports/decoder.onnx" \
+  --peer-graph "$ROOT/branch/exports/decoder.pt2" --prefill-rows 16 \
+  --max-sessions 3 --batch-size 2 --stream-turns 16 --output "$ROOT/shared"
+python3 -Bm replays.benchmarks.graph_sessions "$HOST" "$ROOT/shared/onnx" \
+  "$ROOT/shared/pt2" --sdk "$SDK" > "$ROOT/shared.json"
+PYTHONPATH="$AXONMILL" python3 -B "$D/check_shared.py" "$ROOT/shared.json" "$ROOT/shared/pair.json"
+```
+
+For the archived result use the two JSON files in D with the last command.

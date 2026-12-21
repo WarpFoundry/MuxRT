@@ -7731,3 +7731,10 @@ AxonMill 137abfc 在交付前比较两种输出，失败时不发布。该检查
 直接从 ATen 图生成双入口制品。冻结同一 MuxRT 工作进程后，额外分支拓扑的 32 个生成 ID
 均与原始前向一致。两个检查点各 384 题，双入口与原 MuxRT 答案完全相同。
 原始 BF16 对照也未答对相对历史基线丢失的 4 题。保留逐题验收和性能门槛。
+
+## 同一自回归部署的 SDK 与共享服务
+
+[独立分支拓扑复验](../replays/evidence/graph-checkpoint/forward-capture/#one-deployment-through-the-rust-sdk-and-shared-service)
+采用 AxonMill 6856004、MuxRT bc68ffb4。两种导入的 SDK 续写与服务独立请求均匹配原始前向的 72 个 ID。
+3 个并存会话取消 1 个并复用空位后，剩余会话与替补并发续写均匹配各自对照，最终会话占用归零。
+固定部署可同时指定直连轮数、会话容量及合批宽度。此项验证功能和隔离，双引擎发布验收仍独立执行。

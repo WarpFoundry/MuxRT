@@ -2,10 +2,11 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import subprocess
 from pathlib import Path
 from threading import Barrier
 
-from builders.graph.batch import sha
+from builders.graph.batch import sha, stream_binding
 from .graph_group import call, serving
 
 
@@ -14,7 +15,26 @@ def owners(sock):
     return sorted(row["request"] for row in rows if row["kind"] == "session")
 
 
-def exercise(host, folder):
+def sdk_replay(host, sdk, deploy, requests, reference, count):
+    """Drive a single Rust executor through the same boundaries used by the service."""
+    catalog = json.loads(subprocess.check_output([host, "resolve", deploy], timeout=30))
+    plan, = catalog["plans"]
+    messages, expected = [], []
+    for job in requests:
+        job.pop("trace")
+        ids = reference[job["id"]]
+        messages.extend([job, dict(sequence=0, end=True, data=dict(max_new_tokens=count-1))])
+        expected.extend([dict(partial=dict(position=len(job["input"]["token_ids"]), token_ids=ids[:1])),
+                         dict(ok=dict(token_ids=ids))])
+    payload = "".join(json.dumps(message)+"\n" for message in messages)
+    replies = subprocess.check_output([sdk, deploy, plan["id"], "--reuse"], text=True,
+                                      input=payload, timeout=120)
+    if list(map(json.loads, replies.splitlines())) != expected:
+        raise ValueError("direct SDK and shared service disagree")
+    return dict(sdk_sha256=sha(sdk), matched_requests=len(requests))
+
+
+def exercise(host, folder, sdk=None):
     manifest = folder/"package/muxrt_model.json"
     target = json.loads(manifest.read_bytes())["targets"]["cuda"]
     capacity = target["max_sessions"]
@@ -32,13 +52,18 @@ def exercise(host, folder):
         return dict(model="graph", task="forward", trace=split, id=key, input=data)
 
     deploy = folder/"deploy.json"
-    if json.loads(deploy.read_bytes()) != dict(models=[dict(device="gpu", path="package", prewarm=False)]):
+    config = json.loads(deploy.read_bytes())
+    binding = stream_binding(config)
+    if config != dict(models=[dict(device="gpu", path="package", prewarm=False)]):
         raise ValueError("expected local graph deployment")
     with serving(host, deploy) as (sock, _):
         reference = {k: call(sock, request(k, False))["ok"]["token_ids"] for k in prompts}
     if (any(len(ids) != count for ids in reference.values())
             or len(set(map(tuple, reference.values()))) < 2):
         raise ValueError("incomplete or indistinguishable controls")
+
+    if sdk:
+        binding.update(sdk_replay(host, sdk, deploy, [request(k, True) for k in prompts], reference, count))
 
     with serving(host, deploy) as (sock, _):
         def open_session(k):
@@ -84,7 +109,7 @@ def exercise(host, folder):
         remaining = owners(sock)
         if remaining:
             raise ValueError("session still owned after completion")
-    return dict(manifest_sha256=sha(manifest), mapping_sha256=sha(folder/"mapping.json"),
+    return dict(**binding, deploy_sha256=sha(deploy), manifest_sha256=sha(manifest), mapping_sha256=sha(folder/"mapping.json"),
                 worker_sha256=sha(manifest.parent/"worker"), weights_sha256=sha(manifest.parent/"weights.bin"),
                 max_sessions=capacity, batch_size=width, session_mib=target["session_mib"]["$device"],
                 before=before, cancelled=removed, after=after, remaining=remaining,
@@ -95,11 +120,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("host", "onnx", "pt2"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--sdk", type=Path, help="also compare the stream_input Rust SDK example")
     args = parser.parse_args()
-    results = {name: exercise(args.host, getattr(args, name)) for name in ("onnx", "pt2")}
+    results = {name: exercise(args.host, getattr(args, name), args.sdk) for name in ("onnx", "pt2")}
     if results["onnx"]["mapping_sha256"] == results["pt2"]["mapping_sha256"]:
         raise ValueError("expected distinct source mappings")
-    for field in ("batch_size", "max_sessions", "isolated_ids", "worker_sha256", "weights_sha256"):
+    for field in ("batch_size", "max_sessions", "isolated_ids", "deploy_sha256", "manifest_sha256", "worker_sha256", "weights_sha256"):
         if results["onnx"][field] != results["pt2"][field]:
             raise ValueError("different frontend results")
     print(json.dumps(dict(host_sha256=sha(args.host), imports=results), indent=2))

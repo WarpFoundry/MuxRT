@@ -1,5 +1,6 @@
 """Compare a resident group against isolated CLI runs through the service socket."""
 import argparse
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -11,6 +12,27 @@ import time
 
 from builders.graph.batch import sha
 from tests.harness.service import call
+
+
+@contextmanager
+def serving(host, deploy):
+    with tempfile.TemporaryDirectory() as tmp:
+        sock = Path(tmp)/"service.sock"
+        proc = subprocess.Popen([host, "serve", deploy, sock], start_new_session=True)
+        try:
+            for _ in range(3000):
+                if sock.exists():
+                    break
+                if proc.poll() is not None:
+                    raise RuntimeError("service failed")
+                time.sleep(.01)
+            else:
+                raise TimeoutError("service socket not ready")
+            yield sock, proc
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=20)
 
 
 def exercise(host, group, sources):
@@ -30,36 +52,23 @@ def exercise(host, group, sources):
                                     input=json.dumps(request)+"\n", stdout=subprocess.PIPE, timeout=90)
             cases.append(dict(request=dict(request, model=manifest["model"], task=task),
                               expected=json.loads(result.stdout)["ok"]["token_ids"]))
-    with tempfile.TemporaryDirectory() as tmp:
-        sock = Path(tmp)/"service.sock"
-        proc = subprocess.Popen([host, "serve", group/"deploy.json", sock], start_new_session=True)
-        try:
-            for _ in range(3000):
-                if sock.exists():
-                    break
-                if proc.poll() is not None:
-                    raise RuntimeError("service failed")
-                time.sleep(.01)
-            for bad in (dict(task="unknown"), dict(input=dict(token_ids=[-1], max_new_tokens=1))):
-                if "error" not in call(sock, dict(cases[0]["request"], id="bad", **bad)):
-                    raise ValueError("invalid request accepted")
-            with ThreadPoolExecutor(4) as clients:
-                def submit(c):
-                    return call(sock, dict(c["request"], trace=True))
-                mixed = [dict(cases[i], request=dict(cases[i]["request"], id=f"mixed-{i}"))
-                         for i in (0, 3)]
-                results = list(clients.map(submit, cases))
-                results.extend(clients.map(submit, mixed))
-                cases.extend(mixed)
-            for case, response in zip(cases, results, strict=True):
-                if response.get("ok", {}).get("token_ids") != case["expected"]:
-                    raise ValueError(str(response)[:350])
-                case["actual"] = response["ok"]["token_ids"]
-                case["turns"] = [e["turn"] for e in response["trace"]]
-        finally:
-            if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=20)
+    with serving(host, group/"deploy.json") as (sock, _):
+        for bad in (dict(task="unknown"), dict(input=dict(token_ids=[-1], max_new_tokens=1))):
+            if "error" not in call(sock, dict(cases[0]["request"], id="bad", **bad)):
+                raise ValueError("invalid request accepted")
+        with ThreadPoolExecutor(4) as clients:
+            def submit(c):
+                return call(sock, dict(c["request"], trace=True))
+            mixed = [dict(cases[i], request=dict(cases[i]["request"], id=f"mixed-{i}"))
+                     for i in (0, 3)]
+            results = list(clients.map(submit, cases))
+            results.extend(clients.map(submit, mixed))
+            cases.extend(mixed)
+        for case, response in zip(cases, results, strict=True):
+            if response.get("ok", {}).get("token_ids") != case["expected"]:
+                raise ValueError(str(response)[:350])
+            case["actual"] = response["ok"]["token_ids"]
+            case["turns"] = [e["turn"] for e in response["trace"]]
     return dict(host_sha256=sha(host), worker_sha256=sha(package/"worker"),
                 manifest_sha256=sha(package/"muxrt_model.json"), cases=cases)
 

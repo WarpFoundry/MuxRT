@@ -1,0 +1,243 @@
+{
+  "first": {
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "2cb6ead3f2aced5ba1f0ca50e587ef5e3366ffd236ebc1f9632f7601d98f2110",
+    "worker_sha256": "6f736b776897cd72fe454999fead24f3aadaff9afb0f2fbde60a1622d2bd5a25",
+    "length": 32,
+    "reserved_mib": [
+      2425,
+      2012
+    ],
+    "panels": [
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 320.8327429934684,
+        "median_ms": 105.728308,
+        "p95_ms": 111.308074,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.3935,
+            "decode": 31.048000000000002,
+            "request": 104.2735145
+          },
+          "large": {
+            "prefill": 4.8149999999999995,
+            "decode": 66.066,
+            "request": 105.021193
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 338.9365539393719,
+        "median_ms": 101.3102875,
+        "p95_ms": 104.728298,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.3955,
+            "decode": 30.884,
+            "request": 98.3118025
+          },
+          "large": {
+            "prefill": 4.734999999999999,
+            "decode": 62.415,
+            "request": 101.006731
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 323.34375800048264,
+        "median_ms": 104.9913375,
+        "p95_ms": 108.027217,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.54,
+            "decode": 32.4245,
+            "request": 102.6706815
+          },
+          "large": {
+            "prefill": 4.809,
+            "decode": 63.8715,
+            "request": 104.4668295
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 319.27784431889,
+        "median_ms": 107.2921865,
+        "p95_ms": 109.284264,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.6145,
+            "decode": 33.4065,
+            "request": 103.359984
+          },
+          "large": {
+            "prefill": 4.827,
+            "decode": 64.7885,
+            "request": 106.133857
+          }
+        }
+      }
+    ],
+    "comparisons": [
+      {
+        "throughput": 1.0564275665164016,
+        "median": 1.043608804288508,
+        "p95": 1.0628271071492064,
+        "saved_mib": 226,
+        "regressions": [
+          "small.prefill"
+        ]
+      },
+      {
+        "throughput": 1.012734719160568,
+        "median": 1.0219146555781329,
+        "p95": 1.0116363915956477,
+        "saved_mib": 226,
+        "regressions": []
+      }
+    ],
+    "consistent_memory_saving": true,
+    "consistent_speedup": false
+  },
+  "second": {
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "2cb6ead3f2aced5ba1f0ca50e587ef5e3366ffd236ebc1f9632f7601d98f2110",
+    "worker_sha256": "6f736b776897cd72fe454999fead24f3aadaff9afb0f2fbde60a1622d2bd5a25",
+    "length": 32,
+    "reserved_mib": [
+      2425,
+      2012
+    ],
+    "panels": [
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 322.7048467249739,
+        "median_ms": 106.4102995,
+        "p95_ms": 110.044989,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.495,
+            "decode": 33.269999999999996,
+            "request": 103.54114849999999
+          },
+          "large": {
+            "prefill": 4.7705,
+            "decode": 64.9435,
+            "request": 104.95170350000001
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 328.3535063506828,
+        "median_ms": 103.628876,
+        "p95_ms": 108.096094,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.425,
+            "decode": 31.7745,
+            "request": 101.37672699999999
+          },
+          "large": {
+            "prefill": 4.709,
+            "decode": 63.1875,
+            "request": 102.6305315
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 330.3258450417476,
+        "median_ms": 104.005686,
+        "p95_ms": 104.983742,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.4835000000000003,
+            "decode": 31.961,
+            "request": 100.4135215
+          },
+          "large": {
+            "prefill": 4.7535,
+            "decode": 63.414,
+            "request": 102.51630750000001
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 321.76490406333477,
+        "median_ms": 106.2120835,
+        "p95_ms": 108.407964,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.5475,
+            "decode": 33.0805,
+            "request": 104.12454500000001
+          },
+          "large": {
+            "prefill": 4.834,
+            "decode": 64.581,
+            "request": 105.2012365
+          }
+        }
+      }
+    ],
+    "comparisons": [
+      {
+        "throughput": 1.017504105324216,
+        "median": 1.0268402361133395,
+        "p95": 1.0180292823531627,
+        "saved_mib": 226,
+        "regressions": []
+      },
+      {
+        "throughput": 1.0266061987193225,
+        "median": 1.0212142007312948,
+        "p95": 1.0326166884011432,
+        "saved_mib": 226,
+        "regressions": []
+      }
+    ],
+    "consistent_memory_saving": true,
+    "consistent_speedup": true
+  },
+  "joined_graphs": true,
+  "consistent_memory_saving": true,
+  "consistent_speedup": false
+}

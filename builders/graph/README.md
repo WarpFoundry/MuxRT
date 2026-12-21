@@ -1136,6 +1136,25 @@ python -m replays.benchmarks.graph_group "$(command -v muxrt)" "$GROUP" "$A" "$B
   "$PLAIN" "$REDUCED" "$GROUP" "$SERVICE")
 ```
 
+### 双图服务对照
+
+使用上节的部署目录、两个不同权重的源包和同顺序的原生回放。
+LENGTH 与原生回放相同，取 32 或 64。单卡 Linux 主机需能通过 nvidia-smi 读取进程显存。
+每轮启动四次服务。独立布局只改源包的模型名并使用组内同一份 worker，
+保留各自的单会话上限。共驻布局的两个槽共享一个进程。每对各任务一个请求。
+
+```sh
+for run in first live; do
+  python -m replays.benchmarks.graph_service "$(command -v muxrt)" "$GROUP" "$A" "$B" \
+    --length "$LENGTH" --pairs 32 > "$OUT/$run.json" || exit 1
+done
+(cd "$AXONMILL" && python -S -m axonmill.compilers.service_pair \
+  "$PLAIN" "$REDUCED" "$OUT/live.json" --first "$OUT/first.json")
+```
+
+OUT 为已存在的绝对目录。计时包含本地套接字传输和服务调度。
+[验收记录](../../docs/acceptance.md#双图服务性能)给出分阶段口径和限制。
+
 ### 两个独立解码器共驻实验
 
 [SerialModels](../../src/platform/native/include/muxrt/serial_models.hpp) 在串行命令循环中将任务名映射到独立模型。

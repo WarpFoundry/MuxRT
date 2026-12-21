@@ -1,0 +1,254 @@
+{
+  "first": {
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "2cb6ead3f2aced5ba1f0ca50e587ef5e3366ffd236ebc1f9632f7601d98f2110",
+    "worker_sha256": "6f736b776897cd72fe454999fead24f3aadaff9afb0f2fbde60a1622d2bd5a25",
+    "length": 64,
+    "reserved_mib": [
+      2425,
+      2012
+    ],
+    "panels": [
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 319.9187859815533,
+        "median_ms": 106.1281385,
+        "p95_ms": 112.034281,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.5140000000000002,
+            "decode": 31.619999999999997,
+            "request": 103.1308195
+          },
+          "large": {
+            "prefill": 5.516,
+            "decode": 65.092,
+            "request": 104.978136
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 326.5247458730906,
+        "median_ms": 104.949448,
+        "p95_ms": 107.761017,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.612,
+            "decode": 32.387,
+            "request": 101.83703349999999
+          },
+          "large": {
+            "prefill": 5.4535,
+            "decode": 63.554500000000004,
+            "request": 104.37563800000001
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 323.6193876914104,
+        "median_ms": 105.1690955,
+        "p95_ms": 107.21733,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.63,
+            "decode": 32.293000000000006,
+            "request": 102.1729895
+          },
+          "large": {
+            "prefill": 5.432,
+            "decode": 63.373,
+            "request": 104.16019349999999
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 324.10591509985915,
+        "median_ms": 104.687156,
+        "p95_ms": 110.071737,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.5300000000000002,
+            "decode": 32.168,
+            "request": 101.86780350000001
+          },
+          "large": {
+            "prefill": 5.402,
+            "decode": 63.900499999999994,
+            "request": 104.16771349999999
+          }
+        }
+      }
+    ],
+    "comparisons": [
+      {
+        "throughput": 1.0206488652151806,
+        "median": 1.0112310309626402,
+        "p95": 1.0396550080814475,
+        "saved_mib": 226,
+        "regressions": [
+          "small.prefill",
+          "small.decode"
+        ]
+      },
+      {
+        "throughput": 0.9984988629155415,
+        "median": 0.9954174798432112,
+        "p95": 1.0266226271443244,
+        "saved_mib": 226,
+        "regressions": [
+          "small.prefill",
+          "small.decode",
+          "small.request",
+          "large.prefill"
+        ]
+      }
+    ],
+    "consistent_memory_saving": true,
+    "consistent_speedup": false
+  },
+  "second": {
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "2cb6ead3f2aced5ba1f0ca50e587ef5e3366ffd236ebc1f9632f7601d98f2110",
+    "worker_sha256": "6f736b776897cd72fe454999fead24f3aadaff9afb0f2fbde60a1622d2bd5a25",
+    "length": 64,
+    "reserved_mib": [
+      2425,
+      2012
+    ],
+    "panels": [
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 320.2825644882813,
+        "median_ms": 107.035364,
+        "p95_ms": 109.505034,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.6995,
+            "decode": 33.657,
+            "request": 104.930229
+          },
+          "large": {
+            "prefill": 5.5395,
+            "decode": 64.2875,
+            "request": 105.4543195
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 320.9086067545869,
+        "median_ms": 105.787181,
+        "p95_ms": 109.046204,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.6799999999999997,
+            "decode": 32.5895,
+            "request": 104.7839235
+          },
+          "large": {
+            "prefill": 5.547000000000001,
+            "decode": 63.536,
+            "request": 104.899148
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          1794,
+          1794
+        ],
+        "generated_per_second": 327.54468104203977,
+        "median_ms": 104.9434055,
+        "p95_ms": 107.244398,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.5484999999999998,
+            "decode": 32.2655,
+            "request": 102.543609
+          },
+          "large": {
+            "prefill": 5.451499999999999,
+            "decode": 63.351,
+            "request": 103.36166850000001
+          }
+        }
+      },
+      {
+        "pairs": 32,
+        "observed_mib": [
+          2020,
+          2020
+        ],
+        "generated_per_second": 319.1166104176761,
+        "median_ms": 106.774296,
+        "p95_ms": 109.488566,
+        "median_ms_by_task": {
+          "small": {
+            "prefill": 2.7735000000000003,
+            "decode": 34.7395,
+            "request": 103.4154065
+          },
+          "large": {
+            "prefill": 5.393,
+            "decode": 62.7625,
+            "request": 106.102878
+          }
+        }
+      }
+    ],
+    "comparisons": [
+      {
+        "throughput": 1.0019546560934587,
+        "median": 1.0117990004857016,
+        "p95": 1.004207665954149,
+        "saved_mib": 226,
+        "regressions": [
+          "large.prefill"
+        ]
+      },
+      {
+        "throughput": 1.0264106296859088,
+        "median": 1.0174464559376244,
+        "p95": 1.0209257363727289,
+        "saved_mib": 226,
+        "regressions": [
+          "large.prefill",
+          "large.decode"
+        ]
+      }
+    ],
+    "consistent_memory_saving": true,
+    "consistent_speedup": false
+  },
+  "joined_graphs": true,
+  "consistent_memory_saving": true,
+  "consistent_speedup": false
+}

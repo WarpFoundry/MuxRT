@@ -1,0 +1,38 @@
+{
+  "lengths": [
+    1,
+    12,
+    3,
+    8,
+    5,
+    3
+  ],
+  "iterations": [
+    3,
+    16,
+    1,
+    33,
+    2,
+    17
+  ],
+  "pt2": {
+    "exact": 6,
+    "borrowed": 66,
+    "peak_projection_requests": 3
+  },
+  "pt2-native": {
+    "exact": 6,
+    "borrowed": 66,
+    "peak_projection_requests": 3
+  },
+  "onnx": {
+    "exact": 6,
+    "borrowed": 66,
+    "peak_projection_requests": 3
+  },
+  "onnx-native": {
+    "exact": 6,
+    "borrowed": 66,
+    "peak_projection_requests": 3
+  }
+}

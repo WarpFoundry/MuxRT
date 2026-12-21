@@ -167,6 +167,7 @@ __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, 
 }
 
 } // namespace graph
+#include "command_fence.cuh"
 #include "generation.cuh"
 #include "transformer.cuh"
 namespace graph {
@@ -663,7 +664,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                                    uint64_t bytes, PanelLayouts* layouts_in_use, bool reuse,
                                    SharedBindings* shared=nullptr,
                                    const std::vector<std::shared_ptr<OperatorLibrary>>& libraries={},
-                                   PredictionFence* fence=nullptr) {
+                                   GraphFence* fence=nullptr) {
     const auto& graph = plan.at("options").at("graph");
     const auto& nodes = graph.at("nodes");
     const auto& constants = graph.at("constants");
@@ -1144,18 +1145,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     auto finish=[width,stepped,tokens,greedy,capacity,iteration,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {
         if (greedy) return finish_tokens(input,phase,pos,capacity,value,checks);
-        if (iteration.limit && pos+1<iteration.count(input)) {
-            check(cudaStreamSynchronize(cudaStreamPerThread));
-            return {phase,nullptr,1,"steps"};
+        if ((iteration.limit && pos+1<iteration.count(input)) ||
+            (stepped && pos+1<(tokens ? input.at("token_ids").size() : input.at("values").size()/width))) {
+            GraphFence::intermediate(checks);
+            return {phase,nullptr,1,stepped ? "rows" : "steps"};
         }
         auto shape=value.spec().shape();
-        if (stepped) {
-            if (pos+1<(tokens ? input.at("token_ids").size() : input.at("values").size()/width)) {
-                check(cudaStreamSynchronize(cudaStreamPerThread));
-                return {phase,nullptr,1,"rows"};
-            }
-            shape[0]=pos+1;
-        }
+        if (stepped) shape[0]=pos+1;
         std::vector<float> output;
         if (auto* rows=value.history()) {
             require(rows->size()==shape[0],"incomplete graph result");
@@ -1166,6 +1162,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 output.insert(output.end(),part.begin(),part.end());
             }
         } else output=download(value.data(),shape[0]*shape[1]);
+        if (checks) checks->covered();
         return {"",Json{{"shape",shape},{"values",output}},
                 1,stepped ? "rows" : "steps"};
     };
@@ -1220,7 +1217,7 @@ public:
 static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                                   const std::filesystem::path& root, const Json& plan,
                                   Json* inspected=nullptr,const char* file="weights.bin",
-                                  PredictionFence* fence=nullptr) {
+                                  GraphFence* fence=nullptr) {
     const auto path = root/file;
     const auto bytes = std::filesystem::file_size(path);
     require(bytes%2==0 && (inspected || bytes<=pool->grant_bytes()), "invalid graph weight extent");
@@ -1268,7 +1265,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                 "non-contiguous operator library slots");
         std::vector<std::shared_ptr<OperatorLibrary>> libraries;
         for (auto slot:slots) libraries.push_back(std::make_shared<OperatorLibrary>(root,slot));
-        return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,libraries);
+        return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,libraries,fence);
     }
     if (!options.contains("length_route"))
         return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,{},fence);
@@ -1294,9 +1291,9 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     PanelLayouts layouts;
     SharedBindings bindings;
     bindings.attention=rule=="shared_attention";
-    auto base=lower(pool,plan,inspected,weights,bytes,&layouts,false,&bindings);
+    auto base=lower(pool,plan,inspected,weights,bytes,&layouts,false,&bindings,{},fence);
     Json check;
-    auto candidate=lower(pool,alternate,inspected ? &check : nullptr,weights,bytes,&layouts,true,&bindings);
+    auto candidate=lower(pool,alternate,inspected ? &check : nullptr,weights,bytes,&layouts,true,&bindings,{},fence);
     if (inspected) {
         (*inspected)["length_route"]={{"lengths",lengths},{"workspace_bytes",check.at("workspace_bytes")}};
         if (!rule.empty()) (*inspected)["length_route"]["batch_rule"]=rule;
@@ -1307,7 +1304,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
 // One host admission domain. Both slots may be assigned to either child.
 // File paths and device grants always come from the enclosing deployment.
 static std::unique_ptr<Model> load_group(const std::shared_ptr<CudaFixedPool>& pool,
-                                        const std::filesystem::path& root,const Json& plan) {
+                                        const std::filesystem::path& root,const Json& plan,GraphFence* fence) {
     const auto& options=plan.at("options");
     const auto& members=options.at("resident_graphs");
     require(members.is_array() && members.size()==2 && !options.contains("graph") &&
@@ -1325,7 +1322,7 @@ static std::unique_ptr<Model> load_group(const std::shared_ptr<CudaFixedPool>& p
         Json child={{"options",{{"graph",g}}},{"compute",plan.at("compute")},
                     {"session_mib",plan.at("session_mib")},{"max_sessions",2},
                     {"execution_plan",item.at("execution_plan")},{"state_spec",item.at("state_spec")}};
-        group->bind(task,load(pool,root,child,nullptr,i ? "weights1.bin" : "weights0.bin"),"forward",2);
+        group->bind(task,load(pool,root,child,nullptr,i ? "weights1.bin" : "weights0.bin",fence),"forward",2);
     }
     return group;
 }
@@ -1341,9 +1338,9 @@ int main(int argc,char** argv) try {
     }
     graph::require(argc==1,"invalid worker arguments");
     auto pool=std::make_shared<muxrt::CudaFixedPool>();
-    graph::PredictionFence fence;
+    graph::GraphFence fence;
     return muxrt::serve_model([&](const auto& root,const auto& plan){
-        if (plan.at("options").contains("resident_graphs")) return graph::load_group(pool,root,plan);
+        if (plan.at("options").contains("resident_graphs")) return graph::load_group(pool,root,plan,&fence);
         return graph::load(pool,root,plan,nullptr,"weights.bin",&fence);
     },pool.get(),true,&fence);
 } catch (const std::exception& e) {

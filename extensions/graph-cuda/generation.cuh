@@ -154,52 +154,8 @@ __global__ void argmax_token(const B* logits, int n, int* output, unsigned unuse
     if (!lane) output[unused+blockIdx.x]=best==~selection::Choice(0) ? -1 : int(~unsigned(best));
 }
 
-static std::vector<int> read_predictions(const Tensor& sample,uint64_t begin,uint64_t end) {
-    auto* rows=sample.history();
-    require(rows && rows->size()==end && begin<end,"incomplete token history");
-    std::vector<int> ids(end-begin);
-    for (auto i=begin;i<end;) {
-        auto offset=i%rows->width();
-        auto n=std::min<uint64_t>(rows->width()-offset,end-i);
-        auto* data=static_cast<const int*>(rows->page(i/rows->width()))+offset;
-        check(cudaMemcpy(ids.data()+(i-begin),data,n*sizeof(int),cudaMemcpyDeviceToHost));
-        i+=n;
-    }
-    for (int id:ids) require(id>=0,"nonfinite generation logits");
-    return ids;
-}
-
-// One synchronous command at a time. Retain the latest view of the session's
-// append-only token pages, never a pointer into a temporary output buffer.
-class PredictionFence final : public StreamFence {
-    std::optional<Tensor> latest;
-    uint64_t first=0, end=0;
-    bool active=false;
-public:
-    void begin() override { active=true; }
-    bool defer(const Tensor& sample,uint64_t pos) {
-        if (!active) return false;
-        if (!latest) first=pos;
-        else require(end==pos,"non-contiguous token validation");
-        end=pos+1;
-        latest=sample;
-        return true;
-    }
-    void covered() { latest.reset(); }
-    void finish() override {
-        if (latest) read_predictions(*latest,first,end);
-        latest.reset();
-        active=false;
-    }
-    void cancel() noexcept override {
-        if (active) cudaStreamSynchronize(cudaStreamPerThread);
-        latest.reset();
-        active=false;
-    }
-};
-
 static Decision finish_tokens(const Json& input, const string& phase, uint64_t pos,
-                              uint64_t capacity, const Tensor& sample,PredictionFence* fence) {
+                              uint64_t capacity, const Tensor& sample,GraphFence* fence) {
     auto steps=token_steps(input,capacity,true);
     int latest[Prefix::max_prefill];
     auto count=sample.spec().elements();

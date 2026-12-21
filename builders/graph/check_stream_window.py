@@ -8,11 +8,12 @@ from time import perf_counter_ns
 
 import torch
 
+from . import batch, group, routes
 from .ir import Graph
 from .wire import channel, receive
 
 
-def package(root, workers, optimizer, poison=None):
+def package(root, workers, optimizer, poison=None, *, block=128):
     root.mkdir()
     graph = Graph()
     eye = torch.eye(64, dtype=torch.bfloat16)
@@ -27,7 +28,7 @@ def package(root, workers, optimizer, poison=None):
     graph.emit("scores", "linear", [x, weight("head", eye)])
     base, path = root/"base", root/"plan.json"
     graph.package(base, workers[0])
-    subprocess.run([sys.executable, "-I", optimizer, base, path, "--greedy"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, "-I", optimizer, base, path, "--greedy", "--prefill-rows", str(block)], check=True, stdout=subprocess.DEVNULL)
     plan = json.loads(path.read_bytes())
     for i, worker in enumerate(workers):
         graph.package(root/str(i), worker, plan=plan)
@@ -37,6 +38,35 @@ def package(root, workers, optimizer, poison=None):
 def job(index, count, more=False):
     return dict(id=str(index), model="graph", task="forward",
                 input=dict(token_ids=[0], max_new_tokens=count, more_generation=more))
+
+
+def check_shared(root, host, worker, optimizer):
+    # One prompt length selects the second plan. Check both sides of the
+    # route and both tasks of the resident deployment under the same fence.
+    base = package(root/"long", [worker], optimizer)[0].parent
+    short = package(root/"short", [worker], optimizer, block=16)[0].parent
+    info = batch.decoder_pair((base, short), 2)
+    memory = max(info["session_mib"])
+    policy = dict(info, schema="decoder-shared-lengths-v1", lengths=[2],
+                  total_session_mib=memory, max_session_mib=memory,
+                  host_sha256=batch.sha(host), hardware=routes.hardware(host))
+    route = routes.package(policy, host, base, short, root/"route", memory)
+    group.group([base, short], root/"group", ["left", "right"], worker)
+    checked = 0
+    for deploy, model, tasks in ((route, "graph", ["forward", "forward"]),
+                                 (root/"group/deploy.json", "graph-group", ["left", "right"])):
+        with channel([host, "stream", deploy, "--reuse", "--turns", "16"]) as proc:
+            for i, task in enumerate(tasks):
+                request = job(i, 35)
+                request.update(model=model, task=task)
+                request["input"]["token_ids"] = list(range(i+1))
+                proc.stdin.write((json.dumps(request)+"\n").encode())
+                proc.stdin.flush()
+                reply, _ = receive(proc)
+                if reply != dict(ok=dict(token_ids=list(range(i+1, i+36)))):
+                    raise ValueError("shared stream prediction mismatch")
+                checked += 1
+    return checked
 
 
 def check(root, host, workers, optimizer):
@@ -76,7 +106,7 @@ def check(root, host, workers, optimizer):
                 if not result.returncode or result.stdout or "nonfinite generation logits" not in result.stderr:
                     raise ValueError((position, turns, count, result.stdout, result.stderr))
                 errors.append(dict(position=position, turns=turns, count=count))
-    return dict(samples=samples, rejected=errors)
+    return dict(samples=samples, rejected=errors, shared=check_shared(root, host, workers[0], optimizer))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,57 @@
+// Completion checks shared by the native graph worker's execution paths.
+#pragma once
+namespace graph {
+
+static std::vector<int> read_predictions(const Tensor& sample,uint64_t begin,uint64_t end) {
+    auto* rows=sample.history();
+    require(rows && rows->size()==end && begin<end,"incomplete token history");
+    std::vector<int> ids(end-begin);
+    for (auto i=begin;i<end;) {
+        auto offset=i%rows->width();
+        auto n=std::min<uint64_t>(rows->width()-offset,end-i);
+        auto* data=static_cast<const int*>(rows->page(i/rows->width()))+offset;
+        check(cudaMemcpy(ids.data()+(i-begin),data,n*sizeof(int),cudaMemcpyDeviceToHost));
+        i+=n;
+    }
+    for (int id:ids) require(id>=0,"nonfinite generation logits");
+    return ids;
+}
+
+// One direct command has one live session. Matrix iterations need only a
+// stream drain. Generation additionally validates the append-only ID pages.
+// Never retain pointers into temporary outputs.
+class GraphFence final : public StreamFence {
+    std::optional<Tensor> latest;
+    uint64_t first=0, end=0;
+    bool active=false, pending=false;
+public:
+    // A single stream owns every input, temporary and carry buffer. Its
+    // ordering protects reuse until the next host-visible command boundary.
+    static void intermediate(GraphFence* fence) {
+        if (fence && fence->active) fence->pending=true;
+        else check(cudaStreamSynchronize(cudaStreamPerThread));
+    }
+    void begin() override { active=true; }
+    bool defer(const Tensor& sample,uint64_t pos) {
+        if (!active) return false;
+        if (!latest) first=pos;
+        else require(end==pos,"non-contiguous token validation");
+        end=pos+1;
+        latest=sample;
+        return true;
+    }
+    void covered() { latest.reset(); pending=false; }
+    void finish() override {
+        if (latest) read_predictions(*latest,first,end);
+        else if (pending) check(cudaStreamSynchronize(cudaStreamPerThread));
+        covered();
+        active=false;
+    }
+    void cancel() noexcept override {
+        if (active) cudaStreamSynchronize(cudaStreamPerThread);
+        covered();
+        active=false;
+    }
+};
+
+} // namespace graph

@@ -1,4 +1,12 @@
 # 需求、实现与提交对照
+## 批量检查图计划与跨前端选优
+
+2026-12-21，AxonMill 99f23c8 负责提出和筛选候选，MuxRT 对同一权重批量检查计划。
+Torch 与 ONNX 导入的两个检查点均选中组合方案。容量 160 的内部留出集首 token
+和解码均快于原计划。容量 640 的 Qwen3-0.6B BF16 外部对照未通过，两个前端均答对
+86/384，vLLM、SGLang 各为 87/384。三个输入长度的解码均慢于两个基线，
+长输入首 token 也有回退。未生成发布包。
+[原始记录与离线复算](../replays/evidence/graph-checkpoint/plan-competition/README.md)
 
 ## 直接流的预测 ID 合并校验
 

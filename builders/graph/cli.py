@@ -2,7 +2,7 @@ import argparse
 import sys
 import json
 from pathlib import Path
-from .ir import apply_plan, inspect_plan
+from .ir import apply_plan, inspect_plan, inspect_plans
 from .frontends import torch_graph, onnx_graph
 
 
@@ -26,7 +26,10 @@ def main(worker=None):
                         help="other trusted libraries in slot order for a multi-library region plan")
     parser.add_argument("--operator-library", type=Path,
                         help="trusted CUDA graph_ops.so executed during inspection with a region --plan or --bindings")
-    parser.add_argument("--inspect-plan", action="store_true",
+    inspect = parser.add_mutually_exclusive_group()
+    inspect.add_argument("--inspect-plans", action="store_true",
+                         help="inspect an ordered JSON list of plans against one weight revision")
+    inspect.add_argument("--inspect-plan", action="store_true",
                         help="write inspection JSON for a base and --plan without copying weights")
     parser.add_argument("--plan", type=Path, help="external prefix plan v1 for this graph and weights")
     parser.add_argument("--batch-size", type=int, default=1, help="concurrent generation or bounded matrix sessions (1..8)")
@@ -44,8 +47,8 @@ def main(worker=None):
     if args.row_range and (args.source.is_dir() or args.plan):
         parser.error("--row-range requires an export without a prefix plan")
     load = {".pt2": torch_graph, ".onnx": onnx_graph}.get(args.source.suffix)
-    if args.inspect_plan and not args.source.is_dir():
-        parser.error("--inspect-plan requires an unplanned base directory")
+    if (args.inspect_plan or args.inspect_plans) and not args.source.is_dir():
+        parser.error("plan inspection requires an unplanned base directory")
     if args.source.is_dir():
         if not args.plan:
             parser.error("base graph requires --plan")
@@ -54,7 +57,7 @@ def main(worker=None):
         parser.error("expected .pt2, .onnx or base graph directory")
     try:
         plan = json.loads(args.plan.read_text()) if args.plan else None
-        if args.plan and not isinstance(plan, dict):
+        if args.plan and not args.inspect_plans and not isinstance(plan, dict):
             parser.error("expected a prefix plan object")
         options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size)
         if args.bindings:
@@ -69,12 +72,13 @@ def main(worker=None):
                           native=([args.operator_library, *args.extra_library], offer), **options)
         elif args.operator_library:
             from .native import apply_regions
-            if not args.source.is_dir() or args.inspect_plan:
+            if not args.source.is_dir() or args.inspect_plan or args.inspect_plans:
                 parser.error("--operator-library requires a base directory and --plan")
             apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library,
                           args.batch_size, retained=args.retained_library)
-        elif args.inspect_plan:
-            report = inspect_plan(args.source, **options)
+        elif args.inspect_plan or args.inspect_plans:
+            report = (inspect_plans(args.source, options["worker"], plans=plan, batch_size=args.batch_size)
+                      if args.inspect_plans else inspect_plan(args.source, **options))
             payload = json.dumps(report, sort_keys=True, allow_nan=False, separators=(",", ":"))
             with args.destination.open("x") as stream:
                 stream.write(payload+"\n")

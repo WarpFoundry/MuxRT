@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import weakref
 
-from .ir import SourceGraph, _stage_weights, inspect_plan
+from .ir import SourceGraph, _stage_weights, inspect_plan, inspect_plans
 
 
 class ImportStreamTest(unittest.TestCase):
@@ -75,6 +75,18 @@ class ImportStreamTest(unittest.TestCase):
                 inspect_plan(base, trusted, plan=plan)
             (base/"mapping.json").write_text(json.dumps(mapping))
             run.assert_called_once()
+            alt = dict(plan, prefill_rows=8)
+            with patch("builders.graph.ir.hashlib.file_digest", wraps=hashlib.file_digest) as digest:
+                reports = inspect_plans(base, trusted, plans=[plan, alt])
+                digest.assert_called_once()
+            self.assertEqual(reports[0], result)
+            self.assertEqual(reports[1]["manifest"]["targets"]["cuda"]["worker_options"]
+                             ["graph"]["prefix"]["prefill_rows"], 8)
+            for bad in ([], [plan, None], [plan, dict(plan, weights_sha256="stale")],
+                        [plan, dict(plan, graph_sha256="stale")]):
+                with self.assertRaises(ValueError):
+                    inspect_plans(base, trusted, plans=bad)
+            self.assertEqual(run.call_count, 3)
 
             def replace(*args, **kwargs):
                 new = base/"replacement"
@@ -84,7 +96,8 @@ class ImportStreamTest(unittest.TestCase):
 
             run.side_effect = replace
             with self.assertRaisesRegex(ValueError, "changed during inspection"):
-                inspect_plan(base, trusted, plan=plan)
+                inspect_plans(base, trusted, plans=[plan, alt])
+            self.assertEqual(run.call_count, 4)
 
     def test_check_each_weight_before_starting_the_next(self):
         for stream in (False, True):

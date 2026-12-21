@@ -299,21 +299,38 @@ def apply_plan(base, destination, worker, *, plan, batch_size=1):
 
 def inspect_plan(base, worker, *, plan, batch_size=1):
     """Inspect a candidate against inert base weights without staging another deployment."""
-    package, ir, sources = _read_base(base, plan)
-    declared = _prepare(ir, plan, batch_size)
+    return inspect_plans(base, worker, plans=[plan], batch_size=batch_size)[0]
+
+
+def inspect_plans(base, worker, *, plans, batch_size=1):
+    """Check a group of plans against one open weight revision, without staging them."""
+    if not isinstance(plans, list) or not plans or not all(isinstance(p, dict) for p in plans):
+        raise ValueError("expected a nonempty list of prefix plans")
+    package, ir, sources = _read_base(base, plans[0])
     path = package/"weights.bin"
+    worker = Path(worker).resolve(strict=True)
+    prepared = []
+    for plan in plans:
+        if any(plan.get(key) != plans[0].get(key) for key in ("graph_sha256", "weights_sha256")):
+            raise ValueError("mixed graph or weights_sha256 in plan group")
+        # _prepare adds only top-level generation and prefix fields.
+        graph = ir.copy()
+        prepared.append((graph, _prepare(graph, plan, batch_size)))
 
     def revision(stat):
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
+    reports = []
     with path.open("rb") as stream:
         before = os.fstat(stream.fileno())
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        manifest, mapping = _describe(package, Path(worker).resolve(strict=True), ir, sources, plan,
-                                      batch_size, declared, before.st_size, digest)
-        if revision(before) != revision(path.stat()) or revision(before) != revision(os.fstat(stream.fileno())):
-            raise ValueError("weights changed during inspection")
-    return dict(version=1, manifest=manifest, mapping=mapping)
+        for plan, (graph, declared) in zip(plans, prepared, strict=True):
+            manifest, mapping = _describe(package, worker, graph, sources, plan,
+                                          batch_size, declared, before.st_size, digest)
+            if revision(before) != revision(path.stat()) or revision(before) != revision(os.fstat(stream.fileno())):
+                raise ValueError("weights changed during inspection")
+            reports.append(dict(version=1, manifest=manifest, mapping=mapping))
+    return reports
 
 
 def _file_chunks(path):

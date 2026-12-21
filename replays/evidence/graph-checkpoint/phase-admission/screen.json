@@ -1,0 +1,173 @@
+{
+  "schema": "decoder-worker-screen-v1",
+  "control": "164eaa2f573cbf716bd2df58e8a31ac81c39e00134b72c643cfdd7f826010059",
+  "candidate": "8f4c621519044070309000e21059427015eb81ead3bb8bb6899f2c0d115a8edf",
+  "device": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "runtime": {
+    "cpu_placement": "inherit",
+    "launcher": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "active": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "stream_turns": 16
+  },
+  "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+  "sdk_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "capacity": 640,
+  "checkpoints": {
+    "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b": {
+      "plan_sha256": "db0877c9cfc95bf80fa576475914d96ef9d062d16aac255f86be9763f9d5f81d",
+      "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+      "lengths": {
+        "16": {
+          "first": {
+            "control_ms": 4.57139,
+            "candidate_ms": 4.5366415,
+            "speedup": 1.0076595208151229,
+            "minimum_order_speedup": 0.9895596269670159
+          },
+          "decode": {
+            "control_ms": 55.399191,
+            "candidate_ms": 55.367958,
+            "speedup": 1.000564098824089,
+            "minimum_order_speedup": 0.9979631072639268
+          }
+        },
+        "128": {
+          "first": {
+            "control_ms": 7.3170205,
+            "candidate_ms": 7.3014685,
+            "speedup": 1.002129982482291,
+            "minimum_order_speedup": 0.9962223798436778
+          },
+          "decode": {
+            "control_ms": 55.996883,
+            "candidate_ms": 55.931214,
+            "speedup": 1.001174102890025,
+            "minimum_order_speedup": 0.9979140530374736
+          }
+        },
+        "512": {
+          "first": {
+            "control_ms": 18.281157999999998,
+            "candidate_ms": 18.2854035,
+            "speedup": 0.9997678202726014,
+            "minimum_order_speedup": 0.9960570140663809
+          },
+          "decode": {
+            "control_ms": 59.528867500000004,
+            "candidate_ms": 59.467214999999996,
+            "speedup": 1.0010367477272983,
+            "minimum_order_speedup": 0.9967197148865323
+          }
+        }
+      },
+      "max_peak_delta_mib": 0.0,
+      "regressions": [
+        "first@16",
+        "decode@16",
+        "first@128",
+        "decode@128",
+        "first@512",
+        "decode@512"
+      ]
+    },
+    "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c": {
+      "plan_sha256": "d269af7232b58509e32c911b2b80ddb9a7978bb8e59bfa983ae5fdeb3c36f478",
+      "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+      "lengths": {
+        "16": {
+          "first": {
+            "control_ms": 2.1999775,
+            "candidate_ms": 2.169201,
+            "speedup": 1.0141879429338267,
+            "minimum_order_speedup": 0.9920161617526954
+          },
+          "decode": {
+            "control_ms": 21.0397025,
+            "candidate_ms": 21.0531735,
+            "speedup": 0.9993601439706941,
+            "minimum_order_speedup": 0.9963643070057805
+          }
+        },
+        "128": {
+          "first": {
+            "control_ms": 2.5385415,
+            "candidate_ms": 2.494706,
+            "speedup": 1.0175714092161563,
+            "minimum_order_speedup": 1.008575759306425
+          },
+          "decode": {
+            "control_ms": 21.474964999999997,
+            "candidate_ms": 21.417366,
+            "speedup": 1.002689359653283,
+            "minimum_order_speedup": 1.0009289024575632
+          }
+        },
+        "512": {
+          "first": {
+            "control_ms": 6.782367,
+            "candidate_ms": 6.7792645,
+            "speedup": 1.00045764551597,
+            "minimum_order_speedup": 0.9896341450426429
+          },
+          "decode": {
+            "control_ms": 23.179386,
+            "candidate_ms": 23.191363000000003,
+            "speedup": 0.9994835577365591,
+            "minimum_order_speedup": 0.9976835186022162
+          }
+        }
+      },
+      "max_peak_delta_mib": 0.0,
+      "regressions": [
+        "first@16",
+        "decode@16",
+        "first@512",
+        "decode@512"
+      ]
+    }
+  },
+  "no_regression": false
+}

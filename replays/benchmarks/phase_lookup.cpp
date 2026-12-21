@@ -39,7 +39,12 @@ int main(int argc, char** argv) {
         Tensor a(spec,arena.allocate(spec.bytes(),[]{}));
         std::vector<std::optional<Tensor>> bank{a,{},a};
         TensorOp::prepare(stage,{},1,bank,{},arena);
-        bank.back()=Tensor(spec,arena.allocate(spec.bytes(),[]{}));
+        // A disposable cached lease also fills the arena. Its bytes do not
+        // belong to the committed bank and must not cause a false rejection.
+        std::vector<std::optional<Tensor>> cache{Tensor(spec,arena.allocate(spec.bytes(),[]{}))};
+        TensorOp::prepare(stage,{},1,bank,cache,arena);
+        bank.back()=std::move(cache.back());
+        cache.clear();
         try { TensorOp::prepare(stage,{},1,bank,{},arena); return 2; }
         catch(const std::length_error&) {}
     }

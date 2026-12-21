@@ -131,7 +131,7 @@ if __name__ == "__main__":
         text = setup(binary, model)[-1]
         run_pair_series("vllm", out, lambda e,path:[sys.executable,*sys.argv,e,path],
                         dict(model=model.name, quality_panel="facts" if facts else "reason-math" if thinking else "original", precision="BF16", vllm=version("vllm"), torch=version("torch"),
-                             revision=recipe["sources"]["default"], prompt=text, tokens=256,
+                             revision=recipe["sources"]["default"], files=recipe["files"], prompt=text, tokens=256,
                              prompt_sha256=sha256(text.encode()).hexdigest(),
                              binary_sha256=sha256(binary.read_bytes()).hexdigest(),
                              sdk_sha256=sha256(binary.read_bytes()).hexdigest(), sdk_entry="stream",

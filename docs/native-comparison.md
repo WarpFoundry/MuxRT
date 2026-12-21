@@ -73,7 +73,10 @@ The installed host runs the SDK directly via `muxrt stream` for resident text re
 Provide a temporary filesystem large enough
 for copies of the checkpoints. Use separate Python environments for media
 (Pillow, NumPy, tokenizers, FFmpeg on PATH), vLLM and faster-whisper. Keep
-the output directory separate from the temporary cache.
+the output directory separate from the temporary cache. Use a fresh
+directory for each series. The runner rejects an existing environment,
+raw records or summary. For large checkpoints put TMPDIR on a volume with
+room for local copies and isolate the compiler caches for this run.
 
 ```sh
 set -eu
@@ -86,6 +89,8 @@ tests=replays/benchmarks/native_stock
     "$MODELS" "$JFK" "$SD_REFERENCE" > "$OUT/media.json"
 stage=$(mktemp -d)
 trap 'rm -r -- "$stage"' EXIT
+export TMPDIR="$stage" XDG_CACHE_HOME="$stage/cache" VLLM_CACHE_ROOT="$stage/vllm"
+export TORCHINDUCTOR_CACHE_DIR="$stage/inductor" TRITON_CACHE_DIR="$stage/triton" CUDA_CACHE_PATH="$stage/cuda"
 tar -C "$stage" -xzf "$archive"
 binary="$stage/muxrt-$VERSION-linux-x86_64/bin/muxrt"
 "$ASR_PY" "$tests/whisper_bench.py" "$binary" "$MODELS/whisper-tiny" \
@@ -101,5 +106,16 @@ image must also match the isolated image from this build. The two resident
 comparisons use all five alternating pairs, the median of three warm
 requests per process and the median of the five process peaks. The checker
 recomputes normalized answers and word error rates from the raw outputs.
-Its exit status covers only these two comparisons. Staged generation
+Every raw process record contains a digest of the exact environment
+file, including a unique measurement series ID. Keep that file byte-for-byte.
+The audit checks the physical GPU identity from NVML against both graph
+frontends, the installed worker digests, the text checkpoint recipe and
+stream host, the converted speech weights and the pinned audio fixture.
+It rechecks recorded file and mixed-service outputs, image phase sequences
+and reported image scores. Recomputing scores from pixels still requires
+the live reference replay. Digest matching detects accidental mixing and
+does not authenticate untrusted reports. Legacy unbound series remain
+readable with `bound: false` and cannot pass `--require-pass`.
+
+Its exit status covers only these two resident comparisons and prerequisites. Staged generation
 throughput, SGLang, SGLang-Omni and SGLang Diffusion require separate runs.

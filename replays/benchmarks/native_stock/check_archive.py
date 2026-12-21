@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from media_checks import check_files, check_images, check_panels
 from paired import summarize
 from qwen_bench import QUESTIONS, normalize
 from whisper_bench import wer
@@ -34,6 +35,25 @@ def quality(engine, records):
                                      for a, b in zip(rates["native"], rates[engine], strict=True)))
 
 
+def bound_series(task, media, raw, records):
+    """Allow old archives for diagnostics only. Never qualify a partial binding."""
+    env = json.loads(raw)
+    if ("workers" not in media and "series" not in env
+            and all("environment_sha256" not in row for row in records)):
+        return False
+    identity = sha256(raw).hexdigest()
+    if (not env.get("series") or any(row.get("environment_sha256") != identity for row in records)):
+        raise ValueError("mixed or incomplete measurement series")
+    if not env.get("plugin_sha256") or env["plugin_sha256"] != media.get("workers", {}).get(task):
+        raise ValueError("worker does not match the installed archive")
+    if task == "text":
+        if (env.get("sdk_entry") != "stream" or env.get("sdk_sha256") != media["host_sha256"]
+                or not env.get("files") or env["files"] != media.get("text_files")
+                or not env.get("revision") or env["revision"] != media.get("text_revision")):
+            raise ValueError("different stream client or checkpoint recipe")
+    return True
+
+
 def audit(root):
     raw = (root/"graph.json").read_bytes()
     graph = json.loads(raw)
@@ -44,24 +64,33 @@ def audit(root):
             or media["archive_sha256"] != archive or media["wav_sha256"] != JFK
             or media["host_sha256"] != graph["decoder"]["host_sha256"]):
         raise ValueError("mixed release evidence")
-    gpu = graph["decoder"]["imports"]["onnx"]["mixed"]["hardware"].rsplit(", ", 1)[0]
+    evidence = Path(__file__).resolve().parents[2]/"evidence"
+    check_files(media["files"])
+    check_images(media["images"], read(evidence/"sd15/fixtures.json")["cases"])
+    check_panels(media["panels"], media["images"][0]["rgb_sha256"])
+    mixed = graph["decoder"]["imports"]["onnx"]["mixed"]
+    gpu = mixed["hardware"].rsplit(", ", 1)[0]
+    device = mixed["device_sha256"]
+    other = graph["decoder"]["imports"]["pt2"]["mixed"]
+    if other["device_sha256"] != device or other["hardware"] != mixed["hardware"]:
+        raise ValueError("different graph devices")
     result = {}
     for task, engine in (("asr", "faster-whisper"), ("text", "vllm")):
         folder = root/task
-        env = read(folder/"environment.json")
+        environment = (folder/"environment.json").read_bytes()
+        env = json.loads(environment)
+        if "series" in env and env.get("device_sha256") != device:
+            raise ValueError("different physical GPU")
         if (env["gpu"] != gpu or env["binary_sha256"] != media["host_sha256"]
                 or env["poll_interval_s"] != .02):
             raise ValueError("different device, host or sampling policy")
         if task == "asr":
-            ref = read(Path(__file__).resolve().parents[2]/"evidence/whisper-tiny/reference.json")
+            ref = read(evidence/"whisper-tiny/reference.json")
             if (env["precision"], env["wav"], env["checkpoint"], env["fp16"]) != ("FP16", JFK, WEIGHTS, ref["fp16"]):
                 raise ValueError("unmatched audio or speech checkpoint")
         elif (env["quality_panel"] != "original" or env["precision"] != "BF16" or env["tokens"] != 256
               or sha256(env["prompt"].encode()).hexdigest() != env["prompt_sha256"]):
             raise ValueError("unmatched text panel")
-        if task == "text" and "sdk_entry" in env:
-            if env["sdk_entry"] != "stream" or env.get("sdk_sha256") != media["host_sha256"]:
-                raise ValueError("stream client does not match the installed host")
         records = []
         for i in range(1, 6):
             order = ("native", engine) if i % 2 else (engine, "native")
@@ -72,7 +101,8 @@ def audit(root):
                 records.append(row)
         stats = summarize(engine, records)
         stats["quality"] = quality(engine, records)
-        stats["passed"] = stats["quality"]["passed"] and all(stats["parity"].values())
+        stats["bound"] = bound_series(task, media, environment, records)
+        stats["passed"] = stats["bound"] and stats["quality"]["passed"] and all(stats["parity"].values())
         result[task] = stats
     return dict(version=version, resident=result)
 

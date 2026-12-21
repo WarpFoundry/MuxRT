@@ -12,8 +12,8 @@ import numpy as np
 from tokenizers import Tokenizer
 
 from omni_bench import make_prompt, PROMPT, RED
-from whisper_reference import audio, TEXT
-from whisper_bench import wer
+from whisper_reference import audio
+from media_checks import check_panels
 
 
 def panel(binary, root, jobs, check):
@@ -77,22 +77,13 @@ def main(binary, root, wav, ref, isolated=None):
     def verify(key, output):
         if key == "sd":
             digest = sha256(bytes(output["rgb"])).hexdigest()
-            if digest != expected["rgb_sha256"]:
-                raise ValueError("shared image differs")
             return dict(rgb_sha256=digest)
         tok = Tokenizer.from_file(str(root/names[key]/"tokenizer.json"))
         answer = tok.decode(output["token_ids"],skip_special_tokens=True).strip()
-        if key=="asr" and (output["truncated"] or wer(TEXT,answer)>.10):
-            raise ValueError(answer)
-        if key=="llm" and answer.strip(".").lower()!="paris":
-            raise ValueError(answer)
-        if key=="omni" and ("red" not in answer.lower() or not any(w in answer.lower() for w in ("speech", "speaking"))):
-            raise ValueError(answer)
         return dict(text=answer)
 
     results = [panel(binary,root,jobs,verify) for jobs in ([image,asr,llm],[both,asr,llm])]
-    if results[0]["outputs"]["sd"]["phases"].count("denoise")!=20:
-        raise ValueError("incorrect denoising steps")
+    check_panels(results, expected["rgb_sha256"])
     print(json.dumps(results,indent=2))
 
 

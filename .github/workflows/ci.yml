@@ -65,5 +65,9 @@ jobs:
           if grep -E '^(dispatch|instance-batch|muxrt-device-intel-npu) ' <<< "$deps"; then exit 1; fi
           cargo test --locked -p muxrt --features intel-npu --test external_device_plugins
 
+      - name: Check installed comparison evidence without a GPU
+        working-directory: replays/benchmarks/native_stock
+        run: python -B -S -m unittest test_archive_suite
+
       - name: Python tests
         run: python -m tests -j 4

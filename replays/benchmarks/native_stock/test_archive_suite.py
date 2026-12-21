@@ -63,6 +63,36 @@ class ResidentParityTest(unittest.TestCase):
 
 
 class OfflineAuditTest(unittest.TestCase):
+    def test_bound_archive_recomputed_from_raw_records(self):
+        from check_archive import audit, read
+        root = Path(__file__).resolve().parents[2]/"evidence/graph-checkpoint/release-parity/bound"
+        actual = audit(root)
+        self.assertEqual(actual, read(root/"resident.json"))
+        self.assertTrue(all(row["bound"] for row in actual["resident"].values()))
+
+    def test_media_audit_replays_live_checks(self):
+        from check_archive import audit, read
+        from media_checks import check_files, check_images, check_panels
+        evidence = Path(__file__).resolve().parents[2]/"evidence"
+        root = evidence/"graph-checkpoint/release-parity/installed"
+        report = audit(root)
+        self.assertFalse(any(row["passed"] for row in report["resident"].values()))
+        media = read(root/"media.json")
+        media["files"]["framed"][0]["truncated"] = True
+        with self.assertRaises(ValueError):
+            check_files(media["files"])
+        cases = read(evidence/"sd15/fixtures.json")["cases"]
+        images = media["images"]
+        for bad in (dict(ssim=.84), dict(psnr_db=float("nan")), dict(phases=[]), dict(prompt="other")):
+            with self.assertRaises(ValueError):
+                check_images([dict(images[0], **bad), *images[1:]], cases)
+        panels = media["panels"]
+        with self.assertRaises(ValueError):
+            check_panels(panels, "unrelated")
+        panels[1]["outputs"]["omni"]["text"] = "blue"
+        with self.assertRaises(ValueError):
+            check_panels(panels, images[0]["rgb_sha256"])
+
     def test_recompute_quality(self):
         from check_archive import quality, QUESTIONS, TEXT
         panel = [dict(question=q, expected=a, answer=a) for q, a in QUESTIONS]
@@ -76,6 +106,48 @@ class OfflineAuditTest(unittest.TestCase):
         self.assertTrue(quality("faster-whisper", audio)["passed"])
         audio[0].update(text=TEXT.split(" ", 1)[1], wer=0)
         self.assertFalse(quality("faster-whisper", audio)["passed"])
+
+    def test_binding_requires_one_archive_and_one_series(self):
+        import json
+        from hashlib import sha256
+        from check_archive import bound_series
+        media = dict(workers=dict(asr="speech", text="decoder"), host_sha256="host",
+                     text_files={"weights": "digest"}, text_revision="checkpoint")
+        env = dict(series="first", plugin_sha256="decoder", files=media["text_files"],
+                   revision="checkpoint", sdk_entry="stream", sdk_sha256="host")
+
+        def check(task="text", rows=None, **changes):
+            raw = json.dumps(dict(env, **changes)).encode()
+            if rows is None:
+                rows = [dict(environment_sha256=sha256(raw).hexdigest()) for _ in range(10)]
+            return bound_series(task, media, raw, rows)
+
+        self.assertTrue(check())
+        self.assertTrue(check("asr", plugin_sha256="speech"))
+        for change in (dict(plugin_sha256="other"), dict(series=""), dict(sdk_sha256="old"),
+                       dict(files={"weights": "other"}), dict(revision="old")):
+            with self.assertRaises(ValueError):
+                check(**change)
+        rows = [dict(environment_sha256=sha256(json.dumps(env).encode()).hexdigest()) for _ in range(10)]
+        with self.assertRaises(ValueError):
+            check(rows=rows, series="next")
+        rows[-1].clear()
+        with self.assertRaises(ValueError):
+            check(rows=rows)
+        self.assertFalse(bound_series("text", {}, b"{}", [{}]))
+
+    def test_existing_results_not_reused(self):
+        from paired import run_pair_series
+        with tempfile.TemporaryDirectory() as tmp, patch("paired.Monitor") as monitor:
+            monitor.return_value.identity.return_value = dict(gpu="gpu")
+            root = Path(tmp)
+            for name in ("environment.json", "1-native.json", "summary.json"):
+                path = root/name
+                path.write_text("old")
+                with self.assertRaises(FileExistsError):
+                    run_pair_series("ref", root, None, {})
+                self.assertEqual(path.read_text(), "old")
+                path.unlink()
 
     def test_failed_series_removes_warm_cache(self):
         from paired import run_pair_series

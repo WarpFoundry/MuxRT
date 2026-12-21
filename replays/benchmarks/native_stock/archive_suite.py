@@ -45,6 +45,11 @@ def run(archive, graph, models, wav, reference):
                 or subprocess.check_output([host, "--version"], text=True, env=env).strip() != f"MuxRT {version}"):
             raise ValueError("different native host")
 
+        plugins = host.parents[1]/"plugins"
+        workers = {task: checksum(plugins/name/"worker") for task, name in
+                   (("text", "qk-norm"), ("asr", "whisper"))}
+        recipe = json.loads((plugins/"default.json").read_bytes())
+
         def check(script, *args):
             print(f"Checking {script}", file=sys.stderr, flush=True)
             return json.loads(subprocess.check_output([sys.executable, "-B", HERE/script, *args],
@@ -56,7 +61,8 @@ def run(archive, graph, models, wav, reference):
         isolated.write_text(json.dumps(images, allow_nan=False))
         panels = check("mixed_modal.py", host, models, wav, reference, isolated)
         return dict(version=version, archive_sha256=graph["archives"][archive.name],
-                    host_sha256=checksum(host), wav_sha256=JFK, files=media, images=images, panels=panels)
+                    host_sha256=checksum(host), wav_sha256=JFK, files=media, images=images, panels=panels,
+                    workers=workers, text_revision=recipe["sources"]["default"], text_files=recipe["files"])
 
 
 if __name__ == "__main__":

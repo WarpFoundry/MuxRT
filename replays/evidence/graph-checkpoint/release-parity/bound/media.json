@@ -1,0 +1,250 @@
+{
+  "version": "gate",
+  "archive_sha256": "c2f15b6e5b6c6ec406c561834f861210c285c13f7cbda980da62504c729a301e",
+  "host_sha256": "5065eed8d4c028a060790b0a63cc6e7f18710054ed673dd6def7fee12b2e1b2e",
+  "wav_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "files": {
+    "png": "The dominant color in the image is red.",
+    "wav": "The transcription of the recording is: 'And so my fellow Americans, ask.'",
+    "joint": "The image is blue and I hear a male speaking in English with a neutral mood.",
+    "asr": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "inputs": {
+      "red.png": "8ae6e869bd0857e9e9eafe84526aa8c9f49e8df75607a33eeaa6b9c192805f32",
+      "blue.jpg": "5daf25aefd877946233bfe722910bdcd468ffb740cbb60b0fd04cd33c4d0a81b",
+      "clip.wav": "f670520c560d2c5a62a76fd38e1e33f03b2525c16c02f0001278137037f26030"
+    },
+    "framed": [
+      {
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "truncated": false
+      },
+      {
+        "text": "And so my fellow Americans ask",
+        "truncated": false
+      },
+      {
+        "text": "",
+        "truncated": false
+      },
+      {
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "truncated": false
+      }
+    ]
+  },
+  "images": [
+    {
+      "prompt": "A red bicycle on a cobblestone street, morning light",
+      "phases": [
+        "condition",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "decode_image"
+      ],
+      "rgb_sha256": "192fb5d01ea04d59baad5b3c741c0acb829e501acbe6a94106b8fea41907798c",
+      "psnr_db": 45.55450275460178,
+      "ssim": 0.9980172557361431
+    },
+    {
+      "prompt": "A watercolor of a lighthouse beside the sea",
+      "phases": [
+        "condition",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "decode_image"
+      ],
+      "rgb_sha256": "f480eeacfde2958932d14d5e845d1355d681c191e481dd949b7991e0e0dbf6ff",
+      "psnr_db": 53.990900816899156,
+      "ssim": 0.9986561835513285
+    },
+    {
+      "prompt": "A studio photograph of a yellow teapot on a wooden table",
+      "phases": [
+        "condition",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "decode_image"
+      ],
+      "rgb_sha256": "0abc7f848bd2267f0d7b5d1263902306e2aa1e5f4aa13ad6f88f48c73b22f06b",
+      "psnr_db": 52.01073181266523,
+      "ssim": 0.998368689795748
+    }
+  ],
+  "panels": [
+    {
+      "models": [
+        "stable-diffusion-v1-5",
+        "whisper-tiny",
+        "Qwen3-0.6B"
+      ],
+      "seconds": 16.182295485166833,
+      "outputs": {
+        "llm": {
+          "text": "Paris",
+          "phases": [
+            "prefill",
+            "decode"
+          ]
+        },
+        "asr": {
+          "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+          "phases": [
+            "encode_audio",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode"
+          ]
+        },
+        "sd": {
+          "rgb_sha256": "192fb5d01ea04d59baad5b3c741c0acb829e501acbe6a94106b8fea41907798c",
+          "phases": [
+            "condition",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "denoise",
+            "decode_image"
+          ]
+        }
+      }
+    },
+    {
+      "models": [
+        "Qwen2.5-Omni-3B",
+        "whisper-tiny",
+        "Qwen3-0.6B"
+      ],
+      "seconds": 9.4020963718649,
+      "outputs": {
+        "llm": {
+          "text": "Paris",
+          "phases": [
+            "prefill",
+            "decode"
+          ]
+        },
+        "omni": {
+          "text": "The image is red and I hear a male speaking in English with a neutral mood.",
+          "phases": [
+            "audio",
+            "vision",
+            "prefill",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode"
+          ]
+        },
+        "asr": {
+          "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+          "phases": [
+            "encode_audio",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode",
+            "decode"
+          ]
+        }
+      }
+    }
+  ],
+  "workers": {
+    "text": "fe67d3b6156c494ef5483a4fbb62868bb842e698df0121986da8f6ff330050b7",
+    "asr": "4081b0d3d2934736bd43f0e7a9f6c61e300d2e6a6afbc65a7a654e5e4e1dfd8f"
+  },
+  "text_revision": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/",
+  "text_files": {
+    "config.json": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+    "model.safetensors": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+  },
+  "graph_report_sha256": "8fa8f0db9e7a19b53894179455fa53c5ff3f02eac6fe7e09d654c7f7e5ce52ee"
+}

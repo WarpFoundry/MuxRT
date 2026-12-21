@@ -1,5 +1,24 @@
 # 需求、实现与提交对照
 
+## 同一发布包的常驻对照和离线复核
+
+2026-12-21，RTX 5060 Ti，主包和图导入器从 MuxRT `e946a203` 打包，测试版本 `gate`，
+AxonMill `af4370a`。按[对照协议](native-comparison.md)运行五对交替进程，逐进程测量三次常驻请求。
+[原始记录和复算结果](../replays/evidence/graph-checkpoint/release-parity/bound/resident.json)
+中的峰值为每进程组按 20 ms 采样所得峰值的中位数。
+
+| 负载 | MuxRT | 对照 | 峰值 MiB（MuxRT / 对照） | 质量 | 判定 |
+| --- | ---: | ---: | ---: | --- | --- |
+| BF16 文本，256 输入、128 输出 | 378.29 ms | vLLM 458.32 ms | 2318 / 12510 | 双方每次均答对 5/5 | 常驻通过 |
+| FP16 语音，11 秒 | 13.51 ms | faster-whisper 18.15 ms | 386 / 300 | 双方每次词错率均为 0 | 显存未通过 |
+
+[图回放](../replays/evidence/graph-checkpoint/release-parity/bound/graph.json)通过双入口的常驻续传与交错调度。
+[原生媒体回放](../replays/evidence/graph-checkpoint/release-parity/bound/media.json)包含输入文件、
+三组扩散结果与两组混合服务输出。插件摘要和检查点清单来自同一主包。
+对照数据绑定具体设备与各自的测量环境，历史缺失绑定的记录仅可用于诊断。
+`check_archive.py --require-pass` 复算后因语音显存超标返回 1。
+文本常驻总时间不能代替分阶段对照。SGLang 系列的等条件比较仍待完成。
+
 ## 扩散图复用离线策略接口
 
 2026-12-21，RTX 5060 Ti，MuxRT `090cd6ac` 测试包 `plan-api`，AxonMill `af4370a`。

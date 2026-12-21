@@ -9,8 +9,8 @@ import wave
 
 from PIL import Image
 from omni_bench import PROMPT
-from whisper_reference import audio, TEXT
-from whisper_bench import wer
+from whisper_reference import audio
+from media_checks import check_files
 
 
 def verify(binary, root, wav, tmp):
@@ -44,15 +44,7 @@ def verify(binary, root, wav, tmp):
     rows = subprocess.check_output([binary, "transcribe", whisper, "-"], input=frames)
     results["framed"] = replies = list(map(json.loads, rows.splitlines()))
     print(json.dumps(results, indent=2))
-    joint = results["joint"].lower()
-    if ("red" not in results["png"].lower() or "blue" not in joint
-            or not any(w in joint for w in ("speaking", "speech"))
-            or "fellow americans" not in results["wav"].lower()
-            or wer(TEXT, results["asr"]) > .10 or len(replies) != 4
-            or replies[0] != replies[-1] or any(row["truncated"] for row in replies)
-            or replies[2]["text"].strip() or "fellow americans" not in replies[1]["text"].lower()
-            or wer(TEXT, replies[0]["text"]) > .10 or replies[0] in replies[1:3]):
-        raise ValueError("file or framed audio regression")
+    check_files(results)
 
 
 if __name__ == "__main__":

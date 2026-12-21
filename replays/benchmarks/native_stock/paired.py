@@ -1,5 +1,7 @@
 """Linux single-GPU qualification driver for isolated process pairs."""
 import ctypes as ct
+from hashlib import sha256
+from uuid import uuid4
 import json
 import math
 import tempfile
@@ -27,8 +29,23 @@ class Monitor:
     def __init__(self):
         self.nv = ct.CDLL("libnvidia-ml.so.1")
         checked(self.nv.nvmlInit_v2())
+        count = ct.c_uint()
+        checked(self.nv.nvmlDeviceGetCount_v2(ct.byref(count)))
+        if count.value != 1:
+            raise ValueError("paired qualification requires one physical GPU")
         self.handle = ct.c_void_p()
         checked(self.nv.nvmlDeviceGetHandleByIndex_v2(0, ct.byref(self.handle)))
+
+    def identity(self):
+        def field(function, *args):
+            value = ct.create_string_buffer(128)
+            checked(function(*args, value, ct.sizeof(value)))
+            return value.value.decode()
+
+        name = field(self.nv.nvmlDeviceGetName, self.handle)
+        driver = field(self.nv.nvmlSystemGetDriverVersion)
+        uuid = field(self.nv.nvmlDeviceGetUUID, self.handle)
+        return dict(gpu=f"{name}, {driver}", device_sha256=sha256(f"cuda:{uuid}".encode()).hexdigest())
 
     def sample(self, pgid):
         rows = (Process * 128)()
@@ -98,11 +115,14 @@ def run_pair_series(baseline, results, command, metadata):
 
 def _run_pairs(baseline, results, command, metadata, cache):
     monitor = Monitor()
-    gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version",
-                                   "--format=csv,noheader"], text=True).strip()
     results.mkdir(parents=True, exist_ok=True)
-    info = dict(gpu=gpu, poll_interval_s=INTERVAL, **metadata)
-    (results/"environment.json").write_text(json.dumps(info, indent=2)+"\n")
+    if any(results.glob("[1-5]-*.json")) or (results/"summary.json").exists():
+        raise FileExistsError("use a fresh comparison directory")
+    info = dict(series=uuid4().hex, poll_interval_s=INTERVAL, **monitor.identity(), **metadata)
+    raw = (json.dumps(info, indent=2, allow_nan=False)+"\n").encode()
+    with (results/"environment.json").open("xb") as stream:
+        stream.write(raw)
+    identity = sha256(raw).hexdigest()
     records = []
     for pair in range(5):
         order = ["native", baseline]
@@ -124,7 +144,7 @@ def _run_pairs(baseline, results, command, metadata, cache):
                     if p.returncode or not peak:
                         raise RuntimeError(f"{name} failed, see {log}")
             row = json.loads(dest.read_text())
-            row.update(engine=engine, pair=pair+1, position=position+1,
+            row.update(environment_sha256=identity, engine=engine, pair=pair+1, position=position+1,
                        cold_s=row.pop("first_at")-start, peak_mib=peak/2**20)
             row["units_s"] = row.get("units", 1) / row["median_s"]
             dest.write_text(json.dumps(row, indent=2)+"\n")

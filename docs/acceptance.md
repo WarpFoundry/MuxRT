@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 两种图入口共用离线算子注册接口
+
+2026-12-21，AxonMill c308091 使用同一提供方转换两份包含两处自定义调用的图。
+[安装包对照](../replays/evidence/graph-checkpoint/custom-import/README.md)中，工作进程、
+非空 BF16 权重、部署清单的摘要逐项一致。每种入口的 run 和 stream --reuse 各验证三组输入。
+ONNX 逐个核对调用结果，后续乘零掩盖错误的反例也被拒绝。此项未测量性能。
+
 ## 自定义 Torch 调用的离线转换
 
 2026-12-21，AxonMill 0a2e1f1 的外部规则将测试图里的 `demo::square` 展开为乘法，

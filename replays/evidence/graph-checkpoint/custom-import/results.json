@@ -1,0 +1,29 @@
+{
+  "onnx": {
+    "replaced": {
+      "demo::Square@1": 2
+    },
+    "examples": 2,
+    "example_equal": true,
+    "package": {
+      "weights.bin": "934460aab206d5e57b8f9d02d2ada196cd1502c0d47d3e9af40e4be90952d489",
+      "worker": "2f1f706e2a39b82246d0966cd495e5d428fcfeafea26cde6e91147b0525e2bd9",
+      "muxrt_model.json": "36a3ff6533b65b17c6e5a062da12163339155adec4501d27b3669caa84574c74"
+    },
+    "run": 3,
+    "stream": 3
+  },
+  "pt2": {
+    "replaced": {
+      "demo.square.default": 2
+    },
+    "example_equal": true,
+    "package": {
+      "weights.bin": "934460aab206d5e57b8f9d02d2ada196cd1502c0d47d3e9af40e4be90952d489",
+      "worker": "2f1f706e2a39b82246d0966cd495e5d428fcfeafea26cde6e91147b0525e2bd9",
+      "muxrt_model.json": "36a3ff6533b65b17c6e5a062da12163339155adec4501d27b3669caa84574c74"
+    },
+    "run": 3,
+    "stream": 3
+  }
+}

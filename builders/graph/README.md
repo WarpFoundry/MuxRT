@@ -36,7 +36,19 @@ muxrt import /abs/checkpoint /abs/deployment --graph /abs/new.pt2
 
 第三方 Torch 图可在离线迁移命令末尾追加 `--provider my_rules:register`，可重复指定。
 由可信模块显式注册自定义调用的参数定义、参考函数和展开规则，见 AxonMill 的 docs/strategies.md。
-展开结果仍须满足导入器支持的 ATen 子集。该流程不保留原始私有内核，也不处理 ONNX 自定义域。
+展开结果仍须满足导入器支持的 ATen 子集。该流程不保留原始私有内核。
+
+同一模块也可按域、名称和域版本为 ONNX 注册参考函数及标准函数体。使用独立离线工具转换后再导入。
+
+```sh
+python3 -m axonmill.compilers.upgrade_onnx input.onnx standard.onnx \
+  --provider my_rules:register --example sample0 --example sample1
+muxrt import --graph standard.onnx deployment
+```
+
+样例目录按输入顺序存放 TensorProto 文件 input_0.pb、input_1.pb 等。当前支持静态输入、
+单个自定义调用仅有一个输出、权重内嵌且无子图和局部函数的推理图。直接导入仍拒绝自定义域。
+[双入口复验](../../replays/evidence/graph-checkpoint/custom-import/README.md)覆盖原生包和 CUDA 输出。
 
 ## 独立优化器接口
 

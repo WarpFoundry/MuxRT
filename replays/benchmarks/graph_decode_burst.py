@@ -13,15 +13,17 @@ from .graph_baseline import LENGTHS, NEW, check_package, digest, panel, request
 from .graph_kv_replay import histories
 
 
-def measure(host, folder, cases, captured):
+def measure(host, folder, cases, captured, *, branches=False):
     with TemporaryDirectory() as work:
         log = Path(work)/"events"
         env = dict(os.environ, MUXRT_CACHE=work, MUXRT_PROBE_LOG=str(log))
-        for key in ("MUXRT_PROBE_CAPTURE", "MUXRT_MEASURE_WORKER_STEPS", "CUDA_INJECTION64_PATH",
+        for key in ("MUXRT_PROBE_CAPTURE", "MUXRT_PROBE_BRANCHES", "MUXRT_MEASURE_WORKER_STEPS", "CUDA_INJECTION64_PATH",
                     "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "MUXRT_CPU_PLACEMENT"):
             env.pop(key, None)
         if captured:
             env["MUXRT_PROBE_CAPTURE"] = "1"
+        if branches:
+            env["MUXRT_PROBE_BRANCHES"] = "1"
         with channel([host, "stream", folder/"deploy.json", "--reuse"], env=env) as proc:
             replies = [request(proc, True, prompt, str(i)) for i, (_, prompt) in enumerate(cases)]
         events = [json.loads(line) for line in log.read_text().splitlines()]
@@ -60,6 +62,31 @@ def summarize(runs, frozen):
     return result
 
 
+def compare_branches(runs, frozen):
+    # Keep the same ABBA ordering and validate every trajectory in both arms.
+    normalized = []
+    counts = set()
+    for run in runs:
+        samples = []
+        for sample in run["samples"]:
+            first, *warm = sample["launch_ms"]
+            if (len(warm) != 3 or not all(math.isfinite(x) and x > 0 for x in [first, *warm])
+                    or sample["nodes"] < NEW-1):
+                raise ValueError("invalid branch timing")
+            if run["branches"]:
+                if sample.get("forks", 0) <= 0:
+                    raise ValueError("missing independent branches")
+            elif "forks" in sample:
+                raise ValueError("unexpected parallel control")
+            counts.add(sample["nodes"])
+            samples.append(dict(sample, direct_ms=median(warm)))
+        normalized.append(dict(frontend=run["frontend"], capture=run["branches"], samples=samples))
+    if len(counts) != 1:
+        raise ValueError("different kernel counts")
+    return {n: dict(serial=row["direct"], branches=row["warm"], speedup=row["speedup"])
+            for n, row in summarize(normalized, frozen).items()}
+
+
 def main(args):
     reference = json.loads(gzip.decompress(args.reference.read_bytes()))
     frozen = list(histories(args.source, reference))
@@ -73,9 +100,14 @@ def main(args):
                 or identity["worker_sha256"] != digest(args.probe)
                 or identity["direct_stream"]["turns"] < NEW-1):
             raise ValueError("need matching single-command plan and probe")
-        runs.append(dict(frontend=fmt, capture=capture, samples=measure(args.host, folder, cases, capture)))
+        if args.compare_branches:
+            runs.append(dict(frontend=fmt, branches=capture,
+                             samples=measure(args.host, folder, cases, True, branches=capture)))
+        else:
+            runs.append(dict(frontend=fmt, capture=capture, samples=measure(args.host, folder, cases, capture)))
+    summary = compare_branches if args.compare_branches else summarize
     print(json.dumps(dict(identity=identity, reference_sha256=digest(args.reference),
-                          host_sha256=digest(args.host), runs=runs, gpu_ms=summarize(runs, frozen)),
+                          host_sha256=digest(args.host), runs=runs, gpu_ms=summary(runs, frozen)),
                      allow_nan=False))
 
 
@@ -83,4 +115,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("host", "pair", "source", "audit", "reference", "probe"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--compare-branches", action="store_true")
     main(parser.parse_args())

@@ -1,5 +1,6 @@
 // Benchmark only. One single-session continuation owns all live addresses
 // until its final prediction. Never carry an executable to another request.
+#include "decode_branches.cuh"
 namespace graph {
 struct DecodeBurst {
     cudaEvent_t before{}, after{};
@@ -12,6 +13,8 @@ struct DecodeBurst {
             check(cudaEventCreate(&after));
         }
         capture=std::getenv("MUXRT_PROBE_CAPTURE")!=nullptr;
+        branches=BranchProbe{};
+        branches.active=capture && std::getenv("MUXRT_PROBE_BRANCHES");
         if (capture) check(cudaStreamBeginCapture(cudaStreamPerThread,cudaStreamCaptureModeThreadLocal));
         else check(cudaEventRecord(before,cudaStreamPerThread));
     }
@@ -33,6 +36,8 @@ struct DecodeBurst {
             size_t nodes=0;
             check(cudaGraphGetNodes(graph,nullptr,&nodes));
             row["nodes"]=nodes;
+            if (branches.active) row["forks"]=branches.forks;
+            branches=BranchProbe{};
             cudaGraphExec_t exec{};
             check(cudaGraphInstantiate(&exec,graph,0));
             check(cudaGraphDestroy(graph));

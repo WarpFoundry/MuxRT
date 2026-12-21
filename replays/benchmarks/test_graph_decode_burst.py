@@ -33,3 +33,23 @@ class DecodeBurstTest(unittest.TestCase):
         self.runs[1]["samples"][0]["launch_ms"][1] = -2
         with self.assertRaisesRegex(ValueError, "capture"):
             summarize(self.runs, self.frozen)
+
+    def test_parallel_replay_requires_distinct_edges_and_equal_work(self):
+        from .graph_decode_burst import compare_branches
+        for run in self.runs:
+            run["branches"] = run.pop("capture")
+            for sample in run["samples"]:
+                if run["branches"]:
+                    sample.update(forks=900)
+                else:
+                    sample.update(nodes=3000, launch_ms=[15, 11, 12, 13])
+        for row in compare_branches(self.runs, self.frozen).values():
+            self.assertEqual(row, dict(serial=12, branches=10, speedup=1.2))
+        sample = self.runs[2]["samples"][0]
+        sample["nodes"] -= 1
+        with self.assertRaisesRegex(ValueError, "kernel counts"):
+            compare_branches(self.runs, self.frozen)
+        sample["nodes"] += 1
+        del sample["forks"]
+        with self.assertRaisesRegex(ValueError, "independent branches"):
+            compare_branches(self.runs, self.frozen)

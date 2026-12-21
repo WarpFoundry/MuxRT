@@ -2,6 +2,27 @@
 
 这是独立构建工具。Torch 前端读取 `torch.export.save` 保存的 `.pt2`。ONNX 前端直接读取 `.onnx`。两者都从输出反向找出必要节点，删除未使用的权重和分支，按首次使用顺序和投影对齐要求排列常量，生成相同格式的算子图及[执行计划 v1](../../docs/execution-plan.md)。CUDA 工作进程只读取原生制品。导入时只使用可信的模型文件和工作进程。
 
+## 按会话预算自动选择历史存储
+
+AxonMill 可以在构建机上调用已安装的 MuxRT 图导入器，对两种来源执行同一套候选检查。
+`HOST` 指向带有图构建器的安装目录中的 `bin/muxrt`。预算单位为 MiB，覆盖所有会话槽。
+以下两个命令使用独立的目标目录。
+
+```sh
+planner="$AXONMILL/axonmill/compilers/prefix.py"
+python3 -I "$planner" source.pt2 torch-deploy --muxrt "$HOST" --fit-history --max-session-mib 64
+python3 -I "$planner" source.onnx onnx-deploy --muxrt "$HOST" --fit-history --max-session-mib 64
+```
+
+`history-choice.json` 记录各候选的工作区字节数、选中方案和回退原因。
+容量相同保留完整历史。运行时沿用标准部署接口，无需安装 AxonMill。
+复验[双分支样例](../../docs/acceptance.md#固定原生执行器后接入共享分数的双分支图)时，将同版本
+`stream_input` 放在 `bin/examples/`，从 MuxRT 仓库执行以下命令。
+
+```sh
+python3 -m replays.benchmarks.graph_history "$HOST" "$planner"
+```
+
 ## 迁移旧版 Torch 图
 
 MuxRT 只导入受支持的标准 Torch 图和 ONNX 图。包含私有 RMS、分组 RMS、旋转位置编码、GQA 或去噪注意力调用的旧 `.pt2` 需要从原始权重重新导出，或在 AxonMill 仓库中执行一次离线迁移。

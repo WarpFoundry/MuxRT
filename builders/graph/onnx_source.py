@@ -53,7 +53,7 @@ def _row_contract(model, requested):
         raise ValueError("requested row range exceeds ONNX export constraints or invalid bounds")
 
 
-def load_graph(path, minimum=23, *, row_range=None):
+def load_graph(path, minimum=23, *, row_range=None, bindings=None):
     """Return the graph and a reader bound to its validated external files."""
     import onnx
 
@@ -67,7 +67,9 @@ def load_graph(path, minimum=23, *, row_range=None):
     if len(versions) != 1 or not minimum <= versions[0] <= 23 or model.functions:
         raise ValueError(f"expected ONNX opset {minimum}..23")
     graph = model.graph
-    if graph.sparse_initializer or any(n.domain for n in graph.node):
+    if bindings is not None:
+        bindings.check_onnx(model)
+    if graph.sparse_initializer or (bindings is None and any(n.domain for n in graph.node)):
         raise ValueError("expected dense initializers and standard ONNX operations")
     inputs = {x.name for x in graph.input}
     checked = {}

@@ -43,7 +43,7 @@ def _bounds(row_range):
         raise ValueError("expected 1 <= MIN < MAX <= 262144")
 
 
-def torch_graph(path, *, stream=False, row_range=None):
+def torch_graph(path, *, stream=False, row_range=None, bindings=None):
     import torch
 
     _bounds(row_range)
@@ -56,6 +56,8 @@ def torch_graph(path, *, stream=False, row_range=None):
            "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
            "aten.relu.default": "relu", "aten.softmax.int": "softmax",
            "aten.transpose.int": "transpose", "aten.t.default": "transpose"}
+    if bindings is not None:
+        bindings.declare_torch(torch)
     for n, target, value in torch_nodes(path, row_range=row_range):
         if n.op == "output":
             result, = torch.utils._pytree.tree_leaves(n.args)
@@ -80,6 +82,18 @@ def torch_graph(path, *, stream=False, row_range=None):
                 weights[alias] = graph.bind_chunks(target, list(value.shape),
                                                    lambda tensor=value: weight_chunks(tensor))
             refs[n] = weights[alias]
+        elif bindings is not None and n.op == "call_function" and str(n.target) in bindings.rules:
+            if n.kwargs:
+                raise ValueError("expected positional native inputs")
+            values = [getattr(arg, "meta", {}).get("val") for arg in (*n.args, n)]
+            if any(not isinstance(v, torch.Tensor) or v.dtype != torch.bfloat16 or v.ndim != 2
+                   for v in values):
+                raise ValueError("native Torch calls require BF16 matrices")
+            def dimensions(v):
+                return tuple(d.node.expr if isinstance(d, torch.SymInt) else d for d in v.shape)
+            if any(dimensions(v) != dimensions(values[0]) for v in values[1:]):
+                raise ValueError("native Torch shape mismatch")
+            refs[n] = bindings.emit(graph, n.name, str(n.target), n.args, refs)
         elif n in pending:
             binding = pending.pop(n)
             if binding is None:
@@ -136,11 +150,11 @@ def _rotary_chunks(initializer, tensor, limit=4 << 20):
         del half, data
 
 
-def onnx_graph(path, *, stream=False, row_range=None):
+def onnx_graph(path, *, stream=False, row_range=None, bindings=None):
     import onnx
 
     _bounds(row_range)
-    g, initializer = load_graph(path, minimum=13, row_range=row_range)
+    g, initializer = load_graph(path, minimum=13, row_range=row_range, bindings=bindings)
     graph, refs = SourceGraph(), {}
     x, = g.input
     y, = g.output
@@ -180,6 +194,11 @@ def onnx_graph(path, *, stream=False, row_range=None):
            "Relu": "relu", "Transpose": "transpose", "Softmax": "softmax"}
     for node in g.node:
         name, = node.output
+        if node.domain:
+            if bindings is None or node.attribute or getattr(node, "overload", ""):
+                raise ValueError("unsupported native ONNX call")
+            refs[name] = bindings.emit(graph, name, (node.domain, node.op_type), node.input, refs)
+            continue
         kind = node.op_type
         attrs = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
         args = list(node.input)

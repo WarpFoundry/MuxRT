@@ -53,9 +53,12 @@ class _Topology:
         return self.emit(source, "embedding", [weight], [length, self.shapes[weight][1]])
 
     def emit(self, source, op, args, shape=None, **attrs):
-        if op not in OPERANDS:
+        if op == "native":
+            if not 1 <= len(args) <= 16 or not attrs.get("operation"):
+                raise ValueError("invalid native matrix operands")
+        elif op not in OPERANDS:
             raise ValueError(f"{source}: unsupported op {op}")
-        if len(args) != OPERANDS[op]:
+        elif len(args) != OPERANDS[op]:
             raise ValueError(f"{source}: {op} requires {OPERANDS[op]} matrix operands")
         name = f"n{len(self.nodes)}"
         if any(x in self.vectors and (op != "rms" or i != 1) for i, x in enumerate(args)):
@@ -99,7 +102,7 @@ class _Topology:
                 shape = [a[0], b[1]]
             elif op == "transpose":
                 shape = a[::-1]
-            elif op in ("add", "mul", "relu", "softmax", "silu"):
+            elif op in ("add", "mul", "relu", "softmax", "silu", "native"):
                 if any(self.shapes[x] != a for x in args):
                     raise ValueError(f"{source}: broadcasting unsupported")
                 shape = a
@@ -175,7 +178,7 @@ class SourceGraph(_Topology):
             refs[x] = out.bind_chunks(self.sources[x], self.shapes[x], self.constants[x])
         for old, node in nodes.items():
             args = [refs[x] for x in node["args"]]
-            attrs = {k: node[k] for k in ("eps", "width") if k in node}
+            attrs = {k: node[k] for k in ("eps", "width", "operation") if k in node}
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
         if row_range is not None:
             out.row_range = list(row_range)
@@ -206,11 +209,11 @@ class _NativeGraph(_Topology):
             graph["row_range"] = self.row_range
         return graph
 
-    def package(self, destination, worker, *, plan=None, batch_size=1, max_iterations=None):
+    def package(self, destination, worker, *, plan=None, batch_size=1, max_iterations=None, native=None):
         graph = self.logical_graph()
         if max_iterations is not None:
             graph["max_iterations"] = max_iterations
-        _package(graph, self.sources, self._chunks(), destination, worker, plan, batch_size)
+        _package(graph, self.sources, self._chunks(), destination, worker, plan, batch_size, native=native)
 
 
 class _ImportGraph(_NativeGraph):
@@ -481,6 +484,8 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size, *, nat
         size, digest = _stage_weights(weights, folder/"weights.bin")
         if native:
             library, offer = native
+            if offer.get("schema") == "matrix-bindings-v1":
+                offer = dict(offer, weights_sha256=digest)
             if digest != offer["weights_sha256"]:
                 raise ValueError("native region weight identity mismatch")
             _, identity = _stage_weights(_file_chunks(library), folder/"graph_ops.so")

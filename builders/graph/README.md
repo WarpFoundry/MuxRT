@@ -104,6 +104,28 @@ Torch 的 `.pt2` 使用相同参数。部署上限为 2 到 4294967295 的整数
 未识别的 Torch 或 ONNX 自定义节点仍需导入映射或等价分解。
 参见[迭代、子图替换及调度实测](../../replays/evidence/graph-checkpoint/iterations/README.md)。
 
+## 直接绑定 Torch 和 ONNX 自定义调用
+
+对于没有分解规则的纯函数，可以从原始导出图直接生成带原生调用的部署包。
+例如在受信任的构建环境中运行
+
+```sh
+muxrt import --graph input.pt2 deployment --bindings bindings.json \
+  --operator-library provider.so --row-range 1 8 --max-iterations 3
+```
+
+固定形状、单步执行时省略最后两项。绑定文件由离线工具提供。
+[双入口回放](../../replays/evidence/graph-checkpoint/direct-bindings/direct_calls.json) 中
+各来源的 `bindings` 对象即为完整示例。`matrix-bindings-v1` 通过 SHA-256 关联源文件和库。
+每个调用声明域、名称、有序张量参数名、版本、原生操作名和 `pure-bf16-same-shape` 契约。
+Torch 使用默认重载和空版本，构建进程只声明签名。ONNX 使用精确域版本，
+要求内嵌权重，不接受带属性的自定义调用。一个库可以实现多个操作。
+
+当前仅支持同形、无副作用的 BF16 矩阵输入与单个独立输出。禁止状态修改及别名写入。
+库与契约均须来自可信提供者。构建器校验接口和形状，无法证明声明的语义。
+用 AxonMill `direct_calls` 和独立样本检验部署输出。
+执行器复用已有原生 ABI，不依赖构建机的框架或提供者代码。
+
 ## 将矩阵子图绑定到原生 CUDA 库
 
 图构建器随包提供 [operator_abi.h](../../extensions/graph-cuda/operator_abi.h)。

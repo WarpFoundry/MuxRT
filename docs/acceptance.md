@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 直接保留图中自定义调用
+
+2026-12-21，AxonMill 6e666bf 与 MuxRT 完成[原始 Torch、ONNX 图直接绑定](../replays/evidence/graph-checkpoint/direct-bindings/README.md)。
+无需源算子分解规则，两种入口的 18 次 CUDA 输出均与 PyTorch 一致。另一路先分解再替换，
+得到的原生包与直接路径逐文件相同。错误实现通过了形状检查，但被离线输出对照拒绝。
+验证范围为同形纯函数 BF16 矩阵，未测试性能或带状态算子。
+
 ## 直接流的有界连续执行
 
 2026-12-21，MuxRT 与 AxonMill b58491a 完成[单会话连续步数对照](../replays/evidence/graph-checkpoint/stream-turns/README.md)。

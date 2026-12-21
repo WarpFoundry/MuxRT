@@ -19,8 +19,9 @@ def main(worker=None):
     parser.add_argument("destination", type=Path)
     if worker is None:
         parser.add_argument("--worker", type=Path, required=True, help="trusted native executable run during packaging")
+    parser.add_argument("--bindings", type=Path, help="explicit matrix-bindings-v1 for custom calls")
     parser.add_argument("--operator-library", type=Path,
-                        help="trusted CUDA graph_ops.so executed during inspection with a region --plan")
+                        help="trusted CUDA graph_ops.so executed during inspection with a region --plan or --bindings")
     parser.add_argument("--inspect-plan", action="store_true",
                         help="write inspection JSON for a base and --plan without copying weights")
     parser.add_argument("--plan", type=Path, help="external prefix plan v1 for this graph and weights")
@@ -48,7 +49,17 @@ def main(worker=None):
         if args.plan and not isinstance(plan, dict):
             parser.error("expected a prefix plan object")
         options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size)
-        if args.operator_library:
+        if args.bindings:
+            from .bindings import Bindings
+            if not load or args.plan or not args.operator_library:
+                parser.error("--bindings requires a source export and --operator-library without --plan")
+            offer = json.loads(args.bindings.read_text())
+            bindings = Bindings(args.source, offer)
+            graph = load(args.source, stream=True, row_range=args.row_range, bindings=bindings)
+            bindings.check_live(graph)
+            graph.package(args.destination, max_iterations=args.max_iterations,
+                          native=(args.operator_library, offer), **options)
+        elif args.operator_library:
             from .native import apply_regions
             if not args.source.is_dir() or args.inspect_plan:
                 parser.error("--operator-library requires a base directory and --plan")

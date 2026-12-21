@@ -1,0 +1,85 @@
+{
+  "onnx": {
+    "bindings": {
+      "schema": "matrix-bindings-v1",
+      "source_sha256": "644846b7ef3df335f64bdd9f50abd7a42e0e7c07799074a279b41ef2b5b6b504",
+      "library_sha256": "c44e123e5d835b7dc199c5260436281be19f4a81bb8be9ce03fee7d5366fc74b",
+      "calls": [
+        {
+          "domain": "demo",
+          "name": "Square",
+          "version": 1,
+          "arguments": [
+            "x"
+          ],
+          "operation": "demo.square",
+          "contract": "pure-bf16-same-shape"
+        }
+      ]
+    },
+    "rows": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "iterations": [
+      1,
+      2,
+      3
+    ],
+    "exact": 9,
+    "package": {
+      "graph_ops.so": "c44e123e5d835b7dc199c5260436281be19f4a81bb8be9ce03fee7d5366fc74b",
+      "muxrt_model.json": "247a0126acca0e286b204f7dccc8dd2faf14d978ef06fcf91fc4af8fb34bf5cd",
+      "weights.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "worker": "5a0515878d79e8a64b73a03c3880c3bd672157a04b92c343fdaaa47ad1000290"
+    }
+  },
+  "pt2": {
+    "bindings": {
+      "schema": "matrix-bindings-v1",
+      "source_sha256": "a49143839576c664b07bf7ae2bb2115efbab27fd21b55f5f68f62078fafdf03f",
+      "library_sha256": "c44e123e5d835b7dc199c5260436281be19f4a81bb8be9ce03fee7d5366fc74b",
+      "calls": [
+        {
+          "domain": "demo",
+          "name": "square",
+          "version": null,
+          "arguments": [
+            "x"
+          ],
+          "operation": "demo.square",
+          "contract": "pure-bf16-same-shape"
+        }
+      ]
+    },
+    "rows": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "iterations": [
+      1,
+      2,
+      3
+    ],
+    "exact": 9,
+    "package": {
+      "graph_ops.so": "c44e123e5d835b7dc199c5260436281be19f4a81bb8be9ce03fee7d5366fc74b",
+      "muxrt_model.json": "247a0126acca0e286b204f7dccc8dd2faf14d978ef06fcf91fc4af8fb34bf5cd",
+      "weights.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "worker": "5a0515878d79e8a64b73a03c3880c3bd672157a04b92c343fdaaa47ad1000290"
+    }
+  },
+  "incorrect_rejected": true
+}

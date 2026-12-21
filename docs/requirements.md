@@ -2,17 +2,20 @@
 
 初稿日期为 2026-11-26，产品需求基线于 2026-11-27 确认。本文是本项目产品范围、架构职责和验收口径的权威记录。新增、缩小或移除产品要求，以用户明确变更和对应 Git 提交为准。实现进度、实验结果与候选优化分别记入验收记录、实测记录和方案讨论。
 
-For the first open-source distribution, a standard unmodified checkpoint must work without an optimization project, a Python interpreter or a Torch installation. The product may bundle independently removable native model plugins and pinned download recipes. Plugin descriptors select compatible checkpoints and provide the execution entry point. Neither the host nor the command line may dispatch on model family. Existing Python workers remain source-only experiments outside this distribution.
-Later model coverage includes multimodal Thinker inputs and iterative image diffusion. Installed plugins own input contracts, operators, checkpoint matching and task names. Validate real outputs separately from text-only decoding and from source-only framework replays.
+## 当前交付边界
 
+首个发布对象是单张 NVIDIA GPU 上的 BF16 自回归部署目录。用户拿到已构建的目录后，
+可以直接运行原生文本生成，部署端无需 Python、Torch 或 AxonMill。
+从本地权重构建目录属于离线流程，当前仍需 Python 和导出依赖。
+原生插件直接加载标准权重是另一条接入路径，按插件声明的支持范围单独验证。
 
-Production model implementations, model-specific operators and checkpoint adapters are independently packaged. They can live in external repositories or standalone extension directories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
-
-MuxRT primarily executes hardware-specific releases produced by an independent optimization framework. Each release binds the model architecture implementation, matching weights and operators as one versioned unit. Given a logical model, a configured release source and device constraints, the edge loader selects a compatible optimized release, reuses verified local artifacts and fetches missing ones from the cloud. The default native deployment must support inference without Python, PyTorch or Transformers.
-
-Executable compute graphs are generated and tuned on the target device itself. A release carries a device-neutral graph description with its weights; a builder on the device produces the program for that exact accelerator, driver, runtime and builder version, and MuxRT caches it under a device fingerprint. A program built elsewhere is used only when its fingerprint matches the device. Until a tuned program is ready, the generic operator path serves requests. Hardware is not hard-coded: device fingerprints, builders and program executors are registered through device-plugin interfaces, so NVIDIA, AMD, Ascend, Hygon DCU, Intel GPU and other GPU or NPU backends can be added without changing the core. The first version implements a single consumer NVIDIA GPU, and multi-device execution is out of scope for now.
-
-When no suitable optimized release is available, users may opt into a separately installed Transformers worker for a tested subset of models also supported by SGLang. It uses the standard checkpoint and matching Transformers implementation. The worker may select compatible standalone kernels from sgl-kernel or FlashInfer. This fallback and user-supplied native or Python packages share MuxRT scheduling, fixed device admission and per-instance isolation. Complete third-party inference engines serve as external benchmarks.
+- **AxonMill** 捕获原始前向图，支持 Torch Export 和 ONNX。可替换的策略提出整图计划，
+  在目标设备上调用 MuxRT 实测并选择。固定计划和外部策略共用相同的制品协议。
+- **MuxRT** 独立校验和执行计划，管理请求、设备内存、KV 状态、调度与取消。
+  在线路径无需加载优化器或根据模型名称分支。导入失败时返回错误，原有 Transformers
+  工作进程只保留为测试夹具。
+- **交付验收** 以同条件的原生执行结果为准。vLLM 和 SGLang 仅作为外部对照。
+  设备插件为 AMD 和昇腾保留扩展边界，当前只验收单张 NVIDIA CUDA 显卡。
 
 ## 编译器驱动的硬件感知运行时
 
@@ -453,3 +456,20 @@ until the worker has exited. Recheck physical headroom before starting
 the replacement. A later request must reload the original model and
 produce the same output. Exercise this with a working set larger than
 one CUDA device.
+
+## 早期交付设想存档
+
+以下内容保留原始需求背景。当前发布范围和责任分工见[当前交付边界](#当前交付边界)。
+云端分发、在线调优和其他任务不作为本轮验收项。Transformers 回退方案已退出产品路径。
+
+For the first open-source distribution, a standard unmodified checkpoint must work without an optimization project, a Python interpreter or a Torch installation. The product may bundle independently removable native model plugins and pinned download recipes. Plugin descriptors select compatible checkpoints and provide the execution entry point. Neither the host nor the command line may dispatch on model family. Existing Python workers remain source-only experiments outside this distribution.
+Later model coverage includes multimodal Thinker inputs and iterative image diffusion. Installed plugins own input contracts, operators, checkpoint matching and task names. Validate real outputs separately from text-only decoding and from source-only framework replays.
+
+
+Production model implementations, model-specific operators and checkpoint adapters are independently packaged. They can live in external repositories or standalone extension directories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
+
+MuxRT primarily executes hardware-specific releases produced by an independent optimization framework. Each release binds the model architecture implementation, matching weights and operators as one versioned unit. Given a logical model, a configured release source and device constraints, the edge loader selects a compatible optimized release, reuses verified local artifacts and fetches missing ones from the cloud. The default native deployment must support inference without Python, PyTorch or Transformers.
+
+Executable compute graphs are generated and tuned on the target device itself. A release carries a device-neutral graph description with its weights; a builder on the device produces the program for that exact accelerator, driver, runtime and builder version, and MuxRT caches it under a device fingerprint. A program built elsewhere is used only when its fingerprint matches the device. Until a tuned program is ready, the generic operator path serves requests. Hardware is not hard-coded: device fingerprints, builders and program executors are registered through device-plugin interfaces, so NVIDIA, AMD, Ascend, Hygon DCU, Intel GPU and other GPU or NPU backends can be added without changing the core. The first version implements a single consumer NVIDIA GPU, and multi-device execution is out of scope for now.
+
+When no suitable optimized release is available, users may opt into a separately installed Transformers worker for a tested subset of models also supported by SGLang. It uses the standard checkpoint and matching Transformers implementation. The worker may select compatible standalone kernels from sgl-kernel or FlashInfer. This fallback and user-supplied native or Python packages share MuxRT scheduling, fixed device admission and per-instance isolation. Complete third-party inference engines serve as external benchmarks.

@@ -162,8 +162,7 @@ class SpatialGraph:
 def from_torch(path, g):
     import torch
     values = {}
-    schemas = ("attention(Tensor q, Tensor k, Tensor v) -> Tensor",)
-    for n, target, tensor in torch_nodes(path, "denoise", schemas):
+    for n, target, tensor in torch_nodes(path):
         if n.op == "placeholder":
             dtype = torch.float16 if g.dtype == np.float16 else torch.float32
             if target is not None:
@@ -186,7 +185,14 @@ def from_torch(path, g):
                 value = "one"
             case "aten.mul.Tensor", (Ref(1, 2), "one"):
                 value = Ref(1, 2)
-            case "aten._assert_tensor_metadata.default", (Ref(1, 2),) if n.kwargs.get("dtype") == torch.float32:
+            case "aten._assert_tensor_metadata.default", (Ref(1, 2), *meta):
+                # Re-export may move the static dtype out of keyword arguments.
+                dtype = n.kwargs.get("dtype") if not meta else meta[-1]
+                check((not meta or (meta == [None, None, torch.float32] and "dtype" not in n.kwargs))
+                      and dtype == torch.float32 and g.dtype == np.float32
+                      and set(n.kwargs) <= {"dtype", "device", "layout"}
+                      and n.kwargs.get("layout", torch.strided) == torch.strided
+                      and not n.users, "unsupported tensor metadata assertion")
                 value = None
             case "aten.to.dtype", (Ref(1, 2), torch.float32):
                 value = Ref(1, 2)
@@ -221,8 +227,6 @@ def from_torch(path, g):
                 value = x
             case "aten.pad.default", (x, [0, 1, 0, 1], "constant", 0.):
                 value = View("pad", x)
-            case "denoise.attention.default", (q, k, v):
-                value = g.emit("attention", q, k, v)
             case "aten.cat.default", ([x, y], 1):
                 value = g.emit("concat", x, y)
             case "aten.upsample_nearest2d.vec", (x, None, [2., 2.]):

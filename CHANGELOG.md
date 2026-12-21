@@ -6,6 +6,10 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 
 ## Unreleased
 
+- Breaking change for graph imports. MuxRT no longer registers private Torch operators.
+  Re-export affected archives or run `python -m axonmill.compilers.upgrade_torch old.pt2 new.pt2`
+  in AxonMill before importing the new file. Existing native packages and ONNX inputs are unaffected.
+
 ### Native SDK
 
 - CUDA workers using `<muxrt/cuda_fixed_pool.hpp>` must add

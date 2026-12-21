@@ -40,22 +40,16 @@ def _torch_norm(start, pending):
 def torch_graph(path, *, stream=False):
     import torch
 
-    schemas = ("rms(Tensor x, Tensor weight, float eps) -> Tensor",
-               "group_rms(Tensor x, Tensor weight, float eps) -> Tensor",
-               "rotary(Tensor x, Tensor cos, Tensor sin) -> Tensor",
-               "causal_gqa(Tensor q, Tensor k, Tensor v, int width) -> Tensor")
     graph, refs = SourceGraph(), {}
     pending = {}
     tokens = None
     weights = {}
-    ops = {"muxrt.rms.default": "rms", "muxrt.group_rms.default": "rms",
-           "muxrt.rotary.default": "rotary", "muxrt.causal_gqa.default": "causal_gqa",
-           "aten.linear.default": "linear", "aten.silu.default": "silu",
+    ops = {"aten.linear.default": "linear", "aten.silu.default": "silu",
            "aten.mm.default": "matmul", "aten.matmul.default": "matmul",
            "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
            "aten.relu.default": "relu", "aten.softmax.int": "softmax",
            "aten.transpose.int": "transpose", "aten.t.default": "transpose"}
-    for n, target, value in torch_nodes(path, "muxrt", schemas):
+    for n, target, value in torch_nodes(path):
         if n.op == "output":
             result, = torch.utils._pytree.tree_leaves(n.args)
             return graph.finish(refs[result], stream=stream)
@@ -106,24 +100,16 @@ def torch_graph(path, *, stream=False):
             args, extra = n.args[:count], n.args[count:]
             if n.kwargs or len(args) != count or any(x not in refs for x in args):
                 raise ValueError(f"{n.name}: expected matrix operands without keyword arguments")
-            attrs = {}
-            if op in ("rms", "causal_gqa") and len(extra) == 1:
-                attrs["eps" if op == "rms" else "width"] = extra[0]
-                if str(n.target) == "muxrt.group_rms.default":
-                    scale = refs[args[1]]
-                    if scale not in graph.vectors:
-                        raise ValueError(f"{n.name}: expected a group RMS scale vector")
-                    attrs["width"] = graph.shapes[scale][1]
-            elif op == "softmax":
+            if op == "softmax":
                 if extra not in ((1,), (-1,)):
                     raise ValueError(f"{n.name}: expected last-axis softmax")
             elif str(n.target) == "aten.transpose.int":
                 if (len(extra) != 2 or any(type(d) is not int or not -2 <= d < 2 for d in extra)
                         or extra[0] % 2 == extra[1] % 2):
                     raise ValueError(f"{n.name}: expected transposed matrix")
-            elif extra or op in ("rms", "causal_gqa"):
+            elif extra:
                 raise ValueError(f"{n.name}: unsupported {op} attributes or bias")
-            refs[n] = graph.emit(n.name, op, [refs[x] for x in args], **attrs)
+            refs[n] = graph.emit(n.name, op, [refs[x] for x in args])
         else:
             raise ValueError(f"{n.name}: unsupported Torch operation {n.target}")
     raise ValueError("missing Torch output")

@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## 标准 Torch 图迁移与安装回放
+
+2026-12-21，历史双入口回放中的两份 Torch 归档依赖私有算子注册。
+AxonMill `907b1ee` 离线迁移后，原版 PyTorch 独立进程可以直接加载并执行。
+[迁移记录](../replays/evidence/graph-checkpoint/release-parity/standard-torch/migration.json)
+中解码器、分组归一化解码器和去噪器在保存的示例上均与重建的参考计算完全一致。
+对应 ONNX 图与 Torch 图的规范化节点逐项相同，分别为 483、507、185 个节点。
+
+[新安装包回放](../replays/evidence/graph-checkpoint/release-parity/standard-torch/graph.json)
+覆盖第一种解码器与去噪器。两个入口各完成四组交错请求，常驻显存均为 1378 MiB。
+与上次安装回放相比，解码器权重、计划、部署清单和输出保持一致，扩散计划和五次图像输出也一致。
+分组归一化解码器只做了 CPU 验证。本次未测通用引擎性能基线。
+
 ## 同一安装包的多任务验收
 
 2026-12-21，MuxRT `a696c04b` 干净源码，AxonMill `2f20b41`，RTX 5060 Ti。

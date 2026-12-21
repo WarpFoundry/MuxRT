@@ -26,15 +26,15 @@ def weight_chunks(tensor, limit=4 << 20):
         del flat
 
 
-def nodes(path, namespace, schemas):
-    """Yield FX nodes and their immutable bindings, retaining schemas until lowering ends."""
+def nodes(path):
+    """Read standard Torch exports without installing process-wide operator schemas."""
     import torch
 
-    library = torch.library.Library(namespace, "FRAGMENT")
-    for schema in schemas:
-        if not hasattr(getattr(torch.ops, namespace), schema.split("(")[0]):
-            library.define(schema)
-    program = torch.export.load(path)
+    try:
+        program = torch.export.load(path)
+    except RuntimeError as exc:
+        raise ValueError(f"cannot load Torch export: {exc} For legacy custom operators, "
+                         "migrate to standard ATen operations before import") from exc
     signature = program.graph_signature
     if [spec.kind.name for spec in signature.output_specs] != ["USER_OUTPUT"]:
         raise ValueError("expected one immutable output")

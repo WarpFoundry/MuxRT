@@ -1,0 +1,66 @@
+{
+  "decoder": {
+    "replaced": {
+      "muxrt.rms.default": 61,
+      "muxrt.rotary.default": 60,
+      "muxrt.causal_gqa.default": 30
+    },
+    "example_equal": true,
+    "stock": {
+      "operators": 1774,
+      "shape": [
+        32,
+        49152
+      ],
+      "dtype": "torch.bfloat16",
+      "finite": true
+    },
+    "matching_onnx_nodes": 483,
+    "legacy_sha256": "12a6f84d236a64bfb9cf598661b6d2ce3cd25540c9894783140cf036ad684757",
+    "standard_sha256": "1a40499613bacadebb3fe96b30cb1b8a47afbf9c2dcc886f111d961eb13fd137",
+    "onnx_sha256": "7ec893df26ba29e3c71f09b831a04d5e748a53478b1c9ca292fbd7e57bd22ab6"
+  },
+  "grouped": {
+    "replaced": {
+      "muxrt.rms.default": 57,
+      "muxrt.group_rms.default": 56,
+      "muxrt.rotary.default": 56,
+      "muxrt.causal_gqa.default": 28
+    },
+    "example_equal": true,
+    "stock": {
+      "operators": 1880,
+      "shape": [
+        640,
+        151936
+      ],
+      "dtype": "torch.bfloat16",
+      "finite": true
+    },
+    "matching_onnx_nodes": 507,
+    "legacy_sha256": "7f5cd2423e544b3790c6af7a9a614a1163bccd1b4ff274461d7fb558b0843946",
+    "standard_sha256": "3363b78fc1d97bc4a3298520a2b7b7760f756e6c2dc841fbadfa3c3f7b8fed24",
+    "onnx_sha256": "889e4da87761b2bb2ea2cdcecff11668b5240abe6a2e0895f6c4bab75899e7f3"
+  },
+  "denoiser": {
+    "replaced": {
+      "denoise.attention.default": 6
+    },
+    "example_equal": true,
+    "stock": {
+      "operators": 524,
+      "shape": [
+        1,
+        3,
+        32,
+        32
+      ],
+      "dtype": "torch.float32",
+      "finite": true
+    },
+    "matching_onnx_nodes": 185,
+    "legacy_sha256": "ed3aa7db60114171690641b25b2027f052e45f82653e91e9cea355a672e30207",
+    "standard_sha256": "4d6ed29bc4538ccb61732bde142990c3fc9d4079eef1b04a5b4e3a43d951beab",
+    "onnx_sha256": "c9e7f0cfef1e1894daefc27af5f23ca07f3ac15cda1ed2366291edb3220f31a4"
+  }
+}

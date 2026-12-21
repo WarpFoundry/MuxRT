@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 import torch
 
@@ -28,6 +29,36 @@ class TorchSource(TestCase):
         program = torch.export.export(model, (torch.ones(4, width, dtype=torch.bfloat16),))
         torch.export.save(program, path)
         return path
+
+    def test_load_without_private_registrations(self):
+        path = self.export(torch.nn.ReLU())
+        with patch("torch.library.Library", side_effect=AssertionError("registered operator")):
+            self.assertEqual(torch_graph(path).nodes[-1]["op"], "relu")
+        with patch("torch.export.load", side_effect=RuntimeError("unresolved operator")):
+            with self.assertRaisesRegex(ValueError, "migrate to standard ATen"):
+                torch_graph(path)
+
+    def test_spatial_metadata_reexport(self):
+        import numpy as np
+        from types import SimpleNamespace
+        from .spatial import Ref
+        graph = SimpleNamespace(dtype=np.float32, shapes={"sample": (1, 3), "code": (1, 8)},
+                                finish=lambda output: output)
+
+        def lower(meta, **kwargs):
+            fx = torch.fx.Graph()
+            code = fx.placeholder("code")
+            check = fx.call_function(torch.ops.aten._assert_tensor_metadata.default, (code, *meta), kwargs)
+            output = fx.output(code)
+            nodes = [(code, None, torch.empty(1, 8)), (check, None, None), (output, None, None)]
+            with patch(__package__+".spatial.torch_nodes", return_value=nodes):
+                return from_torch(None, graph)
+
+        self.assertEqual(lower([], dtype=torch.float32), Ref(1, 2))
+        self.assertEqual(lower([None, None, torch.float32], layout=torch.strided), Ref(1, 2))
+        for args in ([None, None, torch.float16], [[2, 4], None, torch.float32], [torch.float32]):
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                lower(args)
 
     def test_transpose_and_softmax_attributes(self):
         class Transform(torch.nn.Module):

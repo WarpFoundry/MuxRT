@@ -1,0 +1,11 @@
+{
+  "graph_sha256": "ef776a76d4d4830c5f4604ec6f3c14b0ee27f6ff3ec333a8ea1e323f125e92ae",
+  "weights_sha256": "ddc61eb7933f243c0b7a77c0cdfb8d62458a4db8bf87eaea07028e1e8db2c33c",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "config_sha256": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+  "verified_parameters": 311,
+  "derived_tables": [
+    "cos",
+    "sin"
+  ]
+}

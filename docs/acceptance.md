@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 本地检查点到独立原生运行时
+
+2026-12-21，MuxRT c9990421 与 AxonMill e15b3c6 完成[两种架构的安装包验证](../replays/evidence/graph-checkpoint/checkpoint-pair/)。
+自回归构建包已移除图像模型提供方。SmolLM2-135M-Instruct 和 Qwen3-0.6B 分别从本地检查点
+一次生成 ONNX 和 Torch 两份独立部署。每种架构的两份权重审计一致，17 步生成及重算通过。
+单独安装运行时，六条不同长度请求在两种入口的调度和直接执行结果一致。此项不代表外部性能达标。
+
 ## 自回归调度配置对照
 
 2026-12-21，[两组相同计算图的双基准结果](../replays/evidence/graph-checkpoint/stream-comparison/)经 AxonMill 29dff77 复算。

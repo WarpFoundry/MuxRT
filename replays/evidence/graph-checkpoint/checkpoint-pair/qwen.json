@@ -1,0 +1,668 @@
+{
+  "host_sha256": "88a8bd5de749438face8956bf3aba182c0bf5cdd808e60702eda4a83bd1c4ed5",
+  "planner_sha256": "9252d7962ce434ad2cf7935e0594f045fa11c9e14c62481842c19452eb8170cc",
+  "inputs": {
+    "first": {
+      "token_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "max_new_tokens": 17
+    },
+    "repeat": {
+      "token_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "max_new_tokens": 17
+    }
+  },
+  "imports": {
+    "onnx": {
+      "source_sha256": "8d56e9fd9e3e31f41ff8b40fcc1d30060682ce938e6bcae915eb589af2b65566",
+      "plan_sha256": "862865502b138f7b4f38ae2fb05c45eef4027f47a57019e6199825f58bbae23b",
+      "worker_sha256": "14b9efdc29d1681de6100310bbf03ab9a7b5fe52e33aa2851163f79f1498809e",
+      "weights_sha256": "ddc61eb7933f243c0b7a77c0cdfb8d62458a4db8bf87eaea07028e1e8db2c33c",
+      "manifest_sha256": "2d0062586465f1fba5ec8f982a218501a5d3fb08b31abb82873fe01850008aa5",
+      "mapping_sha256": "6b5670e3a58de631461456ea4f0a82e54512dbc80f774997e4d26c42e26d86e2",
+      "deploy_sha256": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+      "outputs": {
+        "first": [
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          30,
+          31,
+          75902,
+          58,
+          24884,
+          3,
+          61,
+          4
+        ],
+        "repeat": [
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          30,
+          31,
+          75902,
+          58,
+          24884,
+          3,
+          61,
+          4
+        ]
+      },
+      "stream": [
+        {
+          "partial": {
+            "position": 17,
+            "token_ids": [
+              18
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              30,
+              31,
+              75902,
+              58,
+              24884,
+              3,
+              61,
+              4
+            ]
+          }
+        },
+        {
+          "partial": {
+            "accepted_tokens": 1
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              30,
+              31,
+              75902,
+              58,
+              24884,
+              3,
+              61,
+              4
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              30,
+              31,
+              75902,
+              58,
+              24884,
+              3,
+              61,
+              4
+            ]
+          }
+        }
+      ],
+      "prefix_replay": [
+        {
+          "step": 1,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                19
+              ]
+            }
+          }
+        },
+        {
+          "step": 2,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                20
+              ]
+            }
+          }
+        },
+        {
+          "step": 3,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                21
+              ]
+            }
+          }
+        },
+        {
+          "step": 4,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                22
+              ]
+            }
+          }
+        },
+        {
+          "step": 5,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                23
+              ]
+            }
+          }
+        },
+        {
+          "step": 6,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                24
+              ]
+            }
+          }
+        },
+        {
+          "step": 7,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                25
+              ]
+            }
+          }
+        },
+        {
+          "step": 8,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                26
+              ]
+            }
+          }
+        },
+        {
+          "step": 9,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                30
+              ]
+            }
+          }
+        },
+        {
+          "step": 10,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                31
+              ]
+            }
+          }
+        },
+        {
+          "step": 11,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                75902
+              ]
+            }
+          }
+        },
+        {
+          "step": 12,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                58
+              ]
+            }
+          }
+        },
+        {
+          "step": 13,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                24884
+              ]
+            }
+          }
+        },
+        {
+          "step": 14,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                3
+              ]
+            }
+          }
+        },
+        {
+          "step": 15,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                61
+              ]
+            }
+          }
+        },
+        {
+          "step": 16,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                4
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "pt2": {
+      "source_sha256": "9c476cf20ec2e68211ec8b2f4ae7272e5882ce6944a0b21de1bbfb897d407c04",
+      "plan_sha256": "862865502b138f7b4f38ae2fb05c45eef4027f47a57019e6199825f58bbae23b",
+      "worker_sha256": "14b9efdc29d1681de6100310bbf03ab9a7b5fe52e33aa2851163f79f1498809e",
+      "weights_sha256": "ddc61eb7933f243c0b7a77c0cdfb8d62458a4db8bf87eaea07028e1e8db2c33c",
+      "manifest_sha256": "2d0062586465f1fba5ec8f982a218501a5d3fb08b31abb82873fe01850008aa5",
+      "mapping_sha256": "ae3082213ba0d433b46ddb96cfed6d1ab02450037c8dcf4df2e90c351991de60",
+      "deploy_sha256": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+      "outputs": {
+        "first": [
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          30,
+          31,
+          75902,
+          58,
+          24884,
+          3,
+          61,
+          4
+        ],
+        "repeat": [
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          30,
+          31,
+          75902,
+          58,
+          24884,
+          3,
+          61,
+          4
+        ]
+      },
+      "stream": [
+        {
+          "partial": {
+            "position": 17,
+            "token_ids": [
+              18
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              30,
+              31,
+              75902,
+              58,
+              24884,
+              3,
+              61,
+              4
+            ]
+          }
+        },
+        {
+          "partial": {
+            "accepted_tokens": 1
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              30,
+              31,
+              75902,
+              58,
+              24884,
+              3,
+              61,
+              4
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              30,
+              31,
+              75902,
+              58,
+              24884,
+              3,
+              61,
+              4
+            ]
+          }
+        }
+      ],
+      "prefix_replay": [
+        {
+          "step": 1,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                19
+              ]
+            }
+          }
+        },
+        {
+          "step": 2,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                20
+              ]
+            }
+          }
+        },
+        {
+          "step": 3,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                21
+              ]
+            }
+          }
+        },
+        {
+          "step": 4,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                22
+              ]
+            }
+          }
+        },
+        {
+          "step": 5,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                23
+              ]
+            }
+          }
+        },
+        {
+          "step": 6,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                24
+              ]
+            }
+          }
+        },
+        {
+          "step": 7,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                25
+              ]
+            }
+          }
+        },
+        {
+          "step": 8,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                26
+              ]
+            }
+          }
+        },
+        {
+          "step": 9,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                30
+              ]
+            }
+          }
+        },
+        {
+          "step": 10,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                31
+              ]
+            }
+          }
+        },
+        {
+          "step": 11,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                75902
+              ]
+            }
+          }
+        },
+        {
+          "step": 12,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                58
+              ]
+            }
+          }
+        },
+        {
+          "step": 13,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                24884
+              ]
+            }
+          }
+        },
+        {
+          "step": 14,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                3
+              ]
+            }
+          }
+        },
+        {
+          "step": 15,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                61
+              ]
+            }
+          }
+        },
+        {
+          "step": 16,
+          "reply": {
+            "ok": {
+              "token_ids": [
+                4
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "matching_artifacts": {
+    "weights_sha256": true,
+    "plan_sha256": true,
+    "manifest_sha256": true
+  },
+  "paired_import": {
+    "files": {
+      "deploy.json": "de9c6cb468f6f9d6faef82465b594bd51bee3743fab7f4157751f938fa3de79f",
+      "package/muxrt_model.json": "2d0062586465f1fba5ec8f982a218501a5d3fb08b31abb82873fe01850008aa5",
+      "package/weights.bin": "ddc61eb7933f243c0b7a77c0cdfb8d62458a4db8bf87eaea07028e1e8db2c33c",
+      "package/worker": "14b9efdc29d1681de6100310bbf03ab9a7b5fe52e33aa2851163f79f1498809e",
+      "prefix-plan.json": "862865502b138f7b4f38ae2fb05c45eef4027f47a57019e6199825f58bbae23b"
+    },
+    "host_sha256": "88a8bd5de749438face8956bf3aba182c0bf5cdd808e60702eda4a83bd1c4ed5",
+    "mappings": {
+      "onnx": "6b5670e3a58de631461456ea4f0a82e54512dbc80f774997e4d26c42e26d86e2",
+      "pt2": "ae3082213ba0d433b46ddb96cfed6d1ab02450037c8dcf4df2e90c351991de60"
+    },
+    "planned_from": "onnx",
+    "planner_sha256": "9252d7962ce434ad2cf7935e0594f045fa11c9e14c62481842c19452eb8170cc",
+    "schema": "decoder-pair-v1",
+    "sources": {
+      "onnx": "8d56e9fd9e3e31f41ff8b40fcc1d30060682ce938e6bcae915eb589af2b65566",
+      "pt2": "9c476cf20ec2e68211ec8b2f4ae7272e5882ce6944a0b21de1bbfb897d407c04"
+    }
+  }
+}

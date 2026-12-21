@@ -39,8 +39,24 @@ requires Linux coreutils, tar and jq.
 decoder/bin/muxrt generate decoder "The capital of France is" 12
 ```
 
-The helper checks both archives, builds a BF16 preview with capacity 640,
-512 prefill rows and 16 stream turns, and audits the weights. AxonMill
+The helper checks both archives, builds a BF16 preview with capacity 640
+and audits the weights. The fast build uses 512 prefill rows and 16 stream
+turns. To measure plans on the target GPU during the same build, set a
+per-session workspace budget in MiB. For example, run
+
+```sh
+.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" tuned --auto-tune 128
+jq .tuning tuned/sources.json
+tuned/bin/muxrt generate tuned "The capital of France is" 12
+```
+
+Append `--calibrate-with "$COLLECTOR"` to include native dispatch
+calibration with a trusted CUPTI collector. Tuning uses AxonMill's
+default balance of first-token and continuation latency. Use the latest
+decoder-only optimizer to retain a compact tuning receipt in sources.json.
+The collector and temporary trials are excluded from the bundle.
+
+AxonMill
 checks the Torch export against the ONNX import and delivers one deployment.
 The helper removes the unpacked build tree, checks the relocated package
 and compares two native completions before publishing the output directory.

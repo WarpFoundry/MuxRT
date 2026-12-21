@@ -29,6 +29,8 @@ class GraphFence final : public StreamFence {
     uint64_t first=0, end=0;
     bool active=false, pending=false;
 public:
+    DecodeGraph decoder;
+    bool streaming() const { return active; }
     // A single stream owns every input, temporary and carry buffer. Its
     // ordering protects reuse until the next host-visible command boundary.
     static void intermediate(GraphFence* fence) {
@@ -46,12 +48,14 @@ public:
     }
     void covered() { latest.reset(); pending=false; }
     void finish() override {
+        require(!decoder.edges.active,"unfinished decoder capture");
         if (latest) read_predictions(*latest,first,end);
         else if (pending) check(cudaStreamSynchronize(cudaStreamPerThread));
         covered();
         active=false;
     }
     void cancel() noexcept override {
+        decoder.cancel();
         if (active) cudaStreamSynchronize(cudaStreamPerThread);
         covered();
         active=false;

@@ -15,7 +15,8 @@ sed '
 sed -i '
 /kernel<<<rows\*(n\/width),32>>>/s/>>>/,0,panels::probe_stream>>>/
 /rotate<<</s/>>>/,0,panels::probe_stream>>>/
-s/\[inst\](const auto\& f,const auto\& spec,void\* dst){inst.launch(f,spec,dst);}/[inst](const auto\& f,const auto\& spec,void* dst){streams.before(inst.op,inst.args,f,spec,dst); bool branch=branches.before(inst.op,inst.args,f,spec,dst); inst.launch(f,spec,dst); if (branch) branches.after(); streams.after(inst.op);}/
+/^                    inst.launch(f,spec,dst);$/c\
+                    streams.before(inst.op,inst.args,f,spec,dst); bool branch=branches.before(inst.op,inst.args,f,spec,dst); inst.launch(f,spec,dst); if (branch) branches.after(); streams.after(inst.op);
 /^#include "generation.cuh"/a #include "decode_burst.cuh"
 /^            embedding(frame,args/i\
             if (frame.position==prompt_size(frame.request)) probe.begin();\

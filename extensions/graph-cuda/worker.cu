@@ -172,6 +172,7 @@ __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, 
 }
 
 } // namespace graph
+#include "decode_graph.cuh"
 #include "command_fence.cuh"
 #include "generation.cuh"
 #include "transformer.cuh"
@@ -953,6 +954,15 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
     const bool full_trace=inspected || (flag && string(flag)=="1");
     const bool measure=full_trace || (flag && string(flag)=="bindings");
+    const bool replay=graph.contains("prefix") && graph.at("prefix").contains("decode_graph");
+    if (replay) {
+        const auto& proof=graph.at("prefix");
+        require(proof.at("decode_graph")==true && prefix.contiguous && limit && batch==1 &&
+                plan.at("max_sessions")==1 && !layouts_in_use && libraries.empty() &&
+                !proof.contains("linear_providers") && !proof.contains("history_windows") &&
+                !rewrites.parallel.empty(),"invalid decode graph plan");
+    }
+    auto* step_fence=replay && !measure && !policy->calibrate ? fence : nullptr;
     // The production prompt block is independent of the diagnostic
     // projection budget. Validate request overrides against the plan first.
     uint32_t diagnostic_rows=limit;
@@ -1212,7 +1222,17 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             else if (!last_only && shape[0]==1) shape[0]=block(c.request,c.position);
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
-            [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
+            [inst,step_fence](const auto& f,const auto& spec,void* dst){
+                if (!step_fence || !step_fence->streaming()) {
+                    inst.launch(f,spec,dst);
+                    return;
+                }
+                auto& step=step_fence->decoder;
+                if (inst.op==Op::embedding && f.position>=prompt_size(f.request)) step.begin();
+                bool branch=step.edges.before(inst.op,inst.args,f,spec,dst);
+                inst.launch(f,spec,dst);
+                if (branch) step.edges.after();
+            }}});
         auto bind=[&](TensorBatch implementation) {
             if (shared) registry.bind_batch(key,"",shared->bind(inst,std::move(implementation)));
             else registry.add_batch(key,"",std::move(implementation));
@@ -1266,7 +1286,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             return TensorSpec(DType::I32,c.domain,{block(c.request,c.position)});
         },
             {{"cuda.argmax",[](auto&,auto&){return true;},
-              [measure,narrow,skip,stepped_rows=prefix.phase=="append",routed=bool(layouts_in_use),reuse](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
+              [measure,narrow,skip,step_fence,stepped_rows=prefix.phase=="append",routed=bool(layouts_in_use),reuse](const TensorModel::Frame& f,const TensorSpec& spec,void* dst){
                   if (measure && routed)
                       f.record_work({{"graph_profile",reuse ? "candidate" : "control"}});
                   auto count=spec.elements();
@@ -1292,6 +1312,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                           row,shape[1],static_cast<int*>(dst),unused);
                   }
                   check(cudaGetLastError());
+                  if (step_fence && step_fence->decoder.edges.active) step_fence->decoder.submit();
                   if (measure && f.request.value("trace_top_scores",false))
                       f.record_work({{"position",f.position+count-1},
                                      {"top_scores",top_scores(row+(count-unused-1)*shape[1],shape[1])}});
@@ -1358,6 +1379,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
         if (prefix.coalesce_rows) (*inspected)["coalesce_rows"]=prefix.coalesce_rows;
+        if (replay || !graph.contains("prefix")) (*inspected)["decode_graph"]=true;
         if (prefix.contiguous) (*inspected)["contiguous_history"]=true;
         if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;

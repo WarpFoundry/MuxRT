@@ -141,6 +141,23 @@ Use `--measure-plans screen.json holdout.json` alongside `--auto-tune` to
 replace synthetic timing prompts with your own workload. Complete the
 external quality and speed checks before promoting a bundle.
 
+### Reuse a single decode executable
+
+A supported native worker advertises `decode_graph` in the base mapping.
+An offline plan can request `decode_graph: true` for a greedy single-session
+decoder with contiguous history, blocked prefill and paired projections.
+The builder and worker reject incompatible plans, including custom
+operators, delegated linear providers, sliding histories and batch widths
+above one. The plan contains no CUDA handles or device pointers.
+
+In a grouped direct stream the command fence owns one CUDA Graph executable.
+Every decode step captures its current addresses, shapes and scalar arguments.
+The worker updates the executable before each launch and reinstantiates it if
+CUDA rejects the update. Only native branches with nonconflicting input
+and output ranges can overlap. Cancellation discards unfinished capture.
+Prompt processing, ordinary single turns, diagnostic tracing and calibration
+use direct submission. Omitting the field preserves direct execution.
+
 ## Qualify multiple checkpoints on one GPU
 
 From the MuxRT checkout with matching installed runtime and builder, use

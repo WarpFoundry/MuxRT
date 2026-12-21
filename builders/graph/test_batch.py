@@ -10,6 +10,25 @@ from .batch import inspect, select, sha
 
 
 class DecoderAdmission(TestCase):
+    def test_decode_graph_needs_single_session_and_worker_support(self):
+        from .ir import _prepare, _digest, _describe, _request
+        graph = dict(constants={}, nodes=[dict(op="embedding"), dict(op="linear"), dict(op="linear")])
+        plan = dict(version=1, graph_sha256=_digest(graph), axes=["rows"]*3, history=[],
+                    fallback=None, prefill_rows=16, generation="greedy", contiguous_history=True,
+                    decode_graph=True, parallel_linear={"n1": "n2"})
+        for change in (dict(decode_graph=1), dict(contiguous_history=False), dict(parallel_linear={}),
+                       dict(history_windows={"n1": 8}), dict(linear_providers={"w1": "cublas"})):
+            with self.assertRaisesRegex(ValueError, "decode graph"):
+                _prepare(graph.copy(), dict(plan, **change), 1)
+        with self.assertRaisesRegex(ValueError, "decode graph"):
+            _prepare(graph.copy(), plan, 2)
+        declared = _prepare(graph, plan, 1)
+        with self.assertRaisesRegex(ValueError, "one session"):
+            _request(graph, 1, max_sessions=2)
+        info = dict(version=1, execution_plan=dict(states={"sample": {}}), contiguous_history=True)
+        with self.assertRaisesRegex(ValueError, "confirm decode_graph"):
+            _describe(_request(graph, 1), info, {}, plan, declared, 0, "")
+
     def test_width_panel_respects_capacity_and_vocabulary(self):
         from .widths import width_workloads, jobs
         bursts = [dict(prompt_lengths=[16, 32], generated=2), dict(prompt_lengths=[64, 1], generated=1)]

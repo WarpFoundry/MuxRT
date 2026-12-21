@@ -174,6 +174,7 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
         prefix = graph["prefix"]
         if direct:
             _compare_history(target, graph)
+            prefix.pop("decode_graph", None)
         if direct and "linear_providers" in prefix:
             # A direct trial owns a separate package. Charge its actual
             # resident conversion buffers before comparing the common model.

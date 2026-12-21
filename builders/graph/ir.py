@@ -372,7 +372,7 @@ def _stage_weights(chunks, path):
 _PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}
 _PREFIX_FIELDS = {
     "linear_providers", "linear_dispatch",
-    "axes", "fallback", "contiguous_history", "coalesce_rows", "scratch_slots", "key_views", "history_windows", "history_pages",
+    "axes", "fallback", "decode_graph", "contiguous_history", "coalesce_rows", "scratch_slots", "key_views", "history_windows", "history_pages",
     "score_windows", "parallel_linear", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
     "prefill_rows", "last_logits", "skip_prompt_logits", "prompt_tail", "last_rows", "diagnostic_rows",
 }
@@ -412,6 +412,11 @@ def _prepare(ir, plan, batch_size):
         unknown = proof.keys() - _PREFIX_FIELDS
         if unknown:
             raise ValueError(f"unsupported prefix plan fields: {sorted(map(str, unknown))}")
+        if "decode_graph" in proof and (proof["decode_graph"] is not True or batch_size != 1
+                or proof.get("contiguous_history") is not True or not proof.get("prefill_rows")
+                or not proof.get("parallel_linear") or "history_windows" in proof or "linear_providers" in proof
+                or any(node["op"] == "native" for node in ir["nodes"])):
+            raise ValueError("invalid decode graph plan")
         if "coalesce_rows" in proof and (proof.get("contiguous_history") is not True
                 or "history_windows" in proof or type(proof["coalesce_rows"]) is not int
                 or type(proof.get("prefill_rows")) is not int
@@ -487,6 +492,8 @@ def _request(ir, batch_size, native=False, *, max_sessions=None):
                                    or ir["prefix"].get("fallback") is not None
                                    or not ir["prefix"].get("prefill_rows")):
         raise ValueError("independent session capacity requires incremental greedy generation")
+    if sessions != 1 and ir.get("prefix", {}).get("decode_graph"):
+        raise ValueError("decode graph requires one session")
     policy = dict(max_sessions=sessions)
     if batch_size > 1:
         policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
@@ -550,7 +557,7 @@ def _describe(request, info, sources, plan, declared, size, digest):
         raise ValueError("worker did not confirm prompt coalescing limit")
     if plan is not None and "prompt_tail" in plan and info.get("prompt_tail") != plan["prompt_tail"]:
         raise ValueError("worker did not confirm prompt tail")
-    for flag in ("skip_prompt_logits", "contiguous_history"):
+    for flag in ("skip_prompt_logits", "contiguous_history", "decode_graph"):
         if plan is not None and flag in plan and info.get(flag) is not True:
             raise ValueError(f"worker did not confirm {flag}")
     if plan is not None and "last_rows" in plan and (
@@ -597,6 +604,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
                    weights_sha256=digest)
     if "scratch_bounds" in info:
         mapping["scratch_bounds"] = info["scratch_bounds"]
+    if info.get("decode_graph") is True and "operator_abi" not in options:
+        mapping["decode_graph"] = True
     if info.get("terminal_query") is True:
         mapping["terminal_query"] = True
     if "projection_layouts" in info:

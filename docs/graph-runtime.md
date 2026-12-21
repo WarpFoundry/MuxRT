@@ -39,6 +39,25 @@ required by the selected plan. Review checkpoint licensing before redistribution
 This checks both source formats and runs a short native generation before
 delivery. Use the paired workflow below to qualify both deployments.
 
+### Tune a bundle on the deployment GPU
+
+With AxonMill e882219 or compatible, use the matching builder with ranked
+score measurement. Choose a single-session workspace budget in MiB, allowing
+extra memory for weights and CUDA overhead.
+
+```sh
+"$OPTIMIZER" decoder-v1 --muxrt "$PWD/bin/muxrt" --checkpoint "$CHECKPOINT" \
+  --capacity 640 --auto-tune --max-session-mib 128 --audit-weights \
+  --bundle-runtime --output tuned
+tuned/bin/muxrt generate tuned "The capital of France is" 12
+```
+
+AxonMill measures plans through MuxRT on both imports, then packages the
+selected deployment. Inspect `tuned/competition/policy.json` for the decision.
+Use `--measure-plans screen.json holdout.json` alongside `--auto-tune` to
+replace synthetic timing prompts with your own workload. Complete the
+external quality and speed checks before promoting a bundle.
+
 ## Deliver a measured decoder after qualification
 
 Use AxonMill c40cde5 or later. Build a pair with `--text --keep-exports

@@ -1,0 +1,9 @@
+{
+  "schema": "decoder-runtime-v1",
+  "files": {
+    "bin/muxrt": "9214e671ab24af9fca02c0ecf71b14b8db39c511b4319e6c0490704008b6d215",
+    "bin/muxrt-cuda-probe": "1dd513963bed1bcb42039d14504b43da32dded62f90c50f7c6c2102ad8269199",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "THIRD-PARTY-NOTICES.txt": "5e7235b57844b16c8ee4ee71bdc45407a73019be11d00cfa67f460c038926723"
+  }
+}

@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 单会话自动选计划与原生交付
+
+AxonMill e882219 的 `--auto-tune` 负责生成测速输入、规划工作区和选择方案。
+MuxRT 负责在目标 GPU 上执行两种图来源的候选计划，并在部署目录里独立生成文本。
+[实测和可回放的策略](../replays/evidence/graph-checkpoint/auto-tune/)覆盖 6 个计划、
+2 个图来源、3 种输入长度。所选计划与初始计划的生成序列和记录的候选分数一致。
+本项验证内部自动选择，外部双基线验收仍独立执行。
+
 ## 自回归预填充预算
 
 AxonMill 2d6b920 可通过 `--prefill-rows auto --max-session-mib 128` 让 MuxRT

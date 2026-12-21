@@ -188,6 +188,20 @@ Omitting the array or passing `[]` retains fixed-budget execution.
 Checking stops requires reading each generated ID on the host. The prompt
 and requested generation must fit the exported capacity.
 
+For interactive output on a recent decoder-runtime, run
+
+```sh
+decoder/bin/muxrt generate --stream decoder "The capital of France is" 12
+```
+
+The CLI flushes decoded text as it becomes available. One session retains
+the KV state, and each continuation returns one new ID. A split UTF-8
+character may span several IDs. EOS ends the stream without printing the
+stop token. This mode makes an extra host round trip per continuation.
+Use the exit status to detect an interrupted or failed stream, since
+partial output can already be visible. Use ordinary generation for one
+complete response or for tokenizers that rewrite previously decoded text.
+
 For independent prompts in one process, keep stdin open and send one JSON
 object per line. Each response is flushed before reading the next request.
 The tokenizer and executor stay loaded. Each prompt starts a fresh context

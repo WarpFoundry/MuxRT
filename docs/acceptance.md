@@ -7714,3 +7714,9 @@ MuxRT 2f077edc 与 AxonMill 2be580a 在 RTX 5060 Ti 上完成[双入口服务验
 ## 自回归硬件校准
 
 [双入口实测记录](../replays/evidence/graph-checkpoint/dispatch-plan/)覆盖 BF16 单会话。AxonMill 负责筛选硬件候选并比较整图，MuxRT 负责加载时校验并执行计划。局部提速无法抵消首 token 回退，不能据此放宽外部双基线和准确率要求。
+
+## 自回归原生文本流式交付
+
+2026-12-21 在 RTX 5060 Ti 上验证 [generate --stream](graph-runtime.md#generate-text-without-python)。
+使用 BF16、容量 640、预填充块 512 和 16 步执行设置。SmolLM2-135M-Instruct 与 Qwen3-0.6B 分别检查单 token、英文、中文、跨预填充块提示和 64 token 计数，共 10 组。仅将包内 bin 加入 PATH，逐字节比较流式和一次性标准输出，全部一致。64 token 计数请求在进程结束前已读到首字节。
+AxonMill 137abfc 在交付前比较两种输出，失败时不发布。该检查覆盖原生文本交付，外部引擎性能和质量仍按独立基线验收。

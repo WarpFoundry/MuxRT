@@ -8,7 +8,7 @@ use std::{env, fs, path::Path};
 use tokenizers::Tokenizer;
 
 const USAGE: &str =
-    "muxrt generate DEPLOYMENT PROMPT [MAX_NEW_TOKENS]\nmuxrt generate --reuse DEPLOYMENT";
+    "muxrt generate [--stream] DEPLOYMENT PROMPT [MAX_NEW_TOKENS]\nmuxrt generate --reuse DEPLOYMENT";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -92,6 +92,86 @@ fn serve(
     Ok(())
 }
 
+fn encode(tokenizer: &Tokenizer, prompt: String, limit: usize) -> Result<tokenizers::Encoding> {
+    ensure!(limit > 0 && !prompt.is_empty(), "{USAGE}");
+    let encoded = tokenizer
+        .encode(prompt, true)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    ensure!(!encoded.is_empty(), "empty encoded prompt");
+    Ok(encoded)
+}
+
+// A continuation consumes the previous prediction in the same KV session.
+// Only newly generated IDs cross the worker boundary.
+fn stream_text(
+    executor: &mut muxrt::Executor,
+    model: &str,
+    cfg: &Text,
+    tokenizer: &Tokenizer,
+    request: Completion,
+    mut out: impl Write,
+) -> Result<()> {
+    let limit = request.max_new_tokens;
+    let encoded = encode(tokenizer, request.prompt, limit)?;
+    let mut input = json!({"token_ids":encoded.get_ids(), "max_new_tokens":1,
+                           "stop_ids":cfg.eos_token_ids});
+    if limit > 1 {
+        input["more_generation"] = true.into();
+        input["stream_delta"] = true.into();
+    }
+    let job = serde_json::from_value(json!({"id":"completion","model":model,
+        "task":"forward","input":input}))?;
+    let mut decoder = tokenizer.decode_stream(true);
+    let mut ids = Vec::new();
+    let mut written = String::new();
+    let mut step = executor.start(job)?;
+    loop {
+        let done = step.output.is_some();
+        let value = if let Some(value) = step.output {
+            value
+        } else if let Some(boundary) = step.input_boundary {
+            boundary.update
+        } else {
+            step = executor.step("completion")?;
+            continue;
+        };
+        let [id]: [u32; 1] = serde_json::from_value(value["token_ids"].clone())?;
+        ids.push(id);
+        let stop = cfg.eos_token_ids.contains(&id);
+        ensure!(
+            done == (stop || ids.len() == limit),
+            "invalid completion boundary"
+        );
+        if done {
+            // Flush any buffered bytes, including a partial UTF-8 sequence at the limit.
+            let full = decode(tokenizer, &cfg.eos_token_ids, &ids)?;
+            let tail = full
+                .strip_prefix(&written)
+                .context("unstable streaming tokenizer")?;
+            writeln!(out, "{tail}")?;
+            out.flush()?;
+            return Ok(());
+        }
+        ensure!(
+            tokenizer.id_to_token(id).is_some(),
+            "generated ID outside tokenizer vocabulary"
+        );
+        if let Some(text) = decoder.step(id).map_err(|e| anyhow::anyhow!("{e}"))? {
+            out.write_all(text.as_bytes())?;
+            out.flush()?;
+            written.push_str(&text);
+        }
+        step = executor.append_input(
+            "completion",
+            muxrt::InputChunk {
+                sequence: (ids.len() - 1) as u64,
+                end: ids.len() + 1 == limit,
+                data: json!({"max_new_tokens":1}),
+            },
+        )?;
+    }
+}
+
 fn generate(
     executor: &mut muxrt::Executor,
     model: &str,
@@ -102,11 +182,7 @@ fn generate(
         max_new_tokens: limit,
     }: Completion,
 ) -> Result<String> {
-    ensure!(limit > 0 && !prompt.is_empty(), "{USAGE}");
-    let encoded = tokenizer
-        .encode(prompt, true)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    ensure!(!encoded.is_empty(), "empty encoded prompt");
+    let encoded = encode(tokenizer, prompt, limit)?;
     let request = serde_json::from_value(json!({"id":"completion","model":model,"task":"forward",
         "input":{"token_ids":encoded.get_ids(),"max_new_tokens":limit,"stop_ids":cfg.eos_token_ids}}))?;
     let output = executor.complete(request)?;
@@ -151,9 +227,15 @@ pub(super) fn dispatch() -> Result<bool> {
         println!("{USAGE}");
         return Ok(true);
     }
+    let stream = dir == "--stream";
     let (dir, single) = if dir == "--reuse" {
         (args.next().context(USAGE)?, None)
     } else {
+        let dir = if stream {
+            args.next().context(USAGE)?
+        } else {
+            dir
+        };
         let prompt = args
             .next()
             .context(USAGE)?
@@ -182,6 +264,16 @@ pub(super) fn dispatch() -> Result<bool> {
     };
     muxrt::with_stream_placement(&catalog, || {
         let mut executor = muxrt::Executor::load(&catalog, &plan.id, &dir)?;
+        if stream {
+            return stream_text(
+                &mut executor,
+                &plan.model,
+                &cfg,
+                &tokenizer,
+                single.context(USAGE)?,
+                io::stdout().lock(),
+            );
+        }
         let mut run = |request| generate(&mut executor, &plan.model, &cfg, &tokenizer, request);
         if let Some(request) = single {
             println!("{}", run(request)?);

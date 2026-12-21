@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 自回归完整题集与原始模型对照（2026-12-22）
+
+AxonMill b5957ee 在两份检查点上各重放 384 题，复用上轮三引擎输出，
+[完整题集对照](../replays/evidence/graph-checkpoint/full-panel-control/)两次结果逐字节一致。
+MuxRT 保留未使用缓存的 BF16 对照全部正确答案，仍漏掉 vLLM 或 SGLang 答对的 4 题。
+升至 FP32 仅补回其中 2 题，另丢失 3 题。未改变发布条件，未重测性能。
+AxonMill 55 项相关测试通过。
+
 ## 自回归一键构建与硬件选优（2026-12-22）
 
 在 RTX 5060 Ti 上用 SmolLM2-135M-Instruct、已有 ar-KQ6ISML4 原生运行时和重新构建的

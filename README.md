@@ -6,9 +6,15 @@ Each model runs in its own worker process.
 
 The optional [offline graph builder](builders/graph/README.md) adds
 `muxrt import --graph` for supported BF16 Torch exports and ONNX graphs.
-For the FP32 DDPM CIFAR-10 plugin, use
-`muxrt import CHECKPOINT DEST --graph SOURCE` with either export format.
 Deployment uses the native host and generated package without Python.
+
+**Current milestone — BF16 autoregressive inference on one CUDA GPU.**
+AxonMill selects a plan offline for the two exports of one checkpoint.
+MuxRT owns scheduling, KV state and incremental generation. The
+[release check](replays/evidence/graph-checkpoint/paired-stream/) requires
+no accuracy loss and parity or better against both vLLM and SGLang for
+first-token latency and decode at every tested length in both launch orders.
+FP4 follows BF16 qualification. Diffusion work is on hold.
 
 The first release supports multiple models on **one NVIDIA CUDA GPU**. The device plugin
 interfaces leave room for future Ascend and AMD GPU backends. Neither backend is implemented.

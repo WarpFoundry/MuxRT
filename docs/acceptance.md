@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 自回归 BF16 发布验收未通过
+
+2026-12-21，MuxRT 7eefb64e 与 AxonMill a6527d5 完成[双入口部署与双基准复测](../replays/evidence/graph-checkpoint/paired-stream/)。
+构建时写入单会话执行策略，两个入口的 17 步生成、分段续写和逐步重算一致。
+在 RTX 5060 Ti 上，Qwen3-0.6B 两个入口均答对 86/384，vLLM 和 SGLang 均为 87/384。
+512 token 输入的首 token 和所有测试长度的 decode 都落后于两套基准。未生成发布包。
+优先排查跨入口共有的数值偏差、长输入首 token 耗时及逐步执行开销。暂缓 FP4 和扩散。
+
 ## 自回归双入口共用规划结果
 
 2026-12-21，AxonMill b77d08f 与 MuxRT 原生制品完成[双向复验](../replays/evidence/graph-checkpoint/decoder-pair/)。

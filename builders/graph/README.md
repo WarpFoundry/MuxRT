@@ -335,6 +335,11 @@ python3 -m replays.benchmarks.graph_release "$HOST" "$OPTIMIZER" \
 "$OPTIMIZER" verify-decoder-v1 decoder.json --require-pair --require-prefix-replay
 ```
 
+单会话贪心解码可以在构建时添加 `--stream-turns 16`，将每轮执行步数上限写入两个部署包。
+可选的 `--cpu-placement` 支持 `inherit`、`compact` 和 `pair`。省略两个选项会保留导入器默认配置。
+修改配置需要重新构建，直接改写 deploy.json 会导致配对校验失败。
+[双基准实测](../../replays/evidence/graph-checkpoint/paired-stream/)使用制品内的配置。
+
 `--pair` 对现有制品执行原生复验，校验来源、映射、规划器、宿主、部署配置、计划、权重和工作进程摘要。
 它不会再次运行策略搜索。若需要独立比较两个入口的策略决策，仍使用不带 `--pair` 的原流程。
 [实测报告与反例](../../replays/evidence/graph-checkpoint/decoder-pair/)覆盖两种规划顺序。

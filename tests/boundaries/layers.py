@@ -363,7 +363,7 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(sorted(listed - found), [], "fixed violations still in allowlist.txt")
 
     def test_shipping_code_does_not_import_offline_optimizer_or_fixtures(self):
-        for path in files(PLATFORM_PY + PLUGIN_PY + PRODUCT_TOOLS + ["builders/graph"], ".py"):
+        for path in files(PLATFORM_PY + PLUGIN_PY + PRODUCT_TOOLS + ["builders"], ".py"):
             if path.parent == ROOT / "builders/graph" and path.name.startswith(("check_", "test_")):
                 continue
             for name in imported(ast.parse(path.read_text(), str(path))):

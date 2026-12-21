@@ -122,6 +122,9 @@ MuxRT 记录执行包、宿主、SDK、权重与参考配置，AxonMill 离线�
 
 ### 两个项目的研发边界
 
+当前构建目录只保留通用图工具。已移除将第三方完整引擎封装为单步程序的 Strata 适配器。
+早期实验保留[复现说明](../replays/benchmarks/strata_q36/README.md)与原始测量，不能作为自回归图执行的发布依据。
+
 - **MuxRT 引擎**独立支持基础导入、未优化图和外部计划。引擎负责运行时验证、设备绑定、内存管理、安全点、调度及观测。冻结计划和输入后比较引擎版本，测量预填充、解码、尾延迟和资源峰值。
 - **AxonMill 离线优化器**读取基础包，推导增量依赖并输出[外部计划](../builders/graph/README.md#前缀计划-v1)。后续负责图改写、候选搜索和优化制品。冻结引擎后比较完整重算与优化计划，记录适用率、回退原因、精度与两阶段收益。
 - **联合验收**使用同一硬件、检查点、输入、精度、剪枝与投机配置。分别保留引擎固定计划测试、优化器单元测试和跨项目复现命令。外部生成器缺失时基础导入与部署仍须可用。先验证 BF16，再用相同量化制品验证 FP4。
@@ -539,7 +542,7 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 
 **D 的进展。** `device-api` 新增 `BackgroundBuild`（`background.rs`）。首次装载后，请求立即走通用算子路径；后台线程在调度器授予的 `BuildGrant`（时间与显存额度，可随时撤回）内，按桶逐个调用 `ProgramCache::resolve`。每次只请求一个桶，缓存取并集，所以已就绪的桶不会因后面的桶失败而失效，命中也走同一路径。一个桶要等缓存提交后才算就绪，构建器自己报的就绪不算数。某个桶构建失败或构建器 panic 时，只停用这个桶，其余桶照常构建。每个桶开工前检查额度：额度用完或被撤回时，后面的桶记为跳过并写明原因；正在构建的桶仍会做完。执行器只在 `at_safe_point()` 切换到新就绪的程序，并为每次切换给出回执（桶、程序目录、构建器与版本、切换时刻、调优耗时）。`route(width)` 选覆盖该宽度的最小桶；桶未就绪、失败、跳过或尚未到安全点时，返回通用路径和原因。`to_json()` 报告构建进度、每桶状态、缓存结果、调优耗时和切换回执。用例覆盖：安全点前后的路由、单桶失败只影响该桶、额度用完、构建中撤回、开工前已撤回。切换前后的 logits 差分和构建期间在线延迟预算，要等真实构建器接入后在 E1 和 H 中取证；宿主侧接入随 F 一起做。
 
-**E1 的进展。** 构建器 `builders/strata-q36/` 在 MuxRT 之外，把 Strata 手写的 Qwen3.6-35B-A3B 引擎编成步进程序 `libq36_step.so`（C ABI 1）和清单 `program.json`（`muxrt.step.cuda-so`）。引擎源码不改：致命路径改为抛异常，显存分配经 `--wrap` 全部从 worker 的固定授予中取，cuBLAS 工作区通过 `outside_pool_mib` 声明。MuxRT 只经 `step_so_worker` 校验、装载、执行。驱动脚本 `replays/benchmarks/strata_q36/q36.py` 的路径、GPU 和授予都由参数给出；证据在 `replays/evidence/strata-q36`，测于 RTX 5060 Ti 16 GiB：
+**E1 历史实验。** [已归档的构建器](../replays/benchmarks/strata_q36/README.md#restore-the-historical-adapter) 在 MuxRT 之外，把 Strata 手写的 Qwen3.6-35B-A3B 引擎编成步进程序 `libq36_step.so`（C ABI 1）和清单 `program.json`（`muxrt.step.cuda-so`）。引擎源码不改：致命路径改为抛异常，显存分配经 `--wrap` 全部从 worker 的固定授予中取，cuBLAS 工作区通过 `outside_pool_mib` 声明。MuxRT 只经 `step_so_worker` 校验、装载、执行。驱动脚本 `replays/benchmarks/strata_q36/q36.py` 的路径、GPU 和授予都由参数给出；证据在 `replays/evidence/strata-q36`，测于 RTX 5060 Ti 16 GiB：
 - logits：引擎按空闲显存决定放到 GPU 上的路由专家数，而在 MuxRT 中空闲显存就是授予。峰值 15330 MiB 时每层 70 个专家，与独立 Strata 相同，完整 logits 逐字节一致；15360 MiB 时为 71 个，KL 均值 2.96e-3、最大 2.85e-2，top-1 全部一致。所以部署峰值也决定该程序的数值。
 - TPOT：tg128 Strata 65.94 tok/s，MuxRT 65.64 tok/s，低 0.45%，在 2% 内；pp512 低 1.08%。
 - 切换前后的 logits 差分：卸载重载后，同一请求的 logits 逐字节一致。同一进程中在另一请求之后再跑，token 与 top-1 全部一致，但字节不同（KL 均值 3.07e-3）。原因是 Strata 的混合专家缓存按跨请求累积的路由计数调整 GPU 专家槽，`reset` 不清这些计数。独立 Strata 也是如此，保持不改。

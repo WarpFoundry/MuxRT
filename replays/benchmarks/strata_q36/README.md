@@ -1,6 +1,26 @@
 # strata-q36 step program (E1)
 
-`q36.py` drives the program produced by [`builders/strata-q36`](../../../builders/strata-q36/README.md) through the CUDA step worker (`step_so_worker`). It produces the E1 evidence in [`replays/evidence/strata-q36`](../../evidence/strata-q36/README.md). Standalone Strata is the baseline: the same engine binary that the builder wraps, run on its own.
+`q36.py` drives the program produced by the historical Strata adapter through the CUDA step worker (`step_so_worker`). It produces the E1 evidence in [`replays/evidence/strata-q36`](../../evidence/strata-q36/README.md). Standalone Strata is the baseline: the same engine binary that the builder wraps, run on its own.
+
+## Restore the historical adapter
+
+This whole-engine adapter was retired from MuxRT. It is only needed to
+rebuild the E1 fixture. From the repository root with full Git history,
+extract the original sources into a temporary directory.
+
+```sh
+scratch=$(mktemp -d)
+git archive bc315e01f67c9db77e622e8808af141cf116fa1c builders/strata-q36 | tar -x -C "$scratch"
+adapter="$scratch/builders/strata-q36"
+export MUXRT_INCLUDE="$PWD/src/platform/native/include"
+cat "$adapter/README.md"
+```
+
+Use `"$adapter/build.sh"` in place of the original build command. Set
+`OUT` outside the scratch directory and remove the scratch directory after
+the last build. The current Torch and ONNX workflows do not use Strata.
+
+## Replay
 
 Every path, the GPU and the memory grant are arguments. The worker options shared by `generate`, `bench`, `switch` and `budget` are:
 
@@ -66,7 +86,7 @@ A after the reload must be byte-identical to the first A. A after B must keep ev
 ```sh
 python3 replays/benchmarks/strata_q36/q36.py budget $W --tokens 9707,11,1879,0,358,1079 \
   --max-tokens 128 --requests 3 --build-log build.log --max-tpot-change 0.02 -- \
-  env STRATA_SRC=... STRATA_BUILD=... OUT=/tmp/q36-out builders/strata-q36/build.sh
+  env STRATA_SRC=... STRATA_BUILD=... OUT=/tmp/q36-out "$adapter/build.sh"
 ```
 
 `budget` serves the same request repeatedly in three phases:

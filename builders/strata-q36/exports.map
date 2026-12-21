@@ -1,4 +1,0 @@
-{
-  global: muxrt_step_*;
-  local: *;
-};

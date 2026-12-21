@@ -7797,3 +7797,13 @@ AxonMill 137abfc 在交付前比较两种输出，失败时不发布。该检查
 AxonMill 负责识别因果注意力并导出，MuxRT 复用现有执行路径。两种格式的 768 个答案逐项相同，
 也与先前 eager 导出一致。原始 CUDA SDPA 对照与原生执行仍有差异。
 本次未重测性能，保留[上次双引擎验收未通过的结论](../replays/evidence/graph-checkpoint/forward-suite/)。
+
+## 自回归预填充分块与共享权重验证
+
+2026-12-22，AxonMill 81dd1a1 与 MuxRT a5d33621 在 RTX 5060 Ti 上对两个检查点各实测
+8 个计划。[两种导入的原始计时及策略复验](../replays/evidence/graph-checkpoint/blocked-prefill/)
+均选择原有 512 行组合方案。256 行方案分别节省 2 和 4 MiB 会话预留，首 token 延迟未通过，
+没有替换原方案。候选增加会延长离线选型。此项未重测 vLLM、SGLang 和任务准确率。
+
+使用同一批候选单独复验 MuxRT d19a30cb 的构建器。每轮检查中同一份权重从读取 22 次降到 1 次，
+两个检查点的全部制品标识与归档相同。计时前后仍分别读取并验证权重。

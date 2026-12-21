@@ -144,6 +144,51 @@ class SuiteTest(unittest.TestCase):
         self.assertTrue(deployments)
         self.assertFalse(any(folder.exists() for folder in deployments))
 
+    def test_restore_uses_verifier_and_keeps_saved_trials(self):
+        self.args.verifier = "new-checker"
+        self.args.trials = self.root/"trials"
+        self.args.max_session_mib = None
+        self.args.workload[1] = ("b", self.args.original)
+        with self.assertRaisesRegex(ValueError, "missing measured preview"):
+            graph_suite.run(self.args)
+        for name in ("a", "b"):
+            folder = self.args.trials/name
+            folder.mkdir(parents=True)
+            (folder/"sources.json").write_text("{}")
+        self.args.event_trials = True
+        with self.assertRaisesRegex(ValueError, "restored selections"):
+            graph_suite.run(self.args)
+        self.args.event_trials = False
+        self.assertFalse(self.args.output.exists())
+        pairs = []
+
+        def execute(command, **options):
+            self.assertEqual(command[0], "new-checker")
+            if command[1] == "check-decoder-suite-v1":
+                return CompletedProcess(command, 1, b'{"passed":false}')
+            self.assertEqual(command[1], "restore-decoder-v1")
+            self.assertEqual(command[command.index("--optimizer")+1], self.args.optimizer)
+            self.assertNotIn("--auto-tune", command)
+            pair = command[-1]
+            pairs.append(pair)
+            (pair/"onnx/competition").mkdir(parents=True)
+            (pair/"onnx/competition/trials.json").write_text("{}")
+            (pair/"pair.json").write_text('{"planned_from":"onnx"}')
+            (pair/"weight-audit.json").write_text("{}")
+            return CompletedProcess(command, 0)
+
+        def capture(job):
+            self.assertEqual(job.optimizer, self.args.optimizer)
+            job.output.mkdir()
+            return 1
+
+        with patch.object(graph_suite.graph_qualification, "run", side_effect=capture), \
+             patch.object(graph_suite.subprocess, "run", side_effect=execute):
+            self.assertEqual(graph_suite.run(self.args), 1)
+        self.assertEqual(len(pairs), 2)
+        self.assertFalse(any(p.exists() for p in pairs))
+        self.assertEqual(len(list(self.args.trials.glob("*/sources.json"))), 2)
+
     def test_bundle_output_must_be_new_and_separate(self):
         for dest in (self.root, self.args.output, self.args.output/"nested"):
             self.args.bundle_output = dest

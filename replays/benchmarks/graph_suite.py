@@ -36,8 +36,8 @@ def strategy_args(args):
         options.append("--event-trials")
     if args.calibrate_with:
         options.extend(["--calibrate-with", args.calibrate_with])
-    if options and args.pairs:
-        raise ValueError("cannot change strategies on prebuilt pairs")
+    if options and (args.pairs or getattr(args, "trials", None)):
+        raise ValueError("cannot change strategies on prebuilt pairs or restored selections")
     return options
 
 
@@ -78,7 +78,12 @@ def run(args):
     if (len(set(names)) != len(names) or len(names) < 2
             or any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name) for name in names)):
         raise ValueError("provide two or more distinct workload names")
-    if not args.pairs and args.max_session_mib <= 0:
+    trials = getattr(args, "trials", None)
+    if trials:
+        for name in names:
+            if not (trials/name/"sources.json").is_file():
+                raise ValueError(f"missing measured preview receipt for {name}")
+    if not args.pairs and not trials and args.max_session_mib <= 0:
         raise ValueError("expected positive session budget")
     if args.output.exists() or args.output.is_symlink():
         raise FileExistsError(args.output)
@@ -89,8 +94,8 @@ def run(args):
                     or args.output.resolve().is_relative_to(release.resolve())):
         raise ValueError("separate the bundle and report directories")
     strategies = strategy_args(args)
-    if args.protect_from and args.pairs:
-        raise ValueError("cannot change protection on prebuilt pairs")
+    if args.protect_from and (args.pairs or trials):
+        raise ValueError("cannot change protection on prebuilt pairs or restored selections")
     protected = protected_graphs(args.protect_from, names)
     args.output.mkdir(parents=True)
     with TemporaryDirectory(dir=args.output) as tmp:
@@ -113,6 +118,12 @@ def collect(args, staging, strategies, protected):
                 panel, labels = work/"converted/panel.json", work/"converted/labels.json.gz"
             if args.pairs:
                 pair = args.pairs/name
+            elif getattr(args, "trials", None):
+                pair = work/"pair"
+                subprocess.run([args.verifier or args.optimizer, "restore-decoder-v1",
+                                "--muxrt", args.host, "--optimizer", args.optimizer,
+                                "--checkpoint", source, "--capacity", str(CAPACITY),
+                                "--trials", args.trials/name, "--output", pair], check=True)
             else:
                 pair = work/"pair"
                 guard = ["--protect-graph", protected[name][0]] if name in protected else []
@@ -184,6 +195,7 @@ if __name__ == "__main__":
     parser.add_argument("--bundle-output", type=Path,
                         help="deliver native text bundles only if every paired workload passes")
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--trials", type=Path, help="restore measured previews from per-workload trial reports")
     mode.add_argument("--pairs", type=Path, help="use prebuilt measured pairs stored under their workload names")
     mode.add_argument("--max-session-mib", type=int, help="auto-tune temporary pairs with this workspace budget")
     try:

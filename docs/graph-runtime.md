@@ -265,6 +265,18 @@ python3 -Bm replays.benchmarks.graph_suite \
   --vllm "$VLLM" --sglang "$SGLANG" --output "$REPORTS"
 ```
 
+To qualify measured previews, replace `--max-session-mib 128` above with
+`--trials "$SAVED" --verifier "$VERIFIER"`. Keep `--optimizer` pointed
+at the original planner executable. SAVED contains one directory per
+workload, each created by `muxrt-build-decoder --save-trials`. Use a
+verifier that supports `restore-decoder-v1`. Each preview must have
+been built at capacity 640. The suite restores the measured plan from
+the saved reports and local checkpoint, checks each imported artifact,
+then runs fresh comparisons with both external engines. No new strategy
+or protection flags apply to restored plans. Temporary exports and
+packages are released after each workload. With `--bundle-output` only
+the selected deployment survives staging until all workloads pass.
+
 Use the same `--strategy-file "$AXONMILL/docs/session-trials.json"` for this
 command and for the installed decoder builder with a matching optimizer.
 This example compares dynamic and reserved session storage with native

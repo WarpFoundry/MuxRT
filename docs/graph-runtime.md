@@ -74,6 +74,16 @@ Omitting the array or passing `[]` retains fixed-budget execution.
 Checking stops requires reading each generated ID on the host. The prompt
 and requested generation must fit the exported capacity.
 
+## Measuring graph deployments
+
+Use matching runtime and builder versions for `muxrt import --graph --measure`.
+The builder opens one `muxrt-cuda-probe monitor GPU-…` session next to
+the host. The CUDA plugin binds the inventory UUID and reports exact
+process bytes, including during warmup and endpoint polling. A probe
+from an older release lacks this command. Upgrade the runtime together
+with the builder for measurements. Existing model packages remain usable.
+Serving does not start the measurement process.
+
 ## Other imports and deployment
 
 For checkpoint-backed exports supported by the full builder's installed

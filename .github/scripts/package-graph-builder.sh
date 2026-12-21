@@ -37,7 +37,6 @@ cp builders/graph/onnx_source.py builders/graph/torch_source.py builders/graph/t
 cp builders/graph/device.py builders/graph/batch.py builders/graph/group.py builders/graph/routes.py "$dest/graph/"
 cp builders/graph/bindings.py builders/graph/libraries.py "$dest/graph/"
 cp builders/graph/measure.py builders/graph/widths.py builders/graph/wire.py builders/graph/graph_bursts.py builders/graph/matrix_bursts.py "$dest/graph/"
-cp replays/benchmarks/native_stock/gpu_monitor.py "$dest/graph/"
 cp extensions/graph-cuda/operator_abi.h "$dest/"
 cp builders/graph/native.py builders/graph/cli.py builders/graph/frontends.py builders/graph/ir.py "$dest/graph/"
 cp LICENSE "$dest/"

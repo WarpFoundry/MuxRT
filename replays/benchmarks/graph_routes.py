@@ -7,26 +7,25 @@ import subprocess
 from statistics import median
 
 from builders.graph.batch import sha
-from builders.graph.device import hardware
+from builders.graph.device import CudaDevice, hardware
 from builders.graph.routes import BATCH_RULES
 from .graph_batch import jobs, outputs, warm
 
 
 def measure(host, deployments, wire, size, expected, env):
-    from .native_stock.paired import Monitor
-
-    monitor = Monitor()
+    device = CudaDevice(host)
     results = {name: dict(ms=[], resident_mib=[]) for name in deployments}
     for name in [*deployments, *reversed(deployments)]:
         pid = []
         samples = results[name]
-        with warm([host, "run", deployments[name]], env, on_start=pid.append) as exchange:
+        with (device.monitor() as sample,
+              warm([host, "run", deployments[name]], env, on_start=pid.append) as exchange):
             for i in range(-2, 6):
                 digest, elapsed = exchange(wire, size, 17)
                 if digest != expected:
                     raise ValueError("warm output mismatch")
                 if i >= 0:
-                    memory = monitor.sample(pid[0])
+                    memory = sample(pid[0])
                     if not 0 < memory < 2**60:
                         raise ValueError("no valid process group memory sample")
                     samples["ms"].append(elapsed)

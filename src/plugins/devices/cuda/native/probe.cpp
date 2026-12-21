@@ -1,4 +1,4 @@
-// Single-query process with a hard watchdog. The host never loads the driver.
+// Isolated driver queries with a per-sample watchdog. The host never loads the driver.
 #include "include/muxrt/nvml.hpp"
 #include <signal.h>
 #include <unistd.h>
@@ -8,6 +8,23 @@ namespace {
 using namespace muxrt::cuda::nvml;
 class Probe final : public Driver {
 public:
+    void monitor(const std::string& uuid) {
+        Device device=nullptr;
+        check("nvmlDeviceGetHandleByUUID",uuid.c_str(),&device);
+        char id[96]={};
+        check("nvmlDeviceGetUUID",device,+id,unsigned(sizeof(id)));
+        if (uuid!=id) throw std::runtime_error("CUDA sample device mismatch");
+        std::cout<<Json{{"queue",std::string("cuda:")+id},{"unit","bytes"}}<<std::endl;
+        // The client owns the sampling interval. Never time out idle input.
+        for (;;) {
+            alarm(0);
+            int command=std::cin.get();
+            alarm(2);
+            if (command==EOF) return;
+            if (command!='\n') throw std::runtime_error("invalid sample request");
+            std::cout<<usage(device,true)<<std::endl;
+        }
+    }
     Json sample(const std::string& mode,const std::string& uuid) {
         if (mode=="usage") return processes(uuid);
         Json result=Json::object();
@@ -64,6 +81,8 @@ int main(int argc,char** argv) try {
         std::cout<<Probe().sample(mode,"")<<'\n';
     else if (argc==3 && (mode=="usage" || mode=="fingerprint") && *argv[2])
         std::cout<<Probe().sample(mode,argv[2])<<'\n';
+    else if (argc==3 && mode=="monitor" && *argv[2])
+        Probe().monitor(argv[2]);
     else throw std::runtime_error("invalid CUDA query");
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';

@@ -46,6 +46,9 @@ sample inventory | jq -e '. == {"cuda:GPU-ab":{"capacity":15872,"arch":"sm_120",
 sample free | jq -e '. == {"cuda:GPU-ab":15000}'
 sample health | jq -e '. == {"cuda:GPU-ab":{"ready":true}}'
 sample usage GPU-ab | jq -e '. == {"123":8}'
+printf '\n\n' | sample monitor GPU-ab | jq -se '. == [{"queue":"cuda:GPU-ab","unit":"bytes"},{"123":7340033},{"123":7340033}]'
+if printf 'x' | sample monitor GPU-ab >/dev/null 2>"$work/error"; then exit 1; fi
+grep -q 'invalid sample request' "$work/error"
 sample fingerprint GPU-ab | jq -e '. == {"vendor":"nvidia","arch":"sm_120","driver":"595","device":"Example","memory_mib":"16384","runtime":"cuda-13.2"}'
 if sample usage GPU-other 2>"$work/error"; then exit 1; fi
 grep -q nvmlDeviceGetHandleByUUID "$work/error"

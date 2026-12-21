@@ -51,3 +51,27 @@ class DeviceTest(TestCase):
             with patch("subprocess.check_output", side_effect=failure) as run, self.assertRaises(ValueError):
                 hardware(self.host)
             run.assert_called_once()
+
+    def test_monitor_checks_queue_and_unit_before_sampling(self):
+        with self.replies(self.inventory, self.props):
+            device = CudaDevice(self.host)
+        for header in (dict(queue="cuda:GPU-other", unit="bytes"), dict(queue=self.queue, unit="MiB")):
+            with (patch("builders.graph.wire.channel") as channel,
+                  patch("builders.graph.wire.receive", return_value=(header, 0)),
+                  self.assertRaisesRegex(ValueError, "monitor device or unit")):
+                with device.monitor():
+                    self.fail("monitor accepted a different device or unit")
+            channel.assert_called_once_with([device.probe, "monitor", "GPU-ab"], shutdown=5)
+
+    def test_monitor_counts_exact_group_bytes_and_skips_exited_processes(self):
+        with self.replies(self.inventory, self.props):
+            device = CudaDevice(self.host)
+        data = [(dict(queue=self.queue, unit="bytes"), 0),
+                ({"14": 7, "15": 42, "16": 13, "17": 11}, 0), ({"14": -1}, 0)]
+        with (patch("builders.graph.wire.channel"),
+              patch("builders.graph.wire.receive", side_effect=data),
+              patch("os.getpgid", side_effect=[7, 9, ProcessLookupError(), 7]),
+              device.monitor() as sample):
+            self.assertEqual(sample(7), 18)
+            with self.assertRaisesRegex(ValueError, "process sample"):
+                sample(7)

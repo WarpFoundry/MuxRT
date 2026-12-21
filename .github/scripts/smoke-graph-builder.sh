@@ -67,7 +67,7 @@ grep -q 'unrecognized arguments: --host' error
 python3 -I - "$PWD/$root/libexec/muxrt-graph" <<'PYTHON'
 import sys
 sys.path.insert(0, sys.argv[1])
-from graph import bindings, libraries, measure, matrix_bursts, gpu_monitor
+from graph import bindings, libraries, measure, matrix_bursts, device
 assert not any(name in sys.modules for name in ("torch", "onnx", "axonmill", "replays"))
 PYTHON
 "$host" import --graph --route --help | grep -q -- '--max-session-mib'

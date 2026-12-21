@@ -138,7 +138,7 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
             def watch():
                 peak = 0
                 while not stop.wait(.01):
-                    peak = max(peak, monitor.sample(proc.pid))
+                    peak = max(peak, monitor(proc.pid))
                 return peak
 
             with ThreadPoolExecutor(max_workers=1) as pool:
@@ -167,10 +167,10 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
                                 begin = perf_counter_ns()
                             elif perf_counter_ns()-begin >= WARM_NS:
                                 ready = perf_counter_ns()-begin
-                                warm = monitor.sample(proc.pid)
+                                warm = monitor(proc.pid)
                     if profile:
                         runtime = placement_state(proc.pid, profile["cpu_placement"], profile["turns"])
-                    final = monitor.sample(proc.pid)
+                    final = monitor(proc.pid)
                 finally:
                     stop.set()
                 peak = max(observed.result(), warm, final)
@@ -225,7 +225,7 @@ def score_replay(host, folder, panels, outputs):
         return traces
 
 
-def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, scheduler=None, matrix=False, top_scores=False):
+def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None, matrix=False, top_scores=False):
     if (matrix and not scheduler) or (decoder and scheduler) or (top_scores and not decoder):
         raise ValueError("choose one graph comparison mode")
     protocol = graph_bursts
@@ -239,10 +239,6 @@ def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, s
     if min(map(len, hashes.values())) < 3 or len(set(ids)) != len(ids):
         raise ValueError("expected distinct screening and holdout inputs")
     device = CudaDevice(host)
-    monitor = monitor_factory()
-    identity = monitor.identity()
-    if identity["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest():
-        raise ValueError("NVML and host selected different devices")
     prompts = lengths(panels) if decoder else None
     profiles = (protocol.validate(panels, graph(folders["original"])) if matrix else
                 protocol.validate(panels) if bursts else None)
@@ -252,33 +248,35 @@ def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, s
             return protocol.inspect(folders, profiles, scheduler)
         return decoder_plans(folders, max(prompts)) if decoder else inspect(folders)
     artifacts = identities()
-    report = dict(schema="static-replay-v1", hardware=device.hardware, device_sha256=identity["device_sha256"],
+    report = dict(schema="static-replay-v1", hardware=device.hardware, device_sha256=hashlib.sha256(device.queue.encode()).hexdigest(),
                   host_sha256=sha(host), artifacts=artifacts, cases=hashes, repeats=repeats, runs=[])
     if bursts:
         report.update(schema="matrix-replay-v1" if matrix else "burst-replay-v1",
                       profiles=profiles, scheduler=scheduler)
     if decoder:
         report.update(schema="decoder-replay-v1", prompt_lengths=prompts, generated=17)
-    for key in ("screen", "holdout"):
-        panel = panels[key]
-        for order in (list(folders), list(reversed(folders))):
-            for name in order:
-                row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler, protocol,
-                              profile=artifacts[name].get("direct_stream"))
-                report["runs"].append(dict(panel=key, name=name, **row))
+    with device.monitor() as monitor:
+        for key in ("screen", "holdout"):
+            panel = panels[key]
+            for order in (list(folders), list(reversed(folders))):
+                for name in order:
+                    row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler, protocol,
+                                  profile=artifacts[name].get("direct_stream"))
+                    report["runs"].append(dict(panel=key, name=name, **row))
     if top_scores:
         report.update(schema="decoder-replay-v2", vocabulary=graph(folders["original"])["nodes"][-1]["shape"][1],
                       top_scores={})
         for name, folder in folders.items():
             outputs = {row["panel"]: row["outputs"] for row in report["runs"] if row["name"] == name}
             report["top_scores"][name] = score_replay(host, folder, panels, outputs)
-    if (identities() != artifacts or monitor.identity() != identity
-            or sha(host) != report["host_sha256"] or CudaDevice(host).hardware != device.hardware):
+    current = CudaDevice(host)
+    if (identities() != artifacts or current.queue != device.queue
+            or sha(host) != report["host_sha256"] or current.hardware != device.hardware):
         raise ValueError("deployment or hardware changed during comparison")
     return report
 
 
-def main(monitor_factory, argv=None, *, host=None):
+def main(argv=None, *, host=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      prog="muxrt import --graph --measure" if host else None)
     if host is None:
@@ -300,6 +298,6 @@ def main(monitor_factory, argv=None, *, host=None):
             parser.error("expected unique candidate names")
         folders[name] = Path(folder)
     panels = {key: json.loads(getattr(args, key).read_bytes()) for key in ("screen", "holdout")}
-    print(json.dumps(compare(host or args.host, folders, panels, args.repeats, monitor_factory=monitor_factory,
+    print(json.dumps(compare(host or args.host, folders, panels, args.repeats,
                              decoder=args.decoder, scheduler=args.bursts or args.matrix_bursts,
                              matrix=bool(args.matrix_bursts), top_scores=args.top_scores), indent=2))

@@ -15,7 +15,6 @@ from time import perf_counter_ns
 from builders.graph.wire import channel, receive
 from builders.graph.batch import placement_state, plan_digest, stream_binding
 from builders.graph.device import CudaDevice
-from .native_stock.paired import Monitor
 
 LENGTHS = (16, 128, 512)
 NEW = 16
@@ -30,8 +29,6 @@ def digest(path):
 def environment(host, source):
     device = CudaDevice(host)
     queue = hashlib.sha256(device.queue.encode()).hexdigest()
-    if Monitor().identity()["device_sha256"] != queue:
-        raise ValueError("NVML and host selected different devices")
     identity = digest(host)
     return dict(hardware=device.hardware, device_sha256=queue, host_sha256=identity, sdk_sha256=identity,
                 tokenizer_sha256=digest(source/"tokenizer.json"))
@@ -202,16 +199,16 @@ def run(args, engine, cases, cache):
         command = stream_command(args, deploy, env)
     else:
         command = reference_command(engine, args.source, NEW, capacity, env, args.capture_lengths)
-    monitor = Monitor()
     stop = Event()
     peak = [0, 0]
     measured = Event()
     settings = None
     samples = []
-    with channel(command, env=env, start_new_session=True, shutdown=60) as proc:
+    with (CudaDevice(args.host).monitor() as sample,
+          channel(command, env=env, start_new_session=True, shutdown=60) as proc):
         def watch():
             while not stop.wait(.01):
-                used = monitor.sample(proc.pid)
+                used = sample(proc.pid)
                 peak[0] = max(peak[0], used)
                 if measured.is_set():
                     peak[1] = max(peak[1], used)

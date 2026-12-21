@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## 图测量复用 CUDA 设备插件
+
+2026-12-21，移除图构建包对回放目录的打包依赖，安装版测量、图路由对照与双引擎基准
+共用原生设备探测器。旧版 Python NVML 采样仅留给独立的历史回放工具。
+设备插件按 UUID 确认设备，复用已有进程枚举并按字节报告显存。调度端的 MiB 口径保持不变。
+
+在无 replays 目录的源码副本中构建并验证两个自回归安装包。RTX 5060 Ti 上，
+SmolLM2-135M-Instruct 常驻时连续 100 次与旧采样对照均为 538968064 字节。
+用 AxonMill 86ac8aa 和[已有面板](../replays/evidence/graph-checkpoint/stream-profiles/decoder/)
+对照 Torch 与 ONNX 的 16 步和单步策略，每项重复 7 次，两次对照共 16 组记录均为 514 MiB。
+复算选中原 16 步策略，选中包可生成文本。另用 graph_baseline.run 对比两入口各 6 个
+16 token 续写，输出相同。174 项图构建与回放单测通过。未重测 vLLM 或 SGLang。
+
 ## 直接流式续写
 
 2026-12-21，[同一执行器的主机对照](../replays/evidence/graph-checkpoint/input-turns/)

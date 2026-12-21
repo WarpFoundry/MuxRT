@@ -51,7 +51,7 @@ public:
     Driver& operator=(const Driver&)=delete;
     ~Driver() { shutdown(); dlclose(library); }
 
-    Json usage(Device device) {
+    Json usage(Device device, bool exact_bytes=false) {
         unsigned count=32;
         for (unsigned attempt=0;attempt<4 && count<=1048576;++attempt) {
             std::vector<Process> rows(count);
@@ -61,7 +61,8 @@ public:
             Json result=Json::object();
             for (unsigned i=0;i<count;++i) {
                 const auto& row=rows[i];
-                if (row.used!=~Bytes(0)) result[std::to_string(row.pid)]=row.used/mib+(row.used%mib!=0);
+                if (row.used!=~Bytes(0))
+                    result[std::to_string(row.pid)]=exact_bytes ? row.used : row.used/mib+(row.used%mib!=0);
             }
             return result;
         }

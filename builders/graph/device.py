@@ -1,5 +1,8 @@
 """Read the same single-device inventory as the native MuxRT host."""
+from contextlib import contextmanager
 import json
+import os
+from threading import Lock
 from pathlib import Path
 import re
 import subprocess
@@ -38,11 +41,41 @@ class CudaDevice:
         return data
 
     def processes(self):
-        rows = self._read("usage", self.uuid)
-        if any(not re.fullmatch(r"[1-9][0-9]*", pid) or type(mib) is not int or mib < 0
-               for pid, mib in rows.items()):
+        return self._processes(self._read("usage", self.uuid))
+
+    @staticmethod
+    def _processes(rows):
+        if not isinstance(rows, dict) or any(not re.fullmatch(r"[1-9][0-9]*", pid) or type(size) is not int or size < 0
+               for pid, size in rows.items()):
             raise ValueError("invalid CUDA process sample")
-        return {int(pid): mib for pid, mib in rows.items()}
+        return {int(pid): size for pid, size in rows.items()}
+
+    @contextmanager
+    def monitor(self):
+        """Keep NVML in the CUDA plugin, including during high-rate sampling."""
+        from .wire import channel, receive
+
+        with channel([self.probe, "monitor", self.uuid], shutdown=5) as proc:
+            if receive(proc, 5)[0] != dict(queue=self.queue, unit="bytes"):
+                raise ValueError("CUDA monitor device or unit mismatch")
+            lock = Lock()
+
+            def sample(pgid):
+                # The background poller and explicit endpoint samples share a pipe.
+                with lock:
+                    proc.stdin.write(b"\n")
+                    proc.stdin.flush()
+                    rows = self._processes(receive(proc, 5)[0])
+                total = 0
+                for pid, size in rows.items():
+                    try:
+                        if os.getpgid(pid) == pgid:
+                            total += size
+                    except ProcessLookupError:
+                        pass
+                return total
+
+            yield sample
 
 
 def hardware(host):

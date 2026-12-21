@@ -135,7 +135,6 @@ class BaselineTest(unittest.TestCase):
         queue = hashlib.sha256(device.queue.encode()).hexdigest()
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(graph_baseline, "CudaDevice", return_value=device),
-              patch.object(graph_baseline, "Monitor") as monitor,
               patch("builders.graph.batch.CudaDevice", return_value=device)):
             root = Path(tmp)
             host = root/"muxrt"
@@ -144,10 +143,6 @@ class BaselineTest(unittest.TestCase):
             for path in (host, root/"tokenizer.json", root/"model.safetensors", root/"config.json",
                          package/"worker", package/"weights.bin"):
                 path.write_bytes(path.name.encode())
-            monitor.return_value.identity.return_value = dict(device_sha256="0"*64)
-            with self.assertRaisesRegex(ValueError, "different devices"):
-                graph_baseline.environment(host, root)
-            monitor.return_value.identity.return_value = dict(device_sha256=queue)
             env = graph_baseline.environment(host, root)
             graph = dict(dtype="bf16", generation="greedy", nodes=[dict(op="embedding", shape=[640, 8])],
                          prefix=dict(fallback=None, page_rows=16, prefill_rows=512))

@@ -10,8 +10,7 @@ def main():
         return widths(sys.argv[2:], host=root.parents[1]/"bin/muxrt")
     if sys.argv[1:2] == ["--measure"]:
         from graph.measure import main as measure
-        from graph.gpu_monitor import Monitor
-        return measure(Monitor, sys.argv[2:], host=root.parents[1]/"bin/muxrt")
+        return measure(sys.argv[2:], host=root.parents[1]/"bin/muxrt")
     if sys.argv[1:2] in (["--route"], ["--select"]):
         # Bind policies to the same installation that invoked this builder.
         if sys.argv[1] == "--route":

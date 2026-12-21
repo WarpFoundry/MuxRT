@@ -1617,7 +1617,13 @@ fn repeated_instance_loss_throttles_only_affected_routes() {
     for _ in 0..2 {
         d.add(pinned.clone()).unwrap();
         step(&mut d, "bad");
+        assert_eq!(d.instances()["instances"]["large"]["bound_sessions"], 1);
         assert_eq!(d.lost(0, "instance exited", 2.), ["bad"]);
+        assert_eq!(d.instances()["instances"]["large"]["bound_sessions"], 0);
+        assert_eq!(
+            d.instances()["instances"]["large"]["acknowledged_sessions"],
+            0
+        );
     }
     assert!(d
         .add(pinned.clone())
@@ -2839,6 +2845,7 @@ fn capped_instance_keeps_its_slots_until_session_release_or_cancel_ack() {
     for id in ["a", "b", "c"] {
         d.add(job(id, "large", 0)).unwrap();
     }
+    assert_eq!(d.instances()["instances"]["large"]["bound_sessions"], 1);
     let a = step(&mut d, "a");
     assert!(matches!(d.coalesce(a.clone()), Action::Step { .. }));
     d.complete(
@@ -2851,7 +2858,13 @@ fn capped_instance_keeps_its_slots_until_session_release_or_cancel_ack() {
     let stop = d.next_action().unwrap();
     assert!(matches!(stop, Action::Cancel { .. }));
     assert!(d.next_action().is_none());
+    assert_eq!(d.instances()["instances"]["large"]["bound_sessions"], 2);
+    assert_eq!(
+        d.instances()["instances"]["large"]["acknowledged_sessions"],
+        2
+    );
     done(&mut d, &stop, false);
+    assert_eq!(d.instances()["instances"]["large"]["bound_sessions"], 1);
     let b = step(&mut d, "b");
     done(&mut d, &b, true);
     step(&mut d, "c");

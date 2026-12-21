@@ -48,6 +48,11 @@ An application embedding the scheduler can pass `Box::new(dispatch::policy::Meas
 
 直接使用 Rust SDK 时，`Executor::warmup_report()` 返回当前实例的预热结果。共享服务的 `instances[计划 ID].warmup_report` 在按需加载与预先启动时都可查询，实例离开后返回 `null`。预热回执记录启动时的状态，当前资源归属查询 `resources`。例如预热缓冲在首个用户请求失败后仍可从历史回执核对，而调度器需等待后续模型报告才确认当前实际占用。
 
+实例快照中的 `bound_sessions` 统计已绑定到该计划的请求，包含等待首个回执和等待取消确认的请求。
+`acknowledged_sessions` 统计其中已收到首次确认的请求。两个值均不包含未绑定的排队请求。
+迁移目标的预留也会占用准入额度，不能直接从这两个计数推算可用槽位。
+[双图服务故障恢复](acceptance.md#双图服务故障恢复)展示了进程退出前后的计数变化。
+
 Rust 的 `Client::instances()` 或本机服务请求 `{"instances":true}` 返回各计划的状态、最近加载耗时及预热结果。某个 worker 退出时，服务回收该进程及其设备额度。尚未绑定的请求可以选择其他兼容计划。清单顶层可配置 `"restart":{"backoff_ms":[250,500],"cooldown_ms":30000}`，这些也是默认值。连续前两次失败后分别等待 250 和 500 ms，之后每次失败进入 30 秒冷却；新请求在窗口结束后可以重新触发加载，成功完成一次推理即清除连续失败计数。带可用输入边界快照的请求可以自动续算。其余绑定到故障实例的请求收到故障回执。流式请求的故障回执含最后发布边界的下一块序号 `last_boundary_next_sequence`。已受理一个分块且尚未发布下一边界或终结结果时，另含 `unconfirmed_input_sequence`。分块可能已在设备执行。Rust 服务客户端可将此错误向下转换为 `muxrt::WorkerFailure`，读取完整 `response`。[单卡进程故障回放](acceptance.md#单卡预热实例退出与同卡会话隔离)
 
 共享服务也监测等待输入或空闲驻留的工作进程。服务在命令间约每 250 毫秒非阻塞地检查进程状态，操作系统确认退出后释放该计划的会话与预算，原队列继续准入。流式调用已经收到输入边界时，下一次 `append_input` 可取回带 `error_kind: "worker_failure"`、计划标识和退出原因的回执。进程丢失与时限到期共用最近 256 条终止回执的容量。每条终止回执可读取一次。用同一请求 ID 成功开始新会话会清除旧回执。

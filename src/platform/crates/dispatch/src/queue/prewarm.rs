@@ -464,6 +464,16 @@ impl Dispatcher {
     }
 
     pub fn instances(&self) -> Value {
+        // A busy worker can own multiple sessions. Count bound requests in
+        // one pass, excluding waiting requests and incoming relocation grants.
+        let mut sessions = vec![(0usize, 0usize); self.catalog.plans.len()];
+        for entry in self.entries.values() {
+            if let Some(index) = entry.bound {
+                let (bound, acknowledged) = &mut sessions[index];
+                *bound += 1;
+                *acknowledged += usize::from(entry.first_ack.is_some());
+            }
+        }
         let rows: BTreeMap<_, _> = self
             .catalog
             .plans
@@ -483,7 +493,7 @@ impl Dispatcher {
                 };
                 (
                     &plan.id,
-                    json!({"state":state,"execution_tiers":plan.execution_tiers.iter().map(|t|(&t.id,t.probe_error.as_ref().map_or_else(||json!(&t.observed), |e|json!({"probe_error":e})))).collect::<BTreeMap<_,_>>(),"resident_mib":plan.resident_mib,"load_work_mib":plan.load_work_mib,"work_mib":plan.work_mib,"artifact_availability":self.availability.get(&i),"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
+                    json!({"state":state,"bound_sessions":sessions[i].0,"acknowledged_sessions":sessions[i].1,"execution_tiers":plan.execution_tiers.iter().map(|t|(&t.id,t.probe_error.as_ref().map_or_else(||json!(&t.observed), |e|json!({"probe_error":e})))).collect::<BTreeMap<_,_>>(),"resident_mib":plan.resident_mib,"load_work_mib":plan.load_work_mib,"work_mib":plan.work_mib,"artifact_availability":self.availability.get(&i),"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
                 )
             })
             .collect();

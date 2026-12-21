@@ -27,6 +27,12 @@ def snapshot(args):
     policy = json.loads(path.read_bytes())
     budget = policy["max_session_mib"]
     ranking = ["--decode-first"] if policy.get("ranking") == "decode-first" else []
+    protected = policy.get("protected_graph_sha256")
+    requested = getattr(args, "protected_graph", None)
+    if requested is not None and protected != requested:
+        raise ValueError("optimizer did not protect the requested graph")
+    if protected is not None:
+        ranking.extend(["--protect-graph", protected])
     subprocess.run([args.optimizer, "select-graph-v1", evidence/"run-0.json", "--repeat",
                     evidence/"run-1.json", "--max-session-mib", str(budget), "--min-speedup", "1",
                     *ranking, "--verify-policy", path], check=True, stdout=subprocess.DEVNULL)

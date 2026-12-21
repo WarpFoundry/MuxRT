@@ -34,6 +34,20 @@ def strategy_args(args):
     return options
 
 
+def protected_graphs(directory, names):
+    """Resolve every previous physical plan before starting expensive builds."""
+    if directory is None:
+        return {}
+    result = {}
+    for name in names:
+        record = json.loads((directory/name/"build.json").read_bytes())
+        graph = record["selection"]["artifact"]["graph_sha256"]
+        if not re.fullmatch("[0-9a-f]{64}", graph):
+            raise ValueError(f"invalid protected graph for {name}")
+        result[name] = graph
+    return result
+
+
 def run(args):
     names = [name for name, _ in args.workload]
     if (len(set(names)) != len(names) or len(names) < 2
@@ -50,12 +64,15 @@ def run(args):
                     or args.output.resolve().is_relative_to(release.resolve())):
         raise ValueError("separate the bundle and report directories")
     strategies = strategy_args(args)
+    if args.protect_from and args.pairs:
+        raise ValueError("cannot change protection on prebuilt pairs")
+    protected = protected_graphs(args.protect_from, names)
     args.output.mkdir(parents=True)
     with TemporaryDirectory(dir=args.output) as tmp:
-        return collect(args, Path(tmp), strategies)
+        return collect(args, Path(tmp), strategies, protected)
 
 
-def collect(args, staging, strategies):
+def collect(args, staging, strategies, protected):
     release = args.bundle_output
     workloads = []
     eligible = True
@@ -73,12 +90,14 @@ def collect(args, staging, strategies):
                 pair = args.pairs/name
             else:
                 pair = work/"pair"
+                guard = ["--protect-graph", protected[name]] if name in protected else []
                 subprocess.run([args.optimizer, "decoder-v1", "--muxrt", args.host,
                                 "--checkpoint", source, "--capacity", str(CAPACITY),
                                 "--auto-tune", "--max-session-mib", str(args.max_session_mib),
-                                *strategies, "--audit-weights", "--keep-exports", *(["--text"] if release else []),
+                                *strategies, *guard, "--audit-weights", "--keep-exports", *(["--text"] if release else []),
                                 "--output", pair], check=True)
             job = argparse.Namespace(**vars(args))
+            job.protected_graph = protected.get(name)
             job.source, job.panel, job.converted_labels = source, panel, labels
             job.pair, job.output = pair, output
             # A valid negative result is needed for the cross-workload diagnosis.
@@ -127,6 +146,8 @@ if __name__ == "__main__":
                             help="add a trusted offline strategy to the built-in candidates")
     parser.add_argument("--pipeline-with", action="append", nargs="+", default=[], metavar="ITEM",
                         help="add a trusted named pipeline of offline executables")
+    parser.add_argument("--protect-from", type=Path, metavar="PREVIOUS_SUITE",
+                        help="remeasure each workload's previous physical plan and guard both phases")
     parser.add_argument("--decode-first", action="store_true", help="rank eligible plans by continuation speed")
     parser.add_argument("--calibrate-with", type=Path, metavar="COLLECTOR",
                         help="run offline calibration separately on each graph with a trusted CUPTI collector")

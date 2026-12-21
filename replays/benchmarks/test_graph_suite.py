@@ -1,5 +1,6 @@
 """Exercise multi-checkpoint orchestration without loading a GPU worker."""
 import argparse
+import json
 from pathlib import Path
 from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
@@ -19,20 +20,35 @@ class SuiteTest(unittest.TestCase):
         b.mkdir()
         self.args = argparse.Namespace(host="host", optimizer="optimizer", verifier=None, panel="panel",
                                        original=a, output=self.root/"reports", bundle_output=None, pairs=None, max_session_mib=128,
-                                       propose_with=[], search_with=[], pipeline_with=[], decode_first=False, calibrate_with=None,
+                                       propose_with=[], search_with=[], pipeline_with=[], protect_from=None, decode_first=False, calibrate_with=None,
                                        workload=[("a", a), ("b", b)])
+
+    def test_protection_requires_all_previous_plans_before_building(self):
+        self.args.protect_from = self.root
+        with self.assertRaises(FileNotFoundError):
+            graph_suite.run(self.args)
+        self.assertFalse(self.args.output.exists())
+        self.args.pairs = self.root
+        with self.assertRaisesRegex(ValueError, "prebuilt pairs"):
+            graph_suite.run(self.args)
 
     def test_continue_after_negative_decision_and_reclaim_exports(self):
         self.args.bundle_output = self.root/"release"
         self.args.propose_with = ["first", "second"]
         self.args.search_with = ["search"]
         self.args.pipeline_with = [["joint", "layout", "schedule"]]
+        self.args.protect_from = self.root
+        for name, _ in self.args.workload:
+            (self.root/name).mkdir()
+            policy = dict(artifact=dict(graph_sha256=name*64))
+            (self.root/name/"build.json").write_text(json.dumps(dict(selection=policy)))
         jobs = []
         def convert(panel, original, target, output):
             output.mkdir()
             (output/"labels.json.gz").write_bytes(b"converted")
 
         def capture(job):
+            self.assertEqual(job.protected_graph, job.output.name*64)
             jobs.append(job)
             self.assertTrue(job.pair.is_dir())
             job.output.mkdir()
@@ -41,9 +57,10 @@ class SuiteTest(unittest.TestCase):
         def execute(command, **options):
             if command[1] == "decoder-v1":
                 self.assertIn("--auto-tune", command)
-                self.assertEqual(command[command.index("--include-default-plans"):command.index("--audit-weights")],
+                self.assertEqual(command[command.index("--include-default-plans"):command.index("--protect-graph")],
                                  ["--include-default-plans", "--propose-with", "first", "--propose-with", "second",
                                   "--search-with", "search", "--pipeline-with", "joint", "layout", "schedule"])
+                self.assertEqual(command[command.index("--protect-graph")+1], self.args.workload[len(jobs)][0]*64)
                 self.assertIn("--keep-exports", command)
                 self.assertIn("--audit-weights", command)
                 pair = command[-1]

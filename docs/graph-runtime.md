@@ -140,6 +140,16 @@ prebuilt pairs the runner reads the ranking from each recorded policy
 and verifies the choice from both measurement reports. Neither option
 changes the external release gates.
 
+To protect a previously measured plan on a fresh build, pass
+`--protect-from "$PREVIOUS_SUITE"` with the same workload names. The
+runner reads each physical graph digest from `NAME/build.json` and
+requires AxonMill to remeasure that plan alongside the alternatives.
+Keep the same strategy providers available. If the plan is absent or
+fails the current seed checks, the build stops. Both phases, reservation
+and peak memory must also match or improve on the protected graph.
+The optimizer records the digest for independent replay. Use `--pairs`
+only to replay existing choices with their recorded protection.
+
 Calibration records identify the worker by its exact bytes. The release
 workflow compares workers extracted from the full and decoder-only builder
 archives. A fixed CUDA compiler seed and removal of temporary source names

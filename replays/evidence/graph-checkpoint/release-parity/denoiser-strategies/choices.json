@@ -1,0 +1,112 @@
+{
+  "deployments": [
+    {
+      "deployment": "base-onnx",
+      "physical_nodes": 240,
+      "session_mib": 31,
+      "max_sessions": 2
+    },
+    {
+      "deployment": "base-pt2",
+      "physical_nodes": 240,
+      "session_mib": 31,
+      "max_sessions": 2
+    },
+    {
+      "deployment": "onnx-memory",
+      "physical_nodes": 225,
+      "session_mib": 27,
+      "max_sessions": 2,
+      "receipt": {
+        "graph_sha256": "a86721b2c40eb8f2bfbdf07369cdba86c96bee3faec5a1fff3f6ea90d86ca37e",
+        "manifest_sha256": {
+          "combined": "eff8293464cc0a3ffd13f8b37998d93e9bdc5bea4bf7028591b5bc24538756aa",
+          "single": "d12906c9cbc807c23e5059a851de824d042dcc481e5272f4de02df7fe04ef1a9"
+        },
+        "selected": "combined",
+        "total_session_mib": {
+          "combined": 54,
+          "single": 54
+        },
+        "version": 1,
+        "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+      },
+      "plan_sha256": "2abff7ec80b73fbe5dbea4b6070bcf77da7bdfe9409fdc57e56124da62a12558"
+    },
+    {
+      "deployment": "onnx-alternative",
+      "physical_nodes": 228,
+      "session_mib": 27,
+      "max_sessions": 2,
+      "receipt": {
+        "graph_sha256": "a86721b2c40eb8f2bfbdf07369cdba86c96bee3faec5a1fff3f6ea90d86ca37e",
+        "manifest_sha256": {
+          "combined": "eff8293464cc0a3ffd13f8b37998d93e9bdc5bea4bf7028591b5bc24538756aa",
+          "single": "d12906c9cbc807c23e5059a851de824d042dcc481e5272f4de02df7fe04ef1a9"
+        },
+        "selected": "single",
+        "total_session_mib": {
+          "combined": 54,
+          "single": 54
+        },
+        "version": 1,
+        "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+      },
+      "plan_sha256": "55194340b37371844503a652eed4b03e32bc0cea2bbb06b53746e1dc498f8ecc"
+    },
+    {
+      "deployment": "pt2-memory",
+      "physical_nodes": 225,
+      "session_mib": 27,
+      "max_sessions": 2,
+      "receipt": {
+        "graph_sha256": "a86721b2c40eb8f2bfbdf07369cdba86c96bee3faec5a1fff3f6ea90d86ca37e",
+        "manifest_sha256": {
+          "combined": "eff8293464cc0a3ffd13f8b37998d93e9bdc5bea4bf7028591b5bc24538756aa",
+          "single": "d12906c9cbc807c23e5059a851de824d042dcc481e5272f4de02df7fe04ef1a9"
+        },
+        "selected": "combined",
+        "total_session_mib": {
+          "combined": 54,
+          "single": 54
+        },
+        "version": 1,
+        "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+      },
+      "plan_sha256": "2abff7ec80b73fbe5dbea4b6070bcf77da7bdfe9409fdc57e56124da62a12558"
+    },
+    {
+      "deployment": "pt2-alternative",
+      "physical_nodes": 228,
+      "session_mib": 27,
+      "max_sessions": 2,
+      "receipt": {
+        "graph_sha256": "a86721b2c40eb8f2bfbdf07369cdba86c96bee3faec5a1fff3f6ea90d86ca37e",
+        "manifest_sha256": {
+          "combined": "eff8293464cc0a3ffd13f8b37998d93e9bdc5bea4bf7028591b5bc24538756aa",
+          "single": "d12906c9cbc807c23e5059a851de824d042dcc481e5272f4de02df7fe04ef1a9"
+        },
+        "selected": "single",
+        "total_session_mib": {
+          "combined": 54,
+          "single": 54
+        },
+        "version": 1,
+        "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+      },
+      "plan_sha256": "55194340b37371844503a652eed4b03e32bc0cea2bbb06b53746e1dc498f8ecc"
+    }
+  ],
+  "rgb_sha256": [
+    "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+    "10f66ae8742d5e9f5c1ea3d524a61476289a48ddb78655c8772d0cdccc0a16dd",
+    "18567c51c557ada49e73fcf5892cdcaa08345c5bb763eed567753cf429f02aff",
+    "4e55eac596ee792920ec718db349e4278f82031b717ab3ca8876eaec5313f5c6",
+    "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626"
+  ],
+  "providers_sha256": "f35429e26e8731d5dd63e10521300ad6994796f50b4b87658611552bd2bf0666",
+  "sources": {
+    "onnx": "c9e7f0cfef1e1894daefc27af5f23ca07f3ac15cda1ed2366291edb3220f31a4",
+    "pt2": "d22801932d41edd41196356997cf2e10b2009ca5ff6334ef250e5d49181cddd2"
+  }
+}

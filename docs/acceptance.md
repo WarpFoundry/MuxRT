@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 扩散图复用离线策略接口
+
+2026-12-21，RTX 5060 Ti，MuxRT `090cd6ac` 测试包 `plan-api`，AxonMill `af4370a`。
+按 AxonMill 的 `docs/strategies.md` 执行外部生成器与选择器示例。
+[策略回放](../replays/evidence/graph-checkpoint/release-parity/denoiser-strategies/choices.json)
+分别从 ONNX 和 Torch 导入基础包和两种候选。两个候选均预留两个会话，每槽 27 MiB，
+基础包为每槽 31 MiB。内存策略在平局时保留首项，另一个选择器取末项。
+两者的物理节点数分别为 225 和 228，跨前端同方案清单摘要一致。
+ONNX 入口将总会话预算降至 53 MiB 时拒绝两种候选，未生成部署目录。
+
+六份部署各处理五次请求，逐请求比较原始 RGB 字节，全部相同。
+[同版本整包回归](../replays/evidence/graph-checkpoint/release-parity/denoiser-strategies/graph.json)
+使用相同扩散图文件，五个输出摘要与策略回放一致。两个图入口都通过混合调度与常驻续传检查。
+这里仅验收策略交接、会话预留和固定输入的输出一致性，未测跨引擎速度或显存峰值。
+
 ## 外部候选生成与选优策略
 
 2026-12-21，RTX 5060 Ti，MuxRT `a6494594` 测试包 `graph-selection`，AxonMill `e6fd465`。

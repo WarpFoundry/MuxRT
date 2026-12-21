@@ -16,7 +16,6 @@
     "llm.execution",
     "common.memory",
     "llm.operators",
-    "llm.transformers",
     "common.tasks",
     "common.transport",
     "protocols.anthropic",

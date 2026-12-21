@@ -1,4 +1,4 @@
-"""Chat with a real checkpoint through the shipped Transformers decoder and the release host.
+"""Chat with a real checkpoint through the reference Transformers decoder and the release host.
 
     python -m tests.harness.transformers_chat CHECKPOINT [--binary PATH]
 
@@ -44,7 +44,7 @@ def main():
     work = args.work or args.checkpoint.resolve().parent
     with tempfile.TemporaryDirectory(dir=work, prefix=".muxrt-chat-") as tmp:
         package = Path(tmp) / "pkg"
-        subprocess.run([sys.executable, str(TOOLS / "prepare_model.py"), str(args.checkpoint), str(package),
+        subprocess.run([sys.executable, str(ROOT / "tests/fixtures/transformers/prepare_model.py"), str(args.checkpoint), str(package),
                         "--model", "probe", "--context", "1024"], check=True)
         catalog = subprocess.run([sys.executable, str(TOOLS / "catalog.py"), str(package), "--gpu-only",
                                   "--python", sys.executable], check=True, capture_output=True, text=True).stdout

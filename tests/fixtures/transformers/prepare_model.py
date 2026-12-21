@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Package a local Hugging Face decoder checkpoint as a single-session CUDA chat model.
 
-The package holds the shipped Transformers chat worker as `model.py`, hard links to the
+The package holds the reference Transformers chat worker as `model.py`, hard links to the
 checkpoint's weights, tokenizer and config files under `checkpoint/`, and a `muxrt_model.json`
 whose memory budget comes from the weight size unless `--resident-mib` overrides it.
 """
@@ -16,10 +16,6 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from composition import unit_module
-
-UNIT = "llm.transformers"
-EXPORT = "worker"
 CHECKPOINT_SUFFIXES = {".safetensors", ".json", ".txt", ".model", ".jinja", ".tiktoken"}
 MIB = 1 << 20
 # Loaded weights cost slightly more than the files hold (buffers, allocator rounding).
@@ -47,8 +43,8 @@ def check_checkpoint(checkpoint, supported):
                          f"supported: {', '.join(supported)}")
 
 
-def prepare(checkpoint, output, model, context, chunk, resident=None, worker=None):
-    worker = worker or unit_module(UNIT, EXPORT)
+def prepare(checkpoint, output, model, context, chunk, resident=None):
+    worker = Path(__file__).with_name("worker.py")
     if context < 2 or chunk < 1 or (resident is not None and resident < 1):
         raise ValueError("expected context >= 2, a positive chunk and a positive resident budget")
     if output.exists():

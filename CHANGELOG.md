@@ -6,6 +6,12 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 
 ## Unreleased
 
+- Removed the eager `llm.transformers` worker from product composition.
+  Its packaging tool and worker now live together in `tests/fixtures/transformers/`
+  for sampling and chat regression tests. For native BF16 completion see
+  [the decoder bundle](docs/graph-runtime.md#build-a-runnable-decoder-directory).
+  It accepts raw prompts. Existing chat packages retain their own worker.
+
 - Added `muxrt stream CATALOG [PLAN] [--reuse]` for resident execution and
   chunked input through the installed native SDK. A single-plan deployment
   can omit its plan ID. The CLI and Rust example share the JSONL adapter.

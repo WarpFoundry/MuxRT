@@ -362,6 +362,14 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(sorted(found - listed), [], "new layer violations")
         self.assertEqual(sorted(listed - found), [], "fixed violations still in allowlist.txt")
 
+    def test_shipping_code_does_not_import_offline_optimizer_or_fixtures(self):
+        for path in files(PLATFORM_PY + PLUGIN_PY + PRODUCT_TOOLS + ["builders/graph"], ".py"):
+            if path.parent == ROOT / "builders/graph" and path.name.startswith(("check_", "test_")):
+                continue
+            for name in imported(ast.parse(path.read_text(), str(path))):
+                self.assertNotIn(name.split(".")[0], {"axonmill", "tests", "replays"},
+                                 f"{rel(path)} imports {name}")
+
     def test_abi1_legacy_table_only_shrinks_and_names_existing_plugins(self):
         table = json.loads((ROOT / "src/platform/python/runtime/abi1_legacy.json").read_text())
         for section, entries in table.items():

@@ -50,7 +50,7 @@ ROWS = 24
 
 def worker():
     spec = importlib.util.spec_from_file_location(
-        "transformers_worker", ROOT / "src/plugins/llm/transformers/worker.py")
+        "transformers_worker", ROOT / "tests/fixtures/transformers/worker.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

@@ -1,4 +1,4 @@
-"""Package a Hugging Face checkpoint for the shipped Transformers decoder without loading it.
+"""Package a Hugging Face checkpoint for the reference Transformers decoder without loading it.
 
 Covers `prepare_model.py`: the architecture whitelist is read from the plugin worker, the
 checkpoint is linked into a package whose manifest the catalog accepts, and the resident
@@ -30,7 +30,7 @@ def checkpoint(root, architecture):
 
 
 def prepare(*args):
-    return subprocess.run([sys.executable, str(TOOLS / "prepare_model.py"), *map(str, args)],
+    return subprocess.run([sys.executable, str(ROOT / "tests/fixtures/transformers/prepare_model.py"), *map(str, args)],
                           capture_output=True, text=True, cwd=ROOT)
 
 

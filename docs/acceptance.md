@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 从产品中移除 Transformers eager 解码入口
+
+2026-12-21，删除 `llm.transformers` 产品注册、插件清单和失去调用方的 `unit_module`。
+历史工作进程与打包工具仅留在 `tests/fixtures/transformers/`。原有模型包自带工作进程。
+原生产品入口见[自回归运行目录](graph-runtime.md#build-a-runnable-decoder-directory)。
+
+- `tests.boundaries.layers` 通过 5 项检查，包括运行时和构建器的离线依赖边界。
+- `tests.plugins.transformers_package`、`tests.plugins.transformers_sampling` 和
+  `tests.harness.transformers_chat` 通过。后者在 RTX 5060 Ti 上使用 SmolLM2-135M-Instruct，
+  验证贪心、固定种子、不同种子和字符串停止。原生文本续写不提供这些完整聊天语义。
+- 使用 AxonMill b3b50af、已安装的原生运行时和构建器分别构建 ONNX 与 Torch Export 包。
+  同一检查点核验 272 个参数，容量 128、连续执行 16 轮，提示词 `The capital of France is`
+  的 12 token 续写文本逐字节相同。ONNX 包权重及清单与迁移前的单目录预览一致。
+  此项验证制品兼容性，不包含外部性能对照。
+
 ## 自回归独立运行目录
 
 2026-12-21，AxonMill b3b50af 与 MuxRT 本机 decoder-runtime、decoder-builder 预览包

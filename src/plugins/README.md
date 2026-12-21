@@ -5,7 +5,7 @@ Plugin units are grouped by what they serve:
 | Directory | Units | Serves |
 | --- | --- | --- |
 | `devices/` | `cuda`, `host`, `intel_npu`, shared CUDA graph and paged attention helpers | one hardware provider each, every model type |
-| `llm/` | `execution`, `decoding`, `operators`, `transformers` | Native token scheduling, optional decoding strategies, kernels and the optional checkpoint adapter |
+| `llm/` | `execution`, `decoding`, `operators` | Native token scheduling, optional decoding strategies and kernels |
 | `common/` | `memory`, `tasks`, `transport` | capabilities shared by every model type |
 | `protocols/` | `native`, `openai`, `anthropic` | HTTP request and response adapters |
 

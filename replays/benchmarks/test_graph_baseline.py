@@ -638,6 +638,28 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(len(narrow), 6)
         self.assertTrue(all(len(row["medians_ms"]) == 2 for row in narrow))
 
+    def test_resident_graphs_keep_separate_sessions(self):
+        onnx = read("resident-graphs/summary")
+        torch = read("resident-graphs/torch-summary")
+        self.assertEqual(onnx["binding"]["probe_sha256"], torch["binding"]["probe_sha256"])
+        self.assertEqual(onnx["binding"]["models"]["b"]["graph_sha256"],
+                         torch["binding"]["models"]["b"]["graph_sha256"])
+        for record, source in ((onnx, "primary"), (torch, "peer")):
+            models = record["binding"]["models"]
+            self.assertEqual(models["a"]["graph_sha256"], read("paired-depth/both")[source]["graph_sha256"])
+            self.assertNotEqual(models["a"]["weights_sha256"], models["b"]["weights_sha256"])
+            self.assertTrue(record["repeated_speedup"])
+            self.assertTrue(record["reduced_driver_memory"])
+            for label, credit in (("full", 0), ("compact", 192)):
+                for row in record[label]["panels"]:
+                    peak = sum(m["peak_mib"] for m in models.values())
+                    self.assertEqual(row["grant_mib"], peak-credit if row["shared"] else peak)
+                    self.assertEqual(row["pairs"], 32)
+                for pair in record[label]["comparisons"]:
+                    self.assertFalse(pair["slower_phases"])
+                    self.assertGreater(pair["p95_speedup"], 1)
+                    self.assertGreater(pair["throughput_ratio"], 1)
+
     def test_sdk_switches_with_identical_deployment(self):
         root = "sdk-switches/"
         summary = read(root+"both")

@@ -1111,6 +1111,38 @@ for file in prefix-plan.json deploy.json package/{muxrt_model.json,weights.bin,w
 done
 ```
 
+### 两个独立解码器共驻实验
+
+[SerialModels](../../src/platform/native/include/muxrt/serial_models.hpp) 在串行命令循环中将任务名映射到独立模型。
+每个模型只允许一个活动会话。租用期间保留子模型及其缓冲区的所有权，转发预算和追加输入，
+会话结束、取消或异常销毁后释放该槽位。该接口不合并权重、KV 页或执行图，不提供跨模型合批。
+默认 graph worker 仍按一个部署包运行。只有下列原生实验程序显式组合两个图实例。
+
+A 和 B 指向不同权重的单流 BF16 增量贪心图包。两个包都应由受信任的本地构建产生。
+要求同一设备，输入长度不超过任一包的预填充块和词表范围。复验时使用 CUDA 13、
+支持 BF16 的单卡与 nlohmann/json 开发头文件。OUT 使用绝对路径，CPU 为允许的逻辑核。
+
+```sh
+mkdir -p "$OUT"
+nvcc -O3 -std=c++17 --default-stream per-thread -arch=sm_120 \
+  -Isrc/platform/native/include -Isrc/plugins/devices/cuda/native/include \
+  replays/benchmarks/graph_cuda/resident.cu -ldl -o "$OUT/resident"
+for trial in plain reduced; do
+  flag=
+  if [ "$trial" = reduced ]; then flag=--share-context; fi
+  taskset -c "$CPU" python -m replays.benchmarks.graph_resident \
+    "$HOST" "$OUT/resident" "$A" "$B" --length 64 --decode 16 --pairs 32 $flag > "$OUT/$trial.json"
+done
+(cd "$AXONMILL" && python -S -m axonmill.compilers.resident_graphs \
+  "$OUT/plain.json" "$OUT/reduced.json") > "$OUT/summary.json"
+```
+
+每个图先用安装版宿主独立生成参考 ID。实验程序使用相同原生加载器和命令循环，
+通过两个独立进程或一个共用进程交替执行。对照组相加两份完整固定额度。只有 reduced
+的共用进程按构建器的 448 MiB 预留规则扣除一次 192 MiB 上下文预算。每个模型的会话、
+工作区与池外余量仍然分别计费。该策略仅为当前设备上的实验，其他设备需重新验证。
+以输入长度 32 和另一入口的 A 包重跑一轮。见[实测数据和限制](../../docs/acceptance.md#两个独立解码器共驻实验)。
+
 ### SDK 进程切换对照
 
 使用下节的同一对工作进程和固定的图包。保留原有 ABBA 面板，在第二轮将每个完整的

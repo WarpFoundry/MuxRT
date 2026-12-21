@@ -202,6 +202,52 @@ int main() {
         current.reset();
         assert(arena.stats().live==0);
     }
+    // Release a snapshot while a new page is pending. Compaction changes
+    // host offsets, but the rollback checkpoint and device IDs stay absolute.
+    {
+        BufferArena arena(SessionMemory(plan,"cpu:0",pool,65536));
+        auto pages=std::make_shared<RowLayout>();
+        pages->capacity=16384;
+        pages->width=4;
+        pages->window=5;
+        bool fail=false;
+        pages->map=[&](void* dir,unsigned first,const void* data,unsigned count,uint64_t) {
+            assert(count==1);
+            static_cast<const void**>(dir)[first]=data;
+            if (fail) throw std::runtime_error("mapping failed");
+        };
+        std::shared_ptr<PagedRow> current, snapshot;
+        auto stage=[&] {
+            return PagedRow::stage(pages,current.get(),arena,current ? current->size() : 0,4,4,
+                                   [&](auto n){return arena.allocate(n,[]{});});
+        };
+        for (unsigned id=0;id<pages->count();++id) {
+            if (id==12) {
+                auto abandoned=stage();
+                assert(snapshot->page(0));
+                snapshot.reset();
+                assert(abandoned->page(id) && current->page(id-1));
+            }
+            if (id && id%31==0) {
+                fail=true;
+                auto live=arena.stats().live;
+                try { stage(); assert(false); } catch (const std::runtime_error&) {}
+                fail=false;
+                assert(current->count()==id && current->page(id-1) && arena.stats().live==live);
+            }
+            auto next=stage();
+            *static_cast<unsigned*>(next->writable())=id;
+            next->commit();
+            current=std::move(next);
+            if (!id) snapshot=current;
+            auto dir=static_cast<const unsigned* const*>(current->directory());
+            for (auto i=current->first_page();i<=id;++i)
+                assert(dir[i]==current->page(i) && *dir[i]==i);
+            assert(current->host_page_slots()<=32);
+        }
+        current.reset();
+        assert(!arena.stats().live);
+    }
     // The ring has exactly the inspected budget. Exercise non-page-sized
     // chunks, tail completion, wrap padding and discarded writes.
     for (unsigned block : {1u,4u,5u,8u,11u,16u}) for (unsigned window : {1u,3u,5u,12u,19u}) {
@@ -254,6 +300,7 @@ int main() {
         }
         // One directory and ring each for the abandoned first turn and its retry.
         assert(blocked && arena.stats().allocations==4);
+        assert(current->host_page_slots()<=3*pages->physical_pages());
         current.reset();
         assert(!arena.stats().live);
     }

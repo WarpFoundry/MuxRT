@@ -93,8 +93,8 @@ class PagedRow {
     };
     struct Store {
         std::shared_ptr<const RowLayout> layout;
-        // Logical IDs are indices into pages. Only a shared physical pool
-        // needs a free list. This store has one writer and owns every run.
+        // The device directory, checkpoints and pins use absolute page IDs.
+        // Only the host descriptor vector slides as old views disappear.
         uint32_t committed=0;
         const PagedRow* pending=nullptr;
         // The first lease holds the directory or the entire direct run.
@@ -104,7 +104,7 @@ class PagedRow {
         unsigned char* next_run(size_t added,uint64_t stride) const {
             if (pages.empty()) return origin;
             const auto slots=layout->physical_pages();
-            const auto first=(pages[oldest].base-origin)/stride;
+            const auto first=(at(oldest).base-origin)/stride;
             auto next=(pages.back().base-origin)/stride+1;
             if (next>first && next+added>slots) next=0;
             if (next+added>(next<=first ? first : slots))
@@ -113,7 +113,25 @@ class PagedRow {
         }
         std::vector<Page> pages;
         uint64_t row_bytes;
-        uint32_t direct_pages=0, oldest=0;
+        uint32_t direct_pages=0, oldest=0, base_id=0;
+        size_t end_page() const { return base_id+pages.size(); }
+        Page& at(uint32_t id) { return pages.at(id-base_id); }
+        const Page& at(uint32_t id) const { return pages.at(id-base_id); }
+
+        void retire() noexcept {
+            while (oldest<end_page() && !at(oldest).pins) {
+                auto& page=at(oldest++);
+                page.buffer.reset();
+                page.base=nullptr;
+            }
+            // Move at most one live descriptor per retired descriptor, amortized.
+            // Keep the allocation for subsequent turns, even on rollback.
+            const auto dead=oldest-base_id;
+            if (dead && dead>=pages.size()-dead) {
+                pages.erase(pages.begin(),pages.begin()+dead);
+                base_id=oldest;
+            }
+        }
 
         Store(std::shared_ptr<const RowLayout> l, Buffer b, uint64_t row)
             :layout(std::move(l)),storage(std::move(b)),row_bytes(row) {}
@@ -127,7 +145,7 @@ class PagedRow {
     struct Staging { explicit Staging() = default; };
 public:
     PagedRow(Staging, std::shared_ptr<Store> s,uint32_t count)
-        :store(std::move(s)),length(store->committed+count),extent(count),checkpoint(store->pages.size()) {
+        :store(std::move(s)),length(store->committed+count),extent(count),checkpoint(store->end_page()) {
         if (store->pending) throw std::logic_error("overlapping page appends");
         store->pending=this;
     }
@@ -135,18 +153,12 @@ public:
     ~PagedRow() {
         // A snapshot keeps its PagedRow alive. Never trim through an older
         // view, even when a newer block has already committed.
-        if (destination && store->layout->window) --store->pages[first].pins;
+        if (destination && store->layout->window) --store->at(first).pins;
         if (store->pending==this) {
-            while (store->pages.size()>checkpoint) store->pages.pop_back();
+            while (store->end_page()>checkpoint) store->pages.pop_back();
             store->pending=nullptr;
         }
-        if (store->layout->window) {
-            while (store->oldest<store->pages.size() && !store->pages[store->oldest].pins) {
-                auto& page=store->pages[store->oldest++];
-                page.buffer.reset();
-                page.base=nullptr;
-            }
-        }
+        if (store->layout->window) store->retire();
     }
 
     template<class Allocate>
@@ -173,9 +185,10 @@ public:
             const auto end=row->count();
             auto added=end-row->checkpoint;
             // Grow with the touched prefix instead of the maximum context.
-            if (end>s->pages.capacity()) {
+            const size_t needed=s->pages.size()+added;
+            if (needed>s->pages.capacity()) {
                 auto growth=s->pages.capacity()+s->pages.capacity()/2;
-                s->pages.reserve(std::max<size_t>(end,std::min<size_t>(layout->count(),growth)));
+                s->pages.reserve(std::max<size_t>(needed,std::min<size_t>(layout->count(),growth)));
             }
             std::optional<Buffer> run;
             unsigned char* base;
@@ -207,9 +220,9 @@ public:
         }
         if (layout->window) {
             if (pos>=layout->window) row->first=(pos+1-layout->window)/layout->width;
-            ++s->pages.at(row->first).pins;
+            ++s->at(row->first).pins;
         }
-        row->destination=s->pages.at(pos/layout->width).base+(pos%layout->width)*bytes;
+        row->destination=s->at(pos/layout->width).base+(pos%layout->width)*bytes;
         return row;
     }
 
@@ -231,6 +244,7 @@ public:
     uint32_t width() const { return store->layout->width; }
     uint32_t count() const { return 1+(length-1)/width(); }
     uint32_t first_page() const { return first; }
+    size_t host_page_slots() const { return store->pages.capacity(); }
     const void* contiguous_data() const {
         if (store->layout->contiguous) return store->storage.data();
         return count()<=store->direct_pages ? store->pages.front().base : nullptr;
@@ -240,14 +254,14 @@ public:
         if (id<first || id>=count()) throw std::out_of_range("page beyond committed view");
         if (store->layout->contiguous)
             return static_cast<const unsigned char*>(store->storage.data())+id*store->layout->page_bytes(store->row_bytes);
-        return store->pages.at(id).base;
+        return store->at(id).base;
     }
     uint64_t charge_in(const BufferArena& arena) const {
         if (!arena.owns(store->storage)) return 0;
         if (store->layout->contiguous) return store->storage.size();
         if (store->ring) return BufferArena::charge(store->storage.size())+store->ring->size();
         // Releasing a partial run does not return its allocation.
-        const auto start=store->pages[store->oldest].run_start;
+        const auto start=store->at(store->oldest).run_start;
         return BufferArena::charge(store->storage.size())+
                (count()-start)*BufferArena::charge(store->layout->page_bytes(store->row_bytes));
     }

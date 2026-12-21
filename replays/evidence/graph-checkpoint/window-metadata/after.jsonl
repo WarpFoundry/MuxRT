@@ -1,0 +1,6 @@
+{"arena_live_bytes":67840,"begin":0,"end":1024,"largest_request_bytes":1064,"new_calls":1049,"requested_bytes":69672,"ring":false}
+{"arena_live_bytes":67840,"begin":1024,"end":16384,"largest_request_bytes":64,"new_calls":15456,"requested_bytes":987648,"ring":false}
+{"arena_live_bytes":67840,"begin":16384,"end":131072,"largest_request_bytes":64,"new_calls":115405,"requested_bytes":7374448,"ring":false}
+{"arena_live_bytes":68096,"begin":0,"end":1024,"largest_request_bytes":1064,"new_calls":1035,"requested_bytes":69000,"ring":true}
+{"arena_live_bytes":68096,"begin":1024,"end":16384,"largest_request_bytes":64,"new_calls":15360,"requested_bytes":983040,"ring":true}
+{"arena_live_bytes":68096,"begin":16384,"end":131072,"largest_request_bytes":64,"new_calls":114688,"requested_bytes":7340032,"ring":true}

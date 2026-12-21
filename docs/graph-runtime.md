@@ -86,9 +86,26 @@ A complete comparison writes `suite.json` and returns 0 for parity or 1
 for a failed gate. A failed gate on one checkpoint still allows the other
 comparisons to run. Invalid evidence or a failed capture stops the suite.
 The runner leaves completed reports in the requested new output directory.
-It never publishes a model. To independently replay the decisions use
+By default it only generates reports. To independently replay the decisions use
 `check-decoder-suite-v1 --require-selection` with one `--workload` triple
 (name, original labels file, report directory) per checkpoint.
+
+### Deliver a full suite in the same run
+
+With AxonMill 2a9bdc9 or a compatible verifier, append
+`--bundle-output "$RELEASE"` to the suite command. Choose a new directory
+outside the reports tree. The runner includes text assets when building
+temporary pairs. When using `--pairs`, build the pairs with `--text` first.
+
+The runner keeps one measured deployment per passing checkpoint in private
+staging while the remaining checkpoints run. It deletes temporary exports
+and the peer deployment after each comparison. Allow space for the retained
+weights and the final copies. The verifier replays the internal choices,
+checks the entire external suite and runs a native generation test per
+bundle. Only a successful suite produces the release directory. A failed
+comparison leaves reports and no bundles. Prebuilt pairs remain untouched.
+For the example above, run `"$RELEASE/first/bin/muxrt" generate "$RELEASE/first" "Hello" 12`.
+The suite report records each bundle's policy digest.
 
 ## Deliver a measured decoder after qualification
 

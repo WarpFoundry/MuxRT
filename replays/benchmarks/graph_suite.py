@@ -22,8 +22,21 @@ def run(args):
         raise ValueError("expected positive session budget")
     if args.output.exists() or args.output.is_symlink():
         raise FileExistsError(args.output)
+    release = args.bundle_output
+    if release and (release.exists() or release.is_symlink()):
+        raise FileExistsError(release)
+    if release and (release.resolve().is_relative_to(args.output.resolve())
+                    or args.output.resolve().is_relative_to(release.resolve())):
+        raise ValueError("separate the bundle and report directories")
     args.output.mkdir(parents=True)
-    command = [args.verifier or args.optimizer, "check-decoder-suite-v1", "--require-selection"]
+    with TemporaryDirectory(dir=args.output) as tmp:
+        return collect(args, Path(tmp))
+
+
+def collect(args, staging):
+    release = args.bundle_output
+    workloads = []
+    eligible = True
     for name, checkpoint in args.workload:
         source = Path(checkpoint)
         output = args.output/name
@@ -41,23 +54,40 @@ def run(args):
                 subprocess.run([args.optimizer, "decoder-v1", "--muxrt", args.host,
                                 "--checkpoint", source, "--capacity", str(CAPACITY),
                                 "--auto-tune", "--max-session-mib", str(args.max_session_mib),
-                                "--audit-weights", "--keep-exports", "--output", pair], check=True)
+                                "--audit-weights", "--keep-exports", *(["--text"] if release else []),
+                                "--output", pair], check=True)
             job = argparse.Namespace(**vars(args))
             job.source, job.panel, job.converted_labels = source, panel, labels
             job.pair, job.output = pair, output
             # A valid negative result is needed for the cross-workload diagnosis.
-            graph_qualification.run(job)
+            status = graph_qualification.run(job)
+            if status != 0:
+                eligible = False
             primary = json.loads((pair/"pair.json").read_bytes())["planned_from"]
             trials = (pair/primary/"competition/trials.json").read_bytes()
             (output/"trials.json.gz").write_bytes(gzip.compress(trials, mtime=0))
             shutil.copyfile(pair/"weight-audit.json", output/"weight-audit.json")
             if labels:
                 labels = shutil.copyfile(labels, output/"labels.json.gz")
-            command.extend(["--workload", name, labels or LABELS, output])
+            deployment = pair/"onnx"
+            if release and eligible and not args.pairs:
+                # Retain only one measured deployment across temporary pair cleanup.
+                deployment = deployment.rename(staging/name)
+            workloads.append((name, labels or LABELS, output, deployment))
+    command = [args.verifier or args.optimizer]
+    if release and eligible:
+        command.extend(["promote-decoder-suite-v1", "--bundle-runtime", args.host, "--output", release])
+    else:
+        command.extend(["check-decoder-suite-v1", "--require-selection"])
+    for name, labels, output, deployment in workloads:
+        command.extend(["--workload", name, labels, output])
+        if release and eligible:
+            command.append(deployment)
     result = subprocess.run(command, stdout=subprocess.PIPE)
     if result.returncode not in (0, 1):
         result.check_returncode()
-    if json.loads(result.stdout)["passed"] is not (result.returncode == 0):
+    report = json.loads(result.stdout)
+    if report["passed"] is not (result.returncode == 0) or report["passed"] != eligible:
         raise ValueError("inconsistent decoder suite result")
     (args.output/"suite.json").write_bytes(result.stdout)
     return result.returncode
@@ -70,6 +100,8 @@ if __name__ == "__main__":
     parser.add_argument("--workload", nargs=2, action="append", required=True, metavar=("NAME", "CHECKPOINT"))
     parser.add_argument("--sglang-path", type=Path)
     parser.add_argument("--verifier", type=Path)
+    parser.add_argument("--bundle-output", type=Path,
+                        help="deliver native text bundles only if every paired workload passes")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--pairs", type=Path, help="use prebuilt measured pairs stored under their workload names")
     mode.add_argument("--max-session-mib", type=int, help="auto-tune temporary pairs with this workspace budget")

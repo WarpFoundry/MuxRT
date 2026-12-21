@@ -18,10 +18,11 @@ class SuiteTest(unittest.TestCase):
         a.mkdir()
         b.mkdir()
         self.args = argparse.Namespace(host="host", optimizer="optimizer", verifier=None, panel="panel",
-                                       original=a, output=self.root/"reports", pairs=None, max_session_mib=128,
+                                       original=a, output=self.root/"reports", bundle_output=None, pairs=None, max_session_mib=128,
                                        workload=[("a", a), ("b", b)])
 
     def test_continue_after_negative_decision_and_reclaim_exports(self):
+        self.args.bundle_output = self.root/"release"
         jobs = []
         def convert(panel, original, target, output):
             output.mkdir()
@@ -44,6 +45,7 @@ class SuiteTest(unittest.TestCase):
                 (pair/"pair.json").write_text('{"planned_from":"onnx"}')
                 (pair/"weight-audit.json").write_text("{}")
                 return CompletedProcess(command, 0)
+            self.assertEqual(command[1], "check-decoder-suite-v1")
             self.assertIn("--require-selection", command)
             self.assertEqual(command.count("--workload"), 2)
             self.assertEqual(command[-2].read_bytes(), b"converted")
@@ -60,6 +62,46 @@ class SuiteTest(unittest.TestCase):
         for job in jobs:
             self.assertTrue((job.output/"weight-audit.json").is_file())
             self.assertTrue((job.output/"trials.json.gz").is_file())
+
+    def test_bundles_use_only_retained_measured_deployments(self):
+        self.args.bundle_output = self.root/"release"
+        deployments = []
+        def build(command, **options):
+            if command[1] == "decoder-v1":
+                self.assertIn("--text", command)
+                pair = command[-1]
+                (pair/"onnx/competition").mkdir(parents=True)
+                (pair/"onnx/competition/trials.json").write_text("{}")
+                (pair/"pair.json").write_text('{"planned_from":"onnx"}')
+                (pair/"weight-audit.json").write_text("{}")
+                (pair/"exports").mkdir()
+                return CompletedProcess(command, 0)
+            self.assertEqual(command[1], "promote-decoder-suite-v1")
+            self.assertEqual(command[command.index("--output")+1], self.args.bundle_output)
+            deployments.extend(command[i+4] for i, key in enumerate(command) if key == "--workload")
+            self.assertEqual([d.name for d in deployments], ["a", "b"])
+            for folder in deployments:
+                self.assertTrue((folder/"competition/trials.json").exists())
+                self.assertFalse((folder.parent/"exports").exists())
+            return CompletedProcess(command, 0, b'{"passed":true}')
+
+        def capture(job):
+            job.output.mkdir()
+            return 0
+
+        self.args.workload[1] = ("b", self.args.original)
+        with patch.object(graph_suite.graph_qualification, "run", side_effect=capture), \
+             patch.object(graph_suite.subprocess, "run", side_effect=build):
+            self.assertEqual(graph_suite.run(self.args), 0)
+        self.assertTrue(deployments)
+        self.assertFalse(any(folder.exists() for folder in deployments))
+
+    def test_bundle_output_must_be_new_and_separate(self):
+        for dest in (self.root, self.args.output, self.args.output/"nested"):
+            self.args.bundle_output = dest
+            with self.assertRaises((ValueError, FileExistsError)):
+                graph_suite.run(self.args)
+        self.assertFalse(self.args.output.exists())
 
     def test_prebuilt_pairs_survive_capture_failure(self):
         self.args.pairs = self.root

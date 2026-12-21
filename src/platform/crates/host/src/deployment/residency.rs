@@ -662,6 +662,7 @@ mod tests {
             Some(sample(None, 105)),
             vec![],
             None,
+            false,
         )
         .unwrap();
         let mut second = catalog();
@@ -760,6 +761,7 @@ mod tests {
                 Some(sample(None, time)),
                 vec![],
                 None,
+                false,
             )
             .unwrap()
         };
@@ -838,7 +840,7 @@ mod tests {
             ]
         };
         let save = |base, layouts| {
-            Report::save_profiles(&cat, cache.path(), primary(), base, layouts, None)
+            Report::save_profiles(&cat, cache.path(), primary(), base, layouts, None, false)
         };
         assert!(save(None, upgrades()).is_err());
         save(Some(sample(None, 110)), upgrades()).unwrap();
@@ -1208,10 +1210,64 @@ mod tests {
 
     #[cfg(feature = "scheduler")]
     #[test]
+    fn memory_tolerance_keeps_a_cheaper_compact_tie() {
+        use timings::{Report, Sample};
+        let mut cat = catalog();
+        let mut compact = cat.plans[0].clone();
+        compact.id = "compact".into();
+        compact.resident_mib.insert("pool".into(), 60);
+        compact.options = json!({});
+        cat.plans[0].options["muxrt_resolution"] = json!({"smaller_plan": compact});
+        let sample = |total: u64| {
+            let batch = serde_json::from_value(json!({
+                "count": 1, "batch_width": 1,
+                "first_output_us": 20, "remaining_us": total - 20
+            }))
+            .unwrap();
+            Sample::aggregate(None, vec![batch]).unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let pick = |time, pct, memory| {
+            let mut c = cat.clone();
+            Report::save_profiles(
+                &c,
+                dir.path(),
+                vec![sample(100)],
+                Some(sample(time)),
+                vec![],
+                pct,
+                memory,
+            )
+            .unwrap();
+            select_with_cache(
+                &mut c,
+                Memory::from([("pool".into(), 140)]),
+                Some(dir.path()),
+            )
+            .unwrap();
+            c.plans[0].id.clone()
+        };
+        assert_eq!(pick(102, Some(2), true), "compact");
+        assert_eq!(pick(103, Some(2), true), "p");
+        assert_eq!(pick(102, Some(2), false), "p");
+        assert!(Report::save_profiles(
+            &cat,
+            dir.path(),
+            vec![sample(100)],
+            Some(sample(102)),
+            vec![],
+            None,
+            true
+        )
+        .is_err());
+    }
+
+    #[cfg(feature = "scheduler")]
+    #[test]
     fn completion_tolerance_is_anchored_to_the_fastest_eligible_layout() {
         use timings::{Report, Sample};
         let dir = tempfile::tempdir().unwrap();
-        let pick = |pct, times: [(u64, u64); 3], deadline: u64, budget| {
+        let select = |pct, times: [(u64, u64); 3], deadline: u64, budget, memory| {
             let mut cat = catalog();
             let samples = [None, Some("small"), Some("full")]
                 .into_iter()
@@ -1228,7 +1284,7 @@ mod tests {
                     Sample::aggregate(id.map(str::to_owned), vec![batch]).unwrap()
                 })
                 .collect();
-            Report::save_profiles(&cat, dir.path(), samples, None, vec![], pct).unwrap();
+            Report::save_profiles(&cat, dir.path(), samples, None, vec![], pct, memory).unwrap();
             select_with_cache(
                 &mut cat,
                 Memory::from([("pool".into(), budget)]),
@@ -1237,7 +1293,11 @@ mod tests {
             .unwrap();
             cat.plans[0].options[SELECTED].clone()
         };
+        let pick = |pct, times, deadline, budget| select(pct, times, deadline, budget, false);
         let times = [(5, 1020), (40, 1000), (20, 1010)];
+        assert_eq!(select(Some(1), times, 0, 140, true), "small");
+        assert_eq!(select(Some(2), times, 0, 140, true), json!(null));
+        assert_eq!(select(Some(2), times, 1000, 140, true), "small");
         assert_eq!(pick(None, times, 0, 140), "small");
         assert_eq!(pick(Some(0), times, 0, 140), "small");
         // Full is exactly on the inclusive boundary. The base is only

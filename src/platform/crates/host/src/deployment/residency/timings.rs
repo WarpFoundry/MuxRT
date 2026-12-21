@@ -220,6 +220,8 @@ impl Sample {
 pub(super) struct Report {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion_slack_pct: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prefer_memory: bool,
     pub key: String,
     pub samples: Vec<Sample>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -285,6 +287,7 @@ impl Report {
             }
         };
         base.layout.is_none()
+            && (!self.prefer_memory || self.completion_slack_pct.is_some())
             && (self.completion_slack_pct.is_none()
                 || (!base.batches.is_empty() && !base.batches.iter().any(|b| b.balance_phases)))
             && valid_other
@@ -311,7 +314,7 @@ impl Report {
 
     #[cfg(all(feature = "scheduler", test))]
     pub fn save(cat: &Catalog, cache: &Path, samples: Vec<Sample>) -> Result<Self> {
-        Self::save_profiles(cat, cache, samples, None, vec![], None)
+        Self::save_profiles(cat, cache, samples, None, vec![], None, false)
     }
 
     #[cfg(feature = "scheduler")]
@@ -322,9 +325,11 @@ impl Report {
         smaller_profile: Option<Sample>,
         smaller_layouts: Vec<Sample>,
         completion_slack_pct: Option<u32>,
+        prefer_memory: bool,
     ) -> Result<Self> {
         let report = Self {
             completion_slack_pct,
+            prefer_memory,
             smaller_profile,
             smaller_layouts,
             key: identity(cat, 0)?,
@@ -407,9 +412,12 @@ impl Report {
             let ceiling = u128::from(fastest) * (100 + u128::from(pct)) / 100;
             for tier in &mut tiers {
                 let rank = tier.rank.as_mut().unwrap();
-                // Keep the true starting latency even outside the band.
-                // Shared-pool ties compare savings from each plan's base.
-                rank.2 = tier.sample.as_ref().unwrap().first_output_us;
+                // Equal ranks are pruned in ascending resident order. For
+                // memory preference keep this component neutral, including
+                // in shared pools where it otherwise rewards first output.
+                if !self.prefer_memory {
+                    rank.2 = tier.sample.as_ref().unwrap().first_output_us;
+                }
                 if rank.0 == overrun && u128::from(rank.1) <= ceiling {
                     rank.1 = fastest;
                 }
@@ -419,7 +427,10 @@ impl Report {
         // measured saving elsewhere. Only discard it when ranking locally.
         if !joint {
             let base = tiers.pop().unwrap();
-            tiers.retain(|t| cost(t) < cost(&base));
+            tiers.retain(|t| {
+                cost(t) < cost(&base)
+                    || (self.prefer_memory && t.resident < base.resident && cost(t) == cost(&base))
+            });
             tiers.push(base);
         }
         tiers.sort_by_key(|t| (t.resident, cost(t), t.smaller));

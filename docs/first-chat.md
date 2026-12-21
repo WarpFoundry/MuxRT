@@ -397,6 +397,23 @@ not. Zero only breaks exact completion ties. Omission preserves the
 original objective. Use a nonnegative integer and choose the tolerance
 from the workload's latency requirements.
 
+For a memory-constrained service add `"prefer_memory": true` alongside
+`completion_slack_pct`. For example, with a tolerance of 2% and a
+fastest total of 500 ms, the host chooses the smallest resident grant
+among eligible layouts completing within 510 ms. A lower-charge profile
+may win even when the original profile already meets this limit.
+The tolerance applies after the phase and deadline checks. Setting the
+flag without a tolerance is rejected. The default still favors earlier
+first output. Check first-output latency on held-out requests, since
+a cheaper layout can take longer to start.
+
+With memory preference, `muxrt tune` also reports `charges` in trial
+order (primary samples, alternate base, alternate layouts). Each entry
+identifies the profile, layout and pool resident MiB. These are planned
+reservations. Measure live process peaks separately. Resolution always
+recomputes grants from the catalog. The diagnostic charges are excluded
+from the timing cache.
+
 The host compares measurements across both profiles when
 `compare_profiles` is enabled. The threshold stays anchored to the same
 calibration even if some layouts become unaffordable. The planner can

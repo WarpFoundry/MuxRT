@@ -58,6 +58,8 @@ enum Workload {
         #[serde(default)]
         compare_profiles: bool,
         completion_slack_pct: Option<u32>,
+        #[serde(default)]
+        prefer_memory: bool,
     },
 }
 
@@ -88,8 +90,13 @@ impl Workload {
                 batches,
                 checks,
                 completion_slack_pct,
+                prefer_memory,
                 ..
             } => {
+                ensure!(
+                    !prefer_memory || completion_slack_pct.is_some(),
+                    "prefer_memory requires completion_slack_pct"
+                );
                 ensure!(
                     completion_slack_pct.is_none() || !batches.iter().any(|b| b.balance_phases),
                     "completion_slack_pct and balance_phases use different ranking objectives"
@@ -510,12 +517,13 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
     } else {
         None
     };
-    let slack = match &workload {
+    let (slack, prefer_memory) = match &workload {
         Workload::Mix {
             completion_slack_pct,
+            prefer_memory,
             ..
-        } => *completion_slack_pct,
-        Workload::Single(_) => None,
+        } => (*completion_slack_pct, *prefer_memory),
+        Workload::Single(_) => (None, false),
     };
     let schedule = workload.batches(plan.max_sessions.map_or(1, |n| n.get()), &plan.tasks)?;
     let batches = &schedule.batches;
@@ -568,6 +576,7 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         .chain(choices.iter().map(|l| (Some(l), None)))
         .chain(alternative.as_ref().map(|p| (None, Some(p))))
         .chain(upgrades.iter().map(|l| (Some(l), alternative.as_ref())));
+    let mut charges = Vec::new();
     for (layout, profile) in variants {
         let mut variant = cat.clone();
         let is_smaller = profile.is_some();
@@ -583,6 +592,13 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
         if let Some(layout) = layout {
             p.options[SELECTED] = json!(layout.id);
             *p.resident_mib.get_mut(pool).context("missing pool")? += layout.extra_mib;
+        }
+        if prefer_memory {
+            charges.push(json!({
+                "profile": p.profile,
+                "layout": layout.map(|l| &l.id),
+                "resident_mib": p.resident_mib[pool],
+            }));
         }
         let required = p.fixed_peak()[pool]
             .checked_add(reserved)
@@ -616,14 +632,21 @@ pub(crate) fn tune(path: &Path, workload: &Path) -> Result<Value> {
             samples.push(sample);
         }
     }
-    Ok(serde_json::to_value(Report::save_profiles(
+    let mut report = serde_json::to_value(Report::save_profiles(
         &cat,
         &crate::settings::cache_dir(root),
         samples,
         smaller,
         smaller_layouts,
         slack,
-    )?)?)
+        prefer_memory,
+    )?)?;
+    // Diagnostics only. Resolution recomputes charges from the live
+    // catalog, never from a calibration file.
+    if prefer_memory {
+        report["charges"] = json!(charges);
+    }
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -779,6 +802,10 @@ mod tests {
         assert!(!parse(json!({"batches":[batch,batch]})).unwrap().legacy);
         assert!(parse(json!({"batches":[]})).is_err());
         assert!(parse(json!({"batches":[batch],"completion_slack_pct":0})).is_ok());
+        assert!(parse(json!({"batches":[batch],"prefer_memory":true})).is_err());
+        assert!(
+            parse(json!({"batches":[batch],"completion_slack_pct":2,"prefer_memory":true})).is_ok()
+        );
         for pct in [json!(-1), json!(1.5), json!(true)] {
             assert!(parse(json!({"batches":[batch],"completion_slack_pct":pct})).is_err());
         }

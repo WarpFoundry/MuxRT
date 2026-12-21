@@ -637,6 +637,12 @@ MuxRT 将这类新计划绑定为 `prefill` 与 `decode` 两个阶段。物理�
 
 AxonMill 的 `--skip-prompt-logits` 需同时满足 `last_logits` 条件。MuxRT 校验 `skip_prompt_logits` 为布尔真并在检查时返回确认。若当前块结束后仍有提示输入，或 `more_prompt` 表示还要续传，引擎省略该请求本轮的词表投影和采样，清零反馈槽，继续提交状态。被省略的位置没有 Top‑8 和非有限值检查。`MUXRT_MEASURE_WORKER_STEPS=bindings` 记录 `skipped_prompt_logits`。`MUXRT_MEASURE_WORKER_STEPS=1` 恢复全行投影。默认关闭，见[对照结果](../../docs/acceptance.md#中间提示块的词表投影)。
 
+AxonMill 322cadb 还会在最后一次状态写入和外部调用之后标记可跳过的图尾。
+`prompt_tail` 为首个可省略节点的逻辑编号，从 0 开始计数。MuxRT 独立检查这个区间，
+拒绝包含输入、历史写入或外部调用的切分。每个请求按实际提示进度决定是否参与合批。
+绑定跟踪用 `skipped_prompt_tail` 记录被省略的物理指令，词表投影仍用原标记。
+不含该字段的旧计划保留原行为。见[两种图的验证记录](../../replays/evidence/graph-checkpoint/prompt-tail/)。
+
 可选字段 `last_rows` 按执行顺序列出紧邻 `last_logits` 前的连续节点。默认计划沿直接相连的逐行 RMS 归一化与残差加法回溯。AxonMill 的可选参数 `--terminal-projections` 允许继续通过线性投影、SiLU、ReLU 和逐行乘法，并追踪最后汇合的并行分支。每个节点都必须被后面的入选节点或词表投影使用，且不能写入历史。加法与乘法要求两侧都是动态行。检查发生在门控融合之前。投影行数可能改变执行内核，启用前需实测分数与延迟。检查器重新验证并回报节点列表。串行和合批均按每个输入自身的行数选择末行，支持已缩减到一行的输入与完整残差相加。完整诊断模式恢复所有行，检查器仍按诊断上界预留空间。旧计划可省略本字段。
 
 以下命令使用同一制品切换请求上限，测量常驻 SDK 的首个返回及后续 16 个 ID 耗时。模型、测量协议和结果见[验收记录](../../docs/acceptance.md#分块预填充与单步解码)。

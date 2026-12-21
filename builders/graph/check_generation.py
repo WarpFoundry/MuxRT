@@ -659,7 +659,7 @@ def attention_blocks(args, root, width):
     refs = []
     for i, part in enumerate(torch.eye(2*width, dtype=torch.bfloat16).chunk(2)):
         refs.append(graph.emit(f"proj{i}", "linear", [x, weight(f"w{i}", part)]))
-    graph.emit("context", "causal_gqa", [x, *refs], width=width)
+    context = graph.emit("context", "causal_gqa", [x, *refs], width=width)
     base, dest, path = root/"gqa-base", root/"gqa-append", root/"gqa.json"
     graph.package(base, args.worker)
     subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
@@ -683,6 +683,54 @@ def attention_blocks(args, root, width):
         assert samples == gold, limit
     attention_batch_check(args, root, graph, json.loads(path.read_bytes()), dest, len(table))
     print("Paged attention matches serial logits across query groups, tails and offsets")
+    if width == 64:
+        y = graph.emit("residual", "add", [x, context])
+        graph.emit("scores", "linear", [y, weight("head", table)])
+        prompt_tail_check(args, root, graph)
+
+
+def prompt_tail_check(args, root, graph):
+    """A final query may be skipped, but its K/V inputs must still advance."""
+    base, path = root/"prompt-base", root/"prompt.json"
+    graph.package(base, args.worker)
+    subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
+                    "--prefill-rows", "16", "--skip-prompt-logits"], check=True)
+    plan = json.loads(path.read_bytes())
+    assert plan["prompt_tail"] == 3
+    for bad in (0, 2, True, 5):
+        try:
+            graph.package(root/"invalid-tail", args.worker, plan=dict(plan, prompt_tail=bad))
+        except ValueError as exc:
+            assert "prompt tail" in str(exc), exc
+        else:
+            raise AssertionError("unsafe prompt cut accepted")
+    jobs = [dict(id=str(n), model="graph", task="forward", trace=True,
+                 input=dict(token_ids=list(range(n)), max_new_tokens=4)) for n in (16, 17, 32, 33)]
+    wire = "".join(json.dumps(row)+"\n" for row in jobs)
+    expected = None
+    for enabled in (False, True):
+        dest = root/f"prompt-{enabled}"
+        control = dict(plan)
+        if not enabled:
+            del control["prompt_tail"]
+        graph.package(dest, args.worker, plan=control, batch_size=4)
+        for flag in ("bindings", "1"):
+            env = dict(os.environ, MUXRT_CACHE=str(dest/"cache"), MUXRT_POLICY="round-robin",
+                       MUXRT_MEASURE_WORKER_STEPS=flag)
+            data = subprocess.check_output([args.host, "run", dest/"deploy.json"], env=env,
+                                           input=wire, text=True, timeout=60)
+            replies = {row["id"]: row for row in map(json.loads, data.splitlines())}
+            ids = [replies[job["id"]]["ok"]["token_ids"] for job in jobs]
+            if expected is None:
+                expected = ids
+            assert ids == expected
+            for name, reply in replies.items():
+                count = (int(name)-1)//16 if enabled and flag == "bindings" else 0
+                for i, step in enumerate(reply["trace"]):
+                    ops = step["resources"]["operators"]
+                    skipped = [op["node"] for op in ops if op.get("skipped_prompt_tail")]
+                    assert skipped == ([3, 4] if i < count else []), (i, skipped)
+    print("Prompt tail validated across mixed batches, K/V boundaries and full traces")
 
 
 @torch.no_grad()

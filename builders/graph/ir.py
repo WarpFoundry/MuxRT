@@ -362,7 +362,7 @@ _PREFIX_FIELDS = {
     "linear_providers", "linear_dispatch",
     "axes", "fallback", "contiguous_history", "coalesce_rows", "scratch_slots", "key_views", "history_windows", "history_pages",
     "score_windows", "parallel_linear", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
-    "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows",
+    "prefill_rows", "last_logits", "skip_prompt_logits", "prompt_tail", "last_rows", "diagnostic_rows",
 }
 
 
@@ -505,6 +505,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
         raise ValueError("worker did not confirm linear provider")
     if plan is not None and "coalesce_rows" in plan and info.get("coalesce_rows") != plan["coalesce_rows"]:
         raise ValueError("worker did not confirm prompt coalescing limit")
+    if plan is not None and "prompt_tail" in plan and info.get("prompt_tail") != plan["prompt_tail"]:
+        raise ValueError("worker did not confirm prompt tail")
     for flag in ("skip_prompt_logits", "contiguous_history"):
         if plan is not None and flag in plan and info.get(flag) is not True:
             raise ValueError(f"worker did not confirm {flag}")

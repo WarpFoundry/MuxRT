@@ -59,7 +59,8 @@ static bool token_batchable(const Instruction& inst,bool matrix) {
 
 static TensorBatch token_batch(const Instruction& inst,size_t limit,bool matrix) {
     using Binding=panels::ScatteredRows;
-    return {limit, [matrix](const auto&,const TensorSpec& out) -> std::optional<Shape> {
+    return {limit, [matrix,inst](const auto& f,const TensorSpec& out) -> std::optional<Shape> {
+        if (inst.omitted(f)) return {};
         // The matrix binding stores one descriptor per request, independent of length.
         if (!matrix && out.shape()[0]>Binding::per_request) return {};
         return Shape{};
@@ -123,7 +124,8 @@ __global__ void batch_attention(const __grid_constant__ AttentionBatch batch,int
 }
 
 static TensorBatch attention_batch(const Instruction& inst,size_t limit) {
-    return {limit, [](const auto&,const TensorSpec&) -> std::optional<Shape> {
+    return {limit, [inst](const auto& f,const TensorSpec&) -> std::optional<Shape> {
+        if (inst.omitted(f)) return {};
         return Shape{};
     }, [inst](const std::vector<TensorBatch::Row>& batch) {
         constexpr auto capacity=panels::ScatteredRows::requests;

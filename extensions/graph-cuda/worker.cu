@@ -336,6 +336,7 @@ struct Instruction {
     std::shared_ptr<muxrt::cuda::Bf16Gemm> blas;
 #endif
     int score_window=0;
+    bool prompt_tail=false;
     uint32_t skip_limit=0;
     uint32_t coalesce_rows=0;
     bool omitted(const TensorModel::Frame& f) const {
@@ -430,7 +431,8 @@ struct Instruction {
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
         if (native) return native->run(args,frame,dst,spec.shape()[0]);
         if (omitted(frame)) {
-            if (measure) frame.record_work({{"node",index},{"rows",0},{"skipped_prompt_logits",true}});
+            if (measure) frame.record_work({{"node",index},{"rows",0},
+                {prompt_tail ? "skipped_prompt_tail" : "skipped_prompt_logits",true}});
             return;
         }
         auto* out = static_cast<B*>(dst);
@@ -943,6 +945,19 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 "invalid skip_prompt_logits");
         skip=narrow;
     }
+    // Intermediate prompt blocks only publish state. Validate the proposed
+    // cut on the logical graph before folding instructions or reusing slots.
+    size_t prompt_tail=nodes.size()-1;
+    if (graph.contains("prefix") && graph.at("prefix").contains("prompt_tail")) {
+        const auto& proof=graph.at("prefix");
+        const auto& start=proof.at("prompt_tail");
+        require(proof.contains("skip_prompt_logits") && start.is_number_unsigned() &&
+                start>0 && start<nodes.size()-1,"invalid prompt tail");
+        prompt_tail=start.get<size_t>();
+        for (size_t i=prompt_tail;i<nodes.size();++i)
+            require(!prefix.history.count("n"+std::to_string(i)) && nodes[i].at("op")!="native",
+                    "prompt tail cannot omit state or external calls");
+    }
     size_t tail_start=nodes.size()-1;
     if (graph.contains("prefix") && graph.at("prefix").contains("last_rows")) {
         const auto& proof=graph.at("prefix");
@@ -1113,7 +1128,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (axis==Axis::scores && prefix.scores.count(id)) inst.score_window=prefix.scores.at(id);
         if (axis==Axis::bias || axis==Axis::probability)
             for (const auto& arg:inst.args) if (arg.score_window) inst.score_window=arg.score_window;
-        if (skip && i+1==nodes.size()) {
+        if (skip && i>=prompt_tail) {
+            inst.prompt_tail=i+1<nodes.size();
             inst.skip_limit=limit;
             inst.coalesce_rows=coalesce_rows;
         }
@@ -1293,6 +1309,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;
         if (graph.contains("prefix") && graph.at("prefix").contains("skip_prompt_logits"))
             (*inspected)["skip_prompt_logits"]=true;
+        if (prompt_tail+1<nodes.size()) (*inspected)["prompt_tail"]=prompt_tail;
         if (tail_start+1<nodes.size()) (*inspected)["last_rows"]=graph.at("prefix").at("last_rows");
         if (assignments) (*inspected)["scratch_assignments"]=*assignments;
         return nullptr;

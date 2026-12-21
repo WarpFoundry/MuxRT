@@ -225,6 +225,11 @@ muxrt import --graph --select policy.json base first both --max-session-mib 64
 至少覆盖两种长度，提示内容不得重复。每个请求先生成一个 token，随后在原会话续写 16 个。
 两段独立计时并核对全部输出，原始数据交给 AxonMill 的 select_regions 选择。
 
+追加 `--top-scores` 可输出 `decoder-replay-v2`。计时结束后，独立进程连续生成 17 个 token，
+逐步记录分数最高的八个 token 及原始分数（词表小于八时记录全部），并核对生成序列与分段计时一致。
+该进程不计入延迟和峰值内存。AxonMill 的 `--require-top-scores` 要求所有报告包含这些数据，
+逐项比对候选和原始计划。默认仍可使用旧报告。
+
 `muxrt import --graph --select` 接受 graph-decoder-v1 策略，按设备和制品摘要匹配
 唯一部署目录。[三种分块的实测与命令](../../replays/evidence/graph-checkpoint/decoder-variants/README.md)
 包括输入、进程启动顺序、显存和延迟记录。此流程只覆盖单会话，批量请求沿用原有批处理验收。

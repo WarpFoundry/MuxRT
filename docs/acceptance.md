@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 单会话解码的候选分数校验
+
+2026-12-21，RTX 5060 Ti 上的 [双入口复测](../replays/evidence/graph-checkpoint/ranked-scores/)
+覆盖两种 BF16 模型、ONNX 和 torch.export。三种执行计划在 1,224 个预测位置的前八名及分数
+均与各自对照一致。只改动第八名分数的负例被 AxonMill 55766ad 淘汰。
+本项只比较 MuxRT 内部计划，发布仍需独立验证任务准确率和外部引擎性能。
+
 ## 不覆盖部署配置的双参考验收
 
 2026-12-21，在 RTX 5060 Ti 上以 MuxRT 1999e52d 原生宿主和工作进程、AxonMill 979aa68

@@ -4,10 +4,26 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from builders.graph.measure import decoder_plans, digest, exchange, lengths
+from builders.graph.measure import decoder_plans, digest, exchange, lengths, prediction_scores
 
 
 class VariantTests(TestCase):
+    def test_score_replay_requires_all_generated_positions_and_timed_ids(self):
+        ids = list(range(17))
+        ops = [dict(position=3, top_scores=[[99, 1.]])]
+        ops.extend(dict(position=4+i, top_scores=[[i, 2.], [33, 1.]]) for i in ids)
+        reply = dict(ok=dict(token_ids=ids), trace=[dict(resources=dict(operators=ops))])
+        rows = prediction_scores(reply, 5, digest(ids))
+        self.assertEqual([step[0][0] for step in rows], ids)
+        with self.assertRaisesRegex(ValueError, "timed"):
+            prediction_scores(reply, 5, digest(ids[::-1]))
+        ops[-1]["top_scores"][0][0] = 0
+        with self.assertRaisesRegex(ValueError, "greedy"):
+            prediction_scores(reply, 5, digest(ids))
+        ops[-1]["position"] = 19
+        with self.assertRaisesRegex(ValueError, "positions"):
+            prediction_scores(reply, 5, digest(ids))
+
     def test_panels(self):
         rows = [dict(token_ids=list(range(n))) for n in (2, 4, 8)]
         self.assertEqual(lengths(dict(screen=rows, holdout=rows)), [2, 4, 8])

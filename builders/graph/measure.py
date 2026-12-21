@@ -189,8 +189,44 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
     return dict(row, latency_ns=samples)
 
 
-def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, scheduler=None, matrix=False):
-    if (matrix and not scheduler) or (decoder and scheduler):
+def prediction_scores(reply, length, expected):
+    """Keep only sample positions, excluding any intermediate prompt blocks."""
+    ids = reply["ok"]["token_ids"]
+    if len(ids) != 17 or digest(ids) != expected:
+        raise ValueError("score replay differs from timed generation")
+    rows = [op for step in reply["trace"] for op in step["resources"]["operators"]
+            if "top_scores" in op and op["position"] >= length-1]
+    if [row["position"] for row in rows] != list(range(length-1, length+16)):
+        raise ValueError("incomplete prediction positions")
+    scores = [row["top_scores"] for row in rows]
+    if any(not ranked or ranked[0][0] != token for ranked, token in zip(scores, ids, strict=True)):
+        raise ValueError("score replay does not reproduce greedy tokens")
+    return scores
+
+
+def score_replay(host, folder, panels, outputs):
+    # A separate, untimed stream keeps diagnostic downloads out of both
+    # latency samples and the measured resident memory high-water mark.
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, MUXRT_CACHE=tmp, MUXRT_MEASURE_WORKER_STEPS="bindings")
+        for key in ("EDGE_MEASURE_WORKER_STEPS", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE"):
+            env.pop(key, None)
+        traces = {}
+        with channel([host, "stream", folder/"deploy.json", "--reuse"], env=env) as proc:
+            for panel, cases in panels.items():
+                traces[panel] = []
+                for i, case in enumerate(cases):
+                    request = dict(id=str(i), model="graph", task="forward", trace=True,
+                                   input=dict(case, max_new_tokens=17, trace_top_scores=True))
+                    proc.stdin.write((json.dumps(request)+"\n").encode())
+                    proc.stdin.flush()
+                    reply, _ = receive(proc)
+                    traces[panel].append(prediction_scores(reply, len(case["token_ids"]), outputs[panel][i]))
+        return traces
+
+
+def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, scheduler=None, matrix=False, top_scores=False):
+    if (matrix and not scheduler) or (decoder and scheduler) or (top_scores and not decoder):
         raise ValueError("choose one graph comparison mode")
     protocol = graph_bursts
     if matrix:
@@ -230,6 +266,12 @@ def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, s
                 row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler, protocol,
                               profile=artifacts[name].get("direct_stream"))
                 report["runs"].append(dict(panel=key, name=name, **row))
+    if top_scores:
+        report.update(schema="decoder-replay-v2", vocabulary=graph(folders["original"])["nodes"][-1]["shape"][1],
+                      top_scores={})
+        for name, folder in folders.items():
+            outputs = {row["panel"]: row["outputs"] for row in report["runs"] if row["name"] == name}
+            report["top_scores"][name] = score_replay(host, folder, panels, outputs)
     if (identities() != artifacts or monitor.identity() != identity
             or sha(host) != report["host_sha256"] or CudaDevice(host).hardware != device.hardware):
         raise ValueError("deployment or hardware changed during comparison")
@@ -249,6 +291,7 @@ def main(monitor_factory, argv=None, *, host=None):
                       help="measure grouped requests with the specified host scheduler")
     mode.add_argument("--matrix-bursts", choices=("interactive", "round-robin", "interactive-resident", "interactive-measured"))
     mode.add_argument("--decoder", action="store_true", help="measure first token and next 16 separately")
+    parser.add_argument("--top-scores", action="store_true", help="also replay decoder predictions with ranked scores")
     parser.add_argument("--repeats", type=int, default=15)
     args = parser.parse_args(argv)
     folders = {"original": args.base}
@@ -259,4 +302,4 @@ def main(monitor_factory, argv=None, *, host=None):
     panels = {key: json.loads(getattr(args, key).read_bytes()) for key in ("screen", "holdout")}
     print(json.dumps(compare(host or args.host, folders, panels, args.repeats, monitor_factory=monitor_factory,
                              decoder=args.decoder, scheduler=args.bursts or args.matrix_bursts,
-                             matrix=bool(args.matrix_bursts)), indent=2))
+                             matrix=bool(args.matrix_bursts), top_scores=args.top_scores), indent=2))

@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 双入口整图计划与独立部署（2026-12-22）
+
+[已安装的构建器复验](../replays/evidence/graph-checkpoint/independent-branches/)使用 MuxRT 94ea4d53 和 AxonMill 79bc422。
+两种拓扑各比较 14、10 个候选，独立分支在三个长度上均慢于合并方案，保留可选策略。
+两套部署的权重校验、冷启动和热启动均通过。Qwen3 选用了 cuBLAS 预填充，验证时继承动态库路径。
+构建端可独立保存选型记录，两套记录均已离线复算。外部性能与准确率验收结论不变。
+
 ## 自回归图的一致性复验（2026-12-22）
 
 [两种图格式的复验](../replays/evidence/graph-checkpoint/reduction-order/)沿用上次验收的计划和权重。

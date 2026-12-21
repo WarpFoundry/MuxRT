@@ -8,6 +8,31 @@ test ! -e "$bundle/libexec"
 test ! -e "$bundle/exports"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
+# Validate the local runtime before launching either executable. Only
+# fixed package paths may be read from a trusted release directory.
+cd "$bundle"
+jq -e '.schema == "decoder-runtime-v1"' runtime.json >/dev/null
+for file in bin/muxrt bin/muxrt-cuda-probe LICENSE THIRD-PARTY-NOTICES.txt; do
+    digest=$(jq -er --arg file "$file" '.files[$file]' runtime.json)
+    test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
+done
+if [ -f policy.json ] || jq -e '.files | has("policy.json")' runtime.json >/dev/null; then
+    for file in policy.json text.json deploy.json; do
+        digest=$(jq -er --arg file "$file" '.files[$file]' runtime.json)
+        test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
+    done
+    jq -e --slurpfile runtime runtime.json --slurpfile deploy deploy.json --slurpfile text text.json '
+        .schema == "graph-decoder-v1" and
+        .host_sha256 == $runtime[0].files["bin/muxrt"] and
+        .artifact.direct_stream == $deploy[0].direct_stream and
+        .artifact.manifest_sha256 == $text[0].manifest_sha256 and
+        .tokenizer_sha256 == $text[0].tokenizer_sha256
+    ' policy.json >/dev/null
+    for entry in worker:worker weights.bin:weights muxrt_model.json:manifest; do
+        digest=$(jq -er --arg key "${entry#*:}_sha256" '.artifact[$key]' policy.json)
+        test "$digest" = "$(sha256sum "package/${entry%:*}" | cut -d' ' -f1)"
+    done
+fi
 cd "$work"
 for pass in cold warm; do
     env -i HOME="$work" PATH="$bundle/bin" MUXRT_CACHE="$work/cache" \

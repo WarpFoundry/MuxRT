@@ -39,6 +39,30 @@ required by the selected plan. Review checkpoint licensing before redistribution
 This checks both source formats and runs a short native generation before
 delivery. Use the paired workflow below to qualify both deployments.
 
+## Deliver a measured decoder after qualification
+
+Use AxonMill c40cde5 or later. Build a pair with `--text --keep-exports
+--audit-weights` and the measured plan options in the
+[qualification workflow](../replays/evidence/graph-checkpoint/measured-qualification/).
+Keep the same host installation, deployment and reports. D is the report
+directory and LABELS is the corresponding frozen labels archive.
+
+```sh
+"$OPTIMIZER" promote-decoder-v2 --details --labels "$LABELS" \
+  --selection measured "$D" --candidate measured \
+  "$D/vllm-answers.json.gz" "$D/vllm-perf.json.gz" \
+  "$D/sglang-answers.json.gz" "$D/sglang-perf.json.gz" \
+  --deployment measured "$PAIR/onnx" --bundle-runtime "$HOST" --output "$RELEASE"
+```
+
+A rejected candidate exits with status 1 and creates no release directory.
+On success, move the directory to a compatible machine and run
+`.github/scripts/smoke-decoder-bundle.sh "$RELEASE"` from a MuxRT checkout.
+The test uses jq and sha256sum to check the local inventory and policy
+before starting two native processes with only the bundled bin on PATH.
+These file checks assume a trusted source. Keep the independent evidence
+for verification. The native deployment itself requires neither test tool.
+
 ## Build a paired BF16 decoder from a local checkpoint
 
 Use a standalone AxonMill optimizer with checkpoint support and a trusted

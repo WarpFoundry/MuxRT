@@ -105,6 +105,14 @@ class Installed(unittest.TestCase):
 
 
 class Release(unittest.TestCase):
+    def test_single_profile_requires_explicit_calibrated_case(self):
+        cases = [("a", "profile", "30", "20")]
+        with self.assertRaisesRegex(ValueError, "calibrated archive"):
+            qualify(Path("."), cases, 12, release={}, single_profile_cases=[["a", "vllm"]])
+        for pair in (["b", "vllm"], ["a", "other"]):
+            with self.assertRaisesRegex(ValueError, "supplied case"):
+                qualify(Path("."), cases, 12, release={}, calibrated=True, single_profile_cases=[pair])
+
     @patch("builtins.print")
     @patch("check_bf16_release.audit", side_effect=[True, False, True, True])
     @patch("check_bf16_release.compare")

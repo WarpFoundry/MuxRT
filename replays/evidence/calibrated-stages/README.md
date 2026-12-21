@@ -67,3 +67,36 @@ archive=(--calibrated-archive "$DIST/muxrt-memory-linux-x86_64.tar.gz" --prefer-
 python3 "$check" "$r/memory" "${case_args[@]}" "${archive[@]}" --seed 408024
 python3 "$check" "$r/holdout" "${case_args[@]}" "${archive[@]}" --seed 20261221 --frozen-from "$r/memory"
 ```
+
+## Second architecture and prior answers
+
+The [combined audit](memory/multi.json) uses the first panel above and the
+same installed memory archive. SmolLM2-1.7B-Instruct used the plain profile.
+The 4600 MiB budget admits the smaller profile only. Its calibration compares
+layouts within that profile. The 5328 MiB budget permits both profiles.
+Declare any single-profile pair explicitly before auditing. Missing comparisons
+in other calibrated pairs still fail validation.
+
+| Reference | Prefill gain | Decode gain | Peak MiB native / reference |
+| --- | --- | --- | --- |
+| vLLM | 14.72% / 17.59% | 17.15% / 17.83% | 3790 / 4568 and 3790 / 4548 |
+| SGLang | 11.51% / 15.26% | 15.01% / 14.96% | 3790 / 5328 both orders |
+
+On seed 408024 all sides solved the same 17 of 32 tasks. Both frozen native
+deployments also retained all 19 historical vLLM answers and all 18 SGLang
+answers on seed 20261218, including the previously missed vLLM copy/6.
+Only answers were compared across dates. The second architecture has no
+separate fresh holdout here. These results measure calibrated checkpoint
+serving and do not establish performance of an external graph optimizer.
+
+Run after setting the shell variables above.
+
+```bash
+name=SmolLM2-1.7B-Instruct
+old=replays/evidence/agent-mix/bf16-matrix/alternate/paired-release
+python3 "$check" "$r/memory" "${case_args[@]}" "${archive[@]}" --seed 408024 \
+  --case "$HOME/models/$name" extensions/dense-cuda/plain/plugin.json 5328 4600 \
+  --single-profile-case "$name" vllm \
+  --history "$name" vllm "$old/vllm/$name" 20261218 \
+  --history "$name" sglang "$old/sglang/$name" 20261218
+```

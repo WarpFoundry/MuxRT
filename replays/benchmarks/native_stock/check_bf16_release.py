@@ -121,7 +121,12 @@ def verify_frozen(previous, current, model, profile, evaluation):
 
 
 def qualify(root, cases, seed, history=(), *, release=None, report=None, calibrated=False,
-            prefer_memory=False, frozen_from=None):
+            prefer_memory=False, frozen_from=None, single_profile_cases=()):
+    singles = {tuple(pair) for pair in single_profile_cases}
+    if singles and not calibrated:
+        raise ValueError("single-profile cases require a calibrated archive")
+    if singles - {(Path(m).name, ref) for m, *_ in cases for ref in ("sglang", "vllm")}:
+        raise ValueError("single-profile comparison must match a supplied case")
     if frozen_from is not None and not calibrated:
         raise ValueError("frozen deployment check requires a calibrated archive")
     if prefer_memory and not calibrated:
@@ -146,7 +151,7 @@ def qualify(root, cases, seed, history=(), *, release=None, report=None, calibra
             ok = compare(root/ref/model.name, model, "bf16", seed, sequence_profile=Path(profile),
                          budget=int(limit), isolate_first=True, engine_target=True, sglang=ref=="sglang",
                          completion_slack_pct=2 if release is None or calibrated else None, check_order=True,
-                         single_profile=release is None and ref=="vllm",
+                         single_profile=(release is None and ref=="vllm") or (model.name, ref) in singles,
                          observations=observed, prefer_memory=prefer_memory)
             passed &= ok
             if release is not None:
@@ -178,7 +183,8 @@ def qualify(root, cases, seed, history=(), *, release=None, report=None, calibra
     if report is not None:
         compact = [{k: v for k, v in row.items() if k not in ("native_tokens", "descriptor")} for row in rows]
         report.write_text(json.dumps(dict(release=release, seed=seed, drift=drift,
-                                          comparisons=compact, passed=passed, prefer_memory=prefer_memory), indent=2, allow_nan=False)+"\n")
+                                          comparisons=compact, passed=passed, prefer_memory=prefer_memory,
+                                          single_profile_cases=sorted(singles)), indent=2, allow_nan=False)+"\n")
     return passed
 
 
@@ -188,6 +194,9 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--case", nargs=4, action="append", required=True,
                         metavar=("MODEL", "PROFILE", "SGLANG_MIB", "VLLM_MIB"))
+    parser.add_argument("--single-profile-case", nargs=2, action="append", default=[],
+                        metavar=("MODEL_NAME", "REFERENCE"),
+                        help="expect calibration within one profile for this budget-constrained pair")
     parser.add_argument("--history", nargs=4, action="append", default=[],
                         metavar=("MODEL_NAME", "REFERENCE", "PRIOR_DIRECTORY", "PRIOR_SEED"))
     archives = parser.add_mutually_exclusive_group()
@@ -202,4 +211,4 @@ if __name__ == "__main__":
     raise SystemExit(0 if qualify(args.root, args.case, args.seed, args.history,
                                   release=inventory(archive) if archive else None, report=args.report,
                                   calibrated=args.calibrated_archive is not None, prefer_memory=args.prefer_memory,
-                                  frozen_from=args.frozen_from) else 1)
+                                  frozen_from=args.frozen_from, single_profile_cases=args.single_profile_case) else 1)

@@ -11,7 +11,10 @@
 冻结部署并更换全部 32 个提示后，相对 vLLM 输入提升 34.19% / 48.71%，Decode 提升 10.52% / 8.06%。
 相对 SGLang 输入提升 49.48% / 51.73%，Decode 提升 8.62% / 5.03%。采样峰值均较低。
 双方各答对 18/32，正确集合一致，分别有一道错误答案在 EOS 前出现差异。
-该结果不覆盖未校准安装包、其他模型或 FP4。
+同日使用相同安装包和校准策略复验第二种架构，见[联合记录](../replays/evidence/calibrated-stages/README.md#second-architecture-and-prior-answers)。
+SmolLM2-1.7B-Instruct 在首组请求中相对两套基线的 Prefill 至少提升 11.51%，Decode 至少提升 14.96%，
+两种预算下均保留历史对照答对的所有请求。第二种架构没有独立的新留出集。
+这些结果仅覆盖已校准的检查点服务，未验证默认安装、外部图优化器的性能或 FP4。
 同日重新运行 [SGLang 多模态注册表检查](../replays/evidence/sglang/README.md)，两个结果与原始记录逐字节相同。
 指定 Omni 和扩散检查点仍无对应原生入口，未计入通过项。
 

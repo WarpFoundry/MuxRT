@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 解码数据量与会话缓存（2026-12-22）
+
+[两种拓扑的会话缓存对照](../replays/evidence/graph-checkpoint/decode-traffic/)复用完整外部验收的计划。
+以每步线性层权重字节数除以端到端解码时间，SmolLM2 与 Qwen3 分别达到同等大小连续读取测试的
+43%–48% 和 72%–78%。该比值不能直接推算显存总线利用率。放宽缓存窗口后，Qwen3 短输入解码
+缩短约 1%，长输入没有稳定收益，部分首 token 计时回退。384 条计时序列一致，峰值显存不变。
+未变更生产策略，未重复外部验收。
+
 ## 预览方案与完整外部复验（2026-12-22）
 
 MuxRT ecb88958 与 AxonMill 2f4afb0 在 RTX 5060 Ti 上完成[两种拓扑的双入口验收](../replays/evidence/graph-checkpoint/composed-suite/)。

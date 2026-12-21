@@ -3,6 +3,7 @@ import sys
 from unittest import TestCase
 from unittest.mock import patch
 
+from .measure import check_cases, first_tokens
 from .wire import channel, receive
 
 
@@ -11,6 +12,24 @@ def child(source):
 
 
 class WireTests(TestCase):
+    def test_first_token_panel_uses_independent_requests(self):
+        cases = [dict(token_ids=[2]), dict(token_ids=[4])]
+        hashes = check_cases(cases, [])
+        for invalid in ([], [cases[0]]*2, [dict(token_ids=[True])],
+                        [dict(token_ids=[1], max_new_tokens=1)]):
+            with self.assertRaises(ValueError):
+                check_cases(invalid, [])
+        with self.assertRaises(ValueError):
+            check_cases(cases, hashes[:1])
+        script = """import json
+for line in sys.stdin:
+    case = json.loads(line)["input"]
+    assert case["max_new_tokens"] == 1
+    print(json.dumps({"ok":{"token_ids":case["token_ids"]}}), flush=True)
+"""
+        with channel(child(script)) as proc:
+            self.assertEqual(first_tokens(proc, cases), [2, 4])
+
     def test_large_and_coalesced_replies(self):
         with channel(child('print(2); print("["+" "*150000+"3]"); print(4)')) as proc:
             rows = [receive(proc) for _ in range(3)]

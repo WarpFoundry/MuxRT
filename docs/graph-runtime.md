@@ -147,6 +147,15 @@ or vary the stream settings on an identical package. Changing both in
 one comparison is rejected. Selection records stay with the primary
 deployment and are unnecessary for inference.
 
+With a matching AxonMill build, add `--check-prompts checks.json` to
+the measured decoder build for a separate first-token comparison.
+The file is a nonempty array of distinct objects containing only
+`token_ids`. Keep these prompts separate from timed cases and release
+questions. The builder records prompt hashes and greedy IDs in
+`decoder-replay-v3` alongside the ranked traces of the timing cases.
+The optimizer compares candidates against the seed on both imports.
+The extra requests run after timing and memory monitoring finish.
+
 Use matching runtime and builder versions for `muxrt import --graph --measure`.
 The builder opens one `muxrt-cuda-probe monitor GPU-…` session next to
 the host. The CUDA plugin binds the inventory UUID and reports exact

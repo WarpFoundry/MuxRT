@@ -78,16 +78,16 @@ def decoder_plans(folders, maximum):
     return artifacts
 
 
+def prompt_length(row):
+    if (not isinstance(row, dict) or set(row) != {"token_ids"}
+            or not isinstance(row["token_ids"], list) or not row["token_ids"]
+            or any(type(i) is not int or i < 0 for i in row["token_ids"])):
+        raise ValueError("expected a token_ids prompt without generation overrides")
+    return len(row["token_ids"])
+
+
 def lengths(panels):
-    sizes = {}
-    for key, rows in panels.items():
-        sizes[key] = []
-        for row in rows:
-            if (not isinstance(row, dict) or set(row) != {"token_ids"}
-                    or not isinstance(row["token_ids"], list) or not row["token_ids"]
-                    or any(type(i) is not int or i < 0 for i in row["token_ids"])):
-                raise ValueError("expected a token_ids prompt without generation overrides")
-            sizes[key].append(len(row["token_ids"]))
+    sizes = {key: list(map(prompt_length, rows)) for key, rows in panels.items()}
     if sizes["screen"] != sizes["holdout"] or len(set(sizes["screen"])) < 2:
         raise ValueError("expected matching panels with varied prompt lengths")
     return sizes["screen"]
@@ -207,7 +207,32 @@ def prediction_scores(reply, length, expected):
     return scores
 
 
-def score_replay(host, folder, panels, outputs):
+def check_cases(cases, timed):
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("expected a nonempty prompt check")
+    for case in cases:
+        prompt_length(case)
+    hashes = list(map(digest, cases))
+    if len(set(hashes)) != len(hashes) or set(hashes).intersection(timed):
+        raise ValueError("expected independent check prompts")
+    return hashes
+
+
+def first_tokens(proc, cases):
+    tokens = []
+    for i, case in enumerate(cases):
+        request = dict(id=str(i), model="graph", task="forward", input=dict(case, max_new_tokens=1))
+        proc.stdin.write((json.dumps(request)+"\n").encode())
+        proc.stdin.flush()
+        reply, _ = receive(proc)
+        token, = reply["ok"]["token_ids"]
+        if type(token) is not int or token < 0:
+            raise ValueError("invalid first token")
+        tokens.append(token)
+    return tokens
+
+
+def score_replay(host, folder, panels, outputs, checks):
     # A separate, untimed stream keeps diagnostic downloads out of both
     # latency samples and the measured resident memory high-water mark.
     with tempfile.TemporaryDirectory() as tmp:
@@ -225,10 +250,10 @@ def score_replay(host, folder, panels, outputs):
                     proc.stdin.flush()
                     reply, _ = receive(proc)
                     traces[panel].append(prediction_scores(reply, len(case["token_ids"]), outputs[panel][i]))
-        return traces
+            return traces, first_tokens(proc, checks)
 
 
-def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None, matrix=False, top_scores=False):
+def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None, matrix=False, top_scores=False, check_prompts=None):
     if (matrix and not scheduler) or (decoder and scheduler) or (top_scores and not decoder):
         raise ValueError("choose one graph comparison mode")
     protocol = graph_bursts
@@ -241,6 +266,12 @@ def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None, ma
     ids = [key for group in hashes.values() for key in group]
     if min(map(len, hashes.values())) < 3 or len(set(ids)) != len(ids):
         raise ValueError("expected distinct screening and holdout inputs")
+    checks = []
+    if check_prompts is not None:
+        if not decoder:
+            raise ValueError("prompt checks require a decoder comparison")
+        checks = check_cases(check_prompts, ids)
+        top_scores = True
     device = CudaDevice(host)
     prompts = lengths(panels) if decoder else None
     profiles = (protocol.validate(panels, graph(folders["original"])) if matrix else
@@ -269,9 +300,14 @@ def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None, ma
     if top_scores:
         report.update(schema="decoder-replay-v2", vocabulary=graph(folders["original"])["nodes"][-1]["shape"][1],
                       top_scores={})
+        if checks:
+            report.update(schema="decoder-replay-v3", check_cases=checks, first_tokens={})
         for name, folder in folders.items():
             outputs = {row["panel"]: row["outputs"] for row in report["runs"] if row["name"] == name}
-            report["top_scores"][name] = score_replay(host, folder, panels, outputs)
+            scores, tokens = score_replay(host, folder, panels, outputs, check_prompts or [])
+            report["top_scores"][name] = scores
+            if checks:
+                report["first_tokens"][name] = tokens
     current = CudaDevice(host)
     if (identities() != artifacts or current.queue != device.queue
             or sha(host) != report["host_sha256"] or current.hardware != device.hardware):
@@ -292,6 +328,7 @@ def main(argv=None, *, host=None):
                       help="measure grouped requests with the specified host scheduler")
     mode.add_argument("--matrix-bursts", choices=("interactive", "round-robin", "interactive-resident", "interactive-measured"))
     mode.add_argument("--decoder", action="store_true", help="measure first token and next 16 separately")
+    parser.add_argument("--check-prompts", type=Path, help="untimed first-token checks on independent prompts")
     parser.add_argument("--top-scores", action="store_true", help="also replay decoder predictions with ranked scores")
     parser.add_argument("--repeats", type=int, default=15)
     args = parser.parse_args(argv)
@@ -301,6 +338,11 @@ def main(argv=None, *, host=None):
             parser.error("expected unique candidate names")
         folders[name] = Path(folder)
     panels = {key: json.loads(getattr(args, key).read_bytes()) for key in ("screen", "holdout")}
+    checks = json.loads(args.check_prompts.read_bytes()) if args.check_prompts else None
+    if args.check_prompts and checks is None:
+        parser.error("expected a check panel")
     print(json.dumps(compare(host or args.host, folders, panels, args.repeats,
                              decoder=args.decoder, scheduler=args.bursts or args.matrix_bursts,
-                             matrix=bool(args.matrix_bursts), top_scores=args.top_scores), indent=2))
+                             matrix=bool(args.matrix_bursts), top_scores=args.top_scores,
+                             check_prompts=checks),
+                     indent=2))

@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## BF16 自回归双基线复验（2026-12-22）
+
+[原生部署实测](../replays/evidence/graph-checkpoint/decoder-runtime-suite/)未通过，未生成发布目录。
+两组检查点的 Torch 和 ONNX 在各自 384 题上答案一致，峰值显存均低于两家对照。
+12 组解码对比全部落后，两个检查点在 512 token 的首词延迟均落后于 vLLM，
+均有 SGLang 答对而 MuxRT 答错的题。优先检查跨模型通用的逐步执行路径和数值一致性。
+AxonMill 88fd41e 独立复算与原报告一致。新加的外部策略混合模式经单元测试，本次计时使用内置策略。
+
 ## 自回归预览包从压缩包到原生生成
 
 2026-12-22 在 RTX 5060 Ti 上用 MuxRT 402be440 的 decoder-runtime 和 decoder-builder

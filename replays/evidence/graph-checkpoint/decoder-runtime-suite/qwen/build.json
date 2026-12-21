@@ -1,0 +1,168 @@
+{
+  "receipt": {
+    "files": {
+      "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+      "package/muxrt_model.json": "83d94b7fa4a01d4c05e1cd24ab9c05668941f9f33ba8e3475d14a49b12019dbd",
+      "package/weights.bin": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+      "package/worker": "ce6c906ae5e11b9afb5cb976e98685097051a53cf48ab6ceab9467e56d0ae409",
+      "prefix-plan.json": "b073ee8e1ece895644ac73b2d8480076053ffae5293ca6d6f452d715d6ba1e34"
+    },
+    "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+    "mappings": {
+      "onnx": "b9226c96bb524da0ef79475fed46325311ff0287bb1ca7e46de68b0c81acebc7",
+      "pt2": "e365ee545c9d79ca70b79f0cc0a81aedcf2c59380a0356a12cffe00c7bf8bab0"
+    },
+    "planned_from": "onnx",
+    "planner_sha256": "556003f51fe962f02b117322327ff7c486901ffe5b0cdab3cfadc90aa1c1cd59",
+    "schema": "decoder-pair-v1",
+    "sources": {
+      "onnx": "f6275f5449c2865529616f6e59c077b81db073c168293fc3c015a21fc64cf059",
+      "pt2": "bb2977f0e890865affe2e75a443fe89bf00d966b9613d16b844a955ce44b8d46"
+    }
+  },
+  "selection": {
+    "schema": "graph-decoder-v1",
+    "selected": "combined_contiguous",
+    "screened": "combined_contiguous",
+    "artifact": {
+      "graph_sha256": "2794f62b4d4d533a5cc4e3c513f8dc35aec3f5ed11f1a35edd41d0bcf1e88584",
+      "worker_sha256": "ce6c906ae5e11b9afb5cb976e98685097051a53cf48ab6ceab9467e56d0ae409",
+      "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+      "session_mib": 79,
+      "direct_stream": {
+        "turns": 16,
+        "cpu_placement": "inherit"
+      },
+      "manifest_sha256": "83d94b7fa4a01d4c05e1cd24ab9c05668941f9f33ba8e3475d14a49b12019dbd"
+    },
+    "max_session_mib": 128,
+    "scores": {
+      "screen": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 1.024025533189547,
+          "failures": [],
+          "first_speedup": 1.0202464091286367,
+          "decode_speedup": 1.0278186556125586
+        },
+        "paired_contiguous": {
+          "speedup": 1.0289935061794837,
+          "failures": [],
+          "first_speedup": 1.0239740197114426,
+          "decode_speedup": 1.0340375980026586
+        },
+        "combined": {
+          "speedup": 1.0509257986460891,
+          "failures": [],
+          "first_speedup": 1.0546370939927248,
+          "decode_speedup": 1.047227563444245
+        },
+        "combined_contiguous": {
+          "speedup": 1.058945051384686,
+          "failures": [],
+          "first_speedup": 1.0651180030499547,
+          "decode_speedup": 1.0528078754101415
+        },
+        "blocked": {
+          "speedup": 0.9286767096739065,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.8229715701070256,
+          "decode_speedup": 1.047958960451811
+        },
+        "blocked_contiguous": {
+          "speedup": 0.9352133998299431,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.8306529896567763,
+          "decode_speedup": 1.052935598995284
+        },
+        "contiguous": {
+          "speedup": 0.9921101941547165,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9817364090127817,
+          "decode_speedup": 1.0025935967226558
+        }
+      },
+      "holdout": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 1.0170082204435884,
+          "failures": [],
+          "first_speedup": 1.0098175917994883,
+          "decode_speedup": 1.0242500515431787
+        },
+        "paired_contiguous": {
+          "speedup": 1.0213176899655845,
+          "failures": [],
+          "first_speedup": 1.0118931322399596,
+          "decode_speedup": 1.0308300260202576
+        },
+        "combined": {
+          "speedup": 1.0483886960535869,
+          "failures": [],
+          "first_speedup": 1.0516374264614619,
+          "decode_speedup": 1.0451500016609747
+        },
+        "combined_contiguous": {
+          "speedup": 1.0521943580920894,
+          "failures": [],
+          "first_speedup": 1.054270367688898,
+          "decode_speedup": 1.0501224364559958
+        },
+        "blocked": {
+          "speedup": 0.9248550486251965,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.8184170413123179,
+          "decode_speedup": 1.0451356921844692
+        },
+        "blocked_contiguous": {
+          "speedup": 0.9309042703380561,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.8246973820477964,
+          "decode_speedup": 1.0507887855564997
+        },
+        "contiguous": {
+          "speedup": 0.9892542494874916,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9756126894822194,
+          "decode_speedup": 1.0030865533826125
+        }
+      }
+    },
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+    "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+    "require_top_scores": true,
+    "min_speedup": 1.0,
+    "report_sha256": "baac4d465a1b629e5861fa7e07629ff10015de9a891bcbed7560c348b0852457",
+    "repeat_sha256": [
+      "b3c22bea96bc5c53778beb5a55aa3ba5bf938fac89ff435541953754f3f65d12"
+    ]
+  },
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "audit_sha256": "275e4b7e6d4bffe910dbd3d5dbe06764c3d4dbc7f03d599fac5e19f269143b68",
+  "panel_sha256": "fc647d6827f359ef5a6e7151a70ac54f1b3152c56af77235f366f0c49e576325",
+  "labels_sha256": "81d336c59521f353fca47054cd83b3f9b28d18267c0a1dc4d23e9fe7d08d5018"
+}

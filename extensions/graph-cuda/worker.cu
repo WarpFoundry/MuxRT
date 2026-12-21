@@ -662,7 +662,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                                    const Json& plan, Json* inspected, B* weights,
                                    uint64_t bytes, PanelLayouts* layouts_in_use, bool reuse,
                                    SharedBindings* shared=nullptr,
-                                   const std::vector<std::shared_ptr<OperatorLibrary>>& libraries={}) {
+                                   const std::vector<std::shared_ptr<OperatorLibrary>>& libraries={},
+                                   PredictionFence* fence=nullptr) {
     const auto& graph = plan.at("options").at("graph");
     const auto& nodes = graph.at("nodes");
     const auto& constants = graph.at("constants");
@@ -1138,9 +1139,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     }
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
-    auto finish=[width,stepped,tokens,greedy,capacity,iteration](const string&,const string& phase,const Json& input,
+    auto finish=[width,stepped,tokens,greedy,capacity,iteration,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {
-        if (greedy) return finish_tokens(input,phase,pos,capacity,value);
+        if (greedy) return finish_tokens(input,phase,pos,capacity,value,checks);
         if (iteration.limit && pos+1<iteration.count(input)) {
             check(cudaStreamSynchronize(cudaStreamPerThread));
             return {phase,nullptr,1,"steps"};
@@ -1216,7 +1217,8 @@ public:
 
 static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                                   const std::filesystem::path& root, const Json& plan,
-                                  Json* inspected=nullptr,const char* file="weights.bin") {
+                                  Json* inspected=nullptr,const char* file="weights.bin",
+                                  PredictionFence* fence=nullptr) {
     const auto path = root/file;
     const auto bytes = std::filesystem::file_size(path);
     require(bytes%2==0 && (inspected || bytes<=pool->grant_bytes()), "invalid graph weight extent");
@@ -1267,7 +1269,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,libraries);
     }
     if (!options.contains("length_route"))
-        return lower(pool,plan,inspected,weights,bytes,nullptr,false);
+        return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,{},fence);
     const auto& route=options.at("length_route");
     const auto rule=route.value("batch_rule",string{});
     require(route.is_object() && route.size()==(rule.empty() ? 3 : 4),"invalid shared graph route");
@@ -1337,10 +1339,11 @@ int main(int argc,char** argv) try {
     }
     graph::require(argc==1,"invalid worker arguments");
     auto pool=std::make_shared<muxrt::CudaFixedPool>();
+    graph::PredictionFence fence;
     return muxrt::serve_model([&](const auto& root,const auto& plan){
         if (plan.at("options").contains("resident_graphs")) return graph::load_group(pool,root,plan);
-        return graph::load(pool,root,plan);
-    },pool.get(),true);
+        return graph::load(pool,root,plan,nullptr,"weights.bin",&fence);
+    },pool.get(),true,&fence);
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';
     return 1;

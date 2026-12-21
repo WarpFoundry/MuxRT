@@ -65,9 +65,33 @@ static Decision finish(const std::string& task, const std::string&, const Json& 
     return {sum ? "scan" : "refine"};
 }
 
-int main() {
+// Reject a completed window once. The next session can only start a new
+// window if the driver cancelled the failed one before retiring its cursor.
+struct CheckWindow final : muxrt::StreamFence {
+    bool fail=false, active=false;
+    void begin() override {
+        assert(!active);
+        active=true;
+    }
+    void finish() override {
+        assert(active);
+        if (fail) {
+            fail=false;
+            throw std::runtime_error("window rejected");
+        }
+        active=false;
+    }
+    void cancel() noexcept override {
+        assert(active);
+        active=false;
+    }
+};
+
+int main(int argc, char** argv) {
+    CheckWindow fence;
+    fence.fail=argc==2 && std::string(argv[1])=="--reject-once";
     return muxrt::serve_model([](const std::filesystem::path&, const Json& plan) {
         return std::make_unique<Engine>(plan, bind_op, finish,
             [](const std::string& op, const std::string&) { return op == "bias"; });
-    });
+    }, nullptr, true, &fence);
 }

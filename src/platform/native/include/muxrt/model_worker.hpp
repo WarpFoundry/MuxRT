@@ -31,6 +31,16 @@ public:
     virtual void append(const Json&) { throw std::runtime_error("session does not accept input"); }
 };
 
+// Optional provider checks shared by consecutive steps of one stream command.
+// Nothing is visible to the host until finish succeeds. Failure retires the
+// session, and cancel must drain outstanding work before releasing storage.
+struct StreamFence {
+    virtual ~StreamFence() = default;
+    virtual void begin() = 0;
+    virtual void finish() = 0;
+    virtual void cancel() noexcept = 0;
+};
+
 // Device plugins may install a private allocator before the model factory runs.
 class FixedDeviceMemory {
 public:
@@ -265,7 +275,8 @@ inline Json tick_sessions(StepBatch& batch, Model& model, Sessions& sessions, Js
 
 // The factory receives the installed release root and the assigned plan.
 template<class Factory>
-int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool stream_turns = false) {
+int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool stream_turns = false,
+                StreamFence* fence = nullptr) {
     std::cout.flush();
     std::fflush(stdout);
     int fd = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
@@ -361,11 +372,14 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool st
                     msg.contains("budget_ms") || msg.contains("deadline_monotonic_ns") || pool)
                     throw std::runtime_error("stream needs a single runnable session without a budget or resident pool");
                 try {
+                    if (fence) fence->begin();
                     result = detail::stream_turns(*it->second.state, msg.at("limit"));
+                    if (fence) fence->finish();
                     const auto& last = result.back();
                     if (detail::finished(last)) sessions.erase(it);
                     else it->second.boundary = last.value("input_boundary", Json(nullptr));
                 } catch (...) {
+                    if (fence) fence->cancel();
                     sessions.erase(it);
                     throw;
                 }

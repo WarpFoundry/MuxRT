@@ -284,12 +284,16 @@ def main():
     modes.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
     modes.add_argument("--screen-placement", action="store_true",
                        help="compare SDK CPU placement in both orders without launching vLLM")
+    modes.add_argument("--screen-worker", type=Path, metavar="CONTROL",
+                       help="same host and turns with a second trusted deployment differing only in worker")
     modes.add_argument("--screen-turns", type=int, choices=range(2, 17), metavar="N",
                        help="compare single and grouped stream turns in both process orders")
     parser.add_argument("--turns", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--capacity", type=int, default=CAPACITY)
     parser.add_argument("--reference", choices=("vllm", "sglang"), default="vllm")
     args = parser.parse_args()
+    if args.screen_worker and (args.capture_lengths or args.reference != "vllm"):
+        parser.error("worker screening cannot be combined with reference engine options")
     if (args.screen_turns or args.screen_placement) and (args.turns != 1 or args.capture_lengths):
         parser.error("use one screening mode without reference options")
     if args.reference == "sglang" and (args.capture_lengths or args.screen_placement or args.screen_turns):
@@ -301,12 +305,24 @@ def main():
     seed = 2901
     cases = panel(args.source, seed)
     runs = []
-    if args.screen_placement or args.screen_turns:
-        modes = ([("inherit", 1), ("inherit", args.screen_turns)] if args.screen_turns else
-                 [(mode, 1) for mode in ("inherit", "pair", "compact")])
-        for args.cpu_placement, args.turns in modes + modes[::-1]:
+    if args.screen_placement or args.screen_turns or args.screen_worker:
+        if args.screen_worker:
+            control = check_package(args.source, args.screen_worker, json.loads(args.audit.read_text()),
+                                    capacity=args.capacity)
+            if control == identity or dict(control, worker_sha256=identity["worker_sha256"]) != identity:
+                raise ValueError("expected the same deployment with different workers")
+            env["control"] = control
+            trials = [(folder, args.cpu_placement, args.turns, item["worker_sha256"])
+                      for folder, item in ((args.screen_worker, control), (args.folder, identity))]
+        else:
+            settings = ([("inherit", 1), ("inherit", args.screen_turns)] if args.screen_turns else
+                        [(mode, 1) for mode in ("inherit", "pair", "compact")])
+            trials = [(args.folder, mode, limit, None) for mode, limit in settings]
+        for args.folder, args.cpu_placement, args.turns, worker in trials + trials[::-1]:
             with tempfile.TemporaryDirectory() as cache:
                 record = run(args, "muxrt", cases, cache)
+            if worker:
+                record["worker_sha256"] = worker
             if runs and [s["ids"] for s in runs[0]["samples"]] != [s["ids"] for s in record["samples"]]:
                 raise ValueError("stream settings changed generation")
             runs.append(record)

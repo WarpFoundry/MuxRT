@@ -6,7 +6,9 @@ from statistics import median
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
+from . import graph_baseline
 from .graph_baseline import check_vllm, checkpoint_digest, digest, summarize, summarize_orders
 
 
@@ -16,6 +18,33 @@ def read(name):
 
 
 class BaselineTest(unittest.TestCase):
+    def test_worker_screen_replays_only_worker_difference(self):
+        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/prediction-window"
+        for frontend in ("onnx", "pt2"):
+            with gzip.open(root/f"{frontend}-vs.json.gz") as source:
+                report = json.load(source)
+            with tempfile.TemporaryDirectory() as tmp:
+                audit = Path(tmp)/"audit.json"
+                audit.write_text("{}")
+                argv = ["bench", "host", "candidate", "source", str(audit), "--capacity", "640",
+                        "--screen-worker", "control", "--turns", "16"]
+                seen = []
+                def record(args, engine, cases, cache):
+                    seen.append((args.folder.name, args.turns))
+                    return deepcopy(report["runs"][len(seen)-1])
+                with (patch("sys.argv", argv), patch.object(graph_baseline, "environment", return_value={}),
+                      patch.object(graph_baseline, "panel", return_value=[]),
+                      patch.object(graph_baseline, "run", side_effect=record),
+                      patch.object(graph_baseline, "check_package",
+                                   side_effect=[report["identity"], report["control"]]),
+                      patch("builtins.print") as output):
+                    graph_baseline.main()
+                self.assertEqual(seen, [(n, 16) for n in ("control", "candidate", "candidate", "control")])
+                self.assertEqual(json.loads(output.call_args.args[0])["runs"], report["runs"])
+                self.assertEqual(dict(report["control"], worker_sha256=report["identity"]["worker_sha256"]),
+                                 report["identity"])
+                self.assertNotEqual(report["control"], report["identity"])
+
     def test_recorded_direct_turns(self):
         root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/stream-turns"
         for frontend in ("onnx", "pt2"):

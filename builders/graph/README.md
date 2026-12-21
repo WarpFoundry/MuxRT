@@ -1254,7 +1254,11 @@ MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture \
 连续执行最多 16 步。默认值 1，可设 1 至 16。工作进程通过 hello 的 `stream_turns`
 声明上限。每步独立提交，遇到输出、等待输入、增量或遥测即返回。
 追踪请求、记录日志的执行路径、带调度预算或未声明能力时使用单步。
-这项优化只减少直接流的进程间通信，不改变推理算法和多请求调度。
+普通单会话的贪心解码可将连续步内的预测 ID 合并回读，每次向客户端返回前检查。
+无效 ID 不会越界访问词表。检查失败时丢弃本次命令的结果并释放会话。
+逐步调试、路由和多请求调度继续使用原有检查路径。
+用 `graph_baseline --screen-worker CONTROL --turns 16` 固定连续步数，只替换工作进程。
+参见[等配置对照和异常回放](../../replays/evidence/graph-checkpoint/prediction-window/README.md)。
 
 用 `graph_baseline --screen-turns 16` 在同一部署按 1、16、16、1 比较。
 对照外部引擎时，性能与质量命令均传 `--turns 16`。参见[回放](../../replays/evidence/graph-checkpoint/stream-turns/README.md)。

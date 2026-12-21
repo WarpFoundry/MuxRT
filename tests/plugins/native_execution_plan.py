@@ -79,11 +79,21 @@ def exercise(exe, cuda):
                 dict(op="cancel", id="b"), dict(op="tick", id="b"),
                 dict(op="tick", id="a"), dict(op="tick", id="a")]
 
-    def send(messages, evaluations=0):
-        result = subprocess.run([exe], check=True, text=True, timeout=30, capture_output=True,
+    def send(messages, evaluations=0, flags=()):
+        result = subprocess.run([exe, *flags], check=True, text=True, timeout=30, capture_output=True,
                                 input="".join(json.dumps(m) + "\n" for m in messages))
         assert result.stderr.count("bias evaluation") == evaluations, result.stderr
         return list(map(json.loads, result.stdout.splitlines()))
+
+    grouped = dict(op="stream_turns", id="b", limit=16)
+    start = dict(op="open_tick", request=jobs()[1])
+    rows = send([commands[0], start, grouped, dict(op="tick", id="b"), start, grouped],
+                flags=["--reject-once"])
+    assert rows[2].get("error") == "window rejected" and "ok" not in rows[2], rows
+    assert rows[3].get("error") == "unknown session", rows
+    assert len(rows[5]["ok"]) == 3 and rows[5]["ok"][-1]["output"] == {"value": 4}, rows
+    telemetry = send([commands[0], commands[1], dict(grouped, id="a")], 1)
+    assert len(telemetry[2]["ok"]) == 1 and "telemetry" in telemetry[2]["ok"][0], telemetry
 
     replies = send(commands, 1)
     assert replies[0]["ok"]["execution_plan"]["ir"] == plan["execution_plan"]

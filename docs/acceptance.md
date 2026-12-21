@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 直接流的预测 ID 合并校验
+
+2026-12-21，MuxRT 与 AxonMill 9db4891 完成[同部署替换执行器及双引擎复验](../replays/evidence/graph-checkpoint/prediction-window/README.md)。
+在同为 16 步上限时，小图 96 token 请求中位数由 1.64～1.87 ms 降至 0.90～0.97 ms。
+20 组非有限值均在交付结果前被拒绝。Qwen3-0.6B 的 Decode 未获得一致提升。
+同卡 BF16 对照下 MuxRT 峰值 1634 MiB，低于 vLLM 的 1762 MiB 和 SGLang 的 2358 MiB。
+128、512 token 的首 token 延迟和三档 Decode 仍落后。384 题中双入口各答对 86 题，
+两套参考引擎各答对 87 题。未通过发布检查，保留默认单步。
+
 ## 同图多原生库的选择与部署
 
 2026-12-21，MuxRT 与 AxonMill 2d34852 完成[双库回放](../replays/evidence/graph-checkpoint/library-slots/README.md)。

@@ -54,3 +54,22 @@ class NativeRegionTest(unittest.TestCase):
                              native=(path, self.plan))
                 self.plan["weights_sha256"] = hashlib.sha256(b"data").hexdigest()
                 self.assertEqual(list(root.iterdir()), [path])
+
+    def test_noncontiguous_branch_and_second_call(self):
+        # The independent branch between n1 and n3 stays visible to the second call.
+        nodes = self.graph["nodes"]
+        nodes[2]["args"] = ["n0", "w0"]
+        nodes[3]["args"] = ["n1", "n0"]
+        nodes[4] = dict(op="add", args=["n2", "n3"], shape=[2, 4])
+        regions = [dict(nodes=["n4"], inputs=["n3", "n2"], operation="second"),
+                   dict(nodes=["n1", "n3"], inputs=["n0"], operation="first")]
+        plan = dict(self.plan, graph_sha256=_digest(self.graph), regions=regions)
+        graph, sources = collapse(self.graph, self.sources, plan)
+        self.assertEqual(graph["nodes"][1], nodes[2])
+        self.assertEqual(graph["nodes"][2]["operation"], "first")
+        self.assertEqual(graph["nodes"][3]["args"], ["n2", "n1"])
+        self.assertEqual([sources[k] for k in ("n1", "n2", "n3")],
+                         ["source-n2", "source-n3", "source-n4"])
+        nodes[2]["args"][0] = "n1"
+        with self.assertRaisesRegex(ValueError, "live value"):
+            collapse(self.graph, self.sources, dict(plan, graph_sha256=_digest(self.graph)))

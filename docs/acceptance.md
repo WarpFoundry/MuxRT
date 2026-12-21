@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 自动识别静态原生子图
+
+2026-12-21，AxonMill 2275ffd 使用同一个离线提供方从 Torch 和 ONNX 归一图
+自动定位两个区域。[安装版复验](../replays/evidence/graph-checkpoint/native-regions/README.md)
+的区域边界和输出摘要与手写方案相同。MuxRT 只接收具体区域与显式指定的库，
+独立检查依赖和存活值。测试覆盖非连续区域、相邻调用以及跨区域引用隐藏值的拒绝。
+
 ## 多请求解码的调度与批宽选择
 
 2026-12-21，AxonMill 7b5b1cc 在 [Torch 与 ONNX 回放](../replays/evidence/graph-checkpoint/burst-selection/README.md)

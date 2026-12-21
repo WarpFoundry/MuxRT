@@ -27,3 +27,17 @@ rejected ABI 2 and a two-input call to the unary fixture.
 
 This small graph verifies integration only. No performance, decoder
 or model quality claim follows from these results.
+
+## Automatic discovery on both exports
+
+Rerun the command above with AxonMill 2275ffd. Its integration test
+calls native_regions with --provider tests.check_native_regions:square.
+The offline provider matches repeated operands and a following consumer
+in the normalized graph. The command writes the concrete plan before
+MuxRT checks it. No node numbers are supplied by the provider.
+
+The [new receipts](discovered.json) have identical region boundaries and
+output digests to the manual plan for both frontends. The library was
+rebuilt and its digest differs from the first run. The negative inspection
+and replay checks still use the explicit region API. This validates
+discovery on static BF16 graphs with known decompositions only.

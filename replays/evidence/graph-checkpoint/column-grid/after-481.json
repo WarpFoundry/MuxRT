@@ -1,0 +1,917 @@
+{
+  "setup": {
+    "pack_projection": {
+      "launches": 141,
+      "kernel_us": 4473.0
+    },
+    "pack_projection_wide": {
+      "launches": 56,
+      "kernel_us": 1002.047
+    }
+  },
+  "prefill": {
+    "steps": 4,
+    "mean_request": {
+      "span_us": 18907.864,
+      "inter_step_gap_us": 0.0,
+      "kernel_us": {
+        "block_projection": 6445.5825,
+        "narrow_block": 3686.82625,
+        "causal_attention": 3531.2445,
+        "column_block": 2811.7975,
+        "compute": 841.04475,
+        "tiled_projection": 758.8125,
+        "rms_rotary": 523.0545,
+        "rms_rows": 121.99825,
+        "gather_prompt": 36.88675,
+        "argmax": 3.8,
+        "argmax_token": 1.552
+      },
+      "launches": {
+        "gather_prompt": 31.0,
+        "rms_rows": 57.0,
+        "block_projection": 84.0,
+        "narrow_block": 84.0,
+        "rms_rotary": 56.0,
+        "causal_attention": 56.0,
+        "compute": 84.0,
+        "column_block": 28.0,
+        "tiled_projection": 1.0,
+        "argmax": 1.0,
+        "argmax_token": 1.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 57.0,
+          "kernel_us": 121.99825
+        },
+        "block_projection<true,4>": {
+          "launches": 84.0,
+          "kernel_us": 6445.5825
+        },
+        "narrow_block<4>": {
+          "launches": 84.0,
+          "kernel_us": 3686.82625
+        },
+        "rms_rotary<128>": {
+          "launches": 56.0,
+          "kernel_us": 523.0545
+        },
+        "causal_attention<8,128,0>": {
+          "launches": 28.0,
+          "kernel_us": 3308.82225
+        },
+        "causal_attention<1,128,512>": {
+          "launches": 28.0,
+          "kernel_us": 222.42225
+        },
+        "column_block<4>": {
+          "launches": 28.0,
+          "kernel_us": 2811.7975
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 1.0,
+          "kernel_us": 758.8125
+        },
+        "argmax<true,__nv_bfloat16>": {
+          "launches": 1.0,
+          "kernel_us": 3.8
+        }
+      }
+    },
+    "mean_span_us": 18907.864,
+    "step_gaps": {
+      "with_map_pages": {
+        "count": 0,
+        "total_us": 0
+      },
+      "without_map_pages": {
+        "count": 0,
+        "total_us": 0
+      }
+    },
+    "mean_gap_us": 145.2645,
+    "mean_sampling_us": 5.352,
+    "mean_kernel_us": {
+      "block_projection": 6445.5825,
+      "narrow_block": 3686.82625,
+      "causal_attention": 3531.2445,
+      "column_block": 2811.7975,
+      "compute": 841.04475,
+      "tiled_projection": 758.8125,
+      "rms_rotary": 523.0545,
+      "rms_rows": 121.99825,
+      "gather_prompt": 36.88675,
+      "argmax": 3.8,
+      "argmax_token": 1.552
+    }
+  },
+  "decode": {
+    "steps": 64,
+    "mean_request": {
+      "span_us": 66656.561,
+      "inter_step_gap_us": 1806.5595,
+      "kernel_us": {
+        "tiled_projection": 26309.61375,
+        "narrow_projection": 19431.87125,
+        "mixed_projection": 7245.6185,
+        "causal_attention": 5244.02225,
+        "rms_rows": 1616.51575,
+        "compute": 1259.07775,
+        "rms_rotary": 1241.902,
+        "argmax": 65.74325,
+        "map_pages": 43.2955,
+        "argmax_token": 23.0405,
+        "feedback": 17.984
+      },
+      "launches": {
+        "feedback": 16.0,
+        "rms_rows": 912.0,
+        "mixed_projection": 448.0,
+        "rms_rotary": 896.0,
+        "narrow_projection": 1344.0,
+        "causal_attention": 448.0,
+        "compute": 1344.0,
+        "tiled_projection": 912.0,
+        "argmax": 16.0,
+        "argmax_token": 16.0,
+        "map_pages": 57.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 912.0,
+          "kernel_us": 1616.51575
+        },
+        "mixed_projection<true>": {
+          "launches": 448.0,
+          "kernel_us": 7245.6185
+        },
+        "rms_rotary<128>": {
+          "launches": 896.0,
+          "kernel_us": 1241.902
+        },
+        "narrow_projection<4>": {
+          "launches": 1344.0,
+          "kernel_us": 19431.87125
+        },
+        "causal_attention<1,128,512>": {
+          "launches": 448.0,
+          "kernel_us": 5244.02225
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 912.0,
+          "kernel_us": 26309.61375
+        },
+        "argmax<true,__nv_bfloat16>": {
+          "launches": 16.0,
+          "kernel_us": 65.74325
+        }
+      }
+    },
+    "mean_span_us": 4053.12509375,
+    "step_gaps": {
+      "with_map_pages": {
+        "count": 4,
+        "total_us": 131.423,
+        "median_us": 32.56,
+        "p95_us": 35.84,
+        "max_us": 35.84
+      },
+      "without_map_pages": {
+        "count": 56,
+        "total_us": 7094.815,
+        "median_us": 30.7995,
+        "p95_us": 40.256,
+        "max_us": 2791.251
+      }
+    },
+    "mean_gap_us": 146.9573125,
+    "mean_sampling_us": 5.548984375,
+    "mean_kernel_us": {
+      "tiled_projection": 1644.350859375,
+      "narrow_projection": 1214.491953125,
+      "mixed_projection": 452.85115625,
+      "causal_attention": 327.751390625,
+      "rms_rows": 101.032234375,
+      "compute": 78.692359375,
+      "rms_rotary": 77.618875,
+      "argmax": 4.108953125,
+      "map_pages": 2.70596875,
+      "argmax_token": 1.44003125,
+      "feedback": 1.124
+    }
+  },
+  "decode_attention": [
+    {
+      "context": 482,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 324.07025
+    },
+    {
+      "context": 483,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 324.078
+    },
+    {
+      "context": 484,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 318.33425
+    },
+    {
+      "context": 485,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 327.69425
+    },
+    {
+      "context": 486,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 326.679
+    },
+    {
+      "context": 487,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 327.04675
+    },
+    {
+      "context": 488,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 319.91825
+    },
+    {
+      "context": 489,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 332.6785
+    },
+    {
+      "context": 490,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 332.86125
+    },
+    {
+      "context": 491,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 332.0545
+    },
+    {
+      "context": 492,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 322.4635
+    },
+    {
+      "context": 493,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 334.57475
+    },
+    {
+      "context": 494,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 333.6625
+    },
+    {
+      "context": 495,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 332.59025
+    },
+    {
+      "context": 496,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 324.0865
+    },
+    {
+      "context": 497,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 331.22975
+    }
+  ],
+  "prefill_attention": [
+    {
+      "first": 0,
+      "rows": 480,
+      "head_width": 128,
+      "queries": 8,
+      "fixed_width": 128,
+      "launches": 28,
+      "kernel_us": 3308.82225
+    },
+    {
+      "first": 480,
+      "rows": 1,
+      "head_width": 128,
+      "queries": 1,
+      "fixed_width": 128,
+      "launches": 28,
+      "kernel_us": 222.42225,
+      "softmax_threads": 512
+    }
+  ],
+  "verified_projections": [
+    {
+      "phase": "decode",
+      "kernel": "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 3072,
+      "nodes": [
+        13,
+        15,
+        31,
+        33,
+        49,
+        51,
+        67,
+        69,
+        85,
+        87,
+        103,
+        105,
+        121,
+        123,
+        139,
+        141,
+        157,
+        159,
+        175,
+        177,
+        193,
+        195,
+        211,
+        213,
+        229,
+        231,
+        247,
+        249,
+        265,
+        267,
+        283,
+        285,
+        301,
+        303,
+        319,
+        321,
+        337,
+        339,
+        355,
+        357,
+        373,
+        375,
+        391,
+        393,
+        409,
+        411,
+        427,
+        429,
+        445,
+        447,
+        463,
+        465,
+        481,
+        483,
+        499,
+        501
+      ],
+      "launches_per_request": 896,
+      "kernel_us_per_request": 14571.453500000001
+    },
+    {
+      "phase": "decode",
+      "kernel": "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 151936,
+      "nodes": [
+        506
+      ],
+      "launches_per_request": 16,
+      "kernel_us_per_request": 11738.16025
+    },
+    {
+      "phase": "decode",
+      "kernel": "narrow_projection<4>",
+      "rows": 1,
+      "inputs": 3072,
+      "outputs": 1024,
+      "nodes": [
+        17,
+        35,
+        53,
+        71,
+        89,
+        107,
+        125,
+        143,
+        161,
+        179,
+        197,
+        215,
+        233,
+        251,
+        269,
+        287,
+        305,
+        323,
+        341,
+        359,
+        377,
+        395,
+        413,
+        431,
+        449,
+        467,
+        485,
+        503
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 9586.987
+    },
+    {
+      "phase": "decode",
+      "kernel": "mixed_projection<true>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 3072,
+      "nodes": [
+        2,
+        20,
+        38,
+        56,
+        74,
+        92,
+        110,
+        128,
+        146,
+        164,
+        182,
+        200,
+        218,
+        236,
+        254,
+        272,
+        290,
+        308,
+        326,
+        344,
+        362,
+        380,
+        398,
+        416,
+        434,
+        452,
+        470,
+        488
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 7245.618499999999,
+      "parallel_columns": [
+        2048,
+        1024
+      ],
+      "plane": -1
+    },
+    {
+      "phase": "decode",
+      "kernel": "narrow_projection<4>",
+      "rows": 1,
+      "inputs": 2048,
+      "outputs": 1024,
+      "nodes": [
+        10,
+        28,
+        46,
+        64,
+        82,
+        100,
+        118,
+        136,
+        154,
+        172,
+        190,
+        208,
+        226,
+        244,
+        262,
+        280,
+        298,
+        316,
+        334,
+        352,
+        370,
+        388,
+        406,
+        424,
+        442,
+        460,
+        478,
+        496
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 6393.66575
+    },
+    {
+      "phase": "prefill",
+      "kernel": "block_projection<true,4>",
+      "rows": 481,
+      "inputs": 1024,
+      "outputs": 3072,
+      "nodes": [
+        13,
+        15,
+        31,
+        33,
+        49,
+        51,
+        67,
+        69,
+        85,
+        87,
+        103,
+        105,
+        121,
+        123,
+        139,
+        141,
+        157,
+        159,
+        175,
+        177,
+        193,
+        195,
+        211,
+        213,
+        229,
+        231,
+        247,
+        249,
+        265,
+        267,
+        283,
+        285,
+        301,
+        303,
+        319,
+        321,
+        337,
+        339,
+        355,
+        357,
+        373,
+        375,
+        391,
+        393,
+        409,
+        411,
+        427,
+        429,
+        445,
+        447,
+        463,
+        465,
+        481,
+        483,
+        499,
+        501
+      ],
+      "launches_per_request": 56,
+      "kernel_us_per_request": 4603.400750000001
+    },
+    {
+      "phase": "decode",
+      "kernel": "narrow_projection<4>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 1024,
+      "nodes": [
+        8,
+        26,
+        44,
+        62,
+        80,
+        98,
+        116,
+        134,
+        152,
+        170,
+        188,
+        206,
+        224,
+        242,
+        260,
+        278,
+        296,
+        314,
+        332,
+        350,
+        368,
+        386,
+        404,
+        422,
+        440,
+        458,
+        476,
+        494
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 3451.2185
+    },
+    {
+      "phase": "prefill",
+      "kernel": "column_block<4>",
+      "rows": 481,
+      "inputs": 3072,
+      "outputs": 1024,
+      "nodes": [
+        17,
+        35,
+        53,
+        71,
+        89,
+        107,
+        125,
+        143,
+        161,
+        179,
+        197,
+        215,
+        233,
+        251,
+        269,
+        287,
+        305,
+        323,
+        341,
+        359,
+        377,
+        395,
+        413,
+        431,
+        449,
+        467,
+        485,
+        503
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 2811.7974999999997
+    },
+    {
+      "phase": "prefill",
+      "kernel": "block_projection<true,4>",
+      "rows": 481,
+      "inputs": 1024,
+      "outputs": 2048,
+      "nodes": [
+        2,
+        20,
+        38,
+        56,
+        74,
+        92,
+        110,
+        128,
+        146,
+        164,
+        182,
+        200,
+        218,
+        236,
+        254,
+        272,
+        290,
+        308,
+        326,
+        344,
+        362,
+        380,
+        398,
+        416,
+        434,
+        452,
+        470,
+        488
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 1842.1817499999997,
+      "parallel_columns": [
+        2048,
+        1024
+      ],
+      "plane": 0
+    },
+    {
+      "phase": "prefill",
+      "kernel": "narrow_block<4>",
+      "rows": 481,
+      "inputs": 2048,
+      "outputs": 1024,
+      "nodes": [
+        10,
+        28,
+        46,
+        64,
+        82,
+        100,
+        118,
+        136,
+        154,
+        172,
+        190,
+        208,
+        226,
+        244,
+        262,
+        280,
+        298,
+        316,
+        334,
+        352,
+        370,
+        388,
+        406,
+        424,
+        442,
+        460,
+        478,
+        496
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 1823.4652500000002
+    },
+    {
+      "phase": "prefill",
+      "kernel": "narrow_block<4>",
+      "rows": 481,
+      "inputs": 1024,
+      "outputs": 1024,
+      "nodes": [
+        2,
+        20,
+        38,
+        56,
+        74,
+        92,
+        110,
+        128,
+        146,
+        164,
+        182,
+        200,
+        218,
+        236,
+        254,
+        272,
+        290,
+        308,
+        326,
+        344,
+        362,
+        380,
+        398,
+        416,
+        434,
+        452,
+        470,
+        488
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 934.8762499999999,
+      "parallel_columns": [
+        2048,
+        1024
+      ],
+      "plane": 1
+    },
+    {
+      "phase": "prefill",
+      "kernel": "narrow_block<4>",
+      "rows": 481,
+      "inputs": 1024,
+      "outputs": 1024,
+      "nodes": [
+        8,
+        26,
+        44,
+        62,
+        80,
+        98,
+        116,
+        134,
+        152,
+        170,
+        188,
+        206,
+        224,
+        242,
+        260,
+        278,
+        296,
+        314,
+        332,
+        350,
+        368,
+        386,
+        404,
+        422,
+        440,
+        458,
+        476,
+        494
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 928.4847499999998
+    },
+    {
+      "phase": "prefill",
+      "kernel": "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 151936,
+      "nodes": [
+        506
+      ],
+      "launches_per_request": 1,
+      "kernel_us_per_request": 758.8125
+    }
+  ],
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "measured_requests": 4,
+  "packing": {
+    "weights": 56,
+    "staging_bytes": 6291456,
+    "copy_back_bytes": 293601280
+  },
+  "prompt_tokens": 481,
+  "prompt_blocks": [
+    481
+  ],
+  "decode_steps": 16,
+  "generated": [
+    198,
+    464,
+    197,
+    280,
+    464,
+    197,
+    280,
+    464,
+    197,
+    280,
+    464,
+    197,
+    280,
+    464,
+    197,
+    280,
+    464
+  ],
+  "plan_sha256": "817aa9f50ef90e19dd4f04f735cad2dd875bb5a568b22a22d13d5086b628b610",
+  "graph_sha256": "9fdb23c79302d79e209d3488564d826f9b57e1e81c7dff7d0bd66fe8be032d67",
+  "weights_sha256": "367169ab11fbee90b05105b3dd47df41b76a5029c61f78a3939bb5eb0204a080",
+  "worker_sha256": "f693a0b65a929404f77857f1f21247e548e15194a2d02835b864eac765ef155d",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3"
+}

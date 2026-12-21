@@ -1028,6 +1028,33 @@ root=$PWD
 返回 1 表示至少一项未达标，2 表示报告不匹配或无效。
 [本机记录](../../docs/acceptance.md#同一执行包的准确率与性能联合验收)包含未通过的样例。
 
+### 投影遍历顺序复验
+
+按下一节生成 width512。用 `2fd3bdf3` 和当前源码分别构建控制组和候选 CUDA worker。
+将同一份 width512 部署复制到两个新目录，分别替换 package/worker。保留相同的权重和清单，
+使用干净的缓存。下列命令中 HOST 和 ACTIVITY 均为绝对路径。在 MuxRT 根目录执行。
+
+```bash
+root=$PWD
+for order in ab ba; do
+  pair=(before after)
+  if [ "$order" = ba ]; then pair=(after before); fi
+  taskset -c 3 python3 -S -m replays.benchmarks.graph_layouts "$HOST" "${pair[@]}" \
+    --compare-workers 16 256 480 481 511 512 --token-start 1024 > "$order.json"
+done
+for n in 512 481 511; do
+  for pkg in before after; do
+    taskset -c 3 python3 -I "$AXONMILL/axonmill/compilers/graph_profile.py" "$HOST" "$pkg" \
+      "$ACTIVITY" --prompt-tokens "$n" --decode-steps 16 --verify-projections > "$pkg-$n.json"
+  done
+  (cd "$AXONMILL" && python3 -S -m axonmill.compilers.compare_workers "$root/ab.json" "$root/ba.json" \
+    --activity "$root/before-$n.json" "$root/after-$n.json") > "result-$n.json"
+done
+```
+
+`--compare-workers` 已启用短输入完整 logits 和各长度前八项检查。两轮 SDK 计时与独立 CUPTI
+记录通过部署摘要关联。仅在对应矩阵形状和阶段比较算子耗时，见[验收记录](../../docs/acceptance.md#投影遍历顺序)。
+
 ### 预填充分块复验
 
 沿用下节的 base、检查点和环境变量。ACTIVITY 指向 CUPTI 采集库。分别部署两个上限，

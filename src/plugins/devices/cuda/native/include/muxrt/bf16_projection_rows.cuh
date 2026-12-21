@@ -210,11 +210,12 @@ __global__ void mixed_projection(const B* x,const B* wide,const B* narrow,B* y_w
 // Reuse each weight fragment across four or eight groups of eight prompt rows,
 // and each activation fragment across two groups of sixteen output features.
 // Each accumulator follows tiled_projection's original K order.
-template<bool Packed,int Groups,bool Eight>
+template<bool Packed,int Groups,bool Eight,bool ColumnFirst=false>
 __device__ inline void project_block(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
-    int col=blockIdx.x*32+group, row=blockIdx.y*(8*Groups);
+    int panel=ColumnFirst ? blockIdx.y : blockIdx.x;
+    int col=panel*32+group, row=(ColumnFirst ? blockIdx.x : blockIdx.y)*(8*Groups);
     const unsigned* activation[Groups];
     #pragma unroll
     for (int r=0;r<Groups;++r) {
@@ -230,7 +231,7 @@ __device__ inline void project_block(const B* x,const B* w,B* y,int inputs,int o
         for (int r=0;r<Groups;++r) b[r]={{activation[r][j],activation[r][j+4]}};
         #pragma unroll
         for (int c=0;c<2;++c) {
-            A a=fragment<Packed,Eight>(w,blockIdx.x*2+c,inputs,j);
+            A a=fragment<Packed,Eight>(w,panel*2+c,inputs,j);
             #pragma unroll
             for (int r=0;r<Groups;++r) dot(sum[c][r],a,b[r]);
         }
@@ -259,6 +260,13 @@ __global__ void block_projection(const B* x,const B* w,B* y,int inputs,int outpu
 template<int Groups>
 __global__ void narrow_block(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
     project_block<true,Groups,true>(x,w,y,inputs,outputs,rows);
+}
+
+// Adjacent blocks consume the same packed weight panel across prompt
+// rows. The lane mapping, reduction order and output strides are unchanged.
+template<int Groups>
+__global__ void column_block(const B* x,const B* w,B* y,int inputs,int outputs,int rows) {
+    project_block<true,Groups,true,true>(x,w,y,inputs,outputs,rows);
 }
 
 // Return the specialization that was actually launched. No string
@@ -412,6 +420,12 @@ static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int r
     }
     bool large=rows>=64 && grid.variant(rows,k,n,0)==2;
     int groups=large ? 8 : 4;
+    // Use panel locality with at least 16 row tiles and a 192 KiB or
+    // larger weight panel. Grid Y now indexes 32-output panels.
+    if (!large && rows>15*32 && k>=3072 && n/32<=65535) {
+        column_block<4><<<dim3((rows+31)/32,n/32),32>>>(binding.x,w,binding.y,k,n,rows);
+        return {"column_block",0,4};
+    }
     auto kernel=large ? narrow_block<8> : narrow_block<4>;
     kernel<<<dim3(n/32,(rows+groups*8-1)/(groups*8)),32>>>(binding.x,w,binding.y,k,n,rows);
     return {"narrow_block",0,groups};

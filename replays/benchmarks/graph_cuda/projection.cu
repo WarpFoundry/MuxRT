@@ -93,7 +93,7 @@ void verify_eight(int k,int n) {
         pack_projection_wide<<<dim3((2*k+255)/256,n/16),256>>>(reinterpret_cast<uint4*>(w),dst,k,true);
     }
     check(cudaDeviceSynchronize());
-    for (int rows:{1,2,7,8,9,15,16,17,31,32,33,64,95,96,97,127,128,129,224,255,256,511,512}) {
+    for (int rows:{1,2,7,8,9,15,16,17,31,32,33,64,95,96,97,127,128,129,224,255,256,480,481,511,512}) {
         tiled<1,false>(ContiguousRows{x,gold},w,k,n,rows);
         if (rows==1) {
             int a=n-64;
@@ -144,6 +144,10 @@ void verify_eight(int k,int n) {
             bool small=((rows+31)/32)*(n/32)<256;
             if (paired!=(rows>=96 && (index==2 || small != bool(index))))
                 throw std::runtime_error("paired prompt dispatch mismatch");
+            bool large=rows%64==0 && (rows/64)*(n/32)>=12*36;
+            bool column=rows>=481 && k>=3072 && !paired && !large;
+            if (column!=(!std::strcmp(dispatch.name,"column_block")))
+                throw std::runtime_error("column block dispatch mismatch");
             if (paired) depths|=1u<<dispatch.tiles;
             if ((paired || !std::strcmp(dispatch.name,"narrow_prompt")) && k%(dispatch.tiles*16))
                 throw std::runtime_error("partial MMA load group");
@@ -330,7 +334,7 @@ int main(int argc,char** argv) {
     verify_eight(576,1536);
     verify_eight(576,1728);
     verify_eight(1536,576);
-    std::cout<<"345 eight-output shapes matched canonical rows for all candidates\n";
+    std::cout<<"375 eight-output shapes matched canonical rows for all candidates\n";
     for (int k:{64,192,256,1024,2048,3072}) verify(k,1024,1);
     for (int rows:{32,63,64,65,127,128,512}) verify(256,2048,rows);
     if (GridPolicy{36}.variant(1,1024,2048,0)!=2 ||

@@ -1,0 +1,916 @@
+{
+  "setup": {
+    "pack_projection": {
+      "launches": 141,
+      "kernel_us": 4459.784
+    },
+    "pack_projection_wide": {
+      "launches": 56,
+      "kernel_us": 1006.075
+    }
+  },
+  "prefill": {
+    "steps": 4,
+    "mean_request": {
+      "span_us": 20068.36275,
+      "inter_step_gap_us": 0.0,
+      "kernel_us": {
+        "block_projection": 6601.2075,
+        "causal_attention": 4303.83475,
+        "narrow_block": 3807.94325,
+        "column_block": 2837.468,
+        "compute": 889.2115,
+        "tiled_projection": 759.07675,
+        "rms_rotary": 550.84575,
+        "rms_rows": 126.60925,
+        "gather_prompt": 37.688,
+        "argmax": 3.672,
+        "argmax_token": 1.6
+      },
+      "launches": {
+        "gather_prompt": 32.0,
+        "rms_rows": 57.0,
+        "block_projection": 84.0,
+        "narrow_block": 84.0,
+        "rms_rotary": 56.0,
+        "causal_attention": 56.0,
+        "compute": 84.0,
+        "column_block": 28.0,
+        "tiled_projection": 1.0,
+        "argmax": 1.0,
+        "argmax_token": 1.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 57.0,
+          "kernel_us": 126.60925
+        },
+        "block_projection<true,4>": {
+          "launches": 84.0,
+          "kernel_us": 6601.2075
+        },
+        "narrow_block<4>": {
+          "launches": 84.0,
+          "kernel_us": 3807.94325
+        },
+        "rms_rotary<128>": {
+          "launches": 56.0,
+          "kernel_us": 550.84575
+        },
+        "causal_attention<8,128,0>": {
+          "launches": 28.0,
+          "kernel_us": 3483.327
+        },
+        "causal_attention<1,0,0>": {
+          "launches": 28.0,
+          "kernel_us": 820.50775
+        },
+        "column_block<4>": {
+          "launches": 28.0,
+          "kernel_us": 2837.468
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 1.0,
+          "kernel_us": 759.07675
+        },
+        "argmax<true,__nv_bfloat16>": {
+          "launches": 1.0,
+          "kernel_us": 3.672
+        }
+      }
+    },
+    "mean_span_us": 20068.36275,
+    "step_gaps": {
+      "with_map_pages": {
+        "count": 0,
+        "total_us": 0
+      },
+      "without_map_pages": {
+        "count": 0,
+        "total_us": 0
+      }
+    },
+    "mean_gap_us": 149.206,
+    "mean_sampling_us": 5.272,
+    "mean_kernel_us": {
+      "block_projection": 6601.2075,
+      "causal_attention": 4303.83475,
+      "narrow_block": 3807.94325,
+      "column_block": 2837.468,
+      "compute": 889.2115,
+      "tiled_projection": 759.07675,
+      "rms_rotary": 550.84575,
+      "rms_rows": 126.60925,
+      "gather_prompt": 37.688,
+      "argmax": 3.672,
+      "argmax_token": 1.6
+    }
+  },
+  "decode": {
+    "steps": 64,
+    "mean_request": {
+      "span_us": 67662.0765,
+      "inter_step_gap_us": 1079.8905,
+      "kernel_us": {
+        "tiled_projection": 26312.84625,
+        "narrow_projection": 19431.627,
+        "mixed_projection": 7247.287,
+        "causal_attention": 6381.568,
+        "rms_rows": 1618.6305,
+        "compute": 1259.8505,
+        "rms_rotary": 1238.575,
+        "argmax": 66.43125,
+        "map_pages": 43.63175,
+        "argmax_token": 22.863,
+        "feedback": 21.849
+      },
+      "launches": {
+        "feedback": 16.0,
+        "rms_rows": 912.0,
+        "mixed_projection": 448.0,
+        "rms_rotary": 896.0,
+        "narrow_projection": 1344.0,
+        "causal_attention": 448.0,
+        "compute": 1344.0,
+        "tiled_projection": 912.0,
+        "argmax": 16.0,
+        "argmax_token": 16.0,
+        "map_pages": 57.0
+      },
+      "specializations": {
+        "rms_rows<true>": {
+          "launches": 912.0,
+          "kernel_us": 1618.6305
+        },
+        "mixed_projection<true>": {
+          "launches": 448.0,
+          "kernel_us": 7247.287
+        },
+        "rms_rotary<128>": {
+          "launches": 896.0,
+          "kernel_us": 1238.575
+        },
+        "narrow_projection<4>": {
+          "launches": 1344.0,
+          "kernel_us": 19431.627
+        },
+        "causal_attention<1,128,512>": {
+          "launches": 448.0,
+          "kernel_us": 6381.568
+        },
+        "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+          "launches": 912.0,
+          "kernel_us": 26312.84625
+        },
+        "argmax<true,__nv_bfloat16>": {
+          "launches": 16.0,
+          "kernel_us": 66.43125
+        }
+      }
+    },
+    "mean_span_us": 4161.386625,
+    "step_gaps": {
+      "with_map_pages": {
+        "count": 4,
+        "total_us": 149.821,
+        "median_us": 37.9515,
+        "p95_us": 39.487,
+        "max_us": 39.487
+      },
+      "without_map_pages": {
+        "count": 56,
+        "total_us": 4169.741,
+        "median_us": 31.056,
+        "p95_us": 40.352,
+        "max_us": 2401.141
+      }
+    },
+    "mean_gap_us": 183.564171875,
+    "mean_sampling_us": 5.580890625,
+    "mean_kernel_us": {
+      "tiled_projection": 1644.552890625,
+      "narrow_projection": 1214.4766875,
+      "mixed_projection": 452.9554375,
+      "causal_attention": 398.848,
+      "rms_rows": 101.16440625,
+      "compute": 78.74065625,
+      "rms_rotary": 77.4109375,
+      "argmax": 4.151953125,
+      "map_pages": 2.726984375,
+      "argmax_token": 1.4289375,
+      "feedback": 1.3655625
+    }
+  },
+  "decode_attention": [
+    {
+      "context": 512,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 329.64725
+    },
+    {
+      "context": 513,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 373.7245
+    },
+    {
+      "context": 514,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 403.11025
+    },
+    {
+      "context": 515,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 403.9185
+    },
+    {
+      "context": 516,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 404.75025
+    },
+    {
+      "context": 517,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 405.47825
+    },
+    {
+      "context": 518,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 403.637
+    },
+    {
+      "context": 519,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 403.82175
+    },
+    {
+      "context": 520,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 404.558
+    },
+    {
+      "context": 521,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 406.3345
+    },
+    {
+      "context": 522,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 406.46075
+    },
+    {
+      "context": 523,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 406.63825
+    },
+    {
+      "context": 524,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 407.0295
+    },
+    {
+      "context": 525,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 408.20625
+    },
+    {
+      "context": 526,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 407.6395
+    },
+    {
+      "context": 527,
+      "head_width": 128,
+      "staged_width": 128,
+      "softmax_threads": 512,
+      "launches": 28,
+      "kernel_us": 406.6135
+    }
+  ],
+  "prefill_attention": [
+    {
+      "first": 0,
+      "rows": 504,
+      "head_width": 128,
+      "queries": 8,
+      "fixed_width": 128,
+      "launches": 28,
+      "kernel_us": 3483.327
+    },
+    {
+      "first": 504,
+      "rows": 7,
+      "head_width": 128,
+      "queries": 1,
+      "fixed_width": 0,
+      "launches": 28,
+      "kernel_us": 820.50775
+    }
+  ],
+  "verified_projections": [
+    {
+      "phase": "decode",
+      "kernel": "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 3072,
+      "nodes": [
+        13,
+        15,
+        31,
+        33,
+        49,
+        51,
+        67,
+        69,
+        85,
+        87,
+        103,
+        105,
+        121,
+        123,
+        139,
+        141,
+        157,
+        159,
+        175,
+        177,
+        193,
+        195,
+        211,
+        213,
+        229,
+        231,
+        247,
+        249,
+        265,
+        267,
+        283,
+        285,
+        301,
+        303,
+        319,
+        321,
+        337,
+        339,
+        355,
+        357,
+        373,
+        375,
+        391,
+        393,
+        409,
+        411,
+        427,
+        429,
+        445,
+        447,
+        463,
+        465,
+        481,
+        483,
+        499,
+        501
+      ],
+      "launches_per_request": 896,
+      "kernel_us_per_request": 14574.837500000001
+    },
+    {
+      "phase": "decode",
+      "kernel": "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 151936,
+      "nodes": [
+        506
+      ],
+      "launches_per_request": 16,
+      "kernel_us_per_request": 11738.00875
+    },
+    {
+      "phase": "decode",
+      "kernel": "narrow_projection<4>",
+      "rows": 1,
+      "inputs": 3072,
+      "outputs": 1024,
+      "nodes": [
+        17,
+        35,
+        53,
+        71,
+        89,
+        107,
+        125,
+        143,
+        161,
+        179,
+        197,
+        215,
+        233,
+        251,
+        269,
+        287,
+        305,
+        323,
+        341,
+        359,
+        377,
+        395,
+        413,
+        431,
+        449,
+        467,
+        485,
+        503
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 9595.796250000001
+    },
+    {
+      "phase": "decode",
+      "kernel": "mixed_projection<true>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 3072,
+      "nodes": [
+        2,
+        20,
+        38,
+        56,
+        74,
+        92,
+        110,
+        128,
+        146,
+        164,
+        182,
+        200,
+        218,
+        236,
+        254,
+        272,
+        290,
+        308,
+        326,
+        344,
+        362,
+        380,
+        398,
+        416,
+        434,
+        452,
+        470,
+        488
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 7247.287,
+      "parallel_columns": [
+        2048,
+        1024
+      ],
+      "plane": -1
+    },
+    {
+      "phase": "decode",
+      "kernel": "narrow_projection<4>",
+      "rows": 1,
+      "inputs": 2048,
+      "outputs": 1024,
+      "nodes": [
+        10,
+        28,
+        46,
+        64,
+        82,
+        100,
+        118,
+        136,
+        154,
+        172,
+        190,
+        208,
+        226,
+        244,
+        262,
+        280,
+        298,
+        316,
+        334,
+        352,
+        370,
+        388,
+        406,
+        424,
+        442,
+        460,
+        478,
+        496
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 6390.416249999999
+    },
+    {
+      "phase": "prefill",
+      "kernel": "block_projection<true,4>",
+      "rows": 511,
+      "inputs": 1024,
+      "outputs": 3072,
+      "nodes": [
+        13,
+        15,
+        31,
+        33,
+        49,
+        51,
+        67,
+        69,
+        85,
+        87,
+        103,
+        105,
+        121,
+        123,
+        139,
+        141,
+        157,
+        159,
+        175,
+        177,
+        193,
+        195,
+        211,
+        213,
+        229,
+        231,
+        247,
+        249,
+        265,
+        267,
+        283,
+        285,
+        301,
+        303,
+        319,
+        321,
+        337,
+        339,
+        355,
+        357,
+        373,
+        375,
+        391,
+        393,
+        409,
+        411,
+        427,
+        429,
+        445,
+        447,
+        463,
+        465,
+        481,
+        483,
+        499,
+        501
+      ],
+      "launches_per_request": 56,
+      "kernel_us_per_request": 4713.9132500000005
+    },
+    {
+      "phase": "decode",
+      "kernel": "narrow_projection<4>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 1024,
+      "nodes": [
+        8,
+        26,
+        44,
+        62,
+        80,
+        98,
+        116,
+        134,
+        152,
+        170,
+        188,
+        206,
+        224,
+        242,
+        260,
+        278,
+        296,
+        314,
+        332,
+        350,
+        368,
+        386,
+        404,
+        422,
+        440,
+        458,
+        476,
+        494
+      ],
+      "launches_per_request": 448,
+      "kernel_us_per_request": 3445.4145
+    },
+    {
+      "phase": "prefill",
+      "kernel": "column_block<4>",
+      "rows": 511,
+      "inputs": 3072,
+      "outputs": 1024,
+      "nodes": [
+        17,
+        35,
+        53,
+        71,
+        89,
+        107,
+        125,
+        143,
+        161,
+        179,
+        197,
+        215,
+        233,
+        251,
+        269,
+        287,
+        305,
+        323,
+        341,
+        359,
+        377,
+        395,
+        413,
+        431,
+        449,
+        467,
+        485,
+        503
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 2837.4680000000003
+    },
+    {
+      "phase": "prefill",
+      "kernel": "narrow_block<4>",
+      "rows": 511,
+      "inputs": 2048,
+      "outputs": 1024,
+      "nodes": [
+        10,
+        28,
+        46,
+        64,
+        82,
+        100,
+        118,
+        136,
+        154,
+        172,
+        190,
+        208,
+        226,
+        244,
+        262,
+        280,
+        298,
+        316,
+        334,
+        352,
+        370,
+        388,
+        406,
+        424,
+        442,
+        460,
+        478,
+        496
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 1899.2079999999996
+    },
+    {
+      "phase": "prefill",
+      "kernel": "block_projection<true,4>",
+      "rows": 511,
+      "inputs": 1024,
+      "outputs": 2048,
+      "nodes": [
+        2,
+        20,
+        38,
+        56,
+        74,
+        92,
+        110,
+        128,
+        146,
+        164,
+        182,
+        200,
+        218,
+        236,
+        254,
+        272,
+        290,
+        308,
+        326,
+        344,
+        362,
+        380,
+        398,
+        416,
+        434,
+        452,
+        470,
+        488
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 1887.29425,
+      "parallel_columns": [
+        2048,
+        1024
+      ],
+      "plane": 0
+    },
+    {
+      "phase": "prefill",
+      "kernel": "narrow_block<4>",
+      "rows": 511,
+      "inputs": 1024,
+      "outputs": 1024,
+      "nodes": [
+        2,
+        20,
+        38,
+        56,
+        74,
+        92,
+        110,
+        128,
+        146,
+        164,
+        182,
+        200,
+        218,
+        236,
+        254,
+        272,
+        290,
+        308,
+        326,
+        344,
+        362,
+        380,
+        398,
+        416,
+        434,
+        452,
+        470,
+        488
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 957.571,
+      "parallel_columns": [
+        2048,
+        1024
+      ],
+      "plane": 1
+    },
+    {
+      "phase": "prefill",
+      "kernel": "narrow_block<4>",
+      "rows": 511,
+      "inputs": 1024,
+      "outputs": 1024,
+      "nodes": [
+        8,
+        26,
+        44,
+        62,
+        80,
+        98,
+        116,
+        134,
+        152,
+        170,
+        188,
+        206,
+        224,
+        242,
+        260,
+        278,
+        296,
+        314,
+        332,
+        350,
+        368,
+        386,
+        404,
+        422,
+        440,
+        458,
+        476,
+        494
+      ],
+      "launches_per_request": 28,
+      "kernel_us_per_request": 951.1642499999999
+    },
+    {
+      "phase": "prefill",
+      "kernel": "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>",
+      "rows": 1,
+      "inputs": 1024,
+      "outputs": 151936,
+      "nodes": [
+        506
+      ],
+      "launches_per_request": 1,
+      "kernel_us_per_request": 759.07675
+    }
+  ],
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "measured_requests": 4,
+  "packing": {
+    "weights": 56,
+    "staging_bytes": 6291456,
+    "copy_back_bytes": 293601280
+  },
+  "prompt_tokens": 511,
+  "prompt_blocks": [
+    511
+  ],
+  "decode_steps": 16,
+  "generated": [
+    464,
+    197,
+    58,
+    509,
+    25,
+    508,
+    509,
+    25,
+    508,
+    509,
+    25,
+    508,
+    509,
+    25,
+    508,
+    509,
+    25
+  ],
+  "plan_sha256": "817aa9f50ef90e19dd4f04f735cad2dd875bb5a568b22a22d13d5086b628b610",
+  "graph_sha256": "9fdb23c79302d79e209d3488564d826f9b57e1e81c7dff7d0bd66fe8be032d67",
+  "weights_sha256": "367169ab11fbee90b05105b3dd47df41b76a5029c61f78a3939bb5eb0204a080",
+  "worker_sha256": "f693a0b65a929404f77857f1f21247e548e15194a2d02835b864eac765ef155d",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3"
+}

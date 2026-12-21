@@ -1,5 +1,22 @@
 # 需求、实现与提交对照
 
+## 发布包内的常驻 SDK 与分块续传
+
+2026-12-21，RTX 5060 Ti，MuxRT 主包和图构建器测试版本 `auto-history`，AxonMill `1691ef3`。
+主包只含原生运行入口。独立 SDK 示例与 `muxrt stream` 共用 JSONL 读写逻辑。
+两个入口按会话复用同一执行器，多计划目录必须显式选定计划。共享服务仍使用 `run` 或 `serve`。
+
+[解压后回放](../replays/evidence/graph-checkpoint/release-parity/stream/graph.json)中，
+ONNX 和 Torch 各自先经共享服务运行两次，再用同一个常驻 SDK 进程完成生成续传、提示续传和完整请求。
+每次收到中间回执后才发送下一块。两种入口各保留五条回执，AxonMill 使用
+`check_mixed_graphs --require-stream` 核对位置、顺序和完整 ID。
+各入口另完成四组文本与图像交错请求，观察到退出时资源释放。
+
+[同一归档的自动计划回放](../replays/evidence/graph-checkpoint/release-parity/stream/fork.json)
+覆盖增量执行与非因果回退，两种格式的参考误差均为零。
+两份报告中的主程序和图 worker 摘要一致。运行目录只需主程序、探测器和生成的模型包，
+无需另行编译 SDK 示例。此次验证功能与发布包边界，未重测外部引擎基线。
+
 ## 固定原生执行器后接入共享分数的双分支图
 
 2026-12-21，RTX 5060 Ti，MuxRT `1f6eb909`，AxonMill `c60918f`。

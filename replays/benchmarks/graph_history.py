@@ -78,21 +78,20 @@ def check(host, planner, root, causal):
         reports[fmt] = dict(choice=choice, plan_sha256=sha(folder/"prefix-plan.json"),
                             worker_sha256=sha(folder/"package/worker"))
     assert reports["onnx"] == reports["pt2"]
-    # Only the runtime, probe and SDK are available under the isolated prefix.
+    # Only the runtime and probe are available under the isolated prefix.
     native = root/"runtime"
-    (native/"examples").mkdir(parents=True)
-    for name in ("muxrt", "muxrt-cuda-probe", "examples/stream_input"):
+    native.mkdir()
+    for name in ("muxrt", "muxrt-cuda-probe"):
         shutil.copy2(host.parent/name, native/name)
-    (native/"examples/muxrt-cuda-probe").symlink_to("../muxrt-cuda-probe")
     outputs = []
     phase = "append" if causal else "replay"
     with patch.dict(os.environ, {"PATH": str(native)}, clear=False):
         for fmt in reports:
-            values, peak = replay(native/"muxrt", root/fmt, inputs, refs, True, phase)
+            values, peak = replay(native/"muxrt", root/fmt, inputs, refs, True, phase, installed=True)
             outputs.append(values)
             reports[fmt]["peak_abs_error"] = peak
         if causal:
-            baseline, _ = replay(native/"muxrt", root/"control", inputs, refs, True, phase)
+            baseline, _ = replay(native/"muxrt", root/"control", inputs, refs, True, phase, installed=True)
             assert outputs[0] == baseline
     assert outputs[0] == outputs[1]
     return dict(phase=phase, capacity=capacity, width=width, budget_mib=1, lengths=[len(y) for y in inputs], imports=reports,
@@ -107,7 +106,7 @@ def main():
     if not __debug__:
         parser.error("validation requires assertions")
     host, planner = args.host.resolve(), args.planner.resolve()
-    files = dict(host=host, sdk=host.parent/"examples/stream_input", planner=planner,
+    files = dict(host=host, probe=host.parent/"muxrt-cuda-probe", planner=planner,
                  worker=host.parent.parent/"libexec/muxrt-graph/worker")
     frozen = {k: sha(p) for k, p in files.items()}
     results = []

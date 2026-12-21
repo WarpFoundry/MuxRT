@@ -16,8 +16,8 @@ python3 -I "$planner" source.onnx onnx-deploy --muxrt "$HOST" --fit-history --ma
 
 `history-choice.json` 记录各候选的工作区字节数、选中方案和回退原因。
 容量相同保留完整历史。运行时沿用标准部署接口，无需安装 AxonMill。
-复验[双分支样例](../../docs/acceptance.md#固定原生执行器后接入共享分数的双分支图)时，将同版本
-`stream_input` 放在 `bin/examples/`，从 MuxRT 仓库执行以下命令。
+复验[双分支样例](../../docs/acceptance.md#固定原生执行器后接入共享分数的双分支图)时，从 MuxRT 仓库执行以下命令。
+解压安装包即可使用 `muxrt stream` 调用常驻 SDK，无需另行构建示例程序。
 
 ```sh
 python3 -m replays.benchmarks.graph_history "$HOST" "$planner"

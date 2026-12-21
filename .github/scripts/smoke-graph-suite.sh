@@ -60,5 +60,5 @@ diffusion["manifests"] = {fmt: sha(Path("joint-"+fmt)/"package/muxrt_model.json"
 print(json.dumps(dict(version=sys.argv[1], archives=archives,
                       decoder=json.loads(Path("decoder.json").read_bytes()), diffusion=diffusion), indent=2))
 PY
-(cd "$axon" && python3 -S -m axonmill.compilers.check_mixed_graphs "$work/report.json") >&2
+(cd "$axon" && python3 -S -m axonmill.compilers.check_mixed_graphs "$work/report.json" --require-stream) >&2
 cat report.json

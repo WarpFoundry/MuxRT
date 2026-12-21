@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,45 @@ def outputs(lines, requests):
     if results.keys() != requests.keys():
         raise ValueError("missing native decoder reply")
     return results
+
+
+def stream(host, deploy, env, prompt, expected):
+    """Wait for each input boundary before sending the next line."""
+    command = [host, "stream", deploy, "--reuse"]
+    replies = []
+    with subprocess.Popen(command, cwd=deploy.parent, env=env, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True) as proc:
+        def exchange(message, reply):
+            print(json.dumps(message), file=proc.stdin, flush=True)
+            if not select.select([proc.stdout], [], [], 60)[0]:
+                raise TimeoutError("stream did not flush a reply")
+            actual = json.loads(proc.stdout.readline())
+            replies.append(actual)
+            if json.dumps(actual, sort_keys=True) != json.dumps(reply, sort_keys=True):
+                raise ValueError("streamed result differs from service")
+
+        def start(**data):
+            return dict(id="stream", model="graph", task="forward", input=data)
+
+        count = len(expected)
+        final = dict(ok=dict(token_ids=expected))
+        try:
+            if count > 1:
+                exchange(start(token_ids=prompt, max_new_tokens=1, more_generation=True),
+                         dict(partial=dict(position=len(prompt), token_ids=expected[:1])))
+                exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=count-1)), final)
+            if len(prompt) > 1:
+                exchange(start(token_ids=prompt[:1], max_new_tokens=count, more_prompt=True),
+                         dict(partial=dict(accepted_tokens=1)))
+                exchange(dict(sequence=0, end=True, data=dict(token_ids=prompt[1:])), final)
+            exchange(start(token_ids=prompt, max_new_tokens=count), final)
+            proc.stdin.close()
+            if proc.wait(timeout=30) or proc.stdout.read():
+                raise ValueError("unexpected stream termination")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    return replies
 
 
 def verify(host, planner, sources, prompt, count, *, diffusion=None):
@@ -79,6 +119,7 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None):
                 raise ValueError("generation changed across requests or importers")
             expected = ids
             row["outputs"] = ids
+            row["stream"] = stream(binary/host.name, root/fmt/"deploy.json", runtime, prompt, ids["first"])
             if diffusion:
                 from .graph_mixed import exercise
                 row["mixed"] = exercise(binary/host.name, root/fmt, diffusion/("joint-"+fmt),

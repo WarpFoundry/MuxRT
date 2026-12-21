@@ -52,6 +52,13 @@ def exercise(exe, cuda):
 
     results = {r["id"]: r for r in execute([binaries.muxrt(), "run", path])}
     sdk = execute([binaries.example("stream_input"), path, "arithmetic", "--reuse"])
+    assert execute([binaries.muxrt(), "stream", path, "--reuse"]) == sdk
+    assert execute([binaries.muxrt(), "stream", path, "arithmetic"]) == [{"ok": sdk[0]["ok"]}]
+    multiple = root / "multiple.json"
+    multiple.write_text(json.dumps(dict(config, plans=config["plans"]+[dict(config["plans"][0], id="other")])))
+    bad = subprocess.run([binaries.muxrt(), "stream", multiple], capture_output=True, timeout=30)
+    assert bad.returncode and b"multiple plans" in bad.stderr, bad.stderr
+    assert execute([binaries.muxrt(), "stream", multiple, "other", "--reuse"]) == sdk
     for direct, job in zip(sdk, jobs(), strict=True):
         shared = results[job["id"]]
         assert direct["ok"] == shared["ok"]
@@ -106,6 +113,7 @@ def tensor_entrypoints(exe, cuda):
     job = dict(id="dynamic", model="example", task="run", trace=True,
                input=dict(widths=[4, 7, 512, 513]))
     for command in ([binaries.muxrt(), "run", path],
+                    [binaries.muxrt(), "stream", path, "arithmetic", "--reuse"],
                     [binaries.example("stream_input"), path, "arithmetic", "--reuse"]):
         run = subprocess.run(command, check=True, text=True, input=json.dumps(job) + "\n",
                              stdout=subprocess.PIPE, timeout=30,

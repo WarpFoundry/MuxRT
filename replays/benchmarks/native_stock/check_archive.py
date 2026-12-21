@@ -59,6 +59,9 @@ def audit(root):
         elif (env["quality_panel"] != "original" or env["precision"] != "BF16" or env["tokens"] != 256
               or sha256(env["prompt"].encode()).hexdigest() != env["prompt_sha256"]):
             raise ValueError("unmatched text panel")
+        if task == "text" and "sdk_entry" in env:
+            if env["sdk_entry"] != "stream" or env.get("sdk_sha256") != media["host_sha256"]:
+                raise ValueError("stream client does not match the installed host")
         records = []
         for i in range(1, 6):
             order = ("native", engine) if i % 2 else (engine, "native")

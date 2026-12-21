@@ -36,7 +36,7 @@ class Reference(torch.fx.Interpreter):
         return value
 
 
-def replay(host, folder, inputs, expected, direct, phase=None, observer=None):
+def replay(host, folder, inputs, expected, direct, phase=None, observer=None, *, installed=False):
     env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin")
     env.pop("PYTHONPATH", None)
     if observer:
@@ -46,18 +46,19 @@ def replay(host, folder, inputs, expected, direct, phase=None, observer=None):
     plan, = catalog["plans"]
     commands = [[host, "run", deploy]]
     if direct:
-        commands.append([host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"])
+        command = [host, "stream"] if installed else [host.parent/"examples"/"stream_input"]
+        commands.append([*command, deploy, plan["id"], "--reuse"])
     lines = "".join(json.dumps(dict(id=str(i), model="graph", task="forward", trace=bool(phase),
                                     input=dict(values=x.flatten().float().tolist())))+"\n"
                     for i, x in enumerate(inputs))
     outputs = []
     peak = 0.
-    for cmd in commands:
+    for index, cmd in enumerate(commands):
         result = subprocess.run(cmd, input=lines, stdout=subprocess.PIPE, env=env,
                                 text=True, check=True, timeout=60)
         rows = list(map(json.loads, result.stdout.splitlines()))
         assert len(rows) == len(expected)
-        if cmd[0] == host:
+        if index == 0:
             rows.sort(key=lambda r: int(r["id"]))
         for i, (row, ref) in enumerate(zip(rows, expected, strict=True)):
             assert "ok" in row, row
@@ -69,7 +70,7 @@ def replay(host, folder, inputs, expected, direct, phase=None, observer=None):
             actual = torch.tensor(y["values"]).reshape(y["shape"])
             torch.testing.assert_close(actual, ref, atol=0.0078125, rtol=0.01)
             peak = max(peak, (actual-ref).abs().max().item())
-            if cmd[0] == host:
+            if index == 0:
                 outputs.append(y)
             else:
                 assert outputs[i] == y

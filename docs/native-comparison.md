@@ -68,9 +68,9 @@ launch orders separately.
 
 ## Reproduce the installed archive comparisons
 
-Use a trusted main archive, matching graph builder and stream input SDK built
-from the same commit. Set CARGO_TARGET_DIR to the directory that contains
-release/examples/stream_input. Provide a temporary filesystem large enough
+Use a trusted main archive and matching graph builder from the same commit.
+The installed host runs the SDK directly via `muxrt stream` for resident text requests.
+Provide a temporary filesystem large enough
 for copies of the checkpoints. Use separate Python environments for media
 (Pillow, NumPy, tokenizers, FFmpeg on PATH), vLLM and faster-whisper. Keep
 the output directory separate from the temporary cache.

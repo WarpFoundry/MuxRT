@@ -20,6 +20,9 @@ sh src/plugins/devices/cuda/native/tests/probe.sh "$work/$name/bin/muxrt-cuda-pr
     fi
     test "$("$name/bin/muxrt" --version)" = "MuxRT $1"
     "$name/bin/muxrt" chat --help | grep -F 'muxrt chat MODEL'
+    "$name/bin/muxrt" stream --help | grep -F 'stream CATALOG [PLAN] [--reuse]'
+    if "$name/bin/muxrt" stream missing --bad 2>error; then exit 1; fi
+    grep -q 'stream CATALOG' error
     for recipe in qwen3-4b-bf16 qwen3-4b-nvfp4; do
         jq -e '(.sources.default | test("^https://huggingface[.]co/[^/]+/[^/]+/resolve/[a-f0-9]{40}/$"))
             and .files["config.json"] and .files["tokenizer.json"]

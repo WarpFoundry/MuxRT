@@ -136,10 +136,6 @@ def _run_pairs(baseline, results, command, metadata, cache):
     print(stats)
 
 
-def sdk_client():
-    return Path(os.environ.get("CARGO_TARGET_DIR", "target"))/"release/examples/stream_input"
-
-
 def native_session(binary, model, root, *, reuse_cache=False):
     os.environ.pop("MUXRT_MODEL_PLUGINS", None)
     deploy = root/"installed"
@@ -157,7 +153,7 @@ def native_session(binary, model, root, *, reuse_cache=False):
         catalog = cache/(root.name+"-catalog.json")
         with catalog.open("xb") as f:
             f.write(raw)
-    worker = subprocess.Popen([sdk_client(), catalog, plan["id"], "--reuse"],
+    worker = subprocess.Popen([binary, "stream", catalog, plan["id"], "--reuse"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     if reuse_cache:
         worker.private_catalog = catalog

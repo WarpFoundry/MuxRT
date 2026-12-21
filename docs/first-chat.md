@@ -671,6 +671,32 @@ Add `--plan plan.json` to import a matching external prefix plan. For deployment
 copy the complete generated directory and the original host distribution.
 The graph builder under libexec/muxrt-graph can be removed after import.
 
+### Use one resident SDK session
+
+The native host can run one plan directly. With `--reuse` it processes
+requests sequentially until EOF. If the deployment contains multiple
+plans, use `bin/muxrt resolve new-directory/deploy.json` and pass the
+chosen plan ID after the deployment path.
+
+```sh
+bin/muxrt stream new-directory/deploy.json --reuse < requests.jsonl
+```
+
+Each input line is a request or a continuation. For example, a greedy graph
+with a compatible vocabulary and at least six rows can pause after one ID
+and accept three more generation steps.
+
+```jsonl
+{"id":"a","model":"graph","task":"forward","input":{"token_ids":[1,8,15],"max_new_tokens":1,"more_generation":true}}
+{"sequence":0,"end":true,"data":{"max_new_tokens":3}}
+```
+
+Wait for a `partial` reply before sending a continuation. The final `ok`
+contains all generated IDs. Start the next request only after that reply.
+Without `--reuse` the command exits after the first complete request.
+Invalid input ends the process with a nonzero status. Use `muxrt run` or
+`muxrt serve` for shared scheduling.
+
 ### Import an exported DDPM step
 
 For a trusted FP32 DDPM CIFAR-10 32 checkpoint, install the native DDPM

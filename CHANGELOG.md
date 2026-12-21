@@ -6,6 +6,9 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 
 ## Unreleased
 
+- Added `muxrt stream CATALOG [PLAN] [--reuse]` for resident execution and
+  chunked input through the installed native SDK. A single-plan deployment
+  can omit its plan ID. The CLI and Rust example share the JSONL adapter.
 - Breaking change for graph imports. MuxRT no longer registers private Torch operators.
   Re-export affected archives or run `python -m axonmill.compilers.upgrade_torch old.pt2 new.pt2`
   in AxonMill before importing the new file. Existing native packages and ONNX inputs are unaffected.

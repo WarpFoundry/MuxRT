@@ -7,7 +7,7 @@ import sys
 import unicodedata
 from tempfile import TemporaryDirectory
 
-from paired import measure, native_session, request, run_pair_series, sdk_client
+from paired import measure, native_session, request, run_pair_series
 
 QUESTIONS = (
     ("What is the capital of France? Answer with only the city name.", "paris"),
@@ -134,7 +134,7 @@ if __name__ == "__main__":
                              revision=recipe["sources"]["default"], prompt=text, tokens=256,
                              prompt_sha256=sha256(text.encode()).hexdigest(),
                              binary_sha256=sha256(binary.read_bytes()).hexdigest(),
-                             sdk_sha256=sha256(sdk_client().read_bytes()).hexdigest(),
+                             sdk_sha256=sha256(binary.read_bytes()).hexdigest(), sdk_entry="stream",
                              plugin_sha256=sha256((plugin/"qk-norm/worker").read_bytes()).hexdigest()))
         for file in out.glob("[1-5]-*.json"):
             if not all(item["match"] for item in json.loads(file.read_text())["quality"]):

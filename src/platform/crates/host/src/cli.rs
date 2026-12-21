@@ -11,7 +11,7 @@ use std::{
 /// Run the CLI as `name`. Device providers must already be installed.
 pub fn run(name: &str) -> Result<()> {
     let args: Vec<_> = env::args().collect();
-    let usage = format!("{name} resolve DEPLOYMENT | {name} tune DEPLOYMENT BATCH.json | {name} prepare DEPLOYMENT [PLAN ...] | {name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
+    let usage = format!("{name} resolve DEPLOYMENT | {name} tune DEPLOYMENT BATCH.json | {name} prepare DEPLOYMENT [PLAN ...] | {name} run CATALOG | {name} stream CATALOG [PLAN] [--reuse] | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
     match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
             let version = option_env!("MUXRT_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
@@ -23,6 +23,9 @@ pub fn run(name: &str) -> Result<()> {
             return Ok(());
         }
         _ => (),
+    }
+    if args.get(1).is_some_and(|arg| arg == "stream") {
+        return stream(name, &args[2..]);
     }
     if args.get(1).is_some_and(|arg| arg == "materialize-worker") {
         #[derive(serde::Deserialize)]
@@ -122,4 +125,36 @@ pub fn run(name: &str) -> Result<()> {
         _ => bail!("expected run or serve"),
     };
     crate::service::run(Path::new(&args[2]), socket, policy)
+}
+
+fn stream(name: &str, args: &[String]) -> Result<()> {
+    let usage = format!("{name} stream CATALOG [PLAN] [--reuse] < requests-and-chunks.jsonl");
+    if args.len() == 1 && matches!(args[0].as_str(), "-h" | "--help") {
+        println!("{usage}");
+        return Ok(());
+    }
+    let reuse = args.last().is_some_and(|s| s == "--reuse");
+    let params = &args[..args.len() - usize::from(reuse)];
+    ensure!(
+        (1..=2).contains(&params.len()) && !params.iter().any(|s| s.starts_with("--")),
+        "{usage}"
+    );
+    crate::with_cpu_placement(|| {
+        let path = Path::new(&params[0]).canonicalize()?;
+        let catalog = crate::load_catalog(&path)?;
+        let plan = match (params.get(1), catalog.plans.as_slice()) {
+            (Some(id), _) => id,
+            (None, [only]) => &only.id,
+            (None, []) => bail!("catalog contains no plans"),
+            (None, _) => bail!("multiple plans available, specify PLAN from {name} resolve"),
+        };
+        let mut exec =
+            crate::Executor::load(&catalog, plan, path.parent().context("catalog parent")?)?;
+        crate::stream_jsonl(
+            &mut exec,
+            std::io::stdin().lock(),
+            std::io::stdout().lock(),
+            reuse,
+        )
+    })
 }

@@ -10,6 +10,8 @@ pub use installed_modules::install_module_check;
 #[cfg(feature = "scheduler")]
 mod service;
 mod settings;
+mod stream;
+pub use stream::stream_jsonl;
 pub use deployment::{install_adapter_tools, load_catalog, resolve_cloud};
 pub mod launch;
 mod launch_leases;

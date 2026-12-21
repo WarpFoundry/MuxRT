@@ -1,0 +1,4 @@
+Both packed layouts restored all BF16 bits across 18 cases
+Mixed projections matched both plane orders and rejected incompatible grids
+375 eight-output shapes matched canonical rows for all candidates
+13 projection shapes matched at three device sizes

@@ -1,0 +1,21 @@
+{
+  "files": {
+    "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+    "package/muxrt_model.json": "9123f35db52f3ae81b8ace798d161b319c63a48ab8f47e7b0c50745a6021fb47",
+    "package/weights.bin": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+    "package/worker": "d2b02919325347388cf35744ea7be43e6be302df8c405364e5768f94a5e0d27f",
+    "prefix-plan.json": "27505c6ca791120e74bca78d5f3d5eff648741374e3999490b01b95651e97f99"
+  },
+  "host_sha256": "e49cbf8bb6f2c77999eec8c37440c80ce549a7c61da55e0ee5256952bfdb2f24",
+  "mappings": {
+    "onnx": "33b1335205d8369d080124d89638487786d9b7e5fbda79b92ab86ae2115f225c",
+    "pt2": "f1c1af9dfadbfd91c5b3777a27d487bddee5b435da0be371af016cef72c1b726"
+  },
+  "planned_from": "onnx",
+  "planner_sha256": "556003f51fe962f02b117322327ff7c486901ffe5b0cdab3cfadc90aa1c1cd59",
+  "schema": "decoder-pair-v1",
+  "sources": {
+    "onnx": "bf7d83b8cab5cc7c8c646dc3679b167546ca61ba180bff15a5b177f428a14535",
+    "pt2": "ce978f0d5ea13305692379d8ee7eaa6bd698c9e193572a3c3d91693806d40d35"
+  }
+}

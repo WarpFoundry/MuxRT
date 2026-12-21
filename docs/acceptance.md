@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 自回归共享预填充缓冲区
+
+[双图对照](../replays/evidence/graph-checkpoint/shared-prefill/)中，两组模型的共享方案比原生峰值多 12 MiB。
+512 token 首词延迟分别降低约 11% 和 2%，短输入收益不稳定，解码基本持平。
+Torch 和 ONNX 在 384 题上输出一致，对照历史基线仍有答错的题，保留为可选方案。本轮未重跑外部引擎。
+
 ## 自回归安装包与离线优化器的边界
 
 MuxRT 的 decoder-runtime 仅启用 `scheduler,native-text`，不编译检查点插件导入模块。

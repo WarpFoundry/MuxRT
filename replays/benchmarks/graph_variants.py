@@ -95,11 +95,11 @@ def exchange(proc, packet, length):
 WARM_NS = 150_000_000
 
 
-def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None):
+def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None, protocol=graph_bursts):
     bursts = scheduler is not None
     if prompts:
         panel = [dict(item, max_new_tokens=1, more_generation=True) for item in panel]
-    packets = [graph_bursts.wire(item) for item in panel] if bursts else [(json.dumps(dict(id=str(i), model="graph", task="forward", input=item),
+    packets = [protocol.wire(item) for item in panel] if bursts else [(json.dumps(dict(id=str(i), model="graph", task="forward", input=item),
                            allow_nan=False, separators=(",", ":"))+"\n").encode()
                for i, item in enumerate(panel)]
     stop = Event()
@@ -132,7 +132,7 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None)
                     while len(samples[0]) < repeats:
                         for i, packet in enumerate(packets):
                             if bursts:
-                                result, elapsed, tail = graph_bursts.exchange(proc, packet, panel[i])
+                                result, elapsed, tail = protocol.exchange(proc, packet, panel[i])
                             else:
                                 result, elapsed, tail = exchange(proc, packet, prompts[i] if prompts else None)
                             if outputs[i] is not None and result != outputs[i]:
@@ -159,7 +159,7 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None)
                         proc.kill()
                 peak = max(observed.result(), warm, final)
         if bursts:
-            widths = [graph_bursts.bindings(command, env, case, expected)
+            widths = [protocol.bindings(command, env, case, expected)
                       for case, expected in zip(panel, outputs, strict=True)]
     if min(warm, final) <= 0:
         raise RuntimeError("no GPU worker observed")
@@ -171,7 +171,12 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None)
     return dict(row, latency_ns=samples)
 
 
-def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None):
+def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None, matrix=False):
+    if (matrix and not scheduler) or (decoder and scheduler):
+        raise ValueError("choose one graph comparison mode")
+    protocol = graph_bursts
+    if matrix:
+        from . import matrix_bursts as protocol
     bursts = scheduler is not None
     if len(folders) < 2 or repeats < 7:
         raise ValueError("expected alternatives and at least seven samples")
@@ -185,24 +190,26 @@ def compare(host, folders, panels, repeats, *, decoder=False, scheduler=None):
     if identity["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest():
         raise ValueError("NVML and host selected different devices")
     prompts = lengths(panels) if decoder else None
-    profiles = graph_bursts.validate(panels) if bursts else None
+    profiles = (protocol.validate(panels, graph(folders["original"])) if matrix else
+                protocol.validate(panels) if bursts else None)
 
     def identities():
         if bursts:
-            return graph_bursts.inspect(folders, profiles, scheduler)
+            return protocol.inspect(folders, profiles, scheduler)
         return decoder_plans(folders, max(prompts)) if decoder else inspect(folders)
     artifacts = identities()
     report = dict(schema="static-replay-v1", hardware=device.hardware, device_sha256=identity["device_sha256"],
                   host_sha256=sha(host), artifacts=artifacts, cases=hashes, repeats=repeats, runs=[])
     if bursts:
-        report.update(schema="burst-replay-v1", profiles=profiles, scheduler=scheduler)
+        report.update(schema="matrix-replay-v1" if matrix else "burst-replay-v1",
+                      profiles=profiles, scheduler=scheduler)
     if decoder:
         report.update(schema="decoder-replay-v1", prompt_lengths=prompts, generated=17)
     for key in ("screen", "holdout"):
         panel = panels[key]
         for order in (list(folders), list(reversed(folders))):
             for name in order:
-                row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler)
+                row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler, protocol)
                 report["runs"].append(dict(panel=key, name=name, **row))
     if (identities() != artifacts or monitor.identity() != identity
             or sha(host) != report["host_sha256"] or CudaDevice(host).hardware != device.hardware):
@@ -218,6 +225,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--bursts", choices=("interactive", "round-robin", "interactive-resident", "interactive-measured"),
                       help="measure grouped requests with the specified host scheduler")
+    mode.add_argument("--matrix-bursts", choices=("interactive", "round-robin", "interactive-resident", "interactive-measured"))
     mode.add_argument("--decoder", action="store_true", help="measure first token and next 16 separately")
     parser.add_argument("--repeats", type=int, default=15)
     args = parser.parse_args()
@@ -227,4 +235,5 @@ if __name__ == "__main__":
             parser.error("expected unique candidate names")
         folders[name] = Path(folder)
     panels = {key: json.loads(getattr(args, key).read_bytes()) for key in ("screen", "holdout")}
-    print(json.dumps(compare(args.host, folders, panels, args.repeats, decoder=args.decoder, scheduler=args.bursts), indent=2))
+    print(json.dumps(compare(args.host, folders, panels, args.repeats, decoder=args.decoder, scheduler=args.bursts or args.matrix_bursts,
+                             matrix=bool(args.matrix_bursts)), indent=2))

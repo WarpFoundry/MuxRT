@@ -170,16 +170,26 @@ def decoder_identity(folder, max_length=1):
     return info
 
 
-def burst_identity(folder, required=1, *, scheduler=None):
+def burst_identity(folder, required=1, *, scheduler=None, matrix=False):
     width, info, manifest = _inspect(folder, scheduler=scheduler)
     options = manifest["targets"]["cuda"]["worker_options"]
     graph = options["graph"]
     first = graph["nodes"][0]
     if (manifest["model"] != "graph" or manifest["tasks"] != ["forward"]
             or set(manifest["targets"]) != {"cuda"} or set(options) != {"graph"}
-            or graph["dtype"] != "bf16" or graph.get("generation") != "greedy"
-            or graph["prefix"]["fallback"] is not None or first["op"] != "embedding"
-            or first["shape"][0] < required):
+            or graph["dtype"] != "bf16"):
+        raise ValueError("expected a BF16 forward deployment")
+    if matrix:
+        bounds = graph.get("row_range")
+        if (first["op"] != "input" or "generation" in graph or "prefix" in graph
+                or not isinstance(bounds, list) or len(bounds) != 2
+                or any(type(n) is not int for n in bounds)
+                or not 1 <= bounds[0] < bounds[1] == first["shape"][0]
+                or bounds[1] < required or "deployment_sha256" not in info):
+            raise ValueError("expected scheduler-bound dynamic matrix")
+        info["row_range"] = bounds
+    elif (graph.get("generation") != "greedy" or graph["prefix"]["fallback"] is not None
+          or first["op"] != "embedding" or first["shape"][0] < required):
         raise ValueError("expected incremental BF16 decoder with sufficient capacity")
     slot = info.pop("session_mib")
     return dict(info, width=width, slot_mib=slot, session_mib=width*slot,
@@ -191,20 +201,21 @@ def select_bound(policy, host, folders, budget):
     if (policy["host_sha256"] != sha(host) or policy["hardware"] != device.hardware
             or policy["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest()):
         raise ValueError("different host or CUDA device")
-    if policy["schema"] == "graph-burst-v1":
+    options = {}
+    if policy["schema"] in ("graph-burst-v1", "graph-matrix-v1"):
         default = policy["scheduler"] if "deployment_sha256" in policy["artifact"] else "interactive"
         scheduler = os.environ.get("MUXRT_POLICY", os.environ.get("EDGE_POLICY", default))
         if (scheduler not in ("interactive", "interactive-resident", "interactive-measured", "round-robin")
                 or scheduler != policy["scheduler"]):
             raise ValueError("scheduler differs from the measured batch policy")
+        options.update(scheduler=scheduler, matrix=policy["schema"] == "graph-matrix-v1")
     identity = policy["artifact"]
     if (type(budget) is not int or type(policy["max_session_mib"]) is not int
             or type(identity["session_mib"]) is not int
             or not 1 <= identity["session_mib"] <= min(budget, policy["max_session_mib"])):
         raise ValueError("invalid measured graph session budget")
     inspect_files = {"graph-decoder-v1": decoder_identity, "graph-static-v1": static_identity,
-                     "graph-burst-v1": burst_identity}[policy["schema"]]
-    options = {"scheduler": scheduler} if policy["schema"] == "graph-burst-v1" else {}
+                     "graph-burst-v1": burst_identity, "graph-matrix-v1": burst_identity}[policy["schema"]]
     matches = [folder/"deploy.json" for folder in folders
                if digest(inspect_files(folder, **options)) == digest(identity)]
     if len(matches) != 1:
@@ -214,7 +225,7 @@ def select_bound(policy, host, folders, budget):
 
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
-    if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1", "graph-burst-v1"):
+    if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1", "graph-burst-v1", "graph-matrix-v1"):
         return select_bound(policy, host, folders, budget)
     schemas = ("graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
     if not isinstance(policy, dict) or policy.get("schema") not in schemas:

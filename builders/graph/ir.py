@@ -336,8 +336,8 @@ _PREFIX_FIELDS = {
 def _prepare(ir, plan, batch_size):
     if type(batch_size) is not int or not 1 <= batch_size <= 8:
         raise ValueError("expected batch size 1..8")
-    if "row_range" in ir and (plan is not None or batch_size != 1):
-        raise ValueError("bounded row graphs require single-session forward execution")
+    if "row_range" in ir and plan is not None:
+        raise ValueError("bounded row graphs require forward execution")
     declared = set()
     if plan is not None:
         if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
@@ -405,6 +405,8 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
         raise ValueError("worker did not confirm graph row range")
     if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
         raise ValueError("graph inspection disagrees with declared history")
+    if "row_range" in ir and batch_size > 1 and info.get("row_batch") != batch_size:
+        raise ValueError("worker did not confirm row batch width")
     if plan is not None and "skip_prompt_logits" in plan and info.get("skip_prompt_logits") is not True:
         raise ValueError("worker did not confirm skip_prompt_logits")
     if plan is not None and "last_rows" in plan and (

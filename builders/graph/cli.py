@@ -24,12 +24,12 @@ def main(worker=None):
     parser.add_argument("--inspect-plan", action="store_true",
                         help="write inspection JSON for a base and --plan without copying weights")
     parser.add_argument("--plan", type=Path, help="external prefix plan v1 for this graph and weights")
-    parser.add_argument("--batch-size", type=int, default=1, help="concurrent generation sessions (1..8)")
+    parser.add_argument("--batch-size", type=int, default=1, help="concurrent generation or bounded matrix sessions (1..8)")
     parser.add_argument("--row-range", type=int, nargs=2, metavar=("MIN", "MAX"),
                         help="bound a symbolic leading dimension of a BF16 matrix export")
     args = parser.parse_args()
-    if args.row_range and (args.source.is_dir() or args.plan or args.batch_size != 1):
-        parser.error("--row-range requires a single-session export without a prefix plan")
+    if args.row_range and (args.source.is_dir() or args.plan):
+        parser.error("--row-range requires an export without a prefix plan")
     load = {".pt2": torch_graph, ".onnx": onnx_graph}.get(args.source.suffix)
     if args.inspect_plan and not args.source.is_dir():
         parser.error("--inspect-plan requires an unplanned base directory")
@@ -46,9 +46,9 @@ def main(worker=None):
         options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size)
         if args.operator_library:
             from .native import apply_regions
-            if not args.source.is_dir() or args.inspect_plan or args.batch_size != 1:
-                parser.error("--operator-library requires a base directory, --plan and one session")
-            apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library)
+            if not args.source.is_dir() or args.inspect_plan:
+                parser.error("--operator-library requires a base directory and --plan")
+            apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library, args.batch_size)
         elif args.inspect_plan:
             report = inspect_plan(args.source, **options)
             payload = json.dumps(report, sort_keys=True, allow_nan=False, separators=(",", ":"))

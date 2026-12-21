@@ -29,9 +29,9 @@ def validate(panels):
     return profiles["screen"]
 
 
-def inspect(folders, profiles, scheduler=None):
-    maximum = max(max(p["lengths"])+p["generated"]-1 for p in profiles)
-    artifacts = {name: burst_identity(folder, maximum, scheduler=scheduler) for name, folder in folders.items()}
+def inspect(folders, profiles, scheduler=None, *, matrix=False):
+    maximum = max(max(p["lengths"])+(0 if matrix else p["generated"]-1) for p in profiles)
+    artifacts = {name: burst_identity(folder, maximum, scheduler=scheduler, matrix=matrix) for name, folder in folders.items()}
     keys = ("graph_sha256", "weights_sha256", "worker_sha256", "slot_mib")
     if (artifacts["original"]["width"] != 1
             or len({a["width"] for a in artifacts.values()}) != len(artifacts)
@@ -48,6 +48,11 @@ def wire(case, trace=False):
 
 def exchange(proc, packet, case):
     size = len(case["prompts"])
+    rows, elapsed, times = collect(proc, packet, size)
+    return outputs(rows, size, case["generated"]), elapsed, times
+
+
+def collect(proc, packet, size):
     start = perf_counter_ns()
     proc.stdin.write(packet)
     proc.stdin.flush()
@@ -56,7 +61,7 @@ def exchange(proc, packet, case):
         reply, stamp = receive(proc)
         rows.append(reply)
         times.append(stamp-start)
-    return outputs(rows, size, case["generated"]), times[-1], times
+    return rows, times[-1], times
 
 
 def bindings(command, env, case, expected):

@@ -49,8 +49,10 @@ def collapse(graph, sources, plan):
     return dict(graph, nodes=result), {new: sources[old] for old, new in refs.items()}
 
 
-def apply_regions(base, destination, worker, plan, library):
+def apply_regions(base, destination, worker, plan, library, batch_size=1):
     package, graph, sources = _read_base(base, plan)
+    if batch_size != 1 and "row_range" not in graph:
+        raise ValueError("native batching requires bounded rows")
     rewritten, mapping = collapse(graph, sources, plan)
     _package(rewritten, mapping, _file_chunks(package/"weights.bin"), destination, worker,
-             None, 1, native=(library, plan))
+             None, batch_size, native=(library, plan))

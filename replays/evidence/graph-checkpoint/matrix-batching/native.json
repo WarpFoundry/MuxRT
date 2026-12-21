@@ -1,0 +1,46 @@
+{
+  "base": [
+    {
+      "rows": 1,
+      "projection": 3,
+      "element": 4
+    },
+    {
+      "rows": 12,
+      "projection": 1,
+      "element": 4
+    },
+    {
+      "rows": 5,
+      "projection": 3,
+      "element": 4
+    },
+    {
+      "rows": 8,
+      "projection": 3,
+      "element": 4
+    }
+  ],
+  "native": [
+    {
+      "rows": 1,
+      "projection": 3,
+      "element": 1
+    },
+    {
+      "rows": 12,
+      "projection": 1,
+      "element": 1
+    },
+    {
+      "rows": 5,
+      "projection": 3,
+      "element": 1
+    },
+    {
+      "rows": 8,
+      "projection": 3,
+      "element": 1
+    }
+  ]
+}

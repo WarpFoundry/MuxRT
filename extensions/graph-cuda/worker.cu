@@ -589,7 +589,7 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
 
 #include "token_batch.cuh"
 
-// Only stable append rows may participate. The phase registry fixes the
+// Append rows and bounded forward matrices can share a launch. The registry fixes the
 // weight, layout and reduction order; history and output storage stay private.
 static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
     using Binding=panels::ScatteredRows;
@@ -691,8 +691,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     require(declared_batch.is_number_unsigned(),"invalid graph batch width");
     const auto batch=declared_batch.get<uint64_t>();
     require(batch>=1 && batch<=panels::ScatteredRows::requests &&
-            (batch==1 || (prefix.greedy && limit && prefix.phase=="append" &&
-                          batch<=plan.at("max_sessions"))),"invalid graph batch width");
+            (batch==1 || (batch<=plan.at("max_sessions") &&
+                          (range.high || (prefix.greedy && limit && prefix.phase=="append")))),"invalid graph batch width");
     panels::GridPolicy grid;
     if (!inspected) {
         int device;
@@ -999,14 +999,16 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             if (shared) registry.bind_batch(key,"",shared->bind(inst,std::move(implementation)));
             else registry.add_batch(key,"",std::move(implementation));
         };
-        if (batch>1 && (op==Op::linear || op==Op::gated) && inst.args[0].compact && inst.aligned()) {
+        if (batch>1 && (op==Op::linear || op==Op::gated) && inst.aligned() &&
+                (inst.args[0].compact || (range.high && range.low<=panels::ScatteredRows::per_request))) {
             bind(projection_batch(inst,batch));
             grouped=true;
         } else if (batch>1 && op==Op::gqa && inst.append) {
             if (shared && shared->attention) bind(attention_batch(inst,batch));
             else registry.add_batch(key,"",attention_batch(inst,batch));
-        } else if (batch>1 && token_batchable(inst)) {
-            bind(token_batch(inst,batch));
+        } else if (batch>1 && token_batchable(inst,range.high!=0)) {
+            bind(token_batch(inst,batch,range.high!=0));
+            if (range.high) grouped=true;
         }
         values.emplace(id,Operand{shape,nullptr,0,axis,inst.append});
         values.at(id).score_window=inst.score_window;
@@ -1091,7 +1093,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         flow["phases"]["decode"]=phase;
     }
     Json expected={{"version",1},{"states",prefix.states},{"tasks",{{"forward",flow}}}};
-    require(batch==1 || grouped,"no batchable graph projections");
+    require(batch==1 || grouped,"no batchable graph operations");
     Json spec=prefix.groups.empty() ? Json(nullptr) : Json{{"groups",prefix.groups}};
     if (!inspected) {
         require(plan.at("execution_plan")==expected,"graph and execution plan disagree");
@@ -1111,7 +1113,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
-        if (range.high) (*inspected)["row_range"]=graph.at("row_range");
+        if (range.high) {
+            (*inspected)["row_range"]=graph.at("row_range");
+            (*inspected)["row_batch"]=batch;
+        }
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
         if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;
@@ -1226,7 +1231,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         const auto& abi=options.at("operator_abi");
         require(abi.is_number_unsigned() && abi==MUXRT_GRAPH_OPERATOR_ABI &&
                 !options.contains("length_route") && !g.contains("prefix") && !g.contains("generation") &&
-                plan.at("max_sessions")==1 && g.at("nodes").at(0).at("op")=="input" &&
+                (plan.at("max_sessions")==1 || g.contains("row_range")) && g.at("nodes").at(0).at("op")=="input" &&
                 std::any_of(g.at("nodes").begin(),g.at("nodes").end(),
                             [](const Json& n){return n.at("op")=="native";}),
                 "native operators require a matrix forward graph and supported ABI");

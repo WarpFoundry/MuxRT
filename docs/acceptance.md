@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 动态行跨请求合批与实测回退
+
+2026-12-21，AxonMill 3772222 在 [Torch、ONNX 双入口评测](../replays/evidence/graph-checkpoint/matrix-batching/README.md)
+中比较 1、2、4 个会话。小矩阵的宽批方案延迟和 P95 均退化，发布单会话部署。
+独立 CUDA 轨迹显示 4 个不同长度请求共享逐点计算，其中 3 个共享投影，12 行请求独立投影。
+原生子图替换前后输出与 Torch 一致。该测试未覆盖有状态自定义算子。
+
 ## 有界动态行与原生子图
 
 2026-12-21，AxonMill 5bec31e 与 MuxRT 在 [Torch 和 ONNX 双入口](../replays/evidence/graph-checkpoint/dynamic-rows/README.md)

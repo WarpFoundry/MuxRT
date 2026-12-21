@@ -40,9 +40,9 @@ class RowRange(unittest.TestCase):
         ir = torch_graph(path, row_range=[3, 8]).logical_graph()
         self.assertEqual(ir["row_range"], [3, 8])
         self.assertEqual(ir, onnx_graph(self.onnx(["r", 4], ["r", 4]), row_range=[3, 8]).logical_graph())
-        for plan, batch in (({}, 1), (None, 2)):
-            with self.assertRaisesRegex(ValueError, "single-session"):
-                _prepare(ir, plan, batch)
+        self.assertEqual(_prepare(ir, None, 2), set())
+        with self.assertRaisesRegex(ValueError, "forward execution"):
+            _prepare(ir, {}, 1)
         torch.export.save(torch.export.export(torch.nn.ReLU(), (x,)), path)
         with self.assertRaisesRegex(ValueError, "shared symbolic"):
             torch_graph(path, row_range=[1, 4])

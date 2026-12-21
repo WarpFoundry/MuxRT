@@ -65,3 +65,29 @@ class BurstTests(TestCase):
         proc = SimpleNamespace(stdin=io.BytesIO())
         result = graph_bursts.exchange(proc, graph_bursts.wire(case), case)
         self.assertEqual(result, (digest({"0": [5, 6], "1": [3, 4]}), 70, [30, 70]))
+
+
+class MatrixBurstTests(TestCase):
+    def test_matching_shapes_and_disjoint_values(self):
+        from .matrix_bursts import validate
+
+        def panel(n):
+            return [dict(matrices=[[n], [n+1]*3]), dict(matrices=[[n+2]*2, [n+3]*3])]
+
+        graph = dict(row_range=[1, 3], nodes=[dict(shape=[3, 1])])
+        panels = dict(screen=panel(0), holdout=panel(4))
+        self.assertEqual(validate(panels, graph), [dict(lengths=[1, 3]), dict(lengths=[2, 3])])
+        for bad in (panel(0), panel(4)[::-1], [dict(matrices=[[1], [2]])],
+                    [dict(matrices=[[True], [1, 2, 3]])], [dict(matrices=[[1], [1]*4])]):
+            with self.assertRaises(ValueError):
+                validate(dict(panels, holdout=bad), graph)
+
+    def test_reply_identity_and_shape(self):
+        from .matrix_bursts import outputs
+
+        a = dict(id="0", ok=dict(values=[2], shape=[1, 1]))
+        b = dict(id="1", ok=dict(values=[7, 3], shape=[2, 1]))
+        self.assertEqual(outputs([a, b], 2), outputs([b, a], 2))
+        for rows in ([a, a], [a], [a, dict(b, ok=dict(b["ok"], shape=[3, 1]))]):
+            with self.assertRaises(ValueError):
+                outputs(rows, 2)

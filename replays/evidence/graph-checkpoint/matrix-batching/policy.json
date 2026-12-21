@@ -1,0 +1,82 @@
+{
+  "schema": "graph-matrix-v1",
+  "selected": "original",
+  "screened": "original",
+  "artifact": {
+    "graph_sha256": "20cffd38c101c06a380890407a743d488da8150e175769bf525e79311a650339",
+    "worker_sha256": "4c1f116771f0d7b66ec4aac321bcbcb3ad429c40d181418a3cf51c5c96703e90",
+    "weights_sha256": "88d2e9f925a32238553d91ea74d391094f0e6d7fc42ad7679412bbd4fd8d8df5",
+    "deployment_sha256": "a876a254160163878342c8d492f2fa5bec5bd7e174ec4aa3d44c4471d94a65cf",
+    "row_range": [
+      1,
+      8
+    ],
+    "width": 1,
+    "slot_mib": 1,
+    "session_mib": 1,
+    "manifest_sha256": "880faa9e0108c9059a12dd5961b4f1337ff4abcdfc3d6793e4a127b7a04a280b"
+  },
+  "max_session_mib": 4,
+  "scores": {
+    "screen": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "p95_speedup": 1.0,
+        "width": 1
+      },
+      "width2": {
+        "speedup": 0.8646233464049665,
+        "failures": [
+          "latency",
+          "p95"
+        ],
+        "p95_speedup": 0.6180037248606652,
+        "width": 2
+      },
+      "width4": {
+        "speedup": 0.20911650759748873,
+        "failures": [
+          "latency",
+          "p95"
+        ],
+        "p95_speedup": 0.14480455854075616,
+        "width": 4
+      }
+    },
+    "holdout": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "p95_speedup": 1.0,
+        "width": 1
+      },
+      "width2": {
+        "speedup": 0.1780643290556533,
+        "failures": [
+          "latency",
+          "p95"
+        ],
+        "p95_speedup": 0.16620421459592588,
+        "width": 2
+      },
+      "width4": {
+        "speedup": 0.2802988623125019,
+        "failures": [
+          "latency",
+          "p95"
+        ],
+        "p95_speedup": 0.25244899390352554,
+        "width": 4
+      }
+    }
+  },
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "b9c310d48f5694e33b68aa94246caf82dead95996c6c66413aa307e0339cb758",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "scheduler": "round-robin",
+  "report_sha256": "b088707c7a24639e6b3cb6f9402290563472b848b7b9f7e8cd74137f46edb8cc",
+  "repeat_sha256": [
+    "c8abd27e155934073b656f21da4b0a32ef902982eddd59d3bf82ef33f3cca531"
+  ]
+}

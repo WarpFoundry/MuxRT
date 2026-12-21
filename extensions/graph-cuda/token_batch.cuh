@@ -39,8 +39,8 @@ __global__ void batch_element(const __grid_constant__ TokenBatch batch,Op op,int
     if (i<row.count*n) row.y[i]=__float2bfloat16(element(op,row.x,row.other,i));
 }
 
-static bool token_batchable(const Instruction& inst) {
-    if (!inst.append || inst.axis!=Axis::rows) return false;
+static bool token_batchable(const Instruction& inst,bool matrix) {
+    if (!matrix && (!inst.append || inst.axis!=Axis::rows)) return false;
     switch (inst.op) {
         case Op::norm: case Op::rotary: case Op::rms_rotary:
         case Op::add: case Op::mul: case Op::relu: case Op::silu: case Op::silu_mul:
@@ -49,10 +49,11 @@ static bool token_batchable(const Instruction& inst) {
     }
 }
 
-static TensorBatch token_batch(const Instruction& inst,size_t limit) {
+static TensorBatch token_batch(const Instruction& inst,size_t limit,bool matrix) {
     using Binding=panels::ScatteredRows;
-    return {limit, [](const auto&,const TensorSpec& out) -> std::optional<Shape> {
-        if (out.shape()[0]>Binding::per_request) return {};
+    return {limit, [matrix](const auto&,const TensorSpec& out) -> std::optional<Shape> {
+        // The matrix binding stores one descriptor per request, independent of length.
+        if (!matrix && out.shape()[0]>Binding::per_request) return {};
         return Shape{};
     }, [inst](const std::vector<TensorBatch::Row>& batch) {
         int extent=0, n=inst.shape[1];

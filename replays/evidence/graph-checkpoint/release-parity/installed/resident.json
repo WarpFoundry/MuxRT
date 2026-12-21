@@ -1,0 +1,81 @@
+{
+  "version": "verifya696c04b",
+  "resident": {
+    "asr": {
+      "native": {
+        "median_s": 0.01356880203820765,
+        "cold_s": 0.373907086905092,
+        "peak_mib": 386.0,
+        "units_s": 810.6832105756794
+      },
+      "faster-whisper": {
+        "median_s": 0.01787394005805254,
+        "cold_s": 0.5164207390043885,
+        "peak_mib": 300.0,
+        "units_s": 615.4211082880015
+      },
+      "improvement": 0.2408611646823413,
+      "parity": {
+        "resident": true,
+        "throughput": true,
+        "peak_mib": false
+      },
+      "quality": {
+        "wer": {
+          "native": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "faster-whisper": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "passed": true
+      },
+      "passed": false
+    },
+    "text": {
+      "native": {
+        "median_s": 0.44068125379271805,
+        "cold_s": 1.4944882858544588,
+        "peak_mib": 1892.0,
+        "units_s": 290.4593714807914
+      },
+      "vllm": {
+        "median_s": 0.45785901811905205,
+        "cold_s": 8.177138237981126,
+        "peak_mib": 12510.0,
+        "units_s": 279.5620375150448
+      },
+      "improvement": 0.037517584336118626,
+      "parity": {
+        "resident": true,
+        "throughput": true,
+        "peak_mib": true
+      },
+      "quality": {
+        "correct": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "passed": true
+      },
+      "passed": true
+    }
+  }
+}

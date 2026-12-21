@@ -65,3 +65,41 @@ uses every burst in the gate, reports paired bootstrap intervals and
 recomputes the gains with one burst pair omitted at a time. These
 diagnostics do not account for drift across launches. Check the two
 launch orders separately.
+
+## Reproduce the installed archive comparisons
+
+Use a trusted main archive, matching graph builder and stream input SDK built
+from the same commit. Set CARGO_TARGET_DIR to the directory that contains
+release/examples/stream_input. Provide a temporary filesystem large enough
+for copies of the checkpoints. Use separate Python environments for media
+(Pillow, NumPy, tokenizers, FFmpeg on PATH), vLLM and faster-whisper. Keep
+the output directory separate from the temporary cache.
+
+```sh
+set -eu
+mkdir "$OUT"
+archive="$DIST/muxrt-$VERSION-linux-x86_64.tar.gz"
+tests=replays/benchmarks/native_stock
+.github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" \
+    "$MODELS/ddpm-cifar10-32" > "$OUT/graph.json"
+"$MEDIA_PY" "$tests/archive_suite.py" "$archive" "$OUT/graph.json" \
+    "$MODELS" "$JFK" "$SD_REFERENCE" > "$OUT/media.json"
+stage=$(mktemp -d)
+trap 'rm -r -- "$stage"' EXIT
+tar -C "$stage" -xzf "$archive"
+binary="$stage/muxrt-$VERSION-linux-x86_64/bin/muxrt"
+"$ASR_PY" "$tests/whisper_bench.py" "$binary" "$MODELS/whisper-tiny" \
+    "$CT2_TINY" "$JFK" "$OUT/asr"
+"$VLLM_PY" "$tests/qwen_bench.py" "$binary" "$MODELS/Qwen3-0.6B" "$OUT/text"
+python3 -S "$tests/check_archive.py" "$OUT" --require-pass > "$OUT/resident.json"
+```
+
+Use the [frozen speech conversion](../replays/evidence/whisper-tiny/README.md)
+and [image fixtures](../replays/evidence/sd15/README.md). The image check
+uses pinned Diffusers outputs for numerical regression only. The shared
+image must also match the isolated image from this build. The two resident
+comparisons use all five alternating pairs, the median of three warm
+requests per process and the median of the five process peaks. The checker
+recomputes normalized answers and word error rates from the raw outputs.
+Its exit status covers only these two comparisons. Staged generation
+throughput, SGLang, SGLang-Omni and SGLang Diffusion require separate runs.

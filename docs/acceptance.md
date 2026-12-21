@@ -1,5 +1,29 @@
 # 需求、实现与提交对照
 
+## 同一安装包的多任务验收
+
+2026-12-21，MuxRT `a696c04b` 干净源码，AxonMill `2f20b41`，RTX 5060 Ti。
+主包和图导入器通过各自的安装检查。[双入口与混合调度](../replays/evidence/graph-checkpoint/release-parity/installed/graph.json)
+覆盖图解码与 DDPM。另行解压同一主包运行[原生文件和多模型回放](../replays/evidence/graph-checkpoint/release-parity/installed/media.json)，
+用途为检查现有原生插件。Omni、Whisper 和 SD 1.5 在这里直接使用检查点，未验证它们的通用图导入。
+
+- Omni 识别红色 PNG，转写四秒音频，在蓝色 JPEG 与音频联合输入中识别出蓝色和人声。
+  Whisper 对独立、分帧和重复录音返回一致的完整转写，静音帧为空。
+- 三张 SD 1.5 图像相对固定 Diffusers 样本的最低 PSNR 为 45.55 dB，最低 SSIM 为 0.9980。
+  SD、语音和文本共同运行时，图像与本次单独运行的像素摘要一致。另一组为 Omni、语音和文本。
+- [常驻回放](../replays/evidence/graph-checkpoint/release-parity/installed/resident.json)在两个引擎间交替启动五对进程，
+  每进程预热后测量三次，先取进程内中位数，再取五次中位数。显存为每 20 ms 采样所得进程组峰值的中位数。
+
+| 负载 | MuxRT 常驻耗时 | 对照常驻耗时 | 峰值 MiB（MuxRT / 对照） | 质量 | 本项判定 |
+|---|---:|---:|---:|---|---|
+| Qwen3-0.6B BF16，输入 256，生成 128 | 440.68 ms | vLLM 0.35.0，457.86 ms | 1892 / 12510 | 每轮双方 5/5 | 整请求通过 |
+| Whisper-tiny FP16，11 秒录音 | 13.57 ms | faster-whisper 1.2.1，17.87 ms | 386 / 300 | 每轮双方词错率 0 | 显存未通过 |
+
+vLLM 采用 0.80 的显存利用率配置，峰值包含预留缓存。这里的文本性能来自原生检查点插件和同源码 SDK，
+不能归因于 AxonMill 图计划，也不能替代单独的 Prefill 和 Decode 验收。ASR 高出 86 MiB，
+[严格复算](native-comparison.md#reproduce-the-installed-archive-comparisons)返回 1。**整体暂不发布**。
+仍需完成分阶段对照、SGLang 系列基线和长时压力验证。
+
 ## 同一设备上的图任务交错执行
 
 2026-12-21，在 RTX 5060 Ti 上从 MuxRT `bd304fc8` 干净源码构建主包与导入器，使用 AxonMill

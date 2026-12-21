@@ -1,6 +1,8 @@
 """Linux single-GPU qualification driver for isolated process pairs."""
 import ctypes as ct
 import json
+import math
+import tempfile
 import os
 from pathlib import Path
 from statistics import median
@@ -57,7 +59,44 @@ def measure(call):
     return dict(first_at=ready, resident_s=samples, median_s=median(samples)), output
 
 
+def summarize(baseline, records):
+    """Recompute resident performance from five alternating process pairs."""
+    engines = ("native", baseline)
+    if baseline == "native" or len(records) != 10:
+        raise ValueError("need two engines and five pairs")
+    rows = {name: [] for name in engines}
+
+    def positive(value):
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError("invalid benchmark sample")
+        return value
+
+    for index, record in enumerate(records):
+        pair, position = divmod(index, 2)
+        engine = engines[(pair+position) % 2]
+        if (record["pair"], record["position"], record["engine"]) != (pair+1, position+1, engine):
+            raise ValueError("incorrect launch order")
+        if len(record["resident_s"]) != 3:
+            raise ValueError("expected three resident requests")
+        elapsed = median(positive(x) for x in record["resident_s"])
+        rows[engine].append(dict(median_s=elapsed, cold_s=positive(record["cold_s"]),
+                                 peak_mib=positive(record["peak_mib"]),
+                                 units_s=positive(record.get("units", 1))/elapsed))
+    stats = {e: {key: median(r[key] for r in runs) for key in runs[0]} for e, runs in rows.items()}
+    native, reference = stats["native"], stats[baseline]
+    stats["improvement"] = 1 - native["median_s"]/reference["median_s"]
+    stats["parity"] = dict(resident=native["median_s"] <= reference["median_s"],
+                           throughput=native["units_s"] >= reference["units_s"],
+                           peak_mib=native["peak_mib"] <= reference["peak_mib"])
+    return stats
+
+
 def run_pair_series(baseline, results, command, metadata):
+    with tempfile.TemporaryDirectory(prefix="muxrt-pairs-") as cache:
+        return _run_pairs(baseline, results, command, metadata, cache)
+
+
+def _run_pairs(baseline, results, command, metadata, cache):
     monitor = Monitor()
     gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version",
                                    "--format=csv,noheader"], text=True).strip()
@@ -76,7 +115,8 @@ def run_pair_series(baseline, results, command, metadata):
             with log.open("w") as f:
                 args = command(engine, dest)
                 start = perf_counter()
-                with subprocess.Popen(args, start_new_session=True, stdout=f, stderr=f) as p:
+                with subprocess.Popen(args, start_new_session=True, stdout=f, stderr=f,
+                                      env=dict(os.environ, MUXRT_CACHE=cache)) as p:
                     peak = 0
                     while p.poll() is None:
                         peak = max(peak, monitor.sample(p.pid))
@@ -91,19 +131,22 @@ def run_pair_series(baseline, results, command, metadata):
             records.append(row)
             print(name, round(row["cold_s"], 3), round(row["median_s"], 4), row["peak_mib"],
                   flush=True)
-    stats = {e: {key: median(r[key] for r in records if r["engine"] == e)
-                 for key in ("cold_s", "median_s", "peak_mib", "units_s")} for e in order}
-    stats["improvement"] = 1 - stats["native"]["median_s"]/stats[baseline]["median_s"]
+    stats = summarize(baseline, records)
     (results/"summary.json").write_text(json.dumps(stats, indent=2)+"\n")
     print(stats)
 
 
-def native_session(binary, model, root, cache=None):
+def sdk_client():
+    return Path(os.environ.get("CARGO_TARGET_DIR", "target"))/"release/examples/stream_input"
+
+
+def native_session(binary, model, root, *, reuse_cache=False):
     os.environ.pop("MUXRT_MODEL_PLUGINS", None)
     deploy = root/"installed"
     subprocess.run([binary, "import", model, deploy], check=True)
     raw = subprocess.check_output([binary, "resolve", deploy/"deploy.json"])
     plan, = json.loads(raw)["plans"]
+    cache = Path(os.environ["MUXRT_CACHE"]) if reuse_cache and "MUXRT_CACHE" in os.environ else None
     if cache is None:
         catalog = root/"catalog.json"
         catalog.write_bytes(raw)
@@ -114,9 +157,9 @@ def native_session(binary, model, root, cache=None):
         catalog = cache/(root.name+"-catalog.json")
         with catalog.open("xb") as f:
             f.write(raw)
-    worker = subprocess.Popen(["target/release/examples/stream_input", catalog, plan["id"], "--reuse"],
+    worker = subprocess.Popen([sdk_client(), catalog, plan["id"], "--reuse"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    if cache is not None:
+    if reuse_cache:
         worker.private_catalog = catalog
     return worker
 

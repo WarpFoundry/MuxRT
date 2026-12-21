@@ -44,11 +44,17 @@ def panel(binary, root, jobs, check):
         return dict(models=[j["model"] for j in jobs], seconds=elapsed, outputs=rows)
 
 
-def main(binary, root, wav, ref):
+def main(binary, root, wav, ref, isolated=None):
     pcm = audio(wav)
     inputs = np.load(ref/"0-initial.npy").flatten().tolist()
     ev = Path(__file__).resolve().parents[2]/"evidence"
     expected = json.loads((ev/"sd15/quality.json").read_text())[0]
+    if isolated is not None:
+        current = json.loads(isolated.read_text())[0]
+        if (current["prompt"] != expected["prompt"] or not current["psnr_db"] >= 20
+                or not current["ssim"] >= .85):
+            raise ValueError("unqualified isolated image")
+        expected = current
     omni = "Qwen2.5-Omni-3B"
     speech = "whisper-tiny"
     def text(model, profile, prompt, key, media):

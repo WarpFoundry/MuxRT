@@ -69,7 +69,7 @@ def run(engine, binary, model, pcm, dest):
         worker = None
         try:
             if engine == "native":
-                worker = native_session(binary, model, Path(d), cache=Path.home()/".cache/muxrt")
+                worker = native_session(binary, model, Path(d), reuse_cache=True)
                 call = native(profile, worker, model)
             else:
                 call = external(profile, model)

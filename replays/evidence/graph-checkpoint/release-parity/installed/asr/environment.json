@@ -1,0 +1,13 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 595.112.07",
+  "poll_interval_s": 0.02,
+  "checkpoint": "7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395",
+  "fp16": "c2bb6f1c8413e75b862ba4b4c38466ffce6b63ff87d9b191a1d82c82540f687d",
+  "wav": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "faster_whisper": "1.2.1",
+  "ctranslate2": "4.9.3",
+  "precision": "FP16",
+  "throughput_unit": "audio seconds per second",
+  "binary_sha256": "a564d182ad7ebf9166be1226c459c7062d6cf5418eb1164b70d46af4c27386e5",
+  "plugin_sha256": "8c0993b94893f7fc812051895aef7414ff8d430c9f0d8b65c8f8c748618681be"
+}

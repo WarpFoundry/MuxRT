@@ -1,0 +1,112 @@
+[
+  {
+    "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+    "plan_sha256": "63cd1fa9c0c1709769f309707353ae81dfd9d7edd6b418cb0f6d0dc1a9766a65",
+    "control": "0d8f4c24a0d65e8fb270cc199d24aa7716b62bbcb04772518c5b83fc93afec03",
+    "candidate": "62e613241ba36657681cd41aa0550ba23c27056825a836def9f46a66c74e2c51",
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "turns": 16,
+    "orders": [
+      {
+        "speedup": {
+          "16": {
+            "first": 1.04600380080612,
+            "decode": 1.0204555676290368,
+            "worst_decode": 1.0231034662318996
+          },
+          "128": {
+            "first": 0.9901474857065982,
+            "decode": 1.015234186311911,
+            "worst_decode": 1.02156540147268
+          },
+          "512": {
+            "first": 0.9972821719319928,
+            "decode": 1.0501978353957822,
+            "worst_decode": 1.0463776505935278
+          }
+        },
+        "peak_delta_mib": 0.0
+      },
+      {
+        "speedup": {
+          "16": {
+            "first": 1.0110041403385646,
+            "decode": 1.021213684230785,
+            "worst_decode": 1.0216539822857045
+          },
+          "128": {
+            "first": 1.0068748067399296,
+            "decode": 1.0144203533831435,
+            "worst_decode": 1.0134264342197163
+          },
+          "512": {
+            "first": 1.0112894793776432,
+            "decode": 1.0519713354656335,
+            "worst_decode": 1.0554293948602986
+          }
+        },
+        "peak_delta_mib": 0.0
+      }
+    ],
+    "minimum_speedup": {
+      "first": 0.9901474857065982,
+      "decode": 1.0144203533831435,
+      "worst_decode": 1.0134264342197163
+    }
+  },
+  {
+    "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+    "plan_sha256": "63cd1fa9c0c1709769f309707353ae81dfd9d7edd6b418cb0f6d0dc1a9766a65",
+    "control": "0d8f4c24a0d65e8fb270cc199d24aa7716b62bbcb04772518c5b83fc93afec03",
+    "candidate": "62e613241ba36657681cd41aa0550ba23c27056825a836def9f46a66c74e2c51",
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "turns": 16,
+    "orders": [
+      {
+        "speedup": {
+          "16": {
+            "first": 0.9636449329883626,
+            "decode": 1.025874616595558,
+            "worst_decode": 1.0247075466404412
+          },
+          "128": {
+            "first": 1.0323413689714152,
+            "decode": 1.015015108954522,
+            "worst_decode": 1.0168343385923306
+          },
+          "512": {
+            "first": 1.0106615881536447,
+            "decode": 1.0473741524206537,
+            "worst_decode": 1.0495291224045797
+          }
+        },
+        "peak_delta_mib": 0.0
+      },
+      {
+        "speedup": {
+          "16": {
+            "first": 1.0109424984101476,
+            "decode": 1.0223922338058544,
+            "worst_decode": 1.0231706807775436
+          },
+          "128": {
+            "first": 1.0241449002576484,
+            "decode": 1.0112677723998753,
+            "worst_decode": 1.015511813456638
+          },
+          "512": {
+            "first": 0.9989356604410847,
+            "decode": 1.0496570890105905,
+            "worst_decode": 1.048944170796035
+          }
+        },
+        "peak_delta_mib": 0.0
+      }
+    ],
+    "minimum_speedup": {
+      "first": 0.9636449329883626,
+      "decode": 1.0112677723998753,
+      "worst_decode": 1.015511813456638
+    }
+  }
+]

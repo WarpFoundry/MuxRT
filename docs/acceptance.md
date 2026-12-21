@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 单会话 CUDA L2 缓存策略
+
+[同制品双图复测](../replays/evidence/graph-checkpoint/session-cache/)使用设备上报的容量判断整个会话能否放入持久化缓存区。
+18 MiB 会话的解码吞吐提高约 1.3% 到 5.1%，79 MiB 会话超过设备上限，自动跳过。
+显存峰值和两组各 384 题的原生答案保持一致，部分启动顺序下首词变慢。
+
+本次仅比较工作进程版本，未重新运行外部引擎。
 ## BF16 自回归双基线复验（2026-12-22）
 
 [原生部署实测](../replays/evidence/graph-checkpoint/decoder-runtime-suite/)未通过，未生成发布目录。

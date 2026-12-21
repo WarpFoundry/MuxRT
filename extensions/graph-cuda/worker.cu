@@ -345,6 +345,16 @@ struct Instruction {
     bool omitted(const TensorModel::Frame& f) const {
         return skip_limit && prompt_only(f.request,f.position+turn_rows(f.request,f.position,skip_limit,coalesce_rows));
     }
+    // A narrowed causal query is at the end of the current K/V append.
+    // Its one-row output cannot be used to infer the history length.
+    int first_row(const TensorModel::Frame& frame) const {
+        if (!append) return 0;
+        if (!last_only || op!=Op::gqa) return int(frame.position);
+        const auto* keys=frame.input(args[1].input).history();
+        require(keys && keys->size()>frame.position && keys->size()<=shape[0],
+                "missing terminal attention history");
+        return int(keys->size()-1);
+    }
     int prompt_rows=0;
     std::shared_ptr<ProjectionChoice> one, prompt;
     // Only tuning-enabled packed panels need a lookup for an actual short
@@ -450,8 +460,8 @@ struct Instruction {
         }
         auto* out = static_cast<B*>(dst);
         const int m=shape[0], n=shape[1];
-        const int first=append ? int(frame.position) : 0;
-        const int end=axis==Axis::full ? int(spec.shape()[0]) : int(frame.position+(append ? spec.shape()[0] : 1));
+        const int first=first_row(frame);
+        const int end=axis==Axis::full ? int(spec.shape()[0]) : int(append ? first+spec.shape()[0] : frame.position+1);
         const int rows=axis==Axis::keys ? m : end-first;
         // Preserve the absolute warp lane of each Softmax term, including
         // on a partial prefill block. Dropped terms all have zero mass.
@@ -1076,6 +1086,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (i>=tail_start && i+1<nodes.size()) {
             require(!prefix.history.count(id) && axis==Axis::rows &&
                     (op==Op::norm || op==Op::linear || op==Op::relu || op==Op::silu ||
+                     (op==Op::gqa && i==tail_start && prefix.phase=="append") ||
                      ((op==Op::add || op==Op::mul) && !args[0].weight && !args[1].weight)),
                     "invalid terminal suffix");
         }
@@ -1336,6 +1347,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (!graph.contains("prefix")) (*inspected)["terminal_query"]=true;
         if (extra_bytes) (*inspected)["prefill_weight_bytes"]=extra_bytes;
         if (dispatch) (*inspected)["linear_dispatch"]=*dispatch;
         if (!delegated.empty()) (*inspected)["linear_providers"]=graph.at("prefix").at("linear_providers");

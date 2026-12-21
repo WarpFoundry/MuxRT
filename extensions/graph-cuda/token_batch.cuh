@@ -141,7 +141,7 @@ static TensorBatch attention_batch(const Instruction& inst,size_t limit) {
             auto& profile=profiles[row.stage!=batch.front().stage];
             ++profile.requests;
             profile.row=&row;
-            int first=row.frame.position,count=row.output.shape()[0];
+            int first=inst.first_row(row.frame),count=row.output.shape()[0];
             int tail=count-grouped_queries(first,count,width);
             if (tail) {
                 profile.end=std::max(profile.end,first+count);
@@ -162,9 +162,9 @@ static TensorBatch attention_batch(const Instruction& inst,size_t limit) {
                 int side=row.stage!=batch.front().stage;
                 if (only>=0 && side!=only) continue;
                 const auto& f=row.frame;
-                int first=f.position, count=row.output.shape()[0], end=first+count;
+                int first=inst.first_row(f), count=row.output.shape()[0], end=first+count;
                 int grouped=grouped_queries(first,count,width);
-                auto q=inst.args[0].get(f,first);
+                auto q=inst.args[0].get(f,first,inst.last_only);
                 auto k=TokenRows<B>::paged(f.input(inst.args[1].input),end);
                 auto v=TokenRows<B>::paged(f.input(inst.args[2].input),end);
                 auto out=static_cast<B*>(row.destination);

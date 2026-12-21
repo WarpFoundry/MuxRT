@@ -585,6 +585,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
                    weights_sha256=digest)
     if "scratch_bounds" in info:
         mapping["scratch_bounds"] = info["scratch_bounds"]
+    if info.get("terminal_query") is True:
+        mapping["terminal_query"] = True
     if "projection_layouts" in info:
         mapping["projection_layouts"] = info["projection_layouts"]
     return manifest, mapping

@@ -697,6 +697,13 @@ def prompt_tail_check(args, root, graph):
                     "--prefill-rows", "16", "--skip-prompt-logits"], check=True)
     plan = json.loads(path.read_bytes())
     assert plan["prompt_tail"] == 3
+    assert json.loads((base/"mapping.json").read_bytes())["terminal_query"] is True
+    try:
+        graph.package(root/"invalid-query", args.worker, plan=dict(plan, last_rows=["n2", "n3", "n4"]))
+    except ValueError as exc:
+        assert "invalid terminal suffix" in str(exc), exc
+    else:
+        raise AssertionError("narrowed KV history accepted")
     for bad in (0, 2, True, 5):
         try:
             graph.package(root/"invalid-tail", args.worker, plan=dict(plan, prompt_tail=bad))
@@ -708,12 +715,14 @@ def prompt_tail_check(args, root, graph):
                  input=dict(token_ids=list(range(n)), max_new_tokens=4)) for n in (16, 17, 32, 33)]
     wire = "".join(json.dumps(row)+"\n" for row in jobs)
     expected = None
-    for enabled in (False, True):
-        dest = root/f"prompt-{enabled}"
+    for enabled, narrowed, batch in ((False, False, 4), (True, False, 4), (True, True, 1), (True, True, 4)):
+        dest = root/f"prompt-{enabled}-{narrowed}-{batch}"
         control = dict(plan)
         if not enabled:
             del control["prompt_tail"]
-        graph.package(dest, args.worker, plan=control, batch_size=4)
+        if narrowed:
+            control["last_rows"] = ["n3", "n4"]
+        graph.package(dest, args.worker, plan=control, batch_size=batch)
         for flag in ("bindings", "1"):
             env = dict(os.environ, MUXRT_CACHE=str(dest/"cache"), MUXRT_POLICY="round-robin",
                        MUXRT_MEASURE_WORKER_STEPS=flag)
@@ -730,6 +739,11 @@ def prompt_tail_check(args, root, graph):
                     ops = step["resources"]["operators"]
                     skipped = [op["node"] for op in ops if op.get("skipped_prompt_tail")]
                     assert skipped == ([3, 4] if i < count else []), (i, skipped)
+                    if i >= count and step["phase"] == "prefill":
+                        attention, = (op for op in ops if op.get("node") == 3)
+                        expected_rows = 1 if narrowed and flag == "bindings" else min(16, int(name)-16*i)
+                        assert attention["rows"] == expected_rows
+                        assert attention["rhs_pages"] == i+1
     print("Prompt tail validated across mixed batches, K/V boundaries and full traces")
 
 

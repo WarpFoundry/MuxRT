@@ -136,7 +136,7 @@ class InstalledGraphTest(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout="\n".join(data))
 
             with patch("subprocess.run", side_effect=execute), patch(
-                    __package__+".graph_release.stream", return_value=[]) as stream:
+                    __package__+".graph_release.stream", return_value=([], [])) as stream:
                 result = verify(host, host, dict(onnx=host, pt2=host), [3], 2, runtime_host=runtime)
             self.assertEqual([call.args[0].name for call in stream.call_args_list], ["deployment"]*2)
             for field, data in (("host", b"runtime"), ("probe", b"probe"), ("import_host", b"importer")):

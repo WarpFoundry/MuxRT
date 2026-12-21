@@ -30,13 +30,16 @@ def outputs(lines, requests):
 def stream(host, deploy, env, prompt, expected):
     """Wait for each input boundary before sending the next line."""
     command = [host, "stream", deploy, "--reuse"]
-    replies = []
+    replies, replay = [], []
     with channel(command, cwd=deploy.parent, env=env) as proc:
-        def exchange(message, reply):
+        def exchange(message, reply, *, replay_step=None):
             proc.stdin.write((json.dumps(message)+"\n").encode())
             proc.stdin.flush()
             actual, _ = receive(proc, 60)
-            replies.append(actual)
+            if replay_step is None:
+                replies.append(actual)
+            else:
+                replay.append(dict(step=replay_step, reply=actual))
             if json.dumps(actual, sort_keys=True) != json.dumps(reply, sort_keys=True):
                 raise ValueError("streamed result differs from service")
 
@@ -53,8 +56,13 @@ def stream(host, deploy, env, prompt, expected):
             exchange(start(token_ids=prompt[:1], max_new_tokens=count, more_prompt=True),
                      dict(partial=dict(accepted_tokens=1)))
             exchange(dict(sequence=0, end=True, data=dict(token_ids=prompt[1:])), final)
+        # Rebuild each decode history as a new request in the same worker.
+        # A stale session or an incorrect KV cursor can survive a simple repeat.
+        for step in range(1, count):
+            exchange(start(token_ids=prompt+expected[:step], max_new_tokens=1),
+                     dict(ok=dict(token_ids=[expected[step]])), replay_step=step)
         exchange(start(token_ids=prompt, max_new_tokens=count), final)
-    return replies
+    return replies, replay
 
 
 def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusion=None, feedback=False, strategy=None, pipeline=None):
@@ -148,7 +156,8 @@ def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusio
                 raise ValueError("generation changed across requests or importers")
             expected = ids
             row["outputs"] = ids
-            row["stream"] = stream(deployed_host, root/fmt/"deploy.json", runtime, prompt, ids["first"])
+            row["stream"], row["prefix_replay"] = stream(
+                deployed_host, root/fmt/"deploy.json", runtime, prompt, ids["first"])
             if diffusion:
                 from .graph_mixed import exercise
                 row["mixed"] = exercise(deployed_host, root/fmt, diffusion/("joint-"+fmt),

@@ -333,11 +333,14 @@ python3 需能读取两个源文件。检查脚本只使用 Python 标准库和�
 ```sh
 python3 -S -m replays.benchmarks.graph_release "$HOST" "$OPTIMIZER" \
   "$EXPORTS/decoder.onnx" "$EXPORTS/decoder.pt2" --prompt 1 8 15 --count 4 > smoke.json
-"$OPTIMIZER" verify-decoder-v1 smoke.json
+"$OPTIMIZER" verify-decoder-v1 smoke.json --require-prefix-replay
 ```
 
 脚本在独立临时目录构建，并在返回或异常退出时删除该目录。运行时 PATH 仅含主程序和 CUDA 探测器。
 各入口使用空的独立缓存，检查首次与重复请求、跨入口生成结果，报告构建产物摘要是否相同。
+从第二个输出 token 开始，脚本把原始提示和此前生成的 token 作为新请求逐步重算，每次只取下一个 token。
+两路报告的 `prefix_replay` 均须按顺序覆盖全部解码步。复核使用支持该参数的 AxonMill（3eb2aaf 起）。
+这是正确性检查，耗时不能用于衡量正常解码速度。
 同一布局下，两份部署权重须逐字节一致，且与各自计划和选优记录中的摘要相符。允许计划、清单不同。
 换布局时另行验证数值等价性。独立复核要求提示和输出各至少两个 token。
 使用反馈或外部策略时，复核命令也要传入相同的 `--feedback`、`--strategy` 或 `--pipeline` 选项。

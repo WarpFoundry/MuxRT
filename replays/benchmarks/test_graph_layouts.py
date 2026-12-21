@@ -95,6 +95,13 @@ class DecoderPlans(unittest.TestCase):
             matched_decoders(self.host, self.folders, [4, 8])
 
     @patch("replays.benchmarks.graph_workspace.trace")
+    def test_full_scores_use_the_measured_prompt_prefix(self, trace):
+        trace.side_effect = [dict(width=8, steps=[], logits_sha256="a") for _ in range(2)]
+        report = matched_decoders(self.host, self.folders, [2, 4], token_start=2)
+        self.assertEqual(report["diagnostic"]["prompt_ids"], [2, 3, 4, 5])
+        self.assertEqual([c.kwargs["prompt"] for c in trace.call_args_list], [[2, 3, 4, 5]]*2)
+
+    @patch("replays.benchmarks.graph_workspace.trace")
     def test_cyclic_prompts_and_score_layouts(self, trace):
         folders = tuple(self.folders.values())
         path = folders[1]/"package/muxrt_model.json"

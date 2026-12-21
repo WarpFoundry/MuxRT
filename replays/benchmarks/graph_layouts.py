@@ -48,7 +48,7 @@ def matched_decoders(host, folders, lengths, *, workers=False, token_start=0, to
     if type(token_start) is not int or token_start < 0 or token_start+(token_period or max(lengths)) > vocab:
         raise ValueError("prompt token range outside vocabulary")
     count = min(16, max(lengths))
-    prompt = prompt_ids(count, token_start, token_period) if token_period or vocab < 3+count else None
+    prompt = prompt_ids(count, token_start, token_period)
     traces = [trace(host, folder, count, prompt=prompt) for folder in folders.values()]
     if traces[0]["width"] != vocab:
         raise ValueError("diagnostic width differs from decoder vocabulary")
@@ -56,6 +56,7 @@ def matched_decoders(host, folders, lengths, *, workers=False, token_start=0, to
         result.pop("steps")  # Different prompt block sizes can split the same positions.
     if traces[0] != traces[1]:
         raise ValueError("full-vocabulary diagnostic differs across deployments")
+    traces[0]["prompt_ids"] = prompt
     return dict(**metadata,
                 sdk_sha256=digest(host.parent/"examples/stream_input"), diagnostic=traces[0])
 

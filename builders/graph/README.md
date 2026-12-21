@@ -1310,6 +1310,34 @@ taskset -c 3 python -m replays.benchmarks.graph_layouts "$HOST" "$OUT/b" "$OUT/a
 `compare_workers` 追加 `--activity OLD.json NEW.json`，核对两路列宽、节点编号、启动次数及耗时。
 参见[双入口数据](../../docs/acceptance.md#同源投影的多行预填充)。
 
+### 双向留出验证
+
+沿用上节的 `a`、`b` 两个包和宿主。设 `AX` 为独立 AxonMill 仓库的绝对路径，
+在 MuxRT 根目录运行以下命令。每个入口使用独立的输出目录。初筛与留出集的长度及输入 ID 区间都不能重叠。
+
+```bash
+replay_plan_panel() {
+    local panel=$1 start=$2 order left right
+    shift 2
+    for order in ab ba; do
+        left=${order:0:1}
+        right=${order:1:1}
+        taskset -c 3 python -m replays.benchmarks.graph_layouts "$HOST" "$OUT/$left" "$OUT/$right" \
+            --compare-plans "$@" --token-start "$start" > "$OUT/$panel-$order.json" || return 1
+    done
+}
+replay_plan_panel screen 1024 16 64 128 &&
+replay_plan_panel holdout 4096 17 95 96 129 &&
+(cd "$AX" && python -S -m axonmill.compilers.compare_workers "$OUT/screen-ab.json" "$OUT/screen-ba.json" \
+    --plan-holdout "$OUT/holdout-ab.json" "$OUT/holdout-ba.json" --max-session-mib 25) > "$OUT/policy.json" &&
+python -m builders.graph.batch "$OUT/policy.json" "$HOST" "$OUT/a" "$OUT/b" --max-session-mib 25
+```
+
+全词表诊断在每组输入上取最多 16 个 token，报告在 `diagnostic.prompt_ids` 记录实际输入。
+历史固定输入回放需要重采。AxonMill 复核两组报告、两个执行顺序、两阶段的逐对胜数与分组计时。
+若性能未过关且对照包符合预算，则选择对照包。MuxRT 复核设备、宿主、计划、权重、执行器和本机预算后，
+输出所选包的 `deploy.json` 路径。参见[实测记录](../../docs/acceptance.md#双向留出验证与本地选包)。
+
 ### 单行投影完整归约复验
 
 沿用下节的编译与双向 SDK 回放方法，使用 `53bbe99b` 为旧版。
@@ -1513,7 +1541,7 @@ PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
 python3 -S -m builders.graph.batch "$OUT/policy.json" "$HOST" "$OUT"/{plain,fused,paired,compact} --max-session-mib 4
 ```
 
-每份报告含至少两个长度。先在短输入上比较逐位置全词表分数，再交替测量首个 ID 和随后 16 个 ID 的 SDK 往返耗时，另用生产形状逐步核对前八个分数及生成 ID。AxonMill 按长度重算两个阶段的中位数比和配对胜数。每个阶段在每个长度都必须更快且赢得超过一半的配对。不同报告间长度须互斥。复测相同长度时单独筛选，不混作额外长度。graph-plan-v1 只用于单会话部署，按物理图摘要选包，沿用本地硬件、宿主、工作进程、权重和预算复核。完整诊断和计时使用不同输入，结果仅适用于已测样本。
+每份报告含至少两个长度。先在短输入上比较逐位置全词表分数，再交替测量首个 ID 和随后 16 个 ID 的 SDK 往返耗时，另用生产形状逐步核对前八个分数及生成 ID。AxonMill 按长度重算两个阶段的中位数比和配对胜数。每个阶段在每个长度都必须更快且赢得超过一半的配对。不同报告间长度须互斥。复测相同长度时单独筛选，不混作额外长度。graph-plan-v1 只用于单会话部署，按物理图摘要选包，沿用本地硬件、宿主、工作进程、权重和预算复核。完整诊断取本组计时输入的前缀，结果仅适用于已测样本。
 
 ### 按初始输入长度选择解码器计划
 

@@ -1,5 +1,27 @@
 # 需求、实现与提交对照
 
+## 双向留出验证与本地选包
+
+2026-12-21，MuxRT 执行器源码 `5e43f601`，AxonMill `6d57c74`。沿用下节的 RTX 5060 Ti、
+SmolLM2-135M-Instruct、BF16 单流贪心生成条件。同一二进制、同一权重，比较独立与合并投影计划。
+ONNX 和 Torch 导出图归一化后具有同一逻辑图摘要。两种入口分别回放，不代表两个模型。
+
+初筛从 ID 1024 开始，长度 16、64、128。留出验证从 ID 4096 开始，长度 17、95、96、129，
+覆盖两种 warp 配置的切换点及跨提示块执行。每个长度交换部署顺序各跑 24 对样本。
+下表为留出验证中对照与候选中位耗时之比的增幅范围。全部阶段还通过了每两对一组的计时检查。
+
+| 入口与选包决策 | 首 token 速度提升 | 后续 16 步吞吐提升 |
+| --- | --- | --- |
+| [ONNX](../replays/evidence/graph-checkpoint/plan-holdout/onnx-policy.json) | 4.93% 至 7.60% | 5.83% 至 6.01% |
+| [Torch](../replays/evidence/graph-checkpoint/plan-holdout/pt2-policy.json) | 5.22% 至 6.85% | 5.82% 至 6.00% |
+
+两组输入均检查前 16 个输入 token 和下一位置的全词表分数，使用计时形状另查 17 个生成 ID 与前八项分数。
+25 MiB 预算下两个入口均选中合并计划，24 MiB 时本地校验拒绝。另从 ID 8192 开始，
+用 33、127、257 token 输入[运行选中包与对照包](../replays/evidence/graph-checkpoint/plan-holdout/deployment.json)，
+两者生成的 17 个 ID 逐项相同。这三组只验证结果，未参与计时选包。
+[复验步骤](../builders/graph/README.md#双向留出验证)和[原始回放](../replays/evidence/graph-checkpoint/plan-holdout/)。
+未验证真实任务准确率与外部引擎性能。
+
 ## 同源投影的多行预填充
 
 2026-12-21，AxonMill `45d5bf2`，沿用下节单卡单流 BF16 条件，16、64、128 token，

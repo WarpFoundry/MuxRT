@@ -26,6 +26,29 @@ def plan_digest(manifest):
     return digest(dict(manifest, targets=dict(manifest["targets"], cuda=target)))
 
 
+def placement_state(pid, placement, turns=1):
+    launcher = sorted(os.sched_getaffinity(0))
+    active = sorted(os.sched_getaffinity(pid))
+    if (not set(active).issubset(launcher) or
+            len(active) != {"compact": 1, "pair": 2, "inherit": len(launcher)}[placement]):
+        raise ValueError("requested stream CPU placement was not applied")
+    settings = dict(cpu_placement=placement, launcher=launcher, active=active)
+    if placement == "pair":
+        # A two-thread cpuset can leave the host on its inherited mask
+        # when it cannot find two physical cores on the same socket.
+        topology = []
+        for cpu in active:
+            root = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology")
+            topology.append([int((root/name).read_text()) for name in ("physical_package_id", "core_id")])
+        (socket, first), (other, second) = topology
+        if min(socket, first, other, second) < 0 or socket != other or first == second:
+            raise ValueError("pair requires distinct physical cores on one socket")
+        settings["topology"] = topology
+    if turns != 1:
+        settings["stream_turns"] = turns
+    return settings
+
+
 def stream_binding(deployment):
     if "direct_stream" not in deployment:
         return {}

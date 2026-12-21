@@ -291,3 +291,19 @@ class StaticPolicy(TestCase):
                 path.write_bytes(changed)
                 with self.assertRaises(ValueError):
                     select(bound, self.host, [self.folder], 8)
+
+
+class PlacementTest(TestCase):
+    @patch("os.sched_getaffinity", return_value={2, 3})
+    def test_inherited_two_threads_do_not_prove_a_physical_pair(self, mask):
+        from .batch import placement_state
+        for ids in ([0, 2, 0, 2], [0, 2, 1, 3], [-1, 2, -1, 3]):
+            with patch.object(Path, "read_text", side_effect=ids), self.assertRaisesRegex(ValueError, "cores"):
+                placement_state(99, "pair")
+        with patch.object(Path, "read_text", side_effect=[0, 2, 0, 3]):
+            state = placement_state(99, "pair", 16)
+        self.assertEqual(state, dict(cpu_placement="pair", launcher=[2, 3], active=[2, 3],
+                                     topology=[[0, 2], [0, 3]], stream_turns=16))
+        self.assertEqual(placement_state(99, "inherit")["active"], [2, 3])
+        with self.assertRaisesRegex(ValueError, "placement"):
+            placement_state(99, "compact")

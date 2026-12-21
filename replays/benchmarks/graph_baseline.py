@@ -13,7 +13,7 @@ from threading import Event
 from time import perf_counter_ns
 
 from builders.graph.wire import channel, receive
-from builders.graph.batch import plan_digest, stream_binding
+from builders.graph.batch import placement_state, plan_digest, stream_binding
 from builders.graph.device import CudaDevice
 from .native_stock.paired import Monitor
 
@@ -179,18 +179,6 @@ def stream_command(host, deploy, turns=1):
     if turns != 1:
         command.extend(["--turns", str(turns)])
     return command
-
-
-def placement_state(pid, placement, turns=1):
-    launcher = sorted(os.sched_getaffinity(0))
-    active = sorted(os.sched_getaffinity(pid))
-    if (not set(active).issubset(launcher) or
-            len(active) != {"compact": 1, "pair": 2, "inherit": len(launcher)}[placement]):
-        raise ValueError("requested SDK CPU placement was not applied")
-    settings = dict(cpu_placement=placement, launcher=launcher, active=active)
-    if turns != 1:
-        settings["stream_turns"] = turns
-    return settings
 
 
 def run(args, engine, cases, cache):

@@ -9,7 +9,7 @@ import tempfile
 from threading import Event
 from time import perf_counter_ns
 
-from .batch import decoder_identity, digest, inspect_pair, sha, static_identity
+from .batch import decoder_identity, digest, inspect_pair, placement_state, sha, static_identity
 from .device import CudaDevice
 from .native import collapse
 from .libraries import hashes
@@ -169,11 +169,7 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
                                 ready = perf_counter_ns()-begin
                                 warm = monitor.sample(proc.pid)
                     if profile:
-                        parent = os.sched_getaffinity(0)
-                        active = os.sched_getaffinity(proc.pid)
-                        width = {"inherit": len(parent), "pair": 2, "compact": 1}[profile["cpu_placement"]]
-                        if not active <= parent or len(active) != width:
-                            raise ValueError("requested stream CPU placement was not applied")
+                        runtime = placement_state(proc.pid, profile["cpu_placement"], profile["turns"])
                     final = monitor.sample(proc.pid)
                 finally:
                     stop.set()
@@ -184,6 +180,8 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
     if min(warm, final) <= 0:
         raise RuntimeError("no GPU worker observed")
     row = dict(peak_bytes=peak, warmup_rounds=warmup, warmup_ns=ready, outputs=outputs)
+    if profile:
+        row["runtime"] = runtime
     if bursts:
         return dict(row, latency_ns=samples, completion_ns=decode, bindings=widths)
     if prompts:

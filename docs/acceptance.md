@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 直接流的物理核复核
+
+2026-12-21，在 RTX 5060 Ti 上用同一迭代图分别从 ONNX 和 Torch 导入。
+[安装版原始记录和复算方法](../replays/evidence/graph-checkpoint/stream-profiles/README.md#physical-core-verification)
+覆盖筛选、独立复测和正反启动顺序。8 次 pair 运行都在同插槽的两个不同物理核上。
+将第二份报告中一条记录的两个核心改成相同编号，AxonMill a16e489 拒绝选优。
+旧报告仍可单独复算。该测试仅验证部署配置和内部对照，通用引擎发布验收仍待完成。
+
 ## 实测直接流配置随部署交付
 
 2026-12-21，AxonMill caefd9c 和 MuxRT 安装版对同一图的连续步数和 CPU 放置进行联合选优。

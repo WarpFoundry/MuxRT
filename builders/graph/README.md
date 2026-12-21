@@ -13,8 +13,13 @@ denoiser.pt2。每对文件须来自同一检查点。CHECKPOINT 指向对应的
 .github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" "$CHECKPOINT" > suite.json
 ```
 
-该命令校验归档、解压、调用两个规划器，再检查文本与图像结果。它将工作目录和缓存限制在
+该命令校验归档、解压、调用两个规划器，先检查独立输出，再对每个前端启动一个共用 GPU 的服务，
+用双客户端复验交错调度、输出与进程退出。需要 nvidia-smi 和包含 check_mixed_graphs 的 AxonMill。
+它将工作目录和缓存限制在
 TMPDIR 下的临时目录，退出后自动删除。只保留重定向的报告。此检查不运行性能基线。
+
+在 AxonMill 根目录可用 `python3 -S -m axonmill.compilers.check_mixed_graphs /path/to/suite.json`
+离线复核[交错执行记录](../../docs/acceptance.md#同一设备上的图任务交错执行)。检查器只读取记录，不启动 GPU。
 
 ## 安装目录联合检查
 

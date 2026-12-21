@@ -15,10 +15,10 @@ from tests.harness.service import call
 
 
 @contextmanager
-def serving(host, deploy):
+def serving(host, deploy, *, env=None):
     with tempfile.TemporaryDirectory() as tmp:
         sock = Path(tmp)/"service.sock"
-        proc = subprocess.Popen([host, "serve", deploy, sock], start_new_session=True)
+        proc = subprocess.Popen([host, "serve", deploy, sock], start_new_session=True, env=env)
         try:
             for _ in range(3000):
                 if sock.exists():

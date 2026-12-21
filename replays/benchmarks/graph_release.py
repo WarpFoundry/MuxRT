@@ -27,7 +27,7 @@ def outputs(lines, requests):
     return results
 
 
-def verify(host, planner, sources, prompt, count):
+def verify(host, planner, sources, prompt, count, *, diffusion=None):
     if set(sources) != {"onnx", "pt2"}:
         raise ValueError("both decoder exports required")
     if not prompt or min(prompt) < 0 or count < 1:
@@ -79,6 +79,10 @@ def verify(host, planner, sources, prompt, count):
                 raise ValueError("generation changed across requests or importers")
             expected = ids
             row["outputs"] = ids
+            if diffusion:
+                from .graph_mixed import exercise
+                row["mixed"] = exercise(binary/host.name, root/fmt, diffusion/("joint-"+fmt),
+                                        runtime, requests["first"], ids["first"], diffusion/"diffusion.json")
     return report
 
 
@@ -88,6 +92,8 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--prompt", type=int, nargs="+", default=[1, 8, 15])
     parser.add_argument("--count", type=int, default=4)
+    parser.add_argument("--diffusion", type=Path, help="directory containing matching DDPM plans and reference")
     args = parser.parse_args()
     sources = {name: getattr(args, name).resolve() for name in ("onnx", "pt2")}
-    print(json.dumps(verify(args.host.resolve(), args.planner.resolve(), sources, args.prompt, args.count), indent=2))
+    print(json.dumps(verify(args.host.resolve(), args.planner.resolve(), sources, args.prompt, args.count,
+                            diffusion=args.diffusion), indent=2))

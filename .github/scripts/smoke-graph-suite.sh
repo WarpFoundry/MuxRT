@@ -25,8 +25,7 @@ for file in "$name.tar.gz" "muxrt-graph-builder-$version-linux-x86_64.tar.gz"; d
     tar -xzf "$archives/$file" -C "$work"
 done
 test "$("$host" --version)" = "MuxRT $version"
-python3 -S -m replays.benchmarks.graph_release "$host" "$axon/axonmill/compilers/prefix.py" \
-    "$exports/decoder.onnx" "$exports/decoder.pt2" > "$work/decoder.json"
+repo=$PWD
 cd "$work"
 for fmt in onnx pt2; do
     "$host" import "$checkpoint" "$fmt" --graph "$exports/denoiser.$fmt" >&2
@@ -38,7 +37,9 @@ for fmt in onnx pt2; do
     "$host" import "$checkpoint" "joint-$fmt" --graph "$exports/denoiser.$fmt" --plan plan.json >&2
 done
 python3 -S "$check" "$host" onnx pt2 joint-onnx joint-pt2 > diffusion.json
-python3 -I -S - "$version" "$axon" "$exports" <<'PY'
+(cd "$repo" && python3 -S -m replays.benchmarks.graph_release "$host" "$axon/axonmill/compilers/prefix.py" \
+    "$exports/decoder.onnx" "$exports/decoder.pt2" --diffusion "$work") > decoder.json
+python3 -I -S - "$version" "$axon" "$exports" > report.json <<'PY'
 from pathlib import Path
 import hashlib
 import json
@@ -55,6 +56,9 @@ if diffusion["rgb_sha256"] != json.loads(Path("base.json").read_bytes())["rgb_sh
 diffusion["sources"] = {name: sha(Path(sys.argv[3])/name) for name in ("denoiser.onnx", "denoiser.pt2")}
 diffusion["planner_sha256"] = sha(Path(sys.argv[2])/"axonmill/compilers/denoiser_plan.py")
 diffusion["plan_sha256"] = sha(Path("plan.json"))
+diffusion["manifests"] = {fmt: sha(Path("joint-"+fmt)/"package/muxrt_model.json") for fmt in ("onnx", "pt2")}
 print(json.dumps(dict(version=sys.argv[1], archives=archives,
                       decoder=json.loads(Path("decoder.json").read_bytes()), diffusion=diffusion), indent=2))
 PY
+(cd "$axon" && python3 -S -m axonmill.compilers.check_mixed_graphs "$work/report.json") >&2
+cat report.json

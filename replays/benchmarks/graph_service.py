@@ -14,15 +14,18 @@ from builders.graph.batch import hardware, plan_digest, sha
 from .graph_group import call, serving
 
 
-def memory(proc, expected):
+def cuda_processes():
     rows = subprocess.check_output(["nvidia-smi", "--query-compute-apps=pid,used_memory",
                                     "--format=csv,noheader,nounits"], text=True)
+    return {int(pid): mib for pid, mib in (row.split(",") for row in rows.splitlines())}
+
+
+def memory(proc, expected):
     result = {}
-    for row in rows.splitlines():
-        pid, mib = row.split(",")
+    for pid, mib in cuda_processes().items():
         try:
-            if os.getpgid(int(pid)) == proc.pid:
-                result[int(pid)] = int(mib)
+            if os.getpgid(pid) == proc.pid:
+                result[pid] = int(mib)
         except ProcessLookupError:
             continue
     if len(result) != expected:

@@ -1,0 +1,1188 @@
+{
+  "cases": 24,
+  "choices": [
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 22.75,
+          "sglang": 22.875,
+          "vllm": 22.75
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.029035568237304688,
+        "scores": {
+          "muxrt": 22.864032745361328,
+          "sglang": 22.834997177124023,
+          "vllm": 22.864032745361328
+        },
+        "winner": 32
+      },
+      "gold": 37,
+      "id": 241,
+      "index": 9,
+      "lost": [],
+      "tokens": {
+        "muxrt": 32,
+        "sglang": 34,
+        "vllm": 32
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 21.875,
+          "sglang": 21.875,
+          "vllm": 21.75
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.052959442138671875,
+        "scores": {
+          "muxrt": 21.935657501220703,
+          "sglang": 21.935657501220703,
+          "vllm": 21.988616943359375
+        },
+        "winner": 38
+      },
+      "gold": 38,
+      "id": 715,
+      "index": 23,
+      "lost": [
+        "vllm"
+      ],
+      "tokens": {
+        "muxrt": 32,
+        "sglang": 32,
+        "vllm": 38
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 22.25,
+          "sglang": 22.25,
+          "vllm": 22.25
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.11857414245605469,
+        "scores": {
+          "muxrt": 22.293554306030273,
+          "sglang": 22.293554306030273,
+          "vllm": 22.17498016357422
+        },
+        "winner": 34
+      },
+      "gold": 38,
+      "id": 562,
+      "index": 38,
+      "lost": [],
+      "tokens": {
+        "muxrt": 34,
+        "sglang": 34,
+        "vllm": 32
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 22.75,
+          "sglang": 22.75,
+          "vllm": 22.75
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.08234596252441406,
+        "scores": {
+          "muxrt": 22.714065551757812,
+          "sglang": 22.796411514282227,
+          "vllm": 22.796411514282227
+        },
+        "winner": 33
+      },
+      "gold": 37,
+      "id": 739,
+      "index": 52,
+      "lost": [],
+      "tokens": {
+        "muxrt": 32,
+        "sglang": 33,
+        "vllm": 33
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 22.375,
+          "sglang": 22.375,
+          "vllm": 22.375
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.10155487060546875,
+        "scores": {
+          "muxrt": 22.408140182495117,
+          "sglang": 22.408140182495117,
+          "vllm": 22.30658531188965
+        },
+        "winner": 37
+      },
+      "gold": 36,
+      "id": 608,
+      "index": 57,
+      "lost": [],
+      "tokens": {
+        "muxrt": 37,
+        "sglang": 37,
+        "vllm": 32
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.875,
+        "scores": {
+          "muxrt": 26.25,
+          "sglang": 26.25,
+          "vllm": 25.375
+        },
+        "winner": 35
+      },
+      "fp32_from_bf16": {
+        "lead": 0.38306236267089844,
+        "scores": {
+          "muxrt": 26.227022171020508,
+          "sglang": 26.227022171020508,
+          "vllm": 25.84395980834961
+        },
+        "winner": 35
+      },
+      "gold": 33,
+      "id": 6828,
+      "index": 105,
+      "lost": [
+        "vllm"
+      ],
+      "tokens": {
+        "muxrt": 35,
+        "sglang": 35,
+        "vllm": 33
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.5,
+        "scores": {
+          "muxrt": 26.625,
+          "sglang": 26.625,
+          "vllm": 27.125
+        },
+        "winner": 35
+      },
+      "fp32_from_bf16": {
+        "lead": 0.14794158935546875,
+        "scores": {
+          "muxrt": 26.728822708129883,
+          "sglang": 26.728822708129883,
+          "vllm": 26.87676429748535
+        },
+        "winner": 35
+      },
+      "gold": 33,
+      "id": 7682,
+      "index": 111,
+      "lost": [],
+      "tokens": {
+        "muxrt": 33,
+        "sglang": 33,
+        "vllm": 35
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.25,
+        "scores": {
+          "muxrt": 24.375,
+          "sglang": 24.125,
+          "vllm": 24.125
+        },
+        "winner": 37
+      },
+      "fp32_from_bf16": {
+        "lead": 0.030382156372070312,
+        "scores": {
+          "muxrt": 24.16969108581543,
+          "sglang": 24.2000732421875,
+          "vllm": 24.2000732421875
+        },
+        "winner": 36
+      },
+      "gold": 34,
+      "id": 4726,
+      "index": 137,
+      "lost": [],
+      "tokens": {
+        "muxrt": 37,
+        "sglang": 36,
+        "vllm": 36
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.625,
+        "scores": {
+          "muxrt": 24.375,
+          "sglang": 24.375,
+          "vllm": 23.5
+        },
+        "winner": 39
+      },
+      "fp32_from_bf16": {
+        "lead": 0.2445545196533203,
+        "scores": {
+          "muxrt": 23.97413444519043,
+          "sglang": 23.97413444519043,
+          "vllm": 23.72957992553711
+        },
+        "winner": 39
+      },
+      "gold": 35,
+      "id": 4995,
+      "index": 139,
+      "lost": [],
+      "tokens": {
+        "muxrt": 39,
+        "sglang": 39,
+        "vllm": 36
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 24.875,
+          "sglang": 24.75,
+          "vllm": 24.75
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.03318023681640625,
+        "scores": {
+          "muxrt": 24.850997924804688,
+          "sglang": 24.81781768798828,
+          "vllm": 24.81781768798828
+        },
+        "winner": 34
+      },
+      "gold": 40,
+      "id": 4873,
+      "index": 155,
+      "lost": [],
+      "tokens": {
+        "muxrt": 34,
+        "sglang": 32,
+        "vllm": 32
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 25.25,
+          "sglang": 25.125,
+          "vllm": 25.125
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.05115318298339844,
+        "scores": {
+          "muxrt": 25.133333206176758,
+          "sglang": 25.184486389160156,
+          "vllm": 25.184486389160156
+        },
+        "winner": 32
+      },
+      "gold": 36,
+      "id": 5034,
+      "index": 178,
+      "lost": [],
+      "tokens": {
+        "muxrt": 34,
+        "sglang": 32,
+        "vllm": 32
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 27.25,
+          "sglang": 27.25,
+          "vllm": 27.25
+        },
+        "winner": 33
+      },
+      "fp32_from_bf16": {
+        "lead": 0.002552032470703125,
+        "scores": {
+          "muxrt": 27.089994430541992,
+          "sglang": 27.092546463012695,
+          "vllm": 27.092546463012695
+        },
+        "winner": 33
+      },
+      "gold": 32,
+      "id": 4750,
+      "index": 184,
+      "lost": [],
+      "tokens": {
+        "muxrt": 34,
+        "sglang": 33,
+        "vllm": 33
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 21.375,
+          "sglang": 21.5,
+          "vllm": 21.5
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.06027412414550781,
+        "scores": {
+          "muxrt": 21.360925674438477,
+          "sglang": 21.421199798583984,
+          "vllm": 21.421199798583984
+        },
+        "winner": 34
+      },
+      "gold": 41,
+      "id": 8097,
+      "index": 196,
+      "lost": [],
+      "tokens": {
+        "muxrt": 33,
+        "sglang": 34,
+        "vllm": 34
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 21.0,
+          "sglang": 21.0,
+          "vllm": 21.0
+        },
+        "winner": 33
+      },
+      "fp32_from_bf16": {
+        "lead": 0.0308685302734375,
+        "scores": {
+          "muxrt": 20.957136154174805,
+          "sglang": 20.957136154174805,
+          "vllm": 20.988004684448242
+        },
+        "winner": 36
+      },
+      "gold": 40,
+      "id": 8381,
+      "index": 204,
+      "lost": [],
+      "tokens": {
+        "muxrt": 33,
+        "sglang": 33,
+        "vllm": 36
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 21.375,
+          "sglang": 21.375,
+          "vllm": 21.375
+        },
+        "winner": 33
+      },
+      "fp32_from_bf16": {
+        "lead": 0.11262702941894531,
+        "scores": {
+          "muxrt": 21.43838882446289,
+          "sglang": 21.551015853881836,
+          "vllm": 21.43838882446289
+        },
+        "winner": 39
+      },
+      "gold": 36,
+      "id": 8417,
+      "index": 207,
+      "lost": [],
+      "tokens": {
+        "muxrt": 33,
+        "sglang": 39,
+        "vllm": 33
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 21.25,
+          "sglang": 21.125,
+          "vllm": 21.125
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.16473007202148438,
+        "scores": {
+          "muxrt": 20.989120483398438,
+          "sglang": 21.15687370300293,
+          "vllm": 21.15687370300293
+        },
+        "winner": 34
+      },
+      "gold": 33,
+      "id": 8394,
+      "index": 221,
+      "lost": [],
+      "tokens": {
+        "muxrt": 32,
+        "sglang": 34,
+        "vllm": 34
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 23.75,
+          "sglang": 23.625,
+          "vllm": 23.75
+        },
+        "winner": 35
+      },
+      "fp32_from_bf16": {
+        "lead": 0.08591842651367188,
+        "scores": {
+          "muxrt": 23.8522891998291,
+          "sglang": 23.76637077331543,
+          "vllm": 23.8522891998291
+        },
+        "winner": 35
+      },
+      "gold": 33,
+      "id": 8439,
+      "index": 224,
+      "lost": [
+        "sglang"
+      ],
+      "tokens": {
+        "muxrt": 35,
+        "sglang": 33,
+        "vllm": 35
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 21.125,
+          "sglang": 21.125,
+          "vllm": 21.125
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.14157867431640625,
+        "scores": {
+          "muxrt": 21.18522834777832,
+          "sglang": 21.18522834777832,
+          "vllm": 21.043649673461914
+        },
+        "winner": 36
+      },
+      "gold": 38,
+      "id": 8938,
+      "index": 229,
+      "lost": [],
+      "tokens": {
+        "muxrt": 36,
+        "sglang": 36,
+        "vllm": 34
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.375,
+        "scores": {
+          "muxrt": 22.875,
+          "sglang": 22.5,
+          "vllm": 22.875
+        },
+        "winner": 36
+      },
+      "fp32_from_bf16": {
+        "lead": 0.1628437042236328,
+        "scores": {
+          "muxrt": 22.827716827392578,
+          "sglang": 22.664873123168945,
+          "vllm": 22.827716827392578
+        },
+        "winner": 36
+      },
+      "gold": 35,
+      "id": 11122,
+      "index": 275,
+      "lost": [],
+      "tokens": {
+        "muxrt": 36,
+        "sglang": 34,
+        "vllm": 36
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.25,
+        "scores": {
+          "muxrt": 24.25,
+          "sglang": 24.0,
+          "vllm": 24.0
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.1241607666015625,
+        "scores": {
+          "muxrt": 24.059900283813477,
+          "sglang": 24.18406105041504,
+          "vllm": 24.18406105041504
+        },
+        "winner": 41
+      },
+      "gold": 37,
+      "id": 11067,
+      "index": 292,
+      "lost": [],
+      "tokens": {
+        "muxrt": 32,
+        "sglang": 41,
+        "vllm": 41
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 23.625,
+          "sglang": 23.75,
+          "vllm": 23.75
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.2881793975830078,
+        "scores": {
+          "muxrt": 23.786544799804688,
+          "sglang": 24.074724197387695,
+          "vllm": 24.074724197387695
+        },
+        "winner": 34
+      },
+      "gold": 35,
+      "id": 11000,
+      "index": 294,
+      "lost": [],
+      "tokens": {
+        "muxrt": 37,
+        "sglang": 34,
+        "vllm": 34
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.25,
+        "scores": {
+          "muxrt": 22.875,
+          "sglang": 23.125,
+          "vllm": 23.125
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.12110710144042969,
+        "scores": {
+          "muxrt": 23.035324096679688,
+          "sglang": 23.156431198120117,
+          "vllm": 23.156431198120117
+        },
+        "winner": 34
+      },
+      "gold": 38,
+      "id": 10896,
+      "index": 308,
+      "lost": [],
+      "tokens": {
+        "muxrt": 33,
+        "sglang": 34,
+        "vllm": 34
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.75,
+        "scores": {
+          "muxrt": 22.25,
+          "sglang": 23.125,
+          "vllm": 22.25
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.05570220947265625,
+        "scores": {
+          "muxrt": 22.900959014892578,
+          "sglang": 22.956661224365234,
+          "vllm": 22.900959014892578
+        },
+        "winner": 32
+      },
+      "gold": 37,
+      "id": 11258,
+      "index": 315,
+      "lost": [],
+      "tokens": {
+        "muxrt": 41,
+        "sglang": 32,
+        "vllm": 41
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 22.75,
+          "sglang": 22.75,
+          "vllm": 22.75
+        },
+        "winner": 33
+      },
+      "fp32_from_bf16": {
+        "lead": 0.011022567749023438,
+        "scores": {
+          "muxrt": 22.76620101928711,
+          "sglang": 22.777223587036133,
+          "vllm": 22.777223587036133
+        },
+        "winner": 33
+      },
+      "gold": 34,
+      "id": 2145,
+      "index": 333,
+      "lost": [],
+      "tokens": {
+        "muxrt": 35,
+        "sglang": 33,
+        "vllm": 33
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.25,
+        "scores": {
+          "muxrt": 25.0,
+          "sglang": 24.125,
+          "vllm": 24.75
+        },
+        "winner": 41
+      },
+      "fp32_from_bf16": {
+        "lead": 0.2149486541748047,
+        "scores": {
+          "muxrt": 24.137849807739258,
+          "sglang": 24.609472274780273,
+          "vllm": 24.824420928955078
+        },
+        "winner": 36
+      },
+      "gold": 33,
+      "id": 2161,
+      "index": 349,
+      "lost": [],
+      "tokens": {
+        "muxrt": 41,
+        "sglang": 34,
+        "vllm": 36
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 24.375,
+          "sglang": 24.375,
+          "vllm": 24.375
+        },
+        "winner": 32
+      },
+      "fp32_from_bf16": {
+        "lead": 0.2610969543457031,
+        "scores": {
+          "muxrt": 24.172714233398438,
+          "sglang": 24.43381118774414,
+          "vllm": 24.43381118774414
+        },
+        "winner": 32
+      },
+      "gold": 34,
+      "id": 2509,
+      "index": 354,
+      "lost": [],
+      "tokens": {
+        "muxrt": 37,
+        "sglang": 32,
+        "vllm": 32
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 23.875,
+          "sglang": 23.875,
+          "vllm": 23.75
+        },
+        "winner": 35
+      },
+      "fp32_from_bf16": {
+        "lead": 0.13000106811523438,
+        "scores": {
+          "muxrt": 23.978477478027344,
+          "sglang": 23.978477478027344,
+          "vllm": 23.84847640991211
+        },
+        "winner": 38
+      },
+      "gold": 33,
+      "id": 2776,
+      "index": 370,
+      "lost": [],
+      "tokens": {
+        "muxrt": 38,
+        "sglang": 38,
+        "vllm": 32
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.375,
+        "scores": {
+          "muxrt": 24.375,
+          "sglang": 24.0,
+          "vllm": 24.0
+        },
+        "winner": 34
+      },
+      "fp32_from_bf16": {
+        "lead": 0.18666458129882812,
+        "scores": {
+          "muxrt": 24.387928009033203,
+          "sglang": 24.201263427734375,
+          "vllm": 24.201263427734375
+        },
+        "winner": 34
+      },
+      "gold": 36,
+      "id": 2405,
+      "index": 375,
+      "lost": [],
+      "tokens": {
+        "muxrt": 34,
+        "sglang": 32,
+        "vllm": 32
+      }
+    }
+  ],
+  "control": {
+    "additional_cached_decode": true,
+    "attention": "eager",
+    "cache": false,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti",
+    "precision": [
+      "bf16",
+      "fp32_from_bf16"
+    ],
+    "tf32": false,
+    "torch": "2.14.0+cu130",
+    "transformers": "5.25.1"
+  },
+  "generations": [
+    {
+      "bf16": {
+        "lead": 0.03125,
+        "scores": {
+          "muxrt": 7.90625,
+          "sglang": 7.9375,
+          "vllm": 7.9375
+        },
+        "winner": 9370
+      },
+      "case": 8,
+      "fp32_from_bf16": {
+        "lead": 0.05890178680419922,
+        "scores": {
+          "muxrt": 7.8837361335754395,
+          "sglang": 7.942637920379639,
+          "vllm": 7.942637920379639
+        },
+        "winner": 9370
+      },
+      "length": 512,
+      "prefix": [],
+      "step": 0,
+      "tokens": {
+        "muxrt": 198,
+        "sglang": 9370,
+        "vllm": 9370
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 13.25,
+          "sglang": 13.25,
+          "vllm": 13.375
+        },
+        "winner": 17
+      },
+      "bf16_cached": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 13.3125,
+          "sglang": 13.3125,
+          "vllm": 13.3125
+        },
+        "winner": 17
+      },
+      "case": 9,
+      "fp32_from_bf16": {
+        "lead": 0.02232837677001953,
+        "scores": {
+          "muxrt": 13.331463813781738,
+          "sglang": 13.331463813781738,
+          "vllm": 13.309135437011719
+        },
+        "winner": 220
+      },
+      "fp32_from_bf16_cached": {
+        "lead": 0.022329330444335938,
+        "scores": {
+          "muxrt": 13.331462860107422,
+          "sglang": 13.331462860107422,
+          "vllm": 13.309133529663086
+        },
+        "winner": 220
+      },
+      "length": 16,
+      "prefix": [
+        8,
+        220
+      ],
+      "step": 2,
+      "tokens": {
+        "muxrt": 220,
+        "sglang": 220,
+        "vllm": 17
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 22.25,
+          "sglang": 22.25,
+          "vllm": 22.375
+        },
+        "winner": 15493
+      },
+      "bf16_cached": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 22.125,
+          "sglang": 22.125,
+          "vllm": 22.25
+        },
+        "winner": 15493
+      },
+      "case": 13,
+      "fp32_from_bf16": {
+        "lead": 0.14902496337890625,
+        "scores": {
+          "muxrt": 22.112899780273438,
+          "sglang": 22.112899780273438,
+          "vllm": 22.261924743652344
+        },
+        "winner": 15493
+      },
+      "fp32_from_bf16_cached": {
+        "lead": 0.14899444580078125,
+        "scores": {
+          "muxrt": 22.1129207611084,
+          "sglang": 22.1129207611084,
+          "vllm": 22.26191520690918
+        },
+        "winner": 15493
+      },
+      "length": 128,
+      "prefix": [
+        271,
+        32313,
+        11,
+        1077,
+        594,
+        1490,
+        13,
+        576,
+        1196,
+        3897,
+        264
+      ],
+      "step": 11,
+      "tokens": {
+        "muxrt": 6514,
+        "sglang": 6514,
+        "vllm": 15493
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 9.25,
+          "sglang": 9.25,
+          "vllm": 9.25
+        },
+        "winner": 198
+      },
+      "bf16_cached": {
+        "lead": 0.0625,
+        "scores": {
+          "muxrt": 9.1875,
+          "sglang": 9.25,
+          "vllm": 9.25
+        },
+        "winner": 198
+      },
+      "case": 14,
+      "fp32_from_bf16": {
+        "lead": 0.0032596588134765625,
+        "scores": {
+          "muxrt": 9.233899116516113,
+          "sglang": 9.230639457702637,
+          "vllm": 9.230639457702637
+        },
+        "winner": 2303
+      },
+      "fp32_from_bf16_cached": {
+        "lead": 0.0032663345336914062,
+        "scores": {
+          "muxrt": 9.233904838562012,
+          "sglang": 9.23063850402832,
+          "vllm": 9.23063850402832
+        },
+        "winner": 2303
+      },
+      "length": 512,
+      "prefix": [
+        63,
+        1215
+      ],
+      "step": 2,
+      "tokens": {
+        "muxrt": 2303,
+        "sglang": 198,
+        "vllm": 198
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 16.25,
+          "sglang": 16.25,
+          "vllm": 16.375
+        },
+        "winner": 46944
+      },
+      "bf16_cached": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 16.0,
+          "sglang": 16.0,
+          "vllm": 16.125
+        },
+        "winner": 46944
+      },
+      "case": 22,
+      "fp32_from_bf16": {
+        "lead": 0.07984733581542969,
+        "scores": {
+          "muxrt": 16.162015914916992,
+          "sglang": 16.162015914916992,
+          "vllm": 16.241863250732422
+        },
+        "winner": 46944
+      },
+      "fp32_from_bf16_cached": {
+        "lead": 0.07984733581542969,
+        "scores": {
+          "muxrt": 16.162023544311523,
+          "sglang": 16.162023544311523,
+          "vllm": 16.241870880126953
+        },
+        "winner": 46944
+      },
+      "length": 128,
+      "prefix": [
+        198,
+        107083,
+        87335,
+        104544,
+        100902
+      ],
+      "step": 5,
+      "tokens": {
+        "muxrt": 42140,
+        "sglang": 42140,
+        "vllm": 46944
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 9.25,
+          "sglang": 9.25,
+          "vllm": 9.25
+        },
+        "winner": 26381
+      },
+      "bf16_cached": {
+        "lead": 0.0,
+        "scores": {
+          "muxrt": 9.25,
+          "sglang": 9.25,
+          "vllm": 9.25
+        },
+        "winner": 26381
+      },
+      "case": 23,
+      "fp32_from_bf16": {
+        "lead": 0.011972427368164062,
+        "scores": {
+          "muxrt": 9.23904800415039,
+          "sglang": 9.227075576782227,
+          "vllm": 9.227075576782227
+        },
+        "winner": 151645
+      },
+      "fp32_from_bf16_cached": {
+        "lead": 0.011974334716796875,
+        "scores": {
+          "muxrt": 9.23905086517334,
+          "sglang": 9.227076530456543,
+          "vllm": 9.227076530456543
+        },
+        "winner": 151645
+      },
+      "length": 512,
+      "prefix": [
+        241
+      ],
+      "step": 1,
+      "tokens": {
+        "muxrt": 151645,
+        "sglang": 26381,
+        "vllm": 26381
+      }
+    },
+    {
+      "bf16": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 18.75,
+          "sglang": 18.625,
+          "vllm": 18.625
+        },
+        "winner": 498
+      },
+      "bf16_cached": {
+        "lead": 0.125,
+        "scores": {
+          "muxrt": 18.75,
+          "sglang": 18.625,
+          "vllm": 18.625
+        },
+        "winner": 498
+      },
+      "case": 27,
+      "fp32_from_bf16": {
+        "lead": 0.09568023681640625,
+        "scores": {
+          "muxrt": 18.685829162597656,
+          "sglang": 18.59014892578125,
+          "vllm": 18.59014892578125
+        },
+        "winner": 498
+      },
+      "fp32_from_bf16_cached": {
+        "lead": 0.09566879272460938,
+        "scores": {
+          "muxrt": 18.685829162597656,
+          "sglang": 18.590160369873047,
+          "vllm": 18.590160369873047
+        },
+        "winner": 498
+      },
+      "length": 16,
+      "prefix": [
+        198,
+        785,
+        2038
+      ],
+      "step": 3,
+      "tokens": {
+        "muxrt": 498,
+        "sglang": 374,
+        "vllm": 374
+      }
+    }
+  ],
+  "inputs_sha256": [
+    "5bb67568dceb646f100be0fd3d353b2867db6acd1b398e0e9af3688745aa1b22",
+    "829acc7b8fb6e365f98f6728ab2c0b08fccd846ae29cf27aaf4b87a27ab3f690",
+    "37d14e79abd38f579b7c7d487bd528ac7eaaf8fb09733bb8257305b1fdc25859",
+    "cb30a52244d783f226a3d469e9eeea6eaa320fd4b193767ac149175234e1a9c4",
+    "44933f6eca28ffc95d784a6bd1014a6d58a4c54e15bc8804ffa0f985338cc3c0"
+  ],
+  "qualification_passed": false,
+  "questions": 384
+}

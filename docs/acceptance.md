@@ -7397,3 +7397,7 @@ sm_120、BF16、四会话和相同 worker。以 AxonMill 9630233 重筛，提示
 0.984、0.917、0.960，胜场 4、0、2。生成词元摘要与串行对照一致。
 [选择结果](../replays/evidence/graph-checkpoint/peer-attention/decision.json)保留基础图。
 本次没有验证外部引擎性能或其他 GPU。
+
+### 自回归 BF16 双基线首处分歧回放
+
+使用 AxonMill 45f6fda 对[部署默认值实测](../replays/evidence/graph-checkpoint/deployed-stream/README.md)做[三方同前缀回放](../replays/evidence/graph-checkpoint/decoder-drift/README.md)。ONNX 和 PT2 答案一致，均为 86/384，vLLM、SGLang 各为 87/384。相对两者分别丢 2 题、1 题，丢分题没有重叠。24 条生成轨迹中 1 条在首 token 分歧，6 条在解码阶段首次分歧。后 6 条在 Transformers 对照内分别使用缓存及完整重算，各精度下首选 token 一致。尚未验证 MuxRT 同一前缀的缓存与重算等价性。此次未改运行时，原准确率和时延门槛仍未通过。

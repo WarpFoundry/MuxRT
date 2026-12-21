@@ -1,5 +1,23 @@
 # 需求、实现与提交对照
 
+## 离线选型与交付共用实测制品
+
+2026-12-21，MuxRT 08be2298 构建器在同一遍读取中完成候选权重的复制和摘要计算。
+原生主机与 CUDA 工作进程沿用 7ae3a710。AxonMill 3f586ec 在两种图各自的实测候选中
+取回胜出制品，用第二种图独立导入的原始权重替换临时共享文件，再核验内容并交付。
+
+在 RTX 5060 Ti 上运行 `decoder-v1 --capacity 64 --auto-tune --max-session-mib 128 --text --audit-weights`。
+SmolLM2-135M-Instruct 选择原始计划，Qwen3-0.6B 选择 `combined_contiguous`。
+两次构建分别核对 272 和 311 个参数张量。两种图的权重文件彼此独立，摘要、清单和执行程序
+与各自的实测记录一致。对同一提示词 `The capital of France is` 流式生成 12 个 token，
+每个模型的两份输出逐字节相同。再以 SmolLM2 验证 `--bundle-runtime`，
+单目录仅保留一份权重，原生生成输出与双入口构建一致。
+
+MuxRT 图构建器 89 项测试通过。AxonMill 9e2cc81 在 Transformers 5.19.0 环境中
+运行 478 项测试，420 项通过，58 项跳过。5.25.1 环境下 5 项导出测试通过，
+旧实验路径中仍有 5 项缓存裁剪测试使用该版本已不接受的正数参数。
+本次只验收离线构建和交付，发布决策仍沿用下方双基线结果。
+
 ## 原始前向图与自回归精简包验收
 
 2026-12-21，MuxRT 7ae3a710 与 AxonMill 6856004 的[双基线验收](../replays/evidence/graph-checkpoint/forward-suite/)未通过。

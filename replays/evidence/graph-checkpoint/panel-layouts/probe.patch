@@ -1,0 +1,15 @@
+--- a/worker.cu
++++ b/worker.cu
+@@ -896,6 +896,12 @@
+         }
+         op.packed=!reason;
+         op.eight=op.packed && batch==1 && limit && !standard.count(id) && grid.eight_outputs(k,n);
++        if (auto* option=std::getenv("MUXRT_PROBE_PANELS")) {
++            auto mode=std::string(option);
++            if (mode=="wide" || (mode=="contraction" && k>n) || (mode=="square" && k==n)) op.eight=false;
++            if (mode=="narrow" && op.packed && batch==1 && limit && !standard.count(id) &&
++                    k>=512 && (k%256==0 || k%192==0) && n%32==0) op.eight=true;
++        }
+         if (layouts_in_use) {
+             auto layout=std::make_pair(op.packed,op.eight);
+             if (reuse) {

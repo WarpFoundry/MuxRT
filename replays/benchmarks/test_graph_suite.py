@@ -19,7 +19,7 @@ class SuiteTest(unittest.TestCase):
         b.mkdir()
         self.args = argparse.Namespace(host="host", optimizer="optimizer", verifier=None, panel="panel",
                                        original=a, output=self.root/"reports", bundle_output=None, pairs=None, max_session_mib=128,
-                                       propose_with=[], search_with=[], pipeline_with=[],
+                                       propose_with=[], search_with=[], pipeline_with=[], decode_first=False, calibrate_with=None,
                                        workload=[("a", a), ("b", b)])
 
     def test_continue_after_negative_decision_and_reclaim_exports(self):
@@ -108,6 +108,16 @@ class SuiteTest(unittest.TestCase):
             self.args.bundle_output = dest
             with self.assertRaises((ValueError, FileExistsError)):
                 graph_suite.run(self.args)
+        self.assertFalse(self.args.output.exists())
+
+    def test_device_options_apply_only_to_fresh_pairs(self):
+        self.args.decode_first = True
+        self.args.calibrate_with = self.root/"collector.so"
+        self.assertEqual(graph_suite.strategy_args(self.args),
+                         ["--decode-first", "--calibrate-with", self.args.calibrate_with])
+        self.args.pairs = self.root
+        with self.assertRaisesRegex(ValueError, "prebuilt"):
+            graph_suite.run(self.args)
         self.assertFalse(self.args.output.exists())
 
     def test_strategy_errors_leave_no_reports(self):

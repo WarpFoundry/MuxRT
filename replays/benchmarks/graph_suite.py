@@ -23,9 +23,15 @@ def strategy_args(args):
         if len(route) < 2:
             raise ValueError("pipeline requires a name and at least one executable")
         options.extend(["--pipeline-with", *route])
+    if options:
+        options.insert(0, "--include-default-plans")
+    if args.decode_first:
+        options.append("--decode-first")
+    if args.calibrate_with:
+        options.extend(["--calibrate-with", args.calibrate_with])
     if options and args.pairs:
         raise ValueError("cannot change strategies on prebuilt pairs")
-    return ["--include-default-plans", *options] if options else []
+    return options
 
 
 def run(args):
@@ -121,6 +127,9 @@ if __name__ == "__main__":
                             help="add a trusted offline strategy to the built-in candidates")
     parser.add_argument("--pipeline-with", action="append", nargs="+", default=[], metavar="ITEM",
                         help="add a trusted named pipeline of offline executables")
+    parser.add_argument("--decode-first", action="store_true", help="rank eligible plans by continuation speed")
+    parser.add_argument("--calibrate-with", type=Path, metavar="COLLECTOR",
+                        help="run offline calibration separately on each graph with a trusted CUPTI collector")
     parser.add_argument("--bundle-output", type=Path,
                         help="deliver native text bundles only if every paired workload passes")
     mode = parser.add_mutually_exclusive_group(required=True)

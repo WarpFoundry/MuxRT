@@ -26,9 +26,10 @@ def snapshot(args):
     path = evidence/"policy.json"
     policy = json.loads(path.read_bytes())
     budget = policy["max_session_mib"]
+    ranking = ["--decode-first"] if policy.get("ranking") == "decode-first" else []
     subprocess.run([args.optimizer, "select-graph-v1", evidence/"run-0.json", "--repeat",
                     evidence/"run-1.json", "--max-session-mib", str(budget), "--min-speedup", "1",
-                    "--verify-policy", path], check=True, stdout=subprocess.DEVNULL)
+                    *ranking, "--verify-policy", path], check=True, stdout=subprocess.DEVNULL)
     artifact = policy["artifact"]
     if any(artifact[k] != imports["onnx"][k]
            for k in ("manifest_sha256", "worker_sha256", "weights_sha256")):

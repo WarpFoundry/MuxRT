@@ -114,6 +114,16 @@ programs. Selection replay and external release checks stay unchanged.
 Use new builds for this comparison. The runner rejects strategy options
 with `--pairs` because those plans are already selected.
 
+For a fresh build, `--calibrate-with "$COLLECTOR"` passes a trusted
+CUPTI collector to AxonMill for a separate measurement of each native
+decoder. The collector and timing cache stay outside the deployed runtime.
+Add `--decode-first` to rank eligible plans by their minimum continuation
+speedup. The default balances both phases. Both modes enforce the same
+first-token, decode, output, reservation and peak memory checks. On
+prebuilt pairs the runner reads the ranking from each recorded policy
+and verifies the choice from both measurement reports. Neither option
+changes the external release gates.
+
 The runner auto-tunes each checkpoint, checks both graph imports, collects
 vLLM and SGLang comparisons and removes its temporary exports and weights
 before building the next pair. For existing measured pairs replace

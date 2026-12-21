@@ -1,0 +1,122 @@
+{
+  "direct": {
+    "worker": "acebbb9dce003105e504f9a9e937117747dc628b1f6635cff263dd303e880a14",
+    "manifest": "ba5dd6e9929325e72f9e028704f0c1ad0dba619a7a31cdc4696f7767e3e11556",
+    "copies": [
+      {
+        "case": 6,
+        "length": 16,
+        "generated": 1,
+        "bytes": [
+          64,
+          4
+        ]
+      },
+      {
+        "case": 6,
+        "length": 16,
+        "generated": 16,
+        "bytes": [
+          64,
+          4,
+          60
+        ]
+      },
+      {
+        "case": 7,
+        "length": 128,
+        "generated": 1,
+        "bytes": [
+          512,
+          4
+        ]
+      },
+      {
+        "case": 7,
+        "length": 128,
+        "generated": 16,
+        "bytes": [
+          512,
+          4,
+          60
+        ]
+      },
+      {
+        "case": 8,
+        "length": 512,
+        "generated": 1,
+        "bytes": [
+          2048,
+          4
+        ]
+      },
+      {
+        "case": 8,
+        "length": 512,
+        "generated": 16,
+        "bytes": [
+          2048,
+          4,
+          60
+        ]
+      }
+    ]
+  },
+  "direct-new": {
+    "worker": "88389ac2f30037e109662ce92badbdd57d8b7da3ef27cbeedbb19d03c7d89d98",
+    "manifest": "ba5dd6e9929325e72f9e028704f0c1ad0dba619a7a31cdc4696f7767e3e11556",
+    "copies": [
+      {
+        "case": 6,
+        "length": 16,
+        "generated": 1,
+        "bytes": [
+          4
+        ]
+      },
+      {
+        "case": 6,
+        "length": 16,
+        "generated": 16,
+        "bytes": [
+          4,
+          64
+        ]
+      },
+      {
+        "case": 7,
+        "length": 128,
+        "generated": 1,
+        "bytes": [
+          4
+        ]
+      },
+      {
+        "case": 7,
+        "length": 128,
+        "generated": 16,
+        "bytes": [
+          4,
+          64
+        ]
+      },
+      {
+        "case": 8,
+        "length": 512,
+        "generated": 1,
+        "bytes": [
+          4
+        ]
+      },
+      {
+        "case": 8,
+        "length": 512,
+        "generated": 16,
+        "bytes": [
+          4,
+          64
+        ]
+      }
+    ]
+  }
+}

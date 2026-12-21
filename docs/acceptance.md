@@ -7415,3 +7415,7 @@ MuxRT 2f077edc 与 AxonMill 2be580a 在 RTX 5060 Ti 上完成[双入口服务验
 ### 固定会话容量的批宽测量与选包
 
 [原始记录与复现](../replays/evidence/graph-checkpoint/fixed-widths/README.md)使用 RTX 5060 Ti、SmolLM2-135M-Instruct BF16 和默认交互式调度。固定 4 个会话与 24 MiB 会话预算，比较批宽 1、2、4。每组 8 个混合长度请求，轮换顺序实测 10 次。ONNX 和 Torch 选择批宽 4，两组负载中较低的整批中位加速比分别为 2.603 和 2.731，参照为相同会话容量的 MuxRT 批宽 1。额外要求预填充及解码所有线性层达到指定批宽时，两个入口均选择 2。两种部署均通过满载取消、补位、续写和回收检查。更换调度器或把预算降到 23 MiB 时拒绝选包。此测量不替代双基线验收。
+
+### 自回归首 token 结果回传
+
+[CUDA 实测及复现](../replays/evidence/graph-checkpoint/generation-io/README.md)以 e203cebe 对照 74b71831，使用相同 BF16 制品和单卡。末行投影下，512 token 提示只取首个结果时，同步设备到主机传输从 2048 加 4 字节降到一次 4 字节。保留完整投影时仍检查所有行。两轮交替顺序回放的 ONNX、Torch 输出均与原 24 条轨迹一致。两轮同时覆盖的三个长度未呈现一致的首 token 和解码加速，不能据此认定达到双基线。显存峰值采样均为 1634 MiB。

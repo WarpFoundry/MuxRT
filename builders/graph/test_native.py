@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from .ir import _digest, _package
-from .native import collapse
+from .native import apply_regions, collapse
 
 
 class NativeRegionTest(unittest.TestCase):
@@ -17,6 +17,39 @@ class NativeRegionTest(unittest.TestCase):
         self.region = dict(nodes=["n1", "n2"], inputs=["w0", "n0"], operation="external")
         self.plan = dict(version=1, graph_sha256=_digest(self.graph), weights_sha256="a"*64,
                          library_sha256="b"*64, regions=[self.region])
+
+    def test_preserve_opaque_call_and_rewire_consumers(self):
+        self.graph["nodes"][3] = dict(op="native", operation="keep", args=["n2"], shape=[2, 4])
+        last = dict(nodes=["n4"], inputs=["n3"], operation="after")
+        plan = dict(self.plan, graph_sha256=_digest(self.graph), regions=[self.region, last])
+        graph, sources = collapse(self.graph, self.sources, plan)
+        self.assertEqual([n["operation"] for n in graph["nodes"][1:]], ["external", "keep", "after"])
+        self.assertEqual(graph["nodes"][2]["args"], ["n1"])
+        self.assertEqual(graph["nodes"][3]["args"], ["n2"])
+        self.assertEqual(sources["n2"], "source-n3")
+        for ids in (["n3"], ["n3", "n4"]):
+            area = dict(nodes=ids, inputs=["n2"], operation="replace")
+            with self.assertRaisesRegex(ValueError, "existing native"):
+                collapse(self.graph, self.sources, dict(plan, regions=[area]))
+
+    @patch("builders.graph.native._package", side_effect=AssertionError("unexpected packaging"))
+    @patch("builders.graph.native._read_base")
+    def test_pin_existing_library(self, read, package):
+        import hashlib
+        import json
+        self.graph["nodes"][3] = dict(op="native", operation="keep", args=["n2"], shape=[2, 4])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            read.return_value = root, self.graph, self.sources
+            lib = root/"graph_ops.so"
+            lib.write_bytes(b"first")
+            identity = hashlib.sha256(lib.read_bytes()).hexdigest()
+            plan = dict(self.plan, graph_sha256=_digest(self.graph))
+            for recorded, proposed in [(identity, "b"*64), ("a"*64, identity)]:
+                receipt = dict(native_plan=dict(library_sha256=recorded))
+                (root/"mapping.json").write_text(json.dumps(receipt))
+                with self.assertRaisesRegex(ValueError, "same library"):
+                    apply_regions(root, root/"out", None, dict(plan, library_sha256=proposed), lib)
 
     def test_order_and_edges(self):
         result, sources = collapse(self.graph, self.sources, self.plan)

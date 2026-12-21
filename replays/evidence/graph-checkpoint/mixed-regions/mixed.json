@@ -1,0 +1,46 @@
+{
+  "onnx": {
+    "bindings": {
+      "schema": "matrix-bindings-v1",
+      "source_sha256": "185a50c87f7352de8cd4adf4c35e340bbb9e0ee83964c6057d9a6b893e82065e",
+      "library_sha256": "4197e016a35f260cb5b111ea48855e4a4a173de3a496e7e3394920d4cf8d2376",
+      "calls": [
+        {
+          "domain": "demo",
+          "name": "Square",
+          "version": 1,
+          "arguments": [
+            "x"
+          ],
+          "operation": "demo.square",
+          "contract": "pure-bf16-same-shape"
+        }
+      ]
+    },
+    "rows": null,
+    "iterations": [],
+    "exact": 3
+  },
+  "pt2": {
+    "bindings": {
+      "schema": "matrix-bindings-v1",
+      "source_sha256": "22e9e0a919f63c0d3fde00ba6a9b584742920a40c8bc1378038ec1c3a83fedd3",
+      "library_sha256": "4197e016a35f260cb5b111ea48855e4a4a173de3a496e7e3394920d4cf8d2376",
+      "calls": [
+        {
+          "domain": "demo",
+          "name": "square",
+          "version": null,
+          "arguments": [
+            "x"
+          ],
+          "operation": "demo.square",
+          "contract": "pure-bf16-same-shape"
+        }
+      ]
+    },
+    "rows": null,
+    "iterations": [],
+    "exact": 3
+  }
+}

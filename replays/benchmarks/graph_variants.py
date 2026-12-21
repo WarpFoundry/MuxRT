@@ -28,8 +28,10 @@ def inspect(folders):
     base = artifacts["original"]
     original = graph(folders["original"])
     sources = json.loads((folders["original"]/"mapping.json").read_bytes())["sources"]
-    if base["library_sha256"] or len({digest(v) for v in artifacts.values()}) != len(folders):
-        raise ValueError("expected an ordinary control and distinct candidates")
+    if len({digest(v) for v in artifacts.values()}) != len(folders):
+        raise ValueError("expected distinct candidates")
+    if base["library_sha256"] and any(a["library_sha256"] != base["library_sha256"] for a in artifacts.values()):
+        raise ValueError("changed library for retained native calls")
     for name, artifact in artifacts.items():
         if name == "original":
             continue

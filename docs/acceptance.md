@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 保留原生调用并优化前后子图
+
+2026-12-21，MuxRT 与 AxonMill f05b8de 完成[混合图回放](../replays/evidence/graph-checkpoint/mixed-regions/README.md)。
+Torch 和 ONNX 入口在同一原生调用前后各替换一段标准子图。错误实现未进入计时，
+有效候选的最低加速比为筛选 1.004、留出 1.024，低于 1.03，保留原部署。
+移走源部署及构建库后，独立包的 3 组留出输出仍与 PyTorch 相同。当前只支持同一库内的组合。
+
 ## 直接保留图中自定义调用
 
 2026-12-21，AxonMill 6e666bf 与 MuxRT 完成[原始 Torch、ONNX 图直接绑定](../replays/evidence/graph-checkpoint/direct-bindings/README.md)。

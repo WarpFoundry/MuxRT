@@ -126,6 +126,11 @@ Torch 使用默认重载和空版本，构建进程只声明签名。ONNX 使用
 用 AxonMill `direct_calls` 和独立样本检验部署输出。
 执行器复用已有原生 ABI，不依赖构建机的框架或提供者代码。
 
+已绑定原生调用的部署仍可作为子图替换的基础包。已有原生节点可作为边界，
+不得被新区域覆盖。当前每张图使用一个原生库，构建时显式提供的库须与基础包、
+绑定记录中的库摘要相同。选择器回退到原图时仍保留该库。
+参见[混合图实测](../../replays/evidence/graph-checkpoint/mixed-regions/README.md)。
+
 ## 将矩阵子图绑定到原生 CUDA 库
 
 图构建器随包提供 [operator_abi.h](../../extensions/graph-cuda/operator_abi.h)。

@@ -67,7 +67,22 @@ MuxRT allocates the weights and arena before readiness and seals the pool.
 Each request leases the arena exclusively and constructs fresh logical state.
 No KV entries are shared across requests. The scheduler retains the original
 admission budget. Physical backing can shrink without promising extra slots.
-Unsupported graphs fail explicitly. Keep this option separate from auto-tuning.
+Unsupported graphs fail explicitly. With `--auto-tune` the option instead
+compares the fixed replay plan with its reserved counterpart. A winner
+can use either policy. To include a shared prefill layout on CUDA 13,
+supply a supported provider and the minimum prompt rows to use it.
+
+```sh
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" tuned \
+  --auto-tune 128 --reserve-session --linear-provider cublas-prefill-shared \
+  --linear-min-rows 128 --protect-from decoder/sources.json
+```
+
+The first 128 limits session memory in MiB. The second is a row threshold.
+The protected receipt in this example comes from the default fast build
+of the same checkpoint. Use an optimizer and builder supporting measured
+reserved sessions. Selection still checks peak memory, outputs and latency
+on both imports. Keep dispatch calibration separate from this comparison.
 
 To measure plans on the target GPU during the same build, set a
 per-session workspace budget in MiB. For example, run

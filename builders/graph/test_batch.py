@@ -275,6 +275,18 @@ class BatchPolicy(TestCase):
         self.assertEqual(len(set(report["plans_sha256"])), 2)
         with self.assertRaisesRegex(ValueError, "same decoder"):
             inspect_pair([first, second], 1)
+        graph["prefix"].update(decode_graph=True, reserved_session=True)
+        path.write_text(json.dumps(desc))
+        reserved, kept = inspect_pair([first, second], 1, direct=True)
+        self.assertNotEqual(reserved["plans_sha256"], report["plans_sha256"])
+        self.assertEqual(kept[1], desc)
+        with self.assertRaisesRegex(ValueError, "same decoder"):
+            inspect_pair([first, second], 1)
+        graph["prefix"].pop("decode_graph")
+        path.write_text(json.dumps(desc))
+        with self.assertRaisesRegex(ValueError, "reserved session"):
+            inspect_pair([first, second], 1, direct=True)
+        graph["prefix"].pop("reserved_session")
         groups[0]["bytes_per_seq"] += 1
         path.write_text(json.dumps(desc))
         with self.assertRaisesRegex(ValueError, "direct history"):

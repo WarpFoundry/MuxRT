@@ -76,6 +76,13 @@ SH
         "$root/bin/muxrt-build-decoder" ./optimizer . preview --reserve-session || status=$?
     test "$status" = 42
     test ! -e preview
+    status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" \
+        OPTIONS="--auto-tune --max-session-mib 128 --reserve-session --linear-provider cublas-prefill-shared --linear-min-rows 128" \
+        "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --reserve-session \
+        --linear-provider cublas-prefill-shared --linear-min-rows 128 || status=$?
+    test "$status" = 42
+    test ! -e preview
     touch "strategy input.json"
     status=0
     EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--auto-tune --max-session-mib 128 --strategy-file $work/strategy input.json" \
@@ -92,6 +99,13 @@ SH
     EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--auto-tune --max-session-mib 128 --protect-graph $graph" \
         "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --protect-from fast.json || status=$?
     test "$status" = 42
+    status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" \
+        OPTIONS="--auto-tune --max-session-mib 128 --protect-graph $graph --strategy-file $work/strategy input.json --reserve-session" \
+        "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --reserve-session \
+        --strategy-file "strategy input.json" --protect-from fast.json || status=$?
+    test "$status" = 42
+    test ! -e preview
     jq '.tuning.graph_sha256 = .checked.weights_sha256' fast.json > inconsistent.json
     status=0
     "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --protect-from inconsistent.json 2>error || status=$?

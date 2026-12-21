@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -39,6 +39,9 @@ protected=
 collector=
 strategy=
 events=
+reserve=
+provider=
+minimum=
 case "$#" in
     0)
         # Older standalone optimizers only understand the original fixed plan.
@@ -55,6 +58,19 @@ case "$#" in
         shift 2
         while [ "$#" -gt 0 ]; do
             case "$1" in
+                --reserve-session)
+                    [ -z "$reserve" ] || usage
+                    reserve=yes
+                    shift
+                    continue;;
+                --linear-provider)
+                    [ "$#" -ge 2 ] && [ -z "$provider" ] || usage
+                    case "$2" in ''|-*) usage;; esac
+                    provider=$2;;
+                --linear-min-rows)
+                    [ "$#" -ge 2 ] && [ -z "$minimum" ] || usage
+                    case "$2" in ''|0*|*[!0-9]*) usage;; esac
+                    minimum=$2;;
                 --decode-first)
                     [ -z "$decode" ] || usage
                     decode=yes
@@ -95,8 +111,14 @@ case "$#" in
             esac
             shift 2
         done
-        if [ -n "$strategy" ]; then set -- --strategy-file "$strategy"; fi
-        if [ -n "$protected" ]; then set -- --protect-graph "$protected"; fi
+        if [ -n "$minimum" ]; then
+            [ -n "$provider" ] || usage
+            set -- --linear-min-rows "$minimum"
+        fi
+        if [ -n "$provider" ]; then set -- --linear-provider "$provider" "$@"; fi
+        if [ -n "$reserve" ]; then set -- --reserve-session "$@"; fi
+        if [ -n "$strategy" ]; then set -- --strategy-file "$strategy" "$@"; fi
+        if [ -n "$protected" ]; then set -- --protect-graph "$protected" "$@"; fi
         if [ -n "$decode" ]; then set -- --decode-first "$@"; fi
         if [ -n "$events" ]; then set -- --event-trials "$@"; fi
         if [ -n "$collector" ]; then set -- --calibrate-with "$collector" "$@"; fi

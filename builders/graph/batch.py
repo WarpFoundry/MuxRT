@@ -174,6 +174,12 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
         prefix = graph["prefix"]
         if direct:
             _compare_history(target, graph)
+            if "reserved_session" in prefix:
+                if (prefix["reserved_session"] is not True or prefix.get("decode_graph") is not True
+                        or prefix.get("contiguous_history") is not True or width != 1):
+                    raise ValueError("invalid reserved session trial")
+                # The real manifest and the identity above still bind storage policy.
+                del prefix["reserved_session"]
             prefix.pop("decode_graph", None)
         if direct and "linear_providers" in prefix:
             # A direct trial owns a separate package. Charge its actual

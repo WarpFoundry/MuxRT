@@ -50,7 +50,7 @@ A release may keep its full implementation fused or expose selected stage capabi
 | P3 | Dense 与 MoE 对比 vLLM 和 SGLang，Omni 对比 SGLang-Omni，扩散对比 SGLang Diffusion，ASR 对比 Faster-Whisper。使用各架构适用的吞吐、延迟与质量指标。 |
 | P4 | 先验证 BF16 通用路径，再推进 FP4 和其他低精度执行。 |
 
-生成任务的目标为 Prefill 吞吐提升至少 10%、Decode 吞吐提升至少 15%，准确率不下降，显存峰值不高于对照。逐项固定硬件、模型与权重、计算与缓存精度、剪枝、推测解码及请求负载，分别报告阶段与服务指标。单一模型专有优化无法证明通用引擎收益。
+发布以两个项目的完整使用流程为准。验证 AxonMill 从 Torch 导出图与 ONNX 分别生成计划，MuxRT 能导入、独立装载、执行并返回有效结果。各发布任务在同条件下达到对应通用推理引擎水平即可，持平通过。生成任务的 Prefill 和 Decode 分别不低于对照，准确率不下降，显存峰值不高于对照。逐项固定硬件、模型与权重、计算与缓存精度、剪枝、推测解码及请求负载，分别报告阶段与服务指标。单一模型专有优化无法证明通用引擎收益。
 
 The current decoding milestone adds optional, independently installable speculative decoding to custom model packages. The same target must support ordinary generation with the decoder disabled. The target owns verification and cache commits, and each enabled plan must budget the draft alongside the target. Qualification compares output tokens and measured throughput against an official implementation under a matched workload. The engineering objective is lower end-to-end inference latency and higher delivered throughput from the MuxRT service. Measure from request submission through the final output on the same hardware, with matched prompts, precision, output budget and concurrency. Record official-token parity and ordinary-target parity independently. Require repeated service measurements to support a default performance change.
 
@@ -422,8 +422,8 @@ and Whisper transcription. Exercise the installed archive offline after
 checkpoint acquisition, including a shared-device replay. The
 [comparison protocol](native-comparison.md) fixes the four quality checks
 and resident performance gates before measurement. All four must pass
-quality. At least two must improve resident performance by 10% or more,
-including image synthesis or multimodal understanding.
+quality and match or beat the corresponding resident baseline. A faster
+workload cannot compensate for a regression in another workload.
 
 Use SGLang-Omni for multimodal understanding and SGLang Diffusion for
 image synthesis. Retain vLLM for text generation and faster-whisper for

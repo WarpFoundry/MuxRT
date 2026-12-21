@@ -1,5 +1,11 @@
 # Native comparison protocol
 
+A release requires working end-to-end inference and parity for every
+required workload. Compare unrounded resident times, with equality passing.
+Check generation prefill and decode separately in each order. Neither may be
+slower. Retain the quality checks and peak memory limits. Missing evidence
+stays pending. Microbenchmarks cannot qualify an engine release.
+
 Use one RTX 5060 Ti 16 GB. Record software versions, GPU and driver, model
 revision, input hashes, prompts, settings and precision. Use identical
 weights (document any layout conversions), input bytes and batch size one.

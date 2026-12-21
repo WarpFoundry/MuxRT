@@ -133,6 +133,10 @@ tuned/bin/muxrt generate tuned "The capital of France is" 12
 
 AxonMill measures plans through MuxRT on both imports, then packages the
 selected deployment. Inspect `tuned/competition/policy.json` for the decision.
+Automatic tuning uses 16 output tokens in total, including the first token.
+The installed builder accepts `--measure --decoder --generated 16` and
+reports `first_ns` and `next15_ns`. Without `--generated`, the standalone
+measurement command keeps the legacy 17-token workload.
 Use `--measure-plans screen.json holdout.json` alongside `--auto-tune` to
 replace synthetic timing prompts with your own workload. Complete the
 external quality and speed checks before promoting a bundle.

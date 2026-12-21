@@ -537,3 +537,25 @@ class PlacementTest(TestCase):
         self.assertEqual(placement_state(99, "inherit")["active"], [2, 3])
         with self.assertRaisesRegex(ValueError, "placement"):
             placement_state(99, "compact")
+
+
+class DecoderMeasurement(TestCase):
+    def test_release_and_legacy_continuations(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+        from .measure import digest, exchange, prediction_scores
+        for n in (16, 17):
+            ids = list(range(n))
+            proc = SimpleNamespace(stdin=BytesIO())
+            replies = [({"partial": {"position": 3, "token_ids": [0]}}, 1),
+                       ({"ok": {"token_ids": ids}}, 2)]
+            with patch("builders.graph.measure.receive", side_effect=replies):
+                output, _, _ = exchange(proc, b"start\n", 3, n)
+            self.assertEqual(json.loads(proc.stdin.getvalue().splitlines()[1])["data"]["max_new_tokens"], n-1)
+            self.assertEqual(output, digest(ids))
+            ops = [dict(position=i+2, top_scores=[[i, 1.]]) for i in ids]
+            reply = dict(ok=dict(token_ids=ids), trace=[dict(resources=dict(operators=ops))])
+            self.assertEqual(len(prediction_scores(reply, 3, output, n)), n)
+            ops.pop()
+            with self.assertRaisesRegex(ValueError, "incomplete prediction"):
+                prediction_scores(reply, 3, output, n)

@@ -19,13 +19,14 @@ Deployment uses the native host and generated package without Python.
 **Current milestone — BF16 autoregressive inference on one CUDA GPU.**
 AxonMill selects a plan offline for the two exports of one checkpoint.
 MuxRT owns scheduling, KV state and incremental generation. The
-[release check](replays/evidence/graph-checkpoint/step-suite/) requires
+[release check](replays/evidence/graph-checkpoint/composed-suite/) requires
 no accuracy loss and parity or better against both vLLM and SGLang for
 first-token latency and decode at every tested length in both launch orders.
 
 **Release status (2026-12-22) — BF16 preview.** Both graph imports produced
 identical answers for each checkpoint. Peak memory was below both peers.
-Stepwise graph updates cleared two of 12 decode comparisons, both on
+Both checkpoints retained their fixed preview plans after testing 16 candidates.
+First-token latency cleared 8 of 12 comparisons and decode cleared 2 of 12, both on
 SmolLM2 against vLLM at 16 and 128 tokens. Some first-token and answer checks also failed.
 The next priority is to reduce single-request decode latency across both
 graphs and repeat the external checks with the same runtime build.

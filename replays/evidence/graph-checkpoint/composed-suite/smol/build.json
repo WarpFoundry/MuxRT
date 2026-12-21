@@ -1,0 +1,465 @@
+{
+  "receipt": {
+    "files": {
+      "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+      "package/muxrt_model.json": "75f07ec8bf5d6523d71cb2b2c674b053d6ea77d18f1582c2e4360ab845640dc6",
+      "package/weights.bin": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+      "package/worker": "34615b9472c1343ae652c607500158733ced087fba9be7edc01ba796175c04e6",
+      "prefix-plan.json": "88768a19bebf83d20fec29263ee1a2e126507c6eaf038c88f90f923b41784205"
+    },
+    "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+    "mappings": {
+      "onnx": "846a8a557179e808e95135742a89cf48baad1bf80288c390824ced1ad188c68d",
+      "pt2": "bd89c27b081fe5d9d7940837f1ef3be58dd14a26e52553b0a9fffdf7b4ff02da"
+    },
+    "planned_from": "onnx",
+    "planner_sha256": "dd69e7fedf2456f4334df7b8290647943c4ae8d57cc677fa9a382b0265ee64e6",
+    "schema": "decoder-pair-v1",
+    "sources": {
+      "onnx": "bf7d83b8cab5cc7c8c646dc3679b167546ca61ba180bff15a5b177f428a14535",
+      "pt2": "ce978f0d5ea13305692379d8ee7eaa6bd698c9e193572a3c3d91693806d40d35"
+    }
+  },
+  "selection": {
+    "schema": "graph-decoder-v1",
+    "selected": "combined_graph",
+    "screened": "combined_graph",
+    "artifact": {
+      "graph_sha256": "bbda0818ac97f771f1a4dfeeea1811dd55e40030b931c025977656eb6aeb0e7e",
+      "worker_sha256": "34615b9472c1343ae652c607500158733ced087fba9be7edc01ba796175c04e6",
+      "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+      "session_mib": 18,
+      "direct_stream": {
+        "turns": 16,
+        "cpu_placement": "inherit"
+      },
+      "manifest_sha256": "75f07ec8bf5d6523d71cb2b2c674b053d6ea77d18f1582c2e4360ab845640dc6"
+    },
+    "max_session_mib": 128,
+    "scores": {
+      "screen": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512",
+            "protected_reservation"
+          ],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 0.9906537616366584,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.9751962014334717,
+          "decode_speedup": 1.0063563352710745
+        },
+        "paired_contiguous": {
+          "speedup": 1.0230363079005698,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 1.0109300934931806,
+          "decode_speedup": 1.0352874981358833
+        },
+        "combined": {
+          "speedup": 1.0708754023798155,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 1.061957851764443,
+          "decode_speedup": 1.0798678361074
+        },
+        "combined_contiguous": {
+          "speedup": 1.0877852321265584,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 1.0487939668737878,
+          "decode_speedup": 1.1282260850142996
+        },
+        "combined_graph": {
+          "speedup": 1.1338756597003805,
+          "failures": [],
+          "first_speedup": 1.0570434207064172,
+          "decode_speedup": 1.216292525430756
+        },
+        "terminal": {
+          "speedup": 1.065465464893945,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0517284190525542,
+          "decode_speedup": 1.079381935789399
+        },
+        "terminal_contiguous": {
+          "speedup": 1.0850096214122888,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0461580314903203,
+          "decode_speedup": 1.125304058393716
+        },
+        "terminal_graph": {
+          "speedup": 1.1381892645997402,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0595919284827973,
+          "decode_speedup": 1.2226167142524906
+        },
+        "terminal_query": {
+          "speedup": 1.071953014191382,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.064360528213383,
+          "decode_speedup": 1.0795996602418356
+        },
+        "terminal_query_contiguous": {
+          "speedup": 1.110436858827826,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0941300638898779,
+          "decode_speedup": 1.1269866884560038
+        },
+        "terminal_query_graph": {
+          "speedup": 1.1485083403820264,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0808521379031062,
+          "decode_speedup": 1.2203994993118343
+        },
+        "blocked": {
+          "speedup": 1.0142170034936122,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.9556059482464699,
+          "decode_speedup": 1.076422904297636
+        },
+        "blocked_contiguous": {
+          "speedup": 1.0558457114206057,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.9906943455845494,
+          "decode_speedup": 1.1252816484659578
+        },
+        "blocked_graph": {
+          "speedup": 1.0915436986438922,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.9790846115983318,
+          "decode_speedup": 1.21692000051369
+        },
+        "contiguous": {
+          "speedup": 0.9902583854416647,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512",
+            "protected_reservation"
+          ],
+          "first_speedup": 0.952947059991123,
+          "decode_speedup": 1.0290305842873027
+        }
+      },
+      "holdout": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512",
+            "protected_reservation"
+          ],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 0.9960796640354416,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.991130888158002,
+          "decode_speedup": 1.0010531494471897
+        },
+        "paired_contiguous": {
+          "speedup": 1.0112206283590477,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.9899083234799427,
+          "decode_speedup": 1.0329917780912428
+        },
+        "combined": {
+          "speedup": 1.085510101158098,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 1.090729692260466,
+          "decode_speedup": 1.0803154879503172
+        },
+        "combined_contiguous": {
+          "speedup": 1.1033878814473288,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0836113473370126,
+          "decode_speedup": 1.1235253487486618
+        },
+        "combined_graph": {
+          "speedup": 1.1497022789140101,
+          "failures": [],
+          "first_speedup": 1.087380261530892,
+          "decode_speedup": 1.2155962149608286
+        },
+        "terminal": {
+          "speedup": 1.0864544767667315,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0944776702314147,
+          "decode_speedup": 1.0784900982373573
+        },
+        "terminal_contiguous": {
+          "speedup": 1.113108815284566,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.1042281487090304,
+          "decode_speedup": 1.1220609039108058
+        },
+        "terminal_graph": {
+          "speedup": 1.147918857221367,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0842186781974497,
+          "decode_speedup": 1.215361558754143
+        },
+        "terminal_query": {
+          "speedup": 1.0624033863016007,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0484117717579973,
+          "decode_speedup": 1.0765817264074404
+        },
+        "terminal_query_contiguous": {
+          "speedup": 1.1147049416397994,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 1.1062912600533243,
+          "decode_speedup": 1.1231826118343335
+        },
+        "terminal_query_graph": {
+          "speedup": 1.1512709345047867,
+          "failures": [
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16"
+          ],
+          "first_speedup": 1.0919560094336593,
+          "decode_speedup": 1.2138078394961658
+        },
+        "blocked": {
+          "speedup": 1.011996109181132,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.9515026905002992,
+          "decode_speedup": 1.0763355009109434
+        },
+        "blocked_contiguous": {
+          "speedup": 1.0475233930515722,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.980162465378028,
+          "decode_speedup": 1.11951364977751
+        },
+        "blocked_graph": {
+          "speedup": 1.0932504906350573,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512"
+          ],
+          "first_speedup": 0.9845006901384274,
+          "decode_speedup": 1.2140129989200323
+        },
+        "contiguous": {
+          "speedup": 1.0059350334773838,
+          "failures": [
+            "latency",
+            "protected_decode@128",
+            "protected_decode@16",
+            "protected_decode@512",
+            "protected_first@128",
+            "protected_first@16",
+            "protected_first@512",
+            "protected_reservation"
+          ],
+          "first_speedup": 0.9839030071390457,
+          "decode_speedup": 1.0284604114784888
+        }
+      }
+    },
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "eea84f138e438a231d587f42f35f1aace237830ee86219c68f19404aa8107d0c",
+    "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+    "protected_graph_sha256": "bbda0818ac97f771f1a4dfeeea1811dd55e40030b931c025977656eb6aeb0e7e",
+    "ranking": "decode-first",
+    "require_top_scores": true,
+    "min_speedup": 1.0,
+    "report_sha256": "58fd73f383bfcf29506727a1edd4637eeac174060ad6cdeb63335e6f88d5dad5",
+    "repeat_sha256": [
+      "ca4c78b04c4b9d33233bba2b8d154298e84628fdc8e201b0edcc755a80c5500c"
+    ]
+  },
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "audit_sha256": "2dbea2e0721ca66633eee6bbeeead8088e1f0d769e617086d4a5b1673f9741d3",
+  "panel_sha256": "2592a008390a51b6d6a833d54e06d896a2b5d38e2b19024881e956619c3d1bd4",
+  "labels_sha256": "d0772cdcd650e9407e24029971fea5966510ea6dd112e5c77c93c0d86fb1474a"
+}

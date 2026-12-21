@@ -235,11 +235,11 @@ class Graph(_Topology):
             graph["row_range"] = self.row_range
         return graph
 
-    def package(self, destination, worker, *, plan=None, batch_size=1, max_iterations=None, native=None):
+    def package(self, destination, worker, *, plan=None, batch_size=1, max_sessions=None, max_iterations=None, native=None):
         graph = self.logical_graph()
         if max_iterations is not None:
             graph["max_iterations"] = max_iterations
-        _package(graph, self.sources, self._chunks(), destination, worker, plan, batch_size, native=native)
+        _package(graph, self.sources, self._chunks(), destination, worker, plan, batch_size, native=native, max_sessions=max_sessions)
 
 
 def _digest(ir):
@@ -272,17 +272,17 @@ def _read_base(base, plan):
     return package, ir, sources
 
 
-def apply_plan(base, destination, worker, *, plan, batch_size=1):
+def apply_plan(base, destination, worker, *, plan, batch_size=1, max_sessions=None):
     package, ir, sources = _read_base(base, plan)
-    _package(ir, sources, _file_chunks(package/"weights.bin"), destination, worker, plan, batch_size)
+    _package(ir, sources, _file_chunks(package/"weights.bin"), destination, worker, plan, batch_size, max_sessions=max_sessions)
 
 
-def inspect_plan(base, worker, *, plan, batch_size=1):
+def inspect_plan(base, worker, *, plan, batch_size=1, max_sessions=None):
     """Inspect a candidate against inert base weights without staging another deployment."""
-    return inspect_plans(base, worker, plans=[plan], batch_size=batch_size)[0]
+    return inspect_plans(base, worker, plans=[plan], batch_size=batch_size, max_sessions=max_sessions)[0]
 
 
-def inspect_plans(base, worker, *, plans, batch_size=1):
+def inspect_plans(base, worker, *, plans, batch_size=1, max_sessions=None):
     """Check a group of plans against one open weight revision, without staging them."""
     if not isinstance(plans, list) or not plans or not all(isinstance(p, dict) for p in plans):
         raise ValueError("expected a nonempty list of prefix plans")
@@ -306,7 +306,7 @@ def inspect_plans(base, worker, *, plans, batch_size=1):
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if plans[0].get("weights_sha256") != digest:
             raise ValueError("prefix plan mismatch: weights_sha256")
-        requests = [_request(graph, batch_size) for graph, _ in prepared]
+        requests = [_request(graph, batch_size, max_sessions=max_sessions) for graph, _ in prepared]
         results = _inspect(package, worker, requests, base=ir)
         if revision(before) != revision(path.stat()) or revision(before) != revision(os.fstat(stream.fileno())):
             raise ValueError("weights changed during inspection")
@@ -405,11 +405,18 @@ def _prepare(ir, plan, batch_size):
     return declared
 
 
-def _request(ir, batch_size, native=False):
+def _request(ir, batch_size, native=False, *, max_sessions=None):
     options = dict(graph=ir)
     if native:
         options["operator_abi"] = 2 if len(filenames(ir)) > 1 else 1
-    policy = dict(max_sessions=batch_size)
+    sessions = batch_size if max_sessions is None else max_sessions
+    if type(sessions) is not int or not batch_size <= sessions <= 64:
+        raise ValueError("expected max sessions between batch size and 64")
+    if sessions != batch_size and (ir.get("generation") != "greedy"
+                                   or ir["prefix"].get("fallback") is not None
+                                   or not ir["prefix"].get("prefill_rows")):
+        raise ValueError("independent session capacity requires incremental greedy generation")
+    policy = dict(max_sessions=sessions)
     if batch_size > 1:
         policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
     return dict(options=options, **policy)
@@ -441,7 +448,7 @@ def _inspect(folder, worker, requests, *, base=None):
 def _describe(request, info, sources, plan, declared, size, digest):
     policy = request.copy()
     options = policy.pop("options")
-    ir, batch_size = options["graph"], policy["max_sessions"]
+    ir, batch_size = options["graph"], policy.get("step_batch", {}).get("forward", 1)
     if "max_iterations" in ir and info.get("max_iterations") != ir["max_iterations"]:
         raise ValueError("worker did not confirm iteration limit")
     if "row_range" in ir and info.get("row_range") != ir["row_range"]:
@@ -499,7 +506,7 @@ def _describe(request, info, sources, plan, declared, size, digest):
     return manifest, mapping
 
 
-def _package(ir, sources, weights, destination, worker, plan, batch_size, *, native=None):
+def _package(ir, sources, weights, destination, worker, plan, batch_size, *, native=None, max_sessions=None):
     declared = _prepare(ir, plan, batch_size)
     destination = Path(destination)
     if destination.exists():
@@ -528,7 +535,7 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size, *, nat
                     raise ValueError("native region library identity mismatch")
         if plan is not None and plan.get("weights_sha256") != digest:
             raise ValueError("prefix plan mismatch: weights_sha256")
-        request = _request(ir, batch_size, native)
+        request = _request(ir, batch_size, native, max_sessions=max_sessions)
         info, = _inspect(folder, folder/"worker", [request])
         manifest, mapping = _describe(request, info, sources, plan, declared, size, digest)
         if native:

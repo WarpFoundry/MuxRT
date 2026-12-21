@@ -32,12 +32,16 @@ def main(worker=None):
     inspect.add_argument("--inspect-plan", action="store_true",
                         help="write inspection JSON for a base and --plan without copying weights")
     parser.add_argument("--plan", type=Path, help="external prefix plan v1 for this graph and weights")
-    parser.add_argument("--batch-size", type=int, default=1, help="concurrent generation or bounded matrix sessions (1..8)")
+    parser.add_argument("--batch-size", type=int, default=1, help="maximum requests per execution step (1..8)")
+    parser.add_argument("--max-sessions", type=int,
+                        help="resident decoder sessions (batch size..64, defaults to batch size)")
     parser.add_argument("--row-range", type=int, nargs=2, metavar=("MIN", "MAX"),
                         help="bound a symbolic leading dimension of a BF16 matrix export")
     parser.add_argument("--max-iterations", type=int,
                         help="feed the output matrix into the next step, up to this many iterations")
     args = parser.parse_args()
+    if args.max_sessions is not None and (args.operator_library or not args.plan):
+        parser.error("--max-sessions requires a decoder plan")
     if args.extra_library and not args.bindings:
         parser.error("--extra-library requires --bindings")
     if args.retained_library and not (args.source.is_dir() and args.operator_library and args.plan):
@@ -59,7 +63,8 @@ def main(worker=None):
         plan = json.loads(args.plan.read_text()) if args.plan else None
         if args.plan and not args.inspect_plans and not isinstance(plan, dict):
             parser.error("expected a prefix plan object")
-        options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size)
+        options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size,
+                       max_sessions=args.max_sessions)
         if args.bindings:
             from .bindings import Bindings
             if not load or args.plan or not args.operator_library:
@@ -77,7 +82,8 @@ def main(worker=None):
             apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library,
                           args.batch_size, retained=args.retained_library)
         elif args.inspect_plan or args.inspect_plans:
-            report = (inspect_plans(args.source, options["worker"], plans=plan, batch_size=args.batch_size)
+            report = (inspect_plans(args.source, options["worker"], plans=plan, batch_size=args.batch_size,
+                                    max_sessions=args.max_sessions)
                       if args.inspect_plans else inspect_plan(args.source, **options))
             payload = json.dumps(report, sort_keys=True, allow_nan=False, separators=(",", ":"))
             with args.destination.open("x") as stream:

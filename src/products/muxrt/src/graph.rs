@@ -2,7 +2,7 @@
 use anyhow::{ensure, Context, Result};
 use std::{env, os::unix::process::CommandExt, process::Command};
 
-const USAGE: &str = "muxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]\nmuxrt import CHECKPOINT NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]";
+const USAGE: &str = "muxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N] [--max-sessions N]\nmuxrt import CHECKPOINT NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]";
 
 pub(super) fn builder(entry: &str) -> Result<Command> {
     let root = env::current_exe()?

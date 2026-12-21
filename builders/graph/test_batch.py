@@ -8,6 +8,22 @@ from unittest.mock import patch
 from .batch import inspect, select, sha
 
 
+class DecoderAdmission(TestCase):
+    def test_step_width_and_admission_are_independent(self):
+        from .ir import _request
+        graph = dict(generation="greedy", prefix=dict(fallback=None, prefill_rows=16))
+        for width in (1, 2, 8):
+            original = _request(graph, width)
+            self.assertEqual(original, _request(graph, width, max_sessions=width))
+            self.assertEqual(dict(original, max_sessions=12), _request(graph, width, max_sessions=12))
+        for invalid in (True, 0, 1, 4.0, 65):
+            with self.assertRaisesRegex(ValueError, "max sessions"):
+                _request(graph, 2, max_sessions=invalid)
+        for invalid in ({}, dict(graph, prefix=dict(fallback="replay", prefill_rows=16))):
+            with self.assertRaisesRegex(ValueError, "incremental"):
+                _request(invalid, 1, max_sessions=2)
+
+
 @patch("builders.graph.batch.hardware", return_value="gpu")
 class BatchPolicy(TestCase):
     def setUp(self):

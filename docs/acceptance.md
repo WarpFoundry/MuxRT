@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 自回归解码分段重放
+
+2026-12-21，BF16 单会话下，两种导入格式在两轮交叉测试中的 192 次响应均与冻结的
+原生输出一致。[分段重放实验](../replays/evidence/graph-checkpoint/decode-replay/)
+在三种输入长度上都使解码吞吐下降约 2%，开发线保留原执行方式。
+AxonMill f263599 复算[已有外部对照](../replays/evidence/graph-checkpoint/deployed-stream/)
+仍未通过，尚不具备发布条件。
+
 ## 自回归逐 token 增量交付
 
 2026-12-21，在 RTX 5060 Ti 上对两种 BF16 拓扑分别验证 Torch 与 ONNX 导入。

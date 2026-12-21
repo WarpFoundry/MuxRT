@@ -37,18 +37,30 @@ building. Use either pair/onnx or pair/pt2 for deployment. Each is complete.
 Keep pair.json and both directories for audit. Add `--keep-exports` at
 build time only if the original graph files are required for replay.
 
+## Keep one deployment after checking both exports
+
+Use AxonMill's `--single-deployment` with `--checkpoint` or with
+`--graph` plus `--peer-graph`. The importer reads both exports and checks
+that normalized topology and live BF16 weights agree. Only the primary
+graph is packaged. With checkpoint input the primary is ONNX. The output
+directory itself contains deploy.json and sources.json. Temporary exports
+and the unplanned base can still require additional build space.
+
+Use the original two-package mode above for separate native execution
+and release qualification. A source check cannot establish those results.
+
 ## Generate text without Python
 
 For decoder-runtime or the full product, add `--text` to the checkpoint
 build. Use a trusted checkpoint with tokenizer.json and EOS token IDs.
-The two deployments each include their own tokenizer and text.json.
+Each deployment includes its own tokenizer and text.json.
 Copy one complete deployment alongside the runtime. The following command
 uses the directory containing deploy.json.
 
 ```sh
 "$OPTIMIZER" decoder-v1 --muxrt "$PWD/bin/muxrt" --checkpoint "$CHECKPOINT" \
-  --capacity 128 --stream-turns 16 --text --output text-pair
-bin/muxrt generate text-pair/onnx "The capital of France is" 12
+  --capacity 128 --stream-turns 16 --text --single-deployment --output decoder
+bin/muxrt generate decoder "The capital of France is" 12
 ```
 
 This produces a greedy continuation of the raw prompt. No chat template

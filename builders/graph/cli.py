@@ -27,6 +27,8 @@ def main(worker=None):
     parser.add_argument("--operator-library", type=Path,
                         help="trusted CUDA graph_ops.so executed during inspection with a region --plan or --bindings")
     inspect = parser.add_mutually_exclusive_group()
+    inspect.add_argument("--inspect-source", action="store_true",
+                         help="write normalized graph and live BF16 weight digests without a deployment")
     inspect.add_argument("--inspect-plans", action="store_true",
                          help="inspect an ordered JSON list of plans against one weight revision")
     inspect.add_argument("--inspect-plan", action="store_true",
@@ -40,6 +42,9 @@ def main(worker=None):
     parser.add_argument("--max-iterations", type=int,
                         help="feed the output matrix into the next step, up to this many iterations")
     args = parser.parse_args()
+    if args.inspect_source and (args.source.is_dir() or args.plan or args.operator_library or args.bindings
+                                or args.row_range or args.max_iterations is not None or args.batch_size != 1):
+        parser.error("--inspect-source requires a plain Torch or ONNX export")
     if args.max_sessions is not None and (args.operator_library or not args.plan):
         parser.error("--max-sessions requires a decoder plan")
     if args.extra_library and not args.bindings:
@@ -81,10 +86,15 @@ def main(worker=None):
                 parser.error("--operator-library requires a base directory and --plan")
             apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library,
                           args.batch_size, retained=args.retained_library)
-        elif args.inspect_plan or args.inspect_plans:
-            report = (inspect_plans(args.source, options["worker"], plans=plan, batch_size=args.batch_size,
+        elif args.inspect_source or args.inspect_plan or args.inspect_plans:
+            if args.inspect_source:
+                graph = load(args.source)
+                report = dict(schema="graph-source-v1", format=args.source.suffix[1:], **graph.identity())
+            elif args.inspect_plans:
+                report = inspect_plans(args.source, options["worker"], plans=plan, batch_size=args.batch_size,
                                     max_sessions=args.max_sessions)
-                      if args.inspect_plans else inspect_plan(args.source, **options))
+            else:
+                report = inspect_plan(args.source, **options)
             payload = json.dumps(report, sort_keys=True, allow_nan=False, separators=(",", ":"))
             with args.destination.open("x") as stream:
                 stream.write(payload+"\n")

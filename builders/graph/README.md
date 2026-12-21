@@ -344,6 +344,17 @@ python3 -m replays.benchmarks.graph_release "$HOST" "$OPTIMIZER" \
 它不会再次运行策略搜索。若需要独立比较两个入口的策略决策，仍使用不带 `--pair` 的原流程。
 [实测报告与反例](../../replays/evidence/graph-checkpoint/decoder-pair/)覆盖两种规划顺序。
 
+## 只保留一份运行包
+
+对常规 BF16 导出图，`muxrt import --graph decoder.pt2 source.json --inspect-source`
+会写入 graph-source-v1 报告。将文件替换为 decoder.onnx 也可使用。
+graph_sha256 覆盖归一化后的逻辑图，weights_sha256 按原生顺序覆盖所有活跃权重，
+包括 ONNX 引用的外部数据。检查过程不写权重文件，不调用 GPU 工作进程。
+
+AxonMill 的 `decoder-v1 --single-deployment` 用上述接口检查第二份图与主入口计划。
+生成的 sources.json 记录两份来源及唯一部署的信息。
+完整双入口发布验证仍使用两个独立包及 pair.json。
+
 ## 从两个归档复验
 
 在 MuxRT 源码根目录运行。DIST 应包含同版本的可信 Linux 主包、图导入器及各自的 .sha256 文件。

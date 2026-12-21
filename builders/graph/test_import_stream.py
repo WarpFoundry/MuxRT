@@ -31,6 +31,25 @@ class ImportStreamTest(unittest.TestCase):
         y = g.emit("y", "add", [b, first])
         return g.finish(y)
 
+    def test_export_inspection_reads_only_live_weights_and_never_packages(self):
+        from . import cli
+        with TemporaryDirectory() as tmp, patch.object(Graph, "package", side_effect=AssertionError), \
+                patch("builders.graph.ir.subprocess.run", side_effect=AssertionError):
+            for fmt, frontend in (("pt2", "torch_graph"), ("onnx", "onnx_graph")):
+                path = Path(tmp)/fmt
+                reads = []
+                def read(name):
+                    reads.append(name)
+                    return bytes(8)
+                graph = self.graph(read)
+                with patch.object(cli, frontend, return_value=graph), \
+                        patch("sys.argv", ["tool", "model."+fmt, str(path), "--inspect-source"]):
+                    cli.main(Path("unused-worker"))
+                self.assertEqual(reads, ["first", "later"])
+                self.assertEqual(json.loads(path.read_bytes()),
+                                 dict(schema="graph-source-v1", format=fmt, **graph.identity()))
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["onnx", "pt2"])
+
     @patch("builders.graph.ir.shutil.copy2", side_effect=AssertionError("copied worker"))
     @patch("builders.graph.ir._stage_weights", side_effect=AssertionError("staged weights"))
     @patch("builders.graph.ir.subprocess.run")

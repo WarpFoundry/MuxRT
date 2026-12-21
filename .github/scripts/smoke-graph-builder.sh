@@ -90,6 +90,7 @@ graph = helper.make_graph([helper.make_node("Gemm", ["x", "w"], ["z"], transB=1)
                           "smoke", [value("x")], [value("y")], [weight])
 save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)]), "relu.onnx")
 PY
+"$host" import --graph relu.onnx source.json --inspect-source
 "$host" import --graph relu.onnx out
 test -f out/deploy.json
 cmp "$root/libexec/muxrt-graph/worker" out/package/worker
@@ -98,6 +99,7 @@ import json
 from pathlib import Path
 mapping = json.loads(Path("out/mapping.json").read_bytes())
 plan = {key: mapping[key] for key in ("graph_sha256", "weights_sha256")}
+assert json.loads(Path("source.json").read_bytes()) == dict(schema="graph-source-v1", format="onnx", **plan)
 assert mapping["projection_layouts"] == dict(version=1, weights={"w0": dict(layout="packed", paired_gate=True)})
 plan.update(version=1, axes=["rows"]*3, history=["n2"], fallback=None)
 Path("plan.json").write_text(json.dumps(plan))

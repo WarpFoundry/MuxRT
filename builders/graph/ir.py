@@ -409,7 +409,8 @@ def _prepare(ir, plan, batch_size):
                 raise ValueError("invalid linear dispatch")
         if "linear_providers" in proof:
             providers = proof["linear_providers"]
-            choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"))
+            choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"),
+                       dict(prefill="cublas", decode="native", decode_layout="packed"))
             if (not isinstance(providers, dict) or not providers or batch_size != 1 or fallback is not None
                     or plan.get("generation") != "greedy" or not proof.get("prefill_rows")
                     or any(k not in ir["constants"] or v not in choices for k, v in providers.items())):
@@ -519,9 +520,14 @@ def _describe(request, info, sources, plan, declared, size, digest):
             if any(ops.get(dst) != f"{kind}.{dst[1:]}" or src in ops
                    for dst, src in pairs.items()):
                 raise ValueError(f"worker did not implement requested {label} fusion")
+    providers = ir.get("prefix", {}).get("linear_providers", {})
+    extra = sum(2*math.prod(ir["constants"][key]["shape"]) for key, binding in providers.items()
+                if isinstance(binding, dict) and binding.get("decode_layout") == "packed")
+    if info.get("prefill_weight_bytes", 0) != extra:
+        raise ValueError("worker did not confirm additional prefill weights")
     mib = 1 << 20
     target = dict(native_worker="worker", **policy,
-                  resident_mib={"$device": 448+(size+mib-1)//mib, "cpu:0": 256},
+                  resident_mib={"$device": 448+(size+extra+mib-1)//mib, "cpu:0": 256},
                   session_mib={"$device": (info["workspace_bytes"]+mib-1)//mib},
                   work_mib={"$device": 16}, worker_options=options,
                   execution_plan=info["execution_plan"])

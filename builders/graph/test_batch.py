@@ -35,6 +35,24 @@ class DecoderAdmission(TestCase):
         with self.assertRaisesRegex(ValueError, "confirm linear provider"):
             _describe(_request(graph, 1), info, {}, plan, declared, 0, "")
 
+    def test_charge_separate_phase_layout_once_per_weight(self):
+        from .ir import _prepare, _digest, _describe, _request
+        graph = dict(constants={"w0": dict(shape=[1024, 512])}, nodes=[{}, {}])
+        bindings = {"w0": dict(prefill="cublas", decode="native", decode_layout="packed")}
+        plan = dict(version=1, graph_sha256=_digest(graph), axes=["rows"]*2, history=[],
+                    fallback=None, prefill_rows=16, generation="greedy", linear_providers=bindings)
+        declared = _prepare(graph, plan, 1)
+        info = dict(version=1, execution_plan=dict(states={"sample": {}}), state_spec=None,
+                    workspace_bytes=1024, scratch_slots=[], linear_providers=bindings)
+        def describe():
+            return _describe(_request(graph, 1), info, {}, plan, declared, 1 << 20, "")[0]
+        with self.assertRaisesRegex(ValueError, "additional prefill weights"):
+            describe()
+        info["prefill_weight_bytes"] = 1 << 20
+        target = describe()["targets"]["cuda"]
+        self.assertEqual(target["resident_mib"]["$device"], 450)
+        self.assertEqual(target["session_mib"]["$device"], 1)
+
     def test_step_width_and_admission_are_independent(self):
         from .ir import _request
         graph = dict(generation="greedy", prefix=dict(fallback=None, prefill_rows=16))

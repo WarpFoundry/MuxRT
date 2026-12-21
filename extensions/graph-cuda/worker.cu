@@ -772,7 +772,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (inspected) grid.multiprocessors=sm.get<int>();
         else require(sm==grid.multiprocessors,"linear dispatch device mismatch");
     }
-    // A weight has one physical layout even when several nodes read it.
+    // Phase-specific layouts share one immutable copy per weight across all users.
+    std::map<string,const B*> prefill_rows;
+    uint64_t extra_bytes=0;
     std::set<string> delegated;
     // Only the launch changes between phases. Infer shapes, page leases
     // and scratch assignments once for the shared physical DAG.
@@ -788,10 +790,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         for (const auto& item:providers.items()) {
             const auto& binding=item.value();
             if (binding.is_object()) {
-                require(binding.size()==2 && binding.contains("prefill") && binding.contains("decode") &&
+                bool separate=binding.size()==3 && binding.value("decode_layout","")=="packed" &&
+                              binding.at("prefill")=="cublas";
+                require((binding.size()==2 || separate) && binding.contains("prefill") && binding.contains("decode") &&
                         ((binding.at("prefill")=="cublas" && binding.at("decode")=="native") ||
                          (binding.at("prefill")=="native" && binding.at("decode")=="cublas")),
                         "invalid phase providers");
+                if (separate) prefill_rows.emplace(item.key(),nullptr);
                 native_phase[item.key()]=binding.at("prefill")=="native" ? "prefill" : "decode";
             } else require(binding=="cublas","unknown linear provider");
             delegated.insert(item.key());
@@ -832,10 +837,20 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto& op=values.at(id);
         auto n=op.shape[0], k=op.shape[1];
         const char* reason=nullptr;
-        if (delegated.count(id)) reason="cublas";
+        if (delegated.count(id) && !prefill_rows.count(id)) reason="cublas";
         else if (canonical.count(id)) reason="canonical_reader";
         else if (n%16 || k%16) reason="channel_alignment";
         else if (uintptr_t(op.weight)%16) reason="address_alignment";
+        if (prefill_rows.count(id)) {
+            require(!reason,"requested native layout is unavailable");
+            uint64_t extent=n*k*sizeof(B);
+            extra_bytes+=extent;
+            if (!inspected) {
+                auto* copy=static_cast<B*>(pool->take(extent,"prefill weight"));
+                check(cudaMemcpyAsync(copy,op.weight,extent,cudaMemcpyDeviceToDevice,cudaStreamPerThread));
+                prefill_rows.at(id)=copy;
+            }
+        }
         op.packed=!reason;
         op.eight=op.packed && batch==1 && limit && !standard.count(id) && grid.eight_outputs(k,n);
         if (layouts_in_use) {
@@ -1083,6 +1098,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             if (native_phase.count(weight))
                 phase_native.emplace("linear."+std::to_string(i),std::make_pair(native_phase.at(weight),inst));
 #ifdef MUXRT_GRAPH_BLAS
+            if (prefill_rows.count(weight)) {
+                inst.args[1].weight=prefill_rows.at(weight);
+                inst.args[1].packed=inst.args[1].eight=false;
+            }
             inst.blas=blas;
 #endif
         }
@@ -1259,6 +1278,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (extra_bytes) (*inspected)["prefill_weight_bytes"]=extra_bytes;
         if (dispatch) (*inspected)["linear_dispatch"]=*dispatch;
         if (!delegated.empty()) (*inspected)["linear_providers"]=graph.at("prefix").at("linear_providers");
         if (iteration.limit) (*inspected)["max_iterations"]=iteration.limit;

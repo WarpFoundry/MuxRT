@@ -7401,3 +7401,9 @@ sm_120、BF16、四会话和相同 worker。以 AxonMill 9630233 重筛，提示
 ### 自回归 BF16 双基线首处分歧回放
 
 使用 AxonMill 45f6fda 对[部署默认值实测](../replays/evidence/graph-checkpoint/deployed-stream/README.md)做[三方同前缀回放](../replays/evidence/graph-checkpoint/decoder-drift/README.md)。ONNX 和 PT2 答案一致，均为 86/384，vLLM、SGLang 各为 87/384。相对两者分别丢 2 题、1 题，丢分题没有重叠。24 条生成轨迹中 1 条在首 token 分歧，6 条在解码阶段首次分歧。后 6 条在 Transformers 对照内分别使用缓存及完整重算，各精度下首选 token 一致。尚未验证 MuxRT 同一前缀的缓存与重算等价性。此次未改运行时，原准确率和时延门槛仍未通过。
+
+### 自回归原生 KV 路径与完整前缀重算
+
+[实测与复现](../replays/evidence/graph-checkpoint/native-prefix/README.md)覆盖 ONNX 和 Torch 导入。Qwen3-0.6B 的 24 条历史轨迹全部复现，每个入口的 24 个首 token、360 个解码位置上，前八候选 ID、排序及 BF16 分数与新请求重算一致。短输入另测 256 个位置，限制首块止于原提示末尾，结果一致。主程序及执行器重新构建，哈希与原测速版本不同。此次没有复测性能。
+
+常规发布检查新增逐步重算。Qwen3-0.6B、SmolLM2-135M-Instruct 各用 15 个输入生成 18 个 token，两个入口共 68 次解码重算通过 AxonMill 独立复核。仅验证单活动序列可见输出，尚未覆盖抢占和并发状态隔离。原双基线准确率、时延结论不变。

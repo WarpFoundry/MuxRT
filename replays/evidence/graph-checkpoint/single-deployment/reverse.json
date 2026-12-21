@@ -1,0 +1,24 @@
+{
+  "checked": {
+    "format": "onnx",
+    "graph_sha256": "913fdfc1a51f0c8b18f9e577f246a197f82817784d15073965e796ea9eed3481",
+    "schema": "graph-source-v1",
+    "weights_sha256": "16d7b9c2818cdaa6026daea1f7ca7275543f3467fe16367a558af62b4d3831fa"
+  },
+  "files": {
+    "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+    "mapping.json": "e6ee3a295cf763081d8956ac569f2f6b59db10536b09feb3ccd5a349b9be2800",
+    "package/muxrt_model.json": "28c510887c992970a5ff32afd8c563fe77b6f6b990e817f177878afaf3bd04bb",
+    "package/weights.bin": "16d7b9c2818cdaa6026daea1f7ca7275543f3467fe16367a558af62b4d3831fa",
+    "package/worker": "280c46c756c443c017b5b50f567b336d6e4b097de7c1f3b65f3c86b34c7e2af3",
+    "prefix-plan.json": "ecc8e517185a123346d83c6e126e40f7628241b2e3ff5acc36d293f87924e286"
+  },
+  "host_sha256": "d9a522eebd0d96ff1cf14a5cef598e44f7911c6e27cfac3c2a1cfaba8c0d03e5",
+  "planned_from": "pt2",
+  "planner_sha256": "0047ea137d7dc6accd25ead469870440ef956881c0f30fccd9588ea988e51d44",
+  "schema": "decoder-sources-v1",
+  "sources": {
+    "onnx": "04887ed7eb27adad0bfc8081a2bfd537fadb17d36ae9e28d36dcb6773463807f",
+    "pt2": "85c93029a810eb07d1e29e34669cf721a676cda4f9c00f61cb1a805d82fa1428"
+  }
+}

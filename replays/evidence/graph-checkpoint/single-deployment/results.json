@@ -1,0 +1,102 @@
+{
+  "SmolLM2-135M-Instruct": {
+    "single_bytes": 275152939,
+    "pair_bytes": 550304419,
+    "single": {
+      "checked": {
+        "format": "pt2",
+        "graph_sha256": "913fdfc1a51f0c8b18f9e577f246a197f82817784d15073965e796ea9eed3481",
+        "schema": "graph-source-v1",
+        "weights_sha256": "16d7b9c2818cdaa6026daea1f7ca7275543f3467fe16367a558af62b4d3831fa"
+      },
+      "files": {
+        "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+        "mapping.json": "c9b97007e66ef12fbf351fbad024ffbbe4a66550a677e40062ad8c2b15910485",
+        "package/muxrt_model.json": "28c510887c992970a5ff32afd8c563fe77b6f6b990e817f177878afaf3bd04bb",
+        "package/weights.bin": "16d7b9c2818cdaa6026daea1f7ca7275543f3467fe16367a558af62b4d3831fa",
+        "package/worker": "280c46c756c443c017b5b50f567b336d6e4b097de7c1f3b65f3c86b34c7e2af3",
+        "prefix-plan.json": "ecc8e517185a123346d83c6e126e40f7628241b2e3ff5acc36d293f87924e286"
+      },
+      "host_sha256": "d9a522eebd0d96ff1cf14a5cef598e44f7911c6e27cfac3c2a1cfaba8c0d03e5",
+      "planned_from": "onnx",
+      "planner_sha256": "0047ea137d7dc6accd25ead469870440ef956881c0f30fccd9588ea988e51d44",
+      "schema": "decoder-sources-v1",
+      "sources": {
+        "onnx": "04887ed7eb27adad0bfc8081a2bfd537fadb17d36ae9e28d36dcb6773463807f",
+        "pt2": "85c93029a810eb07d1e29e34669cf721a676cda4f9c00f61cb1a805d82fa1428"
+      }
+    },
+    "pair": {
+      "files": {
+        "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+        "package/muxrt_model.json": "28c510887c992970a5ff32afd8c563fe77b6f6b990e817f177878afaf3bd04bb",
+        "package/weights.bin": "16d7b9c2818cdaa6026daea1f7ca7275543f3467fe16367a558af62b4d3831fa",
+        "package/worker": "280c46c756c443c017b5b50f567b336d6e4b097de7c1f3b65f3c86b34c7e2af3",
+        "prefix-plan.json": "ecc8e517185a123346d83c6e126e40f7628241b2e3ff5acc36d293f87924e286"
+      },
+      "host_sha256": "d9a522eebd0d96ff1cf14a5cef598e44f7911c6e27cfac3c2a1cfaba8c0d03e5",
+      "mappings": {
+        "onnx": "c9b97007e66ef12fbf351fbad024ffbbe4a66550a677e40062ad8c2b15910485",
+        "pt2": "e6ee3a295cf763081d8956ac569f2f6b59db10536b09feb3ccd5a349b9be2800"
+      },
+      "planned_from": "onnx",
+      "planner_sha256": "0047ea137d7dc6accd25ead469870440ef956881c0f30fccd9588ea988e51d44",
+      "schema": "decoder-pair-v1",
+      "sources": {
+        "onnx": "04887ed7eb27adad0bfc8081a2bfd537fadb17d36ae9e28d36dcb6773463807f",
+        "pt2": "85c93029a810eb07d1e29e34669cf721a676cda4f9c00f61cb1a805d82fa1428"
+      }
+    },
+    "continuation": " Paris. Paris is the largest city in France and the capital"
+  },
+  "Qwen3-0.6B": {
+    "single_bytes": 1207585336,
+    "pair_bytes": 2415169422,
+    "single": {
+      "checked": {
+        "format": "pt2",
+        "graph_sha256": "e9caaceb83ee34ab7d43a43d5b005bc5fa5844919e3c4ab1e42eee4b0efa4d01",
+        "schema": "graph-source-v1",
+        "weights_sha256": "0a149801e8c2e612707a6ba1d99126c2a3156eba628e8f16ab392128388f7465"
+      },
+      "files": {
+        "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+        "mapping.json": "ce8c0674b17ed23566969b2de0f79d975555930bd5e9b9e0d5687779a1891b1a",
+        "package/muxrt_model.json": "687645cd74bcaa22ecbf187e635a0f94c72d4c04a92fa5604c958803e0f3e395",
+        "package/weights.bin": "0a149801e8c2e612707a6ba1d99126c2a3156eba628e8f16ab392128388f7465",
+        "package/worker": "280c46c756c443c017b5b50f567b336d6e4b097de7c1f3b65f3c86b34c7e2af3",
+        "prefix-plan.json": "b5b422e40fe518d74ddd4adcd5fea124b51ff05c9864a6f5084dfab7f04a2274"
+      },
+      "host_sha256": "d9a522eebd0d96ff1cf14a5cef598e44f7911c6e27cfac3c2a1cfaba8c0d03e5",
+      "planned_from": "onnx",
+      "planner_sha256": "0047ea137d7dc6accd25ead469870440ef956881c0f30fccd9588ea988e51d44",
+      "schema": "decoder-sources-v1",
+      "sources": {
+        "onnx": "fb64da7fe639704d71afa45e05c298441eddb2599a4c965bef41c3d94144c5e4",
+        "pt2": "24cbdf064a1d7c2e619734947aaefdee4cd24375db22e9fd644d0339dffbde4c"
+      }
+    },
+    "pair": {
+      "files": {
+        "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+        "package/muxrt_model.json": "687645cd74bcaa22ecbf187e635a0f94c72d4c04a92fa5604c958803e0f3e395",
+        "package/weights.bin": "0a149801e8c2e612707a6ba1d99126c2a3156eba628e8f16ab392128388f7465",
+        "package/worker": "280c46c756c443c017b5b50f567b336d6e4b097de7c1f3b65f3c86b34c7e2af3",
+        "prefix-plan.json": "b5b422e40fe518d74ddd4adcd5fea124b51ff05c9864a6f5084dfab7f04a2274"
+      },
+      "host_sha256": "d9a522eebd0d96ff1cf14a5cef598e44f7911c6e27cfac3c2a1cfaba8c0d03e5",
+      "mappings": {
+        "onnx": "ce8c0674b17ed23566969b2de0f79d975555930bd5e9b9e0d5687779a1891b1a",
+        "pt2": "b05f78e2f097c88e31c7180f54fd017e42935bb50dcf73ec696e72419fc29551"
+      },
+      "planned_from": "onnx",
+      "planner_sha256": "0047ea137d7dc6accd25ead469870440ef956881c0f30fccd9588ea988e51d44",
+      "schema": "decoder-pair-v1",
+      "sources": {
+        "onnx": "fb64da7fe639704d71afa45e05c298441eddb2599a4c965bef41c3d94144c5e4",
+        "pt2": "24cbdf064a1d7c2e619734947aaefdee4cd24375db22e9fd644d0339dffbde4c"
+      }
+    },
+    "continuation": " Paris. The capital of France is also the capital of the"
+  }
+}

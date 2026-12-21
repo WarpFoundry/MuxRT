@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 自回归双来源校验与单份交付
+
+2026-12-21，MuxRT 2dd6adf9 和 AxonMill 2cdac43 已通过[独立安装包对照](../replays/evidence/graph-checkpoint/single-deployment/)。
+SmolLM2 和 Qwen3 的单份部署文件总量约为双包的一半，运行文件和文本输出一致。
+保留双包执行验收。此项只减少交付占用，未验证吞吐或准确率提升。
+
 ## 原生自回归文本续写
 
 2026-12-21，MuxRT 4ae64871 和 AxonMill 36f05bc 的[独立运行时验证](../replays/evidence/graph-checkpoint/native-text/)。

@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from .graph_baseline import check_vllm, checkpoint_digest, digest, summarize
+from .graph_baseline import check_vllm, checkpoint_digest, digest, summarize, summarize_orders
 
 
 def read(name):
@@ -17,6 +17,32 @@ class BaselineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.report = read("vllm-multipage")
+
+    def test_independent_order_reports_match_raw_timings(self):
+        for panel in ("quality-gate", "parallel-quality", "prefill-sweep"):
+            raw = "abba-512" if panel == "prefill-sweep" else "abba"
+            perf = read(panel+"/"+raw)
+            result = read("release-parity/orders/"+panel)
+            self.assertEqual(result["manifest_sha256"], perf["identity"]["manifest_sha256"])
+            self.assertEqual(result["policy"], "decoder-parity-v2")
+            for name, table in summarize_orders(perf["runs"]).items():
+                for length, row in table.items():
+                    item = result["by_prompt_tokens"][str(length)]["by_order"][name]
+                    self.assertAlmostEqual(item["first_speedup"], row["relative_prompt_ids_per_s"])
+                    self.assertAlmostEqual(item["decode_speedup"], row["relative_decode_ids_per_s"])
+
+    def test_order_medians_keep_reverse_regression_visible(self):
+        runs = deepcopy(self.report["runs"])
+        for run, ms in zip(runs, (1, 4, 4, 5), strict=True):
+            for sample in run["samples"]:
+                sample.update(first_ms=ms, remaining_ms=ms)
+        orders = summarize_orders(runs)
+        for metric in ("relative_prompt_ids_per_s", "relative_decode_ids_per_s"):
+            self.assertGreater(summarize(runs)[128][metric], 1)
+            self.assertGreater(orders["muxrt_first"][128][metric], 1)
+            self.assertLess(orders["vllm_first"][128][metric], 1)
+        with self.assertRaises(ValueError):
+            summarize_orders(runs[:2])
 
     def test_joint_quality_and_performance_identity(self):
         answers, perf, result = (read("quality-gate/"+k) for k in ("answers", "abba", "result"))

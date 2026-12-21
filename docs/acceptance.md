@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 双向启动顺序复算
+
+2026-12-21，AxonMill `05412c2` 与 MuxRT 从三组历史 ABBA 样本独立复算。
+每组按输入长度和启动顺序分别取八次请求的中位数。下表为输入 128 token 时
+vLLM 耗时除以 MuxRT 耗时，达到 1 即通过该项。首 token 延迟用作预填充的近似指标。
+
+| 原始样本 | 首 token，MuxRT 先启动 | 首 token，vLLM 先启动 | 解码，MuxRT 先启动 | 解码，vLLM 先启动 | 复算报告 |
+|---|---:|---:|---:|---:|---|
+| [prefill-sweep](../replays/evidence/graph-checkpoint/prefill-sweep/abba-512.json) | 1.0840 | 0.8956 | 0.8731 | 0.8730 | [未通过](../replays/evidence/graph-checkpoint/release-parity/orders/prefill-sweep.json) |
+| [quality-gate](../replays/evidence/graph-checkpoint/quality-gate/abba.json) | 0.9501 | 1.0013 | 0.9268 | 0.9210 | [未通过](../replays/evidence/graph-checkpoint/release-parity/orders/quality-gate.json) |
+| [parallel-quality](../replays/evidence/graph-checkpoint/parallel-quality/abba.json) | 0.5910 | 0.6064 | 0.8769 | 0.8753 | [未通过](../replays/evidence/graph-checkpoint/release-parity/orders/parallel-quality.json) |
+
+两项目在三个长度、两个顺序、两个阶段的 36 项比值上相符。
+三组均有解码退化及准确率缺口。这次只复算历史数据，当前安装包仍需实测。
+
 ## 标准 Torch 图迁移与安装回放
 
 2026-12-21，历史双入口回放中的两份 Torch 归档依赖私有算子注册。

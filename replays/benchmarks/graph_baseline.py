@@ -211,6 +211,12 @@ def summarize(runs):
     return table
 
 
+def summarize_orders(runs):
+    if [r["engine"] for r in runs] != ["muxrt", "vllm", "vllm", "muxrt"]:
+        raise ValueError("expected both launch orders")
+    return {"muxrt_first": summarize(runs[:2]), "vllm_first": summarize(runs[2:])}
+
+
 def panel(source, seed):
     rng = random.Random(seed)
     vocab = json.loads((source/"config.json").read_text())["vocab_size"]
@@ -262,7 +268,7 @@ def main():
     print(json.dumps(dict(identity=identity, **env, seed=seed, capacity=args.capacity,
                           prompts_sha256=hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
                           generated=NEW, nvml_poll_ms=10, mismatched_cases=mismatch,
-                          medians=summarize(runs), runs=runs), indent=2))
+                          medians=summarize(runs), by_order=summarize_orders(runs), runs=runs), indent=2))
 
 
 if __name__ == "__main__":

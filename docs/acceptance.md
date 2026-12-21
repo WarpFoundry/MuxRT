@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 固定流式策略下的整图选择
+
+2026-12-21，AxonMill 3b65cec 在同一套部署参数下测量 Torch 和 ONNX 两份图，
+MuxRT 逐项校验设备、执行器、权重、逻辑图和流式策略。[两组原始记录](../replays/evidence/graph-checkpoint/paired-plan-selection/)
+均可离线复算。SmolLM2 默认计划换为组合计划，留出集首 token 和解码最低速度比分别为 1.054 和 1.079。
+Qwen3 已启用同类优化，连续历史方案的首 token 变慢，保留原计划。未重测外部基准。
+
 ## BF16 双基准复验
 
 2026-12-21，MuxRT 455bd7d1 与 AxonMill 86ac8aa 的[原生采样复验](../replays/evidence/graph-checkpoint/native-probe-bf16/)未达发布要求。

@@ -65,13 +65,16 @@ def inspect(folders):
 
 def decoder_plans(folders, maximum):
     artifacts = {k: decoder_identity(f, maximum) for k, f in folders.items()}
-    if stream_variants(artifacts):
+    # Vary either the plan or the stream, never both in one trial.
+    fixed = all(item.get("direct_stream") == artifacts["original"].get("direct_stream")
+                for item in artifacts.values())
+    if not fixed and stream_variants(artifacts):
         return artifacts
     if len({item["graph_sha256"] for item in artifacts.values()}) != len(folders):
         raise ValueError("duplicate physical decoder plan")
     for name, folder in folders.items():
         if name != "original":
-            inspect_pair([folders["original"], folder], maximum)
+            inspect_pair([folders["original"], folder], maximum, direct=True)
     return artifacts
 
 

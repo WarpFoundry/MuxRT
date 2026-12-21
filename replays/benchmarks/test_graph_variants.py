@@ -48,6 +48,20 @@ class VariantTests(TestCase):
             receive.side_effect = [({"ok": {"values": [2]}}, 180)]
             self.assertEqual(exchange(proc, b"static\n", None), (digest({"values": [2]}), 80, None))
 
+    @patch("builders.graph.measure.inspect_pair")
+    @patch("builders.graph.measure.decoder_identity")
+    def test_fixed_profile_still_checks_logical_pair(self, read, inspect):
+        folders = {"original": "a", "fast": "b"}
+        original = dict(graph_sha256="1"*64, direct_stream=dict(turns=16, cpu_placement="inherit"))
+        trial = dict(original, graph_sha256="2"*64)
+        read.side_effect = [original, trial]
+        self.assertEqual(decoder_plans(folders, 128)["fast"], trial)
+        inspect.assert_called_once_with(["a", "b"], 128, direct=True)
+        for change in (dict(turns=1, cpu_placement="inherit"), None):
+            read.side_effect = [original, dict(trial, direct_stream=change)]
+            with self.assertRaisesRegex(ValueError, "identical"):
+                decoder_plans(folders, 128)
+
     @patch("builders.graph.measure.decoder_identity")
     def test_repeated_physical_plan(self, read):
         read.return_value = {"graph_sha256": "a"*64}

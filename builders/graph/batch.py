@@ -128,12 +128,12 @@ def decoder_pair(folders, max_length):
     return inspect_pair(folders, max_length)[0]
 
 
-def inspect_pair(folders, max_length):
+def inspect_pair(folders, max_length, *, direct=False):
     """Keep the exact manifests checked against the policy for route assembly."""
     manifests = []
     plans, reservations, identities, counts = [], [], [], []
     for folder in folders:
-        width, info, manifest = inspect_decoder(folder, max_length)
+        width, info, manifest = inspect_decoder(folder, max_length, direct=direct)
         manifests.append(manifest)
         manifest = deepcopy(manifest)
         plans.append(info.pop("graph_sha256"))

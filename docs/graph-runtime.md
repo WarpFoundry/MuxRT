@@ -76,6 +76,16 @@ and requested generation must fit the exported capacity.
 
 ## Measuring graph deployments
 
+With AxonMill 3b65cec or a compatible optimizer, add
+`--measure-plans screen.json holdout.json --max-session-mib 512` to a
+single-session paired decoder build to select a physical plan before
+publication. [Two measured examples](../replays/evidence/graph-checkpoint/paired-plan-selection/)
+include the panel format and offline replay command. A comparison may
+vary the physical decoder plan with the same direct stream settings,
+or vary the stream settings on an identical package. Changing both in
+one comparison is rejected. Selection records stay with the primary
+deployment and are unnecessary for inference.
+
 Use matching runtime and builder versions for `muxrt import --graph --measure`.
 The builder opens one `muxrt-cuda-probe monitor GPU-…` session next to
 the host. The CUDA plugin binds the inventory UUID and reports exact

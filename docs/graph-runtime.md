@@ -124,6 +124,12 @@ prebuilt pairs the runner reads the ranking from each recorded policy
 and verifies the choice from both measurement reports. Neither option
 changes the external release gates.
 
+Calibration records identify the worker by its exact bytes. The release
+workflow compares workers extracted from the full and decoder-only builder
+archives. A fixed CUDA compiler seed and removal of temporary source names
+keep identical builds from invalidating measurements. Recalibrate if the
+worker digest changes.
+
 The runner auto-tunes each checkpoint, checks both graph imports, collects
 vLLM and SGLang comparisons and removes its temporary exports and weights
 before building the next pair. For existing measured pairs replace

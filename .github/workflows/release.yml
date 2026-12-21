@@ -37,6 +37,14 @@ jobs:
           .github/scripts/package-graph-builder.sh "$VERSION"
           .github/scripts/package-graph-builder.sh "$VERSION" --decoder-only
 
+      - name: Verify both builders ship the same graph worker
+        run: |
+          worker="muxrt-$VERSION-linux-x86_64/libexec/muxrt-graph/worker"
+          for kind in graph decoder; do
+            tar -xOzf "dist/muxrt-$kind-builder-$VERSION-linux-x86_64.tar.gz" "$worker" > "$RUNNER_TEMP/$kind-worker"
+          done
+          cmp "$RUNNER_TEMP/graph-worker" "$RUNNER_TEMP/decoder-worker"
+
       - name: Smoke test the unpacked archive
         env:
           MUXRT_REQUIRE_NVFP4: "1"

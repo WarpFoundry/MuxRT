@@ -16,8 +16,8 @@ size_t assign_slots(Nodes& nodes) {
         last[i] = i;
         for (size_t input : nodes[i].inputs) last[input] = i;
     }
-    // A slot becomes available after its final consumer returns. Writes are
-    // staged separately, so even a state producer can release its slot early.
+    // Record producer indices. At last use the consumer can retire a temporary
+    // or transfer the producer's handle to its pending state before slot reuse.
     std::vector<size_t> free;
     size_t count = 0;
     for (size_t i = 0; i < nodes.size(); ++i) {
@@ -26,8 +26,8 @@ size_t assign_slots(Nodes& nodes) {
         if (free.empty()) free.push_back(count++);
         n.output = free.back();
         free.pop_back();
-        if (i + 1 != nodes.size()) nodes[last[i]].release.push_back(n.output);
-        for (size_t slot : n.release) free.push_back(slot);
+        if (i + 1 != nodes.size()) nodes[last[i]].release.push_back(i);
+        for (size_t producer : n.release) free.push_back(nodes[producer].output);
     }
     return count;
 }

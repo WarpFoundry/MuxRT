@@ -75,7 +75,7 @@ public:
         while (cursor.next<nodes.size()) {
             const auto& n=nodes[cursor.next];
             cursor.values[n.output].emplace(n.run(context,{cursor.values,n.inputs}));
-            for (size_t slot:n.release) cursor.values[slot].reset();
+            for (size_t producer:n.release) cursor.values[nodes[producer].output].reset();
             ++cursor.next;
             if (n.boundary) break;
         }

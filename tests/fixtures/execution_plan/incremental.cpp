@@ -98,8 +98,59 @@ static void sparse_writes() {
     assert(cursor->step()["output"] == 1);
 }
 
+// A writer stays in its temporary slot through its last consumer.
+// A later failure must drop the staged handle even when slots are recycled.
+static void last_use_transfer() {
+    using V = std::shared_ptr<int>;
+    using Model = muxrt::execution::PlanModel<V>;
+    Json config = plan();
+    auto& phase = config["execution_plan"]["tasks"]["run"]["phases"]["compute"];
+    phase["nodes"] = Json::parse(R"([
+        {"id":"x","op":"write","reads":["s"],"write":"s"},
+        {"id":"y","op":"first","inputs":["x"]},
+        {"id":"z","op":"last","inputs":["x","y"]},
+        {"id":"out","op":"check","inputs":["z"],"reads":["s"]}
+    ])");
+    bool reject = true;
+    std::weak_ptr<int> staged;
+    Model model(config, [&](const std::string& op, const std::string&) -> Model::Kernel {
+        return [&, op](const Model::Frame& f) {
+            if (op == "write") {
+                auto v = std::make_shared<int>(f.state(0) ? **f.state(0)+1 : 1);
+                staged = v;
+                return v;
+            }
+            if (op == "check") {
+                assert(staged.use_count() == 1);
+                assert((f.state(0) ? **f.state(0) : 0) == int(f.position));
+                if (reject && f.position == 1) throw std::runtime_error("reject after last use");
+                return f.input(0);
+            }
+            assert(f.input(0).use_count() == 1);
+            return std::make_shared<int>(*f.input(0) + (op == "last" ? *f.input(1) : 0));
+        };
+    }, [](auto&, auto&, auto&, uint64_t pos, const V& v) -> Decision {
+        assert(*v == 2*int(pos+1));
+        return pos == 2 ? Decision{"", *v} : Decision{"compute"};
+    });
+    auto cursor = model.start("run", nullptr);
+    cursor->step();
+    auto first = staged;
+    {
+        auto snapshot = cursor->checkpoint();
+        try { cursor->step(); assert(false); } catch (const std::runtime_error&) {}
+        assert(staged.expired() && first.use_count() == 2);
+        reject = false;
+        cursor->step();
+        assert(first.use_count() == 1);
+    }
+    assert(first.expired());
+    assert(cursor->step()["output"] == 6);
+}
+
 int main() {
     sparse_writes();
+    last_use_transfer();
     for (int length : {1, 2, 7, 8, 64, 257}) {
         Json input = {{"base", 3}, {"length", length}};
         Run full(false), cached(true), partial(true, true);

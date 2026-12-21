@@ -110,6 +110,8 @@ public:
         Json request;
         BufferArena arena;
         Bank bank, cache;
+        // Only empty storage survives a turn, never a temporary or a pending handle.
+        Bank spare_values, spare_pending;
         uint64_t position = 0;
         bool waiting = false;
         const Flow& flow() const { return owner->tasks.at(task); }
@@ -176,7 +178,10 @@ public:
             bool committed = false;
 
             explicit Turn(Cursor& cursor)
-                : c(cursor), stage(c.flow().phases.at(c.phase)), values(stage.slots), pending(c.bank.size()) {
+                : c(cursor), stage(c.flow().phases.at(c.phase)),
+                  values(std::move(c.spare_values)), pending(std::move(c.spare_pending)) {
+                values.resize(stage.slots);
+                pending.resize(c.bank.size());
                 // Readers always use c.bank. Carry only groups this phase will
                 // not replace, leaving committed handles untouched on failure.
                 if (stage.writes.size() == pending.size()) return;
@@ -191,7 +196,13 @@ public:
                 return c.task == other.c.task && c.phase == other.c.phase;
             }
             Turn(const Turn&) = delete;
-            ~Turn() { if (!committed) c.discard_reuse(); }
+            ~Turn() {
+                if (!committed) c.discard_reuse();
+                pending.clear();
+                values.clear();
+                c.spare_pending = std::move(pending);
+                c.spare_values = std::move(values);
+            }
             void prepare() {
                 if (c.waiting) throw std::logic_error("execution cursor needs input");
                 if constexpr (!std::is_void_v<Planner>)
@@ -206,8 +217,12 @@ public:
                 const auto& n = stage.nodes[i];
                 auto& out = output(i);
                 if (n.cache) c.cache[*n.cache] = out;
-                if (n.write) pending[*n.write] = out;
-                for (auto slot : n.release) values[slot].reset();
+                for (auto producer : n.release) {
+                    const auto& source = stage.nodes[producer];
+                    auto& value = values[source.output];
+                    if (source.write) pending[*source.write] = std::move(value);
+                    value.reset();
+                }
             }
             bool reuse(size_t i) {
                 auto slot = stage.nodes[i].cache;
@@ -229,7 +244,7 @@ public:
             }
         };
 
-        Json commit(const Phase& stage, const Bank& values, Bank& pending, Json&& samples) {
+        Json commit(const Phase& stage, Bank& values, Bank& pending, Json&& samples) {
             auto d = owner->finish(task, phase, request, position, *values[stage.nodes.back().output]);
             const bool done = !d.output.is_null();
             const bool park = !d.input_update.is_null();
@@ -255,6 +270,9 @@ public:
                 for (size_t group : stage.writes)
                     for (size_t slot : invalidate[group]) cache[slot].reset();
             }
+            // The final result stays available to finish until the transition is validated.
+            const auto& last = stage.nodes.back();
+            if (last.write) pending[*last.write] = std::move(values[last.output]);
             if constexpr (!std::is_void_v<Planner>) Planner::commit(pending,d.advance);
             bank.swap(pending);
             phase.swap(d.next);

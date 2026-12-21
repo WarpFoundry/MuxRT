@@ -422,6 +422,7 @@ struct Instruction {
             }
             if (!option.medians.empty()) {
                 work["timing_record"]=option.record;
+                work["dispatch_key"]=option.key;
                 work["medians_ms"]=option.medians;
                 work["candidate"]=option.selected;
             }

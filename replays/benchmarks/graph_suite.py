@@ -27,6 +27,8 @@ def strategy_args(args):
         options.insert(0, "--include-default-plans")
     if args.decode_first:
         options.append("--decode-first")
+    if args.event_trials:
+        options.append("--event-trials")
     if args.calibrate_with:
         options.extend(["--calibrate-with", args.calibrate_with])
     if options and args.pairs:
@@ -149,7 +151,10 @@ if __name__ == "__main__":
     parser.add_argument("--protect-from", type=Path, metavar="PREVIOUS_SUITE",
                         help="remeasure each workload's previous physical plan and guard both phases")
     parser.add_argument("--decode-first", action="store_true", help="rank eligible plans by continuation speed")
-    parser.add_argument("--calibrate-with", type=Path, metavar="COLLECTOR",
+    calibration = parser.add_mutually_exclusive_group()
+    calibration.add_argument("--event-trials", action="store_true",
+                             help="offer native event timing proposals during each offline build")
+    calibration.add_argument("--calibrate-with", type=Path, metavar="COLLECTOR",
                         help="run offline calibration separately on each graph with a trusted CUPTI collector")
     parser.add_argument("--bundle-output", type=Path,
                         help="deliver native text bundles only if every paired workload passes")

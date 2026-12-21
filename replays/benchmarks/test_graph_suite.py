@@ -20,7 +20,7 @@ class SuiteTest(unittest.TestCase):
         b.mkdir()
         self.args = argparse.Namespace(host="host", optimizer="optimizer", verifier=None, panel="panel",
                                        original=a, output=self.root/"reports", bundle_output=None, pairs=None, max_session_mib=128,
-                                       propose_with=[], search_with=[], pipeline_with=[], protect_from=None, decode_first=False, calibrate_with=None,
+                                       propose_with=[], search_with=[], pipeline_with=[], protect_from=None, decode_first=False, calibrate_with=None, event_trials=False,
                                        workload=[("a", a), ("b", b)])
 
     def test_protection_requires_all_previous_plans_before_building(self):
@@ -129,6 +129,9 @@ class SuiteTest(unittest.TestCase):
 
     def test_device_options_apply_only_to_fresh_pairs(self):
         self.args.decode_first = True
+        self.args.event_trials = True
+        self.assertEqual(graph_suite.strategy_args(self.args), ["--decode-first", "--event-trials"])
+        self.args.event_trials = False
         self.args.calibrate_with = self.root/"collector.so"
         self.assertEqual(graph_suite.strategy_args(self.args),
                          ["--decode-first", "--calibrate-with", self.args.calibrate_with])

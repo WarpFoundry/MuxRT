@@ -51,7 +51,13 @@ jq .tuning tuned/sources.json
 tuned/bin/muxrt generate tuned "The capital of France is" 12
 ```
 
-Append `--calibrate-with "$COLLECTOR"` to include native dispatch
+Append `--event-trials` to try extra single-row schedules from the worker's
+GPU timings without building a collector. This requires a worker that
+reports dispatch keys and a matching optimizer. The same option is
+available for fresh builds in the multi-checkpoint suite. Both imports
+still have to pass the ordinary output and end-to-end measurement checks.
+
+Alternatively, append `--calibrate-with "$COLLECTOR"` to include native dispatch
 calibration with a trusted CUPTI collector. Tuning uses AxonMill's
 default balance of first-token and continuation latency. Use the latest
 decoder-only optimizer to retain a compact tuning receipt in sources.json.

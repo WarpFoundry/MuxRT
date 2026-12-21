@@ -2,7 +2,7 @@
 # Build a local preview from trusted release archives on a CUDA machine.
 set -eu
 usage() {
-    echo "usage: $0 VERSION DIST OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--calibrate-with COLLECTOR] [--protect-from RECEIPT]]" >&2
+    echo "usage: $0 VERSION DIST OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT]]" >&2
     exit 2
 }
 [ "$#" -ge 5 ] || usage
@@ -20,21 +20,27 @@ output=$(realpath -- "$5")
 shift 5
 protected=
 collector=
+events=
 case "$#" in
     0) set -- --prefill-rows 512 --stream-turns 16;;
-    2|4|6)
+    2|3|4|5|6)
         [ "$1" = --auto-tune ] || usage
         case "$2" in ''|0*|*[!0-9]*) usage;; esac
         budget=$2
         shift 2
         while [ "$#" -gt 0 ]; do
             case "$1" in
+                --event-trials)
+                    [ -z "$collector$events" ] || usage
+                    events=yes
+                    shift
+                    continue;;
                 --calibrate-with)
-                    [ -z "$collector" ] || usage
+                    [ "$#" -ge 2 ] && [ -z "$collector$events" ] || usage
                     collector=$(realpath -e -- "$2")
                     test -f "$collector";;
                 --protect-from)
-                    [ -z "$protected" ] || usage
+                    [ "$#" -ge 2 ] && [ -z "$protected" ] || usage
                     # The source graph digest omits the chosen physical plan.
                     previous=$(jq -er -s '
                         select(length == 1) | .[0] |
@@ -52,6 +58,7 @@ case "$#" in
             shift 2
         done
         if [ -n "$protected" ]; then set -- --protect-graph "$protected"; fi
+        if [ -n "$events" ]; then set -- --event-trials "$@"; fi
         if [ -n "$collector" ]; then set -- --calibrate-with "$collector" "$@"; fi
         set -- --auto-tune --max-session-mib "$budget" "$@";;
     *) usage;;

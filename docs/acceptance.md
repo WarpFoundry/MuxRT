@@ -7775,3 +7775,10 @@ AxonMill 137abfc 在交付前比较两种输出，失败时不发布。该检查
 采用 AxonMill 6856004、MuxRT bc68ffb4。两种导入的 SDK 续写与服务独立请求均匹配原始前向的 72 个 ID。
 3 个并存会话取消 1 个并复用空位后，剩余会话与替补并发续写均匹配各自对照，最终会话占用归零。
 固定部署可同时指定直连轮数、会话容量及合批宽度。此项验证功能和隔离，双引擎发布验收仍独立执行。
+
+## 自回归 SDPA 前向导出
+
+[SDPA 双入口复验](../replays/evidence/graph-checkpoint/sdpa-capture/)覆盖两个 BF16 检查点。
+AxonMill 负责识别因果注意力并导出，MuxRT 复用现有执行路径。两种格式的 768 个答案逐项相同，
+也与先前 eager 导出一致。原始 CUDA SDPA 对照与原生执行仍有差异。
+本次未重测性能，保留[上次双引擎验收未通过的结论](../replays/evidence/graph-checkpoint/forward-suite/)。

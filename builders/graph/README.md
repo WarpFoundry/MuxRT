@@ -32,7 +32,7 @@ python -m axonmill.compilers.upgrade_torch /abs/old.pt2 /abs/new.pt2
 muxrt import /abs/checkpoint /abs/deployment --graph /abs/new.pt2
 ```
 
-仅加载可信归档。迁移工具要求静态图、已保存的示例输入和单个无副作用的输出。它按旧调用的数学定义重建参考计算，逐值检查示例输出后写入新文件，不覆盖原件或已有目标。示例相等只覆盖该组输入。已有原生部署和 ONNX 图无需迁移。
+仅加载可信归档。上述默认命令要求静态图、已保存的示例输入和单个无副作用的输出。它按旧调用的数学定义重建参考计算，逐值检查示例输出后写入新文件，不覆盖原件或已有目标。示例相等只覆盖该组输入。已有原生部署和 ONNX 图无需迁移。
 
 第三方 Torch 图可在离线迁移命令末尾追加 `--provider my_rules:register`，可重复指定。
 由可信模块显式注册自定义调用的参数定义、参考函数和展开规则，见 AxonMill 的 docs/strategies.md。
@@ -46,9 +46,18 @@ python3 -m axonmill.compilers.upgrade_onnx input.onnx standard.onnx \
 muxrt import --graph standard.onnx deployment
 ```
 
-样例目录按输入顺序存放 TensorProto 文件 input_0.pb、input_1.pb 等。当前支持静态输入、
+样例目录按输入顺序存放 TensorProto 文件 input_0.pb、input_1.pb 等。支持静态输入或下述动态矩阵，
 单个自定义调用仅有一个输出、权重内嵌且无子图和局部函数的推理图。直接导入仍拒绝自定义域。
 [双入口复验](../../replays/evidence/graph-checkpoint/custom-import/README.md)覆盖原生包和 CUDA 输出。
+
+含自定义调用的 BF16 矩阵图可在 AxonMill 迁移时指定 `--row-range MIN MAX`。
+输入和输出须共享同一符号行，校验样例须包含两个端点，有内部行数时也须覆盖至少一个。
+Torch 将导出时保存的样例计入覆盖，额外的 `--example` 指向单个张量文件。
+ONNX 的每个 `--example` 指向含 `input_0.pb` 的目录。生成的 ONNX 文件使用模型元数据
+`muxrt.graph.row_range` 记录两个闭区间端点，值为 JSON 整数数组。导入时须显式指定
+相同或更窄的范围。没有此字段的 ONNX 文件仍使用原有导入规则。
+[双入口动态回放](../../replays/evidence/graph-checkpoint/dynamic-custom-import/README.md)
+覆盖离线分解、部署范围检查和原生库替换。
 
 ## 导入首维可变的 BF16 矩阵
 

@@ -1,5 +1,6 @@
 """Shared ONNX source validation for the installed and standalone builders."""
 import hashlib
+import json
 import math
 import os
 from pathlib import Path
@@ -39,13 +40,27 @@ def _chunks(file, revision, tensor, encoding, limit):
             raise ValueError("external weight changed while reading")
 
 
-def load_graph(path, minimum=23):
+def _row_contract(model, requested):
+    # A symbolic ONNX dim_param alone does not encode numeric bounds.
+    entries = [entry.value for entry in model.metadata_props if entry.key == "muxrt.graph.row_range"]
+    if not entries:
+        return
+    if len(entries) != 1 or requested is None:
+        raise ValueError("expected one ONNX row contract and explicit --row-range")
+    bounds = json.loads(entries[0])
+    if (not isinstance(bounds, list) or len(bounds) != 2 or any(type(n) is not int for n in bounds)
+            or not 1 <= bounds[0] <= requested[0] < requested[1] <= bounds[1] <= 262144):
+        raise ValueError("requested row range exceeds ONNX export constraints or invalid bounds")
+
+
+def load_graph(path, minimum=23, *, row_range=None):
     """Return the graph and a reader bound to its validated external files."""
     import onnx
 
     path = Path(path)
     revision = _revision(path)
     model = onnx.load(path, load_external_data=False)
+    _row_contract(model, row_range)
     versions = [v.version for v in model.opset_import if not v.domain]
     if minimum == 23 and len(model.opset_import) != 1:
         raise ValueError("expected only the standard ONNX domain")

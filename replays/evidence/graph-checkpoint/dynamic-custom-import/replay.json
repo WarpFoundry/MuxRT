@@ -1,0 +1,62 @@
+{
+  "onnx": {
+    "replaced": {
+      "demo::Square@1": 1
+    },
+    "examples": 3,
+    "example_equal": true,
+    "checked_rows": [
+      1,
+      3,
+      8
+    ],
+    "widening_rejected": true,
+    "standard": {
+      "exact": 9,
+      "package": {
+        "weights.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "worker": "7b7e50c63f4ac1b269068e12bde5e9bcc7c6d39100fad7aac71b949cccb5d60d",
+        "muxrt_model.json": "362ca8ca0b382fd8ab6ed582264651e117b2415af63225c7e402a6e2edf468b1"
+      }
+    },
+    "native": {
+      "exact": 9,
+      "package": {
+        "weights.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "worker": "7b7e50c63f4ac1b269068e12bde5e9bcc7c6d39100fad7aac71b949cccb5d60d",
+        "muxrt_model.json": "247a0126acca0e286b204f7dccc8dd2faf14d978ef06fcf91fc4af8fb34bf5cd",
+        "graph_ops.so": "bfb3ca186ddfcf1a7fd92c89b7d02841b0a39b6a54fcc9356a71425d113d3ef3"
+      }
+    }
+  },
+  "pt2": {
+    "replaced": {
+      "demo.square.default": 1
+    },
+    "example_equal": true,
+    "checked_rows": [
+      1,
+      3,
+      8
+    ],
+    "examples": 3,
+    "widening_rejected": true,
+    "standard": {
+      "exact": 9,
+      "package": {
+        "weights.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "worker": "7b7e50c63f4ac1b269068e12bde5e9bcc7c6d39100fad7aac71b949cccb5d60d",
+        "muxrt_model.json": "362ca8ca0b382fd8ab6ed582264651e117b2415af63225c7e402a6e2edf468b1"
+      }
+    },
+    "native": {
+      "exact": 9,
+      "package": {
+        "weights.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "worker": "7b7e50c63f4ac1b269068e12bde5e9bcc7c6d39100fad7aac71b949cccb5d60d",
+        "muxrt_model.json": "247a0126acca0e286b204f7dccc8dd2faf14d978ef06fcf91fc4af8fb34bf5cd",
+        "graph_ops.so": "bfb3ca186ddfcf1a7fd92c89b7d02841b0a39b6a54fcc9356a71425d113d3ef3"
+      }
+    }
+  }
+}

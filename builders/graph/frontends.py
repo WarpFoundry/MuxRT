@@ -139,8 +139,8 @@ def _rotary_chunks(initializer, tensor, limit=4 << 20):
 def onnx_graph(path, *, stream=False, row_range=None):
     import onnx
 
-    g, initializer = load_graph(path, minimum=13)
     _bounds(row_range)
+    g, initializer = load_graph(path, minimum=13, row_range=row_range)
     graph, refs = SourceGraph(), {}
     x, = g.input
     y, = g.output

@@ -47,6 +47,26 @@ class RowRange(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "shared symbolic"):
             torch_graph(path, row_range=[1, 4])
 
+    def test_onnx_row_contract(self):
+        path = self.onnx(["n", 4], ["n", 4])
+        model = onnx.load(path)
+        entry = model.metadata_props.add(key="muxrt.graph.row_range", value="[2,8]")
+        onnx.save(model, path)
+        self.assertEqual(onnx_graph(path, row_range=[3, 6]).logical_graph()["row_range"], [3, 6])
+        for bounds in (None, [1, 8], [2, 9]):
+            with self.assertRaises(ValueError):
+                onnx_graph(path, row_range=bounds)
+        for value in ("[true,8]", "null", "[1,8,9]", "[1,262145]", "broken"):
+            entry.value = value
+            onnx.save(model, path)
+            with self.assertRaises(ValueError):
+                onnx_graph(path, row_range=[2, 8])
+        entry.value = "[1,8]"
+        model.metadata_props.add(key=entry.key, value=entry.value)
+        onnx.save(model, path)
+        with self.assertRaisesRegex(ValueError, "one ONNX row contract"):
+            onnx_graph(path, row_range=[2, 8])
+
     def test_explicit_feedback(self):
         ir = onnx_graph(self.onnx([3, 4], [3, 4])).logical_graph()
         self.assertEqual(_prepare(dict(ir, max_iterations=5), None, 1), {"carry"})

@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 动态矩阵自定义调用的离线分解与部署范围
+
+2026-12-21，AxonMill dedcf50 对显式注册的自定义调用执行离线分解，保留 Torch 和 ONNX 的行数范围。
+MuxRT 构建器拒绝扩大部署范围。两种来源在标准图和原生替换图上分别生成相同的包，
+[36 个 CUDA 输出](../replays/evidence/graph-checkpoint/dynamic-custom-import/README.md)均匹配 PyTorch。
+该结果仅覆盖已提供等价实现的自定义调用。
+
 ## 有界迭代与原生子图替换
 
 2026-12-21，MuxRT 按会话管理同形 BF16 矩阵的轮间状态，AxonMill 339dae7 校验替换前后的状态声明和结果，并按相同轮数评估批宽。

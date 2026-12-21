@@ -8,7 +8,6 @@
 #include <muxrt/tensor_batch.hpp>
 #include <muxrt/serial_models.hpp>
 #include <muxrt/request_rows.cuh>
-#include <muxrt/tensor_timing.hpp>
 #include <muxrt/bf16_projection_rows.cuh>
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
@@ -173,6 +172,7 @@ __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, 
 }
 
 } // namespace graph
+#include "projection_policy.cuh"
 #include "decode_graph.cuh"
 #include "command_fence.cuh"
 #include "generation.cuh"
@@ -201,82 +201,6 @@ static Json top_scores(const B* row, size_t count) {
     for (auto i=ids.begin();i!=end;++i) result.push_back({*i,scores[*i]});
     return result;
 }
-
-struct ProjectionChoice {
-    std::string key, record;
-    std::shared_ptr<TensorTuning> calibration;
-    std::vector<double> medians;
-    size_t selected=0, candidates=2;
-};
-
-struct ProjectionPolicy {
-    std::shared_ptr<TensorTuning> timer;
-    bool calibrate=false, gates_only=false;
-    // A measured plan is immutable. Never merge it with process-local timing records.
-    std::map<string,size_t> fixed;
-    std::set<string> bound;
-    std::function<std::string(const std::string&)> record_name;
-    std::map<std::tuple<int,int,int,bool,bool>,std::shared_ptr<ProjectionChoice>> choices;
-
-    ProjectionPolicy(const Json& plan,bool enabled,const Json* dispatch) {
-        if (dispatch) {
-            const auto& entries=dispatch->at("choices");
-            require(entries.is_object() && !entries.empty(),"empty linear dispatch");
-            for (const auto& entry:entries.items()) {
-                const auto& index=entry.value();
-                require(index.is_number_unsigned() && index>0 && index<=2,"invalid linear candidate");
-                fixed.emplace(entry.key(),index.get<size_t>());
-            }
-            return;
-        }
-        const char* mode=std::getenv("MUXRT_GRAPH_TUNING");
-        const char* cache=std::getenv("MUXRT_CACHE");
-        if (!enabled || !mode || !cache || !*cache) return;
-        calibrate=string(mode)=="calibrate";
-        if (!calibrate && string(mode)!="reuse") return;
-        const char* scope=std::getenv("MUXRT_GRAPH_TUNING_SCOPE");
-        if (scope && *scope) {
-            if (string(scope)!="gates") return;
-            gates_only=true;
-        }
-        // The resolved plan binds the package revision and selected GPU.
-        auto id=plan.value("id","");
-        if (id.empty() || !plan.contains("release")) return;
-        const auto& release=plan.at("release");
-        auto revision=Json::array({"graph-projections-v2",id});
-        for (auto file:{"worker","weights.bin","muxrt_model.json"}) {
-            if (!release.contains(file)) return;
-            const auto hash=release.at(file).value("sha256","");
-            if (hash.size()!=64) return;
-            revision.push_back(hash);
-        }
-        timer=muxrt::cuda::tensor_timing_cache(cudaStreamPerThread,cache,revision.dump(),128,&record_name);
-    }
-    std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false,bool eight=false) {
-        if ((gates_only && !gated) || (gated && k%64!=0)) return {};
-        if ((!timer && fixed.empty()) || !(rows==1 ? k%64==0 : (eight || rows>=32) && n%32==0)) return {};
-        auto& choice=choices[{rows,k,n,gated,eight}];
-        if (!choice) {
-            auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
-            if (!fixed.empty() && !fixed.count(key)) return {};
-            choice=std::make_shared<ProjectionChoice>();
-            choice->key=key;
-            if (eight) choice->candidates=panels::GridPolicy::eight_candidates(rows,k,n);
-            else if (gated) choice->candidates=rows>1 ? 3 : 2;
-            else choice->candidates=panels::GridPolicy::candidates(rows,k,n);
-            if (!fixed.empty()) {
-                choice->selected=fixed.at(key);
-                require(choice->selected<choice->candidates,"ineligible linear candidate");
-                bound.insert(key);
-            } else if (calibrate) choice->calibration=timer;
-            else if (auto winner=timer->cached_winner(key,choice->candidates,choice->medians)) {
-                choice->selected=*winner;
-                choice->record=record_name(key);
-            } else choice->medians.clear();
-        }
-        return choice;
-    }
-};
 
 struct NativeCall {
     std::shared_ptr<OperatorLibrary> library;
@@ -965,7 +889,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     }
     if (reserved) require(replay && graph.at("prefix").at("reserved_session")==true,
                           "reserved session requires decode graph replay");
-    auto* step_fence=replay && !measure && !policy->calibrate ? fence : nullptr;
+    auto* step_fence=replay && !measure && !policy->calibrating() ? fence : nullptr;
     // The native decode variant of a split provider must obey the same
     // graph edges as an instruction used in both phases.
     auto bind_launch=[step_fence](const Instruction& inst) {
@@ -1183,10 +1107,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
         // Bind packed decode before copying its instruction into the native
         // phase. A combined plan may override only single-row launches.
-        if ((policy->timer || dispatch) && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
+        if (policy->enabled() && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
             inst.one=policy->bind(1,k,n,op==Op::gated,inst.args[1].eight);
-            if (policy->timer && !last_only && inst.args[1].eight && !policy->gates_only) inst.tails=policy;
+            if (policy->dynamic_prompts() && !last_only && inst.args[1].eight) inst.tails=policy;
             if (!(dispatch && !delegated.empty()) && !last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
                 inst.prompt_rows=limit;
                 inst.prompt=policy->bind(limit,k,n,op==Op::gated,inst.args[1].eight);
@@ -1269,9 +1193,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }
-    if (dispatch) {
-        require(policy->bound.size()==policy->fixed.size(),"unbound linear dispatch");
-    }
+    policy->verify();
     iteration.bind(lowered,registry,prefix.states,prefix.groups,scratch,workspace,measure);
     prefix.verify_windows(nodes);
     const bool tokens=nodes.front().at("op")=="embedding";

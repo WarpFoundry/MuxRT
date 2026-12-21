@@ -4,9 +4,9 @@ from statistics import median
 import json, sys
 from replays.benchmarks.graph_baseline import panel, run, digest
 
-host, source, root, out = map(Path, sys.argv[1:])
+host, source, root, out = map(Path, sys.argv[1:5])
 cases = panel(source, 42)
-names = ["native", "body"]
+names = sys.argv[5:] or ["native", "body"]
 data = {}
 for backend, order in (("onnx", names), ("pt2", names[::-1])):
     for name in order:

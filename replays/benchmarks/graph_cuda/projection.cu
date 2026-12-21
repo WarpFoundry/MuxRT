@@ -1,6 +1,7 @@
 // Compare every eligible load grouping with the original contiguous MMA order.
 #include <muxrt/bf16_projection_rows.cuh>
 #include <cstring>
+#include <vector>
 #include <random>
 #include <stdexcept>
 #include <iostream>
@@ -15,6 +16,30 @@ B* allocate(size_t elements) {
     B* p;
     check(cudaMallocManaged(&p,elements*sizeof(B)));
     return p;
+}
+
+void verify_restore(int k,bool eight) {
+    const int n=48;
+    auto* packed=allocate(n*k);
+    auto* output=allocate(n*k+8);
+    std::mt19937 rng(145);
+    std::vector<unsigned short> source(n*k);
+    for (auto& v:source) v=rng();
+    std::memcpy(packed,source.data(),n*k*sizeof(B));
+    std::memset(output,0xa5,(n*k+8)*sizeof(B));
+    if (16*k*sizeof(B)<=48*1024)
+        pack_projection<<<n/16,256,16*k*sizeof(B)>>>(reinterpret_cast<uint4*>(packed),k,eight);
+    else {
+        pack_projection_wide<<<dim3((2*k+255)/256,n/16),256>>>(
+            reinterpret_cast<uint4*>(packed),reinterpret_cast<uint4*>(output),k,eight);
+        std::swap(packed,output);
+    }
+    auto restore=eight ? restore_projection<true> : restore_projection<false>;
+    restore<<<dim3((k+127)/128,n/16),256>>>(packed,output,k);
+    check(cudaDeviceSynchronize());
+    if (std::memcmp(source.data(),output,n*k*sizeof(B))) throw std::runtime_error("weight restoration");
+    check(cudaFree(output));
+    check(cudaFree(packed));
 }
 
 void verify(int k,int n,int rows) {
@@ -326,6 +351,9 @@ int main(int argc,char** argv) {
         GridPolicy{35}.paired_depth(128,1536,576,0)!=16 || grid.paired_depth(129,1536,576,0)!=16 ||
         grid.paired_depth(128,1024,576,0)!=16 || grid.paired_depth(128,1024,576,2)!=8)
         throw std::runtime_error("paired depth preference");
+    for (int k:{16,48,128,192,576,1024,1536,1552,3072})
+        for (bool eight:{false,true}) verify_restore(k,eight);
+    std::cout<<"Both packed layouts restored all BF16 bits across 18 cases\n";
     for (int k:{768,1024,1536}) verify_mixed(k);
     std::cout<<"Mixed projections matched both plane orders and rejected incompatible grids\n";
     for (int k:{512,576,768,960,1024,1280,1536,1728,2048,3072}) verify_eight(k,1024);

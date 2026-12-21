@@ -52,6 +52,37 @@ __global__ void pack_projection_wide(const uint4* w,uint4* dst,int inputs,bool e
     } else dst[offset+i]=pack_fragment(panel,inputs,i);
 }
 
+// Restore the canonical BF16 matrix in a caller-owned prefill buffer.
+// Each warp reads one 16x16 fragment. The padded tile joins those fragments
+// into aligned row stores without converting any floating point values.
+template<bool Eight>
+__global__ void restore_projection(const B* packed,B* rows,int inputs) {
+    __shared__ unsigned tile[16][68];
+    unsigned tid=threadIdx.x, lane=tid%32, warp=tid/32;
+    unsigned base=blockIdx.x*128;
+    if (base+warp*16<inputs) {
+        size_t offset=size_t(blockIdx.y)*2*inputs+blockIdx.x*256+tid;
+        uint4 v;
+        if constexpr (Eight) {
+            auto src=reinterpret_cast<const uint2*>(packed)+offset+size_t(blockIdx.y)*2*inputs;
+            auto lo=src[0], hi=src[2*inputs];
+            v=make_uint4(lo.x,hi.x,lo.y,hi.y);
+        } else v=reinterpret_cast<const uint4*>(packed)[offset];
+        unsigned col=warp*8+lane%4, row=lane/4;
+        tile[row][col]=v.x;
+        tile[row+8][col]=v.y;
+        tile[row][col+4]=v.z;
+        tile[row+8][col+4]=v.w;
+    }
+    __syncthreads();
+    unsigned col=(tid%16)*8;
+    if (base+col<inputs) {
+        auto src=&tile[tid/16][col/2];
+        auto dst=rows+(size_t(blockIdx.y)*16+tid/16)*inputs+base+col;
+        *reinterpret_cast<uint4*>(dst)=make_uint4(src[0],src[1],src[2],src[3]);
+    }
+}
+
 // Inverse of pack_projection for row gathers. A lane owns two adjacent
 // features in each half of the tile and both rows separated by eight.
 __device__ inline B lookup(const B* table,unsigned row,unsigned feature,unsigned inputs,bool packed) {

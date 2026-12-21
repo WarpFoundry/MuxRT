@@ -140,7 +140,18 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
         reservations.append(info.pop("session_mib"))
         target = manifest["targets"]["cuda"]
         del target["session_mib"]["$device"]
-        prefix = target["worker_options"]["graph"]["prefix"]
+        graph = target["worker_options"]["graph"]
+        prefix = graph["prefix"]
+        if direct and "linear_providers" in prefix:
+            # A direct trial owns a separate package. Charge its actual
+            # resident conversion buffers before comparing the common model.
+            from .ir import prefill_weight_bytes
+            extra = prefill_weight_bytes(graph)
+            size = (folder/"package/weights.bin").stat().st_size
+            mib = 1 << 20
+            if target["resident_mib"]["$device"] != 448 + (size + extra + mib-1)//mib:
+                raise ValueError("incorrect decoder resident reservation")
+            target["resident_mib"]["$device"] = 448 + (size + mib-1)//mib
         for key in ("linear_providers", "linear_dispatch", "silu_mul", "paired_gates", "parallel_linear", "rms_rotary", "residual_rms", "scratch_slots", "last_logits", "skip_prompt_logits", "prompt_tail", "last_rows",
                     "diagnostic_rows", "prefill_rows", "score_windows", "contiguous_history"):
             prefix.pop(key, None)

@@ -13,6 +13,12 @@
 阶段由执行计划决定，单 token 提示仍走预填充。两个阶段共享一份行布局权重，
 原生阶段无法使用默认的打包布局，因此要同时评估首 token 和后续解码。
 
+若需要保留原生解码的打包权重，可用
+`{"prefill":"cublas","decode":"native","decode_layout":"packed","prefill_storage":"shared"}`。
+工作进程为共享缓冲区预留最大一张入选矩阵的空间，每次预填充投影在同一 CUDA 流上
+恢复 BF16 行布局并调用 cuBLAS 13。省略 `prefill_storage` 时每张入选矩阵各保留一份行布局。
+两种方式均计入常驻预算，实测峰值另行检查。
+
 MuxRT 在导入时校验映射与真实执行节点，装载时复核物理计划。
 [两种图的试验](../../replays/evidence/graph-checkpoint/linear-providers/)中，
 不同归约顺序可能改变生成结果，建议使用 AxonMill 的双面板对照后再决定是否启用。

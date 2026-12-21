@@ -335,6 +335,7 @@ struct Instruction {
 #ifdef MUXRT_GRAPH_BLAS
     std::shared_ptr<muxrt::cuda::Bf16Gemm> blas;
 #endif
+    B* shared_prefill=nullptr;
     int score_window=0;
     bool prompt_tail=false;
     uint32_t skip_limit=0;
@@ -372,7 +373,16 @@ struct Instruction {
         if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
 #ifdef MUXRT_GRAPH_BLAS
             if (blas) {
-                blas->product(w.weight,binding.x,binding.y,n,k,rows);
+                const B* matrix=w.weight;
+                if (shared_prefill) {
+                    // One worker submits each restore and its consumer on
+                    // the same stream before the next layer reuses the buffer.
+                    auto restore=w.eight ? panels::restore_projection<true> : panels::restore_projection<false>;
+                    restore<<<dim3((k+127)/128,n/16),256,0,cudaStreamPerThread>>>(matrix,shared_prefill,k);
+                    check(cudaGetLastError());
+                    matrix=shared_prefill;
+                }
+                blas->product(matrix,binding.x,binding.y,n,k,rows);
                 return {"cublas"};
             }
 #endif
@@ -776,7 +786,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     }
     // Phase-specific layouts share one immutable copy per weight across all users.
     std::map<string,const B*> prefill_rows;
-    uint64_t extra_bytes=0;
+    std::set<string> staged;
+    uint64_t extra_bytes=0, shared_bytes=0;
     std::set<string> delegated;
     // Only the launch changes between phases. Infer shapes, page leases
     // and scratch assignments once for the shared physical DAG.
@@ -792,13 +803,15 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         for (const auto& item:providers.items()) {
             const auto& binding=item.value();
             if (binding.is_object()) {
-                bool separate=binding.size()==3 && binding.value("decode_layout","")=="packed" &&
+                bool shared=binding.size()==4 && binding.value("prefill_storage","")=="shared";
+                bool separate=(binding.size()==3 || shared) && binding.value("decode_layout","")=="packed" &&
                               binding.at("prefill")=="cublas";
                 require((binding.size()==2 || separate) && binding.contains("prefill") && binding.contains("decode") &&
                         ((binding.at("prefill")=="cublas" && binding.at("decode")=="native") ||
                          (binding.at("prefill")=="native" && binding.at("decode")=="cublas")),
                         "invalid phase providers");
-                if (separate) prefill_rows.emplace(item.key(),nullptr);
+                if (shared) staged.insert(item.key());
+                else if (separate) prefill_rows.emplace(item.key(),nullptr);
                 native_phase[item.key()]=binding.at("prefill")=="native" ? "prefill" : "decode";
             } else require(binding=="cublas","unknown linear provider");
             delegated.insert(item.key());
@@ -839,10 +852,14 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto& op=values.at(id);
         auto n=op.shape[0], k=op.shape[1];
         const char* reason=nullptr;
-        if (delegated.count(id) && !prefill_rows.count(id)) reason="cublas";
+        if (delegated.count(id) && !prefill_rows.count(id) && !staged.count(id)) reason="cublas";
         else if (canonical.count(id)) reason="canonical_reader";
         else if (n%16 || k%16) reason="channel_alignment";
         else if (uintptr_t(op.weight)%16) reason="address_alignment";
+        if (staged.count(id)) {
+            require(!reason && n/16<=65535,"requested shared layout is unavailable");
+            shared_bytes=std::max<uint64_t>(shared_bytes,n*k*sizeof(B));
+        }
         if (prefill_rows.count(id)) {
             require(!reason,"requested native layout is unavailable");
             uint64_t extent=n*k*sizeof(B);
@@ -902,6 +919,11 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         });
         require(packed,"insufficient projection packing workspace");
     }
+    extra_bytes+=shared_bytes;
+#ifdef MUXRT_GRAPH_BLAS
+    B* shared_prefill=shared_bytes && !inspected ?
+        static_cast<B*>(pool->take(shared_bytes,"shared prefill weights")) : nullptr;
+#endif
     auto policy=std::make_shared<ProjectionPolicy>(plan,!inspected && limit && batch==1,dispatch);
     bool grouped=false;
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
@@ -1117,6 +1139,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 inst.args[1].weight=prefill_rows.at(weight);
                 inst.args[1].packed=inst.args[1].eight=false;
             }
+            if (staged.count(weight)) inst.shared_prefill=shared_prefill;
             inst.blas=blas;
 #endif
         }

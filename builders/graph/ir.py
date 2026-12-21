@@ -421,7 +421,8 @@ def _prepare(ir, plan, batch_size):
         if "linear_providers" in proof:
             providers = proof["linear_providers"]
             choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"),
-                       dict(prefill="cublas", decode="native", decode_layout="packed"))
+                       dict(prefill="cublas", decode="native", decode_layout="packed"),
+                       dict(prefill="cublas", decode="native", decode_layout="packed", prefill_storage="shared"))
             if (not isinstance(providers, dict) or not providers or batch_size != 1 or fallback is not None
                     or plan.get("generation") != "greedy" or not proof.get("prefill_rows")
                     or any(k not in ir["constants"] or v not in choices for k, v in providers.items())):
@@ -487,6 +488,20 @@ def _inspect(folder, worker, requests, *, base=None):
     return rows
 
 
+def prefill_weight_bytes(graph):
+    """Private copies coexist. Serial prefill readers reuse one temporary matrix."""
+    owned = shared = 0
+    for name, binding in graph.get("prefix", {}).get("linear_providers", {}).items():
+        if not isinstance(binding, dict) or binding.get("decode_layout") != "packed":
+            continue
+        size = 2 * math.prod(graph["constants"][name]["shape"])
+        if binding.get("prefill_storage") == "shared":
+            shared = max(shared, size)
+        else:
+            owned += size
+    return owned + shared
+
+
 def _describe(request, info, sources, plan, declared, size, digest):
     policy = request.copy()
     options = policy.pop("options")
@@ -533,9 +548,7 @@ def _describe(request, info, sources, plan, declared, size, digest):
             if any(ops.get(dst) != f"{kind}.{dst[1:]}" or src in ops
                    for dst, src in pairs.items()):
                 raise ValueError(f"worker did not implement requested {label} fusion")
-    providers = ir.get("prefix", {}).get("linear_providers", {})
-    extra = sum(2*math.prod(ir["constants"][key]["shape"]) for key, binding in providers.items()
-                if isinstance(binding, dict) and binding.get("decode_layout") == "packed")
+    extra = prefill_weight_bytes(ir)
     if info.get("prefill_weight_bytes", 0) != extra:
         raise ValueError("worker did not confirm additional prefill weights")
     mib = 1 << 20

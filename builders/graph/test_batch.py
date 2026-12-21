@@ -53,6 +53,30 @@ class DecoderAdmission(TestCase):
         self.assertEqual(target["resident_mib"]["$device"], 450)
         self.assertEqual(target["session_mib"]["$device"], 1)
 
+    def test_shared_prefill_reserves_largest_matrix_alongside_private_copies(self):
+        from .ir import _prepare, _digest, _describe, _request
+        owned = dict(prefill="cublas", decode="native", decode_layout="packed")
+        shared = dict(owned, prefill_storage="shared")
+        providers = dict(w0=shared, w1=shared, w2=owned)
+        graph = dict(constants={f"w{i}": dict(shape=[n, 512])
+                                for i, n in enumerate((1024, 3072, 2048))}, nodes=[{}, {}])
+        plan = dict(version=1, graph_sha256=_digest(graph), axes=["rows"]*2, history=[],
+                    fallback=None, prefill_rows=16, generation="greedy", linear_providers=providers)
+        for bad in (dict(shared, prefill_storage="unknown"), dict(shared, decode="cublas"),
+                    dict(prefill="cublas", decode="native", prefill_storage="shared")):
+            with self.assertRaisesRegex(ValueError, "provider"):
+                _prepare(graph.copy(), dict(plan, linear_providers={"w0": bad}), 1)
+        declared = _prepare(graph, plan, 1)
+        info = dict(version=1, execution_plan=dict(states={"sample": {}}), state_spec=None,
+                    workspace_bytes=1024, scratch_slots=[], linear_providers=providers)
+        def describe(size):
+            return _describe(_request(graph, 1), dict(info, prefill_weight_bytes=size << 20),
+                             {}, plan, declared, 6 << 20, "")[0]["targets"]["cuda"]
+        self.assertEqual(describe(5)["resident_mib"]["$device"], 448+6+5)
+        for wrong in (2, 3, 6):
+            with self.assertRaisesRegex(ValueError, "additional prefill weights"):
+                describe(wrong)
+
     def test_step_width_and_admission_are_independent(self):
         from .ir import _request
         graph = dict(generation="greedy", prefix=dict(fallback=None, prefill_rows=16))

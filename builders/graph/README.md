@@ -320,6 +320,25 @@ export OPTIMIZER="$PWD/dist/axonmill-graph"
 要求部署额外提供 plan-choice.json。执行文件摘要覆盖单文件制品。若另有外部配置或计划，
 还应比对部署中的计划和权重摘要。脚本只执行调用方指定的可信工具。
 
+## 一次规划并分别导入两种自回归图
+
+AxonMill 的独立工具可对同一检查点的两个导出文件使用一份计划。任选一个入口做规划，
+另一个入口独立归一化并校验计划。工具在新目录下生成 onnx 和 pt2 两个独立部署及 pair.json。
+每个部署都能直接交给原生宿主。导入时须保留 ONNX 引用的外部权重。
+
+```sh
+"$OPTIMIZER" decoder-v1 --muxrt "$HOST" --graph "$EXPORTS/decoder.onnx" \
+  --peer-graph "$EXPORTS/decoder.pt2" --output "$PAIR" --prefill-rows 512
+python3 -m replays.benchmarks.graph_release "$HOST" "$OPTIMIZER" \
+  "$EXPORTS/decoder.onnx" "$EXPORTS/decoder.pt2" --pair "$PAIR" \
+  --prompt 1 8 15 --count 4 > decoder.json
+"$OPTIMIZER" verify-decoder-v1 decoder.json --require-pair --require-prefix-replay
+```
+
+`--pair` 对现有制品执行原生复验，校验来源、映射、规划器、宿主、部署配置、计划、权重和工作进程摘要。
+它不会再次运行策略搜索。若需要独立比较两个入口的策略决策，仍使用不带 `--pair` 的原流程。
+[实测报告与反例](../../replays/evidence/graph-checkpoint/decoder-pair/)覆盖两种规划顺序。
+
 ## 从两个归档复验
 
 在 MuxRT 源码根目录运行。DIST 应包含同版本的可信 Linux 主包、图导入器及各自的 .sha256 文件。

@@ -65,7 +65,32 @@ def stream(host, deploy, env, prompt, expected):
     return replies, replay
 
 
-def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusion=None, feedback=False, strategy=None, pipeline=None):
+def check_pair(root, report):
+    """Recompute both installed file sets before running a prebuilt decoder pair."""
+    receipt = json.loads((root/"pair.json").read_bytes())
+    planned = receipt["planned_from"]
+    imports = report["imports"]
+    if planned not in imports or (root/"onnx").samefile(root/"pt2"):
+        raise ValueError("expected two independent decoder packages")
+    mappings = {fmt: row["mapping_sha256"] for fmt, row in imports.items()}
+    sources = {fmt: row["source_sha256"] for fmt, row in imports.items()}
+    if len(set(mappings.values())) != 2 or len(set(sources.values())) != 2:
+        raise ValueError("independent source and mapping evidence required")
+    for fmt, row in imports.items():
+        files = {"package/worker": row["worker_sha256"], "package/weights.bin": row["weights_sha256"],
+                 "package/muxrt_model.json": row["manifest_sha256"], "prefix-plan.json": row["plan_sha256"],
+                 "deploy.json": row["deploy_sha256"]}
+        expected = dict(schema="decoder-pair-v1", planned_from=planned, sources=sources,
+                        host_sha256=report["host_sha256"], planner_sha256=report["planner_sha256"],
+                        files=files, mappings=mappings)
+        if receipt != expected:
+            raise ValueError(f"{fmt} decoder pair receipt mismatch")
+    return receipt
+
+
+def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusion=None, feedback=False, strategy=None, pipeline=None, pair=None):
+    if pair and (strategy or feedback or pipeline or diffusion):
+        raise ValueError("prebuilt decoder replay cannot run a planner strategy or mixed suite")
     if sum(map(bool, (strategy, feedback, pipeline))) > 1:
         raise ValueError("choose one strategy")
     if set(sources) != {"onnx", "pt2"}:
@@ -88,17 +113,19 @@ def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusio
         env = dict(os.environ, MUXRT_CACHE=str(root/"cache"), CUDA_CACHE_PATH=str(root/"cuda"),
                    TRITON_CACHE_DIR=str(root/"triton"), TORCHINDUCTOR_CACHE_DIR=str(root/"inductor"),
                    TMPDIR=tmp, PYTHONDONTWRITEBYTECODE="1")
+        packages = pair.resolve(strict=True) if pair else root
         for fmt, source in sources.items():
-            package = root/fmt
+            package = packages/fmt
             plan = package/"prefix-plan.json"
-            command = [planner, "decoder-v1", "--muxrt", host, "--graph", source, "--output", package]
-            if feedback:
-                command.append("--feedback")
-            if strategy:
-                command.extend(["--propose-with", strategy, "--search-with", strategy, "--select-with", strategy])
-            if pipeline:
-                command.extend(["--pipeline", *pipeline])
-            subprocess.run(command, check=True, cwd=root, env=env, stdout=subprocess.DEVNULL)
+            if not pair:
+                command = [planner, "decoder-v1", "--muxrt", host, "--graph", source, "--output", package]
+                if feedback:
+                    command.append("--feedback")
+                if strategy:
+                    command.extend(["--propose-with", strategy, "--search-with", strategy, "--select-with", strategy])
+                if pipeline:
+                    command.extend(["--pipeline", *pipeline])
+                subprocess.run(command, check=True, cwd=root, env=env, stdout=subprocess.DEVNULL)
             if pipeline and list(map(sha, pipeline)) != report["pipeline_sha256"]:
                 raise ValueError("pipeline changed during replay")
             if strategy and sha(strategy) != report["strategy_sha256"]:
@@ -112,6 +139,9 @@ def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusio
                                           worker_sha256=sha(files/"worker"),
                                           weights_sha256=sha(files/"weights.bin"),
                                           manifest_sha256=sha(files/"muxrt_model.json"))
+            if pair:
+                report["imports"][fmt].update(mapping_sha256=sha(package/"mapping.json"),
+                                               deploy_sha256=sha(package/"deploy.json"))
             weights = report["imports"][fmt]["weights_sha256"]
             if json.loads(plan.read_bytes()).get("weights_sha256") != weights:
                 raise ValueError("plan does not match deployed weights")
@@ -127,6 +157,8 @@ def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusio
                                         for key in ("weights_sha256", "plan_sha256", "manifest_sha256")}
         if not report["matching_artifacts"]["weights_sha256"]:
             raise ValueError("different deployed weights across imports")
+        if pair:
+            report["paired_import"] = check_pair(packages, report)
         # Only native executables are placed on PATH during deployment.
         binary = root/"bin"
         binary.mkdir()
@@ -143,11 +175,13 @@ def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusio
         expected = None
         for fmt, row in report["imports"].items():
             runtime["MUXRT_CACHE"] = str(root/("runtime-"+fmt))
-            files = root/fmt/"package"
+            files = packages/fmt/"package"
             for key, path in (("weights", "weights.bin"), ("manifest", "muxrt_model.json"), ("worker", "worker")):
                 if sha(files/path) != row[key+"_sha256"]:
                     raise ValueError("package changed after import")
-            run = subprocess.run([deployed_host, "run", root/fmt/"deploy.json"], cwd=root,
+            if pair and sha(packages/fmt/"deploy.json") != report["paired_import"]["files"]["deploy.json"]:
+                raise ValueError("deployment changed before replay")
+            run = subprocess.run([deployed_host, "run", packages/fmt/"deploy.json"], cwd=root,
                                  env=runtime, input=data, capture_output=True, text=True)
             if run.returncode:
                 raise RuntimeError(f"{fmt} failed with exit {run.returncode}: {run.stderr}")
@@ -157,7 +191,7 @@ def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusio
             expected = ids
             row["outputs"] = ids
             row["stream"], row["prefix_replay"] = stream(
-                deployed_host, root/fmt/"deploy.json", runtime, prompt, ids["first"])
+                deployed_host, packages/fmt/"deploy.json", runtime, prompt, ids["first"])
             if diffusion:
                 from .graph_mixed import exercise
                 row["mixed"] = exercise(deployed_host, root/fmt, diffusion/("joint-"+fmt),
@@ -171,6 +205,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--prompt", type=int, nargs="+", default=[1, 8, 15])
     parser.add_argument("--count", type=int, default=4)
+    parser.add_argument("--pair", type=Path, help="verify existing paired imports without rebuilding")
     parser.add_argument("--runtime-host", type=Path, help="serve both tasks with a separate native installation")
     parser.add_argument("--diffusion", type=Path, help="directory containing matching DDPM plans and reference")
     mode = parser.add_mutually_exclusive_group()
@@ -180,5 +215,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     sources = {name: getattr(args, name).resolve() for name in ("onnx", "pt2")}
     print(json.dumps(verify(args.host.resolve(), args.planner.resolve(), sources, args.prompt, args.count,
-                            runtime_host=args.runtime_host, diffusion=args.diffusion, feedback=args.feedback, strategy=args.strategy,
+                            runtime_host=args.runtime_host, pair=args.pair, diffusion=args.diffusion, feedback=args.feedback, strategy=args.strategy,
                             pipeline=args.pipeline), indent=2))

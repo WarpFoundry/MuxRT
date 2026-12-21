@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 自回归双入口共用规划结果
+
+2026-12-21，AxonMill b77d08f 与 MuxRT 原生制品完成[双向复验](../replays/evidence/graph-checkpoint/decoder-pair/)。
+真实 BF16 检查点以 ONNX 先规划，两个入口各通过 311 个参数审计。标准 SDPA 测试图以 Torch 先规划，
+通过 3 个会话槽、每步 2 个请求的并发验证。两组均检查分段输入、生成续写、逐步重算与重复请求。
+改变单个权重后配对失败且无输出残留。外部性能和准确率仍按原有独立门槛验收。
+
 ## 滑动窗口的宿主页记录回收
 
 2026-12-21，[长会话验证](../replays/evidence/graph-checkpoint/window-metadata/)

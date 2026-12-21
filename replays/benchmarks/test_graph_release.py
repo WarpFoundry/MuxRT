@@ -25,6 +25,42 @@ class InstalledGraphTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(first, dict(repeat, ok=dict(token_ids=ids)))
 
+    def test_pair_checked_before_serving(self):
+        import tempfile
+        from builders.graph.batch import sha
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = {}
+            for fmt in ("pt2", "onnx"):
+                source = root/("graph."+fmt)
+                source.write_text(fmt)
+                sources[fmt] = source
+                package = root/fmt/"package"
+                package.mkdir(parents=True)
+                (root/fmt/"mapping.json").write_text("map-"+fmt)
+                (root/fmt/"deploy.json").write_text("{}")
+                for name in ("weights.bin", "worker", "muxrt_model.json"):
+                    (package/name).write_text(name)
+                (root/fmt/"prefix-plan.json").write_text(json.dumps(dict(weights_sha256=sha(package/"weights.bin"))))
+            files = ("package/worker", "package/weights.bin", "package/muxrt_model.json",
+                     "deploy.json", "prefix-plan.json")
+            tool = Path(__file__)
+            receipt = dict(schema="decoder-pair-v1", host_sha256=sha(tool), planner_sha256=sha(tool),
+                           planned_from="pt2", sources={k: sha(v) for k, v in sources.items()},
+                           mappings={k: sha(root/k/"mapping.json") for k in sources},
+                           files={k: sha(root/"pt2"/k) for k in files})
+            (root/"pair.json").write_text(json.dumps(receipt))
+            for name in (*files, "mapping.json"):
+                path = root/"pt2"/name
+                saved = path.read_bytes()
+                path.write_bytes(saved+b" ")
+                with self.subTest(name=name), patch("subprocess.run") as command:
+                    with self.assertRaisesRegex(ValueError, "receipt mismatch|deployed weights|different"):
+                        verify(tool, tool, sources, [1, 2], 2, pair=root)
+                    command.assert_not_called()
+                path.write_bytes(saved)
+
     def test_import_failure_cleans_private_cache(self):
         def fail(command, *, cwd, env, **kwargs):
             self.root = cwd

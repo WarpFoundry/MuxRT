@@ -58,6 +58,38 @@ Use `--measure-plans screen.json holdout.json` alongside `--auto-tune` to
 replace synthetic timing prompts with your own workload. Complete the
 external quality and speed checks before promoting a bundle.
 
+## Qualify multiple checkpoints on one GPU
+
+From the MuxRT checkout with matching installed runtime and builder, use
+AxonMill 0fdd6a5 or compatible. The original checkpoint supplies the
+tokenizer for the [frozen question panel](../replays/evidence/agent-mix/channel/README.md#quality).
+The other checkpoint receives the same questions as plain completions.
+Use an idle GPU and Python executables for each reference environment.
+
+```sh
+python3 -Bm replays.benchmarks.graph_suite \
+  --host "$HOST" --optimizer "$OPTIMIZER" --max-session-mib 128 \
+  --original "$ORIGINAL" --panel "$PANEL" \
+  --workload first "$ORIGINAL" --workload second "$OTHER" \
+  --vllm "$VLLM" --sglang "$SGLANG" --output "$REPORTS"
+```
+
+The runner auto-tunes each checkpoint, checks both graph imports, collects
+vLLM and SGLang comparisons and removes its temporary exports and weights
+before building the next pair. For existing measured pairs replace
+`--max-session-mib 128` with `--pairs "$ROOT"`. Each subdirectory named
+after a workload must include the exports and the weight audit. Use the
+original optimizer for those pairs and `--verifier` for a newer checker.
+Use `--sglang-path` if SGLang needs a separate Python module directory.
+
+A complete comparison writes `suite.json` and returns 0 for parity or 1
+for a failed gate. A failed gate on one checkpoint still allows the other
+comparisons to run. Invalid evidence or a failed capture stops the suite.
+The runner leaves completed reports in the requested new output directory.
+It never publishes a model. To independently replay the decisions use
+`check-decoder-suite-v1 --require-selection` with one `--workload` triple
+(name, original labels file, report directory) per checkpoint.
+
 ## Deliver a measured decoder after qualification
 
 Use AxonMill c40cde5 or later. Build a pair with `--text --keep-exports

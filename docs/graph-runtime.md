@@ -64,6 +64,20 @@ jq .tuning tuned/sources.json
 tuned/bin/muxrt generate tuned "The capital of France is" 12
 ```
 
+To compare additional offline methods in the same build, pass a trusted
+AxonMill strategy file. The builder resolves the file before switching to
+its private working directory. Only the optimizer interprets its contents.
+
+```sh
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" candidate \
+  --auto-tune 128 --strategy-file ./strategies.json --protect-from decoder/sources.json
+```
+
+Use an optimizer supporting `decoder-strategies-v1`. Programs referenced by
+the file run with your permissions on the build host. Keep them separate
+from model inputs. The deployed runtime needs neither the programs nor
+the strategy file.
+
 Append `--event-trials` to try extra single-row schedules from the worker's
 GPU timings without building a collector. This requires a worker that
 reports dispatch keys and a matching optimizer. The same option is

@@ -71,6 +71,12 @@ SH
         test ! -e preview
         test -z "$(find . -maxdepth 1 -name '.decoder.*' -print -quit)"
     done
+    touch "strategy input.json"
+    status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--auto-tune --max-session-mib 128 --strategy-file $work/strategy input.json" \
+        "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --strategy-file "strategy input.json" || status=$?
+    test "$status" = 42
+    test ! -e preview
     graph=$(printf '%064d' 1)
     weights=$(printf '%064d' 2)
     jq -n --arg graph "$graph" --arg weights "$weights" '

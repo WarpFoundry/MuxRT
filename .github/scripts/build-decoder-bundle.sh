@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -37,6 +37,7 @@ shift 3
 decode=
 protected=
 collector=
+strategy=
 events=
 case "$#" in
     0)
@@ -46,7 +47,8 @@ case "$#" in
             *--fast-decode*) set -- --fast-decode;;
             *) set -- --prefill-rows 512 --stream-turns 16;;
         esac;;
-    2|3|4|5|6|7)
+    1) usage;;
+    *)
         [ "$1" = --auto-tune ] || usage
         case "$2" in ''|0*|*[!0-9]*) usage;; esac
         budget=$2
@@ -67,6 +69,10 @@ case "$#" in
                     [ "$#" -ge 2 ] && [ -z "$collector$events" ] || usage
                     collector=$(realpath -e -- "$2")
                     test -f "$collector";;
+                --strategy-file)
+                    [ "$#" -ge 2 ] && [ -z "$strategy" ] || usage
+                    strategy=$(realpath -e -- "$2")
+                    test -f "$strategy";;
                 --protect-from)
                     [ "$#" -ge 2 ] && [ -z "$protected" ] || usage
                     # The source graph digest omits the chosen physical plan.
@@ -89,12 +95,12 @@ case "$#" in
             esac
             shift 2
         done
+        if [ -n "$strategy" ]; then set -- --strategy-file "$strategy"; fi
         if [ -n "$protected" ]; then set -- --protect-graph "$protected"; fi
         if [ -n "$decode" ]; then set -- --decode-first "$@"; fi
         if [ -n "$events" ]; then set -- --event-trials "$@"; fi
         if [ -n "$collector" ]; then set -- --calibrate-with "$collector" "$@"; fi
         set -- --auto-tune --max-session-mib "$budget" "$@";;
-    *) usage;;
 esac
 work=$(mktemp -d -- "$(dirname -- "$output")/.decoder.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT

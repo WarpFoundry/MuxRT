@@ -166,33 +166,6 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
                 plans_sha256=plans, session_mib=reservations, physical_nodes=counts), manifests
 
 
-def inspect_denoiser(folder, *, requested=None):
-    package = folder/"package"
-    manifest = json.loads((package/"muxrt_model.json").read_bytes())
-    target = manifest["targets"]["cuda"]
-    config = json.loads((package/"plugin.json").read_bytes())
-    width = config.pop("batch_size", 1)
-    sessions = target["max_sessions"]
-    memory = target["session_mib"]["$device"]
-    if (any(type(v) is not int for v in (width, sessions, memory))
-            or not 1 <= width <= min(sessions, 8) or sessions > 64 or memory < 1):
-        raise ValueError("invalid diffusion session policy")
-    if requested is not None and width != requested:
-        return width, None
-    if (target.pop("step_batch", {}) != ({"diffuse": width} if width > 1 else {})
-            or target.pop("open_batch", []) != (["diffuse"] if width > 1 else [])
-            or target["native_worker"] != "worker"):
-        raise ValueError("inconsistent batch policy")
-    inputs = [json.loads((package/name).read_bytes()) for name in ("config.json", "scheduler_config.json")]
-    deployment = json.loads((folder/"deploy.json").read_bytes())
-    if deployment != dict(models=[dict(device="gpu", path="package", prewarm=False)]):
-        raise ValueError("unexpected deployment")
-    return width, dict(max_sessions=sessions,
-                       session_mib=memory, worker_sha256=sha(package/"worker"),
-                       graph_sha256=digest([manifest, config, inputs]),
-                       weights_sha256=sha(package/"diffusion_pytorch_model.safetensors"))
-
-
 def static_identity(folder):
     """Bind a static graph choice to the exact files used by stream --reuse."""
     package = folder/"package"
@@ -299,13 +272,24 @@ def select_bound(policy, host, folders, budget):
     return matches[0]
 
 
-def select(policy, host, folders, budget):
+def select(policy, host, folders, budget, *, profile="graph"):
     """Return a measured deployment only after checking local constraints."""
     if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1", "graph-burst-v1", "graph-matrix-v1"):
         return select_bound(policy, host, folders, budget)
-    schemas = ("graph-batch-fixed-v1", "graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
-    if not isinstance(policy, dict) or policy.get("schema") not in schemas:
-        raise ValueError("unsupported batch policy")
+    schema = policy.get("schema") if isinstance(policy, dict) else None
+    if schema in ("graph-batch-fixed-v1", "graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1"):
+        return select_width(policy, host, folders, budget, inspect,
+                            by_plan=schema in ("graph-routed-plan-v1", "graph-plan-v1"), decoder=True)
+    if schema in ("denoiser-batch-v1", "denoiser-plan-v1"):
+        if profile != "graph":
+            raise ValueError("unsupported batch policy: install the full graph builder for denoiser policies")
+        from .denoiser_batch import inspect_denoiser
+        return select_width(policy, host, folders, budget, inspect_denoiser,
+                            by_plan=schema == "denoiser-plan-v1", decoder=False)
+    raise ValueError("unsupported batch policy")
+
+
+def select_width(policy, host, folders, budget, read_package, *, by_plan, decoder):
     width = policy["batch_size"]
     total = policy["total_session_mib"]
     ceiling = policy["max_session_mib"]
@@ -314,22 +298,19 @@ def select(policy, host, folders, budget):
         raise ValueError("invalid batch size or session budget")
     if policy["host_sha256"] != sha(host) or policy["hardware"] != hardware(host):
         raise ValueError("host or device differs from replay")
-    by_plan = policy["schema"] in ("graph-routed-plan-v1", "graph-plan-v1", "denoiser-plan-v1")
-    diffusion = policy["schema"] in ("denoiser-plan-v1", "denoiser-batch-v1")
     if policy["schema"] == "graph-routed-plan-v1" and width < 2:
         raise ValueError("expected a multi-session decoder")
     if policy["schema"] == "graph-plan-v1" and width != 1:
         raise ValueError("decoder plan requires a single session")
-    read_package = inspect_denoiser if diffusion else inspect
     fixed = policy["schema"] == "graph-batch-fixed-v1"
     if fixed:
         if policy["scheduler"] != current_scheduler():
             raise ValueError("scheduler differs from the measured batch policy")
         if policy["device_sha256"] != hashlib.sha256(CudaDevice(host).queue.encode()).hexdigest():
             raise ValueError("different CUDA device")
-    if not (fixed or diffusion) and "max_sessions" in policy:
+    if decoder and not fixed and "max_sessions" in policy:
         raise ValueError("unexpected admission limit in legacy policy")
-    sessions = policy["max_sessions"] if diffusion or fixed else width
+    sessions = policy["max_sessions"] if not decoder or fixed else width
     if type(sessions) is not int or not width <= sessions <= 64:
         raise ValueError("invalid admission limit")
     if "required_shared" in policy or "operator_widths" in policy:
@@ -338,7 +319,7 @@ def select(policy, host, folders, budget):
         if (not isinstance(required, list) or not required
                 or any(not isinstance(k, str) or not k for k in required)
                 or not isinstance(peaks, dict)
-                or (not diffusion and any(not k.startswith(("prefill.", "decode.")) or not k.partition(".")[2]
+                or (decoder and any(not k.startswith(("prefill.", "decode.")) or not k.partition(".")[2]
                                           for k in peaks))
                 or any(type(v) is not int or not (v == 0 or 2 <= v <= width) for v in peaks.values())
                 or any(peaks.get(k) != (width if width > 1 else 0) for k in required)):
@@ -346,7 +327,7 @@ def select(policy, host, folders, budget):
     chosen = None
     for folder in folders:
         if fixed:
-            actual, identity = inspect(folder, requested=width, fixed_sessions=sessions)
+            actual, identity = read_package(folder, requested=width, fixed_sessions=sessions)
         else:
             actual, identity = read_package(folder, requested=width)
         if width != actual:
@@ -365,7 +346,7 @@ def select(policy, host, folders, budget):
     return chosen
 
 
-def main(argv=None, *, host=None):
+def main(argv=None, *, host=None, profile="graph"):
     prog = "muxrt import --graph --select" if host else None
     parser = argparse.ArgumentParser(prog=prog, description=__doc__, allow_abbrev=False)
     parser.add_argument("policy", type=Path)
@@ -375,7 +356,7 @@ def main(argv=None, *, host=None):
     parser.add_argument("--max-session-mib", type=int, required=True)
     args = parser.parse_args(argv)
     try:
-        print(select(json.loads(args.policy.read_bytes()), host or args.host, args.folders, args.max_session_mib))
+        print(select(json.loads(args.policy.read_bytes()), host or args.host, args.folders, args.max_session_mib, profile=profile))
     except (KeyError, ValueError, TypeError, OSError) as error:
         parser.error(str(error))
 

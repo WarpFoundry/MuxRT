@@ -9,7 +9,8 @@ import struct
 import subprocess
 import tempfile
 
-from builders.graph.batch import inspect_denoiser, sha
+from builders.graph.batch import sha
+from builders.graph.denoiser_batch import inspect_denoiser
 from builders.graph.device import hardware
 from .denoise_batch import jobs, outputs
 from .denoise_latents import instrument

@@ -40,10 +40,16 @@ if [ "${2:-}" = --decoder-only ]; then
     test ! -e unexpected
     builder=$root/libexec/muxrt-graph
     test ! -e "$builder/providers"
-    for module in __main__ spatial denoiser vae; do
+    for module in __main__ spatial denoiser denoiser_batch vae; do
         test ! -e "$builder/graph/$module.py"
     done
+    for schema in denoiser-batch-v1 denoiser-plan-v1; do
+        printf '{"schema":"%s"}\n' "$schema" > excluded.json
+        if "$host" import --graph --select excluded.json missing --max-session-mib 4 2>error; then exit 1; fi
+        grep -q 'unsupported batch policy' error
+    done
 elif [ "${2:-}" = --graph-only ]; then
+    test -f "$root/libexec/muxrt-graph/graph/denoiser_batch.py"
     providers=$root/libexec/muxrt-graph/providers
     for name in ddpm sd15; do
         test -x "$providers/$name/worker"

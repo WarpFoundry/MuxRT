@@ -1,12 +1,26 @@
 # 需求、实现与提交对照
 
+## 自回归构建包和独立验收工具（2026-12-22）
+
+[构建脚本](../.github/scripts/package-graph-builder.sh)将去噪模型批处理检查器限定在完整图构建包。
+两个实际安装目录均通过[安装包测试](../.github/scripts/smoke-graph-builder.sh)。
+用同一组最小策略样例验证，两种安装都接受 graph-plan-v1 和 graph-batch-v1。
+只有完整包接受 denoiser-plan-v1 和 denoiser-batch-v1，自回归包在额外放入旧检查器文件后仍拒绝这两种策略。
+这些检查覆盖策略选择，未运行扩散推理。
+
+AxonMill c42c507 将双图、流式输出与前缀重放校验独立为 check_decoder。
+自回归可执行文件排除了混合服务检查模块，本机同环境下从 110225 字节减至 107452 字节。
+两仓相关测试分别通过 149 和 95 项。用新包从 SmolLM2-135M-Instruct 导出 ONNX 和 Torch 图，
+核验 272 个参数张量，移除构建目录后两次原生文本输出一致。
+复算[上轮外部验收](../replays/evidence/graph-checkpoint/decoder-runtime-suite/)与原报告逐字节一致，仍未通过发布标准。
+
 ## 单会话 CUDA L2 缓存策略
 
 [同制品双图复测](../replays/evidence/graph-checkpoint/session-cache/)使用设备上报的容量判断整个会话能否放入持久化缓存区。
 18 MiB 会话的解码吞吐提高约 1.3% 到 5.1%，79 MiB 会话超过设备上限，自动跳过。
 显存峰值和两组各 384 题的原生答案保持一致，部分启动顺序下首词变慢。
-
 本次仅比较工作进程版本，未重新运行外部引擎。
+
 ## BF16 自回归双基线复验（2026-12-22）
 
 [原生部署实测](../replays/evidence/graph-checkpoint/decoder-runtime-suite/)未通过，未生成发布目录。

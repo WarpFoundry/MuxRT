@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from builders.graph.batch import digest, inspect_denoiser, sha
+from builders.graph.batch import digest, sha
+from builders.graph.denoiser_batch import inspect_denoiser
 from builders.graph.device import hardware
 from replays.benchmarks.graph_batch import coverage, matched_packages, paired
 

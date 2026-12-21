@@ -1,5 +1,21 @@
 # 需求、实现与提交对照
 
+## 双图服务验证
+
+2026-12-21，在 RTX 5060 Ti 上使用下节的两个 BF16 解码器，按
+[双图部署步骤](../builders/graph/README.md#双图部署)运行实际宿主。SmolLM2 分别从
+[ONNX](../replays/evidence/graph-checkpoint/resident-deployment/service.json) 和
+[Torch](../replays/evidence/graph-checkpoint/resident-deployment/torch-service.json) 导入，Qwen3 包固定。
+每组先拒绝未知任务和非法 token，再向两个会话槽同时提交四个请求，最后单独提交跨模型请求对。
+输入长度为 32 和 64，各生成 17 个 ID。两组各 102 个 ID 全部匹配独立运行。
+最后一对的调度轮次交错。该验证只覆盖指定输入与贪心序列。
+
+AxonMill `c5c4372` 复算源图计划摘要、校验权重和历史回放输出，见
+[ONNX 核验](../replays/evidence/graph-checkpoint/resident-deployment/checked.json) 和
+[Torch 核验](../replays/evidence/graph-checkpoint/resident-deployment/torch-checked.json)。
+GPU 预留为常驻 1842 MiB、会话 2 × 77 MiB、工作区 16 MiB，共 2012 MiB。
+该值来自部署清单。下节的进程、额度和回放方式不同，服务吞吐、实际峰值和故障恢复仍待测。
+
 ## 两个独立解码器共驻实验
 
 2026-12-21，AxonMill `ea6c102`，RTX 5060 Ti，逻辑 CPU 3。SmolLM2-135M-Instruct

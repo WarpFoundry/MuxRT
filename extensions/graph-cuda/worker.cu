@@ -3,6 +3,7 @@
 #include <muxrt/weight_upload.cuh>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/tensor_batch.hpp>
+#include <muxrt/serial_models.hpp>
 #include <muxrt/request_rows.cuh>
 #include <muxrt/tensor_timing.hpp>
 #include <muxrt/bf16_projection_rows.cuh>
@@ -1089,8 +1090,8 @@ public:
 
 static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                                   const std::filesystem::path& root, const Json& plan,
-                                  Json* inspected=nullptr) {
-    const auto path = root/"weights.bin";
+                                  Json* inspected=nullptr,const char* file="weights.bin") {
+    const auto path = root/file;
     const auto bytes = std::filesystem::file_size(path);
     require(bytes%2==0 && (inspected || bytes<=pool->grant_bytes()), "invalid graph weight extent");
     // The offline inspector reads only mask values and metadata. Map the
@@ -1147,6 +1148,31 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
     }
     return std::make_unique<RoutedDecoder>(std::move(base),std::move(candidate),std::move(lengths),rule);
 }
+// One host admission domain. Both slots may be assigned to either child.
+// File paths and device grants always come from the enclosing deployment.
+static std::unique_ptr<Model> load_group(const std::shared_ptr<CudaFixedPool>& pool,
+                                        const std::filesystem::path& root,const Json& plan) {
+    const auto& options=plan.at("options");
+    const auto& members=options.at("resident_graphs");
+    require(members.is_array() && members.size()==2 && !options.contains("graph") &&
+            !options.contains("length_route") && plan.at("max_sessions")==2 &&
+            plan.at("tasks").size()==2 && plan.at("compute").size()==1,"invalid resident graph group");
+    auto group=std::make_unique<SerialModels>();
+    for (size_t i=0;i<members.size();++i) {
+        const auto& item=members.at(i);
+        auto task=item.at("task").get<string>();
+        const auto& g=item.at("graph");
+        require(item.size()==4 && !task.empty() && g.at("generation")=="greedy" &&
+                g.at("prefix").at("fallback").is_null() &&
+                std::find(plan.at("tasks").begin(),plan.at("tasks").end(),task)!=plan.at("tasks").end(),
+                "invalid resident decoder task");
+        Json child={{"options",{{"graph",g}}},{"compute",plan.at("compute")},
+                    {"session_mib",plan.at("session_mib")},{"max_sessions",2},
+                    {"execution_plan",item.at("execution_plan")},{"state_spec",item.at("state_spec")}};
+        group->bind(task,load(pool,root,child,nullptr,i ? "weights1.bin" : "weights0.bin"),"forward",2);
+    }
+    return group;
+}
 } // namespace graph
 
 int main(int argc,char** argv) try {
@@ -1160,6 +1186,7 @@ int main(int argc,char** argv) try {
     graph::require(argc==1,"invalid worker arguments");
     auto pool=std::make_shared<muxrt::CudaFixedPool>();
     return muxrt::serve_model([&](const auto& root,const auto& plan){
+        if (plan.at("options").contains("resident_graphs")) return graph::load_group(pool,root,plan);
         return graph::load(pool,root,plan);
     },pool.get());
 } catch (const std::exception& e) {

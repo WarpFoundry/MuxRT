@@ -1111,12 +1111,37 @@ for file in prefix-plan.json deploy.json package/{muxrt_model.json,weights.bin,w
 done
 ```
 
+### 双图部署
+
+A 和 B 是本地受信任的单流 BF16 增量贪心部署目录，可来自 Torch 或 ONNX。
+不支持已绑定批处理或长度路由的图。以下路径均使用绝对路径，GROUP 应尚不存在。
+
+```sh
+muxrt import --graph --group "$A" "$B" "$GROUP" --tasks small large
+echo '{"id":"a","model":"graph-group","task":"small","input":{"token_ids":[1024,1025],"max_new_tokens":2}}' |
+  muxrt run "$GROUP/deploy.json"
+```
+
+导入时安装包里的 worker 重新检查每张图及工作区。宿主统一管理两个槽位，任一任务
+可以同时使用两个槽位，因此每个槽位预留较大模型所需的空间。两个图独立维护历史，
+串行执行，共用一个固定池和进程，整组装卸。进程异常可能影响两个模型。
+
+以下命令从 MuxRT 源码目录发起服务验证，要求两图支持从 1024 起的连续 64 个输入 ID
+和 17 个生成 ID。PLAIN 和 REDUCED 对应下节相同顺序和相同源包的两份原生回放。
+核验历史输出时使用 32 或 64 个输入 ID。
+
+```sh
+python -m replays.benchmarks.graph_group "$(command -v muxrt)" "$GROUP" "$A" "$B" > "$SERVICE"
+(cd "$AXONMILL" && python -S -m axonmill.compilers.check_resident \
+  "$PLAIN" "$REDUCED" "$GROUP" "$SERVICE")
+```
+
 ### 两个独立解码器共驻实验
 
 [SerialModels](../../src/platform/native/include/muxrt/serial_models.hpp) 在串行命令循环中将任务名映射到独立模型。
-每个模型只允许一个活动会话。租用期间保留子模型及其缓冲区的所有权，转发预算和追加输入，
+本实验每个模型使用默认的单会话上限。租用期间保留子模型及其缓冲区的所有权，转发预算和追加输入，
 会话结束、取消或异常销毁后释放该槽位。该接口不合并权重、KV 页或执行图，不提供跨模型合批。
-默认 graph worker 仍按一个部署包运行。只有下列原生实验程序显式组合两个图实例。
+默认 graph worker 仍按一个部署包运行。下列实验绕过正式服务，独立控制两个实例。
 
 A 和 B 指向不同权重的单流 BF16 增量贪心图包。两个包都应由受信任的本地构建产生。
 要求同一设备，输入长度不超过任一包的预填充块和词表范围。复验时使用 CUDA 13、

@@ -1,0 +1,12 @@
+{
+  "host_sha256": "2cb6ead3f2aced5ba1f0ca50e587ef5e3366ffd236ebc1f9632f7601d98f2110",
+  "worker_sha256": "e090512c0ec79ea3e5d40c6c83267eb9d9a16099187e73cb1e8d8f0902387d4c",
+  "manifest_sha256": "8e171a8f1054acfbf82e41401df5d02909b720ccf4264c139ffe99eb28b3f734",
+  "reserved_mib": 2012,
+  "matched_tokens": 102,
+  "replay_length": 32,
+  "tasks": [
+    "small",
+    "large"
+  ]
+}

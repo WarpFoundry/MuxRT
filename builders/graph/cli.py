@@ -1,4 +1,5 @@
 import argparse
+import sys
 import json
 from pathlib import Path
 from .ir import apply_plan, inspect_plan
@@ -6,7 +7,10 @@ from .frontends import torch_graph, onnx_graph
 
 
 def main(worker=None):
-    policies = ("For measured policies use muxrt import --graph --route --help or "
+    if sys.argv[1:2] == ["--group"]:
+        from .group import main as package_group
+        return package_group(worker)
+    policies = ("For co-resident decoders use --group --help. For measured policies use muxrt import --graph --route --help or "
                 "muxrt import --graph --select --help.") if worker else None
     parser = argparse.ArgumentParser(epilog=policies,
                                      prog="muxrt import --graph" if worker else None, allow_abbrev=False,

@@ -761,7 +761,18 @@ def check(args, root):
             assert data.get("key_views", {}) == ({"n2": "n0"} if phase == "append" else {})
             graph.package(dest, args.worker, plan=data)
             samples, peak, turns = run(args.host, dest, cases, expected, phase)
+            # A stop ends a request even if the client asked for a continuation.
+            later = next(i for i, token in enumerate(ids) if token != ids[0])
+            for stops, budget, want in [([], 33, ids), ([ids[0]], 1, ids[:1]),
+                                        ([ids[later]], 33, ids[:later+1])]:
+                row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=budget,
+                                                 stop_ids=stops, more_generation=(budget == 1)))
+                assert row.get("ok") == dict(token_ids=want), row
             if gold is None:
+                for stops in (1, [-1], [vocab], [1.5]):
+                    row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=2,
+                                                     stop_ids=stops))
+                    assert "ok" not in row and "stop" in str(row), row
                 for p, n, reason in [([], 1, "token count"), ([vocab], 2, "out of vocabulary"),
                                      ([-1], 1, "out of vocabulary"), ([0], 0, "generation length"),
                                      ([0, 7], capacity, "generation length")]:

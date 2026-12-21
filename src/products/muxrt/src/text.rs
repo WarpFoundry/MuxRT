@@ -76,13 +76,17 @@ fn generate(dir: &Path, prompt: &str, limit: usize) -> Result<String> {
     };
     let request = serde_json::from_value(
         json!({"id":"completion","model":plan.model,"task":"forward",
-        "input":{"token_ids":encoded.get_ids(),"max_new_tokens":limit}}),
+        "input":{"token_ids":encoded.get_ids(),"max_new_tokens":limit,"stop_ids":cfg.eos_token_ids}}),
     )?;
     let output = muxrt::with_stream_placement(&catalog, || {
         muxrt::Executor::load(&catalog, &plan.id, dir)?.complete(request)
     })?;
     let ids: Vec<u32> = serde_json::from_value(output["token_ids"].clone())?;
-    ensure!(ids.len() == limit, "incomplete decoder output");
+    ensure!(
+        ids.len() == limit
+            || (ids.len() < limit && ids.last().is_some_and(|id| cfg.eos_token_ids.contains(id))),
+        "incomplete decoder output"
+    );
     decode(&tokenizer, &cfg.eos_token_ids, &ids)
 }
 

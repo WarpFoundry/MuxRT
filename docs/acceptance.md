@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 自回归生成提前结束
+
+2026-12-21，在 RTX 5060 Ti 上用 AxonMill 2cdac43 导出 Torch 和 ONNX 两份图，
+容量 128，预填充块 16，生成上限 32。分别用空停止列表与检查点 EOS 运行同一条算术问答。
+SmolLM2-135M-Instruct 的执行步数从 33 降为 12，Qwen3-0.6B 从 33 降为 9。
+两入口均返回截至首个 EOS 的相同序列，与固定长度输出前缀一致。原生文本命令不显示 EOS。
+启用停止判断会逐步读取生成结果。此处仅验证提前结束，未测端到端加速。
+
 ## 自回归双来源校验与单份交付
 
 2026-12-21，MuxRT 2dd6adf9 和 AxonMill 2cdac43 已通过[独立安装包对照](../replays/evidence/graph-checkpoint/single-deployment/)。

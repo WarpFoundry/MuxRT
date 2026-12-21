@@ -66,8 +66,12 @@ bin/muxrt generate decoder "The capital of France is" 12
 This produces a greedy continuation of the raw prompt. No chat template
 is added. The tokenizer's own special-token processing is enabled and
 padding and truncation are disabled. The optional final argument sets
-the generation budget, default 16. The graph computes the full budget
-and the displayed text ends before the first EOS token. The prompt
+the generation budget, default 16. Generation stops at the first configured EOS and
+the displayed text excludes it. Raw greedy requests can pass an array
+of vocabulary IDs in `stop_ids`. The final response includes the matched
+ID even with `more_generation`. Prompt tokens never trigger a stop.
+Omitting the array or passing `[]` retains fixed-budget execution.
+Checking stops requires reading each generated ID on the host. The prompt
 and requested generation must fit the exported capacity.
 
 ## Other imports and deployment

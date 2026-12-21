@@ -101,6 +101,12 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
                       int capacity, int first, int end, bool greedy) {
     if (frame.position==0) {
         require(!frame.request.contains("_prediction_begin"),"reserved prediction cursor");
+        if (frame.request.contains("stop_ids")) {
+            const auto& stops=frame.request.at("stop_ids");
+            require(greedy && stops.is_array(),"stop_ids requires an array and a generation plan");
+            for (const auto& id:stops)
+                require(id.is_number_integer() && id>=0 && id<table.shape[0],"stop ID out of vocabulary");
+        }
         if (frame.request.contains("stream_delta"))
             require(greedy && frame.request.at("stream_delta").is_boolean(),
                     "stream_delta requires a boolean and a generation plan");
@@ -177,10 +183,15 @@ static Decision finish_tokens(const Json& input, const string& phase, uint64_t p
     // The other slots are initialized to zero by argmax_token. The last
     // prompt prediction is also the first decode input, so a direct command
     // can validate it together with the rest of the generated range.
-    if (fence && !wait && end>=prompt && end<steps && (narrow || count==1)
+    // A stop is a request boundary. Only defer host validation when
+    // no sampled ID can end this request before the budget is consumed.
+    auto stops=input.find("stop_ids");
+    const bool check_stop=stops!=input.end() && !stops->empty() && !wait && end>=prompt;
+    if (fence && !check_stop && !wait && end>=prompt && end<steps && (narrow || count==1)
             && fence->defer(sample,end-1))
         return {next,nullptr,count,"tokens"};
 
+    bool stopped=false;
     std::vector<int> ids;
     if (wait || end<steps || (!narrow && count>1)) {
         if (skip && (wait || end<prompt)) {
@@ -193,19 +204,23 @@ static Decision finish_tokens(const Json& input, const string& phase, uint64_t p
             auto* src=static_cast<const int*>(sample.data())+(count-n);
             check(cudaMemcpy(latest,src,n*sizeof(int),cudaMemcpyDeviceToHost));
             for (uint64_t i=0;i<n;++i) require(latest[i]>=0,"nonfinite generation logits");
-            // A terminal multi-row block ends at the first generated token.
-            // Reuse the validated ID instead of issuing a second transfer.
-            if (!wait && end==steps) ids.push_back(latest[n-1]);
+            // Only the last prompt row predicts a generated ID. Ignore
+            // teacher-forced rows, including any temporary prompt boundary.
+            if (check_stop)
+                stopped=std::find(stops->begin(),stops->end(),latest[n-1])!=stops->end();
+            if (!wait && end==prompt && (end==steps || stopped)) ids.push_back(latest[n-1]);
         }
         if (wait) return {phase,nullptr,count,"tokens",{{"accepted_tokens",end}}};
-        if (end<steps) return {next,nullptr,count,"tokens"};
+        if (end<steps && !stopped) return {next,nullptr,count,"tokens"};
     }
     auto begin=input.value("_prediction_begin",uint64_t(prompt-1));
-    require(begin>=prompt-1 && begin<steps,"invalid prediction cursor");
-    if (ids.empty()) ids=read_predictions(sample,begin,steps);
-    else require(begin==steps-1,"invalid terminal prediction block");
+    require(begin>=prompt-1 && begin<end,"invalid prediction cursor");
+    if (ids.empty()) ids=read_predictions(sample,begin,end);
+    else require(begin==end-1,"invalid terminal prediction block");
     if (fence) fence->covered();
-    if (input.value("more_generation",false))
+    if (check_stop && !stopped)
+        stopped=std::find(stops->begin(),stops->end(),ids.back())!=stops->end();
+    if (!stopped && input.value("more_generation",false))
         return {next,nullptr,count,"tokens",{{"token_ids",ids},{"position",steps}}};
     return {"",Json{{"token_ids",ids}},count,"tokens"};
 }

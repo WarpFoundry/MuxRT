@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 双入口候选权重的生命周期（2026-12-22）
+
+MuxRT f7c10451 支持直接从导出文件构建候选，AxonMill 31d901c 验证整组候选后释放自建基础包的权重。
+[新旧版本对照](../replays/evidence/graph-checkpoint/direct-staging/)覆盖两种导入顺序，两个检查点各自的候选权重文件峰值减半。
+两份最终制品保持独立，候选输出和权重审核一致。两仓分别通过 95 和 112 项测试。
+[五种权重布局实测](../replays/evidence/graph-checkpoint/panel-layouts/)未发现稳定的跨模型提速，保留设备默认方案。
+未重跑外部引擎，发布条件未满足。
+
 ## 整段解码 CUDA Graph 回放（2026-12-22）
 
 MuxRT 854a66f4 使用[独立测试工作进程](../replays/evidence/graph-checkpoint/decode-burst/)捕获首 token 后的 15 步。

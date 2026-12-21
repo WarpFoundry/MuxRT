@@ -1,0 +1,66 @@
+{
+  "schema": "graph-decoder-v1",
+  "selected": "combined",
+  "screened": "combined",
+  "artifact": {
+    "graph_sha256": "1ac666ecac90d17d5f6538e20b75ee0cdaea5bf000fc4d981ed19f01ca4a15f1",
+    "worker_sha256": "27bee187792946cfa7d3547c23f7e7e4e4962ad53cf77735e8c273b9006ecae2",
+    "weights_sha256": "404b5ef3003eb4747da6c69920691d661893f39e473072916f46e9bd742d3d18",
+    "session_mib": 17,
+    "manifest_sha256": "66a35d5842906ef4148f1da2977221af3d26f273de86a43a30afc23b9566c2f9"
+  },
+  "max_session_mib": 128,
+  "scores": {
+    "screen": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "paired": {
+        "speedup": 0.9455121181271933,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.9208996327397384,
+        "decode_speedup": 0.9707824107451121
+      },
+      "combined": {
+        "speedup": 1.0711242395049143,
+        "failures": [],
+        "first_speedup": 1.0719366255434712,
+        "decode_speedup": 1.0703124691474153
+      }
+    },
+    "holdout": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "paired": {
+        "speedup": 0.9862885189397091,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.9876488888210123,
+        "decode_speedup": 0.9849300228075033
+      },
+      "combined": {
+        "speedup": 1.054775962696419,
+        "failures": [],
+        "first_speedup": 1.0514643000956643,
+        "decode_speedup": 1.0580980556172335
+      }
+    }
+  },
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "60b60270c3e59aea42b448789f51f6cf881a5b446ca44116a9180d8defa0299b",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "report_sha256": "5b4a3b1b02ce7388403b4f8aee9b72c86c9d95f48600af3a68e0ae527ed34b03",
+  "repeat_sha256": [
+    "0c078425adc7ef67840ee61f0a0de3d88780a44ac05a2e32ff26962d85818d8d"
+  ]
+}

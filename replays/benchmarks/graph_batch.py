@@ -8,6 +8,7 @@ import subprocess
 import time
 
 from builders.graph.batch import digest, inspect, sha
+from builders.graph.wire import outputs
 from builders.graph.device import hardware
 
 
@@ -19,16 +20,6 @@ def jobs(lengths, count, trace=False, *, logits=False, vocab=None):
     return b"".join((json.dumps(dict(model="graph", task="forward", trace=trace, id=str(i),
         input=dict(token_ids=tokens(i, n), max_new_tokens=count,
                    trace_logits=logits)))+"\n").encode() for i, n in enumerate(lengths))
-
-
-def outputs(rows, size, count):
-    ids = {r["id"]: r["ok"]["token_ids"] for r in rows}
-    if (len(rows) != size or set(ids) != {str(i) for i in range(size)}
-            or any(not isinstance(tokens, list) or len(tokens) != count
-                   or any(type(token) is not int or token < 0 for token in tokens)
-                   for tokens in ids.values())):
-        raise ValueError("missing or incomplete request")
-    return digest(ids)
 
 
 def matched_packages(folders, inspector, task, compare_workers):

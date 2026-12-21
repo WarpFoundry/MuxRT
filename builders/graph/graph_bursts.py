@@ -3,9 +3,8 @@ import json
 import subprocess
 from time import perf_counter_ns
 
-from builders.graph.batch import burst_identity, digest
-from .graph_baseline import receive
-from .graph_batch import outputs
+from .batch import burst_identity, digest
+from .wire import outputs, receive
 
 
 def validate(panels):

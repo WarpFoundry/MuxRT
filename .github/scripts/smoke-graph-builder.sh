@@ -19,6 +19,15 @@ cd "$work"
 echo 'raise RuntimeError("unexpected module search path")' > argparse.py
 export PYTHONPATH=$work
 "$host" import --graph --help | grep -q -- '--plan'
+"$host" import --graph --measure --help | grep -q -- '--matrix-bursts'
+if "$host" import --graph --measure --host fake --base out --screen a --holdout b --candidate trial alt 2>error; then exit 1; fi
+grep -q 'unrecognized arguments: --host' error
+python3 -I - "$PWD/$root/libexec/muxrt-graph" <<'PYTHON'
+import sys
+sys.path.insert(0, sys.argv[1])
+from graph import bindings, libraries, measure, matrix_bursts, gpu_monitor
+assert not any(name in sys.modules for name in ("torch", "onnx", "axonmill", "replays"))
+PYTHON
 "$host" import --graph --route --help | grep -q -- '--max-session-mib'
 "$host" import --graph --select --help | grep -q -- '--max-session-mib'
 echo '{}' > invalid.json

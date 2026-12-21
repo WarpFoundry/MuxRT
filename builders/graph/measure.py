@@ -1,0 +1,246 @@
+"""Measure static regions or incremental decoder deployments on the same device in both launch orders."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from threading import Event
+from time import perf_counter_ns
+
+from .batch import decoder_identity, digest, inspect_pair, sha, static_identity
+from .device import CudaDevice
+from .native import collapse
+from .libraries import hashes
+from .wire import receive
+from . import graph_bursts
+
+
+def graph(folder):
+    manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
+    return manifest["targets"]["cuda"]["worker_options"]["graph"]
+
+
+def inspect(folders):
+    artifacts = {k: static_identity(f) for k, f in folders.items()}
+    base = artifacts["original"]
+    original = graph(folders["original"])
+    sources = json.loads((folders["original"]/"mapping.json").read_bytes())["sources"]
+    if len({digest(v) for v in artifacts.values()}) != len(folders):
+        raise ValueError("expected distinct candidates")
+    retained = hashes(base) if base["library_sha256"] else []
+    if retained and any(hashes(a)[:len(retained)] != retained for a in artifacts.values()):
+        raise ValueError("changed library for retained native calls")
+    for name, artifact in artifacts.items():
+        if name == "original":
+            continue
+        folder = folders[name]
+        plan = json.loads((folder/"mapping.json").read_bytes())["native_plan"]
+        expected, _ = collapse(original, sources, plan)
+        if (artifact["worker_sha256"] != base["worker_sha256"]
+                or artifact["weights_sha256"] != base["weights_sha256"]
+                or plan["weights_sha256"] != base["weights_sha256"]
+                or hashes(artifact) != hashes(plan)
+                or digest(expected) != digest(graph(folder))):
+            raise ValueError("candidate does not implement the offered regions on the same base")
+    return artifacts
+
+
+def decoder_plans(folders, maximum):
+    artifacts = {k: decoder_identity(f, maximum) for k, f in folders.items()}
+    if len({item["graph_sha256"] for item in artifacts.values()}) != len(folders):
+        raise ValueError("duplicate physical decoder plan")
+    for name, folder in folders.items():
+        if name != "original":
+            inspect_pair([folders["original"], folder], maximum)
+    return artifacts
+
+
+def lengths(panels):
+    sizes = {}
+    for key, rows in panels.items():
+        sizes[key] = []
+        for row in rows:
+            if (not isinstance(row, dict) or set(row) != {"token_ids"}
+                    or not isinstance(row["token_ids"], list) or not row["token_ids"]
+                    or any(type(i) is not int or i < 0 for i in row["token_ids"])):
+                raise ValueError("expected a token_ids prompt without generation overrides")
+            sizes[key].append(len(row["token_ids"]))
+    if sizes["screen"] != sizes["holdout"] or len(set(sizes["screen"])) < 2:
+        raise ValueError("expected matching panels with varied prompt lengths")
+    return sizes["screen"]
+
+
+RESUME = b'{"sequence":0,"end":true,"data":{"max_new_tokens":16}}\n'
+
+
+def exchange(proc, packet, length):
+    start = perf_counter_ns()
+    proc.stdin.write(packet)
+    proc.stdin.flush()
+    reply, first = receive(proc)
+    if length is None:
+        if set(reply) != {"ok"}:
+            raise ValueError("unexpected forward result")
+        return digest(reply["ok"]), first-start, None
+    proc.stdin.write(RESUME)
+    proc.stdin.flush()
+    final, end = receive(proc)
+    ids = final["ok"]["token_ids"]
+    if (not isinstance(ids, list) or len(ids) != 17 or any(type(i) is not int or i < 0 for i in ids)
+            or reply != {"partial": {"position": length, "token_ids": ids[:1]}}):
+        raise ValueError("unexpected first token, position or continuation")
+    return digest(ids), first-start, end-first
+
+
+WARM_NS = 150_000_000
+
+
+def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None, protocol=graph_bursts):
+    bursts = scheduler is not None
+    if prompts:
+        panel = [dict(item, max_new_tokens=1, more_generation=True) for item in panel]
+    packets = [protocol.wire(item) for item in panel] if bursts else [(json.dumps(dict(id=str(i), model="graph", task="forward", input=item),
+                           allow_nan=False, separators=(",", ":"))+"\n").encode()
+               for i, item in enumerate(panel)]
+    stop = Event()
+    samples = [[] for _ in panel]
+    decode = [[] for _ in panel]
+    outputs = [None]*len(panel)
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, MUXRT_CACHE=tmp)
+        for key in ("MUXRT_MEASURE_WORKER_STEPS", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE"):
+            env.pop(key, None)
+        command = [host, "stream", folder/"deploy.json", "--reuse"]
+        if bursts:
+            command = [host, "run", folder/"deploy.json"]
+            env["MUXRT_POLICY"] = scheduler
+        with subprocess.Popen(command, env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True) as proc:
+            def watch():
+                peak = 0
+                while not stop.wait(.01):
+                    peak = max(peak, monitor.sample(proc.pid))
+                return peak
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                observed = pool.submit(watch)
+                try:
+                    # Exclude the first complete pass (including process startup)
+                    # from the minimum resident warmup interval.
+                    warmup = 0
+                    ready = None
+                    while len(samples[0]) < repeats:
+                        for i, packet in enumerate(packets):
+                            if bursts:
+                                result, elapsed, tail = protocol.exchange(proc, packet, panel[i])
+                            else:
+                                result, elapsed, tail = exchange(proc, packet, prompts[i] if prompts else None)
+                            if outputs[i] is not None and result != outputs[i]:
+                                raise ValueError("unstable forward output")
+                            outputs[i] = result
+                            if ready is not None:
+                                samples[i].append(elapsed)
+                                if prompts or bursts:
+                                    decode[i].append(tail)
+                        if ready is None:
+                            warmup += 1
+                            if warmup == 1:
+                                begin = perf_counter_ns()
+                            elif perf_counter_ns()-begin >= WARM_NS:
+                                ready = perf_counter_ns()-begin
+                                warm = monitor.sample(proc.pid)
+                    final = monitor.sample(proc.pid)
+                    proc.stdin.close()
+                    if proc.wait(timeout=30) or proc.stdout.read():
+                        raise RuntimeError("unexpected stream termination")
+                finally:
+                    stop.set()
+                    if proc.poll() is None:
+                        proc.kill()
+                peak = max(observed.result(), warm, final)
+        if bursts:
+            widths = [protocol.bindings(command, env, case, expected)
+                      for case, expected in zip(panel, outputs, strict=True)]
+    if min(warm, final) <= 0:
+        raise RuntimeError("no GPU worker observed")
+    row = dict(peak_bytes=peak, warmup_rounds=warmup, warmup_ns=ready, outputs=outputs)
+    if bursts:
+        return dict(row, latency_ns=samples, completion_ns=decode, bindings=widths)
+    if prompts:
+        return dict(row, first_ns=samples, next16_ns=decode)
+    return dict(row, latency_ns=samples)
+
+
+def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, scheduler=None, matrix=False):
+    if (matrix and not scheduler) or (decoder and scheduler):
+        raise ValueError("choose one graph comparison mode")
+    protocol = graph_bursts
+    if matrix:
+        from . import matrix_bursts as protocol
+    bursts = scheduler is not None
+    if len(folders) < 2 or repeats < 7:
+        raise ValueError("expected alternatives and at least seven samples")
+    hashes = {key: [digest(item) for item in rows] for key, rows in panels.items()}
+    ids = [key for group in hashes.values() for key in group]
+    if min(map(len, hashes.values())) < 3 or len(set(ids)) != len(ids):
+        raise ValueError("expected distinct screening and holdout inputs")
+    device = CudaDevice(host)
+    monitor = monitor_factory()
+    identity = monitor.identity()
+    if identity["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest():
+        raise ValueError("NVML and host selected different devices")
+    prompts = lengths(panels) if decoder else None
+    profiles = (protocol.validate(panels, graph(folders["original"])) if matrix else
+                protocol.validate(panels) if bursts else None)
+
+    def identities():
+        if bursts:
+            return protocol.inspect(folders, profiles, scheduler)
+        return decoder_plans(folders, max(prompts)) if decoder else inspect(folders)
+    artifacts = identities()
+    report = dict(schema="static-replay-v1", hardware=device.hardware, device_sha256=identity["device_sha256"],
+                  host_sha256=sha(host), artifacts=artifacts, cases=hashes, repeats=repeats, runs=[])
+    if bursts:
+        report.update(schema="matrix-replay-v1" if matrix else "burst-replay-v1",
+                      profiles=profiles, scheduler=scheduler)
+    if decoder:
+        report.update(schema="decoder-replay-v1", prompt_lengths=prompts, generated=17)
+    for key in ("screen", "holdout"):
+        panel = panels[key]
+        for order in (list(folders), list(reversed(folders))):
+            for name in order:
+                row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler, protocol)
+                report["runs"].append(dict(panel=key, name=name, **row))
+    if (identities() != artifacts or monitor.identity() != identity
+            or sha(host) != report["host_sha256"] or CudaDevice(host).hardware != device.hardware):
+        raise ValueError("deployment or hardware changed during comparison")
+    return report
+
+
+def main(monitor_factory, argv=None, *, host=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
+                                     prog="muxrt import --graph --measure" if host else None)
+    if host is None:
+        parser.add_argument("--host", type=Path, required=True)
+    for opt in ("base", "screen", "holdout"):
+        parser.add_argument("--"+opt, type=Path, required=True)
+    parser.add_argument("--candidate", nargs=2, action="append", required=True, metavar=("NAME", "PATH"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bursts", choices=("interactive", "round-robin", "interactive-resident", "interactive-measured"),
+                      help="measure grouped requests with the specified host scheduler")
+    mode.add_argument("--matrix-bursts", choices=("interactive", "round-robin", "interactive-resident", "interactive-measured"))
+    mode.add_argument("--decoder", action="store_true", help="measure first token and next 16 separately")
+    parser.add_argument("--repeats", type=int, default=15)
+    args = parser.parse_args(argv)
+    folders = {"original": args.base}
+    for name, folder in args.candidate:
+        if not name.strip() or name in folders:
+            parser.error("expected unique candidate names")
+        folders[name] = Path(folder)
+    panels = {key: json.loads(getattr(args, key).read_bytes()) for key in ("screen", "holdout")}
+    print(json.dumps(compare(host or args.host, folders, panels, args.repeats, monitor_factory=monitor_factory,
+                             decoder=args.decoder, scheduler=args.bursts or args.matrix_bursts,
+                             matrix=bool(args.matrix_bursts)), indent=2))

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from .graph_variants import decoder_plans, digest, exchange, lengths
+from builders.graph.measure import decoder_plans, digest, exchange, lengths
 
 
 class VariantTests(TestCase):
@@ -16,8 +16,8 @@ class VariantTests(TestCase):
                 lengths(dict(screen=rows, holdout=bad))
 
     def test_first_and_decode_are_separate(self):
-        with patch("replays.benchmarks.graph_variants.perf_counter_ns", return_value=100), \
-                patch("replays.benchmarks.graph_variants.receive") as receive:
+        with patch("builders.graph.measure.perf_counter_ns", return_value=100), \
+                patch("builders.graph.measure.receive") as receive:
             ids = list(range(17))
             proc = SimpleNamespace(stdin=io.BytesIO())
             first = {"partial": {"position": 4, "token_ids": [0]}}
@@ -32,7 +32,7 @@ class VariantTests(TestCase):
             receive.side_effect = [({"ok": {"values": [2]}}, 180)]
             self.assertEqual(exchange(proc, b"static\n", None), (digest({"values": [2]}), 80, None))
 
-    @patch("replays.benchmarks.graph_variants.decoder_identity")
+    @patch("builders.graph.measure.decoder_identity")
     def test_repeated_physical_plan(self, read):
         read.return_value = {"graph_sha256": "a"*64}
         with self.assertRaisesRegex(ValueError, "duplicate"):
@@ -41,7 +41,7 @@ class VariantTests(TestCase):
 
 class BurstTests(TestCase):
     def test_disjoint_matching_profiles(self):
-        from .graph_bursts import validate
+        from builders.graph.graph_bursts import validate
 
         def panel(n):
             return [dict(prompts=[[n], [n+1]], generated=2),
@@ -54,10 +54,10 @@ class BurstTests(TestCase):
             with self.assertRaises(ValueError):
                 validate(dict(screen=screen, holdout=bad))
 
-    @patch("replays.benchmarks.graph_bursts.perf_counter_ns", return_value=100)
-    @patch("replays.benchmarks.graph_bursts.receive")
+    @patch("builders.graph.graph_bursts.perf_counter_ns", return_value=100)
+    @patch("builders.graph.graph_bursts.receive")
     def test_reply_times_follow_arrival_and_outputs_follow_ids(self, receive, clock):
-        from . import graph_bursts
+        from builders.graph import graph_bursts
 
         receive.side_effect = [(dict(id="1", ok=dict(token_ids=[3, 4])), 130),
                                (dict(id="0", ok=dict(token_ids=[5, 6])), 170)]
@@ -69,7 +69,7 @@ class BurstTests(TestCase):
 
 class MatrixBurstTests(TestCase):
     def test_iteration_profiles(self):
-        from .matrix_bursts import validate
+        from builders.graph.matrix_bursts import validate
 
         graph = dict(row_range=[1, 3], nodes=[dict(shape=[3, 1])], max_iterations=3)
         panels = {key: [dict(matrices=[[n], [n+1]*3], iterations=[1, 3]),
@@ -82,7 +82,7 @@ class MatrixBurstTests(TestCase):
                 validate(panels, graph)
 
     def test_matching_shapes_and_disjoint_values(self):
-        from .matrix_bursts import validate
+        from builders.graph.matrix_bursts import validate
 
         def panel(n):
             return [dict(matrices=[[n], [n+1]*3]), dict(matrices=[[n+2]*2, [n+3]*3])]
@@ -96,7 +96,7 @@ class MatrixBurstTests(TestCase):
                 validate(dict(panels, holdout=bad), graph)
 
     def test_reply_identity_and_shape(self):
-        from .matrix_bursts import outputs
+        from builders.graph.matrix_bursts import outputs
 
         a = dict(id="0", ok=dict(values=[2], shape=[1, 1]))
         b = dict(id="1", ok=dict(values=[7, 3], shape=[2, 1]))

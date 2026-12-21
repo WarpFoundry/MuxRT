@@ -10,7 +10,7 @@ def main(worker=None):
     if sys.argv[1:2] == ["--group"]:
         from .group import main as package_group
         return package_group(worker)
-    policies = ("For co-resident decoders use --group --help. For measured policies use muxrt import --graph --route --help or "
+    policies = ("For co-resident decoders use --group --help. For measurements use --measure --help. For measured policies use muxrt import --graph --route --help or "
                 "muxrt import --graph --select --help.") if worker else None
     parser = argparse.ArgumentParser(epilog=policies,
                                      prog="muxrt import --graph" if worker else None, allow_abbrev=False,

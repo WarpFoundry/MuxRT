@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from .graph_batch import outputs
-from .graph_bursts import wire
+from builders.graph.graph_bursts import wire
 
 
 def serve(host, deploy, env, packet, path):

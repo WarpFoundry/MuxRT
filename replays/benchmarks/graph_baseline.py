@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import random
-import select
 from statistics import median
 import subprocess
 import sys
@@ -13,6 +12,7 @@ import tempfile
 from threading import Event, Thread
 from time import perf_counter_ns
 
+from builders.graph.wire import receive
 from builders.graph.device import CudaDevice
 from .native_stock.paired import Monitor
 
@@ -127,21 +127,6 @@ def reference_command(engine, source, generated, capacity, env, capture=False):
     if capture:
         command.append(json.dumps([1, *LENGTHS]))
     return command
-
-
-def receive(proc, timeout=120):
-    data = getattr(proc, "pending", b"")
-    while b"\n" not in data:
-        if not select.select([proc.stdout], [], [], timeout)[0]:
-            proc.kill()
-            raise TimeoutError("engine response")
-        chunk = os.read(proc.stdout.fileno(), 65536)
-        if not chunk:
-            raise RuntimeError("engine exited before reply")
-        data += chunk
-    stamp = perf_counter_ns()
-    line, proc.pending = data.split(b"\n", 1)
-    return json.loads(line), stamp
 
 
 def request(proc, native, prompt, ident):

@@ -4,7 +4,7 @@ import json
 import math
 import subprocess
 
-from builders.graph.batch import digest
+from .batch import digest
 from . import graph_bursts
 
 inspect = partial(graph_bursts.inspect, matrix=True)

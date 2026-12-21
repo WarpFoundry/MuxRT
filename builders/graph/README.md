@@ -176,16 +176,36 @@ ABI 1 支持 BF16 矩阵前向图，行数可以固定或指定范围。每次�
 边界输入、图和库的摘要。没有合适的区域时保留原始部署。
 
 若多个库都能替换同一段子图，可以使用 AxonMill 的 `compete_regions`
-分别构建、验证和测量，最终只发布一个部署目录。测量入口由调用方指定。
+分别构建、验证和测量，最终只发布一个部署目录。默认调用安装版测量命令，调用方可替换测量入口。
 MuxRT 通过已有的 `import --graph --select` 校验最终目录，在线执行无需加载
 离线提供方。参见[双库选择与原图回退](../../replays/evidence/graph-checkpoint/region-competition/README.md)。
 
 直接导入只检查结构和 ABI。AxonMill 的 native_regions 命令另行比较原图和候选输出。
 参见[双入口复验](../../replays/evidence/graph-checkpoint/native-regions/README.md)。
 
+## 用安装版测量候选图
+
+安装与宿主匹配的图构建器和 CUDA 探针。在单卡环境下，对本地可信部署执行
+
+```sh
+muxrt import --graph --measure --base base --candidate trial candidate \
+  --screen screen.json --holdout holdout.json --repeats 7 > run.json
+```
+
+可重复指定 `--candidate 名称 目录`。默认比较静态图，增量解码加 `--decoder`，
+并发解码加 `--bursts round-robin`，动态矩阵加 `--matrix-bursts round-robin`。
+输入面板需相互独立。该命令启动实际部署，包括其原生工作进程和算子库。
+宿主路径由当前安装确定，不接受 `--host` 覆盖。返回值为含设备与制品摘要、
+输出摘要、时间和显存采样的 JSON。采样可能漏掉短暂显存峰值。
+
+AxonMill 的四个比较命令默认使用此接口，在离线进程中生成候选和选择策略。
+运行成品无需加载测量模块。仍可用 `--measure MODULE:FUNCTION` 显式指定可信测量回调。
+[安装版双入口验证](../../replays/evidence/graph-checkpoint/installed-measurement/README.md)
+覆盖四种模式。
+
 ## 按本机实测结果选择静态原生图
 
-使用 [graph_variants](../../replays/benchmarks/graph_variants.py) 对原图和多个原生区域方案分别预热，
+使用安装版或[源码入口](../../replays/benchmarks/graph_variants.py) 对原图和多个原生区域方案分别预热，
 正反顺序启动进程，记录每个请求的客户端延迟、输出摘要和进程组显存。
 AxonMill 的 select_regions 从筛选组选择候选，留出组未达标时回到预算内的原图。
 [复验记录](../../replays/evidence/graph-checkpoint/region-selection/README.md)包含测量命令和原始数据。
@@ -200,7 +220,7 @@ muxrt import --graph --select policy.json base first both --max-session-mib 64
 
 ## 单会话增量解码的多方案选择
 
-`graph_variants --decoder` 接收同一张逻辑图、相同权重及工作进程的多个物理计划。
+`muxrt import --graph --measure --decoder` 接收同一张逻辑图、相同权重及工作进程的多个物理计划。
 每组输入至少包含三个仅有 token_ids 的请求，筛选组和留出组按顺序匹配长度，
 至少覆盖两种长度，提示内容不得重复。每个请求先生成一个 token，随后在原会话续写 16 个。
 两段独立计时并核对全部输出，原始数据交给 AxonMill 的 select_regions 选择。
@@ -212,7 +232,7 @@ muxrt import --graph --select policy.json base first both --max-session-mib 64
 ## 多请求解码的批宽选择
 
 在同一张图、相同权重和工作进程下，以单会话为对照，用
-`graph_variants --bursts round-robin` 测量不同批宽。AxonMill 离线筛选，
+`muxrt import --graph --measure --bursts round-robin` 测量不同批宽。AxonMill 离线筛选，
 MuxRT 在 `import --graph --select` 时核对设备、驱动、宿主、部署文件和调度策略。
 对没有写入调度器的旧版部署，选择和运行时都要保持 `export MUXRT_POLICY=round-robin`。
 会话预算按每槽容量乘以批宽计算，与整个进程组的显存采样峰值分开检查。

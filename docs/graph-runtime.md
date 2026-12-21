@@ -56,8 +56,26 @@ default balance of first-token and continuation latency. Use the latest
 decoder-only optimizer to retain a compact tuning receipt in sources.json.
 The collector and temporary trials are excluded from the bundle.
 
-AxonMill
-checks the Torch export against the ONNX import and delivers one deployment.
+For a rebuild of the same checkpoint, pass a trusted previous tuning
+receipt. You can also use the decoder policy from a paired competition.
+
+```sh
+.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" upgraded \
+  --auto-tune 128 --protect-from tuned/sources.json
+jq .tuning upgraded/sources.json
+```
+
+This requires an optimizer that records physical graph digests in the
+preview receipt. Older receipts without this information and untuned
+previews cannot serve as references. Use the same candidate settings,
+including calibration when needed. AxonMill remeasures the old plan
+on the current host and checks both phases and memory before replacing
+it. If the plan is absent, fails the baseline checks or belongs to
+different weights, the helper leaves the output unpublished. This
+comparison covers plans on the new worker only. It does not compare
+two runtime versions.
+
+AxonMill checks the Torch export against the ONNX import and delivers one deployment.
 The helper removes the unpacked build tree, checks the relocated package
 and compares two native completions before publishing the output directory.
 This preview has no external performance or accuracy qualification.

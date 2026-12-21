@@ -2,7 +2,7 @@
 # Build a local preview from trusted release archives on a CUDA machine.
 set -eu
 usage() {
-    echo "usage: $0 VERSION DIST OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--calibrate-with COLLECTOR]]" >&2
+    echo "usage: $0 VERSION DIST OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--calibrate-with COLLECTOR] [--protect-from RECEIPT]]" >&2
     exit 2
 }
 [ "$#" -ge 5 ] || usage
@@ -18,19 +18,41 @@ if [ -e "$5" ] || [ -L "$5" ]; then
 fi
 output=$(realpath -- "$5")
 shift 5
+protected=
+collector=
 case "$#" in
     0) set -- --prefill-rows 512 --stream-turns 16;;
-    2|4)
+    2|4|6)
         [ "$1" = --auto-tune ] || usage
         case "$2" in ''|0*|*[!0-9]*) usage;; esac
         budget=$2
         shift 2
-        if [ "$#" = 2 ]; then
-            [ "$1" = --calibrate-with ] || usage
-            collector=$(realpath -e -- "$2")
-            test -f "$collector"
-            set -- --calibrate-with "$collector"
-        fi
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --calibrate-with)
+                    [ -z "$collector" ] || usage
+                    collector=$(realpath -e -- "$2")
+                    test -f "$collector";;
+                --protect-from)
+                    [ -z "$protected" ] || usage
+                    # The source graph digest omits the chosen physical plan.
+                    previous=$(jq -er -s '
+                        select(length == 1) | .[0] |
+                        if .schema == "graph-decoder-v1" then .artifact
+                        elif .schema == "decoder-sources-v1" then
+                            {graph_sha256: .tuning.graph_sha256, weights_sha256: .checked.weights_sha256}
+                        else empty end |
+                        [.graph_sha256, .weights_sha256] |
+                        select(all(type == "string" and test("^[a-f0-9]{64}$"))) | join(" ")
+                    ' < "$2") || { echo "invalid protected decoder receipt" >&2; exit 2; }
+                    protected=${previous% *}
+                    weights=${previous#* };;
+                *) usage;;
+            esac
+            shift 2
+        done
+        if [ -n "$protected" ]; then set -- --protect-graph "$protected"; fi
+        if [ -n "$collector" ]; then set -- --calibrate-with "$collector" "$@"; fi
         set -- --auto-tune --max-session-mib "$budget" "$@";;
     *) usage;;
 esac
@@ -51,6 +73,14 @@ test "$("$host" --version)" = "MuxRT $version"
         --capacity 640 "$@" \
         --bundle-runtime --audit-weights --output decoder
 )
+if [ -n "$protected" ]; then
+    jq -e --arg graph "$protected" --arg weights "$weights" '
+        .tuning.protected_graph_sha256 == $graph and .checked.weights_sha256 == $weights
+    ' "$work/build/decoder/sources.json" >/dev/null || {
+        echo "protected graph or checkpoint weights mismatch" >&2
+        exit 1
+    }
+fi
 mv "$work/build/decoder" "$work/preview"
 rm -rf -- "$work/build"
 "$smoke" "$work/preview"

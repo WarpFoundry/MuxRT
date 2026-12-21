@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 自回归预览包升级（2026-12-22）
+
+[打包脚本](graph-runtime.md#build-a-runnable-decoder-directory)支持从历史策略或带调优记录的预览包读取上一版物理图标识。
+AxonMill e2bc39a 负责同轮复测和选优，MuxRT 打包脚本核对参考图与权重后才交付目录。
+在 RTX 5060 Ti 上用本地 0.1.0 宿主、当前 decoder 构建器和 SmolLM2-135M-Instruct，
+以[此前策略](../replays/evidence/graph-checkpoint/protected-selection/smol.json)为参考，
+容量 640、会话预算 128 MiB，双入口自动选优覆盖 10 个方案，保留 combined_contiguous。
+权重审核和移除构建目录后的两次原生生成通过，交付目录不包含试验记录和构建器。
+模拟权重错配、缺失物理图标识、重复指定参考均未发布目录。AxonMill 相关测试 123 项通过。
+本次验证打包路径，未复测外部引擎。
+
 ## 整图选优保留已有方案（2026-12-22）
 
 AxonMill 61bbe40 可按物理图摘要保护同轮复测的已有方案。MuxRT 多负载验收通过

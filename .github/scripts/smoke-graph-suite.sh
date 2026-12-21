@@ -1,8 +1,18 @@
 #!/bin/sh
 # Exercise trusted matching archives on one CUDA device from the MuxRT source root.
 set -eu
-{ [ "$#" = 5 ] || { [ "$#" = 6 ] && [ "$6" = --feedback ]; }; } || { echo "usage: $0 VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback]" >&2; exit 2; }
-feedback=${6:-}
+case "$#:${6:-}" in
+    5:|6:--feedback|7:--strategy) ;;
+    *) echo "usage: $0 VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback | --strategy EXECUTABLE]" >&2; exit 2;;
+esac
+mode=${6:-}
+strategy=
+strategy_sha=
+if [ "$mode" = --strategy ]; then
+    strategy=$(realpath -e "$7")
+    [ -f "$strategy" ] && [ -x "$strategy" ] || exit 2
+    strategy_sha=$(sha256sum < "$strategy" | cut -d ' ' -f1)
+fi
 version=$1
 case "$version" in ''|*[!a-zA-Z0-9._-]*) exit 2;; esac
 archives=$(realpath -e "$2")
@@ -34,17 +44,25 @@ for fmt in onnx pt2; do
     "$host" import "$checkpoint" "$fmt" --graph "$exports/denoiser.$fmt" >&2
 done
 python3 -S "$check" "$host" onnx pt2 --observations trace.json > base.json
+set -- ${mode:+"$mode"}
+if [ -n "$strategy" ]; then
+    set -- --propose-with "$strategy" --search-with "$strategy" --select-with "$strategy"
+fi
 for fmt in onnx pt2; do
     "$optimizer" denoiser-v1 --base "$work/$fmt" --output "$work/joint-$fmt" \
         --muxrt "$host" --graph "$exports/denoiser.$fmt" --checkpoint "$checkpoint" \
-        --observations "$work/trace.json" ${feedback:+"$feedback"} >&2
+        --observations "$work/trace.json" "$@" >&2
 done
 cmp joint-onnx/denoiser-plan.json joint-pt2/denoiser-plan.json
 python3 -S "$check" "$host" onnx pt2 joint-onnx joint-pt2 > diffusion.json
+set -- ${mode:+"$mode"} ${strategy:+"$strategy"}
 (cd "$repo" && python3 -S -m replays.benchmarks.graph_release "$host" "$optimizer" \
-    "$exports/decoder.onnx" "$exports/decoder.pt2" --diffusion "$work" ${feedback:+"$feedback"}) > decoder.json
+    "$exports/decoder.onnx" "$exports/decoder.pt2" --diffusion "$work" "$@") > decoder.json
 test "$(sha256sum < "$optimizer" | cut -d ' ' -f1)" = "$identity"
-python3 -I -S - "$version" "$identity" "$exports" "$feedback" > report.json <<'PY'
+if [ -n "$strategy" ]; then
+    test "$(sha256sum < "$strategy" | cut -d ' ' -f1)" = "$strategy_sha"
+fi
+python3 -I -S - "$version" "$identity" "$exports" "$mode" "$strategy_sha" > report.json <<'PY'
 from pathlib import Path
 import hashlib
 import json
@@ -70,8 +88,13 @@ if sys.argv[4]:
                             for fmt in ("onnx", "pt2")}
 else:
     diffusion["canonical_plan_sha256"] = diffusion["plan_sha256"]
-print(json.dumps(dict(version=sys.argv[1], archives=archives, optimizer_sha256=sys.argv[2],
-                      decoder=decoder, diffusion=diffusion), indent=2))
+report = dict(version=sys.argv[1], archives=archives, optimizer_sha256=sys.argv[2],
+              decoder=decoder, diffusion=diffusion)
+if sys.argv[5]:
+    if decoder["strategy_sha256"] != sys.argv[5]:
+        raise ValueError("strategy changed between workloads")
+    report["strategy_sha256"] = diffusion["strategy_sha256"] = sys.argv[5]
+print(json.dumps(report, indent=2))
 PY
-"$optimizer" verify-v1 "$work/report.json" ${feedback:+"$feedback"} >&2
+"$optimizer" verify-v1 "$work/report.json" "$@" >&2
 cat report.json

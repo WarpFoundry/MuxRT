@@ -54,3 +54,21 @@ class InstalledGraphTest(unittest.TestCase):
                 planner.write_bytes(b"other")
             with patch("subprocess.run", side_effect=replace), self.assertRaisesRegex(ValueError, "optimizer changed"):
                 verify(host, planner, dict(onnx=source, pt2=source.with_suffix(".pt2")), [1], 2, feedback=True)
+
+    def test_strategy_is_explicit_and_must_stay_unchanged(self):
+        import tempfile
+        host = Path(__file__)
+        sources = dict(onnx=host, pt2=host)
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = Path(tmp)/"external policy"
+            policy.write_bytes(b"initial")
+
+            def replace(command, **kwargs):
+                self.assertEqual(command[-6:], ["--propose-with", policy, "--search-with", policy,
+                                                "--select-with", policy])
+                policy.write_bytes(b"changed")
+
+            with self.assertRaisesRegex(ValueError, "one strategy"):
+                verify(host, host, sources, [1], 2, strategy=policy, feedback=True)
+            with patch("subprocess.run", side_effect=replace), self.assertRaisesRegex(ValueError, "strategy changed"):
+                verify(host, host, sources, [1], 2, strategy=policy)

@@ -2205,3 +2205,18 @@ python3 -S -m replays.benchmarks.graph_route_trials "$HOST" "$OUT/plain" "$OUT/c
 `--qualify "$OUT/trials.json"` 传给前面的 AxonMill 选图命令，另存 decision.json。
 若使用安装包，同一宿主的 `import --graph --route` 入口也支持此提案。
 正式选择遵循[混合流量验收](../../docs/acceptance.md#跨计划注意力合批)。
+
+## 替换离线策略
+
+在同一优化器内替换策略时，联合脚本接受 `--strategy EXECUTABLE`，与 `--feedback` 互斥。
+它将同一个可信程序通过 `--propose-with`、`--search-with`、`--select-with` 传给两种部署命令。
+该程序只参与离线规划，报告保留可执行文件摘要。复验时显式提供同一程序，验证器只读取其摘要。
+策略可自行决定候选名称和排序目标。联合对照要求至少两个不同计划，并按摘要确认固定方案参加比较。
+单独生成制品不受此对照数量要求约束。
+
+```sh
+suite=.github/scripts/smoke-graph-suite.sh
+"$suite" "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$CHECKPOINT" > fixed.json
+"$suite" "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$CHECKPOINT" --strategy "$STRATEGY" > external.json
+"$OPTIMIZER" verify-v1 external.json --strategy "$STRATEGY" --control fixed.json
+```

@@ -1,0 +1,561 @@
+{
+  "version": "memory",
+  "archives": {
+    "muxrt-memory-linux-x86_64.tar.gz": "36dac4a58b23977ab0b9068b1bf3da9503d83eedf6a9ca0534c321865ed61f19",
+    "muxrt-graph-builder-memory-linux-x86_64.tar.gz": "7ea1ad23f1b282574abd0cb10e233d52bebe508d09cf2a09b47704bd8cf6a036"
+  },
+  "optimizer_sha256": "54504dc5feed8335b60950c4d58733159f0dc3a659df956e6e543812041cd841",
+  "decoder": {
+    "host_sha256": "6a7c0dd34b0bb4504919f00ba025750254263d4af2d672241bf75594e1dac93f",
+    "planner_sha256": "54504dc5feed8335b60950c4d58733159f0dc3a659df956e6e543812041cd841",
+    "inputs": {
+      "first": {
+        "token_ids": [
+          1,
+          8,
+          15
+        ],
+        "max_new_tokens": 4
+      },
+      "repeat": {
+        "token_ids": [
+          1,
+          8,
+          15
+        ],
+        "max_new_tokens": 4
+      }
+    },
+    "imports": {
+      "onnx": {
+        "source_sha256": "7ec893df26ba29e3c71f09b831a04d5e748a53478b1c9ca292fbd7e57bd22ab6",
+        "plan_sha256": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40",
+        "worker_sha256": "2f1f706e2a39b82246d0966cd495e5d428fcfeafea26cde6e91147b0525e2bd9",
+        "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+        "manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1",
+        "choice": {
+          "version": 1,
+          "workspace_bytes": {
+            "seed": 4136704,
+            "alternative-1": 2447104,
+            "alternative-2": 1602304
+          },
+          "selected": "alternative-2",
+          "fallback": null,
+          "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+          "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+          "trial_sha256": {
+            "seed": "c03dcf674ff6eb3f022883d27493c2d979a9798915c9d5dd4dd21db5805dec47",
+            "alternative-1": "2d91f1f7d8f40d23b3863a7872dc17662171d699c877649b6d5e018dc62b3b40",
+            "alternative-2": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40"
+          }
+        },
+        "outputs": {
+          "first": [
+            198,
+            1,
+            520,
+            9531
+          ],
+          "repeat": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "stream": [
+          {
+            "partial": {
+              "position": 3,
+              "token_ids": [
+                198
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "partial": {
+              "accepted_tokens": 1
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          }
+        ],
+        "mixed": {
+          "diffusion_manifest_sha256": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c",
+          "decoder_manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1",
+          "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "image_input": {
+            "seed": 123,
+            "steps": 7
+          },
+          "pairs": [
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  13,
+                  15,
+                  17,
+                  19
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  12,
+                  14,
+                  16,
+                  18,
+                  20,
+                  21,
+                  22
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  24,
+                  26,
+                  28,
+                  30,
+                  31,
+                  32,
+                  33
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  23,
+                  25,
+                  27,
+                  29
+                ]
+              }
+            },
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  34,
+                  36,
+                  38,
+                  40
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  35,
+                  37,
+                  39,
+                  41,
+                  42,
+                  43,
+                  44
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  46,
+                  48,
+                  50,
+                  52,
+                  53,
+                  54,
+                  55
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  45,
+                  47,
+                  49,
+                  51
+                ]
+              }
+            }
+          ],
+          "released": true,
+          "workers": [
+            {
+              "before_mib": 514,
+              "after_mib": 514
+            },
+            {
+              "before_mib": 864,
+              "after_mib": 864
+            }
+          ]
+        }
+      },
+      "pt2": {
+        "source_sha256": "7439dbf761e80df4006ec343f2e3cb85cb7ce613beae31d8a2a725f8313309d0",
+        "plan_sha256": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40",
+        "worker_sha256": "2f1f706e2a39b82246d0966cd495e5d428fcfeafea26cde6e91147b0525e2bd9",
+        "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+        "manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1",
+        "choice": {
+          "version": 1,
+          "workspace_bytes": {
+            "seed": 4136704,
+            "alternative-1": 2447104,
+            "alternative-2": 1602304
+          },
+          "selected": "alternative-2",
+          "fallback": null,
+          "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+          "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+          "trial_sha256": {
+            "seed": "c03dcf674ff6eb3f022883d27493c2d979a9798915c9d5dd4dd21db5805dec47",
+            "alternative-1": "2d91f1f7d8f40d23b3863a7872dc17662171d699c877649b6d5e018dc62b3b40",
+            "alternative-2": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40"
+          }
+        },
+        "outputs": {
+          "first": [
+            198,
+            1,
+            520,
+            9531
+          ],
+          "repeat": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "stream": [
+          {
+            "partial": {
+              "position": 3,
+              "token_ids": [
+                198
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "partial": {
+              "accepted_tokens": 1
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          }
+        ],
+        "mixed": {
+          "diffusion_manifest_sha256": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c",
+          "decoder_manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1",
+          "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "image_input": {
+            "seed": 123,
+            "steps": 7
+          },
+          "pairs": [
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  13,
+                  15,
+                  17,
+                  19
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  12,
+                  14,
+                  16,
+                  18,
+                  20,
+                  21,
+                  22
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  24,
+                  26,
+                  28,
+                  30,
+                  31,
+                  32,
+                  33
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  23,
+                  25,
+                  27,
+                  29
+                ]
+              }
+            },
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  35,
+                  37,
+                  39,
+                  41
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  34,
+                  36,
+                  38,
+                  40,
+                  42,
+                  43,
+                  44
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  45,
+                  47,
+                  49,
+                  51,
+                  53,
+                  54,
+                  55
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  46,
+                  48,
+                  50,
+                  52
+                ]
+              }
+            }
+          ],
+          "released": true,
+          "workers": [
+            {
+              "before_mib": 514,
+              "after_mib": 514
+            },
+            {
+              "before_mib": 864,
+              "after_mib": 864
+            }
+          ]
+        }
+      }
+    },
+    "strategy_sha256": "7ae002fd15ddccde2dd0ae004b568689bff7e041835419e241a1b818fc510b7b",
+    "matching_artifacts": {
+      "weights_sha256": true,
+      "plan_sha256": true,
+      "manifest_sha256": true
+    }
+  },
+  "diffusion": {
+    "deployments": [
+      {
+        "deployment": "onnx",
+        "physical_nodes": 240,
+        "session_mib": 31
+      },
+      {
+        "deployment": "pt2",
+        "physical_nodes": 240,
+        "session_mib": 31
+      },
+      {
+        "deployment": "joint-onnx",
+        "physical_nodes": 214,
+        "session_mib": 9
+      },
+      {
+        "deployment": "joint-pt2",
+        "physical_nodes": 214,
+        "session_mib": 9
+      }
+    ],
+    "rgb_sha256": [
+      "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+      "10f66ae8742d5e9f5c1ea3d524a61476289a48ddb78655c8772d0cdccc0a16dd",
+      "18567c51c557ada49e73fcf5892cdcaa08345c5bb763eed567753cf429f02aff",
+      "4e55eac596ee792920ec718db349e4278f82031b717ab3ca8876eaec5313f5c6",
+      "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626"
+    ],
+    "sources": {
+      "denoiser.onnx": "c9e7f0cfef1e1894daefc27af5f23ca07f3ac15cda1ed2366291edb3220f31a4",
+      "denoiser.pt2": "64fcffcceb8208eddd1497bde099938ce3bae0f730e7828cf30e46b271978f0a"
+    },
+    "planner_sha256": "54504dc5feed8335b60950c4d58733159f0dc3a659df956e6e543812041cd841",
+    "plan_sha256": "ca5f0496c29e12d8af7eaa322dd0bf87f87732e09e99481d6c645aad7b580e5e",
+    "manifests": {
+      "onnx": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c",
+      "pt2": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c"
+    },
+    "choices": {
+      "onnx": {
+        "graph_sha256": "a86721b2c40eb8f2bfbdf07369cdba86c96bee3faec5a1fff3f6ea90d86ca37e",
+        "manifest_sha256": {
+          "alternative-1": "8fd884092ed8897bc9fe32ed133e881c1f4bd2ccc24c9ddb113d0377f8865329",
+          "alternative-2": "9f1b4b4f4697f438da6ad6eae41ba55db7411e5421300f534d0ba4f8ee0b877a",
+          "seed": "9cc12e994bb2f6464279ff54591edc8e2225341951bbc49588c9e00e3ad3a2e9"
+        },
+        "selected": "seed",
+        "total_session_mib": {
+          "alternative-1": 20,
+          "alternative-2": 20,
+          "seed": 18
+        },
+        "trial_sha256": {
+          "alternative-1": "f38cbd63b06883ab234668a16ac12d15f04e8d32049fb9088954e23786031ae1",
+          "alternative-2": "af51e0ecec95f176c202b39fa604a4c1742adc9726e2c8bf7e0f84faa132d8c9",
+          "seed": "ca5f0496c29e12d8af7eaa322dd0bf87f87732e09e99481d6c645aad7b580e5e"
+        },
+        "version": 1,
+        "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+      },
+      "pt2": {
+        "graph_sha256": "a86721b2c40eb8f2bfbdf07369cdba86c96bee3faec5a1fff3f6ea90d86ca37e",
+        "manifest_sha256": {
+          "alternative-1": "8fd884092ed8897bc9fe32ed133e881c1f4bd2ccc24c9ddb113d0377f8865329",
+          "alternative-2": "9f1b4b4f4697f438da6ad6eae41ba55db7411e5421300f534d0ba4f8ee0b877a",
+          "seed": "9cc12e994bb2f6464279ff54591edc8e2225341951bbc49588c9e00e3ad3a2e9"
+        },
+        "selected": "seed",
+        "total_session_mib": {
+          "alternative-1": 20,
+          "alternative-2": 20,
+          "seed": 18
+        },
+        "trial_sha256": {
+          "alternative-1": "f38cbd63b06883ab234668a16ac12d15f04e8d32049fb9088954e23786031ae1",
+          "alternative-2": "af51e0ecec95f176c202b39fa604a4c1742adc9726e2c8bf7e0f84faa132d8c9",
+          "seed": "ca5f0496c29e12d8af7eaa322dd0bf87f87732e09e99481d6c645aad7b580e5e"
+        },
+        "version": 1,
+        "weights_sha256": "1558dbe3fb093b0857d473e376b711eeda1b186c557be5e85b3a56300cd49f0f"
+      }
+    },
+    "strategy_sha256": "7ae002fd15ddccde2dd0ae004b568689bff7e041835419e241a1b818fc510b7b"
+  },
+  "strategy_sha256": "7ae002fd15ddccde2dd0ae004b568689bff7e041835419e241a1b818fc510b7b"
+}

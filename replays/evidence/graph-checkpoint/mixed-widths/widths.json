@@ -1,0 +1,7 @@
+{
+  "schema": "decoder-width-workloads-v1",
+  "bursts": [
+    {"prompt_lengths": [16, 128, 512, 32], "generated": 16},
+    {"prompt_lengths": [512, 256, 64, 128], "generated": 8}
+  ]
+}

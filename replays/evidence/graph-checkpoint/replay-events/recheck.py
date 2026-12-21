@@ -49,6 +49,18 @@ def replay(root, tool):
         expected["linear_dispatch"] = dispatch
     assert read(root / "body.json.gz") == expected
     assert packed == dict(plans[baseline], linear_providers=packed["linear_providers"])
+    check_fixed(root, prior, policy)
+    for name in plans:
+        rows = [row for report in reports for row in report["runs"]
+                if row["name"] == name and row["panel"] == "holdout"]
+        assert len(rows) == 4
+        peak = max(row["peak_bytes"] for row in rows) / 2**20
+        medians = [[round(median(value for row in rows for value in row[key][i])/1e6, 3)
+                    for i in range(3)] for key in ("first_ns", "next15_ns")]
+        print(name, peak, *medians)
+
+
+def check_fixed(root, prior, policy):
     data = read(root / "timing.json.gz")
     runs = data["runs"]
     quality = read(root / "quality.json.gz")
@@ -77,14 +89,6 @@ def replay(root, tool):
             assert len(group) == 16
             result.append([round(median(s[k] for s in group), 3) for k in ("first_ms", "remaining_ms")])
         print(kind, max(row["peak_mib"] for row in pair), pair[0]["resident_mib"], result)
-    for name in plans:
-        rows = [row for report in reports for row in report["runs"]
-                if row["name"] == name and row["panel"] == "holdout"]
-        assert len(rows) == 4
-        peak = max(row["peak_bytes"] for row in rows) / 2**20
-        medians = [[round(median(value for row in rows for value in row[key][i])/1e6, 3)
-                    for i in range(3)] for key in ("first_ns", "next15_ns")]
-        print(name, peak, *medians)
 
 
 if __name__ == "__main__":

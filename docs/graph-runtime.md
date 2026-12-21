@@ -84,6 +84,24 @@ of the same checkpoint. Use an optimizer and builder supporting measured
 reserved sessions. Selection still checks peak memory, outputs and latency
 on both imports. Use a separate run for CUPTI profiling.
 
+To limit additional prefill weight storage, pass the
+[bounded strategy](../replays/evidence/graph-checkpoint/bounded-prefill/strategy.json)
+to an AxonMill optimizer supporting `prefill_weight_mib` (221b6dc or compatible).
+
+```sh
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" candidate \
+  --auto-tune 128 --strategy-file ./strategy.json --event-trials \
+  --decode-first --protect-from decoder/sources.json
+```
+
+The example allows 80 MiB for additional BF16 layouts. This is independent
+of the 128 MiB session limit. AxonMill chooses per-weight storage offline.
+MuxRT accounts for each private copy and one reusable buffer sized for
+the largest shared matrix. The runtime receives the ordinary plan without
+any strategy file. Whole-process peak includes other allocations. Check
+both the measured peak and the scheduler's resident memory reservation
+before choosing a deployment.
+
 To measure plans on the target GPU during the same build, set a
 per-session workspace budget in MiB. For example, run
 

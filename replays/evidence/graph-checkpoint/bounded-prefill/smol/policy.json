@@ -1,0 +1,242 @@
+{
+  "schema": "graph-decoder-v1",
+  "selected": "calibrated_combined_graph_reserved_bounded_prefill",
+  "screened": "calibrated_combined_graph_reserved_bounded_prefill",
+  "artifact": {
+    "graph_sha256": "e1b46cd755a5f06a51616db000efc97c21c4bff5eaadc1fd5d0e322210020625",
+    "worker_sha256": "4152ea5c1c835787177803e35ef6746ef6598be71c8add707e98a8c4c1d3f839",
+    "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+    "session_mib": 18,
+    "direct_stream": {
+      "turns": 16,
+      "cpu_placement": "inherit"
+    },
+    "manifest_sha256": "4752e3bead6bc49b145a9b1d798607931a5e9f21be585c52e46707832c367905"
+  },
+  "max_session_mib": 128,
+  "scores": {
+    "screen": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512",
+          "protected_first@128",
+          "protected_first@16",
+          "protected_first@512",
+          "protected_reservation"
+        ],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "bounded_prefill": {
+        "speedup": 0.986867652712248,
+        "failures": [
+          "latency",
+          "peak",
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512",
+          "protected_first@128",
+          "protected_first@16",
+          "protected_peak",
+          "protected_reservation"
+        ],
+        "first_speedup": 0.9828423308436545,
+        "decode_speedup": 0.9909094606596736
+      },
+      "combined_graph": {
+        "speedup": 1.1526478977177057,
+        "failures": [],
+        "first_speedup": 1.0977698342337445,
+        "decode_speedup": 1.2102693430635414
+      },
+      "combined_graph_bounded_prefill": {
+        "speedup": 1.1834160548971195,
+        "failures": [
+          "peak",
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_peak"
+        ],
+        "first_speedup": 1.1513257522447715,
+        "decode_speedup": 1.2164007938306953
+      },
+      "combined_graph_reserved": {
+        "speedup": 1.1493873207726295,
+        "failures": [
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512",
+          "protected_first@128",
+          "protected_first@512"
+        ],
+        "first_speedup": 1.089947461821278,
+        "decode_speedup": 1.2120687092067441
+      },
+      "combined_graph_reserved_bounded_prefill": {
+        "speedup": 1.181199422205605,
+        "failures": [
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512"
+        ],
+        "first_speedup": 1.1519576164275607,
+        "decode_speedup": 1.2111835150200534
+      },
+      "calibrated": {
+        "speedup": 1.177682822951884,
+        "failures": [
+          "protected_first@128",
+          "protected_first@16",
+          "protected_first@512"
+        ],
+        "first_speedup": 1.098302224825829,
+        "decode_speedup": 1.262800711976944
+      },
+      "calibrated_combined_graph_bounded_prefill": {
+        "speedup": 1.1991229796112477,
+        "failures": [
+          "peak",
+          "protected_peak"
+        ],
+        "first_speedup": 1.1378283994109377,
+        "decode_speedup": 1.2637194861511332
+      },
+      "calibrated_combined_graph_reserved": {
+        "speedup": 1.1788166807730815,
+        "failures": [
+          "protected_first@128",
+          "protected_first@16"
+        ],
+        "first_speedup": 1.0985006088327933,
+        "decode_speedup": 1.265005003816418
+      },
+      "calibrated_combined_graph_reserved_bounded_prefill": {
+        "speedup": 1.2140084361894297,
+        "failures": [],
+        "first_speedup": 1.1670694511575193,
+        "decode_speedup": 1.2628352851472104
+      }
+    },
+    "holdout": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512",
+          "protected_first@128",
+          "protected_first@16",
+          "protected_first@512",
+          "protected_reservation"
+        ],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "bounded_prefill": {
+        "speedup": 0.9822966587684324,
+        "failures": [
+          "latency",
+          "peak",
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512",
+          "protected_first@128",
+          "protected_first@16",
+          "protected_peak",
+          "protected_reservation"
+        ],
+        "first_speedup": 0.9686614674770726,
+        "decode_speedup": 0.9961237834109106
+      },
+      "combined_graph": {
+        "speedup": 1.1332904969295279,
+        "failures": [],
+        "first_speedup": 1.0580570181306848,
+        "decode_speedup": 1.2138734760248446
+      },
+      "combined_graph_bounded_prefill": {
+        "speedup": 1.1697907636448959,
+        "failures": [
+          "peak",
+          "protected_decode@128",
+          "protected_decode@512",
+          "protected_peak"
+        ],
+        "first_speedup": 1.1283548894661801,
+        "decode_speedup": 1.2127482616362815
+      },
+      "combined_graph_reserved": {
+        "speedup": 1.1465432827397943,
+        "failures": [
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512",
+          "protected_first@128",
+          "protected_first@16",
+          "protected_first@512"
+        ],
+        "first_speedup": 1.0809800937010288,
+        "decode_speedup": 1.2160829851130612
+      },
+      "combined_graph_reserved_bounded_prefill": {
+        "speedup": 1.186395336708096,
+        "failures": [
+          "protected_decode@128",
+          "protected_decode@16",
+          "protected_decode@512"
+        ],
+        "first_speedup": 1.1562507316630313,
+        "decode_speedup": 1.2173258415484551
+      },
+      "calibrated": {
+        "speedup": 1.1631449035802586,
+        "failures": [
+          "protected_first@128",
+          "protected_first@16",
+          "protected_first@512"
+        ],
+        "first_speedup": 1.0665965546681853,
+        "decode_speedup": 1.268432811641337
+      },
+      "calibrated_combined_graph_bounded_prefill": {
+        "speedup": 1.189379476861189,
+        "failures": [
+          "peak",
+          "protected_peak"
+        ],
+        "first_speedup": 1.1167840058704215,
+        "decode_speedup": 1.2666939466741716
+      },
+      "calibrated_combined_graph_reserved": {
+        "speedup": 1.1594182932287234,
+        "failures": [
+          "protected_first@128",
+          "protected_first@16",
+          "protected_first@512"
+        ],
+        "first_speedup": 1.0583156899422392,
+        "decode_speedup": 1.2701793911292882
+      },
+      "calibrated_combined_graph_reserved_bounded_prefill": {
+        "speedup": 1.1924054041230296,
+        "failures": [],
+        "first_speedup": 1.1225329336484053,
+        "decode_speedup": 1.2666271119196801
+      }
+    }
+  },
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "de44838f9de3fed1c71bba985b9086d62215b7592ee26cebd8fd85e645871121",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "protected_graph_sha256": "bbda0818ac97f771f1a4dfeeea1811dd55e40030b931c025977656eb6aeb0e7e",
+  "ranking": "decode-first",
+  "require_top_scores": true,
+  "min_speedup": 1.0,
+  "report_sha256": "8ef82db7170fddf3dfb79f7e4e95917f17811265d810f020bbd41ccc68f2588e",
+  "repeat_sha256": [
+    "359bc4e7550c0645f76e74d546f29d21db8f1b1e1112e6503987663d70ca2f4b"
+  ]
+}

@@ -1,35 +1,57 @@
 #!/bin/sh
 # Build a local preview from trusted release archives on a CUDA machine.
 set -eu
+here=$(dirname -- "$(realpath -e -- "$0")")
+if [ "${0##*/}" = muxrt-build-decoder ]; then
+    host=$here/muxrt
+    tools=$here/../libexec/muxrt-graph
+    prefix=
+else
+    host=
+    prefix="VERSION DIST "
+fi
 usage() {
-    echo "usage: $0 VERSION DIST OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--auto-tune SESSION_MIB [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT]]" >&2
     exit 2
 }
-[ "$#" -ge 5 ] || usage
-version=$1
-case "$version" in ''|*[!a-zA-Z0-9._-]*) echo "invalid version" >&2; exit 2;; esac
-dist=$(realpath -e -- "$2")
-optimizer=$(realpath -e -- "$3")
-checkpoint=$(realpath -e -- "$4")
-smoke=$(realpath -e -- "$(dirname -- "$0")/smoke-decoder-bundle.sh")
-if [ -e "$5" ] || [ -L "$5" ]; then
+if [ -n "$host" ]; then
+    version=$(cat "$tools/version")
+    smoke=$tools/smoke-decoder-bundle.sh
+else
+    [ "$#" -ge 5 ] || usage
+    version=$1
+    case "$version" in ''|*[!a-zA-Z0-9._-]*) echo "invalid version" >&2; exit 2;; esac
+    dist=$(realpath -e -- "$2")
+    smoke=$here/smoke-decoder-bundle.sh
+    shift 2
+fi
+[ "$#" -ge 3 ] || usage
+optimizer=$(realpath -e -- "$1")
+checkpoint=$(realpath -e -- "$2")
+if [ -e "$3" ] || [ -L "$3" ]; then
     echo "output already exists" >&2
     exit 2
 fi
-output=$(realpath -- "$5")
-shift 5
+output=$(realpath -- "$3")
+shift 3
+decode=
 protected=
 collector=
 events=
 case "$#" in
     0) set -- --prefill-rows 512 --stream-turns 16;;
-    2|3|4|5|6)
+    2|3|4|5|6|7)
         [ "$1" = --auto-tune ] || usage
         case "$2" in ''|0*|*[!0-9]*) usage;; esac
         budget=$2
         shift 2
         while [ "$#" -gt 0 ]; do
             case "$1" in
+                --decode-first)
+                    [ -z "$decode" ] || usage
+                    decode=yes
+                    shift
+                    continue;;
                 --event-trials)
                     [ -z "$collector$events" ] || usage
                     events=yes
@@ -58,6 +80,7 @@ case "$#" in
             shift 2
         done
         if [ -n "$protected" ]; then set -- --protect-graph "$protected"; fi
+        if [ -n "$decode" ]; then set -- --decode-first "$@"; fi
         if [ -n "$events" ]; then set -- --event-trials "$@"; fi
         if [ -n "$collector" ]; then set -- --calibrate-with "$collector" "$@"; fi
         set -- --auto-tune --max-session-mib "$budget" "$@";;
@@ -66,12 +89,14 @@ esac
 work=$(mktemp -d -- "$(dirname -- "$output")/.decoder.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/build"
-for kind in runtime builder; do
-    archive=muxrt-decoder-$kind-$version-linux-x86_64.tar.gz
-    (cd "$dist" && sha256sum -- "$archive" | cmp - "$archive.sha256")
-    tar -C "$work/build" -xzf "$dist/$archive"
-done
-host=$work/build/muxrt-$version-linux-x86_64/bin/muxrt
+if [ -z "$host" ]; then
+    for kind in runtime builder; do
+        archive=muxrt-decoder-$kind-$version-linux-x86_64.tar.gz
+        (cd "$dist" && sha256sum -- "$archive" | cmp - "$archive.sha256")
+        tar -C "$work/build" -xzf "$dist/$archive"
+    done
+    host=$work/build/muxrt-$version-linux-x86_64/bin/muxrt
+fi
 test "$("$host" --version)" = "MuxRT $version"
 (
     cd "$work/build"
@@ -80,6 +105,9 @@ test "$("$host" --version)" = "MuxRT $version"
         --capacity 640 "$@" \
         --bundle-runtime --audit-weights --output decoder
 )
+if [ -n "$decode" ]; then
+    jq -e '.tuning.ranking == "decode-first"' "$work/build/decoder/sources.json" >/dev/null
+fi
 if [ -n "$protected" ]; then
     jq -e --arg graph "$protected" --arg weights "$weights" '
         .tuning.protected_graph_sha256 == $graph and .checked.weights_sha256 == $weights

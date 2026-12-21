@@ -40,6 +40,20 @@ if [ "${2:-}" = --decoder-only ]; then
     test ! -e unexpected
     builder=$root/libexec/muxrt-graph
     test ! -e "$builder/providers"
+    test -x "$builder/smoke-decoder-bundle.sh"
+    # Check the installed handoff and cleanup on CPU-only release runners.
+    cat > optimizer <<'SH'
+#!/bin/sh
+test "$*" = "decoder-v1 --muxrt $EXPECTED_HOST --checkpoint $EXPECTED_INPUT --capacity 640 --auto-tune --max-session-mib 128 --decode-first --bundle-runtime --audit-weights --output decoder" || exit 1
+exit 42
+SH
+    chmod +x optimizer
+    status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" "$root/bin/muxrt-build-decoder" \
+        ./optimizer . preview --auto-tune 128 --decode-first || status=$?
+    test "$status" = 42
+    test ! -e preview
+    test -z "$(find . -maxdepth 1 -name '.decoder.*' -print -quit)"
     for module in __main__ spatial denoiser denoiser_batch vae; do
         test ! -e "$builder/graph/$module.py"
     done

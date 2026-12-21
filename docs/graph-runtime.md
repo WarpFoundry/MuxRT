@@ -28,25 +28,31 @@ bin/muxrt import --graph model.pt2 torch-deployment
 
 ## Build a runnable decoder directory
 
-From a MuxRT checkout on the CUDA build host, place the matching
-decoder-runtime and decoder-builder archives and their .sha256 files in
-dist/. Activate the Python export environment described below. Use a trusted
+On the CUDA build host, verify the checksums of the matching decoder-runtime
+and decoder-builder archives and extract both into the same parent directory.
+Activate the Python export environment described below. Use a trusted
 standalone AxonMill executable, a supported local checkpoint with tokenizer.json
-and EOS IDs, and a new output directory in an existing parent. The helper
-requires Linux coreutils, tar and jq.
+and EOS IDs, and a new output directory in an existing parent. The installed
+helper requires Linux coreutils and jq.
 
 ```sh
-.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" decoder
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" decoder
 decoder/bin/muxrt generate decoder "The capital of France is" 12
 ```
 
-The helper checks both archives, builds a BF16 preview with capacity 640
-and audits the weights. The fast build uses 512 prefill rows and 16 stream
+The builder checks the runtime version, imports both formats, audits the
+weights and runs cold and warm generation before publishing the BF16 preview
+with capacity 640. Only the output directory is needed on the target GPU host.
+From a MuxRT checkout, you can instead use
+`.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" decoder`
+to verify and unpack both archives from dist/ in a temporary directory.
+
+The fast build uses 512 prefill rows and 16 stream
 turns. To measure plans on the target GPU during the same build, set a
 per-session workspace budget in MiB. For example, run
 
 ```sh
-.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" tuned --auto-tune 128
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" tuned --auto-tune 128 --decode-first
 jq .tuning tuned/sources.json
 tuned/bin/muxrt generate tuned "The capital of France is" 12
 ```
@@ -58,8 +64,9 @@ available for fresh builds in the multi-checkpoint suite. Both imports
 still have to pass the ordinary output and end-to-end measurement checks.
 
 Alternatively, append `--calibrate-with "$COLLECTOR"` to include native dispatch
-calibration with a trusted CUPTI collector. Tuning uses AxonMill's
-default balance of first-token and continuation latency. Use the latest
+calibration with a trusted CUPTI collector. With a current AxonMill build, `--decode-first` prioritizes continuation
+among eligible plans. Omit the flag to balance first-token and continuation
+latency. The holdout speedups compare against the initial MuxRT plan only. Use the latest
 decoder-only optimizer to retain a compact tuning receipt in sources.json.
 The collector and temporary trials are excluded from the bundle.
 
@@ -67,7 +74,7 @@ For a rebuild of the same checkpoint, pass a trusted previous tuning
 receipt. You can also use the decoder policy from a paired competition.
 
 ```sh
-.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" upgraded \
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" upgraded \
   --auto-tune 128 --protect-from tuned/sources.json
 jq .tuning upgraded/sources.json
 ```

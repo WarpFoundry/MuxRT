@@ -20,6 +20,7 @@ if [ "${MUXRT_BUILD_CONTAINER:-}" ]; then
 else
     .github/scripts/build-graph-workers.sh "$dest" "$kind"
 fi
+set -- "$name/libexec"
 if [ "$kind" = graph ]; then
     # Keep provider matching metadata, never a fallback checkpoint topology.
     for descriptor in "$dest"/providers/*/plugin.json; do
@@ -32,6 +33,10 @@ if [ "$kind" = graph ]; then
     cp builders/graph/spatial.py builders/graph/vae.py builders/graph/denoiser.py builders/graph/denoiser_batch.py "$dest/graph/"
     cp builders/graph/policies.py "$dest/graph/"
 else
+    install -D .github/scripts/build-decoder-bundle.sh "$work/$name/bin/muxrt-build-decoder"
+    install .github/scripts/smoke-decoder-bundle.sh "$dest/"
+    echo "$version" > "$dest/version"
+    set -- "$@" "$name/bin/muxrt-build-decoder"
     echo 'EXTRA_POLICIES = {}' > "$dest/graph/policies.py"
 fi
 cp builders/graph/installed.py "$dest/__main__.py"
@@ -45,7 +50,7 @@ cp builders/graph/native.py builders/graph/cli.py builders/graph/frontends.py bu
 cp LICENSE "$dest/"
 .github/scripts/notices.sh --graph-worker > "$dest/THIRD-PARTY-NOTICES.txt"
 tar -C "$work" --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \
-    -czf "$work/$archive" "$name/libexec"
+    -czf "$work/$archive" "$@"
 mv "$work/$archive" dist/
 (cd dist && sha256sum "$archive" > "$archive.sha256")
 echo "dist/$archive"

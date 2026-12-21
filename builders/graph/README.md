@@ -34,7 +34,12 @@ python3 -m replays.benchmarks.graph_history "$HOST" "$planner"
 批宽为 1 到 8，未指定会话上限时沿用批宽。会话上限可从批宽设到 64，实际准入还受显存限制。
 导入时把上限写入 `max_sessions`，调度器按 `step_batch.forward` 组批，批宽为 1 时使用串行执行。
 单会话工作区按执行器检查结果预留。总会话预算按全部槽位核算，另计常驻权重和执行开销。
-导入、单计划检查及多计划检查使用同一组参数。历史双计划路由和按批宽选包的证据要求会话上限等于批宽。
+导入、单计划检查及多计划检查使用同一组参数。历史双计划路由和旧版批宽策略要求会话上限等于批宽。
+
+固定容量测量可使用 `muxrt import --graph --measure-widths serial pair quad --fixed-sessions 4`。
+将批宽 1 放在首位，所有候选使用同一图、权重和会话容量。AxonMill 的
+`select-decoder-width-v1` 据此输出策略。用 `muxrt import --graph --select` 选择本地部署时，
+设备、主程序、调度器和会话预算必须匹配。详见[测量与选包流程](../../replays/evidence/graph-checkpoint/fixed-widths/README.md)。
 [实测与复现](../../replays/evidence/graph-checkpoint/session-capacity/README.md)覆盖取消、复用和并发续写。
 
 ## 迁移旧版 Torch 图

@@ -1,0 +1,15 @@
+{
+  "schema": "graph-batch-fixed-v1",
+  "batch_size": 4,
+  "max_session_mib": 24,
+  "total_session_mib": 24,
+  "worst_median_speedup": 2.603099624588619,
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "graph_sha256": "8ad1eb5c641f6c8bc9ecf551e6b89c427e8ab0887e6293b5047c4570bf40100c",
+  "weights_sha256": "404b5ef3003eb4747da6c69920691d661893f39e473072916f46e9bd742d3d18",
+  "worker_sha256": "133c621ba3ba42b5e603568db0a1189f479fcc3cf358dee39e0f48351b5b837f",
+  "host_sha256": "3c82a7deb8b8cb557f767cb3fb43465c13fb867f5adbb8cfb062b071ca0bfa8d",
+  "max_sessions": 4,
+  "scheduler": "interactive",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c"
+}

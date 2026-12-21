@@ -1,0 +1,466 @@
+{
+  "graph_sha256": "8ad1eb5c641f6c8bc9ecf551e6b89c427e8ab0887e6293b5047c4570bf40100c",
+  "worker_sha256": "133c621ba3ba42b5e603568db0a1189f479fcc3cf358dee39e0f48351b5b837f",
+  "weights_sha256": "404b5ef3003eb4747da6c69920691d661893f39e473072916f46e9bd742d3d18",
+  "session_mib": 6,
+  "max_sessions": 4,
+  "task": "forward",
+  "scheduler": "interactive",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "host_sha256": "3c82a7deb8b8cb557f767cb3fb43465c13fb867f5adbb8cfb062b071ca0bfa8d",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "widths": [
+    1,
+    2,
+    4
+  ],
+  "diagnostic_sha256": "6f14a9f0c63097cfe2e6296a24b5b6dd6f8934a76adda49c163227e6c14e3f01",
+  "shared_requests": [
+    {
+      "prefill": 0,
+      "decode": 0
+    },
+    {
+      "prefill": 2,
+      "decode": 2
+    },
+    {
+      "prefill": 4,
+      "decode": 4
+    }
+  ],
+  "diagnostic_operator_widths": [
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 0,
+      "prefill.linear": 0,
+      "prefill.rotary": 0,
+      "prefill.causal_gqa": 0,
+      "prefill.add": 0,
+      "prefill.silu_mul": 0,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 0,
+      "decode.linear": 0,
+      "decode.rotary": 0,
+      "decode.causal_gqa": 0,
+      "decode.add": 0,
+      "decode.silu_mul": 0,
+      "decode.greedy": 0
+    },
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 2,
+      "prefill.linear": 2,
+      "prefill.rotary": 2,
+      "prefill.causal_gqa": 2,
+      "prefill.add": 2,
+      "prefill.silu_mul": 2,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 2,
+      "decode.linear": 2,
+      "decode.rotary": 2,
+      "decode.causal_gqa": 2,
+      "decode.add": 2,
+      "decode.silu_mul": 2,
+      "decode.greedy": 0
+    },
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 4,
+      "prefill.linear": 4,
+      "prefill.rotary": 4,
+      "prefill.causal_gqa": 4,
+      "prefill.add": 4,
+      "prefill.silu_mul": 4,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 4,
+      "decode.linear": 4,
+      "decode.rotary": 4,
+      "decode.causal_gqa": 4,
+      "decode.add": 4,
+      "decode.silu_mul": 4,
+      "decode.greedy": 0
+    }
+  ],
+  "operator_widths": [
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 0,
+      "prefill.linear": 0,
+      "prefill.rotary": 0,
+      "prefill.causal_gqa": 0,
+      "prefill.add": 0,
+      "prefill.silu_mul": 0,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 0,
+      "decode.linear": 0,
+      "decode.rotary": 0,
+      "decode.causal_gqa": 0,
+      "decode.add": 0,
+      "decode.silu_mul": 0,
+      "decode.greedy": 0
+    },
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 2,
+      "prefill.linear": 2,
+      "prefill.rotary": 2,
+      "prefill.causal_gqa": 2,
+      "prefill.add": 2,
+      "prefill.silu_mul": 2,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 2,
+      "decode.linear": 2,
+      "decode.rotary": 2,
+      "decode.causal_gqa": 2,
+      "decode.add": 2,
+      "decode.silu_mul": 2,
+      "decode.greedy": 0
+    },
+    {
+      "prefill.embedding": 0,
+      "prefill.rms": 3,
+      "prefill.linear": 3,
+      "prefill.rotary": 3,
+      "prefill.causal_gqa": 4,
+      "prefill.add": 3,
+      "prefill.silu_mul": 3,
+      "prefill.greedy": 0,
+      "decode.embedding": 0,
+      "decode.rms": 4,
+      "decode.linear": 4,
+      "decode.rotary": 4,
+      "decode.causal_gqa": 4,
+      "decode.add": 4,
+      "decode.silu_mul": 4,
+      "decode.greedy": 0
+    }
+  ],
+  "trials": [
+    {
+      "prompt_lengths": [
+        3,
+        4,
+        1,
+        7,
+        11,
+        4,
+        5,
+        6
+      ],
+      "generated": 16,
+      "output_sha256": "2a18fc9d8fc9d7cf46d6f685720f31256fa61209b9d97e4dd8c44ff9c07d05da",
+      "orders": [
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          2
+        ]
+      ],
+      "burst_ms": [
+        [
+          258.7128,
+          256.766,
+          258.3766,
+          249.9134,
+          259.2515,
+          248.9827,
+          265.8945,
+          262.1807,
+          258.515,
+          254.7594
+        ],
+        [
+          157.0541,
+          159.7427,
+          149.7759,
+          153.331,
+          159.6707,
+          158.5717,
+          159.0884,
+          156.6747,
+          155.085,
+          154.3627
+        ],
+        [
+          80.9362,
+          81.93,
+          81.4749,
+          79.9652,
+          80.1144,
+          76.7254,
+          81.1748,
+          77.7784,
+          76.5615,
+          74.5622
+        ]
+      ],
+      "binding_widths": [
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 0,
+          "prefill.linear": 0,
+          "prefill.rotary": 0,
+          "prefill.causal_gqa": 0,
+          "prefill.add": 0,
+          "prefill.silu_mul": 0,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 0,
+          "decode.linear": 0,
+          "decode.rotary": 0,
+          "decode.causal_gqa": 0,
+          "decode.add": 0,
+          "decode.silu_mul": 0,
+          "decode.greedy": 0
+        },
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 2,
+          "prefill.linear": 2,
+          "prefill.rotary": 2,
+          "prefill.causal_gqa": 2,
+          "prefill.add": 2,
+          "prefill.silu_mul": 2,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 2,
+          "decode.linear": 2,
+          "decode.rotary": 2,
+          "decode.causal_gqa": 2,
+          "decode.add": 2,
+          "decode.silu_mul": 2,
+          "decode.greedy": 0
+        },
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 4,
+          "prefill.linear": 4,
+          "prefill.rotary": 4,
+          "prefill.causal_gqa": 4,
+          "prefill.add": 4,
+          "prefill.silu_mul": 4,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 4,
+          "decode.linear": 4,
+          "decode.rotary": 4,
+          "decode.causal_gqa": 4,
+          "decode.add": 4,
+          "decode.silu_mul": 4,
+          "decode.greedy": 0
+        }
+      ]
+    },
+    {
+      "prompt_lengths": [
+        8,
+        9,
+        16,
+        17,
+        2,
+        5,
+        6,
+        1
+      ],
+      "generated": 8,
+      "output_sha256": "328e580d5b0d2d7e6b3e89843305f6226741ea8dede1c1df2ed5fd38f64333a7",
+      "orders": [
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          2
+        ]
+      ],
+      "burst_ms": [
+        [
+          131.8669,
+          133.5301,
+          135.0955,
+          120.3841,
+          127.4635,
+          114.8454,
+          134.5315,
+          128.3025,
+          133.0262,
+          134.8277
+        ],
+        [
+          79.027,
+          77.2919,
+          79.5742,
+          81.802,
+          72.5991,
+          81.6601,
+          81.7607,
+          79.0642,
+          87.0404,
+          79.0801
+        ],
+        [
+          44.5592,
+          48.1567,
+          47.4987,
+          44.5471,
+          48.1216,
+          50.3831,
+          48.8481,
+          49.3867,
+          52.4011,
+          51.0323
+        ]
+      ],
+      "binding_widths": [
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 0,
+          "prefill.linear": 0,
+          "prefill.rotary": 0,
+          "prefill.causal_gqa": 0,
+          "prefill.add": 0,
+          "prefill.silu_mul": 0,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 0,
+          "decode.linear": 0,
+          "decode.rotary": 0,
+          "decode.causal_gqa": 0,
+          "decode.add": 0,
+          "decode.silu_mul": 0,
+          "decode.greedy": 0
+        },
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 2,
+          "prefill.linear": 2,
+          "prefill.rotary": 2,
+          "prefill.causal_gqa": 2,
+          "prefill.add": 2,
+          "prefill.silu_mul": 2,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 2,
+          "decode.linear": 2,
+          "decode.rotary": 2,
+          "decode.causal_gqa": 2,
+          "decode.add": 2,
+          "decode.silu_mul": 2,
+          "decode.greedy": 0
+        },
+        {
+          "prefill.embedding": 0,
+          "prefill.rms": 3,
+          "prefill.linear": 3,
+          "prefill.rotary": 3,
+          "prefill.causal_gqa": 4,
+          "prefill.add": 3,
+          "prefill.silu_mul": 3,
+          "prefill.greedy": 0,
+          "decode.embedding": 0,
+          "decode.rms": 4,
+          "decode.linear": 4,
+          "decode.rotary": 4,
+          "decode.causal_gqa": 4,
+          "decode.add": 4,
+          "decode.silu_mul": 4,
+          "decode.greedy": 0
+        }
+      ]
+    }
+  ]
+}

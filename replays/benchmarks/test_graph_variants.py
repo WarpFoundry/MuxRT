@@ -1,0 +1,39 @@
+import io
+import json
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+from .graph_variants import decoder_plans, digest, exchange, lengths
+
+
+class VariantTests(TestCase):
+    def test_panels(self):
+        rows = [dict(token_ids=list(range(n))) for n in (2, 4, 8)]
+        self.assertEqual(lengths(dict(screen=rows, holdout=rows)), [2, 4, 8])
+        for bad in (rows[::-1], [dict(token_ids=[True])], [dict(rows[0], max_new_tokens=1)]):
+            with self.assertRaises(ValueError):
+                lengths(dict(screen=rows, holdout=bad))
+
+    def test_first_and_decode_are_separate(self):
+        with patch("replays.benchmarks.graph_variants.perf_counter_ns", return_value=100), \
+                patch("replays.benchmarks.graph_variants.receive") as receive:
+            ids = list(range(17))
+            proc = SimpleNamespace(stdin=io.BytesIO())
+            first = {"partial": {"position": 4, "token_ids": [0]}}
+            receive.side_effect = [(first, 150), ({"ok": {"token_ids": ids}}, 350)]
+            self.assertEqual(exchange(proc, b"prompt\n", 4), (digest(ids), 50, 200))
+            resume = json.loads(proc.stdin.getvalue().splitlines()[1])
+            self.assertEqual(resume["data"], {"max_new_tokens": 16})
+            for wrong in (ids[:-1], ids[::-1], ids[:-1]+[False]):
+                receive.side_effect = [(first, 150), ({"ok": {"token_ids": wrong}}, 350)]
+                with self.assertRaises(ValueError):
+                    exchange(proc, b"prompt\n", 4)
+            receive.side_effect = [({"ok": {"values": [2]}}, 180)]
+            self.assertEqual(exchange(proc, b"static\n", None), (digest({"values": [2]}), 80, None))
+
+    @patch("replays.benchmarks.graph_variants.decoder_identity")
+    def test_repeated_physical_plan(self, read):
+        read.return_value = {"graph_sha256": "a"*64}
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            decoder_plans({"original": "a", "same": "b"}, 16)

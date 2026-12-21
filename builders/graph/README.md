@@ -88,6 +88,17 @@ muxrt import --graph --select policy.json base first both --max-session-mib 64
 选择时核对实际 GPU、驱动、宿主、清单、权重、工作进程、共享库和会话预算。
 更换设备或文件后需重新评测。该命令不会重新运行优化器或评测请求。
 
+## 单会话增量解码的多方案选择
+
+`graph_variants --decoder` 接收同一张逻辑图、相同权重及工作进程的多个物理计划。
+每组输入至少包含三个仅有 token_ids 的请求，筛选组和留出组按顺序匹配长度，
+至少覆盖两种长度，提示内容不得重复。每个请求先生成一个 token，随后在原会话续写 16 个。
+两段独立计时并核对全部输出，原始数据交给 AxonMill 的 select_regions 选择。
+
+`muxrt import --graph --select` 接受 graph-decoder-v1 策略，按设备和制品摘要匹配
+唯一部署目录。[三种分块的实测与命令](../../replays/evidence/graph-checkpoint/decoder-variants/README.md)
+包括输入、进程启动顺序、显存和延迟记录。此流程只覆盖单会话，批量请求沿用原有批处理验收。
+
 ## 独立优化器接口
 
 联合验收接收一个可信的外部可执行文件。旧脚本第三个参数是源码目录，现改为可执行文件路径。

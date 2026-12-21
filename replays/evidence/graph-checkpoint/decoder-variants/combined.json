@@ -1,0 +1,70 @@
+{
+  "schema": "graph-decoder-v1",
+  "selected": "original",
+  "screened": "original",
+  "artifact": {
+    "graph_sha256": "7da6a8fb90182b9bdca1e407871dd430c9ee8fac89b513a5994c62d50890d71f",
+    "worker_sha256": "52e26dac2419adc3bb47a382191e9ab66ceac6e00aa9cc697722cf03c8ef0848",
+    "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+    "session_mib": 4,
+    "manifest_sha256": "6f64a2c875b84d0a02bcce9d55d3f40b4e615eee1ce5b9920ca77caca98a5640"
+  },
+  "max_session_mib": 4,
+  "scores": {
+    "screen": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "block16": {
+        "speedup": 0.9325998150817961,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.8954476777522341,
+        "decode_speedup": 0.9712933951359844
+      },
+      "block8": {
+        "speedup": 0.6896073892164563,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.48514260992415487,
+        "decode_speedup": 0.9802444508765862
+      }
+    },
+    "holdout": {
+      "original": {
+        "speedup": 1.0,
+        "failures": [],
+        "first_speedup": 1.0,
+        "decode_speedup": 1.0
+      },
+      "block16": {
+        "speedup": 0.9730503044450844,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.9636730949650787,
+        "decode_speedup": 0.982518760695485
+      },
+      "block8": {
+        "speedup": 0.6988693383790856,
+        "failures": [
+          "latency"
+        ],
+        "first_speedup": 0.49607732278299516,
+        "decode_speedup": 0.9845609337399108
+      }
+    }
+  },
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "6a7c0dd34b0bb4504919f00ba025750254263d4af2d672241bf75594e1dac93f",
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "report_sha256": "1d3690e928ea585f5212758c88abc978da61265ee38b201d77e0dd96386809e3",
+  "repeat_sha256": [
+    "5fbf3e9de5f7e672bdd40a3f6e2e527016100429920fd355dc5deb6e90d344cc"
+  ]
+}

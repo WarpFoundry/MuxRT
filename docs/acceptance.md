@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 增量解码多候选的分阶段测量和设备校验
+
+2026-12-21，AxonMill 0e70eeb 使用 [Torch 与 ONNX 实测](../replays/evidence/graph-checkpoint/decoder-variants/README.md)
+在三种提示分块中保留 32 行原计划。两次运行均检查首个 token 和续写 16 个 token，
+两种候选的会话预留更低，延迟未达替换门槛。输出一致，采样峰值均为 514 MiB。
+实际部署入口拒绝预算不足和清单变更。此项只对比 MuxRT 内部计划。
+
 ## 静态原生图候选按硬件实测选择
 
 2026-12-21，AxonMill 68e84c4 与 MuxRT 的 [联合复验](../replays/evidence/graph-checkpoint/region-selection/README.md)

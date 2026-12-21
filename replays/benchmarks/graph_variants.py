@@ -1,4 +1,4 @@
-"""Measure static region deployments on the same device in both launch orders."""
+"""Measure static regions or incremental decoder deployments on the same device in both launch orders."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -10,7 +10,7 @@ import tempfile
 from threading import Event
 from time import perf_counter_ns
 
-from builders.graph.batch import digest, sha, static_identity
+from builders.graph.batch import decoder_identity, digest, inspect_pair, sha, static_identity
 from builders.graph.device import CudaDevice
 from builders.graph.native import collapse
 from .graph_baseline import receive
@@ -44,15 +44,65 @@ def inspect(folders):
     return artifacts
 
 
+def decoder_plans(folders, maximum):
+    artifacts = {k: decoder_identity(f, maximum) for k, f in folders.items()}
+    if len({item["graph_sha256"] for item in artifacts.values()}) != len(folders):
+        raise ValueError("duplicate physical decoder plan")
+    for name, folder in folders.items():
+        if name != "original":
+            inspect_pair([folders["original"], folder], maximum)
+    return artifacts
+
+
+def lengths(panels):
+    sizes = {}
+    for key, rows in panels.items():
+        sizes[key] = []
+        for row in rows:
+            if (not isinstance(row, dict) or set(row) != {"token_ids"}
+                    or not isinstance(row["token_ids"], list) or not row["token_ids"]
+                    or any(type(i) is not int or i < 0 for i in row["token_ids"])):
+                raise ValueError("expected a token_ids prompt without generation overrides")
+            sizes[key].append(len(row["token_ids"]))
+    if sizes["screen"] != sizes["holdout"] or len(set(sizes["screen"])) < 2:
+        raise ValueError("expected matching panels with varied prompt lengths")
+    return sizes["screen"]
+
+
+RESUME = b'{"sequence":0,"end":true,"data":{"max_new_tokens":16}}\n'
+
+
+def exchange(proc, packet, length):
+    start = perf_counter_ns()
+    proc.stdin.write(packet)
+    proc.stdin.flush()
+    reply, first = receive(proc)
+    if length is None:
+        if set(reply) != {"ok"}:
+            raise ValueError("unexpected forward result")
+        return digest(reply["ok"]), first-start, None
+    proc.stdin.write(RESUME)
+    proc.stdin.flush()
+    final, end = receive(proc)
+    ids = final["ok"]["token_ids"]
+    if (not isinstance(ids, list) or len(ids) != 17 or any(type(i) is not int or i < 0 for i in ids)
+            or reply != {"partial": {"position": length, "token_ids": ids[:1]}}):
+        raise ValueError("unexpected first token, position or continuation")
+    return digest(ids), first-start, end-first
+
+
 WARM_NS = 150_000_000
 
 
-def measure(host, folder, panel, repeats, monitor):
+def measure(host, folder, panel, repeats, monitor, prompts=None):
+    if prompts:
+        panel = [dict(item, max_new_tokens=1, more_generation=True) for item in panel]
     packets = [(json.dumps(dict(id=str(i), model="graph", task="forward", input=item),
                            allow_nan=False, separators=(",", ":"))+"\n").encode()
                for i, item in enumerate(panel)]
     stop = Event()
     samples = [[] for _ in panel]
+    decode = [[] for _ in panel]
     outputs = [None]*len(panel)
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, MUXRT_CACHE=tmp)
@@ -75,18 +125,14 @@ def measure(host, folder, panel, repeats, monitor):
                     ready = None
                     while len(samples[0]) < repeats:
                         for i, packet in enumerate(packets):
-                            start = perf_counter_ns()
-                            proc.stdin.write(packet)
-                            proc.stdin.flush()
-                            reply, end = receive(proc)
-                            if set(reply) != {"ok"}:
-                                raise ValueError("unexpected forward result")
-                            result = digest(reply["ok"])
+                            result, elapsed, tail = exchange(proc, packet, prompts[i] if prompts else None)
                             if outputs[i] is not None and result != outputs[i]:
                                 raise ValueError("unstable forward output")
                             outputs[i] = result
                             if ready is not None:
-                                samples[i].append(end-start)
+                                samples[i].append(elapsed)
+                                if prompts:
+                                    decode[i].append(tail)
                         if ready is None:
                             warmup += 1
                             if warmup == 1:
@@ -105,10 +151,13 @@ def measure(host, folder, panel, repeats, monitor):
                 peak = max(observed.result(), warm, final)
     if min(warm, final) <= 0:
         raise RuntimeError("no GPU worker observed")
-    return dict(peak_bytes=peak, warmup_rounds=warmup, warmup_ns=ready, outputs=outputs, latency_ns=samples)
+    row = dict(peak_bytes=peak, warmup_rounds=warmup, warmup_ns=ready, outputs=outputs)
+    if prompts:
+        return dict(row, first_ns=samples, next16_ns=decode)
+    return dict(row, latency_ns=samples)
 
 
-def compare(host, folders, panels, repeats):
+def compare(host, folders, panels, repeats, *, decoder=False):
     if len(folders) < 2 or repeats < 7:
         raise ValueError("expected alternatives and at least seven samples")
     hashes = {key: [digest(item) for item in rows] for key, rows in panels.items()}
@@ -120,15 +169,21 @@ def compare(host, folders, panels, repeats):
     identity = monitor.identity()
     if identity["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest():
         raise ValueError("NVML and host selected different devices")
-    artifacts = inspect(folders)
+    prompts = lengths(panels) if decoder else None
+    def identities():
+        return decoder_plans(folders, max(prompts)) if decoder else inspect(folders)
+    artifacts = identities()
     report = dict(schema="static-replay-v1", hardware=device.hardware, device_sha256=identity["device_sha256"],
                   host_sha256=sha(host), artifacts=artifacts, cases=hashes, repeats=repeats, runs=[])
-    for key, panel in panels.items():
+    if decoder:
+        report.update(schema="decoder-replay-v1", prompt_lengths=prompts, generated=17)
+    for key in ("screen", "holdout"):
+        panel = panels[key]
         for order in (list(folders), list(reversed(folders))):
             for name in order:
-                row = measure(host, folders[name], panel, repeats, monitor)
+                row = measure(host, folders[name], panel, repeats, monitor, prompts)
                 report["runs"].append(dict(panel=key, name=name, **row))
-    if (inspect(folders) != artifacts or monitor.identity() != identity
+    if (identities() != artifacts or monitor.identity() != identity
             or sha(host) != report["host_sha256"] or CudaDevice(host).hardware != device.hardware):
         raise ValueError("deployment or hardware changed during comparison")
     return report
@@ -139,6 +194,7 @@ if __name__ == "__main__":
     for opt in ("host", "base", "screen", "holdout"):
         parser.add_argument("--"+opt, type=Path, required=True)
     parser.add_argument("--candidate", nargs=2, action="append", required=True, metavar=("NAME", "PATH"))
+    parser.add_argument("--decoder", action="store_true", help="measure first token and next 16 separately")
     parser.add_argument("--repeats", type=int, default=15)
     args = parser.parse_args()
     folders = {"original": args.base}
@@ -147,4 +203,4 @@ if __name__ == "__main__":
             parser.error("expected unique candidate names")
         folders[name] = Path(folder)
     panels = {key: json.loads(getattr(args, key).read_bytes()) for key in ("screen", "holdout")}
-    print(json.dumps(compare(args.host, folders, panels, args.repeats), indent=2))
+    print(json.dumps(compare(args.host, folders, panels, args.repeats, decoder=args.decoder), indent=2))

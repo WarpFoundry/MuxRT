@@ -150,7 +150,20 @@ def static_identity(folder):
                 library_sha256=sha(package/"graph_ops.so") if native else None)
 
 
-def select_static(policy, host, folders, budget):
+def decoder_identity(folder, max_length=1):
+    width, info, manifest = inspect_decoder(folder, max_length)
+    target = manifest["targets"]["cuda"]
+    graph = target["worker_options"]["graph"]
+    if (width != 1 or set(target["worker_options"]) != {"graph"}
+            or graph["nodes"][0]["op"] != "embedding"
+            or manifest["model"] != "graph" or manifest["tasks"] != ["forward"]
+            or set(manifest["targets"]) != {"cuda"}):
+        raise ValueError("expected single-session incremental decoder")
+    info["manifest_sha256"] = sha(folder/"package/muxrt_model.json")
+    return info
+
+
+def select_bound(policy, host, folders, budget):
     device = CudaDevice(host)
     if (policy["host_sha256"] != sha(host) or policy["hardware"] != device.hardware
             or policy["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest()):
@@ -159,17 +172,18 @@ def select_static(policy, host, folders, budget):
     if (type(budget) is not int or type(policy["max_session_mib"]) is not int
             or type(identity["session_mib"]) is not int
             or not 1 <= identity["session_mib"] <= min(budget, policy["max_session_mib"])):
-        raise ValueError("invalid static graph session budget")
-    matches = [folder/"deploy.json" for folder in folders if static_identity(folder) == identity]
+        raise ValueError("invalid measured graph session budget")
+    inspect_files = decoder_identity if policy["schema"] == "graph-decoder-v1" else static_identity
+    matches = [folder/"deploy.json" for folder in folders if inspect_files(folder) == identity]
     if len(matches) != 1:
-        raise ValueError("expected one measured static graph deployment")
+        raise ValueError("expected one measured graph deployment")
     return matches[0]
 
 
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
-    if isinstance(policy, dict) and policy.get("schema") == "graph-static-v1":
-        return select_static(policy, host, folders, budget)
+    if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1"):
+        return select_bound(policy, host, folders, budget)
     schemas = ("graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
     if not isinstance(policy, dict) or policy.get("schema") not in schemas:
         raise ValueError("unsupported batch policy")

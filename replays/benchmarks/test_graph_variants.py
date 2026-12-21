@@ -68,6 +68,19 @@ class BurstTests(TestCase):
 
 
 class MatrixBurstTests(TestCase):
+    def test_iteration_profiles(self):
+        from .matrix_bursts import validate
+
+        graph = dict(row_range=[1, 3], nodes=[dict(shape=[3, 1])], max_iterations=3)
+        panels = {key: [dict(matrices=[[n], [n+1]*3], iterations=[1, 3]),
+                        dict(matrices=[[n+2]*2, [n+3]*3], iterations=[2, 2])]
+                  for key, n in (("screen", 0), ("holdout", 4))}
+        self.assertEqual(validate(panels, graph)[0]["iterations"], [1, 3])
+        for counts in ([1], [True, 3], [0, 2], [1, 4], [3, 1], [2, 2]):
+            panels["holdout"][0]["iterations"] = counts
+            with self.assertRaises(ValueError):
+                validate(panels, graph)
+
     def test_matching_shapes_and_disjoint_values(self):
         from .matrix_bursts import validate
 

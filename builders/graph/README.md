@@ -63,7 +63,7 @@ ONNX 使用输入输出声明的同名符号。范围包含两端。运行时用
 
 工作区按上限规划，执行计划缓存按实际行数区分。支持保持行轴的逐点操作、
 末轴 softmax、常量右矩阵乘法、线性投影和 RMS 归一化。转置动态行轴、将固定行数
-的矩阵当作动态逐点输入及增量状态均不在此契约内。
+的矩阵当作动态逐点输入及前缀追加状态均不在此契约内。
 
 使用 `--row-range 1 12 --batch-size 4` 可让不同长度的请求共享合适的 CUDA 调用。
 批宽为 1 到 8，每个请求独立预留工作区。逐点运算与 RMS 归一化可按请求分组。
@@ -75,6 +75,25 @@ AxonMill 的 `compete_matrices` 会按实际分组、输出、延迟、峰值和
 原生库必须通过每个允许行数的描述检查。AxonMill 用两端和可用的内部行数做输出校验。
 [双入口 CUDA 回放](../../replays/evidence/graph-checkpoint/dynamic-rows/README.md)
 验证了同一进程内交替处理不同长度。构建器和工作进程须同时升级。
+
+## 显式迭代同一张图
+
+对输入输出形状相同的单输入、单输出 BF16 矩阵图，可以启用有界迭代。
+例如下列命令用于列宽为 4、行数可变的导出图。固定形状时省略行范围和批宽。
+
+```sh
+muxrt import --graph step.onnx iterative --row-range 1 12 --batch-size 2 --max-iterations 5
+echo '{"id":"a","model":"graph","task":"forward","input":{"values":[1,0,0,0],"iterations":3}}' | muxrt run iterative/deploy.json
+```
+
+Torch 的 `.pt2` 使用相同参数。部署上限为 2 到 4294967295 的整数，启用后每个请求
+必须给出 1 到上限之间的整数。首轮读取请求，每轮提交后下一轮直接读取同一会话
+的输出，最后一轮返回结果。工作区为上一轮和当前轮的输出分别预留空间。
+不支持任意图内循环、多路反馈或与前缀计划组合。
+
+原生算子只执行当前轮。AxonMill 可替换已识别图中的封闭子图并校验单轮及多轮输出。
+未识别的 Torch 或 ONNX 自定义节点仍需导入映射或等价分解。
+参见[迭代、子图替换及调度实测](../../replays/evidence/graph-checkpoint/iterations/README.md)。
 
 ## 将矩阵子图绑定到原生 CUDA 库
 

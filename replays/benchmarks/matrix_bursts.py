@@ -12,13 +12,15 @@ inspect = partial(graph_bursts.inspect, matrix=True)
 
 def validate(panels, graph):
     low, high = graph["row_range"]
+    limit = graph.get("max_iterations")
+    fields = {"matrices", "iterations"} if limit else {"matrices"}
     columns = graph["nodes"][0]["shape"][1]
     seen, profiles = set(), {}
     for key, panel in panels.items():
         profiles[key] = []
-        covered = set()
+        covered, turns = set(), set()
         for case in panel:
-            if set(case) != {"matrices"} or not isinstance(case["matrices"], list):
+            if set(case) != fields or not isinstance(case["matrices"], list):
                 raise ValueError("expected a simultaneous matrix group")
             lengths = []
             for values in case["matrices"]:
@@ -31,8 +33,18 @@ def validate(panels, graph):
                 lengths.append(len(values)//columns)
             if len(set(lengths)) < 2:
                 raise ValueError("expected mixed matrix lengths")
-            profiles[key].append(dict(lengths=lengths))
+            profile = dict(lengths=lengths)
+            if limit:
+                counts = case["iterations"]
+                if (not isinstance(counts, list) or len(counts) != len(lengths)
+                        or any(type(n) is not int or not 1 <= n <= limit for n in counts)):
+                    raise ValueError("invalid iteration counts")
+                profile["iterations"] = counts
+                turns.update(counts)
+            profiles[key].append(profile)
             covered.update(lengths)
+        if limit and (1 not in turns or len(turns) < 2):
+            raise ValueError("missing one-step or multi-step coverage")
         if not {low, high} <= covered or len(covered) < min(3, high-low+1):
             raise ValueError("missing row coverage")
     if profiles["screen"] != profiles["holdout"] or len({digest(x) for x in profiles["screen"]}) < 2:
@@ -41,9 +53,14 @@ def validate(panels, graph):
 
 
 def wire(case, trace=False):
-    return b"".join((json.dumps(dict(id=str(i), model="graph", task="forward", trace=trace,
-                                    input=dict(values=values)), allow_nan=False)+"\n").encode()
-                    for i, values in enumerate(case["matrices"]))
+    packet = []
+    for i, values in enumerate(case["matrices"]):
+        inputs = dict(values=values)
+        if "iterations" in case:
+            inputs["iterations"] = case["iterations"][i]
+        request = dict(id=str(i), model="graph", task="forward", trace=trace, input=inputs)
+        packet.append((json.dumps(request, allow_nan=False)+"\n").encode())
+    return b"".join(packet)
 
 
 def outputs(rows, size):
@@ -73,11 +90,15 @@ def bindings(command, env, case, expected):
         raise ValueError("instrumented replay changed matrix output")
     peak = 0
     for row in rows:
-        step, = row["trace"]
-        if step["phase"] != "forward":
-            raise ValueError("unexpected matrix phase")
-        for op in step["resources"]["operators"]:
-            if op["rows"] != row["ok"]["shape"][0]:
-                raise ValueError("operator extent differs from request")
-            peak = max(peak, op.get("projection_requests", 0), op.get("token_requests", 0))
+        count = case["iterations"][int(row["id"])] if "iterations" in case else 1
+        if len(row["trace"]) != count:
+            raise ValueError("unexpected iteration count")
+        for i, step in enumerate(row["trace"]):
+            ops = step["resources"]["operators"]
+            if step["phase"] != "forward" or not ops or ops[0].get("borrowed_state") != ("carry" if i else None):
+                raise ValueError("unexpected matrix phase or state")
+            for op in ops:
+                if op["rows"] != row["ok"]["shape"][0]:
+                    raise ValueError("operator extent differs from request")
+                peak = max(peak, op.get("projection_requests", 0), op.get("token_requests", 0))
     return dict(forward=peak)

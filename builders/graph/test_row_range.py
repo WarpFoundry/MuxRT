@@ -47,6 +47,16 @@ class RowRange(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "shared symbolic"):
             torch_graph(path, row_range=[1, 4])
 
+    def test_explicit_feedback(self):
+        ir = onnx_graph(self.onnx([3, 4], [3, 4])).logical_graph()
+        self.assertEqual(_prepare(dict(ir, max_iterations=5), None, 1), {"carry"})
+        for bound in (True, 1, 2.0, 2**32):
+            with self.assertRaisesRegex(ValueError, "iteration"):
+                _prepare(dict(ir, max_iterations=bound), None, 1)
+        ir["nodes"][-1]["shape"] = [3, 2]
+        with self.assertRaisesRegex(ValueError, "matching"):
+            _prepare(dict(ir, max_iterations=5), None, 1)
+
     def test_no_implicit_axis_equivalence(self):
         for x, y in (([4, 4], [4, 4]), (["a", 4], ["b", 4]), (["a", "b"], ["a", "b"])):
             with self.assertRaisesRegex(ValueError, "shared symbolic"):

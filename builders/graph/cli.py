@@ -27,7 +27,11 @@ def main(worker=None):
     parser.add_argument("--batch-size", type=int, default=1, help="concurrent generation or bounded matrix sessions (1..8)")
     parser.add_argument("--row-range", type=int, nargs=2, metavar=("MIN", "MAX"),
                         help="bound a symbolic leading dimension of a BF16 matrix export")
+    parser.add_argument("--max-iterations", type=int,
+                        help="feed the output matrix into the next step, up to this many iterations")
     args = parser.parse_args()
+    if args.max_iterations is not None and (args.source.is_dir() or args.plan):
+        parser.error("--max-iterations requires a matrix export without a prefix plan")
     if args.row_range and (args.source.is_dir() or args.plan):
         parser.error("--row-range requires an export without a prefix plan")
     load = {".pt2": torch_graph, ".onnx": onnx_graph}.get(args.source.suffix)
@@ -57,6 +61,7 @@ def main(worker=None):
         elif load is None:
             apply_plan(args.source, args.destination, **options)
         else:
-            load(args.source, stream=True, row_range=args.row_range).package(args.destination, **options)
+            load(args.source, stream=True, row_range=args.row_range).package(
+                args.destination, max_iterations=args.max_iterations, **options)
     except (ImportError, ValueError, OSError) as error:
         parser.error(str(error))

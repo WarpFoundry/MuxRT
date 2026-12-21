@@ -60,7 +60,7 @@ static TensorBatch token_batch(const Instruction& inst,size_t limit,bool matrix)
         bool aligned=true;
         auto& args=inst.args;
         auto rows=muxrt::cuda::bind_requests<Binding::requests>(batch,[&](const auto& row) {
-            int count=row.output.shape()[0], first=row.frame.position;
+            int count=row.output.shape()[0], first=inst.append ? row.frame.position : 0;
             extent=std::max(extent,count);
             const B* x=args[0].get(row.frame,first,inst.last_only);
             auto* y=static_cast<B*>(row.destination);

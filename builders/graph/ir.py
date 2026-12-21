@@ -206,8 +206,11 @@ class _NativeGraph(_Topology):
             graph["row_range"] = self.row_range
         return graph
 
-    def package(self, destination, worker, *, plan=None, batch_size=1):
-        _package(self.logical_graph(), self.sources, self._chunks(), destination, worker, plan, batch_size)
+    def package(self, destination, worker, *, plan=None, batch_size=1, max_iterations=None):
+        graph = self.logical_graph()
+        if max_iterations is not None:
+            graph["max_iterations"] = max_iterations
+        _package(graph, self.sources, self._chunks(), destination, worker, plan, batch_size)
 
 
 class _ImportGraph(_NativeGraph):
@@ -267,7 +270,7 @@ def _read_base(base, plan):
         ir = manifest["targets"]["cuda"]["worker_options"]["graph"]
         sources = mapping["sources"]
         if (manifest["abi"] != 1 or manifest["model"] != "graph" or not isinstance(sources, dict)
-                or set(ir) - {"row_range"} != {"version", "dtype", "constants", "nodes"}
+                or set(ir) - {"row_range", "max_iterations"} != {"version", "dtype", "constants", "nodes"}
                 or ir["version"] != 1 or ir["dtype"] != "bf16" or not isinstance(ir["nodes"], list)):
             raise ValueError("expected an unplanned BF16 graph v1")
     except (KeyError, TypeError) as error:
@@ -339,6 +342,13 @@ def _prepare(ir, plan, batch_size):
     if "row_range" in ir and plan is not None:
         raise ValueError("bounded row graphs require forward execution")
     declared = set()
+    if "max_iterations" in ir:
+        bound = ir["max_iterations"]
+        nodes = ir["nodes"]
+        if (plan is not None or type(bound) is not int or not 2 <= bound < 2**32
+                or len(nodes) < 2 or nodes[0]["op"] != "input" or nodes[0]["shape"] != nodes[-1]["shape"]):
+            raise ValueError("iteration requires matching input and output matrices and a bounded step count")
+        declared.add("carry")
     if plan is not None:
         if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
             raise ValueError("unsupported prefix plan version")
@@ -401,6 +411,8 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
         info = json.loads(result.stdout)
     except json.JSONDecodeError as error:
         raise ValueError("rebuild the worker with --inspect-graph support") from error
+    if "max_iterations" in ir and info.get("max_iterations") != ir["max_iterations"]:
+        raise ValueError("worker did not confirm iteration limit")
     if "row_range" in ir and info.get("row_range") != ir["row_range"]:
         raise ValueError("worker did not confirm graph row range")
     if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:

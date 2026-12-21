@@ -188,6 +188,11 @@ def burst_identity(folder, required=1, *, scheduler=None, matrix=False):
                 or bounds[1] < required or "deployment_sha256" not in info):
             raise ValueError("expected scheduler-bound dynamic matrix")
         info["row_range"] = bounds
+        if "max_iterations" in graph:
+            limit = graph["max_iterations"]
+            if type(limit) is not int or not 2 <= limit < 2**32:
+                raise ValueError("invalid matrix iteration limit")
+            info["max_iterations"] = limit
     elif (graph.get("generation") != "greedy" or graph["prefix"]["fallback"] is not None
           or first["op"] != "embedding" or first["shape"][0] < required):
         raise ValueError("expected incremental BF16 decoder with sufficient capacity")

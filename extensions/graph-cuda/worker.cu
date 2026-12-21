@@ -91,6 +91,7 @@ struct Operand {
 
 } // namespace graph
 #include "row_range.hpp"
+#include "iteration.hpp"
 #include "prefix.cuh"
 // One non-owning read view for paged state and contiguous operands.
 // The tensor executor retains the directory and all page lifetimes.
@@ -603,7 +604,7 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
         for (const auto& row:batch) {
             const auto& f=row.frame;
             const auto rows=row.output.shape()[0];
-            auto* input=inst.args[0].get(f,f.position,inst.last_only);
+            auto* input=inst.args[0].get(f,inst.append ? f.position : 0,inst.last_only);
             auto* result=static_cast<B*>(row.destination);
             for (size_t i=0;i<rows;++i) {
                 binding.x[count]=input+i*k;
@@ -683,6 +684,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     // A projection and its embedding can share one packed allocation.
     // Any other consumer still requires canonical rows.
     RowRange range(graph);
+    Iteration iteration(graph);
     Prefix prefix(graph);
     prefix.host_weights=inspected!=nullptr;
     const auto rewrites=RewritePlan(graph,prefix);
@@ -798,7 +800,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     // A profile retains descriptors only. Partial pages and decode may have
     // different leading extents even within one request.
     TensorRegistry registry(std::make_shared<TensorProfiles>(
-        limit ? 32 : 3, [block,range](const Json& input,uint64_t pos){
+        limit ? 32 : 3, [block,range,iteration](const Json& input,uint64_t pos){
+            if (iteration.limit || input.contains("iterations"))
+                require(pos<iteration.count(input),"invalid iteration position");
             return Shape{range.high ? range.rows(input) : block(input,pos)};
         }));
     bool narrow=false;
@@ -1023,6 +1027,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
     }
+    iteration.bind(lowered,registry,prefix.states,prefix.groups,scratch,workspace,measure);
     prefix.verify_windows(nodes);
     const bool tokens=nodes.front().at("op")=="embedding";
     const bool greedy=prefix.greedy;
@@ -1083,7 +1088,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     const auto& entry=prefix.phase;
     const bool stepped=entry!="forward";
     Json next=Json::array();
-    if (stepped) next.push_back(entry);
+    if (stepped || iteration.limit) next.push_back(entry);
     Json phase={{"nodes",lowered},{"next",next},{"terminal",true}};
     Json flow={{"entry",entry},{"phases",{{entry,phase}}}};
     if (limit) {
@@ -1113,6 +1118,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (iteration.limit) (*inspected)["max_iterations"]=iteration.limit;
         if (range.high) {
             (*inspected)["row_range"]=graph.at("row_range");
             (*inspected)["row_batch"]=batch;
@@ -1128,9 +1134,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     }
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
-    auto finish=[width,stepped,tokens,greedy,capacity](const string&,const string& phase,const Json& input,
+    auto finish=[width,stepped,tokens,greedy,capacity,iteration](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {
         if (greedy) return finish_tokens(input,phase,pos,capacity,value);
+        if (iteration.limit && pos+1<iteration.count(input)) {
+            check(cudaStreamSynchronize(cudaStreamPerThread));
+            return {phase,nullptr,1,"steps"};
+        }
         auto shape=value.spec().shape();
         if (stepped) {
             if (pos+1<(tokens ? input.at("token_ids").size() : input.at("values").size()/width)) {

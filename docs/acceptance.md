@@ -1,5 +1,10 @@
 # 需求、实现与提交对照
 
+## 有界迭代与原生子图替换
+
+2026-12-21，MuxRT 按会话管理同形 BF16 矩阵的轮间状态，AxonMill 339dae7 校验替换前后的状态声明和结果，并按相同轮数评估批宽。
+[Torch 与 ONNX 回放](../replays/evidence/graph-checkpoint/iterations/README.md)中四种部署的 24 个结果与 PyTorch 完全一致。双会话方案未通过延迟和 P95 门槛，保留单会话。通用引擎对标仍需独立验证。
+
 ## 动态行跨请求合批与实测回退
 
 2026-12-21，AxonMill 3772222 在 [Torch、ONNX 双入口评测](../replays/evidence/graph-checkpoint/matrix-batching/README.md)

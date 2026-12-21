@@ -7720,3 +7720,7 @@ MuxRT 2f077edc 与 AxonMill 2be580a 在 RTX 5060 Ti 上完成[双入口服务验
 2026-12-21 在 RTX 5060 Ti 上验证 [generate --stream](graph-runtime.md#generate-text-without-python)。
 使用 BF16、容量 640、预填充块 512 和 16 步执行设置。SmolLM2-135M-Instruct 与 Qwen3-0.6B 分别检查单 token、英文、中文、跨预填充块提示和 64 token 计数，共 10 组。仅将包内 bin 加入 PATH，逐字节比较流式和一次性标准输出，全部一致。64 token 计数请求在进程结束前已读到首字节。
 AxonMill 137abfc 在交付前比较两种输出，失败时不发布。该检查覆盖原生文本交付，外部引擎性能和质量仍按独立基线验收。
+
+## 分阶段权重布局
+
+[双入口 CUDA 回放](../replays/evidence/graph-checkpoint/phase-layouts/)以 AxonMill 6a15768 和 MuxRT 237034dd 比较独立预填充布局与原生计划。两组 512 token 首次返回延迟分别降低约 16% 和 8%，解码接近原生计划。显存峰值增加 76 和 364 MiB，冻结题集仍有基线答对而当前方案答错的题。保留显式选项，默认计划及发布标准不变。

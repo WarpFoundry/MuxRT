@@ -559,7 +559,7 @@ python -m replays.benchmarks.graph_prefill target/release/muxrt "$tmp/worker" "$
 使用共享服务的 `append_input` 或 SDK 的 `Executor::append_input`。只在收到输入边界后继续。会话及页表仍在原生工作进程内，直到请求完成、取消或工作进程退出。两个模式互斥。
 
 - `more_prompt=true` 表示提示还未输完。每段处理完毕后，服务返回累计的 `partial.accepted_tokens`。后续块提供非空的 `data.token_ids`。最后一块设置 `end=true`，引擎按初次请求的生成长度继续解码。
-- `more_generation=true` 表示希望在生成指定数量的 token 后暂停。返回的 `partial.token_ids` 是到目前为止生成的全部 ID，`partial.position` 是已处理的输入位置数。后续块提供正数 `data.max_new_tokens`，表示这次额外生成的数量。最后一块设置 `end=true`，最终回复也包含全部生成 ID。客户端显示增量时需按已显示的长度截取。
+- `more_generation=true` 表示希望在生成指定数量的 token 后暂停。默认返回的 `partial.token_ids` 是到目前为止生成的全部 ID，`partial.position` 是已处理的输入位置数。后续块提供正数 `data.max_new_tokens`，表示这次额外生成的数量。最后一块设置 `end=true`，最终回复也包含全部生成 ID。客户端显示增量时需按已显示的长度截取。
 
 下面三行是分三次发给共享服务的请求，每次等待回复后再发送下一行。`muxrt stream` 的第一行相同，后两行只提供 `chunk` 对象的内容。
 
@@ -568,6 +568,8 @@ python -m replays.benchmarks.graph_prefill target/release/muxrt "$tmp/worker" "$
 {"append_input":"live","chunk":{"sequence":0,"end":false,"data":{"max_new_tokens":16}}}
 {"append_input":"live","chunk":{"sequence":1,"end":true,"data":{"max_new_tokens":3}}}
 ```
+
+在第一行的 `input` 中增加 `"stream_delta":true` 后，各次 `partial.token_ids` 和最后的 `ok.token_ids` 只返回本次新增的 ID。上例依次返回 14、16、3 个 ID，客户端按顺序拼接。生成位置仍为绝对位置。只有成功接受续写块才会移动输出起点，重试被拒绝的块不会漏掉 token。选项仅适用于支持该字段的贪心生成工作进程。旧工作进程可能忽略此字段，客户端应检查每次返回的数量。该选项不改变 KV 历史或采样。
 
 每个未结束的请求必须至少留一个可用位置。上例要求图容量至少 35，词表覆盖所有输入 ID。收到可重试的拒绝时，使用服务返回的 `next_sequence` 修正该块。若不再继续，可用 `{"cancel":"live"}` 释放会话。此接口不提供跨进程持久化。
 

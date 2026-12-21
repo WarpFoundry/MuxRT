@@ -1,0 +1,59 @@
+{
+  "host_sha256": "76b707a797d3f590c526926e4a8e07e9b4de9ada15128733fb93e20166c00ce1",
+  "manifest_sha256": "53f7fdd7aef0f8f79e2f17acf0aeeaeed59832856f4232b2b952711c0a9b2563",
+  "worker_sha256": "71c65c8bd5c291a97656250acf13e51309b008720bbd68b1a8db8c55a1af906f",
+  "weights_sha256": "36b9df91e261ba7139f28bb71f99d0dcc1866e71929580a780feea8a2aa12458",
+  "prompt": [
+    1,
+    8,
+    15
+  ],
+  "count": 256,
+  "tokens_sha256": "7be4bab123b21ea728273a6f9b58f7cbb77e62e50fb43fbd2764b5631f53388d",
+  "runs": [
+    {
+      "delta": false,
+      "reply_bytes": 152463,
+      "continuation_ns": 507297636
+    },
+    {
+      "delta": true,
+      "reply_bytes": 11986,
+      "continuation_ns": 510937510
+    },
+    {
+      "delta": true,
+      "reply_bytes": 11986,
+      "continuation_ns": 528436790
+    },
+    {
+      "delta": false,
+      "reply_bytes": 152463,
+      "continuation_ns": 470404961
+    },
+    {
+      "delta": false,
+      "reply_bytes": 152463,
+      "continuation_ns": 513807465
+    },
+    {
+      "delta": true,
+      "reply_bytes": 11986,
+      "continuation_ns": 505927553
+    },
+    {
+      "delta": true,
+      "reply_bytes": 11986,
+      "continuation_ns": 528245805
+    },
+    {
+      "delta": false,
+      "reply_bytes": 152463,
+      "continuation_ns": 477832056
+    }
+  ],
+  "median_ns_per_token": {
+    "cumulative": 1931626.8470588236,
+    "delta": 2037614.343137255
+  }
+}

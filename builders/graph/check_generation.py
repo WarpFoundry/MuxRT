@@ -767,6 +767,10 @@ def check(args, root):
                                      ([0, 7], capacity, "generation length")]:
                     row = plain(args.host, dest, dict(token_ids=p, max_new_tokens=n))
                     assert "ok" not in row and reason in str(row), row
+                for extra, reason in ((dict(stream_delta=1), "stream_delta"),
+                                      (dict(_prediction_begin=1), "reserved prediction cursor")):
+                    row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=2, **extra))
+                    assert reason in str(row), row
                 for bad in (0, capacity+1, 1.5):
                     row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=2, prefill_rows=bad))
                     assert "invalid request prefill_rows" in str(row), row

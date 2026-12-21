@@ -71,6 +71,9 @@ static Json resume_tokens(const Json& input,uint64_t position,const Json& chunk,
                 extra.is_number_integer() && extra>0 && extra<=capacity-position,
                 "invalid generation continuation");
         updated["max_new_tokens"]=input.at("max_new_tokens").get<uint64_t>()+extra.get<uint64_t>();
+        // Only a successfully accepted continuation can advance the output cursor.
+        // Position is exclusive in the prediction history, including prompt rows.
+        if (input.value("stream_delta",false)) updated["_prediction_begin"]=position;
         updated["more_generation"]=more;
     }
     token_steps(updated,capacity,true);
@@ -96,6 +99,12 @@ __global__ void gather_prompt(PromptIds prompt,const B* table,B* out,unsigned fe
 
 static void embedding(const TensorModel::Frame& frame, const Operand& table, B* output,
                       int capacity, int first, int end, bool greedy) {
+    if (frame.position==0) {
+        require(!frame.request.contains("_prediction_begin"),"reserved prediction cursor");
+        if (frame.request.contains("stream_delta"))
+            require(greedy && frame.request.at("stream_delta").is_boolean(),
+                    "stream_delta requires a boolean and a generation plan");
+    }
     auto steps=token_steps(frame.request,capacity,greedy);
     require(steps>=unsigned(end),"short token input");
     const auto& ids=frame.request.at("token_ids");
@@ -174,7 +183,11 @@ static Decision finish_tokens(const Json& input, const string& phase, uint64_t p
         return {phase,nullptr,count,"tokens",{{"accepted_tokens",end}}};
     string next=phase=="prefill" && end>=prompt ? "decode" : phase;
     if (end<steps) return {next,nullptr,count,"tokens"};
-    auto ids=read_predictions(sample,prompt-1,steps);
+    // Previously delivered pages were already validated at their boundary.
+    // Keep them in the session for feedback, but do not transfer them again.
+    auto begin=input.value("_prediction_begin",uint64_t(prompt-1));
+    require(begin>=prompt-1 && begin<steps,"invalid prediction cursor");
+    auto ids=read_predictions(sample,begin,steps);
     if (fence) fence->covered();
     if (input.value("more_generation",false))
         return {next,nullptr,count,"tokens",{{"token_ids",ids},{"position",steps}}};

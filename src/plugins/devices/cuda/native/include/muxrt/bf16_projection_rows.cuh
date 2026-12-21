@@ -192,6 +192,21 @@ __global__ void parallel_projection(const B* x,const B* left,const B* right,B* y
     narrow_tile<Tiles>(x,w,second ? y+split*8 : y,k,second ? panel-split : panel);
 }
 
+// A block reads exactly one layout. Use the original branch-local
+// panel numbering and output strides, even when the narrow plane comes first.
+template<bool Decode>
+__global__ void mixed_projection(const B* x,const B* wide,const B* narrow,B* y_wide,B* y_narrow,
+                                 int k,int a,int b,int rows) {
+    int split=a/16;
+    if (blockIdx.x<split) {
+        project_tile<Decode ? 16 : 8,true,false>(ContiguousRows{x,y_wide},wide,k,a,rows);
+    } else if constexpr (Decode) {
+        narrow_tile<4>(x,reinterpret_cast<const uint2*>(narrow),y_narrow,k,blockIdx.x-split);
+    } else {
+        project_tile<16,true,true>(ContiguousRows{x,y_narrow},narrow,k,b,rows,split);
+    }
+}
+
 // Reuse each weight fragment across four or eight groups of eight prompt rows,
 // and each activation fragment across two groups of sixteen output features.
 // Each accumulator follows tiled_projection's original K order.
@@ -337,6 +352,22 @@ static bool launch_parallel(ContiguousRows binding,const B* left,const B* right,
 
 static bool prompt_tiles(int rows,int n) {
     return rows<32 || ((rows+31)/32)*(n/32)<256;
+}
+
+static Dispatch launch_mixed(ContiguousRows binding,const B* left,const B* right,int k,int n,int m,
+                             int rows,bool narrow_first,GridPolicy grid) {
+    int a=narrow_first ? m : n, b=narrow_first ? n : m;
+    // Restrict the wide side to grids that use the 16-tile decode kernel.
+    // Larger prompt tiles or two-warp dispatches retain separate launches.
+    if (k<768 || k%256 || a<=0 || b<=0 || a%32 || grid.eight_outputs(k,a) || !grid.eight_outputs(k,b)
+        || grid.variant(1,k,a,0)!=2 || rows<1 || rows>=96 || !prompt_tiles(rows,a) || !prompt_tiles(rows,b))
+        return {};
+    auto* second=binding.y+size_t(rows)*n;
+    auto kernel=rows==1 ? mixed_projection<true> : mixed_projection<false>;
+    kernel<<<dim3(a/16+b/(rows==1 ? 8 : 16),(rows+7)/8),32>>>(
+        binding.x,narrow_first ? right : left,narrow_first ? left : right,
+        narrow_first ? second : binding.y,narrow_first ? binding.y : second,k,a,b,rows);
+    return {"mixed_projection"};
 }
 
 static Dispatch launch_parallel_prompt(ContiguousRows binding,const B* left,const B* right,

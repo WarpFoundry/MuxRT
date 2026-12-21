@@ -1338,6 +1338,19 @@ python -m builders.graph.batch "$OUT/policy.json" "$HOST" "$OUT/a" "$OUT/b" --ma
 若性能未过关且对照包符合预算，则选择对照包。MuxRT 复核设备、宿主、计划、权重、执行器和本机预算后，
 输出所选包的 `deploy.json` 路径。参见[实测记录](../../docs/acceptance.md#双向留出验证与本地选包)。
 
+### 跨布局联合投影复验
+
+在上面的双向验证流程中换用 Qwen3-0.6B 容量 528 的基础包。两次生成计划都加
+`--prefill-rows 64 --fuse-rms-rotary`，仅候选加 `--parallel-linear`。初筛参数保持不变，
+留出命令改为 `replay_plan_panel holdout 4096 17 63 65 129`，两处预算都改为 78 MiB。
+另采集 64 token、解码 16 步的两份 CUPTI 记录，使用 `--verify-projections` 核对实际派发。
+[原始数据](../../replays/evidence/graph-checkpoint/mixed-projection/)中 `qwen-ab/ba` 为初筛，`hold-ab/ba` 为留出。
+
+标准打包和八输出打包混用时，输入宽度至少 768 且为 256 的倍数，两路输出宽度均为 32 的倍数。
+按每 16 输出列一组计，较小分支至多每 SM 两组，较大分支超过两组且至多四组。
+行数小于 96 且两路都适合八行分块时，各块只读取一种布局。单行采用 `mixed_projection<true>`，
+多行采用 `mixed_projection<false>`。不合适的网格继续分别启动。无需转换权重或改变离线计划格式。
+
 ### 单行投影完整归约复验
 
 沿用下节的编译与双向 SDK 回放方法，使用 `53bbe99b` 为旧版。

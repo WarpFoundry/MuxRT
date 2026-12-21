@@ -1,5 +1,30 @@
 # 需求、实现与提交对照
 
+## 跨布局联合投影
+
+2026-12-21，AxonMill `a75656e`，RTX 5060 Ti，36 个 SM，CUDA 13，逻辑 CPU 3。
+两项验证使用不同容量的 Qwen3-0.6B BF16 制品，分开记录。
+
+- **导入回归**。MuxRT `9e047b1e` 删除 Torch 入口两套重复分派，矩阵操作数数量由公共图层定义。
+  两种来源仍分别解析各自的标量参数。对容量 64 的 ONNX、Torch 导出文件重新流式导入，
+  [图与权重摘要](../replays/evidence/graph-checkpoint/mixed-projection/imports.json)分别与改动前基础包一致，均为 507 个节点。
+- **执行对照**。使用已有容量 528 的基础包，预填充块 64，单会话贪心生成。
+  两份计划均保留 56 处 RMS 与旋转位置编码融合，候选另合并 28 对同源投影。
+  每阶段 424 个节点减至 396 个，每会话均为 78 MiB。对照与候选共用同一 worker 和权重。
+  此处计时仅针对该基础包，未分别对两个入口计时。
+
+| 回放与输入起点 | 提示长度 | 首 token 速度提升 | 后续 16 步吞吐提升 |
+| --- | --- | --- | --- |
+| 初筛 1024 | 16、64、128 | 2.44% 至 3.51% | 2.26% 至 2.37% |
+| 留出 4096 | 17、63、65、129 | 2.22% 至 3.38% | 2.24% 至 2.35% |
+
+每组每个长度正反各 24 对。短前缀的全词表摘要与计时形状的生成 ID、前八项分数通过一致性检查。
+[离线决策](../replays/evidence/graph-checkpoint/mixed-projection/policy.json)选择合并计划，本地以 78 MiB 预算复核通过。
+[独立 GPU 记录](../replays/evidence/graph-checkpoint/mixed-projection/activity.json)中 64 token 预填充投影启动从 197 降至 169，
+随后 16 步从 3152 降至 2704。CUDA [独立测试](../replays/evidence/graph-checkpoint/mixed-projection/verification.txt)
+覆盖两种分支顺序和不兼容网格。此处只确认引擎内收益，既有[外部准确率门槛](#同一执行包的准确率与性能联合验收)仍需重新验证。
+[复验步骤](../builders/graph/README.md#跨布局联合投影复验)。
+
 ## 双向留出验证与本地选包
 
 2026-12-21，MuxRT 执行器源码 `5e43f601`，AxonMill `6d57c74`。沿用下节的 RTX 5060 Ti、

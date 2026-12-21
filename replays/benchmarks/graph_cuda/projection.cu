@@ -45,6 +45,38 @@ void verify(int k,int n,int rows) {
     for (auto p:{x,w,y,gold}) check(cudaFree(p));
 }
 
+void verify_mixed(int k) {
+    constexpr int a=2048,b=1024,cap=96;
+    GridPolicy grid{36};
+    B *x=allocate(cap*k), *w=allocate(a*k), *v=allocate(b*k);
+    B *gold=allocate(cap*(a+b)), *y=allocate(cap*(a+b)+1);
+    std::mt19937 rng(716);
+    auto sample=[&](){return B((int(rng()%2049)-1024)/512.f);};
+    for (int i=0;i<cap*k;++i) x[i]=sample();
+    for (int i=0;i<a*k;++i) w[i]=sample();
+    for (int i=0;i<b*k;++i) v[i]=sample();
+    for (int rows:{1,2,7,8,9,31,32,64,95,96}) {
+        for (bool reverse:{false,true}) {
+            launch_projection<true>(ContiguousRows{x,reverse ? gold+rows*b : gold},w,k,a,rows,0,grid);
+            launch_eight({x,reverse ? gold : gold+rows*a},v,k,b,rows,0,grid);
+            int size=rows*(a+b);
+            check(cudaMemset(y,0xff,(size+1)*sizeof(B)));
+            auto dispatch=launch_mixed({x,y},reverse ? v : w,reverse ? w : v,k,
+                                       reverse ? b : a,reverse ? a : b,rows,reverse,grid);
+            if (bool(dispatch.name)!=(rows<96)) throw std::runtime_error("mixed grid selection");
+            check(cudaDeviceSynchronize());
+            unsigned short guard;
+            std::memcpy(&guard,y+size,sizeof(guard));
+            if (guard!=0xffff || (dispatch.name && std::memcmp(y,gold,size*sizeof(B))))
+                throw std::runtime_error("mixed projection mismatch or tail overwrite");
+        }
+    }
+    for (int sm:{16,64})
+        if (launch_mixed({x,y},w,v,k,a,b,1,false,GridPolicy{sm}).name)
+            throw std::runtime_error("mixed grid outside SM range");
+    for (auto p:{x,w,v,y,gold}) check(cudaFree(p));
+}
+
 void verify_eight(int k,int n) {
     constexpr int cap=512;
     B *x=allocate(cap*k), *w=allocate(n*k), *packed=allocate(n*k);
@@ -290,6 +322,8 @@ int main(int argc,char** argv) {
         GridPolicy{35}.paired_depth(128,1536,576,0)!=16 || grid.paired_depth(129,1536,576,0)!=16 ||
         grid.paired_depth(128,1024,576,0)!=16 || grid.paired_depth(128,1024,576,2)!=8)
         throw std::runtime_error("paired depth preference");
+    for (int k:{768,1024,1536}) verify_mixed(k);
+    std::cout<<"Mixed projections matched both plane orders and rejected incompatible grids\n";
     for (int k:{512,576,768,960,1024,1280,1536,1728,2048,3072}) verify_eight(k,1024);
     verify_eight(576,192);
     verify_eight(512,1536);

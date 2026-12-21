@@ -369,6 +369,9 @@ struct Instruction {
                     emitted[0]=panels::launch_parallel_prompt({x,out},args[1].weight,args[2].weight,k,n,right,rows,grid);
                 else if (panels::launch_parallel({x,out},args[1].weight,args[2].weight,k,n,right,grid))
                     emitted[0]={"parallel_projection",grid.decode_depth(k,n,0)};
+            } else if (args[1].eight!=args[2].eight) {
+                emitted[0]=panels::launch_mixed({x,out},args[1].weight,args[2].weight,
+                                                k,n,right,rows,args[1].eight,grid);
             }
             bool joined=emitted[0].name!=nullptr;
             if (!joined) {

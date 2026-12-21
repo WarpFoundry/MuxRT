@@ -1,0 +1,505 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+  "logical_sha256": "a927a86a16dc35ebcd4c69e89a20e0420f4b7b99194c5bcb2fe1a5fec221a40d",
+  "files_sha256": {
+    "worker": "7654dbe4c04ca6cbf27ae9cd35287837fa0944b1ce097ff690f9d483f4f61521",
+    "weights.bin": "eee0dd7e42d599daed1103f6b9ca73baff8f3328cffe09d41f24ec2d69181fd8"
+  },
+  "diagnostic": {
+    "ids": [
+      854,
+      311
+    ],
+    "positions": 17,
+    "width": 151936,
+    "logits_sha256": "1db2813bd49f60203582e022e366f0139ef752bcc93bbc79b50d32e6bda29519",
+    "prompt_ids": [
+      1024,
+      1025,
+      1026,
+      1027,
+      1028,
+      1029,
+      1030,
+      1031,
+      1032,
+      1033,
+      1034,
+      1035,
+      1036,
+      1037,
+      1038,
+      1039
+    ]
+  },
+  "token_start": 1024,
+  "batch_size": 1,
+  "plans_sha256": [
+    "b20ddfb4fdda26d4a41579d43b43817e52b4a9e3f77ec514db3913a1e3ad398f",
+    "1b75168aa201baa2600fbda1edadb8161632e70ce85cd8e73c81d2e99997c5ba"
+  ],
+  "session_mib": [
+    78,
+    78
+  ],
+  "physical_nodes": [
+    {
+      "prefill": 424,
+      "decode": 424
+    },
+    {
+      "prefill": 396,
+      "decode": 396
+    }
+  ],
+  "workers_sha256": {
+    "baseline": "7654dbe4c04ca6cbf27ae9cd35287837fa0944b1ce097ff690f9d483f4f61521",
+    "candidate": "7654dbe4c04ca6cbf27ae9cd35287837fa0944b1ce097ff690f9d483f4f61521"
+  },
+  "repeated_improvement": {
+    "prefill": true,
+    "decode": true
+  },
+  "forward": {
+    "16": {
+      "prefill": {
+        "speedup": 1.0350620438438756,
+        "wins": 19,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0230912193162551,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "64": {
+      "prefill": {
+        "speedup": 1.0270723082391422,
+        "wins": 24,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0225970462245288,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 1.024771006759554,
+        "wins": 24,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0226796994902445,
+        "wins": 24,
+        "pairs": 24
+      }
+    }
+  },
+  "reverse": {
+    "16": {
+      "prefill": {
+        "speedup": 1.0330225809718745,
+        "wins": 22,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0237407438709145,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "64": {
+      "prefill": {
+        "speedup": 1.02444905406422,
+        "wins": 24,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0234376400525866,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 1.0250432846679125,
+        "wins": 24,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.023103058379401,
+        "wins": 24,
+        "pairs": 24
+      }
+    }
+  },
+  "order_effects": {
+    "forward": {
+      "16": {
+        "prefill": {
+          "second_over_first": 1.035622837184885,
+          "first_wins": 17,
+          "block_speedup": 1.0330321268298628,
+          "block_wins": 12,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0005235924123315,
+          "first_wins": 12,
+          "block_speedup": 1.0230913088482907,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "64": {
+        "prefill": {
+          "second_over_first": 1.0213610179953654,
+          "first_wins": 12,
+          "block_speedup": 1.026591979825477,
+          "block_wins": 12,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.000721265584348,
+          "first_wins": 12,
+          "block_speedup": 1.0224800424707847,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "128": {
+        "prefill": {
+          "second_over_first": 1.0115251335534328,
+          "first_wins": 12,
+          "block_speedup": 1.0246958887939863,
+          "block_wins": 12,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0001761593580771,
+          "first_wins": 12,
+          "block_speedup": 1.022765348437688,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      }
+    },
+    "reverse": {
+      "16": {
+        "prefill": {
+          "second_over_first": 1.0344710287410737,
+          "first_wins": 14,
+          "block_speedup": 1.034530176021275,
+          "block_wins": 12,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.000627065705297,
+          "first_wins": 12,
+          "block_speedup": 1.0238421875022894,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "64": {
+        "prefill": {
+          "second_over_first": 1.020550842315535,
+          "first_wins": 12,
+          "block_speedup": 1.0268108740134465,
+          "block_wins": 12,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0001417059135234,
+          "first_wins": 12,
+          "block_speedup": 1.0234293519412578,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "128": {
+        "prefill": {
+          "second_over_first": 1.0116174383681122,
+          "first_wins": 12,
+          "block_speedup": 1.0261211457865929,
+          "block_wins": 12,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0007678576026728,
+          "first_wins": 12,
+          "block_speedup": 1.0230601723159647,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      }
+    }
+  },
+  "activity": {
+    "prompt_tokens": 64,
+    "decode_steps": 16,
+    "measured_requests": 4,
+    "generated": [
+      90,
+      27,
+      92,
+      93,
+      63,
+      90,
+      27,
+      92,
+      93,
+      63,
+      90,
+      27,
+      92,
+      93,
+      63,
+      90,
+      27
+    ],
+    "plans": [
+      {
+        "plan_sha256": "b20ddfb4fdda26d4a41579d43b43817e52b4a9e3f77ec514db3913a1e3ad398f",
+        "graph_sha256": "85b337ece3528248e73b63739d661c9d0141180e83fc2d1b96ed57c1ff45a286",
+        "prefill": {
+          "span_us": 5756.379,
+          "inter_step_gap_us": 0.0,
+          "kernel_us": {
+            "tiled_projection": 2880.7595,
+            "narrow_prompt": 2222.362,
+            "compute": 170.30425,
+            "causal_attention": 139.42275,
+            "rms_rotary": 126.167,
+            "rms_rows": 92.23075,
+            "gather_prompt": 4.688,
+            "argmax": 4.016,
+            "argmax_token": 1.504
+          },
+          "launches": {
+            "gather_prompt": 4.0,
+            "rms_rows": 57.0,
+            "tiled_projection": 85.0,
+            "narrow_prompt": 112.0,
+            "rms_rotary": 56.0,
+            "causal_attention": 28.0,
+            "compute": 84.0,
+            "argmax": 1.0,
+            "argmax_token": 1.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 57.0,
+              "kernel_us": 92.23075
+            },
+            "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 85.0,
+              "kernel_us": 2880.7595
+            },
+            "narrow_prompt<16>": {
+              "launches": 112.0,
+              "kernel_us": 2222.362
+            },
+            "rms_rotary<128>": {
+              "launches": 56.0,
+              "kernel_us": 126.167
+            },
+            "causal_attention<8,128,0>": {
+              "launches": 28.0,
+              "kernel_us": 139.42275
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 1.0,
+              "kernel_us": 4.016
+            }
+          }
+        },
+        "decode": {
+          "span_us": 63206.12325,
+          "inter_step_gap_us": 521.43775,
+          "kernel_us": {
+            "tiled_projection": 31432.7275,
+            "narrow_projection": 22805.70025,
+            "causal_attention": 2308.09825,
+            "rms_rows": 1614.42325,
+            "compute": 1251.827,
+            "rms_rotary": 1190.74275,
+            "argmax": 65.67925,
+            "map_pages": 43.1365,
+            "argmax_token": 22.91125,
+            "feedback": 22.30425
+          },
+          "launches": {
+            "feedback": 16.0,
+            "rms_rows": 912.0,
+            "tiled_projection": 1360.0,
+            "narrow_projection": 1792.0,
+            "rms_rotary": 896.0,
+            "map_pages": 57.0,
+            "causal_attention": 448.0,
+            "compute": 1344.0,
+            "argmax": 16.0,
+            "argmax_token": 16.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 912.0,
+              "kernel_us": 1614.42325
+            },
+            "tiled_projection<16,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 448.0,
+              "kernel_us": 5149.19075
+            },
+            "narrow_projection<4>": {
+              "launches": 1792.0,
+              "kernel_us": 22805.70025
+            },
+            "rms_rotary<128>": {
+              "launches": 896.0,
+              "kernel_us": 1190.74275
+            },
+            "causal_attention<1,128,0>": {
+              "launches": 448.0,
+              "kernel_us": 2308.09825
+            },
+            "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 912.0,
+              "kernel_us": 26283.53675
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 16.0,
+              "kernel_us": 65.67925
+            }
+          }
+        }
+      },
+      {
+        "plan_sha256": "1b75168aa201baa2600fbda1edadb8161632e70ce85cd8e73c81d2e99997c5ba",
+        "graph_sha256": "401b00b873def2389774efce9c4651f97379343fcaf2ba7b8c14132191425399",
+        "prefill": {
+          "span_us": 5609.64325,
+          "inter_step_gap_us": 0.0,
+          "kernel_us": {
+            "tiled_projection": 2294.6595,
+            "narrow_prompt": 1895.3655,
+            "mixed_projection": 772.629,
+            "compute": 170.105,
+            "causal_attention": 139.26425,
+            "rms_rotary": 126.3285,
+            "rms_rows": 92.392,
+            "gather_prompt": 4.76,
+            "argmax": 4.01575,
+            "argmax_token": 1.504
+          },
+          "launches": {
+            "gather_prompt": 4.0,
+            "rms_rows": 57.0,
+            "mixed_projection": 28.0,
+            "rms_rotary": 56.0,
+            "narrow_prompt": 84.0,
+            "causal_attention": 28.0,
+            "compute": 84.0,
+            "tiled_projection": 57.0,
+            "argmax": 1.0,
+            "argmax_token": 1.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 57.0,
+              "kernel_us": 92.392
+            },
+            "mixed_projection<false>": {
+              "launches": 28.0,
+              "kernel_us": 772.629
+            },
+            "rms_rotary<128>": {
+              "launches": 56.0,
+              "kernel_us": 126.3285
+            },
+            "narrow_prompt<16>": {
+              "launches": 84.0,
+              "kernel_us": 1895.3655
+            },
+            "causal_attention<8,128,0>": {
+              "launches": 28.0,
+              "kernel_us": 139.26425
+            },
+            "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 57.0,
+              "kernel_us": 2294.6595
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 1.0,
+              "kernel_us": 4.01575
+            }
+          }
+        },
+        "decode": {
+          "span_us": 61694.53675,
+          "inter_step_gap_us": 511.15725,
+          "kernel_us": {
+            "tiled_projection": 26282.91575,
+            "narrow_projection": 19404.11525,
+            "mixed_projection": 7236.99275,
+            "causal_attention": 2326.937,
+            "rms_rows": 1612.86825,
+            "compute": 1240.44825,
+            "rms_rotary": 1189.20375,
+            "argmax": 64.9825,
+            "map_pages": 43.207,
+            "feedback": 22.96025,
+            "argmax_token": 22.85625
+          },
+          "launches": {
+            "feedback": 16.0,
+            "rms_rows": 912.0,
+            "mixed_projection": 448.0,
+            "rms_rotary": 896.0,
+            "map_pages": 57.0,
+            "narrow_projection": 1344.0,
+            "causal_attention": 448.0,
+            "compute": 1344.0,
+            "tiled_projection": 912.0,
+            "argmax": 16.0,
+            "argmax_token": 16.0
+          },
+          "specializations": {
+            "rms_rows<true>": {
+              "launches": 912.0,
+              "kernel_us": 1612.86825
+            },
+            "mixed_projection<true>": {
+              "launches": 448.0,
+              "kernel_us": 7236.99275
+            },
+            "rms_rotary<128>": {
+              "launches": 896.0,
+              "kernel_us": 1189.20375
+            },
+            "narrow_projection<4>": {
+              "launches": 1344.0,
+              "kernel_us": 19404.11525
+            },
+            "causal_attention<1,128,0>": {
+              "launches": 448.0,
+              "kernel_us": 2326.937
+            },
+            "tiled_projection<8,true,muxrt::cuda::projection::ContiguousRows>": {
+              "launches": 912.0,
+              "kernel_us": 26282.91575
+            },
+            "argmax<true,__nv_bfloat16>": {
+              "launches": 16.0,
+              "kernel_us": 64.9825
+            }
+          }
+        }
+      }
+    ]
+  }
+}

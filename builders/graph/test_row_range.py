@@ -82,6 +82,37 @@ class RowRange(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "shared symbolic"):
                 onnx_graph(self.onnx(x, y), row_range=[1, 4])
 
+    @unittest.skipUnless(os.getenv("MUXRT_TEST_GRAPH_WORKER"), "requires graph worker")
+    def test_terminal_suffix_checks_both_branches_before_lowering(self):
+        def node(op, *args):
+            return dict(op=op, args=list(args), shape=[32, 32])
+
+        nodes = [node("embedding", "w0"), node("linear", "n0", "w1"),
+                 node("relu", "n1"), node("linear", "n0", "w2"),
+                 node("mul", "n2", "n3"), node("linear", "n4", "w0")]
+        constants = {f"w{i}": dict(offset=i*2048, shape=[32, 32]) for i in range(3)}
+        (self.root/"weights.bin").write_bytes(bytes(3*2048))
+        suffix = ["n1", "n2", "n3", "n4"]
+        prefix = dict(axes=["rows"]*len(nodes), page_rows=16, prefill_rows=16,
+                      fallback=None, last_logits="n5", last_rows=suffix)
+        graph = dict(nodes=nodes, constants=constants, prefix=prefix,
+                     generation="greedy", dtype="bf16", version=1)
+
+        def inspect():
+            request = dict(options=dict(graph=graph), max_sessions=1)
+            return subprocess.run([os.environ["MUXRT_TEST_GRAPH_WORKER"], "--inspect-graph", self.root],
+                                  input=json.dumps(request), capture_output=True, text=True, timeout=30)
+
+        result = inspect()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["last_rows"], suffix)
+        # A consumer bypassing the first branch makes its inclusion invalid.
+        nodes[4]["args"][0] = "n0"
+        self.assertIn("invalid terminal suffix", inspect().stderr)
+        nodes[4]["args"][0] = "n2"
+        prefix["last_rows"] = ["n1", "n3", "n4"]
+        self.assertIn("invalid terminal suffix", inspect().stderr)
+
     @unittest.skipUnless(os.getenv("MUXRT_TEST_GRAPH_WORKER") and os.getenv("MUXRT_TEST_GRAPH_LIBRARY"),
                          "requires graph worker and graph_operator fixture")
     def test_inspector_checks_each_shape_and_axis(self):

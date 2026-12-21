@@ -13,6 +13,21 @@ from . import graph_panel, graph_qualification
 from .graph_quality import CAPACITY, LABELS
 
 
+def strategy_args(args):
+    """Only the offline planner receives strategy programs. Keep selection replayable."""
+    options = []
+    for flag, paths in (("--propose-with", args.propose_with), ("--search-with", args.search_with)):
+        for path in paths:
+            options.extend([flag, path])
+    for route in args.pipeline_with:
+        if len(route) < 2:
+            raise ValueError("pipeline requires a name and at least one executable")
+        options.extend(["--pipeline-with", *route])
+    if options and args.pairs:
+        raise ValueError("cannot change strategies on prebuilt pairs")
+    return ["--include-default-plans", *options] if options else []
+
+
 def run(args):
     names = [name for name, _ in args.workload]
     if (len(set(names)) != len(names) or len(names) < 2
@@ -28,12 +43,13 @@ def run(args):
     if release and (release.resolve().is_relative_to(args.output.resolve())
                     or args.output.resolve().is_relative_to(release.resolve())):
         raise ValueError("separate the bundle and report directories")
+    strategies = strategy_args(args)
     args.output.mkdir(parents=True)
     with TemporaryDirectory(dir=args.output) as tmp:
-        return collect(args, Path(tmp))
+        return collect(args, Path(tmp), strategies)
 
 
-def collect(args, staging):
+def collect(args, staging, strategies):
     release = args.bundle_output
     workloads = []
     eligible = True
@@ -54,7 +70,7 @@ def collect(args, staging):
                 subprocess.run([args.optimizer, "decoder-v1", "--muxrt", args.host,
                                 "--checkpoint", source, "--capacity", str(CAPACITY),
                                 "--auto-tune", "--max-session-mib", str(args.max_session_mib),
-                                "--audit-weights", "--keep-exports", *(["--text"] if release else []),
+                                *strategies, "--audit-weights", "--keep-exports", *(["--text"] if release else []),
                                 "--output", pair], check=True)
             job = argparse.Namespace(**vars(args))
             job.source, job.panel, job.converted_labels = source, panel, labels
@@ -100,6 +116,11 @@ if __name__ == "__main__":
     parser.add_argument("--workload", nargs=2, action="append", required=True, metavar=("NAME", "CHECKPOINT"))
     parser.add_argument("--sglang-path", type=Path)
     parser.add_argument("--verifier", type=Path)
+    for role in ("propose", "search"):
+        parser.add_argument(f"--{role}-with", action="append", type=Path, default=[], metavar="EXECUTABLE",
+                            help="add a trusted offline strategy to the built-in candidates")
+    parser.add_argument("--pipeline-with", action="append", nargs="+", default=[], metavar="ITEM",
+                        help="add a trusted named pipeline of offline executables")
     parser.add_argument("--bundle-output", type=Path,
                         help="deliver native text bundles only if every paired workload passes")
     mode = parser.add_mutually_exclusive_group(required=True)

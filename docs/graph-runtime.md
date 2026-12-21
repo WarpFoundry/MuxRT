@@ -101,6 +101,15 @@ python3 -Bm replays.benchmarks.graph_suite \
   --vllm "$VLLM" --sglang "$SGLANG" --output "$REPORTS"
 ```
 
+With AxonMill 88fd41e or compatible, add trusted offline strategies to
+the command above using repeatable `--propose-with PROGRAM`,
+`--search-with PROGRAM` or `--pipeline-with NAME PROGRAM [PROGRAM ...]`.
+The runner asks AxonMill to include the built-in candidates in the same
+competition on every checkpoint. Only the offline optimizer invokes the
+programs. Selection replay and external release checks stay unchanged.
+Use new builds for this comparison. The runner rejects strategy options
+with `--pairs` because those plans are already selected.
+
 The runner auto-tunes each checkpoint, checks both graph imports, collects
 vLLM and SGLang comparisons and removes its temporary exports and weights
 before building the next pair. For existing measured pairs replace

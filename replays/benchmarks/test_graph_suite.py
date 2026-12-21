@@ -19,10 +19,14 @@ class SuiteTest(unittest.TestCase):
         b.mkdir()
         self.args = argparse.Namespace(host="host", optimizer="optimizer", verifier=None, panel="panel",
                                        original=a, output=self.root/"reports", bundle_output=None, pairs=None, max_session_mib=128,
+                                       propose_with=[], search_with=[], pipeline_with=[],
                                        workload=[("a", a), ("b", b)])
 
     def test_continue_after_negative_decision_and_reclaim_exports(self):
         self.args.bundle_output = self.root/"release"
+        self.args.propose_with = ["first", "second"]
+        self.args.search_with = ["search"]
+        self.args.pipeline_with = [["joint", "layout", "schedule"]]
         jobs = []
         def convert(panel, original, target, output):
             output.mkdir()
@@ -37,6 +41,9 @@ class SuiteTest(unittest.TestCase):
         def execute(command, **options):
             if command[1] == "decoder-v1":
                 self.assertIn("--auto-tune", command)
+                self.assertEqual(command[command.index("--include-default-plans"):command.index("--audit-weights")],
+                                 ["--include-default-plans", "--propose-with", "first", "--propose-with", "second",
+                                  "--search-with", "search", "--pipeline-with", "joint", "layout", "schedule"])
                 self.assertIn("--keep-exports", command)
                 self.assertIn("--audit-weights", command)
                 pair = command[-1]
@@ -101,6 +108,16 @@ class SuiteTest(unittest.TestCase):
             self.args.bundle_output = dest
             with self.assertRaises((ValueError, FileExistsError)):
                 graph_suite.run(self.args)
+        self.assertFalse(self.args.output.exists())
+
+    def test_strategy_errors_leave_no_reports(self):
+        self.args.pipeline_with = [["empty"]]
+        with self.assertRaisesRegex(ValueError, "pipeline"):
+            graph_suite.run(self.args)
+        self.args.pipeline_with = [["named", "program"]]
+        self.args.pairs = self.root
+        with self.assertRaisesRegex(ValueError, "prebuilt"):
+            graph_suite.run(self.args)
         self.assertFalse(self.args.output.exists())
 
     def test_prebuilt_pairs_survive_capture_failure(self):

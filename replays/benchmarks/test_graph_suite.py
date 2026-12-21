@@ -20,7 +20,7 @@ class SuiteTest(unittest.TestCase):
         b.mkdir()
         self.args = argparse.Namespace(host="host", optimizer="optimizer", verifier=None, panel="panel",
                                        original=a, output=self.root/"reports", bundle_output=None, pairs=None, max_session_mib=128,
-                                       propose_with=[], search_with=[], pipeline_with=[], protect_from=None, decode_first=False, calibrate_with=None, event_trials=False,
+                                       propose_with=[], search_with=[], pipeline_with=[], strategy_file=None, protect_from=None, decode_first=False, calibrate_with=None, event_trials=False,
                                        workload=[("a", a), ("b", b)])
 
     def test_protection_requires_all_previous_plans_before_building(self):
@@ -53,6 +53,8 @@ class SuiteTest(unittest.TestCase):
 
     def test_continue_after_negative_decision_and_reclaim_exports(self):
         self.args.bundle_output = self.root/"release"
+        self.args.strategy_file = self.root/"offline strategies.json"
+        self.args.strategy_file.write_bytes(b"{}")
         self.args.propose_with = ["first", "second"]
         self.args.search_with = ["search"]
         self.args.pipeline_with = [["joint", "layout", "schedule"]]
@@ -79,7 +81,8 @@ class SuiteTest(unittest.TestCase):
                 self.assertIn("--auto-tune", command)
                 self.assertEqual(command[command.index("--include-default-plans"):command.index("--protect-graph")],
                                  ["--include-default-plans", "--propose-with", "first", "--propose-with", "second",
-                                  "--search-with", "search", "--pipeline-with", "joint", "layout", "schedule"])
+                                  "--search-with", "search", "--pipeline-with", "joint", "layout", "schedule",
+                                  "--strategy-file", self.args.strategy_file.resolve()])
                 self.assertEqual(command[command.index("--protect-graph")+1], self.args.workload[len(jobs)][0]*64)
                 self.assertIn("--keep-exports", command)
                 self.assertIn("--audit-weights", command)
@@ -89,6 +92,7 @@ class SuiteTest(unittest.TestCase):
                 (pair/"pair.json").write_text('{"planned_from":"onnx"}')
                 (pair/"weight-audit.json").write_text("{}")
                 return CompletedProcess(command, 0)
+            self.assertNotIn("--strategy-file", command)
             self.assertEqual(command[1], "check-decoder-suite-v1")
             self.assertIn("--require-selection", command)
             self.assertEqual(command.count("--workload"), 2)
@@ -155,6 +159,17 @@ class SuiteTest(unittest.TestCase):
         self.args.calibrate_with = self.root/"collector.so"
         self.assertEqual(graph_suite.strategy_args(self.args),
                          ["--decode-first", "--calibrate-with", self.args.calibrate_with])
+        self.args.pairs = self.root
+        with self.assertRaisesRegex(ValueError, "prebuilt"):
+            graph_suite.run(self.args)
+        self.assertFalse(self.args.output.exists())
+
+    def test_strategy_file_is_passed_to_optimizer_without_parsing(self):
+        self.args.strategy_file = self.root/"offline strategies.json"
+        with self.assertRaises(FileNotFoundError):
+            graph_suite.run(self.args)
+        self.args.strategy_file.write_text('{"schema":"owned-by-optimizer"}')
+        self.assertEqual(graph_suite.strategy_args(self.args), ["--strategy-file", self.args.strategy_file.resolve()])
         self.args.pairs = self.root
         with self.assertRaisesRegex(ValueError, "prebuilt"):
             graph_suite.run(self.args)

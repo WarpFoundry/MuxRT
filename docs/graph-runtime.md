@@ -228,6 +228,15 @@ python3 -Bm replays.benchmarks.graph_suite \
   --vllm "$VLLM" --sglang "$SGLANG" --output "$REPORTS"
 ```
 
+Use the same `--strategy-file "$AXONMILL/docs/session-trials.json"` for this
+command and for the installed decoder builder with a matching optimizer.
+This example compares dynamic and reserved session storage with native
+and shared prefill. AxonMill owns the trial definitions. MuxRT passes the
+file only to the offline build for each checkpoint. To protect an existing
+deployment add `--protect-from "$PREVIOUS"` with one prior report or
+preview directory per workload. A selected plan must still pass both
+external engines before `--bundle-output` publishes any workload.
+
 With AxonMill 88fd41e or compatible, add trusted offline strategies to
 the command above using repeatable `--propose-with PROGRAM`,
 `--search-with PROGRAM` or `--pipeline-with NAME PROGRAM [PROGRAM ...]`.

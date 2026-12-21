@@ -25,6 +25,11 @@ def strategy_args(args):
         options.extend(["--pipeline-with", *route])
     if options:
         options.insert(0, "--include-default-plans")
+    if args.strategy_file:
+        descriptor = args.strategy_file.resolve(strict=True)
+        if not descriptor.is_file():
+            raise ValueError("expected a strategy file")
+        options.extend(["--strategy-file", descriptor])
     if args.decode_first:
         options.append("--decode-first")
     if args.event_trials:
@@ -166,6 +171,8 @@ if __name__ == "__main__":
                             help="add a trusted offline strategy to the built-in candidates")
     parser.add_argument("--pipeline-with", action="append", nargs="+", default=[], metavar="ITEM",
                         help="add a trusted named pipeline of offline executables")
+    parser.add_argument("--strategy-file", type=Path,
+                        help="use one trusted AxonMill strategy descriptor for every fresh paired build")
     parser.add_argument("--protect-from", type=Path, metavar="SUITE_OR_PREVIEWS",
                         help="remeasure each workload's previous physical plan and guard both phases")
     parser.add_argument("--decode-first", action="store_true", help="rank eligible plans by continuation speed")

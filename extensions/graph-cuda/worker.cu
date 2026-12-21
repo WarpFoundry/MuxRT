@@ -1142,9 +1142,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     }
     SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
-    auto finish=[width,stepped,tokens,greedy,capacity,iteration,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
+    auto finish=[width,stepped,tokens,greedy,capacity,iteration,narrow,skip,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {
-        if (greedy) return finish_tokens(input,phase,pos,capacity,value,checks);
+        if (greedy) return finish_tokens(input,phase,pos,capacity,value,checks,narrow,skip);
         if ((iteration.limit && pos+1<iteration.count(input)) ||
             (stepped && pos+1<(tokens ? input.at("token_ids").size() : input.at("values").size()/width))) {
             GraphFence::intermediate(checks);

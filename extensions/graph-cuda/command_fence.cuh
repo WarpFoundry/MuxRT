@@ -6,7 +6,11 @@ static std::vector<int> read_predictions(const Tensor& sample,uint64_t begin,uin
     auto* rows=sample.history();
     require(rows && rows->size()==end && begin<end,"incomplete token history");
     std::vector<int> ids(end-begin);
-    for (auto i=begin;i<end;) {
+    // A contiguous view may span many logical pages. Only use the direct
+    // base when the history itself guarantees one physical allocation.
+    if (auto* base=static_cast<const int*>(rows->contiguous_data())) {
+        check(cudaMemcpy(ids.data(),base+begin,ids.size()*sizeof(int),cudaMemcpyDeviceToHost));
+    } else for (auto i=begin;i<end;) {
         auto offset=i%rows->width();
         auto n=std::min<uint64_t>(rows->width()-offset,end-i);
         auto* data=static_cast<const int*>(rows->page(i/rows->width()))+offset;

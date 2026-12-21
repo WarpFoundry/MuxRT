@@ -13,7 +13,7 @@ from .ir import Graph
 from .wire import channel, receive
 
 
-def package(root, workers, optimizer, poison=None, *, block=128):
+def package(root, workers, optimizer, poison=None, *, block=128, flags=(), contiguous=False):
     root.mkdir()
     graph = Graph()
     eye = torch.eye(64, dtype=torch.bfloat16)
@@ -28,8 +28,10 @@ def package(root, workers, optimizer, poison=None, *, block=128):
     graph.emit("scores", "linear", [x, weight("head", eye)])
     base, path = root/"base", root/"plan.json"
     graph.package(base, workers[0])
-    subprocess.run([sys.executable, "-I", optimizer, base, path, "--greedy", "--prefill-rows", str(block)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, "-I", optimizer, base, path, "--greedy", "--prefill-rows", str(block), *flags], check=True, stdout=subprocess.DEVNULL)
     plan = json.loads(path.read_bytes())
+    if contiguous:
+        plan["contiguous_history"] = True
     for i, worker in enumerate(workers):
         graph.package(root/str(i), worker, plan=plan)
     return [root/str(i)/"deploy.json" for i in range(len(workers))]
@@ -69,6 +71,47 @@ def check_shared(root, host, worker, optimizer):
     return checked
 
 
+def check_prompt_blocks(root, host, worker, optimizer):
+    """Exercise prompt boundaries, invalid first predictions and multi-page reads."""
+    checked = rejected = 0
+    for mode, flags in (("full", ["--all-logits"]), ("last", []), ("skip", ["--skip-prompt-logits"])):
+        deploy, = package(root/mode, [worker], optimizer, block=16, flags=flags, contiguous=mode == "skip")
+        bad, = package(root/(mode+"-poison"), [worker], optimizer, poison=7, block=16, flags=flags)
+        for turns in (1, 16):
+            with channel([host, "stream", deploy, "--reuse", "--turns", str(turns)]) as proc:
+                def expect(row, expected):
+                    proc.stdin.write((json.dumps(row)+"\n").encode())
+                    proc.stdin.flush()
+                    reply, _ = receive(proc)
+                    if reply != expected:
+                        raise ValueError((mode, turns, expected, reply))
+                for delta in (False, True):
+                    start = job("prompt", 1)
+                    start["input"].update(token_ids=[2]*19, more_prompt=True, stream_delta=delta)
+                    expect(start, dict(partial=dict(accepted_tokens=19)))
+                    expect(dict(sequence=0, end=True, data=dict(token_ids=[0]*15)), dict(ok=dict(token_ids=[1])))
+                    generate = job("generate", 18, True)
+                    generate["input"].update(token_ids=[0]*34, stream_delta=delta)
+                    expect(generate, dict(partial=dict(position=51, token_ids=list(range(1, 19)))))
+                    expect(dict(sequence=0, end=True, data=dict(max_new_tokens=17)),
+                           dict(ok=dict(token_ids=list(range(19 if delta else 1, 36)))))
+                    checked += 2
+            # Full logits must reject an invalid interior row even if the
+            # final one is valid. Narrowed blocks predict only their last ID.
+            cases = [([0, 7], 1), ([0, 7], 18)]
+            if mode == "full":
+                cases.append(([7, 0], 1))
+            for prompt, count in cases:
+                row = job("poison", count)
+                row["input"]["token_ids"] = prompt
+                result = subprocess.run([host, "stream", bad, "--reuse", "--turns", str(turns)],
+                                        input=json.dumps(row)+"\n", text=True, capture_output=True, timeout=30)
+                if not result.returncode or result.stdout or "nonfinite generation logits" not in result.stderr:
+                    raise ValueError((mode, turns, prompt, result.stdout, result.stderr))
+                rejected += 1
+    return dict(checked=checked, rejected=rejected)
+
+
 def check(root, host, workers, optimizer):
     deployments = package(root/"valid", workers, optimizer)
     samples = []
@@ -106,7 +149,8 @@ def check(root, host, workers, optimizer):
                 if not result.returncode or result.stdout or "nonfinite generation logits" not in result.stderr:
                     raise ValueError((position, turns, count, result.stdout, result.stderr))
                 errors.append(dict(position=position, turns=turns, count=count))
-    return dict(samples=samples, rejected=errors, shared=check_shared(root, host, workers[0], optimizer))
+    return dict(samples=samples, rejected=errors, prompts=check_prompt_blocks(root, host, workers[0], optimizer),
+                shared=check_shared(root, host, workers[0], optimizer))
 
 
 if __name__ == "__main__":

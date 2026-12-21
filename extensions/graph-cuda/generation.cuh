@@ -164,30 +164,46 @@ __global__ void argmax_token(const B* logits, int n, int* output, unsigned unuse
 }
 
 static Decision finish_tokens(const Json& input, const string& phase, uint64_t pos,
-                              uint64_t capacity, const Tensor& sample,GraphFence* fence) {
+                              uint64_t capacity, const Tensor& sample,GraphFence* fence,
+                              bool narrow,bool skip) {
     auto steps=token_steps(input,capacity,true);
-    int latest[Prefix::max_prefill];
     auto count=sample.spec().elements();
     auto end=pos+count;
     require(count<=Prefix::max_prefill && end<=steps,"invalid token block");
     auto prompt=input.at("token_ids").size();
-    if (fence && phase=="decode" && count==1 && pos>=prompt && end<steps && fence->defer(sample,pos))
-        return {phase,nullptr,count,"tokens"};
-    // Final predictions are validated by the result read below. Earlier
-    // teacher-forced rows may not be part of that read.
-    if (end<steps || pos+1<prompt || input.value("more_prompt",false)) {
-        check(cudaMemcpy(latest,sample.data(),count*sizeof(int),cudaMemcpyDeviceToHost));
-        for (uint64_t i=0;i<count;++i) require(latest[i]>=0,"nonfinite generation logits");
-    }
-    if (input.value("more_prompt",false) && end==prompt)
-        return {phase,nullptr,count,"tokens",{{"accepted_tokens",end}}};
+    const bool wait=input.value("more_prompt",false) && end==prompt;
     string next=phase=="prefill" && end>=prompt ? "decode" : phase;
-    if (end<steps) return {next,nullptr,count,"tokens"};
-    // Previously delivered pages were already validated at their boundary.
-    // Keep them in the session for feedback, but do not transfer them again.
+    // In a narrowed block only the last slot contains an actual prediction.
+    // The other slots are initialized to zero by argmax_token. The last
+    // prompt prediction is also the first decode input, so a direct command
+    // can validate it together with the rest of the generated range.
+    if (fence && !wait && end>=prompt && end<steps && (narrow || count==1)
+            && fence->defer(sample,end-1))
+        return {next,nullptr,count,"tokens"};
+
+    std::vector<int> ids;
+    if (wait || end<steps || (!narrow && count>1)) {
+        if (skip && (wait || end<prompt)) {
+            // clear_feedback produced no predictions. Drain before exposing
+            // the input boundary, or at the end of this direct command.
+            GraphFence::intermediate(fence);
+        } else {
+            const auto n=narrow ? 1 : count;
+            int latest[Prefix::max_prefill];
+            auto* src=static_cast<const int*>(sample.data())+(count-n);
+            check(cudaMemcpy(latest,src,n*sizeof(int),cudaMemcpyDeviceToHost));
+            for (uint64_t i=0;i<n;++i) require(latest[i]>=0,"nonfinite generation logits");
+            // A terminal multi-row block ends at the first generated token.
+            // Reuse the validated ID instead of issuing a second transfer.
+            if (!wait && end==steps) ids.push_back(latest[n-1]);
+        }
+        if (wait) return {phase,nullptr,count,"tokens",{{"accepted_tokens",end}}};
+        if (end<steps) return {next,nullptr,count,"tokens"};
+    }
     auto begin=input.value("_prediction_begin",uint64_t(prompt-1));
     require(begin>=prompt-1 && begin<steps,"invalid prediction cursor");
-    auto ids=read_predictions(sample,begin,steps);
+    if (ids.empty()) ids=read_predictions(sample,begin,steps);
+    else require(begin==steps-1,"invalid terminal prediction block");
     if (fence) fence->covered();
     if (input.value("more_generation",false))
         return {next,nullptr,count,"tokens",{{"token_ids",ids},{"position",steps}}};

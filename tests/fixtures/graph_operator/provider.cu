@@ -9,9 +9,11 @@
 extern "C" uint32_t muxrt_graph_operator_abi() { return MUXRT_GRAPH_OPERATOR_ABI; }
 
 extern "C" int muxrt_graph_validate(const muxrt_graph_call* c) {
+    if (!std::strcmp(c->operation,"demo.gap") && c->output.rows==5) return 1;
     return c->count!=1 || c->inputs[0].rows!=c->output.rows ||
            c->inputs[0].columns!=c->output.columns ||
-           (std::strcmp(c->operation,"demo.square") && std::strcmp(c->operation,"demo.incorrect"));
+           (std::strcmp(c->operation,"demo.square") && std::strcmp(c->operation,"demo.gap") &&
+            std::strcmp(c->operation,"demo.incorrect"));
 }
 
 __global__ void square(const __nv_bfloat16* x,__nv_bfloat16* y,int n,bool wrong) {

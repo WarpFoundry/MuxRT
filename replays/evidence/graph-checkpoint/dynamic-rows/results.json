@@ -1,0 +1,60 @@
+{
+  "rows": [
+    8,
+    1,
+    5,
+    2,
+    7,
+    3,
+    4,
+    6,
+    1
+  ],
+  "rejected_value_counts": [
+    0,
+    7,
+    36
+  ],
+  "receipt": {
+    "version": 1,
+    "examples": 9,
+    "host_sha256": "6a7c0dd34b0bb4504919f00ba025750254263d4af2d672241bf75594e1dac93f",
+    "examples_sha256": "d125765ee391f7277500273ee59c1f687fa2a4ad575ed8cd6f97a4989a0c2605",
+    "outputs_sha256": "54b0e844366fccbfcd51200b44e0c75e5c36b3c961077245061dd944f5b8f92c",
+    "original_manifest_sha256": "880faa9e0108c9059a12dd5961b4f1337ff4abcdfc3d6793e4a127b7a04a280b",
+    "files": {
+      "weights.bin": "88d2e9f925a32238553d91ea74d391094f0e6d7fc42ad7679412bbd4fd8d8df5",
+      "worker": "b1528d088e603f67a46b45249bf0996ecdd002310cf1165a082b2a6c62a21f48",
+      "muxrt_model.json": "6ea48eeae3711b68fafa2a2ed1cde02d919fc24032f1d158c3b8894b56742deb",
+      "graph_ops.so": "1422f032027d1d6e0821a7dc0b3bf3b03f45410c8dcf397e236946d848331ec5"
+    },
+    "plan": {
+      "version": 1,
+      "graph_sha256": "99256cb7f4616f77d31af894b643ac2ca1067f47e375a465a349e3acf3eb9fe1",
+      "weights_sha256": "88d2e9f925a32238553d91ea74d391094f0e6d7fc42ad7679412bbd4fd8d8df5",
+      "library_sha256": "1422f032027d1d6e0821a7dc0b3bf3b03f45410c8dcf397e236946d848331ec5",
+      "regions": [
+        {
+          "operation": "demo.square",
+          "inputs": [
+            "n0"
+          ],
+          "nodes": [
+            "n1",
+            "n2"
+          ]
+        }
+      ]
+    },
+    "checked_rows": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  }
+}

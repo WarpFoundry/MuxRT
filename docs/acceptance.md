@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 有界动态行与原生子图
+
+2026-12-21，AxonMill 5bec31e 与 MuxRT 在 [Torch 和 ONNX 双入口](../replays/evidence/graph-checkpoint/dynamic-rows/README.md)
+验证了 BF16 矩阵首维 1 至 8 行的动态执行。原图和自定义算子替换图的 36 次响应均与
+参考一致。缓存键包含实际行数。越界、残行、区间内部不支持的原生调用和行轴转置均被拒绝。
+本项不覆盖有状态自定义算子和多维动态形状。
+
 ## 原生服务自动读取合批调度器
 
 2026-12-21，AxonMill 0e7318f 与新版宿主通过 [双入口部署验证](../replays/evidence/graph-checkpoint/scheduler-binding/README.md)。

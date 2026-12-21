@@ -37,9 +37,16 @@ def _torch_norm(start, pending):
     pending[end] = data, mul.args[0], dims[0], eps, grouped
 
 
-def torch_graph(path, *, stream=False):
+def _bounds(row_range):
+    if row_range is not None and (len(row_range) != 2 or any(type(n) is not int for n in row_range)
+                                  or not 1 <= row_range[0] < row_range[1] <= 262144):
+        raise ValueError("expected 1 <= MIN < MAX <= 262144")
+
+
+def torch_graph(path, *, stream=False, row_range=None):
     import torch
 
+    _bounds(row_range)
     graph, refs = SourceGraph(), {}
     pending = {}
     tokens = None
@@ -49,10 +56,10 @@ def torch_graph(path, *, stream=False):
            "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
            "aten.relu.default": "relu", "aten.softmax.int": "softmax",
            "aten.transpose.int": "transpose", "aten.t.default": "transpose"}
-    for n, target, value in torch_nodes(path):
+    for n, target, value in torch_nodes(path, row_range=row_range):
         if n.op == "output":
             result, = torch.utils._pytree.tree_leaves(n.args)
-            return graph.finish(refs[result], stream=stream)
+            return graph.finish(refs[result], stream=stream, row_range=row_range)
         if n.op == "placeholder":
             if target is None:
                 if value.dtype in (torch.int32, torch.int64) and value.ndim == 1:
@@ -64,7 +71,7 @@ def torch_graph(path, *, stream=False):
                     raise ValueError("expected one token vector")
                 if value.dtype != torch.bfloat16:
                     raise ValueError(f"{n.name}: expected BF16 input")
-                refs[n] = graph.input(n.name, list(value.shape))
+                refs[n] = graph.input(n.name, [row_range[1], value.shape[1]] if row_range else list(value.shape))
                 continue
             if value.dtype != torch.bfloat16:
                 raise ValueError(f"{n.name}: expected BF16 weight")
@@ -129,15 +136,23 @@ def _rotary_chunks(initializer, tensor, limit=4 << 20):
         del half, data
 
 
-def onnx_graph(path, *, stream=False):
+def onnx_graph(path, *, stream=False, row_range=None):
     import onnx
 
     g, initializer = load_graph(path, minimum=13)
+    _bounds(row_range)
     graph, refs = SourceGraph(), {}
     x, = g.input
     y, = g.output
     tokens = x.type.tensor_type.elem_type in (onnx.TensorProto.INT32, onnx.TensorProto.INT64)
     shape = [d.dim_value for d in x.type.tensor_type.shape.dim]
+    output_shape = [d.dim_value for d in y.type.tensor_type.shape.dim]
+    if row_range:
+        source, result = x.type.tensor_type.shape.dim, y.type.tensor_type.shape.dim
+        if (tokens or len(source) != 2 or len(result) != 2 or not source[0].dim_param
+                or source[0].dim_param != result[0].dim_param or not shape[1] or not output_shape[1]):
+            raise ValueError("expected one shared symbolic row dimension")
+        shape[0] = output_shape[0] = row_range[1]
     if y.type.tensor_type.elem_type != onnx.TensorProto.BFLOAT16:
         raise ValueError("expected BF16 output")
     if tokens and len(shape) != 1:
@@ -298,6 +313,6 @@ def onnx_graph(path, *, stream=False):
         if attrs:
             raise ValueError(f"{name}: unsupported attributes {attrs}")
         refs[name] = graph.emit(name, op, [refs[i] for i in node.input])
-    if y.name not in refs or graph.shapes[refs[y.name]] != [d.dim_value for d in y.type.tensor_type.shape.dim]:
+    if y.name not in refs or graph.shapes[refs[y.name]] != output_shape:
         raise ValueError("ONNX output shape mismatch")
-    return graph.finish(refs[y.name], stream=stream)
+    return graph.finish(refs[y.name], stream=stream, row_range=row_range)

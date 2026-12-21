@@ -1,4 +1,4 @@
-"""Shared lowering for dense, static rank-two BF16 graphs. No framework imports."""
+"""Shared lowering for dense rank-two BF16 graphs. No framework imports."""
 import hashlib
 import json
 import math
@@ -160,7 +160,7 @@ class SourceGraph(_Topology):
             offset += size
         return front + rest
 
-    def finish(self, result, *, stream=False):
+    def finish(self, result, *, stream=False, row_range=None):
         # Slice back from the actual output before assigning weight IDs.
         result = self._matrix(result)
         live = {result}
@@ -177,6 +177,8 @@ class SourceGraph(_Topology):
             args = [refs[x] for x in node["args"]]
             attrs = {k: node[k] for k in ("eps", "width") if k in node}
             refs[old] = out.emit(self.sources[old], node["op"], args, node["shape"], **attrs)
+        if row_range is not None:
+            out.row_range = list(row_range)
         return out
 
 
@@ -199,7 +201,10 @@ class _NativeGraph(_Topology):
             raise ValueError(f"{source}: wrong BF16 extent")
 
     def logical_graph(self):
-        return dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
+        graph = dict(version=1, dtype="bf16", constants=self.constants, nodes=self.nodes)
+        if hasattr(self, "row_range"):
+            graph["row_range"] = self.row_range
+        return graph
 
     def package(self, destination, worker, *, plan=None, batch_size=1):
         _package(self.logical_graph(), self.sources, self._chunks(), destination, worker, plan, batch_size)
@@ -262,7 +267,7 @@ def _read_base(base, plan):
         ir = manifest["targets"]["cuda"]["worker_options"]["graph"]
         sources = mapping["sources"]
         if (manifest["abi"] != 1 or manifest["model"] != "graph" or not isinstance(sources, dict)
-                or set(ir) != {"version", "dtype", "constants", "nodes"}
+                or set(ir) - {"row_range"} != {"version", "dtype", "constants", "nodes"}
                 or ir["version"] != 1 or ir["dtype"] != "bf16" or not isinstance(ir["nodes"], list)):
             raise ValueError("expected an unplanned BF16 graph v1")
     except (KeyError, TypeError) as error:
@@ -331,6 +336,8 @@ _PREFIX_FIELDS = {
 def _prepare(ir, plan, batch_size):
     if type(batch_size) is not int or not 1 <= batch_size <= 8:
         raise ValueError("expected batch size 1..8")
+    if "row_range" in ir and (plan is not None or batch_size != 1):
+        raise ValueError("bounded row graphs require single-session forward execution")
     declared = set()
     if plan is not None:
         if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] != 1:
@@ -394,6 +401,8 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
         info = json.loads(result.stdout)
     except json.JSONDecodeError as error:
         raise ValueError("rebuild the worker with --inspect-graph support") from error
+    if "row_range" in ir and info.get("row_range") != ir["row_range"]:
+        raise ValueError("worker did not confirm graph row range")
     if info.get("version") != 1 or set(info["execution_plan"]["states"]) != declared:
         raise ValueError("graph inspection disagrees with declared history")
     if plan is not None and "skip_prompt_logits" in plan and info.get("skip_prompt_logits") is not True:

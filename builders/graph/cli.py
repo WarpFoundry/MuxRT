@@ -25,7 +25,11 @@ def main(worker=None):
                         help="write inspection JSON for a base and --plan without copying weights")
     parser.add_argument("--plan", type=Path, help="external prefix plan v1 for this graph and weights")
     parser.add_argument("--batch-size", type=int, default=1, help="concurrent generation sessions (1..8)")
+    parser.add_argument("--row-range", type=int, nargs=2, metavar=("MIN", "MAX"),
+                        help="bound a symbolic leading dimension of a BF16 matrix export")
     args = parser.parse_args()
+    if args.row_range and (args.source.is_dir() or args.plan or args.batch_size != 1):
+        parser.error("--row-range requires a single-session export without a prefix plan")
     load = {".pt2": torch_graph, ".onnx": onnx_graph}.get(args.source.suffix)
     if args.inspect_plan and not args.source.is_dir():
         parser.error("--inspect-plan requires an unplanned base directory")
@@ -53,6 +57,6 @@ def main(worker=None):
         elif load is None:
             apply_plan(args.source, args.destination, **options)
         else:
-            load(args.source, stream=True).package(args.destination, **options)
+            load(args.source, stream=True, row_range=args.row_range).package(args.destination, **options)
     except (ImportError, ValueError, OSError) as error:
         parser.error(str(error))

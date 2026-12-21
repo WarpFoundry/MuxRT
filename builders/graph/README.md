@@ -50,7 +50,26 @@ muxrt import --graph standard.onnx deployment
 单个自定义调用仅有一个输出、权重内嵌且无子图和局部函数的推理图。直接导入仍拒绝自定义域。
 [双入口复验](../../replays/evidence/graph-checkpoint/custom-import/README.md)覆盖原生包和 CUDA 输出。
 
-## 将静态子图绑定到原生 CUDA 库
+## 导入首维可变的 BF16 矩阵
+
+```sh
+muxrt import --graph input.pt2 torch-deployment --row-range 1 8
+muxrt import --graph input.onnx onnx-deployment --row-range 1 8
+```
+
+输入和输出必须共享一个符号行维度，列数各自固定。Torch 的区间须落在导出约束内，
+ONNX 使用输入输出声明的同名符号。范围包含两端。运行时用扁平数组 `values`
+的长度除以输入列数得到行数，拒绝不完整的行和越界输入。返回的 `shape` 记录实际行数。
+
+工作区按上限规划，执行计划缓存按实际行数区分。支持保持行轴的逐点操作、
+末轴 softmax、常量右矩阵乘法、线性投影和 RMS 归一化。转置动态行轴、将固定行数
+的矩阵当作动态逐点输入、增量状态及多会话合批均不在此契约内。
+
+原生库必须通过每个允许行数的描述检查。AxonMill 用两端和可用的内部行数做输出校验。
+[双入口 CUDA 回放](../../replays/evidence/graph-checkpoint/dynamic-rows/README.md)
+验证了同一进程内交替处理不同长度。构建器和工作进程须同时升级。
+
+## 将矩阵子图绑定到原生 CUDA 库
 
 图构建器随包提供 [operator_abi.h](../../extensions/graph-cuda/operator_abi.h)。
 只接受显式指定的可信共享库。检查阶段和运行阶段都会执行库内代码。
@@ -65,7 +84,7 @@ regions.json 包含 version 1、graph_sha256、weights_sha256、library_sha256 �
 区域输出沿用末节点形状，中间值不能有区域外读者。导入器重新计算依赖、临时存储和工作区，
 按实际写入的权重和库核对摘要。mapping.json 保留原始提案，库文件列入部署清单。
 
-ABI 1 限单会话静态 BF16 矩阵前向图。每次调用有 1 至 16 个连续行主序输入和一个独立输出。
+ABI 1 支持单会话 BF16 矩阵前向图，行数可以固定或指定范围。每次调用有 1 至 16 个连续行主序输入和一个独立输出。
 插件在无 GPU 的检查环境也要能验证形状，执行时只使用传入的 CUDA 流和缓冲区，
 禁止私自分配、同步、持有指针或跨 C 接口抛出异常。该契约依赖可信实现，未提供代码沙箱。
 增量解码、跨请求批处理和私有工作区不在此版接口范围内。

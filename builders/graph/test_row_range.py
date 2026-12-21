@@ -1,0 +1,74 @@
+"""Check symbolic axes before packaging. Native inspection tests use an optional built worker."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+import onnx
+from onnx import TensorProto as T, helper as h
+import torch
+
+from .frontends import onnx_graph, torch_graph
+from .ir import _prepare
+
+
+class RowRange(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def onnx(self, x, y):
+        path = self.root/"graph.onnx"
+        graph = h.make_graph([h.make_node("Relu", ["x"], ["y"])], "rows",
+                             [h.make_tensor_value_info("x", T.BFLOAT16, x)],
+                             [h.make_tensor_value_info("y", T.BFLOAT16, y)])
+        onnx.save(h.make_model(graph, opset_imports=[h.make_opsetid("", 17)]), path)
+        return path
+
+    def test_torch_constraints_and_shared_ir(self):
+        path = self.root/"graph.pt2"
+        x = torch.ones(4, 4, dtype=torch.bfloat16)
+        dynamic = ({0: torch.export.Dim("rows", min=2, max=9)},)
+        torch.export.save(torch.export.export(torch.nn.ReLU(), (x,), dynamic_shapes=dynamic), path)
+        for bounds in ([1, 8], [2, 10], [3, 3], [True, 4]):
+            with self.assertRaises(ValueError):
+                torch_graph(path, row_range=bounds)
+        ir = torch_graph(path, row_range=[3, 8]).logical_graph()
+        self.assertEqual(ir["row_range"], [3, 8])
+        self.assertEqual(ir, onnx_graph(self.onnx(["r", 4], ["r", 4]), row_range=[3, 8]).logical_graph())
+        for plan, batch in (({}, 1), (None, 2)):
+            with self.assertRaisesRegex(ValueError, "single-session"):
+                _prepare(ir, plan, batch)
+        torch.export.save(torch.export.export(torch.nn.ReLU(), (x,)), path)
+        with self.assertRaisesRegex(ValueError, "shared symbolic"):
+            torch_graph(path, row_range=[1, 4])
+
+    def test_no_implicit_axis_equivalence(self):
+        for x, y in (([4, 4], [4, 4]), (["a", 4], ["b", 4]), (["a", "b"], ["a", "b"])):
+            with self.assertRaisesRegex(ValueError, "shared symbolic"):
+                onnx_graph(self.onnx(x, y), row_range=[1, 4])
+
+    @unittest.skipUnless(os.getenv("MUXRT_TEST_GRAPH_WORKER") and os.getenv("MUXRT_TEST_GRAPH_LIBRARY"),
+                         "requires graph worker and graph_operator fixture")
+    def test_inspector_checks_each_shape_and_axis(self):
+        worker = os.environ["MUXRT_TEST_GRAPH_WORKER"]
+        shutil.copyfile(os.environ["MUXRT_TEST_GRAPH_LIBRARY"], self.root/"graph_ops.so")
+        (self.root/"weights.bin").write_bytes(b"")
+        graph = onnx_graph(self.onnx(["r", 4], ["r", 4]), row_range=[1, 8]).logical_graph()
+
+        def inspect(**fields):
+            data = dict(options=dict(graph=graph, **fields), max_sessions=1)
+            return subprocess.run([worker, "--inspect-graph", self.root], input=json.dumps(data),
+                                  capture_output=True, text=True, timeout=30)
+
+        self.assertEqual(json.loads(inspect().stdout)["row_range"], [1, 8])
+        graph["nodes"][1].update(op="native", operation="demo.gap")
+        self.assertIn("at rows 5", inspect(operator_abi=1).stderr)
+        graph["nodes"][1] = dict(op="transpose", args=["n0"], shape=[4, 4])
+        graph["nodes"][0]["shape"] = [4, 4]
+        graph["row_range"] = [1, 4]
+        self.assertIn("dynamic row axis", inspect().stderr)

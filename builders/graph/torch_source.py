@@ -26,7 +26,7 @@ def weight_chunks(tensor, limit=4 << 20):
         del flat
 
 
-def nodes(path):
+def nodes(path, *, row_range=None):
     """Read standard Torch exports without installing process-wide operator schemas."""
     import torch
 
@@ -39,6 +39,23 @@ def nodes(path):
     if [spec.kind.name for spec in signature.output_specs] != ["USER_OUTPUT"]:
         raise ValueError("expected one immutable output")
     inputs = {spec.arg.name: spec for spec in signature.input_specs}
+    if row_range is not None:
+        # Do not specialize an expression (for example 2*s) as a free row count.
+        data, = [node for node in program.graph.nodes if node.op == "placeholder"
+                 and inputs[node.name].kind.name == "USER_INPUT"]
+        output, = [node for node in program.graph.nodes if node.op == "output"]
+        result, = torch.utils._pytree.tree_leaves(output.args)
+        x, y = data.meta["val"], result.meta["val"]
+        if (x.ndim != 2 or y.ndim != 2 or not isinstance(x.shape[0], torch.SymInt)
+                or not isinstance(y.shape[0], torch.SymInt)
+                or type(x.shape[1]) is not int or type(y.shape[1]) is not int
+                or x.shape[0].node.expr != y.shape[0].node.expr):
+            raise ValueError("expected one shared symbolic row dimension")
+        symbol = x.shape[0].node.expr
+        bounds = program.range_constraints.get(symbol)
+        if (not symbol.is_Symbol or bounds is None or row_range[0] < bounds.lower
+                or row_range[1] > bounds.upper):
+            raise ValueError("requested row range exceeds Torch export constraints")
     for node in program.graph.nodes:
         if node.op != "placeholder":
             yield node, None, None

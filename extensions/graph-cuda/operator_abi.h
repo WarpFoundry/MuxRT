@@ -1,4 +1,6 @@
-/* Trusted operators for static, dense row-major BF16 CUDA graph regions.
+/* Trusted operators for dense row-major BF16 CUDA graph regions.
+ * For bounded rows, validate is called for each admitted size. Launch sees
+ * actual matrix extents. Constant matrices retain their declared shapes.
  * The host owns all buffers. Validate must work offline without a GPU.
  * Launch writes the entire output on the supplied cudaStream_t. Do not
  * allocate, retain pointers, synchronize or throw across the C boundary.

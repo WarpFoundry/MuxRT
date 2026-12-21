@@ -90,6 +90,7 @@ struct Operand {
 };
 
 } // namespace graph
+#include "row_range.hpp"
 #include "prefix.cuh"
 // One non-owning read view for paged state and contiguous operands.
 // The tensor executor retains the directory and all page lifetimes.
@@ -256,7 +257,7 @@ struct NativeCall {
     muxrt_graph_call call{};
 
     NativeCall(std::shared_ptr<OperatorLibrary> lib,const Json& node,
-               const std::vector<Operand>& args,const Shape& shape)
+               const std::vector<Operand>& args,const Shape& shape,const RowRange& range)
         : library(std::move(lib)), operation(node.at("operation").get<string>()) {
         require(library && !operation.empty() && operation.size()<=128 &&
                 operation.find(char(0))==string::npos && !args.empty() &&
@@ -269,13 +270,27 @@ struct NativeCall {
             call.inputs[i]={args[i].shape[0],args[i].shape[1]};
         }
         call.output={shape[0],shape[1]};
-        require(library->validate(&call)==0,"unsupported native graph call "+operation);
+        for (auto rows=range.low ? range.low : shape[0];rows<=shape[0];++rows) {
+            auto descriptor=for_rows(args,rows);
+            require(library->validate(&descriptor)==0,
+                    "unsupported native graph call "+operation+" at rows "+std::to_string(rows));
+        }
+    }
+    muxrt_graph_call for_rows(const std::vector<Operand>& args,uint64_t rows) const {
+        auto descriptor=call;
+        if (rows!=call.output.rows) {
+            descriptor.output.rows=rows;
+            for (size_t i=0;i<args.size();++i)
+                if (!args[i].weight) descriptor.inputs[i].rows=rows;
+        }
+        return descriptor;
     }
     NativeCall(const NativeCall&)=delete;
-    void run(const std::vector<Operand>& args,const TensorModel::Frame& frame,void* dst) const {
+    void run(const std::vector<Operand>& args,const TensorModel::Frame& frame,void* dst,uint64_t rows) const {
+        auto descriptor=for_rows(args,rows);
         const void* inputs[MUXRT_GRAPH_MAX_INPUTS];
         for (size_t i=0;i<args.size();++i) inputs[i]=args[i].get(frame,0);
-        if (library->launch(&call,inputs,dst,cudaStreamPerThread)!=0)
+        if (library->launch(&descriptor,inputs,dst,cudaStreamPerThread)!=0)
             throw std::runtime_error("native graph launch failed: "+operation);
         check(cudaGetLastError());
     }
@@ -368,7 +383,7 @@ struct Instruction {
         frame.record_work(std::move(work));
     }
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
-        if (native) return native->run(args,frame,dst);
+        if (native) return native->run(args,frame,dst,spec.shape()[0]);
         if (omitted(frame)) {
             if (measure) frame.record_work({{"node",index},{"rows",0},{"skipped_prompt_logits",true}});
             return;
@@ -376,7 +391,7 @@ struct Instruction {
         auto* out = static_cast<B*>(dst);
         const int m=shape[0], n=shape[1];
         const int first=append ? int(frame.position) : 0;
-        const int end=axis==Axis::full ? m : int(frame.position+(append ? spec.shape()[0] : 1));
+        const int end=axis==Axis::full ? int(spec.shape()[0]) : int(frame.position+(append ? spec.shape()[0] : 1));
         const int rows=axis==Axis::keys ? m : end-first;
         // Preserve the absolute warp lane of each Softmax term, including
         // on a partial prefill block. Dropped terms all have zero mass.
@@ -667,6 +682,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
 
     // A projection and its embedding can share one packed allocation.
     // Any other consumer still requires canonical rows.
+    RowRange range(graph);
     Prefix prefix(graph);
     prefix.host_weights=inspected!=nullptr;
     const auto rewrites=RewritePlan(graph,prefix);
@@ -782,7 +798,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     // A profile retains descriptors only. Partial pages and decode may have
     // different leading extents even within one request.
     TensorRegistry registry(std::make_shared<TensorProfiles>(
-        limit ? 32 : 3, [block](const Json& input,uint64_t pos){return Shape{block(input,pos)};}));
+        limit ? 32 : 3, [block,range](const Json& input,uint64_t pos){
+            return Shape{range.high ? range.rows(input) : block(input,pos)};
+        }));
     bool narrow=false;
     if (graph.contains("prefix") && graph.at("prefix").contains("last_logits")) {
         require(prefix.greedy && prefix.phase=="append" && nodes.back().at("op")=="linear" &&
@@ -873,6 +891,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto eps=node.value("eps",0.f);
         auto width=node.value("width",0);
         auto op=name=="native" ? Op::native : resolve(name,shape,args,eps,width);
+        range.verify(op,args,shape);
         auto axis=prefix.verify(i,op,args);
         // In topological order all consumers are also inside this suffix.
         if (i>=tail_start && i+1<nodes.size()) {
@@ -944,7 +963,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
-        if (op==Op::native) inst.native=std::make_shared<NativeCall>(library,node,inst.args,shape);
+        if (op==Op::native) inst.native=std::make_shared<NativeCall>(library,node,inst.args,shape,range);
         if (axis==Axis::scores && prefix.scores.count(id)) inst.score_window=prefix.scores.at(id);
         if (axis==Axis::bias || axis==Axis::probability)
             for (const auto& arg:inst.args) if (arg.score_window) inst.score_window=arg.score_window;
@@ -969,9 +988,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             auto bound=inst.score_window+std::max(1u,limit)-1+31;
             storage[1]=std::min<uint64_t>(storage[1],bound);
         }
-        registry.add(key,"",[storage,block,last_only](const ShapeContext& c) {
+        registry.add(key,"",[storage,block,last_only,range](const ShapeContext& c) {
             auto shape=storage;
-            if (!last_only && shape[0]==1) shape[0]=block(c.request,c.position);
+            if (range.high) shape[0]=range.rows(c.request);
+            else if (!last_only && shape[0]==1) shape[0]=block(c.request,c.position);
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
             [inst](const auto& f,const auto& spec,void* dst){inst.launch(f,spec,dst);}}});
@@ -1091,6 +1111,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (range.high) (*inspected)["row_range"]=graph.at("row_range");
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
         if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;
@@ -1208,7 +1229,7 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
                 plan.at("max_sessions")==1 && g.at("nodes").at(0).at("op")=="input" &&
                 std::any_of(g.at("nodes").begin(),g.at("nodes").end(),
                             [](const Json& n){return n.at("op")=="native";}),
-                "native operators require a static forward graph and supported ABI");
+                "native operators require a matrix forward graph and supported ABI");
         return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,
                      std::make_shared<OperatorLibrary>(root));
     }

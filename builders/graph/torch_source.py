@@ -78,18 +78,48 @@ def nodes(path, *, row_range=None):
 
 def _torch_norm(start, pending):
     """Recognize the BF16 rounding boundary before the learned scale."""
-    def only(node, target):
+    import torch
+
+    def only(node, target, kwargs=None):
         if len(node.users) == 1:
             user, = node.users
-            if str(user.target) == target and not user.kwargs:
+            if str(user.target) == target and user.kwargs == (kwargs or {}):
                 return user
         raise ValueError(f"{node.name}: expected one RMS consumer {target}")
 
     grouped = str(start.target) == "aten.reshape.default"
-    norm = only(start, "aten.rms_norm.default") if grouped else start
-    if start.kwargs or len(norm.args) != 4:
-        raise ValueError(f"{start.name}: expected explicit unweighted RMSNorm")
-    data, dims, scale, eps = norm.args
+    cast = torch.ops.aten._to_copy.default
+    norm = start
+    if grouped:
+        if start.kwargs or len(start.users) != 1:
+            raise ValueError("expected private RMS reshape")
+        norm, = start.users
+    if norm.target == cast:
+        # The input cast feeds exactly the square and the normalization.
+        # All other intermediates must be private to this reduction.
+        if (len(norm.args) != 1 or norm.kwargs != {"dtype": torch.float32}
+                or len(norm.users) != 2):
+            raise ValueError("expected explicit RMS input cast")
+        data, = norm.args
+        square = next((n for n in norm.users if n.target == torch.ops.aten.pow.Tensor_Scalar), None)
+        if square is None or square.args != (norm, 2) or square.kwargs:
+            raise ValueError("expected RMS square")
+        mean = only(square, "aten.mean.dim")
+        add = only(mean, "aten.add.Tensor")
+        inv = only(add, "aten.rsqrt.default")
+        unit = only(inv, "aten.mul.Tensor")
+        end = only(unit, "aten._to_copy.default", {"dtype": torch.bfloat16})
+        if (mean.args != (square, [-1], True) or len(add.args) != 2 or add.args[0] is not mean
+                or inv.args != (add,) or unit.args != (norm, inv) or end.args != (unit,)):
+            raise ValueError("invalid explicit RMS reduction")
+        for node in (norm, square, mean, add, inv, unit, end):
+            if node is not start:
+                pending[node] = None
+        norm, dims, scale, eps = end, [data.meta["val"].shape[-1]], None, add.args[1]
+    else:
+        if norm.target != torch.ops.aten.rms_norm.default or norm.kwargs or len(norm.args) != 4:
+            raise ValueError(f"{start.name}: expected explicit unweighted RMSNorm")
+        data, dims, scale, eps = norm.args
     if (scale is not None or type(eps) is not float or len(dims) != 1
             or type(dims[0]) is not int or dims[0] <= 0):
         raise ValueError(f"{norm.name}: expected unweighted RMSNorm over the last dimension")
@@ -182,7 +212,7 @@ def torch_graph(path, *, row_range=None, bindings=None):
                 lower_attention(n, graph, refs, pending)
         elif n.op == "call_function" and n.target == torch.ops.aten.scaled_dot_product_attention.default:
             lower_sdpa(n, graph, refs, pending, heads)
-        elif n.op == "call_function" and str(n.target) in ("aten.rms_norm.default", "aten.reshape.default"):
+        elif n.op == "call_function" and str(n.target) in ("aten.rms_norm.default", "aten.reshape.default", "aten._to_copy.default"):
             _torch_norm(n, pending)
         elif n.op == "call_function" and str(n.target) == "aten.embedding.default":
             if (tokens is None or n.args[1] is not tokens or n.kwargs or

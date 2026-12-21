@@ -518,3 +518,13 @@ binaries on PATH. Success writes a `decoder-runtime-v1` receipt to
 `runtime.json`. The caller owns cleanup on failure and publishes the
 directory only after verifying the receipt. Use a fresh stage for each
 attempt. The helper stays on the build machine.
+
+## BF16 export fidelity
+
+Use a matching builder for AxonMill exports that preserve explicit FP32
+reductions in Torch Export. The importer accepts both that expression and
+the previous unweighted RMSNorm form, including grouped rows. It checks
+private intermediate edges, the reduction axis and conversion back to
+BF16 before scaling. Both lower to the existing native plan. ONNX keeps
+the standard RMSNormalization representation. The export check and native
+accuracy check are independent. See the [paired controls](../replays/evidence/graph-checkpoint/capture-fidelity/).

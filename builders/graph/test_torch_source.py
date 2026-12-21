@@ -70,6 +70,25 @@ class TorchSource(TestCase):
         with self.assertRaisesRegex(ValueError, "last-axis softmax"):
             torch_graph(self.export(torch.nn.Softmax(dim=0)))
 
+    def test_explicit_reduction_preserves_bf16_boundary(self):
+        class Reduction(torch.nn.Module):
+            def __init__(self, exponent=2):
+                super().__init__()
+                self.register_buffer("scale", torch.ones(8, dtype=torch.bfloat16))
+                self.exponent = exponent
+
+            def forward(self, x):
+                cast = torch.ops.aten._to_copy.default
+                rows = cast(x, dtype=torch.float32)
+                power = rows.pow(self.exponent).mean(-1, keepdim=True)
+                unit = rows * torch.rsqrt(power + 1e-5)
+                return self.scale * cast(unit, dtype=torch.bfloat16)
+
+        graph = torch_graph(self.export(Reduction()))
+        self.assertEqual([n["op"] for n in graph.nodes], ["input", "rms"])
+        with self.assertRaisesRegex(ValueError, "RMS square"):
+            torch_graph(self.export(Reduction(3)))
+
     def test_standard_rms_rounding_and_groups(self):
         class Norm(torch.nn.Module):
             def __init__(self):

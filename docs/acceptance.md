@@ -7724,3 +7724,10 @@ AxonMill 137abfc 在交付前比较两种输出，失败时不发布。该检查
 ## 分阶段权重布局
 
 [双入口 CUDA 回放](../replays/evidence/graph-checkpoint/phase-layouts/)以 AxonMill 6a15768 和 MuxRT 237034dd 比较独立预填充布局与原生计划。两组 512 token 首次返回延迟分别降低约 16% 和 8%，解码接近原生计划。显存峰值增加 76 和 364 MiB，冻结题集仍有基线答对而当前方案答错的题。保留显式选项，默认计划及发布标准不变。
+
+## 原始前向图与独立输出权重
+
+[原始前向捕获实测](../replays/evidence/graph-checkpoint/forward-capture/)使用 AxonMill a57d46c，
+直接从 ATen 图生成双入口制品。冻结同一 MuxRT 工作进程后，额外分支拓扑的 32 个生成 ID
+均与原始前向一致。两个检查点各 384 题，双入口与原 MuxRT 答案完全相同。
+原始 BF16 对照也未答对相对历史基线丢失的 4 题。保留逐题验收和性能门槛。

@@ -135,9 +135,12 @@ for verification. The native deployment itself requires neither test tool.
 
 Use a standalone AxonMill optimizer with checkpoint support and a trusted
 build environment with PyTorch, Transformers, safetensors, NumPy and ONNX.
-The checkpoint adapter accepts supported bias-free Llama and Qwen3
-decoders with full attention, SiLU and default split-half RoPE.
-For other supported graphs use the export interface above.
+AxonMill a57d46c captures the local model forward and checks supported
+operations in the resulting graph. SmolLM2 and Qwen3 checkpoints have
+been tested with full attention, SiLU and fixed split-half RoPE.
+A [custom branch replay](../replays/evidence/graph-checkpoint/forward-capture/)
+uses the same worker with a separate output projection and no family identifier.
+The two normalized exports use the ordinary graph import interface.
 
 ```sh
 "$OPTIMIZER" decoder-v1 --muxrt "$PWD/bin/muxrt" --checkpoint "$CHECKPOINT" \

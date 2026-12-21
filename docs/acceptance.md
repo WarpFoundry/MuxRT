@@ -1,5 +1,20 @@
 # 需求、实现与提交对照
 
+## 双项目发布验收
+
+2026-12-21 更新。按[发布主线](development-plan.md#发布主线)接受同条件持平。先前报告保留当时阈值。
+MuxRT 的流式验收按启动顺序分别检查预填充、解码吞吐与显存。AxonMill `1fb307b`
+对每个输入长度分别检查首词耗时、后续生成速率和独立的质量结果。两种检查不互相替代。
+
+| 验收范围 | 当前结论 |
+|---|---|
+| [双入口安装目录回放](../replays/evidence/graph-checkpoint/release-parity/smoke.json) | 通过。现有 Linux 主程序搭配本轮重新构建的 CUDA worker 和当前导入器。标准 ONNX 与 Torch 导出文件分别导入、交给 AxonMill 生成计划、再打包。权重、计划和清单摘要一致。独立缓存下各调用两次，均生成相同的四个 token。 |
+| [已有 BF16 单流数据按新规则复算](../replays/evidence/graph-checkpoint/release-parity/parity.json) | 未通过。沿用[历史部署](../replays/evidence/graph-checkpoint/prefill-sweep/answers.json)，正确数 86/384 对 87/384。128 和 512 token 首词较慢，三个长度的解码均较慢。此结果不能代替当前安装包的计时。 |
+| 当前统一发布包 | 待验。尚需用同一版本完成所有声明任务的安装、共享设备资源回收、质量及外部引擎对照。 |
+
+[复验命令](../builders/graph/README.md#安装目录联合检查)。双入口测试只证明给定导出对能在本机运行且结果一致，
+不能单独证明任务准确率、全部拓扑支持或相对通用引擎的性能。
+
 ## 投影遍历顺序
 
 2026-12-21，在 RTX 5060 Ti 上固定下节的 Qwen3-0.6B BF16 512 行计划和权重，

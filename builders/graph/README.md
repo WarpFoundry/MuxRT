@@ -2,6 +2,30 @@
 
 这是独立构建工具。Torch 前端读取 `torch.export.save` 保存的 `.pt2`。ONNX 前端直接读取 `.onnx`。两者都从输出反向找出必要节点，删除未使用的权重和分支，按首次使用顺序和投影对齐要求排列常量，生成相同格式的算子图及[执行计划 v1](../../docs/execution-plan.md)。CUDA 工作进程只读取原生制品。导入时只使用可信的模型文件和工作进程。
 
+## 安装目录联合检查
+
+在仓库根目录提供同一解码器的两种导出、安装版主程序和外部规划器。构建环境 PATH 中的
+python3 需能读取两个源文件。检查脚本只使用 Python 标准库和本仓库代码。
+
+```sh
+python3 -S -m replays.benchmarks.graph_release "$HOST" "$AXONMILL/axonmill/compilers/prefix.py" \
+  "$EXPORTS/decoder.onnx" "$EXPORTS/decoder.pt2" --prompt 1 8 15 --count 4 > smoke.json
+```
+
+脚本在独立临时目录构建，并在返回或异常退出时删除该目录。运行时 PATH 仅含主程序和 CUDA 探测器。
+各入口使用空的独立缓存，检查首次与重复请求、跨入口生成结果，报告构建产物摘要是否相同。
+输出一致不代表权重一定相同，等价布局也可能产生不同摘要。发布前需单独核对检查点与[性能和质量](../../docs/native-comparison.md)。
+
+复算先前归档时保留原始判定。以下命令对当前示例应返回 1，表示实测未达标。输入无效时返回 2。
+
+```sh
+r=replays/evidence/graph-checkpoint/prefill-sweep
+root=$PWD
+(cd "$AXONMILL" && python3 -S -m axonmill.compilers.qualify_decoder \
+  "$root/replays/evidence/agent-mix/channel/labels.json.gz" "$root/$r/answers.json" \
+  "$root/$r/abba-512.json" --require-pass) > parity.json
+```
+
 ## 使用安装包
 
 将同版本 Linux x86_64 主包与 `muxrt-graph-builder` 解压到同一父目录。仅在构建机上激活装有对应框架的 Python 环境。进入解压后的主目录执行以下命令，各自使用新目标目录。

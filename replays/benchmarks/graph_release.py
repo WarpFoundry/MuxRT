@@ -1,0 +1,93 @@
+"""Exercise both installed graph importers and an external planner on a decoder."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from builders.graph.batch import sha
+
+
+def outputs(lines, requests):
+    replies = [json.loads(line) for line in lines.splitlines()]
+    results = {}
+    for reply in replies:
+        key = reply["id"]
+        ids = reply.get("ok", {}).get("token_ids")
+        if (key in results or key not in requests or not isinstance(ids, list)
+                or len(ids) != requests[key]["max_new_tokens"]
+                or any(type(i) is not int or i < 0 for i in ids)):
+            raise ValueError("invalid native decoder reply")
+        results[key] = ids
+    if results.keys() != requests.keys():
+        raise ValueError("missing native decoder reply")
+    return results
+
+
+def verify(host, planner, sources, prompt, count):
+    if set(sources) != {"onnx", "pt2"}:
+        raise ValueError("both decoder exports required")
+    if not prompt or min(prompt) < 0 or count < 1:
+        raise ValueError("invalid prompt or output length")
+    requests = {name: dict(token_ids=prompt, max_new_tokens=count) for name in ("first", "repeat")}
+    data = "".join(json.dumps(dict(id=k, model="graph", task="forward", input=v))+"\n"
+                   for k, v in requests.items())
+    report = dict(host_sha256=sha(host), planner_sha256=sha(planner), inputs=requests, imports={})
+    with tempfile.TemporaryDirectory(prefix="graph-release-") as tmp:
+        root = Path(tmp)
+        env = dict(os.environ, MUXRT_CACHE=str(root/"cache"), CUDA_CACHE_PATH=str(root/"cuda"),
+                   TRITON_CACHE_DIR=str(root/"triton"), TORCHINDUCTOR_CACHE_DIR=str(root/"inductor"),
+                   TMPDIR=tmp, PYTHONDONTWRITEBYTECODE="1")
+        for fmt, source in sources.items():
+            base, plan, package = root/(fmt+"-base"), root/(fmt+".json"), root/fmt
+            commands = ([host, "import", "--graph", source, base],
+                        [sys.executable, "-I", "-B", planner, base, plan, "--greedy"],
+                        [host, "import", "--graph", base, package, "--plan", plan])
+            for command in commands:
+                subprocess.run(command, check=True, cwd=root, env=env, stdout=sys.stderr)
+            files = package/"package"
+            report["imports"][fmt] = dict(source_sha256=sha(source), plan_sha256=sha(plan),
+                                          worker_sha256=sha(files/"worker"),
+                                          weights_sha256=sha(files/"weights.bin"),
+                                          manifest_sha256=sha(files/"muxrt_model.json"))
+            shutil.rmtree(base)
+            plan.unlink()
+        imports = report["imports"]
+        if imports["onnx"]["worker_sha256"] != imports["pt2"]["worker_sha256"]:
+            raise ValueError("different worker builds")
+        report["matching_artifacts"] = {key: imports["onnx"][key] == imports["pt2"][key]
+                                        for key in ("weights_sha256", "plan_sha256", "manifest_sha256")}
+        # Only native executables are placed on PATH during deployment.
+        binary = root/"bin"
+        binary.mkdir()
+        for file in (host, host.with_name("muxrt-cuda-probe")):
+            shutil.copy2(file, binary/file.name)
+        runtime = {k: v for k, v in env.items() if not k.startswith(("PYTHON", "AXONMILL"))}
+        runtime["PATH"] = str(binary)
+        expected = None
+        for fmt, row in report["imports"].items():
+            runtime["MUXRT_CACHE"] = str(root/("runtime-"+fmt))
+            run = subprocess.run([binary/host.name, "run", root/fmt/"deploy.json"], cwd=root,
+                                 env=runtime, input=data, capture_output=True, text=True)
+            if run.returncode:
+                raise RuntimeError(f"{fmt} failed with exit {run.returncode}: {run.stderr}")
+            ids = outputs(run.stdout, requests)
+            if ids["first"] != ids["repeat"] or (expected is not None and expected != ids):
+                raise ValueError("generation changed across requests or importers")
+            expected = ids
+            row["outputs"] = ids
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("host", "planner", "onnx", "pt2"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--prompt", type=int, nargs="+", default=[1, 8, 15])
+    parser.add_argument("--count", type=int, default=4)
+    args = parser.parse_args()
+    sources = {name: getattr(args, name).resolve() for name in ("onnx", "pt2")}
+    print(json.dumps(verify(args.host.resolve(), args.planner.resolve(), sources, args.prompt, args.count), indent=2))

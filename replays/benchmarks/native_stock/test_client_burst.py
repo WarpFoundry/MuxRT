@@ -112,9 +112,10 @@ class ClientBurstTest(unittest.TestCase):
     def test_engine_target(self):
         from check_client_burst import compare, meets_engine_target
         base = [100, 200]
-        self.assertTrue(meets_engine_target(base, [110, 230], [20, 20]))
-        self.assertFalse(meets_engine_target(base, [109.999, 240], [20, 19]))
-        self.assertFalse(meets_engine_target(base, [120, 229.999], [20, 19]))
+        self.assertTrue(meets_engine_target(base, base, [20, 20]))
+        self.assertTrue(meets_engine_target(base, [101, 201], [20, 20]))
+        self.assertFalse(meets_engine_target(base, [99.999, 240], [20, 19]))
+        self.assertFalse(meets_engine_target(base, [120, 199.999], [20, 19]))
         self.assertFalse(meets_engine_target(base, [120, 240], [20, 21]))
         for settings in [dict(isolate_first=True), dict(budget=200)]:
             with self.assertRaisesRegex(ValueError, "requires"):

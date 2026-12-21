@@ -22,6 +22,11 @@ HTTP routes in the optional source gateway.
 > HTTP routes, the Rust SDK and the native step ABI may change between minor releases.
 > Breaking changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
+[Joint release checks](docs/acceptance.md#双项目发布验收) cover the installed Torch and ONNX
+importers, optional offline planning, native deployment and matched engine
+comparisons. Equal performance qualifies when quality and memory checks pass.
+The current preview has not passed all release checks.
+
 ## Requirements and hardware
 
 | Component | Requirement |

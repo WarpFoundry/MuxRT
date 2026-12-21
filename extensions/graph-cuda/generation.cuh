@@ -93,8 +93,14 @@ __global__ void feedback(TokenRows<int> rows, unsigned start,
     output[i]=panels::lookup(table,id,i%features,features,packed);
 }
 
-struct PromptIds { unsigned ids[Prefix::page_rows]; };
-__global__ void gather_prompt(PromptIds prompt,const B* table,B* out,unsigned features,unsigned n,bool packed) {
+// Prompt IDs are immutable launch arguments, independent of KV page layout.
+// Keep short packets small and pass a full prefill block without a device copy.
+template<int Width> struct PromptIds { unsigned ids[Width]; };
+static_assert(sizeof(PromptIds<Prefix::max_prefill>) <= 2048);
+
+template<int Width>
+__global__ void gather_prompt(const __grid_constant__ PromptIds<Width> prompt,const B* table,
+                              B* out,unsigned features,unsigned n,bool packed) {
     unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i<n) out[i]=panels::lookup(table,prompt.ids[i/features],i%features,features,packed);
 }
@@ -118,9 +124,7 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
     const auto& ids=frame.request.at("token_ids");
     unsigned features=table.shape[1];
     int i=first;
-    while (i<end && i<int(ids.size())) {
-        PromptIds prompt{};
-        int count=std::min({int(Prefix::page_rows),end-i,int(ids.size())-i});
+    auto submit=[&](auto prompt,int count) {
         for (int j=0;j<count;++j) {
             const auto& id=ids.at(i+j);
             require(id.is_number_integer() && id>=0 && id<table.shape[0],"token out of vocabulary");
@@ -130,6 +134,12 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
         gather_prompt<<<(n+255)/256,256>>>(prompt,table.weight,output+(i-first)*features,features,n,table.packed);
         check(cudaGetLastError());
         i+=count;
+    };
+    const int prompt_end=std::min(end,int(ids.size()));
+    while (i<prompt_end) {
+        int count=std::min(int(Prefix::max_prefill),prompt_end-i);
+        if (count<=16) submit(PromptIds<16>{},count);
+        else submit(PromptIds<Prefix::max_prefill>{},count);
     }
     if (i==end) return;
     auto rows=TokenRows<int>::paged(frame.state(frame.state_count()-1).value(),frame.position);

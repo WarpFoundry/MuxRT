@@ -292,7 +292,7 @@ def main():
         parser.error("SGLang uses its own capture policy and requires paired measurement")
     if args.capacity < CAPACITY:
         parser.error(f"capacity must be at least {CAPACITY}")
-    profiled = not (args.screen_worker or args.screen_turns or args.screen_placement)
+    profiled = not (args.screen_turns or args.screen_placement)
     identity = check_package(args.source, args.folder, json.loads(args.audit.read_text()),
                              capacity=args.capacity, profiled=profiled)
     bind_stream(args, identity)
@@ -303,7 +303,7 @@ def main():
     if args.screen_placement or args.screen_turns or args.screen_worker:
         if args.screen_worker:
             control = check_package(args.source, args.screen_worker, json.loads(args.audit.read_text()),
-                                    capacity=args.capacity)
+                                    capacity=args.capacity, profiled=True)
             if control == identity or dict(control, worker_sha256=identity["worker_sha256"]) != identity:
                 raise ValueError("expected the same deployment with different workers")
             env["control"] = control

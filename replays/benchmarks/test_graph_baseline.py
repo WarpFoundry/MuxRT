@@ -45,6 +45,28 @@ class BaselineTest(unittest.TestCase):
                                  report["identity"])
                 self.assertNotEqual(report["control"], report["identity"])
 
+    def test_worker_screen_respects_published_stream(self):
+        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/prompt-input"
+        with gzip.open(root/"screen-smol-onnx.json.gz") as stream:
+            report = json.load(stream)
+        with tempfile.TemporaryDirectory() as tmp:
+            audit = Path(tmp)/"audit.json"
+            audit.write_text("{}")
+            argv = ["bench", "host", "candidate", "source", str(audit), "--screen-worker", "control"]
+            def run(args, engine, cases, cache):
+                self.assertTrue(args.published_stream)
+                self.assertEqual(args.turns, 16)
+                return dict(samples=[])
+            with (patch("sys.argv", argv), patch.object(graph_baseline, "environment", return_value={}),
+                  patch.object(graph_baseline, "panel", return_value=[]),
+                  patch.object(graph_baseline, "run", side_effect=run) as calls,
+                  patch.object(graph_baseline, "check_package",
+                               side_effect=[report["identity"], report["control"]]) as checked,
+                  patch("builtins.print")):
+                graph_baseline.main()
+            self.assertEqual(calls.call_count, 4)
+            self.assertTrue(all(call.kwargs["profiled"] for call in checked.call_args_list))
+
     def test_recorded_direct_turns(self):
         root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/stream-turns"
         for frontend in ("onnx", "pt2"):

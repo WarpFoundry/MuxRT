@@ -56,7 +56,10 @@ class VariantTests(TestCase):
         trial = dict(original, graph_sha256="2"*64)
         read.side_effect = [original, trial]
         self.assertEqual(decoder_plans(folders, 128)["fast"], trial)
-        inspect.assert_called_once_with(["a", "b"], 128, direct=True)
+        weight_hash = read.call_args_list[0].kwargs["weight_hash"]
+        self.assertTrue(callable(weight_hash))
+        self.assertIs(read.call_args_list[1].kwargs["weight_hash"], weight_hash)
+        inspect.assert_called_once_with(["a", "b"], 128, direct=True, weight_hash=weight_hash)
         for change in (dict(turns=1, cpu_placement="inherit"), None):
             read.side_effect = [original, dict(trial, direct_stream=change)]
             with self.assertRaisesRegex(ValueError, "identical"):

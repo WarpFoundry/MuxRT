@@ -32,6 +32,25 @@ class SuiteTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "prebuilt pairs"):
             graph_suite.run(self.args)
 
+    def test_preview_protection_requires_physical_identity_and_consistent_weights(self):
+        path = self.root/"a"/"sources.json"
+        path.parent.mkdir()
+        receipt = dict(schema="decoder-sources-v1", checked=dict(graph_sha256="c"*64, weights_sha256="b"*64),
+                       files={"package/weights.bin": "b"*64})
+
+        def read(**options):
+            path.write_text(json.dumps(dict(receipt, **options)))
+            return graph_suite.protected_graphs(self.root, ["a"])["a"]
+
+        with self.assertRaisesRegex(ValueError, "invalid protected"):
+            read()
+        self.assertEqual(read(physical_plan_sha256="a"*64), ("a"*64, "b"*64))
+        self.assertEqual(read(tuning=dict(graph_sha256="a"*64)), ("a"*64, "b"*64))
+        with self.assertRaisesRegex(ValueError, "inconsistent protected plan"):
+            read(physical_plan_sha256="a"*64, tuning=dict(graph_sha256="c"*64))
+        with self.assertRaisesRegex(ValueError, "inconsistent protected weights"):
+            read(physical_plan_sha256="a"*64, files={"package/weights.bin": "c"*64})
+
     def test_continue_after_negative_decision_and_reclaim_exports(self):
         self.args.bundle_output = self.root/"release"
         self.args.propose_with = ["first", "second"]
@@ -40,7 +59,7 @@ class SuiteTest(unittest.TestCase):
         self.args.protect_from = self.root
         for name, _ in self.args.workload:
             (self.root/name).mkdir()
-            policy = dict(artifact=dict(graph_sha256=name*64))
+            policy = dict(artifact=dict(graph_sha256=name*64, weights_sha256="c"*64))
             (self.root/name/"build.json").write_text(json.dumps(dict(selection=policy)))
         jobs = []
         def convert(panel, original, target, output):
@@ -49,6 +68,7 @@ class SuiteTest(unittest.TestCase):
 
         def capture(job):
             self.assertEqual(job.protected_graph, job.output.name*64)
+            self.assertEqual(job.protected_weights, "c"*64)
             jobs.append(job)
             self.assertTrue(job.pair.is_dir())
             job.output.mkdir()

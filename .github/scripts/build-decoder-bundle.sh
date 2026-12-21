@@ -74,7 +74,11 @@ case "$#" in
                         select(length == 1) | .[0] |
                         if .schema == "graph-decoder-v1" then .artifact
                         elif .schema == "decoder-sources-v1" then
-                            {graph_sha256: .tuning.graph_sha256, weights_sha256: .checked.weights_sha256}
+                            if (.checked.weights_sha256 != .files["package/weights.bin"]) or
+                               (has("physical_plan_sha256") and has("tuning") and
+                                .physical_plan_sha256 != .tuning.graph_sha256) then empty
+                            else {graph_sha256: (.physical_plan_sha256 // .tuning.graph_sha256),
+                                  weights_sha256: .checked.weights_sha256} end
                         else empty end |
                         [.graph_sha256, .weights_sha256] |
                         select(all(type == "string" and test("^[a-f0-9]{64}$"))) | join(" ")

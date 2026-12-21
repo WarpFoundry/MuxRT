@@ -77,18 +77,19 @@ latency. The holdout speedups compare against the initial MuxRT plan only. Use t
 decoder-only optimizer to retain a compact tuning receipt in sources.json.
 The collector and temporary trials are excluded from the bundle.
 
-For a rebuild of the same checkpoint, pass a trusted previous tuning
-receipt. You can also use the decoder policy from a paired competition.
+For a rebuild of the same checkpoint, pass a trusted previous fast or tuned
+preview receipt. You can also use the decoder policy from a paired competition.
 
 ```sh
 bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" upgraded \
-  --auto-tune 128 --protect-from tuned/sources.json
+  --auto-tune 128 --protect-from decoder/sources.json
 jq .tuning upgraded/sources.json
 ```
 
-This requires an optimizer that records physical graph digests in the
-preview receipt. Older receipts without this information and untuned
-previews cannot serve as references. Use the same candidate settings,
+Current builders and optimizers record `physical_plan_sha256` in
+`sources.json`. Older tuned previews can use `tuning.graph_sha256`.
+An older fixed preview with only a source graph digest cannot serve as
+a reference. Use the same candidate settings,
 including calibration when needed. AxonMill remeasures the old plan
 on the current host and checks both phases and memory before replacing
 it. If the plan is absent, fails the baseline checks or belongs to
@@ -203,10 +204,14 @@ prebuilt pairs the runner reads the ranking from each recorded policy
 and verifies the choice from both measurement reports. Neither option
 changes the external release gates.
 
-To protect a previously measured plan on a fresh build, pass
+To protect a previous plan on a fresh build, pass
 `--protect-from "$PREVIOUS_SUITE"` with the same workload names. The
-runner reads each physical graph digest from `NAME/build.json` and
-requires AxonMill to remeasure that plan alongside the alternatives.
+runner reads the physical plan and weight digests from `NAME/build.json`
+or a preview at `NAME/sources.json`. Supply only one per workload.
+AxonMill remeasures the plan alongside the alternatives. The runner
+checks the new pair against the previous weight digest before starting
+external comparisons. Matching the plan does not transfer a prior
+qualification to a different worker or host.
 Keep the same strategy providers available. If the plan is absent or
 fails the current seed checks, the build stops. Both phases, reservation
 and peak memory must also match or improve on the protected graph.

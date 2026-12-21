@@ -31,6 +31,9 @@ def snapshot(args):
     requested = getattr(args, "protected_graph", None)
     if requested is not None and protected != requested:
         raise ValueError("optimizer did not protect the requested graph")
+    expected_weights = getattr(args, "protected_weights", None)
+    if expected_weights is not None and imports["onnx"]["weights_sha256"] != expected_weights:
+        raise ValueError("protected checkpoint weights differ from the imported pair")
     if protected is not None:
         ranking.extend(["--protect-graph", protected])
     subprocess.run([args.optimizer, "select-graph-v1", evidence/"run-0.json", "--repeat",

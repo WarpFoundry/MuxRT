@@ -41,6 +41,20 @@ class QualificationTest(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "did not protect"):
                 suite.snapshot(args)
 
+    def test_protected_weights_checked_before_external_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pair = Path(tmp)
+            evidence = pair/"onnx/competition"
+            evidence.mkdir(parents=True)
+            (evidence/"policy.json").write_text('{"max_session_mib":128,"protected_graph_sha256":"plan"}')
+            args = SimpleNamespace(pair=pair, protected_graph="plan", protected_weights="old",
+                                   host="host", optimizer="opt")
+            with patch.object(suite, "sha", return_value="digest"), \
+                    patch.object(suite, "import_record", return_value={"weights_sha256": "new"}), \
+                    patch.object(suite, "check_pair", return_value={"planned_from": "onnx"}), \
+                    self.assertRaisesRegex(ValueError, "protected checkpoint weights"):
+                suite.snapshot(args)
+
     def test_incomplete_comparison_publishes_no_decision(self):
         with tempfile.TemporaryDirectory() as tmp:
             pair = Path(tmp)

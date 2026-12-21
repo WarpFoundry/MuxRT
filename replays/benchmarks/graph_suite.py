@@ -42,11 +42,29 @@ def protected_graphs(directory, names):
         return {}
     result = {}
     for name in names:
-        record = json.loads((directory/name/"build.json").read_bytes())
-        graph = record["selection"]["artifact"]["graph_sha256"]
-        if not re.fullmatch("[0-9a-f]{64}", graph):
-            raise ValueError(f"invalid protected graph for {name}")
-        result[name] = graph
+        build, preview = directory/name/"build.json", directory/name/"sources.json"
+        if build.exists() and preview.exists():
+            raise ValueError(f"ambiguous protected plan for {name}")
+        if preview.exists():
+            record = json.loads(preview.read_bytes())
+            if record["schema"] != "decoder-sources-v1":
+                raise ValueError(f"invalid preview for {name}")
+            graph = record.get("physical_plan_sha256")
+            if "tuning" in record:
+                tuned = record["tuning"]["graph_sha256"]
+                if "physical_plan_sha256" in record and graph != tuned:
+                    raise ValueError(f"inconsistent protected plan for {name}")
+                graph = tuned
+            weights = record["checked"]["weights_sha256"]
+            if weights != record["files"]["package/weights.bin"]:
+                raise ValueError(f"inconsistent protected weights for {name}")
+        else:
+            artifact = json.loads(build.read_bytes())["selection"]["artifact"]
+            graph, weights = artifact["graph_sha256"], artifact["weights_sha256"]
+        if any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+               for value in (graph, weights)):
+            raise ValueError(f"invalid protected graph or weights for {name}")
+        result[name] = (graph, weights)
     return result
 
 
@@ -92,14 +110,14 @@ def collect(args, staging, strategies, protected):
                 pair = args.pairs/name
             else:
                 pair = work/"pair"
-                guard = ["--protect-graph", protected[name]] if name in protected else []
+                guard = ["--protect-graph", protected[name][0]] if name in protected else []
                 subprocess.run([args.optimizer, "decoder-v1", "--muxrt", args.host,
                                 "--checkpoint", source, "--capacity", str(CAPACITY),
                                 "--auto-tune", "--max-session-mib", str(args.max_session_mib),
                                 *strategies, *guard, "--audit-weights", "--keep-exports", *(["--text"] if release else []),
                                 "--output", pair], check=True)
             job = argparse.Namespace(**vars(args))
-            job.protected_graph = protected.get(name)
+            job.protected_graph, job.protected_weights = protected.get(name, (None, None))
             job.source, job.panel, job.converted_labels = source, panel, labels
             job.pair, job.output = pair, output
             # A valid negative result is needed for the cross-workload diagnosis.
@@ -148,7 +166,7 @@ if __name__ == "__main__":
                             help="add a trusted offline strategy to the built-in candidates")
     parser.add_argument("--pipeline-with", action="append", nargs="+", default=[], metavar="ITEM",
                         help="add a trusted named pipeline of offline executables")
-    parser.add_argument("--protect-from", type=Path, metavar="PREVIOUS_SUITE",
+    parser.add_argument("--protect-from", type=Path, metavar="SUITE_OR_PREVIEWS",
                         help="remeasure each workload's previous physical plan and guard both phases")
     parser.add_argument("--decode-first", action="store_true", help="rank eligible plans by continuation speed")
     calibration = parser.add_mutually_exclusive_group()

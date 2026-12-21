@@ -613,6 +613,11 @@ def _describe(request, info, sources, plan, declared, size, digest):
     mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
                    scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
                    weights_sha256=digest)
+    if plan is not None and plan.get("generation") == "greedy":
+        # Use the same physical identity as on-device selection. The source
+        # graph digest alone cannot identify the deployed execution plan.
+        from .batch import plan_digest
+        mapping["physical_plan_sha256"] = plan_digest(manifest)
     if "scratch_bounds" in info:
         mapping["scratch_bounds"] = info["scratch_bounds"]
     if info.get("decode_graph") is True and "operator_abi" not in options:

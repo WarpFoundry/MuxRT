@@ -70,6 +70,22 @@ SH
         test ! -e preview
         test -z "$(find . -maxdepth 1 -name '.decoder.*' -print -quit)"
     done
+    graph=$(printf '%064d' 1)
+    weights=$(printf '%064d' 2)
+    jq -n --arg graph "$graph" --arg weights "$weights" '
+        {schema:"decoder-sources-v1",physical_plan_sha256:$graph,
+         checked:{weights_sha256:$weights}, files:{"package/weights.bin":$weights}}
+    ' > fast.json
+    status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--auto-tune --max-session-mib 128 --protect-graph $graph" \
+        "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --protect-from fast.json || status=$?
+    test "$status" = 42
+    jq '.tuning.graph_sha256 = .checked.weights_sha256' fast.json > inconsistent.json
+    status=0
+    "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --protect-from inconsistent.json 2>error || status=$?
+    test "$status" = 2
+    grep -q 'invalid protected decoder receipt' error
+    test ! -e preview
     for module in __main__ spatial denoiser denoiser_batch vae; do
         test ! -e "$builder/graph/$module.py"
     done

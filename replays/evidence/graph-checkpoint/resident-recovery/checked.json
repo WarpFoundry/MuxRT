@@ -1,0 +1,19 @@
+{
+  "host_sha256": "0beac0d7b4d1c9c8423d123fa0b9dff66b12727344a574086b7283d773e0d4a6",
+  "worker_sha256": "779336b411dff58e5883a0da4eff93bc72b1bde9d71f082f437890447c1c95af",
+  "manifest_sha256": "d37536fdf133d61bbbfcf46d719f8d1397811deb5d5483de6b4feaa707a1261b",
+  "reserved_mib": 2012,
+  "replay_length": 64,
+  "tasks": [
+    "small",
+    "large"
+  ],
+  "recovery_ms": 836.9302910286933,
+  "observed_mib": [
+    1794,
+    0,
+    1794
+  ],
+  "matched_tokens": 68,
+  "failed_sessions": 2
+}

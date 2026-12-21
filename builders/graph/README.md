@@ -1136,6 +1136,20 @@ python -m replays.benchmarks.graph_group "$(command -v muxrt)" "$GROUP" "$A" "$B
   "$PLAIN" "$REDUCED" "$GROUP" "$SERVICE")
 ```
 
+### 双图故障回放
+
+沿用双图服务对照的输入和同一份部署包。此命令会强制终止它自己启动的测试服务的
+一个 worker。Linux 需支持 pidfd、读取本进程的子进程信息及通过 nvidia-smi 查询进程显存。
+仅在隔离测试中运行。中断前核对进程组、父进程和可执行文件摘要。两个任务的图都须容纳
+LENGTH 个输入和最多 128 个生成 ID。退避结束后重新提交短请求，验证新进程的结果。
+
+```sh
+python -m replays.benchmarks.graph_recovery "$(command -v muxrt)" "$GROUP" \
+  --length "$LENGTH" > "$OUT/record.json"
+(cd "$AXONMILL" && python -S -m axonmill.compilers.check_recovery \
+  "$PLAIN" "$REDUCED" "$GROUP" "$OUT/record.json")
+```
+
 ### 双图服务对照
 
 使用上节的部署目录、两个不同权重的源包和同顺序的原生回放。

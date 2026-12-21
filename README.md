@@ -18,7 +18,7 @@ Deployment uses the native host and generated package without Python.
 **Current milestone — BF16 autoregressive inference on one CUDA GPU.**
 AxonMill selects a plan offline for the two exports of one checkpoint.
 MuxRT owns scheduling, KV state and incremental generation. The
-[release check](replays/evidence/graph-checkpoint/measured-qualification/) requires
+[release check](replays/evidence/graph-checkpoint/forward-suite/) requires
 no accuracy loss and parity or better against both vLLM and SGLang for
 first-token latency and decode at every tested length in both launch orders.
 FP4 follows BF16 qualification. Diffusion work is on hold.

@@ -2,6 +2,20 @@
 
 这是独立构建工具。Torch 前端读取 `torch.export.save` 保存的 `.pt2`。ONNX 前端直接读取 `.onnx`。两者都从输出反向找出必要节点，删除未使用的权重和分支，按首次使用顺序和投影对齐要求排列常量，生成相同格式的算子图及[执行计划 v1](../../docs/execution-plan.md)。CUDA 工作进程只读取原生制品。导入时只使用可信的模型文件和工作进程。
 
+## 从两个归档复验
+
+在 MuxRT 源码根目录运行。DIST 应包含同版本的可信 Linux 主包、图导入器及各自的 .sha256 文件。
+AXONMILL 为独立优化项目源码目录。EXPORTS 中放置 decoder.onnx、decoder.pt2、denoiser.onnx、
+denoiser.pt2。每对文件须来自同一检查点。CHECKPOINT 指向对应的 DDPM CIFAR-10 检查点。
+使用带 CUDA 的 Linux 主机及具备两种前端依赖、NumPy 和 safetensors 的 Python 3.11 以上环境。
+
+```sh
+.github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" "$CHECKPOINT" > suite.json
+```
+
+该命令校验归档、解压、调用两个规划器，再检查文本与图像结果。它将工作目录和缓存限制在
+TMPDIR 下的临时目录，退出后自动删除。只保留重定向的报告。此检查不运行性能基线。
+
 ## 安装目录联合检查
 
 在仓库根目录提供同一解码器的两种导出、安装版主程序和外部规划器。构建环境 PATH 中的

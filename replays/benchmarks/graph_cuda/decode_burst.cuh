@@ -14,6 +14,8 @@ struct DecodeBurst {
         }
         capture=std::getenv("MUXRT_PROBE_CAPTURE")!=nullptr;
         branches=BranchProbe{};
+        streams.active=!capture && std::getenv("MUXRT_PROBE_STREAMS");
+        streams.overlaps=0;
         branches.active=capture && std::getenv("MUXRT_PROBE_BRANCHES");
         if (capture) check(cudaStreamBeginCapture(cudaStreamPerThread,cudaStreamCaptureModeThreadLocal));
         else check(cudaEventRecord(before,cudaStreamPerThread));
@@ -29,6 +31,11 @@ struct DecodeBurst {
         if (++count<15) return;
         count=0;
         Json row;
+        if (streams.active) {
+            require(streams.pending.empty(),"unjoined decode stream");
+            row["overlaps"]=streams.overlaps;
+            streams.active=false;
+        }
         if (!capture) row["direct_ms"]=elapsed();
         else {
             cudaGraph_t graph{};
@@ -43,7 +50,8 @@ struct DecodeBurst {
             check(cudaGraphDestroy(graph));
             // A repeat rewrites the same append slots from the same immutable
             // prefill. No state is published until the last replay completes.
-            for (int i=0;i<4;++i) {
+            int launches=std::getenv("MUXRT_PROBE_ONCE") ? 1 : 4;
+            for (int i=0;i<launches;++i) {
                 check(cudaEventRecord(before,cudaStreamPerThread));
                 check(cudaGraphLaunch(exec,cudaStreamPerThread));
                 row["launch_ms"].push_back(elapsed());

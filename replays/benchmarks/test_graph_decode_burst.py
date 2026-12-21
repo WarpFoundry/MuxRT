@@ -53,3 +53,34 @@ class DecodeBurstTest(unittest.TestCase):
         del sample["forks"]
         with self.assertRaisesRegex(ValueError, "independent branches"):
             compare_branches(self.runs, self.frozen)
+
+    def test_one_shot_checks_streams_trajectories_and_launch_count(self):
+        from .graph_decode_burst import client_times
+        runs = []
+        for fmt, modes in (("onnx", ("direct", "streams", "capture")),
+                           ("pt2", ("capture", "streams", "direct"))):
+            for mode in modes:
+                timing = dict(direct_ms=10)
+                if mode == "capture":
+                    timing = dict(nodes=3000, forks=450, launch_ms=[9])
+                elif mode == "streams":
+                    timing.update(overlaps=450)
+                samples = [dict(case=i, length=len(prompt), ids=ids.copy(), first_ms=1,
+                                remaining_ms=25 if mode == "capture" else 11, **timing)
+                           for i, prompt, ids in self.frozen]
+                runs.append(dict(frontend=fmt, mode=mode, samples=samples))
+        for row in client_times(runs, self.frozen).values():
+            self.assertEqual(row["capture"], dict(first=1, decode=25, gpu=9))
+        with self.assertRaisesRegex(ValueError, "order"):
+            client_times(runs[::-1], self.frozen)
+        runs[2]["samples"][0]["launch_ms"] = [9, 8]
+        with self.assertRaisesRegex(ValueError, "one branched"):
+            client_times(runs, self.frozen)
+        runs[2]["samples"][0]["launch_ms"] = [9]
+        runs[4]["samples"][0]["overlaps"] = 0
+        with self.assertRaisesRegex(ValueError, "stream mode"):
+            client_times(runs, self.frozen)
+        runs[4]["samples"][0]["overlaps"] = 450
+        runs[5]["samples"][0]["ids"][0] += 1
+        with self.assertRaisesRegex(ValueError, "history"):
+            client_times(runs, self.frozen)

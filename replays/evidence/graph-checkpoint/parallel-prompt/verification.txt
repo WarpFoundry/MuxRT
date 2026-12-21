@@ -1,0 +1,2 @@
+345 eight-output shapes matched canonical rows for all candidates
+13 projection shapes matched at three device sizes

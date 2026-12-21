@@ -363,12 +363,15 @@ struct Instruction {
         if (op==Op::parallel_linear) {
             auto* x=args[0].get(frame,first);
             int k=args[0].shape[1], right=args[2].shape[0];
-            bool joined=rows==1 && args[1].eight && args[2].eight &&
-                panels::launch_parallel({x,out},args[1].weight,args[2].weight,k,n,right,grid);
             panels::Dispatch emitted[2]{};
-            if (joined) {
-                emitted[0]={"parallel_projection",grid.decode_depth(k,n,0)};
-            } else {
+            if (args[1].eight && args[2].eight) {
+                if (rows>1)
+                    emitted[0]=panels::launch_parallel_prompt({x,out},args[1].weight,args[2].weight,k,n,right,rows,grid);
+                else if (panels::launch_parallel({x,out},args[1].weight,args[2].weight,k,n,right,grid))
+                    emitted[0]={"parallel_projection",grid.decode_depth(k,n,0)};
+            }
+            bool joined=emitted[0].name!=nullptr;
+            if (!joined) {
                 auto project_plane=[&](const Operand& w,B* y,int columns) {
                     panels::ContiguousRows binding{x,y};
                     if (w.eight) return panels::launch_eight(binding,w.weight,k,columns,rows,0,grid);

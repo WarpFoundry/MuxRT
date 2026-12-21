@@ -1300,8 +1300,15 @@ taskset -c 3 python -m replays.benchmarks.graph_layouts "$HOST" "$OUT/b" "$OUT/a
 
 在 AxonMill 中用 `python -S -m axonmill.compilers.compare_workers "$OUT/ab.json" "$OUT/ba.json"` 汇总。
 另用 `graph_profile.py` 加 `--prompt-tokens 128 --decode-steps 16 --verify-projections` 核对启动顺序。
-两路结果在一个缓冲区内分区存放，保留各自的行宽。只有单行、两路均使用八输出布局且归约深度一致时合并启动。
-多行和不兼容网格仍各自执行。参见[双入口数据](../../docs/acceptance.md#同源投影合并)。
+两路结果在一个缓冲区内分区存放，保留各自的行宽。两路都使用八输出布局且归约深度一致时，
+单行可合并启动，多行还需两路都适合八行分块。少于 96 行时每块一个 warp，达到 96 行时每块两个 warp。
+若有一路需要更大分块，或归约深度不兼容，仍各自执行。
+
+单独复验多行执行器时，复制合并计划包，分别装入 `d6bba971` 和新版 worker，保持清单与权重逐字节相同。
+将上述回放命令的目录换成这两个包，使用 `--compare-workers` 替换 `--compare-plans`。
+在两侧用同一版 AxonMill 分别采集 16、64、128 token 的投影记录。每个长度向
+`compare_workers` 追加 `--activity OLD.json NEW.json`，核对两路列宽、节点编号、启动次数及耗时。
+参见[双入口数据](../../docs/acceptance.md#同源投影的多行预填充)。
 
 ### 单行投影完整归约复验
 

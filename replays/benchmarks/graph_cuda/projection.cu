@@ -74,6 +74,30 @@ void verify_eight(int k,int n) {
             if (guard!=0xffff || (joined && std::memcmp(y,gold,n*sizeof(B))))
                 throw std::runtime_error("parallel projection mismatch or tail overwrite");
         }
+        if (rows>1) {
+            const int a=n-64, b=n-a;
+            auto depth=[&](int width) {
+                if (width/16>(k<768 ? 108 : 72) || (rows>=32 && ((rows+31)/32)*(width/32)>=256))
+                    return 0;
+                if (rows>=96 && k%192==0 && ((rows+7)/8)*(width/32)<=288) return 12;
+                return k%256 ? 12 : 16;
+            };
+            check(cudaMemset(y,0xff,(rows*n+1)*sizeof(B)));
+            auto dispatch=launch_parallel_prompt({x,y},packed,packed+a*k,k,a,b,rows,GridPolicy{36});
+            int expected=depth(a)==depth(b) ? depth(a) : 0;
+            if (dispatch.tiles!=expected || bool(dispatch.name)!=bool(expected))
+                throw std::runtime_error("incorrect parallel prompt dispatch");
+            check(cudaDeviceSynchronize());
+            unsigned short guard;
+            std::memcpy(&guard,y+rows*n,sizeof(guard));
+            if (guard!=0xffff) throw std::runtime_error("parallel prompt tail overwrite");
+            if (expected) {
+                for (int r=0;r<rows;++r)
+                    if (std::memcmp(y+r*a,gold+r*n,a*sizeof(B)) ||
+                        std::memcmp(y+rows*a+r*b,gold+r*n+a,b*sizeof(B)))
+                        throw std::runtime_error("parallel prompt plane mismatch");
+            }
+        }
         int other=GridPolicy::paired_alternate(rows,k,n);
         unsigned depths=0;
         for (int index=0;index<GridPolicy::eight_candidates(rows,k,n);++index) {

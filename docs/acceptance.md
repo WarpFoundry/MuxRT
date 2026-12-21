@@ -1,5 +1,28 @@
 # 需求、实现与提交对照
 
+## 同源投影的多行预填充
+
+2026-12-21，AxonMill `45d5bf2`，沿用下节单卡单流 BF16 条件，16、64、128 token，
+各正反两轮，每轮每个长度 24 对样本。表中为对照中位耗时除以候选中位耗时的增幅范围。
+首 token 包含预填充与采样。两组实验的对照不同，收益不能相加。
+
+| 固定项 | 入口 | 首 token 速度提升 | 后续 16 步吞吐提升 |
+| --- | --- | --- | --- |
+| 合并计划，替换 `d6bba971` 执行器 | [ONNX](../replays/evidence/graph-checkpoint/parallel-prompt/workers/onnx-eval.json) | 5.25% 至 7.49% | 0.06% 至 0.29% |
+| 同上 | [Torch](../replays/evidence/graph-checkpoint/parallel-prompt/workers/pt2-eval.json) | 4.81% 至 7.46% | 0.11% 至 0.28% |
+| 新执行器，从独立投影改为合并计划 | [ONNX](../replays/evidence/graph-checkpoint/parallel-prompt/plans/onnx-eval.json) | 5.29% 至 7.33% | 5.68% 至 5.96% |
+| 同上 | [Torch](../replays/evidence/graph-checkpoint/parallel-prompt/plans/pt2-eval.json) | 4.92% 至 7.38% | 5.69% 至 5.95% |
+
+[固定计划的 ONNX CUPTI 记录](../replays/evidence/graph-checkpoint/parallel-prompt/activity/)逐次校验了算子顺序和模板参数。
+预填充投影启动均从 211 降至 181 次，后续 16 步仍为 2896 次。128 token 时，
+30 对投影的 GPU 合计耗时从 343.35 降至 208.91 微秒，整个预填充阶段从 2690.46 降至 2546.14 微秒。
+解码路径沿用已有实现，未将小幅计时差异归因于预填充改动。
+
+两种来源的 17 个位置全词表摘要、回放 ID 和前八项分数通过一致性检查。每会话仍为 25 MiB。
+[CUDA 独立检查](../replays/evidence/graph-checkpoint/parallel-prompt/verification.txt)覆盖非整块行尾、不同分支宽度、
+两种 warp 配置、归约深度不一致与大网格回退。当前仍需其他负载和主流引擎的公平对照。
+[复验步骤](../builders/graph/README.md#同源投影合并复验)。
+
 ## 同源投影合并
 
 2026-12-21，AxonMill `883d6e4`，RTX 5060 Ti，CUDA 13，CPU 3，SmolLM2-135M-Instruct，
@@ -14,7 +37,7 @@
 每轮每个长度 24 对样本。每个阶段的物理节点从 454 减至 424，会话仍为 25 MiB。
 短序列 17 个位置的全词表 logits 摘要一致，回放生成 ID 相同。独立 ONNX CUPTI 采集中，
 128 token 预填充仍有 211 次投影启动。随后 16 步从 3376 次降至 2896 次，
-包括 480 次联合投影。多行仍分别提交，首 token 未稳定提速。默认关闭。
+包括 480 次联合投影。该版多行仍分别提交，首 token 未稳定提速。默认关闭。
 以上衡量同一引擎内计划差异，尚需主流引擎对照和任务级精度验收。
 
 ## 单行投影完整归约

@@ -97,10 +97,10 @@ struct ScatteredRows {
 // A warp projects up to eight input rows onto sixteen output features.
 // Use the same FP32 accumulation order for prefill tails and single-row decode.
 template<int Tiles,bool Packed,bool Eight,int Warps=1,class Rows>
-__device__ inline void project_tile(const Rows& binding,const B* w,int inputs,int outputs,int rows) {
+__device__ inline void project_tile(const Rows& binding,const B* w,int inputs,int outputs,int rows,int first_panel=0) {
     using namespace muxrt::cuda::bf16_detail;
     int group=threadIdx.x/4, pair=threadIdx.x%4;
-    int panel=blockIdx.x*Warps+(Warps==1 ? 0 : threadIdx.y);
+    int panel=blockIdx.x*Warps-first_panel+(Warps==1 ? 0 : threadIdx.y);
     int col=panel*16+group, row=blockIdx.y*8+group;
     auto activation=reinterpret_cast<const unsigned*>(binding.input(row<rows ? row : 0,inputs));
     F sum{};
@@ -140,6 +140,15 @@ __global__ void narrow_prompt(const __grid_constant__ ContiguousRows binding,con
 template<int Tiles>
 __global__ void paired_prompt(const __grid_constant__ ContiguousRows binding,const B* w,int inputs,int outputs,int rows) {
     project_tile<Tiles,true,true,2>(binding,w,inputs,outputs,rows);
+}
+
+// Split along the column grid. Each branch retains its own row stride,
+// so downstream consumers read compact matrices without a copy.
+template<int Tiles,int Warps>
+__global__ void parallel_prompt(const B* x,const B* left,const B* right,B* y,int k,int a,int b,int rows) {
+    bool second=blockIdx.x>=a/(16*Warps);
+    ContiguousRows plane{x,second ? y+size_t(rows)*a : y};
+    project_tile<Tiles,true,true,Warps>(plane,second ? right : left,k,second ? b : a,rows,second ? a/16 : 0);
 }
 
 // Decode with twice as many independent warps on small grids. Exchanging
@@ -326,6 +335,27 @@ static bool launch_parallel(ContiguousRows binding,const B* left,const B* right,
     return true;
 }
 
+static bool prompt_tiles(int rows,int n) {
+    return rows<32 || ((rows+31)/32)*(n/32)<256;
+}
+
+static Dispatch launch_parallel_prompt(ContiguousRows binding,const B* left,const B* right,
+                                       int k,int a,int b,int rows,GridPolicy grid) {
+    if (rows<2 || a<=0 || b<=0 || !grid.eight_outputs(k,a) || !grid.eight_outputs(k,b) ||
+        !prompt_tiles(rows,a) || !prompt_tiles(rows,b)) return {};
+    int depth=k%256==0 ? 16 : 12;
+    if (rows>=96) {
+        depth=grid.paired_depth(rows,k,a,0);
+        if (depth!=grid.paired_depth(rows,k,b,0)) return {};
+        auto kernel=depth==16 ? parallel_prompt<16,2> : parallel_prompt<12,2>;
+        kernel<<<dim3((a+b)/32,(rows+7)/8),dim3(32,2)>>>(binding.x,left,right,binding.y,k,a,b,rows);
+    } else {
+        auto kernel=depth==16 ? parallel_prompt<16,1> : parallel_prompt<12,1>;
+        kernel<<<dim3((a+b)/16,(rows+7)/8),32>>>(binding.x,left,right,binding.y,k,a,b,rows);
+    }
+    return {"parallel_prompt",depth};
+}
+
 static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int rows,int index,GridPolicy grid) {
     if (rows==1) {
         int depth=grid.decode_depth(k,n,index);
@@ -334,7 +364,7 @@ static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int r
         kernel<<<n/8,32>>>(binding.x,reinterpret_cast<const uint2*>(w),binding.y,k);
         return {"narrow_projection",depth};
     }
-    bool small=rows<32 || ((rows+31)/32)*(n/32)<256;
+    bool small=prompt_tiles(rows,n);
     int alternate=index ? grid.prompt_alternate(rows,k,n) : 0;
     if (index==2 || alternate || small != (index!=0)) {
         int depth=alternate ? alternate : k%256==0 ? 16 : 12;

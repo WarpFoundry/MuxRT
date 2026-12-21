@@ -4,7 +4,7 @@ from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
-from .device import hardware
+from .device import CudaDevice, hardware
 
 
 def digest(data):
@@ -124,8 +124,52 @@ def inspect_denoiser(folder, *, requested=None):
                        weights_sha256=sha(package/"diffusion_pytorch_model.safetensors"))
 
 
+def static_identity(folder):
+    """Bind a static graph choice to the exact files used by stream --reuse."""
+    package = folder/"package"
+    raw = (package/"muxrt_model.json").read_bytes()
+    manifest = json.loads(raw)
+    target = manifest["targets"]["cuda"]
+    options = target["worker_options"]
+    graph = options["graph"]
+    session = target["session_mib"]["$device"]
+    native = any(n["op"] == "native" for n in graph["nodes"])
+    files = ["weights.bin", "worker"] + (["graph_ops.so"] if native else [])
+    deploy = json.loads((folder/"deploy.json").read_bytes())
+    if (digest(deploy) != digest(dict(models=[dict(device="gpu", path="package", prewarm=False)]))
+            or manifest["model"] != "graph" or manifest["tasks"] != ["forward"]
+            or set(manifest["targets"]) != {"cuda"} or sorted(manifest["files"]) != sorted(files)
+            or target["native_worker"] != "worker" or target["max_sessions"] != 1
+            or set(options) != ({"graph", "operator_abi"} if native else {"graph"})
+            or (native and options["operator_abi"] != 1)
+            or graph["dtype"] != "bf16" or graph["nodes"][0]["op"] != "input"
+            or "prefix" in graph or "generation" in graph or type(session) is not int or session < 1):
+        raise ValueError("expected single-session static BF16 deployment")
+    return dict(manifest_sha256=hashlib.sha256(raw).hexdigest(), worker_sha256=sha(package/"worker"),
+                weights_sha256=sha(package/"weights.bin"), session_mib=session,
+                library_sha256=sha(package/"graph_ops.so") if native else None)
+
+
+def select_static(policy, host, folders, budget):
+    device = CudaDevice(host)
+    if (policy["host_sha256"] != sha(host) or policy["hardware"] != device.hardware
+            or policy["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest()):
+        raise ValueError("different host or CUDA device")
+    identity = policy["artifact"]
+    if (type(budget) is not int or type(policy["max_session_mib"]) is not int
+            or type(identity["session_mib"]) is not int
+            or not 1 <= identity["session_mib"] <= min(budget, policy["max_session_mib"])):
+        raise ValueError("invalid static graph session budget")
+    matches = [folder/"deploy.json" for folder in folders if static_identity(folder) == identity]
+    if len(matches) != 1:
+        raise ValueError("expected one measured static graph deployment")
+    return matches[0]
+
+
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
+    if isinstance(policy, dict) and policy.get("schema") == "graph-static-v1":
+        return select_static(policy, host, folders, budget)
     schemas = ("graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
     if not isinstance(policy, dict) or policy.get("schema") not in schemas:
         raise ValueError("unsupported batch policy")

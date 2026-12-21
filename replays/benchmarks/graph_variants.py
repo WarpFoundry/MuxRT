@@ -1,0 +1,150 @@
+"""Measure static region deployments on the same device in both launch orders."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from threading import Event
+from time import perf_counter_ns
+
+from builders.graph.batch import digest, sha, static_identity
+from builders.graph.device import CudaDevice
+from builders.graph.native import collapse
+from .graph_baseline import receive
+from .native_stock.paired import Monitor
+
+
+def graph(folder):
+    manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
+    return manifest["targets"]["cuda"]["worker_options"]["graph"]
+
+
+def inspect(folders):
+    artifacts = {k: static_identity(f) for k, f in folders.items()}
+    base = artifacts["original"]
+    original = graph(folders["original"])
+    sources = json.loads((folders["original"]/"mapping.json").read_bytes())["sources"]
+    if base["library_sha256"] or len({digest(v) for v in artifacts.values()}) != len(folders):
+        raise ValueError("expected an ordinary control and distinct candidates")
+    for name, artifact in artifacts.items():
+        if name == "original":
+            continue
+        folder = folders[name]
+        plan = json.loads((folder/"mapping.json").read_bytes())["native_plan"]
+        expected, _ = collapse(original, sources, plan)
+        if (artifact["worker_sha256"] != base["worker_sha256"]
+                or artifact["weights_sha256"] != base["weights_sha256"]
+                or plan["weights_sha256"] != base["weights_sha256"]
+                or artifact["library_sha256"] != plan["library_sha256"]
+                or digest(expected) != digest(graph(folder))):
+            raise ValueError("candidate does not implement the offered regions on the same base")
+    return artifacts
+
+
+WARM_NS = 150_000_000
+
+
+def measure(host, folder, panel, repeats, monitor):
+    packets = [(json.dumps(dict(id=str(i), model="graph", task="forward", input=item),
+                           allow_nan=False, separators=(",", ":"))+"\n").encode()
+               for i, item in enumerate(panel)]
+    stop = Event()
+    samples = [[] for _ in panel]
+    outputs = [None]*len(panel)
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, MUXRT_CACHE=tmp)
+        for key in ("MUXRT_MEASURE_WORKER_STEPS", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE"):
+            env.pop(key, None)
+        with subprocess.Popen([host, "stream", folder/"deploy.json", "--reuse"], env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True) as proc:
+            def watch():
+                peak = 0
+                while not stop.wait(.01):
+                    peak = max(peak, monitor.sample(proc.pid))
+                return peak
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                observed = pool.submit(watch)
+                try:
+                    # Exclude the first complete pass (including process startup)
+                    # from the minimum resident warmup interval.
+                    warmup = 0
+                    ready = None
+                    while len(samples[0]) < repeats:
+                        for i, packet in enumerate(packets):
+                            start = perf_counter_ns()
+                            proc.stdin.write(packet)
+                            proc.stdin.flush()
+                            reply, end = receive(proc)
+                            if set(reply) != {"ok"}:
+                                raise ValueError("unexpected forward result")
+                            result = digest(reply["ok"])
+                            if outputs[i] is not None and result != outputs[i]:
+                                raise ValueError("unstable forward output")
+                            outputs[i] = result
+                            if ready is not None:
+                                samples[i].append(end-start)
+                        if ready is None:
+                            warmup += 1
+                            if warmup == 1:
+                                begin = perf_counter_ns()
+                            elif perf_counter_ns()-begin >= WARM_NS:
+                                ready = perf_counter_ns()-begin
+                                warm = monitor.sample(proc.pid)
+                    final = monitor.sample(proc.pid)
+                    proc.stdin.close()
+                    if proc.wait(timeout=30) or proc.stdout.read():
+                        raise RuntimeError("unexpected stream termination")
+                finally:
+                    stop.set()
+                    if proc.poll() is None:
+                        proc.kill()
+                peak = max(observed.result(), warm, final)
+    if min(warm, final) <= 0:
+        raise RuntimeError("no GPU worker observed")
+    return dict(peak_bytes=peak, warmup_rounds=warmup, warmup_ns=ready, outputs=outputs, latency_ns=samples)
+
+
+def compare(host, folders, panels, repeats):
+    if len(folders) < 2 or repeats < 7:
+        raise ValueError("expected alternatives and at least seven samples")
+    hashes = {key: [digest(item) for item in rows] for key, rows in panels.items()}
+    ids = [key for group in hashes.values() for key in group]
+    if min(map(len, hashes.values())) < 3 or len(set(ids)) != len(ids):
+        raise ValueError("expected distinct screening and holdout inputs")
+    device = CudaDevice(host)
+    monitor = Monitor()
+    identity = monitor.identity()
+    if identity["device_sha256"] != hashlib.sha256(device.queue.encode()).hexdigest():
+        raise ValueError("NVML and host selected different devices")
+    artifacts = inspect(folders)
+    report = dict(schema="static-replay-v1", hardware=device.hardware, device_sha256=identity["device_sha256"],
+                  host_sha256=sha(host), artifacts=artifacts, cases=hashes, repeats=repeats, runs=[])
+    for key, panel in panels.items():
+        for order in (list(folders), list(reversed(folders))):
+            for name in order:
+                row = measure(host, folders[name], panel, repeats, monitor)
+                report["runs"].append(dict(panel=key, name=name, **row))
+    if (inspect(folders) != artifacts or monitor.identity() != identity
+            or sha(host) != report["host_sha256"] or CudaDevice(host).hardware != device.hardware):
+        raise ValueError("deployment or hardware changed during comparison")
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for opt in ("host", "base", "screen", "holdout"):
+        parser.add_argument("--"+opt, type=Path, required=True)
+    parser.add_argument("--candidate", nargs=2, action="append", required=True, metavar=("NAME", "PATH"))
+    parser.add_argument("--repeats", type=int, default=15)
+    args = parser.parse_args()
+    folders = {"original": args.base}
+    for name, folder in args.candidate:
+        if not name.strip() or name in folders:
+            parser.error("expected unique candidate names")
+        folders[name] = Path(folder)
+    panels = {key: json.loads(getattr(args, key).read_bytes()) for key in ("screen", "holdout")}
+    print(json.dumps(compare(args.host, folders, panels, args.repeats), indent=2))

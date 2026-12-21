@@ -73,6 +73,21 @@ ABI 1 限单会话静态 BF16 矩阵前向图。每次调用有 1 至 16 个连�
 直接导入只检查结构和 ABI。AxonMill 的 native_regions 命令另行比较原图和候选输出。
 参见[双入口复验](../../replays/evidence/graph-checkpoint/native-regions/README.md)。
 
+## 按本机实测结果选择静态原生图
+
+使用 [graph_variants](../../replays/benchmarks/graph_variants.py) 对原图和多个原生区域方案分别预热，
+正反顺序启动进程，记录每个请求的客户端延迟、输出摘要和进程组显存。
+AxonMill 的 select_regions 从筛选组选择候选，留出组未达标时回到预算内的原图。
+[复验记录](../../replays/evidence/graph-checkpoint/region-selection/README.md)包含测量命令和原始数据。
+
+```sh
+muxrt import --graph --select policy.json base first both --max-session-mib 64
+```
+
+该命令输出唯一匹配的 deploy.json 路径。graph-static-v1 策略由可信的离线工具生成。
+选择时核对实际 GPU、驱动、宿主、清单、权重、工作进程、共享库和会话预算。
+更换设备或文件后需重新评测。该命令不会重新运行优化器或评测请求。
+
 ## 独立优化器接口
 
 联合验收接收一个可信的外部可执行文件。旧脚本第三个参数是源码目录，现改为可执行文件路径。

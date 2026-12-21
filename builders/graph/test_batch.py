@@ -146,3 +146,54 @@ class BatchPolicy(TestCase):
         (package/"scheduler_config.json").write_text('{"different":true}')
         with self.assertRaises(ValueError):
             select(policy, self.host, [folder], 16)
+
+
+class StaticPolicy(TestCase):
+    def setUp(self):
+        import hashlib
+        from .batch import static_identity
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.host = self.root/"muxrt"
+        self.host.write_bytes(b"host")
+        self.folder = self.root/"candidate"
+        self.package = self.folder/"package"
+        self.package.mkdir(parents=True)
+        (self.folder/"deploy.json").write_text(json.dumps(dict(
+            models=[dict(path="package", device="gpu", prewarm=False)])))
+        graph = dict(dtype="bf16", nodes=[dict(op="input"), dict(op="native")])
+        target = dict(native_worker="worker", max_sessions=1, session_mib={"$device": 4},
+                      worker_options=dict(operator_abi=1, graph=graph))
+        names = ["worker", "weights.bin", "graph_ops.so"]
+        for name in names:
+            (self.package/name).write_bytes(name.encode())
+        (self.package/"muxrt_model.json").write_text(json.dumps(dict(
+            model="graph", tasks=["forward"], files=names, targets=dict(cuda=target))))
+        device = patch("builders.graph.batch.CudaDevice")
+        mock = device.start()
+        self.addCleanup(device.stop)
+        mock.return_value.hardware = "gpu"
+        mock.return_value.queue = "cuda:device"
+        self.policy = dict(schema="graph-static-v1", hardware="gpu", max_session_mib=4,
+                           host_sha256=sha(self.host), device_sha256=hashlib.sha256(b"cuda:device").hexdigest(),
+                           artifact=static_identity(self.folder))
+
+    def test_device_and_budget(self):
+        self.assertEqual(select(self.policy, self.host, [self.folder], 4), self.folder/"deploy.json")
+        for change in (dict(host_sha256="changed"), dict(device_sha256="changed"),
+                       dict(hardware="changed"), dict(max_session_mib=3)):
+            with self.assertRaises(ValueError):
+                select(dict(self.policy, **change), self.host, [self.folder], 4)
+        with self.assertRaises(ValueError):
+            select(self.policy, self.host, [self.folder], 3)
+        with self.assertRaises(ValueError):
+            select(self.policy, self.host, [self.folder, self.folder], 4)
+
+    def test_changed_files(self):
+        for path in self.package.iterdir():
+            original = path.read_bytes()
+            path.write_bytes(original+b" ")
+            with self.subTest(file=path.name), self.assertRaises(ValueError):
+                select(self.policy, self.host, [self.folder], 4)
+            path.write_bytes(original)

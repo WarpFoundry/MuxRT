@@ -10,6 +10,10 @@
 #include <muxrt/bf16_projection_rows.cuh>
 #include <cuda_bf16.h>
 #include <muxrt/bf16_mma.cuh>
+#if __has_include(<cublas_v2.h>)
+#include <muxrt/bf16_gemm.cuh>
+#define MUXRT_GRAPH_BLAS 1
+#endif
 #include <muxrt/bf16_rms.cuh>
 #include <muxrt/greedy.cuh>
 #include <algorithm>
@@ -310,6 +314,9 @@ struct Instruction {
     int width;
     panels::GridPolicy grid;
     std::shared_ptr<const NativeCall> native;
+#ifdef MUXRT_GRAPH_BLAS
+    std::shared_ptr<muxrt::cuda::Bf16Gemm> blas;
+#endif
     int score_window=0;
     uint32_t skip_limit=0;
     bool omitted(const TensorModel::Frame& f) const {
@@ -343,6 +350,12 @@ struct Instruction {
             return panels::launch_projection<true>(binding,w.weight,k,n,rows,variant,grid);
         };
         if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
+#ifdef MUXRT_GRAPH_BLAS
+            if (blas) {
+                blas->product(w.weight,binding.x,binding.y,n,k,rows);
+                return {"cublas"};
+            }
+#endif
             if (!aligned()) {
                 projection<<<dim3((n+3)/4,rows),dim3(32,4)>>>(binding.x,w.weight,binding.y,k,n);
                 return {"projection"};
@@ -703,6 +716,29 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         check(cudaGetDevice(&device));
         check(cudaDeviceGetAttribute(&grid.multiprocessors,cudaDevAttrMultiProcessorCount,device));
     }
+    // A weight has one physical layout even when several nodes read it.
+    std::set<string> delegated;
+#ifdef MUXRT_GRAPH_BLAS
+    std::shared_ptr<muxrt::cuda::Bf16Gemm> blas;
+#endif
+    if (graph.contains("prefix") && graph.at("prefix").contains("linear_providers")) {
+        const auto& providers=graph.at("prefix").at("linear_providers");
+        require(providers.is_object() && !providers.empty() && batch==1 && limit && !layouts_in_use,
+                "invalid linear provider plan");
+        for (const auto& item:providers.items()) {
+            require(item.value()=="cublas","unknown linear provider");
+            delegated.insert(item.key());
+        }
+#ifdef MUXRT_GRAPH_BLAS
+        require(muxrt::cuda::Bf16Gemm::supports_full_reduction(),"cuBLAS 13 unavailable");
+        if (!inspected) {
+            blas=std::make_shared<muxrt::cuda::Bf16Gemm>();
+            blas->prepare(nullptr,true);
+        }
+#else
+        throw std::runtime_error("worker built without cuBLAS headers");
+#endif
+    }
     std::set<string> projections,canonical,standard;
     for (const auto& entry:rewrites.projections) {
         standard.insert(entry.second[1]);
@@ -729,7 +765,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto& op=values.at(id);
         auto n=op.shape[0], k=op.shape[1];
         const char* reason=nullptr;
-        if (canonical.count(id)) reason="canonical_reader";
+        if (delegated.count(id)) reason="cublas";
+        else if (canonical.count(id)) reason="canonical_reader";
         else if (n%16 || k%16) reason="channel_alignment";
         else if (uintptr_t(op.weight)%16) reason="address_alignment";
         op.packed=!reason;
@@ -869,6 +906,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         registry.append_rows(key,"",std::move(layout));
         return bytes;
     };
+    auto unbound=delegated;
     for (size_t i=0; i<nodes.size(); ++i) {
         const auto& node=nodes.at(i);
         string name=node.at("op"), id="n"+std::to_string(i), key=name+"."+std::to_string(i);
@@ -970,6 +1008,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
+        if (op==Op::linear && !delegated.empty() && delegated.count(node.at("args").at(1).get<string>())) {
+            key="cublas_linear."+std::to_string(i);
+            unbound.erase(node.at("args").at(1).get<string>());
+#ifdef MUXRT_GRAPH_BLAS
+            inst.blas=blas;
+#endif
+        }
         if (op==Op::native) {
             auto slot=node.value("library",0u);
             require(slot<libraries.size(),"missing native operator library");
@@ -1092,6 +1137,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         prefix.history.insert("sample");
         prefix.bind(lowered.back(),"sample",reserve_pages("greedy",capacity,sizeof(int),"sample"),"i32");
     }
+    require(unbound.empty(),"unbound linear provider weight");
     const auto& entry=prefix.phase;
     const bool stepped=entry!="forward";
     Json next=Json::array();
@@ -1125,6 +1171,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (!delegated.empty()) (*inspected)["linear_providers"]=graph.at("prefix").at("linear_providers");
         if (iteration.limit) (*inspected)["max_iterations"]=iteration.limit;
         if (range.high) {
             (*inspected)["row_range"]=graph.at("row_range");

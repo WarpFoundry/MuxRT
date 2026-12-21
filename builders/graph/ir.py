@@ -341,6 +341,7 @@ def _stage_weights(chunks, path):
 
 _PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}
 _PREFIX_FIELDS = {
+    "linear_providers",
     "axes", "fallback", "contiguous_history", "scratch_slots", "key_views", "history_windows", "history_pages",
     "score_windows", "parallel_linear", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
     "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows",
@@ -384,6 +385,12 @@ def _prepare(ir, plan, batch_size):
         if "contiguous_history" in proof and (proof["contiguous_history"] is not True
                 or plan.get("generation") != "greedy" or fallback is not None):
             raise ValueError("invalid contiguous history plan")
+        if "linear_providers" in proof:
+            providers = proof["linear_providers"]
+            if (not isinstance(providers, dict) or not providers or batch_size != 1 or fallback is not None
+                    or plan.get("generation") != "greedy" or not proof.get("prefill_rows")
+                    or any(k not in ir["constants"] or v != "cublas" for k, v in providers.items())):
+                raise ValueError("invalid linear provider plan")
         if "parallel_linear" in proof:
             pairs = proof["parallel_linear"]
             if (batch_size != 1 or fallback is not None or not isinstance(pairs, dict) or not pairs
@@ -457,6 +464,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
         raise ValueError("graph inspection disagrees with declared history")
     if "row_range" in ir and batch_size > 1 and info.get("row_batch") != batch_size:
         raise ValueError("worker did not confirm row batch width")
+    if "linear_providers" in ir.get("prefix", {}) and info.get("linear_providers") != ir["prefix"]["linear_providers"]:
+        raise ValueError("worker did not confirm linear provider")
     for flag in ("skip_prompt_logits", "contiguous_history"):
         if plan is not None and flag in plan and info.get(flag) is not True:
             raise ValueError(f"worker did not confirm {flag}")

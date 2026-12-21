@@ -2,6 +2,17 @@
 
 这是独立构建工具。Torch 前端读取 `torch.export.save` 保存的 `.pt2`。ONNX 前端直接读取 `.onnx`。两者都从输出反向找出必要节点，删除未使用的权重和分支，按首次使用顺序和投影对齐要求排列常量，生成相同格式的算子图及[执行计划 v1](../../docs/execution-plan.md)。CUDA 工作进程只读取原生制品。导入时只使用可信的模型文件和工作进程。
 
+## 可选的线性层执行后端
+
+增量 BF16 贪心图可在计划中用 `linear_providers` 指定权重与后端的映射，例如
+`{"w2":"cublas"}`。同一权重的所有线性层共用原始行布局。已参与打包融合的权重
+不能重复指定。当前仅支持每步一个请求，构建工作进程需要 cuBLAS 头文件，
+选用这个后端时需要可动态加载的 cuBLAS 13。默认计划仍可独立运行。
+
+MuxRT 在导入时校验映射与真实执行节点，装载时复核物理计划。
+[两种图的试验](../../replays/evidence/graph-checkpoint/linear-providers/)中，
+不同归约顺序可能改变生成结果，建议使用 AxonMill 的双面板对照后再决定是否启用。
+
 ## 导入标准因果 SDPA
 
 静态 BF16 图可直接使用 PyTorch 的 `scaled_dot_product_attention`。Q、K、V

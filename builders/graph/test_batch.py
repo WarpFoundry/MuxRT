@@ -10,6 +10,22 @@ from .batch import inspect, select, sha
 
 
 class DecoderAdmission(TestCase):
+    def test_linear_provider_requires_explicit_worker_confirmation(self):
+        from .ir import _prepare, _digest, _describe, _request
+        graph = dict(constants={"w0": {}}, nodes=[{}])
+        plan = dict(version=1, graph_sha256=_digest(graph), axes=["rows"], history=[],
+                    fallback=None, prefill_rows=16, generation="greedy", linear_providers={"w0": "cublas"})
+        for change in (dict(linear_providers={}), dict(linear_providers={"w0": "other"}),
+                       dict(linear_providers={"w1": "cublas"}), dict(generation="sampling")):
+            with self.assertRaisesRegex(ValueError, "provider"):
+                _prepare(graph.copy(), dict(plan, **change), 1)
+        with self.assertRaisesRegex(ValueError, "provider"):
+            _prepare(graph.copy(), plan, 2)
+        declared = _prepare(graph, plan, 1)
+        info = dict(version=1, execution_plan=dict(states={"sample": {}}))
+        with self.assertRaisesRegex(ValueError, "confirm linear provider"):
+            _describe(_request(graph, 1), info, {}, plan, declared, 0, "")
+
     def test_step_width_and_admission_are_independent(self):
         from .ir import _request
         graph = dict(generation="greedy", prefix=dict(fallback=None, prefill_rows=16))

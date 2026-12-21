@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 自回归整图执行后端对照
+
+2026-12-21，AxonMill 8b8dcaf 与 MuxRT 在同一 CUDA 工作进程中比较原生计划和三种可选的
+cuBLAS 13 布局。[双图实测与复算命令](../replays/evidence/graph-checkpoint/linear-providers/)。
+两种模型都保留默认计划。独立的 512 token 计时中，委托所有未融合线性层后，
+SmolLM2 和 Qwen3 首 token 速度比分别为 1.179 和 1.088，解码速度比仅 0.770 和 0.976。
+两者显存峰值均多 12 MiB，24 条生成序列中各有 4 条和 6 条变化。
+不以首 token 收益抵消解码和输出差异。未复测外部基准。
+
 ## 两种自回归拓扑的双基准验收
 
 2026-12-21，[同一安装包与两套 BF16 权重的复验](../replays/evidence/graph-checkpoint/bf16-suite/)未达发布标准。

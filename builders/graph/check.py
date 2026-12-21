@@ -36,18 +36,15 @@ class Reference(torch.fx.Interpreter):
         return value
 
 
-def replay(host, folder, inputs, expected, direct, phase=None, observer=None, *, installed=False):
+def replay(host, folder, inputs, expected, direct, phase=None, observer=None):
     env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_POLICY="round-robin")
     env.pop("PYTHONPATH", None)
     if observer:
         env["MUXRT_MEASURE_WORKER_STEPS"] = "1"
     deploy = folder/"deploy.json"
-    catalog = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))
-    plan, = catalog["plans"]
     commands = [[host, "run", deploy]]
     if direct:
-        command = [host, "stream"] if installed else [host.parent/"examples"/"stream_input"]
-        commands.append([*command, deploy, plan["id"], "--reuse"])
+        commands.append([host, "stream", deploy, "--reuse"])
     lines = "".join(json.dumps(dict(id=str(i), model="graph", task="forward", trace=bool(phase),
                                     input=dict(values=x.flatten().float().tolist())))+"\n"
                     for i, x in enumerate(inputs))

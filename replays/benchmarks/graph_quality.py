@@ -49,6 +49,25 @@ def packages(args):
     return identities
 
 
+def frontend_pair(args):
+    """Require the same executable artifact before sharing a timing panel."""
+    identities, sources, mappings = {}, {}, {}
+    if args.onnx.samefile(args.pt2):
+        raise ValueError("expected independent deployments")
+    for name, source in zip(("onnx", "pt2"), args.frontends, strict=True):
+        if source.suffix != "." + name:
+            raise ValueError("expected ONNX and Torch exports in order")
+        folder = getattr(args, name)
+        audit = json.loads(getattr(args, name+"_audit").read_bytes())
+        identities[name] = check_package(args.source, folder, audit, capacity=CAPACITY)
+        sources[name] = digest(source)
+        mappings[name] = digest(folder/"mapping.json")
+    if (identities["onnx"] != identities["pt2"] or len(set(sources.values())) != 2
+            or len(set(mappings.values())) != 2):
+        raise ValueError("expected distinct imports with identical deployment identities")
+    return dict(comparison="frontends-v1", identities=identities, sources=sources, mappings=mappings)
+
+
 def run(args, name, prompts, cache, *, scores=False):
     env = dict(os.environ, MUXRT_CACHE=cache, VLLM_NO_USAGE_STATS="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
     for key in ("PYTHONPATH", "CUDA_INJECTION64_PATH", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE",
@@ -60,8 +79,7 @@ def run(args, name, prompts, cache, *, scores=False):
         if scores:
             env["MUXRT_MEASURE_WORKER_STEPS"] = "bindings"
         deploy = getattr(args, name)/"deploy.json"
-        plan, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
-        command = [args.host.parent/"examples/stream_input", deploy, plan["id"], "--reuse"]
+        command = [args.host, "stream", deploy, "--reuse"]
     else:
         stock = Path(__file__).resolve().parent/"native_stock"
         env["PYTHONPATH"] = str(stock)
@@ -123,8 +141,10 @@ def disagreements(answers, count):
 
 def capture(args):
     prompts = questions(args.panel, args.source)
-    identity = dict(projection_fusion=args.projection_fusion, panel_sha256=digest(args.panel),
-                    **environment(args.host, args.source), capacity=CAPACITY, identities=packages(args),
+    pair = (frontend_pair(args) if args.frontends else
+            dict(projection_fusion=args.projection_fusion, identities=packages(args)))
+    identity = dict(**pair, panel_sha256=digest(args.panel),
+                    **environment(args.host, args.source), capacity=CAPACITY,
                     orders=["forward", "reverse"])
     baseline = None
     if args.diagnose:
@@ -139,7 +159,7 @@ def capture(args):
         if not rows:
             return dict(answers_sha256=report_digest, rows=[])
     answers, placements = {}, {}
-    for name in ("plain", "fused", "vllm"):
+    for name in (*pair["identities"], "vllm"):
         with tempfile.TemporaryDirectory() as cache:
             result, settings = run(args, name, prompts, cache, scores=baseline is not None)
         if name != "vllm":
@@ -162,10 +182,23 @@ def capture(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("host", "source", "panel", "plain", "plain_audit", "fused", "fused_audit"):
+    for name in ("host", "source", "panel", "left", "left_audit", "right", "right_audit"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--projection-fusion", choices=("paired_gates", "parallel_linear"), default="paired_gates")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--projection-fusion", choices=("paired_gates", "parallel_linear"),
+                            default="paired_gates", help="compare plain then fused deployments")
     parser.add_argument("--diagnose", type=Path, metavar="ANSWERS",
                         help="collect raw top-eight scores on all differing answers using the same deployment")
     parser.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
-    print(json.dumps(capture(parser.parse_args())))
+    comparison.add_argument("--frontends", type=Path, nargs=2, metavar=("ONNX", "PT2"),
+                        help="compare identical deployments in ONNX then Torch order instead of fusion variants")
+    args = parser.parse_args()
+    if args.frontends:
+        if args.diagnose:
+            parser.error("--diagnose requires a fusion comparison")
+        args.onnx, args.onnx_audit = args.left, args.left_audit
+        args.pt2, args.pt2_audit = args.right, args.right_audit
+    else:
+        args.plain, args.plain_audit = args.left, args.left_audit
+        args.fused, args.fused_audit = args.right, args.right_audit
+    print(json.dumps(capture(args)))

@@ -34,7 +34,7 @@ def capture(host, folder, lengths, start):
                 panel[name] = samples
             reports[length] = panel
     return dict(task="decoder-switch-control", hardware=hardware(host), host_sha256=digest(host),
-                sdk_sha256=digest(host.parent/"examples/stream_input"), token_start=start,
+                sdk_sha256=digest(host), token_start=start,
                 manifest_sha256=digest(folder/"package/muxrt_model.json"), reports=reports, **info)
 
 

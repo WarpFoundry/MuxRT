@@ -59,7 +59,7 @@ def matched_decoders(host, folders, lengths, *, workers=False, token_start=0, to
         raise ValueError("full-vocabulary diagnostic differs across deployments")
     traces[0]["prompt_ids"] = prompt
     return dict(**metadata,
-                sdk_sha256=digest(host.parent/"examples/stream_input"), diagnostic=traces[0])
+                sdk_sha256=digest(host), diagnostic=traces[0])
 
 
 def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=False,

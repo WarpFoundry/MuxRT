@@ -124,7 +124,7 @@ bin/muxrt run candidate/deploy.json < requests.jsonl
 从仓库根目录执行。构建使用 C++17、nlohmann/json、CUDA 13、Rust 和 Cargo。若头文件位于自定义目录，请先设置 `CPATH`。本机测试使用 Python 3.12、Torch 2.14.0、ONNX 1.24.0、NumPy 2.3.5。单独导入 ONNX 不需要 Torch。仅运行 Torch 导入时不需要 ONNX。
 
 ```sh
-cargo build --locked --release -p muxrt --bin muxrt --example stream_input
+cargo build --locked --release -p muxrt --bin muxrt
 g++ -std=c++17 -O2 src/plugins/devices/cuda/native/probe.cpp -ldl -o target/release/muxrt-cuda-probe
 tmp=$(mktemp -d)
 MUXRT_GRAPH_ARCH=sm_120 extensions/graph-cuda/build.sh "$tmp/worker"
@@ -294,7 +294,7 @@ python -m replays.benchmarks.graph_prefill target/release/muxrt "$tmp/worker" "$
 - `more_prompt=true` 表示提示还未输完。每段处理完毕后，服务返回累计的 `partial.accepted_tokens`。后续块提供非空的 `data.token_ids`。最后一块设置 `end=true`，引擎按初次请求的生成长度继续解码。
 - `more_generation=true` 表示希望在生成指定数量的 token 后暂停。返回的 `partial.token_ids` 是到目前为止生成的全部 ID，`partial.position` 是已处理的输入位置数。后续块提供正数 `data.max_new_tokens`，表示这次额外生成的数量。最后一块设置 `end=true`，最终回复也包含全部生成 ID。客户端显示增量时需按已显示的长度截取。
 
-下面三行是分三次发给共享服务的请求，每次等待回复后再发送下一行。SDK 示例 `stream_input` 的第一行相同，后两行只提供 `chunk` 对象的内容。
+下面三行是分三次发给共享服务的请求，每次等待回复后再发送下一行。`muxrt stream` 的第一行相同，后两行只提供 `chunk` 对象的内容。
 
 ```json
 {"id":"live","model":"graph","task":"forward","input":{"token_ids":[1,8,15],"max_new_tokens":14,"more_generation":true}}
@@ -407,7 +407,7 @@ python3 -I "$compiler" base optimized --muxrt "$HOST" --greedy --prefill-rows 51
 
 ## 单卡 BF16 的 vLLM 对照
 
-此基准需要 Linux、单张 NVML 可见的 CUDA 卡、含 stream_input 示例的 release 构建、本地 vLLM 0.35.0 环境，以及共享词嵌入的 BF16 检查点。沿用上文的模型、外部工具目录及编译好的工作进程，使用新目录和容量 528。先导出两种图并核对权重、部署清单和工作进程，再选其中一份运行。
+此基准需要 Linux、单张 NVML 可见的 CUDA 卡、提供 muxrt stream 的发行包、本地 vLLM 0.35.0 环境，以及共享词嵌入的 BF16 检查点。沿用上文的模型、外部工具目录及编译好的工作进程，使用新目录和容量 528。先导出两种图并核对权重、部署清单和工作进程，再选其中一份运行。
 
 ```sh
 work=$(mktemp -d)
@@ -606,7 +606,7 @@ done
 cmp "$work/onnx/package/plugin.json" "$work/pt2/package/plugin.json"
 cmp "$work/pt2/package/plugin.json" extensions/ddpm-cuda/plugin.json
 sh extensions/ddpm-cuda/build.sh "$work/current"
-cargo build --locked --release -p muxrt --bin muxrt --example stream_input
+cargo build --locked --release -p muxrt --bin muxrt
 python replays/benchmarks/native_stock/denoise_import.py target/release/muxrt \
   "$CHECKPOINT" "$EXPORTS" "$work/current/ddpm" > "$work/import.json"
 cmp "$work/import.json" replays/evidence/denoise-plan/import.json
@@ -1462,7 +1462,7 @@ Linux SDK 在加载执行器前进入 `with_cpu_placement`，在作用域内关�
 `MUXRT_CPU_PLACEMENT` 默认为 `inherit`，可显式选 `compact`（一个逻辑 CPU）
 或 `pair`（同插槽两个物理核各一个逻辑 CPU）。退出恢复调用线程原掩码。
 
-在 MuxRT 根目录运行下列命令。HOST 所在目录需有匹配的 examples/stream_input。
+在 MuxRT 根目录运行下列命令。HOST 指向发行包内的 muxrt。
 对两个来源分别提供各自的部署包和审计目录，随后在 AxonMill 根目录离线筛选。
 
 ```sh
@@ -1656,7 +1656,7 @@ python3 -m axonmill.compilers.compare_workers "$OUT/forward.json" "$OUT/reverse.
 混合请求使用从 20 加请求序号起、按词表大小循环的输入，诊断和计时保持一致。
 
 在 MuxRT 仓库根目录使用绝对路径设置 HOST、WORKER、AXONMILL 和已存在的空目录 OUT。
-HOST 同目录需有 examples/stream_input。首先生成双入口部署及 SDK 对照。
+HOST 需支持 muxrt stream。首先生成双入口部署及 SDK 对照。
 
 ```sh
 python3 -m replays.benchmarks.graph_score_window "$HOST" "$WORKER" \
@@ -1750,7 +1750,7 @@ python3 -S -m builders.graph.batch "$OUT/policy.json" "$HOST" "$OUT"/{plain,fuse
 
 ### 按初始输入长度选择解码器计划
 
-沿用上节 plain 和 compact，宿主同目录需有 muxrt-cuda-probe，测量时还需 examples/stream_input。两轮输入的词元 ID 分别从 0、257 开始。与单计划筛选不同，这里每轮测试相同长度，词元范围不重叠。每轮各长度的首词和后续解码都达标才会列入候选集合，其余长度走基础计划。没有合格长度时继续使用原部署。
+沿用上节 plain 和 compact，宿主同目录需有 muxrt-cuda-probe。两轮输入的词元 ID 分别从 0、257 开始。与单计划筛选不同，这里每轮测试相同长度，词元范围不重叠。每轮各长度的首词和后续解码都达标才会列入候选集合，其余长度走基础计划。没有合格长度时继续使用原部署。
 
 ```bash
 for start in 0 257; do
@@ -1846,7 +1846,7 @@ python3 -S -m builders.graph.batch "$OUT/together-decision.json" "$HOST" \
 
 ## 动态解码临时槽
 
-在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向带有同级 examples/stream_input 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。
+在 MuxRT 根目录执行。SOURCE 指向 BF16 解码器的 .pt2 或标准 .onnx 文件，AXONMILL 指向优化器源码目录，HOST 指向提供 muxrt stream 的宿主，WORKER 指向同版本 graph-cuda worker。每种来源使用新的输出目录。以下示例适用于验收中的 32 行与 528 行容量。
 
 ```sh
 python3 -m builders.graph "$SOURCE" "$OUT/base" --worker "$WORKER"
@@ -1971,7 +1971,7 @@ python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$BASE" "$PLAN" --greedy --p
 python3 -m builders.graph "$BASE" "$NATIVE" --worker "$WORKER" --plan "$PLAN"
 ```
 
-使用不同的计划和部署目录，给 prefix.py 加 `--replay` 生成完整重算对照。按[验证记录](../../replays/evidence/graph-checkpoint/smollm17-import.json)中的 requests 逐条提交 input，分别经服务和 stream_input 运行。PyTorch 参考在 CPU 用 eager 注意力，每次对完整前缀执行 BF16 前向，关闭缓存，取最后一行最大值的下标，固定追加 8 次，不在特殊 ID 处中断。
+使用不同的计划和部署目录，给 prefix.py 加 `--replay` 生成完整重算对照。按[验证记录](../../replays/evidence/graph-checkpoint/smollm17-import.json)中的 requests 逐条提交 input，分别经服务和 muxrt stream 运行。PyTorch 参考在 CPU 用 eager 注意力，每次对完整前缀执行 BF16 前向，关闭缓存，取最后一行最大值的下标，固定追加 8 次，不在特殊 ID 处中断。
 
 ## 配对轨迹逐节点诊断
 
@@ -2007,7 +2007,7 @@ done
 
 解码器与 DDPM 去噪器共用 [Torch 导出图读取器](torch_source.py) 和 [ONNX 读取器](onnx_source.py)。Torch 读取器按导出签名区分请求输入、参数、持久缓冲区、非持久缓冲区和张量常量。后两者来自导出程序的 constants。仅接收单个不可变输出。去噪器还会核对检查点中的对应权重。两种框架均在读取对应文件时导入。原生执行不依赖这两个 Python 包。
 
-以下命令在 MuxRT 根目录运行，使用带有 Torch、ONNX、NumPy 和 safetensors 的构建环境。最后一项是跨项目回归，AXONMILL 指向独立优化器源码目录。HOST 指向带有同级 examples/stream_input 的发行版宿主，WORKER 指向安装包中的 CUDA 工作进程。
+以下命令在 MuxRT 根目录运行，使用带有 Torch、ONNX、NumPy 和 safetensors 的构建环境。最后一项是跨项目回归，AXONMILL 指向独立优化器源码目录。HOST 指向提供 muxrt stream 的发行版宿主，WORKER 指向安装包中的 CUDA 工作进程。
 
 ```bash
 python3 -m unittest builders.graph.test_torch_source builders.graph.test_standard_onnx builders.graph.test_denoiser_plan
@@ -2220,3 +2220,40 @@ suite=.github/scripts/smoke-graph-suite.sh
 "$suite" "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$CHECKPOINT" --strategy "$STRATEGY" > external.json
 "$OPTIMIZER" verify-v1 external.json --strategy "$STRATEGY" --control fixed.json
 ```
+
+## 外部策略的双入口性能与质量对照
+
+图回放使用安装包内的 `muxrt stream 部署文件 --reuse`。多计划目录仍须显式选择计划，
+本组对照只接受单计划。旧版报告字段 `sdk_sha256` 记录运行流式会话的程序摘要，
+因此本组新记录中它等于 `host_sha256`。历史记录保留原值。
+
+以下命令从 MuxRT 根目录运行。使用绝对路径，设定已安装宿主 HOST、优化器 OPTIMIZER、
+可信策略 STRATEGY、AxonMill 源码目录 AXONMILL、原始检查点 MODEL、图目录 EXPORTS、
+已冻结的题目文件 PANEL 和空目录 OUT。两个导出图的容量都是 640，使用同一份 BF16 权重。
+图构建环境需提供两个前端的依赖，BENCH_PY 指向含 vLLM 的 Python。
+
+```sh
+set -eu
+for fmt in onnx pt2
+do
+  "$OPTIMIZER" decoder-v1 --muxrt "$HOST" --graph "$EXPORTS/decoder.$fmt" --output "$OUT/$fmt" \
+    --propose-with "$STRATEGY" --search-with "$STRATEGY" --select-with "$STRATEGY"
+  (cd "$AXONMILL" && python3 -B -m axonmill.compilers.check_weights "$MODEL" "$OUT/$fmt") > "$OUT/$fmt.audit"
+done
+cmp "$OUT/onnx.audit" "$OUT/pt2.audit"
+cmp "$OUT/onnx/package/muxrt_model.json" "$OUT/pt2/package/muxrt_model.json"
+cmp "$OUT/onnx/package/worker" "$OUT/pt2/package/worker"
+"$BENCH_PY" -B -m replays.benchmarks.graph_baseline "$HOST" "$OUT/onnx" "$MODEL" "$OUT/onnx.audit" \
+  --capacity 640 --capture-lengths > "$OUT/perf.json"
+"$BENCH_PY" -B -m replays.benchmarks.graph_quality "$HOST" "$MODEL" "$PANEL" \
+  "$OUT/onnx" "$OUT/onnx.audit" "$OUT/pt2" "$OUT/pt2.audit" \
+  --frontends "$EXPORTS/decoder.onnx" "$EXPORTS/decoder.pt2" > "$OUT/answers.json"
+labels="$PWD/replays/evidence/agent-mix/channel/labels.json.gz"
+(cd "$AXONMILL" && python3 -B -S -m axonmill.compilers.qualify_decoder \
+  "$labels" "$OUT/answers.json" "$OUT/perf.json" --require-pass) > "$OUT/parity.json"
+```
+
+两份导入目录的来源映射必须可区分，且检查点、配置、原生工作进程、清单、逻辑图和权重摘要须一致。
+此时只对 ONNX 部署测一次双向启动顺序的性能，对两个部署分别测正序和逆序答题。
+若生成不同制品，不能共用这一组计时记录。原始图摘要来自调用者提供的导出文件，
+复验时从这些文件重新构建，不能仅凭摘要证明任意存量部署的来源。

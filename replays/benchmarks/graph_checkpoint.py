@@ -66,8 +66,7 @@ def run(host, folder, cases, trace, limit=None):
     env = dict(os.environ, MUXRT_CACHE=str(folder/"cache"), MUXRT_MEASURE_WORKER_STEPS=str(int(trace)))
     env.pop("PYTHONPATH", None)
     deploy = folder/"deploy.json"
-    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
-    command = ([host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
+    command = ([host, "stream", deploy, "--reuse"]
                if trace else [host, "run", deploy])
     jobs = []
     for i, (prompt, gold, _) in enumerate(cases):

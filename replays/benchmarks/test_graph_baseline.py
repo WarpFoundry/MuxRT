@@ -18,6 +18,30 @@ class BaselineTest(unittest.TestCase):
     def setUpClass(cls):
         cls.report = read("vllm-multipage")
 
+    def test_shared_timing_requires_distinct_imports_and_same_deployment(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from .graph_quality import frontend_pair
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            args = SimpleNamespace(source=root, frontends=[root/"net.onnx", root/"net.pt2"])
+            for fmt, path in zip(("onnx", "pt2"), args.frontends):
+                folder = root/fmt
+                folder.mkdir()
+                path.write_text(fmt)
+                (folder/"mapping.json").write_text(fmt)
+                (folder/"audit").write_text("{}")
+                setattr(args, fmt, folder)
+                setattr(args, fmt+"_audit", folder/"audit")
+            with patch("replays.benchmarks.graph_quality.check_package", return_value={"worker": "w"}):
+                self.assertEqual(frontend_pair(args)["comparison"], "frontends-v1")
+                with patch("replays.benchmarks.graph_quality.check_package", side_effect=[{}, {"worker": "x"}]):
+                    with self.assertRaisesRegex(ValueError, "identical deployment"):
+                        frontend_pair(args)
+                args.pt2 = args.onnx
+                with self.assertRaisesRegex(ValueError, "independent deployments"):
+                    frontend_pair(args)
+
     def test_independent_order_reports_match_raw_timings(self):
         for panel in ("quality-gate", "parallel-quality", "prefill-sweep"):
             raw = "abba-512" if panel == "prefill-sweep" else "abba"

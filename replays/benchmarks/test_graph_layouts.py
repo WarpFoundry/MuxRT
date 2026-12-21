@@ -69,8 +69,7 @@ class DecoderPlans(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         self.host = root/"muxrt"
-        (root/"examples").mkdir()
-        (root/"examples/stream_input").write_bytes(b"sdk")
+        self.host.write_bytes(b"muxrt")
         self.folders = {name: root/name for name in ("baseline", "candidate")}
         for name, folder in self.folders.items():
             package = folder/"package"

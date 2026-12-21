@@ -28,7 +28,8 @@ def digest(path):
 
 def environment(host, source):
     gpu = CudaDevice(host).label
-    return dict(hardware=gpu, host_sha256=digest(host), sdk_sha256=digest(host.parent/"examples/stream_input"),
+    identity = digest(host)
+    return dict(hardware=gpu, host_sha256=identity, sdk_sha256=identity,
                 tokenizer_sha256=digest(source/"tokenizer.json"))
 
 
@@ -145,8 +146,7 @@ def run(args, engine, cases, cache):
             env["MUXRT_CPU_PLACEMENT"] = placement
         env.pop("PYTHONPATH", None)
         deploy = args.folder/"deploy.json"
-        plan, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
-        command = [args.host.parent/"examples/stream_input", deploy, plan["id"], "--reuse"]
+        command = [args.host, "stream", deploy, "--reuse"]
     else:
         stock = Path(__file__).resolve().parent/"native_stock"
         env["PYTHONPATH"] = str(stock)

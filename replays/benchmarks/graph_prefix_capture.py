@@ -93,11 +93,10 @@ def record(args, root, report, observations, worker):
     env = dict(os.environ, MUXRT_CACHE=str(root/"cache"), MUXRT_GRAPH_TUNING="off")
     for key in ("MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS", "CUDA_INJECTION64_PATH"):
         env.pop(key, None)
-    entry, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
     jobs = [dict(id=str(i), model="graph", task="forward",
                  input=dict(token_ids=item["tokens"][:len(item["tokens"])-item["step"]],
                             max_new_tokens=item["step"]+1)) for i, item in enumerate(observations)]
-    command = [args.host.parent/"examples/stream_input", deploy, entry["id"], "--reuse"]
+    command = [args.host, "stream", deploy, "--reuse"]
     data = subprocess.check_output(command, input="".join(json.dumps(x)+"\n" for x in jobs),
                                    env=env, text=True, timeout=300)
     for item, row in zip(observations, data.splitlines(), strict=True):

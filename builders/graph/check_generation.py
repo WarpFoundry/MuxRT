@@ -66,8 +66,7 @@ def run(host, folder, cases, expected, phase, limit=None):
                MUXRT_MEASURE_WORKER_STEPS="1")
     env.pop("PYTHONPATH", None)
     deploy = folder/"deploy.json"
-    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
-    commands = [[host, "run", deploy], [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]]
+    commands = [[host, "run", deploy], [host, "stream", deploy, "--reuse"]]
     lines = "".join(json.dumps(dict(id=str(i), model="graph", task="forward", trace=True,
                                     input=dict(token_ids=p, max_new_tokens=n, trace_logits=True,
                                                **({"prefill_rows": limit} if limit else {}))))+"\n"
@@ -78,7 +77,7 @@ def run(host, folder, cases, expected, phase, limit=None):
         result = subprocess.run(cmd, input=lines, stdout=subprocess.PIPE, env=env,
                                 text=True, check=True, timeout=60)
         rows = list(map(json.loads, result.stdout.splitlines()))
-        if cmd[0] == host:
+        if cmd[1] == "run":
             rows.sort(key=lambda r: int(r["id"]))
         for i, (row, (ids, logits)) in enumerate(zip(rows, expected, strict=True)):
             assert row.get("ok") == {"token_ids": ids}, (str(row)[:600], ids)
@@ -99,7 +98,7 @@ def run(host, folder, cases, expected, phase, limit=None):
             actual = torch.tensor([s["logits"] for s in samples])
             torch.testing.assert_close(actual, logits, atol=0.0078125, rtol=0.01)
             peak = max(peak, float((actual-logits).abs().max()))
-            if cmd[0] == host:
+            if cmd[1] == "run":
                 gold.append(samples)
                 turns.append(len(trace))
             else:
@@ -245,8 +244,7 @@ def terminal_check(args, root):
     # A paused prompt has no prediction even at its current end.
     env = dict(os.environ, MUXRT_CACHE=str(capped/"cache"), MUXRT_MEASURE_WORKER_STEPS="bindings")
     deploy = capped/"deploy.json"
-    resolved, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
-    sdk = [args.host.parent/"examples"/"stream_input", deploy, resolved["id"], "--reuse"]
+    sdk = [args.host, "stream", deploy, "--reuse"]
     job = dict(id="pause", model="graph", task="forward", trace=True,
                input=dict(token_ids=[3]*11, max_new_tokens=2, more_prompt=True))
     chunk = dict(sequence=0, end=True, data=dict(token_ids=[5]*6))

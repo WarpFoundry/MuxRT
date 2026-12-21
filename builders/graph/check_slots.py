@@ -19,8 +19,7 @@ def run(host, folder, sdk, trace, cases, cache):
     deploy = folder/"deploy.json"
     command = [host, "run", deploy]
     if sdk:
-        plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
-        command = [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
+        command = [host, "stream", deploy, "--reuse"]
     jobs = [dict(id=str(i), model="graph", task="forward", trace=trace,
                  input=dict(token_ids=list(range(1, length+1)), max_new_tokens=count,
                             prefill_rows=block, trace_logits=trace))

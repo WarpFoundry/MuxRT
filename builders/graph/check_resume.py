@@ -12,8 +12,7 @@ def check_resume(host, folder, prompt, ids, reference):
                MUXRT_MEASURE_WORKER_STEPS="1")
     env.pop("PYTHONPATH", None)
     deploy = folder/"deploy.json"
-    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
-    sdk = [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
+    sdk = [host, "stream", deploy, "--reuse"]
     # Same causal sequence, first split inside generation, then inside the prompt.
     # Exercise aligned pauses and prompt continuation inside a partially filled page.
     assert len(prompt) == 3 and len(ids) == 33

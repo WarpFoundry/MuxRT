@@ -20,8 +20,7 @@ def session(stack, host, folder, tuning_cache=None, *, cache_dir=None):
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)
     deploy = folder/"deploy.json"
-    plan, = json.loads(subprocess.check_output([host, "resolve", deploy], env=env))["plans"]
-    command = [host.parent/"examples"/"stream_input", deploy, plan["id"], "--reuse"]
+    command = [host, "stream", deploy, "--reuse"]
     proc = stack.enter_context(subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
 
     def exchange(message):

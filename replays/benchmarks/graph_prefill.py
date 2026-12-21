@@ -74,7 +74,7 @@ def compare_rows(host, folder, widths, lengths, start):
     if inspect_decoder(folder, max(lengths))[1] != identity:
         raise ValueError("deployment changed during replay")
     return dict(task="decoder-prefill-comparison", hardware=hardware(host), host_sha256=sha(host),
-                sdk_sha256=sha(host.parent/"examples/stream_input"), token_start=start, diagnostic=probes[0],
+                sdk_sha256=sha(host), token_start=start, diagnostic=probes[0],
                 prefill_limit=limit, widths=widths, reports=reports, **identity)
 
 

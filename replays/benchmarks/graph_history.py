@@ -87,11 +87,11 @@ def check(host, planner, root, causal):
     phase = "append" if causal else "replay"
     with patch.dict(os.environ, {"PATH": str(native)}, clear=False):
         for fmt in reports:
-            values, peak = replay(native/"muxrt", root/fmt, inputs, refs, True, phase, installed=True)
+            values, peak = replay(native/"muxrt", root/fmt, inputs, refs, True, phase)
             outputs.append(values)
             reports[fmt]["peak_abs_error"] = peak
         if causal:
-            baseline, _ = replay(native/"muxrt", root/"control", inputs, refs, True, phase, installed=True)
+            baseline, _ = replay(native/"muxrt", root/"control", inputs, refs, True, phase)
             assert outputs[0] == baseline
     assert outputs[0] == outputs[1]
     return dict(phase=phase, capacity=capacity, width=width, budget_mib=1, lengths=[len(y) for y in inputs], imports=reports,

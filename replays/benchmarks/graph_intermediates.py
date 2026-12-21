@@ -75,10 +75,9 @@ def capture(args, root):
     graph.package(root/"audit", worker, plan=plan)
     deploy = root/"audit/deploy.json"
     env = dict(os.environ, MUXRT_CACHE=str(root/"cache"))
-    entry, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
     jobs = [dict(id=str(i), model="graph", task="forward",
                  input=dict(token_ids=item["tokens"], max_new_tokens=1)) for i, item in enumerate(observations)]
-    command = [args.host.parent/"examples/stream_input", deploy, entry["id"], "--reuse"]
+    command = [args.host, "stream", deploy, "--reuse"]
     data = subprocess.check_output(command, input="".join(json.dumps(x)+"\n" for x in jobs),
                                    env=env, text=True, timeout=180)
     for item, row in zip(observations, data.splitlines(), strict=True):

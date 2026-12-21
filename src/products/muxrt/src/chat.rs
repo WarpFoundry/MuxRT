@@ -17,7 +17,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]\nmuxrt import MODEL NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]\nmuxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]\nmuxrt import MODEL NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -302,7 +302,7 @@ fn package(
     let staged = release.join("plugin.json");
     let mut descriptor = limits.descriptor(&folder.join("plugin.json"), &staged)?;
     if let Some(source) = &limits.graph {
-        let mut builder = graph_builder("graph")?;
+        let mut builder = super::graph::builder("graph")?;
         builder.arg(source).arg(checkpoint).arg(&staged);
         if let Some(plan) = &limits.plan {
             builder.arg("--plan").arg(plan);
@@ -503,28 +503,8 @@ fn infer(
     }
 }
 
-fn graph_builder(entry: &str) -> Result<Command> {
-    let root = env::current_exe()?
-        .parent()
-        .context("missing installation directory")?
-        .join("../libexec/muxrt-graph");
-    let builder = root.join(entry);
-    ensure!(
-        builder.join("__main__.py").is_file() && root.join("worker").is_file(),
-        "install the matching muxrt-graph-builder archive alongside bin/muxrt"
-    );
-    let mut command = Command::new("python3");
-    command.args(["-I", "-B"]).arg(builder);
-    Ok(command)
-}
-
 pub fn dispatch() -> Result<bool> {
     let args: Vec<_> = env::args().collect();
-    if args.get(1).is_some_and(|s| s == "import") && args.get(2).is_some_and(|s| s == "--graph") {
-        use std::os::unix::process::CommandExt;
-        return Err(graph_builder("")?.args(&args[3..]).exec())
-            .context("cannot start python3 for offline graph import");
-    }
     let import = match args.get(1).map(String::as_str) {
         Some("import") if args.len() >= 4 => true,
         Some("chat") if args.len() >= 4 => false,

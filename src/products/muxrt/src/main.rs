@@ -1,8 +1,12 @@
 #[cfg(feature = "native-chat")]
 mod chat;
+mod graph;
 
 fn main() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
+    if graph::dispatch()? {
+        return Ok(());
+    }
     #[cfg(feature = "native-chat")]
     if chat::dispatch()? {
         return Ok(());

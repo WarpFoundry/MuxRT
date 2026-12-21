@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## 自回归预览包从压缩包到原生生成
+
+2026-12-22 在 RTX 5060 Ti 上用 MuxRT 402be440 的 decoder-runtime 和 decoder-builder
+（本地编译 sm_120）及 AxonMill 177379b 独立程序运行[部署流程](graph-runtime.md#build-a-runnable-decoder-directory)。
+SmolLM2-135M-Instruct 和 Qwen3-0.6B 分别核验 272、311 个参数张量。
+ONNX 主图和 Torch 对照图通过导入检查，每个检查点交付一份原生目录。
+删除解包目录后，仅保留部署端 bin 在 PATH，两次独立进程生成的文本逐字节一致。
+另测已有输出和损坏压缩包均拒绝构建，损坏分词器、权重或工作进程均在启动前被验收脚本拒绝。
+这些结果覆盖本机部署流程，外部性能和质量仍按独立发布标准验收。
+
 ## 自回归共享预填充缓冲区
 
 [双图对照](../replays/evidence/graph-checkpoint/shared-prefill/)中，两组模型的共享方案比原生峰值多 12 MiB。

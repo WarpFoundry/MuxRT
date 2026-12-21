@@ -23,6 +23,29 @@ bin/muxrt import --graph model.pt2 torch-deployment
 
 ## Build a runnable decoder directory
 
+From a MuxRT checkout on the CUDA build host, place the matching
+decoder-runtime and decoder-builder archives and their .sha256 files in
+dist/. Activate the Python export environment described below. Use a trusted
+standalone AxonMill executable, a supported local checkpoint with tokenizer.json
+and EOS IDs, and a new output directory in an existing parent. The helper
+requires Linux coreutils, tar and jq.
+
+```sh
+.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" decoder
+decoder/bin/muxrt generate decoder "The capital of France is" 12
+```
+
+The helper checks both archives, builds a BF16 preview with capacity 640,
+512 prefill rows and 16 stream turns, and audits the weights. AxonMill
+checks the Torch export against the ONNX import and delivers one deployment.
+The helper removes the unpacked build tree, checks the relocated package
+and compares two native completions before publishing the output directory.
+This preview has no external performance or accuracy qualification.
+Use the [paired workflow](#build-a-paired-bf16-decoder-from-a-local-checkpoint)
+to run both formats independently.
+
+### Build manually from an installed host
+
 Extract decoder-runtime and decoder-builder together on the build host.
 Use AxonMill b3b50af or a compatible standalone optimizer and the build
 dependencies listed below. Start with a trusted local checkpoint that

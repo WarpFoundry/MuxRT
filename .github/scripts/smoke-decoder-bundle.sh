@@ -16,6 +16,10 @@ for file in bin/muxrt bin/muxrt-cuda-probe LICENSE THIRD-PARTY-NOTICES.txt; do
     digest=$(jq -er --arg file "$file" '.files[$file]' runtime.json)
     test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
 done
+for entry in tokenizer.json:tokenizer package/muxrt_model.json:manifest; do
+    digest=$(jq -er --arg key "${entry#*:}_sha256" '.[$key]' text.json)
+    test "$digest" = "$(sha256sum "${entry%:*}" | cut -d' ' -f1)"
+done
 if [ -f policy.json ] || jq -e '.files | has("policy.json")' runtime.json >/dev/null; then
     for file in policy.json text.json deploy.json; do
         digest=$(jq -er --arg file "$file" '.files[$file]' runtime.json)
@@ -31,6 +35,18 @@ if [ -f policy.json ] || jq -e '.files | has("policy.json")' runtime.json >/dev/
     for entry in worker:worker weights.bin:weights muxrt_model.json:manifest; do
         digest=$(jq -er --arg key "${entry#*:}_sha256" '.artifact[$key]' policy.json)
         test "$digest" = "$(sha256sum "package/${entry%:*}" | cut -d' ' -f1)"
+    done
+else
+    # A local preview carries the source receipt instead of a release policy.
+    jq -e --slurpfile runtime runtime.json '
+        .schema == "decoder-sources-v1" and
+        .host_sha256 == $runtime[0].files["bin/muxrt"] and
+        (.sources | has("onnx") and has("pt2")) and
+        .checked.weights_sha256 == .files["package/weights.bin"]
+    ' sources.json >/dev/null
+    for file in deploy.json package/worker package/weights.bin package/muxrt_model.json; do
+        digest=$(jq -er --arg file "$file" '.files[$file]' sources.json)
+        test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
     done
 fi
 cd "$work"

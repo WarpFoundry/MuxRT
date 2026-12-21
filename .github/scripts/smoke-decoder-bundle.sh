@@ -51,7 +51,7 @@ else
 fi
 cd "$work"
 for pass in cold warm; do
-    env -i HOME="$work" PATH="$bundle/bin" MUXRT_CACHE="$work/cache" \
+    env -i HOME="$work" LD_LIBRARY_PATH="${LD_LIBRARY_PATH-}" PATH="$bundle/bin" MUXRT_CACHE="$work/cache" \
         "$bundle/bin/muxrt" generate "$bundle" "The capital of France is" 12 > "$pass"
 done
 cmp cold warm

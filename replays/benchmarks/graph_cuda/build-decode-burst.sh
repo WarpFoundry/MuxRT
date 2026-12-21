@@ -1,0 +1,21 @@
+#!/bin/sh
+# Instrument a private copy. Never install the probe as a production worker.
+set -eu
+out=$(realpath -- "${1:?expected a new probe path}")
+test ! -e "$out"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cp -r extensions/graph-cuda "$work/src"
+cp replays/benchmarks/graph_cuda/decode_burst.cuh "$work/src/"
+sed -i '
+/^#include "generation.cuh"/a #include "decode_burst.cuh"
+/^            embedding(frame,args/i\
+            if (frame.position==prompt_size(frame.request)) probe.begin();
+/^                  if (measure && f.request.value("trace_top_scores"/i\
+                  if (f.position>=prompt_size(f.request)) probe.finish();
+' "$work/src/worker.cu"
+for mark in probe.begin probe.finish; do
+    test "$(grep -Fc "$mark();" "$work/src/worker.cu")" = 1
+done
+sed "s|extensions/graph-cuda/worker.cu|\"$work/src/worker.cu\"|" "$work/src/build.sh" > "$work/build.sh"
+sh "$work/build.sh" "$out"

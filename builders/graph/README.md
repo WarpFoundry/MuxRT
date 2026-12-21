@@ -50,6 +50,29 @@ muxrt import --graph standard.onnx deployment
 单个自定义调用仅有一个输出、权重内嵌且无子图和局部函数的推理图。直接导入仍拒绝自定义域。
 [双入口复验](../../replays/evidence/graph-checkpoint/custom-import/README.md)覆盖原生包和 CUDA 输出。
 
+## 将静态子图绑定到原生 CUDA 库
+
+图构建器随包提供 [operator_abi.h](../../extensions/graph-cuda/operator_abi.h)。
+只接受显式指定的可信共享库。检查阶段和运行阶段都会执行库内代码。
+图文件不能自行指定库路径。部署目录内的库名固定为 graph_ops.so。
+
+```sh
+muxrt import --graph base candidate --plan regions.json --operator-library /abs/provider.so
+```
+
+regions.json 包含 version 1、graph_sha256、weights_sha256、library_sha256 和 regions。
+每个区域声明按拓扑排序的 nodes、按实现约定排序的去重外部 inputs 和 operation 名称。
+区域输出沿用末节点形状，中间值不能有区域外读者。导入器重新计算依赖、临时存储和工作区，
+按实际写入的权重和库核对摘要。mapping.json 保留原始提案，库文件列入部署清单。
+
+ABI 1 限单会话静态 BF16 矩阵前向图。每次调用有 1 至 16 个连续行主序输入和一个独立输出。
+插件在无 GPU 的检查环境也要能验证形状，执行时只使用传入的 CUDA 流和缓冲区，
+禁止私自分配、同步、持有指针或跨 C 接口抛出异常。该契约依赖可信实现，未提供代码沙箱。
+增量解码、跨请求批处理和私有工作区不在此版接口范围内。
+
+直接导入只检查结构和 ABI。AxonMill 的 native_regions 命令另行比较原图和候选输出。
+参见[双入口复验](../../replays/evidence/graph-checkpoint/native-regions/README.md)。
+
 ## 独立优化器接口
 
 联合验收接收一个可信的外部可执行文件。旧脚本第三个参数是源码目录，现改为可执行文件路径。

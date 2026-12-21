@@ -1,5 +1,6 @@
 // Reference BF16 kernels for the shared graph importer. The native tensor
 // executor owns dependency order, temporary lifetimes and session admission.
+#include "operator_library.hpp"
 #include <muxrt/weight_upload.cuh>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <muxrt/tensor_batch.hpp>
@@ -37,7 +38,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, parallel_linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
+enum class Op { native, input, embedding, matmul, transpose, add, mul, relu, softmax, linear, parallel_linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
                           unsigned count,uint64_t stride,const unsigned char* prefix=nullptr) {
     if (prefix)
@@ -249,6 +250,37 @@ struct ProjectionPolicy {
     }
 };
 
+struct NativeCall {
+    std::shared_ptr<OperatorLibrary> library;
+    string operation;
+    muxrt_graph_call call{};
+
+    NativeCall(std::shared_ptr<OperatorLibrary> lib,const Json& node,
+               const std::vector<Operand>& args,const Shape& shape)
+        : library(std::move(lib)), operation(node.at("operation").get<string>()) {
+        require(library && !operation.empty() && operation.size()<=128 &&
+                operation.find(char(0))==string::npos && !args.empty() &&
+                args.size()<=MUXRT_GRAPH_MAX_INPUTS,"invalid native graph call");
+        call.operation=operation.c_str();
+        call.count=args.size();
+        for (size_t i=0;i<args.size();++i) {
+            require(!args[i].packed && !args[i].compact && !args[i].plane_offset,
+                    "native graph call requires canonical matrices");
+            call.inputs[i]={args[i].shape[0],args[i].shape[1]};
+        }
+        call.output={shape[0],shape[1]};
+        require(library->validate(&call)==0,"unsupported native graph call "+operation);
+    }
+    NativeCall(const NativeCall&)=delete;
+    void run(const std::vector<Operand>& args,const TensorModel::Frame& frame,void* dst) const {
+        const void* inputs[MUXRT_GRAPH_MAX_INPUTS];
+        for (size_t i=0;i<args.size();++i) inputs[i]=args[i].get(frame,0);
+        if (library->launch(&call,inputs,dst,cudaStreamPerThread)!=0)
+            throw std::runtime_error("native graph launch failed: "+operation);
+        check(cudaGetLastError());
+    }
+};
+
 struct Instruction {
     Op op;
     Shape shape;
@@ -260,6 +292,7 @@ struct Instruction {
     float eps;
     int width;
     panels::GridPolicy grid;
+    std::shared_ptr<const NativeCall> native;
     int score_window=0;
     uint32_t skip_limit=0;
     bool omitted(const TensorModel::Frame& f) const {
@@ -335,6 +368,7 @@ struct Instruction {
         frame.record_work(std::move(work));
     }
     void launch(const TensorModel::Frame& frame, const TensorSpec& spec, void* dst) const {
+        if (native) return native->run(args,frame,dst);
         if (omitted(frame)) {
             if (measure) frame.record_work({{"node",index},{"rows",0},{"skipped_prompt_logits",true}});
             return;
@@ -611,7 +645,8 @@ struct SharedBindings {
 static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                                    const Json& plan, Json* inspected, B* weights,
                                    uint64_t bytes, PanelLayouts* layouts_in_use, bool reuse,
-                                   SharedBindings* shared=nullptr) {
+                                   SharedBindings* shared=nullptr,
+                                   std::shared_ptr<OperatorLibrary> library={}) {
     const auto& graph = plan.at("options").at("graph");
     const auto& nodes = graph.at("nodes");
     const auto& constants = graph.at("constants");
@@ -837,7 +872,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                     node.at("width")<=shape[1],"invalid RMS group width");
         auto eps=node.value("eps",0.f);
         auto width=node.value("width",0);
-        auto op=resolve(name,shape,args,eps,width);
+        auto op=name=="native" ? Op::native : resolve(name,shape,args,eps,width);
         auto axis=prefix.verify(i,op,args);
         // In topological order all consumers are also inside this suffix.
         if (i>=tail_start && i+1<nodes.size()) {
@@ -909,6 +944,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
+        if (op==Op::native) inst.native=std::make_shared<NativeCall>(library,node,inst.args,shape);
         if (axis==Axis::scores && prefix.scores.count(id)) inst.score_window=prefix.scores.at(id);
         if (axis==Axis::bias || axis==Axis::probability)
             for (const auto& arg:inst.args) if (arg.score_window) inst.score_window=arg.score_window;
@@ -1164,6 +1200,18 @@ static std::unique_ptr<Model> load(std::shared_ptr<CudaFixedPool> pool,
         ranges.copy_to(weights,bytes);
     }
     const auto& options=plan.at("options");
+    if (options.contains("operator_abi")) {
+        const auto& g=options.at("graph");
+        const auto& abi=options.at("operator_abi");
+        require(abi.is_number_unsigned() && abi==MUXRT_GRAPH_OPERATOR_ABI &&
+                !options.contains("length_route") && !g.contains("prefix") && !g.contains("generation") &&
+                plan.at("max_sessions")==1 && g.at("nodes").at(0).at("op")=="input" &&
+                std::any_of(g.at("nodes").begin(),g.at("nodes").end(),
+                            [](const Json& n){return n.at("op")=="native";}),
+                "native operators require a static forward graph and supported ABI");
+        return lower(pool,plan,inspected,weights,bytes,nullptr,false,nullptr,
+                     std::make_shared<OperatorLibrary>(root));
+    }
     if (!options.contains("length_route"))
         return lower(pool,plan,inspected,weights,bytes,nullptr,false);
     const auto& route=options.at("length_route");

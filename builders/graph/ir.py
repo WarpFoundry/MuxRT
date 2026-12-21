@@ -374,12 +374,14 @@ def _prepare(ir, plan, batch_size):
     return declared
 
 
-def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, digest):
+def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, digest, *, native=False):
     if plan is not None and plan.get("weights_sha256") != digest:
         raise ValueError("prefix plan mismatch: weights_sha256")
     # Execute only the explicitly supplied, trusted native worker.
     # Its inspector shares lowering and resource accounting with load.
     options = dict(graph=ir)
+    if native:
+        options["operator_abi"] = 1
     policy = dict(max_sessions=batch_size)
     if batch_size > 1:
         policy.update(step_batch={"forward": batch_size}, open_batch=["forward"])
@@ -430,6 +432,8 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
     manifest = dict(abi=1, model="graph", tasks=["forward"], targets=dict(cuda=target),
                     files=["weights.bin", "worker"])
 
+    if native:
+        manifest["files"].append("graph_ops.so")
     mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
                    scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
                    weights_sha256=digest)
@@ -440,7 +444,7 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
     return manifest, mapping
 
 
-def _package(ir, sources, weights, destination, worker, plan, batch_size):
+def _package(ir, sources, weights, destination, worker, plan, batch_size, *, native=None):
     declared = _prepare(ir, plan, batch_size)
     destination = Path(destination)
     if destination.exists():
@@ -452,8 +456,17 @@ def _package(ir, sources, weights, destination, worker, plan, batch_size):
         folder.mkdir(parents=True)
         shutil.copy2(worker, folder/"worker")
         size, digest = _stage_weights(weights, folder/"weights.bin")
+        if native:
+            library, offer = native
+            if digest != offer["weights_sha256"]:
+                raise ValueError("native region weight identity mismatch")
+            _, identity = _stage_weights(_file_chunks(library), folder/"graph_ops.so")
+            if identity != offer["library_sha256"]:
+                raise ValueError("native region library identity mismatch")
         manifest, mapping = _describe(folder, folder/"worker", ir, sources, plan,
-                                      batch_size, declared, size, digest)
+                                      batch_size, declared, size, digest, native=bool(native))
+        if native:
+            mapping["native_plan"] = offer
 
         def write(path, value):
             path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":"))+"\n")

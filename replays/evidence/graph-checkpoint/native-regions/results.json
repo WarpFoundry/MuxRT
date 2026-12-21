@@ -1,0 +1,86 @@
+{
+  "onnx": {
+    "version": 1,
+    "examples": 3,
+    "host_sha256": "6a7c0dd34b0bb4504919f00ba025750254263d4af2d672241bf75594e1dac93f",
+    "examples_sha256": "470e046807eecd6058d0247a386bd11f1985f69e453f000cf5e2d8c2cfd7e363",
+    "outputs_sha256": "a990d2f8e1ddda41d7b941db1917dac2410985ab59c3ad9a31d597dabd3bc034",
+    "original_manifest_sha256": "36a3ff6533b65b17c6e5a062da12163339155adec4501d27b3669caa84574c74",
+    "files": {
+      "weights.bin": "934460aab206d5e57b8f9d02d2ada196cd1502c0d47d3e9af40e4be90952d489",
+      "worker": "52e26dac2419adc3bb47a382191e9ab66ceac6e00aa9cc697722cf03c8ef0848",
+      "muxrt_model.json": "e2f06c9aea329c0db9dabafdbd41cb841dd79d43ffbe9315014b5afaf357d787",
+      "graph_ops.so": "00adb095112a1df0a44ef4df4866109d79bfe4c40dbf287f7e0a690876cf8c8b"
+    },
+    "plan": {
+      "version": 1,
+      "graph_sha256": "7a723814791b51ea1308635e6b0d46acca0b21901d8688aa206df66606d92ab3",
+      "weights_sha256": "934460aab206d5e57b8f9d02d2ada196cd1502c0d47d3e9af40e4be90952d489",
+      "library_sha256": "00adb095112a1df0a44ef4df4866109d79bfe4c40dbf287f7e0a690876cf8c8b",
+      "regions": [
+        {
+          "nodes": [
+            "n1",
+            "n2"
+          ],
+          "inputs": [
+            "n0"
+          ],
+          "operation": "demo.square"
+        },
+        {
+          "nodes": [
+            "n3",
+            "n4"
+          ],
+          "inputs": [
+            "n2"
+          ],
+          "operation": "demo.square"
+        }
+      ]
+    }
+  },
+  "pt2": {
+    "version": 1,
+    "examples": 3,
+    "host_sha256": "6a7c0dd34b0bb4504919f00ba025750254263d4af2d672241bf75594e1dac93f",
+    "examples_sha256": "470e046807eecd6058d0247a386bd11f1985f69e453f000cf5e2d8c2cfd7e363",
+    "outputs_sha256": "a990d2f8e1ddda41d7b941db1917dac2410985ab59c3ad9a31d597dabd3bc034",
+    "original_manifest_sha256": "36a3ff6533b65b17c6e5a062da12163339155adec4501d27b3669caa84574c74",
+    "files": {
+      "weights.bin": "934460aab206d5e57b8f9d02d2ada196cd1502c0d47d3e9af40e4be90952d489",
+      "worker": "52e26dac2419adc3bb47a382191e9ab66ceac6e00aa9cc697722cf03c8ef0848",
+      "muxrt_model.json": "e2f06c9aea329c0db9dabafdbd41cb841dd79d43ffbe9315014b5afaf357d787",
+      "graph_ops.so": "00adb095112a1df0a44ef4df4866109d79bfe4c40dbf287f7e0a690876cf8c8b"
+    },
+    "plan": {
+      "version": 1,
+      "graph_sha256": "7a723814791b51ea1308635e6b0d46acca0b21901d8688aa206df66606d92ab3",
+      "weights_sha256": "934460aab206d5e57b8f9d02d2ada196cd1502c0d47d3e9af40e4be90952d489",
+      "library_sha256": "00adb095112a1df0a44ef4df4866109d79bfe4c40dbf287f7e0a690876cf8c8b",
+      "regions": [
+        {
+          "nodes": [
+            "n1",
+            "n2"
+          ],
+          "inputs": [
+            "n0"
+          ],
+          "operation": "demo.square"
+        },
+        {
+          "nodes": [
+            "n3",
+            "n4"
+          ],
+          "inputs": [
+            "n2"
+          ],
+          "operation": "demo.square"
+        }
+      ]
+    }
+  }
+}

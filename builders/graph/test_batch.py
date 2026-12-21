@@ -10,6 +10,21 @@ from .batch import inspect, select, sha
 
 
 class DecoderAdmission(TestCase):
+    def test_width_panel_respects_capacity_and_vocabulary(self):
+        from .widths import width_workloads, jobs
+        bursts = [dict(prompt_lengths=[16, 32], generated=2), dict(prompt_lengths=[64, 1], generated=1)]
+        panel = dict(schema="decoder-width-workloads-v1", bursts=bursts)
+        self.assertEqual(width_workloads(panel, 64), bursts)
+        for bad in (dict(panel, bursts=bursts[:1]*2), dict(panel, extra=True),
+                    dict(panel, bursts=[*bursts, dict(prompt_lengths=[1], generated=False)])):
+            with self.assertRaises(ValueError):
+                width_workloads(bad, 64)
+        with self.assertRaisesRegex(ValueError, "capacity"):
+            width_workloads(panel, 63)
+        timed = json.loads(jobs([7], 2, vocab=3))["input"]["token_ids"]
+        self.assertEqual(timed, [2, 0, 1, 2, 0, 1, 2])
+        self.assertEqual(timed, json.loads(jobs([7], 2, True, vocab=3))["input"]["token_ids"])
+
     def test_linear_provider_requires_explicit_worker_confirmation(self):
         from .ir import _prepare, _digest, _describe, _request
         graph = dict(constants={"w0": {}}, nodes=[{}])

@@ -64,9 +64,9 @@ def node_widths(cmd, rows):
     return coverage(kinds, peaks)
 
 
-def binding_widths(cmd, env, trial):
+def binding_widths(cmd, env, trial, *, vocab=None):
     lengths, count = trial["prompt_lengths"], trial["generated"]
-    data = subprocess.check_output(cmd, input=jobs(lengths, count, True), timeout=60,
+    data = subprocess.check_output(cmd, input=jobs(lengths, count, True, vocab=vocab), timeout=60,
                                    env=dict(env, MUXRT_MEASURE_WORKER_STEPS="bindings"))
     rows = list(map(json.loads, data.splitlines()))
     if outputs(rows, len(lengths), count) != trial["output_sha256"]:
@@ -84,9 +84,9 @@ def weakest_burst(trials):
             for group in zip(*(t["binding_widths"] for t in trials), strict=True)]
 
 
-def diagnostic(cmd, env):
+def diagnostic(cmd, env, *, vocab=None):
     lengths = [3, 4, 1, 7, 8, 8, 6, 5]
-    wire = jobs(lengths, 3, True, logits=True)
+    wire = jobs(lengths, 3, True, logits=True, vocab=vocab)
     data = subprocess.check_output(cmd, input=wire, timeout=60,
                                    env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"))
     rows = list(map(json.loads, data.splitlines()))
@@ -105,8 +105,8 @@ def diagnostic(cmd, env):
         if len(scores) != lengths[int(row["id"])]+2:
             raise ValueError("incomplete logit trace")
         logits[row["id"]] = scores
-    requests = list(map(json.loads, jobs(lengths, 3).splitlines()))
-    requests[2]["input"]["token_ids"] = [9999999]
+    requests = list(map(json.loads, jobs(lengths, 3, vocab=vocab).splitlines()))
+    requests[2]["input"]["token_ids"] = [vocab if vocab is not None else 9999999]
     bad = "".join(json.dumps(r)+"\n" for r in requests).encode()
     replies = subprocess.check_output(cmd, input=bad, timeout=60, env=env)
     peers = {r["id"]: r for r in map(json.loads, replies.splitlines())}
@@ -155,6 +155,27 @@ def paired(commands, env, validate, workloads):
     return trials
 
 
+def width_workloads(panel, capacity):
+    """Validate the requested bursts against the deployed decoder's row bound."""
+    if (not isinstance(panel, dict) or set(panel) != {"schema", "bursts"}
+            or panel["schema"] != "decoder-width-workloads-v1"
+            or not isinstance(panel["bursts"], list)):
+        raise ValueError("expected decoder-width-workloads-v1")
+    seen = set()
+    for burst in panel["bursts"]:
+        if not isinstance(burst, dict) or set(burst) != {"prompt_lengths", "generated"}:
+            raise ValueError("invalid decoder burst")
+        lengths, count = burst["prompt_lengths"], burst["generated"]
+        if (not isinstance(lengths, list) or not lengths
+                or any(type(n) is not int or n < 1 for n in [*lengths, count])
+                or max(lengths)+count-1 > capacity):
+            raise ValueError("invalid burst lengths or decoder capacity exceeded")
+        seen.add((tuple(lengths), count))
+    if len(seen) < 2:
+        raise ValueError("expected at least two distinct decoder bursts")
+    return panel["bursts"]
+
+
 def main(argv=None, *, host=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      prog="muxrt import --graph --measure-widths" if host else None)
@@ -164,6 +185,7 @@ def main(argv=None, *, host=None):
         parser.set_defaults(host=host)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--fixed-sessions", type=int, help="require a common decoder admission limit")
+    parser.add_argument("--width-workloads", type=Path, help="decoder-width-workloads-v1 JSON")
     parser.add_argument("--compare-workers", action="store_true")
     args = parser.parse_args(argv)
     with tempfile.TemporaryDirectory(prefix="muxrt-widths-") as cache:
@@ -178,20 +200,32 @@ def measure(args, cache):
         env.pop(key, None)
     inspector = partial(inspect, fixed_sessions=args.fixed_sessions)
     widths, metadata = matched_packages(args.folders, inspector, "forward", args.compare_workers)
+    manifest = json.loads((args.folders[0]/"package/muxrt_model.json").read_bytes())
+    capacity, vocab = manifest["targets"]["cuda"]["worker_options"]["graph"]["nodes"][-1]["shape"]
+    if args.width_workloads:
+        panel = json.loads(args.width_workloads.read_bytes())
+        bursts = width_workloads(panel, capacity)
+        metadata["workloads_sha256"] = digest(panel)
+    else:
+        # Preserve the standalone short-request benchmark for older callers.
+        bursts = [dict(prompt_lengths=[3, 4, 1, 7, 11, 4, 5, 6], generated=16),
+                  dict(prompt_lengths=[8, 9, 16, 17, 2, 5, 6, 1], generated=8)]
     device = CudaDevice(args.host)
     if args.fixed_sessions is not None:
         metadata.update(scheduler=scheduler, device_sha256=hashlib.sha256(device.queue.encode()).hexdigest())
     commands = [[args.host, "run", f/"deploy.json"] for f in args.folders]
-    checks = [diagnostic(cmd, env) for cmd in commands]
+    checks = [diagnostic(cmd, env, vocab=vocab) for cmd in commands]
     if len({h for h, _, _ in checks}) != 1 or any(
             not (observed == 0 if width == 1 else 2 <= observed <= width)
             for width, (_, shared, _) in zip(widths, checks, strict=True) for observed in shared.values()):
         raise ValueError(f"logit mismatch or missing grouped calls {checks}")
-    trials = paired(commands, env, outputs, [
-        (jobs(lengths, count), len(lengths), count, dict(prompt_lengths=lengths, generated=count))
-        for lengths, count in [([3, 4, 1, 7, 11, 4, 5, 6], 16), ([8, 9, 16, 17, 2, 5, 6, 1], 8)]])
+    workloads = []
+    for burst in bursts:
+        lengths, count = burst["prompt_lengths"], burst["generated"]
+        workloads.append((jobs(lengths, count, vocab=vocab), len(lengths), count, burst))
+    trials = paired(commands, env, outputs, workloads)
     for trial in trials:
-        trial["binding_widths"] = [binding_widths(cmd, env, trial) for cmd in commands]
+        trial["binding_widths"] = [binding_widths(cmd, env, trial, vocab=vocab) for cmd in commands]
     print(json.dumps(dict(**metadata, host_sha256=sha(args.host), hardware=device.hardware,
                           widths=widths, diagnostic_sha256=checks[0][0],
                           shared_requests=[d for _, d, _ in checks],

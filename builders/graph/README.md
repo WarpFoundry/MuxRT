@@ -86,6 +86,12 @@ python3 -m replays.benchmarks.graph_history "$HOST" "$planner"
 导入、单计划检查及多计划检查使用同一组参数。历史双计划路由和旧版批宽策略要求会话上限等于批宽。
 
 固定容量测量可使用 `muxrt import --graph --measure-widths serial pair quad --fixed-sessions 4`。
+可附加 `--width-workloads widths.json` 指定[长短混合请求](../../replays/evidence/graph-checkpoint/mixed-widths/widths.json)。
+`decoder-width-workloads-v1` 至少包含两组不同的请求，按文件顺序执行。
+每组 `prompt_lengths` 指定各请求输入长度，`generated` 给出每个请求生成的 token 数。
+输入长度与生成长度之和减一不得超过图容量。计时和跟踪使用相同的词表内合成 ID。
+测量报告用 `workloads_sha256` 记录规范化 JSON 摘要。未传文件时继续使用原有短请求。
+
 将批宽 1 放在首位，所有候选使用同一图、权重和会话容量。AxonMill 的
 `select-decoder-width-v1` 据此输出策略。用 `muxrt import --graph --select` 选择本地部署时，
 设备、主程序、调度器和会话预算必须匹配。详见[测量与选包流程](../../replays/evidence/graph-checkpoint/fixed-widths/README.md)。

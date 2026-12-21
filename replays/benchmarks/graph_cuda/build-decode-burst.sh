@@ -18,7 +18,8 @@ sed -i '
 s/\[inst\](const auto\& f,const auto\& spec,void\* dst){inst.launch(f,spec,dst);}/[inst](const auto\& f,const auto\& spec,void* dst){streams.before(inst.op,inst.args,f,spec,dst); bool branch=branches.before(inst.op,inst.args,f,spec,dst); inst.launch(f,spec,dst); if (branch) branches.after(); streams.after(inst.op);}/
 /^#include "generation.cuh"/a #include "decode_burst.cuh"
 /^            embedding(frame,args/i\
-            if (frame.position==prompt_size(frame.request)) probe.begin();
+            if (frame.position==prompt_size(frame.request)) probe.begin();\
+            if (frame.position>=prompt_size(frame.request)) probe.step();
 /^                  if (measure && f.request.value("trace_top_scores"/i\
                   if (f.position>=prompt_size(f.request)) probe.finish();
 ' "$work/src/worker.cu"

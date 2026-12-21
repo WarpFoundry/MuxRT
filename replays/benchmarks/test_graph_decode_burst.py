@@ -84,3 +84,18 @@ class DecodeBurstTest(unittest.TestCase):
         runs[5]["samples"][0]["ids"][0] += 1
         with self.assertRaisesRegex(ValueError, "history"):
             client_times(runs, self.frozen)
+
+    def test_step_replay_accounts_for_every_update_or_rebuild(self):
+        from .graph_decode_burst import client_times
+        for run in self.runs:
+            run["mode"] = "step" if run.pop("capture") else "direct"
+            for sample in run["samples"]:
+                sample.update(first_ms=2)
+                if run["mode"] == "step":
+                    del sample["launch_ms"]
+                    sample.update(updates=14, rebuilds=1, forks=90, step_ms=10)
+        result = client_times(self.runs, self.frozen, step=True)
+        self.assertEqual(result[512]["step"]["decode"], 200)
+        self.runs[1]["samples"][0]["rebuilds"] = 0
+        with self.assertRaisesRegex(ValueError, "step replay"):
+            client_times(self.runs, self.frozen, step=True)

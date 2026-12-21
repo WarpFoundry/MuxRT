@@ -13,13 +13,15 @@ from .graph_baseline import LENGTHS, NEW, check_package, digest, panel, request
 from .graph_kv_replay import histories
 
 
-def measure(host, folder, cases, captured, *, branches=False, once=False, streams=False):
+def measure(host, folder, cases, captured, *, branches=False, once=False, streams=False, step=False):
     with TemporaryDirectory() as work:
         log = Path(work)/"events"
         env = dict(os.environ, MUXRT_CACHE=work, MUXRT_PROBE_LOG=str(log))
-        for key in ("MUXRT_PROBE_ONCE", "MUXRT_PROBE_STREAMS", "MUXRT_PROBE_CAPTURE", "MUXRT_PROBE_BRANCHES", "MUXRT_MEASURE_WORKER_STEPS", "CUDA_INJECTION64_PATH",
+        for key in ("MUXRT_PROBE_STEP", "MUXRT_PROBE_ONCE", "MUXRT_PROBE_STREAMS", "MUXRT_PROBE_CAPTURE", "MUXRT_PROBE_BRANCHES", "MUXRT_MEASURE_WORKER_STEPS", "CUDA_INJECTION64_PATH",
                     "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "MUXRT_CPU_PLACEMENT"):
             env.pop(key, None)
+        if step:
+            env["MUXRT_PROBE_STEP"] = "1"
         if once:
             env["MUXRT_PROBE_ONCE"] = "1"
         if streams:
@@ -91,9 +93,9 @@ def compare_branches(runs, frozen):
             for n, row in summarize(normalized, frozen).items()}
 
 
-def client_times(runs, frozen):
-    """Compare client-visible times with fresh state and one launch per request."""
-    arms = ("direct", "streams", "capture")
+def client_times(runs, frozen, *, step=False):
+    """Compare client-visible times with fresh state and no repeated computation."""
+    arms = ("direct", "step") if step else ("direct", "streams", "capture")
     if [(r["frontend"], r["mode"]) for r in runs] != [
             (fmt, mode) for fmt, modes in (("onnx", arms), ("pt2", arms[::-1])) for mode in modes]:
         raise ValueError("unexpected one-shot order")
@@ -104,13 +106,20 @@ def client_times(runs, frozen):
             n = len(prompt)
             if (sample["case"], sample["length"], sample["ids"]) != (case, n, ids):
                 raise ValueError("different decode history")
-            if mode == "capture":
+            if mode == "step":
+                updates, rebuilds = sample["updates"], sample["rebuilds"]
+                if (any(type(x) is not int or x < 0 for x in (updates, rebuilds))
+                        or updates + rebuilds != NEW-1 or sample["forks"] <= 0 or sample["nodes"] < NEW-1
+                        or "direct_ms" in sample or "launch_ms" in sample or "overlaps" in sample):
+                    raise ValueError("incomplete step replay")
+                gpu = sample["step_ms"]
+            elif mode == "capture":
                 if (len(sample["launch_ms"]) != 1 or sample["forks"] <= 0 or sample["nodes"] < NEW-1
                         or "direct_ms" in sample or "overlaps" in sample):
                     raise ValueError("expected one branched launch")
                 gpu = sample["launch_ms"][0]
             else:
-                if ("launch_ms" in sample or (mode == "streams") != (sample.get("overlaps", 0) > 0)):
+                if ("step_ms" in sample or "launch_ms" in sample or (mode == "streams") != (sample.get("overlaps", 0) > 0)):
                     raise ValueError("wrong direct stream mode")
                 gpu = sample["direct_ms"]
             values = (sample["first_ms"], sample["remaining_ms"], gpu)
@@ -139,12 +148,16 @@ def main(args):
                 or identity["worker_sha256"] != digest(args.probe)
                 or identity["direct_stream"]["turns"] < NEW-1):
             raise ValueError("need matching single-command plan and probe")
-        arms = ("direct", "streams", "capture") if args.one_shot else (False, True)
+        arms = (False, True)
+        if args.step:
+            arms = ("direct", "step")
+        elif args.one_shot:
+            arms = ("direct", "streams", "capture")
         for mode in (arms if fmt == "onnx" else arms[::-1]):
-            if args.one_shot:
+            if args.one_shot or args.step:
                 graph = mode == "capture"
                 runs.append(dict(frontend=fmt, mode=mode, samples=measure(
-                    args.host, folder, cases, graph, branches=graph, once=True, streams=mode=="streams")))
+                    args.host, folder, cases, graph, branches=graph, once=True, streams=mode=="streams", step=mode=="step")))
             elif args.compare_branches:
                 runs.append(dict(frontend=fmt, branches=mode,
                                  samples=measure(args.host, folder, cases, True, branches=mode)))
@@ -153,8 +166,8 @@ def main(args):
     summary = compare_branches if args.compare_branches else summarize
     data = dict(identity=identity, reference_sha256=digest(args.reference),
                 host_sha256=digest(args.host), runs=runs)
-    if args.one_shot:
-        data["client_ms"] = client_times(runs, frozen)
+    if args.one_shot or args.step:
+        data["client_ms"] = client_times(runs, frozen, step=args.step)
     else:
         data["gpu_ms"] = summary(runs, frozen)
     print(json.dumps(data, allow_nan=False))
@@ -167,4 +180,5 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--compare-branches", action="store_true")
     mode.add_argument("--one-shot", action="store_true")
+    mode.add_argument("--step", action="store_true", help="update one executable across decoder steps")
     main(parser.parse_args())

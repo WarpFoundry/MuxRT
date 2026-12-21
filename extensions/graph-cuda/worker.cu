@@ -337,6 +337,7 @@ struct Instruction {
     std::shared_ptr<muxrt::cuda::Bf16Gemm> blas;
 #endif
     B* shared_prefill=nullptr;
+    int min_blas_rows=1;
     int score_window=0;
     bool prompt_tail=false;
     uint32_t skip_limit=0;
@@ -373,7 +374,7 @@ struct Instruction {
         };
         if constexpr (std::is_same_v<Rows,panels::ContiguousRows>) {
 #ifdef MUXRT_GRAPH_BLAS
-            if (blas) {
+            if (blas && rows>=min_blas_rows) {
                 const B* matrix=w.weight;
                 if (shared_prefill) {
                     // One worker submits each restore and its consumer on
@@ -804,7 +805,14 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         for (const auto& item:providers.items()) {
             const auto& binding=item.value();
             if (binding.is_object()) {
-                bool shared=binding.size()==4 && binding.value("prefill_storage","")=="shared";
+                bool threshold=binding.contains("min_rows");
+                bool shared=binding.size()==(threshold ? 5 : 4) && binding.value("prefill_storage","")=="shared";
+                if (threshold) {
+                    const auto& rows=binding.at("min_rows");
+                    require(shared && binding.value("decode_layout","")=="packed" &&
+                            binding.value("prefill","")=="cublas" && binding.value("decode","")=="native" &&
+                            rows.is_number_unsigned() && rows>=2 && rows<=limit,"invalid shared prefill threshold");
+                }
                 bool separate=(binding.size()==3 || shared) && binding.value("decode_layout","")=="packed" &&
                               binding.at("prefill")=="cublas";
                 require((binding.size()==2 || separate) && binding.contains("prefill") && binding.contains("decode") &&
@@ -1140,7 +1148,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 inst.args[1].weight=prefill_rows.at(weight);
                 inst.args[1].packed=inst.args[1].eight=false;
             }
-            if (staged.count(weight)) inst.shared_prefill=shared_prefill;
+            if (staged.count(weight)) {
+                inst.shared_prefill=shared_prefill;
+                inst.min_blas_rows=graph.at("prefix").at("linear_providers").at(weight).value("min_rows",1);
+            }
             inst.blas=blas;
 #endif
         }

@@ -423,9 +423,17 @@ def _prepare(ir, plan, batch_size):
             choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"),
                        dict(prefill="cublas", decode="native", decode_layout="packed"),
                        dict(prefill="cublas", decode="native", decode_layout="packed", prefill_storage="shared"))
+            def valid_provider(binding):
+                if not isinstance(binding, dict) or "min_rows" not in binding:
+                    return binding in choices
+                minimum = binding["min_rows"]
+                return (type(minimum) is int and type(proof.get("prefill_rows")) is int
+                        and 2 <= minimum <= proof["prefill_rows"]
+                        and binding == dict(choices[-1], min_rows=minimum))
+
             if (not isinstance(providers, dict) or not providers or batch_size != 1 or fallback is not None
                     or plan.get("generation") != "greedy" or not proof.get("prefill_rows")
-                    or any(k not in ir["constants"] or v not in choices for k, v in providers.items())):
+                    or any(k not in ir["constants"] or not valid_provider(v) for k, v in providers.items())):
                 raise ValueError("invalid linear provider plan")
         if "parallel_linear" in proof:
             pairs = proof["parallel_linear"]

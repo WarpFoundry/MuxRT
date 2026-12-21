@@ -57,12 +57,13 @@ class DecoderAdmission(TestCase):
         from .ir import _prepare, _digest, _describe, _request
         owned = dict(prefill="cublas", decode="native", decode_layout="packed")
         shared = dict(owned, prefill_storage="shared")
-        providers = dict(w0=shared, w1=shared, w2=owned)
+        providers = dict(w0=shared, w1=dict(shared, min_rows=16), w2=owned)
         graph = dict(constants={f"w{i}": dict(shape=[n, 512])
                                 for i, n in enumerate((1024, 3072, 2048))}, nodes=[{}, {}])
         plan = dict(version=1, graph_sha256=_digest(graph), axes=["rows"]*2, history=[],
                     fallback=None, prefill_rows=16, generation="greedy", linear_providers=providers)
-        for bad in (dict(shared, prefill_storage="unknown"), dict(shared, decode="cublas"),
+        for bad in (dict(shared, min_rows=1), dict(shared, min_rows=17), dict(shared, min_rows=2.0),
+                    dict(owned, min_rows=8), dict(shared, prefill_storage="unknown"), dict(shared, decode="cublas"),
                     dict(prefill="cublas", decode="native", prefill_storage="shared")):
             with self.assertRaisesRegex(ValueError, "provider"):
                 _prepare(graph.copy(), dict(plan, linear_providers={"w0": bad}), 1)

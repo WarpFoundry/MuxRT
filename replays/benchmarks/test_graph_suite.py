@@ -38,7 +38,11 @@ class SuiteTest(unittest.TestCase):
                 self.assertIn("--auto-tune", command)
                 self.assertIn("--keep-exports", command)
                 self.assertIn("--audit-weights", command)
-                command[-1].mkdir()
+                pair = command[-1]
+                (pair/"onnx/competition").mkdir(parents=True)
+                (pair/"onnx/competition/trials.json").write_text("{}")
+                (pair/"pair.json").write_text('{"planned_from":"onnx"}')
+                (pair/"weight-audit.json").write_text("{}")
                 return CompletedProcess(command, 0)
             self.assertIn("--require-selection", command)
             self.assertEqual(command.count("--workload"), 2)
@@ -53,6 +57,9 @@ class SuiteTest(unittest.TestCase):
         self.assertIsNone(jobs[0].converted_labels)
         self.assertFalse(any(job.pair.exists() for job in jobs))
         self.assertTrue((self.args.output/"suite.json").is_file())
+        for job in jobs:
+            self.assertTrue((job.output/"weight-audit.json").is_file())
+            self.assertTrue((job.output/"trials.json.gz").is_file())
 
     def test_prebuilt_pairs_survive_capture_failure(self):
         self.args.pairs = self.root

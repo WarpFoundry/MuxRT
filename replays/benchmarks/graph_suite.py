@@ -1,5 +1,6 @@
 """Build or reuse measured decoder pairs and qualify them serially on one GPU."""
 import argparse
+import gzip
 import json
 from pathlib import Path
 import re
@@ -46,8 +47,12 @@ def run(args):
             job.pair, job.output = pair, output
             # A valid negative result is needed for the cross-workload diagnosis.
             graph_qualification.run(job)
+            primary = json.loads((pair/"pair.json").read_bytes())["planned_from"]
+            trials = (pair/primary/"competition/trials.json").read_bytes()
+            (output/"trials.json.gz").write_bytes(gzip.compress(trials, mtime=0))
+            shutil.copyfile(pair/"weight-audit.json", output/"weight-audit.json")
             if labels:
-                labels = Path(shutil.copyfile(labels, output/"labels.json.gz"))
+                labels = shutil.copyfile(labels, output/"labels.json.gz")
             command.extend(["--workload", name, labels or LABELS, output])
     result = subprocess.run(command, stdout=subprocess.PIPE)
     if result.returncode not in (0, 1):

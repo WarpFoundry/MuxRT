@@ -47,13 +47,21 @@ __device__ __forceinline__ void rms_block(const RmsValue* x, const RmsValue* sca
         }
     }
 
+    // Fix the reduction tree across full, prefill, cached and batched rows.
+    // One partial accumulates successive tiles in order. Two interleave them.
+#ifdef MUXRT_BF16_RMS_PARTIALS
+    constexpr int partials=MUXRT_BF16_RMS_PARTIALS;
+    static_assert(partials==1 || partials==2);
+#else
+    constexpr int partials=2;
+#endif
     float sum=0;
     #pragma unroll
-    for (int group=0;group<2;++group) {
+    for (int group=0;group<partials;++group) {
         float partial[4]{};
         const int blocks=Packed ? tiles : (n+127)/128;
         #pragma unroll
-        for (int t=group;t<blocks;t+=2) {
+        for (int t=group;t<blocks;t+=partials) {
             int i=4*(t*32+threadIdx.x);
             ushort4 v;
             if constexpr (Packed) v=data[t];

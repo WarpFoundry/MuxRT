@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 自回归图的一致性复验（2026-12-22）
+
+[两种图格式的复验](../replays/evidence/graph-checkpoint/reduction-order/)沿用上次验收的计划和权重。
+构建图执行器时可选 `MUXRT_GRAPH_RMS_PARTIALS=1`，默认仍为 2。执行器改变后需重新校准和验收。
+候选执行器在 768 题的完整前向中与同长度 Torch Export 的前八名及分数一致，增量首选也一致。
+两种入口每种各 48 组、每组 16 个生成 ID 全部与导出图一致，默认执行器有 8 组不同。
+
+对照[已归档的外部答案](../replays/evidence/graph-checkpoint/bounded-prefill/)，SmolLM2 正确 45/384，
+Qwen3 正确 87/384。Qwen3 仍漏掉 vLLM 答对的两题。没有重跑外部性能验收。
+下一步优先解决跨拓扑的解码性能，保留逐题质量检查。
+
 ## 固定输入长度的原生前向对照（2026-12-22）
 
 [两种拓扑的完整前向检查](../replays/evidence/graph-checkpoint/native-forward/)覆盖每种拓扑 384 题。两种导入的原生完整前向与已选增量计划在最后一个真实输入位置的前八名及分数全部相同。相同长度的 Torch Export 与原生完整前向仍有 5 和 13 个首选 token 不同。后续准确率验证先检查整图数值一致性，单独验证多步生成。保留现有发布判据。

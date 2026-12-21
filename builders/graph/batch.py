@@ -128,6 +128,36 @@ def decoder_pair(folders, max_length):
     return inspect_pair(folders, max_length)[0]
 
 
+def _compare_history(target, graph):
+    """Use the equivalent paged extent only in the independent trial comparison copy."""
+    prefix = graph["prefix"]
+    if prefix.get("contiguous_history") is not True:
+        return
+    groups = target["state_spec"]["groups"]
+    if not any(g["format"].startswith("direct-rows-") for g in groups):
+        return  # Earlier workers used padded reservations for both layouts.
+    for name, state in target["execution_plan"]["states"].items():
+        if name in prefix.get("history_windows", {}):
+            continue
+        group = groups[state["group"]]
+        if name == "sample":
+            rows, stride = graph["nodes"][0]["shape"][0], 4
+        else:
+            if not name.startswith("n") or not name[1:].isascii() or not name[1:].isdigit():
+                raise ValueError("invalid history producer")
+            index = int(name[1:])
+            if name != f"n{index}" or index >= len(graph["nodes"]):
+                raise ValueError("invalid history producer")
+            rows, features = graph["nodes"][index]["shape"]
+            if prefix["axes"][index] == "keys":
+                rows, features = features, rows
+            stride = 2 * features
+        if (group["format"] != f"direct-rows-v1-16-{name}"
+                or type(group["bytes_per_seq"]) is not int or group["bytes_per_seq"] != rows * stride):
+            raise ValueError("incorrect direct history reservation")
+        group.update(format=f"paged-rows-v1-16-{name}", bytes_per_seq=((rows + 15) // 16) * (16 * stride + 8))
+
+
 def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
     """Keep the exact manifests checked against the policy for route assembly."""
     manifests = []
@@ -142,6 +172,8 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
         del target["session_mib"]["$device"]
         graph = target["worker_options"]["graph"]
         prefix = graph["prefix"]
+        if direct:
+            _compare_history(target, graph)
         if direct and "linear_providers" in prefix:
             # A direct trial owns a separate package. Charge its actual
             # resident conversion buffers before comparing the common model.

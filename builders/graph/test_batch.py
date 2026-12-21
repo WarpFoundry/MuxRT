@@ -177,6 +177,37 @@ class BatchPolicy(TestCase):
         with self.assertRaises(ValueError):
             inspect(first)
 
+    def test_independent_history_trials_keep_physical_contracts(self, _):
+        from .batch import inspect_pair
+        first = self.folders[0]
+        second = shutil.copytree(first, self.root/"direct")
+        desc = json.loads((first/"package/muxrt_model.json").read_bytes())
+        graph = dict(nodes=[dict(op="embedding", shape=[17, 32]), dict(shape=[8, 17])],
+                     dtype="bf16", generation="greedy", prefix=dict(fallback=None, axes=["rows", "keys"]))
+        phases = {key: dict(nodes=[]) for key in ("prefill", "decode")}
+        states = dict(n1=dict(group=0), sample=dict(group=1))
+        groups = [dict(format="paged-rows-v1-16-n1", bytes_per_seq=528),
+                  dict(format="paged-rows-v1-16-sample", bytes_per_seq=144)]
+        desc["targets"]["cuda"].update(worker_options=dict(graph=graph), state_spec=dict(groups=groups),
+                                       execution_plan=dict(states=states, tasks=dict(forward=dict(phases=phases))))
+        (first/"package/muxrt_model.json").write_text(json.dumps(desc))
+        path = second/"package/muxrt_model.json"
+        graph["prefix"]["contiguous_history"] = True
+        path.write_text(json.dumps(desc))
+        inspect_pair([first, second], 1, direct=True)  # legacy worker
+        groups[0].update(format="direct-rows-v1-16-n1", bytes_per_seq=272)
+        groups[1].update(format="direct-rows-v1-16-sample", bytes_per_seq=68)
+        path.write_text(json.dumps(desc))
+        report, manifests = inspect_pair([first, second], 1, direct=True)
+        self.assertEqual(manifests[1], desc)
+        self.assertEqual(len(set(report["plans_sha256"])), 2)
+        with self.assertRaisesRegex(ValueError, "same decoder"):
+            inspect_pair([first, second], 1)
+        groups[0]["bytes_per_seq"] += 1
+        path.write_text(json.dumps(desc))
+        with self.assertRaisesRegex(ValueError, "direct history"):
+            inspect_pair([first, second], 1, direct=True)
+
     def test_decoder_plan_weights_read_once_per_inode_per_pass(self, _):
         from .measure import decoder_plans
         original = self.folders[0]

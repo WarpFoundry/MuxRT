@@ -1,5 +1,5 @@
 """Decode source dialects without importing the other framework."""
-from .ir import SourceGraph
+from .ir import OPERANDS, SourceGraph
 from .torch_attention import lower as lower_attention
 from .torch_source import nodes as torch_nodes, weight_chunks
 from .onnx_source import load_graph
@@ -48,11 +48,10 @@ def torch_graph(path, *, stream=False):
     pending = {}
     tokens = None
     weights = {}
-    primitives = {"muxrt.rms.default": ("rms", 2, "eps"), "muxrt.rotary.default": ("rotary", 3, None),
-                  "muxrt.group_rms.default": ("rms", 2, "eps"),
-                  "muxrt.causal_gqa.default": ("causal_gqa", 3, "width"),
-                  "aten.linear.default": ("linear", 2, None), "aten.silu.default": ("silu", 1, None)}
-    ops = {"aten.mm.default": "matmul", "aten.matmul.default": "matmul",
+    ops = {"muxrt.rms.default": "rms", "muxrt.group_rms.default": "rms",
+           "muxrt.rotary.default": "rotary", "muxrt.causal_gqa.default": "causal_gqa",
+           "aten.linear.default": "linear", "aten.silu.default": "silu",
+           "aten.mm.default": "matmul", "aten.matmul.default": "matmul",
            "aten.add.Tensor": "add", "aten.mul.Tensor": "mul",
            "aten.relu.default": "relu", "aten.softmax.int": "softmax",
            "aten.transpose.int": "transpose", "aten.t.default": "transpose"}
@@ -101,28 +100,30 @@ def torch_graph(path, *, stream=False):
                     tuple(n.args[3:]) not in ((), (False,), (False, False))):
                 raise ValueError(f"{n.name}: expected plain token embedding")
             refs[n] = graph.embedding(n.name, refs[n.args[0]], tokens.meta["val"].shape[0])
-        elif n.op == "call_function" and str(n.target) in primitives:
-            op, count, attr = primitives[str(n.target)]
-            if n.kwargs or len(n.args) != count + int(attr is not None):
-                raise ValueError(f"{n.name}: unsupported {op} attributes or bias")
-            attrs = {attr: n.args[-1]} if attr else {}
-            if str(n.target) == "muxrt.group_rms.default":
-                scale = refs[n.args[1]]
-                if scale not in graph.vectors:
-                    raise ValueError(f"{n.name}: expected a group RMS scale vector")
-                attrs["width"] = graph.shapes[scale][1]
-            refs[n] = graph.emit(n.name, op, [refs[x] for x in n.args[:count]], **attrs)
         elif n.op == "call_function" and str(n.target) in ops:
             op = ops[str(n.target)]
-            args = n.args
-            if n.kwargs or (op == "softmax" and args[1:] not in ((1,), (-1,))):
-                raise ValueError(f"{n.name}: unsupported attributes")
-            if op == "transpose" and len(args) > 1 and args[1] % 2 == args[2] % 2:
-                raise ValueError(f"{n.name}: expected transposed matrix")
-            size = 1 if op in ("softmax", "transpose", "relu") else 2
-            if any(x not in refs for x in args[:size]) or (size == 2 and len(args) != 2):
-                raise ValueError(f"{n.name}: expected matrix operands")
-            refs[n] = graph.emit(n.name, op, [refs[x] for x in args[:size]])
+            count = OPERANDS[op]
+            args, extra = n.args[:count], n.args[count:]
+            if n.kwargs or len(args) != count or any(x not in refs for x in args):
+                raise ValueError(f"{n.name}: expected matrix operands without keyword arguments")
+            attrs = {}
+            if op in ("rms", "causal_gqa") and len(extra) == 1:
+                attrs["eps" if op == "rms" else "width"] = extra[0]
+                if str(n.target) == "muxrt.group_rms.default":
+                    scale = refs[args[1]]
+                    if scale not in graph.vectors:
+                        raise ValueError(f"{n.name}: expected a group RMS scale vector")
+                    attrs["width"] = graph.shapes[scale][1]
+            elif op == "softmax":
+                if extra not in ((1,), (-1,)):
+                    raise ValueError(f"{n.name}: expected last-axis softmax")
+            elif str(n.target) == "aten.transpose.int":
+                if (len(extra) != 2 or any(type(d) is not int or not -2 <= d < 2 for d in extra)
+                        or extra[0] % 2 == extra[1] % 2):
+                    raise ValueError(f"{n.name}: expected transposed matrix")
+            elif extra or op in ("rms", "causal_gqa"):
+                raise ValueError(f"{n.name}: unsupported {op} attributes or bias")
+            refs[n] = graph.emit(n.name, op, [refs[x] for x in args], **attrs)
         else:
             raise ValueError(f"{n.name}: unsupported Torch operation {n.target}")
     raise ValueError("missing Torch output")

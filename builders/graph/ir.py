@@ -10,6 +10,13 @@ import subprocess
 import tempfile
 
 
+# Matrix operands only. Source-specific scalar attributes are decoded by each frontend.
+OPERANDS = {
+    "input": 0, "embedding": 1, "transpose": 1, "relu": 1, "softmax": 1, "silu": 1,
+    "add": 2, "mul": 2, "matmul": 2, "linear": 2, "rms": 2, "rotary": 3, "causal_gqa": 3,
+}
+
+
 class _Topology:
     def __init__(self):
         self.shapes = {}
@@ -46,6 +53,10 @@ class _Topology:
         return self.emit(source, "embedding", [weight], [length, self.shapes[weight][1]])
 
     def emit(self, source, op, args, shape=None, **attrs):
+        if op not in OPERANDS:
+            raise ValueError(f"{source}: unsupported op {op}")
+        if len(args) != OPERANDS[op]:
+            raise ValueError(f"{source}: {op} requires {OPERANDS[op]} matrix operands")
         name = f"n{len(self.nodes)}"
         if any(x in self.vectors and (op != "rms" or i != 1) for i, x in enumerate(args)):
             raise ValueError(f"{source}: vectors are only supported as RMS scales")
@@ -92,8 +103,6 @@ class _Topology:
                 if any(self.shapes[x] != a for x in args):
                     raise ValueError(f"{source}: broadcasting unsupported")
                 shape = a
-            else:
-                raise ValueError(f"{source}: unsupported op {op}")
         self.define(name, shape, source)
         self.nodes.append(dict(op=op, args=args, shape=list(shape), **attrs))
         return name
@@ -121,7 +130,7 @@ class SourceGraph(_Topology):
             view = self.define(f"t{len(self._transposed)}", self.shapes[args[0]][::-1], source)
             self._transposed[view] = args[0]
             return view
-        if (op == "matmul" and args[1] in self._transposed and self.shapes[args[0]][0] <= 65535
+        if (op == "matmul" and len(args) == 2 and args[1] in self._transposed and self.shapes[args[0]][0] <= 65535
                 and args[0] not in self.constants and args[0] not in self._transposed):
             return super().emit(source, "linear", [args[0], self._transposed[args[1]]])
         return super().emit(source, op, [self._matrix(x) for x in args], shape, **attrs)

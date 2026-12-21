@@ -29,6 +29,16 @@ class TorchSource(TestCase):
         torch.export.save(program, path)
         return path
 
+    def test_transpose_and_softmax_attributes(self):
+        class Transform(torch.nn.Module):
+            def forward(self, x):
+                return torch.softmax(x.transpose(-1, 0), dim=-1).t()
+
+        graph = torch_graph(self.export(Transform()))
+        self.assertEqual([n["op"] for n in graph.nodes], ["input", "transpose", "softmax", "transpose"])
+        with self.assertRaisesRegex(ValueError, "last-axis softmax"):
+            torch_graph(self.export(torch.nn.Softmax(dim=0)))
+
     def test_standard_rms_rounding_and_groups(self):
         class Norm(torch.nn.Module):
             def __init__(self):

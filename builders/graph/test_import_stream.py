@@ -11,6 +11,15 @@ from .ir import SourceGraph, _stage_weights, inspect_plan
 
 
 class ImportStreamTest(unittest.TestCase):
+    def test_matrix_operand_count_before_shape_inference(self):
+        g = SourceGraph()
+        x = g.input("x", [2, 2])
+        for op, args in (("relu", [x, x]), ("mul", [x]), ("matmul", [x]), ("add", []),
+                         ("rotary", [x, x]), ("causal_gqa", [x, x, x, x])):
+            with self.subTest(op=op), self.assertRaisesRegex(ValueError, "matrix operands"):
+                g.emit("bad", op, args)
+        self.assertEqual(len(g.nodes), 1)
+
     def graph(self, read):
         g = SourceGraph()
         x = g.input("x", [2, 2])

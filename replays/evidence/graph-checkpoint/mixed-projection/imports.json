@@ -1,0 +1,14 @@
+{
+  "onnx": {
+    "graph_sha256": "aaa9b1ac9be0a3cfb14becebeec45f62432904df0a7c645b223af2dd7c13eea4",
+    "weights_sha256": "ddc61eb7933f243c0b7a77c0cdfb8d62458a4db8bf87eaea07028e1e8db2c33c",
+    "nodes": 507,
+    "capacity": 64
+  },
+  "pt2": {
+    "graph_sha256": "aaa9b1ac9be0a3cfb14becebeec45f62432904df0a7c645b223af2dd7c13eea4",
+    "weights_sha256": "ddc61eb7933f243c0b7a77c0cdfb8d62458a4db8bf87eaea07028e1e8db2c33c",
+    "nodes": 507,
+    "capacity": 64
+  }
+}

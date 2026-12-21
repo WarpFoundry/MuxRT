@@ -47,8 +47,15 @@ From a MuxRT checkout, you can instead use
 `.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" decoder`
 to verify and unpack both archives from dist/ in a temporary directory.
 
-The fast build uses 512 prefill rows and 16 stream
-turns. To measure plans on the target GPU during the same build, set a
+The fast build uses 512 prefill rows and 16 stream turns. With an
+optimizer advertising `--fast-decode`, the helper asks AxonMill for a
+fixed combined replay plan with compact scratch storage. See
+`decoder/plan-choice.json` for the actual choice. Unsupported graphs
+keep the seed. Older optimizers use the original fixed build. This path
+does not time candidates. See the [preview comparison](../replays/evidence/graph-checkpoint/fast-build/)
+in the source checkout.
+
+To measure plans on the target GPU during the same build, set a
 per-session workspace budget in MiB. For example, run
 
 ```sh

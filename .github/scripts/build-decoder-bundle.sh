@@ -39,7 +39,13 @@ protected=
 collector=
 events=
 case "$#" in
-    0) set -- --prefill-rows 512 --stream-turns 16;;
+    0)
+        # Older standalone optimizers only understand the original fixed plan.
+        help=$("$optimizer" decoder-v1 --help)
+        case "$help" in
+            *--fast-decode*) set -- --fast-decode;;
+            *) set -- --prefill-rows 512 --stream-turns 16;;
+        esac;;
     2|3|4|5|6|7)
         [ "$1" = --auto-tune ] || usage
         case "$2" in ''|0*|*[!0-9]*) usage;; esac

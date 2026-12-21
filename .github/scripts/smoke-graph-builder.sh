@@ -54,6 +54,22 @@ SH
     test "$status" = 42
     test ! -e preview
     test -z "$(find . -maxdepth 1 -name '.decoder.*' -print -quit)"
+    cat > optimizer <<'SH'
+#!/bin/sh
+if [ "$*" = "decoder-v1 --help" ]; then echo "$CAPABILITY"; exit 0; fi
+test "$*" = "decoder-v1 --muxrt $EXPECTED_HOST --checkpoint $EXPECTED_INPUT --capacity 640 $OPTIONS --bundle-runtime --audit-weights --output decoder" || exit 1
+exit 42
+SH
+    for capability in --fast-decode legacy; do
+        options=--fast-decode
+        if [ "$capability" = legacy ]; then options="--prefill-rows 512 --stream-turns 16"; fi
+        status=0
+        EXPECTED_HOST="$host" EXPECTED_INPUT="$work" CAPABILITY="$capability" OPTIONS="$options" \
+            "$root/bin/muxrt-build-decoder" ./optimizer . preview || status=$?
+        test "$status" = 42
+        test ! -e preview
+        test -z "$(find . -maxdepth 1 -name '.decoder.*' -print -quit)"
+    done
     for module in __main__ spatial denoiser denoiser_batch vae; do
         test ! -e "$builder/graph/$module.py"
     done

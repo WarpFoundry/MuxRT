@@ -3,6 +3,7 @@
 #include "operator_library.hpp"
 #include <muxrt/weight_upload.cuh>
 #include <muxrt/cuda_fixed_pool.hpp>
+#include <muxrt/session_cache.hpp>
 #include <muxrt/tensor_batch.hpp>
 #include <muxrt/serial_models.hpp>
 #include <muxrt/request_rows.cuh>
@@ -1337,7 +1338,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (assignments) (*inspected)["scratch_assignments"]=*assignments;
         return nullptr;
     }
-    SessionMemory memory(plan,plan.at("compute").at(0),pool,workspace,std::move(slots));
+    std::shared_ptr<ProgramMemory> arena=pool;
+    if (prefix.contiguous && limit && !layouts_in_use && plan.at("max_sessions")==1)
+        arena=std::make_shared<muxrt::cuda::SessionCache>(pool,workspace);
+    SessionMemory memory(plan,plan.at("compute").at(0),std::move(arena),workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
     auto finish=[width,stepped,tokens,greedy,capacity,iteration,narrow,skip,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {

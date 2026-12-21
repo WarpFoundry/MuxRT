@@ -1,5 +1,6 @@
 // Exercise the real fixed pool, including allocator refusal below the grant.
 #include <muxrt/cuda_fixed_pool.hpp>
+#include <muxrt/session_cache.hpp>
 #include <muxrt/kernel_pair_tuning.cuh>
 #include <cassert>
 
@@ -45,10 +46,41 @@ int main(int argc,char** argv) {
         assert(fixed.ready(peak).at("backed_bytes")==backing);
         fixed.release(block);
     }
-    muxrt::CudaFixedPool pool;
+    auto backing=std::make_shared<muxrt::CudaFixedPool>();
+    auto& pool=*backing;
     pool.prepare(funding);
     const auto receipt=pool.ready(peak);
     assert(receipt.at("sealed")==false && receipt.at("backed_bytes")>=pool.grant_bytes());
+    int capacity,maximum;
+    check(cudaDeviceGetAttribute(&capacity,cudaDevAttrMaxPersistingL2CacheSize,0));
+    check(cudaDeviceGetAttribute(&maximum,cudaDevAttrMaxAccessPolicyWindowSize,0));
+    if (capacity>0 && maximum>0) {
+        auto hint=[] {
+            cudaStreamAttrValue attr{};
+            check(cudaStreamGetAttribute(cudaStreamPerThread,cudaStreamAttributeAccessPolicyWindow,&attr));
+            return attr.accessPolicyWindow;
+        };
+        size_t initial,restored;
+        check(cudaDeviceGetLimit(&initial,cudaLimitPersistingL2CacheSize));
+        size_t fit=std::min(capacity,maximum);
+        for (auto size:{fit,fit+256}) {
+            if (size>pool.grant_bytes()) continue;
+            muxrt::cuda::SessionCache arena(backing,size);
+            for (int i=0;i<2;++i) {
+                auto block=arena.take(size,"session");
+                auto policy=hint();
+                if (size==fit) {
+                    assert(policy.base_ptr==block && policy.num_bytes==size);
+                    assert(policy.hitProp==cudaAccessPropertyPersisting);
+                } else assert(policy.num_bytes==0);
+                assert(arena.used_bytes()==pool.used_bytes());
+                arena.release(block);
+                assert(!hint().num_bytes && !arena.used_bytes());
+            }
+        }
+        check(cudaDeviceGetLimit(&restored,cudaLimitPersistingL2CacheSize));
+        assert(restored==initial);
+    }
     cudaStream_t stream;
     check(cudaStreamCreateWithFlags(&stream,cudaStreamNonBlocking));
     auto* output=static_cast<unsigned*>(pool.take(256,"output"));

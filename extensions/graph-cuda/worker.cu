@@ -1322,7 +1322,7 @@ int main(int argc,char** argv) try {
     return muxrt::serve_model([&](const auto& root,const auto& plan){
         if (plan.at("options").contains("resident_graphs")) return graph::load_group(pool,root,plan);
         return graph::load(pool,root,plan);
-    },pool.get());
+    },pool.get(),true);
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';
     return 1;

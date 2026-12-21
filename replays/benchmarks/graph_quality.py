@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from .graph_baseline import (check_package, check_sglang, check_vllm, digest, environment,
-                             placement_state, receive, reference_command)
+                             placement_state, receive, reference_command, stream_command)
 
 LABELS = Path(__file__).resolve().parents[1]/"evidence/agent-mix/channel/labels.json.gz"
 CAPACITY = 640
@@ -80,7 +80,8 @@ def run(args, name, prompts, cache, *, scores=False):
         if scores:
             env["MUXRT_MEASURE_WORKER_STEPS"] = "bindings"
         deploy = getattr(args, name)/"deploy.json"
-        command = [args.host, "stream", deploy, "--reuse"]
+        turns = getattr(args, "turns", 1)
+        command = stream_command(args.host, deploy, turns)
     else:
         if name == "sglang" and "PYTHONPATH" in os.environ:
             env["PYTHONPATH"] = os.environ["PYTHONPATH"]
@@ -120,7 +121,7 @@ def run(args, name, prompts, cache, *, scores=False):
                 return token
             answers = [query(i) for i in range(len(prompts))]
             if native:
-                settings = placement_state(proc.pid, args.cpu_placement)
+                settings = placement_state(proc.pid, args.cpu_placement, turns)
             for i in reversed(range(len(prompts))):
                 if query(i) != answers[i]:
                     raise ValueError(f"unstable answer for {i} on {name}")
@@ -191,6 +192,7 @@ if __name__ == "__main__":
                             default="paired_gates", help="compare plain then fused deployments")
     parser.add_argument("--diagnose", type=Path, metavar="ANSWERS",
                         help="collect raw top-eight scores on all differing answers using the same deployment")
+    parser.add_argument("--turns", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
     comparison.add_argument("--frontends", type=Path, nargs=2, metavar=("ONNX", "PT2"),
                         help="compare identical deployments in ONNX then Torch order instead of fusion variants")

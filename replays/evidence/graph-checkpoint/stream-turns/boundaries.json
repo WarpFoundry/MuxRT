@@ -1,0 +1,146 @@
+{
+  "input": [
+    {
+      "id": "first",
+      "model": "graph",
+      "task": "forward",
+      "input": {
+        "token_ids": [
+          22,
+          35,
+          9
+        ],
+        "max_new_tokens": 7,
+        "more_generation": true
+      }
+    },
+    {
+      "sequence": 0,
+      "end": false,
+      "data": {
+        "max_new_tokens": 13
+      }
+    },
+    {
+      "sequence": 1,
+      "end": true,
+      "data": {
+        "max_new_tokens": 4
+      }
+    },
+    {
+      "id": "next",
+      "model": "graph",
+      "task": "forward",
+      "input": {
+        "token_ids": [
+          3,
+          9,
+          17
+        ],
+        "max_new_tokens": 18
+      }
+    }
+  ],
+  "turns": [
+    1,
+    16
+  ],
+  "shared_output": [
+    {
+      "partial": {
+        "position": 9,
+        "token_ids": [
+          16,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15
+        ]
+      }
+    },
+    {
+      "partial": {
+        "position": 22,
+        "token_ids": [
+          16,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15
+        ]
+      }
+    },
+    {
+      "ok": {
+        "token_ids": [
+          16,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          15
+        ]
+      }
+    },
+    {
+      "ok": {
+        "token_ids": [
+          15,
+          17,
+          18,
+          9,
+          17,
+          15,
+          17,
+          19,
+          9,
+          17,
+          15,
+          17,
+          20,
+          9,
+          17,
+          15,
+          17,
+          21
+        ]
+      }
+    }
+  ]
+}

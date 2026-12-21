@@ -1,0 +1,47 @@
+{
+  "schema": "decoder-promotion-v2",
+  "references": [
+    "vllm",
+    "sglang"
+  ],
+  "selected": null,
+  "trials": {
+    "paired": {
+      "manifest_sha256": "6a263ef65c25730cb959876f3884d80a5de5a14cadc9e5967c96ae6136db667f",
+      "session_mib": 224,
+      "failures": [
+        "vllm/no_score_drop_vs_vllm",
+        "vllm/lost_reference_answers",
+        "vllm/decode_speedup@16",
+        "vllm/decode_speedup@128",
+        "vllm/first_speedup@512",
+        "vllm/decode_speedup@512",
+        "sglang/no_score_drop_vs_sglang",
+        "sglang/lost_reference_answers",
+        "sglang/decode_speedup@16",
+        "sglang/first_speedup@128",
+        "sglang/decode_speedup@128",
+        "sglang/first_speedup@512",
+        "sglang/decode_speedup@512"
+      ],
+      "worst_speedup": {
+        "first": 0.8279252167737386,
+        "decode": 0.8404526339346798
+      },
+      "peak_mib": 1634.0,
+      "correct": 86,
+      "stream_turns": 16
+    }
+  },
+  "max_session_mib": null,
+  "evidence": {
+    "paired": {
+      "vllm_answers_sha256": "10c9dc035071a84f06eb5ab71b2e0503b7dea10c2c7445a54dd868ffef5da42c",
+      "vllm_perf_sha256": "f25ccd6889578df5e82869f70c03b4a334a07ae1a4f46e8a0c55015c70f1c78c",
+      "sglang_answers_sha256": "2adc055141517dbd927aaab13ea3fea4334735bffa5d1b586e23037e7b8b63d3",
+      "sglang_perf_sha256": "cf17ea7d368c3971337b779bd4d8454b44741e537e36320e4e83f5c702824871"
+    }
+  },
+  "labels_sha256": "81d336c59521f353fca47054cd83b3f9b28d18267c0a1dc4d23e9fe7d08d5018",
+  "selector_sha256": null
+}

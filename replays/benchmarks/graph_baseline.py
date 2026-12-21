@@ -167,13 +167,23 @@ def request(proc, native, prompt, ident):
     return dict(first_ms=(split-start)/1e6, remaining_ms=(end-split)/1e6, ids=ids)
 
 
-def placement_state(pid, placement):
+def stream_command(host, deploy, turns=1):
+    command = [host, "stream", deploy, "--reuse"]
+    if turns != 1:
+        command.extend(["--turns", str(turns)])
+    return command
+
+
+def placement_state(pid, placement, turns=1):
     launcher = sorted(os.sched_getaffinity(0))
     active = sorted(os.sched_getaffinity(pid))
     if (not set(active).issubset(launcher) or
             len(active) != {"compact": 1, "pair": 2, "inherit": len(launcher)}[placement]):
         raise ValueError("requested SDK CPU placement was not applied")
-    return dict(cpu_placement=placement, launcher=launcher, active=active)
+    settings = dict(cpu_placement=placement, launcher=launcher, active=active)
+    if turns != 1:
+        settings["stream_turns"] = turns
+    return settings
 
 
 def run(args, engine, cases, cache):
@@ -189,7 +199,8 @@ def run(args, engine, cases, cache):
             env["MUXRT_CPU_PLACEMENT"] = placement
         env.pop("PYTHONPATH", None)
         deploy = args.folder/"deploy.json"
-        command = [args.host, "stream", deploy, "--reuse"]
+        turns = getattr(args, "turns", 1)
+        command = stream_command(args.host, deploy, turns)
     else:
         command = reference_command(engine, args.source, NEW, capacity, env, args.capture_lengths)
     monitor = Monitor()
@@ -217,7 +228,7 @@ def run(args, engine, cases, cache):
             for i, (length, prompt) in enumerate(cases):
                 if i == 2*len(LENGTHS):
                     if native and placement:
-                        settings = placement_state(proc.pid, placement)
+                        settings = placement_state(proc.pid, placement, turns)
                     measured.set()
                 result = request(proc, native, prompt, str(i))
                 if measured.is_set():
@@ -273,10 +284,15 @@ def main():
     modes.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
     modes.add_argument("--screen-placement", action="store_true",
                        help="compare SDK CPU placement in both orders without launching vLLM")
+    modes.add_argument("--screen-turns", type=int, choices=range(2, 17), metavar="N",
+                       help="compare single and grouped stream turns in both process orders")
+    parser.add_argument("--turns", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--capacity", type=int, default=CAPACITY)
     parser.add_argument("--reference", choices=("vllm", "sglang"), default="vllm")
     args = parser.parse_args()
-    if args.reference == "sglang" and (args.capture_lengths or args.screen_placement):
+    if (args.screen_turns or args.screen_placement) and (args.turns != 1 or args.capture_lengths):
+        parser.error("use one screening mode without reference options")
+    if args.reference == "sglang" and (args.capture_lengths or args.screen_placement or args.screen_turns):
         parser.error("SGLang uses its own capture policy and requires paired measurement")
     if args.capacity < CAPACITY:
         parser.error(f"capacity must be at least {CAPACITY}")
@@ -285,13 +301,14 @@ def main():
     seed = 2901
     cases = panel(args.source, seed)
     runs = []
-    if args.screen_placement:
-        for mode in ("inherit", "pair", "compact", "compact", "pair", "inherit"):
-            args.cpu_placement = mode
+    if args.screen_placement or args.screen_turns:
+        modes = ([("inherit", 1), ("inherit", args.screen_turns)] if args.screen_turns else
+                 [(mode, 1) for mode in ("inherit", "pair", "compact")])
+        for args.cpu_placement, args.turns in modes + modes[::-1]:
             with tempfile.TemporaryDirectory() as cache:
                 record = run(args, "muxrt", cases, cache)
             if runs and [s["ids"] for s in runs[0]["samples"]] != [s["ids"] for s in record["samples"]]:
-                raise ValueError("CPU placement changed generation")
+                raise ValueError("stream settings changed generation")
             runs.append(record)
         print(json.dumps(dict(identity=identity, **env, seed=seed, capacity=args.capacity,
                               prompts_sha256=hashlib.sha256(json.dumps(cases).encode()).hexdigest(),

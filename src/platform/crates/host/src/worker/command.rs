@@ -9,6 +9,10 @@ pub(crate) enum InstanceCommand<'a> {
         id: &'a str,
         start: Option<&'a Request>,
     },
+    StreamTurns {
+        id: &'a str,
+        limit: u64,
+    },
     Input {
         id: &'a str,
         chunk: &'a InputChunk,
@@ -29,6 +33,27 @@ pub(crate) enum InstanceCommand<'a> {
         mib: u64,
         keep_page_quota: bool,
     },
+}
+
+// The direct JSONL client consumes only the last progress, but validate
+// every intervening turn before returning control to the executor.
+fn stream_progress(rows: Value, limit: u64) -> Result<Progress> {
+    let Value::Array(mut turns) = rows else {
+        anyhow::bail!("expected a list of stream turns");
+    };
+    ensure!(turns.len() <= limit as usize, "too many stream turns");
+    let last = turns.pop().context("missing stream progress")?;
+    for frame in turns {
+        let row = decode_progress(frame)?;
+        ensure!(
+            row.output.is_none()
+                && row.input_boundary.is_none()
+                && row.delta.is_none()
+                && row.telemetry.is_null(),
+            "stream advanced past a client event"
+        );
+    }
+    Ok(decode_progress(last)?)
 }
 
 impl Peer {
@@ -279,6 +304,21 @@ impl Instance {
                 }
                 id
             }
+            InstanceCommand::StreamTurns { id, limit } => {
+                let limit = limit.min(p.stream_turns);
+                if limit > 1 && budget.is_none() && !p.log.journal.enabled() {
+                    let mut meta = ReplyMetadata::default();
+                    let reply = p.call_reported(
+                        json!({"op":"stream_turns","id":id,"limit":limit}),
+                        &mut meta,
+                    )?;
+                    return match reply {
+                        Ok(rows) => Ok(Outcome::Advanced(stream_progress(rows, limit)?)),
+                        Err(error) => p.finish_tick(id, Err(error), meta),
+                    };
+                }
+                id
+            }
             InstanceCommand::Input { id, chunk, .. } => {
                 let combined = p.input_tick && p.can_combine(budget);
                 let mut meta = ReplyMetadata::default();
@@ -404,6 +444,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stream_turns_preserve_client_events() {
+        let last = json!({"phase":"done","output":1});
+        for event in [
+            json!({"output":1}),
+            json!({"telemetry":{"count":1}}),
+            json!({"delta":"x"}),
+            json!({"input_boundary":{}}),
+        ] {
+            let mut row = event;
+            row["phase"] = json!("first");
+            assert!(stream_progress(json!([row, last]), 2).is_err());
+        }
+        for bad in [
+            json!([]),
+            json!([{}, last]),
+            json!([last, last]),
+            json!(null),
+        ] {
+            assert!(stream_progress(bad, 1).is_err());
+        }
+        assert!(stream_progress(json!([{}, last]), 2).is_err());
+        assert!(stream_progress(json!([{"phase":"first"},last]), 2).is_ok());
+    }
+
+    #[test]
     fn standalone_tick_uses_only_the_clock_protocol_this_worker_confirmed() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let script = dir.path().join("echo.py");
@@ -419,6 +484,8 @@ for line in sys.stdin:
         result = hello
     elif op == "tick":
         result = {"phase":"echo","output":frame}
+    elif op == "stream_turns":
+        result = [{"phase":"first"},{"phase":"echo","output":frame}]
     elif op == "tick_batch":
         result = frame
     print(json.dumps({"ok":result}), flush=True)
@@ -436,7 +503,7 @@ for line in sys.stdin:
         }))?;
         for (capabilities, accepts_budget, accepts_cutoff) in [
             (
-                json!({"step_budget":true,"batch_budget":true,"monotonic_clock":clock,"tick_deadline":true}),
+                json!({"step_budget":true,"batch_budget":true,"monotonic_clock":clock,"tick_deadline":true,"stream_turns":4}),
                 true,
                 true,
             ),
@@ -462,6 +529,22 @@ for line in sys.stdin:
                 "program":"python3", "args":[script, hello.to_string()]
             }))?;
             let mut instance = Instance::load(&plugin, &plan, dir.path())?;
+            for budget in [None, Some(StepBudget::with_competitor(42., None))] {
+                let grouped = InstanceCommand::StreamTurns {
+                    id: "echo",
+                    limit: 16,
+                };
+                let Outcome::Advanced(progress) = instance.execute(grouped, budget)? else {
+                    anyhow::bail!("expected progress")
+                };
+                let frame = progress.output.context("missing wire frame")?;
+                if hello["stream_turns"] == 4 && budget.is_none() {
+                    assert_eq!(frame["op"], "stream_turns");
+                    assert_eq!(frame["limit"], 4);
+                } else {
+                    assert_eq!(frame["op"], "tick");
+                }
+            }
             for competing in [false, true] {
                 let deadline = competing.then(|| (Instant::now(), 1000.));
                 let budget = StepBudget::with_competitor(42., deadline);

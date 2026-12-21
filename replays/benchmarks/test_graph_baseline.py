@@ -1,6 +1,8 @@
 """Offline validation for the graph/vLLM comparison protocol."""
 from copy import deepcopy
+import gzip
 import json
+from statistics import median
 import tempfile
 from pathlib import Path
 import unittest
@@ -14,6 +16,23 @@ def read(name):
 
 
 class BaselineTest(unittest.TestCase):
+    def test_recorded_direct_turns(self):
+        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/stream-turns"
+        for frontend in ("onnx", "pt2"):
+            with gzip.open(root/f"{frontend}-screen.json.gz") as source:
+                runs = json.load(source)["runs"]
+            self.assertEqual([r["runtime"].get("stream_turns", 1) for r in runs], [1, 16, 16, 1])
+            self.assertEqual(len({r["peak_mib"] for r in runs}), 1)
+            def outputs(run):
+                return [(s["case"], s["length"], s["ids"]) for s in run["samples"]]
+            for run in runs[1:]:
+                self.assertEqual(outputs(run), outputs(runs[0]))
+            for length in (16, 128, 512):
+                times = [median(s["remaining_ms"] for s in run["samples"]
+                                if s["length"] == length) for run in runs]
+                self.assertLess(max(times[1:3]), min(times[::3]))
+
+
     @classmethod
     def setUpClass(cls):
         cls.report = read("vllm-multipage")

@@ -83,6 +83,7 @@ pub(crate) struct Peer {
     #[cfg(feature = "scheduler")]
     open_batch: std::collections::BTreeSet<String>,
     open_tick: bool,
+    stream_turns: u64,
     #[cfg(feature = "scheduler")]
     open_tick_batch: bool,
     #[cfg(feature = "scheduler")]
@@ -135,6 +136,7 @@ impl Peer {
             #[cfg(feature = "scheduler")]
             open_batch: plan.open_batch.clone(),
             open_tick: false,
+            stream_turns: 1,
             #[cfg(feature = "scheduler")]
             open_tick_batch: false,
             #[cfg(feature = "scheduler")]
@@ -163,6 +165,7 @@ impl Peer {
         {
             peer.open_tick_batch = hello["open_tick_batch"].as_bool() == Some(true);
         }
+        peer.stream_turns = hello["stream_turns"].as_u64().unwrap_or(1).clamp(1, 16);
         peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.batch_budget = hello["batch_budget"].as_bool().unwrap_or(false);

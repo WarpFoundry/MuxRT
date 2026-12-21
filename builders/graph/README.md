@@ -1205,6 +1205,17 @@ MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture \
 
 ### BF16 有标签选择题对照
 
+#### 单会话直接流的连续步数
+
+`muxrt stream deploy.json --reuse --turns 16` 允许支持该能力的工作进程在一次通信中
+连续执行最多 16 步。默认值 1，可设 1 至 16。工作进程通过 hello 的 `stream_turns`
+声明上限。每步独立提交，遇到输出、等待输入、增量或遥测即返回。
+追踪请求、记录日志的执行路径、带调度预算或未声明能力时使用单步。
+这项优化只减少直接流的进程间通信，不改变推理算法和多请求调度。
+
+用 `graph_baseline --screen-turns 16` 在同一部署按 1、16、16、1 比较。
+对照外部引擎时，性能与质量命令均传 `--turns 16`。参见[回放](../../replays/evidence/graph-checkpoint/stream-turns/README.md)。
+
 #### 同一部署分别对照 vLLM 和 SGLang
 
 使用相同检查点、导出文件、AxonMill 计划和 MuxRT 运行包。两个参考引擎的 Python

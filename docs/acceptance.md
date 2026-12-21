@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 直接流的有界连续执行
+
+2026-12-21，MuxRT 与 AxonMill b58491a 完成[单会话连续步数对照](../replays/evidence/graph-checkpoint/stream-turns/README.md)。
+Torch 和 ONNX 入口在 16、128、512 token 三档均缩短了首 token 后 15 个 token 的耗时，
+输出不变，峰值均为 1634 MiB。首 token 收益不稳定，保留单步默认值。两种入口在 384 题中均答对 86 题，
+vLLM 和 SGLang 均答对 87 题，三档 Decode 仍落后于两个引擎，未发布。
+
 ## 同一 BF16 生成部署对照 vLLM 和 SGLang
 
 2026-12-21，AxonMill 0d88c13 和 MuxRT 完成[同卡双入口、双参考引擎对照](../replays/evidence/graph-checkpoint/dual-reference/README.md)。

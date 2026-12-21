@@ -124,11 +124,20 @@ pub fn run(name: &str) -> Result<()> {
 }
 
 fn stream(name: &str, args: &[String]) -> Result<()> {
-    let usage = format!("{name} stream CATALOG [PLAN] [--reuse] < requests-and-chunks.jsonl");
+    let usage =
+        format!("{name} stream CATALOG [PLAN] [--reuse] [--turns N] < requests-and-chunks.jsonl");
     if args.len() == 1 && matches!(args[0].as_str(), "-h" | "--help") {
         println!("{usage}");
         return Ok(());
     }
+    let (args, limit) = match args {
+        [rest @ .., flag, value] if flag == "--turns" => {
+            let n = value.parse::<u64>().context("invalid --turns")?;
+            ensure!((1..=16).contains(&n), "expected --turns 1..16");
+            (rest, n)
+        }
+        _ => (args, 1),
+    };
     let reuse = args.last().is_some_and(|s| s == "--reuse");
     let params = &args[..args.len() - usize::from(reuse)];
     ensure!(
@@ -146,11 +155,12 @@ fn stream(name: &str, args: &[String]) -> Result<()> {
         };
         let mut exec =
             crate::Executor::load(&catalog, plan, path.parent().context("catalog parent")?)?;
-        crate::stream_jsonl(
+        crate::stream::stream_with_turns(
             &mut exec,
             std::io::stdin().lock(),
             std::io::stdout().lock(),
             reuse,
+            limit,
         )
     })
 }

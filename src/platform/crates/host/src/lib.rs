@@ -11,8 +11,8 @@ pub use installed_modules::install_module_check;
 mod service;
 mod settings;
 mod stream;
-pub use stream::stream_jsonl;
 pub use deployment::{install_adapter_tools, load_catalog, resolve_cloud};
+pub use stream::stream_jsonl;
 pub mod launch;
 mod launch_leases;
 pub mod probe;
@@ -260,7 +260,9 @@ impl Executor {
                     InstanceCommand::Cancel { id, .. } => {
                         self.sessions.remove(id);
                     }
-                    InstanceCommand::Step { id, .. } | InstanceCommand::Input { id, .. }
+                    InstanceCommand::Step { id, .. }
+                    | InstanceCommand::StreamTurns { id, .. }
+                    | InstanceCommand::Input { id, .. }
                         if progress.output.is_some() =>
                     {
                         self.sessions.remove(id);
@@ -268,6 +270,7 @@ impl Executor {
                     InstanceCommand::Step {
                         id, start: None, ..
                     }
+                    | InstanceCommand::StreamTurns { id, .. }
                     | InstanceCommand::Input { id, .. } => {
                         if let Some(session) = self.sessions.get_mut(id) {
                             session.checkpoint = None;
@@ -281,6 +284,7 @@ impl Executor {
                 if let InstanceCommand::Step {
                     id, start: None, ..
                 }
+                | InstanceCommand::StreamTurns { id, .. }
                 | InstanceCommand::Input { id, .. } = action
                 {
                     self.sessions.remove(id);

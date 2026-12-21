@@ -118,6 +118,21 @@ inline bool finished(const Json& progress) {
     return progress.contains("output") && !progress.at("output").is_null();
 }
 
+// Only a direct stream with one live session can delegate successive turns.
+// Every step still commits independently. Do not advance past a client event.
+inline Json stream_turns(Session& session, const Json& limit) {
+    if (!limit.is_number_unsigned() || limit < 2 || limit > 16)
+        throw std::invalid_argument("invalid stream turn limit");
+    Json turns = Json::array();
+    for (unsigned i = 0; i < limit.get<unsigned>(); ++i) {
+        turns.push_back(session.step());
+        const auto& row = turns.back();
+        if (finished(row) || row.contains("input_boundary") || row.contains("delta") ||
+            row.contains("telemetry")) break;
+    }
+    return turns;
+}
+
 inline bool needs_batch(const Json& plan, const char* field) {
     if (!plan.contains(field)) return false;
     for (const auto& width : plan.at(field))
@@ -250,7 +265,7 @@ inline Json tick_sessions(StepBatch& batch, Model& model, Sessions& sessions, Js
 
 // The factory receives the installed release root and the assigned plan.
 template<class Factory>
-int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
+int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool stream_turns = false) {
     std::cout.flush();
     std::fflush(stdout);
     int fd = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
@@ -281,6 +296,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                 result = {{"abi", 1}, {"step_budget", true}, {"batch_budget", true},
                           {"open_tick", true}, {"open_tick_batch", true}};
                 detail::advertise_clock(result);
+                if (stream_turns) result["stream_turns"] = 16;
             } else if (op == "prepare_fixed_pool") {
                 if (!memory || model) throw std::runtime_error("fixed allocator unavailable");
                 memory->prepare(msg);
@@ -339,6 +355,20 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
             } else if (op == "open") {
                 auto& request = msg.at("request");
                 detail::open_session(*model, sessions, request.at("id").get<std::string>(), request);
+            } else if (op == "stream_turns" && stream_turns) {
+                auto it = sessions.find(msg.at("id").get<std::string>());
+                if (sessions.size() != 1 || it == sessions.end() || !it->second.boundary.is_null() ||
+                    msg.contains("budget_ms") || msg.contains("deadline_monotonic_ns") || pool)
+                    throw std::runtime_error("stream needs a single runnable session without a budget or resident pool");
+                try {
+                    result = detail::stream_turns(*it->second.state, msg.at("limit"));
+                    const auto& last = result.back();
+                    if (detail::finished(last)) sessions.erase(it);
+                    else it->second.boundary = last.value("input_boundary", Json(nullptr));
+                } catch (...) {
+                    sessions.erase(it);
+                    throw;
+                }
             } else if (op == "tick" || op == "open_tick") {
                 auto& request = op == "tick" ? msg : msg.at("request");
                 const auto id = request.at("id").get<std::string>();

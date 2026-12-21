@@ -3,9 +3,15 @@
 #pragma once
 namespace graph {
 
+// Incremental continuations own only the current prompt segment. Positions
+// in attention history, feedback and client receipts remain absolute.
+static uint64_t prompt_size(const Json& request) {
+    return request.value("_prompt_begin",uint64_t(0))+request.at("token_ids").size();
+}
+
 static uint64_t turn_rows(const Json& request,uint64_t pos,uint32_t limit,uint32_t coalesce_rows) {
     if (!limit) return 1;
-    auto prompt=request.at("token_ids").size();
+    auto prompt=prompt_size(request);
     if (pos>=prompt) return 1;
     if (request.contains("prefill_rows")) {
         const auto& value=request.at("prefill_rows");
@@ -22,7 +28,7 @@ static uint64_t turn_rows(const Json& request,uint64_t pos,uint32_t limit,uint32
 }
 
 static bool prompt_only(const Json& request,uint64_t end) {
-    auto size=request.at("token_ids").size();
+    auto size=prompt_size(request);
     return end<size || (end==size && request.value("more_prompt",false));
 }
 
@@ -33,18 +39,21 @@ __global__ void clear_feedback(int* output,unsigned count) {
 
 static uint64_t token_steps(const Json& request, uint64_t capacity, bool greedy) {
     const auto& tokens=request.at("token_ids");
-    require(tokens.is_array() && !tokens.empty() && tokens.size()<=capacity,"invalid token count");
+    const auto begin=request.value("_prompt_begin",uint64_t(0));
+    require(tokens.is_array() && begin<=capacity && tokens.size()<=capacity-begin &&
+            (begin || !tokens.empty()),"invalid token count");
+    const auto prompt_rows=begin+tokens.size();
     bool prompt=request.value("more_prompt",false);
     bool extend=request.value("more_generation",false);
     require(!(prompt && extend),"ambiguous token boundary");
     if (!greedy) {
         require(!prompt && !extend,"generation plan required");
         require(!request.contains("max_new_tokens"),"generation plan required");
-        return tokens.size();
+        return prompt_rows;
     }
     const auto& n=request.at("max_new_tokens");
-    require(n.is_number_integer() && n>0 && n<=capacity-tokens.size()+1,"invalid generation length");
-    auto steps=tokens.size()+n.get<uint64_t>()-1;
+    require(n.is_number_integer() && n>0 && n<=capacity-prompt_rows+1,"invalid generation length");
+    auto steps=prompt_rows+n.get<uint64_t>()-1;
     require(!(prompt || extend) || steps<capacity,"no capacity for continuation");
     return steps;
 }
@@ -52,14 +61,23 @@ static uint64_t token_steps(const Json& request, uint64_t capacity, bool greedy)
 // At a prompt boundary the next row is still teacher-forced. At a generation
 // boundary the next embedding must consume the previous greedy sample.
 static Json resume_tokens(const Json& input,uint64_t position,const Json& chunk,
-                          uint64_t capacity,uint64_t vocab) {
+                          uint64_t capacity,uint64_t vocab,bool incremental) {
     const auto& data=chunk.at("data");
     require(data.is_object() && data.size()==1,"expected a single continuation field");
     bool more=!chunk.value("end",false);
-    Json updated=input;
+    // Stage metadata and the new segment privately. A failed continuation
+    // leaves the previous cursor intact. Replay needs the full input again.
+    Json updated;
+    if (incremental) {
+        updated=Json::object();
+        for (auto it=input.begin();it!=input.end();++it)
+            if (it.key()!="token_ids") updated[it.key()]=it.value();
+        updated["_prompt_begin"]=prompt_size(input);
+        updated["token_ids"]=Json::array();
+    } else updated=input;
     if (input.value("more_prompt",false)) {
         const auto& ids=data.at("token_ids");
-        require(position==input.at("token_ids").size() && ids.is_array() &&
+        require(position==prompt_size(input) && ids.is_array() &&
                 !ids.empty() && ids.size()<=capacity-position,"invalid prompt continuation");
         auto& tokens=updated.at("token_ids");
         for (const auto& id:ids) {
@@ -108,6 +126,7 @@ __global__ void gather_prompt(const __grid_constant__ PromptIds<Width> prompt,co
 static void embedding(const TensorModel::Frame& frame, const Operand& table, B* output,
                       int capacity, int first, int end, bool greedy) {
     if (frame.position==0) {
+        require(!frame.request.contains("_prompt_begin"),"reserved prompt cursor");
         require(!frame.request.contains("_prediction_begin"),"reserved prediction cursor");
         if (frame.request.contains("stop_ids")) {
             const auto& stops=frame.request.at("stop_ids");
@@ -122,11 +141,13 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
     auto steps=token_steps(frame.request,capacity,greedy);
     require(steps>=unsigned(end),"short token input");
     const auto& ids=frame.request.at("token_ids");
+    const auto begin=frame.request.value("_prompt_begin",uint64_t(0));
+    require(unsigned(first)>=begin,"prompt segment precedes cursor");
     unsigned features=table.shape[1];
     int i=first;
     auto submit=[&](auto prompt,int count) {
         for (int j=0;j<count;++j) {
-            const auto& id=ids.at(i+j);
+            const auto& id=ids.at(i+j-begin);
             require(id.is_number_integer() && id>=0 && id<table.shape[0],"token out of vocabulary");
             prompt.ids[j]=id.get<unsigned>();
         }
@@ -135,7 +156,7 @@ static void embedding(const TensorModel::Frame& frame, const Operand& table, B* 
         check(cudaGetLastError());
         i+=count;
     };
-    const int prompt_end=std::min(end,int(ids.size()));
+    const int prompt_end=std::min(end,int(begin+ids.size()));
     while (i<prompt_end) {
         int count=std::min(int(Prefix::max_prefill),prompt_end-i);
         if (count<=16) submit(PromptIds<16>{},count);
@@ -188,7 +209,7 @@ static Decision finish_tokens(const Json& input, const string& phase, uint64_t p
     auto count=sample.spec().elements();
     auto end=pos+count;
     require(count<=Prefix::max_prefill && end<=steps,"invalid token block");
-    auto prompt=input.at("token_ids").size();
+    auto prompt=prompt_size(input);
     const bool wait=input.value("more_prompt",false) && end==prompt;
     string next=phase=="prefill" && end>=prompt ? "decode" : phase;
     // In a narrowed block only the last slot contains an actual prediction.

@@ -1204,8 +1204,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 logits[1]==values.at(nodes.front().at("args").at(0).get<string>()).shape[0],
                 "incompatible generation vocabulary");
         if (logits[1]>=split_vocab) workspace=workspace_sum(workspace,BufferArena::charge(scan_bytes));
-        resume=[capacity,vocab=logits[1]](const Json& input,uint64_t pos,const Json& chunk){
-            return resume_tokens(input,pos,chunk,capacity,vocab);
+        resume=[capacity,vocab=logits[1],incremental=prefix.phase=="append"](const Json& input,uint64_t pos,const Json& chunk){
+            return resume_tokens(input,pos,chunk,capacity,vocab,incremental);
         };
         lowered.front()["reads"].push_back("sample");
         lowered.push_back({{"id","sample"},{"op","greedy"},{"inputs",{last}}});

@@ -666,6 +666,10 @@ python -m replays.benchmarks.graph_prefill target/release/muxrt "$tmp/worker" "$
 {"append_input":"live","chunk":{"sequence":1,"end":true,"data":{"max_new_tokens":3}}}
 ```
 
+增量图在接受新输入时释放工作进程请求对象里的旧提示 ID，只保留本段输入和绝对位置。
+已提交的 KV 和预测历史仍由执行器管理。完整回放图继续保留全部提示。请求不能设置内部字段
+`_prompt_begin` 和 `_prediction_begin`。
+
 在第一行的 `input` 中增加 `"stream_delta":true` 后，各次 `partial.token_ids` 和最后的 `ok.token_ids` 只返回本次新增的 ID。上例依次返回 14、16、3 个 ID，客户端按顺序拼接。生成位置仍为绝对位置。只有成功接受续写块才会移动输出起点，重试被拒绝的块不会漏掉 token。选项仅适用于支持该字段的贪心生成工作进程。旧工作进程可能忽略此字段，客户端应检查每次返回的数量。该选项不改变 KV 历史或采样。
 
 每个未结束的请求必须至少留一个可用位置。上例要求图容量至少 35，词表覆盖所有输入 ID。收到可重试的拒绝时，使用服务返回的 `next_sequence` 修正该块。若不再继续，可用 `{"cancel":"live"}` 释放会话。此接口不提供跨进程持久化。

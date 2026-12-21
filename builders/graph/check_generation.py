@@ -841,6 +841,27 @@ def check(args, root):
             assert data.get("key_views", {}) == ({"n2": "n0"} if phase == "append" else {})
             graph.package(dest, args.worker, plan=data)
             samples, peak, turns = run(args.host, dest, cases, expected, phase)
+            # A replay still needs the original prompt. Incremental execution
+            # must use absolute positions even after dropping consumed IDs.
+            sdk = [args.host, "stream", dest/"deploy.json", "--reuse"]
+            for field, initial, chunks, final in (
+                ("more_prompt", dict(token_ids=prompt, max_new_tokens=3),
+                 [dict(token_ids=ids[i:i+5]) for i in range(0, 30, 5)], ids[30:]),
+                ("more_generation", dict(token_ids=prompt, max_new_tokens=1, stream_delta=True),
+                 [dict(max_new_tokens=1)] * 32, ids[-1:]),
+            ):
+                job = dict(id="chunks", model="graph", task="forward", input={**initial, field: True})
+                packets = [job] + [dict(sequence=i, end=i+1 == len(chunks), data=chunk)
+                                   for i, chunk in enumerate(chunks)]
+                wire = "".join(json.dumps(packet)+"\n" for packet in packets)
+                result = subprocess.check_output(sdk, input=wire, text=True, timeout=60)
+                replies = list(map(json.loads, result.splitlines()))
+                assert len(replies) == len(packets)
+                for i, reply in enumerate(replies[:-1]):
+                    want = (dict(accepted_tokens=len(prompt)+5*i) if field == "more_prompt" else
+                            dict(position=len(prompt)+i, token_ids=ids[i:i+1]))
+                    assert reply["partial"] == want, reply
+                assert replies[-1]["ok"] == dict(token_ids=final)
             # A stop ends a request even if the client asked for a continuation.
             later = next(i for i, token in enumerate(ids) if token != ids[0])
             for stops, budget, want in [([], 33, ids), ([ids[0]], 1, ids[:1]),
@@ -859,6 +880,7 @@ def check(args, root):
                     row = plain(args.host, dest, dict(token_ids=p, max_new_tokens=n))
                     assert "ok" not in row and reason in str(row), row
                 for extra, reason in ((dict(stream_delta=1), "stream_delta"),
+                                      (dict(_prompt_begin=1), "reserved prompt cursor"),
                                       (dict(_prediction_begin=1), "reserved prediction cursor")):
                     row = plain(args.host, dest, dict(token_ids=prompt, max_new_tokens=2, **extra))
                     assert reason in str(row), row

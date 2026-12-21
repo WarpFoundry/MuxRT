@@ -1411,8 +1411,21 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     if (reserved) arena=std::make_shared<SessionSlot>(arena,workspace);
     SessionMemory memory(plan,plan.at("compute").at(0),std::move(arena),workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
-    auto finish=[width,stepped,tokens,greedy,capacity,iteration,narrow,skip,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
+    auto finish=[width,stepped,tokens,greedy,capacity,iteration,narrow,skip,measure,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {
+        // Preserve the complete forward shape for comparisons with a static
+        // export. Only the host readback is narrowed to the requested row.
+        if (input.contains("trace_score_row")) {
+            const auto& index=input.at("trace_score_row");
+            const auto& shape=value.spec().shape();
+            require(measure && tokens && !greedy && !stepped && !iteration.limit &&
+                    !value.history() && shape.size()==2 && shape[0]==capacity &&
+                    index.is_number_unsigned() && index.get<uint64_t>()<capacity,
+                    "trace_score_row requires a measured full token graph and a valid row");
+            auto row=index.get<uint64_t>();
+            auto* scores=static_cast<const B*>(value.data())+row*shape[1];
+            return {"",Json{{"position",row},{"top_scores",top_scores(scores,shape[1])}},1,"steps"};
+        }
         if (greedy) return finish_tokens(input,phase,pos,capacity,value,checks,narrow,skip);
         if ((iteration.limit && pos+1<iteration.count(input)) ||
             (stepped && pos+1<(tokens ? input.at("token_ids").size() : input.at("values").size()/width))) {

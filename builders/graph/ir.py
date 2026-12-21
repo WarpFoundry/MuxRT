@@ -348,7 +348,7 @@ def _stage_weights(chunks, path):
 
 _PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}
 _PREFIX_FIELDS = {
-    "linear_providers",
+    "linear_providers", "linear_dispatch",
     "axes", "fallback", "contiguous_history", "coalesce_rows", "scratch_slots", "key_views", "history_windows", "history_pages",
     "score_windows", "parallel_linear", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
     "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows",
@@ -397,6 +397,16 @@ def _prepare(ir, plan, batch_size):
         if "contiguous_history" in proof and (proof["contiguous_history"] is not True
                 or plan.get("generation") != "greedy" or fallback is not None):
             raise ValueError("invalid contiguous history plan")
+        if "linear_dispatch" in proof:
+            dispatch = proof["linear_dispatch"]
+            if (not isinstance(dispatch, dict) or set(dispatch) != {"version", "multiprocessors", "choices"}
+                    or type(dispatch["version"]) is not int or dispatch["version"] != 1
+                    or type(dispatch["multiprocessors"]) is not int or not 1 <= dispatch["multiprocessors"] <= 65535
+                    or not isinstance(dispatch["choices"], dict) or not dispatch["choices"]
+                    or any(type(i) is not int or i not in (1, 2) for i in dispatch["choices"].values())
+                    or batch_size != 1 or fallback is not None or plan.get("generation") != "greedy"
+                    or not proof.get("prefill_rows") or "linear_providers" in proof):
+                raise ValueError("invalid linear dispatch")
         if "linear_providers" in proof:
             providers = proof["linear_providers"]
             choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"))
@@ -477,6 +487,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
         raise ValueError("graph inspection disagrees with declared history")
     if "row_range" in ir and batch_size > 1 and info.get("row_batch") != batch_size:
         raise ValueError("worker did not confirm row batch width")
+    if plan is not None and "linear_dispatch" in plan and info.get("linear_dispatch") != plan["linear_dispatch"]:
+        raise ValueError("worker did not confirm linear dispatch")
     if "linear_providers" in ir.get("prefix", {}) and info.get("linear_providers") != ir["prefix"]["linear_providers"]:
         raise ValueError("worker did not confirm linear provider")
     if plan is not None and "coalesce_rows" in plan and info.get("coalesce_rows") != plan["coalesce_rows"]:

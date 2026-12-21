@@ -209,10 +209,23 @@ struct ProjectionChoice {
 struct ProjectionPolicy {
     std::shared_ptr<TensorTuning> timer;
     bool calibrate=false, gates_only=false;
+    // A measured plan is immutable. Never merge it with process-local timing records.
+    std::map<string,size_t> fixed;
+    std::set<string> bound;
     std::function<std::string(const std::string&)> record_name;
     std::map<std::tuple<int,int,int,bool,bool>,std::shared_ptr<ProjectionChoice>> choices;
 
-    ProjectionPolicy(const Json& plan,bool enabled) {
+    ProjectionPolicy(const Json& plan,bool enabled,const Json* dispatch) {
+        if (dispatch) {
+            const auto& entries=dispatch->at("choices");
+            require(entries.is_object() && !entries.empty(),"empty linear dispatch");
+            for (const auto& entry:entries.items()) {
+                const auto& index=entry.value();
+                require(index.is_number_unsigned() && index>0 && index<=2,"invalid linear candidate");
+                fixed.emplace(entry.key(),index.get<size_t>());
+            }
+            return;
+        }
         const char* mode=std::getenv("MUXRT_GRAPH_TUNING");
         const char* cache=std::getenv("MUXRT_CACHE");
         if (!enabled || !mode || !cache || !*cache) return;
@@ -238,16 +251,21 @@ struct ProjectionPolicy {
     }
     std::shared_ptr<ProjectionChoice> bind(int rows,int k,int n,bool gated=false,bool eight=false) {
         if ((gates_only && !gated) || (gated && k%64!=0)) return {};
-        if (!timer || !(rows==1 ? k%64==0 : (eight || rows>=32) && n%32==0)) return {};
+        if ((!timer && fixed.empty()) || !(rows==1 ? k%64==0 : (eight || rows>=32) && n%32==0)) return {};
         auto& choice=choices[{rows,k,n,gated,eight}];
         if (!choice) {
             auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
+            if (!fixed.empty() && !fixed.count(key)) return {};
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
             if (eight) choice->candidates=panels::GridPolicy::eight_candidates(rows,k,n);
             else if (gated) choice->candidates=rows>1 ? 3 : 2;
             else choice->candidates=panels::GridPolicy::candidates(rows,k,n);
-            if (calibrate) choice->calibration=timer;
+            if (!fixed.empty()) {
+                choice->selected=fixed.at(key);
+                require(choice->selected<choice->candidates,"ineligible linear candidate");
+                bound.insert(key);
+            } else if (calibrate) choice->calibration=timer;
             else if (auto winner=timer->cached_winner(key,choice->candidates,choice->medians)) {
                 choice->selected=*winner;
                 choice->record=record_name(key);
@@ -379,12 +397,16 @@ struct Instruction {
         Json work={{"node",index},{"rows",requests ? spec.shape()[0] : size_t(rows)},{"columns",shape[1]},
                    {"rhs_pages",0},{"storage_bytes",spec.bytes()},{"input_columns",args[0].shape[1]},
                    {"projection_kernel",dispatch.name},{"packed",args[1].packed}};
-        if (rows==1 && args[1].eight) work["multiprocessors"]=grid.multiprocessors;
+        work["multiprocessors"]=grid.multiprocessors;
         if (dispatch.tiles) work["tiles"]=dispatch.tiles;
         if (dispatch.groups) work["groups"]=dispatch.groups;
         if (auto selected=requests ? nullptr : choice(rows)) {
             const auto& option=*selected;
             work["selection"]=option.calibration ? "calibrate" : option.medians.empty() ? "miss" : "restored";
+            if (option.selected && option.medians.empty()) {
+                work["selection"]="fixed";
+                work["candidate"]=option.selected;
+            }
             if (!option.medians.empty()) {
                 work["timing_record"]=option.record;
                 work["medians_ms"]=option.medians;
@@ -740,6 +762,16 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         check(cudaGetDevice(&device));
         check(cudaDeviceGetAttribute(&grid.multiprocessors,cudaDevAttrMultiProcessorCount,device));
     }
+    const Json* dispatch=nullptr;
+    if (graph.contains("prefix") && graph.at("prefix").contains("linear_dispatch")) {
+        dispatch=&graph.at("prefix").at("linear_dispatch");
+        const auto& sm=dispatch->at("multiprocessors");
+        require(dispatch->is_object() && dispatch->size()==3 && dispatch->at("version")==1 &&
+                sm.is_number_unsigned() && sm>0 && sm<=65535 && batch==1 && limit && prefix.greedy &&
+                !layouts_in_use && !graph.at("prefix").contains("linear_providers"),"invalid linear dispatch");
+        if (inspected) grid.multiprocessors=sm.get<int>();
+        else require(sm==grid.multiprocessors,"linear dispatch device mismatch");
+    }
     // A weight has one physical layout even when several nodes read it.
     std::set<string> delegated;
     // Only the launch changes between phases. Infer shapes, page leases
@@ -853,7 +885,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         });
         require(packed,"insufficient projection packing workspace");
     }
-    auto policy=std::make_shared<ProjectionPolicy>(plan,!inspected && limit && batch==1);
+    auto policy=std::make_shared<ProjectionPolicy>(plan,!inspected && limit && batch==1,dispatch);
     bool grouped=false;
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
     const bool full_trace=inspected || (flag && string(flag)=="1");
@@ -1066,10 +1098,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             inst.skip_limit=limit;
             inst.coalesce_rows=coalesce_rows;
         }
-        if (policy->timer && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
+        if ((policy->timer || dispatch) && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
             int k=inst.args[0].shape[1], n=shape[1];
             inst.one=policy->bind(1,k,n,op==Op::gated,inst.args[1].eight);
-            if (!last_only && inst.args[1].eight && !policy->gates_only) inst.tails=policy;
+            if (policy->timer && !last_only && inst.args[1].eight && !policy->gates_only) inst.tails=policy;
             if (!last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
                 inst.prompt_rows=limit;
                 inst.prompt=policy->bind(limit,k,n,op==Op::gated,inst.args[1].eight);
@@ -1120,6 +1152,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         lowered.push_back({{"id",id},{"op",key},{"inputs",inputs},{"reads",Json::array()}});
         prefix.bind(lowered.back(),id,size);
+    }
+    if (dispatch) {
+        require(policy->bound.size()==policy->fixed.size(),"unbound linear dispatch");
     }
     iteration.bind(lowered,registry,prefix.states,prefix.groups,scratch,workspace,measure);
     prefix.verify_windows(nodes);
@@ -1224,6 +1259,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+        if (dispatch) (*inspected)["linear_dispatch"]=*dispatch;
         if (!delegated.empty()) (*inspected)["linear_providers"]=graph.at("prefix").at("linear_providers");
         if (iteration.limit) (*inspected)["max_iterations"]=iteration.limit;
         if (range.high) {

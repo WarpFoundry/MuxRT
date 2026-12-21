@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 自回归调度配置对照
+
+2026-12-21，[两组相同计算图的双基准结果](../replays/evidence/graph-checkpoint/stream-comparison/)经 AxonMill 29dff77 复算。
+答题与生成序列在两种配置间完全一致。均未达到 BF16 发布线，保留默认配置，结束本轮绑核实验。
+MuxRT da8b2ceb 已通过两种配置的原生复验。性能测量使用此前的 2df3df1c，不能据此归因于新的选核算法。
+下一轮以跨架构的完整导入、部署、推理和并发验收为主。
+
 ## 自回归 BF16 发布验收未通过
 
 2026-12-21，MuxRT 7eefb64e 与 AxonMill a6527d5 完成[双入口部署与双基准复测](../replays/evidence/graph-checkpoint/paired-stream/)。

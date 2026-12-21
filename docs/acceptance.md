@@ -1,5 +1,18 @@
 # 需求、实现与提交对照
 
+## 图策略选包和回放共用原生设备探测器
+
+2026-12-21，RTX 5060 Ti，测试包 `native-probe`，AxonMill `1691ef3`。
+在 PATH 中无 `nvidia-smi` 的条件下，[安装包回放](../replays/evidence/graph-checkpoint/release-parity/native-probe/graph.json)
+通过 AxonMill 的 `check_mixed_graphs --require-stream`。ONNX 和 Torch 各完成四组文本与图像交错请求、
+常驻流式续传和退出释放检查。两组常驻进程采样均为 1378 MiB。
+
+AxonMill 对[同图批宽 1 和 2 的实测](../replays/evidence/graph-checkpoint/release-parity/native-probe/batch.json)
+执行 `select_batch --max-session-mib 64`，两次生成的[策略](../replays/evidence/graph-checkpoint/release-parity/native-probe/policy.json)
+逐字节一致。MuxRT 在候选顺序颠倒、本地会话预算降至 8 MiB 后仍选中批宽 2。
+预算降至 7 MiB 或改写硬件标识时拒绝选包。会话预算仅覆盖会话预留。
+这里比较的是同一引擎的两个部署方案，跨引擎性能与质量仍需独立验收。
+
 ## 发布包内的常驻 SDK 与分块续传
 
 2026-12-21，RTX 5060 Ti，MuxRT 主包和图构建器测试版本 `auto-history`，AxonMill `1691ef3`。

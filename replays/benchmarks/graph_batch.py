@@ -7,7 +7,8 @@ from pathlib import Path
 import subprocess
 import time
 
-from builders.graph.batch import digest, hardware, inspect, sha
+from builders.graph.batch import digest, inspect, sha
+from builders.graph.device import hardware
 
 
 def jobs(lengths, count, trace=False, *, logits=False, vocab=None):
@@ -177,7 +178,7 @@ def main():
     for key in ("PYTHONPATH", "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
         env.pop(key, None)
     widths, metadata = matched_packages(args.folders, inspect, "forward", args.compare_workers)
-    device = hardware()
+    device = hardware(args.host)
     commands = [[args.host, "run", f/"deploy.json"] for f in args.folders]
     checks = [diagnostic(cmd, env) for cmd in commands]
     if len({h for h, _, _ in checks}) != 1 or any(

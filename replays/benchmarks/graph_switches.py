@@ -5,7 +5,8 @@ import json
 import os
 from pathlib import Path
 
-from builders.graph.batch import hardware, inspect_decoder
+from builders.graph.batch import inspect_decoder
+from builders.graph.device import hardware
 from .graph_baseline import digest
 from .graph_gates import paired_timings, session
 
@@ -32,7 +33,7 @@ def capture(host, folder, lengths, start):
                     raise ValueError("control changed generation")
                 panel[name] = samples
             reports[length] = panel
-    return dict(task="decoder-switch-control", hardware=hardware(), host_sha256=digest(host),
+    return dict(task="decoder-switch-control", hardware=hardware(host), host_sha256=digest(host),
                 sdk_sha256=digest(host.parent/"examples/stream_input"), token_start=start,
                 manifest_sha256=digest(folder/"package/muxrt_model.json"), reports=reports, **info)
 

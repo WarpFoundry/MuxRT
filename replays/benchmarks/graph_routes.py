@@ -6,7 +6,8 @@ from pathlib import Path
 import subprocess
 from statistics import median
 
-from builders.graph.batch import hardware, sha
+from builders.graph.batch import sha
+from builders.graph.device import hardware
 from builders.graph.routes import BATCH_RULES
 from .graph_batch import jobs, outputs, warm
 
@@ -56,7 +57,7 @@ def route_jobs(control, lengths, trace=False):
 
 
 def verify(host, control, routed, policy, lengths, compare_separate=None):
-    if sha(host) != policy["host_sha256"] or hardware() != policy["hardware"]:
+    if sha(host) != policy["host_sha256"] or hardware(host) != policy["hardware"]:
         raise ValueError("route replay host or hardware mismatch")
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin")
     env.pop("PYTHONPATH", None)

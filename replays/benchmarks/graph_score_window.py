@@ -9,7 +9,8 @@ from tempfile import TemporaryDirectory
 
 import torch
 
-from builders.graph.batch import digest, hardware, sha
+from builders.graph.batch import digest, sha
+from builders.graph.device import hardware
 from builders.graph.check_generation import run
 from builders.graph.frontends import onnx_graph, torch_graph
 from .graph_batch import outputs, paired
@@ -103,7 +104,7 @@ def compare(host, worker, optimizer, root):
         assert all(t["output_sha256"] == t["reference_sha256"] for t in trials)
         panels[name] = dict(order=order, trials=trials)
     assert budgets["compact"]["workspace_bytes"] < budgets["ring"]["workspace_bytes"]
-    return dict(hardware=hardware(), host_sha256=sha(host), worker_sha256=sha(worker),
+    return dict(hardware=hardware(host), host_sha256=sha(host), worker_sha256=sha(worker),
                 optimizer_sha256=sha(optimizer), capacity=capacity, generated=17, plans=plans,
                 budgets=budgets, diagnostic_max_error=errors, diagnostic_sha256=digest(previous), panels=panels)
 

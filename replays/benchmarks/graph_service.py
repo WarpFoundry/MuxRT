@@ -10,19 +10,14 @@ import tempfile
 from threading import Barrier
 from time import perf_counter_ns
 
-from builders.graph.batch import hardware, plan_digest, sha
+from builders.graph.device import CudaDevice
+from builders.graph.batch import plan_digest, sha
 from .graph_group import call, serving
 
 
-def cuda_processes():
-    rows = subprocess.check_output(["nvidia-smi", "--query-compute-apps=pid,used_memory",
-                                    "--format=csv,noheader,nounits"], text=True)
-    return {int(pid): mib for pid, mib in (row.split(",") for row in rows.splitlines())}
-
-
-def memory(proc, expected):
+def memory(device, proc, expected):
     result = {}
-    for pid, mib in cuda_processes().items():
+    for pid, mib in device.processes().items():
         try:
             if os.getpgid(pid) == proc.pid:
                 result[pid] = int(mib)
@@ -71,7 +66,7 @@ def prepare(host, group, sources, root):
     return tasks, deployments, binding, graphs
 
 
-def trial(host, deploy, tasks, shared, length, count):
+def trial(device, host, deploy, tasks, shared, length, count):
     with serving(host, deploy) as (sock, proc), ThreadPoolExecutor(2) as pool:
         def pair(i):
             barrier = Barrier(2, timeout=10)
@@ -95,9 +90,9 @@ def trial(host, deploy, tasks, shared, length, count):
 
         for i in range(-4, 0):
             pair(i)
-        before = memory(proc, 1 if shared else 2)
+        before = memory(device, proc, 1 if shared else 2)
         samples = [pair(i) for i in range(count)]
-        after = memory(proc, len(before))
+        after = memory(device, proc, len(before))
         if before.keys() != after.keys():
             raise RuntimeError("CUDA worker restarted")
         return dict(shared=shared, before_mib=sorted(before.values()), after_mib=sorted(after.values()),
@@ -109,9 +104,10 @@ def run(host, group, sources, length, count):
         raise ValueError("use at least 32 pairs and an even request order split")
     with tempfile.TemporaryDirectory() as tmp:
         tasks, deployments, plans, graphs = prepare(host, group, sources, Path(tmp))
-        trials = [trial(host, deployments[shared], tasks, shared, length, count)
+        device = CudaDevice(host)
+        trials = [trial(device, host, deployments[shared], tasks, shared, length, count)
                   for shared in (False, True, True, False)]
-        return dict(hardware=hardware(), host_sha256=sha(host), length=length, token_start=1024,
+        return dict(hardware=device.hardware, host_sha256=sha(host), length=length, token_start=1024,
                     tasks=tasks, plans=plans, graphs=graphs, trials=trials)
 
 

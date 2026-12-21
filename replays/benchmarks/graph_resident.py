@@ -8,7 +8,8 @@ import select
 import subprocess
 from time import perf_counter_ns
 
-from builders.graph.batch import hardware, inspect_decoder, sha
+from builders.graph.batch import inspect_decoder, sha
+from builders.graph.device import hardware
 
 
 def resolve(host, folder, length, decode):
@@ -129,7 +130,7 @@ def capture(host, binary, folders, length, decode, pairs, share_context):
     credit = 192 if share_context else 0
     trials = [trial(binary, plans, identities, length, decode, shared, pairs, credit)
               for shared in (False, True, True, False)]
-    return dict(task="resident-graph-abba", hardware=hardware(), host_sha256=sha(host),
+    return dict(task="resident-graph-abba", hardware=hardware(host), host_sha256=sha(host),
                 probe_sha256=sha(binary), models=identities, length=length, token_start=1024,
                 decode=decode, trials=trials, credit_mib=credit)
 

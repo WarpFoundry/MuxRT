@@ -34,7 +34,8 @@ def measure(host, folder, tokens, expected):
 
 
 def compare_rows(host, folder, widths, lengths, start):
-    from builders.graph.batch import hardware, inspect_decoder, sha
+    from builders.graph.batch import inspect_decoder, sha
+    from builders.graph.device import hardware
     from .graph_scores import score_trace
     from .graph_workspace import trace
 
@@ -72,7 +73,7 @@ def compare_rows(host, folder, widths, lengths, start):
                 report["blocks"].append(blocks)
     if inspect_decoder(folder, max(lengths))[1] != identity:
         raise ValueError("deployment changed during replay")
-    return dict(task="decoder-prefill-comparison", hardware=hardware(), host_sha256=sha(host),
+    return dict(task="decoder-prefill-comparison", hardware=hardware(host), host_sha256=sha(host),
                 sdk_sha256=sha(host.parent/"examples/stream_input"), token_start=start, diagnostic=probes[0],
                 prefill_limit=limit, widths=widths, reports=reports, **identity)
 

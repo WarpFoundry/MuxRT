@@ -7,7 +7,8 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-from builders.graph.batch import hardware, inspect_pair, inspect_decoder
+from builders.graph.batch import inspect_pair, inspect_decoder
+from builders.graph.device import hardware
 from .graph_baseline import digest, LENGTHS, run as monitor
 from .graph_gates import paired_timings, session
 
@@ -134,7 +135,7 @@ def compare(host, folders, length, rotary=False, lengths=LENGTHS, verify_scores=
                         raise ValueError("score trace differs from timed IDs or baseline scores")
                     expected = scores
                 report["top8_sha256"] = hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
-        return dict(files_sha256=identity, workers_sha256=workers, hardware=hardware(),
+        return dict(files_sha256=identity, workers_sha256=workers, hardware=hardware(host),
                     host_sha256=digest(host), reports=reports, **diagnostics)
     import torch
     from .graph_checkpoint import run

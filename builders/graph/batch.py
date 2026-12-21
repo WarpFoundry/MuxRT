@@ -4,7 +4,7 @@ from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
-import subprocess
+from .device import hardware
 
 
 def digest(data):
@@ -124,14 +124,6 @@ def inspect_denoiser(folder, *, requested=None):
                        weights_sha256=sha(package/"diffusion_pytorch_model.safetensors"))
 
 
-def hardware():
-    devices = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version,compute_cap",
-                                       "--format=csv,noheader"], text=True).splitlines()
-    if len(devices) != 1 or not devices[0].strip():
-        raise ValueError("expected one local NVIDIA GPU")
-    return devices[0]
-
-
 def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
     schemas = ("graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
@@ -143,7 +135,7 @@ def select(policy, host, folders, budget):
     if (any(type(x) is not int or x < 1 for x in (width, total, ceiling, budget))
             or width > 8 or total > min(ceiling, budget)):
         raise ValueError("invalid batch size or session budget")
-    if policy["host_sha256"] != sha(host) or policy["hardware"] != hardware():
+    if policy["host_sha256"] != sha(host) or policy["hardware"] != hardware(host):
         raise ValueError("host or device differs from replay")
     by_plan = policy["schema"] in ("graph-routed-plan-v1", "graph-plan-v1", "denoiser-plan-v1")
     diffusion = policy["schema"] in ("denoiser-plan-v1", "denoiser-batch-v1")
@@ -196,7 +188,7 @@ def main(argv=None, *, host=None):
     args = parser.parse_args(argv)
     try:
         print(select(json.loads(args.policy.read_bytes()), host or args.host, args.folders, args.max_session_mib))
-    except (KeyError, ValueError, TypeError, OSError, subprocess.CalledProcessError) as error:
+    except (KeyError, ValueError, TypeError, OSError) as error:
         parser.error(str(error))
 
 

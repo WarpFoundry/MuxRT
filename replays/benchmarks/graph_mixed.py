@@ -6,9 +6,10 @@ import subprocess
 from threading import Barrier
 import time
 
-from builders.graph.batch import hardware, sha
+from builders.graph.device import CudaDevice
+from builders.graph.batch import sha
 from .graph_group import serving, call
-from .graph_service import memory, cuda_processes
+from .graph_service import memory
 
 
 def exercise(host, decoder, diffusion, env, prompt, ids, reference):
@@ -30,7 +31,8 @@ def exercise(host, decoder, diffusion, env, prompt, ids, reference):
             raise ValueError("service resolved a different package")
     jobs = dict(text=dict(model="graph", task="forward", input=prompt),
                 image=dict(model=other, task="diffuse", input=dict(seed=123, steps=7)))
-    if not plans[0]["compute"][0].startswith("cuda:"):
+    device = CudaDevice(host)
+    if plans[0]["compute"][0] != device.queue:
         raise ValueError("expected CUDA placement")
     with serving(host, deploy, env=runtime) as (sock, proc), ThreadPoolExecutor(2) as pool:
         def pair(i):
@@ -57,18 +59,18 @@ def exercise(host, decoder, diffusion, env, prompt, ids, reference):
             return dict(pool.map(request, order))
 
         pair(-1)
-        before = memory(proc, 2)
+        before = memory(device, proc, 2)
         pairs = [pair(i) for i in range(4)]
-        after = memory(proc, 2)
+        after = memory(device, proc, 2)
         if before.keys() != after.keys():
             raise ValueError("resident workers changed")
     for _ in range(30):
-        if not after.keys() & cuda_processes().keys():
+        if not after.keys() & device.processes().keys():
             break
         time.sleep(.1)
     else:
         raise RuntimeError("CUDA workers still resident after shutdown")
     return dict(diffusion_manifest_sha256=manifests[other], decoder_manifest_sha256=manifests["graph"],
                 device_sha256=hashlib.sha256(plans[0]["compute"][0].encode()).hexdigest(),
-                hardware=hardware(), image_input=jobs["image"]["input"], pairs=pairs, released=True,
+                hardware=device.hardware, image_input=jobs["image"]["input"], pairs=pairs, released=True,
                 workers=[dict(before_mib=before[pid], after_mib=after[pid]) for pid in sorted(before)])

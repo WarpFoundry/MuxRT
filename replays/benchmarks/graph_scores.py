@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 
+from builders.graph.device import CudaDevice
 from .graph_baseline import CAPACITY, LENGTHS, NEW, check_package, check_vllm, digest, panel, receive
 
 
@@ -70,8 +71,7 @@ def capture(args):
         raise ValueError("incomplete reference panel")
     if [r["case"] for r in rows] != reference["mismatched_cases"]:
         raise ValueError("inconsistent mismatch list")
-    hardware, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
-                                        text=True).splitlines()
+    hardware = CudaDevice(args.host).label
     if hardware != reference["hardware"]:
         raise ValueError("different GPU or driver")
     env = dict(os.environ, VLLM_NO_USAGE_STATS="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")

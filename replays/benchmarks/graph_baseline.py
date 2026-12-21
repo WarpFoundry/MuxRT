@@ -13,6 +13,7 @@ import tempfile
 from threading import Event, Thread
 from time import perf_counter_ns
 
+from builders.graph.device import CudaDevice
 from .native_stock.paired import Monitor
 
 LENGTHS = (16, 128, 512)
@@ -26,8 +27,7 @@ def digest(path):
 
 
 def environment(host, source):
-    gpu, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
-                                   text=True).splitlines()
+    gpu = CudaDevice(host).label
     return dict(hardware=gpu, host_sha256=digest(host), sdk_sha256=digest(host.parent/"examples/stream_input"),
                 tokenizer_sha256=digest(source/"tokenizer.json"))
 

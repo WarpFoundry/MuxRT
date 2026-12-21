@@ -4,7 +4,8 @@ import json
 import os
 from pathlib import Path
 
-from builders.graph.batch import hardware, inspect, sha
+from builders.graph.batch import inspect, sha
+from builders.graph.device import hardware
 from .graph_batch import diagnostic, matched_packages, outputs, paired
 from .graph_routes import route_jobs, verify
 
@@ -29,7 +30,7 @@ def compare(host, reference, before, after, mixes, *, attention=False, executor=
     # Fixed test fixture only. Never reuse a deployment recommendation after
     # replacing its worker. Deployment qualification requires fresh panels.
     policy = dict(schema="decoder-shared-batch-v1", lengths=route["lengths"],
-                  batch_size=widths[0], host_sha256=sha(host), hardware=hardware())
+                  batch_size=widths[0], host_sha256=sha(host), hardware=hardware(host))
     paths = [folder/"deploy.json" for folder in folders]
     commands = [[host, "run", path] for path in paths]
     env = dict(os.environ, PATH="/nonexistent", MUXRT_POLICY="round-robin")

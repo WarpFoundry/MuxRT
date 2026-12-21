@@ -7,7 +7,8 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from .batch import inspect_pair, hardware, sha
+from .batch import inspect_pair, sha
+from .device import hardware
 
 
 BATCH_RULES = {"decoder-unanimous-v1": "unanimous", "decoder-attention-v1": "shared_attention"}
@@ -53,7 +54,7 @@ def package(policy, host, control, candidate, destination, budget):
     if ((not shared and policy["schema"] != "decoder-lengths-v1") or not isinstance(lengths, list) or not lengths
             or any(type(n) is not int or n < 1 for n in lengths) or lengths != sorted(set(lengths))):
         raise ValueError("invalid decoder route lengths")
-    if policy["hardware"] != hardware() or policy["host_sha256"] != sha(host):
+    if policy["hardware"] != hardware(host) or policy["host_sha256"] != sha(host):
         raise ValueError("different host or hardware")
     folders = (control, candidate)
     metadata, manifests = inspect_pair(folders, max(lengths))

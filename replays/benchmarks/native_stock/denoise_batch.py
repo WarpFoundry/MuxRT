@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from builders.graph.batch import digest, hardware, inspect_denoiser, sha
+from builders.graph.batch import digest, inspect_denoiser, sha
+from builders.graph.device import hardware
 from replays.benchmarks.graph_batch import coverage, matched_packages, paired
 
 
@@ -111,7 +112,7 @@ def main():
     trials = paired(commands, env, outputs, [
         (jobs(model, steps), len(steps), steps, dict(steps=steps))
         for steps in ([4, 3, 1, 2], [3, 3, 3, 3])])
-    print(json.dumps(dict(**metadata, host_sha256=sha(args.host), hardware=hardware(),
+    print(json.dumps(dict(**metadata, host_sha256=sha(args.host), hardware=hardware(args.host),
                           widths=widths, diagnostic_sha256=checks[0][0],
                           shared_requests=[d for _, d, _ in checks],
                           operator_widths=[c for _, _, c in checks], trials=trials), indent=2))

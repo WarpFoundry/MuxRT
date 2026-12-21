@@ -9,7 +9,8 @@ import struct
 import subprocess
 import tempfile
 
-from builders.graph.batch import hardware, inspect_denoiser, sha
+from builders.graph.batch import inspect_denoiser, sha
+from builders.graph.device import hardware
 from .denoise_batch import jobs, outputs
 from .denoise_latents import instrument
 
@@ -68,7 +69,7 @@ def compare(host, pairs, root, builds):
     if widths[0] != 1 or max(widths) < 2 or any(row != results[0] for row in results[1:]):
         raise ValueError("missing serial control or inconsistent FP32 states")
     return dict(widths=widths, steps=steps, deployments=deployments,
-                host_sha256=sha(host), hardware=hardware(), **results[0])
+                host_sha256=sha(host), hardware=hardware(host), **results[0])
 
 
 if __name__ == "__main__":

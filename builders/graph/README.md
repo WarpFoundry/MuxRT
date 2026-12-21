@@ -46,7 +46,7 @@ denoiser.pt2。每对文件须来自同一检查点。CHECKPOINT 指向对应的
 ```
 
 该命令校验归档、解压、调用两个规划器，先检查独立输出，再对每个前端启动一个共用 GPU 的服务，
-用双客户端复验交错调度、输出与进程退出。需要 nvidia-smi 和包含 check_mixed_graphs 的 AxonMill。
+用双客户端复验交错调度、输出与进程退出。需要随主包安装的 `muxrt-cuda-probe` 和包含 check_mixed_graphs 的 AxonMill。
 它将工作目录和缓存限制在
 TMPDIR 下的临时目录，退出后自动删除。只保留重定向的报告。此检查不运行性能基线。
 
@@ -101,6 +101,7 @@ bin/muxrt run candidate/deploy.json < requests.jsonl
 
 ```sh
 cargo build --locked --release -p muxrt --bin muxrt --example stream_input
+g++ -std=c++17 -O2 src/plugins/devices/cuda/native/probe.cpp -ldl -o target/release/muxrt-cuda-probe
 tmp=$(mktemp -d)
 MUXRT_GRAPH_ARCH=sm_120 extensions/graph-cuda/build.sh "$tmp/worker"
 python -m builders.graph.check target/release/muxrt "$tmp/worker"
@@ -693,7 +694,7 @@ operator_widths 根据阶段和物理算子命名，例如融合后使用 decode
 
 ### 离线批宽建议契约
 
-`graph-batch-v1` 仅供部署前选包。任意生产者都可写出相同字段。离线工具核对 schema、batch_size、筛选上限 max_session_mib 及实际预留 total_session_mib，同时执行本地预算上限。候选包中应恰有一个匹配批宽。hardware 沿用单卡 nvidia-smi 的型号、驱动和计算能力三列。host_sha256、worker_sha256 和 weights_sha256 分别绑定原生宿主、工作进程和权重文件。graph_sha256 绑定去除 max_sessions、step_batch 和 open_batch 后的整个包描述，计算方式见 [batch.py](batch.py)。显式检查这三个字段与目标批宽一致。性能评分只用于离线分析。
+`graph-batch-v1` 仅供部署前选包。任意生产者都可写出相同字段。离线工具核对 schema、batch_size、筛选上限 max_session_mib 及实际预留 total_session_mib，同时执行本地预算上限。候选包中应恰有一个匹配批宽。hardware 沿用单卡策略格式中的型号、驱动和计算能力三列。host_sha256、worker_sha256 和 weights_sha256 分别绑定原生宿主、工作进程和权重文件。graph_sha256 绑定去除 max_sessions、step_batch 和 open_batch 后的整个包描述，计算方式见 [batch.py](batch.py)。显式检查这三个字段与目标批宽一致。性能评分只用于离线分析。
 
 用可信来源的建议和包，摘要用于检测错配，不证明来源。校验仅覆盖选包当时的文件和设备，部署时保持制品不变，迁移后重新验证。共享服务与 SDK 仍只需要原生部署文件。原有手动批宽选项保留用于生成测量候选。运行 `python -m unittest builders.graph.test_batch` 可无 GPU 检查拒绝路径。
 
@@ -1306,7 +1307,7 @@ python -m replays.benchmarks.graph_group "$(command -v muxrt)" "$GROUP" "$A" "$B
 ### 双图故障回放
 
 沿用双图服务对照的输入和同一份部署包。此命令会强制终止它自己启动的测试服务的
-一个 worker。Linux 需支持 pidfd、读取本进程的子进程信息及通过 nvidia-smi 查询进程显存。
+一个 worker。Linux 需支持 pidfd、读取本进程的子进程信息及通过随包探测器和 NVML 查询进程显存。
 仅在隔离测试中运行。中断前核对进程组、父进程和可执行文件摘要。两个任务的图都须容纳
 LENGTH 个输入和最多 128 个生成 ID。退避结束后重新提交短请求，验证新进程的结果。
 
@@ -1320,7 +1321,7 @@ python -m replays.benchmarks.graph_recovery "$(command -v muxrt)" "$GROUP" \
 ### 双图服务对照
 
 使用上节的部署目录、两个不同权重的源包和同顺序的原生回放。
-LENGTH 与原生回放相同，取 32 或 64。单卡 Linux 主机需能通过 nvidia-smi 读取进程显存。
+LENGTH 与原生回放相同，取 32 或 64。单卡 Linux 主机需能通过随包探测器和 NVML 读取进程显存。
 每轮启动四次服务。独立布局只改源包的模型名并使用组内同一份 worker，
 保留各自的单会话上限。共驻布局的两个槽共享一个进程。每对各任务一个请求。
 
@@ -2094,7 +2095,9 @@ python3 -I -B replays/benchmarks/native_stock/spatial_import.py \
 ## 安装版计划路由和选择
 
 将同版本主程序和图构建器解压到同一安装根目录。以下命令只需 Python 标准库和
-单卡 NVIDIA 环境中的 nvidia-smi。输入目录必须是可信制品，构建时可能运行其中的
+单卡 NVIDIA 环境中的 NVML。选包和服务回放使用宿主真实路径旁的 `muxrt-cuda-probe`，
+按设备 UUID 读取指纹和进程显存。进程显存是采样时的用量，不能作为峰值。
+探测失败或发现多卡时停止选包。输入目录必须是可信制品，构建时可能运行其中的
 原生 worker。入口自动使用安装目录的 bin/muxrt 核对测量宿主。升级或重新编译宿主后
 需要重新测量。路由和选包都在部署前执行，在线运行无需 Python 或 AxonMill。
 

@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 from types import SimpleNamespace
 
+from builders.graph.device import CudaDevice
 from .graph_baseline import NEW, check_package, panel, run
 
 
@@ -53,8 +54,7 @@ def compare(args):
         raise ValueError("expected identical deployments except diagnostic limit and workspace")
     seed = 2901
     cases = panel(args.source, seed)
-    hardware, = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version",
-                                         "--format=csv,noheader"], text=True).splitlines()
+    hardware = CudaDevice(args.host).label
     reports = dict(uncapped=control, capped=candidate)
     order = ["uncapped", "capped", "capped", "uncapped"]
     reference = None

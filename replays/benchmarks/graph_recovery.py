@@ -8,7 +8,8 @@ import re
 import signal
 from time import monotonic, sleep
 
-from builders.graph.batch import hardware, sha
+from builders.graph.device import CudaDevice
+from builders.graph.batch import sha
 from .graph_group import call, serving
 from .graph_service import memory
 
@@ -42,6 +43,7 @@ def snapshot(row):
 
 
 def replay(host, group, length):
+    device = CudaDevice(host)
     package = group/"package"
     path = package/"muxrt_model.json"
     tasks = json.loads(path.read_bytes())["tasks"]
@@ -59,7 +61,7 @@ def replay(host, group, length):
                     for r in replies}
 
         before = pair()
-        initial = memory(server, 1)
+        initial = memory(device, server, 1)
         pending = [pool.submit(call, sock, request(task, 128)) for task in tasks]
         busy = wait(sock, lambda r: r["state"] == "busy" and r["acknowledged_sessions"] == 2)
         pid = busy["host_cpu"]["pid"]
@@ -70,12 +72,12 @@ def replay(host, group, length):
         lost = [f.result(timeout=10) for f in pending]
         backoff = wait(sock, lambda r: r["state"] == "backoff")
         denied = [call(sock, request(t)) for t in tasks]
-        released = memory(server, 0)
+        released = memory(device, server, 0)
         idle = wait(sock, lambda r: r["recovery"] and r["recovery"]["retry_after_ms"] == 0)
         after = pair()
         ready = wait(sock, lambda r: r["state"] == "ready" and r["bound_sessions"] == 0)
         elapsed = (monotonic()-start)*1000
-        final = memory(server, 1)
+        final = memory(device, server, 1)
         replacement = ready["host_cpu"]["pid"]
         if replacement not in final or pid == replacement:
             raise RuntimeError("expected one replacement CUDA worker")
@@ -88,7 +90,7 @@ def replay(host, group, length):
                     or "worker" not in loss["error"] or "timed out" in loss["error"]):
                 raise ValueError("unexpected worker loss or retry response")
             failures.append(dict(task=task, kind=loss["error_kind"], retry_after_ms=int(match[2])))
-        return dict(hardware=hardware(), host_sha256=sha(host), worker_sha256=worker,
+        return dict(hardware=device.hardware, host_sha256=sha(host), worker_sha256=worker,
                     manifest_sha256=sha(path), tasks=tasks, token_start=1024, length=length,
                     before=before, after=after, recovery_ms=elapsed,
                     changed_worker=True, observed_mib=[initial[pid], sum(released.values()), final[replacement]],

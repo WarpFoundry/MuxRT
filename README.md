@@ -4,6 +4,9 @@ MuxRT is a modular inference runtime for Linux PCs that run several models on th
 hardware. A Rust scheduler decides when each model may run and reserves memory for it.
 Each model runs in its own worker process.
 
+To deliver a local checkpoint with its native executable, [build a runnable
+decoder directory](docs/graph-runtime.md#build-a-runnable-decoder-directory).
+
 The optional [offline graph builder](builders/graph/README.md) adds
 `muxrt import --graph` for supported BF16 Torch exports and ONNX graphs.
 For a local supported checkpoint, use the smaller decoder builder and

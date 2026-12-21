@@ -17,6 +17,28 @@ bin/muxrt import --graph model.onnx onnx-deployment
 bin/muxrt import --graph model.pt2 torch-deployment
 ```
 
+## Build a runnable decoder directory
+
+Extract decoder-runtime and decoder-builder together on the build host.
+Use AxonMill b3b50af or a compatible standalone optimizer and the build
+dependencies listed below. Start with a trusted local checkpoint that
+includes tokenizer.json and EOS IDs.
+
+```sh
+"$OPTIMIZER" decoder-v1 --muxrt "$PWD/bin/muxrt" --checkpoint "$CHECKPOINT" \
+  --capacity 128 --stream-turns 16 --bundle-runtime --audit-weights --output decoder
+decoder/bin/muxrt generate decoder "The capital of France is" 12
+```
+
+Copy the complete decoder directory to a compatible Linux NVIDIA machine.
+The executable, probe, worker, model, tokenizer and runtime notices travel
+together. Python, the graph builder and the optimizer stay on the build
+machine. Use a compatible driver and install any optional backend libraries
+required by the selected plan. Review checkpoint licensing before redistribution.
+
+This checks both source formats and runs a short native generation before
+delivery. Use the paired workflow below to qualify both deployments.
+
 ## Build a paired BF16 decoder from a local checkpoint
 
 Use a standalone AxonMill optimizer with checkpoint support and a trusted

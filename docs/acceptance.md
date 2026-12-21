@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 自回归独立运行目录
+
+2026-12-21，AxonMill b3b50af 与 MuxRT 本机 decoder-runtime、decoder-builder 预览包
+通过[独立目录构建](graph-runtime.md#build-a-runnable-decoder-directory)。RTX 5060 Ti 上，
+SmolLM2-135M-Instruct 和 Qwen3-0.6B 分别核验 272 和 311 个参数张量。
+移动输出目录和原安装后，运行 `.github/scripts/smoke-decoder-bundle.sh DIRECTORY`，
+仅保留随包 bin 目录作为 PATH，两个模型均完成两次独立启动，首词均为 Paris，
+每个模型两次输出逐字节一致。测试覆盖同机迁移和功能，跨设备兼容性与发布基准仍待验证。
+
 ## 自回归分阶段执行
 
 2026-12-21，AxonMill a9bf0e1 和 MuxRT 已支持 Torch Export 与 ONNX 分阶段执行计划。

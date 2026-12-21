@@ -8,7 +8,7 @@ import subprocess
 import time
 
 from builders.graph.batch import digest, inspect, sha
-from builders.graph.wire import outputs
+from builders.graph.wire import channel, outputs, read_line
 from builders.graph.device import hardware
 
 
@@ -115,27 +115,18 @@ def diagnostic(cmd, env):
 
 @contextmanager
 def warm(cmd, env, validate=outputs, *, on_start=None):
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          env=env, start_new_session=on_start is not None) as proc:
-        try:
-            if on_start:
-                on_start(proc.pid)
+    with channel(cmd, env=env, start_new_session=on_start is not None, shutdown=15) as proc:
+        if on_start:
+            on_start(proc.pid)
 
-            def exchange(wire, size, count):
-                start = time.perf_counter_ns()
-                proc.stdin.write(wire)
-                proc.stdin.flush()
-                lines = [proc.stdout.readline() for _ in range(size)]
-                elapsed = (time.perf_counter_ns()-start)/1e6
-                return validate(list(map(json.loads, lines)), size, count), elapsed
-            yield exchange
-        finally:
-            proc.stdin.close()
-            try:
-                proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                raise
+        def exchange(wire, size, count):
+            start = time.perf_counter_ns()
+            proc.stdin.write(wire)
+            proc.stdin.flush()
+            lines = [read_line(proc)[0] for _ in range(size)]
+            elapsed = (time.perf_counter_ns()-start)/1e6
+            return validate(list(map(json.loads, lines)), size, count), elapsed
+        yield exchange
 
 
 def paired(commands, env, validate, workloads):

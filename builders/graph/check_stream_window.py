@@ -9,6 +9,7 @@ from time import perf_counter_ns
 import torch
 
 from .ir import Graph
+from .wire import channel, receive
 
 
 def package(root, workers, optimizer, poison=None):
@@ -43,11 +44,11 @@ def check(root, host, workers, optimizer):
     samples = []
     for index in (0, 1, 1, 0):
         cmd = [host, "stream", deployments[index], "--reuse", "--turns", "16"]
-        with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+        with channel(cmd) as proc:
             def exchange(row, expected):
-                proc.stdin.write(json.dumps(row)+"\n")
+                proc.stdin.write((json.dumps(row)+"\n").encode())
                 proc.stdin.flush()
-                reply = json.loads(proc.stdout.readline())
+                reply, _ = receive(proc)
                 if reply != expected:
                     raise ValueError((reply, expected))
             ids = [(i+1)%64 for i in range(96)]
@@ -64,9 +65,6 @@ def check(root, host, workers, optimizer):
                 exchange(job(i, 96), dict(ok=dict(token_ids=ids)))
                 times.append(perf_counter_ns()-start)
             samples.append(dict(worker=index, latency_ns=times))
-            proc.stdin.close()
-            if proc.wait(timeout=30):
-                raise RuntimeError("stream failed")
     errors = []
     for position in (1, 8, 16, 17, 18):
         deploy, = package(root/f"bad-{position}", workers[:1], optimizer, position)

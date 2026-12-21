@@ -3,12 +3,12 @@ import argparse
 import json
 import os
 from pathlib import Path
-import select
 import shutil
 import subprocess
 import tempfile
 
 from builders.graph.batch import sha
+from builders.graph.wire import channel, receive
 
 
 def outputs(lines, requests):
@@ -31,16 +31,11 @@ def stream(host, deploy, env, prompt, expected):
     """Wait for each input boundary before sending the next line."""
     command = [host, "stream", deploy, "--reuse"]
     replies = []
-    with subprocess.Popen(command, cwd=deploy.parent, env=env, stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, text=True) as proc:
+    with channel(command, cwd=deploy.parent, env=env) as proc:
         def exchange(message, reply):
-            print(json.dumps(message), file=proc.stdin, flush=True)
-            if not select.select([proc.stdout], [], [], 60)[0]:
-                raise TimeoutError("stream did not flush a reply")
-            line = proc.stdout.readline()
-            if not line:
-                raise RuntimeError(f"stream closed before reply, exit {proc.wait(timeout=5)}")
-            actual = json.loads(line)
+            proc.stdin.write((json.dumps(message)+"\n").encode())
+            proc.stdin.flush()
+            actual, _ = receive(proc, 60)
             replies.append(actual)
             if json.dumps(actual, sort_keys=True) != json.dumps(reply, sort_keys=True):
                 raise ValueError("streamed result differs from service")
@@ -50,22 +45,15 @@ def stream(host, deploy, env, prompt, expected):
 
         count = len(expected)
         final = dict(ok=dict(token_ids=expected))
-        try:
-            if count > 1:
-                exchange(start(token_ids=prompt, max_new_tokens=1, more_generation=True),
-                         dict(partial=dict(position=len(prompt), token_ids=expected[:1])))
-                exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=count-1)), final)
-            if len(prompt) > 1:
-                exchange(start(token_ids=prompt[:1], max_new_tokens=count, more_prompt=True),
-                         dict(partial=dict(accepted_tokens=1)))
-                exchange(dict(sequence=0, end=True, data=dict(token_ids=prompt[1:])), final)
-            exchange(start(token_ids=prompt, max_new_tokens=count), final)
-            proc.stdin.close()
-            if proc.wait(timeout=30) or proc.stdout.read():
-                raise ValueError("unexpected stream termination")
-        finally:
-            if proc.poll() is None:
-                proc.kill()
+        if count > 1:
+            exchange(start(token_ids=prompt, max_new_tokens=1, more_generation=True),
+                     dict(partial=dict(position=len(prompt), token_ids=expected[:1])))
+            exchange(dict(sequence=0, end=True, data=dict(max_new_tokens=count-1)), final)
+        if len(prompt) > 1:
+            exchange(start(token_ids=prompt[:1], max_new_tokens=count, more_prompt=True),
+                     dict(partial=dict(accepted_tokens=1)))
+            exchange(dict(sequence=0, end=True, data=dict(token_ids=prompt[1:])), final)
+        exchange(start(token_ids=prompt, max_new_tokens=count), final)
     return replies
 
 

@@ -6,13 +6,13 @@ import os
 from pathlib import Path
 import random
 from statistics import median
-import subprocess
 import sys
 import tempfile
-from threading import Event, Thread
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from time import perf_counter_ns
 
-from builders.graph.wire import receive
+from builders.graph.wire import channel, receive
 from builders.graph.batch import plan_digest
 from builders.graph.device import CudaDevice
 from .native_stock.paired import Monitor
@@ -199,36 +199,32 @@ def run(args, engine, cases, cache):
     measured = Event()
     settings = None
     samples = []
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          env=env, start_new_session=True) as proc:
+    with channel(command, env=env, start_new_session=True, shutdown=60) as proc:
         def watch():
             while not stop.wait(.01):
                 used = monitor.sample(proc.pid)
                 peak[0] = max(peak[0], used)
                 if measured.is_set():
                     peak[1] = max(peak[1], used)
-        thread = Thread(target=watch)
-        thread.start()
-        try:
-            if not native:
-                settings, _ = receive(proc, 600)
-                (check_sglang if engine == "sglang" else check_vllm)(settings, capacity=capacity)
-                if args.capture_lengths and not {1, *LENGTHS}.issubset(settings["runtime"]["capture_sizes"]):
-                    raise ValueError("requested CUDA graph sizes were not applied")
-            for i, (length, prompt) in enumerate(cases):
-                if i == 2*len(LENGTHS):
-                    if native and placement:
-                        settings = placement_state(proc.pid, placement, turns)
-                    measured.set()
-                result = request(proc, native, prompt, str(i))
-                if measured.is_set():
-                    samples.append(dict(case=i, length=length, **result))
-        finally:
-            proc.stdin.close()
-            stop.set()
-            thread.join()
-            if proc.wait(timeout=60):
-                raise RuntimeError(f"{engine} failed")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            observed = pool.submit(watch)
+            try:
+                if not native:
+                    settings, _ = receive(proc, 600)
+                    (check_sglang if engine == "sglang" else check_vllm)(settings, capacity=capacity)
+                    if args.capture_lengths and not {1, *LENGTHS}.issubset(settings["runtime"]["capture_sizes"]):
+                        raise ValueError("requested CUDA graph sizes were not applied")
+                for i, (length, prompt) in enumerate(cases):
+                    if i == 2*len(LENGTHS):
+                        if native and placement:
+                            settings = placement_state(proc.pid, placement, turns)
+                        measured.set()
+                    result = request(proc, native, prompt, str(i))
+                    if measured.is_set():
+                        samples.append(dict(case=i, length=length, **result))
+            finally:
+                stop.set()
+            observed.result()
     if not peak[1]:
         raise RuntimeError(f"no tracked GPU process for {engine}")
     return dict(engine=engine, runtime=settings, peak_mib=peak[0]/2**20,

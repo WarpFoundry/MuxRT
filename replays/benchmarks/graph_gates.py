@@ -5,13 +5,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import select
 import shutil
 from statistics import median
 import subprocess
 import sys
 import tempfile
 import time
+
+from builders.graph.wire import channel, receive
 
 
 def session(stack, host, folder, tuning_cache=None, *, cache_dir=None):
@@ -21,19 +22,15 @@ def session(stack, host, folder, tuning_cache=None, *, cache_dir=None):
         env.pop(key, None)
     deploy = folder/"deploy.json"
     command = [host, "stream", deploy, "--reuse"]
-    proc = stack.enter_context(subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    proc = stack.enter_context(channel(command, env=env))
 
     def exchange(message):
         data = (json.dumps(message)+"\n").encode()
         start = time.perf_counter_ns()
         proc.stdin.write(data)
         proc.stdin.flush()
-        if not select.select([proc.stdout], [], [], 60)[0]:
-            proc.kill()
-            raise TimeoutError("SDK response")
-        line = proc.stdout.readline()
-        elapsed = (time.perf_counter_ns()-start)/1e6
-        return json.loads(line), elapsed
+        reply, end = receive(proc, 60)
+        return reply, (end-start)/1e6
 
     return exchange
 

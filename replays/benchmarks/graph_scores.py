@@ -9,7 +9,8 @@ import sys
 import tempfile
 
 from builders.graph.device import CudaDevice
-from .graph_baseline import CAPACITY, LENGTHS, NEW, check_package, check_vllm, digest, panel, receive
+from builders.graph.wire import channel, receive
+from .graph_baseline import CAPACITY, LENGTHS, NEW, check_package, check_vllm, digest, panel
 
 
 def token_scores(host, folder, prompt, count, cache, case=0):
@@ -87,27 +88,20 @@ def capture(args):
     stock = Path(__file__).resolve().parent/"native_stock"
     command = [sys.executable, stock/"client_vllm.py", args.source, str(NEW), str(CAPACITY),
                json.dumps([1, *LENGTHS]), "--raw-scores"]
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          env=dict(env, PYTHONPATH=str(stock))) as proc:
-        try:
-            settings, _ = receive(proc, 600)
-            check_vllm(settings)
-            if settings != second["runtime"]:
-                raise ValueError("vLLM configuration changed")
-            for row in rows:
-                job = dict(id=str(row["case"]), input=dict(input_ids=cases[row["case"]][1], max_new_tokens=NEW))
-                proc.stdin.write((json.dumps([job])+"\n").encode())
-                proc.stdin.flush()
-                result, _ = receive(proc)
-                if (result["id"] != job["id"] or result["ok"]["token_ids"] != row["vllm"]["ids"]
-                        or len(result["ok"]["top_scores"]) != NEW):
-                    raise ValueError("reference diagnostic changed output or skipped positions")
-                row["vllm"]["scores"] = result["ok"]["top_scores"][row["step"]]
-        finally:
-            proc.stdin.close()
-            proc.wait(timeout=60)
-    if proc.returncode:
-        raise RuntimeError("reference process failed")
+    with channel(command, env=dict(env, PYTHONPATH=str(stock)), shutdown=60) as proc:
+        settings, _ = receive(proc, 600)
+        check_vllm(settings)
+        if settings != second["runtime"]:
+            raise ValueError("vLLM configuration changed")
+        for row in rows:
+            job = dict(id=str(row["case"]), input=dict(input_ids=cases[row["case"]][1], max_new_tokens=NEW))
+            proc.stdin.write((json.dumps([job])+"\n").encode())
+            proc.stdin.flush()
+            result, _ = receive(proc)
+            if (result["id"] != job["id"] or result["ok"]["token_ids"] != row["vllm"]["ids"]
+                    or len(result["ok"]["top_scores"]) != NEW):
+                raise ValueError("reference diagnostic changed output or skipped positions")
+            row["vllm"]["scores"] = result["ok"]["top_scores"][row["step"]]
     return dict(reference_sha256=digest(args.reference), identity=identity, host_sha256=digest(args.host),
                 prompts_sha256=reference["prompts_sha256"], rows=rows)
 

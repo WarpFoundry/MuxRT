@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 from threading import Event
 from time import perf_counter_ns
@@ -14,7 +13,7 @@ from .batch import decoder_identity, digest, inspect_pair, sha, static_identity
 from .device import CudaDevice
 from .native import collapse
 from .libraries import hashes
-from .wire import receive
+from .wire import channel, receive
 from . import graph_bursts
 
 
@@ -117,8 +116,7 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
         if bursts:
             command = [host, "run", folder/"deploy.json"]
             env["MUXRT_POLICY"] = scheduler
-        with subprocess.Popen(command, env=env,
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True) as proc:
+        with channel(command, env=env, start_new_session=True) as proc:
             def watch():
                 peak = 0
                 while not stop.wait(.01):
@@ -153,13 +151,8 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
                                 ready = perf_counter_ns()-begin
                                 warm = monitor.sample(proc.pid)
                     final = monitor.sample(proc.pid)
-                    proc.stdin.close()
-                    if proc.wait(timeout=30) or proc.stdout.read():
-                        raise RuntimeError("unexpected stream termination")
                 finally:
                     stop.set()
-                    if proc.poll() is None:
-                        proc.kill()
                 peak = max(observed.result(), warm, final)
         if bursts:
             widths = [protocol.bindings(command, env, case, expected)

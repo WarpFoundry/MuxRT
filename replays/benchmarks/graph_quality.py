@@ -5,12 +5,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
+from builders.graph.wire import channel, receive
 from .graph_baseline import (check_package, check_sglang, check_vllm, digest, environment,
-                             placement_state, receive, reference_command, stream_command)
+                             placement_state, reference_command, stream_command)
 
 LABELS = Path(__file__).resolve().parents[1]/"evidence/agent-mix/channel/labels.json.gz"
 CAPACITY = 640
@@ -89,47 +89,41 @@ def run(args, name, prompts, cache, *, scores=False):
         if scores:
             command.append("--raw-scores")
     settings = None
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as proc:
-        try:
+    with channel(command, env=env, shutdown=60) as proc:
+        if not native:
+            settings, _ = receive(proc, 600)
+            (check_sglang if name == "sglang" else check_vllm)(settings, capacity=CAPACITY, generated=1)
+        def query(i):
+            job = dict(id=str(i), model="graph", task="forward",
+                       input=dict(token_ids=prompts[i], max_new_tokens=1))
+            if scores and native:
+                job["trace"] = True
+                job["input"]["trace_top_scores"] = True
             if not native:
-                settings, _ = receive(proc, 600)
-                (check_sglang if name == "sglang" else check_vllm)(settings, capacity=CAPACITY, generated=1)
-            def query(i):
-                job = dict(id=str(i), model="graph", task="forward",
-                           input=dict(token_ids=prompts[i], max_new_tokens=1))
-                if scores and native:
-                    job["trace"] = True
-                    job["input"]["trace_top_scores"] = True
-                if not native:
-                    job = [dict(id=str(i), input=dict(input_ids=prompts[i], max_new_tokens=1))]
-                proc.stdin.write((json.dumps(job)+"\n").encode())
-                proc.stdin.flush()
-                result, _ = receive(proc)
-                token, = result["ok"]["token_ids"]
-                if (not native and result["id"] != str(i)) or type(token) is not int or token < 0:
-                    raise ValueError("invalid answer")
-                if scores:
-                    if native:
-                        ranked, = [op["top_scores"] for step in result["trace"]
-                                   for op in step["resources"]["operators"]
-                                   if "top_scores" in op and op["position"] == len(prompts[i])-1]
-                    else:
-                        ranked, = result["ok"]["top_scores"]
-                    if len(ranked) != 8 or ranked[0][0] != token:
-                        raise ValueError("raw score trace does not reproduce greedy selection")
-                    return token, ranked
-                return token
-            answers = [query(i) for i in range(len(prompts))]
-            if native:
-                settings = placement_state(proc.pid, args.cpu_placement, turns)
-            for i in reversed(range(len(prompts))):
-                if query(i) != answers[i]:
-                    raise ValueError(f"unstable answer for {i} on {name}")
-        finally:
-            proc.stdin.close()
-            proc.wait(timeout=60)
-    if proc.returncode:
-        raise RuntimeError(f"{name} failed")
+                job = [dict(id=str(i), input=dict(input_ids=prompts[i], max_new_tokens=1))]
+            proc.stdin.write((json.dumps(job)+"\n").encode())
+            proc.stdin.flush()
+            result, _ = receive(proc)
+            token, = result["ok"]["token_ids"]
+            if (not native and result["id"] != str(i)) or type(token) is not int or token < 0:
+                raise ValueError("invalid answer")
+            if scores:
+                if native:
+                    ranked, = [op["top_scores"] for step in result["trace"]
+                               for op in step["resources"]["operators"]
+                               if "top_scores" in op and op["position"] == len(prompts[i])-1]
+                else:
+                    ranked, = result["ok"]["top_scores"]
+                if len(ranked) != 8 or ranked[0][0] != token:
+                    raise ValueError("raw score trace does not reproduce greedy selection")
+                return token, ranked
+            return token
+        answers = [query(i) for i in range(len(prompts))]
+        if native:
+            settings = placement_state(proc.pid, args.cpu_placement, turns)
+        for i in reversed(range(len(prompts))):
+            if query(i) != answers[i]:
+                raise ValueError(f"unstable answer for {i} on {name}")
     return answers, settings
 
 

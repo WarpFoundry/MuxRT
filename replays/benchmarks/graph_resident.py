@@ -4,12 +4,12 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
-import select
 import subprocess
 from time import perf_counter_ns
 
 from builders.graph.batch import inspect_decoder, sha
 from builders.graph.device import hardware
+from builders.graph.wire import channel, receive
 
 
 def resolve(host, folder, length, decode):
@@ -39,7 +39,7 @@ def resolve(host, folder, length, decode):
 
 class Worker:
     def __init__(self, stack, binary, plans, identities, credit):
-        self.proc = stack.enter_context(subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+        self.proc = stack.enter_context(channel([binary]))
         self.domain, = next(iter(plans.values()))["compute"]
         self.peak = sum(identities[key]["peak_mib"] for key in plans) - credit
         outside = sum(identities[key]["outside_mib"] for key in plans)
@@ -49,10 +49,7 @@ class Worker:
     def call(self, **cmd):
         self.proc.stdin.write((json.dumps(cmd)+"\n").encode())
         self.proc.stdin.flush()
-        if not select.select([self.proc.stdout], [], [], 60)[0]:
-            self.proc.kill()
-            raise TimeoutError("native worker")
-        reply = json.loads(self.proc.stdout.readline())
+        reply, _ = receive(self.proc, 60)
         if "error" in reply:
             raise RuntimeError(reply["error"])
         return reply["ok"]

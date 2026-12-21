@@ -10,6 +10,8 @@
 
 以[两种拓扑的 BF16 外部对标](../replays/evidence/graph-checkpoint/step-suite/)为起点。优先解决两种拓扑对 SGLang 的全长度解码差距和对 vLLM 的 512 输入双阶段差距，单独验收长输入首 token 与逐题准确率。AxonMill 评估整图候选，MuxRT 复核并执行计划。每次改动使用相同安装包交叉复测两种拓扑。单模型、单算子或仅内部计划的加速不能代替发布验收。扩散相关工作暂停。
 
+[双入口解码测量](../replays/evidence/graph-checkpoint/step-overlap/)显示，连续 15 步的图间间隔合计中位数仅 0.011–0.014 毫秒。优先评估能缩短 GPU 整图执行时间的计划，暂缓为减少主机端重复录图引入跨请求缓存。
+
 ### 模型接入边界
 
 自回归发布入口为 Torch Export 和 ONNX 导入。离线生成可独立运行的模型目录，

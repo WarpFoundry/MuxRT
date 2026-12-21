@@ -152,21 +152,38 @@ class ImportStreamTest(unittest.TestCase):
             base = Path(tmp)
             (base/"package").mkdir()
             weights = base/"package/weights.bin"
-            weights.write_bytes(b"private")
-            plan = {"weights_sha256": hashlib.sha256(weights.read_bytes()).hexdigest()}
-            reports = [dict(manifest={"index": n}, mapping={}) for n in range(2)]
-            with patch("builders.graph.ir.inspect_plans", return_value=reports):
+            graph = self.graph(lambda _: bytes(8))
+            ir = graph.logical_graph()
+            manifest = dict(abi=1, model="graph", targets=dict(cuda=dict(worker_options=dict(graph=ir))))
+            (weights.parent/"muxrt_model.json").write_text(json.dumps(manifest))
+            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources)))
+            data = b"".join(graph._chunks())
+            weights.write_bytes(data)
+            plan = dict(version=1, **graph.identity(), axes=["rows"]*len(ir["nodes"]), fallback="replay", history=[])
+            info = dict(version=1, execution_plan=dict(states={}), workspace_bytes=512,
+                        state_spec=None, scratch_slots=[512])
+            with patch("builders.graph.ir._inspect", return_value=[info, info]) as inspect, \
+                    patch("builders.graph.ir.hashlib.file_digest", side_effect=AssertionError("second pass")):
                 dest = base/"group"
                 stage_plans(base, dest, __file__, plans=[plan, plan])
                 a, b = [dest/str(n)/"package/weights.bin" for n in range(2)]
                 self.assertTrue(a.samefile(b))
                 self.assertFalse(weights.samefile(a))
-                self.assertEqual(json.loads((b.parent/"muxrt_model.json").read_bytes()), {"index": 1})
+                self.assertEqual((a.parent/"muxrt_model.json").read_bytes(), (b.parent/"muxrt_model.json").read_bytes())
                 with self.assertRaises(FileExistsError):
                     stage_plans(base, dest, __file__, plans=[plan, plan])
+                def replace(*args, **kwargs):
+                    (base/"replacement").write_bytes(data)
+                    (base/"replacement").replace(weights)
+                    return [info, info]
+
+                inspect.side_effect = replace
+                with self.assertRaisesRegex(ValueError, "changed during inspection"):
+                    stage_plans(base, base/"bad", __file__, plans=[plan, plan])
+                self.assertFalse((base/"bad").exists())
                 weights.write_bytes(b"changed")
-                self.assertEqual(a.read_bytes(), b"private")
-                with self.assertRaisesRegex(ValueError, "changed during staging"):
+                self.assertEqual(a.read_bytes(), data)
+                with self.assertRaisesRegex(ValueError, "weights_sha256"):
                     stage_plans(base, base/"bad", __file__, plans=[plan, plan])
                 self.assertFalse((base/"bad").exists())
 

@@ -291,6 +291,10 @@ def inspect_plan(base, worker, *, plan, batch_size=1, max_sessions=None):
 
 def inspect_plans(base, worker, *, plans, batch_size=1, max_sessions=None):
     """Check a group of plans against one open weight revision, without staging them."""
+    return _inspect_plans(base, worker, plans, batch_size, max_sessions)
+
+
+def _inspect_plans(base, worker, plans, batch_size, max_sessions, *, stage=None):
     if not isinstance(plans, list) or not plans or not all(isinstance(p, dict) for p in plans):
         raise ValueError("expected a nonempty list of prefix plans")
     package, ir, sources = _read_base(base, plans[0])
@@ -310,7 +314,14 @@ def inspect_plans(base, worker, *, plans, batch_size=1, max_sessions=None):
     reports = []
     with path.open("rb") as stream:
         before = os.fstat(stream.fileno())
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if stage is None:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        else:
+            # One open revision supplies both the inspection digest and all
+            # private trials. No second pass through the caller's weights.
+            size, digest = _stage_weights(iter(lambda: stream.read(1 << 20), b""), stage)
+            if size != before.st_size:
+                raise ValueError("weights changed during staging")
         if plans[0].get("weights_sha256") != digest:
             raise ValueError("prefix plan mismatch: weights_sha256")
         requests = [_request(graph, batch_size, max_sessions=max_sessions) for graph, _ in prepared]
@@ -608,12 +619,8 @@ def stage_plans(base, destination, worker, *, plans, batch_size=1, max_sessions=
         first = group/"0/package"
         first.mkdir(parents=True)
         shutil.copy2(worker, first/"worker")
-        reports = inspect_plans(base, first/"worker", plans=plans, batch_size=batch_size,
-                                max_sessions=max_sessions)
-        # Hash the private copy too. The base may have changed since inspection.
-        _, digest = _stage_weights(_file_chunks(Path(base)/"package/weights.bin"), first/"weights.bin")
-        if digest != plans[0]["weights_sha256"]:
-            raise ValueError("weights changed during staging")
+        reports = _inspect_plans(base, first/"worker", plans, batch_size, max_sessions,
+                                 stage=first/"weights.bin")
         for index, report in enumerate(reports):
             root = group/str(index)
             if index:

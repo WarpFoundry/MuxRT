@@ -10,11 +10,11 @@ def python_plugin_name(name, interpreter):
 
 def read_deployment(path, roots):
     if path is None:
-        return [(root, {}) for root in roots], False, None, None
+        return [(root, {}) for root in roots], False, None, None, None
     data = json.loads(path.read_text())
     if (
         not isinstance(data, dict)
-        or set(data) - {"models", "offline", "step_slice_ms", "scheduler"}
+        or set(data) - {"models", "offline", "step_slice_ms", "scheduler", "direct_stream"}
         or type(data.get("offline", False)) is not bool
         or "models" not in data
         or not isinstance(data["models"], list)
@@ -96,7 +96,12 @@ def read_deployment(path, roots):
         models.append((folder, row))
     if roots:
         raise ValueError("give model paths in --deployment or as positional arguments")
-    return models, data.get("offline", False), slice_ms, scheduler
+    stream = data.get("direct_stream")
+    if stream is not None and (not isinstance(stream, dict) or set(stream) != {"turns", "cpu_placement"}
+            or type(stream["turns"]) is not int or not 1 <= stream["turns"] <= 16
+            or stream["cpu_placement"] not in ("inherit", "compact", "pair")):
+        raise ValueError("invalid direct stream profile")
+    return models, data.get("offline", False), slice_ms, scheduler, stream
 
 
 def accelerator_class(queue_id, queues):

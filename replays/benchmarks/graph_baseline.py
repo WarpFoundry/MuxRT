@@ -13,7 +13,7 @@ from threading import Event
 from time import perf_counter_ns
 
 from builders.graph.wire import channel, receive
-from builders.graph.batch import plan_digest
+from builders.graph.batch import plan_digest, stream_binding
 from builders.graph.device import CudaDevice
 from .native_stock.paired import Monitor
 
@@ -59,9 +59,23 @@ def checkpoint_digest(source):
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
 
 
-def measured_manifest(folder):
+def bind_stream(args, *identities):
+    """Use the published defaults and reject overrides in qualification runs."""
+    profile = identities[0].get("direct_stream")
+    if any(item.get("direct_stream") != profile for item in identities):
+        raise ValueError("different direct stream profiles")
+    for key, default in (("turns", 1), ("cpu_placement", "inherit")):
+        value = getattr(args, key, None)
+        if profile and value is not None and value != profile[key]:
+            raise ValueError("qualification cannot override the published stream profile")
+        setattr(args, key, value if value is not None else (profile or {}).get(key, default))
+
+
+def measured_manifest(folder, *, binding=None):
     """Bind the stream launch to the directory whose binary and weights we audit."""
     deploy = json.loads((folder/"deploy.json").read_bytes())
+    if binding is not None:
+        binding.update(stream_binding(deploy))
     expected = dict(models=[dict(device="gpu", path="package", prewarm=False)])
     if json.dumps(deploy, sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise ValueError("benchmark must launch the audited graph package")
@@ -74,8 +88,11 @@ def measured_manifest(folder):
     return manifest
 
 
-def check_package(source, folder, audit, *, capacity=CAPACITY):
-    manifest = measured_manifest(folder)
+def check_package(source, folder, audit, *, capacity=CAPACITY, profiled=False):
+    if "direct_stream" in audit:
+        raise ValueError("stream policy belongs to deployment metadata")
+    binding = {}
+    manifest = measured_manifest(folder, binding=binding if profiled else None)
     target = manifest["targets"]["cuda"]
     graph = target["worker_options"]["graph"]
     ids = dict(checkpoint_sha256=checkpoint_digest(source), config_sha256=digest(source/"config.json"),
@@ -91,7 +108,7 @@ def check_package(source, folder, audit, *, capacity=CAPACITY):
     physical = plan_digest(manifest)
     rows = graph["prefix"].pop("prefill_rows")
     policy = hashlib.sha256(json.dumps(graph, sort_keys=True).encode()).hexdigest()
-    return dict(**audit, plan_sha256=physical, manifest_sha256=digest(folder/"package/muxrt_model.json"),
+    return dict(**audit, **binding, plan_sha256=physical, manifest_sha256=digest(folder/"package/muxrt_model.json"),
                 worker_sha256=digest(folder/"package/worker"),
                 prefill_rows=rows, graph_without_prefill_rows_sha256=policy,
                 session_mib=target["session_mib"]["$device"])
@@ -267,26 +284,29 @@ def main():
     parser.add_argument("--capture-lengths", action="store_true",
                         help="include all measured prompt lengths in vLLM CUDA graph sizes")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
+    modes.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"))
     modes.add_argument("--screen-placement", action="store_true",
                        help="compare SDK CPU placement in both orders without launching vLLM")
     modes.add_argument("--screen-worker", type=Path, metavar="CONTROL",
                        help="same host and turns with a second trusted deployment differing only in worker")
     modes.add_argument("--screen-turns", type=int, choices=range(2, 17), metavar="N",
                        help="compare single and grouped stream turns in both process orders")
-    parser.add_argument("--turns", type=int, choices=range(1, 17), default=1)
+    parser.add_argument("--turns", type=int, choices=range(1, 17))
     parser.add_argument("--capacity", type=int, default=CAPACITY)
     parser.add_argument("--reference", choices=("vllm", "sglang"), default="vllm")
     args = parser.parse_args()
     if args.screen_worker and (args.capture_lengths or args.reference != "vllm"):
         parser.error("worker screening cannot be combined with reference engine options")
-    if (args.screen_turns or args.screen_placement) and (args.turns != 1 or args.capture_lengths):
+    if (args.screen_turns or args.screen_placement) and (args.turns not in (None, 1) or args.capture_lengths):
         parser.error("use one screening mode without reference options")
     if args.reference == "sglang" and (args.capture_lengths or args.screen_placement or args.screen_turns):
         parser.error("SGLang uses its own capture policy and requires paired measurement")
     if args.capacity < CAPACITY:
         parser.error(f"capacity must be at least {CAPACITY}")
-    identity = check_package(args.source, args.folder, json.loads(args.audit.read_text()), capacity=args.capacity)
+    profiled = not (args.screen_worker or args.screen_turns or args.screen_placement)
+    identity = check_package(args.source, args.folder, json.loads(args.audit.read_text()),
+                             capacity=args.capacity, profiled=profiled)
+    bind_stream(args, identity)
     env = environment(args.host, args.source)
     seed = 2901
     cases = panel(args.source, seed)
@@ -323,7 +343,7 @@ def main():
         runs.append(record)
         print(name, record["peak_mib"], "MiB", file=sys.stderr, flush=True)
     if (environment(args.host, args.source) != env or
-            check_package(args.source, args.folder, json.loads(args.audit.read_text()), capacity=args.capacity) != identity):
+            check_package(args.source, args.folder, json.loads(args.audit.read_text()), capacity=args.capacity, profiled=True) != identity):
         raise ValueError("deployment or environment changed during measurement")
     for a, b in ((0, 3), (1, 2)):
         if [x["ids"] for x in runs[a]["samples"]] != [x["ids"] for x in runs[b]["samples"]]:

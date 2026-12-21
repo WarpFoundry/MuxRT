@@ -1282,6 +1282,18 @@ MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture \
 
 ### BF16 有标签选择题对照
 
+#### 交付单会话直接流配置
+
+部署文件和解析后的目录可包含顶层字段 `"direct_stream": {"turns": 16, "cpu_placement": "pair"}`。
+步数范围为 1 至 16，放置方式支持 inherit、compact、pair。未配置时默认单步并继承 CPU 亲和性。
+`muxrt stream` 在加载执行器之前应用配置，显式 `--turns` 和 `MUXRT_CPU_PLACEMENT` 分别覆盖对应默认值。
+Rust SDK 可用 `with_stream_placement` 包住执行器创建与整个会话，`stream_jsonl` 从执行器读取步数。
+共享服务继续按调度器和预算运行。详见[安装包测量与离线复算](../../replays/evidence/graph-checkpoint/stream-profiles/README.md)。
+
+AxonMill 的 `compete-streams-v1` 比较同一单会话包的多个设置。部署文件与策略共同记录选中的配置。
+`muxrt import --graph --select` 复核配置，外部验收工具拒绝覆盖已选择的参数。
+命令行临时修改参数后，旧的实测结果不再代表该次运行。
+
 #### 单会话直接流的连续步数
 
 `muxrt stream deploy.json --reuse --turns 16` 允许支持该能力的工作进程在一次通信中

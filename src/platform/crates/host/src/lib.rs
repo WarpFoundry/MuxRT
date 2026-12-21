@@ -1,6 +1,6 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod affinity;
-pub use affinity::with_cpu_placement;
+pub use affinity::{with_cpu_placement, with_stream_placement};
 #[cfg(feature = "scheduler")]
 pub mod cli;
 mod deployment;
@@ -167,6 +167,7 @@ impl std::fmt::Display for SessionBusy {
 impl std::error::Error for SessionBusy {}
 
 pub struct Executor {
+    stream_turns: u64,
     instance: Instance,
     step_slice_ms: Option<std::num::NonZeroU64>,
     plan: Plan,
@@ -216,6 +217,7 @@ impl Executor {
         };
         let need = launch::startup_need(&effective);
         Ok(Self {
+            stream_turns: catalog.direct_stream.map_or(1, |s| s.turns),
             step_slice_ms: catalog.step_slice_ms,
             instance: Instance::load_admitted(
                 catalog,

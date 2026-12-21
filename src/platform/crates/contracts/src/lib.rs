@@ -749,8 +749,37 @@ pub enum Scheduler {
     RoundRobin,
 }
 
+/// Defaults for a single direct stream. Never change shared service scheduling.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DirectStream {
+    #[serde(deserialize_with = "stream_limit")]
+    pub turns: u64,
+    pub cpu_placement: StreamPlacement,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StreamPlacement {
+    Inherit,
+    Compact,
+    Pair,
+}
+
+fn stream_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    let n = u64::deserialize(d)?;
+    if !(1..=16).contains(&n) {
+        return Err(serde::de::Error::custom(
+            "expected direct_stream.turns 1..16",
+        ));
+    }
+    Ok(n)
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Catalog {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_stream: Option<DirectStream>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduler: Option<Scheduler>,
     /// Shared-service pending queue limit. Fixed deployments default to 128.
@@ -830,4 +859,30 @@ pub struct Progress {
     pub tokens: usize,
     /// Some(value) completes the request, after executor-owned state is released.
     pub output: Option<Value>,
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::DirectStream;
+    use serde_json::{from_value, json, to_value};
+
+    #[test]
+    fn reject_invalid_direct_stream_profiles() {
+        let valid = json!({"turns":16,"cpu_placement":"pair"});
+        let profile: DirectStream = from_value(valid.clone()).unwrap();
+        assert_eq!(to_value(profile).unwrap(), valid);
+        for turns in [json!(0), json!(17), json!(true), json!(2.0), json!("1")] {
+            assert!(
+                from_value::<DirectStream>(json!({"turns":turns,"cpu_placement":"inherit"}))
+                    .is_err()
+            );
+        }
+        for invalid in [
+            json!({"turns":1}),
+            json!({"turns":1,"cpu_placement":"other"}),
+            json!({"turns":1,"cpu_placement":"compact","extra":1}),
+        ] {
+            assert!(from_value::<DirectStream>(invalid).is_err());
+        }
+    }
 }

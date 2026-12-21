@@ -143,7 +143,21 @@ use linux::Placement;
 type Placement = ();
 
 pub(super) fn enter() -> Result<Option<Placement>> {
-    let mode = crate::settings::cpu_placement()?;
+    enter_stream(None)
+}
+
+fn enter_stream(profile: Option<contracts::DirectStream>) -> Result<Option<Placement>> {
+    use contracts::StreamPlacement;
+    let mode = match profile {
+        Some(stream) if std::env::var_os("MUXRT_CPU_PLACEMENT").is_none() => {
+            match stream.cpu_placement {
+                StreamPlacement::Inherit => "inherit",
+                StreamPlacement::Compact => "compact",
+                StreamPlacement::Pair => "pair",
+            }
+        }
+        _ => crate::settings::cpu_placement()?,
+    };
     if mode == "inherit" {
         return Ok(None);
     }
@@ -159,5 +173,15 @@ pub(super) fn enter() -> Result<Option<Placement>> {
 /// threads are unaffected. Children keep their mask, so close them in the scope.
 pub fn with_cpu_placement<T>(run: impl FnOnce() -> Result<T>) -> Result<T> {
     let _placement = enter()?;
+    run()
+}
+
+/// Apply the catalog's direct-stream placement before creating the executor.
+/// An explicit MUXRT_CPU_PLACEMENT overrides the deployment for this invocation.
+pub fn with_stream_placement<T>(
+    catalog: &contracts::Catalog,
+    run: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    let _placement = enter_stream(catalog.direct_stream)?;
     run()
 }

@@ -174,6 +174,23 @@ class BaselineTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "one measured graph"):
                 select(policy, host, [root], 4)
 
+    def test_qualification_uses_the_published_profile(self):
+        from types import SimpleNamespace
+        from .graph_baseline import bind_stream
+
+        identity = dict(direct_stream=dict(turns=16, cpu_placement="pair"))
+        args = SimpleNamespace(turns=None, cpu_placement=None)
+        bind_stream(args, identity, identity)
+        self.assertEqual(vars(args), identity["direct_stream"])
+        with self.assertRaisesRegex(ValueError, "different"):
+            bind_stream(args, identity, {})
+        for override in (dict(turns=1), dict(cpu_placement="compact")):
+            with self.assertRaisesRegex(ValueError, "override"):
+                bind_stream(SimpleNamespace(**override), identity)
+        args = SimpleNamespace()
+        bind_stream(args, {})
+        self.assertEqual((args.turns, args.cpu_placement), (1, "inherit"))
+
     def test_measured_manifest_cannot_redirect_runtime(self):
         from .graph_baseline import measured_manifest
         with tempfile.TemporaryDirectory() as tmp:

@@ -179,6 +179,33 @@ class StaticPolicy(TestCase):
                            host_sha256=sha(self.host), device_sha256=hashlib.sha256(b"cuda:device").hexdigest(),
                            artifact=static_identity(self.folder))
 
+    def test_direct_stream_binding(self):
+        from .batch import static_identity
+        from .measure import stream_variants
+        path = self.folder/"deploy.json"
+        deploy = json.loads(path.read_bytes())
+        def record(turns, placement="pair"):
+            deploy["direct_stream"] = dict(cpu_placement=placement, turns=turns)
+            path.write_text(json.dumps(deploy))
+            return static_identity(self.folder)
+        with patch.dict("os.environ", {}, clear=True):
+            a, b = record(1), record(16)
+            self.assertTrue(stream_variants({"original": a, "candidate": b}))
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                stream_variants({"original": a, "candidate": a})
+            with self.assertRaisesRegex(ValueError, "identical"):
+                stream_variants({"original": a, "candidate": dict(b, worker_sha256="changed")})
+            policy = dict(self.policy, artifact=b)
+            self.assertEqual(select(policy, self.host, [self.folder], 4), path)
+            record(4)
+            with self.assertRaises(ValueError):
+                select(policy, self.host, [self.folder], 4)
+            for bad in (True, 0, 17, 4.0):
+                with self.assertRaises(ValueError):
+                    record(bad)
+            with patch.dict("os.environ", MUXRT_CPU_PLACEMENT="compact"), self.assertRaises(ValueError):
+                record(16)
+
     def test_device_and_budget(self):
         self.assertEqual(select(self.policy, self.host, [self.folder], 4), self.folder/"deploy.json")
         for change in (dict(host_sha256="changed"), dict(device_sha256="changed"),

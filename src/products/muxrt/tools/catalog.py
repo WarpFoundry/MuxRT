@@ -74,7 +74,7 @@ def build(args):
     if getattr(args, "gpu_reserve_mib", 128) < 0:
         raise ValueError("gpu-reserve-mib must be nonnegative")
     deployment = getattr(args, "deployment", None)
-    models, configured_offline, step_slice_ms, scheduler = read_deployment(deployment, args.models)
+    models, configured_offline, step_slice_ms, scheduler, stream = read_deployment(deployment, args.models)
     if getattr(args, "step_slice_ms", None) is not None:
         step_slice_ms = args.step_slice_ms
     device_entries = getattr(args, "device_plugin", [])
@@ -239,6 +239,7 @@ def build(args):
         **({"release_resolution": resolutions} if resolutions else {}),
         **({"prewarm": prewarm} if prewarm else {}),
         **({"scheduler": scheduler} if scheduler else {}),
+        **({"direct_stream": stream} if stream is not None else {}),
         **({"step_slice_ms": step_slice_ms} if step_slice_ms is not None else {}),
         live_probe=True,
         **({"memory_probes": memory_probes} if memory_probes is not None else {}),

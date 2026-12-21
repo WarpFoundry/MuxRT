@@ -11,7 +11,7 @@ pub fn stream_jsonl(
     output: impl Write,
     reuse: bool,
 ) -> Result<()> {
-    stream_with_turns(exec, input, output, reuse, 1)
+    stream_with_turns(exec, input, output, reuse, exec.stream_turns)
 }
 
 pub(crate) fn stream_with_turns(

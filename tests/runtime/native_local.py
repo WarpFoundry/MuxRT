@@ -36,6 +36,17 @@ def trial(root):
     catalog = json.loads(initial.stdout)
     plan, = catalog["plans"]
     assert catalog["step_slice_ms"] == 12 and not catalog.get("prewarm")
+    original = json.loads(deployment.read_bytes())
+    for turns in (1, 16, 17, False, 0):
+        profile = dict(turns=turns, cpu_placement="compact")
+        deployment.write_text(json.dumps(dict(original, direct_stream=profile)))
+        result = subprocess.run([binaries.muxrt(), "resolve", deployment], env=env, text=True,
+                                capture_output=True, timeout=10)
+        if type(turns) is int and turns in (1, 16):
+            assert not result.returncode and json.loads(result.stdout)["direct_stream"] == profile
+        else:
+            assert result.returncode
+    deployment.write_text(json.dumps(original))
     assert plan["model"] == "local" and plan["resident_mib"] == {"test:0": 1}
     assert catalog["plugins"][plan["plugin"]]["program"] == "@release/worker"
     assert plan["release"]["worker"]["executable"]

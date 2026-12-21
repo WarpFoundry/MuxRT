@@ -72,6 +72,24 @@ def exercise(exe, cuda):
         assert row.get("ok") == {"value": value}, row
         assert [t["phase"] for t in row["trace"]] == phases, row
 
+    # The fixture rejects its first grouped command. Verify deployment
+    # defaults in both clients, plus the CLI override and trace fallback.
+    profile = catalog(exe, cuda)
+    profile["direct_stream"] = dict(turns=4, cpu_placement="inherit")
+    profile["plugins"]["native"]["args"] = ["--reject-once"]
+    profiled = root/"profiled.json"
+    profiled.write_text(json.dumps(profile))
+    cli = [binaries.muxrt(), "stream", profiled, "--reuse"]
+    for command in (cli, [binaries.example("stream_input"), profiled, "arithmetic", "--reuse"]):
+        job = dict(jobs()[1], trace=False)
+        failed = subprocess.run(command, text=True, input=json.dumps(job)+"\n",
+                                capture_output=True, timeout=30)
+        assert failed.returncode and not failed.stdout and "window rejected" in failed.stderr, failed
+        assert execute(command) == sdk
+    output = subprocess.check_output([*cli, "--turns", "1"], text=True,
+                                     input=json.dumps(job)+"\n", timeout=30)
+    assert json.loads(output) == {"ok": {"value": 4}}
+
     plan = config["plans"][0]
     plan["stage_bindings"] = {"scan": {"combine": "cuda-add" if cuda else "scalar-add"}}
     commands = [dict(op="load", plan=plan),

@@ -10,7 +10,7 @@ use std::{
 /// Run the CLI as `name`. Device providers must already be installed.
 pub fn run(name: &str) -> Result<()> {
     let args: Vec<_> = env::args().collect();
-    let usage = format!("{name} resolve DEPLOYMENT | {name} tune DEPLOYMENT BATCH.json | {name} prepare DEPLOYMENT [PLAN ...] | {name} run CATALOG | {name} stream CATALOG [PLAN] [--reuse] | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
+    let usage = format!("{name} resolve DEPLOYMENT | {name} tune DEPLOYMENT BATCH.json | {name} prepare DEPLOYMENT [PLAN ...] | {name} run CATALOG | {name} stream CATALOG [PLAN] [--reuse] [--turns N] | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
     match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
             let version = option_env!("MUXRT_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
@@ -134,9 +134,9 @@ fn stream(name: &str, args: &[String]) -> Result<()> {
         [rest @ .., flag, value] if flag == "--turns" => {
             let n = value.parse::<u64>().context("invalid --turns")?;
             ensure!((1..=16).contains(&n), "expected --turns 1..16");
-            (rest, n)
+            (rest, Some(n))
         }
-        _ => (args, 1),
+        _ => (args, None),
     };
     let reuse = args.last().is_some_and(|s| s == "--reuse");
     let params = &args[..args.len() - usize::from(reuse)];
@@ -144,9 +144,10 @@ fn stream(name: &str, args: &[String]) -> Result<()> {
         (1..=2).contains(&params.len()) && !params.iter().any(|s| s.starts_with("--")),
         "{usage}"
     );
-    crate::with_cpu_placement(|| {
-        let path = Path::new(&params[0]).canonicalize()?;
-        let catalog = crate::load_catalog(&path)?;
+    let path = Path::new(&params[0]).canonicalize()?;
+    let catalog = crate::load_catalog(&path)?;
+    crate::with_stream_placement(&catalog, || {
+        let limit = limit.unwrap_or_else(|| catalog.direct_stream.map_or(1, |s| s.turns));
         let plan = match (params.get(1), catalog.plans.as_slice()) {
             (Some(id), _) => id,
             (None, [only]) => &only.id,

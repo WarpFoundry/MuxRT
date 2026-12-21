@@ -60,6 +60,7 @@ struct Manifest {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Deployment {
+    direct_stream: Option<contracts::DirectStream>,
     scheduler: Option<contracts::Scheduler>,
     #[serde(default)]
     memory_limits_mib: BTreeMap<String, std::num::NonZeroU64>,
@@ -116,6 +117,9 @@ fn resolve(
             .with_context(|| format!("unknown memory domain {domain}"))?;
         let discovered = capacity.as_u64().context("invalid domain capacity")?;
         *capacity = json!(discovered.min(limit.get()));
+    }
+    if let Some(stream) = deployment.direct_stream {
+        inventory["direct_stream"] = json!(stream);
     }
     if let Some(scheduler) = deployment.scheduler {
         inventory["scheduler"] = json!(scheduler);

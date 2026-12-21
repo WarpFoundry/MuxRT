@@ -22,8 +22,24 @@ def graph(folder):
     return manifest["targets"]["cuda"]["worker_options"]["graph"]
 
 
+def stream_variants(artifacts):
+    """Only the direct stream options may vary in a profile comparison."""
+    if not any("direct_stream" in row for row in artifacts.values()):
+        return False
+    profiles = set()
+    for row in artifacts.values():
+        if "direct_stream" not in row or dict(row, direct_stream=None) != dict(artifacts["original"], direct_stream=None):
+            raise ValueError("stream profiles require identical graph packages")
+        profiles.add(digest(row["direct_stream"]))
+    if len(profiles) != len(artifacts):
+        raise ValueError("duplicate stream profile")
+    return True
+
+
 def inspect(folders):
     artifacts = {k: static_identity(f) for k, f in folders.items()}
+    if stream_variants(artifacts):
+        return artifacts
     base = artifacts["original"]
     original = graph(folders["original"])
     sources = json.loads((folders["original"]/"mapping.json").read_bytes())["sources"]
@@ -49,6 +65,8 @@ def inspect(folders):
 
 def decoder_plans(folders, maximum):
     artifacts = {k: decoder_identity(f, maximum) for k, f in folders.items()}
+    if stream_variants(artifacts):
+        return artifacts
     if len({item["graph_sha256"] for item in artifacts.values()}) != len(folders):
         raise ValueError("duplicate physical decoder plan")
     for name, folder in folders.items():
@@ -97,7 +115,7 @@ def exchange(proc, packet, length):
 WARM_NS = 150_000_000
 
 
-def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None, protocol=graph_bursts):
+def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None, protocol=graph_bursts, *, profile=None):
     bursts = scheduler is not None
     if prompts:
         panel = [dict(item, max_new_tokens=1, more_generation=True) for item in panel]
@@ -150,6 +168,12 @@ def measure(host, folder, panel, repeats, monitor, prompts=None, scheduler=None,
                             elif perf_counter_ns()-begin >= WARM_NS:
                                 ready = perf_counter_ns()-begin
                                 warm = monitor.sample(proc.pid)
+                    if profile:
+                        parent = os.sched_getaffinity(0)
+                        active = os.sched_getaffinity(proc.pid)
+                        width = {"inherit": len(parent), "pair": 2, "compact": 1}[profile["cpu_placement"]]
+                        if not active <= parent or len(active) != width:
+                            raise ValueError("requested stream CPU placement was not applied")
                     final = monitor.sample(proc.pid)
                 finally:
                     stop.set()
@@ -205,7 +229,8 @@ def compare(host, folders, panels, repeats, *, monitor_factory, decoder=False, s
         panel = panels[key]
         for order in (list(folders), list(reversed(folders))):
             for name in order:
-                row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler, protocol)
+                row = measure(host, folders[name], panel, repeats, monitor, prompts, scheduler, protocol,
+                              profile=artifacts[name].get("direct_stream"))
                 report["runs"].append(dict(panel=key, name=name, **row))
     if (identities() != artifacts or monitor.identity() != identity
             or sha(host) != report["host_sha256"] or CudaDevice(host).hardware != device.hardware):

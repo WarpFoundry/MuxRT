@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 from builders.graph.wire import channel, receive
-from .graph_baseline import (check_package, check_sglang, check_vllm, digest, environment,
+from .graph_baseline import (bind_stream, check_package, check_sglang, check_vllm, digest, environment,
                              placement_state, reference_command, stream_command)
 
 LABELS = Path(__file__).resolve().parents[1]/"evidence/agent-mix/channel/labels.json.gz"
@@ -33,7 +33,7 @@ def packages(args):
     for name in ("plain", "fused"):
         folder = getattr(args, name)
         audit = json.loads(getattr(args, name+"_audit").read_bytes())
-        identities[name] = check_package(args.source, folder, audit, capacity=CAPACITY)
+        identities[name] = check_package(args.source, folder, audit, capacity=CAPACITY, profiled=True)
         manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
         graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
         required = {"silu_mul", args.projection_fusion, "rms_rotary"} if name == "fused" else set()
@@ -60,7 +60,7 @@ def frontend_pair(args):
             raise ValueError("expected ONNX and Torch exports in order")
         folder = getattr(args, name)
         audit = json.loads(getattr(args, name+"_audit").read_bytes())
-        identities[name] = check_package(args.source, folder, audit, capacity=CAPACITY)
+        identities[name] = check_package(args.source, folder, audit, capacity=CAPACITY, profiled=True)
         sources[name] = digest(source)
         mappings[name] = digest(folder/"mapping.json")
     if (identities["onnx"] != identities["pt2"] or len(set(sources.values())) != 2
@@ -145,6 +145,7 @@ def capture(args):
                     capacity=CAPACITY, orders=["forward", "reverse"])
 
     identity = snapshot()
+    bind_stream(args, *identity["identities"].values())
     baseline = None
     if args.diagnose:
         raw = args.diagnose.read_bytes()
@@ -190,8 +191,8 @@ if __name__ == "__main__":
                             default="paired_gates", help="compare plain then fused deployments")
     parser.add_argument("--diagnose", type=Path, metavar="ANSWERS",
                         help="collect raw top-eight scores on all differing answers using the same deployment")
-    parser.add_argument("--turns", type=int, choices=range(1, 17), default=1)
-    parser.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
+    parser.add_argument("--turns", type=int, choices=range(1, 17))
+    parser.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"))
     comparison.add_argument("--frontends", type=Path, nargs=2, metavar=("ONNX", "PT2"),
                         help="compare identical deployments in ONNX then Torch order instead of fusion variants")
     parser.add_argument("--reference", choices=("vllm", "sglang"), default="vllm")

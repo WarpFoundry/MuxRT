@@ -26,7 +26,20 @@ def plan_digest(manifest):
     return digest(dict(manifest, targets=dict(manifest["targets"], cuda=target)))
 
 
-def _inspect(folder, requested=None, *, scheduler=None):
+def stream_binding(deployment):
+    if "direct_stream" not in deployment:
+        return {}
+    profile = deployment.pop("direct_stream")
+    if (not isinstance(profile, dict) or set(profile) != {"turns", "cpu_placement"}
+            or type(profile["turns"]) is not int or not 1 <= profile["turns"] <= 16
+            or profile["cpu_placement"] not in ("inherit", "compact", "pair")):
+        raise ValueError("invalid direct stream profile")
+    if os.environ.get("MUXRT_CPU_PLACEMENT", profile["cpu_placement"]) != profile["cpu_placement"]:
+        raise ValueError("CPU placement overrides measured profile")
+    return dict(direct_stream=profile)
+
+
+def _inspect(folder, requested=None, *, scheduler=None, direct=False):
     package = folder/"package"
     desc = json.loads((package/"muxrt_model.json").read_bytes())
     target = desc["targets"]["cuda"]
@@ -49,7 +62,7 @@ def _inspect(folder, requested=None, *, scheduler=None):
             raise ValueError("inconsistent batch policy")
     raw = (folder/"deploy.json").read_bytes()
     deployment = json.loads(raw)
-    binding = {}
+    binding = stream_binding(deployment) if direct else {}
     if scheduler is not None and "scheduler" in deployment:
         if deployment.pop("scheduler") != scheduler:
             raise ValueError("deployment scheduler differs from measured scheduler")
@@ -66,8 +79,8 @@ def inspect(folder, *, requested=None):
     return width, info
 
 
-def inspect_decoder(folder, max_length):
-    width, info, manifest = _inspect(folder)
+def inspect_decoder(folder, max_length, *, direct=False):
+    width, info, manifest = _inspect(folder, direct=direct)
     graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
     if (graph["dtype"] != "bf16" or graph["generation"] != "greedy"
             or graph["prefix"]["fallback"] is not None or max_length+16 > graph["nodes"][0]["shape"][0]):
@@ -146,6 +159,7 @@ def static_identity(folder):
     files = ["weights.bin", "worker"] + filenames(graph)
     libraries = identities(package, graph)
     deploy = json.loads((folder/"deploy.json").read_bytes())
+    binding = stream_binding(deploy)
     if (digest(deploy) != digest(dict(models=[dict(device="gpu", path="package", prewarm=False)]))
             or manifest["model"] != "graph" or manifest["tasks"] != ["forward"]
             or set(manifest["targets"]) != {"cuda"} or sorted(manifest["files"]) != sorted(files)
@@ -157,12 +171,12 @@ def static_identity(folder):
         raise ValueError("expected single-session static BF16 deployment")
     return dict(manifest_sha256=hashlib.sha256(raw).hexdigest(), worker_sha256=sha(package/"worker"),
                 weights_sha256=sha(package/"weights.bin"), session_mib=session,
-                library_sha256=libraries[0] if native else None,
+                library_sha256=libraries[0] if native else None, **binding,
                 **({"extra_library_sha256": libraries[1:]} if len(libraries) > 1 else {}))
 
 
 def decoder_identity(folder, max_length=1):
-    width, info, manifest = inspect_decoder(folder, max_length)
+    width, info, manifest = inspect_decoder(folder, max_length, direct=True)
     target = manifest["targets"]["cuda"]
     graph = target["worker_options"]["graph"]
     if (width != 1 or set(target["worker_options"]) != {"graph"}

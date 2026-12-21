@@ -63,11 +63,12 @@ class DeploymentSlice(unittest.TestCase):
             dep = root / "deployment.json"
             job = dict(id="request", model="slice-probe", task="observe", input={})
             command = [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", "--deployment", dep]
-            for fields, expected in [({}, None), ({"step_slice_ms": 42}, 42)]:
+            for fields, expected in [({}, None), ({"step_slice_ms": 42, "direct_stream": dict(turns=16, cpu_placement="inherit")}, 42)]:
                 config = dict(models=[row], **fields)
                 dep.write_text(json.dumps(config))
                 catalog = json.loads(subprocess.check_output(command, env=env))
                 self.assertEqual(catalog.get("step_slice_ms"), expected)
+                self.assertEqual(catalog.get("direct_stream"), fields.get("direct_stream"))
                 plan, = catalog["plans"]
                 sdk = subprocess.check_output(
                     [binaries.example("stream_input"), dep, plan["id"]],

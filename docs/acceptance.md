@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 显存受限时的自回归选型
+
+2026-12-21，[两组 BF16 双图实测](../replays/evidence/graph-checkpoint/measured-workspace/)。
+AxonMill 可在候选评测前压缩临时空间，MuxRT 按选定计划执行。两组生成序列均与原配置一致，
+进程显存峰值分别降低 32 和 160 MiB。短提示首 token 延迟最多增加约 2.5%，保留为可选项。
+本次未重新对标外部引擎，发布结论不变。
+
 ## 自动选型后的双引擎验收
 
 2026-12-21，[从内部选型到外部验收](../replays/evidence/graph-checkpoint/measured-qualification/)。

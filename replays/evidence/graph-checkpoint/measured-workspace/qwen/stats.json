@@ -1,0 +1,54 @@
+{
+  "original": [
+    {
+      "name": "original",
+      "session": 228,
+      "space": 238463488,
+      "rows": 512
+    },
+    {
+      "name": "paired",
+      "session": 224,
+      "space": 234269184,
+      "rows": 512
+    },
+    {
+      "name": "combined",
+      "session": 225,
+      "space": 235317760,
+      "rows": 512
+    },
+    {
+      "name": "contiguous",
+      "session": 228,
+      "space": 238463488,
+      "rows": 512
+    }
+  ],
+  "compact": [
+    {
+      "name": "original",
+      "session": 83,
+      "space": 86026752,
+      "rows": 10
+    },
+    {
+      "name": "paired",
+      "session": 79,
+      "space": 81832448,
+      "rows": 10
+    },
+    {
+      "name": "combined",
+      "session": 79,
+      "space": 81832448,
+      "rows": 6
+    },
+    {
+      "name": "contiguous",
+      "session": 83,
+      "space": 86026752,
+      "rows": 10
+    }
+  ]
+}

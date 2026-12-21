@@ -557,6 +557,35 @@ class BaselineTest(unittest.TestCase):
                 for key in ("case", "length", "ids"):
                     self.assertEqual(x[key], y[key])
 
+    def test_memory_bounded_selection_matches_unpacked_generation(self):
+        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/measured-workspace"
+        for model in ("smol", "qwen"):
+            folder = root/model
+            policy = json.loads((folder/"policy.json").read_bytes())
+            with gzip.open(folder/"stream.json.gz") as f:
+                comparison = json.load(f)
+            control, packed = comparison["uncapped"], comparison["capped"]
+            a, b = control["identity"], packed["identity"]
+            self.assertEqual(policy["artifact"]["manifest_sha256"], b["manifest_sha256"])
+            self.assertEqual(policy["artifact"]["graph_sha256"], b["plan_sha256"])
+            self.assertEqual(policy["host_sha256"], comparison["host_sha256"])
+            for field in ("direct_stream", "checkpoint_sha256", "worker_sha256", "weights_sha256", "prefill_rows"):
+                self.assertEqual(a[field], b[field])
+            self.assertLessEqual(b["session_mib"], policy["max_session_mib"])
+            self.assertLess(policy["max_session_mib"], a["session_mib"])
+            self.assertLess(b["workspace_bytes"], a["workspace_bytes"])
+            self.assertLess(b["diagnostic_rows"], packed["trace"]["positions"]-1)
+            for field in ("ids", "logits_sha256", "positions", "width"):
+                self.assertEqual(control["trace"][field], packed["trace"][field])
+            self.assertLess(max(r["peak_mib"] for r in packed["runs"]),
+                            min(r["peak_mib"] for r in control["runs"]))
+            def outputs(run):
+                return [(row["case"], row["length"], row["ids"]) for row in run["samples"]]
+            expected = outputs(control["runs"][0])
+            self.assertEqual(len(expected), 24)
+            for run in control["runs"] + packed["runs"]:
+                self.assertEqual(outputs(run), expected)
+
     def test_diagnostic_workspace(self):
         report = read("qwen3-workspace")
         ref = read("qwen3-vllm-block")

@@ -133,7 +133,7 @@ int main(int argc,char** argv) try {
         return 0;
     }
     require(argc==1,"invalid arguments");
-    muxrt::CudaFixedPool pool;
+    muxrt::CudaFixedPool pool(muxrt::CudaFixedPool::Lifetime::LoadOnly);
     return muxrt::serve_model([&](const fs::path& root,const Json&) {
         return std::make_unique<Model>(pool,root);
     },&pool);

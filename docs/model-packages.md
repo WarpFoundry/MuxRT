@@ -431,6 +431,15 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 `src/platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。原平台转发头已删除。使用 `<muxrt/cuda_fixed_pool.hpp>` 时须显式传入 `-Isrc/plugins/devices/cuda/native/include`。
 
+固定池默认在启动时为可用池额度提供物理显存，适合运行期还需要申请工作区或会话缓冲的执行器。
+若所有槽位、权重和工作区在加载时已完整分配，可显式构造
+`muxrt::CudaFixedPool pool(muxrt::CudaFixedPool::Lifetime::LoadOnly);`。
+这种模式使用私有池，不替换设备默认池。插件必须通过 `pool.take` 取得持久缓冲，不得在推理时另行申请设备内存。
+`fixed_ready` 同步后核对已用量、物理分配量和进程用量，空池拒绝就绪。
+就绪后回执中 `sealed` 为真，`pool_limit_bytes` 等于实际分配的 `backed_bytes`。
+此后 `take` 拒绝新分配，非零 `with_workspace` 返回 false，已有缓冲仍可使用和释放。
+调度器保持完整的峰值额度到卸载，`unbacked_mib` 仍计入跨进程保留量，不能据此增加并发。
+
 自回归执行器可向 `Generation` 构造函数传入由模型持有的 `SessionStorage*`。对象须覆盖所有会话的生命周期。`slots()` 返回 1 表示共享池，返回并发上限表示每个槽位独占一段页号。执行器负责分配槽位，在打开、执行和释放时调用 `touch`。设备插件负责驻留状态，执行器在写页前通过 `available` 检查，缺页行直接返回 `wait_for` 回执，其余行按原顺序执行。回执中的 `cache_debt_target_mib` 是恢复该行后允许剩余的实例欠额。未传入该接口时继续使用公共页池。
 
 需要跨实例出借空闲额度时，非固定计划可让 `Model::resident_pool()` 返回模型自己持有的 `muxrt::ResidentPool*`，直到模型卸载前始终有效。驱动在安全点串行处理宿主的 `revoke_pool` 和 `grow_cache`，将实际回收量或完整授予量连同 `report()` 的绝对用量返回。启用后以这个报告为准。未接入的模型仍可用 `resident_pool_bytes()` 只报告用量。固定计划拒绝上述两条调整命令。

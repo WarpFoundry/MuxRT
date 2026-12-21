@@ -16,8 +16,39 @@ __global__ void compute(unsigned* output,unsigned* scratch,size_t words,unsigned
 int main(int argc,char** argv) {
     assert(argc==2);
     constexpr size_t mib=1u<<20;
+    const muxrt::Json funding={{"domain",argv[1]},{"peak_mib",1024},{"outside_pool_mib",128}};
+    const muxrt::Json peak={{argv[1],1024}};
+    {
+        cudaMemPool_t before{},after{};
+        check(cudaDeviceGetMemPool(&before,0));
+        muxrt::CudaFixedPool fixed(muxrt::CudaFixedPool::Lifetime::LoadOnly);
+        fixed.prepare(funding);
+        check(cudaDeviceGetMemPool(&after,0));
+        assert(before==after);
+        try {
+            fixed.ready(peak);
+            assert(false);
+        } catch(const std::runtime_error&) {}
+        auto *block=fixed.take(8*mib,"initial state");
+        const auto receipt=fixed.ready(peak);
+        assert(receipt.at("sealed")==true && receipt.at("peak_mib")==1024);
+        const auto backing=receipt.at("backed_bytes").get<uint64_t>();
+        assert(receipt.at("pool_limit_bytes")==backing);
+        assert(backing>=fixed.used_bytes() && backing<fixed.grant_bytes());
+        try {
+            fixed.take(256,"late allocation");
+            assert(false);
+        } catch(const std::logic_error&) {}
+        assert(!fixed.with_workspace(1,0,[](void*){assert(false);}));
+        assert(fixed.with_workspace(0,0,[](void* ptr){assert(!ptr);}));
+        check(cudaMemset(block,0,8*mib));
+        assert(fixed.ready(peak).at("backed_bytes")==backing);
+        fixed.release(block);
+    }
     muxrt::CudaFixedPool pool;
-    pool.prepare({{"domain",argv[1]},{"peak_mib",1024},{"outside_pool_mib",128}});
+    pool.prepare(funding);
+    const auto receipt=pool.ready(peak);
+    assert(receipt.at("sealed")==false && receipt.at("backed_bytes")>=pool.grant_bytes());
     cudaStream_t stream;
     check(cudaStreamCreateWithFlags(&stream,cudaStreamNonBlocking));
     auto* output=static_cast<unsigned*>(pool.take(256,"output"));

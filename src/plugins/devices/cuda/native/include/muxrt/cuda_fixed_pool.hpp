@@ -9,6 +9,15 @@
 
 namespace muxrt {
 class CudaFixedPool final : public FixedDeviceMemory, public ProgramMemory {
+public:
+    enum class Lifetime { Dynamic, LoadOnly };
+    explicit CudaFixedPool(Lifetime policy = Lifetime::Dynamic) : lifetime(policy) {}
+    CudaFixedPool(const CudaFixedPool&) = delete;
+    CudaFixedPool& operator=(const CudaFixedPool&) = delete;
+
+private:
+    const Lifetime lifetime;
+    bool sealed = false;
     cudaMemPool_t pool{};
     std::string domain;
     uint64_t peak_mib = 0, limit = 0;
@@ -67,6 +76,9 @@ public:
         props.maxSize = limit;
         checked(cudaMemPoolCreate(&pool, &props));
         checked(cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &limit));
+        // Load-only workers explicitly allocate every live block from this
+        // private pool before ready(). No runtime growth needs pre-backing.
+        if (lifetime == Lifetime::LoadOnly) return;
         checked(cudaDeviceSetMemPool(0, pool));
         void* reservation = nullptr;
         checked(cudaMallocAsync(&reservation, limit, 0));
@@ -81,16 +93,21 @@ public:
         checked(cudaDeviceSynchronize());
         const auto backing = attribute(cudaMemPoolAttrReservedMemCurrent);
         const auto usage = process_mib();
-        if (backing < limit || usage > peak_mib)
+        const auto used = used_bytes();
+        const bool fixed = lifetime == Lifetime::LoadOnly;
+        if (usage > peak_mib || (fixed ? (!used || backing < used || backing > limit) : backing < limit))
             throw std::runtime_error("CUDA backing outside fixed grant: pool " + std::to_string(backing) + " of " +
                                      std::to_string(limit) + " bytes, process " + std::to_string(usage) +
                                      " of " + std::to_string(peak_mib) + " MiB");
-        return {{"backend","cuda-private-async"},{"backed_bytes",backing},{"pool_limit_bytes",limit},
-                {"used_bytes",attribute(cudaMemPoolAttrUsedMemCurrent)},
+        sealed = fixed;
+        // A sealed pool cannot promise the unallocated portion of the grant.
+        return {{"backend","cuda-private-async"},{"sealed",sealed},{"backed_bytes",backing},
+                {"pool_limit_bytes",sealed ? backing : limit},{"used_bytes",used},
                 {"high_water_bytes",attribute(cudaMemPoolAttrUsedMemHigh)},{"driver_mib",usage},{"peak_mib",peak_mib}};
     }
     void* take(uint64_t bytes, const std::string& purpose) override {
         if (!pool) throw std::runtime_error("fixed CUDA pool is not prepared");
+        if (sealed) throw std::logic_error("cannot allocate after fixed CUDA readiness");
         void* p = nullptr;
         const auto rc = cudaMallocFromPoolAsync(&p, bytes, pool, 0);
         if (rc != cudaSuccess) {
@@ -108,6 +125,7 @@ public:
     template<class Use>
     bool with_workspace(size_t bytes, cudaStream_t stream, Use&& use) {
         if (!pool) throw std::logic_error("fixed CUDA pool is not prepared");
+        if (sealed && bytes) return false;
         checked(cudaPeekAtLastError());
         cudaStreamCaptureStatus capture;
         checked(cudaStreamIsCapturing(stream, &capture));

@@ -16,12 +16,22 @@ class DecoderAdmission(TestCase):
         plan = dict(version=1, graph_sha256=_digest(graph), axes=["rows"]*3, history=[],
                     fallback=None, prefill_rows=16, generation="greedy", contiguous_history=True,
                     decode_graph=True, parallel_linear={"n1": "n2"})
-        for change in (dict(decode_graph=1), dict(contiguous_history=False), dict(parallel_linear={}),
+        for change in (dict(decode_graph=1), dict(contiguous_history=False),
                        dict(history_windows={"n1": 8}), dict(linear_providers={"w1": "cublas"})):
             with self.assertRaisesRegex(ValueError, "decode graph"):
                 _prepare(graph.copy(), dict(plan, **change), 1)
         with self.assertRaisesRegex(ValueError, "decode graph"):
             _prepare(graph.copy(), plan, 2)
+        with self.assertRaisesRegex(ValueError, "parallel linear pairs"):
+            _prepare(graph.copy(), dict(plan, parallel_linear={}), 1)
+        unpaired = plan.copy()
+        del unpaired["parallel_linear"]
+        independent = graph.copy()
+        declaration = _prepare(independent, unpaired, 1)
+        old = dict(version=1, execution_plan=dict(states={"sample": {}}),
+                   contiguous_history=True, decode_graph=True)
+        with self.assertRaisesRegex(ValueError, "unpaired decode graph"):
+            _describe(_request(independent, 1), old, {}, unpaired, declaration, 0, "")
         declared = _prepare(graph, plan, 1)
         with self.assertRaisesRegex(ValueError, "one session"):
             _request(graph, 1, max_sessions=2)

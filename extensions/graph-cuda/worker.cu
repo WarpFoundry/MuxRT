@@ -959,8 +959,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         const auto& proof=graph.at("prefix");
         require(proof.at("decode_graph")==true && prefix.contiguous && limit && batch==1 &&
                 plan.at("max_sessions")==1 && !layouts_in_use && libraries.empty() &&
-                !proof.contains("history_windows") &&
-                !rewrites.parallel.empty(),"invalid decode graph plan");
+                !proof.contains("history_windows"),"invalid decode graph plan");
     }
     auto* step_fence=replay && !measure && !policy->calibrate ? fence : nullptr;
     // The native decode variant of a split provider must obey the same
@@ -1384,7 +1383,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
         if (prefix.coalesce_rows) (*inspected)["coalesce_rows"]=prefix.coalesce_rows;
-        if (replay || !graph.contains("prefix")) (*inspected)["decode_graph"]=true;
+        if (replay || !graph.contains("prefix")) {
+            (*inspected)["decode_graph"]=true;
+            (*inspected)["unpaired_decode_graph"]=true;
+        }
 #ifdef MUXRT_GRAPH_BLAS
         if (!graph.contains("prefix") || (replay && !delegated.empty())) (*inspected)["graph_prefill"]=true;
 #endif

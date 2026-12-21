@@ -414,7 +414,7 @@ def _prepare(ir, plan, batch_size):
             raise ValueError(f"unsupported prefix plan fields: {sorted(map(str, unknown))}")
         if "decode_graph" in proof and (proof["decode_graph"] is not True or batch_size != 1
                 or proof.get("contiguous_history") is not True or not proof.get("prefill_rows")
-                or not proof.get("parallel_linear") or "history_windows" in proof
+                or "history_windows" in proof
                 or any(node["op"] == "native" for node in ir["nodes"])):
             raise ValueError("invalid decode graph plan")
         if "coalesce_rows" in proof and (proof.get("contiguous_history") is not True
@@ -561,6 +561,9 @@ def _describe(request, info, sources, plan, declared, size, digest):
     if (plan is not None and "decode_graph" in plan and "linear_providers" in plan
             and info.get("graph_prefill") is not True):
         raise ValueError("worker did not confirm graph prefill")
+    if (plan is not None and "decode_graph" in plan and "parallel_linear" not in plan
+            and info.get("unpaired_decode_graph") is not True):
+        raise ValueError("worker did not confirm unpaired decode graph")
     if plan is not None and "coalesce_rows" in plan and info.get("coalesce_rows") != plan["coalesce_rows"]:
         raise ValueError("worker did not confirm prompt coalescing limit")
     if plan is not None and "prompt_tail" in plan and info.get("prompt_tail") != plan["prompt_tail"]:
@@ -614,6 +617,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
         mapping["scratch_bounds"] = info["scratch_bounds"]
     if info.get("decode_graph") is True and "operator_abi" not in options:
         mapping["decode_graph"] = True
+        if info.get("unpaired_decode_graph") is True:
+            mapping["unpaired_decode_graph"] = True
         if info.get("graph_prefill") is True:
             mapping["graph_prefill"] = True
     if info.get("terminal_query") is True:

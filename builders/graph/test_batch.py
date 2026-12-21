@@ -35,6 +35,25 @@ class DecoderAdmission(TestCase):
         with self.assertRaisesRegex(ValueError, "confirm linear provider"):
             _describe(_request(graph, 1), info, {}, plan, declared, 0, "")
 
+    def test_dispatch_with_prefill_requires_single_row_and_packed_decode(self):
+        from .ir import _prepare, _digest
+        graph = dict(constants={"w0": dict(shape=[1024, 512])}, nodes=[{}, {}])
+        fixed = dict(version=1, multiprocessors=36, choices={'["packed",1,512,1024,false]': 1})
+        base = dict(version=1, graph_sha256=_digest(graph), axes=["rows"]*2, history=[],
+                    fallback=None, prefill_rows=128, generation="greedy", linear_dispatch=fixed)
+        packed = dict(prefill="cublas", decode="native", decode_layout="packed")
+        for binding in (packed, dict(packed, prefill_storage="shared", min_rows=64)):
+            trial = graph.copy()
+            plan = dict(base, linear_providers={"w0": binding})
+            _prepare(trial, plan, 1)
+            self.assertEqual(trial["prefix"]["linear_dispatch"], fixed)
+            multi = dict(fixed, choices={'["packed",128,512,1024,false]': 1})
+            with self.assertRaisesRegex(ValueError, "single-row"):
+                _prepare(graph.copy(), dict(plan, linear_dispatch=multi), 1)
+        for binding in ("cublas", dict(prefill="native", decode="cublas"), dict(prefill="cublas", decode="native")):
+            with self.assertRaisesRegex(ValueError, "provider"):
+                _prepare(graph.copy(), dict(base, linear_providers={"w0": binding}), 1)
+
     def test_charge_separate_phase_layout_once_per_weight(self):
         from .ir import _prepare, _digest, _describe, _request
         graph = dict(constants={"w0": dict(shape=[1024, 512])}, nodes=[{}, {}])

@@ -782,7 +782,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         const auto& sm=dispatch->at("multiprocessors");
         require(dispatch->is_object() && dispatch->size()==3 && dispatch->at("version")==1 &&
                 sm.is_number_unsigned() && sm>0 && sm<=65535 && batch==1 && limit && prefix.greedy &&
-                !layouts_in_use && !graph.at("prefix").contains("linear_providers"),"invalid linear dispatch");
+                !layouts_in_use,"invalid linear dispatch");
         if (inspected) grid.multiprocessors=sm.get<int>();
         else require(sm==grid.multiprocessors,"linear dispatch device mismatch");
     }
@@ -804,6 +804,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 "invalid linear provider plan");
         for (const auto& item:providers.items()) {
             const auto& binding=item.value();
+            if (dispatch)
+                require(binding.is_object() && binding.value("decode_layout","")=="packed" &&
+                        binding.value("decode","")=="native" && binding.value("prefill","")=="cublas",
+                        "linear dispatch requires packed native decode");
             if (binding.is_object()) {
                 bool threshold=binding.contains("min_rows");
                 bool shared=binding.size()==(threshold ? 5 : 4) && binding.value("prefill_storage","")=="shared";
@@ -1137,6 +1141,17 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
+        // Bind packed decode before copying its instruction into the native
+        // phase. A combined plan may override only single-row launches.
+        if ((policy->timer || dispatch) && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
+            int k=inst.args[0].shape[1], n=shape[1];
+            inst.one=policy->bind(1,k,n,op==Op::gated,inst.args[1].eight);
+            if (policy->timer && !last_only && inst.args[1].eight && !policy->gates_only) inst.tails=policy;
+            if (!(dispatch && !delegated.empty()) && !last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
+                inst.prompt_rows=limit;
+                inst.prompt=policy->bind(limit,k,n,op==Op::gated,inst.args[1].eight);
+            }
+        }
         if (op==Op::linear && !delegated.empty() && delegated.count(node.at("args").at(1).get<string>())) {
             key="cublas_linear."+std::to_string(i);
             const auto weight=node.at("args").at(1).get<string>();
@@ -1167,15 +1182,6 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             inst.prompt_tail=i+1<nodes.size();
             inst.skip_limit=limit;
             inst.coalesce_rows=coalesce_rows;
-        }
-        if ((policy->timer || dispatch) && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {
-            int k=inst.args[0].shape[1], n=shape[1];
-            inst.one=policy->bind(1,k,n,op==Op::gated,inst.args[1].eight);
-            if (policy->timer && !last_only && inst.args[1].eight && !policy->gates_only) inst.tails=policy;
-            if (!last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
-                inst.prompt_rows=limit;
-                inst.prompt=policy->bind(limit,k,n,op==Op::gated,inst.args[1].eight);
-            }
         }
         auto storage=shape;
         if (op==Op::residual_rms) storage[1]*=2;

@@ -416,14 +416,22 @@ def _prepare(ir, plan, batch_size):
                     or not isinstance(dispatch["choices"], dict) or not dispatch["choices"]
                     or any(type(i) is not int or i not in (1, 2) for i in dispatch["choices"].values())
                     or batch_size != 1 or fallback is not None or plan.get("generation") != "greedy"
-                    or not proof.get("prefill_rows") or "linear_providers" in proof):
+                    or not proof.get("prefill_rows")):
                 raise ValueError("invalid linear dispatch")
         if "linear_providers" in proof:
             providers = proof["linear_providers"]
             choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"),
                        dict(prefill="cublas", decode="native", decode_layout="packed"),
                        dict(prefill="cublas", decode="native", decode_layout="packed", prefill_storage="shared"))
+            if "linear_dispatch" in proof:
+                for key in dispatch["choices"]:
+                    shape = json.loads(key)
+                    if not isinstance(shape, list) or len(shape) != 5 or shape[1] != 1:
+                        raise ValueError("combined linear dispatch requires single-row choices")
+
             def valid_provider(binding):
+                if "linear_dispatch" in proof and (not isinstance(binding, dict) or binding.get("decode_layout") != "packed"):
+                    return False
                 if not isinstance(binding, dict) or "min_rows" not in binding:
                     return binding in choices
                 minimum = binding["min_rows"]

@@ -76,12 +76,11 @@ def run(args, name, prompts, cache, *, scores=False):
         env.pop(key, None)
     native = name not in ("vllm", "sglang")
     if native:
-        env["MUXRT_CPU_PLACEMENT"] = args.cpu_placement
         if scores:
             env["MUXRT_MEASURE_WORKER_STEPS"] = "bindings"
         deploy = getattr(args, name)/"deploy.json"
         turns = getattr(args, "turns", 1)
-        command = stream_command(args.host, deploy, turns)
+        command = stream_command(args, deploy, env)
     else:
         if name == "sglang" and "PYTHONPATH" in os.environ:
             env["PYTHONPATH"] = os.environ["PYTHONPATH"]

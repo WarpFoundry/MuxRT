@@ -1316,7 +1316,7 @@ pair 还按生效的 CPU 顺序记录 Linux 的物理插槽和核心编号。无
 参见[等配置对照和异常回放](../../replays/evidence/graph-checkpoint/prediction-window/README.md)。
 
 用 `graph_baseline --screen-turns 16` 在同一部署按 1、16、16、1 比较。
-对照外部引擎时，性能与质量命令均传 `--turns 16`。参见[回放](../../replays/evidence/graph-checkpoint/stream-turns/README.md)。
+未配置直接流的部署可在性能与质量命令中同时传 `--turns 16`。参见[回放](../../replays/evidence/graph-checkpoint/stream-turns/README.md)。
 
 #### 同一部署分别对照 vLLM 和 SGLang
 
@@ -1340,9 +1340,15 @@ token 和收到剩余 15 个 token 的耗时，分别核算两种进程启动顺
 "$HOST" import --graph --select "$RELEASE/policy.json" "$RELEASE" --max-session-mib "$BUDGET"
 ```
 
-选择命令检查设备、宿主、制品和预算。CPU 绑定与流式轮数仍由启动方按
-`measured_runtime` 设置。[实测记录](../../replays/evidence/graph-checkpoint/device-bound/README.md)
-包含双入口与双对照的校验结果。
+选择命令检查设备、宿主、制品和预算。部署已带 `direct_stream` 时，性能和质量脚本均使用
+`muxrt stream deploy.json --reuse`，清除子进程的 CPU 放置覆盖，并且不追加步数参数。
+这让两套测试直接执行交付给用户的配置。脚本仍会核对实际 CPU 范围，报告中的步数表示配置上限。
+只有缺少配置的旧部署需要调用方按 `measured_runtime` 传参。
+
+AxonMill 979aa68 起，独立程序可直接读取四份压缩报告。
+`promote-decoder-v2 --details` 在每个候选的 `checks` 中给出分引擎、分长度、分启动顺序的
+计时、显存、准确率及失败项。省略 `--deployment` 和 `--output` 可离线复算。
+[历史命令行对照](../../replays/evidence/graph-checkpoint/device-bound/README.md)保留原有调用方式。
 
 #### 对照单个引擎的融合实验
 

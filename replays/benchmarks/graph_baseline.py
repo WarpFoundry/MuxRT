@@ -64,6 +64,7 @@ def bind_stream(args, *identities):
     profile = identities[0].get("direct_stream")
     if any(item.get("direct_stream") != profile for item in identities):
         raise ValueError("different direct stream profiles")
+    args.published_stream = profile is not None
     for key, default in (("turns", 1), ("cpu_placement", "inherit")):
         value = getattr(args, key, None)
         if profile and value is not None and value != profile[key]:
@@ -174,10 +175,15 @@ def request(proc, native, prompt, ident):
     return dict(first_ms=(split-start)/1e6, remaining_ms=(end-split)/1e6, ids=ids)
 
 
-def stream_command(host, deploy, turns=1):
-    command = [host, "stream", deploy, "--reuse"]
-    if turns != 1:
-        command.extend(["--turns", str(turns)])
+def stream_command(args, deploy, env):
+    """Exercise the published defaults without injecting equivalent overrides."""
+    command = [args.host, "stream", deploy, "--reuse"]
+    env.pop("MUXRT_CPU_PLACEMENT", None)
+    if not getattr(args, "published_stream", False):
+        if getattr(args, "cpu_placement", None):
+            env["MUXRT_CPU_PLACEMENT"] = args.cpu_placement
+        if getattr(args, "turns", 1) != 1:
+            command.extend(["--turns", str(args.turns)])
     return command
 
 
@@ -190,12 +196,10 @@ def run(args, engine, cases, cache):
         env.pop(name, None)
     placement = getattr(args, "cpu_placement", None)
     if native:
-        if placement:
-            env["MUXRT_CPU_PLACEMENT"] = placement
         env.pop("PYTHONPATH", None)
         deploy = args.folder/"deploy.json"
         turns = getattr(args, "turns", 1)
-        command = stream_command(args.host, deploy, turns)
+        command = stream_command(args, deploy, env)
     else:
         command = reference_command(engine, args.source, NEW, capacity, env, args.capture_lengths)
     monitor = Monitor()

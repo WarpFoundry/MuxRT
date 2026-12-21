@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## 不覆盖部署配置的双参考验收
+
+2026-12-21，在 RTX 5060 Ti 上以 MuxRT 1999e52d 原生宿主和工作进程、AxonMill 979aa68
+复测 Qwen3-0.6B BF16。两个前端生成的部署均设置 16 步上限、继承 CPU 范围。
+性能和质量测试均移除启动参数覆盖。[原始报告和离线复算](../replays/evidence/graph-checkpoint/deployed-stream/README.md)
+显示两份包逐题一致，均为 86/384，vLLM 和 SGLang 各为 87/384。
+峰值显存 1634 MiB，两个参考分别为 1762 和 2358 MiB。分别核算启动顺序后，
+128 和 512 token 的首词、三档解码均未通过。最差首词与解码比值分别为 0.853 和 0.859。
+优化器拒绝发布，未创建发布目录。独立程序直接读取压缩证据的结果与未压缩输入一致。
+
 ## 同一基础图的多计划检查
 
 2026-12-21，AxonMill db2cd94 和安装版 MuxRT 通过[分组检查与发布复验](../replays/evidence/graph-checkpoint/plan-groups/README.md)。

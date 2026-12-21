@@ -181,7 +181,12 @@ class BaselineTest(unittest.TestCase):
         identity = dict(direct_stream=dict(turns=16, cpu_placement="pair"))
         args = SimpleNamespace(turns=None, cpu_placement=None)
         bind_stream(args, identity, identity)
-        self.assertEqual(vars(args), identity["direct_stream"])
+        self.assertEqual((args.turns, args.cpu_placement), (16, "pair"))
+        args.host = "muxrt"
+        env = {"MUXRT_CPU_PLACEMENT": "pair"}
+        command = graph_baseline.stream_command(args, "deploy.json", env)
+        self.assertEqual(command, ["muxrt", "stream", "deploy.json", "--reuse"])
+        self.assertNotIn("MUXRT_CPU_PLACEMENT", env)
         with self.assertRaisesRegex(ValueError, "different"):
             bind_stream(args, identity, {})
         for override in (dict(turns=1), dict(cpu_placement="compact")):
@@ -190,6 +195,15 @@ class BaselineTest(unittest.TestCase):
         args = SimpleNamespace()
         bind_stream(args, {})
         self.assertEqual((args.turns, args.cpu_placement), (1, "inherit"))
+
+    def test_unprofiled_launch_retains_requested_placement_and_turns(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(host="host", turns=8, cpu_placement="compact")
+        graph_baseline.bind_stream(args, {})
+        env = {}
+        self.assertEqual(graph_baseline.stream_command(args, "deploy", env),
+                         ["host", "stream", "deploy", "--reuse", "--turns", "8"])
+        self.assertEqual(env["MUXRT_CPU_PLACEMENT"], "compact")
 
     def test_measured_manifest_cannot_redirect_runtime(self):
         from .graph_baseline import measured_manifest

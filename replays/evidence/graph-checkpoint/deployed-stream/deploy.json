@@ -1,0 +1,1 @@
+{"models": [{"device": "gpu", "path": "package", "prewarm": false}], "direct_stream": {"turns": 16, "cpu_placement": "inherit"}}

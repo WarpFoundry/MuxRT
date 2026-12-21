@@ -1,0 +1,17 @@
+Intermediate prompt projection omission checked across pauses, mixed blocks and full traces
+Terminal projection, 32-page appends and invalid plans checked
+Terminal suffix matches across page boundaries, mixed requests and complete diagnostics
+Terminal suffix matches across page boundaries, mixed requests and complete diagnostics
+Terminal suffix matches across page boundaries, mixed requests and complete diagnostics
+Mixed token blocks match across serial, batched and fused pointwise operators
+Packed and mixed-use embedding tables match the canonical reference
+Gated projection matches unfused logits for all row blocks
+Mixed paged GQA matches all serial logits for head width 64
+Paged attention matches serial logits across query groups, tails and offsets
+Prompt tail validated across mixed batches, K/V boundaries and full traces
+Mixed paged GQA matches all serial logits for head width 128
+Paged attention matches serial logits across query groups, tails and offsets
+{"source": "torch", "phase": "append", "peak": 0.0, "cases": 6, "turns": [33, 1, 18, 14, 19, 2], "positions": 141, "distinct": 33}
+{"source": "torch", "phase": "replay", "peak": 0.0, "cases": 6, "turns": [35, 1, 19, 16, 35, 35], "positions": 141, "distinct": 33}
+{"source": "onnx", "phase": "append", "peak": 0.0, "cases": 6, "turns": [33, 1, 18, 14, 19, 2], "positions": 141, "distinct": 33}
+{"source": "onnx", "phase": "replay", "peak": 0.0, "cases": 6, "turns": [35, 1, 19, 16, 35, 35], "positions": 141, "distinct": 33}

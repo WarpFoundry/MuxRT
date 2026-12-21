@@ -70,7 +70,8 @@ def exercise(host, decoder, diffusion, env, prompt, ids, reference):
         time.sleep(.1)
     else:
         raise RuntimeError("CUDA workers still resident after shutdown")
-    return dict(diffusion_manifest_sha256=manifests[other], decoder_manifest_sha256=manifests["graph"],
+    return dict(host_sha256=sha(host), probe_sha256=sha(host.with_name("muxrt-cuda-probe")),
+                diffusion_manifest_sha256=manifests[other], decoder_manifest_sha256=manifests["graph"],
                 device_sha256=hashlib.sha256(plans[0]["compute"][0].encode()).hexdigest(),
                 hardware=device.hardware, image_input=jobs["image"]["input"], pairs=pairs, released=True,
                 workers=[dict(before_mib=before[pid], after_mib=after[pid]) for pid in sorted(before)])

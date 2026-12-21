@@ -302,6 +302,25 @@ TMPDIR 下的临时目录，退出后自动删除。只保留重定向的报告�
 可用同一个 `"$OPTIMIZER" verify-v1 /path/to/suite.json`
 离线复核[交错执行记录](../../docs/acceptance.md#同一设备上的图任务交错执行)。检查器只读取记录，不启动 GPU。
 
+### 分开验收构建机与轻量部署机
+
+在上述两个归档之外，将同版本 `muxrt-graph-runtime` 及其校验文件放入 DIST。
+`--graph-runtime` 放在版本号之前。导入时使用完整版的检查点插件及图构建器，
+执行时使用单独解压的轻量宿主和 CUDA 探测程序。部署制品自身包含已选工作进程。
+独立扩散对照、解码续写及两个任务的混合服务均使用轻量宿主。
+
+```sh
+suite=.github/scripts/smoke-graph-suite.sh
+"$suite" --graph-runtime "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$CHECKPOINT" > fixed.json
+"$suite" --graph-runtime "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$CHECKPOINT" --feedback > adaptive.json
+"$OPTIMIZER" verify-v1 adaptive.json --control fixed.json \
+  --runtime-archive "$DIST/muxrt-graph-runtime-$VERSION-linux-x86_64.tar.gz"
+```
+
+传入可信运行包时，AxonMill 复核归档和包内两个可执行文件的摘要。
+仅有报告时可省略 `--runtime-archive`，此时只能比较报告中记录的身份。
+[本机双入口验收数据](../../replays/evidence/graph-checkpoint/isolated-runtime/)包含固定及自适应计划。
+
 ## 安装目录联合检查
 
 在仓库根目录提供同一解码器的两种导出、安装版主程序和外部规划器。构建环境 PATH 中的

@@ -107,3 +107,37 @@ class InstalledGraphTest(unittest.TestCase):
                 with self.subTest(fault=fault), patch("subprocess.run", side_effect=build):
                     with self.assertRaisesRegex(ValueError, reason):
                         verify(host, path, dict(onnx=path, pt2=path), [1, 2], 2, feedback=True)
+
+    def test_serving_uses_only_the_separate_runtime(self):
+        import hashlib
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            host = Path(tmp)/"importer"
+            host.write_bytes(b"importer")
+            runtime = Path(tmp)/"deployment"
+            runtime.write_bytes(b"runtime")
+            runtime.with_name("muxrt-cuda-probe").write_bytes(b"probe")
+
+            def execute(command, **options):
+                if command[1] == "decoder-v1":
+                    self.assertEqual(command[3], host)
+                    dest = command[7]
+                    package = dest/"package"
+                    package.mkdir(parents=True)
+                    for name in ("weights.bin", "worker", "muxrt_model.json"):
+                        (package/name).write_bytes(b"test")
+                    digest = hashlib.sha256(b"test").hexdigest()
+                    (dest/"prefix-plan.json").write_text(json.dumps(dict(weights_sha256=digest)))
+                    return
+                self.assertEqual(command[0].read_bytes(), b"runtime")
+                self.assertEqual(options["env"]["PATH"], str(command[0].parent))
+                self.assertEqual({f.name for f in command[0].parent.iterdir()}, {"deployment", "muxrt-cuda-probe"})
+                data = [json.dumps(dict(id=name, ok=dict(token_ids=[1, 2]))) for name in ("first", "repeat")]
+                return subprocess.CompletedProcess(command, 0, stdout="\n".join(data))
+
+            with patch("subprocess.run", side_effect=execute), patch(
+                    __package__+".graph_release.stream", return_value=[]) as stream:
+                result = verify(host, host, dict(onnx=host, pt2=host), [3], 2, runtime_host=runtime)
+            self.assertEqual([call.args[0].name for call in stream.call_args_list], ["deployment"]*2)
+            for field, data in (("host", b"runtime"), ("probe", b"probe"), ("import_host", b"importer")):
+                self.assertEqual(result[field+"_sha256"], hashlib.sha256(data).hexdigest())

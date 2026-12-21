@@ -1,10 +1,15 @@
 #!/bin/sh
 # Exercise trusted matching archives on one CUDA device from the MuxRT source root.
 set -eu
+light=false
+if [ "${1:-}" = --graph-runtime ]; then
+    light=true
+    shift
+fi
 case "$#:${6:-}" in
     5:|6:--feedback|7:--strategy) ;;
     *:--pipeline) [ "$#" -ge 7 ] || exit 2;;
-    *) echo "usage: $0 VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback | --strategy EXECUTABLE | --pipeline EXECUTABLE ...]" >&2; exit 2;;
+    *) echo "usage: $0 [--graph-runtime] VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback | --strategy EXECUTABLE | --pipeline EXECUTABLE ...]" >&2; exit 2;;
 esac
 mode=${6:-}
 strategy=
@@ -39,6 +44,18 @@ for file in "$name.tar.gz" "muxrt-graph-builder-$version-linux-x86_64.tar.gz"; d
     tar -xzf "$archives/$file" -C "$work"
 done
 test "$("$host" --version)" = "MuxRT $version"
+runtime=$host
+if "$light"; then
+    runtime_file=muxrt-graph-runtime-$version-linux-x86_64.tar.gz
+    (cd "$archives" && sha256sum "$runtime_file") >> "$work/checksums"
+    tail -1 "$work/checksums" | cmp - "$archives/$runtime_file.sha256"
+    mkdir "$work/native"
+    tar -xzf "$archives/$runtime_file" -C "$work/native"
+    runtime=$work/native/$name/bin/muxrt
+    test "$("$runtime" --version)" = "MuxRT $version"
+    test ! -e "$work/native/$name/plugins"
+    test ! -e "$work/native/$name/libexec"
+fi
 repo=$PWD
 shift 5
 if [ "$mode" = --pipeline ]; then
@@ -59,24 +76,25 @@ cd "$work"
 for fmt in onnx pt2; do
     "$host" import "$checkpoint" "$fmt" --graph "$exports/denoiser.$fmt" >&2
 done
-python3 -S "$check" "$host" onnx pt2 --observations trace.json > base.json
+python3 -S "$check" "$runtime" onnx pt2 --observations trace.json > base.json
 for fmt in onnx pt2; do
     "$optimizer" denoiser-v1 --base "$work/$fmt" --output "$work/joint-$fmt" \
         --muxrt "$host" --graph "$exports/denoiser.$fmt" --checkpoint "$checkpoint" \
         --observations "$work/trace.json" "$@" >&2
 done
 cmp joint-onnx/denoiser-plan.json joint-pt2/denoiser-plan.json
-python3 -S "$check" "$host" onnx pt2 joint-onnx joint-pt2 > diffusion.json
+python3 -S "$check" "$runtime" onnx pt2 joint-onnx joint-pt2 > diffusion.json
 if [ -n "$strategy" ]; then
     set -- --strategy "$strategy"
 fi
-(cd "$repo" && python3 -S -m replays.benchmarks.graph_release "$host" "$optimizer" \
+(if "$light"; then set -- --runtime-host "$runtime" "$@"; fi
+ cd "$repo" && python3 -S -m replays.benchmarks.graph_release "$host" "$optimizer" \
     "$exports/decoder.onnx" "$exports/decoder.pt2" --diffusion "$work" "$@") > decoder.json
 test "$(sha256sum < "$optimizer" | cut -d ' ' -f1)" = "$identity"
 if [ -n "$strategy" ]; then
     test "$(sha256sum < "$strategy" | cut -d ' ' -f1)" = "$strategy_sha"
 fi
-python3 -I -S - "$version" "$identity" "$exports" "$mode" "$strategy_sha" > report.json <<'PY'
+python3 -I -S - "$version" "$identity" "$exports" "$mode" "$strategy_sha" "$runtime" > report.json <<'PY'
 from pathlib import Path
 import hashlib
 import json
@@ -92,6 +110,9 @@ if diffusion["rgb_sha256"] != json.loads(Path("base.json").read_bytes())["rgb_sh
     raise ValueError("base output changed between runs")
 diffusion["sources"] = {name: sha(Path(sys.argv[3])/name) for name in ("denoiser.onnx", "denoiser.pt2")}
 decoder = json.loads(Path("decoder.json").read_bytes())
+if "import_host_sha256" in decoder:
+    native = Path(sys.argv[6])
+    diffusion.update(host_sha256=sha(native), probe_sha256=sha(native.with_name("muxrt-cuda-probe")))
 if decoder["planner_sha256"] != sys.argv[2]:
     raise ValueError("different optimizers for decoder and denoiser")
 diffusion["planner_sha256"] = sys.argv[2]
@@ -115,5 +136,6 @@ if sys.argv[5]:
     report["strategy_sha256"] = diffusion["strategy_sha256"] = sys.argv[5]
 print(json.dumps(report, indent=2))
 PY
+if "$light"; then set -- --runtime-archive "$archives/$runtime_file" "$@"; fi
 "$optimizer" verify-v1 "$work/report.json" "$@" >&2
 cat report.json

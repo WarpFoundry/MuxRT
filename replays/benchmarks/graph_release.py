@@ -57,7 +57,7 @@ def stream(host, deploy, env, prompt, expected):
     return replies
 
 
-def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=False, strategy=None, pipeline=None):
+def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusion=None, feedback=False, strategy=None, pipeline=None):
     if sum(map(bool, (strategy, feedback, pipeline))) > 1:
         raise ValueError("choose one strategy")
     if set(sources) != {"onnx", "pt2"}:
@@ -122,8 +122,14 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
         # Only native executables are placed on PATH during deployment.
         binary = root/"bin"
         binary.mkdir()
-        for file in (host, host.with_name("muxrt-cuda-probe")):
+        executable = runtime_host or host
+        for file in (executable, executable.with_name("muxrt-cuda-probe")):
             shutil.copy2(file, binary/file.name)
+        deployed_host = binary/executable.name
+        if runtime_host:
+            report["import_host_sha256"] = report["host_sha256"]
+            report["host_sha256"] = sha(deployed_host)
+            report["probe_sha256"] = sha(binary/"muxrt-cuda-probe")
         runtime = {k: v for k, v in env.items() if not k.startswith(("PYTHON", "AXONMILL"))}
         runtime["PATH"] = str(binary)
         expected = None
@@ -133,7 +139,7 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
             for key, path in (("weights", "weights.bin"), ("manifest", "muxrt_model.json"), ("worker", "worker")):
                 if sha(files/path) != row[key+"_sha256"]:
                     raise ValueError("package changed after import")
-            run = subprocess.run([binary/host.name, "run", root/fmt/"deploy.json"], cwd=root,
+            run = subprocess.run([deployed_host, "run", root/fmt/"deploy.json"], cwd=root,
                                  env=runtime, input=data, capture_output=True, text=True)
             if run.returncode:
                 raise RuntimeError(f"{fmt} failed with exit {run.returncode}: {run.stderr}")
@@ -142,10 +148,10 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
                 raise ValueError("generation changed across requests or importers")
             expected = ids
             row["outputs"] = ids
-            row["stream"] = stream(binary/host.name, root/fmt/"deploy.json", runtime, prompt, ids["first"])
+            row["stream"] = stream(deployed_host, root/fmt/"deploy.json", runtime, prompt, ids["first"])
             if diffusion:
                 from .graph_mixed import exercise
-                row["mixed"] = exercise(binary/host.name, root/fmt, diffusion/("joint-"+fmt),
+                row["mixed"] = exercise(deployed_host, root/fmt, diffusion/("joint-"+fmt),
                                         runtime, requests["first"], ids["first"], diffusion/"diffusion.json")
     return report
 
@@ -156,6 +162,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--prompt", type=int, nargs="+", default=[1, 8, 15])
     parser.add_argument("--count", type=int, default=4)
+    parser.add_argument("--runtime-host", type=Path, help="serve both tasks with a separate native installation")
     parser.add_argument("--diffusion", type=Path, help="directory containing matching DDPM plans and reference")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--feedback", action="store_true")
@@ -164,5 +171,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     sources = {name: getattr(args, name).resolve() for name in ("onnx", "pt2")}
     print(json.dumps(verify(args.host.resolve(), args.planner.resolve(), sources, args.prompt, args.count,
-                            diffusion=args.diffusion, feedback=args.feedback, strategy=args.strategy,
+                            runtime_host=args.runtime_host, diffusion=args.diffusion, feedback=args.feedback, strategy=args.strategy,
                             pipeline=args.pipeline), indent=2))

@@ -35,6 +35,28 @@ class BaselineTest(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("no_score_drop_vs_vllm", result["failures"])
 
+    def test_parallel_quality_diagnostics(self):
+        from .graph_quality import disagreements
+        root = Path(__file__).resolve().parents[1]/"evidence/graph-checkpoint/parallel-quality"
+        answers, perf, result, scores, control = (read("parallel-quality/"+k)
+            for k in ("answers", "abba", "result", "scores", "control"))
+        self.assertEqual(answers["projection_fusion"], "parallel_linear")
+        self.assertEqual(answers["identities"]["fused"], perf["identity"])
+        self.assertEqual(scores["answers_sha256"], digest(root/"answers.json"))
+        indices = disagreements(answers["answers"], result["quality"]["questions"])
+        self.assertEqual(indices, [row["index"] for row in scores["rows"]])
+        self.assertEqual(control["disagreements"], len(indices))
+        self.assertEqual(control["changes"], result["quality"]["changes_from"]["vllm"])
+        for actual, detail in zip(scores["rows"], control["rows"], strict=True):
+            self.assertEqual(actual["length"], detail["length"])
+            for engine in ("plain", "fused", "vllm"):
+                ranked = actual[engine]
+                self.assertEqual(len(dict(ranked)), 8)
+                self.assertEqual(ranked[0][0], answers["answers"][engine][actual["index"]])
+                self.assertEqual(ranked[0][1]-ranked[1][1], detail[engine]["lead"])
+        with self.assertRaisesRegex(ValueError, "invalid answer panel"):
+            disagreements(dict(answers["answers"], fused=[]), result["quality"]["questions"])
+
     def test_checkpoint_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp)

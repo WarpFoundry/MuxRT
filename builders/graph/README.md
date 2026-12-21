@@ -1028,6 +1028,37 @@ root=$PWD
 返回 1 表示至少一项未达标，2 表示报告不匹配或无效。
 [本机记录](../../docs/acceptance.md#同一执行包的准确率与性能联合验收)包含未通过的样例。
 
+### 联合投影的外部复验
+
+沿用上面有标签对照的检查点、容量 640 的 ONNX 基础包和标签。两份部署均读取同一个 base。
+在 MuxRT 根目录执行，使用新输出目录。诊断与性能采集分开运行。
+
+```bash
+root=$PWD
+labels="$root/replays/evidence/agent-mix/channel/labels.json.gz"
+for kind in plain fused; do
+  opts=(--no-fusion)
+  if [ "$kind" = fused ]; then opts=(--fuse-rms-rotary --parallel-linear); fi
+  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" base "$kind.json" --greedy \
+    --prefill-rows 64 --diagnostic-logits-bytes 5242880 "${opts[@]}"
+  python3 -m builders.graph base "$kind" --plan "$kind.json" --worker "$WORKER"
+  python3 -I "$AXONMILL/axonmill/compilers/check_weights.py" "$SOURCE" "$kind" > "$kind-audit.json"
+done
+quality=("$HOST" "$SOURCE" "$PANEL" plain plain-audit.json fused fused-audit.json --projection-fusion parallel_linear)
+python3 -m replays.benchmarks.graph_quality "${quality[@]}" > answers.json
+python3 -m replays.benchmarks.graph_baseline "$HOST" fused "$SOURCE" fused-audit.json \
+  --capacity 640 --capture-lengths > abba.json
+python3 -m replays.benchmarks.graph_quality "${quality[@]}" --diagnose answers.json > scores.json
+(cd "$AXONMILL" && python3 -m axonmill.compilers.choice_differences "$labels" \
+  "$root/answers.json" "$root/scores.json" --control "$SOURCE" "$PANEL") > control.json
+(cd "$AXONMILL" && python3 -S -m axonmill.compilers.qualify_decoder "$labels" \
+  "$root/answers.json" "$root/abba.json" --require-pass) > result.json
+```
+
+分歧采集使用同一部署重跑三个配置，正反各一次。若改动执行器、模型、运行参数或赢家，拒绝记录。
+保留原始 answers.json 字节以复核绑定。独立复算仅覆盖分歧输入，所有题目的计分仍按冻结标签执行。
+参见[外部判定](../../docs/acceptance.md#联合投影的外部基线与分歧复算)。
+
 ### 短上下文直接注意力
 
 按下节编译 attention.cu，覆盖非连续 KV 页、128 边界和分组尾行。

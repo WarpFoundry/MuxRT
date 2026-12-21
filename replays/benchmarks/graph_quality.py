@@ -1,6 +1,7 @@
 """Replay frozen single-token questions with matching BF16 graph and reference settings."""
 import argparse
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,9 +35,13 @@ def packages(args):
         identities[name] = check_package(args.source, folder, audit, capacity=CAPACITY)
         manifest = json.loads((folder/"package/muxrt_model.json").read_bytes())
         graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
-        for key in ("silu_mul", "paired_gates", "rms_rotary"):
-            if bool(graph["prefix"].pop(key, None)) != (name == "fused"):
-                raise ValueError("unexpected fusion policy")
+        required = {"silu_mul", args.projection_fusion, "rms_rotary"} if name == "fused" else set()
+        fields = {"silu_mul", "paired_gates", "parallel_linear", "rms_rotary", "residual_rms"}
+        prefix = graph["prefix"]
+        if fields.intersection(prefix) != required or not all(prefix[k] for k in required):
+            raise ValueError("unexpected fusion policy")
+        for key in required:
+            del prefix[key]
         graphs.append(graph)
     if graphs[0] != graphs[1] or any(identities["plain"][k] != identities["fused"][k]
                                       for k in ("weights_sha256", "worker_sha256")):
@@ -44,7 +49,7 @@ def packages(args):
     return identities
 
 
-def run(args, name, prompts, cache):
+def run(args, name, prompts, cache, *, scores=False):
     env = dict(os.environ, MUXRT_CACHE=cache, VLLM_NO_USAGE_STATS="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
     for key in ("PYTHONPATH", "CUDA_INJECTION64_PATH", "MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE",
                 "MUXRT_MEASURE_WORKER_STEPS", "EDGE_MEASURE_WORKER_STEPS"):
@@ -52,6 +57,8 @@ def run(args, name, prompts, cache):
     native = name != "vllm"
     if native:
         env["MUXRT_CPU_PLACEMENT"] = args.cpu_placement
+        if scores:
+            env["MUXRT_MEASURE_WORKER_STEPS"] = "bindings"
         deploy = getattr(args, name)/"deploy.json"
         plan, = json.loads(subprocess.check_output([args.host, "resolve", deploy], env=env))["plans"]
         command = [args.host.parent/"examples/stream_input", deploy, plan["id"], "--reuse"]
@@ -59,6 +66,8 @@ def run(args, name, prompts, cache):
         stock = Path(__file__).resolve().parent/"native_stock"
         env["PYTHONPATH"] = str(stock)
         command = [sys.executable, stock/"client_vllm.py", args.source, "1", str(CAPACITY), "[1,16,128,512]"]
+        if scores:
+            command.append("--raw-scores")
     settings = None
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as proc:
         try:
@@ -68,6 +77,9 @@ def run(args, name, prompts, cache):
             def query(i):
                 job = dict(id=str(i), model="graph", task="forward",
                            input=dict(token_ids=prompts[i], max_new_tokens=1))
+                if scores and native:
+                    job["trace"] = True
+                    job["input"]["trace_top_scores"] = True
                 if not native:
                     job = [dict(id=str(i), input=dict(input_ids=prompts[i], max_new_tokens=1))]
                 proc.stdin.write((json.dumps(job)+"\n").encode())
@@ -76,6 +88,16 @@ def run(args, name, prompts, cache):
                 token, = result["ok"]["token_ids"]
                 if (not native and result["id"] != str(i)) or type(token) is not int or token < 0:
                     raise ValueError("invalid answer")
+                if scores:
+                    if native:
+                        ranked, = [op["top_scores"] for step in result["trace"]
+                                   for op in step["resources"]["operators"]
+                                   if "top_scores" in op and op["position"] == len(prompts[i])-1]
+                    else:
+                        ranked, = result["ok"]["top_scores"]
+                    if len(ranked) != 8 or ranked[0][0] != token:
+                        raise ValueError("raw score trace does not reproduce greedy selection")
+                    return token, ranked
                 return token
             answers = [query(i) for i in range(len(prompts))]
             if native:
@@ -91,24 +113,59 @@ def run(args, name, prompts, cache):
     return answers, settings
 
 
+def disagreements(answers, count):
+    if (set(answers) != {"plain", "fused", "vllm"}
+            or any(len(row) != count or any(type(t) is not int or t < 0 for t in row)
+                   for row in answers.values())):
+        raise ValueError("invalid answer panel")
+    return [i for i, tokens in enumerate(zip(*answers.values(), strict=True)) if len(set(tokens)) > 1]
+
+
 def capture(args):
     prompts = questions(args.panel, args.source)
-    identities = packages(args)
-    env = environment(args.host, args.source)
+    identity = dict(projection_fusion=args.projection_fusion, panel_sha256=digest(args.panel),
+                    **environment(args.host, args.source), capacity=CAPACITY, identities=packages(args),
+                    orders=["forward", "reverse"])
+    baseline = None
+    if args.diagnose:
+        raw = args.diagnose.read_bytes()
+        baseline = json.loads(raw)
+        report_digest = hashlib.sha256(raw).hexdigest()
+        if any(baseline.get(k) != v for k, v in identity.items()):
+            raise ValueError("diagnostic deployment or workload changed")
+        indices = disagreements(baseline["answers"], len(prompts))
+        rows = [dict(index=i, length=len(prompts[i])) for i in indices]
+        prompts = [prompts[i] for i in indices]
+        if not rows:
+            return dict(answers_sha256=report_digest, rows=[])
     answers, placements = {}, {}
     for name in ("plain", "fused", "vllm"):
         with tempfile.TemporaryDirectory() as cache:
-            answers[name], settings = run(args, name, prompts, cache)
+            result, settings = run(args, name, prompts, cache, scores=baseline is not None)
         if name != "vllm":
             placements[name] = settings
+        if baseline is None:
+            answers[name] = result
+        else:
+            expected = baseline["reference"] if name == "vllm" else baseline["placements"][name]
+            if settings != expected:
+                raise ValueError(f"changed runtime for {name}")
+            for row, (token, ranked) in zip(rows, result, strict=True):
+                if token != baseline["answers"][name][row["index"]]:
+                    raise ValueError(f"score capture changed {name} output")
+                row[name] = ranked
         print(name, "verified in both orders", file=sys.stderr, flush=True)
-    return dict(panel_sha256=digest(args.panel), **env, capacity=CAPACITY, identities=identities,
-                placements=placements, reference=settings, orders=["forward", "reverse"], answers=answers)
+    if baseline is not None:
+        return dict(answers_sha256=report_digest, rows=rows)
+    return dict(**identity, placements=placements, reference=settings, answers=answers)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("host", "source", "panel", "plain", "plain_audit", "fused", "fused_audit"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--projection-fusion", choices=("paired_gates", "parallel_linear"), default="paired_gates")
+    parser.add_argument("--diagnose", type=Path, metavar="ANSWERS",
+                        help="collect raw top-eight scores on all differing answers using the same deployment")
     parser.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"), default="inherit")
     print(json.dumps(capture(parser.parse_args())))

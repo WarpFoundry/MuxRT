@@ -1,0 +1,767 @@
+{
+  "questions": 384,
+  "changes": {
+    "lost": [
+      715,
+      6828
+    ],
+    "gained": [
+      7682
+    ],
+    "other": [
+      562,
+      739,
+      608,
+      4726,
+      4995,
+      4873,
+      5034,
+      4750,
+      8097,
+      8381,
+      8394,
+      8938,
+      11067,
+      11000,
+      10896,
+      2145,
+      2161,
+      2509,
+      2776,
+      2405
+    ]
+  },
+  "disagreements": 23,
+  "tied_leaders": {
+    "fused": 5,
+    "vllm": 9
+  },
+  "changed_native_scores": 0,
+  "rows": [
+    {
+      "id": 715,
+      "subject": "business",
+      "length": 185,
+      "gold": 38,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "fused": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 38,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": true
+      },
+      "torch": {
+        "winner": 32,
+        "best": 21.875,
+        "fused_score": 21.875,
+        "vllm_score": 21.75
+      }
+    },
+    {
+      "id": 562,
+      "subject": "business",
+      "length": 141,
+      "gold": 38,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "fused": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 32,
+        "best": 22.25,
+        "fused_score": 22.25,
+        "vllm_score": 22.25
+      }
+    },
+    {
+      "id": 739,
+      "subject": "business",
+      "length": 113,
+      "gold": 37,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "fused": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 33,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "torch": {
+        "winner": 32,
+        "best": 22.75,
+        "fused_score": 22.75,
+        "vllm_score": 22.75
+      }
+    },
+    {
+      "id": 608,
+      "subject": "business",
+      "length": 120,
+      "gold": 36,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 37,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "fused": {
+        "winner": 37,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 32,
+        "best": 22.375,
+        "fused_score": 22.375,
+        "vllm_score": 22.375
+      }
+    },
+    {
+      "id": 6828,
+      "subject": "economics",
+      "length": 117,
+      "gold": 33,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 35,
+        "lead": 1.25,
+        "rival_gap": 1.25,
+        "correct": false
+      },
+      "fused": {
+        "winner": 35,
+        "lead": 1.25,
+        "rival_gap": 1.25,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 33,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": true
+      },
+      "torch": {
+        "winner": 35,
+        "best": 26.25,
+        "fused_score": 26.25,
+        "vllm_score": 25.375
+      }
+    },
+    {
+      "id": 7682,
+      "subject": "economics",
+      "length": 78,
+      "gold": 33,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 33,
+        "lead": 0.375,
+        "rival_gap": 0.375,
+        "correct": true
+      },
+      "fused": {
+        "winner": 33,
+        "lead": 0.375,
+        "rival_gap": 0.375,
+        "correct": true
+      },
+      "vllm": {
+        "winner": 35,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "torch": {
+        "winner": 35,
+        "best": 27.125,
+        "fused_score": 26.625,
+        "vllm_score": 27.125
+      }
+    },
+    {
+      "id": 4726,
+      "subject": "history",
+      "length": 264,
+      "gold": 34,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 37,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "fused": {
+        "winner": 37,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 36,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 37,
+        "best": 24.375,
+        "fused_score": 24.375,
+        "vllm_score": 24.125
+      }
+    },
+    {
+      "id": 4995,
+      "subject": "history",
+      "length": 474,
+      "gold": 35,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 39,
+        "lead": 0.625,
+        "rival_gap": 0.75,
+        "correct": false
+      },
+      "fused": {
+        "winner": 39,
+        "lead": 0.625,
+        "rival_gap": 0.75,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 36,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 39,
+        "best": 24.375,
+        "fused_score": 24.375,
+        "vllm_score": 23.5
+      }
+    },
+    {
+      "id": 4873,
+      "subject": "history",
+      "length": 100,
+      "gold": 40,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 34,
+        "lead": 0.375,
+        "rival_gap": 0.375,
+        "correct": false
+      },
+      "fused": {
+        "winner": 34,
+        "lead": 0.375,
+        "rival_gap": 0.375,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 32,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "torch": {
+        "winner": 34,
+        "best": 24.875,
+        "fused_score": 24.875,
+        "vllm_score": 24.75
+      }
+    },
+    {
+      "id": 5034,
+      "subject": "history",
+      "length": 107,
+      "gold": 36,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 34,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "fused": {
+        "winner": 34,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 32,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "torch": {
+        "winner": 34,
+        "best": 25.25,
+        "fused_score": 25.25,
+        "vllm_score": 25.125
+      }
+    },
+    {
+      "id": 4750,
+      "subject": "history",
+      "length": 385,
+      "gold": 32,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "fused": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 33,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "torch": {
+        "winner": 33,
+        "best": 27.25,
+        "fused_score": 27.25,
+        "vllm_score": 27.25
+      }
+    },
+    {
+      "id": 8097,
+      "subject": "math",
+      "length": 129,
+      "gold": 41,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 33,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "fused": {
+        "winner": 33,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "torch": {
+        "winner": 34,
+        "best": 21.5,
+        "fused_score": 21.375,
+        "vllm_score": 21.5
+      }
+    },
+    {
+      "id": 8381,
+      "subject": "math",
+      "length": 116,
+      "gold": 40,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 33,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "fused": {
+        "winner": 33,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 36,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "torch": {
+        "winner": 33,
+        "best": 21.0,
+        "fused_score": 21.0,
+        "vllm_score": 21.0
+      }
+    },
+    {
+      "id": 8394,
+      "subject": "math",
+      "length": 155,
+      "gold": 33,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "fused": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "torch": {
+        "winner": 32,
+        "best": 21.25,
+        "fused_score": 21.25,
+        "vllm_score": 21.125
+      }
+    },
+    {
+      "id": 8938,
+      "subject": "math",
+      "length": 120,
+      "gold": 38,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 36,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "fused": {
+        "winner": 36,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 34,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 34,
+        "best": 21.125,
+        "fused_score": 21.125,
+        "vllm_score": 21.125
+      }
+    },
+    {
+      "id": 11067,
+      "subject": "philosophy",
+      "length": 121,
+      "gold": 37,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 32,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "fused": {
+        "winner": 32,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 41,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "torch": {
+        "winner": 32,
+        "best": 24.25,
+        "fused_score": 24.25,
+        "vllm_score": 24.0
+      }
+    },
+    {
+      "id": 11000,
+      "subject": "philosophy",
+      "length": 210,
+      "gold": 35,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 37,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "fused": {
+        "winner": 37,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 34,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "torch": {
+        "winner": 34,
+        "best": 23.75,
+        "fused_score": 23.625,
+        "vllm_score": 23.75
+      }
+    },
+    {
+      "id": 10896,
+      "subject": "philosophy",
+      "length": 165,
+      "gold": 38,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 33,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "fused": {
+        "winner": 33,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "torch": {
+        "winner": 34,
+        "best": 23.125,
+        "fused_score": 22.875,
+        "vllm_score": 23.125
+      }
+    },
+    {
+      "id": 2145,
+      "subject": "psychology",
+      "length": 153,
+      "gold": 34,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 35,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "fused": {
+        "winner": 35,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 33,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 33,
+        "best": 22.75,
+        "fused_score": 22.75,
+        "vllm_score": 22.75
+      }
+    },
+    {
+      "id": 2161,
+      "subject": "psychology",
+      "length": 103,
+      "gold": 33,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 41,
+        "lead": 0.375,
+        "rival_gap": 0.375,
+        "correct": false
+      },
+      "fused": {
+        "winner": 41,
+        "lead": 0.375,
+        "rival_gap": 0.375,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 36,
+        "lead": 0.125,
+        "rival_gap": 0.625,
+        "correct": false
+      },
+      "torch": {
+        "winner": 41,
+        "best": 25.0,
+        "fused_score": 25.0,
+        "vllm_score": 24.75
+      }
+    },
+    {
+      "id": 2509,
+      "subject": "psychology",
+      "length": 115,
+      "gold": 34,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 37,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "fused": {
+        "winner": 37,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 32,
+        "lead": 0.25,
+        "rival_gap": 0.25,
+        "correct": false
+      },
+      "torch": {
+        "winner": 32,
+        "best": 24.375,
+        "fused_score": 24.375,
+        "vllm_score": 24.375
+      }
+    },
+    {
+      "id": 2776,
+      "subject": "psychology",
+      "length": 83,
+      "gold": 33,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 38,
+        "lead": 0.125,
+        "rival_gap": 0.375,
+        "correct": false
+      },
+      "fused": {
+        "winner": 38,
+        "lead": 0.125,
+        "rival_gap": 0.375,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 35,
+        "best": 24.0,
+        "fused_score": 23.875,
+        "vllm_score": 23.75
+      }
+    },
+    {
+      "id": 2405,
+      "subject": "psychology",
+      "length": 101,
+      "gold": 36,
+      "native_scores_equal": true,
+      "plain": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "fused": {
+        "winner": 34,
+        "lead": 0.125,
+        "rival_gap": 0.125,
+        "correct": false
+      },
+      "vllm": {
+        "winner": 32,
+        "lead": 0.0,
+        "rival_gap": 0.0,
+        "correct": false
+      },
+      "torch": {
+        "winner": 34,
+        "best": 24.375,
+        "fused_score": 24.375,
+        "vllm_score": 24.0
+      }
+    }
+  ],
+  "control": {
+    "torch": "2.14.0+cu130",
+    "transformers": "5.25.1",
+    "gpu": "NVIDIA GeForce RTX 5060 Ti",
+    "attention": "eager",
+    "cache": false,
+    "dtype": "bf16",
+    "matches": {
+      "fused": 12,
+      "vllm": 10
+    }
+  }
+}

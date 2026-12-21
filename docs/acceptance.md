@@ -1,5 +1,45 @@
 # 需求、实现与提交对照
 
+## 联合投影的外部基线与分歧复算
+
+2026-12-21，MuxRT 执行器源码 `f63a2e59`，AxonMill `39bcbe7`，RTX 5060 Ti。
+同一 Qwen3-0.6B BF16 检查点，逐项核对 311 个参数和派生旋转表。
+两份原生包从同一容量 640 的 ONNX 基础图生成，预填充块 64，单会话贪心，
+比较未融合与 SiLU 乘法、RMS 旋转和同源投影联合启用。vLLM 0.35.0 使用 BF16 权重、KV 和输出头，
+捕获大小 1、16、128、512。双方关闭前缀复用和投机解码，不剪枝、不量化。
+
+**拒绝发布**。[联合判定](../replays/evidence/graph-checkpoint/parallel-quality/result.json)绑定融合包的准确率和性能记录。
+[冻结的 384 道题](../replays/evidence/graph-checkpoint/parallel-quality/answers.json)正反序结果一致。
+原生两包逐题相同，均答对 86 题，vLLM 答对 87 题。与此前容量相同、预填充块 512 的历史回放相比，
+三组各自输出全部一致。两次回放还改变了执行器和融合策略，无法单独归因于块长。
+
+[原始前八项分数](../replays/evidence/graph-checkpoint/parallel-quality/scores.json)覆盖全部 23 道分歧题。
+两份原生包在这 23 题上逐项一致。14 题出现最高分并列，MuxRT 5 题，vLLM 9 题。
+下表分差为第一名减第二名的原始 logits，另 20 题两边都答错。
+
+| 题号 | 正确选项 | MuxRT 选项及分差 | vLLM 选项及分差 | PyTorch 全前缀 |
+| --- | --- | --- | --- | --- |
+| 715 | G | A，0 | G，0.125 | A |
+| 6828 | B | D，1.25 | B，0 | D |
+| 7682 | B | B，0.375 | D，0.25 | D |
+
+[独立 BF16 复算](../replays/evidence/graph-checkpoint/parallel-quality/control.json)使用 PyTorch 2.14.0、Transformers 5.25.1、
+eager 注意力、关闭缓存。23 题中与 MuxRT 一致 12 题，与 vLLM 一致 10 题，另 1 题选择第三个答案。
+该结果只能排除本次融合改变这些题目的输出，尚未确定首个数值偏差算子。
+
+[ABBA 测量](../replays/evidence/graph-checkpoint/parallel-quality/abba.json)每条生成 16 个 ID，首个 ID 为预填充代理，
+解码计其余 15 个。速度比为 vLLM 中位耗时除以 MuxRT 中位耗时。此处固定 64 行以复验前一轮候选。
+
+| 输入 token | MuxRT 首个 ID 毫秒 | 首个 ID 速度比 | MuxRT 解码 token/s | 解码速度比 |
+| --- | ---: | ---: | ---: | ---: |
+| 16 | 4.59 | 1.425 | 251.90 | 0.875 |
+| 128 | 11.91 | 0.592 | 250.88 | 0.876 |
+| 512 | 50.30 | 0.317 | 235.07 | 0.854 |
+
+10 ms 采样峰值为 MuxRT 1474 MiB、vLLM 1762 MiB。仅 16 token 首词超过目标。
+24 条计时轨迹中 7 条生成结果不同，不能用这些随机输入衡量任务准确率。
+[复验步骤](../builders/graph/README.md#联合投影的外部复验)。
+
 ## 跨布局联合投影
 
 2026-12-21，AxonMill `a75656e`，RTX 5060 Ti，36 个 SM，CUDA 13，逻辑 CPU 3。

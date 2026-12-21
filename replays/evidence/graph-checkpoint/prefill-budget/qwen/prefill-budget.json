@@ -1,0 +1,78 @@
+{
+  "schema": "decoder-prefill-budget-v1",
+  "seed_rows": 192,
+  "max_session_mib": 128,
+  "sessions": 1,
+  "trials": [
+    {
+      "rows": 512,
+      "workspace_bytes": 235317760,
+      "total_mib": 225
+    },
+    {
+      "rows": 384,
+      "workspace_bytes": 194849280,
+      "total_mib": 186
+    },
+    {
+      "rows": 256,
+      "workspace_bytes": 154380800,
+      "total_mib": 148
+    },
+    {
+      "rows": 192,
+      "workspace_bytes": 134146560,
+      "total_mib": 128
+    },
+    {
+      "rows": 128,
+      "workspace_bytes": 113912320,
+      "total_mib": 109
+    },
+    {
+      "rows": 96,
+      "workspace_bytes": 103795200,
+      "total_mib": 99
+    },
+    {
+      "rows": 64,
+      "workspace_bytes": 93678080,
+      "total_mib": 90
+    },
+    {
+      "rows": 48,
+      "workspace_bytes": 88619520,
+      "total_mib": 85
+    },
+    {
+      "rows": 32,
+      "workspace_bytes": 83560960,
+      "total_mib": 80
+    },
+    {
+      "rows": 16,
+      "workspace_bytes": 78502400,
+      "total_mib": 75
+    },
+    {
+      "rows": 8,
+      "workspace_bytes": 75973120,
+      "total_mib": 73
+    },
+    {
+      "rows": 4,
+      "workspace_bytes": 74708480,
+      "total_mib": 72
+    },
+    {
+      "rows": 2,
+      "workspace_bytes": 74076160,
+      "total_mib": 71
+    },
+    {
+      "rows": 1,
+      "workspace_bytes": 73760000,
+      "total_mib": 71
+    }
+  ]
+}

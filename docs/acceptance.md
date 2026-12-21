@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 自回归预填充预算
+
+AxonMill 2d6b920 可通过 `--prefill-rows auto --max-session-mib 128` 让 MuxRT
+检查各候选计划的会话工作区，离线选出预算内最大的候选块。默认仍为 128 行。
+[四组 BF16 实测](../replays/evidence/graph-checkpoint/prefill-budget/)中，
+512 Token 的首 Token 耗时降低约 11%～34%，工作区增加，后续解码基本持平。
+本次比较只覆盖引擎内部两种配置，发布仍需通过双基线验收。
+
 ## 分段提示的连续历史写入
 
 2026-12-21，AxonMill 3d64819 提供可选的 `--coalesce-rows`。MuxRT 在装载时检查存储布局，

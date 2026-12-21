@@ -335,7 +335,21 @@ root=$PWD
 
 ## 使用安装包
 
-将同版本 Linux x86_64 主包与 `muxrt-graph-builder` 解压到同一父目录。仅在构建机上激活装有对应框架的 Python 环境。进入解压后的主目录执行以下命令，各自使用新目标目录。
+Linux x86_64 可以选择轻量包 `muxrt-graph-runtime` 或完整主包。两者解压后的目录名相同，请在空目录里只安装一种。轻量包提供默认构建的宿主和 CUDA 探测程序，不包含聊天、图像、转录适配器、下载配方或模型插件。直接导入标准检查点需要完整主包。两种宿主都支持 `import --graph`。
+
+在源码根目录构建并验证轻量包时，设置 `VERSION` 为版本号，`OUT` 为新建的空目录。宿主构建需要 Rust、g++、nlohmann-json 和 jq。构建 CUDA 工作进程需要 CUDA 工具链。最后一步需要 NVIDIA GPU、Torch 和 ONNX。
+
+```sh
+.github/scripts/package-release.sh "$VERSION" --graph-only
+.github/scripts/package-graph-builder.sh "$VERSION"
+.github/scripts/smoke-graph-builder.sh "$VERSION" --graph-only
+for part in runtime builder; do
+    tar -C "$OUT" -xzf "dist/muxrt-graph-$part-$VERSION-linux-x86_64.tar.gz"
+done
+python3 -IB builders/graph/check_runtime.py "$OUT/muxrt-$VERSION-linux-x86_64"
+```
+
+将所选宿主和同版本 `muxrt-graph-builder` 解压到同一父目录。仅在构建机上激活装有对应框架的 Python 环境。进入解压后的主目录执行以下命令，各自使用新目标目录。
 
 ```sh
 bin/muxrt import --graph model.onnx onnx-base
@@ -346,7 +360,7 @@ bin/muxrt run candidate/deploy.json < requests.jsonl
 
 前两条命令可以独立于 AxonMill 使用。第三条复用基础目录和外部计划，构建多个候选时无需再次读取原始模型。基础目录须来自无计划的图导入，并保留 mapping.json、package/muxrt_model.json 和 package/weights.bin。可以移除原 worker。重新打包仅提取逻辑图、来源映射和权重，按计划核对逻辑图及写入新包的权重摘要。新 worker 重新检查依赖、生成状态与执行计划，并计算资源额度。此步只需 Python 标准库。也可直接向带 `--plan` 的命令传入原始模型。
 
-安装版使用 PATH 中的 `python3 -I -B`，忽略 PYTHONPATH 和用户站点目录，仅执行随导入器安装的 worker。请使用可信虚拟环境、安装包和模型。部署机只需要主包和生成的部署目录。可单独移除构建机的 `libexec/muxrt-graph`。
+安装版使用 PATH 中的 `python3 -I -B`，忽略 PYTHONPATH 和用户站点目录，仅执行随导入器安装的 worker。请使用可信虚拟环境、安装包和模型。部署机只需要所选宿主包和生成的部署目录。可单独移除构建机的 `libexec/muxrt-graph`。
 
 ## 从源码运行
 

@@ -32,6 +32,7 @@ jobs:
           MUXRT_BUILD_CONTAINER: nvidia/cuda:13.0.2-devel-ubuntu24.04@sha256:5dc1bca23d05bd37b011be68ec470c03b403a5da07ec3a86e41af9470e9d0cc6
         run: |
           .github/scripts/package-release.sh "$VERSION"
+          .github/scripts/package-release.sh "$VERSION" --graph-only
           .github/scripts/package-graph-builder.sh "$VERSION"
 
       - name: Smoke test the unpacked archive
@@ -45,12 +46,14 @@ jobs:
           source "$RUNNER_TEMP/graph-env/bin/activate"
           python3 -m pip install --only-binary=:all: onnx==1.24.0
           .github/scripts/smoke-graph-builder.sh "$VERSION"
+          .github/scripts/smoke-graph-builder.sh "$VERSION" --graph-only
 
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "MuxRT $VERSION" \
-            --notes "See CHANGELOG.md. Linux x86_64 build (Ubuntu 24.04, glibc 2.39); keep bin and plugins together. Run bin/muxrt chat @default with a prompt. The first request downloads verified weights." \
+            --notes "See CHANGELOG.md. Linux x86_64 build (Ubuntu 24.04, glibc 2.39); keep bin and plugins together. Run bin/muxrt chat @default with a prompt. The first request downloads verified weights. For exported graphs choose graph-runtime instead of the full package and add graph-builder only on the import machine." \
             "dist/muxrt-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-$VERSION-linux-x86_64.tar.gz.sha256" \
+            "dist/muxrt-graph-runtime-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-graph-runtime-$VERSION-linux-x86_64.tar.gz.sha256" \
             "dist/muxrt-graph-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-graph-builder-$VERSION-linux-x86_64.tar.gz.sha256"

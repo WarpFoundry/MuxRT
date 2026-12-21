@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## 图导入与原生任务适配器解耦
+
+2026-12-21，默认构建和开启 native-chat 的宿主均通过图构建器安装测试。轻量包使用
+a26ef09a 的默认宿主和独立 CUDA 探测程序。本机 Linux x86_64 测试压缩包 3,491,668 字节，
+不含模型插件、权重或图构建器。图构建器单独打包，导入时仍需 Python 和对应前端。
+
+在 RTX 5060 Ti 上按[安装包复测步骤](../builders/graph/README.md#使用安装包)分别导入
+torch.export 和独立构造的 ONNX BF16 线性层加 ReLU。删除测试导出文件和测试构建目录，
+使用不含 Python 的 PATH、独立冷缓存和轻量宿主执行 run 与 stream。四组输出的形状及各
+32 个值与 Torch 参考完全一致。这是部署独立性检查，未验证真实负载下的性能门槛。
+
 ## 单会话解码的候选分数校验
 
 2026-12-21，RTX 5060 Ti 上的 [双入口复测](../replays/evidence/graph-checkpoint/ranked-scores/)

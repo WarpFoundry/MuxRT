@@ -1,12 +1,22 @@
 #!/bin/sh
 set -eu
-version=${1:?usage: smoke-graph-builder.sh VERSION [host]}
+version=${1:?usage: smoke-graph-builder.sh VERSION [host|--graph-only]}
 root=muxrt-$version-linux-x86_64
 addon=muxrt-graph-builder-$version-linux-x86_64.tar.gz
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 host=$work/$root/bin/muxrt
-if [ "$#" -eq 2 ]; then
+if [ "${2:-}" = --graph-only ]; then
+    runtime=muxrt-graph-runtime-$version-linux-x86_64.tar.gz
+    (cd dist && sha256sum -c "$runtime.sha256")
+    tar -C "$work" -xzf "dist/$runtime"
+    sh src/plugins/devices/cuda/native/tests/probe.sh "$work/$root/bin/muxrt-cuda-probe"
+    test "$("$host" --version)" = "MuxRT $version"
+    test ! -e "$work/$root/plugins"
+    test ! -e "$work/$root/libexec"
+    if "$host" chat --help; then exit 1; fi
+    "$host" import --help | grep -F 'muxrt import --graph'
+elif [ "$#" -eq 2 ]; then
     install -D "$2" "$host"
 else
     tar -C "$work" -xzf "dist/$root.tar.gz"

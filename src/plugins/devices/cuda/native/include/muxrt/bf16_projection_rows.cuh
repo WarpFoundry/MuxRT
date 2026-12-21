@@ -148,6 +148,8 @@ template<int Tiles>
 __global__ void narrow_projection(const B* x,const uint2* w,B* y,int inputs) {
     using namespace muxrt::cuda::bf16_detail;
     int pair=threadIdx.x%4;
+    // The long load groups are only instantiated for one complete K pass.
+    if constexpr (Tiles==32 || Tiles==36) inputs=Tiles*16;
     auto activation=reinterpret_cast<const unsigned*>(x);
     F sum{};
     for (int base=0;base<inputs/2;base+=Tiles*8) {
@@ -259,6 +261,19 @@ struct GridPolicy {
         if (k%192==0) return 12;
         return k>=1024 ? 8 : 0;
     }
+    // Only complete K reductions have a third single-row candidate.
+    // Keep depth 32 calibration-only: it regressed on some output grids.
+    static int eight_candidates(int rows,int k,int n) {
+        if (rows==1) return k==32*16 || k==36*16 ? 3 : 2;
+        return paired_alternate(rows,k,n) ? 3 : 2;
+    }
+    int decode_depth(int k,int n,int index) const {
+        if (index==1) return k%256==0 ? 16 : 12;
+        // With many independent warps, keep the short loop by default.
+        if (k==36*16 && (n/8<=4*multiprocessors)==(index==0)) return 36;
+        if (k==32*16 && index==2) return 32;
+        return 4;
+    }
     int paired_depth(int rows,int k,int n,int index) const {
         int other=paired_alternate(rows,k,n);
         int regular=k%256==0 ? 16 : 12;
@@ -289,12 +304,11 @@ struct GridPolicy {
 
 static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int rows,int index,GridPolicy grid) {
     if (rows==1) {
-        // A shallow load group leaves more independent warps resident.
-        // Calibration may choose a deeper group that exactly divides K.
-        auto kernel=!index ? narrow_projection<4> :
-            k%256==0 ? narrow_projection<16> : narrow_projection<12>;
+        int depth=grid.decode_depth(k,n,index);
+        auto kernel=depth==4 ? narrow_projection<4> : depth==12 ? narrow_projection<12> :
+                    depth==16 ? narrow_projection<16> : depth==32 ? narrow_projection<32> : narrow_projection<36>;
         kernel<<<n/8,32>>>(binding.x,reinterpret_cast<const uint2*>(w),binding.y,k);
-        return {"narrow_projection",!index ? 4 : k%256==0 ? 16 : 12};
+        return {"narrow_projection",depth};
     }
     bool small=rows<32 || ((rows+31)/32)*(n/32)<256;
     int alternate=index ? grid.prompt_alternate(rows,k,n) : 0;

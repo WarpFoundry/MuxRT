@@ -1,5 +1,33 @@
 # 需求、实现与提交对照
 
+## 单行投影完整归约
+
+2026-12-21，对照 `53bbe99b`，AxonMill `379da48`，RTX 5060 Ti，36 个 SM，
+CUDA 13，逻辑 CPU 3。单流 BF16 增量图沿用八输出权重布局、FP32 累加顺序和会话额度。
+当输入宽度为 576 且网格不超过每个 SM 四个 warp 时，单行投影默认一次展开 36 个 K 片段。
+其余网格仍默认按 4 个片段循环。宽度为 512 时完整展开仅参与校准。
+[复现步骤](../builders/graph/README.md#单行投影完整归约)和[测试记录](../replays/evidence/graph-checkpoint/decode-depth/)。
+
+- [独立 CUDA 验证](../replays/evidence/graph-checkpoint/decode-depth/verification.txt)覆盖 345 组八输出形状的全部候选及尾部哨兵，另测 13 组普通投影。
+  [大工作集计时](../replays/evidence/graph-checkpoint/decode-depth/panels.txt)中 512 → 1024 完整展开从约 3.74 增至 3.78 微秒。
+- [未限制网格的初版](../replays/evidence/graph-checkpoint/decode-depth/unrestricted/)在独立测量中 576 → 1536 有收益，
+  但整图 CUPTI 的三个长度下每 16 步均增加 10 至 16 微秒。最终本卡对该形状沿用原内核。
+- [双入口 SDK](../replays/evidence/graph-checkpoint/decode-depth/eval.json)使用 SmolLM2-135M-Instruct 的 ONNX 和 Torch 包，
+  每份包固定权重和清单，输入从 ID 1024 起，长度 16、128、512。交换 worker 顺序重跑，每方向每长度 24 对。
+  各图生成 ID、前八候选分数摘要及短提示全词表摘要一致。下表为旧版中位耗时除以新版中位耗时。
+  首词未稳定改善。两个入口来自同一模型，本轮未测外部引擎或任务准确率。
+
+| 入口 | 首词比值 | 后续 16 步比值 | 后续 16 步更快的请求对 |
+|---|---:|---:|---:|
+| ONNX | 0.99579–1.00387 | 1.00467–1.00684 | 143/144 |
+| Torch | 0.99674–1.00172 | 1.00489–1.00660 | 144/144 |
+
+独立采集 [16](../replays/evidence/graph-checkpoint/decode-depth/activity-16.json)、
+[128](../replays/evidence/graph-checkpoint/decode-depth/activity-128.json)、
+[512](../replays/evidence/graph-checkpoint/decode-depth/activity-512.json) 输入的 ONNX GPU 活动。
+只有 576 → 192 和 576 → 576 两种投影切换内核，16 步合计节省约 158 至 170 微秒。
+[额外校准](../replays/evidence/graph-checkpoint/decode-depth/calibration.json)未找到相对新默认值的有效变更，没有发布缓存。
+
 ## 阶段状态写入与离线临时槽位
 
 2026-12-21，RTX 5060 Ti，CUDA 13，逻辑 CPU 3。通用 PlanModel 复用加载时验证过的有序写入集合。

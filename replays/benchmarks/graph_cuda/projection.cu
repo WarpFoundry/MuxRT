@@ -65,9 +65,14 @@ void verify_eight(int k,int n) {
         tiled<1,false>(ContiguousRows{x,gold},w,k,n,rows);
         int other=GridPolicy::paired_alternate(rows,k,n);
         unsigned depths=0;
-        for (int index=0;index<(other ? 3 : 2);++index) {
+        for (int index=0;index<GridPolicy::eight_candidates(rows,k,n);++index) {
             check(cudaMemset(y,0xff,(rows*n+1)*sizeof(B)));
             auto dispatch=launch_eight(ContiguousRows{x,y},packed,k,n,rows,index,GridPolicy{36});
+            if (rows==1) {
+                int expected=index==1 ? (k%256 ? 12 : 16) :
+                             k==576 && index==(n<=1152 ? 0 : 2) ? 36 : k==512 && index==2 ? 32 : 4;
+                if (dispatch.tiles!=expected) throw std::runtime_error("missing decode candidate");
+            }
             bool paired=!std::strcmp(dispatch.name,"paired_prompt");
             bool small=((rows+31)/32)*(n/32)<256;
             if (paired!=(rows>=96 && (index==2 || small != bool(index))))
@@ -134,12 +139,14 @@ void measure_panels() {
 
 // Capture the rotating panel sequence to exclude host submission gaps.
 // A and B use different load depths on one fixed packed layout.
-void measure_depth() {
+void measure_depth(bool decode) {
     int device, sm;
     check(cudaGetDevice(&device));
     check(cudaDeviceGetAttribute(&sm,cudaDevAttrMultiProcessorCount,device));
     GridPolicy grid{sm};
-    constexpr int bytes=192<<20, launches=128, repeats=4;
+    constexpr int bytes=192<<20;
+    // Short projections need a longer rotation to miss the device L2.
+    const int launches=decode ? 1024 : 128, repeats=decode ? 2 : 4;
     B *x,*w,*y;
     check(cudaMalloc(&x,128*3072*sizeof(B)));
     check(cudaMalloc(&y,128*576*sizeof(B)));
@@ -151,33 +158,53 @@ void measure_depth() {
     check(cudaStreamCreate(&stream));
     check(cudaEventCreate(&start));
     check(cudaEventCreate(&end));
-    std::cout<<"sm rows inputs outputs default alternate d16_us alt_us alt_us d16_us\n";
-    for (int rows:{96,128}) for (int k:{768,1024,1536,2048,3072}) for (int n:{192,576}) {
-        int other=grid.paired_alternate(rows,k,n);
-        std::cout<<sm<<" "<<rows<<" "<<k<<" "<<n<<" "<<grid.paired_depth(rows,k,n,0)<<" "<<other;
-        for (int depth:{16,other,other,16}) {
-            auto kernel=depth==16 ? paired_prompt<16> : depth==12 ? paired_prompt<12> : paired_prompt<8>;
-            check(cudaStreamBeginCapture(stream,cudaStreamCaptureModeThreadLocal));
-            for (int i=0;i<launches;++i) {
-                auto panel=w+k*n*(i%(bytes/sizeof(B)/(k*n)));
-                kernel<<<dim3(n/32,rows/8),dim3(32,2),0,stream>>>({x,y},panel,k,n,rows);
-            }
-            cudaGraph_t graph;
-            cudaGraphExec_t exec;
-            check(cudaStreamEndCapture(stream,&graph));
-            check(cudaGraphInstantiate(&exec,graph,0));
-            check(cudaGraphLaunch(exec,stream));
-            check(cudaEventRecord(start,stream));
-            for (int i=0;i<repeats;++i) check(cudaGraphLaunch(exec,stream));
-            check(cudaEventRecord(end,stream));
-            check(cudaEventSynchronize(end));
-            float ms;
-            check(cudaEventElapsedTime(&ms,start,end));
-            std::cout<<" "<<ms*1000/(repeats*launches);
-            check(cudaGraphExecDestroy(exec));
-            check(cudaGraphDestroy(graph));
+    auto measure=[&](int k,int n,auto launch) {
+        check(cudaStreamBeginCapture(stream,cudaStreamCaptureModeThreadLocal));
+        for (int i=0;i<launches;++i) {
+            auto panel=w+k*n*(i%(bytes/sizeof(B)/(k*n)));
+            launch(panel);
         }
-        std::cout<<"\n";
+        cudaGraph_t graph;
+        cudaGraphExec_t exec;
+        check(cudaStreamEndCapture(stream,&graph));
+        check(cudaGraphInstantiate(&exec,graph,0));
+        check(cudaGraphLaunch(exec,stream));
+        check(cudaEventRecord(start,stream));
+        for (int i=0;i<repeats;++i) check(cudaGraphLaunch(exec,stream));
+        check(cudaEventRecord(end,stream));
+        check(cudaEventSynchronize(end));
+        float ms;
+        check(cudaEventElapsedTime(&ms,start,end));
+        std::cout<<" "<<ms*1000/(repeats*launches);
+        check(cudaGraphExecDestroy(exec));
+        check(cudaGraphDestroy(graph));
+    };
+    if (decode) {
+        std::cout<<"sm inputs outputs tiles d4_us full_us full_us d4_us\n";
+        for (int k:{512,576}) for (int n:{128,192,256,576,1024,1536}) {
+            std::cout<<sm<<" "<<k<<" "<<n<<" "<<k/16;
+            for (int depth:{4,k/16,k/16,4}) {
+                auto kernel=depth==4 ? narrow_projection<4> :
+                            depth==32 ? narrow_projection<32> : narrow_projection<36>;
+                measure(k,n,[&](B* panel) {
+                    kernel<<<n/8,32,0,stream>>>(x,reinterpret_cast<const uint2*>(panel),y,k);
+                });
+            }
+            std::cout<<"\n";
+        }
+    } else {
+        std::cout<<"sm rows inputs outputs default alternate d16_us alt_us alt_us d16_us\n";
+        for (int rows:{96,128}) for (int k:{768,1024,1536,2048,3072}) for (int n:{192,576}) {
+            int other=grid.paired_alternate(rows,k,n);
+            std::cout<<sm<<" "<<rows<<" "<<k<<" "<<n<<" "<<grid.paired_depth(rows,k,n,0)<<" "<<other;
+            for (int depth:{16,other,other,16}) {
+                auto kernel=depth==16 ? paired_prompt<16> : depth==12 ? paired_prompt<12> : paired_prompt<8>;
+                measure(k,n,[&](B* panel) {
+                    kernel<<<dim3(n/32,rows/8),dim3(32,2),0,stream>>>({x,y},panel,k,n,rows);
+                });
+            }
+            std::cout<<"\n";
+        }
     }
     check(cudaStreamDestroy(stream));
     check(cudaEventDestroy(start));
@@ -186,15 +213,19 @@ void measure_depth() {
 }
 
 int main(int argc,char** argv) {
+    if (argc==2 && !std::strcmp(argv[1],"--measure-decode")) {
+        measure_depth(true);
+        return 0;
+    }
     if (argc==2 && !std::strcmp(argv[1],"--measure-depth")) {
-        measure_depth();
+        measure_depth(false);
         return 0;
     }
     if (argc==2 && !std::strcmp(argv[1],"--measure-panels")) {
         measure_panels();
         return 0;
     }
-    if (argc!=1) throw std::invalid_argument("expected no arguments, --measure-depth or --measure-panels");
+    if (argc!=1) throw std::invalid_argument("expected no arguments, --measure-depth, --measure-decode or --measure-panels");
     if (GridPolicy{16}.eight_outputs(1024,1024) || !GridPolicy{36}.eight_outputs(1024,1024) ||
         GridPolicy{36}.eight_outputs(1024,2048) || GridPolicy{36}.eight_outputs(1024,1008) ||
         !GridPolicy{36}.eight_outputs(768,1024) || GridPolicy{36}.eight_outputs(1088,1024) ||
@@ -204,6 +235,13 @@ int main(int argc,char** argv) {
         GridPolicy{36}.eight_outputs(768,1184) || GridPolicy{36}.eight_outputs(576,1520))
         throw std::runtime_error("eight-output dispatch policy");
     GridPolicy grid{36};
+    if (grid.decode_depth(576,1152,0)!=36 || grid.decode_depth(576,1184,0)!=4 ||
+        grid.decode_depth(576,1152,2)!=4 || grid.decode_depth(576,1184,2)!=36 ||
+        GridPolicy{35}.decode_depth(576,1152,0)!=4 || GridPolicy{48}.decode_depth(576,1536,0)!=36)
+        throw std::runtime_error("decode grid boundary");
+    if (grid.eight_candidates(1,512,1024)!=3 || grid.eight_candidates(1,576,192)!=3 ||
+        grid.eight_candidates(1,1024,1024)!=2 || grid.eight_candidates(2,576,192)!=2)
+        throw std::runtime_error("single-row reduction eligibility");
     if (grid.prompt_alternate(16,1024,1024)!=32 || grid.prompt_alternate(17,1024,1024)!=0 ||
         grid.prompt_alternate(16,1536,1024)!=24 || grid.prompt_alternate(32,1536,1024)!=0 ||
         grid.prompt_alternate(16,576,1024)!=0 || grid.prompt_alternate(16,1280,1024)!=0 ||

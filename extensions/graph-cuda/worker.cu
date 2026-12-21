@@ -236,9 +236,9 @@ struct ProjectionPolicy {
             auto key=Json::array({eight ? "packed8" : "packed",rows,k,n,gated}).dump();
             choice=std::make_shared<ProjectionChoice>();
             choice->key=key;
-            if ((gated && rows>1) || (eight && panels::GridPolicy::paired_alternate(rows,k,n)))
-                choice->candidates=3;
-            if (!gated && !eight) choice->candidates=panels::GridPolicy::candidates(rows,k,n);
+            if (eight) choice->candidates=panels::GridPolicy::eight_candidates(rows,k,n);
+            else if (gated) choice->candidates=rows>1 ? 3 : 2;
+            else choice->candidates=panels::GridPolicy::candidates(rows,k,n);
             if (calibrate) choice->calibration=timer;
             else if (auto winner=timer->cached_winner(key,choice->candidates,choice->medians)) {
                 choice->selected=*winner;
@@ -315,6 +315,7 @@ struct Instruction {
         Json work={{"node",index},{"rows",requests ? spec.shape()[0] : size_t(rows)},{"columns",shape[1]},
                    {"rhs_pages",0},{"storage_bytes",spec.bytes()},{"input_columns",args[0].shape[1]},
                    {"projection_kernel",dispatch.name},{"packed",args[1].packed}};
+        if (rows==1 && args[1].eight) work["multiprocessors"]=grid.multiprocessors;
         if (dispatch.tiles) work["tiles"]=dispatch.tiles;
         if (dispatch.groups) work["groups"]=dispatch.groups;
         if (auto selected=requests ? nullptr : choice(rows)) {

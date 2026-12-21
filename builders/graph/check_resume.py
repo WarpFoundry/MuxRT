@@ -85,3 +85,18 @@ def check_resume(host, folder, prompt, ids, reference, *, capacity=35):
         rows = list(map(json.loads, out.splitlines()))
         assert [r["partial"] for r in rows[:-1]] == updates
         verify(rows[-1], expected, job)
+
+    # Untraced direct requests may combine each chunk and up to 16 turns.
+    # Every client boundary must survive, even in a reused session.
+    plain = dict(env)
+    plain.pop("MUXRT_MEASURE_WORKER_STEPS")
+    messages, replies = [], []
+    for job, inputs, updates, expected, _ in exchanges():
+        job.pop("trace")
+        job["input"].pop("trace_logits")
+        messages.extend([job, *inputs])
+        replies.extend(dict(partial=update) for update in updates)
+        replies.append(dict(ok=dict(token_ids=expected)))
+    lines = "".join(json.dumps(x)+"\n" for x in messages)
+    out = subprocess.check_output([*sdk, "--turns", "16"], input=lines, env=plain, text=True, timeout=60)
+    assert list(map(json.loads, out.splitlines())) == replies

@@ -299,6 +299,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool st
     while (std::getline(std::cin, line)) {
         std::string reply;
         bool stop = false;
+        bool accepting_input = false;
         try {
             auto msg = detail::parse_command(line);
             const auto op = msg.at("op").get<std::string>();
@@ -307,7 +308,10 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool st
                 result = {{"abi", 1}, {"step_budget", true}, {"batch_budget", true},
                           {"open_tick", true}, {"open_tick_batch", true}};
                 detail::advertise_clock(result);
-                if (stream_turns) result["stream_turns"] = 16;
+                if (stream_turns) {
+                    result["stream_turns"] = 16;
+                    result["input_turns"] = true;
+                }
             } else if (op == "prepare_fixed_pool") {
                 if (!memory || model) throw std::runtime_error("fixed allocator unavailable");
                 memory->prepare(msg);
@@ -366,11 +370,21 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool st
             } else if (op == "open") {
                 auto& request = msg.at("request");
                 detail::open_session(*model, sessions, request.at("id").get<std::string>(), request);
-            } else if (op == "stream_turns" && stream_turns) {
+            } else if ((op == "stream_turns" || op == "input_turns") && stream_turns) {
                 auto it = sessions.find(msg.at("id").get<std::string>());
-                if (sessions.size() != 1 || it == sessions.end() || !it->second.boundary.is_null() ||
+                accepting_input = op == "input_turns";
+                if (sessions.size() != 1 || it == sessions.end() ||
+                    (!accepting_input && !it->second.boundary.is_null()) ||
                     msg.contains("budget_ms") || msg.contains("deadline_monotonic_ns") || pool)
                     throw std::runtime_error("stream needs a single runnable session without a budget or resident pool");
+                if (accepting_input) {
+                    // A rejected chunk must leave the waiting session retryable.
+                    const auto& limit = msg.at("limit");
+                    if (!limit.is_number_unsigned() || limit < 2 || limit > 16)
+                        throw std::invalid_argument("invalid stream turn limit");
+                    it->second.append(msg.at("chunk"));
+                    accepting_input = false;
+                }
                 try {
                     if (fence) fence->begin();
                     result = detail::stream_turns(*it->second.state, msg.at("limit"));
@@ -438,7 +452,9 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool st
             envelope["ok"] = std::move(result);
             reply = envelope.dump();
         } catch (const std::exception& e) {
-            reply = Json{{"error", e.what()}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+            Json error = {{"error", e.what()}};
+            if (accepting_input) error["error_kind"] = "input_rejected";
+            reply = error.dump(-1, ' ', false, Json::error_handler_t::replace);
         }
         if (std::fprintf(protocol.get(), "%s\n", reply.c_str()) < 0 || std::fflush(protocol.get()) != 0)
             return 1;

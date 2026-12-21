@@ -92,6 +92,14 @@ bin/muxrt run onnx-deployment/deploy.json < requests.jsonl
 bin/muxrt stream torch-deployment/deploy.json --reuse < requests.jsonl
 ```
 
+For a single direct stream with multiple turns enabled, the host can
+send a continuation chunk and the next group of steps together when
+the worker advertises `input_turns`. Execution still stops at each input
+boundary, delta, telemetry event or final output. Older workers keep
+the separate input protocol. Tracing, journaling and timed steps bypass
+the combined command. Existing packages can be reused. Rebuild the
+worker to enable the new command.
+
 This archive excludes checkpoint adapters, model plugins, download recipes
 and the chat, image and transcribe commands. Use the full distribution
 for those workflows.

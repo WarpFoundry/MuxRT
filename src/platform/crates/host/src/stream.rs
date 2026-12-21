@@ -27,7 +27,11 @@ impl Executor {
 
     fn advance_stream(&mut self, id: &str, limit: u64) -> Result<crate::Progress> {
         if limit > 1 {
-            self.apply(crate::InstanceCommand::StreamTurns { id, limit })
+            self.apply(crate::InstanceCommand::StreamTurns {
+                id,
+                limit,
+                chunk: None,
+            })
         } else {
             self.step(id)
         }
@@ -82,7 +86,15 @@ pub(crate) fn stream_with_turns(
                 let chunk = serde_json::from_str(
                     &lines.next().context("stream ended before final input")??,
                 )?;
-                exec.append_input(&id, chunk)?
+                if combine {
+                    exec.apply(crate::InstanceCommand::StreamTurns {
+                        id: &id,
+                        limit,
+                        chunk: Some(&chunk),
+                    })?
+                } else {
+                    exec.append_input(&id, chunk)?
+                }
             } else {
                 exec.advance_stream(&id, if combine { limit } else { 1 })?
             };

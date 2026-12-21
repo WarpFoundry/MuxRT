@@ -12,6 +12,7 @@ pub(crate) enum InstanceCommand<'a> {
     StreamTurns {
         id: &'a str,
         limit: u64,
+        chunk: Option<&'a InputChunk>,
     },
     Input {
         id: &'a str,
@@ -304,18 +305,31 @@ impl Instance {
                 }
                 id
             }
-            InstanceCommand::StreamTurns { id, limit } => {
+            InstanceCommand::StreamTurns { id, limit, chunk } => {
                 let limit = limit.min(p.stream_turns);
-                if limit > 1 && budget.is_none() && !p.log.journal.enabled() {
+                if limit > 1
+                    && budget.is_none()
+                    && !p.log.journal.enabled()
+                    && (chunk.is_none() || p.input_turns)
+                {
                     let mut meta = ReplyMetadata::default();
-                    let reply = p.call_reported(
-                        json!({"op":"stream_turns","id":id,"limit":limit}),
-                        &mut meta,
-                    )?;
+                    let frame = match chunk {
+                        Some(input) => {
+                            json!({"op":"input_turns","id":id,"limit":limit,"chunk":input})
+                        }
+                        None => json!({"op":"stream_turns","id":id,"limit":limit}),
+                    };
+                    let reply = p.call_reported(frame, &mut meta)?;
                     return match reply {
                         Ok(rows) => Ok(Outcome::Advanced(stream_progress(rows, limit)?)),
+                        Err(error) if chunk.is_some() && meta.input_rejected => {
+                            Ok(Outcome::InputRejected(error))
+                        }
                         Err(error) => p.finish_tick(id, Err(error), meta),
                     };
+                }
+                if let Some(chunk) = chunk {
+                    return self.execute(InstanceCommand::Input { id, chunk }, budget);
                 }
                 id
             }
@@ -484,7 +498,7 @@ for line in sys.stdin:
         result = hello
     elif op == "tick":
         result = {"phase":"echo","output":frame}
-    elif op == "stream_turns":
+    elif op in ("stream_turns", "input_turns"):
         result = [{"phase":"first"},{"phase":"echo","output":frame}]
     elif op == "tick_batch":
         result = frame
@@ -503,12 +517,12 @@ for line in sys.stdin:
         }))?;
         for (capabilities, accepts_budget, accepts_cutoff) in [
             (
-                json!({"step_budget":true,"batch_budget":true,"monotonic_clock":clock,"tick_deadline":true,"stream_turns":4}),
+                json!({"step_budget":true,"batch_budget":true,"monotonic_clock":clock,"tick_deadline":true,"stream_turns":4,"input_turns":true}),
                 true,
                 true,
             ),
             (
-                json!({"step_budget":true,"monotonic_clock":clock}),
+                json!({"step_budget":true,"monotonic_clock":clock,"stream_turns":4}),
                 true,
                 false,
             ),
@@ -533,6 +547,7 @@ for line in sys.stdin:
                 let grouped = InstanceCommand::StreamTurns {
                     id: "echo",
                     limit: 16,
+                    chunk: None,
                 };
                 let Outcome::Advanced(progress) = instance.execute(grouped, budget)? else {
                     anyhow::bail!("expected progress")
@@ -541,6 +556,27 @@ for line in sys.stdin:
                 if hello["stream_turns"] == 4 && budget.is_none() {
                     assert_eq!(frame["op"], "stream_turns");
                     assert_eq!(frame["limit"], 4);
+                } else {
+                    assert_eq!(frame["op"], "tick");
+                }
+            }
+            for budget in [None, Some(StepBudget::with_competitor(42., None))] {
+                let chunk = serde_json::from_value(
+                    json!({"sequence":0,"end":true,"data":{"max_new_tokens":3}}),
+                )?;
+                let resume = InstanceCommand::StreamTurns {
+                    id: "echo",
+                    limit: 16,
+                    chunk: Some(&chunk),
+                };
+                let Outcome::Advanced(progress) = instance.execute(resume, budget)? else {
+                    anyhow::bail!("expected resumed progress")
+                };
+                let frame = progress.output.context("missing resume frame")?;
+                if hello["input_turns"] == true && budget.is_none() {
+                    assert_eq!(frame["op"], "input_turns");
+                    assert_eq!(frame["limit"], 4);
+                    assert_eq!(frame["chunk"], json!(chunk));
                 } else {
                     assert_eq!(frame["op"], "tick");
                 }

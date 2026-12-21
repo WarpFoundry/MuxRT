@@ -1,0 +1,111 @@
+{
+  "receipt": {
+    "files": {
+      "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+      "package/muxrt_model.json": "b898be7f594a79c7db2c992fb5567b3b3b2c15b81b7fc0353670c08cb9ef66f6",
+      "package/weights.bin": "367169ab11fbee90b05105b3dd47df41b76a5029c61f78a3939bb5eb0204a080",
+      "package/worker": "940845f6b921f3e5e4bca0aa915674f5d9616391d56837dc94d17a81be6a9513",
+      "prefix-plan.json": "e6ddcdac3f7802946c864fb4c9c78c4cff79ccbae5417b7f6303f7e3f852a2d1"
+    },
+    "host_sha256": "9214e671ab24af9fca02c0ecf71b14b8db39c511b4319e6c0490704008b6d215",
+    "mappings": {
+      "onnx": "650bcb755a26c2eeec96c08b6539b82472311a556d9a8e242c870c2e3b4ae2c4",
+      "pt2": "bdffd1ce8c648faf8831102c62d910403195df2fbb00940d1d0a80b514ae450f"
+    },
+    "planned_from": "onnx",
+    "planner_sha256": "1dd1504f8ee2202677ea84406c54d96587d8930793d83b7c281a7aed2d11317d",
+    "schema": "decoder-pair-v1",
+    "sources": {
+      "onnx": "8bb9591c36d8779d234154c50d9fff62b6907f9655e43f8bee6568ee8fe5c3cf",
+      "pt2": "fc7e8748e3d7c56fe0044b643c7431c752f3627897a8f07d360e5ae02a5a1c83"
+    }
+  },
+  "selection": {
+    "schema": "graph-decoder-v1",
+    "selected": "combined",
+    "screened": "combined",
+    "artifact": {
+      "graph_sha256": "65c1be9da0be8de22b4d4385a44eb800acc5cb7ce428e46a5aed82db0532a525",
+      "worker_sha256": "940845f6b921f3e5e4bca0aa915674f5d9616391d56837dc94d17a81be6a9513",
+      "weights_sha256": "367169ab11fbee90b05105b3dd47df41b76a5029c61f78a3939bb5eb0204a080",
+      "session_mib": 225,
+      "direct_stream": {
+        "turns": 16,
+        "cpu_placement": "inherit"
+      },
+      "manifest_sha256": "b898be7f594a79c7db2c992fb5567b3b3b2c15b81b7fc0353670c08cb9ef66f6"
+    },
+    "max_session_mib": 512,
+    "scores": {
+      "screen": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 1.0192615999528387,
+          "failures": [],
+          "first_speedup": 1.0134661814196617,
+          "decode_speedup": 1.0250901590846764
+        },
+        "combined": {
+          "speedup": 1.0457644253661154,
+          "failures": [],
+          "first_speedup": 1.049878388592394,
+          "decode_speedup": 1.0416665827625786
+        },
+        "contiguous": {
+          "speedup": 0.9891199038885133,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9761850357814233,
+          "decode_speedup": 1.0022261645152744
+        }
+      },
+      "holdout": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 1.0211582634509166,
+          "failures": [],
+          "first_speedup": 1.0155407037942026,
+          "decode_speedup": 1.0268068971713085
+        },
+        "combined": {
+          "speedup": 1.043612098359895,
+          "failures": [],
+          "first_speedup": 1.0424449789914374,
+          "decode_speedup": 1.0447805244329251
+        },
+        "contiguous": {
+          "speedup": 0.994006011252935,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9826949256169651,
+          "decode_speedup": 1.005447290558302
+        }
+      }
+    },
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "9214e671ab24af9fca02c0ecf71b14b8db39c511b4319e6c0490704008b6d215",
+    "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+    "min_speedup": 1.0,
+    "report_sha256": "3247a46dadc7a72cfd110810098bfeb8943c5257ce1e3ce0a862e7ec382e70f8",
+    "repeat_sha256": [
+      "b13923abc36909844f3370ebb90b817b433d55e3f7dd1ba2fc0e7683a7d1a290"
+    ]
+  },
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "audit_sha256": "ed4e04617e4ec3574c880294065ece2086bac1b6cfb637e587ac82e5ca455fd5",
+  "panel_sha256": "fc647d6827f359ef5a6e7151a70ac54f1b3152c56af77235f366f0c49e576325",
+  "labels_sha256": "81d336c59521f353fca47054cd83b3f9b28d18267c0a1dc4d23e9fe7d08d5018"
+}

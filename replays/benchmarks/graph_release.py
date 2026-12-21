@@ -65,6 +65,16 @@ def stream(host, deploy, env, prompt, expected):
     return replies, replay
 
 
+def import_record(package, source_sha256, *, paired):
+    files = package/"package"
+    row = dict(source_sha256=source_sha256, plan_sha256=sha(package/"prefix-plan.json"),
+               worker_sha256=sha(files/"worker"), weights_sha256=sha(files/"weights.bin"),
+               manifest_sha256=sha(files/"muxrt_model.json"))
+    if paired:
+        row.update(mapping_sha256=sha(package/"mapping.json"), deploy_sha256=sha(package/"deploy.json"))
+    return row
+
+
 def check_pair(root, report):
     """Recompute both installed file sets before running a prebuilt decoder pair."""
     receipt = json.loads((root/"pair.json").read_bytes())
@@ -134,14 +144,7 @@ def verify(host, planner, sources, prompt, count, *, runtime_host=None, diffusio
                 raise ValueError("optimizer changed during replay")
             if sha(host) != report["host_sha256"] or sha(source) != source_hashes[fmt]:
                 raise ValueError("host or source changed during import")
-            files = package/"package"
-            report["imports"][fmt] = dict(source_sha256=source_hashes[fmt], plan_sha256=sha(plan),
-                                          worker_sha256=sha(files/"worker"),
-                                          weights_sha256=sha(files/"weights.bin"),
-                                          manifest_sha256=sha(files/"muxrt_model.json"))
-            if pair:
-                report["imports"][fmt].update(mapping_sha256=sha(package/"mapping.json"),
-                                               deploy_sha256=sha(package/"deploy.json"))
+            report["imports"][fmt] = import_record(package, source_hashes[fmt], paired=bool(pair))
             weights = report["imports"][fmt]["weights_sha256"]
             if json.loads(plan.read_bytes()).get("weights_sha256") != weights:
                 raise ValueError("plan does not match deployed weights")

@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 自动选型后的双引擎验收
+
+2026-12-21，[从内部选型到外部验收](../replays/evidence/graph-checkpoint/measured-qualification/)。
+同一份 Qwen3-0.6B 双图制品通过来源、执行计划、权重、运行时、设备及选型复算检查。
+AxonMill 173762d 选出 combined，c6875c3 复算原始记录后拒绝发布。
+两种导入均答对 86/384 题，vLLM 和 SGLang 均答对 87 题。
+三个长度的解码均落后，512 token 首 token 延迟也高于两个对照。
+128 token 对 SGLang 的汇总首 token 速度比为 1.026，但其中一个启动顺序未达标。
+
 ## 自回归候选计划批量构建
 
 2026-12-21，AxonMill 173762d 与 MuxRT [批量构建实测](../replays/evidence/graph-checkpoint/trial-staging/)。

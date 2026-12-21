@@ -14,6 +14,12 @@ bin/muxrt import --graph model.onnx onnx-deployment
 bin/muxrt import --graph model.pt2 torch-deployment
 ```
 
+For checkpoint-backed exports supported by the builder's installed
+providers, use `bin/muxrt import CHECKPOINT OUT --graph SOURCE`.
+The graph runtime requires a local checkpoint and a matching exported
+graph for this command. The full archive also supports direct checkpoint
+import without an export.
+
 For inference, copy the complete deployment directory to a compatible
 GPU host with this runtime. The builder, Python, training frameworks and
 original export files can stay on the build machine. Use JSON Lines

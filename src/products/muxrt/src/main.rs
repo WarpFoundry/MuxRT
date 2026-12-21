@@ -1,5 +1,6 @@
 #[cfg(feature = "native-chat")]
 mod chat;
+mod checkpoint;
 mod graph;
 
 fn main() -> anyhow::Result<()> {

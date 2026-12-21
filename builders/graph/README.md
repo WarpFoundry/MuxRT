@@ -302,6 +302,10 @@ TMPDIR 下的临时目录，退出后自动删除。只保留重定向的报告�
 可用同一个 `"$OPTIMIZER" verify-v1 /path/to/suite.json`
 离线复核[交错执行记录](../../docs/acceptance.md#同一设备上的图任务交错执行)。检查器只读取记录，不启动 GPU。
 
+### 仅用轻量包验收
+
+下节两次调用中的 `--graph-runtime` 均换为 `--graph-only`，DIST 只需同版本的轻量宿主和图构建器归档及校验文件。导入和部署使用相同宿主的两次独立解压。构建器的 providers 目录包含 DDPM 和 SD 1.5 VAE 的匹配信息和工作进程，图字段为空，导入时须从导出文件生成。运行时使用部署制品自带的工作进程。
+
 ### 分开验收构建机与轻量部署机
 
 在上述两个归档之外，将同版本 `muxrt-graph-runtime` 及其校验文件放入 DIST。
@@ -354,7 +358,7 @@ root=$PWD
 
 ## 使用安装包
 
-Linux x86_64 可以选择轻量包 `muxrt-graph-runtime` 或完整主包。两者解压后的目录名相同，请在空目录里只安装一种。轻量包提供默认构建的宿主和 CUDA 探测程序，不包含聊天、图像、转录适配器、下载配方或模型插件。直接导入标准检查点需要完整主包。两种宿主都支持 `import --graph`。
+Linux x86_64 可以选择轻量包 `muxrt-graph-runtime` 或完整主包。两者解压后的目录名相同，请在空目录里只安装一种。轻量包提供默认构建的宿主和 CUDA 探测程序，不包含聊天、图像、转录适配器、下载配方或模型插件。无导出图时直接导入标准检查点需要完整主包。轻量宿主配合图构建器，可使用 `import CHECKPOINT OUT --graph SOURCE` 处理构建器已安装的检查点类型。两种宿主都支持 `import --graph`。
 
 在源码根目录构建并验证轻量包时，设置 `VERSION` 为版本号，`OUT` 为新建的空目录。宿主构建需要 Rust、g++、nlohmann-json 和 jq。构建 CUDA 工作进程需要 CUDA 工具链。最后一步需要 NVIDIA GPU、Torch 和 ONNX。
 

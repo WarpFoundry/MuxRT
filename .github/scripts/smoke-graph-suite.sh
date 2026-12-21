@@ -2,14 +2,15 @@
 # Exercise trusted matching archives on one CUDA device from the MuxRT source root.
 set -eu
 light=false
-if [ "${1:-}" = --graph-runtime ]; then
-    light=true
-    shift
-fi
+standalone=false
+case "${1:-}" in
+    --graph-runtime) light=true; shift;;
+    --graph-only) light=true; standalone=true; shift;;
+esac
 case "$#:${6:-}" in
     5:|6:--feedback|7:--strategy) ;;
     *:--pipeline) [ "$#" -ge 7 ] || exit 2;;
-    *) echo "usage: $0 [--graph-runtime] VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback | --strategy EXECUTABLE | --pipeline EXECUTABLE ...]" >&2; exit 2;;
+    *) echo "usage: $0 [--graph-runtime|--graph-only] VERSION DIST OPTIMIZER EXPORTS DDPM_CHECKPOINT [--feedback | --strategy EXECUTABLE | --pipeline EXECUTABLE ...]" >&2; exit 2;;
 esac
 mode=${6:-}
 strategy=
@@ -38,7 +39,10 @@ export TMPDIR="$work" XDG_CACHE_HOME="$work/cache" MUXRT_CACHE="$work/stage" \
     TRITON_CACHE_DIR="$work/triton" PYTHONDONTWRITEBYTECODE=1
 name=muxrt-$version-linux-x86_64
 host=$work/$name/bin/muxrt
-for file in "$name.tar.gz" "muxrt-graph-builder-$version-linux-x86_64.tar.gz"; do
+runtime_file=muxrt-graph-runtime-$version-linux-x86_64.tar.gz
+import_file=$name.tar.gz
+if "$standalone"; then import_file=$runtime_file; fi
+for file in "$import_file" "muxrt-graph-builder-$version-linux-x86_64.tar.gz"; do
     (cd "$archives" && sha256sum "$file") >> "$work/checksums"
     tail -1 "$work/checksums" | cmp - "$archives/$file.sha256"
     tar -xzf "$archives/$file" -C "$work"
@@ -46,9 +50,13 @@ done
 test "$("$host" --version)" = "MuxRT $version"
 runtime=$host
 if "$light"; then
-    runtime_file=muxrt-graph-runtime-$version-linux-x86_64.tar.gz
-    (cd "$archives" && sha256sum "$runtime_file") >> "$work/checksums"
-    tail -1 "$work/checksums" | cmp - "$archives/$runtime_file.sha256"
+    if "$standalone"; then
+        test ! -e "$work/$name/plugins"
+        test -d "$work/$name/libexec/muxrt-graph/providers"
+    else
+        (cd "$archives" && sha256sum "$runtime_file") >> "$work/checksums"
+        tail -1 "$work/checksums" | cmp - "$archives/$runtime_file.sha256"
+    fi
     mkdir "$work/native"
     tar -xzf "$archives/$runtime_file" -C "$work/native"
     runtime=$work/native/$name/bin/muxrt

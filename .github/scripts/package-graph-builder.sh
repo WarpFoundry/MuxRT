@@ -11,10 +11,17 @@ dest=$work/$name/libexec/muxrt-graph
 mkdir -p "$dest/graph"
 if [ "${MUXRT_BUILD_CONTAINER:-}" ]; then
     docker run --rm -v "$PWD:/src:ro" -v "$PWD/$dest:/stage" -w /src \
-        "$MUXRT_BUILD_CONTAINER" bash -ec 'apt-get update && apt-get install -y --no-install-recommends nlohmann-json3-dev g++ && extensions/graph-cuda/build.sh /stage/worker && chown --reference=/stage /stage/worker'
+        "$MUXRT_BUILD_CONTAINER" bash -ec 'apt-get update && apt-get install -y --no-install-recommends nlohmann-json3-dev g++ && .github/scripts/build-graph-workers.sh /stage && chown -R --reference=/stage /stage/providers /stage/worker'
 else
-    extensions/graph-cuda/build.sh "$dest/worker"
+    .github/scripts/build-graph-workers.sh "$dest"
 fi
+# Keep provider matching metadata, never a fallback checkpoint topology.
+for descriptor in "$dest"/providers/*/plugin.json; do
+    jq -e 'if has("denoiser") then .denoiser = null
+           elif has("vae") then .vae = null
+           else error("missing checkpoint graph frontend") end' "$descriptor" > "$descriptor.tmp"
+    mv "$descriptor.tmp" "$descriptor"
+done
 cp builders/graph/installed.py "$dest/__main__.py"
 touch "$dest/graph/__init__.py"
 cp builders/graph/plugin.py "$dest/graph/__main__.py"

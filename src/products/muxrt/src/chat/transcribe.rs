@@ -19,7 +19,8 @@ pub(super) fn run(
         profile.tasks.iter().any(|s| s == "transcribe"),
         "plugin does not provide transcription"
     );
-    let decoder = profile
+    let media: super::MediaOptions = super::read(&out.join("package/plugin.json"))?;
+    let decoder = media
         .decoders
         .get("audio")
         .context("missing audio profile")?;

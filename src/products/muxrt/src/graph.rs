@@ -2,7 +2,7 @@
 use anyhow::{ensure, Context, Result};
 use std::{env, os::unix::process::CommandExt, process::Command};
 
-const USAGE: &str = "muxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]";
+const USAGE: &str = "muxrt import --graph SOURCE NEW_DIRECTORY [--plan FILE] [--batch-size N]\nmuxrt import CHECKPOINT NEW_DIRECTORY --graph SOURCE [--plan FILE] [--batch-size N] [--max-sessions N]";
 
 pub(super) fn builder(entry: &str) -> Result<Command> {
     let root = env::current_exe()?
@@ -31,6 +31,13 @@ pub(super) fn dispatch() -> Result<bool> {
             if mode == "--graph" {
                 return Err(builder("")?.args(args).exec())
                     .context("cannot start python3 for offline graph import");
+            }
+            if mode != "--help" {
+                let local: Vec<_> = env::args().skip(2).collect();
+                if !local[0].starts_with('@') {
+                    super::checkpoint::import_local(&local)?;
+                    return Ok(true);
+                }
             }
             if mode == "--help" && args.next().is_none() {
                 println!("{USAGE}");

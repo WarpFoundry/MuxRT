@@ -26,6 +26,25 @@ grep -q muxrt-graph-builder "$work/error"
 (cd dist && sha256sum -c "$addon.sha256")
 tar -C "$work" -xzf "dist/$addon"
 cd "$work"
+if [ "${2:-}" = --graph-only ]; then
+    providers=$root/libexec/muxrt-graph/providers
+    for name in ddpm sd15; do
+        test -x "$providers/$name/worker"
+        jq -e '(.matches | length) > 0 and
+               ((has("denoiser") and .denoiser == null) or
+                (has("vae") and .vae == null))' "$providers/$name/plugin.json" >/dev/null
+    done
+    mkdir checkpoint
+    jq .matches "$providers/ddpm/plugin.json" >checkpoint/config.json
+    if "$host" import checkpoint unexpected 2>error; then exit 1; fi
+    grep -q 'requires --graph' error
+    test ! -e unexpected
+    # An invalid export must fail without using the provider as a static model.
+    touch broken.onnx
+    if "$host" import checkpoint unexpected --graph broken.onnx 2>error; then exit 1; fi
+    grep -q 'checkpoint graph import failed' error
+    test ! -e unexpected
+fi
 echo 'raise RuntimeError("unexpected module search path")' > argparse.py
 export PYTHONPATH=$work
 "$host" import --graph --help | grep -q -- '--plan'

@@ -1,0 +1,489 @@
+{
+  "version": "import-ccwagBTO",
+  "archives": {
+    "muxrt-graph-runtime-import-ccwagBTO-linux-x86_64.tar.gz": "cdfd83b5a927f64bf4e9744c2755326a4d9e54761a7371d9d336d38f2dde9a97",
+    "muxrt-graph-builder-import-ccwagBTO-linux-x86_64.tar.gz": "afa635c94a2c98f99ab27f58b8fbe65794903a668e7cc1e10636202538b8e9f7"
+  },
+  "optimizer_sha256": "7ac3788699b32355f970be61d65771e0e7a766080df8719915566875844a7b64",
+  "decoder": {
+    "host_sha256": "ec86a0afe322521cc45921f9b0cbea7c1f609e9aa8329d8caf1b435e2806b675",
+    "planner_sha256": "7ac3788699b32355f970be61d65771e0e7a766080df8719915566875844a7b64",
+    "inputs": {
+      "first": {
+        "token_ids": [
+          1,
+          8,
+          15
+        ],
+        "max_new_tokens": 4
+      },
+      "repeat": {
+        "token_ids": [
+          1,
+          8,
+          15
+        ],
+        "max_new_tokens": 4
+      }
+    },
+    "imports": {
+      "onnx": {
+        "source_sha256": "15e2db33adf029e53f5a2337bd8623a9ba8576b64f398dbac5d5f793b9822dd4",
+        "plan_sha256": "9a8b6fe73bf2ac5fa763c4ee4909669795250b99b65e378ccc6bcfe15e691a06",
+        "worker_sha256": "3c1aa25b19aa5d467466c0462d8ce237437fddafc78f7645c4e24736259c94c6",
+        "weights_sha256": "404b5ef3003eb4747da6c69920691d661893f39e473072916f46e9bd742d3d18",
+        "manifest_sha256": "ff618e929d3c78dbfd9fe48ad3819a10fe9f54043ada717a51ac688aa6a519f5",
+        "outputs": {
+          "first": [
+            198,
+            1,
+            520,
+            9531
+          ],
+          "repeat": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "stream": [
+          {
+            "partial": {
+              "position": 3,
+              "token_ids": [
+                198
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "partial": {
+              "accepted_tokens": 1
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          }
+        ],
+        "mixed": {
+          "host_sha256": "ec86a0afe322521cc45921f9b0cbea7c1f609e9aa8329d8caf1b435e2806b675",
+          "probe_sha256": "d08fbbc35993a285ec25e609fd2d74258d5840b62d49f7ef8d27efaee3bce0d2",
+          "diffusion_manifest_sha256": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c",
+          "decoder_manifest_sha256": "ff618e929d3c78dbfd9fe48ad3819a10fe9f54043ada717a51ac688aa6a519f5",
+          "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "image_input": {
+            "seed": 123,
+            "steps": 7
+          },
+          "pairs": [
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  13,
+                  15,
+                  17,
+                  19
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  12,
+                  14,
+                  16,
+                  18,
+                  20,
+                  21,
+                  22
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  24,
+                  26,
+                  28,
+                  30,
+                  31,
+                  32,
+                  33
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  23,
+                  25,
+                  27,
+                  29
+                ]
+              }
+            },
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  34,
+                  36,
+                  38,
+                  40
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  35,
+                  37,
+                  39,
+                  41,
+                  42,
+                  43,
+                  44
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  45,
+                  47,
+                  49,
+                  51,
+                  53,
+                  54,
+                  55
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  46,
+                  48,
+                  50,
+                  52
+                ]
+              }
+            }
+          ],
+          "released": true,
+          "workers": [
+            {
+              "before_mib": 546,
+              "after_mib": 546
+            },
+            {
+              "before_mib": 864,
+              "after_mib": 864
+            }
+          ]
+        }
+      },
+      "pt2": {
+        "source_sha256": "65e50392253b9b173bbc8929199c1b61959da93fd08037833426664a6cafdcd6",
+        "plan_sha256": "9a8b6fe73bf2ac5fa763c4ee4909669795250b99b65e378ccc6bcfe15e691a06",
+        "worker_sha256": "3c1aa25b19aa5d467466c0462d8ce237437fddafc78f7645c4e24736259c94c6",
+        "weights_sha256": "404b5ef3003eb4747da6c69920691d661893f39e473072916f46e9bd742d3d18",
+        "manifest_sha256": "ff618e929d3c78dbfd9fe48ad3819a10fe9f54043ada717a51ac688aa6a519f5",
+        "outputs": {
+          "first": [
+            198,
+            1,
+            520,
+            9531
+          ],
+          "repeat": [
+            198,
+            1,
+            520,
+            9531
+          ]
+        },
+        "stream": [
+          {
+            "partial": {
+              "position": 3,
+              "token_ids": [
+                198
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "partial": {
+              "accepted_tokens": 1
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          },
+          {
+            "ok": {
+              "token_ids": [
+                198,
+                1,
+                520,
+                9531
+              ]
+            }
+          }
+        ],
+        "mixed": {
+          "host_sha256": "ec86a0afe322521cc45921f9b0cbea7c1f609e9aa8329d8caf1b435e2806b675",
+          "probe_sha256": "d08fbbc35993a285ec25e609fd2d74258d5840b62d49f7ef8d27efaee3bce0d2",
+          "diffusion_manifest_sha256": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c",
+          "decoder_manifest_sha256": "ff618e929d3c78dbfd9fe48ad3819a10fe9f54043ada717a51ac688aa6a519f5",
+          "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+          "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+          "image_input": {
+            "seed": 123,
+            "steps": 7
+          },
+          "pairs": [
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  12,
+                  14,
+                  16,
+                  18
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  13,
+                  15,
+                  17,
+                  19,
+                  20,
+                  21,
+                  22
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  24,
+                  26,
+                  28,
+                  30,
+                  31,
+                  32,
+                  33
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  23,
+                  25,
+                  27,
+                  29
+                ]
+              }
+            },
+            {
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  35,
+                  37,
+                  39,
+                  41
+                ]
+              },
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  34,
+                  36,
+                  38,
+                  40,
+                  42,
+                  43,
+                  44
+                ]
+              }
+            },
+            {
+              "image": {
+                "output": "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+                "turns": [
+                  45,
+                  47,
+                  49,
+                  51,
+                  53,
+                  54,
+                  55
+                ]
+              },
+              "text": {
+                "output": [
+                  198,
+                  1,
+                  520,
+                  9531
+                ],
+                "turns": [
+                  46,
+                  48,
+                  50,
+                  52
+                ]
+              }
+            }
+          ],
+          "released": true,
+          "workers": [
+            {
+              "before_mib": 546,
+              "after_mib": 546
+            },
+            {
+              "before_mib": 864,
+              "after_mib": 864
+            }
+          ]
+        }
+      }
+    },
+    "matching_artifacts": {
+      "weights_sha256": true,
+      "plan_sha256": true,
+      "manifest_sha256": true
+    },
+    "import_host_sha256": "ec86a0afe322521cc45921f9b0cbea7c1f609e9aa8329d8caf1b435e2806b675",
+    "probe_sha256": "d08fbbc35993a285ec25e609fd2d74258d5840b62d49f7ef8d27efaee3bce0d2"
+  },
+  "diffusion": {
+    "deployments": [
+      {
+        "deployment": "onnx",
+        "physical_nodes": 240,
+        "session_mib": 31
+      },
+      {
+        "deployment": "pt2",
+        "physical_nodes": 240,
+        "session_mib": 31
+      },
+      {
+        "deployment": "joint-onnx",
+        "physical_nodes": 214,
+        "session_mib": 9
+      },
+      {
+        "deployment": "joint-pt2",
+        "physical_nodes": 214,
+        "session_mib": 9
+      }
+    ],
+    "rgb_sha256": [
+      "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626",
+      "10f66ae8742d5e9f5c1ea3d524a61476289a48ddb78655c8772d0cdccc0a16dd",
+      "18567c51c557ada49e73fcf5892cdcaa08345c5bb763eed567753cf429f02aff",
+      "4e55eac596ee792920ec718db349e4278f82031b717ab3ca8876eaec5313f5c6",
+      "c761c2e04108cda75c3bb8aba7812ca44e28dd2cc5901eae3ebdf3840c0a1626"
+    ],
+    "sources": {
+      "denoiser.onnx": "3027822c7a66d32ae2f083e18959703f7a1a7f509e0c2e77f6e0d086f62f726b",
+      "denoiser.pt2": "0ef8be6701b1673ded4d22340cd23cf88f84035ee5d78c3e7f90b1f2caa3cc7a"
+    },
+    "host_sha256": "ec86a0afe322521cc45921f9b0cbea7c1f609e9aa8329d8caf1b435e2806b675",
+    "probe_sha256": "d08fbbc35993a285ec25e609fd2d74258d5840b62d49f7ef8d27efaee3bce0d2",
+    "planner_sha256": "7ac3788699b32355f970be61d65771e0e7a766080df8719915566875844a7b64",
+    "plan_sha256": "ca5f0496c29e12d8af7eaa322dd0bf87f87732e09e99481d6c645aad7b580e5e",
+    "manifests": {
+      "onnx": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c",
+      "pt2": "e3a9c0f440f53e07647cc8d6f4c96cef16295955610d9ac2e4b2ced7d8c17c7c"
+    },
+    "canonical_plan_sha256": "ca5f0496c29e12d8af7eaa322dd0bf87f87732e09e99481d6c645aad7b580e5e"
+  }
+}

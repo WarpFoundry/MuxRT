@@ -78,6 +78,7 @@ private:
     struct Direct { struct PhasePlans {}; struct Prepared {}; };
     struct Phase {
         std::vector<Node> nodes;
+        std::vector<size_t> writes;
         std::set<std::string> next;
         bool terminal;
         size_t slots = 0;
@@ -175,7 +176,17 @@ public:
             bool committed = false;
 
             explicit Turn(Cursor& cursor)
-                : c(cursor), stage(c.flow().phases.at(c.phase)), values(stage.slots), pending(c.bank) {}
+                : c(cursor), stage(c.flow().phases.at(c.phase)), values(stage.slots), pending(c.bank.size()) {
+                // Readers always use c.bank. Carry only groups this phase will
+                // not replace, leaving committed handles untouched on failure.
+                if (stage.writes.size() == pending.size()) return;
+                size_t next = 0;
+                for (auto group : stage.writes) {
+                    std::copy(c.bank.begin()+next, c.bank.begin()+group, pending.begin()+next);
+                    next = group+1;
+                }
+                std::copy(c.bank.begin()+next, c.bank.end(), pending.begin()+next);
+            }
             bool same_phase(const Turn& other) const {
                 return c.task == other.c.task && c.phase == other.c.phase;
             }
@@ -241,9 +252,8 @@ public:
             if (done) discard_reuse();
             else if (!cache.empty()) {
                 const auto& invalidate = flow().layout.invalidate;
-                for (const auto& n : stage.nodes)
-                    if (n.write)
-                        for (size_t slot : invalidate[*n.write]) cache[slot].reset();
+                for (size_t group : stage.writes)
+                    for (size_t slot : invalidate[group]) cache[slot].reset();
             }
             if constexpr (!std::is_void_v<Planner>) Planner::commit(pending,d.advance);
             bank.swap(pending);
@@ -350,6 +360,7 @@ public:
                     phase.nodes.push_back(std::move(n));
                 }
                 if (phase.nodes.empty()) throw std::runtime_error("empty phase");
+                phase.writes.assign(writes.begin(), writes.end());
                 phase.slots = f.layout.compile(phase.nodes);
             }
             f.phases.at(f.entry);

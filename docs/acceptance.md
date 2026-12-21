@@ -1,5 +1,32 @@
 # 需求、实现与提交对照
 
+## 阶段状态写入与离线临时槽位
+
+2026-12-21，RTX 5060 Ti，CUDA 13，逻辑 CPU 3。通用 PlanModel 复用加载时验证过的有序写入集合。
+一个阶段只为未覆盖的状态组复制旧句柄，提交前所有节点仍读取原状态。缓存失效只遍历写入组。
+[回归用例](../tests/fixtures/execution_plan/incremental.cpp)覆盖 5 组状态的乱序完整写入、
+非连续局部写入、拒绝非法转换后重试。旧实现触发共享句柄引用计数断言，新实现通过。
+原生 CPU、CUDA 执行计划、张量合批和图相关 96 个 Python 测试均通过。
+
+SmolLM2-135M-Instruct 的 ONNX 和 Torch 两份图均有 454 个节点，预填充与解码均写入全部
+61 个状态组。每个后续解码步省去 61 次旧句柄复制。未改变 KV 页数据或 GPU 工作区额度。
+按[已有 worker 对照方法](../builders/graph/README.md)固定同一部署清单与权重，对照
+`86d57669`，输入 ID 从 1024 开始，长度 16、32、64、128，两个 worker 交换顺序，各长度每方向
+24 对。两个入口诊断 logits、生成 ID 与前八名分数摘要一致。表中为旧版中位耗时除以新版中位耗时。
+
+| 入口 | 首词 | 后续 16 步 |
+|---|---:|---:|
+| ONNX | 0.99891–1.00503 | 0.99964–1.00067 |
+| Torch | 0.99459–1.00555 | 0.99981–1.00061 |
+
+[原始记录和复核结果](../replays/evidence/graph-checkpoint/state-writes/)显示两个阶段均未达到稳定加速。
+在证据目录下用 AxonMill 的 `python -S -m axonmill.compilers.compare_workers new-ab.json new-ba.json --peer-graph pt-new-ab.json pt-new-ba.json` 复核，需将 AxonMill 根目录加入 PYTHONPATH。
+
+AxonMill `bd5e158` 对不超过 4096 个节点的阶段以位掩码判断临时张量生存期重叠。
+两份 SmolLM2 图、Qwen3 和 DDPM 的离线槽位规划中位耗时下降约 28% 至 32%。
+槽位编号及字节数完全相同。此结果仅覆盖离线 pack_bounds，详见 AxonMill 的
+`evidence/phase-memory-masks.json`。
+
 ## 双图服务故障恢复
 
 2026-12-21，RTX 5060 Ti，AxonMill `d085a6f`。[故障回放](../builders/graph/README.md#双图故障回放)

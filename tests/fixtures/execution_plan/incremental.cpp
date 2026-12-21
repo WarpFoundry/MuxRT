@@ -54,7 +54,52 @@ struct Run {
         }) {}
 };
 
+// Old state stays readable until commit. Only untouched handles should need
+// an extra reference in the staged bank, including on a rejected transition.
+static void sparse_writes() {
+    using V = std::shared_ptr<int>;
+    using Model = muxrt::execution::PlanModel<V>;
+    Json config = plan();
+    auto& ir = config["execution_plan"];
+    ir["states"] = Json::object();
+    auto group = config["state_spec"]["groups"][0];
+    auto& phases = ir["tasks"]["run"]["phases"];
+    phases["compute"]["nodes"] = Json::array();
+    phases["update"]["nodes"] = Json::array();
+    for (int i : {4, 3, 2, 1, 0}) {
+        auto key = std::to_string(i);
+        config["state_spec"]["groups"][i] = group;
+        ir["states"][key] = {{"group", i}, {"recovery", "exact"}};
+        Json node = {{"id", key}, {"op", key}, {"write", key}, {"reads", {key}}};
+        phases["compute"]["nodes"].push_back(node);
+        if (i % 2) phases["update"]["nodes"].push_back(node);
+    }
+    bool reject = true;
+    Model model(config, [](const std::string& op, const std::string&) -> Model::Kernel {
+        return [i=std::stoi(op)](const Model::Frame& f) {
+            const auto& old = f.state(0);
+            if (!f.position) assert(!old);
+            else {
+                assert(old && old->use_count() == 1);
+                assert(**old == i + (f.position == 2 && i % 2 ? 10 : 0));
+            }
+            return std::make_shared<int>(i + 10 * int(f.position));
+        };
+    }, [&](auto&, auto&, auto&, uint64_t pos, const V&) -> Decision {
+        if (pos == 1 && reject) return {"bad"};
+        if (pos == 2) return {"", 1};
+        return {pos == 0 ? "update" : "compute"};
+    });
+    auto cursor = model.start("run", nullptr);
+    cursor->step();
+    try { cursor->step(); assert(false); } catch (const std::runtime_error&) {}
+    reject = false;
+    cursor->step();
+    assert(cursor->step()["output"] == 1);
+}
+
 int main() {
+    sparse_writes();
     for (int length : {1, 2, 7, 8, 64, 257}) {
         Json input = {{"base", 3}, {"length", length}};
         Run full(false), cached(true), partial(true, true);

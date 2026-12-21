@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from client_burst import memory_samples, streamed
-from staggered_panel import sequence_groups
+from staggered_panel import sequence_groups, schedule_digest
 
 
 def layout_score(sample, base):
@@ -25,7 +25,8 @@ def layout_score(sample, base):
     return (sum(scaled) + 1) // 2
 
 
-def verify_selection(report, winner, layout, balance=False, slack=None, single_profile=False):
+def verify_selection(report, winner, layout, balance=False, slack=None, single_profile=False,
+                     *, prefer_memory=False, profile=None, resident_mib=None):
     """Check the four-request single-batch replay against all reported candidates."""
     candidates = report["samples"]
     if single_profile:
@@ -54,8 +55,22 @@ def verify_selection(report, winner, layout, balance=False, slack=None, single_p
         raise ValueError("invalid completion tolerance")
     if type(report.get("completion_slack_pct")) is not type(slack) or report.get("completion_slack_pct") != slack:
         raise ValueError("unexpected completion tolerance")
+    if report.get("prefer_memory", False) is not prefer_memory or (prefer_memory and slack is None):
+        raise ValueError("unexpected memory preference")
     if slack is not None:
         ceiling = min(scores) * (100 + slack) // 100
+        if prefer_memory:
+            charges = report.get("charges", [])
+            if (len(charges) != len(candidates) or type(resident_mib) is not int
+                    or any(type(c["resident_mib"]) is not int or c["resident_mib"] < 0
+                           or c["layout"] != s["layout"] for c, s in zip(charges, candidates))):
+                raise ValueError("missing or inconsistent calibration charges")
+            smallest = min(c["resident_mib"] for c, score in zip(charges, scores) if score <= ceiling)
+            if not any(s == winner and score <= ceiling and c["resident_mib"] == smallest == resident_mib
+                       and c["profile"] == profile and c["layout"] == layout
+                       for c, score, s in zip(charges, scores, candidates)):
+                raise ValueError("wrong minimum-resident layout or timing")
+            return
         scores = [s["first_output_us"] if s["total_us"] <= ceiling else float("inf")
                   for s in candidates]
     if winner not in candidates or scores[candidates.index(winner)] != min(scores):
@@ -64,7 +79,18 @@ def verify_selection(report, winner, layout, balance=False, slack=None, single_p
         raise ValueError("layout does not match selected timing")
 
 
-def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, balance=False, slack=None, single_profile=False):
+PREPARE_SEED = 94724631
+
+
+def replay_context(binary, target, plugin, model, budget):
+    jobs = sequence_groups(model, plugin, PREPARE_SEED)[0][0]
+    return dict(seed=PREPARE_SEED, schedule=schedule_digest([jobs]), budget_mib=budget,
+                host_sha256=sha256(binary.read_bytes()).hexdigest(),
+                worker_sha256=sha256((target/"package/worker").read_bytes()).hexdigest(),
+                profile_sha256=sha256(plugin.read_bytes()).hexdigest())
+
+
+def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, balance=False, slack=None, single_profile=False, prefer_memory=False):
     jobs = sequence_groups(model, plugin, seed)[0][0]
     batch = [dict(task="generate", input=dict(input_ids=ids, max_new_tokens=length))
              for ids, _ in jobs]
@@ -77,13 +103,19 @@ def calibrate(binary, deployment, plugin, model, root, length, seed=93624173, ba
         workload["compare_profiles"] = True
     if slack is not None:
         workload["completion_slack_pct"] = slack
+    if prefer_memory:
+        workload["prefer_memory"] = True
     work.write_text(json.dumps(workload))
     report = json.loads(subprocess.check_output([binary, "tune", deployment, work]))
     catalog = json.loads(subprocess.check_output([binary, "resolve", deployment]))
     plan, = catalog["plans"]
     options = plan["options"]
+    queue, = plan["compute"]
+    domain = catalog["compute_devices"][queue]["pool_domain"]
     verify_selection(report, options["muxrt_resolution"]["layout_timing"],
-                     options.get("muxrt_resident_layout"), balance, slack, single_profile)
+                     options.get("muxrt_resident_layout"), balance, slack, single_profile,
+                     prefer_memory=prefer_memory, profile=plan.get("profile"),
+                     resident_mib=plan["resident_mib"][domain])
     live = root / f"{length}.json"
     live.write_text(json.dumps(catalog))
     return live, catalog, report
@@ -157,12 +189,16 @@ if __name__ == "__main__":
                         help="keep a 64-token tuned deployment for independent client_burst runs")
     parser.add_argument("--single-profile", action="store_true",
                         help="compare only layouts of the resolved profile for a tight memory budget")
+    parser.add_argument("--prefer-memory", action="store_true",
+                        help="minimize resident MiB within the completion tolerance")
     objectives = parser.add_mutually_exclusive_group()
     objectives.add_argument("--completion-slack-pct", type=int,
                             help="prefer earliest first output within this percent of fastest completion")
     objectives.add_argument("--balance-phases", action="store_true",
                             help="give equal relative weight to first and remaining output")
     args = parser.parse_args()
+    if args.prefer_memory and args.completion_slack_pct is None:
+        parser.error("--prefer-memory requires --completion-slack-pct")
     if args.completion_slack_pct is not None and not 0 <= args.completion_slack_pct < 2**32:
         parser.error("--completion-slack-pct requires a nonnegative 32-bit integer")
     if (args.single_profile or args.balance_phases or args.completion_slack_pct is not None) and args.prepare_bundle is None:
@@ -171,8 +207,10 @@ if __name__ == "__main__":
         if args.prepare_bundle is not None:
             deployment = prepare(args.binary, args.model, args.budget, args.prepare_bundle)
             _, _, report = calibrate(args.binary, deployment, args.plugin, args.model,
-                                     Path(tmp), 64, seed=94724631, balance=args.balance_phases,
-                                     slack=args.completion_slack_pct, single_profile=args.single_profile)
+                                     Path(tmp), 64, seed=PREPARE_SEED, balance=args.balance_phases,
+                                     slack=args.completion_slack_pct, single_profile=args.single_profile,
+                                     prefer_memory=args.prefer_memory)
+            report["replay"] = replay_context(args.binary, args.prepare_bundle, args.plugin, args.model, args.budget)
             print(json.dumps(report))
         else:
             print(json.dumps(run(args.binary, args.model, args.plugin, args.budget, Path(tmp))))

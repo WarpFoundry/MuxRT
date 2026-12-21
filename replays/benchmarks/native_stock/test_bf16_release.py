@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 from unittest.mock import patch
 
-from check_bf16_release import check_release, qualify, retain_answers, inventory, verify_installed
+from check_bf16_release import check_release, qualify, retain_answers, inventory, verify_installed, check_calibration
 from client_burst import verify_checkpoint
 from vllm_runtime import bf16_kv_bytes
 
@@ -32,6 +32,44 @@ class Installed(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_checkpoint({"config.json": "arch"}, {"config.json": release["config.json"]})
 
+    def test_archive_calibration_is_bound_to_training_panel(self):
+        from profile_layouts import PREPARE_SEED
+        row = dict(host_sha256="host", worker="worker")
+        context = dict(seed=PREPARE_SEED, schedule="jobs", budget_mib=64, host_sha256="host",
+                       worker_sha256="worker", profile_sha256=sha256(b"profile").hexdigest())
+        def check(receipt, seed=123):
+            check_calibration(receipt, row, b"profile", 64, seed, "jobs")
+        check(dict(replay=context))
+        with self.assertRaises(ValueError):
+            check(dict(replay=context), PREPARE_SEED)
+        for k in context:
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                check(dict(replay=dict(context, **{k: None})))
+        with self.assertRaises(ValueError):
+            check({})
+
+    def test_frozen_holdout(self):
+        from check_bf16_release import verify_frozen
+        from profile_layouts import schedule_digest
+        panel = [[([1, 2], 64)]]
+        fields = ("profile", "layout", "layout_timing", "resident_mib", "native_limit_mib",
+                  "host_sha256", "worker", "loaded", "files", "gpu", "descriptor")
+        old = dict.fromkeys(fields, "a")
+        old.update(seed=1, schedule=schedule_digest(panel))
+        def check(new, prompts, cal=1):
+            with patch("check_bf16_release.read", side_effect=[1, cal, old, new]), \
+                 patch("profile_layouts.sequence_groups", return_value=(panel, [])):
+                verify_frozen(None, None, None, None, prompts)
+        fresh = [[([2, 1], 64)]]
+        check(old, fresh)
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            check(old, panel)
+        with self.assertRaisesRegex(ValueError, "calibration changed"):
+            check(old, fresh, 2)
+        for field in fields:
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "deployment changed"):
+                check(dict(old, **{field: "b"}), fresh)
+
     def test_archive_binding(self):
         profile = b'{"model_type":"fixture"}'
         with TemporaryDirectory() as tmp:
@@ -53,6 +91,9 @@ class Installed(unittest.TestCase):
                    worker=sha256(b"native").hexdigest(), descriptor=dict(json.loads(profile), max_sessions=4),
                    calibrated=False, loaded=loaded)
         verify_installed(run, release, profile, config)
+        verify_installed(dict(run, calibrated=True), release, profile, config, calibrated=True)
+        with self.assertRaisesRegex(ValueError, "calibration mode"):
+            verify_installed(run, release, profile, config, calibrated=True)
         for bad in (dict(calibrated=True), dict(host_sha256="old"), dict(version="MuxRT old"), dict(worker="other"),
                     dict(descriptor=dict(run["descriptor"], max_sessions=2)), dict(loaded=None),
                     dict(loaded=dict(loaded, weights="FP16")), dict(loaded=dict(loaded, kv_dtype="FP32")),

@@ -50,7 +50,9 @@ def measure_stream(panel, trials, width=4, single=None):
             raise ValueError("unexpected workload")
         for (_, n), row in zip(case, rows, strict=True):
             times = row["ns"]
-            if (len(times) != n or len(row["tokens"]) != n or times[0] <= 0
+            if (len(times) != n or len(row["tokens"]) != n
+                    or any(type(t) is not int or t <= 0 for t in times)
+                    or any(type(token) is not int or token < 0 for token in row["tokens"])
                     or any(a >= b for a, b in zip(times, times[1:]))):
                 raise ValueError("invalid delivery stream")
             output.append(row["tokens"])
@@ -63,10 +65,10 @@ def measure_stream(panel, trials, width=4, single=None):
         first = ready
         if single is not None:
             for slot, (probe, row) in enumerate(zip(single[i], rows, strict=True)):
-                if probe["tokens"] != row["tokens"][:1]:
+                if probe["tokens"] != row["tokens"][:1] or type(probe["tokens"][0]) is not int:
                     raise ValueError(f"first token mismatch at burst {i}, slot {slot}: "
                                      f"isolated {probe['tokens']}, stream {row['tokens'][:1]}")
-                if len(probe["ns"]) != 1 or probe["ns"][0] <= 0:
+                if len(probe["ns"]) != 1 or type(probe["ns"][0]) is not int or probe["ns"][0] <= 0:
                     raise ValueError(f"invalid isolated time at burst {i}, slot {slot}")
             first = max(probe["ns"][0] for probe in single[i])
         costs.append((first, end-ready, end, len(case)*63-overlap))
@@ -281,9 +283,11 @@ def correct_answers(tokenizer, output, lookups, sequence_profile):
 
 def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, sequence_profile=None, budget=None,
             isolate_first=False, engine_target=False, sglang=False, completion_slack_pct=None, check_order=False,
-            single_profile=False, observations=None, require_generation_plan=False):
+            single_profile=False, observations=None, require_generation_plan=False, prefer_memory=False):
     if require_generation_plan and mode != "bf16":
         raise ValueError("generation plan audit requires BF16")
+    if prefer_memory and completion_slack_pct is None:
+        raise ValueError("--prefer-memory requires --completion-slack-pct")
     if single_profile and completion_slack_pct is None:
         raise ValueError("--single-profile requires --completion-slack-pct")
     if check_order and not isolate_first:
@@ -325,12 +329,15 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
         windows.append([])
         sequences = []
         peaks = []
+        within_budget = True
         for engine in ("sglang" if sglang else "vllm", "muxrt"):
             run = read(root, tag + "-" + engine)
             if engine == "muxrt" and completion_slack_pct is not None:
                 from profile_layouts import verify_selection
                 verify_selection(read(root, "calibration"), run["layout_timing"], run["layout"],
-                                 slack=completion_slack_pct, single_profile=single_profile)
+                                 slack=completion_slack_pct, single_profile=single_profile,
+                                 prefer_memory=prefer_memory, profile=run.get("profile"),
+                                 resident_mib=run.get("resident_mib"))
             trials = run.pop("trials")
             if ("single" in run) != isolate_first:
                 raise ValueError("isolated first-output mode mismatch")
@@ -343,7 +350,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if require_generation_plan and engine == "muxrt":
                 verify_generation_plan(run, config)
             memory = run.get("gpu_memory")
-            passed &= check_budget(run, budget)
+            within_budget &= check_budget(run, budget)
             if engine_target:
                 peaks.append(memory["peak_bytes"])
             if configs.setdefault(engine, run) != run:
@@ -392,12 +399,17 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
         print("gain %", [round(v, 2) for v in gains],
               "paired 95% intervals", [(round(a, 2), round(b, 2)) for a, b in bounds],
               "lost", sorted(required-correct), "gained", sorted(correct-required))
+        passed &= within_budget
+        parity = (within_budget and required <= correct and matched_head(configs["muxrt"])
+                  and meets_engine_target(base, actual, peaks)) if engine_target else None
         if observations is not None:
             if not (engine_target and check_order and sequence_profile):
                 raise ValueError("release observations require timed sequence comparisons")
             observations.append(dict(order=tag, windows=windows[-1], gains=gains,
+                                     profile=configs["muxrt"].get("profile"),
+                                     resident_mib=configs["muxrt"].get("resident_mib"),
                                      calibrated="layout_timing" in configs["muxrt"],
-                                     parity=required <= correct and matched_head(configs["muxrt"]) and meets_engine_target(base, actual, peaks),
+                                     parity=parity,
                                      peaks=peaks, correct=[len(required),len(correct)],
                                      required_ids=sorted(required), solved_ids=sorted(correct),
                                      lost=sorted(required-correct), gained=sorted(correct-required),
@@ -417,7 +429,7 @@ def compare(root, model, mode, seed, stream=False, lookup_only=False, width=4, s
             if not matched_head(configs["muxrt"]):
                 print(tag, "missing or mismatched paged BF16 logits")
                 passed = False
-            passed &= meets_engine_target(base, actual, peaks)
+            passed &= parity
     if check_order:
         verify_order(windows)
         print("Verified alternating bursts and opposite measurement orders")
@@ -448,6 +460,8 @@ if __name__ == "__main__":
     parser.add_argument("--budget-mib", type=int, help="require both sampled peaks within the common limit")
     parser.add_argument("--completion-slack-pct", type=int,
                         help="verify both native selections against a four-way calibration report")
+    parser.add_argument("--prefer-memory", action="store_true",
+                        help="verify the minimum resident charge inside the completion tolerance")
     parser.add_argument("--single-profile", action="store_true",
                         help="require a calibration without an alternate storage profile")
     parser.add_argument("--check-order", action="store_true",
@@ -460,5 +474,5 @@ if __name__ == "__main__":
     passed = compare(args.root, args.model, args.mode, args.seed, args.stream, args.lookup_only,
                      args.width, args.sequence_profile, args.budget_mib, args.isolate_first,
                      args.engine_target, args.sglang, args.completion_slack_pct, args.check_order, args.single_profile,
-                     require_generation_plan=args.require_generation_plan)
+                     require_generation_plan=args.require_generation_plan, prefer_memory=args.prefer_memory)
     raise SystemExit(0 if passed else 1)

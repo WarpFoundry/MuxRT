@@ -7,7 +7,7 @@ import tarfile
 
 from vllm_runtime import bf16_kv_bytes
 
-from check_client_burst import compare
+from check_client_burst import compare, read
 from check_prior_answers import audit
 
 
@@ -34,9 +34,9 @@ def inventory(archive):
     return dict(archive_sha256=digest, version="MuxRT "+version, host_sha256=host, plugins=plugins)
 
 
-def verify_installed(row, release, profile, config):
-    if row["calibrated"]:
-        raise ValueError("installed comparison cannot use calibrated layouts")
+def verify_installed(row, release, profile, config, *, calibrated=False):
+    if row["calibrated"] is not calibrated:
+        raise ValueError("installed comparison calibration mode mismatch")
     digest = sha256(profile).hexdigest()
     if (row["version"] != release["version"] or row["host_sha256"] != release["host_sha256"]
             or not row["worker"] or row["worker"] != release["plugins"].get(digest)):
@@ -92,23 +92,70 @@ def retain_answers(rows):
     return passed
 
 
-def qualify(root, cases, seed, history=(), *, release=None, report=None):
+def check_calibration(receipt, row, profile, budget, seed, schedule):
+    from profile_layouts import PREPARE_SEED
+    expected = dict(seed=PREPARE_SEED, schedule=schedule, budget_mib=budget,
+                    host_sha256=row["host_sha256"], worker_sha256=row["worker"],
+                    profile_sha256=sha256(profile).hexdigest())
+    if receipt.get("replay") != expected or seed == PREPARE_SEED:
+        raise ValueError("mismatched calibration inputs or reused evaluation seed")
+
+
+def prompt_ids(panel):
+    return {tuple(ids) for batch in panel for ids, _ in batch}
+
+
+def verify_frozen(previous, current, model, profile, evaluation):
+    from profile_layouts import sequence_groups, schedule_digest
+    if read(previous, "calibration") != read(current, "calibration"):
+        raise ValueError("calibration changed on held-out panel")
+    old = read(previous, "bf16-muxrt")
+    new = read(current, "bf16-muxrt")
+    prior, _ = sequence_groups(model, profile, old["seed"])
+    if old["schedule"] != schedule_digest(prior) or prompt_ids(prior) & prompt_ids(evaluation):
+        raise ValueError("invalid or overlapping holdout panel")
+    for key in ("profile", "layout", "layout_timing", "resident_mib", "native_limit_mib",
+                "host_sha256", "worker", "loaded", "files", "gpu", "descriptor"):
+        if old[key] != new[key]:
+            raise ValueError(f"deployment changed on held-out panel: {key}")
+
+
+def qualify(root, cases, seed, history=(), *, release=None, report=None, calibrated=False,
+            prefer_memory=False, frozen_from=None):
+    if frozen_from is not None and not calibrated:
+        raise ValueError("frozen deployment check requires a calibrated archive")
+    if prefer_memory and not calibrated:
+        raise ValueError("memory preference requires a calibrated archive")
+    if calibrated and release is None:
+        raise ValueError("calibrated archive requires inventory")
     rows = []
     passed = True
     for directory, profile, sg_mib, vl_mib in cases:
         model = Path(directory)
+        if calibrated:
+            from profile_layouts import PREPARE_SEED, sequence_groups, schedule_digest
+            jobs = sequence_groups(model, Path(profile), PREPARE_SEED)[0][0]
+            schedule = schedule_digest([jobs])
+            evaluation, _ = sequence_groups(model, Path(profile), seed)
+            if prompt_ids([jobs]) & prompt_ids(evaluation):
+                raise ValueError("calibration prompts reused in evaluation")
         for ref, limit in (("sglang",sg_mib), ("vllm",vl_mib)):
+            if frozen_from is not None:
+                verify_frozen(frozen_from/ref/model.name, root/ref/model.name, model, Path(profile), evaluation)
             observed = []
             ok = compare(root/ref/model.name, model, "bf16", seed, sequence_profile=Path(profile),
                          budget=int(limit), isolate_first=True, engine_target=True, sglang=ref=="sglang",
-                         completion_slack_pct=2 if release is None else None, check_order=True,
+                         completion_slack_pct=2 if release is None or calibrated else None, check_order=True,
                          single_profile=release is None and ref=="vllm",
-                         observations=observed)
+                         observations=observed, prefer_memory=prefer_memory)
             passed &= ok
             if release is not None:
                 for row in observed:
                     verify_installed(row, release, Path(profile).read_bytes(),
-                                     json.loads((model/"config.json").read_bytes()))
+                                     json.loads((model/"config.json").read_bytes()), calibrated=calibrated)
+                    if calibrated:
+                        check_calibration(read(root/ref/model.name, "calibration"), row, Path(profile).read_bytes(),
+                                          int(limit), seed, schedule)
             rows.extend(dict(row, model=model.name, reference=ref, budget_mib=int(limit)) for row in observed)
     drift = check_release(rows)
     passed &= retain_answers(rows)
@@ -131,7 +178,7 @@ def qualify(root, cases, seed, history=(), *, release=None, report=None):
     if report is not None:
         compact = [{k: v for k, v in row.items() if k not in ("native_tokens", "descriptor")} for row in rows]
         report.write_text(json.dumps(dict(release=release, seed=seed, drift=drift,
-                                          comparisons=compact, passed=passed), indent=2, allow_nan=False)+"\n")
+                                          comparisons=compact, passed=passed, prefer_memory=prefer_memory), indent=2, allow_nan=False)+"\n")
     return passed
 
 
@@ -143,8 +190,16 @@ if __name__ == "__main__":
                         metavar=("MODEL", "PROFILE", "SGLANG_MIB", "VLLM_MIB"))
     parser.add_argument("--history", nargs=4, action="append", default=[],
                         metavar=("MODEL_NAME", "REFERENCE", "PRIOR_DIRECTORY", "PRIOR_SEED"))
-    parser.add_argument("--archive", type=Path, help="verify a stock installed release without offline calibration")
+    archives = parser.add_mutually_exclusive_group()
+    archives.add_argument("--calibrated-archive", type=Path,
+                          help="verify stock archive with independently calibrated profile comparisons")
+    archives.add_argument("--archive", type=Path, help="verify a stock installed release without offline calibration")
+    parser.add_argument("--prefer-memory", action="store_true", help="check lowest resident charge within 2%")
+    parser.add_argument("--frozen-from", type=Path, help="require unchanged calibration and disjoint prompts")
     parser.add_argument("--report", type=Path, help="write per-order rates, peaks and quality results")
     args = parser.parse_args()
+    archive = args.archive or args.calibrated_archive
     raise SystemExit(0 if qualify(args.root, args.case, args.seed, args.history,
-                                  release=inventory(args.archive) if args.archive else None, report=args.report) else 1)
+                                  release=inventory(archive) if archive else None, report=args.report,
+                                  calibrated=args.calibrated_archive is not None, prefer_memory=args.prefer_memory,
+                                  frozen_from=args.frozen_from) else 1)

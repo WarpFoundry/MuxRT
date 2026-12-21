@@ -84,6 +84,7 @@ def service(model, binary, tmp, report, *, fixed_tokens=None, budget=None, calib
             if not timing or timing["layout"] != plan["options"].get("muxrt_resident_layout"):
                 raise ValueError("calibrated layout missing or inconsistent")
             report["layout_timing"] = timing
+            report["resident_mib"] = plan["resident_mib"][domain]
         path = tmp / "live.json" if calibrated_bundle is not None else target / "live.json"
         path.write_text(json.dumps(catalog))
         verify_checkpoint(report["files"] if "files" in report else identity(model)["files"], plan["release"])

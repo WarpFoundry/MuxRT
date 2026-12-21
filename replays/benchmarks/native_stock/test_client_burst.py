@@ -87,6 +87,22 @@ class ClientBurstTest(unittest.TestCase):
                                     (near, "near", 2), (near, "near", None)]:
             with self.assertRaises(ValueError):
                 verify_selection(report, winner, layout, slack=pct)
+        charges = [dict(profile=name, layout=row["layout"], resident_mib=charge)
+                   for name, row, charge in (("normal", base, 15), ("compact", compact, 8),
+                                             ("compact", near, 12), ("compact", outside, 10))]
+        memory = dict(report, prefer_memory=True, charges=charges)
+        verify_selection(memory, near, "near", slack=1, prefer_memory=True, profile="compact", resident_mib=12)
+        for winner, profile, charge in [(base, "normal", 15), (compact, "compact", 8),
+                                        (near, "normal", 12), (near, "compact", 8)]:
+            with self.assertRaises(ValueError):
+                verify_selection(memory, winner, winner["layout"], slack=1, prefer_memory=True,
+                                 profile=profile, resident_mib=charge)
+        with self.assertRaises(ValueError):
+            verify_selection(memory, near, "near", slack=1)
+        for bad in [charges[:-1], charges[::-1], [dict(charges[0], resident_mib=True), *charges[1:]]]:
+            with self.assertRaises(ValueError):
+                verify_selection(dict(memory, charges=bad), near, "near", slack=1, prefer_memory=True,
+                                 profile="compact", resident_mib=12)
         tight = dict(samples=[base, near, outside], completion_slack_pct=1)
         verify_selection(tight, near, "near", slack=1, single_profile=True)
         with self.assertRaisesRegex(ValueError, "missing alternate"):
@@ -171,6 +187,15 @@ class ClientBurstTest(unittest.TestCase):
         self.assertEqual(report["starts"], dict(single=[108, 120], trials=[112, 116]))
         self.assertEqual(len(report["trials"]), 2)
         measure_stream(self.panel*2, report["trials"], single=report["single"])
+
+    def test_only_integer_tokens_and_clocks_count(self):
+        for key, value in (("ns", float("nan")), ("ns", True), ("tokens", False), ("tokens", -1)):
+            for isolated in (True, False):
+                rows = [[dict(tokens=[0]*64, ns=list(range(1, 65))) for _ in range(4)]]
+                probes = [[dict(tokens=[0], ns=[1]) for _ in range(4)]]
+                (probes if isolated else rows)[0][0][key][0] = value
+                with self.subTest(key=key, value=value, isolated=isolated), self.assertRaises(ValueError):
+                    measure_stream(self.panel, rows, single=probes)
 
     def test_isolated_first_does_not_move_stream_boundaries(self):
         rows = [[dict(tokens=[i]*64, ns=list(range(i+1, i+65))) for i in range(4)]]

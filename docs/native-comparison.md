@@ -129,6 +129,51 @@ archive digest and binds host and worker hashes to the stock descriptor
 with four sessions. Calibrated deployments use the separate default check.
 For replay, use the same archive and inputs with the saved json.gz tree.
 
+## Calibrated archive stage check
+
+Use the same conditions and variables as the installed BF16 stage check.
+Keep the control (unmodified archive, no calibration) separate. For
+a calibrated run use the stock descriptor, a new output and a separate
+cache per reference. The following Bash example uses two profiles and
+the existing 2% completion tolerance. For the earliest-first-output
+objective set `policy=()` in both calibration and verification. The
+reference environments must provide matching packages. Activate the
+appropriate Python environment for each command.
+
+```bash
+set -e
+policy=(--prefer-memory)
+export MUXRT_LOCAL_STORAGE=reference
+for ref in vllm sglang; do
+  cap=2304
+  if [[ $ref == sglang ]]; then cap=6144; fi
+  dir="$OUT/$ref/$(basename "$MODEL")"
+  mkdir -p "$dir"
+  export MUXRT_CACHE="$dir/cache"
+  python3 profile_layouts.py "$HOST" "$MODEL" "$PROFILE" "$cap" \
+    --prepare-bundle "$dir/bundle" --completion-slack-pct 2 "${policy[@]}" > "$dir/calibration.json"
+  for item in "bf16-$ref" bf16-muxrt bf16-reverse-muxrt "bf16-reverse-$ref"; do
+    opts=()
+    case "$item" in
+      *-muxrt) opts=(--binary "$HOST" --calibrated-bundle "$dir/bundle") ;;
+      *-sglang) opts=(--sglang) ;;
+    esac
+    python3 client_burst.py "$MODEL" "$dir/$item.json" --isolate-first --seed 408024 \
+      --sequence-profile "$PROFILE" --width 4 --budget-mib "$cap" "${opts[@]}"
+  done
+done
+python3 check_bf16_release.py "$OUT" --seed 408024 --case "$MODEL" "$PROFILE" 6144 2304 \
+  --calibrated-archive "$ARCHIVE" "${policy[@]}" --report "$OUT/summary.json"
+```
+
+Calibration uses four prompts from seed 94724631 and 64 generated tokens.
+The checker regenerates that schedule, checks the release binaries and
+descriptor, verifies the chosen sample and recomputes the smallest charge
+inside the band when requested. It rejects using the calibration seed for
+the measured panel. The tolerance never relaxes the performance, accuracy
+or sampled memory gates. Keep the calibration and trial JSON files.
+The prepared bundle and timing cache are disposable after verification.
+
 ## Reproduce the installed archive comparisons
 
 Use a trusted main archive and matching graph builder from the same commit.

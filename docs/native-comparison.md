@@ -69,8 +69,9 @@ launch orders separately.
 ## Offline search control
 
 The optional feedback replay uses trusted AxonMill example callbacks.
-Use matching main and graph builder archives, a checkout with the feedback
-module and two standard exports each for decoder and denoiser. Set OUT to
+Use matching main and graph builder archives, a trusted [optimizer
+executable](../builders/graph/README.md#独立优化器接口) and two standard
+exports each for decoder and denoiser. Set OUT to
 an empty directory. The installed builder needs Torch and ONNX on its
 isolated Python path. Use the offline upgrade_torch tool for trusted
 legacy captures before running either arm. The recorded run used this
@@ -79,13 +80,13 @@ migration for both Torch files and verified exact example output equality.
 ```sh
 set -eu
 suite=.github/scripts/smoke-graph-suite.sh
-"$suite" "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" "$MODELS/ddpm-cifar10-32" > "$OUT/fixed.json"
-"$suite" "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" "$MODELS/ddpm-cifar10-32" --feedback > "$OUT/adaptive.json"
-PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.check_mixed_graphs \
+"$suite" "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$MODELS/ddpm-cifar10-32" > "$OUT/fixed.json"
+"$suite" "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$MODELS/ddpm-cifar10-32" --feedback > "$OUT/adaptive.json"
+"$OPTIMIZER" verify-v1 \
   "$OUT/adaptive.json" --control "$OUT/fixed.json"
 ```
 
-Use OUT=replays/evidence/feedback for the final check alone. Both trial
+Use OUT=replays/evidence/portable-optimizer with the same executable for the final check alone. Both trial
 sets include the fixed plan. A smaller workspace can change scheduling
 or throughput, so benchmark separately before promotion.
 
@@ -145,7 +146,7 @@ set -eu
 mkdir "$OUT"
 archive="$DIST/muxrt-$VERSION-linux-x86_64.tar.gz"
 tests=replays/benchmarks/native_stock
-.github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" \
+.github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" \
     "$MODELS/ddpm-cifar10-32" > "$OUT/graph.json"
 "$MEDIA_PY" "$tests/archive_suite.py" "$archive" "$OUT/graph.json" \
     "$MODELS" "$JFK" "$SD_REFERENCE" > "$OUT/media.json"

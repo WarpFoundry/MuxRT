@@ -1,0 +1,161 @@
+{
+  "host_sha256": "8e74edcc453b767f88df559776ce27b3b6876edac180ca881b25613c66ace4db",
+  "planner_sha256": "561813d51761c6383f7e959ad540aba3dc27ac381b38d231030f2c81160a6404",
+  "inputs": {
+    "first": {
+      "token_ids": [
+        1,
+        8,
+        15
+      ],
+      "max_new_tokens": 4
+    },
+    "repeat": {
+      "token_ids": [
+        1,
+        8,
+        15
+      ],
+      "max_new_tokens": 4
+    }
+  },
+  "imports": {
+    "onnx": {
+      "source_sha256": "7ec893df26ba29e3c71f09b831a04d5e748a53478b1c9ca292fbd7e57bd22ab6",
+      "plan_sha256": "c03dcf674ff6eb3f022883d27493c2d979a9798915c9d5dd4dd21db5805dec47",
+      "worker_sha256": "fd47d03b0dff8a89d87338f95b55173e8a5df047aee0f1c0d825b0be7c238bc2",
+      "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+      "manifest_sha256": "6f64a2c875b84d0a02bcce9d55d3f40b4e615eee1ce5b9920ca77caca98a5640",
+      "outputs": {
+        "first": [
+          198,
+          1,
+          520,
+          9531
+        ],
+        "repeat": [
+          198,
+          1,
+          520,
+          9531
+        ]
+      },
+      "stream": [
+        {
+          "partial": {
+            "position": 3,
+            "token_ids": [
+              198
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "partial": {
+            "accepted_tokens": 1
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        }
+      ]
+    },
+    "pt2": {
+      "source_sha256": "2ea771a512da0a9746d98e55327dc51cbf74a5f08ae1b29f70ad4c75776a5a92",
+      "plan_sha256": "c03dcf674ff6eb3f022883d27493c2d979a9798915c9d5dd4dd21db5805dec47",
+      "worker_sha256": "fd47d03b0dff8a89d87338f95b55173e8a5df047aee0f1c0d825b0be7c238bc2",
+      "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+      "manifest_sha256": "6f64a2c875b84d0a02bcce9d55d3f40b4e615eee1ce5b9920ca77caca98a5640",
+      "outputs": {
+        "first": [
+          198,
+          1,
+          520,
+          9531
+        ],
+        "repeat": [
+          198,
+          1,
+          520,
+          9531
+        ]
+      },
+      "stream": [
+        {
+          "partial": {
+            "position": 3,
+            "token_ids": [
+              198
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "partial": {
+            "accepted_tokens": 1
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "matching_artifacts": {
+    "weights_sha256": true,
+    "plan_sha256": true,
+    "manifest_sha256": true
+  }
+}

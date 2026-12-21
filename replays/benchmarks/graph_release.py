@@ -6,7 +6,6 @@ from pathlib import Path
 import select
 import shutil
 import subprocess
-import sys
 import tempfile
 
 from builders.graph.batch import sha
@@ -82,18 +81,14 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
                    TRITON_CACHE_DIR=str(root/"triton"), TORCHINDUCTOR_CACHE_DIR=str(root/"inductor"),
                    TMPDIR=tmp, PYTHONDONTWRITEBYTECODE="1")
         for fmt, source in sources.items():
-            base, plan, package = root/(fmt+"-base"), root/(fmt+".json"), root/fmt
+            package = root/fmt
+            plan = package/"prefix-plan.json"
+            command = [planner, "decoder-v1", "--muxrt", host, "--graph", source, "--output", package]
             if feedback:
-                plan = package/"prefix-plan.json"
-                commands = ([sys.executable, "-I", "-B", planner, source, package,
-                             "--muxrt", host, "--greedy", "--proposer", "axonmill.compilers.strategies:incumbent",
-                             "--search", "axonmill.compilers.feedback:decoder"],)
-            else:
-                commands = ([host, "import", "--graph", source, base],
-                            [sys.executable, "-I", "-B", planner, base, plan, "--greedy"],
-                            [host, "import", "--graph", base, package, "--plan", plan])
-            for command in commands:
-                subprocess.run(command, check=True, cwd=root, env=env, stdout=sys.stderr)
+                command.append("--feedback")
+            subprocess.run(command, check=True, cwd=root, env=env, stdout=subprocess.DEVNULL)
+            if sha(planner) != report["planner_sha256"]:
+                raise ValueError("optimizer changed during replay")
             files = package/"package"
             report["imports"][fmt] = dict(source_sha256=sha(source), plan_sha256=sha(plan),
                                           worker_sha256=sha(files/"worker"),
@@ -101,9 +96,6 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
                                           manifest_sha256=sha(files/"muxrt_model.json"))
             if feedback:
                 report["imports"][fmt]["choice"] = json.loads((package/"plan-choice.json").read_bytes())
-            else:
-                shutil.rmtree(base)
-                plan.unlink()
         imports = report["imports"]
         if imports["onnx"]["worker_sha256"] != imports["pt2"]["worker_sha256"]:
             raise ValueError("different worker builds")

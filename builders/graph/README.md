@@ -9,7 +9,7 @@ AxonMill 可以在构建机上调用已安装的 MuxRT 图导入器，对两种�
 以下两个命令使用独立的目标目录。
 
 ```sh
-planner="$AXONMILL/axonmill/compilers/prefix.py"
+planner="$OPTIMIZER"
 python3 -I "$planner" source.pt2 torch-deploy --muxrt "$HOST" --fit-history --max-session-mib 64
 python3 -I "$planner" source.onnx onnx-deploy --muxrt "$HOST" --fit-history --max-session-mib 64
 ```
@@ -34,23 +34,47 @@ muxrt import /abs/checkpoint /abs/deployment --graph /abs/new.pt2
 
 仅加载可信归档。迁移工具要求静态图、已保存的示例输入和单个无副作用的输出。它按旧调用的数学定义重建参考计算，逐值检查示例输出后写入新文件，不覆盖原件或已有目标。示例相等只覆盖该组输入。已有原生部署和 ONNX 图无需迁移。
 
+## 独立优化器接口
+
+联合验收接收一个可信的外部可执行文件。旧脚本第三个参数是源码目录，现改为可执行文件路径。
+本次验证使用 AxonMill 的 Linux 工具，在其仓库根目录创建一次，目标文件须尚不存在。
+
+```sh
+mkdir -p dist
+python3 -B -S -m axonmill.compilers.build_optimizer dist/axonmill-graph
+export OPTIMIZER="$PWD/dist/axonmill-graph"
+```
+
+回到 MuxRT 仓库运行下文的复验。规划进程可以使用 Python 标准库，图导入器使用独立的前端环境。
+本机原生推理进程不调用优化器。替换实现需支持所运行的验收命令，失败返回非零状态。
+
+| 命令 | 约定 |
+| --- | --- |
+| `decoder-v1 --muxrt HOST --graph SOURCE --output DIR` | 对单个 .onnx 或 .pt2 生成可运行部署和 prefix-plan.json |
+| `denoiser-v1 --muxrt HOST --graph SOURCE --output DIR --base BASE --checkpoint MODEL --observations TRACE` | 使用同一检查点和阶段观测生成部署和 denoiser-plan.json，两种前端的计划文件须一致 |
+| `verify-v1 REPORT` | 离线核对报告、两种输入格式、流式输出和混合执行记录 |
+
+前两项输出到新目录，含 deploy.json 及 package。可选的 `--feedback` 在三个命令间透传，
+要求部署额外提供 plan-choice.json。执行文件摘要覆盖单文件制品。若另有外部配置或计划，
+还应比对部署中的计划和权重摘要。脚本只执行调用方指定的可信工具。
+
 ## 从两个归档复验
 
 在 MuxRT 源码根目录运行。DIST 应包含同版本的可信 Linux 主包、图导入器及各自的 .sha256 文件。
-AXONMILL 为独立优化项目源码目录。EXPORTS 中放置 decoder.onnx、decoder.pt2、denoiser.onnx、
+EXPORTS 中放置 decoder.onnx、decoder.pt2、denoiser.onnx、
 denoiser.pt2。每对文件须来自同一检查点。CHECKPOINT 指向对应的 DDPM CIFAR-10 检查点。
 使用带 CUDA 的 Linux 主机及具备两种前端依赖、NumPy 和 safetensors 的 Python 3.11 以上环境。
 
 ```sh
-.github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$AXONMILL" "$EXPORTS" "$CHECKPOINT" > suite.json
+.github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$CHECKPOINT" > suite.json
 ```
 
 该命令校验归档、解压、调用两个规划器，先检查独立输出，再对每个前端启动一个共用 GPU 的服务，
-用双客户端复验交错调度、输出与进程退出。需要随主包安装的 `muxrt-cuda-probe` 和包含 check_mixed_graphs 的 AxonMill。
+用双客户端复验交错调度、输出与进程退出。需要随主包安装的 `muxrt-cuda-probe` 和上述独立优化器。
 它将工作目录和缓存限制在
 TMPDIR 下的临时目录，退出后自动删除。只保留重定向的报告。此检查不运行性能基线。
 
-在 AxonMill 根目录可用 `python3 -S -m axonmill.compilers.check_mixed_graphs /path/to/suite.json`
+可用同一个 `"$OPTIMIZER" verify-v1 /path/to/suite.json`
 离线复核[交错执行记录](../../docs/acceptance.md#同一设备上的图任务交错执行)。检查器只读取记录，不启动 GPU。
 
 ## 安装目录联合检查
@@ -59,7 +83,7 @@ TMPDIR 下的临时目录，退出后自动删除。只保留重定向的报告�
 python3 需能读取两个源文件。检查脚本只使用 Python 标准库和本仓库代码。
 
 ```sh
-python3 -S -m replays.benchmarks.graph_release "$HOST" "$AXONMILL/axonmill/compilers/prefix.py" \
+python3 -S -m replays.benchmarks.graph_release "$HOST" "$OPTIMIZER" \
   "$EXPORTS/decoder.onnx" "$EXPORTS/decoder.pt2" --prompt 1 8 15 --count 4 > smoke.json
 ```
 
@@ -158,7 +182,7 @@ MuxRT 自带基础导入和完整前向。增量分析独立部署在 AxonMill�
 先按上文生成基础包。以下命令假设环境变量 `AXONMILL` 指向该项目的独立检出目录，输入也可改为同一份 Torch 源和对应的基础包。
 
 ```sh
-planner="$AXONMILL/axonmill/compilers/prefix.py"
+planner="$OPTIMIZER"
 python3 -I "$planner" "$tmp/onnx" "$tmp/plan.json"
 python -m builders.graph "$tmp/onnx" "$tmp/optimized" --worker "$tmp/worker" --plan "$tmp/plan.json"
 python -m builders.graph.check_prefix target/release/muxrt "$tmp/worker"
@@ -288,20 +312,20 @@ AxonMill 提供独立导出适配器。它保留原始解码层和 MLP 的前向
 exports=$(mktemp -d)
 python "$AXONMILL/axonmill/compilers/export_decoder.py" "$CHECKPOINT" "$exports" --capacity 32
 python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker" \
-    "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports"
+    "$OPTIMIZER" "$CHECKPOINT" "$exports"
 ```
 
 Qwen3-0.6B 使用 AxonMill 7a10454 或兼容版本，将容量改为 64。检查点回放逐个释放不同格式和计划的临时部署包。若系统临时目录空间有限，运行前将 TMPDIR 指向有足够空间的本地目录。再以完全相同的导出文件和工作进程运行以下对照，保留两次报告。
 
 ```sh
 python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$tmp/worker" \
-    "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports" \
+    "$OPTIMIZER" "$CHECKPOINT" "$exports" \
     --reference-accumulation fp32-serial --require-reference-match
 for f in onnx pt2; do
   "$HOST" import --graph "$exports/decoder.$f" "$exports/base-$f"
   python -I "$AXONMILL/axonmill/compilers/check_weights.py" "$CHECKPOINT" "$exports/base-$f"
 done
-python -I "$AXONMILL/axonmill/compilers/prefix.py" "$exports/base-onnx" "$exports/p32.json" \
+python -I "$OPTIMIZER" "$exports/base-onnx" "$exports/p32.json" \
     --greedy --pair-projections --prefill-rows 32
 "$HOST" import --graph "$exports/base-pt2" "$exports/paired" --plan "$exports/p32.json"
 ```
@@ -342,7 +366,7 @@ Torch 新图必须显式指定正 epsilon，先用无权重的 rms_norm 得到 B
 
 ```sh
 python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
-    "$AXONMILL/axonmill/compilers/prefix.py" "$exports/decoder.pt2"
+    "$OPTIMIZER" "$exports/decoder.pt2"
 ```
 
 ## 固定执行计划比较 CUDA 工作进程
@@ -352,7 +376,7 @@ python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
 ```sh
 for source in "$exports/decoder.pt2" "$exports/decoder.onnx"; do
     python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
-        "$AXONMILL/axonmill/compilers/prefix.py" "$source" --baseline-worker "$OLD_WORKER"
+        "$OPTIMIZER" "$source" --baseline-worker "$OLD_WORKER"
 done
 ```
 
@@ -370,7 +394,7 @@ manifest 描述该候选将生成的部署，mapping 包含当前 worker 的节�
 手动生成 inspection.json 仅用于审查，最后一个命令会自行完成检查、优化与最终打包。
 
 ```sh
-compiler="$AXONMILL/axonmill/compilers/prefix.py"
+compiler="$OPTIMIZER"
 python3 -I "$compiler" base plan.json --greedy --prefill-rows 512 --pair-projections --fuse-rms-rotary
 "$HOST" import --graph base inspection.json --plan plan.json --inspect-plan
 python3 -I "$compiler" base optimized --muxrt "$HOST" --greedy --prefill-rows 512 \
@@ -389,7 +413,7 @@ python3 -I "$compiler" base optimized --muxrt "$HOST" --greedy --prefill-rows 51
 work=$(mktemp -d)
 python "$AXONMILL/axonmill/compilers/export_decoder.py" "$CHECKPOINT" "$work" --capacity 528
 python -m builders.graph "$work/decoder.onnx" "$work/base" --worker "$tmp/worker"
-python -I "$AXONMILL/axonmill/compilers/prefix.py" "$work/base" "$work/plan.json" --greedy
+python -I "$OPTIMIZER" "$work/base" "$work/plan.json" --greedy
 for ext in pt2 onnx; do
     python -m builders.graph "$work/decoder.$ext" "$work/$ext" --worker "$tmp/worker" --plan "$work/plan.json"
     python "$AXONMILL/axonmill/compilers/check_weights.py" "$CHECKPOINT" "$work/$ext" > "$work/$ext-audit.json"
@@ -497,7 +521,7 @@ installed host for both workers.
 
 ```sh
 python -m replays.benchmarks.graph_gates target/release/muxrt "$tmp/worker" \
-    "$AXONMILL/axonmill/compilers/prefix.py" "$work/decoder.onnx" \
+    "$OPTIMIZER" "$work/decoder.onnx" \
     --baseline-worker "$CONTROL_WORKER"
 ```
 
@@ -615,7 +639,7 @@ export MUXRT_GRAPH_ARCH=sm_120
 extensions/graph-cuda/build.sh "$audit/worker"
 for mode in default fp32-serial; do
     python -m replays.benchmarks.graph_checkpoint target/release/muxrt "$audit/worker" \
-        "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$exports" \
+        "$OPTIMIZER" "$CHECKPOINT" "$exports" \
         --prompts replays/benchmarks/graph_prompts.json --include-default-prompts \
         --reference-accumulation "$mode" > "$audit/$mode.json"
 done
@@ -634,7 +658,7 @@ for mode in default fp32-serial; do
         options=--details
     fi
     python -m replays.benchmarks.graph_intermediates target/release/muxrt "$exports/decoder.pt2" \
-        "$AXONMILL/axonmill/compilers/prefix.py" "$CHECKPOINT" "$audit/$mode.json" \
+        "$OPTIMIZER" "$CHECKPOINT" "$audit/$mode.json" \
         "$audit/$mode" --select "$select"
     (cd "$AXONMILL" && python -m axonmill.compilers.node_error "$exports/decoder.pt2" \
         "$audit/$mode" "$options" > "$audit/$mode-nodes.json")
@@ -652,7 +676,7 @@ runs=$(mktemp -d)
 for ext in pt2 onnx; do
     src="$exports/decoder.$ext"
     python -m builders.graph "$src" "$runs/$ext-base" --worker "$audit/worker"
-    python -I "$AXONMILL/axonmill/compilers/prefix.py" "$runs/$ext-base" "$runs/$ext.json" --greedy
+    python -I "$OPTIMIZER" "$runs/$ext-base" "$runs/$ext.json" --greedy
     for w in 1 2 4 8; do
         python -m builders.graph "$src" "$runs/$ext-$w" --worker "$audit/worker" \
             --plan "$runs/$ext.json" --batch-size "$w"
@@ -685,7 +709,7 @@ python -m replays.benchmarks.graph_batch --compare-workers "$HOST" "$OLD/w4" "$N
 python -m replays.benchmarks.graph_batch "$HOST" "$NEW/w1" "$NEW/w2" "$NEW/w4" > "$REPORT"
 python -I "$AXONMILL/axonmill/compilers/select_batch.py" "$REPORT" --max-session-mib 4 --require-shared prefill.rms prefill.rotary prefill.add decode.rms decode.rotary decode.add > "$POLICY"
 python -m builders.graph.batch "$POLICY" "$HOST" "$NEW/w1" "$NEW/w2" "$NEW/w4" --max-session-mib 4
-python -m builders.graph.check_generation "$HOST" "$WORKER" --optimizer "$AXONMILL/axonmill/compilers/prefix.py"
+python -m builders.graph.check_generation "$HOST" "$WORKER" --optimizer "$OPTIMIZER"
 ```
 
 以上预算与算子名适用于 SmolLM2 的实测制品。完整分数诊断会改变提示块大小。shared_requests 和 diagnostic_operator_widths 仅记录该诊断的投影峰值与各类算子覆盖情况。每组计时结束后另用相同输入和生成长度回放，设置 MUXRT_MEASURE_WORKER_STEPS=bindings，保留部署提示块和末行投影。回放输出须与无跟踪计时输出摘要一致。每组 binding_widths 记录对应的算子覆盖情况，跨组取最小值得到 operator_widths。旧的解码器报告仍可按时间与预算筛选，使用 --require-shared 前须重新测量。
@@ -708,7 +732,7 @@ for length in 16 128 512; do
         "$work/onnx" "$COLLECTOR" --prompt-tokens "$length" --decode-steps 15 > "$work/attention-$length.json"
 done
 python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" \
-    --optimizer "$AXONMILL/axonmill/compilers/prefix.py"
+    --optimizer "$OPTIMIZER"
 python -m unittest replays.benchmarks.test_graph_baseline
 ```
 
@@ -734,7 +758,7 @@ python -m unittest replays.benchmarks.test_graph_baseline
 
 ```sh
 host=target/release/muxrt
-planner="$AXONMILL/axonmill/compilers/prefix.py"
+planner="$OPTIMIZER"
 profiler="$AXONMILL/axonmill/compilers/graph_profile.py"
 python -I "$planner" "$work/base" "$work/p448.json" --greedy --pair-projections --prefill-rows 448
 python -m builders.graph "$work/base" "$work/p448" --worker "$tmp/worker" --plan "$work/p448.json"
@@ -820,7 +844,7 @@ done
 for mode in plain paired; do
     set --
     if [ "$mode" = paired ]; then set -- --pair-projections; fi
-    python -I "$AXONMILL/axonmill/compilers/prefix.py" "$work/base" "$work/$mode.json" \
+    python -I "$OPTIMIZER" "$work/base" "$work/$mode.json" \
         --greedy --prefill-rows 512 "$@"
     python -m builders.graph "$work/decoder.onnx" "$work/$mode" --worker "$tmp/worker" --plan "$work/$mode.json"
     python -I "$AXONMILL/axonmill/compilers/check_weights.py" "$CHECKPOINT" "$work/$mode" > "$work/$mode-audit.json"
@@ -832,7 +856,7 @@ for mode in plain paired; do
     done
 done
 python -m builders.graph.check_generation target/release/muxrt "$tmp/worker" \
-    --optimizer "$AXONMILL/axonmill/compilers/prefix.py"
+    --optimizer "$OPTIMIZER"
 python -m unittest replays.benchmarks.test_graph_baseline
 ```
 
@@ -956,7 +980,7 @@ python -m replays.benchmarks.graph_workspace "$host" "$checkpoint" \
 for mode in control fused; do
   extra=""
   if [ "$mode" = fused ]; then extra="--fuse-rms-rotary"; fi
-  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$BASE" "$mode.json" \
+  python3 -I "$OPTIMIZER" "$BASE" "$mode.json" \
     --greedy --pair-projections --prefill-rows 512 --diagnostic-logits-bytes 5242880 $extra
   python3 -m builders.graph "$BASE" "$mode" --worker "$WORKER" --plan "$mode.json"
 done
@@ -1032,7 +1056,7 @@ MUXRT_GRAPH_ARCH=sm_120 python3 -m replays.benchmarks.graph_prefix_capture \
 使用 Qwen3-0.6B 原始权重。容量 640，单请求，512 行预填充，贪心生成一个 ID。
 
 ```sh
-planner="$AXONMILL/axonmill/compilers/prefix.py"
+planner="$OPTIMIZER"
 python3 "$AXONMILL/axonmill/compilers/export_decoder.py" "$SOURCE" exports --capacity 640
 python3 -m builders.graph exports/decoder.onnx base --worker "$WORKER"
 for kind in plain fused; do
@@ -1143,7 +1167,7 @@ done
 root=$PWD
 for rows in 64 512; do
   pkg=width$rows
-  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" base "$pkg.json" --greedy \
+  python3 -I "$OPTIMIZER" base "$pkg.json" --greedy \
     --prefill-rows "$rows" --diagnostic-logits-bytes 5242880 --fuse-rms-rotary --parallel-linear
   python3 -m builders.graph base "$pkg" --plan "$pkg.json" --worker "$WORKER"
   python3 -I "$AXONMILL/axonmill/compilers/check_weights.py" "$SOURCE" "$pkg" > "$pkg-audit.json"
@@ -1176,7 +1200,7 @@ labels="$root/replays/evidence/agent-mix/channel/labels.json.gz"
 for kind in plain fused; do
   opts=(--no-fusion)
   if [ "$kind" = fused ]; then opts=(--fuse-rms-rotary --parallel-linear); fi
-  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" base "$kind.json" --greedy \
+  python3 -I "$OPTIMIZER" base "$kind.json" --greedy \
     --prefill-rows 64 --diagnostic-logits-bytes 5242880 "${opts[@]}"
   python3 -m builders.graph base "$kind" --plan "$kind.json" --worker "$WORKER"
   python3 -I "$AXONMILL/axonmill/compilers/check_weights.py" "$SOURCE" "$kind" > "$kind-audit.json"
@@ -1268,7 +1292,7 @@ page_rows 由运行时决定，不能作为外部策略传入。
 ```sh
 (cd "$AXONMILL" && python -m axonmill.compilers.export_decoder "$MODEL" "$OUT/export" --capacity 528 --external-data)
 for kind in pt2 onnx; do
-  python -I "$AXONMILL/axonmill/compilers/prefix.py" "$OUT/export/decoder.$kind" "$OUT/$kind" \
+  python -I "$OPTIMIZER" "$OUT/export/decoder.$kind" "$OUT/$kind" \
     --muxrt "$HOST" --greedy --pair-projections --pack-scratch --compact-diagnostics
   python -I "$AXONMILL/axonmill/compilers/check_weights.py" "$MODEL" "$OUT/$kind"
   python -c 'import json; print(json.dumps(dict(id="long", model="graph", task="forward", input=dict(token_ids=list(range(1024,1536)), max_new_tokens=16))))' | \
@@ -1636,7 +1660,7 @@ HOST 同目录需有 examples/stream_input。首先生成双入口部署及 SDK 
 
 ```sh
 python3 -m replays.benchmarks.graph_score_window "$HOST" "$WORKER" \
-  "$AXONMILL/axonmill/compilers/prefix.py" --keep-packages "$OUT/cases" > "$OUT/window.json"
+  "$OPTIMIZER" --keep-packages "$OUT/cases" > "$OUT/window.json"
 base="$OUT/cases/torch-ring"
 candidate="$OUT/cases/torch-compact"
 for n in 0 32
@@ -1702,7 +1726,7 @@ for mode in plain fused paired; do
   flags=()
   if [ "$mode" = plain ]; then flags=(--no-fusion); fi
   if [ "$mode" = paired ]; then flags=(--pair-projections); fi
-  python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$OUT/base" "$OUT/$mode-plan.json" \
+  python3 -I "$OPTIMIZER" "$OUT/base" "$OUT/$mode-plan.json" \
     --greedy --prefill-rows 32 "${flags[@]}"
   python3 -m builders.graph "$OUT/base" "$OUT/$mode" --worker "$WORKER" --plan "$OUT/$mode-plan.json"
 done
@@ -1826,7 +1850,7 @@ python3 -S -m builders.graph.batch "$OUT/together-decision.json" "$HOST" \
 
 ```sh
 python3 -m builders.graph "$SOURCE" "$OUT/base" --worker "$WORKER"
-python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$OUT/base" "$OUT/default.json" \
+python3 -I "$OPTIMIZER" "$OUT/base" "$OUT/default.json" \
   --greedy --prefill-rows 64 --pair-projections --fuse-rms-rotary
 python3 -m builders.graph "$OUT/base" "$OUT/default" --worker "$WORKER" --plan "$OUT/default.json"
 for mode in packed compact
@@ -1860,7 +1884,7 @@ for folder in "$OLD" "$NEW"; do
 done
 python3 -I "$PROFILER" "$HOST" "$NEW" "$ACTIVITY" --prompt-tokens 64 --decode-steps 3 \
     --gates-only --calibrate-projections "$FRESH_CACHE"
-python3 -m builders.graph.check_tuning "$HOST" "$WORKER" "$AXONMILL/axonmill/compilers/prefix.py"
+python3 -m builders.graph.check_tuning "$HOST" "$WORKER" "$OPTIMIZER"
 ```
 
 ## 单查询注意力的并行归一化
@@ -1943,7 +1967,7 @@ print(graph.identity(), len(graph.nodes), len(graph.weights), resource.getrusage
 PY
 done
 python3 -m builders.graph "$EXPORTS/decoder.onnx" "$BASE" --worker "$WORKER"
-python3 -I "$AXONMILL/axonmill/compilers/prefix.py" "$BASE" "$PLAN" --greedy --pair-projections --prefill-rows 32
+python3 -I "$OPTIMIZER" "$BASE" "$PLAN" --greedy --pair-projections --prefill-rows 32
 python3 -m builders.graph "$BASE" "$NATIVE" --worker "$WORKER" --plan "$PLAN"
 ```
 

@@ -38,3 +38,19 @@ class InstalledGraphTest(unittest.TestCase):
         with patch("subprocess.run", side_effect=fail), self.assertRaises(subprocess.CalledProcessError):
             verify(path, path, dict(onnx=path, pt2=path), [1], 2)
         self.assertFalse(self.root.exists())
+
+    def test_external_executable_identity(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            planner = Path(tmp)/"alternate producer"
+            planner.write_bytes(b"first")
+            source = Path(tmp)/"graph.onnx"
+            host = Path(__file__)
+
+            def replace(command, **kwargs):
+                self.assertEqual(command[:6], [planner, "decoder-v1", "--muxrt", host, "--graph", source])
+                self.assertEqual(command[6], "--output")
+                self.assertEqual(command[-1], "--feedback")
+                planner.write_bytes(b"other")
+            with patch("subprocess.run", side_effect=replace), self.assertRaisesRegex(ValueError, "optimizer changed"):
+                verify(host, planner, dict(onnx=source, pt2=source.with_suffix(".pt2")), [1], 2, feedback=True)

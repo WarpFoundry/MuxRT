@@ -4,8 +4,10 @@ Choose either this runtime or the full MuxRT archive. Extract into a fresh
 directory. Both provide the same bin paths. Keep bin/muxrt-cuda-probe next
 to bin/muxrt on the NVIDIA CUDA host.
 
-For offline import, extract the matching muxrt-graph-builder archive into
-the same parent directory. Activate a trusted Python environment with
+For offline import, extract one matching builder into the same parent
+directory. Use muxrt-decoder-builder for autoregressive exports or
+muxrt-graph-builder for the complete set of checkpoint providers.
+Use a fresh directory when switching builders. Activate a trusted Python environment with
 ONNX for .onnx or PyTorch for torch.export .pt2 files. Run from the
 installation root, using a new destination for each trusted input.
 
@@ -14,7 +16,29 @@ bin/muxrt import --graph model.onnx onnx-deployment
 bin/muxrt import --graph model.pt2 torch-deployment
 ```
 
-For checkpoint-backed exports supported by the builder's installed
+## Build a paired BF16 decoder from a local checkpoint
+
+Use a standalone AxonMill optimizer with checkpoint support and a trusted
+build environment with PyTorch, Transformers, safetensors, NumPy and ONNX.
+The checkpoint adapter accepts supported bias-free Llama and Qwen3
+decoders with full attention, SiLU and default split-half RoPE.
+For other supported graphs use the export interface above.
+
+```sh
+"$OPTIMIZER" decoder-v1 --muxrt "$PWD/bin/muxrt" --checkpoint "$CHECKPOINT" \
+  --capacity 64 --output pair
+echo '{"id":"demo","model":"graph","task":"forward","input":{"token_ids":[1,8,15],"max_new_tokens":4}}' | bin/muxrt run pair/onnx/deploy.json
+```
+
+This example takes token IDs. Use the checkpoint tokenizer to encode text
+and decode the returned IDs. Choose a capacity for your context before
+building. Use either pair/onnx or pair/pt2 for deployment. Each is complete.
+Keep pair.json and both directories for audit. Add `--keep-exports` at
+build time only if the original graph files are required for replay.
+
+## Other imports and deployment
+
+For checkpoint-backed exports supported by the full builder's installed
 providers, use `bin/muxrt import CHECKPOINT OUT --graph SOURCE`.
 The graph runtime requires a local checkpoint and a matching exported
 graph for this command. The full archive also supports direct checkpoint

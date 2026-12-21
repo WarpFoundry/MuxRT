@@ -1,12 +1,15 @@
 #!/bin/sh
 set -eu
-version=${1:?usage: smoke-graph-builder.sh VERSION [host|--graph-only]}
+version=${1:?usage: smoke-graph-builder.sh VERSION [host|--graph-only|--decoder-only]}
 root=muxrt-$version-linux-x86_64
 addon=muxrt-graph-builder-$version-linux-x86_64.tar.gz
+if [ "${2:-}" = --decoder-only ]; then
+    addon=muxrt-decoder-builder-$version-linux-x86_64.tar.gz
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 host=$work/$root/bin/muxrt
-if [ "${2:-}" = --graph-only ]; then
+if [ "${2:-}" = --graph-only ] || [ "${2:-}" = --decoder-only ]; then
     runtime=muxrt-graph-runtime-$version-linux-x86_64.tar.gz
     (cd dist && sha256sum -c "$runtime.sha256")
     tar -C "$work" -xzf "dist/$runtime"
@@ -26,7 +29,13 @@ grep -q muxrt-graph-builder "$work/error"
 (cd dist && sha256sum -c "$addon.sha256")
 tar -C "$work" -xzf "dist/$addon"
 cd "$work"
-if [ "${2:-}" = --graph-only ]; then
+if [ "${2:-}" = --decoder-only ]; then
+    builder=$root/libexec/muxrt-graph
+    test ! -e "$builder/providers"
+    for module in __main__ spatial denoiser vae; do
+        test ! -e "$builder/graph/$module.py"
+    done
+elif [ "${2:-}" = --graph-only ]; then
     providers=$root/libexec/muxrt-graph/providers
     for name in ddpm sd15; do
         test -x "$providers/$name/worker"

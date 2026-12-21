@@ -1,0 +1,39 @@
+{
+  "checked": {
+    "format": "pt2",
+    "graph_sha256": "70c57c86cf88cb9139e635c8d542deba8b96a1b2e382955b5c395ca23bde7cf1",
+    "schema": "graph-source-v1",
+    "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f"
+  },
+  "files": {
+    "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+    "mapping.json": "7ee064b0e2eb586659f63d8b35a04c55fde7771f38edf23e66782ab9d2617dd0",
+    "package/muxrt_model.json": "036be3f979e4ee2ab3f26a6aa705abbdac4b8765fadbe6bba670dfd1b263958a",
+    "package/weights.bin": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+    "package/worker": "4152ea5c1c835787177803e35ef6746ef6598be71c8add707e98a8c4c1d3f839",
+    "prefix-plan.json": "fef460246a253071cea2f21c092259185506c8e4befbfca1a25f8813d4a35905"
+  },
+  "host_sha256": "de44838f9de3fed1c71bba985b9086d62215b7592ee26cebd8fd85e645871121",
+  "physical_plan_sha256": "7c26df34f8f210493bd100802cb32e829f8a02e5565b09949d14466576c8710a",
+  "planned_from": "onnx",
+  "planner_sha256": "04e6dccb2a0b820fbee315442dc49f34b8305d8e94bd0d18dff80d911cb27f1a",
+  "schema": "decoder-sources-v1",
+  "sources": {
+    "onnx": "f6275f5449c2865529616f6e59c077b81db073c168293fc3c015a21fc64cf059",
+    "pt2": "4a8423fff1f86b107406a52da77a9b5f269fff03bdd81ef74b5e1293c14ecc88"
+  },
+  "tuning": {
+    "selected": "calibrated",
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "max_session_mib": 128,
+    "graph_sha256": "7c26df34f8f210493bd100802cb32e829f8a02e5565b09949d14466576c8710a",
+    "ranking": "decode-first",
+    "screened": "calibrated",
+    "holdout": {
+      "speedup": 1.0678319657996533,
+      "failures": [],
+      "first_speedup": 1.047208120724276,
+      "decode_speedup": 1.0888619794076035
+    }
+  }
+}

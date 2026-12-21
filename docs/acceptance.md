@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 解码计划校准和绑定边界（2026-12-22）
+
+[整图调度对照](../replays/evidence/graph-checkpoint/joint-dispatch/)使用 AxonMill 0a69c03 和 MuxRT 94ea4d53 预览包。
+两套拓扑分别比较 5 和 7 个候选，均保留原校准方案。小幅差异的联合方案在筛选与留出复测中排名互换，不设为默认。
+MuxRT 60427d00 将已选计划的绑定、校准状态和计时缓存访问封装到 CUDA 图后端的 ProjectionPolicy。
+新旧执行器在两个入口的分段和完整输入复验中输出一致。该回归不代替外部验收。
+
 ## 双入口整图计划与独立部署（2026-12-22）
 
 [已安装的构建器复验](../replays/evidence/graph-checkpoint/independent-branches/)使用 MuxRT 94ea4d53 和 AxonMill 79bc422。

@@ -189,12 +189,34 @@ struct TensorOp {
             Shape signature;
             std::string boundaries;
             std::vector<std::optional<TensorSpec>> states;
-            bool operator<(const Key& other) const {
-                return std::tie(signature, boundaries, states) <
-                       std::tie(other.signature, other.boundaries, other.states);
+        };
+        // A lookup borrows the cursor bank only for the duration of find().
+        // The map owns layout descriptors on insertion, never live buffers.
+        struct Lookup {
+            const Shape& signature;
+            const std::string& boundaries;
+            const std::vector<std::optional<Tensor>>& states;
+        };
+        struct Less {
+            using is_transparent = void;
+            static const TensorSpec& spec(const Tensor& t) { return t.spec(); }
+            static const TensorSpec& spec(const TensorSpec& s) { return s; }
+
+            template<class A, class B>
+            bool operator()(const A& a, const B& b) const {
+                if (a.signature != b.signature) return a.signature < b.signature;
+                if (a.boundaries != b.boundaries) return a.boundaries < b.boundaries;
+                if (a.states.size() != b.states.size()) return a.states.size() < b.states.size();
+                for (size_t i = 0; i < a.states.size(); ++i) {
+                    const auto& x = a.states[i];
+                    const auto& y = b.states[i];
+                    if (bool(x) != bool(y)) return !x;
+                    if (x && !(spec(*x) == spec(*y))) return spec(*x) < spec(*y);
+                }
+                return false;
             }
         };
-        std::map<Key, Entry> entries;
+        std::map<Key, Entry, Less> entries;
     };
     struct Prepared {
         Plan dynamic;
@@ -214,7 +236,8 @@ struct TensorOp {
         for (size_t i = 0; i < bank.size(); ++i)
             if (bank[i]) addresses.emplace_back(reinterpret_cast<uintptr_t>(bank[i]->data()), i);
         // For aliases keep the first bank entry, as in the original bank walk.
-        std::sort(addresses.begin(), addresses.end());
+        if (!std::is_sorted(addresses.begin(), addresses.end()))
+            std::sort(addresses.begin(), addresses.end());
         for (size_t i = 0; i < addresses.size(); ++i)
             if (!i || addresses[i].first != addresses[i-1].first)
                 live += bank[addresses[i].second]->charge_in(arena);
@@ -226,11 +249,6 @@ struct TensorOp {
             signature = profiles->signature(request, position);
             if (signature) {
                 key.signature = std::move(*signature);
-                key.states.reserve(bank.size());
-                for (const auto& value : bank) {
-                    if (value) key.states.emplace_back(value->spec());
-                    else key.states.emplace_back();
-                }
                 // The activation shape can stay constant while a page boundary
                 // changes allocation cost. Do not reuse an interior budget there.
                 if (!plans.index) {
@@ -246,7 +264,7 @@ struct TensorOp {
                 }
                 for (auto width : plans.index->widths)
                     key.boundaries.push_back(!position ? 0 : position%width ? 1 : 2);
-                auto item = plans.entries.find(key);
+                auto item = plans.entries.find(PhasePlans::Lookup{key.signature, key.boundaries, bank});
                 if (item != plans.entries.end()) {
                     const auto& plan = *item->second.plan;
                     if (plan.peak > capacity - live)
@@ -258,6 +276,11 @@ struct TensorOp {
                     item->second.age = ++plans.clock;
                     ++profiles->stats.hits;
                     return {{}, item->second.plan};
+                }
+                key.states.reserve(bank.size());
+                for (const auto& value : bank) {
+                    if (value) key.states.emplace_back(value->spec());
+                    else key.states.emplace_back();
                 }
                 ++profiles->stats.misses;
             } else ++profiles->stats.bypasses;

@@ -24,7 +24,9 @@ struct Stage {
         op.variants.push_back({"v",[](auto&,auto&){return true;},{}});
     }
 };
-int main() {
+int main(int argc, char** argv) {
+    bool reverse = argc == 2 && std::string(argv[1]) == "--reverse";
+    if (argc != 1 && !reverse) return 3;
     auto pool=std::make_shared<muxrt::HostFixedArena>();
     pool->prepare({{"domain","cpu:0"},{"peak_mib",4},{"outside_pool_mib",0}});
     Json plan={{"session_mib",{{"cpu:0",1}}}};
@@ -41,11 +43,39 @@ int main() {
         try { TensorOp::prepare(stage,{},1,bank,{},arena); return 2; }
         catch(const std::length_error&) {}
     }
+    // Equivalent layouts on different buffers must hit. Missing slots, strides
+    // and dtype changes must miss, including after eviction of the oldest key.
+    {
+        Stage stage;
+        auto& stats=stage.nodes[0].run.profiles->stats;
+        auto tensor=[&](DType type, Shape strides) {
+            return Tensor(TensorSpec(type,"cpu:0",{2,2},strides),arena.allocate(512,[]{}));
+        };
+        std::vector<std::optional<Tensor>> bank(2);
+        auto run=[&]{TensorOp::prepare(stage,{},1,bank,{},arena);};
+        bank[1]=tensor(DType::BF16,{2,1});
+        run();
+        bank[1]=tensor(DType::BF16,{2,1});
+        run();
+        bank[1]=tensor(DType::BF16,{1,2});
+        run();
+        bank[1]=tensor(DType::F16,{1,2});
+        run();
+        std::swap(bank[0],bank[1]);
+        run();
+        bank.clear();
+        run();
+        bank.resize(2);
+        bank[1]=tensor(DType::BF16,{2,1});
+        run();
+        if (stats.hits!=1 || stats.misses!=6 || stats.evictions!=2) return 4;
+    }
     for (unsigned n:{0u,1u,61u,129u}) {
         Stage stage;
         std::vector<std::optional<Tensor>> bank;
         for (unsigned i=0;i<n;i++)
             bank.emplace_back(Tensor(TensorSpec(DType::BF16,"cpu:0",{1,256}),arena.allocate(512,[]{})));
+        if (reverse) std::reverse(bank.begin(),bank.end());
         Json request;
         auto run=[&]{TensorOp::prepare(stage,request,1,bank,{},arena);};
         run();

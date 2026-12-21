@@ -1,5 +1,29 @@
 # 需求、实现与提交对照
 
+## 阶段计划缓存与状态布局
+
+2026-12-21，以 `b35c5292` 为对照。使用同一份 [CPU 基准](../replays/benchmarks/phase_lookup.cpp)
+和两版头文件，g++ -O3，绑定 CPU 2，每轮 20000 次命中，ABBA 重复三次。
+[原始记录](../replays/evidence/graph-checkpoint/phase-bank/lookup.json)中每版六轮中位数如下。
+
+| 已提交状态数 | 顺序分配，旧 → 新（ns） | 逆序访问，旧 → 新（ns） |
+|---|---:|---:|
+| 1 | 37.4 → 25.5 | 38.1 → 25.6 |
+| 61 | 457.6 → 250.4 | 445.2 → 369.0 |
+| 129 | 959.6 → 469.8 | 936.9 → 785.8 |
+
+别名计费、同布局异地址、空状态、步长、类型及淘汰检查通过。
+RTX 5060 Ti 上，[双入口生成回放](../replays/evidence/graph-checkpoint/phase-bank/generation.txt)的增量与重算路径
+各覆盖六组请求和 141 个位置，参考 logits 最大绝对误差为零。
+[DDPM 五次回放](../replays/evidence/graph-checkpoint/phase-bank/dd.json)与本机已有对照 worker 的 RGB 逐字节相同。
+
+另用 AxonMill `05412c2` 的贪心计划固定同一 ONNX 解码器、权重和部署清单，交换两版 worker。
+[正序](../replays/evidence/graph-checkpoint/phase-bank/forward.json)与[逆序](../replays/evidence/graph-checkpoint/phase-bank/reverse.json)
+各测 4、8、16 token 输入，每个长度 24 对样本。
+[独立复算](../replays/evidence/graph-checkpoint/phase-bank/compare.json)验证输出与分数一致。
+预填充速度比为 0.9817–1.0391，解码为 0.9958–1.0145。两阶段均无稳定端到端加速。
+本次仅验证阶段查找开销下降，外部引擎对照仍需单独完成。
+
 ## 双向启动顺序复算
 
 2026-12-21，AxonMill `05412c2` 与 MuxRT 从三组历史 ABBA 样本独立复算。

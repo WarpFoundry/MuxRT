@@ -1283,6 +1283,26 @@ SCREEN 用绝对路径。基线和质量回放都用同一 `--cpu-placement` 和
 编译临时副本，仅在诊断包副本替换 worker，配合 AxonMill 的
 `graph_profile.py --worker-turns` 查看分段。正式回放恢复原包。
 
+### 同源投影合并复验
+
+用同一份单流 BF16 基础包分别生成两份新计划。在 AxonMill 根目录运行前两条命令，
+用配套的 MuxRT 导入。最后两条在 MuxRT 根目录执行，`HOST` 指向带回放 SDK 的宿主程序。
+所有路径使用绝对路径，分别对 ONNX 和 Torch 导出图重复。
+
+```sh
+python -S -m axonmill.compilers.prefix "$BASE" "$OUT/a.json" --greedy
+python -S -m axonmill.compilers.prefix "$BASE" "$OUT/b.json" --greedy --parallel-linear
+muxrt import --graph "$BASE" "$OUT/a" --plan "$OUT/a.json"
+muxrt import --graph "$BASE" "$OUT/b" --plan "$OUT/b.json"
+taskset -c 3 python -m replays.benchmarks.graph_layouts "$HOST" "$OUT/a" "$OUT/b" --compare-plans 16 64 128 --token-start 1024 > "$OUT/ab.json"
+taskset -c 3 python -m replays.benchmarks.graph_layouts "$HOST" "$OUT/b" "$OUT/a" --compare-plans 16 64 128 --token-start 1024 > "$OUT/ba.json"
+```
+
+在 AxonMill 中用 `python -S -m axonmill.compilers.compare_workers "$OUT/ab.json" "$OUT/ba.json"` 汇总。
+另用 `graph_profile.py` 加 `--prompt-tokens 128 --decode-steps 16 --verify-projections` 核对启动顺序。
+两路结果在一个缓冲区内分区存放，保留各自的行宽。只有单行、两路均使用八输出布局且归约深度一致时合并启动。
+多行和不兼容网格仍各自执行。参见[双入口数据](../../docs/acceptance.md#同源投影合并)。
+
 ### 单行投影完整归约复验
 
 沿用下节的编译与双向 SDK 回放方法，使用 `53bbe99b` 为旧版。

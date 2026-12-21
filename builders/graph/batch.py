@@ -83,7 +83,7 @@ def inspect_pair(folders, max_length):
         target = manifest["targets"]["cuda"]
         del target["session_mib"]["$device"]
         prefix = target["worker_options"]["graph"]["prefix"]
-        for key in ("silu_mul", "paired_gates", "rms_rotary", "residual_rms", "scratch_slots", "last_logits", "skip_prompt_logits", "last_rows",
+        for key in ("silu_mul", "paired_gates", "parallel_linear", "rms_rotary", "residual_rms", "scratch_slots", "last_logits", "skip_prompt_logits", "last_rows",
                     "diagnostic_rows", "prefill_rows", "score_windows"):
             prefix.pop(key, None)
         phases = target["execution_plan"]["tasks"]["forward"]["phases"]

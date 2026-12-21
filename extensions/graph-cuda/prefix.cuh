@@ -234,7 +234,9 @@ struct RewritePlan {
     std::map<string,std::array<string,3>> projections;
     std::set<string> elided;
     std::map<string,size_t> rotations,sums;
-    std::map<string,string> residuals;
+    std::map<string,size_t> parallel;
+    // Logical output -> physical producer and width of its first plane.
+    std::map<string,std::pair<string,size_t>> second_plane;
     RewritePlan(const Json& graph,const Prefix& prefix) {
         if (!graph.contains("prefix")) return;
         const auto& proof=graph.at("prefix");
@@ -278,8 +280,31 @@ struct RewritePlan {
                         !prefix.history.count(id) && !prefix.history.count(sum),
                         "invalid residual RMS dependency");
                 sums.emplace(id,j);
-                residuals.emplace(sum,id);
+                second_plane.emplace(sum,std::make_pair(id,matrix(norm.at("shape"))[1]));
                 elided.insert(sum);
+            }
+        }
+        if (proof.contains("parallel_linear")) {
+            const auto& pairs=proof.at("parallel_linear");
+            require(prefix.greedy && prefix.prefill && pairs.is_object() && !pairs.empty(),
+                    "invalid parallel linear plan");
+            std::set<string> eligible,claimed;
+            for (const auto& node:nodes)
+                if (node.at("op")=="rotary" || node.at("op")=="rms")
+                    eligible.insert(node.at("args").at(0).get<string>());
+            for (const auto& item:pairs.items()) {
+                auto a=item.key(), b=item.value().get<string>();
+                require(indices.count(a) && indices.count(b),"unknown parallel linear node");
+                auto i=indices.at(a), j=indices.at(b);
+                require(i<j && nodes[i].at("op")=="linear" && nodes[j].at("op")=="linear" &&
+                        nodes[i].at("args").at(0)==nodes[j].at("args").at(0),
+                        "parallel projections need the same input");
+                for (const auto& name:{a,b})
+                    require(uses[name]==1 && eligible.count(name) && !prefix.history.count(name) &&
+                            claimed.insert(name).second,"parallel projection must be private");
+                parallel.emplace(a,j);
+                second_plane.emplace(b,std::make_pair(a,matrix(nodes[i].at("shape"))[1]));
+                elided.insert(b);
             }
         }
         if (!proof.contains("silu_mul")) {

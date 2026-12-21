@@ -1,5 +1,22 @@
 # 需求、实现与提交对照
 
+## 同源投影合并
+
+2026-12-21，AxonMill `883d6e4`，RTX 5060 Ti，CUDA 13，CPU 3，SmolLM2-135M-Instruct，
+单流 BF16 贪心生成。两个计划使用相同的 MuxRT worker 和权重，仅改变 `parallel_linear`。
+[复验方法](../builders/graph/README.md#同源投影合并复验)与[原始记录](../replays/evidence/graph-checkpoint/parallel-linear/)。
+
+| 入口 | 16、64、128 token，各正反两轮，后续 16 步吞吐提升 | 首 token 速度变化 |
+| --- | --- | --- |
+| [ONNX](../replays/evidence/graph-checkpoint/parallel-linear/onnx-eval.json) | 5.56% 至 5.90% | −0.19% 至 0.89% |
+| [Torch 导出图](../replays/evidence/graph-checkpoint/parallel-linear/pt2-eval.json) | 5.57% 至 5.85% | −0.34% 至 0.74% |
+
+每轮每个长度 24 对样本。每个阶段的物理节点从 454 减至 424，会话仍为 25 MiB。
+短序列 17 个位置的全词表 logits 摘要一致，回放生成 ID 相同。独立 ONNX CUPTI 采集中，
+128 token 预填充仍有 211 次投影启动。随后 16 步从 3376 次降至 2896 次，
+包括 480 次联合投影。多行仍分别提交，首 token 未稳定提速。默认关闭。
+以上衡量同一引擎内计划差异，尚需主流引擎对照和任务级精度验收。
+
 ## 单行投影完整归约
 
 2026-12-21，对照 `53bbe99b`，AxonMill `379da48`，RTX 5060 Ti，36 个 SM，

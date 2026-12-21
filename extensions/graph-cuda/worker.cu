@@ -37,7 +37,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
+enum class Op { input, embedding, matmul, transpose, add, mul, relu, softmax, linear, parallel_linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
                           unsigned count,uint64_t stride,const unsigned char* prefix=nullptr) {
     if (prefix)
@@ -77,11 +77,11 @@ struct Operand {
     bool compact = false;
     bool packed = false;
     bool eight = false;
-    bool residual = false;
+    size_t plane_offset = 0;
     int score_window = 0;
     const B* get(const TensorModel::Frame& frame, size_t first, bool tail=false) const {
         auto* data = weight ? weight : static_cast<const B*>(frame.input(input).data());
-        if (residual) data+=frame.input(input).spec().shape()[0]*shape[1];
+        if (plane_offset) data+=frame.input(input).spec().shape()[0]*plane_offset;
         // Each producer may already have been narrowed independently.
         if (tail && compact) return data + (frame.input(input).spec().shape()[0]-1)*shape[1];
         return compact ? data : data + first*shape[1];
@@ -360,6 +360,39 @@ struct Instruction {
             retained=tensor.history()->first_page()*Prefix::page_rows;
             pages-=tensor.history()->first_page();
         }
+        if (op==Op::parallel_linear) {
+            auto* x=args[0].get(frame,first);
+            int k=args[0].shape[1], right=args[2].shape[0];
+            bool joined=rows==1 && args[1].eight && args[2].eight &&
+                panels::launch_parallel({x,out},args[1].weight,args[2].weight,k,n,right,grid);
+            panels::Dispatch emitted[2]{};
+            if (joined) {
+                emitted[0]={"parallel_projection",grid.decode_depth(k,n,0)};
+            } else {
+                auto project_plane=[&](const Operand& w,B* y,int columns) {
+                    panels::ContiguousRows binding{x,y};
+                    if (w.eight) return panels::launch_eight(binding,w.weight,k,columns,rows,0,grid);
+                    return panels::launch_projection<true>(binding,w.weight,k,columns,rows,0,grid);
+                };
+                emitted[0]=project_plane(args[1],out,n);
+                emitted[1]=project_plane(args[2],out+size_t(rows)*n,right);
+            }
+            check(cudaGetLastError());
+            if (measure) {
+                Json planes=Json::array();
+                for (int i=0;i<(joined ? 1 : 2);++i) {
+                    Json plane={{"projection_kernel",emitted[i].name},{"packed",true},
+                                {"columns",joined ? n+right : (i ? right : n)}};
+                    if (emitted[i].tiles) plane["tiles"]=emitted[i].tiles;
+                    if (emitted[i].groups) plane["groups"]=emitted[i].groups;
+                    planes.push_back(plane);
+                }
+                frame.record_work({{"node",index},{"rows",rows},{"columns",n+right},
+                    {"input_columns",k},{"parallel_columns",{n,right}},{"projection_planes",planes},
+                    {"multiprocessors",grid.multiprocessors},{"storage_bytes",spec.bytes()},{"rhs_pages",0}});
+            }
+            return;
+        }
         if (measure && op!=Op::linear && op!=Op::gated) {
             Json work={{"node",index},{"rows",rows},{"columns",cols},
                        {"rhs_pages",pages},{"storage_bytes",spec.bytes()}};
@@ -555,7 +588,7 @@ struct SharedBindings {
             const auto& y=b.args[i];
             if (x.shape!=y.shape || x.weight!=y.weight || x.input!=y.input || x.axis!=y.axis ||
                 x.compact!=y.compact || x.packed!=y.packed || x.eight!=y.eight ||
-                x.residual!=y.residual) return false;
+                x.plane_offset!=y.plane_offset) return false;
         }
         return true;
     }
@@ -783,9 +816,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             auto value=values.at(arg);
             if (!value.weight) {
                 value.input=inputs.size();
-                value.residual=rewrites.residuals.count(arg);
-                inputs.push_back(value.residual ? rewrites.residuals.at(arg) :
-                                 prefix.views.count(arg) ? prefix.views.at(arg) : arg);
+                if (auto it=rewrites.second_plane.find(arg);it!=rewrites.second_plane.end()) {
+                    value.plane_offset=it->second.second;
+                    inputs.push_back(it->second.first);
+                } else inputs.push_back(prefix.views.count(arg) ? prefix.views.at(arg) : arg);
             }
             return value;
         };
@@ -810,7 +844,16 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             values.emplace(id,Operand{shape,nullptr,0,axis,prefix.phase=="append"});
             continue;
         }
-        if (rewrites.sums.count(id)) {
+        if (rewrites.parallel.count(id)) {
+            auto peer=rewrites.parallel.at(id);
+            auto right=operand(nodes.at(peer).at("args").at(1));
+            require(batch==1 && peer<tail_start && axis==Axis::rows && args[0].axis==Axis::rows && args[0].compact &&
+                    args[1].packed && right.packed && args[1].shape[1]==right.shape[1] &&
+                    shape[1]%32==0 && right.shape[0]%32==0,"unsupported parallel projection layout");
+            args.push_back(right);
+            op=Op::parallel_linear;
+            key="parallel_linear."+std::to_string(i);
+        } else if (rewrites.sums.count(id)) {
             const auto& add=nodes.at(rewrites.sums.at(id)).at("args");
             inputs.clear();
             args={operand(add.at(0)),operand(add.at(1)),args.at(1)};
@@ -826,9 +869,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             width=scale.shape[1];
             require((width==64 || width==128) && args[1].shape[1]==size_t(width) &&
                     values.at(source).compact,"incompatible RMS rotary groups");
-            inputs={source};
-            args={values.at(source),scale,args[1],args[2]};
-            args[0].input=0;
+            inputs.clear();
+            args={operand(source),scale,args[1],args[2]};
             eps=norm.at("eps").get<float>();
             op=Op::rms_rotary;
             key="rms_rotary."+std::to_string(i);
@@ -876,6 +918,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         auto storage=shape;
         if (op==Op::residual_rms) storage[1]*=2;
+        if (op==Op::parallel_linear) storage[1]+=inst.args[2].shape[0];
         if (axis==Axis::keys && inst.append) std::swap(storage[0],storage[1]);
         auto capacity=uint32_t(storage[0]);
         if (inst.append) storage[0]=1;

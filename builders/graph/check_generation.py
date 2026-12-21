@@ -503,7 +503,7 @@ def rotary_blocks(args, root, width, shared=False, mismatch=False):
     compare_fusion(args, root, graph, plan, dict(plan, rms_rotary={"n2": "n1"}))
 
 
-def residual_blocks(args, root):
+def residual_blocks(args, root, parallel=False):
     from .ir import Graph
     root.mkdir()
     graph = Graph()
@@ -515,7 +515,13 @@ def residual_blocks(args, root):
 
     table = weight("table", 37)
     x = graph.embedding("ids", table, 35)
-    y = graph.emit("positive", "relu", [x])
+    if parallel:
+        def branch(name):
+            proj = graph.emit(name, "linear", [x, weight(name+"_weight", 576)])
+            return graph.emit(name+"_norm", "rms", [proj, weight(name+"_scale", 1)], eps=1e-5)
+        x, y = branch("left"), branch("right")
+    else:
+        y = graph.emit("positive", "relu", [x])
     residual = graph.emit("sum", "add", [x, y])
     norm = graph.emit("norm", "rms", [residual, weight("scale", 1)], eps=1e-5)
     joined = graph.emit("join", "add", [norm, residual])
@@ -525,6 +531,23 @@ def residual_blocks(args, root):
     subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
                     "--prefill-rows", "17", "--all-logits", "--fuse-residual-rms"], check=True)
     plan = json.loads(path.read_text())
+    if parallel:
+        from .ir import inspect_plan
+        path = root/"parallel.json"
+        subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy", "--prefill-rows",
+                        "17", "--all-logits", "--fuse-residual-rms", "--parallel-linear"], check=True)
+        fused = json.loads(path.read_text())
+        assert fused == dict(plan, parallel_linear={"n1": "n3"})
+        for pairs, batch in (({"n1": "n1"}, 1), ({"n3": "n1"}, 1), ({"n1": "n2"}, 1),
+                             ({"n1": "n8"}, 1), ({"n1": "n3"}, 2)):
+            try:
+                inspect_plan(base, args.worker, plan=dict(plan, parallel_linear=pairs), batch_size=batch)
+            except ValueError as error:
+                assert "parallel" in str(error), error
+            else:
+                raise AssertionError("invalid parallel fusion accepted")
+        compare_fusion(args, root, graph, plan, fused)
+        return
     assert plan.pop("residual_rms") == {"n3": "n2"}
     for i, (source, batch) in enumerate((("n1", 1), ("n2", 2))):
         try:
@@ -694,6 +717,7 @@ def token_batch_check(args, root):
 
 def check(args, root):
     residual_blocks(args, root/"residual")
+    residual_blocks(args, root/"parallel", parallel=True)
     rotary_blocks(args, root/"shared-rms", 64, shared=True)
     rotary_blocks(args, root/"mismatch", 64, mismatch=True)
     terminal_check(args, root)

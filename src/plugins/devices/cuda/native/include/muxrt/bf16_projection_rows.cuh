@@ -145,7 +145,7 @@ __global__ void paired_prompt(const __grid_constant__ ContiguousRows binding,con
 // Decode with twice as many independent warps on small grids. Exchanging
 // MMA operands leaves K traversal and the FP32 accumulation order intact.
 template<int Tiles>
-__global__ void narrow_projection(const B* x,const uint2* w,B* y,int inputs) {
+__device__ __forceinline__ void narrow_tile(const B* x,const uint2* w,B* y,int inputs,int panel) {
     using namespace muxrt::cuda::bf16_detail;
     int pair=threadIdx.x%4;
     // The long load groups are only instantiated for one complete K pass.
@@ -156,16 +156,31 @@ __global__ void narrow_projection(const B* x,const uint2* w,B* y,int inputs) {
         #pragma unroll
         for (int t=0;t<Tiles;++t) {
             int j=base+t*8+pair;
-            auto v=w[blockIdx.x*(2*inputs)+(j/8)*32+threadIdx.x];
+            auto v=w[panel*(2*inputs)+(j/8)*32+threadIdx.x];
             unsigned a=activation[j], b=activation[j+4];
             dot(sum,{{a,a,b,b}},{{v.x,v.y}});
         }
     }
     if (threadIdx.x<4) {
-        int col=blockIdx.x*8+2*pair;
+        int col=panel*8+2*pair;
         y[col]=B(sum.x[0]);
         y[col+1]=B(sum.x[1]);
     }
+}
+
+template<int Tiles>
+__global__ void narrow_projection(const B* x,const uint2* w,B* y,int inputs) {
+    narrow_tile<Tiles>(x,w,y,inputs,blockIdx.x);
+}
+
+// Two independent projections share an input row. Keep each weight panel
+// in its own allocation and place the results in adjacent output planes.
+template<int Tiles>
+__global__ void parallel_projection(const B* x,const B* left,const B* right,B* y,int k,int split) {
+    int panel=blockIdx.x;
+    bool second=panel>=split;
+    auto* w=reinterpret_cast<const uint2*>(second ? right : left);
+    narrow_tile<Tiles>(x,w,second ? y+split*8 : y,k,second ? panel-split : panel);
 }
 
 // Reuse each weight fragment across four or eight groups of eight prompt rows,
@@ -301,6 +316,15 @@ struct GridPolicy {
         return prefer ? 2-index : index;
     }
 };
+
+static bool launch_parallel(ContiguousRows binding,const B* left,const B* right,int k,int a,int b,GridPolicy grid) {
+    if (a<=0 || b<=0 || a%32 || b%32 || k<512 || (k%192 && k%256)) return false;
+    const int depth=grid.decode_depth(k,a,0);
+    if (depth!=grid.decode_depth(k,b,0)) return false;
+    auto kernel=depth==36 ? parallel_projection<36> : parallel_projection<4>;
+    kernel<<<(a+b)/8,32>>>(binding.x,left,right,binding.y,k,a/8);
+    return true;
+}
 
 static Dispatch launch_eight(ContiguousRows binding,const B* w,int k,int n,int rows,int index,GridPolicy grid) {
     if (rows==1) {

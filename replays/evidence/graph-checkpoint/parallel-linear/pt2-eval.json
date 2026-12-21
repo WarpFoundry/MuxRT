@@ -1,0 +1,225 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "host_sha256": "4c5f8a24225e283f4fe422404b0e8f8e721620428621c0163fbe99e255da7ed3",
+  "sdk_sha256": "95ae0fcd72e412ac97280ccedce86408409aa4b4426db578296913dd69e9ef57",
+  "logical_sha256": "d213c8a8ca1397b77e23e932c206c5eb9a6bef613bcb9797ab2d0bcdaef9cefc",
+  "files_sha256": {
+    "worker": "fc816fd900d1105b5a16b7905a7ba057690857236c64e14011272367c26a36e8",
+    "weights.bin": "c10faa7ace738181120f20ba645dce2573a2ad8dd53ebaa1b6a6db75cdfbda6f"
+  },
+  "diagnostic": {
+    "ids": [
+      198,
+      198
+    ],
+    "positions": 17,
+    "width": 49152,
+    "logits_sha256": "b8d353bbf5e267366ddaacd415d0fb050115c8663585b70d1f17224131b65acd"
+  },
+  "token_start": 1024,
+  "batch_size": 1,
+  "plans_sha256": [
+    "1dade3d62ee56f25ee36da85b14367f54e3865ce7e20785fc036b8ed4f30db14",
+    "8d5dac9de9a7f0634a3f2af2b12b909172b04d785e0f50b756ce78c2bdeabbbe"
+  ],
+  "session_mib": [
+    25,
+    25
+  ],
+  "physical_nodes": [
+    {
+      "prefill": 454,
+      "decode": 454
+    },
+    {
+      "prefill": 424,
+      "decode": 424
+    }
+  ],
+  "workers_sha256": {
+    "baseline": "fc816fd900d1105b5a16b7905a7ba057690857236c64e14011272367c26a36e8",
+    "candidate": "fc816fd900d1105b5a16b7905a7ba057690857236c64e14011272367c26a36e8"
+  },
+  "repeated_improvement": {
+    "prefill": false,
+    "decode": true
+  },
+  "forward": {
+    "16": {
+      "prefill": {
+        "speedup": 0.9977026899786378,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.058477110039872,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "64": {
+      "prefill": {
+        "speedup": 1.002423475906057,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.055706262739121,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 1.0074037531229403,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0565369341172082,
+        "wins": 24,
+        "pairs": 24
+      }
+    }
+  },
+  "reverse": {
+    "16": {
+      "prefill": {
+        "speedup": 0.9978831326000036,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0580061409213333,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "64": {
+      "prefill": {
+        "speedup": 0.9992283319659719,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0560409423403316,
+        "wins": 24,
+        "pairs": 24
+      }
+    },
+    "128": {
+      "prefill": {
+        "speedup": 0.9966100466321205,
+        "wins": 12,
+        "pairs": 24
+      },
+      "decode": {
+        "speedup": 1.0561767543463276,
+        "wins": 24,
+        "pairs": 24
+      }
+    }
+  },
+  "order_effects": {
+    "forward": {
+      "16": {
+        "prefill": {
+          "second_over_first": 1.0619311533370823,
+          "first_wins": 24,
+          "block_speedup": 0.9984824226706792,
+          "block_wins": 5,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0009271243675273,
+          "first_wins": 12,
+          "block_speedup": 1.0587045756284938,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "64": {
+        "prefill": {
+          "second_over_first": 1.0459471961589182,
+          "first_wins": 24,
+          "block_speedup": 1.0038770583101118,
+          "block_wins": 11,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.000982468497104,
+          "first_wins": 12,
+          "block_speedup": 1.055740887321319,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "128": {
+        "prefill": {
+          "second_over_first": 1.0378138935666854,
+          "first_wins": 24,
+          "block_speedup": 1.0016701418754717,
+          "block_wins": 11,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.001392404591905,
+          "first_wins": 12,
+          "block_speedup": 1.0562014960479496,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      }
+    },
+    "reverse": {
+      "16": {
+        "prefill": {
+          "second_over_first": 1.056738144908121,
+          "first_wins": 24,
+          "block_speedup": 0.9992147067310889,
+          "block_wins": 5,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0004984010644231,
+          "first_wins": 12,
+          "block_speedup": 1.0575202306636535,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "64": {
+        "prefill": {
+          "second_over_first": 1.0508590731904242,
+          "first_wins": 24,
+          "block_speedup": 0.9987184478728254,
+          "block_wins": 3,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0010312004572444,
+          "first_wins": 12,
+          "block_speedup": 1.055933964824552,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      },
+      "128": {
+        "prefill": {
+          "second_over_first": 1.039555387369674,
+          "first_wins": 24,
+          "block_speedup": 0.9988291146442598,
+          "block_wins": 2,
+          "blocks": 12
+        },
+        "decode": {
+          "second_over_first": 1.0009642882510024,
+          "first_wins": 12,
+          "block_speedup": 1.0558706581985329,
+          "block_wins": 12,
+          "blocks": 12
+        }
+      }
+    }
+  }
+}

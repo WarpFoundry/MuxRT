@@ -314,7 +314,7 @@ def _stage_weights(chunks, path):
 _PLAN_ENVELOPE = {"version", "graph_sha256", "weights_sha256", "generation", "history"}
 _PREFIX_FIELDS = {
     "axes", "fallback", "scratch_slots", "key_views", "history_windows", "history_pages",
-    "score_windows", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
+    "score_windows", "parallel_linear", "rms_rotary", "residual_rms", "silu_mul", "paired_gates",
     "prefill_rows", "last_logits", "skip_prompt_logits", "last_rows", "diagnostic_rows",
 }
 
@@ -344,6 +344,13 @@ def _prepare(ir, plan, batch_size):
         unknown = proof.keys() - _PREFIX_FIELDS
         if unknown:
             raise ValueError(f"unsupported prefix plan fields: {sorted(map(str, unknown))}")
+        if "parallel_linear" in proof:
+            pairs = proof["parallel_linear"]
+            if (batch_size != 1 or fallback is not None or not isinstance(pairs, dict) or not pairs
+                    or any(not isinstance(peer, str) for peer in pairs.values())
+                    or len(set(pairs).union(pairs.values())) != 2 * len(pairs)
+                    or not set(pairs).union(pairs.values()) <= {f"n{i}" for i in range(len(axes))}):
+                raise ValueError("invalid parallel linear pairs")
         if "scratch_slots" in plan:
             assignments = plan["scratch_slots"]
             if (not isinstance(assignments, list) or len(assignments) > len(axes)
@@ -391,7 +398,7 @@ def _describe(folder, worker, ir, sources, plan, batch_size, declared, size, dig
             raise ValueError("worker did not confirm "+field.replace("_", " "))
     if plan is not None and "scratch_slots" in plan and info.get("scratch_assignments") != plan["scratch_slots"]:
         raise ValueError("worker did not bind requested scratch slots")
-    for kind, label in (("rms_rotary", "RMS rotary"), ("residual_rms", "residual RMS")):
+    for kind, label in (("parallel_linear", "parallel linear"), ("rms_rotary", "RMS rotary"), ("residual_rms", "residual RMS")):
         if kind not in ir.get("prefix", {}):
             continue
         pairs = ir["prefix"][kind]

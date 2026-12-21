@@ -63,6 +63,17 @@ void verify_eight(int k,int n) {
     check(cudaDeviceSynchronize());
     for (int rows:{1,2,7,8,9,15,16,17,31,32,33,64,95,96,97,127,128,129,224,255,256,511,512}) {
         tiled<1,false>(ContiguousRows{x,gold},w,k,n,rows);
+        if (rows==1) {
+            int a=n-64;
+            check(cudaMemset(y,0xff,(n+1)*sizeof(B)));
+            bool joined=launch_parallel({x,y},packed,packed+a*k,k,a,64,GridPolicy{36});
+            if (joined!=(k!=576 || a<=1152)) throw std::runtime_error("incorrect parallel dispatch");
+            check(cudaDeviceSynchronize());
+            unsigned short guard;
+            std::memcpy(&guard,y+n,sizeof(guard));
+            if (guard!=0xffff || (joined && std::memcmp(y,gold,n*sizeof(B))))
+                throw std::runtime_error("parallel projection mismatch or tail overwrite");
+        }
         int other=GridPolicy::paired_alternate(rows,k,n);
         unsigned depths=0;
         for (int index=0;index<GridPolicy::eight_candidates(rows,k,n);++index) {

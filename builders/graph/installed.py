@@ -5,6 +5,9 @@ import sys
 
 def main():
     root = Path(__file__).resolve().parent
+    if sys.argv[1:2] == ["--measure-widths"]:
+        from graph.widths import main as widths
+        return widths(sys.argv[2:], host=root.parents[1]/"bin/muxrt")
     if sys.argv[1:2] == ["--measure"]:
         from graph.measure import main as measure
         from graph.gpu_monitor import Monitor

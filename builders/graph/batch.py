@@ -62,12 +62,23 @@ def stream_binding(deployment):
     return dict(direct_stream=profile)
 
 
-def _inspect(folder, requested=None, *, scheduler=None, direct=False):
+def _inspect(folder, requested=None, *, scheduler=None, direct=False, fixed_sessions=None):
     package = folder/"package"
     desc = json.loads((package/"muxrt_model.json").read_bytes())
     target = desc["targets"]["cuda"]
-    width = target["max_sessions"]
-    if type(width) is not int or not 1 <= width <= 8:
+    sessions = target["max_sessions"]
+    width = target.get("step_batch", {}).get("forward", 1)
+    if type(sessions) is not int or not 1 <= sessions <= 64:
+        raise ValueError("invalid admission limit")
+    if fixed_sessions is not None:
+        graph = target["worker_options"]["graph"]
+        if (type(fixed_sessions) is not int or sessions != fixed_sessions
+                or graph.get("generation") != "greedy" or graph.get("dtype") != "bf16"
+                or graph["prefix"]["fallback"] is not None):
+            raise ValueError("expected incremental BF16 decoder at fixed session capacity")
+    elif sessions != width:
+        raise ValueError("independent admission requires a fixed-session batch policy")
+    if type(width) is not int or not 1 <= width <= min(8, sessions):
         raise ValueError("invalid batch width")
     if requested is not None and width != requested:
         return width, None, desc
@@ -86,6 +97,8 @@ def _inspect(folder, requested=None, *, scheduler=None, direct=False):
     raw = (folder/"deploy.json").read_bytes()
     deployment = json.loads(raw)
     binding = stream_binding(deployment) if direct else {}
+    if fixed_sessions is not None:
+        binding["max_sessions"] = sessions
     if scheduler is not None and "scheduler" in deployment:
         if deployment.pop("scheduler") != scheduler:
             raise ValueError("deployment scheduler differs from measured scheduler")
@@ -97,8 +110,8 @@ def _inspect(folder, requested=None, *, scheduler=None, direct=False):
                        session_mib=memory, **binding), desc
 
 
-def inspect(folder, *, requested=None):
-    width, info, _ = _inspect(folder, requested)
+def inspect(folder, *, requested=None, fixed_sessions=None):
+    width, info, _ = _inspect(folder, requested, fixed_sessions=fixed_sessions)
     return width, info
 
 
@@ -242,6 +255,13 @@ def burst_identity(folder, required=1, *, scheduler=None, matrix=False):
                 manifest_sha256=sha(folder/"package/muxrt_model.json"))
 
 
+def current_scheduler(default="interactive"):
+    scheduler = os.environ.get("MUXRT_POLICY", os.environ.get("EDGE_POLICY", default))
+    if scheduler not in ("interactive", "interactive-resident", "interactive-measured", "round-robin"):
+        raise ValueError("unknown scheduler")
+    return scheduler
+
+
 def select_bound(policy, host, folders, budget):
     device = CudaDevice(host)
     if (policy["host_sha256"] != sha(host) or policy["hardware"] != device.hardware
@@ -250,9 +270,8 @@ def select_bound(policy, host, folders, budget):
     options = {}
     if policy["schema"] in ("graph-burst-v1", "graph-matrix-v1"):
         default = policy["scheduler"] if "deployment_sha256" in policy["artifact"] else "interactive"
-        scheduler = os.environ.get("MUXRT_POLICY", os.environ.get("EDGE_POLICY", default))
-        if (scheduler not in ("interactive", "interactive-resident", "interactive-measured", "round-robin")
-                or scheduler != policy["scheduler"]):
+        scheduler = current_scheduler(default)
+        if scheduler != policy["scheduler"]:
             raise ValueError("scheduler differs from the measured batch policy")
         options.update(scheduler=scheduler, matrix=policy["schema"] == "graph-matrix-v1")
     identity = policy["artifact"]
@@ -273,7 +292,7 @@ def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
     if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1", "graph-burst-v1", "graph-matrix-v1"):
         return select_bound(policy, host, folders, budget)
-    schemas = ("graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
+    schemas = ("graph-batch-fixed-v1", "graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1", "denoiser-batch-v1", "denoiser-plan-v1")
     if not isinstance(policy, dict) or policy.get("schema") not in schemas:
         raise ValueError("unsupported batch policy")
     width = policy["batch_size"]
@@ -291,7 +310,15 @@ def select(policy, host, folders, budget):
     if policy["schema"] == "graph-plan-v1" and width != 1:
         raise ValueError("decoder plan requires a single session")
     read_package = inspect_denoiser if diffusion else inspect
-    sessions = policy["max_sessions"] if diffusion else width
+    fixed = policy["schema"] == "graph-batch-fixed-v1"
+    if fixed:
+        if policy["scheduler"] != current_scheduler():
+            raise ValueError("scheduler differs from the measured batch policy")
+        if policy["device_sha256"] != hashlib.sha256(CudaDevice(host).queue.encode()).hexdigest():
+            raise ValueError("different CUDA device")
+    if not (fixed or diffusion) and "max_sessions" in policy:
+        raise ValueError("unexpected admission limit in legacy policy")
+    sessions = policy["max_sessions"] if diffusion or fixed else width
     if type(sessions) is not int or not width <= sessions <= 64:
         raise ValueError("invalid admission limit")
     if "required_shared" in policy or "operator_widths" in policy:
@@ -307,7 +334,10 @@ def select(policy, host, folders, budget):
             raise ValueError("inconsistent operator coverage")
     chosen = None
     for folder in folders:
-        actual, identity = read_package(folder, requested=width)
+        if fixed:
+            actual, identity = inspect(folder, requested=width, fixed_sessions=sessions)
+        else:
+            actual, identity = read_package(folder, requested=width)
         if width != actual:
             continue
         if by_plan and identity["graph_sha256"] != policy["graph_sha256"]:

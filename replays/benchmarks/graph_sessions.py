@@ -1,4 +1,4 @@
-"""Exercise decoder admission, cancellation and reuse above the step batch width."""
+"""Exercise decoder admission, cancellation and reuse at a fixed admission limit."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -19,8 +19,8 @@ def exercise(host, folder):
     target = json.loads(manifest.read_bytes())["targets"]["cuda"]
     capacity = target["max_sessions"]
     width = target.get("step_batch", {}).get("forward", 1)
-    if not 1 <= width < capacity <= 64:
-        raise ValueError("expected more resident sessions than batch lanes")
+    if not 1 <= width <= min(8, capacity) or not 2 <= capacity <= 64:
+        raise ValueError("expected at least two sessions and a valid batch width")
     count = 18
     lengths = (15, 16, 17, 31, 32, 33)
     prompts = {str(i): list(range(3+i, 3+i+lengths[i % len(lengths)])) for i in range(capacity+1)}

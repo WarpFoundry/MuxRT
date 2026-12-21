@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -57,6 +58,37 @@ class BatchPolicy(TestCase):
         for folder, width in zip(self.folders, (1, 4)):
             policy = dict(self.policy, batch_size=width, total_session_mib=4*width)
             self.assertEqual(select(policy, self.host, self.folders, 16), folder/"deploy.json")
+
+    @patch.dict("os.environ", MUXRT_POLICY="interactive")
+    @patch("builders.graph.batch.CudaDevice")
+    def test_fixed_sessions_match_manifest_and_budget(self, device, _):
+        device.return_value.queue = "gpu0"
+        for folder in self.folders:
+            path = folder/"package/muxrt_model.json"
+            manifest = json.loads(path.read_bytes())
+            target = manifest["targets"]["cuda"]
+            graph = dict(dtype="bf16", generation="greedy", prefix=dict(fallback=None))
+            target.update(max_sessions=6, worker_options=dict(graph=graph))
+            path.write_text(json.dumps(manifest))
+        first = self.folders[0]
+        width, data = inspect(first, fixed_sessions=6)
+        self.assertEqual(width, 1)
+        data.pop("session_mib")
+        policy = dict(self.policy, **data)
+        policy.update(schema="graph-batch-fixed-v1", batch_size=1, total_session_mib=24, max_session_mib=24,
+                      scheduler="interactive", device_sha256=hashlib.sha256(b"gpu0").hexdigest())
+        for width, folder in zip((1, 4), self.folders):
+            selected = select(dict(policy, batch_size=width), self.host, self.folders, 24)
+            self.assertEqual(selected, folder/"deploy.json")
+        for edited in (dict(max_sessions=4, total_session_mib=16), dict(total_session_mib=4),
+                       dict(schema="graph-batch-v1"), dict(max_sessions=True),
+                       dict(scheduler="round-robin"), dict(device_sha256="a"*64)):
+            with self.assertRaises(ValueError):
+                select(dict(policy, **edited), self.host, self.folders, 24)
+        with self.assertRaises(ValueError):
+            select(policy, self.host, self.folders, 23)
+        with self.assertRaises(ValueError):
+            inspect(first)
 
     def test_decoder_plan_uses_physical_digest(self, _):
         first, batch = self.folders

@@ -23,8 +23,8 @@ class BatchReportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             weakest_burst(trials)
 
-    @patch("replays.benchmarks.graph_batch.node_widths")
-    @patch("replays.benchmarks.graph_batch.subprocess.check_output")
+    @patch("builders.graph.widths.node_widths")
+    @patch("builders.graph.widths.subprocess.check_output")
     def test_bindings_use_timed_input_without_full_logits(self, run, extract):
         row = dict(id="0", ok=dict(token_ids=[8, 9]),
                    trace=[dict(phase="prefill"), dict(phase="decode")])

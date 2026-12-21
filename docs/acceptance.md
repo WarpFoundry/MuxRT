@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## 自回归构建入口裁剪（2026-12-22）
+
+MuxRT 将可选策略注册移到完整构建器，精简构建器安装空表。安装测试主动放入加载即报错的旧模块，
+确认两种扩散策略都在导入该模块前被拒绝。AxonMill e7cb2de 仅在完整构建时注册混合任务命令，
+精简包测试检查包括延迟导入在内的相对依赖。
+
+旧的 forward-7ae3a710 归档宿主仍暴露通用权重导入入口。重新从源码运行
+`package-release.sh 0.1.0 --decoder-only` 和 `package-graph-builder.sh 0.1.0 --decoder-only`，
+通过 `smoke-graph-builder.sh 0.1.0 --decoder-only`。同一套新归档和精简优化器分别按
+[快速打包流程](graph-runtime.md#build-a-runnable-decoder-directory)构建 SmolLM2-135M-Instruct
+和 Qwen3-0.6B，核对 Torch Export 与 ONNX 来源、权重和优化器摘要。
+两个目录均在移除构建树后完成两次无 Python 原生生成，冷启动与重复运行输出相同。
+MuxRT 162 项、AxonMill 149 项测试通过。本次未对测外部引擎，未重新构建完整混合任务安装包。
+
 ## 自回归预览包升级（2026-12-22）
 
 [打包脚本](graph-runtime.md#build-a-runnable-decoder-directory)支持从历史策略或带调优记录的预览包读取上一版物理图标识。

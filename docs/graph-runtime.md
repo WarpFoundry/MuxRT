@@ -10,8 +10,9 @@ directory. Use muxrt-decoder-builder for autoregressive exports or
 muxrt-graph-builder for the complete set of checkpoint providers.
 Both builders can select measured graph plans and batch widths.
 Only the full graph builder ships the denoiser package inspector and accepts
-`denoiser-plan-v1` and `denoiser-batch-v1` policies. The installed builder
-profile controls selection even if files from a previous install remain.
+`denoiser-plan-v1` and `denoiser-batch-v1` policies. The full builder registers
+these policies in `graph/policies.py`. The decoder build installs an empty
+table, so leftover provider modules cannot activate these policies.
 The decoder runtime accepts exported graphs through `import --graph`.
 Use AxonMill's `decoder-v1 --checkpoint` to start from local weights.
 The provider-based `import CHECKPOINT OUT --graph SOURCE` command

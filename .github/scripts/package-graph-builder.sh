@@ -30,9 +30,12 @@ if [ "$kind" = graph ]; then
     done
     cp builders/graph/plugin.py "$dest/graph/__main__.py"
     cp builders/graph/spatial.py builders/graph/vae.py builders/graph/denoiser.py builders/graph/denoiser_batch.py "$dest/graph/"
+    cp builders/graph/policies.py "$dest/graph/"
+else
+    echo 'EXTRA_POLICIES = {}' > "$dest/graph/policies.py"
 fi
 cp builders/graph/installed.py "$dest/__main__.py"
-printf 'BUILDER_PROFILE = "%s"\n' "$kind" > "$dest/graph/__init__.py"
+: > "$dest/graph/__init__.py"
 cp builders/graph/onnx_source.py builders/graph/torch_source.py builders/graph/torch_attention.py "$dest/graph/"
 cp builders/graph/device.py builders/graph/batch.py builders/graph/group.py builders/graph/routes.py "$dest/graph/"
 cp builders/graph/bindings.py builders/graph/libraries.py "$dest/graph/"

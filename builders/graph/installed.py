@@ -16,9 +16,8 @@ def main():
         if sys.argv[1] == "--route":
             from graph.routes import main as deploy
             return deploy(sys.argv[2:], host=root.parents[1]/"bin/muxrt")
-        from graph import BUILDER_PROFILE
         from graph.batch import main as select
-        return select(sys.argv[2:], host=root.parents[1]/"bin/muxrt", profile=BUILDER_PROFILE)
+        return select(sys.argv[2:], host=root.parents[1]/"bin/muxrt")
     else:
         from graph.cli import main as build
         build(root/"worker")

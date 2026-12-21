@@ -272,7 +272,7 @@ def select_bound(policy, host, folders, budget):
     return matches[0]
 
 
-def select(policy, host, folders, budget, *, profile="graph"):
+def select(policy, host, folders, budget):
     """Return a measured deployment only after checking local constraints."""
     if isinstance(policy, dict) and policy.get("schema") in ("graph-static-v1", "graph-decoder-v1", "graph-burst-v1", "graph-matrix-v1"):
         return select_bound(policy, host, folders, budget)
@@ -280,12 +280,9 @@ def select(policy, host, folders, budget, *, profile="graph"):
     if schema in ("graph-batch-fixed-v1", "graph-routed-plan-v1", "graph-batch-v1", "graph-plan-v1"):
         return select_width(policy, host, folders, budget, inspect,
                             by_plan=schema in ("graph-routed-plan-v1", "graph-plan-v1"), decoder=True)
-    if schema in ("denoiser-batch-v1", "denoiser-plan-v1"):
-        if profile != "graph":
-            raise ValueError("unsupported batch policy: install the full graph builder for denoiser policies")
-        from .denoiser_batch import inspect_denoiser
-        return select_width(policy, host, folders, budget, inspect_denoiser,
-                            by_plan=schema == "denoiser-plan-v1", decoder=False)
+    from .policies import EXTRA_POLICIES
+    if isinstance(schema, str) and schema in EXTRA_POLICIES:
+        return EXTRA_POLICIES[schema](policy, host, folders, budget)
     raise ValueError("unsupported batch policy")
 
 
@@ -346,7 +343,7 @@ def select_width(policy, host, folders, budget, read_package, *, by_plan, decode
     return chosen
 
 
-def main(argv=None, *, host=None, profile="graph"):
+def main(argv=None, *, host=None):
     prog = "muxrt import --graph --select" if host else None
     parser = argparse.ArgumentParser(prog=prog, description=__doc__, allow_abbrev=False)
     parser.add_argument("policy", type=Path)
@@ -356,7 +353,7 @@ def main(argv=None, *, host=None, profile="graph"):
     parser.add_argument("--max-session-mib", type=int, required=True)
     args = parser.parse_args(argv)
     try:
-        print(select(json.loads(args.policy.read_bytes()), host or args.host, args.folders, args.max_session_mib, profile=profile))
+        print(select(json.loads(args.policy.read_bytes()), host or args.host, args.folders, args.max_session_mib))
     except (KeyError, ValueError, TypeError, OSError) as error:
         parser.error(str(error))
 

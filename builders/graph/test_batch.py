@@ -311,9 +311,10 @@ class BatchPolicy(TestCase):
 
     def test_decoder_profile_rejects_full_builder_policies_even_with_provider_installed(self, _hardware):
         policy, folder, _ = self.denoiser()
-        for schema in ("denoiser-batch-v1", "denoiser-plan-v1"):
-            with self.assertRaisesRegex(ValueError, "unsupported batch policy"):
-                select(dict(policy, schema=schema), self.host, [folder], 16, profile="decoder")
+        with patch.dict("builders.graph.policies.EXTRA_POLICIES", clear=True):
+            for schema in ("denoiser-batch-v1", "denoiser-plan-v1"):
+                with self.assertRaisesRegex(ValueError, "unsupported batch policy"):
+                    select(dict(policy, schema=schema), self.host, [folder], 16)
 
     def test_denoise_reserves_all_sessions(self, _hardware):
         policy, folder, package = self.denoiser()

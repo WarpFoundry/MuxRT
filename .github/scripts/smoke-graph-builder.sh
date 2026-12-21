@@ -43,6 +43,8 @@ if [ "${2:-}" = --decoder-only ]; then
     for module in __main__ spatial denoiser denoiser_batch vae; do
         test ! -e "$builder/graph/$module.py"
     done
+    # An older full install may have left provider files in place.
+    echo 'raise RuntimeError("unexpected provider import")' > "$builder/graph/denoiser_batch.py"
     for schema in denoiser-batch-v1 denoiser-plan-v1; do
         printf '{"schema":"%s"}\n' "$schema" > excluded.json
         if "$host" import --graph --select excluded.json missing --max-session-mib 4 2>error; then exit 1; fi

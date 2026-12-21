@@ -7710,3 +7710,7 @@ MuxRT 2f077edc 与 AxonMill 2be580a 在 RTX 5060 Ti 上完成[双入口服务验
 ### 自回归首 token 结果回传
 
 [CUDA 实测及复现](../replays/evidence/graph-checkpoint/generation-io/README.md)以 e203cebe 对照 74b71831，使用相同 BF16 制品和单卡。末行投影下，512 token 提示只取首个结果时，同步设备到主机传输从 2048 加 4 字节降到一次 4 字节。保留完整投影时仍检查所有行。两轮交替顺序回放的 ONNX、Torch 输出均与原 24 条轨迹一致。两轮同时覆盖的三个长度未呈现一致的首 token 和解码加速，不能据此认定达到双基线。显存峰值采样均为 1634 MiB。
+
+## 自回归硬件校准
+
+[双入口实测记录](../replays/evidence/graph-checkpoint/dispatch-plan/)覆盖 BF16 单会话。AxonMill 负责筛选硬件候选并比较整图，MuxRT 负责加载时校验并执行计划。局部提速无法抵消首 token 回退，不能据此放宽外部双基线和准确率要求。

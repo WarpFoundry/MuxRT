@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## 固定会话数的批量选择
+
+2026-12-21，AxonMill 在构建时调用 MuxRT 已安装的测量与校验接口。
+[两组 BF16 记录](../replays/evidence/graph-checkpoint/fixed-width-build/)均固定 4 个会话，对比每步处理 1、2、4 个请求。
+两组均选 4，SmolLM2 与 Qwen3 相对宽度 1 的最低中位加速比分别为 2.63 和 2.96。
+Torch 和 ONNX 分别加载后复跑，两组短请求输出均匹配。未复测外部基准，发布结论不变。
+
 ## 固定流式策略下的整图选择
 
 2026-12-21，AxonMill 3b65cec 在同一套部署参数下测量 Torch 和 ONNX 两份图，

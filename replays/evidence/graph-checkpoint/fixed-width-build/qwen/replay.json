@@ -1,0 +1,10 @@
+{
+  "onnx": [
+    "9abc9b2596aaa2a65e5ee620ec1285e791f0de2127db42b5d59b7dd5c3ce8e29",
+    "acffdc9f3bc0ab185bccc8276e6a58c3d700172b6ddb7dbadd59d2336dc16883"
+  ],
+  "pt2": [
+    "9abc9b2596aaa2a65e5ee620ec1285e791f0de2127db42b5d59b7dd5c3ce8e29",
+    "acffdc9f3bc0ab185bccc8276e6a58c3d700172b6ddb7dbadd59d2336dc16883"
+  ]
+}

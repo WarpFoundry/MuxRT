@@ -1,0 +1,8 @@
+{
+  "replaced": {
+    "muxrt.rms.default": 61,
+    "muxrt.rotary.default": 60,
+    "muxrt.causal_gqa.default": 30
+  },
+  "example_equal": true
+}

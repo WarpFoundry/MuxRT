@@ -37,7 +37,10 @@ def stream(host, deploy, env, prompt, expected):
             print(json.dumps(message), file=proc.stdin, flush=True)
             if not select.select([proc.stdout], [], [], 60)[0]:
                 raise TimeoutError("stream did not flush a reply")
-            actual = json.loads(proc.stdout.readline())
+            line = proc.stdout.readline()
+            if not line:
+                raise RuntimeError(f"stream closed before reply, exit {proc.wait(timeout=5)}")
+            actual = json.loads(line)
             replies.append(actual)
             if json.dumps(actual, sort_keys=True) != json.dumps(reply, sort_keys=True):
                 raise ValueError("streamed result differs from service")
@@ -76,6 +79,7 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
     requests = {name: dict(token_ids=prompt, max_new_tokens=count) for name in ("first", "repeat")}
     data = "".join(json.dumps(dict(id=k, model="graph", task="forward", input=v))+"\n"
                    for k, v in requests.items())
+    source_hashes = {fmt: sha(path) for fmt, path in sources.items()}
     report = dict(host_sha256=sha(host), planner_sha256=sha(planner), inputs=requests, imports={})
     if strategy:
         strategy = strategy.resolve(strict=True)
@@ -105,18 +109,28 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
                 raise ValueError("strategy changed during replay")
             if sha(planner) != report["planner_sha256"]:
                 raise ValueError("optimizer changed during replay")
+            if sha(host) != report["host_sha256"] or sha(source) != source_hashes[fmt]:
+                raise ValueError("host or source changed during import")
             files = package/"package"
-            report["imports"][fmt] = dict(source_sha256=sha(source), plan_sha256=sha(plan),
+            report["imports"][fmt] = dict(source_sha256=source_hashes[fmt], plan_sha256=sha(plan),
                                           worker_sha256=sha(files/"worker"),
                                           weights_sha256=sha(files/"weights.bin"),
                                           manifest_sha256=sha(files/"muxrt_model.json"))
+            weights = report["imports"][fmt]["weights_sha256"]
+            if json.loads(plan.read_bytes()).get("weights_sha256") != weights:
+                raise ValueError("plan does not match deployed weights")
             if feedback or strategy or pipeline:
-                report["imports"][fmt]["choice"] = json.loads((package/"plan-choice.json").read_bytes())
+                choice = json.loads((package/"plan-choice.json").read_bytes())
+                if choice.get("weights_sha256") != weights:
+                    raise ValueError("choice does not match deployed weights")
+                report["imports"][fmt]["choice"] = choice
         imports = report["imports"]
         if imports["onnx"]["worker_sha256"] != imports["pt2"]["worker_sha256"]:
             raise ValueError("different worker builds")
         report["matching_artifacts"] = {key: imports["onnx"][key] == imports["pt2"][key]
                                         for key in ("weights_sha256", "plan_sha256", "manifest_sha256")}
+        if not report["matching_artifacts"]["weights_sha256"]:
+            raise ValueError("different deployed weights across imports")
         # Only native executables are placed on PATH during deployment.
         binary = root/"bin"
         binary.mkdir()
@@ -127,6 +141,10 @@ def verify(host, planner, sources, prompt, count, *, diffusion=None, feedback=Fa
         expected = None
         for fmt, row in report["imports"].items():
             runtime["MUXRT_CACHE"] = str(root/("runtime-"+fmt))
+            files = root/fmt/"package"
+            for key, path in (("weights", "weights.bin"), ("manifest", "muxrt_model.json"), ("worker", "worker")):
+                if sha(files/path) != row[key+"_sha256"]:
+                    raise ValueError("package changed after import")
             run = subprocess.run([binary/host.name, "run", root/fmt/"deploy.json"], cwd=root,
                                  env=runtime, input=data, capture_output=True, text=True)
             if run.returncode:

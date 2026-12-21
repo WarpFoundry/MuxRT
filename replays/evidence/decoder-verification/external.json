@@ -1,0 +1,196 @@
+{
+  "host_sha256": "60b60270c3e59aea42b448789f51f6cf881a5b446ca44116a9180d8defa0299b",
+  "planner_sha256": "63534396a2443024fff703a26f5c93eeececfca9ba4307752325e9e16a365301",
+  "inputs": {
+    "first": {
+      "token_ids": [
+        1,
+        8,
+        15
+      ],
+      "max_new_tokens": 4
+    },
+    "repeat": {
+      "token_ids": [
+        1,
+        8,
+        15
+      ],
+      "max_new_tokens": 4
+    }
+  },
+  "imports": {
+    "onnx": {
+      "source_sha256": "7ec893df26ba29e3c71f09b831a04d5e748a53478b1c9ca292fbd7e57bd22ab6",
+      "plan_sha256": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40",
+      "worker_sha256": "938b4f7e5042265b1ef26924bc963df053c26af0cbb4ac398b50130d50bd6c14",
+      "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+      "manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1",
+      "choice": {
+        "version": 1,
+        "workspace_bytes": {
+          "seed": 4136704,
+          "alternative-1": 2447104,
+          "alternative-2": 1602304
+        },
+        "selected": "alternative-2",
+        "fallback": null,
+        "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+        "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+        "trial_sha256": {
+          "seed": "c03dcf674ff6eb3f022883d27493c2d979a9798915c9d5dd4dd21db5805dec47",
+          "alternative-1": "2d91f1f7d8f40d23b3863a7872dc17662171d699c877649b6d5e018dc62b3b40",
+          "alternative-2": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40"
+        }
+      },
+      "outputs": {
+        "first": [
+          198,
+          1,
+          520,
+          9531
+        ],
+        "repeat": [
+          198,
+          1,
+          520,
+          9531
+        ]
+      },
+      "stream": [
+        {
+          "partial": {
+            "position": 3,
+            "token_ids": [
+              198
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "partial": {
+            "accepted_tokens": 1
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        }
+      ]
+    },
+    "pt2": {
+      "source_sha256": "b78ffad85121b8bf74d861a62690a5dc892d786b8e2207fedc1410a9021b303c",
+      "plan_sha256": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40",
+      "worker_sha256": "938b4f7e5042265b1ef26924bc963df053c26af0cbb4ac398b50130d50bd6c14",
+      "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+      "manifest_sha256": "728e6c5dea6df1f5a65842576371b7f0fee40c0620f0452d898e792db2ac22f1",
+      "choice": {
+        "version": 1,
+        "workspace_bytes": {
+          "seed": 4136704,
+          "alternative-1": 2447104,
+          "alternative-2": 1602304
+        },
+        "selected": "alternative-2",
+        "fallback": null,
+        "graph_sha256": "579eecd396b2e79d8176905d47f517da977baf08735339afb417f4b3d08d3305",
+        "weights_sha256": "bc9a4f70593584228595ae442cf24e8424ad263b1a9e9204e1549c30cf9646e1",
+        "trial_sha256": {
+          "seed": "c03dcf674ff6eb3f022883d27493c2d979a9798915c9d5dd4dd21db5805dec47",
+          "alternative-1": "2d91f1f7d8f40d23b3863a7872dc17662171d699c877649b6d5e018dc62b3b40",
+          "alternative-2": "34e9ab2e12c678aed605692219ccd6a3649d2f9844b3ec20fd10350759408b40"
+        }
+      },
+      "outputs": {
+        "first": [
+          198,
+          1,
+          520,
+          9531
+        ],
+        "repeat": [
+          198,
+          1,
+          520,
+          9531
+        ]
+      },
+      "stream": [
+        {
+          "partial": {
+            "position": 3,
+            "token_ids": [
+              198
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "partial": {
+            "accepted_tokens": 1
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        },
+        {
+          "ok": {
+            "token_ids": [
+              198,
+              1,
+              520,
+              9531
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "strategy_sha256": "7ae002fd15ddccde2dd0ae004b568689bff7e041835419e241a1b818fc510b7b",
+  "matching_artifacts": {
+    "weights_sha256": true,
+    "plan_sha256": true,
+    "manifest_sha256": true
+  }
+}

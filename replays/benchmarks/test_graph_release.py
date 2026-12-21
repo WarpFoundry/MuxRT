@@ -45,6 +45,8 @@ class InstalledGraphTest(unittest.TestCase):
             planner = Path(tmp)/"alternate producer"
             planner.write_bytes(b"first")
             source = Path(tmp)/"graph.onnx"
+            source.touch()
+            source.with_suffix(".pt2").touch()
             host = Path(__file__)
 
             def replace(command, **kwargs):
@@ -72,3 +74,36 @@ class InstalledGraphTest(unittest.TestCase):
                 verify(host, host, sources, [1], 2, strategy=policy, feedback=True)
             with patch("subprocess.run", side_effect=replace), self.assertRaisesRegex(ValueError, "strategy changed"):
                 verify(host, host, sources, [1], 2, strategy=policy)
+
+    def test_imports_must_share_weights_and_match_their_plans(self):
+        import hashlib
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            host = Path(tmp)/"host"
+            host.write_bytes(b"host")
+            host.with_name("muxrt-cuda-probe").touch()
+            for fault in ("weights", "plan", "choice", "changed", "host"):
+                def build(command, **kwargs):
+                    target = command[7]
+                    files = target/"package"
+                    files.mkdir(parents=True)
+                    (files/"worker").write_bytes(b"worker")
+                    (files/"muxrt_model.json").write_bytes(b"{}")
+                    data = b"other" if fault == "weights" and target.name == "pt2" else b"same"
+                    (files/"weights.bin").write_bytes(data)
+                    digest = hashlib.sha256(data).hexdigest()
+                    for kind, file in (("plan", "prefix-plan.json"), ("choice", "plan-choice.json")):
+                        value = "a"*64 if fault == kind else digest
+                        (target/file).write_text(json.dumps(dict(weights_sha256=value)))
+                    if target.name == "pt2" and fault == "changed":
+                        (target.parent/"onnx/package/weights.bin").write_bytes(b"changed")
+                    if fault == "host":
+                        host.write_bytes(b"replaced")
+
+                reason = {"weights": "different deployed weights", "changed": "package changed",
+                          "host": "host or source changed"}.get(fault, fault+" does not match")
+                path = Path(__file__)
+                with self.subTest(fault=fault), patch("subprocess.run", side_effect=build):
+                    with self.assertRaisesRegex(ValueError, reason):
+                        verify(host, path, dict(onnx=path, pt2=path), [1, 2], 2, feedback=True)

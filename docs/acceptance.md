@@ -1,4 +1,12 @@
 # 需求、实现与提交对照
+## 独立复算与算子库槽位核对
+
+2026-12-21，AxonMill 3fd786c 的独立工具在临时目录直接读取 8 组压缩报告，
+复算的策略与归档逐字节一致。覆盖 region-competition、library-slots、mixed-regions、
+scheduler-binding、matrix-batching、iterations 和 plan-competition 的两个检查点。
+MuxRT 选择图部署时核对全部算子库槽位。AxonMill 116 项、MuxRT 81 项相关测试通过，
+含未声明库拒绝和 CUDA 自定义算子样例。[离线复算命令](../replays/evidence/graph-checkpoint/plan-competition/README.md#offline-replay)。
+此次复算复用已有计时，不改变性能和准确率结论。
 ## 批量检查图计划与跨前端选优
 
 2026-12-21，AxonMill 99f23c8 负责提出和筛选候选，MuxRT 对同一权重批量检查计划。

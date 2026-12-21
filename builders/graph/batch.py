@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from .libraries import filenames, identities
+from .libraries import check_slots, filenames, identities
 from .device import CudaDevice, hardware
 
 
@@ -37,6 +37,7 @@ def _inspect(folder, requested=None, *, scheduler=None):
         return width, None, desc
     if target["native_worker"] != "worker" or desc["files"] != ["weights.bin", "worker"]:
         raise ValueError("unexpected graph artifacts")
+    check_slots(package, ())
     memory = target["session_mib"]["$device"]
     if type(memory) is not int or memory < 1:
         raise ValueError("invalid session reservation")

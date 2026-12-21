@@ -136,6 +136,9 @@ Torch 使用默认重载和空版本，构建进程只声明签名。ONNX 使用
 图构建器随包提供 [operator_abi.h](../../extensions/graph-cuda/operator_abi.h)。
 只接受显式指定的可信共享库。检查阶段和运行阶段都会执行库内代码。
 图文件不能自行指定库路径。首个库固定为 graph_ops.so，后续按编号命名为 graph_ops_1.so 等。
+选择图部署时，包内 `graph_ops*.so` 文件必须与声明的槽位完全对应。
+未使用原生算子库的批处理和增量解码候选也会拒绝残留库。离线策略复算由
+AxonMill 独立工具执行，详见[复算示例](../../replays/evidence/graph-checkpoint/plan-competition/README.md#offline-replay)。
 每图最多 16 个不同的库。单库包沿用原格式。多库包使用 worker_options.operator_abi 2，
 各库仍实现 C ABI 1。工作进程在加载前检查编号连续性，按节点编号分派，并复用已加载的句柄。
 

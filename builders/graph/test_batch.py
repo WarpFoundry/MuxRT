@@ -190,6 +190,11 @@ class StaticPolicy(TestCase):
         with self.assertRaises(ValueError):
             select(self.policy, self.host, [self.folder, self.folder], 4)
 
+    def test_stale_library_is_not_part_of_measured_graph(self):
+        (self.package/"graph_ops_1.so").write_bytes(b"unused")
+        with self.assertRaises(ValueError):
+            select(self.policy, self.host, [self.folder], 4)
+
     def test_second_library_is_part_of_selection(self):
         from .batch import static_identity
         path = self.package/"muxrt_model.json"
@@ -227,6 +232,8 @@ class StaticPolicy(TestCase):
                       step_batch={"forward": 2}, open_batch=["forward"], worker_options=dict(graph=graph))
         manifest.write_text(json.dumps(dict(model="graph", tasks=["forward"], files=["weights.bin", "worker"],
                                             targets=dict(cuda=target))))
+        with self.assertRaisesRegex(ValueError, "operator library slots"):
+            burst_identity(self.folder)
         (self.package/"graph_ops.so").unlink()
         policy = dict(self.policy, schema="graph-burst-v1", scheduler="round-robin",
                       max_session_mib=16, artifact=burst_identity(self.folder))

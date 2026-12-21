@@ -63,21 +63,18 @@ Promotion was rejected and no release directory was created.
 
 ## Offline replay
 
-Use an empty absolute WORK directory and an absolute AXONMILL path.
+Use AxonMill 3fd786c or later for standalone selection. Use an empty absolute WORK directory and an absolute AXONMILL path.
 From the MuxRT root run the following with Bash.
 
 ```bash
 set -e
 D="$PWD/replays/evidence/graph-checkpoint/plan-competition"
+(cd "$AXONMILL" && python3 -Bm axonmill.compilers.build_optimizer "$WORK/optimizer")
 for model in SmolLM2-135M-Instruct Qwen3-0.6B; do
-  for n in 0 1; do
-    gzip -dc "$D/$model/run-$n.json.gz" > "$WORK/run-$n.json"
-  done
-  PYTHONPATH="$AXONMILL" python3 -Bm axonmill.compilers.select_regions \
-    "$WORK/run-0.json" --repeat "$WORK/run-1.json" --max-session-mib 128 > "$WORK/replay"
-  cmp "$WORK/replay" "$D/$model/policy.json"
+  "$WORK/optimizer" select-graph-v1 "$D/$model/run-0.json.gz" \
+    --repeat "$D/$model/run-1.json.gz" --max-session-mib 128 \
+    --verify-policy "$D/$model/policy.json" > "$WORK/replay"
 done
-D="$PWD/replays/evidence/graph-checkpoint/plan-competition"
 LABELS="$PWD/replays/evidence/agent-mix/channel/labels.json.gz"
 for f in "$D"/*.json.gz; do gzip -dc "$f" > "$WORK/$(basename "$f" .gz)"; done
 (
@@ -85,7 +82,6 @@ for f in "$D"/*.json.gz; do gzip -dc "$f" > "$WORK/$(basename "$f" .gz)"; done
   python3 -Bm axonmill.compilers.qualify_decoder "$LABELS" \
     "$WORK/vllm-answers.json" "$WORK/vllm-perf.json" \
     --second "$WORK/sglang-answers.json" "$WORK/sglang-perf.json" > "$WORK/decision.json"
-  python3 -Bm axonmill.compilers.build_optimizer "$WORK/optimizer"
 )
 cmp "$WORK/decision.json" "$D/decision.json"
 status=0

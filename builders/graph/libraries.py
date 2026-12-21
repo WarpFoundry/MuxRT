@@ -15,9 +15,16 @@ def filenames(graph):
     return ["graph_ops.so" if not i else f"graph_ops_{i}.so" for i in range(len(slots))]
 
 
+def check_slots(package, expected):
+    if {p.name for p in package.glob("graph_ops*.so")} != set(expected):
+        raise ValueError("operator library slots differ from graph")
+
+
 def identities(package, graph):
     result = []
-    for name in filenames(graph):
+    names = filenames(graph)
+    check_slots(package, names)
+    for name in names:
         path = package/name
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"expected packaged {name}")

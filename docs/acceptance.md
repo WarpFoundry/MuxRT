@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 图改写与缓存布局联合验收
+
+2026-12-21，[两种 BF16 拓扑的双引擎对照](../replays/evidence/graph-checkpoint/joint-history/)。
+MuxRT 2219f3da 执行 AxonMill 6d1a15e 选出的计划。两组都选择组合改写与连续历史存储，
+但三个长度的解码均低于 vLLM 和 SGLang。512 token 首次交付均慢于 vLLM。
+Qwen3 为 86/384，两个对照均为 87/384。SmolLM2 为 44/384，与 SGLang 总数持平，
+仍丢失部分对照答对的题目。独立复算拒绝两组发布，继续保持 BF16 主线。
+
 ## 多会话自回归执行计划
 
 2026-12-21，AxonMill af1de2e 与 MuxRT 支持双输出计划参与并发选型。

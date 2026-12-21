@@ -69,6 +69,26 @@ class DecoderAdmission(TestCase):
         with self.assertRaisesRegex(ValueError, "confirm linear provider"):
             _describe(_request(graph, 1), info, {}, plan, declared, 0, "")
 
+    def test_step_replay_only_accepts_confirmed_packed_native_decode(self):
+        from .ir import _prepare, _digest, _request, _describe
+        graph = dict(constants={"w0": {}}, nodes=[dict(op="linear")]*3)
+        base = dict(version=1, graph_sha256=_digest(graph), axes=["rows"]*3, history=[],
+                    fallback=None, prefill_rows=512, generation="greedy", contiguous_history=True,
+                    parallel_linear={"n0":"n1"}, decode_graph=True)
+        packed = dict(prefill="cublas", decode="native", decode_layout="packed")
+        for binding in (packed, dict(packed, prefill_storage="shared", min_rows=128)):
+            trial = graph.copy()
+            plan = dict(base, linear_providers={"w0": binding})
+            states = _prepare(trial, plan, 1)
+            info = dict(version=1, execution_plan=dict(states={"sample": {}}), contiguous_history=True,
+                        decode_graph=True, linear_providers=plan["linear_providers"])
+            with self.assertRaisesRegex(ValueError, "confirm graph prefill"):
+                _describe(_request(trial, 1), info, {}, plan, states, 0, "")
+        for binding in ("cublas", dict(prefill="native", decode="cublas"),
+                        dict(prefill="cublas", decode="native"), dict(packed, decode="cublas")):
+            with self.assertRaisesRegex(ValueError, "packed native decode"):
+                _prepare(graph.copy(), dict(base, linear_providers={"w0": binding}), 1)
+
     def test_dispatch_with_prefill_requires_single_row_and_packed_decode(self):
         from .ir import _prepare, _digest
         graph = dict(constants={"w0": dict(shape=[1024, 512])}, nodes=[{}, {}])

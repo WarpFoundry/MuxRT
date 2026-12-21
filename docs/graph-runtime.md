@@ -147,8 +147,11 @@ A supported native worker advertises `decode_graph` in the base mapping.
 An offline plan can request `decode_graph: true` for a greedy single-session
 decoder with contiguous history, blocked prefill and paired projections.
 The builder and worker reject incompatible plans, including custom
-operators, delegated linear providers, sliding histories and batch widths
-above one. The plan contains no CUDA handles or device pointers.
+operators, delegated decode, sliding histories and batch widths above one.
+A worker advertising `graph_prefill` also accepts cuBLAS for prefill with
+packed native decode. It can keep separate prefill weights or use the shared
+prefill workspace. Both paths retain the same dependency checks for native
+decode. The plan contains no CUDA handles or device pointers.
 
 In a grouped direct stream the command fence owns one CUDA Graph executable.
 Every decode step captures its current addresses, shapes and scalar arguments.

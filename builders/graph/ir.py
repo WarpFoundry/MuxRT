@@ -414,7 +414,7 @@ def _prepare(ir, plan, batch_size):
             raise ValueError(f"unsupported prefix plan fields: {sorted(map(str, unknown))}")
         if "decode_graph" in proof and (proof["decode_graph"] is not True or batch_size != 1
                 or proof.get("contiguous_history") is not True or not proof.get("prefill_rows")
-                or not proof.get("parallel_linear") or "history_windows" in proof or "linear_providers" in proof
+                or not proof.get("parallel_linear") or "history_windows" in proof
                 or any(node["op"] == "native" for node in ir["nodes"])):
             raise ValueError("invalid decode graph plan")
         if "coalesce_rows" in proof and (proof.get("contiguous_history") is not True
@@ -440,6 +440,11 @@ def _prepare(ir, plan, batch_size):
             choices = ("cublas", dict(prefill="cublas", decode="native"), dict(prefill="native", decode="cublas"),
                        dict(prefill="cublas", decode="native", decode_layout="packed"),
                        dict(prefill="cublas", decode="native", decode_layout="packed", prefill_storage="shared"))
+            if "decode_graph" in proof and (not isinstance(providers, dict) or any(
+                    not isinstance(b, dict) or b.get("decode_layout") != "packed"
+                    or b.get("prefill") != "cublas" or b.get("decode") != "native"
+                    for b in providers.values())):
+                raise ValueError("decode graph requires packed native decode")
             if "linear_dispatch" in proof:
                 for key in dispatch["choices"]:
                     shape = json.loads(key)
@@ -553,6 +558,9 @@ def _describe(request, info, sources, plan, declared, size, digest):
         raise ValueError("worker did not confirm linear dispatch")
     if "linear_providers" in ir.get("prefix", {}) and info.get("linear_providers") != ir["prefix"]["linear_providers"]:
         raise ValueError("worker did not confirm linear provider")
+    if (plan is not None and "decode_graph" in plan and "linear_providers" in plan
+            and info.get("graph_prefill") is not True):
+        raise ValueError("worker did not confirm graph prefill")
     if plan is not None and "coalesce_rows" in plan and info.get("coalesce_rows") != plan["coalesce_rows"]:
         raise ValueError("worker did not confirm prompt coalescing limit")
     if plan is not None and "prompt_tail" in plan and info.get("prompt_tail") != plan["prompt_tail"]:
@@ -606,6 +614,8 @@ def _describe(request, info, sources, plan, declared, size, digest):
         mapping["scratch_bounds"] = info["scratch_bounds"]
     if info.get("decode_graph") is True and "operator_abi" not in options:
         mapping["decode_graph"] = True
+        if info.get("graph_prefill") is True:
+            mapping["graph_prefill"] = True
     if info.get("terminal_query") is True:
         mapping["terminal_query"] = True
     if "projection_layouts" in info:

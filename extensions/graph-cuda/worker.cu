@@ -788,6 +788,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         check(cudaGetDevice(&device));
         check(cudaDeviceGetAttribute(&grid.multiprocessors,cudaDevAttrMultiProcessorCount,device));
     }
+    const bool replay=graph.contains("prefix") && graph.at("prefix").contains("decode_graph");
     const Json* dispatch=nullptr;
     if (graph.contains("prefix") && graph.at("prefix").contains("linear_dispatch")) {
         dispatch=&graph.at("prefix").at("linear_dispatch");
@@ -816,10 +817,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 "invalid linear provider plan");
         for (const auto& item:providers.items()) {
             const auto& binding=item.value();
-            if (dispatch)
+            if (dispatch || replay)
                 require(binding.is_object() && binding.value("decode_layout","")=="packed" &&
                         binding.value("decode","")=="native" && binding.value("prefill","")=="cublas",
-                        "linear dispatch requires packed native decode");
+                        "linear dispatch or graph replay requires packed native decode");
             if (binding.is_object()) {
                 bool threshold=binding.contains("min_rows");
                 bool shared=binding.size()==(threshold ? 5 : 4) && binding.value("prefill_storage","")=="shared";
@@ -954,15 +955,29 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
     const bool full_trace=inspected || (flag && string(flag)=="1");
     const bool measure=full_trace || (flag && string(flag)=="bindings");
-    const bool replay=graph.contains("prefix") && graph.at("prefix").contains("decode_graph");
     if (replay) {
         const auto& proof=graph.at("prefix");
         require(proof.at("decode_graph")==true && prefix.contiguous && limit && batch==1 &&
                 plan.at("max_sessions")==1 && !layouts_in_use && libraries.empty() &&
-                !proof.contains("linear_providers") && !proof.contains("history_windows") &&
+                !proof.contains("history_windows") &&
                 !rewrites.parallel.empty(),"invalid decode graph plan");
     }
     auto* step_fence=replay && !measure && !policy->calibrate ? fence : nullptr;
+    // The native decode variant of a split provider must obey the same
+    // graph edges as an instruction used in both phases.
+    auto bind_launch=[step_fence](const Instruction& inst) {
+        return [inst,step_fence](const auto& f,const auto& spec,void* dst){
+                if (!step_fence || !step_fence->streaming()) {
+                    inst.launch(f,spec,dst);
+                    return;
+                }
+                auto& step=step_fence->decoder;
+                if (inst.op==Op::embedding && f.position>=prompt_size(f.request)) step.begin();
+                bool branch=step.edges.before(inst.op,inst.args,f,spec,dst);
+                inst.launch(f,spec,dst);
+                if (branch) step.edges.after();
+            };
+    };
     // The production prompt block is independent of the diagnostic
     // projection budget. Validate request overrides against the plan first.
     uint32_t diagnostic_rows=limit;
@@ -1222,17 +1237,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             else if (!last_only && shape[0]==1) shape[0]=block(c.request,c.position);
             return TensorSpec(DType::BF16,c.domain,shape);
         },{{"cuda.bf16",[](auto&,auto&){return true;},
-            [inst,step_fence](const auto& f,const auto& spec,void* dst){
-                if (!step_fence || !step_fence->streaming()) {
-                    inst.launch(f,spec,dst);
-                    return;
-                }
-                auto& step=step_fence->decoder;
-                if (inst.op==Op::embedding && f.position>=prompt_size(f.request)) step.begin();
-                bool branch=step.edges.before(inst.op,inst.args,f,spec,dst);
-                inst.launch(f,spec,dst);
-                if (branch) step.edges.after();
-            }}});
+            bind_launch(inst)}});
         auto bind=[&](TensorBatch implementation) {
             if (shared) registry.bind_batch(key,"",shared->bind(inst,std::move(implementation)));
             else registry.add_batch(key,"",std::move(implementation));
@@ -1380,6 +1385,9 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (!prefix.windows.empty()) (*inspected)["history_windows"]=prefix.windows;
         if (prefix.coalesce_rows) (*inspected)["coalesce_rows"]=prefix.coalesce_rows;
         if (replay || !graph.contains("prefix")) (*inspected)["decode_graph"]=true;
+#ifdef MUXRT_GRAPH_BLAS
+        if (!graph.contains("prefix") || (replay && !delegated.empty())) (*inspected)["graph_prefill"]=true;
+#endif
         if (prefix.contiguous) (*inspected)["contiguous_history"]=true;
         if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
         if (!prefix.rings.empty()) (*inspected)["history_pages"]=prefix.rings;
@@ -1427,9 +1435,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto op=registry("cublas_"+key,provider);
         require(op.variants.size()==1 && !op.tuning && !op.batch,"invalid shared phase binding");
         op.identity=Json::array({key,provider}).dump();
-        op.variants.front().launch=[inst=native->second.second](const auto& f,const auto& spec,void* dst) {
-            inst.launch(f,spec,dst);
-        };
+        op.variants.front().launch=bind_launch(native->second.second);
         return op;
     };
     return std::make_unique<TensorModel>(plan,bind_phase,finish,TensorModel::AllowReuse{},memory,std::move(resume));

@@ -16,12 +16,23 @@ LABELS = Path(__file__).resolve().parents[1]/"evidence/agent-mix/channel/labels.
 CAPACITY = 640
 
 
-def questions(path, source):
+def questions(path, source, converted=None):
     with gzip.open(LABELS) as f:
         labels = json.load(f)
+    if converted is not None:
+        with gzip.open(converted) as f:
+            new = json.load(f)
+        if (new["template"] != "plain-completion-v1" or new["original"] != labels["prefix"]
+                or new["data"] != labels["data"] or new["rows"] != labels["rows"]
+                or new["letters"].keys() != labels["letters"].keys()):
+            raise ValueError("converted panel must retain the frozen questions and labels")
+        labels = new
     if digest(path) != labels["prefix"] or digest(source/"tokenizer.json") != labels["tokenizer"]:
         raise ValueError("expected the frozen prefixed panel and matching tokenizer")
-    rows = json.loads(path.read_bytes())["rows"]
+    panel = json.loads(path.read_bytes())
+    if converted is not None and any(panel[k] != labels[k] for k in ("letters", "template", "tokenizer", "data", "original")):
+        raise ValueError("converted panel metadata mismatch")
+    rows = panel["rows"]
     prompts = [row.pop("tokens") for row in rows]
     if rows != labels["rows"] or any(not 0 < len(p) < CAPACITY for p in prompts):
         raise ValueError("changed question order, labels or capacity")
@@ -136,7 +147,7 @@ def disagreements(answers, count):
 
 def capture(args):
     reference = getattr(args, "reference", "vllm")
-    prompts = questions(args.panel, args.source)
+    prompts = questions(args.panel, args.source, getattr(args, 'converted_labels', None))
     def snapshot():
         pair = (frontend_pair(args) if args.frontends else
                 dict(projection_fusion=args.projection_fusion, identities=packages(args)))
@@ -194,6 +205,7 @@ if __name__ == "__main__":
     parser.add_argument("--cpu-placement", choices=("inherit", "pair", "compact"))
     comparison.add_argument("--frontends", type=Path, nargs=2, metavar=("ONNX", "PT2"),
                         help="compare identical deployments in ONNX then Torch order instead of fusion variants")
+    parser.add_argument("--converted-labels", type=Path, help="labels produced by graph_panel")
     parser.add_argument("--reference", choices=("vllm", "sglang"), default="vllm")
     args = parser.parse_args()
     if args.reference == "sglang" and args.diagnose:

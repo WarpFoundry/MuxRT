@@ -44,3 +44,9 @@ Compare two quality.sh reports from the same labeled panel with
 The command rejects missing or reordered questions, invalid candidate choices
 and losses on previously correct questions, even when the total improves.
 It assumes trusted scoring reports and does not verify engine settings.
+
+Use `bash replays/benchmarks/decoder_panel/catalog.sh HOST CHECKPOINT_A CHECKPOINT_B`
+with two different model names on one GPU. Both must support input IDs 16–31
+and a 1024-token context. The test checks isolated generation, joint submission,
+a rejected token alongside a valid request, and reverse-order replay on one
+catalog. It does not measure concurrent kernel execution.

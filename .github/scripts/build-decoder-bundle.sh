@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--check-texts FILE] [--save-trials DIRECTORY]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT_OR_TEXT_ASSETS OUTPUT [--from-graphs PRIMARY PEER] [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--check-texts FILE] [--save-trials DIRECTORY]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -34,6 +34,13 @@ if [ -e "$3" ] || [ -L "$3" ]; then
 fi
 output=$(realpath -- "$3")
 shift 3
+primary=
+if [ "${1:-}" = --from-graphs ]; then
+    [ "$#" -ge 3 ] || usage
+    primary=$(realpath -e -- "$2")
+    peer=$(realpath -e -- "$3")
+    shift 3
+fi
 decode=
 protected=
 collector=
@@ -153,9 +160,13 @@ test "$("$host" --version)" = "MuxRT $version"
 (
     cd "$work/build"
     export MUXRT_CACHE="$PWD/cache"
-    "$optimizer" decoder-v1 --muxrt "$host" --checkpoint "$checkpoint" \
-        --capacity 640 "$@" \
-        --bundle-runtime --audit-weights --output decoder
+    if [ -n "$primary" ]; then
+        "$optimizer" decoder-v1 --muxrt "$host" --graph "$primary" --peer-graph "$peer" \
+            --text-assets "$checkpoint" "$@" --bundle-runtime --output decoder
+    else
+        "$optimizer" decoder-v1 --muxrt "$host" --checkpoint "$checkpoint" \
+            --capacity 640 "$@" --bundle-runtime --audit-weights --output decoder
+    fi
 )
 if [ -n "$reports" ]; then
     cmp "$reports/sources.json" "$work/build/decoder/sources.json"

@@ -3,6 +3,10 @@
 #pragma once
 namespace graph {
 
+static bool causal_op(const Json& name) {
+    return name=="causal_gqa" || name=="causal_sdpa";
+}
+
 struct Prefix {
     static constexpr uint32_t page_rows=16, max_prefill=512;
     bool host_weights=false;
@@ -94,7 +98,7 @@ struct Prefix {
                 history.insert(views.count(id) ? views.at(id) : id);
             }
             const auto& n=nodes.at(i);
-            if (n.at("op")=="causal_gqa") {
+            if (causal_op(n.at("op"))) {
                 history.insert(n.at("args").at(1).get<string>());
                 history.insert(n.at("args").at(2).get<string>());
             }
@@ -122,7 +126,7 @@ struct Prefix {
             const auto& args=node.at("args");
             auto id="n"+std::to_string(i);
             ids.emplace(id,i);
-            if (node.at("op")=="causal_gqa") {
+            if (causal_op(node.at("op"))) {
                 require(!windows.count(args.at(1).get<string>()) && !windows.count(args.at(2).get<string>()),
                         "unbounded attention history");
             } else if (axes[i]=="bias") {

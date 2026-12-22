@@ -198,7 +198,7 @@ def torch_graph(path, *, row_range=None, bindings=None):
             if binding is None:
                 continue
             if isinstance(binding, CausalAttention):
-                refs[n] = graph.emit(n.name, "causal_gqa", binding.args, width=binding.width)
+                refs[n] = graph.emit(n.name, "causal_sdpa", binding.args, width=binding.width)
                 continue
             data, scale, width, eps, grouped = binding
             x, w = refs.get(data), refs.get(scale)

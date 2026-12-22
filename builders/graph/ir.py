@@ -16,7 +16,7 @@ from .libraries import filenames, hashes
 # Matrix operands only. Source-specific scalar attributes are decoded by each frontend.
 OPERANDS = {
     "input": 0, "embedding": 1, "transpose": 1, "relu": 1, "softmax": 1, "silu": 1,
-    "add": 2, "mul": 2, "matmul": 2, "linear": 2, "rms": 2, "rotary": 3, "causal_gqa": 3,
+    "add": 2, "mul": 2, "matmul": 2, "linear": 2, "rms": 2, "rotary": 3, "causal_gqa": 3, "causal_sdpa": 3,
 }
 
 
@@ -96,7 +96,7 @@ class _Topology:
                         any(x not in self.constants or self.shapes[x] != table for x in args[1:])):
                     raise ValueError(f"{source}: invalid rotary tables")
                 shape = a
-            elif op == "causal_gqa":
+            elif op in ("causal_gqa", "causal_sdpa"):
                 width = attrs["width"]
                 kv = self.shapes[args[1]]
                 if (type(width) is not int or not 1 <= width <= 256 or kv[1] % width or

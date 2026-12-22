@@ -653,7 +653,7 @@ def attention_batch_check(args, root, graph, plan, serial, vocab):
     print(f"Mixed paged GQA matches all serial logits for head width {vocab//2}")
 
 
-def attention_blocks(args, root, width):
+def attention_blocks(args, root, width, *, sdpa=False):
     from .ir import Graph
     # Two query heads share one KV head. Expose attention directly as logits
     # so every output channel is checked, including the partial final page.
@@ -666,12 +666,16 @@ def attention_blocks(args, root, width):
     refs = []
     for i, part in enumerate(torch.eye(2*width, dtype=torch.bfloat16).chunk(2)):
         refs.append(graph.emit(f"proj{i}", "linear", [x, weight(f"w{i}", part)]))
-    context = graph.emit("context", "causal_gqa", [x, *refs], width=width)
+    context = graph.emit("context", "causal_sdpa" if sdpa else "causal_gqa", [x, *refs], width=width)
     base, dest, path = root/"gqa-base", root/"gqa-append", root/"gqa.json"
     graph.package(base, args.worker)
     subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy",
                     "--prefill-rows", "512"], check=True)
     graph.package(dest, args.worker, plan=json.loads(path.read_text()))
+    if sdpa:
+        # Compare every paged output with independent single-request launches.
+        attention_batch_check(args, root, graph, json.loads(path.read_bytes()), dest, len(table))
+        return
     prompt = [(i*37+11) % len(table) for i in range(capacity)]
     q = table[prompt]
     k, v = q.chunk(2, dim=1)
@@ -831,6 +835,9 @@ def check(args, root):
         folder = root/f"gqa-{width}"
         folder.mkdir()
         attention_blocks(args, folder, width)
+        folder = root/f"sdpa-{width}"
+        folder.mkdir()
+        attention_blocks(args, folder, width, sdpa=True)
     capacity, vocab = 35, 37
     with torch.enable_grad():
         model = train(capacity, vocab)

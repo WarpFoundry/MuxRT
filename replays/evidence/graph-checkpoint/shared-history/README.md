@@ -2,6 +2,8 @@
 
 2026-12-22，RTX 5060 Ti。使用[固定测试定义](../../../../builders/graph/check_shared_history.py)和随机种子 13。开发图 SharedHistory 先计算注意力，再把残差结果投影成下一层查询，两次读取共享 K 和 V。最初 MuxRT 拒绝共享转置，AxonMill 也要求每个头转置只有一个使用者。修正后固定 MuxRT 629372e0 与 AxonMill 2be7efa 的前端和规划器，再构造 ForkJoin。两条并行分支只共享 K，各自持有不同的 V，合流后的第三次查询复用首条分支的 K 和 V。没有为第二张图改写前端、计划或原生代码。
 
+## 历史结果与原始失败
+
 [机器记录](result.json)包含两种来源各自的图、权重和计划摘要，完整生成 ID、首次分歧分数、并发解码宽度及会话归属。每份 Torch Export 由 AxonMill standard_onnx 另存为标准 ONNX，权重使用外部文件。MuxRT 分别读取两份输入并写出逻辑图与设备能力。AxonMill 对每个入口独立导出计划，MuxRT 使用同一份 2b25b545 预览宿主和 CUDA 执行器验证部署。此实验只覆盖导出的 ONNX，未单独手写 ONNX。
 
 | 拓扑 | 节点数 | 历史生产者 | 原生增量与全量最大分差 | PyTorch 贪心序列 |
@@ -59,3 +61,11 @@ PYTHONPATH="$AXONMILL" python3 -B -m axonmill.compilers.node_error "$D/decoder.p
 ```
 
 去掉 `--onnx` 及其参数并换用新的输出目录，可采集直接 Torch 入口。对照依赖同一逻辑图和权重摘要，检查在编译执行器之前完成。
+
+## 区分计算语义后的复测
+
+[复测原始结果](sdpa.json.gz)保留原提示、种子、权重及预览宿主。将上面的 WORKER 换为当前源码编译的 graph-cuda 执行器，TOOLS 指向新版 AxonMill，输出改存 sdpa.json。命令返回 0。两张图各自的 Torch 和 ONNX 入口生成相同的逻辑图、权重及计划摘要。与旧记录相比权重摘要不变，图摘要改变。
+
+每张图每个入口的 33 和 8 个贪心 token 均与 PyTorch 一致，相同历史下的首选差异为空。原生增量对全量最大分差为 0，对 PyTorch 最大分差为 0.0078125。标准 SDPA 保留 FP32 分数及归一化分母，未归一化的指数转 BF16 后参与值矩阵乘，累加结果再除以分母。此处没有承诺所有框架及设备逐位一致。
+
+另以头宽 8、16 的显式分步 BF16 图核对两入口身份和原生 run、stream 回放，误差均为 0。旧执行器拒绝 causal_sdpa，换用旧图摘要的计划被拒绝。以上为兼容性检查，不能替代真实模型质量和服务性能验收。

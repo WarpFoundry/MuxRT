@@ -41,8 +41,11 @@ MuxRT 在导入时校验映射与真实执行节点，装载时复核物理计�
 分头和恢复形状的中间值只能在该段内使用。要求因果模式、默认缩放、零 dropout、无外加掩码。
 查询头数与 KV 头数不同时须开启 `enable_gqa` 且前者为后者的整数倍。
 
-构建器将该段和 ONNX opset 23 的因果 Attention 归一到同一个 `causal_gqa` 节点。
-已有的显式矩阵乘和三角掩码表达式仍可导入。生成阶段沿用原生分页状态和会话调度。
+构建器将该段和 ONNX opset 23 的因果 Attention 在默认缩放下归一到 `causal_sdpa`。
+显式 BF16 分步计算仍导入为 `causal_gqa`。AxonMill 导出这种表达式时写入节点元数据
+`muxrt.attention.arithmetic=bf16-steps`，后处理应保留它。旧 ONNX 若没有该标记也没有独立的查询缩放，
+无法辨认原始分步语义，需由源图重新导出并生成计划。已打包的 causal_gqa 保持原行为。
+两类节点参与图摘要校验，含新节点的制品须使用新版执行器。生成阶段沿用原生分页状态和会话调度。
 
 在仓库根目录执行以下联合检查。`HOST` 为已安装图构建器的 muxrt 路径，
 `AXONMILL` 为独立优化项目根目录。测试使用临时目录，结束后清理导出图和模型包。
@@ -667,7 +670,7 @@ AxonMill 322cadb 还会在最后一次状态写入和外部调用之后标记可
 
 可选字段 `last_rows` 按执行顺序列出紧邻 `last_logits` 前的连续节点。默认计划沿直接相连的逐行 RMS 归一化与残差加法回溯。AxonMill 的可选参数 `--terminal-projections` 允许继续通过线性投影、SiLU、ReLU 和逐行乘法，并追踪最后汇合的并行分支。每个节点都必须被后面的入选节点或词表投影使用，且不能写入历史。加法与乘法要求两侧都是动态行。检查发生在门控融合之前。投影行数可能改变执行内核，启用前需实测分数与延迟。检查器重新验证并回报节点列表。串行和合批均按每个输入自身的行数选择末行，支持已缩减到一行的输入与完整残差相加。完整诊断模式恢复所有行，检查器仍按诊断上界预留空间。旧计划可省略本字段。
 
-基础图的 `mapping.json` 含有 `terminal_query: true` 时，末行后缀的首个节点也可为 `causal_gqa`。
+基础图的 `mapping.json` 含有 `terminal_query: true` 时，末行后缀的首个节点也可为 `causal_gqa` 或 `causal_sdpa`。
 该节点自身不能写历史。查询只读取本块末行，K/V 仍追加完整块。单请求和合批均从各自的 K 历史得到绝对位置，
 并检查 V 历史长度一致。完整诊断仍计算所有查询行。AxonMill 把这个方案作为独立候选，与原方案同时测量。
 
@@ -739,6 +742,7 @@ HOST 指向含图构建组件的安装版宿主。两个参考设置只改变 Py
 | rms 带 width | aten.reshape、aten.rms_norm、aten.mul、aten.reshape_as | Reshape、RMSNormalization、Reshape | 每个 token 内连续分组，组间共享缩放向量 |
 | silu | aten.silu | Cast、Neg、Exp、Add、Div、Cast | 逐元素 SiLU |
 | rotary | view、chunk、neg、cat、mul、add、reshape_as | RotaryEmbedding | 旋转每个头的前后半维，按绝对位置读取正余弦表 |
+| causal_sdpa | scaled_dot_product_attention | 默认缩放的因果 Attention | 与下行相同的头布局，保留 FP32 归一化分母 |
 | causal_gqa | view、transpose、repeat_interleave、matmul、缩放、因果掩码、softmax | Attention | 三个二维 Q、K、V 输入，头宽 1 至 256，查询头数为 KV 头数的整数倍 |
 
 [Torch 注意力导入](torch_attention.py)校验按导出顺序连续出现的完整子图。RoPE 使用
@@ -1106,7 +1110,7 @@ done
 
 ### 跨请求分页注意力
 
-增量贪心图启用合批后，同阶段同节点的 causal_gqa 使用现有 CUDA 请求描述。完整的八查询块和尾部各自组成一个网格，按请求选择 Q、KV 页目录和输出地址。单请求仍走原有分派。注意力不受投影每个请求 8 行的限制。绑定轨迹中的 attention_tile_requests 和 attention_tail_requests 分别给出两个网格的参与请求数，零代表本请求未参与。token_requests 记录参与宽度的最大值，单独执行记零。不能把各请求的计数直接相加作为启动次数。见[测量结果](../../docs/acceptance.md#跨请求分页注意力)。
+增量贪心图启用合批后，同阶段同节点的 causal_gqa 或 causal_sdpa 使用现有 CUDA 请求描述。完整的八查询块和尾部各自组成一个网格，按请求选择 Q、KV 页目录和输出地址。单请求仍走原有分派。注意力不受投影每个请求 8 行的限制。绑定轨迹中的 attention_tile_requests 和 attention_tail_requests 分别给出两个网格的参与请求数，零代表本请求未参与。token_requests 记录参与宽度的最大值，单独执行记零。不能把各请求的计数直接相加作为启动次数。见[测量结果](../../docs/acceptance.md#跨请求分页注意力)。
 
 按上节构造各宽度部署。复验时使用同一份带临时槽与末行投影的计划，两个版本分别放在 OLD、NEW 下，对照版本为 6cefcdc4。SmolLM2 使用容量 32、预填充上限 32，Qwen3 使用容量 528、预填充上限 64，均开启配对门投影，Qwen3 还开启融合 RMS 与旋转。两者均设 diagnostic_rows 为 1，完整分数诊断按单行提示块运行。另用 check_generation 在不同长度混合块上验证逐元素结果。
 

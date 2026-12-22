@@ -114,7 +114,7 @@ def check(host, worker, tools, root, topology):
         subprocess.run([sys.executable, "-I", tools/"prefix.py", ir, path, "--greedy", "--prefill-rows", "64"],
                        check=True, stdout=subprocess.DEVNULL)
         plan = json.loads(path.read_bytes())
-        reads = [n["args"][1:] for n in source.nodes if n["op"] == "causal_gqa"]
+        reads = [n["args"][1:] for n in source.nodes if n["op"] == "causal_sdpa"]
         producers = {item for pair in reads for item in pair}
         count = 3 if topology is ForkJoin else 2
         assert len(reads) == count and len(producers) == count and reads[0] == reads[-1]

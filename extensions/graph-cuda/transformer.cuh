@@ -108,16 +108,18 @@ struct ValueStage {
 // A 16x8 MMA can consume eight adjacent queries from the same head.
 // The grouped path starts on an eight-row boundary so all queries end
 // in the same 16-key tile. Only that tile needs per-query V masking.
-template<int Queries,int FixedWidth=0,int Workers=0,int DirectWidth=0>
+template<int Queries,int FixedWidth=0,int Workers=0,int DirectWidth=0,bool Sdpa=false>
 __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
     static_assert(FixedWidth==0 || FixedWidth==64 || FixedWidth==128);
     constexpr bool Stage=Queries==1 && FixedWidth!=0;
+    static_assert(!Sdpa || (!Stage && !DirectWidth));
     static_assert(!Workers || (Stage && Workers==ValueStage::threads));
     static_assert(!DirectWidth || (Queries==1 && !FixedWidth && DirectWidth==64));
     if constexpr (DirectWidth) width=DirectWidth;
     if constexpr (Queries==8 && FixedWidth) width=FixedWidth;
     extern __shared__ __align__(16) float scores[];
+    __shared__ float denominator[Queries];
     int lane=threadIdx.x%32, warp=threadIdx.x/32, length=first+(blockIdx.y+1)*Queries;
     int prefix=length-Queries;
     int head=blockIdx.x/(n/kv)*width;
@@ -138,6 +140,11 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
         }
         __pipeline_commit();
     }
+    auto scaled=[width](float dot) {
+        float scale=rsqrtf(float(width));
+        if constexpr (Sdpa) return dot*scale;
+        return float(B(float(B(dot))*scale));
+    };
     if (width%16==0) {
         using namespace muxrt::cuda::bf16_detail;
         int group=lane/4,pair=lane%4;
@@ -159,8 +166,8 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
                 int r=pair*2+t;
                 if (r>=Queries) continue;
                 auto p=scores+r*stride;
-                if (i<length) p[i]=float(B(float(B(acc.x[t]))*rsqrtf(float(width))));
-                if (i+8<length) p[i+8]=float(B(float(B(acc.x[t+2]))*rsqrtf(float(width))));
+                if (i<length) p[i]=scaled(acc.x[t]);
+                if (i+8<length) p[i+8]=scaled(acc.x[t+2]);
             }
         }
     } else {
@@ -168,7 +175,7 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
             auto* key=k.row(i,kv)+head;
             float dot=0;
             for (int j=0;j<width;++j) dot=fmaf(float(q[base+j]),float(key[j]),dot);
-            scores[i]=float(B(float(B(dot))*rsqrtf(float(width))));
+            scores[i]=scaled(dot);
         }
     }
     __syncthreads();
@@ -240,7 +247,13 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
             sum+=p[i];
         }
         sum=warp_sum(sum);
-        for (int i=lane;i<visible;i+=32) p[i]=float(B(p[i]/sum));
+        // SDPA consumes unnormalized BF16 weights in the value product.
+        // Keep the normalization sum in FP32 until after accumulation.
+        if constexpr (Sdpa) {
+            if (!lane) denominator[warp]=sum;
+        } else {
+            for (int i=lane;i<visible;i+=32) p[i]=float(B(p[i]/sum));
+        }
     }
     if constexpr (Stage) {
         __pipeline_wait_prior(0);
@@ -251,6 +264,10 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
         head=0;
     }
     __syncthreads();
+    auto finish=[&](float value,int row) {
+        if constexpr (Sdpa) value/=denominator[row];
+        return B(value);
+    };
     if (width%16==0) {
         using namespace muxrt::cuda::bf16_detail;
         int group=lane/4,pair=lane%4;
@@ -292,8 +309,8 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
                     #pragma unroll
                     for (int j=0;j<2;++j) {
                         int dst=base+(2*pair+j)*n+start+group;
-                        out[dst]=B(acc.x[j]);
-                        out[dst+8]=B(acc.x[j+2]);
+                        out[dst]=finish(acc.x[j],2*pair+j);
+                        out[dst+8]=finish(acc.x[j+2],2*pair+j);
                     }
                 } else {
                     // Zero times NaN or infinity would leak a future value.
@@ -302,8 +319,8 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
                         auto last=acc;
                         dot(last,value_tile(page,kv,pair,prefix+r+1-shared),prob);
                         if (pair==r/2) {
-                            out[base+r*n+start+group]=B(last.x[r%2]);
-                            out[base+r*n+start+group+8]=B(last.x[r%2+2]);
+                            out[base+r*n+start+group]=finish(last.x[r%2],r);
+                            out[base+r*n+start+group+8]=finish(last.x[r%2+2],r);
                         }
                     }
                 }
@@ -311,8 +328,8 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
                 auto page=v.row(shared,kv)+head+start+group;
                 dot(acc,value_tile(page,kv,pair,length-shared),prob_tile(p+shared,pair,length-shared));
                 if (!pair) {
-                    out[base+start+group]=B(acc.x[0]);
-                    out[base+start+group+8]=B(acc.x[2]);
+                    out[base+start+group]=finish(acc.x[0],0);
+                    out[base+start+group+8]=finish(acc.x[2],0);
                 }
             }
         }
@@ -320,15 +337,18 @@ __device__ __forceinline__ void attention_block(const B* q,TokenRows<B> k,TokenR
     }
     for (int j=lane;j<width;j+=32) {
         float result=0;
-        for (int i=0;i<length;++i) result=fmaf(scores[i],float(v.row(i,kv)[head+j]),result);
-        out[base+j]=B(result);
+        for (int i=0;i<length;++i) {
+            float weight=Sdpa ? float(B(scores[i])) : scores[i];
+            result=fmaf(weight,float(v.row(i,kv)[head+j]),result);
+        }
+        out[base+j]=finish(result,0);
     }
 }
 
-template<int Queries,int FixedWidth=0,int Workers=0>
+template<int Queries,int FixedWidth=0,int Workers=0,bool Sdpa=false>
 __global__ void causal_attention(const B* q,TokenRows<B> k,TokenRows<B> v,B* out,
                                  int n,int kv,int width,int first,int stride) {
-    attention_block<Queries,FixedWidth,Workers>(q,k,v,out,n,kv,width,first,stride);
+    attention_block<Queries,FixedWidth,Workers,0,Sdpa>(q,k,v,out,n,kv,width,first,stride);
 }
 
 template<int Width>

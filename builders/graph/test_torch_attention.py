@@ -73,7 +73,7 @@ class StandardSDPA(TestCase):
 
     def test_multi_head(self):
         graph = self.capture(is_causal=True)
-        self.assertEqual([n["op"] for n in graph.nodes], ["input", "causal_gqa"])
+        self.assertEqual([n["op"] for n in graph.nodes], ["input", "causal_sdpa"])
         self.assertEqual(graph.nodes[-1]["args"], ["n0"]*3)
         self.assertEqual(graph.nodes[-1]["width"], 4)
 

@@ -38,7 +38,7 @@ class StandardDecoderTest(unittest.TestCase):
                 load("Gemm", transB=1, **attrs)
 
     def graph(self, *, causal=1, scale=0.5, heads=2, kv_heads=1, axis=0, epsilon=1e-5,
-              interleaved=0, wrong_dividend=False):
+              interleaved=0, wrong_dividend=False, arithmetic=()):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"decoder.onnx"
             def tensor(name, dims):
@@ -57,12 +57,17 @@ class StandardDecoderTest(unittest.TestCase):
             add("Unsqueeze", ["y", "axis"], "q")
             attrs = dict(interleaved=interleaved) if interleaved else {}
             add("RotaryEmbedding", ["q", "cos", "sin"], "rotated", num_heads=2, **attrs)
-            add("Constant", [], "factor", value=h.make_tensor("factor", T.BFLOAT16, [], [scale]))
-            add("Mul", ["rotated", "factor"], "query")
+            if scale is not None:
+                add("Constant", [], "factor", value=h.make_tensor("factor", T.BFLOAT16, [], [scale]))
+                add("Mul", ["rotated", "factor"], "query")
             add("Gemm", ["y", "kv"], "key", transB=1)
             add("Unsqueeze", ["key", "axis"], "keys")
-            add("Attention", ["query", "keys", "keys"], "out", is_causal=causal, scale=1.,
-                softmax_precision=T.FLOAT, q_num_heads=heads, kv_num_heads=kv_heads)
+            q = "rotated" if scale is None else "query"
+            add("Attention", [q, "keys", "keys"], "out", is_causal=causal,
+                softmax_precision=T.FLOAT, q_num_heads=heads, kv_num_heads=kv_heads,
+                **({} if scale is None else {"scale": 1.}))
+            for value in arithmetic:
+                nodes[-1].metadata_props.add(key="muxrt.attention.arithmetic", value=value)
             add("Squeeze", ["out", "axis"], "matrix")
             add("Cast", ["matrix"], "a", to=T.FLOAT)
             add("Neg", ["a"], "b")
@@ -208,6 +213,16 @@ class StandardDecoderTest(unittest.TestCase):
                        dict(restore=(6, 4)), dict(bypass=True)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.grouped(**change)
+
+    def test_attention_arithmetic_binds_graph_identity(self):
+        standard = self.graph(scale=None)
+        explicit = self.graph(scale=None, arithmetic=("bf16-steps",))
+        self.assertEqual(standard.nodes[-2]["op"], "causal_sdpa")
+        self.assertEqual(explicit.logical_graph(), self.graph().logical_graph())
+        self.assertNotEqual(standard.logical_graph(), explicit.logical_graph())
+        for invalid in (("unknown",), ("bf16-steps", "bf16-steps")):
+            with self.assertRaisesRegex(ValueError, "attention arithmetic"):
+                self.graph(scale=None, arithmetic=invalid)
 
     def test_normalize(self):
         graph = self.graph()

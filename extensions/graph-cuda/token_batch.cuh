@@ -116,11 +116,11 @@ struct AttentionSlice {
 };
 using AttentionBatch=muxrt::cuda::RequestRows<AttentionSlice,panels::ScatteredRows::requests>;
 
-template<int Queries>
+template<int Queries,bool Sdpa=false>
 __global__ void batch_attention(const __grid_constant__ AttentionBatch batch,int n,int kv,int width,int stride) {
     auto row=batch.get();
     if (blockIdx.y*Queries>=row.rows) return;
-    attention_block<Queries>(row.q,row.k,row.v,row.out,n,kv,width,row.first,stride);
+    attention_block<Queries,0,0,0,Sdpa>(row.q,row.k,row.v,row.out,n,kv,width,row.first,stride);
 }
 
 static TensorBatch attention_batch(const Instruction& inst,size_t limit) {
@@ -149,7 +149,7 @@ static TensorBatch attention_batch(const Instruction& inst,size_t limit) {
             }
         }
         for (auto& profile:profiles) if (profile.end)
-            profile.warps=tail_warps(width,profile.end,profile.requests==1 ? profile.tail : 0);
+            profile.warps=tail_warps(width,profile.end,!inst.sdpa && profile.requests==1 ? profile.tail : 0);
 
         auto launch=[&](int only,int warps) {
             int groups=0,group_end=0,tail=0,tail_end=0;
@@ -183,12 +183,14 @@ static TensorBatch attention_batch(const Instruction& inst,size_t limit) {
             }
             if (groups) {
                 int stride=group_end+2;
-                batch_attention<8><<<dim3(n/width,groups,tiled_requests),256,8*stride*sizeof(float)>>>(
+                auto kernel=inst.sdpa ? batch_attention<8,true> : batch_attention<8>;
+                kernel<<<dim3(n/width,groups,tiled_requests),256,8*stride*sizeof(float)>>>(
                     tiles,n,kv,width,stride);
                 check(cudaGetLastError());
             }
             if (tail) {
-                batch_attention<1><<<dim3(n/width,tail,tail_requests),32*warps,tail_end*sizeof(float)>>>(
+                auto kernel=inst.sdpa ? batch_attention<1,true> : batch_attention<1>;
+                kernel<<<dim3(n/width,tail,tail_requests),32*warps,tail_end*sizeof(float)>>>(
                     tails,n,kv,width,tail_end);
                 check(cudaGetLastError());
             }

@@ -266,6 +266,7 @@ struct Instruction {
     B* shared_prefill=nullptr;
     int min_blas_rows=1;
     int score_window=0;
+    bool sdpa=false;
     bool prompt_tail=false;
     uint32_t skip_limit=0;
     uint32_t coalesce_rows=0;
@@ -502,7 +503,7 @@ struct Instruction {
             int grouped=grouped_queries(first,rows,width);
             if (grouped) {
                 int stride=first+grouped+2;
-                auto kernel=width==128 ? causal_attention<8,128> :
+                auto kernel=sdpa ? causal_attention<8,0,0,true> : width==128 ? causal_attention<8,128> :
                             width==64 ? causal_attention<8,64> : causal_attention<8>;
                 kernel<<<dim3(n/width,grouped/8),256,8*stride*sizeof(float)>>>(
                     a,k,v,out,n,args[1].shape[1],width,first,stride);
@@ -510,7 +511,7 @@ struct Instruction {
                 if (grouped==rows) return;
             }
             int tail=rows-grouped;
-            int warps=tail_warps(width,end,tail);
+            int warps=tail_warps(width,end,sdpa ? 0 : tail);
             if (!warps) {
                 auto kernel=width==64 ? staged_kernel<64>(end) : staged_kernel<128>(end);
                 kernel<<<dim3(n/width,1,width/ValueStage::features),ValueStage::threads,ValueStage::bytes(end)>>>(
@@ -518,7 +519,8 @@ struct Instruction {
                 check(cudaGetLastError());
                 return;
             }
-            direct_kernel(width,end)<<<dim3(n/width,tail),32*warps,end*sizeof(float)>>>(
+            auto kernel=sdpa ? causal_attention<1,0,0,true> : direct_kernel(width,end);
+            kernel<<<dim3(n/width,tail),32*warps,end*sizeof(float)>>>(
                 a+grouped*n,k,v,out+grouped*n,n,args[1].shape[1],width,first+grouped,end);
         } else if (op == Op::softmax) {
             normalize<<<rows,32>>>(a,out,cols,stride);
@@ -545,7 +547,7 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
     static const std::map<string,Op> ops = {{"input",Op::input},{"embedding",Op::embedding},{"matmul",Op::matmul},
         {"transpose",Op::transpose},{"softmax",Op::softmax},{"relu",Op::relu},
         {"add",Op::add},{"mul",Op::mul},{"linear",Op::linear},{"silu",Op::silu},
-        {"rms",Op::norm},{"rotary",Op::rotary},{"causal_gqa",Op::gqa}};
+        {"rms",Op::norm},{"rotary",Op::rotary},{"causal_gqa",Op::gqa},{"causal_sdpa",Op::gqa}};
     require(ops.count(name), "unknown graph op "+name);
     const Op op = ops.at(name);
     size_t count = op==Op::input ? 0 : op==Op::rotary || op==Op::gqa ? 3 :
@@ -646,7 +648,7 @@ struct SharedBindings {
     };
     std::map<size_t,Entry> entries;
     static bool compatible(const Instruction& a,const Instruction& b) {
-        if (a.op!=b.op || a.shape!=b.shape || a.args.size()!=b.args.size() ||
+        if (a.op!=b.op || a.sdpa!=b.sdpa || a.shape!=b.shape || a.args.size()!=b.args.size() ||
             a.axis!=b.axis || a.append!=b.append || a.width!=b.width || a.eps!=b.eps ||
             a.last_only!=b.last_only || a.skip_limit!=b.skip_limit || a.measure!=b.measure ||
             a.coalesce_rows!=b.coalesce_rows ||
@@ -880,7 +882,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             return value;
         };
         for (const auto& ref:node.at("args")) args.push_back(operand(ref));
-        if (name=="causal_gqa") require(node.at("width").is_number_integer() &&
+        if (causal_op(name)) require(node.at("width").is_number_integer() &&
             node.at("width")>0 && node.at("width")<=256,"invalid attention width");
         if (name=="rms" && node.contains("width"))
             require(node.at("width").is_number_unsigned() && node.at("width")>0 &&
@@ -961,6 +963,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         }
         bool last_only=narrow && i>=tail_start;
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
+        inst.sdpa=name=="causal_sdpa";
         // Bind packed decode before copying its instruction into the native
         // phase. A combined plan may override only single-row launches.
         if (policy->enabled() && (op==Op::linear || op==Op::gated) && inst.args[1].packed) {

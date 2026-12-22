@@ -253,7 +253,12 @@ def onnx_graph(path, *, row_range=None, bindings=None):
                 raise ValueError(f"{name}: inconsistent query scale")
             if graph.shapes[k][1] != width*kv:
                 raise ValueError(f"{name}: inconsistent KV heads")
-            batched[name] = graph.emit(name, "causal_gqa", [q, k, v], width=width)
+            arithmetic = [m.value for m in node.metadata_props if m.key == "muxrt.attention.arithmetic"]
+            if arithmetic not in ([], ["bf16-steps"]):
+                raise ValueError(f"{name}: invalid attention arithmetic")
+            # A pre-scaled query represents the original explicit BF16 pattern.
+            op = "causal_gqa" if arithmetic or scale is not None else "causal_sdpa"
+            batched[name] = graph.emit(name, op, [q, k, v], width=width)
             continue
         # Collapse only a complete FP32 SiLU expression with one final
         # BF16 rounding. A sigmoid stored in BF16 has different semantics.

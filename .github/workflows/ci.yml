@@ -58,6 +58,12 @@ jobs:
             tests/fixtures/graph_operator/projection_plan.cpp -o "$RUNNER_TEMP/projection-plan"
           "$RUNNER_TEMP/projection-plan"
 
+      - name: Check bounded graph replay without a GPU
+        run: |
+          native=src/plugins/devices/cuda/native
+          c++ -Wall -Wextra -Werror -std=c++17 -I"$native/include" "$native/tests/replay_shapes.cpp" -o "$RUNNER_TEMP/replay-shapes"
+          "$RUNNER_TEMP/replay-shapes"
+
       - name: Check CUDA runtime library selection without a GPU
         run: sh src/plugins/devices/cuda/native/tests/cublas_loader.sh
 

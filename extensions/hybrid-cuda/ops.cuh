@@ -29,6 +29,11 @@ __global__ void append_kv(const DecodeInput* step,const B* pair,B* k,B* v,int wi
         v[at]=pair[width+i];
     }
 }
+__global__ void gather_ids(const int* tokens,const B* embedding,B* x,int width) {
+    int t=blockIdx.x;
+    for(int i=threadIdx.x;i<width;i+=blockDim.x)
+        x[t*width+i]=embedding[size_t(tokens[t])*width+i];
+}
 __global__ void gather(TokenWindow tokens,const B* embedding,B* x,int width) {
     int t=blockIdx.x;
     for(int i=threadIdx.x;i<width;i+=blockDim.x)

@@ -1,3 +1,5 @@
+#include <muxrt/replay_shapes.hpp>
+#include <tuple>
 #include <initializer_list>
 #include <muxrt/launch_profile.hpp>
 #include <muxrt/cuda_graph.cuh>
@@ -50,6 +52,7 @@ class Decoder final : public llm::Generation {
     size_t score_limit=0;
     DecodeInput* input;
     std::vector<muxrt::cuda::CapturedGraph> decode;
+    muxrt::cuda::ReplayShapes<std::tuple<int,int,bool>,muxrt::cuda::CapturedGraph> prefill;
     #ifdef MUXRT_HYBRID_CUBLAS
     std::optional<muxrt::cuda::Bf16Gemm> gemm;
     #ifdef MUXRT_HYBRID_LT
@@ -244,8 +247,15 @@ class Decoder final : public llm::Generation {
 #ifdef MUXRT_CAPTURE_OPERANDS
         operands.begin(first,row.need_logits);
 #endif
+        muxrt::cuda::CapturedGraph* replay=nullptr;
+#ifndef MUXRT_CAPTURE_OPERANDS
+        if(first==0 && n>1 && row.need_logits && row.greedy_token &&
+           size_t(n)*sizeof(int)<=size_t(s.vocab)*sizeof(B))
+            replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr});
+#endif
         auto launch=[&](const DecodeInput* step) {
             if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
+            else if(replay) gather_ids<<<n,256>>>(reinterpret_cast<const int*>(logits),embedding,x,s.hidden);
             else gather<<<n,256>>>(tokens,embedding,x,s.hidden);
             // The down projection stays in y until the next normalization.
             // Only the last block may produce a partial set of rows.
@@ -318,6 +328,10 @@ class Decoder final : public llm::Generation {
             DecodeInput current{tokens.ids[0],first};
             decode[row.cache.ids[0]*2+(row.greedy_logprob!=nullptr)].run_to_host([&]{launch(input);},selection,&pick,bytes,
                                                 {input,&current,sizeof(current)});
+        } else if(replay) {
+            // The classifier writes logits only after the embedding lookup.
+            replay->run_to_host([&]{launch(nullptr);},selection,&pick,bytes,
+                                {logits,tokens.ids,size_t(n)*sizeof(int)});
         } else {
             launch(nullptr);
             if(!row.need_logits) return {};

@@ -24,6 +24,20 @@ smaller of 8192 and the model limit. For greedy decoding the GPU selects the win
 Other sampling policies still receive the full vocabulary. The fixed pool
 reserves prompt scratch and per-head controls when loading the plan.
 
+For fresh greedy prompts, the worker can replay a CUDA graph for the
+entire prefill. The key includes the session slot, exact row count and
+whether the caller wants a log probability. The first matching request
+runs normally. A second match in the previous eight eligible requests
+can trigger recording. Each worker keeps up to four graphs and replaces
+the least recently used one only after 32 requests without a hit on it.
+Recording has a one-time cost. This policy does not pad rows or replay
+continuations, partial prompts or sampling requests.
+
+Each replay uploads the new IDs into the inactive logits buffer before
+embedding lookup. The classifier overwrites that buffer at the end.
+Small vocabularies without enough space, single tokens and operand
+diagnostics use the existing paths. Graphs never own model state.
+
 From the repository root, set HOST to the installed chat binary, MODEL to
 the original checkpoint and CUDA_HOME to the toolkit root. Use a host built
 with native-chat and keep the native GPU probe next to it.
@@ -32,10 +46,13 @@ with native-chat and keep the native GPU probe next to it.
 extensions/hybrid-cuda/build.sh "$(dirname "$HOST")/../plugins"
 "$HOST" chat "$MODEL" 'What is the capital of France?' 16
 extensions/hybrid-cuda/check.sh "$HOST" "$MODEL" replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json
+extensions/hybrid-cuda/check-replay.sh "$HOST" "$MODEL" replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json
 ```
 
 The check compares two live slots against serial requests, changes the
 prefill boundary, then regenerates each prediction from its full prefix.
+The replay test compares two simultaneous slots and alternating score
+requests with fresh processes on distinct prompts of the same length.
 See the [native measurements](../../replays/evidence/graph-checkpoint/native-hybrid/).
 
 When the SDK has cuBLAS headers (optionally set MUXRT_CUBLAS_ROOT),

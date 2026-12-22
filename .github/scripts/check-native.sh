@@ -34,6 +34,17 @@ while IFS= read -r file; do
             echo "Unexpected runtime dependency in $file" >&2
             exit 1
         fi
+    elif [[ $file == ./tokenizer.json && ! -x $file ]]; then
+        # Vocabulary entries and merge pairs are data. Still inspect the
+        # rest of the document, including any unfamiliar launch settings.
+        metadata=$(jq -ce 'if (.model.vocab | type) == "object" and
+            (.model.vocab | all(.[]; type == "number")) and
+            (.model.merges | type) == "array"
+            then del(.model.vocab, .model.merges) else . end' "$file")
+        if grep -Ei "$tools" <<<"$metadata" >/dev/null; then
+            echo "Unexpected interpreter in $file" >&2
+            exit 1
+        fi
     elif [[ -x $file || $file == *.json || $file == *.jsonl || $file == *.toml || $file == *.sh ]] &&
         grep -IiEq "$tools" "$file"; then
         echo "Unexpected interpreter in $file" >&2

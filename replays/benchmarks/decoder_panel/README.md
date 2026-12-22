@@ -1,0 +1,40 @@
+# Installed decoder panel
+
+Measure a trusted decoder bundle from the repository root. The Rust client starts
+the installed executable directly. It does not link a reference engine. Use a
+bundle built from a checkpoint with weight auditing enabled. The client checks
+the host, probe, deployment, worker, manifest and packed weights before launch.
+These checks identify local inputs. They do not authenticate the publisher.
+
+Set BUNDLE to the absolute path of the decoder and PANEL to the uncompressed
+quality panel. PANEL contains a tokenizer SHA-256 in `tokenizer`, a letter-to-ID
+map in `letters` and an ordered `rows` array with `tokens` and `answer` for
+each question. The historical comparison requires the [prefixed MMLU-Pro
+subset](../../evidence/agent-mix/channel/README.md#quality). Only the labels and
+panel fingerprint are redistributed. The fixed timing fixture stores synthetic
+IDs in the original serialized order from the archived seed 2901.
+
+```sh
+set -eu
+bench=replays/benchmarks/decoder_panel
+work=$(mktemp -d)
+trap 'rm -r -- "$work"' EXIT
+gzip -dc "$bench/timing.json.gz" > "$work/timing.json"
+MUXRT_CACHE="$work/cache" cargo run --locked --release -p muxrt --features native-text \
+  --example decoder_panel -- "$BUNDLE" "$work/timing.json" "$PANEL" > "$work/native.json"
+bash "$bench/compare.sh" "$work/native.json"
+```
+
+For each of two process launches, prewarm with six requests and record 24
+requests cycling through 16, 128 and 512 prompt IDs. Measure from the first
+pipe write to receipt of the first complete response line. Resume the same
+session for 15 more tokens and time through delivery of the final line.
+The first token must match the first element of the final sequence.
+A separate process answers each question in both directions. Disagreement
+aborts the capture.
+
+The comparison uses archived peer samples and independently recomputes
+medians and correct answers. Row numbers start at zero. The two native launches
+are consecutive, with no live peer between them. No memory sampling takes
+place. Use this report for regression diagnosis only. Release qualification
+requires fresh alternating runs, matched settings and memory measurements.

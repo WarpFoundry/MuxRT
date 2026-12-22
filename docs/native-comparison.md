@@ -37,6 +37,8 @@ each pair, failures, cold latency, resident latency, completed units per
 second and peak GPU memory including child processes with sampling interval.
 Record all regressions. Launch time cannot qualify a resident win.
 
+For native graph decoder regression, use the [installed panel](../replays/benchmarks/decoder_panel/README.md). Its historical comparison cannot qualify a new release.
+
 ## Dense BF16 streaming comparison
 
 Measure streaming throughput with an independent reference engine.

@@ -4,6 +4,28 @@
 
 namespace hybrid {
 using B=__nv_bfloat16;
+// One warp produces eight columns. Replicate the activation row in registers
+// to keep the same K traversal as a complete BF16 matrix tile.
+__global__ void tail_product(const B* x,const B* w,B* y,int n,int k) {
+    int lane=threadIdx.x, col=(blockIdx.x*blockDim.y+threadIdx.y)*8;
+    if(col>=n) return;
+    x+=blockIdx.y*k;
+    w+=size_t(min(col+lane/4,n-1))*k;
+    float a=0,b=0,c=0,d=0;
+    for(int i=(lane%4)*2;i<k;i+=16) {
+        unsigned q=*reinterpret_cast<const unsigned*>(x+i);
+        unsigned r=*reinterpret_cast<const unsigned*>(x+i+8);
+        unsigned u=*reinterpret_cast<const unsigned*>(w+i);
+        unsigned v=*reinterpret_cast<const unsigned*>(w+i+8);
+        asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
+            "{%0,%1,%2,%3}, {%4,%4,%5,%5}, {%6,%7}, {%0,%1,%2,%3};"
+            : "+f"(a),"+f"(b),"+f"(c),"+f"(d) : "r"(q),"r"(r),"r"(u),"r"(v));
+    }
+    if(lane<4 && col+2*lane<n) {
+        y+=blockIdx.y*n+col+2*lane;
+        y[0]=B(a); if(col+2*lane+1<n) y[1]=B(b);
+    }
+}
 // Transpose independent 8x8 tiles. The permutation is its own inverse.
 __device__ int tile_index(int i) {
     return (i&~63) | ((i&7)<<3) | ((i>>3)&7);

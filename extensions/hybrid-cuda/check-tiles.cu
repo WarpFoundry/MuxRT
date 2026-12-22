@@ -61,6 +61,24 @@ void activation_case(int width,int rows) {
     check(cudaDeviceSynchronize());
     gate.compare(out);
 }
+// Compare a partial branch and its last row against the same weights in
+// a complete WMMA tile. Guard the compact output at both ends.
+void branch_case(int n,int k,int rows) {
+    int width=(n+15)/16*16, count=(rows+15)/16*16;
+    Buffer<B> input(count*k),weight(width*k),full(count*width),tail(rows*n+2);
+    fill(input.data,count*k,41);
+    fill(weight.data,width*k,137);
+    tail.data[0]=tail.data[rows*n+1]=B(9.f);
+    tiles<1><<<dim3(width/16,count/16),32>>>(input.data,weight.data,full.data,width,k);
+    tail_product<<<dim3((n+31)/32,rows),dim3(32,4)>>>(input.data,weight.data,tail.data+1,n,k);
+    check(cudaDeviceSynchronize());
+    if(float(tail.data[0])!=9.f || float(tail.data[rows*n+1])!=9.f)
+        throw std::runtime_error("branch projection overrun");
+    for(int r=0;r<rows;++r)
+        if(std::memcmp(full.data+r*width,tail.data+1+r*n,n*sizeof(B)))
+            throw std::runtime_error("partial projection disagrees with full tile");
+}
+
 void norm_case(int width,int rows) {
     Buffer<B> x(rows*width),w(width),one(rows*width),many(rows*width);
     fill(x.data,rows*width,7);
@@ -192,6 +210,10 @@ int main() try {
     for(int width:{16,144,768,3584})
         for(int rows:{16,48,128,512}) activation_case(width,rows);
     puts("16 interleaved activation shapes matched");
+    for(int width:{1,2,3,7,8,9,15,16,17,31,32,33,63,129,486})
+        for(int depth:{16,96,176,1024})
+            for(int rows:{1,15,17}) branch_case(width,depth,rows);
+    puts("180 partial projection shapes matched complete tiles");
     for(int rows:{4,12,128,512}) {
         window_case<false>(144,rows);
         window_case<true>(464,rows);

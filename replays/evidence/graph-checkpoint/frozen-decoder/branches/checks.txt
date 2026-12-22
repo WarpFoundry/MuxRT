@@ -1,0 +1,9 @@
+512 capacity checks and 30 split/resume cases passed
+16 interleaved activation shapes matched
+180 partial projection shapes matched complete tiles
+8 rolling window shapes matched on reset and resume
+12 tiled scan shapes matched controls, outputs and resumed states
+27 decode attention shapes matched
+40 normalization shapes matched with and without residuals
+20 batched layouts matched the causal reference
+15 causal attention shapes and 3 reset/resume scans matched

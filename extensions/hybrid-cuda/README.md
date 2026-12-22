@@ -155,6 +155,15 @@ worker projects both adjacent control matrices together. Each row stores
 the first control followed by the second. The scan still consumes one
 float4 per head.
 
+When a projection group contains a width that is not a multiple of 16,
+its remaining rows use a BF16 matrix multiply with FP32 accumulation.
+The worker makes this decision before concatenating decode projections.
+One warp computes up to eight output columns, filling unused lanes with
+the final valid column and storing only the requested results. This keeps
+the same reduction order as the full native tile across odd-width packing.
+The hidden dimension is always a multiple of 16. No extra cache or
+persistent padding is required.
+
 For the largest prefix of complete 16-row groups the feed-forward layer
 can use one GEMM for adjacent gate and up weights. The activation reads
 both vectors from each output row and writes a compact matrix in unused

@@ -91,6 +91,10 @@ class Decoder final : public llm::Generation {
     // Only a single row has the same layout before and after concatenation.
     // Both arenas may include padding. Never read through a gap.
     void project(const B* x,int rows,std::initializer_list<Branch> branches,bool contiguous=true) {
+        // Branch packing must not demote a matrix tile to a scalar
+        // reduction when one sibling has a partial output tile.
+        bool mixed=false;
+        for(auto branch:branches) mixed|=branch.width%16!=0;
         auto it=branches.begin();
         while(it!=branches.end()) {
             Branch group=*it++;
@@ -98,7 +102,12 @@ class Decoder final : public llm::Generation {
                   group.weight+size_t(group.width)*s.hidden==it->weight &&
                   group.output+group.width==it->output)
                 group.width+=(it++)->width;
-            linear(x,group.weight,group.output,rows,group.width,s.hidden);
+            if(mixed) {
+                int bulk=group.width%16 ? 0 : rows/16*16;
+                if(bulk) linear(x,group.weight,group.output,bulk,group.width,s.hidden);
+                if(rows>bulk) tail_product<<<dim3((group.width+31)/32,rows-bulk),dim3(32,4)>>>(
+                    x+bulk*s.hidden,group.weight,group.output+bulk*group.width,group.width,s.hidden);
+            } else linear(x,group.weight,group.output,rows,group.width,s.hidden);
         }
     }
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live) {

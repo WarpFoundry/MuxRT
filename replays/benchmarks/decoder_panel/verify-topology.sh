@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Replay two compiled checkpoints against one frozen SDK and service installation.
 set -euo pipefail
-[[ $# == 3 ]] || { echo "expected HOST FIXTURE NEW_REPORT_DIR" >&2; exit 2; }
+expected=
+if [[ ${1:-} == --expected-inputs ]]; then
+    expected=$(realpath -e "${2:?frozen input manifest}")
+    shift 2
+fi
+[[ $# == 3 ]] || { echo "expected [--expected-inputs SHA256_FILE] HOST FIXTURE NEW_REPORT_DIR" >&2; exit 2; }
 host=$(realpath -e "$1")
 fixture=$(realpath -e "$2")
 mkdir "$3"
@@ -16,6 +21,11 @@ manifest() {
 }
 manifest >"$out/installed.sha256"
 (cd "$fixture" && sha256sum prompts.json reference.json {pt2,onnx}/{config.json,model.safetensors,tokenizer.json}) >"$out/inputs.sha256"
+
+if [[ -n $expected ]] && ! cmp -s "$expected" "$out/inputs.sha256"; then
+    echo "fixture differs from frozen prompts, reference or checkpoint" >&2
+    exit 2
+fi
 for name in config.json model.safetensors tokenizer.json; do
     cmp "$fixture"/{pt2,onnx}/"$name"
 done

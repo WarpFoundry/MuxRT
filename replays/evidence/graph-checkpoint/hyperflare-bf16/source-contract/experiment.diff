@@ -1,0 +1,40 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -284,16 +284,25 @@
+ // Normalization factors and gates are shared by every value in a head.
+ template<bool Tiled=false,bool Log=false>
+-__global__ void controls(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
++__global__ void controls(B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
+                          float4* prepared,int heads,int keys,int values,int gate_padding=0) {
+     int h=blockIdx.x,head=h%heads;
+-    const B* q=packed+(h/heads)*heads*(2*keys+values)+head*keys;
+-    const B* k=q+heads*keys;
++    B* q=packed+(h/heads)*heads*(2*keys+values)+head*keys;
++    B* k=q+heads*keys;
+     float qq=0,kk=0;
+     for(int j=threadIdx.x;j<keys;j+=32) {
+         int at=Tiled ? tile_index(j) : j;
+         float u=float(q[at]),z=float(k[at]);
+-        qq+=u*u; kk+=z*z;
++        qq+=float(B(u*u)); kk+=float(B(z*z));
++    }
++    auto factor=[](float squares) {
++        float den=float(B(float(B(sum(squares)))+1e-6f));
++        return float(B(rsqrtf(den)));
++    };
++    float iq=factor(qq),ik=factor(kk);
++    for(int j=threadIdx.x;j<keys;j+=32) {
++        int at=Tiled ? tile_index(j) : j;
++        q[at]=B(float(q[at])*iq);
++        k[at]=B(float(k[at])*ik);
+     }
+-    float iq=rsqrtf(sum(qq)+1e-6f),ik=rsqrtf(sum(kk)+1e-6f);
+     if(!threadIdx.x) {
+         int offset=h+(h/heads)*gate_padding;
+@@ -301,5 +310,5 @@
+         float power=-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt)));
+         float decay=Log ? power : expf(power);
+-        prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[offset])))));
++        prepared[h]=make_float4(1.f,1.f,decay,float(B(sigmoid(float(b[offset])))));
+     }
+ }

@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**冻结图数值复现**　[两种离线环境及跨拓扑复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/source-contract/) 072a2345 试验工作者在冻结非周期图的 88 个位置全部匹配。AxonMill 52ea91b 用同一 PT2 在一套环境重现全部 384 个源图选择，在另一套检测到 24 个选择变化。新增输入清单核验。BF16 中间舍入实验虽少漏一题，但连续生成与冻结图均回退，不采用。
+
 **按部署会话数预留状态**　[单会话对照及同包双容量复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/capacity/) 391fdeee 试验包的单会话显存采样为 1648 MiB，对照 1658 MiB。24 项时延通过，300 轮双模型生命周期通过。6e07aa3d 整包检查已纳入显存判定。50 份历史记录复核仍漏 3 题，两个入口的对照有 1 题分数变化。未发布。
 
 **预填充分块复核**　[完整题集](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/schedule/) 的 1,152 次原生请求通过进度和分数检查。对照正逆序中两题图容量顺序变化，分数也变化，选择一致。试验包加入全题切分检查。原逐题准入标准不变。

@@ -367,7 +367,9 @@ muxrt-cuda-probe in a temporary installation.
 ```sh
 cargo build --locked --release -p muxrt --features decoder-chat --example verify_generation
 cp target/release/examples/verify_generation "$INSTALL/bin/"
-bash replays/benchmarks/decoder_panel/verify-topology.sh "$INSTALL/bin/muxrt" FIXTURE NEW_REPORT_DIR
+bash replays/benchmarks/decoder_panel/verify-topology.sh \
+    --expected-inputs replays/evidence/graph-checkpoint/frozen-decoder/inputs.sha256 \
+    "$INSTALL/bin/muxrt" FIXTURE NEW_REPORT_DIR
 ```
 
 Use the fixture from AxonMill tests/check_frozen_decoder.py. Each frontend

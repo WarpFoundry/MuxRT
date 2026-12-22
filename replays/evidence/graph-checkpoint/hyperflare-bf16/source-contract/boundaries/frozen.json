@@ -1,0 +1,41 @@
+{
+  "positions": 88,
+  "matching_prefix": 81,
+  "full_mismatches": [
+    {
+      "prompt": 6,
+      "step": 5,
+      "expected": 208,
+      "full": 297,
+      "incremental": 297,
+      "same_prefix": true
+    },
+    {
+      "prompt": 9,
+      "step": 2,
+      "expected": 248,
+      "full": 162,
+      "incremental": 162,
+      "same_prefix": true
+    }
+  ],
+  "incremental_mismatches": [
+    {
+      "prompt": 6,
+      "step": 5,
+      "expected": 208,
+      "full": 297,
+      "incremental": 297,
+      "same_prefix": true
+    },
+    {
+      "prompt": 9,
+      "step": 2,
+      "expected": 248,
+      "full": 162,
+      "incremental": 162,
+      "same_prefix": true
+    }
+  ],
+  "state_mismatches": []
+}

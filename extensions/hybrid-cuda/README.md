@@ -101,3 +101,26 @@ For bitwise schedule checks on a CUDA development machine, build
 and run the executable. It compares causal attention with grouped and
 independent queries, plus reset and resumed state updates at three key
 widths. Full prompt and answer replays remain separate.
+
+### Projection plans
+
+When both CUDA BLAS headers are present the worker can select a cuBLASLt
+plan per output width, prompt tile count and reduction width. Only full
+BF16 tiles with 256-byte aligned views enter the lookup. The search
+permits a wider set of algorithms, then rejects any result that needs
+scratch. Split reductions are disabled. A missing optional library,
+unsupported shape or unaligned view falls back to the original projection.
+An error after submitting the selected operation fails the request.
+The worker owns layouts for its lifetime and binds fresh addresses at
+each call. The shared loader does not require a link-time BLAS dependency.
+
+Run the following from the repository root on a CUDA 13 test host with
+the optional BLAS package installed. It compares 48 shapes at two base
+offsets, checks the unaligned fallback and exits 2 if none ran via Lt.
+
+```sh
+nvcc -O3 -std=c++17 --default-stream per-thread -arch=native \
+    -Isrc/plugins/devices/cuda/native/include -I"$MUXRT_CUBLAS_ROOT/include" \
+    extensions/hybrid-cuda/check-projections.cu -ldl -o "$TMPDIR/check-projections"
+"$TMPDIR/check-projections"
+```

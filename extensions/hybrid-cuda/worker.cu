@@ -4,6 +4,10 @@
 #include "ops.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
+#if __has_include(<cublasLt.h>)
+#include <muxrt/bf16_lt.cuh>
+#define MUXRT_HYBRID_LT
+#endif
 #endif
 #include <muxrt/greedy.cuh>
 #include <muxrt/stream_interval.cuh>
@@ -36,10 +40,18 @@ class Decoder final : public llm::Generation {
     std::vector<muxrt::cuda::CapturedGraph> decode;
     #ifdef MUXRT_HYBRID_CUBLAS
     std::optional<muxrt::cuda::Bf16Gemm> gemm;
+    #ifdef MUXRT_HYBRID_LT
+    std::optional<muxrt::cuda::Bf16Lt> plans;
+    #endif
     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
         // Preserve the scalar reduction on incomplete tiles and decode rows.
         int bulk=gemm && n%16==0 ? rows/16*16 : 0;
-        if(bulk) gemm->product(w,x,y,n,k,bulk);
+        if(bulk) {
+            #ifdef MUXRT_HYBRID_LT
+            if(!plans->product(w,x,y,n,bulk,k))
+            #endif
+                gemm->product(w,x,y,n,k,bulk);
+        }
         if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k);
     }
     #endif
@@ -196,6 +208,9 @@ public:
         #ifdef MUXRT_HYBRID_CUBLAS
         if(s.chunk>=16 && muxrt::cuda::Bf16Gemm::supports_full_reduction())
             gemm.emplace().prepare(nullptr,true);
+        #ifdef MUXRT_HYBRID_LT
+        if(gemm) plans.emplace();
+        #endif
         #endif
         winner=static_cast<Choice*>(pool.take(sizeof(Choice),"greedy token"));
         std::vector<char> buffer(4<<20);

@@ -41,6 +41,7 @@ if [ "${2:-}" = --decoder-only ]; then
     test ! -e unexpected
     builder=$root/libexec/muxrt-graph
     test ! -e "$builder/providers"
+    if grep -aFq "src/products/muxrt/tools" "$host"; then echo "decoder runtime embeds Python adapter discovery" >&2; exit 1; fi
     test -x "$builder/smoke-decoder-bundle.sh"
     # Check the installed handoff and cleanup on CPU-only release runners.
     cat > optimizer <<'SH'

@@ -1,18 +1,28 @@
 //! Check only the distribution's own Python namespace. External wheels keep
 //! their interpreter-specific lookup and release-local exports stay private.
-use anyhow::{ensure, Context, Result};
-use plugin_core::manifest::{Manifest, FILE_NAME, PLUGIN_PACKAGE};
+use anyhow::Result;
+#[cfg(feature = "checkpoint-providers")]
+use anyhow::{ensure, Context};
+use plugin_core::manifest::PLUGIN_PACKAGE;
+#[cfg(feature = "checkpoint-providers")]
+use plugin_core::manifest::{Manifest, FILE_NAME};
+#[cfg(feature = "checkpoint-providers")]
 use std::{fs, path::Path};
 
 pub(super) fn check_module(module: &str) -> Result<()> {
     if module.split('.').next() != Some(PLUGIN_PACKAGE) {
         return Ok(());
     }
+    #[cfg(not(feature = "checkpoint-providers"))]
+    anyhow::bail!("unavailable installed plugin {module}: checkpoint providers disabled");
+    #[cfg(feature = "checkpoint-providers")]
     let tools = super::adapter_tools();
+    #[cfg(feature = "checkpoint-providers")]
     check_export(tools.parent().context("missing product directory")?, module)
         .map_err(|error| anyhow::anyhow!("unavailable installed plugin {module}: {error:#}"))
 }
 
+#[cfg(feature = "checkpoint-providers")]
 fn check_export(product: &Path, module: &str) -> Result<()> {
     let (package, export) = module.rsplit_once('.').context("missing plugin export")?;
     ensure!(
@@ -48,4 +58,11 @@ fn check_export(product: &Path, module: &str) -> Result<()> {
         "missing implementation of {module}"
     );
     Ok(())
+}
+
+#[test]
+#[cfg(not(feature = "checkpoint-providers"))]
+fn native_build_does_not_discover_installed_python_plugins() {
+    assert!(check_module(&format!("{PLUGIN_PACKAGE}.example")).is_err());
+    assert!(check_module("external.example").is_ok());
 }

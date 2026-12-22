@@ -2,6 +2,8 @@
 
 ## 2026-12-23 安装包复测
 
+[预填充切分复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-rounding/)　实验版首层归一化按原窗口选归约方式。384 题在上限 512 和 16 之间的选择分歧由 21 降为 0，分数分歧由 312 降为 0。仍漏 3 道历史必保题。未重测整包时延。
+
 [原始权重与两种图制品](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/)　两套包各自的三个入口在正逆序 1728 个位置选择和分数相同。默认包 512 首响应四轮均慢，漏 5 道历史必保题。实验包通过 24 项时延，仍漏 3 题。两套包各完成 300 轮双模型测试，均未通过发布验收。
 
 ## Hyperflare 首版验收进度（2026-12-22）

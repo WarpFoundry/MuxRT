@@ -184,8 +184,16 @@ __global__ void packed_activation(const B* input,B* output,int channels,int elem
     *reinterpret_cast<uint4*>(output+i)=g;
 }
 
-inline void normalize(B* x,const B* w,B* y,int n,float eps,int rows) {
-    if(rows<=16 && n<=2048)
+inline void normalize(B* x,const B* w,B* y,int n,float eps,int rows,int window=0) {
+    // The trial short reduction uses a different FP32 summation tree.
+    // Choose it once per logical window, but launch only the granted rows.
+#ifdef MUXRT_TRIAL_PREFILL
+    const bool small=rows<=16 && window<=16;
+#else
+    (void)window;
+    const bool small=rows<=16;
+#endif
+    if(small && n<=2048)
         short_norm<8><<<rows,256>>>(x,w,y,n,eps);
     else norm<<<rows,32>>>(x,w,y,n,eps);
 }

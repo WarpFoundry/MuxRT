@@ -352,11 +352,12 @@ only real positions. When the checkpoint dimensions, window and scratch space pe
 one blocked recurrence and a request caps prefill below the window size,
 the trial asks the scheduler to end intermediate turns on 16-row boundaries
 when the cap permits a whole tile. This may add turns. The original window
-size controls the attention and recurrent arithmetic even on a one-row
+size controls input RMS reduction, attention and recurrence even on a one-row
 tail. Only the pending rows can be read or committed. Caps below 16 still
 use best-effort alignment. Run `bash extensions/hybrid-cuda/check-windows.sh HOST DEPLOYMENT PROMPTS`
 with the trial deployment and timing panel to check greedy ID and score
-stability across splits. The trial still fails the full
+stability across splits. Use the [full panel replay](../../replays/evidence/graph-checkpoint/hyperflare-bf16/window-rounding/)
+for the 16-row reduction boundary. The trial still fails the full
 answer retention check. Do not ship the trial binaries.
 
 The trial compiler passes `--trial-prefill` directly to the plugin build

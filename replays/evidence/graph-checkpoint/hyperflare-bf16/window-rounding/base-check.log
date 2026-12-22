@@ -1,0 +1,9 @@
+16 interleaved activation shapes matched
+180 partial projection shapes matched complete tiles
+8 rolling window shapes matched on reset and resume
+12 tiled scan shapes matched controls, outputs and resumed states
+27 decode attention shapes matched
+7 FP32 mean rounding cases matched
+40 normalization shapes matched with and without residuals
+30 split input normalization shapes matched
+15 causal attention shapes and 3 reset/resume scans matched

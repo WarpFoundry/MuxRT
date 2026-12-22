@@ -315,7 +315,7 @@ class Decoder final : public llm::Generation {
                 if(&l==&layers.back())
                     live=row.need_logits ? (n-1)%16+1 : 0;
                 if(pending) residual_norm(x,pending,l.input,unit,s.hidden,s.eps,n);
-                else normalize(x,l.input,unit,s.hidden,s.eps,n);
+                else normalize(x,l.input,unit,s.hidden,s.eps,n,row.prefill_window);
                 CAPTURE(1,x,n,s.hidden);
                 CAPTURE(2,unit,n,s.hidden);
                 mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window);

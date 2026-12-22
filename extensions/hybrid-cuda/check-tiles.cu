@@ -97,6 +97,28 @@ void mean_case(int width) {
         if(results.data[i]!=expected) throw std::runtime_error("unexpected mean rounding");
     }
 }
+// Include small magnitudes. The original fixed-point fixture has exact
+// squared sums for many rows and can hide a change in reduction order.
+void split_norm_case(int width) {
+    constexpr int rows=509;
+    Buffer<B> x(rows*width),w(width),whole(rows*width),part(rows*width);
+    unsigned seed=17;
+    for(int i=0;i<rows*width;++i) {
+        seed=1664525u*seed+1013904223u;
+        x.data[i]=B(ldexpf(float(int(seed>>16)-32768),-15-int(seed%11)));
+    }
+    fill(w.data,width,11);
+    normalize(x.data,w.data,whole.data,width,1e-6f,rows);
+    for(int limit:{1,7,16,17,31}) {
+        check(cudaMemset(part.data,0,part.bytes));
+        for(int start=0;start<rows;start+=limit) {
+            int count=rows-start<limit ? rows-start : limit;
+            normalize(x.data+start*width,w.data,part.data+start*width,width,1e-6f,count,rows);
+        }
+        check(cudaDeviceSynchronize());
+        whole.compare(part);
+    }
+}
 void norm_case(int width,int rows) {
     Buffer<B> x(rows*width),w(width),one(rows*width),many(rows*width);
     fill(x.data,rows*width,7);
@@ -294,6 +316,8 @@ int main() try {
     for(int width:{16,240,256,272,768,1024,1536,2032,2048,2064})
         for(int rows:{1,3,16,17}) norm_case(width,rows);
     puts("40 normalization shapes matched with and without residuals");
+    for(int width:{256,768,1024,1536,2048,2064}) split_norm_case(width);
+    puts("30 split input normalization shapes matched");
 #ifdef MUXRT_HYBRID_CUBLAS
     muxrt::cuda::Bf16Gemm gemm;
     if(!gemm.supports_full_reduction()) return 2;

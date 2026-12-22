@@ -1,0 +1,42 @@
+{
+  "panel_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "prompts": 30,
+  "runs": {
+    "local": {
+      "first_matches": 30,
+      "prefix_tokens": 436,
+      "shared_scores": 407,
+      "shared_mae": 0.015269550043034166
+    },
+    "packed": {
+      "first_matches": 29,
+      "prefix_tokens": 421,
+      "shared_scores": 407,
+      "shared_mae": 0.016404151465135318,
+      "device_ms": {
+        "16": 4.830175,
+        "128": 6.6484955,
+        "512": 17.7039515
+      }
+    }
+  },
+  "retention": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "required": 106,
+    "unstable_peer": [],
+    "failed_probes": false,
+    "candidates": {
+      "packed": {
+        "correct": 105,
+        "lost": [
+          4774,
+          7127,
+          7324,
+          7441
+        ],
+        "invalid": [],
+        "eligible": false
+      }
+    }
+  }
+}

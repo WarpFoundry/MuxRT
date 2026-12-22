@@ -53,10 +53,12 @@ __device__ __forceinline__ void rms_rotary_block(const B* x,const B* scale,const
     }
 }
 
-__device__ __forceinline__ void rotate_block(const B* x,const B* c,const B* s,B* y,int width,int n,int elements) {
+__device__ __forceinline__ void rotate_block(const B* x,const B* c,const B* s,B* y,int width,int head,int n,int elements) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i>=elements) return;
-    int channel=i%width, t=(i/n)*width+channel;
+    int channel=i%head;
+    if (channel>=width) { y[i]=x[i]; return; }
+    int t=(i/n)*width+channel;
     float other=channel<width/2 ? -float(x[i+width/2]) : float(x[i-width/2]);
     y[i]=rotated(x[i],other,c[t],s[t]);
 }
@@ -66,8 +68,8 @@ __global__ void rms_rotary(const B* x,const B* scale,const B* c,const B* s,B* y,
     rms_rotary_block<Width>(x,scale,c,s,y,heads,eps);
 }
 
-__global__ void rotate(const B* x,const B* c,const B* s,B* y,int width,int n,int elements) {
-    rotate_block(x,c,s,y,width,n,elements);
+__global__ void rotate(const B* x,const B* c,const B* s,B* y,int width,int head,int n,int elements) {
+    rotate_block(x,c,s,y,width,head,n,elements);
 }
 
 __device__ muxrt::cuda::bf16_detail::A value_tile(const B* page,int kv,int pair,int valid) {

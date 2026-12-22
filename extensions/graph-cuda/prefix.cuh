@@ -322,7 +322,7 @@ struct RewritePlan {
                     "invalid parallel linear plan");
             std::set<string> eligible,claimed;
             for (const auto& node:nodes)
-                if (node.at("op")=="rotary" || node.at("op")=="rms")
+                if (node.at("op")=="partial_rotary" || node.at("op")=="rotary" || node.at("op")=="rms")
                     eligible.insert(node.at("args").at(0).get<string>());
             for (const auto& item:pairs.items()) {
                 auto a=item.key(), b=item.value().get<string>();

@@ -14,6 +14,15 @@ AxonMill 6083f2a 在 RTX 5060 Ti 上用上述 24 条非预热提示核对 Qwen3.
 
 这是离线全前缀核对，随机提示没有标准答案。还需从 Torch 和 ONNX 分别完成整模型原生部署，验证增量续写，采集同精度服务耗时，并逐题核对带答案测试集。候选图暂不进入默认部署。
 
+## 部分通道旋转位置编码（2026-12-22）
+
+宿主 7cd45e27，AxonMill 1426b19，RTX 5060 Ti。以干净源码加本轮图执行器变更构建的 SM120 工作进程与实测二进制一致，SHA-256 为 666ac37e8ef74c1ad12e82536a9d611ee5ceb1a0c94628f6ba4e56f8e55b7952。复测见 AxonMill docs/prefix-plan.md 的 Partial split-half rotation 一节。
+
+- 新图节点 partial_rotary 在每个头内只旋转前缀。width 指定头宽，表宽指定参与旋转的通道数。普通执行和批量执行都按表宽定位时间行，按头宽定位通道。原全宽节点和融合条件保留。
+- 真实 Qwen3.5-0.8B 的 16 token CPU 导出图中，12 处查询和键的旋转结果与原图逐元素完全一致。头宽 256，旋转宽度 64。此项只验证离线提取。
+- 独立合成解码图覆盖头宽和旋转宽度组合 8/4、8/6、8/8、256/64。Torch Export 和标准 ONNX 进入同一逻辑图。每组通过原生服务和驻留进程回放 4 个请求，预填充分块上限取 1、7、16。24 组逐位置 logits 最大绝对误差均为零，生成 ID 一致。交错续写、取消与替换通过。未测整模型时延。
+- AxonMill 导出及规划相关测试 115 项通过。图构建测试 127 项中通过 124 项、跳过 3 项。MuxRT 原生工具链检查通过。
+
 ## 双入口递归图与 ONNX 往返（2026-12-22）
 
 MuxRT a5a9a0a7 和 AxonMill b4f237c 在 RTX 5060 Ti 上验证。使用 AxonMill 的 docs/prefix-plan.md 中 Import a recurrent decoder from either graph format 一节复现。清洁源码构建的 SM120 工作进程与下方矩阵递归测试的 SHA-256 一致。

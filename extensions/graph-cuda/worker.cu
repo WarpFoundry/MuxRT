@@ -522,7 +522,7 @@ struct Instruction {
                 args[3].weight+first*width,out,n/width,eps);
         } else if (op==Op::rotary) {
             auto d=args[1].shape[1];
-            rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,n,rows*n);
+            rotate<<<(rows*n+255)/256,256>>>(a,args[1].weight+first*d,args[2].weight+first*d,out,d,width,n,rows*n);
         } else if (op==Op::gqa) {
             auto k=append ? rhs : TokenRows<B>{args[1].get(frame,0)};
             auto v=append ? TokenRows<B>::paged(frame.input(args[2].input),end)
@@ -580,7 +580,7 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
     static const std::map<string,Op> ops = {{"input",Op::input},{"embedding",Op::embedding},{"matmul",Op::matmul},
         {"transpose",Op::transpose},{"softmax",Op::softmax},{"relu",Op::relu},
         {"causal_filter",Op::causal_filter},{"add",Op::add},{"mul",Op::mul},{"linear",Op::linear},{"silu",Op::silu},
-        {"rms",Op::norm},{"rotary",Op::rotary},{"causal_gqa",Op::gqa},{"causal_sdpa",Op::gqa}};
+        {"rms",Op::norm},{"rotary",Op::rotary},{"partial_rotary",Op::rotary},{"causal_gqa",Op::gqa},{"causal_sdpa",Op::gqa}};
     require(ops.count(name), "unknown graph op "+name);
     const Op op = ops.at(name);
     size_t count = op==Op::input ? 0 : op==Op::rotary || op==Op::gqa ? 3 :
@@ -607,7 +607,8 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
     } else if (op==Op::rotary) {
         auto table=args[1].shape;
         require(args[1].weight && args[2].weight && args[2].shape==table && table[0]==expected[0] &&
-                table[1]%2==0 && expected[1]%table[1]==0,"invalid rotary tables");
+                table[1]>0 && table[1]%2==0 && (name=="partial_rotary" ?
+                uint64_t(width)>table[1] && expected[1]%width==0 : expected[1]%table[1]==0),"invalid rotary tables");
     } else if (op==Op::gqa) {
         auto kv=args[1].shape;
         require(!args[0].weight && !args[1].weight && !args[2].weight && args[2].shape==kv &&
@@ -923,12 +924,15 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 node.at("width")>0 && node.at("width")<=128,"invalid matrix recurrence width");
         if (causal_op(name)) require(node.at("width").is_number_integer() &&
             node.at("width")>0 && node.at("width")<=256,"invalid attention width");
+        if (name=="partial_rotary") require(node.at("width").is_number_unsigned() &&
+                node.at("width")>0 && node.at("width")<=INT_MAX,"invalid rotary head width");
         if (name=="rms" && node.contains("width"))
             require(node.at("width").is_number_unsigned() && node.at("width")>0 &&
                     node.at("width")<=shape[1],"invalid RMS group width");
         auto eps=node.value("eps",0.f);
         auto width=node.value("width",0);
         auto op=name=="native" ? Op::native : resolve(name,shape,args,eps,width);
+        if (name=="rotary") width=args[1].shape[1];
         range.verify(op,args,shape);
         auto axis=prefix.verify(i,op,args);
         // In topological order all consumers are also inside this suffix.

@@ -35,10 +35,10 @@ __global__ void batch_rms_rotary(const __grid_constant__ TokenBatch batch,const 
     }
 }
 
-__global__ void batch_rotate(const __grid_constant__ TokenBatch batch,const B* c,const B* s,int width,int n) {
+__global__ void batch_rotate(const __grid_constant__ TokenBatch batch,const B* c,const B* s,int width,int head,int n) {
     auto row=batch.get();
     int offset=row.first*width;
-    rotate_block(row.x,c+offset,s+offset,row.y,width,n,row.count*n);
+    rotate_block(row.x,c+offset,s+offset,row.y,width,head,n,row.count*n);
 }
 
 __global__ void batch_element(const __grid_constant__ TokenBatch batch,Op op,int n) {
@@ -94,7 +94,7 @@ static TensorBatch token_batch(const Instruction& inst,size_t limit,bool matrix)
             auto kernel=inst.width==64 ? batch_rms_rotary<64> : batch_rms_rotary<128>;
             kernel<<<grid,32>>>(rows,args[1].weight,args[2].weight,args[3].weight,n/inst.width,inst.eps);
         } else if (inst.op==Op::rotary) {
-            batch_rotate<<<grid,256>>>(rows,args[1].weight,args[2].weight,args[1].shape[1],n);
+            batch_rotate<<<grid,256>>>(rows,args[1].weight,args[2].weight,args[1].shape[1],inst.width,n);
         } else {
             batch_element<<<grid,256>>>(rows,inst.op,n);
         }

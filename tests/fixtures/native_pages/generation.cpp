@@ -421,6 +421,18 @@ int main() {
     limits.prefill_alignment = 16;
     assert(limits.prefill_work(0, 254, 127) == 80);
     assert(limits.prefill_work(0, 30, 15) == 15);
+    // A partial grant must not span two tiles, even on the final turn.
+    for (unsigned tile : {2u, 3u, 16u, 64u}) {
+        limits.prefill_alignment = tile;
+        for (unsigned cap = 1; cap < tile; ++cap)
+            for (unsigned start = 0; start < 2*tile; ++start)
+                for (unsigned left = 1; left <= 128; ++left) {
+                    unsigned take = limits.prefill_work(start, left, cap);
+                    assert(take > 0 && take <= cap && take <= left);
+                    assert(start / tile == (start+take-1) / tile);
+                    assert(take == cap || take == left || (start+take) % tile == 0);
+                }
+    }
     limits.preserve_tiles = false;
     limits.prefill_alignment = 0;
     try { limits.pages(); assert(false); } catch (const std::invalid_argument&) {}

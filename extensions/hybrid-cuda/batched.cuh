@@ -23,6 +23,8 @@ inline int attention_grant(int rows,int length,int heads,int context,
 __global__ void causal_weights(B* scores,int rows,int length,int width,int valid) {
     extern __shared__ float work[];
     int end=valid-rows+blockIdx.x%rows+1;
+    // A dummy second query can extend one position beyond the KV tile.
+    end=min(end,length);
     scores+=size_t(blockIdx.x)*length;
     for(int j=threadIdx.x;j<end;j+=32)
         work[j]=float(B(float(scores[j])*rsqrtf(float(width))));

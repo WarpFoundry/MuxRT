@@ -1,0 +1,90 @@
+[
+  {
+    "resident_mib": {
+      "$device": 1965,
+      "cpu:0": 128
+    },
+    "state_spec": {
+      "groups": [
+        {
+          "bytes_per_seq": 0,
+          "bytes_per_token": 2048,
+          "dtype": "bf16",
+          "format": "token-major-kv",
+          "kind": "paged_kv",
+          "layers": 6,
+          "page_tokens": 1024
+        },
+        {
+          "bytes_per_seq": 1048576,
+          "bytes_per_token": 0,
+          "dtype": "f32",
+          "format": "delta-value-key",
+          "kind": "recurrent",
+          "layers": 18
+        },
+        {
+          "bytes_per_seq": 36864,
+          "bytes_per_token": 0,
+          "dtype": "bf16",
+          "format": "depthwise-history",
+          "kind": "recurrent",
+          "layers": 18
+        }
+      ]
+    },
+    "max_sessions": 2
+  },
+  {
+    "resident_mib": {
+      "$device": 1971,
+      "cpu:0": 128
+    },
+    "state_spec": {
+      "groups": [
+        {
+          "bytes_per_seq": 0,
+          "bytes_per_token": 2048,
+          "dtype": "bf16",
+          "format": "token-major-kv",
+          "kind": "paged_kv",
+          "layers": 6,
+          "page_tokens": 1024
+        },
+        {
+          "bytes_per_seq": 1048576,
+          "bytes_per_token": 0,
+          "dtype": "f32",
+          "format": "delta-value-key",
+          "kind": "recurrent",
+          "layers": 18
+        },
+        {
+          "bytes_per_seq": 36864,
+          "bytes_per_token": 0,
+          "dtype": "bf16",
+          "format": "depthwise-history",
+          "kind": "recurrent",
+          "layers": 18
+        },
+        {
+          "bytes_per_seq": 196608,
+          "bytes_per_token": 0,
+          "dtype": "bf16",
+          "format": "partial-window",
+          "kind": "recurrent",
+          "layers": 18
+        },
+        {
+          "bytes_per_seq": 4096,
+          "bytes_per_token": 0,
+          "dtype": "f32",
+          "format": "partial-controls",
+          "kind": "recurrent",
+          "layers": 18
+        }
+      ]
+    },
+    "max_sessions": 2
+  }
+]

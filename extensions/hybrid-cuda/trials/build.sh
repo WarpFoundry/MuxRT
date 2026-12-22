@@ -20,7 +20,9 @@ export MUXRT_HYBRID_ARCH=sm_120
 LD_LIBRARY_PATH="$sdk/lib:$sdk/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/tiles"
 bash extensions/hybrid-cuda/build.sh "$out" --trial-prefill
 nm -C "$out/gated-blocks/worker" >"$work/symbols"
-grep -Fq 'hybrid::chunk::run<128>' "$work/symbols" || {
-    echo "trial worker is missing the blocked recurrence" >&2
-    exit 1
-}
+for partial in false true; do
+    grep -Fq "hybrid::chunk::run<128, $partial>" "$work/symbols" || {
+        echo "trial worker is missing the blocked recurrence (partial=$partial)" >&2
+        exit 1
+    }
+done

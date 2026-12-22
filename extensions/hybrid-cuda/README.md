@@ -353,8 +353,14 @@ one blocked recurrence and a request caps prefill below the window size,
 the trial asks the scheduler to end intermediate turns on 16-row boundaries
 when the cap permits a whole tile. This may add turns. The original window
 size controls input RMS reduction, attention and recurrence even on a one-row
-tail. Only the pending rows can be read or committed. Caps below 16 still
-use best-effort alignment. Run `bash extensions/hybrid-cuda/check-windows.sh HOST DEPLOYMENT PROMPTS`
+tail. Only new rows consume input IDs. For caps below 16, the scheduler
+stops at each tile boundary. A compatible
+trial stores up to 16 filtered rows and their controls per recurrent layer
+and slot. The matrix state advances at a tile or window boundary. Reimport
+the deployment to reserve the new state groups. Run
+`bash extensions/hybrid-cuda/check-fragments.sh HOST DEPLOYMENT PROMPTS`
+with two slots and a context of 1024 to verify short grants, and
+`bash extensions/hybrid-cuda/check-windows.sh HOST DEPLOYMENT PROMPTS`
 with the trial deployment and timing panel to check greedy ID and score
 stability across splits. Use the [full panel replay](../../replays/evidence/graph-checkpoint/hyperflare-bf16/window-rounding/)
 for the 16-row reduction boundary. The trial still fails the full

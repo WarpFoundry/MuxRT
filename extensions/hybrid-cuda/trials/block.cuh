@@ -1,23 +1,8 @@
 #pragma once
 #include "../ops.cuh"
+#include "shape.hpp"
 namespace hybrid {
 namespace chunk {
-// qkv is free after convolution. The output buffer is free until the
-// output projection. One record per head per 16 rows occupies 544 BF16
-// slots there. Never enlarge the worker pool or pad the persistent KV.
-constexpr int record_size=544;
-inline int padded_rows(int n,int taps,int limit,int key,int value,int hidden,int heads) {
-    int rows=(n+15)/16*16;
-    if(n<16 || n<taps || rows>limit || key!=128 || value!=key ||
-       size_t(rows/16)*record_size*heads>size_t(n)*hidden) return 0;
-    return rows;
-}
-// The largest complete tile is also the least restrictive scratch test.
-// If it cannot run, no smaller or partially filled tile can run either.
-inline unsigned alignment(int limit,int taps,int key,int value,int hidden,int heads) {
-    int complete=limit/16*16;
-    return padded_rows(complete,taps,limit,key,value,hidden,heads) ? 16u : 1u;
-}
 __device__ __forceinline__ int lane_index(int r,int c) {
     return ((r%8)*4+(c%8)/2)*8+(r/8)*4+(c%16)/8*2+c%2;
 }
@@ -122,9 +107,9 @@ __device__ __forceinline__ void product(Tile& dst,HalfTile x,const B* transposed
 }
 __device__ int row(int j) { return threadIdx.x/4+((j>>1)&1)*8; }
 __device__ int col(int j) { return threadIdx.x%4*2+(j&1)+(j/4)*8; }
-template<int K>
+template<int K,bool Fragment=false>
 __global__ void run(const B* window,const B* vectors,const B* weights,
-                    float* state,B* out,int heads,int values,int steps,bool reset) {
+                    float* state,B* out,int heads,int values,int steps,bool reset,int skip=0,bool commit=true) {
     int base=blockIdx.x*16,head=base/values,stride=(2*K+values)*heads;
     Tile memory[K/16];
     #pragma unroll
@@ -157,13 +142,17 @@ __global__ void run(const B* window,const B* vectors,const B* weights,
         product(result,update,op+256);
         #pragma unroll
         for(int j=0;j<8;++j)
-            if(t+col(j)<steps) out[(t+col(j))*heads*values+base+row(j)]=B(result.v[j]);
+            if(t+col(j)<steps && (!Fragment || col(j)>=skip))
+                out[(t+col(j)-(Fragment ? skip : 0))*heads*values+base+row(j)]=B(result.v[j]);
         #pragma unroll
         for(int k=0;k<K/16;k++) {
             #pragma unroll
             for(int j=0;j<8;++j) memory[k].v[j]*=decay;
             product(memory[k],update,data+32*K+k*256);
         }
+    }
+    if constexpr(Fragment) {
+        if(!commit) return;
     }
     #pragma unroll
     for(int k=0;k<K/16;k++) {

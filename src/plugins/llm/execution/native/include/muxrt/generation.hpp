@@ -24,6 +24,9 @@ struct Limits {
     bool preserve_tiles = false;
 
     uint32_t prefill_work(uint32_t position, uint32_t left, uint32_t cap) const {
+        // A sub-tile grant may extend one open tile, never span two.
+        if (preserve_tiles && cap < prefill_alignment)
+            return std::min({left, cap, prefill_alignment - position % prefill_alignment});
         const auto turns = 1 + (left - 1) / cap;
         if (turns == 1) return left;
         // The last turn may use the whole cap. All prior turns must end

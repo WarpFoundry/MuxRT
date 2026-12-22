@@ -41,6 +41,7 @@ struct Block {
     const B *qkv,*z,*a,*b,*conv,*bias;
     const float *log_rate,*scale;
     B *keys,*values,*history;
+    B* partial;
     float *state;
 };
 
@@ -90,10 +91,10 @@ class Decoder final : public llm::Generation {
     struct Branch { const B* weight; B* output; int width; };
     // Only a single row has the same layout before and after concatenation.
     // Both arenas may include padding. Never read through a gap.
-    void project(const B* x,int rows,std::initializer_list<Branch> branches,bool contiguous=true) {
+    void project(const B* x,int rows,std::initializer_list<Branch> branches,bool contiguous=true,bool matrix=false) {
         // Branch packing must not demote a matrix tile to a scalar
         // reduction when one sibling has a partial output tile.
-        bool mixed=false;
+        bool mixed=matrix;
         for(auto branch:branches) mixed|=branch.width%16!=0;
         auto it=branches.begin();
         while(it!=branches.end()) {
@@ -110,7 +111,11 @@ class Decoder final : public llm::Generation {
             } else linear(x,group.weight,group.output,rows,group.width,s.hidden);
         }
     }
-    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original) {
+    void fragment_linear(const B* x,const B* w,B* y,int rows,int n,int k,bool matrix) {
+        if(matrix) tail_product<<<dim3((n+31)/32,rows),dim3(32,4)>>>(x,w,y,n,k);
+        else linear(x,w,y,rows,n,k);
+    }
+    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original,bool matrix) {
         if(l.state) {
             int space=n;
 #ifdef MUXRT_TRIAL_PREFILL
@@ -133,10 +138,25 @@ class Decoder final : public llm::Generation {
                 if(overlap) project(x,n,{{l.qkv,qkv,s.packed()},{l.a,a,2*s.channels}});
                 else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
                 b=a+s.channels;
-            } else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
+            } else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}},true,matrix);
             CAPTURE(3,qkv,n,s.packed());
             CAPTURE(paired ? 4 : 5,a,n,2*s.channels);
             B* window=out+n*s.v();
+            float4* params=prepared;
+#ifdef MUXRT_TRIAL_PREFILL
+            // Each slot owns a filtered prefix and its FP32 controls. Only
+            // the completed tile advances the matrix state. Convolution
+            // history advances once per new row, even on partial grants.
+            const int prefix=first%16;
+            const bool commit=prefix+n==16 || first%s.chunk+n==original;
+            const bool fragment=padded && n<16 && (prefix || !commit);
+            if(fragment) {
+                require(l.partial && prefix+n<=16,"invalid partial tile");
+                B* base=l.partial+slot*(s.partial_bytes()/2);
+                window=base+prefix*s.packed();
+                params=reinterpret_cast<float4*>(base+16*s.packed())+prefix*s.channels;
+            }
+#endif
             int blocks=(s.packed()+127)/128;
             B* history=l.history+slot*s.history();
             float* state=l.state+slot*s.state();
@@ -158,7 +178,7 @@ class Decoder final : public llm::Generation {
                         if(original<=n) window=qkv;
                         filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset,window);
                     }
-                    controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,prepared,
+                    controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,params,
                         s.channels,s.key,s.value,paired ? s.channels : 0);
                 };
                 auto scan=[&](auto width) {
@@ -167,6 +187,13 @@ class Decoder final : public llm::Generation {
                     if constexpr(K==128) {
                         if(padded) {
                             prepare(std::false_type{},std::true_type{});
+                            if(fragment) {
+                                const B* rows=window-prefix*s.packed();
+                                const int count=prefix+n;
+                                chunk::build<K><<<s.channels,256,0,stream>>>(rows,params-prefix*s.channels,qkv,y,s.channels,s.value,count);
+                                chunk::run<K,true><<<s.v()/16,32,0,stream>>>(rows,qkv,y,state,out,s.channels,s.value,count,first==prefix,prefix,commit);
+                                return;
+                            }
                             chunk::build<K><<<space/16*s.channels,256,0,stream>>>(window,prepared,qkv,y,s.channels,s.value,n);
                             chunk::run<K><<<s.v()/16,32,0,stream>>>(window,qkv,y,state,out,s.channels,s.value,n,reset);
                             return;
@@ -212,7 +239,7 @@ class Decoder final : public llm::Generation {
             z+=(n-live)*s.v();
             gated_norm<<<live*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
             CAPTURE(7,out,live,s.v());
-            linear(out,l.o,y,live,s.hidden,s.v());
+            fragment_linear(out,l.o,y,live,s.hidden,s.v(),matrix);
         } else {
             auto offset=size_t(slot)*s.context*s.k();
             B *q=tmp,*k=l.keys+offset,*v=l.values+offset,*out=q+2*n*s.q();
@@ -220,11 +247,11 @@ class Decoder final : public llm::Generation {
             B *value=step ? key+s.k() : v+first*s.k();
             if(step) out=value+s.k();
             if(live==n) {
-                project(x,n,{{l.q,q,2*s.q()},{l.k,key,s.k()},{l.v,value,s.k()}},step!=nullptr);
+                project(x,n,{{l.q,q,2*s.q()},{l.k,key,s.k()},{l.v,value,s.k()}},step!=nullptr,matrix);
             } else {
-                linear(x,l.k,key,n,s.k(),s.hidden);
-                linear(x,l.v,value,n,s.k(),s.hidden);
-                if(live) linear(x+(n-live)*s.hidden,l.q,q,live,2*s.q(),s.hidden);
+                fragment_linear(x,l.k,key,n,s.k(),s.hidden,matrix);
+                fragment_linear(x,l.v,value,n,s.k(),s.hidden,matrix);
+                if(live) fragment_linear(x+(n-live)*s.hidden,l.q,q,live,2*s.q(),s.hidden,matrix);
             }
             rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step);
             if(!live) return;
@@ -267,7 +294,15 @@ class Decoder final : public llm::Generation {
                     check(cudaMemsetAsync(k+(first+n)*s.k(),0,bytes));
                     check(cudaMemsetAsync(v+(first+n)*s.k(),0,bytes));
                 }
-                attention_slices(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first,grant);
+                // Keep single-query prefill on the matrix reduction. A second
+                // zero query uses the already budgeted full-window scratch.
+                if(n==1) {
+                    check(cudaMemsetAsync(q+2*s.q(),0,2*s.q()*sizeof(B)));
+                    out=q+4*s.q();
+                    batched_attention(*gemm,q,k,v,out,out+2*s.q(),s.heads,s.kv,s.dim,2,padded,first+2);
+                } else {
+                    attention_slices(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first,grant);
+                }
             #endif
             } else if(n%8==0 && n/8*s.heads>=attention_blocks && 8*(first+n)*sizeof(float)<=score_limit) {
                 attend_tile<8><<<n/8*s.heads,256,8*(first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,first+n,nullptr);
@@ -275,7 +310,7 @@ class Decoder final : public llm::Generation {
                 attend_tile<1><<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step ? s.context : first+n,step);
             }
             CAPTURE(8,out,n,s.q());
-            linear(out,l.o,y,n,s.hidden,s.q());
+            fragment_linear(out,l.o,y,n,s.hidden,s.q(),matrix);
         }
     }
 
@@ -284,6 +319,9 @@ class Decoder final : public llm::Generation {
         require(row.cache.count==1 && row.cache.ids[0]<s.sessions && n>0 && n<=s.chunk &&
                 first+n<=s.context,"invalid session range");
         const int total=n*s.hidden;
+        // Match the original projection tree even when the scheduler
+        // grants only part of a full matrix tile. Leave scalar tails alone.
+        const bool matrix=s.partial_rows() && n<16 && first%s.chunk+n<=row.prefill_window/16*16;
         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
         TokenWindow tokens{};
         require(n<=std::size(tokens.ids),"token window exceeded");
@@ -318,7 +356,7 @@ class Decoder final : public llm::Generation {
                 else normalize(x,l.input,unit,s.hidden,s.eps,n,row.prefill_window);
                 CAPTURE(1,x,n,s.hidden);
                 CAPTURE(2,unit,n,s.hidden);
-                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window);
+                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window,matrix);
                 check(cudaGetLastError());
                 if(!live) {
 #ifdef MUXRT_CAPTURE_OPERANDS
@@ -349,11 +387,11 @@ class Decoder final : public llm::Generation {
                         combine<<<(elements-bulk+255)/256,256>>>(tail,gate,elements-bulk,true);
                     }
                 } else {
-                    project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
+                    project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}},true,matrix);
                     combine<<<(elements+255)/256,256>>>(gate,up,elements,true);
                 }
                 CAPTURE(11,activation,live,s.inner);
-                linear(activation,l.down,y,live,s.hidden,s.inner);
+                fragment_linear(activation,l.down,y,live,s.hidden,s.inner,matrix);
                 CAPTURE(12,y,live,s.hidden);
                 pending=y+(&l==&layers.back() ? count-s.hidden : 0);
                 check(cudaGetLastError());
@@ -481,6 +519,7 @@ public:
                 l.scale=static_cast<const float*>(load(src.scale));
                 l.history=static_cast<B*>(pool.take(2*s.sessions*s.history(),"channel history"));
                 l.state=static_cast<float*>(pool.take(4*s.sessions*s.state(),"matrix state"));
+                if(s.partial_rows()) l.partial=static_cast<B*>(pool.take(s.sessions*s.partial_bytes(),"partial tile"));
             } else {
                 pack({{src.q,l.q},{src.k,l.k},{src.v,l.v}}); l.o=weight(src.o); l.qn=weight(src.qn); l.kn=weight(src.kn);
                 size_t bytes=size_t(2)*s.sessions*s.context*s.k();

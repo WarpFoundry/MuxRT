@@ -82,13 +82,39 @@ void split(int heads,int n) {
     launch(16,n-16,part.p,b.p);
     whole.match(part);
     a.match(b);
+    // Split every tile and the last short suffix. Poison the persistent
+    // state so reset handling cannot rely on a cleared slot.
+    if(n>49) return;
+    for(int cap:{1,7,15}) {
+        std::memset(b.p,0xff,b.size*sizeof(float));
+        std::memset(part.p,0xff,part.size*sizeof(B));
+        Buffer<B> vectors(heads*48*width),records(heads*record_size);
+        for(int start=0;start<n;start+=16) {
+            const int rows=std::min(16,n-start);
+            auto src=input.p+start*cols*3;
+            for(int skip=0;skip<rows;skip+=cap) {
+                int count=std::min(rows,skip+cap);
+                Buffer<B> current((count-skip)*cols);
+                build<width><<<heads,256>>>(src,controls.p+start*heads,vectors.p,records.p,heads,width,count);
+                run<width,true><<<cols/16,32>>>(src,vectors.p,records.p,b.p,current.p,
+                                                 heads,width,count,start==0,skip,count==rows);
+                check(cudaDeviceSynchronize());
+                current.verify();
+                std::memcpy(part.p+(start+skip)*cols,current.p,current.size*sizeof(B));
+            }
+        }
+        vectors.verify();
+        records.verify();
+        whole.match(part);
+        a.match(b);
+    }
 }
 }
 int main() try {
     bounds();
     for(int heads:{1,3,16})
         for(int n:{32,33,47,48,49,127,128,255,511,512}) split(heads,n);
-    puts("512 capacity checks and 30 split/resume cases passed");
+    puts("512 capacity checks, 30 split/resume cases and 45 partial scans passed");
 } catch(const std::exception& e) {
     std::fprintf(stderr,"%s\n",e.what());
     return 1;

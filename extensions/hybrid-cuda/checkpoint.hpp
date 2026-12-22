@@ -3,6 +3,9 @@
 #include <muxrt/safetensors.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <cmath>
+#ifdef MUXRT_TRIAL_PREFILL
+#include "trials/shape.hpp"
+#endif
 
 namespace hybrid {
 using namespace muxrt;
@@ -27,6 +30,13 @@ struct Shape {
     int k() const {return kv*dim;}
     int v() const {return channels*value;}
     int packed() const {return channels*(2*key+value);}
+    size_t partial_rows() const {
+#ifdef MUXRT_TRIAL_PREFILL
+        if(chunk::alignment(chunk,taps,key,value,hidden,channels)==16) return 16;
+#endif
+        return 0;
+    }
+    size_t partial_bytes() const {return partial_rows()*(2*packed()+16*channels);}
     size_t history() const {return size_t(packed())*(taps-1);}
     size_t state() const {return size_t(v())*key;}
     size_t scratch() const {
@@ -76,6 +86,10 @@ struct Shape {
         };
         add(state()*4,"f32","delta-value-key");
         add(history()*2,"bf16","depthwise-history");
+        if(partial_rows()) {
+            add(partial_rows()*2*packed(),"bf16","partial-window");
+            add(partial_rows()*16*channels,"f32","partial-controls");
+        }
         return layout;
     }
 };
@@ -196,6 +210,7 @@ struct Checkpoint {
                 l.log_rate=take(p+"A_log",{s.channels},"F32");
                 l.scale=take(p+"norm.weight",{s.value},"F32");
                 bytes+=s.sessions*(4*s.state()+2*s.history())+512;
+                if(s.partial_rows()) bytes+=s.sessions*s.partial_bytes()+256;
             } else {
                 p+="self_attn.";
                 l.q=take(p+"q_proj.weight",{2*s.q(),s.hidden});

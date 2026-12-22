@@ -2,6 +2,8 @@
 
 ## 2026-12-23 安装包复测
 
+[短片段调度](../replays/evidence/graph-checkpoint/hyperflare-bf16/subtile/)　实验版 384 题的 8 行与 512 行上限输出逐项相同，双会话交错复测通过。18 层递归状态每槽增加约 3.45 MiB，未重测服务性能。完整窗口的 3 道历史漏题仍在。
+
 [修复后实验包](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/fixed/verdict.json)　bf980ef3 的 24 项服务时延通过，512 输入首 ID 最小优势 0.516 毫秒。双模型完成 300 轮，原始分片与两种图入口正逆序 1728 个位置一致。答对 108/384，对照 106/384，漏当轮 2 题和历史另 1 题，仍未发布。
 
 [对照波动分组](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/profile.json)　44 份对照记录中，实验包保留 102/102 道每次答对的题、4/7 道部分轮次答对的题。对照自身两组分别漏并集中的 4 和 3 题。仍按并集验收，未通过。

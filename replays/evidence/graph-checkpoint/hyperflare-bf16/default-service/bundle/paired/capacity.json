@@ -1,0 +1,11 @@
+{
+  "context": 1024,
+  "max_sessions": 1,
+  "resident_mib": {
+    "$device": 1903,
+    "cpu:0": 128
+  },
+  "session_mib": {
+    "$device": 31
+  }
+}

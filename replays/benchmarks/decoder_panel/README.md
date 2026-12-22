@@ -292,6 +292,12 @@ the first step independently with no GPU.
 bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY...
 ```
 
+For the full standard runtime check, insert
+`--checkpoint ORIGINAL_DIR --topology FIXTURE VERIFIER` before VERSION in
+check-bundle.sh. This runs the frozen topology and direct import checks
+described below on the standard archive. The short invocation above
+measures graph imports only.
+
 Build the SM120 prefill trial on a local GPU with the CUDA toolkit and cuBLAS.
 The build runs the tile tests and checks the worker symbols before packing
 `muxrt-decoder-trial-VERSION-linux-x86_64.tar.gz`. It leaves the release

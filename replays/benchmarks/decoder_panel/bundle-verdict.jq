@@ -17,4 +17,7 @@ then error("inconsistent capacity or peer settings") else . end |
 {timing_ok,quality_ok,peer_score_drift,history:$archive[0],original,quality:.pt2.quality,
  cycles:$life[0].progress[-1].cycles,residency:$residency,sampled_memory_ok:$memory_ok,
  passed:(.quality_ok and .timing_ok and $memory_ok)} +
-(if $trial then {trial_checks:["direct","windows","panel-windows","fragments"]} else {} end)
+(["direct","windows","panel-windows","fragments"] as $checks |
+ if $trial then {trial_checks:$checks}
+ elif $ARGS.named.direct==true then {runtime_checks:(["topology"]+$checks)}
+ else {} end)

@@ -4,10 +4,12 @@ set -euo pipefail
 checkpoint=
 trial=false
 install_args=()
-if [[ ${1:-} == --trial-checkpoint ]]; then
+if [[ ${1:-} == --trial-checkpoint || ${1:-} == --checkpoint ]]; then
     checkpoint=$(realpath -e "${2:?original model directory}")
-    trial=true
-    install_args=(--trial)
+    if [[ $1 == --trial-checkpoint ]]; then
+        trial=true
+        install_args=(--trial)
+    fi
     [[ -d "$checkpoint" ]] || exit 2
     shift 2
 fi
@@ -17,8 +19,8 @@ if [[ ${1:-} == --topology ]]; then
     verifier=$(realpath -e "${3:?SDK verification executable}")
     shift 3
 fi
-if [[ $# -lt 12 || ( $trial == true && -z $fixture ) ]]; then
-    echo 'expected [--trial-checkpoint DIR] [--topology FIXTURE VERIFIER (required for trial)] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
+if [[ $# -lt 12 || ( -n $checkpoint && -z $fixture ) ]]; then
+    echo 'expected [--checkpoint DIR | --trial-checkpoint DIR] [--topology FIXTURE VERIFIER (required with checkpoint)] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -95,7 +97,9 @@ fi
 bash "$repo/extensions/hybrid-cuda/check-capacity.sh" "$host" "$pt2" "$prompts" >"$out/bound.json"
 manifest | cmp - "$out/installed.sha256"
 (cd "$dist" && sha256sum -c - <"$out/archives.sha256") >&2
-jq -e --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" \
+direct=false
+if [[ -n $checkpoint ]]; then direct=true; fi
+jq -e --argjson direct "$direct" --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" \
       --slurpfile p "$out/paired/pt2/residency.json" --slurpfile o "$out/paired/onnx/residency.json" \
       --slurpfile local "$out/paired/capacity.json" --slurpfile peer "$out/peer-capacity.json" \
       -f "$here/bundle-verdict.jq" "$report" >"$out/verdict.json"

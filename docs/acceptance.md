@@ -8247,3 +8247,7 @@ AxonMill 负责识别因果注意力并导出，MuxRT 复用现有执行路径�
 ## 逻辑图与部署目录分离（2026-12-22）
 
 按[逻辑图交换步骤](graph-runtime.md#exchange-a-logical-graph-before-choosing-a-device)验证容量 640 的 SmolLM2-135M-Instruct 与 Qwen3-0.6B。导入和计划生成时隐藏 GPU，部署时使用 7f0805ce 预览宿主、原执行器及更新的构建脚本。每个模型的 ONNX 与 PT2 产出相同计划和部署清单，未触发全量重算。以 graph_baseline.panel(checkpoint, 42) 前三条输入执行原生 stream，长度 16、128、512 各生成 16 个 token，双入口逐个 ID 一致。未复测外部引擎。该入口面向数据交换，原有文本包与实测选优流程继续保留。
+
+## 独立目标能力报告（2026-12-22）
+
+MuxRT 6e64267f 与 AxonMill 5509744。使用本机 RTX 5060 Ti、7f0805ce 运行包和执行器，更新构建脚本与优化器后验证。SmolLM2-135M-Instruct ONNX 的固定计划、Qwen3-0.6B Torch Export 的实测计划均从目标报告和逻辑图完成原生文本部署，冷启动与流式生成检查通过。后者使用单图、160 MiB 会话预算和预览 strategy.json，两轮测量选择 combined_graph_reserved_bounded_prefill。不是双引擎发布复测。AxonMill 108 项相关测试通过，MuxRT 26 项通过、2 项跳过。复用本地预览宿主重打构建包后通过 --decoder-only 解包检查，未运行远程发布工作流。

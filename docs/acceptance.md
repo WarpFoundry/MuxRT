@@ -1,5 +1,10 @@
 # 需求、实现与提交对照
 
+## 离线选型与原生续写检查（2026-12-22）
+
+MuxRT 6c19f761 与 AxonMill 73f61dd 在 RTX 5060 Ti 上使用 SmolLM2-135M-Instruct BF16。按[离线构建说明](graph-runtime.md#check-continuations-during-offline-plan-selection)设置三条独立提示，分别生成 8、4、1 个 ID。AxonMill a918998 的 `evidence/decoder-continuations` 保存实测记录和复算工具。两次导入都测了 17 个内置计划（含原计划），另测外部提案与原计划。全部匹配独立提示的输出。丢弃有并行 GPU 任务的试跑后重新测量内置计划。初筛胜出项在留出样本上首 ID 未达原计划速度，保留原计划。
+
+AxonMill 在计时之外验证独立提示，MuxRT 只执行原生请求和续写。两个交付包均以隔离的 PATH 完成原生冷暖生成与逐 ID 回放。外部提案实验选中的原计划经 ONNX 与 Torch Export 恢复后，清单、权重和执行器与交付包逐字节一致。这些检查覆盖原计划的行为保持，不能代替外部引擎质量和性能验收。
 ## 原生解码器面板复测（2026-12-22）
 
 [实测与复算](../replays/evidence/graph-checkpoint/native-panel/)使用 MuxRT ac932e43 的运行时和 AxonMill 2f73cd3 的默认制品。输入、配置、权重来源和分词器摘要与历史对照相同。RTX 5060 Ti 上的 Qwen3-0.6B 在 384 道题中答对 86 道，vLLM 与 SGLang 历史对照均为 87 道。两次完整采集的答案与生成序列稳定。长输入首 ID 和三档后续解码仍落后。未重跑外部引擎或测峰值显存，不计发布通过。

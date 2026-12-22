@@ -14,6 +14,31 @@ builders/tools/build-decoder-bundle.sh "$VERSION" "$DIST" "$OPTIMIZER" "$CHECKPO
 
 For a pair of trusted exports of one checkpoint, append `--from-graphs model.onnx model.pt2`. The offline tools verify the sources and prepare a native package. To import a single graph manually, extract both archives into a new prefix and run AxonMill's `builders/tools/install.sh "$PREFIX"` before invoking `"$PREFIX/bin/axonmill-graph" --muxrt "$PREFIX/bin/muxrt" model.onnx new-directory`. Only the offline optimizer invokes this importer. MuxRT never starts it.
 
+## Check continuations during offline plan selection
+
+With AxonMill 73f61dd or later, use independent prompts to check that a
+candidate preserves greedy output through a session resume. Run this on
+the build machine from the AxonMill root. Choose a session budget in MiB
+that fits your device and use new output directories.
+
+```sh
+cat > checks.json <<'JSON'
+[{"text":"A compass points","check_steps":8},{"text":"用一句话介绍月球。","check_steps":4},"Three plus two equals"]
+JSON
+builders/tools/build-decoder-bundle.sh "$VERSION" "$DIST" "$OPTIMIZER" "$CHECKPOINT" \
+  "$PWD/decoder" --auto-tune 512 --check-texts "$PWD/checks.json" --save-trials "$PWD/trials"
+```
+
+Here 512 is the session budget. The requested lengths include the first
+token. Each must fit the exported context together with its prompt. A
+plain string checks only the first prediction. The builder compares the
+candidate with the original on both imports outside the timed requests.
+Use separate labeled questions to evaluate accuracy against other engines.
+
+Keep the trial records on the build machine. Only the decoder directory
+is required for serving. Its `sources.json` records the ordered prompt and
+length digest in `tuning.check_cases_sha256`.
+
 ## Generate text
 
 ```sh

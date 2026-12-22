@@ -7,8 +7,8 @@
 **独立引擎边界（2026-12-22）**　MuxRT 自主实现执行计划校验、计算图执行、请求调度、内存与会话状态管理。Hyperflare 等完整推理引擎仅供架构调研和独立基准对照，产品路径不得将它们作为后端、委托服务或失败时的回退实现。设备插件对接底层设备能力与算子实现。AxonMill 通过公开制品协议交付候选计划，运行时的选择、提交和回滚由 MuxRT 负责。
 
 首版只发布单张 NVIDIA GPU 上的 BF16 自回归文本推理。扩散、ASR、决策与嵌入的历史实现和实验可保留，不要求随包提供或通过首版验收。用户拿到已构建的目录后，
-可以直接运行原生文本生成，部署端无需 Python、Torch 或 AxonMill。
-从本地权重构建目录属于离线流程，当前仍需 Python 和导出依赖。
+可以直接运行原生文本生成，部署端无需 离线构建环境。
+从本地权重构建图制品属于独立项目 AxonMill 的离线流程。
 原生插件直接加载标准权重是另一条接入路径，按插件声明的支持范围单独验证。
 
 - **AxonMill** 捕获原始前向图，支持 Torch Export 和 ONNX。可替换的策略提出整图计划，
@@ -25,7 +25,7 @@
 
 **2026-12-20 重构目标（Torch 与 ONNX 双入口）。** 以导出的算子计算图为通用模型入口，让 MuxRT 根据硬件、输入形状和实时资源执行增量推理。对可导出、算子语义和设备实现均已覆盖的新拓扑，开发者只提供原始前向定义和标准权重。验收时冻结引擎和算子注册表，再引入从未适配的拓扑，自动生成制品，用同一原生二进制经 SDK 与共享服务运行。整个过程无需新增模型专属前向、Prefill、Decode 或缓存管理代码。只增加完整模型插件、将整次前向包装为单个节点或手填阶段计划均不满足此项。
 
-**交付边界。** 独立构建工具必须同时接收 PyTorch 的 `torch.export` 计算图和 ONNX 模型。两个前端分别校验算子语义、形状和权重，归一到同一套与来源无关的算子图，复用增量分析、执行计划、原生算子与动态调度。ONNX 可单独导入，无需先转换为 Torch。原生部署不依赖 ONNX Runtime。制品携带有版本的算子图、权重引用、状态与恢复语义、执行计划、可用算子及硬件约束。图描述计算及依赖，执行计划描述阶段、增量更新及安全点。MuxRT 复用现有模型包、`execution_plan` 和 `state_spec` 契约，在装载时完成校验和绑定，在运行时按实际负载选择实现。标准模型仍可直接使用现有原生包。已导出的制品离线运行无需 Python、PyTorch 或外部优化服务。
+**交付边界。** 独立构建工具必须同时接收 PyTorch 的 `torch.export` 计算图和 ONNX 模型。两个前端分别校验算子语义、形状和权重，归一到同一套与来源无关的算子图，复用增量分析、执行计划、原生算子与动态调度。ONNX 可单独导入，无需先转换为 Torch。原生部署不依赖 ONNX Runtime。制品携带有版本的算子图、权重引用、状态与恢复语义、执行计划、可用算子及硬件约束。图描述计算及依赖，执行计划描述阶段、增量更新及安全点。MuxRT 复用现有模型包、`execution_plan` 和 `state_spec` 契约，在装载时完成校验和绑定，在运行时按实际负载选择实现。标准模型仍可直接使用现有原生包。已导出的制品离线运行无需训练框架或外部优化服务。
 
 **适用范围。** 对无法证明增量等价的区域，按可用的原生实现选择完整重算或显式插件，并报告原因和实际执行路径。缺少安全实现时明确拒绝装载。回退结果单独统计。多阶段、迭代和非因果任务保留各自的状态与执行语义。自动接入、数值等价、硬件收益和多模型发布资格分别验收，均沿用下文的产品边界和性能要求。
 
@@ -49,7 +49,7 @@ A release may keep its full implementation fused or expose selected stage capabi
 
 面向 PC 等端侧设备，提供两个可以独立使用的核心：**全局调度器**统管多个应用、Agent、模型和运行时实例对整机资源的竞争；**自研推理执行器**负责把特定模型在特定硬件上算对、算快。调度器应能拉起多个独立的自研运行时，转发请求，并根据设备状态统筹执行。
 
-**当前迭代优先交付通用执行引擎。** 首版采用单张 NVIDIA CUDA 显卡，AMD 和昇腾只保留设备接口。原生运行时应能直接使用标准权重，无需 Python 和 PyTorch。外部优化项目负责架构改造、剪枝、量化、融合搜索、专用算子与模型执行计划生成。引擎验证并装载制品，在运行时按硬件和实际负载选择可用实现。模型仅作为验证载体，新增架构应能通过公开接口接入，无需修改平台核心。
+**当前迭代优先交付通用执行引擎。** 首版采用单张 NVIDIA CUDA 显卡，AMD 和昇腾只保留设备接口。原生运行时应能直接使用标准权重，无需训练框架。外部优化项目负责架构改造、剪枝、量化、融合搜索、专用算子与模型执行计划生成。引擎验证并装载制品，在运行时按硬件和实际负载选择可用实现。模型仅作为验证载体，新增架构应能通过公开接口接入，无需修改平台核心。
 
 | 优先级 | 通用能力与验收 |
 |---|---|
@@ -99,7 +99,7 @@ The stretch target for that later speculative decoding milestone is five times t
 
 **模块化是第一条验收标准。** 每个模块必须有明确的职责、所拥有的状态、输入输出协议和可替换边界。新增模型、设备或算子时，通过模块和清单注册；替换调度策略时，沿用已有的请求队列、资源账本和执行器接口。
 
-**轻量与适配。** 默认原生推理路径使用自研轻量计算运行时，无需 Python、PyTorch、LibTorch、GGML 或 ONNX Runtime。开发、转换和对照工具的依赖与部署依赖分开。优先适配 Safetensors 与已验证架构，GGUF 按架构和量化类型逐项验证。ONNX 预留为构建器的可选图输入。格式可解析、模型可执行和性能已验证分别记录。外部优化制品通过公开接口接入，具体计算库的内部类型不进入公共协议。
+**轻量与适配。** 默认原生推理路径使用自研轻量计算运行时，无需 LibTorch、GGML 或 ONNX Runtime。开发、转换和对照工具的依赖与部署依赖分开。优先适配 Safetensors 与已验证架构，GGUF 按架构和量化类型逐项验证。ONNX 预留为构建器的可选图输入。格式可解析、模型可执行和性能已验证分别记录。外部优化制品通过公开接口接入，具体计算库的内部类型不进入公共协议。
 
 **高内聚与低耦合。** 每份可变状态由一个模块负责创建、修改与回收。整机控制持有实例额度，实例运行时管理实际分配，任务执行器维护逻辑状态和提交位置。跨模块传递预算、句柄和回执，调用方不直接修改其他模块的私有结构。产品入口负责选装和组合，平台通过公开契约调用实现。只有需要独立替换或交付的能力才引入插件。模块内部可以直接调用、静态链接或融合计算。详见[重构验收](development-plan.md#轻量运行时与模块边界验收)。
 
@@ -111,11 +111,11 @@ The stretch target for that later speculative decoding milestone is five times t
   - **两种入口遵守同一承诺。** 同一 GPU 上，共享服务和独立 SDK 启动的实例都要保有各自的独占额度。核算当前余量时避免把已物理占用的预约重复扣减。并发启动、初始化回滚、进程异常退出都要核对额度；确认资源可复用后才能授予下一实例。
   - **请求接纳和过载。** 即使请求本身合法，也要为已接纳会话承诺的后续增长留够空间。生成任务计入输入和允许的最大输出，流式任务由包声明状态上界。单请求超规格应立即拒绝；实例暂满时允许有界排队，队列满或到期应返回明确原因。规格内发生 OOM 时记录请求形状、执行阶段、额度和实测峰值，暂停向故障实例派发，按现有故障隔离路径处理。
   - **重复负载验收。** 除同时满载外，在同一组常驻实例上循环交错大小输入、取消、重建会话和图档位切换，核对输出、分配失败及预热后显存高水位能否在承诺上界内稳定。释放请求或重启单个实例后，已有健康实例须继续完成规格内请求。
-  - 实现参考固定版本的启动检查。vLLM 检查目标额度及至少一个最大长度请求的 KV 容量；SGLang 会按可用容量下调 token 池。此处显式声明的服务规格必须满足才可就绪。[vLLM 启动](https://github.com/vllm-project/vllm/blob/v0.11.0/vllm/v1/worker/gpu_worker.py#L163-L178) · [vLLM 长度校验](https://github.com/vllm-project/vllm/blob/v0.11.0/vllm/v1/core/kv_cache_utils.py#L613-L654) · [SGLang 容量处理](https://github.com/sgl-project/sglang/blob/v0.5.6/python/sglang/srt/model_executor/model_runner.py#L1594-L1624)
+  - 实现参考固定版本的启动检查。vLLM 检查目标额度及至少一个最大长度请求的 KV 容量；SGLang 会按可用容量下调 token 池。此处显式声明的服务规格必须满足才可就绪。
 - **端侧轻量。** 应用可嵌入一个原生 SDK，设备按需安装当前模型和硬件需要的制品，安装后可离线推理。单应用可以直接调用执行器；多个应用或 Agent 竞争同一设备时，可以共享本机调度服务。
 - **执行面针对模型和硬件优化。** 端侧根据输入制品声明的剪枝结构、量化精度、权重布局、融合算子和放置方案选择兼容执行路径。公共协议须能承载文本生成、ASR 语音识别、决策（分类或指针评分）和 embedding 等任务。Qwen 4B 是验证对象之一。
 - **实现边界。** 可以复用张量算子、通用编译工具，以及分词、模板渲染、权重文件读取等基础能力。模型前向组织、执行计划、设备放置与搬运、会话缓存、解码控制、实例生命周期和全局调度由项目自行实现。成熟引擎用于架构研究及独立性能对照。产品执行路径禁止转交给现成推理引擎，禁止直接复制粘贴其实现。
-- **工程组织。** 主语言优先 Rust 或 C/C++，测试工具可使用 Python。可采用多个仓库，也可以在一个仓库内组织多个独立项目。模块可在同一进程内调用，也可通过本机服务协议连接。第一版优先完成主协议和真实执行路径，避免不安全代码和过度防御式编程。 设计时检查各任务、设备和失败对共享状态的影响，实现时从当前可验收的最小路径开始。后续开发沿用[初版研发流程](development-plan.md#初版每项改动的开发流程)。
+- **工程组织。** MuxRT 全仓库采用 Rust、C/C++、CUDA 和系统 Shell。源码、测试、基准、构建、持续集成和发行包均禁止引入 Python 代码、解释器、绑定或依赖。离线图前端归 AxonMill，通过版本化制品接入。可采用多个仓库，也可以在一个仓库内组织多个独立项目。模块可在同一进程内调用，也可通过本机服务协议连接。第一版优先完成主协议和真实执行路径，避免不安全代码和过度防御式编程。 设计时检查各任务、设备和失败对共享状态的影响，实现时从当前可验收的最小路径开始。后续开发沿用[初版研发流程](development-plan.md#初版每项改动的开发流程)。
 
 ## 二、总架构图
 
@@ -464,14 +464,14 @@ one CUDA device.
 以下内容保留原始需求背景。当前发布范围和责任分工见[当前交付边界](#当前交付边界)。
 云端分发、在线调优和其他任务不作为本轮验收项。Transformers 回退方案已退出产品路径。
 
-For the first open-source distribution, a standard unmodified checkpoint must work without an optimization project, a Python interpreter or a Torch installation. The product may bundle independently removable native model plugins and pinned download recipes. Plugin descriptors select compatible checkpoints and provide the execution entry point. Neither the host nor the command line may dispatch on model family. Existing Python workers remain source-only experiments outside this distribution.
+For the first open-source distribution, a standard unmodified checkpoint must work without an optimization project, a training framework. The product may bundle independently removable native model plugins and pinned download recipes. Plugin descriptors select compatible checkpoints and provide the execution entry point. Neither the host nor the command line may dispatch on model family.
 Later model coverage includes multimodal Thinker inputs and iterative image diffusion. Installed plugins own input contracts, operators, checkpoint matching and task names. Validate real outputs separately from text-only decoding and from source-only framework replays.
 
 
 Production model implementations, model-specific operators and checkpoint adapters are independently packaged. They can live in external repositories or standalone extension directories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
 
-MuxRT primarily executes hardware-specific releases produced by an independent optimization framework. Each release binds the model architecture implementation, matching weights and operators as one versioned unit. Given a logical model, a configured release source and device constraints, the edge loader selects a compatible optimized release, reuses verified local artifacts and fetches missing ones from the cloud. The default native deployment must support inference without Python, PyTorch or Transformers.
+MuxRT primarily executes hardware-specific releases produced by an independent optimization framework. Each release binds the model architecture implementation, matching weights and operators as one versioned unit. Given a logical model, a configured release source and device constraints, the edge loader selects a compatible optimized release, reuses verified local artifacts and fetches missing ones from the cloud. The default native deployment must support inference without external training frameworks.
 
 Executable compute graphs are generated and tuned on the target device itself. A release carries a device-neutral graph description with its weights; a builder on the device produces the program for that exact accelerator, driver, runtime and builder version, and MuxRT caches it under a device fingerprint. A program built elsewhere is used only when its fingerprint matches the device. Until a tuned program is ready, the generic operator path serves requests. Hardware is not hard-coded: device fingerprints, builders and program executors are registered through device-plugin interfaces, so NVIDIA, AMD, Ascend, Hygon DCU, Intel GPU and other GPU or NPU backends can be added without changing the core. The first version implements a single consumer NVIDIA GPU, and multi-device execution is out of scope for now.
 
-When no suitable optimized release is available, users may opt into a separately installed Transformers worker for a tested subset of models also supported by SGLang. It uses the standard checkpoint and matching Transformers implementation. The worker may select compatible standalone kernels from sgl-kernel or FlashInfer. This fallback and user-supplied native or Python packages share MuxRT scheduling, fixed device admission and per-instance isolation. Complete third-party inference engines serve as external benchmarks.
+Only native execution packages can be deployed. Third-party engines serve as external benchmarks.

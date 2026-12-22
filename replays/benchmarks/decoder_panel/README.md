@@ -245,7 +245,8 @@ peer using the verified single-rank weights and sampling policy.
 
 This requires Bash, Go, jq and GNU coreutils. The runner verifies identical
 checkpoints and reference payloads before timing. It imports both checkpoints
-in an isolated cache, checks worker equality and records host, worker, package,
+in an isolated cache with one session and a 1024-token context. It checks
+worker equality and records host, worker, package,
 client and checkpoint fingerprints before and after measurement. Each graph
 gets a device pass and two timed passes around a forward/reverse quality pass.
 Only a successful joint timing and quality verdict returns zero. A failed
@@ -294,9 +295,10 @@ bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIG
 To check an SM120 prefill trial, insert `--trial-checkpoint ORIGINAL_DIR`
 before VERSION in check-bundle.sh. Supply the original sharded checkpoint.
 The runtime must carry TRIAL.txt. After timing and lifecycle tests, the
-installed host imports that checkpoint once. It must load the same worker
+installed host imports the checkpoint with one session. It must load the same worker
 bytes as both graph paths and match their outputs in both orders. The same
-deployment then runs the 175 split-window requests and 16 interleaved
+deployment runs 175 split-window requests and 1152 question replays.
+A second import with identical worker bytes runs 16 interleaved
 requests in two slots. An error stops the run before verdict.json.
 
 The second command repeats installation in a private directory, checks the
@@ -322,10 +324,15 @@ hash and weight audit alone cannot prove the peer's live configuration.
 
 After timing, two extra passes sample GPU memory every 10 ms. Both token
 streams must reproduce their first run. The reported high water marks
-cover the peer PID and the isolated cached worker. Short peaks may be
+cover the peer PID and the isolated cached worker. Each worker sample
+maximum must be no higher than the matching peer
+maximum. The installed package also runs check-capacity.sh against one
+import with two different session limits. The bundle also verifies that the peer command line explicitly
+sets concurrency to one, KV capacity to 1024 with extension disabled,
+zero draft tokens, and zero prefix cache memory and disk. Short peaks may be
 missed. The lifecycle test measures two workers separately.
 
-A complete verdict.json with exit 1 records a failed timing or quality
+A complete verdict.json with exit 1 records a failed timing, sampled memory or quality
 check. An incomplete run is never sufficient for acceptance. A zero exit
 only covers these checks on the supplied archives, including when testing
 experimental binaries. It does not authorize publication.

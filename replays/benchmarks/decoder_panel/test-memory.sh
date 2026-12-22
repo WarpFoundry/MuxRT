@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 probe=$(dirname "$0")/memory.awk
 measure() { awk -v MODE="$1" -f "$probe"; }
 # Two aliases of one physical allocation. Releasing the handle does
@@ -38,3 +38,24 @@ for invalid in '42, /bin/flare, 1000' '43, /cache/abc/worker, 1001' \
     "${samples/999/[N\/A]}" "${samples/43,/55,}"; do
     if residency <<<"$invalid" >/dev/null 2>&1; then exit 1; fi
 done
+
+here=$(dirname "$0")
+capacity() { printf '%s\0' flare run --max-concurrency 1 --kv-cache-limit=1024 --kv-cache-extend off \
+    --prefix-cache-memory 0 --prefix-cache-disk-limit 0 "$@" | jq -eRs -f "$here/capacity.jq"; }
+settings=$(capacity --mtp-draft-tokens 0)
+for args in '0 --max-concurrency=1' '0 --kv-cache-limit 512' '1'; do
+    if capacity --mtp-draft-tokens $args >/dev/null 2>&1; then exit 1; fi
+done
+if capacity >/dev/null 2>&1; then exit 1; fi
+verdict() {
+    local sample='{"interval_ms":10,"worker_mib":100,"peer_mib":100,"worker_samples":5,"peer_samples":5}'
+    jq -e --argjson trial false --argjson peer "[$settings]" \
+        --argjson local '[{"context":1024,"max_sessions":1}]' \
+        --argjson archive '[{"lost":[]}]' \
+        --argjson life '[{"progress":[{"cycles":300}],"worker_memory":[{},{}]}]' \
+        --argjson p "[$sample]" --argjson o "[$(jq -c "$1" <<<"$sample")]" \
+        -f "$here/bundle-verdict.jq" <<<'{"quality_ok":true,"timing_ok":true}'
+}
+verdict . | jq -e '.passed and .sampled_memory_ok'
+verdict '.worker_mib+=1' | jq -e '(.passed or .sampled_memory_ok)|not'
+if verdict '.peer_samples=0' >/dev/null 2>&1; then exit 1; fi

@@ -7,7 +7,7 @@ panel=${3:?samples.json}
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 export MUXRT_CACHE="$work/cache"
-"$host" import "$checkpoint" "$work/model" --context-tokens 1024 >&2
+"$host" import "$checkpoint" "$work/model" --context-tokens 1024 --max-sessions 1 >&2
 name=$(jq -er .model "$work/model/package/muxrt_model.json")
 jq -ce --arg name "$name" '
     .samples | if length!=30 then error("expected 30 prompts") else . end |

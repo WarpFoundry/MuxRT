@@ -42,6 +42,7 @@ listener() {
         print substr($0,RSTART+4,RLENGTH-4); found++ } END{if(found!=1)exit 1}'
 }
 peer=$(listener)
+jq -eRs -f "$here/capacity.jq" <"/proc/$peer/cmdline" >"$out/peer-capacity.json"
 sha256sum <"/proc/$peer/exe" | sed 's/  -$/  peer/' >"$out/peer.sha256"
 nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total --format=csv >"$out/gpu.csv"
 # A negative paired verdict has a complete report. Keep checking lifecycle
@@ -51,7 +52,6 @@ status=0
 report="$out/paired/report.json"
 # Compute retention even if the joint comparison rejects a score drift.
 # Each capture must independently meet the same historical floor.
-history_status=0
 for graph in pt2 onnx; do
     rc=0
     "$here/archive-quality.sh" "$labels" "$source" "$out/paired/$graph/quality.json" "${@:12}" \
@@ -59,7 +59,6 @@ for graph in pt2 onnx; do
     jq -es --argjson status "$rc" '
         length==1 and (.[0].lost|type=="array") and ($status == (if .[0].lost==[] then 0 else 1 end))
     ' "$out/$graph-history.json" >/dev/null
-    if (( rc )); then history_status=1; fi
 done
 sha256sum -- "${@:12}" | cmp - "$out/history.sha256"
 jq -e --argjson status "$status" '
@@ -68,7 +67,6 @@ jq -e --argjson status "$status" '
 ' "$report" >/dev/null
 test "$(listener)" = "$peer"
 cmp "$out/pt2-history.json" "$out/onnx-history.json"
-if (( history_status )); then status=1; fi
 sha256sum <"/proc/$peer/exe" | sed 's/  -$/  peer/' | cmp - "$out/peer.sha256"
 for graph in pt2 onnx; do
     for key in host "$graph/worker"; do
@@ -84,16 +82,12 @@ bash "$here/lifecycle.sh" "$host" "$pt2" "$second" 300 >"$out/lifecycle.json"
 if [[ -n $checkpoint ]]; then
     bash "$here/check-direct.sh" --check-grants "$out" "$host" "$checkpoint" "$prompts" "$labels" "$out/paired" >"$out/direct.json"
 fi
+bash "$repo/extensions/hybrid-cuda/check-capacity.sh" "$host" "$pt2" "$prompts" >"$out/bound.json"
 manifest | cmp - "$out/installed.sha256"
 (cd "$dist" && sha256sum -c - <"$out/archives.sha256") >&2
-jq -e --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" --slurpfile p "$out/paired/pt2/residency.json" \
-      --slurpfile o "$out/paired/onnx/residency.json" '
-    if $life[0].progress[-1].cycles!=300 or ($life[0].worker_memory|length)!=2
-    then error("incomplete lifecycle check") else . end |
-    .quality_ok = (.quality_ok and ($archive[0].lost==[])) |
-    {timing_ok,quality_ok,peer_score_drift,history:$archive[0],original,quality:.pt2.quality,
-     cycles:$life[0].progress[-1].cycles,residency:{pt2:$p[0],onnx:$o[0]},
-     passed:(.quality_ok and .timing_ok)} + (if $trial then {trial_checks:["direct","windows","panel-windows","fragments"]} else {} end)
-' "$report" >"$out/verdict.json"
+jq -e --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" \
+      --slurpfile p "$out/paired/pt2/residency.json" --slurpfile o "$out/paired/onnx/residency.json" \
+      --slurpfile local "$out/paired/capacity.json" --slurpfile peer "$out/peer-capacity.json" \
+      -f "$here/bundle-verdict.jq" "$report" >"$out/verdict.json"
 cat "$out/verdict.json"
-exit "$status"
+jq -e '.passed' "$out/verdict.json" >/dev/null

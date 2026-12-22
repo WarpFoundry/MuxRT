@@ -20,7 +20,7 @@ jq -er '.local_source_sha256|to_entries|select(length>0)[]|
     if (.key|test("^[a-zA-Z0-9_.-]+$")) and (.value|test("^[a-f0-9]{64}$"))
     then "\(.value)  \(.key)" else error("invalid source digest") end' "$prompts" >"$work/source"
 (cd "$source_dir" && sha256sum -c - <"$work/source") >&2
-PATH=$(dirname "$host") "$host" import "$source_dir" "$work/model" --context-tokens 1024 >&2
+PATH=$(dirname "$host") "$host" import "$source_dir" "$work/model" --context-tokens 1024 --max-sessions 1 >&2
 name=$(jq -er .model "$work/model/package/muxrt_model.json")
 worker_sha=$(digest "$work/model/package/worker")
 for kind in pt2 onnx; do
@@ -50,7 +50,9 @@ if [[ -n $grants ]]; then
     hybrid=$(realpath -e "$(dirname "$0")/../../../extensions/hybrid-cuda")
     bash "$hybrid/check-windows.sh" "$host" "$work/model" "$prompts" >"$grants/windows.json"
     bash "$(dirname "$0")/check-panel-windows.sh" "$host" "$work/model" "$questions" >"$grants/panel-windows.json"
-    bash "$hybrid/check-fragments.sh" "$host" "$work/model" "$prompts" >"$grants/fragments.json"
+    PATH=$(dirname "$host") "$host" import "$source_dir" "$work/dual" --context-tokens 1024 --max-sessions 2 >&2
+    cmp "$work/model/package/worker" "$work/dual/package/worker"
+    bash "$hybrid/check-fragments.sh" "$host" "$work/dual" "$prompts" >"$grants/fragments.json"
 fi
 jq -nc --arg host "$host_sha" --arg worker "$worker_sha" --arg replies "$(digest "$work/raw")" \
     --arg prompts "$(digest "$prompts")" --arg questions "$(digest "$questions")" \

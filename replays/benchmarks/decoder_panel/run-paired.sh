@@ -28,9 +28,13 @@ done
 "$work/audit" "$pt2/model.safetensors" "$weights" >"$out/weights.json"
 for graph in pt2 onnx; do
     mkdir "$out/$graph"
-    "$host" import "${!graph}" "$work/$graph" --context-tokens 1024 >&2
+    "$host" import "${!graph}" "$work/$graph" --context-tokens 1024 --max-sessions 1 >&2
 done
 cmp "$work/pt2/package/worker" "$work/onnx/package/worker"
+jq -es 'map(.targets.cuda | {context,max_sessions,resident_mib,session_mib}) |
+    if length!=2 or .[0]!=.[1] or .[0].context!=1024 or .[0].max_sessions!=1
+    then error("unexpected capacity across graph imports") else .[0] end' \
+    "$work"/{pt2,onnx}/package/muxrt_model.json >"$out/capacity.json"
 fingerprints() {
     for graph in pt2 onnx; do
         (cd "${!graph}" && sha256sum config.json model.safetensors tokenizer.json) | sed "s@  @  $graph/@"

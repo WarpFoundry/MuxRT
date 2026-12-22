@@ -324,3 +324,26 @@ on either side produces a JSON report and exit 1. Score changes alone are
 diagnostic. A single invocation of paired-graphs.sh still checks both
 exports within that session. The restart check cannot certify speed or
 prove that input files came from separate processes.
+
+### Frozen decoder topology
+
+Freeze the decoder archives, compiler revision and operator registry
+before creating the independent fixture. Build the Rust SDK example from
+the same checkout as the runtime, then copy the example next to muxrt and
+muxrt-cuda-probe in a temporary installation.
+
+```sh
+cargo build --locked --release -p muxrt --features decoder-chat --example verify_generation
+cp target/release/examples/verify_generation "$INSTALL/bin/"
+bash replays/benchmarks/decoder_panel/verify-topology.sh "$INSTALL/bin/muxrt" FIXTURE NEW_REPORT_DIR
+```
+
+Use the fixture from AxonMill tests/check_frozen_decoder.py. Each frontend
+must provide a separate compiled directory with matching artifact bytes.
+The client runs the direct SDK first, then submits the same prompts in
+reverse order to a private shared service. It checks eight greedy IDs and
+their log probabilities per request. The full-prefix replay separately
+feeds the original prompt and preceding source IDs at every position.
+The comparison report distinguishes full-prefix differences from changes
+on the incremental path while generated histories still match. Any ID
+mismatch fails this test. Check the report and exit status together.

@@ -69,3 +69,7 @@ required-features = ["scheduler", "native-text"]
 name = "decoder_panel"
 path = "../../../replays/benchmarks/decoder_panel/main.rs"
 required-features = ["scheduler", "native-text"]
+
+[[example]]
+name = "verify_generation"
+required-features = ["scheduler"]

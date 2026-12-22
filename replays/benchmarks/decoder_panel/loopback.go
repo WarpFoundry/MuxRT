@@ -221,10 +221,15 @@ func main() {
 			x, y := pair(i, q.Tokens, 1)
 			rows = append(rows, object{"id": q.ID, "local": x.IDs[0], "peer": y.IDs[0], "answer": answer})
 		}
+		changes := 0
 		for i := len(rows) - 1; i >= 0; i-- {
 			x, y := pair(i+1, panel.Rows[i].Tokens, 1)
-			require(rows[i]["local"] == x.IDs[0] && rows[i]["peer"] == y.IDs[0], "unstable answer")
+			if rows[i]["local"] != x.IDs[0] || rows[i]["peer"] != y.IDs[0] {
+				fmt.Fprintf(os.Stderr, "question %v local %v -> %v peer %v -> %v\n", rows[i]["id"], rows[i]["local"], x.IDs[0], rows[i]["peer"], y.IDs[0])
+				changes++
+			}
 		}
+		require(changes == 0, fmt.Sprintf("unstable answers on %d questions", changes))
 	default:
 		panic("unknown mode")
 	}

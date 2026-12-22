@@ -1,0 +1,80 @@
+{
+  "comparison": "historical-only",
+  "native": {
+    "correct": 86,
+    "timing": [
+      {
+        "tokens": 16,
+        "first_ms": 4.447369999999999,
+        "decode15_ms": 54.524747999999995
+      },
+      {
+        "tokens": 128,
+        "first_ms": 7.2365455,
+        "decode15_ms": 55.062765999999996
+      },
+      {
+        "tokens": 512,
+        "first_ms": 20.17834,
+        "decode15_ms": 57.719936
+      }
+    ]
+  },
+  "references": [
+    {
+      "engine": "vllm",
+      "version": "0.35.0",
+      "correct": 87,
+      "native_only_rows": [
+        111
+      ],
+      "peer_only_rows": [
+        23,
+        105
+      ],
+      "timing": [
+        {
+          "tokens": 16,
+          "first_ms": 7.7486915,
+          "decode15_ms": 52.2937915
+        },
+        {
+          "tokens": 128,
+          "first_ms": 8.551460500000001,
+          "decode15_ms": 52.376644
+        },
+        {
+          "tokens": 512,
+          "first_ms": 17.8498625,
+          "decode15_ms": 54.3238365
+        }
+      ]
+    },
+    {
+      "engine": "sglang",
+      "version": "1.0.0",
+      "correct": 87,
+      "native_only_rows": [],
+      "peer_only_rows": [
+        224
+      ],
+      "timing": [
+        {
+          "tokens": 16,
+          "first_ms": 6.7014295,
+          "decode15_ms": 49.6417625
+        },
+        {
+          "tokens": 128,
+          "first_ms": 7.3903315,
+          "decode15_ms": 51.161624
+        },
+        {
+          "tokens": 512,
+          "first_ms": 16.3939895,
+          "decode15_ms": 51.819285
+        }
+      ]
+    }
+  ]
+}

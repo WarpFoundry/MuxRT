@@ -48,7 +48,7 @@
 
 ### 已落地的精确长度筛选
 
-AxonMill 68d091b 的 `select_decoder --route-lengths` 按提示词集合、执行顺序和阶段独立复核，输出 `decoder-screen-v1`。MuxRT 的 `--route` 对照部署中的计划、节点数、设备和批宽，逐长度复算通过条件。配合 `--fallback-control`，无合格长度或共存预算不足时可以直接使用对照计划。记录的预算仅覆盖会话预留，完整驻留开销与首次数值分歧定位仍需单独验证。[五组历史回放](../replays/evidence/graph-checkpoint/order-screen/results.json)没有产生新路由。该行为仅覆盖双计划精确长度选择。
+AxonMill 68d091b 的 `select_decoder --route-lengths` 按提示词集合、执行顺序和阶段独立复核，输出 `decoder-screen-v1`。MuxRT 的 `--route` 对照部署中的计划、节点数、设备和批宽，逐长度复算通过条件。配合 `--fallback-control`，无合格长度或共存预算不足时可以直接使用对照计划。路由预算仅覆盖会话预留。另有[双入口首次分歧回放](../replays/evidence/graph-checkpoint/first-divergence/)，两组检查点仍有合计 4 次对照答对而 MuxRT 答错，按引擎分别计数。[五组历史回放](../replays/evidence/graph-checkpoint/order-screen/results.json)没有产生新路由。该行为仅覆盖双计划精确长度选择。
 
 ### 当前判断：只保留交付接口，暂不开启自动切换
 
@@ -64,6 +64,20 @@ AxonMill 68d091b 的 `select_decoder --route-lengths` 按提示词集合、执�
 两套模型在 16、128、512 上共六个解码场景均为 1.000。即使允许每个长度独立选择也没有稳定的解码提升证据。**第一轮只做制品兼容、正确性诊断与成本记录。** 真正运行多个计划需有新执行能力或多请求负载的对照结果。同理，[先前的时间线](../replays/evidence/graph-checkpoint/step-overlap/)显示主机准备时间大多与 GPU 工作重叠。禁止直接把减少录图耗时当成端到端收益。
 
 ## 3　第二阶段提案：运行时资源和会话安全
+
+### 装载前核对资源归属
+
+Hyperflare 的 [validate_inner](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/model/catalog.rs#L220-L257) 对请求槽要求相等，对活跃数和序列长度检查上界，对序列长度另查页对齐。MuxRT 借鉴这种按资源分别核对的做法。相等、上界和复用条件由实际执行器决定。
+
+| 对象 | 当前实现及验收 |
+|---|---|
+| 常驻权重 | [布局规划](../extensions/graph-cuda/projection_plan.hpp)按私有副本求和、同一布局内串行共享区取最大值。[实际分配](../extensions/graph-cuda/projection_storage.cuh)以布局为单位。[双模型装载](../extensions/graph-cuda/worker.cu#L1398)独立创建两个模型，两者的共享区也要相加。整个进程保留一次原有的 448 MiB 固定预算，合并权重字节后向上取整。 |
+| 会话 | [组合器](../builders/graph/group.py)用目标的两个槽复核每个模型，防止只支持单槽的计划通过。任一任务能占用两个槽，每槽预留两个模型工作区的较大值。执行器返回的空间、状态或执行计划不一致时停止打包。 |
+| 执行临时空间 | 双模型串行调度保留一次 16 MiB 工作预算。并行执行前需重新核查同时存活的缓冲区。上述数值均为当前声明的预留量，实测峰值需另外记录。 |
+
+2026-12-22 在 RTX 5060 Ti 上用当前构建器和 2b25b545 预览包执行器验证。两个合成解码器各有 4 MiB BF16 权重、2 MiB 额外预填充空间，一个使用私有副本，一个使用布局内共享区。打包得到 460 MiB 设备常驻预算。两个任务各生成 35 个 token，均逐项得到 1 至 35。[单测](../builders/graph/test_group.py)另覆盖同一模型多份共享矩阵、执行器漏报和失败后不留下部署目录。
+
+**后续双计划验收**　同一模型按长度路由与以上双模型常驻分开核算。AxonMill 分别记录两份计划的常驻、会话和执行预算及目标批宽。只有 MuxRT 证实两计划使用同一分配时才允许去重。独立进程按各自完整预算相加。对照计划可用而组合超限时只发布对照，两者都超限时拒绝。验收覆盖恰好容纳、少 1 MiB、旧测量缺字段、执行器变化和独立进程重复权重。历史报告只用于分析，不据此推断实际峰值。
 
 ### 3.1　调度器只看到可行条目
 

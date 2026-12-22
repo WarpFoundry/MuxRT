@@ -574,6 +574,11 @@ def _inspect(folder, worker, requests, *, base=None):
     return rows
 
 
+def resident_device_mib(weight_bytes):
+    """One CUDA worker overhead plus all simultaneously resident weight storage."""
+    return 448 + (weight_bytes + (1 << 20) - 1) // (1 << 20)
+
+
 def prefill_weight_bytes(graph):
     """Private copies coexist. Serial prefill readers reuse one temporary matrix."""
     owned = shared = 0
@@ -673,7 +678,7 @@ def _describe(request, info, sources, plan, declared, size, digest):
     extra = _validate_inspection(request, info, plan, declared)
     mib = 1 << 20
     target = dict(native_worker="worker", **policy,
-                  resident_mib={"$device": 448+(size+extra+mib-1)//mib, "cpu:0": 256},
+                  resident_mib={"$device": resident_device_mib(size + extra), "cpu:0": 256},
                   session_mib={"$device": (info["workspace_bytes"]+mib-1)//mib},
                   work_mib={"$device": 16}, worker_options=options,
                   execution_plan=info["execution_plan"])

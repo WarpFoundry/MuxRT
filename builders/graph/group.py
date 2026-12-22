@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 from .batch import inspect_decoder, sha
-from .ir import _digest, _file_chunks, _stage_weights
+from .ir import _digest, _file_chunks, _stage_weights, prefill_weight_bytes, resident_device_mib
 
 
 def _member(source, task, folder, index):
@@ -29,26 +29,28 @@ def _member(source, task, folder, index):
         raise ValueError("graph digest mismatch")
     path = folder/"weights.bin"
     size, digest = _stage_weights(_file_chunks(source/"package/weights.bin"), path)
-    if (target["resident_mib"] != {"$device": 448+(size+1048575)//1048576, "cpu:0": 256}
+    extra = prefill_weight_bytes(graph)
+    if (target["resident_mib"] != {"$device": resident_device_mib(size + extra), "cpu:0": 256}
             or target["work_mib"] != {"$device": 16} or set(target["session_mib"]) != {"$device"}):
         raise ValueError("unexpected decoder reservation")
     if digest != mapping["weights_sha256"] or digest != info["weights_sha256"]:
         raise ValueError("weight digest mismatch")
     # Only the installed builder's binary inspects the staged weight bytes.
     probe = subprocess.run([folder/"worker", "--inspect-graph", folder],
-                           input=json.dumps(dict(options=options, max_sessions=1)),
+                           input=json.dumps(dict(options=options, max_sessions=2)),
                            capture_output=True, text=True, timeout=120)
     if probe.returncode:
         raise ValueError(f"invalid decoder {task}: {probe.stderr.strip()}")
     actual = json.loads(probe.stdout)
     if (actual["version"] != 1 or actual["execution_plan"] != target["execution_plan"]
+            or actual.get("prefill_weight_bytes", 0) != extra
             or actual["state_spec"] != target["state_spec"]
             or ("workspace_bytes" in mapping and actual["workspace_bytes"] != mapping["workspace_bytes"])
             or (actual["workspace_bytes"]+1048575)//1048576 != info["session_mib"]):
         raise ValueError("resident plan or workspace mismatch")
     path.rename(folder/f"weights{index}.bin")
     member = dict(task=task, graph=graph, execution_plan=actual["execution_plan"], state_spec=actual["state_spec"])
-    return member, dict(**info, manifest_sha256=sha(source/"package/muxrt_model.json")), size
+    return member, dict(**info, manifest_sha256=sha(source/"package/muxrt_model.json")), size + extra
 
 
 def group(sources, destination, tasks, worker):
@@ -71,7 +73,7 @@ def group(sources, destination, tasks, worker):
             size += n
         # Dispatch is serialized. Either task may occupy both live slots.
         target = dict(native_worker="worker", max_sessions=2,
-                      resident_mib={"$device": 448+(size+1048575)//1048576, "cpu:0": 512},
+                      resident_mib={"$device": resident_device_mib(size), "cpu:0": 512},
                       session_mib={"$device": max(m["session_mib"] for m in identities.values())},
                       work_mib={"$device": 16}, worker_options=dict(resident_graphs=members))
         manifest = dict(abi=1, model="graph-group", tasks=list(tasks), targets=dict(cuda=target),

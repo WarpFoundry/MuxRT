@@ -1,5 +1,8 @@
 #include "checkpoint.hpp"
 #include "ops.cuh"
+#ifdef MUXRT_HYBRID_CUBLAS
+#include <muxrt/bf16_gemm.cuh>
+#endif
 #include <muxrt/greedy.cuh>
 #include <muxrt/stream_interval.cuh>
 
@@ -25,6 +28,15 @@ class Decoder final : public llm::Generation {
     }
     std::optional<int64_t> finish_interval_ns() override { return interval->finish_ns(); }
     Shape s;
+    #ifdef MUXRT_HYBRID_CUBLAS
+    std::optional<muxrt::cuda::Bf16Gemm> gemm;
+    void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+        // Preserve the scalar reduction on incomplete tiles and decode rows.
+        int bulk=gemm && n%16==0 ? rows/16*16 : 0;
+        if(bulk) gemm->product(w,x,y,n,k,bulk);
+        if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k);
+    }
+    #endif
     std::vector<Block> layers;
     const B *embedding,*scale;
     B *scratch,*logits;
@@ -118,6 +130,10 @@ public:
         require(plan.at("context")==s.context && plan.at("max_sessions")<=s.sessions &&
                 plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&
                 !plan.contains("execution_plan"),"incompatible hybrid deployment");
+        #ifdef MUXRT_HYBRID_CUBLAS
+        if(s.chunk>=16 && muxrt::cuda::Bf16Gemm::supports_full_reduction())
+            gemm.emplace().prepare(nullptr,true);
+        #endif
         winner=static_cast<Choice*>(pool.take(sizeof(Choice),"greedy token"));
         std::vector<char> buffer(4<<20);
         auto load=[&](const Tensor& t) {

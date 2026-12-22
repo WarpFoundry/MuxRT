@@ -37,3 +37,12 @@ extensions/hybrid-cuda/check.sh "$HOST" "$MODEL" replays/evidence/graph-checkpoi
 The check compares two live slots against serial requests, changes the
 prefill boundary, then regenerates each prediction from its full prefix.
 See the [native measurements](../../replays/evidence/graph-checkpoint/native-hybrid/).
+
+When the SDK has cuBLAS headers (optionally set MUXRT_CUBLAS_ROOT),
+the worker can use the shared CUDA BF16 GEMM provider for complete
+16-row tiles. It resolves cuBLAS 13 at runtime and requires full FP32
+reductions with no split workspace. Incomplete tiles and single-token
+steps keep their original accumulation order. Builds without headers
+and installations without the required symbols use the built-in tiles.
+The decoder owns the handle, and loading errors after selection fail
+the request instead of changing implementations during execution.

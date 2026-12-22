@@ -1,0 +1,355 @@
+{
+  "runtime_sha256": "89716e19cc7de12aed1f278fc1d7de6a8b168f4b96b2ec5ee0af35754a5e4b4e",
+  "gpu": "RTX 5060 Ti",
+  "driver": "595.112.07",
+  "bundles": {
+    "SmolLM2-135M-Instruct": {
+      "planned_from": "onnx",
+      "checked": {
+        "format": "pt2",
+        "graph_sha256": "5916d8778187cdfabb6bb5293c16d4f3e9f4defb144641e3cbbb4c7af64709e0",
+        "schema": "graph-source-v1",
+        "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526"
+      },
+      "sources": {
+        "onnx": "5e355a9b6148e5001fe11b843d2c9654f2666c6cf911783903a5c23ac03d9635",
+        "pt2": "6ad02f2d63b18ef16b5d6c0c3241d34b1763434fb04919bba286108657cdd11f"
+      },
+      "files": {
+        "package/muxrt_model.json": "75f07ec8bf5d6523d71cb2b2c674b053d6ea77d18f1582c2e4360ab845640dc6",
+        "package/weights.bin": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+        "package/worker": "c17d499144a002b05a3c50567ea0438842f02785165c98e89d8f46f9534419ca"
+      }
+    },
+    "Qwen3-0.6B": {
+      "planned_from": "onnx",
+      "checked": {
+        "format": "pt2",
+        "graph_sha256": "70c57c86cf88cb9139e635c8d542deba8b96a1b2e382955b5c395ca23bde7cf1",
+        "schema": "graph-source-v1",
+        "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f"
+      },
+      "sources": {
+        "onnx": "0238d7cc69cd1866e15bceb05b7038acf1afd75957631c5992e5ace33e91eefe",
+        "pt2": "4a8423fff1f86b107406a52da77a9b5f269fff03bdd81ef74b5e1293c14ecc88"
+      },
+      "files": {
+        "package/muxrt_model.json": "9befc5c02fa024878dcafd067d45e234b5a4c14a83ab19c8ec32cef30513a410",
+        "package/weights.bin": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+        "package/worker": "c17d499144a002b05a3c50567ea0438842f02785165c98e89d8f46f9534419ca"
+      }
+    }
+  },
+  "runs": [
+    {
+      "devices": [
+        "cuda:0"
+      ],
+      "inputs": [
+        [
+          504,
+          3575,
+          282,
+          4649,
+          314
+        ],
+        [
+          785,
+          6722,
+          315,
+          9625,
+          374
+        ]
+      ],
+      "isolated_ids": [
+        [
+          7042,
+          30,
+          7042,
+          314,
+          260,
+          3995,
+          2240,
+          281,
+          4649,
+          284,
+          260,
+          3575,
+          282,
+          260,
+          3432,
+          6151
+        ],
+        [
+          12095,
+          13,
+          576,
+          6722,
+          315,
+          9625,
+          374,
+          1083,
+          279,
+          6722,
+          315,
+          279,
+          8585,
+          5429,
+          13,
+          576
+        ]
+      ],
+      "prompt": "The capital of France is",
+      "revisions": {
+        "left": [
+          "6cd676bdc146057d22a173b0a131a60d314d04e84d48293fbdfd5679f95f3cf3"
+        ],
+        "right": [
+          "96cab1b51af0b39a977c47c606df491266f6f4788694bf28f19f11cf2ca41a9b"
+        ]
+      },
+      "rounds": [
+        {
+          "cancelled": "left",
+          "late_append": "session is not waiting for input",
+          "replacement": [
+            7042,
+            30,
+            7042,
+            314,
+            260,
+            3995,
+            2240,
+            281,
+            4649,
+            284,
+            260,
+            3575,
+            282,
+            260,
+            3432,
+            6151
+          ],
+          "resumed": [
+            12095,
+            13,
+            576,
+            6722,
+            315,
+            9625,
+            374,
+            1083,
+            279,
+            6722,
+            315,
+            279,
+            8585,
+            5429,
+            13,
+            576
+          ]
+        },
+        {
+          "cancelled": "right",
+          "late_append": "session is not waiting for input",
+          "replacement": [
+            12095,
+            13,
+            576,
+            6722,
+            315,
+            9625,
+            374,
+            1083,
+            279,
+            6722,
+            315,
+            279,
+            8585,
+            5429,
+            13,
+            576
+          ],
+          "resumed": [
+            7042,
+            30,
+            7042,
+            314,
+            260,
+            3995,
+            2240,
+            281,
+            4649,
+            284,
+            260,
+            3575,
+            282,
+            260,
+            3432,
+            6151
+          ]
+        }
+      ],
+      "undeployed_source": "no compatible plan: model \"graph\" is not deployed",
+      "order": [
+        "SmolLM2-135M-Instruct",
+        "Qwen3-0.6B"
+      ]
+    },
+    {
+      "devices": [
+        "cuda:0"
+      ],
+      "inputs": [
+        [
+          785,
+          6722,
+          315,
+          9625,
+          374
+        ],
+        [
+          504,
+          3575,
+          282,
+          4649,
+          314
+        ]
+      ],
+      "isolated_ids": [
+        [
+          12095,
+          13,
+          576,
+          6722,
+          315,
+          9625,
+          374,
+          1083,
+          279,
+          6722,
+          315,
+          279,
+          8585,
+          5429,
+          13,
+          576
+        ],
+        [
+          7042,
+          30,
+          7042,
+          314,
+          260,
+          3995,
+          2240,
+          281,
+          4649,
+          284,
+          260,
+          3575,
+          282,
+          260,
+          3432,
+          6151
+        ]
+      ],
+      "prompt": "The capital of France is",
+      "revisions": {
+        "left": [
+          "96cab1b51af0b39a977c47c606df491266f6f4788694bf28f19f11cf2ca41a9b"
+        ],
+        "right": [
+          "6cd676bdc146057d22a173b0a131a60d314d04e84d48293fbdfd5679f95f3cf3"
+        ]
+      },
+      "rounds": [
+        {
+          "cancelled": "left",
+          "late_append": "session is not waiting for input",
+          "replacement": [
+            12095,
+            13,
+            576,
+            6722,
+            315,
+            9625,
+            374,
+            1083,
+            279,
+            6722,
+            315,
+            279,
+            8585,
+            5429,
+            13,
+            576
+          ],
+          "resumed": [
+            7042,
+            30,
+            7042,
+            314,
+            260,
+            3995,
+            2240,
+            281,
+            4649,
+            284,
+            260,
+            3575,
+            282,
+            260,
+            3432,
+            6151
+          ]
+        },
+        {
+          "cancelled": "right",
+          "late_append": "session is not waiting for input",
+          "replacement": [
+            7042,
+            30,
+            7042,
+            314,
+            260,
+            3995,
+            2240,
+            281,
+            4649,
+            284,
+            260,
+            3575,
+            282,
+            260,
+            3432,
+            6151
+          ],
+          "resumed": [
+            12095,
+            13,
+            576,
+            6722,
+            315,
+            9625,
+            374,
+            1083,
+            279,
+            6722,
+            315,
+            279,
+            8585,
+            5429,
+            13,
+            576
+          ]
+        }
+      ],
+      "undeployed_source": "no compatible plan: model \"graph\" is not deployed",
+      "order": [
+        "Qwen3-0.6B",
+        "SmolLM2-135M-Instruct"
+      ]
+    }
+  ]
+}

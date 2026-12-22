@@ -59,3 +59,7 @@ name = "resumed_batch_pipe"
 path = "../../../replays/benchmarks/scheduler_ticks/resumed_batch_pipe.rs"
 required-features = ["scheduler"]
 harness = false
+
+[[example]]
+name = "verify_routes"
+required-features = ["scheduler", "native-text"]

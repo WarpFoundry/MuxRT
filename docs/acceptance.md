@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 同卡双解码器路由（2026-12-22）
+
+MuxRT d4c2bcef 和 e6c54104 在单张 RTX 5060 Ti 上验证。AxonMill 2f73cd3 从 SmolLM2-135M-Instruct 与 Qwen3-0.6B 分别生成 BF16 解码器，两份均从 ONNX 规划、用 Torch Export 交叉核验。复核清单、权重和 worker 的 SHA-256 后，使用更新报错后的独立宿主读取原包。运行时 PATH 只含该宿主和设备探测器所在目录。
+
+按[双部署说明](graph-runtime.md#serve-two-decoder-bundles-on-one-gpu)执行 Rust 示例，交换两个目录后再执行一次。[记录](../replays/evidence/graph-checkpoint/dual-routes/results.json)按 left、right 排列，核对两次设备标识相同后将 GPU 标识统一记为 cuda:0。两个模型对同一提示各自分词。每种部署顺序分别取消一次左侧和右侧请求，延迟追加均被拒绝，四次续写及四次替代请求各 16 个 token 均与单独运行一致。最终两个实例绑定会话数都为零。未部署的 graph 名称返回明确错误。工作区 462 项通过。此项只验证路由与会话隔离，未测通用引擎性能或任务准确率。
+
 ## 原生工具链检查（2026-12-22）
 
 运行 `.github/scripts/check-native.sh` 检查仓库，传入解包目录检查发行文件。版本 33e81469 将后者接入运行时和图构建工具两条打包流程。本机工作树通过检查，两个 decoder 归档合并解包后通过检查。临时反例覆盖无扩展名解释器脚本、字节码及带模拟解释器共享库依赖的 ELF，均被拒绝。工作树含尚未提交的部署路由测试，工作区 461 项、native-chat 17 项和 CLI 隔离 1 项通过。

@@ -92,3 +92,30 @@ let result = executor.complete_with_input(request, |partial| {
 The executor must be idle. On callback error the SDK cancels the active
 request before returning. Discard the executor if cancellation fails.
 Use `start`, `step` and `append_input` for manually interleaved sessions.
+
+## Serve two decoder bundles on one GPU
+
+Create a deployment next to your two prepared directories. Give each
+package its own public name even if both manifests declare `graph`.
+
+```sh
+cat > routes.json <<'JSON'
+{"models":[
+  {"path":"smol/package","device":"gpu","served_as":"small"},
+  {"path":"qwen/package","device":"gpu","served_as":"large"}
+]}
+JSON
+smol/bin/muxrt serve routes.json "$PWD/routes.sock"
+```
+
+Use the matching tokenizer for each route. The service accepts token IDs
+for the `forward` task. The `generate` command still takes one bundle.
+
+From the MuxRT source root, run this separate regression with absolute
+paths to two bundles that produce different greedy outputs. It starts a
+temporary service, cancels each route in turn and checks the surviving
+session and a fresh request against isolated runs.
+
+```sh
+cargo run --locked -p muxrt --features native-text --example verify_routes -- "$SMOL/bin/muxrt" "$SMOL" "$QWEN"
+```

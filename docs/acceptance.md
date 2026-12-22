@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**预填充分块复核**　[完整题集](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/schedule/) 的 1,152 次原生请求通过进度和分数检查。对照正逆序中两题图容量顺序变化，分数也变化，选择一致。试验包加入全题切分检查。原逐题准入标准不变。
+
 ## 2026-12-23 安装包复测
 
 [短片段整包复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/subtile/verdict.json)　e0449d9c 实验包服务时延 24 项通过，300 轮双模型、175 条切分和 16 条交错请求通过。原始分片和两种图入口的工作者及回复一致。对照三题分数变化，实验包漏历史必保题 3 道。AxonMill 离线筛选与安装包验收均未通过。

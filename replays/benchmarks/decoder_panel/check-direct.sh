@@ -49,6 +49,7 @@ done
 if [[ -n $grants ]]; then
     hybrid=$(realpath -e "$(dirname "$0")/../../../extensions/hybrid-cuda")
     bash "$hybrid/check-windows.sh" "$host" "$work/model" "$prompts" >"$grants/windows.json"
+    bash "$(dirname "$0")/check-panel-windows.sh" "$host" "$work/model" "$questions" >"$grants/panel-windows.json"
     bash "$hybrid/check-fragments.sh" "$host" "$work/model" "$prompts" >"$grants/fragments.json"
 fi
 jq -nc --arg host "$host_sha" --arg worker "$worker_sha" --arg replies "$(digest "$work/raw")" \

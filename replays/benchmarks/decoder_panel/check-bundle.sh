@@ -93,7 +93,7 @@ jq -e --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slu
     .quality_ok = (.quality_ok and ($archive[0].lost==[])) |
     {timing_ok,quality_ok,peer_score_drift,history:$archive[0],original,quality:.pt2.quality,
      cycles:$life[0].progress[-1].cycles,residency:{pt2:$p[0],onnx:$o[0]},
-     passed:(.quality_ok and .timing_ok)} + (if $trial then {trial_checks:["direct","windows","fragments"]} else {} end)
+     passed:(.quality_ok and .timing_ok)} + (if $trial then {trial_checks:["direct","windows","panel-windows","fragments"]} else {} end)
 ' "$report" >"$out/verdict.json"
 cat "$out/verdict.json"
 exit "$status"

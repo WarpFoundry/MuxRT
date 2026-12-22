@@ -1,0 +1,86 @@
+{
+  "smol": {
+    "files": {
+      "package/muxrt_model.json": "75f07ec8bf5d6523d71cb2b2c674b053d6ea77d18f1582c2e4360ab845640dc6",
+      "package/weights.bin": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526",
+      "package/worker": "5a813224e94233c962e0008293824212ad1d772219553e1629d63c63f883dcda",
+      "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+      "prefix-plan.json": "88768a19bebf83d20fec29263ee1a2e126507c6eaf038c88f90f923b41784205",
+      "text.json": "0ed916803423d2ec296ce46481917f0acb7011e751c639c2e99e31d826d6ff09",
+      "tokenizer.json": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"
+    },
+    "parameters": 272,
+    "primary": {
+      "pt2": {
+        "sources": {
+          "onnx": "bf7d83b8cab5cc7c8c646dc3679b167546ca61ba180bff15a5b177f428a14535",
+          "pt2": "6ad02f2d63b18ef16b5d6c0c3241d34b1763434fb04919bba286108657cdd11f"
+        },
+        "checked": {
+          "format": "onnx",
+          "graph_sha256": "5916d8778187cdfabb6bb5293c16d4f3e9f4defb144641e3cbbb4c7af64709e0",
+          "schema": "graph-source-v1",
+          "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526"
+        },
+        "completion": " Paris. Paris is the largest city in France and the capital\n",
+        "planner": "6e44eea85aa1e4f7683b6b692c28afc008ba683c18ce85ddd47aec3edc6c323f"
+      },
+      "onnx": {
+        "sources": {
+          "onnx": "bf7d83b8cab5cc7c8c646dc3679b167546ca61ba180bff15a5b177f428a14535",
+          "pt2": "6ad02f2d63b18ef16b5d6c0c3241d34b1763434fb04919bba286108657cdd11f"
+        },
+        "checked": {
+          "format": "pt2",
+          "graph_sha256": "5916d8778187cdfabb6bb5293c16d4f3e9f4defb144641e3cbbb4c7af64709e0",
+          "schema": "graph-source-v1",
+          "weights_sha256": "2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526"
+        },
+        "completion": " Paris. Paris is the largest city in France and the capital\n",
+        "planner": "6e44eea85aa1e4f7683b6b692c28afc008ba683c18ce85ddd47aec3edc6c323f"
+      }
+    }
+  },
+  "qwen": {
+    "files": {
+      "package/muxrt_model.json": "9befc5c02fa024878dcafd067d45e234b5a4c14a83ab19c8ec32cef30513a410",
+      "package/weights.bin": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+      "package/worker": "5a813224e94233c962e0008293824212ad1d772219553e1629d63c63f883dcda",
+      "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+      "prefix-plan.json": "5312450967bf97d58821cede6c641861805c689e756de09b5a0aa01658fc29b2",
+      "text.json": "77fb10d86e540e28abc43b83964d5ecdb846b111154dc76ec4acfce0bd242c0e",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    },
+    "parameters": 311,
+    "primary": {
+      "pt2": {
+        "sources": {
+          "onnx": "f6275f5449c2865529616f6e59c077b81db073c168293fc3c015a21fc64cf059",
+          "pt2": "4a8423fff1f86b107406a52da77a9b5f269fff03bdd81ef74b5e1293c14ecc88"
+        },
+        "checked": {
+          "format": "onnx",
+          "graph_sha256": "70c57c86cf88cb9139e635c8d542deba8b96a1b2e382955b5c395ca23bde7cf1",
+          "schema": "graph-source-v1",
+          "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f"
+        },
+        "completion": " Paris. The capital of France is also the capital of the\n",
+        "planner": "6e44eea85aa1e4f7683b6b692c28afc008ba683c18ce85ddd47aec3edc6c323f"
+      },
+      "onnx": {
+        "sources": {
+          "onnx": "f6275f5449c2865529616f6e59c077b81db073c168293fc3c015a21fc64cf059",
+          "pt2": "4a8423fff1f86b107406a52da77a9b5f269fff03bdd81ef74b5e1293c14ecc88"
+        },
+        "checked": {
+          "format": "pt2",
+          "graph_sha256": "70c57c86cf88cb9139e635c8d542deba8b96a1b2e382955b5c395ca23bde7cf1",
+          "schema": "graph-source-v1",
+          "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f"
+        },
+        "completion": " Paris. The capital of France is also the capital of the\n",
+        "planner": "6e44eea85aa1e4f7683b6b692c28afc008ba683c18ce85ddd47aec3edc6c323f"
+      }
+    }
+  }
+}

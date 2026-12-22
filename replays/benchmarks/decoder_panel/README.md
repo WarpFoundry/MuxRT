@@ -147,3 +147,27 @@ checks IDs across exports and device traces, and compares every answer.
 Exit 1 with a JSON report means a timing or quality threshold failed.
 Missing reports or invalid traces are errors. This comparison does not
 certify memory use, peer configuration, or multi-session isolation.
+
+### CUDA memory diagnostics
+
+Run a separate untimed pass with matching Linux x86-64 CUDA 13 and CUPTI
+headers and libraries. Keep process logs private because they contain addresses.
+
+    g++ -std=c++17 -O2 -shared -fPIC -I"$CUDA_HOME/include" -I"$CUPTI/include" \
+        memory.cpp -L"$CUPTI/lib" -Wl,-rpath,"$CUPTI/lib" -l:libcupti.so.13 -o "$WORK/memory.so"
+    CUDA_INJECTION64_PATH="$WORK/memory.so" "$HOST" stream "$DEPLOY" --reuse \
+        < "$REQUESTS" > "$WORK/replies" 2> "$WORK/worker.log"
+    awk -v MODE=pool -f memory.awk "$WORK/worker.log"
+
+Set the same environment variable on the independent peer before starting it.
+After graceful shutdown use MODE=vmm on its own log. Use one process per
+trace. Compare all output IDs against a run without instrumentation.
+The pool mode measures live device allocations reported by MEMORY2 in
+timestamp order, including temporary reservations. It excludes context,
+static module data, pinned host memory and idle pool backing. The VMM mode
+is for a peer using only device-zero physical handles and full unmaps.
+It counts each handle once across aliases until both the handle and
+all its mappings are released. MEMORY2 can omit VMM creates or count
+aliases. Mixed allocators and multi-GPU traces are outside this probe's
+scope. Report process memory separately. Neither counter is a process
+residency peak. Run test-memory.sh to check the accounting.

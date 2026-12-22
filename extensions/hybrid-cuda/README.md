@@ -136,7 +136,14 @@ attention writes directly to cache and keeps separate projections.
 For at least 16 input rows and a multiple of 16 recurrent heads, the
 worker projects both adjacent control matrices together. Each row stores
 the first control followed by the second. The scan still consumes one
-float4 per head. Other multi-row projections keep their own strides.
+float4 per head.
+
+For complete 16-row groups the feed-forward layer can use one GEMM for
+adjacent gate and up weights. The activation reads both vectors from
+each output row and writes a compact matrix in unused mixer scratch.
+The SiLU result is still rounded to BF16 before multiplication. The
+worker keeps separate projections for partial groups, disjoint weights
+or insufficient scratch. No extra device allocation is required.
 
 Four-tap causal filters can reuse input samples across four consecutive
 rows if the chunk length is divisible by four. Each row accumulates taps

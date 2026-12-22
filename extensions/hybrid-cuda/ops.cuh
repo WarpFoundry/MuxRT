@@ -125,6 +125,26 @@ __global__ void short_norm(B* x,const B* w,B* y,int n,float eps,const B* add=nul
         if(i<n) y[i]=B(values[i]*factor*weights[t]);
     }
 }
+// Each row contains adjacent gate and up vectors. The result must be
+// disjoint from both inputs until every thread has read its row.
+__global__ void packed_activation(const B* input,B* output,int channels,int elements) {
+    int i=(blockIdx.x*blockDim.x+threadIdx.x)*8;
+    if(i>=elements) return;
+    const B* source=input+i+(i/channels)*channels;
+    B gate[8],up[8];
+    uint4 g=*reinterpret_cast<const uint4*>(source);
+    uint4 u=*reinterpret_cast<const uint4*>(source+channels);
+    memcpy(gate,&g,sizeof(g));
+    memcpy(up,&u,sizeof(u));
+    #pragma unroll
+    for(int j=0;j<8;j++) {
+        float v=float(gate[j]);
+        gate[j]=B(float(B(v*sigmoid(v)))*float(up[j]));
+    }
+    memcpy(&g,gate,sizeof(g));
+    *reinterpret_cast<uint4*>(output+i)=g;
+}
+
 inline void normalize(B* x,const B* w,B* y,int n,float eps,int rows) {
     if(rows<=16 && n<=2048)
         short_norm<8><<<rows,256>>>(x,w,y,n,eps);

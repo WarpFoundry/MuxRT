@@ -250,10 +250,21 @@ class Decoder final : public llm::Generation {
                 CAPTURE(9,y,live,s.hidden);
                 residual_norm(x+total-count,y,l.post,unit,s.hidden,s.eps,live);
                 CAPTURE(10,unit,live,s.hidden);
-                project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
-                combine<<<(live*s.inner+255)/256,256>>>(gate,up,live*s.inner,true);
-                CAPTURE(11,gate,live,s.inner);
-                linear(gate,l.down,y,live,s.hidden,s.inner);
+                // Reuse unused mixer space for the compact result. Keep
+                // incomplete rows on the original projection schedule.
+                B* activation=gate;
+                const int elements=live*s.inner;
+                if(live%16==0 && l.up==l.gate+size_t(s.inner)*s.hidden &&
+                   3ull*total+3ull*elements<=s.scratch()) {
+                    linear(unit,l.gate,gate,live,2*s.inner,s.hidden);
+                    activation=gate+2*elements;
+                    packed_activation<<<(elements+2047)/2048,256>>>(gate,activation,s.inner,elements);
+                } else {
+                    project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
+                    combine<<<(elements+255)/256,256>>>(gate,up,elements,true);
+                }
+                CAPTURE(11,activation,live,s.inner);
+                linear(activation,l.down,y,live,s.hidden,s.inner);
                 CAPTURE(12,y,live,s.hidden);
                 pending=y+(&l==&layers.back() ? count-s.hidden : 0);
                 check(cudaGetLastError());

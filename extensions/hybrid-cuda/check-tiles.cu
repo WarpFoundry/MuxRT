@@ -47,6 +47,20 @@ void window_case(int channels,int rows) {
         one.compare(many);
     }
 }
+void activation_case(int width,int rows) {
+    int n=width*rows;
+    Buffer<B> packed(2*n),gate(n),up(n),out(n);
+    fill(gate.data,n,59);
+    fill(up.data,n,89);
+    for(int r=0;r<rows;++r) {
+        std::memcpy(packed.data+2*r*width,gate.data+r*width,width*sizeof(B));
+        std::memcpy(packed.data+(2*r+1)*width,up.data+r*width,width*sizeof(B));
+    }
+    combine<<<(n+255)/256,256>>>(gate.data,up.data,n,true);
+    packed_activation<<<(n+2047)/2048,256>>>(packed.data,out.data,width,n);
+    check(cudaDeviceSynchronize());
+    gate.compare(out);
+}
 void norm_case(int width,int rows) {
     Buffer<B> x(rows*width),w(width),one(rows*width),many(rows*width);
     fill(x.data,rows*width,7);
@@ -175,6 +189,9 @@ template<int K,int C> void layout_case(int heads,int values,int rows,int taps) {
 }
 }
 int main() try {
+    for(int width:{16,144,768,3584})
+        for(int rows:{16,48,128,512}) activation_case(width,rows);
+    puts("16 interleaved activation shapes matched");
     for(int rows:{4,12,128,512}) {
         window_case<false>(144,rows);
         window_case<true>(464,rows);

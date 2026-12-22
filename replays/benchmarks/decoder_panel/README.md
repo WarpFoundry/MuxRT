@@ -91,3 +91,34 @@ is confined to profiling. Keep it off when measuring service latency.
 
 The script verifies identical results without profiling and sums the measured
 prefill chunks for each request. Use prompts valid for the checkpoint's tokenizer.
+
+### Paired loopback diagnostic
+
+The optional standalone probe uses only the Go standard library. It is
+outside the runtime, builder and normal build. Use an isolated local GPU.
+Start the independent peer on loopback as model `reference`, or use
+`self` to compare two separate MuxRT processes. DEPLOY points to the
+imported deploy.json and NAME is the local model identifier. POINTS is
+the frozen samples.json and QUESTIONS is the prepared 384-question file.
+
+```sh
+go test loopback.go loopback_test.go
+go build -o "$WORK/pair" loopback.go
+"$WORK/pair" "$HOST" "$DEPLOY" "$NAME" "$PORT" "$POINTS" timing > "$WORK/time.json"
+"$WORK/pair" "$HOST" "$DEPLOY" "$NAME" "$PORT" "$QUESTIONS" quality > "$WORK/answers.json"
+```
+
+The probe alternates request order per prompt, with one active request.
+It rejects incomplete streams, grouped IDs and incorrect usage. Timing
+starts before HTTP POST and records each SSE data line. Drop the first
+six requests per server, then take medians per length for arrival_ns[0]
+and arrival_ns[15] minus arrival_ns[0]. Quality requests use one generated
+ID and repeat in reverse order. Compare each local and peer ID with answer.
+The report identifies the input by SHA-256. Verify both deployments and
+precision settings independently before interpreting results.
+
+The local adapter forwards IDs from muxrt run over an ephemeral loopback
+socket. It sends only ID strings in logprobs.tokens. The peer may also
+compute numeric log probabilities or decode text, so this probe alone
+cannot establish equal work or release parity. The adapter is for testing
+and is not shipped as a serving endpoint.

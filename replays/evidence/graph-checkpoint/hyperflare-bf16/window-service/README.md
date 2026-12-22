@@ -34,3 +34,14 @@
 对两个包运行 [check-direct.sh](../../../../benchmarks/decoder_panel/check-direct.sh)，分别使用解包后的宿主、原始模型、samples.json、questions.json、对应的 paired 目录。只在导入和生成期间把 PATH 限制为运行包的 bin 目录。复核配置、分词器和分片权重，按 1024 上下文直接导入。组合 30 个 16 步生成和 384 个 1 步问题，正逆序各运行一次。[默认](standard/direct.json)和[实验](trial/direct.json)每包 1728 个位置的 ID 与对数概率均与各自两种图制品一致。复核脚本用每份图记录重建直接运行的回复摘要。直接运行默认包文档中的两个 chat 示例，英文输出含 Paris，中文输出为“中国的首都是北京。”。16 个生成 token 会截断英文的后续说明。
 
 两套包均完成续写、图回放和 300 轮双模型生命周期测试，第二个模型为 Qwen3-0.6B。默认包与实验包分别用时 38.95 和 39.46 秒。两者工作者的采样值均保持在各自的 1678 和 2318 MiB。未发布安装包。
+
+## 正确题波动复核
+
+在上一级目录执行以下命令，QUESTIONS 指向冻结题集。预期退出 1，结果见 [profile.json](profile.json)。44 份记录包含重复测量，不能视为独立抽样。两种对照正确题集合分别出现 28 和 16 次，均无法覆盖并集。实验包漏题均属于对照有时答错的 7 题。按原标准仍不合格。
+
+```bash
+mapfile -t history < <(awk '{print $2}' window-service/trial/history.sha256)
+../../../benchmarks/decoder_panel/profile-quality.sh "$QUESTIONS" graphs/reloaded.json \
+  window-service/trial/paired/pt2/quality.json "${history[@]}" \
+  window-service/standard/paired/{pt2,onnx}/quality.json window-service/trial/paired/onnx/quality.json
+```

@@ -17,12 +17,26 @@ check(length==$files; "missing or extra record") | .[0] as $panel | .[1] as $sou
         all($r[]; .id==$q.id and .answer==$gold and (.local|nat) and (.peer|nat) and
            (.local_logprob|score) and (.peer_logprob|score)); "misaligned samples")
    | {id:$q.id, correct:($r[0].local==$gold),
+      peers:[$r[]|.peer==$gold], source_correct:($s.token==$gold),
       archived_only:($s.token!=$gold and $r[0].peer!=$gold and any($r[1:][]; .peer==$gold)),
       required:($s.token==$gold or any($r[]; .peer==$gold)),
       peer_changed:($r|map(.peer)|unique|length>1),
       score_changed:($r|map(.peer_logprob)|unique|length>1),
       local_changed:($r|map(.local)|unique|length>1)}]
-| if $archive then
+| if $ARGS.named.profile then
+    . as $rows |
+    def ids: map(.id)|sort;
+    def losses: map(select(.correct|not))|ids;
+    def group: {required:length, lost:losses};
+    {panel_sha256:$hash, captures:($runs|length),
+     overall:map(select(.required))|group,
+     always:map(select(.peers|all))|group,
+     intermittent:map(select((.peers|any) and (.peers|all|not)))|group,
+     source_only:map(select(.source_correct and (.peers|any|not)))|group,
+     peer_misses:[range($runs|length) as $i |
+        $rows|map(select(.required and (.peers[$i]|not)))|ids] |
+        group_by(.)|map({captures:length, lost:.[0]})}
+  elif $archive then
     {panel_sha256:$hash, prior_captures:($runs|length)-1,
      historical_only:map(select(.archived_only)|.id)|sort,
      required:map(select(.required))|length, lost:map(select(.required and (.correct|not))|.id)|sort}

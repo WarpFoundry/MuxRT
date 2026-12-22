@@ -143,3 +143,17 @@ for mutation in '.self_prefill_chunk=0' '.peer="1234"' '.mode="timing"' \
     if jq -es -f "$here/windows.jq" windows bad >report 2>error; then exit 1; fi
     test ! -s report
 done
+
+# The diagnostic must fail even if all losses occur on variable peer answers.
+profile() { "$here/profile-quality.sh" labels source "$@" >report; }
+if profile current previous previous; then exit 1; fi
+jq -e '.overall=={required:384,lost:[0]} and .always=={required:383,lost:[]} and
+       .intermittent=={required:1,lost:[0]} and .source_only.required==0 and
+       .peer_misses==[{captures:2,lost:[]},{captures:1,lost:[0]}]' report
+profile drift previous
+jq -e '.overall.lost==[]' report
+jq '.samples[1].peer=33|.samples[1].local=33|.samples[2].local=33' answers >other
+if profile other other; then exit 1; fi
+jq -e '.source_only.lost==[1] and .always.lost==[2] and .overall.lost==[1,2]' report
+if profile current bad 2>error; then exit 1; fi
+test ! -s report

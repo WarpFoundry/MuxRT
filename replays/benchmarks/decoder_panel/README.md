@@ -330,6 +330,13 @@ diagnostic. A single invocation of paired-graphs.sh still checks both
 exports within that session. The restart check cannot certify speed or
 prove that input files came from separate processes.
 
+Run `profile-quality.sh QUESTIONS SOURCE CURRENT_QUALITY ARCHIVE ...` to
+separate required answers into those the peer got right on every capture,
+on some captures, or on none (source only). The first local run is scored.
+Peer miss sets are grouped against the same union. Repeated files count
+as captures, so counts do not estimate probabilities. This command keeps
+the archive exit status even when all losses are intermittent.
+
 ### Frozen decoder topology
 
 Freeze the decoder archives, compiler revision and operator registry

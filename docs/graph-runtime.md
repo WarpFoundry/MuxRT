@@ -104,8 +104,13 @@ Each request leases the arena exclusively and constructs fresh logical state.
 No KV entries are shared across requests. The scheduler retains the original
 admission budget. Physical backing can shrink without promising extra slots.
 Unsupported graphs fail explicitly. With `--auto-tune` the option instead
-compares the fixed replay plan with its reserved counterpart. A winner
-can use either policy. To include a shared prefill layout on CUDA 13,
+compares dynamic and reserved execution for each supported replay plan.
+Recent optimizers measure the seed and combined plan separately on workers
+supporting unpaired replay. The original direct plan stays eligible.
+When building a two-slot group, the builder validates each single-session
+reservation, removes it along with its capture binding in the new package
+and rechecks the per-session workspace. Group admission uses two dynamic
+slots. Benchmark the group separately. To include a shared prefill layout on CUDA 13,
 supply a supported provider and the minimum prompt rows to use it.
 
 ```sh

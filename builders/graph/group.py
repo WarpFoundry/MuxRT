@@ -53,17 +53,25 @@ def _member(source, task, folder, index):
         return actual
 
     prefix = graph["prefix"]
-    if "reserved_session" in prefix:
-        raise ValueError("a load-only session cannot be shared")
-    if "decode_graph" in prefix:
+    private = {flag for flag in ("decode_graph", "reserved_session") if flag in prefix}
+    if "reserved_session" in private and (prefix["reserved_session"] is not True
+            or prefix.get("decode_graph") is not True or prefix.get("contiguous_history") is not True):
+        raise ValueError("invalid reserved session")
+    if private:
         if prefix["decode_graph"] is not True:
             raise ValueError("invalid decode replay flag")
-        # A captured workspace is private to one session. Check the original
-        # before lowering to ordinary execution, then recheck the two-slot plan.
-        inspect(1)
-        del prefix["decode_graph"]
-        info["source_decode_graph"] = True
+        # Only the new group owns the two-slot allocation. Neither a captured
+        # workspace nor a single lease can be reused across those slots.
+        original = inspect(1)
+        for flag in private:
+            if original.get(flag) is not True:
+                raise ValueError(f"worker did not confirm {flag}")
+            del prefix[flag]
+            info["source_" + flag] = True
     actual = inspect(2)
+    if private and (original["workspace_bytes"] != actual["workspace_bytes"]
+                    or any(flag in actual for flag in private)):
+        raise ValueError("private workspace survived group lowering or changed size")
     path.rename(folder/f"weights{index}.bin")
     member = dict(task=task, graph=graph, execution_plan=actual["execution_plan"], state_spec=actual["state_spec"])
     return member, dict(**info, manifest_sha256=sha(source/"package/muxrt_model.json")), size + extra

@@ -39,7 +39,14 @@ class Group(unittest.TestCase):
                 graph_sha256=digest(graph), weights_sha256=sha(pkg/"weights.bin"), workspace_bytes=1024)))
 
     def build(self, limits=(2, 2)):
-        with patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=json.dumps(self.plan))) as inspect:
+        def probe(*args, input, **kwargs):
+            request = json.loads(input)
+            prefix = request["options"]["graph"]["prefix"]
+            report = dict(self.plan)
+            if request["max_sessions"] == 1:
+                report.update({k: prefix[k] for k in ("decode_graph", "reserved_session") if k in prefix})
+            return SimpleNamespace(returncode=0, stdout=json.dumps(report))
+        with patch("subprocess.run", side_effect=probe) as inspect:
             group(self.sources, self.out, self.tasks, self.worker)
             self.assertEqual([json.loads(c.kwargs["input"])["max_sessions"] for c in inspect.call_args_list], list(limits))
 
@@ -71,18 +78,35 @@ class Group(unittest.TestCase):
             path.write_text(json.dumps(manifest))
             mapping.write_text(json.dumps(dict(info, graph_sha256=digest(graph))))
 
-        update(decode_graph=True, reserved_session=True)
-        with self.assertRaisesRegex(ValueError, "load-only"):
+        update(reserved_session=True)
+        with self.assertRaisesRegex(ValueError, "invalid reserved"):
             self.build()
         update(decode_graph=False)
         with self.assertRaisesRegex(ValueError, "invalid decode"):
             self.build()
-        update(decode_graph=True)
+        update(decode_graph=True, reserved_session=True)
+        with patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=json.dumps(self.plan))):
+            with self.assertRaisesRegex(ValueError, "worker did not confirm"):
+                group(self.sources, self.out, self.tasks, self.worker)
+        self.assertFalse(self.out.exists())
+        # The original and grouped probes must agree down to the byte, even
+        # for older mappings without workspace_bytes and identical MiB grants.
+        info.pop("workspace_bytes")
+        update(decode_graph=True, reserved_session=True)
+        first = dict(self.plan, decode_graph=True, reserved_session=True)
+        for changed in (dict(self.plan, workspace_bytes=1025), dict(self.plan, reserved_session=True)):
+            probes = [SimpleNamespace(returncode=0, stdout=json.dumps(x)) for x in (first, changed)]
+            with patch("subprocess.run", side_effect=probes):
+                with self.assertRaisesRegex(ValueError, "private workspace"):
+                    group(self.sources, self.out, self.tasks, self.worker)
+            self.assertFalse(self.out.exists())
         self.build(limits=(1, 2, 2))
         target = json.loads((self.out/"package/muxrt_model.json").read_bytes())["targets"]["cuda"]
         shared = target["worker_options"]["resident_graphs"][0]["graph"]
         self.assertEqual(shared["prefix"], dict(fallback=None, contiguous_history=True))
-        self.assertTrue(json.loads((self.out/"mapping.json").read_bytes())["members"]["first"]["source_decode_graph"])
+        identity = json.loads((self.out/"mapping.json").read_bytes())["members"]["first"]
+        self.assertIs(identity["source_decode_graph"], True)
+        self.assertIs(identity["source_reserved_session"], True)
         self.assertEqual(json.loads(path.read_bytes()), manifest)
 
     def test_package(self):

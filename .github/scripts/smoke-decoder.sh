@@ -33,6 +33,20 @@ check_kind() {
     fi
 }
 check_kind
+# The official CUDA 13 build must ship both aligned scan variants. Local
+# packages built with older toolkits or without cuBLAS can omit them.
+if [[ ${MUXRT_REQUIRE_ALIGNED_PREFILL:-0} == 1 ]]; then
+    [[ $kind == runtime ]] || exit 2
+    cmp "$root/plugins/"{hybrid,gated-blocks}/worker
+    symbols=$(nm -C "$root/plugins/hybrid/worker")
+    for mode in true false; do
+        if ! grep -Fq "hybrid::chunk::run<128, $mode>(" <<<"$symbols"; then
+            echo "missing aligned CUDA prefill variant ($mode)" >&2
+            exit 2
+        fi
+    done
+    unset symbols
+fi
 [[ ! -e $root/libexec ]]
 sh "$repo/src/plugins/devices/cuda/native/tests/probe.sh" "$root/bin/muxrt-cuda-probe" >&2
 for profile in plain qk-norm qk-moe hybrid gated-blocks; do

@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**默认多架构安装包**　[双入口与无 cuBLAS 回退复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/multiarch-service/) 默认包在 SM120 上通过 24 项时延比较。两入口均答对 108/384，对照 106/384，当轮漏 2 题，计入历史共漏 3 题。未发布。
+
 **同题相邻调用**　[独立重启复核](../replays/evidence/graph-checkpoint/hyperflare-bf16/cross-order/) 两轮共 3072 次本地请求与 3072 次对照请求，本地分数稳定，对照分数仍有变化。58 份正式采集中每次都答对的 102 题已保留，另 7 题保留 4 题。仍不满足历史并集要求。
 
 **冻结回放与逐题保留**　[跨环境复核](../replays/evidence/graph-checkpoint/hyperflare-bf16/portable-replay/) 离线端在 Torch 2.14 无 Transformers 环境复现 384 个源图选择，Torch 2.8 仍有 25 个选择不同。三个原生候选均丢旧正确题，未采用。

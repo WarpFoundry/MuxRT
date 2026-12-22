@@ -35,6 +35,8 @@ jobs:
           .github/scripts/package-graph-builder.sh "$VERSION" --decoder-only
 
       - name: Check the unpacked decoder archives without a GPU
+        env:
+          MUXRT_REQUIRE_ALIGNED_PREFILL: "1"
         run: .github/scripts/smoke-decoder.sh "$VERSION" dist "$RUNNER_TEMP/decoder-check"
 
       - name: Draft release

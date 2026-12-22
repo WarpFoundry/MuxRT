@@ -56,6 +56,9 @@ class Decoder final : public llm::Generation {
     std::optional<int64_t> finish_interval_ns() override { return interval->finish_ns(); }
     Shape s;
     int scan_blocks=0, attention_blocks=0;
+#ifdef MUXRT_ALIGNED_PREFILL
+    bool aligned_scan=false;
+#endif
     size_t score_limit=0;
     DecodeInput* input;
     std::vector<muxrt::cuda::CapturedGraph> decode;
@@ -119,7 +122,10 @@ class Decoder final : public llm::Generation {
 #if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
             // Only the original window chooses the recurrence. A grant may
             // need one temporary tile even if it contains just one new row.
-            const int padded=chunk::grant_rows(original,n,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels);
+            int padded=chunk::grant_rows(original,n,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels);
+#ifdef MUXRT_ALIGNED_PREFILL
+            if(!aligned_scan) padded=0;
+#endif
             if(padded) {
                 space=padded;
                 if(original>n) tmp=y+original*s.hidden;
@@ -472,6 +478,9 @@ public:
         #ifdef MUXRT_HYBRID_CUBLAS
         if(s.chunk>=16 && muxrt::cuda::Bf16Gemm::supports_full_reduction())
             gemm.emplace().prepare(nullptr,true);
+        #ifdef MUXRT_ALIGNED_PREFILL
+        aligned_scan=chunk::aligned_device(hardware.major,hardware.minor,gemm.has_value());
+        #endif
         if(gemm && s.chunk>=128 && s.channels%16==0) parallel.prepare(hardware.ordinal);
         #ifdef MUXRT_HYBRID_LT
         if(gemm) plans.emplace();

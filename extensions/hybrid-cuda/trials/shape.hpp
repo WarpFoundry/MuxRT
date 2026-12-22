@@ -6,6 +6,11 @@ namespace chunk {
 // output projection. One record per head per 16 rows occupies 544 BF16
 // slots there. Partial grants also reserve session-local history.
 constexpr int record_size=544;
+// A portable package can carry multiple device images. Select the validated
+// scan only after the worker has bound its device and projection backend.
+constexpr bool aligned_device(int major,int minor,bool full_reduction) {
+    return major==12 && minor==0 && full_reduction;
+}
 inline int padded_rows(int n,int taps,int limit,int key,int value,int hidden,int heads) {
     int rows=(n+15)/16*16;
     if(n<16 || n<taps || rows>limit || key!=128 || value!=key ||

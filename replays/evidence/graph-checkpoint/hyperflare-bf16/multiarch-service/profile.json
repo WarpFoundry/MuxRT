@@ -1,0 +1,47 @@
+{
+  "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+  "captures": 60,
+  "overall": {
+    "required": 109,
+    "lost": [
+      7127,
+      7730,
+      11275
+    ]
+  },
+  "always": {
+    "required": 102,
+    "lost": []
+  },
+  "intermittent": {
+    "required": 7,
+    "lost": [
+      7127,
+      7730,
+      11275
+    ]
+  },
+  "source_only": {
+    "required": 0,
+    "lost": []
+  },
+  "peer_misses": [
+    {
+      "captures": 28,
+      "lost": [
+        2399,
+        7677,
+        7730,
+        11275
+      ]
+    },
+    {
+      "captures": 32,
+      "lost": [
+        7127,
+        7324,
+        7610
+      ]
+    }
+  ]
+}

@@ -357,12 +357,14 @@ then adds epsilon in a separate operation.
 
 ## Aligned SM120 prefill
 
-With cuBLAS headers and an explicit `MUXRT_HYBRID_ARCH=sm_120`, the
-standard build uses a blocked recurrence when the original window is a
-multiple of 16, both head widths are 128, the convolution has enough
-rows and the block records fit in scratch. Other windows run the ordered
-scan. The decision is independent of the current grant. Generic builds
-retain the ordered scan. The standard rotary calculation is unchanged.
+With cuBLAS headers, the standard build includes the blocked recurrence
+when nvcc can emit SM120 code, either in the default multi-architecture
+package or with `MUXRT_HYBRID_ARCH=sm_120`. The worker enables it only
+on compute capability 12.0 with a full-reduction cuBLAS backend. The
+original window must be a multiple of 16, both head widths must be 128,
+the convolution must have enough rows and the block records must fit
+in scratch. Other devices, backends and windows use the ordered scan.
+Splitting a grant does not change this choice.
 
 Compatible deployments reserve two extra state groups for filtered rows
 and FP32 controls per layer and slot. Reimport with the new worker to

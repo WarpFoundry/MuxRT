@@ -35,6 +35,9 @@ template<class T> struct Buffer {
 using namespace hybrid::chunk;
 
 void bounds() {
+    static_assert(aligned_device(12,0,true));
+    static_assert(!aligned_device(12,0,false) && !aligned_device(12,1,true));
+    static_assert(!aligned_device(8,0,true) && !aligned_device(9,0,true));
     for(int limit=1;limit<=512;++limit) {
         for(int taps:{4,17,32}) {
             bool available=false;

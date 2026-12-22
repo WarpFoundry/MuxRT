@@ -9,17 +9,20 @@ case "${2:-}" in
 esac
 sdk=${MUXRT_CUBLAS_ROOT:-${CUDA_HOME:-/usr/local/cuda}}
 nvcc=${CUDA_HOME:-/usr/local/cuda}/bin/nvcc
+sm120=false
 if [ -n "${MUXRT_HYBRID_ARCH:-}" ]; then
     set -- -arch="$MUXRT_HYBRID_ARCH"
+    if [ "$MUXRT_HYBRID_ARCH" = sm_120 ]; then sm120=true; fi
 else
     set -- -gencode arch=compute_80,code=compute_80
     if "$nvcc" -arch=sm_120 -E -x cu /dev/null >/dev/null 2>&1; then
         set -- "$@" -gencode arch=compute_120,code=sm_120
+        sm120=true
     fi
 fi
 if [ -f "$sdk/include/cublas_v2.h" ]; then
     set -- "$@" -DMUXRT_HYBRID_CUBLAS -I"$sdk/include" -ldl
-    if [ "$prefill" = -UMUXRT_TRIAL_PREFILL ] && [ "${MUXRT_HYBRID_ARCH:-}" = sm_120 ]; then
+    if [ "$prefill" = -UMUXRT_TRIAL_PREFILL ] && [ "$sm120" = true ]; then
         set -- "$@" -DMUXRT_ALIGNED_PREFILL
     fi
 fi

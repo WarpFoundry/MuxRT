@@ -214,3 +214,17 @@ with the timing prompt panel. Each record contains the ordered case number,
 input length and 16 greedy IDs with their log probabilities. The report binds
 the exact panel bytes. Compare probabilities only while both generated prefixes
 and the current token match. This offline replay has no service timing data.
+
+### Check single-rank reference weights
+
+For trusted BF16 graph and reference artifacts, run from this directory
+
+    go run weights/main.go "$checkpoint/model.safetensors" "$reference/core/weights"
+    go test weights/*.go
+
+The checker uses the observed unquantized single-rank layout. It groups graph
+tensors by layer, sorts their names within each group and compares the full
+payload in order with each reference shard. It rejects gaps, overlapping
+offsets, extra shards and mismatched bytes. The reported SHA-256 values bind
+the files for later comparison. This does not validate the compiled execution
+graph, runtime precision or publisher identity.

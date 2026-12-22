@@ -13,3 +13,5 @@
 另用 CUPTI 记录[分配峰值](allocations.json)，两轮各 30 条请求，所有 ID 与未插桩运行一致。MuxRT 的 MEMORY2 设备活跃分配和对照的 VMM 物理句柄按[各自口径](../../../../benchmarks/decoder_panel/README.md#cuda-memory-diagnostics)统计，不能推断进程驻留峰值。[双模型 300 轮](lifecycle.json)独立重跑，避免解码分段测量与生命周期测试同时使用 GPU。
 
 单独用 CUPTI 记录十条 512 输入、单步输出，每条首 ID 均与服务计时第一轮一致。MuxRT 的 subscan 合计 38.44 ms，对照的 PrepareKernel 和 RecurrenceKernel 分别合计 4.24 和 4.77 ms。内核可能重叠。参考 FlashInfer 本地对照分支 1d45cfcf 的 sequence/gdn_prefill/reference.py 和 sequence/_shared/delta_prefill/_cute_kernels.py，分块内使用矩阵乘，分块间顺序更新。单纯调整原逐行递归的归一化顺序会丢失一道源模型正确题，已排除。
+
+[分片核对](weights.json)覆盖 25 个分片、320 个张量，共 1,504,791,232 字节。图权重文件摘要与两个入口的导出记录一致。独立对照按层和张量名排序的全部载荷与图权重逐字节相同。此核对只证明输入权重相同。

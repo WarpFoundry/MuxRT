@@ -53,6 +53,16 @@ impl Dispatcher {
     }
 
     pub fn coalesce(&mut self, action: Action) -> Action {
+        self.coalesce_window::<false>(action)
+    }
+
+    /// Only the offline comparison host can execute the proposed ordering.
+    #[cfg(feature = "opening-replay")]
+    pub fn replay_opening(&mut self, action: Action) -> Action {
+        self.coalesce_window::<true>(action)
+    }
+
+    fn coalesce_window<const FILL: bool>(&mut self, action: Action) -> Action {
         let Action::Step {
             plan,
             id,
@@ -63,7 +73,7 @@ impl Dispatcher {
             return action;
         };
         let resume = start.is_none();
-        let Some(rows) = self.batch_candidates::<false>(*plan, id, resume) else {
+        let Some(rows) = self.batch_candidates::<FILL>(*plan, id, resume) else {
             return action;
         };
         let Decision {

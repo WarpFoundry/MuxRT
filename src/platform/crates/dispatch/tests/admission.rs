@@ -7296,3 +7296,39 @@ fn preview_respects_time_priority_and_cancelled_peers() {
         assert!(matches!(d.coalesce(first), Action::Step { .. }));
     }
 }
+
+#[cfg(feature = "opening-replay")]
+#[test]
+fn replay_opening_commits_only_selected_rows_and_keeps_skipped_ticket() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 65);
+    p.max_sessions = std::num::NonZeroUsize::new(4);
+    p.batch.insert("test".into(), 4);
+    p.open_batch_work = serde_json::from_value(json!({
+        "test":{"pointer":"/data","limit":256,"padded":false}
+    }))
+    .unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    for (id, n) in [("a", 128), ("b", 192), ("c", 64), ("d", 64), ("e", 32)] {
+        let mut r = job(id, "large", 0);
+        r.input = json!({"data":vec![1;n]});
+        d.add(r).unwrap();
+    }
+    let first = step(&mut d, "a");
+    let preview = d.preview_opening(&first).unwrap();
+    let batch = d.replay_opening(first);
+    let Action::Batch { jobs, .. } = &batch else {
+        panic!("expected a replay batch")
+    };
+    let admitted: Vec<_> = jobs.iter().map(|job| job.id.as_str()).collect();
+    assert_eq!(admitted, preview);
+    assert_eq!(admitted, ["a", "c", "d"]);
+    let rows = jobs
+        .iter()
+        .map(|_| Ok(serde_json::from_value(json!({"phase":"done","output":1})).unwrap()))
+        .collect();
+    assert_eq!(d.finish_batch(&batch, rows, 1.).len(), 3);
+    let next = step(&mut d, "b");
+    assert_eq!(d.preview_opening(&next).unwrap(), ["b", "e"]);
+}

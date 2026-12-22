@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 [lints]
 workspace = true
+[features]
+# Offline scheduling comparison only. Never enabled by default.
+opening-replay = []
+
 [dependencies]
 anyhow.workspace = true
 serde.workspace = true

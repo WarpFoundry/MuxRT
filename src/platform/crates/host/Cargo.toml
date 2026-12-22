@@ -8,6 +8,7 @@ workspace = true
 [features]
 default = ["scheduler"]
 scheduler = ["dep:dispatch"]
+opening-replay = ["scheduler", "dispatch/opening-replay"]
 
 [dependencies]
 anyhow.workspace = true

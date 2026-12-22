@@ -116,6 +116,8 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
         release_routes,
     } = prepared;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
+    #[cfg(feature = "opening-replay")]
+    let replay = std::env::var_os("MUXRT_REPLAY_OPENING").is_some_and(|v| v == "fill");
     let mut pending = BTreeMap::new();
     let mut providers = providers::Providers::default();
     let mut drain = false;
@@ -336,6 +338,13 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
                 relocation::start_move(request, m.source, m.target, &actors, &tx);
                 continue;
             }
+            #[cfg(feature = "opening-replay")]
+            let a = if replay {
+                core.replay_opening(a)
+            } else {
+                core.coalesce(a)
+            };
+            #[cfg(not(feature = "opening-replay"))]
             let a = core.coalesce(a);
             let budget = core.step_budget(&a);
             let tier = core.pending_tier(&a);

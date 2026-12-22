@@ -20,7 +20,7 @@ pub(super) struct Candidates<'a> {
 }
 
 impl Dispatcher {
-    pub(super) fn batch_candidates<const PREVIEW: bool>(
+    pub(super) fn batch_candidates<const FILL: bool>(
         &self,
         plan: usize,
         id: &str,
@@ -81,7 +81,7 @@ impl Dispatcher {
         }
         if !resume {
             if let Some(rule) = p.open_batch_work.get(&first.job.task) {
-                if PREVIEW {
+                if FILL {
                     // Keep the live ticket window and skip only peers that exceed work.
                     let mut fits = instance_batch::opening_filter(rule);
                     let leader_fits = fits(&first.job.input);

@@ -134,3 +134,7 @@ Hyperflare 的 [validate_inner](https://github.com/NVIDIA/hyperflare-inference/b
 | E，独立发布对照 | vLLM、SGLang 延用当前基线。Hyperflare 增加独立适配器，单独记录安装包、配方、模型修订和实际精度。 | 同权重、精度、剪枝、投机、采样、缓存、并发、输出工作量和计时边界。不能混用离线 graph bench 和在线响应时间。只有全部发布项具备可比证据才允许声称达标。 |
 
 已按 Hyperflare 配方核对本机 Qwen3.5-0.8B 修订并增加[独立服务测试](../replays/evidence/graph-checkpoint/hyperflare-baseline/)。不得拿它替换 Qwen3-0.6B 或 SmolLM2-135M 的既有成绩。调度模拟器、离线策略试验与 GPU 服务基线分别归档。以独立测试记录为准。
+
+### 开批策略实机结论
+
+[CUDA 生成回放](../replays/evidence/graph-checkpoint/hyperflare-design/README.md#cuda-整段生成对照)已覆盖默认宽度、总量受限的连续票序和同预算补位。受限时混合四请求有部分整批收益，同时第二条请求等待 P95 上升。相对默认策略，两组混合输入分别只在 6/24 和 2/24 对中更快。首版保留默认调度，不为启用补位而给图部署增加输入总量限制。实验仅供显式构建的回放宿主使用。后续优先验证新自回归拓扑的双入口兼容性与通用执行路径。

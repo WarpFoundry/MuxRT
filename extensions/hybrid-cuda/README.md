@@ -139,3 +139,18 @@ Neither the storage format nor the reduction order changes.
 Run `check.sh HOST CHECKPOINT PANEL` to exercise two live slots, chunk
 boundaries and full-prefix recomputation, including a one-token start
 followed by seven captured steps below the GEMM threshold.
+
+### Final block output demand
+
+Each prefill chunk advances all persistent state. When no logits are
+requested, the final block stops after updating its history and state or
+writing its rotated keys and values. Otherwise it keeps the trailing
+projection tile (or incomplete row group) containing the last position.
+Earlier blocks still produce every row. The cache offset remains the
+original chunk position even when the query suffix starts later.
+
+Run `check-tail.sh BASE_HOST NEW_HOST BLOCK_CHECKPOINT PANEL` against a
+full-row build and a candidate with identical BLAS availability. The
+script moves each block kind to the end in a temporary plan, then compares
+eight generated IDs at 15 lengths and two chunk sizes. This synthetic
+order checks execution semantics only. Quality uses the original graph.

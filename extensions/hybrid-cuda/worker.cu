@@ -77,7 +77,7 @@ class Decoder final : public llm::Generation {
             linear(x,group.weight,group.output,rows,group.width,s.hidden);
         }
     }
-    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step) {
+    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live) {
         if(l.state) {
             B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
             project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
@@ -110,17 +110,29 @@ class Decoder final : public llm::Generation {
             case 256: scan(std::integral_constant<int,256>{}); break;
             default: scan(std::integral_constant<int,0>{});
             }
-            gated_norm<<<n*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
-            linear(out,l.o,y,n,s.hidden,s.v());
+            if(!live) return;
+            out+=(n-live)*s.v();
+            z+=(n-live)*s.v();
+            gated_norm<<<live*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
+            linear(out,l.o,y,live,s.hidden,s.v());
         } else {
             auto offset=size_t(slot)*s.context*s.k();
             B *q=tmp,*k=l.keys+offset,*v=l.values+offset,*out=q+2*n*s.q();
             B *key=step ? out : k+first*s.k();
             B *value=step ? key+s.k() : v+first*s.k();
             if(step) out=value+s.k();
-            project(x,n,{{l.q,q,2*s.q()},{l.k,key,s.k()},{l.v,value,s.k()}},step!=nullptr);
-            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step);
+            if(live==n) {
+                project(x,n,{{l.q,q,2*s.q()},{l.k,key,s.k()},{l.v,value,s.k()}},step!=nullptr);
+            } else {
+                linear(x,l.k,key,n,s.k(),s.hidden);
+                linear(x,l.v,value,n,s.k(),s.hidden);
+                if(live) linear(x+(n-live)*s.hidden,l.q,q,live,2*s.q(),s.hidden);
+            }
             rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step);
+            if(!live) return;
+            first+=n-live;
+            n=live;
+            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step);
             if(step) append_kv<<<(s.k()+255)/256,256>>>(step,key,k,v,s.k());
             // Decode leaves the rest of the prompt arena idle. One row owns
             // three hidden buffers, gated Q, output, and the current K,V pair.
@@ -156,17 +168,26 @@ class Decoder final : public llm::Generation {
             if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
             else gather<<<n,256>>>(tokens,embedding,x,s.hidden);
             for(auto& l:layers) {
+                // All rows update persistent state. Only the final block can
+                // discard earlier outputs. Keep the original last GEMM tile
+                // or scalar remainder to preserve the reduction path.
+                int live=n;
+                if(&l==&layers.back())
+                    live=row.need_logits ? (n-1)%16+1 : 0;
                 norm<<<n,32>>>(x,l.input,unit,s.hidden,s.eps);
-                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step);
-                combine<<<(total+255)/256,256>>>(x,y,total,false);
-                norm<<<n,32>>>(x,l.post,unit,s.hidden,s.eps);
-                project(unit,n,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
-                combine<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner,true);
-                linear(gate,l.down,y,n,s.hidden,s.inner);
-                combine<<<(total+255)/256,256>>>(x,y,total,false);
+                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live);
+                check(cudaGetLastError());
+                if(!live) return;
+                int count=live*s.hidden;
+                B* residual=x+total-count;
+                combine<<<(count+255)/256,256>>>(residual,y,count,false);
+                norm<<<live,32>>>(residual,l.post,unit,s.hidden,s.eps);
+                project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
+                combine<<<(live*s.inner+255)/256,256>>>(gate,up,live*s.inner,true);
+                linear(gate,l.down,y,live,s.hidden,s.inner);
+                combine<<<(count+255)/256,256>>>(residual,y,count,false);
                 check(cudaGetLastError());
             }
-            if(!row.need_logits) return;
             norm<<<1,32>>>(x+total-s.hidden,scale,unit,s.hidden,s.eps);
             linear(unit,embedding,logits,1,s.vocab,s.hidden);
             if(row.greedy_token) {

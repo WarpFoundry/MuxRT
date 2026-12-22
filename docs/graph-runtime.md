@@ -641,3 +641,25 @@ private intermediate edges, the reduction axis and conversion back to
 BF16 before scaling. Both lower to the existing native plan. ONNX keeps
 the standard RMSNormalization representation. The export check and native
 accuracy check are independent. See the [paired controls](../replays/evidence/graph-checkpoint/capture-fidelity/).
+
+## Exchange a logical graph before choosing a device
+
+Run the source adapter in the MuxRT checkout. The second command needs
+only the standalone AxonMill optimizer. Use a matching installed builder
+for the third command. Each output must be a new path.
+
+```sh
+python3 -Bm builders.graph decoder.onnx ir --export-ir
+"$OPTIMIZER" plan-ir-v1 ir plan.json --greedy --prefill-rows 512
+"$HOST" import --graph ir deployment --plan plan.json
+```
+
+A PT2 source uses the same commands with decoder.pt2. The adapter reads
+the live BF16 tensors and publishes graph.json and weights.bin. The
+bf16-graph-v1 envelope holds graph, sources, graph_sha256 and weights_sha256.
+The graph has version 1, dtype bf16, constants and nodes. Digests bind
+the plan to the logical graph (sorted finite Python JSON) and raw weights.
+Source names are diagnostic. No deployment manifest, capability mapping,
+native bindings or worker is required for the first two steps. The last
+step validates the target and produces a native token-ID deployment.
+This fixed-shape route does not select measured policies or bundle text assets.

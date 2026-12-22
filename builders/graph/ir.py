@@ -242,6 +242,23 @@ class Graph(_Topology):
             graph["row_range"] = self.row_range
         return graph
 
+    def export_ir(self, destination):
+        """Publish a portable logical graph without inspecting or copying an executable."""
+        destination = Path(destination)
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(destination)
+        ir = self.logical_graph()
+        if "row_range" in ir or any(n["op"] == "native" for n in self.nodes):
+            raise ValueError("expected a fixed-shape graph without native bindings")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+            root = Path(tmp)
+            _, digest = _stage_weights(self._chunks(), root/"weights.bin")
+            record = dict(schema="bf16-graph-v1", graph=ir, sources=self.sources,
+                          graph_sha256=_digest(ir), weights_sha256=digest)
+            (root/"graph.json").write_text(json.dumps(record, sort_keys=True, allow_nan=False)+"\n")
+            root.rename(destination)
+
     def package(self, destination, worker, *, plan=None, batch_size=1, max_sessions=None, max_iterations=None, native=None):
         graph = self.logical_graph()
         if max_iterations is not None:
@@ -255,9 +272,26 @@ def _digest(ir):
 
 def _read_base(base, plan):
     """Rebuild from inert logical data only. Ignore all previous executable and runtime settings."""
-    package = Path(base)/"package"
+    base = Path(base)
+    if (base/"graph.json").exists():
+        record = json.loads((base/"graph.json").read_bytes())
+        if (not isinstance(record, dict) or record.get("schema") != "bf16-graph-v1"
+                or set(record) != {"schema", "graph", "sources", "graph_sha256", "weights_sha256"}
+                or not isinstance(record["sources"], dict) or (base/"package").exists()
+                or (base/"mapping.json").exists()):
+            raise ValueError("invalid logical graph envelope")
+        ir = record["graph"]
+        if (not isinstance(ir, dict) or set(ir) != {"version", "dtype", "constants", "nodes"}
+                or ir["version"] != 1 or ir["dtype"] != "bf16" or not isinstance(ir["nodes"], list)
+                or not ir["nodes"] or any(n["op"] == "native" for n in ir["nodes"])
+                or record["graph_sha256"] != _digest(ir)):
+            raise ValueError("invalid logical BF16 graph")
+        if not isinstance(plan, dict) or any(record[k] != plan.get(k) for k in ("graph_sha256", "weights_sha256")):
+            raise ValueError("logical graph does not match plan")
+        return base, ir, record["sources"]
+    package = base/"package"
     manifest = json.loads((package/"muxrt_model.json").read_bytes())
-    mapping = json.loads((Path(base)/"mapping.json").read_bytes())
+    mapping = json.loads((base/"mapping.json").read_bytes())
     try:
         ir = manifest["targets"]["cuda"]["worker_options"]["graph"]
         sources = mapping["sources"]

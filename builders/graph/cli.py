@@ -18,7 +18,7 @@ def main(worker=None):
     parser.add_argument("source", type=Path, help=".pt2, .onnx or unplanned base directory with --plan")
     parser.add_argument("destination", type=Path)
     if worker is None:
-        parser.add_argument("--worker", type=Path, required=True, help="trusted native executable run during packaging")
+        parser.add_argument("--worker", type=Path, help="trusted native executable run during packaging")
     parser.add_argument("--bindings", type=Path, help="explicit matrix-bindings-v1 for custom calls")
     parser.add_argument("--extra-library", type=Path, action="append", default=[],
                         help="additional trusted libraries in slot order for --bindings")
@@ -27,6 +27,8 @@ def main(worker=None):
     parser.add_argument("--operator-library", type=Path,
                         help="trusted CUDA graph_ops.so executed during inspection with a region --plan or --bindings")
     inspect = parser.add_mutually_exclusive_group()
+    inspect.add_argument("--export-ir", action="store_true",
+                         help="write a data-only bf16-graph-v1 directory without a worker")
     inspect.add_argument("--inspect-source", action="store_true",
                          help="write normalized graph and live BF16 weight digests without a deployment")
     inspect.add_argument("--stage-plans", action="store_true",
@@ -44,9 +46,11 @@ def main(worker=None):
     parser.add_argument("--max-iterations", type=int,
                         help="feed the output matrix into the next step, up to this many iterations")
     args = parser.parse_args()
-    if args.inspect_source and (args.source.is_dir() or args.plan or args.operator_library or args.bindings
+    if not worker and not args.worker and not (args.export_ir or args.inspect_source):
+        parser.error("--worker is required for native packaging or inspection")
+    if (args.export_ir or args.inspect_source) and (args.source.is_dir() or args.plan or args.operator_library or args.bindings
                                 or args.row_range or args.max_iterations is not None or args.batch_size != 1):
-        parser.error("--inspect-source requires a plain Torch or ONNX export")
+        parser.error("source inspection and IR export require a plain Torch or ONNX export")
     if args.max_sessions is not None and (args.operator_library or not args.plan):
         parser.error("--max-sessions requires a decoder plan")
     if args.extra_library and not args.bindings:
@@ -74,7 +78,9 @@ def main(worker=None):
             parser.error("expected a prefix plan object")
         options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size,
                        max_sessions=args.max_sessions)
-        if args.bindings:
+        if args.export_ir:
+            load(args.source).export_ir(args.destination)
+        elif args.bindings:
             from .bindings import Bindings
             if not load or args.plan or not args.operator_library:
                 parser.error("--bindings requires a source export and --operator-library without --plan")

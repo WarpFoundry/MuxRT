@@ -8243,3 +8243,7 @@ AxonMill 负责识别因果注意力并导出，MuxRT 复用现有执行路径�
 [两个实际检查点的 CUDA 对照](../replays/evidence/graph-checkpoint/prompt-segments/)
 覆盖 Torch Export 和 ONNX。两组各 32 个生成 ID 在分段提示、逐 token 续写和完整请求间一致。
 解码耗时随执行顺序波动，未确认稳定加速。外部基线结论不变。
+
+## 逻辑图与部署目录分离（2026-12-22）
+
+按[逻辑图交换步骤](graph-runtime.md#exchange-a-logical-graph-before-choosing-a-device)验证容量 640 的 SmolLM2-135M-Instruct 与 Qwen3-0.6B。导入和计划生成时隐藏 GPU，部署时使用 7f0805ce 预览宿主、原执行器及更新的构建脚本。每个模型的 ONNX 与 PT2 产出相同计划和部署清单，未触发全量重算。以 graph_baseline.panel(checkpoint, 42) 前三条输入执行原生 stream，长度 16、128、512 各生成 16 个 token，双入口逐个 ID 一致。未复测外部引擎。该入口面向数据交换，原有文本包与实测选优流程继续保留。

@@ -18,3 +18,44 @@ ForkJoin 在提示词 3、6、9 后共同生成 43，随后原生 token 2 和 3 
 ```sh
 python3 -B -m builders.graph.check_shared_history "$HOST" "$WORKER" "$TOOLS" > result.json
 ```
+
+## 逐节点定位
+
+[分支图诊断](ForkJoin-nodes.json.gz)和[串行图诊断](SharedHistory-nodes.json.gz)均保存同一组长度 3、4、33 的前缀。固定权重、原始图、贪心预测和输入，各自对照 Torch Export 与 ONNX。为捕获张量，使用 2b25b545 源码单独编译插桩执行器，禁止录图、融合和省略中间位置的分数。每个前缀只执行一次预填充。两种入口的原生张量流摘要逐图完全相同。另用 028273fb 的干净 CUDA 源码重做分支图 ONNX 路径，结果与前一份张量流逐字节相同。插桩执行器与原始发布二进制不同，采集时复核了每条原生预测。
+
+AxonMill 在 CUDA 上执行两种比较。完整的 Torch 计算保留上游误差，局部计算逐节点使用 MuxRT 实际输入。对于生成分歧前的共同历史 `[3,6,9,43]`，前四个节点完全一致，首次不同的是 n4。下表按输出元素计数。
+
+| 节点 | 使用原生输入时与 Torch SDPA 不同 | 最大绝对差 | 使用原生输入时与显式 BF16 步骤不同 |
+|---|---:|---:|---:|
+| n4，第一条分支 | 93 | 0.00390625 | 0 |
+| n6，第二条分支 | 72 | 0.0078125 | 0 |
+| n8，合流后的查询 | 86 | 0.00390625 | 0 |
+
+全部六组图与前缀组合中，只有注意力出现局部误差。原生输出与显式分步计算一致。后者在点积、缩放后和概率写回时使用 BF16。该对照无法单独确定哪一次舍入导致最终平分。当前通用图将标准 SDPA 和显式分步注意力归入同一执行语义。后续应保留源图要求的数值行为，不能通过改用分步参考或修改平分规则判定通过。严格 token 验收仍然失败。
+
+### 重做诊断
+
+使用同一虚拟环境，工作目录为 MuxRT 根目录，配置好 nvcc、CUDA 和 nlohmann/json 头文件。以下命令以分支图为例。将 MODEL 改为 SharedHistory 可复测另一张图。HOST 指向预览版宿主，AXONMILL 指向 AxonMill 源码。操作会在临时目录产生原始张量。
+
+```sh
+export MODEL=ForkJoin
+export D="$(mktemp -d)"
+python3 -B - <<'PY'
+import gzip, json, os, torch
+from pathlib import Path
+from builders.graph import check_shared_history as fixtures
+name, d = os.environ["MODEL"], Path(os.environ["D"])
+path = Path("replays/evidence/graph-checkpoint/shared-history") / (name+"-nodes.json.gz")
+(d/"cases.json").write_text(json.dumps(json.loads(gzip.decompress(path.read_bytes()))["inputs"]))
+torch.manual_seed(13)
+model = getattr(fixtures, name)().eval().bfloat16()
+torch.export.save(torch.export.export(model, (torch.arange(64),)), d/"decoder.pt2")
+PY
+tools="$AXONMILL/axonmill/compilers"
+python3 -B "$tools/standard_onnx.py" "$D/decoder.pt2" "$D/decoder.onnx" --external-data
+python3 -B -m replays.benchmarks.graph_intermediates "$HOST" "$D/decoder.pt2" "$tools/prefix.py" \
+  "$D/cases.json" "$D/trace" --select token_cases --onnx "$D/decoder.onnx"
+PYTHONPATH="$AXONMILL" python3 -B -m axonmill.compilers.node_error "$D/decoder.pt2" "$D/trace" --compare-eager
+```
+
+去掉 `--onnx` 及其参数并换用新的输出目录，可采集直接 Torch 入口。对照依赖同一逻辑图和权重摘要，检查在编译执行器之前完成。

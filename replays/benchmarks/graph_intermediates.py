@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from builders.graph.frontends import torch_graph
+from builders.graph.frontends import onnx_graph, torch_graph
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,18 +36,36 @@ def instrument(root, trace, *, append=False):
     (root/"src").symlink_to(ROOT/"src", target_is_directory=True)
     worker = source/"worker.cu"
     code = worker.read_text()
-    marker = "inst.launch(f,spec,dst);"
+    # Only instrument synchronous launches. A CUDA graph replay would skip
+    # this host hook and leave a partial observation stream.
+    marker = """if (!step_fence || !step_fence->streaming()) {
+                    inst.launch(f,spec,dst);"""
     if code.count(marker) != 1:
         raise ValueError("missing unique instruction dispatch")
-    worker.write_text(code.replace(marker, marker+hook.replace("TRACE_FILE", json.dumps(str(trace)))))
+    guard = 'require(!step_fence || !step_fence->streaming(), "cannot capture streaming CUDA graphs");'
+    worker.write_text(code.replace(marker, guard + "\n                " + marker +
+                                   hook.replace("TRACE_FILE", json.dumps(str(trace)))))
     target = root/"worker"
     subprocess.run(["sh", "extensions/graph-cuda/build.sh", target], cwd=root, check=True)
     return target
 
 
-def capture(args, root):
+def observations_for(args, report):
+    if args.select == "token_cases":
+        rows = report["token_cases"]
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("expected explicit prefix cases")
+        for row in rows:
+            if (not isinstance(row, dict) or not isinstance(row.get("tokens"), list) or not row["tokens"]
+                    or any(type(n) is not int or n < 0 for n in row["tokens"])
+                    or any(type(row.get(k)) is not int or row[k] < 0
+                           for k in ("step", "prompt_index", "reference_id", "native_id"))
+                    or row["step"] >= len(row["tokens"])):
+                raise ValueError("invalid explicit prefix")
+        return rows
+    if args.checkpoint is None:
+        raise ValueError("text cases require a tokenizer checkpoint")
     from transformers import AutoTokenizer
-    report = json.loads(args.reference.read_bytes())
     tokenizer = AutoTokenizer.from_pretrained(args.checkpoint, local_files_only=True)
     observations = []
     for mismatch in report[args.select]:
@@ -60,12 +78,27 @@ def capture(args, root):
                                  reference_id=mismatch["reference_id"], native_id=mismatch["native_id"]))
     if not observations:
         raise ValueError("no divergent prefixes in report")
-    trace = root/"values.bin"
-    worker = instrument(root, trace)
-    graph = torch_graph(args.source)
-    identity = graph.identity()
+    return observations
+
+
+def capture(args, root):
+    report = json.loads(args.reference.read_bytes())
+    observations = observations_for(args, report)
+    source = torch_graph(args.source)
+    identity = source.identity()
     if any(report[key] != value for key, value in identity.items()):
         raise ValueError("report and graph differ")
+    graph = source
+    if args.onnx:
+        graph = onnx_graph(args.onnx)
+        if graph.identity() != identity:
+            raise ValueError("cannot align different logical graphs or weights")
+    trace = root/"values.bin"
+    worker = instrument(root, trace)
+    record(args, root, worker, trace, report, observations, source, graph, identity)
+
+
+def record(args, root, worker, trace, report, observations, source, graph, identity):
     graph.package(root/"base", worker)
     subprocess.run([sys.executable, "-I", args.planner, root/"base", root/"plan.json",
                     "--greedy", "--no-fusion", "--all-logits"], check=True)
@@ -88,8 +121,10 @@ def capture(args, root):
                  values_sha256=hashlib.sha256(trace.read_bytes()).hexdigest(),
                  source_sha256=hashlib.sha256(args.source.read_bytes()).hexdigest(),
                  worker_sha256=hashlib.sha256(worker.read_bytes()).hexdigest(), observations=observations,
-                 nodes=[dict(source=graph.sources[f"n{i}"], op=node["op"], width=node["shape"][1])
+                 nodes=[dict(source=source.sources[f"n{i}"], op=node["op"], width=node["shape"][1])
                         for i, node in enumerate(graph.nodes)])
+    if args.onnx:
+        index["onnx_sha256"] = hashlib.sha256(args.onnx.read_bytes()).hexdigest()
     args.output.mkdir(parents=True, exist_ok=False)
     shutil.move(trace, args.output/"values.bin")
     (args.output/"index.json").write_text(json.dumps(index, indent=2)+"\n")
@@ -97,8 +132,12 @@ def capture(args, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ("host", "source", "planner", "checkpoint", "reference", "output"):
+    for arg in ("host", "source", "planner"):
         parser.add_argument(arg, type=Path)
-    parser.add_argument("--select", choices=("top1_mismatches", "largest_errors"), default="top1_mismatches")
+    parser.add_argument("checkpoint", type=Path, nargs="?")
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--onnx", type=Path, help="capture an ONNX import matching the Torch graph and weights")
+    parser.add_argument("--select", choices=("top1_mismatches", "largest_errors", "token_cases"), default="top1_mismatches")
     with tempfile.TemporaryDirectory() as tmp:
         capture(parser.parse_args(), Path(tmp))

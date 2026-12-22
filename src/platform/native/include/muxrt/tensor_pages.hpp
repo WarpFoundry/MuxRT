@@ -6,6 +6,7 @@
 #include <memory>
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace muxrt::execution {
 struct RowLayout {
@@ -110,6 +111,9 @@ class PagedRow {
         // Only the host descriptor vector slides as old views disappear.
         uint32_t committed=0;
         const PagedRow* pending=nullptr;
+        // One idle descriptor, detached from this store. Snapshot bursts
+        // cannot increase retained capacity after their handles disappear.
+        std::unique_ptr<PagedRow> spare;
         // The first lease holds the directory or the entire direct run.
         Buffer storage;
         std::optional<Buffer> ring;
@@ -154,16 +158,20 @@ class PagedRow {
     size_t checkpoint;
     unsigned char* destination=nullptr;
     uint32_t first=0;
+    size_t holders=0;
 
-    struct Staging { explicit Staging() = default; };
-public:
-    PagedRow(Staging, std::shared_ptr<Store> s,uint32_t count)
-        :store(std::move(s)),length(store->committed+count),extent(count),checkpoint(store->end_page()) {
-        if (store->pending) throw std::logic_error("overlapping page appends");
-        store->pending=this;
+    PagedRow()=default;
+    void attach(const std::shared_ptr<Store>& s,uint32_t count) noexcept {
+        store=s;
+        length=s->committed+count;
+        extent=count;
+        checkpoint=s->end_page();
+        destination=nullptr;
+        first=0;
+        holders=1;
+        s->pending=this;
     }
-    PagedRow(const PagedRow&)=delete;
-    ~PagedRow() {
+    void detach() noexcept {
         // A snapshot keeps its PagedRow alive. Never trim through an older
         // view, even when a newer block has already committed.
         if (destination && store->layout->window) --store->at(first).pins;
@@ -174,17 +182,56 @@ public:
         if (store->layout->window) store->retire();
     }
 
+public:
+    PagedRow(const PagedRow&)=delete;
+
+    // The worker serializes ownership changes, just as for Buffer. Only
+    // the last handle may roll back a pending append or return its slot.
+    class Handle {
+        friend class PagedRow;
+        PagedRow* row=nullptr;
+        explicit Handle(PagedRow* r) noexcept :row(r) {}
+    public:
+        Handle()=default;
+        Handle(const Handle& other) noexcept :row(other.row) {
+            if (row) ++row->holders;
+        }
+        Handle(Handle&& other) noexcept :row(std::exchange(other.row,nullptr)) {}
+        Handle& operator=(Handle other) noexcept {
+            std::swap(row,other.row);
+            return *this;
+        }
+        ~Handle() { reset(); }
+        void reset() noexcept {
+            auto* old=std::exchange(row,nullptr);
+            if (!old || --old->holders) return;
+            old->detach();
+            // Break the ownership link before returning the descriptor.
+            // Dropping the final view also destroys the spare and its store.
+            auto owner=std::move(old->store);
+            old->destination=nullptr;
+            owner->spare.reset(old);
+        }
+        explicit operator bool() const noexcept { return row!=nullptr; }
+        PagedRow* get() const noexcept { return row; }
+        PagedRow* operator->() const noexcept { return row; }
+        PagedRow& operator*() const noexcept { return *row; }
+        bool unique() const noexcept { return row && row->holders==1; }
+    };
+
     template<class Allocate>
-    static std::shared_ptr<PagedRow> stage(const std::shared_ptr<const RowLayout>& layout,
-                                           const PagedRow* prev, const BufferArena& arena,
-                                           uint64_t pos, uint64_t bytes, uint64_t count, Allocate allocate) {
+    static Handle stage(const std::shared_ptr<const RowLayout>& layout,
+                        const PagedRow* prev, const BufferArena& arena,
+                        uint64_t pos, uint64_t bytes, uint64_t count, Allocate allocate) {
         auto growth=layout->growth(pos,bytes,count);
         if (bool(pos)!=bool(prev)) throw std::invalid_argument("missing or unexpected page history");
         auto s=prev ? prev->store : std::make_shared<Store>(layout,allocate(layout->contiguous ? growth : layout->directory_bytes()),bytes);
         if (s->layout!=layout || s->row_bytes!=bytes || !arena.owns(s->storage) ||
             s->committed!=pos || (prev && prev->length!=pos))
             throw std::invalid_argument("incompatible page history");
-        auto row=std::make_shared<PagedRow>(Staging{},s,count);
+        if (s->pending) throw std::logic_error("overlapping page appends");
+        Handle row(s->spare ? s->spare.release() : new PagedRow);
+        row->attach(s,count);
         // The first write already reserved all rows. No directory is published.
         if (layout->contiguous) {
             row->destination=static_cast<unsigned char*>(s->storage.writable())+pos*bytes;

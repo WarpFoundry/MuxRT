@@ -26,7 +26,7 @@ static void window_probe(BufferArena& arena) {
             static_cast<const void**>(dir)[id]=ptr;
         };
         auto allocate=[&](uint64_t bytes){return arena.allocate(bytes,[]{});};
-        std::shared_ptr<PagedRow> current;
+        PagedRow::Handle current;
         for (unsigned end : {1024u,16384u,131072u}) {
             auto begin=current ? current->size() : 0;
             calls=requested=largest=0;
@@ -60,15 +60,21 @@ int main(int argc, char** argv) {
         window_probe(arena);
         return 0;
     }
+    bool direct=argc==2 && std::string(argv[1])=="--contiguous";
+    if (argc!=1 && !direct) return 2;
     for (unsigned capacity : {640u, 131072u}) {
         auto layout=std::make_shared<RowLayout>();
         layout->capacity=capacity;
         layout->width=16;
         layout->map=[](void*,uint32_t,const void*,uint32_t,uint64_t){};
+        if (direct) {
+            layout->contiguous=true;
+            layout->map_split=[](auto...){throw std::logic_error("unexpected directory");};
+        }
         auto allocate=[&](uint64_t n){return arena.allocate(n,[]{});};
         for (unsigned rows : {1u,512u}) {
             auto run=[&]{
-                std::shared_ptr<PagedRow> head;
+                PagedRow::Handle head;
                 for (unsigned i=0;i<rows;++i) {
                     auto next=PagedRow::stage(layout,head.get(),arena,i,4,1,allocate);
                     *static_cast<unsigned*>(next->writable())=i;
@@ -87,7 +93,7 @@ int main(int argc, char** argv) {
             double ns=std::chrono::duration<double,std::nano>(Clock::now()-start).count();
             auto count=calls, bytes=requested;
             if (arena.stats().live) throw std::logic_error("leaked history");
-            std::cout<<Json{{"capacity",capacity},{"rows",rows},{"iterations",iterations},
+            std::cout<<Json{{"contiguous",direct},{"capacity",capacity},{"rows",rows},{"iterations",iterations},
                 {"new_calls",count},{"requested_bytes",bytes},{"ns_per_history",ns/iterations}}.dump()<<'\n';
         }
     }

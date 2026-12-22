@@ -1,5 +1,22 @@
 # 需求、实现与提交对照
 
+## 历史视图复用（2026-12-22）
+
+[私有历史](../src/platform/native/include/muxrt/tensor_pages.hpp)在连续、分页和环形布局中共用一个句柄生命周期。已提交视图、待提交视图和快照可以并存。仅复用无人持有的主机描述符。既有设备预算和跨请求共享页协议不变。C++ 源码迁移见[执行计划说明](execution-plan.md#连续历史与分页目录)。
+
+[主机微基准](../replays/benchmarks/page_history.cpp)在 CPU 3 上按旧新新旧、新旧旧新运行，取每版四次平均耗时的中位数。按行追加，每条历史写入并核对 512 行，每次进程重复 100 条。使用 `c++ -O3 -std=c++17 -Isrc/platform/native/include -Wl,--wrap=_Znwm` 编译，旧版使用 9766112f 的头文件，并把基准中的 `PagedRow::Handle` 改回 `std::shared_ptr<PagedRow>`。无参数使用分页，`--contiguous` 使用连续布局。下表分配次数统计每条历史所调用的普通主机 operator new。
+
+| 布局 | 容量 | 主机分配次数（旧 / 新） | 每条历史 ns（旧 / 新） |
+|---|---:|---:|---:|
+| 分页 | 640 | 556 / 46 | 10256 / 8339 |
+| 分页 | 131072 | 556 / 46 | 9960 / 8314 |
+| 连续 | 640 | 514 / 4 | 7664 / 5951 |
+| 连续 | 131072 | 514 / 4 | 7641 / 5976 |
+
+单行历史的分配次数不变，耗时有升有降。用 `--window` 检查 129 行滑动窗口，在已追加 1024 行后继续写到 131072 行，环形布局的额外主机分配从 130048 次降至 0，池内占用保持 68096 字节。这些数字仅反映主机端的私有历史管理。
+
+[分页回归](../tests/fixtures/execution_plan/paged_rows.cpp)覆盖最后副本释放、回滚后再申请、快照固定、环形回绕、失败重试和内存归还，通过 ASan、UBSan 与泄漏检查。native_execution_plan 和 native_tensor_batch 的 CPU 路径通过。RTX 5060 Ti 上 CUDA 合批覆盖宽度 1 至 4，12 个任务共 78 行步、27 次发射。check_generation 的 Torch Export 与 ONNX、追加与重算四组各 6 个用例、141 个位置，最大分数误差均为 0。真实模型的发布门槛仍需另行复验。
+
 ## 原生执行器的槽位释放和状态写回（2026-12-22）
 
 [布局编译](../src/platform/native/include/muxrt/execution_layout.hpp)将最后一次使用后的动作写入每阶段一张连续表。前向分块图只保存槽号。带状态的阶段另外记录写回目标。[张量规划器](../src/platform/native/include/muxrt/tensor_planner.hpp)和[执行器](../src/platform/native/include/muxrt/execution_plan.hpp)使用相同的释放范围。所有阶段绑定后，按写入组展开并去重需要失效的缓存槽。请求仍独占暂存状态，最后一个输出在阶段转换合法后才写回。没有改变外部计划格式。

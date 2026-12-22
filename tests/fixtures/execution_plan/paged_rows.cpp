@@ -104,11 +104,25 @@ int main() {
         auto base=static_cast<const unsigned*>(initial->contiguous_data());
         assert(base && !initial->directory() && initial->charge_in(arena)==pages->growth(0,4,4));
         assert(!pages->growth(4,4,8));
-        stage(initial.get(),9).reset();
+        auto abandoned=stage(initial.get(),9);
+        auto* idle=abandoned.get();
+        auto alias=abandoned;
+        assert(!alias.unique());
+        abandoned.reset();
+        assert(alias.unique());
+        try { stage(initial.get(),1); assert(false); }
+        catch (const std::logic_error&) {}
+        alias.reset();
         auto next=stage(initial.get(),9);
+        assert(next.get()==idle && next.unique());
         assert(next->writable()==base+3 && next->page(2)==base+8);
         next->commit();
+        auto snapshot=next;
         auto tail=stage(next.get(),1);
+        assert(tail.get()!=snapshot.get() && !snapshot.unique());
+        next=std::move(tail);
+        assert(!tail && snapshot.unique() && snapshot->size()==12);
+        tail=std::move(next);
         assert(tail->writable()==base+12 && !tail->directory() && allocations==1);
         tail->commit();
         try { initial->page(1); assert(false); }
@@ -238,7 +252,7 @@ int main() {
             static_cast<const void**>(dir)[first]=data;
             if (fail) throw std::runtime_error("mapping failed");
         };
-        std::shared_ptr<PagedRow> current, snapshot;
+        PagedRow::Handle current, snapshot;
         auto stage=[&] {
             return PagedRow::stage(pages,current.get(),arena,current ? current->size() : 0,4,4,
                                    [&](auto n){return arena.allocate(n,[]{});});
@@ -287,7 +301,7 @@ int main() {
         assert(bytes==BufferArena::charge(pages->directory_bytes())+256*pages->physical_pages());
         BufferArena arena(SessionMemory(plan,"cpu:0",pool,bytes));
         auto allocate=[&](uint64_t n){return arena.allocate(n,[]{});};
-        std::shared_ptr<PagedRow> current, pin;
+        PagedRow::Handle current, pin;
         bool blocked=false;
         for (unsigned pos=0;pos<pages->capacity;) {
             auto n=std::min(block,pages->capacity-pos);

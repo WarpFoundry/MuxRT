@@ -88,7 +88,7 @@ public:
 class Tensor {
     TensorSpec spec_;
     std::optional<Buffer> buffer_;
-    std::shared_ptr<PagedRow> row_;
+    PagedRow::Handle row_;
     friend struct TensorOp;
     void commit() noexcept { if (row_) row_->commit(); }
 public:
@@ -96,7 +96,7 @@ public:
         if (buffer_->domain() != spec_.domain()) throw std::invalid_argument("tensor memory domain mismatch");
         if (buffer_->size() < spec_.bytes()) throw std::length_error("undersized tensor storage");
     }
-    Tensor(TensorSpec spec, std::shared_ptr<PagedRow> row)
+    Tensor(TensorSpec spec, PagedRow::Handle row)
         : spec_(std::move(spec)), row_(std::move(row)) {
         if (!row_ || row_->bytes()!=spec_.bytes() || row_->domain()!=spec_.domain())
             throw std::invalid_argument("incompatible tensor history");

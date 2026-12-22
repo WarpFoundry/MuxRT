@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**长输入注意力批处理**　[1b6ea51d 四轮复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/batched/)中，512 token 首 ID 为 23.83–23.98 ms，对照为 16.82–17.65 ms。两个入口各 480 个生成位置不变。解码及逐题保留仍未通过。
+
 **实际贪心复测**　[032c0bd1 探针及完整证据](../replays/evidence/graph-checkpoint/hyperflare-bf16/greedy/)确认旧对照把温度零调至 0.6。下方此前使用该配置的记录仅供历史诊断。改用固定 top_k 1 后，两入口均为 105 对 105，MuxRT 保留源模型正确题但漏掉对照 3 题。512 token 首 ID 和全部解码档位仍未达标。
 
 **末层按需计算及对数概率对齐**　[bb75b0b8](../replays/evidence/graph-checkpoint/hyperflare-bf16/scored/) 两端均返回数值分数。512 token 首输出降至 25.93–26.39 ms，对照 16.65–17.04 ms。两次 MuxRT 的逐题分数及答案一致，对照有三题分数变化，其中一题答案改变。未通过联合验收。

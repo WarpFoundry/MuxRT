@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**末层按需计算及对数概率对齐**　[bb75b0b8](../replays/evidence/graph-checkpoint/hyperflare-bf16/scored/) 两端均返回数值分数。512 token 首输出降至 25.93–26.39 ms，对照 16.65–17.04 ms。两次 MuxRT 的逐题分数及答案一致，对照有三题分数变化，其中一题答案改变。未通过联合验收。
+
 **单行解码合并**　[300f3a09](../replays/evidence/graph-checkpoint/hyperflare-bf16/decode-groups/) 将 512 token 后 15 步降至 76.88–77.62 ms，对照 62.80–62.96 ms。固定安装路径后 300 轮同卡双模型通过。长输入首 ID、解码和逐题保留仍未通过。
 
 **投影计划复测**　[2b4c35a9](../replays/evidence/graph-checkpoint/hyperflare-bf16/projection-plans/) 两条路径 16 和 128 token 首 ID 四轮均领先。512 token 首 ID 与全部解码仍落后，跨运行逐题检查丢失 17 题。

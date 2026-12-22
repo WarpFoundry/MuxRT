@@ -1,0 +1,242 @@
+[
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 36,
+    "logprob": -3.144807815551758
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -2.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 33,
+    "logprob": -2.273958206176758
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 36,
+    "logprob": -3.144807815551758
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -2.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 33,
+    "logprob": -2.273958206176758
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 36,
+    "logprob": -3.144807815551758
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -2.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 33,
+    "logprob": -2.273958206176758
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 36,
+    "logprob": -3.144807815551758
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -2.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 33,
+    "logprob": -2.273958206176758
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 36,
+    "logprob": -3.144807815551758
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -2.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 33,
+    "logprob": -2.273958206176758
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 36,
+    "logprob": -3.144807815551758
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -2.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 33,
+    "logprob": -2.273958206176758
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "interval_ms": 10,
+  "pt2": {
+    "worker_mib": 1678,
+    "peer_mib": 1658,
+    "worker_samples": 480,
+    "peer_samples": 547
+  },
+  "onnx": {
+    "worker_mib": 1678,
+    "peer_mib": 1658,
+    "worker_samples": 467,
+    "peer_samples": 538
+  }
+}

@@ -1,0 +1,37 @@
+--- a/extensions/hybrid-cuda/chunk.cuh
++++ b/extensions/hybrid-cuda/chunk.cuh
+@@ -28,7 +28,9 @@
+     float f=expf(before),g=expf(after),s=rsqrtf(float(K));
+     window+=min(t+r,steps-1)*stride+h*K;
+     vectors+=b*48*K;
+-    weights+=b*512;
++    weights+=b*544;
++    if(c==0) weights[512+r]=B(p.w);
++    if(i==240) *reinterpret_cast<float*>(weights+528)=f;
+     #pragma unroll
+     for(int j=c;j<K;j+=16) {
+         float a=float(window[j])*p.x,d=float(window[heads*K+j])*p.y;
+@@ -117,12 +119,9 @@
+     for(int t=0;t<steps;t+=16) {
+         int index=(t/16)*heads+head;
+         const B* data=vectors+index*48*K;
+-        const B* op=weights+index*512;
++        const B* op=weights+index*544;
+         Tile pred={},result={};
+-        float rate=0;
+-        #pragma unroll
+-        for(int j=0;j<16;j++) if(t+j<steps) rate+=params[(t+j)*heads+head].z;
+-        float decay=expf(rate);
++        float decay=*reinterpret_cast<const float*>(op+528);
+         #pragma unroll
+         for(int k=0;k<K/16;k++) {
+             HalfTile shadow=pack(memory[k]);
+@@ -133,7 +132,7 @@
+         for(int j=0;j<8;++j) {
+             if(t+col(j)>=steps) {pred.v[j]=0;continue;}
+             float v=float(window[(t+col(j))*stride+2*K*heads+base+row(j)]);
+-            pred.v[j]=(v-pred.v[j])*params[(t+col(j))*heads+head].w;
++            pred.v[j]=(v-pred.v[j])*float(op[512+col(j)]);
+         }
+         Tile u={};
+         product(u,pack(pred),op,16);

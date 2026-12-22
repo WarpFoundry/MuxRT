@@ -1,0 +1,20 @@
+{
+  "pt2": {
+    "mode": "pool",
+    "allocations": 287,
+    "mappings": 0,
+    "peak_bytes": 1598138072
+  },
+  "onnx": {
+    "mode": "pool",
+    "allocations": 287,
+    "mappings": 0,
+    "peak_bytes": 1598138072
+  },
+  "peer": {
+    "mode": "vmm",
+    "allocations": 20,
+    "mappings": 39,
+    "peak_bytes": 1623195648
+  }
+}

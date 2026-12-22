@@ -1,0 +1,68 @@
+--- a/extensions/hybrid-cuda/chunk.cuh
++++ b/extensions/hybrid-cuda/chunk.cuh
+@@ -2,6 +2,9 @@
+ #include "ops.cuh"
+ namespace hybrid {
+ namespace chunk {
++__device__ __forceinline__ int lane_index(int r,int c) {
++    return ((r%8)*4+(c%8)/2)*8+(r/8)*4+(c%16)/8*2+c%2;
++}
+ // One block builds a 16-row local causal operator for one head.
+ // Store the inverse and query products row-major, and the reverse keys
+ // in the same row-major format as the input.
+@@ -36,9 +39,9 @@
+         float a=float(window[j])*p.x,d=float(window[heads*K+j])*p.y;
+         int pos=r*K+j;
+         q[pos]=B(a);k[pos]=B(d);
+-        vectors[pos]=B(a*f*s);
+-        vectors[16*K+pos]=B(d*f);
+-        vectors[32*K+j*16+r]=B(d*g);
++        vectors[j/16*256+lane_index(r,j)]=B(a*f*s);
++        vectors[16*K+j/16*256+lane_index(r,j)]=B(d*f);
++        vectors[32*K+j/16*256+lane_index(j%16,r)]=B(d*g);
+     }
+     __syncthreads();
+     int warp=i/32;
+@@ -57,7 +60,7 @@
+     }
+     __syncthreads();
+     float coeff=expf(interval);
+-    weights[256+i]=B(c<=r ? gram[1][i]*coeff*s : 0.f);
++    weights[256+lane_index(r,c)]=B(c<=r ? gram[1][i]*coeff*s : 0.f);
+     float lower=c<r ? gram[0][i]*p.w*coeff : 0.f;
+     tri[0][i]=lower;
+     inv[0][i]=float(c==r)-lower;
+@@ -79,7 +82,7 @@
+         for(int j=0;j<16;++j) d+=inv[l][16*r+j]*tri[1-l][16*j+c];
+         inv[1-l][i]=d;
+     }
+-    weights[i]=B(inv[1][i]);
++    weights[lane_index(r,c)]=B(inv[1][i]);
+ }
+
+ struct Tile {float v[8];};
+@@ -91,11 +94,10 @@
+     return ret;
+ }
+ __device__ __forceinline__ void product(Tile& dst,HalfTile x,const B* transposed,int stride) {
+-    int r=threadIdx.x/4,c=threadIdx.x%4*2;
++    uint4 pair=reinterpret_cast<const uint4*>(transposed)[threadIdx.x];
+     #pragma unroll
+     for(int j=0;j<2;++j) {
+-        const B* p=transposed+(r+8*j)*stride+c;
+-        unsigned lo=*reinterpret_cast<const unsigned*>(p),hi=*reinterpret_cast<const unsigned*>(p+8);
++        unsigned lo=j?pair.z:pair.x,hi=j?pair.w:pair.y;
+         float* f=dst.v+4*j;
+         asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
+                      "{%0,%1,%2,%3},{%4,%5,%6,%7},{%8,%9},{%0,%1,%2,%3};"
+@@ -125,8 +127,8 @@
+         #pragma unroll
+         for(int k=0;k<K/16;k++) {
+             HalfTile shadow=pack(memory[k]);
+-            product(pred,shadow,data+16*K+k*16,K);
+-            product(result,shadow,data+k*16,K);
++            product(pred,shadow,data+16*K+k*256,K);
++            product(result,shadow,data+k*256,K);
+         }
+         #pragma unroll
+         for(int j=0;j<8;++j) {

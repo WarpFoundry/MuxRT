@@ -199,3 +199,16 @@ nvcc -O3 --default-stream per-thread -arch=native -std=c++17 \
   -o "$TMPDIR/check-batch"
 "$TMPDIR/check-batch"
 ```
+
+### Decode cache reads
+
+Each CUDA block loads up to 256 visible positions for 32 value columns
+into 33 KiB of shared memory. Eight warps cooperate on the reads. The
+first warp applies the probabilities in prefix order, including the
+partial last strip. The persistent KV layout and graph bindings do not
+change. The worker asks CUDA to yield the host thread during device
+waits so that other threads sharing its CPU can run.
+
+The check-tiles command above also compares incremental decode with a
+single causal reference for 27 prefix and head layouts, including partial
+warps, padding after the active prefix, and 255/256/257 positions.

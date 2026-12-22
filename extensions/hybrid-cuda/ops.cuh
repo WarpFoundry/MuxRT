@@ -340,20 +340,33 @@ __global__ void normalize_scores(float* scores,int stride,const DecodeInput* ste
     scores+=blockIdx.x*stride;
     score_softmax(scores,end);
 }
+// Stage a strip cooperatively. Only the first warp consumes it, keeping
+// the serial FP32 reduction over the visible prefix in cache order.
 __global__ void read_values(const B* q,const B* v,const float* scores,B* out,int heads,int kv,int width,int stride,const DecodeInput* step) {
+    constexpr int strip=256;
+    __shared__ float values[strip][32],weights[strip];
     int end=step->position+1;
-    int row=blockIdx.y,head=row;
-    int i=blockIdx.x*blockDim.x+threadIdx.x;
-    if(i>=width) return;
-    v+=head/(heads/kv)*width+i;
-    scores+=row*stride;
+    int head=blockIdx.y,lane=threadIdx.x,warp=threadIdx.y;
+    int i=blockIdx.x*32+lane;
+    v+=head/(heads/kv)*width;
+    scores+=head*stride;
     float a=0;
-    int j=0;
-    for(;j+31<end;j+=32) {
+    for(int base=0;base<end;base+=strip) {
+        int n=min(strip,end-base);
+        int t=warp*32+lane;
+        if(t<n) weights[t]=scores[base+t];
         #pragma unroll
-        for(int t=0;t<32;t++) a+=scores[j+t]*float(v[(j+t)*kv*width]);
+        for(int j=0;j<strip;j+=8)
+            if(j+warp<n && i<width)
+                values[j+warp][lane]=float(v[(base+j+warp)*kv*width+i]);
+        __syncthreads();
+        if(!warp && i<width) {
+            #pragma unroll 16
+            for(int j=0;j<n;++j) a+=weights[j]*values[j][lane];
+        }
+        __syncthreads();
     }
-    for(;j<end;++j) a+=scores[j]*float(v[j*kv*width]);
-    out[row*width+i]=B(float(B(a))*float(B(sigmoid(float(q[(2*row+1)*width+i])))));
+    if(!warp && i<width)
+        out[head*width+i]=B(float(B(a))*float(B(sigmoid(float(q[(2*head+1)*width+i])))));
 }
 }

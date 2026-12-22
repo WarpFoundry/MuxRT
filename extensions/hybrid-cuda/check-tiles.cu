@@ -38,6 +38,25 @@ void norm_case(int width,int rows) {
     check(cudaDeviceSynchronize());
     one.compare(many);
 }
+void decode_case(int width,int heads,int kv,int end) {
+    int stride=end+17,size=heads*width,cached=stride*kv*width;
+    Buffer<B> q(2*size),k(cached),v(cached),one(size),many(size);
+    Buffer<DecodeInput> step(1);
+    Buffer<float> scores(stride*heads);
+    *step.data={0,end-1};
+    fill(q.data,2*size,29);
+    fill(k.data,cached,71);
+    fill(v.data,cached,107);
+    attend_tile<1><<<heads,256,stride*sizeof(float)>>>(q.data,k.data,v.data,one.data,
+        heads,kv,width,end-1,stride,nullptr);
+    scores_for<<<dim3((stride+7)/8,heads),dim3(32,8)>>>(q.data,k.data,scores.data,
+        heads,kv,width,stride,step.data);
+    normalize_scores<<<heads,32>>>(scores.data,stride,step.data);
+    read_values<<<dim3((width+31)/32,heads),dim3(32,8)>>>(q.data,v.data,scores.data,
+        many.data,heads,kv,width,stride,step.data);
+    check(cudaDeviceSynchronize());
+    one.compare(many);
+}
 void attention_case(int width,int heads,int kv,int rows,int first) {
     int stride=first+rows, size=rows*heads*width, cached=stride*kv*width;
     Buffer<B> q(2*size),k(cached),v(cached),one(size),eight(size);
@@ -89,6 +108,12 @@ template<int K> void scan_case(int heads,int values,int rows) {
 }
 }
 int main() try {
+    for(int end:{1,15,32,255,256,257,512,527,1023}) {
+        decode_case(16,3,3,end);
+        decode_case(80,6,2,end);
+        decode_case(256,8,1,end);
+    }
+    puts("27 decode attention shapes matched");
     for(int width:{16,240,256,272,768,1024,1536,2032,2048,2064})
         for(int rows:{1,3,16,17}) norm_case(width,rows);
     puts("40 normalization shapes matched");

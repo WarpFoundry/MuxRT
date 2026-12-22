@@ -145,7 +145,7 @@ class Decoder final : public llm::Generation {
                 float* scores=reinterpret_cast<float*>(scratch+used);
                 scores_for<<<dim3((s.context+7)/8,s.heads),dim3(32,8)>>>(q,k,scores,s.heads,s.kv,s.dim,s.context,step);
                 normalize_scores<<<s.heads,32>>>(scores,s.context,step);
-                read_values<<<dim3((s.dim+31)/32,s.heads),32>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
+                read_values<<<dim3((s.dim+31)/32,s.heads),dim3(32,8)>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
             #ifdef MUXRT_HYBRID_CUBLAS
             } else if(!step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
                       (first+n)%16==0 && size_t(first+n)*sizeof(float)<=score_limit &&
@@ -332,6 +332,7 @@ int main(int argc,char** argv) try {
         return 0;
     }
     require(argc==1,"expected --inspect MODEL DESCRIPTOR");
+    check(cudaSetDeviceFlags(cudaDeviceScheduleYield));
     CudaFixedPool pool(CudaFixedPool::Lifetime::LoadOnly);
     return serve_model([&](const fs::path& root,const Json& plan) {
         Checkpoint cp(root,read(root/"plugin.json"));

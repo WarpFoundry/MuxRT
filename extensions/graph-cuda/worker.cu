@@ -43,7 +43,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { causal_filter, native, input, embedding, matmul, transpose, add, mul, relu, softmax, linear, parallel_linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
+enum class Op { delta, causal_filter, native, input, embedding, matmul, transpose, add, mul, relu, softmax, linear, parallel_linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
                           unsigned count,uint64_t stride,const unsigned char* prefix=nullptr) {
     if (prefix)
@@ -98,6 +98,7 @@ struct Operand {
 #include "row_range.hpp"
 #include "iteration.hpp"
 #include "prefix.cuh"
+#include "recurrence.cuh"
 // One non-owning read view for paged state and contiguous operands.
 // The tensor executor retains the directory and all page lifetimes.
 namespace graph {
@@ -491,6 +492,12 @@ struct Instruction {
             check(cudaMemcpy(out,data.data(),data.size()*sizeof(B),cudaMemcpyHostToDevice));
             return;
         }
+        if (op==Op::delta) {
+            auto* src=static_cast<const float*>(frame.input(0).data())+size_t(width)*n;
+            delta_output<<<(rows*n+255)/256,256>>>(src,out,rows*n);
+            check(cudaGetLastError());
+            return;
+        }
         if (op==Op::causal_filter) {
             auto x=append ? TokenRows<B>::paged(frame.input(args[0].input),end)
                           : TokenRows<B>{args[0].get(frame,0)};
@@ -566,6 +573,10 @@ struct Instruction {
 };
 
 static Op resolve(const string& name, const Shape& shape, const std::vector<Operand>& args, float eps, int width) {
+    if (name=="gated_delta") {
+        DeltaShape::validate(args,shape,width);
+        return Op::delta;
+    }
     static const std::map<string,Op> ops = {{"input",Op::input},{"embedding",Op::embedding},{"matmul",Op::matmul},
         {"transpose",Op::transpose},{"softmax",Op::softmax},{"relu",Op::relu},
         {"causal_filter",Op::causal_filter},{"add",Op::add},{"mul",Op::mul},{"linear",Op::linear},{"silu",Op::silu},
@@ -837,7 +848,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 start>0 && start<nodes.size()-1,"invalid prompt tail");
         prompt_tail=start.get<size_t>();
         for (size_t i=prompt_tail;i<nodes.size();++i)
-            require(!prefix.history.count("n"+std::to_string(i)) && nodes[i].at("op")!="native",
+            require(!prefix.history.count("n"+std::to_string(i)) && nodes[i].at("op")!="native" &&
+                    nodes[i].at("op")!="gated_delta",
                     "prompt tail cannot omit state or external calls");
     }
     size_t tail_start=nodes.size()-1;
@@ -859,7 +871,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     }
     Json lowered=Json::array();
     uint64_t workspace=0;
-    std::map<string,uint64_t> scratch;
+    std::map<string,uint64_t> scratch,recurrent;
     auto reserve_pages=[&](const string& key,uint32_t capacity,uint64_t size,const string& state){
         RowLayout layout{capacity,Prefix::page_rows,[](void* dir,uint32_t first,const void* ptr,
                                                         uint32_t count,uint64_t stride){
@@ -907,6 +919,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             return value;
         };
         for (const auto& ref:node.at("args")) args.push_back(operand(ref));
+        if (name=="gated_delta") require(node.at("width").is_number_unsigned() &&
+                node.at("width")>0 && node.at("width")<=128,"invalid matrix recurrence width");
         if (causal_op(name)) require(node.at("width").is_number_integer() &&
             node.at("width")>0 && node.at("width")<=256,"invalid attention width");
         if (name=="rms" && node.contains("width"))
@@ -990,6 +1004,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             continue;
         }
         bool last_only=narrow && i>=tail_start;
+        if (op==Op::delta)
+            bind_delta(registry,prefix,lowered,scratch,recurrent,i,shape,args,width,inputs,limit,block);
         Instruction inst{op,shape,std::move(args),axis,prefix.phase=="append",i,measure,prefix.greedy,last_only,eps,width,grid};
         inst.sdpa=name=="causal_sdpa";
         // Bind packed decode before copying its instruction into the native
@@ -1162,6 +1178,12 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     if (graph.contains("prefix") && graph.at("prefix").contains("scratch_slots"))
         assignments=&graph.at("prefix").at("scratch_slots");
     auto slots=bind_scratch(lowered,scratch,registry,assignments,&workspace);
+    const auto transient_slots=slots.size();
+    for (const auto& [op,bytes]:recurrent) {
+        registry.bind_recurrent_pair(op,"",slots.size());
+        slots.insert(slots.end(),2,bytes);
+        workspace=workspace_sum(workspace,2*bytes);
+    }
     if (layouts_in_use) {
         require(prefix.greedy && limit && plan.at("max_sessions")==batch,
                 "shared graphs require incremental generation with matching admission and batch widths");
@@ -1169,6 +1191,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                 "shared graph inspection mismatch");
     }
     if (inspected) {
+        slots.resize(transient_slots);
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",layout.describe()}}}};

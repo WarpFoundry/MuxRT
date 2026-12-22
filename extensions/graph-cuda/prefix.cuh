@@ -193,6 +193,10 @@ struct Prefix {
         case Op::input:
             if (declared=="rows") return Axis::rows;
             break;
+        case Op::delta:
+            if (declared=="rows" && std::all_of(args.begin(),args.end(),
+                    [](const Operand& x){return x.axis==Axis::rows;})) return Axis::rows;
+            break;
         case Op::causal_filter:
             if (a==Axis::rows && b==Axis::weight && declared=="rows") {
                 filter_spans.emplace("n"+std::to_string(i),args[1].shape[0]);

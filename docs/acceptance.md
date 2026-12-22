@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 矩阵递归与混合历史（2026-12-22）
+
+单卡 RTX 5060 Ti，宿主 6db80e35，基于同一提交加本轮原生执行器和图后端改动构建 SM120 工作进程，SHA-256 为 3b41a1f208ffa44ec5248d58c56d5d410aa3cf1bc88e4efccf51333a62dd41c0。按 AxonMill e79c16d 的 docs/prefix-plan.md 中 Matrix recurrence in the shared IR 一节复测。
+
+- 合成解码图包含有限历史、完整注意力和 FP32 矩阵状态。两个值头共享一个查询和键头，分别测键宽 7、128。提示与生成长度为 3+33、1+16、3+33、82+16。服务及驻留进程执行完整重算、增量 1、7、16 行分块。对比独立参考，所有输出 ID 一致，逐位置 logits 最大绝对误差为零。
+- 宽度 128 的 7 行分块最初因动态分配碎片失败。改成每个递归写入者两个独立固定槽后复测通过。两种宽度均通过五种续写拆分、错误追加、取消、双会话交错和替代请求。原生 recurrent_input 测试还覆盖写入失败后重试。profiles、incremental、buffers、paged_rows、tensors 五个原生回归均通过。
+- AxonMill 规划相关 88 项通过，图构建 120 项中 117 项通过、3 项跳过。直接构造共享图，尚未验证 Torch Export 或 ONNX 自动提取该递归结构。未使用真实检查点做性能或准确率对照。
+
 ## 有限历史与完整 KV 共存（2026-12-22）
 
 单卡 RTX 5060 Ti，宿主 93250467，CUDA 工作进程从该提交加本次 graph-cuda 改动构建，目标 SM120。工作进程 SHA-256 为 `adc4ce92899f2c09cdb5caca82aa4f1ccb79b8c518f0b9138eddc8ae9728afbb`。按 AxonMill 09698d2 的 `docs/prefix-plan.md` 中 Causal convolution history 一节复测。

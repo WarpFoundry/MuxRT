@@ -14,6 +14,29 @@ builders/tools/build-decoder-bundle.sh "$VERSION" "$DIST" "$OPTIMIZER" "$CHECKPO
 
 For a pair of trusted exports of one checkpoint, append `--from-graphs model.onnx model.pt2`. The offline tools verify the sources and prepare a native package. To import a single graph manually, extract both archives into a new prefix and run AxonMill's `builders/tools/install.sh "$PREFIX"` before invoking `"$PREFIX/bin/axonmill-graph" --muxrt "$PREFIX/bin/muxrt" model.onnx new-directory`. Only the offline optimizer invokes this importer. MuxRT never starts it.
 
+## Matrix recurrence in a decoder session
+
+The graph worker accepts a `gated_delta` node with a key width K in
+1..128. Inputs are five dynamic token-major BF16 matrices in the following order.
+prepared query, key, value, multiplicative decay and update gain.
+The two gates have one column per value head. Adjacent groups of value
+heads can share one query/key head. The producer owns normalization,
+scaling and gate activation. The output has the value shape.
+
+For each head the initial FP32 matrix S is zero. Each row computes
+`A = decay * S`, `S = A + outer(key, gain * (value - key @ A))`
+and the BF16 result `query @ S`. Full execution and replay start from
+zero. Incremental execution reads the prior committed matrix and writes
+a separate session buffer. The same transaction publishes matrix,
+filter history, attention pages and token feedback.
+
+Each matrix writer has two fixed slots per session. For total value
+width C and maximum block length B each slot reserves
+`align256(4 * (K + B) * C)` bytes. The K rows of state use value-major
+storage. The suffix carries this block's readouts. Only the matrix
+feeds the next step. Slots stay separate from temporary graph outputs
+and the page allocator. State recovery uses replay.
+
 ## Causal filter state
 
 A `causal_filter` node reads a token-major BF16 activation [T,C] and an

@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**滑动窗口与控制矩阵合并**　[0b4bb9f3](../replays/evidence/graph-checkpoint/hyperflare-bf16/rolling/) 两组共八轮复测，512 首 ID 同轮仍慢 2.23–2.79 ms。五项中位数通过，仍漏 3 题。
+
 **残差和归一化**　[48a91f56](../replays/evidence/graph-checkpoint/hyperflare-bf16/residual/) 四轮 512 首 ID 为 19.84–20.02 ms，对照 16.58–17.05 ms。其他五项中位数通过，仍漏 3 题。
 
 **递归预填充布局**　[880208c8](../replays/evidence/graph-checkpoint/hyperflare-bf16/scan-layout/) 的四轮服务复测中，512 token 首 ID 降到 20.25–20.32 ms，对照 16.61–16.95 ms。三个长度解码均达到中位数要求，逐题仍漏 3 题。

@@ -1,6 +1,6 @@
 #pragma once
 #include <cublasLt.h>
-#include "cublas_loader.hpp"
+#include "lt_api.hpp"
 #include <map>
 #include <cstring>
 #include <type_traits>
@@ -89,30 +89,7 @@ struct Weight {
 
 // One handle and fixed workspace per worker. Scale addresses change with
 // the layer, while the algorithm and matrix layouts depend only on shape.
-class Gemm {
-    struct Library {
-        void* module=open_blas("libcublasLt.so.13");
-        template<class T> T find(const char* name) const {
-            return module ? reinterpret_cast<T>(dlsym(module,name)) : nullptr;
-        }
-        decltype(&cublasLtCreate) Create=find<decltype(Create)>("cublasLtCreate");
-        decltype(&cublasLtDestroy) Destroy=find<decltype(Destroy)>("cublasLtDestroy");
-        decltype(&cublasLtMatmulDescCreate) MatmulDescCreate=find<decltype(MatmulDescCreate)>("cublasLtMatmulDescCreate");
-        decltype(&cublasLtMatmulDescDestroy) MatmulDescDestroy=find<decltype(MatmulDescDestroy)>("cublasLtMatmulDescDestroy");
-        decltype(&cublasLtMatmulDescSetAttribute) MatmulDescSetAttribute=find<decltype(MatmulDescSetAttribute)>("cublasLtMatmulDescSetAttribute");
-        decltype(&cublasLtMatrixLayoutCreate) MatrixLayoutCreate=find<decltype(MatrixLayoutCreate)>("cublasLtMatrixLayoutCreate");
-        decltype(&cublasLtMatrixLayoutDestroy) MatrixLayoutDestroy=find<decltype(MatrixLayoutDestroy)>("cublasLtMatrixLayoutDestroy");
-        decltype(&cublasLtMatmulPreferenceCreate) MatmulPreferenceCreate=find<decltype(MatmulPreferenceCreate)>("cublasLtMatmulPreferenceCreate");
-        decltype(&cublasLtMatmulPreferenceDestroy) MatmulPreferenceDestroy=find<decltype(MatmulPreferenceDestroy)>("cublasLtMatmulPreferenceDestroy");
-        decltype(&cublasLtMatmulPreferenceSetAttribute) MatmulPreferenceSetAttribute=find<decltype(MatmulPreferenceSetAttribute)>("cublasLtMatmulPreferenceSetAttribute");
-        decltype(&cublasLtMatmulAlgoGetHeuristic) MatmulAlgoGetHeuristic=find<decltype(MatmulAlgoGetHeuristic)>("cublasLtMatmulAlgoGetHeuristic");
-        decltype(&cublasLtMatmul) Matmul=find<decltype(Matmul)>("cublasLtMatmul");
-        ~Library() { if(module) dlclose(module); }
-    };
-    static const Library& api() {
-        static const Library lib;
-        return lib;
-    }
+class Gemm : public LtApi {
     static void check(cublasStatus_t status) {
         if(status!=CUBLAS_STATUS_SUCCESS)
             throw std::runtime_error("NVFP4 cuBLASLt status "+std::to_string(int(status)));
@@ -143,21 +120,6 @@ public:
         plans.clear();
         if(pref) api().MatmulPreferenceDestroy(pref);
         if(handle) api().Destroy(handle);
-    }
-    static bool available() {
-        auto& l=api();
-        return l.Create &&
-               l.Destroy &&
-               l.MatmulDescCreate &&
-               l.MatmulDescDestroy &&
-               l.MatmulDescSetAttribute &&
-               l.MatrixLayoutCreate &&
-               l.MatrixLayoutDestroy &&
-               l.MatmulPreferenceCreate &&
-               l.MatmulPreferenceDestroy &&
-               l.MatmulPreferenceSetAttribute &&
-               l.MatmulAlgoGetHeuristic &&
-               l.Matmul;
     }
     void prepare(void* memory) {
         if(!available() || !memory || handle) throw std::runtime_error("invalid NVFP4 setup");

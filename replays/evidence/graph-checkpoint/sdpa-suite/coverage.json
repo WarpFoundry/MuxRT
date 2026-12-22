@@ -1,0 +1,90 @@
+{
+  "smol": {
+    "plans": 16,
+    "eligible": 1,
+    "selected": "original",
+    "cells": {
+      "first@16": {
+        "required": 0.46689240858806946,
+        "best_consistent": "original",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.1167148602203958
+      },
+      "first@128": {
+        "required": 0.6293921941312984,
+        "best_consistent": "original",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.4350183019150828
+      },
+      "first@512": {
+        "required": 1.3905964311270964,
+        "best_consistent": "original",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.1391142071153368
+      },
+      "decode@16": {
+        "required": 1.3546876611671868,
+        "best_consistent": "original",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.2218891452940925
+      },
+      "decode@128": {
+        "required": 1.3870880389059523,
+        "best_consistent": "original",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.276067428769087
+      },
+      "decode@512": {
+        "required": 1.6675662439393324,
+        "best_consistent": "original",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.3909731999664945
+      }
+    },
+    "consistent_candidates": []
+  },
+  "qwen": {
+    "plans": 16,
+    "eligible": 12,
+    "selected": "terminal_query_graph",
+    "cells": {
+      "first@16": {
+        "required": 0.6530407881454785,
+        "best_consistent": "terminal_query_graph",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.0212570667527092
+      },
+      "first@128": {
+        "required": 0.9838012376769886,
+        "best_consistent": "terminal_query_graph",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.0184765834462337
+      },
+      "first@512": {
+        "required": 1.204799426484398,
+        "best_consistent": "terminal_query_graph",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.0031895848507402
+      },
+      "decode@16": {
+        "required": 1.1060054094503573,
+        "best_consistent": "terminal_query_graph",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.002745453870443
+      },
+      "decode@128": {
+        "required": 1.1142577571208543,
+        "best_consistent": "terminal_query_graph",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.002463482608409
+      },
+      "decode@512": {
+        "required": 1.2379116440049813,
+        "best_consistent": "terminal_query_graph",
+        "consistent_gain": 1.0,
+        "fastest_observed_gain": 1.0022050623216385
+      }
+    },
+    "consistent_candidates": []
+  }
+}

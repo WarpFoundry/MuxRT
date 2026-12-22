@@ -1,0 +1,269 @@
+{
+  "receipt": {
+    "files": {
+      "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596",
+      "package/muxrt_model.json": "05a46209bff96bedfc4b3756cf4e0b1bc508335fe556becda7cd9555fb3c409b",
+      "package/weights.bin": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+      "package/worker": "159c752922c6183e7388083128838b49d713360a874b3b383a7b1556be9a5430",
+      "prefix-plan.json": "b305331cda1776784d1ef9bd22ddb33ac5b637d01163992b199ce853ab4e7cf5"
+    },
+    "host_sha256": "bf2e5dc2c2dccfee1de8dad67005a9c9fa4bb2440cd8cf6cf46ace8d8d7f3829",
+    "mappings": {
+      "onnx": "e107be068b656035db84c02fac4dbcd318d3d76c0cf220e6db014f3f4e7e4662",
+      "pt2": "70ae64b05ec20d1539768ce83dd7c2d0a30ccb0a26f8998759230faef001d1b5"
+    },
+    "planned_from": "onnx",
+    "planner_sha256": "1d078badfd37cc74bec2607f0cd05d6dc343aa1c730f4c666fc8511f61cbe822",
+    "schema": "decoder-pair-v1",
+    "sources": {
+      "onnx": "f6275f5449c2865529616f6e59c077b81db073c168293fc3c015a21fc64cf059",
+      "pt2": "826248ecdf35c39f2bb82984df807be74cd2e21fc79974c8d587ce0a3b7d5cfe"
+    }
+  },
+  "selection": {
+    "schema": "graph-decoder-v1",
+    "selected": "terminal_query_graph",
+    "screened": "terminal_query_graph",
+    "artifact": {
+      "graph_sha256": "e0a8a7418772866f157034d18a53c9bbad3b51c16fcbae310ba2dc46ed4d1e39",
+      "worker_sha256": "159c752922c6183e7388083128838b49d713360a874b3b383a7b1556be9a5430",
+      "weights_sha256": "f51c50b9e130535bf094e0b29935c1ba0a5c8b355a8ad7057bcad9249503626f",
+      "session_mib": 79,
+      "direct_stream": {
+        "turns": 16,
+        "cpu_placement": "inherit"
+      },
+      "manifest_sha256": "05a46209bff96bedfc4b3756cf4e0b1bc508335fe556becda7cd9555fb3c409b"
+    },
+    "max_session_mib": 128,
+    "scores": {
+      "screen": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 1.0292718935228427,
+          "failures": [],
+          "first_speedup": 1.0266951120712935,
+          "decode_speedup": 1.0318551421354518
+        },
+        "paired_contiguous": {
+          "speedup": 1.0304637646148491,
+          "failures": [],
+          "first_speedup": 1.02092003224402,
+          "decode_speedup": 1.0400967134029189
+        },
+        "combined": {
+          "speedup": 1.0550786992236028,
+          "failures": [],
+          "first_speedup": 1.063363492040406,
+          "decode_speedup": 1.0468584542237322
+        },
+        "combined_contiguous": {
+          "speedup": 1.0625381633674822,
+          "failures": [],
+          "first_speedup": 1.0680252371658934,
+          "decode_speedup": 1.0570792798943756
+        },
+        "combined_graph": {
+          "speedup": 1.0717695880432212,
+          "failures": [],
+          "first_speedup": 1.061010363325316,
+          "decode_speedup": 1.0826379171775693
+        },
+        "terminal": {
+          "speedup": 1.0496312159229888,
+          "failures": [],
+          "first_speedup": 1.0534525216345787,
+          "decode_speedup": 1.0458237716593914
+        },
+        "terminal_contiguous": {
+          "speedup": 1.0585821423047903,
+          "failures": [],
+          "first_speedup": 1.0600313085006272,
+          "decode_speedup": 1.057134957260497
+        },
+        "terminal_graph": {
+          "speedup": 1.0692059476234248,
+          "failures": [],
+          "first_speedup": 1.0551954908660088,
+          "decode_speedup": 1.0834024295299725
+        },
+        "terminal_query": {
+          "speedup": 1.051203095394421,
+          "failures": [],
+          "first_speedup": 1.0534450886181126,
+          "decode_speedup": 1.0489658736900702
+        },
+        "terminal_query_contiguous": {
+          "speedup": 1.0595486410399724,
+          "failures": [],
+          "first_speedup": 1.0632085295469205,
+          "decode_speedup": 1.0559013509871478
+        },
+        "terminal_query_graph": {
+          "speedup": 1.0712666413903922,
+          "failures": [],
+          "first_speedup": 1.056646694284703,
+          "decode_speedup": 1.0860888726223925
+        },
+        "blocked": {
+          "speedup": 0.8964573891180271,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.7669742669822031,
+          "decode_speedup": 1.047800278445271
+        },
+        "blocked_contiguous": {
+          "speedup": 0.899878245647611,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.7675851228937679,
+          "decode_speedup": 1.0549720582610795
+        },
+        "blocked_graph": {
+          "speedup": 0.8984742554162537,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.7656446082716382,
+          "decode_speedup": 1.054348164833403
+        },
+        "contiguous": {
+          "speedup": 0.9970703088253409,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9904203828007654,
+          "decode_speedup": 1.0037648840886642
+        }
+      },
+      "holdout": {
+        "original": {
+          "speedup": 1.0,
+          "failures": [],
+          "first_speedup": 1.0,
+          "decode_speedup": 1.0
+        },
+        "paired": {
+          "speedup": 1.0294763168681824,
+          "failures": [],
+          "first_speedup": 1.0262012738875705,
+          "decode_speedup": 1.0327618118983073
+        },
+        "paired_contiguous": {
+          "speedup": 1.033541891757491,
+          "failures": [],
+          "first_speedup": 1.0258555258950546,
+          "decode_speedup": 1.0412858487901067
+        },
+        "combined": {
+          "speedup": 1.0544012788085948,
+          "failures": [],
+          "first_speedup": 1.0600299939552997,
+          "decode_speedup": 1.048802451905037
+        },
+        "combined_contiguous": {
+          "speedup": 1.0595595753560816,
+          "failures": [],
+          "first_speedup": 1.060661106554996,
+          "decode_speedup": 1.0584591881332917
+        },
+        "combined_graph": {
+          "speedup": 1.0666810767987644,
+          "failures": [],
+          "first_speedup": 1.0477360376644183,
+          "decode_speedup": 1.0859686778904163
+        },
+        "terminal": {
+          "speedup": 1.0572354335606493,
+          "failures": [],
+          "first_speedup": 1.0651537350184421,
+          "decode_speedup": 1.0493759963737268
+        },
+        "terminal_contiguous": {
+          "speedup": 1.0542513045549848,
+          "failures": [],
+          "first_speedup": 1.0512066994297298,
+          "decode_speedup": 1.0573047277560512
+        },
+        "terminal_graph": {
+          "speedup": 1.0673547630005267,
+          "failures": [],
+          "first_speedup": 1.050219963171135,
+          "decode_speedup": 1.0847691246126774
+        },
+        "terminal_query": {
+          "speedup": 1.0505797744391745,
+          "failures": [],
+          "first_speedup": 1.0538021304199294,
+          "decode_speedup": 1.0473672719003202
+        },
+        "terminal_query_contiguous": {
+          "speedup": 1.0573544214699604,
+          "failures": [],
+          "first_speedup": 1.0570595161767746,
+          "decode_speedup": 1.0576494090377302
+        },
+        "terminal_query_graph": {
+          "speedup": 1.0702066196223354,
+          "failures": [],
+          "first_speedup": 1.0536192129958424,
+          "decode_speedup": 1.0870551661893295
+        },
+        "blocked": {
+          "speedup": 0.8975591614314731,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.7689072357963964,
+          "decode_speedup": 1.0477368540239516
+        },
+        "blocked_contiguous": {
+          "speedup": 0.9039186716997305,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.7725543569431849,
+          "decode_speedup": 1.0576200337285704
+        },
+        "blocked_graph": {
+          "speedup": 0.9163116554526173,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.77209266978518,
+          "decode_speedup": 1.08746926732503
+        },
+        "contiguous": {
+          "speedup": 0.9852213277737322,
+          "failures": [
+            "latency"
+          ],
+          "first_speedup": 0.9671901744852668,
+          "decode_speedup": 1.0035886326252397
+        }
+      }
+    },
+    "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+    "host_sha256": "bf2e5dc2c2dccfee1de8dad67005a9c9fa4bb2440cd8cf6cf46ace8d8d7f3829",
+    "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+    "ranking": "decode-first",
+    "require_top_scores": true,
+    "min_speedup": 1.0,
+    "report_sha256": "396bffe023d7548637982b43c5932bc1a7584b513501b931f74a5ea1146752d7",
+    "repeat_sha256": [
+      "aaa919437073fc8464aa7b6518632352b5006aa469f32c6b547bd48cf069b097"
+    ]
+  },
+  "device_sha256": "85c1b7b110da9db837aa133c1737dcfd245566ebafe5b58395fffad606d3530c",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti, 595.112.07, 12.0",
+  "audit_sha256": "42c5ea09629fdbe4d209e09c5892c65bfc4fa5c0abf336b414ca3b1d338e781a",
+  "panel_sha256": "fc647d6827f359ef5a6e7151a70ac54f1b3152c56af77235f366f0c49e576325",
+  "labels_sha256": "81d336c59521f353fca47054cd83b3f9b28d18267c0a1dc4d23e9fe7d08d5018"
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Recompute both verdicts from raw traces. A failed comparison still emits the report.
 set -euo pipefail
-[[ $# == 4 ]] || { echo 'expected PROMPTS LABELS PT2_DIR ONNX_DIR' >&2; exit 2; }
+[[ $# == 5 ]] || { echo 'expected PROMPTS LABELS PT2_DIR ONNX_DIR SOURCE' >&2; exit 2; }
 here=$(dirname "$(realpath -e "$0")")
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
@@ -11,7 +11,7 @@ for dir in "$3" "$4"; do
         if [[ $code != 1 ]]; then exit "$code"; fi
     }
 done
-report=$(jq -es '
+report=$(jq -es --slurpfile source "$5" '
     def check($ok; $why): if $ok then . else error($why) end;
     def ids: [.samples[]|[.local.ids,.peer.ids]];
     def device($a):
@@ -26,8 +26,18 @@ report=$(jq -es '
     | check(([$a,$b,$c,$d]|unique|length)==4; "timing run reused")
     | check(($a|ids)==($c|ids) and $q==$r; "graph sources disagree")
     | check(($u|device($a)) and ($v|device($c)); "unmatched device intervals")
-    | {pt2:($p+{device_ms:($u|medians)}),onnx:($o+{device_ms:($v|medians)}),
-       timing_ok:($p.timing_ok and $o.timing_ok),quality_ok:($p.quality_ok and $o.quality_ok)}
+    | check(($source|length)==1 and ($source[0].samples|length)==384 and
+        $source[0].panel_sha256==$q.panel_sha256; "wrong source panel")
+    | ([$q.samples,$source[0].samples]|transpose
+    | check(all(.[]; .[0].id==.[1].id and (.[1].token|type=="number" and floor==. and .>=0));
+            "source prediction missing or misaligned")
+    | {correct:map(select(.[1].token==.[0].answer))|length,
+       matches:map(select(.[1].token==.[0].local))|length,
+       lost:map(select(.[1].token==.[0].answer and .[0].local!=.[0].answer)|.[0].id),
+       peer_only_correct:map(select(.[1].token!=.[0].answer and .[0].peer==.[0].answer)|.[0].id),
+       required_correct:map(select(.[1].token==.[0].answer or .[0].peer==.[0].answer))|length}) as $original
+    | {original:$original,pt2:($p+{device_ms:($u|medians)}),onnx:($o+{device_ms:($v|medians)}),
+       timing_ok:($p.timing_ok and $o.timing_ok),quality_ok:($original.lost==[] and $p.quality_ok and $o.quality_ok)}
 ' "$work/reports" "$3"/{first,repeat,quality,device}.json "$4"/{first,repeat,quality,device}.json)
 printf '%s\n' "$report"
 jq -e '.timing_ok and .quality_ok' <<<"$report" >/dev/null

@@ -136,7 +136,11 @@ separately. Use `./test-paired.sh` to exercise failure cases without CUDA.
 For a paired graph check, collect first.json, repeat.json, quality.json and
 device.json independently in each frontend directory. Run
 
-    ./paired-graphs.sh "$PROMPTS" "$QUESTIONS" "$PT2_DIR" "$ONNX_DIR"
+    ./paired-graphs.sh "$PROMPTS" "$QUESTIONS" "$PT2_DIR" "$ONNX_DIR" "$SOURCE"
+
+The source JSON contains panel_sha256 (SHA-256 of the labels file) and an
+ordered samples array with id and token from the unoptimized reference.
+Every correct answer from either the source or peer must be preserved.
 
 The command recomputes medians from samples, rejects repeated timing files,
 checks IDs across exports and device traces, and compares every answer.

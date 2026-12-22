@@ -1,0 +1,20 @@
+{
+  "dynamic": {
+    "mode": "pool",
+    "allocations": 377,
+    "mappings": 0,
+    "peak_bytes": 1711276032
+  },
+  "sealed": {
+    "mode": "pool",
+    "allocations": 376,
+    "mappings": 0,
+    "peak_bytes": 1598137040
+  },
+  "peer": {
+    "mode": "vmm",
+    "allocations": 20,
+    "mappings": 39,
+    "peak_bytes": 1623195648
+  }
+}

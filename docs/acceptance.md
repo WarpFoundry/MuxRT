@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**解码及显存复测**　[864fb9b1 执行器](../replays/evidence/graph-checkpoint/hyperflare-bf16/decoder/)的 512 token 后 15 步降到 79.21–79.49 ms。MuxRT 384 题预测保持不变，Hyperflare 的 4896 题在两次启动中正逆序不一致。两次不稳定结果均未通过验收。
+
 **双图对照未通过**　[6e373a04 开发包与固定 BF16 对照](../replays/evidence/graph-checkpoint/hyperflare-bf16/graphs/)完成四轮回环测试。两条路径均仅 16 token 首 ID 达标，384 题中 MuxRT 答对 105 题，对照答对 100 题，漏掉对照答对的 16 题。重新构建后对照自身有 3 个预测变化。下方为历史记录。
 
 **混合图双入口**　[原生执行和存储精度复核](../replays/evidence/graph-checkpoint/native-hybrid/blocks/)已跑通指定图格式的 Qwen3.5-0.8B。按宽度选择执行路径后，原生服务的 512 token 首 ID 降至 29.59 ms。此结果未计入双入口对照验收。

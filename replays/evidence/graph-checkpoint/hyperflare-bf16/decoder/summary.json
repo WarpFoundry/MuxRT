@@ -1,0 +1,133 @@
+{
+  "runs": [
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 7.1008545,
+          "decode15_ms": 76.4936
+        },
+        "peer": {
+          "first_ms": 9.9961235,
+          "decode15_ms": 62.410323
+        },
+        "first_ok": true,
+        "decode_ok": false
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 10.885542,
+          "decode15_ms": 76.230645
+        },
+        "peer": {
+          "first_ms": 10.5453285,
+          "decode15_ms": 62.65909
+        },
+        "first_ok": false,
+        "decode_ok": false
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 30.177702,
+          "decode15_ms": 79.4853205
+        },
+        "peer": {
+          "first_ms": 17.3906805,
+          "decode15_ms": 62.8273155
+        },
+        "first_ok": false,
+        "decode_ok": false
+      }
+    ],
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 6.8313945,
+          "decode15_ms": 76.407334
+        },
+        "peer": {
+          "first_ms": 10.0394205,
+          "decode15_ms": 62.509933
+        },
+        "first_ok": true,
+        "decode_ok": false
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 10.7762675,
+          "decode15_ms": 76.400887
+        },
+        "peer": {
+          "first_ms": 10.3930095,
+          "decode15_ms": 62.697513
+        },
+        "first_ok": false,
+        "decode_ok": false
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 30.411533,
+          "decode15_ms": 79.209559
+        },
+        "peer": {
+          "first_ms": 17.190843,
+          "decode15_ms": 62.854661
+        },
+        "first_ok": false,
+        "decode_ok": false
+      }
+    ]
+  ],
+  "quality": {
+    "local": 105,
+    "peer": 100,
+    "lost": [
+      355,
+      571,
+      333,
+      7324,
+      7605,
+      4744,
+      5001,
+      4774,
+      4972,
+      8842,
+      8738,
+      7763,
+      11033,
+      2632,
+      2737,
+      2781
+    ],
+    "gained": [
+      87,
+      170,
+      7425,
+      7333,
+      7441,
+      7610,
+      6836,
+      4893,
+      4697,
+      4750,
+      7768,
+      10986,
+      10876,
+      11037,
+      11258,
+      2189,
+      2464,
+      2057,
+      2491,
+      2741,
+      2405
+    ]
+  },
+  "timing_ok": false,
+  "quality_ok": false
+}

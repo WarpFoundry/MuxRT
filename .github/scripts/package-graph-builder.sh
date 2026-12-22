@@ -26,6 +26,7 @@ echo graph-target-v1 > "$dest/target-ir-v1"
 cp extensions/graph-cuda/operator_abi.h "$dest/"
 cp LICENSE "$dest/"
 .github/scripts/notices.sh --graph-worker > "$dest/THIRD-PARTY-NOTICES.txt"
+.github/scripts/check-native.sh "$work/$name"
 tar -C "$work" --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \
     -czf "$work/$archive" "$@"
 mv "$work/$archive" dist/

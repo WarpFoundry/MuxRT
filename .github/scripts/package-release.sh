@@ -34,6 +34,7 @@ else
 fi
 cp LICENSE CHANGELOG.md SECURITY.md "$stage/"
 .github/scripts/notices.sh "$features" > "$stage/THIRD-PARTY-NOTICES.txt"
+.github/scripts/check-native.sh "$work/$name"
 tar -C "$work" --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \
     -czf "$work/$archive" "$name"
 mv "$work/$archive" dist/

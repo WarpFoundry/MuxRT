@@ -122,3 +122,13 @@ socket. It sends only ID strings in logprobs.tokens. The peer may also
 compute numeric log probabilities or decode text, so this probe alone
 cannot establish equal work or release parity. The adapter is for testing
 and is not shipped as a serving endpoint.
+
+Run `./paired.sh PROMPTS LABELS FIRST REPEAT QUALITY` on two timing
+captures and one quality capture for **each** frontend. It checks the
+panel digests, order, complete arrival sequences, repeated IDs, per-bucket
+latencies and question-level losses. A slower median or a single lost
+answer returns nonzero even if aggregate accuracy improves. The numeric
+peer port must be the same in all three runs. A self test cannot qualify.
+A passing report covers those measured properties only. Verify the peer
+process, precision, serving boundary, memory and deployment identities
+separately. Use `./test-paired.sh` to exercise failure cases without CUDA.

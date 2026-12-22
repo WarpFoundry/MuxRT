@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Synthetic changes verify rejection without a running GPU service.
+set -euo pipefail
+here=$(dirname "$(realpath -e "$0")")
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+cd "$work"
+jq -n '{samples:[range(30)|{prompt:[range([16,128,512][.%3])],warmup:(.<6)}],
+    local_source_sha256:{"tokenizer.json":("f"*64)}}' >prompts
+jq -n '{tokenizer:("f"*64),letters:{A:32,B:33},rows:[range(384)|{id:.,answer:"A"}]}' >labels
+jq --arg sha "$(sha256sum prompts|cut -d" " -f1)" '
+    def trace: {ids:[range(16)],arrival_ns:[range(1;17)]};
+    {mode:"timing",panel_sha256:$sha,peer:"1234",samples:(.samples|to_entries|
+      map({case:.key,local_first:(.key%2==0),warmup:.value.warmup,length:(.value.prompt|length),
+        local:trace,peer:trace}))}' prompts >first
+jq --arg sha "$(sha256sum labels|cut -d" " -f1)" '
+    {mode:"quality",panel_sha256:$sha,peer:"1234",
+     samples:[.rows[]|{id,answer:32,local:32,peer:32}]}' labels >answers
+judge() { "$here/paired.sh" prompts labels first "$1" "$2" >report; }
+judge first answers
+jq '.samples[0].local=33|.samples[1].peer=33' answers >tie
+if judge first tie; then exit 1; fi
+jq -e '.quality.lost==[0] and .quality.gained==[1] and (.quality_ok|not)' report
+jq '(.samples[6:][]|.local.arrival_ns[15])+=1' first >slower
+if judge slower answers; then exit 1; fi
+jq -e '.quality_ok and (.timing_ok|not)' report
+for mutation in '.samples[0].local.ids[0]=1' '.samples[2].local_first=false' \
+                '.samples[7].peer.arrival_ns[0]=99' '.panel_sha256=""' '.peer="self"'; do
+    jq "$mutation" first >bad
+    if judge bad answers 2>error; then exit 1; fi
+    test -s error
+done

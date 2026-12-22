@@ -81,8 +81,11 @@ def run(args):
     trials = getattr(args, "trials", None)
     if trials:
         for name in names:
-            if not (trials/name/"sources.json").is_file():
+            receipts = [trials/name/file for file in ("sources.json", "sources.json.gz")]
+            if not any(path.is_file() for path in receipts):
                 raise ValueError(f"missing measured preview receipt for {name}")
+            if all(path.exists() for path in receipts):
+                raise ValueError(f"ambiguous measured preview receipt for {name}")
     if not args.pairs and not trials and args.max_session_mib <= 0:
         raise ValueError("expected positive session budget")
     if args.output.exists() or args.output.is_symlink():

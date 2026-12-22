@@ -1,5 +1,6 @@
 """Exercise multi-checkpoint orchestration without loading a GPU worker."""
 import argparse
+import gzip
 import json
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -155,6 +156,11 @@ class SuiteTest(unittest.TestCase):
             folder = self.args.trials/name
             folder.mkdir(parents=True)
             (folder/"sources.json").write_text("{}")
+        compressed = self.args.trials/"a/sources.json.gz"
+        compressed.write_bytes(gzip.compress(b"{}"))
+        with self.assertRaisesRegex(ValueError, "ambiguous measured preview"):
+            graph_suite.run(self.args)
+        (self.args.trials/"a/sources.json").unlink()
         self.args.event_trials = True
         with self.assertRaisesRegex(ValueError, "restored selections"):
             graph_suite.run(self.args)
@@ -187,7 +193,8 @@ class SuiteTest(unittest.TestCase):
             self.assertEqual(graph_suite.run(self.args), 1)
         self.assertEqual(len(pairs), 2)
         self.assertFalse(any(p.exists() for p in pairs))
-        self.assertEqual(len(list(self.args.trials.glob("*/sources.json"))), 2)
+        self.assertEqual(gzip.decompress(compressed.read_bytes()), b"{}")
+        self.assertEqual((self.args.trials/"b/sources.json").read_bytes(), b"{}")
 
     def test_bundle_output_must_be_new_and_separate(self):
         for dest in (self.root, self.args.output, self.args.output/"nested"):

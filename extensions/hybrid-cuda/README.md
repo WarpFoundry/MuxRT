@@ -12,6 +12,10 @@ and persistent storage, and publishes three state groups. The existing
 generation scheduler owns token order, page leases, sampling and stop
 conditions. Each live request leases one full-context page. The same
 slot selects BF16 KV, FP32 matrix state and BF16 convolution history.
+The import sets the maximum slot count. A deployment can lower this count.
+The worker sizes its KV pages, recurrent state, partial blocks and replay
+tables for the bound count. The fixed pool reserves all bound slots at load.
+Weights and shared scratch remain in the resident estimate.
 The first token resets the fixed-size histories. Attention only reads
 the committed prefix and the current causal portion of the page.
 Releasing a session returns the lease. No cross-request reuse is enabled.
@@ -46,6 +50,7 @@ with native-chat and keep the native GPU probe next to it.
 extensions/hybrid-cuda/build.sh "$(dirname "$HOST")/../plugins"
 "$HOST" chat "$MODEL" 'What is the capital of France?' 16
 extensions/hybrid-cuda/check.sh "$HOST" "$MODEL" replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json
+bash extensions/hybrid-cuda/check-capacity.sh "$HOST" "$MODEL" replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json
 extensions/hybrid-cuda/check-replay.sh "$HOST" "$MODEL" replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json
 ```
 

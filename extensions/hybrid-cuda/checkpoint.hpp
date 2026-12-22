@@ -163,7 +163,7 @@ struct Checkpoint {
     Tensor embedding,norm;
     std::vector<LayerLayout> layers;
     std::set<std::string> files{"config.json"};
-    size_t bytes=0;
+    size_t bytes=0,session_bytes=0;
     Checkpoint(const fs::path& root,const Json& plugin)
         :Checkpoint(root,plugin,Bindings(read(root/"config.json"),plugin)) {}
     Checkpoint(const fs::path& root,const Json& plugin,const Bindings& bindings)
@@ -209,8 +209,8 @@ struct Checkpoint {
                 l.bias=take(p+"dt_bias",{s.channels});
                 l.log_rate=take(p+"A_log",{s.channels},"F32");
                 l.scale=take(p+"norm.weight",{s.value},"F32");
-                bytes+=s.sessions*(4*s.state()+2*s.history())+512;
-                if(s.partial_rows()) bytes+=s.sessions*s.partial_bytes()+256;
+                session_bytes+=4*s.state()+2*s.history()+s.partial_bytes();
+                bytes+=512+(s.partial_rows() ? 256 : 0);
             } else {
                 p+="self_attn.";
                 l.q=take(p+"q_proj.weight",{2*s.q(),s.hidden});
@@ -219,7 +219,8 @@ struct Checkpoint {
                 l.o=take(p+"o_proj.weight",{s.hidden,s.q()});
                 l.qn=take(p+"q_norm.weight",{s.dim});
                 l.kn=take(p+"k_norm.weight",{s.dim});
-                bytes+=size_t(s.sessions)*s.context*s.k()*4+512;
+                session_bytes+=size_t(s.context)*s.k()*4;
+                bytes+=512;
             }
         }
         bytes+=2*s.scratch()+16*s.chunk*s.channels+2*s.vocab+4096;
@@ -230,7 +231,7 @@ struct Checkpoint {
             {"context",s.context},{"chunk",s.chunk},{"max_sessions",s.sessions},
             {"step_batch",{{"generate",s.sessions}}},{"state_spec",s.layout()},
             {"resident_mib",{{"$device",CudaFixedPool::resident_mib(bytes)},{"cpu:0",128}}},
-            {"work_mib",{{"$device",16}}},{"session_mib",Json::object()}
+            {"work_mib",{{"$device",16}}},{"session_mib",{{"$device",(session_bytes+1048575)/1048576}}}
         }}};
     }
 };

@@ -467,7 +467,7 @@ public:
         // per-block dynamic shared memory opt-in threshold.
         score_limit=std::min<size_t>(32768,hardware.shared_bytes_per_sm/3);
         input=static_cast<DecodeInput*>(pool.take(sizeof(DecodeInput),"decode input"));
-        require(plan.at("context")==s.context && plan.at("max_sessions")<=s.sessions &&
+        require(plan.at("context")==s.context && plan.at("max_sessions")==s.sessions &&
                 plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&
                 !plan.contains("execution_plan"),"incompatible hybrid deployment");
         #ifdef MUXRT_HYBRID_CUBLAS
@@ -557,6 +557,9 @@ int main(int argc,char** argv) try {
     CudaFixedPool pool(CudaFixedPool::Lifetime::LoadOnly);
     return serve_model([&](const fs::path& root,const Json& plan) {
         Checkpoint cp(root,read(root/"plugin.json"));
+        // The package advertises a ceiling. Allocate only the slots bound
+        // by this deployment, including replay graphs and recurrent state.
+        cp.shape.sessions=extent(plan.at("max_sessions"),cp.shape.sessions);
         return std::make_unique<Decoder>(pool,cp,plan);
     },&pool);
 } catch(const std::exception& e) {

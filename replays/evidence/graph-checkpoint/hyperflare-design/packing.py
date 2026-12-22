@@ -24,6 +24,9 @@ for budget in (256, 512, 768):
                   packed_token_capacity=budget)
     feasible = missed = skips_first = 0
     worst = None
+    constrained = dict(prefix_feasible=0, head_feasible=0, head_only=0,
+                       head_improves_prefix=0, unrestricted_improves_head=0,
+                       legal_head_misses=0, largest_head_gain=None)
     for lengths in cases:
         views = [View(str(i), n, 16, ()) for i, n in enumerate(lengths)]
         actions = candidates(views, (graph,), value)
@@ -40,6 +43,27 @@ for budget in (256, 512, 768):
         def score(ids):
             return sum(lengths[i]+value.decode_value for i in ids)
         best = max(options, key=score)
+        # Model only policy restrictions. A singleton is outside this packed graph.
+        anchored = [ids for ids in options if ids[0] == 0]
+        prefixes = [ids for ids in anchored if ids == tuple(range(len(ids)))]
+        if anchored:
+            constrained["head_feasible"] += 1
+            head = max(anchored, key=score)
+            constrained["unrestricted_improves_head"] += score(best) > score(head)
+            constrained["legal_head_misses"] += 0 in selected and score(selected) < score(head)
+            if not prefixes:
+                constrained["head_only"] += 1
+            else:
+                constrained["prefix_feasible"] += 1
+                prefix = max(prefixes, key=score)
+                gain = score(head) - score(prefix)
+                assert 0 <= gain <= score(best) - score(prefix)
+                if gain:
+                    constrained["head_improves_prefix"] += 1
+                    previous = constrained["largest_head_gain"]
+                    if previous is None or gain > previous["gain"]:
+                        constrained["largest_head_gain"] = dict(
+                            lengths=lengths, prefix=prefix, anchored=head, gain=gain)
         obtained = sum(lane.useful_work(value) for lane in action.lanes)
         assert score(selected) == obtained <= score(best)
         if obtained < score(best):
@@ -49,5 +73,6 @@ for budget in (256, 512, 768):
                 worst = dict(lengths=lengths, chosen=selected, optimal=best, score=obtained,
                              maximum=score(best), gap=gap)
     report["by_budget"][budget] = dict(feasible=feasible, missed=missed,
-                                        omitted_first=skips_first, worst=worst)
+                                        omitted_first=skips_first, worst=worst,
+                                        constrained=constrained)
 print(json.dumps(report, indent=2))

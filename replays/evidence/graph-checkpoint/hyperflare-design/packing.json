@@ -38,6 +38,32 @@
         "score": 384.0,
         "maximum": 448,
         "gap": 64.0
+      },
+      "constrained": {
+        "prefix_feasible": 1792,
+        "head_feasible": 2800,
+        "head_only": 1008,
+        "head_improves_prefix": 678,
+        "unrestricted_improves_head": 532,
+        "legal_head_misses": 24,
+        "largest_head_gain": {
+          "lengths": [
+            32,
+            32,
+            224,
+            192
+          ],
+          "prefix": [
+            0,
+            1
+          ],
+          "anchored": [
+            0,
+            1,
+            3
+          ],
+          "gain": 256
+        }
       }
     },
     "512": {
@@ -64,13 +90,66 @@
         "score": 608.0,
         "maximum": 704,
         "gap": 96.0
+      },
+      "constrained": {
+        "prefix_feasible": 4096,
+        "head_feasible": 4096,
+        "head_only": 0,
+        "head_improves_prefix": 1492,
+        "unrestricted_improves_head": 569,
+        "legal_head_misses": 132,
+        "largest_head_gain": {
+          "lengths": [
+            32,
+            256,
+            256,
+            224
+          ],
+          "prefix": [
+            0,
+            1
+          ],
+          "anchored": [
+            0,
+            1,
+            3
+          ],
+          "gain": 288
+        }
       }
     },
     "768": {
       "feasible": 4096,
       "missed": 0,
       "omitted_first": 67,
-      "worst": null
+      "worst": null,
+      "constrained": {
+        "prefix_feasible": 4096,
+        "head_feasible": 4096,
+        "head_only": 0,
+        "head_improves_prefix": 194,
+        "unrestricted_improves_head": 67,
+        "legal_head_misses": 0,
+        "largest_head_gain": {
+          "lengths": [
+            256,
+            32,
+            256,
+            256
+          ],
+          "prefix": [
+            0,
+            1,
+            2
+          ],
+          "anchored": [
+            0,
+            2,
+            3
+          ],
+          "gain": 224
+        }
+      }
     }
   }
 }

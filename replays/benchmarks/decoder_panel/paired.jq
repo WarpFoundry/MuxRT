@@ -2,7 +2,9 @@
 # Bind report hashes to the supplied panels via paired.sh.
 def require($ok; $why): if $ok then . else error($why) end;
 def nat: type=="number" and .>=0 and .==floor;
+def score: type=="number" and isfinite and .<=0;
 def timed:
+    (.token_logprobs|type=="array" and length==16 and all(.[];score)) and
     (.ids|type=="array" and length==16 and all(.[];nat)) and
     (.arrival_ns|type=="array" and length==16 and .[0]>0 and all(.[];nat) and .==sort);
 def median: sort | require(length==8;"wrong bucket size") | (.[3]+.[4])/2000000;
@@ -31,7 +33,7 @@ def summarize:
 | require($q.mode=="quality" and $q.panel_sha256==$quality_sha and ($q.samples|length)==384
     and all($q.samples|to_entries[]; $labels.rows[.key] as $row | .value |
        .id==$row.id and .answer==$labels.letters[$row.answer] and (.answer|nat)
-       and (.local|nat) and (.peer|nat)); "answer or identity mismatch")
+       and (.local_logprob|score) and (.peer_logprob|score) and (.local|nat) and (.peer|nat)); "answer or identity mismatch")
 | [$a,$b]|map(summarize) as $runs
 | ($q.samples | {local:map(select(.local==.answer))|length,
                   peer:map(select(.peer==.answer))|length,

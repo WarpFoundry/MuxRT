@@ -117,11 +117,12 @@ ID and repeat in reverse order. Compare each local and peer ID with answer.
 The report identifies the input by SHA-256. Verify both deployments and
 precision settings independently before interpreting results.
 
-The local adapter forwards IDs from muxrt run over an ephemeral loopback
-socket. It sends only ID strings in logprobs.tokens. The peer may also
-compute numeric log probabilities or decode text, so this probe alone
-cannot establish equal work or release parity. The adapter is for testing
-and is not shipped as a serving endpoint.
+The local adapter requests `return_logprobs` from the native greedy worker.
+Both services must return a numeric log probability with every token ID.
+The probe checks local deltas against the final sequence and records both
+sides. Older ID-only captures are historical diagnostics and fail the
+current verifier. Peer text decoding and HTTP framing can still differ.
+The local adapter is test-only.
 
 Run `./paired.sh PROMPTS LABELS FIRST REPEAT QUALITY` on two timing
 captures and one quality capture for **each** frontend. It checks the

@@ -68,7 +68,7 @@ func local(host, deploy, name string) (string, func()) {
 		require(q.N == 1 || q.N == 16, "unexpected length")
 		serial++
 		id := strconv.Itoa(serial)
-		check(json.NewEncoder(in).Encode(object{"id": id, "model": name, "task": "generate", "input": object{"input_ids": q.Prompt, "max_new_tokens": q.N, "stream": true}}))
+		check(json.NewEncoder(in).Encode(object{"id": id, "model": name, "task": "generate", "input": object{"input_ids": q.Prompt, "max_new_tokens": q.N, "stream": true, "return_logprobs": true}}))
 		w.Header().Set("Content-Type", "text/event-stream")
 		send := func(data any) {
 			_, err := fmt.Fprintf(w, "data: %s\n\n", pack(data))
@@ -76,15 +76,18 @@ func local(host, deploy, name string) (string, func()) {
 			w.(http.Flusher).Flush()
 		}
 		ids := []uint32{}
+		scores := []float64{}
 		for i := 0; i < q.N; i++ {
 			var msg struct {
 				ID    string
 				Delta *struct {
 					Index *int
-					Token *uint32 `json:"token_id"`
+					Token *uint32  `json:"token_id"`
+					Score *float64 `json:"token_logprob"`
 				}
 				Ok *struct {
-					IDs []uint32 `json:"token_ids"`
+					IDs    []uint32   `json:"token_ids"`
+					Scores []*float64 `json:"token_logprobs"`
 				}
 				Error any
 			}
@@ -93,11 +96,18 @@ func local(host, deploy, name string) (string, func()) {
 			if i+1 == q.N {
 				require(msg.Ok != nil && len(msg.Ok.IDs) == q.N && slices.Equal(ids, msg.Ok.IDs[:i]), "inconsistent final reply")
 				ids = msg.Ok.IDs
+				require(len(msg.Ok.Scores) == q.N, "missing final scores")
+				for j, v := range msg.Ok.Scores {
+					require(v != nil && *v <= 0 && (j == i || *v == scores[j]), "inconsistent token score")
+				}
+				scores = append(scores, *msg.Ok.Scores[i])
 			} else {
 				require(msg.Delta != nil && msg.Delta.Index != nil && *msg.Delta.Index == i && msg.Delta.Token != nil, "missing delta")
 				ids = append(ids, *msg.Delta.Token)
+				require(msg.Delta.Score != nil && *msg.Delta.Score <= 0, "missing or positive token score")
+				scores = append(scores, *msg.Delta.Score)
 			}
-			send(object{"choices": []object{{"index": 0, "logprobs": object{"tokens": []string{fmt.Sprintf("token_id:%d", ids[i])}}}}})
+			send(object{"choices": []object{{"index": 0, "logprobs": object{"tokens": []string{fmt.Sprintf("token_id:%d", ids[i])}, "token_logprobs": []float64{scores[i]}}}}})
 		}
 		send(object{"choices": []object{}, "usage": object{"prompt_tokens": len(q.Prompt), "completion_tokens": q.N}})
 		fmt.Fprint(w, "data: [DONE]\n\n")
@@ -106,8 +116,9 @@ func local(host, deploy, name string) (string, func()) {
 }
 
 type sample struct {
-	IDs   []uint32 `json:"ids"`
-	Times []int64  `json:"arrival_ns"`
+	IDs    []uint32  `json:"ids"`
+	Times  []int64   `json:"arrival_ns"`
+	Scores []float64 `json:"token_logprobs"`
 }
 
 var client = http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 90 * time.Second, Transport: &http.Transport{MaxConnsPerHost: 1}}
@@ -139,8 +150,13 @@ func run(url string, p []uint32, n int) sample {
 			continue
 		}
 		var event struct {
-			Choices []struct{ Logprobs *struct{ Tokens []string } }
-			Usage   *struct {
+			Choices []struct {
+				Logprobs *struct {
+					Tokens []string
+					Scores []*float64 `json:"token_logprobs"`
+				}
+			}
+			Usage *struct {
 				Prompt int `json:"prompt_tokens"`
 				Count  int `json:"completion_tokens"`
 			}
@@ -150,6 +166,9 @@ func run(url string, p []uint32, n int) sample {
 		require(event.Error == nil && len(event.Choices) <= 1, "bad completion")
 		if len(event.Choices) == 1 && event.Choices[0].Logprobs != nil {
 			tokens := event.Choices[0].Logprobs.Tokens
+			scores := event.Choices[0].Logprobs.Scores
+			require(len(scores) == 1 && scores[0] != nil && *scores[0] <= 0, "missing or invalid token log probability")
+			result.Scores = append(result.Scores, *scores[0])
 			require(!usage && len(tokens) == 1, "expected one ID per event")
 			raw, ok := strings.CutPrefix(tokens[0], "token_id:")
 			require(ok, "missing ID prefix")
@@ -219,7 +238,7 @@ func main() {
 			answer, ok := panel.Letters[q.Answer]
 			require(ok && len(q.Tokens) > 0 && len(q.Answer) == 1 && q.Answer[0] >= 65 && int(q.Answer[0])-65 < q.Choices, "bad question")
 			x, y := pair(i, q.Tokens, 1)
-			rows = append(rows, object{"id": q.ID, "local": x.IDs[0], "peer": y.IDs[0], "answer": answer})
+			rows = append(rows, object{"id": q.ID, "local": x.IDs[0], "peer": y.IDs[0], "local_logprob": x.Scores[0], "peer_logprob": y.Scores[0], "answer": answer})
 		}
 		changes := 0
 		for i := len(rows) - 1; i >= 0; i-- {

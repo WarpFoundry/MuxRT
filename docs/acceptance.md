@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Hyperflare 单卡独立服务对照（2026-12-22）
+
+[Qwen3.5-0.8B 对照记录](../replays/evidence/graph-checkpoint/hyperflare-baseline/)完成 SM120 文本导出和 30 次 HTTP 流式请求，服务端计数与客户端原始记录相符。BF16 权重搭配 FP8 全注意力 KV，仅作为独立参考。没有同条件 MuxRT 成绩，不参与纯 BF16、准确率或发布判定。
+
 ## 单份计算图构建文本部署（2026-12-22）
 
 使用 AxonMill 856277a 和预览构建器的 `--from-graph`，两套检查点分别从单份 ONNX 和 Torch Export 完成部署。[四次复验](../replays/evidence/graph-checkpoint/exported-text/#one-graph-per-deployment)均与此前审计构建的七个文件摘要和生成结果一致。单图回执只记录同一来源复核。正式发布仍需独立验收。

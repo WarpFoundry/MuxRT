@@ -1,0 +1,7 @@
+flare_generated_tokens_total 480
+flare_cache_hits_total 0
+flare_cache_reused_tokens_total 0
+flare_host_cache_hits_total 0
+flare_host_cache_reused_tokens_total 0
+flare_request_prompt_tokens_sum 6560
+flare_request_prompt_tokens_count 30

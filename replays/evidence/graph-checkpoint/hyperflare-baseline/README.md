@@ -7,7 +7,19 @@
 - 本机 NVIDIA RTX 5060 Ti，SM120，驱动 595.112.07。
 - [flare 0.7.8](https://github.com/NVIDIA/hyperflare-inference/releases/tag/v0.7.8) 的 Linux amd64 压缩包 SHA-256 为 `197c0dc09a533ea3ea5b04ac06956023500e4eba895e7724b497ef6ae28b3e6d`，解压后程序为 `2062c7111cee22c8899e34587e7bfef5368468d1fd127308f44bc6ff7f68c811`。
 - [Ignition 源码](https://github.com/NVIDIA/hyperflare-inference/tree/b55f58a3a2f5ee031d70876a5376d1da3d74133e) 和[配方](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/docs/models/qwen38.md#L307-L326) 使用各自固定的检出版本。FlashInfer 固定为 `1d45cfcf8ae0e0985cbac7667d1733cd5eb73519`。准备环境使用 Python 3.12 和配方开发脚本的 BUILD_NVEP=0、FLASHINFER_BUILD_NO_PIP=1。
-- [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17) 使用未量化 BF16、TP1、无剪枝、无投机。检查点分片和 tokenizer.json 已分别核对 SHA-256，配置、索引和分词辅助文件已核对 Git blob ID。官方配方在 GB10 的冒烟测试不能代替本机验证。
+- [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17) 使用未量化 BF16 权重、TP1、无剪枝、无投机。检查点分片和 tokenizer.json 已分别核对 SHA-256，配置、索引和分词辅助文件已核对 Git blob ID。官方配方在 GB10 的冒烟测试不能代替本机验证。
+
+## 2026-12-22 本机结果
+
+导出、三份签名验证、存储数据核对与原生服务启动通过。导出阶段准备 44 项任务，运行时装载 226 个内核、8 张图。服务按默认策略为缓存预留 13.6 GiB，不代表请求的实际峰值。[输入摘要](preflight.json)与[原始到达记录](samples.json)一致。[服务计数](metrics.txt)覆盖 6 次预热与 24 次测量，输入 6560 个 token，生成 480 个 token，GPU 与主机缓存复用均为零。
+
+| 输入 token | 首 ID 中位数（ms） | 后续 15 步中位数（ms） |
+|---:|---:|---:|
+| 16 | 9.655 | 62.597 |
+| 128 | 9.824 | 62.656 |
+| 512 | 16.455 | 62.974 |
+
+**混合精度参考。** [状态池](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/hyperflare_recipes/recipes/qwen38_dense/pool.py#L74-L78)对全注意力层使用 FP8 E4M3 KV。[查询类型选择](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/hyperflare_recipes/recipes/qwen38_dense/decoder.py#L214-L219)在 SM120 单序列、头维 256、预填充图输入行数至少 128 时使用 FP8。本机确认编译了 FP8 预填充内核。不可仅凭权重标签把结果计入纯 BF16 验收。后续引擎比较需要分别记录权重、激活、KV 和其它持久状态的精度。
 
 ## 复现协议
 
@@ -15,7 +27,8 @@
 
 ```bash
 ignition export qwen3.5-0.8b --gpus 0 --max-concurrency 1 --prefill-chunk-size 512 --compile-workers 2 --language-model-only
-flare run "$CORE" --host 127.0.0.1 --port 18789 --no-advertise --gpus 0 \
+flare run "$CORE" --publisher-keys "$HOME/.config/flare/development-publisher.json" \
+  --trust-store "$HOME/.config/flare/trust.toml" --host 127.0.0.1 --port 18789 --no-advertise --gpus 0 \
   --max-concurrency 1 --mtp-draft-tokens 0 --prefix-cache-memory 0 \
   --prefix-cache-disk-limit 0 --served-model-name reference --verify-weights
 ```

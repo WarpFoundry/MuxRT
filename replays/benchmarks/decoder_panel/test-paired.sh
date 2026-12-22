@@ -49,6 +49,13 @@ jq '{panel_sha256,samples:[.samples[]|{id,token:.local}]}' answers >source
 both() { "$here/paired-graphs.sh" prompts labels pt2 onnx source >report; }
 both
 jq -e '.onnx.device_ms[2].ms==0.5 and .quality_ok and .timing_ok' report
+for field in local_logprob peer_logprob; do
+    jq --arg field "$field" '.samples[17][$field]-=0.5' answers >onnx/quality.json
+    if both 2>error; then exit 1; fi
+    grep -Fq "graph sources disagree on question 17 fields $field" error
+    test ! -s report
+done
+cp answers onnx/quality.json
 jq '.samples[0].local=33|.samples[0].peer=33' answers >pt2/quality.json
 cp pt2/quality.json onnx/quality.json
 if both; then exit 1; fi

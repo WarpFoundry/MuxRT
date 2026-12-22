@@ -13,7 +13,6 @@ for dir in "$3" "$4"; do
 done
 report=$(jq -es --slurpfile source "$5" '
     def check($ok; $why): if $ok then . else error($why) end;
-    def ids: [.samples[]|[.local.ids,.peer.ids]];
     def device($a):
         .source_sha256==$a.panel_sha256 and (.samples|length)==30 and
         all(.samples|to_entries[]; $a.samples[.key] as $r | .key as $i | .value |
@@ -24,7 +23,16 @@ report=$(jq -es --slurpfile source "$5" '
     . as [$p,$o,$a,$b,$q,$u,$c,$d,$r,$v]
     | check(length==10; "missing or extra record")
     | check(([$a,$b,$c,$d]|unique|length)==4; "timing run reused")
-    | check(($a|ids)==($c|ids) and $q==$r; "graph sources disagree")
+    | check([$a.samples[].local.ids]==[$c.samples[].local.ids]; "graph sources disagree on local generation")
+    | check([$a.samples[].peer.ids]==[$c.samples[].peer.ids]; "graph sources disagree on peer generation")
+    | if $q!=$r then
+        ([$q.samples,$r.samples]|transpose|map(select(.[0]!=.[1]))|first) as $pair
+        | if $pair==null then error("graph sources disagree on quality metadata")
+          else (["local","local_logprob","peer","peer_logprob","peer_tie"]|
+              map(. as $key | select($pair[0][$key]!=$pair[1][$key]))) as $fields
+          | error("graph sources disagree on question \($pair[0].id) fields \($fields|join(","))")
+          end
+      else . end
     | check(($u|device($a)) and ($v|device($c)); "unmatched device intervals")
     | check(($source|length)==1 and ($source[0].samples|length)==384 and
         $source[0].panel_sha256==$q.panel_sha256; "wrong source panel")

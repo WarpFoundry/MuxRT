@@ -145,7 +145,9 @@ Hyperflare 的 [validate_inner](https://github.com/NVIDIA/hyperflare-inference/b
 
 2026-12-22 再次拉取 [Hyperflare a832317](https://github.com/NVIDIA/hyperflare-inference/commit/a83231727019aa589676f71d5a4d31ac6dbf4e55)。相对本文最初的 b55f58a，只有 `heliopause/src/export/cubin.rs` 变化。配方仍固定在 00a856af。以下按 MuxRT 4d47a6ba、AxonMill 116bc41 重新排优先级，覆盖上文较早的实施顺序。外部服务实测版本仍为 flare 0.7.8。本轮没有用新源码重新构建服务。
 
-**优先验证每步提交和结果交付的成本。** [最近的正式对照](../replays/evidence/graph-checkpoint/text-suite/)中，首 token 过 8/12，后续 15 步过 2/12，显存过 4/4。512 输入下两个负载估算分别还需 1.081 和 1.120 倍解码加速，即耗时约需减少 7.5% 和 10.7%。这给出了优化量级，不能把不同时期的收益相加。两项任务的逐题退步也需要独立追踪。
+**提交与结果交付已完成首轮验证。** [本机分项测量](../replays/evidence/graph-checkpoint/submit-cost/)显示两套负载的连续提交空档很小。第 5.2 节第二项按停止条件收束，暂缓固定地址和异步回读原型。下一项优先评估图内执行。
+
+[最近的正式对照](../replays/evidence/graph-checkpoint/text-suite/)中，首 token 过 8/12，后续 15 步过 2/12，显存过 4/4。512 输入下两个负载估算分别还需 1.081 和 1.120 倍解码加速，即耗时约需减少 7.5% 和 10.7%。这给出了优化量级，不能把不同时期的收益相加。两项任务的逐题退步也需要独立追踪。
 
 ### 5.1　跟踪真正服务路径
 

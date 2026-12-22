@@ -149,9 +149,13 @@ def reference_command(engine, source, generated, capacity, env, capture=False):
     return command
 
 
-def request(proc, native, prompt, ident):
+def request(proc, native, prompt, ident, *, stop_ids=None):
     job = dict(id=ident, model="graph", task="forward",
                input=dict(token_ids=prompt, max_new_tokens=1, more_generation=True))
+    if stop_ids is not None:
+        if not native:
+            raise ValueError("stop_ids requires the native stream")
+        job["input"]["stop_ids"] = stop_ids
     if not native:
         job = [dict(id=ident, input=dict(input_ids=prompt, max_new_tokens=NEW, stream=True))]
     first = (json.dumps(job, separators=(",", ":"))+"\n").encode()

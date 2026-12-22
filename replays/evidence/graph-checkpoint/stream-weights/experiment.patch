@@ -1,0 +1,50 @@
+diff --git a/extensions/graph-cuda/build.sh b/extensions/graph-cuda/build.sh
+index 6406fea4..64881db3 100755
+--- a/extensions/graph-cuda/build.sh
++++ b/extensions/graph-cuda/build.sh
+@@ -7,7 +7,12 @@ case "${MUXRT_GRAPH_RMS_PARTIALS:-2}" in
+     2) reduction= ;;
+     *) echo "MUXRT_GRAPH_RMS_PARTIALS must be 1 or 2" >&2; exit 2 ;;
+ esac
+-nvcc ${reduction:+"$reduction"} --frandom-seed=graph-worker -std=c++17 -O3 --default-stream per-thread -arch="${MUXRT_GRAPH_ARCH:-compute_80}" \
++case "${MUXRT_GRAPH_STREAM_WEIGHTS:-0}" in
++    0) cache= ;;
++    1) cache=-DMUXRT_GRAPH_STREAM_WEIGHTS ;;
++    *) echo "MUXRT_GRAPH_STREAM_WEIGHTS must be 0 or 1" >&2; exit 2 ;;
++esac
++nvcc ${cache:+"$cache"} ${reduction:+"$reduction"} --frandom-seed=graph-worker -std=c++17 -O3 --default-stream per-thread -arch="${MUXRT_GRAPH_ARCH:-compute_80}" \
+     -Isrc/platform/native/include -Isrc/plugins/devices/cuda/native/include \
+     extensions/graph-cuda/worker.cu -ldl -o "${1:?output worker path}"
+ strip --strip-debug "$1"
+diff --git a/src/plugins/devices/cuda/native/include/muxrt/bf16_projection_rows.cuh b/src/plugins/devices/cuda/native/include/muxrt/bf16_projection_rows.cuh
+index ee5edbb2..826fd08b 100644
+--- a/src/plugins/devices/cuda/native/include/muxrt/bf16_projection_rows.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/bf16_projection_rows.cuh
+@@ -100,7 +100,14 @@ __device__ inline muxrt::cuda::bf16_detail::A fragment(const B* w,int panel,int
+         uint2 lo=*ptr, hi=ptr[2*inputs];
+         return {{lo.x,hi.x,lo.y,hi.y}};
+     } else if constexpr (Packed) {
++#ifdef MUXRT_GRAPH_STREAM_WEIGHTS
++        // A single row group consumes the packed panel once. With multiple
++        // groups the same weights feed several CTAs, so keep normal caching.
++        auto ptr=reinterpret_cast<const uint4*>(w)+panel*(2*inputs)+(j/8)*32+threadIdx.x;
++        auto a=gridDim.y==1 ? __ldcs(ptr) : *ptr;
++#else
+         auto a=reinterpret_cast<const uint4*>(w)[panel*(2*inputs)+(j/8)*32+threadIdx.x];
++#endif
+         return {{a.x,a.y,a.z,a.w}};
+     } else {
+         auto t=reinterpret_cast<const unsigned*>(w+(panel*16+threadIdx.x/4)*inputs)+j;
+@@ -196,7 +203,12 @@ __device__ __forceinline__ void narrow_tile(const B* x,const uint2* w,B* y,int i
+         #pragma unroll
+         for (int t=0;t<Tiles;++t) {
+             int j=base+t*8+pair;
++#ifdef MUXRT_GRAPH_STREAM_WEIGHTS
++            // narrow_tile is only used by single-row launches.
++            auto v=__ldcs(w+panel*(2*inputs)+(j/8)*32+threadIdx.x);
++#else
+             auto v=w[panel*(2*inputs)+(j/8)*32+threadIdx.x];
++#endif
+             unsigned a=activation[j], b=activation[j+4];
+             dot(sum,{{a,a,b,b}},{{v.x,v.y}});
+         }

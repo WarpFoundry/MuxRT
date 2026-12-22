@@ -1,0 +1,34 @@
+{
+  "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+  "required": 121,
+  "unstable_peer": [
+    4896
+  ],
+  "failed_probes": true,
+  "candidates": {
+    "sealed": {
+      "correct": 105,
+      "lost": [
+        333,
+        355,
+        571,
+        2632,
+        2737,
+        2781,
+        4744,
+        4774,
+        4896,
+        4972,
+        5001,
+        7324,
+        7605,
+        7763,
+        8738,
+        8842,
+        11033
+      ],
+      "invalid": [],
+      "eligible": false
+    }
+  }
+}

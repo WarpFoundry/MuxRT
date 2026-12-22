@@ -7232,3 +7232,67 @@ fn sparse_array_profiles_are_disjoint_and_do_not_interpolate() {
         assert!(serde_json::from_value::<contracts::ArrayLimit>(invalid).is_err());
     }
 }
+
+#[test]
+fn preview_can_fill_work_holes_without_granting_or_reordering_live_tickets() {
+    for (padded, lengths, resident, expected) in [
+        (false, [2, 5, 1, 3], 65, vec!["a", "c", "d"]),
+        (true, [2, 4, 1, 2], 65, vec!["a", "c", "d"]),
+        (true, [2, 4, 1, 2], 85, vec!["a", "c"]),
+        (false, [2, 0, 1, 2], 65, vec!["a"]),
+        (false, [7, 1, 1, 2], 65, vec!["a"]),
+    ] {
+        let mut cat = catalog();
+        let p = &mut cat.plans[0];
+        p.resident_mib.insert("gpu".into(), resident);
+        p.max_sessions = std::num::NonZeroUsize::new(4);
+        p.open_batch.insert("test".into());
+        p.step_batch.insert("test".into(), 4);
+        p.open_batch_work = serde_json::from_value(json!({
+            "test":{"pointer":"/data","limit":6,"padded":padded}
+        }))
+        .unwrap();
+        let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+        for (id, n) in ["a", "b", "c", "d"].into_iter().zip(lengths) {
+            let mut r = job(id, "large", 0);
+            r.input = json!({"data":vec![1;n]});
+            d.add(r).unwrap();
+        }
+        let first = step(&mut d, "a");
+        for _ in 0..2 {
+            assert_eq!(d.preview_opening(&first).unwrap(), expected);
+        }
+        let live = d.coalesce(first);
+        assert!(matches!(&live, Action::Step { .. }));
+        done(&mut d, &live, true);
+        assert!(d.preview_opening(&live).is_none());
+        step(&mut d, "b");
+    }
+}
+
+#[test]
+fn preview_respects_time_priority_and_cancelled_peers() {
+    for (slice, expected) in [(15, vec!["a"]), (25, vec!["a", "e"])] {
+        let mut cat = catalog();
+        let p = &mut cat.plans[0];
+        p.resident_mib.insert("gpu".into(), 65);
+        p.max_sessions = std::num::NonZeroUsize::new(4);
+        p.batch.insert("test".into(), 4);
+        p.step_ms = 10;
+        p.open_batch_work = serde_json::from_value(json!({
+            "test":{"pointer":"/data","limit":6,"padded":false}
+        }))
+        .unwrap();
+        cat.batch_slice_ms = std::num::NonZeroU64::new(slice);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for (id, n) in [("a", 2), ("b", 5), ("c", 1), ("d", 1), ("e", 1)] {
+            let mut r = job(id, "large", if id == "c" { -1 } else { 0 });
+            r.input = json!({"data":vec![1;n]});
+            d.add(r).unwrap();
+        }
+        d.cancel("d").unwrap();
+        let first = step(&mut d, "a");
+        assert_eq!(d.preview_opening(&first).unwrap(), expected);
+        assert!(matches!(d.coalesce(first), Action::Step { .. }));
+    }
+}

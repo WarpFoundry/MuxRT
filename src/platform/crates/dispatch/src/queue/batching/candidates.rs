@@ -20,7 +20,7 @@ pub(super) struct Candidates<'a> {
 }
 
 impl Dispatcher {
-    pub(super) fn batch_candidates(
+    pub(super) fn batch_candidates<const PREVIEW: bool>(
         &self,
         plan: usize,
         id: &str,
@@ -81,10 +81,16 @@ impl Dispatcher {
         }
         if !resume {
             if let Some(rule) = p.open_batch_work.get(&first.job.task) {
-                let inputs = std::iter::once(&first.job.input)
-                    .chain(peers.iter().map(|peer| &peer.job.input));
-                let width = instance_batch::opening_width(rule, inputs);
-                peers.truncate(width.saturating_sub(1));
+                if PREVIEW {
+                    // Keep the live ticket window and skip only peers that exceed work.
+                    let mut fits = instance_batch::opening_filter(rule);
+                    let leader_fits = fits(&first.job.input);
+                    peers.retain(|peer| leader_fits && fits(&peer.job.input));
+                } else {
+                    let inputs = std::iter::once(&first.job.input)
+                        .chain(peers.iter().map(|peer| &peer.job.input));
+                    peers.truncate(instance_batch::opening_width(rule, inputs).saturating_sub(1));
+                }
             }
         }
         Some(Candidates {

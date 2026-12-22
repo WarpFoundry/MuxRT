@@ -85,22 +85,36 @@ pub fn opening_width<'a>(
     rule: &contracts::OpeningWork,
     inputs: impl Iterator<Item = &'a Value>,
 ) -> usize {
+    let mut fits = opening_filter(rule);
+    inputs.take_while(|input| fits(input)).count()
+}
+
+/// Evaluate a bounded ticket window in order. The first row is mandatory.
+/// Unknown sizes stop the scan. A rejected peer consumes no width or work.
+pub fn opening_filter(rule: &contracts::OpeningWork) -> impl FnMut(&Value) -> bool + '_ {
     let mut total = Work {
         units: 0,
         limit: rule.limit.get(),
         padded: rule.padded,
     };
     let mut selected = 0;
-    for input in inputs {
-        let Some(units) = rule.units(input) else {
-            break;
-        };
-        if !total.try_include(Work { units, ..total }, selected + 1) {
-            break;
+    let mut stopped = false;
+    move |input| {
+        if stopped {
+            return false;
         }
-        selected += 1;
+        let Some(units) = rule.units(input) else {
+            stopped = true;
+            return false;
+        };
+        if total.try_include(Work { units, ..total }, selected + 1) {
+            selected += 1;
+            true
+        } else {
+            stopped = selected == 0;
+            false
+        }
     }
-    selected
 }
 
 #[cfg(test)]

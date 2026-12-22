@@ -2,7 +2,7 @@
 //! The caller owns readiness and resource admission. Each accepted prefix
 //! stays compatible with the reserved leader when admission reduces width.
 mod offer;
-pub use offer::{opening_width, Offer};
+pub use offer::{opening_filter, opening_width, Offer};
 
 /// Rows belong to the same task, instance and priority class. The caller excludes
 /// the leader and supplies each eligible row once, with a unique queue ticket.

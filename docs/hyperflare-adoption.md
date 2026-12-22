@@ -90,6 +90,8 @@ Hyperflare 的 [validate_inner](https://github.com/NVIDIA/hyperflare-inference/b
 
 保留整机调度器与实例执行器的边界。执行器在加载时返回容量、状态约束和内存报价。整机调度器负责实例、优先级及可授预算，实例批处理器负责同类请求的可行组合，CUDA 后端最后核查具体指针与投影布局。避免将模型名称、注意力类型和 CUDA 地址写入全局队列。
 
+[开批预览](../src/platform/crates/dispatch/src/queue/batching.rs)已可在首次调度动作预留后、正式合批前只读调用。只有声明了 `open_batch_work` 的任务可预览。调用者只得到候选请求 ID，不获得显存授权或可执行动作。当前未在在线路径调用。它沿用准入检查，正式合批时重新评估时间和资源。[24,576 组回放](../replays/evidence/graph-checkpoint/hyperflare-design/README.md)显示预算紧张时可以恢复部分批次。填充工作量有增加风险，暂不改变线上票序。
+
 每次选批按下列顺序处理。
 
 1. 按 `dispatch/src/queue/batching/candidates.rs` 排除取消、等待输入、缓存未就绪、实例绑定不符及不同优先级的请求。保留原队首授权和截止时间检查。

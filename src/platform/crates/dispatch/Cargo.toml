@@ -64,3 +64,8 @@ harness = false
 name = "opening_admission"
 path = "../../../../replays/benchmarks/scheduler_ticks/opening_admission.rs"
 harness = false
+
+[[bench]]
+name = "opening_preview"
+path = "../../../../replays/benchmarks/scheduler_ticks/opening_preview.rs"
+harness = false

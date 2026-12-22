@@ -19,8 +19,37 @@ struct Decision {
 
 impl Dispatcher {
     pub(super) fn has_resume_peers(&self, plan: usize, id: &str) -> bool {
-        self.batch_candidates(plan, id, true)
+        self.batch_candidates::<false>(plan, id, true)
             .is_some_and(|rows| !rows.peers.is_empty())
+    }
+
+    /// Read-only comparison before coalescing a freshly reserved opening.
+    /// Return admitted IDs, never an executable action or a grant. Live coalescing
+    /// still requires the contiguous ticket prefix, including for traced jobs.
+    pub fn preview_opening(&self, action: &Action) -> Option<Vec<String>> {
+        let Action::Step {
+            plan,
+            id,
+            cold,
+            start: Some(request),
+        } = action
+        else {
+            return None;
+        };
+        let first = self.entries.get(id)?;
+        if !Arc::ptr_eq(request, &first.job)
+            || first.cancelled
+            || !first.in_step
+            || self.residents.get(plan)?.busy.as_ref() != Some(id)
+            || !self.catalog.plans[*plan]
+                .open_batch_work
+                .contains_key(&first.job.task)
+        {
+            return None;
+        }
+        let rows = self.batch_candidates::<true>(*plan, id, false)?;
+        let decision = self.admit_batch(*plan, *cold, false, rows);
+        Some(decision.jobs.iter().map(|r| r.id.clone()).collect())
     }
 
     pub fn coalesce(&mut self, action: Action) -> Action {
@@ -34,7 +63,7 @@ impl Dispatcher {
             return action;
         };
         let resume = start.is_none();
-        let Some(rows) = self.batch_candidates(*plan, id, resume) else {
+        let Some(rows) = self.batch_candidates::<false>(*plan, id, resume) else {
             return action;
         };
         let Decision {

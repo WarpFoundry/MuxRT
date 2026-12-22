@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--save-trials DIRECTORY]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT OUTPUT [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--check-texts FILE] [--save-trials DIRECTORY]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -38,6 +38,7 @@ decode=
 protected=
 collector=
 strategy=
+checks=
 reports=
 events=
 reserve=
@@ -92,6 +93,10 @@ case "$#" in
                     reports=$(realpath -- "$2")
                     case "$reports/" in "$output/"*) usage;; esac
                     case "$output/" in "$reports/"*) usage;; esac;;
+                --check-texts)
+                    [ "$#" -ge 2 ] && [ -z "$checks" ] || usage
+                    checks=$(realpath -e -- "$2")
+                    test -f "$checks";;
                 --strategy-file)
                     [ "$#" -ge 2 ] && [ -z "$strategy" ] || usage
                     strategy=$(realpath -e -- "$2")
@@ -125,6 +130,7 @@ case "$#" in
         if [ -n "$provider" ]; then set -- --linear-provider "$provider" "$@"; fi
         if [ -n "$reserve" ]; then set -- --reserve-session "$@"; fi
         if [ -n "$reports" ]; then set -- --save-trials "$reports" "$@"; fi
+        if [ -n "$checks" ]; then set -- --check-texts "$checks" "$@"; fi
         if [ -n "$strategy" ]; then set -- --strategy-file "$strategy" "$@"; fi
         if [ -n "$protected" ]; then set -- --protect-graph "$protected" "$@"; fi
         if [ -n "$decode" ]; then set -- --decode-first "$@"; fi
@@ -157,6 +163,9 @@ if [ -n "$reports" ]; then
         .selected == $receipt[0].tuning.selected and
         .artifact.graph_sha256 == $receipt[0].tuning.graph_sha256
     ' "$reports/policy.json" >/dev/null
+fi
+if [ -n "$checks" ]; then
+    jq -e '.tuning.check_cases_sha256 | test("^[0-9a-f]{64}$")' "$work/build/decoder/sources.json" >/dev/null
 fi
 if [ -n "$decode" ]; then
     jq -e '.tuning.ranking == "decode-first"' "$work/build/decoder/sources.json" >/dev/null

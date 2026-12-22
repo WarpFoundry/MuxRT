@@ -83,6 +83,12 @@ SH
         --linear-provider cublas-prefill-shared --linear-min-rows 128 || status=$?
     test "$status" = 42
     test ! -e preview
+    touch "text inputs.json"
+    status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--auto-tune --max-session-mib 128 --check-texts $work/text inputs.json" \
+        "$root/bin/muxrt-build-decoder" ./optimizer . preview --auto-tune 128 --check-texts "text inputs.json" || status=$?
+    test "$status" = 42
+    test ! -e preview
     touch "strategy input.json"
     status=0
     EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--auto-tune --max-session-mib 128 --strategy-file $work/strategy input.json" \

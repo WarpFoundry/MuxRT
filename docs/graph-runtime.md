@@ -84,6 +84,16 @@ of the same checkpoint. Use an optimizer and builder supporting measured
 reserved sessions. Selection still checks peak memory, outputs and latency
 on both imports. Use a separate run for CUPTI profiling.
 
+To check a representative workload during tuning, add
+`--check-texts ./texts.json` to the auto-tune command above. Supply a
+JSON array of distinct unlabeled strings, separate from release questions.
+AxonMill encodes them with the local tokenizer and rejects plans that
+change any first prediction relative to the original on either import.
+The text checks run outside timed requests. The runtime receipt includes
+the ordered panel digest under `tuning.check_cases_sha256`. This checks
+preservation of predictions. External accuracy still requires labeled
+questions and both peers.
+
 For a reproducible local comparison, add `--save-trials ./tuned-reports`
 to a measured build with a matching AxonMill. Choose a new directory
 outside the deployment. It holds the candidate plans, rejected proposals,

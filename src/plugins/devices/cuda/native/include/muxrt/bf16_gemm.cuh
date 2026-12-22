@@ -23,6 +23,12 @@ class Bf16Gemm {
             const void*,void*,cudaDataType_t,int,cublasComputeType_t,cublasGemmAlgo_t);
         static_assert(std::is_same_v<Gemm,decltype(static_cast<Gemm>(&cublasGemmEx))>);
         Gemm gemm=find<Gemm>("cublasGemmEx");
+        using Batch=cublasStatus_t (*)(cublasHandle_t,cublasOperation_t,cublasOperation_t,
+            int,int,int,const void*,const void*,cudaDataType_t,int,long long,
+            const void*,cudaDataType_t,int,long long,const void*,void*,cudaDataType_t,
+            int,long long,int,cublasComputeType_t,cublasGemmAlgo_t);
+        static_assert(std::is_same_v<Batch,decltype(static_cast<Batch>(&cublasGemmStridedBatchedEx))>);
+        Batch batch=find<Batch>("cublasGemmStridedBatchedEx");
         decltype(&cublasGetVersion_v2) version=find<decltype(version)>("cublasGetVersion_v2");
         decltype(&cublasSetMathMode) mode=find<decltype(mode)>("cublasSetMathMode");
         ~Library() { if (module) dlclose(module); }
@@ -39,6 +45,19 @@ class Bf16Gemm {
     }
 public:
     static constexpr size_t workspace_bytes=4u<<20;
+    bool supports_batch() const { return handle && full && api().batch; }
+    struct Layout { int leading; long long stride; };
+    // Each batch computes a row-major [rows,columns] product. A shared
+    // read-only matrix has zero batch stride. Outputs must be disjoint.
+    void batch(const __nv_bfloat16* input,Layout x,const __nv_bfloat16* matrix,Layout w,
+               __nv_bfloat16* output,Layout y,int rows,int columns,int inner,
+               int count,bool transpose_matrix) const {
+        const float one=1,zero=0;
+        check(api().batch(handle,transpose_matrix ? CUBLAS_OP_T : CUBLAS_OP_N,CUBLAS_OP_N,
+                          columns,rows,inner,&one,matrix,CUDA_R_16BF,w.leading,w.stride,
+                          input,CUDA_R_16BF,x.leading,x.stride,&zero,output,CUDA_R_16BF,
+                          y.leading,y.stride,count,CUBLAS_COMPUTE_32F,CUBLAS_GEMM_DEFAULT_TENSOR_OP));
+    }
     Bf16Gemm()=default;
     Bf16Gemm(const Bf16Gemm&)=delete;
     Bf16Gemm& operator=(const Bf16Gemm&)=delete;

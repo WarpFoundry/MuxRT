@@ -176,3 +176,26 @@ nvcc -std=c++17 -O3 -arch=native -Isrc/plugins/devices/cuda/native/include \
   extensions/hybrid-cuda/check-scores.cu -o "$TMPDIR/check-scores"
 "$TMPDIR/check-scores"
 ```
+
+### Long prompt attention
+
+The CUDA worker batches the two attention products over the larger of the
+KV head and query group axes. Keys and values stay in the slot cache.
+Only the live rows are queried. Scores use the remaining prompt arena,
+with one warp applying the causal mask and FP32 softmax per query.
+This requires at least 256 live rows, aligned row and history lengths
+(multiples of 16), sufficient scratch and shared memory, and the optional
+cuBLAS strided batch API with FP32 reduction enabled. Smaller or ineligible
+prompts retain the tiled path. Decode keeps its own schedule.
+
+The test uses dyadic inputs to isolate layout and prefix errors. Reordering
+FP32 reductions can change BF16 results on real inputs, so run both graph
+replays and the paired quality panel as well.
+
+```sh
+nvcc -O3 --default-stream per-thread -arch=native -std=c++17 \
+  -Isrc/plugins/devices/cuda/native/include -I"$MUXRT_CUBLAS_ROOT/include" \
+  -DMUXRT_HYBRID_CUBLAS extensions/hybrid-cuda/check-tiles.cu -ldl \
+  -o "$TMPDIR/check-batch"
+"$TMPDIR/check-batch"
+```

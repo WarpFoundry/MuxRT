@@ -1,5 +1,8 @@
 // Compare the single-row and grouped schedules bit for bit on the same GPU.
 #include "ops.cuh"
+#ifdef MUXRT_HYBRID_CUBLAS
+#include "batched.cuh"
+#endif
 #include <initializer_list>
 #include <cstdio>
 #include <cstring>
@@ -40,6 +43,24 @@ void attention_case(int width,int heads,int kv,int rows,int first) {
     check(cudaDeviceSynchronize());
     one.compare(eight);
 }
+#ifdef MUXRT_HYBRID_CUBLAS
+void matrix_case(const muxrt::cuda::Bf16Gemm& gemm,int width,int heads,int kv,int rows,int first) {
+    int length=first+rows, size=rows*heads*width, cached=length*kv*width;
+    Buffer<B> q(2*size),k(cached),v(cached),one(size),many(size),scores(heads*rows*length);
+    // Dyadic inputs keep the reordered products exact through the FP32
+    // accumulation, isolating offsets, masking, and gate placement.
+    auto init=[](Buffer<B>& b,int seed) {
+        for(size_t i=0;i<b.bytes/sizeof(B);++i)
+            b.data[i]=B((int((i*seed+i/19)%17)-8)/16.f);
+    };
+    init(q,3);init(k,5);init(v,13);
+    attend_tile<1><<<rows*heads,256,length*sizeof(float)>>>(q.data,k.data,v.data,one.data,
+        heads,kv,width,first,length,nullptr);
+    batched_attention(gemm,q.data,k.data,v.data,many.data,scores.data,heads,kv,width,rows,length);
+    check(cudaDeviceSynchronize());
+    one.compare(many);
+}
+#endif
 template<int K> void scan_case(int heads,int values,int rows) {
     int cols=heads*values, packed=rows*heads*(2*K+values);
     Buffer<B> input(packed),one(rows*cols),four(rows*cols);
@@ -59,6 +80,19 @@ template<int K> void scan_case(int heads,int values,int rows) {
 }
 }
 int main() try {
+#ifdef MUXRT_HYBRID_CUBLAS
+    muxrt::cuda::Bf16Gemm gemm;
+    if(!gemm.supports_full_reduction()) return 2;
+    gemm.prepare(nullptr,true);
+    if(!gemm.supports_batch()) return 2;
+    for(int width:{16,64,128,192,256}) {
+        matrix_case(gemm,width,3,3,256,0);
+        matrix_case(gemm,width,6,2,256,16);
+        matrix_case(gemm,width,8,4,256,32);
+        matrix_case(gemm,width,8,1,512,128);
+    }
+    puts("20 batched layouts matched the causal reference");
+#endif
     for(int width:{16,64,128,192,256}) {
         attention_case(width,3,3,8,0);
         attention_case(width,6,2,24,17);

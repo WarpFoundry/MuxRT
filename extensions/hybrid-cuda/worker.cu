@@ -5,6 +5,7 @@
 #include "ops.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
+#include "batched.cuh"
 #if __has_include(<cublasLt.h>)
 #include <muxrt/bf16_lt.cuh>
 #define MUXRT_HYBRID_LT
@@ -145,6 +146,12 @@ class Decoder final : public llm::Generation {
                 scores_for<<<dim3((s.context+7)/8,s.heads),dim3(32,8)>>>(q,k,scores,s.heads,s.kv,s.dim,s.context,step);
                 normalize_scores<<<s.heads,32>>>(scores,s.context,step);
                 read_values<<<dim3((s.dim+31)/32,s.heads),32>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
+            #ifdef MUXRT_HYBRID_CUBLAS
+            } else if(!step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
+                      (first+n)%16==0 && size_t(first+n)*sizeof(float)<=score_limit &&
+                      size_t(out-scratch)+size_t(n)*s.q()+size_t(n)*s.heads*(first+n)<=s.scratch()) {
+                batched_attention(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first+n);
+            #endif
             } else if(n%8==0 && n/8*s.heads>=attention_blocks && 8*(first+n)*sizeof(float)<=score_limit) {
                 attend_tile<8><<<n/8*s.heads,256,8*(first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,first+n,nullptr);
             } else {

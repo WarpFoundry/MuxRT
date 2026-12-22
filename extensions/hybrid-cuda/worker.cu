@@ -1,3 +1,4 @@
+#include <initializer_list>
 #include <muxrt/launch_profile.hpp>
 #include <muxrt/cuda_graph.cuh>
 #include "checkpoint.hpp"
@@ -62,13 +63,24 @@ class Decoder final : public llm::Generation {
 
     using Choice=muxrt::cuda::greedy::Choice;
     Choice* winner;
+    struct Branch { const B* weight; B* output; int width; };
+    // Only a single row has the same layout before and after concatenation.
+    // Both arenas may include padding. Never read through a gap.
+    void project(const B* x,int rows,std::initializer_list<Branch> branches,bool contiguous=true) {
+        auto it=branches.begin();
+        while(it!=branches.end()) {
+            Branch group=*it++;
+            while(contiguous && rows==1 && it!=branches.end() &&
+                  group.weight+size_t(group.width)*s.hidden==it->weight &&
+                  group.output+group.width==it->output)
+                group.width+=(it++)->width;
+            linear(x,group.weight,group.output,rows,group.width,s.hidden);
+        }
+    }
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step) {
         if(l.state) {
             B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
-            linear(x,l.qkv,qkv,n,s.packed(),s.hidden);
-            linear(x,l.z,z,n,s.v(),s.hidden);
-            linear(x,l.a,a,n,s.channels,s.hidden);
-            linear(x,l.b,b,n,s.channels,s.hidden);
+            project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
             B* window=out+n*s.v();
             int blocks=(s.packed()+127)/128;
             if(n>=s.taps) {
@@ -103,11 +115,10 @@ class Decoder final : public llm::Generation {
         } else {
             auto offset=size_t(slot)*s.context*s.k();
             B *q=tmp,*k=l.keys+offset,*v=l.values+offset,*out=q+2*n*s.q();
-            linear(x,l.q,q,n,2*s.q(),s.hidden);
-            B *key=step ? out+s.q() : k+first*s.k();
+            B *key=step ? out : k+first*s.k();
             B *value=step ? key+s.k() : v+first*s.k();
-            linear(x,l.k,key,n,s.k(),s.hidden);
-            linear(x,l.v,value,n,s.k(),s.hidden);
+            if(step) out=value+s.k();
+            project(x,n,{{l.q,q,2*s.q()},{l.k,key,s.k()},{l.v,value,s.k()}},step!=nullptr);
             rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step);
             rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step);
             if(step) append_kv<<<(s.k()+255)/256,256>>>(step,key,k,v,s.k());
@@ -149,8 +160,7 @@ class Decoder final : public llm::Generation {
                 mix(l,unit,y,tmp,n,row.cache.ids[0],first,step);
                 combine<<<(total+255)/256,256>>>(x,y,total,false);
                 norm<<<n,32>>>(x,l.post,unit,s.hidden,s.eps);
-                linear(unit,l.gate,gate,n,s.inner,s.hidden);
-                linear(unit,l.up,up,n,s.inner,s.hidden);
+                project(unit,n,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
                 combine<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner,true);
                 linear(gate,l.down,y,n,s.hidden,s.inner);
                 combine<<<(total+255)/256,256>>>(x,y,total,false);
@@ -214,8 +224,7 @@ public:
         #endif
         winner=static_cast<Choice*>(pool.take(sizeof(Choice),"greedy token"));
         std::vector<char> buffer(4<<20);
-        auto load=[&](const Tensor& t) {
-            auto dst=static_cast<char*>(pool.take(t.bytes,"checkpoint tensor"));
+        auto copy=[&](const Tensor& t,char* dst) {
             std::ifstream in(t.file,std::ios::binary);
             in.seekg(t.offset);
             for(size_t i=0;i<t.bytes;i+=buffer.size()) {
@@ -225,21 +234,36 @@ public:
             }
             return static_cast<const void*>(dst);
         };
+        auto load=[&](const Tensor& t) {
+            return copy(t,static_cast<char*>(pool.take(t.bytes,"checkpoint tensor")));
+        };
+        // Give sibling matrices one allocation. Their individual views are
+        // still valid for multi-row GEMM and no second weight copy is needed.
+        struct Part { const Tensor& tensor; const B*& view; };
+        auto pack=[&](std::initializer_list<Part> parts) {
+            size_t bytes=0;
+            for(auto part:parts) bytes+=part.tensor.bytes;
+            auto dst=static_cast<char*>(pool.take(bytes,"projection group"));
+            for(auto part:parts) {
+                part.view=static_cast<const B*>(copy(part.tensor,dst));
+                dst+=part.tensor.bytes;
+            }
+        };
         auto weight=[&](const Tensor& t) {return static_cast<const B*>(load(t));};
         embedding=weight(cp.embedding); scale=weight(cp.norm);
         for(const auto& src:cp.layers) {
             bool recurrent=s.recurrent[layers.size()];
             Block l{};
-            l.input=weight(src.input); l.post=weight(src.post); l.gate=weight(src.gate); l.up=weight(src.up); l.down=weight(src.down);
+            l.input=weight(src.input); l.post=weight(src.post); pack({{src.gate,l.gate},{src.up,l.up}}); l.down=weight(src.down);
             if(recurrent) {
-                l.qkv=weight(src.qkv); l.z=weight(src.z); l.a=weight(src.a); l.b=weight(src.b); l.o=weight(src.o);
+                pack({{src.qkv,l.qkv},{src.z,l.z},{src.a,l.a},{src.b,l.b}}); l.o=weight(src.o);
                 l.conv=weight(src.conv); l.bias=weight(src.bias);
                 l.log_rate=static_cast<const float*>(load(src.log_rate));
                 l.scale=static_cast<const float*>(load(src.scale));
                 l.history=static_cast<B*>(pool.take(2*s.sessions*s.history(),"channel history"));
                 l.state=static_cast<float*>(pool.take(4*s.sessions*s.state(),"matrix state"));
             } else {
-                l.q=weight(src.q); l.k=weight(src.k); l.v=weight(src.v); l.o=weight(src.o); l.qn=weight(src.qn); l.kn=weight(src.kn);
+                pack({{src.q,l.q},{src.k,l.k},{src.v,l.v}}); l.o=weight(src.o); l.qn=weight(src.qn); l.kn=weight(src.kn);
                 size_t bytes=size_t(2)*s.sessions*s.context*s.k();
                 l.keys=static_cast<B*>(pool.take(bytes,"keys"));
                 l.values=static_cast<B*>(pool.take(bytes,"values"));

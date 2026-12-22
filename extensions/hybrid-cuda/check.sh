@@ -43,3 +43,18 @@ jq -es --slurpfile base "$work/base" '
     length==48 and all(to_entries[]; .key as $i |
         .value.ok.token_ids==[$base[($i/16|floor)].ok.token_ids[$i%16]])
 ' "$work/recompute"
+# The first token writes K/V directly to the session. Decode stages Q/K/V
+# together. Compare both layouts below the 16-row GEMM threshold.
+jq -c 'select(.id=="0") | .input.input_ids |= .[:1] | .input.max_new_tokens=8' \
+    "$work/serial" >"$work/single"
+"$host" stream "$deploy" --reuse <"$work/single" >"$work/decoded"
+jq -c --slurpfile generated "$work/decoded" '
+    range(8) as $step | .id=($step|tostring) |
+    .input.input_ids += $generated[0].ok.token_ids[:$step] |
+    .input.max_new_tokens=1
+' "$work/single" | "$host" stream "$deploy" --reuse >"$work/short"
+jq -es --slurpfile generated "$work/decoded" '
+    length==8 and ($generated|length)==1 and
+    all(.[]; (.ok.token_ids|length)==1) and
+    [.[].ok.token_ids[0]]==$generated[0].ok.token_ids
+' "$work/short"

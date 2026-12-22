@@ -124,3 +124,18 @@ nvcc -O3 -std=c++17 --default-stream per-thread -arch=native \
     extensions/hybrid-cuda/check-projections.cu -ldl -o "$TMPDIR/check-projections"
 "$TMPDIR/check-projections"
 ```
+
+### Single-row projection groups
+
+The worker loads sibling matrices into disjoint views of one allocation
+per group, directly from the checkpoint. State inputs, gated feed-forward
+inputs and attention Q/K/V can each share one matrix-vector launch when
+both their weights and their destinations are contiguous. The decode
+graph stages Q/K/V before appending K/V to the selected slot. Initial
+attention writes directly to cache and keeps separate projections.
+Multi-row calls retain their individual row strides and GEMM plans.
+Neither the storage format nor the reduction order changes.
+
+Run `check.sh HOST CHECKPOINT PANEL` to exercise two live slots, chunk
+boundaries and full-prefix recomputation, including a one-token start
+followed by seven captured steps below the GEMM threshold.

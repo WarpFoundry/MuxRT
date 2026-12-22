@@ -30,3 +30,29 @@ for mutation in '.samples[0].local.ids[0]=1' '.samples[2].local_first=false' \
     if judge bad answers 2>error; then exit 1; fi
     test -s error
 done
+mkdir pt2 onnx
+count=0
+for dir in pt2 onnx; do
+    cp answers "$dir/quality.json"
+    for name in first repeat; do
+        ((++count))
+        jq --argjson n "$count" '.samples[0].local.arrival_ns[15]+=$n' first >"$dir/$name.json"
+    done
+    jq '{source_sha256:.panel_sha256,samples:[.samples[]|
+        {case,length,warmup,id:.local.ids[0],stream_ns:500000}]}' first >"$dir/device.json"
+done
+both() { "$here/paired-graphs.sh" prompts labels pt2 onnx >report; }
+both
+jq -e '.onnx.device_ms[2].ms==0.5 and .quality_ok and .timing_ok' report
+cp tie onnx/quality.json
+if both 2>error; then exit 1; fi
+grep -q 'graph sources disagree' error
+cp tie pt2/quality.json
+if both; then exit 1; fi
+jq -e '.timing_ok and (.quality_ok|not)' report
+jq '.samples[8].id=1' pt2/device.json >onnx/device.json
+if both 2>error; then exit 1; fi
+grep -q 'unmatched device intervals' error
+cp pt2/first.json onnx/repeat.json
+if both 2>error; then exit 1; fi
+grep -q 'timing run reused' error

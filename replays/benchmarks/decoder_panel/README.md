@@ -132,3 +132,14 @@ peer port must be the same in all three runs. A self test cannot qualify.
 A passing report covers those measured properties only. Verify the peer
 process, precision, serving boundary, memory and deployment identities
 separately. Use `./test-paired.sh` to exercise failure cases without CUDA.
+
+For a paired graph check, collect first.json, repeat.json, quality.json and
+device.json independently in each frontend directory. Run
+
+    ./paired-graphs.sh "$PROMPTS" "$QUESTIONS" "$PT2_DIR" "$ONNX_DIR"
+
+The command recomputes medians from samples, rejects repeated timing files,
+checks IDs across exports and device traces, and compares every answer.
+Exit 1 with a JSON report means a timing or quality threshold failed.
+Missing reports or invalid traces are errors. This comparison does not
+certify memory use, peer configuration, or multi-session isolation.

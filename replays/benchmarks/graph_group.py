@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import tempfile
 import time
@@ -35,11 +36,75 @@ def serving(host, deploy, *, env=None):
             proc.wait(timeout=20)
 
 
-def exercise(host, group, sources):
+def owners(sock):
+    rows = call(sock, {"resources": True})["owners"]
+    return sorted(row["request"] for row in rows if row["kind"] == "session")
+
+
+def exercise_slots(sock, cases, drop):
+    """Hold both sessions at an input boundary before admitting a third request."""
+    def start(index):
+        case = cases[index]
+        job = case["request"]
+        return dict(job, id=f"slot-{drop}-{index}",
+                    input=dict(job["input"], max_new_tokens=1, more_generation=True))
+
+    def check_open(index, reply):
+        job = start(index)
+        if (reply.get("id") != job["id"] or reply.get("await_input") is not True
+                or reply.get("next_sequence") != 0 or reply.get("partial") != dict(
+                    position=len(job["input"]["token_ids"]), token_ids=cases[index]["expected"][:1])):
+            raise ValueError(f"invalid partial response {reply}")
+
+    active = [0, 3]
+    for index in active:
+        check_open(index, call(sock, start(index)))
+    removed = start(drop)["id"]
+    replacement = 1 if drop == 0 else 2
+    queued = start(replacement)
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(30)
+        client.connect(str(sock))
+        client.sendall((json.dumps(dict(submit=queued))+"\n").encode())
+        with client.makefile() as replies:
+            if json.loads(replies.readline()) != dict(id=queued["id"], accepted=True):
+                raise ValueError("queue submission failed")
+            before = owners(sock)
+            if before != sorted(start(i)["id"] for i in active):
+                raise ValueError("queue changed active owners")
+            if call(sock, {"cancel": removed}).get("cancel_requested") is not True:
+                raise ValueError("cancellation rejected")
+            check_open(replacement, json.loads(replies.readline()))
+    active[active.index(drop)] = replacement
+    after = owners(sock)
+    if after != sorted(start(i)["id"] for i in active):
+        raise ValueError("unexpected session after cancellation")
+    chunk = dict(sequence=0, end=True, data=dict(max_new_tokens=len(cases[0]["expected"])-1))
+    late = call(sock, dict(append_input=removed, chunk=chunk))
+    if "error" not in late or owners(sock) != after:
+        raise ValueError("cancelled request still writable")
+
+    def resume(i):
+        key = start(i)["id"]
+        reply = call(sock, dict(append_input=key, chunk=chunk))
+        if reply.get("id") != key or reply.get("ok", {}).get("token_ids") != cases[i]["expected"]:
+            raise ValueError(f"continuation mismatch for {key}")
+        return reply["ok"]["token_ids"]
+
+    with ThreadPoolExecutor(2) as clients:
+        outputs = dict(zip(after, clients.map(resume, sorted(active)), strict=True))
+    remaining = owners(sock)
+    if remaining:
+        raise ValueError("completed sessions still bound")
+    return dict(before=before, cancelled=removed, queued=queued["id"], after=after,
+                late_error=late["error"], outputs=outputs, remaining=remaining)
+
+
+def exercise(host, group, sources, decode=16):
     package = group/"package"
     manifest = json.loads((package/"muxrt_model.json").read_bytes())
     tasks = manifest["tasks"]
-    prompts = [dict(token_ids=list(range(1024, 1024+n)), max_new_tokens=17) for n in (32, 64)]
+    prompts = [dict(token_ids=list(range(1024, 1024+n)), max_new_tokens=decode+1) for n in (32, 64)]
     mapping = json.loads((group/"mapping.json").read_bytes())["members"]
     cases = []
     for source, task in zip(sources, tasks, strict=True):
@@ -69,7 +134,9 @@ def exercise(host, group, sources):
                 raise ValueError(str(response)[:350])
             case["actual"] = response["ok"]["token_ids"]
             case["turns"] = [e["turn"] for e in response["trace"]]
-    return dict(host_sha256=sha(host), worker_sha256=sha(package/"worker"),
+        slots = [exercise_slots(sock, cases, i) for i in (0, 3)]
+    return dict(source_mappings=[sha(source/"mapping.json") for source in sources],
+                slots=slots, host_sha256=sha(host), worker_sha256=sha(package/"worker"),
                 manifest_sha256=sha(package/"muxrt_model.json"), cases=cases)
 
 
@@ -78,5 +145,6 @@ if __name__ == "__main__":
     parser.add_argument("host", type=Path)
     parser.add_argument("group", type=Path)
     parser.add_argument("sources", type=Path, nargs=2)
+    parser.add_argument("--decode", type=int, choices=range(1, 17), default=16)
     args = parser.parse_args()
-    print(json.dumps(exercise(args.host, args.group, args.sources), indent=2))
+    print(json.dumps(exercise(args.host, args.group, args.sources, args.decode), indent=2))

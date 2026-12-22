@@ -7,12 +7,7 @@ from pathlib import Path
 from threading import Barrier
 
 from builders.graph.batch import sha, stream_binding
-from .graph_group import call, serving
-
-
-def owners(sock):
-    rows = call(sock, {"resources": True})["owners"]
-    return sorted(row["request"] for row in rows if row["kind"] == "session")
+from .graph_group import call, owners, serving
 
 
 def sdk_replay(host, sdk, deploy, requests, reference, count):

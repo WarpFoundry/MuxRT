@@ -39,6 +39,11 @@ are consecutive, with no live peer between them. No memory sampling takes
 place. Use this report for regression diagnosis only. Release qualification
 requires fresh alternating runs, matched settings and memory measurements.
 
+Run `bash quality.sh --scores HOST CHECKPOINT QUESTIONS` to include the
+greedy log probability of every selected ID. The replay fails on a score
+change between request orders, including when the winning ID stays the
+same. Omit the flag for ID-only workers. The regression check validates
+score completeness when present and compares answer retention.
 Compare two quality.sh reports from the same labeled panel with
 `jq -es -f replays/benchmarks/decoder_panel/quality-regression.jq reference.json candidate.json`.
 The command rejects missing or reordered questions, invalid candidate choices

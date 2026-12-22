@@ -6,6 +6,8 @@ def valid:
   (.panel_sha256|digest) and (.source_sha256|digest) and (.tokenizer|digest)
   and .orders==["forward","reverse"] and (.total|natural) and .total>0
   and (.answers|type=="array") and .total==(.answers|length)
+  and (all(.answers[];has("logprob")|not) or
+       all(.answers[]; .logprob|type=="number" and isfinite and .<=0))
   and .total==(.answers|map(.id)|unique|length)
   and all(.answers[]; (.id|natural) and (.token|natural)
       and (.correct|type=="boolean") and (.invalid|type=="boolean")

@@ -66,8 +66,16 @@ class Decoder final : public llm::Generation {
                 window=qkv;
             }
             controls<<<n*s.channels,32>>>(window,a,b,l.bias,l.log_rate,prepared,s.channels,s.key,s.value);
-            update<<<s.v(),32>>>(window,prepared,l.state+slot*s.state(),out,
-                                  s.channels,s.key,s.value,n,first==0);
+            auto scan=[&](auto width) {
+                update<decltype(width)::value><<<s.v()/4,dim3(32,4)>>>(window,prepared,
+                    l.state+slot*s.state(),out,s.channels,s.key,s.value,n,first==0);
+            };
+            switch(s.key) {
+            case 64: scan(std::integral_constant<int,64>{}); break;
+            case 128: scan(std::integral_constant<int,128>{}); break;
+            case 256: scan(std::integral_constant<int,256>{}); break;
+            default: scan(std::integral_constant<int,0>{});
+            }
             gated_norm<<<n*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
             linear(out,l.o,y,n,s.hidden,s.v());
         } else {

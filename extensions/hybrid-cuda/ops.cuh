@@ -148,11 +148,13 @@ __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,con
 }
 
 // One warp owns one value column, with contiguous key coordinates.
+template<int Width>
 __global__ void update(const B* packed,const float4* prepared,
-                       float* state,B* out,int heads,int keys,int values,int rows,bool reset) {
-    int col=blockIdx.x,head=col/values,lane=threadIdx.x;
+                       float* state,B* out,int heads,int width,int values,int rows,bool reset) {
+    int keys=Width ? Width : width;
+    int col=blockIdx.x*blockDim.y+threadIdx.y,head=col/values,lane=threadIdx.x;
     state+=col*keys;
-    float memory[8];
+    float memory[Width ? Width/32 : 8];
     for(int j=0;j<keys;j+=32) memory[j/32]=reset ? 0.f : state[j+lane];
     for(int t=0;t<rows;++t) {
         const B* q=packed+t*heads*(2*keys+values)+head*keys;
@@ -171,7 +173,9 @@ __global__ void update(const B* packed,const float4* prepared,
             memory[j/32]+=delta*z;
             result+=memory[j/32]*u;
         }
-        result=sum(result)*rsqrtf(float(keys));
+        // Keep the runtime FP32 scale even for fixed storage widths.
+        // Folding the reciprocal square root changes continuation IDs.
+        result=sum(result)*rsqrtf(float(width));
         if(!lane) out[t*heads*values+col]=B(result);
     }
     for(int j=0;j<keys;j+=32) state[j+lane]=memory[j/32];

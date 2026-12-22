@@ -32,7 +32,7 @@ sh src/plugins/devices/cuda/native/tests/probe.sh "$work/$name/bin/muxrt-cuda-pr
         deps=$(ldd "$file")
         if echo "$deps" | grep -Ei 'not found|libpython|libtorch|libcudart|libcublas'; then exit 1; fi
     done
-    for profile in qk-norm plain hybrid omni ddpm sd15 whisper; do
+    for profile in qk-norm plain hybrid gated-blocks omni ddpm sd15 whisper; do
         test -x "$name/plugins/$profile/worker"
         test -s "$name/plugins/$profile/plugin.json"
     done

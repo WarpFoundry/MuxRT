@@ -3,14 +3,22 @@ set -eu
 dest=${1:?plugins}/hybrid
 blocks=$1/gated-blocks
 sdk=${MUXRT_CUBLAS_ROOT:-${CUDA_HOME:-/usr/local/cuda}}
-set --
+nvcc=${CUDA_HOME:-/usr/local/cuda}/bin/nvcc
+if [ -n "${MUXRT_HYBRID_ARCH:-}" ]; then
+    set -- -arch="$MUXRT_HYBRID_ARCH"
+else
+    set -- -gencode arch=compute_80,code=compute_80
+    if "$nvcc" -arch=sm_120 -E -x cu /dev/null >/dev/null 2>&1; then
+        set -- "$@" -gencode arch=compute_120,code=sm_120
+    fi
+fi
 if [ -f "$sdk/include/cublas_v2.h" ]; then
-    set -- -DMUXRT_HYBRID_CUBLAS -I"$sdk/include" -ldl
+    set -- "$@" -DMUXRT_HYBRID_CUBLAS -I"$sdk/include" -ldl
 fi
 mkdir -p "$dest"
 cp extensions/hybrid-cuda/plugin.json "$dest/"
-"${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" -std=c++17 --default-stream per-thread -O3 \
-    -arch="${MUXRT_HYBRID_ARCH:-compute_80}" --cudart static \
+"$nvcc" -std=c++17 --default-stream per-thread -O3 \
+    --cudart static \
     -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
     -Isrc/plugins/devices/cuda/native/include extensions/hybrid-cuda/worker.cu "$@" -o "$dest/worker"
 mkdir -p "$blocks"

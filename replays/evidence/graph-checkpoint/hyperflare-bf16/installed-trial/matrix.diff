@@ -1,0 +1,36 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -67,6 +67,7 @@
+     #ifdef MUXRT_HYBRID_LT
+     std::optional<muxrt::cuda::Bf16Lt> plans;
+     #endif
++    bool matrix_window=false;
+     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+         // Preserve the scalar reduction on incomplete tiles and decode rows.
+         int bulk=gemm && n%16==0 ? rows/16*16 : 0;
+@@ -76,7 +77,8 @@
+             #endif
+                 gemm->product(w,x,y,n,k,bulk);
+         }
+-        if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k);
++        if(rows>bulk && matrix_window && n%16==0) tail_product<<<dim3((n+31)/32,rows-bulk),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,n,k);
++        else if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k);
+     }
+     #endif
+     std::vector<Block> layers;
+@@ -321,6 +323,7 @@
+         const int total=n*s.hidden;
+         // Match the original projection tree even when the scheduler
+         // grants only part of a full matrix tile. Leave scalar tails alone.
++        matrix_window=s.partial_rows() && row.prefill_window>=16;
+         const bool matrix=s.partial_rows() && n<16 && first%s.chunk+n<=row.prefill_window/16*16;
+         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
+         TokenWindow tokens{};
+@@ -397,6 +400,7 @@
+                 check(cudaGetLastError());
+             }
+             residual_norm(x+total-s.hidden,pending,scale,unit,s.hidden,s.eps,1);
++            matrix_window=false;
+             linear(unit,embedding,logits,1,s.vocab,s.hidden);
+             CAPTURE(13,unit,1,s.hidden);
+             CAPTURE(14,logits,1,s.vocab);

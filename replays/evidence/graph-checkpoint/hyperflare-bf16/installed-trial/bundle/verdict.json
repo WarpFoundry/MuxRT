@@ -1,0 +1,72 @@
+{
+  "timing_ok": true,
+  "quality_ok": false,
+  "peer_score_drift": [
+    4896
+  ],
+  "history": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "prior_captures": 52,
+    "historical_only": [
+      7127,
+      7324
+    ],
+    "required": 109,
+    "lost": [
+      7324,
+      7677,
+      11275
+    ]
+  },
+  "original": {
+    "correct": 103,
+    "matches": 363,
+    "lost": [],
+    "peer_only_correct": [
+      7677,
+      4774,
+      7730,
+      11275
+    ],
+    "required_correct": 107
+  },
+  "quality": {
+    "local": 108,
+    "peer": 106,
+    "lost": [
+      7677,
+      11275
+    ],
+    "gained": [
+      7127,
+      7610,
+      7020,
+      11046
+    ]
+  },
+  "cycles": 300,
+  "residency": {
+    "pt2": {
+      "interval_ms": 10,
+      "worker_mib": 1648,
+      "peer_mib": 1658,
+      "worker_samples": 472,
+      "peer_samples": 539
+    },
+    "onnx": {
+      "interval_ms": 10,
+      "worker_mib": 1648,
+      "peer_mib": 1658,
+      "worker_samples": 466,
+      "peer_samples": 534
+    }
+  },
+  "sampled_memory_ok": true,
+  "passed": false,
+  "trial_checks": [
+    "direct",
+    "windows",
+    "panel-windows",
+    "fragments"
+  ]
+}

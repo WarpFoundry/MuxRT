@@ -1,0 +1,138 @@
+[
+  {
+    "id": 355,
+    "source": 34,
+    "muxrt": 34,
+    "correct": 33,
+    "gap": 0.375,
+    "higher": 1
+  },
+  {
+    "id": 571,
+    "source": 34,
+    "muxrt": 34,
+    "correct": 35,
+    "gap": 0.0,
+    "higher": 0
+  },
+  {
+    "id": 333,
+    "source": 32,
+    "muxrt": 32,
+    "correct": 33,
+    "gap": 0.375,
+    "higher": 2
+  },
+  {
+    "id": 7324,
+    "source": 34,
+    "muxrt": 34,
+    "correct": 33,
+    "gap": 0.125,
+    "higher": 1
+  },
+  {
+    "id": 7605,
+    "source": 32,
+    "muxrt": 32,
+    "correct": 34,
+    "gap": 0.25,
+    "higher": 2
+  },
+  {
+    "id": 7677,
+    "source": 39,
+    "muxrt": 36,
+    "correct": 36,
+    "gap": 0.125,
+    "higher": 1
+  },
+  {
+    "id": 4744,
+    "source": 32,
+    "muxrt": 32,
+    "correct": 33,
+    "gap": 2.0,
+    "higher": 8
+  },
+  {
+    "id": 5001,
+    "source": 32,
+    "muxrt": 32,
+    "correct": 34,
+    "gap": 0.375,
+    "higher": 2
+  },
+  {
+    "id": 4774,
+    "source": 35,
+    "muxrt": 35,
+    "correct": 34,
+    "gap": 0.125,
+    "higher": 1
+  },
+  {
+    "id": 4972,
+    "source": 41,
+    "muxrt": 41,
+    "correct": 35,
+    "gap": 0.375,
+    "higher": 2
+  },
+  {
+    "id": 8842,
+    "source": 32,
+    "muxrt": 32,
+    "correct": 34,
+    "gap": 0.25,
+    "higher": 1
+  },
+  {
+    "id": 8738,
+    "source": 35,
+    "muxrt": 35,
+    "correct": 34,
+    "gap": 0.25,
+    "higher": 2
+  },
+  {
+    "id": 7763,
+    "source": 35,
+    "muxrt": 35,
+    "correct": 34,
+    "gap": 0.375,
+    "higher": 2
+  },
+  {
+    "id": 11033,
+    "source": 38,
+    "muxrt": 38,
+    "correct": 35,
+    "gap": 0.625,
+    "higher": 4
+  },
+  {
+    "id": 2632,
+    "source": 37,
+    "muxrt": 37,
+    "correct": 36,
+    "gap": 0.5,
+    "higher": 1
+  },
+  {
+    "id": 2737,
+    "source": 40,
+    "muxrt": 40,
+    "correct": 37,
+    "gap": 0.25,
+    "higher": 1
+  },
+  {
+    "id": 2781,
+    "source": 34,
+    "muxrt": 40,
+    "correct": 35,
+    "gap": 0.125,
+    "higher": 2
+  }
+]

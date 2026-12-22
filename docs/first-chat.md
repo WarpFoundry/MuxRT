@@ -9,6 +9,10 @@ still use curl. The packaged worker contains the CUDA runtime and PTX. The drive
 free GPU memory for the default model. Keep `bin/` and `plugins/` together.
 The local CLI runs directly without a server.
 
+## Local hybrid text checkpoint
+
+Use `bin/muxrt chat ~/models/Qwen3.5-0.8B "What is the capital of France?" 24` with the hybrid plugin. Keep the original configuration, tokenizer, SafeTensors index and weights together. This text-only profile uses BF16 KV and FP32 recurrent state. The default context is 2048 tokens.
+
 ## Ask a question
 
 From the unpacked directory, run

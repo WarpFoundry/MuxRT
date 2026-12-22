@@ -1,0 +1,155 @@
+#include "checkpoint.hpp"
+#include "ops.cuh"
+
+namespace hybrid {
+inline void check(cudaError_t status) {
+    if(status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+}
+
+struct Block {
+    const B *input,*post,*gate,*up,*down;
+    const B *q,*k,*v,*o,*qn,*kn;
+    const B *qkv,*z,*a,*b,*conv,*bias;
+    const float *log_rate,*scale;
+    B *keys,*values,*history;
+    float *state;
+};
+
+class Decoder final : public llm::Generation {
+    Shape s;
+    std::vector<Block> layers;
+    const B *embedding,*scale;
+    B *scratch,*logits;
+
+    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first) {
+        if(l.state) {
+            B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
+            linear(x,l.qkv,qkv,n,s.packed(),s.hidden);
+            linear(x,l.z,z,n,s.v(),s.hidden);
+            linear(x,l.a,a,n,s.channels,s.hidden);
+            linear(x,l.b,b,n,s.channels,s.hidden);
+            filter<<<(s.packed()+127)/128,128>>>(qkv,l.history+slot*s.history(),l.conv,
+                                                s.packed(),s.taps,n,first==0);
+            update<<<s.v(),32>>>(qkv,a,b,l.bias,l.log_rate,l.state+slot*s.state(),out,
+                                  s.channels,s.key,s.value,n,first==0);
+            gated_norm<<<n*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
+            linear(out,l.o,y,n,s.hidden,s.v());
+        } else {
+            auto offset=size_t(slot)*s.context*s.k();
+            B *q=tmp,*k=l.keys+offset,*v=l.values+offset,*out=q+2*n*s.q();
+            linear(x,l.q,q,n,2*s.q(),s.hidden);
+            linear(x,l.k,k+first*s.k(),n,s.k(),s.hidden);
+            linear(x,l.v,v+first*s.k(),n,s.k(),s.hidden);
+            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim);
+            rotate<<<n*s.kv,32>>>(k+first*s.k(),l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim);
+            attention<<<n*s.heads,256,(first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first);
+            linear(out,l.o,y,n,s.hidden,s.q());
+        }
+    }
+
+    std::vector<float> step_row(const llm::Row& row) {
+        int n=row.cache.pending,first=row.cache.committed;
+        require(row.cache.count==1 && row.cache.ids[0]<s.sessions && n>0 && n<=s.chunk &&
+                first+n<=s.context,"invalid session range");
+        const int total=n*s.hidden;
+        B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
+        for(int i=0;i<n;++i) {
+            require(unsigned(row.tokens[i])<s.vocab,"invalid input ID");
+            check(cudaMemcpyAsync(x+i*s.hidden,embedding+size_t(row.tokens[i])*s.hidden,
+                                  2*s.hidden,cudaMemcpyDeviceToDevice));
+        }
+        for(auto& l:layers) {
+            norm<<<n,32>>>(x,l.input,unit,s.hidden,s.eps);
+            mix(l,unit,y,tmp,n,row.cache.ids[0],first);
+            combine<<<(total+255)/256,256>>>(x,y,total,false);
+            norm<<<n,32>>>(x,l.post,unit,s.hidden,s.eps);
+            linear(unit,l.gate,gate,n,s.inner,s.hidden);
+            linear(unit,l.up,up,n,s.inner,s.hidden);
+            combine<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner,true);
+            linear(gate,l.down,y,n,s.hidden,s.inner);
+            combine<<<(total+255)/256,256>>>(x,y,total,false);
+            check(cudaGetLastError());
+        }
+        if(!row.need_logits) return {};
+        norm<<<1,32>>>(x+total-s.hidden,scale,unit,s.hidden,s.eps);
+        linear(unit,embedding,logits,1,s.vocab,s.hidden);
+        std::vector<B> host(s.vocab);
+        check(cudaMemcpy(host.data(),logits,2*s.vocab,cudaMemcpyDeviceToHost));
+        std::vector<float> result(s.vocab);
+        for(int i=0;i<s.vocab;++i) result[i]=float(host[i]);
+        return result;
+    }
+public:
+    Decoder(ProgramMemory& pool,const Checkpoint& cp,const Json& plan)
+        :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
+                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions)}),
+         s(cp.shape) {
+        require(plan.at("context")==s.context && plan.at("max_sessions")<=s.sessions &&
+                plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&
+                !plan.contains("execution_plan"),"incompatible hybrid deployment");
+        std::vector<char> buffer(4<<20);
+        auto load=[&](const Tensor& t) {
+            auto dst=static_cast<char*>(pool.take(t.bytes,"checkpoint tensor"));
+            std::ifstream in(t.file,std::ios::binary);
+            in.seekg(t.offset);
+            for(size_t i=0;i<t.bytes;i+=buffer.size()) {
+                auto bytes=std::min(t.bytes-i,buffer.size());
+                require(bool(in.read(buffer.data(),bytes)),"short checkpoint read");
+                check(cudaMemcpy(dst+i,buffer.data(),bytes,cudaMemcpyHostToDevice));
+            }
+            return static_cast<const void*>(dst);
+        };
+        auto weight=[&](const Tensor& t) {return static_cast<const B*>(load(t));};
+        embedding=weight(cp.embedding); scale=weight(cp.norm);
+        for(const auto& src:cp.layers) {
+            bool recurrent=s.recurrent[layers.size()];
+            Block l{};
+            l.input=weight(src.input); l.post=weight(src.post); l.gate=weight(src.gate); l.up=weight(src.up); l.down=weight(src.down);
+            if(recurrent) {
+                l.qkv=weight(src.qkv); l.z=weight(src.z); l.a=weight(src.a); l.b=weight(src.b); l.o=weight(src.o);
+                l.conv=weight(src.conv); l.bias=weight(src.bias);
+                l.log_rate=static_cast<const float*>(load(src.log_rate));
+                l.scale=static_cast<const float*>(load(src.scale));
+                l.history=static_cast<B*>(pool.take(2*s.sessions*s.history(),"channel history"));
+                l.state=static_cast<float*>(pool.take(4*s.sessions*s.state(),"matrix state"));
+            } else {
+                l.q=weight(src.q); l.k=weight(src.k); l.v=weight(src.v); l.o=weight(src.o); l.qn=weight(src.qn); l.kn=weight(src.kn);
+                size_t bytes=size_t(2)*s.sessions*s.context*s.k();
+                l.keys=static_cast<B*>(pool.take(bytes,"keys"));
+                l.values=static_cast<B*>(pool.take(bytes,"values"));
+            }
+            layers.push_back(l);
+        }
+        scratch=static_cast<B*>(pool.take(2*s.scratch(),"token scratch"));
+        logits=static_cast<B*>(pool.take(2*s.vocab,"logits"));
+    }
+    std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows,double) override {
+        std::vector<std::vector<float>> result;
+        try {
+            for(auto& row:rows) result.push_back(step_row(row));
+            check(cudaStreamSynchronize(cudaStreamPerThread));
+        } catch(...) {
+            cudaStreamSynchronize(cudaStreamPerThread);
+            throw;
+        }
+        return result;
+    }
+};
+}
+
+int main(int argc,char** argv) try {
+    using namespace hybrid;
+    if(argc==4 && std::string(argv[1])=="--inspect") {
+        std::cout<<Checkpoint(argv[2],read(argv[3])).describe()<<'\n';
+        return 0;
+    }
+    require(argc==1,"expected --inspect MODEL DESCRIPTOR");
+    CudaFixedPool pool;
+    return serve_model([&](const fs::path& root,const Json& plan) {
+        Checkpoint cp(root,read(root/"plugin.json"));
+        return std::make_unique<Decoder>(pool,cp,plan);
+    },&pool);
+} catch(const std::exception& e) {
+    std::cerr<<e.what()<<'\n';
+    return 1;
+}

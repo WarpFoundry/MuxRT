@@ -1,0 +1,38 @@
+# Native hybrid text decoder
+
+The installed `hybrid` profile accepts the dense Qwen3.5 text subgraph
+with tied embeddings, equal linear query/key/value head counts, gated
+full attention, fixed partial rotary tables and BF16 projections. The
+adapter reads only the language tensors from standard SafeTensors files
+and checks their metadata before allocation. Other architectures use
+their own installed profiles. No model source is executed.
+
+`checkpoint.hpp` maps named tensors to layer roles, computes workspace
+and persistent storage, and publishes three state groups. The existing
+generation scheduler owns token order, page leases, sampling and stop
+conditions. Each live request leases one full-context page. The same
+slot selects BF16 KV, FP32 matrix state and BF16 convolution history.
+The first token resets the fixed-size histories. Attention only reads
+the committed prefix and the current causal portion of the page.
+Releasing a session returns the lease. No cross-request reuse is enabled.
+
+`worker.cu` runs the ordered block plan with a shared scratch buffer.
+Up to two sessions by default can share a scheduling turn. Their rows
+execute serially on the CUDA stream. This baseline uses a maximum 64-token
+prefill window, defaults to 2048 context tokens, and caps context at the
+smaller of 8192 and the model limit. It transfers the final vocabulary
+to the host sampler on each step. These limits describe this worker only.
+
+From the repository root, set HOST to the installed chat binary, MODEL to
+the original checkpoint and CUDA_HOME to the toolkit root. Use a host built
+with native-chat and keep the native GPU probe next to it.
+
+```sh
+extensions/hybrid-cuda/build.sh "$(dirname "$HOST")/../plugins"
+"$HOST" chat "$MODEL" 'What is the capital of France?' 16
+extensions/hybrid-cuda/check.sh "$HOST" "$MODEL" replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json
+```
+
+The check compares two live slots against serial requests, changes the
+prefill boundary, then regenerates each prediction from its full prefix.
+See the [native measurements](../../replays/evidence/graph-checkpoint/native-hybrid/).

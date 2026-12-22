@@ -1,6 +1,7 @@
 """Package two verified decoder plans with explicit input-length routing."""
 import argparse
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -46,7 +47,53 @@ def inspect_shared(root, target):
         raise ValueError("insufficient shared workspace")
 
 
-def package(policy, host, control, candidate, destination, budget):
+def verify_screen(policy, metadata):
+    """Recompute the exact permitted lengths from the offline worst-case results."""
+    screen = policy.get("screening")
+    if (not isinstance(screen, dict) or screen.get("schema") != "decoder-screen-v1"
+            or type(screen.get("panels")) is not int or screen["panels"] < 2
+            or type(screen.get("batch_size")) is not int
+            or any(screen.get(k) != metadata[k] for k in ("plans_sha256", "physical_nodes", "batch_size"))
+            or any(screen.get(k) != policy[k] for k in ("hardware", "host_sha256"))
+            or any(type(nodes[phase]) is not int or nodes[phase] < 1
+                   for nodes in metadata["physical_nodes"] for phase in ("prefill", "decode"))):
+        raise ValueError("invalid decoder screening identity or phases")
+    results = screen.get("results")
+    if not isinstance(results, dict) or len(results) < 2:
+        raise ValueError("incomplete decoder screening")
+    accepted = []
+    for key, row in results.items():
+        if (not isinstance(key, str) or not key.isascii() or not key.isdigit()
+                or key.startswith("0") or not key or not isinstance(row, dict)):
+            raise ValueError("invalid screened length")
+        rejected = []
+        phases = row.get("phases")
+        orders = {"pooled": 24, "control_first": 12, "candidate_first": 12}
+        if not isinstance(phases, dict) or set(phases) != {"prefill", "decode"}:
+            raise ValueError("incomplete screened phases")
+        for phase in ("prefill", "decode"):
+            groups = phases[phase]
+            if not isinstance(groups, dict) or groups.keys() != orders.keys():
+                raise ValueError("incomplete screened orders")
+            for order, count in orders.items():
+                metric = groups[order]
+                if (not isinstance(metric, dict) or type(metric.get("pairs")) is not int
+                        or metric["pairs"] != count or type(metric.get("wins")) is not int
+                        or not 0 <= metric["wins"] <= count
+                        or type(metric.get("speedup")) not in (int, float)
+                        or not 0 < metric["speedup"] < math.inf):
+                    raise ValueError("invalid decoder screening metric")
+                if metric["wins"] * 2 <= count or metric["speedup"] <= 1:
+                    rejected.append(f"{phase}.{order}")
+        if rejected != row.get("rejected"):
+            raise ValueError("decoder screening rejection mismatch")
+        if not rejected:
+            accepted.append(int(key))
+    if sorted(accepted) != policy["lengths"]:
+        raise ValueError("decoder route differs from screened lengths")
+
+
+def package(policy, host, control, candidate, destination, budget, *, diagnostic=False):
     lengths = policy["lengths"]
     rule = BATCH_RULES.get(policy["schema"])
     batched = rule is not None or policy["schema"] == "decoder-shared-batch-v1"
@@ -60,6 +107,8 @@ def package(policy, host, control, candidate, destination, budget):
     metadata, manifests = inspect_pair(folders, max(lengths))
     if any(policy[k] != metadata[k] for k in ("plans_sha256", "logical_sha256", "files_sha256")):
         raise ValueError("decoder route deployment mismatch")
+    if not diagnostic or "screening" in policy:
+        verify_screen(policy, metadata)
     width = policy.get("batch_size", 1)
     if type(width) is not int or width != metadata["batch_size"] or batched != (width > 1):
         raise ValueError("decoder batch width mismatch")

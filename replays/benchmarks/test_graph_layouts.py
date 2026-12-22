@@ -63,6 +63,17 @@ class SessionTiming(unittest.TestCase):
                 paired_timings(dict(baseline=None, candidate=None), [1], repeat=True)
 
 
+def screening(policy):
+    def phase():
+        return {order: dict(speedup=1.2, wins=count, pairs=count)
+                for order, count in (("pooled", 24), ("control_first", 12), ("candidate_first", 12))}
+    return dict(schema="decoder-screen-v1", panels=2,
+                results={str(n): dict(phases=dict(prefill=phase(), decode=phase()), rejected=[])
+                         for n in policy["lengths"]},
+                **{k: policy[k] for k in ("plans_sha256", "physical_nodes", "batch_size",
+                                          "hardware", "host_sha256")})
+
+
 class DecoderPlans(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
@@ -78,7 +89,7 @@ class DecoderPlans(unittest.TestCase):
                 models=[dict(device="gpu", path="package", prewarm=False)])))
             for key in ("worker", "weights.bin"):
                 (package/key).write_bytes(key.encode())
-            phases = {p: dict(nodes=[]) for p in ("prefill", "decode")}
+            phases = {p: dict(nodes=[0]) for p in ("prefill", "decode")}
             graph = dict(dtype="bf16", generation="greedy", nodes=[dict(shape=[32, 8])],
                          prefix=dict(fallback=None, prefill_rows=4 if name == "baseline" else 8))
             target = dict(max_sessions=1, native_worker="worker", session_mib={"$device": 4},
@@ -153,6 +164,18 @@ class DecoderPlans(unittest.TestCase):
         policy = dict(decoder_pair(folders, 8), schema="decoder-lengths-v1", lengths=[4, 8],
                       hardware="gpu", host_sha256=sha(self.host), total_session_mib=8, max_session_mib=8)
         dest = self.host.parent/"routed"
+        with self.assertRaisesRegex(ValueError, "screening"):
+            package(policy, self.host, *folders, dest, 8)
+        for metric in (dict(wins=6), dict(speedup=1), dict(speedup=float("nan")), dict(pairs=24)):
+            screen = screening(policy)
+            screen["results"]["4"]["phases"]["decode"]["candidate_first"].update(metric)
+            with self.assertRaises(ValueError):
+                package(dict(policy, screening=screen), self.host, *folders, dest, 8)
+        policy["screening"] = screening(policy)
+        for changes in (dict(lengths=[4, 6, 8]), dict(screening=dict(screening(policy), panels=1)),
+                        dict(screening=dict(screening(policy), plans_sha256=["a"*64, "b"*64]))):
+            with self.assertRaises(ValueError):
+                package(dict(policy, **changes), self.host, *folders, dest, 8)
         for changes in (dict(lengths=[8, 4]), dict(lengths=[4, 4]), dict(lengths=[True]),
                         dict(host_sha256="bad"), dict(total_session_mib=4), dict(hardware="other")):
             with self.assertRaises(ValueError):
@@ -189,6 +212,7 @@ class DecoderPlans(unittest.TestCase):
         folders = tuple(self.folders.values())
         policy = dict(decoder_pair(folders, 8), schema="decoder-shared-lengths-v1", lengths=[4, 8],
                       hardware="gpu", host_sha256=sha(self.host), total_session_mib=4, max_session_mib=4)
+        policy["screening"] = screening(policy)
         dest = self.host.parent/"shared"
         with self.assertRaises(ValueError):
             package(policy, self.host, *folders, dest, 3)
@@ -227,6 +251,7 @@ class DecoderPlans(unittest.TestCase):
             path.write_text(json.dumps(desc))
         policy = dict(decoder_pair(folders, 8), schema="decoder-shared-batch-v1", lengths=[4, 8],
                       hardware="gpu", host_sha256=sha(self.host), total_session_mib=16, max_session_mib=16)
+        policy["screening"] = screening(policy)
         dest = self.host.parent/"shared"
         for change in (dict(total_session_mib=4), dict(batch_size=2), dict(schema="decoder-shared-lengths-v1")):
             with self.assertRaises(ValueError):

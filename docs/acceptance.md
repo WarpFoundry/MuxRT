@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 按执行顺序复核候选计划（2026-12-22）
+
+[历史面板回放](../replays/evidence/graph-checkpoint/order-screen/results.json)使用五组旧记录。合并顺序时有 13 个场景与长度组合通过，两种顺序分别复核后全部保留对照计划。共同失败项是对照先执行时的预填充。没有新增 GPU 测速。五组中可能复用相同面板，计数不能作为独立样本推算总体收益。
+
+从仓库根目录执行 `PYTHONPATH="$AXONMILL" python3 -B replays/evidence/graph-checkpoint/order-screen/replay.py`，AXONMILL 指向优化器源码根目录。按共享工作进程所需的会话预算筛选，排除预算不足造成的拒绝。打包流程见[图构建器说明](../builders/graph/README.md)。
+
 ## Hyperflare 单卡独立服务对照（2026-12-22）
 
 [Qwen3.5-0.8B 对照记录](../replays/evidence/graph-checkpoint/hyperflare-baseline/)完成 SM120 文本导出和 30 次 HTTP 流式请求，服务端计数与客户端原始记录相符。BF16 权重搭配 FP8 全注意力 KV，仅作为独立参考。没有同条件 MuxRT 成绩，不参与纯 BF16、准确率或发布判定。

@@ -52,7 +52,7 @@ def check_shared(root, host, worker, optimizer):
     policy = dict(info, schema="decoder-shared-lengths-v1", lengths=[2],
                   total_session_mib=memory, max_session_mib=memory,
                   host_sha256=batch.sha(host), hardware=routes.hardware(host))
-    route = routes.package(policy, host, base, short, root/"route", memory)
+    route = routes.package(policy, host, base, short, root/"route", memory, diagnostic=True)
     group.group([base, short], root/"group", ["left", "right"], worker)
     checked = 0
     for deploy, model, tasks in ((route, "graph", ["forward", "forward"]),

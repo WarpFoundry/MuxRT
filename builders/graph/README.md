@@ -2152,6 +2152,8 @@ PYTHONPATH="$AXONMILL" python3 -S -m axonmill.compilers.select_decoder \
   --max-session-mib 1 --fallback-control > "$OUT/screened.json"
 ```
 
+正式 `--route` 入口要求 AxonMill 输出 `decoder-screen-v1` 筛选记录。旧推荐须用原始面板重新筛选。构建器核对设备、宿主、计划、批宽、两个阶段的节点数和精确长度。每个阶段的总体与两种执行顺序均需中位加速比大于 1，且配对胜数超过一半。缺记录、改动长度、拒绝原因与指标不符均停止打包。筛选只在构建时运行，服务无需读取测量数据。内部流窗口正确性测试使用固定路由，不能用于性能推荐。
+
 如果 screened.json 中 selected 为 control，直接将其用于 `builders.graph.batch` 选择原包。
 只有输出长度策略时才执行路由复验。下例对应仅 1009 通过的情况。
 其他筛选结果需调整组合，每组覆盖所有入选长度和至少一个未入选长度。

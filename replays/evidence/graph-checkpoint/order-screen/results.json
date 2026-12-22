@@ -1,0 +1,100 @@
+{
+  "decoder-routes": {
+    "pooled": [
+      4,
+      5,
+      8,
+      16
+    ],
+    "accepted": [],
+    "shared_session_mib": 4,
+    "selected_session_mib": 4,
+    "rejected": {
+      "4": [
+        "prefill.control_first"
+      ],
+      "5": [
+        "prefill.control_first"
+      ],
+      "8": [
+        "prefill.control_first"
+      ],
+      "16": [
+        "prefill.control_first"
+      ]
+    }
+  },
+  "shared-worker": {
+    "pooled": [
+      5,
+      8,
+      16
+    ],
+    "accepted": [],
+    "shared_session_mib": 4,
+    "selected_session_mib": 4,
+    "rejected": {
+      "5": [
+        "prefill.control_first",
+        "decode.control_first"
+      ],
+      "8": [
+        "prefill.control_first"
+      ],
+      "16": [
+        "prefill.control_first"
+      ]
+    }
+  },
+  "multi-route": {
+    "pooled": [
+      4,
+      8,
+      10
+    ],
+    "accepted": [],
+    "shared_session_mib": 16,
+    "selected_session_mib": 16,
+    "rejected": {
+      "4": [
+        "prefill.control_first"
+      ],
+      "8": [
+        "prefill.control_first"
+      ],
+      "10": [
+        "prefill.control_first"
+      ]
+    }
+  },
+  "opening-batches": {
+    "pooled": [
+      5,
+      10
+    ],
+    "accepted": [],
+    "shared_session_mib": 16,
+    "selected_session_mib": 16,
+    "rejected": {
+      "5": [
+        "prefill.control_first"
+      ],
+      "10": [
+        "prefill.control_first"
+      ]
+    }
+  },
+  "window/selection": {
+    "pooled": [
+      1009
+    ],
+    "accepted": [],
+    "shared_session_mib": 1,
+    "selected_session_mib": 1,
+    "rejected": {
+      "1009": [
+        "prefill.control_first"
+      ]
+    }
+  }
+}

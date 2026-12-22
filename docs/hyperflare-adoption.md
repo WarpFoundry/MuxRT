@@ -204,3 +204,5 @@ python3 -B -m unittest replays.benchmarks.test_hyperflare_baseline
 - [提交测量](../replays/evidence/graph-checkpoint/submit-cost/)中，15 步无停止检查时图间空档合计 0.008 至 0.011 ms，有检查时为 0.124 至 0.140 ms。相对 20 至 58 ms 的阶段耗时，优先级低。保留逐步停止。并发服务出现新的阻塞证据再试异步回读。
 - [关闭现有分支调度的对照](../replays/evidence/graph-checkpoint/branch-activity/)显示保留它可节省 2.48% 至 12.19%。这是已有能力。两种新拓扑的[末行需求传播](../replays/evidence/graph-checkpoint/query-dag/)通过双入口正确性检查，均未稳定加速，保留原计划。
 - 下一轮只对整图候选比较未经插桩的首 ID 和后续 15 步。出现逐题退步先按相同输入前缀复核导出、增量及服务三层。只有通过逐题、显存和反序性能检查后才更改默认值。具体引擎、长度、结果与原始证据见[外部对照](../replays/evidence/graph-checkpoint/text-suite/)。Hyperflare 当前用不同检查点，始终单列。
+
+[双入口同卡验证](../replays/evidence/graph-checkpoint/sdpa-resident/)已完成重建、槽位冲突、首步后取消与幸存输出核对。完整预算下共用进程仅少 2 MiB。扣除一份上下文预算后少 194 MiB。继续保持按资源所有者计费，未验证共享条件时不扣除预算。下一步优先复核服务层竞争和释放确认。

@@ -13,7 +13,7 @@ from builders.graph.wire import channel, receive
 
 
 def resolve(host, folder, length, decode):
-    width, info, manifest = inspect_decoder(folder, length)
+    width, info, manifest = inspect_decoder(folder, length, direct=True)
     graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
     if width != 1 or length > graph["prefix"]["prefill_rows"] or 1024+length > graph["nodes"][-1]["shape"][1]:
         raise ValueError("expected a single-block prompt on a serial decoder")

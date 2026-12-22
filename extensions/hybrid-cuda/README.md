@@ -235,3 +235,17 @@ per SM. Other shapes and decode use the previous schedule. Both layouts
 write the same state and history, so a session may switch between them.
 The check-tiles test compares controls, output rows and all FP32 state
 elements on reset and resume across 12 layouts.
+
+### Independent prefill work
+
+On devices supporting concurrent kernels, the worker can launch the filter
+and recurrent scan on a second stream while the original stream projects
+the gate. This requires CUDA BLAS, paired controls, at least 128 rows and
+a live output. A start event protects the shared inputs and a completion
+event orders the gated normalization before scratch reuse. There is no
+second weight copy. Short requests and captured decode stay on one stream.
+
+Compile check-parallel.cu with nvcc and C++17 to exercise repeated joins
+and exceptions on either branch. It returns 77 when concurrent kernels
+are unavailable. Use check-tail.sh with a serial and a parallel host for
+end-to-end comparisons across row counts and both final block kinds.

@@ -4,6 +4,7 @@
 #include "checkpoint.hpp"
 #include "ops.cuh"
 #include "scan.cuh"
+#include "parallel.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
 #include "batched.cuh"
@@ -30,6 +31,7 @@ struct Block {
 };
 
 class Decoder final : public llm::Generation {
+    Parallel parallel;
     std::optional<muxrt::cuda::StreamInterval> interval;
     void begin_interval() override {
         if (!interval) interval.emplace();
@@ -87,8 +89,10 @@ class Decoder final : public llm::Generation {
             // Pack the narrow control matrices into one GEMM. Each control
             // still sees its own head index with a stride of two head groups.
             bool paired=n>=16 && s.channels%16==0;
+            bool overlap=paired && n>=128 && live && parallel.available();
             if(paired) {
-                project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
+                if(overlap) project(x,n,{{l.qkv,qkv,s.packed()},{l.a,a,2*s.channels}});
+                else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
                 b=a+s.channels;
             } else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
             B* window=out+n*s.v();
@@ -96,56 +100,60 @@ class Decoder final : public llm::Generation {
             B* history=l.history+slot*s.history();
             float* state=l.state+slot*s.state();
             const bool reset=first==0;
-            auto prepare=[&](auto layout) {
-                constexpr bool tiled=decltype(layout)::value;
-                if(n>=s.taps) {
-                    if(s.taps==4 && n%4==0)
-                        rolling_window<tiled,4><<<dim3(blocks,n/4),128>>>(qkv,history,l.conv,window,
-                            s.packed(),reset,2*s.channels*s.key);
-                    else
-                        filter_window<tiled><<<dim3(blocks,n),128>>>(qkv,history,l.conv,window,
-                            s.packed(),s.taps,reset,2*s.channels*s.key);
-                    save_tail<<<dim3(blocks,s.taps-1),128>>>(qkv+(n+1-s.taps)*s.packed(),
-                        history,s.packed(),s.taps-1);
-                } else {
-                    filter<<<blocks,128>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset);
-                    window=qkv;
-                }
-                controls<tiled><<<n*s.channels,32>>>(window,a,b,l.bias,l.log_rate,prepared,
-                    s.channels,s.key,s.value,paired ? s.channels : 0);
-            };
-            auto scan=[&](auto width) {
-                constexpr int K=decltype(width)::value;
-                if constexpr(K!=0) {
-                    // Four subgroups per warp. Keep the register footprint
-                    // bounded for wide keys and expose at least one block per SM.
-                    constexpr int cols=K==128 ? 4 : 1;
-                    constexpr int block_cols=8*cols;
-                    if(n>=32 && n>=s.taps && s.v()%block_cols==0 &&
-                       s.v()/block_cols>=scan_blocks/2 && !(uintptr_t(window)&15)) {
-                        prepare(std::true_type{});
-                        subscan<K,8,cols><<<s.v()/block_cols,dim3(32,2)>>>(window,prepared,
-                            state,out,s.channels,s.key,s.value,n,reset);
-                        return;
+            auto recurrence=[&](cudaStream_t stream) {
+                auto prepare=[&](auto layout) {
+                    constexpr bool tiled=decltype(layout)::value;
+                    if(n>=s.taps) {
+                        if(s.taps==4 && n%4==0)
+                            rolling_window<tiled,4><<<dim3(blocks,n/4),128,0,stream>>>(qkv,history,l.conv,window,
+                                s.packed(),reset,2*s.channels*s.key);
+                        else
+                            filter_window<tiled><<<dim3(blocks,n),128,0,stream>>>(qkv,history,l.conv,window,
+                                s.packed(),s.taps,reset,2*s.channels*s.key);
+                        save_tail<<<dim3(blocks,s.taps-1),128,0,stream>>>(qkv+(n+1-s.taps)*s.packed(),
+                            history,s.packed(),s.taps-1);
+                    } else {
+                        filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset);
+                        window=qkv;
                     }
-                }
-                prepare(std::false_type{});
-                if constexpr(K!=0) {
-                    if(n>=16 && s.v()/16>=scan_blocks) {
-                        update<K,4><<<s.v()/16,dim3(32,4)>>>(window,prepared,
-                            state,out,s.channels,s.key,s.value,n,reset);
-                        return;
+                    controls<tiled><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,prepared,
+                        s.channels,s.key,s.value,paired ? s.channels : 0);
+                };
+                auto scan=[&](auto width) {
+                    constexpr int K=decltype(width)::value;
+                    if constexpr(K!=0) {
+                        // Four subgroups per warp. Keep the register footprint
+                        // bounded for wide keys and expose at least one block per SM.
+                        constexpr int cols=K==128 ? 4 : 1;
+                        constexpr int block_cols=8*cols;
+                        if(n>=32 && n>=s.taps && s.v()%block_cols==0 &&
+                           s.v()/block_cols>=scan_blocks/2 && !(uintptr_t(window)&15)) {
+                            prepare(std::true_type{});
+                            subscan<K,8,cols><<<s.v()/block_cols,dim3(32,2),0,stream>>>(window,prepared,
+                                state,out,s.channels,s.key,s.value,n,reset);
+                            return;
+                        }
                     }
+                    prepare(std::false_type{});
+                    if constexpr(K!=0) {
+                        if(n>=16 && s.v()/16>=scan_blocks) {
+                            update<K,4><<<s.v()/16,dim3(32,4),0,stream>>>(window,prepared,
+                                state,out,s.channels,s.key,s.value,n,reset);
+                            return;
+                        }
+                    }
+                    update<K,1><<<s.v()/4,dim3(32,4),0,stream>>>(window,prepared,
+                        state,out,s.channels,s.key,s.value,n,reset);
+                };
+                switch(s.key) {
+                case 64: scan(std::integral_constant<int,64>{}); break;
+                case 128: scan(std::integral_constant<int,128>{}); break;
+                case 256: scan(std::integral_constant<int,256>{}); break;
+                default: scan(std::integral_constant<int,0>{});
                 }
-                update<K,1><<<s.v()/4,dim3(32,4)>>>(window,prepared,
-                    state,out,s.channels,s.key,s.value,n,reset);
             };
-            switch(s.key) {
-            case 64: scan(std::integral_constant<int,64>{}); break;
-            case 128: scan(std::integral_constant<int,128>{}); break;
-            case 256: scan(std::integral_constant<int,256>{}); break;
-            default: scan(std::integral_constant<int,0>{});
-            }
+            if(overlap) parallel.run(recurrence,[&]{linear(x,l.z,z,n,s.v(),s.hidden);});
+            else recurrence(cudaStreamPerThread);
             if(!live) return;
             out+=(n-live)*s.v();
             z+=(n-live)*s.v();
@@ -289,6 +297,7 @@ public:
         #ifdef MUXRT_HYBRID_CUBLAS
         if(s.chunk>=16 && muxrt::cuda::Bf16Gemm::supports_full_reduction())
             gemm.emplace().prepare(nullptr,true);
+        if(gemm && s.chunk>=128 && s.channels%16==0) parallel.prepare(hardware.ordinal);
         #ifdef MUXRT_HYBRID_LT
         if(gemm) plans.emplace();
         #endif

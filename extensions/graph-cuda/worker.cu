@@ -43,7 +43,7 @@ static void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-enum class Op { native, input, embedding, matmul, transpose, add, mul, relu, softmax, linear, parallel_linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
+enum class Op { causal_filter, native, input, embedding, matmul, transpose, add, mul, relu, softmax, linear, parallel_linear, silu, silu_mul, gated, norm, residual_rms, rotary, rms_rotary, gqa };
 __global__ void map_pages(const void** directory,unsigned first,const unsigned char* base,
                           unsigned count,uint64_t stride,const unsigned char* prefix=nullptr) {
     if (prefix)
@@ -117,6 +117,21 @@ template<class T> struct TokenRows {
         return {nullptr,static_cast<const T* const*>(h->directory())};
     }
 };
+
+// Taps are ordered oldest to newest. Positions before the sequence are zero.
+// One view covers full replay, contiguous history and wrapping page directories.
+__global__ void causal_filter(TokenRows<B> x,const B* taps,B* out,
+                              int first,int count,int channels,int length) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i>=count) return;
+    int pos=first+i/channels, channel=i%channels;
+    float sum=0;
+    for (int t=max(0,length-1-pos);t<length;++t) {
+        int row=pos-(length-1-t);
+        sum=fmaf(float(x.row(row,channels)[channel]),float(taps[t*channels+channel]),sum);
+    }
+    out[i]=B(sum);
+}
 
 __device__ __forceinline__ float element(Op op,const B* a,const B* b,int i) {
     float v=0.f;
@@ -476,6 +491,13 @@ struct Instruction {
             check(cudaMemcpy(out,data.data(),data.size()*sizeof(B),cudaMemcpyHostToDevice));
             return;
         }
+        if (op==Op::causal_filter) {
+            auto x=append ? TokenRows<B>::paged(frame.input(args[0].input),end)
+                          : TokenRows<B>{args[0].get(frame,0)};
+            causal_filter<<<(rows*n+255)/256,256>>>(x,args[1].weight,out,first,rows*n,n,args[1].shape[0]);
+            check(cudaGetLastError());
+            return;
+        }
         const auto* a = args[0].get(frame,first,last_only);
         if (op==Op::linear || op==Op::gated) {
             auto dispatch=project(panels::ContiguousRows{a,out},rows);
@@ -546,12 +568,12 @@ struct Instruction {
 static Op resolve(const string& name, const Shape& shape, const std::vector<Operand>& args, float eps, int width) {
     static const std::map<string,Op> ops = {{"input",Op::input},{"embedding",Op::embedding},{"matmul",Op::matmul},
         {"transpose",Op::transpose},{"softmax",Op::softmax},{"relu",Op::relu},
-        {"add",Op::add},{"mul",Op::mul},{"linear",Op::linear},{"silu",Op::silu},
+        {"causal_filter",Op::causal_filter},{"add",Op::add},{"mul",Op::mul},{"linear",Op::linear},{"silu",Op::silu},
         {"rms",Op::norm},{"rotary",Op::rotary},{"causal_gqa",Op::gqa},{"causal_sdpa",Op::gqa}};
     require(ops.count(name), "unknown graph op "+name);
     const Op op = ops.at(name);
     size_t count = op==Op::input ? 0 : op==Op::rotary || op==Op::gqa ? 3 :
-        op==Op::matmul || op==Op::add || op==Op::mul || op==Op::linear || op==Op::norm ? 2 : 1;
+        op==Op::matmul || op==Op::add || op==Op::mul || op==Op::linear || op==Op::norm || op==Op::causal_filter ? 2 : 1;
     require(args.size()==count, "wrong operand count for "+name);
     if (!count) return op;
     if (op==Op::embedding) {
@@ -559,7 +581,10 @@ static Op resolve(const string& name, const Shape& shape, const std::vector<Oper
         return op;
     }
     Shape expected = args[0].shape;
-    if (op==Op::linear) {
+    if (op==Op::causal_filter)
+        require(!args[0].weight && args[1].weight && args[1].shape[1]==expected[1],
+                "invalid causal filter channels");
+    else if (op==Op::linear) {
         require(args[1].weight && args[1].shape[1]==expected[1] && expected[0]<=65535,
                 "invalid projection");
         expected[1]=args[1].shape[0];

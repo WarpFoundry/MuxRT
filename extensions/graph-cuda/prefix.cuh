@@ -18,6 +18,7 @@ struct Prefix {
     std::map<string,string> views;
     // One immutable allocation per weight and one Prefix per lowering.
     std::map<const B*,uint32_t> proven_masks;
+    std::map<string,uint32_t> filter_spans;
     std::map<string,uint32_t> windows, bias_spans, rings, scores;
     Json states = Json::object(), groups = Json::array();
 
@@ -98,6 +99,7 @@ struct Prefix {
                 history.insert(views.count(id) ? views.at(id) : id);
             }
             const auto& n=nodes.at(i);
+            if (n.at("op")=="causal_filter") history.insert(n.at("args").at(0).get<string>());
             if (causal_op(n.at("op"))) {
                 history.insert(n.at("args").at(1).get<string>());
                 history.insert(n.at("args").at(2).get<string>());
@@ -126,6 +128,8 @@ struct Prefix {
             const auto& args=node.at("args");
             auto id="n"+std::to_string(i);
             ids.emplace(id,i);
+            if (node.at("op")=="causal_filter")
+                check(args.at(0).get<string>(),filter_spans.at(id));
             if (causal_op(node.at("op"))) {
                 require(!windows.count(args.at(1).get<string>()) && !windows.count(args.at(2).get<string>()),
                         "unbounded attention history");
@@ -188,6 +192,12 @@ struct Prefix {
         case Op::embedding:
         case Op::input:
             if (declared=="rows") return Axis::rows;
+            break;
+        case Op::causal_filter:
+            if (a==Axis::rows && b==Axis::weight && declared=="rows") {
+                filter_spans.emplace("n"+std::to_string(i),args[1].shape[0]);
+                return Axis::rows;
+            }
             break;
         case Op::gqa:
             if (a==Axis::rows && b==Axis::rows && args[2].axis==Axis::rows && declared=="rows")

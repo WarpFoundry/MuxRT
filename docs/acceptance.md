@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## 有限历史与完整 KV 共存（2026-12-22）
+
+单卡 RTX 5060 Ti，宿主 93250467，CUDA 工作进程从该提交加本次 graph-cuda 改动构建，目标 SM120。工作进程 SHA-256 为 `adc4ce92899f2c09cdb5caca82aa4f1ccb79b8c518f0b9138eddc8ae9728afbb`。按 AxonMill 09698d2 的 `docs/prefix-plan.md` 中 Causal convolution history 一节复测。
+
+- Torch Export 与 ONNX 独立导入同一个 4 行、5 通道因果滤波图，图和权重摘要一致。两种入口各经服务和驻留进程运行 6 组输入，包含第 17 行跨页及后续短请求。与整段参考相比最大绝对误差为零。将窗口伪造为 3 行均在原生检查时被拒绝。
+- 另构建含独立滤波与全注意力分支的合成解码图，容量 193，滤波输入占 3 个环形页，完整 KV 不裁剪。提示长度 1、3、16、17、65、129、178，各生成 16 个 ID。完整重算及分页、环形两种增量执行（每批上限分别为 1、7、16 行）均验证全部位置的 logits 和生成 ID。两个执行入口与独立整段参考一致。
+- 仅验证这些图的历史依赖和读写。尚未实现矩阵递归状态，未运行完整 Qwen3.5 或 Hyperflare 性能与质量验收。
+
 ## Hyperflare 主基线（2026-12-22，未达标）
 
 [验收口径](requirements.md#hyperflare-基线验收)已更新。现有[独立服务记录](../replays/evidence/graph-checkpoint/hyperflare-baseline/)缺少同精度、同服务边界的 MuxRT 原生对照和带标签的质量结果。旧 ABI 1 兼容包、其他模型及其他引擎的成绩均不计入本项。

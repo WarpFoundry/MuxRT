@@ -14,6 +14,20 @@ builders/tools/build-decoder-bundle.sh "$VERSION" "$DIST" "$OPTIMIZER" "$CHECKPO
 
 For a pair of trusted exports of one checkpoint, append `--from-graphs model.onnx model.pt2`. The offline tools verify the sources and prepare a native package. To import a single graph manually, extract both archives into a new prefix and run AxonMill's `builders/tools/install.sh "$PREFIX"` before invoking `"$PREFIX/bin/axonmill-graph" --muxrt "$PREFIX/bin/muxrt" model.onnx new-directory`. Only the offline optimizer invokes this importer. MuxRT never starts it.
 
+## Causal filter state
+
+A `causal_filter` node reads a token-major BF16 activation [T,C] and an
+immutable BF16 tap matrix [K,C]. Each channel uses taps from oldest to
+newest. Negative input positions contribute zero. The worker accumulates
+in FP32 and stores BF16. The output retains the input shape.
+
+In append mode the producer owns the history. A window must cover K
+rows including the current position, even when a prompt spans multiple
+pages. The native inspector checks each reader independently. A shared
+unrestricted attention reader requires the full history. Session pages,
+eviction and replay use the existing graph state protocol. This does
+not implement a recurrent matrix update.
+
 ## Check continuations during offline plan selection
 
 With AxonMill 73f61dd or later, use independent prompts to check that a

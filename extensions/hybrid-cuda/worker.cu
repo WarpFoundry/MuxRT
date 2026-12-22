@@ -254,11 +254,20 @@ class Decoder final : public llm::Generation {
                 // incomplete rows on the original projection schedule.
                 B* activation=gate;
                 const int elements=live*s.inner;
-                if(live%16==0 && l.up==l.gate+size_t(s.inner)*s.hidden &&
+                const int tiled=live/16*16;
+                if(tiled && l.up==l.gate+size_t(s.inner)*s.hidden &&
                    3ull*total+3ull*elements<=s.scratch()) {
-                    linear(unit,l.gate,gate,live,2*s.inner,s.hidden);
+                    linear(unit,l.gate,gate,tiled,2*s.inner,s.hidden);
                     activation=gate+2*elements;
-                    packed_activation<<<(elements+2047)/2048,256>>>(gate,activation,s.inner,elements);
+                    int bulk=tiled*s.inner;
+                    packed_activation<<<(bulk+2047)/2048,256>>>(gate,activation,s.inner,bulk);
+                    if(tiled<live) {
+                        const B* suffix=unit+tiled*s.hidden;
+                        B* tail=activation+bulk;
+                        linear(suffix,l.gate,tail,live-tiled,s.inner,s.hidden);
+                        linear(suffix,l.up,gate,live-tiled,s.inner,s.hidden);
+                        combine<<<(elements-bulk+255)/256,256>>>(tail,gate,elements-bulk,true);
+                    }
                 } else {
                     project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
                     combine<<<(elements+255)/256,256>>>(gate,up,elements,true);

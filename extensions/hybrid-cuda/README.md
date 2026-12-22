@@ -138,11 +138,12 @@ worker projects both adjacent control matrices together. Each row stores
 the first control followed by the second. The scan still consumes one
 float4 per head.
 
-For complete 16-row groups the feed-forward layer can use one GEMM for
-adjacent gate and up weights. The activation reads both vectors from
-each output row and writes a compact matrix in unused mixer scratch.
+For the largest prefix of complete 16-row groups the feed-forward layer
+can use one GEMM for adjacent gate and up weights. The activation reads
+both vectors from each output row and writes a compact matrix in unused
+mixer scratch.
 The SiLU result is still rounded to BF16 before multiplication. The
-worker keeps separate projections for partial groups, disjoint weights
+worker keeps separate projections for the remaining rows, disjoint weights
 or insufficient scratch. No extra device allocation is required.
 
 Four-tap causal filters can reuse input samples across four consecutive

@@ -25,3 +25,5 @@ AxonMill 重新生成的[双入口制品](graphs.sha256)与[上轮](../cross-ord
 原始权重直接导入，正逆序各 864 个位置的 ID 和分数均与两图一致。300 轮生命周期、175 次窗口、1152 次题集切分与 16 次双会话检查通过。[冻结拓扑](bundle/topology/)匹配 88/88 个位置。对同一安装目录再执行 verify-topology.sh，[额外 44 条输入](holdout/comparison.json)与上一版本相同，固定前缀复算仍有 4/352 处与源图不同，连续生成前缀匹配 342/352。两入口无状态差异，不能宣称数值等价。
 
 使用相同安装包，清除 LD_LIBRARY_PATH、CUDA_HOME、MUXRT_CUBLAS_ROOT，将 XDG_DATA_HOME 指向空目录。对 PT2 执行 [check.sh](../../../../../extensions/hybrid-cuda/check.sh)，动态加载器日志记录 6 次查找 libcublas.so.13，未见初始化。[续写与切分](fallback.log)和重新导入后运行的[双槽请求](fallback.json)通过。未在其他物理 GPU 上复测。日志首行省略临时目录。
+
+另从 runtime 压缩包独立解压，未安装 builder，沿用无 cuBLAS 的配置。将 PATH 限制在安装目录的 bin，按包内 README 的顺序两次交替运行两个本地检查点的 chat 示例。两次英文回答都包含 Paris，中文回答都包含北京，同一命令两次标准输出逐字节相同。这是命令行可用性检查，不计入 384 题评分。

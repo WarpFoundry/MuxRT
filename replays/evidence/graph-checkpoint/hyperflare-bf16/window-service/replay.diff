@@ -1,0 +1,35 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -60,7 +60,7 @@
+     size_t score_limit=0;
+     DecodeInput* input;
+     std::vector<muxrt::cuda::CapturedGraph> decode;
+-    muxrt::cuda::ReplayShapes<std::tuple<int,int,bool>,muxrt::cuda::CapturedGraph> prefill;
++    muxrt::cuda::ReplayShapes<std::tuple<int,int,int,int,bool,bool>,muxrt::cuda::CapturedGraph> prefill;
+     #ifdef MUXRT_HYBRID_CUBLAS
+     std::optional<muxrt::cuda::Bf16Gemm> gemm;
+     #ifdef MUXRT_HYBRID_LT
+@@ -296,9 +296,10 @@
+ #endif
+         muxrt::cuda::CapturedGraph* replay=nullptr;
+ #ifndef MUXRT_CAPTURE_OPERANDS
+-        if(first==0 && n>1 && row.need_logits && row.greedy_token &&
++        if(n>1 && (!row.need_logits || row.greedy_token) &&
+            size_t(n)*sizeof(int)<=size_t(s.vocab)*sizeof(B))
+-            replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr});
++            replay=prefill.find_or_prepare({int(row.cache.ids[0]),first,n,int(row.prefill_window),
++                                            row.need_logits,row.greedy_logprob!=nullptr});
+ #endif
+         auto launch=[&](const DecodeInput* step) {
+             if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
+@@ -391,6 +392,10 @@
+ #endif
+             decode[row.cache.ids[0]*2+(row.greedy_logprob!=nullptr)].run_to_host([&]{launch(input);},selection,&pick,bytes,
+                                                 {input,&current,sizeof(current)});
++        } else if(replay && !row.need_logits) {
++            check(cudaMemcpy(logits,tokens.ids,size_t(n)*sizeof(int),cudaMemcpyHostToDevice));
++            replay->run([&]{launch(nullptr);});
++            return {};
+         } else if(replay) {
+             // The classifier writes logits only after the embedding lookup.
+             replay->run_to_host([&]{launch(nullptr);},selection,&pick,bytes,

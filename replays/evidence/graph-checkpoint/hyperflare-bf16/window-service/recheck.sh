@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+panel=$(realpath -e "${1:?questions.json}")
+cd "$(dirname "$0")"
+bench=$(realpath ../../../../benchmarks/decoder_panel)
+prompts=../../hyperflare-baseline/samples.json
+source=../graphs/reloaded.json
+jq -es -f "$bench/windows.jq" {windows,replay}/run*.json | cmp - summary.json
+work=$(mktemp)
+trap 'rm -f "$work"' EXIT
+for build in trial standard; do
+    (cd .. && sha256sum -c "window-service/$build/history.sha256" >/dev/null)
+    mapfile -t captures < <(awk '{print "../" $2}' "$build/history.sha256")
+    test "${#captures[@]}" = 40
+    paired=$build/paired
+    rc=0
+    "$bench/paired-graphs.sh" --report-peer-drift "$prompts" "$panel" "$paired/pt2" "$paired/onnx" "$source" >"$work" || rc=$?
+    cmp "$work" "$paired/report.json"
+    test "$rc" = 1
+    for kind in pt2 onnx; do
+        jq -nc --slurpfile t "$paired/$kind/first.json" --slurpfile q "$paired/$kind/quality.json" '
+            ([$t[0].samples[].local | {ok:{token_ids:.ids,token_logprobs:.token_logprobs}}] +
+             [$q[0].samples[] | {ok:{token_ids:[.local],token_logprobs:[.local_logprob]}}]) |
+            (. + reverse)[]' >"$work"
+        test "$(sha256sum <"$work" | cut -d' ' -f1)" = "$(jq -r .replies "$build/direct.json")"
+        grep -Fxq "$(jq -r .worker "$build/direct.json")  $kind/worker" "$paired/sha256.txt"
+        grep -Fxq "$(jq -r .host "$build/direct.json")  host" "$paired/sha256.txt"
+        rc=0
+        "$bench/archive-quality.sh" "$panel" "$source" "$paired/$kind/quality.json" "${captures[@]}" >"$work" || rc=$?
+        cmp "$work" "$build/$kind-history.json"
+        test "$rc" = 1
+    done
+    cmp "$build/pt2-history.json" "$build/onnx-history.json"
+    jq -e --slurpfile report "$paired/report.json" --slurpfile history "$build/pt2-history.json" \
+          --slurpfile life "$build/lifecycle.json" '
+      .passed==false and .quality_ok==false and .timing_ok==$report[0].timing_ok and
+      .history==$history[0] and (.history.lost|length)>0 and .quality==$report[0].pt2.quality and
+      .cycles==300 and .cycles==$life[0].progress[-1].cycles and
+      .peer_score_drift==$report[0].peer_score_drift' "$build/verdict.json"
+done

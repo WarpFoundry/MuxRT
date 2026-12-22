@@ -1,0 +1,306 @@
+[
+  {
+    "cap": 256,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.2619475,
+          "decode15_ms": 60.950612
+        },
+        "limited": {
+          "first_ms": 5.1407855,
+          "decode15_ms": 61.0677765
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.463032,
+          "decode15_ms": 61.1619025
+        },
+        "limited": {
+          "first_ms": 6.761455,
+          "decode15_ms": 61.1689375
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.7001585,
+          "decode15_ms": 61.959248
+        },
+        "limited": {
+          "first_ms": 17.106728,
+          "decode15_ms": 61.9494145
+        }
+      }
+    ]
+  },
+  {
+    "cap": 127,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.071839,
+          "decode15_ms": 60.9416995
+        },
+        "limited": {
+          "first_ms": 5.088014,
+          "decode15_ms": 60.9134265
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.2828715,
+          "decode15_ms": 61.145027
+        },
+        "limited": {
+          "first_ms": 10.556683,
+          "decode15_ms": 61.053384
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.139999,
+          "decode15_ms": 61.878436
+        },
+        "limited": {
+          "first_ms": 23.7080915,
+          "decode15_ms": 61.807358
+        }
+      }
+    ]
+  },
+  {
+    "cap": 127,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.0499685,
+          "decode15_ms": 61.0069355
+        },
+        "limited": {
+          "first_ms": 5.108998,
+          "decode15_ms": 60.994104
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.298496,
+          "decode15_ms": 61.174237
+        },
+        "limited": {
+          "first_ms": 10.506531,
+          "decode15_ms": 61.080865
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.226041,
+          "decode15_ms": 61.8928605
+        },
+        "limited": {
+          "first_ms": 23.7867265,
+          "decode15_ms": 61.9104
+        }
+      }
+    ]
+  },
+  {
+    "cap": 256,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.0281485,
+          "decode15_ms": 61.0075305
+        },
+        "limited": {
+          "first_ms": 5.0683845,
+          "decode15_ms": 60.974396
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.3829325,
+          "decode15_ms": 61.1398895
+        },
+        "limited": {
+          "first_ms": 6.3388865,
+          "decode15_ms": 61.200897
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.309335,
+          "decode15_ms": 61.8560075
+        },
+        "limited": {
+          "first_ms": 17.1887465,
+          "decode15_ms": 61.8540455
+        }
+      }
+    ]
+  },
+  {
+    "cap": 256,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.018177,
+          "decode15_ms": 60.898396
+        },
+        "limited": {
+          "first_ms": 5.006726,
+          "decode15_ms": 60.9287405
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.2763735,
+          "decode15_ms": 61.085293
+        },
+        "limited": {
+          "first_ms": 6.305317,
+          "decode15_ms": 61.058985
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.027226,
+          "decode15_ms": 61.8384195
+        },
+        "limited": {
+          "first_ms": 16.7905245,
+          "decode15_ms": 61.800845
+        }
+      }
+    ]
+  },
+  {
+    "cap": 127,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.0473355,
+          "decode15_ms": 60.9042125
+        },
+        "limited": {
+          "first_ms": 5.054228,
+          "decode15_ms": 60.970215
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.3515245,
+          "decode15_ms": 61.125018
+        },
+        "limited": {
+          "first_ms": 10.3953325,
+          "decode15_ms": 61.092231
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.1887035,
+          "decode15_ms": 61.8695425
+        },
+        "limited": {
+          "first_ms": 23.6863275,
+          "decode15_ms": 61.901401
+        }
+      }
+    ]
+  },
+  {
+    "cap": 127,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.066821,
+          "decode15_ms": 61.0679485
+        },
+        "limited": {
+          "first_ms": 5.532811,
+          "decode15_ms": 60.9490565
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.509624,
+          "decode15_ms": 61.0694375
+        },
+        "limited": {
+          "first_ms": 10.512937,
+          "decode15_ms": 61.1369255
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.3612205,
+          "decode15_ms": 61.908452
+        },
+        "limited": {
+          "first_ms": 23.887251,
+          "decode15_ms": 61.8603875
+        }
+      }
+    ]
+  },
+  {
+    "cap": 256,
+    "buckets": [
+      {
+        "tokens": 16,
+        "original": {
+          "first_ms": 5.0601645,
+          "decode15_ms": 61.0010335
+        },
+        "limited": {
+          "first_ms": 5.073747,
+          "decode15_ms": 60.990564
+        }
+      },
+      {
+        "tokens": 128,
+        "original": {
+          "first_ms": 6.370973,
+          "decode15_ms": 61.1413955
+        },
+        "limited": {
+          "first_ms": 6.3108185,
+          "decode15_ms": 61.1638255
+        }
+      },
+      {
+        "tokens": 512,
+        "original": {
+          "first_ms": 16.2246745,
+          "decode15_ms": 61.8682885
+        },
+        "limited": {
+          "first_ms": 16.9077815,
+          "decode15_ms": 61.839417
+        }
+      }
+    ]
+  }
+]

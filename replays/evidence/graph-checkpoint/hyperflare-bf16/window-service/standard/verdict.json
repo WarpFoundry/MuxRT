@@ -1,0 +1,64 @@
+{
+  "timing_ok": false,
+  "quality_ok": false,
+  "peer_score_drift": [],
+  "history": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "prior_captures": 40,
+    "historical_only": [
+      7127,
+      7324
+    ],
+    "required": 109,
+    "lost": [
+      4774,
+      7127,
+      7324,
+      7730,
+      11275
+    ]
+  },
+  "original": {
+    "correct": 103,
+    "matches": 365,
+    "lost": [],
+    "peer_only_correct": [
+      7677,
+      4774,
+      7730,
+      11275
+    ],
+    "required_correct": 107
+  },
+  "quality": {
+    "local": 105,
+    "peer": 106,
+    "lost": [
+      4774,
+      7730,
+      11275
+    ],
+    "gained": [
+      7610,
+      2405
+    ]
+  },
+  "cycles": 300,
+  "residency": {
+    "pt2": {
+      "interval_ms": 10,
+      "worker_mib": 1680,
+      "peer_mib": 1658,
+      "worker_samples": 468,
+      "peer_samples": 533
+    },
+    "onnx": {
+      "interval_ms": 10,
+      "worker_mib": 1680,
+      "peer_mib": 1658,
+      "worker_samples": 468,
+      "peer_samples": 538
+    }
+  },
+  "passed": false
+}

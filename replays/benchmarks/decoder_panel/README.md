@@ -371,3 +371,20 @@ The extra argument is accepted only for self timing. These reports use
 mode `windows`, so release comparisons reject them. The summarizer
 requires identical IDs and log probabilities on all prompts including
 warmups and checks agreement across runs. Times are in milliseconds.
+
+## Check the direct checkpoint against the exported graphs
+
+After check-bundle.sh, use the host unpacked from the same runtime archive
+and the original sharded model (not either exported artifact).
+
+```sh
+bash check-direct.sh "$HOST" "$CHECKPOINT" "$PROMPTS" "$QUESTIONS" "$REPORT/paired"
+```
+
+This requires a timing panel with local_source_sha256. It checks those file
+digests, imports the standard model with a 1024-token context, then runs the
+timing prompts and questions in both orders. Only the runtime bin directory
+is on PATH during import and generation. Both sequences must reproduce the
+IDs and log probabilities from both measured local graph paths. The result
+records the host, worker and response digests. This check measures parity
+and does not qualify a model for release.

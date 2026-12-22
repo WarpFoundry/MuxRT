@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Compare direct, sharded checkpoint imports with both previously measured graph imports.
+set -euo pipefail
+[[ $# == 5 ]] || { echo 'expected HOST CHECKPOINT PROMPTS QUESTIONS PAIRED_DIR' >&2; exit 2; }
+host=$(realpath -e "$1")
+source_dir=$2 prompts=$3 questions=$4 paired=$5
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+export MUXRT_CACHE="$work/cache"
+digest() { sha256sum <"$1" | cut -d' ' -f1; }
+host_sha=$(digest "$host")
+grep -Fxq "$host_sha  host" "$paired/sha256.txt"
+jq -er '.local_source_sha256|to_entries|select(length>0)[]|
+    if (.key|test("^[a-zA-Z0-9_.-]+$")) and (.value|test("^[a-f0-9]{64}$"))
+    then "\(.value)  \(.key)" else error("invalid source digest") end' "$prompts" >"$work/source"
+(cd "$source_dir" && sha256sum -c - <"$work/source") >&2
+PATH=$(dirname "$host") "$host" import "$source_dir" "$work/model" --context-tokens 1024 >&2
+name=$(jq -er .model "$work/model/package/muxrt_model.json")
+worker_sha=$(digest "$work/model/package/worker")
+jq -c --arg name "$name" --slurpfile panel "$questions" '
+    def request($ids;$n): {model:$name,task:"generate",input:{input_ids:$ids,max_new_tokens:$n,
+        temperature:0,top_k:1,return_logprobs:true}};
+    ([.samples[]|request(.prompt;16)] + [$panel[0].rows[]|request(.tokens;1)]) |
+    (. + reverse) | to_entries[] | .value + {id:(.key|tostring)}
+' "$prompts" | PATH=$(dirname "$host") "$host" stream "$work/model/deploy.json" --reuse >"$work/raw"
+for kind in pt2 onnx; do
+    trace=$paired/$kind
+    jq -es --arg ps "$(digest "$prompts")" --arg qs "$(digest "$questions")" \
+        --slurpfile t "$trace/first.json" --slurpfile q "$trace/quality.json" '
+        ([$t[0].samples[].local | [.ids,.token_logprobs]] +
+         [$q[0].samples[] | [[.local],[.local_logprob]]]) as $expected |
+        ($t|length)==1 and ($q|length)==1 and $t[0].panel_sha256==$ps and $q[0].panel_sha256==$qs and
+        ($t[0].samples|length)==30 and ($q[0].samples|length)==384 and
+        all($expected[:30][]; (.[0]|length)==16 and (.[1]|length)==16) and
+        map([.ok.token_ids,.ok.token_logprobs])==($expected+($expected|reverse))' "$work/raw" >/dev/null
+done
+jq -nc --arg host "$host_sha" --arg worker "$worker_sha" --arg replies "$(digest "$work/raw")" \
+    --arg prompts "$(digest "$prompts")" --arg questions "$(digest "$questions")" \
+    '{host:$host,worker:$worker,replies:$replies,prompts:$prompts,questions:$questions,
+      orders:["forward","reverse"],graphs:["pt2","onnx"],positions_per_order:864}'

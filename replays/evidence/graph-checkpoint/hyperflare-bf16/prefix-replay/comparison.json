@@ -1,0 +1,139 @@
+{
+  "panel_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "prompts": 30,
+  "runs": {
+    "local": {
+      "first_matches": 29,
+      "prefix_tokens": 430,
+      "shared_scores": 403,
+      "shared_mae": 0.016323014868032067
+    },
+    "vector": {
+      "first_matches": 29,
+      "prefix_tokens": 430,
+      "shared_scores": 403,
+      "shared_mae": 0.016323014868032067,
+      "device_ms": {
+        "16": 4.60224,
+        "128": 5.819296,
+        "512": 15.57904
+      }
+    },
+    "binary": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 403,
+      "shared_mae": 0.015644165788918793,
+      "device_ms": {
+        "16": 4.6003835,
+        "128": 5.8374715,
+        "512": 15.587967
+      }
+    },
+    "pad": {
+      "first_matches": 29,
+      "prefix_tokens": 430,
+      "shared_scores": 403,
+      "shared_mae": 0.016323014868032067,
+      "device_ms": {
+        "16": 4.600175,
+        "128": 5.8179515,
+        "512": 15.585376
+      }
+    },
+    "main": {
+      "first_matches": 30,
+      "prefix_tokens": 436,
+      "shared_scores": 403,
+      "shared_mae": 0.015280236454368075,
+      "device_ms": {
+        "16": 4.6774555,
+        "128": 6.3757595,
+        "512": 18.0630555
+      }
+    }
+  },
+  "retention": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "required": 106,
+    "unstable_peer": [],
+    "failed_probes": false,
+    "candidates": {
+      "vector": {
+        "correct": 107,
+        "lost": [
+          7127,
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "binary": {
+        "correct": 103,
+        "lost": [
+          4774,
+          7324,
+          7441,
+          11037
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "pad": {
+        "correct": 106,
+        "lost": [
+          4774,
+          7127,
+          7324,
+          7441
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "main": {
+        "correct": 105,
+        "lost": [
+          4774,
+          7127,
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      }
+    }
+  },
+  "observed_schedules": [
+    {
+      "members": [
+        "vector"
+      ],
+      "frontier": [
+        "vector"
+      ]
+    },
+    {
+      "members": [
+        "binary"
+      ],
+      "frontier": [
+        "binary"
+      ]
+    },
+    {
+      "members": [
+        "pad"
+      ],
+      "frontier": [
+        "pad"
+      ]
+    },
+    {
+      "members": [
+        "main"
+      ],
+      "frontier": [
+        "main"
+      ]
+    }
+  ]
+}

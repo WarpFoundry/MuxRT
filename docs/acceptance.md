@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**固定历史回放**　[四版比较](../replays/evidence/graph-checkpoint/hyperflare-bf16/prefix-replay/) 固定历史后均匹配 474/480 个位置。补齐投影尾行及改分组归约均增加丢题，未启用。
+
 **分块布局实验**　[复测数据及补丁](../replays/evidence/graph-checkpoint/hyperflare-bf16/tile-records/) 两个图入口各两轮的六项时延均过线，512 首 ID 同轮快 0.52–0.86 ms。107/384，仍漏对照 2 题，未启用。
 
 **隔离分块实验**　[完整数据及补丁](../replays/evidence/graph-checkpoint/hyperflare-bf16/chunk-policy/) 512 首 ID 同轮慢 0.67–1.11 ms。107/384，仍漏对照 2 题，未启用。

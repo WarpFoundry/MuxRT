@@ -1,0 +1,51 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -242,16 +242,22 @@
+     const B* q=packed+(h/heads)*heads*(2*keys+values)+head*keys;
+     const B* k=q+heads*keys;
+     float qq=0,kk=0;
+-    for(int j=threadIdx.x;j<keys;j+=32) {
++    for(int j=threadIdx.x;j<keys;j+=(Log ? 8 : 32)) {
+         int at=Tiled ? tile_index(j) : j;
+         float u=float(q[at]),z=float(k[at]);
+         qq+=u*u; kk+=z*z;
+     }
+-    float iq=rsqrtf(sum(qq)+1e-6f),ik=rsqrtf(sum(kk)+1e-6f);
++    if constexpr(Log) {
++        for(int mask=4;mask;mask/=2) {
++            qq+=__shfl_xor_sync(0xffffffff,qq,mask);
++            kk+=__shfl_xor_sync(0xffffffff,kk,mask);
++        }
++    } else { qq=sum(qq); kk=sum(kk); }
++    float iq=rsqrtf(qq+1e-6f),ik=rsqrtf(kk+1e-6f);
+     if(!threadIdx.x) {
+         int offset=h+(h/heads)*gate_padding;
+         float dt=float(a[offset])+float(bias[head]);
+-        float power=-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt)));float decay=Log?power:expf(power);
++        float power=-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt)));float decay=Log ? power*1.4426950408889634f : expf(power);
+         prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[offset])))));
+     }
+ }
+--- a/extensions/hybrid-cuda/chunk.cuh
++++ b/extensions/hybrid-cuda/chunk.cuh
+@@ -28,7 +28,7 @@
+         if(15-j>r) after+=gates[15-j].z;
+         if(j>c && j<=r) interval+=gates[j].z;
+     }
+-    float f=expf(before),g=expf(after),s=rsqrtf(float(K));
++    float f=exp2f(before),g=exp2f(after),s=rsqrtf(float(K));
+     window+=min(t+r,steps-1)*stride+h*K;
+     vectors+=b*48*K;
+     weights+=b*544;
+@@ -59,9 +59,9 @@
+         store_matrix_sync(gram[warp],acc,16,mem_row_major);
+     }
+     __syncthreads();
+-    float coeff=expf(interval);
++    float coeff=exp2f(interval);
+     weights[256+lane_index(r,c)]=B(c<=r ? gram[1][i]*coeff*s : 0.f);
+-    float lower=c<r ? gram[0][i]*p.w*coeff : 0.f;
++    float lower=c<r ? gram[0][i]*coeff*p.w : 0.f;
+     tri[0][i]=lower;
+     inv[0][i]=float(c==r)-lower;
+     #pragma unroll

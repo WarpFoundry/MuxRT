@@ -1,0 +1,37 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -53,6 +53,7 @@
+     #ifdef MUXRT_HYBRID_LT
+     std::optional<muxrt::cuda::Bf16Lt> plans;
+     #endif
++    bool prefill=false;
+     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+         // Preserve the scalar reduction on incomplete tiles and decode rows.
+         int bulk=gemm && n%16==0 ? rows/16*16 : 0;
+@@ -62,6 +63,18 @@
+             #endif
+                 gemm->product(w,x,y,n,k,bulk);
+         }
++        // The final classifier owns logits only after all block projections.
++        // Stage a complete BF16 tile without extending KV or recurrent state.
++        if(rows>bulk && prefill && gemm && n%16==0 && k%16==0 &&
++           y!=logits && (size_t(n)+k)*16<=s.vocab) {
++            const int tail=rows-bulk;
++            B* out=logits+16*k;
++            check(cudaMemcpyAsync(logits,x+bulk*k,2ull*tail*k,cudaMemcpyDeviceToDevice));
++            check(cudaMemsetAsync(logits+tail*k,0,2ull*(16-tail)*k));
++            gemm->product(w,logits,out,n,k,16);
++            check(cudaMemcpyAsync(y+bulk*n,out,2ull*tail*n,cudaMemcpyDeviceToDevice));
++            return;
++        }
+         if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k);
+     }
+     #endif
+@@ -239,6 +252,7 @@
+         operands.begin(first,row.need_logits);
+ #endif
+         auto launch=[&](const DecodeInput* step) {
++            prefill=n>1;
+             if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
+             else gather<<<n,256>>>(tokens,embedding,x,s.hidden);
+             // The down projection stays in y until the next normalization.

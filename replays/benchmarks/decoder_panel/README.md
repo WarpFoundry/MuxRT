@@ -259,3 +259,19 @@ device intervals of every prefill chunk and groups requests by whether
 their full length is divisible by 16. The script rejects changed first
 IDs. It measures local scheduling changes separately from the independent
 peer latency and accuracy checks.
+
+## Replaying identical histories
+
+Run `replay-prefixes.sh HOST CHECKPOINT PROMPTS PAIRED_TIMING CANDIDATE_TRACE`
+with a greedy capture from the loopback client and the matching output of
+`trace.sh`. Each request contains the original prompt and zero to fifteen
+previous peer tokens. There is no session reuse across histories. The script
+checks the final cached length and verifies each first prediction and score
+against the candidate trace. Each pair in `predictions` contains the selected
+ID and its log probability in prompt-major order.
+
+`matches` includes all recomputed positions, even after the natural streams
+have diverged. `shared_decode` excludes the first prediction and compares
+incremental and recomputed choices against the peer only while their input
+histories agree. The first different choice still has a shared input. This
+diagnostic neither scores labelled answers nor measures service latency.

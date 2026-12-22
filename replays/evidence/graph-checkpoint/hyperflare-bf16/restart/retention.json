@@ -1,0 +1,59 @@
+{
+  "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+  "required": 109,
+  "unstable_peer": [
+    241,
+    838,
+    770,
+    562,
+    765,
+    7127,
+    7475,
+    7610,
+    7324,
+    7677,
+    8569,
+    7730,
+    10964,
+    11203,
+    11275,
+    2399
+  ],
+  "failed_probes": false,
+  "candidates": {
+    "control": {
+      "correct": 108,
+      "lost": [
+        7324,
+        7677,
+        11275
+      ],
+      "invalid": [],
+      "eligible": false
+    },
+    "residual": {
+      "correct": 104,
+      "lost": [
+        4774,
+        7127,
+        7324,
+        7677,
+        7730
+      ],
+      "invalid": [],
+      "eligible": false
+    },
+    "both": {
+      "correct": 104,
+      "lost": [
+        4774,
+        7127,
+        7324,
+        7677,
+        7730
+      ],
+      "invalid": [],
+      "eligible": false
+    }
+  }
+}

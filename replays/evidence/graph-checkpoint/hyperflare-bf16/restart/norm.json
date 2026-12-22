@@ -1,0 +1,44 @@
+[
+  {
+    "width": 512,
+    "residual": false,
+    "elements": 524288,
+    "original": 3,
+    "tree": 4
+  },
+  {
+    "width": 512,
+    "residual": true,
+    "elements": 524288,
+    "original": 5,
+    "tree": 8
+  },
+  {
+    "width": 1024,
+    "residual": false,
+    "elements": 1048576,
+    "original": 17,
+    "tree": 15
+  },
+  {
+    "width": 1024,
+    "residual": true,
+    "elements": 1048576,
+    "original": 8,
+    "tree": 7
+  },
+  {
+    "width": 2048,
+    "residual": false,
+    "elements": 2097152,
+    "original": 12,
+    "tree": 11
+  },
+  {
+    "width": 2048,
+    "residual": true,
+    "elements": 2097152,
+    "original": 15,
+    "tree": 15
+  }
+]

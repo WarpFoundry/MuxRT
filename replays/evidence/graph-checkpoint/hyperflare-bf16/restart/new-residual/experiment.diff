@@ -1,0 +1,69 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -164,6 +164,7 @@
+ // Keep the BF16 residual visible to the next block and reduce its rounded
+ // values in the same order as a standalone norm.
+ inline void residual_norm(B* x,const B* add,const B* w,B* y,int n,float eps,int rows) {
++    if(vector_rows<true>(x,w,y,n,eps,rows,add)) return;
+     if(n<=2048) short_norm<8,true><<<rows,256>>>(x,w,y,n,eps,add);
+     else {
+         combine<<<(rows*n+255)/256,256>>>(x,add,rows*n,false);
+--- a/extensions/hybrid-cuda/trials/tree.inc
++++ b/extensions/hybrid-cuda/trials/tree.inc
+@@ -38,3 +38,56 @@
+         if(i<n) y[i]=B(values[t]*inv*weights[t]);
+     }
+ }
++template<int Width,bool Add>
++__global__ void vector_norm(B* x,const B* w,B* y,float eps,const B* add) {
++    constexpr int Threads=Width/16;
++    static_assert(Threads==32 || Threads==64 || Threads==128);
++    __shared__ float warp_sum[Threads/32];
++    int row=blockIdx.x*Width;
++    float squares[16];
++    B data[16],weights[16];
++    #pragma unroll
++    for(int i=0;i<2;++i) {
++        int p=threadIdx.x*8+i*(Width/2);
++        #pragma unroll
++        for(int j=0;j<8;++j) {
++            B v=x[row+p+j];
++            if constexpr(Add) {
++                v=B(float(v)+float(add[row+p+j]));
++                x[row+p+j]=v;
++            }
++            data[8*i+j]=v;
++            weights[8*i+j]=w[p+j];
++        }
++    }
++    #pragma unroll
++    for(int i=0;i<16;++i) squares[i]=float(data[i])*float(data[i]);
++    #pragma unroll
++    for(int span=1;span<16;span*=2)
++        for(int j=0;j<16;j+=span*2) squares[j]+=squares[j+span];
++    float ss=sum(squares[0]);
++    if constexpr(Threads>32) {
++        if(threadIdx.x%32==0) warp_sum[threadIdx.x/32]=ss;
++        __syncthreads();
++        ss=warp_sum[threadIdx.x%(Threads/32)];
++        #pragma unroll
++        for(int i=Threads/64;i;i>>=1) ss+=__shfl_xor_sync(0xffffffff,ss,i);
++    }
++    float inv=rsqrtf(ss/Width+eps);
++    #pragma unroll
++    for(int i=0;i<16;++i) data[i]=B(float(data[i])*inv*(1.f+float(weights[i])));
++    #pragma unroll
++    for(int i=0;i<16;++i) y[row+threadIdx.x*8+(i/8)*(Width/2)+i%8]=data[i];
++}
++
++template<bool Add>
++inline bool vector_rows(B* x,const B* w,B* y,int n,float eps,int rows,const B* add=nullptr) {
++    if(rows<=16) return false;
++    switch(n) {
++    case 512: vector_norm<512,Add><<<rows,32>>>(x,w,y,eps,add);break;
++    case 1024: vector_norm<1024,Add><<<rows,64>>>(x,w,y,eps,add);break;
++    case 2048: vector_norm<2048,Add><<<rows,128>>>(x,w,y,eps,add);break;
++    default: return false;
++    }
++    return true;
++}

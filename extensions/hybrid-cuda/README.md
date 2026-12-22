@@ -18,10 +18,11 @@ Releasing a session returns the lease. No cross-request reuse is enabled.
 
 `worker.cu` runs the ordered block plan with a shared scratch buffer.
 Up to two sessions by default can share a scheduling turn. Their rows
-execute serially on the CUDA stream. This baseline uses a maximum 64-token
+execute serially on the CUDA stream. This baseline uses a maximum 512-token
 prefill window, defaults to 2048 context tokens, and caps context at the
-smaller of 8192 and the model limit. It transfers the final vocabulary
-to the host sampler on each step. These limits describe this worker only.
+smaller of 8192 and the model limit. For greedy decoding the GPU selects the winning ID.
+Other sampling policies still receive the full vocabulary. The fixed pool
+reserves prompt scratch and per-head controls when loading the plan.
 
 From the repository root, set HOST to the installed chat binary, MODEL to
 the original checkpoint and CUDA_HOME to the toolkit root. Use a host built

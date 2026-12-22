@@ -30,7 +30,7 @@ struct Shape {
     size_t history() const {return size_t(packed())*(taps-1);}
     size_t state() const {return size_t(v())*key;}
     size_t scratch() const {
-        return size_t(chunk)*(3*hidden+std::max(2*inner,std::max(3*q()+2*k(),packed()+2*v()+2*channels)));
+        return size_t(chunk)*(3*hidden+std::max(2*inner,std::max(3*q()+2*k(),2*packed()+2*v()+2*channels)));
     }
     Shape(const Json& c,const Json& plugin) {
         hidden=extent(c.at("hidden_size")); inner=extent(c.at("intermediate_size"));
@@ -65,7 +65,7 @@ struct Shape {
         int limit=std::min(8192,extent(c.at("max_position_embeddings"),1<<28));
         context=plugin.contains("context_tokens") ? extent(plugin.at("context_tokens"),limit) : std::min(2048,limit);
         sessions=plugin.contains("max_sessions") ? extent(plugin.at("max_sessions"),16) : 2;
-        chunk=std::min(64,context);
+        chunk=std::min(512,context);
     }
     Json layout() const {
         int count=std::count(recurrent.begin(),recurrent.end(),true);
@@ -148,7 +148,7 @@ struct Checkpoint {
                 bytes+=size_t(s.sessions)*s.context*s.k()*4+512;
             }
         }
-        bytes+=2*s.scratch()+4*s.vocab+4096;
+        bytes+=2*s.scratch()+16*s.chunk*s.channels+2*s.vocab+4096;
     }
     Json describe() const {
         auto& s=shape;

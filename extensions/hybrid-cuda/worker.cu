@@ -1,5 +1,6 @@
 #include "checkpoint.hpp"
 #include "ops.cuh"
+#include <muxrt/greedy.cuh>
 
 namespace hybrid {
 inline void check(cudaError_t status) {
@@ -20,7 +21,10 @@ class Decoder final : public llm::Generation {
     std::vector<Block> layers;
     const B *embedding,*scale;
     B *scratch,*logits;
+    float4* prepared;
 
+    using Choice=muxrt::cuda::greedy::Choice;
+    Choice* winner;
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first) {
         if(l.state) {
             B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
@@ -28,9 +32,19 @@ class Decoder final : public llm::Generation {
             linear(x,l.z,z,n,s.v(),s.hidden);
             linear(x,l.a,a,n,s.channels,s.hidden);
             linear(x,l.b,b,n,s.channels,s.hidden);
-            filter<<<(s.packed()+127)/128,128>>>(qkv,l.history+slot*s.history(),l.conv,
-                                                s.packed(),s.taps,n,first==0);
-            update<<<s.v(),32>>>(qkv,a,b,l.bias,l.log_rate,l.state+slot*s.state(),out,
+            B* window=out+n*s.v();
+            int blocks=(s.packed()+127)/128;
+            if(n>=s.taps) {
+                filter_window<<<dim3(blocks,n),128>>>(qkv,l.history+slot*s.history(),l.conv,
+                                                       window,s.packed(),s.taps,first==0);
+                save_tail<<<dim3(blocks,s.taps-1),128>>>(qkv+(n+1-s.taps)*s.packed(),
+                                                          l.history+slot*s.history(),s.packed(),s.taps-1);
+            } else {
+                filter<<<blocks,128>>>(qkv,l.history+slot*s.history(),l.conv,s.packed(),s.taps,n,first==0);
+                window=qkv;
+            }
+            controls<<<n*s.channels,32>>>(window,a,b,l.bias,l.log_rate,prepared,s.channels,s.key,s.value);
+            update<<<s.v(),32>>>(window,prepared,l.state+slot*s.state(),out,
                                   s.channels,s.key,s.value,n,first==0);
             gated_norm<<<n*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
             linear(out,l.o,y,n,s.hidden,s.v());
@@ -53,11 +67,13 @@ class Decoder final : public llm::Generation {
                 first+n<=s.context,"invalid session range");
         const int total=n*s.hidden;
         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
+        TokenWindow tokens{};
+        require(n<=std::size(tokens.ids),"token window exceeded");
         for(int i=0;i<n;++i) {
             require(unsigned(row.tokens[i])<s.vocab,"invalid input ID");
-            check(cudaMemcpyAsync(x+i*s.hidden,embedding+size_t(row.tokens[i])*s.hidden,
-                                  2*s.hidden,cudaMemcpyDeviceToDevice));
+            tokens.ids[i]=row.tokens[i];
         }
+        gather<<<n,256>>>(tokens,embedding,x,s.hidden);
         for(auto& l:layers) {
             norm<<<n,32>>>(x,l.input,unit,s.hidden,s.eps);
             mix(l,unit,y,tmp,n,row.cache.ids[0],first);
@@ -73,6 +89,14 @@ class Decoder final : public llm::Generation {
         if(!row.need_logits) return {};
         norm<<<1,32>>>(x+total-s.hidden,scale,unit,s.hidden,s.eps);
         linear(unit,embedding,logits,1,s.vocab,s.hidden);
+        if(row.greedy_token) {
+            Choice pick;
+            check(cudaMemsetAsync(winner,0,sizeof(Choice)));
+            muxrt::cuda::greedy::argmax<<<128,256>>>(logits,s.vocab,winner);
+            check(cudaMemcpy(&pick,winner,sizeof(pick),cudaMemcpyDeviceToHost));
+            *row.greedy_token=int(~unsigned(pick));
+            return {};
+        }
         std::vector<B> host(s.vocab);
         check(cudaMemcpy(host.data(),logits,2*s.vocab,cudaMemcpyDeviceToHost));
         std::vector<float> result(s.vocab);
@@ -87,6 +111,7 @@ public:
         require(plan.at("context")==s.context && plan.at("max_sessions")<=s.sessions &&
                 plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&
                 !plan.contains("execution_plan"),"incompatible hybrid deployment");
+        winner=static_cast<Choice*>(pool.take(sizeof(Choice),"greedy token"));
         std::vector<char> buffer(4<<20);
         auto load=[&](const Tensor& t) {
             auto dst=static_cast<char*>(pool.take(t.bytes,"checkpoint tensor"));
@@ -120,6 +145,7 @@ public:
             }
             layers.push_back(l);
         }
+        prepared=static_cast<float4*>(pool.take(sizeof(float4)*s.chunk*s.channels,"scan controls"));
         scratch=static_cast<B*>(pool.take(2*s.scratch(),"token scratch"));
         logits=static_cast<B*>(pool.take(2*s.vocab,"logits"));
     }

@@ -10,6 +10,14 @@ __device__ float sum(float x) {
 }
 __device__ float sigmoid(float x) {return 1.f/(1.f+expf(-x));}
 
+// Pass a bounded prompt as launch arguments instead of submitting a copy per ID.
+struct TokenWindow { int ids[512]; };
+__global__ void gather(TokenWindow tokens,const B* embedding,B* x,int width) {
+    int t=blockIdx.x;
+    for(int i=threadIdx.x;i<width;i+=blockDim.x)
+        x[t*width+i]=embedding[size_t(tokens.ids[t])*width+i];
+}
+
 __global__ void matvec(const B* x,const B* w,B* y,int n,int k) {
     int col=blockIdx.x*4+threadIdx.y;
     if(col>=n) return;
@@ -21,26 +29,37 @@ __global__ void matvec(const B* x,const B* w,B* y,int n,int k) {
 }
 
 // Complete 16-row tiles use ordinary row-major SafeTensors weights.
+// Reuse each fragment across neighboring tiles without reordering the K reduction.
+template<int Side>
 __global__ void tiles(const B* x,const B* w,B* y,int n,int k) {
     using namespace nvcuda::wmma;
-    int row=blockIdx.y*16,col=blockIdx.x*16;
-    fragment<matrix_a,16,16,16,B,row_major> a;
-    fragment<matrix_b,16,16,16,B,col_major> b;
-    fragment<accumulator,16,16,16,float> c;
-    fill_fragment(c,0.f);
+    int row=blockIdx.y*16*Side,col=blockIdx.x*16*Side;
+    fragment<accumulator,16,16,16,float> c[Side][Side];
+    for(auto& line:c) for(auto& cell:line) fill_fragment(cell,0.f);
     for(int i=0;i<k;i+=16) {
-        load_matrix_sync(a,x+row*k+i,k);
-        load_matrix_sync(b,w+size_t(col)*k+i,k);
-        mma_sync(c,a,b,c);
+        fragment<matrix_a,16,16,16,B,row_major> a[Side];
+        fragment<matrix_b,16,16,16,B,col_major> b[Side];
+        for(int j=0;j<Side;++j) {
+            load_matrix_sync(a[j],x+(row+j*16)*k+i,k);
+            load_matrix_sync(b[j],w+size_t(col+j*16)*k+i,k);
+        }
+        for(int r=0;r<Side;++r) for(int s=0;s<Side;++s)
+            mma_sync(c[r][s],a[r],b[s],c[r][s]);
     }
-    __shared__ float out[256];
-    store_matrix_sync(out,c,16,mem_row_major);
-    __syncwarp();
-    for(int i=threadIdx.x;i<256;i+=32) y[(row+i/16)*n+col+i%16]=B(out[i]);
+    __shared__ __align__(32) float out[256];
+    for(int r=0;r<Side;++r) for(int s=0;s<Side;++s) {
+        store_matrix_sync(out,c[r][s],16,mem_row_major);
+        __syncwarp();
+        for(int i=threadIdx.x;i<256;i+=32)
+            y[(row+r*16+i/16)*n+col+s*16+i%16]=B(out[i]);
+        __syncwarp();
+    }
 }
 inline void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
     int bulk=n%16 ? 0 : rows/16*16;
-    if(bulk) tiles<<<dim3(n/16,bulk/16),32>>>(x,w,y,n,k);
+    int wide=n%32 ? 0 : bulk/32*32;
+    if(wide) tiles<2><<<dim3(n/32,wide/32),32>>>(x,w,y,n,k);
+    if(bulk>wide) tiles<1><<<dim3(n/16,(bulk-wide)/16),32>>>(x+wide*k,w,y+wide*n,n,k);
     if(rows>bulk) matvec<<<dim3((n+3)/4,rows-bulk),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,n,k);
 }
 __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
@@ -74,8 +93,49 @@ __global__ void filter(B* x,B* history,const B* w,int channels,int taps,int rows
     }
 }
 
+// Long windows have a separate read-only input so every position can
+// evaluate its causal filter concurrently. Publish the tail after the read.
+__global__ void filter_window(const B* x,const B* history,const B* w,B* out,
+                              int channels,int taps,bool reset) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i>=channels) return;
+    int t=blockIdx.y;
+    float a=0;
+    for(int j=0;j<taps;++j) {
+        int row=t+j+1-taps;
+        float b=row>=0 ? float(x[row*channels+i]) : reset ? 0.f : float(history[i*(taps-1)+t+j]);
+        a+=b*float(w[i*taps+j]);
+    }
+    a=float(B(a));
+    out[t*channels+i]=B(a*sigmoid(a));
+}
+
+__global__ void save_tail(const B* tail,B* history,int channels,int length) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i<channels) history[i*length+blockIdx.y]=tail[blockIdx.y*channels+i];
+}
+
+// Normalization factors and gates are shared by every value in a head.
+__global__ void controls(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
+                         float4* prepared,int heads,int keys,int values) {
+    int h=blockIdx.x,head=h%heads;
+    const B* q=packed+(h/heads)*heads*(2*keys+values)+head*keys;
+    const B* k=q+heads*keys;
+    float qq=0,kk=0;
+    for(int j=threadIdx.x;j<keys;j+=32) {
+        float u=float(q[j]),z=float(k[j]);
+        qq+=u*u; kk+=z*z;
+    }
+    float iq=rsqrtf(sum(qq)+1e-6f),ik=rsqrtf(sum(kk)+1e-6f);
+    if(!threadIdx.x) {
+        float dt=float(a[h])+float(bias[head]);
+        float decay=expf(-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt))));
+        prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[h])))));
+    }
+}
+
 // One warp owns one value column, with contiguous key coordinates.
-__global__ void update(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
+__global__ void update(const B* packed,const float4* prepared,
                        float* state,B* out,int heads,int keys,int values,int rows,bool reset) {
     int col=blockIdx.x,head=col/values,lane=threadIdx.x;
     state+=col*keys;
@@ -85,21 +145,16 @@ __global__ void update(const B* packed,const B* a,const B* b,const B* bias,const
         const B* q=packed+t*heads*(2*keys+values)+head*keys;
         const B* k=q+heads*keys;
         float v=float(packed[t*heads*(2*keys+values)+2*heads*keys+col]);
-        float dt=float(a[t*heads+head])+float(bias[head]);
-        float decay=expf(-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt))));
-        float beta=float(B(sigmoid(float(b[t*heads+head]))));
-        float qq=0,kk=0,pred=0;
+        float4 p=prepared[t*heads+head];
+        float pred=0;
         for(int j=0;j<keys;j+=32) {
-            float u=float(q[j+lane]),z=float(k[j+lane]);
-            qq+=u*u; kk+=z*z;
-            memory[j/32]*=decay;
-            pred+=memory[j/32]*z;
+            memory[j/32]*=p.z;
+            pred+=memory[j/32]*float(k[j+lane]);
         }
-        float iq=rsqrtf(sum(qq)+1e-6f),ik=rsqrtf(sum(kk)+1e-6f);
-        float delta=(v-sum(pred)*ik)*beta;
+        float delta=(v-sum(pred)*p.y)*p.w;
         float result=0;
         for(int j=0;j<keys;j+=32) {
-            float u=float(q[j+lane])*iq,z=float(k[j+lane])*ik;
+            float u=float(q[j+lane])*p.x,z=float(k[j+lane])*p.y;
             memory[j/32]+=delta*z;
             result+=memory[j/32]*u;
         }

@@ -1242,7 +1242,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
                           row,shape[1],static_cast<int*>(dst),unused);
                   }
                   check(cudaGetLastError());
-                  if (step_fence && step_fence->decoder.edges.active) step_fence->decoder.submit();
+                  if (step_fence && step_fence->decoder.edges.active) step_fence->submit();
                   if (measure && f.request.value("trace_top_scores",false))
                       f.record_work({{"position",f.position+count-1},
                                      {"top_scores",top_scores(row+(count-unused-1)*shape[1],shape[1])}});
@@ -1333,7 +1333,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     if (reserved) arena=std::make_shared<SessionSlot>(arena,workspace);
     SessionMemory memory(plan,plan.at("compute").at(0),std::move(arena),workspace,std::move(slots));
     auto width=values.at("n0").shape[1];
-    auto finish=[width,stepped,tokens,greedy,capacity,iteration,narrow,skip,measure,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
+    auto finish=[width,stepped,tokens,greedy,capacity,iteration,narrow,skip,measure,replaying=step_fence!=nullptr,checks=measure ? nullptr : fence](const string&,const string& phase,const Json& input,
                                 uint64_t pos,const Tensor& value) -> Decision {
         // Preserve the complete forward shape for comparisons with a static
         // export. Only the host readback is narrowed to the requested row.
@@ -1348,7 +1348,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             auto* scores=static_cast<const B*>(value.data())+row*shape[1];
             return {"",Json{{"position",row},{"top_scores",top_scores(scores,shape[1])}},1,"steps"};
         }
-        if (greedy) return finish_tokens(input,phase,pos,capacity,value,checks,narrow,skip);
+        if (greedy) return finish_tokens(input,phase,pos,capacity,value,checks,narrow,skip,replaying);
         if ((iteration.limit && pos+1<iteration.count(input)) ||
             (stepped && pos+1<(tokens ? input.at("token_ids").size() : input.at("values").size()/width))) {
             GraphFence::intermediate(checks);

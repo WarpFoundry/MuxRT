@@ -204,7 +204,7 @@ __global__ void argmax_token(const B* logits, int n, int* output, unsigned unuse
 
 static Decision finish_tokens(const Json& input, const string& phase, uint64_t pos,
                               uint64_t capacity, const Tensor& sample,GraphFence* fence,
-                              bool narrow,bool skip) {
+                              bool narrow,bool skip,bool replay) {
     auto steps=token_steps(input,capacity,true);
     auto count=sample.spec().elements();
     auto end=pos+count;
@@ -216,10 +216,16 @@ static Decision finish_tokens(const Json& input, const string& phase, uint64_t p
     // The other slots are initialized to zero by argmax_token. The last
     // prompt prediction is also the first decode input, so a direct command
     // can validate it together with the rest of the generated range.
-    // A stop is a request boundary. Only defer host validation when
-    // no sampled ID can end this request before the budget is consumed.
+    // A replay can prepare the next graph while this single generated
+    // row completes. Prompt blocks and client boundaries stay synchronous.
     auto stops=input.find("stop_ids");
     const bool check_stop=stops!=input.end() && !stops->empty() && !wait && end>=prompt;
+    if (replay && fence && fence->streaming() && check_stop && pos>=prompt && count==1 && end<steps) {
+        auto begin=input.value("_prediction_begin",uint64_t(prompt-1));
+        require(begin>=prompt-1 && begin<end,"invalid prediction cursor");
+        fence->defer_stop(sample,begin,end,*stops);
+        return {next,nullptr,count,"tokens"};
+    }
     if (fence && !check_stop && !wait && end>=prompt && end<steps && (narrow || count==1)
             && fence->defer(sample,end-1))
         return {next,nullptr,count,"tokens"};

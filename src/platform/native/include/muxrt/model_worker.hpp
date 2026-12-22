@@ -35,6 +35,11 @@ public:
 // Nothing is visible to the host until finish succeeds. Failure retires the
 // session, and cancel must drain outstanding work before releasing storage.
 struct StreamFence {
+    // A provider may prepare the next turn while the last one completes.
+    // Before submitting any new work it must resolve the previous result.
+    // This signal discards the uncommitted preparation on early completion.
+    struct Completed { Json output; };
+    virtual Json resolve() { return nullptr; }
     virtual ~StreamFence() = default;
     virtual void begin() = 0;
     virtual void finish() = 0;
@@ -130,15 +135,30 @@ inline bool finished(const Json& progress) {
 
 // Only a direct stream with one live session can delegate successive turns.
 // Every step still commits independently. Do not advance past a client event.
-inline Json stream_turns(Session& session, const Json& limit) {
+inline Json stream_turns(Session& session, const Json& limit, StreamFence* fence) {
     if (!limit.is_number_unsigned() || limit < 2 || limit > 16)
         throw std::invalid_argument("invalid stream turn limit");
     Json turns = Json::array();
-    for (unsigned i = 0; i < limit.get<unsigned>(); ++i) {
-        turns.push_back(session.step());
-        const auto& row = turns.back();
-        if (finished(row) || row.contains("input_boundary") || row.contains("delta") ||
-            row.contains("telemetry")) break;
+    Json completion;
+    try {
+        for (unsigned i = 0; i < limit.get<unsigned>(); ++i) {
+            turns.push_back(session.step());
+            const auto& row = turns.back();
+            if (finished(row) || row.contains("input_boundary") || row.contains("delta") ||
+                row.contains("telemetry")) break;
+        }
+        if (fence) completion = fence->resolve();
+    } catch (StreamFence::Completed& done) {
+        if (!fence || done.output.is_null()) throw std::runtime_error("invalid deferred completion");
+        completion = std::move(done.output);
+    }
+    if (!completion.is_null()) {
+        if (turns.empty() || finished(turns.back()) || turns.back().contains("input_boundary") ||
+            turns.back().contains("delta")) throw std::runtime_error("conflicting deferred completion");
+        auto& last = turns.back();
+        last.erase("next_phase");
+        last.erase("batch_key");
+        last["output"] = std::move(completion);
     }
     return turns;
 }
@@ -387,7 +407,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr, bool st
                 }
                 try {
                     if (fence) fence->begin();
-                    result = detail::stream_turns(*it->second.state, msg.at("limit"));
+                    result = detail::stream_turns(*it->second.state, msg.at("limit"), fence);
                     if (fence) fence->finish();
                     const auto& last = result.back();
                     if (detail::finished(last)) sessions.erase(it);

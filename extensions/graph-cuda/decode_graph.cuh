@@ -107,7 +107,8 @@ public:
         cudaStreamEndCapture(cudaStreamPerThread,&discarded.value);
         edges=DecodeEdges{};
     }
-    void submit() {
+    template<class BeforeLaunch>
+    void submit(BeforeLaunch before_launch) {
         require(edges.active,"missing decoder capture");
         Graph graph;
         edges=DecodeEdges{};
@@ -126,6 +127,7 @@ public:
             }
         }
         if (!executable) check(cudaGraphInstantiate(&executable,graph.value,0));
+        before_launch();
         check(cudaGraphLaunch(executable,cudaStreamPerThread));
     }
 };

@@ -159,6 +159,9 @@ def trial(cuda=False):
         if cuda:
             flags = ["nvcc", "-arch=native", "-std=c++17", "-x", "cu", "-I", include]
         else:
+            test = Path(tmp) / "deferred"
+            subprocess.run([*flags, SOURCE / "deferred.cpp", "-o", test], check=True)
+            subprocess.run([test], check=True, timeout=30)
             test = Path(tmp) / "blocks"
             subprocess.run([*flags, SOURCE / "blocks.cpp", "-o", test], check=True)
             subprocess.run([test], check=True, timeout=30)

@@ -27,6 +27,7 @@ static std::vector<int> read_predictions(const Tensor& sample,uint64_t begin,uin
 class GraphFence final : public StreamFence {
     std::optional<Tensor> latest;
     uint64_t first=0, end=0;
+    Json stops;
     bool active=false, pending=false;
 public:
     DecodeGraph decoder;
@@ -46,7 +47,34 @@ public:
         latest=sample;
         return true;
     }
-    void covered() { latest.reset(); pending=false; }
+    void covered() { latest.reset(); pending=false; stops=nullptr; }
+
+    // The last prediction owns its history until it is inspected. Only
+    // replay prepares another turn without issuing any work to the GPU.
+    void defer_stop(const Tensor& sample,uint64_t begin,uint64_t next,const Json& ids) {
+        require(active && !latest && begin<next,"invalid pending stop check");
+        latest=sample;
+        first=begin;
+        end=next;
+        stops=ids;
+    }
+    Json resolve() override {
+        if (stops.is_null()) return nullptr;
+        int id;
+        check(cudaMemcpy(&id,latest->data(),sizeof(id),cudaMemcpyDeviceToHost));
+        require(id>=0,"nonfinite generation logits");
+        Json output;
+        if (std::find(stops.begin(),stops.end(),id)!=stops.end())
+            output={{"token_ids",read_predictions(*latest,first,end)}};
+        covered();
+        return output;
+    }
+    void submit() {
+        decoder.submit([this] {
+            auto output=resolve();
+            if (!output.is_null()) throw StreamFence::Completed{std::move(output)};
+        });
+    }
     void finish() override {
         require(!decoder.edges.active,"unfinished decoder capture");
         if (latest) read_predictions(*latest,first,end);

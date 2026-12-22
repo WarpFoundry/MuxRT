@@ -173,6 +173,21 @@ Exit 1 with a JSON report means a timing or quality threshold failed.
 Missing reports or invalid traces are errors. This comparison does not
 certify memory use, peer configuration, or multi-session isolation.
 
+### Check the first continuation against a fresh prefill
+
+```sh
+bash check-continuation.sh "$HOST" "$DEPLOY_DIR" "$QUESTIONS" "$TOKENIZER" > "$WORK/next.json"
+```
+
+Use an imported deployment directory and its original tokenizer. Every
+prompt must have room for two more tokens and must generate both. The
+first pass requests two greedy IDs with their log probabilities. The
+second pass appends the first returned ID to the original prompt and
+asks for one ID in a fresh process. Compare the second ID and its score
+with this recomputation. The report retains the first ID and score for
+checking against a separate labelled run. No expected answer enters the
+requests. Differences are reported as data. A successful exit indicates
+complete captures, with no implication of numerical equality.
 ### Cross-check quality in adjacent requests
 
 Use two independent deployments from the same model and tokenizer. Keep

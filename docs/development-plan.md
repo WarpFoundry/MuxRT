@@ -257,7 +257,7 @@ AxonMill 判断每行可见键是否随未来输入改变，MuxRT 复核掩码�
 
 ## 交付对象与当前起点
 
-面向一台 PC 上同时运行的多个应用、Agent、模型和执行实例，交付可单独嵌入的执行器，以及可跨进程共享的本机调度服务。两种入口使用同一套工作项、会话、取消与完成语义。模型量化、剪枝和算子融合的自进化属于另一个项目，本项目的研发排期只包含推理运行时能力。核心与设备路径优先 Rust、C/C++，测试和当前原型适配可用 Python。模型前向组织、生命周期、调度和状态管理由本项目实现；外部引擎只进入对照环境。
+面向一台 PC 上同时运行的多个应用、Agent、模型和执行实例，交付可单独嵌入的执行器，以及可跨进程共享的本机调度服务。两种入口使用同一套工作项、会话、取消与完成语义。模型量化、剪枝和算子融合的自进化属于另一个项目，本项目的研发排期只包含推理运行时能力。实现、测试、原型、基准与打包统一使用 Rust、C/C++、CUDA 和系统 Shell。模型前向组织、生命周期、调度和状态管理由本项目实现；外部引擎只进入对照环境。
 
 现有代码已经跑通 Qwen 和 Kev 的 0.8B、4B、27B，具备 CPU embedding 示例、按计划分层、SDK 安全点迁移及部分贪心 decode 合批。四个回归负载已接入统一的权重驻留与搬运统计。单 GPU 的 Whisper 片段转写、BGE 嵌入及阶段工作区准入已有真机记录。Qwen 0.8B 全注意力已接入分页 KV，Radix 命中可恢复同位置的递归状态。分页与连续布局双向迁移已通过单会话 GPU 验证。同 GPU 前台决策可从后台实例的空闲前缀快照和物理 KV 页获得额度，后台在下一步确有需要时重新申请。GPU 页池可从零额度启动，同一实例也可为缓存增长释放权重。共享服务与 SDK 已接入按序追加输入。Whisper 插件按累计音频窗口生成可修订预览，外部递归网络以观测值为工作单位，使用同一协议。共享调度服务已支持在两个常驻兼容实例间显式迁移会话。在整机准入受阻时可逐会话合并兼容的常驻副本，原实例卸载后为前台请求让出空间。缺少兼容副本时，支持目录快照的实例可整组换出到主存，待重新授额后冷加载并续算。交互策略现已用实测冷装载成本选择冷计划和回收对象；拟换出活动实例时，可依据插件报告的同阶段剩余步数与实测单步时间让短任务先结束。对于同一源实例，已在同卡实测比较搬到已有副本和先换出到主存的成本。多目标时，已在 CUDA 与 Intel NPU 两个兼容副本之间验证按整组迁移估时自动选路，并核对跨设备续算结果。前台时限可改变选择，跨阶段剩余时长和受共享链路竞争影响的传输时间仍待验证。
 
@@ -302,7 +302,7 @@ CLI 解析命令和策略选项；标准输入与 Unix socket 的 JSON 适配在
 
 ### 日志与可观测性
 
-作为执行器与调度器共用的可选组件，`muxrt::journal` 负责级别、采样、排队、写入、轮转与丢弃计数。SDK 可以注入自己的日志接收器，共享服务可启用 JSONL 文件。实例监管器在工作进程协议边界生成字段，记录模型、执行计划摘要、计算设备、进程号、请求号和命令耗时。共享服务另记请求准入和迁移结果。资源额度由执行协议确认，写入日志的结果不参与额度计算。[入口及配置](interfaces.md#运行日志) · [真机回放](../replays/runtime/runtime_journal.py)
+作为执行器与调度器共用的可选组件，`muxrt::journal` 负责级别、采样、排队、写入、轮转与丢弃计数。SDK 可以注入自己的日志接收器，共享服务可启用 JSONL 文件。实例监管器在工作进程协议边界生成字段，记录模型、执行计划摘要、计算设备、进程号、请求号和命令耗时。共享服务另记请求准入和迁移结果。资源额度由执行协议确认，写入日志的结果不参与额度计算。[入口及配置](interfaces.md#运行日志) · [SDK 测试](../src/products/muxrt/tests/sdk_journal.rs)
 
 单次请求仍可用 `trace` 查看逐步派发时间线，用 `Progress.telemetry` 查看插件上报的阶段指标。这两个接口按原协议返回给调用方。日志文件仅持久化明确选取的标识、状态和数值字段。十个一级模块的划分保持现行需求口径。
 
@@ -320,11 +320,11 @@ The [lightweight model deployment plan](lightweight-model-deployment.md) sets th
 
 模型包的每个设备目标还可提供一次预热配置。设备兼容、常驻和启动临时预算均通过后，工作进程执行模型自定义的钩子。按需启动和预先拉起采用同一就绪条件。这里参考了 Triton r25.01 将预热成功作为实例就绪条件的约定。模型包可自行采集 CUDA Graph，也可把一份代表性输入提交给 NPU 原生图。两条路径共用本项目的预算、故障隔离和回执协议。[Triton 模型预热](https://github.com/triton-inference-server/server/blob/r25.01/docs/user_guide/model_configuration.md#model-warmup)
 
-接入新压缩方案时，把解包、scale、零点、索引映射和配套算子放在模型侧；接入物理剪枝模型时，以实际连线和张量尺寸构建计算。单步模型仅在整次调用结束后交回设备。对于耗时较长的图，由包作者选择安全点，例如扩散的一次去噪或音频的一段编码。加载与临时工作区按目标设备分别报告，原生低位算子、展开权重计算等实现按实测成本准入。初次验收将 FP32 与三位剪枝去噪器放在仓库外，用同一个目录生成器和两个实际调用入口比对数值，并核对双会话交错后的结果。[模型包使用](model-packages.md#通用模型包) · [回放脚本](../replays/integration/packaged_models.py)
+接入新压缩方案时，把解包、scale、零点、索引映射和配套算子放在模型侧；接入物理剪枝模型时，以实际连线和张量尺寸构建计算。单步模型仅在整次调用结束后交回设备。对于耗时较长的图，由包作者选择安全点，例如扩散的一次去噪或音频的一段编码。加载与临时工作区按目标设备分别报告，原生低位算子、展开权重计算等实现按实测成本准入。初次验收将 FP32 与三位剪枝去噪器放在仓库外，用同一个目录生成器和两个实际调用入口比对数值，并核对双会话交错后的结果。[模型包使用](model-packages.md#通用模型包)
 
 同一模型版本按设备目标发布实际可执行的任务子集和输入约束。由设备插件把固定图的端口签名翻译为请求字段条件；公共调度器按条件预筛选，形状不匹配时继续检查兼容设备。采用持有真实权重的 GPU 前向与固定 NPU 图验证同版本不同输入、不同任务的路由，检查拒绝是否发生在共享资源分配前。设计参考 Triton 模型配置对输入数据类型和维度的显式描述，本项目以模型定义的输入字段匹配来支持非张量任务。[Triton 模型配置](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_configuration.html#inputs-and-outputs)
 
-C++ 原生模型可分别实现终结请求合批与已打开会话的连续合批。模型拥有算子输入排列和每行会话，调度器拥有就绪队列及各宽度的工作区授权。SGLang 的 `ScheduleBatch.filter_batch` 在更新批成员前等待相关验证完成，并按保留位置筛选请求。本项目在模型声明的安全点上按兼容键重新组批，按本次位置交付结果。批后常驻池回执由实例提供，可覆盖整批请求都被拒绝的情况。[SGLang 源码与修订](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/managers/schedule_batch.py#L1999) · [GPU 动态入批回放](../replays/integration/native_batch_gpu.py)
+C++ 原生模型可分别实现终结请求合批与已打开会话的连续合批。模型拥有算子输入排列和每行会话，调度器拥有就绪队列及各宽度的工作区授权。SGLang 的 `ScheduleBatch.filter_batch` 在更新批成员前等待相关验证完成，并按保留位置筛选请求。本项目在模型声明的安全点上按兼容键重新组批，按本次位置交付结果。批后常驻池回执由实例提供，可覆盖整批请求都被拒绝的情况。[SGLang 源码与修订](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/managers/schedule_batch.py#L1999)
 
 模型包按设备目标声明终结型任务或迭代步的最大批宽、各宽度工作区及阶段单行预算。执行器提交安全点时由包给出兼容键，全局调度器使用已有的资源账本与调度策略选宽。部署一个包可仅安装共享运行时、目标设备插件和包实际使用的算子依赖。[通用模型包](model-packages.md#通用模型包)
 
@@ -387,7 +387,7 @@ C++ 原生模型可分别实现终结请求合批与已打开会话的连续合�
 
 设备提供方通过独立入口发现计算队列、物理内存域及驱动状态，按模型追加候选计划并声明执行工作进程。模型模板、会话协议、缓存 ABI 和调度策略分别演进。插件升级时对 ABI 和编译制品做兼容检查，重新解析新请求的计划；活动会话继续绑定原版本。设备插件可按 ID 禁用，也可用仓库外的同 ID 实现替换。
 
-每次增加设备后端时，先用外部协议样例核对注册、禁用、错误报告及多计划共存，再通过 SDK 和共享服务用硬件运行完整小模型。两类记录分别归档。设备插件可以按其注册的物理内存域提供运行期采样命令。服务监管命令并记录采样起点，调度器据此核算每个域尚未兑现的预留。已有的主存和 CUDA 插件均已接入。每次派发都重新检查工作区额度，固定工作区的活动会话也可以在安全点等到外部压力解除。缓存增长只扣除尚未被该域样本反映的增量。设备内存查询按提供方分派的做法参考了 llama.cpp 的设备接口。[参考源码](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/ggml/src/ggml-backend.cpp#L996-L999) · [端到端回放](../replays/scheduler/device_headroom.py)
+每次增加设备后端时，先用外部协议样例核对注册、禁用、错误报告及多计划共存，再通过 SDK 和共享服务用硬件运行完整小模型。两类记录分别归档。设备插件可以按其注册的物理内存域提供运行期采样命令。服务监管命令并记录采样起点，调度器据此核算每个域尚未兑现的预留。已有的主存和 CUDA 插件均已接入。每次派发都重新检查工作区额度，固定工作区的活动会话也可以在安全点等到外部压力解除。缓存增长只扣除尚未被该域样本反映的增量。设备内存查询按提供方分派的做法参考了 llama.cpp 的设备接口。[参考源码](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/ggml/src/ggml-backend.cpp#L996-L999)
 
 ## 既有 NPU 与跨设备实验（不计入首版验收）
 
@@ -445,7 +445,7 @@ C++ 原生模型可分别实现终结请求合批与已打开会话的连续合�
 
 **端口类型与准入的衔接。** 设备插件从原生图描述获取端口宽度，目录生成和装载按对应字节数核对常驻内存下界。模型和设备可以对同一初始输入字段约定取值及是否允许缺省，调度器按通用条件选择计划。Intel NPU 已通过同形状整数图的类型路由、跨图传值、常驻额度下界和旧 FP32 请求的复测。[验收记录](acceptance.md#整数图端口的类型路由与主存额度)
 
-**谁能决定两个请求可以合批。** 模型包声明样本间的独立性及可合批任务，设备插件校验执行制品、端口和内存下界，全局调度器按就绪请求、预留空间和各宽度成本派发。Intel NPU 的固定图实现对普通张量采用首维样本契约。参考 Triton 模型配置归档（2510）的首维约定与 shape tensor 特例，形状值随批宽变化或需要特殊打包的模型由包内代码提供批处理。在本机用独立 MNIST 请求验证每个输出、实际设备提交数和错误行隔离。[Triton 模型配置归档（2510）](https://docs.nvidia.com/deeplearning/triton-inference-server/archives/triton-inference-server-2510/user-guide/docs/user_guide/model_configuration.html) · [NPU 回放](../replays/plugins/npu_batch.py)
+**谁能决定两个请求可以合批。** 模型包声明样本间的独立性及可合批任务，设备插件校验执行制品、端口和内存下界，全局调度器按就绪请求、预留空间和各宽度成本派发。Intel NPU 的固定图实现对普通张量采用首维样本契约。参考 Triton 模型配置归档（2510）的首维约定与 shape tensor 特例，形状值随批宽变化或需要特殊打包的模型由包内代码提供批处理。在本机用独立 MNIST 请求验证每个输出、实际设备提交数和错误行隔离。[Triton 模型配置归档（2510）](https://docs.nvidia.com/deeplearning/triton-inference-server/archives/triton-inference-server-2510/user-guide/docs/user_guide/model_configuration.html) · NPU 回放（历史回放）
 
 **执行器与失联实例。** LocalAI 的 `ShutdownModelForce` 对超时在途调用提供强制关闭路径。本项目由持有子进程的执行器检查一次命令的写入和回执期限，确认退出后由共享服务结算该实例的资源。采用管道等待可写事件，以便携带音频或张量的大请求在模型停读时也能及时返回。同一协议用于直连 SDK 和共享服务。[LocalAI 源码](https://github.com/mudler/LocalAI/blob/dd5780aa904d132c784867d37fc713df8d984c8a/pkg/model/loader.go#L658-L666) · [同设备故障回放](acceptance.md#大输入停读时的实例隔离与设备周转)
 
@@ -489,7 +489,7 @@ sglang-neuron v0.1.0 对 Qwen3.5 的做法体现了一个约束：递归层只�
 
 目录生成器按部署者选择的 provider 调用设备插件。Intel NPU 插件按图摘要和端口布局复用同一计划中的测量，使用部署的原生 worker 或模型包实际调用的共享库。它读取每个 Level Zero 上下文在创建、建队列、建图、绑定端口、准备完成、首次前向完成时的 DDR 已分配字节。调度器按模型实例管理物理域预算。集成 NPU 的上下文内存计入共享主存域。单图估算另计执行器持有的图文件，确认装载或卸载后的调度预约仍由原实例生命周期管理。[Intel Linux 驱动 v1.26.0 上下文查询实现](https://github.com/intel/linux-npu-driver/blob/v1.26.0/umd/level_zero_driver/source/context.cpp)
 
-驱动在六个边界返回瞬时占用。边界之间的瞬时峰值、Python 预处理、主机侧其他分配以及输入数据相关分支，需要由部署预算或工作负载测量覆盖。全机可用主存用于启动准入，上下文读数仅归属给持有图的实例。
+驱动在六个边界返回瞬时占用。边界之间的瞬时峰值、外部预处理、主机侧其他分配以及输入数据相关分支，需要由部署预算或工作负载测量覆盖。全机可用主存用于启动准入，上下文读数仅归属给持有图的实例。
 
 ### 图实例归属与 HiCache 的端侧借鉴
 
@@ -503,7 +503,7 @@ SGLang HiCache 处理可复用的前缀状态。其 L1 显存池、L2 主存池�
 
 主存可访问的状态已增加模型包接口。模型定义每个工作单位的键与完整提交边界，运行时压缩前缀树选择可恢复位置，快照保存在实例私有映射中。Intel NPU 图可以直接沿用会话已有的可写缓冲：恢复时仅将有效数据复制到会话，随后照常提交图。缓存签名无需公共核心识别具体注意力、量化或递归结构。共享服务和直接加载 SDK 使用同一接口。[跨请求多状态恢复](acceptance.md#npu-模型包跨请求恢复多块递归状态)
 
-NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，在同一进程中交给下一张图。运行时持有参与图的锁直至同步完成，按代次检查端口是否仍含先前结果。跨安全点需要保留的数据由模型包复制到会话自有缓冲。后端按实际端口复制计数，模型可用暂存估计报告下一步工作区。只读 Python 输入按公开的缓冲区协议借用地址，提交完成后释放导出。[CPython 缓冲协议](https://docs.python.org/3/c-api/buffer.html) · [调度和生命周期真机验收](acceptance.md#npu-图间传递与共享主存准入)
+NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，在同一进程中交给下一张图。运行时持有参与图的锁直至同步完成，按代次检查端口是否仍含先前结果。跨安全点需要保留的数据由模型包复制到会话自有缓冲。后端按实际端口复制计数，模型可用暂存估计报告下一步工作区。[调度和生命周期真机验收](acceptance.md#npu-图间传递与共享主存准入)
 
 ## 执行模型优化路线
 
@@ -521,7 +521,7 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 | 8. 目标专用步程序：制品可带 `programs/<target>/`，声明分桶、布局、最坏延迟、可让出粒度和显存；加载时与状态规格、额度核对，不一致回退通用算子路径。首个目标为 CUDA | 产物解析、自研执行器 | 执行器选择程序，让出与预算仍归调度器 | 回执写明选中的程序或回退原因 | `tests/runtime` 覆盖声明校验与回退；CUDA 设备 TPOT 与一卡四模型混部回放 |
 | 9. 产品工具：自动选择目标、输出算子支持矩阵、logits KL 与 top-k 差分、池与前缀及图命中指标 | 设备探测与实例管理（产品层工具） | 工具不持有运行状态 | 读取上述回执与指标 | `replays/benchmarks` 下的单元测试与证据记录 |
 
-进度：第 1 项已完成，见[模型包文档](model-packages.md)。第 2 项已完成：页表、复用、回收与额度移入 `runtime/cache`，插件经 `plugin_sdk.cache` 使用；CUDA 插件只保留分配器、完成事件与拷贝。旧导入路径保留。4B 分页回放与改动前逐字节一致。[回收时序与额度测试](../tests/runtime/cache_pool.py)。第 9 项的差分与指标部分已完成：[logits_diff.py](../src/products/muxrt/tools/logits_diff.py) 比较两条路径的 logits（KL、top-1、top-k），并汇总池、前缀、图与投机回执，用法见[数值差分](../replays/benchmarks/numeric_diff/README.md)；算子支持矩阵与自动选择目标依赖第 4 项的算子注册，随第 4 项交付。第 3 项已完成：[共享页前缀索引](../src/platform/python/runtime/cache/prefix_index.py)按（模型变体，状态格式）分命名空间，命中时会话借用索引持有的页，非整页尾页由下次追加写时复制；无附加状态的条目可截短服务更短前缀，带状态条目只按原长命中；页池耗尽时先按最近最少使用淘汰前缀。回执字段与 `logits_diff.py metrics` 的前缀组一致。[共享、写时复制与淘汰测试](../tests/runtime/prefix_index.py)。共享系统提示词的 GPU 回放尚未接入 CUDA 插件，留待第 8 项。第 6 项已完成：[speculation_budget.py](../src/platform/python/runtime/speculation_budget.py) 定义 `SpecReceipt`（提议数、接受数、提交数、确认位置）、只按衔接回执前进的 `ConfirmedCursor`，以及按每步共享额度授予草稿宽度的 `SpecBudget`：连续两次满宽提议接受不足四分之一时宽度减半，接近全接受时加倍；接入页池时按宽度持有草稿页，页不足时缩小授予，宽度 0 即本步普通解码。插件经 `plugin_sdk.speculation` 使用。线性投机解码（含 prompt lookup）每次验证产生回执并推进确认位置；`adaptive_draft` 开启时按授予宽度提议，默认关闭，输出不变。[预算测试](../tests/runtime/speculation_budget.py) · [解码回执测试](../tests/plugins/speculation_receipts.py)。跨会话的步额度目前在每次 `step_with_budget` 时补满，由宿主调度器统一授予留待接入；接受率与端到端加速的真机记录尚未补测。第 4 项已完成：[operators.rs](../src/platform/crates/plugin-core/src/operators.rs) 与其 Python 对应 [operator_registry.py](../src/platform/python/runtime/operator_registry.py) 定义带版本的算子契约（如 `paged_attn@1`）：提供方在 `muxrt-operators.json` 中声明每个实现支持的 dtype、布局、最大 token 桶和源码摘要，包声明所需契约与可选的通用回退；按提供方优先级解析，同一契约的全部需求由同一实现满足，无人提供时取回退并记录原因，否则拒绝装载并逐项说明原因。解析结果写成制品锁，装载时重新解析，实现或摘要变化即拒绝。两种语言读取同一组[共享用例](../src/platform/crates/plugin-core/tests/operator_cases.json)。插件经 `plugin_sdk.operators` 使用；未声明需求的包不触发解析，行为不变。`logits_diff.py operators` 输出锁的回执行，并可与新解析结果比对。[注册与锁测试](../tests/plugins/operator_registry.py)。算子差分目前只在合成 logits 上验证，真机对比尚未补测。第 5 项已完成：[step_graphs.py](../src/platform/python/runtime/step_graphs.py) 定义与设备无关的整步图桶（宽度、显存、端口形状），按从窄到宽从页池收回显存后接纳，显存不足的桶跳过并记录原因；每步选取不小于当前宽度的最小桶，更宽或无桶时回退逐算子执行，回执给出 `graph_hits`、`graph_misses`、`graph_mib` 与回退原因，与 `logits_diff.py metrics` 的图组一致。CUDA 插件 [step_graph.py](../src/plugins/devices/step_graph.py) 在旁路流预热后捕获整步，重放时把输入拷入静态缓冲并清零填充行；某个桶捕获失败只停用该桶并把显存还给页池。插件经 `plugin_sdk.step_graphs` 使用；未配置图桶时行为不变。[选桶、回退与显存接纳测试](../tests/plugins/step_graphs.py)。本机无 GPU，整步捕获的 TPOT 对比尚未补测。第 7 项已完成：[`runtime/quant_format.py`](../src/platform/python/runtime/quant_format.py) 校验制品清单的 `quant` 段（方案、位宽、分组或逐通道、尺度类型、布局、零点），生成形如 `awq_int4/g128/float16` 的量化键并盖到需求上；[算子注册](../src/platform/python/runtime/operator_registry.py)与 [Rust 实现](../src/platform/crates/plugin-core/src/operators.rs)让能力和回退声明 `quants`，量化需求只匹配列出该键的内核，没有对应内核时拒绝加载而不是隐式反量化；加载期重排记录源/目标布局和前后摘要，回执列出量化键、格式、所选内核与重排，未量化制品行为不变。测试见 [tests/runtime/quant_format.py](../tests/runtime/quant_format.py) 和共享用例 [operator_cases.json](../src/platform/crates/plugin-core/tests/operator_cases.json)；量化制品与原精度的数值对比需要 GPU，留待后续。第 8 项已完成：[`runtime/step_programs.py`](../src/platform/python/runtime/step_programs.py) 校验 `programs/<target>/*.json` 声明（文件摘要、分桶、各桶最坏步时延、让出粒度、显存），加载时与状态规格摘要、权重布局及调度器给出的 `ProgramGrant` 核对，按名称顺序选第一个可接纳的程序，否则回退通用算子路径；回执写明所选程序或每个被拒程序的原因，额度只读不改。[`plugins/devices/step_program.py`](../src/plugins/devices/step_program.py) 执行所选程序，加载失败同样回退并记录原因；测试见 [`tests/runtime/step_programs.py`](../tests/runtime/step_programs.py) 与 [`tests/plugins/step_programs.py`](../tests/plugins/step_programs.py)。CUDA 实机 TPOT 与一卡四模型共置回放因本机无 GPU 暂缓。
+旧原型的进度记录见 Git 版本 6ae87d47 的本节。当前实现按[原生工作区验收](acceptance.md#全仓库原生化2026-12-22)复核。
 
 
 顺序为：先固定测试全绿与性能基线（8B 解码、一卡四模型）；然后做 1、2 和 9 的差分工具；再做 3 和 6；之后做 4 和 5，Qwen 改用解析出的算子；最后做 7 和 8。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。调度器派发与工作进程热路径不在本路线内改动。量化、剪枝与融合方案的搜索仍由独立项目承担，本路线只负责校验、装载与执行收到的制品。
@@ -558,13 +558,13 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 
 **A 的进展。** `device-api` 已有四个接口、CPU 参考插件和一致性检查；仓库外插件可作为独立进程按 JSON 行协议接入（C++ 头文件 `device_plugin.hpp`），产品按 `MUXRT_DEVICE_PLUGINS`（路径列表，兼容 `EDGE_` 前缀）在内置设备之后逐个连接，握手或 ABI 不符即启动失败。CUDA 插件提供指纹与算子声明，已在 RTX 5060 Ti 上取得 `sm_120`、CUDA 13.2 的指纹；Intel NPU 插件提供指纹，真机探测因本机 `/dev/accel/accel0` 权限未通过，只有单元测试。两者的 `ProgramBuilder`、`ProgramExecutor` 留到 B 与 E1，与原生图契约一起实现。
 
-**B 的进展。** 原生程序目录含 `program.json`（ABI、格式、构建器与版本、指纹、源图摘要、状态规格摘要、分桶、文件）和程序文件。C++ 头文件 `step_program.hpp` 负责读取清单、按请求行数选桶，并规定 `ProgramMemory` 接口：程序的权重、状态和工作区都从这里取，超出授予即拒绝装载。CPU 参考实现为 `HostFixedArena`，CUDA 由 `CudaFixedPool` 实现。worker 在 `load_report()["program"]` 中返回回执，即清单原文加 `memory{grant_bytes, high_water_bytes}`。宿主在 `fixed_ready` 之后用 `device-api` 的 `ProgramReceipt` 校验回执：授予大于零、高水位不超过授予、状态规格摘要一致、授予不超过部署峰值。`choose_program` 在程序与设备不匹配时退回通用算子路径。最小样例为 `tests/fixtures/step_program/worker.cpp`（64 宽矩阵乘，桶 1 和 4），由 `python3 -m tests.plugins.native_step_program --json-include <dir> [--cuda <root>]` 驱动。CPU 参考的高水位为 4 MiB，授予 8 MiB；RTX 5060 Ti 上用 cuBLAS 时高水位为 4 MiB，授予 768 MiB。两条路径都覆盖工作区超出授予时的拒绝。cuBLAS 模块会占用约 12 MiB 进程显存，这部分不在池内，部署通过 `outside_pool_mib` 声明，`ready` 校验仍保持严格。
+**B 的进展。** 原生程序目录含 `program.json`（ABI、格式、构建器与版本、指纹、源图摘要、状态规格摘要、分桶、文件）和程序文件。C++ 头文件 `step_program.hpp` 负责读取清单、按请求行数选桶，并规定 `ProgramMemory` 接口：程序的权重、状态和工作区都从这里取，超出授予即拒绝装载。CPU 参考实现为 `HostFixedArena`，CUDA 由 `CudaFixedPool` 实现。worker 在 `load_report()["program"]` 中返回回执，即清单原文加 `memory{grant_bytes, high_water_bytes}`。宿主在 `fixed_ready` 之后用 `device-api` 的 `ProgramReceipt` 校验回执：授予大于零、高水位不超过授予、状态规格摘要一致、授予不超过部署峰值。`choose_program` 在程序与设备不匹配时退回通用算子路径。最小样例为 `tests/fixtures/step_program/worker.cpp`（64 宽矩阵乘，桶 1 和 4）。CPU 参考的高水位为 4 MiB，授予 8 MiB；RTX 5060 Ti 上用 cuBLAS 时高水位为 4 MiB，授予 768 MiB。两条路径都覆盖工作区超出授予时的拒绝。cuBLAS 模块会占用约 12 MiB 进程显存，这部分不在池内，部署通过 `outside_pool_mib` 声明，`ready` 校验仍保持严格。
 
 **C 的进展。** `device-api` 新增 `ProgramCache`（`cache.rs`），程序只在本机生成并缓存在 `programs/` 下。缓存槽按域、构建器、源图摘要和状态规格摘要划分。槽内除构建器写的 `program.json` 外，缓存另写 `cache.json`，记下完整缓存键（指纹摘要、构建器名称与版本、源图摘要、状态规格摘要）和每个文件的 sha256，ABI 1 清单不变。`resolve` 只有在键和全部文件摘要都一致时才命中；否则在同盘临时目录重建再换入，并写明原因，例如指纹变化、构建器版本变化、某文件摘要与记录不符、缺少分桶（重建时取新旧分桶并集）或尚未缓存。构建失败时回执为拒绝，计划退回通用算子。`adopt` 接收外部带来的程序：指纹、构建器版本、源图和状态规格都与本机一致，且自带的 `cache.json` 摘要通过校验时才复制进缓存，否则拒绝，缓存保持不变。`CacheReceipt::to_json()` 给出命中、重建、采纳或拒绝及原因，供装载报告引用。用例覆盖：二次命中、分桶扩充、驱动变化引起的重建、程序文件和清单被篡改、跨设备复制被拒、状态规格变化各占一槽。宿主侧接入随 F 一起做。
 
 **D 的进展。** `device-api` 新增 `BackgroundBuild`（`background.rs`）。首次装载后，请求立即走通用算子路径；后台线程在调度器授予的 `BuildGrant`（时间与显存额度，可随时撤回）内，按桶逐个调用 `ProgramCache::resolve`。每次只请求一个桶，缓存取并集，所以已就绪的桶不会因后面的桶失败而失效，命中也走同一路径。一个桶要等缓存提交后才算就绪，构建器自己报的就绪不算数。某个桶构建失败或构建器 panic 时，只停用这个桶，其余桶照常构建。每个桶开工前检查额度：额度用完或被撤回时，后面的桶记为跳过并写明原因；正在构建的桶仍会做完。执行器只在 `at_safe_point()` 切换到新就绪的程序，并为每次切换给出回执（桶、程序目录、构建器与版本、切换时刻、调优耗时）。`route(width)` 选覆盖该宽度的最小桶；桶未就绪、失败、跳过或尚未到安全点时，返回通用路径和原因。`to_json()` 报告构建进度、每桶状态、缓存结果、调优耗时和切换回执。用例覆盖：安全点前后的路由、单桶失败只影响该桶、额度用完、构建中撤回、开工前已撤回。切换前后的 logits 差分和构建期间在线延迟预算，要等真实构建器接入后在 E1 和 H 中取证；宿主侧接入随 F 一起做。
 
-**E1 历史实验。** [已归档的构建器](../replays/benchmarks/strata_q36/README.md#restore-the-historical-adapter) 在 MuxRT 之外，把 Strata 手写的 Qwen3.6-35B-A3B 引擎编成步进程序 `libq36_step.so`（C ABI 1）和清单 `program.json`（`muxrt.step.cuda-so`）。引擎源码不改：致命路径改为抛异常，显存分配经 `--wrap` 全部从 worker 的固定授予中取，cuBLAS 工作区通过 `outside_pool_mib` 声明。MuxRT 只经 `step_so_worker` 校验、装载、执行。驱动脚本 `replays/benchmarks/strata_q36/q36.py` 的路径、GPU 和授予都由参数给出；证据在 `replays/evidence/strata-q36`，测于 RTX 5060 Ti 16 GiB：
+**E1 历史实验。** [已归档的构建器](../replays/benchmarks/strata_q36/README.md#restore-the-historical-adapter) 在 MuxRT 之外，把 Strata 手写的 Qwen3.6-35B-A3B 引擎编成步进程序 `libq36_step.so`（C ABI 1）和清单 `program.json`（`muxrt.step.cuda-so`）。引擎源码不改：致命路径改为抛异常，显存分配经 `--wrap` 全部从 worker 的固定授予中取，cuBLAS 工作区通过 `outside_pool_mib` 声明。MuxRT 只经 `step_so_worker` 校验、装载、执行。历史证据在 `replays/evidence/strata-q36`，测于 RTX 5060 Ti 16 GiB：
 - logits：引擎按空闲显存决定放到 GPU 上的路由专家数，而在 MuxRT 中空闲显存就是授予。峰值 15330 MiB 时每层 70 个专家，与独立 Strata 相同，完整 logits 逐字节一致；15360 MiB 时为 71 个，KL 均值 2.96e-3、最大 2.85e-2，top-1 全部一致。所以部署峰值也决定该程序的数值。
 - TPOT：tg128 Strata 65.94 tok/s，MuxRT 65.64 tok/s，低 0.45%，在 2% 内；pp512 低 1.08%。
 - 切换前后的 logits 差分：卸载重载后，同一请求的 logits 逐字节一致。同一进程中在另一请求之后再跑，token 与 top-1 全部一致，但字节不同（KL 均值 3.07e-3）。原因是 Strata 的混合专家缓存按跨请求累积的路由计数调整 GPU 专家槽，`reset` 不清这些计数。独立 Strata 也是如此，保持不改。

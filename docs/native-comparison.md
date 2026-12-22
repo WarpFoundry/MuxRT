@@ -39,19 +39,13 @@ Record all regressions. Launch time cannot qualify a resident win.
 
 ## Dense BF16 streaming comparison
 
-In addition to the batch-one protocol above, use the
-[streaming client](../replays/benchmarks/native_stock/client_burst.py)
-for stage throughput. The default reference is vLLM. Pass `--sglang`
-to use the [SGLang adapter](../replays/benchmarks/native_stock/client_sglang.py).
-These programs run in the benchmark environment. Neither reference engine
-is a dependency of the MuxRT worker.
-
-The adapter targets SGLang 1.0.0. It starts one scheduler through the
-Python Engine entry point and sends token IDs with incremental streaming.
-It disables reduced BF16 matmul reductions at process start and extends
+Measure streaming throughput with an independent reference engine.
+Send identical token IDs to both engines and require incremental replies.
+The historical SGLang 1.0.0 comparison used the following settings.
+It disabled reduced BF16 matmul reductions at process start and extended
 the scheduler startup report with the active attention implementation,
 model dtype, output projection dtype, KV dtype, page size and reduction
-setting. It uses greedy sampling without prefix reuse or speculation.
+setting. It used greedy sampling without prefix reuse or speculation.
 The SGLang checker requires a matching 4096-token capacity across four
 1024-token slots. The caller verifies one update per token and rechecks
 each isolated output against its stream.
@@ -60,7 +54,7 @@ Use one engine per process group, alternate launch order and sample
 GPU memory during startup and requests. In each panel, measure client
 time to all first replies with one-token requests. Count only tokens
 delivered after all rows have started for the streamed decode metric.
-The [checker](../replays/benchmarks/native_stock/check_client_burst.py)
+The historical analysis
 uses every burst in the gate, reports paired bootstrap intervals and
 recomputes the gains with one burst pair omitted at a time. These
 diagnostics do not account for drift across launches. Check the two
@@ -68,36 +62,23 @@ launch orders separately.
 
 ## Offline search control
 
-The optional feedback replay uses trusted AxonMill example callbacks.
-Use matching main and graph builder archives, a trusted [optimizer
-executable](../builders/graph/README.md#独立优化器接口) and two standard
-exports each for decoder and denoiser. Set OUT to
-an empty directory. The installed builder needs Torch and ONNX on its
-isolated Python path. Use the offline upgrade_torch tool for trusted
-legacy captures before running either arm. The recorded run used this
-migration for both Torch files and verified exact example output equality.
+AxonMill owns offline search and exports native artifacts as described in
+[graph deployment](graph-runtime.md). Use identical inputs for both plans.
 
-```sh
-set -eu
-suite=.github/scripts/smoke-graph-suite.sh
-"$suite" "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$MODELS/ddpm-cifar10-32" > "$OUT/fixed.json"
-"$suite" "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" "$MODELS/ddpm-cifar10-32" --feedback > "$OUT/adaptive.json"
-"$OPTIMIZER" verify-v1 \
-  "$OUT/adaptive.json" --control "$OUT/fixed.json"
-```
-
-Use OUT=replays/evidence/portable-optimizer with the same executable for the final check alone. Both trial
+Both historical trial
 sets include the fixed plan. A smaller workspace can change scheduling
 or throughput, so benchmark separately before promotion.
 
 ## Installed BF16 stage check
 
-Set HOST to the unpacked binary, ARCHIVE to its original tar.gz, MODEL to the
-checkpoint directory and PROFILE to the corresponding stock plugin.json.
-Use a fresh OUT directory. Run from replays/benchmarks/native_stock in Bash
-with each engine's dependencies available. Keep the GPU exclusive.
+For the Qwen3-4B BF16 fixture, compare isolated and batched replies first.
+Run from the repository root with a fresh output directory.
 
-> Historical example retired. See revision 795d1c3a for the original procedure.
+```sh
+replays/integration/native_checkpoint.sh "$UNPACKED_RELEASE" "$MODEL" "$OUT"
+```
+
+This checks correctness only. The timing rules below describe the archived benchmark.
 
 The first-output proxy includes the first token. Decode starts once all
 streams have emitted a token. Check both orders independently. Exit 1 with
@@ -108,16 +89,8 @@ For replay, use the same archive and inputs with the saved json.gz tree.
 
 ## Calibrated archive stage check
 
-Use the same conditions and variables as the installed BF16 stage check.
-Keep the control (unmodified archive, no calibration) separate. For
-a calibrated run use the stock descriptor, a new output and a separate
-cache per reference. The following Bash example uses two profiles and
-the existing 2% completion tolerance. For the earliest-first-output
-objective set `policy=()` in both calibration and verification. The
-reference environments must provide matching packages. Activate the
-appropriate Python environment for each command.
-
-> Historical example retired. See revision 795d1c3a for the original procedure.
+Keep the unmodified control separate and use a fresh cache per reference.
+The following settings describe the archived calibration experiment.
 
 Calibration uses four prompts from seed 94724631 and 64 generated tokens.
 The checker regenerates that schedule, checks the release binaries and
@@ -131,15 +104,8 @@ The prepared bundle and timing cache are disposable after verification.
 
 Use a trusted main archive and matching graph builder from the same commit.
 The installed host runs the SDK directly via `muxrt stream` for resident text requests.
-Provide a temporary filesystem large enough
-for copies of the checkpoints. Use separate Python environments for media
-(Pillow, NumPy, tokenizers, FFmpeg on PATH), vLLM and faster-whisper. Keep
-the output directory separate from the temporary cache. Use a fresh
-directory for each series. The runner rejects an existing environment,
-raw records or summary. For large checkpoints put TMPDIR on a volume with
-room for local copies and isolate the compiler caches for this run.
-
-> Historical example retired. See revision 795d1c3a for the original procedure.
+for copies of the checkpoints. Keep results separate from temporary caches.
+Media results below refer to archived experiments.
 
 Use the [frozen speech conversion](../replays/evidence/whisper-tiny/README.md)
 and [image fixtures](../replays/evidence/sd15/README.md). The image check

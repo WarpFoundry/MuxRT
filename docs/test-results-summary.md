@@ -122,6 +122,6 @@
 
 ## 六、已知缺口
 
-- 现在可以一次跑完：`cargo test --workspace --locked` 加 `python3 -m tests`（后者需先 `cargo build --workspace --all-targets --locked`）。但仓库内仍没有归档的 CI 运行日志，"测试通过"的依据仍是各验收节与证据 JSON。
+- 原生工作区执行 `cargo test --workspace --locked`。历史套件的结果只适用于对应版本。
 - 若干吞吐指标低于历史最好值，见 4.4；单次测量未做长期稳定性复测。
 - 剪枝+INT8 的 4B 模型任务成功率 0/3、0/2，量化/剪枝的质量问题属于独立项目，不在 MuxRT 引擎范围内。

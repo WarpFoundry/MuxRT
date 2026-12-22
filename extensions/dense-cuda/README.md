@@ -51,11 +51,9 @@ All-routed checkpoints omit the dense MLP buffers. The model package owns
 routing policy and the residual addition. Projection and routing kernels
 live in the CUDA device plugin.
 
-Run `python extensions/dense-cuda/tests/routed.py /path/to/bin/muxrt`
-with the installed descriptor and Transformers 5.25.1, PyTorch and
-safetensors. The test uses local random weights and a test tokenizer. It
-checks inspection failures, chunking, concurrent decode and generated token
-IDs against Transformers. Production execution requires no Python.
+Run `extensions/dense-cuda/tests/check.sh UNPACKED_RELEASE CHECKPOINT PROFILE`
+for the native checkpoint comparison. The retired synthetic routing test
+is documented in revision 6ae87d47.
 
 Add `--audit-reload` to compare the same generations against a second
 Transformers instance loaded from the exported files. This first verifies
@@ -78,10 +76,7 @@ KV memory. There is no cache across batches. Media-conditioned embeddings
 are excluded because identical token IDs can represent different inputs.
 
 A paused follower saves its complete residual on the host so the first
-request can be cancelled and its slot reused. Run
-`python extensions/dense-cuda/tests/decode_handoff.py --prefill-only RESOLVED.json`
-against a four-session deployment to check cancellation and reordered
-restoration with the generic paged path.
+request can be cancelled and its slot reused.
 
 Set `"kv_dtype": "BF16"` in the model plugin descriptor to use BF16
 key and value pages on the generic packed decoder. The installed
@@ -170,10 +165,8 @@ partitions with the same total token count may reuse that dependent
 graph. Other widths keep one graph per token count. These slots are
 instantiated lazily, and the worker owns them for its lifetime.
 
-Run `python3 extensions/dense-cuda/tests/paged_readout.py "$root/bin/muxrt"`
-with PyTorch, safetensors and tokenizers for the synthetic test. It covers
-exact buffer fits and one vocabulary entry over each limit. The native
-worker itself requires none of these Python packages.
+For readout boundary coverage, check exact buffer fits and one vocabulary
+entry over each limit.
 
 ## Paged activation precision
 
@@ -316,9 +309,7 @@ request data is stored in the timing record.
 
 Loading takes longer. Results can vary with cache history and concurrent
 activity. Compare cold and warm cost before enabling this on a deployment.
-Use [the worker replay](../../replays/benchmarks/native_stock/bf16_views.py)
-with an installed plugin directory, model path, output JSON and
-`--depth N` to compare fixed and measured placement within one budget.
+Compare fixed and measured placement under the same memory budget.
 
 ### Packed representation
 
@@ -645,8 +636,7 @@ width, including three when one of four requests finishes. SM120
 BF16 cached projections reuse a weight traversal across the live
 rows. Split attention keeps separate partials and page IDs for
 each row. Vocabulary readout and greedy selection also cover the
-active width. Check an installation with
-`python extensions/dense-cuda/tests/four.py ROOT MODEL`.
+active width.
 
 For four simultaneous logits on the 1024-, 2048- and 2560-channel
 full-window paths, one warp computes two vocabulary rows from the same
@@ -989,8 +979,7 @@ query. This probe adds a synchronization and cannot guarantee equivalence
 on every later input. The policy expires at worker unload.
 
 Run `tests/mha64.cu` and `tests/row_offsets.cu` with the native CUDA
-include directory, then `tests/four.py ROOT MODEL` and
-`tests/context.py ROOT MODEL` against the installation.
+include directory.
 
 `model.embed_tokens` supplies the readout when embeddings are tied.
 
@@ -1091,9 +1080,7 @@ Shared embeddings use the same decoder. The checkpoint, FP32 reduction
 order and BF16 values are unchanged. The benefit depends on the weight
 distribution and device bandwidth.
 
-Run `python3 extensions/dense-cuda/tests/w8_layout.py "$ARCHIVE"` for
-header checks, `python3 extensions/dense-cuda/tests/mixed_layout.py "$ARCHIVE" "$MODEL"` for
-a three-layer mixed-precision GPU comparison against CPU FP64, and
+Run
 `extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`
 for the CPU FP64 comparison with a real checkpoint.
 
@@ -1488,9 +1475,7 @@ MUXRT_MODEL_PLUGINS="$PWD/build/pair-plugins" muxrt import "$BF" paired-model
 muxrt run paired-model/deploy.json
 ```
 
-Use grouped requests to exercise two-row decode. Run
-`python3 -m tests.plugins.native_pair_cache build/pair-plugins/qk-norm/worker "$BF" "$FP"`
-to verify memory accounting with both checkpoint directories.
+Use grouped requests to exercise two-row decode.
 
 ### Optional NVFP4 projection layouts
 
@@ -1527,7 +1512,7 @@ The checkpoint and its quantization parameters remain unchanged.
 The layout was checked against the operand mapping in CUTLASS 4.5.0
 `cute/atom/mma_traits_sm120.hpp` and the SM120 block-scaled instruction
 form in `cute/arch/mma_sm120.hpp`. The worker builds without CUTLASS.
-Run `python3 -m tests.plugins.native_paged_attention` to compare the
+Compare the
 resulting BF16 projection bits to cuBLASLt at all eight widths on SM120.
 
 ## Optional live KV swap on CUDA
@@ -1551,8 +1536,7 @@ The device pool reports `restore_before_step` for admission planning.
 Set `evict_idle_fixed` to true when a competing fixed instance must give
 back its grant after serving. With permanent fixed grants, the scheduler
 defers an incompatible cold start until the active session completes.
-The comparison in `replays/benchmarks/native_stock/live_kv.py` exercises
-both policies and checks the results against fixed-memory controls.
+Check both policies against fixed-memory controls.
 
 ### Per-session KV backing
 
@@ -1570,5 +1554,4 @@ Opening a request prefers a free mapped slot. Cancellation releases the
 slot but does not change the outstanding debt. Admission remains conservative
 when a fixed competitor could prevent restoration.
 
-Run `python extensions/dense-cuda/tests/kv_swap.py CATALOG WORKER` with
-four-session fixed plans to check both scopes, partial grants and cancellation.
+Use four-session fixed plans to check both scopes, partial grants and cancellation.

@@ -26,7 +26,7 @@ Hyperflare 官方将自己定位为面向本地长会话、编程代理和工具
 
 [调度设计](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/docs/scheduling-runtime-design.md) 区分普通预填充、最后一段预填充、解码、混合执行，以及初始化、恢复和快照等工作。调度器能在有限集合上做动态选择。以普通生成请求为例，尚有后续提示词时可以省略最终采样，最后一段才需要产出首 token。很多请求共享同一种计算步骤，每次绑定不同位置、长度和页表。
 
-MuxRT 已有[前缀计划](../extensions/graph-cuda/prefix.cuh)、[多请求行绑定](../extensions/graph-cuda/token_batch.cuh)与[路由制品](../builders/graph/routes.py)。但[当前解码图](../extensions/graph-cuda/decode_graph.cuh#L97)在活跃路径中启动捕获、结束捕获、更新已有 executable，更新失败时重新实例化。[启用条件](../extensions/graph-cuda/worker.cu#L742)还要求单会话、连续历史等。把这些条件直接放宽会冒用错误地址或错误状态的风险。
+MuxRT 已有[前缀计划](../extensions/graph-cuda/prefix.cuh)、[多请求行绑定](../extensions/graph-cuda/token_batch.cuh)与[路由制品](graph-runtime.md)。但[当前解码图](../extensions/graph-cuda/decode_graph.cuh#L97)在活跃路径中启动捕获、结束捕获、更新已有 executable，更新失败时重新实例化。[启用条件](../extensions/graph-cuda/worker.cu#L742)还要求单会话、连续历史等。把这些条件直接放宽会冒用错误地址或错误状态的风险。
 
 建议保留解释执行作为正确性参照，在现有版本化计划上增加可选步骤目录。每项声明阶段、输入约束、容量、读写状态、临时空间峰值、所需设备能力和失效条件。创建资源时由后端绑定稳定缓冲区，令位置、有效长度和请求页表成为输入。先验证同一覆盖范围内稳态无需重新捕获，再测延迟。此前[本机重叠测量](../replays/evidence/graph-checkpoint/step-overlap/)显示 CPU 准备大多已被 GPU 掩盖，不能预先把减少捕获折算为解码收益。
 
@@ -76,9 +76,9 @@ MuxRT 已有[续写语义](../extensions/graph-cuda/generation.cuh#L63)与[分�
 
 | 优先级 | 可借鉴的设计 | 本项目已有入口 | 最小可验证结果 |
 |---|---|---|---|
-| P0 | 逻辑图和目标能力分别交付 | MuxRT 的 `builders/graph/ir.py`、AxonMill 的 `prefix.py` 和 `compete_plans.py` | 纯图可离线规划，目标报告独立绑定图、权重和执行器。替换任一项后拒绝陈旧报告。 |
-| P0 | 离线提供有限步骤集合，在线做可行性选择 | 复用 AxonMill 的 Proposer 接口和 MuxRT 的执行计划，扩展 `builders/graph/routes.py` 现有的双计划长度路由 | 第一轮限制为普通预填充、末段预填充和逐步解码。在两张不同拓扑上验证容量边界、状态布局与显存超限，无法证明状态兼容时禁止中途切换。 |
-| P0 | 准确率逐层定位 | 复用 `replays/benchmarks/graph_intermediates.py` 和 `graph_kv_replay.py` | 用相同前缀对照原始前向、两种导入、全量重算、增量执行和服务输出，输出首次分叉的阶段与位置。最终质量仍用冻结题集。 |
+| P0 | 逻辑图和目标能力分别交付 | AxonMill 的逻辑图、前缀检查与计划选择 | 纯图可离线规划，目标报告独立绑定图、权重和执行器。替换任一项后拒绝陈旧报告。 |
+| P0 | 离线提供有限步骤集合，在线做可行性选择 | 复用 AxonMill 的 Proposer 接口和 MuxRT 的执行计划，扩展 AxonMill 交付的双计划长度路由 | 第一轮限制为普通预填充、末段预填充和逐步解码。在两张不同拓扑上验证容量边界、状态布局与显存超限，无法证明状态兼容时禁止中途切换。 |
+| P0 | 准确率逐层定位 | 对照中间张量与 KV 回放记录 | 用相同前缀对照原始前向、两种导入、全量重算、增量执行和服务输出，输出首次分叉的阶段与位置。最终质量仍用冻结题集。 |
 | P1 | 已消费位置、待消费输出和展示进度分离 | `generation.cuh`、`tensor_pages.hpp` 和 `session_slot.hpp` | 整段、分段、取消重试的生成序列一致，释放后不得读取上个请求的状态。先验证单会话恢复，再评估跨请求共享。 |
 | P1 | 请求数、单请求行数、总行数三重约束 | `token_batch.cuh`、`tensor_batch.hpp` 和调度器 | 长短请求混合到达，超出任意限制的工作均不提交。报告首 token、逐 token 延迟和最大等待。 |
 

@@ -1799,6 +1799,12 @@ echo '{"id":"a","model":"graph-group","task":"small","input":{"token_ids":[1024,
 可以同时使用两个槽位，因此每个槽位预留较大模型所需的空间。两个图独立维护历史，
 串行执行，共用一个固定池和进程，整组装卸。进程异常可能影响两个模型。
 
+带 `direct_stream` 的单流源包先验证执行配置，组包只将其保存在成员映射中。单会话
+`decode_graph` 要求一个专属工作区。构建器先检查原图，移除单会话回放标志，
+再检查双槽位执行计划、历史状态和工作区。映射中的 `source_decode_graph` 用于复原
+源计划身份。组包不继承单流吞吐测量。只允许在装载时分配的 `reserved_session`
+仍不可组包。源包和优化计划保持原样。
+
 以下命令从 MuxRT 源码目录发起服务验证，要求两图支持从 1024 起的连续 64 个输入 ID
 和 17 个生成 ID。PLAIN 和 REDUCED 对应下节相同顺序和相同源包的两份原生回放。
 核验历史输出时使用 32 或 64 个输入 ID。
@@ -1806,7 +1812,7 @@ echo '{"id":"a","model":"graph-group","task":"small","input":{"token_ids":[1024,
 ```sh
 python -m replays.benchmarks.graph_group "$(command -v muxrt)" "$GROUP" "$A" "$B" > "$SERVICE"
 (cd "$AXONMILL" && python -S -m axonmill.compilers.check_resident \
-  "$PLAIN" "$REDUCED" "$GROUP" "$SERVICE")
+  "$PLAIN" "$REDUCED" "$GROUP" "$SERVICE" --require-slots)
 ```
 
 ### 双图故障回放

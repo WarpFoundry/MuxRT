@@ -38,10 +38,52 @@ class Group(unittest.TestCase):
             (source/"mapping.json").write_text(json.dumps(dict(
                 graph_sha256=digest(graph), weights_sha256=sha(pkg/"weights.bin"), workspace_bytes=1024)))
 
-    def build(self):
+    def build(self, limits=(2, 2)):
         with patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=json.dumps(self.plan))) as inspect:
             group(self.sources, self.out, self.tasks, self.worker)
-            self.assertEqual([json.loads(c.kwargs["input"])["max_sessions"] for c in inspect.call_args_list], [2, 2])
+            self.assertEqual([json.loads(c.kwargs["input"])["max_sessions"] for c in inspect.call_args_list], list(limits))
+
+    def test_direct_profile_is_source_metadata_only(self):
+        path = self.sources[0]/"deploy.json"
+        config = json.loads(path.read_bytes())
+        profile = dict(turns=16, cpu_placement="inherit")
+        path.write_text(json.dumps(dict(config, direct_stream=dict(profile, turns=0))))
+        with self.assertRaisesRegex(ValueError, "stream profile"):
+            self.build()
+        self.assertFalse(self.out.exists())
+        path.write_text(json.dumps(dict(config, direct_stream=profile)))
+        self.build()
+        members = json.loads((self.out/"mapping.json").read_bytes())["members"]
+        self.assertEqual(members["first"]["direct_stream"], profile)
+        self.assertNotIn("direct_stream", members["second"])
+        self.assertNotIn("direct_stream", json.loads((self.out/"deploy.json").read_bytes()))
+
+    def test_replay_only_sheds_private_capture_after_inspection(self):
+        source = self.sources[0]
+        path = source/"package/muxrt_model.json"
+        manifest = json.loads(path.read_bytes())
+        graph = manifest["targets"]["cuda"]["worker_options"]["graph"]
+        mapping = source/"mapping.json"
+        info = json.loads(mapping.read_bytes())
+
+        def update(**options):
+            graph["prefix"] = dict(fallback=None, contiguous_history=True, **options)
+            path.write_text(json.dumps(manifest))
+            mapping.write_text(json.dumps(dict(info, graph_sha256=digest(graph))))
+
+        update(decode_graph=True, reserved_session=True)
+        with self.assertRaisesRegex(ValueError, "load-only"):
+            self.build()
+        update(decode_graph=False)
+        with self.assertRaisesRegex(ValueError, "invalid decode"):
+            self.build()
+        update(decode_graph=True)
+        self.build(limits=(1, 2, 2))
+        target = json.loads((self.out/"package/muxrt_model.json").read_bytes())["targets"]["cuda"]
+        shared = target["worker_options"]["resident_graphs"][0]["graph"]
+        self.assertEqual(shared["prefix"], dict(fallback=None, contiguous_history=True))
+        self.assertTrue(json.loads((self.out/"mapping.json").read_bytes())["members"]["first"]["source_decode_graph"])
+        self.assertEqual(json.loads(path.read_bytes()), manifest)
 
     def test_package(self):
         self.build()

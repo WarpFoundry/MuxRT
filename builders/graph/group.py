@@ -13,7 +13,7 @@ from .ir import _digest, _file_chunks, _stage_weights, prefill_weight_bytes, res
 
 
 def _member(source, task, folder, index):
-    width, info, manifest = inspect_decoder(source, 1)
+    width, info, manifest = inspect_decoder(source, 1, direct=True)
     target = manifest["targets"]["cuda"]
     options = target["worker_options"]
     if (set(manifest) != {"abi", "files", "model", "targets", "tasks"}
@@ -35,19 +35,35 @@ def _member(source, task, folder, index):
         raise ValueError("unexpected decoder reservation")
     if digest != mapping["weights_sha256"] or digest != info["weights_sha256"]:
         raise ValueError("weight digest mismatch")
-    # Only the installed builder's binary inspects the staged weight bytes.
-    probe = subprocess.run([folder/"worker", "--inspect-graph", folder],
-                           input=json.dumps(dict(options=options, max_sessions=2)),
-                           capture_output=True, text=True, timeout=120)
-    if probe.returncode:
-        raise ValueError(f"invalid decoder {task}: {probe.stderr.strip()}")
-    actual = json.loads(probe.stdout)
-    if (actual["version"] != 1 or actual["execution_plan"] != target["execution_plan"]
-            or actual.get("prefill_weight_bytes", 0) != extra
-            or actual["state_spec"] != target["state_spec"]
-            or ("workspace_bytes" in mapping and actual["workspace_bytes"] != mapping["workspace_bytes"])
-            or (actual["workspace_bytes"]+1048575)//1048576 != info["session_mib"]):
-        raise ValueError("resident plan or workspace mismatch")
+
+    def inspect(sessions):
+        # Only the installed builder's binary inspects the staged weight bytes.
+        probe = subprocess.run([folder/"worker", "--inspect-graph", folder],
+                               input=json.dumps(dict(options=options, max_sessions=sessions)),
+                               capture_output=True, text=True, timeout=120)
+        if probe.returncode:
+            raise ValueError(f"invalid decoder {task}: {probe.stderr.strip()}")
+        actual = json.loads(probe.stdout)
+        if (actual["version"] != 1 or actual["execution_plan"] != target["execution_plan"]
+                or actual.get("prefill_weight_bytes", 0) != extra
+                or actual["state_spec"] != target["state_spec"]
+                or ("workspace_bytes" in mapping and actual["workspace_bytes"] != mapping["workspace_bytes"])
+                or (actual["workspace_bytes"]+1048575)//1048576 != info["session_mib"]):
+            raise ValueError("resident plan or workspace mismatch")
+        return actual
+
+    prefix = graph["prefix"]
+    if "reserved_session" in prefix:
+        raise ValueError("a load-only session cannot be shared")
+    if "decode_graph" in prefix:
+        if prefix["decode_graph"] is not True:
+            raise ValueError("invalid decode replay flag")
+        # A captured workspace is private to one session. Check the original
+        # before lowering to ordinary execution, then recheck the two-slot plan.
+        inspect(1)
+        del prefix["decode_graph"]
+        info["source_decode_graph"] = True
+    actual = inspect(2)
     path.rename(folder/f"weights{index}.bin")
     member = dict(task=task, graph=graph, execution_plan=actual["execution_plan"], state_spec=actual["state_spec"])
     return member, dict(**info, manifest_sha256=sha(source/"package/muxrt_model.json")), size + extra

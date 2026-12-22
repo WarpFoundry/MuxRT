@@ -84,7 +84,13 @@ class Decoder final : public llm::Generation {
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live) {
         if(l.state) {
             B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
-            project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
+            // Pack the narrow control matrices into one GEMM. Each control
+            // still sees its own head index with a stride of two head groups.
+            bool paired=n>=16 && s.channels%16==0;
+            if(paired) {
+                project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
+                b=a+s.channels;
+            } else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
             B* window=out+n*s.v();
             int blocks=(s.packed()+127)/128;
             B* history=l.history+slot*s.history();
@@ -106,7 +112,7 @@ class Decoder final : public llm::Generation {
                     window=qkv;
                 }
                 controls<tiled><<<n*s.channels,32>>>(window,a,b,l.bias,l.log_rate,prepared,
-                    s.channels,s.key,s.value);
+                    s.channels,s.key,s.value,paired ? s.channels : 0);
             };
             auto scan=[&](auto width) {
                 constexpr int K=decltype(width)::value;

@@ -217,7 +217,7 @@ __global__ void save_tail(const B* tail,B* history,int channels,int length) {
 // Normalization factors and gates are shared by every value in a head.
 template<bool Tiled=false>
 __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
-                         float4* prepared,int heads,int keys,int values) {
+                         float4* prepared,int heads,int keys,int values,int gate_padding=0) {
     int h=blockIdx.x,head=h%heads;
     const B* q=packed+(h/heads)*heads*(2*keys+values)+head*keys;
     const B* k=q+heads*keys;
@@ -229,9 +229,10 @@ __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,con
     }
     float iq=rsqrtf(sum(qq)+1e-6f),ik=rsqrtf(sum(kk)+1e-6f);
     if(!threadIdx.x) {
-        float dt=float(a[h])+float(bias[head]);
+        int offset=h+(h/heads)*gate_padding;
+        float dt=float(a[offset])+float(bias[head]);
         float decay=expf(-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt))));
-        prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[h])))));
+        prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[offset])))));
     }
 }
 

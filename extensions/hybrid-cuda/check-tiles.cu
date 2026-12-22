@@ -144,12 +144,18 @@ template<int K,int C> void layout_case(int heads,int values,int rows,int taps) {
     Buffer<B> x(rows*packed),y(rows*packed),a(groups),b(groups),bias(heads);
     Buffer<float> rate(heads),left(cols*K),right(cols*K);
     Buffer<float4> p(groups),q(groups);
+    Buffer<B> gates(2*groups);
     Buffer<B> one(rows*cols),many(rows*cols);
     fill(input.data,rows*packed,43);
     fill(weights.data,taps*packed,29);
     fill(history.data,(taps-1)*packed,13);
     fill(a.data,groups,23);
     fill(b.data,groups,31);
+    for(int i=0;i<groups;++i) {
+        int base=i+i/heads*heads;
+        gates.data[base]=a.data[i];
+        gates.data[base+heads]=b.data[i];
+    }
     fill(bias.data,heads,61);
     for(int h=0;h<heads;++h) rate.data[h]=-2.f-h*.01f;
     for(bool reset:{true,false}) {
@@ -157,7 +163,8 @@ template<int K,int C> void layout_case(int heads,int values,int rows,int taps) {
         filter_window<<<grid,128>>>(input.data,history.data,weights.data,x.data,packed,taps,reset);
         filter_window<true><<<grid,128>>>(input.data,history.data,weights.data,y.data,packed,taps,reset,2*heads*K);
         controls<<<groups,32>>>(x.data,a.data,b.data,bias.data,rate.data,p.data,heads,K,values);
-        controls<true><<<groups,32>>>(y.data,a.data,b.data,bias.data,rate.data,q.data,heads,K,values);
+        controls<true><<<groups,32>>>(y.data,gates.data,gates.data+heads,bias.data,rate.data,
+                                      q.data,heads,K,values,heads);
         update<K,1><<<cols/4,dim3(32,4)>>>(x.data,p.data,left.data,one.data,heads,K,values,rows,reset);
         subscan<K,8,C><<<cols/(8*C),dim3(32,2)>>>(y.data,q.data,right.data,many.data,heads,K,values,rows,reset);
         check(cudaDeviceSynchronize());

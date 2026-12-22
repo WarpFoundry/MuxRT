@@ -125,7 +125,7 @@ nvcc -O3 -std=c++17 --default-stream per-thread -arch=native \
 "$TMPDIR/check-projections"
 ```
 
-### Single-row projection groups
+### Projection groups
 
 The worker loads sibling matrices into disjoint views of one allocation
 per group, directly from the checkpoint. State inputs, gated feed-forward
@@ -133,8 +133,15 @@ inputs and attention Q/K/V can each share one matrix-vector launch when
 both their weights and their destinations are contiguous. The decode
 graph stages Q/K/V before appending K/V to the selected slot. Initial
 attention writes directly to cache and keeps separate projections.
-Multi-row calls retain their individual row strides and GEMM plans.
-Neither the storage format nor the reduction order changes.
+For at least 16 input rows and a multiple of 16 recurrent heads, the
+worker projects both adjacent control matrices together. Each row stores
+the first control followed by the second. The scan still consumes one
+float4 per head. Other multi-row projections keep their own strides.
+
+Four-tap causal filters can reuse input samples across four consecutive
+rows if the chunk length is divisible by four. Each row accumulates taps
+in order before rounding to BF16. History is published after the last
+read, as on the general path. Neither change needs additional storage.
 
 Run `check.sh HOST CHECKPOINT PANEL` to exercise two live slots, chunk
 boundaries and full-prefix recomputation, including a one-token start

@@ -54,6 +54,20 @@ for field in local_logprob peer_logprob; do
     if both 2>error; then exit 1; fi
     grep -Fq "graph sources disagree on question 17 fields $field" error
     test ! -s report
+    rc=0
+    "$here/paired-graphs.sh" --report-peer-drift prompts labels pt2 onnx source >report 2>error || rc=$?
+    if [[ $field == peer_logprob ]]; then
+        test "$rc" = 1
+        jq -e '.peer_score_drift==[17] and (.quality_ok|not) and .timing_ok' report
+        jq ".samples[23].local_logprob-=0.2" onnx/quality.json >tmp && mv tmp onnx/quality.json
+        rc=0
+        "$here/paired-graphs.sh" --report-peer-drift prompts labels pt2 onnx source >report 2>error || rc=$?
+        test "$rc" -gt 1
+        test ! -s report
+    else
+        test "$rc" -gt 1
+        test ! -s report
+    fi
 done
 cp answers onnx/quality.json
 jq '.samples[0].local=33|.samples[0].peer=33' answers >pt2/quality.json

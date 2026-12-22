@@ -295,6 +295,11 @@ adds every previously correct peer answer to both live comparisons. It
 ignores old local predictions when judging the current build. Each graph
 has a separate history report even if live scores disagree. Live score
 equality and the strict same-build restart checks remain independent.
+If only peer log probabilities differ, run-paired.sh records every affected
+question in peer_score_drift and fails quality. This lets check-bundle.sh
+finish independent lifecycle checks while keeping passed=false. The standalone
+paired-graphs.sh rejects the discrepancy before reporting unless invoked
+with --report-peer-drift. Local drift and changes in peer choices still abort.
 The replay check uses the first 16 prompts with at least 128 IDs and requires distinct
 117-token prefixes to exercise new inputs on the same graph. Keep the
 independent greedy peer listening on 127.0.0.1 throughout the run. Linux

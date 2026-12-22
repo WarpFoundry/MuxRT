@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Recompute both verdicts from raw traces. A failed comparison still emits the report.
 set -euo pipefail
-[[ $# == 5 ]] || { echo 'expected PROMPTS LABELS PT2_DIR ONNX_DIR SOURCE' >&2; exit 2; }
+diagnose=false
+if [[ ${1:-} == --report-peer-drift ]]; then diagnose=true; shift; fi
+[[ $# == 5 ]] || { echo 'expected [--report-peer-drift] PROMPTS LABELS PT2_DIR ONNX_DIR SOURCE' >&2; exit 2; }
 here=$(dirname "$(realpath -e "$0")")
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
@@ -11,7 +13,7 @@ for dir in "$3" "$4"; do
         if [[ $code != 1 ]]; then exit "$code"; fi
     }
 done
-report=$(jq -es --slurpfile source "$5" '
+report=$(jq -es --argjson diagnose "$diagnose" --slurpfile source "$5" '
     def check($ok; $why): if $ok then . else error($why) end;
     def device($a):
         .source_sha256==$a.panel_sha256 and (.samples|length)==30 and
@@ -25,7 +27,10 @@ report=$(jq -es --slurpfile source "$5" '
     | check(([$a,$b,$c,$d]|unique|length)==4; "timing run reused")
     | check([$a.samples[].local.ids]==[$c.samples[].local.ids]; "graph sources disagree on local generation")
     | check([$a.samples[].peer.ids]==[$c.samples[].peer.ids]; "graph sources disagree on peer generation")
-    | if $q!=$r then
+    | ([$q.samples,$r.samples]|transpose|map(select(.[0].peer_logprob!=.[1].peer_logprob)|.[0].id)) as $drift
+    | ($diagnose and ($drift|length)>0 and
+        ($q|del(.samples[].peer_logprob))==($r|del(.samples[].peer_logprob))) as $peer_only
+    | if $q!=$r and ($peer_only|not) then
         ([$q.samples,$r.samples]|transpose|map(select(.[0]!=.[1]))|first) as $pair
         | if $pair==null then error("graph sources disagree on quality metadata")
           else (["local","local_logprob","peer","peer_logprob","peer_tie"]|
@@ -45,7 +50,7 @@ report=$(jq -es --slurpfile source "$5" '
        peer_only_correct:map(select(.[1].token!=.[0].answer and .[0].peer==.[0].answer)|.[0].id),
        required_correct:map(select(.[1].token==.[0].answer or .[0].peer==.[0].answer))|length}) as $original
     | {original:$original,pt2:($p+{device_ms:($u|medians)}),onnx:($o+{device_ms:($v|medians)}),
-       timing_ok:($p.timing_ok and $o.timing_ok),quality_ok:($original.lost==[] and $p.quality_ok and $o.quality_ok)}
+       timing_ok:($p.timing_ok and $o.timing_ok),peer_score_drift:$drift,quality_ok:($drift==[] and $original.lost==[] and $p.quality_ok and $o.quality_ok)}
 ' "$work/reports" "$3"/{first,repeat,quality,device}.json "$4"/{first,repeat,quality,device}.json)
 printf '%s\n' "$report"
 jq -e '.timing_ok and .quality_ok' <<<"$report" >/dev/null

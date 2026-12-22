@@ -76,7 +76,7 @@ jq -e --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecyc
     if $life[0].progress[-1].cycles!=300 or ($life[0].worker_memory|length)!=2
     then error("incomplete lifecycle check") else . end |
     .quality_ok = (.quality_ok and ($archive[0].lost==[])) |
-    {timing_ok,quality_ok,history:$archive[0],original,quality:.pt2.quality,
+    {timing_ok,quality_ok,peer_score_drift,history:$archive[0],original,quality:.pt2.quality,
      cycles:$life[0].progress[-1].cycles,residency:{pt2:$p[0],onnx:$o[0]},
      passed:(.quality_ok and .timing_ok)}
 ' "$report" >"$out/verdict.json"

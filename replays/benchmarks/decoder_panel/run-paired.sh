@@ -76,4 +76,4 @@ if [[ $# == 10 ]]; then
 fi
 fingerprints >"$work/after"
 cmp "$out/sha256.txt" "$work/after"
-bash "$here/paired-graphs.sh" "$prompts" "$questions" "$out/pt2" "$out/onnx" "$source" >"$out/report.json"
+bash "$here/paired-graphs.sh" --report-peer-drift "$prompts" "$questions" "$out/pt2" "$out/onnx" "$source" >"$out/report.json"

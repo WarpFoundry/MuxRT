@@ -347,6 +347,7 @@ the SM120 test host. Use the normal CUDA, cuBLAS and JSON include paths.
 The script runs capacity, reset, resume, normalization and attention tests
 before building into a new directory. Use only with a disposable runtime
 copy. Ordinary builds do not define `MUXRT_TRIAL_PREFILL`.
+For an installed trial, use the [decoder archive procedure](../../replays/benchmarks/decoder_panel/README.md#test-installed-decoder-archives). It runs the same tests and packages the checked worker.
 
 The worker uses pairwise FP32 accumulation for short RMS reductions and
 16-row blocks for compatible recurrent layers. Each head needs 128 key

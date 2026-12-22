@@ -2,16 +2,22 @@
 # Replay two compiled checkpoints against one frozen SDK and service installation.
 set -euo pipefail
 expected=
+verifier=
+if [[ ${1:-} == --verifier ]]; then
+    verifier=$(realpath -e "${2:?SDK verification executable}")
+    shift 2
+fi
 if [[ ${1:-} == --expected-inputs ]]; then
     expected=$(realpath -e "${2:?frozen input manifest}")
     shift 2
 fi
-[[ $# == 3 ]] || { echo "expected [--expected-inputs SHA256_FILE] HOST FIXTURE NEW_REPORT_DIR" >&2; exit 2; }
+[[ $# == 3 ]] || { echo "expected [--verifier FILE] [--expected-inputs SHA256_FILE] HOST FIXTURE NEW_REPORT_DIR" >&2; exit 2; }
 host=$(realpath -e "$1")
 fixture=$(realpath -e "$2")
 mkdir "$3"
 out=$(realpath "$3")
 bin=$(dirname "$host")
+verifier=${verifier:-$bin/verify_generation}
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 unset MUXRT_MODEL_PLUGINS MUXRT_DEVICE_PLUGINS
@@ -29,10 +35,16 @@ fi
 for name in config.json model.safetensors tokenizer.json; do
     cmp "$fixture"/{pt2,onnx}/"$name"
 done
+sha256sum <"$verifier" >"$out/verifier.sha256"
+# Device discovery is relative to the SDK executable. Pair it with the
+# installed probe without adding any files to the verified installation.
+cp "$verifier" "$work/verify_generation"
+cp "$bin/muxrt-cuda-probe" "$work/"
+sha256sum <"$work/verify_generation" | cmp - "$out/verifier.sha256"
 for kind in pt2 onnx; do
     target="$work/$kind"
     PATH="$bin" "$host" import "$fixture/$kind" "$target" --context-tokens 1024 >&2
-    PATH="$bin" "$bin/verify_generation" "$host" "$target/deploy.json" "$fixture/prompts.json" >"$out/$kind.json"
+    PATH="$bin" "$work/verify_generation" "$host" "$target/deploy.json" "$fixture/prompts.json" >"$out/$kind.json"
     model=$(jq -er .model "$target/package/muxrt_model.json")
     jq -nc --arg name "$model" --slurpfile p "$fixture/prompts.json" --slurpfile r "$fixture/reference.json" '
       if ($p|length)!=1 or ($r|length)!=1 or ($p[0]|length)!=($r[0]|length) or
@@ -46,6 +58,7 @@ done
 cmp "$out/pt2.json" "$out/onnx.json"
 cmp "$out/pt2-prefix.jsonl" "$out/onnx-prefix.jsonl"
 manifest | cmp - "$out/installed.sha256"
+sha256sum <"$verifier" | cmp - "$out/verifier.sha256"
 (cd "$fixture" && sha256sum -c - <"$out/inputs.sha256") >&2
 jq -es --slurpfile s "$fixture/reference.json" --slurpfile t "$out/pt2.json" '
     if length!=8*($s[0]|length) or length==0 or ($t[0].answers|length)!=($s[0]|length) or

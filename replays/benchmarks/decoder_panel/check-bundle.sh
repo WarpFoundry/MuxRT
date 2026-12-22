@@ -3,14 +3,22 @@
 set -euo pipefail
 checkpoint=
 trial=false
+install_args=()
 if [[ ${1:-} == --trial-checkpoint ]]; then
     checkpoint=$(realpath -e "${2:?original model directory}")
     trial=true
+    install_args=(--trial)
     [[ -d "$checkpoint" ]] || exit 2
     shift 2
 fi
-if [[ $# -lt 12 ]]; then
-    echo 'expected [--trial-checkpoint DIR] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
+fixture=
+if [[ ${1:-} == --topology ]]; then
+    fixture=$(realpath -e "${2:?frozen fixture directory}")
+    verifier=$(realpath -e "${3:?SDK verification executable}")
+    shift 3
+fi
+if [[ $# -lt 12 || ( $trial == true && -z $fixture ) ]]; then
+    echo 'expected [--trial-checkpoint DIR] [--topology FIXTURE VERIFIER (required for trial)] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -25,17 +33,19 @@ work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 unset MUXRT_MODEL_PLUGINS CUDA_INJECTION64_PATH
 export MUXRT_CACHE="$work/cache" XDG_CACHE_HOME="$work/xdg"
-"$repo/.github/scripts/smoke-decoder.sh" "$version" "$dist" "$work/install" >"$out/archives.sha256"
+"$repo/.github/scripts/smoke-decoder.sh" "${install_args[@]}" "$version" "$dist" "$work/install" >"$out/archives.sha256"
 root="$work/install/muxrt-$version-linux-x86_64"
 host="$root/bin/muxrt"
-if [[ -n $checkpoint && ! -f $root/TRIAL.txt ]]; then
-    echo "expected a marked trial runtime" >&2
-    exit 2
-fi
 manifest() {
     (cd "$root" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
 }
 manifest >"$out/installed.sha256"
+if [[ -n $fixture ]]; then
+    bash "$here/verify-topology.sh" --verifier "$verifier" \
+        --expected-inputs "$repo/replays/evidence/graph-checkpoint/frozen-decoder/inputs.sha256" \
+        "$host" "$fixture" "$out/topology" >&2
+    cmp "$out/installed.sha256" "$out/topology/installed.sha256"
+fi
 # Keep the peer identity and verify which local process owns the HTTP socket.
 listener() {
     ss -Hlnpt "sport = :$port" | awk '$4 ~ /^127[.]0[.]0[.]1:/ && match($0,/pid=[0-9]+/) {

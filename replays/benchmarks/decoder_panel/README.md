@@ -292,8 +292,23 @@ the first step independently with no GPU.
 bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY...
 ```
 
-To check an SM120 prefill trial, insert `--trial-checkpoint ORIGINAL_DIR`
-before VERSION in check-bundle.sh. Supply the original sharded checkpoint.
+Build the SM120 prefill trial on a local GPU with the CUDA toolkit and cuBLAS.
+The build runs the tile tests and checks the worker symbols before packing
+`muxrt-decoder-trial-VERSION-linux-x86_64.tar.gz`. It leaves the release
+runtime archive untouched. Use the same builder for both archives.
+
+```sh
+.github/scripts/package-release.sh VERSION --decoder-trial
+.github/scripts/package-graph-builder.sh VERSION --decoder-only
+.github/scripts/smoke-decoder.sh --trial VERSION dist NEW_INSTALL_DIR
+```
+
+To select that archive for the full panel, insert
+`--trial-checkpoint ORIGINAL_DIR --topology FIXTURE VERIFIER` before VERSION
+in check-bundle.sh. Supply the original sharded checkpoint, the frozen
+decoder fixture and the SDK verification executable described below.
+The topology check runs on the same installation before service timing.
+For a standard runtime, `--topology FIXTURE VERIFIER` also works on its own.
 The runtime must carry TRIAL.txt. After timing and lifecycle tests, the
 installed host imports the checkpoint with one session. It must load the same worker
 bytes as both graph paths and match their outputs in both orders. The same
@@ -361,13 +376,13 @@ the archive exit status even when all losses are intermittent.
 
 Freeze the decoder archives, compiler revision and operator registry
 before creating the independent fixture. Build the Rust SDK example from
-the same checkout as the runtime, then copy the example next to muxrt and
-muxrt-cuda-probe in a temporary installation.
+the same checkout as the runtime. The check pairs it with the archive's
+CUDA probe in a temporary directory and leaves the installation intact.
 
 ```sh
-cargo build --locked --release -p muxrt --features decoder-chat --example verify_generation
-cp target/release/examples/verify_generation "$INSTALL/bin/"
+cargo build --locked --release -p muxrt --no-default-features --features scheduler,decoder-chat --example verify_generation
 bash replays/benchmarks/decoder_panel/verify-topology.sh \
+    --verifier "${CARGO_TARGET_DIR:-target}/release/examples/verify_generation" \
     --expected-inputs replays/evidence/graph-checkpoint/frozen-decoder/inputs.sha256 \
     "$INSTALL/bin/muxrt" FIXTURE NEW_REPORT_DIR
 ```

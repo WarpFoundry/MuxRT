@@ -1,14 +1,19 @@
 #!/bin/sh
 # Build a standalone Linux distribution. A CUDA compiler is needed only here.
 set -eu
-version=${1:?usage: package-release.sh VERSION [--graph-only|--decoder-only]}
+version=${1:?usage: package-release.sh VERSION [--graph-only|--decoder-only|--decoder-trial]}
 case "$version" in *[!a-zA-Z0-9._-]*) echo 'invalid version' >&2; exit 2;; esac
 name=muxrt-$version-linux-x86_64
 case "$#:${2:-}" in
     1:) archive=$name.tar.gz; features=scheduler,native-chat; mode=full;;
     2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler; mode=graph;;
     2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=scheduler,decoder-chat; mode=decoder;;
-    *) echo 'expected VERSION [--graph-only|--decoder-only]' >&2; exit 2;;
+    2:--decoder-trial)
+        [ -z "${MUXRT_BUILD_CONTAINER:-}" ] || { echo 'trial requires local GPU tests' >&2; exit 2; }
+        archive=muxrt-decoder-trial-$version-linux-x86_64.tar.gz
+        features=scheduler,decoder-chat
+        mode=trial;;
+    *) echo 'expected VERSION [--graph-only|--decoder-only|--decoder-trial]' >&2; exit 2;;
 esac
 mkdir -p dist
 work=$(mktemp -d dist/build.XXXXXXXX)
@@ -30,7 +35,10 @@ if [ "$mode" = graph ]; then
 else
     cp extensions/dense-cuda/default.json "$stage/plugins/"
     cp -R extensions/dense-cuda/recipes "$stage/plugins/"
-    if [ "$mode" = decoder ]; then
+    if [ "$mode" = trial ]; then
+        echo 'SM120 prefill trial. Not for release.' > "$stage/TRIAL.txt"
+    fi
+    if [ "$mode" = decoder ] || [ "$mode" = trial ]; then
         cp docs/graph-runtime.md "$stage/README.md"
     else
         cp docs/first-chat.md "$stage/README.md"

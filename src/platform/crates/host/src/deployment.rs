@@ -71,6 +71,7 @@ struct Deployment {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Row {
     model: String,
+    served_as: Option<String>,
     release_index: Option<String>,
     device: Option<String>,
     profile: Option<String>,
@@ -127,6 +128,7 @@ fn resolve(
     let cache = std::path::absolute(crate::settings::cache_dir(root))?;
     let mut indexes = BTreeMap::new();
     let mut placements = BTreeSet::new();
+    let mut routes = BTreeMap::new();
     let mut groups = Vec::new();
     for mut raw in deployment.models {
         let package = if let Some(path) = raw.get("path") {
@@ -155,9 +157,23 @@ fn resolve(
             row.min_context != Some(0) && row.max_sessions != Some(0),
             "positive context and session limits required"
         );
+        // Explicit routes identify one deployment. Ordinary rows may share a model across profiles.
+        let route = row.served_as.as_ref().unwrap_or(&row.model);
+        if row.served_as.is_some() {
+            ensure!(
+                !route.is_empty() && route.trim() == route && !route.chars().any(char::is_control),
+                "invalid served_as"
+            );
+        }
+        if let Some(used_alias) = routes.insert(route.clone(), row.served_as.is_some()) {
+            ensure!(
+                !used_alias && row.served_as.is_none(),
+                "ambiguous model route {route}"
+            );
+        }
         ensure!(
             placements.insert((
-                row.model.clone(),
+                route.clone(),
                 row.device.clone().unwrap_or_else(|| "gpu".into()),
                 row.profile.clone()
             )),
@@ -196,6 +212,9 @@ fn resolve(
             "model": plan["model"], "device": plan["compute"][0],
             "revision": plan["options"]["revision"], "route": plan["options"]["muxrt_resolution"]["route"]
         });
+        if let Some(original) = plan["options"]["muxrt_resolution"].get("source_model") {
+            inventory["release_resolution"][id]["source_model"] = original.clone();
+        }
         if prewarm {
             inventory["prewarm"]
                 .as_array_mut()

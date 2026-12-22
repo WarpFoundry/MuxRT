@@ -1,5 +1,22 @@
 # 模型部署与设备内存配额
 
+## 在一张 GPU 上部署多个同名制品
+
+两个由 AxonMill 交付的解码器都可能在清单中声明 `graph`。在两个解码器目录旁创建 `routes.json`，为每个部署设置公开名称。
+
+```json
+{
+  "models": [
+    {"path":"smol/package","served_as":"small","device":"gpu","prewarm":true},
+    {"path":"qwen/package","served_as":"large","device":"gpu","prewarm":true}
+  ]
+}
+```
+
+使用同一版本的宿主和设备探测器，执行 `smol/bin/muxrt serve routes.json "$PWD/routes.sock"`。客户端向 `small` 或 `large` 提交 `forward` 请求，按目标解码器的词表准备 `input.token_ids`。两行都设置别名时，服务不再接受 `graph`。用 Rust SDK 的 `Client::models` 查询公开名称、计划 ID、版本与 `resolution.source_model`。
+
+`served_as` 只改变部署名称与实例 ID。清单、权重、版本和签名校验沿用制品身份。若同时提供 `model` 和 `path`，`model` 仍须匹配清单。别名不得为空、包含控制字符或带首尾空白，且不得与其他行的公开名称冲突。未配置别名的行仍可按不同设备或配置部署同一模型。
+
 A deployment row may set `"profile": "plain"` (or another name declared in the device target list) to choose a single execution profile on its device. The same filter applies to local packages, cloud releases and explicit fallback packages. An unavailable profile fails resolution. Omitting the field retains automatic selection among ordinary profiles. Named speculative decoding profiles require explicit selection.
 
 To run two profiles of one release at the same time, give each profile its own deployment row. For example, a speech package that declares both encoder profiles can use this configuration.

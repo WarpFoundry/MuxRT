@@ -357,6 +357,13 @@ pub(super) fn candidates(
     }
     choices.sort_by(|a, b| a.rank.cmp(&b.rank));
     for Candidate { plan, .. } in &mut choices {
+        // Match the source identity before assigning the public route. Keep the artifact revision unchanged.
+        if let Some(route) = &row.served_as {
+            let id = plan["id"].as_str().context("missing plan ID")?;
+            plan["id"] = json!(format!("{id}@serve={}", binding::escape(route)));
+            plan["model"] = json!(route);
+            plan["options"]["muxrt_resolution"]["source_model"] = json!(row.model);
+        }
         if let Some(cpus) = &row.worker_cpus {
             plan["worker_cpus"] = json!(cpus);
         }
@@ -528,6 +535,15 @@ mod tests {
     }
 
     fn limited(targets: Value, budget: u64, sessions: u64, limits: Value) -> Result<Value> {
+        resolve_rows(
+            targets,
+            budget,
+            json!([{"path":"model","max_sessions":sessions}]),
+            limits,
+        )
+    }
+
+    fn resolve_rows(targets: Value, budget: u64, rows: Value, limits: Value) -> Result<Value> {
         let entry = Entry {
             spec: serde_json::from_value(json!({
                 "abi":1,"model":"sample","tasks":["generate"],"files":["worker"],
@@ -542,7 +558,7 @@ mod tests {
         let root = Path::new("/example");
         let packages = BTreeMap::from([(root.join("model"), entry)]);
         let catalog = super::super::resolve(
-            json!({"models":[{"path":"model","max_sessions":sessions}], "memory_limits_mib":limits}),
+            json!({"models":rows,"memory_limits_mib":limits}),
             json!({"devices":{"cuda:0":budget},"compute_devices":{"cuda:0":{
                 "provider":"cuda","device_class":"gpu","ready":true,"memory_domains":["cuda:0"],
                 "pool_domain":"cuda:0","features":[]}},
@@ -552,6 +568,36 @@ mod tests {
             &packages,
         )?;
         Ok(catalog)
+    }
+
+    #[test]
+    fn deployment_names_preserve_artifact_identity_and_split_instances() {
+        let resolve =
+            |rows| resolve_rows(json!([candidate("primary", 1, 80)]), 512, rows, json!({}));
+        let a = json!({"path":"model","served_as":"left"});
+        let b = json!({"path":"model","served_as":"right"});
+        let catalog = resolve(json!([a, b])).unwrap();
+        let plans = catalog["plans"].as_array().unwrap();
+        assert_eq!(plans.len(), 2);
+        assert_ne!(plans[0]["id"], plans[1]["id"]);
+        assert_eq!(plans[0]["release"], plans[1]["release"]);
+        for (plan, name) in plans.iter().zip(["left", "right"]) {
+            assert_eq!(plan["model"], name);
+            let receipt = &catalog["release_resolution"][plan["id"].as_str().unwrap()];
+            assert_eq!(receipt["source_model"], "sample");
+            assert_eq!(receipt["revision"], "r1");
+        }
+        let plain = json!({"path":"model"});
+        let clash = json!({"path":"model","served_as":"sample"});
+        for rows in [
+            json!([a, a]),
+            json!([plain, clash]),
+            json!([clash, plain]),
+            json!([{"path":"model","served_as":" "}]),
+            json!([{"path":"model","model":"left","served_as":"left"}]),
+        ] {
+            assert!(resolve(rows).is_err());
+        }
     }
 
     #[test]

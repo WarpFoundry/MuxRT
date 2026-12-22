@@ -1,0 +1,27 @@
+{
+  "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+  "required": 106,
+  "unstable_peer": [],
+  "failed_probes": false,
+  "candidates": {
+    "native": {
+      "correct": 105,
+      "lost": [
+        4774,
+        7127,
+        7324
+      ],
+      "invalid": [],
+      "eligible": false
+    },
+    "boundary": {
+      "correct": 107,
+      "lost": [
+        7127,
+        7324
+      ],
+      "invalid": [],
+      "eligible": false
+    }
+  }
+}

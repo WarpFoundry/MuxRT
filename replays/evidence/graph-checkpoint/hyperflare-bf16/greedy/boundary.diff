@@ -1,0 +1,43 @@
+--- a/ops.cuh
++++ b/ops.cuh
+@@ -89 +89 @@
+-    x[i]=B(gate ? float(B(a*sigmoid(a)))*float(b[i]) : a+float(b[i]));
++    x[i]=B(gate ? a*sigmoid(a)*float(b[i]) : a+float(b[i]));
+@@ -102 +102 @@
+-        a=float(B(a+float(current)*float(w[taps-1])));
++        a+=float(current)*float(w[taps-1]);
+@@ -122 +121,0 @@
+-    a=float(B(a));
+@@ -146 +145 @@
+-        prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[h])))));
++        prepared[h]=make_float4(iq,ik,decay,sigmoid(float(b[h])));
+@@ -206 +205 @@
+-        x[i]=B(float(B(float(x[i])*inv))*scale[i]*(g*sigmoid(g)));
++        x[i]=B(float(x[i])*inv*scale[i]*(g*sigmoid(g)));
+@@ -221,2 +220,2 @@
+-            float u=float(B(float(x[i])*inv*(1.f+float(scale[i]))));
+-            float v=float(B(float(x[j])*inv*(1.f+float(scale[j]))));
++            float u=float(x[i])*inv*(1.f+float(scale[i]));
++            float v=float(x[j])*inv*(1.f+float(scale[j]));
+@@ -224,3 +223,3 @@
+-            float c=float(B(cosf(angle))),s=float(B(sinf(angle)));
+-            x[i]=B(float(B(u*c))-float(B(v*s)));
+-            x[j]=B(float(B(v*c))+float(B(u*s)));
++            float c=cosf(angle),s=sinf(angle);
++            x[i]=B(u*c-v*s);
++            x[j]=B(v*c+u*s);
+@@ -241 +240 @@
+-    for(int j=threadIdx.x%32;j<end;j+=32) scores[j]=float(B(scores[j]/z));
++    for(int j=threadIdx.x%32;j<end;j+=32) scores[j]=scores[j]/z;
+@@ -266 +265 @@
+-            if(!lane) scores[r*stride+pos]=float(B(float(B(score))*rsqrtf(float(width))));
++            if(!lane) scores[r*stride+pos]=score*rsqrtf(float(width));
+@@ -283 +282 @@
+-        out[r*heads*width+i]=B(float(B(a[r]))*float(B(sigmoid(float(q[(2*r*heads+1)*width+i])))));
++        out[r*heads*width+i]=B(a[r]*sigmoid(float(q[(2*r*heads+1)*width+i])));
+@@ -298 +297 @@
+-    if(!threadIdx.x) scores[row*stride+pos]=float(B(float(B(dot))*rsqrtf(float(width))));
++    if(!threadIdx.x) scores[row*stride+pos]=dot*rsqrtf(float(width));
+@@ -319 +318 @@
+-    out[row*width+i]=B(float(B(a))*float(B(sigmoid(float(q[(2*row+1)*width+i])))));
++    out[row*width+i]=B(a*sigmoid(float(q[(2*row+1)*width+i])));

@@ -1,0 +1,242 @@
+[
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 41,
+    "logprob": -1.5198078155517578
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 38,
+    "logprob": -1.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 32,
+    "logprob": -1.5239582061767578
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 1,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 41,
+    "logprob": -1.5198078155517578
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 38,
+    "logprob": -1.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 32,
+    "logprob": -1.5239582061767578
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 2,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 41,
+    "logprob": -1.5198078155517578
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 38,
+    "logprob": -1.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 32,
+    "logprob": -1.5239582061767578
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 3,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 41,
+    "logprob": -1.5198078155517578
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 38,
+    "logprob": -1.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 32,
+    "logprob": -1.5239582061767578
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 4,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 41,
+    "logprob": -1.5198078155517578
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 38,
+    "logprob": -1.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 32,
+    "logprob": -1.5239582061767578
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 5,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  },
+  {
+    "id": 4900,
+    "length": 640,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -0.764556884765625
+  },
+  {
+    "id": 4691,
+    "length": 578,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 41,
+    "logprob": -1.5198078155517578
+  },
+  {
+    "id": 4679,
+    "length": 553,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 38,
+    "logprob": -1.610107421875
+  },
+  {
+    "id": 4896,
+    "length": 585,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 32,
+    "logprob": -1.5239582061767578
+  },
+  {
+    "id": 4832,
+    "length": 559,
+    "round": 6,
+    "prefill_launches": 2,
+    "token": 35,
+    "logprob": -1.6412620544433594
+  }
+]

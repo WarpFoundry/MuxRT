@@ -206,3 +206,11 @@ prefill completion to final decode completion on the scheduler clock.
 These overlap. Service is the uninstrumented client interval from the
 supplied timing file. Tracing adds overhead. Use the paired report alone
 for the latency verdict.
+
+### Unlabelled graph replay
+
+Run `bash replays/benchmarks/decoder_panel/trace.sh "$host" "$checkpoint" "$panel" > candidate.json`
+with the timing prompt panel. Each record contains the ordered case number,
+input length and 16 greedy IDs with their log probabilities. The report binds
+the exact panel bytes. Compare probabilities only while both generated prefixes
+and the current token match. This offline replay has no service timing data.

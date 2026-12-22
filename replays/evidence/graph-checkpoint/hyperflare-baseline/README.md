@@ -43,3 +43,29 @@ python3 -B -m replays.benchmarks.hyperflare_baseline "$SOURCE" 18789 reference >
 按种子 42 从基础词表的有效非特殊 ID 采样。每轮按 16、128、512 顺序提交，预热两轮，随后八轮。记录完整输入、16 个输出 ID 和客户端收到各条 SSE 数据行的相对时间。首个 ID 从发起 HTTP 请求前计时，解码 15 步取最后和首个 ID 到达的差。各长度分别取中位数。温度为零且忽略 EOS，启用 logprobs=0 和 ID 格式化以识别每步。遇到合并 ID、异常结束、缺少用量或数量不符时整次拒收。
 
 计时包含服务端的概率计算和序列化、回环网络与客户端读流。关闭主机和磁盘前缀保留不保证 GPU 从无命中。随机输入只检查吞吐工作量，不能评价准确率。正式对比需要两边重放相同输入、检查缓存命中和精度、统一服务接口与观测开销，并另跑质量回归。
+
+## 同权重诊断复测
+
+2026-12-22，MuxRT d10576a0 从干净源码编译默认宿主，使用现有 ABI 1 包 AxonMill-Qwen3.5-0.8B-release-v1，包内 recipe 没有变换，PyTorch 2.8.0+cu128、Transformers 5.5.4。权重和 tokenizer 文件与 Hyperflare 的 SHA-256 一致，配置按 JSON 值相等。服务使用同一张 RTX 5060 Ti，单请求、无剪枝、无投机、无跨请求命中，逐项重放 samples.json 的输入。6 次预热后测 24 次，限 16 个输出，忽略 EOS。两轮 MuxRT 的全部 480 个输出 ID 一致。以下为[首轮](abi1.json)及[复测](abi1-repeat.json)中位数，单位为毫秒。
+
+| 输入 | MuxRT 工作进程预填充 | MuxRT 工作进程后续 15 步 | MuxRT 整请求 | Hyperflare 后续 15 步到达间隔 | 首 ID 相同 | 全序列相同 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 19.91 / 20.08 | 190.42 / 191.36 | 219.67 / 221.52 | 62.60 | 7/8 | 0/8 |
+| 128 | 20.41 / 20.30 | 190.64 / 191.01 | 219.93 / 221.02 | 62.66 | 5/8 | 0/8 |
+| 512 | 24.79 / 24.81 | 189.47 / 191.83 | 223.60 / 226.20 | 62.97 | 6/8 | 0/8 |
+
+这些结果只用于排查。MuxRT 的工作进程在每步同步 CUDA 并取回贪心 ID，整请求通过标准输入输出计时。此 Python 兼容包报告未加载快速线性注意力路径，使用 Torch 实现。Hyperflare 是此前的 HTTP 流式记录，含 FP8 KV，计时边界与计算精度均不同。两者不能计算正式引擎加速比。随机 prompt 不带答案标签，输出相同率不代表准确率。
+
+原生路径另测 AxonMill cd0a1c8 的 export_decoder，容量 528、eager。Torch 导出后，forward_graph.lower 将 reshape 按标准注意力解释，在 to_21 处找不到预期的转置节点，未生成原生部署。模型配置的 24 层中 18 层为线性注意力，6 层为完整注意力。后续需要验证跨步递归状态及因果卷积历史。不可用本诊断包代替原生图发布验收。
+
+### 复测命令
+
+在 MuxRT 根目录执行。HOST 为默认功能编译的宿主，PYTHON 指向与该 ABI 包匹配的解释器，PACKAGE 为受信任的本地 ABI 1 包，SOURCE 指向原始检查点。只对已核验采样实现的包运行。独立临时目录用于缓存，测量后清理。
+
+```bash
+D=replays/evidence/graph-checkpoint/hyperflare-baseline
+work=$(mktemp -d)
+export MUXRT_CACHE="$work/cache"
+"$PYTHON" src/products/muxrt/tools/catalog.py "$PACKAGE" > "$work/catalog.json"
+"$PYTHON" -B -m replays.benchmarks.hyperflare_replay "$HOST" "$work/catalog.json" "$SOURCE" "$D/samples.json" > replay.json
+```

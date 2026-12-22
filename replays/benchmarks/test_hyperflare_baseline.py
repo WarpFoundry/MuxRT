@@ -46,3 +46,23 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(sample["ids"], list(range(NEW)))
             self.assertEqual(len(sample["arrival_ns"]), NEW)
             self.assertEqual(json.loads(req.args[2])["prompt"], sample["prompt"])
+
+    def test_abi_replay_checks_output_and_excludes_warmup(self):
+        from .hyperflare_replay import summarize
+        samples, rows = [], []
+        for i, n in enumerate(LENGTHS * 10):
+            samples.append(dict(prompt=[1]*n, warmup=i < 6, ids=[2]*NEW))
+            result = dict(input_tokens=[n], output_tokens=[NEW], cached_input_tokens=[0],
+                          token_ids=[[2]*NEW], prefill_s=0.02, decode_s=0.19)
+            rows.append(dict(reply=dict(id=str(i), ok=result), elapsed_ns=200000000))
+        rows[0]["reply"]["ok"]["token_ids"][0][0] = 3
+        rows[6]["reply"]["ok"]["token_ids"][0][-1] = 3
+        summary = summarize(samples, rows, 10)
+        self.assertEqual(summary[16]["all_equal"], 7)
+        self.assertEqual(summary[16]["first_equal"], 8)
+        self.assertEqual(summary[16]["worker_decode15_ms"], 190)
+        with self.assertRaises(ValueError):
+            summarize(samples, rows[:-1], 10)
+        rows[7]["reply"]["ok"]["cached_input_tokens"] = [1]
+        with self.assertRaises(ValueError):
+            summarize(samples, rows, 10)

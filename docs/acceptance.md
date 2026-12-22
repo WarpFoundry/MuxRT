@@ -89,7 +89,7 @@ Torch Export 独立生成获选部署。另用同一份计划直接对 PT2 执�
 
 ## Hyperflare 单卡独立服务对照（2026-12-22）
 
-[Qwen3.5-0.8B 对照记录](../replays/evidence/graph-checkpoint/hyperflare-baseline/)完成 SM120 文本导出和 30 次 HTTP 流式请求，服务端计数与客户端原始记录相符。BF16 权重搭配 FP8 全注意力 KV，仅作为独立参考。没有同条件 MuxRT 成绩，不参与纯 BF16、准确率或发布判定。
+[Qwen3.5-0.8B 对照记录](../replays/evidence/graph-checkpoint/hyperflare-baseline/)完成 SM120 文本导出和 30 次 HTTP 流式请求，服务端计数与客户端原始记录相符。BF16 权重搭配 FP8 全注意力 KV，仅作为独立参考。[同权重诊断复测](../replays/evidence/graph-checkpoint/hyperflare-baseline/#同权重诊断复测)已验证 MuxRT ABI 1 兼容包可重放全部 30 组输入，后续 15 步约需 190 毫秒。原生图导出仍未通过。计时边界及混合精度未对齐，不参与纯 BF16、准确率或发布判定。
 
 ## 单份计算图构建文本部署（2026-12-22）
 

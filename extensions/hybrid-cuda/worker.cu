@@ -5,6 +5,7 @@
 #include "ops.cuh"
 #include "scan.cuh"
 #include "parallel.cuh"
+#include "operands.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
 #include "batched.cuh"
@@ -32,6 +33,9 @@ struct Block {
 
 class Decoder final : public llm::Generation {
     Parallel parallel;
+#ifdef MUXRT_CAPTURE_OPERANDS
+    Operands operands;
+#endif
     std::optional<muxrt::cuda::StreamInterval> interval;
     void begin_interval() override {
         if (!interval) interval.emplace();
@@ -95,6 +99,8 @@ class Decoder final : public llm::Generation {
                 else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
                 b=a+s.channels;
             } else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
+            CAPTURE(3,qkv,n,s.packed());
+            CAPTURE(paired ? 4 : 5,a,n,2*s.channels);
             B* window=out+n*s.v();
             int blocks=(s.packed()+127)/128;
             B* history=l.history+slot*s.history();
@@ -155,9 +161,11 @@ class Decoder final : public llm::Generation {
             if(overlap) parallel.run(recurrence,[&]{linear(x,l.z,z,n,s.v(),s.hidden);});
             else recurrence(cudaStreamPerThread);
             if(!live) return;
+            CAPTURE(6,z,n,s.v());
             out+=(n-live)*s.v();
             z+=(n-live)*s.v();
             gated_norm<<<live*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
+            CAPTURE(7,out,live,s.v());
             linear(out,l.o,y,live,s.hidden,s.v());
         } else {
             auto offset=size_t(slot)*s.context*s.k();
@@ -198,6 +206,7 @@ class Decoder final : public llm::Generation {
             } else {
                 attend_tile<1><<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step ? s.context : first+n,step);
             }
+            CAPTURE(8,out,n,s.q());
             linear(out,l.o,y,n,s.hidden,s.q());
         }
     }
@@ -214,6 +223,9 @@ class Decoder final : public llm::Generation {
             require(unsigned(row.tokens[i])<s.vocab,"invalid input ID");
             tokens.ids[i]=row.tokens[i];
         }
+#ifdef MUXRT_CAPTURE_OPERANDS
+        operands.begin(first,row.need_logits);
+#endif
         auto launch=[&](const DecodeInput* step) {
             if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
             else gather<<<n,256>>>(tokens,embedding,x,s.hidden);
@@ -229,19 +241,30 @@ class Decoder final : public llm::Generation {
                     live=row.need_logits ? (n-1)%16+1 : 0;
                 if(pending) residual_norm(x,pending,l.input,unit,s.hidden,s.eps,n);
                 else normalize(x,l.input,unit,s.hidden,s.eps,n);
+                CAPTURE(1,x,n,s.hidden);
+                CAPTURE(2,unit,n,s.hidden);
                 mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live);
                 check(cudaGetLastError());
                 if(!live) return;
                 int count=live*s.hidden;
+                CAPTURE(9,y,live,s.hidden);
                 residual_norm(x+total-count,y,l.post,unit,s.hidden,s.eps,live);
+                CAPTURE(10,unit,live,s.hidden);
                 project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
                 combine<<<(live*s.inner+255)/256,256>>>(gate,up,live*s.inner,true);
+                CAPTURE(11,gate,live,s.inner);
                 linear(gate,l.down,y,live,s.hidden,s.inner);
+                CAPTURE(12,y,live,s.hidden);
                 pending=y+(&l==&layers.back() ? count-s.hidden : 0);
                 check(cudaGetLastError());
             }
             residual_norm(x+total-s.hidden,pending,scale,unit,s.hidden,s.eps,1);
             linear(unit,embedding,logits,1,s.vocab,s.hidden);
+            CAPTURE(13,unit,1,s.hidden);
+            CAPTURE(14,logits,1,s.vocab);
+#ifdef MUXRT_CAPTURE_OPERANDS
+            operands.end();
+#endif
             if(row.greedy_token) {
                 check(cudaMemsetAsync(selection,0,sizeof(Pick)));
                 muxrt::cuda::greedy::argmax<<<128,256>>>(logits,s.vocab,&selection->winner);

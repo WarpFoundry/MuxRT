@@ -249,3 +249,27 @@ Compile check-parallel.cu with nvcc and C++17 to exercise repeated joins
 and exceptions on either branch. It returns 77 when concurrent kernels
 are unavailable. Use check-tail.sh with a serial and a parallel host for
 end-to-end comparisons across row counts and both final block kinds.
+
+## Isolate numerical differences
+
+From the repository root with the CUDA build environment configured, run
+
+```sh
+extensions/hybrid-cuda/check-operands.sh HOST BLOCK_CHECKPOINT PANEL NEW_PRIVATE_DIR
+```
+
+Use the frozen timing panel under replays/evidence/graph-checkpoint/hyperflare-baseline.
+The script builds a separate diagnostic worker, checks the selected ID
+against the installed program and writes four private operand files for
+AxonMill hybrid_replay. Delete them after offline analysis. Each record is
+a little-endian uint64 triple (role, rows, columns) and row-major BF16
+values. Roles 1–2 hold the residual and input norm. Delta uses 3 (QKV),
+4 or 5 (paired or consecutive controls), 6 (gate projection), and 7
+(mixer output). GQA uses 8 (mixer output). Common roles 9–12 hold the
+projected branch, post norm, gated activation and down projection.
+Roles 13–14 hold the final normalized row and logits.
+
+Only an explicit MUXRT_CAPTURE_OPERANDS build reads MUXRT_OPERANDS.
+Capture requires one complete prefill with a fresh file per process.
+Synchronous device copies invalidate timing results. Keep these builds
+out of runtime archives.

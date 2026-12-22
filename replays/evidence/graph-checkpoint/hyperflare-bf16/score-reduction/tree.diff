@@ -1,0 +1,65 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -87,42 +87,44 @@
+     for(int i=threadIdx.x;i<n;i+=32) y[i]=B(float(x[i])*inv*(1.f+float(w[i])));
+ }
+
+-// Stage short rows cooperatively, keeping each lane's original sequence
+-// of FP32 products. Only the first warp computes the reduction.
++// Every lane contributes up to eight terms. Pairwise reduction keeps the
++// summation depth logarithmic, including across the eight warps.
+ template<int Items,bool Add=false>
+ __global__ void short_norm(B* x,const B* w,B* y,int n,float eps,const B* add=nullptr) {
+-    __shared__ float values[Items*256],factor;
++    static_assert(Items==8);
++    __shared__ float partial[8];
+     int lane=threadIdx.x;
+     x+=blockIdx.x*n;
+     y+=blockIdx.x*n;
+-    float weights[Items];
++    float values[Items]={},weights[Items]={},squares[Items]={};
+     #pragma unroll
+     for(int t=0;t<Items;++t) {
+         int i=lane+t*256;
+         if(i<n) {
+-            values[i]=float(x[i]);
++            B item=x[i];
+             if constexpr(Add) {
+-                int offset=blockIdx.x*n+i;
+-                B residual=B(values[i]+float(add[offset]));
+-                x[i]=residual;
+-                values[i]=float(residual);
++                item=B(float(item)+float(add[blockIdx.x*n+i]));
++                x[i]=item;
+             }
++            values[t]=float(item);
+             weights[t]=1.f+float(w[i]);
++            squares[t]=values[t]*values[t];
+         }
+     }
++    #pragma unroll
++    for(int half=Items/2;half;half/=2)
++        for(int j=0;j<half;++j) squares[j]+=squares[j+half];
++    float ss=sum(squares[0]);
++    if(lane%32==0) partial[lane/32]=ss;
+     __syncthreads();
+-    if(lane<32) {
+-        float ss=0;
+-        #pragma unroll 8
+-        for(int i=lane;i<n;i+=32) ss+=values[i]*values[i];
+-        float inv=rsqrtf(sum(ss)/n+eps);
+-        if(!lane) factor=inv;
+-    }
+-    __syncthreads();
++    ss=partial[lane%8];
++    #pragma unroll
++    for(int j=4;j;j/=2) ss+=__shfl_xor_sync(0xffffffff,ss,j);
++    float inv=rsqrtf(ss/n+eps);
+     #pragma unroll
+     for(int t=0;t<Items;++t) {
+         int i=lane+t*256;
+-        if(i<n) y[i]=B(values[i]*factor*weights[t]);
++        if(i<n) y[i]=B(values[t]*inv*weights[t]);
+     }
+ }
+ // Each row contains adjacent gate and up vectors. The result must be

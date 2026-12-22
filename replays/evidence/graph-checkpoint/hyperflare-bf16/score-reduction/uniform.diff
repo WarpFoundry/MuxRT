@@ -1,0 +1,11 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -148,7 +148,7 @@
+ }
+
+ inline void normalize(B* x,const B* w,B* y,int n,float eps,int rows) {
+-    if(rows<=16 && n<=2048)
++    if(n<=2048)
+         short_norm<8><<<rows,256>>>(x,w,y,n,eps);
+     else norm<<<rows,32>>>(x,w,y,n,eps);
+ }

@@ -1,0 +1,105 @@
+{
+  "panel_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "prompts": 30,
+  "runs": {
+    "local": {
+      "first_matches": 29,
+      "prefix_tokens": 430,
+      "shared_scores": 408,
+      "shared_mae": 0.016234440848415497
+    },
+    "vector": {
+      "first_matches": 29,
+      "prefix_tokens": 430,
+      "shared_scores": 408,
+      "shared_mae": 0.016234440848415497,
+      "device_ms": {
+        "16": 4.60224,
+        "128": 5.819296,
+        "512": 15.57904
+      }
+    },
+    "tree": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 408,
+      "shared_mae": 0.016631555065897356,
+      "device_ms": {
+        "16": 4.610608,
+        "128": 5.816687,
+        "512": 15.54552
+      }
+    },
+    "uniform": {
+      "first_matches": 30,
+      "prefix_tokens": 428,
+      "shared_scores": 408,
+      "shared_mae": 0.016321863274091204,
+      "device_ms": {
+        "16": 4.597456,
+        "128": 5.818175,
+        "512": 15.55784
+      }
+    }
+  },
+  "retention": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "required": 106,
+    "unstable_peer": [],
+    "failed_probes": false,
+    "candidates": {
+      "vector": {
+        "correct": 107,
+        "lost": [
+          7127,
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "tree": {
+        "correct": 108,
+        "lost": [
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "uniform": {
+        "correct": 107,
+        "lost": [
+          7127,
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      }
+    }
+  },
+  "observed_schedules": [
+    {
+      "members": [
+        "vector"
+      ],
+      "frontier": [
+        "vector"
+      ]
+    },
+    {
+      "members": [
+        "tree"
+      ],
+      "frontier": [
+        "tree"
+      ]
+    },
+    {
+      "members": [
+        "uniform"
+      ],
+      "frontier": [
+        "uniform"
+      ]
+    }
+  ]
+}

@@ -77,3 +77,17 @@ alternates explicit cancellation between models, submits a sibling, waits
 for cancellation, reuses the ID and checks both sequences and resource owners.
 The memory samples cover only worker processes and may miss transient peaks.
 Run performance measurements separately.
+
+### Prefill device intervals
+
+`bash replays/benchmarks/decoder_panel/device.sh HOST CHECKPOINT SAMPLES_JSON`
+replays the 30 prompts in the Hyperflare sample format. Each request asks for
+one greedy ID. With MUXRT_MEASURE_WORKER_STEPS=1, the dense and hybrid CUDA
+providers place two reusable events around a forward on the submission stream.
+The reported interval includes launch gaps, readout and transfers in that
+forward. It excludes the subsequent host commit and sampler. It measures
+elapsed stream time, not a sum of kernel durations. The extra synchronization
+is confined to profiling. Keep it off when measuring service latency.
+
+The script verifies identical results without profiling and sums the measured
+prefill chunks for each request. Use prompts valid for the checkpoint's tokenizer.

@@ -261,6 +261,7 @@ class BatchPolicy(TestCase):
         groups = [dict(format="paged-rows-v1-16-n1", bytes_per_seq=528),
                   dict(format="paged-rows-v1-16-sample", bytes_per_seq=144)]
         desc["targets"]["cuda"].update(worker_options=dict(graph=graph), state_spec=dict(groups=groups),
+                                       resident_mib={"$device": 449, "cpu:0": 256}, work_mib={"$device": 16},
                                        execution_plan=dict(states=states, tasks=dict(forward=dict(phases=phases))))
         (first/"package/muxrt_model.json").write_text(json.dumps(desc))
         path = second/"package/muxrt_model.json"

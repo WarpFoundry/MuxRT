@@ -93,10 +93,20 @@ class DecoderPlans(unittest.TestCase):
             graph = dict(dtype="bf16", generation="greedy", nodes=[dict(shape=[32, 8])],
                          prefix=dict(fallback=None, prefill_rows=4 if name == "baseline" else 8))
             target = dict(max_sessions=1, native_worker="worker", session_mib={"$device": 4},
+                          resident_mib={"$device": 449, "cpu:0": 256}, work_mib={"$device": 16},
                           worker_options=dict(graph=graph),
                           execution_plan=dict(tasks=dict(forward=dict(phases=phases))))
             (package/"muxrt_model.json").write_text(json.dumps(dict(
                 files=["weights.bin", "worker"], targets=dict(cuda=target))))
+
+    def test_equal_underreported_grants_are_not_valid_measurements(self):
+        for folder in self.folders.values():
+            path = folder/"package/muxrt_model.json"
+            manifest = json.loads(path.read_bytes())
+            manifest["targets"]["cuda"]["resident_mib"]["$device"] -= 1
+            path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "device reservation"):
+            decoder_pair(tuple(self.folders.values()), 8)
 
     @patch("replays.benchmarks.graph_workspace.trace")
     def test_workers_must_differ_on_a_fixed_deployment(self, trace):
@@ -162,7 +172,8 @@ class DecoderPlans(unittest.TestCase):
         self.host.write_bytes(b"host")
         folders = tuple(self.folders.values())
         policy = dict(decoder_pair(folders, 8), schema="decoder-lengths-v1", lengths=[4, 8],
-                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=8, max_session_mib=8)
+                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=8, max_session_mib=8,
+                      total_device_mib=938, max_device_mib=938)
         dest = self.host.parent/"routed"
         with self.assertRaisesRegex(ValueError, "screening"):
             package(policy, self.host, *folders, dest, 8)
@@ -172,7 +183,10 @@ class DecoderPlans(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package(dict(policy, screening=screen), self.host, *folders, dest, 8)
         policy["screening"] = screening(policy)
-        for changes in (dict(lengths=[4, 6, 8]), dict(screening=dict(screening(policy), panels=1)),
+        with self.assertRaisesRegex(ValueError, "local device"):
+            package(policy, self.host, *folders, dest, 8, max_device_mib=937)
+        for changes in (dict(max_device_mib=937), dict(total_device_mib=469), dict(device_reservation=None),
+                        dict(lengths=[4, 6, 8]), dict(screening=dict(screening(policy), panels=1)),
                         dict(screening=dict(screening(policy), plans_sha256=["a"*64, "b"*64]))):
             with self.assertRaises(ValueError):
                 package(dict(policy, **changes), self.host, *folders, dest, 8)
@@ -195,7 +209,7 @@ class DecoderPlans(unittest.TestCase):
             return read(path)
 
         with patch.object(Path, "read_bytes", snapshot):
-            path = package(policy, self.host, *folders, dest, 8)
+            path = package(policy, self.host, *folders, dest, 8, max_device_mib=938)
         self.assertEqual(reads, [folder/"package/muxrt_model.json" for folder in folders])
         self.assertEqual([m["profile"] for m in json.loads(path.read_bytes())["models"]],
                          ["control", "candidate"])
@@ -211,7 +225,8 @@ class DecoderPlans(unittest.TestCase):
         self.host.write_bytes(b"host")
         folders = tuple(self.folders.values())
         policy = dict(decoder_pair(folders, 8), schema="decoder-shared-lengths-v1", lengths=[4, 8],
-                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=4, max_session_mib=4)
+                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=4, max_session_mib=4,
+                      total_device_mib=469, max_device_mib=469)
         policy["screening"] = screening(policy)
         dest = self.host.parent/"shared"
         with self.assertRaises(ValueError):
@@ -250,7 +265,8 @@ class DecoderPlans(unittest.TestCase):
                                             open_batch=["forward"])
             path.write_text(json.dumps(desc))
         policy = dict(decoder_pair(folders, 8), schema="decoder-shared-batch-v1", lengths=[4, 8],
-                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=16, max_session_mib=16)
+                      hardware="gpu", host_sha256=sha(self.host), total_session_mib=16, max_session_mib=16,
+                      total_device_mib=529, max_device_mib=529)
         policy["screening"] = screening(policy)
         dest = self.host.parent/"shared"
         for change in (dict(total_session_mib=4), dict(batch_size=2), dict(schema="decoder-shared-lengths-v1")):

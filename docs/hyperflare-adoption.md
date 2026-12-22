@@ -48,7 +48,7 @@
 
 ### 已落地的精确长度筛选
 
-AxonMill 68d091b 的 `select_decoder --route-lengths` 按提示词集合、执行顺序和阶段独立复核，输出 `decoder-screen-v1`。MuxRT 的 `--route` 对照部署中的计划、节点数、设备和批宽，逐长度复算通过条件。配合 `--fallback-control`，无合格长度或共存预算不足时可以直接使用对照计划。路由预算仅覆盖会话预留。另有[双入口首次分歧回放](../replays/evidence/graph-checkpoint/first-divergence/)，两组检查点仍有合计 4 次对照答对而 MuxRT 答错，按引擎分别计数。[五组历史回放](../replays/evidence/graph-checkpoint/order-screen/results.json)没有产生新路由。该行为仅覆盖双计划精确长度选择。
+AxonMill 68d091b 的 `select_decoder --route-lengths` 按提示词集合、执行顺序和阶段独立复核，输出 `decoder-screen-v1`。MuxRT 的 `--route` 对照部署中的计划、节点数、设备和批宽，逐长度复算通过条件。配合 `--fallback-control`，无合格长度或共存预算不足时可以直接使用对照计划。该版本的预算仅覆盖会话预留。当前跨项目校验见下文。另有[双入口首次分歧回放](../replays/evidence/graph-checkpoint/first-divergence/)，两组检查点仍有合计 4 次对照答对而 MuxRT 答错，按引擎分别计数。[五组历史回放](../replays/evidence/graph-checkpoint/order-screen/results.json)没有产生新路由。该行为仅覆盖双计划精确长度选择。
 
 ### 当前判断：只保留交付接口，暂不开启自动切换
 
@@ -77,7 +77,14 @@ Hyperflare 的 [validate_inner](https://github.com/NVIDIA/hyperflare-inference/b
 
 2026-12-22 在 RTX 5060 Ti 上用当前构建器和 2b25b545 预览包执行器验证。两个合成解码器各有 4 MiB BF16 权重、2 MiB 额外预填充空间，一个使用私有副本，一个使用布局内共享区。打包得到 460 MiB 设备常驻预算。两个任务各生成 35 个 token，均逐项得到 1 至 35。[单测](../builders/graph/test_group.py)另覆盖同一模型多份共享矩阵、执行器漏报和失败后不留下部署目录。
 
-**后续双计划验收**　同一模型按长度路由与以上双模型常驻分开核算。AxonMill 分别记录两份计划的常驻、会话和执行预算及目标批宽。只有 MuxRT 证实两计划使用同一分配时才允许去重。独立进程按各自完整预算相加。对照计划可用而组合超限时只发布对照，两者都超限时拒绝。验收覆盖恰好容纳、少 1 MiB、旧测量缺字段、执行器变化和独立进程重复权重。历史报告只用于分析，不据此推断实际峰值。
+**已落地的双计划预算**　同一模型按长度路由与以上双模型常驻分开核算。[测量入口](../builders/graph/batch.py)核实两份部署的权重、常驻和工作预算。当前要求两者的常驻和工作声明相同，分别保留会话开销。AxonMill 的 `select_decoder --route-lengths` 和 [MuxRT 打包器](../builders/graph/routes.py) 独立计算以下上界。
+
+- 共享执行器只装载一份权重。总预算等于常驻量加批宽乘以每路工作量和较大会话量之和。仍需执行器通过联合检查，独立布局不兼容时无法共享。
+- 两个独立执行器各计一次常驻和工作预算，会话量相加。即使共用同一磁盘文件，也不能扣除第二份设备权重。
+- 在两端都可指定 `--max-device-mib`。未指定时，AxonMill 把计算量作为策略上限。MuxRT 复核策略并同时遵守本地上限。两边仍保留独立的 `--max-session-mib`。工作量按每路预留，串行执行时可能偏保守。
+- AxonMill 使用 `--fallback-control` 时若仅组合超限则退回对照，连对照也放不下则失败。旧报告可离线回放，正式打包需要重新测量资源字段。预算验证不替代峰值实测。
+
+2026-12-22 在 RTX 5060 Ti 上用当前两仓库源码及 2b25b545 预览执行器做跨项目检查。用 `check_stream_window.package` 生成预填充上限为 128 和 16 行的两份合成 BF16 部署。使用 AxonMill 测试夹具提供模拟时序，将真实宿主、设备、执行器、图摘要与预算代入两份独立输入面板。共享与独立模式分别在 466 和 932 MiB 通过，少 1 MiB 均拒绝且没有生成部署目录。用 `muxrt run` 各运行长度 1、4、8，覆盖对照和候选，六次各 35 个 token 均符合预期。该检查仅验证预算、路由和生成流程，不能据此声称提速。
 
 ### 3.1　调度器只看到可行条目
 

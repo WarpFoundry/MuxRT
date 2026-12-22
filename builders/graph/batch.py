@@ -162,6 +162,7 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
     """Keep the exact manifests checked against the policy for route assembly."""
     manifests = []
     plans, reservations, identities, counts = [], [], [], []
+    resources = {}
     for folder in folders:
         width, info, manifest = inspect_decoder(folder, max_length, direct=direct, weight_hash=weight_hash)
         manifests.append(manifest)
@@ -181,15 +182,21 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
                 # The real manifest and the identity above still bind storage policy.
                 del prefix["reserved_session"]
             prefix.pop("decode_graph", None)
-        if direct and "linear_providers" in prefix:
-            # A direct trial owns a separate package. Charge its actual
-            # resident conversion buffers before comparing the common model.
+        if not direct or "linear_providers" in prefix:
             from .ir import prefill_weight_bytes, resident_device_mib
-            extra = prefill_weight_bytes(graph)
             size = (folder/"package/weights.bin").stat().st_size
-            if target["resident_mib"]["$device"] != resident_device_mib(size + extra):
-                raise ValueError("incorrect decoder resident reservation")
-            target["resident_mib"]["$device"] = resident_device_mib(size)
+            resident = resident_device_mib(size + prefill_weight_bytes(graph))
+            if direct:
+                # Independent trials can use different conversion buffers.
+                if target["resident_mib"]["$device"] != resident:
+                    raise ValueError("incorrect decoder resident reservation")
+                target["resident_mib"]["$device"] = resident_device_mib(size)
+            else:
+                # Logical identity below requires equal grants for both profiles.
+                if (target.get("resident_mib") != {"$device": resident, "cpu:0": 256}
+                        or target.get("work_mib") != {"$device": 16}):
+                    raise ValueError("incorrect decoder device reservation")
+                resources["device_reservation"] = dict(resident_mib=resident, work_mib=16)
         for key in ("linear_providers", "linear_dispatch", "silu_mul", "paired_gates", "parallel_linear", "rms_rotary", "residual_rms", "scratch_slots", "last_logits", "skip_prompt_logits", "prompt_tail", "last_rows",
                     "diagnostic_rows", "prefill_rows", "score_windows", "contiguous_history"):
             prefix.pop(key, None)
@@ -200,7 +207,7 @@ def inspect_pair(folders, max_length, *, direct=False, weight_hash=sha):
         raise ValueError("expected different physical plans for the same decoder and worker")
     info, logical = identities[0]
     files = {"worker": info["worker_sha256"], "weights.bin": info["weights_sha256"]}
-    return dict(batch_size=width, logical_sha256=logical, files_sha256=files,
+    return dict(**resources, batch_size=width, logical_sha256=logical, files_sha256=files,
                 plans_sha256=plans, session_mib=reservations, physical_nodes=counts), manifests
 
 

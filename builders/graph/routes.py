@@ -93,7 +93,7 @@ def verify_screen(policy, metadata):
         raise ValueError("decoder route differs from screened lengths")
 
 
-def package(policy, host, control, candidate, destination, budget, *, diagnostic=False):
+def package(policy, host, control, candidate, destination, budget, *, diagnostic=False, max_device_mib=None):
     lengths = policy["lengths"]
     rule = BATCH_RULES.get(policy["schema"])
     batched = rule is not None or policy["schema"] == "decoder-shared-batch-v1"
@@ -117,6 +117,17 @@ def package(policy, host, control, candidate, destination, budget, *, diagnostic
             or policy["session_mib"] != metadata["session_mib"] or total != policy["total_session_mib"]
             or total > min(budget, policy["max_session_mib"])):
         raise ValueError("insufficient or mismatched session reservation")
+    # Bound every lane's work independently, even when dispatch serializes them.
+    grant = metadata["device_reservation"]
+    device = total + (1 if shared else 2) * (grant["resident_mib"] + width * grant["work_mib"])
+    if not diagnostic or "total_device_mib" in policy:
+        limit = policy.get("max_device_mib")
+        if (policy.get("device_reservation") != grant or type(limit) is not int
+                or type(policy.get("total_device_mib")) is not int
+                or policy["total_device_mib"] != device or device > limit):
+            raise ValueError("insufficient or mismatched device reservation")
+    if max_device_mib is not None and (type(max_device_mib) is not int or device > max_device_mib):
+        raise ValueError("insufficient local device budget")
     if destination.exists():
         raise ValueError("destination already exists")
     profiles = [manifest["targets"]["cuda"] for manifest in manifests]
@@ -157,10 +168,11 @@ def main(argv=None, *, host=None):
     for name in ("control", "candidate", "destination"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--max-session-mib", type=int, required=True)
+    parser.add_argument("--max-device-mib", type=int, help="local cap for both decoder profiles")
     args = parser.parse_args(argv)
     try:
         print(package(json.loads(args.policy.read_bytes()), host or args.host, args.control,
-                      args.candidate, args.destination, args.max_session_mib))
+                      args.candidate, args.destination, args.max_session_mib, max_device_mib=args.max_device_mib))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
         parser.error(str(error))
 

@@ -154,3 +154,25 @@ full-row build and a candidate with identical BLAS availability. The
 script moves each block kind to the end in a temporary plan, then compares
 eight generated IDs at 15 lengths and two chunk sizes. This synthetic
 order checks execution semantics only. Quality uses the original graph.
+
+### Optional greedy token scores
+
+Set `input.return_logprobs` to true with greedy generation to receive
+`delta.token_logprob` and a final `token_logprobs` array aligned with
+`token_ids`. The score is the natural log probability of the winning ID
+under the original vocabulary logits, without temperature scaling or
+truncation. Unsupported plans using the updated generation runner and
+non-greedy requests reject this option. Check for the output fields when
+talking to older binaries.
+
+Each session slot has separate lazy graphs for ID-only and scored
+decode. One step reads the selected score back with the ID. The worker
+shares 256 FP32 partial sums across serialized rows and never transfers
+the whole vocabulary for scoring. Run the numerical regression from the
+repository root on a CUDA test host.
+
+```sh
+nvcc -std=c++17 -O3 -arch=native -Isrc/plugins/devices/cuda/native/include \
+  extensions/hybrid-cuda/check-scores.cu -o "$TMPDIR/check-scores"
+"$TMPDIR/check-scores"
+```

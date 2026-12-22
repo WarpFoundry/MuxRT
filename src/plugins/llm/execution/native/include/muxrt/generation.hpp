@@ -6,6 +6,8 @@
 #include <muxrt/page_table.hpp>
 #include <muxrt/sampling.hpp>
 #include <chrono>
+#include <cmath>
+#include <limits>
 #include <optional>
 
 namespace muxrt::llm {
@@ -14,6 +16,7 @@ struct Limits {
     uint32_t min_prefill_chunk = 1;
     // Zero disables combining an incoming prefill with a live decode.
     uint32_t mixed_chunk = 0;
+    bool greedy_logprobs = false;
 
     uint32_t pages() const {
         if (!context || !sessions || !page_tokens || !chunk || chunk > batch_tokens ||
@@ -51,6 +54,8 @@ struct Row {
     std::optional<std::chrono::steady_clock::time_point> budget_start = std::nullopt;
     // Separate opt-in so prefill-only implementations keep their existing checks.
     std::unique_ptr<PrefillState>* decode_pause = nullptr;
+    // Opt-in score of the selected token under the unscaled log-softmax.
+    float* greedy_logprob = nullptr;
 };
 
 // One scheduler grant spans the whole batch, including sampling and KV commits.
@@ -102,6 +107,9 @@ class Generation : public Model, public StepBatch {
         Generation& owner_;
         Sampler sampler_;
         std::vector<int32_t> prompt_, output_, stops_;
+        std::vector<float> scores_;
+        float current_score_ = 0;
+        bool scored_ = false;
         uint32_t limit_, chunk_, decode_steps_ = 1;
         bool mixed_ = false, stream_ = false, automatic_ = false;
     public:
@@ -124,6 +132,9 @@ class Generation : public Model, public StepBatch {
                 throw std::invalid_argument("generation exceeds context or has empty input");
             limit_ = limit.get<uint32_t>();
             stream_ = input.value("stream", false);
+            scored_ = input.value("return_logprobs", false);
+            if (scored_ && (!owner.limits_.greedy_logprobs || !sampler_.greedy()))
+                throw std::invalid_argument("logprobs require a supported greedy plan");
             // Explicit request policy wins. Streaming always emits one token.
             if (!input.contains("decode_steps")) {
                 automatic_ = owner.schedule_.budgeted && !stream_;
@@ -206,9 +217,14 @@ class Generation : public Model, public StepBatch {
             return decode_steps_;
         }
         bool greedy() const { return sampler_.greedy(); }
-        Row row(PageView cache) const {
-            return {prefill() ? prompt_.data() + cache.committed : &output_.back(),
-                    cache, cache.committed + cache.pending >= prompt_.size()};
+        Row row(PageView cache) {
+            Row next{prefill() ? prompt_.data() + cache.committed : &output_.back(),
+                     cache, cache.committed + cache.pending >= prompt_.size()};
+            if (scored_ && next.need_logits) {
+                current_score_ = std::numeric_limits<float>::quiet_NaN();
+                next.greedy_logprob = &current_score_;
+            }
+            return next;
         }
         Json suspend(PageTable::Append& write, std::unique_ptr<PrefillState> next) {
             const auto advanced = next->layers - (state ? state->layers : 0);
@@ -228,6 +244,7 @@ class Generation : public Model, public StepBatch {
         void sample(const Row& input, const std::vector<float>& logits) {
             if (input.need_logits)
                 output_.push_back(logits.empty() ? *input.greedy_token : sampler_.pick(logits.data(), logits.size()));
+            if (input.greedy_logprob) scores_.push_back(current_score_);
         }
         bool done() const {
             return output_.size() == limit_ ||
@@ -248,12 +265,14 @@ class Generation : public Model, public StepBatch {
                 reply["tokens"] = previous + 1;
                 if (done()) {
                     reply["output"]["token_ids"] = std::move(output_);
+                    if (scored_) reply["output"]["token_logprobs"] = std::move(scores_);
                     return reply;
                 }
                 if (stream_) {
                     auto& delta = reply["delta"];
                     delta["index"] = output_.size() - 1;
                     delta["token_id"] = output_.back();
+                    if (scored_) delta["token_logprob"] = scores_.back();
                 }
             }
             // Offer a common key only between complete token windows.
@@ -432,6 +451,9 @@ private:
             if (rows[i].need_logits && logits[i].size() != limits_.vocab &&
                 !(rows[i].greedy_token && logits[i].empty() && uint32_t(picks[i]) < limits_.vocab))
                 throw std::runtime_error("incorrect logits width");
+            if (auto score = rows[i].greedy_logprob; score &&
+                (!logits[i].empty() || !std::isfinite(*score) || *score > 0))
+                throw std::runtime_error("invalid greedy token log probability");
         }
         bool more = previous + 1 < cap;
         bool suspended = false;

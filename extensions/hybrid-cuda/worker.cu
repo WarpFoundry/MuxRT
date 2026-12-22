@@ -10,7 +10,7 @@
 #define MUXRT_HYBRID_LT
 #endif
 #endif
-#include <muxrt/greedy.cuh>
+#include <muxrt/greedy_score.cuh>
 #include <muxrt/stream_interval.cuh>
 
 namespace hybrid {
@@ -62,7 +62,9 @@ class Decoder final : public llm::Generation {
     float4* prepared;
 
     using Choice=muxrt::cuda::greedy::Choice;
-    Choice* winner;
+    using Pick=muxrt::cuda::greedy::ScoredChoice;
+    Pick* selection;
+    float* masses;
     struct Branch { const B* weight; B* output; int width; };
     // Only a single row has the same layout before and after concatenation.
     // Both arenas may include padding. Never read through a gap.
@@ -191,23 +193,29 @@ class Decoder final : public llm::Generation {
             norm<<<1,32>>>(x+total-s.hidden,scale,unit,s.hidden,s.eps);
             linear(unit,embedding,logits,1,s.vocab,s.hidden);
             if(row.greedy_token) {
-                check(cudaMemsetAsync(winner,0,sizeof(Choice)));
-                muxrt::cuda::greedy::argmax<<<128,256>>>(logits,s.vocab,winner);
+                check(cudaMemsetAsync(selection,0,sizeof(Pick)));
+                muxrt::cuda::greedy::argmax<<<128,256>>>(logits,s.vocab,&selection->winner);
+                if(row.greedy_logprob) {
+                    muxrt::cuda::greedy::masses<<<256,256>>>(logits,s.vocab,selection,masses);
+                    muxrt::cuda::greedy::logprob<<<1,256>>>(masses,selection);
+                }
             }
         };
-        Choice pick;
+        Pick pick;
+        size_t bytes=row.greedy_logprob ? sizeof(Pick) : sizeof(Choice);
         if(n==1 && first>0 && row.need_logits && row.greedy_token) {
             DecodeInput current{tokens.ids[0],first};
-            decode[row.cache.ids[0]].run_to_host([&]{launch(input);},winner,&pick,sizeof(pick),
+            decode[row.cache.ids[0]*2+(row.greedy_logprob!=nullptr)].run_to_host([&]{launch(input);},selection,&pick,bytes,
                                                 {input,&current,sizeof(current)});
         } else {
             launch(nullptr);
             if(!row.need_logits) return {};
             if(row.greedy_token)
-                check(cudaMemcpy(&pick,winner,sizeof(pick),cudaMemcpyDeviceToHost));
+                check(cudaMemcpy(&pick,selection,bytes,cudaMemcpyDeviceToHost));
         }
         if(row.greedy_token) {
-            *row.greedy_token=int(~unsigned(pick));
+            *row.greedy_token=int(~unsigned(pick.winner));
+            if(row.greedy_logprob) *row.greedy_logprob=pick.logprob;
             return {};
         }
         std::vector<B> host(s.vocab);
@@ -219,8 +227,8 @@ class Decoder final : public llm::Generation {
 public:
     Decoder(ProgramMemory& pool,const Checkpoint& cp,const Json& plan)
         :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
-                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions)}),
-         s(cp.shape),decode(s.sessions) {
+                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true}),
+         s(cp.shape),decode(s.sessions*2) {
         // Keep enough independent work to fill the device before sharing
         // inputs across lanes. Inspect once outside graph capture.
         muxrt_cuda_device_v1 hardware{};
@@ -243,7 +251,8 @@ public:
         if(gemm) plans.emplace();
         #endif
         #endif
-        winner=static_cast<Choice*>(pool.take(sizeof(Choice),"greedy token"));
+        selection=static_cast<Pick*>(pool.take(sizeof(Pick),"greedy token"));
+        masses=static_cast<float*>(pool.take(256*sizeof(float),"logprob partials"));
         std::vector<char> buffer(4<<20);
         auto copy=[&](const Tensor& t,char* dst) {
             std::ifstream in(t.file,std::ios::binary);

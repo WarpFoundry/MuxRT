@@ -3,7 +3,7 @@
 using namespace muxrt;
 
 struct Counter : llm::Generation {
-    explicit Counter(bool mixed=false, llm::GenerationPlan plan={}) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u}, nullptr, std::move(plan)) {}
+    explicit Counter(bool mixed=false, llm::GenerationPlan plan={}, bool scored=false) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u, scored}, nullptr, std::move(plan)) {}
     using Generation::free_pages;
     bool fail = false;
     bool handoff = false;
@@ -11,6 +11,7 @@ struct Counter : llm::Generation {
     bool yield_requested() override { return handoff; }
     unsigned pause_at = 0, expected_resume = 0;
     int device_pick = -1;
+    bool omit_score = false;
     unsigned omit_pick_at = 0;
     double budget = 0;
     bool timed = false;
@@ -37,6 +38,7 @@ struct Counter : llm::Generation {
                 continue;
             }
             if (device_pick >= 0 && row.greedy_token) {
+                if (row.greedy_logprob && !omit_score) *row.greedy_logprob = -float(row.cache.committed + 1);
                 if (!omit_pick_at || row.cache.committed != omit_pick_at) *row.greedy_token = device_pick;
                 result.emplace_back();
                 continue;
@@ -364,7 +366,9 @@ void check_plan() {
     rejected([&]{ Plan::bind(bad,layout); });
 }
 
+void check_scores();
 int main() {
+    check_scores();
     check_plan();
     check_generation_timing();
     check_auto_decode();
@@ -520,4 +524,23 @@ int main() {
     auto sampled = model.open("generate", {{"input_ids",{1}}, {"temperature",1.0},
                                            {"top_k",1}, {"max_new_tokens",1}});
     assert(sampled->step()["output"]["token_ids"] == Json::array({2}));
+}
+void check_scores() {
+    Json input={{"input_ids",{1}},{"max_new_tokens",3},{"stream",true},{"return_logprobs",true}};
+    Counter unsupported;
+    rejected([&] { unsupported.open("generate",input); });
+    Counter engine(false,{},true);
+    engine.device_pick=3;
+    auto request=engine.open("generate",input);
+    assert(request->step()["delta"]["token_logprob"]==-1.f);
+    engine.omit_score=true;
+    rejected([&] { request->step(); });
+    engine.omit_score=false;
+    assert(request->step()["delta"]["token_logprob"]==-2.f);
+    auto final=request->step().at("output");
+    assert(final.at("token_logprobs")==Json::array({-1,-2,-3}));
+    assert(final.at("token_ids")==Json::array({3,3,3}));
+    request.reset();
+    input["temperature"]=1.0;
+    rejected([&] { engine.open("generate",input); });
 }

@@ -10,11 +10,11 @@ jq -n '{samples:[range(30)|{prompt:[range([16,128,512][.%3])],warmup:(.<6)}],
 jq -n '{tokenizer:("f"*64),letters:{A:32,B:33},rows:[range(384)|{id:.,answer:"A"}]}' >labels
 jq --arg sha "$(sha256sum prompts|cut -d" " -f1)" '
     def trace: {token_logprobs:[range(16)|-1.5],ids:[range(16)],arrival_ns:[range(1;17)]};
-    {greedy_verified:true,clamps_before:[0,0,0],clamps_after:[0,0,0],mode:"timing",panel_sha256:$sha,peer:"1234",samples:(.samples|to_entries|
+    {text_tokenizer_sha256:("f"*64),greedy_verified:true,clamps_before:[0,0,0],clamps_after:[0,0,0],mode:"timing",panel_sha256:$sha,peer:"1234",samples:(.samples|to_entries|
       map({case:.key,local_first:(.key%2==0),warmup:.value.warmup,length:(.value.prompt|length),
         local:trace,peer:trace}))}' prompts >first
 jq --arg sha "$(sha256sum labels|cut -d" " -f1)" '
-    {greedy_verified:true,clamps_before:[0,0,0],clamps_after:[0,0,0],mode:"quality",panel_sha256:$sha,peer:"1234",
+    {text_tokenizer_sha256:("f"*64),greedy_verified:true,clamps_before:[0,0,0],clamps_after:[0,0,0],mode:"quality",panel_sha256:$sha,peer:"1234",
      samples:[.rows[]|{id,answer:32,local:32,peer:32,local_logprob:-1,peer_logprob:-2}]}' labels >answers
 judge() { "$here/paired.sh" prompts labels first "$1" "$2" >report; }
 judge first answers
@@ -27,7 +27,7 @@ jq -e '.quality_ok and (.timing_ok|not)' report
 jq 'del(.samples[1].peer_logprob)' answers >bad
 if judge first bad 2>error; then exit 1; fi
 grep -q "answer or identity mismatch" error
-for mutation in '.clamps_after[1]=1' 'del(.greedy_verified)' '.samples[0].local.ids[0]=1' '.samples[2].local_first=false' \
+for mutation in 'del(.text_tokenizer_sha256)' '.text_tokenizer_sha256=("a"*64)' '.clamps_after[1]=1' 'del(.greedy_verified)' '.samples[0].local.ids[0]=1' '.samples[2].local_first=false' \
                 '.samples[1].local.token_logprobs[0]=null' '.samples[2].peer.token_logprobs[1]=1' \
                 '.samples[7].peer.arrival_ns[0]=99' '.panel_sha256=""' '.peer="self"'; do
     jq "$mutation" first >bad

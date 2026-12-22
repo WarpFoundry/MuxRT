@@ -115,8 +115,8 @@ the frozen samples.json and QUESTIONS is the prepared 384-question file.
 ```sh
 go test loopback.go loopback_test.go
 go build -o "$WORK/pair" loopback.go
-"$WORK/pair" "$HOST" "$DEPLOY" "$NAME" "$PORT" "$POINTS" timing > "$WORK/time.json"
-"$WORK/pair" "$HOST" "$DEPLOY" "$NAME" "$PORT" "$QUESTIONS" quality > "$WORK/answers.json"
+"$WORK/pair" "$HOST" "$DEPLOY" "$NAME" "$PORT" "$POINTS" timing "$TOKENIZER" > "$WORK/time.json"
+"$WORK/pair" "$HOST" "$DEPLOY" "$NAME" "$PORT" "$QUESTIONS" quality "$TOKENIZER" > "$WORK/answers.json"
 ```
 
 The probe alternates request order per prompt, with one active request.
@@ -132,8 +132,16 @@ The local adapter requests `return_logprobs` from the native greedy worker.
 Both services must return a numeric log probability with every token ID.
 The probe checks local deltas against the final sequence and records both
 sides. Older ID-only captures are historical diagnostics and fail the
-current verifier. Peer text decoding and HTTP framing can still differ.
-The local adapter is test-only.
+current verifier. Set TOKENIZER to the graph checkpoint tokenizer.json.
+The adapter decodes ByteLevel BPE as the IDs arrive and sends text in
+separate events. The client reconstructs both streams from their own IDs,
+checks final text equality and requires zero cached tokens in usage. The
+local adapter declares zero because its requests open independent sessions
+with no shared prefix cache. The peer must report this in its usage event.
+Unknown or added output IDs and other decoders are unsupported. The
+optional invocation without TOKENIZER remains diagnostic only. Acceptance
+requires the recorded decoder digest to match both input panels. Transport
+metadata can differ. The local HTTP adapter is test-only.
 
 Run `./paired.sh PROMPTS LABELS FIRST REPEAT QUALITY` on two timing
 captures and one quality capture for **each** frontend. It checks the

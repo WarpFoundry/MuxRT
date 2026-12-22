@@ -20,6 +20,7 @@ def summarize:
     and ($labels.rows|map(.id)|unique|length)==384
     and $labels.tokenizer==$prompts.local_source_sha256["tokenizer.json"]
     and ($labels.tokenizer|test("^[a-f0-9]{64}$")); "panel mismatch")
+| require(all([$a,$b,$q][]; .text_tokenizer_sha256==$labels.tokenizer); "missing or mismatched verified decoder")
 | require($a.peer==$b.peer and $b.peer==$q.peer and ($a.peer|test("^[1-9][0-9]{0,4}$"))
     and ($a.peer|tonumber)<=65535; "expected one independent loopback peer")
 | require(all([$a,$b][];

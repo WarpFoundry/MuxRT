@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type object = map[string]any
@@ -46,7 +47,62 @@ func read(path string, v any) string {
 	return fmt.Sprintf("%x", sha256.Sum256(p))
 }
 
-func local(host, deploy, name string) (string, func()) {
+// The paired client can verify both streamed texts against a ByteLevel
+// vocabulary. This diagnostic deliberately rejects added or unknown IDs.
+type byteVocab map[uint32]string
+
+func loadVocab(path string) (byteVocab, string) {
+	var t struct {
+		Decoder struct{ Type string }
+		Model   struct {
+			Type  string
+			Vocab map[string]uint32
+		}
+	}
+	digest := read(path, &t)
+	require(t.Model.Type == "BPE" && t.Decoder.Type == "ByteLevel" && len(t.Model.Vocab) > 0, "expected ByteLevel BPE")
+	// Invert the reversible byte-to-unicode alphabet used by ByteLevel BPE.
+	alphabet := map[rune]byte{}
+	next := rune(256)
+	for i := 0; i < 256; i++ {
+		r := rune(i)
+		if i < 33 || (i > 126 && i < 161) || i == 173 {
+			r = next
+			next++
+		}
+		alphabet[r] = byte(i)
+	}
+	vocab := byteVocab{}
+	for piece, id := range t.Model.Vocab {
+		var raw []byte
+		for _, r := range piece {
+			b, ok := alphabet[r]
+			require(ok, "invalid ByteLevel symbol")
+			raw = append(raw, b)
+		}
+		_, exists := vocab[id]
+		require(len(raw) > 0 && !exists, "empty or duplicate vocabulary entry")
+		vocab[id] = string(raw)
+	}
+	return vocab, digest
+}
+
+// Hold an incomplete UTF-8 sequence across token boundaries.
+func (v byteVocab) push(pending *string, id uint32, last bool) string {
+	piece, ok := v[id]
+	require(ok, "unknown or added token")
+	s := *pending + piece
+	var text strings.Builder
+	for len(s) > 0 && (last || utf8.FullRuneInString(s)) {
+		r, n := utf8.DecodeRuneInString(s)
+		text.WriteRune(r)
+		s = s[n:]
+	}
+	*pending = s
+	return text.String()
+}
+
+func local(host, deploy, name string, vocab byteVocab) (string, func()) {
 	child := exec.Command(host, "run", deploy)
 	child.Stderr = os.Stderr
 	in, e := child.StdinPipe()
@@ -75,6 +131,7 @@ func local(host, deploy, name string) (string, func()) {
 			check(err)
 			w.(http.Flusher).Flush()
 		}
+		var pending string
 		ids := []uint32{}
 		scores := []float64{}
 		for i := 0; i < q.N; i++ {
@@ -107,9 +164,21 @@ func local(host, deploy, name string) (string, func()) {
 				require(msg.Delta.Score != nil && *msg.Delta.Score <= 0, "missing or positive token score")
 				scores = append(scores, *msg.Delta.Score)
 			}
-			send(object{"choices": []object{{"index": 0, "logprobs": object{"tokens": []string{fmt.Sprintf("token_id:%d", ids[i])}, "token_logprobs": []float64{scores[i]}, "top_logprobs": []object{{fmt.Sprintf("token_id:%d", ids[i]): scores[i]}}}}}})
+			choice := object{"index": 0, "logprobs": object{"tokens": []string{fmt.Sprintf("token_id:%d", ids[i])}, "token_logprobs": []float64{scores[i]}, "top_logprobs": []object{{fmt.Sprintf("token_id:%d", ids[i]): scores[i]}}}}
+			if vocab != nil {
+				choice["text"] = ""
+			}
+			send(object{"choices": []object{choice}})
+			if vocab != nil {
+				if piece := vocab.push(&pending, ids[i], i+1 == q.N); piece != "" {
+					send(object{"choices": []object{{"index": 0, "text": piece, "logprobs": nil}}})
+				}
+			}
 		}
-		send(object{"choices": []object{}, "usage": object{"prompt_tokens": len(q.Prompt), "completion_tokens": q.N}})
+		if vocab != nil {
+			send(object{"choices": []object{{"index": 0, "text": "", "logprobs": nil, "finish_reason": "length"}}})
+		}
+		send(object{"choices": []object{}, "usage": object{"prompt_tokens": len(q.Prompt), "completion_tokens": q.N, "prompt_tokens_details": object{"cached_tokens": 0}}})
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	return server.URL, func() { server.Close(); in.Close(); check(child.Wait()) }
@@ -124,7 +193,9 @@ type sample struct {
 
 var client = http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 90 * time.Second, Transport: &http.Transport{MaxConnsPerHost: 1}}
 
-func run(url string, p []uint32, n int) sample {
+func run(url string, p []uint32, n int) sample { return request(url, p, n, nil) }
+func request(url string, p []uint32, n int, vocab byteVocab) sample {
+	var text strings.Builder
 	data := pack(object{"model": "reference", "prompt": p, "temperature": 1, "top_k": 1, "top_p": 1, "max_tokens": n, "ignore_eos": true, "stream": true, "logprobs": 1, "return_tokens_as_token_ids": true, "stream_options": object{"include_usage": true}})
 	start := time.Now()
 	res, e := client.Post(url+"/v1/completions", "application/json", bytes.NewReader(data))
@@ -152,6 +223,7 @@ func run(url string, p []uint32, n int) sample {
 		}
 		var event struct {
 			Choices []struct {
+				Text     *string
 				Logprobs *struct {
 					Tokens []string
 					Top    []map[string]*float64 `json:"top_logprobs"`
@@ -159,13 +231,23 @@ func run(url string, p []uint32, n int) sample {
 				}
 			}
 			Usage *struct {
-				Prompt int `json:"prompt_tokens"`
-				Count  int `json:"completion_tokens"`
+				Prompt  int `json:"prompt_tokens"`
+				Count   int `json:"completion_tokens"`
+				Details *struct {
+					Cached *int `json:"cached_tokens"`
+				} `json:"prompt_tokens_details"`
 			}
 			Error any
 		}
 		check(json.Unmarshal([]byte(payload), &event))
 		require(event.Error == nil && len(event.Choices) <= 1, "bad completion")
+		if vocab != nil && len(event.Choices) == 1 {
+			c := event.Choices[0]
+			require(c.Text != nil || c.Logprobs == nil, "missing streamed text")
+			if c.Text != nil {
+				text.WriteString(*c.Text)
+			}
+		}
 		if len(event.Choices) == 1 && event.Choices[0].Logprobs != nil {
 			tokens := event.Choices[0].Logprobs.Tokens
 			scores := event.Choices[0].Logprobs.Scores
@@ -197,12 +279,23 @@ func run(url string, p []uint32, n int) sample {
 			result.Times = append(result.Times, t)
 		}
 		if u := event.Usage; u != nil {
+			if vocab != nil {
+				require(u.Details != nil && u.Details.Cached != nil && *u.Details.Cached == 0, "missing or nonzero cached token count")
+			}
 			require(!usage && len(result.IDs) == n && u.Prompt == len(p) && u.Count == n, "invalid usage")
 			usage = true
 		}
 	}
 	check(s.Err())
 	require(done && usage && len(result.IDs) == n, "incomplete response")
+	if vocab != nil {
+		var expected strings.Builder
+		var pending string
+		for i, id := range result.IDs {
+			expected.WriteString(vocab.push(&pending, id, i+1 == n))
+		}
+		require(expected.String() == text.String(), fmt.Sprintf("text mismatch for %v: %q vs %q", result.IDs, text.String(), expected.String()))
+	}
 	return result
 }
 
@@ -233,14 +326,19 @@ func samplingClamps(url string) [3]uint64 {
 
 func main() {
 	a := os.Args
-	require(len(a) == 7, "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality")
-	first, closeFirst := local(a[1], a[2], a[3])
+	require(len(a) == 7 || len(a) == 8, "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality [tokenizer.json]")
+	var vocab byteVocab
+	var digest string
+	if len(a) == 8 {
+		vocab, digest = loadVocab(a[7])
+	}
+	first, closeFirst := local(a[1], a[2], a[3], vocab)
 	defer closeFirst()
 	var second string
 	var before, after [3]uint64
 	if a[4] == "self" {
 		var closeSecond func()
-		second, closeSecond = local(a[1], a[2], a[3])
+		second, closeSecond = local(a[1], a[2], a[3], vocab)
 		defer closeSecond()
 	} else {
 		port, e := strconv.ParseUint(a[4], 10, 16)
@@ -249,7 +347,9 @@ func main() {
 		before = samplingClamps(second)
 	}
 	var panel struct {
-		Samples []struct {
+		Tokenizer string
+		Source    map[string]string `json:"local_source_sha256"`
+		Samples   []struct {
 			Prompt []uint32
 			Warmup bool
 		}
@@ -262,13 +362,20 @@ func main() {
 		Letters map[string]uint32
 	}
 	sha := read(a[5], &panel)
+	if vocab != nil {
+		expected := panel.Tokenizer
+		if a[6] == "timing" {
+			expected = panel.Source["tokenizer.json"]
+		}
+		require(expected == digest, "tokenizer digest mismatch")
+	}
 	rows := []object{}
 	pair := func(i int, p []uint32, n int) (sample, sample) {
 		if i%2 == 0 {
-			return run(first, p, n), run(second, p, n)
+			return request(first, p, n, vocab), request(second, p, n, vocab)
 		}
-		b := run(second, p, n)
-		return run(first, p, n), b
+		b := request(second, p, n, vocab)
+		return request(first, p, n, vocab), b
 	}
 	switch a[6] {
 	case "timing":
@@ -302,5 +409,5 @@ func main() {
 		after = samplingClamps(second)
 		require(after == before, "sampling parameters clamped or peer restarted")
 	}
-	check(json.NewEncoder(os.Stdout).Encode(object{"greedy_verified": true, "clamps_before": before, "clamps_after": after, "panel_sha256": sha, "peer": a[4], "mode": a[6], "samples": rows}))
+	check(json.NewEncoder(os.Stdout).Encode(object{"text_tokenizer_sha256": digest, "greedy_verified": true, "clamps_before": before, "clamps_after": after, "panel_sha256": sha, "peer": a[4], "mode": a[6], "samples": rows}))
 }

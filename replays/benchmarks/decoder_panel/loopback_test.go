@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,52 @@ func TestClamps(t *testing.T) {
 			if samplingClamps(server.URL) != [3]uint64{0, 1, 2} {
 				t.Error("wrong counter order")
 			}
+		})
+	}
+}
+
+func TestByteDecoder(t *testing.T) {
+	path := t.TempDir() + "/tokenizer.json"
+	check(os.WriteFile(path, []byte(`{"decoder":{"type":"ByteLevel"},"model":{"type":"BPE","vocab":{"ĠAĊ":1,"ä½":2,"ł":3}}}`), 0600))
+	v, hash := loadVocab(path)
+	var pending string
+	if len(hash) != 64 || v.push(&pending, 1, false) != " A\n" || v.push(&pending, 2, false) != "" || v.push(&pending, 3, true) != "你" || pending != "" {
+		t.Fatal("incorrect byte alphabet or cross-token decoding")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("accepted unknown token")
+		}
+	}()
+	v.push(&pending, 4, true)
+}
+
+func TestVerifiedText(t *testing.T) {
+	const stream = `data: {"choices":[{"text":"","logprobs":{"top_logprobs":[{"token_id:0":-1}],"token_logprobs":[-1],"tokens":["token_id:0"]}}]}
+
+data: {"choices":[{"text":"x"}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":0}}}
+
+data: [DONE]
+
+`
+	for name, body := range map[string]string{
+		"valid":   stream,
+		"changed": strings.Replace(stream, `"x"`, `"y"`, 1),
+		"missing": strings.Replace(stream, `"x"`, `""`, 1),
+		"cached":  strings.Replace(stream, `"cached_tokens":0`, `"cached_tokens":1`, 1),
+		"unknown": strings.Replace(stream, "cached_tokens", "other", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+			defer server.Close()
+			defer func() {
+				if (recover() == nil) != (name == "valid") {
+					t.Fatal("unexpected text verification result")
+				}
+			}()
+			request(server.URL, []uint32{1}, 1, byteVocab{0: "x"})
 		})
 	}
 }

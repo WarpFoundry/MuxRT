@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**按部署会话数预留状态**　[单会话对照及同包双容量复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/capacity/) 391fdeee 试验包的单会话显存采样为 1648 MiB，对照 1658 MiB。24 项时延通过，300 轮双模型生命周期通过。6e07aa3d 整包检查已纳入显存判定。50 份历史记录复核仍漏 3 题，两个入口的对照有 1 题分数变化。未发布。
+
 **预填充分块复核**　[完整题集](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/schedule/) 的 1,152 次原生请求通过进度和分数检查。对照正逆序中两题图容量顺序变化，分数也变化，选择一致。试验包加入全题切分检查。原逐题准入标准不变。
 
 ## 2026-12-23 安装包复测

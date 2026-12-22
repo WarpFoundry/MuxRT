@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**0.1.0-dev 解包复测**　[两轮数据与图制品核验](../replays/evidence/graph-checkpoint/native-hybrid/decoder-dev/)显示，Qwen3.5-0.8B 原生路径 512 token 首 ID 从首轮 106.75 ms 降至 58.56 ms，后 15 步从 90.96 ms 降至 89.41 ms。384 题逐题结果相同。Qwen3-0.6B 两条图入口共 48 个 ID 一致。双模型请求隔离与逆序重放通过。下表保留优化前记录。
+
 
 **同条件验收待测。** 已取得[原生整模型独立实测](../replays/evidence/graph-checkpoint/native-hybrid/)。按[同条件验收要求](requirements.md#hyperflare-基线验收)判定。下表取自[本机 Hyperflare 样本](../replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json)的中位数，单位为毫秒。对照使用 BF16 权重和 FP8 KV。纯 BF16 需要重新采集对照。MuxRT 采用 BF16 KV 和 JSONL 服务。以下仅列首轮诊断数据，正式对照仍需统一精度与服务边界。
 

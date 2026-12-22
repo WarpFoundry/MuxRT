@@ -66,6 +66,16 @@ bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" decoder
 decoder/bin/muxrt generate decoder "The capital of France is" 12
 ```
 
+Checkpoint builds default to eager capture. To preserve PyTorch SDPA semantics
+with a compatible AxonMill, place `--attention sdpa` before the tuning options.
+This option does not apply to supplied graphs. Fresh `graph_suite` builds accept
+the same flag. Replaying saved trials uses their recorded capture mode.
+
+```sh
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" sdpa-preview \
+    --attention sdpa --auto-tune 128 --save-trials sdpa-trials
+```
+
 The builder checks the runtime version, imports both formats, audits the
 weights and runs cold and warm generation before publishing the BF16 preview
 with capacity 640. Only the output directory is needed on the target GPU host.

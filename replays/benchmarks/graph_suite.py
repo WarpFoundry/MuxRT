@@ -36,6 +36,8 @@ def strategy_args(args):
         options.append("--event-trials")
     if args.calibrate_with:
         options.extend(["--calibrate-with", args.calibrate_with])
+    if getattr(args, "attention", None):
+        options.extend(["--attention", args.attention])
     if options and (args.pairs or getattr(args, "trials", None)):
         raise ValueError("cannot change strategies on prebuilt pairs or restored selections")
     return options
@@ -185,6 +187,8 @@ if __name__ == "__main__":
                             help="add a trusted offline strategy to the built-in candidates")
     parser.add_argument("--pipeline-with", action="append", nargs="+", default=[], metavar="ITEM",
                         help="add a trusted named pipeline of offline executables")
+    parser.add_argument("--attention", choices=("eager", "sdpa"),
+                        help="checkpoint capture mode for fresh builds only")
     parser.add_argument("--strategy-file", type=Path,
                         help="use one trusted AxonMill strategy descriptor for every fresh paired build")
     parser.add_argument("--protect-from", type=Path, metavar="SUITE_OR_PREVIEWS",

@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT_OR_TEXT_ASSETS OUTPUT [--from-graph FILE | --from-graphs PRIMARY PEER] [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--check-texts FILE] [--save-trials DIRECTORY]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT_OR_TEXT_ASSETS OUTPUT [--attention eager|sdpa | --from-graph FILE | --from-graphs PRIMARY PEER] [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--check-texts FILE] [--save-trials DIRECTORY]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -45,6 +45,12 @@ elif [ "${1:-}" = --from-graphs ]; then
     primary=$(realpath -e -- "$2")
     peer=$(realpath -e -- "$3")
     shift 3
+fi
+attention=
+if [ "${1:-}" = --attention ]; then
+    [ -z "$primary" ] && [ "$#" -ge 2 ] || usage
+    case "$2" in eager|sdpa) attention=$2;; *) usage;; esac
+    shift 2
 fi
 decode=
 protected=
@@ -170,6 +176,7 @@ test "$("$host" --version)" = "MuxRT $version"
         if [ -n "$peer" ]; then set -- --peer-graph "$peer" "$@"; fi
         "$optimizer" decoder-v1 --muxrt "$host" --graph "$primary" "$@" --bundle-runtime --output decoder
     else
+        if [ -n "$attention" ]; then set -- --attention "$attention" "$@"; fi
         "$optimizer" decoder-v1 --muxrt "$host" --checkpoint "$checkpoint" \
             --capacity 640 "$@" --bundle-runtime --audit-weights --output decoder
     fi

@@ -203,6 +203,13 @@ class SuiteTest(unittest.TestCase):
                 graph_suite.run(self.args)
         self.assertFalse(self.args.output.exists())
 
+    def test_capture_mode_only_for_fresh_checkpoints(self):
+        self.args.attention = "sdpa"
+        self.assertEqual(graph_suite.strategy_args(self.args), ["--attention", "sdpa"])
+        self.args.trials = self.root
+        with self.assertRaisesRegex(ValueError, "restored"):
+            graph_suite.strategy_args(self.args)
+
     def test_device_options_apply_only_to_fresh_pairs(self):
         self.args.decode_first = True
         self.args.event_trials = True

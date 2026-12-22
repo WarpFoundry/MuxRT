@@ -91,6 +91,11 @@ SH
         test -z "$(find . -maxdepth 1 -name '.decoder.*' -print -quit)"
     done
     status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--attention sdpa --auto-tune --max-session-mib 128" \
+        "$root/bin/muxrt-build-decoder" ./optimizer . preview --attention sdpa --auto-tune 128 || status=$?
+    test "$status" = 42
+    test ! -e preview
+    status=0
     EXPECTED_HOST="$host" EXPECTED_INPUT="$work" OPTIONS="--reserve-session" \
         "$root/bin/muxrt-build-decoder" ./optimizer . preview --reserve-session || status=$?
     test "$status" = 42

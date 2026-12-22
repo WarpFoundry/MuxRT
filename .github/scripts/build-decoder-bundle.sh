@@ -11,7 +11,7 @@ else
     prefix="VERSION DIST "
 fi
 usage() {
-    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT_OR_TEXT_ASSETS OUTPUT [--attention eager|sdpa | --from-graph FILE | --from-graphs PRIMARY PEER] [--reserve-session | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--check-texts FILE] [--save-trials DIRECTORY]]" >&2
+    echo "usage: $0 ${prefix}OPTIMIZER CHECKPOINT_OR_TEXT_ASSETS OUTPUT [--attention eager|sdpa | --from-graph FILE | --from-graphs PRIMARY PEER] [--reserve-session | --measure-widths SESSIONS SESSION_MIB WIDTH... | --auto-tune SESSION_MIB [--reserve-session] [--linear-provider MODE [--linear-min-rows N]] [--decode-first] [--event-trials | --calibrate-with COLLECTOR] [--protect-from RECEIPT] [--strategy-file FILE] [--check-texts FILE] [--save-trials DIRECTORY]]" >&2
     exit 2
 }
 if [ -n "$host" ]; then
@@ -62,6 +62,19 @@ events=
 reserve=
 provider=
 minimum=
+sessions=
+if [ "${1:-}" = --measure-widths ]; then
+    [ "$#" -ge 4 ] || usage
+    [ -z "$primary" ] || [ -n "$peer" ] || usage
+    sessions=$2
+    budget=$3
+    shift 3
+    for number in "$sessions" "$budget" "$@"; do
+        case "$number" in ''|0*|*[!0-9]*) usage;; esac
+    done
+    widths=$(jq -nc --args '$ARGS.positional | map(tonumber)' 1 "$@")
+    set -- --max-sessions "$sessions" --max-session-mib "$budget" --measure-widths "$@"
+else
 case "$#" in
     0)
         # Older standalone optimizers only understand the original fixed plan.
@@ -156,6 +169,7 @@ case "$#" in
         if [ -n "$collector" ]; then set -- --calibrate-with "$collector" "$@"; fi
         set -- --auto-tune --max-session-mib "$budget" "$@";;
 esac
+fi
 work=$(mktemp -d -- "$(dirname -- "$output")/.decoder.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/build"
@@ -181,6 +195,12 @@ test "$("$host" --version)" = "MuxRT $version"
             --capacity 640 "$@" --bundle-runtime --audit-weights --output decoder
     fi
 )
+if [ -n "$sessions" ]; then
+    jq -e --argjson widths "$widths" '.widths == $widths' "$work/build/decoder/width-report.json" >/dev/null
+    jq -e --argjson sessions "$sessions" --argjson budget "$budget" '
+        .max_sessions == $sessions and .max_session_mib == $budget
+    ' "$work/build/decoder/width-policy.json" >/dev/null
+fi
 if [ -n "$reports" ]; then
     cmp "$reports/sources.json" "$work/build/decoder/sources.json"
     jq -e --slurpfile receipt "$reports/sources.json" '

@@ -83,6 +83,24 @@ From a MuxRT checkout, you can instead use
 `.github/scripts/build-decoder-bundle.sh "$VERSION" dist "$OPTIMIZER" "$CHECKPOINT" decoder`
 to verify and unpack both archives from dist/ in a temporary directory.
 
+For concurrent requests, use a matching builder and AxonMill to compare
+batch widths under one fixed session limit. The arguments below allow four
+sessions, reserve at most 4096 MiB for all sessions combined and compare
+widths 2 and 4 with a serial baseline. Supply a checkpoint or both graphs
+via `--from-graphs`. This mode runs separately from `--auto-tune`.
+
+```sh
+bin/muxrt-build-decoder "$OPTIMIZER" "$CHECKPOINT" concurrent --measure-widths 4 4096 2 4
+concurrent/bin/muxrt run concurrent/deploy.json < requests.jsonl
+```
+
+Use the original GPU for this measured deployment. Inspect `width-report.json`
+for the requests and timings and `width-policy.json` for the chosen width.
+Both imports must agree on the selected package. The builder keeps one
+copy of the weights and records the measured scheduler in `deploy.json`.
+A conflicting scheduler setting prevents service startup. The comparison
+covers the built-in short request bursts only.
+
 The fast build uses 512 prefill rows and 16 stream turns. With an
 optimizer advertising `--fast-decode`, the helper asks AxonMill for a
 fixed combined replay plan with compact scratch storage. See

@@ -65,6 +65,32 @@ else
         test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
     done
 fi
+if [ -e width-policy.json ] || [ -e width-report.json ] ||
+        jq -e '.files | has("width-policy.json") or has("width-report.json")' sources.json >/dev/null 2>&1; then
+    for file in width-policy.json width-report.json; do
+        digest=$(jq -er --arg file "$file" '.files[$file]' sources.json)
+        test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
+    done
+    jq -e --slurpfile src sources.json --slurpfile deploy deploy.json --slurpfile report width-report.json \
+        --slurpfile manifest package/muxrt_model.json '
+        . as $policy | $manifest[0].targets.cuda as $target |
+        .schema == "graph-batch-fixed-v1" and
+        $src[0].schema == "decoder-sources-v1" and
+        .host_sha256 == $src[0].host_sha256 and
+        .graph_sha256 == $src[0].physical_plan_sha256 and
+        .scheduler == $deploy[0].scheduler and
+        .worker_sha256 == $src[0].files["package/worker"] and
+        .weights_sha256 == $src[0].files["package/weights.bin"] and
+        .batch_size == ($target.step_batch.forward // 1) and
+        .max_sessions == $target.max_sessions and
+        .total_session_mib == ($target.session_mib["$device"] * .max_sessions) and
+        .total_session_mib <= .max_session_mib and
+        ($report[0].widths | index($policy.batch_size) != null) and
+        all(["host_sha256","worker_sha256","weights_sha256","graph_sha256",
+             "hardware","scheduler","device_sha256","max_sessions"][];
+            $policy[.] != null and $policy[.] == $report[0][.])
+    ' width-policy.json >/dev/null
+fi
 cd "$work"
 for pass in cold warm; do
     env -i HOME="$work" LD_LIBRARY_PATH="${LD_LIBRARY_PATH-}" PATH="$bundle/bin" MUXRT_CACHE="$work/cache" \

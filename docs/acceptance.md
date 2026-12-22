@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 可迁移的批宽测量预览包（2026-12-22）
+
+使用仅含解码器的运行时、构建器和独立 AxonMill，按[构建说明](graph-runtime.md#build-a-runnable-decoder-directory)运行 `MUXRT_POLICY=round-robin` 及 `--measure-widths 4 4096 2 4`。本机 RTX 5060 Ti，SmolLM2-135M-Instruct，BF16 容量 640。ONNX 主入口完成[批宽测量](../replays/evidence/graph-checkpoint/width-bundle/width-report.json)，Torch Export 另行构建获选批宽 4 的部署并核对。最终目录保留一份权重、[来源摘要](../replays/evidence/graph-checkpoint/width-bundle/sources.json)及[调度配置](../replays/evidence/graph-checkpoint/width-bundle/deploy.json)。总会话预留 108 MiB，不代表整机峰值。两个批宽报告均纳入来源摘要校验。
+
+打包时流式与完整生成一致。迁移后只将部署目录 bin 放入 PATH，冷、热生成一致。用 builders.graph.widths.jobs 的输入长度 3、4、1、7、11、4、5、6 分别生成 16 个 token。无调度环境变量及显式 round-robin 时，全部 128 个 ID 与之前 interactive 预览包一致。强制 interactive 时宿主拒绝启动。此项仅验证交付和内部一致性，未测外部基线。
+
 ## 双入口批宽选择（2026-12-22）
 
 在 RTX 5060 Ti 上从 SmolLM2-135M-Instruct 重新导出容量 128 的 BF16 图。AxonMill 以 ONNX 为主入口，使用默认贪心前缀计划、4 个会话槽和 4096 MiB 会话预算。批宽 1 为基准，2、4 共用一次逻辑图读取和一份私有试验权重。MuxRT 分别检查各宽度，运行默认的两组短请求。[测量](../replays/evidence/graph-checkpoint/width-staging/width-report.json)通过分组调用与输出检查，[选定批宽 4](../replays/evidence/graph-checkpoint/width-staging/width-policy.json)。这是同一引擎内部的选择，未复验外部性能。

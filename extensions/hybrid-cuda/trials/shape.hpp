@@ -12,6 +12,12 @@ inline int padded_rows(int n,int taps,int limit,int key,int value,int hidden,int
        std::size_t(rows/16)*record_size*heads>std::size_t(n)*hidden) return 0;
     return rows;
 }
+inline int grant_rows(int window,int n,int taps,int limit,int key,int value,int hidden,int heads) {
+#ifndef MUXRT_TRIAL_PREFILL
+    if(window%16) return 0;
+#endif
+    return padded_rows(window,taps,limit,key,value,hidden,heads) ? (n+15)/16*16 : 0;
+}
 // The largest complete tile is also the least restrictive scratch test.
 // If it cannot run, no smaller or partially filled tile can run either.
 inline unsigned alignment(int limit,int taps,int key,int value,int hidden,int heads) {

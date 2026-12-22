@@ -1,4 +1,5 @@
 #include "block.cuh"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <random>
@@ -48,6 +49,15 @@ void bounds() {
     }
     for(int n=1;n<=512;++n) {
         int rounded=(n+15)/16*16;
+        for(int grant:{1,std::min(15,n),n}) {
+            bool blocked=n>=16;
+#ifndef MUXRT_TRIAL_PREFILL
+            blocked=blocked && n%16==0;
+#endif
+            if(grant_rows(n,grant,4,512,128,128,1024,16)!=(blocked?(grant+15)/16*16:0) ||
+               grant_rows(n,grant,4,512,64,128,1024,16))
+                throw std::runtime_error("grant changed window plan");
+        }
         if(padded_rows(n,4,512,128,128,1024,16)!=(n>=16?rounded:0) ||
            padded_rows(n,4,rounded-1,128,128,1024,16) ||
            padded_rows(n,4,512,64,128,1024,16) ||

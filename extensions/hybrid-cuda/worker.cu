@@ -6,7 +6,7 @@
 #include "checkpoint.hpp"
 #include "ops.cuh"
 #include "scan.cuh"
-#ifdef MUXRT_TRIAL_PREFILL
+#if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
 #include "trials/block.cuh"
 #endif
 #include "parallel.cuh"
@@ -116,16 +116,14 @@ class Decoder final : public llm::Generation {
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original,bool matrix) {
         if(l.state) {
             int space=n;
-#ifdef MUXRT_TRIAL_PREFILL
-            int padded=chunk::padded_rows(n,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels);
-            if(original>n) {
-                // A tiny final grant still belongs to the original tiled scan.
-                // Reuse the otherwise idle rows after y for its operator records.
-                const bool tiled=chunk::padded_rows(original,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels)!=0;
-                padded=tiled ? (n+15)/16*16 : 0;
-                if(tiled) tmp=y+original*s.hidden;
+#if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
+            // Only the original window chooses the recurrence. A grant may
+            // need one temporary tile even if it contains just one new row.
+            const int padded=chunk::grant_rows(original,n,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels);
+            if(padded) {
+                space=padded;
+                if(original>n) tmp=y+original*s.hidden;
             }
-            if(padded) space=padded;
 #endif
             B *qkv=tmp,*z=qkv+space*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
             // Pack the narrow control matrices into one GEMM. Each control
@@ -141,7 +139,7 @@ class Decoder final : public llm::Generation {
             CAPTURE(paired ? 4 : 5,a,n,2*s.channels);
             B* window=out+n*s.v();
             float4* params=prepared;
-#ifdef MUXRT_TRIAL_PREFILL
+#if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
             // Each slot owns a filtered prefix and its FP32 controls. Only
             // the completed tile advances the matrix state. Convolution
             // history advances once per new row, even on partial grants.
@@ -181,7 +179,7 @@ class Decoder final : public llm::Generation {
                 };
                 auto scan=[&](auto width) {
                     constexpr int K=decltype(width)::value;
-#ifdef MUXRT_TRIAL_PREFILL
+#if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
                     if constexpr(K==128) {
                         if(padded) {
                             prepare(std::false_type{},std::true_type{});

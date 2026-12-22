@@ -4,18 +4,21 @@
 #include <muxrt/bf16_gemm.cuh>
 
 namespace hybrid {
-// Scratch is counted in BF16 elements. Leave full-window dispatch alone
-// when it fits. Only a sliced plan needs a padded last KV panel.
+// Scratch is counted in BF16 elements. Reserve padded KV capacity
+// before choosing the largest safe slice, even when all live rows fit.
 inline int attention_grant(int rows,int length,int heads,int context,
                            size_t shared_bytes,size_t pool,size_t reserved) {
     if(rows<256 || length<rows || length>context || heads<=0 ||
        size_t(length)*sizeof(float)>shared_bytes || reserved>=pool) return 0;
     const size_t available=pool-reserved;
+#ifdef MUXRT_TRIAL_PREFILL
+    // Keep the separate padded-recurrence experiment on its old schedule.
     if(size_t(rows)*heads*length<=available)
         return rows%16==0 && length%16==0 ? rows : 0;
+#endif
     int padded=(length+15)/16*16;
     if(padded<=context && size_t(padded)*sizeof(float)<=shared_bytes)
-        return int(available/(size_t(heads)*padded)/16)*16;
+        return int(std::min<size_t>((rows+15)/16,available/(size_t(heads)*padded)/16))*16;
     return 0;
 }
 __global__ void causal_weights(B* scores,int rows,int length,int width,int valid) {

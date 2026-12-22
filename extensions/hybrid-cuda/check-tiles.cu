@@ -175,10 +175,17 @@ void attention_limits() {
     constexpr size_t partial=32*512*4;
     if(attention_grant(511,511,4,511,2048,partial,0) ||
        attention_grant(511,511,4,512,2044,partial,0) ||
-       attention_grant(511,511,4,512,2048,512*512*4,0) ||
        attention_grant(511,511,4,512,2048,partial/2-1,0))
         throw std::runtime_error("invalid padded KV grant");
-    if(attention_grant(511,511,4,512,2048,partial,0)!=32)
+#ifdef MUXRT_TRIAL_PREFILL
+    if(attention_grant(511,511,4,512,2048,partial,0)!=32 ||
+       attention_grant(511,511,4,512,2048,512*512*4,0))
+#else
+    if(attention_grant(511,511,4,512,2048,partial,0)!=32 ||
+       attention_grant(511,511,4,512,2048,512*512*4,0)!=512 ||
+       attention_grant(511,511,4,512,2048,511*511*4,0)!=496 ||
+       attention_grant(257,257,4,512,2048,512*512*4,0)!=272)
+#endif
         throw std::runtime_error("missing partial attention grant");
     constexpr size_t reserved=12345;
     for(int rows:{255,256,272,512})

@@ -8,7 +8,7 @@ and checks their metadata before allocation. Other architectures use
 their own installed profiles. No model source is executed.
 
 `checkpoint.hpp` maps named tensors to layer roles, computes workspace
-and persistent storage, and publishes three state groups. The existing
+and persistent storage, and publishes the state groups. The existing
 generation scheduler owns token order, page leases, sampling and stop
 conditions. Each live request leases one full-context page. The same
 slot selects BF16 KV, FP32 matrix state and BF16 convolution history.
@@ -233,10 +233,9 @@ KV head and query group axes. Keys and values stay in the slot cache.
 Only the live rows are queried. Scores use the remaining prompt arena,
 with one warp applying the causal mask and FP32 softmax per query.
 The ordinary path requires at least 256 rows before last-block trimming,
-row and history lengths divisible by 16, room for the full score matrix,
-sufficient shared memory and the optional cuBLAS strided batch API with
-FP32 reduction. Smaller windows retain the tiled path. Decode keeps its
-own schedule.
+room for a padded KV panel and at least one 16-row query slice, sufficient
+shared memory and the optional cuBLAS strided batch API with FP32 reduction.
+Smaller windows retain the tiled path. Decode keeps its own schedule.
 
 When the full score matrix exceeds the arena, the worker
 can grant smaller query slices from the space left after reserving
@@ -355,6 +354,21 @@ initial normalization uses that tree only for windows of at most 16 rows.
 Splitting a longer prompt into single rows still uses the long reduction.
 The mean rounds the FP32 reciprocal before multiplying the sum of squares,
 then adds epsilon in a separate operation.
+
+## Aligned SM120 prefill
+
+With cuBLAS headers and an explicit `MUXRT_HYBRID_ARCH=sm_120`, the
+standard build uses a blocked recurrence when the original window is a
+multiple of 16, both head widths are 128, the convolution has enough
+rows and the block records fit in scratch. Other windows run the ordered
+scan. The decision is independent of the current grant. Generic builds
+retain the ordered scan. The standard rotary calculation is unchanged.
+
+Compatible deployments reserve two extra state groups for filtered rows
+and FP32 controls per layer and slot. Reimport with the new worker to
+get the matching state layout. A partial grant updates convolution
+history once and commits the matrix state only at a tile boundary.
+Use the fragment and window checks below on a two-slot deployment.
 
 ## Experimental BF16 prefill
 

@@ -19,6 +19,9 @@ else
 fi
 if [ -f "$sdk/include/cublas_v2.h" ]; then
     set -- "$@" -DMUXRT_HYBRID_CUBLAS -I"$sdk/include" -ldl
+    if [ "$prefill" = -UMUXRT_TRIAL_PREFILL ] && [ "${MUXRT_HYBRID_ARCH:-}" = sm_120 ]; then
+        set -- "$@" -DMUXRT_ALIGNED_PREFILL
+    fi
 fi
 mkdir -p "$dest"
 cp extensions/hybrid-cuda/plugin.json "$dest/"

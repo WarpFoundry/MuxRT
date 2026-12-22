@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**SM120 对齐窗口**　[独立安装包双图验收](../replays/evidence/graph-checkpoint/hyperflare-bf16/aligned-service/) 常规构建明确指定 sm_120 并使用 cuBLAS。24 项服务时延均通过，512 首 ID 从 18.63–18.99 降至 16.25–16.51 毫秒。保留旧版 108 道正确题，仍漏历史并集 3 题。未发布。
+
 **默认安装包验收**　[6138255f 双入口及直接导入](../replays/evidence/graph-checkpoint/hyperflare-bf16/default-service/) 通过 20/24 项时延比较，512 token 首词仍慢。两入口答对 108/384，保留全部源图正确题，漏当轮对照 2 题，计入历史共漏 3 题。未发布。
 
 **普通构建的窗口计划**　[两种拓扑复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-plans/) 默认工作者的 1152 次题集切分不一致从 328 降至 0。原 105 道正确题全部保留，新增 3 道。冻结 88 个位置全部匹配，额外 352 个位置仍差 4 个，历史必保题仍漏 3 道。未发布。

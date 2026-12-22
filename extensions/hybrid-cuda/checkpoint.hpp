@@ -3,7 +3,7 @@
 #include <muxrt/safetensors.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <cmath>
-#ifdef MUXRT_TRIAL_PREFILL
+#if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
 #include "trials/shape.hpp"
 #endif
 
@@ -31,7 +31,7 @@ struct Shape {
     int v() const {return channels*value;}
     int packed() const {return channels*(2*key+value);}
     size_t partial_rows() const {
-#ifdef MUXRT_TRIAL_PREFILL
+#if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
         if(chunk::alignment(chunk,taps,key,value,hidden,channels)==16) return 16;
 #endif
         return 0;

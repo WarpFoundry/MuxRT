@@ -39,26 +39,7 @@ AxonMill 在 CUDA 上执行两种比较。完整的 Torch 计算保留上游误�
 
 使用同一虚拟环境，工作目录为 MuxRT 根目录，配置好 nvcc、CUDA 和 nlohmann/json 头文件。以下命令以分支图为例。将 MODEL 改为 SharedHistory 可复测另一张图。HOST 指向预览版宿主，AXONMILL 指向 AxonMill 源码。操作会在临时目录产生原始张量。
 
-```sh
-export MODEL=ForkJoin
-export D="$(mktemp -d)"
-python3 -B - <<'PY'
-import gzip, json, os, torch
-from pathlib import Path
-from builders.graph import check_shared_history as fixtures
-name, d = os.environ["MODEL"], Path(os.environ["D"])
-path = Path("replays/evidence/graph-checkpoint/shared-history") / (name+"-nodes.json.gz")
-(d/"cases.json").write_text(json.dumps(json.loads(gzip.decompress(path.read_bytes()))["inputs"]))
-torch.manual_seed(13)
-model = getattr(fixtures, name)().eval().bfloat16()
-torch.export.save(torch.export.export(model, (torch.arange(64),)), d/"decoder.pt2")
-PY
-tools="$AXONMILL/axonmill/compilers"
-python3 -B "$tools/standard_onnx.py" "$D/decoder.pt2" "$D/decoder.onnx" --external-data
-python3 -B -m replays.benchmarks.graph_intermediates "$HOST" "$D/decoder.pt2" "$tools/prefix.py" \
-  "$D/cases.json" "$D/trace" --select token_cases --onnx "$D/decoder.onnx"
-PYTHONPATH="$AXONMILL" python3 -B -m axonmill.compilers.node_error "$D/decoder.pt2" "$D/trace" --compare-eager
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 去掉 `--onnx` 及其参数并换用新的输出目录，可采集直接 Torch 入口。对照依赖同一逻辑图和权重摘要，检查在编译执行器之前完成。
 

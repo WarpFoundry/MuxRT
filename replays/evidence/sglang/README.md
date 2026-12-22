@@ -54,12 +54,7 @@ performance result. The designated workloads remain unchanged.
   projections below. This excludes biases, norms, KV pages and scratch space.
   Sequential loading or quantization would require a separate comparison.
 
-```python
-language = 36 * (2*4096*128*(32+8) + 3*4096*12288) + 2*4096*151748
-vision = 27 * (4*1152**2 + 2*1152*4304)
-audio = 24 * (4*1024**2 + 2*1024*4096)
-print(2 * (language + vision + audio) / 2**30)  # 16.58 GiB
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 To reproduce the registry checks, fetch only the configuration files into
 a temporary directory. Neither command can establish GPU feasibility.

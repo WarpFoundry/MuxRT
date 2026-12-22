@@ -71,27 +71,7 @@ The dataset metadata reports revision `b189ec765aa7ed75c8acfea42df31fdae71f97be`
 The panel builder needs PyArrow and tokenizers. Only labels, IDs, input
 digests and model responses are archived.
 
-```bash
-T=replays/benchmarks/native_stock
-profile=extensions/dense-cuda/qk-norm/plugin.json
-python3 "$T/channel_panel.py" "$DATA" "$W8" "$profile" --plain > panel.json
-python3 "$T/channel_panel.py" "$DATA" "$W8" "$profile" > prefix.json
-PYTHONPATH="$T" python3 - <<'PY' > labels.json
-from pathlib import Path
-from channel_panel import labels
-import json
-print(json.dumps(labels(Path("panel.json"), Path("prefix.json"))))
-PY
-python3 "$T/channel_bench.py" vllm "$VLLM" "$W8" panel.json vllm.json
-python3 "$T/channel_bench.py" native "$BIN" "$BF16" panel.json bf16.json --repeats 1
-python3 "$T/channel_bench.py" native "$BIN" "$W8" panel.json native.json
-python3 "$T/channel_bench.py" native "$BIN" "$W8" prefix.json native-prefix.json --split --repeats 1
-python3 "$T/channel_bench.py" vllm "$VLLM" "$W8" prefix.json vllm-prefix.json --split --repeats 1
-python3 "$T/channel_bench.py" native "$BIN" "$BF16" prefix.json bf16-prefix.json --split --repeats 1
-gzip -nc "$W8/config.json" > config.json.gz
-gzip -n labels.json {bf16,native,vllm}{,-prefix}.json
-python3 "$T/check_channel.py" .
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 Audit the [summary](summary.json) on CPU with
 `python3 replays/benchmarks/native_stock/check_channel.py replays/evidence/agent-mix/channel`.

@@ -1,28 +1,28 @@
 {
- "nested": {
-  "declaration": "muxrt_model.json",
-  "hashes": {
-   "data/w.bin": "df962b7c7f871541b0634a1417f6fda708912313d06c008db8ae335981d9c7df",
-   "muxrt_model.json": "b3b208c0804a78e1b592a5c92c78394746eb5ea2d487a3b055c26b4316147159",
-   "pkg/__init__.py": "e03a8c0636c449a3fa7020c2a30ebaf856cd321028104afbe55c0311a37a3758",
-   "pkg/ops.py": "4759461fb5f894f90d0740ebc7e5c2ec85a33d67e04094cb1fdea0fd5ccba556"
+  "nested": {
+    "declaration": "muxrt_model.json",
+    "hashes": {
+      "data/w.bin": "df962b7c7f871541b0634a1417f6fda708912313d06c008db8ae335981d9c7df",
+      "muxrt_model.json": "ee7c621b399227a4431a53fccd63c8ab13b52e059a5cb18f70a11aab3119efdd",
+      "pkg/meta.bin": "a3bf496414de67ce8298983806d09fbdca3677de0f7c0165622a6d322745f8f4",
+      "pkg/ops.bin": "3c96290aa25769f09f3749363c57f65525f7bc82fd576a99f130fe13b35d2cec"
+    },
+    "revision": "a3dddd1e362ff0497126f3b710fa8a158b85776f3507a24228401bd40c01fd48"
   },
-  "revision": "763109552f0c2e898439592a888389403e7b93de5a22925af18dcd6491b01214"
- },
- "plain": {
-  "declaration": "muxrt_model.json",
-  "hashes": {
-   "muxrt_model.json": "919a3aed46f6b0daeeb658fa95e4baa51d52343cf84cbfff43ae9a765b85fb17",
-   "w.py": "ada09da5e4953c8556d67af4314afa3796991510e8a2e1e2c4fd6223aee411f8"
+  "plain": {
+    "declaration": "muxrt_model.json",
+    "hashes": {
+      "muxrt_model.json": "bea4aba98f551d727567104332f42c071f003cc1a1920288cb245b7165d3019e",
+      "w.bin": "80f5b5063ce26db1e0f85c80376845712e1bccf6181eb44536e2f027ea1ef5b5"
+    },
+    "revision": "fdd0ebb55083690c3af4fc1c4f8ab618ee68202a589854ffc5f08ca0b60842de"
   },
-  "revision": "858894bf0ade890a4ae50af83649277bdea88a75d792c185e0794b93ee4e8b5b"
- },
- "unicode": {
-  "declaration": "muxrt_model.json",
-  "hashes": {
-   "muxrt_model.json": "fb6fe34760c1df8a1e76583b45bce9fbdb251c61d8b3df0e91a351aa8b496cfc",
-   "\u00e9.py": "f88016c96e6a746903a2d0256c0f4a6ce97f96852590657df08e79d6bf407afe"
-  },
-  "revision": "15225f39fe302abb591afe4b66d6615be93ad68c7d33d4c9e40ae9298945dd03"
- }
+  "unicode": {
+    "declaration": "muxrt_model.json",
+    "hashes": {
+      "muxrt_model.json": "869bd90980cd1c278311e0a634b5c983224b919e39d66c3e1add81d9526c666b",
+      "é.bin": "51d5a941a29b8eee4e98fce25f5723f0aec2d61db352e12c320612b7dd8da8d6"
+    },
+    "revision": "f20b947f8fcb5da0cf162dd79e5e92882d3c29b75765f29805e539307929e4ed"
+  }
 }

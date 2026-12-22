@@ -73,43 +73,4 @@ terminal_answers.py with the same model, profile, seed and budget
 below, specifying --binary only for native workers. The final checker
 returns 1 for the input regression.
 
-```bash
-T=replays/benchmarks/native_stock
-dir=replays/evidence/agent-mix/bf16-matrix/long-panels
-dense=extensions/dense-cuda
-sm="$SM"
-export PYTHONPATH="$T:${PYTHONPATH:-}"
-python - "$dir" "$sm" "$dense/plain/plugin.json" <<'PY'
-from pathlib import Path
-import sys
-from check_client_burst import read, verify, check_budget, identity, schedule_digest, measure_stream, intervals
-from terminal_answers import questions
-root,model,profile=map(Path,sys.argv[1:])
-_,cases=questions(model,profile,61592714)
-expected=dict(identity(model),seed=61592714,schedule=schedule_digest(cases))
-controls={}
-reference=None
-for name in ("previous","ab-muxrt","ba-muxrt","second-control"):
-    run=read(root,name)
-    verify(run,expected,"muxrt","bf16")
-    assert check_budget(run,4864)
-    rows=run.pop("trials")
-    rates,costs,tokens,early=measure_stream(cases,rows)
-    assert reference is None or reference==tokens
-    reference=tokens
-    assert run["layout"]=="prefill-attention-24" and not early
-    assert controls.setdefault(name.endswith("muxrt"),run)==run
-    print(name,[round(r,2) for r in rates],sum(row["ns"][0] for batch in rows for row in batch)/128e6)
-    for j in [0,8,9,10]:
-        idx=range(8) if j==0 else range(j,32,3)
-        print(j,round(sum(len(x) for i in idx for x,_ in cases[i])*1e9/sum(costs[i][0] for i in idx),2))
-    if name in ("previous","ba-muxrt"):
-        first=costs
-    else:
-        print(intervals(first,costs) if name=="ab-muxrt" else intervals(costs,first))
-assert controls[False]["worker"]!=controls[True]["worker"]
-assert controls[False]["plugin"]==controls[True]["plugin"]
-PY
-python "$T/check_terminal_answers.py" "$dir" "$sm" "$dense/plain/plugin.json" \
-    --seed 61592714 --budget-mib 4864 --by-size
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.

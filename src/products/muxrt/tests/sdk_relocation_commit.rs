@@ -7,42 +7,13 @@ use std::{fs, path::Path};
 fn committed_target_survives_failed_source_cleanup() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
     let root = tempfile::tempdir()?;
-    let entry = root.path().join("model.py");
-    fs::write(
-        &entry,
-        r#"import os
-from pathlib import Path
-class State:
-    def __init__(self, n, fail):
-        self.n, self.fail = n, fail
-    def close(self):
-        if self.fail:
-            raise ValueError("source cleanup failed")
-class Model:
-    checkpoint_format = "counter-v1"
-    def __init__(self, ctx):
-        self.fail = ctx["plan"]["id"] == "src"
-        if self.fail:
-            (ctx["root"] / "source-pid").write_text(str(os.getpid()))
-    def open(self, task, data):
-        return State(data, self.fail)
-    def step(self, s):
-        s.n += 1
-        return {"phase":"work"} if s.n < 3 else {"phase":"done","output":s.n}
-    def checkpoint_size(self, s): return 1
-    def write_checkpoint(self, s, stream): stream.write(bytes([s.n]))
-    def read_checkpoint(self, task, stream): return State(stream.read(1)[0], self.fail)
-load_model = Model
-"#,
-    )?;
-    let driver = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../platform/python/runtime/package_worker.py");
+
     let plan = |id| {
         json!({"id":id,"model":"counter","tasks":["count"],"compute":["cpu"],"plugin":"model",
-        "resident_mib":{"cpu":1},"session_mib":{},"work_mib":{},"options":{"entry":entry,"revision":"one"}})
+        "resident_mib":{"cpu":1},"session_mib":{},"work_mib":{},"options":{"revision":"one"}})
     };
     let catalog: Catalog = serde_json::from_value(json!({"version":1,"devices":{"cpu":8},
-        "plugins":{"model":{"program":"python3","args":[driver]}}, "plans":[plan("src"),plan("dst")]}))?;
+        "plugins":{"model":{"program":native::worker(),"args":["relocate"]}}, "plans":[plan("src"),plan("dst")]}))?;
     let mut source = Executor::load(&catalog, "src", root.path())?;
     let mut target = Executor::load(&catalog, "dst", root.path())?;
     let request = |id: &str| -> serde_json::Result<Request> {
@@ -79,3 +50,6 @@ load_model = Model
     }
     Ok(())
 }
+
+#[path = "../../../../tests/support/worker.rs"]
+mod native;

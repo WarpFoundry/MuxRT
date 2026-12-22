@@ -1,61 +1,16 @@
 //! A direct SDK user can inspect model-defined preparation before submitting input.
 use muxrt::{Catalog, Executor, Request};
 use serde_json::{json, Value};
-use std::{fs, path::Path, process::Command};
 
 #[test]
 fn external_callable_prepares_once_before_the_first_request() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
     let folder = tempfile::tempdir()?;
     let root = folder.path();
-    let entry = root.join("muxrt_model.py");
-    fs::write(
-        &entry,
-        r#"MUXRT_MODEL = {"abi":1,"tasks":["scale"],"files":[],
-"targets":{"linux-host":{"resident_mib":{"cpu:0":8},"work_mib":{},"session_mib":{},"warmup":0,"plugin_warmups":{"demo":{"mode":"ok"}},"plugin_warmup_cases":{"demo":[{"mode":"ok","rows":1},{"mode":"ok","rows":16}]}}}}
-def load_model(context):
-    calls = []
-    def run(task, x):
-        return x * len(calls)
-    def prepare(config):
-        calls.append(config)
-        return {"configured":config, "calls":len(calls)}
-    if context["plan"]["options"].get("provide_hook",True):
-        run.warmup = prepare
-    def probe(config):
-        mode = config["mode"]
-        if mode == "exit":
-            import os
-            os._exit(2)
-        result = {"ready":mode == "ok", "model_warmup_calls":len(calls)}
-        if "rows" in config: result["rows"] = config["rows"]
-        return result
-    run.load_report = {"plugin_warmup_cases":{"unverified":[]}, "plugin_warmups":{"unverified":{"ready":True}},
-                       "fixed_memory":{"reserved_mib":{"cpu:0":123}}, "package_version":7}
-    if context["plan"]["options"].get("register_probe",True):
-        run.plugin_warmups = {"demo":probe}
-    return run
-"#,
+
+    let mut catalog: Catalog = serde_json::from_value(
+        json!({"version":1,"devices":{"cpu:0":64},"plugins":{"probe":{"program":native::worker(),"args":["warm"]}},"plans":[{"id":"scale","plugin":"probe","tasks":["scale"],"model":"example","compute":["cpu:0"],"resident_mib":{"cpu:0":8},"work_mib":{},"session_mib":{},"warmup":0,"plugin_warmups":{"demo":{"mode":"ok"}},"plugin_warmup_cases":{"demo":[{"mode":"ok","rows":1},{"mode":"ok","rows":16}]},"options":{}}]}),
     )?;
-    let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/catalog.py");
-    let run = Command::new("python3")
-        .arg(tool)
-        .arg(root)
-        .args([
-            "--device",
-            "cpu:0",
-            "--disable-device-plugin",
-            "cuda",
-            "--disable-device-plugin",
-            "intel-npu",
-        ])
-        .output()?;
-    anyhow::ensure!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let mut catalog: Catalog = serde_json::from_slice(&run.stdout)?;
     let id = catalog.plans[0].id.clone();
     let mut exec = Executor::load(&catalog, &id, root)?;
     assert_eq!(exec.warmup_report(), &json!({"configured":0,"calls":1}));
@@ -122,3 +77,6 @@ def load_model(context):
     assert_eq!(unprobed.load_report(), &json!({"package_version": 7}));
     Ok(())
 }
+
+#[path = "../../../../tests/support/worker.rs"]
+mod native;

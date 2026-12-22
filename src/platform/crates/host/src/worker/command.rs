@@ -485,27 +485,7 @@ mod tests {
     #[test]
     fn standalone_tick_uses_only_the_clock_protocol_this_worker_confirmed() -> Result<()> {
         let dir = tempfile::tempdir()?;
-        let script = dir.path().join("echo.py");
-        std::fs::write(
-            &script,
-            r#"import json, sys
-hello = json.loads(sys.argv[1])
-for line in sys.stdin:
-    frame = json.loads(line)
-    op = frame["op"]
-    result = {}
-    if op == "hello":
-        result = hello
-    elif op == "tick":
-        result = {"phase":"echo","output":frame}
-    elif op in ("stream_turns", "input_turns"):
-        result = [{"phase":"first"},{"phase":"echo","output":frame}]
-    elif op == "tick_batch":
-        result = frame
-    print(json.dumps({"ok":result}), flush=True)
-    if op == "unload": break
-"#,
-        )?;
+
         let clock = format!(
             "{}/{}",
             std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?.trim(),
@@ -540,7 +520,7 @@ for line in sys.stdin:
             let mut hello = capabilities;
             hello["abi"] = json!(1);
             let plugin = serde_json::from_value(json!({
-                "program":"python3", "args":[script, hello.to_string()]
+                "program":crate::native::worker(), "args":["echo", hello.to_string()]
             }))?;
             let mut instance = Instance::load(&plugin, &plan, dir.path())?;
             for budget in [None, Some(StepBudget::with_competitor(42., None))] {

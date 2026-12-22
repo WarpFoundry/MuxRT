@@ -1,9 +1,8 @@
-//! The Rust role-probe rule must give the Python planner's verdict on every shared case.
 use plugin_core::legacy::input;
 use serde_json::Value;
 
 #[test]
-fn rust_role_probe_rule_matches_the_python_planner_on_every_case() {
+fn rust_role_probe_rule_matches_expected_verdicts_on_every_case() {
     let cases: Vec<Value> = serde_json::from_str(include_str!("role_probe_cases.json")).unwrap();
     assert!(cases.len() >= 8);
     let mut mismatches = Vec::new();
@@ -19,7 +18,7 @@ fn rust_role_probe_rule_matches_the_python_planner_on_every_case() {
             .is_ok();
         if accepted != case["accept"].as_bool().unwrap() {
             mismatches.push(format!(
-                "{}: python={} rust={accepted}",
+                "{}: expected={} rust={accepted}",
                 case["name"], case["accept"]
             ));
         }

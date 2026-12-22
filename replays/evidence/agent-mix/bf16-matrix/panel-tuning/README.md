@@ -89,37 +89,7 @@ settings described in the [plugin guide](../../../../../extensions/dense-cuda/RE
 For the internal comparison build once per revision and reimport on each
 run. To verify the archived files use the following commands.
 
-```bash
-T=replays/benchmarks/native_stock
-D=replays/evidence/agent-mix/bf16-matrix/panel-tuning
-P=extensions/dense-cuda
-export PYTHONPATH="$T:${PYTHONPATH:-}"
-python - "$SM" "$Q06" "$D" "$P" <<'PY'
-from check_client_burst import (read, verify, check_budget, measure_stream, intervals,
-    burst_panel, sequence_groups, schedule_digest, identity)
-from pathlib import Path
-import sys
-sm, q, root, plugins = map(Path, sys.argv[1:])
-for model, plugin, budget, depth in [(sm, "plain", 4600, 19), (q, "qk-norm", 2100, 14)]:
-    panel = burst_panel(sequence_groups(model, plugins/plugin/"plugin.json", 93624173)[0], 4)
-    costs, reference = {}, None
-    for name in ("old", "new", "reverse-new", "reverse-old"):
-        data = read(root/"order"/model.name, name)
-        verify(data, dict(identity(model), seed=93624173, schedule=schedule_digest(panel)), "muxrt", "bf16")
-        assert check_budget(data, budget)
-        assert data["layout"] == f"prefill-attention-{depth}"
-        rates, costs[name], ids, _ = measure_stream(panel, data["trials"], 4, data["single"])
-        assert reference is None or reference == (data["plugin"], ids)
-        reference = data["plugin"], ids
-        print(model.name, name, rates)
-    for prefix in ("", "reverse-"):
-        print(intervals(costs[prefix+"old"], costs[prefix+"new"]))
-PY
-python "$T/check_client_burst.py" "$D/stock/${Q06##*/}" "$Q06" bf16 --isolate-first \
-    --width 4 --sequence-profile "$P/qk-norm/plugin.json" --seed 93624173 --budget-mib 2100
-python "$T/check_client_burst.py" "$D/stock/${SM##*/}" "$SM" bf16 --isolate-first \
-    --width 4 --sequence-profile "$P/plain/plugin.json" --seed 93624173 --budget-mib 4600
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 ## Mixed lengths on SmolLM2
 

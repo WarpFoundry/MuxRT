@@ -575,6 +575,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "muxrt-test-worker"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

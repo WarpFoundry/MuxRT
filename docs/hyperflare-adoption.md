@@ -175,10 +175,7 @@ Hyperflare 的 [validate_inner](https://github.com/NVIDIA/hyperflare-inference/b
 
 在 MuxRT 根目录复核历史记录与客户端，无需下载模型。
 
-```bash
-PYTHONPATH=. python3 -B replays/evidence/graph-checkpoint/decode-step/recheck.py
-python3 -B -m unittest replays.benchmarks.test_hyperflare_baseline
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 ## 6　按本机证据调整实施顺序
 
@@ -219,9 +216,7 @@ MuxRT 已有[非末段跳过纯计算尾部](../extensions/graph-cuda/worker.cu#
 
 [复算脚本](../replays/evidence/graph-checkpoint/replay-storage/phase_pairs.py)先复核双入口的历史选型，再逐字段比较每个检查点五份计划的 20 个有向异名组合。两个检查点各有 8 对改变连续历史要求，4 对只改变工作区预留，另 8 对涉及结构差异，需要重新生成完整执行计划。分类按上述顺序取首个原因。没有一对能据此直接新增可部署组合。运行时将 AxonMill 仓库根目录加入 PYTHONPATH。
 
-```sh
-python3 -B replays/evidence/graph-checkpoint/replay-storage/phase_pairs.py
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 - SmolLM2 的首 ID 最优为原计划，后续 15 步最优为预留工作区的 combined。后者相对原计划两列最低速度比分别为 0.967、1.200。两阶段的领先者恰好跨历史布局。保留原计划。
 - Qwen3 的两列最高下限均来自预留 combined，无需拼接。已有选型仍为动态 combined，最低速度比为 1.038、1.082。单列极值只用于排查，完整选型仍按原策略复核。

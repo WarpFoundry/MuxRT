@@ -1,6 +1,6 @@
 //! Turn a selected package target into an ABI 1 worker and scheduler plan.
 use super::{
-    device_binder, devices,
+    devices,
     index::{Entry, DECLARATION},
     worker_launch,
 };
@@ -36,7 +36,6 @@ fn budget(value: &mut Value, id: &str, domains: &Value) -> Result<()> {
     Ok(())
 }
 
-/// Same JSON Pointer grammar as `runtime.planning.resources.valid_pointer`.
 fn valid_pointer(path: &str) -> bool {
     let Some(rest) = path.strip_prefix('/').or(path.is_empty().then_some("")) else {
         return false;
@@ -248,59 +247,6 @@ fn envelope(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)] // Each argument is an independent input of one binding.
-pub fn bind(
-    entry: &Entry,
-    id: &str,
-    queue: &Value,
-    profile: Option<&str>,
-    config: &Value,
-    extension: &Value,
-    worker_python: Option<&std::path::Path>,
-    bindings: &contracts::StageBindings,
-) -> Result<Option<(Value, Value)>> {
-    let provider = devices::native_target(queue, config, extension);
-    let launch = Launch {
-        entry,
-        root: None,
-        python: worker_launch::interpreter(worker_python, extension),
-        python_pinned: worker_python.is_some(),
-        extension,
-        binder: device_binder::adapter,
-    };
-    match bind_in(&launch, id, queue, profile, config, provider, bindings) {
-        // The device provider declined the target: it is not a candidate on this device.
-        Err(error) if error.downcast_ref::<device_binder::Declined>().is_some() => Ok(None),
-        bound => bound,
-    }
-}
-
-pub(super) struct Launch<'a> {
-    pub entry: &'a Entry,
-    /// The MuxRT checkout holding the Python worker scripts. `None` locates it on first use, so
-    /// native targets never depend on it and Python targets fail with the lookup error.
-    pub root: Option<&'a std::path::Path>,
-    pub python: std::path::PathBuf,
-    pub python_pinned: bool,
-    /// The deployment extension, which may select a third-party device provider.
-    pub extension: &'a Value,
-    /// Reaches the Python device provider that owns a target's `provider_options` when no
-    /// native provider does.
-    pub binder: device_binder::Binder,
-}
-
-impl Launch<'_> {
-    fn runtime_root(&self) -> Result<std::path::PathBuf> {
-        match self.root {
-            Some(root) => Ok(root.to_path_buf()),
-            None => worker_launch::root().context("locate the Python worker scripts"),
-        }
-    }
-}
-
-/// Plan one package target. Only a target whose `provider_options` belong to a Python device
-/// provider starts another process: the provider's `bind_package` hook, through `ctx.binder`.
-/// A provider that declines the target fails with [`device_binder::Declined`].
 /// Checks a target's `program_source` and pins its graph to the release file and digest.
 ///
 /// The host builds or reuses a device program from it at worker launch and falls back to the
@@ -352,16 +298,17 @@ fn program_source(
     }))
 }
 
-pub(super) fn bind_in(
-    ctx: &Launch,
+#[allow(clippy::too_many_arguments)] // Each argument is an independent input of one binding.
+pub fn bind(
+    entry: &Entry,
     id: &str,
     queue: &Value,
     profile: Option<&str>,
     config: &Value,
-    provider: Option<devices::NativeTarget>,
+    extension: &Value,
     bindings: &contracts::StageBindings,
 ) -> Result<Option<(Value, Value)>> {
-    let entry = ctx.entry;
+    let provider = devices::native_target(queue, config, extension);
     let target = config.as_object().context("invalid target")?;
     let candidate =
         profile.map_or_else(|| id.to_owned(), |p| format!("{id}@profile={}", escape(p)));
@@ -393,35 +340,11 @@ pub(super) fn bind_in(
             .retain(|name, _| name == DECLARATION || named.contains(&json!(name)));
     }
     let release_map = release.as_object().cloned().unwrap_or_default();
-    let binding = match provider {
-        None if target.contains_key("provider_options") => Some(device_binder::bind_device(
-            ctx.binder,
-            ctx.extension,
-            id,
-            queue,
-            target,
-            &release,
-        )?),
-        _ => None,
-    };
-    let bound_target;
-    let target = match &binding {
-        Some(binding) => {
-            bound_target = binding.apply(target);
-            &bound_target
-        }
-        None => target,
-    };
-    let device_worker = binding.as_ref().and_then(|b| b.worker.clone());
-    let device_options = binding
-        .as_ref()
-        .map_or_else(|| json!({}), |b| b.options.clone());
-    let kind = worker_launch::choose(
-        target,
-        provider.is_some() || device_worker.is_some(),
-        DECLARATION,
-        &release_map,
-    )?;
+    ensure!(
+        provider.is_some() || !target.contains_key("provider_options"),
+        "missing native device binding"
+    );
+    worker_launch::choose(target, provider.is_some(), DECLARATION, &release_map)?;
     let mut plan = json!({
         "model": entry.spec.model, "id": format!("{}@{}@{candidate}",entry.spec.model,entry.revision),
         "compute": [id], "tasks": tasks, "requires": {id:target.get("requires").cloned().unwrap_or(json!([]))}
@@ -432,46 +355,13 @@ pub(super) fn bind_in(
             plan["quality"] = q.clone()
         }
     }
-    let mut python_command = None;
     let mut options = if let Some(provider) = &provider {
         let Some(options) = (provider.bind)(config, queue, &release, &mut plan)? else {
             return Ok(None);
         };
         options
-    } else if matches!(
-        kind,
-        worker_launch::Worker::PythonAbi | worker_launch::Worker::PythonPackage
-    ) {
-        let default = entry
-            .spec
-            .extra
-            .get("entrypoint")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let (name, command, options) = worker_launch::python_worker(
-            &kind,
-            target,
-            &ctx.python,
-            &ctx.runtime_root()?,
-            queue.get("worker_env").cloned().unwrap_or(json!({})),
-            &entry.revision,
-            &candidate,
-            id,
-            DECLARATION,
-            default,
-            &release_map,
-            device_options,
-        )?;
-        let name = if ctx.python_pinned {
-            format!("{name}@python={}", escape(&ctx.python.to_string_lossy()))
-        } else {
-            name
-        };
-        plan["plugin"] = json!(name);
-        python_command = Some(command);
-        options
     } else {
-        device_options
+        json!({})
     };
     if let Some(codec) = super::checkpoint::codec(config, &plan, &entry.revision, bindings)? {
         options["input_snapshot_codec"] = codec;
@@ -489,9 +379,7 @@ pub(super) fn bind_in(
         options["program_source"] = program_source(source, &release_map, &plan)
             .with_context(|| format!("{}: invalid program_source", entry.spec.model))?;
     }
-    let program = if let Some(command) = python_command {
-        command
-    } else if let Some(worker) = target.get("native_worker") {
+    let program = if let Some(worker) = target.get("native_worker") {
         let worker = worker.as_str().context("invalid native_worker")?;
         release[worker]["executable"] = json!(true);
         if let Some(extra) = target.get("worker_options") {
@@ -510,29 +398,7 @@ pub(super) fn bind_in(
         } else {
             json!(format!("muxrt-native-v1@{id}@{}", escape(worker)))
         };
-        // A device provider's launch settings carry over; the release worker is the program.
-        let mut command = match (&device_worker, &binding) {
-            (Some(_), Some(binding)) if binding.command.is_object() => binding.command.clone(),
-            _ => json!({}),
-        };
-        let mut env = queue.get("worker_env").cloned().unwrap_or(json!({}));
-        if let Some(extra) = command.get("env").and_then(Value::as_object) {
-            let env = env.as_object_mut().context("invalid worker_env")?;
-            env.extend(extra.clone());
-        }
-        command["program"] = json!(format!("@release/{worker}"));
-        command["env"] = env;
-        command
-    } else if let (Some(worker), Some(binding)) = (&device_worker, &binding) {
-        // The device provider supplies the whole worker.
-        let pinned = ctx.python_pinned
-            && binding.command["program"].as_str() == Some(&*ctx.python.to_string_lossy());
-        plan["plugin"] = json!(if pinned {
-            format!("{worker}@python={}", escape(&ctx.python.to_string_lossy()))
-        } else {
-            worker.clone()
-        });
-        binding.command.clone()
+        json!({"program":format!("@release/{worker}"), "env":queue.get("worker_env").cloned().unwrap_or(json!({}))})
     } else {
         let provider = provider.context("missing native worker provider")?;
         plan["plugin"] = json!(provider.plugin);
@@ -555,7 +421,6 @@ pub(super) fn bind_in(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
     #[test]
     fn native_binding_preserves_opening_work() {
@@ -575,16 +440,8 @@ mod tests {
         assert_eq!(plan["open_batch_work"], target["open_batch_work"]);
     }
 
-    /// The recorded host device provider (`linux-host`) has no `bind_package` hook.
-    fn no_bind_package(request: &Value) -> Result<Value> {
-        assert_eq!(request["provider"], "linux-host");
-        Ok(json!({"missing": true}))
-    }
-
-    /// The Python planner (`runtime.planning.resources.budget`) generated these cases.
-    /// Both planners must accept and reject the same declarations.
     #[test]
-    fn budget_matches_the_python_planner_on_every_case() {
+    fn budget_matches_the_reference_on_every_case() {
         let cases: Vec<Value> =
             serde_json::from_str(include_str!("../../tests/budget_cases.json")).unwrap();
         let mut mismatches = Vec::new();
@@ -598,7 +455,7 @@ mod tests {
             .is_ok();
             if accepted != case["accept"].as_bool().unwrap() {
                 mismatches.push(format!(
-                    "{}: python={} rust={accepted}",
+                    "{}: expected={} rust={accepted}",
                     case["name"], case["accept"]
                 ));
             }
@@ -609,7 +466,7 @@ mod tests {
     /// `contracts::Plan` is what the worker actually receives, so a target is valid for the
     /// native path when its envelope copies cleanly and the result deserializes as a plan.
     #[test]
-    fn envelope_matches_the_python_planner_on_every_case() {
+    fn envelope_matches_the_reference_on_every_case() {
         let cases: Vec<Value> =
             serde_json::from_str(include_str!("../../tests/envelope_cases.json")).unwrap();
         let mut mismatches = Vec::new();
@@ -630,7 +487,7 @@ mod tests {
             .is_ok();
             if accepted != case["accept"].as_bool().unwrap() {
                 mismatches.push(format!(
-                    "{}: python={} rust={accepted}",
+                    "{}: expected={} rust={accepted}",
                     case["name"], case["accept"]
                 ));
             }
@@ -639,7 +496,6 @@ mod tests {
     }
 
     /// A target's `state_spec` reaches the plan, where the host checks program receipts
-    /// against it. The Python planner copies it the same way (`tests/plugins/budget_parity.py`).
     #[test]
     fn envelope_carries_the_target_state_spec_and_execution_plan() {
         let spec = json!({"groups": [{"kind": "sliding", "layers": 1, "window": 4,
@@ -666,185 +522,5 @@ mod tests {
         assert!(plan.state_spec.is_some());
         assert!(plan.execution_plan.is_some());
         plan.validate_execution_plan().unwrap();
-    }
-
-    /// `runtime.planning.targets.build_target` recorded these targets. The native planner must
-    /// accept and reject the same ones, produce the same plan and command, and give the same
-    /// error text.
-    #[test]
-    fn package_targets_plan_as_the_python_planner_did() {
-        let recorded: Value =
-            serde_json::from_str(include_str!("../../tests/package_target_cases.json")).unwrap();
-        let objects: BTreeMap<String, super::super::index::Artifact> =
-            serde_json::from_value(recorded["release"].clone()).unwrap();
-        let spec: super::super::Manifest = serde_json::from_value(json!({
-            "abi": 1, "model": recorded["spec"]["model"], "tasks": recorded["spec"]["tasks"],
-            "files": [], "targets": {}, "entrypoint": recorded["spec"]["entrypoint"],
-        }))
-        .unwrap();
-        let entry = Entry {
-            spec,
-            objects,
-            revision: "r1".into(),
-            cached_only: false,
-        };
-        let root = std::path::PathBuf::from(recorded["root"].as_str().unwrap());
-        let launch = Launch {
-            entry: &entry,
-            root: Some(&root),
-            python: recorded["python"].as_str().unwrap().into(),
-            python_pinned: false,
-            extension: &Value::Null,
-            binder: no_bind_package,
-        };
-        let mut mismatches = Vec::new();
-        for case in recorded["cases"].as_array().unwrap() {
-            let name = case["name"].as_str().unwrap();
-            let result = bind_in(
-                &launch,
-                case["device"].as_str().unwrap(),
-                &recorded["queue"],
-                case["profile"].as_str(),
-                &case["target"],
-                None,
-                &Default::default(),
-            );
-            let expect = &case["expect"];
-            match (expect.get("ok"), result) {
-                (Some(ok), Ok(Some((command, plan)))) => {
-                    let mut plan = plan;
-                    let plugin = plan["plugin"].as_str().unwrap().to_owned();
-                    plan.as_object_mut().unwrap().remove("plugin");
-                    let mut want = ok["plan"].clone();
-                    let want_plugin = want["plugin"].as_str().unwrap().to_owned();
-                    want.as_object_mut().unwrap().remove("plugin");
-                    if plugin != want_plugin {
-                        mismatches.push(format!("{name}: plugin {plugin} != {want_plugin}"));
-                    }
-                    if command != ok["command"] {
-                        mismatches.push(format!("{name}: command {command} != {}", ok["command"]));
-                    }
-                    if plan != want {
-                        mismatches.push(format!("{name}: plan {plan}\n   != {want}"));
-                    }
-                }
-                (Some(_), Ok(None)) => mismatches.push(format!("{name}: declined to bind")),
-                (Some(_), Err(error)) => mismatches.push(format!("{name}: rejected: {error:#}")),
-                (None, Ok(_)) => mismatches.push(format!(
-                    "{name}: accepted, python rejected with {}",
-                    expect["error"]
-                )),
-                (None, Err(error)) => {
-                    if expect["loose"] == true {
-                        continue;
-                    }
-                    let want = expect["error"].as_str().unwrap();
-                    let want = want.split_once(": ").map_or(want, |(_, m)| m);
-                    if format!("{error:#}") != want {
-                        mismatches.push(format!("{name}: {error:#}\n   != {want}"));
-                    }
-                }
-            }
-        }
-        assert!(mismatches.is_empty(), "\n{}", mismatches.join("\n"));
-    }
-
-    #[test]
-    fn a_pinned_interpreter_is_part_of_the_worker_identity() {
-        let objects: BTreeMap<String, super::super::index::Artifact> = BTreeMap::new();
-        let spec: super::super::Manifest = serde_json::from_value(json!({
-            "abi": 1, "model": "m", "tasks": ["a"], "files": [], "targets": {}, "entrypoint": "p:f"
-        }))
-        .unwrap();
-        let mut objects = objects;
-        for name in [DECLARATION, "p.py"] {
-            objects.insert(
-                name.into(),
-                serde_json::from_value(json!({"source":"/s","sha256":"h","size":1})).unwrap(),
-            );
-        }
-        let entry = Entry {
-            spec,
-            objects,
-            revision: "r".into(),
-            cached_only: false,
-        };
-        let queue = json!({"provider":"linux-host","memory_domains":["cpu:0"]});
-        let target = json!({"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{}});
-        let plugin = |python: &str, pinned: bool| {
-            let launch = Launch {
-                entry: &entry,
-                root: Some(std::path::Path::new("/r")),
-                python: python.into(),
-                python_pinned: pinned,
-                extension: &Value::Null,
-                binder: no_bind_package,
-            };
-            let (_, plan) = bind_in(
-                &launch,
-                "cpu:0",
-                &queue,
-                None,
-                &target,
-                None,
-                &Default::default(),
-            )
-            .unwrap()
-            .unwrap();
-            plan["plugin"].as_str().unwrap().to_owned()
-        };
-        assert_eq!(plugin("/usr/bin/python3", false), "muxrt-model-v1@cpu:0");
-        assert_eq!(
-            plugin("/opt/py 3/bin/python", true),
-            "muxrt-model-v1@cpu:0@python=%2Fopt%2Fpy%203%2Fbin%2Fpython"
-        );
-    }
-
-    #[test]
-    fn an_unset_root_resolves_to_the_checkout_instead_of_a_relative_path() {
-        let mut objects: BTreeMap<String, super::super::index::Artifact> = BTreeMap::new();
-        for name in [DECLARATION, "p.py"] {
-            objects.insert(
-                name.into(),
-                serde_json::from_value(json!({"source":"/s","sha256":"h","size":1})).unwrap(),
-            );
-        }
-        let spec: super::super::Manifest = serde_json::from_value(json!({
-            "abi": 1, "model": "m", "tasks": ["a"], "files": [], "targets": {}, "entrypoint": "p:f"
-        }))
-        .unwrap();
-        let entry = Entry {
-            spec,
-            objects,
-            revision: "r".into(),
-            cached_only: false,
-        };
-        let launch = Launch {
-            entry: &entry,
-            root: None,
-            python: "/py".into(),
-            python_pinned: false,
-            extension: &Value::Null,
-            binder: no_bind_package,
-        };
-        let queue = json!({"provider":"linux-host","memory_domains":["cpu:0"]});
-        let target = json!({"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{}});
-        let (command, _) = bind_in(
-            &launch,
-            "cpu:0",
-            &queue,
-            None,
-            &target,
-            None,
-            &Default::default(),
-        )
-        .unwrap()
-        .unwrap();
-        let script = std::path::PathBuf::from(command["args"][0].as_str().unwrap());
-        assert!(
-            script.is_absolute() && script.is_file(),
-            "{}",
-            script.display()
-        );
     }
 }

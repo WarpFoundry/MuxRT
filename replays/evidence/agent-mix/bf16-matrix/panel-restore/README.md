@@ -37,25 +37,4 @@ attributed to this optimization.
 Use the linked environment and set SM to the local checkpoint directory.
 The last command exits 1 on the input regression.
 
-```bash
-T=replays/benchmarks/native_stock
-E=replays/evidence/agent-mix/bf16-matrix/panel-restore
-P=extensions/dense-cuda/plain/plugin.json
-PYTHONPATH="$T:${PYTHONPATH:-}" python - "$SM" "$E" "$P" <<'PY'
-from pathlib import Path
-import sys
-from check_client_burst import read, measure_stream, sequence_groups, burst_panel, schedule_digest
-model, root, profile = map(Path, sys.argv[1:])
-panel = burst_panel(sequence_groups(model, profile, 93624173)[0], 4)
-reference = None
-for name in ("old", "new", "reverse-new", "reverse-old"):
-    run = read(root/"order", name)
-    assert run["schedule"] == schedule_digest(panel) and run["profile"] == "single-copy"
-    rates, _, tokens, _ = measure_stream(panel, run["trials"], 4, run["single"])
-    assert reference is None or tokens == reference
-    reference = tokens
-    print(name, rates, run["gpu_memory"]["peak_bytes"]/2**20)
-PY
-python "$T/check_client_burst.py" "$E" "$SM" bf16 --sequence-profile "$P" \
-    --seed 93624173 --isolate-first --width 4 --budget-mib 4600
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.

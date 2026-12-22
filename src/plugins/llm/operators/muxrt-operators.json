@@ -1,6 +1,6 @@
 {
   "operators": [
-    {"contract": "swiglu@1", "implementation": "swiglu", "source": "swiglu.py",
+    {"contract": "swiglu@1", "implementation": "swiglu", "source": "native/swiglu_act.cu",
      "dtypes": ["float16", "bfloat16", "float32"], "layouts": ["dense"]}
   ]
 }

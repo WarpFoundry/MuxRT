@@ -186,3 +186,7 @@ mod tests {
         assert!(installed()[0].process_usage("x:0").is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/worker.rs"]
+mod native;

@@ -1,2 +1,0 @@
-# Known layer violations. Each fix must delete its line; new lines are not accepted.
-

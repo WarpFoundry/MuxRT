@@ -1,6 +1,0 @@
---- a/muxrt_model.json
-+++ b/muxrt_model.json
-@@ -57 +57,2 @@
--    "draft/model.safetensors"
-+    "draft/model.safetensors",
-+    "projected_tree.py"

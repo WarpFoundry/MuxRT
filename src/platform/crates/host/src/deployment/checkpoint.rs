@@ -1,4 +1,4 @@
-//! Derive the ABI 1 checkpoint group without loading the model or its interpreter.
+//! Derive the ABI 1 checkpoint group without loading the model.
 use anyhow::{ensure, Context, Result};
 use contracts::StageBindings;
 use serde_json::{json, Value};

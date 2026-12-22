@@ -147,8 +147,8 @@ impl StateSpec {
             .collect()
     }
 
-    /// Canonical JSON (sorted keys, no whitespace). Python's `runtime.state_spec.canonical`
-    /// produces the same text; its SHA-256 is the `state_spec_digest` in load receipts.
+    /// Canonical JSON (sorted keys, no whitespace).
+    /// The SHA-256 of these bytes is the state_spec_digest in load receipts.
     pub fn canonical(&self) -> String {
         // serde_json's default map is ordered, so the value serializes with sorted keys.
         serde_json::to_value(self)
@@ -239,8 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn canonical_text_matches_the_python_reader() {
-        // Mirrored in tests/runtime/state_spec.py.
+    fn canonical_text_matches_the_fixture() {
         assert_eq!(
             hybrid().canonical(),
             concat!(

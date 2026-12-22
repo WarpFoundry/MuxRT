@@ -93,7 +93,7 @@ fn native_target_in(
     extension: &Value,
 ) -> Option<NativeTarget> {
     let id = queue["provider"].as_str()?;
-    // Older catalog adapters supplied only paths. Their Python registry knows the IDs.
+    // Path-only overrides cannot identify which provider is replaced.
     let legacy_overrides = extension.get("provider_overrides").is_none()
         && extension["device_plugins"]
             .as_array()
@@ -269,11 +269,11 @@ mod tests {
         for other in ["plain", "external"] {
             assert!(bind(&json!({"provider": other}), &graph, &Value::Null).is_none());
         }
-        let replaced = json!({"provider_overrides": {"pooled": "/devices/alternative.py"}});
+        let replaced = json!({"provider_overrides": {"pooled": "/devices/alternative.so"}});
         assert!(bind(&queue, &graph, &replaced).is_none());
-        let unrelated = json!({"provider_overrides": {"external": "/devices/other.py"}});
+        let unrelated = json!({"provider_overrides": {"external": "/devices/other.so"}});
         assert!(bind(&queue, &graph, &unrelated).is_some());
-        let legacy = json!({"device_plugins": ["/devices/alternative.py"]});
+        let legacy = json!({"device_plugins": ["/devices/alternative.so"]});
         assert!(bind(&queue, &graph, &legacy).is_none());
         assert!(bind(&queue, &json!({"native": false}), &Value::Null).is_none());
     }

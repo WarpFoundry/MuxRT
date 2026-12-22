@@ -310,14 +310,12 @@ impl OperatorProvider for ProcessPlugin {
 mod tests {
     use super::*;
     use crate::program::{conformance, sha256, BuildBudget, SourceGraph};
-    use std::{collections::BTreeMap, fs, path::PathBuf};
+    use std::{collections::BTreeMap, fs};
 
     fn fixture(env: &[(&str, &str)]) -> Plugin {
-        let script =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/device_plugin.py");
         Plugin {
-            program: "python3".into(),
-            args: vec!["-I".into(), script.display().to_string()],
+            program: crate::native::worker().into(),
+            args: vec![],
             env: env
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))

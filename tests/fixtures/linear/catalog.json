@@ -1,7 +1,7 @@
 {
   "version": 1,
   "devices": {"cpu:0": 128},
-  "plugins": {"projector": {"program":"python3","args":["worker.py"]}},
+  "plugins": {"projector": {"program":"muxrt-test-worker","args":["linear"]}},
   "plans":[{"id":"linear-v1-cpu","model":"linear-v1","tasks":["embedding"],"plugin":"projector","batch":{"embedding":8},
             "compute":["cpu:0"],"resident_mib":{"cpu:0":24},"session_mib":{"cpu:0":1},"work_mib":{"cpu:0":1},
             "context":1,"chunk":1,"options":{"weights":"weights.json"}}]

@@ -9,7 +9,4 @@ From the repository root, with a CUDA toolkit and the nlohmann JSON headers avai
 ```sh
 cargo build --locked --release -p muxrt --bin muxrt
 cargo build --locked --release -p muxrt --no-default-features --example stream_input
-python3 -m tests --profile release tests.plugins.native_paged_attention tests.plugins.native_cuda_generation
 ```
-
-The tests compile into temporary directories. They compare grouped-query attention with a dense reference, then compare token sequences through direct SDK execution and shared scheduling. The service test checks actual operator binding, page count, rejection of an invalid token and reuse of the same worker.

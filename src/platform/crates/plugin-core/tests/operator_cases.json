@@ -5,11 +5,11 @@
     "capabilities": [
       {"contract": "paged_attn@1", "implementation": "flash_paged", "provider": "cuda", "digest": "sha256:aa",
        "dtypes": ["bfloat16"], "layouts": ["paged"], "max_tokens": 256},
-      {"contract": "paged_attn@1", "implementation": "sdpa_paged", "provider": "torch", "digest": "sha256:bb",
+      {"contract": "paged_attn@1", "implementation": "sdpa_paged", "provider": "reference", "digest": "sha256:bb",
        "dtypes": ["bfloat16", "float16"], "layouts": ["paged"]}
     ],
     "lock": {
-      "paged_attn@1": {"contract": "paged_attn@1", "implementation": "sdpa_paged", "provider": "torch",
+      "paged_attn@1": {"contract": "paged_attn@1", "implementation": "sdpa_paged", "provider": "reference",
                        "digest": "sha256:bb", "fallback_reason": null}
     }
   },
@@ -22,11 +22,11 @@
     "capabilities": [
       {"contract": "swiglu@1", "implementation": "fused", "provider": "cuda", "digest": "sha256:cc",
        "dtypes": ["bfloat16"], "layouts": ["dense"]},
-      {"contract": "swiglu@1", "implementation": "eager", "provider": "torch", "digest": "sha256:dd",
+      {"contract": "swiglu@1", "implementation": "eager", "provider": "reference", "digest": "sha256:dd",
        "dtypes": ["bfloat16", "float32"], "layouts": ["dense"]}
     ],
     "lock": {
-      "swiglu@1": {"contract": "swiglu@1", "implementation": "eager", "provider": "torch",
+      "swiglu@1": {"contract": "swiglu@1", "implementation": "eager", "provider": "reference",
                    "digest": "sha256:dd", "fallback_reason": null}
     }
   },
@@ -79,7 +79,7 @@
     "requirements": [{"contract": "matmul@1", "dtype": "bfloat16", "layout": "dense",
                       "quant": "awq_int4/g128/float16"}],
     "capabilities": [
-      {"contract": "matmul@1", "implementation": "gemm", "provider": "torch", "digest": "sha256:11",
+      {"contract": "matmul@1", "implementation": "gemm", "provider": "reference", "digest": "sha256:11",
        "dtypes": ["bfloat16"], "layouts": ["dense"]},
       {"contract": "matmul@1", "implementation": "awq_gemm", "provider": "cuda", "digest": "sha256:12",
        "dtypes": ["bfloat16"], "layouts": ["dense"], "quants": ["awq_int4/g128/float16", "gptq_int4/g128/float16"]}
@@ -111,10 +111,10 @@
                       "quant": "nf4/g64/bfloat16",
                       "fallback": {"implementation": "gemm", "digest": "sha256:11"}}],
     "capabilities": [
-      {"contract": "matmul@1", "implementation": "gemm", "provider": "torch", "digest": "sha256:11",
+      {"contract": "matmul@1", "implementation": "gemm", "provider": "reference", "digest": "sha256:11",
        "dtypes": ["bfloat16"], "layouts": ["dense"]}
     ],
     "rejections": [{"contract": "matmul@1",
-                    "reason": "torch/gemm: quant nf4/g64/bfloat16 not in []; fallback gemm: quant nf4/g64/bfloat16 not in [], no implicit dequantization"}]
+                    "reason": "reference/gemm: quant nf4/g64/bfloat16 not in []; fallback gemm: quant nf4/g64/bfloat16 not in [], no implicit dequantization"}]
   }
 ]

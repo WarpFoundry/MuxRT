@@ -23,7 +23,6 @@ pub fn is_accelerator_domain(domain: &str) -> bool {
 /// Runtime versions a memory-profile sample reports, under their ABI 1 wire names.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct RuntimeVersions {
-    pub torch_version: String,
     pub cuda_version: String,
 }
 

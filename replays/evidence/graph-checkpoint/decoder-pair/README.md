@@ -47,24 +47,7 @@ Use a separate output path for this [SDPA replay](sdpa.json). The test
 covers 32 fresh prefixes per frontend. The [concurrent test](sessions.json)
 checks slot cancellation, replacement and continuation at width two.
 
-```sh
-python3 - <<'PY'
-from builders.graph.check_sdpa import Block
-import torch
-torch.manual_seed(13)
-model = Block().eval().bfloat16()
-torch.export.save(torch.export.export(model, (torch.arange(48),)), "same.pt2")
-with torch.no_grad():
-    model.key.weight[0, 1] += 1
-torch.export.save(torch.export.export(model, (torch.arange(48),)), "other.pt2")
-PY
-python3 -B "$AXONMILL/axonmill/compilers/standard_onnx.py" same.pt2 same.onnx --external-data
-"$OPTIMIZER" decoder-v1 --muxrt "$HOST" --graph same.pt2 --peer-graph same.onnx \
-  --output "$SMALL" --prefill-rows 48 --batch-size 2 --max-sessions 3 --pack-scratch --fit-history
-python3 -m replays.benchmarks.graph_sessions "$HOST" "$SMALL/onnx" "$SMALL/pt2" > sessions.json
-python3 -m replays.benchmarks.graph_release "$HOST" "$OPTIMIZER" same.onnx same.pt2 \
-  --pair "$SMALL" --count 33 > sdpa.json
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 Using other.pt2 in place of same.pt2 with a fresh output path failed the
 weight digest check. The failed pair left no output directory. A pair

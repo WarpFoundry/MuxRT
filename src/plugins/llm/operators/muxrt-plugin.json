@@ -5,11 +5,6 @@
   "model_types": [
     "llm"
   ],
-  "exports": [
-    "swiglu",
-    "swiglu_native"
-  ],
-  "imports": [],
   "native": [
     "native/swiglu_act.cu"
   ]

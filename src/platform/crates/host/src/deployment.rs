@@ -1,9 +1,6 @@
 //! Resolve user deployment policy once, before scheduling or loading any model.
 mod binding;
-mod bridge;
-pub use bridge::install_adapter_tools;
 mod checkpoint;
-mod device_binder;
 mod devices;
 mod fallback;
 pub(crate) use devices::{
@@ -24,9 +21,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 fn abi_json(value: &impl Serialize) -> Result<String> {
@@ -85,9 +81,7 @@ pub(crate) struct Row {
     max_sessions: Option<u64>,
     outside_pool_mib: Option<u64>,
     worker_cpus: Option<Vec<u32>>,
-    worker_python: Option<PathBuf>,
     fallback_package: Option<PathBuf>,
-    fallback_python: Option<PathBuf>,
     prewarm: Option<bool>,
 }
 /// Resolve cloud rows against a supplied device-plugin inventory (also used by the catalog tool).
@@ -162,10 +156,6 @@ fn resolve(
             "positive context and session limits required"
         );
         ensure!(
-            row.fallback_python.is_none() || row.fallback_package.is_some(),
-            "fallback_python requires fallback_package"
-        );
-        ensure!(
             placements.insert((
                 row.model.clone(),
                 row.device.clone().unwrap_or_else(|| "gpu".into()),
@@ -173,20 +163,7 @@ fn resolve(
             )),
             "duplicate model deployment"
         );
-        ensure!(
-            row.worker_python
-                .as_ref()
-                .is_none_or(|p| !p.to_string_lossy().trim().is_empty()),
-            "worker_python must be a nonempty interpreter path"
-        );
-        for path in [
-            &mut row.worker_python,
-            &mut row.fallback_package,
-            &mut row.fallback_python,
-        ]
-        .into_iter()
-        .flatten()
-        {
+        if let Some(path) = &mut row.fallback_package {
             *path = root.join(&*path)
         }
         let entries = if let Some(entry) = package {
@@ -245,11 +222,6 @@ fn native_packages(input: &Value, root: &Path) -> Result<Option<BTreeMap<PathBuf
         let Some(path) = row["path"].as_str() else {
             return Ok(None);
         };
-        if env::var_os("MUXRT_CATALOG_TOOL").is_some()
-            || env::var_os("MUXRT_CATALOG_ADAPTERS").is_some()
-        {
-            return Ok(None);
-        }
         let folder = root.join(path);
         if let std::collections::btree_map::Entry::Vacant(slot) = packages.entry(folder) {
             let Some(package) = local::native(slot.key())? else {
@@ -286,24 +258,5 @@ fn catalog(path: &Path, finalize: bool) -> Result<Catalog> {
         }
         return Ok(catalog);
     }
-    ensure!(finalize, "layout tuning requires a native deployment");
-    let tool = bridge::tool("catalog.py")?;
-    let mut command = if env::var_os("MUXRT_CATALOG_TOOL").is_some() {
-        Command::new(tool)
-    } else {
-        let mut cmd = Command::new("python3");
-        cmd.arg(tool);
-        cmd
-    };
-    let out = command
-        .arg("--deployment")
-        .arg(path)
-        .output()
-        .context("start local catalog adapter")?;
-    ensure!(
-        out.status.success(),
-        "deployment resolution failed: {}",
-        String::from_utf8_lossy(&out.stderr).trim()
-    );
-    Ok(serde_json::from_slice(&out.stdout)?)
+    anyhow::bail!("expected a native deployment with an explicit model manifest")
 }

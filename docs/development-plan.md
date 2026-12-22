@@ -1,5 +1,10 @@
 # MuxRT · 端侧推理引擎研发方案
 
+## 全仓库原生化（2026-12-22）
+
+产品、平台、设备插件、测试和打包在同一原生工具链上验收。设备提供方或原生工作进程负责执行。离线图导入器与模型导出由 AxonMill 单独交付，MuxRT 只调用显式安装的外部导入入口。旧适配器、脚本网关及依赖它们的压测入口已经退役。下文旧实验按原提交复核。
+
+
 ## 计算图驱动的重构路线
 
 2026-12-22 更新。按[需求基线](requirements.md#编译器驱动的硬件感知运行时)推进。第一项交付是从 Torch 导出图与 ONNX 模型分别到 MuxRT 原生执行的可复现样例。先证明新拓扑可以自动接入，再验证增量执行、硬件选择和整机收益。下文历史专项记录供复查，当前工作按发布主线排序。
@@ -270,7 +275,7 @@ AxonMill 判断每行可见键是否随未来输入改变，MuxRT 复核掩码�
 | 最小 CUDA 部署 | 在没有 Python、PyTorch、LibTorch、GGML、ONNX Runtime 和非目标后端的环境，使用预先准备的原生模型包分别运行 SDK 和共享服务 | 同一输入与参考输出一致。记录安装体积、运行依赖、冷启动耗时、宿主内存和显存峰值，与同硬件基线比较 |
 | 可选功能裁剪 | 在产品组合中移除投机解码插件并运行普通生成，再加载明确要求该插件的制品 | 普通生成可用，缺少必需能力的制品在激活前报告原因，已运行实例不受影响 |
 | 局部替换 | 通过公开接口替换一个模型算子，保持输入、预算和输出误差要求不变 | 只变更算子实现和相应绑定，不改调度核心、会话表或资源账本。核对实际绑定、结果和耗时 |
-| 依赖与状态归属 | 运行 `python3 -m tests boundaries.layers`，补充取消、加载失败和实例替换用例 | 无新增反向依赖。每份额度仅归还一次，旧实例回执不能改变新实例状态 |
+| 依赖与状态归属 | 运行 `.github/scripts/check-native.sh` 和 `cargo test --workspace --locked`，补充取消、加载失败和实例替换用例 | 无新增反向依赖。每份额度仅归还一次，旧实例回执不能改变新实例状态 |
 
 **边界示例。** 替换 Attention Kernel 时，LLM 执行器负责选择批次和提交 Token，缓存模块提供页表和有效长度，设备后端管理缓冲区与同步。Kernel 通过约定的视图读写本轮数据。若新布局与旧缓存不兼容，加载时拒绝复用或重建缓存。调用方无需了解缓存的私有分配结构。
 
@@ -518,7 +523,6 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 
 进度：第 1 项已完成，见[模型包文档](model-packages.md)。第 2 项已完成：页表、复用、回收与额度移入 `runtime/cache`，插件经 `plugin_sdk.cache` 使用；CUDA 插件只保留分配器、完成事件与拷贝。旧导入路径保留。4B 分页回放与改动前逐字节一致。[回收时序与额度测试](../tests/runtime/cache_pool.py)。第 9 项的差分与指标部分已完成：[logits_diff.py](../src/products/muxrt/tools/logits_diff.py) 比较两条路径的 logits（KL、top-1、top-k），并汇总池、前缀、图与投机回执，用法见[数值差分](../replays/benchmarks/numeric_diff/README.md)；算子支持矩阵与自动选择目标依赖第 4 项的算子注册，随第 4 项交付。第 3 项已完成：[共享页前缀索引](../src/platform/python/runtime/cache/prefix_index.py)按（模型变体，状态格式）分命名空间，命中时会话借用索引持有的页，非整页尾页由下次追加写时复制；无附加状态的条目可截短服务更短前缀，带状态条目只按原长命中；页池耗尽时先按最近最少使用淘汰前缀。回执字段与 `logits_diff.py metrics` 的前缀组一致。[共享、写时复制与淘汰测试](../tests/runtime/prefix_index.py)。共享系统提示词的 GPU 回放尚未接入 CUDA 插件，留待第 8 项。第 6 项已完成：[speculation_budget.py](../src/platform/python/runtime/speculation_budget.py) 定义 `SpecReceipt`（提议数、接受数、提交数、确认位置）、只按衔接回执前进的 `ConfirmedCursor`，以及按每步共享额度授予草稿宽度的 `SpecBudget`：连续两次满宽提议接受不足四分之一时宽度减半，接近全接受时加倍；接入页池时按宽度持有草稿页，页不足时缩小授予，宽度 0 即本步普通解码。插件经 `plugin_sdk.speculation` 使用。线性投机解码（含 prompt lookup）每次验证产生回执并推进确认位置；`adaptive_draft` 开启时按授予宽度提议，默认关闭，输出不变。[预算测试](../tests/runtime/speculation_budget.py) · [解码回执测试](../tests/plugins/speculation_receipts.py)。跨会话的步额度目前在每次 `step_with_budget` 时补满，由宿主调度器统一授予留待接入；接受率与端到端加速的真机记录尚未补测。第 4 项已完成：[operators.rs](../src/platform/crates/plugin-core/src/operators.rs) 与其 Python 对应 [operator_registry.py](../src/platform/python/runtime/operator_registry.py) 定义带版本的算子契约（如 `paged_attn@1`）：提供方在 `muxrt-operators.json` 中声明每个实现支持的 dtype、布局、最大 token 桶和源码摘要，包声明所需契约与可选的通用回退；按提供方优先级解析，同一契约的全部需求由同一实现满足，无人提供时取回退并记录原因，否则拒绝装载并逐项说明原因。解析结果写成制品锁，装载时重新解析，实现或摘要变化即拒绝。两种语言读取同一组[共享用例](../src/platform/crates/plugin-core/tests/operator_cases.json)。插件经 `plugin_sdk.operators` 使用；未声明需求的包不触发解析，行为不变。`logits_diff.py operators` 输出锁的回执行，并可与新解析结果比对。[注册与锁测试](../tests/plugins/operator_registry.py)。算子差分目前只在合成 logits 上验证，真机对比尚未补测。第 5 项已完成：[step_graphs.py](../src/platform/python/runtime/step_graphs.py) 定义与设备无关的整步图桶（宽度、显存、端口形状），按从窄到宽从页池收回显存后接纳，显存不足的桶跳过并记录原因；每步选取不小于当前宽度的最小桶，更宽或无桶时回退逐算子执行，回执给出 `graph_hits`、`graph_misses`、`graph_mib` 与回退原因，与 `logits_diff.py metrics` 的图组一致。CUDA 插件 [step_graph.py](../src/plugins/devices/step_graph.py) 在旁路流预热后捕获整步，重放时把输入拷入静态缓冲并清零填充行；某个桶捕获失败只停用该桶并把显存还给页池。插件经 `plugin_sdk.step_graphs` 使用；未配置图桶时行为不变。[选桶、回退与显存接纳测试](../tests/plugins/step_graphs.py)。本机无 GPU，整步捕获的 TPOT 对比尚未补测。第 7 项已完成：[`runtime/quant_format.py`](../src/platform/python/runtime/quant_format.py) 校验制品清单的 `quant` 段（方案、位宽、分组或逐通道、尺度类型、布局、零点），生成形如 `awq_int4/g128/float16` 的量化键并盖到需求上；[算子注册](../src/platform/python/runtime/operator_registry.py)与 [Rust 实现](../src/platform/crates/plugin-core/src/operators.rs)让能力和回退声明 `quants`，量化需求只匹配列出该键的内核，没有对应内核时拒绝加载而不是隐式反量化；加载期重排记录源/目标布局和前后摘要，回执列出量化键、格式、所选内核与重排，未量化制品行为不变。测试见 [tests/runtime/quant_format.py](../tests/runtime/quant_format.py) 和共享用例 [operator_cases.json](../src/platform/crates/plugin-core/tests/operator_cases.json)；量化制品与原精度的数值对比需要 GPU，留待后续。第 8 项已完成：[`runtime/step_programs.py`](../src/platform/python/runtime/step_programs.py) 校验 `programs/<target>/*.json` 声明（文件摘要、分桶、各桶最坏步时延、让出粒度、显存），加载时与状态规格摘要、权重布局及调度器给出的 `ProgramGrant` 核对，按名称顺序选第一个可接纳的程序，否则回退通用算子路径；回执写明所选程序或每个被拒程序的原因，额度只读不改。[`plugins/devices/step_program.py`](../src/plugins/devices/step_program.py) 执行所选程序，加载失败同样回退并记录原因；测试见 [`tests/runtime/step_programs.py`](../tests/runtime/step_programs.py) 与 [`tests/plugins/step_programs.py`](../tests/plugins/step_programs.py)。CUDA 实机 TPOT 与一卡四模型共置回放因本机无 GPU 暂缓。
 
-投机控制器（第 6 项的扩展）：[speculation_controller.py](../src/platform/python/runtime/speculation_controller.py) 的 `SpecController` 按成本模型选择每步的草稿来源与宽度 k（含 k=0 即普通解码）：期望产出 E = 1 + Σᵢ Πⱼ≤ᵢ p[j]，p 为各位置接受率的在线指数平均；每个（来源，宽度）的步时延取实测指数平均，首个样本含图捕获而丢弃，未测过的宽度先探索一次，此后每 `probe_every` 步重测最久未用的选项；只有每毫秒 token 数比普通解码高出 `min_gain` 才投机。控制器不依赖设备库，插件经 `plugin_sdk.speculation` 使用。线性投机解码设 `draft_control: "cost"` 时启用：草稿模型先选宽度再起草；prompt lookup 起草免费，先查出可用长度再选宽度；首步含预填充，不计入成本；与 `adaptive_draft` 互斥，默认关闭，输出不变。回执 `draft_control` 给出接受率、各选项步时延与选择次数。[控制器测试](../tests/runtime/speculation_controller.py) · [解码测试](../tests/plugins/speculation_receipts.py)。MTP 包的按宽度图缓存与 lookup+MTP 双来源尚未接入，真机收益尚未补测。
 
 顺序为：先固定测试全绿与性能基线（8B 解码、一卡四模型）；然后做 1、2 和 9 的差分工具；再做 3 和 6；之后做 4 和 5，Qwen 改用解析出的算子；最后做 7 和 8。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。调度器派发与工作进程热路径不在本路线内改动。量化、剪枝与融合方案的搜索仍由独立项目承担，本路线只负责校验、装载与执行收到的制品。
 
@@ -548,7 +552,7 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 | C. 设备指纹与程序缓存 | `programs/<target>/` 改为本机生成，缓存键为指纹摘要、构建器名称与版本、源图摘要、状态规格摘要。任一项变化即失效；外部带来的程序只在指纹一致时使用 | 程序缓存归产物解析，指纹由设备插件给出 | 回执写明命中、重建或拒绝原因 | 指纹变化、摘要篡改、跨设备复制的拒绝用例 |
 | D. 本机构建与热切换 | 首次装载时立即用通用路径服务，同时在调度器额度内后台调用 `ProgramBuilder`；按桶、按算子增量完成，在安全点切换到就绪程序。构建失败只停用对应桶 | 调度器授予构建额度，执行器在安全点切换 | 构建进度、调优耗时与切换回执 | 切换前后 logits 差分；构建期间在线请求延迟不超出预算 |
 | E. 构建器接入（首版 NVIDIA） | E1 手写图（Strata q36 作为性能基线与内核模板，tile 参数可调）；E2 TVM/MLC（MetaSchedule/DLight 本机调优，后续同一构建器可迁到 ROCm、Vulkan 等目标）；E3 ONNX → TensorRT。每种须通过 `logits_diff`，TPOT 与该来源独立运行相差不超过 2% | 构建器属于独立项目或插件 | 构建器输出程序与清单，MuxRT 只校验与执行 | 单卡 Qwen 解码与预填充回放，证据存入 `replays/evidence` |
-| F. 热路径去 Python | 调度、会话、采样、投机控制与页池在原生侧实现，Python 只保留工具与兼容包 | 原生执行器 | 沿用现有回执字段 | 原生部署不装 Python 跑通回归负载 |
+| F. 原生执行 | 宿主、设备工作进程、测试、构建和发布均只使用原生工具链 | 工作区测试、源码检查与部署包验收 |
 | G. Engram 查表 | 分层 n-gram 查表（设备内存、主存、SSD），原生哈希，算子契约 `engram_gate@1`；用 Ember-1-Preview 验证 | 缓存管理持有查表驻留，模型包持有门控 | 命中层级与搬运字节回执 | 有无查表的 logits 差分与吞吐对比 |
 | H. 真机证据 | 补齐前面路线中因无 GPU 暂缓的 TPOT、共置回放、接受率与前缀命中记录 | — | — | `replays/evidence` |
 
@@ -568,38 +572,10 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 
 该程序装载时锁定约 19 GiB 主机内存，一次只能跑一个这样的进程。GPU 侧争用的延迟预算留到 E2 的本机调优时在 H 中取证。
 
-**F 的进展。** 调度、会话、准入与队列健康本来就在 Rust 宿主（`dispatch`、`muxrt-host`）中。这一步补上原生侧的采样：`muxrt/sampling.hpp` 实现 temperature、top_k、top_p 和带种子的 splitmix64 抽样，算法写死，另一实现可逐位复现。`step_so_worker` 在请求设了 temperature 时使用它（贪心请求仍取程序自身的结果），并在输出 `stop_ids` 中的 token 后结束请求，回执字段不变。部署的 `native_worker` 目标可带 `worker_options`，平台自有的键优先。另外，计算探测失败时，队列会挂起调度，之前没有任何日志，请求会无声地卡住；现在每次队列状态变化都记一条 `queue_probe` 事件，同一状态重复采样不再记录。验收证据在 `replays/evidence/strata-q36/native-deployment.json`：用 `env -i` 和最小 PATH 隔离（不是容器），只放 CLI、worker 和程序库，运行期间监视进程，没有出现 Python。回归请求产出的 16 个 token 与 E1 `switch.json` 的 `a_first` 一致。目前的限制：
-- 步进 ABI 1 只支持单序列，所以投机控制和页池暂时无法移到原生侧，要等 ABI 2。
-- 运行时仍需要主机工具 `curl`、`timeout`、`nvidia-smi`、`cat`、`taskset`、`sh`、`awk`；`python3` 只有在 catalog.py 回退路径上才会用到。
-- 程序库的 RUNPATH 是主机上的绝对路径。
-- Whisper 和 BGE 还没有原生程序。
-
-`ProgramCache` 已接入宿主。目标的 `program_source`（格式、release 中的源图、分桶和构建额度）由两套规划器同样校验后写入计划选项；`Worker::launch` 在启动前把它从选项中取出，按计算域找到设备插件，在部署根的 `cache/programs` 下用 `ProgramCache::lookup` 只查不建。命中时经 `choose_program` 选用程序插件；未命中时由通用 worker 先服务，同时启动 `BackgroundBuild`，在 `budget` 给出的时间与显存额度内逐桶构建，下一次启动该计划时选用程序。`BackgroundBuild` 归 worker 实例所有，实例释放即撤回额度。其他无法服务的情况沿用通用 worker 且不构建，均写明原因。选择、缓存回执和后台构建进度（`background`）记入装载报告的 `program_cache`，`Instance::program_build_report` 返回同一份进度。共享服务的实例状态在 `instances[<计划>].program_build` 中给出只读进度视图（不含切换回执），读取时不占实例锁。启动构建时日志记 `program_build_started`，实例释放、撤回额度前记 `program_build_retired` 和最终进度。用例覆盖：未命中时后台构建、下次启动选用程序；无插件、未知格式、缺少 `state_spec`、零分桶等回退；构建失败（摘要篡改）后保持通用 worker，下次启动再次报告未缓存。限制：
-- 只接入了 `Worker::launch`，按 profile 启动的路径仍用通用 worker。
-- worker 是子进程，程序在下次启动时生效，宿主内没有运行中的安全点切换。
-- 构建占用的显存没有计入准入。
-- 始终构建失败的源图会在每次启动时重新尝试。
-
-顺序为：A → B → C → D → E1 → F → E2/E3 → G，H 在每步合入时补测。新后端（AMD、昇腾、海光、Intel 等）按 A 的接口以独立插件接入，验收沿用 B–D 的用例加该设备的回放。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。
+**F 的进展。** 设备工作进程、图执行器和共享服务独立运行。模型适配、离线图导入和计划搜索由 AxonMill 实现。测试通过真实原生子进程检查时限、取消、迁移、故障恢复和各类回执。
 
 ## 开源发布准备
 
-**P0（已完成）。** 许可证定为 Apache-2.0。新增 GitHub Actions CI（构建、Rust 测试、Python 测试；缺 torch、onnx 或 GPU 的用例报告跳过）、CONTRIBUTING、SECURITY、CHANGELOG 和 issue 模板。
-
-**P1 预览版 v0.2（进行中）。** 退出标准：陌生人照 README 在 30 分钟内跑通一个真实模型对话。已完成：
-- Python 依赖写入 `requirements/service.txt`（HTTP 网关和 CPU 测试）与 `requirements/cuda.txt`（torch 2.8、transformers 5.5 起、safetensors 0.8、cuda-bindings 12.x）。cuda-bindings 原先漏列，干净环境的第一次 GPU 请求报 `No module named 'cuda'`（CUDA 设备插件用它预留固定内存池），已补上。
-- README 增加硬件矩阵（CUDA 已测 RTX 5060 Ti 16 GB；Intel NPU 实验性；CPU 仅示例与测试）、0.x 接口不稳定声明和安全、贡献链接。
-- 发布包：产品的 `adapter_tools()` 改为先找可执行文件祖先目录中的 `src/products/muxrt/tools`，找不到再用编译时路径。推送 `vX.Y.Z` 标签后，`release.yml` 用 `.github/scripts/package-release.sh` 打包 `bin/muxrt` 与非 Rust 的 `src/` 运行树、线性 CPU 示例、依赖与文档，生成 tar.gz 和 `.sha256`，冒烟测试后挂到草稿 release。验收方法：在 `unshare -rm` 中用 tmpfs 遮住源码树，解压后的二进制跑通了线性示例和用自带 catalog.py 生成的 Python 包目录。
-
-- 历史 Transformers 解码实现（现位于 `tests/fixtures/transformers/worker.py`）：按架构白名单装载 Hugging Face 检查点，单会话、eager，默认贪心解码；请求带 `return_usage` 时回报 `usage` 与 `finish_reason`，HTTP 网关的 OpenAI 与 Anthropic 路由因此可用。插件可以依赖 transformers，平台层不依赖。
-- 回归工具 `tests/fixtures/transformers/prepare_model.py`：把检查点打成模型包（权重硬链接，预算为权重 ×1.1 + 512 MiB，可用 `--resident-mib` 覆盖）。CPU 用例 `tests/plugins/transformers_package.py`，GPU 端到端用例 `tests/harness/transformers_chat.py`。
-- 旧版聊天教程的历史验收（当前 `docs/first-chat.md` 已改为原生入口）：从构建、建 venv、下载 Qwen3.5-0.8B、打包、生成 catalog 到 `muxrt run` 与 HTTP 对话。验收方法：用 `requirements/cuda.txt` 新建的 Python 3.12 venv（torch 2.8.0+cu128、transformers 5.27.0）逐条执行，Qwen3.5-0.8B 4.3 秒、SmolLM2-135M-Instruct 2.7 秒得到回复，`/v1/chat/completions` 返回带 usage 的结果。还没有在另一台干净机器上从零计时。
-- 采样参数：Transformers 插件接受 temperature、top_k、top_p、seed 和 stop。抽样在 CPU 上用 Python 实现，规则与 `muxrt/sampling.hpp` 相同；`tests/plugins/transformers_sampling.py` 编译一个调用 C++ `Sampler` 的小程序，在 11 组参数、每组 24 行 logits 上对照（含 151936 词表和有并列值的量化 logits），抽中的 token 逐个一致。HTTP 网关把 OpenAI 的 temperature、top_p、seed、stop 和 Anthropic 的 temperature、top_k、top_p、stop_sequences 原样转给模型插件，不再拒绝非贪心请求，由插件校验字段；Anthropic 命中停止串时返回 `stop_reason: "stop_sequence"`（CPU 用例 `tests/plugins/http_chat_fields.py`）。GPU 验收：Qwen3.5-0.8B 与 SmolLM2-135M-Instruct 上，同一 seed 两次回复相同，4 个 seed 中有回复与贪心不同，stop=[", 5"] 把数数的回复截在 "1, 2, 3, 4"，finish_reason 为 stop（`tests/harness/transformers_chat.py`）。原生 `step_so_worker` 接收 token 而不是 messages，只支持 stop_ids；stop 字符串目前只有 Transformers 插件实现。
-- 代码质量门禁：全仓 `cargo fmt` 单独提交；clippy 在 `-D warnings` 下清零。机械修复照 clippy 建议；worker_log 的操作名白名单保留（clippy 的 `unwrap_or` 改写会把调用方传入的名字写进日志），用 allow 标注；actor 事件 `Profiled` 的载荷装箱，事件从 1.3 KB 降下来。CI 新增 lint 作业跑 fmt 检查与 clippy。
-- 测试稳定性：`python -m tests` 在汇总后打印失败模块的完整输出。`-j 8` 下两处偶发失败已定位并修复：`step_budget` 的截止时间没算对端 worker 冷启动（实测约 860 ms，超过原 1000 ms 截止）；`http_boundaries` 在取消回复后立即检查资源归属，而取消要到下一个步边界才确认，改为限时轮询。缺 `MUXRT_TEST_MODEL_PACKAGES` 的参考源用例改为跳过。全套连续 4 次 77 通过、7 跳过、0 失败。
-- CHANGELOG 的 Unreleased 已补齐。
-
-剩余：
-- 各模型族的原生快速路径（通用插件只作兜底），以及把 ONNX 作为设备插件的 `program_source` 格式。
-- 可选：Dockerfile。
-- 文档语言未定，新增的对外文件暂用英文。
+1. 用原生源码检查、工作区测试和 Clippy 验证源码。独立构建 decoder-runtime 与 decoder-builder，校验归档及动态依赖。
+2. 在独立构建目录安装 AxonMill 导入器，核对同一模型的两种图源。将完整部署目录移到目标设备，不复制离线工具。
+3. 验证单卡多模型调度，并在相同权重、精度、采样、缓存和推测解码条件下对比预填充、解码和正确性。未达基线时继续标为预览版。

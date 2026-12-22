@@ -1,1 +1,22 @@
-{"abi": 1, "model": "nested", "tasks": ["a", "b"], "files": ["pkg/__init__.py", "pkg/ops.py", "data/w.bin"], "targets": {"linux-host": {"python_worker": "pkg/ops.py", "resident_mib": {"cpu:0": 1}, "work_mib": {}, "session_mib": {}}}}
+{
+  "abi": 1,
+  "model": "nested",
+  "tasks": [
+    "a",
+    "b"
+  ],
+  "files": [
+    "pkg/meta.bin",
+    "pkg/ops.bin",
+    "data/w.bin"
+  ],
+  "targets": {
+    "linux-host": {
+      "resident_mib": {
+        "cpu:0": 1
+      },
+      "work_mib": {},
+      "session_mib": {}
+    }
+  }
+}

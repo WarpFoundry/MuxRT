@@ -1,6 +1,6 @@
 {
   "bge-small-zh-v1.5": {
-    "runtime_revision": "local-bge-v1-torch2.8",
+    "runtime_revision": "local-bge-v1-native",
     "resident_floor_mib": 0,
     "cases": [
       {

@@ -76,11 +76,4 @@ To audit the archived files, use the following command. The combined
 report uses the original A as the baseline for both series. The
 individual replay command always treats its first executable as A.
 
-```bash
-PYTHONPATH=replays/benchmarks/native_stock python - <<'PY'
-from short_tail import Path, check
-root = Path("replays/evidence/agent-mix/bf16-matrix/alternate/warp-coverage")
-for folder in sorted((root / "runs").iterdir()):
-    check(folder, root / "reverse" / folder.name)
-PY
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.

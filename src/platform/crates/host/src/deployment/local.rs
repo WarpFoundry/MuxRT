@@ -1,8 +1,6 @@
 //! Read a local model package into the same `Entry` a release index would give.
 //!
-//! This is the Rust twin of `runtime.planning.release.read_package`. The content identity of a
-//! release is a hash over the hashes of its files, so a package moved to another directory keeps
-//! its revision. `tests/local_release_cases.json` pins the revision both sides compute.
+//! The revision hashes file content and relative names, independently of the root path.
 use super::{
     index::{digest, Artifact, Entry, DECLARATION},
     Manifest,
@@ -17,12 +15,7 @@ use std::{
 };
 
 /// Declarations in precedence order. An explicit manifest wins over an embedded one.
-const NAMES: [&str; 4] = [
-    DECLARATION,
-    "edge_model.json",
-    "muxrt_model.py",
-    "edge_model.py",
-];
+const NAMES: [&str; 2] = [DECLARATION, "edge_model.json"];
 
 fn declaration(folder: &Path) -> Option<&'static str> {
     NAMES.into_iter().find(|name| folder.join(name).is_file())
@@ -47,8 +40,6 @@ pub fn revision(objects: &BTreeMap<String, Artifact>) -> Result<String> {
     Ok(digest(super::abi_json(&hashes)?))
 }
 
-/// Only take over uniform native JSON packages. Embedded declarations and
-/// packages with Python profiles still require the catalog adapter.
 pub(super) fn native(folder: &Path) -> Result<Option<Entry>> {
     if declaration(folder) != Some(DECLARATION) {
         return Ok(None);
@@ -58,13 +49,6 @@ pub(super) fn native(folder: &Path) -> Result<Option<Entry>> {
         Ok(spec) => spec,
         Err(_) => return Ok(None),
     };
-    let native = |target: &serde_json::Value| target.get("native_worker").is_some();
-    if !spec.targets.values().all(|target| match target.as_array() {
-        Some(profiles) => profiles.iter().all(native),
-        None => native(target),
-    }) {
-        return Ok(None);
-    }
     snapshot(folder, DECLARATION, source, spec).map(Some)
 }
 
@@ -91,8 +75,7 @@ fn snapshot(folder: &Path, name: &str, source: Vec<u8>, spec: Manifest) -> Resul
     let mut seen = BTreeSet::new();
     for role in std::iter::once(name).chain(spec.files.iter().map(String::as_str)) {
         let path = Path::new(role);
-        // Python compares the text with the normalized path. `components` normalizes in Rust, so
-        // the same check is spelled out: every `/`-separated part must be a plain name.
+        // Reject empty or relative segments before path normalization.
         let plain = !role.is_empty()
             && role.split('/').all(|part| !matches!(part, "" | "." | ".."))
             && path.components().all(|c| matches!(c, Component::Normal(_)));
@@ -157,9 +140,8 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/local_release")
     }
 
-    /// `runtime.planning.release.read_package` computed these revisions and file hashes.
     #[test]
-    fn revisions_and_hashes_match_the_python_reader() {
+    fn revisions_and_hashes_match_the_fixtures() {
         let expected: Value =
             serde_json::from_slice(&fs::read(fixtures().join("expected.json")).unwrap()).unwrap();
         let cases = expected.as_object().unwrap();
@@ -210,7 +192,7 @@ mod tests {
     fn a_package_without_a_declaration_or_with_an_unsafe_file_is_rejected() {
         let dir = tempfile::tempdir().unwrap();
         assert!(format!("{:#}", read(dir.path()).err().unwrap()).contains("missing model package"));
-        for bad in ["../x.py", "/etc/passwd", "a//b.py", "./a.py"] {
+        for bad in ["../x.bin", "/etc/passwd", "a//b.bin", "./a.bin"] {
             let spec = serde_json::json!({"abi":1,"model":"m","tasks":["a"],"files":[bad],
                 "targets":{"linux-host":{}}});
             fs::write(dir.path().join("muxrt_model.json"), spec.to_string()).unwrap();

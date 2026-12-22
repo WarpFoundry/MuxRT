@@ -1,9 +1,7 @@
 //! The MuxRT product: the platform SDK with the built-in device plugins.
 //!
 //! The platform (`muxrt-host`) never names a device family. This crate chooses which device
-//! plugins ship and registers Python tools only in builds with checkpoint providers;
-//! embedders call [`install_builtin_devices`] once before loading a catalog.
-mod composition;
+//! plugins ship. Install the device providers before opening a deployment.
 pub use muxrt_host::*;
 
 use device_api::DeviceProvider;
@@ -40,29 +38,7 @@ pub fn external_devices() -> anyhow::Result<Vec<Box<dyn DeviceProvider>>> {
         .collect()
 }
 
-/// The product's Python adapter tools (`catalog.py`, `bind_target.py`, ...): the copy in the
-/// nearest ancestor of this executable that carries `src/products/muxrt/tools` (an unpacked
-/// release archive or a development checkout), else the source tree the binary was built from.
-#[cfg(feature = "checkpoint-providers")]
-pub fn adapter_tools() -> std::path::PathBuf {
-    const RELATIVE: &str = "src/products/muxrt/tools";
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| {
-            exe.ancestors()
-                .skip(1)
-                .map(|dir| dir.join(RELATIVE))
-                .find(|tools| tools.join("catalog.py").is_file())
-        })
-        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools"))
-}
-
-/// Install built-in and external devices and any enabled adapter tools. Repeated calls
-/// after the first successful one are no-ops.
 pub fn install_builtin_devices() -> anyhow::Result<()> {
-    #[cfg(feature = "checkpoint-providers")]
-    muxrt_host::install_adapter_tools(adapter_tools());
-    muxrt_host::install_module_check(composition::check_module);
     static ONCE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
     ONCE.get_or_init(|| {
         let install = || -> anyhow::Result<()> {

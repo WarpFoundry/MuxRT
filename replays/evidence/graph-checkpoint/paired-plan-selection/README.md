@@ -26,23 +26,7 @@ the installed host and the standalone optimizer. For SmolLM2 use CAP=128,
 ROWS=96 and no extra options. For Qwen3 use CAP=640, ROWS=512 and the
 extra options shown below.
 
-```bash
-extra=()
-if [ "$CAP" = 640 ]; then
-  extra=(--pair-projections --fuse-rms-rotary --parallel-linear --fuse-residual-rms --keep-exports)
-fi
-python3 - "$CAP" <<'PY'
-import json, sys
-from pathlib import Path
-lengths = (16, 64, 96) if int(sys.argv[1]) == 128 else (16, 128, 512)
-for start, name in enumerate(("screen", "holdout"), 1):
-    Path(name+".json").write_text(json.dumps([dict(token_ids=list(range(start, start+n))) for n in lengths]))
-PY
-"$OPTIMIZER" decoder-v1 --muxrt "$HOST" --checkpoint "$CHECKPOINT" \
-  --capacity "$CAP" --prefill-rows "$ROWS" --stream-turns 16 --max-session-mib 512 \
-  --audit-weights --text --measure-plans screen.json holdout.json \
-  --output "$PAIR" "${extra[@]}"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 To replay either archived decision offline, set D to that checkpoint's
 evidence directory and run

@@ -1,4 +1,3 @@
-//! The Python registry (`runtime.operator_registry`) resolves the same cases. Both read this file.
 use plugin_core::operators::{
     resolve, Capability, Choice, Lock, Rejection, Requirement, LOCK_VERSION,
 };

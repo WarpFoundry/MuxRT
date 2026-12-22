@@ -24,7 +24,6 @@ default remains `interactive`. The single-plan `stream` command bypasses the
 shared scheduler. A scheduler binding does not validate other deployment
 constraints. Use `import --graph --select` to verify a measured graph policy.
 
-Set `step_slice_ms` at the top level of a deployment to give each cooperative worker turn a soft budget in milliseconds. For example, `{"step_slice_ms": 42, "models": [{"path": "models/speech"}]}` works with both the service and the offline SDK. Local, indexed and fallback releases share the setting. The scheduler may shorten a turn for a waiting peer. Each package defines its safe yield points. Omitting the field leaves the deployment without a configured per-turn limit. An explicit `src/products/muxrt/tools/catalog.py --step-slice-ms` overrides the file when generating a catalog.
 
 For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).
 
@@ -126,10 +125,7 @@ muxrt run deploy.json
 }
 ```
 
-```bash
-python3 src/products/muxrt/tools/catalog.py --deployment deployment.json --python "$MODEL_PYTHON" > catalog.json
-target/release/muxrt serve catalog.json /tmp/muxrt.sock
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 配置文件中的实例默认预启动。`prewarm: false` 表示按需启动，也可用 `muxrt start SOCKET PLAN_ID` 单独启动。直接把模型路径传给目录生成器时默认按需启动。多个模型的冷启动和标定依次执行，包括分别指定 GPU 和 NPU 的实例。已就绪的实例可以继续推理。`muxrt stop SOCKET PLAN_ID` 请求卸载空闲实例，返回 `stopping` 后可通过实例状态确认 `unloaded`。
 
@@ -142,31 +138,10 @@ A device provider can register a queue with a name distinct from its physical me
 The CUDA backend uses `cuda.bindings` and PyTorch's `cudaMallocAsync`. Before marking the instance ready, it measures the initialized context and backs a private pool inside the fixed grant. A release target may set `outside_pool_mib` for driver and library allocations, including CUDA Graph storage. An explicit deployment value takes precedence, including zero. The default for older targets is 192 MiB. Raising this value leaves less space in the private pool at the same total grant. The backend checks actual driver use after warmup. Plugins using separate allocators must budget those allocations. The native Intel NPU backend loads and warms graphs and port buffers against the shared host memory domain. Other applications and the OS also use that domain. [Hardware qualification](acceptance.md#固定额度与串行预启动)
 
 
-### Python environments for local packages
-
-A model row can set `worker_python` to its Python interpreter or executable worker wrapper. Relative paths start at the deployment file's directory. The catalog retains the virtual environment's interpreter symlink and resolves a separate worker command for that environment. For example, two packages on the same GPU can depend on different Transformers and kernel versions.
-
-```json
-{
-  "models": [
-    {"path": "packages/speech", "worker_python": "envs/speech/bin/python", "prewarm": false},
-    {"path": "packages/text", "worker_python": "envs/text/bin/python", "prewarm": false}
-  ]
-}
-```
-
-Omitting `worker_python` preserves the catalog's default interpreter. Native workers use their package executable. On a release-index row, `worker_python` selects the Python environment of the optimized package. The separate `fallback_python` field selects the Transformers fallback interpreter.
-
 ## 在服务运行中单独启动模型，并按实测值分配显存
 
-同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `muxrt start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODELS` 是存放模型权重的目录，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
 
-```bash
-python3 src/products/muxrt/tools/catalog.py "$MODELS/bge-small-zh-v1.5" src/products/muxrt/examples/latent_denoiser \
-    --python "$MODEL_PYTHON" --gpu-only --gpu-reserve-mib 128 \
-    --memory-profiles src/products/muxrt/examples/profiling/two-gpu-models.json > catalog.json
-target/release/muxrt serve catalog.json /tmp/muxrt.sock
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 启用实时探测时，服务收到显式启动请求后，对模型常驻和加载工作区涉及的每个可采样物理内存域重新取样。例如 Intel NPU 在独立队列提交计算，加载模型可能只占 `cpu:0` 的共享主存。多个域由不同插件采样时，每个域都要有请求发出后的读数。同一计划的首个普通请求也遵守这次启动检查。若容量缺口可能随另一执行队列的在途工作区释放而消失，实例保持 `pending`，`lifecycle.prewarm` 报告 `waiting_workspace` 和等待的域。`waiting_quota` 表示正在等待缓存池归还未分配的额度。旧版弹性计划可以向允许出借的空闲实例发起这项借用，前提是可借额度能覆盖所有不足的物理域，且实际空闲内存足够。调度器逐笔核对回执后重新准入。通过 `resources` 可查看池的 `revocation_pending_mib`。配置中的自动预热可以等待已发出的回收命令。其他实例已经开始卸载或回收常驻内存、预计返还量能覆盖缺口时，`waiting_release` 表示启动请求在等执行器回执。条件变化后，`waiting_sample` 表示正在复查实时余量。通过准入后继续启动；确定容量不足时返回 `skipped_capacity`，之后可以重试。
 
@@ -174,12 +149,8 @@ target/release/muxrt serve catalog.json /tmp/muxrt.sock
 
 在另一终端从同一份清单选择完整计划 ID。SDK 调度客户端也可调用 `Client::start_model` 提交启动，并用 `Client::instances` 查询状态。
 
-```bash
-PLAN_ID=$(python3 -c 'import json; print(next(p["id"] for p in json.load(open("catalog.json"))["plans"] if p["model"] == "latent-denoiser"))')
-target/release/muxrt start /tmp/muxrt.sock "$PLAN_ID"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
-Catalog overrides for CUDA memory profiles and execution tiers follow the physical CUDA pool reported for each queue. A provider may expose that pool through a site-specific queue name. Each matching single-queue plan receives the override. [Device inventory](../src/platform/python/runtime/device_plugins.py) · [Placement regression](../tests/plugins/device_plugins.py)
 
 **模型作者提供代表性输入，设备后端测显存，调度器做准入。** 包作者可在 CUDA target 中直接声明 `memory_profile`。部署者可用 `--memory-profiles` 按计划 ID 或模型名覆盖。每个 case 的 `task` 和 `inputs` 使用该模型平时的输入协议。多个输入表示一个终结型 batch，单输入可用 `steps` 覆盖多个解码或去噪步骤。选取实际支持的长度、宽度和运行阶段。流式用例目前测到第一次等待追加输入为止。缺少代表用例的模型沿用清单预算。
 
@@ -206,12 +177,7 @@ Catalog overrides for CUDA memory profiles and execution tiers follow the physic
 
 共享调度服务支持为单卡 CUDA 的终结型前向配置 `execution_tiers`。模型包可以在 target 中声明，也可以生成清单时按模型或计划 ID 指定。每档包含任务、批量、每一行需要匹配的输入维度，以及工作区安全下限。下面的模型示例把一个请求中的文本数和第一个文本的 UTF-8 字节数作为维度，配置 batch 1 和 4。
 
-```bash
-python3 src/products/muxrt/tools/catalog.py "$MODELS/bge-small-zh-v1.5" "$MODELS/whisper-tiny" \
-    --python "$MODEL_PYTHON" --gpu-only \
-    --execution-tiers src/products/muxrt/examples/profiling/embedding-tiers.json > catalog.json
-target/release/muxrt serve catalog.json /tmp/muxrt.sock
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 - `lengths` 的键是指向模型输入的 JSON Pointer，值是精确长度。数组取元素数，字符串取 UTF-8 字节数。同批每一行都必须匹配。模型作者负责选取确实影响计算的维度，例如音频帧数、张量元素数。字节数和 tokenizer 的 token 数是不同的量。
 - 首次派发使用清单原有的工作区上界。请求到达且通过准入后，在正式 worker 的同一次前向上采样。若首次前向的实测工作区超过计划值且留下常驻显存，下一次匹配的普通请求可复测一次热工作区。复测成功前保留原估计，常驻占用超出已授额度时仍保留较高预算。只有整批成功且已交付终结输出才登记测量。未匹配形状继续使用原有预算。
@@ -229,10 +195,7 @@ Intel NPU 的静态图适配器可为一个模型声明多个固定批量图。�
 
 在部署机器上生成清单时可以让设备插件在隔离子进程内逐个装载静态图，用全零输入完成一次真实前向。此选项支持本项目的原生图执行器及通过 `provider.graphs` 使用图的模型包。设备需要支持 Level Zero 图扩展 1.5 或以上的上下文内存查询。
 
-```bash
-python3 src/products/muxrt/tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
-  --profile-device intel-npu --device-profile-margin-percent 15 > catalog.json
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 每个图的常驻估算包含引擎持有的图文件字节和驱动上下文 DDR 占用。端口已计入驱动上下文，取二者较大值。相同制品只测一次，同时驻留的多个上下文分别计费。生成器保留包声明的较高预算，将实测需要的额度分配到基础常驻、按需宽批常驻、加载或执行工作区。余量默认 15%，可用上述参数调整。完整阶段读数保存在计划的 `options.npu_memory_profile`。更换设备或驱动后应重新生成清单。[本机测量与验收](acceptance.md#intel-npu-上下文内存校准)
 

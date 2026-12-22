@@ -41,20 +41,7 @@ done
 
 Check the archived results with the following command from the repo root.
 
-```sh
-python - <<'PY'
-import gzip, json
-from pathlib import Path
-root = Path("replays/evidence/agent-mix/bf16-matrix/varied/layouts")
-a, b = [json.load(gzip.open(root / f"{name}.json.gz")) for name in ("base", "full")]
-assert all(a[k] == b[k] for k in ("gpu", "files", "worker", "plugin", "schedule", "seed"))
-assert a["layout"] is None and b["layout"] == "projection-cache-36"
-def rows(run):
-    return [row["tokens"] for burst in run["trials"] for row in burst]
-assert len(rows(a)) == 64 and all(len(row) == 64 for row in rows(a))
-assert rows(a) == rows(b)
-PY
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 | Budget MiB | Layout | NVML sampled peak MiB | Input tok/s through last first token | Subsequent tok/s | Exact answers |
 |---:|---|---:|---:|---:|---:|

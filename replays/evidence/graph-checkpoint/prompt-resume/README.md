@@ -42,19 +42,4 @@ python3 -m axonmill decoder-v1 --muxrt "$HOST" --graph "$EXPORTS/decoder.onnx" \
 From the MuxRT checkout, remove only the experimental limit to build
 the control. Use the direct profile from the measured deployment.
 
-```sh
-python3 - "$WORK" <<'PY'
-import json, sys
-from pathlib import Path
-root = Path(sys.argv[1])
-plan = json.loads((root/"pair/onnx/prefix-plan.json").read_bytes())
-assert plan.pop("coalesce_rows") == 128 and plan["contiguous_history"]
-(root/"control.json").write_text(json.dumps(plan))
-PY
-for fmt in onnx pt2; do
-  base="$WORK/base-$fmt"
-  "$HOST" import --graph "$EXPORTS/decoder.$fmt" "$base" --plan "$WORK/control.json"
-  cp "$WORK/pair/$fmt/deploy.json" "$base/deploy.json"
-  python3 -Bm replays.benchmarks.graph_prompt_resume "$HOST" "$base" "$WORK/pair/$fmt"
-done
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.

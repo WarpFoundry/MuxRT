@@ -9,17 +9,8 @@
   ],
   "plugins": [
     "devices.cuda",
-    "devices.host",
     "devices.intel-npu",
-    "devices.shared",
-    "llm.decoding",
     "llm.execution",
-    "common.memory",
-    "llm.operators",
-    "common.tasks",
-    "common.transport",
-    "protocols.anthropic",
-    "protocols.native",
-    "protocols.openai"
+    "llm.operators"
   ]
 }

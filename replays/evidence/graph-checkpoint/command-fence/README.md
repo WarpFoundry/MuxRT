@@ -13,14 +13,7 @@ to the current host. Build the [operator fixture](../dynamic-rows/README.md).
 With AxonMill 565c4db, run the following from the optimizer checkout using
 a new temporary directory WORK and the fixture shared library LIBRARY.
 
-```sh
-python3 -B - "$HOST" "$LIBRARY" "$WORK" <<'PY'
-from pathlib import Path
-import sys
-from tests.check_iterations import check
-print(check(*map(Path, sys.argv[1:])))
-PY
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 Then run from MuxRT with OPT pointing to AxonMill's compilers/prefix.py.
 

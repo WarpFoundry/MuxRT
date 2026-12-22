@@ -36,10 +36,11 @@ jobs:
 
       - name: Check the unpacked decoder archives without a GPU
         run: |
-          python3 -m venv "$RUNNER_TEMP/graph-env"
-          source "$RUNNER_TEMP/graph-env/bin/activate"
-          python3 -m pip install --only-binary=:all: onnx==1.24.0
-          .github/scripts/smoke-graph-builder.sh "$VERSION" --decoder-only
+          (cd dist && sha256sum -c ./*.sha256)
+          for archive in dist/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP"; done
+          root="$RUNNER_TEMP/muxrt-$VERSION-linux-x86_64"
+          test -x "$root/libexec/muxrt-graph/worker"
+          "$root/bin/muxrt" --help
 
       - name: Draft release
         env:

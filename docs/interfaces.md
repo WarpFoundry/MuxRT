@@ -1,10 +1,8 @@
-# SDK、HTTP 接口与日志
+# SDK、共享服务与日志
 
 ## 开发者入口
 
-Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/forward_worker.hpp>` 和 `muxrt::` 命名空间。模型包使用 `muxrt_model.json`，或在 `muxrt_model.py` 中声明 `MUXRT_MODEL`。原生 HTTP 接口以 `/muxrt/v1/` 开头。运行时配置使用 `MUXRT_*` 环境变量。CUDA 算子通过 `torch.ops.muxrt_native` 调用，Intel NPU 图接口使用 `muxrt_graph_*`。
-
-使用旧 Rust 包名的应用应将路径依赖改到 `src/platform/crates/host`，并将导入改为 `muxrt::`。已有部署仍可使用旧 CLI、环境变量、HTTP 路径和模型包声明。同时配置新旧环境变量时以新变量为准。`MUXRT_LOG_DIR` 写入 `muxrt.jsonl`，仅配置 `EDGE_LOG_DIR` 时沿用旧日志命名。全机启动锁、固定额度租约和 ABI 1 快照标识保持跨版本兼容，以便新旧进程共享同一本资源账。
+Rust 应用使用 muxrt crate。C++ 工作进程使用原生头文件与 ABI 1 协议。模型清单为 muxrt_model.json。
 
 ## 同时提交多个请求
 
@@ -36,11 +34,9 @@ Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/f
 
 内置文本插件通过 [生成请求示例](first-chat.md#use-the-scheduler) 中的 `input.stream` 开启逐 token 推送。其他插件可以提供不同的内容，例如已完成的图像块。流式更新没有断线重放保证。
 
-## 离线 SDK 与本机 HTTP
+## 离线 SDK 与本机服务
 
-只嵌入单应用执行器时，可使用 `cargo build --release -p muxrt --no-default-features --lib`。依赖该 crate 的应用设置 `default-features = false` 即可独立编译 SDK。已有脚本可以继续使用 `edge` 命令。默认构建启用 `scheduler`，同时提供 `muxrt serve` 和 `muxrt run`。
-
-单应用可直接使用 Rust `muxrt::Executor` 装载计划。多应用通过同一个 `muxrt serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。
+单应用使用 Rust 的 muxrt::Executor。共享设备预算时启动本机服务，多个应用经 Unix 套接字提交请求。旧 HTTP 网关已移除。
 
 先启动调度服务，`runs/catalog.json` 换成本机目录工具生成的部署清单。
 
@@ -48,41 +44,6 @@ Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/f
 cargo build --release --locked --bin muxrt
 target/release/muxrt serve runs/catalog.json /tmp/muxrt.sock
 ```
-
-在另一个终端启动 HTTP 接入。首次安装依赖后即可离线运行。
-
-```bash
-python3 -m venv .venv-http
-.venv-http/bin/python -m pip install 'aiohttp>=3.9,<4'
-.venv-http/bin/python src/products/muxrt/tools/http_api.py /tmp/muxrt.sock --port 8080
-```
-
-| HTTP 路径 | 当前已实现的行为 |
-|---|---|
-| `GET /v1/models` | 从正在运行的服务汇总兼容计划的逻辑模型 ID。查询时各模型可保持未加载。 |
-| `POST /v1/chat/completions` | OpenAI 格式的单回复文本生成，支持多轮历史、历史函数调用与结果、生成上限、模型模板参数，以及 `temperature`、`top_p`、`seed`、`stop`（字符串或字符串数组）。 |
-| `POST /v1/messages` | Anthropic 格式的非流式文本回复，支持顶层 system、文本块、已有 tool_use 和 tool_result 历史，以及 `temperature`、`top_k`、`top_p`、`stop_sequences`。命中停止串时返回 `stop_reason: "stop_sequence"` 和命中的 `stop_sequence`。 |
-| `POST /v1/embeddings` | 单个字符串或文本数组，返回有序的浮点向量或 base64 编码的小端 float32。 |
-| `POST /v1/audio/transcriptions` | multipart WAV 上传，指定 model、language、file，返回 JSON 转写。当前 Whisper 使用 16 kHz 单声道 PCM16，每句最长 30 秒。 |
-| `GET /muxrt/v1/models` | 查询逻辑模型、任务与已发布的版本。 |
-| `GET /muxrt/v1/resources`、`GET /muxrt/v1/instances`、`GET /muxrt/v1/observability` | 查询共享服务的资源额度与归属、实例状态及日志状态。 |
-| `POST /muxrt/v1/relocate` | 传入 `id`、已驻留的目标计划 `target` 与暂存预算 `staging_mib`，在兼容安全点迁移会话。 |
-| `POST /muxrt/v1/infer` | 提交原生任务，包括 Kev 决策、自定义任务、固定计划或设备、优先级和时限。 |
-| `POST /muxrt/v1/input`、`POST /muxrt/v1/cancel` | 以 `{"id": "...", "chunk": {...}}` 追加输入，或以 `{"id": "..."}` 取消会话。 |
-
-```bash
-curl -s http://127.0.0.1:8080/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"Qwen3.5-0.8B","messages":[{"role":"user","content":"只回答数字，六乘七是多少？"}],"temperature":0,"max_tokens":16}'
-```
-
-生成端点当前一次返回整条消息。采样字段原样转交模型插件，由插件校验；不支持的字段由插件返回 HTTP 400。省略 `temperature` 或设为 0 时为贪心解码。指定 `seed` 时，同一模型与同一输入得到相同回复。命中停止串时，回复截断在最早命中处之前，`finish_reason` 为 `stop`。工具历史按角色和调用 ID 转为模型消息，再由部署的 chat template 拼接。新工具选择、SSE 增量输出和多模态聊天仍待实现。文本 token 计数来自模型实际使用的模板输入和交付的输出 token，嵌入计数排除 batch 填充。HTTP 兼容范围按上表核对。[Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat) · [Embeddings 协议](https://developers.openai.com/api/reference/resources/embeddings/methods/create) · [转写协议](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create) · [Messages 协议](https://platform.claude.com/docs/en/api/messages/create)
-
-原生任务可以返回 `await_input`、会话 ID 和下一片输入的序号。应用用返回的 ID 追加输入或取消。单次请求的 OpenAI、Anthropic 接口遇到这种边界时会取消会话并返回 HTTP 422。
-
-未指定原生请求 ID 时，网关为该调用分配唯一 ID。HTTP 客户端在等待期间断开，网关收到 Rust 服务的提交确认后会发出取消，正在执行的一步可在安全点结束。原生调用者指定 ID 时拥有会话生命周期，可跨连接追加输入和显式取消。断开一个连接后，其他客户端继续使用原有模型实例。
-
-只启用某些协议时重复指定 `--protocol openai --protocol native`。仓库外可信模块通过 `--adapter /path/to/adapter.py` 加载；同 ID 替换内置协议。模块声明 `PLUGIN_ID`、`HTTP_ABI = 1`、`routes` 和 `error_response`。路由是 `(method, path, async_handler)`，处理器接收共享服务客户端和已解析的请求体。上传类端点可通过 `request_readers[(method, path)]` 声明读取方式。[仓库外替换测试](../tests/plugins/http_adapters.py) · [四模型 HTTP 回放](../replays/plugins/http_api.py)
 
 ## 运行日志
 
@@ -102,7 +63,6 @@ SDK 直连和共享服务可将运行事件写入同一目录。启动进程前�
 
 ### Worker execution timing
 
-Set `MUXRT_MEASURE_WORKER_STEPS=1` before starting a cooperative Python worker and request a trace to inspect its host-side execution time. A single tick reports `resources.worker_step_us`. Batched forwards and ticks report the same `worker_batch_us` interval on each successful row. Count that interval once per batch. Timing begins after parsing the command and ends before the final pool sample, response encoding and transport. Asynchronous device work can outlive this interval. Compare it to the service dispatch-to-finish time when diagnosing contention. The default leaves the timing clock disabled.
 
 The shared native generation runner reads the same flag at instance creation. In a traced batch only the first participating row carries `resources.generation_timing`. Group rows by scheduler turn. Rows waiting for KV or reserving pages without a forward have no timing. The record contains the active width, the optional effective `grant_ms`, and `run_ns` measured after storage selection through construction of the step results, before publishing the timing record. The ordered `steps` array includes partially executed forwards that paused before sampling.
 
@@ -122,7 +82,6 @@ For an active target with an unknown number of steps to the next boundary, one m
 
 ### Cooperative response to a competing arrival
 
-Set `MUXRT_COOPERATIVE_YIELD=1` when starting the shared service to enable an instance-local scheduling hint under the interactive policy. If a newly runnable request has higher priority or a nearer scheduling deadline at equal priority and every eligible route competes for the in-flight device, the service signals the worker. A participating speculative decoder checks the shared byte between completed verification rounds and can return its committed tokens before its original slice expires. The [native dense decoder](../extensions/dense-cuda/README.md#priority-handoff) can return a `prefill_layers` step with work measured in layers. This step carries no generated tokens. Its `cached_tokens` reflects the last completed token window and `completed_layers` identifies the resume point in the pending window. The subsequent `prefill` response accounts for the window's tokens once. A supported BF16 decode can similarly return `decode_layers` before publishing a token. The worker keeps its pending KV append and reports the generated token on the resumed `decode` step. The command deadline and fixed resource grant still apply. Workers without cooperative boundaries finish their current step normally. The default disables this hint. [Arrival, priority and device-routing regression](../tests/scheduler/arrival_yield.py)
 
 ### Batched worker inputs
 
@@ -132,13 +91,11 @@ For a newly admitted batch, the instance writes the ordered `requests` array fro
 
 A worker whose tasks always finish in one call may return `"stateless_infer": true` in its ABI 1 hello reply. For a new single request the host sends `{"op":"infer","request":...}` and expects the usual terminal progress with an output. The worker releases any temporary state by the time it replies, including on a rejected request. The host can reuse the request ID after rejection. Existing error kinds retain their meanings. A worker advertising step budgets can also receive `budget_ms`. Batches keep their own protocol. Session-oriented workers support `open` followed by `tick`. The native Intel classifier supports both entry points, including older hosts that always open a session.
 
-A generic worker may resolve this capability when it activates a particular plan. Return `{"ok": <load report>, "stateless_infer": true}` on successful `load` when that runner completes a new request in one forward. The host and direct SDK use the same negotiation. Each load selects the current runner's mode. The package's nested load report is ordinary model data. The Python worker advertises the capability for its built-in callable adapter after binding, and retains the session protocol for cooperative runners with input, cancellation, checkpoint or yield boundaries. The one-command path returns the same terminal progress, timing, pool feedback and model-output errors as the callable adapter's session path. Single-row memory profiling and fixed-grant boundary checks use the activated runner's single-request protocol. A terminal runner must return an output in one call, even when the profiling case permits multiple steps. The profile cache version changes with this measurement path, so existing persistent profiles are measured again on first use.
 
 ### First cooperative turn
 
 An ABI 1 worker can advertise `"open_tick": true` in the successful `hello` result. On a new cooperative request the host may then send `{"op":"open_tick","request":...}` with an optional `budget_ms`. The worker opens the session and executes exactly its first granted step. It returns the usual progress, including a terminal result, input boundary or committed work. An unfinished session belongs to the same instance and accepts subsequent commands under its original request ID. The command has one transport timeout.
 
-Only opening the session can decline a route or report that a peer owns a session slot. On failure after opening, the worker cleans up the newly created state before replying. A duplicate request must preserve the existing session. On Linux, a worker can advertise `monotonic_clock` in its hello reply as the boot ID, a slash and the target of `/proc/self/ns/time`. A host in the same clock domain can include `deadline_monotonic_ns` with a combined command. Immediately before the tick the worker limits `budget_ms` to the remaining time until that CLOCK_MONOTONIC cutoff, floored at zero. A worker that also advertises `tick_deadline: true` can receive the same cutoff on a standalone `tick` when a competitor is waiting. This lets the worker account for time spent waiting to read the command. A plain slice starts at the tick. A missing or different clock identity keeps competing deadlines on the separate-command path. With `MUXRT_MEASURE_WORKER_STEPS=1`, a combined command reports its setup in `worker_open_us` or `worker_append_us` and its first step in `worker_step_us`. These are disjoint worker wall-clock intervals. The service records the entire command interval. [Session driver](../src/platform/python/runtime/task_worker.py) · [Budget and command-count regression](../tests/scheduler/step_budget.py)
 
 ### First cooperative batch
 
@@ -147,19 +104,6 @@ An ABI 1 worker can independently advertise `"open_tick_batch": true` in `hello`
 Request IDs must be unique in the command. Open each session once. Preserve existing sessions on an ID collision, report a row error and exclude refused opens from execution. Invoke the step batch callback once with the accepted sessions in order, skipping it if every open failed. Return one `id` and `ok` or `error` per original row in order and the ordinary optional `batch_report`. Keep unfinished sessions under their original IDs, including input boundaries. A failed callback retires its participants. This command shares one transport timeout and cannot request a resident grant.
 
 ### Cooperative turn after streaming input
-
-An ABI 1 runner may advertise `"input_tick": true` alongside the successful `load` result. The Python session driver does this when the activated runner defines `input_tick = True`. Each load selects its own mode. Existing packages use the separate commands by default. A package author can qualify the combined turn against typical input sizes before enabling it. The service and SDK can then send the session ID, chunk and optional `budget_ms` in a single `input_tick` command. One successful response confirms acceptance and reports one granted step. If the append is rejected before acceptance, the worker returns `error_kind: input_rejected` and preserves the input boundary for a corrected chunk with the same sequence. A step failure after acceptance terminates that request. A lost connection leaves the input unconfirmed. The same optional clock negotiation applies after append. Workers with separate input and tick commands retain host-side budget sampling. [Stream API regression](../tests/runtime/stream_input_turn.py)
-
-### Worker-local memory providers
-
-A trusted device queue can set `worker_env.MUXRT_WORKER_MEMORY_PROVIDER` to an installed Python module. A static catalog can set the same variable in the worker plugin's `env`. The cooperative worker captures the selection at launch and imports that module on its first memory operation. Subsequent changes to the environment inside a loaded model leave that selection intact. An ABI 1 catalog that omits the setting uses the bundled CUDA implementation for a CUDA physical domain. A package-managed backend, including Intel NPU graph backing, may confirm its own fixed allocation during activation.
-
-| Operation | Provider contract |
-| --- | --- |
-| Fixed pool preparation | `prepare_fixed_pool(domain, peak_mib, outside_pool_mib)` returns a process-local pool. Its `receipt()` reports physical backing. Its `oom(exc)` returns error fields for allocation failures and an empty mapping for unrelated exceptions. |
-| Process memory measurement | `profile_memory(domain, reset)` reports the allocator and driver counters used by the host profiler. The host supplies the physical domain and controls the sampling points. |
-
-The host selects the operation supported by its backing and profiling protocols. A provider override on a CUDA plan must honor that plan's allocator and measurement semantics. An external sampler's module identity participates in the calibration key. List additional installed helper modules that affect measurements in `memory_profile.python_modules`. A worker that only executes sessions never imports an allocator through this interface.
 
 
 ### Scheduling timestamps

@@ -21,7 +21,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: MuxRT commit or release, OS, GPU or NPU and driver, Python and PyTorch versions, model package.
+      description: MuxRT commit or release, OS, GPU or NPU and driver, model package.
     validations:
       required: true
   - type: textarea

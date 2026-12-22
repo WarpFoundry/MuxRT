@@ -1,1379 +1,692 @@
 {
- "cases": [
-  {
-   "expect": {
-    "plan": {
-     "options": {}
-    }
-   },
-   "name": "empty",
-   "plan": {
-    "options": {}
-   },
-   "target": {}
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {},
-     "plugin_warmups": {
-      "a": {
-       "x": 1
-      }
-     }
-    }
-   },
-   "name": "warmups_ok",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmups": {
-     "a": {
-      "x": 1
-     }
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: plugin_warmups requires an object keyed by plugin ID"
-   },
-   "name": "warmups_not_object",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmups": [
-     1
-    ]
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: plugin_warmups requires an object keyed by plugin ID"
-   },
-   "name": "warmups_blank_key",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmups": {
-     " ": {}
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {},
-     "plugin_warmup_cases": {
-      "a": [
-       {}
-      ]
-     },
-     "plugin_warmups": {
-      "a": {}
-     }
-    }
-   },
-   "name": "cases_ok",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmup_cases": {
-     "a": [
-      {}
-     ]
-    },
-    "plugin_warmups": {
-     "a": {}
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: plugin_warmup_cases requires a declared probe for each plugin"
-   },
-   "name": "cases_undeclared",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmup_cases": {
-     "zz": [
-      {}
-     ]
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {},
-     "plugin_warmup_cases": {
-      "q": [
-       {}
-      ]
-     },
-     "stage_composition": {
-      "providers": {
-       "p": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
+  "cases": [
+    {
+      "expect": {
+        "plan": {
+          "options": {}
         }
-       },
-       "q": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
+      },
+      "name": "empty",
+      "plan": {
+        "options": {}
+      },
+      "target": {}
+    },
+    {
+      "expect": {
+        "plan": {
+          "options": {},
+          "plugin_warmups": {
+            "a": {
+              "x": 1
+            }
+          }
+        }
+      },
+      "name": "warmups_ok",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "plugin_warmups": {
+          "a": {
+            "x": 1
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "error": "ValueError: plugin_warmups requires an object keyed by plugin ID"
+      },
+      "name": "warmups_not_object",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "plugin_warmups": [
+          1
+        ]
+      }
+    },
+    {
+      "expect": {
+        "error": "ValueError: plugin_warmups requires an object keyed by plugin ID"
+      },
+      "name": "warmups_blank_key",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "plugin_warmups": {
+          " ": {}
+        }
+      }
+    },
+    {
+      "expect": {
+        "plan": {
+          "options": {},
+          "plugin_warmup_cases": {
+            "a": [
+              {}
+            ]
+          },
+          "plugin_warmups": {
+            "a": {}
+          }
+        }
+      },
+      "name": "cases_ok",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "plugin_warmup_cases": {
+          "a": [
+            {}
+          ]
         },
-        "warmup": {
-         "w": 1
+        "plugin_warmups": {
+          "a": {}
         }
-       }
+      }
+    },
+    {
+      "expect": {
+        "error": "ValueError: plugin_warmup_cases requires a declared probe for each plugin"
       },
-      "stages": {
-       "s": {
-        "op": {
-         "provider": "p",
-         "requires": {
-          "name": "o",
-          "version": 1
-         }
-        }
-       }
-      }
-     }
-    }
-   },
-   "name": "cases_from_provider_warmup",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmup_cases": {
-     "q": [
-      {}
-     ]
-    },
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
+      "name": "cases_undeclared",
+      "plan": {
+        "options": {}
       },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
+      "target": {
+        "plugin_warmup_cases": {
+          "zz": [
+            {}
+          ]
         }
-       }
       }
-     }
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: plugin_warmup_cases requires nonempty lists of probe inputs"
-   },
-   "name": "cases_empty_list",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmup_cases": {
-     "a": []
     },
-    "plugin_warmups": {
-     "a": {}
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: plugin_warmup_cases requires a declared probe for each plugin"
-   },
-   "name": "cases_not_object",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmup_cases": []
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "task_runner": {
-       "entrypoint": "runner:attach"
-      }
-     }
-    }
-   },
-   "name": "runner_package",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "runner:attach"
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "task_runner": {
-       "entrypoint": "ext.mod:attach",
-       "source": "installed"
-      }
-     }
-    }
-   },
-   "name": "runner_installed",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "ext.mod:attach",
-     "source": "installed"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: task_runner module nothere is missing from target files"
-   },
-   "name": "runner_missing_module",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "nothere:attach"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: task_runner requires a package or installed entrypoint"
-   },
-   "name": "runner_bad_source",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "a:b",
-     "source": "weird"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: entrypoint must name a Python module and factory as module:function"
-   },
-   "name": "runner_bad_entry",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "nocolon"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: task_runner options must be an object"
-   },
-   "name": "runner_options_not_object",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "runner:a",
-     "options": 1
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: speculative_decoding requires a registered startup probe"
-   },
-   "name": "spec_without_probe",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "speculative_decoding": {
-     "entrypoint": "spec:attach"
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "speculative_decoding": {
-       "entrypoint": "spec:attach"
-      }
-     },
-     "plugin_warmups": {
-      "speculative_decoding": {}
-     }
-    }
-   },
-   "name": "spec_with_probe",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmups": {
-     "speculative_decoding": {}
-    },
-    "speculative_decoding": {
-     "entrypoint": "spec:attach"
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "speculative_decoding": {
-       "entrypoint": "spec:a"
+    {
+      "expect": {
+        "plan": {
+          "options": {},
+          "plugin_warmup_cases": {
+            "q": [
+              {}
+            ]
+          },
+          "stage_composition": {
+            "providers": {
+              "p": {
+                "devices": [
+                  "cuda"
+                ],
+                "offers": {
+                  "name": "o",
+                  "version": 1
+                }
+              },
+              "q": {
+                "devices": [
+                  "cuda"
+                ],
+                "offers": {
+                  "name": "o",
+                  "version": 1
+                },
+                "warmup": {
+                  "w": 1
+                }
+              }
+            },
+            "stages": {
+              "s": {
+                "op": {
+                  "provider": "p",
+                  "requires": {
+                    "name": "o",
+                    "version": 1
+                  }
+                }
+              }
+            }
+          }
+        }
       },
-      "task_runner": {
-       "entrypoint": "runner:a"
-      }
-     },
-     "plugin_warmups": {
-      "speculative_decoding": {}
-     }
-    }
-   },
-   "name": "both_runners",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "plugin_warmups": {
-     "speculative_decoding": {}
-    },
-    "speculative_decoding": {
-     "entrypoint": "spec:a"
-    },
-    "task_runner": {
-     "entrypoint": "runner:a"
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "stage_entrypoints": {
-       "p": "pkg.ops:f"
-      }
-     },
-     "stage_composition": {
-      "providers": {
-       "p": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
-        }
-       },
-       "q": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
+      "name": "cases_from_provider_warmup",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "plugin_warmup_cases": {
+          "q": [
+            {}
+          ]
         },
-        "warmup": {
-         "w": 1
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
         }
-       }
-      },
-      "stages": {
-       "s": {
-        "op": {
-         "provider": "p",
-         "requires": {
-          "name": "o",
-          "version": 1
-         }
-        }
-       }
       }
-     }
-    }
-   },
-   "name": "stage_pkg",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
-      },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
     },
-    "stage_entrypoints": {
-     "p": "pkg.ops:f"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: stage provider p module gone.ops is missing from target files"
-   },
-   "name": "stage_pkg_missing",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
+    {
+      "expect": {
+        "error": "ValueError: plugin_warmup_cases requires nonempty lists of probe inputs"
       },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": {
-     "p": "gone.ops:f"
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "stage_entrypoints": {
-       "p": {
-        "entrypoint": "ext.m:f",
-        "source": "installed"
-       }
-      }
-     },
-     "stage_composition": {
-      "providers": {
-       "p": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
-        }
-       },
-       "q": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
+      "name": "cases_empty_list",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "plugin_warmup_cases": {
+          "a": []
         },
-        "warmup": {
-         "w": 1
+        "plugin_warmups": {
+          "a": {}
         }
-       }
-      },
-      "stages": {
-       "s": {
-        "op": {
-         "provider": "p",
-         "requires": {
-          "name": "o",
-          "version": 1
-         }
-        }
-       }
       }
-     }
-    }
-   },
-   "name": "stage_installed",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
-      },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
     },
-    "stage_entrypoints": {
-     "p": {
-      "entrypoint": "ext.m:f",
-      "source": "installed"
-     }
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "stage_entrypoints": {
-       "q": "gone.ops:f"
+    {
+      "expect": {
+        "error": "ValueError: plugin_warmup_cases requires a declared probe for each plugin"
+      },
+      "name": "cases_not_object",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "plugin_warmup_cases": []
       }
-     },
-     "stage_composition": {
-      "providers": {
-       "p": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
-        }
-       },
-       "q": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
+    },
+    {
+      "expect": {
+        "error": "ValueError: stage_entrypoints must map declared stage provider IDs to entrypoints"
+      },
+      "name": "stage_unknown_provider",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
         },
-        "warmup": {
-         "w": 1
+        "stage_entrypoints": {
+          "zzz": "pkg.ops:f"
         }
-       }
-      },
-      "stages": {
-       "s": {
-        "op": {
-         "provider": "p",
-         "requires": {
-          "name": "o",
-          "version": 1
-         }
-        }
-       }
       }
-     }
-    }
-   },
-   "name": "stage_unselected_not_checked_for_files",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
-      },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
     },
-    "stage_entrypoints": {
-     "q": "gone.ops:f"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: entrypoint must name a Python module and factory as module:function"
-   },
-   "name": "stage_unselected_bad_syntax",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
+    {
+      "expect": {
+        "error": "ValueError: stage_entrypoints must map declared stage provider IDs to entrypoints"
       },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": {
-     "q": "nocolon"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: stage_entrypoints must map declared stage provider IDs to entrypoints"
-   },
-   "name": "stage_unknown_provider",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
+      "name": "stage_not_object",
+      "plan": {
+        "options": {}
       },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": {
-     "zzz": "pkg.ops:f"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: stage_entrypoints must map declared stage provider IDs to entrypoints"
-   },
-   "name": "stage_not_object",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
-      },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": []
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {
-      "stage_entrypoints": {
-       "p": {
-        "entrypoint": "native/k.so:f",
-        "source": "tvm_ffi"
-       }
-      }
-     },
-     "stage_composition": {
-      "providers": {
-       "p": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
-        }
-       },
-       "q": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
+      "target": {
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
         },
-        "warmup": {
-         "w": 1
+        "stage_entrypoints": []
+      }
+    },
+    {
+      "expect": {
+        "plan": {
+          "options": {
+            "stage_entrypoints": {
+              "p": {
+                "entrypoint": "native/k.so:f",
+                "source": "tvm_ffi"
+              }
+            }
+          },
+          "stage_composition": {
+            "providers": {
+              "p": {
+                "devices": [
+                  "cuda"
+                ],
+                "offers": {
+                  "name": "o",
+                  "version": 1
+                }
+              },
+              "q": {
+                "devices": [
+                  "cuda"
+                ],
+                "offers": {
+                  "name": "o",
+                  "version": 1
+                },
+                "warmup": {
+                  "w": 1
+                }
+              }
+            },
+            "stages": {
+              "s": {
+                "op": {
+                  "provider": "p",
+                  "requires": {
+                    "name": "o",
+                    "version": 1
+                  }
+                }
+              }
+            }
+          }
         }
-       }
       },
-      "stages": {
-       "s": {
-        "op": {
-         "provider": "p",
-         "requires": {
-          "name": "o",
-          "version": 1
-         }
-        }
-       }
-      }
-     }
-    }
-   },
-   "name": "stage_native",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
+      "name": "stage_native",
+      "plan": {
+        "options": {}
       },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": {
-     "p": {
-      "entrypoint": "native/k.so:f",
-      "source": "tvm_ffi"
-     }
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: stage provider p library native/z.so is missing from target files"
-   },
-   "name": "stage_native_missing",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
-      },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": {
-     "p": {
-      "entrypoint": "native/z.so:f",
-      "source": "tvm_ffi"
-     }
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: tvm_ffi entrypoint must name a release-relative .so file and function as path/lib.so:function"
-   },
-   "name": "stage_native_escape",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
-      },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": {
-     "p": {
-      "entrypoint": "../k.so:f",
-      "source": "tvm_ffi"
-     }
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: stage export requires a release module:function, an installed entrypoint or a tvm_ffi library:function"
-   },
-   "name": "stage_bad_dict",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
-      },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
-        }
-       }
-      }
-     }
-    },
-    "stage_entrypoints": {
-     "p": {
-      "source": "installed"
-     }
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: stage_entrypoints must map declared stage provider IDs to entrypoints"
-   },
-   "name": "stage_no_composition",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_entrypoints": {
-     "p": "pkg.ops:f"
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {},
-     "result_encoder": "pkg.enc:encode"
-    }
-   },
-   "name": "encoder",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "result_encoder": "pkg.enc:encode"
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "memory_profile": {
-      "python_modules": [
-       "m",
-       "pkg.enc",
-       "runtime.worker_frames",
-       "runtime.task_worker",
-       "runtime.worker_memory",
-       "runtime.activation",
-       "runtime.release_modules",
-       "runtime.extension",
-       "runtime.plugin_contract"
-      ]
-     },
-     "options": {},
-     "result_encoder": "pkg.enc:encode"
-    }
-   },
-   "name": "encoder_profile",
-   "plan": {
-    "memory_profile": {
-     "python_modules": [
-      "m"
-     ]
-    },
-    "options": {}
-   },
-   "target": {
-    "result_encoder": "pkg.enc:encode"
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "memory_profile": {
-      "python_modules": [
-       "m",
-       "runtime.activation",
-       "runtime.release_modules",
-       "runtime.extension",
-       "runtime.plugin_contract"
-      ]
-     },
-     "options": {
-      "task_runner": {
-       "entrypoint": "runner:a"
-      }
-     }
-    }
-   },
-   "name": "runner_profile",
-   "plan": {
-    "memory_profile": {
-     "python_modules": [
-      "m"
-     ]
-    },
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "runner:a"
-    }
-   }
-  },
-  {
-   "expect": {
-    "error": "ValueError: memory_profile.python_modules must be a list of module names"
-   },
-   "name": "profile_bad_modules",
-   "plan": {
-    "memory_profile": {
-     "python_modules": "m"
-    },
-    "options": {}
-   },
-   "target": {
-    "task_runner": {
-     "entrypoint": "runner:a"
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "memory_profile": {
-      "python_modules": [
-       "m"
-      ]
-     },
-     "options": {},
-     "plugin_warmups": {
-      "a": {}
-     }
-    }
-   },
-   "name": "profile_untouched",
-   "plan": {
-    "memory_profile": {
-     "python_modules": [
-      "m"
-     ]
-    },
-    "options": {}
-   },
-   "target": {
-    "plugin_warmups": {
-     "a": {}
-    }
-   }
-  },
-  {
-   "expect": {
-    "plan": {
-     "options": {},
-     "stage_composition": {
-      "providers": {
-       "p": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
-        }
-       },
-       "q": {
-        "devices": [
-         "cuda"
-        ],
-        "offers": {
-         "name": "o",
-         "version": 1
+      "target": {
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
         },
-        "warmup": {
-         "w": 1
+        "stage_entrypoints": {
+          "p": {
+            "entrypoint": "native/k.so:f",
+            "source": "tvm_ffi"
+          }
         }
-       }
+      }
+    },
+    {
+      "expect": {
+        "error": "ValueError: stage provider p library native/z.so is missing from target files"
       },
-      "stages": {
-       "s": {
-        "op": {
-         "provider": "p",
-         "requires": {
-          "name": "o",
-          "version": 1
-         }
-        }
-       }
-      }
-     }
-    }
-   },
-   "name": "composition_only",
-   "plan": {
-    "options": {}
-   },
-   "target": {
-    "stage_composition": {
-     "providers": {
-      "p": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       }
+      "name": "stage_native_missing",
+      "plan": {
+        "options": {}
       },
-      "q": {
-       "devices": [
-        "cuda"
-       ],
-       "offers": {
-        "name": "o",
-        "version": 1
-       },
-       "warmup": {
-        "w": 1
-       }
-      }
-     },
-     "stages": {
-      "s": {
-       "op": {
-        "provider": "p",
-        "requires": {
-         "name": "o",
-         "version": 1
+      "target": {
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
+        },
+        "stage_entrypoints": {
+          "p": {
+            "entrypoint": "native/z.so:f",
+            "source": "tvm_ffi"
+          }
         }
-       }
       }
-     }
+    },
+    {
+      "expect": {
+        "error": "ValueError: tvm_ffi entrypoint must name a release-relative .so file and function as path/lib.so:function"
+      },
+      "name": "stage_native_escape",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
+        },
+        "stage_entrypoints": {
+          "p": {
+            "entrypoint": "../k.so:f",
+            "source": "tvm_ffi"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "error": "ValueError: stage export requires a tvm_ffi library:function"
+      },
+      "name": "stage_bad_dict",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
+        },
+        "stage_entrypoints": {
+          "p": {
+            "source": "installed"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "error": "ValueError: stage_entrypoints must map declared stage provider IDs to entrypoints"
+      },
+      "name": "stage_no_composition",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "stage_entrypoints": {
+          "p": "pkg.ops:f"
+        }
+      }
+    },
+    {
+      "expect": {
+        "plan": {
+          "options": {},
+          "stage_composition": {
+            "providers": {
+              "p": {
+                "devices": [
+                  "cuda"
+                ],
+                "offers": {
+                  "name": "o",
+                  "version": 1
+                }
+              },
+              "q": {
+                "devices": [
+                  "cuda"
+                ],
+                "offers": {
+                  "name": "o",
+                  "version": 1
+                },
+                "warmup": {
+                  "w": 1
+                }
+              }
+            },
+            "stages": {
+              "s": {
+                "op": {
+                  "provider": "p",
+                  "requires": {
+                    "name": "o",
+                    "version": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "name": "composition_only",
+      "plan": {
+        "options": {}
+      },
+      "target": {
+        "stage_composition": {
+          "providers": {
+            "p": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              }
+            },
+            "q": {
+              "devices": [
+                "cuda"
+              ],
+              "offers": {
+                "name": "o",
+                "version": 1
+              },
+              "warmup": {
+                "w": 1
+              }
+            }
+          },
+          "stages": {
+            "s": {
+              "op": {
+                "provider": "p",
+                "requires": {
+                  "name": "o",
+                  "version": 1
+                }
+              }
+            }
+          }
+        }
+      }
     }
-   }
+  ],
+  "release": {
+    "native/k.so": {}
   }
- ],
- "release": {
-  "native/k.so": {},
-  "pkg/__init__.py": {},
-  "pkg/enc.py": {},
-  "pkg/ops.py": {},
-  "runner.py": {},
-  "spec.py": {}
- }
 }

@@ -1,10 +1,5 @@
 //! Compile a target's plugin declarations into plan data before any model code is imported.
 //!
-//! This is the Rust twin of `runtime.planning.plugins.configure_plugins`. Both read the same
-//! recorded cases (`tests/fixtures/configure_plugins_cases.json`), so a declaration compiles to
-//! the same plan data, or fails with the same message, on either side. Each mechanism owns one
-//! kind of declaration; a new kind joins by adding a function to [`MECHANISMS`].
-use crate::legacy::ROLES;
 use anyhow::{bail, ensure, Result};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -14,14 +9,11 @@ type Mechanism =
 
 /// Order matters where one mechanism reads another's output: cases read warmups, the
 /// speculative runner needs its probe, and the profile sees them all.
-pub const MECHANISMS: [Mechanism; 7] = [
+pub const MECHANISMS: [Mechanism; 4] = [
     plugin_warmups,
     plugin_warmup_cases,
-    runner_adapters,
     stage_entrypoints,
-    result_encoder,
     stage_composition,
-    worker_sdk_modules,
 ];
 
 pub fn configure(
@@ -41,16 +33,6 @@ fn is_identifier(text: &str) -> bool {
         && chars.all(|c| c == '_' || c.is_alphanumeric())
 }
 
-/// `module:function` naming a Python module and factory.
-pub fn parse_entrypoint(entry: &Value) -> Result<(&str, &str)> {
-    if let Some((module, factory)) = entry.as_str().and_then(|s| s.split_once(':')) {
-        if is_identifier(factory) && module.split('.').all(is_identifier) {
-            return Ok((module, factory));
-        }
-    }
-    bail!("entrypoint must name a Python module and factory as module:function")
-}
-
 /// `path/lib.so:function` naming a release-relative native library and one function it exports.
 pub fn parse_native_entrypoint(entry: &Value) -> Result<(&str, &str)> {
     if let Some((library, symbol)) = entry.as_str().and_then(|s| s.rsplit_once(':')) {
@@ -66,44 +48,19 @@ pub fn parse_native_entrypoint(entry: &Value) -> Result<(&str, &str)> {
     bail!("tvm_ffi entrypoint must name a release-relative .so file and function as path/lib.so:function")
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Origin {
-    Package,
-    Installed,
-    TvmFfi,
-}
-
-/// The source and entrypoint of one stage export.
-pub fn stage_export(entry: &Value) -> Result<(Origin, &Value)> {
-    if entry.is_string() {
-        return Ok((Origin::Package, entry));
-    }
-    if let Some(map) = entry.as_object() {
-        let keys_ok = map.len() >= 2
-            && map.len() <= 3
-            && map.contains_key("source")
-            && map.contains_key("entrypoint")
-            && (map.len() == 2 || map.contains_key("signature"));
-        let origin = match map.get("source").and_then(Value::as_str) {
-            Some("installed") => Some(Origin::Installed),
-            Some("tvm_ffi") => Some(Origin::TvmFfi),
-            _ => None,
-        };
-        if let (true, Some(origin), Some(entrypoint)) = (
-            keys_ok,
-            origin,
-            map.get("entrypoint").filter(|e| e.is_string()),
-        ) {
-            ensure!(
-                map.len() == 2 || origin == Origin::TvmFfi,
-                "only a tvm_ffi stage export can declare a signature"
-            );
-            return Ok((origin, entrypoint));
+/// Only native shared libraries may implement a declared stage.
+pub fn stage_export(entry: &Value) -> Result<&Value> {
+    if let Some(m) = entry.as_object() {
+        if m.get("source").and_then(Value::as_str) == Some("tvm_ffi")
+            && m.keys()
+                .all(|k| matches!(k.as_str(), "source" | "entrypoint" | "signature"))
+            && entry["entrypoint"].is_string()
+        {
+            return Ok(&entry["entrypoint"]);
         }
     }
-    bail!("stage export requires a release module:function, an installed entrypoint or a tvm_ffi library:function")
+    bail!("stage export requires a tvm_ffi library:function")
 }
-
 fn signature_ok(declared: &Value) -> bool {
     declared.as_object().is_some_and(|m| {
         m.len() == 2
@@ -113,17 +70,6 @@ fn signature_ok(declared: &Value) -> bool {
                     .is_some_and(|a| a.iter().all(Value::is_string))
             })
     })
-}
-
-pub fn release_entrypoint(entry: &Value, release: &Map<String, Value>, role: &str) -> Result<()> {
-    let (module, _) = parse_entrypoint(entry)?;
-    let path = module.replace('.', "/");
-    ensure!(
-        release.contains_key(&format!("{path}.py"))
-            || release.contains_key(&format!("{path}/__init__.py")),
-        "{role} module {module} is missing from target files"
-    );
-    Ok(())
 }
 
 fn plugin_warmups(
@@ -186,61 +132,6 @@ fn plugin_warmup_cases(
     Ok(())
 }
 
-/// The fields that attach a whole-runner adapter from the model outward.
-fn runner_adapter_roles() -> impl Iterator<Item = &'static str> {
-    ROLES
-        .iter()
-        .map(|r| r.field)
-        .filter(|f| !matches!(*f, "result_encoder" | "stage_entrypoints"))
-}
-
-fn runner_adapters(
-    plan: &mut Map<String, Value>,
-    target: &Map<String, Value>,
-    release: &Map<String, Value>,
-) -> Result<()> {
-    for role in runner_adapter_roles() {
-        let Some(plugin) = target.get(role) else {
-            continue;
-        };
-        let Some(adapter) = plugin.as_object() else {
-            bail!("{role} requires a package or installed entrypoint");
-        };
-        let source = adapter.get("source").unwrap_or(&Value::Null);
-        let source = if adapter.contains_key("source") {
-            source.as_str()
-        } else {
-            Some("package")
-        };
-        ensure!(
-            matches!(source, Some("package" | "installed")),
-            "{role} requires a package or installed entrypoint"
-        );
-        let entry = adapter.get("entrypoint").unwrap_or(&Value::Null);
-        parse_entrypoint(entry)?;
-        ensure!(
-            adapter.get("options").is_none_or(Value::is_object),
-            "{role} options must be an object"
-        );
-        if source == Some("package") {
-            release_entrypoint(entry, release, role)?;
-        }
-        let needs_probe = ROLES.iter().any(|r| r.field == role && r.needs_probe);
-        ensure!(
-            !needs_probe
-                || plan
-                    .get("plugin_warmups")
-                    .and_then(Value::as_object)
-                    .is_some_and(|p| p.contains_key(role)),
-            "{role} requires a registered startup probe"
-        );
-        plan.get_mut("options")
-            .and_then(Value::as_object_mut)
-            .map(|o| o.insert(role.into(), plugin.clone()));
-    }
-    Ok(())
-}
-
 fn stage_entrypoints(
     plan: &mut Map<String, Value>,
     target: &Map<String, Value>,
@@ -277,40 +168,16 @@ fn stage_entrypoints(
                 "stage provider {provider} signature must be an object with params and returns lists of type names"
             );
         }
-        let (origin, entrypoint) = stage_export(entry)?;
-        match origin {
-            Origin::TvmFfi => {
-                let (library, _) = parse_native_entrypoint(entrypoint)?;
-                ensure!(
-                    !selected.contains(provider.as_str()) || release.contains_key(library),
-                    "stage provider {provider} library {library} is missing from target files"
-                );
-            }
-            Origin::Installed => {
-                parse_entrypoint(entrypoint)?;
-            }
-            Origin::Package if !selected.contains(provider.as_str()) => {
-                parse_entrypoint(entrypoint)?;
-            }
-            Origin::Package => {
-                release_entrypoint(entrypoint, release, &format!("stage provider {provider}"))?
-            }
-        }
+        let entrypoint = stage_export(entry)?;
+        let (library, _) = parse_native_entrypoint(entrypoint)?;
+        ensure!(
+            !selected.contains(provider.as_str()) || release.contains_key(library),
+            "stage provider {provider} library {library} is missing from target files"
+        );
     }
     plan.get_mut("options")
         .and_then(Value::as_object_mut)
         .map(|o| o.insert("stage_entrypoints".into(), entries.clone()));
-    Ok(())
-}
-
-fn result_encoder(
-    plan: &mut Map<String, Value>,
-    target: &Map<String, Value>,
-    _: &Map<String, Value>,
-) -> Result<()> {
-    if let Some(encoder) = target.get("result_encoder") {
-        plan.insert("result_encoder".into(), encoder.clone());
-    }
     Ok(())
 }
 
@@ -325,66 +192,13 @@ fn stage_composition(
     Ok(())
 }
 
-/// The worker SDK helps build the resident model, so its imports join the memory profile.
-fn worker_sdk_modules(
-    plan: &mut Map<String, Value>,
-    target: &Map<String, Value>,
-    _: &Map<String, Value>,
-) -> Result<()> {
-    let touches_sdk = runner_adapter_roles()
-        .chain(["stage_entrypoints", "result_encoder"])
-        .any(|key| target.contains_key(key));
-    let Some(profile) = plan.get("memory_profile").filter(|_| touches_sdk) else {
-        return Ok(());
-    };
-    let mut modules: Vec<Value> = match profile.get("python_modules") {
-        None => Vec::new(),
-        Some(Value::Array(list)) if list.iter().all(Value::is_string) => list.clone(),
-        Some(_) => bail!("memory_profile.python_modules must be a list of module names"),
-    };
-    if let Some(encoder) = target.get("result_encoder") {
-        let (module, _) = parse_entrypoint(encoder)?;
-        modules.push(module.into());
-        modules.extend(
-            [
-                "runtime.worker_frames",
-                "runtime.task_worker",
-                "runtime.worker_memory",
-            ]
-            .map(Value::from),
-        );
-    }
-    modules.extend(
-        [
-            "runtime.activation",
-            "runtime.release_modules",
-            "runtime.extension",
-            "runtime.plugin_contract",
-        ]
-        .map(Value::from),
-    );
-    let mut seen = BTreeSet::new();
-    modules.retain(|m| seen.insert(m.as_str().unwrap_or_default().to_owned()));
-    let mut profile = profile.clone();
-    profile["python_modules"] = Value::Array(modules);
-    plan.insert("memory_profile".into(), profile);
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
     #[test]
-    fn entrypoints_follow_the_python_grammar() {
-        for good in ["a:f", "a.b.c:_f1", "pkg.ops:transform"] {
-            assert!(parse_entrypoint(&json!(good)).is_ok(), "{good}");
-        }
-        for bad in ["a", "a:", ":f", "a..b:f", "a:1f", "a:f g", ".a:f", "a.:f"] {
-            assert!(parse_entrypoint(&json!(bad)).is_err(), "{bad}");
-        }
-        assert!(parse_entrypoint(&json!(3)).is_err());
+    fn native_library_paths() {
         assert!(parse_native_entrypoint(&json!("n/k.so:f")).is_ok());
         for bad in [
             "/n/k.so:f",
@@ -402,9 +216,11 @@ mod tests {
     fn a_signature_belongs_to_a_native_export_only() {
         let sig = json!({"params": [], "returns": []});
         let native = json!({"source": "tvm_ffi", "entrypoint": "k.so:f", "signature": sig});
-        assert_eq!(stage_export(&native).unwrap().0, Origin::TvmFfi);
+        assert_eq!(stage_export(&native).unwrap(), "k.so:f");
         let installed = json!({"source": "installed", "entrypoint": "a:f", "signature": sig});
-        assert!(format!("{:#}", stage_export(&installed).unwrap_err()).contains("only a tvm_ffi"));
+        assert!(
+            format!("{:#}", stage_export(&installed).unwrap_err()).contains("requires a tvm_ffi")
+        );
         assert!(stage_export(&json!({"source": "other", "entrypoint": "a:f"})).is_err());
         assert!(stage_export(&json!(7)).is_err());
     }

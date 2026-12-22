@@ -1,4 +1,4 @@
-//! Replay one stream through the public Rust client. The Python harness owns the service.
+//! Replay one stream through the public Rust client.
 use anyhow::{ensure, Result};
 use muxrt::{Client, InputChunk};
 use serde_json::{json, Value};

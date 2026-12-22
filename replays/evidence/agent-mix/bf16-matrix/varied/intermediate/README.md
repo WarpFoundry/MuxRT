@@ -25,28 +25,7 @@ command twice in a clean cache with the updated release and a 10000 MiB
 limit. To verify the archived runs from the repository root, use the
 vLLM test environment with MODEL pointing to the same BF16 checkpoint.
 
-```sh
-PYTHONPATH=replays/benchmarks/native_stock python - "$MODEL" <<'PY'
-from check_client_burst import (Path, check_budget, four_panel, identity,
-    measure_stream, read, schedule_digest, varied_bursts, verify)
-import sys
-model = Path(sys.argv[1])
-root = Path("replays/evidence/agent-mix/bf16-matrix/varied")
-panel, _ = varied_bursts(four_panel(model, 93624173))
-expected = dict(identity(model), seed=93624173, schedule=schedule_digest(panel))
-for name in ("layouts/base", "intermediate/first", "intermediate/second"):
-    row = read(root, name)
-    verify(row, expected, "muxrt", "bf16")
-    assert check_budget(row, 10000)
-    rates, _, ids, _ = measure_stream(panel, row["trials"], None)
-    if name == "layouts/base":
-        assert row["layout"] is None
-        reference = ids
-    else:
-        assert row["layout"] == "gate-cache-15" and ids == reference
-    print(name, rates[:2])
-PY
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 ## Calibration and sharing
 

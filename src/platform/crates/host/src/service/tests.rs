@@ -1,6 +1,5 @@
-#[path = "../../../../../../tests/support/linear.rs"]
-mod linear;
 use super::*;
+use crate::linear;
 use std::fs;
 
 #[test]
@@ -10,7 +9,8 @@ fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empt
     let fixture = tempfile::tempdir()?;
     let catalog_path = fixture.path().join("catalog.json");
     fs::write(&catalog_path, linear::catalog(&example)?)?;
-    for name in ["worker.py", "weights.json"] {
+    {
+        let name = "weights.json";
         fs::copy(example.join(name), fixture.path().join(name))?;
     }
     let request = serde_json::from_slice(&fs::read(example.join("requests.jsonl"))?)?;
@@ -117,7 +117,8 @@ fn late_load_step_and_retirement_cannot_settle_a_replacement() -> Result<()> {
     let fixture = tempfile::tempdir()?;
     let path = fixture.path().join("catalog.json");
     fs::write(&path, linear::catalog(&example)?)?;
-    for name in ["worker.py", "weights.json"] {
+    {
+        let name = "weights.json";
         fs::copy(example.join(name), fixture.path().join(name))?;
     }
     let request = serde_json::from_slice(&fs::read(example.join("requests.jsonl"))?)?;
@@ -186,10 +187,9 @@ fn drain_waits_for_resident_worker_teardown() -> Result<()> {
         example.join("weights.json"),
         fixture.path().join("weights.json"),
     )?;
-    let mut worker = fs::read_to_string(example.join("worker.py"))?;
-    worker
-        .push_str("\nimport time\ntime.sleep(0.05)\nPath(__file__).with_name('retired').touch()\n");
-    fs::write(fixture.path().join("worker.py"), worker)?;
+    let mut record: serde_json::Value = serde_json::from_str(&linear::catalog(&example)?)?;
+    record["plugins"]["projector"]["args"] = serde_json::json!(["retire"]);
+    fs::write(&catalog, serde_json::to_vec(&record)?)?;
     let request = serde_json::from_slice(&fs::read(example.join("requests.jsonl"))?)?;
     let (tx, rx) = mpsc::channel();
     let (reply, response) = mpsc::channel();

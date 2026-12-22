@@ -18,11 +18,10 @@ pub(super) fn builder(entry: &str) -> Result<Command> {
         .join("../libexec/muxrt-graph");
     let builder = root.join(entry);
     ensure!(
-        builder.join("__main__.py").is_file() && root.join("worker").is_file(),
-        "install the matching muxrt-graph-builder archive alongside bin/muxrt"
+        builder.join("import").is_file() && root.join("worker").is_file(),
+        "install the native graph worker and external AxonMill importer alongside bin/muxrt"
     );
-    let mut command = Command::new("python3");
-    command.args(["-I", "-B"]).arg(builder);
+    let command = Command::new(builder.join("import"));
     Ok(command)
 }
 
@@ -37,7 +36,7 @@ pub(super) fn dispatch() -> Result<bool> {
         if let Some(mode) = args.next() {
             if mode == "--graph" {
                 return Err(builder("")?.args(args).exec())
-                    .context("cannot start python3 for offline graph import");
+                    .context("cannot start offline graph importer");
             }
             #[cfg(not(feature = "checkpoint-providers"))]
             ensure!(mode == "--help", "expected {USAGE}");

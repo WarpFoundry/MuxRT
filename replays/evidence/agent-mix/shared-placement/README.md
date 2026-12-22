@@ -67,29 +67,7 @@ j to an empty absolute directory, and model and sm to the two checkpoint
 directories. Use the same installed plugins. Recalibration may change
 the choices. The checker expects the assignments recorded here.
 
-```bash
-ext=extensions/dense-cuda
-export MUXRT_CACHE="$j/cache" MUXRT_CPU_PLACEMENT=pair MUXRT_LOCAL_STORAGE=reference
-export PYTHONPATH="$T:$PYTHONPATH"
-python - "$cli" "$j" "$model" "$sm" <<'PY'
-import sys
-from pathlib import Path
-from profile_layouts import prepare, calibrate
-cli, j, q, s = map(Path, sys.argv[1:])
-for m, root, p, b, n in [(q,j/'q','qk-norm',2884,64),(s,j/'s','plain',5328,1)]:
-    dep = prepare(cli,m,b,root)
-    calibrate(cli,dep,Path('extensions/dense-cuda')/p/'plugin.json',m,root,n,single_profile=n==64)
-PY
-jq -s ' {models:[.[0].models[0]+{path:"q/package",prewarm:true},.[1].models[0]+{path:"s/package",prewarm:true}],memory_limits_mib:(.[0].memory_limits_mib|map_values(7100))}' "$j/q/deploy.json" "$j/s/deploy.json" >"$j/deploy.json";
-"$old" resolve "$j/deploy.json" >"$j/old.json"
-"$cli" resolve "$j/deploy.json" >"$j/new.json"
-python "$T/shared_placement.py" "$cli" "$j/replay.json" --catalogs "$j/old.json" "$j/new.json" --models "$model" "$sm" --profiles "$ext/qk-norm/plugin.json" "$ext/plain/plugin.json" --budget 7100 --seed 20261219
-jq '.batches[0].first_output_target_us=24000' "$j/s/work.json" >"$j/s/target.json"
-"$cli" tune "$j/s/deploy.json" "$j/s/target.json" >"$j/s/target-report.json"
-"$cli" resolve "$j/deploy.json" >"$j/target.json"
-python "$T/shared_placement.py" "$cli" "$j/latency.json" --catalogs "$j/new.json" "$j/target.json" --models "$model" "$sm" --profiles "$ext/qk-norm/plugin.json" "$ext/plain/plugin.json" --budget 7100 --seed 20261219
-python "$T/shared_placement.py" "$cli" "$j/priority.json" --catalogs "$j/target.json" "$j/target.json" --prioritize-short --models "$model" "$sm" --profiles "$ext/qk-norm/plugin.json" "$ext/plain/plugin.json" --budget 7100 --seed 20261219
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 ## Automatic ordering with the same latency placement
 

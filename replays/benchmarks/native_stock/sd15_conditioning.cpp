@@ -1,4 +1,4 @@
-// CPU-only oracle probe for the native plugin, built by sd15_conditioning.py.
+// CPU-only oracle probe for the native plugin.
 #include "conditioning.hpp"
 #include <iostream>
 int main(int argc,char** argv) {

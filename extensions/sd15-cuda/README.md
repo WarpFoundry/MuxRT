@@ -36,14 +36,7 @@ The tokenizer does not repair mojibake or expand HTML entities.
 From the repository root with a CUDA compiler, nlohmann JSON headers and
 an external test environment containing Transformers, Diffusers and Torch
 
-```sh
-model=$HOME/models/stable-diffusion-v1-5
-tests=replays/benchmarks/native_stock
-python3 "$tests/sd15_conditioning.py" "$model"
-nvcc -std=c++17 -arch=compute_80 -code=compute_80 -O3 -Iextensions/sd15-cuda \
-  "$tests/sd15_clip.cu" -o /tmp/sd15-clip
-python3 "$tests/sd15_clip.py" "$model" /tmp/sd15-clip
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 On an RTX 5060 Ti the seven token sequences matched exactly. Both DDIM
 coefficients matched within 5e-6 at each of 20 steps. With the three
@@ -61,12 +54,7 @@ quality probe and must be omitted from performance measurements.
 For native image verification, use the same variables and reference directory
 as above. The check requires NumPy and Pillow.
 
-```sh
-nvcc -std=c++17 -arch=compute_80 -code=compute_80 -O3 -Iextensions/sd15-cuda \
-  -Isrc/platform/native/include "$tests/sd15_image.cu" -o /tmp/sd15-image
-python3 "$tests/sd15_quality.py" "$model" /tmp/sd15-reference /tmp/sd15-native \
-  --probe /tmp/sd15-image --muxrt "$HOME/.local/bin/muxrt"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 The probe returns intermediate latents at steps 1 and 20. The service
 must match its decoded RGB bytes and yield exactly 22 phases. The RGB SSIM
@@ -101,17 +89,7 @@ Compile the current sd15_image.cu probe twice using the same compiler flags.
 Point the extension include directory at each source tree in turn. Use
 the current probe for both runs because older probes only emit two steps.
 
-```sh
-tests=replays/benchmarks/native_stock
-for version in baseline candidate; do
-  tree="$WORK/$version"
-  nvcc -std=c++17 -O3 -arch=compute_80 -code=compute_80 \
-    -I"$tree/extensions/sd15-cuda" -I"$tree/src/platform/native/include" \
-    -I"$tree/src/plugins/devices/cuda/native/include" \
-    "$tests/sd15_image.cu" -o "$WORK/$version-image"
-done
-python3 "$tests/sd15_latents.py" "$model" "$WORK/baseline-image" "$WORK/candidate-image"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 The driver enables all-step output only in the child probes. It checks
 20 FP16 states per prompt followed by the complete RGB image. Run the
@@ -137,10 +115,7 @@ still use plugin-defined wiring.
 Build both plugin directories with their respective build.sh scripts.
 Use the host with its GPU probe installed next to it.
 
-```sh
-python3 replays/benchmarks/native_stock/sd15_blocks.py "$HOST" "$model" \
-  "$WORK/baseline/sd15" "$WORK/candidate/sd15"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 The replay rejects unsupported block types, checks the device reservation
 and compares all output bytes by digest in whole-step, single-block and
@@ -154,12 +129,7 @@ inspection and execution. The default sequence was captured with AxonMill
 c4fea85. An external import replaces it before inspection. The same native
 executor serves both cases. See [builder usage](../../builders/graph/README.md#sd15-vae-解码图导入).
 
-```sh
-# In the AxonMill checkout
-python3 -m axonmill.compilers.export_vae "$model" "$EXPORTS"
-# In the MuxRT checkout, with the sd15_image probe built above
-python3 replays/benchmarks/native_stock/sd15_import.py "$model" "$EXPORTS" --probe "$PROBE"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 The replay rebuilds both descriptors from an empty VAE template. It checks
 invalid residual edges, mismatched biases and incorrect RGB dimensions.

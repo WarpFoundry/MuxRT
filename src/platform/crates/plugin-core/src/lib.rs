@@ -7,7 +7,7 @@
 //! * [`legacy`] reads the old per-mechanism declarations as typed exports.
 //! * [`retire::Registry`] retires a failed or replaced provider together with what depends on it.
 //! * [`contract::Contract`] is matched structurally through [`schema::is_subtype`].
-//! * [`manifest::Manifest`] declares one plugin unit: its ID, ABI, exports and imports.
+//! * [`manifest::Manifest`] declares one plugin unit: its ID, ABI and native sources.
 //! * [`operators::resolve`] resolves versioned operator contracts against provider capabilities into the artifact lock.
 //! * [`load::Pending`] is what a launch must confirm before it is published as [`load::Active`].
 pub mod activation;

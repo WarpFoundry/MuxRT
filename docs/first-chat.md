@@ -7,7 +7,7 @@ inventory and available memory directly from the driver. An offline chat
 with a cached recipe needs no command-line GPU tools. Initial downloads
 still use curl. The packaged worker contains the CUDA runtime and PTX. The driver compiles the PTX on first use. Allow 3 GiB of
 free GPU memory for the default model. Keep `bin/` and `plugins/` together.
-There is no Python environment or server to start.
+The local CLI runs directly without a server.
 
 ## Ask a question
 
@@ -671,63 +671,3 @@ Each directory under `plugins/` contains a profile and an executable named
 the discovery root. Move a profile outside that directory to disable it for
 new imports. Ambiguous profiles and unsupported architectures fail explicitly.
 Previously imported deployments keep their own worker copy.
-
-## Optional offline graph import
-
-Extract the matching muxrt-graph-builder archive next to the original archive
-into the same parent directory. Activate a trusted Python virtual environment
-with ONNX for .onnx or Torch for .pt2. The standalone graph command accepts the supported BF16 subset.
-The importer runs python3 in isolated mode and uses the bundled CUDA worker.
-
-```sh
-bin/muxrt import --graph model.onnx new-directory
-bin/muxrt run new-directory/deploy.json < requests.jsonl
-```
-
-Add `--plan plan.json` to import a matching external prefix plan. For deployment,
-copy the complete generated directory and the original host distribution.
-The graph builder under libexec/muxrt-graph can be removed after import.
-
-### Use one resident SDK session
-
-The native host can run one plan directly. With `--reuse` it processes
-requests sequentially until EOF. If the deployment contains multiple
-plans, use `bin/muxrt resolve new-directory/deploy.json` and pass the
-chosen plan ID after the deployment path.
-
-```sh
-bin/muxrt stream new-directory/deploy.json --reuse < requests.jsonl
-```
-
-Each input line is a request or a continuation. For example, a greedy graph
-with a compatible vocabulary and at least six rows can pause after one ID
-and accept three more generation steps.
-
-```jsonl
-{"id":"a","model":"graph","task":"forward","input":{"token_ids":[1,8,15],"max_new_tokens":1,"more_generation":true}}
-{"sequence":0,"end":true,"data":{"max_new_tokens":3}}
-```
-
-Wait for a `partial` reply before sending a continuation. The final `ok`
-contains all generated IDs. Start the next request only after that reply.
-Without `--reuse` the command exits after the first complete request.
-Invalid input ends the process with a nonzero status. Use `muxrt run` or
-`muxrt serve` for shared scheduling.
-
-### Import an exported DDPM step
-
-For a trusted FP32 DDPM CIFAR-10 32 checkpoint, install the native DDPM
-plugin and graph builder on the build machine. Use Python 3.11 or later
-with NumPy, safetensors and the source framework. Choose a new destination.
-
-```sh
-bin/muxrt import "$CHECKPOINT" image-model --graph denoiser.onnx
-echo '{"model":"ddpm-cifar10-32","task":"diffuse","id":"image","input":{"seed":123,"steps":7}}' | \
-    bin/muxrt run image-model/deploy.json
-```
-
-The model name is the checkpoint directory name. Use `denoiser.pt2` for
-Torch export. An optional `--plan FILE` accepts matching implementation
-choices. The package contains its own copy of the checkpoint files and the
-installed native worker. The source export, checkpoint, graph builder and
-plugin directory are unnecessary when running this deployment.

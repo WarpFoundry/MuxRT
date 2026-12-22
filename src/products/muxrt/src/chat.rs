@@ -84,11 +84,6 @@ fn prepare_checkpoint(path: &Path, root: &Path, dest: &Path) -> Result<()> {
 }
 
 fn load_executor(root: &Path, out: &Path) -> Result<(muxrt::Executor, String)> {
-    ensure!(
-        env::var_os("MUXRT_CATALOG_TOOL").is_none()
-            && env::var_os("MUXRT_CATALOG_ADAPTERS").is_none(),
-        "unset catalog adapter overrides for native inference"
-    );
     let mut catalog = muxrt::load_catalog(&out.join("deploy.json"))?;
     for plan in &mut catalog.plans {
         muxrt::pin_local_release(plan, root)?;

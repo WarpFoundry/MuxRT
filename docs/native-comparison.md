@@ -97,30 +97,7 @@ checkpoint directory and PROFILE to the corresponding stock plugin.json.
 Use a fresh OUT directory. Run from replays/benchmarks/native_stock in Bash
 with each engine's dependencies available. Keep the GPU exclusive.
 
-```bash
-set -e
-for ref in sglang vllm; do
-  cap=6144
-  if [[ $ref == vllm ]]; then cap=2304; fi
-  dir="$OUT/$ref/$(basename "$MODEL")"
-  mkdir -p "$dir"
-  for tag in bf16 bf16-reverse; do
-    engines=("$ref" muxrt)
-    if [[ $tag == bf16-reverse ]]; then engines=(muxrt "$ref"); fi
-    for engine in "${engines[@]}"; do
-      opts=()
-      case "$engine" in
-        muxrt) opts=(--binary "$HOST") ;;
-        sglang) opts=(--sglang) ;;
-      esac
-      python3 client_burst.py "$MODEL" "$dir/$tag-$engine.json" --isolate-first \
-        --sequence-profile "$PROFILE" --width 4 --budget-mib "$cap" "${opts[@]}"
-    done
-  done
-done
-python3 check_bf16_release.py "$OUT" --seed 408024 --case "$MODEL" "$PROFILE" 6144 2304 \
-  --archive "$ARCHIVE" --report "$OUT/summary.json"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 The first-output proxy includes the first token. Decode starts once all
 streams have emitted a token. Check both orders independently. Exit 1 with
@@ -140,31 +117,7 @@ objective set `policy=()` in both calibration and verification. The
 reference environments must provide matching packages. Activate the
 appropriate Python environment for each command.
 
-```bash
-set -e
-policy=(--prefer-memory)
-export MUXRT_LOCAL_STORAGE=reference
-for ref in vllm sglang; do
-  cap=2304
-  if [[ $ref == sglang ]]; then cap=6144; fi
-  dir="$OUT/$ref/$(basename "$MODEL")"
-  mkdir -p "$dir"
-  export MUXRT_CACHE="$dir/cache"
-  python3 profile_layouts.py "$HOST" "$MODEL" "$PROFILE" "$cap" \
-    --prepare-bundle "$dir/bundle" --completion-slack-pct 2 "${policy[@]}" > "$dir/calibration.json"
-  for item in "bf16-$ref" bf16-muxrt bf16-reverse-muxrt "bf16-reverse-$ref"; do
-    opts=()
-    case "$item" in
-      *-muxrt) opts=(--binary "$HOST" --calibrated-bundle "$dir/bundle") ;;
-      *-sglang) opts=(--sglang) ;;
-    esac
-    python3 client_burst.py "$MODEL" "$dir/$item.json" --isolate-first --seed 408024 \
-      --sequence-profile "$PROFILE" --width 4 --budget-mib "$cap" "${opts[@]}"
-  done
-done
-python3 check_bf16_release.py "$OUT" --seed 408024 --case "$MODEL" "$PROFILE" 6144 2304 \
-  --calibrated-archive "$ARCHIVE" "${policy[@]}" --report "$OUT/summary.json"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 Calibration uses four prompts from seed 94724631 and 64 generated tokens.
 The checker regenerates that schedule, checks the release binaries and
@@ -186,26 +139,7 @@ directory for each series. The runner rejects an existing environment,
 raw records or summary. For large checkpoints put TMPDIR on a volume with
 room for local copies and isolate the compiler caches for this run.
 
-```sh
-set -eu
-mkdir "$OUT"
-archive="$DIST/muxrt-$VERSION-linux-x86_64.tar.gz"
-tests=replays/benchmarks/native_stock
-.github/scripts/smoke-graph-suite.sh "$VERSION" "$DIST" "$OPTIMIZER" "$EXPORTS" \
-    "$MODELS/ddpm-cifar10-32" > "$OUT/graph.json"
-"$MEDIA_PY" "$tests/archive_suite.py" "$archive" "$OUT/graph.json" \
-    "$MODELS" "$JFK" "$SD_REFERENCE" > "$OUT/media.json"
-stage=$(mktemp -d)
-trap 'rm -r -- "$stage"' EXIT
-export TMPDIR="$stage" XDG_CACHE_HOME="$stage/cache" VLLM_CACHE_ROOT="$stage/vllm"
-export TORCHINDUCTOR_CACHE_DIR="$stage/inductor" TRITON_CACHE_DIR="$stage/triton" CUDA_CACHE_PATH="$stage/cuda"
-tar -C "$stage" -xzf "$archive"
-binary="$stage/muxrt-$VERSION-linux-x86_64/bin/muxrt"
-"$ASR_PY" "$tests/whisper_bench.py" "$binary" "$MODELS/whisper-tiny" \
-    "$CT2_TINY" "$JFK" "$OUT/asr"
-"$VLLM_PY" "$tests/qwen_bench.py" "$binary" "$MODELS/Qwen3-0.6B" "$OUT/text"
-python3 -S "$tests/check_archive.py" "$OUT" --require-pass > "$OUT/resident.json"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 Use the [frozen speech conversion](../replays/evidence/whisper-tiny/README.md)
 and [image fixtures](../replays/evidence/sd15/README.md). The image check

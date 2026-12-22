@@ -5,13 +5,11 @@ pub use affinity::{with_cpu_placement, with_stream_placement};
 pub mod cli;
 mod deployment;
 mod install;
-mod installed_modules;
-pub use installed_modules::install_module_check;
 #[cfg(feature = "scheduler")]
 mod service;
 mod settings;
 mod stream;
-pub use deployment::{install_adapter_tools, load_catalog, resolve_cloud};
+pub use deployment::{load_catalog, resolve_cloud};
 pub use stream::stream_jsonl;
 pub mod launch;
 mod launch_leases;
@@ -465,3 +463,9 @@ impl Executor {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/linear.rs"]
+mod linear;
+#[cfg(test)]
+use linear::worker as native;

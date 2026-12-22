@@ -1,1 +1,1 @@
-{"abi": 1, "model": "\u6a21\u578b", "tasks": ["a"], "files": ["\u00e9.py"], "targets": {"linux-host": {"resident_mib": {"cpu:0": 1}, "work_mib": {}, "session_mib": {}}}}
+{"abi": 1, "model": "\u6a21\u578b", "tasks": ["a"], "files": ["\u00e9.bin"], "targets": {"linux-host": {"resident_mib": {"cpu:0": 1}, "work_mib": {}, "session_mib": {}}}}

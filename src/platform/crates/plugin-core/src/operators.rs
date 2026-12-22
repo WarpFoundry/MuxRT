@@ -21,8 +21,6 @@
 //! fallback listing that key in its `quants` serves it. There is no implicit dequantization:
 //! a quantized requirement nothing serves is rejected, even with a fallback, unless that
 //! fallback lists the scheme. A requirement without `quant` resolves exactly as before.
-//! The Python twin is `runtime.operator_registry`; both
-//! read the cases in `tests/operator_cases.json`.
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -31,7 +29,7 @@ use std::num::NonZeroU32;
 
 /// The lock format this module writes.
 pub const LOCK_VERSION: u32 = 1;
-/// Receipt fields per contract, in the order the Python twin reports them.
+/// Receipt fields per contract, in wire order.
 pub const RECEIPT_FIELDS: [&str; 5] = [
     "contract",
     "implementation",
@@ -443,7 +441,7 @@ mod tests {
     fn the_first_capable_provider_wins() {
         let caps = [
             cap("paged_attn@1", "cuda", &["bf16"], Some(256)),
-            cap("paged_attn@1", "triton", &["bf16"], None),
+            cap("paged_attn@1", "optimized", &["bf16"], None),
         ];
         let lock = resolve(&[req("paged_attn@1", "bf16", Some(128), false)], &caps).unwrap();
         assert_eq!(
@@ -453,7 +451,7 @@ mod tests {
         let lock = resolve(&[req("paged_attn@1", "bf16", Some(512), false)], &caps).unwrap();
         assert_eq!(
             lock.operators["paged_attn@1"].provider.as_deref(),
-            Some("triton")
+            Some("optimized")
         );
     }
 
@@ -461,7 +459,7 @@ mod tests {
     fn every_requirement_on_a_contract_shares_one_implementation() {
         let caps = [
             cap("paged_attn@1", "cuda", &["bf16"], Some(256)),
-            cap("paged_attn@1", "triton", &["bf16", "fp16"], None),
+            cap("paged_attn@1", "optimized", &["bf16", "fp16"], None),
         ];
         let reqs = [
             req("paged_attn@1", "bf16", None, false),
@@ -470,7 +468,7 @@ mod tests {
         let lock = resolve(&reqs, &caps).unwrap();
         assert_eq!(
             lock.operators["paged_attn@1"].provider.as_deref(),
-            Some("triton")
+            Some("optimized")
         );
     }
 
@@ -478,7 +476,7 @@ mod tests {
     fn a_missing_contract_falls_back_or_is_rejected_with_reasons() {
         let caps = [
             cap("paged_attn@2", "cuda", &["bf16"], None),
-            cap("paged_attn@1", "triton", &["fp16"], None),
+            cap("paged_attn@1", "optimized", &["fp16"], None),
         ];
         let lock = resolve(&[req("paged_attn@1", "bf16", None, true)], &caps).unwrap();
         let choice = &lock.operators["paged_attn@1"];
@@ -488,7 +486,7 @@ mod tests {
         );
         let reason = choice.fallback_reason.as_deref().unwrap();
         assert!(
-            reason.contains("triton/triton_impl: dtype bf16")
+            reason.contains("optimized/optimized_impl: dtype bf16")
                 && reason.contains("cuda: offers paged_attn@2"),
             "{reason}"
         );
@@ -524,7 +522,7 @@ mod tests {
     fn quantized_requirements_need_a_kernel_for_their_scheme() {
         let mut awq = cap("matmul@1", "cuda", &["bfloat16"], None);
         awq.quants = vec!["awq_int4/g128/float16".into()];
-        let plain = cap("matmul@1", "torch", &["bfloat16"], None);
+        let plain = cap("matmul@1", "reference", &["bfloat16"], None);
         let mut want = req("matmul@1", "bfloat16", None, false);
         want.layout = "paged".into();
         want.quant = Some("awq_int4/g128/float16".into());

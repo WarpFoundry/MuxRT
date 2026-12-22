@@ -1,4 +1,3 @@
-//! The Python planner keeps its own copy of the legacy role table. Both read this file.
 use plugin_core::legacy::ROLES;
 use serde::Deserialize;
 use std::collections::BTreeMap;

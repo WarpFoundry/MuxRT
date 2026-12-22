@@ -31,29 +31,7 @@ Run from MuxRT with absolute HOST, AXONMILL and fresh WORK paths. Use
 an environment with both export dependencies, CUDA and NVML bindings.
 Set ARCH to the local CUDA architecture (sm_120 here).
 
-```sh
-R=$PWD/replays/evidence/graph-checkpoint/region-selection
-(cd "$AXONMILL" && python3 -B -c '
-from tests.check_operator_import import check
-from pathlib import Path
-import sys
-check(*map(Path, sys.argv[1:]))' "$HOST" "$WORK")
-for n in 64 128; do
-  nvcc -std=c++17 -arch="$ARCH" -shared -Xcompiler -fPIC -DDEMO_THREADS=$n \
-    -I"$(dirname "$HOST")/../libexec/muxrt-graph" \
-    tests/fixtures/graph_operator/provider.cu -o "$WORK/$n.so"
-done
-PYTHONPATH="$AXONMILL" python3 -Bm axonmill.compilers.compete_regions \
-  --muxrt "$HOST" --base "$WORK/onnx" --base "$WORK/pt2" \
-  --candidate small "$WORK/64.so" fixtures.native_candidates:square \
-  --candidate standard "$WORK/128.so" fixtures.native_candidates:square \
-  --candidate wrong "$WORK/128.so" fixtures.native_candidates:incorrect \
-  --measure replays.benchmarks.graph_variants:compare --max-session-mib 1 \
-  --screen "$R/screen.json" --holdout "$R/holdout.json" --repeats 31 \
-  --output "$WORK/final"
-"$HOST" import --graph --select "$WORK/final/competition/policy.json" \
-  "$WORK/final" --max-session-mib 1
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 To verify the recorded decision offline, decompress [ONNX](run-0.json.gz)
 and [Torch](run-1.json.gz) into WORK and run the following from AxonMill.

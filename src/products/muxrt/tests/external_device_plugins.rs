@@ -1,21 +1,12 @@
 //! `MUXRT_DEVICE_PLUGINS` names device plugin executables that the product connects at start.
 
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+use std::{fs, os::unix::fs::PermissionsExt};
 
 #[test]
 fn listed_device_plugins_are_connected_after_the_builtin_ones() {
     let dir = tempfile::tempdir().unwrap();
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../platform/crates/device-api/tests/fixtures/device_plugin.py");
     let plugin = dir.path().join("fixture-plugin");
-    fs::write(
-        &plugin,
-        format!(
-            "#!/bin/sh\nexec python3 -I '{}' \"$@\"\n",
-            fixture.display()
-        ),
-    )
-    .unwrap();
+    fs::copy(native::worker(), &plugin).unwrap();
     fs::set_permissions(&plugin, fs::Permissions::from_mode(0o755)).unwrap();
     let missing = dir.path().join("missing-plugin");
 
@@ -40,3 +31,6 @@ fn listed_device_plugins_are_connected_after_the_builtin_ones() {
     #[cfg(not(feature = "intel-npu"))]
     assert_eq!(ids, ["cuda", "fixture"]);
 }
+
+#[path = "../../../../tests/support/worker.rs"]
+mod native;

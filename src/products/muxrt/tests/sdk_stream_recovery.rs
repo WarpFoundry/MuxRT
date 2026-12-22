@@ -1,7 +1,6 @@
 //! Recover only an acknowledged, still-current input boundary after actual child exit.
 use muxrt::{Catalog, Executor, InputChunk, Request};
 use serde_json::json;
-use std::{fs, path::Path};
 
 #[test]
 fn recovery_rejects_stale_outputs_and_keeps_other_sessions() -> anyhow::Result<()> {
@@ -12,39 +11,14 @@ fn recovery_rejects_stale_outputs_and_keeps_other_sessions() -> anyhow::Result<(
 
 fn check_recovery(combine_source: bool) -> anyhow::Result<()> {
     let folder = tempfile::tempdir()?;
-    let entry = folder.path().join("counter.py");
-    fs::write(
-        &entry,
-        r#"import os
-class State:
-    def __init__(self,n): self.n=n
-    def append(self,chunk):
-        self.n += chunk["data"]
-        if chunk["data"] == -1: os._exit(73)
-class Model:
-    checkpoint_format="counter"
-    def open(self,task,data): return State(data)
-    def step(self,s):
-        if s.n > 2: return {"phase":"end","output":s.n}
-        return {"phase":"wait","input_boundary":{"update":s.n}}
-    def checkpoint_size(self,s): return 1
-    def write_checkpoint(self,s,stream): stream.write(bytes([s.n]))
-    def read_checkpoint(self,task,stream): return State(stream.read(1)[0])
-def load_model(context):
-    model = Model()
-    model.input_tick = context["plan"]["options"]["combine"]
-    return model
-"#,
-    )?;
-    let driver = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../platform/python/runtime/package_worker.py");
+
     let plan = |id| {
         json!({"id":id,"model":"counter","tasks":["count"],"compute":["cpu"],"plugin":"worker",
-        "resident_mib":{},"work_mib":{},"session_mib":{},"options":{"entry":entry,"revision":"one",
+        "resident_mib":{},"work_mib":{},"session_mib":{},"options":{"revision":"one",
         "combine": if id == "src" {combine_source} else {!combine_source}}})
     };
     let catalog: Catalog = serde_json::from_value(json!({"version":1,"devices":{"cpu":1},
-        "plugins":{"worker":{"program":"python3","args":[driver]}},"plans":[plan("src"),plan("dst")]}))?;
+        "plugins":{"worker":{"program":native::worker(),"args":["stream"]}},"plans":[plan("src"),plan("dst")]}))?;
     let load = |id| Executor::load(&catalog, id, folder.path());
     let job = |id| -> Request {
         serde_json::from_value(json!({"id":id,"task":"count","input":1})).unwrap()
@@ -114,3 +88,6 @@ def load_model(context):
     }
     Ok(())
 }
+
+#[path = "../../../../tests/support/worker.rs"]
+mod native;

@@ -98,10 +98,7 @@ Reimport the checkpoint after changing the descriptor.
 To exercise generic dense inspection and live batch transitions with
 SmolLM2-135M-Instruct, set SMALL to the local checkpoint directory.
 
-```sh
-python3 extensions/dense-cuda/tests/paged_policy.py "$root/plugins/plain" "$SMALL"
-python3 extensions/dense-cuda/tests/four.py "$root" "$SMALL"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 The generic BF16 plan carries `paged_kv_dtype` and `paged_kv_bytes`
 through resolution. The worker checks both before loading weights. Its
@@ -733,9 +730,7 @@ and the base plan are unchanged. Reimport to apply a new policy.
 For the CUDA 13 inspection test use the installed plugin and three
 local checkpoint paths.
 
-```sh
-python3 extensions/dense-cuda/tests/reduction_policy.py "$root/plugins/qk-norm" "$BF" "$FP" "$SMALL"
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 ### Qwen3-4B BF16 decode caches
 
@@ -1193,13 +1188,7 @@ nlohmann JSON headers and jq. It checks eight greedy tokens each for six- and ei
 using serial dense FP64 attention and an independent CPU forward. It shares
 the checked tensor reader with the worker.
 
-```sh
-python3 -m tests.plugins.native_paged_attention  # optional development harness
-export MUXRT_CACHE="$HOME/.cache/muxrt/.muxrt-cache"
-extensions/dense-cuda/tests/check.sh "$APP" ~/models/Qwen3-0.6B qk-norm
-extensions/dense-cuda/tests/check.sh "$APP" ~/models/Qwen3-4B qk-norm
-extensions/dense-cuda/tests/check.sh "$APP" ~/models/SmolLM2-135M-Instruct plain
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 See the [hardware replay](../../replays/evidence/native-checkpoint/README.md)
 for the original inputs, measured discrepancies and the two-session check.

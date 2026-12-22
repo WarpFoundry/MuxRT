@@ -21,6 +21,9 @@ jobs:
           toolchain: "1.88.0"
           components: rustfmt, clippy
 
+      - name: Enforce native-only workspace
+        run: .github/scripts/check-native.sh
+
       - name: Formatting
         run: cargo fmt --all --check
 
@@ -37,10 +40,6 @@ jobs:
         with:
           toolchain: "1.88.0"
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: System headers for native plugin tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nlohmann-json3-dev
 
@@ -52,10 +51,6 @@ jobs:
 
       - name: Check CUDA runtime library selection without a GPU
         run: sh src/plugins/devices/cuda/native/tests/cublas_loader.sh
-
-      - name: Optional Python dependencies
-        # torch, onnx and a CUDA GPU are not installed; tests needing them report a skip.
-        run: python -m pip install -r requirements/service.txt
 
       - name: Build all targets
         run: cargo build --workspace --all-targets --locked
@@ -70,10 +65,3 @@ jobs:
           deps=$(cargo tree --locked -p muxrt --no-default-features -e normal --prefix none)
           if grep -E '^(dispatch|instance-batch|muxrt-device-intel-npu) ' <<< "$deps"; then exit 1; fi
           cargo test --locked -p muxrt --features intel-npu --test external_device_plugins
-
-      - name: Check installed comparison evidence without a GPU
-        working-directory: replays/benchmarks/native_stock
-        run: python -B -S -m unittest test_archive_suite
-
-      - name: Python tests
-        run: python -m tests -j 4

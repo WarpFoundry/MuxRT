@@ -1,7 +1,7 @@
 #include <muxrt/nvfp4.cuh>
 #include <cstdio>
 
-// Python owns all allocations. The benchmark synchronizes before and
+// The caller owns all allocations. The benchmark synchronizes before and
 // after this call since the two libraries can use different CUDA streams.
 extern "C" int project(unsigned char* weight, unsigned char* scales, const __nv_bfloat16* x,
                        __nv_bfloat16* out, unsigned char* scratch, void* workspace,

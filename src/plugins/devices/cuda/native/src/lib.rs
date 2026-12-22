@@ -85,7 +85,7 @@ impl OperatorProvider for Cuda {
     }
 }
 
-/// The shared device operators, which are Triton kernels that CUDA runs.
+/// Native operators provided by this CUDA device.
 const OPERATORS: &str = include_str!("../../../muxrt-operators.json");
 
 fn smi(args: &[&str]) -> Result<String> {
@@ -174,11 +174,6 @@ fn configure_pool(command: &mut Plugin, domain: &str) -> Result<()> {
     let uuid = domain
         .strip_prefix("cuda:")
         .context("invalid CUDA pool domain")?;
-    for key in ["PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF"] {
-        command
-            .env
-            .insert(key.into(), "backend:cudaMallocAsync".into());
-    }
     command
         .env
         .insert("CUDA_VISIBLE_DEVICES".into(), uuid.into());
@@ -269,7 +264,6 @@ mod tests {
         Cuda.configure_fixed_pool(&mut plugin, "cuda:GPU-1")
             .unwrap();
         assert_eq!(plugin.env["CUDA_VISIBLE_DEVICES"], "GPU-1");
-        assert_eq!(plugin.env["PYTORCH_ALLOC_CONF"], "backend:cudaMallocAsync");
     }
 
     #[test]

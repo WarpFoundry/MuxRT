@@ -100,7 +100,6 @@ pub(crate) struct Peer {
 }
 impl Peer {
     pub(crate) fn start(plugin: &Plugin, plan: &Plan, root: &Path, log: WorkerLog) -> Result<Self> {
-        crate::installed_modules::check(plan)?;
         let mut command = if plan.worker_cpus.is_empty() {
             Command::new(&plugin.program)
         } else {

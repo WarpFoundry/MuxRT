@@ -1,10 +1,8 @@
 # 增量执行计划 v1
 
-外部编译器分析模型前向计算，确定哪些值需要跨阶段保存，并生成计划、配套算子和权重。模型包在目标配置中提供可选的 `execution_plan`。已有包可以沿用自己的完整 runner。原生执行无需 Python 或 PyTorch。
 
 ## 接入路径
 
-1. 参考[两任务计划](../tests/fixtures/execution_plan/plan.json)和[配套部署配置](../tests/plugins/native_execution_plan.py)。将计划写入目标的 `execution_plan`，将状态布局写入同一目标的 `state_spec`。直接使用 catalog 时两个字段都在 `plans[]` 下。
 2. 宿主按[结构契约](../src/platform/crates/contracts/src/execution_plan.rs)校验任务覆盖、可达性、退出路径、节点顺序、状态映射与所选设备上的算子槽位。直接 SDK 与共享调度使用相同检查。每个阶段必须存在通往结束的路径，实际循环的终止条件由包提供。
 3. 按[原生样例](../tests/fixtures/execution_plan/worker.cpp)实现算子绑定和阶段决策。用 `muxrt::serve_model` 创建 [PlanModel<T>](../src/platform/native/include/muxrt/execution_plan.hpp)。工厂可以从包目录读取权重，绑定器按算子名和已选 provider 返回可调用对象。未指定槽位时 provider 为空。拒绝未知组合。加载回执包含实际绑定和 `execution_plan: {ir, state_spec}`，宿主拒绝缺失或不一致的回执。回执检查不能证明算子实现的数学正确性。
 4. 调度器每次派发一个阶段。执行器返回阶段名、工作量，以及下一阶段或最终输出。宿主继续管理准入、时间片和取消，算子负责遵守阶段预算。长阶段需要编译器拆分或算子主动分块。
@@ -30,7 +28,6 @@
 
 原生算子注册后可调用 `TensorRegistry::bind_state_input(op, provider)`。该节点只能读取一个状态，不能有普通输入、状态写入、跨轮缓存、分页布局或合批实现。后续算子仍可合批。缺少状态时运行初始化实现，存在状态时逐次从当前请求取只读张量，检查数据类型、设备域、形状和步幅。缓存计划不持有请求地址。写入者另行分配下一状态，整轮成功后才提交。初始轮的临时槽仍须保留。
 
-DDPM 的 `latent` 使用此接口。启用工作量采样时，在请求输入中同时打开 `trace_tensors` 和 `trace_state_inputs`，实际复用的样本会带有 `borrowed_state`。用 `denoise_installed.py --observations` 导出两个步骤，在 AxonMill 仓库执行 `python -m axonmill.compilers.phase_memory observations.json` 可分别估算临时张量开销。
 
 ## 逐算子工作量
 
@@ -140,10 +137,7 @@ auto model = std::make_unique<Engine>(plan, bind, finish, allow_reuse, memory);
 
 [变长向量样例](../tests/fixtures/execution_plan/batch.cpp)展示一个 CUDA 内核如何更新不同长度的循环状态。运行以下命令对照逐条执行，并验证初始合批、持续合批、退出、加入、取消、分组和失败隔离。
 
-```sh
-python3 -m tests --profile release native_tensor_batch
-MUXRT_TEST_PLAN_CUDA=1 python3 -m tests.plugins.native_tensor_batch
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 ## 完整模型接入
 
@@ -159,10 +153,6 @@ MUXRT_TEST_PLAN_CUDA=1 python3 -m tests.plugins.native_tensor_batch
 
 从仓库根目录运行，需 C++17 和 nlohmann/json。最后一项另需 NVIDIA GPU 和支持本机架构的 nvcc。
 
-```sh
-cargo build --locked --release -p muxrt --bin muxrt --example stream_input
-python3 -m tests --profile release native_execution_plan
-MUXRT_TEST_PLAN_CUDA=1 python3 -m tests --profile release native_execution_plan
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 CPU 用例包含[故障和混合状态恢复测试](../tests/fixtures/execution_plan/recovery.cpp)。CUDA 用例在偏置和累加节点启动真实内核，迭代节点仍使用标量实现。两条路径都比较 SDK 与共享调度的输出和阶段序列，并检查取消隔离和错误绑定。样例只验证协议，不能据此估算真实模型的加速比。

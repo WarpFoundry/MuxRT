@@ -35,20 +35,7 @@ Use absolute HOST, WORK and AXONMILL paths. Run from MuxRT with a fresh
 WORK and the CUDA fixture from the [row range test](../dynamic-rows/README.md)
 built at WORK/demo.so.
 
-```sh
-r=replays/evidence/graph-checkpoint/matrix-batching
-(cd "$AXONMILL" && python3 -B -c '
-import sys
-from pathlib import Path
-from tests.check_dynamic_rows import exports
-exports(Path(sys.argv[1]))' "$WORK")
-PYTHONPATH="$AXONMILL" python3 -Bm axonmill.compilers.compete_matrices \
-  --muxrt "$HOST" --source "$WORK/input.onnx" --source "$WORK/input.pt2" \
-  --measure replays.benchmarks.graph_variants:compare --max-session-mib 4 \
-  --widths 1 2 4 --scheduler round-robin --row-range 1 8 --repeats 15 \
-  --screen "$r/screen.json" --holdout "$r/holdout.json" --output "$WORK/winner"
-(cd "$AXONMILL" && python3 -Bm tests.check_matrix_batch "$HOST" "$WORK/demo.so")
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.
 
 To reproduce only the offline decision, decompress the two reports into
 WORK, then run select_regions with run-0.json, --repeat run-1.json and

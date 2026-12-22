@@ -1,6 +1,6 @@
 //! One placement and ranking policy for the service, CLI and native SDK.
 use super::{
-    binding, bridge,
+    binding,
     index::{Artifact, Entry},
     Row,
 };
@@ -224,23 +224,15 @@ pub(super) fn candidates(
                         continue;
                     }
                 };
-                let (command, mut p) = match binding::bind(
-                    entry,
-                    id,
-                    q,
-                    profile,
-                    target,
-                    extension,
-                    row.worker_python.as_deref(),
-                    &bindings,
-                ) {
-                    Ok(Some(bound)) => bound,
-                    Ok(None) => continue,
-                    Err(err) => {
-                        errors.push(err.to_string());
-                        continue;
-                    }
-                };
+                let (command, mut p) =
+                    match binding::bind(entry, id, q, profile, target, extension, &bindings) {
+                        Ok(Some(bound)) => bound,
+                        Ok(None) => continue,
+                        Err(err) => {
+                            errors.push(err.to_string());
+                            continue;
+                        }
+                    };
                 if !policy(&p, row) {
                     continue;
                 }
@@ -317,13 +309,8 @@ pub(super) fn candidates(
             .fallback_package
             .as_deref()
             .context("missing fallback")?;
-        let result = match super::fallback::describe(package, row, &filtered, extension)? {
-            Some(result) => result,
-            // An embedded `muxrt_model.py` declaration is read by the Python adapter.
-            None => bridge::bind(
-                &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python,"profile":row.profile}),
-            )?,
-        };
+        let result = super::fallback::describe(package, row, &filtered, extension)?
+            .context("missing fallback manifest")?;
         let mut rejected: Vec<String> = result
             .get("rejected")
             .map(|value| serde_json::from_value(value.clone()))

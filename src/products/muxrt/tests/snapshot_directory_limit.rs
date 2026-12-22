@@ -4,7 +4,6 @@ use muxrt::{Catalog, Client, Executor, InputChunk, Request};
 use serde_json::json;
 use std::{
     fs,
-    path::Path,
     process::{Child, Command},
     thread,
     time::{Duration, Instant},
@@ -26,8 +25,7 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
     let root = dir.path();
     let config = root.join("length");
     let imports = config.with_extension("imports");
-    let worker =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/directory_snapshot.py");
+
     let domain = format!("test:snapshot-{}", std::process::id());
     let plan = |id, step| {
         json!({"id":id, "model":"counter","tasks":["count"],"plugin":"fixture",
@@ -36,7 +34,7 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
     };
     let catalog: Catalog = serde_json::from_value(
         json!({"version":1,"devices":{(domain.as_str()):8,"cpu:0":8},
-        "plugins":{"fixture":{"program":"python3","args":[worker]}},
+        "plugins":{"fixture":{"program":native::worker(),"args":["directory"]}},
         "plans":[plan("source",1),plan("target",500)],"prewarm":["source","target"]}),
     )?;
     let job: Request =
@@ -122,3 +120,6 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
     );
     Ok(())
 }
+
+#[path = "../../../../tests/support/worker.rs"]
+mod native;

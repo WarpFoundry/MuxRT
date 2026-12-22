@@ -106,33 +106,10 @@ fn legacy_plan_can_only_charge_domains_present_in_the_catalog() -> anyhow::Resul
 fn staged_package_must_confirm_selected_providers_before_any_warmup() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
-    // This ABI worker implements the protocol directly, without the Python package loader.
-    std::fs::write(
-        dir.path().join("worker.py"),
-        r#"import json, sys
-for line in sys.stdin:
-    cmd = json.loads(line)
-    op = cmd["op"]
-    with open("operations", "a") as log:
-        print(op, file=log)
-    result = None
-    if op == "hello":
-        result = {"abi": 1}
-    if op == "load":
-        plan = cmd["plan"]
-        assert "stage_composition" not in plan
-        assert plan["stage_bindings"] == {"project": {"forward": "kernel"}}
-        result = {"stage_bindings": plan["stage_bindings"]} if plan["options"]["confirm"] else {}
-        result.update(snapshot_protocol="test", snapshot_group="one", host_checkpoint="directory-v1",
-                      verified_input_snapshot=True, model_detail="loaded")
-    print(json.dumps({"ok": result}), flush=True)
-    if op == "unload":
-        break
-"#,
-    )?;
+
     let contract = json!({"name":"matvec","version":1});
     let mut cfg = json!({"version":1,"devices":{"processor":64},
-        "plugins":{"p":{"program":"python3","args":["worker.py"]}},
+        "plugins":{"p":{"program":native::worker(),"args":["stage"]}},
         "plans":[{"id":"p","model":"any","plugin":"p","tasks":["test"],"compute":["processor"],
             "resident_mib":{},"session_mib":{},"work_mib":{},"warmup":{},
             "stage_composition":{"stages":{"project":{"forward":{"requires":contract,"provider":"kernel"}}},
@@ -172,31 +149,14 @@ for line in sys.stdin:
 fn fixed_backing_follows_the_physical_pool_of_the_provider() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
-    std::fs::write(
-        dir.path().join("worker.py"),
-        r#"import json, os, sys
-for line in sys.stdin:
-    frame = json.loads(line)
-    op = frame["op"]
-    if op == "hello":
-        with open("placement", "w") as f:
-            json.dump([os.environ["CUDA_VISIBLE_DEVICES"], os.environ["PYTORCH_ALLOC_CONF"]], f)
-    if op == "prepare_fixed_pool":
-        with open("pool", "w") as f:
-            json.dump([frame["domain"], frame["peak_mib"]], f)
-    result = {"hello": {"abi": 1}, "fixed_ready": {"backed_bytes": 1048576}}.get(op)
-    if op == "load": result = frame["plan"]["compute"]
-    print(json.dumps({"ok": result}), flush=True)
-    if op == "unload": break
-"#,
-    )?;
+
     for (queue, provider, domain, expect_pool) in [
         ("cuda:GPU-test-shared", "site", "site-memory", false),
         ("gpu-queue", "cuda", "cuda:test-domain", true),
     ] {
         let manifest = json!({"version":1,"devices":{domain:64},
             "compute_devices":{queue:{"ready":true,"provider":provider,"memory_domains":[domain]}},
-            "plugins":{"p":{"program":"python3","args":["worker.py"],"env":{"CUDA_VISIBLE_DEVICES":"site","PYTORCH_ALLOC_CONF":"site"}}},
+            "plugins":{"p":{"program":native::worker(),"args":["fixed"],"env":{"CUDA_VISIBLE_DEVICES":"site"}}},
             "plans":[{"id":"p","model":"example","tasks":["test"],"plugin":"p","compute":[queue],
                 "max_sessions":1,"fixed_memory":{"outside_pool_mib":0},
                 "resident_mib":{domain:1},"work_mib":{},"session_mib":{}}]});
@@ -212,9 +172,9 @@ for line in sys.stdin:
         assert_eq!(
             placement,
             if expect_pool {
-                json!(["test-domain", "backend:cudaMallocAsync"])
+                json!(["test-domain"])
             } else {
-                json!(["site", "site"])
+                json!(["site"])
             }
         );
         let pool = dir.path().join("pool");
@@ -233,19 +193,7 @@ for line in sys.stdin:
 fn step_program_receipts_must_fit_the_fixed_grant() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
-    std::fs::write(
-        dir.path().join("worker.py"),
-        r#"import json, sys
-for line in sys.stdin:
-    op = json.loads(line)["op"]
-    result = {"hello": {"abi": 1}, "fixed_ready": {"backed_bytes": 1048576}}.get(op)
-    if op == "load":
-        with open("receipt") as f:
-            result = {"program": json.load(f)}
-    print(json.dumps({"ok": result}), flush=True)
-    if op == "unload": break
-"#,
-    )?;
+
     let receipt = |grant: u64, high: u64| {
         json!({"abi":1,"format":"muxrt.reference","builder":"b","builder_version":"1",
             "fingerprint":"sha256:f","source_digest":"sha256:s","state_spec_digest":"sha256:x",
@@ -264,7 +212,7 @@ for line in sys.stdin:
         json!({"version":1,"devices":{"cuda:step-program-domain":64},
             "compute_devices":{"gpu-queue":{"ready":true,"provider":"cuda",
                 "memory_domains":["cuda:step-program-domain"]}},
-            "plugins":{"p":{"program":"python3","args":["worker.py"]}},
+            "plugins":{"p":{"program":native::worker(),"args":["receipt"]}},
             "plans":[plan]})
     };
     for (fixed, grant, high, error) in [
@@ -393,3 +341,6 @@ fn profiling_rejects_an_incompatible_stage_before_cache_or_device_probes() -> an
     assert!(!dir.path().join("worker-started").exists());
     Ok(())
 }
+
+#[path = "../../../../tests/support/worker.rs"]
+mod native;

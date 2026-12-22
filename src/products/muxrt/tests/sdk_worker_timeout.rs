@@ -12,10 +12,7 @@ fn replay(before_read_ms: u32, before_reply_ms: u32, received: bool) -> anyhow::
     let linear = repo.join("tests/fixtures/linear");
     let temp = tempfile::tempdir()?;
     let mut cat: Value = serde_json::from_str(&fixture::catalog(&linear)?)?;
-    cat["plugins"]["projector"]["args"] = json!([
-        repo.join("tests/fixtures/stalled_reader.py"),
-        linear.join("worker.py")
-    ]);
+    cat["plugins"]["projector"]["args"] = json!(["stall"]);
     let marker = temp.path().join("read");
     let pid_path = temp.path().join("pid");
     cat["plans"][0]["options"] = json!({"weights":linear.join("weights.json"),
@@ -55,29 +52,10 @@ fn receiving_a_reply_uses_the_budget_left_after_writing() -> anyhow::Result<()> 
 fn partial_reply_chunks_share_one_deadline_and_preserve_utf8() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
     let folder = tempfile::tempdir()?;
-    fs::write(
-        folder.path().join("worker.py"),
-        r#"import json, os, sys, time
-for line in sys.stdin:
-    req = json.loads(line)
-    if req["op"] == "load":
-        if req["plan"]["options"]["stall"]:
-            os.write(1, b'{"ok":"')
-            while True:
-                os.write(1, b'x')
-                time.sleep(.02)
-        data = json.dumps({"ok": {"text": "é" * 10000}}, ensure_ascii=False).encode() + b'\n'
-        for i in range(0,len(data),1001):
-            os.write(1,data[i:i+1001])
-    else:
-        print(json.dumps({"ok":{"abi":1} if req["op"]=="hello" else None}),flush=True)
-    if req["op"]=="unload":
-        break
-"#,
-    )?;
+
     for stall in [false, true] {
         let cat = serde_json::from_value(json!({"version":1,"devices":{"test":1},
-            "plugins":{"p":{"program":"python3","args":["worker.py"]}},
+            "plugins":{"p":{"program":fixture::worker::worker(),"args":["partial"]}},
             "plans":[{"id":"test","model":"test","plugin":"p","tasks":["infer"],"compute":["test"],
             "resident_mib":{},"session_mib":{},"work_mib":{},
             "options":{"stall":stall,"worker_timeout_ms":300}}]}))?;

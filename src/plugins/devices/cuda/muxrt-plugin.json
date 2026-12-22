@@ -5,19 +5,6 @@
   "model_types": [
     "*"
   ],
-  "exports": [
-    "allocator_trim",
-    "checkpoint_weights",
-    "device_plugin",
-    "fixed_pool",
-    "kv_pages",
-    "profile_memory",
-    "weight_context"
-  ],
-  "imports": [
-    "plugin_sdk.cache",
-    "plugin_sdk.weights"
-  ],
   "native": [
     "native/Cargo.toml",
     "native/include/muxrt/cuda_fixed_pool.hpp",
@@ -27,8 +14,5 @@
     "native/include/muxrt/paged_attention.cuh",
     "native/step_so_worker.cpp"
   ],
-  "device": {
-    "provider": "cuda",
-    "entry": "device_plugin"
-  }
+  "provider": "cuda"
 }

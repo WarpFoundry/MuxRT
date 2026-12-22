@@ -61,21 +61,4 @@ Run the competition commands outside MuxRT, omitting their old
   burst panels and a fresh synthetic BF16 checkpoint. Generate its bases
   from an empty directory with the following commands.
 
-```sh
-export PYTHONPATH="$AXONMILL"
-python3 -B - <<'PY'
-from pathlib import Path
-import torch
-from transformers import LlamaConfig, LlamaForCausalLM
-from axonmill.compilers.export_decoder import export
-torch.manual_seed(42)
-cfg = LlamaConfig(vocab_size=4096, hidden_size=64, intermediate_size=128,
-                  num_hidden_layers=1, num_attention_heads=4, num_key_value_heads=2,
-                  max_position_embeddings=64, attn_implementation="eager")
-LlamaForCausalLM(cfg).bfloat16().save_pretrained("seed")
-export(Path("seed"), Path("burst"), 32)
-PY
-for f in onnx pt2; do
-  "$HOST" import --graph "burst/decoder.$f" "$WORK/base-$f"
-done
-```
+> Historical example retired. See revision 795d1c3a for the original procedure.

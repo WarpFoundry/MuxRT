@@ -361,32 +361,7 @@ mod tests {
     #[test]
     fn initial_batch_respects_negotiated_competitor_clock() -> Result<()> {
         let dir = tempfile::tempdir()?;
-        let script = dir.path().join("open.py");
-        std::fs::write(
-            &script,
-            r#"import json, sys
-opens = []
-for line in sys.stdin:
-    frame = json.loads(line)
-    op = frame["op"]
-    result = {}
-    if op == "hello":
-        import os
-        mode = sys.argv[1]
-        clock = open("/proc/sys/kernel/random/boot_id").read().strip()+"/"+os.readlink("/proc/self/ns/time")
-        result = dict(abi=1, batch_budget=True, step_budget=True, open_tick_batch=mode!="no",
-                      monotonic_clock=clock if mode!="foreign" else "other",
-                      open_tick_batch_deadline=mode in ("timed", "foreign"))
-    elif op == "open":
-        opens.append(frame["request"]["id"])
-    elif op in ("tick_batch", "open_tick_batch"):
-        ids = frame["ids"] if op == "tick_batch" else [r["id"] for r in frame["requests"]]
-        result = [dict(id=i, calls=len(opens)+1, op=op, ms=frame["budget_ms"],
-                       cutoff=frame.get("deadline_monotonic_ns")) for i in ids]
-    print(json.dumps(dict(ok=result)), flush=True)
-    if op == "unload": break
-"#,
-        )?;
+
         let plan = serde_json::from_value(json!({
             "id":"batch", "model":"example", "plugin":"worker", "compute":["cpu:0"],
             "tasks":["run"], "resident_mib":{}, "work_mib":{}, "session_mib":{}
@@ -403,7 +378,7 @@ for line in sys.stdin:
             ("timed", false, 1),
         ] {
             let plugin = serde_json::from_value(json!({
-                "program":"python3", "args":[script, enabled]
+                "program":crate::native::worker(), "args":["open", enabled]
             }))?;
             let mut instance = Instance::load(&plugin, &plan, dir.path())?;
             let budget =

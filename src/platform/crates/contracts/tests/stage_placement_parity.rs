@@ -1,5 +1,3 @@
-//! The Rust placement check must accept and reject exactly what the Python catalog planner did.
-//! Cases are generated from `runtime.planning.stage_placement.check_stage_placement`.
 //! The check runs through `Plan::validate_stage_backing`, the entry production admission uses.
 use contracts::{MemoryBacking, Plan, StageComposition};
 use serde_json::{json, Value};
@@ -12,7 +10,7 @@ fn backing(name: Option<&str>) -> MemoryBacking {
 }
 
 #[test]
-fn rust_placement_matches_the_python_planner_on_every_case() {
+fn rust_placement_matches_expected_verdicts_on_every_case() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("stage_placement_cases.json")).unwrap();
     assert!(cases.len() >= 24);
@@ -36,7 +34,10 @@ fn rust_placement_matches_the_python_planner_on_every_case() {
             }
         };
         if accepted != case["accept"].as_bool().unwrap() {
-            mismatches.push(format!("{name}: python={} rust={accepted}", case["accept"]));
+            mismatches.push(format!(
+                "{name}: expected={} rust={accepted}",
+                case["accept"]
+            ));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));

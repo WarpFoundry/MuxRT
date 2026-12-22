@@ -1,0 +1,46 @@
+{
+  "questions": 384,
+  "local": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "peer": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "local_score": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "peer_score": {
+    "forward": [],
+    "reverse": [
+      4679
+    ],
+    "first_arm": [
+      4679,
+      4896,
+      4832
+    ],
+    "second_arm": [
+      4896,
+      4832
+    ]
+  },
+  "peer_tie": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "lost": [
+    7730,
+    11275
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "questions": 384,
+  "local": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "peer": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "local_score": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "peer_score": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "peer_tie": {
+    "forward": [],
+    "reverse": [],
+    "first_arm": [],
+    "second_arm": []
+  },
+  "lost": [
+    7730,
+    11275
+  ]
+}

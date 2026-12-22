@@ -328,9 +328,31 @@ func samplingClamps(url string) [3]uint64 {
 	return count
 }
 
+// Visit every question in both directions, switching which deployment
+// goes first. Each arm gets an independent peer request. Keep this serial
+// so the peer still sees a single request and no speculative work.
+func crossOrder(count int, visit func(index, arm int, reverse, localFirst bool)) {
+	for pass := 0; pass < 2; pass++ {
+		for pos := 0; pos < count; pos++ {
+			index := pos
+			if pass == 1 {
+				index = count - 1 - pos
+			}
+			for turn := 0; turn < 2; turn++ {
+				arm := (index + turn + pass) % 2
+				visit(index, arm, pass == 1, turn == 0)
+			}
+		}
+	}
+}
+
 func main() {
 	a := os.Args
-	require(len(a) == 7 || len(a) == 8 || len(a) == 9 && a[4] == "self" && a[6] == "timing", "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality [tokenizer.json [SELF_TIMING_CHUNK]]")
+	if len(a) >= 7 && a[6] == "cross" {
+		require(len(a) == 10 && a[4] != "self" && a[2] != a[8], "HOST DEPLOY MODEL PORT PANEL cross TOKENIZER SECOND_DEPLOY SECOND_MODEL")
+	} else {
+		require(len(a) == 7 || len(a) == 8 || len(a) == 9 && a[4] == "self" && a[6] == "timing", "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality [tokenizer.json [SELF_TIMING_CHUNK]]")
+	}
 	var vocab byteVocab
 	var digest string
 	if len(a) >= 8 {
@@ -396,6 +418,27 @@ func main() {
 			x, y := pair(i, q.Prompt, 16)
 			rows = append(rows, object{"case": i, "length": len(q.Prompt), "warmup": q.Warmup, "local_first": i%2 == 0, "local": x, "peer": y})
 		}
+	case "cross":
+		require(len(panel.Rows) == 384, "incomplete questions")
+		other, closeOther := local(a[1], a[8], a[9], vocab, 0)
+		defer closeOther()
+		endpoints := [2]string{first, other}
+		crossOrder(len(panel.Rows), func(i, arm int, reverse, localFirst bool) {
+			q := panel.Rows[i]
+			answer, ok := panel.Letters[q.Answer]
+			require(ok && len(q.Tokens) > 0 && len(q.Answer) == 1 && q.Answer[0] >= 65 && int(q.Answer[0])-65 < q.Choices, "bad question")
+			var x, y sample
+			if localFirst {
+				x = request(endpoints[arm], q.Tokens, 1, vocab)
+				y = request(second, q.Tokens, 1, vocab)
+			} else {
+				y = request(second, q.Tokens, 1, vocab)
+				x = request(endpoints[arm], q.Tokens, 1, vocab)
+			}
+			rows = append(rows, object{"id": q.ID, "arm": arm, "reverse": reverse, "local_first": localFirst,
+				"local": x.IDs[0], "peer": y.IDs[0], "local_logprob": x.Scores[0], "peer_logprob": y.Scores[0],
+				"peer_tie": len(y.Ties) > 0, "answer": answer})
+		})
 	case "quality":
 		require(len(panel.Rows) == 384, "incomplete questions")
 		for i, q := range panel.Rows {

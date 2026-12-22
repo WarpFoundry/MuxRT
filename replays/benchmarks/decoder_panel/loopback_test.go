@@ -119,3 +119,31 @@ data: [DONE]
 		})
 	}
 }
+
+func TestCrossOrder(t *testing.T) {
+	for _, count := range []int{1, 2, 3, 384} {
+		calls := 0
+		previous := -1
+		crossOrder(count, func(i, arm int, reverse, first bool) {
+			pos := calls / 2
+			expected := pos
+			if pos >= count {
+				expected = 2*count - 1 - pos
+			}
+			if i != expected || reverse != (pos >= count) || first != (calls%2 == 0) || arm < 0 || arm > 1 {
+				t.Fatalf("bad visit %d of %d", calls, 4*count)
+			}
+			if !first && arm == previous {
+				t.Fatal("visited the same deployment twice")
+			}
+			if first && (arm == i%2) == reverse {
+				t.Fatal("starting deployment did not alternate")
+			}
+			previous = arm
+			calls++
+		})
+		if calls != count*4 {
+			t.Fatalf("got %d calls for %d questions", calls, count)
+		}
+	}
+}

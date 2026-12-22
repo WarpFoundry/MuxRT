@@ -173,6 +173,29 @@ Exit 1 with a JSON report means a timing or quality threshold failed.
 Missing reports or invalid traces are errors. This comparison does not
 certify memory use, peer configuration, or multi-session isolation.
 
+### Cross-check quality in adjacent requests
+
+Use two independent deployments from the same model and tokenizer. Keep
+both loaded only during this diagnostic. The client sends one request at a
+time. For each question it asks one deployment, the peer twice and then the
+other deployment. It alternates the first deployment by question and swaps
+the order on the reverse pass. Each peer sample comes from its own HTTP call.
+
+```sh
+"$WORK/pair" "$HOST" "$DEPLOY" "$NAME" "$PORT" "$QUESTIONS" cross "$TOKENIZER" \
+  "$SECOND_DEPLOY" "$SECOND_NAME" > "$WORK/cross.json"
+jq -es --arg hash "$(sha256sum <"$QUESTIONS" | cut -d' ' -f1)" \
+  -f cross.jq "$QUESTIONS" "$WORK/cross.json"
+```
+
+For each field, forward and reverse list differences between deployments
+in the same pass. first_arm and second_arm list changes across passes for
+one deployment. The peer fields compare the corresponding independent
+peer replies. lost lists questions missed in every local attempt and
+answered correctly at least once by the peer. Inspect all changes even
+when lost is empty. This capture cannot substitute for either quality
+report or provide timing or memory measurements.
+
 ### CUDA memory diagnostics
 
 Run a separate untimed pass with matching Linux x86-64 CUDA 13 and CUPTI

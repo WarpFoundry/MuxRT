@@ -58,6 +58,10 @@ SH
     cat > optimizer <<'SH'
 #!/bin/sh
 if [ "$*" = "decoder-v1 --help" ]; then echo "$CAPABILITY"; exit 0; fi
+if [ "${EXPECTED_GRAPHS:-}" = single ]; then
+    test "$*" = "decoder-v1 --muxrt $EXPECTED_HOST --graph $EXPECTED_INPUT/model.onnx --text-assets $EXPECTED_INPUT --fast-decode --bundle-runtime --output decoder" || exit 1
+    exit 42
+fi
 if [ -n "${EXPECTED_GRAPHS:-}" ]; then
     test "$*" = "decoder-v1 --muxrt $EXPECTED_HOST --graph $EXPECTED_INPUT/model.pt2 --peer-graph $EXPECTED_INPUT/model.onnx --text-assets $EXPECTED_INPUT --fast-decode --bundle-runtime --output decoder" || exit 1
     exit 42
@@ -69,6 +73,11 @@ SH
     status=0
     EXPECTED_HOST="$host" EXPECTED_INPUT="$work" CAPABILITY=--fast-decode EXPECTED_GRAPHS=yes \
         "$root/bin/muxrt-build-decoder" ./optimizer . preview --from-graphs model.pt2 model.onnx || status=$?
+    test "$status" = 42
+    test ! -e preview
+    status=0
+    EXPECTED_HOST="$host" EXPECTED_INPUT="$work" CAPABILITY=--fast-decode EXPECTED_GRAPHS=single \
+        "$root/bin/muxrt-build-decoder" ./optimizer . preview --from-graph model.onnx || status=$?
     test "$status" = 42
     test ! -e preview
     for capability in --fast-decode legacy; do

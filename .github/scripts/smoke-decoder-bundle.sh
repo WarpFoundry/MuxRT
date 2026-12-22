@@ -39,9 +39,11 @@ if [ -f policy.json ] || jq -e '.files | has("policy.json")' runtime.json >/dev/
 else
     # A local preview carries the source receipt instead of a release policy.
     jq -e --slurpfile runtime runtime.json '
-        .schema == "decoder-sources-v1" and
         .host_sha256 == $runtime[0].files["bin/muxrt"] and
-        (.sources | has("onnx") and has("pt2")) and
+        ((.schema == "decoder-sources-v1" and (.sources | has("onnx") and has("pt2"))) or
+         (.schema == "decoder-source-only-v1" and
+          (.planned_from == "onnx" or .planned_from == "pt2") and
+          .checked.format == .planned_from and (.sources | keys) == [.planned_from])) and
         .checked.weights_sha256 == .files["package/weights.bin"]
     ' sources.json >/dev/null
     for file in deploy.json package/worker package/weights.bin package/muxrt_model.json; do

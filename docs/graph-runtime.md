@@ -29,23 +29,28 @@ bin/muxrt import --graph model.pt2 torch-deployment
 ## Reuse existing decoder graphs
 
 With a matching AxonMill optimizer, pass a text asset directory and
-two trusted exported graphs. Put `--from-graphs` immediately after the
+one trusted exported graph or a pair. Put the source option immediately after the
 new output path. Either import order works. Keep external ONNX tensor
 files at their original relative paths.
 
 ```sh
-bin/muxrt-build-decoder "$OPTIMIZER" "$ASSETS" decoder \
+# Choose one input mode. A single .pt2 works here as well.
+bin/muxrt-build-decoder "$OPTIMIZER" "$ASSETS" decoder --from-graph decoder.onnx
+# Alternatively, check the two frontends against each other.
+bin/muxrt-build-decoder "$OPTIMIZER" "$ASSETS" paired-decoder \
   --from-graphs decoder.onnx decoder.pt2
 decoder/bin/muxrt generate decoder "The capital of France is" 12
 ```
 
 Use the exporting model's tokenizer.json and config.json including
 vocabulary size and EOS IDs, plus generation_config.json for EOS overrides.
-The graphs supply capacity. Both imports must agree on graph and weight
+The graphs supply capacity. A single input is rechecked after planning and
+gets a decoder-source-only-v1 receipt. It cannot establish cross-frontend
+agreement. For paired input both imports must agree on graph and weight
 identity. The builder creates a new plan and runs the native text smoke
 checks. This route skips checkpoint capture and the safetensors audit.
 Use the checkpoint build for independent parameter verification.
-The two import frontends still require a Python build environment.
+Offline imports still require a Python build environment.
 
 ## Build a runnable decoder directory
 

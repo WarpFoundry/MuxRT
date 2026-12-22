@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 单份计算图构建文本部署（2026-12-22）
+
+使用 AxonMill 856277a 和预览构建器的 `--from-graph`，两套检查点分别从单份 ONNX 和 Torch Export 完成部署。[四次复验](../replays/evidence/graph-checkpoint/exported-text/#one-graph-per-deployment)均与此前审计构建的七个文件摘要和生成结果一致。单图回执只记录同一来源复核。正式发布仍需独立验收。
+
 ## 已有计算图直接构建文本部署（2026-12-22）
 
 MuxRT df11c904 与 AxonMill 1a77166 可从已有 ONNX、Torch Export 和文本配置构建独立运行目录。

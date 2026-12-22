@@ -40,3 +40,25 @@ for s in smol qwen; do
 done
 python3 -B replays/evidence/graph-checkpoint/exported-text/check.py "$WORK"
 ```
+
+## One graph per deployment
+
+With AxonMill 856277a and the same host and worker, each format on its
+own reproduced all seven file hashes above, the logical graph and weights
+digests, and both forms of generation on each checkpoint. The optimizer
+SHA256 was 2d499c306719b9af3672c41e55a6e8152ee4c49f2593c56f3483545d4db0353c.
+The preview receipt explicitly identifies one source. No cross-format
+check or independent weight audit occurs in the single build.
+
+Reuse the export and text asset steps above in a new WORK directory,
+using the full model names below for s. Replace the bundle steps with
+
+```sh
+for s in SmolLM2-135M-Instruct Qwen3-0.6B; do
+    for fmt in onnx pt2; do
+        "$BUILDER" "$OPTIMIZER" "$WORK/$s-text" "$WORK/$s-$fmt" \
+            --from-graph "$WORK/$s/decoder.$fmt"
+    done
+done
+python3 -B replays/evidence/graph-checkpoint/exported-text/check_single.py "$WORK"
+```

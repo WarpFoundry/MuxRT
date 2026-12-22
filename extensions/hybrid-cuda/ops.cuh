@@ -147,38 +147,54 @@ __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,con
     }
 }
 
-// One warp owns one value column, with contiguous key coordinates.
-template<int Width>
+// Adjacent value columns share one key/query stream. Keep each column's
+// accumulation order and the runtime scale of the untiled scan.
+template<int Width,int Columns>
 __global__ void update(const B* packed,const float4* prepared,
                        float* state,B* out,int heads,int width,int values,int rows,bool reset) {
     int keys=Width ? Width : width;
-    int col=blockIdx.x*blockDim.y+threadIdx.y,head=col/values,lane=threadIdx.x;
+    int col=(blockIdx.x*blockDim.y+threadIdx.y)*Columns,head=col/values,lane=threadIdx.x;
     state+=col*keys;
-    float memory[Width ? Width/32 : 8];
-    for(int j=0;j<keys;j+=32) memory[j/32]=reset ? 0.f : state[j+lane];
+    float memory[Columns][Width ? Width/32 : 8];
+    #pragma unroll
+    for(int c=0;c<Columns;++c)
+        for(int j=0;j<keys;j+=32) memory[c][j/32]=reset ? 0.f : state[c*keys+j+lane];
     for(int t=0;t<rows;++t) {
-        const B* q=packed+t*heads*(2*keys+values)+head*keys;
+        const B* row=packed+t*heads*(2*keys+values);
+        const B* q=row+head*keys;
         const B* k=q+heads*keys;
-        float v=float(packed[t*heads*(2*keys+values)+2*heads*keys+col]);
         float4 p=prepared[t*heads+head];
-        float pred=0;
+        float pred[Columns]={},delta[Columns],result[Columns]={};
         for(int j=0;j<keys;j+=32) {
-            memory[j/32]*=p.z;
-            pred+=memory[j/32]*float(k[j+lane]);
+            float raw=float(k[j+lane]);
+            #pragma unroll
+            for(int c=0;c<Columns;++c) {
+                memory[c][j/32]*=p.z;
+                pred[c]+=memory[c][j/32]*raw;
+            }
         }
-        float delta=(v-sum(pred)*p.y)*p.w;
-        float result=0;
+        #pragma unroll
+        for(int c=0;c<Columns;++c) {
+            float v=float(row[2*heads*keys+col+c]);
+            delta[c]=(v-sum(pred[c])*p.y)*p.w;
+        }
         for(int j=0;j<keys;j+=32) {
             float u=float(q[j+lane])*p.x,z=float(k[j+lane])*p.y;
-            memory[j/32]+=delta*z;
-            result+=memory[j/32]*u;
+            #pragma unroll
+            for(int c=0;c<Columns;++c) {
+                memory[c][j/32]+=delta[c]*z;
+                result[c]+=memory[c][j/32]*u;
+            }
         }
-        // Keep the runtime FP32 scale even for fixed storage widths.
-        // Folding the reciprocal square root changes continuation IDs.
-        result=sum(result)*rsqrtf(float(width));
-        if(!lane) out[t*heads*values+col]=B(result);
+        #pragma unroll
+        for(int c=0;c<Columns;++c) {
+            float value=sum(result[c])*rsqrtf(float(width));
+            if(!lane) out[t*heads*values+col+c]=B(value);
+        }
     }
-    for(int j=0;j<keys;j+=32) state[j+lane]=memory[j/32];
+    #pragma unroll
+    for(int c=0;c<Columns;++c)
+        for(int j=0;j<keys;j+=32) state[c*keys+j+lane]=memory[c][j/32];
 }
 __global__ void gated_norm(B* x,const B* gate,const float* scale,int n,float eps) {
     x+=blockIdx.x*n;gate+=blockIdx.x*n;

@@ -67,8 +67,15 @@ class Decoder final : public llm::Generation {
             }
             controls<<<n*s.channels,32>>>(window,a,b,l.bias,l.log_rate,prepared,s.channels,s.key,s.value);
             auto scan=[&](auto width) {
-                update<decltype(width)::value><<<s.v()/4,dim3(32,4)>>>(window,prepared,
-                    l.state+slot*s.state(),out,s.channels,s.key,s.value,n,first==0);
+                auto run=[&](auto tile) {
+                    constexpr int cols=decltype(tile)::value;
+                    update<decltype(width)::value,cols><<<s.v()/(4*cols),dim3(32,4)>>>(window,prepared,
+                        l.state+slot*s.state(),out,s.channels,s.key,s.value,n,first==0);
+                };
+                if constexpr(decltype(width)::value>0) {
+                    if(n>=16) return run(std::integral_constant<int,4>{});
+                }
+                run(std::integral_constant<int,1>{});
             };
             switch(s.key) {
             case 64: scan(std::integral_constant<int,64>{}); break;

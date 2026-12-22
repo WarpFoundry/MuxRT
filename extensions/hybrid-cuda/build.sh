@@ -2,6 +2,11 @@
 set -eu
 dest=${1:?plugins}/hybrid
 blocks=$1/gated-blocks
+case "${2:-}" in
+    "") prefill=-UMUXRT_TRIAL_PREFILL ;;
+    --trial-prefill) prefill=-DMUXRT_TRIAL_PREFILL ;;
+    *) echo "unexpected hybrid build option" >&2; exit 2 ;;
+esac
 sdk=${MUXRT_CUBLAS_ROOT:-${CUDA_HOME:-/usr/local/cuda}}
 nvcc=${CUDA_HOME:-/usr/local/cuda}/bin/nvcc
 if [ -n "${MUXRT_HYBRID_ARCH:-}" ]; then
@@ -20,7 +25,7 @@ cp extensions/hybrid-cuda/plugin.json "$dest/"
 "$nvcc" -std=c++17 --default-stream per-thread -O3 \
     --cudart static \
     -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
-    -Isrc/plugins/devices/cuda/native/include extensions/hybrid-cuda/worker.cu "$@" -o "$dest/worker"
+    -Isrc/plugins/devices/cuda/native/include extensions/hybrid-cuda/worker.cu "$prefill" "$@" -o "$dest/worker"
 mkdir -p "$blocks"
 cp extensions/hybrid-cuda/blocks.json "$blocks/plugin.json"
 ln -f "$dest/worker" "$blocks/worker"

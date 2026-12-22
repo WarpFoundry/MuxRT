@@ -1,0 +1,36 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -263,7 +263,7 @@
+
+ // Adjacent value columns share one key/query stream. Keep each column's
+ // accumulation order and the runtime scale of the untiled scan.
+-template<int Width,int Columns>
++template<int Width,int Columns,bool Log=false>
+ __global__ void update(const B* packed,const float4* prepared,
+                        float* state,B* out,int heads,int width,int values,int rows,bool reset) {
+     int keys=Width ? Width : width;
+@@ -278,6 +278,7 @@
+         const B* q=row+head*keys;
+         const B* k=q+heads*keys;
+         float4 p=prepared[t*heads+head];
++        if constexpr(Log) p.z=expf(p.z);
+         float pred[Columns]={},delta[Columns],result[Columns]={};
+         for(int j=0;j<keys;j+=32) {
+             float raw=float(k[j+lane]);
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -139,8 +139,12 @@
+                     if constexpr(K==128) {
+                         if(padded) {
+                             prepare(std::false_type{},std::true_type{});
+-                            chunk::build<K><<<space/16*s.channels,256,0,stream>>>(window,prepared,qkv,y,s.channels,s.value,n);
+-                            chunk::run<K><<<s.v()/16,32,0,stream>>>(window,qkv,y,state,out,s.channels,s.value,n,reset);
++                            const int bulk=n/16*16;
++                            chunk::build<K><<<bulk/16*s.channels,256,0,stream>>>(window,prepared,qkv,y,s.channels,s.value,bulk);
++                            chunk::run<K><<<s.v()/16,32,0,stream>>>(window,qkv,y,state,out,s.channels,s.value,bulk,reset);
++                            if(n>bulk) update<K,1,true><<<s.v()/4,dim3(32,4),0,stream>>>(
++                                window+bulk*s.packed(),prepared+bulk*s.channels,state,out+bulk*s.v(),
++                                s.channels,s.key,s.value,n-bulk,false);
+                             return;
+                         }
+                     }

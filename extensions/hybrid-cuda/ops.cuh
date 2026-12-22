@@ -334,7 +334,12 @@ __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int firs
             int j=i+span/2;
             float u=float(B(float(x[i])*inv*(1.f+float(scale[i]))));
             float v=float(B(float(x[j])*inv*(1.f+float(scale[j]))));
+#ifdef MUXRT_TRIAL_PREFILL
+            // Match the graph's FP32 exponent scaling and reciprocal boundaries.
+            float angle=(first+row)*(1.f/powf(theta,2.f*i*(1.f/span)));
+#else
             float angle=(first+row)*powf(theta,-2.f*i/span);
+#endif
             float c=float(B(cosf(angle))),s=float(B(sinf(angle)));
             x[i]=B(float(B(u*c))-float(B(v*s)));
             x[j]=B(float(B(v*c))+float(B(u*s)));

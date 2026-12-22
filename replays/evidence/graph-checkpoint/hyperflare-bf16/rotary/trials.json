@@ -1,0 +1,154 @@
+{
+  "panel_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "prompts": 30,
+  "runs": {
+    "local": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 427,
+      "shared_mae": 0.01661200555993373
+    },
+    "tree": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 427,
+      "shared_mae": 0.01661200555993373,
+      "device_ms": {
+        "16": 4.610608,
+        "128": 5.816687,
+        "512": 15.54552
+      }
+    },
+    "inverse": {
+      "first_matches": 30,
+      "prefix_tokens": 427,
+      "shared_scores": 427,
+      "shared_mae": 0.016063800084924904,
+      "device_ms": {
+        "16": 4.6037435,
+        "128": 5.8202555,
+        "512": 15.570399
+      }
+    },
+    "graph": {
+      "first_matches": 30,
+      "prefix_tokens": 427,
+      "shared_scores": 427,
+      "shared_mae": 0.016063800084924904,
+      "device_ms": {
+        "16": 4.6063835,
+        "128": 5.8196155,
+        "512": 15.542352
+      }
+    },
+    "suffix": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 427,
+      "shared_mae": 0.01661200555993373,
+      "device_ms": {
+        "16": 4.599184,
+        "128": 5.8057115,
+        "512": 15.5403995
+      }
+    },
+    "combined": {
+      "first_matches": 30,
+      "prefix_tokens": 427,
+      "shared_scores": 427,
+      "shared_mae": 0.016063800084924904,
+      "device_ms": {
+        "16": 4.607743,
+        "128": 5.820512,
+        "512": 15.5388475
+      }
+    }
+  },
+  "retention": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "required": 106,
+    "unstable_peer": [],
+    "failed_probes": false,
+    "candidates": {
+      "tree": {
+        "correct": 108,
+        "lost": [
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "inverse": {
+        "correct": 108,
+        "lost": [
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "graph": {
+        "correct": 108,
+        "lost": [
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "suffix": {
+        "correct": 107,
+        "lost": [
+          7127,
+          7610
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "combined": {
+        "correct": 106,
+        "lost": [
+          7127,
+          7333,
+          7610
+        ],
+        "invalid": [],
+        "eligible": false
+      }
+    }
+  },
+  "observed_schedules": [
+    {
+      "members": [
+        "tree"
+      ],
+      "frontier": [
+        "tree"
+      ]
+    },
+    {
+      "members": [
+        "inverse",
+        "graph"
+      ],
+      "frontier": [
+        "inverse",
+        "graph"
+      ]
+    },
+    {
+      "members": [
+        "suffix"
+      ],
+      "frontier": [
+        "suffix"
+      ]
+    },
+    {
+      "members": [
+        "combined"
+      ],
+      "frontier": [
+        "combined"
+      ]
+    }
+  ]
+}

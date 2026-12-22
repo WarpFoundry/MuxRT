@@ -1,0 +1,11 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -334,7 +334,7 @@
+             int j=i+span/2;
+             float u=float(B(float(x[i])*inv*(1.f+float(scale[i]))));
+             float v=float(B(float(x[j])*inv*(1.f+float(scale[j]))));
+-            float angle=(first+row)*powf(theta,-2.f*i/span);
++            float angle=(first+row)*(1.f/powf(theta,2.f*i/span));
+             float c=float(B(cosf(angle))),s=float(B(sinf(angle)));
+             x[i]=B(float(B(u*c))-float(B(v*s)));
+             x[j]=B(float(B(v*c))+float(B(u*s)));

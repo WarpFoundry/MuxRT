@@ -298,3 +298,20 @@ only when both padded vectors and block records fit. History and the
 FP32 state remain owned by the session. Incomplete final blocks write
 only real positions. This changes rounding and still fails the full
 answer retention check. Do not ship the trial binaries.
+
+The trial compiler passes `--trial-prefill` directly to the plugin build
+and checks the resulting worker for the blocked recurrence. Setting
+`NVCC_PREPEND_FLAGS` alone does not select a trial. The test version uses
+the exported graph's FP32 operation order for rotary factors. To probe
+the actual query/key kernel, build and run from the repository root.
+
+```sh
+nvcc -arch=sm_120 -O3 -std=c++17 -DMUXRT_TRIAL_PREFILL \
+  extensions/hybrid-cuda/check-rotary.cu -o "$work/check-rotary"
+"$work/check-rotary" > "$work/rotations.bin"
+```
+
+Use a temporary directory for `work`. Omit the macro for the standard
+formula. The capture contains only rotations of synthetic unit pairs.
+AxonMill can compare it offline against the graph factors. Remove the
+capture after comparison.

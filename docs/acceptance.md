@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**旋转位置编码回放**　[跨项目验证](../replays/evidence/graph-checkpoint/hyperflare-bf16/rotary/) 测试版 10 组旋转系数数值对齐，108/384，仍漏 1 题，自然前缀匹配降至 427/480，未通过。
+
 **独立测试构建**　[构建与回放](../replays/evidence/graph-checkpoint/hyperflare-bf16/block-build/) 默认版与试验版均复现之前的生成及答题结果。测试版 300 轮双模型检查通过，仍漏对照 1 题，不进入发行包。
 
 **归一化分层归约**　[词表核对与服务复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/score-reduction/) 两个入口各两轮时延通过，108/384，保留源模型全部正确题，仍漏对照 1 题，未启用。

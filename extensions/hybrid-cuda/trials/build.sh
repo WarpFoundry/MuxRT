@@ -11,11 +11,16 @@ cd "$here/../../.."
 cuda=${CUDA_HOME:-/usr/local/cuda}
 sdk=${MUXRT_CUBLAS_ROOT:-$cuda}
 [[ -f "$sdk/include/cublas_v2.h" ]] || { echo "missing cuBLAS headers" >&2; exit 1; }
-export NVCC_PREPEND_FLAGS="-DMUXRT_TRIAL_PREFILL" MUXRT_HYBRID_ARCH=sm_120
-"$cuda/bin/nvcc" -arch=sm_120 -std=c++17 -O3 "$here/check.cu" -o "$work/check"
+export MUXRT_HYBRID_ARCH=sm_120
+"$cuda/bin/nvcc" -arch=sm_120 -std=c++17 -O3 -DMUXRT_TRIAL_PREFILL "$here/check.cu" -o "$work/check"
 "$work/check"
-"$cuda/bin/nvcc" -arch=sm_120 -std=c++17 -O3 -DMUXRT_HYBRID_CUBLAS \
+"$cuda/bin/nvcc" -arch=sm_120 -std=c++17 -O3 -DMUXRT_TRIAL_PREFILL -DMUXRT_HYBRID_CUBLAS \
     -I"$sdk/include" -Isrc/plugins/devices/cuda/native/include -Isrc/platform/native/include \
     "$here/../check-tiles.cu" -ldl -o "$work/tiles"
 LD_LIBRARY_PATH="$sdk/lib:$sdk/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/tiles"
-bash extensions/hybrid-cuda/build.sh "$out"
+bash extensions/hybrid-cuda/build.sh "$out" --trial-prefill
+nm -C "$out/gated-blocks/worker" >"$work/symbols"
+grep -Fq 'hybrid::chunk::run<128>' "$work/symbols" || {
+    echo "trial worker is missing the blocked recurrence" >&2
+    exit 1
+}

@@ -7,7 +7,7 @@ name=muxrt-$version-linux-x86_64
 case "$#:${2:-}" in
     1:) archive=$name.tar.gz; features=scheduler,native-chat; mode=full;;
     2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler; mode=graph;;
-    2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=scheduler,native-text; mode=graph;;
+    2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=scheduler,native-chat; mode=decoder;;
     *) echo 'expected VERSION [--graph-only|--decoder-only]' >&2; exit 2;;
 esac
 mkdir -p dist
@@ -30,7 +30,11 @@ if [ "$mode" = graph ]; then
 else
     cp extensions/dense-cuda/default.json "$stage/plugins/"
     cp -R extensions/dense-cuda/recipes "$stage/plugins/"
-    cp docs/first-chat.md "$stage/README.md"
+    if [ "$mode" = decoder ]; then
+        cp docs/graph-runtime.md "$stage/README.md"
+    else
+        cp docs/first-chat.md "$stage/README.md"
+    fi
 fi
 cp LICENSE CHANGELOG.md SECURITY.md "$stage/"
 .github/scripts/notices.sh "$features" > "$stage/THIRD-PARTY-NOTICES.txt"

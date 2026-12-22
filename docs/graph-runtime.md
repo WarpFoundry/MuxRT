@@ -1,5 +1,18 @@
 # MuxRT decoder runtime for Linux x86_64
 
+## Run a local checkpoint
+
+The decoder-runtime archive includes native text plugins and a GPU probe. Keep bin and plugins together. A supported model directory needs its original config.json, tokenizer.json and SafeTensors weights including the index for sharded checkpoints.
+
+```sh
+bin/muxrt chat ~/models/Qwen3.5-0.8B "What is the capital of France?" 16
+bin/muxrt chat ~/models/Qwen3-0.6B "中国的首都是哪里？" 16
+```
+
+The hybrid text profile targets dense tied embeddings and equal recurrent head counts. It uses BF16 KV and FP32 recurrent state. The default context is 2048 tokens. A first run may cache a copy of the weights. Use MUXRT_CACHE to choose a private cache directory. CUDA 13 cuBLAS is optional. Use the same library environment for import and execution.
+
+## Run a prepared graph
+
 Use a single NVIDIA CUDA GPU with a compatible driver. Keep bin/muxrt-cuda-probe beside bin/muxrt. A complete decoder directory contains bin, package, deploy.json, tokenizer.json and text.json. Copy the whole directory to the target.
 
 ## Build a runnable decoder directory

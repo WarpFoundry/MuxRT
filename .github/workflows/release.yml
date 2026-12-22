@@ -40,6 +40,11 @@ jobs:
           for archive in dist/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP"; done
           root="$RUNNER_TEMP/muxrt-$VERSION-linux-x86_64"
           test -x "$root/libexec/muxrt-graph/worker"
+          for profile in plain qk-norm qk-moe hybrid; do
+            test -x "$root/plugins/$profile/worker"
+            test -s "$root/plugins/$profile/plugin.json"
+          done
+          "$root/bin/muxrt" chat --help | grep -F "muxrt chat MODEL"
           "$root/bin/muxrt" --help
 
       - name: Draft release
@@ -47,6 +52,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "MuxRT $VERSION" \
-            --notes "BF16 autoregressive text generation on one NVIDIA CUDA GPU. Linux x86_64, Ubuntu 24.04. Use decoder-runtime and add decoder-builder with AxonMill on the build machine. See the bundled README for preparation and generation." \
+            --notes "BF16 autoregressive text generation on one NVIDIA CUDA GPU. Linux x86_64, Ubuntu 24.04. Use decoder-runtime directly for supported checkpoints. For offline graph imports add decoder-builder and AxonMill. See the bundled README for preparation and generation." \
             "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz.sha256" \
             "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz.sha256"

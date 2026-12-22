@@ -28,9 +28,11 @@ def stage(root, folder, expected):
     files = {name: digest(folder / name) for name in names}
     if files["bin/muxrt"] != expected:
         raise ValueError("runtime changed after import")
-    if (folder / "policy.json").is_file():
-        for name in ("policy.json", "text.json", "deploy.json"):
-            files[name] = digest(folder / name)
+    for metadata in ("policy.json", "sources.json"):
+        if (folder / metadata).is_file():
+            for name in (metadata, "text.json", "deploy.json"):
+                files[name] = digest(folder / name)
+            break
 
     graph = json.loads((folder / "package/muxrt_model.json").read_bytes())
     capacity = graph["targets"]["cuda"]["worker_options"]["graph"]["nodes"][0]["shape"][0]

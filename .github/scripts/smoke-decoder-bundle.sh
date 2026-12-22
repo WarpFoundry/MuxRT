@@ -38,15 +38,29 @@ if [ -f policy.json ] || jq -e '.files | has("policy.json")' runtime.json >/dev/
     done
 else
     # A local preview carries the source receipt instead of a release policy.
-    jq -e --slurpfile runtime runtime.json '
+    # Older preview receipts cover just the binaries and notices.
+    if jq -e '.files | has("sources.json") or has("text.json") or has("deploy.json")' runtime.json >/dev/null; then
+        for file in sources.json text.json deploy.json; do
+            digest=$(jq -er --arg file "$file" '.files[$file]' runtime.json)
+            test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
+        done
+    fi
+    jq -e --slurpfile runtime runtime.json --slurpfile plan prefix-plan.json '
         .host_sha256 == $runtime[0].files["bin/muxrt"] and
-        ((.schema == "decoder-sources-v1" and (.sources | has("onnx") and has("pt2"))) or
+        (.planned_from == "onnx" or .planned_from == "pt2") and
+        (.sources | all(.[]; type == "string" and test("^[0-9a-f]{64}$"))) and
+        ((.schema == "decoder-sources-v1" and (.sources | keys) == ["onnx","pt2"] and
+          .sources.onnx != .sources.pt2 and
+          .checked.format == (if .planned_from == "onnx" then "pt2" else "onnx" end)) or
          (.schema == "decoder-source-only-v1" and
-          (.planned_from == "onnx" or .planned_from == "pt2") and
           .checked.format == .planned_from and (.sources | keys) == [.planned_from])) and
+        .checked.schema == "graph-source-v1" and
+        (.checked.graph_sha256 | test("^[0-9a-f]{64}$")) and
+        .checked.graph_sha256 == $plan[0].graph_sha256 and
+        .checked.weights_sha256 == $plan[0].weights_sha256 and
         .checked.weights_sha256 == .files["package/weights.bin"]
     ' sources.json >/dev/null
-    for file in deploy.json package/worker package/weights.bin package/muxrt_model.json; do
+    for file in deploy.json prefix-plan.json package/worker package/weights.bin package/muxrt_model.json; do
         digest=$(jq -er --arg file "$file" '.files[$file]' sources.json)
         test "$digest" = "$(sha256sum "$file" | cut -d' ' -f1)"
     done

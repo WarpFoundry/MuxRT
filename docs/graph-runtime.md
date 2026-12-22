@@ -647,6 +647,18 @@ binaries on PATH. Success writes a `decoder-runtime-v1` receipt to
 directory only after verifying the receipt. Use a fresh stage for each
 attempt. The helper stays on the build machine.
 
+When staging a local preview, the runtime receipt also binds
+`sources.json`, `text.json` and `deploy.json`. Run
+`.github/scripts/smoke-decoder-bundle.sh "$STAGE"` to check these
+files and the plan before the cold and warm generation checks. For
+`decoder-sources-v1` the receipt must identify distinct ONNX and Torch
+Export sources and name the opposite format as the checked peer.
+For `decoder-source-only-v1` it must identify just the planned format.
+Both paths check the logical graph and weights against `prefix-plan.json`.
+Earlier preview receipts covering only the installed runtime files
+remain readable without the additional metadata digests. These consistency
+checks assume a trusted bundle and do not reimport either source.
+
 ## BF16 export fidelity
 
 Use a matching builder for AxonMill exports that preserve explicit FP32

@@ -8,10 +8,12 @@ source=../graphs/reloaded.json
 jq -es -f "$bench/windows.jq" {windows,replay}/run*.json | cmp - summary.json
 work=$(mktemp)
 trap 'rm -f "$work"' EXIT
-for build in trial standard; do
+for build in trial standard fixed; do
     (cd .. && sha256sum -c "window-service/$build/history.sha256" >/dev/null)
     mapfile -t captures < <(awk '{print "../" $2}' "$build/history.sha256")
-    test "${#captures[@]}" = 40
+    expected=40
+    if [[ $build == fixed ]]; then expected=44; fi
+    test "${#captures[@]}" = "$expected"
     paired=$build/paired
     rc=0
     "$bench/paired-graphs.sh" --report-peer-drift "$prompts" "$panel" "$paired/pt2" "$paired/onnx" "$source" >"$work" || rc=$?
@@ -38,3 +40,9 @@ for build in trial standard; do
       .cycles==300 and .cycles==$life[0].progress[-1].cycles and
       .peer_score_drift==$report[0].peer_score_drift' "$build/verdict.json"
 done
+cmp trial/paired/weights.json fixed/paired/weights.json
+cmp trial/peer.sha256 fixed/peer.sha256
+cmp trial/resume.txt fixed/resume.txt
+cmp trial/replay.txt fixed/replay.txt
+jq -es '.[0].replies==.[1].replies and .[1].positions_per_order==864' trial/direct.json fixed/direct.json
+jq -e '[.pt2.runs,.onnx.runs]|flatten|length==12 and all(.[];.first_ok and .decode_ok)' fixed/paired/report.json

@@ -2,6 +2,8 @@
 
 ## 2026-12-23 安装包复测
 
+[修复后实验包](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/fixed/verdict.json)　bf980ef3 的 24 项服务时延通过，512 输入首 ID 最小优势 0.516 毫秒。双模型完成 300 轮，原始分片与两种图入口正逆序 1728 个位置一致。答对 108/384，对照 106/384，漏当轮 2 题和历史另 1 题，仍未发布。
+
 [对照波动分组](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-service/profile.json)　44 份对照记录中，实验包保留 102/102 道每次答对的题、4/7 道部分轮次答对的题。对照自身两组分别漏并集中的 4 和 3 题。仍按并集验收，未通过。
 
 [预填充切分复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-rounding/)　实验版首层归一化按原窗口选归约方式。384 题在上限 512 和 16 之间的选择分歧由 21 降为 0，分数分歧由 312 降为 0。仍漏 3 道历史必保题。未重测整包时延。

@@ -212,3 +212,19 @@ waits so that other threads sharing its CPU can run.
 The check-tiles command above also compares incremental decode with a
 single causal reference for 27 prefix and head layouts, including partial
 warps, padding after the active prefix, and 255/256/257 positions.
+
+### Prefill state layout
+
+For aligned windows of at least 32 rows with key width 64, 128 or 256,
+the worker can use four independent eight-lane groups per warp. A group
+owns adjacent columns of a head. The filter writes query and key values
+in transposed 8 by 8 tiles in the existing scratch arena. Control
+normalization reads the logical order. The scan loads eight contiguous
+BF16 elements and preserves the original 32-lane FP32 sum by folding
+the two largest shuffle distances in registers.
+
+The worker checks alignment, full column groups and at least one block
+per SM. Other shapes and decode use the previous schedule. Both layouts
+write the same state and history, so a session may switch between them.
+The check-tiles test compares controls, output rows and all FP32 state
+elements on reset and resume across 12 layouts.

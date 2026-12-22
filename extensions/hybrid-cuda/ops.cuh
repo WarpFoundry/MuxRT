@@ -4,6 +4,10 @@
 
 namespace hybrid {
 using B=__nv_bfloat16;
+// Transpose independent 8x8 tiles. The permutation is its own inverse.
+__device__ int tile_index(int i) {
+    return (i&~63) | ((i&7)<<3) | ((i>>3)&7);
+}
 __device__ float sum(float x) {
     for(int i=16;i;i>>=1) x+=__shfl_xor_sync(0xffffffff,x,i);
     return x;
@@ -146,8 +150,9 @@ __global__ void filter(B* x,B* history,const B* w,int channels,int taps,int rows
 
 // Long windows have a separate read-only input so every position can
 // evaluate its causal filter concurrently. Publish the tail after the read.
+template<bool Tiled=false>
 __global__ void filter_window(const B* x,const B* history,const B* w,B* out,
-                              int channels,int taps,bool reset) {
+                              int channels,int taps,bool reset,int qk=0) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=channels) return;
     int t=blockIdx.y;
@@ -158,7 +163,7 @@ __global__ void filter_window(const B* x,const B* history,const B* w,B* out,
         a+=b*float(w[i*taps+j]);
     }
     a=float(B(a));
-    out[t*channels+i]=B(a*sigmoid(a));
+    out[t*channels+(Tiled && i<qk ? tile_index(i) : i)]=B(a*sigmoid(a));
 }
 
 __global__ void save_tail(const B* tail,B* history,int channels,int length) {
@@ -167,6 +172,7 @@ __global__ void save_tail(const B* tail,B* history,int channels,int length) {
 }
 
 // Normalization factors and gates are shared by every value in a head.
+template<bool Tiled=false>
 __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
                          float4* prepared,int heads,int keys,int values) {
     int h=blockIdx.x,head=h%heads;
@@ -174,7 +180,8 @@ __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,con
     const B* k=q+heads*keys;
     float qq=0,kk=0;
     for(int j=threadIdx.x;j<keys;j+=32) {
-        float u=float(q[j]),z=float(k[j]);
+        int at=Tiled ? tile_index(j) : j;
+        float u=float(q[at]),z=float(k[at]);
         qq+=u*u; kk+=z*z;
     }
     float iq=rsqrtf(sum(qq)+1e-6f),ik=rsqrtf(sum(kk)+1e-6f);

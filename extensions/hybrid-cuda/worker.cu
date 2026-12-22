@@ -3,6 +3,7 @@
 #include <muxrt/cuda_graph.cuh>
 #include "checkpoint.hpp"
 #include "ops.cuh"
+#include "scan.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
 #include "batched.cuh"
@@ -86,26 +87,48 @@ class Decoder final : public llm::Generation {
             project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}});
             B* window=out+n*s.v();
             int blocks=(s.packed()+127)/128;
-            if(n>=s.taps) {
-                filter_window<<<dim3(blocks,n),128>>>(qkv,l.history+slot*s.history(),l.conv,
-                                                       window,s.packed(),s.taps,first==0);
-                save_tail<<<dim3(blocks,s.taps-1),128>>>(qkv+(n+1-s.taps)*s.packed(),
-                                                          l.history+slot*s.history(),s.packed(),s.taps-1);
-            } else {
-                filter<<<blocks,128>>>(qkv,l.history+slot*s.history(),l.conv,s.packed(),s.taps,n,first==0);
-                window=qkv;
-            }
-            controls<<<n*s.channels,32>>>(window,a,b,l.bias,l.log_rate,prepared,s.channels,s.key,s.value);
-            auto scan=[&](auto width) {
-                auto run=[&](auto tile) {
-                    constexpr int cols=decltype(tile)::value;
-                    update<decltype(width)::value,cols><<<s.v()/(4*cols),dim3(32,4)>>>(window,prepared,
-                        l.state+slot*s.state(),out,s.channels,s.key,s.value,n,first==0);
-                };
-                if constexpr(decltype(width)::value>0) {
-                    if(n>=16 && s.v()/16>=scan_blocks) return run(std::integral_constant<int,4>{});
+            B* history=l.history+slot*s.history();
+            float* state=l.state+slot*s.state();
+            const bool reset=first==0;
+            auto prepare=[&](auto layout) {
+                constexpr bool tiled=decltype(layout)::value;
+                if(n>=s.taps) {
+                    filter_window<tiled><<<dim3(blocks,n),128>>>(qkv,history,l.conv,window,
+                        s.packed(),s.taps,reset,2*s.channels*s.key);
+                    save_tail<<<dim3(blocks,s.taps-1),128>>>(qkv+(n+1-s.taps)*s.packed(),
+                        history,s.packed(),s.taps-1);
+                } else {
+                    filter<<<blocks,128>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset);
+                    window=qkv;
                 }
-                run(std::integral_constant<int,1>{});
+                controls<tiled><<<n*s.channels,32>>>(window,a,b,l.bias,l.log_rate,prepared,
+                    s.channels,s.key,s.value);
+            };
+            auto scan=[&](auto width) {
+                constexpr int K=decltype(width)::value;
+                if constexpr(K!=0) {
+                    // Four subgroups per warp. Keep the register footprint
+                    // bounded for wide keys and expose at least one block per SM.
+                    constexpr int cols=K==128 ? 4 : 1;
+                    constexpr int block_cols=8*cols;
+                    if(n>=32 && n>=s.taps && s.v()%block_cols==0 &&
+                       s.v()/block_cols>=scan_blocks/2 && !(uintptr_t(window)&15)) {
+                        prepare(std::true_type{});
+                        subscan<K,8,cols><<<s.v()/block_cols,dim3(32,2)>>>(window,prepared,
+                            state,out,s.channels,s.key,s.value,n,reset);
+                        return;
+                    }
+                }
+                prepare(std::false_type{});
+                if constexpr(K!=0) {
+                    if(n>=16 && s.v()/16>=scan_blocks) {
+                        update<K,4><<<s.v()/16,dim3(32,4)>>>(window,prepared,
+                            state,out,s.channels,s.key,s.value,n,reset);
+                        return;
+                    }
+                }
+                update<K,1><<<s.v()/4,dim3(32,4)>>>(window,prepared,
+                    state,out,s.channels,s.key,s.value,n,reset);
             };
             switch(s.key) {
             case 64: scan(std::integral_constant<int,64>{}); break;

@@ -1,5 +1,6 @@
 // Compare the single-row and grouped schedules bit for bit on the same GPU.
 #include "ops.cuh"
+#include "scan.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
 #include "batched.cuh"
 #endif
@@ -106,8 +107,43 @@ template<int K> void scan_case(int heads,int values,int rows) {
         one.compare(four);
     }
 }
+template<int K,int C> void layout_case(int heads,int values,int rows,int taps) {
+    int cols=heads*values, packed=heads*(2*K+values);
+    int groups=rows*heads;
+    Buffer<B> input(rows*packed),weights(taps*packed),history((taps-1)*packed);
+    Buffer<B> x(rows*packed),y(rows*packed),a(groups),b(groups),bias(heads);
+    Buffer<float> rate(heads),left(cols*K),right(cols*K);
+    Buffer<float4> p(groups),q(groups);
+    Buffer<B> one(rows*cols),many(rows*cols);
+    fill(input.data,rows*packed,43);
+    fill(weights.data,taps*packed,29);
+    fill(history.data,(taps-1)*packed,13);
+    fill(a.data,groups,23);
+    fill(b.data,groups,31);
+    fill(bias.data,heads,61);
+    for(int h=0;h<heads;++h) rate.data[h]=-2.f-h*.01f;
+    for(bool reset:{true,false}) {
+        dim3 grid((packed+127)/128,rows);
+        filter_window<<<grid,128>>>(input.data,history.data,weights.data,x.data,packed,taps,reset);
+        filter_window<true><<<grid,128>>>(input.data,history.data,weights.data,y.data,packed,taps,reset,2*heads*K);
+        controls<<<groups,32>>>(x.data,a.data,b.data,bias.data,rate.data,p.data,heads,K,values);
+        controls<true><<<groups,32>>>(y.data,a.data,b.data,bias.data,rate.data,q.data,heads,K,values);
+        update<K,1><<<cols/4,dim3(32,4)>>>(x.data,p.data,left.data,one.data,heads,K,values,rows,reset);
+        subscan<K,8,C><<<cols/(8*C),dim3(32,2)>>>(y.data,q.data,right.data,many.data,heads,K,values,rows,reset);
+        check(cudaDeviceSynchronize());
+        p.compare(q);
+        left.compare(right);
+        one.compare(many);
+    }
+}
 }
 int main() try {
+    for(int rows:{32,47,128,512}) {
+        layout_case<64,1>(3,16,rows,2);
+        layout_case<128,4>(4,48,rows,4);
+        layout_case<256,1>(5,80,rows,7);
+    }
+    puts("12 tiled scan shapes matched controls, outputs and resumed states");
     for(int end:{1,15,32,255,256,257,512,527,1023}) {
         decode_case(16,3,3,end);
         decode_case(80,6,2,end);

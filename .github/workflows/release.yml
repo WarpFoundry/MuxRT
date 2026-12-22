@@ -1,6 +1,6 @@
 name: Release
 
-# Build a native CUDA archive and exercise plugin discovery outside the checkout.
+# Draft only the BF16 autoregressive runtime and its offline builder.
 on:
   push:
     tags: ["v*"]
@@ -27,36 +27,18 @@ jobs:
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != v$version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Build host and native plugins
+      - name: Build decoder runtime and offline builder
         env:
           MUXRT_BUILD_CONTAINER: nvidia/cuda:13.0.2-devel-ubuntu24.04@sha256:5dc1bca23d05bd37b011be68ec470c03b403a5da07ec3a86e41af9470e9d0cc6
         run: |
-          .github/scripts/package-release.sh "$VERSION"
-          .github/scripts/package-release.sh "$VERSION" --graph-only
           .github/scripts/package-release.sh "$VERSION" --decoder-only
-          .github/scripts/package-graph-builder.sh "$VERSION"
           .github/scripts/package-graph-builder.sh "$VERSION" --decoder-only
 
-      - name: Verify both builders ship the same graph worker
-        run: |
-          worker="muxrt-$VERSION-linux-x86_64/libexec/muxrt-graph/worker"
-          for kind in graph decoder; do
-            tar -xOzf "dist/muxrt-$kind-builder-$VERSION-linux-x86_64.tar.gz" "$worker" > "$RUNNER_TEMP/$kind-worker"
-          done
-          cmp "$RUNNER_TEMP/graph-worker" "$RUNNER_TEMP/decoder-worker"
-
-      - name: Smoke test the unpacked archive
-        env:
-          MUXRT_REQUIRE_NVFP4: "1"
-        run: .github/scripts/smoke-release.sh "$VERSION"
-
-      - name: Test the optional graph builder without a GPU
+      - name: Check the unpacked decoder archives without a GPU
         run: |
           python3 -m venv "$RUNNER_TEMP/graph-env"
           source "$RUNNER_TEMP/graph-env/bin/activate"
           python3 -m pip install --only-binary=:all: onnx==1.24.0
-          .github/scripts/smoke-graph-builder.sh "$VERSION"
-          .github/scripts/smoke-graph-builder.sh "$VERSION" --graph-only
           .github/scripts/smoke-graph-builder.sh "$VERSION" --decoder-only
 
       - name: Draft release
@@ -64,9 +46,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "MuxRT $VERSION" \
-            --notes "See CHANGELOG.md. Linux x86_64 build (Ubuntu 24.04, glibc 2.39); keep bin and plugins together. Run bin/muxrt chat @default with a prompt. The first request downloads verified weights. For text completion choose decoder-runtime and add decoder-builder only on the import machine. For other exported graphs use graph-runtime with graph-builder." \
-            "dist/muxrt-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-$VERSION-linux-x86_64.tar.gz.sha256" \
-            "dist/muxrt-graph-runtime-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-graph-runtime-$VERSION-linux-x86_64.tar.gz.sha256" \
+            --notes "BF16 autoregressive text generation on one NVIDIA CUDA GPU. Linux x86_64, Ubuntu 24.04. Use decoder-runtime and add decoder-builder with AxonMill on the build machine. See the bundled README for preparation and generation." \
             "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz.sha256" \
-            "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz.sha256" \
-            "dist/muxrt-graph-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-graph-builder-$VERSION-linux-x86_64.tar.gz.sha256"
+            "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz.sha256"

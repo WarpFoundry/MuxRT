@@ -1,0 +1,52 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -241,11 +241,17 @@
+         int n=row.cache.pending,first=row.cache.committed;
+         require(row.cache.count==1 && row.cache.ids[0]<s.sessions && n>0 && n<=s.chunk &&
+                 first+n<=s.context,"invalid session range");
++        int actual=n;
++        if(first==0 && row.need_logits) {
++            int multiple=std::stoi(std::getenv("TEST_ROWS"));
++            n=((actual+multiple-1)/multiple)*multiple;
++            require(n<=s.chunk && n<=s.context,"bad bucket");
++        }
+         const int total=n*s.hidden;
+         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
+         TokenWindow tokens{};
+         require(n<=std::size(tokens.ids),"token window exceeded");
+-        for(int i=0;i<n;++i) {
++        for(int i=0;i<actual;++i) {
+             require(unsigned(row.tokens[i])<s.vocab,"invalid input ID");
+             tokens.ids[i]=row.tokens[i];
+         }
+@@ -254,7 +260,7 @@
+ #endif
+         muxrt::cuda::CapturedGraph* replay=nullptr;
+ #ifndef MUXRT_CAPTURE_OPERANDS
+-        if(first==0 && n>1 && row.need_logits && row.greedy_token &&
++        if(false && first==0 && n>1 && row.need_logits && row.greedy_token &&
+            size_t(n)*sizeof(int)<=size_t(s.vocab)*sizeof(B))
+             replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr});
+ #endif
+@@ -271,7 +277,7 @@
+                 // or scalar remainder to preserve the reduction path.
+                 int live=n;
+                 if(&l==&layers.back())
+-                    live=row.need_logits ? (n-1)%16+1 : 0;
++                    live=row.need_logits ? n : 0;
+                 if(pending) residual_norm(x,pending,l.input,unit,s.hidden,s.eps,n);
+                 else normalize(x,l.input,unit,s.hidden,s.eps,n);
+                 CAPTURE(1,x,n,s.hidden);
+@@ -308,10 +314,10 @@
+                 CAPTURE(11,activation,live,s.inner);
+                 linear(activation,l.down,y,live,s.hidden,s.inner);
+                 CAPTURE(12,y,live,s.hidden);
+-                pending=y+(&l==&layers.back() ? count-s.hidden : 0);
++                pending=y+(&l==&layers.back() ? (actual-1)*s.hidden : 0);
+                 check(cudaGetLastError());
+             }
+-            residual_norm(x+total-s.hidden,pending,scale,unit,s.hidden,s.eps,1);
++            residual_norm(x+(actual-1)*s.hidden,pending,scale,unit,s.hidden,s.eps,1);
+             linear(unit,embedding,logits,1,s.vocab,s.hidden);
+             CAPTURE(13,unit,1,s.hidden);
+             CAPTURE(14,logits,1,s.vocab);

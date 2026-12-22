@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**末层裁剪**　[原窗口与补齐诊断](../replays/evidence/graph-checkpoint/hyperflare-bf16/full-rows/) 按原始窗口选择注意力计算路径，保留尾行裁剪。两种构建的原图及两类末层与各自完整计算的选择和分数一致。实验版仍漏历史对照正确题 3 道。
+
 **预填充调度**　[分块上限复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/grants/) 实验版在 127 上限下相对自身完整窗口的丢题从 2 降至 0，常规 512 上限仍为 108/384，对照逐题保留未通过。
 
 **整段预填充回放**　[安装包与双槽检查](../replays/evidence/graph-checkpoint/hyperflare-bf16/prefill-replay/) 两版各完成 300 轮。与改动前相比，生成、答题与分数逐项相同。实验包 512 首响应领先 0.475–0.854 毫秒，但本轮漏对照 2 题，默认包漏 3 题且长输入仍慢。对照分数在两入口间变化，联合判定拒绝。

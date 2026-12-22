@@ -2,7 +2,7 @@
 
 2026-12-22。本文补充[架构调研](hyperflare-review.md)。参考引擎为 [NVIDIA/hyperflare-inference b55f58a3](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/README.md)，参考配方为 [local-inference-lab/hyperflare-recipes 00a856af](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/README.md)。被评审的 MuxRT 版本为 da9d17f1，AxonMill 为 5509744。以下标为“提案”的内容尚未实现。两个参考仓库只供读源码、离线测试和独立基准使用。
 
-当前优先级见[第六节](#6按本机证据调整实施顺序)。
+当前优先级见[第七节](#7阶段组合与提交边界)。
 
 **初始工程判断**　第一项改动应让 AxonMill 把已经测过、能共存且有不同适用范围的计划交给 MuxRT。第二项让 MuxRT 在已验证的安全边界选择计划。两者均不要求先做 CUDA 图持久化。只在候选有互补收益时启用多计划。单一计划仍是合法且常见的输出。
 
@@ -206,3 +206,42 @@ python3 -B -m unittest replays.benchmarks.test_hyperflare_baseline
 - 下一轮只对整图候选比较未经插桩的首 ID 和后续 15 步。出现逐题退步先按相同输入前缀复核导出、增量及服务三层。只有通过逐题、显存和反序性能检查后才更改默认值。具体引擎、长度、结果与原始证据见[外部对照](../replays/evidence/graph-checkpoint/text-suite/)。Hyperflare 当前用不同检查点，始终单列。
 
 [双入口同卡验证](../replays/evidence/graph-checkpoint/sdpa-resident/)已完成重建、槽位冲突、首步后取消与幸存输出核对。完整预算下共用进程仅少 2 MiB。扣除一份上下文预算后少 194 MiB。继续保持按资源所有者计费，未验证共享条件时不扣除预算。下一步优先复核服务层竞争和释放确认。
+
+## 7　阶段组合与提交边界
+
+2026-12-22 拉取 NVIDIA 主仓库至 [22853e7](https://github.com/NVIDIA/hyperflare-inference/commit/22853e7540442a10958619f8ce3394e18d464ea2)，配方仍为 00a856af。核对 MuxRT 82914a4c 与 AxonMill c512672。以下为研发决策，未启用跨计划热切换。Hyperflare 只参与独立对照，本轮未重编其服务。
+
+### 7.1　先解决阶段交接
+
+Hyperflare 的 [catalog](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/src/model/catalog.rs#L429-L500) 将普通预填充、末段预填充、混合批等作为不同请求形状处理。单请求预填充要求 64 的倍数，多请求另验打包容量。这些数字依赖配方。MuxRT 应复用显式声明适用范围的做法，保留自己的长度范围。
+
+MuxRT 已有[非末段跳过纯计算尾部](../extensions/graph-cuda/worker.cu#L799-L818)和[阶段绑定](../extensions/graph-cuda/worker.cu#L1229-L1238)。[回放校验](../extensions/graph-cuda/worker.cu#L743-L750)要求连续历史、单批、单会话等。AxonMill 的 compete_plans.decode_graph 同时改变连续历史与回放开关。直接用原计划预填充后换成回放计划，无法保证后一阶段能读到同一份历史。相同权重摘要也不能证明物理打包、临时空间和地址兼容。
+
+[复算脚本](../replays/evidence/graph-checkpoint/replay-storage/phase_pairs.py)先复核双入口的历史选型，再逐字段比较每个检查点五份计划的 20 个有向异名组合。两个检查点各有 8 对改变连续历史要求，4 对只改变工作区预留，另 8 对涉及结构差异，需要重新生成完整执行计划。分类按上述顺序取首个原因。没有一对能据此直接新增可部署组合。运行时将 AxonMill 仓库根目录加入 PYTHONPATH。
+
+```sh
+python3 -B replays/evidence/graph-checkpoint/replay-storage/phase_pairs.py
+```
+
+- SmolLM2 的首 ID 最优为原计划，后续 15 步最优为预留工作区的 combined。后者相对原计划两列最低速度比分别为 0.967、1.200。两阶段的领先者恰好跨历史布局。保留原计划。
+- Qwen3 的两列最高下限均来自预留 combined，无需拼接。已有选型仍为动态 combined，最低速度比为 1.038、1.082。单列极值只用于排查，完整选型仍按原策略复核。
+- 上述数据来自[已保存的内部对照](../replays/evidence/graph-checkpoint/replay-storage/)，首 ID 包含预填充以外的工作。两个阶段的下限可能出现在不同输入上，不能相加推算端到端性能。
+
+### 7.2　按依赖推进的实验
+
+| 顺序与负责人 | 应交付的变化 | 验收和停止条件 |
+|---|---|---|
+| 1　AxonMill 离线策略 | 在同一图、权重、设备与执行器下比较三项。保留原计划，构造只开连续历史的直接执行对照，再加同布局回放。先排查已有候选，去重后只补缺项。沿用策略扩展入口，按能力生成，禁止按模型名分支。 | 分别量化历史布局和回放的影响。两个来源逐 ID、分数、显存和反序实测都符合要求才保留。找不到稳定互补收益就结束组合实验。 |
+| 2　MuxRT 执行器 | 仅在第一步证明有收益时，尝试在一次装载内绑定不同阶段的实现。执行器拥有权重视图、KV 与工作区。构建器复验图依赖、地址生命周期和阶段读写范围。自定义节点缺少副作用说明时停止跨节点改写。 | 用单行、分块边界前后、末段、续写及取消重入验证。故意替换布局或权重必须被拒绝。完整组合重新计时，禁止拼接两个历史分数。 |
+| 3　MuxRT 调度与设备 | 仅在服务追踪出现提交等待时，分别表达提交前是否要求队列为空、提交后是否阻止后继。先用现有回执离线推演，不改变实际提交顺序。 | 非末段接末段允许有条件排队。前项未提交、等待反馈、取消未完成或槽位仍被占用时禁止越过。旧回执不得推进新槽位。无排队收益就不引入第二个在途任务。 |
+| 4　发布验收 | 同卡同权重同精度、同剪枝和投机配置，固定采样、缓存状态及并发，分别测 Torch Export 与 ONNX。 | 逐题无新增损失，显存、首 ID 和后续解码分别达标。Hyperflare 缺相同检查点时单列，不参与同条件排名。 |
+
+第三步来自 [protocol.rs](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/src/execution/threaded/protocol.rs#L24-L105) 和[协调器测试](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/src/execution/threaded/coordinator_tests.rs#L1474-L1534)。上游最多两个在途帧，检查前帧是否已提交、是否阻塞后继及图能否流水执行。末段预填充可以跟在合格的普通预填充后，自己仍可阻止后继。批量输出回读另有清空队列要求。直接把队列深度改成二无法提供这些保证。
+
+### 7.3　最新上游修复的适用范围
+
+[主机内存分段注册](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/src/runtime_core/mod.rs#L11513-L11555)以 512 MiB 为常规边界。切点落在一个映射分配内部时，向后扩到分配末端并按页对齐，重复检查，下一段重新靠齐。原因是相邻注册区域即使虚拟地址连续，跨区的图拷贝也可能失败。[上游回归](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/src/runtime_core/mod.rs#L12362-L12482)故意构造跨界分配。
+
+MuxRT 的 [CapturedGraph](../src/plugins/devices/cuda/native/include/muxrt/cuda_graph.cuh#L70-L108)使用单次分配的中转区。暂不移植分段注册器。将来若引入大块映射权重或持久图，须在创建拷贝节点前证明其范围位于单次注册内，补齐恰好落界、跨界、连续延伸和失败释放测试。该约束归 CUDA 插件，AxonMill 不依赖主机页大小。
+
+本机 RTX 5060 Ti 上重新编译并运行 [graph_transfer](../src/plugins/devices/cuda/native/tests/graph_transfer.cu) 与 [weight_upload](../src/plugins/devices/cuda/native/tests/weight_upload.cu)，锁页成功和模拟分配失败路径均通过。独立基线客户端两项测试通过。回放 verify.py 复核 Torch Export 与 ONNX 的既有服务记录，匹配 96 个 token、两次槽位复用。以上未执行上游跨注册区复现，也未产生新吞吐测量。

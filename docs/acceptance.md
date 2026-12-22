@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**普通构建的窗口计划**　[两种拓扑复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-plans/) 默认工作者的 1152 次题集切分不一致从 328 降至 0。原 105 道正确题全部保留，新增 3 道。冻结 88 个位置全部匹配，额外 352 个位置仍差 4 个，历史必保题仍漏 3 道。未发布。
+
 **贪心选择复核**　[两种执行计划的前 16 名](../replays/evidence/graph-checkpoint/hyperflare-bf16/ranked/) 显示原方案漏掉的 3 题中有 2 题存在严格分差。改变并列规则无法通过。延后激活舍入的实验版漏 4 题，未采用。
 
 **独立试验包**　[2bd78916 安装验收](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-trial/) 从压缩包完成冻结拓扑与双入口检查。24 项时延通过，52 份历史合并后漏 3 题，对照有 1 题分数变化。未发布。

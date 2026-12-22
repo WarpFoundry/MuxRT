@@ -1,0 +1,105 @@
+{
+  "positions": 352,
+  "matching_prefix": 335,
+  "full_mismatches": [
+    {
+      "prompt": 8,
+      "step": 4,
+      "expected": 274,
+      "full": 65,
+      "incremental": 65,
+      "same_prefix": true
+    },
+    {
+      "prompt": 9,
+      "step": 3,
+      "expected": 49,
+      "full": 122,
+      "incremental": 122,
+      "same_prefix": true
+    },
+    {
+      "prompt": 9,
+      "step": 4,
+      "expected": 167,
+      "full": 152,
+      "incremental": 39,
+      "same_prefix": false
+    },
+    {
+      "prompt": 9,
+      "step": 5,
+      "expected": 229,
+      "full": 114,
+      "incremental": 79,
+      "same_prefix": false
+    },
+    {
+      "prompt": 29,
+      "step": 5,
+      "expected": 299,
+      "full": 258,
+      "incremental": 258,
+      "same_prefix": true
+    },
+    {
+      "prompt": 41,
+      "step": 1,
+      "expected": 264,
+      "full": 45,
+      "incremental": 45,
+      "same_prefix": true
+    },
+    {
+      "prompt": 43,
+      "step": 5,
+      "expected": 102,
+      "full": 78,
+      "incremental": 78,
+      "same_prefix": true
+    }
+  ],
+  "incremental_mismatches": [
+    {
+      "prompt": 8,
+      "step": 4,
+      "expected": 274,
+      "full": 65,
+      "incremental": 65,
+      "same_prefix": true
+    },
+    {
+      "prompt": 9,
+      "step": 3,
+      "expected": 49,
+      "full": 122,
+      "incremental": 122,
+      "same_prefix": true
+    },
+    {
+      "prompt": 29,
+      "step": 5,
+      "expected": 299,
+      "full": 258,
+      "incremental": 258,
+      "same_prefix": true
+    },
+    {
+      "prompt": 41,
+      "step": 1,
+      "expected": 264,
+      "full": 45,
+      "incremental": 45,
+      "same_prefix": true
+    },
+    {
+      "prompt": 43,
+      "step": 5,
+      "expected": 102,
+      "full": 78,
+      "incremental": 78,
+      "same_prefix": true
+    }
+  ],
+  "state_mismatches": []
+}

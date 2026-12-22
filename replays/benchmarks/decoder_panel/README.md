@@ -391,7 +391,10 @@ Use the fixture from AxonMill tests/check_frozen_decoder.py. Each frontend
 must provide a separate compiled directory with matching artifact bytes.
 The client runs the direct SDK first, then submits the same prompts in
 reverse order to a private shared service. It checks eight greedy IDs and
-their log probabilities per request. The full-prefix replay separately
+their log probabilities per request. Both graph imports also replay each
+prompt at prefill limits 512, 127, 17, 15, 7 and 1. The trace must show
+progress within each limit, and the complete reply must match the SDK.
+The full-prefix replay separately
 feeds the original prompt and preceding source IDs at every position.
 The comparison report distinguishes full-prefix differences from changes
 on the incremental path while generated histories still match. Any ID

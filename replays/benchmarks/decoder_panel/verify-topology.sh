@@ -46,6 +46,26 @@ for kind in pt2 onnx; do
     PATH="$bin" "$host" import "$fixture/$kind" "$target" --context-tokens 1024 >&2
     PATH="$bin" "$work/verify_generation" "$host" "$target/deploy.json" "$fixture/prompts.json" >"$out/$kind.json"
     model=$(jq -er .model "$target/package/muxrt_model.json")
+    # Compare complete replies against the unsplit SDK run, including
+    # sub-tile grants on graphs with no blocked recurrent state.
+    caps='[512,127,17,15,7,1]'
+    jq -c --arg name "$model" --argjson caps "$caps" '
+        to_entries[] | .key as $i | .value as $prompt | $caps[] as $cap |
+        {id:"\($i)-\($cap)",task:"generate",model:$name,trace:true,
+         input:{input_ids:$prompt,prefill_chunk:$cap,max_new_tokens:8,
+                top_k:1,temperature:0,return_logprobs:true}}' "$fixture/prompts.json" |
+        PATH="$bin" "$host" stream "$target/deploy.json" --reuse |
+        jq -es --argjson caps "$caps" --slurpfile p "$fixture/prompts.json" --slurpfile sdk "$out/$kind.json" '
+            ($caps|length) as $width |
+            if length!=($p[0]|length)*$width then error("missing split replay") else . end |
+            [to_entries[] | .key as $i | .value | ($i/$width|floor) as $q | $caps[$i%$width] as $cap |
+             ([0]+[.trace[] | select(.phase=="prefill") | .resources.cached_tokens]) as $ends |
+             if $ends[-1]!=($p[0][$q]|length) or any(range(1;($ends|length)); . as $j |
+                   ($ends[$j]-$ends[$j-1]) | .<=0 or .>$cap)
+             then error("invalid split progress") else
+                {prompt:$q,cap:$cap,changed:(.ok!=$sdk[0].answers[$q])} end] |
+            {requests:length,caps:$caps,changed:map(select(.changed))}' >"$out/$kind-windows.json"
+    jq -e '.changed==[]' "$out/$kind-windows.json" >/dev/null
     jq -nc --arg name "$model" --slurpfile p "$fixture/prompts.json" --slurpfile r "$fixture/reference.json" '
       if ($p|length)!=1 or ($r|length)!=1 or ($p[0]|length)!=($r[0]|length) or
          any($r[0][]; type!="array" or length!=8 or any(.[];type!="number" or .<0 or .!=floor))
@@ -56,6 +76,7 @@ for kind in pt2 onnx; do
         PATH="$bin" "$host" stream "$target/deploy.json" --reuse >"$out/$kind-prefix.jsonl"
 done
 cmp "$out/pt2.json" "$out/onnx.json"
+cmp "$out/pt2-windows.json" "$out/onnx-windows.json"
 cmp "$out/pt2-prefix.jsonl" "$out/onnx-prefix.jsonl"
 manifest | cmp - "$out/installed.sha256"
 sha256sum <"$verifier" | cmp - "$out/verifier.sha256"

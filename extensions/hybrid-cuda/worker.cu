@@ -23,14 +23,9 @@
 #include <muxrt/stream_interval.cuh>
 
 namespace hybrid {
-inline unsigned prefill_alignment(const Shape& shape) {
-#ifdef MUXRT_TRIAL_PREFILL
-    return chunk::alignment(shape.chunk,shape.taps,shape.key,shape.value,shape.hidden,shape.channels);
-#else
-    (void)shape;
-    return 1;
-#endif
-}
+// All projection paths use 16-row matrix tiles, even when the recurrent
+// state is updated row by row and needs no partial-tile storage.
+constexpr unsigned projection_rows=16;
 inline void check(cudaError_t status) {
     if(status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
@@ -262,14 +257,12 @@ class Decoder final : public llm::Generation {
             // Choose the arithmetic from the original prefill window. Trimming
             // dead queries must not change the score or probability precision.
             int rows=n, end=first+n;
-#ifdef MUXRT_TRIAL_PREFILL
             // Short grants must use the same arithmetic as the full prompt.
             // Only plan with the full extent. KV reads stop at the live end.
             if(original>n) {
                 rows=original;
                 end=first-first%s.chunk+original;
             }
-#endif
             const int grant=!step && gemm && gemm->supports_batch()
                 ? attention_grant(rows,end,s.heads,s.context,score_limit,
                                   s.scratch(),size_t(rows)*3*(s.hidden+s.q())) : 0;
@@ -324,7 +317,8 @@ class Decoder final : public llm::Generation {
         const int total=n*s.hidden;
         // Match the original projection tree even when the scheduler
         // grants only part of a full matrix tile. Leave scalar tails alone.
-        const bool matrix=s.partial_rows() && n<16 && first%s.chunk+n<=row.prefill_window/16*16;
+        const bool matrix=n<int(projection_rows) &&
+            unsigned(first%s.chunk+n)<=row.prefill_window/projection_rows*projection_rows;
         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
         TokenWindow tokens{};
         require(n<=std::size(tokens.ids),"token window exceeded");
@@ -460,7 +454,7 @@ class Decoder final : public llm::Generation {
 public:
     Decoder(ProgramMemory& pool,const Checkpoint& cp,const Json& plan)
         :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
-                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true,prefill_alignment(cp.shape),true}),
+                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true,projection_rows,true}),
          s(cp.shape),decode(s.sessions*2) {
         // Keep enough independent work to fill the device before sharing
         // inputs across lanes. Inspect once outside graph capture.

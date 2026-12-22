@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check a deployed trial worker against its unsplit prefill in the same session pool.
+# Check a deployed worker against its unsplit prefill in the same session pool.
 set -euo pipefail
 host=${1:?host}
 deployment=${2:?deployment directory}

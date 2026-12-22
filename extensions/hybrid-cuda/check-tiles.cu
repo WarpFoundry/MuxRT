@@ -89,11 +89,7 @@ void mean_case(int width) {
     evaluate_mean<<<count/256,256>>>(results.data,width);
     check(cudaDeviceSynchronize());
     for(int i=0;i<count;++i) {
-#ifdef MUXRT_TRIAL_PREFILL
         float expected=float(i+1)*(1.f/float(width));
-#else
-        float expected=float(i+1)/float(width);
-#endif
         if(results.data[i]!=expected) throw std::runtime_error("unexpected mean rounding");
     }
 }
@@ -182,10 +178,8 @@ void attention_limits() {
        attention_grant(511,511,4,512,2048,512*512*4,0) ||
        attention_grant(511,511,4,512,2048,partial/2-1,0))
         throw std::runtime_error("invalid padded KV grant");
-#ifdef MUXRT_TRIAL_PREFILL
     if(attention_grant(511,511,4,512,2048,partial,0)!=32)
         throw std::runtime_error("missing partial attention grant");
-#endif
     constexpr size_t reserved=12345;
     for(int rows:{255,256,272,512})
         for(int length:{512,1024,8192})
@@ -194,9 +188,7 @@ void attention_limits() {
                     size_t pool=free<0 ? reserved-1 : reserved+size_t(free)*length*heads;
                     int want=0;
                     if(rows%16==0 && length%16==0 && free>=rows) want=rows;
-#ifdef MUXRT_TRIAL_PREFILL
                     else if(rows%16==0 && length%16==0 && free>=16) want=free/16*16;
-#endif
                     if(attention_grant(rows,length,heads,8192,32768,pool,reserved)!=want)
                         throw std::runtime_error("bad attention scratch grant");
                 }

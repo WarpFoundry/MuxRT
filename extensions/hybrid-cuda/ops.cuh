@@ -6,11 +6,7 @@ namespace hybrid {
 using B=__nv_bfloat16;
 // Keep the exported FP32 mean and epsilon addition as distinct operations.
 __device__ __forceinline__ float mean_square(float squares,int width) {
-#ifdef MUXRT_TRIAL_PREFILL
     return __fmul_rn(squares,1.f/float(width));
-#else
-    return squares/width;
-#endif
 }
 // One warp produces eight columns. Replicate the activation row in registers
 // to keep the same K traversal as a complete BF16 matrix tile.
@@ -122,48 +118,46 @@ __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
     for(int i=threadIdx.x;i<n;i+=32) y[i]=B(float(x[i])*inv*(1.f+float(w[i])));
 }
 
-#ifdef MUXRT_TRIAL_PREFILL
-#include "trials/tree.inc"
-#else
-// Stage short rows cooperatively, keeping each lane's original sequence
-// of FP32 products. Only the first warp computes the reduction.
+// Every lane contributes up to eight terms. Pairwise reduction keeps the
+// summation depth logarithmic, including across the eight warps.
 template<int Items,bool Add=false>
 __global__ void short_norm(B* x,const B* w,B* y,int n,float eps,const B* add=nullptr) {
-    __shared__ float values[Items*256],factor;
+    static_assert(Items==8);
+    __shared__ float partial[8];
     int lane=threadIdx.x;
     x+=blockIdx.x*n;
     y+=blockIdx.x*n;
-    float weights[Items];
+    float values[Items]={},weights[Items]={},squares[Items]={};
     #pragma unroll
     for(int t=0;t<Items;++t) {
         int i=lane+t*256;
         if(i<n) {
-            values[i]=float(x[i]);
+            B item=x[i];
             if constexpr(Add) {
-                int offset=blockIdx.x*n+i;
-                B residual=B(values[i]+float(add[offset]));
-                x[i]=residual;
-                values[i]=float(residual);
+                item=B(float(item)+float(add[blockIdx.x*n+i]));
+                x[i]=item;
             }
+            values[t]=float(item);
             weights[t]=1.f+float(w[i]);
+            squares[t]=values[t]*values[t];
         }
     }
+    #pragma unroll
+    for(int half=Items/2;half;half/=2)
+        for(int j=0;j<half;++j) squares[j]+=squares[j+half];
+    float ss=sum(squares[0]);
+    if(lane%32==0) partial[lane/32]=ss;
     __syncthreads();
-    if(lane<32) {
-        float ss=0;
-        #pragma unroll 8
-        for(int i=lane;i<n;i+=32) ss+=values[i]*values[i];
-        float inv=rsqrtf(mean_square(sum(ss),n)+eps);
-        if(!lane) factor=inv;
-    }
-    __syncthreads();
+    ss=partial[lane%8];
+    #pragma unroll
+    for(int j=4;j;j/=2) ss+=__shfl_xor_sync(0xffffffff,ss,j);
+    float inv=rsqrtf(mean_square(ss,n)+eps);
     #pragma unroll
     for(int t=0;t<Items;++t) {
         int i=lane+t*256;
-        if(i<n) y[i]=B(values[i]*factor*weights[t]);
+        if(i<n) y[i]=B(values[t]*inv*weights[t]);
     }
 }
-#endif
 // Each row contains adjacent gate and up vectors. The result must be
 // disjoint from both inputs until every thread has read its row.
 __global__ void packed_activation(const B* input,B* output,int channels,int elements) {
@@ -185,14 +179,9 @@ __global__ void packed_activation(const B* input,B* output,int channels,int elem
 }
 
 inline void normalize(B* x,const B* w,B* y,int n,float eps,int rows,int window=0) {
-    // The trial short reduction uses a different FP32 summation tree.
+    // The short reduction uses a different FP32 summation tree.
     // Choose it once per logical window, but launch only the granted rows.
-#ifdef MUXRT_TRIAL_PREFILL
     const bool small=rows<=16 && window<=16;
-#else
-    (void)window;
-    const bool small=rows<=16;
-#endif
     if(small && n<=2048)
         short_norm<8><<<rows,256>>>(x,w,y,n,eps);
     else norm<<<rows,32>>>(x,w,y,n,eps);

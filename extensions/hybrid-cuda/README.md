@@ -238,8 +238,8 @@ sufficient shared memory and the optional cuBLAS strided batch API with
 FP32 reduction. Smaller windows retain the tiled path. Decode keeps its
 own schedule.
 
-When the full score matrix exceeds the arena, the experimental prefill
-build can grant smaller query slices from the space left after reserving
+When the full score matrix exceeds the arena, the worker
+can grant smaller query slices from the space left after reserving
 the full output. Each slice reuses the same score storage on one stream.
 The grant accounts for all heads and the longest KV prefix rounded up to
 16 rows. It requires room for at least 16 query rows and never increases
@@ -247,8 +247,6 @@ the pool or committed sequence length. Within the current slot, the
 worker clears at most 15 uncommitted KV rows before reading a padded
 panel. Causal masking still uses the true end of each query. If the slot
 or shared memory cannot accommodate padding, the tiled path runs instead.
-The experimental build also rounds the FP32 reciprocal before multiplying
-the sum of squares, then adds epsilon in a separate operation.
 
 The test uses dyadic inputs to isolate layout and prefix errors. Reordering
 FP32 reductions can change BF16 results on real inputs, so run both graph
@@ -339,6 +337,25 @@ Check every ID and log probability against a normal worker before using
 the trace with AxonMill hybrid_replay --sequence-steps. Delete raw files
 after replay.
 
+## Prefill window boundaries
+
+Both builds select the projection and attention schedules from the original
+window. A request may cap prefill work without changing the reduction used
+for a full 16-row matrix tile. The scheduler aligns intermediate cuts to
+16 rows when possible. A smaller cap can split a tile but cannot cross its
+end. The projection uses the full tile's reduction on these fragments and
+keeps the original scalar tail. Extra turns may be needed to respect the cap.
+The attention schedule reserves space for the original window while reading
+only committed and newly granted positions. Neither choice requires a
+blocked recurrent state.
+
+For widths up to 2048, residual RMS normalization uses pairwise FP32
+accumulation across eight warps after rounding the residual to BF16. The
+initial normalization uses that tree only for windows of at most 16 rows.
+Splitting a longer prompt into single rows still uses the long reduction.
+The mean rounds the FP32 reciprocal before multiplying the sum of squares,
+then adds epsilon in a separate operation.
+
 ## Experimental BF16 prefill
 
 From the repository root, run
@@ -349,18 +366,12 @@ before building into a new directory. Use only with a disposable runtime
 copy. Ordinary builds do not define `MUXRT_TRIAL_PREFILL`.
 For an installed trial, use the [decoder archive procedure](../../replays/benchmarks/decoder_panel/README.md#test-installed-decoder-archives). It runs the same tests and packages the checked worker.
 
-The worker uses pairwise FP32 accumulation for short RMS reductions and
-16-row blocks for compatible recurrent layers. Each head needs 128 key
+The trial uses 16-row blocks for compatible recurrent layers. Each head needs 128 key
 and value channels. The layer reuses its projection and output storage
 only when both padded vectors and block records fit. History and the
 FP32 state remain owned by the session. Incomplete final blocks write
-only real positions. When the checkpoint dimensions, window and scratch space permit at least
-one blocked recurrence and a request caps prefill below the window size,
-the trial asks the scheduler to end intermediate turns on 16-row boundaries
-when the cap permits a whole tile. This may add turns. The original window
-size controls input RMS reduction, attention and recurrence even on a one-row
-tail. Only new rows consume input IDs. For caps below 16, the scheduler
-stops at each tile boundary. A compatible
+only real positions. The original window also controls input RMS reduction
+and recurrence even on a one-row tail. Only new rows consume input IDs. A compatible
 trial stores up to 16 filtered rows and their controls per recurrent layer
 and slot. The matrix state advances at a tile or window boundary. Reimport
 the deployment to reserve the new state groups. Run

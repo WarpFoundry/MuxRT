@@ -1,0 +1,118 @@
+{
+  "requests": 66,
+  "caps": [
+    512,
+    127,
+    17,
+    15,
+    7,
+    1
+  ],
+  "changed": [
+    {
+      "prompt": 3,
+      "cap": 15,
+      "changed": true
+    },
+    {
+      "prompt": 3,
+      "cap": 7,
+      "changed": true
+    },
+    {
+      "prompt": 3,
+      "cap": 1,
+      "changed": true
+    },
+    {
+      "prompt": 6,
+      "cap": 15,
+      "changed": true
+    },
+    {
+      "prompt": 6,
+      "cap": 7,
+      "changed": true
+    },
+    {
+      "prompt": 6,
+      "cap": 1,
+      "changed": true
+    },
+    {
+      "prompt": 7,
+      "cap": 15,
+      "changed": true
+    },
+    {
+      "prompt": 7,
+      "cap": 7,
+      "changed": true
+    },
+    {
+      "prompt": 7,
+      "cap": 1,
+      "changed": true
+    },
+    {
+      "prompt": 8,
+      "cap": 15,
+      "changed": true
+    },
+    {
+      "prompt": 8,
+      "cap": 7,
+      "changed": true
+    },
+    {
+      "prompt": 8,
+      "cap": 1,
+      "changed": true
+    },
+    {
+      "prompt": 9,
+      "cap": 127,
+      "changed": true
+    },
+    {
+      "prompt": 9,
+      "cap": 15,
+      "changed": true
+    },
+    {
+      "prompt": 9,
+      "cap": 7,
+      "changed": true
+    },
+    {
+      "prompt": 9,
+      "cap": 1,
+      "changed": true
+    },
+    {
+      "prompt": 10,
+      "cap": 127,
+      "changed": true
+    },
+    {
+      "prompt": 10,
+      "cap": 17,
+      "changed": true
+    },
+    {
+      "prompt": 10,
+      "cap": 15,
+      "changed": true
+    },
+    {
+      "prompt": 10,
+      "cap": 7,
+      "changed": true
+    },
+    {
+      "prompt": 10,
+      "cap": 1,
+      "changed": true
+    }
+  ]
+}

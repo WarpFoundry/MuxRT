@@ -2,7 +2,7 @@
 # Replay incomplete tiles across live slots, including slot reuse in reverse order.
 set -euo pipefail
 host=${1:?host}
-deployment=${2:?trial deployment with two sessions and context 1024}
+deployment=${2:?deployment with two sessions and context 1024}
 panel=${3:?timing prompts}
 model=$(jq -er .model "$deployment/package/muxrt_model.json")
 work=$(mktemp -d)

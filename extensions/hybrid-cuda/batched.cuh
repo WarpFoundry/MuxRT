@@ -13,11 +13,9 @@ inline int attention_grant(int rows,int length,int heads,int context,
     const size_t available=pool-reserved;
     if(size_t(rows)*heads*length<=available)
         return rows%16==0 && length%16==0 ? rows : 0;
-#ifdef MUXRT_TRIAL_PREFILL
     int padded=(length+15)/16*16;
     if(padded<=context && size_t(padded)*sizeof(float)<=shared_bytes)
         return int(available/(size_t(heads)*padded)/16)*16;
-#endif
     return 0;
 }
 __global__ void causal_weights(B* scores,int rows,int length,int width,int valid) {

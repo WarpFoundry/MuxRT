@@ -1,0 +1,100 @@
+{
+  "progress": [
+    {
+      "cycles": 100,
+      "seconds": 15.210978859
+    },
+    {
+      "cycles": 200,
+      "seconds": 30.2263127
+    },
+    {
+      "cycles": 300,
+      "seconds": 44.908711356
+    },
+    {
+      "cycles": 400,
+      "seconds": 60.161314203
+    },
+    {
+      "cycles": 500,
+      "seconds": 75.078130614
+    },
+    {
+      "cycles": 600,
+      "seconds": 90.13995593
+    },
+    {
+      "cycles": 700,
+      "seconds": 105.211177763
+    },
+    {
+      "cycles": 800,
+      "seconds": 120.394883693
+    },
+    {
+      "cycles": 900,
+      "seconds": 135.418479572
+    },
+    {
+      "cycles": 1000,
+      "seconds": 150.595914349
+    },
+    {
+      "cycles": 1100,
+      "seconds": 165.781783059
+    },
+    {
+      "cycles": 1200,
+      "seconds": 180.798550519
+    },
+    {
+      "cycles": 1300,
+      "seconds": 195.826882685
+    },
+    {
+      "cycles": 1400,
+      "seconds": 210.772067851
+    },
+    {
+      "cycles": 1500,
+      "seconds": 225.71387212
+    },
+    {
+      "cycles": 1600,
+      "seconds": 240.816961253
+    },
+    {
+      "cycles": 1700,
+      "seconds": 256.02235623
+    },
+    {
+      "cycles": 1800,
+      "seconds": 271.187912767
+    },
+    {
+      "cycles": 1900,
+      "seconds": 286.569115891
+    },
+    {
+      "cycles": 2000,
+      "seconds": 301.769041023
+    }
+  ],
+  "worker_memory": [
+    {
+      "samples": 580,
+      "first_mib": 1762,
+      "last_mib": 1762,
+      "min_mib": 1762,
+      "max_mib": 1762
+    },
+    {
+      "samples": 580,
+      "first_mib": 2318,
+      "last_mib": 2318,
+      "min_mib": 2318,
+      "max_mib": 2318
+    }
+  ]
+}

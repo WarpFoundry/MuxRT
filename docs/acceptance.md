@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**服务复测**　[取消、资源与设备时间](../replays/evidence/graph-checkpoint/native-hybrid/service/)已记录。578d196d 完成 2,000 轮双模型交错取消，380c4c77 对计时功能和生命周期进行解包复核。混合检查点仍缺双图执行和同条件 Hyperflare 验收。
+
 **0.1.0-dev 解包复测**　[两轮数据与图制品核验](../replays/evidence/graph-checkpoint/native-hybrid/decoder-dev/)显示，Qwen3.5-0.8B 原生路径 512 token 首 ID 从首轮 106.75 ms 降至 58.56 ms，后 15 步从 90.96 ms 降至 89.41 ms。384 题逐题结果相同。Qwen3-0.6B 两条图入口共 48 个 ID 一致。双模型请求隔离与逆序重放通过。下表保留优化前记录。
 
 

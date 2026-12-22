@@ -50,6 +50,9 @@ class Decoder final : public llm::Generation {
 #ifdef MUXRT_CAPTURE_OPERANDS
     Operands operands;
 #endif
+#ifdef MUXRT_CAPTURE_RANKS
+    RankedOutput ranks;
+#endif
     std::optional<muxrt::cuda::StreamInterval> interval;
     void begin_interval() override {
         if (!interval) interval.emplace();
@@ -441,6 +444,10 @@ class Decoder final : public llm::Generation {
         }
         if(row.greedy_token) {
             *row.greedy_token=int(~unsigned(pick.winner));
+#ifdef MUXRT_CAPTURE_RANKS
+            // Copy only after CUDA graph replay and the normal greedy readback.
+            ranks.record(logits,s.vocab,*row.greedy_token);
+#endif
             if(row.greedy_logprob) *row.greedy_logprob=pick.logprob;
             return {};
         }

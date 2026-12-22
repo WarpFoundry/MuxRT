@@ -1,0 +1,44 @@
+{
+  "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+  "rows": 384,
+  "width": 16,
+  "lost": [
+    {
+      "id": 7324,
+      "local_gap": 0.125,
+      "peer_gap": 0.125,
+      "local_floor": 9.0,
+      "peer_floor": 8.9375
+    },
+    {
+      "id": 7677,
+      "local_gap": 0.125,
+      "peer_gap": 0.0,
+      "local_floor": 7.0,
+      "peer_floor": 7.0
+    },
+    {
+      "id": 11275,
+      "local_gap": 0.0,
+      "peer_gap": 0.0,
+      "local_floor": 8.9375,
+      "peer_floor": 9.0
+    }
+  ],
+  "strict_losses": [
+    7324,
+    7677
+  ],
+  "native_ties": 35,
+  "peer_ties": 37,
+  "peer_nonfirst": 5,
+  "disagreements": 19,
+  "strict_disagreements": 10,
+  "peer_reverse_drift": [
+    4896
+  ],
+  "ranking_sha256": [
+    "521ce11da00ba89a34164aba82d0f89025714b751416fe9a5b283127a866f95d",
+    "25ed314c1881809b7d6b1324813feae18e5fb3a09df1603e55f7a63cb9728b2a"
+  ]
+}

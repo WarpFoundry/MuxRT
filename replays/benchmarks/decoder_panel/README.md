@@ -432,3 +432,25 @@ is on PATH during import and generation. Both sequences must reproduce the
 IDs and log probabilities from both measured local graph paths. The result
 records the host, worker and response digests. This check measures parity
 and does not qualify a model for release.
+
+### Untimed top-score diagnostics
+
+The standard single-score `peer_tie` field only detects a returned winner
+missing from the one-entry top list at the same maximum. It cannot count
+all ties. To inspect score gaps, run separate forward and reverse requests
+on the dedicated greedy service. The output contains 16 token IDs and log
+probabilities per request. This diagnostic never supplies service timings.
+
+```sh
+bash replays/benchmarks/decoder_panel/peer-ranks.sh QUESTIONS PORT >peer.jsonl
+NVCC_PREPEND_FLAGS=-DMUXRT_CAPTURE_RANKS bash extensions/hybrid-cuda/build.sh NEW_PLUGINS --trial-prefill
+```
+
+Use these plugins in a disposable copy of the runtime. Set MUXRT_RANKED
+to a new absolute file path for the diagnostic worker. Run
+`quality.sh --scores HOST CHECKPOINT QUESTIONS` with that environment and
+compare its output with the uninstrumented run. Greedy readback must agree
+with the first ID in the independently sorted logits. The rank file has
+one array of 16 [ID, raw logit] pairs per request, in the same order as
+the peer JSON Lines. Keep results separate from normal archives. AxonMill
+rank_alignment compares both captures with the paired and historical runs.

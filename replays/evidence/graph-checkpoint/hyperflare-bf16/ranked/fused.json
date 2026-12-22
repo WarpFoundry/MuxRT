@@ -1,0 +1,51 @@
+{
+  "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+  "rows": 384,
+  "width": 16,
+  "lost": [
+    {
+      "id": 7441,
+      "local_gap": 0.0,
+      "peer_gap": 0.0,
+      "local_floor": 8.1875,
+      "peer_floor": 8.25
+    },
+    {
+      "id": 7324,
+      "local_gap": 0.125,
+      "peer_gap": 0.125,
+      "local_floor": 8.875,
+      "peer_floor": 8.9375
+    },
+    {
+      "id": 11275,
+      "local_gap": 0.0,
+      "peer_gap": 0.0,
+      "local_floor": 9.0625,
+      "peer_floor": 9.0
+    },
+    {
+      "id": 2399,
+      "local_gap": 0.125,
+      "peer_gap": 0.0,
+      "local_floor": 8.5,
+      "peer_floor": 8.4375
+    }
+  ],
+  "strict_losses": [
+    7324,
+    2399
+  ],
+  "native_ties": 35,
+  "peer_ties": 37,
+  "peer_nonfirst": 5,
+  "disagreements": 22,
+  "strict_disagreements": 10,
+  "peer_reverse_drift": [
+    4896
+  ],
+  "ranking_sha256": [
+    "a008d07cf4cbb36e6c41fdf7beb2c7c281804afdfdfd742174e7293d35dc54b2",
+    "25ed314c1881809b7d6b1324813feae18e5fb3a09df1603e55f7a63cb9728b2a"
+  ]
+}

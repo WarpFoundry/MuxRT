@@ -1,5 +1,42 @@
 #pragma once
 
+#ifdef MUXRT_CAPTURE_RANKS
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+namespace hybrid {
+class RankedOutput {
+    std::FILE* file=nullptr;
+public:
+    ~RankedOutput() { if(file) std::fclose(file); }
+    void record(const B* logits,int vocab,int winner) {
+        constexpr int width=16;
+        const char* path=std::getenv("MUXRT_RANKED");
+        if(vocab<width || !path || (!file && !(file=std::fopen(path,"wx"))))
+            throw std::runtime_error("expected at least 16 logits and a fresh rank file");
+        std::vector<B> raw(vocab);
+        if(cudaMemcpy(raw.data(),logits,raw.size()*sizeof(B),cudaMemcpyDeviceToHost)!=cudaSuccess)
+            throw std::runtime_error("rank copy failed");
+        std::vector<std::pair<float,int>> scores;
+        scores.reserve(vocab);
+        for(int i=0;i<vocab;++i) {
+            if(!std::isfinite(float(raw[i]))) throw std::runtime_error("invalid logit");
+            scores.emplace_back(-float(raw[i]),i);
+        }
+        std::partial_sort(scores.begin(),scores.begin()+width,scores.end());
+        if(scores.front().second!=winner) throw std::runtime_error("greedy rank mismatch");
+        for(int j=0;j<width;++j)
+            if(std::fprintf(file,"%c[%d,%.9g]",j?',':'[',scores[j].second,-scores[j].first)<0)
+                throw std::runtime_error("rank write failed");
+        if(std::fprintf(file,"]\n")<0 || std::fflush(file)) throw std::runtime_error("rank flush failed");
+    }
+};
+}
+#endif
+
 // Diagnostic builds only. Full operands require a single fresh prefill.
 // Residual mode follows one contiguous sequence across window boundaries.
 #ifdef MUXRT_CAPTURE_OPERANDS

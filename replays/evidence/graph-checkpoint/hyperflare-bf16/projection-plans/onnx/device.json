@@ -1,0 +1,229 @@
+{
+  "source_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "samples": [
+    {
+      "case": 0,
+      "length": 16,
+      "warmup": true,
+      "id": 24796,
+      "stream_ns": 100648094
+    },
+    {
+      "case": 1,
+      "length": 128,
+      "warmup": true,
+      "id": 57719,
+      "stream_ns": 8617216
+    },
+    {
+      "case": 2,
+      "length": 512,
+      "warmup": true,
+      "id": 92,
+      "stream_ns": 25294687
+    },
+    {
+      "case": 3,
+      "length": 16,
+      "warmup": true,
+      "id": 8,
+      "stream_ns": 5361536
+    },
+    {
+      "case": 4,
+      "length": 128,
+      "warmup": true,
+      "id": 64,
+      "stream_ns": 8095199
+    },
+    {
+      "case": 5,
+      "length": 512,
+      "warmup": true,
+      "id": 261,
+      "stream_ns": 25362880
+    },
+    {
+      "case": 6,
+      "length": 16,
+      "warmup": false,
+      "id": 11,
+      "stream_ns": 5358655
+    },
+    {
+      "case": 7,
+      "length": 128,
+      "warmup": false,
+      "id": 90637,
+      "stream_ns": 8109727
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "warmup": false,
+      "id": 95726,
+      "stream_ns": 25358751
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 5355743
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 8121567
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "warmup": false,
+      "id": 82,
+      "stream_ns": 25353055
+    },
+    {
+      "case": 12,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 5360608
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 8100352
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "warmup": false,
+      "id": 28,
+      "stream_ns": 25375936
+    },
+    {
+      "case": 15,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 5362400
+    },
+    {
+      "case": 16,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 8133184
+    },
+    {
+      "case": 17,
+      "length": 512,
+      "warmup": false,
+      "id": 95726,
+      "stream_ns": 25378431
+    },
+    {
+      "case": 18,
+      "length": 16,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 5369887
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 8118623
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "warmup": false,
+      "id": 95726,
+      "stream_ns": 25378911
+    },
+    {
+      "case": 21,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 5369823
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "warmup": false,
+      "id": 12038,
+      "stream_ns": 8130944
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "warmup": false,
+      "id": 350,
+      "stream_ns": 25438335
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "warmup": false,
+      "id": 264,
+      "stream_ns": 5356416
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 8124511
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "warmup": false,
+      "id": 97060,
+      "stream_ns": 25440895
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "warmup": false,
+      "id": 8,
+      "stream_ns": 5366655
+    },
+    {
+      "case": 28,
+      "length": 128,
+      "warmup": false,
+      "id": 303,
+      "stream_ns": 8139776
+    },
+    {
+      "case": 29,
+      "length": 512,
+      "warmup": false,
+      "id": 157422,
+      "stream_ns": 25455615
+    }
+  ],
+  "medians_ms": [
+    {
+      "length": 16,
+      "ms": 5.361504
+    },
+    {
+      "length": 128,
+      "ms": 8.123039
+    },
+    {
+      "length": 512,
+      "ms": 25.378671
+    }
+  ]
+}

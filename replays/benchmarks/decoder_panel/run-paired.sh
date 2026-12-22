@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Run the two exported graph checkpoints against a separately managed peer.
+set -euo pipefail
+if [[ $# != 9 ]]; then
+    echo 'expected HOST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE NEW_REPORT_DIR' >&2
+    exit 2
+fi
+here=$(dirname "$(realpath -e "$0")")
+host=$(realpath -e "$1")
+pt2=$(realpath -e "$2")
+onnx=$(realpath -e "$3")
+weights=$(realpath -e "$4")
+port=$5
+prompts=$6
+questions=$7
+source=$8
+out=$9
+[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || exit 2
+mkdir "$out"
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+export MUXRT_CACHE="$work/cache"
+go build -o "$work/audit" "$here/weights/main.go"
+go build -o "$work/pair" "$here/loopback.go"
+for name in config.json model.safetensors tokenizer.json; do
+    cmp "$pt2/$name" "$onnx/$name"
+done
+"$work/audit" "$pt2/model.safetensors" "$weights" >"$out/weights.json"
+for graph in pt2 onnx; do
+    mkdir "$out/$graph"
+    "$host" import "${!graph}" "$work/$graph" --context-tokens 1024 >&2
+done
+cmp "$work/pt2/package/worker" "$work/onnx/package/worker"
+fingerprints() {
+    for graph in pt2 onnx; do
+        (cd "${!graph}" && sha256sum config.json model.safetensors tokenizer.json) | sed "s@  @  $graph/@"
+        (cd "$work/$graph/package" && sha256sum worker muxrt_model.json plugin.json) | sed "s@  @  $graph/@"
+    done
+    (cd "$work" && sha256sum pair)
+    sha256sum <"$host" | sed 's/  -$/  host/'
+}
+fingerprints >"$out/sha256.txt"
+for graph in pt2 onnx; do
+    dir=$out/$graph
+    model=$(jq -er .model "$work/$graph/package/muxrt_model.json")
+    run() {
+        "$work/pair" "$host" "$work/$graph/deploy.json" "$model" "$port" "$1" "$2" "${!graph}/tokenizer.json"
+    }
+    bash "$here/device.sh" "$host" "${!graph}" "$prompts" >"$dir/device.json"
+    run "$prompts" timing >"$dir/first.json"
+    run "$questions" quality >"$dir/quality.json"
+    run "$prompts" timing >"$dir/repeat.json"
+done
+fingerprints >"$work/after"
+cmp "$out/sha256.txt" "$work/after"
+bash "$here/paired-graphs.sh" "$prompts" "$questions" "$out/pt2" "$out/onnx" "$source" >"$out/report.json"

@@ -228,3 +228,23 @@ payload in order with each reference shard. It rejects gaps, overlapping
 offsets, extra shards and mismatched bytes. The reported SHA-256 values bind
 the files for later comparison. This does not validate the compiled execution
 graph, runtime precision or publisher identity.
+
+### Reproduce the paired graph gate
+
+Run the following command with an installed native host, two exported graph
+directories, a new output directory and an independently launched loopback
+peer using the verified single-rank weights and sampling policy.
+
+    ./run-paired.sh "$HOST" "$PT2" "$ONNX" "$REFERENCE_WEIGHTS" "$PORT" \
+        "$POINTS" "$QUESTIONS" "$SOURCE_ANSWERS" "$OUT"
+
+This requires Bash, Go, jq and GNU coreutils. The runner verifies identical
+checkpoints and reference payloads before timing. It imports both checkpoints
+in an isolated cache, checks worker equality and records host, worker, package,
+client and checkpoint fingerprints before and after measurement. Each graph
+gets a device pass and two timed passes around a forward/reverse quality pass.
+Only a successful joint timing and quality verdict returns zero. A failed
+verdict still writes report.json. Treat a missing or incomplete report as a
+failed run. Retain the original export records and separately check which
+files and precision settings the peer actually loaded. Lifecycle and allocation
+probes run separately so they do not perturb the timings.

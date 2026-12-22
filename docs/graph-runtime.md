@@ -239,6 +239,21 @@ Use `--measure-plans screen.json holdout.json` alongside `--auto-tune` to
 replace synthetic timing prompts with your own workload. Complete the
 external quality and speed checks before promoting a bundle.
 
+### Projection planning and storage
+
+AxonMill chooses a graph plan offline. During inspection and loading,
+MuxRT uses the same host-side [ProjectionPlan](../extensions/graph-cuda/projection_plan.hpp)
+to validate providers, layouts, staging bounds and shared or copied
+prefill storage. The plan contains no CUDA handles. Phase changes are
+bound by physical node position during lowering.
+
+[ProjectionStorage](../extensions/graph-cuda/projection_storage.cuh)
+binds device allocations to instructions. Loading reserves buffers before
+binding, then checks the execution plan, state layout and scratch slots
+before copying or packing matrices. Inspection skips device allocation
+and packing. A routed alternative borrows the base allocation only after
+checking the panel layout. The deployment format is unchanged.
+
 ### Reuse a single decode executable
 
 A supported native worker advertises `decode_graph` in the base mapping.

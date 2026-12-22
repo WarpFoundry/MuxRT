@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**单行解码合并**　[300f3a09](../replays/evidence/graph-checkpoint/hyperflare-bf16/decode-groups/) 将 512 token 后 15 步降至 76.88–77.62 ms，对照 62.80–62.96 ms。固定安装路径后 300 轮同卡双模型通过。长输入首 ID、解码和逐题保留仍未通过。
+
 **投影计划复测**　[2b4c35a9](../replays/evidence/graph-checkpoint/hyperflare-bf16/projection-plans/) 两条路径 16 和 128 token 首 ID 四轮均领先。512 token 首 ID 与全部解码仍落后，跨运行逐题检查丢失 17 题。
 
 **双入口自适应预填充**　[cfe24e73 执行器](../replays/evidence/graph-checkpoint/hyperflare-bf16/prefill/)将 512 token 设备预填充从 28.77 降至 25.35 ms。两条图路径首 ID 为 26.77–27.42 ms，对照为 16.74–17.28 ms。原生逐题预测不变，外部对照在 4896 和 4900 题出现重复性问题。

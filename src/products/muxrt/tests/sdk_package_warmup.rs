@@ -7,9 +7,10 @@ fn external_callable_prepares_once_before_the_first_request() -> anyhow::Result<
     muxrt::install_builtin_devices()?;
     let folder = tempfile::tempdir()?;
     let root = folder.path();
+    let domain = format!("test:warmup-{}", std::process::id());
 
     let mut catalog: Catalog = serde_json::from_value(
-        json!({"version":1,"devices":{"cpu:0":64},"plugins":{"probe":{"program":native::worker(),"args":["warm"]}},"plans":[{"id":"scale","plugin":"probe","tasks":["scale"],"model":"example","compute":["cpu:0"],"resident_mib":{"cpu:0":8},"work_mib":{},"session_mib":{},"warmup":0,"plugin_warmups":{"demo":{"mode":"ok"}},"plugin_warmup_cases":{"demo":[{"mode":"ok","rows":1},{"mode":"ok","rows":16}]},"options":{}}]}),
+        json!({"version":1,"devices":{(domain.as_str()):64},"plugins":{"probe":{"program":native::worker(),"args":["warm"]}},"plans":[{"id":"scale","plugin":"probe","tasks":["scale"],"model":"example","compute":[domain],"resident_mib":{(domain.as_str()):8},"work_mib":{},"session_mib":{},"warmup":0,"plugin_warmups":{"demo":{"mode":"ok"}},"plugin_warmup_cases":{"demo":[{"mode":"ok","rows":1},{"mode":"ok","rows":16}]},"options":{}}]}),
     )?;
     let id = catalog.plans[0].id.clone();
     let mut exec = Executor::load(&catalog, &id, root)?;

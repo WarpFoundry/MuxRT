@@ -1,6 +1,7 @@
 #include "checkpoint.hpp"
 #include "ops.cuh"
 #include <muxrt/greedy.cuh>
+#include <muxrt/stream_interval.cuh>
 
 namespace hybrid {
 inline void check(cudaError_t status) {
@@ -17,6 +18,12 @@ struct Block {
 };
 
 class Decoder final : public llm::Generation {
+    std::optional<muxrt::cuda::StreamInterval> interval;
+    void begin_interval() override {
+        if (!interval) interval.emplace();
+        interval->begin();
+    }
+    std::optional<int64_t> finish_interval_ns() override { return interval->finish_ns(); }
     Shape s;
     std::vector<Block> layers;
     const B *embedding,*scale;

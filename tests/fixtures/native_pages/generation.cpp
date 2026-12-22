@@ -61,10 +61,20 @@ void check_generation_timing() {
     const std::string old = flag ? flag : "";
     const bool present = flag != nullptr;
     setenv("MUXRT_MEASURE_WORKER_STEPS","0",1);
-    Counter plain;
+    struct Measured : Counter {
+        bool started = false;
+        void begin_interval() override { assert(!started); started = true; }
+        std::optional<int64_t> finish_interval_ns() override {
+            assert(started); started = false; return 42;
+        }
+    };
+    Measured plain;
     assert(!plain.open("generate",input)->step()["telemetry"].contains("generation_timing"));
     setenv("MUXRT_MEASURE_WORKER_STEPS","1",1);
-    Counter engine;
+    Measured engine;
+    Counter no_clock;
+    auto plain_timing = no_clock.open("generate",input)->step().at("telemetry").at("generation_timing");
+    assert(!plain_timing.at("steps").at(0).contains("device_stream_ns"));
     if (present) setenv("MUXRT_MEASURE_WORKER_STEPS",old.c_str(),1);
     else unsetenv("MUXRT_MEASURE_WORKER_STEPS");
     auto left = engine.open("generate", input);
@@ -80,6 +90,7 @@ void check_generation_timing() {
         if (ms) assert(t.at("grant_ms") == *ms);
         int64_t previous = 0;
         for (auto& step : t.at("steps")) {
+            assert(step.at("device_stream_ns") == 42);
             const auto end = step.at("end_ns").get<int64_t>();
             const auto measured = step.at("forward_ns").get<int64_t>() +
                 step.at("sample_ns").get<int64_t>() + step.at("commit_ns").get<int64_t>();

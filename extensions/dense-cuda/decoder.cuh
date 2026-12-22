@@ -10,6 +10,7 @@
 #include "routed.cuh"
 #include "readout.cuh"
 #include <muxrt/greedy.cuh>
+#include <muxrt/stream_interval.cuh>
 #include "decode_graph.cuh"
 #include "prefill_tuning.cuh"
 #include <chrono>
@@ -51,6 +52,12 @@ struct Block {
 };
 
 class Decoder : public llm::Generation {
+    std::optional<muxrt::cuda::StreamInterval> interval;
+    void begin_interval() override {
+        if (!interval) interval.emplace();
+        interval->begin();
+    }
+    std::optional<int64_t> finish_interval_ns() override { return interval->finish_ns(); }
     Shape s;
     std::unique_ptr<muxrt::cuda::SwappableArena> kv_arena;
     muxrt_cuda_device_v1 hardware{};

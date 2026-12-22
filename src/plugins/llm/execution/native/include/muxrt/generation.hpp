@@ -293,6 +293,9 @@ protected:
     // Finish device access before returning, including on failure. Rows and
     // borrowed page views are valid only for this call. Unneeded logits may be empty.
     virtual std::vector<std::vector<float>> forward(const std::vector<Row>& rows, double budget_ms) = 0;
+    // Optional device clock. Called only when worker timing is enabled.
+    virtual void begin_interval() {}
+    virtual std::optional<int64_t> finish_interval_ns() { return std::nullopt; }
     // A backend may see a pending handoff between ordinary token forwards.
     virtual bool yield_requested() { return false; }
     uint32_t free_pages() const {
@@ -416,8 +419,9 @@ private:
             if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy())
                 rows[i].greedy_token = &picks[i];
         const auto forward_start = timing ? timing->ns() : 0;
+        if (timing) begin_interval();
         auto logits = forward(rows, budget.value_or(0));
-        if (timing) timing->forward(forward_start);
+        if (timing) timing->forward(forward_start, finish_interval_ns());
         if (logits.size() != rows.size()) throw std::runtime_error("missing forward rows");
         for (size_t i = 0; i < rows.size(); ++i) {
             if (paused[i]) {

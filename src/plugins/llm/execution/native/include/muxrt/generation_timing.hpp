@@ -12,6 +12,7 @@ class GenerationTiming {
     using Clock = std::chrono::steady_clock;
     struct Step {
         int64_t forward, commit = 0, sample = 0, end = 0;
+        std::optional<int64_t> stream_ns = std::nullopt;
     };
     Clock::time_point start_;
     std::vector<Step> steps_;
@@ -28,7 +29,10 @@ public:
     int64_t ns() const {
         return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start_).count();
     }
-    void forward(int64_t begin) { steps_.push_back({ns() - begin}); }
+    void forward(int64_t begin, std::optional<int64_t> stream_ns) {
+        steps_.push_back({ns() - begin});
+        steps_.back().stream_ns = stream_ns;
+    }
     void commit(int64_t begin) { steps_.back().commit += ns() - begin; }
     void sample(int64_t begin) { steps_.back().sample += ns() - begin; }
     void finish_step() { steps_.back().end = ns(); }
@@ -37,9 +41,11 @@ public:
         if (steps_.empty()) return; // Page reservation without a forward.
         const auto total = ns();
         Json steps = Json::array();
-        for (const auto& step : steps_)
+        for (const auto& step : steps_) {
             steps.push_back({{"forward_ns",step.forward}, {"commit_ns",step.commit},
                              {"sample_ns",step.sample}, {"end_ns",step.end}});
+            if (step.stream_ns) steps.back()["device_stream_ns"] = *step.stream_ns;
+        }
         auto& timing = std::get<Json>(replies.front())["telemetry"]["generation_timing"];
         timing = {{"run_ns",total}, {"width",replies.size()}, {"steps",std::move(steps)}};
         if (grant) timing["grant_ms"] = *grant;

@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## 原生执行器的槽位释放和状态写回（2026-12-22）
+
+[布局编译](../src/platform/native/include/muxrt/execution_layout.hpp)将最后一次使用后的动作写入每阶段一张连续表。前向分块图只保存槽号。带状态的阶段另外记录写回目标。[张量规划器](../src/platform/native/include/muxrt/tensor_planner.hpp)和[执行器](../src/platform/native/include/muxrt/execution_plan.hpp)使用相同的释放范围。所有阶段绑定后，按写入组展开并去重需要失效的缓存槽。请求仍独占暂存状态，最后一个输出在阶段转换合法后才写回。没有改变外部计划格式。
+
+[CPU 微基准](../replays/benchmarks/graph_retirement.cpp)固定 CPU 3，在 be347a4d 及本次头文件上分别以 `c++ -O3 -std=c++17 -Isrc/platform/native/include` 编译同一程序。旧新新旧、新旧旧新各运行一次，结果校验和一致。分配次数和累计请求字节仅统计 BlockGraph::compile 内的 operator new。时间为四次进程内平均值的中位数，包含完整前向遍历。该合成图不含 GPU、模型权重和服务开销。
+
+| 分支汇合图节点数 | 编译分配次数（旧 / 新） | 编译请求字节（旧 / 新） | 每次遍历 ns（旧 / 新） |
+|---:|---:|---:|---:|
+| 49 | 51 / 4 | 928 / 800 | 124.0 / 109.6 |
+| 385 | 387 / 4 | 7200 / 6176 | 941.1 / 847.9 |
+| 1537 | 1539 / 4 | 28704 / 24608 | 3743.4 / 3385.1 |
+
+[分块回归](../tests/fixtures/execution_plan/blocks.cpp)以固定随机种子生成 500 张图，与保留全部节点结果的计算逐图比较，通过地址和未定义行为检查。[增量回归](../tests/fixtures/execution_plan/incremental.cpp)覆盖两个写入共享最后消费者、跨阶段共同使缓存失效、失败回滚和重试。native_execution_plan 与 native_tensor_batch 均通过。CUDA 双入口检查使用 builders.graph.check_generation 与 AxonMill 10e74ee 的 prefix.py，分别核对 Torch Export 和 ONNX 的追加与重算。四组各 6 个用例、141 个位置，报告的最大分数误差均为 0。上述结果不替代真实检查点的外部发布验收。
+
 ## 区分历史布局与回放收益（2026-12-22）
 
 [双入口八计划对照](../replays/evidence/graph-checkpoint/layout-replay/)显示，连续历史下的图回放在两种图结构、两个检查点共 96 组解码对照中均加速。工作区预留收益不稳定。Qwen3 选中动态回放，SmolLM2 首 ID 未过留出检查，回退原计划。两个包都通过迁移后的原生冷、热启动。更新的预览检查覆盖独立来源、逻辑图和打包后的文本配置。外部验收结论不变。

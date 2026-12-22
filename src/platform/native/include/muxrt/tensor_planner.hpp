@@ -346,8 +346,8 @@ struct TensorOp {
             transient[node.output] = node.write ? 0 : charge;
             steps.push_back(node.run.select(ctx, std::move(spec)));
             slots[node.output] = &steps.back().output;
-            for (auto producer : node.release) {
-                auto i = stage.nodes[producer].output;
+            for (auto j = node.release.first; j < node.release.end; ++j) {
+                auto i = stage.releases.actions[j].slot;
                 live -= transient[i];
                 slots[i] = nullptr;
             }

@@ -9,10 +9,12 @@ using muxrt::Json;
 struct Node {
     TensorOp run;
     std::optional<size_t> write, cache;
-    std::vector<size_t> inputs, reads, release;
+    std::vector<size_t> inputs, reads;
+    detail::ReleaseRange release;
     size_t output=0;
 };
 struct Stage {
+    detail::Releases<detail::ReleaseState> releases;
     std::vector<Node> nodes{1};
     size_t slots=1;
     mutable TensorOp::PhasePlans plans;

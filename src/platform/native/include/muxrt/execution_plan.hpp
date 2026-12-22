@@ -73,11 +73,13 @@ private:
         std::optional<size_t> write, cache;
         bool reusable = false, allowed = false;
         size_t output = 0;
-        std::vector<size_t> release;
+        detail::ReleaseRange release;
     };
     struct Direct { struct PhasePlans {}; struct Prepared {}; };
     struct Phase {
         std::vector<Node> nodes;
+        detail::Releases<detail::ReleaseState> releases;
+        std::vector<size_t> invalidate;
         std::vector<size_t> writes;
         std::set<std::string> next;
         bool terminal;
@@ -86,7 +88,7 @@ private:
         mutable typename std::conditional_t<std::is_void_v<Planner>, Direct, Planner>::PhasePlans plans;
     };
     struct Flow {
-        detail::Layout layout;
+        size_t cache_slots = 0;
         std::string entry;
         bool step_batch = false;
         std::map<std::string, Phase> phases;
@@ -121,7 +123,7 @@ public:
             : owner(std::move(p)), task(std::move(t)), request(std::move(input)),
               arena(owner->memory), bank(owner->recovery.size()) {
             phase = flow().entry;
-            cache.resize(flow().layout.cache_slots);
+            cache.resize(flow().cache_slots);
         }
 
         // Derived values are disposable. Never transfer them to another request.
@@ -217,9 +219,9 @@ public:
                 const auto& n = stage.nodes[i];
                 auto& out = output(i);
                 if (n.cache) c.cache[*n.cache] = out;
-                for (auto producer : n.release) {
-                    const auto& source = stage.nodes[producer];
-                    auto& value = values[source.output];
+                for (auto j = n.release.first; j < n.release.end; ++j) {
+                    const auto& source = stage.releases.actions[j];
+                    auto& value = values[source.slot];
                     if (source.write) pending[*source.write] = std::move(value);
                     value.reset();
                 }
@@ -265,11 +267,7 @@ public:
 
             // Publish only after every callback and the transition have succeeded.
             if (done) discard_reuse();
-            else if (!cache.empty()) {
-                const auto& invalidate = flow().layout.invalidate;
-                for (size_t group : stage.writes)
-                    for (size_t slot : invalidate[group]) cache[slot].reset();
-            }
+            else for (size_t slot : stage.invalidate) cache[slot].reset();
             // The final result stays available to finish until the transition is validated.
             const auto& last = stage.nodes.back();
             if (last.write) pending[*last.write] = std::move(values[last.output]);
@@ -340,7 +338,8 @@ public:
             auto& f = p->tasks[task];
             if (plan.contains("step_batch"))
                 f.step_batch = plan.at("step_batch").value(task, size_t(1)) > 1;
-            f.layout.invalidate.resize(groups.size());
+            detail::Layout layout;
+            layout.invalidate.resize(groups.size());
             f.entry = flow.at("entry").template get<std::string>();
             for (const auto& [name, stage] : flow.at("phases").items()) {
                 auto& phase = f.phases[name];
@@ -379,11 +378,22 @@ public:
                 }
                 if (phase.nodes.empty()) throw std::runtime_error("empty phase");
                 phase.writes.assign(writes.begin(), writes.end());
-                phase.slots = f.layout.compile(phase.nodes);
+                phase.slots = layout.compile(phase.nodes, phase.releases);
             }
             f.phases.at(f.entry);
-            for (auto& entry : f.phases)
-                for (auto& next : entry.second.next) f.phases.at(next);
+            f.cache_slots = layout.cache_slots;
+            // Compile after all phases: a writer can invalidate cached readers
+            // from a later binding, including transitive readers of several groups.
+            for (auto& entry : f.phases) {
+                auto& stage = entry.second;
+                for (auto& next : stage.next) f.phases.at(next);
+                std::set<size_t> affected;
+                for (auto group : stage.writes) {
+                    const auto& slots = layout.invalidate[group];
+                    affected.insert(slots.begin(), slots.end());
+                }
+                stage.invalidate.assign(affected.begin(), affected.end());
+            }
         }
         program = std::move(p);
         report = {{"execution_plan", {{"ir", ir}, {"state_spec", spec}}}};

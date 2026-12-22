@@ -8,29 +8,56 @@
 #include <vector>
 
 namespace muxrt::execution::detail {
-// Shared by phase plans and graphs that can yield between blocks.
-template<class Nodes>
-size_t assign_slots(Nodes& nodes) {
-    std::vector<size_t> last(nodes.size());
-    for (size_t i = 0; i < nodes.size(); ++i) {
-        last[i] = i;
-        for (size_t input : nodes[i].inputs) last[input] = i;
+// One contiguous instruction stream per phase. Offsets remain valid when
+// the owning graph moves. Each non-final output has exactly one last use.
+struct ReleaseRange {
+    size_t first = 0, end = 0;
+};
+struct ReleaseSlot {
+    size_t slot;
+};
+struct ReleaseState {
+    size_t slot;
+    std::optional<size_t> write;
+};
+
+template<class Action>
+struct Releases {
+    std::vector<Action> actions;
+
+    template<class Nodes, class Emit>
+    size_t compile(Nodes& nodes, Emit emit) {
+        std::vector<size_t> last(nodes.size());
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            last[i] = i;
+            for (size_t input : nodes[i].inputs) last[input] = i;
+        }
+        // Count releases by consumer, then append in producer order. The
+        // last output stays live for finish(), including a final state write.
+        for (size_t i = 0; i + 1 < nodes.size(); ++i) ++nodes[last[i]].release.end;
+        size_t total = 0;
+        for (auto& node : nodes) {
+            auto count = node.release.end;
+            node.release = {total, total};
+            total += count;
+        }
+        actions.resize(total);
+        std::vector<size_t> free;
+        size_t count = 0;
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            auto& n = nodes[i];
+            for (auto& input : n.inputs) input = nodes[input].output;
+            if (free.empty()) free.push_back(count++);
+            n.output = free.back();
+            free.pop_back();
+            if (i + 1 < nodes.size())
+                actions[nodes[last[i]].release.end++] = emit(n);
+            for (auto j = n.release.first; j < n.release.end; ++j)
+                free.push_back(actions[j].slot);
+        }
+        return count;
     }
-    // Record producer indices. At last use the consumer can retire a temporary
-    // or transfer the producer's handle to its pending state before slot reuse.
-    std::vector<size_t> free;
-    size_t count = 0;
-    for (size_t i = 0; i < nodes.size(); ++i) {
-        auto& n = nodes[i];
-        for (auto& input : n.inputs) input = nodes[input].output;
-        if (free.empty()) free.push_back(count++);
-        n.output = free.back();
-        free.pop_back();
-        if (i + 1 != nodes.size()) nodes[last[i]].release.push_back(i);
-        for (size_t producer : n.release) free.push_back(nodes[producer].output);
-    }
-    return count;
-}
+};
 
 struct Layout {
     size_t cache_slots = 0;
@@ -39,7 +66,7 @@ struct Layout {
     // Inputs arrive as node IDs. Replace them with slots only after analyzing
     // dependencies, so sharing a slot cannot introduce a spurious dependency.
     template<class Nodes>
-    size_t compile(Nodes& nodes) {
+    size_t compile(Nodes& nodes, Releases<ReleaseState>& releases) {
         std::vector<std::set<size_t>> deps(nodes.size());
         for (size_t i = 0; i < nodes.size(); ++i) {
             auto& n = nodes[i];
@@ -59,7 +86,7 @@ struct Layout {
             for (auto group : deps[i]) invalidate.at(group).push_back(*n.cache);
         }
 
-        return assign_slots(nodes);
+        return releases.compile(nodes, [](const auto& node) { return ReleaseState{node.output, node.write}; });
     }
 };
 } // namespace muxrt::execution::detail

@@ -42,9 +42,10 @@ private:
         Kernel run;
         bool boundary;
         size_t output=0;
-        std::vector<size_t> release;
+        detail::ReleaseRange release;
     };
     std::vector<Node> nodes;
+    detail::Releases<detail::ReleaseSlot> releases;
     size_t slots=0,last_block=0;
 public:
     BlockGraph()=default;
@@ -62,7 +63,7 @@ public:
 
     void compile() {
         if (slots || nodes.empty()) throw std::logic_error("invalid block graph compilation");
-        slots=detail::assign_slots(nodes);
+        slots=releases.compile(nodes,[](const Node& n) { return detail::ReleaseSlot{n.output}; });
     }
 
     bool advance(Cursor& cursor,const Context& context) const {
@@ -75,7 +76,8 @@ public:
         while (cursor.next<nodes.size()) {
             const auto& n=nodes[cursor.next];
             cursor.values[n.output].emplace(n.run(context,{cursor.values,n.inputs}));
-            for (size_t producer:n.release) cursor.values[nodes[producer].output].reset();
+            for (auto j=n.release.first;j<n.release.end;++j)
+                cursor.values[releases.actions[j].slot].reset();
             ++cursor.next;
             if (n.boundary) break;
         }

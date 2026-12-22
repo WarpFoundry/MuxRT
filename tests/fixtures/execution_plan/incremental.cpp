@@ -148,7 +148,49 @@ static void last_use_transfer() {
     assert(cursor->step()["output"] == 6);
 }
 
+// The writer binds before the reader. Its two last-use transfers share a
+// consumer, and both groups invalidate the same downstream cache entry.
+static void cross_phase_reuse() {
+    auto config = plan();
+    auto& ir = config["execution_plan"];
+    ir["states"]["t"] = {{"group",1},{"recovery","exact"}};
+    auto group = config["state_spec"]["groups"][0];
+    config["state_spec"]["groups"].push_back(group);
+    ir["tasks"]["run"]["phases"] = Json::parse(R"({
+        "advance":{"next":["compute"],"terminal":false,"nodes":[
+            {"id":"x","op":"one","write":"s"},
+            {"id":"y","op":"two","write":"t"},
+            {"id":"z","op":"add","inputs":["x","y"]}]},
+        "compute":{"next":["compute","advance"],"terminal":true,"nodes":[
+            {"id":"a","op":"read","reads":["s"],"reuse":"dependencies"},
+            {"id":"b","op":"read","reads":["t"],"reuse":"dependencies"},
+            {"id":"c","op":"add","inputs":["a","b"],"reuse":"dependencies"}]}
+    })");
+    int reads = 0, sums = 0;
+    Engine model(config, [&](const std::string& op, const std::string&) -> Engine::Kernel {
+        if (op == "one") return [](auto&) { return 1; };
+        if (op == "two") return [](auto&) { return 2; };
+        if (op == "read") return [&](const Engine::Frame& f) {
+            ++reads;
+            return f.state(0).value_or(0);
+        };
+        return [&](const Engine::Frame& f) {
+            ++sums;
+            return f.input(0) + f.input(1);
+        };
+    }, [](auto&, auto&, auto&, uint64_t pos, int result) -> Decision {
+        assert(result == (pos < 2 ? 0 : 3));
+        if (pos == 4) return {"", result};
+        return {pos == 1 ? "advance" : "compute"};
+    }, [](auto&, auto&) { return true; });
+    auto cursor = model.start("run", nullptr);
+    for (int i = 0; i < 4; ++i) cursor->step();
+    assert(cursor->step().at("output") == 3);
+    assert(reads == 4 && sums == 3);
+}
+
 int main() {
+    cross_phase_reuse();
     sparse_writes();
     last_use_transfer();
     for (int length : {1, 2, 7, 8, 64, 257}) {

@@ -1,0 +1,50 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -208,7 +208,7 @@
+                 normalize_scores<<<s.heads,32>>>(scores,s.context,step);
+                 read_values<<<dim3((s.dim+31)/32,s.heads),dim3(32,8)>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
+             #ifdef MUXRT_HYBRID_CUBLAS
+-            } else if(!step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
++            } else if(false && !step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
+                       (first+n)%16==0 && size_t(first+n)*sizeof(float)<=score_limit &&
+                       size_t(out-scratch)+size_t(n)*s.q()+size_t(n)*s.heads*(first+n)<=s.scratch()) {
+                 batched_attention(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first+n);
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -357,6 +357,7 @@
+     static_assert(Rows==1 || Rows==8);
+     if(step) first=step->position;
+     extern __shared__ float scores[];
++    __shared__ float denominator[Rows];
+     int head=blockIdx.x%heads,t=(blockIdx.x/heads)*Rows,end=first+t+Rows;
+     q+=(t*heads+head)*width*2;
+     k+=head/(heads/kv)*width;v+=head/(heads/kv)*width;
+@@ -372,11 +373,17 @@
+         #pragma unroll
+         for(int r=0;r<Rows;++r) {
+             float score=sum(dot[r]);
+-            if(!lane) scores[r*stride+pos]=float(B(float(B(score))*rsqrtf(float(width))));
++            if(!lane) scores[r*stride+pos]=score*rsqrtf(float(width));
+         }
+     }
+     __syncthreads();
+-    if(warp<Rows) score_softmax(scores+warp*stride,first+t+warp+1);
++    if(warp<Rows) {
++        int stop=first+t+warp+1;float* p=scores+warp*stride;
++        float m=-INFINITY;for(int j=lane;j<stop;j+=32)m=fmaxf(m,p[j]);
++        for(int j=16;j;j>>=1)m=fmaxf(m,__shfl_xor_sync(0xffffffff,m,j));
++        float z=0;for(int j=lane;j<stop;j+=32){float v=expf(p[j]-m);z+=v;p[j]=float(B(v));}
++        z=sum(z);if(!lane) denominator[warp]=z;
++    }
+     __syncthreads();
+     int i=threadIdx.x;
+     if(i>=width) return;
+@@ -389,7 +396,7 @@
+     #pragma unroll
+     for(int r=0;r<Rows;++r) {
+         for(int j=first+t+1;j<=first+t+r;++j) a[r]+=scores[r*stride+j]*float(v[j*kv*width+i]);
+-        out[r*heads*width+i]=B(float(B(a[r]))*float(B(sigmoid(float(q[(2*r*heads+1)*width+i])))));
++        out[r*heads*width+i]=B(float(B(a[r]/denominator[r]))*float(B(sigmoid(float(q[(2*r*heads+1)*width+i])))));
+     }
+ }
+ // Split the key search from the ordered value reduction. Rows use the

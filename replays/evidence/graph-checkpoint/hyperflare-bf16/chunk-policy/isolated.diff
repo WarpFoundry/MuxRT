@@ -1,0 +1,254 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -4,6 +4,7 @@
+ #include "checkpoint.hpp"
+ #include "ops.cuh"
+ #include "scan.cuh"
++#include "chunk.cuh"
+ #include "parallel.cuh"
+ #include "operands.cuh"
+ #ifdef MUXRT_HYBRID_CUBLAS
+@@ -89,11 +90,14 @@
+     }
+     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live) {
+         if(l.state) {
+-            B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
++            int space=(n+15)/16*16;
++            bool chunked=n>=16 && n>=s.taps && space<=s.chunk && s.key==128 && s.value==s.key && s.hidden>=64*s.channels;
++            if(!chunked) space=n;
++            B *qkv=tmp,*z=qkv+space*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
+             // Pack the narrow control matrices into one GEMM. Each control
+             // still sees its own head index with a stride of two head groups.
+             bool paired=n>=16 && s.channels%16==0;
+-            bool overlap=paired && n>=128 && live && parallel.available();
++            bool overlap=!chunked && paired && n>=128 && live && parallel.available();
+             if(paired) {
+                 if(overlap) project(x,n,{{l.qkv,qkv,s.packed()},{l.a,a,2*s.channels}});
+                 else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
+@@ -107,7 +111,7 @@
+             float* state=l.state+slot*s.state();
+             const bool reset=first==0;
+             auto recurrence=[&](cudaStream_t stream) {
+-                auto prepare=[&](auto layout) {
++                auto prepare=[&](auto layout,auto logmode) {
+                     constexpr bool tiled=decltype(layout)::value;
+                     if(n>=s.taps) {
+                         if(s.taps==4 && n%4==0)
+@@ -122,11 +126,19 @@
+                         filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset);
+                         window=qkv;
+                     }
+-                    controls<tiled><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,prepared,
++                    controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,prepared,
+                         s.channels,s.key,s.value,paired ? s.channels : 0);
+                 };
+                 auto scan=[&](auto width) {
+                     constexpr int K=decltype(width)::value;
++                    if constexpr(K==128) {
++                        if(chunked) {
++                            prepare(std::false_type{},std::true_type{});
++                            chunk::build<K><<<space/16*s.channels,256>>>(window,prepared,qkv,x,s.channels,s.value,n);
++                            chunk::run<K><<<s.v()/16,32>>>(window,prepared,qkv,x,state,out,s.channels,s.value,n,reset);
++                            return;
++                        }
++                    }
+                     if constexpr(K!=0) {
+                         // Four subgroups per warp. Keep the register footprint
+                         // bounded for wide keys and expose at least one block per SM.
+@@ -134,13 +146,13 @@
+                         constexpr int block_cols=8*cols;
+                         if(n>=32 && n>=s.taps && s.v()%block_cols==0 &&
+                            s.v()/block_cols>=scan_blocks/2 && !(uintptr_t(window)&15)) {
+-                            prepare(std::true_type{});
++                            prepare(std::true_type{},std::false_type{});
+                             subscan<K,8,cols><<<s.v()/block_cols,dim3(32,2),0,stream>>>(window,prepared,
+                                 state,out,s.channels,s.key,s.value,n,reset);
+                             return;
+                         }
+                     }
+-                    prepare(std::false_type{});
++                    prepare(std::false_type{},std::false_type{});
+                     if constexpr(K!=0) {
+                         if(n>=16 && s.v()/16>=scan_blocks) {
+                             update<K,4><<<s.v()/16,dim3(32,4),0,stream>>>(window,prepared,
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -235,7 +235,7 @@
+ }
+
+ // Normalization factors and gates are shared by every value in a head.
+-template<bool Tiled=false>
++template<bool Tiled=false,bool Log=false>
+ __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
+                          float4* prepared,int heads,int keys,int values,int gate_padding=0) {
+     int h=blockIdx.x,head=h%heads;
+@@ -251,7 +251,7 @@
+     if(!threadIdx.x) {
+         int offset=h+(h/heads)*gate_padding;
+         float dt=float(a[offset])+float(bias[head]);
+-        float decay=expf(-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt))));
++        float power=-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt)));float decay=Log?power:expf(power);
+         prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[offset])))));
+     }
+ }
+--- /dev/null
++++ b/extensions/hybrid-cuda/chunk.cuh
+@@ -0,0 +1,158 @@
++#pragma once
++#include "ops.cuh"
++namespace hybrid {
++namespace chunk {
++// One block builds a 16-row local causal operator for one head.
++// Store the inverse and query products row-major, and the reverse keys
++// in the same row-major format as the input.
++template<int K>
++__global__ void build(const B* window,const float4* params,B* vectors,B* weights,
++                      int heads,int values,int steps) {
++    using namespace nvcuda::wmma;
++    int b=blockIdx.x,h=b%heads,t=b/heads*16;
++    int i=threadIdx.x,r=i/16,c=i%16;
++    int stride=(2*K+values)*heads;
++    __shared__ __align__(32) B q[16*K],k[16*K];
++    __shared__ __align__(32) float gram[2][256],tri[2][256],inv[2][256];
++    __shared__ float4 gates[16];
++    if(i<16) gates[i]=t+i<steps?params[(t+i)*heads+h]:make_float4(0,0,0,0);
++    __syncthreads();
++    float4 p=gates[r];
++    float before=0,after=0,interval=0;
++    #pragma unroll
++    for(int j=0;j<16;++j) {
++        if(j<=r) before+=gates[j].z;
++        if(15-j>r) after+=gates[15-j].z;
++        if(j>c && j<=r) interval+=gates[j].z;
++    }
++    float f=expf(before),g=expf(after),s=rsqrtf(float(K));
++    window+=min(t+r,steps-1)*stride+h*K;
++    vectors+=b*48*K;
++    weights+=b*512;
++    #pragma unroll
++    for(int j=c;j<K;j+=16) {
++        float a=float(window[j])*p.x,d=float(window[heads*K+j])*p.y;
++        int pos=r*K+j;
++        q[pos]=B(a);k[pos]=B(d);
++        vectors[pos]=B(a*f*s);
++        vectors[16*K+pos]=B(d*f);
++        vectors[32*K+j*16+r]=B(d*g);
++    }
++    __syncthreads();
++    int warp=i/32;
++    if(warp<2) {
++        fragment<accumulator,16,16,16,float> acc;
++        fill_fragment(acc,0.f);
++        #pragma unroll
++        for(int j=0;j<K;j+=16) {
++            fragment<matrix_a,16,16,16,B,row_major> a;
++            fragment<matrix_b,16,16,16,B,col_major> bmat;
++            load_matrix_sync(a,(warp?q:k)+j,K);
++            load_matrix_sync(bmat,k+j,K);
++            mma_sync(acc,a,bmat,acc);
++        }
++        store_matrix_sync(gram[warp],acc,16,mem_row_major);
++    }
++    __syncthreads();
++    float coeff=expf(interval);
++    weights[256+i]=B(c<=r ? gram[1][i]*coeff*s : 0.f);
++    float lower=c<r ? gram[0][i]*p.w*coeff : 0.f;
++    tri[0][i]=lower;
++    inv[0][i]=float(c==r)-lower;
++    #pragma unroll
++    for(int pass=0;pass<3;++pass) {
++        __syncthreads();
++        int l=pass&1;
++        float a=0;
++        #pragma unroll
++        for(int j=0;j<16;++j) {
++            float v=tri[l][16*j+c];
++            a+=tri[l][16*r+j]*v;
++
++        }
++        tri[1-l][i]=a;
++        __syncthreads();
++        float d=inv[l][i];
++        #pragma unroll
++        for(int j=0;j<16;++j) d+=inv[l][16*r+j]*tri[1-l][16*j+c];
++        inv[1-l][i]=d;
++    }
++    weights[i]=B(inv[1][i]);
++}
++
++struct Tile {float v[8];};
++struct HalfTile {unsigned a[4];};
++__device__ HalfTile pack(const Tile& src) {
++    HalfTile ret;
++    #pragma unroll
++    for(int j=0;j<4;j++) ret.a[j]=unsigned(__bfloat16_as_ushort(B(src.v[2*j])))|(unsigned(__bfloat16_as_ushort(B(src.v[2*j+1])))<<16);
++    return ret;
++}
++__device__ __forceinline__ void product(Tile& dst,HalfTile x,const B* transposed,int stride) {
++    int r=threadIdx.x/4,c=threadIdx.x%4*2;
++    #pragma unroll
++    for(int j=0;j<2;++j) {
++        const B* p=transposed+(r+8*j)*stride+c;
++        unsigned lo=*reinterpret_cast<const unsigned*>(p),hi=*reinterpret_cast<const unsigned*>(p+8);
++        float* f=dst.v+4*j;
++        asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
++                     "{%0,%1,%2,%3},{%4,%5,%6,%7},{%8,%9},{%0,%1,%2,%3};"
++                     : "+f"(f[0]),"+f"(f[1]),"+f"(f[2]),"+f"(f[3])
++                     : "r"(x.a[0]),"r"(x.a[1]),"r"(x.a[2]),"r"(x.a[3]),"r"(lo),"r"(hi));
++    }
++}
++__device__ int row(int j) { return threadIdx.x/4+((j>>1)&1)*8; }
++__device__ int col(int j) { return threadIdx.x%4*2+(j&1)+(j/4)*8; }
++template<int K>
++__global__ void run(const B* window,const float4* params,const B* vectors,const B* weights,
++                    float* state,B* out,int heads,int values,int steps,bool reset) {
++    int base=blockIdx.x*16,head=base/values,stride=(2*K+values)*heads;
++    Tile memory[K/16];
++    #pragma unroll
++    for(int k=0;k<K/16;k++) {
++        #pragma unroll
++        for(int j=0;j<8;++j)
++            memory[k].v[j]=reset?0.f:state[(base+row(j))*K+k*16+col(j)];
++    }
++    for(int t=0;t<steps;t+=16) {
++        int index=(t/16)*heads+head;
++        const B* data=vectors+index*48*K;
++        const B* op=weights+index*512;
++        Tile pred={},result={};
++        float rate=0;
++        #pragma unroll
++        for(int j=0;j<16;j++) if(t+j<steps) rate+=params[(t+j)*heads+head].z;
++        float decay=expf(rate);
++        #pragma unroll
++        for(int k=0;k<K/16;k++) {
++            HalfTile shadow=pack(memory[k]);
++            product(pred,shadow,data+16*K+k*16,K);
++            product(result,shadow,data+k*16,K);
++        }
++        #pragma unroll
++        for(int j=0;j<8;++j) {
++            if(t+col(j)>=steps) {pred.v[j]=0;continue;}
++            float v=float(window[(t+col(j))*stride+2*K*heads+base+row(j)]);
++            pred.v[j]=(v-pred.v[j])*params[(t+col(j))*heads+head].w;
++        }
++        Tile u={};
++        product(u,pack(pred),op,16);
++        HalfTile update=pack(u);
++        product(result,update,op+256,16);
++        #pragma unroll
++        for(int j=0;j<8;++j)
++            if(t+col(j)<steps) out[(t+col(j))*heads*values+base+row(j)]=B(result.v[j]);
++        #pragma unroll
++        for(int k=0;k<K/16;k++) {
++            #pragma unroll
++            for(int j=0;j<8;++j) memory[k].v[j]*=decay;
++            product(memory[k],update,data+32*K+k*256,16);
++        }
++    }
++    #pragma unroll
++    for(int k=0;k<K/16;k++) {
++        #pragma unroll
++        for(int j=0;j<8;++j) state[(base+row(j))*K+k*16+col(j)]=memory[k].v[j];
++    }
++}
++}}

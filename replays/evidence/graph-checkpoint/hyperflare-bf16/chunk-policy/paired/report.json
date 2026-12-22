@@ -1,0 +1,247 @@
+{
+  "original": {
+    "correct": 103,
+    "matches": 363,
+    "lost": [],
+    "peer_only_correct": [
+      7127,
+      7324,
+      4774
+    ],
+    "required_correct": 106
+  },
+  "pt2": {
+    "runs": [
+      [
+        {
+          "tokens": 16,
+          "local": {
+            "first_ms": 5.2945065,
+            "decode15_ms": 60.9879765
+          },
+          "peer": {
+            "first_ms": 9.778134,
+            "decode15_ms": 62.430475
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 128,
+          "local": {
+            "first_ms": 6.88679,
+            "decode15_ms": 61.118637
+          },
+          "peer": {
+            "first_ms": 15.6065165,
+            "decode15_ms": 62.4950545
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 512,
+          "local": {
+            "first_ms": 17.663883,
+            "decode15_ms": 61.923833
+          },
+          "peer": {
+            "first_ms": 16.6759685,
+            "decode15_ms": 62.6809525
+          },
+          "first_ok": false,
+          "decode_ok": true
+        }
+      ],
+      [
+        {
+          "tokens": 16,
+          "local": {
+            "first_ms": 5.486426,
+            "decode15_ms": 61.016838
+          },
+          "peer": {
+            "first_ms": 9.8737455,
+            "decode15_ms": 62.449564
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 128,
+          "local": {
+            "first_ms": 7.0028075,
+            "decode15_ms": 61.228682
+          },
+          "peer": {
+            "first_ms": 15.7302885,
+            "decode15_ms": 62.6826645
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 512,
+          "local": {
+            "first_ms": 17.8693915,
+            "decode15_ms": 61.901135
+          },
+          "peer": {
+            "first_ms": 16.9872315,
+            "decode15_ms": 62.713848
+          },
+          "first_ok": false,
+          "decode_ok": true
+        }
+      ]
+    ],
+    "quality": {
+      "local": 107,
+      "peer": 105,
+      "lost": [
+        7127,
+        7324
+      ],
+      "gained": [
+        7677,
+        11046,
+        11275,
+        2399
+      ]
+    },
+    "timing_ok": false,
+    "quality_ok": false,
+    "device_ms": [
+      {
+        "tokens": 16,
+        "ms": 4.6369595
+      },
+      {
+        "tokens": 128,
+        "ms": 6.131599
+      },
+      {
+        "tokens": 512,
+        "ms": 16.81896
+      }
+    ]
+  },
+  "onnx": {
+    "runs": [
+      [
+        {
+          "tokens": 16,
+          "local": {
+            "first_ms": 5.2896745,
+            "decode15_ms": 60.915915
+          },
+          "peer": {
+            "first_ms": 9.5215965,
+            "decode15_ms": 62.413217
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 128,
+          "local": {
+            "first_ms": 6.7925945,
+            "decode15_ms": 61.1806685
+          },
+          "peer": {
+            "first_ms": 15.4115885,
+            "decode15_ms": 62.5372235
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 512,
+          "local": {
+            "first_ms": 17.7321455,
+            "decode15_ms": 61.955722
+          },
+          "peer": {
+            "first_ms": 16.626517,
+            "decode15_ms": 62.642188
+          },
+          "first_ok": false,
+          "decode_ok": true
+        }
+      ],
+      [
+        {
+          "tokens": 16,
+          "local": {
+            "first_ms": 5.333232,
+            "decode15_ms": 61.0149065
+          },
+          "peer": {
+            "first_ms": 9.896222,
+            "decode15_ms": 62.474635
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 128,
+          "local": {
+            "first_ms": 6.773113,
+            "decode15_ms": 61.20773
+          },
+          "peer": {
+            "first_ms": 15.7312435,
+            "decode15_ms": 62.5574965
+          },
+          "first_ok": true,
+          "decode_ok": true
+        },
+        {
+          "tokens": 512,
+          "local": {
+            "first_ms": 17.539413,
+            "decode15_ms": 61.93654
+          },
+          "peer": {
+            "first_ms": 16.8675885,
+            "decode15_ms": 62.7836365
+          },
+          "first_ok": false,
+          "decode_ok": true
+        }
+      ]
+    ],
+    "quality": {
+      "local": 107,
+      "peer": 105,
+      "lost": [
+        7127,
+        7324
+      ],
+      "gained": [
+        7677,
+        11046,
+        11275,
+        2399
+      ]
+    },
+    "timing_ok": false,
+    "quality_ok": false,
+    "device_ms": [
+      {
+        "tokens": 16,
+        "ms": 4.6328795
+      },
+      {
+        "tokens": 128,
+        "ms": 6.138256
+      },
+      {
+        "tokens": 512,
+        "ms": 16.85632
+      }
+    ]
+  },
+  "timing_ok": false,
+  "quality_ok": false
+}

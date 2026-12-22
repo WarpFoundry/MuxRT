@@ -1,0 +1,22 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -97,7 +97,7 @@
+             // Pack the narrow control matrices into one GEMM. Each control
+             // still sees its own head index with a stride of two head groups.
+             bool paired=n>=16 && s.channels%16==0;
+-            bool overlap=!chunked && paired && n>=128 && live && parallel.available();
++            bool overlap=paired && n>=128 && live && parallel.available();
+             if(paired) {
+                 if(overlap) project(x,n,{{l.qkv,qkv,s.packed()},{l.a,a,2*s.channels}});
+                 else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
+@@ -134,8 +134,8 @@
+                     if constexpr(K==128) {
+                         if(chunked) {
+                             prepare(std::false_type{},std::true_type{});
+-                            chunk::build<K><<<space/16*s.channels,256>>>(window,prepared,qkv,x,s.channels,s.value,n);
+-                            chunk::run<K><<<s.v()/16,32>>>(window,prepared,qkv,x,state,out,s.channels,s.value,n,reset);
++                            chunk::build<K><<<space/16*s.channels,256,0,stream>>>(window,prepared,qkv,y,s.channels,s.value,n);
++                            chunk::run<K><<<s.v()/16,32,0,stream>>>(window,prepared,qkv,y,state,out,s.channels,s.value,n,reset);
+                             return;
+                         }
+                     }

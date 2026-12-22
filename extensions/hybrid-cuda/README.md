@@ -227,10 +227,23 @@ The CUDA worker batches the two attention products over the larger of the
 KV head and query group axes. Keys and values stay in the slot cache.
 Only the live rows are queried. Scores use the remaining prompt arena,
 with one warp applying the causal mask and FP32 softmax per query.
-This requires at least 256 live rows, aligned row and history lengths
-(multiples of 16), sufficient scratch and shared memory, and the optional
-cuBLAS strided batch API with FP32 reduction enabled. Smaller or ineligible
-prompts retain the tiled path. Decode keeps its own schedule.
+The ordinary path requires at least 256 rows before last-block trimming,
+row and history lengths divisible by 16, room for the full score matrix,
+sufficient shared memory and the optional cuBLAS strided batch API with
+FP32 reduction. Smaller windows retain the tiled path. Decode keeps its
+own schedule.
+
+When the full score matrix exceeds the arena, the experimental prefill
+build can grant smaller query slices from the space left after reserving
+the full output. Each slice reuses the same score storage on one stream.
+The grant accounts for all heads and the longest KV prefix rounded up to
+16 rows. It requires room for at least 16 query rows and never increases
+the pool or committed sequence length. Within the current slot, the
+worker clears at most 15 uncommitted KV rows before reading a padded
+panel. Causal masking still uses the true end of each query. If the slot
+or shared memory cannot accommodate padding, the tiled path runs instead.
+The experimental build also rounds the FP32 reciprocal before multiplying
+the sum of squares, then adds epsilon in a separate operation.
 
 The test uses dyadic inputs to isolate layout and prefix errors. Reordering
 FP32 reductions can change BF16 results on real inputs, so run both graph

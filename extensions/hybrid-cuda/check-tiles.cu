@@ -79,6 +79,24 @@ void branch_case(int n,int k,int rows) {
             throw std::runtime_error("partial projection disagrees with full tile");
 }
 
+__global__ void evaluate_mean(float* means,int width) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    means[i]=mean_square(float(i+1),width);
+}
+void mean_case(int width) {
+    constexpr int count=4096;
+    Buffer<float> results(count);
+    evaluate_mean<<<count/256,256>>>(results.data,width);
+    check(cudaDeviceSynchronize());
+    for(int i=0;i<count;++i) {
+#ifdef MUXRT_TRIAL_PREFILL
+        float expected=float(i+1)*(1.f/float(width));
+#else
+        float expected=float(i+1)/float(width);
+#endif
+        if(results.data[i]!=expected) throw std::runtime_error("unexpected mean rounding");
+    }
+}
 void norm_case(int width,int rows) {
     Buffer<B> x(rows*width),w(width),one(rows*width),many(rows*width);
     fill(x.data,rows*width,7);
@@ -135,8 +153,34 @@ void attention_case(int width,int heads,int kv,int rows,int first) {
     one.compare(eight);
 }
 #ifdef MUXRT_HYBRID_CUBLAS
+void attention_limits() {
+    constexpr size_t partial=32*512*4;
+    if(attention_grant(511,511,4,511,2048,partial,0) ||
+       attention_grant(511,511,4,512,2044,partial,0) ||
+       attention_grant(511,511,4,512,2048,512*512*4,0) ||
+       attention_grant(511,511,4,512,2048,partial/2-1,0))
+        throw std::runtime_error("invalid padded KV grant");
+#ifdef MUXRT_TRIAL_PREFILL
+    if(attention_grant(511,511,4,512,2048,partial,0)!=32)
+        throw std::runtime_error("missing partial attention grant");
+#endif
+    constexpr size_t reserved=12345;
+    for(int rows:{255,256,272,512})
+        for(int length:{512,1024,8192})
+            for(int heads:{1,6,32})
+                for(int free:{-1,0,1,15,16,17,31,32,63,255,256,511,512,513}) {
+                    size_t pool=free<0 ? reserved-1 : reserved+size_t(free)*length*heads;
+                    int want=0;
+                    if(rows%16==0 && length%16==0 && free>=rows) want=rows;
+#ifdef MUXRT_TRIAL_PREFILL
+                    else if(rows%16==0 && length%16==0 && free>=16) want=free/16*16;
+#endif
+                    if(attention_grant(rows,length,heads,8192,32768,pool,reserved)!=want)
+                        throw std::runtime_error("bad attention scratch grant");
+                }
+}
 void matrix_case(const muxrt::cuda::Bf16Gemm& gemm,int width,int heads,int kv,int rows,int first) {
-    int length=first+rows, size=rows*heads*width, cached=length*kv*width;
+    int length=(first+rows+15)/16*16, size=rows*heads*width, cached=length*kv*width;
     Buffer<B> q(2*size),k(cached),v(cached),one(size),many(size),scores(heads*rows*length);
     // Dyadic inputs keep the reordered products exact through the FP32
     // accumulation, isolating offsets, masking, and gate placement.
@@ -147,9 +191,23 @@ void matrix_case(const muxrt::cuda::Bf16Gemm& gemm,int width,int heads,int kv,in
     init(q,3);init(k,5);init(v,13);
     attend_tile<1><<<rows*heads,256,length*sizeof(float)>>>(q.data,k.data,v.data,one.data,
         heads,kv,width,first,length,nullptr);
-    batched_attention(gemm,q.data,k.data,v.data,many.data,scores.data,heads,kv,width,rows,length);
+    batched_attention(gemm,q.data,k.data,v.data,many.data,scores.data,heads,kv,width,rows,length,first+rows);
     check(cudaDeviceSynchronize());
     one.compare(many);
+    // Uneven last slice and a resumed prefix. Boundary sentinels protect
+    // the score arena independently of the output comparison.
+    for(int grant:{16,112}) {
+        size_t capacity=size_t(heads)*grant*length;
+        Buffer<B> work(capacity+16);
+        std::memset(many.data,0xff,many.bytes);
+        for(int i=0;i<8;++i) work.data[i]=work.data[capacity+8+i]=B(9.f);
+        attention_slices(gemm,q.data,k.data,v.data,many.data,work.data+8,heads,kv,width,rows,first,grant);
+        check(cudaDeviceSynchronize());
+        one.compare(many);
+        for(int i=0;i<8;++i)
+            if(float(work.data[i])!=9.f || float(work.data[capacity+8+i])!=9.f)
+                throw std::runtime_error("attention scratch overrun");
+    }
 }
 #endif
 template<int K> void scan_case(int heads,int values,int rows) {
@@ -231,6 +289,8 @@ int main() try {
         decode_case(256,8,1,end);
     }
     puts("27 decode attention shapes matched");
+    for(int width:{16,48,96,128,240,1024,2032}) mean_case(width);
+    puts("7 FP32 mean rounding cases matched");
     for(int width:{16,240,256,272,768,1024,1536,2032,2048,2064})
         for(int rows:{1,3,16,17}) norm_case(width,rows);
     puts("40 normalization shapes matched with and without residuals");
@@ -239,13 +299,16 @@ int main() try {
     if(!gemm.supports_full_reduction()) return 2;
     gemm.prepare(nullptr,true);
     if(!gemm.supports_batch()) return 2;
+    attention_limits();
     for(int width:{16,64,128,192,256}) {
         matrix_case(gemm,width,3,3,256,0);
         matrix_case(gemm,width,6,2,256,16);
         matrix_case(gemm,width,8,4,256,32);
         matrix_case(gemm,width,8,1,512,128);
+        matrix_case(gemm,width,4,2,511,0);
+        matrix_case(gemm,width,4,1,257,7);
     }
-    puts("20 batched layouts matched the causal reference");
+    puts("30 batched and 60 sliced layouts matched the causal reference");
 #endif
     for(int width:{16,64,128,192,256}) {
         attention_case(width,3,3,8,0);

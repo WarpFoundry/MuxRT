@@ -31,7 +31,7 @@ __global__ void short_norm(B* x,const B* w,B* y,int n,float eps,const B* add=nul
     ss=partial[lane%8];
     #pragma unroll
     for(int j=4;j;j/=2) ss+=__shfl_xor_sync(0xffffffff,ss,j);
-    float inv=rsqrtf(ss/n+eps);
+    float inv=rsqrtf(mean_square(ss,n)+eps);
     #pragma unroll
     for(int t=0;t<Items;++t) {
         int i=lane+t*256;

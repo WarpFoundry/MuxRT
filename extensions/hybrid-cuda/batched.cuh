@@ -1,11 +1,28 @@
 #pragma once
 #include "ops.cuh"
+#include <algorithm>
 #include <muxrt/bf16_gemm.cuh>
 
 namespace hybrid {
-__global__ void causal_weights(B* scores,int rows,int length,int width) {
+// Scratch is counted in BF16 elements. Leave full-window dispatch alone
+// when it fits. Only a sliced plan needs a padded last KV panel.
+inline int attention_grant(int rows,int length,int heads,int context,
+                           size_t shared_bytes,size_t pool,size_t reserved) {
+    if(rows<256 || length<rows || length>context || heads<=0 ||
+       size_t(length)*sizeof(float)>shared_bytes || reserved>=pool) return 0;
+    const size_t available=pool-reserved;
+    if(size_t(rows)*heads*length<=available)
+        return rows%16==0 && length%16==0 ? rows : 0;
+#ifdef MUXRT_TRIAL_PREFILL
+    int padded=(length+15)/16*16;
+    if(padded<=context && size_t(padded)*sizeof(float)<=shared_bytes)
+        return int(available/(size_t(heads)*padded)/16)*16;
+#endif
+    return 0;
+}
+__global__ void causal_weights(B* scores,int rows,int length,int width,int valid) {
     extern __shared__ float work[];
-    int end=length-rows+blockIdx.x%rows+1;
+    int end=valid-rows+blockIdx.x%rows+1;
     scores+=size_t(blockIdx.x)*length;
     for(int j=threadIdx.x;j<end;j+=32)
         work[j]=float(B(float(scores[j])*rsqrtf(float(width))));
@@ -22,7 +39,7 @@ __global__ void apply_gate(const B* q,B* out,int size,int dim) {
 }
 inline void batched_attention(const muxrt::cuda::Bf16Gemm& gemm,
                               const B* q,const B* k,const B* v,B* out,B* scores,
-                              int heads,int kv,int width,int rows,int length) {
+                              int heads,int kv,int width,int rows,int length,int valid) {
     int group=heads/kv;
     long long plane=1LL*rows*length;
     // Batch over the larger axis. MHA and MQA each need one call per product.
@@ -36,7 +53,7 @@ inline void batched_attention(const muxrt::cuda::Bf16Gemm& gemm,
                    k+(head/group)*width,{kv*width,kv_stride},
                    scores+head*plane,{length,stride*plane},rows,length,width,count,true);
     }
-    causal_weights<<<heads*rows,32,length*sizeof(float)>>>(scores,rows,length,width);
+    causal_weights<<<heads*rows,32,length*sizeof(float)>>>(scores,rows,length,width,valid);
     for(int i=0;i<calls;++i) {
         int head=i*offset;
         gemm.batch(scores+head*plane,{length,stride*plane},
@@ -45,5 +62,17 @@ inline void batched_attention(const muxrt::cuda::Bf16Gemm& gemm,
     }
     int size=rows*heads*width;
     apply_gate<<<(size+255)/256,256>>>(q,out,size,width);
+}
+// Only the query and output views advance. Each slice sees the KV prefix
+// through its last query, and reuses the score arena on the same stream.
+inline void attention_slices(const muxrt::cuda::Bf16Gemm& gemm,
+                             const B* q,const B* k,const B* v,B* out,B* scores,
+                             int heads,int kv,int width,int rows,int first,int grant) {
+    int channels=heads*width;
+    for(int i=0;i<rows;i+=grant) {
+        int count=std::min(grant,rows-i);
+        batched_attention(gemm,q+2*i*channels,k,v,out+i*channels,scores,
+                          heads,kv,width,count,(first+i+count+15)/16*16,first+i+count);
+    }
 }
 }

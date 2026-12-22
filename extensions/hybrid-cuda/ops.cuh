@@ -4,6 +4,14 @@
 
 namespace hybrid {
 using B=__nv_bfloat16;
+// Keep the exported FP32 mean and epsilon addition as distinct operations.
+__device__ __forceinline__ float mean_square(float squares,int width) {
+#ifdef MUXRT_TRIAL_PREFILL
+    return __fmul_rn(squares,1.f/float(width));
+#else
+    return squares/width;
+#endif
+}
 // One warp produces eight columns. Replicate the activation row in registers
 // to keep the same K traversal as a complete BF16 matrix tile.
 __global__ void tail_product(const B* x,const B* w,B* y,int n,int k) {
@@ -110,7 +118,7 @@ __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
     x+=blockIdx.x*n; y+=blockIdx.x*n;
     float ss=0;
     for(int i=threadIdx.x;i<n;i+=32) ss+=float(x[i])*float(x[i]);
-    float inv=rsqrtf(sum(ss)/n+eps);
+    float inv=rsqrtf(mean_square(sum(ss),n)+eps);
     for(int i=threadIdx.x;i<n;i+=32) y[i]=B(float(x[i])*inv*(1.f+float(w[i])));
 }
 
@@ -145,7 +153,7 @@ __global__ void short_norm(B* x,const B* w,B* y,int n,float eps,const B* add=nul
         float ss=0;
         #pragma unroll 8
         for(int i=lane;i<n;i+=32) ss+=values[i]*values[i];
-        float inv=rsqrtf(sum(ss)/n+eps);
+        float inv=rsqrtf(mean_square(sum(ss),n)+eps);
         if(!lane) factor=inv;
     }
     __syncthreads();
@@ -341,7 +349,7 @@ __global__ void gated_norm(B* x,const B* gate,const float* scale,int n,float eps
     x+=blockIdx.x*n;gate+=blockIdx.x*n;
     float ss=0;
     for(int i=threadIdx.x;i<n;i+=32) ss+=float(x[i])*float(x[i]);
-    float inv=rsqrtf(sum(ss)/n+eps);
+    float inv=rsqrtf(mean_square(sum(ss),n)+eps);
     for(int i=threadIdx.x;i<n;i+=32) {
         float g=float(gate[i]);
         x[i]=B(float(B(float(x[i])*inv))*scale[i]*(g*sigmoid(g)));
@@ -355,7 +363,7 @@ __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int firs
     x+=blockIdx.x*stride;
     float ss=0;
     for(int i=threadIdx.x;i<width;i+=32) ss+=float(x[i])*float(x[i]);
-    float inv=rsqrtf(sum(ss)/width+eps);
+    float inv=rsqrtf(mean_square(sum(ss),width)+eps);
     for(int i=threadIdx.x;i<width-span/2;i+=32) {
         if(i<span/2) {
             int j=i+span/2;

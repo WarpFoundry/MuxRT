@@ -223,9 +223,9 @@ class Decoder final : public llm::Generation {
 #ifdef MUXRT_HYBRID_CUBLAS
             // Choose the arithmetic from the original prefill window. Trimming
             // dead queries must not change the score or probability precision.
-            const bool batch=!step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
-                (first+n)%16==0 && size_t(first+n)*sizeof(float)<=score_limit &&
-                size_t(out-scratch)+size_t(n)*s.q()+size_t(n)*s.heads*(first+n)<=s.scratch();
+            const int grant=!step && gemm && gemm->supports_batch()
+                ? attention_grant(n,first+n,s.heads,s.context,score_limit,
+                                  s.scratch(),size_t(out-scratch)+size_t(n)*s.q()) : 0;
 #endif
             first+=n-live;
             n=live;
@@ -241,8 +241,16 @@ class Decoder final : public llm::Generation {
                 normalize_scores<<<s.heads,32>>>(scores,s.context,step);
                 read_values<<<dim3((s.dim+31)/32,s.heads),dim3(32,8)>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
             #ifdef MUXRT_HYBRID_CUBLAS
-            } else if(batch) {
-                batched_attention(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first+n);
+            } else if(grant) {
+                // These slots are private to this session and uncommitted.
+                // Clear both tails so stale NaNs cannot enter the products.
+                const int padded=(first+n+15)/16*16;
+                if(padded>first+n) {
+                    size_t bytes=size_t(padded-first-n)*s.k()*sizeof(B);
+                    check(cudaMemsetAsync(k+(first+n)*s.k(),0,bytes));
+                    check(cudaMemsetAsync(v+(first+n)*s.k(),0,bytes));
+                }
+                attention_slices(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first,grant);
             #endif
             } else if(n%8==0 && n/8*s.heads>=attention_blocks && 8*(first+n)*sizeof(float)<=score_limit) {
                 attend_tile<8><<<n/8*s.heads,256,8*(first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,first+n,nullptr);

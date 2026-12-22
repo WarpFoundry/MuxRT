@@ -89,8 +89,8 @@ __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
 
 // Stage short rows cooperatively, keeping each lane's original sequence
 // of FP32 products. Only the first warp computes the reduction.
-template<int Items>
-__global__ void short_norm(const B* x,const B* w,B* y,int n,float eps) {
+template<int Items,bool Add=false>
+__global__ void short_norm(B* x,const B* w,B* y,int n,float eps,const B* add=nullptr) {
     __shared__ float values[Items*256],factor;
     int lane=threadIdx.x;
     x+=blockIdx.x*n;
@@ -101,6 +101,12 @@ __global__ void short_norm(const B* x,const B* w,B* y,int n,float eps) {
         int i=lane+t*256;
         if(i<n) {
             values[i]=float(x[i]);
+            if constexpr(Add) {
+                int offset=blockIdx.x*n+i;
+                B residual=B(values[i]+float(add[offset]));
+                x[i]=residual;
+                values[i]=float(residual);
+            }
             weights[t]=1.f+float(w[i]);
         }
     }
@@ -119,7 +125,7 @@ __global__ void short_norm(const B* x,const B* w,B* y,int n,float eps) {
         if(i<n) y[i]=B(values[i]*factor*weights[t]);
     }
 }
-inline void normalize(const B* x,const B* w,B* y,int n,float eps,int rows) {
+inline void normalize(B* x,const B* w,B* y,int n,float eps,int rows) {
     if(rows<=16 && n<=2048)
         short_norm<8><<<rows,256>>>(x,w,y,n,eps);
     else norm<<<rows,32>>>(x,w,y,n,eps);
@@ -129,6 +135,16 @@ __global__ void combine(B* x,const B* b,int n,bool gate) {
     if(i>=n) return;
     float a=float(x[i]);
     x[i]=B(gate ? float(B(a*sigmoid(a)))*float(b[i]) : a+float(b[i]));
+}
+
+// Keep the BF16 residual visible to the next block and reduce its rounded
+// values in the same order as a standalone norm.
+inline void residual_norm(B* x,const B* add,const B* w,B* y,int n,float eps,int rows) {
+    if(n<=2048) short_norm<8,true><<<rows,256>>>(x,w,y,n,eps,add);
+    else {
+        combine<<<(rows*n+255)/256,256>>>(x,add,rows*n,false);
+        normalize(x,w,y,n,eps,rows);
+    }
 }
 
 // One thread owns the temporal window of one channel.

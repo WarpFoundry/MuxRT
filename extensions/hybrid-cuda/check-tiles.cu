@@ -38,6 +38,19 @@ void norm_case(int width,int rows) {
     normalize(x.data,w.data,many.data,width,1e-6f,rows);
     check(cudaDeviceSynchronize());
     one.compare(many);
+    int size=rows*width;
+    Buffer<B> add(size),expected(size);
+    fill(add.data,size,43);
+    for(int i=0;i<size;++i) {
+        add.data[i]=B(float(add.data[i])*0.071f);
+        expected.data[i]=x.data[i];
+    }
+    combine<<<(size+255)/256,256>>>(expected.data,add.data,size,false);
+    norm<<<rows,32>>>(expected.data,w.data,one.data,width,1e-6f);
+    residual_norm(x.data,add.data,w.data,many.data,width,1e-6f,rows);
+    check(cudaDeviceSynchronize());
+    expected.compare(x);
+    one.compare(many);
 }
 void decode_case(int width,int heads,int kv,int end) {
     int stride=end+17,size=heads*width,cached=stride*kv*width;
@@ -152,7 +165,7 @@ int main() try {
     puts("27 decode attention shapes matched");
     for(int width:{16,240,256,272,768,1024,1536,2032,2048,2064})
         for(int rows:{1,3,16,17}) norm_case(width,rows);
-    puts("40 normalization shapes matched");
+    puts("40 normalization shapes matched with and without residuals");
 #ifdef MUXRT_HYBRID_CUBLAS
     muxrt::cuda::Bf16Gemm gemm;
     if(!gemm.supports_full_reduction()) return 2;

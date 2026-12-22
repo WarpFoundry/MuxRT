@@ -199,6 +199,9 @@ class Decoder final : public llm::Generation {
         auto launch=[&](const DecodeInput* step) {
             if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
             else gather<<<n,256>>>(tokens,embedding,x,s.hidden);
+            // The down projection stays in y until the next normalization.
+            // Only the last block may produce a partial set of rows.
+            const B* pending=nullptr;
             for(auto& l:layers) {
                 // All rows update persistent state. Only the final block can
                 // discard earlier outputs. Keep the original last GEMM tile
@@ -206,21 +209,20 @@ class Decoder final : public llm::Generation {
                 int live=n;
                 if(&l==&layers.back())
                     live=row.need_logits ? (n-1)%16+1 : 0;
-                normalize(x,l.input,unit,s.hidden,s.eps,n);
+                if(pending) residual_norm(x,pending,l.input,unit,s.hidden,s.eps,n);
+                else normalize(x,l.input,unit,s.hidden,s.eps,n);
                 mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live);
                 check(cudaGetLastError());
                 if(!live) return;
                 int count=live*s.hidden;
-                B* residual=x+total-count;
-                combine<<<(count+255)/256,256>>>(residual,y,count,false);
-                normalize(residual,l.post,unit,s.hidden,s.eps,live);
+                residual_norm(x+total-count,y,l.post,unit,s.hidden,s.eps,live);
                 project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
                 combine<<<(live*s.inner+255)/256,256>>>(gate,up,live*s.inner,true);
                 linear(gate,l.down,y,live,s.hidden,s.inner);
-                combine<<<(count+255)/256,256>>>(residual,y,count,false);
+                pending=y+(&l==&layers.back() ? count-s.hidden : 0);
                 check(cudaGetLastError());
             }
-            normalize(x+total-s.hidden,scale,unit,s.hidden,s.eps,1);
+            residual_norm(x+total-s.hidden,pending,scale,unit,s.hidden,s.eps,1);
             linear(unit,embedding,logits,1,s.vocab,s.hidden);
             if(row.greedy_token) {
                 check(cudaMemsetAsync(selection,0,sizeof(Pick)));

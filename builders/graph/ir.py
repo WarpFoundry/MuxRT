@@ -253,7 +253,7 @@ class Graph(_Topology):
         destination.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
             root = Path(tmp)
-            size, digest = _stage_weights(self._chunks(), root/"weights.bin")
+            _, digest = _stage_weights(self._chunks(), root/"weights.bin")
             record = dict(schema="bf16-graph-v1", graph=ir, sources=self.sources,
                           graph_sha256=_digest(ir), weights_sha256=digest)
             (root/"graph.json").write_text(json.dumps(record, sort_keys=True, allow_nan=False)+"\n")
@@ -263,10 +263,10 @@ class Graph(_Topology):
                 declared = _prepare(ir, None, 1)
                 request = _request(ir, 1)
                 info, = _inspect(root, worker, [request])
-                _, mapping = _describe(request, info, self.sources, None, declared, size, digest)
+                _validate_inspection(request, info, None, declared)
+                mapping = _capabilities(request["options"], info, record["graph_sha256"], digest)
                 if _consume_weights(_file_chunks(worker))[1] != identity:
                     raise ValueError("target worker changed during inspection")
-                mapping.pop("sources")
                 target = dict(schema="graph-target-v1", worker_sha256=identity,
                               capabilities=dict(mapping, stage_exports=True))
                 (root/"target.json").write_text(json.dumps(target, sort_keys=True, allow_nan=False)+"\n")
@@ -316,13 +316,9 @@ def _read_base(base, plan):
         raise ValueError("invalid base graph package") from error
     if not isinstance(plan, dict):
         raise ValueError("base graph requires a plan")
-    # Old source-only mappings have no identity. A partial pair is never
-    # a legacy mapping. _prepare and _describe check the plan against data.
-    keys = ("graph_sha256", "weights_sha256")
-    if "projection_layouts" in mapping or any(k in mapping for k in keys):
-        for key in keys:
-            if key not in mapping or mapping[key] != plan.get(key):
-                raise ValueError(f"base mapping mismatch: {key}")
+    for key in ("graph_sha256", "weights_sha256"):
+        if key not in mapping or mapping[key] != plan.get(key):
+            raise ValueError(f"base mapping mismatch: {key}")
     return package, ir, sources
 
 
@@ -592,10 +588,10 @@ def prefill_weight_bytes(graph):
     return owned + shared
 
 
-def _describe(request, info, sources, plan, declared, size, digest):
-    policy = request.copy()
-    options = policy.pop("options")
-    ir, batch_size = options["graph"], policy.get("step_batch", {}).get("forward", 1)
+def _validate_inspection(request, info, plan, declared):
+    """Validate the worker response without creating a deployment."""
+    ir = request["options"]["graph"]
+    batch_size = request.get("step_batch", {}).get("forward", 1)
     if "max_iterations" in ir and info.get("max_iterations") != ir["max_iterations"]:
         raise ValueError("worker did not confirm iteration limit")
     if "row_range" in ir and info.get("row_range") != ir["row_range"]:
@@ -647,6 +643,34 @@ def _describe(request, info, sources, plan, declared, size, digest):
     extra = prefill_weight_bytes(ir)
     if info.get("prefill_weight_bytes", 0) != extra:
         raise ValueError("worker did not confirm additional prefill weights")
+    if type(info.get("workspace_bytes")) is not int or info["workspace_bytes"] < 0:
+        raise ValueError("invalid workspace reservation")
+    return extra
+
+
+def _capabilities(options, info, graph_digest, weights_digest):
+    """Keep deployment resources and executable settings out of graph-target-v1."""
+    mapping = dict(graph_sha256=graph_digest, weights_sha256=weights_digest)
+    if info.get("decode_graph") is True and "operator_abi" not in options:
+        mapping["decode_graph"] = True
+        if info.get("reserved_session") is True:
+            mapping["reserved_session"] = True
+        if info.get("unpaired_decode_graph") is True:
+            mapping["unpaired_decode_graph"] = True
+        if info.get("graph_prefill") is True:
+            mapping["graph_prefill"] = True
+    if info.get("terminal_query") is True:
+        mapping["terminal_query"] = True
+    if "projection_layouts" in info:
+        mapping["projection_layouts"] = info["projection_layouts"]
+    return mapping
+
+
+def _describe(request, info, sources, plan, declared, size, digest):
+    policy = request.copy()
+    options = policy.pop("options")
+    ir = options["graph"]
+    extra = _validate_inspection(request, info, plan, declared)
     mib = 1 << 20
     target = dict(native_worker="worker", **policy,
                   resident_mib={"$device": 448+(size+extra+mib-1)//mib, "cpu:0": 256},
@@ -660,28 +684,15 @@ def _describe(request, info, sources, plan, declared, size, digest):
 
     if "operator_abi" in options:
         manifest["files"].extend(filenames(ir))
-    mapping = dict(sources=sources, workspace_bytes=info["workspace_bytes"],
-                   scratch_slots=info["scratch_slots"], graph_sha256=_digest(ir),
-                   weights_sha256=digest)
+    mapping = dict(_capabilities(options, info, _digest(ir), digest), sources=sources,
+                   workspace_bytes=info["workspace_bytes"], scratch_slots=info["scratch_slots"])
+    if "scratch_bounds" in info:
+        mapping["scratch_bounds"] = info["scratch_bounds"]
     if plan is not None and plan.get("generation") == "greedy":
         # Use the same physical identity as on-device selection. The source
         # graph digest alone cannot identify the deployed execution plan.
         from .batch import plan_digest
         mapping["physical_plan_sha256"] = plan_digest(manifest)
-    if "scratch_bounds" in info:
-        mapping["scratch_bounds"] = info["scratch_bounds"]
-    if info.get("decode_graph") is True and "operator_abi" not in options:
-        mapping["decode_graph"] = True
-        if info.get("reserved_session") is True:
-            mapping["reserved_session"] = True
-        if info.get("unpaired_decode_graph") is True:
-            mapping["unpaired_decode_graph"] = True
-        if info.get("graph_prefill") is True:
-            mapping["graph_prefill"] = True
-    if info.get("terminal_query") is True:
-        mapping["terminal_query"] = True
-    if "projection_layouts" in info:
-        mapping["projection_layouts"] = info["projection_layouts"]
     return manifest, mapping
 
 

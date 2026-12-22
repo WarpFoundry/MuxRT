@@ -37,13 +37,16 @@ class LogicalIR(unittest.TestCase):
             folder = Path(tmp)/"ir"
             worker = Path(tmp)/"worker"
             worker.write_bytes(b"test")
-            with patch(__package__+".ir._inspect", return_value=[{}]), \
-                    patch(__package__+".ir._describe", return_value=({}, dict(identity, sources={}))):
+            info = dict(version=1, execution_plan=dict(states={}), scratch_slots=[16],
+                        workspace_bytes=16, decode_graph=True, reserved_session=True)
+            with patch(__package__+".ir._inspect", return_value=[info]), \
+                    patch(__package__+".ir._describe", side_effect=AssertionError("unexpected deployment")):
                 graph.export_ir(folder, inspect_worker=worker)
             self.assertEqual({f.name for f in folder.iterdir()}, {"weights.bin", "graph.json", "target.json"})
             report = json.loads((folder/"target.json").read_bytes())
             self.assertEqual(report["schema"], "graph-target-v1")
-            self.assertEqual(report["capabilities"], dict(identity, stage_exports=True))
+            self.assertEqual(report["capabilities"], dict(
+                identity, stage_exports=True, decode_graph=True, reserved_session=True))
             self.assertEqual(_read_base(folder, identity)[1], graph.logical_graph())
 
     def test_short_weight_stream_does_not_publish(self):

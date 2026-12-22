@@ -10,6 +10,7 @@ import tempfile
 import torch
 
 from .frontends import onnx_graph, torch_graph
+from .ir import apply_plan
 from .check_resume import check_resume
 
 
@@ -337,14 +338,21 @@ def transposed_head_check(args, root):
         full = plain(args.host, base, dict(token_ids=x.tolist()))["ok"]
         torch.testing.assert_close(torch.tensor(full["values"]).reshape(35, 48), model(x).float(),
                                    atol=0.0078125, rtol=0.01)
+        prepared = root/f"tied-{name}-ir"
+        source.export_ir(prepared, inspect_worker=args.worker)
+        assert {f.name for f in prepared.iterdir()} == {"graph.json", "weights.bin", "target.json"}
         path = dest.with_suffix(".json")
-        subprocess.run([sys.executable, "-I", args.optimizer, base, path, "--greedy"], check=True)
+        subprocess.run([sys.executable, "-I", args.optimizer, prepared, path, "--greedy", "--pair-projections"], check=True)
         plan = json.loads(path.read_text())
         assert plan["last_logits"] == "n6" and plan["key_views"] == {"n1": "n0"}
         assert source.nodes[-1]["args"] == ["n5", "w0"] and len(source.constants) == 2
-        source.package(dest, args.worker, plan=plan)
+        apply_plan(prepared, dest, args.worker, plan=plan)
         result = run(args.host, dest, cases, expected, "append")
-        record = (source.logical_graph(), full, plan, result)
+        logical = json.loads((prepared/"graph.json").read_bytes())
+        logical.pop("sources")  # Frontends attach different names to the same data.
+        target = json.loads((prepared/"target.json").read_bytes())
+        assert not {"workspace_bytes", "scratch_slots", "scratch_bounds"} & target["capabilities"].keys()
+        record = (logical, target, full, plan, result)
         if previous is not None:
             assert previous == record
         previous = record
@@ -418,7 +426,6 @@ def gated_blocks(args, root):
         plan = json.loads(path.read_text())
         if width == 17:
             # An offline recommendation cannot override the actual loader.
-            from .ir import apply_plan
             assert "paired_gates" not in plan
             mapping = json.loads((base/"mapping.json").read_text())
             for item in mapping["projection_layouts"]["weights"].values():

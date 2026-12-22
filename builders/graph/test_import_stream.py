@@ -62,7 +62,7 @@ class ImportStreamTest(unittest.TestCase):
             ir = graph.logical_graph()
             manifest = dict(abi=1, model="graph", targets=dict(cuda=dict(worker_options=dict(graph=ir))))
             (package/"muxrt_model.json").write_text(json.dumps(manifest))
-            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources)))
+            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources, **graph.identity())))
             weights = package/"weights.bin"
             weights.write_bytes(b"".join(graph._chunks()))
             (package/"worker").write_bytes(b"untrusted")
@@ -89,6 +89,9 @@ class ImportStreamTest(unittest.TestCase):
                     (base/"mapping.json").write_text(json.dumps(wrong))
                     with self.assertRaisesRegex(ValueError, "base mapping mismatch: "+key):
                         inspect_plan(base, trusted, plan=plan)
+            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources)))
+            with self.assertRaisesRegex(ValueError, "base mapping mismatch"):
+                inspect_plan(base, trusted, plan=plan)
             (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources, projection_layouts={})))
             with self.assertRaisesRegex(ValueError, "base mapping mismatch"):
                 inspect_plan(base, trusted, plan=plan)
@@ -156,7 +159,7 @@ class ImportStreamTest(unittest.TestCase):
             ir = graph.logical_graph()
             manifest = dict(abi=1, model="graph", targets=dict(cuda=dict(worker_options=dict(graph=ir))))
             (weights.parent/"muxrt_model.json").write_text(json.dumps(manifest))
-            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources)))
+            (base/"mapping.json").write_text(json.dumps(dict(sources=graph.sources, **graph.identity())))
             data = b"".join(graph._chunks())
             weights.write_bytes(data)
             plan = dict(version=1, **graph.identity(), axes=["rows"]*len(ir["nodes"]), fallback="replay", history=[])

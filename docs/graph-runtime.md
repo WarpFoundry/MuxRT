@@ -672,5 +672,10 @@ It writes the same logical data as `--export-ir` and a separate
 `target.json` report. The explicitly installed worker inspects the graph.
 The report binds supported operations and layouts to digests of the worker,
 logical graph and weights. No worker, deployment or prior measurements
-are embedded in the planning directory. The final builder independently
+are embedded in the planning directory. The preparer never constructs a
+deployment manifest. Only physical plan inspection and packaging report
+scratch allocation and workspace size. A deployment used as a base must
+provide both graph and weight digests in its mapping. Regenerate old
+source-name-only mappings from the original export.
+The final builder independently
 validates the selected plan. For CPU-only normalization use `--export-ir`.

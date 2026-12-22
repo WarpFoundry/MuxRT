@@ -1,0 +1,12 @@
+{
+  "schema": "decoder-runtime-v1",
+  "files": {
+    "bin/muxrt": "a05b87a02494f27948601160f749c72f9a337b321859a86d4f649ebcff66dd7c",
+    "bin/muxrt-cuda-probe": "1dd513963bed1bcb42039d14504b43da32dded62f90c50f7c6c2102ad8269199",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "THIRD-PARTY-NOTICES.txt": "5e7235b57844b16c8ee4ee71bdc45407a73019be11d00cfa67f460c038926723",
+    "sources.json": "fe98adc2e655e0317939f42a5ee4f84492c7d9e4c0a28d368edc8168c0dade7d",
+    "text.json": "1385a8d47e40f1a353f9c02bc0984d2b55f9153f8ac21099a7e7eab10c8bff7d",
+    "deploy.json": "9229d3769dd1bfdac8f1458e7c64a55ba1ba9207b18d0138fe851631151a6596"
+  }
+}

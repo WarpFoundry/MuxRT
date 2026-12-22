@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## 双入口递归图与 ONNX 往返（2026-12-22）
+
+MuxRT a5a9a0a7 和 AxonMill b4f237c 在 RTX 5060 Ti 上验证。使用 AxonMill 的 docs/prefix-plan.md 中 Import a recurrent decoder from either graph format 一节复现。清洁源码构建的 SM120 工作进程与下方矩阵递归测试的 SHA-256 一致。
+
+- 使用同一个合成解码器的 Torch Export、独立构造的标准 ONNX Scan 和 AxonMill 写出的外部权重 ONNX。安装后的离线工具导出的三份清单仅来源映射不同。逻辑图摘要 5d3906d684915ae0fa69963214058a0ba74be06b871a63bccf765716f105bee1，权重摘要 50359f35e696ca163cf2fac2858871658741550cf49e294c3602b62bd13649f6。
+- 对同一组输入分别运行序列化的 Torch 程序与两个 ONNX 参考程序。每条路径再通过原生服务和驻留进程重放 4 组输入，预填充分块上限分别为 1、7、16。所有生成 ID 一致，逐位置 logits 最大绝对误差为零。两会话交错、取消、替代请求和续写通过。
+- 错误更新、非零初值、错排形状、反向扫描和查询键互换均被拒绝。图构建测试 123 项中通过 120 项、跳过 3 项，导出及规划相关测试 111 项通过。MuxRT 原生工具链检查通过。
+- 此验证限于显式正向扫描、相同头数和已准备的门控输入。真实检查点中的分块递归、整模型导入和 Hyperflare 同条件性能及质量验收仍未通过。
+
 ## 矩阵递归与混合历史（2026-12-22）
 
 单卡 RTX 5060 Ti，宿主 6db80e35，基于同一提交加本轮原生执行器和图后端改动构建 SM120 工作进程，SHA-256 为 3b41a1f208ffa44ec5248d58c56d5d410aa3cf1bc88e4efccf51333a62dd41c0。按 AxonMill e79c16d 的 docs/prefix-plan.md 中 Matrix recurrence in the shared IR 一节复测。

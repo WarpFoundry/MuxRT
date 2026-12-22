@@ -666,6 +666,8 @@ def _capabilities(options, info, graph_digest, weights_digest):
             mapping["graph_prefill"] = True
     if info.get("terminal_query") is True:
         mapping["terminal_query"] = True
+        if info.get("terminal_query_dag") is True:
+            mapping["terminal_query_dag"] = True
     if "projection_layouts" in info:
         mapping["projection_layouts"] = info["projection_layouts"]
     return mapping

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from .ir import Graph, _read_base
+from .ir import Graph, _capabilities, _read_base
 
 
 class LogicalIR(unittest.TestCase):
@@ -48,6 +48,14 @@ class LogicalIR(unittest.TestCase):
             self.assertEqual(report["capabilities"], dict(
                 identity, stage_exports=True, decode_graph=True, reserved_session=True))
             self.assertEqual(_read_base(folder, identity)[1], graph.logical_graph())
+
+    def test_query_dag_requires_explicit_support_for_both_levels(self):
+        def flags(**info):
+            return _capabilities({}, info, "g", "w")
+        for capabilities in (flags(), flags(terminal_query=True), flags(terminal_query_dag=True),
+                             flags(terminal_query=True, terminal_query_dag=1)):
+            self.assertNotIn("terminal_query_dag", capabilities)
+        self.assertIs(flags(terminal_query=True, terminal_query_dag=True)["terminal_query_dag"], True)
 
     def test_short_weight_stream_does_not_publish(self):
         graph = Graph()

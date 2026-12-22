@@ -113,6 +113,38 @@ class RowRange(unittest.TestCase):
         prefix["last_rows"] = ["n1", "n3", "n4"]
         self.assertIn("invalid terminal suffix", inspect().stderr)
 
+    @unittest.skipUnless(os.getenv("MUXRT_TEST_GRAPH_WORKER"), "requires graph worker")
+    def test_multiple_terminal_queries_cannot_shrink_shared_history(self):
+        def node(op, *args):
+            return dict(op=op, args=list(args), shape=[32, 32])
+        nodes = [node("embedding", "w0"), node("linear", "n0", "w1"),
+                 node("linear", "n0", "w2"), node("causal_gqa", "n0", "n1", "n2"),
+                 node("linear", "n3", "w1"), node("causal_sdpa", "n4", "n1", "n2"),
+                 node("linear", "n5", "w0")]
+        for index in (3, 5):
+            nodes[index]["width"] = 16
+        constants = {f"w{i}": dict(offset=i*2048, shape=[32, 32]) for i in range(3)}
+        (self.root/"weights.bin").write_bytes(bytes(3*2048))
+        prefix = dict(axes=["rows"]*len(nodes), page_rows=16, prefill_rows=16,
+                      fallback=None, last_logits="n6", last_rows=["n3", "n4", "n5"])
+        graph = dict(nodes=nodes, constants=constants, prefix=prefix,
+                     generation="greedy", dtype="bf16", version=1)
+
+        def inspect():
+            request = dict(options=dict(graph=graph), max_sessions=1)
+            return subprocess.run([os.environ["MUXRT_TEST_GRAPH_WORKER"], "--inspect-graph", self.root],
+                                  input=json.dumps(request), capture_output=True, text=True, timeout=30)
+
+        result = inspect()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["last_rows"], prefix["last_rows"])
+        # n3 becomes a KV writer even if the planner omits it from its claims.
+        nodes[5]["args"][2] = "n3"
+        self.assertIn("invalid terminal suffix", inspect().stderr)
+        nodes[5]["args"][2] = "n2"
+        prefix["last_rows"].insert(0, "n2")
+        self.assertIn("invalid terminal suffix", inspect().stderr)
+
     @unittest.skipUnless(os.getenv("MUXRT_TEST_GRAPH_WORKER") and os.getenv("MUXRT_TEST_GRAPH_LIBRARY"),
                          "requires graph worker and graph_operator fixture")
     def test_inspector_checks_each_shape_and_axis(self):

@@ -893,10 +893,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         range.verify(op,args,shape);
         auto axis=prefix.verify(i,op,args);
         // In topological order all consumers are also inside this suffix.
+        // Prefix collected every causal K/V producer before this walk.
+        // Excluding history from the entire suffix leaves each attention
+        // with full K/V rows, even across successive queries and joins.
         if (i>=tail_start && i+1<nodes.size()) {
             require(!prefix.history.count(id) && axis==Axis::rows &&
                     (op==Op::norm || op==Op::linear || op==Op::relu || op==Op::silu ||
-                     (op==Op::gqa && i==tail_start && prefix.phase=="append") ||
+                     (op==Op::gqa && prefix.phase=="append") ||
                      ((op==Op::add || op==Op::mul) && !args[0].weight && !args[1].weight)),
                     "invalid terminal suffix");
         }
@@ -1144,7 +1147,10 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
                     {"projection_layouts",{{"version",1},{"weights",layout.describe()}}}};
-        if (!graph.contains("prefix")) (*inspected)["terminal_query"]=true;
+        if (!graph.contains("prefix")) {
+            (*inspected)["terminal_query"]=true;
+            (*inspected)["terminal_query_dag"]=true;
+        }
         const auto extra_bytes=layout.copy_bytes+layout.shared_bytes;
         if (extra_bytes) (*inspected)["prefill_weight_bytes"]=extra_bytes;
         if (dispatch) (*inspected)["linear_dispatch"]=*dispatch;

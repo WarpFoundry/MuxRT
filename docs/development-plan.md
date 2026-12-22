@@ -12,6 +12,8 @@
 
 [NVIDIA Hyperflare 源码调研](hyperflare-review.md)对照了离线制品、物理步骤选择、会话恢复和发布验收。建议按可执行步骤与状态契约组织后续工作。
 
+[跨分支末行查询](../replays/evidence/graph-checkpoint/query-dag/)已接入 AxonMill 自动候选生成和 MuxRT CUDA 执行。AxonMill 在已知逐行依赖上反向传播最后一行需求，MuxRT 独立检查写入历史的节点均保留完整块。两张图都减少了查询工作，计时未稳定占优，继续由整图竞选决定是否使用。该实验未改变发布验收结论。
+
 ### 首版仅交付自回归文本推理
 
 发布制品限定为 decoder-runtime、decoder-builder 及其校验文件。扩散、ASR、决策和嵌入保留为独立实验与旧版回归，不计入首版准入。多模型调度用同卡自回归实例验证。正式验收沿用同条件 BF16 双引擎性能与逐题准确率要求。

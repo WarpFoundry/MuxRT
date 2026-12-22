@@ -7,7 +7,7 @@ name=muxrt-$version-linux-x86_64
 case "$#:${2:-}" in
     1:) archive=$name.tar.gz; features=scheduler,native-chat; mode=full;;
     2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler; mode=graph;;
-    2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=scheduler,native-chat; mode=decoder;;
+    2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=scheduler,decoder-chat; mode=decoder;;
     *) echo 'expected VERSION [--graph-only|--decoder-only]' >&2; exit 2;;
 esac
 mkdir -p dist

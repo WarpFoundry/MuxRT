@@ -1,6 +1,6 @@
-#[cfg(feature = "native-chat")]
+#[cfg(feature = "decoder-chat")]
 mod chat;
-#[cfg(feature = "native-chat")]
+#[cfg(feature = "decoder-chat")]
 mod checkpoint;
 #[cfg(feature = "native-text")]
 mod text;
@@ -19,7 +19,7 @@ fn main() -> anyhow::Result<()> {
             "prepare Torch Export or ONNX sources offline with axonmill-graph before running MuxRT"
         );
     }
-    #[cfg(feature = "native-chat")]
+    #[cfg(feature = "decoder-chat")]
     if chat::dispatch()? {
         return Ok(());
     }

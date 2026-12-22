@@ -1,7 +1,10 @@
 //! Product-side task adapters. Only installed plugins supply executable code.
 //! A checkpoint provides data, never a loader, command or executable template.
+#[cfg(feature = "native-chat")]
 mod image;
+#[cfg(feature = "native-chat")]
 mod media;
+#[cfg(feature = "native-chat")]
 mod transcribe;
 use super::checkpoint::{filename, package, read, stage_for, ImportOptions, Profile};
 use super::text::load_tokenizer;
@@ -17,14 +20,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(not(feature = "native-chat"))]
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS]  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]";
+#[cfg(feature = "native-chat")]
 const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY [--max-sessions N] [--context-tokens N]";
 #[derive(Deserialize)]
 struct MediaOptions {
     #[serde(default)]
+    #[cfg(feature = "native-chat")]
     attachments: BTreeMap<String, String>,
     #[serde(default)]
+    #[cfg(feature = "native-chat")]
     base64_attachments: bool,
     #[serde(default)]
+    #[cfg(feature = "native-chat")]
     decoders: BTreeMap<String, media::Decoder>,
     #[serde(default)]
     prefix: String,
@@ -97,21 +106,11 @@ fn load_executor(root: &Path, out: &Path) -> Result<(muxrt::Executor, String)> {
     ))
 }
 
-fn infer(
-    root: &Path,
-    checkpoint: &Path,
-    out: &Path,
-    profile: Profile,
-    prompt: &str,
-    limit: u32,
+#[cfg(feature = "native-chat")]
+fn prepare_attachments(
+    profile: &MediaOptions,
     attachments: &[String],
-) -> Result<()> {
-    ensure!(
-        profile.tasks.iter().any(|t| t == "generate"),
-        "this plugin requires muxrt import and run"
-    );
-    let profile: MediaOptions = read(&out.join("package/plugin.json"))?;
-    ensure!(limit > 0, "MAX_TOKENS must be positive");
+) -> Result<(String, serde_json::Value)> {
     let mut media = BTreeMap::new();
     let mut bytes = 0;
     for args in attachments.chunks(3) {
@@ -151,6 +150,31 @@ fn infer(
             json!(data)
         };
     }
+    Ok((markers, extras))
+}
+
+fn infer(
+    root: &Path,
+    checkpoint: &Path,
+    out: &Path,
+    profile: Profile,
+    prompt: &str,
+    limit: u32,
+    attachments: &[String],
+) -> Result<()> {
+    ensure!(
+        profile.tasks.iter().any(|t| t == "generate"),
+        "this plugin requires muxrt import and run"
+    );
+    let profile: MediaOptions = read(&out.join("package/plugin.json"))?;
+    ensure!(limit > 0, "MAX_TOKENS must be positive");
+    #[cfg(feature = "native-chat")]
+    let (markers, extras) = prepare_attachments(&profile, attachments)?;
+    #[cfg(not(feature = "native-chat"))]
+    let (markers, extras) = {
+        ensure!(attachments.is_empty(), "{USAGE}");
+        ("", json!({}))
+    };
     let tokenizer = load_tokenizer(checkpoint, None)?;
     let stops = profile
         .stops
@@ -190,23 +214,32 @@ fn infer(
 
 pub fn dispatch() -> Result<bool> {
     let args: Vec<_> = env::args().collect();
-    let import = match args.get(1).map(String::as_str) {
-        Some("import") if args.len() >= 4 => true,
-        Some("chat") if args.len() >= 4 => false,
-        Some("transcribe") if args.len() == 4 => false,
-        Some("image") if (5..=7).contains(&args.len()) => false,
-        Some("chat" | "image" | "transcribe" | "import")
-            if args.len() == 3 && args[2] == "--help" =>
-        {
-            println!("{USAGE}");
-            return Ok(true);
-        }
-        Some("chat" | "image" | "transcribe" | "import") => bail!("{USAGE}"),
+    let command = match args.get(1).map(String::as_str) {
         Some("--help" | "-h") => {
             println!("{USAGE}");
             return Ok(false);
         }
+        Some(cmd @ ("chat" | "import")) => cmd,
+        #[cfg(feature = "native-chat")]
+        Some(cmd @ ("image" | "transcribe")) => cmd,
         _ => return Ok(false),
+    };
+    if args.len() == 3 && args[2] == "--help" {
+        println!("{USAGE}");
+        return Ok(true);
+    }
+    let import = match command {
+        "import" if args.len() >= 4 => true,
+        #[cfg(not(feature = "native-chat"))]
+        "chat" if args.len() > 5 || args.get(4).is_some_and(|s| s == "--attach") => {
+            bail!("{USAGE}")
+        }
+        "chat" if args.len() >= 4 => false,
+        #[cfg(feature = "native-chat")]
+        "transcribe" if args.len() == 4 => false,
+        #[cfg(feature = "native-chat")]
+        "image" if (5..=7).contains(&args.len()) => false,
+        _ => bail!("{USAGE}"),
     };
     let limits = if import {
         ImportOptions::parse(&args[4..])?
@@ -243,40 +276,47 @@ pub fn dispatch() -> Result<bool> {
             .context("missing local checkpoint")?
     };
     let profile = package(&plugins, &checkpoint, stage.path(), &limits)?;
-    if import {
-        fs::rename(stage.path(), &args[3])?;
-        println!("{}/deploy.json", args[3]);
-    } else if args[1] == "transcribe" {
-        transcribe::run(
-            &root,
-            &checkpoint,
-            stage.path(),
-            &profile,
-            Path::new(&args[3]),
-        )?;
-    } else if args[1] == "image" {
-        image::generate(&root, stage.path(), &profile, &args[3..])?;
-    } else {
-        let limit = args
-            .get(4)
-            .filter(|v| *v != "--attach")
-            .map(|v| v.parse::<u32>())
-            .transpose()?
-            .unwrap_or(64);
-        let offset = if args.get(4).is_some_and(|s| s != "--attach") {
-            5
-        } else {
-            4
-        };
-        infer(
-            &root,
-            &checkpoint,
-            stage.path(),
-            profile,
-            &args[3],
-            limit,
-            &args[offset..],
-        )?;
+    match command {
+        "import" => {
+            fs::rename(stage.path(), &args[3])?;
+            println!("{}/deploy.json", args[3]);
+        }
+        #[cfg(feature = "native-chat")]
+        "transcribe" => {
+            transcribe::run(
+                &root,
+                &checkpoint,
+                stage.path(),
+                &profile,
+                Path::new(&args[3]),
+            )?;
+        }
+        #[cfg(feature = "native-chat")]
+        "image" => {
+            image::generate(&root, stage.path(), &profile, &args[3..])?;
+        }
+        _ => {
+            let limit = args
+                .get(4)
+                .filter(|v| *v != "--attach")
+                .map(|v| v.parse::<u32>())
+                .transpose()?
+                .unwrap_or(64);
+            let offset = if args.get(4).is_some_and(|s| s != "--attach") {
+                5
+            } else {
+                4
+            };
+            infer(
+                &root,
+                &checkpoint,
+                stage.path(),
+                profile,
+                &args[3],
+                limit,
+                &args[offset..],
+            )?;
+        }
     }
     Ok(true)
 }

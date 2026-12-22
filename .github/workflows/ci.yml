@@ -63,6 +63,7 @@ jobs:
 
       - name: Rust tests
         run: cargo test --workspace --locked
+      - run: cargo test --locked -p muxrt --features decoder-chat --bin muxrt
       - run: cargo test --locked -p muxrt --features native-chat --bin muxrt
       - run: cargo test --locked -p muxrt --features native-chat --example decoder_panel
 

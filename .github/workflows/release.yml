@@ -40,11 +40,16 @@ jobs:
           for archive in dist/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP"; done
           root="$RUNNER_TEMP/muxrt-$VERSION-linux-x86_64"
           test -x "$root/libexec/muxrt-graph/worker"
-          for profile in plain qk-norm qk-moe hybrid; do
+          for profile in plain qk-norm qk-moe hybrid gated-blocks; do
             test -x "$root/plugins/$profile/worker"
             test -s "$root/plugins/$profile/plugin.json"
           done
           "$root/bin/muxrt" chat --help | grep -F "muxrt chat MODEL"
+          help=$("$root/bin/muxrt" chat --help)
+          if grep -Eq "muxrt (image|transcribe)|--attach" <<<"$help"; then
+            echo "unexpected media command in text package" >&2
+            exit 1
+          fi
           "$root/bin/muxrt" --help
 
       - name: Draft release

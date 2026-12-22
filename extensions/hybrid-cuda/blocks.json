@@ -1,0 +1,8 @@
+{
+  "abi": 1,
+  "architecture": "GatedHybridDecoder",
+  "model_type": "muxrt_blocks_v1",
+  "prefix": "<|im_start|>user\n",
+  "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "stops": ["<|im_end|>", "<|endoftext|>"]
+}

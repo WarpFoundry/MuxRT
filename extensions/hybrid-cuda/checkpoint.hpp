@@ -48,7 +48,7 @@ struct Shape {
                 rotary.at("rope_type")=="default" && theta>0 && std::isfinite(theta) &&
                 eps>0 && std::isfinite(eps),"unsupported rotary or RMS config");
         rope=int(span);
-        require(c.at("model_type")=="qwen3_5_text" && !c.contains("quantization_config") &&
+        require(!c.contains("quantization_config") &&
                 c.at("hidden_act")=="silu" && c.at("tie_word_embeddings")==true &&
                 c.at("attn_output_gate")==true && c.at("attention_bias")==false &&
                 heads%kv==0 && c.at("linear_num_key_heads")==channels && taps>1 &&
@@ -87,6 +87,63 @@ struct LayerLayout {
     Tensor q,k,v,o,qn,kn;
     Tensor qkv,z,a,b,conv,bias,log_rate,scale;
 };
+// Convert the versioned graph ABI into the same validated tensor roles as
+// directory imports. The graph owns block order and names, never file paths.
+struct Bindings {
+    Json config;
+    std::map<std::string,std::string> names;
+    Bindings(const Json& doc,const Json& plugin) {
+        if(plugin.at("model_type")!="muxrt_blocks_v1") {
+            config=doc.at("text_config");
+            require(config.at("model_type")=="qwen3_5_text","unexpected checkpoint type");
+            return;
+        }
+        require(doc.at("model_type")=="muxrt_blocks_v1" && !doc.contains("quantization_config"),
+                "unexpected block format");
+        config=doc.at("dimensions");
+        require(config.is_object() && !config.contains("layer_types"),"unexpected layer override");
+        std::set<std::string> used;
+        auto bind=[&](const Json& owner,const char* role,const std::string& key) {
+            auto id=owner.at(role).get<std::string>();
+            require(!id.empty() && used.insert(id).second,"invalid or duplicate binding");
+            names.emplace(key,id);
+        };
+        bind(doc,"embedding","embed_tokens.weight");
+        bind(doc,"norm","norm.weight");
+        const auto& blocks=doc.at("blocks");
+        require(blocks.is_array() && !blocks.empty() && blocks.size()<=256,"invalid block count");
+        config["num_hidden_layers"]=blocks.size();
+        config["layer_types"]=Json::array();
+        int index=0;
+        for(const auto& b:blocks) {
+            auto p="layers."+std::to_string(index++)+".";
+            bind(b,"input",p+"input_layernorm.weight");
+            bind(b,"post",p+"post_attention_layernorm.weight");
+            for(auto role:{"gate","up","down"}) bind(b,role,p+"mlp."+role+"_proj.weight");
+            if(b.at("kind")=="delta") {
+                require(b.size()==15,"unexpected delta fields");
+                config["layer_types"].push_back("linear_attention");
+                p+="linear_attn.";
+                for(auto role:{"qkv","z","a","b"}) bind(b,role,p+"in_proj_"+role+".weight");
+                bind(b,"out",p+"out_proj.weight");
+                bind(b,"filter",p+"conv1d.weight");
+                bind(b,"bias",p+"dt_bias");
+                bind(b,"rate",p+"A_log");
+                bind(b,"scale",p+"norm.weight");
+            } else {
+                require(b.at("kind")=="gqa" && b.size()==12,"invalid attention block");
+                config["layer_types"].push_back("full_attention");
+                p+="self_attn.";
+                for(auto role:{"q","k","v","o"}) bind(b,role,p+role+"_proj.weight");
+                bind(b,"qn",p+"q_norm.weight");
+                bind(b,"kn",p+"k_norm.weight");
+            }
+        }
+    }
+    std::string resolve(const std::string& role) const {
+        return names.empty() ? "model.language_model."+role : names.at(role);
+    }
+};
 struct Checkpoint {
     Shape shape;
     Tensor embedding,norm;
@@ -94,7 +151,9 @@ struct Checkpoint {
     std::set<std::string> files{"config.json"};
     size_t bytes=0;
     Checkpoint(const fs::path& root,const Json& plugin)
-        :shape(read(root/"config.json").at("text_config"),plugin) {
+        :Checkpoint(root,plugin,Bindings(read(root/"config.json"),plugin)) {}
+    Checkpoint(const fs::path& root,const Json& plugin,const Bindings& bindings)
+        :shape(bindings.config,plugin) {
         auto& s=shape;
         std::map<std::string,SafeTensorFile> shards;
         Json mapping;
@@ -104,7 +163,7 @@ struct Checkpoint {
             require(mapping.is_object(),"invalid weight map");
         }
         auto take=[&](std::string name,Json dims,const char* type="BF16") {
-            name="model.language_model."+name;
+            name=bindings.resolve(name);
             std::string file=mapping.is_null() ? "model.safetensors" : mapping.at(name).get<std::string>();
             require(fs::path(file).filename()==file && fs::path(file).extension()==".safetensors" &&
                     file.find('\0')==std::string::npos,"invalid weight filename");

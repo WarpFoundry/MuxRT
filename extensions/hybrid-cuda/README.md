@@ -55,3 +55,26 @@ serially, so the input buffer and temporary projections can be shared.
 A new prefix at position zero always takes the reset path. Prefill and
 full-logit sampling retain direct launches. Run check.sh to compare
 changing positions and reused slots against full-prefix recomputation.
+
+## Compiled block input
+
+The gated-blocks profile accepts muxrt_blocks_v1. Its config.json
+specifies dimensions, tied embedding and final norm bindings, and an
+ordered blocks array. Each block declares input and post normalization,
+gate/up/down projections and either delta or gqa mixer bindings. Values
+are tensor names, never executable code. The loader rejects unknown
+block kinds, missing or extra roles, duplicate bindings and incompatible
+tensor shapes. Both profiles share a single worker binary and state
+allocator. The compiled format does not consult the original checkpoint.
+Its chat template uses the same delimiters as the raw profile.
+
+Generate trusted inputs with AxonMill 567132e (docs/hybrid.md).
+PT and ONNX below are compiled directories. Neither requires the offline
+optimizer or the original graph at inference time.
+
+```sh
+extensions/hybrid-cuda/build.sh "$(dirname "$HOST")/../plugins"
+extensions/hybrid-cuda/check-graphs.sh "$HOST" "$PT" "$ONNX" \
+  replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json \
+  replays/evidence/graph-checkpoint/native-hybrid/replay/unpacked.json
+```

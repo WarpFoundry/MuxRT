@@ -99,3 +99,19 @@ for edit in '.samples|=reverse' '.clamps_after[0]=1' '.panel_sha256="bad"' '.sam
     if repeat_quality answers bad 2>error; then exit 1; fi
     test ! -s report
 done
+
+# Old workers can disagree. Only their verified independent peer positives
+# constrain the current build. Live repeats retain the stricter check above.
+archive() { "$here/archive-quality.sh" labels source "$@" >report; }
+if archive current previous; then exit 1; fi
+jq -e '.lost==[0] and .historical_only==[0] and .required==384' report
+archive drift previous
+jq -e '.lost==[] and .historical_only==[0]' report
+if archive current drift previous; then exit 1; fi
+jq -e '.lost==[0] and .prior_captures==2' report
+if archive current 2>error; then exit 1; fi
+for edit in '.samples|=reverse' '.clamps_after[0]=1' '.peer="self"' '.greedy_verified=false' '.samples[0].peer_logprob=1'; do
+    jq "$edit" answers >bad
+    if archive current bad 2>error; then exit 1; fi
+    test ! -s report
+done

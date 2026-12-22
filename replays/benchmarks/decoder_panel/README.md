@@ -283,13 +283,19 @@ the first step independently with no GPU.
 
 ```sh
 .github/scripts/smoke-decoder.sh VERSION DIST NEW_INSTALL_DIR
-bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR
+bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY...
 ```
 
 The second command repeats installation in a private directory, checks the
 runtime before adding the builder, and runs the paired checks above. Supply
-a second native model directory for the 300-cycle lifecycle test. The replay
-check uses the first 16 prompts with at least 128 IDs and requires distinct
+a second native model directory for the 300-cycle lifecycle test. Append
+all previously verified greedy quality.json captures for the same model,
+panel, precision and device. At least one is required. The archive check
+adds every previously correct peer answer to both live comparisons. It
+ignores old local predictions when judging the current build. Each graph
+has a separate history report even if live scores disagree. Live score
+equality and the strict same-build restart checks remain independent.
+The replay check uses the first 16 prompts with at least 128 IDs and requires distinct
 117-token prefixes to exercise new inputs on the same graph. Keep the
 independent greedy peer listening on 127.0.0.1 throughout the run. Linux
 ss, readable /proc process information and nvidia-smi are required. Check

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Evaluate one pair of trusted decoder archives against a running local peer.
 set -euo pipefail
-if [[ $# != 11 ]]; then
-    echo 'expected VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR' >&2
+if [[ $# -lt 12 ]]; then
+    echo 'expected VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -12,6 +12,7 @@ prompts=$7 labels=$8 source=$9 second=${10} out=${11}
 [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || exit 2
 mkdir "$out"
 out=$(realpath "$out")
+sha256sum -- "${@:12}" >"$out/history.sha256"
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 unset MUXRT_MODEL_PLUGINS CUDA_INJECTION64_PATH
@@ -36,11 +37,26 @@ nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total --format=csv
 status=0
 "$here/run-paired.sh" "$host" "$pt2" "$onnx" "$weights" "$port" "$prompts" "$labels" "$source" "$out/paired" "$peer" || status=$?
 report="$out/paired/report.json"
+# Compute retention even if the joint comparison rejects a score drift.
+# Each capture must independently meet the same historical floor.
+history_status=0
+for graph in pt2 onnx; do
+    rc=0
+    "$here/archive-quality.sh" "$labels" "$source" "$out/paired/$graph/quality.json" "${@:12}" \
+        >"$out/$graph-history.json" || rc=$?
+    jq -es --argjson status "$rc" '
+        length==1 and (.[0].lost|type=="array") and ($status == (if .[0].lost==[] then 0 else 1 end))
+    ' "$out/$graph-history.json" >/dev/null
+    if (( rc )); then history_status=1; fi
+done
+sha256sum -- "${@:12}" | cmp - "$out/history.sha256"
 jq -e --argjson status "$status" '
   (.quality_ok|type=="boolean") and (.timing_ok|type=="boolean") and
   ($status == (if .quality_ok and .timing_ok then 0 else 1 end))
 ' "$report" >/dev/null
 test "$(listener)" = "$peer"
+cmp "$out/pt2-history.json" "$out/onnx-history.json"
+if (( history_status )); then status=1; fi
 sha256sum <"/proc/$peer/exe" | sed 's/  -$/  peer/' | cmp - "$out/peer.sha256"
 for graph in pt2 onnx; do
     for key in host "$graph/worker"; do
@@ -55,11 +71,12 @@ bash "$repo/extensions/hybrid-cuda/check-replay.sh" "$host" "$pt2" "$prompts" >"
 bash "$here/lifecycle.sh" "$host" "$pt2" "$second" 300 >"$out/lifecycle.json"
 manifest | cmp - "$out/installed.sha256"
 (cd "$dist" && sha256sum -c - <"$out/archives.sha256") >&2
-jq -e --slurpfile life "$out/lifecycle.json" --slurpfile p "$out/paired/pt2/residency.json" \
+jq -e --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" --slurpfile p "$out/paired/pt2/residency.json" \
       --slurpfile o "$out/paired/onnx/residency.json" '
     if $life[0].progress[-1].cycles!=300 or ($life[0].worker_memory|length)!=2
     then error("incomplete lifecycle check") else . end |
-    {timing_ok,quality_ok,original,quality:.pt2.quality,
+    .quality_ok = (.quality_ok and ($archive[0].lost==[])) |
+    {timing_ok,quality_ok,history:$archive[0],original,quality:.pt2.quality,
      cycles:$life[0].progress[-1].cycles,residency:{pt2:$p[0],onnx:$o[0]},
      passed:(.quality_ok and .timing_ok)}
 ' "$report" >"$out/verdict.json"

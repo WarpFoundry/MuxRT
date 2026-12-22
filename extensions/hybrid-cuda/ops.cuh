@@ -233,34 +233,54 @@ __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int firs
 
 __device__ void score_softmax(float* scores,int end) {
     float m=-INFINITY;
-    for(int j=threadIdx.x;j<end;j+=32) m=fmaxf(m,scores[j]);
+    for(int j=threadIdx.x%32;j<end;j+=32) m=fmaxf(m,scores[j]);
     for(int i=16;i;i>>=1) m=fmaxf(m,__shfl_xor_sync(0xffffffff,m,i));
     float z=0;
-    for(int j=threadIdx.x;j<end;j+=32) z+=(scores[j]=expf(scores[j]-m));
+    for(int j=threadIdx.x%32;j<end;j+=32) z+=(scores[j]=expf(scores[j]-m));
     z=sum(z);
-    for(int j=threadIdx.x;j<end;j+=32) scores[j]=float(B(scores[j]/z));
+    for(int j=threadIdx.x%32;j<end;j+=32) scores[j]=float(B(scores[j]/z));
 }
 
-__global__ void attention(const B* q,const B* k,const B* v,B* out,int heads,int kv,int width,int first,const DecodeInput* step) {
+// A tile owns consecutive queries on one head. Reuse each value vector
+// without changing the left-to-right accumulation of any output.
+template<int Rows>
+__global__ void attend_tile(const B* q,const B* k,const B* v,B* out,int heads,int kv,int width,int first,int stride,const DecodeInput* step) {
+    static_assert(Rows==1 || Rows==8);
     if(step) first=step->position;
     extern __shared__ float scores[];
-    int t=blockIdx.x/heads,head=blockIdx.x%heads,end=first+t+1;
-    q+=blockIdx.x*width*2;
+    int head=blockIdx.x%heads,t=(blockIdx.x/heads)*Rows,end=first+t+Rows;
+    q+=(t*heads+head)*width*2;
     k+=head/(heads/kv)*width;v+=head/(heads/kv)*width;
-    out+=blockIdx.x*width;
-    for(int pos=threadIdx.x/32;pos<end;pos+=blockDim.x/32) {
-        float dot=0;
-        for(int i=threadIdx.x%32;i<width;i+=32) dot+=float(q[i])*float(k[pos*kv*width+i]);
-        dot=sum(dot);
-        if(threadIdx.x%32==0) scores[pos]=float(B(float(B(dot))*rsqrtf(float(width))));
+    out+=(t*heads+head)*width;
+    int lane=threadIdx.x%32,warp=threadIdx.x/32;
+    for(int pos=warp;pos<end;pos+=8) {
+        float dot[Rows]={};
+        for(int i=lane;i<width;i+=32) {
+            float key=float(k[pos*kv*width+i]);
+            #pragma unroll
+            for(int r=0;r<Rows;++r) dot[r]+=float(q[r*heads*2*width+i])*key;
+        }
+        #pragma unroll
+        for(int r=0;r<Rows;++r) {
+            float score=sum(dot[r]);
+            if(!lane) scores[r*stride+pos]=float(B(float(B(score))*rsqrtf(float(width))));
+        }
     }
     __syncthreads();
-    if(threadIdx.x<32) score_softmax(scores,end);
+    if(warp<Rows) score_softmax(scores+warp*stride,first+t+warp+1);
     __syncthreads();
-    for(int i=threadIdx.x;i<width;i+=blockDim.x) {
-        float a=0;
-        for(int j=0;j<end;++j) a+=scores[j]*float(v[j*kv*width+i]);
-        out[i]=B(float(B(a))*float(B(sigmoid(float(q[width+i])))));
+    int i=threadIdx.x;
+    if(i>=width) return;
+    float a[Rows]={};
+    for(int j=0;j<=first+t;++j) {
+        float x=float(v[j*kv*width+i]);
+        #pragma unroll
+        for(int r=0;r<Rows;++r) a[r]+=scores[r*stride+j]*x;
+    }
+    #pragma unroll
+    for(int r=0;r<Rows;++r) {
+        for(int j=first+t+1;j<=first+t+r;++j) a[r]+=scores[r*stride+j]*float(v[j*kv*width+i]);
+        out[r*heads*width+i]=B(float(B(a[r]))*float(B(sigmoid(float(q[(2*r*heads+1)*width+i])))));
     }
 }
 // Split the key search from the ordered value reduction. Rows use the

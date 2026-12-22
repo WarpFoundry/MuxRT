@@ -86,3 +86,12 @@ distributes the key scan across positions and value reads across columns
 while retaining the original order of reductions. Multi-token prompts
 and shapes without sufficient space use block-local scores. Neither
 path allocates private-pool memory during generation.
+
+For prompt processing the worker inspects the device once at startup.
+The wider scan groups four adjacent value columns only if its grid
+still has at least two blocks per SM. Attention groups eight adjacent
+queries when there are enough blocks to cover one device wave and the
+score rows fit the shared-memory budget. The same code processes one
+row on smaller or irregular grids. Each query normalizes its own causal
+prefix and reads values in order. No execution choice uses the model
+name, benchmark prompt or predicted token.

@@ -1,3 +1,4 @@
+#include <muxrt/launch_profile.hpp>
 #include <muxrt/cuda_graph.cuh>
 #include "checkpoint.hpp"
 #include "ops.cuh"
@@ -29,6 +30,8 @@ class Decoder final : public llm::Generation {
     }
     std::optional<int64_t> finish_interval_ns() override { return interval->finish_ns(); }
     Shape s;
+    int scan_blocks=0, attention_blocks=0;
+    size_t score_limit=0;
     DecodeInput* input;
     std::vector<muxrt::cuda::CapturedGraph> decode;
     #ifdef MUXRT_HYBRID_CUBLAS
@@ -73,7 +76,7 @@ class Decoder final : public llm::Generation {
                         l.state+slot*s.state(),out,s.channels,s.key,s.value,n,first==0);
                 };
                 if constexpr(decltype(width)::value>0) {
-                    if(n>=16) return run(std::integral_constant<int,4>{});
+                    if(n>=16 && s.v()/16>=scan_blocks) return run(std::integral_constant<int,4>{});
                 }
                 run(std::integral_constant<int,1>{});
             };
@@ -105,8 +108,10 @@ class Decoder final : public llm::Generation {
                 scores_for<<<dim3((s.context+7)/8,s.heads),dim3(32,8)>>>(q,k,scores,s.heads,s.kv,s.dim,s.context,step);
                 normalize_scores<<<s.heads,32>>>(scores,s.context,step);
                 read_values<<<dim3((s.dim+31)/32,s.heads),32>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
+            } else if(n%8==0 && n/8*s.heads>=attention_blocks && 8*(first+n)*sizeof(float)<=score_limit) {
+                attend_tile<8><<<n/8*s.heads,256,8*(first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,first+n,nullptr);
             } else {
-                attention<<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step);
+                attend_tile<1><<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step ? s.context : first+n,step);
             }
             linear(out,l.o,y,n,s.hidden,s.q());
         }
@@ -173,6 +178,17 @@ public:
         :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
                      unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions)}),
          s(cp.shape),decode(s.sessions) {
+        // Keep enough independent work to fill the device before sharing
+        // inputs across lanes. Inspect once outside graph capture.
+        muxrt_cuda_device_v1 hardware{};
+        check(muxrt::cuda::inspect_device(hardware));
+        muxrt::cuda::LaunchProfile tile;
+        check(tile.inspect(attend_tile<8>,256,0,&hardware));
+        attention_blocks=hardware.sms*tile.blocks_per_sm;
+        scan_blocks=hardware.sms*2;
+        // Allow at least three score tiles per SM and stay below the
+        // per-block dynamic shared memory opt-in threshold.
+        score_limit=std::min<size_t>(32768,hardware.shared_bytes_per_sm/3);
         input=static_cast<DecodeInput*>(pool.take(sizeof(DecodeInput),"decode input"));
         require(plan.at("context")==s.context && plan.at("max_sessions")<=s.sessions &&
                 plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&

@@ -34,6 +34,18 @@ template<class T> struct Buffer {
 using namespace hybrid::chunk;
 
 void bounds() {
+    for(int limit=1;limit<=512;++limit) {
+        for(int taps:{4,17,32}) {
+            bool available=false;
+            for(int n=1;n<=limit;++n)
+                available|=padded_rows(n,taps,limit,128,128,544,16)!=0;
+            if(alignment(limit,taps,128,128,544,16)!=(available?16u:1u) ||
+               alignment(limit,taps,128,128,512,16)!=1 ||
+               alignment(limit,taps,64,128,1024,16)!=1 ||
+               alignment(limit,taps,128,64,1024,16)!=1)
+                throw std::runtime_error("invalid scheduler alignment");
+        }
+    }
     for(int n=1;n<=512;++n) {
         int rounded=(n+15)/16*16;
         if(padded_rows(n,4,512,128,128,1024,16)!=(n>=16?rounded:0) ||

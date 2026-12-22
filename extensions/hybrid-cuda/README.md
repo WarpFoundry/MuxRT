@@ -316,7 +316,8 @@ The worker uses pairwise FP32 accumulation for short RMS reductions and
 and value channels. The layer reuses its projection and output storage
 only when both padded vectors and block records fit. History and the
 FP32 state remain owned by the session. Incomplete final blocks write
-only real positions. When a request caps prefill below the window size,
+only real positions. When the checkpoint dimensions, window and scratch space permit at least
+one blocked recurrence and a request caps prefill below the window size,
 the trial asks the scheduler to end intermediate turns on 16-row boundaries
 when possible without exceeding the cap or adding a turn. This changes rounding and still fails the full
 answer retention check. Do not ship the trial binaries.

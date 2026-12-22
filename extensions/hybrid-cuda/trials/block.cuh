@@ -12,6 +12,12 @@ inline int padded_rows(int n,int taps,int limit,int key,int value,int hidden,int
        size_t(rows/16)*record_size*heads>size_t(n)*hidden) return 0;
     return rows;
 }
+// The largest complete tile is also the least restrictive scratch test.
+// If it cannot run, no smaller or partially filled tile can run either.
+inline unsigned alignment(int limit,int taps,int key,int value,int hidden,int heads) {
+    int complete=limit/16*16;
+    return padded_rows(complete,taps,limit,key,value,hidden,heads) ? 16u : 1u;
+}
 __device__ __forceinline__ int lane_index(int r,int c) {
     return ((r%8)*4+(c%8)/2)*8+(r/8)*4+(c%16)/8*2+c%2;
 }

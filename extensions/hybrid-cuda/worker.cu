@@ -23,11 +23,14 @@
 #include <muxrt/stream_interval.cuh>
 
 namespace hybrid {
+inline unsigned prefill_alignment(const Shape& shape) {
 #ifdef MUXRT_TRIAL_PREFILL
-constexpr unsigned prefill_alignment = 16;
+    return chunk::alignment(shape.chunk,shape.taps,shape.key,shape.value,shape.hidden,shape.channels);
 #else
-constexpr unsigned prefill_alignment = 1;
+    (void)shape;
+    return 1;
 #endif
+}
 inline void check(cudaError_t status) {
     if(status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
@@ -362,7 +365,7 @@ class Decoder final : public llm::Generation {
 public:
     Decoder(ProgramMemory& pool,const Checkpoint& cp,const Json& plan)
         :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
-                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true,prefill_alignment}),
+                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true,prefill_alignment(cp.shape)}),
          s(cp.shape),decode(s.sessions*2) {
         // Keep enough independent work to fill the device before sharing
         // inputs across lanes. Inspect once outside graph capture.

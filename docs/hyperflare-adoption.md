@@ -1,0 +1,109 @@
+# Hyperflare 源码对照与自回归引擎实施策略
+
+2026-12-22。本文补充[架构调研](hyperflare-review.md)。参考引擎为 [NVIDIA/hyperflare-inference b55f58a3](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/README.md)，参考配方为 [local-inference-lab/hyperflare-recipes 00a856af](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/README.md)。被评审的 MuxRT 版本为 da9d17f1，AxonMill 为 5509744。以下标为“提案”的内容尚未实现。两个参考仓库只供读源码、离线测试和独立基准使用。
+
+**工程判断**　第一项改动应让 AxonMill 把已经测过、能共存且有不同适用范围的计划交给 MuxRT。第二项让 MuxRT 在已验证的安全边界选择计划。两者均不要求先做 CUDA 图持久化。只在候选有互补收益时启用多计划。单一计划仍是合法且常见的输出。
+
+## 1　沿代码追踪一次请求
+
+| 边界 | Hyperflare 的实际行为 | MuxRT 或 AxonMill 现状与决定 |
+|---|---|---|
+| 结构语义 | [配方 contract.py](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/hyperflare_recipes/recipes/qwen38_dense/contract.py#L33) 分开声明 continuation、pending 和分页区域。[graph_contracts](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/ignition/preparation/contract.py#L302) 组合签名、绑定与读写权限。恢复操作与普通前向对 pending 的访问不同。 | AxonMill 的 `prefix.analyze` 推导历史与可增量范围。能证明的状态直接生成，缺语义时由可选适配器声明。自定义节点可声明输入输出、副作用与布局。缺少可信声明时禁止跨边界重排，保留现有重算或拒绝路径。 |
+| 候选准备 | [race_compositions](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/ignition/preparation/composition_tuning.py#L161) 只在已准备和预热的组合上比较，确保不把编译成本混进执行测量。[捕获资源](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/ignition/preparation/graphs.py#L43) 有独立所有者。 | 复用 AxonMill 的 `strategies.Proposer/Search/Selector`、`compete_plans.explore`、`select_regions.select`。现有单选和外部策略继续可用。提案只增加多候选交付，禁止在线运行搜索程序。 |
+| 交付与装载 | [NativeModel::load](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/runtime_core/model.rs#L477) 装载原生资源。[模型目录校验](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/model/catalog.rs#L220) 在启动期核对配置与准备容量，[选择函数](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/model/catalog.rs#L429) 根据所需几何筛选。 | [现有路由](../builders/graph/routes.py) 组合两个已检验计划。[RoutedDecoder](../extensions/graph-cuda/worker.cu#L1232) 依据长度集合及批处理规则分支。扩展时沿用同一份权重和执行器。避免让运行时逐个解析上游模型。 |
+| 组批与输入 | [候选筛选](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/scheduler/policy.rs#L3060) 先排除连最小同伴也放不下的行，再按两种顺序装填。[输入打包路径](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/model/packing.rs#L607) 再处理实际缓冲区。 | [Turn::proposals](../src/platform/crates/instance-batch/src/lib.rs#L60) 与 [Budget](../src/platform/crates/instance-batch/src/offer.rs#L62) 已支持行数、总量和填充矩形预算。[dispatch](../src/platform/crates/dispatch/src/queue/batching/candidates.rs#L59) 还维护优先级、已绑定实例和开批票序。保留这些约束。 |
+| 计划提交 | [select_plan](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/scheduler/policy.rs#L4043) 限制未完成提交，筛掉不合适的填充候选。[commit](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/scheduler.rs#L4360) 校验计划归属和递增完成标识。[complete_inner](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/scheduler.rs#L4593) 核对完成记录覆盖和最早未完成提交。 | [执行器 commit](../src/platform/native/include/muxrt/execution_plan.hpp#L247) 在回调和转换验证后交换状态、推进位置。[命令完成检查](../extensions/graph-cuda/command_fence.cuh) 保护异步执行。保留现有顺序，把新增的变体选择纳入同一次提交。不要照搬“最多两次在途”这一具体参数。 |
+| 观察和学习 | [成本模块](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/helios/src/scheduler/cost.rs#L21) 区分观测时长、设备时间和准备等待。 | [timing.rs](../src/platform/crates/dispatch/src/timing.rs#L103) 已按阶段、宽度和工作负载记录近期样本，采用 0.8/0.2 平滑，最多留 256 项。提案增加物理计划身份隔离，禁止不同计划共用同一个时长估计。 |
+
+### 一个会改变方案的实验
+
+在官方 Python 模拟器上运行 5 个测试模块，613 项通过。又用 [12,288 组独立枚举](../replays/evidence/graph-checkpoint/hyperflare-design/) 验证两种贪心顺序的局限。四条输入为 128、128、160、256，单请求上限 256，合计上限 512。模拟器取前三条，处理 416 行并完成三条提示词，分数 608。取第 1、2、4 条能处理 512 行，同样完成三条，分数 704。这个替代组合跳过了第三条。
+
+**决定**　保留 MuxRT 开批时的票序约束。回放器分别计算“强制连续前缀”“必须包含已授予的队首”“不限制队首”三个可行集合的上界。不可拿不受约束的上界评判生产策略。只在恢复批次、同优先级且同一实例已就绪的同伴间评估新排序。实验没有测量真实延迟，也不证明 Rust 调度器存在错误。
+
+## 2　第一阶段提案：把已测执行能力交付给运行时
+
+**现有基础**　`--export-ir` 只输出逻辑图与权重，`--prepare-ir` 增加绑定执行器、图和权重的 target.json。目标报告描述支持什么，不能代替实际执行计划，也不能证明候选更快。
+
+**边界**　AxonMill 生成、选择和记录候选。MuxRT 的离线构建工具复核设备约束并打包。运行时只装载已审计制品。下表是字段语义建议，不承诺现有加载器已接受新字段。
+
+| 数据 | 生产者 | 运行时检查 |
+|---|---|---|
+| 逻辑图、权重、执行器、数值配置、目标设备身份 | 构建器复核后绑定 | 任何身份不匹配都禁止套用测量记录。二进制不兼容拒绝装载。 |
+| 默认计划及可选计划 ID | AxonMill 从通过正确性检查的候选产生 | ID 唯一、有默认项、步骤依赖可达，默认项能覆盖承诺的输入。禁止任意脚本和外部命令。 |
+| 阶段和输入范围 | 计划推导与设备后端确认 | 初版区分中间预填充、末段预填充、单步解码。缺少合法末段或解码路径时拒绝声明可生成。 |
+| 最大请求数 B、单请求行数 W、合计行数 P、计费方式 | 设备执行能力与内存测量 | 验证每行、总量与批宽。矩形布局按最长行乘批宽，不能套用紧凑布局之和。 |
+| 状态兼容标识 | MuxRT 由状态槽、生产者、读写集合、精度、页布局、位置和恢复规则重算 | 首轮只允许在开请求时选计划，整个请求绑定同一个计划。不同布局不能切换。 |
+| 常驻、共享、会话、工作区和捕获时峰值 | MuxRT 的实际装载检查 | 权重共享必须能证明物理同一性。可同时活跃的私有区相加，只有互斥复用的临时区可取最大值。 |
+| 离线测量 | AxonMill，保留负载、重复次数、顺序和候选身份 | 没有可比较样本时按已验证默认项运行。缺失样本不当作零耗时。 |
+
+**实施顺序**
+
+1. 在 `axonmill/compilers/select_regions.py` 的现有重复测量一致性检查后，额外输出按阶段和输入范围组织的候选证据。优先复用已有测量，先验证候选是否互补。始终保留正确性通过的默认计划。淘汰在延迟和资源占用上均被其他候选覆盖的项。
+2. 在 `compete_plans.py` 与 `decoder_pair.py` 之间保留实际计划和证据的绑定。新的目录不包含试验工作树、重复权重或可执行策略。没有合格替代项时继续生成原单计划包。双入口独立验证，拒绝混用不匹配的图或权重。
+3. 先由 MuxRT 的 `builders/graph/routes.py` 复用现有双计划载入能力。第一版最多交付默认项和一个替代项，避免在需求未经证明时扩展格式。原有精确长度路由仅用于已测长度，不能从 128 和 512 两点推定中间范围。后续有证据再支持区间。
+4. 先运行影子选择。记录实际执行项、建议项和拒绝理由，不加载第二套权重，不执行第二次前向。用离线配对实测验证建议。只有两种执行顺序都显示稳定收益，且没有质量、显存和延迟回退，才在相应范围启用。若无法获得互补方案，停止扩充候选，保留单计划。
+
+**验收样例**　同一模型不同计划权重不一致、同名计划重复、输入刚好等于上限和超过上限一行、缺少解码步骤、固定位宽不合、显存只能容纳默认项、设备变更后测量失效、外部策略退出。每项都检查未产生半成品部署或错误复用。选中的计划必须能从请求回执定位。
+
+### 当前判断：只保留交付接口，暂不开启自动切换
+
+复核 AxonMill 的 `decoder_suite.plan_coverage` 和[现有 44 个计划的实测摘要](../replays/evidence/graph-checkpoint/text-suite/coverage.json)。该计算逐组比较候选与当前计划的中位耗时，取每个候选跨组最小加速比，再在合格候选中取最大值。默认计划也在候选内，因此 1.000 表示没有其他方案在所有组都更快。下表是旧数据上的估算，不是新版本验收结果。
+
+| 场景 | 达到最严格对照所需加速比 | 已有候选最佳跨组下限 |
+|---|---:|---:|
+| SmolLM2，512 输入首 token | 1.112 | 1.003 |
+| SmolLM2，512 输入后续 15 步 | 1.081 | 1.000 |
+| Qwen3，512 输入首 token | 1.157 | 1.000 |
+| Qwen3，512 输入后续 15 步 | 1.120 | 1.000 |
+
+两套模型在 16、128、512 上共六个解码场景均为 1.000。即使允许每个长度独立选择也没有稳定的解码提升证据。**第一轮只做制品兼容、正确性诊断与成本记录。** 真正运行多个计划需有新执行能力或多请求负载的对照结果。同理，[先前的时间线](../replays/evidence/graph-checkpoint/step-overlap/)显示主机准备时间大多与 GPU 工作重叠。禁止直接把减少录图耗时当成端到端收益。
+
+## 3　第二阶段提案：运行时资源和会话安全
+
+### 3.1　调度器只看到可行条目
+
+保留整机调度器与实例执行器的边界。执行器在加载时返回容量、状态约束和内存报价。整机调度器负责实例、优先级及可授预算，实例批处理器负责同类请求的可行组合，CUDA 后端最后核查具体指针与投影布局。避免将模型名称、注意力类型和 CUDA 地址写入全局队列。
+
+每次选批按下列顺序处理。
+
+1. 按 `dispatch/src/queue/batching/candidates.rs` 排除取消、等待输入、缓存未就绪、实例绑定不符及不同优先级的请求。保留原队首授权和截止时间检查。
+2. 对每个候选，明确实际执行行数与剩余提示词的区别。允许分块时取本次可消费行数；不可分块时超出 W 即不适用。要求请求数不超过 B，每行不超过 W，紧凑布局的行数之和或矩形布局的最长行乘批宽不超过 P。再核对会话槽、页增长与显存。试算失败必须丢弃整个临时预算。
+3. 在 `dispatch/src/queue/batching.rs::admit_batch` 预留时间和资源后再提交。比较同一批合法方案的首 token 等待、解码间隔和吞吐，保留现有保守路径。不能因有一个高分候选而长期跳过老请求。
+4. 记录每次实际选择的计划、阶段、批宽、有效行数、填充行数、预算拒绝原因、队列等待、设备事件时间和端到端时长。离线样本只做冷启动参考。若拆分计时后样本稀疏，保留原估计作为保守回退，避免每个精确长度都建一个统计桶。
+
+**必要测试**　使用 1、2、4 个请求，覆盖 15/16/17、127/128/129、511/512/513 的分块和页界附近输入。超过实际上下文容量的案例应被拒绝。双模型交错请求，插入取消、显存不足和队首无法组批。记录可服务请求数、拒绝数、每实例最长等待、P50/P95 首 token 和解码间隔、吞吐、峰值显存。一次运行同时比较固定计划、仅影子记录和启用候选。若排队改善来自丢弃慢请求，该结果无效。
+
+### 3.2　定义一次提交何时可见
+
+[Hyperflare 完整命中](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/docs/gpu-prefix-cache.md#full-prompt-hits)依赖恢复步骤和最终隐藏状态。MuxRT 的 [SessionSlot](../src/platform/native/include/muxrt/session_slot.hpp) 只复用物理空间，不能把它视为可跨请求复用的语义快照。
+
+- **请求游标**保存已消费 token 数、待消费 token、可见输出进度和会话代次。用户看到的字符数不得参与 KV 定位。停止串截断和流式分段只影响展示。
+- **状态所有者**保留当前已提交页表与状态槽。规划时创建候选更新，GPU 完成且执行器验证通过后沿用 `execution_plan.hpp` 的 pending/bank 交换发布。旧代次、重复或乱序完成均不能推进新会话。若已原地写入且无法回滚，隔离该会话直至完成确认，按原有恢复协议重放或报错。
+- **计划切换**先限定在新请求。后续只有状态布局、已消费位置、待消费语义、可访问页范围完全一致，并且此前没有未完成写入，才可在提交边界切换。没有兼容性证明时保持原计划。禁止通过临时复制整个 KV 隐藏转换成本。
+- **跨请求共享**另行验收。完整命中需能从精确端点得到下一次采样所需的输入。部分页必须私有写入，父快照在所有使用者退出前保持不可变。首版不以共享缓存为前置条件，对照时保持各引擎相同的缓存开关。
+
+### 3.3　用统一回放定位最早出错的层
+
+复用 [graph_intermediates.py](../replays/benchmarks/graph_intermediates.py)、[graph_kv_replay.py](../replays/benchmarks/graph_kv_replay.py) 和 [graph_recovery.py](../replays/benchmarks/graph_recovery.py)。依次比较原始 BF16 前向、Torch Export、ONNX、原生全量重算、增量、候选计划和最终服务。只比较同语义输出点，不能以节点序号对齐融合前后的图。
+
+| 最早出现差异的位置 | 优先核查 | 阻止的操作 |
+|---|---|---|
+| 两个前端导入之后 | 常量、形状、掩码和权重布局 | 发布双入口等价声明 |
+| 全量和增量之间 | KV 写入、位置、页边界和恢复 | 开启相应增量能力 |
+| 增量和候选计划之间 | 融合位置、数值精度和状态读写 | 提升该候选为默认项 |
+| 原生与服务之间 | 采样、停止条件、流式拼接及取消 | 发布服务包 |
+
+首次分叉时固定相同历史再计算，输出请求 ID、位置、阶段、计划 ID、前两名 token 与分差、状态游标及冻结输入摘要。只在诊断重放时采集中间张量，结束就删；正式测速关闭采集。外部引擎彼此不同时，记录分歧，不擅自降低逐题准确率门槛。
+
+## 4　提交与停止条件
+
+| 交付次序 | 具体改动 | 合入或停止标准 |
+|---|---|---|
+| A，已有基础 | MuxRT 6e64267f 与 AxonMill 5509744 分开交付逻辑数据和设备能力。 | 已做一条 ONNX 固定计划与一条 Torch Export 实测计划的原生部署。[记录](acceptance.md)仅证明这两条路径。 |
+| B，优先执行 | AxonMill 输出候选有效范围、共存开销与失败原因。MuxRT 补充计划身份与首个分歧回放。 | 两张图分别对照单计划。结果可重放，无额外模型分支。无互补收益时保留单计划。 |
+| C，独立验收 | 冻结引擎、前端和算子注册表，选一张从未适配且算子已覆盖的新自回归拓扑。 | 无手填执行步骤，双入口产出等价增量语义，经 SDK 和共享服务完成生成、续写、取消。如需新增模型专属前向，记录真实缺口。 |
+| D，按证据启用 | 有互补候选后试开请求选择和多请求影子调度。 | 每种输入范围分别验收。质量、资源、安全或等待回退则禁用新路径。暂不实现在线 JIT、完整图序列化和中途迁移。 |
+| E，独立发布对照 | vLLM、SGLang 延用当前基线。Hyperflare 增加独立适配器，单独记录安装包、配方、模型修订和实际精度。 | 同权重、精度、剪枝、投机、采样、缓存、并发、输出工作量和计时边界。不能混用离线 graph bench 和在线响应时间。只有全部发布项具备可比证据才允许声称达标。 |
+
+Hyperflare 配方清单包含 Qwen3.5-0.8B，可先检查本机同名权重的修订和精度。不得拿它替换 Qwen3-0.6B 或 SmolLM2-135M 的既有成绩。调度模拟器、离线策略试验与 GPU 服务基线分别归档。此次没有执行 Hyperflare 模型推理。

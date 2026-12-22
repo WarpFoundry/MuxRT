@@ -2,7 +2,7 @@
 
 2026-12-22。本文补充[架构调研](hyperflare-review.md)。参考引擎为 [NVIDIA/hyperflare-inference b55f58a3](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/README.md)，参考配方为 [local-inference-lab/hyperflare-recipes 00a856af](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/README.md)。被评审的 MuxRT 版本为 da9d17f1，AxonMill 为 5509744。以下标为“提案”的内容尚未实现。两个参考仓库只供读源码、离线测试和独立基准使用。
 
-当前优先级见[第五节](#5源码复核后的实施顺序)。
+当前优先级见[第六节](#6按本机证据调整实施顺序)。
 
 **初始工程判断**　第一项改动应让 AxonMill 把已经测过、能共存且有不同适用范围的计划交给 MuxRT。第二项让 MuxRT 在已验证的安全边界选择计划。两者均不要求先做 CUDA 图持久化。只在候选有互补收益时启用多计划。单一计划仍是合法且常见的输出。
 
@@ -179,3 +179,28 @@ Hyperflare 的 [validate_inner](https://github.com/NVIDIA/hyperflare-inference/b
 PYTHONPATH=. python3 -B replays/evidence/graph-checkpoint/decode-step/recheck.py
 python3 -B -m unittest replays.benchmarks.test_hyperflare_baseline
 ```
+
+## 6　按本机证据调整实施顺序
+
+复核 NVIDIA 主仓库 HEAD，仍为 `a83231727019aa589676f71d5a4d31ac6dbf4e55`。以下决定更新第五节实验后的优先级。范围限于单卡 BF16 自回归。AxonMill 离线产出可重建的选择，MuxRT 在请求到达时决定能否执行。两者通过制品交换信息，均不依赖 Hyperflare。
+
+### 6.1　先把离线结论变成可重放的运行条件
+
+1. **重建参数。** [reproduction_arguments](https://github.com/NVIDIA/hyperflare-inference/blob/a83231727019aa589676f71d5a4d31ac6dbf4e55/ignition/preparation/rebuild_manifest.py#L434-L467) 从实际计划还原导出选项，剥离本机路径，并补全推导出的并行度。AxonMill 的同类缺口是选了 SDPA 的检查点会按默认 eager 重新导出。实测计划随 `sources.json` 保存有效的 `capture_attention`。恢复方沿用该值，继续比对两份导出摘要、计划、权重、worker 和清单。无字段的旧记录按 eager 处理。外部图沿用原图语义。禁止从回执执行任意命令。
+2. **身份与适用范围。** [forward_source_identity](https://github.com/NVIDIA/hyperflare-inference/blob/a83231727019aa589676f71d5a4d31ac6dbf4e55/ignition/preparation/source_identity.py#L66-L96) 把本地执行代码和扩展源码纳入编译缓存身份。[组合测量](https://github.com/NVIDIA/hyperflare-inference/blob/a83231727019aa589676f71d5a4d31ac6dbf4e55/ignition/preparation/composition_tuning.py#L171-L204) 另把几何、数值、负载和候选集纳入查询。两种检查用途不同。MuxRT 装载时验证制品能执行。AxonMill 重用排名时还需核对设备、执行环境、测量协议和候选集。若仅后者有变，保留可执行的默认项，撤销沿用旧排名的资格。待补负例包括保持图不变、单独替换策略程序或改变并发分布。
+3. **选择范围。** [select_shape_with_drafts](https://github.com/NVIDIA/hyperflare-inference/blob/a83231727019aa589676f71d5a4d31ac6dbf4e55/helios/src/model/catalog.rs#L462-L494) 先按阶段检查批宽、行数和打包容量。64 行粒度来自该实现。MuxRT 从设备能力报告取边界，用实际形状检查。仅当两组反序留出测试都出现互补赢家，才从 [routes.py](../builders/graph/routes.py) 试交付第二条路径。先在开请求时选择，禁止运行中改写历史布局。
+
+### 6.2　把资源和完成条件当作独立验收项
+
+| 参考行为 | MuxRT 责任方与故障注入 | 通过标准 |
+|---|---|---|
+| [无解的联合预算保留已有缓存](https://github.com/NVIDIA/hyperflare-inference/blob/a83231727019aa589676f71d5a4d31ac6dbf4e55/helios/src/scheduler/cache_memory.rs#L1494-L1525) | 调度器先预估，实例提交前重验。让两个请求分别可放入、合计越界，再在预估与提交之间占用余量。 | 后一请求等待，原会话可继续。无效预估不驱逐、不释放、不重复记账。先验会话与工作区，跨请求共享页留到后续。 |
+| [poll 按最早未完成的 fence 检查传输，拷出期间仍持有槽位](https://github.com/NVIDIA/hyperflare-inference/blob/a83231727019aa589676f71d5a4d31ac6dbf4e55/helios/src/execution/transport.rs#L2390-L2440) | 执行器在首步后取消一个会话，立即请求复用槽位。另测迟到的旧回执和回读失败。 | 完成前保持占用，取消后无新输出，幸存请求与隔离运行逐 ID 一致，旧回执不能推进新会话。仅对共享同一资源的操作约束顺序。 |
+
+已复跑 MuxRT b30b8cb6 的 [dispatch 准入测试](../src/platform/crates/dispatch/tests/admission.rs)，204 项通过。覆盖取消保留预算、释放确认、跨阶段余量重验和排队后重新检查容量。该结果不覆盖 GPU 异步传输错误或未来的共享页实现。
+
+### 6.3　按收益停止与继续
+
+- [提交测量](../replays/evidence/graph-checkpoint/submit-cost/)中，15 步无停止检查时图间空档合计 0.008 至 0.011 ms，有检查时为 0.124 至 0.140 ms。相对 20 至 58 ms 的阶段耗时，优先级低。保留逐步停止。并发服务出现新的阻塞证据再试异步回读。
+- [关闭现有分支调度的对照](../replays/evidence/graph-checkpoint/branch-activity/)显示保留它可节省 2.48% 至 12.19%。这是已有能力。两种新拓扑的[末行需求传播](../replays/evidence/graph-checkpoint/query-dag/)通过双入口正确性检查，均未稳定加速，保留原计划。
+- 下一轮只对整图候选比较未经插桩的首 ID 和后续 15 步。出现逐题退步先按相同输入前缀复核导出、增量及服务三层。只有通过逐题、显存和反序性能检查后才更改默认值。具体引擎、长度、结果与原始证据见[外部对照](../replays/evidence/graph-checkpoint/text-suite/)。Hyperflare 当前用不同检查点，始终单列。

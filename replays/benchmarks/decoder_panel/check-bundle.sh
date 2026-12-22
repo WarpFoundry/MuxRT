@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # Evaluate one pair of trusted decoder archives against a running local peer.
 set -euo pipefail
+checkpoint=
+trial=false
+if [[ ${1:-} == --trial-checkpoint ]]; then
+    checkpoint=$(realpath -e "${2:?original model directory}")
+    trial=true
+    [[ -d "$checkpoint" ]] || exit 2
+    shift 2
+fi
 if [[ $# -lt 12 ]]; then
-    echo 'expected VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
+    echo 'expected [--trial-checkpoint DIR] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -20,6 +28,10 @@ export MUXRT_CACHE="$work/cache" XDG_CACHE_HOME="$work/xdg"
 "$repo/.github/scripts/smoke-decoder.sh" "$version" "$dist" "$work/install" >"$out/archives.sha256"
 root="$work/install/muxrt-$version-linux-x86_64"
 host="$root/bin/muxrt"
+if [[ -n $checkpoint && ! -f $root/TRIAL.txt ]]; then
+    echo "expected a marked trial runtime" >&2
+    exit 2
+fi
 manifest() {
     (cd "$root" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
 }
@@ -69,16 +81,19 @@ done
 "$repo/extensions/hybrid-cuda/check.sh" "$host" "$pt2" "$prompts" >"$out/resume.log"
 bash "$repo/extensions/hybrid-cuda/check-replay.sh" "$host" "$pt2" "$prompts" >"$out/replay.txt"
 bash "$here/lifecycle.sh" "$host" "$pt2" "$second" 300 >"$out/lifecycle.json"
+if [[ -n $checkpoint ]]; then
+    bash "$here/check-direct.sh" --check-grants "$out" "$host" "$checkpoint" "$prompts" "$labels" "$out/paired" >"$out/direct.json"
+fi
 manifest | cmp - "$out/installed.sha256"
 (cd "$dist" && sha256sum -c - <"$out/archives.sha256") >&2
-jq -e --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" --slurpfile p "$out/paired/pt2/residency.json" \
+jq -e --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" --slurpfile p "$out/paired/pt2/residency.json" \
       --slurpfile o "$out/paired/onnx/residency.json" '
     if $life[0].progress[-1].cycles!=300 or ($life[0].worker_memory|length)!=2
     then error("incomplete lifecycle check") else . end |
     .quality_ok = (.quality_ok and ($archive[0].lost==[])) |
     {timing_ok,quality_ok,peer_score_drift,history:$archive[0],original,quality:.pt2.quality,
      cycles:$life[0].progress[-1].cycles,residency:{pt2:$p[0],onnx:$o[0]},
-     passed:(.quality_ok and .timing_ok)}
+     passed:(.quality_ok and .timing_ok)} + (if $trial then {trial_checks:["direct","windows","fragments"]} else {} end)
 ' "$report" >"$out/verdict.json"
 cat "$out/verdict.json"
 exit "$status"

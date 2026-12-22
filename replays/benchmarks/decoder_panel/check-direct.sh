@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Compare direct, sharded checkpoint imports with both previously measured graph imports.
 set -euo pipefail
-[[ $# == 5 ]] || { echo 'expected HOST CHECKPOINT PROMPTS QUESTIONS PAIRED_DIR' >&2; exit 2; }
+grants=
+if [[ ${1:-} == --check-grants ]]; then
+    grants=$(realpath -e "${2:?new report directory}")
+    [[ -d $grants ]] || exit 2
+    shift 2
+fi
+[[ $# == 5 ]] || { echo 'expected [--check-grants REPORT_DIR] HOST CHECKPOINT PROMPTS QUESTIONS PAIRED_DIR' >&2; exit 2; }
 host=$(realpath -e "$1")
 source_dir=$2 prompts=$3 questions=$4 paired=$5
 work=$(mktemp -d)
@@ -17,6 +23,12 @@ jq -er '.local_source_sha256|to_entries|select(length>0)[]|
 PATH=$(dirname "$host") "$host" import "$source_dir" "$work/model" --context-tokens 1024 >&2
 name=$(jq -er .model "$work/model/package/muxrt_model.json")
 worker_sha=$(digest "$work/model/package/worker")
+for kind in pt2 onnx; do
+    grep -Fxq "$worker_sha  $kind/worker" "$paired/sha256.txt" || {
+        echo "direct worker differs from $kind" >&2
+        exit 1
+    }
+done
 jq -c --arg name "$name" --slurpfile panel "$questions" '
     def request($ids;$n): {model:$name,task:"generate",input:{input_ids:$ids,max_new_tokens:$n,
         temperature:0,top_k:1,return_logprobs:true}};
@@ -34,6 +46,11 @@ for kind in pt2 onnx; do
         all($expected[:30][]; (.[0]|length)==16 and (.[1]|length)==16) and
         map([.ok.token_ids,.ok.token_logprobs])==($expected+($expected|reverse))' "$work/raw" >/dev/null
 done
+if [[ -n $grants ]]; then
+    hybrid=$(realpath -e "$(dirname "$0")/../../../extensions/hybrid-cuda")
+    bash "$hybrid/check-windows.sh" "$host" "$work/model" "$prompts" >"$grants/windows.json"
+    bash "$hybrid/check-fragments.sh" "$host" "$work/model" "$prompts" >"$grants/fragments.json"
+fi
 jq -nc --arg host "$host_sha" --arg worker "$worker_sha" --arg replies "$(digest "$work/raw")" \
     --arg prompts "$(digest "$prompts")" --arg questions "$(digest "$questions")" \
     '{host:$host,worker:$worker,replies:$replies,prompts:$prompts,questions:$questions,

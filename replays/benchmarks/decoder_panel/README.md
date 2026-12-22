@@ -291,6 +291,14 @@ the first step independently with no GPU.
 bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY...
 ```
 
+To check an SM120 prefill trial, insert `--trial-checkpoint ORIGINAL_DIR`
+before VERSION in check-bundle.sh. Supply the original sharded checkpoint.
+The runtime must carry TRIAL.txt. After timing and lifecycle tests, the
+installed host imports that checkpoint once. It must load the same worker
+bytes as both graph paths and match their outputs in both orders. The same
+deployment then runs the 175 split-window requests and 16 interleaved
+requests in two slots. An error stops the run before verdict.json.
+
 The second command repeats installation in a private directory, checks the
 runtime before adding the builder, and runs the paired checks above. Supply
 a second native model directory for the 300-cycle lifecycle test. Append

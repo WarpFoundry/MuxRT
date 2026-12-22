@@ -8,11 +8,12 @@ source=../graphs/reloaded.json
 jq -es -f "$bench/windows.jq" {windows,replay}/run*.json | cmp - summary.json
 work=$(mktemp)
 trap 'rm -f "$work"' EXIT
-for build in trial standard fixed; do
+for build in trial standard fixed subtile; do
     (cd .. && sha256sum -c "window-service/$build/history.sha256" >/dev/null)
     mapfile -t captures < <(awk '{print "../" $2}' "$build/history.sha256")
     expected=40
     if [[ $build == fixed ]]; then expected=44; fi
+    if [[ $build == subtile ]]; then expected=46; fi
     test "${#captures[@]}" = "$expected"
     paired=$build/paired
     rc=0
@@ -49,3 +50,26 @@ jq -e '[.pt2.runs,.onnx.runs]|flatten|length==12 and all(.[];.first_ok and .deco
 cmp rebuild/first.sha256 rebuild/second.sha256
 grep -Fxq "$(jq -r .worker rebuild/direct.json)  trial/gated-blocks/worker" rebuild/first.sha256
 jq -es '.[0].worker!=.[1].worker and (.[0]|del(.worker))==(.[1]|del(.worker))' fixed/direct.json rebuild/direct.json
+cmp fixed/graphs.sha256 subtile/graphs.sha256
+cmp fixed/paired/weights.json subtile/paired/weights.json
+cmp fixed/peer.sha256 subtile/peer.sha256
+cmp fixed/resume.txt subtile/resume.txt
+cmp fixed/replay.txt subtile/replay.txt
+cmp ../subtile/windows.json subtile/windows.json
+cmp ../subtile/slots.json subtile/fragments.json
+grep -Fxq "$(awk '$2=="tested/gated-blocks/worker"{print $1}' ../subtile/inputs.sha256)  pt2/worker" subtile/paired/sha256.txt
+jq -es '.[0].replies==.[1].replies and .[1].positions_per_order==864' fixed/direct.json subtile/direct.json
+jq -e '.trial_checks==["direct","windows","fragments"] and .timing_ok' subtile/verdict.json
+jq -es '.[0].orders==["forward","reverse"] and
+    [.[0].answers[]|[.id,.token,.logprob]]==[.[1].samples[]|[.id,.local,.local_logprob]]' \
+    subtile/scored/quality.json subtile/paired/pt2/quality.json
+jq -es 'map([.samples[].local|[.ids,.token_logprobs]])|.[0]==.[1]' \
+    subtile/scored/trace.json subtile/paired/pt2/first.json
+cut -d' ' -f1 subtile/history.sha256 | jq -R . | jq -es --slurpfile report subtile/decision.json \
+    --slurpfile verdict subtile/verdict.json '
+  .==$report[0].history_sha256 and $report[0].ready_for_service_test==[] and
+  $report[0].retention.candidates.scored.lost==$verdict[0].history.lost'
+cmp subtile/scored/device.json subtile/paired/pt2/device.json
+mapfile -t captures < <(awk '{print "../" $2}' subtile/history.sha256)
+jq -es 'length==46 and ([.[]|[.samples[].local]]|unique|length)==4 and
+        ([.[]|[.samples[]|[.local,.local_logprob]]]|unique|length)==6' "${captures[@]}"

@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**前馈投影尾行处理**　[67539ef7](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-mlp/#保留尾行归约的扩展版) 两个图入口均保留原版答案。512 首 ID 同轮慢 2.04–2.22 ms，双方 105/384，仍漏对照 3 题。
+
 **前馈投影合并**　[2627b9c8](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-mlp/) 两个图入口的设备预填充降至 18.07–18.14 ms，512 首 ID 仍慢 1.87–2.05 ms，逐题结果不变。
 
 **纯文本开发包**　[5b8f5e48](../replays/evidence/graph-checkpoint/hyperflare-bf16/parallel/) 双图入口四轮通过五项延迟要求。512 首 ID 同轮慢 2.24–2.41 ms，双方各 105/384，仍漏对照 3 题。

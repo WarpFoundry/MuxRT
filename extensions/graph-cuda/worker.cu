@@ -172,6 +172,7 @@ __global__ void compute(Op op, const B* a, TokenRows<B> rhs, bool keys, B* out, 
 }
 
 } // namespace graph
+#include "projection_plan.hpp"
 #include "projection_policy.cuh"
 #include "decode_graph.cuh"
 #include "command_fence.cuh"
@@ -630,9 +631,9 @@ static TensorBatch projection_batch(const Instruction& inst,size_t limit) {
     }};
 }
 
-// A second lowering borrows the first plan's device allocation. The
-// original graph and constant offsets are shared, only its prefix changes.
-using PanelLayouts = std::map<string,std::pair<bool,bool>>;
+} // namespace graph
+#include "projection_storage.cuh"
+namespace graph {
 
 // Scope sharing to a pair lowered from the same graph and device allocation.
 // Compare launch bindings, including the per-frame
@@ -725,157 +726,13 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (inspected) grid.multiprocessors=sm.get<int>();
         else require(sm==grid.multiprocessors,"linear dispatch device mismatch");
     }
-    // Phase-specific layouts share one immutable copy per weight across all users.
-    std::map<string,const B*> prefill_rows;
-    std::set<string> staged;
-    uint64_t extra_bytes=0, shared_bytes=0;
-    std::set<string> delegated;
-    // Only the launch changes between phases. Infer shapes, page leases
-    // and scratch assignments once for the shared physical DAG.
-    std::map<string,std::pair<string,Instruction>> phase_native;
-    std::map<string,string> native_phase;
-#ifdef MUXRT_GRAPH_BLAS
-    std::shared_ptr<muxrt::cuda::Bf16Gemm> blas;
-#endif
-    if (graph.contains("prefix") && graph.at("prefix").contains("linear_providers")) {
-        const auto& providers=graph.at("prefix").at("linear_providers");
-        require(providers.is_object() && !providers.empty() && batch==1 && limit && !layouts_in_use,
-                "invalid linear provider plan");
-        for (const auto& item:providers.items()) {
-            const auto& binding=item.value();
-            if (dispatch || replay)
-                require(binding.is_object() && binding.value("decode_layout","")=="packed" &&
-                        binding.value("decode","")=="native" && binding.value("prefill","")=="cublas",
-                        "linear dispatch or graph replay requires packed native decode");
-            if (binding.is_object()) {
-                bool threshold=binding.contains("min_rows");
-                bool shared=binding.size()==(threshold ? 5 : 4) && binding.value("prefill_storage","")=="shared";
-                if (threshold) {
-                    const auto& rows=binding.at("min_rows");
-                    require(shared && binding.value("decode_layout","")=="packed" &&
-                            binding.value("prefill","")=="cublas" && binding.value("decode","")=="native" &&
-                            rows.is_number_unsigned() && rows>=2 && rows<=limit,"invalid shared prefill threshold");
-                }
-                bool separate=(binding.size()==3 || shared) && binding.value("decode_layout","")=="packed" &&
-                              binding.at("prefill")=="cublas";
-                require((binding.size()==2 || separate) && binding.contains("prefill") && binding.contains("decode") &&
-                        ((binding.at("prefill")=="cublas" && binding.at("decode")=="native") ||
-                         (binding.at("prefill")=="native" && binding.at("decode")=="cublas")),
-                        "invalid phase providers");
-                if (shared) staged.insert(item.key());
-                else if (separate) prefill_rows.emplace(item.key(),nullptr);
-                native_phase[item.key()]=binding.at("prefill")=="native" ? "prefill" : "decode";
-            } else require(binding=="cublas","unknown linear provider");
-            delegated.insert(item.key());
-        }
-#ifdef MUXRT_GRAPH_BLAS
-        require(muxrt::cuda::Bf16Gemm::supports_full_reduction(),"cuBLAS 13 unavailable");
-        if (!inspected) {
-            blas=std::make_shared<muxrt::cuda::Bf16Gemm>();
-            blas->prepare(nullptr,true);
-        }
-#else
-        throw std::runtime_error("worker built without cuBLAS headers");
-#endif
-    }
-    std::set<string> projections,canonical,standard;
-    for (const auto& entry:rewrites.projections) {
-        standard.insert(entry.second[1]);
-        standard.insert(entry.second[2]);
-    }
-    for (const auto& node:nodes) {
-        const auto& args=node.at("args");
-        for (size_t i=0;i<args.size();++i) {
-            auto name=args.at(i).get<string>();
-            if (!values.count(name)) continue;
-            if (node.at("op")=="linear" && i==1) projections.insert(name);
-            else if (node.at("op")=="embedding" && i==0) standard.insert(name);
-            else canonical.insert(name);
-        }
-    }
-    // A 16-row panel at the largest legal matrix width occupies 8 MiB.
-    // Reuse one load-time block within the existing 16 MiB work allowance.
-    constexpr size_t stripe_limit=8u<<20;
-    size_t staging=0;
-    std::vector<string> wide;
-    Json layouts;
-    if (inspected) layouts=Json::object();
-    for (const auto& id:projections) {
-        auto& op=values.at(id);
-        auto n=op.shape[0], k=op.shape[1];
-        const char* reason=nullptr;
-        if (delegated.count(id) && !prefill_rows.count(id) && !staged.count(id)) reason="cublas";
-        else if (canonical.count(id)) reason="canonical_reader";
-        else if (n%16 || k%16) reason="channel_alignment";
-        else if (uintptr_t(op.weight)%16) reason="address_alignment";
-        if (staged.count(id)) {
-            require(!reason && n/16<=65535,"requested shared layout is unavailable");
-            shared_bytes=std::max<uint64_t>(shared_bytes,n*k*sizeof(B));
-        }
-        if (prefill_rows.count(id)) {
-            require(!reason,"requested native layout is unavailable");
-            uint64_t extent=n*k*sizeof(B);
-            extra_bytes+=extent;
-            if (!inspected) {
-                auto* copy=static_cast<B*>(pool->take(extent,"prefill weight"));
-                check(cudaMemcpyAsync(copy,op.weight,extent,cudaMemcpyDeviceToDevice,cudaStreamPerThread));
-                prefill_rows.at(id)=copy;
-            }
-        }
-        op.packed=!reason;
-        op.eight=op.packed && batch==1 && limit && !standard.count(id) && grid.eight_outputs(k,n);
-        if (layouts_in_use) {
-            auto layout=std::make_pair(op.packed,op.eight);
-            if (reuse) {
-                require(layouts_in_use->at(id)==layout,"incompatible shared projection layout");
-                if (!inspected) continue; // Already packed in place by the control.
-            } else layouts_in_use->emplace(id,layout);
-        }
-        size_t panel_bytes=16*k*sizeof(B);
-        if (op.packed && panel_bytes>48*1024) {
-            auto stripe=std::min<size_t>(n/16,stripe_limit/panel_bytes)*panel_bytes;
-            require(stripe>0,"projection exceeds packing workspace");
-            staging=std::max(staging,stripe);
-            wide.push_back(id);
-            if (inspected) layouts[id]={{"layout","packed"},{"paired_gate",true},{"staging_bytes",stripe}};
-            continue;
-        }
-        if (inspected) {
-            layouts[id]={{"layout",op.packed ? "packed" : "row_major"},
-                         {"paired_gate",op.packed}};
-            if (reason) layouts[id]["reason"]=reason;
-            continue;
-        }
-        if (!op.packed) continue;
-        auto* panel=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
-        panels::pack_projection<<<n/16,256,16*k*sizeof(B)>>>(panel,k,op.eight);
-        check(cudaGetLastError());
-    }
-
-    if (!inspected && staging) {
-        bool packed=pool->with_workspace(staging,cudaStreamPerThread,[&](void* block) {
-            auto* dst=static_cast<uint4*>(block);
-            for (const auto& id:wide) {
-                const auto& shape=values.at(id).shape;
-                size_t k=shape[1], panel_bytes=16*k*sizeof(B);
-                auto* src=reinterpret_cast<uint4*>(weights+constants.at(id).at("offset").get<size_t>()/2);
-                for (size_t left=shape[0]/16;left;) {
-                    size_t count=std::min(left,staging/panel_bytes);
-                    panels::pack_projection_wide<<<dim3((2*k+255)/256,count),256>>>(src,dst,k,values.at(id).eight);
-                    check(cudaGetLastError());
-                    check(cudaMemcpyAsync(src,dst,count*panel_bytes,cudaMemcpyDeviceToDevice,cudaStreamPerThread));
-                    src+=count*2*k;
-                    left-=count;
-                }
-            }
-        });
-        require(packed,"insufficient projection packing workspace");
-    }
-    extra_bytes+=shared_bytes;
-#ifdef MUXRT_GRAPH_BLAS
-    B* shared_prefill=shared_bytes && !inspected ?
-        static_cast<B*>(pool->take(shared_bytes,"shared prefill weights")) : nullptr;
-#endif
+    const ProjectionPlan layout(graph,rewrites.projections,values,grid,batch,limit,
+                                layouts_in_use!=nullptr,dispatch || replay);
+    ProjectionStorage storage(layout,inspected ? nullptr : pool.get(),values,layouts_in_use,reuse);
+    // Each split launch is bound to a physical node, independent of its display name.
+    std::map<string,Instruction> phase_native;
+    std::map<size_t,std::pair<string,string>> native_nodes;
+    std::set<string> bound_providers;
     auto policy=std::make_shared<ProjectionPolicy>(plan,!inspected && limit && batch==1,dispatch);
     bool grouped=false;
     const char* flag=std::getenv("MUXRT_MEASURE_WORKER_STEPS");
@@ -1002,7 +859,6 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         registry.append_rows(key,"",std::move(layout));
         return bytes;
     };
-    auto unbound=delegated;
     for (size_t i=0; i<nodes.size(); ++i) {
         const auto& node=nodes.at(i);
         string name=node.at("op"), id="n"+std::to_string(i), key=name+"."+std::to_string(i);
@@ -1111,28 +967,24 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             int k=inst.args[0].shape[1], n=shape[1];
             inst.one=policy->bind(1,k,n,op==Op::gated,inst.args[1].eight);
             if (policy->dynamic_prompts() && !last_only && inst.args[1].eight) inst.tails=policy;
-            if (!(dispatch && !delegated.empty()) && !last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
+            if (!(dispatch && layout.providers) && !last_only && limit>=(inst.args[1].eight ? 64 : 32)) {
                 inst.prompt_rows=limit;
                 inst.prompt=policy->bind(limit,k,n,op==Op::gated,inst.args[1].eight);
             }
         }
-        if (op==Op::linear && !delegated.empty() && delegated.count(node.at("args").at(1).get<string>())) {
-            key="cublas_linear."+std::to_string(i);
+        if (op==Op::linear && layout.providers) {
             const auto weight=node.at("args").at(1).get<string>();
-            unbound.erase(weight);
-            if (native_phase.count(weight))
-                phase_native.emplace("linear."+std::to_string(i),std::make_pair(native_phase.at(weight),inst));
-#ifdef MUXRT_GRAPH_BLAS
-            if (prefill_rows.count(weight)) {
-                inst.args[1].weight=prefill_rows.at(weight);
-                inst.args[1].packed=inst.args[1].eight=false;
+            auto found=layout.weights.find(weight);
+            if (found!=layout.weights.end() && found->second.storage!=ProjectionPlan::Storage::Native) {
+                bound_providers.insert(weight);
+                const auto& phase=found->second.native_phase;
+                if (!phase.empty()) {
+                    native_nodes.emplace(lowered.size(),std::make_pair(phase,key));
+                    phase_native.emplace(key,inst);
+                }
+                key="cublas_"+key;
+                storage.bind(weight,inst);
             }
-            if (staged.count(weight)) {
-                inst.shared_prefill=shared_prefill;
-                inst.min_blas_rows=graph.at("prefix").at("linear_providers").at(weight).value("min_rows",1);
-            }
-            inst.blas=blas;
-#endif
         }
         if (op==Op::native) {
             auto slot=node.value("library",0u);
@@ -1253,7 +1105,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         prefix.history.insert("sample");
         prefix.bind(lowered.back(),"sample",reserve_pages("greedy",capacity,sizeof(int),"sample"),"i32");
     }
-    require(unbound.empty(),"unbound linear provider weight");
+    require(bound_providers.size()==layout.providers,"unbound linear provider weight");
     const auto& entry=prefix.phase;
     const bool stepped=entry!="forward";
     Json next=Json::array();
@@ -1265,17 +1117,8 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         flow={{"entry","prefill"},{"phases",{{"prefill",phase}}}};
         phase["next"]={"decode"};
         flow["phases"]["decode"]=phase;
-        if (!phase_native.empty()) {
-            for (auto& stage:flow["phases"].items()) {
-                for (auto& node:stage.value()["nodes"]) {
-                    auto key=node.at("op").get<string>();
-                    if (key.find("cublas_linear.")!=0) continue;
-                    auto native=phase_native.find(key.substr(sizeof("cublas_")-1));
-                    if (native!=phase_native.end() && native->second.first==stage.key())
-                        node["op"]=native->first;
-                }
-            }
-        }
+        for (const auto& [index,binding]:native_nodes)
+            flow["phases"].at(binding.first)["nodes"].at(index)["op"]=binding.second;
     }
     Json expected={{"version",1},{"states",prefix.states},{"tasks",{{"forward",flow}}}};
     require(batch==1 || grouped,"no batchable graph operations");
@@ -1297,11 +1140,12 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
     if (inspected) {
         *inspected={{"version",1},{"execution_plan",expected},{"state_spec",spec},
                     {"workspace_bytes",workspace},{"scratch_slots",slots},{"scratch_bounds",scratch},
-                    {"projection_layouts",{{"version",1},{"weights",std::move(layouts)}}}};
+                    {"projection_layouts",{{"version",1},{"weights",layout.describe()}}}};
         if (!graph.contains("prefix")) (*inspected)["terminal_query"]=true;
+        const auto extra_bytes=layout.copy_bytes+layout.shared_bytes;
         if (extra_bytes) (*inspected)["prefill_weight_bytes"]=extra_bytes;
         if (dispatch) (*inspected)["linear_dispatch"]=*dispatch;
-        if (!delegated.empty()) (*inspected)["linear_providers"]=graph.at("prefix").at("linear_providers");
+        if (layout.providers) (*inspected)["linear_providers"]=graph.at("prefix").at("linear_providers");
         if (iteration.limit) (*inspected)["max_iterations"]=iteration.limit;
         if (range.high) {
             (*inspected)["row_range"]=graph.at("row_range");
@@ -1315,7 +1159,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
             (*inspected)["unpaired_decode_graph"]=true;
         }
 #ifdef MUXRT_GRAPH_BLAS
-        if (!graph.contains("prefix") || (replay && !delegated.empty())) (*inspected)["graph_prefill"]=true;
+        if (!graph.contains("prefix") || (replay && layout.providers)) (*inspected)["graph_prefill"]=true;
 #endif
         if (prefix.contiguous) (*inspected)["contiguous_history"]=true;
         if (!prefix.scores.empty()) (*inspected)["score_windows"]=prefix.scores;
@@ -1327,6 +1171,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         if (assignments) (*inspected)["scratch_assignments"]=*assignments;
         return nullptr;
     }
+    if (!reuse) storage.pack(*pool,weights,constants,values);
     std::shared_ptr<ProgramMemory> arena=pool;
     if (prefix.contiguous && limit && !layouts_in_use && plan.at("max_sessions")==1)
         arena=std::make_shared<muxrt::cuda::SessionCache>(pool,workspace);
@@ -1378,7 +1223,7 @@ static std::unique_ptr<Model> lower(std::shared_ptr<CudaFixedPool> pool,
         auto op=registry("cublas_"+key,provider);
         require(op.variants.size()==1 && !op.tuning && !op.batch,"invalid shared phase binding");
         op.identity=Json::array({key,provider}).dump();
-        op.variants.front().launch=bind_launch(native->second.second);
+        op.variants.front().launch=bind_launch(native->second);
         return op;
     };
     return std::make_unique<TensorModel>(plan,bind_phase,finish,TensorModel::AllowReuse{},memory,std::move(resume));

@@ -44,6 +44,12 @@ jobs:
       - name: System headers for native plugin tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nlohmann-json3-dev
 
+      - name: Validate graph projection plans without a GPU
+        run: |
+          c++ -Wall -Wextra -Werror -std=c++17 -Iextensions/graph-cuda \
+            tests/fixtures/graph_operator/projection_plan.cpp -o "$RUNNER_TEMP/projection-plan"
+          "$RUNNER_TEMP/projection-plan"
+
       - name: Check CUDA runtime library selection without a GPU
         run: sh src/plugins/devices/cuda/native/tests/cublas_loader.sh
 

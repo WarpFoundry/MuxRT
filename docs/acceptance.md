@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**跨窗口数值复核**　[冻结拓扑的五组请求](../replays/evidence/graph-checkpoint/frozen-decoder/windows/) 逐步解码和完整前缀重算的 35 组残差、5 组末行词表分数均相同。两种调度都保留了原有的三个分歧。
+
 **归约与残差回放**　[原图与四种执行计划](../replays/evidence/graph-checkpoint/hyperflare-bf16/residual-cuts/) 源图归约设置改变 24 个选择，总分相同，各漏对方 2 题。原生四版均未保留全部 109 题，保持原精度设置。
 
 **新拓扑接入**　[冻结引擎后的非周期混合图](../replays/evidence/graph-checkpoint/frozen-decoder/) 两入口、SDK 和服务的 88 个生成 ID 与分数一致。固定源图历史重算时 85 个 ID 匹配，3 个选择发生变化。未通过数值一致性检查。

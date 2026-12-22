@@ -258,7 +258,7 @@ class Decoder final : public llm::Generation {
             tokens.ids[i]=row.tokens[i];
         }
 #ifdef MUXRT_CAPTURE_OPERANDS
-        operands.begin(first,row.need_logits);
+        operands.begin(first,n,row.need_logits);
 #endif
         muxrt::cuda::CapturedGraph* replay=nullptr;
 #ifndef MUXRT_CAPTURE_OPERANDS
@@ -286,7 +286,12 @@ class Decoder final : public llm::Generation {
                 CAPTURE(2,unit,n,s.hidden);
                 mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live);
                 check(cudaGetLastError());
-                if(!live) return;
+                if(!live) {
+#ifdef MUXRT_CAPTURE_OPERANDS
+                    operands.end();
+#endif
+                    return;
+                }
                 int count=live*s.hidden;
                 CAPTURE(9,y,live,s.hidden);
                 residual_norm(x+total-count,y,l.post,unit,s.hidden,s.eps,live);
@@ -339,6 +344,15 @@ class Decoder final : public llm::Generation {
         size_t bytes=row.greedy_logprob ? sizeof(Pick) : sizeof(Choice);
         if(n==1 && first>0 && row.need_logits && row.greedy_token) {
             DecodeInput current{tokens.ids[0],first};
+#ifdef MUXRT_CAPTURE_OPERANDS
+            // Synchronous diagnostic copies cannot run inside CUDA capture.
+            // Keep the decode kernels and their one-row layout unchanged.
+            if(operands.streaming()) {
+                check(cudaMemcpy(input,&current,sizeof(current),cudaMemcpyHostToDevice));
+                launch(input);
+                check(cudaMemcpy(&pick,selection,bytes,cudaMemcpyDeviceToHost));
+            } else
+#endif
             decode[row.cache.ids[0]*2+(row.greedy_logprob!=nullptr)].run_to_host([&]{launch(input);},selection,&pick,bytes,
                                                 {input,&current,sizeof(current)});
         } else if(replay) {

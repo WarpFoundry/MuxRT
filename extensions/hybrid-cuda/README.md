@@ -302,6 +302,16 @@ Capture requires one complete prefill with a fresh file per process.
 Synchronous device copies invalidate timing results. Keep these builds
 out of runtime archives.
 
+In the same diagnostic build, set MUXRT_RESIDUALS to a fresh private path
+instead of MUXRT_OPERANDS to trace one greedy sequence across windows.
+Each segment starts with three little-endian uint64 values holding the
+starting position, row count and a 0/1 logits flag. It contains one role 1
+record per block and a role 14 record if the flag is set. The one-row
+decode path runs directly so synchronous copies stay outside CUDA graphs.
+Check every ID and log probability against a normal worker before using
+the trace with AxonMill hybrid_replay --sequence-steps. Delete raw files
+after replay.
+
 ## Experimental BF16 prefill
 
 From the repository root, run

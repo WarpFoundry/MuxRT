@@ -93,6 +93,17 @@ The script verifies identical results without profiling and sums the measured
 prefill chunks for each request. Use prompts valid for the checkpoint's tokenizer.
 
 ### Paired loopback diagnostic
+The peer must expose the temperature, top_k and top_p clamp counters on
+`/metrics`. The local adapter selects the native greedy path. The peer uses
+temperature 1, top_k 1 and top_p 1 because the tested server disallows zero
+temperature and the unmodified recipe fixes top_k at 20. Use a dedicated
+top_k 1 development fixture. Reject a change in any clamp counter. Request
+one top log probability and check every selected score against the maximum.
+A different ID with exactly the same maximum is recorded as a tie. Answer
+checks always use the ID actually returned. The local top score is the
+worker's scored argmax, independently covered by the CUDA regression.
+ID-only or unverified historical reports cannot pass the new checks.
+
 
 The optional standalone probe uses only the Go standard library. It is
 outside the runtime, builder and normal build. Use an isolated local GPU.

@@ -15,6 +15,7 @@ def summarize:
         | .first_ok=(.local.first_ms<=.peer.first_ms)
         | .decode_ok=(.local.decode15_ms<=.peer.decode15_ms));
 . as [$prompts,$labels,$a,$b,$q]
+| require(all([$a,$b,$q][];.greedy_verified==true and (.clamps_before|type=="array" and length==3 and all(.[];nat)) and .clamps_before==.clamps_after); "missing verified greedy sampling")
 | require(length==5 and ($prompts.samples|length)==30 and ($labels.rows|length)==384
     and ($labels.rows|map(.id)|unique|length)==384
     and $labels.tokenizer==$prompts.local_source_sha256["tokenizer.json"]

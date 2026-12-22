@@ -68,7 +68,7 @@ func local(host, deploy, name string) (string, func()) {
 		require(q.N == 1 || q.N == 16, "unexpected length")
 		serial++
 		id := strconv.Itoa(serial)
-		check(json.NewEncoder(in).Encode(object{"id": id, "model": name, "task": "generate", "input": object{"input_ids": q.Prompt, "max_new_tokens": q.N, "stream": true, "return_logprobs": true}}))
+		check(json.NewEncoder(in).Encode(object{"id": id, "model": name, "task": "generate", "input": object{"input_ids": q.Prompt, "max_new_tokens": q.N, "stream": true, "return_logprobs": true, "top_k": 1, "temperature": 0}}))
 		w.Header().Set("Content-Type", "text/event-stream")
 		send := func(data any) {
 			_, err := fmt.Fprintf(w, "data: %s\n\n", pack(data))
@@ -107,7 +107,7 @@ func local(host, deploy, name string) (string, func()) {
 				require(msg.Delta.Score != nil && *msg.Delta.Score <= 0, "missing or positive token score")
 				scores = append(scores, *msg.Delta.Score)
 			}
-			send(object{"choices": []object{{"index": 0, "logprobs": object{"tokens": []string{fmt.Sprintf("token_id:%d", ids[i])}, "token_logprobs": []float64{scores[i]}}}}})
+			send(object{"choices": []object{{"index": 0, "logprobs": object{"tokens": []string{fmt.Sprintf("token_id:%d", ids[i])}, "token_logprobs": []float64{scores[i]}, "top_logprobs": []object{{fmt.Sprintf("token_id:%d", ids[i]): scores[i]}}}}}})
 		}
 		send(object{"choices": []object{}, "usage": object{"prompt_tokens": len(q.Prompt), "completion_tokens": q.N}})
 		fmt.Fprint(w, "data: [DONE]\n\n")
@@ -119,12 +119,13 @@ type sample struct {
 	IDs    []uint32  `json:"ids"`
 	Times  []int64   `json:"arrival_ns"`
 	Scores []float64 `json:"token_logprobs"`
+	Ties   []int     `json:"tied_positions,omitempty"`
 }
 
 var client = http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 90 * time.Second, Transport: &http.Transport{MaxConnsPerHost: 1}}
 
 func run(url string, p []uint32, n int) sample {
-	data := pack(object{"model": "reference", "prompt": p, "temperature": 0, "max_tokens": n, "ignore_eos": true, "stream": true, "logprobs": 0, "return_tokens_as_token_ids": true, "stream_options": object{"include_usage": true}})
+	data := pack(object{"model": "reference", "prompt": p, "temperature": 1, "top_k": 1, "top_p": 1, "max_tokens": n, "ignore_eos": true, "stream": true, "logprobs": 1, "return_tokens_as_token_ids": true, "stream_options": object{"include_usage": true}})
 	start := time.Now()
 	res, e := client.Post(url+"/v1/completions", "application/json", bytes.NewReader(data))
 	check(e)
@@ -153,7 +154,8 @@ func run(url string, p []uint32, n int) sample {
 			Choices []struct {
 				Logprobs *struct {
 					Tokens []string
-					Scores []*float64 `json:"token_logprobs"`
+					Top    []map[string]*float64 `json:"top_logprobs"`
+					Scores []*float64            `json:"token_logprobs"`
 				}
 			}
 			Usage *struct {
@@ -170,6 +172,23 @@ func run(url string, p []uint32, n int) sample {
 			require(len(scores) == 1 && scores[0] != nil && *scores[0] <= 0, "missing or invalid token log probability")
 			result.Scores = append(result.Scores, *scores[0])
 			require(!usage && len(tokens) == 1, "expected one ID per event")
+			top := event.Choices[0].Logprobs.Top
+			require(len(top) == 1 && len(top[0]) > 0, "missing top score")
+			for _, v := range top[0] {
+				require(v != nil && *v <= *scores[0], "non-greedy token selected")
+			}
+			maximum := -1.0e300
+			for _, v := range top[0] {
+				if *v > maximum {
+					maximum = *v
+				}
+			}
+			require(maximum == *scores[0], "selected score differs from top score")
+			if v, ok := top[0][tokens[0]]; ok {
+				require(*v == maximum, "inconsistent winner score")
+			} else {
+				result.Ties = append(result.Ties, len(result.IDs))
+			}
 			raw, ok := strings.CutPrefix(tokens[0], "token_id:")
 			require(ok, "missing ID prefix")
 			id, e := strconv.ParseUint(raw, 10, 32)
@@ -187,12 +206,38 @@ func run(url string, p []uint32, n int) sample {
 	return result
 }
 
+// A recipe can silently clamp the requested top-k or temperature to its
+// minimum. Check the independent server before and after each full panel.
+func samplingClamps(url string) [3]uint64 {
+	res, err := client.Get(url + "/metrics")
+	check(err)
+	defer res.Body.Close()
+	require(res.StatusCode == 200, "peer metrics unavailable")
+	scanner := bufio.NewScanner(res.Body)
+	var count [3]uint64
+	found := [3]bool{}
+	for scanner.Scan() {
+		for i, field := range []string{"temperature", "top_k", "top_p"} {
+			if raw, ok := strings.CutPrefix(scanner.Text(), `flare_sampling_parameter_clamped_total{parameter="`+field+`"} `); ok {
+				require(!found[i], "duplicate sampling metric")
+				count[i], err = strconv.ParseUint(raw, 10, 64)
+				check(err)
+				found[i] = true
+			}
+		}
+	}
+	check(scanner.Err())
+	require(found == [3]bool{true, true, true}, "missing sampling metric")
+	return count
+}
+
 func main() {
 	a := os.Args
 	require(len(a) == 7, "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality")
 	first, closeFirst := local(a[1], a[2], a[3])
 	defer closeFirst()
 	var second string
+	var before, after [3]uint64
 	if a[4] == "self" {
 		var closeSecond func()
 		second, closeSecond = local(a[1], a[2], a[3])
@@ -201,6 +246,7 @@ func main() {
 		port, e := strconv.ParseUint(a[4], 10, 16)
 		check(e)
 		second = fmt.Sprintf("http://127.0.0.1:%d", port)
+		before = samplingClamps(second)
 	}
 	var panel struct {
 		Samples []struct {
@@ -238,7 +284,7 @@ func main() {
 			answer, ok := panel.Letters[q.Answer]
 			require(ok && len(q.Tokens) > 0 && len(q.Answer) == 1 && q.Answer[0] >= 65 && int(q.Answer[0])-65 < q.Choices, "bad question")
 			x, y := pair(i, q.Tokens, 1)
-			rows = append(rows, object{"id": q.ID, "local": x.IDs[0], "peer": y.IDs[0], "local_logprob": x.Scores[0], "peer_logprob": y.Scores[0], "answer": answer})
+			rows = append(rows, object{"id": q.ID, "local": x.IDs[0], "peer": y.IDs[0], "local_logprob": x.Scores[0], "peer_logprob": y.Scores[0], "peer_tie": len(y.Ties) > 0, "answer": answer})
 		}
 		changes := 0
 		for i := len(rows) - 1; i >= 0; i-- {
@@ -252,5 +298,9 @@ func main() {
 	default:
 		panic("unknown mode")
 	}
-	check(json.NewEncoder(os.Stdout).Encode(object{"panel_sha256": sha, "peer": a[4], "mode": a[6], "samples": rows}))
+	if a[4] != "self" {
+		after = samplingClamps(second)
+		require(after == before, "sampling parameters clamped or peer restarted")
+	}
+	check(json.NewEncoder(os.Stdout).Encode(object{"greedy_verified": true, "clamps_before": before, "clamps_after": after, "panel_sha256": sha, "peer": a[4], "mode": a[6], "samples": rows}))
 }

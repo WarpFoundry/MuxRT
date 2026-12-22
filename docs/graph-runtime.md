@@ -11,6 +11,14 @@ bin/muxrt chat ~/models/Qwen3-0.6B "中国的首都是哪里？" 16
 
 The hybrid text profile targets dense tied embeddings and equal recurrent head counts. It uses BF16 KV and FP32 recurrent state. The default context is 2048 tokens. A first run may cache a copy of the weights. Use MUXRT_CACHE to choose a private cache directory. CUDA 13 cuBLAS is optional. Use the same library environment for import and execution.
 
+## Run a verified hybrid checkpoint
+
+On the build machine use AxonMill’s `hybrid_bundle` command. The compiler checks the Torch Export and ONNX plans and every tensor before producing one checkpoint directory. Copy its config.json, tokenizer.json and model.safetensors together. The decoder-runtime archive includes the gated-blocks worker.
+
+```sh
+bin/muxrt chat /path/to/checkpoint "What is the capital of France?" 16
+```
+
 ## Run a prepared graph
 
 Use a single NVIDIA CUDA GPU with a compatible driver. Keep bin/muxrt-cuda-probe beside bin/muxrt. A complete decoder directory contains bin, package, deploy.json, tokenizer.json and text.json. Copy the whole directory to the target.

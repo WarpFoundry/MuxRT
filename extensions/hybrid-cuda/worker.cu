@@ -1,3 +1,4 @@
+#include <muxrt/cuda_graph.cuh>
 #include "checkpoint.hpp"
 #include "ops.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
@@ -28,6 +29,8 @@ class Decoder final : public llm::Generation {
     }
     std::optional<int64_t> finish_interval_ns() override { return interval->finish_ns(); }
     Shape s;
+    DecodeInput* input;
+    std::vector<muxrt::cuda::CapturedGraph> decode;
     #ifdef MUXRT_HYBRID_CUBLAS
     std::optional<muxrt::cuda::Bf16Gemm> gemm;
     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
@@ -44,7 +47,7 @@ class Decoder final : public llm::Generation {
 
     using Choice=muxrt::cuda::greedy::Choice;
     Choice* winner;
-    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first) {
+    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step) {
         if(l.state) {
             B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
             linear(x,l.qkv,qkv,n,s.packed(),s.hidden);
@@ -71,11 +74,14 @@ class Decoder final : public llm::Generation {
             auto offset=size_t(slot)*s.context*s.k();
             B *q=tmp,*k=l.keys+offset,*v=l.values+offset,*out=q+2*n*s.q();
             linear(x,l.q,q,n,2*s.q(),s.hidden);
-            linear(x,l.k,k+first*s.k(),n,s.k(),s.hidden);
-            linear(x,l.v,v+first*s.k(),n,s.k(),s.hidden);
-            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim);
-            rotate<<<n*s.kv,32>>>(k+first*s.k(),l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim);
-            attention<<<n*s.heads,256,(first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first);
+            B *key=step ? out+s.q() : k+first*s.k();
+            B *value=step ? key+s.k() : v+first*s.k();
+            linear(x,l.k,key,n,s.k(),s.hidden);
+            linear(x,l.v,value,n,s.k(),s.hidden);
+            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step);
+            rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step);
+            if(step) append_kv<<<(s.k()+255)/256,256>>>(step,key,k,v,s.k());
+            attention<<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step);
             linear(out,l.o,y,n,s.hidden,s.q());
         }
     }
@@ -92,27 +98,41 @@ class Decoder final : public llm::Generation {
             require(unsigned(row.tokens[i])<s.vocab,"invalid input ID");
             tokens.ids[i]=row.tokens[i];
         }
-        gather<<<n,256>>>(tokens,embedding,x,s.hidden);
-        for(auto& l:layers) {
-            norm<<<n,32>>>(x,l.input,unit,s.hidden,s.eps);
-            mix(l,unit,y,tmp,n,row.cache.ids[0],first);
-            combine<<<(total+255)/256,256>>>(x,y,total,false);
-            norm<<<n,32>>>(x,l.post,unit,s.hidden,s.eps);
-            linear(unit,l.gate,gate,n,s.inner,s.hidden);
-            linear(unit,l.up,up,n,s.inner,s.hidden);
-            combine<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner,true);
-            linear(gate,l.down,y,n,s.hidden,s.inner);
-            combine<<<(total+255)/256,256>>>(x,y,total,false);
-            check(cudaGetLastError());
+        auto launch=[&](const DecodeInput* step) {
+            if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
+            else gather<<<n,256>>>(tokens,embedding,x,s.hidden);
+            for(auto& l:layers) {
+                norm<<<n,32>>>(x,l.input,unit,s.hidden,s.eps);
+                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step);
+                combine<<<(total+255)/256,256>>>(x,y,total,false);
+                norm<<<n,32>>>(x,l.post,unit,s.hidden,s.eps);
+                linear(unit,l.gate,gate,n,s.inner,s.hidden);
+                linear(unit,l.up,up,n,s.inner,s.hidden);
+                combine<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner,true);
+                linear(gate,l.down,y,n,s.hidden,s.inner);
+                combine<<<(total+255)/256,256>>>(x,y,total,false);
+                check(cudaGetLastError());
+            }
+            if(!row.need_logits) return;
+            norm<<<1,32>>>(x+total-s.hidden,scale,unit,s.hidden,s.eps);
+            linear(unit,embedding,logits,1,s.vocab,s.hidden);
+            if(row.greedy_token) {
+                check(cudaMemsetAsync(winner,0,sizeof(Choice)));
+                muxrt::cuda::greedy::argmax<<<128,256>>>(logits,s.vocab,winner);
+            }
+        };
+        Choice pick;
+        if(n==1 && first>0 && row.need_logits && row.greedy_token) {
+            DecodeInput current{tokens.ids[0],first};
+            decode[row.cache.ids[0]].run_to_host([&]{launch(input);},winner,&pick,sizeof(pick),
+                                                {input,&current,sizeof(current)});
+        } else {
+            launch(nullptr);
+            if(!row.need_logits) return {};
+            if(row.greedy_token)
+                check(cudaMemcpy(&pick,winner,sizeof(pick),cudaMemcpyDeviceToHost));
         }
-        if(!row.need_logits) return {};
-        norm<<<1,32>>>(x+total-s.hidden,scale,unit,s.hidden,s.eps);
-        linear(unit,embedding,logits,1,s.vocab,s.hidden);
         if(row.greedy_token) {
-            Choice pick;
-            check(cudaMemsetAsync(winner,0,sizeof(Choice)));
-            muxrt::cuda::greedy::argmax<<<128,256>>>(logits,s.vocab,winner);
-            check(cudaMemcpy(&pick,winner,sizeof(pick),cudaMemcpyDeviceToHost));
             *row.greedy_token=int(~unsigned(pick));
             return {};
         }
@@ -126,7 +146,8 @@ public:
     Decoder(ProgramMemory& pool,const Checkpoint& cp,const Json& plan)
         :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
                      unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions)}),
-         s(cp.shape) {
+         s(cp.shape),decode(s.sessions) {
+        input=static_cast<DecodeInput*>(pool.take(sizeof(DecodeInput),"decode input"));
         require(plan.at("context")==s.context && plan.at("max_sessions")<=s.sessions &&
                 plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&
                 !plan.contains("execution_plan"),"incompatible hybrid deployment");

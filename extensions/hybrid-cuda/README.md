@@ -46,3 +46,12 @@ steps keep their original accumulation order. Builds without headers
 and installations without the required symbols use the built-in tiles.
 The decoder owns the handle, and loading errors after selection fail
 the request instead of changing implementations during execution.
+
+A greedy one-token continuation lazily captures a CUDA graph for the
+leased slot. Only the current ID and position cross into the graph.
+The KV append offset and attention length are read on device on each
+replay. Each slot binds its own histories and matrix states. Rows run
+serially, so the input buffer and temporary projections can be shared.
+A new prefix at position zero always takes the reset path. Prefill and
+full-logit sampling retain direct launches. Run check.sh to compare
+changing positions and reused slots against full-prefix recomputation.

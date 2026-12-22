@@ -12,6 +12,19 @@ __device__ float sigmoid(float x) {return 1.f/(1.f+expf(-x));}
 
 // Pass a bounded prompt as launch arguments instead of submitting a copy per ID.
 struct TokenWindow { int ids[512]; };
+struct DecodeInput { int token, position; };
+__global__ void gather_one(const DecodeInput* step,const B* embedding,B* x,int width) {
+    for(int i=threadIdx.x;i<width;i+=blockDim.x)
+        x[i]=embedding[size_t(step->token)*width+i];
+}
+__global__ void append_kv(const DecodeInput* step,const B* pair,B* k,B* v,int width) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i<width) {
+        size_t at=size_t(step->position)*width+i;
+        k[at]=pair[i];
+        v[at]=pair[width+i];
+    }
+}
 __global__ void gather(TokenWindow tokens,const B* embedding,B* x,int width) {
     int t=blockIdx.x;
     for(int i=threadIdx.x;i<width;i+=blockDim.x)
@@ -175,7 +188,8 @@ __global__ void gated_norm(B* x,const B* gate,const float* scale,int n,float eps
 }
 
 __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int first,
-                       float theta,float eps,int stride) {
+                       float theta,float eps,int stride,const DecodeInput* step) {
+    if(step) first=step->position;
     int row=blockIdx.x/heads;
     x+=blockIdx.x*stride;
     float ss=0;
@@ -197,7 +211,8 @@ __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int firs
     }
 }
 
-__global__ void attention(const B* q,const B* k,const B* v,B* out,int heads,int kv,int width,int first) {
+__global__ void attention(const B* q,const B* k,const B* v,B* out,int heads,int kv,int width,int first,const DecodeInput* step) {
+    if(step) first=step->position;
     extern __shared__ float scores[];
     int t=blockIdx.x/heads,head=blockIdx.x%heads,end=first+t+1;
     q+=blockIdx.x*width*2;

@@ -93,8 +93,12 @@ class Decoder final : public llm::Generation {
             auto prepare=[&](auto layout) {
                 constexpr bool tiled=decltype(layout)::value;
                 if(n>=s.taps) {
-                    filter_window<tiled><<<dim3(blocks,n),128>>>(qkv,history,l.conv,window,
-                        s.packed(),s.taps,reset,2*s.channels*s.key);
+                    if(s.taps==4 && n%4==0)
+                        rolling_window<tiled,4><<<dim3(blocks,n/4),128>>>(qkv,history,l.conv,window,
+                            s.packed(),reset,2*s.channels*s.key);
+                    else
+                        filter_window<tiled><<<dim3(blocks,n),128>>>(qkv,history,l.conv,window,
+                            s.packed(),s.taps,reset,2*s.channels*s.key);
                     save_tail<<<dim3(blocks,s.taps-1),128>>>(qkv+(n+1-s.taps)*s.packed(),
                         history,s.packed(),s.taps-1);
                 } else {

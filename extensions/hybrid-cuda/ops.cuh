@@ -182,6 +182,33 @@ __global__ void filter_window(const B* x,const B* history,const B* w,B* out,
     out[t*channels+(Tiled && i<qk ? tile_index(i) : i)]=B(a*sigmoid(a));
 }
 
+// Reuse one channel's coefficients and sliding input across adjacent rows.
+template<bool Tiled,int Rows>
+__global__ void rolling_window(const B* x,const B* history,const B* w,B* out,
+                               int channels,bool reset,int qk) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i>=channels) return;
+    int t=blockIdx.y*Rows;
+    float a[Rows]={};
+    float taps[4];
+    #pragma unroll
+    for(int j=0;j<4;++j) taps[j]=float(w[4*i+j]);
+    #pragma unroll
+    for(int j=0;j<Rows+3;++j) {
+        int row=t+j-3;
+        float v=row>=0 ? float(x[row*channels+i]) : reset ? 0.f : float(history[i*3+t+j]);
+        #pragma unroll
+        for(int r=0;r<Rows;++r)
+            if(j>=r && j<r+4) a[r]+=v*taps[j-r];
+    }
+    int dest=Tiled && i<qk ? tile_index(i) : i;
+    #pragma unroll
+    for(int r=0;r<Rows;++r) {
+        float v=float(B(a[r]));
+        out[(t+r)*channels+dest]=B(v*sigmoid(v));
+    }
+}
+
 __global__ void save_tail(const B* tail,B* history,int channels,int length) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i<channels) history[i*length+blockIdx.y]=tail[blockIdx.y*channels+i];

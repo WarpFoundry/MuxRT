@@ -30,6 +30,23 @@ template<class T> struct Buffer {
 void fill(B* data,int count,int seed) {
     for(int i=0;i<count;++i) data[i]=B(((i*seed+i/19)%239-119)/128.f);
 }
+template<bool Tiled>
+void window_case(int channels,int rows) {
+    Buffer<B> input(rows*channels),history(3*channels),weights(4*channels);
+    Buffer<B> one(rows*channels),many(rows*channels);
+    fill(input.data,rows*channels,11);
+    fill(history.data,3*channels,71);
+    fill(weights.data,4*channels,17);
+    int qk=channels/64*64,blocks=(channels+127)/128;
+    for(bool reset:{true,false}) {
+        filter_window<Tiled><<<dim3(blocks,rows),128>>>(input.data,history.data,weights.data,
+            one.data,channels,4,reset,qk);
+        rolling_window<Tiled,4><<<dim3(blocks,rows/4),128>>>(input.data,history.data,weights.data,
+            many.data,channels,reset,qk);
+        check(cudaDeviceSynchronize());
+        one.compare(many);
+    }
+}
 void norm_case(int width,int rows) {
     Buffer<B> x(rows*width),w(width),one(rows*width),many(rows*width);
     fill(x.data,rows*width,7);
@@ -151,6 +168,11 @@ template<int K,int C> void layout_case(int heads,int values,int rows,int taps) {
 }
 }
 int main() try {
+    for(int rows:{4,12,128,512}) {
+        window_case<false>(144,rows);
+        window_case<true>(464,rows);
+    }
+    puts("8 rolling window shapes matched on reset and resume");
     for(int rows:{32,47,128,512}) {
         layout_case<64,1>(3,16,rows,2);
         layout_case<128,4>(4,48,rows,4);

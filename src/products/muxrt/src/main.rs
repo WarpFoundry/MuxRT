@@ -1,8 +1,7 @@
 #[cfg(feature = "native-chat")]
 mod chat;
-#[cfg(feature = "checkpoint-providers")]
+#[cfg(feature = "native-chat")]
 mod checkpoint;
-mod graph;
 #[cfg(feature = "native-text")]
 mod text;
 
@@ -12,8 +11,13 @@ fn main() -> anyhow::Result<()> {
     if text::dispatch()? {
         return Ok(());
     }
-    if graph::dispatch()? {
-        return Ok(());
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("import"))
+        && args.any(|v| v == "--graph")
+    {
+        anyhow::bail!(
+            "prepare Torch Export or ONNX sources offline with axonmill-graph before running MuxRT"
+        );
     }
     #[cfg(feature = "native-chat")]
     if chat::dispatch()? {

@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
-    env, fs,
+    fs,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::Command,
@@ -94,11 +94,8 @@ fn select(plugins: &Path, config: &Value) -> Result<(PathBuf, Profile)> {
 }
 
 // The installed worker owns supported values, combinations and memory costs.
-// The installed graph builder may replace graph data in the staged copy.
 #[derive(Default)]
 pub(super) struct ImportOptions {
-    graph: Option<PathBuf>,
-    plan: Option<PathBuf>,
     batch: Option<u32>,
     sessions: Option<u32>,
     context: Option<u32>,
@@ -109,19 +106,6 @@ impl ImportOptions {
         let mut limits = Self::default();
         for pair in args.chunks(2) {
             let flag = pair[0].as_str();
-            if matches!(flag, "--graph" | "--plan") {
-                let slot = if flag == "--graph" {
-                    &mut limits.graph
-                } else {
-                    &mut limits.plan
-                };
-                ensure!(slot.is_none(), "duplicate {flag}");
-                let path = pair
-                    .get(1)
-                    .with_context(|| format!("{flag} requires a file"))?;
-                *slot = Some(Path::new(path).canonicalize()?);
-                continue;
-            }
             let slot = match flag {
                 "--batch-size" => &mut limits.batch,
                 "--max-sessions" => &mut limits.sessions,
@@ -136,10 +120,6 @@ impl ImportOptions {
                 .with_context(|| format!("{flag} requires a positive integer"))?;
             *slot = Some(value);
         }
-        ensure!(
-            limits.plan.is_none() || limits.graph.is_some(),
-            "--plan requires --graph"
-        );
         Ok(limits)
     }
 
@@ -231,19 +211,7 @@ pub(super) fn package(
     let release = out.join("package");
     fs::create_dir(&release)?;
     let staged = release.join("plugin.json");
-    let mut descriptor = limits.descriptor(&folder.join("plugin.json"), &staged)?;
-    if let Some(source) = &limits.graph {
-        let mut builder = super::graph::builder("graph")?;
-        builder.arg(source).arg(checkpoint).arg(&staged);
-        if let Some(plan) = &limits.plan {
-            builder.arg("--plan").arg(plan);
-        }
-        ensure!(
-            builder.status()?.success(),
-            "checkpoint graph import failed"
-        );
-        descriptor = staged;
-    }
+    let descriptor = limits.descriptor(&folder.join("plugin.json"), &staged)?;
     let worker = folder.join("worker");
     let result = Command::new(&worker)
         .arg("--inspect")
@@ -283,11 +251,7 @@ pub(super) fn package(
         ensure!(source.is_file(), "missing {file}");
         let dest = release.join(file);
         fs::create_dir_all(dest.parent().context("invalid package path")?)?;
-        if limits.graph.is_some() {
-            fs::copy(source, dest)?;
-        } else {
-            symlink(source, dest)?;
-        }
+        symlink(source, dest)?;
     }
     fs::copy(worker, release.join("worker"))?;
     files.extend(["plugin.json".to_owned(), "worker".to_owned()]);
@@ -319,38 +283,6 @@ pub(super) fn stage_for(dest: &Path) -> Result<tempfile::TempDir> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     Ok(tempfile::tempdir_in(parent)?)
-}
-
-pub(super) fn import_local(args: &[String]) -> Result<()> {
-    ensure!(args.len() >= 2, "expected checkpoint and destination");
-    let options = ImportOptions::parse(&args[2..])?;
-    let root = env::current_exe()?;
-    let bin = root.parent().context("missing bin directory")?;
-    let plugins = if cfg!(feature = "native-chat") {
-        env::var_os("MUXRT_MODEL_PLUGINS")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| bin.join("../plugins"))
-    } else {
-        ensure!(
-            options.graph.is_some(),
-            "local checkpoint import requires --graph in the graph runtime"
-        );
-        let dir = bin.join("../libexec/muxrt-graph/providers");
-        ensure!(
-            dir.is_dir(),
-            "install the matching muxrt-graph-builder with checkpoint providers"
-        );
-        dir
-    };
-    let checkpoint = Path::new(&args[0])
-        .canonicalize()
-        .context("missing local checkpoint")?;
-    let dest = Path::new(&args[1]);
-    let stage = stage_for(dest)?;
-    package(&plugins, &checkpoint, stage.path(), &options)?;
-    fs::rename(stage.path(), dest)?;
-    println!("{}", dest.join("deploy.json").display());
-    Ok(())
 }
 
 #[cfg(test)]

@@ -22,7 +22,7 @@ If set, `MUXRT_POLICY` takes precedence over `EDGE_POLICY`. A conflicting
 override fails before the service starts. Without a binding or override the
 default remains `interactive`. The single-plan `stream` command bypasses the
 shared scheduler. A scheduler binding does not validate other deployment
-constraints. Use `import --graph --select` to verify a measured graph policy.
+constraints. Use AxonMill’s offline `axonmill-graph --muxrt HOST --select` to verify a measured graph policy.
 
 
 For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).

@@ -1,51 +1,45 @@
-//! The default product can import exported graphs without the chat dependencies.
+//! The runtime must never execute a build-time importer, even if it is installed.
 #![cfg(feature = "scheduler")]
-
 use std::{fs, os::unix::fs::PermissionsExt, process::Command};
 
 #[test]
-fn offline_graph_entry_is_independent_of_chat() -> anyhow::Result<()> {
+fn runtime_rejects_offline_graph_commands() -> anyhow::Result<()> {
     let root = tempfile::tempdir()?;
     let bin = root.path().join("bin");
     fs::create_dir(&bin)?;
     let host = bin.join("muxrt");
     fs::copy(env!("CARGO_BIN_EXE_muxrt"), &host)?;
-    let run = |args: &[&str]| Command::new(&host).env("PATH", &bin).args(args).output();
-
-    for args in [&["--help"][..], &["import", "--help"]] {
-        let help = run(args)?;
-        assert!(help.status.success());
-        let text = String::from_utf8(help.stdout)?;
-        assert_eq!(text.matches("muxrt import --graph").count(), 1);
-        assert_eq!(
-            text.contains("muxrt import CHECKPOINT"),
-            cfg!(feature = "checkpoint-providers")
-        );
-        assert_eq!(text.contains("import MODEL"), cfg!(feature = "native-chat"));
+    for name in [
+        "libexec/muxrt-graph/import",
+        "libexec/muxrt-graph/graph/import",
+        "libexec/muxrt-graph/worker",
+        "bin/axonmill-graph",
+    ] {
+        let file = root.path().join(name);
+        fs::create_dir_all(file.parent().unwrap())?;
+        fs::write(&file, "#!/bin/sh\n: > invoked\nexit 23\n")?;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
     }
-
-    let args = [
-        "import",
-        "--graph",
-        "with spaces.onnx",
-        "out",
-        "--plan",
-        "p.json",
-    ];
-    let absent = run(&args)?;
-    assert!(!absent.status.success());
-    assert!(String::from_utf8(absent.stderr)?.contains("external AxonMill importer"));
-
-    let addon = root.path().join("libexec/muxrt-graph");
-    fs::create_dir_all(&addon)?;
-    fs::write(addon.join("worker"), "")?;
-    let importer = addon.join("import");
-    fs::write(&importer, "#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 23\n")?;
-    fs::set_permissions(&importer, fs::Permissions::from_mode(0o755))?;
-    let forwarded = run(&args)?;
-    assert_eq!(forwarded.status.code(), Some(23));
-    let output = String::from_utf8(forwarded.stdout)?;
-    let argv: Vec<_> = output.lines().collect();
-    assert_eq!(&argv[..], &args[2..]);
+    let run = |args: &[&str]| {
+        Command::new(&host)
+            .current_dir(root.path())
+            .env("PATH", &bin)
+            .args(args)
+            .output()
+    };
+    let help = run(&["--help"])?;
+    assert!(help.status.success());
+    assert!(!String::from_utf8(help.stdout)?.contains("import --graph"));
+    for args in [
+        ["import", "--graph", "model.onnx", "out"],
+        ["import", "--graph", "model.pt2", "out"],
+        ["import", "checkpoint", "out", "--graph"],
+    ] {
+        let result = run(&args)?;
+        assert!(!result.status.success());
+        assert!(String::from_utf8(result.stderr)?.contains("axonmill-graph"));
+        assert!(!root.path().join("invoked").exists());
+        assert!(!root.path().join("out").exists());
+    }
     Ok(())
 }

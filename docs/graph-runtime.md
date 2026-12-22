@@ -12,7 +12,7 @@ From the AxonMill root, set VERSION and DIST to the MuxRT version and directory 
 builders/tools/build-decoder-bundle.sh "$VERSION" "$DIST" "$OPTIMIZER" "$CHECKPOINT" "$PWD/decoder"
 ```
 
-For a pair of trusted exports of one checkpoint, append `--from-graphs model.onnx model.pt2`. The offline tools verify the sources and prepare a native package. To import a single graph manually, extract both archives into a new prefix and run AxonMill's `builders/tools/install.sh "$PREFIX"` before invoking `"$PREFIX/bin/muxrt" import --graph model.onnx new-directory`. The optional external importer is only used by the import command.
+For a pair of trusted exports of one checkpoint, append `--from-graphs model.onnx model.pt2`. The offline tools verify the sources and prepare a native package. To import a single graph manually, extract both archives into a new prefix and run AxonMill's `builders/tools/install.sh "$PREFIX"` before invoking `"$PREFIX/bin/axonmill-graph" --muxrt "$PREFIX/bin/muxrt" model.onnx new-directory`. Only the offline optimizer invokes this importer. MuxRT never starts it.
 
 ## Generate text
 

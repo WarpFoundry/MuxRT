@@ -6,7 +6,7 @@ case "$version" in *[!a-zA-Z0-9._-]*) echo 'invalid version' >&2; exit 2;; esac
 name=muxrt-$version-linux-x86_64
 case "$#:${2:-}" in
     1:) archive=$name.tar.gz; features=scheduler,native-chat; mode=full;;
-    2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler,checkpoint-providers; mode=graph;;
+    2:--graph-only) archive=muxrt-graph-runtime-$version-linux-x86_64.tar.gz; features=scheduler; mode=graph;;
     2:--decoder-only) archive=muxrt-decoder-runtime-$version-linux-x86_64.tar.gz; features=scheduler,native-text; mode=graph;;
     *) echo 'expected VERSION [--graph-only|--decoder-only]' >&2; exit 2;;
 esac

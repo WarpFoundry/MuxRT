@@ -10,4 +10,4 @@
 
 CUDA workers are built from extensions. The workspace test worker in tests/fixtures/native implements the process protocol independently of the host. It is excluded from release archives. Tests use isolated temp directories and synthetic device identities.
 
-AxonMill owns source graph import and offline selection. The runtime accepts an explicit native executable or a bound device provider. Importing without an installed offline frontend fails with a diagnostic. Generation from a prepared directory is independent of the build prefix.
+AxonMill owns source graph import and offline selection. The runtime accepts an explicit native executable or a bound device provider. The runtime rejects source graphs and never launches an offline importer. Generation from a prepared directory is independent of the build prefix.

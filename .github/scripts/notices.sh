@@ -28,7 +28,7 @@ MIT
 if [[ ${1:-} == --graph-worker ]]; then exit 0; fi
 features=scheduler,native-chat
 case ${1:-} in
-    graph|scheduler) features=scheduler,checkpoint-providers;;
+    graph|scheduler) features=scheduler;;
     native-text) features=scheduler,native-text;;
     scheduler,*) features=$1;;
 esac

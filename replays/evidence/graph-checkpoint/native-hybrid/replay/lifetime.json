@@ -1,0 +1,32 @@
+{
+  "progress": [
+    {
+      "cycles": 100,
+      "seconds": 14.281915871
+    },
+    {
+      "cycles": 200,
+      "seconds": 28.66242331
+    },
+    {
+      "cycles": 250,
+      "seconds": 35.814098183
+    }
+  ],
+  "worker_memory": [
+    {
+      "samples": 72,
+      "first_mib": 1774,
+      "last_mib": 1774,
+      "min_mib": 1774,
+      "max_mib": 1774
+    },
+    {
+      "samples": 72,
+      "first_mib": 2318,
+      "last_mib": 2318,
+      "min_mib": 2318,
+      "max_mib": 2318
+    }
+  ]
+}

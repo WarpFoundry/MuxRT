@@ -2,13 +2,15 @@
 
 ## Hyperflare 首版验收进度（2026-12-22）
 
-**原生整模型性能待测。** 按[同条件验收要求](requirements.md#hyperflare-基线验收)判定。下表取自[本机 Hyperflare 样本](../replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json)的中位数，单位为毫秒。对照使用 BF16 权重和 FP8 KV。纯 BF16 需要重新采集对照。空缺表示没有可比结果。
+**同条件验收待测。** 已取得[原生整模型独立实测](../replays/evidence/graph-checkpoint/native-hybrid/)。按[同条件验收要求](requirements.md#hyperflare-基线验收)判定。下表取自[本机 Hyperflare 样本](../replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json)的中位数，单位为毫秒。对照使用 BF16 权重和 FP8 KV。纯 BF16 需要重新采集对照。MuxRT 采用 BF16 KV 和 JSONL 服务。以下仅列首轮诊断数据，正式对照仍需统一精度与服务边界。
 
 | 输入 token | Hyperflare 首 ID | Hyperflare 后 15 步 | MuxRT 首 ID | MuxRT 后 15 步 |
 |---:|---:|---:|---:|---:|
-|16|9.6555|62.5974|待测|待测|
-|128|9.8241|62.6561|待测|待测|
-|512|16.4550|62.9744|待测|待测|
+|16|9.6555|62.5974|9.8282|82.1238|
+|128|9.8241|62.6561|26.9911|85.0028|
+|512|16.4550|62.9744|106.7489|90.9637|
+
+MuxRT 32f8318a 已从标准目录完成原生生成。两轮 480 个 ID 一致。混合模型 48 次全前缀重算、双会话与分块变化检查通过。384 题独立测试答对 105 题，待 Hyperflare 同题复测。Qwen3-0.6B 常规 Transformer 和 Qwen3.5-0.8B 在仅含原生程序的 PATH 下均可对话。仓库与本机构建目录的原生依赖检查通过。宿主与面板测试共 19 项通过，1 项音频测试跳过。
 
 AxonMill 6083f2a 在 RTX 5060 Ti 上用上述 24 条非预热提示核对 Qwen3.5-0.8B 的原始前向、Torch 导出图和递归候选图。每种长度识别出 18 段分块递归。三条路径的首个预测全部一致。将对照生成的前 15 个 ID 用作共同历史，在后续 360 个位置中，导出图和候选图各有 5 处与原始前向不同。改写修正 3 处，新增 3 处。原始报告和复核步骤位于 AxonMill 的 evidence/blocked-scan 目录。
 

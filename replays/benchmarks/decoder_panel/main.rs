@@ -1,4 +1,5 @@
 //! Replay frozen token panels against an installed decoder, outside the timed process.
+mod native;
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -115,6 +116,12 @@ fn run(
 }
 
 fn main() -> Result<()> {
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--prepare-quality")) {
+        return native::prepare_quality();
+    }
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--native")) {
+        return native::main();
+    }
     let [dir, timing, quality]: [_; 3] = env::args_os()
         .skip(1)
         .map(std::path::PathBuf::from)

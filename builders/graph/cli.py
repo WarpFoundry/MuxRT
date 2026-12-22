@@ -27,6 +27,8 @@ def main(worker=None):
     parser.add_argument("--operator-library", type=Path,
                         help="trusted CUDA graph_ops.so executed during inspection with a region --plan or --bindings")
     inspect = parser.add_mutually_exclusive_group()
+    inspect.add_argument("--prepare-ir", action="store_true",
+                         help="export logical graph data and inspect target capabilities without deploying")
     inspect.add_argument("--export-ir", action="store_true",
                          help="write a data-only bf16-graph-v1 directory without a worker")
     inspect.add_argument("--inspect-source", action="store_true",
@@ -48,7 +50,7 @@ def main(worker=None):
     args = parser.parse_args()
     if not worker and not args.worker and not (args.export_ir or args.inspect_source):
         parser.error("--worker is required for native packaging or inspection")
-    if (args.export_ir or args.inspect_source) and (args.source.is_dir() or args.plan or args.operator_library or args.bindings
+    if (args.prepare_ir or args.export_ir or args.inspect_source) and (args.source.is_dir() or args.plan or args.operator_library or args.bindings
                                 or args.row_range or args.max_iterations is not None or args.batch_size != 1):
         parser.error("source inspection and IR export require a plain Torch or ONNX export")
     if args.max_sessions is not None and (args.operator_library or not args.plan):
@@ -78,8 +80,8 @@ def main(worker=None):
             parser.error("expected a prefix plan object")
         options = dict(worker=worker or args.worker, plan=plan, batch_size=args.batch_size,
                        max_sessions=args.max_sessions)
-        if args.export_ir:
-            load(args.source).export_ir(args.destination)
+        if args.export_ir or args.prepare_ir:
+            load(args.source).export_ir(args.destination, inspect_worker=options["worker"] if args.prepare_ir else None)
         elif args.bindings:
             from .bindings import Bindings
             if not load or args.plan or not args.operator_library:

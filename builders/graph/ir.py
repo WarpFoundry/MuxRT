@@ -242,8 +242,8 @@ class Graph(_Topology):
             graph["row_range"] = self.row_range
         return graph
 
-    def export_ir(self, destination):
-        """Publish a portable logical graph without inspecting or copying an executable."""
+    def export_ir(self, destination, *, inspect_worker=None):
+        """Publish graph data with an optional, separate target capability report."""
         destination = Path(destination)
         if destination.exists() or destination.is_symlink():
             raise FileExistsError(destination)
@@ -253,10 +253,23 @@ class Graph(_Topology):
         destination.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
             root = Path(tmp)
-            _, digest = _stage_weights(self._chunks(), root/"weights.bin")
+            size, digest = _stage_weights(self._chunks(), root/"weights.bin")
             record = dict(schema="bf16-graph-v1", graph=ir, sources=self.sources,
                           graph_sha256=_digest(ir), weights_sha256=digest)
             (root/"graph.json").write_text(json.dumps(record, sort_keys=True, allow_nan=False)+"\n")
+            if inspect_worker is not None:
+                worker = Path(inspect_worker).resolve(strict=True)
+                _, identity = _consume_weights(_file_chunks(worker))
+                declared = _prepare(ir, None, 1)
+                request = _request(ir, 1)
+                info, = _inspect(root, worker, [request])
+                _, mapping = _describe(request, info, self.sources, None, declared, size, digest)
+                if _consume_weights(_file_chunks(worker))[1] != identity:
+                    raise ValueError("target worker changed during inspection")
+                mapping.pop("sources")
+                target = dict(schema="graph-target-v1", worker_sha256=identity,
+                              capabilities=dict(mapping, stage_exports=True))
+                (root/"target.json").write_text(json.dumps(target, sort_keys=True, allow_nan=False)+"\n")
             root.rename(destination)
 
     def package(self, destination, worker, *, plan=None, batch_size=1, max_sessions=None, max_iterations=None, native=None):

@@ -29,6 +29,23 @@ class LogicalIR(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _read_base(root, identity)
 
+    def test_target_inspection_keeps_the_worker_outside_graph_data(self):
+        graph = Graph()
+        graph.embedding("tokens", graph.weight("embedding", [4, 2], bytes(16)), 8)
+        identity = graph.identity()
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)/"ir"
+            worker = Path(tmp)/"worker"
+            worker.write_bytes(b"test")
+            with patch(__package__+".ir._inspect", return_value=[{}]), \
+                    patch(__package__+".ir._describe", return_value=({}, dict(identity, sources={}))):
+                graph.export_ir(folder, inspect_worker=worker)
+            self.assertEqual({f.name for f in folder.iterdir()}, {"weights.bin", "graph.json", "target.json"})
+            report = json.loads((folder/"target.json").read_bytes())
+            self.assertEqual(report["schema"], "graph-target-v1")
+            self.assertEqual(report["capabilities"], dict(identity, stage_exports=True))
+            self.assertEqual(_read_base(folder, identity)[1], graph.logical_graph())
+
     def test_short_weight_stream_does_not_publish(self):
         graph = Graph()
         graph.embedding("tokens", graph.bind_chunks("weight", [4, 2], lambda: [bytes(8)]), 8)

@@ -663,3 +663,14 @@ Source names are diagnostic. No deployment manifest, capability mapping,
 native bindings or worker is required for the first two steps. The last
 step validates the target and produces a native token-ID deployment.
 This fixed-shape route does not select measured policies or bundle text assets.
+
+### Prepare data for target-aware planning
+
+An installed builder advertising `libexec/muxrt-graph/target-ir-v1`
+accepts `muxrt import --graph SOURCE NEW_DIRECTORY --prepare-ir`.
+It writes the same logical data as `--export-ir` and a separate
+`target.json` report. The explicitly installed worker inspects the graph.
+The report binds supported operations and layouts to digests of the worker,
+logical graph and weights. No worker, deployment or prior measurements
+are embedded in the planning directory. The final builder independently
+validates the selected plan. For CPU-only normalization use `--export-ir`.

@@ -40,6 +40,7 @@ else
     echo 'EXTRA_POLICIES = {}' > "$dest/graph/policies.py"
 fi
 install builders/graph/stage_runtime.py "$dest/stage-runtime-v1"
+echo graph-target-v1 > "$dest/target-ir-v1"
 cp builders/graph/installed.py "$dest/__main__.py"
 : > "$dest/graph/__init__.py"
 cp builders/graph/onnx_source.py builders/graph/torch_source.py builders/graph/torch_attention.py "$dest/graph/"

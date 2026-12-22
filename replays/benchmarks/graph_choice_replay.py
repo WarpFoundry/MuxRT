@@ -1,5 +1,6 @@
 """Compare native answer scores after withholding the final input token."""
 import argparse
+from contextlib import contextmanager
 import gzip
 import json
 import os
@@ -23,6 +24,17 @@ def capture(proc, prompts, frozen):
     return records
 
 
+@contextmanager
+def score_channel(host, folder):
+    with TemporaryDirectory() as cache:
+        env = dict(os.environ, MUXRT_CACHE=cache, MUXRT_MEASURE_WORKER_STEPS="bindings")
+        for key in ("MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "MUXRT_CPU_PLACEMENT",
+                    "CUDA_INJECTION64_PATH"):
+            env.pop(key, None)
+        with channel([host, "stream", folder/"deploy.json", "--reuse"], env=env) as proc:
+            yield proc
+
+
 def run(args):
     prompts = questions(args.panel, args.source, args.converted_labels)
     report = json.loads(gzip.decompress(args.answers.read_bytes()))
@@ -35,13 +47,8 @@ def run(args):
         if (dict(expected, worker_sha256=identity["worker_sha256"]) != identity or
                 report["answers"][fmt] != report["answers"]["onnx"]):
             raise ValueError("different plan or frontend answers")
-    with TemporaryDirectory() as cache:
-        env = dict(os.environ, MUXRT_CACHE=cache, MUXRT_MEASURE_WORKER_STEPS="bindings")
-        for key in ("MUXRT_GRAPH_TUNING", "MUXRT_GRAPH_TUNING_SCOPE", "MUXRT_CPU_PLACEMENT",
-                    "CUDA_INJECTION64_PATH"):
-            env.pop(key, None)
-        with channel([args.host, "stream", args.folder/"deploy.json", "--reuse"], env=env) as proc:
-            rows = capture(proc, prompts, report["answers"]["onnx"])
+    with score_channel(args.host, args.folder) as proc:
+        rows = capture(proc, prompts, report["answers"]["onnx"])
     return dict(identity=identity, host_sha256=digest(args.host), answers_sha256=digest(args.answers),
                 panel_sha256=digest(args.panel), rows=rows)
 

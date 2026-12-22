@@ -38,3 +38,9 @@ medians and correct answers. Row numbers start at zero. The two native launches
 are consecutive, with no live peer between them. No memory sampling takes
 place. Use this report for regression diagnosis only. Release qualification
 requires fresh alternating runs, matched settings and memory measurements.
+
+Compare two quality.sh reports from the same labeled panel with
+`jq -es -f replays/benchmarks/decoder_panel/quality-regression.jq reference.json candidate.json`.
+The command rejects missing or reordered questions, invalid candidate choices
+and losses on previously correct questions, even when the total improves.
+It assumes trusted scoring reports and does not verify engine settings.

@@ -24,6 +24,9 @@ jobs:
       - name: Enforce native-only workspace
         run: .github/scripts/check-native.sh
 
+      - name: Check per-question decoder regressions
+        run: bash replays/benchmarks/decoder_panel/test-quality.sh
+
       - name: Formatting
         run: cargo fmt --all --check
 

@@ -248,3 +248,14 @@ verdict still writes report.json. Treat a missing or incomplete report as a
 failed run. Retain the original export records and separately check which
 files and precision settings the peer actually loaded. Lifecycle and allocation
 probes run separately so they do not perturb the timings.
+
+### Prefill on the question panel
+
+Run `prefill-lengths.sh BASE_HOST CANDIDATE_HOST CHECKPOINT QUESTIONS` with
+the frozen 384-question panel. Each host imports the checkpoint and the
+baseline host executes both deployments, in A B B A order. The first two
+prompts warm each process before the full pass. The report sums the
+device intervals of every prefill chunk and groups requests by whether
+their full length is divisible by 16. The script rejects changed first
+IDs. It measures local scheduling changes separately from the independent
+peer latency and accuracy checks.

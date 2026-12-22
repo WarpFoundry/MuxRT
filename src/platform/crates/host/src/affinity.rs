@@ -197,6 +197,37 @@ use linux::Placement;
 #[cfg(not(target_os = "linux"))]
 type Placement = ();
 
+// A local GPU generator spends most of each turn waiting on the device.
+// Keep the serial pipe handoffs on one CPU. Socket servers, mixed workloads
+// and explicit placement have their own concurrency/placement requirements.
+#[cfg(all(target_os = "linux", feature = "scheduler"))]
+fn local_generator(catalog: &contracts::Catalog) -> bool {
+    let [plan] = catalog.plans.as_slice() else {
+        return false;
+    };
+    let [queue] = plan.compute.as_slice() else {
+        return false;
+    };
+    plan.tasks == ["generate"]
+        && plan.worker_cpus.is_empty()
+        && catalog.compute_devices.get(queue).is_some_and(|d| {
+            d.ready && d.properties.get("device_class").and_then(|v| v.as_str()) == Some("gpu")
+        })
+}
+
+#[cfg(feature = "scheduler")]
+pub(super) fn enter_service(
+    _catalog: &contracts::Catalog,
+    _stdio: bool,
+) -> Result<Option<Placement>> {
+    #[cfg(target_os = "linux")]
+    if _stdio && std::env::var_os("MUXRT_CPU_PLACEMENT").is_none() && local_generator(_catalog) {
+        // Placement is opportunistic in a restricted container.
+        return Ok(linux::place(false).unwrap_or(None));
+    }
+    enter()
+}
+
 pub(super) fn enter() -> Result<Option<Placement>> {
     enter_stream(None)
 }
@@ -239,4 +270,40 @@ pub fn with_stream_placement<T>(
 ) -> Result<T> {
     let _placement = enter_stream(catalog.direct_stream)?;
     run()
+}
+
+#[cfg(all(test, target_os = "linux", feature = "scheduler"))]
+#[test]
+fn automatic_locality_requires_one_unpinned_gpu_generator() {
+    let mut catalog: contracts::Catalog = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/linear/catalog.json"
+    ))
+    .unwrap();
+    let plan = &mut catalog.plans[0];
+    plan.compute = vec!["queue".into()];
+    plan.tasks = vec!["generate".into()];
+    assert!(!local_generator(&catalog));
+    catalog.compute_devices.insert(
+        "queue".into(),
+        serde_json::from_value(serde_json::json!({
+            "ready":true, "provider":"test", "device_class":"gpu", "memory_domains":["cpu:0"]
+        }))
+        .unwrap(),
+    );
+    assert!(local_generator(&catalog));
+    catalog.plans.push(catalog.plans[0].clone());
+    assert!(!local_generator(&catalog));
+    catalog.plans.pop();
+    catalog.plans[0].worker_cpus.push(0);
+    assert!(!local_generator(&catalog));
+    catalog.plans[0].worker_cpus.clear();
+    catalog.plans[0].compute.push("other".into());
+    assert!(!local_generator(&catalog));
+    catalog.plans[0].compute.pop();
+    catalog.plans[0].tasks.push("embedding".into());
+    assert!(!local_generator(&catalog));
+    catalog.plans[0].tasks.pop();
+    let queue = catalog.compute_devices.get_mut("queue").unwrap();
+    queue.properties.insert("device_class".into(), "cpu".into());
+    assert!(!local_generator(&catalog));
 }

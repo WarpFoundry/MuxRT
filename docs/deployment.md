@@ -244,10 +244,14 @@ same socket, using sysfs package and core IDs. If it cannot verify a partner
 it keeps the inherited mask. The two CPUs are shared, with no exclusive
 reservation or fixed assignment of threads to cores.
 
-The default `inherit` keeps the original mask. Compare throughput and P99
-token intervals per workload before enabling either mode. Multiple workers
-can contend for the selected CPUs, and even a single stream may see higher
-tail latency.
+On Linux, `muxrt run` tries compact placement for a single generation-only
+plan on one ready GPU queue with no worker CPU assignment. This keeps
+the scheduler, pipe reader and worker close during short serial turns.
+If placement fails, the service keeps its inherited mask. Socket services,
+multi-plan deployments and other workloads inherit the original mask by
+default. An explicit `MUXRT_CPU_PLACEMENT` always takes precedence. Use
+`inherit` to opt out, particularly for CPU-heavy model code or concurrent
+requests. Compare throughput and P99 token intervals on the target host.
 
 ## Placement for external accelerator plugins
 

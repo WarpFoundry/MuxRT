@@ -97,7 +97,7 @@ pub(super) fn run(
     scheduler: Option<contracts::Scheduler>,
 ) -> Result<()> {
     let prepared = startup::prepare(catalog, scheduler)?;
-    let _placement = affinity::enter()?;
+    let _placement = affinity::enter_service(&prepared.catalog, socket.is_none())?;
     let (tx, rx) = mpsc::channel();
     let printer = transport::start(socket, tx.clone())?;
     drive(prepared, rx, tx)?;

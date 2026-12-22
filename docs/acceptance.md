@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**新拓扑接入**　[冻结引擎后的非周期混合图](../replays/evidence/graph-checkpoint/frozen-decoder/) 两入口、SDK 和服务的 88 个生成 ID 与分数一致。固定源图历史重算时 85 个 ID 匹配，3 个选择发生变化。未通过数值一致性检查。
+
 **计算图顺序**　[独立投影和运行顺序](../replays/evidence/graph-checkpoint/hyperflare-bf16/order/) 两个前端分别重排 24 组独立投影，部署制品与原图一致。关闭乘加收缩未通过精度筛选。独立对照 1536 次请求中，4 题图顺序变化且分数变化。尚未达到发布标准。
 
 **整包历史复核**　[36 份历史记录与实机复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/history/) 两个入口各两轮时延通过。实验版 108/384，当轮漏 2 题，历史漏 3 题。两次对照有 2 题分数不同，联合检查拒绝。独立 300 轮双模型测试通过。

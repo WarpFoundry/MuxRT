@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**归约与残差回放**　[原图与四种执行计划](../replays/evidence/graph-checkpoint/hyperflare-bf16/residual-cuts/) 源图归约设置改变 24 个选择，总分相同，各漏对方 2 题。原生四版均未保留全部 109 题，保持原精度设置。
+
 **新拓扑接入**　[冻结引擎后的非周期混合图](../replays/evidence/graph-checkpoint/frozen-decoder/) 两入口、SDK 和服务的 88 个生成 ID 与分数一致。固定源图历史重算时 85 个 ID 匹配，3 个选择发生变化。未通过数值一致性检查。
 
 **计算图顺序**　[独立投影和运行顺序](../replays/evidence/graph-checkpoint/hyperflare-bf16/order/) 两个前端分别重排 24 组独立投影，部署制品与原图一致。关闭乘加收缩未通过精度筛选。独立对照 1536 次请求中，4 题图顺序变化且分数变化。尚未达到发布标准。

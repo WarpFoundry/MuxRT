@@ -1,0 +1,15 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -95,6 +95,12 @@
+                   group.weight+size_t(group.width)*s.hidden==it->weight &&
+                   group.output+group.width==it->output)
+                 group.width+=(it++)->width;
++#ifdef MUXRT_HYBRID_CUBLAS
++            if(gemm && rows>1 && rows%16 && group.width%16==0) {
++                gemm->product(group.weight,x,group.output,group.width,s.hidden,rows);
++                continue;
++            }
++#endif
+             linear(x,group.weight,group.output,rows,group.width,s.hidden);
+         }
+     }

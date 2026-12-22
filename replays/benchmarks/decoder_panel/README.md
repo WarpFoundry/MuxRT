@@ -183,3 +183,18 @@ all its mappings are released. MEMORY2 can omit VMM creates or count
 aliases. Mixed allocators and multi-GPU traces are outside this probe's
 scope. Report process memory separately. Neither counter is a process
 residency peak. Run test-memory.sh to check the accounting.
+
+### Diagnose streaming decode turns
+
+Run `decode-stages.sh HOST IMPORT_DIR samples.json first.json` with the
+same import and timing panel as the paired client. It runs one request
+at a time with tracing enabled and validates all final IDs and log
+probabilities against the independent service run. The first six prompts
+warm up the service.
+
+For the last 15 tokens, stream sums CUDA intervals, forward sums worker
+forward durations, turn sums actor execution times, and span runs from
+prefill completion to final decode completion on the scheduler clock.
+These overlap. Service is the uninstrumented client interval from the
+supplied timing file. Tracing adds overhead. Use the paired report alone
+for the latency verdict.

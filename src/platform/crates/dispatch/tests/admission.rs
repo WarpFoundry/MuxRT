@@ -7332,3 +7332,13 @@ fn replay_opening_commits_only_selected_rows_and_keeps_skipped_ticket() {
     let next = step(&mut d, "b");
     assert_eq!(d.preview_opening(&next).unwrap(), ["b", "e"]);
 }
+
+#[test]
+fn absent_route_is_distinct_from_an_oversized_deployment() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    let missing = d.add(job("one", "graph", 0)).unwrap_err();
+    assert!(missing.to_string().contains("is not deployed"));
+    d.catalog.devices.insert("gpu".into(), 10);
+    let full = d.add(job("two", "large", 0)).unwrap_err();
+    assert!(full.to_string().contains("physical device capacity"));
+}

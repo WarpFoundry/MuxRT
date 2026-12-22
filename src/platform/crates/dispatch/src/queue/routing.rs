@@ -162,6 +162,12 @@ impl Dispatcher {
                 plan.tasks.join(", ")
             );
         }
+        if let Some(model) = &job.model {
+            ensure!(
+                self.catalog.plans.iter().any(|plan| &plan.model == model),
+                "no compatible plan: model {model:?} is not deployed"
+            );
+        }
         bail!("no compatible plan fits physical device capacity")
     }
 

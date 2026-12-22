@@ -150,6 +150,14 @@ public:
         return acquire(span, bytes);
     }
 
+    // A recurrent writer must never overwrite a committed or pinned value.
+    // Select by actual lease ownership, independent of token count and retries.
+    Buffer claim_pair(size_t first, uint64_t bytes) const {
+        if (!storage || first >= storage->slots.size() || storage->slots.size()-first < 2)
+            throw std::invalid_argument("invalid recurrent slot pair");
+        return claim(storage->slots[first]->free ? first : first+1,bytes);
+    }
+
     template<class Evict>
     Buffer allocate(uint64_t bytes, Evict evict) {
         if (!storage) throw std::logic_error("no session memory configured");

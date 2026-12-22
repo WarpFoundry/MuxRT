@@ -74,4 +74,24 @@ int main() {
     assert(a->step().at("output") == 6);
     assert(b->step().at("output") == 43);
     assert(initialized == 2 && borrowed == 7 && profiles->stats.hits >= 5);
+    // Use two fixed slots for the staged and committed values, plus a
+    // separate temporary for the first turn. A failed launch must retry
+    // without publishing or leaking its pending slot.
+    pool = std::make_shared<muxrt::HostFixedArena>();
+    pool->prepare({{"domain","cpu:0"},{"peak_mib",1},{"outside_pool_mib",0}});
+    a.reset();
+    b.reset();
+    fail = true;
+    try { ops.bind_recurrent_pair("source","",0); assert(false); }
+    catch (const std::invalid_argument&) {}
+    ops.bind_recurrent_pair("next","",0);
+    try { ops.bind_state_input("next",""); assert(false); }
+    catch (const std::invalid_argument&) {}
+    TensorModel fixed(plan,ops,finish,{},SessionMemory(plan,"cpu:0",pool,1<<20,{262144,262144}));
+    auto cursor = fixed.start("run",{{"seed",6},{"width",65536}});
+    cursor->step();
+    try { cursor->step(); assert(false); }
+    catch (const std::runtime_error& e) { assert(std::string(e.what()) == "retry"); }
+    cursor->step();
+    assert(cursor->step().at("output") == 9);
 }

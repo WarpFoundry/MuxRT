@@ -70,6 +70,7 @@ struct TensorOp {
     // committed, readers share the original lease for this turn only.
     using StateObserver = std::function<void(const TensorModel::Frame&, const TensorSpec&)>;
     StateObserver state_input;
+    bool paired = false;
     template<class Bank> static void commit(Bank& bank, uint64_t advance) {
         // Validate all groups before publishing any one of them.
         for (const auto& value:bank)
@@ -88,8 +89,10 @@ struct TensorOp {
         std::shared_ptr<const RowLayout> pages;
         std::optional<size_t> scratch;
         const StateObserver* borrowed = nullptr;
+        bool paired = false;
         Tensor allocate(const TensorModel::Frame& frame) const {
             if (borrowed) throw std::logic_error("cannot allocate a borrowed state input");
+            if (paired) return Tensor(output, frame.arena().claim_pair(scratch.value(), output.bytes()));
             if (scratch) return Tensor(output, frame.arena().claim(*scratch, output.bytes()));
             if (!pages) return Tensor(output, frame.allocate(output.bytes()));
             const auto& prior=frame.state(0);
@@ -138,6 +141,7 @@ struct TensorOp {
 
     Step select(const ShapeContext& ctx, TensorSpec spec) const {
         Step step{std::move(spec), nullptr, nullptr, {}, {}, pages, scratch};
+        step.paired = paired;
         if (state_input && ctx.state(0)) {
             if (!(*ctx.state(0) == step.output))
                 throw std::invalid_argument("incompatible recurrent input");
@@ -386,9 +390,15 @@ public:
     void bind_state_input(const std::string& op, const std::string& provider,
                           TensorOp::StateObserver observe = [](const auto&, const auto&) {}) {
         auto& target = ops.at({op, provider});
-        if (!observe || target.state_input || target.pages || target.batch)
+        if (!observe || target.state_input || target.pages || target.batch || target.paired)
             throw std::invalid_argument("invalid recurrent input binding");
         target.state_input = std::move(observe);
+    }
+    void bind_recurrent_pair(const std::string& op, const std::string& provider, size_t first) {
+        auto& target = ops.at({op, provider});
+        if (target.state_input) throw std::invalid_argument("cannot pair a borrowed state input");
+        bind_scratch(op, provider, first);
+        target.paired = true;
     }
     void bind_scratch(const std::string& op, const std::string& provider, size_t slot) {
         auto& target = ops.at({op, provider});

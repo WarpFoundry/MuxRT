@@ -303,3 +303,16 @@ A complete verdict.json with exit 1 records a failed timing or quality
 check. An incomplete run is never sufficient for acceptance. A zero exit
 only covers these checks on the supplied archives, including when testing
 experimental binaries. It does not authorize publication.
+
+### Compare independent quality captures across restarts
+
+Run `repeat-quality.sh QUESTIONS SOURCE CURRENT_QUALITY PRIOR_QUALITY ...`
+on paired quality files from the same model, precision, worker and peer
+configuration. Check binary identity and actual launch settings separately.
+The script checks the labelled panel, tokenizer and question order, then
+compares the current local choices against every correct source or peer
+choice in the supplied runs. A missing required answer or unstable choice
+on either side produces a JSON report and exit 1. Score changes alone are
+diagnostic. A single invocation of paired-graphs.sh still checks both
+exports within that session. The restart check cannot certify speed or
+prove that input files came from separate processes.

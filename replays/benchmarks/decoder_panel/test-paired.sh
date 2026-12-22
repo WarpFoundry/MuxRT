@@ -72,3 +72,23 @@ grep -q 'unmatched device intervals' error
 cp pt2/first.json onnx/repeat.json
 if both 2>error; then exit 1; fi
 grep -q 'timing run reused' error
+
+# Same worker across restarts. A previously correct peer answer remains
+# required even if the current peer has stopped producing it.
+repeat_quality() { "$here/repeat-quality.sh" labels source "$@" >report; }
+repeat_quality answers answers
+jq '.samples[0].peer=33' answers >drift
+if repeat_quality answers drift; then exit 1; fi
+jq -e '.unstable_peer==[0] and .unstable_local==[] and .lost==[]' report
+jq '.samples[0].token=33' source >tmp && mv tmp source
+jq '.samples[0].local=33' drift >current
+jq '.samples[0].local=33' answers >previous
+if repeat_quality current previous; then exit 1; fi
+jq -e '.lost==[0] and .required==384 and .peer_correct==[383,384]' report
+if repeat_quality current drift; then exit 1; fi
+jq -e '.unstable_local==[0] and .lost==[]' report
+for edit in '.samples|=reverse' '.clamps_after[0]=1' '.panel_sha256="bad"' '.samples[0].peer_logprob=1'; do
+    jq "$edit" answers >bad
+    if repeat_quality answers bad 2>error; then exit 1; fi
+    test ! -s report
+done

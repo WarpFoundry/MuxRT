@@ -95,3 +95,9 @@ score rows fit the shared-memory budget. The same code processes one
 row on smaller or irregular grids. Each query normalizes its own causal
 prefix and reads values in order. No execution choice uses the model
 name, benchmark prompt or predicted token.
+
+For bitwise schedule checks on a CUDA development machine, build
+`nvcc -O3 -std=c++17 -arch=native extensions/hybrid-cuda/check-tiles.cu -o "$TMPDIR/check-tiles"`
+and run the executable. It compares causal attention with grouped and
+independent queries, plus reset and resumed state updates at three key
+widths. Full prompt and answer replays remain separate.

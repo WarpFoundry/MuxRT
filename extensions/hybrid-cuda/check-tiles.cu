@@ -1,0 +1,74 @@
+// Compare the single-row and grouped schedules bit for bit on the same GPU.
+#include "ops.cuh"
+#include <initializer_list>
+#include <cstdio>
+#include <cstring>
+#include <stdexcept>
+
+namespace {
+using namespace hybrid;
+void check(cudaError_t rc) {
+    if(rc!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
+}
+template<class T> struct Buffer {
+    T* data;
+    size_t bytes;
+    explicit Buffer(size_t count):bytes(count*sizeof(T)) {
+        check(cudaMallocManaged(&data,bytes));
+    }
+    ~Buffer() { cudaFree(data); }
+    Buffer(const Buffer&)=delete;
+    void compare(const Buffer& other) const {
+        if(bytes!=other.bytes || std::memcmp(data,other.data,bytes))
+            throw std::runtime_error("grouped result differs");
+    }
+};
+void fill(B* data,int count,int seed) {
+    for(int i=0;i<count;++i) data[i]=B(((i*seed+i/19)%239-119)/128.f);
+}
+void attention_case(int width,int heads,int kv,int rows,int first) {
+    int stride=first+rows, size=rows*heads*width, cached=stride*kv*width;
+    Buffer<B> q(2*size),k(cached),v(cached),one(size),eight(size);
+    fill(q.data,2*size,31);
+    fill(k.data,cached,67);
+    fill(v.data,cached,101);
+    attend_tile<1><<<rows*heads,256,stride*sizeof(float)>>>(q.data,k.data,v.data,one.data,
+        heads,kv,width,first,stride,nullptr);
+    check(cudaGetLastError());
+    attend_tile<8><<<rows/8*heads,256,8*stride*sizeof(float)>>>(q.data,k.data,v.data,eight.data,
+        heads,kv,width,first,stride,nullptr);
+    check(cudaDeviceSynchronize());
+    one.compare(eight);
+}
+template<int K> void scan_case(int heads,int values,int rows) {
+    int cols=heads*values, packed=rows*heads*(2*K+values);
+    Buffer<B> input(packed),one(rows*cols),four(rows*cols);
+    Buffer<float4> controls(rows*heads);
+    Buffer<float> single(cols*K),grouped(cols*K);
+    fill(input.data,packed,53);
+    for(int i=0;i<rows*heads;++i)
+        controls.data[i]=make_float4(.06f,.09f,.89f+(i%9)*.01f,.3f+(i%7)*.1f);
+    for(bool reset:{true,false}) {
+        update<K,1><<<cols/4,dim3(32,4)>>>(input.data,controls.data,single.data,one.data,heads,K,values,rows,reset);
+        check(cudaGetLastError());
+        update<K,4><<<cols/16,dim3(32,4)>>>(input.data,controls.data,grouped.data,four.data,heads,K,values,rows,reset);
+        check(cudaDeviceSynchronize());
+        single.compare(grouped);
+        one.compare(four);
+    }
+}
+}
+int main() try {
+    for(int width:{16,64,128,192,256}) {
+        attention_case(width,3,3,8,0);
+        attention_case(width,6,2,24,17);
+        attention_case(width,8,1,128,896);
+    }
+    scan_case<64>(3,16,17);
+    scan_case<128>(4,64,128);
+    scan_case<256>(2,128,512);
+    puts("15 causal attention shapes and 3 reset/resume scans matched");
+} catch(const std::exception& e) {
+    fprintf(stderr,"%s\n",e.what());
+    return 1;
+}

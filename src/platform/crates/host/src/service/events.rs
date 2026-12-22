@@ -43,19 +43,46 @@ fn reconsider_fixed_handoffs(core: &Dispatcher, actors: &mut BTreeMap<usize, Act
     }
 }
 
+// A delta still owns a live session. Cancel on the dispatch thread while the
+// reply channel is known to belong to this request. A queued cancel by ID
+// could otherwise hit a new request reusing the same ID.
+pub(super) fn deliver_step(
+    journal: &Journal,
+    core: &mut Dispatcher,
+    clients: &mut BTreeMap<String, Reply>,
+    actors: &mut BTreeMap<usize, Actor>,
+    id: &str,
+    mut response: Value,
+) {
+    if response.get("delta").is_none() {
+        deliver(journal, clients, id, response);
+        return;
+    }
+    if let Some(reply) = clients.get(id) {
+        response["id"] = json!(id);
+        if reply.send(response).is_err() {
+            // A committed delta is bound. Let the normal cancellation receipt
+            // retire the session and release the worker's state.
+            if let Ok(queued) = core.cancel_with_yield(id, |i| request_yield(actors, i)) {
+                journal.record(
+                    Level::Info,
+                    "stream_disconnected",
+                    || json!({"request_id":id}),
+                );
+                if queued {
+                    clients.remove(id);
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn deliver(
     journal: &Journal,
     clients: &mut BTreeMap<String, Reply>,
     id: &str,
     mut response: Value,
 ) {
-    if response.get("delta").is_some() {
-        if let Some(reply) = clients.get(id) {
-            response["id"] = json!(id);
-            let _ = reply.send(response);
-        }
-        return;
-    }
     let status = if response["await_input"] == true {
         "await_input"
     } else if response.get("next_sequence").is_some() {
@@ -419,12 +446,12 @@ pub(super) fn event(
                 Outcome::Ready(report) => core.ready(a.plan(), report),
                 Outcome::ReportedBatch(items, report) => {
                     for (id, v) in core.finish_worker_batch(&a, items, ms, Some(&report)) {
-                        deliver(journal, clients, &id, v);
+                        deliver_step(journal, core, clients, actors, &id, v);
                     }
                 }
                 Outcome::Batch(items) => {
                     for (id, v) in core.finish_worker_batch(&a, items, ms, None) {
-                        deliver(journal, clients, &id, v);
+                        deliver_step(journal, core, clients, actors, &id, v);
                     }
                 }
                 Outcome::InputRejected(error) => {
@@ -462,7 +489,7 @@ pub(super) fn event(
                         core.keep_stream_input(a);
                     }
                     if let Some((id, v)) = settled {
-                        deliver(journal, clients, &id, v);
+                        deliver_step(journal, core, clients, actors, &id, v);
                     }
                 }
             }

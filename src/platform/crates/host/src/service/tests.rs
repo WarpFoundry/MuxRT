@@ -200,3 +200,44 @@ fn drain_waits_for_resident_worker_teardown() -> Result<()> {
     assert!(response.recv()?.get("ok").is_some());
     Ok(())
 }
+
+#[test]
+fn disconnected_stream_cancels_the_bound_session_before_id_reuse() -> Result<()> {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tests/fixtures/linear");
+    let fixture = tempfile::tempdir()?;
+    let catalog = fixture.path().join("catalog.json");
+    fs::write(&catalog, linear::catalog(&example)?)?;
+    fs::copy(
+        example.join("weights.json"),
+        fixture.path().join("weights.json"),
+    )?;
+    let mut core = startup::prepare(&catalog, None)?.dispatcher;
+    let request: Request = serde_json::from_slice(&fs::read(example.join("requests.jsonl"))?)?;
+    let id = request.id.clone();
+    core.add(request.clone())?;
+    let (tx, rx) = mpsc::channel();
+    let mut clients = BTreeMap::from([(id.clone(), tx)]);
+    let mut actors = BTreeMap::new();
+    let journal = Journal::default();
+    let mut advance = || -> Result<()> {
+        let action = core.next_action().unwrap();
+        assert!(matches!(action, Action::Step { .. }));
+        let progress = serde_json::from_value(json!({"phase":"decode","delta":{"token_id":3}}))?;
+        let (key, value) = core.complete(&action, progress, 1.).unwrap();
+        events::deliver_step(&journal, &mut core, &mut clients, &mut actors, &key, value);
+        Ok(())
+    };
+    advance()?;
+    assert_eq!(rx.try_recv()?["delta"]["token_id"], 3);
+    drop(rx);
+    advance()?;
+    let cancel = core.next_action().unwrap();
+    assert!(matches!(&cancel,Action::Cancel{id:key,..} if key==&id));
+    assert!(core.add(request.clone()).is_err());
+    let receipt = serde_json::from_value(json!({"phase":"cancel"}))?;
+    let (key, value) = core.complete(&cancel, receipt, 1.).unwrap();
+    deliver(&journal, &mut clients, &key, value);
+    assert!(clients.is_empty());
+    core.add(request)?;
+    Ok(())
+}

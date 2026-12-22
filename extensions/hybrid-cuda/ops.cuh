@@ -215,6 +215,16 @@ __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int firs
     }
 }
 
+__device__ void score_softmax(float* scores,int end) {
+    float m=-INFINITY;
+    for(int j=threadIdx.x;j<end;j+=32) m=fmaxf(m,scores[j]);
+    for(int i=16;i;i>>=1) m=fmaxf(m,__shfl_xor_sync(0xffffffff,m,i));
+    float z=0;
+    for(int j=threadIdx.x;j<end;j+=32) z+=(scores[j]=expf(scores[j]-m));
+    z=sum(z);
+    for(int j=threadIdx.x;j<end;j+=32) scores[j]=float(B(scores[j]/z));
+}
+
 __global__ void attention(const B* q,const B* k,const B* v,B* out,int heads,int kv,int width,int first,const DecodeInput* step) {
     if(step) first=step->position;
     extern __shared__ float scores[];
@@ -229,20 +239,47 @@ __global__ void attention(const B* q,const B* k,const B* v,B* out,int heads,int 
         if(threadIdx.x%32==0) scores[pos]=float(B(float(B(dot))*rsqrtf(float(width))));
     }
     __syncthreads();
-    if(threadIdx.x<32) {
-        float m=-INFINITY;
-        for(int j=threadIdx.x;j<end;j+=32) m=fmaxf(m,scores[j]);
-        for(int i=16;i;i>>=1) m=fmaxf(m,__shfl_xor_sync(0xffffffff,m,i));
-        float z=0;
-        for(int j=threadIdx.x;j<end;j+=32) z+=(scores[j]=expf(scores[j]-m));
-        z=sum(z);
-        for(int j=threadIdx.x;j<end;j+=32) scores[j]=float(B(scores[j]/z));
-    }
+    if(threadIdx.x<32) score_softmax(scores,end);
     __syncthreads();
     for(int i=threadIdx.x;i<width;i+=blockDim.x) {
         float a=0;
         for(int j=0;j<end;++j) a+=scores[j]*float(v[j*kv*width+i]);
         out[i]=B(float(B(a))*float(B(sigmoid(float(q[width+i])))));
     }
+}
+// Split the key search from the ordered value reduction. Rows use the
+// original causal bound; padding is never read by the reduction.
+__global__ void scores_for(const B* q,const B* k,float* scores,int heads,int kv,int width,int stride,const DecodeInput* step) {
+    int end=step->position+1;
+    int row=blockIdx.y,head=row;
+    int pos=blockIdx.x*blockDim.y+threadIdx.y;
+    if(pos>=end) return;
+    q+=row*width*2;
+    k+=(pos*kv+head/(heads/kv))*width;
+    float dot=0;
+    for(int i=threadIdx.x;i<width;i+=32) dot+=float(q[i])*float(k[i]);
+    dot=sum(dot);
+    if(!threadIdx.x) scores[row*stride+pos]=float(B(float(B(dot))*rsqrtf(float(width))));
+}
+__global__ void normalize_scores(float* scores,int stride,const DecodeInput* step) {
+    int end=step->position+1;
+    scores+=blockIdx.x*stride;
+    score_softmax(scores,end);
+}
+__global__ void read_values(const B* q,const B* v,const float* scores,B* out,int heads,int kv,int width,int stride,const DecodeInput* step) {
+    int end=step->position+1;
+    int row=blockIdx.y,head=row;
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i>=width) return;
+    v+=head/(heads/kv)*width+i;
+    scores+=row*stride;
+    float a=0;
+    int j=0;
+    for(;j+31<end;j+=32) {
+        #pragma unroll
+        for(int t=0;t<32;t++) a+=scores[j+t]*float(v[(j+t)*kv*width]);
+    }
+    for(;j<end;++j) a+=scores[j]*float(v[j*kv*width]);
+    out[row*width+i]=B(float(B(a))*float(B(sigmoid(float(q[(2*row+1)*width+i])))));
 }
 }

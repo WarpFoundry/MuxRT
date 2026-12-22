@@ -89,7 +89,18 @@ class Decoder final : public llm::Generation {
             rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step);
             rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step);
             if(step) append_kv<<<(s.k()+255)/256,256>>>(step,key,k,v,s.k());
-            attention<<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step);
+            // Decode leaves the rest of the prompt arena idle. One row owns
+            // three hidden buffers, gated Q, output, and the current K,V pair.
+            // All widths are multiples of 16 so the next float is aligned.
+            const size_t used=3*s.hidden+3*s.q()+2*s.k();
+            if(step && used+2ull*s.heads*s.context<=s.scratch()) {
+                float* scores=reinterpret_cast<float*>(scratch+used);
+                scores_for<<<dim3((s.context+7)/8,s.heads),dim3(32,8)>>>(q,k,scores,s.heads,s.kv,s.dim,s.context,step);
+                normalize_scores<<<s.heads,32>>>(scores,s.context,step);
+                read_values<<<dim3((s.dim+31)/32,s.heads),32>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
+            } else {
+                attention<<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step);
+            }
             linear(out,l.o,y,n,s.hidden,s.q());
         }
     }

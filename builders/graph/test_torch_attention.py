@@ -81,3 +81,27 @@ class StandardSDPA(TestCase):
         for opts in ({}, dict(masked=True), dict(is_causal=True, scale=0.25), dict(is_causal=True, dropout_p=0.1)):
             with self.subTest(opts=opts), self.assertRaisesRegex(ValueError, "causal SDPA"):
                 self.capture(**opts)
+
+    def test_shared_heads_require_only_causal_attention_readers(self):
+        class Readers(torch.nn.Module):
+            def forward(self, x):
+                h = x.view(4, -1, 4).transpose(0, 1)
+                y = torch.nn.functional.scaled_dot_product_attention(h, h, h, is_causal=True)
+                a = y.transpose(0, 1).reshape_as(x)
+                if mode == "mixed":
+                    return a + h.transpose(0, 1).reshape_as(x)
+                q = a.view(4, -1, 4).transpose(0, 1)
+                b = torch.nn.functional.scaled_dot_product_attention(q, h, h, is_causal=mode == "valid")
+                return b.transpose(0, 1).reshape_as(a)
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"shared.pt2"
+            for mode in ("mixed", "noncausal", "valid"):
+                torch.export.save(torch.export.export(Readers(), (torch.ones(4, 16, dtype=torch.bfloat16),)), path)
+                if mode == "valid":
+                    graph = torch_graph(path)
+                    self.assertEqual([n["args"] for n in graph.nodes[1:]],
+                                     [["n0"]*3, ["n1", "n0", "n0"]])
+                else:
+                    with self.assertRaisesRegex(ValueError, "non-SDPA reader|causal SDPA"):
+                        torch_graph(path)

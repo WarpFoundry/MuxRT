@@ -85,17 +85,19 @@ def lower(start, graph, refs, pending):
 
 
 def collect_heads(view, graph, refs, pending, heads):
-    """Track private head views by their use, even with interleaved projections."""
+    """A head transpose may feed several read-only SDPA calls."""
     import torch
     aten = torch.ops.aten
     if len(view.users) != 1:
         return False
     transposed, = view.users
-    if transposed.target != aten.transpose.int or len(transposed.users) != 1:
+    if transposed.target != aten.transpose.int:
         return False
-    consumer, = transposed.users
-    if consumer.target != aten.scaled_dot_product_attention.default:
+    readers = transposed.users
+    if not any(user.target == aten.scaled_dot_product_attention.default for user in readers):
         return False
+    if any(user.target != aten.scaled_dot_product_attention.default for user in readers):
+        raise ValueError(f"{view.name}: non-SDPA reader of shared heads")
     if (view.kwargs or len(view.args) != 2 or view.args[0] not in refs or
             transposed.args != (view, 0, 1) or transposed.kwargs):
         raise ValueError(f"{view.name}: expected SDPA head transpose")
@@ -117,8 +119,7 @@ def lower_sdpa(node, graph, refs, pending, heads):
             or any(arg not in heads for arg in node.args[:3])):
         raise ValueError(f"{node.name}: expected causal SDPA with default scale and no dropout")
     (q, width), (k, kw), (v, vw) = (heads[x] for x in node.args[:3])
-    for arg in set(node.args[:3]):
-        del heads[arg]
+    # Keep the original matrix references for later consumers of the same heads.
     args = [refs[x] for x in (q, k, v)]
     if not width == kw == vw or (not node.kwargs.get("enable_gqa") and
                                   graph.shapes[args[0]] != graph.shapes[args[1]]):

@@ -1,5 +1,19 @@
 # 需求、实现与提交对照
 
+## Hyperflare 首版验收进度（2026-12-22）
+
+**尚未达标。** 按[同条件验收要求](requirements.md#hyperflare-基线验收)判定。下表取自[本机 Hyperflare 样本](../replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json)的中位数，单位为毫秒。对照使用 BF16 权重和 FP8 KV。纯 BF16 需要重新采集对照。空缺表示没有可比结果。
+
+| 输入 token | Hyperflare 首 ID | Hyperflare 后 15 步 | MuxRT 首 ID | MuxRT 后 15 步 |
+|---:|---:|---:|---:|---:|
+|16|9.6555|62.5974|待测|待测|
+|128|9.8241|62.6561|待测|待测|
+|512|16.4550|62.9744|待测|待测|
+
+AxonMill 6083f2a 在 RTX 5060 Ti 上用上述 24 条非预热提示核对 Qwen3.5-0.8B 的原始前向、Torch 导出图和递归候选图。每种长度识别出 18 段分块递归。三条路径的首个预测全部一致。将对照生成的前 15 个 ID 用作共同历史，在后续 360 个位置中，导出图和候选图各有 5 处与原始前向不同。改写修正 3 处，新增 3 处。原始报告和复核步骤位于 AxonMill 的 evidence/blocked-scan 目录。
+
+这是离线全前缀核对，随机提示没有标准答案。还需从 Torch 和 ONNX 分别完成整模型原生部署，验证增量续写，采集同精度服务耗时，并逐题核对带答案测试集。候选图暂不进入默认部署。
+
 ## 双入口递归图与 ONNX 往返（2026-12-22）
 
 MuxRT a5a9a0a7 和 AxonMill b4f237c 在 RTX 5060 Ti 上验证。使用 AxonMill 的 docs/prefix-plan.md 中 Import a recurrent decoder from either graph format 一节复现。清洁源码构建的 SM120 工作进程与下方矩阵递归测试的 SHA-256 一致。

@@ -2,7 +2,7 @@
 
 ## Hyperflare 首版验收进度（2026-12-22）
 
-**尚未达标。** 按[同条件验收要求](requirements.md#hyperflare-基线验收)判定。下表取自[本机 Hyperflare 样本](../replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json)的中位数，单位为毫秒。对照使用 BF16 权重和 FP8 KV。纯 BF16 需要重新采集对照。空缺表示没有可比结果。
+**原生整模型性能待测。** 按[同条件验收要求](requirements.md#hyperflare-基线验收)判定。下表取自[本机 Hyperflare 样本](../replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json)的中位数，单位为毫秒。对照使用 BF16 权重和 FP8 KV。纯 BF16 需要重新采集对照。空缺表示没有可比结果。
 
 | 输入 token | Hyperflare 首 ID | Hyperflare 后 15 步 | MuxRT 首 ID | MuxRT 后 15 步 |
 |---:|---:|---:|---:|---:|
@@ -48,7 +48,7 @@ MuxRT a5a9a0a7 和 AxonMill b4f237c 在 RTX 5060 Ti 上验证。使用 AxonMill 
 - 另构建含独立滤波与全注意力分支的合成解码图，容量 193，滤波输入占 3 个环形页，完整 KV 不裁剪。提示长度 1、3、16、17、65、129、178，各生成 16 个 ID。完整重算及分页、环形两种增量执行（每批上限分别为 1、7、16 行）均验证全部位置的 logits 和生成 ID。两个执行入口与独立整段参考一致。
 - 仅验证这些图的历史依赖和读写。尚未实现矩阵递归状态，未运行完整 Qwen3.5 或 Hyperflare 性能与质量验收。
 
-## Hyperflare 主基线（2026-12-22，未达标）
+## Hyperflare 主基线（2026-12-22，待测）
 
 [验收口径](requirements.md#hyperflare-基线验收)已更新。现有[独立服务记录](../replays/evidence/graph-checkpoint/hyperflare-baseline/)缺少同精度、同服务边界的 MuxRT 原生对照和带标签的质量结果。旧 ABI 1 兼容包、其他模型及其他引擎的成绩均不计入本项。
 

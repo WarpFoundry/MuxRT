@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## 双入口批宽选择（2026-12-22）
+
+在 RTX 5060 Ti 上从 SmolLM2-135M-Instruct 重新导出容量 128 的 BF16 图。AxonMill 以 ONNX 为主入口，使用默认贪心前缀计划、4 个会话槽和 4096 MiB 会话预算。批宽 1 为基准，2、4 共用一次逻辑图读取和一份私有试验权重。MuxRT 分别检查各宽度，运行默认的两组短请求。[测量](../replays/evidence/graph-checkpoint/width-staging/width-report.json)通过分组调用与输出检查，[选定批宽 4](../replays/evidence/graph-checkpoint/width-staging/width-policy.json)。这是同一引擎内部的选择，未复验外部性能。
+
+Torch Export 独立生成获选部署。另用同一份计划直接对 PT2 执行 `--max-sessions 4 --stage-widths 4 2`。批宽 4 的权重、模型清单、映射和部署配置与单独导入逐字节一致。两个试验共用一个私有权重文件，两个正式输出各自独立。旧缓存含 `muxrt.rms.default` 的 PT2 被拒绝，未恢复旧算子注册。
+
 ## 历史视图复用（2026-12-22）
 
 [私有历史](../src/platform/native/include/muxrt/tensor_pages.hpp)在连续、分页和环形布局中共用一个句柄生命周期。已提交视图、待提交视图和快照可以并存。仅复用无人持有的主机描述符。既有设备预算和跨请求共享页协议不变。C++ 源码迁移见[执行计划说明](execution-plan.md#连续历史与分页目录)。

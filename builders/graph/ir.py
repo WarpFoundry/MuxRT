@@ -337,7 +337,7 @@ def inspect_plans(base, worker, *, plans, batch_size=1, max_sessions=None):
     return _inspect_plans(base, worker, plans, batch_size, max_sessions)
 
 
-def _inspect_plans(base, worker, plans, batch_size, max_sessions, *, stage=None):
+def _inspect_plans(base, worker, plans, batch_size, max_sessions, *, stage=None, widths=None):
     if not isinstance(plans, list) or not plans or not all(isinstance(p, dict) for p in plans):
         raise ValueError("expected a nonempty list of prefix plans")
     exported = isinstance(base, Graph)
@@ -350,12 +350,14 @@ def _inspect_plans(base, worker, plans, batch_size, max_sessions, *, stage=None)
     path = package/"weights.bin"
     worker = Path(worker).resolve(strict=True)
     prepared = []
-    for plan in plans:
+    sizes = [batch_size]*len(plans) if widths is None else widths
+    for plan, width in zip(plans, sizes, strict=True):
         if any(plan.get(key) != plans[0].get(key) for key in ("graph_sha256", "weights_sha256")):
             raise ValueError("mixed graph or weights_sha256 in plan group")
         # _prepare adds only top-level generation and prefix fields.
         graph = ir.copy()
-        prepared.append((graph, _prepare(graph, plan, batch_size)))
+        declared = _prepare(graph, plan, width)
+        prepared.append((_request(graph, width, max_sessions=max_sessions), declared))
 
     def revision(stat):
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
@@ -379,11 +381,16 @@ def _inspect_plans(base, worker, plans, batch_size, max_sessions, *, stage=None)
                 raise ValueError("weights changed during staging")
         if plans[0].get("weights_sha256") != digest:
             raise ValueError("prefix plan mismatch: weights_sha256")
-        requests = [_request(graph, batch_size, max_sessions=max_sessions) for graph, _ in prepared]
-        results = _inspect(package, worker, requests, base=ir)
+        requests = [request for request, _ in prepared]
+        if widths is None:
+            results = _inspect(package, worker, requests, base=ir)
+        else:
+            # prefix_variants_v1 shares a single worker batch policy. A
+            # distinct width must receive its own native resource inspection.
+            results = [_inspect(package, worker, [request])[0] for request in requests]
         if revision(before) != revision(path.stat()) or revision(before) != revision(os.fstat(stream.fileno())):
             raise ValueError("weights changed during inspection")
-        for plan, (_, declared), request, info in zip(plans, prepared, requests, results, strict=True):
+        for plan, (request, declared), info in zip(plans, prepared, results, strict=True):
             manifest, mapping = _describe(request, info, sources, plan, declared, before.st_size, digest)
             reports.append(dict(version=1, manifest=manifest, mapping=mapping))
     return reports
@@ -753,7 +760,20 @@ def _write_deployment(root, manifest, mapping):
     write(root/"mapping.json", mapping)
 
 
+def stage_widths(base, destination, worker, *, plan, widths, max_sessions):
+    """Inspect one plan at several widths with identical session capacity."""
+    if (type(max_sessions) is not int or not 1 <= max_sessions <= 64 or not widths
+            or any(type(w) is not int or not 1 <= w <= min(max_sessions, 8) for w in widths)
+            or len(set(widths)) != len(widths)):
+        raise ValueError("expected distinct widths 1..8 within a fixed session capacity")
+    _stage_group(base, destination, worker, [plan]*len(widths), None, max_sessions, widths)
+
+
 def stage_plans(base, destination, worker, *, plans, batch_size=1, max_sessions=None):
+    _stage_group(base, destination, worker, plans, batch_size, max_sessions)
+
+
+def _stage_group(base, destination, worker, plans, batch_size, max_sessions, widths=None):
     """Stage a private, immutable trial group. Never link a caller's input files."""
     destination = Path(destination)
     if destination.exists() or destination.is_symlink():
@@ -766,7 +786,7 @@ def stage_plans(base, destination, worker, *, plans, batch_size=1, max_sessions=
         first.mkdir(parents=True)
         shutil.copy2(worker, first/"worker")
         reports = _inspect_plans(base, first/"worker", plans, batch_size, max_sessions,
-                                 stage=first/"weights.bin")
+                                 stage=first/"weights.bin", widths=widths)
         for index, report in enumerate(reports):
             root = group/str(index)
             if index:

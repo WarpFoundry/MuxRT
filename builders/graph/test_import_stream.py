@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import weakref
 
-from .ir import Graph, SourceGraph, _stage_weights, inspect_plan, inspect_plans, stage_plans
+from .ir import Graph, SourceGraph, _stage_weights, inspect_plan, inspect_plans, stage_plans, stage_widths
 
 
 class ImportStreamTest(unittest.TestCase):
@@ -149,6 +149,36 @@ class ImportStreamTest(unittest.TestCase):
                 run.return_value.stdout = malformed
                 with self.assertRaisesRegex(ValueError, "incomplete graph inspection"):
                     inspect_plans(base, trusted, plans=[plan, alt])
+
+    def test_widths_share_one_read_but_inspect_every_batch_policy(self):
+        reads = []
+        graph = self.graph(lambda name: reads.append(name) or bytes(8))
+        plan = dict(version=1, **graph.identity(), axes=["rows"]*len(graph.nodes),
+                    fallback=None, history=[], generation="greedy", prefill_rows=2)
+        reads.clear()
+        info = dict(version=1, execution_plan=dict(states={"sample": {}}), workspace_bytes=512,
+                    state_spec=None, scratch_slots=[512])
+        with TemporaryDirectory() as tmp, patch("builders.graph.ir._inspect", return_value=[info]) as inspect:
+            dest = Path(tmp)/"group"
+            def stage(widths):
+                stage_widths(graph, dest, __file__, plan=plan, widths=widths, max_sessions=4)
+            for bad in ([], [1, 1], [True], [5], [0]):
+                with self.assertRaises(ValueError):
+                    stage(bad)
+            self.assertEqual(reads, [])
+            stage([4, 2])
+            self.assertEqual(reads, ["first", "later"])
+            self.assertEqual([call.args[2][0]["step_batch"]["forward"] for call in inspect.call_args_list], [4, 2])
+            self.assertTrue((dest/"0/package/weights.bin").samefile(dest/"1/package/weights.bin"))
+            for index, width in enumerate([4, 2]):
+                manifest = json.loads((dest/str(index)/"package/muxrt_model.json").read_bytes())
+                target = manifest["targets"]["cuda"]
+                self.assertEqual((target["step_batch"]["forward"], target["max_sessions"]), (width, 4))
+            dest = Path(tmp)/"failed"
+            inspect.side_effect = [[info], ValueError("width rejected")]
+            with self.assertRaisesRegex(ValueError, "width rejected"):
+                stage([2, 4])
+            self.assertFalse(dest.exists())
 
     def test_trial_group_shares_only_private_weights(self):
         with TemporaryDirectory() as tmp:

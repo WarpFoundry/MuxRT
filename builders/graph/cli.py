@@ -2,7 +2,7 @@ import argparse
 import sys
 import json
 from pathlib import Path
-from .ir import apply_plan, inspect_plan, inspect_plans, stage_plans
+from .ir import apply_plan, inspect_plan, inspect_plans, stage_plans, stage_widths
 from .frontends import LOADERS
 
 
@@ -33,6 +33,8 @@ def main(worker=None):
                          help="write a data-only bf16-graph-v1 directory without a worker")
     inspect.add_argument("--inspect-source", action="store_true",
                          help="write normalized graph and live BF16 weight digests without a deployment")
+    inspect.add_argument("--stage-widths", type=int, nargs="+", metavar="WIDTH",
+                         help="stage one plan at ordered batch widths with fixed --max-sessions")
     inspect.add_argument("--stage-plans", action="store_true",
                          help="stage a private ordered group of trials with shared weights")
     inspect.add_argument("--inspect-plans", action="store_true",
@@ -64,6 +66,9 @@ def main(worker=None):
     if args.row_range and (args.source.is_dir() or args.plan):
         parser.error("--row-range requires an export without a prefix plan")
     load = LOADERS.get(args.source.suffix)
+    if args.stage_widths and (not args.plan or args.bindings or args.operator_library
+                              or args.max_sessions is None or args.batch_size != 1):
+        parser.error("--stage-widths requires --plan and --max-sessions without bindings or a batch override")
     if args.stage_plans and (not args.plan or args.bindings or args.operator_library):
         parser.error("--stage-plans requires --plan without operator bindings")
     if (args.inspect_plan or args.inspect_plans) and not args.source.is_dir():
@@ -98,6 +103,10 @@ def main(worker=None):
                 parser.error("--operator-library requires a base directory and --plan")
             apply_regions(args.source, args.destination, options["worker"], plan, args.operator_library,
                           args.batch_size, retained=args.retained_library)
+        elif args.stage_widths:
+            stage_widths(load(args.source) if load else args.source, args.destination,
+                         widths=args.stage_widths, max_sessions=args.max_sessions,
+                         worker=options["worker"], plan=plan)
         elif args.stage_plans:
             stage_plans(load(args.source) if load else args.source, args.destination, options["worker"], plans=plan,
                         batch_size=args.batch_size, max_sessions=args.max_sessions)

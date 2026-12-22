@@ -88,6 +88,15 @@ python3 -m replays.benchmarks.graph_history "$HOST" "$planner"
 单会话工作区按执行器检查结果预留。总会话预算按全部槽位核算，另计常驻权重和执行开销。
 导入、单计划检查及多计划检查使用同一组参数。历史双计划路由和旧版批宽策略要求会话上限等于批宽。
 
+同一计划的多个批宽可一次准备。输入可用未规划的逻辑图目录、Torch Export 或 ONNX。输出按参数顺序编号，下例的 0、1、2 分别对应批宽 1、2、4。
+
+```sh
+muxrt import --graph BASE TRIALS --plan prefix-plan.json --max-sessions 4 --stage-widths 1 2 4
+muxrt import --graph --measure-widths TRIALS/0 TRIALS/1 TRIALS/2 --fixed-sessions 4
+```
+
+批宽必须互异，介于 1 和 8 之间且不超过固定会话数。每个批宽单独送入原生工作进程检查。整组在所有检查通过后才交付。私有试验目录内可硬链接同一份权重，文件系统不支持时复制。试验期间不要原地修改权重。
+
 固定容量测量可使用 `muxrt import --graph --measure-widths serial pair quad --fixed-sessions 4`。
 可附加 `--width-workloads widths.json` 指定[长短混合请求](../../replays/evidence/graph-checkpoint/mixed-widths/widths.json)。
 `decoder-width-workloads-v1` 至少包含两组不同的请求，按文件顺序执行。

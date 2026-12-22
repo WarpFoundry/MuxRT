@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Hyperflare 主基线（2026-12-22，未达标）
+
+[验收口径](requirements.md#hyperflare-基线验收)已更新。现有[独立服务记录](../replays/evidence/graph-checkpoint/hyperflare-baseline/)缺少同精度、同服务边界的 MuxRT 原生对照和带标签的质量结果。旧 ABI 1 兼容包、其他模型及其他引擎的成绩均不计入本项。
+
 ## 原生配置检查（2026-12-22）
 
 `.github/scripts/check-native.sh` 已通过工作树检查。临时仓库和模拟发行目录各拒绝了六个反例，覆盖 JSON 和 JSONL 中的解释器或脚本命令、扩展模块、构建包含文件、解释器版本文件和 Shell 启动器。历史报告和固定的嵌入输入保留原文。旧脚本命令仅记录历史执行环境，原生化前的文件可查提交 3365993b。当前操作见[原生部署说明](graph-runtime.md)。

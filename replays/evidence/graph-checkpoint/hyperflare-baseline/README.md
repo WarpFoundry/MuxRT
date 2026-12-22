@@ -1,6 +1,6 @@
 # Hyperflare 单卡对照
 
-此实验只使用独立的 HTTP 服务。MuxRT 与 AxonMill 不导入 Hyperflare。对照工作量与推荐用法见[借鉴策略](../../../../docs/hyperflare-adoption.md)。不计入 SmolLM2 或 Qwen3 的发布门槛。
+此实验只使用独立的 HTTP 服务。MuxRT 与 AxonMill 不导入 Hyperflare。对照工作量与推荐用法见[借鉴策略](../../../../docs/hyperflare-adoption.md)。Hyperflare 已列为[首版主基线](../../../../docs/requirements.md#hyperflare-基线验收)。本组混合精度数据仅供诊断。
 
 ## 固定输入
 

@@ -15,13 +15,23 @@
   在目标设备上调用 MuxRT 实测并选择。固定计划和外部策略共用相同的制品协议。
 - **MuxRT** 独立校验和执行计划，管理请求、设备内存、KV 状态、调度与取消。
   在线路径无需加载优化器或根据模型名称分支。导入失败时返回错误，不加载框架工作进程。
-- **交付验收** 以同条件的原生执行结果为准。vLLM 和 SGLang 仅作为外部对照。
+- **交付验收** 以同条件下的原生执行结果达到 Hyperflare 为首版目标。vLLM 和 SGLang 保留作回归参考。
   设备插件为 AMD 和昇腾保留扩展边界，当前只验收单张 NVIDIA CUDA 显卡。
 - **应用接口** 当前提供原生 CLI、Rust SDK 和 Unix 套接字服务。下文 HTTP 接入属于后续设计，旧脚本网关已移除。
 
 ## 编译器驱动的硬件感知运行时
 
-**2026-12-21 当前优先级。** 当前迭代聚焦自回归推理。暂停扩散模型的新增接入、优化和发布验收，保留已有实现与证据。先在 NVIDIA CUDA 上跑通 BF16，从 Torch 导出图和 ONNX 两条路径验证预填充、逐步解码、KV 状态、续写和多会话调度。以 vLLM 和 SGLang 为对照，在同权重、精度、剪枝、采样、推测解码及缓存复用条件下，准确率不得下降，首 token 和后续解码性能分别达到基线。BF16 通过后再推进 FP4。优化面向引擎与离线规划器的通用机制，具体模型仅用作验收样例。
+**2026-12-22 当前优先级。** 当前迭代聚焦自回归推理。暂停扩散模型的新增接入、优化和发布验收，保留已有实现与证据。先在 NVIDIA CUDA 上跑通 BF16，从 Torch 导出图和 ONNX 两条路径验证预填充、逐步解码、KV 状态、续写和多会话调度。以 Hyperflare 为主基线，在同权重、精度、剪枝、采样、推测解码及缓存复用条件下，准确率不得下降，首 token 和后续解码性能分别达到基线。BF16 通过后再推进 FP4。优化面向引擎与离线规划器的通用机制，具体模型仅用作验收样例。
+
+### Hyperflare 基线验收
+
+首版要求 MuxRT 原生引擎达到或超过同机 Hyperflare。下文涉及其他引擎的旧发布条件仅供回归参考。Hyperflare 独立运行，不参与 MuxRT 的构建或推理。
+
+1. 先核对 GPU、模型修订、权重与分词器摘要、激活、KV 和递归状态精度、剪枝、投机、采样、缓存命中、并发、输入 ID 与输出长度。首轮单请求、无剪枝、无投机、无缓存复用。纯 BF16 与混合精度分开记录。缺少可比配置时保留未验收状态。
+2. 从 Torch Export 和 ONNX 分别构建，使用同一客户端和等价服务边界，预热后交替测量。沿用本机 16、128、512 token 三档输入，每次生成 16 个 ID。每档首 ID 到达延迟和后续 15 步耗时的中位数均须不高于 Hyperflare。单列设备预填充耗时和峰值显存，不能用设备时间代替服务延迟。
+3. 同一带答案测试集逐题核验，准确率不得下降，不丢失对照答对的题。随机输入只测时延。保留多模型隔离、取消和续写验收。不得靠模型名特判或单个算子跑分判定达标。
+
+[现有本机测量](../replays/evidence/graph-checkpoint/hyperflare-baseline/)使用 Qwen3.5-0.8B，权重为 BF16，全注意力 KV 为 FP8。它是混合精度参考，不能代替同条件复测。
 
 **2026-12-20 重构目标（Torch 与 ONNX 双入口）。** 以导出的算子计算图为通用模型入口，让 MuxRT 根据硬件、输入形状和实时资源执行增量推理。对可导出、算子语义和设备实现均已覆盖的新拓扑，开发者只提供原始前向定义和标准权重。验收时冻结引擎和算子注册表，再引入从未适配的拓扑，自动生成制品，用同一原生二进制经 SDK 与共享服务运行。整个过程无需新增模型专属前向、Prefill、Decode 或缓存管理代码。只增加完整模型插件、将整次前向包装为单个节点或手填阶段计划均不满足此项。
 
@@ -56,7 +66,7 @@ A release may keep its full implementation fused or expose selected stage capabi
 | P0 | 统一执行接口，分离模型与设备逻辑，动态处理形状、批次和执行计划，加载外部制品。验证新增架构不需要在核心引入模型名称或专用维度。 |
 | P1 | 统一硬件描述，按形状、类型、硬件和资源分派并缓存算子方案。设备后端支持 cuBLASLt、CUTLASS、FlashInfer 和自定义实现。验证同一模型在不同硬件或负载下的自动选择。 |
 | P2 | 共享连续合批、显存池、工作区、图捕获与复用、抢占恢复及多模型配额机制。分页 KV 与分块预填充由适用的任务模块接入。验证持续争用时的前台时限、后台完成量、物理内存域准入与资源归还。 |
-| P3 | Dense 与 MoE 对比 vLLM 和 SGLang，Omni 对比 SGLang-Omni，扩散对比 SGLang Diffusion，ASR 对比 Faster-Whisper。使用各架构适用的吞吐、延迟与质量指标。 |
+| P3 | 首版自回归对比 Hyperflare，Omni 对比 SGLang-Omni，扩散对比 SGLang Diffusion，ASR 对比 Faster-Whisper。使用各架构适用的吞吐、延迟与质量指标。 |
 | P4 | 先验证 BF16 通用路径，再推进 FP4 和其他低精度执行。 |
 
 发布以两个项目的完整使用流程为准。验证 AxonMill 从 Torch 导出图与 ONNX 分别生成计划，MuxRT 能导入、独立装载、执行并返回有效结果。各发布任务在同条件下达到对应通用推理引擎水平即可，持平通过。生成任务的 Prefill 和 Decode 分别不低于对照，准确率不下降，显存峰值不高于对照。逐项固定硬件、模型与权重、计算与缓存精度、剪枝、推测解码及请求负载，分别报告阶段与服务指标。单一模型专有优化无法证明通用引擎收益。
@@ -435,7 +445,7 @@ quality and match or beat the corresponding resident baseline. A faster
 workload cannot compensate for a regression in another workload.
 
 Use SGLang-Omni for multimodal understanding and SGLang Diffusion for
-image synthesis. Retain vLLM for text generation and faster-whisper for
+image synthesis. Use Hyperflare for text generation and faster-whisper for
 transcription. Historical Transformers and Diffusers measurements remain
 reference data and cannot qualify either SGLang comparison.
 

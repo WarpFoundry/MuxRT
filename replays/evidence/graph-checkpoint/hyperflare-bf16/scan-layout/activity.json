@@ -1,0 +1,42 @@
+{
+  "rows": 512,
+  "unit": "us",
+  "warmup": 1,
+  "samples": 3,
+  "baseline": {
+    "cutlass::Kernel2": 11599.7,
+    "hybrid::apply_gate": 53.76,
+    "hybrid::attend_tile": 60.2453,
+    "hybrid::causal_weights": 70.1441,
+    "hybrid::combine": 777.046,
+    "hybrid::controls": 223.659,
+    "hybrid::filter_window": 731.392,
+    "hybrid::gated_norm": 312.491,
+    "hybrid::gather": 5.03467,
+    "hybrid::matvec": 1205.76,
+    "hybrid::norm": 542.72,
+    "hybrid::rotate": 90.88,
+    "hybrid::save_tail": 15.616,
+    "hybrid::short_norm": 3.328,
+    "hybrid::update": 6530.05,
+    "muxrt::cuda::greedy::argmax": 3.49867
+  },
+  "candidate": {
+    "cutlass::Kernel2": 11577.7,
+    "hybrid::apply_gate": 53.5894,
+    "hybrid::attend_tile": 60.16,
+    "hybrid::causal_weights": 70.4,
+    "hybrid::combine": 776.192,
+    "hybrid::controls": 234.581,
+    "hybrid::filter_window": 733.013,
+    "hybrid::gated_norm": 313.685,
+    "hybrid::gather": 5.03467,
+    "hybrid::matvec": 1205.85,
+    "hybrid::norm": 542.976,
+    "hybrid::rotate": 90.6242,
+    "hybrid::save_tail": 15.104,
+    "hybrid::short_norm": 3.328,
+    "hybrid::subscan": 3830.36,
+    "muxrt::cuda::greedy::argmax": 3.584
+  }
+}

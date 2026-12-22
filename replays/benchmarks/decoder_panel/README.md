@@ -57,3 +57,23 @@ the same native host, worker, tokenizer and packed weights with a capacity
 of at least 528 tokens. It checks the first partial reply and the completed
 sequence after a continuation for each prompt. Synthetic IDs test consistency
 across sources, not answer quality or latency.
+
+### Shared-service lifetime
+
+On a dedicated Linux CUDA test host with a C++17 compiler, nlohmann/json,
+jq, pgrep and nvidia-smi, run the installed runtime with two different
+checkpoint names. IDs 16–63 must be valid. The script creates a private
+catalog with 1024 tokens and two slots per model. It deletes the test
+imports and cache at exit.
+
+```sh
+bash replays/benchmarks/decoder_panel/lifecycle.sh HOST CHECKPOINT_A CHECKPOINT_B 2000 > lifetime.json
+```
+
+The client disconnects after a committed token and expects the abandoned
+worker session to leave the owner list within one second of finishing the
+sibling request. This is a local regression timeout. Each subsequent cycle
+alternates explicit cancellation between models, submits a sibling, waits
+for cancellation, reuses the ID and checks both sequences and resource owners.
+The memory samples cover only worker processes and may miss transient peaks.
+Run performance measurements separately.

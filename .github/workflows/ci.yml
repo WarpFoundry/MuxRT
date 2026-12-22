@@ -46,6 +46,9 @@ jobs:
       - name: System headers for native plugin tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nlohmann-json3-dev
 
+      - name: Build the decoder lifetime probe
+        run: c++ -Wall -Wextra -Werror -std=c++17 replays/benchmarks/decoder_panel/lifecycle.cpp -o "$RUNNER_TEMP/lifecycle"
+
       - name: Validate graph projection plans without a GPU
         run: |
           c++ -Wall -Wextra -Werror -std=c++17 -Iextensions/graph-cuda \

@@ -1,0 +1,1 @@
+{"page_bytes": 1572864, "pages": 3, "total_bytes": 4718592, "dtype": "bf16", "query_rows": [1, 16, 128, 512], "device": "NVIDIA GeForce RTX 5060 Ti"}

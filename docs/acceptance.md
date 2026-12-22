@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**流式文本配对及分块读取**　[227bd889](../replays/evidence/graph-checkpoint/hyperflare-bf16/stream-text/) 的两种图入口四轮复测中，三个长度的解码及 16、128 token 首 ID 均达到中位数要求。512 token 首 ID、逐题保留和精确显存峰值尚未过关。
+
 **单计划服务调度**　[0f274d94](../replays/evidence/graph-checkpoint/hyperflare-bf16/locality/) 的四轮复测中，16 和 128 token 的首 ID 和解码中位数均优于对照。512 token、逐题保留仍未过线。单核模式的部分 P99 间隔变长。
 
 **短行归一化**　[f466b8e3 双入口复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/short-rows/)中，512 token 后 15 步降至 68.24–70.64 ms，对照为 62.70–62.82 ms。长输入首 ID、全部解码档位和逐题保留仍未通过。

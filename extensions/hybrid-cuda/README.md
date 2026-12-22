@@ -281,3 +281,20 @@ Only an explicit MUXRT_CAPTURE_OPERANDS build reads MUXRT_OPERANDS.
 Capture requires one complete prefill with a fresh file per process.
 Synchronous device copies invalidate timing results. Keep these builds
 out of runtime archives.
+
+## Experimental BF16 prefill
+
+From the repository root, run
+`bash extensions/hybrid-cuda/trials/build.sh NEW_PLUGIN_DIRECTORY` on
+the SM120 test host. Use the normal CUDA, cuBLAS and JSON include paths.
+The script runs capacity, reset, resume, normalization and attention tests
+before building into a new directory. Use only with a disposable runtime
+copy. Ordinary builds do not define `MUXRT_TRIAL_PREFILL`.
+
+The worker uses pairwise FP32 accumulation for short RMS reductions and
+16-row blocks for compatible recurrent layers. Each head needs 128 key
+and value channels. The layer reuses its projection and output storage
+only when both padded vectors and block records fit. History and the
+FP32 state remain owned by the session. Incomplete final blocks write
+only real positions. This changes rounding and still fails the full
+answer retention check. Do not ship the trial binaries.

@@ -1,0 +1,108 @@
+{
+  "panel_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "prompts": 30,
+  "runs": {
+    "local": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 395,
+      "shared_mae": 0.016276012939046198
+    },
+    "tree": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 395,
+      "shared_mae": 0.016276012939046198,
+      "device_ms": {
+        "16": 4.610608,
+        "128": 5.816687,
+        "512": 15.54552
+      }
+    },
+    "prob": {
+      "first_matches": 28,
+      "prefix_tokens": 395,
+      "shared_scores": 395,
+      "shared_mae": 0.01621615176036242,
+      "device_ms": {
+        "16": 4.6115675,
+        "128": 5.8086395,
+        "512": 15.5695195
+      }
+    },
+    "compensated": {
+      "first_matches": 30,
+      "prefix_tokens": 441,
+      "shared_scores": 395,
+      "shared_mae": 0.01586899515930298,
+      "device_ms": {
+        "16": 4.6096155,
+        "128": 5.9012,
+        "512": 15.906431
+      }
+    }
+  },
+  "retention": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "required": 106,
+    "unstable_peer": [],
+    "failed_probes": false,
+    "candidates": {
+      "tree": {
+        "correct": 108,
+        "lost": [
+          7324
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "prob": {
+        "correct": 102,
+        "lost": [
+          411,
+          7127,
+          7324,
+          7441
+        ],
+        "invalid": [],
+        "eligible": false
+      },
+      "compensated": {
+        "correct": 105,
+        "lost": [
+          4774,
+          7324,
+          7441
+        ],
+        "invalid": [],
+        "eligible": false
+      }
+    }
+  },
+  "observed_schedules": [
+    {
+      "members": [
+        "tree"
+      ],
+      "frontier": [
+        "tree"
+      ]
+    },
+    {
+      "members": [
+        "prob"
+      ],
+      "frontier": [
+        "prob"
+      ]
+    },
+    {
+      "members": [
+        "compensated"
+      ],
+      "frontier": [
+        "compensated"
+      ]
+    }
+  ]
+}

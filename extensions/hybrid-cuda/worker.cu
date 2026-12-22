@@ -4,6 +4,9 @@
 #include "checkpoint.hpp"
 #include "ops.cuh"
 #include "scan.cuh"
+#ifdef MUXRT_TRIAL_PREFILL
+#include "trials/block.cuh"
+#endif
 #include "parallel.cuh"
 #include "operands.cuh"
 #ifdef MUXRT_HYBRID_CUBLAS
@@ -89,7 +92,12 @@ class Decoder final : public llm::Generation {
     }
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live) {
         if(l.state) {
-            B *qkv=tmp,*z=qkv+n*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
+            int space=n;
+#ifdef MUXRT_TRIAL_PREFILL
+            int padded=chunk::padded_rows(n,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels);
+            if(padded) space=padded;
+#endif
+            B *qkv=tmp,*z=qkv+space*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
             // Pack the narrow control matrices into one GEMM. Each control
             // still sees its own head index with a stride of two head groups.
             bool paired=n>=16 && s.channels%16==0;
@@ -107,7 +115,7 @@ class Decoder final : public llm::Generation {
             float* state=l.state+slot*s.state();
             const bool reset=first==0;
             auto recurrence=[&](cudaStream_t stream) {
-                auto prepare=[&](auto layout) {
+                auto prepare=[&](auto layout,auto logmode) {
                     constexpr bool tiled=decltype(layout)::value;
                     if(n>=s.taps) {
                         if(s.taps==4 && n%4==0)
@@ -122,11 +130,21 @@ class Decoder final : public llm::Generation {
                         filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset);
                         window=qkv;
                     }
-                    controls<tiled><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,prepared,
+                    controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,prepared,
                         s.channels,s.key,s.value,paired ? s.channels : 0);
                 };
                 auto scan=[&](auto width) {
                     constexpr int K=decltype(width)::value;
+#ifdef MUXRT_TRIAL_PREFILL
+                    if constexpr(K==128) {
+                        if(padded) {
+                            prepare(std::false_type{},std::true_type{});
+                            chunk::build<K><<<space/16*s.channels,256,0,stream>>>(window,prepared,qkv,y,s.channels,s.value,n);
+                            chunk::run<K><<<s.v()/16,32,0,stream>>>(window,qkv,y,state,out,s.channels,s.value,n,reset);
+                            return;
+                        }
+                    }
+#endif
                     if constexpr(K!=0) {
                         // Four subgroups per warp. Keep the register footprint
                         // bounded for wide keys and expose at least one block per SM.
@@ -134,13 +152,13 @@ class Decoder final : public llm::Generation {
                         constexpr int block_cols=8*cols;
                         if(n>=32 && n>=s.taps && s.v()%block_cols==0 &&
                            s.v()/block_cols>=scan_blocks/2 && !(uintptr_t(window)&15)) {
-                            prepare(std::true_type{});
+                            prepare(std::true_type{},std::false_type{});
                             subscan<K,8,cols><<<s.v()/block_cols,dim3(32,2),0,stream>>>(window,prepared,
                                 state,out,s.channels,s.key,s.value,n,reset);
                             return;
                         }
                     }
-                    prepare(std::false_type{});
+                    prepare(std::false_type{},std::false_type{});
                     if constexpr(K!=0) {
                         if(n>=16 && s.v()/16>=scan_blocks) {
                             update<K,4><<<s.v()/16,dim3(32,4),0,stream>>>(window,prepared,

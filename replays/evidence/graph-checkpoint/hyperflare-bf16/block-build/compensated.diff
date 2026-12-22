@@ -1,0 +1,20 @@
+--- a/extensions/hybrid-cuda/chunk.cuh
++++ b/extensions/hybrid-cuda/chunk.cuh
+@@ -127,6 +127,17 @@
+         #pragma unroll
+         for(int k=0;k<K/16;k++) {
+             HalfTile shadow=pack(memory[k]);
++            // Keep the master state in FP32. Project the BF16 residual with
++            // the same keys and queries before adding the high component.
++            Tile error;
++            #pragma unroll
++            for(int j=0;j<8;++j) {
++                float x=memory[k].v[j];
++                error.v[j]=x-float(B(x));
++            }
++            HalfTile low=pack(error);
++            product(pred,low,data+16*K+k*256,K);
++            product(result,low,data+k*256,K);
+             product(pred,shadow,data+16*K+k*256,K);
+             product(result,shadow,data+k*256,K);
+         }

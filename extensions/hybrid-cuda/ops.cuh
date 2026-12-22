@@ -87,6 +87,9 @@ __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
     for(int i=threadIdx.x;i<n;i+=32) y[i]=B(float(x[i])*inv*(1.f+float(w[i])));
 }
 
+#ifdef MUXRT_TRIAL_PREFILL
+#include "trials/tree.inc"
+#else
 // Stage short rows cooperatively, keeping each lane's original sequence
 // of FP32 products. Only the first warp computes the reduction.
 template<int Items,bool Add=false>
@@ -125,6 +128,7 @@ __global__ void short_norm(B* x,const B* w,B* y,int n,float eps,const B* add=nul
         if(i<n) y[i]=B(values[i]*factor*weights[t]);
     }
 }
+#endif
 // Each row contains adjacent gate and up vectors. The result must be
 // disjoint from both inputs until every thread has read its row.
 __global__ void packed_activation(const B* input,B* output,int channels,int elements) {
@@ -235,7 +239,7 @@ __global__ void save_tail(const B* tail,B* history,int channels,int length) {
 }
 
 // Normalization factors and gates are shared by every value in a head.
-template<bool Tiled=false>
+template<bool Tiled=false,bool Log=false>
 __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
                          float4* prepared,int heads,int keys,int values,int gate_padding=0) {
     int h=blockIdx.x,head=h%heads;
@@ -251,7 +255,8 @@ __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,con
     if(!threadIdx.x) {
         int offset=h+(h/heads)*gate_padding;
         float dt=float(a[offset])+float(bias[head]);
-        float decay=expf(-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt))));
+        float power=-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt)));
+        float decay=Log ? power : expf(power);
         prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[offset])))));
     }
 }

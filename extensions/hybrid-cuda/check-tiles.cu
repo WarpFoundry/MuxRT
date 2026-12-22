@@ -29,6 +29,15 @@ template<class T> struct Buffer {
 void fill(B* data,int count,int seed) {
     for(int i=0;i<count;++i) data[i]=B(((i*seed+i/19)%239-119)/128.f);
 }
+void norm_case(int width,int rows) {
+    Buffer<B> x(rows*width),w(width),one(rows*width),many(rows*width);
+    fill(x.data,rows*width,7);
+    fill(w.data,width,11);
+    norm<<<rows,32>>>(x.data,w.data,one.data,width,1e-6f);
+    normalize(x.data,w.data,many.data,width,1e-6f,rows);
+    check(cudaDeviceSynchronize());
+    one.compare(many);
+}
 void attention_case(int width,int heads,int kv,int rows,int first) {
     int stride=first+rows, size=rows*heads*width, cached=stride*kv*width;
     Buffer<B> q(2*size),k(cached),v(cached),one(size),eight(size);
@@ -80,6 +89,9 @@ template<int K> void scan_case(int heads,int values,int rows) {
 }
 }
 int main() try {
+    for(int width:{16,240,256,272,768,1024,1536,2032,2048,2064})
+        for(int rows:{1,3,16,17}) norm_case(width,rows);
+    puts("40 normalization shapes matched");
 #ifdef MUXRT_HYBRID_CUBLAS
     muxrt::cuda::Bf16Gemm gemm;
     if(!gemm.supports_full_reduction()) return 2;

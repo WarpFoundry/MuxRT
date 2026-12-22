@@ -183,21 +183,21 @@ class Decoder final : public llm::Generation {
                 int live=n;
                 if(&l==&layers.back())
                     live=row.need_logits ? (n-1)%16+1 : 0;
-                norm<<<n,32>>>(x,l.input,unit,s.hidden,s.eps);
+                normalize(x,l.input,unit,s.hidden,s.eps,n);
                 mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live);
                 check(cudaGetLastError());
                 if(!live) return;
                 int count=live*s.hidden;
                 B* residual=x+total-count;
                 combine<<<(count+255)/256,256>>>(residual,y,count,false);
-                norm<<<live,32>>>(residual,l.post,unit,s.hidden,s.eps);
+                normalize(residual,l.post,unit,s.hidden,s.eps,live);
                 project(unit,live,{{l.gate,gate,s.inner},{l.up,up,s.inner}});
                 combine<<<(live*s.inner+255)/256,256>>>(gate,up,live*s.inner,true);
                 linear(gate,l.down,y,live,s.hidden,s.inner);
                 combine<<<(count+255)/256,256>>>(residual,y,count,false);
                 check(cudaGetLastError());
             }
-            norm<<<1,32>>>(x+total-s.hidden,scale,unit,s.hidden,s.eps);
+            normalize(x+total-s.hidden,scale,unit,s.hidden,s.eps,1);
             linear(unit,embedding,logits,1,s.vocab,s.hidden);
             if(row.greedy_token) {
                 check(cudaMemsetAsync(selection,0,sizeof(Pick)));

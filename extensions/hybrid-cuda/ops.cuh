@@ -82,6 +82,44 @@ __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
     float inv=rsqrtf(sum(ss)/n+eps);
     for(int i=threadIdx.x;i<n;i+=32) y[i]=B(float(x[i])*inv*(1.f+float(w[i])));
 }
+
+// Stage short rows cooperatively, keeping each lane's original sequence
+// of FP32 products. Only the first warp computes the reduction.
+template<int Items>
+__global__ void short_norm(const B* x,const B* w,B* y,int n,float eps) {
+    __shared__ float values[Items*256],factor;
+    int lane=threadIdx.x;
+    x+=blockIdx.x*n;
+    y+=blockIdx.x*n;
+    float weights[Items];
+    #pragma unroll
+    for(int t=0;t<Items;++t) {
+        int i=lane+t*256;
+        if(i<n) {
+            values[i]=float(x[i]);
+            weights[t]=1.f+float(w[i]);
+        }
+    }
+    __syncthreads();
+    if(lane<32) {
+        float ss=0;
+        #pragma unroll 8
+        for(int i=lane;i<n;i+=32) ss+=values[i]*values[i];
+        float inv=rsqrtf(sum(ss)/n+eps);
+        if(!lane) factor=inv;
+    }
+    __syncthreads();
+    #pragma unroll
+    for(int t=0;t<Items;++t) {
+        int i=lane+t*256;
+        if(i<n) y[i]=B(values[i]*factor*weights[t]);
+    }
+}
+inline void normalize(const B* x,const B* w,B* y,int n,float eps,int rows) {
+    if(rows<=16 && n<=2048)
+        short_norm<8><<<rows,256>>>(x,w,y,n,eps);
+    else norm<<<rows,32>>>(x,w,y,n,eps);
+}
 __global__ void combine(B* x,const B* b,int n,bool gate) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n) return;

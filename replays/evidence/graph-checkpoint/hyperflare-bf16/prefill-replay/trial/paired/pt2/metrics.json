@@ -1,0 +1,102 @@
+{
+  "runs": [
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 5.1526395,
+          "decode15_ms": 61.1168335
+        },
+        "peer": {
+          "first_ms": 9.8302075,
+          "decode15_ms": 62.465546
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 6.390169,
+          "decode15_ms": 61.296749
+        },
+        "peer": {
+          "first_ms": 9.931347,
+          "decode15_ms": 62.510976
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 16.3385245,
+          "decode15_ms": 62.0292895
+        },
+        "peer": {
+          "first_ms": 16.8138975,
+          "decode15_ms": 62.756887
+        },
+        "first_ok": true,
+        "decode_ok": true
+      }
+    ],
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 5.1203655,
+          "decode15_ms": 61.14996
+        },
+        "peer": {
+          "first_ms": 9.808189,
+          "decode15_ms": 62.4087865
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 6.4203445,
+          "decode15_ms": 61.2919035
+        },
+        "peer": {
+          "first_ms": 10.070612,
+          "decode15_ms": 62.553352
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 16.1548885,
+          "decode15_ms": 62.042083
+        },
+        "peer": {
+          "first_ms": 16.8675585,
+          "decode15_ms": 62.7341915
+        },
+        "first_ok": true,
+        "decode_ok": true
+      }
+    ]
+  ],
+  "quality": {
+    "local": 108,
+    "peer": 106,
+    "lost": [
+      7677,
+      11275
+    ],
+    "gained": [
+      7127,
+      7610,
+      7020,
+      11046
+    ]
+  },
+  "timing_ok": true,
+  "quality_ok": false
+}

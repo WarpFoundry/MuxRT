@@ -1,0 +1,102 @@
+{
+  "runs": [
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 5.117694,
+          "decode15_ms": 61.119979
+        },
+        "peer": {
+          "first_ms": 9.905588,
+          "decode15_ms": 62.481564
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 6.357525,
+          "decode15_ms": 61.329829
+        },
+        "peer": {
+          "first_ms": 10.216302,
+          "decode15_ms": 62.504391
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 16.3058265,
+          "decode15_ms": 62.003254
+        },
+        "peer": {
+          "first_ms": 17.15994,
+          "decode15_ms": 62.7216
+        },
+        "first_ok": true,
+        "decode_ok": true
+      }
+    ],
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 5.4079215,
+          "decode15_ms": 61.1903765
+        },
+        "peer": {
+          "first_ms": 10.1648025,
+          "decode15_ms": 62.5034875
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 6.5539705,
+          "decode15_ms": 61.3109895
+        },
+        "peer": {
+          "first_ms": 10.308341,
+          "decode15_ms": 62.6448815
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 16.3257,
+          "decode15_ms": 62.102712
+        },
+        "peer": {
+          "first_ms": 17.0347825,
+          "decode15_ms": 62.7656225
+        },
+        "first_ok": true,
+        "decode_ok": true
+      }
+    ]
+  ],
+  "quality": {
+    "local": 108,
+    "peer": 106,
+    "lost": [
+      7677,
+      11275
+    ],
+    "gained": [
+      7127,
+      7610,
+      7020,
+      11046
+    ]
+  },
+  "timing_ok": true,
+  "quality_ok": false
+}

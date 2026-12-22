@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**整段预填充回放**　[安装包与双槽检查](../replays/evidence/graph-checkpoint/hyperflare-bf16/prefill-replay/) 两版各完成 300 轮。与改动前相比，生成、答题与分数逐项相同。实验包 512 首响应领先 0.475–0.854 毫秒，但本轮漏对照 2 题，默认包漏 3 题且长输入仍慢。对照分数在两入口间变化，联合判定拒绝。
+
 **跨进程复核**　[对照重启与图选择](../replays/evidence/graph-checkpoint/hyperflare-bf16/restart/) 测试版 108/384，答案与分数稳定。对照较装包轮改变 16 个选择，源模型及两批对照的正确题并集为 109，测试版漏 3 题。未通过。
 
 **尾段调度**　[五种执行计划](../replays/evidence/graph-checkpoint/hyperflare-bf16/row-plans/) 均未通过逐题保留。合并投影和注意力调整产生 6 个单独调整时没有的选择变化，未采用。

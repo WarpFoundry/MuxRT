@@ -51,6 +51,7 @@ for graph in pt2 onnx; do
     done
 done
 "$repo/extensions/hybrid-cuda/check.sh" "$host" "$pt2" "$prompts" >"$out/resume.log"
+bash "$repo/extensions/hybrid-cuda/check-replay.sh" "$host" "$pt2" "$prompts" >"$out/replay.txt"
 bash "$here/lifecycle.sh" "$host" "$pt2" "$second" 300 >"$out/lifecycle.json"
 manifest | cmp - "$out/installed.sha256"
 (cd "$dist" && sha256sum -c - <"$out/archives.sha256") >&2

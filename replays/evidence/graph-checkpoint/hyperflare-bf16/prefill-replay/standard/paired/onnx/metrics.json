@@ -1,0 +1,101 @@
+{
+  "runs": [
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 5.2574755,
+          "decode15_ms": 61.027754
+        },
+        "peer": {
+          "first_ms": 9.601966,
+          "decode15_ms": 62.455835
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 7.3922675,
+          "decode15_ms": 61.150027
+        },
+        "peer": {
+          "first_ms": 9.9715555,
+          "decode15_ms": 62.60787
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 18.7857665,
+          "decode15_ms": 61.898267
+        },
+        "peer": {
+          "first_ms": 16.7287205,
+          "decode15_ms": 62.740359
+        },
+        "first_ok": false,
+        "decode_ok": true
+      }
+    ],
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 5.2329425,
+          "decode15_ms": 60.9938055
+        },
+        "peer": {
+          "first_ms": 9.75176,
+          "decode15_ms": 62.4881025
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 7.2670725,
+          "decode15_ms": 61.140843
+        },
+        "peer": {
+          "first_ms": 9.9670945,
+          "decode15_ms": 62.593265
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 18.785422,
+          "decode15_ms": 61.913116
+        },
+        "peer": {
+          "first_ms": 16.8046935,
+          "decode15_ms": 62.7190285
+        },
+        "first_ok": false,
+        "decode_ok": true
+      }
+    ]
+  ],
+  "quality": {
+    "local": 105,
+    "peer": 106,
+    "lost": [
+      4774,
+      7730,
+      11275
+    ],
+    "gained": [
+      7610,
+      2405
+    ]
+  },
+  "timing_ok": false,
+  "quality_ok": false
+}

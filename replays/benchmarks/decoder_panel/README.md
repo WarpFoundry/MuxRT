@@ -288,7 +288,9 @@ bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIG
 
 The second command repeats installation in a private directory, checks the
 runtime before adding the builder, and runs the paired checks above. Supply
-a second native model directory for the 300-cycle lifecycle test. Keep the
+a second native model directory for the 300-cycle lifecycle test. The replay
+check uses the first 16 prompts with at least 128 IDs and requires distinct
+117-token prefixes to exercise new inputs on the same graph. Keep the
 independent greedy peer listening on 127.0.0.1 throughout the run. Linux
 ss, readable /proc process information and nvidia-smi are required. Check
 peer precision, cache settings and loaded model separately. The executable

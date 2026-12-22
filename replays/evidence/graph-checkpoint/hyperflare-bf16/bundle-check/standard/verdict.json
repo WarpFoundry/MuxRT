@@ -1,0 +1,47 @@
+{
+  "timing_ok": false,
+  "quality_ok": false,
+  "original": {
+    "correct": 103,
+    "matches": 365,
+    "lost": [],
+    "peer_only_correct": [
+      7127,
+      7324,
+      4774
+    ],
+    "required_correct": 106
+  },
+  "quality": {
+    "local": 105,
+    "peer": 105,
+    "lost": [
+      7127,
+      7324,
+      4774
+    ],
+    "gained": [
+      7677,
+      2399,
+      2405
+    ]
+  },
+  "cycles": 300,
+  "residency": {
+    "pt2": {
+      "interval_ms": 10,
+      "worker_mib": 1678,
+      "peer_mib": 1658,
+      "worker_samples": 478,
+      "peer_samples": 544
+    },
+    "onnx": {
+      "interval_ms": 10,
+      "worker_mib": 1678,
+      "peer_mib": 1658,
+      "worker_samples": 478,
+      "peer_samples": 550
+    }
+  },
+  "passed": false
+}

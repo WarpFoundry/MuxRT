@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**安装包验收**　[两套包的双图实测](../replays/evidence/graph-checkpoint/hyperflare-bf16/bundle-check/) 默认包 512 首 ID 慢 2.106–2.365 ms，漏对照 3 题。测试包四轮时延通过，仍漏对照 1 题。两版各 300 轮双模型测试通过，均不可发布。
+
 **旋转位置编码回放**　[跨项目验证](../replays/evidence/graph-checkpoint/hyperflare-bf16/rotary/) 测试版 10 组旋转系数数值对齐，108/384，仍漏 1 题，自然前缀匹配降至 427/480，未通过。
 
 **独立测试构建**　[构建与回放](../replays/evidence/graph-checkpoint/hyperflare-bf16/block-build/) 默认版与试验版均复现之前的生成及答题结果。测试版 300 轮双模型检查通过，仍漏对照 1 题，不进入发行包。

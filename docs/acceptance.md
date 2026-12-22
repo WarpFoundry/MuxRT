@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**缩小预填充窗口时的数值一致性**　[实验版回放](../replays/evidence/graph-checkpoint/hyperflare-bf16/stable-windows/) 在 384 题正逆序和 175 次连续生成中，测试范围内的窗口切分不再改变 ID 或分数。总分仍为 108/384，历史漏题仍为 3 道。未发布。
+
 **按暂存区分批计算注意力**　[实验包、双入口与额外前缀复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/attention-slices/) 原面板匹配 88/88，额外面板 348/352。两组相同历史下增量与重算分歧均为零。四轮服务时延单项通过，仍漏历史必保题 3 题，对照 2 题分数变化。未发布。
 
 **非整块投影组**　[新安装包与额外前缀](../replays/evidence/graph-checkpoint/frozen-decoder/branches/) 默认版源图前缀匹配从 85/88 提高到 86/88，新增的 352 个位置两版都匹配 345 个。真实题集两种构建的选择各自未变，实验版仍漏必保题 3 道。

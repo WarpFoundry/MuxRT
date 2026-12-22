@@ -5,6 +5,7 @@
 #include <muxrt/generation_timing.hpp>
 #include <muxrt/page_table.hpp>
 #include <muxrt/sampling.hpp>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -18,12 +19,26 @@ struct Limits {
     uint32_t mixed_chunk = 0;
     bool greedy_logprobs = false;
     // Optional row granularity for intermediate boundaries. The caller's
-    // cap and minimum number of turns take priority over alignment.
+    // cap is absolute. By default prefer fewer turns to aligned cuts.
     uint32_t prefill_alignment = 1;
+    bool preserve_tiles = false;
 
     uint32_t prefill_work(uint32_t position, uint32_t left, uint32_t cap) const {
         const auto turns = 1 + (left - 1) / cap;
         if (turns == 1) return left;
+        // The last turn may use the whole cap. All prior turns must end
+        // on tile boundaries. Balance over the fewest such turns, then
+        // round to the nearest legal tile count (shorter on ties).
+        if (preserve_tiles && prefill_alignment > 1 && cap >= prefill_alignment &&
+            position % prefill_alignment == 0) {
+            const auto tile = prefill_alignment;
+            const auto step = cap - cap % tile;
+            const auto cuts = 1 + (left - cap - 1) / step;
+            const auto minimum = left - cap - (cuts - 1) * step;
+            const auto target = 1 + (left - 1) / (cuts + 1);
+            const auto nearest = target / tile + (target % tile > tile / 2);
+            return std::clamp(nearest, 1 + (minimum - 1) / tile, step / tile) * tile;
+        }
         const auto even = 1 + (left - 1) / turns;
         if (prefill_alignment == 1) return even;
 
@@ -75,6 +90,9 @@ struct Row {
     std::unique_ptr<PrefillState>* decode_pause = nullptr;
     // Opt-in score of the selected token under the unscaled log-softmax.
     float* greedy_logprob = nullptr;
+    // Size of the original prompt window before the scheduler split it.
+    // Only cache.pending input tokens are readable. Zero for decode.
+    uint32_t prefill_window = 0;
 };
 
 // One scheduler grant spans the whole batch, including sampling and KV commits.
@@ -238,6 +256,11 @@ class Generation : public Model, public StepBatch {
         Row row(PageView cache) {
             Row next{prefill() ? prompt_.data() + cache.committed : &output_.back(),
                      cache, cache.committed + cache.pending >= prompt_.size()};
+            if (prefill()) {
+                const auto window = owner_.limits_.chunk;
+                const auto start = cache.committed - cache.committed % window;
+                next.prefill_window = std::min<uint32_t>(window, prompt_.size() - start);
+            }
             if (scored_ && next.need_logits) {
                 current_score_ = std::numeric_limits<float>::quiet_NaN();
                 next.greedy_logprob = &current_score_;

@@ -351,7 +351,12 @@ FP32 state remain owned by the session. Incomplete final blocks write
 only real positions. When the checkpoint dimensions, window and scratch space permit at least
 one blocked recurrence and a request caps prefill below the window size,
 the trial asks the scheduler to end intermediate turns on 16-row boundaries
-when possible without exceeding the cap or adding a turn. This changes rounding and still fails the full
+when the cap permits a whole tile. This may add turns. The original window
+size controls the attention and recurrent arithmetic even on a one-row
+tail. Only the pending rows can be read or committed. Caps below 16 still
+use best-effort alignment. Run `bash extensions/hybrid-cuda/check-windows.sh HOST DEPLOYMENT PROMPTS`
+with the trial deployment and timing panel to check greedy ID and score
+stability across splits. The trial still fails the full
 answer retention check. Do not ship the trial binaries.
 
 The trial compiler passes `--trial-prefill` directly to the plugin build

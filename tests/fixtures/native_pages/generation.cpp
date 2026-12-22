@@ -391,6 +391,37 @@ int main() {
                     assert(limits.prefill_work(start, left, cap) == expected);
                 }
     }
+    // Dynamic programming oracle: minimize aligned turns, then choose
+    // the first grant closest to the average, preferring shorter ties.
+    limits.preserve_tiles = true;
+    for (unsigned tile : {2u, 3u, 16u, 64u}) {
+        limits.prefill_alignment = tile;
+        for (unsigned cap = tile; cap <= 128; ++cap) {
+            unsigned turns[513] = {};
+            for (unsigned left = 1; left <= 512; ++left) {
+                unsigned best = left, distance = 513;
+                turns[left] = 1;
+                if (left > cap) {
+                    turns[left] = 513;
+                    for (unsigned n = tile; n <= cap; n += tile)
+                        turns[left] = std::min(turns[left], 1 + turns[left-n]);
+                    unsigned target = (left + turns[left] - 1) / turns[left];
+                    for (unsigned n = tile; n <= cap; n += tile) {
+                        unsigned delta = std::abs(int(n) - int(target));
+                        if (turns[left] == 1 + turns[left-n] && delta < distance) {
+                            distance = delta;
+                            best = n;
+                        }
+                    }
+                }
+                assert(limits.prefill_work(2*tile, left, cap) == best);
+            }
+        }
+    }
+    limits.prefill_alignment = 16;
+    assert(limits.prefill_work(0, 254, 127) == 80);
+    assert(limits.prefill_work(0, 30, 15) == 15);
+    limits.preserve_tiles = false;
     limits.prefill_alignment = 0;
     try { limits.pages(); assert(false); } catch (const std::invalid_argument&) {}
     check_scores();

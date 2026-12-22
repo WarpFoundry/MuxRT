@@ -110,11 +110,18 @@ class Decoder final : public llm::Generation {
             } else linear(x,group.weight,group.output,rows,group.width,s.hidden);
         }
     }
-    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live) {
+    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original) {
         if(l.state) {
             int space=n;
 #ifdef MUXRT_TRIAL_PREFILL
             int padded=chunk::padded_rows(n,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels);
+            if(original>n) {
+                // A tiny final grant still belongs to the original tiled scan.
+                // Reuse the otherwise idle rows after y for its operator records.
+                const bool tiled=chunk::padded_rows(original,s.taps,s.chunk,s.key,s.value,s.hidden,s.channels)!=0;
+                padded=tiled ? (n+15)/16*16 : 0;
+                if(tiled) tmp=y+original*s.hidden;
+            }
             if(padded) space=padded;
 #endif
             B *qkv=tmp,*z=qkv+space*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
@@ -147,8 +154,9 @@ class Decoder final : public llm::Generation {
                         save_tail<<<dim3(blocks,s.taps-1),128,0,stream>>>(qkv+(n+1-s.taps)*s.packed(),
                             history,s.packed(),s.taps-1);
                     } else {
-                        filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset);
-                        window=qkv;
+                        // Tiled scans reuse qkv as matrix storage after filtering.
+                        if(original<=n) window=qkv;
+                        filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset,window);
                     }
                     controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,prepared,
                         s.channels,s.key,s.value,paired ? s.channels : 0);
@@ -223,9 +231,18 @@ class Decoder final : public llm::Generation {
 #ifdef MUXRT_HYBRID_CUBLAS
             // Choose the arithmetic from the original prefill window. Trimming
             // dead queries must not change the score or probability precision.
+            int rows=n, end=first+n;
+#ifdef MUXRT_TRIAL_PREFILL
+            // Short grants must use the same arithmetic as the full prompt.
+            // Only plan with the full extent. KV reads stop at the live end.
+            if(original>n) {
+                rows=original;
+                end=first-first%s.chunk+original;
+            }
+#endif
             const int grant=!step && gemm && gemm->supports_batch()
-                ? attention_grant(n,first+n,s.heads,s.context,score_limit,
-                                  s.scratch(),size_t(out-scratch)+size_t(n)*s.q()) : 0;
+                ? attention_grant(rows,end,s.heads,s.context,score_limit,
+                                  s.scratch(),size_t(rows)*3*(s.hidden+s.q())) : 0;
 #endif
             first+=n-live;
             n=live;
@@ -301,7 +318,7 @@ class Decoder final : public llm::Generation {
                 else normalize(x,l.input,unit,s.hidden,s.eps,n);
                 CAPTURE(1,x,n,s.hidden);
                 CAPTURE(2,unit,n,s.hidden);
-                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live);
+                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window);
                 check(cudaGetLastError());
                 if(!live) {
 #ifdef MUXRT_CAPTURE_OPERANDS
@@ -359,7 +376,9 @@ class Decoder final : public llm::Generation {
         };
         Pick pick;
         size_t bytes=row.greedy_logprob ? sizeof(Pick) : sizeof(Choice);
-        if(n==1 && first>0 && row.need_logits && row.greedy_token) {
+        // A one-token prefill tail can have a different scan and attention
+        // plan. Keep it out of the per-slot decode graph cache.
+        if(n==1 && row.prefill_window<=1 && first>0 && row.need_logits && row.greedy_token) {
             DecodeInput current{tokens.ids[0],first};
 #ifdef MUXRT_CAPTURE_OPERANDS
             // Synchronous diagnostic copies cannot run inside CUDA capture.
@@ -396,7 +415,7 @@ class Decoder final : public llm::Generation {
 public:
     Decoder(ProgramMemory& pool,const Checkpoint& cp,const Json& plan)
         :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
-                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true,prefill_alignment(cp.shape)}),
+                     unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true,prefill_alignment(cp.shape),true}),
          s(cp.shape),decode(s.sessions*2) {
         // Keep enough independent work to fill the device before sharing
         // inputs across lanes. Inspect once outside graph capture.

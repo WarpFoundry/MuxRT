@@ -207,7 +207,7 @@ inline void residual_norm(B* x,const B* add,const B* w,B* y,int n,float eps,int 
 }
 
 // One thread owns the temporal window of one channel.
-__global__ void filter(B* x,B* history,const B* w,int channels,int taps,int rows,bool reset) {
+__global__ void filter(const B* x,B* history,const B* w,int channels,int taps,int rows,bool reset,B* result) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=channels) return;
     history+=i*(taps-1); w+=i*taps;
@@ -219,7 +219,7 @@ __global__ void filter(B* x,B* history,const B* w,int channels,int taps,int rows
         a=float(B(a+float(current)*float(w[taps-1])));
         for(int j=1;j<taps-1;++j) history[j-1]=history[j];
         history[taps-2]=current;
-        x[t*channels+i]=B(a*sigmoid(a));
+        result[t*channels+i]=B(a*sigmoid(a));
     }
 }
 

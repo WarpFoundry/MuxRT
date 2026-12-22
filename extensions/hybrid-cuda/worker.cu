@@ -233,7 +233,7 @@ int main(int argc,char** argv) try {
         return 0;
     }
     require(argc==1,"expected --inspect MODEL DESCRIPTOR");
-    CudaFixedPool pool;
+    CudaFixedPool pool(CudaFixedPool::Lifetime::LoadOnly);
     return serve_model([&](const fs::path& root,const Json& plan) {
         Checkpoint cp(root,read(root/"plugin.json"));
         return std::make_unique<Decoder>(pool,cp,plan);

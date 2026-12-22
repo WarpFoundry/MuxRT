@@ -78,3 +78,11 @@ extensions/hybrid-cuda/check-graphs.sh "$HOST" "$PT" "$ONNX" \
   replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json \
   replays/evidence/graph-checkpoint/native-hybrid/replay/unpacked.json
 ```
+
+The CUDA pool is sealed after loading. All persistent state and token
+scratch must be allocated before readiness. Greedy single-token replay
+reuses the unused prompt tail for attention scores when it fits. It
+distributes the key scan across positions and value reads across columns
+while retaining the original order of reductions. Multi-token prompts
+and shapes without sufficient space use block-local scores. Neither
+path allocates private-pool memory during generation.

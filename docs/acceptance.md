@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**单计划服务调度**　[0f274d94](../replays/evidence/graph-checkpoint/hyperflare-bf16/locality/) 的四轮复测中，16 和 128 token 的首 ID 和解码中位数均优于对照。512 token、逐题保留仍未过线。单核模式的部分 P99 间隔变长。
+
 **短行归一化**　[f466b8e3 双入口复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/short-rows/)中，512 token 后 15 步降至 68.24–70.64 ms，对照为 62.70–62.82 ms。长输入首 ID、全部解码档位和逐题保留仍未通过。
 
 **长输入注意力批处理**　[1b6ea51d 四轮复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/batched/)中，512 token 首 ID 为 23.83–23.98 ms，对照为 16.82–17.65 ms。两个入口各 480 个生成位置不变。解码及逐题保留仍未通过。

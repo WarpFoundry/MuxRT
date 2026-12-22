@@ -1,0 +1,300 @@
+{
+  "samples": [
+    {
+      "case": 0,
+      "length": 16,
+      "turn_ns": 63852976,
+      "span_ns": 64151000,
+      "device_ns": 63489980,
+      "forward_ns": 63559108,
+      "service_ns": 69331394
+    },
+    {
+      "case": 1,
+      "length": 128,
+      "turn_ns": 61918318,
+      "span_ns": 62115000,
+      "device_ns": 61603899,
+      "forward_ns": 61673941,
+      "service_ns": 62002275
+    },
+    {
+      "case": 2,
+      "length": 512,
+      "turn_ns": 63580714,
+      "span_ns": 63776000,
+      "device_ns": 63293435,
+      "forward_ns": 63362160,
+      "service_ns": 63727341
+    },
+    {
+      "case": 3,
+      "length": 16,
+      "turn_ns": 61362453,
+      "span_ns": 61565000,
+      "device_ns": 61077177,
+      "forward_ns": 61146622,
+      "service_ns": 61373729
+    },
+    {
+      "case": 4,
+      "length": 128,
+      "turn_ns": 61890492,
+      "span_ns": 62108000,
+      "device_ns": 61611960,
+      "forward_ns": 61679302,
+      "service_ns": 61921009
+    },
+    {
+      "case": 5,
+      "length": 512,
+      "turn_ns": 77498128,
+      "span_ns": 77758000,
+      "device_ns": 74397403,
+      "forward_ns": 74472025,
+      "service_ns": 63635700
+    },
+    {
+      "case": 6,
+      "length": 16,
+      "turn_ns": 61379726,
+      "span_ns": 61583000,
+      "device_ns": 61082074,
+      "forward_ns": 61151813,
+      "service_ns": 61311760
+    },
+    {
+      "case": 7,
+      "length": 128,
+      "turn_ns": 61874737,
+      "span_ns": 62056000,
+      "device_ns": 61582681,
+      "forward_ns": 61649813,
+      "service_ns": 80226213
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "turn_ns": 63591785,
+      "span_ns": 63808000,
+      "device_ns": 63293110,
+      "forward_ns": 63362263,
+      "service_ns": 63609653
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "turn_ns": 61322693,
+      "span_ns": 61510000,
+      "device_ns": 61052024,
+      "forward_ns": 61119959,
+      "service_ns": 61195572
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "turn_ns": 61866106,
+      "span_ns": 62078000,
+      "device_ns": 61589946,
+      "forward_ns": 61657369,
+      "service_ns": 61944366
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "turn_ns": 63559231,
+      "span_ns": 63795000,
+      "device_ns": 63275548,
+      "forward_ns": 63344860,
+      "service_ns": 63607140
+    },
+    {
+      "case": 12,
+      "length": 16,
+      "turn_ns": 61323139,
+      "span_ns": 61540000,
+      "device_ns": 61046196,
+      "forward_ns": 61114215,
+      "service_ns": 61573284
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "turn_ns": 61838598,
+      "span_ns": 62030000,
+      "device_ns": 61559481,
+      "forward_ns": 61627797,
+      "service_ns": 61880363
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "turn_ns": 63561084,
+      "span_ns": 63762000,
+      "device_ns": 63277813,
+      "forward_ns": 63346443,
+      "service_ns": 72750460
+    },
+    {
+      "case": 15,
+      "length": 16,
+      "turn_ns": 61321593,
+      "span_ns": 61532000,
+      "device_ns": 61053849,
+      "forward_ns": 61121784,
+      "service_ns": 61376660
+    },
+    {
+      "case": 16,
+      "length": 128,
+      "turn_ns": 61873595,
+      "span_ns": 62066000,
+      "device_ns": 61588345,
+      "forward_ns": 61657921,
+      "service_ns": 61942472
+    },
+    {
+      "case": 17,
+      "length": 512,
+      "turn_ns": 63568038,
+      "span_ns": 63762000,
+      "device_ns": 63275670,
+      "forward_ns": 63345044,
+      "service_ns": 63650913
+    },
+    {
+      "case": 18,
+      "length": 16,
+      "turn_ns": 81625087,
+      "span_ns": 81951000,
+      "device_ns": 79765147,
+      "forward_ns": 79841532,
+      "service_ns": 61388016
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "turn_ns": 61872957,
+      "span_ns": 62055000,
+      "device_ns": 61582109,
+      "forward_ns": 61651358,
+      "service_ns": 61907897
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "turn_ns": 63577932,
+      "span_ns": 63767000,
+      "device_ns": 63296089,
+      "forward_ns": 63364818,
+      "service_ns": 63659969
+    },
+    {
+      "case": 21,
+      "length": 16,
+      "turn_ns": 61358978,
+      "span_ns": 61551000,
+      "device_ns": 61081878,
+      "forward_ns": 61150351,
+      "service_ns": 61535654
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "turn_ns": 61855700,
+      "span_ns": 62057000,
+      "device_ns": 61570170,
+      "forward_ns": 61638616,
+      "service_ns": 61888401
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "turn_ns": 63610471,
+      "span_ns": 63863000,
+      "device_ns": 63320825,
+      "forward_ns": 63389249,
+      "service_ns": 63707268
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "turn_ns": 61309192,
+      "span_ns": 61513000,
+      "device_ns": 61031446,
+      "forward_ns": 61098757,
+      "service_ns": 61337471
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "turn_ns": 61865513,
+      "span_ns": 62092000,
+      "device_ns": 61585589,
+      "forward_ns": 61655332,
+      "service_ns": 61952589
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "turn_ns": 63576508,
+      "span_ns": 63794000,
+      "device_ns": 63294551,
+      "forward_ns": 63363010,
+      "service_ns": 63658744
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "turn_ns": 61349695,
+      "span_ns": 61543000,
+      "device_ns": 61072121,
+      "forward_ns": 61141041,
+      "service_ns": 61777994
+    },
+    {
+      "case": 28,
+      "length": 128,
+      "turn_ns": 61884911,
+      "span_ns": 62084000,
+      "device_ns": 61604885,
+      "forward_ns": 61672384,
+      "service_ns": 75622256
+    },
+    {
+      "case": 29,
+      "length": 512,
+      "turn_ns": 63612854,
+      "span_ns": 63842000,
+      "device_ns": 63330904,
+      "forward_ns": 63398536,
+      "service_ns": 63503291
+    }
+  ],
+  "medians_ms": [
+    {
+      "length": 16,
+      "span": 61.5415,
+      "turn": 61.336417,
+      "stream": 61.062985,
+      "forward": 61.1314125,
+      "service": 61.382338
+    },
+    {
+      "length": 128,
+      "span": 62.0615,
+      "turn": 61.8695315,
+      "stream": 61.584135,
+      "forward": 61.653345,
+      "service": 61.943419
+    },
+    {
+      "length": 512,
+      "span": 63.7945,
+      "turn": 63.57722,
+      "stream": 63.2938305,
+      "forward": 63.3626365,
+      "service": 63.6548285
+    }
+  ]
+}

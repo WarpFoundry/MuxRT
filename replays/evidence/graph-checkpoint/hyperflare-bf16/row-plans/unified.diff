@@ -1,0 +1,31 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -57,7 +57,7 @@
+     #endif
+     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+         // Preserve the scalar reduction on incomplete tiles and decode rows.
+-        int bulk=gemm && n%16==0 ? rows/16*16 : 0;
++        int bulk=gemm && n%16==0 && rows>1 ? rows : 0;
+         if(bulk) {
+             #ifdef MUXRT_HYBRID_LT
+             if(!plans->product(w,x,y,n,bulk,k))
+@@ -214,8 +214,8 @@
+                 normalize_scores<<<s.heads,32>>>(scores,s.context,step);
+                 read_values<<<dim3((s.dim+31)/32,s.heads),dim3(32,8)>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
+             #ifdef MUXRT_HYBRID_CUBLAS
+-            } else if(!step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
+-                      (first+n)%16==0 && size_t(first+n)*sizeof(float)<=score_limit &&
++            } else if(!step && gemm && gemm->supports_batch() && n>1 &&
++                      size_t(first+n)*sizeof(float)<=score_limit &&
+                       size_t(out-scratch)+size_t(n)*s.q()+size_t(n)*s.heads*(first+n)<=s.scratch()) {
+                 batched_attention(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first+n);
+             #endif
+@@ -272,7 +272,7 @@
+                 // incomplete rows on the original projection schedule.
+                 B* activation=gate;
+                 const int elements=live*s.inner;
+-                const int tiled=live/16*16;
++                const int tiled=live>1 ? live : 0;
+                 if(tiled && l.up==l.gate+size_t(s.inner)*s.hidden &&
+                    3ull*total+3ull*elements<=s.scratch()) {
+                     linear(unit,l.gate,gate,tiled,2*s.inner,s.hidden);

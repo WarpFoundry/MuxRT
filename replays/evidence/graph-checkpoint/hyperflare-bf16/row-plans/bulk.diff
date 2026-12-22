@@ -1,0 +1,20 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -57,7 +57,7 @@
+     #endif
+     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+         // Preserve the scalar reduction on incomplete tiles and decode rows.
+-        int bulk=gemm && n%16==0 ? rows/16*16 : 0;
++        int bulk=gemm && n%16==0 && rows>1 ? rows : 0;
+         if(bulk) {
+             #ifdef MUXRT_HYBRID_LT
+             if(!plans->product(w,x,y,n,bulk,k))
+@@ -272,7 +272,7 @@
+                 // incomplete rows on the original projection schedule.
+                 B* activation=gate;
+                 const int elements=live*s.inner;
+-                const int tiled=live/16*16;
++                const int tiled=live>1 ? live : 0;
+                 if(tiled && l.up==l.gate+size_t(s.inner)*s.hidden &&
+                    3ull*total+3ull*elements<=s.scratch()) {
+                     linear(unit,l.gate,gate,tiled,2*s.inner,s.hidden);

@@ -1,6 +1,8 @@
 # 需求、实现与提交对照
 
 ## Hyperflare 首版验收进度（2026-12-22）
+**尾段调度**　[五种执行计划](../replays/evidence/graph-checkpoint/hyperflare-bf16/row-plans/) 均未通过逐题保留。合并投影和注意力调整产生 6 个单独调整时没有的选择变化，未采用。
+
 **安装包验收**　[两套包的双图实测](../replays/evidence/graph-checkpoint/hyperflare-bf16/bundle-check/) 默认包 512 首 ID 慢 2.106–2.365 ms，漏对照 3 题。测试包四轮时延通过，仍漏对照 1 题。两版各 300 轮双模型测试通过，均不可发布。
 
 **旋转位置编码回放**　[跨项目验证](../replays/evidence/graph-checkpoint/hyperflare-bf16/rotary/) 测试版 10 组旋转系数数值对齐，108/384，仍漏 1 题，自然前缀匹配降至 427/480，未通过。

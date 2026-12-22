@@ -1,0 +1,24 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -233,6 +233,21 @@
+         int n=row.cache.pending,first=row.cache.committed;
+         require(row.cache.count==1 && row.cache.ids[0]<s.sessions && n>0 && n<=s.chunk &&
+                 first+n<=s.context,"invalid session range");
++        // Only complete tiles enter the parallel plan. Run the rest from
++        // committed state on the same stream with the short-row plan.
++        if(n>16 && n%16) {
++            auto prefix=row,tail=row;
++            int bulk=n/16*16;
++            prefix.cache.pending=bulk;
++            prefix.need_logits=false;
++            prefix.greedy_token=nullptr;
++            prefix.greedy_logprob=nullptr;
++            tail.cache.committed+=bulk;
++            tail.cache.pending-=bulk;
++            tail.tokens+=bulk;
++            step_row(prefix);
++            return step_row(tail);
++        }
+         const int total=n*s.hidden;
+         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
+         TokenWindow tokens{};

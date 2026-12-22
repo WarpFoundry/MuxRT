@@ -1,14 +1,16 @@
 #!/bin/bash
 # No arguments checks the repository. A directory checks the staged Linux package.
 set -euo pipefail
-names='(^|/)(__pycache__|\.venv|pyvenv\.cfg|pyproject\.toml|requirements[^/]*\.txt|Pipfile(\.lock)?|uv\.lock|poetry\.lock|site-packages|dist-packages|[^/]+\.(dist|egg)-info|libpython[^/]*|python[23]?([.][0-9]+)?)(/|$)|\.(py[coiwxz]?|pxd|ipynb|whl|egg)(\.|$)'
-tools='(^|[^[:alnum:]_])(python([23]([.][0-9]+)?)?|pip[23]?|pyo3|libpython|Py_Initialize|pybind11|maturin|virtualenv|PYTHONPATH|PYTHONHOME|Python[.]h|cpython|cython)([^[:alnum:]_]|$)|actions/setup-python'
+names='(^|/)(__pycache__|[.]pytest_cache|[.]mypy_cache|[.]python-version|tox[.]ini|pdm[.]lock|\.venv|pyvenv\.cfg|pyproject\.toml|requirements[^/]*\.txt|Pipfile(\.lock)?|uv\.lock|poetry\.lock|site-packages|dist-packages|[^/]+\.(dist|egg)-info|libpython[^/]*|python[23]?([.][0-9]+)?)(/|$)|\.(py[cdoiwxz]?|pxd|pxi|ipynb|whl|egg)(\.|$)'
+tools='(^|[^[:alnum:]_])(python([23]([.][0-9]+)?)?|pypy[23]?|pip[23]?([.][0-9]+)?|pyo3|libpython|Py_Initialize|pybind11|maturin|virtualenv|PYTHONPATH|PYTHONHOME|Python[.]h|cpython|cython)([^[:alnum:]_]|$)|actions/setup-python|[.]py[cdoiwxz]?([^[:alnum:]_]|$)'
 if (( $# == 0 )); then
     files=$(git ls-files --cached --others --exclude-standard)
     if grep -Ei "$names" <<<"$files"; then exit 1; fi
     # Include extensionless launchers, Makefiles and dependency lockfiles.
+    # Frozen results and the embedding corpus contain literal text, not launch settings.
     if git grep --untracked -nIiE "$tools" -- \
-        ':!*.md' ':!*.json' ':!*.jsonl' ':!*.gz' \
+        ':!*.md' ':!*.gz' ':!replays/evidence/*.json' ':!replays/evidence/*.jsonl' \
+        ':!replays/benchmarks/decoder_contention/long_embedding_input.json' \
         ':!.github/scripts/check-native.sh' ':!.github/scripts/smoke-release.sh'; then
         echo 'Unexpected interpreter dependency in native code or tooling' >&2
         exit 1
@@ -32,7 +34,8 @@ while IFS= read -r file; do
             echo "Unexpected runtime dependency in $file" >&2
             exit 1
         fi
-    elif [[ -x $file ]] && grep -iEq "$tools" "$file"; then
+    elif [[ -x $file || $file == *.json || $file == *.jsonl || $file == *.toml || $file == *.sh ]] &&
+        grep -IiEq "$tools" "$file"; then
         echo "Unexpected interpreter in $file" >&2
         exit 1
     fi

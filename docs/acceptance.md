@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## 原生配置检查（2026-12-22）
+
+`.github/scripts/check-native.sh` 已通过工作树检查。临时仓库和模拟发行目录各拒绝了六个反例，覆盖 JSON 和 JSONL 中的解释器或脚本命令、扩展模块、构建包含文件、解释器版本文件和 Shell 启动器。历史报告和固定的嵌入输入保留原文。旧脚本命令仅记录历史执行环境，原生化前的文件可查提交 3365993b。当前操作见[原生部署说明](graph-runtime.md)。
+
 ## 离线选型与原生续写检查（2026-12-22）
 
 MuxRT 6c19f761 与 AxonMill 73f61dd 在 RTX 5060 Ti 上使用 SmolLM2-135M-Instruct BF16。按[离线构建说明](graph-runtime.md#check-continuations-during-offline-plan-selection)设置三条独立提示，分别生成 8、4、1 个 ID。AxonMill a918998 的 `evidence/decoder-continuations` 保存实测记录和复算工具。两次导入都测了 17 个内置计划（含原计划），另测外部提案与原计划。全部匹配独立提示的输出。丢弃有并行 GPU 任务的试跑后重新测量内置计划。初筛胜出项在留出样本上首 ID 未达原计划速度，保留原计划。
@@ -115,7 +119,7 @@ Torch Export 独立生成获选部署。另用同一份计划直接对 PT2 执�
 
 图构建器的 `--prepare-ir` 直接生成能力报告，移除构造部署清单后再抽取能力的路径。报告不再带未规划图的临时槽和工作空间，部署映射保留实际计划的开销。两边都拒绝只有来源名称、缺少图与权重摘要的旧映射。旧输入需从原始导出重新准备。
 
-[共享词表生成回归](../builders/graph/check_generation.py)使用当前构建代码、AxonMill 的 prefix.py 与 2b25b545 预览包中的宿主及图执行器，在 RTX 5060 Ti 通过。调用 transposed_head_check，两个入口各从原图执行完整前向，再导出逻辑图与能力、规划、重新装载并生成。35 行容量、48 个词元、16 维。两份 graph.json 仅 sources 不同，权重与 target.json 逐字节一致。3 和 18 个输入词元分别生成 25 和 13 个词元，run 与 stream --reuse 的 ID 和跟踪分数一致，ID 与 Torch 重算相同，分数按原回归容差检查。此项只证明小图和接口行为，实际发布门槛保持不变。
+共享词表生成回归使用当前构建代码、AxonMill 的 prefix.py 与 2b25b545 预览包中的宿主及图执行器，在 RTX 5060 Ti 通过。调用 transposed_head_check，两个入口各从原图执行完整前向，再导出逻辑图与能力、规划、重新装载并生成。35 行容量、48 个词元、16 维。两份 graph.json 仅 sources 不同，权重与 target.json 逐字节一致。3 和 18 个输入词元分别生成 25 和 13 个词元，run 与 stream --reuse 的 ID 和跟踪分数一致，ID 与 Torch 重算相同，分数按原回归容差检查。此项只证明小图和接口行为，实际发布门槛保持不变。
 
 ## 双入口首次输出分歧（2026-12-22）
 
@@ -125,7 +129,7 @@ Torch Export 独立生成获选部署。另用同一份计划直接对 PT2 执�
 
 [历史面板回放](../replays/evidence/graph-checkpoint/order-screen/results.json)使用五组旧记录。合并顺序时有 13 个场景与长度组合通过，两种顺序分别复核后全部保留对照计划。共同失败项是对照先执行时的预填充。没有新增 GPU 测速。五组中可能复用相同面板，计数不能作为独立样本推算总体收益。
 
-从仓库根目录执行 `PYTHONPATH="$AXONMILL" python3 -B replays/evidence/graph-checkpoint/order-screen/replay.py`，AXONMILL 指向优化器源码根目录。按共享工作进程所需的会话预算筛选，排除预算不足造成的拒绝。打包流程见[图构建器说明](../builders/graph/README.md)。
+历史回放使用当时版本的离线优化器。按共享工作进程所需的会话预算筛选，排除预算不足造成的拒绝。当前打包流程见[原生部署说明](graph-runtime.md)。
 
 ## Hyperflare 单卡独立服务对照（2026-12-22）
 
@@ -1432,7 +1436,7 @@ ONNX 和 Torch 各自先经共享服务运行两次，再用同一个常驻 SDK 
 ## 固定原生执行器后接入共享分数的双分支图
 
 2026-12-21，RTX 5060 Ti，MuxRT `1f6eb909`，AxonMill `c60918f`。
-[验证程序](../replays/benchmarks/graph_history.py)只提供 BF16 前向、权重和测试输入。
+验证程序只提供 BF16 前向、权重和测试输入。
 两个分支共享分数矩阵，各自使用不同掩码和值投影，汇合后再和输入相乘。
 两种导出格式通过相同的 MuxRT 安装目录和原生 worker，未增加插件和算子。
 AxonMill 根据实际掩码与原生检查结果生成计划。运行时将主程序、CUDA 探测器和
@@ -1944,7 +1948,7 @@ GPU 状态等影响，不能单独归因于 CUDA 上下文。后两列来自[跨
 ## 解码器注意力标准算子迁移
 
 AxonMill `ca54f9c` 移除文本导出的私有 RoPE 和因果 GQA 算子。MuxRT 在构建器中校验
-[完整 ATen 数据流](../builders/graph/torch_attention.py)，拒绝错误旋转方向、缩放系数、
+完整 ATen 数据流，拒绝错误旋转方向、缩放系数、
 掩码边界以及额外消费者。保留旧图读取兼容，原生 CUDA 指令和计划协议不变。
 
 | 模型 | Torch 调用 | 私有调用 | RoPE / GQA | 逻辑节点 | 独立 Torch 前向输出 |
@@ -2674,7 +2678,7 @@ Whisper 首轮使用页锁定内存时从 43.96 增至 48.02 ms，改回普通�
 
 ## 原生权重读取器迁移
 
-以 85486130 为对照，从独立源码目录构建 Dense、Omni、SD15、Whisper 和 DDPM 五个 CUDA 插件。相同 RTX 5060 Ti、原始检查点及请求下，逐一比较检查结果、执行步数和完整输出的 SHA-256。[回放工具](../replays/benchmarks/native_stock/checkpoint_reader.py)在结果不一致时终止。[六组通过记录](../replays/evidence/graph-checkpoint/native-weights.jsonl)只保存匹配后的摘要。
+以 85486130 为对照，从独立源码目录构建 Dense、Omni、SD15、Whisper 和 DDPM 五个 CUDA 插件。相同 RTX 5060 Ti、原始检查点及请求下，逐一比较检查结果、执行步数和完整输出的 SHA-256。回放工具在结果不一致时终止。[六组通过记录](../replays/evidence/graph-checkpoint/native-weights.jsonl)只保存匹配后的摘要。
 
 | 检查点 | 输入 | 对比项 |
 |---|---|---|
@@ -3163,7 +3167,7 @@ RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528。沿用下节配置和 AB
 [检查流程与复现命令](../builders/graph/README.md#原生图检查与会话预算)。删除 Python 中重复的临时槽分配、状态页计费、融合节点改线、阶段和执行计划生成。两入口调用同一原生图检查器，与加载共用前缀验证、物理节点生成及 bind_scratch。基础图可独立运行。检查、装载各自校验因果掩码，装载再次验证执行计划、状态及额度。
 
 - 在 CUDA_VISIBLE_DEVICES 为空时打包 SmolLM2-135M-Instruct BF16，容量 32、批宽 4。Torch、ONNX 各自的 muxrt_model.json 与迁移前相同。恢复设备后各回放 8 个请求，生成 ID 均与旧记录相同。graph_gates 用同一部署计划比较旧程序与新程序，逐位置 logits 相等。
-- [槽位回归](../builders/graph/check.py)构造宽窄交替的分支图。旧版 64ef2028 打包器给出 4 MiB，新规划器复用 1,572,864 字节大槽和两个 32,768 字节小槽，合计 1,638,400 字节，准入额度 2 MiB。实际执行成功，改成 1 MiB 后装载拒绝。这是专门构造的用例，不能据此推断所有模型的显存降幅。
+- 槽位回归构造宽窄交替的分支图。旧版 64ef2028 打包器给出 4 MiB，新规划器复用 1,572,864 字节大槽和两个 32,768 字节小槽，合计 1,638,400 字节，准入额度 2 MiB。实际执行成功，改成 1 MiB 后装载拒绝。这是专门构造的用例，不能据此推断所有模型的显存降幅。
 - AxonMill `1f9e017` 将前缀分析改为分块计算权重摘要、按行读取掩码。269,038,208 字节的权重上，两版各重复三次，输出计划逐字节一致。独立 Python 进程峰值 RSS 中位数从 280,196 KiB 降为 19,664 KiB。该数字只计离线分析进程。
 
 ## 扩散图多读取方通道视图
@@ -3212,7 +3216,7 @@ MuxRT `d2834e7b`、`24da5705`，AxonMill `1bdd026`。RTX 5060 Ti，Torch 2.14.0+
 
 MuxRT `4957c88d`，AxonMill `3c00143`。导出端删除两套 TorchScript ONNX 符号注册，从同一份 Torch Export 捕获写出标准域 opset 23 文件。两个检查点重复导出的 ONNX 文件摘要稳定。导入端删除原先的两个私有 ONNX 域分支，按算子语义、标量、形状及连线匹配。旧自定义域文件须[重新导出](../builders/graph/README.md#标准-onnx-迁移与独立验证)。原生部署不依赖 ONNX Runtime。仅覆盖已支持的静态子集。
 
-- DDPM CIFAR-10 32 FP32 的两个入口产出相同的 185 节点描述文件，与已发布在仓库中的描述文件逐字节一致。相同二进制的 SDK 和服务通过[改图及非法输入测试](../replays/benchmarks/native_stock/denoise_import.py)。独立 ONNX Runtime 1.32 CPU 回放三个时间步，相对 Diffusers 的最大绝对误差为 6.20e-6。
+- DDPM CIFAR-10 32 FP32 的两个入口产出相同的 185 节点描述文件，与已发布在仓库中的描述文件逐字节一致。相同二进制的 SDK 和服务通过改图及非法输入测试。独立 ONNX Runtime 1.32 CPU 回放三个时间步，相对 Diffusers 的最大绝对误差为 6.20e-6。
 - SmolLM2-135M-Instruct BF16 的两个入口产出相同的 483 节点、274 份常量和 60 份历史状态。ONNX 导入在禁用 Torch 的子进程中执行。RTX 5060 Ti 上[原生重算与增量](../replays/evidence/graph-checkpoint/standard-native.json)的 logits 最大差为零。与 Transformers 相同前缀的 256 个位置仍有 2 个首选 token 不同。未通过严格精度验收。
 - [独立 CPU 检查](../replays/evidence/graph-checkpoint/standard-onnx.json)使用连续编号 0 至 31 作为另一组输入。本机 ONNX Runtime CPU 缺少 BF16 Gemm，改用 ONNX 1.24 ReferenceEvaluator 执行原始 BF16 图。位置 8、23、26 与 Transformers 的首选 token 不同，最大 logits 绝对误差为 7.515625。已验证严格检查返回失败。该结果与 MuxRT 的 GPU 回放分别统计。
 
@@ -3361,7 +3365,7 @@ MuxRT `0c7e79f6` 与 `4cc9104b`，AxonMill `bd6d204`。RTX 5060 Ti 上使用原�
 
 AxonMill `7182f2e`、MuxRT `292ad78e`。在 RTX 5060 Ti 使用下文的 SmolLM2-135M-Instruct 原始 BF16 检查点。两种来源均由 483 个逻辑节点生成 30 对候选。两个阶段各自的物理节点数含采样从 484 降至 454。每行少写入再读取 30 个宽 1536 的 BF16 中间张量，逻辑读写量减少 184320 字节。此计算不代表实测显存流量或峰值。
 
-[对照脚本](../replays/benchmarks/graph_gates.py)对同一份图、权重和工作进程分别加载两份计划。固定输入 ID 0 至 15，逐元素对照 16 × 49152 个 logits，最大绝对差 0。两边生成的 17 个 ID 一致。按对交替先后顺序，预热 4 对后记录 24 对。下表为 SDK 含本地通信的耗时中位数，单位毫秒。
+对照脚本对同一份图、权重和工作进程分别加载两份计划。固定输入 ID 0 至 15，逐元素对照 16 × 49152 个 logits，最大绝对差 0。两边生成的 17 个 ID 一致。按对交替先后顺序，预热 4 对后记录 24 对。下表为 SDK 含本地通信的耗时中位数，单位毫秒。
 
 | 来源 | 首个 ID 独立算子 → 融合 | 融合更快 | 续写 16 个 ID 独立算子 → 融合 | 融合更快 |
 |---|---:|---:|---:|---:|
@@ -3393,7 +3397,7 @@ SDK 与服务通过 RMS 宽度 1、127、128、129、255、256、257、513 的�
 
 **原生路径一致，外部参考尚未完全对齐。** MuxRT `364671fb`、`f8f2bc26` 与 AxonMill `9e9e40e`。在 RTX 5060 Ti 上测试 SmolLM2-135M-Instruct，原始 BF16 权重，30 层，9 个查询头、3 个 KV 头，词表 49152。容量 32，未剪枝、量化或使用投机解码。外部适配器读取本地检查点，冻结已有层前向，导出前检查完整输入的 CPU BF16 参考。ONNX 使用显式扩展域，单独在禁止导入 Torch 的子进程验证。两种图产生相同的图和权重摘要，共 483 个节点，274 个常量。AxonMill 从注意力依赖推导出 60 组键值历史，MuxRT 另持有采样反馈页。
 
-[测试脚本](../replays/benchmarks/graph_checkpoint.py)在共享服务检查贪心生成，每条提示生成 16 个 ID。在 Rust SDK 固定参考前缀，逐位置比较整个词表的 logits。参考为 Transformers 5.25.1 的 eager 模式，CUDA BF16，每步禁用缓存并完整重算。8 条提示中前 3 条参与过实现调试。测试集过小，不能衡量任务准确率。
+测试脚本在共享服务检查贪心生成，每条提示生成 16 个 ID。在 Rust SDK 固定参考前缀，逐位置比较整个词表的 logits。参考为 Transformers 5.25.1 的 eager 模式，CUDA BF16，每步禁用缓存并完整重算。8 条提示中前 3 条参与过实现调试。测试集过小，不能衡量任务准确率。
 
 | 检查 | 结果 |
 |---|---|
@@ -3410,9 +3414,9 @@ SDK 与服务通过 RMS 宽度 1、127、128、129、255、256、257、513 的�
 
 MuxRT `d5be573d`、`8627790f` 和 AxonMill `31288c6`。硬件为 RTX 5060 Ti，CUDA 工作进程按 sm_120 构建。以下为 MuxRT 内部对照。使用同一份 BF16 测试权重和固定计算图，改变单请求的提示块上限。
 
-**正确性。** [生成回放](../builders/graph/check_generation.py)经 Torch 与 ONNX 双入口、服务和 SDK 验证。每种来源的 6 个请求共 141 个位置，块上限 1、7、16 及强制重算逐位置 logits 相对 PyTorch 完整重算最大绝对误差为 0，生成 ID 一致。34 个提示加 2 个新 ID 分别需要 35、8、4 轮。最后一种的预填充块依次为 16、16、2，随后单步解码。[在线续写](../builders/graph/check_resume.py)另测在第 11 和 19 个位置暂停，按 11、5、3、13、2 行提交，所有位置和读页数符合预期。主机注入验证页尾、容量越界和状态行数与阶段进度不一致时回滚。主机回归 5 项、CUDA 回归 2 项、AxonMill 计划单测 6 项通过。
+**正确性。** 生成回放经 Torch 与 ONNX 双入口、服务和 SDK 验证。每种来源的 6 个请求共 141 个位置，块上限 1、7、16 及强制重算逐位置 logits 相对 PyTorch 完整重算最大绝对误差为 0，生成 ID 一致。34 个提示加 2 个新 ID 分别需要 35、8、4 轮。最后一种的预填充块依次为 16、16、2，随后单步解码。在线续写另测在第 11 和 19 个位置暂停，按 11、5、3、13、2 行提交，所有位置和读页数符合预期。主机注入验证页尾、容量越界和状态行数与阶段进度不一致时回滚。主机回归 5 项、CUDA 回归 2 项、AxonMill 计划单测 6 项通过。
 
-**延迟。** [测量脚本](../replays/benchmarks/graph_prefill.py)使用容量 144、宽度 16、词表 37 的训练样例。每种来源独立装载一次，关闭算子采样，复用同一 SDK 进程，4 对预热后轮换顺序测量 24 对。首段从写入 128 个提示 ID 到读出第一个生成 ID，续段从续写请求到读出余下 16 个 ID。两段计时均包含本地管道与 SDK 调用。每次校验全部 ID。[原始样本及摘要](../replays/evidence/graph-prefill/paired.json)包含工作进程、图与权重摘要。
+**延迟。** 测量脚本使用容量 144、宽度 16、词表 37 的训练样例。每种来源独立装载一次，关闭算子采样，复用同一 SDK 进程，4 对预热后轮换顺序测量 24 对。首段从写入 128 个提示 ID 到读出第一个生成 ID，续段从续写请求到读出余下 16 个 ID。两段计时均包含本地管道与 SDK 调用。每次校验全部 ID。[原始样本及摘要](../replays/evidence/graph-prefill/paired.json)包含工作进程、图与权重摘要。
 
 | 来源 | 逐行首段中位数 | 16 行首段中位数 | 逐行续段中位数 | 16 行续段中位数 |
 |---|---:|---:|---:|---:|
@@ -3425,15 +3429,15 @@ MuxRT `d5be573d`、`8627790f` 和 AxonMill `31288c6`。硬件为 RTX 5060 Ti，C
 
 MuxRT `4d8d6d8b`、`e3797b4d` 和 `89a913af` 配合 AxonMill `802749f`。测试平台为 RTX 5060 Ti。复现使用[图导入与生成命令](../builders/graph/README.md)，固定计划和外部计划使用同一个 CUDA 工作进程二进制。
 
-**在线续写。** [共享服务及 SDK 回放](../builders/graph/check_resume.py)分别从 Torch 和 ONNX 导入同一个小型 BF16 检查点。一次按 14、16、3 个生成 ID 分段，另一次按 16、16、2 个输入 ID 追加提示后再预测 2 个 ID。两种请求均在已处理 16 和 32 个位置时等待输入。轨迹核对了全部 35 个位置与每个位置的 logits。每步只计算一行，注意力读页数按 1、2、3 递增，输出与不中断执行相同。共享服务另测非法序号、越界 ID、超容量续写被拒绝后原序号重试，以及取消等待会话后的单槽再准入。[主机测试](../tests/fixtures/execution_plan/paged_rows.cpp)检查拒绝后原页地址和分配次数保持不变。进程重启和跨设备恢复未覆盖。
+**在线续写。** 共享服务及 SDK 回放分别从 Torch 和 ONNX 导入同一个小型 BF16 检查点。一次按 14、16、3 个生成 ID 分段，另一次按 16、16、2 个输入 ID 追加提示后再预测 2 个 ID。两种请求均在已处理 16 和 32 个位置时等待输入。轨迹核对了全部 35 个位置与每个位置的 logits。每步只计算一行，注意力读页数按 1、2、3 递增，输出与不中断执行相同。共享服务另测非法序号、越界 ID、超容量续写被拒绝后原序号重试，以及取消等待会话后的单槽再准入。[主机测试](../tests/fixtures/execution_plan/paged_rows.cpp)检查拒绝后原页地址和分配次数保持不变。进程重启和跨设备恢复未覆盖。
 
-**转置键复用。** [双层注意力回放](../builders/graph/check_prefix.py)中，35 × 8 的因果样例两层均以同一张量产生键和值。固定增量计划持有 5 组历史，调用图算子 595 次。外部增量计划持有 3 组历史，调用 525 次。二者均计算每层 630 个分数，最大绝对误差为 0。篡改第二层转置的来源为同形的第一层输入后，装载被拒绝。不同投影不能按形状合并。算子调用统计来自执行轨迹，不代表 CUDA 内核启动总数、显存峰值或吞吐收益。
+**转置键复用。** 双层注意力回放中，35 × 8 的因果样例两层均以同一张量产生键和值。固定增量计划持有 5 组历史，调用图算子 595 次。外部增量计划持有 3 组历史，调用 525 次。二者均计算每层 630 个分数，最大绝对误差为 0。篡改第二层转置的来源为同形的第一层输入后，装载被拒绝。不同投影不能按形状合并。算子调用统计来自执行轨迹，不代表 CUDA 内核启动总数、显存峰值或吞吐收益。
 
 主机回归 5 项、CUDA 回归 2 项、AxonMill 计划单测 6 项通过。完整前向、非因果重算和两种输入的生成回归通过。
 
 ## 双入口自回归 token 反馈
 
-MuxRT `b1d57ea2` 和 AxonMill `f4a672a` 通过[生成回放](../builders/graph/check_generation.py)。在 RTX 5060 Ti 上，以固定种子训练一份含嵌入、因果注意力、残差和词表投影的 BF16 测试模型，容量 35，特征宽度 16，词表大小 37。先从同一权重分别导出 Torch 和 ONNX，检查无计划的完整前向，再用独立进程分别生成增量计划和强制重算计划。原生测试同时覆盖共享服务和直接 Rust SDK。
+MuxRT `b1d57ea2` 和 AxonMill `f4a672a` 通过生成回放。在 RTX 5060 Ti 上，以固定种子训练一份含嵌入、因果注意力、残差和词表投影的 BF16 测试模型，容量 35，特征宽度 16，词表大小 37。先从同一权重分别导出 Torch 和 ONNX，检查无计划的完整前向，再用独立进程分别生成增量计划和强制重算计划。原生测试同时覆盖共享服务和直接 Rust SDK。
 
 | 来源 | 执行策略 | 每入口请求数 | 每入口推进步数 | 相对 PyTorch 逐步重算的 logits 最大绝对误差 |
 |---|---|---:|---:|---:|
@@ -3448,7 +3452,7 @@ MuxRT `b1d57ea2` 和 AxonMill `f4a672a` 通过[生成回放](../builders/graph/c
 
 ## 从双前端推导有界前缀状态
 
-`ae3d81df` 和 `f9ee7012` 在 RTX 5060 Ti 上完成[双层 BF16 注意力回放](../builders/graph/check_prefix.py)。Torch 和 ONNX 各生成自动选择与强制重算两种制品，通过共享服务和直接 SDK 逐一核对长度 1 至容量的全部前缀，再换一份三行输入验证会话隔离。严格因果组容量为 6 和 35，特征宽度 8。有限偏置组为 6 × 6，无掩码组为 6 × 8。全部与 PyTorch 当前长度完整重算的最大绝对误差为 0。后两组的旧行确实随前缀变化，运行时均执行重算。保留复用声明并修改未来位置的负无穷掩码后，CUDA 装载拒绝该制品。
+`ae3d81df` 和 `f9ee7012` 在 RTX 5060 Ti 上完成双层 BF16 注意力回放。Torch 和 ONNX 各生成自动选择与强制重算两种制品，通过共享服务和直接 SDK 逐一核对长度 1 至容量的全部前缀，再换一份三行输入验证会话隔离。严格因果组容量为 6 和 35，特征宽度 8。有限偏置组为 6 × 6，无掩码组为 6 × 8。全部与 PyTorch 当前长度完整重算的最大绝对误差为 0。后两组的旧行确实随前缀变化，运行时均执行重算。保留复用声明并修改未来位置的负无穷掩码后，CUDA 装载拒绝该制品。
 
 | 单请求，35 个前缀 | 每层分数计算行数 | 每层分数元素数 | 单个分数张量逻辑字节 | 两层全程复制历史字节 |
 |---|---:|---:|---:|---:|
@@ -3476,7 +3480,7 @@ MuxRT `b1d57ea2` 和 AxonMill `f4a672a` 通过[生成回放](../builders/graph/c
 
 ## 分页生成计划与 BF16 完整生成
 
-在 RTX 5060 Ti 上从独立源码树构建 `db7b5a75` 与 `e3c0c92c` 的 dense-cuda 工作进程，使用相同的 CUDA 13、sm_120、cuBLAS、未剪枝 BF16 权重与 BF16 KV，不启用投机解码。[对照脚本](../replays/benchmarks/native_stock/generation_plan.py)接收 release 宿主、检查点和新旧两个插件目录（旧版在前），同目录下需有 `examples/stream_input`。SmolLM2-135M-Instruct 使用 plain 配置并追加 `--paged-activations`，开启 BF16 分页激活及 logits。Qwen3-0.6B 使用 qk-norm 的完整窗口实现，保留该实现的内部精度。
+在 RTX 5060 Ti 上从独立源码树构建 `db7b5a75` 与 `e3c0c92c` 的 dense-cuda 工作进程，使用相同的 CUDA 13、sm_120、cuBLAS、未剪枝 BF16 权重与 BF16 KV，不启用投机解码。对照脚本接收 release 宿主、检查点和新旧两个插件目录（旧版在前），同目录下需有 `examples/stream_input`。SmolLM2-135M-Instruct 使用 plain 配置并追加 `--paged-activations`，开启 BF16 分页激活及 logits。Qwen3-0.6B 使用 qk-norm 的完整窗口实现，保留该实现的内部精度。
 
 每个模型分别对 1、19、129、257、513 token 输入生成 41 个 token，服务和 SDK、新旧版本的 token ID 与最终缓存长度均一致。两个模型输出列表的 SHA-256 分别为 `9234240e4c87a1ff58dca004ead874d224783fb7bead3b89c3342092b50128d6` 和 `2811c7f8a9f8d18e0b351705f8d9c438a614b3cb7f06e98c12065c843db27c60`。
 
@@ -3484,7 +3488,7 @@ MuxRT `b1d57ea2` 和 AxonMill `f4a672a` 通过[生成回放](../builders/graph/c
 
 ## 迭代模型与动态张量合批
 
-`1a01f242` 的[合批用例](../tests/plugins/native_tensor_batch.py)在 CPU 与 RTX 5060 Ti 上分别通过。实测 12 个变长请求共 78 个更新步，逐条派发启动 78 次更新，动态合批启动 27 次，出现宽度 1 至 4。输出与逐条执行及独立算术参考一致。计数只包含更新算子。未据此推算吞吐。CPU 同时通过 ASan 和 UBSan 回放。
+`1a01f242` 的合批用例在 CPU 与 RTX 5060 Ti 上分别通过。实测 12 个变长请求共 78 个更新步，逐条派发启动 78 次更新，动态合批启动 27 次，出现宽度 1 至 4。输出与逐条执行及独立算术参考一致。计数只包含更新算子。未据此推算吞吐。CPU 同时通过 ASan 和 UBSan 回放。
 
 `1fc3ea80` 将 DDPM CIFAR-10 32 完整迭代迁移到张量游标。[验证记录](../replays/evidence/denoise-plan/README.md)覆盖 FP32 旧版与新版的 SDK 和服务入口，每条路径均跑了五个请求，合计 23 个去噪步。最终图像逐字节一致。该项没有验证扩散合批、BF16 语言模型或 SGLang 性能。
 
@@ -3674,7 +3678,7 @@ CUDA 后端 `4aa616cb` 与 `67b02e70` 的[五组同卡交替复测](../replays/e
 
 [共享调度器回归](../src/platform/crates/dispatch/tests/admission/measured_order.rs)覆盖四种回执。只报告部分工作时保留首输出保护，首次 token、增量输出或输入边界结束保护。每种情形连续提交 8 个同优先级请求，检查各次让出决策、原任务恢复、最终完成与队列清空。
 
-[双工作进程回放](../replays/scheduler/opening_handoff.py)在同一 CUDA 队列上预热两个实例，开启 `MUXRT_COOPERATIVE_YIELD=1`。两个计划的输入范围均匹配且等待余量为零，前台在后台第二轮的第一次张量更新后到达。[运行记录](../replays/evidence/agent-mix/shared-placement/opening-handoff.json)中键 0、1 表示上一轮报告的 token 数。旧版在两种情况下均连续执行 8 次更新。新版在 0 时仍连续完成 8 次，在 1 时先执行 1 次、让前台完成、再执行 7 次。两版最终计数均为 8。该测试用同步屏障控制到达顺序，不能证明实际模型的延迟达标。
+双工作进程回放在同一 CUDA 队列上预热两个实例，开启 `MUXRT_COOPERATIVE_YIELD=1`。两个计划的输入范围均匹配且等待余量为零，前台在后台第二轮的第一次张量更新后到达。[运行记录](../replays/evidence/agent-mix/shared-placement/opening-handoff.json)中键 0、1 表示上一轮报告的 token 数。旧版在两种情况下均连续执行 8 次更新。新版在 0 时仍连续完成 8 次，在 1 时先执行 1 次、让前台完成、再执行 7 次。两版最终计数均为 8。该测试用同步屏障控制到达顺序，不能证明实际模型的延迟达标。
 
 ### 双模型持续争用与解码中途让出
 
@@ -3690,7 +3694,7 @@ CUDA 后端 `4aa616cb` 与 `67b02e70` 的[五组同卡交替复测](../replays/e
 
 [两组固定间隔交叉回放](../replays/evidence/agent-mix/shared-placement/sustained/fixed/README.md#cuda-submission-during-cooperative-prefill)保持主机和校准不变。仅在启用协作让出且没有时间预算时，用 CUDA 事件等待上一层，允许当前层仍在执行。轮询后到达的提示可能多等一层。限时任务继续按实际完成时间检查。
 
-每 24 毫秒一组时，两次前台 P95 分别从 29.145、28.337 降至 25.403、25.554 毫秒，仍未过线。后台同期产出从 82、84 增至 89、86 个 token。每 20 毫秒一组时，新版仅处理前台就平均需要 21.432、21.441 毫秒，后台全程吞吐分别下降 0.20% 和 0.56%。逐 token 一致，采样峰值均为 6396 MiB。[中断恢复测试](../extensions/dense-cuda/tests/decode_handoff.py)在两个模型上连续暂停预填充三次，取消同批另一任务并复用其资源，恢复后的输出与独立运行一致，固定池用量不变。
+每 24 毫秒一组时，两次前台 P95 分别从 29.145、28.337 降至 25.403、25.554 毫秒，仍未过线。后台同期产出从 82、84 增至 89、86 个 token。每 20 毫秒一组时，新版仅处理前台就平均需要 21.432、21.441 毫秒，后台全程吞吐分别下降 0.20% 和 0.56%。逐 token 一致，采样峰值均为 6396 MiB。中断恢复测试在两个模型上连续暂停预填充三次，取消同批另一任务并复用其资源，恢复后的输出与独立运行一致，固定池用量不变。
 
 ## 通用 BF16 四路合批与 MoE 服务验收
 
@@ -3730,17 +3734,17 @@ CUDA 后端 `4aa616cb` 与 `67b02e70` 的[五组同卡交替复测](../replays/e
 | 192 / 2 / 16 | 768 / 512 | 131.22 | 114.36 | 114.42 | 131.20 |
 | 192 / 4 / 8 | 2048 / 1024 | 586.74 | 435.04 | 434.87 | 587.82 |
 
-[GPU 回归](../src/plugins/devices/cuda/native/tests/bf16_experts.py)同时覆盖模拟缓存边界、二维网格上限、工作区不足时回退及图重放中的路由变化。[发布版测试](../extensions/dense-cuda/tests/routed.py)新增 15 token 输入，纯专家层和混合层、64 和 128 维头、2 和 4 会话的八组输出均与参考实现连续六步一致。仅实测一张显卡，算子计时不能证明端到端服务达标。
+GPU 回归同时覆盖模拟缓存边界、二维网格上限、工作区不足时回退及图重放中的路由变化。发布版测试新增 15 token 输入，纯专家层和混合层、64 和 128 维头、2 和 4 会话的八组输出均与参考实现连续六步一致。仅实测一张显卡，算子计时不能证明端到端服务达标。
 
 ## 通用 BF16 分页 KV
 
 [分页注意力测试](../tests/fixtures/native_pages/attention.cu)在 RTX 5060 Ti 上通过 9 组形状。覆盖 64 和 128 维头、乱序物理页、交错请求、逐 token 追加、分组及非分组计算。逐元素检查实际 KV 写入，并将输出与预先舍入 KV 的 FP32 路径再舍入到 BF16 后的结果比较，全部一致。
 
-[路由服务测试](../extensions/dense-cuda/tests/routed.py)在带 cuBLAS 和不带 cuBLAS 的构建中分别验证 4 个三层随机检查点，覆盖 64 和 128 维头、混合层和全专家层。每种构建的 12 个请求共 72 个输出 token，与 Transformers 5.25.1 逐项一致。最长的 1018 个输入 token 分为 4 次预填充，另有双请求合批解码。两个头维度下，[部署计划中的 KV 字节数](../extensions/dense-cuda/README.md#paged-kv-precision)分别为 3 MiB 和 6 MiB，均为相同形状 FP32 缓存的一半。SmolLM2-135M-Instruct 和 Qwen3-0.6B 各通过两组 CPU 参考回归。尚未验证真实训练 MoE 的质量、服务吞吐及显存峰值。
+路由服务测试在带 cuBLAS 和不带 cuBLAS 的构建中分别验证 4 个三层随机检查点，覆盖 64 和 128 维头、混合层和全专家层。每种构建的 12 个请求共 72 个输出 token，与 Transformers 5.25.1 逐项一致。最长的 1018 个输入 token 分为 4 次预填充，另有双请求合批解码。两个头维度下，[部署计划中的 KV 字节数](../extensions/dense-cuda/README.md#paged-kv-precision)分别为 3 MiB 和 6 MiB，均为相同形状 FP32 缓存的一半。SmolLM2-135M-Instruct 和 Qwen3-0.6B 各通过两组 CPU 参考回归。尚未验证真实训练 MoE 的质量、服务吞吐及显存峰值。
 
 ## 路由专家接入生成服务
 
-[原生解码器服务测试](../extensions/dense-cuda/tests/routed.py)在 RTX 5060 Ti 上通过带 cuBLAS 的发布构建和不带 cuBLAS 的构建。两种构建分别导入两个三层随机 BF16 检查点。混合层使用独立专家权重和归一化 top-2，全专家层使用三维合并权重和未归一化 top-2。每个检查点输入 6、97、273 个 token，分别生成 6 个 token。每种构建的 36 个输出 ID 均与 Transformers 5.25.1 一致，执行轨迹覆盖双请求合批解码及分块预填充。超限 top-k、专家维度错误和非法层号均在导入时拒绝。SmolLM2-135M-Instruct 通过两组 CPU 参考回归，Omni 共享解码器编译通过。
+原生解码器服务测试在 RTX 5060 Ti 上通过带 cuBLAS 的发布构建和不带 cuBLAS 的构建。两种构建分别导入两个三层随机 BF16 检查点。混合层使用独立专家权重和归一化 top-2，全专家层使用三维合并权重和未归一化 top-2。每个检查点输入 6、97、273 个 token，分别生成 6 个 token。每种构建的 36 个输出 ID 均与 Transformers 5.25.1 一致，执行轨迹覆盖双请求合批解码及分块预填充。超限 top-k、专家维度错误和非法层号均在导入时拒绝。SmolLM2-135M-Instruct 通过两组 CPU 参考回归，Omni 共享解码器编译通过。
 
 首次接入使用 FP32 分页 KV。测试验证了从导入到生成的执行流程，未验证训练完成的 MoE 整模质量、同精度 BF16 KV 吞吐或峰值显存。
 
@@ -3776,7 +3780,7 @@ CUDA 插件在已有工作区里交替使用两个缓冲区，将权重还原和
 
 CUDA 后端按 CUTLASS 实际启动的 token 和通道维度估算每个 SM 的线程块数。RTX 5060 Ti 上，[分块测试](../replays/benchmarks/native_stock/bf16_panel.cu)通过 CUDA Graph 核对 9 种长度的实际网格，并按 7 种 SM 数量枚举可行宽度。321 个 token、36 个 SM 时跳过无法均分的小分块。263 个 token 的候选保持 3072 个通道，网格为 9 × 24。启用和关闭 CUTLASS 的构建均通过三种投影形状、2 至 512 全部长度和最长 4096 的抽样检查。
 
-短分块及视图计时缓存已换版。在独立插件副本启用 `bf16_single_copy` 和 `bf16_prefill_cache`，设置 `bf16_prefill_probe_tokens=321`，使用 [重启脚本](../replays/benchmarks/native_stock/bf16_view_restart.py) 对 SmolLM2-1.7B-Instruct 运行 4600 MiB 预算的[服务测试](../replays/evidence/agent-mix/bf16-matrix/alternate/view-restarts/grid-321.json.gz)。缓存命中、截断修复和缩小授权均保持相同输出。本次修复未证明端到端吞吐提升。
+短分块及视图计时缓存已换版。在独立插件副本启用 `bf16_single_copy` 和 `bf16_prefill_cache`，设置 `bf16_prefill_probe_tokens=321`，使用 重启脚本 对 SmolLM2-1.7B-Instruct 运行 4600 MiB 预算的[服务测试](../replays/evidence/agent-mix/bf16-matrix/alternate/view-restarts/grid-321.json.gz)。缓存命中、截断修复和缩小授权均保持相同输出。本次修复未证明端到端吞吐提升。
 
 ## BF16 合并注意力与 SGLang 复测
 
@@ -3788,7 +3792,7 @@ CUDA 插件在 64 维多头注意力预填充中将 2 至 4 个独立区间合�
 
 ## 校准记录按执行模式隔离
 
-在 RTX 5060 Ti 上复用同一份双模型部署，旧版在同时关闭协作让出、恢复继承 CPU 亲和性、启用图内传输后仍命中 216950 和 21056 微秒两份记录。新版忽略缺少模式信息的旧记录。在独立缓存中以 `MUXRT_COOPERATIVE_YIELD=1 MUXRT_CPU_PLACEMENT=pair MUXRT_CUDA_GRAPH_TRANSFERS=0` 对短请求重新运行 `tune`，再运行 [模式切换检查](../replays/benchmarks/native_stock/check_timing_modes.py)（参数为 CLI 路径和部署文件）。单独关闭让出、改用 compact 或 inherit、开启图内传输均未复用该记录，恢复原设置后重新命中 21556 微秒。此检查验证计时缓存隔离，不衡量性能收益。
+在 RTX 5060 Ti 上复用同一份双模型部署，旧版在同时关闭协作让出、恢复继承 CPU 亲和性、启用图内传输后仍命中 216950 和 21056 微秒两份记录。新版忽略缺少模式信息的旧记录。在独立缓存中以 `MUXRT_COOPERATIVE_YIELD=1 MUXRT_CPU_PLACEMENT=pair MUXRT_CUDA_GRAPH_TRANSFERS=0` 对短请求重新运行 `tune`，再运行 模式切换检查（参数为 CLI 路径和部署文件）。单独关闭让出、改用 compact 或 inherit、开启图内传输均未复用该记录，恢复原设置后重新命中 21556 微秒。此检查验证计时缓存隔离，不衡量性能收益。
 
 ## 续算耗时与队列竞争
 
@@ -3898,9 +3902,9 @@ Qwen3-0.6B 在 2884 MiB 预算下自动选择常驻布局，对 SGLang 的两轮
 
 RTX 5060 Ti、CUDA 13、FlashInfer 0.7.6.post1。设置 [FlashInfer 头文件目录](model-packages.md#optional-flashinfer-bf16-swiglu)后运行 `python -m tests.plugins.native_paged_attention`。[独立算子测试](../src/plugins/devices/cuda/native/tests/bf16_swiglu.cu)分别编译原生版和双实现版，覆盖 512、3072、8192、9728 通道与 1、31、32、63、128、513 行。两版在非默认流上均通过逐位比较、输出哨兵、无效输入和单节点图回放检查。双实现版还直接验证了每种形状的 FlashInfer 输出。
 
-固定同一个 release 宿主，分别用 `sh extensions/dense-cuda/build.sh` 构建启用和关闭 FlashInfer 的插件，两版均启用 CUTLASS。对本地未剪枝 BF16 权重使用 1024 上下文，无推测解码。[服务测试](../replays/benchmarks/native_stock/client_burst.py)使用批宽与输入长度组合 (1,63)、(1,513)、(2,256)、(4,128)，依次运行三轮。输入位置 j、行 r、轮次 k 均从 0 开始，token 取 `1000 + (31*j + 41*r + 53*k) % 937`，每次生成 8 个 token。Qwen3-0.6B、SmolLM2-1.7B-Instruct 和 Qwen3-4B 分别使用 row-cache-28、row-cache-24 和 projection-cache-36，各 192 个输出 ID 在两版间完全一致。
+固定同一个 release 宿主，分别用 `sh extensions/dense-cuda/build.sh` 构建启用和关闭 FlashInfer 的插件，两版均启用 CUTLASS。对本地未剪枝 BF16 权重使用 1024 上下文，无推测解码。服务测试使用批宽与输入长度组合 (1,63)、(1,513)、(2,256)、(4,128)，依次运行三轮。输入位置 j、行 r、轮次 k 均从 0 开始，token 取 `1000 + (31*j + 41*r + 53*k) % 937`，每次生成 8 个 token。Qwen3-0.6B、SmolLM2-1.7B-Instruct 和 Qwen3-4B 分别使用 row-cache-28、row-cache-24 和 projection-cache-36，各 192 个输出 ID 在两版间完全一致。
 
-对 SmolLM2-1.7B-Instruct 另跑 [CUPTI 服务采样](../replays/benchmarks/native_stock/activity_trace.py)。128 行只使用原生实现，首次 512 行和 2048 行分别记录到三次 FlashInfer 试跑，后续相同形状复用原生实现。启用该选项可按实际耗时选择，无需 Python 运行时。该回归没有验证任务准确率或相对其他引擎的提速。
+对 SmolLM2-1.7B-Instruct 另跑 CUPTI 服务采样。128 行只使用原生实现，首次 512 行和 2048 行分别记录到三次 FlashInfer 试跑，后续相同形状复用原生实现。启用该选项可按实际耗时选择，无需 Python 运行时。该回归没有验证任务准确率或相对其他引擎的提速。
 
 ## 续跑合批跳过超时组合
 
@@ -3920,7 +3924,7 @@ RTX 5060 Ti 上通过 `python -m tests.plugins.native_paged_attention` 和 `pyth
 
 [设备后端](model-packages.md#native-autoregressive-runner)将 token、位置和页表合并为一次上传。运行 `python -m tests.plugins.native_paged_attention`，其中[回放测试](../src/plugins/devices/cuda/native/tests/paged_turn.cu)在同一张图上改变行分界、页数和位置，检查越界输入被拒绝后仍能使用原图。
 
-RTX 5060 Ti 上用本地 Qwen3-4B BF16 检查真实执行路径。以 `ce92713b` 为基线，两版使用相同的 release 宿主、CUDA 13、CUTLASS、完整 BF16 归约、`projection-cache-36` 布局和 1024 上下文，无剪枝、投机或量化。使用 [streamed](../replays/benchmarks/native_stock/client_burst.py) 按旧、新、新、旧分别启动服务。每轮各形状预热一次，再测五次，每个请求生成 24 个 token。输入位置 j、行 r、轮次 k 取 `1000 + (31*j + 41*r + 53*k) % 937`，j 和 r 从 0 开始，k 从 1 到 5。每版计 80 个请求，四轮对应的输出 token 全部一致。
+RTX 5060 Ti 上用本地 Qwen3-4B BF16 检查真实执行路径。以 `ce92713b` 为基线，两版使用相同的 release 宿主、CUDA 13、CUTLASS、完整 BF16 归约、`projection-cache-36` 布局和 1024 上下文，无剪枝、投机或量化。使用 streamed 按旧、新、新、旧分别启动服务。每轮各形状预热一次，再测五次，每个请求生成 24 个 token。输入位置 j、行 r、轮次 k 取 `1000 + (31*j + 41*r + 53*k) % 937`，j 和 r 从 0 开始，k 从 1 到 5。每版计 80 个请求，四轮对应的输出 token 全部一致。
 
 | 批宽 × 输入长度 | 原首 token ms | 新首 token ms | 原解码间隔 ms | 新解码间隔 ms |
 |---|---:|---:|---:|---:|
@@ -3947,27 +3951,27 @@ RTX 5060 Ti 上的 `python -m tests.plugins.native_step_batch_so` 和 `python -m
 | 4 MiB | 0.543 ms | 0.478 ms |
 | 16 MiB | 2.141 ms | 2.033 ms |
 
-[回归](../tests/plugins/native_step_snapshots.py)在计时外逐字节校验恢复内容，并验证同一行同时触发换出与恢复、解码后从 1 MiB 增长到 2 MiB、无效长度拒绝和最大主机预算校验。耗时含主机分配与释放，见[计时边界](model-packages.md#reclaiming-step-slots-between-turns)。数据来自合成状态，尚未衡量实际模型的 KV 缓存迁移成本或端到端性能。
+回归在计时外逐字节校验恢复内容，并验证同一行同时触发换出与恢复、解码后从 1 MiB 增长到 2 MiB、无效长度拒绝和最大主机预算校验。耗时含主机分配与释放，见[计时边界](model-packages.md#reclaiming-step-slots-between-turns)。数据来自合成状态，尚未衡量实际模型的 KV 缓存迁移成本或端到端性能。
 
 ## 原生步进执行器的槽位换出和恢复
 
-[共享服务回归](../tests/plugins/native_step_service.py)在 RTX 5060 Ti 上使用交互调度策略，给 4 个会话提供 3 个物理槽位，每个会话预留 1 MiB 主机预算。确认 3 个后台请求都已输出多行 logits 后提交优先级 16 的前台请求。连续四轮均观察到前台先完成，后台各生成 128 个与独立参考一致的 token，并从执行轨迹核对恢复字节数和最终资源归还。测试程序每个状态仅 8 字节，未测量大 KV 缓存换出代价。
+共享服务回归在 RTX 5060 Ti 上使用交互调度策略，给 4 个会话提供 3 个物理槽位，每个会话预留 1 MiB 主机预算。确认 3 个后台请求都已输出多行 logits 后提交优先级 16 的前台请求。连续四轮均观察到前台先完成，后台各生成 128 个与独立参考一致的 token，并从执行轨迹核对恢复字节数和最终资源归还。测试程序每个状态仅 8 字节，未测量大 KV 缓存换出代价。
 
-[worker 回归](../tests/plugins/native_step_batch_so.py)还覆盖 5 个会话共享 3 个槽位、恢复行重排、取消已换出会话、保存与恢复失败、预算不足时拒绝加载。见[状态传输接口](model-packages.md#reclaiming-step-slots-between-turns)。
+worker 回归还覆盖 5 个会话共享 3 个槽位、恢复行重排、取消已换出会话、保存与恢复失败、预算不足时拒绝加载。见[状态传输接口](model-packages.md#reclaiming-step-slots-between-turns)。
 
 ## 原生步进制品分块预填充
 
-[共享服务测试](../tests/plugins/native_step_service.py)设置每行每步最多 4 个输入 token，提示长度 1 到 23，制品最大单次桶宽 16。RTX 5060 Ti 实测 12 个请求都匹配参考输出。按请求检查各块工作量、中间块不生成 token、最后一块开始采样。一次运行记录到 24 个预填充与解码混合的调度轮次，轮次数随客户端到达顺序变化。
+共享服务测试设置每行每步最多 4 个输入 token，提示长度 1 到 23，制品最大单次桶宽 16。RTX 5060 Ti 实测 12 个请求都匹配参考输出。按请求检查各块工作量、中间块不生成 token、最后一块开始采样。一次运行记录到 24 个预填充与解码混合的调度轮次，轮次数随客户端到达顺序变化。
 
-[批量接口回归](../tests/plugins/native_step_batch_so.py)还覆盖分块配置大于最大桶、上下文恰好容纳请求和超限拒绝、首块后取消、槽位复用与 logits 导出。[单序列回归](../tests/plugins/native_step_so.py)分块前后生成结果及 logits 一致。分块让调度器在块之间选择其他请求。未启用状态换出时，当前请求仍占用原槽位。
+批量接口回归还覆盖分块配置大于最大桶、上下文恰好容纳请求和超限拒绝、首块后取消、槽位复用与 logits 导出。单序列回归分块前后生成结果及 logits 一致。分块让调度器在块之间选择其他请求。未启用状态换出时，当前请求仍占用原槽位。
 
 ## 共享服务调度 CUDA 步进制品
 
-在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_service`。[共享服务回归](../tests/plugins/native_step_service.py)将 worker、动态库、程序清单和权重作为原生包安装。12 个客户端同时向同一实例的 3 个槽位提交不同长度的请求，交替使用贪心和带种子的采样。逐条比对独立参考结果和调度轨迹，核对步数、批宽、实例装载回执及请求资源归还。连续四次运行均观察到预填充和解码合批，最大批宽均为 3。该测试使用小型 CUDA 程序，不代表实际模型的吞吐增益。
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_service`。共享服务回归将 worker、动态库、程序清单和权重作为原生包安装。12 个客户端同时向同一实例的 3 个槽位提交不同长度的请求，交替使用贪心和带种子的采样。逐条比对独立参考结果和调度轨迹，核对步数、批宽、实例装载回执及请求资源归还。连续四次运行均观察到预填充和解码合批，最大批宽均为 3。该测试使用小型 CUDA 程序，不代表实际模型的吞吐增益。
 
 ## CUDA 步进制品多序列合批
 
-在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_batch_so` 和 `python -m tests.plugins.native_step_so`，需 CUDA 13 和包含 nlohmann/json.hpp 的目录。[三槽位测试](../tests/plugins/native_step_batch_so.py)通过原生 worker 协议提交请求，一次 CUDA 启动处理所选行。检查混合预填充与解码、重排行、独立采样、logits 输出、重复请求拒绝、超额准入、取消、局部与整批错误，以及未参与请求的继续执行和槽位复用。旧制品仍为单槽位。见[接口说明](model-packages.md#multi-sequence-step-shared-objects)。本项验证 worker 合批能力，未测量共享调度器的端到端吞吐。
+在 RTX 5060 Ti 上运行 `python -m tests.plugins.native_step_batch_so` 和 `python -m tests.plugins.native_step_so`，需 CUDA 13 和包含 nlohmann/json.hpp 的目录。三槽位测试通过原生 worker 协议提交请求，一次 CUDA 启动处理所选行。检查混合预填充与解码、重排行、独立采样、logits 输出、重复请求拒绝、超额准入、取消、局部与整批错误，以及未参与请求的继续执行和槽位复用。旧制品仍为单槽位。见[接口说明](model-packages.md#multi-sequence-step-shared-objects)。本项验证 worker 合批能力，未测量共享调度器的端到端吞吐。
 
 ## 外部 CUDA 步进制品借用实例工作区
 
@@ -4069,13 +4073,13 @@ per model. Strict run phase medians below are service intervals in ms.
 | Qwen3-0.6B | 5.32 / 124.10 | 7.12 / 110.04 |
 | SmolLM2-1.7B-Instruct | 11.62 / 287.69 | 23.80 / 239.23 |
 
-The [native tuning test](../tests/plugins/native_tune.py) also checks
+The native tuning test also checks
 the winner when optional row caches fit. This comparison is internal
 to MuxRT and does not establish a speedup over an external engine.
 
 ## SM120 BF16 decode across storage profiles
 
-The [four-session regression](../extensions/dense-cuda/tests/four.py)
+The four-session regression
 sets the device budget to each base peak in turn. On RTX 5060 Ti with
 the CUTLASS worker it submitted four prompts at 32 and 128 tokens and
 requested 16 greedy outputs each. Against the single-copy profile,
@@ -4114,7 +4118,7 @@ below the single-copy minimum, resolution rejected both models individually.
 | Qwen3-0.6B | 1693 | 1883 | 2519 |
 | SmolLM2-1.7B-Instruct | 3569 | 4241 | 6569 |
 
-The [joint budget test](../tests/plugins/native_layout_budget.py) also runs
+The joint budget test also runs
 Qwen3-4B with Qwen3-0.6B in both declaration orders. At 10277 MiB the
 smaller model uses single-copy and both serve paired requests. These
 limits are planner charges. They differ from sampled GPU usage.
@@ -4148,7 +4152,7 @@ The additional projection layouts still keep their original matrices.
 The [row-cache policy](../extensions/dense-cuda/README.md#partial-bf16-row-caches)
 keeps full caches as regular upgrades and adds intermediate depths
 starting at half of the layers. No host model dispatch was added.
-The [two-worker regression](../tests/plugins/native_layout_budget.py)
+The two-worker regression
 passed at 11679 and 11678 MiB, including reversed declaration order.
 The smaller model kept its regular full cache while the larger one
 dropped one gate layer. Inspection also checked each new Qwen3-0.6B
@@ -4255,7 +4259,7 @@ bitwise with intact guard rows. With CUTLASS, the new and f38ca25f workers
 matched 224 generated IDs per model on Qwen3-0.6B, SmolLM2-1.7B-Instruct
 and Qwen3-4B. Each used four eight-token generations per length at 31,
 32, 65, 128, 129, 256 and 257 input tokens. Qwen3-4B also passed
-[native_grouped](../tests/plugins/native_grouped.py), including resume.
+native_grouped, including resume.
 
 An exploratory old/new/new/old service run used four warmups at 96
 tokens followed by four passes over the same 48 lengths (Python
@@ -4301,7 +4305,7 @@ throughput rose 1.19–1.46%. Both orders matched all 64 pre-EOS answers
 and scored 60/64. These service measurements include scheduling and overlap.
 ## Optional phase checks during layout calibration
 
-The [native calibration test](../tests/plugins/native_tune.py) exercises
+The native calibration test exercises
 legacy batches and a pair of marked batches with one 33-token prompt
 and two 129-token prompts, each requesting 12 outputs. The release CLI
 on an RTX 5060 Ti with Qwen3-4B BF16 produced the following median-pass
@@ -4664,7 +4668,7 @@ latency from about 37 ms to 28.5 ms by changing only the opening limit.
 
 ## Incremental generation delivery
 
-The [packaged mixed-output check](../tests/plugins/native_stream.py)
+The packaged mixed-output check
 compares interleaved final-only and incremental generation, including
 single-token termination. Dispatcher tests cover cancellation and
 terminal precedence. The HTTP boundary test sends 70,000-byte updates
@@ -4691,7 +4695,7 @@ The native BF16 and NVFP4 checkpoints scored 56 and 31 respectively.
 
 ## Optional resident layout calibration
 
-Run the [packaged GPU check](../tests/plugins/native_tune.py) with two
+Run the packaged GPU check with two
 single-model Qwen3-4B deployments on an otherwise idle GPU.
 
 ```sh
@@ -4728,7 +4732,7 @@ within one compatible resume group. The admission regression records a
 60 ms mixed turn, admits the subsequent pure pair under a 35 ms window,
 then declines the slow mix with the request order reversed.
 
-The [paired replay](../tests/plugins/native_phase_cost.py) used the same
+The paired replay used the same
 resolved catalog and worker in both services on RTX 5060 Ti. The previous
 host was 4431c1fb. Each burst opens two Qwen3-4B requests with 24 and 960
 input tokens and 24 outputs each. After one warmup, eight bursts contribute
@@ -4765,13 +4769,13 @@ The Rust tests compare the selected indices to exhaustive search at 140 pairs
 of host and accelerator capacities. Run `python3 -m tests.runtime.native_local`
 for placement order, profile pins, prewarm, lazy workers and idle eviction.
 
-On an RTX 5060 Ti with 16 GiB, the [joint test](../tests/plugins/native_joint.py)
+On an RTX 5060 Ti with 16 GiB, the joint test
 made the bundled full and uncached layouts separate profiles with synthetic
 latency hints. The two independent winners required 17464 MiB including work.
 The host chose uncached BF16 and fully tiled NVFP4 at 14872 MiB combined.
 Both Qwen3-4B workers ran two requests twice in alternating order. All 128
 generated tokens matched the corresponding isolated full layouts.
-Before the intermediate tier, the [default import test](../tests/plugins/native_auto_layout.py) retained
+Before the intermediate tier, the default import test retained
 the existing gate-cache-18 and fp4-qkv optional layout choices. The figures
 are fixed grants. These tests do not measure throughput.
 
@@ -5373,7 +5377,7 @@ generation and no prefix reuse, pruning or speculation.
 | Pooled | 702.6 | 778.6 | 641.6 | 640.5 |
 
 Use `activity_trace.panel(model, 64)` in
-[the native replay suite](../replays/benchmarks/native_stock/activity_trace.py)
+the native replay suite
 and `client_burst.service(..., fixed_tokens=64)`. Warm up with
 `cases[::3]`, then stream all 12 bursts once per fresh process. Run
 inherit, pair, vLLM twice, pair, inherit, then two vLLM runs with the
@@ -5813,7 +5817,7 @@ The standalone SDK, isolated CUDA deployment, plugin trimming, operator replacem
 
 ## Native local deployment and instance batch proposals
 
-An independent Rust selector forms compatible prefixes using worker-supplied next-step work. Machine control admits prefixes within deadline and memory limits. The [service replay](../tests/scheduler/batch_work.py) checks oversized rows through a real worker. The native SDK and service ran a local CUDA package under restricted file access with both scalar projection providers. [Install sizes, dependency list, first-response times and memory samples](../replays/evidence/native-minimal/README.md).
+An independent Rust selector forms compatible prefixes using worker-supplied next-step work. Machine control admits prefixes within deadline and memory limits. The service replay checks oversized rows through a real worker. The native SDK and service ran a local CUDA package under restricted file access with both scalar projection providers. [Install sizes, dependency list, first-response times and memory samples](../replays/evidence/native-minimal/README.md).
 
 ## Confirmed plugin bindings and decoder memory lifetime
 
@@ -5839,7 +5843,7 @@ CUDA page allocation and cross-stream reuse now live in the CUDA backend. Specul
 
 A split ASR release bound an installed buffer provider through the regular package, plan and worker interfaces. An incompatible forward was rejected during placement. SDK and service reproduced the transcription. Interleaved sessions and cancellation preserved device state. The isolated handoff saved 6 microseconds at the median. Under four-model contention, speech P95 changed from 37.69 to 35.57 ms and generation P95 from 370.79 to 371.12 ms. Both arms met every speech deadline. Retention stays opt-in. Six unchanged language panels reproduced all 388 outputs and fell short of their twelve historical rate records. [Bindings, measurements and reproducible commands](../replays/evidence/stage-composition/plugin-boundaries/deferred-snapshots/README.md)
 
-The local planner now rejects mistyped device lists, non-boolean optional slots, unknown stage declaration fields and empty bound identifiers before publishing the plan. Other valid profiles of the same release remain selectable. A regression exercises both automatic selection and a request for the invalid profile. [Catalog regression](../tests/plugins/local_stage_placement.py)
+The local planner now rejects mistyped device lists, non-boolean optional slots, unknown stage declaration fields and empty bound identifiers before publishing the plan. Other valid profiles of the same release remain selectable. A regression exercises both automatic selection and a request for the invalid profile. Catalog regression
 
 ## Machine-wide hard-deadline wakeups
 
@@ -5996,7 +6000,7 @@ The Rust release selector and the fixed native worker path passed a cold HTTP in
 
 RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪时 CUDA 私有池已兑现 1504 MiB，边界预热处理 32 条各长 512 token 的输入。Intel NPU 上的两个实例使用同一份 MNIST-12 图，各预约 113 MiB 共享主存。三份并发启动请求的加载区间互不重叠。就绪后完成 36 个混合请求。NPU 的每次结果均与已知参考逐项核对。[启动时间线、设备回执与结果](../replays/evidence/intel-npu/fixed-residency.json)
 
-只给两个 NPU 实例合计 225 MiB 时，第二个缺 1 MiB。共享服务和独立 SDK 都拒绝启动，第一个实例继续返回正确结果。把上限设为 226 MiB，第二个 SDK 实例成功；保持原服务的 225 MiB 上限，显式卸载第一个实例后也能启动第二个。当两个 SDK 同时争用唯一一份 113 MiB 额度时，恰有一个获准。GPU 上也验证了第二个 SDK 缺 1 MiB 的拒绝路径。[复测脚本](../replays/integration/fixed_residency.py)
+只给两个 NPU 实例合计 225 MiB 时，第二个缺 1 MiB。共享服务和独立 SDK 都拒绝启动，第一个实例继续返回正确结果。把上限设为 226 MiB，第二个 SDK 实例成功；保持原服务的 225 MiB 上限，显式卸载第一个实例后也能启动第二个。当两个 SDK 同时争用唯一一份 113 MiB 额度时，恰有一个获准。GPU 上也验证了第二个 SDK 缺 1 MiB 的拒绝路径。复测脚本
 
 同一块 GPU 上，Qwen、Kev、Whisper、BGE 分别通过生成、决策、语音识别、嵌入任务的固定额度回放。覆盖范围以报告中的执行计划、输入和并发配置为准。[四模型完整回放，gzip JSON](../replays/evidence/small-gpu/fixed-four-models.json.gz)
 
@@ -6016,7 +6020,7 @@ RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪�
 
 ### 相同 KV 形状的权重变体隔离
 
-在同一 RTX 5060 Ti 上用已有 4B 权重分别验证了仅量化 MLP 权重、仅裁剪 MLP 和裁剪叠加权重与 KV 量化。每轮先让底座缓存相同输入，再向变体提交。三种变体首次均命中 0 token，各自第二次均复用 48 token。跨页续算和 SDK 快照恢复的选定 logp 均与该变体独立冷算完全一致。跨权重版本导入快照均被拒绝，源会话仍可继续。BF16 KV 每个 8-token 页块为 262144 字节，INT8 KV 为 133120 字节；首次 12-token 前向均实际分配两块。测试在专用模型插件层使用已存在的制品，公共调度协议保持一致。[4B 逐变体回执](../replays/evidence/4b/weight-variant-cache.json) · [复测脚本](../replays/runtime/weight_variant_cache.py) · [改变 KV 头结构的独立对照](../replays/evidence/small-gpu/kv-head-variant.json)
+在同一 RTX 5060 Ti 上用已有 4B 权重分别验证了仅量化 MLP 权重、仅裁剪 MLP 和裁剪叠加权重与 KV 量化。每轮先让底座缓存相同输入，再向变体提交。三种变体首次均命中 0 token，各自第二次均复用 48 token。跨页续算和 SDK 快照恢复的选定 logp 均与该变体独立冷算完全一致。跨权重版本导入快照均被拒绝，源会话仍可继续。BF16 KV 每个 8-token 页块为 262144 字节，INT8 KV 为 133120 字节；首次 12-token 前向均实际分配两块。测试在专用模型插件层使用已存在的制品，公共调度协议保持一致。[4B 逐变体回执](../replays/evidence/4b/weight-variant-cache.json) · 复测脚本 · [改变 KV 头结构的独立对照](../replays/evidence/small-gpu/kv-head-variant.json)
 
 ## 需求与提交历史
 
@@ -6063,7 +6067,7 @@ RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪�
 | 多模型并发缓存上限与共享页生命周期 | 已有同设备多实例资源账本。独立页池、Radix 索引与 PagedAttention 共用物理 KV 页已通过 Qwen 0.8B 验证。待验收多模型持续压力。固定设备预算，持续交错创建、分叉、取消并结束多模型会话；验证命中后共享页只计一次、尾页写入隔离、在途页安全、其他模型无错误命中，并分别核对池内空闲和实际归还设备的字节。 |
 | CPU、GPU 与混合放置的缓存 | 已有逐层 CPU/GPU 放置和 SDK 安全点迁移记录。统一驻留和搬运统计已接入四类回归负载。分域页池与权重、会话状态并发迁移待验证。在同机并行提交三类计划，分别限制主存与显存，对照每域实际峰值、边界传输量、前缀冷热命中后的恢复时间与输出。触发主存不足、迁移取消和重试，验证在途双份占用、无提前归还和恢复一致性。 |
 | 多模型阶段峰值与弹性额度 | 单 GPU 已验证按阶段授额、活动会话的权重回收以及跨模型释放空闲前缀快照。长期动态压力与静态策略的对照仍待验收。用同一到达轨迹对照静态分额与动态分配，交错 ASR 周期输入、决策突发、长 prefill、decode、图捕获及权重预取；分别施加主存、显存和外部占用压力。记录超预算次数、估算与实测峰值、前台超时率、后台完成量、归还延迟及换入换出次数。核对释放后重试、图失效和连续会话输出。 |
-| 按需启动与进程故障隔离 | CPU 示例经服务 socket 验证无请求时没有模型进程、指定单实例拉起、另一实例在推理中退出后健康实例继续返回相同结果且无需重载。[隔离回归](../tests/runtime/instance_isolation.py)；[启动超时回归](../tests/runtime/failure.py)验证故障子进程回收后排队实例可运行。已用单 GPU 验证预热名单、独立失败退避和同卡流式会话继续执行。[真机隔离记录](#单卡预热实例退出与同卡会话隔离) |
+| 按需启动与进程故障隔离 | CPU 示例经服务 socket 验证无请求时没有模型进程、指定单实例拉起、另一实例在推理中退出后健康实例继续返回相同结果且无需重载。隔离回归；启动超时回归验证故障子进程回收后排队实例可运行。已用单 GPU 验证预热名单、独立失败退避和同卡流式会话继续执行。[真机隔离记录](#单卡预热实例退出与同卡会话隔离) |
 
 ## 本版的验收边界
 
@@ -6139,11 +6143,11 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 
 - Qwen3.5-0.8B 混合层以 8 token 为一页、12 token 为一个 prefill 步。59 token 的分支与种子请求前 53 个 token 相同，能恢复的最近完整快照在第 48 个位置。剩余 11 个 token 在一步内算完，独立重算需要五步。两条分页路径的 8 个指定词元 log 概率完全一致。与 BF16 连续路径比较，最大差为 0.06663 nat，回归阈值为 0.125 nat。这组输入测量了数值和执行步数，未测吞吐收益。
 - SDK 连续转分页、分页转连续都保留贪心结果 `42`。0 字节导出额度被拒绝后可从原会话重试。该位置的可序列化张量占 19,685,376 字节，包含尾页的目标分页状态占 19,734,528 字节。三条不同长度会话连续解码的最大实际 batch 为 3，各自返回的 24 个 token 均与逐条执行一致。[真机记录](../replays/evidence/small-gpu/paged-kv.json)
-- 页池测试覆盖跨流交接、尾页写时复制、容量不足与回收。Radix 测试覆盖分裂、压缩、底层张量去重和活动引用保护。一个两页池发生第三次分配时，即使活动会话所在前缀先被逐出，其物理页仍受保护，只有已无会话持有的页被复用。[页池回归](../tests/runtime/kv_pages.py) · [驱逐回归](../tests/runtime/prefix_cache.py)
+- 页池测试覆盖跨流交接、尾页写时复制、容量不足与回收。Radix 测试覆盖分裂、压缩、底层张量去重和活动引用保护。一个两页池发生第三次分配时，即使活动会话所在前缀先被逐出，其物理页仍受保护，只有已无会话持有的页被复用。页池回归 · 驱逐回归
 
 ### 前台决策从后台生成的前缀缓存取得额度
 
-在 RTX 5060 Ti 上为调度器设定 4,644 MiB GPU 预算。先用 Qwen3.5-0.8B 生成可复用快照，再让它执行 48 token 的后台生成。前台 Kev-0.8B 请求到达时还缺 32 MiB。执行器在安全点逐出两个快照，减少 39,075,840 字节的活动分配，降低同等数量的前缀预算，CUDA 分配器归还 64 MiB。调度器按上述三者的下界计整 MiB，确认 37 MiB。此次回收的权重为 0 字节。Kev 选中 Marie，后台生成在原实例续跑，48 个 token 与独立执行逐个一致。[服务回放](../replays/runtime/weight_trim.py) · [回放结果](../replays/evidence/small-gpu/prefix-trim.json)
+在 RTX 5060 Ti 上为调度器设定 4,644 MiB GPU 预算。先用 Qwen3.5-0.8B 生成可复用快照，再让它执行 48 token 的后台生成。前台 Kev-0.8B 请求到达时还缺 32 MiB。执行器在安全点逐出两个快照，减少 39,075,840 字节的活动分配，降低同等数量的前缀预算，CUDA 分配器归还 64 MiB。调度器按上述三者的下界计整 MiB，确认 37 MiB。此次回收的权重为 0 字节。Kev 选中 Marie，后台生成在原实例续跑，48 个 token 与独立执行逐个一致。服务回放 · [回放结果](../replays/evidence/small-gpu/prefix-trim.json)
 
 该行为通过 `python -m replays.runtime.weight_trim GPU_CATALOG RESULT --prefix` 复现，清单需包含上面两个 GPU 计划。旧插件仍可单独上报权重。前缀回收目前限于单 GPU 文本实例，持有中的会话状态和留在页池中的物理 KV 页继续计入实例占用。跨实例物理 KV 页池缩放及重新授额的实测见下文。
 
@@ -6163,8 +6167,8 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 ## 架构插件与增量输入
 
 - 调度器按 `input_boundary` 挂起会话，按 `output` 完成。模型自行命名阶段，定义工作单位、可追加的数据和输出含义。清单可通过外部适配器生成；未使用有界上下文或分块的模型可以省略这两项。多文件插件按相对路径导入自己的实现。[架构接入说明](model-packages.md#接入不同架构)
-- 测试把标量递归网络和多文件入口复制到仓库外，在普通 Python 的 CPU 环境中运行。以 2、1、2 个观测值分三次输入，服务和离线 SDK 的每次估计均等于独立递推计算。12 条不同长度的离线序列按插件给出的下一步兼容键合批，最大实际 batch 为 4，每条最终估计均单独核对。这个示例验证插件边界；真机 CUDA 路径另以 Qwen 原 ABI 的连续合批和 Whisper 验证。[外部架构回归](../replays/integration/external_architecture.py)
-- 在 RTX 5060 Ti 上，Whisper Tiny 接收同一段 176,000 样本的录音，预览间隔设为 4 秒。在 64,000 和 128,000 个样本处产生可修订文本，最终转写与同模型整段执行逐 token 一致。等待第二块音频时，另一实例完成 BGE 嵌入。序号错误和样本偏移错误均未推进游标，偏移更正后可继续同一会话。SDK 也验证了发送空块结束已预览语句。Whisper 的本次实现会重新编码累计音频，各自的编码和解码阶段仍由插件声明。[原始结果](../replays/evidence/small-gpu/architecture-and-streams.json) · [GPU 服务回放](../replays/integration/audio_input.py)
+- 测试把标量递归网络和多文件入口复制到仓库外，在普通 Python 的 CPU 环境中运行。以 2、1、2 个观测值分三次输入，服务和离线 SDK 的每次估计均等于独立递推计算。12 条不同长度的离线序列按插件给出的下一步兼容键合批，最大实际 batch 为 4，每条最终估计均单独核对。这个示例验证插件边界；真机 CUDA 路径另以 Qwen 原 ABI 的连续合批和 Whisper 验证。外部架构回归
+- 在 RTX 5060 Ti 上，Whisper Tiny 接收同一段 176,000 样本的录音，预览间隔设为 4 秒。在 64,000 和 128,000 个样本处产生可修订文本，最终转写与同模型整段执行逐 token 一致。等待第二块音频时，另一实例完成 BGE 嵌入。序号错误和样本偏移错误均未推进游标，偏移更正后可继续同一会话。SDK 也验证了发送空块结束已预览语句。Whisper 的本次实现会重新编码累计音频，各自的编码和解码阶段仍由插件声明。[原始结果](../replays/evidence/small-gpu/architecture-and-streams.json) · GPU 服务回放
 - 本次参考 OpenAI Whisper v20250625 中按已到达的时间范围取音频窗口并填充后解码的实现。这里的预览修订协议和设备派发由本引擎实现，当前支持单句最长 30 秒。录音样本只有一条，质量证据限于该样本。[上游转写源码](https://github.com/openai/whisper/blob/v20250625/whisper/transcribe.py#L245-L270)
 
 ### 周期音频与三个同卡任务的混合回放
@@ -6179,7 +6183,7 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 
 同一交互策略扩大合批上限后，实际出现了 4 行生成批次。该次回放中，后台在到达窗口内完成了更多工作，前台决策 P95 增加约 37 ms。两段语音的首个包含文本的回复分别在录音起点后 4.11 秒和 4.06 秒到达，末块到达至最终转写分别约 83 ms 和 68 ms。ASR 执行实时率分别为 0.0175 和 0.0115，按服务记录的累计执行时间除以 11 秒计算。整卡显存每 100 ms 采样，包含后台积压排空时段与设备上其他用途，三个配置的观测峰值分别为 3827、3827 和 3725 MiB。这组固定输入用于验证调度与测量取舍，尚需不同语料和重复回放评估波动。[各次请求、时序和原始测量](../replays/evidence/small-gpu/paced-mixture.json)
 
-复现命令为 `python -m replays.integration.live_mixture FOUR_MODEL_CATALOG jfk.wav output.json --policy interactive`。将策略改为 `round-robin` 可重放相同到达序列。上限 4 的清单用相同模型、设备、12 token 分块及 `--decode-batch 4` 生成。四种模型与到达顺序均由回放程序给出，公共调度器通过清单和插件就绪信号执行。[回放程序](../replays/integration/live_mixture.py)
+复现命令为 `python -m replays.integration.live_mixture FOUR_MODEL_CATALOG jfk.wav output.json --policy interactive`。将策略改为 `round-robin` 可重放相同到达序列。上限 4 的清单用相同模型、设备、12 token 分块及 `--decode-batch 4` 生成。四种模型与到达顺序均由回放程序给出，公共调度器通过清单和插件就绪信号执行。回放程序
 
 ### 按显存额度、阶段成本与时限选批
 
@@ -6213,7 +6217,7 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 
 Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时服务中正在生成的 Qwen 子进程发送 SIGKILL。生成请求收到执行步通信中断的错误。释放进程后，指定该计划的立即重试报告剩余退避时间。原 Whisper 会话接收剩余样本，176,000 个样本的最终输出与整段独立转写逐 token 相符；同卡 BGE 输出与故障前完全一致。两者均未重新加载。退避结束后，新的 Qwen 请求生成 48 个 token，与独立运行一致。此次使用 1500 ms 的测试退避窗口。整卡驱动重置和在其他实例上恢复已崩溃会话的已提交状态仍待验证。[各实例结果、耗时及返回错误](../replays/evidence/small-gpu/instance-lifecycle.json)
 
-运行 `python -m replays.integration.gpu_instance_isolation FOUR_MODEL_CATALOG jfk.wav RESULT` 可复现。脚本使用自己的临时服务。单元回归另覆盖按清单顺序预热、启动期间主存竞争、复用已加载实例、连续失败后延长退避、保留已排队请求并选用同模型其他健康计划。旧清单和外部插件默认按需装载。[单卡回放程序](../replays/integration/gpu_instance_isolation.py) · [准入与路由测试](../src/platform/crates/dispatch/tests/admission.rs)
+运行 `python -m replays.integration.gpu_instance_isolation FOUR_MODEL_CATALOG jfk.wav RESULT` 可复现。脚本使用自己的临时服务。单元回归另覆盖按清单顺序预热、启动期间主存竞争、复用已加载实例、连续失败后延长退避、保留已排队请求并选用同模型其他健康计划。旧清单和外部插件默认按需装载。单卡回放程序 · [准入与路由测试](../src/platform/crates/dispatch/tests/admission.rs)
 
 ### 共享调度服务的显式会话迁移
 
@@ -6228,17 +6232,17 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 关闭 | 11.73 秒 | 14.63 秒 | 一条后台生成结束后卸载空实例 |
 | 开启 | 1.04 秒 | 3.93 秒 | 将可移动会话迁入另一个已有实例，两条后台会话仍活跃时完成决策 |
 
-本次状态迁移耗时 25.7 ms，源进程卸载耗时 475.5 ms，确认归还的调度额度为主存 2560 MiB、显存 1712 MiB。两种配置下各自的两条 64-token 序列和决策输出均与独立执行相符。时间来自这一组回放，额度是调度账本中的数值。Rust 回归还覆盖同一实例两个活动会话逐一迁移、实际归还前禁止准入、固定计划、不同快照身份、搬运峰值超限及插件拒绝后保留源会话。[回放记录](../replays/evidence/small-gpu/pressure-relocation.json) · [复现程序](../replays/integration/pressure_relocation.py)
+本次状态迁移耗时 25.7 ms，源进程卸载耗时 475.5 ms，确认归还的调度额度为主存 2560 MiB、显存 1712 MiB。两种配置下各自的两条 64-token 序列和决策输出均与独立执行相符。时间来自这一组回放，额度是调度账本中的数值。Rust 回归还覆盖同一实例两个活动会话逐一迁移、实际归还前禁止准入、固定计划、不同快照身份、搬运峰值超限及插件拒绝后保留源会话。[回放记录](../replays/evidence/small-gpu/pressure-relocation.json) · 复现程序
 
 ### 查询运行中的整机资源账本
 
-在共享服务内完成 BGE 嵌入和 Whisper 整段转写后，两个实例的常驻额度合计主存 2048 MiB、显存 1280 MiB。打开 Whisper 流式会话并等待第一块录音时，服务分别报告 2064 和 1312 MiB，新增额度全部归属该会话，工作区已释放。176,000 个样本转写结束后两域均回到原额度，输出 token 与整段执行一致。三个时刻都逐域验证持有者明细之和等于总账。Rust 回归进一步在迁移期间和卸载确认前查询同一账本。[真机查询结果](../replays/evidence/small-gpu/resource-snapshot.json) · [语音回放](../replays/integration/audio_input.py)
+在共享服务内完成 BGE 嵌入和 Whisper 整段转写后，两个实例的常驻额度合计主存 2048 MiB、显存 1280 MiB。打开 Whisper 流式会话并等待第一块录音时，服务分别报告 2064 和 1312 MiB，新增额度全部归属该会话，工作区已释放。176,000 个样本转写结束后两域均回到原额度，输出 token 与整段执行一致。三个时刻都逐域验证持有者明细之和等于总账。Rust 回归进一步在迁移期间和卸载确认前查询同一账本。[真机查询结果](../replays/evidence/small-gpu/resource-snapshot.json) · 语音回放
 
 ### 单 GPU 的活动实例整组换出与恢复
 
 将显存额度设为 3000 MiB、主存额度设为 4600 MiB。同一 Qwen3.5-0.8B 实例有两条固定计划的生成请求，随后到达 Kev 前台决策。开启换出时，两个快照各约 18.8 MiB，全部保存到服务进程主存并回收原模型进程后才派发 Kev；随后冷装载原计划，从各自提交位置继续生成。两条 40-token 序列和 Kev 输出均与独立执行一致。相同提交顺序，关闭与开启各回放一次，Kev 首次派发等待分别为 6.87 秒、0.59 秒，端到端分别为 9.89 秒、3.57 秒。
 
-另一次运行在主存驻留期间取消第二条请求，另一条恢复并完成。使用 8-token 页、从零额度启动的 KV 池另行回放，恢复第一条会话时重新获得了 1 MiB 的页额度，两条序列均与各自分页计划独立运行相符。单元回归覆盖导出拒绝、主存不足、复制期间取消和恢复进程首次退出后保留快照重试。[真机数据](../replays/evidence/small-gpu/host-park.json) · [复现程序](../replays/runtime/host_park.py)
+另一次运行在主存驻留期间取消第二条请求，另一条恢复并完成。使用 8-token 页、从零额度启动的 KV 池另行回放，恢复第一条会话时重新获得了 1 MiB 的页额度，两条序列均与各自分页计划独立运行相符。单元回归覆盖导出拒绝、主存不足、复制期间取消和恢复进程首次退出后保留快照重试。[真机数据](../replays/evidence/small-gpu/host-park.json) · 复现程序
 
 服务持有不可变的序列化主存副本，复用执行插件的目录快照接口在暂存目录中导入导出。账本分别计入持久副本、搬运暂存与设备工作区，实际进程 RSS 还受文件系统页缓存、序列化器和分配器影响。参考 SGLang 的主机备份持有期及释放保护，在此实现中最后一个句柄释放时回收服务内的快照。[上游主机引用定义](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/mem_cache/radix_cache.py#L136-L163)
 
@@ -6258,7 +6262,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 
 ### 用实测冷装载时间选择实例
 
-在 RTX 5060 Ti 的 2850 MiB 调度额度下注册两个 BGE-small-zh-v1.5 计划，第二个计划在装载时多做一次代表性输入预热。两计划使用相同权重，故意把清单装载估值分别写成 10000 和 1 ms。本机实测分别为 1800 和 1911 ms。两计划预热完成后提交 Kev 决策，调度器先卸载前者；Kev 的工作区仍需空间，随后卸载后者。下一条未指定计划的 embedding 冷请求选择实测装载较快的前者。512 维向量与分别固定两个计划时逐元素一致。另有调度回归验证，整机容量本身放不下的冷候选不会驱逐健康实例。[原始结果](../replays/evidence/small-gpu/reload-cost.json) · [复现脚本](../replays/integration/reload_cost.py)
+在 RTX 5060 Ti 的 2850 MiB 调度额度下注册两个 BGE-small-zh-v1.5 计划，第二个计划在装载时多做一次代表性输入预热。两计划使用相同权重，故意把清单装载估值分别写成 10000 和 1 ms。本机实测分别为 1800 和 1911 ms。两计划预热完成后提交 Kev 决策，调度器先卸载前者；Kev 的工作区仍需空间，随后卸载后者。下一条未指定计划的 embedding 冷请求选择实测装载较快的前者。512 维向量与分别固定两个计划时逐元素一致。另有调度回归验证，整机容量本身放不下的冷候选不会驱逐健康实例。[原始结果](../replays/evidence/small-gpu/reload-cost.json) · 复现脚本
 
 ### 后台自然结束与整组换出
 
@@ -6270,7 +6274,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 新版，6 | 后台自然结束后卸载 | 0.50 s | 1.00 s | 4.00 s |
 | 新版，96 | 换出并恢复 | 16.29 s | 0.79 s | 4.28 s |
 
-短请求避免了一次快照和冷恢复；前台在本次回放中多等待约 0.36 秒才获得派发。长请求的换出耗时 0.67 秒，恢复耗时 2.69 秒。各次生成的 token 和决策结果均与相同条件下的独立执行一致。可通过 `python3 -m replays.scheduler.drain_cost CATALOG RESULT --baseline PREVIOUS_ENGINE` 复现。每次是否等待都在安全点重新判断；估时只用于排序，实例额度仍在卸载确认后归还。[原始时间线与输出](../replays/evidence/small-gpu/drain-cost.json) · [回放脚本](../replays/scheduler/drain_cost.py)
+短请求避免了一次快照和冷恢复；前台在本次回放中多等待约 0.36 秒才获得派发。长请求的换出耗时 0.67 秒，恢复耗时 2.69 秒。各次生成的 token 和决策结果均与相同条件下的独立执行一致。可通过 `python3 -m replays.scheduler.drain_cost CATALOG RESULT --baseline PREVIOUS_ENGINE` 复现。每次是否等待都在安全点重新判断；估时只用于排序，实例额度仍在卸载确认后归还。[原始时间线与输出](../replays/evidence/small-gpu/drain-cost.json) · 回放脚本
 
 ### 本机 HTTP、模型模板与断线取消
 
@@ -6302,7 +6306,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 4 通道、FP32 权重 | 8.08 × 10⁻⁸ 以内 | 输出逐项相同 |
 | 物理保留 2 通道、3 bit 权重在装载时展开 | 9.14 × 10⁻⁸ 以内 | 输出逐项相同 |
 
-两个会话在同一 GPU 实例执行去噪，各占用三个调度轮次，顺序为 1、3、5 和 2、4、6。两个不同的初始 latent 各自得到参考结果。修改入口代码或权重会改变计划 ID；将同一份包移到其他路径可保持 ID。构建目录后替换源权重会在全新缓存的首次装载时被拒绝；已安装的版本在源目录移除后仍能由 SDK 装载。这是小型扩散数值回归，测试模型承担装载、状态和前向。复现命令为 `python3 -m replays.integration.packaged_models PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../replays/evidence/small-gpu/model-packages.json) · [回放脚本](../replays/integration/packaged_models.py)
+两个会话在同一 GPU 实例执行去噪，各占用三个调度轮次，顺序为 1、3、5 和 2、4、6。两个不同的初始 latent 各自得到参考结果。修改入口代码或权重会改变计划 ID；将同一份包移到其他路径可保持 ID。构建目录后替换源权重会在全新缓存的首次装载时被拒绝；已安装的版本在源目录移除后仍能由 SDK 装载。这是小型扩散数值回归，测试模型承担装载、状态和前向。复现命令为 `python3 -m replays.integration.packaged_models PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../replays/evidence/small-gpu/model-packages.json) · 回放脚本
 
 接口设计参考 Triton Python backend 对实例初始化、执行和设备 ID 的分工。本项目沿用自己的进程协议、制品校验、分域准入和步间调度。[上游实例接口](https://github.com/triton-inference-server/python_backend/blob/r25.06/README.md#initialize) · [DDIM 论文](https://arxiv.org/abs/2010.02502)
 
@@ -6333,7 +6337,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 配置 850 MiB 显存预算，同版本两个独立注册实例 | 调度器迁移可移动会话，固定计划的会话留在目标实例。释放源实例后前台获准执行；两个会话的最终坐标均与常驻对照相同 |
 | SDK 暂存预算为零，或服务指定另一权重版本 | SDK 在模型写入前拒绝导出，增加额度后同一会话完成迁移。服务在复制前拒绝跨版本迁移，原会话可完成推理 |
 
-显存预算来自调度配置。此次跨实例回放使用同一物理 GPU；GPU 与 NPU 互迁以及完整图像生成管线仍需各自的兼容模型包和设备回放。运行 `python3 -m tests.runtime.package_checkpoint_codec` 可单测额度、长短写和损坏的快照标识；运行 `python3 -m replays.runtime.package_checkpoints PYTHON_WITH_CUDA_TORCH RESULT_JSON` 可重现实机结果。[实机数据](../replays/evidence/small-gpu/package-checkpoints.json) · [回放脚本](../replays/runtime/package_checkpoints.py) · [状态封装](../src/platform/python/runtime/session_checkpoint.py)
+显存预算来自调度配置。此次跨实例回放使用同一物理 GPU；GPU 与 NPU 互迁以及完整图像生成管线仍需各自的兼容模型包和设备回放。运行 `python3 -m tests.runtime.package_checkpoint_codec` 可单测额度、长短写和损坏的快照标识；运行 `python3 -m replays.runtime.package_checkpoints PYTHON_WITH_CUDA_TORCH RESULT_JSON` 可重现实机结果。[实机数据](../replays/evidence/small-gpu/package-checkpoints.json) · 回放脚本 · 状态封装
 
 ### 同一模型版本在 GPU 和 NPU 间路由
 
@@ -6346,7 +6350,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 固定数值要求 | 外部测试记录官方单输入的 10 个分值中绝对误差在 `1e-3` 内的比例，GPU 为 10/10，NPU 为 0/10。要求 1.0 时服务选择 GPU；再指定 NPU 则拒绝。该比例仅验证按设备质量记录路由 |
 | NPU 编译目标不兼容 | 更换包声明中的 PCI ID 后，目录保留 GPU 计划并单列 NPU 原因。共存的旧式独立清单不能绕过包目标的限制 |
 
-回放将显存账本上限设为 801 MiB，NPU 冷启动估时设为 5000 ms，以固定无压力时的设备偏好。两个数均为实验输入。此次路由发生在新请求准入时；进行中的 GPU↔NPU 会话迁移仍待验证。令测试解释器可导入 ONNX、NumPy，并按 README 配置 NPU 驱动路径，运行 `python3 -m replays.scheduler.package_device_routing MNIST_FIXTURE CUDA_PYTHON RESULT_JSON`。[回放脚本](../replays/scheduler/package_device_routing.py) · [原始记录](../replays/evidence/intel-npu/same-model-routing.json) · [包内声明](../tests/fixtures/mnist12/muxrt_model.py)
+回放将显存账本上限设为 801 MiB，NPU 冷启动估时设为 5000 ms，以固定无压力时的设备偏好。两个数均为实验输入。此次路由发生在新请求准入时；进行中的 GPU↔NPU 会话迁移仍待验证。令测试解释器可导入 ONNX、NumPy，并按 README 配置 NPU 驱动路径，运行 `python3 -m replays.scheduler.package_device_routing MNIST_FIXTURE CUDA_PYTHON RESULT_JSON`。回放脚本 · [原始记录](../replays/evidence/intel-npu/same-model-routing.json) · 包内声明
 
 ### 设备插件实时采样与外部显存压力
 
@@ -6367,7 +6371,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 
 精简安装只包含通用包加载器、设备插件和执行入口。给它一个带 3 bit 权重及两个保留通道的模型包，CLI、独立 Rust SDK 和共享服务在 CUDA 上返回相同的三步 DDIM 结果。每个安全点的工作单位为 `noise_steps`。与包外独立标量参考相比，最大绝对误差为 9.14 × 10⁻⁸ 以内。另用四通道浮点版本检查同一任务名下不同制品的选择。覆盖范围为小型去噪图；完整文生图管线和该模型的 NPU 部署仍需单独实测。[模型包回放](../replays/evidence/small-gpu/model-package-batches.json)
 
-在基线提交 `62c2535`，同卡预热 Qwen3.5-0.8B，将测试采样器报告的显存余量设为 520 MiB。其页池已获 256 MiB、底层存储仍为 0，所以可继续授予 264 MiB。到达的扩散请求冷启动需要 393 MiB，调度器卸载空闲 Qwen 实例后才派发。恢复采样余量后，Qwen 再次装载并执行 next-token 请求，页池实际持有 786432 字节。两种前向均在 RTX 5060 Ti 上执行。520 MiB 是为复现准入边界注入的观测值。[测试脚本](../replays/scheduler/pool_commitments.py) · [原始数值](../replays/evidence/small-gpu/pool-commitments.json)
+在基线提交 `62c2535`，同卡预热 Qwen3.5-0.8B，将测试采样器报告的显存余量设为 520 MiB。其页池已获 256 MiB、底层存储仍为 0，所以可继续授予 264 MiB。到达的扩散请求冷启动需要 393 MiB，调度器卸载空闲 Qwen 实例后才派发。恢复采样余量后，Qwen 再次装载并执行 next-token 请求，页池实际持有 786432 字节。两种前向均在 RTX 5060 Ti 上执行。520 MiB 是为复现准入边界注入的观测值。测试脚本 · [原始数值](../replays/evidence/small-gpu/pool-commitments.json)
 
 ### 撤回未分配额度与保留模型驻留
 
@@ -6382,7 +6386,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 
 撤回后 Qwen 进程保持就绪，原装载记录保持一致。393 MiB 条件下每次后续推理都实际取回 1 MiB。两种执行方式的 Qwen 选定词 log 概率及尾部概率逐项相同。所有去噪结果与包外参考的最大绝对误差小于 10⁻⁶。复现命令为 `python3 -m replays.scheduler.pool_commitments QWEN_MODEL CUDA_PYTHON OUTPUT --baseline ENGINE_AT_62c2535 --repeat 3`。[逐次时间与核算数据](../replays/evidence/small-gpu/pool-revocation.json)
 
-独立的仓库外模型包在主存池中实际保留 1048577 字节，打开会话并等待追加输入。39 MiB 的调度预算下，收回 14 MiB 让第二个模型完成；原会话仍持有完整存储和部分结果。追加输入触发 18 MiB 授额，其中 14 MiB 为本次撤回量，4 MiB 为原先计划的增长空间。会话最终输出 42，对端请求输出 14，期间原实例持续驻留。Rust 回归另验证部分回执、拒绝、绝对额度或底层字节不一致时的准入行为。[模型包回放](../replays/scheduler/package_pool_lending.py) · [状态记录](../replays/evidence/package-pool-lending.json)
+独立的仓库外模型包在主存池中实际保留 1048577 字节，打开会话并等待追加输入。39 MiB 的调度预算下，收回 14 MiB 让第二个模型完成；原会话仍持有完整存储和部分结果。追加输入触发 18 MiB 授额，其中 14 MiB 为本次撤回量，4 MiB 为原先计划的增长空间。会话最终输出 42，对端请求输出 14，期间原实例持续驻留。Rust 回归另验证部分回执、拒绝、绝对额度或底层字节不一致时的准入行为。模型包回放 · [状态记录](../replays/evidence/package-pool-lending.json)
 
 ### 同一台 GPU 上四类模型的持续到达和跨域压力
 
@@ -6430,7 +6434,7 @@ done
 | 固定 NPU，输入双图 | 冷服务报告 `/tensors/Input3/shape` 应为 `[1,1,28,28]`，随后查询资源所有者为空。直连 SDK 的 `start` 同样拒绝。 |
 | 自动选择设备，单图请求 `image-features` | GPU 返回 256 个特征，以模型分类头投影后，相对官方分类分值的最大绝对误差为 0.00002950。固定 NPU 时，服务报告该设备计划支持的任务。 |
 
-独立 NPU 图清单也从输入端口导出相同的形状条件，已复测原单图分类、跨设备并发和故障隔离。测试结束后核对了设备节点恢复原权限。这次验证的 NPU 图只有一个输入形状。[模型包双设备结果](../replays/evidence/intel-npu/input-routing.json) · [模型包回放脚本](../replays/scheduler/package_device_routing.py) · [独立图回放脚本](../replays/plugins/intel_npu.py)
+独立 NPU 图清单也从输入端口导出相同的形状条件，已复测原单图分类、跨设备并发和故障隔离。测试结束后核对了设备节点恢复原权限。这次验证的 NPU 图只有一个输入形状。[模型包双设备结果](../replays/evidence/intel-npu/input-routing.json) · 模型包回放脚本 · 独立图回放脚本
 
 在三步 CUDA 去噪样例上，直连 SDK 可以迁入一个对原始输入有额外限制且条件匹配的执行计划；目标条件不匹配时在导出前拒绝，源会话续算至终点与独立运行输出相同。共享调度器对首次准入、首次合批和迁移使用同一计划匹配方法。[迁移回放](../replays/evidence/small-gpu/package-checkpoints.json)
 
@@ -6438,7 +6442,7 @@ done
 
 同一份 MNIST-12 包在 Intel NPU 上声明两份固定图，支持单图和双图输入。在启动任何实例之前，服务查询返回了各自的任务、设备、版本、计划 ID 和输入形状。输入三张图时，服务返回了两份计划的形状要求，此时没有资源所有者，也没有下载文件。
 
-主存逻辑准入上限设为 113 MiB，每份计划声明常驻 96 MiB。发送原图、镜像图、两图合并、再次原图四个请求。每次只有所选图驻留，NPU 忙碌计数均有增长。两图合并的 20 个分值与两个单图请求逐项相等，原图对官方参考的最大绝对误差为 0.05233。HTTP 文件服务共收到三次 GET，分别对应公共入口和两份图。关闭文件服务后，直连 SDK 仍能从本地缓存复现双图结果。双图是一个请求中的两幅图，这项测试测量固定输入形状路由。[原始结果](../replays/evidence/intel-npu/multiple-profiles.json) · [回放脚本](../replays/plugins/npu_profiles.py)
+主存逻辑准入上限设为 113 MiB，每份计划声明常驻 96 MiB。发送原图、镜像图、两图合并、再次原图四个请求。每次只有所选图驻留，NPU 忙碌计数均有增长。两图合并的 20 个分值与两个单图请求逐项相等，原图对官方参考的最大绝对误差为 0.05233。HTTP 文件服务共收到三次 GET，分别对应公共入口和两份图。关闭文件服务后，直连 SDK 仍能从本地缓存复现双图结果。双图是一个请求中的两幅图，这项测试测量固定输入形状路由。[原始结果](../replays/evidence/intel-npu/multiple-profiles.json) · 回放脚本
 
 CUDA 另用三步 DDIM 去噪模型进行会话迁移测试。在默认隔离的两个具名计划之间，请求被拒绝后源会话继续运行，得到完整参考输出。在两个显式声明兼容的计划之间，迁移了 10 字节有效状态，目标续算输出与从头运行完全一致。稠密版与剪枝加自定义 3 位打包版另用独立公式逐项核对。此处验证的是模型包、执行和调度协议，扩散样例的输出为二维 latent。[会话结果](../replays/evidence/small-gpu/profile-checkpoints.json) · [两种权重的数值对照](../replays/evidence/small-gpu/model-packages.json)
 
@@ -6463,7 +6467,7 @@ python3 -m replays.plugins.npu_profiles "$FIXTURE" "$OUT/pair.blob" "$OUT/result
 | 旧计划，按首次确认处理 | 304 MiB | 304 MiB | 仍在等音频 |
 | 声明延迟分配的私有域 | 304 MiB | 272 MiB | 确认取消后 BGE 才执行 |
 
-两次 BGE 输出均与该实例的预热参考逐项一致。304 MiB 是注入的调度输入。语音回放独立使用正常探针；会话报告只计算已确认私有的张量和音频存储，进程分配器保留空间由设备余量反映。Rust 回归另覆盖采样与增长交错、轮次内缩小、批量执行时其他会话的稳定存储、迁移换主以及主存恢复后重新确认。复现时使用包含这两个模型的新目录清单和上述参考音频。[准入记录](../replays/evidence/small-gpu/private-session-pressure.json) · [准入回放](../replays/scheduler/session_headroom.py) · [语音回放](../replays/integration/audio_input.py)
+两次 BGE 输出均与该实例的预热参考逐项一致。304 MiB 是注入的调度输入。语音回放独立使用正常探针；会话报告只计算已确认私有的张量和音频存储，进程分配器保留空间由设备余量反映。Rust 回归另覆盖采样与增长交错、轮次内缩小、批量执行时其他会话的稳定存储、迁移换主以及主存恢复后重新确认。复现时使用包含这两个模型的新目录清单和上述参考音频。[准入记录](../replays/evidence/small-gpu/private-session-pressure.json) · 准入回放 · 语音回放
 
 ### Qwen 和 Kev 的物理存储归属
 
@@ -6498,7 +6502,7 @@ RTX 5060 Ti 上先让 Qwen3.5-0.8B 处理 53 个 token。前缀树和页池共�
 
 两次撤回都保留了全部已分配字节；服务没有卸载模型或要求分配器物理回收。重复原请求均命中 48 个 token，输出与第一次一致。释放压力后，151 个 token 的输入触发前缀扩容，剩余额度欠款归零，随后重放命中 144 个 token。[跨模型执行记录](../replays/evidence/small-gpu/cross-architecture-cache.json)
 
-将模型恢复到初始页额度为零的实例时，目标能把已授予前缀池的 1 MiB 空闲额度转给页池，整域额度不变。两个池都缺少额度时，同一快照在复制张量前被拒绝。Rust 调度测试另行验证了可选还款 10 MiB、下一步工作区 5 MiB 的场景：观测余量为 5 或 14 MiB 时直接步进，为 15 MiB 时还款与步进同时派发。[恢复回归](../replays/runtime/text_storage.py) · [准入回归](../src/platform/crates/dispatch/tests/admission.rs)
+将模型恢复到初始页额度为零的实例时，目标能把已授予前缀池的 1 MiB 空闲额度转给页池，整域额度不变。两个池都缺少额度时，同一快照在复制张量前被拒绝。Rust 调度测试另行验证了可选还款 10 MiB、下一步工作区 5 MiB 的场景：观测余量为 5 或 14 MiB 时直接步进，为 15 MiB 时还款与步进同时派发。恢复回归 · [准入回归](../src/platform/crates/dispatch/tests/admission.rs)
 
 扩散回放命令如下，省略 `--diffusion` 可运行 Kev 场景。
 
@@ -6521,7 +6525,7 @@ python3 -m replays.scheduler.prefix_commitments "$MODELS" "$BASES" "$MODEL_PYTHO
 
 双方预热后，两个客户端分别向 GPU 和 NPU 提交 8 个请求，各执行 24 个去噪步。本次服务记录的跨设备派发区间合计重叠 3.352 ms，NPU 硬件忙碌计数增加 16.365 ms。派发时间包含进程通信、宿主代码与设备等待。此数值用于验收独立进展，硬件算子之间的重叠时间另需设备级追踪。
 
-三张 NPU 图常驻的制品数据共 232,488 字节，绑定的输入输出端口共 48 字节。常驻主存预算为零的计划在创建图之前返回额度错误。驱动和运行时还有额外开销，计划按 128 MiB 常驻上限测试。原有 MNIST-12 的 NPU 单图与双样本图已重新通过路由回归。[实测数据](../replays/evidence/intel-npu/cooperative-denoiser.json) · [双向迁移与并发回放](../replays/plugins/npu_model_steps.py)
+三张 NPU 图常驻的制品数据共 232,488 字节，绑定的输入输出端口共 48 字节。常驻主存预算为零的计划在创建图之前返回额度错误。驱动和运行时还有额外开销，计划按 128 MiB 常驻上限测试。原有 MNIST-12 的 NPU 单图与双样本图已重新通过路由回归。[实测数据](../replays/evidence/intel-npu/cooperative-denoiser.json) · 双向迁移与并发回放
 
 复现时，构建解释器需要 NumPy 和 OpenVINO，模型工作进程需要可加载 CUDA 前向的 PyTorch 解释器以及可访问的 Intel NPU 节点。`OUT` 为工作目录，`NPU_INCLUDE` 和 `NPU_LIB` 分别含 Intel 离线编译器头文件与库。采用系统已安装的 Level Zero 依赖时可省略 `--sysroot`。运行时由设备插件直接提交图。
 
@@ -6537,7 +6541,7 @@ MUXRT_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 -m replays.plugins.npu_model_ste
 
 在 Intel Arrow Lake NPU 上，将不同元素类型的固定图注册为同一版本、同一任务的具名计划。七个小图均以 `[1, 8]` 为输入形状。服务仅凭调用输入选择正确计划，客户端无需提交计划 ID。SDK 直接装载指定计划时同样检查输入。整数图的 JSON 输入和输出全程按整数处理。测试覆盖 8、16、32 位有符号及无符号共六种整数类型，包括 −2,147,483,648、16,777,217 和 4,294,967,295。独立 SDK、共享服务、包内缓冲区调用均与整数参考排列逐元素一致，硬件忙碌计数均有增长。原有 FP32 请求省略类型时仍选中 FP32 图。
 
-量化查表示例以 INT32 索引读取 8 个 INT8 表项。返回的有符号字节直接作为第二张图的输入，组合输出与独立查表和排列完全一致。边界测试覆盖错误符号、越界、浮点数、布尔值、错误类型以及显式空值。冷态不匹配请求未触发模型装载。设备插件只对接编译图的端口类型，权重编码和量化比例由制品及模型包解释。[真机数据](../replays/evidence/intel-npu/integer-ports.json) · [回放程序](../replays/plugins/npu_integer_ports.py)
+量化查表示例以 INT32 索引读取 8 个 INT8 表项。返回的有符号字节直接作为第二张图的输入，组合输出与独立查表和排列完全一致。边界测试覆盖错误符号、越界、浮点数、布尔值、错误类型以及显式空值。冷态不匹配请求未触发模型装载。设备插件只对接编译图的端口类型，权重编码和量化比例由制品及模型包解释。[真机数据](../replays/evidence/intel-npu/integer-ports.json) · 回放程序
 
 | 输入、输出均为 256 × 1024 | 图文件 | 两个绑定端口 | 图文件与端口合计 |
 |---|---:|---:|---:|
@@ -6576,7 +6580,7 @@ MUXRT_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 -m replays.scheduler.deadline_ro
 
 ### CUDA 图桶与同卡模型的显存借用
 
-RTX 5060 Ti 上，Qwen3.5-0.8B 在 5443 MiB 逻辑显存上限内运行 48 token 的后台生成。前台 Kev-0.8B 在同卡提交决策请求，还需要 1 MiB 额度。对照使用同一个调度服务、同一份计划和权重，替换 Qwen/Kev 工作进程代码。两版都在后台生成中途执行了决策，答案为 Marie，后台生成与各自独立回放及跨版本对照逐 token 一致。[回放代码](../replays/runtime/weight_trim.py) · [原始记录](../replays/evidence/small-gpu/graph-pressure.json)
+RTX 5060 Ti 上，Qwen3.5-0.8B 在 5443 MiB 逻辑显存上限内运行 48 token 的后台生成。前台 Kev-0.8B 在同卡提交决策请求，还需要 1 MiB 额度。对照使用同一个调度服务、同一份计划和权重，替换 Qwen/Kev 工作进程代码。两版都在后台生成中途执行了决策，答案为 Marie，后台生成与各自独立回放及跨版本对照逐 token 一致。回放代码 · [原始记录](../replays/evidence/small-gpu/graph-pressure.json)
 
 | 指标 | `3d2ddac` 模型进程 | 图缓存可回收的模型进程 |
 | --- | ---: | ---: |
@@ -6586,7 +6590,7 @@ RTX 5060 Ti 上，Qwen3.5-0.8B 在 5443 MiB 逻辑显存上限内运行 48 token
 
 本次回收的单行图含 2,048 B 静态输入和 2 MiB 分配器私有池。分配器保留量实际下降 4 MiB，账本按图所拥有的空间向下取整确认 2 MiB。图原先引用的 508,559,360 B 权重解除固定后仍由权重缓存持有。将缺口改为 96 MiB 时，执行器保留热图，回收 117 MiB 权重额度。还回放了分页池独立回收以及前缀缓存与图并存的路径。
 
-通过服务和 SDK 检查了四档配置。单行桶设 0 MiB 时直接执行普通投影；设 1 MiB 时张量下界允许试捕获，实测私有池超额后销毁；设 3 MiB 时执行八次重放。三者返回同样八个 token。设 600 MiB 超过计划扣除权重额度后的空间，SDK 在装载时报错。设备插件测试还验证了两个不同桶共享权重时的回收顺序、最后一个读者退出后的解除固定、历史输出和模拟捕获 OOM 后的普通计算。[额度回放](../replays/plugins/graph_admission.py)
+通过服务和 SDK 检查了四档配置。单行桶设 0 MiB 时直接执行普通投影；设 1 MiB 时张量下界允许试捕获，实测私有池超额后销毁；设 3 MiB 时执行八次重放。三者返回同样八个 token。设 600 MiB 超过计划扣除权重额度后的空间，SDK 在装载时报错。设备插件测试还验证了两个不同桶共享权重时的回收顺序、最后一个读者退出后的解除固定、历史输出和模拟捕获 OOM 后的普通计算。额度回放
 
 复现使用本机四个小模型清单中的 CUDA 文本计划和已构建的原生算子。以下命令在项目根目录运行，`MODEL_PYTHON` 需包含 CUDA 版 PyTorch，`OUT` 指向空的结果目录。
 
@@ -6617,7 +6621,7 @@ RTX 5060 Ti 上，用相同输入重放 Qwen3.5-0.8B 后台生成和 Kev-0.8B �
 
 直连 Rust SDK 在同一实例使用 16 MiB KV 池和单行图。图被回收后总池额度为 17 MiB，宿主重新授予该对象 2 MiB 后恢复到 19 MiB，最后输出等于独立运行。超额和重复授予均返回错误。Rust 调度测试还覆盖重建耗时超过请求时限、缺乏重建估时、未知对象和不完整的实际占用报告。[SDK 示例](../src/products/muxrt/examples/renew_resident.rs)
 
-仓库外的单次前向包以主存中 8 MiB 的匿名映射保存可重算的查找表。另一模型进入时，包实际解除映射，实例额度由 32 降到 24 MiB。后续同任务请求的普通计算和恢复查表都返回 21。该回放包含插件拒绝一次恢复，以及调用方在另一次授额确认前取消请求。两次撤销后额度均可继续使用，同一进程最终恢复到 32 MiB。[外部包回放](../replays/scheduler/package_resident_grant.py)
+仓库外的单次前向包以主存中 8 MiB 的匿名映射保存可重算的查找表。另一模型进入时，包实际解除映射，实例额度由 32 降到 24 MiB。后续同任务请求的普通计算和恢复查表都返回 21。该回放包含插件拒绝一次恢复，以及调用方在另一次授额确认前取消请求。两次撤销后额度均可继续使用，同一进程最终恢复到 32 MiB。外部包回放
 
 在项目根目录使用与上节相同的模型清单和 CUDA Python 环境运行以下命令。旧版基线由 `bce9c82` 的服务、工作进程及同版本 `replays/runtime/weight_trim.py --graph-only` 生成。
 
@@ -6703,25 +6707,25 @@ python3 -m replays.scheduler.replica_routing "$PACKAGE" "$MODEL_PYTHON" "$OUT/re
 
 同一份三步 DDIM 包通过原生 HTTP、共享服务和离线 Rust SDK 完成推理。同设备三个入口的输出逐值相等。CUDA 输出与独立标量计算的最大绝对误差为 9.14e-8 以内，Intel NPU 为 0.000584 以内。查询模型列表与实例时两端均保持未装载。测试使用两个 latent 坐标，度量的是推理与调度正确性。完整文生图流水线与图像质量留待对应模型验收。[结果](../replays/evidence/intel-npu/http-model-packages.json)
 
-通过原生 HTTP 在 GPU 完成第一步，保留会话等待引导输入。零暂存额度的迁移按预期遭拒。使用 1 MiB 上限导出 10 字节模型状态后，在 Intel NPU 接受第 0 片输入并完成剩余两步。续算期间设备忙计数增加 1835 µs。核对了错序输入拒绝、最终三步的实际计算设备及结束后的请求资源归属，测试结束时已校验设备节点权限恢复。[硬件回放](../replays/plugins/http_model_package.py)
+通过原生 HTTP 在 GPU 完成第一步，保留会话等待引导输入。零暂存额度的迁移按预期遭拒。使用 1 MiB 上限导出 10 字节模型状态后，在 Intel NPU 接受第 0 片输入并完成剩余两步。续算期间设备忙计数增加 1835 µs。核对了错序输入拒绝、最终三步的实际计算设备及结束后的请求资源归属，测试结束时已校验设备节点权限恢复。硬件回放
 
-仓库外的增量测试包在聊天任务中请求追加输入。旧网关在 OpenAI 和 Anthropic 两条单次请求端点分别返回 502，各遗留一个活动会话。修正后均返回 422，资源账本中的活动请求归零。原生端点使用自动或应用指定的 ID 均可续算。[协议回归](../tests/plugins/http_boundaries.py)
+仓库外的增量测试包在聊天任务中请求追加输入。旧网关在 OpenAI 和 Anthropic 两条单次请求端点分别返回 502，各遗留一个活动会话。修正后均返回 422，资源账本中的活动请求归零。原生端点使用自动或应用指定的 ID 均可续算。协议回归
 
 ## 外部模型包按设备预热与冷启动
 
-从 `fe5478f` 的目录生成器部署同一份仓库外 CUDA 模型，目标中的 `warmup` 被丢弃，首个请求报告图尚未准备。现版本由包在获准启动时捕获 CUDA Graph。单次前向计划按需装载，步进计划提前装载，两组输入的输出分别为 `[6, 0]` 与 `[-7, -3]`，逐值等于包外标量点积。离线 SDK 与服务首个有效请求的输出相等。常驻预算 512 MiB、启动临时预算 64 MiB，在 GPU 总额度 575 MiB 的对照中预热被跳过，资源账本为空。错误的预热形状只使相应实例失败。[GPU 回放](../replays/evidence/small-gpu/package-warmup.json) · [测试入口](../replays/runtime/package_warmup.py)
+从 `fe5478f` 的目录生成器部署同一份仓库外 CUDA 模型，目标中的 `warmup` 被丢弃，首个请求报告图尚未准备。现版本由包在获准启动时捕获 CUDA Graph。单次前向计划按需装载，步进计划提前装载，两组输入的输出分别为 `[6, 0]` 与 `[-7, -3]`，逐值等于包外标量点积。离线 SDK 与服务首个有效请求的输出相等。常驻预算 512 MiB、启动临时预算 64 MiB，在 GPU 总额度 575 MiB 的对照中预热被跳过，资源账本为空。错误的预热形状只使相应实例失败。[GPU 回放](../replays/evidence/small-gpu/package-warmup.json) · 测试入口
 
 按需装载的实例将预热回执和普通加载回执分别保留。测试在冷启动后先提交错误宽度的请求，预热回执中的输入与输出缓冲仍记录为 20 字节。调度器把失败步之后可确认的实际占用降为零，直到下次成功步进再次报告 20 字节。这里度量的是两块缓冲的张量存储，设备上下文和 CUDA Graph 分配器有额外开销。离线 SDK 另有不依赖 GPU 的回归，覆盖数值零预热配置、缺少钩子的明确拒绝和省略配置时可正常装载。[SDK 回归](../src/products/muxrt/tests/sdk_package_warmup.rs)
 
-Intel NPU 的 MNIST-12 单图计划先用全零图像预热。用户提交样本前，硬件忙计数增加 1080 µs，预热回执确认一次图提交。首个用户样本由同一进程完成第二次提交，分类为 3，十个分数与参考值的最大绝对误差为 0.05234 以内。直接 SDK 和共享服务返回相同分数。另一计划因预热形状不兼容而失败，健康计划继续处理请求。单图、双图既有回放通过，NPU 节点临时权限在测试后恢复。[NPU 记录](../replays/evidence/intel-npu/native-warmup.json) · [测试入口](../replays/plugins/npu_warmup.py)
+Intel NPU 的 MNIST-12 单图计划先用全零图像预热。用户提交样本前，硬件忙计数增加 1080 µs，预热回执确认一次图提交。首个用户样本由同一进程完成第二次提交，分类为 3，十个分数与参考值的最大绝对误差为 0.05234 以内。直接 SDK 和共享服务返回相同分数。另一计划因预热形状不兼容而失败，健康计划继续处理请求。单图、双图既有回放通过，NPU 节点临时权限在测试后恢复。[NPU 记录](../replays/evidence/intel-npu/native-warmup.json) · 测试入口
 
 ## 已编译模型作为独立模型包
 
 使用旧目录生成器 `bf81929` 重放只含 C++ 可执行文件、权重和 JSON 清单的 CUDA 包，目录生成失败并要求 Python 入口。新目录生成器从目标的 `native_worker` 生成程序角色。用无效的模型 Python 路径部署同一程序的两个压缩版本，在 RTX 5060 Ti 运行。分别保留输入列 `[0,2]` 和 `[0,1,3]`。三组输入的六个结果与独立稠密矩阵点积逐值相等。量化解包发生在模型的加载函数，设备乘法使用 FP32。这个用例验收接入与正确性，性能需另行测量。
 
-服务在首次调用时从回环 HTTP 获取一个程序、一份共同清单和两份权重。核对了两个工作进程的实际可执行路径及安装权限。移除源目录并关闭制品服务后，直接 Rust SDK 仍能运行两个版本。另用空缓存尝试加载校验值不符的二进制，安装阶段返回摘要错误。多步 C++ 会话向客户端交付中间值，错序或错误宽度的分片可重试。另一会话可在等待期间取消。杀死同 GPU 上另一个版本的进程后，原会话从首次采样继续，累计 `[-65.5,21]`，与离线 SDK 相同。结束后资源账本中已无请求持有者。[GPU 结果](../replays/evidence/small-gpu/native-model-package.json) · [回放脚本](../replays/integration/native_package_gpu.py)
+服务在首次调用时从回环 HTTP 获取一个程序、一份共同清单和两份权重。核对了两个工作进程的实际可执行路径及安装权限。移除源目录并关闭制品服务后，直接 Rust SDK 仍能运行两个版本。另用空缓存尝试加载校验值不符的二进制，安装阶段返回摘要错误。多步 C++ 会话向客户端交付中间值，错序或错误宽度的分片可重试。另一会话可在等待期间取消。杀死同 GPU 上另一个版本的进程后，原会话从首次采样继续，累计 `[-65.5,21]`，与离线 SDK 相同。结束后资源账本中已无请求持有者。[GPU 结果](../replays/evidence/small-gpu/native-model-package.json) · 回放脚本
 
-Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编译图。设备插件校验图签名，返回匹配条件、图选项及驱动库环境。从进程实际路径核对安装程序摘要。预热期间硬件忙计数增加 962 µs，首个用户样本在同一进程完成第 2 次提交，分类为 3。删除包来源的程序与图后，从缓存加载的 SDK 输出与共享服务逐值相同。已重新运行原设备后端路径，设备权限在测试后恢复。[NPU 结果](../replays/evidence/intel-npu/packaged-native-worker.json) · [NPU 回放](../replays/plugins/npu_warmup.py)
+Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编译图。设备插件校验图签名，返回匹配条件、图选项及驱动库环境。从进程实际路径核对安装程序摘要。预热期间硬件忙计数增加 962 µs，首个用户样本在同一进程完成第 2 次提交，分类为 3。删除包来源的程序与图后，从缓存加载的 SDK 输出与共享服务逐值相同。已重新运行原设备后端路径，设备权限在测试后恢复。[NPU 结果](../replays/evidence/intel-npu/packaged-native-worker.json) · NPU 回放
 
 ## 原生 C++ 的连续合批与批后常驻池确认
 
@@ -6733,9 +6737,9 @@ Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编�
 | 9 MiB | 2 | 4 次批量矩阵乘 | 10 次批量矩阵乘，另有单行步进 |
 | 11 MiB | 4 | 2 次批量矩阵乘 | 6 次批量矩阵乘，另有单行步进 |
 
-批量算子由示例模型调用 cuBLAS SGEMM。核对每次调度的预算、参与行的算子调用序号与有效行数。另通过共享服务在一个 640 步请求执行期间加入 5 步请求，短请求后四步与长请求共享四次矩阵乘，短请求先结束。两项输出均正确，结束时请求所持额度归零。上述计数用于验证真实合批与准入，吞吐增益还需按实际模型和输入长度测量。[真机记录](../replays/evidence/small-gpu/native-batching.json) · [测试脚本](../replays/integration/native_batch_gpu.py)
+批量算子由示例模型调用 cuBLAS SGEMM。核对每次调度的预算、参与行的算子调用序号与有效行数。另通过共享服务在一个 640 步请求执行期间加入 5 步请求，短请求后四步与长请求共享四次矩阵乘，短请求先结束。两项输出均正确，结束时请求所持额度归零。上述计数用于验证真实合批与准入，吞吐增益还需按实际模型和输入长度测量。[真机记录](../replays/evidence/small-gpu/native-batching.json) · 测试脚本
 
-旧调度器在同一批内先处理错误行或先处理成功行，可能分别保留 1 MiB 或零字节的已确认池存储。新版遇到失败行后统一撤回行内确认，再接受工作进程在完成整批后的独立回执。GPU 回放将两个无效请求排进同一批，旧服务在批后可确认的缓冲为零，新服务正确记录模型仍然保留的 16 字节输入与输出缓冲。该数字只计两块张量存储。协议测试另核对部分行拒绝、整个回调抛异常、结果数不匹配、等待输入会话的保护，以及局部故障后其他会话续算。[C++ 协议回归](../tests/plugins/native_batch_protocol.py) · [Rust 资源准入回归](../src/platform/crates/dispatch/tests/admission.rs)
+旧调度器在同一批内先处理错误行或先处理成功行，可能分别保留 1 MiB 或零字节的已确认池存储。新版遇到失败行后统一撤回行内确认，再接受工作进程在完成整批后的独立回执。GPU 回放将两个无效请求排进同一批，旧服务在批后可确认的缓冲为零，新服务正确记录模型仍然保留的 16 字节输入与输出缓冲。该数字只计两块张量存储。协议测试另核对部分行拒绝、整个回调抛异常、结果数不匹配、等待输入会话的保护，以及局部故障后其他会话续算。C++ 协议回归 · [Rust 资源准入回归](../src/platform/crates/dispatch/tests/admission.rs)
 
 ## Intel NPU 按预算合并独立模型请求
 
@@ -6746,7 +6750,7 @@ Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编�
 | 8 MiB | 1 | 15 | 9976 µs |
 | 16 MiB | 2 | 8 | 7587 µs |
 
-两图的制品共 250416 字节，绑定的输入输出缓冲共 9528 字节，统计范围为保留的二进制与张量。混合批中用有效行填充被拒绝的槽位，随后只返回有效行的计算结果。整批无效时设备提交数为零。上表是一次正确性回放的设备调用计时，包含等待，不含排队和数据编解码。另复测按原始输入形状选择单图或双图的 SDK 与服务，以及原先单图的预热流程。[实测记录](../replays/evidence/intel-npu/native-batching.json) · [真机回放](../replays/plugins/npu_batch.py) · [离线端口和预算回归](../tests/plugins/npu_batch_binding.py)
+两图的制品共 250416 字节，绑定的输入输出缓冲共 9528 字节，统计范围为保留的二进制与张量。混合批中用有效行填充被拒绝的槽位，随后只返回有效行的计算结果。整批无效时设备提交数为零。上表是一次正确性回放的设备调用计时，包含等待，不含排队和数据编解码。另复测按原始输入形状选择单图或双图的 SDK 与服务，以及原先单图的预热流程。[实测记录](../replays/evidence/intel-npu/native-batching.json) · 真机回放 · 离线端口和预算回归
 
 ## 大输入停读时的实例隔离与设备周转
 
@@ -6757,7 +6761,7 @@ Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编�
 | 基线 `b716a7c` | 停顿后返回成功 | 1607.59 ms | 两个实例均常驻 |
 | 修复后 | 写入 `open` 期间超时 | 404.92 ms | 仅分类器常驻 |
 
-两次回放内分类器均沿用各自预热的进程，图提交序号增加一次，输出十个分数与对照逐项相等。修复后通过进程号和资源账本核对了故障进程已回收。表中为各一次注入测试的端到端观测。直连 SDK 另测了整条管道停读，以及写入和等待回执分别短于时限但合计超时的情况。两种情况下，保留在应用中的旧执行器均拒绝继续派发。通过流式 Whisper 的 176000 个音频样本回归，同卡 BGE 在音频块之间完成，最终转写和整段执行逐 token 相等。[NPU 对照记录](../replays/evidence/intel-npu/worker-timeout.json) · [NPU 复现](../replays/plugins/npu_worker_timeout.py) · [SDK 回归](../src/products/muxrt/tests/sdk_worker_timeout.rs) · [音频回放](../replays/integration/audio_input.py)
+两次回放内分类器均沿用各自预热的进程，图提交序号增加一次，输出十个分数与对照逐项相等。修复后通过进程号和资源账本核对了故障进程已回收。表中为各一次注入测试的端到端观测。直连 SDK 另测了整条管道停读，以及写入和等待回执分别短于时限但合计超时的情况。两种情况下，保留在应用中的旧执行器均拒绝继续派发。通过流式 Whisper 的 176000 个音频样本回归，同卡 BGE 在音频块之间完成，最终转写和整段执行逐 token 相等。[NPU 对照记录](../replays/evidence/intel-npu/worker-timeout.json) · NPU 复现 · [SDK 回归](../src/products/muxrt/tests/sdk_worker_timeout.rs) · 音频回放
 
 ## SDK 与共享服务并发获取同一设备制品
 
@@ -6772,7 +6776,7 @@ Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编�
 | 首个来源连接后停传 | 2 | 首次获取超时，等待者从自己的来源取得完整图 |
 | 首个安装进程在写入部分文件后被终止 | 2 | 等待方重新下载，后续检查无遗留的部分文件 |
 
-每组分别验证了共享服务的设备提交、NPU 忙计数增加、SDK 与服务输出逐项相等，以及原始发布清单可再次从缓存运行。分类器十个分数与公开测试样本在既定容差内相符。另在 RTX 5060 Ti 复测两份剪枝布局不同的原生包，共同的可执行程序只下载一次，两套权重分别安装并可离线执行。下列命令可先回放 CPU 测试，再用配置了驱动路径、ONNX 和 NumPy 的测试环境运行 NPU 版本。[NPU 记录](../replays/evidence/intel-npu/concurrent-install.json) · [GPU 回归脚本](../replays/integration/native_package_gpu.py)
+每组分别验证了共享服务的设备提交、NPU 忙计数增加、SDK 与服务输出逐项相等，以及原始发布清单可再次从缓存运行。分类器十个分数与公开测试样本在既定容差内相符。另在 RTX 5060 Ti 复测两份剪枝布局不同的原生包，共同的可执行程序只下载一次，两套权重分别安装并可离线执行。下列命令可先回放 CPU 测试，再用配置了驱动路径、ONNX 和 NumPy 的测试环境运行 NPU 版本。[NPU 记录](../replays/evidence/intel-npu/concurrent-install.json) · GPU 回归脚本
 
 ```sh
 python3 -m replays.integration.concurrent_install /tmp/cpu-install.json
@@ -6790,19 +6794,19 @@ python3 -m replays.integration.concurrent_install /tmp/npu-install.json --mnist 
 | 209 MiB，可同时留驻两个实例 | 冷计划已占用工作区和会话额度，热请求等待 | 冷计划显示安装中，热实例在源端发送正文前完成请求 |
 | 113 MiB，只容得下一个执行中的实例 | 驱逐热实例后开始下载，热请求等待 | 热实例持续驻留并执行；账本中只有热实例常驻额度 |
 
-两个预算下，允许自动选路的请求在下载期间都由热实例完成。113 MiB 时另行取消冷请求并复用请求 ID，一项 80 ms 时限的冷请求在首次派发前到期。允许 HTTP 传输完成后查到冷计划已安装、实例尚未加载，再次调用才启动该实例。每组回放均只有一次 GET。[真机记录](../replays/evidence/intel-npu/staged-activation.json) · [复现脚本](../replays/integration/staged_activation.py)
+两个预算下，允许自动选路的请求在下载期间都由热实例完成。113 MiB 时另行取消冷请求并复用请求 ID，一项 80 ms 时限的冷请求在首次派发前到期。允许 HTTP 传输完成后查到冷计划已安装、实例尚未加载，再次调用才启动该实例。每组回放均只有一次 GET。[真机记录](../replays/evidence/intel-npu/staged-activation.json) · 复现脚本
 
 调度器回归还验证了一个工作步已经占用设备时开始安装、安装成功后按当时的额度重新准入，以及安装失败后固定计划返回错误、自动路由改选兼容计划。可用的备选计划全部失败时，零退避设置下的单次请求也会结束。预热安装失败有独立回执，预热队列可继续推进。[调度器回归](../src/platform/crates/dispatch/tests/admission.rs)
 
 ## 扩散采样作为普通前向或可调度步骤
 
-在 RTX 5060 Ti 上，将相同的两通道、3 bit 权重和三步 DDIM 计算分别封装为两个外部模型包入口。普通前向只对外声明任务 `apply`，直接接收并返回数值数组，把迭代和状态清理留在模型内部。该包省略模型名，在计划中声明输入根数组最多有两个元素。三元素请求在实例装载前被拒绝。协作入口在每个时间步交回执行权。两者分别经共享服务运行，随后删除源目录，由独立 SDK 进程加载已安装的版本。四次调用均得到相同的两个 latent 坐标，与独立双精度参考值的最大绝对误差为 9.14 × 10⁻⁸ 以内。服务轨迹分别为 1 个 `calls` 单位和 3 个 `noise_steps` 单位。这个小型回归模型验证模型包边界和调度粒度。[模型包回放](../replays/plugins/manifest_model.py) · [GPU 输出和参考值](../replays/evidence/small-gpu/manifest-model.json)
+在 RTX 5060 Ti 上，将相同的两通道、3 bit 权重和三步 DDIM 计算分别封装为两个外部模型包入口。普通前向只对外声明任务 `apply`，直接接收并返回数值数组，把迭代和状态清理留在模型内部。该包省略模型名，在计划中声明输入根数组最多有两个元素。三元素请求在实例装载前被拒绝。协作入口在每个时间步交回执行权。两者分别经共享服务运行，随后删除源目录，由独立 SDK 进程加载已安装的版本。四次调用均得到相同的两个 latent 坐标，与独立双精度参考值的最大绝对误差为 9.14 × 10⁻⁸ 以内。服务轨迹分别为 1 个 `calls` 单位和 3 个 `noise_steps` 单位。这个小型回归模型验证模型包边界和调度粒度。模型包回放 · [GPU 输出和参考值](../replays/evidence/small-gpu/manifest-model.json)
 
 再将两种入口放进同一包版本。两个 CUDA 计划共享同一个 3 bit 权重文件，整次前向计划继承包级入口，逐步计划声明独立装载函数并仅安装所需源码和权重。按任务提交，服务分别选择对应计划，记录 1 次调用和 3 个去噪步。两条路径经服务与独立 SDK 得到逐元素相同的 latent。第三个计划漏列入口模块，目录生成时拒绝该计划，其余两条仍可调用。[同版本逐计划结果](../replays/evidence/small-gpu/manifest-model.json)
 
 ## 冷计划从本机安装或按需下载
 
-同一个服务在两个设备计划均未装载时接受 SDK 后续写入的缓存。旧版在本地可用时仍下载一个额外配置。新版在已安装版本和跨来源共享对象两种情况下均直接使用本地计划。将缺失制品的预计传输时间分别设为 2 ms 和 200 ms，服务分别选择远端和本地。这两个数是用于验证策略的配置值。固定远端的请求等待下载时，另一个自动请求能使用本地计划先完成；即使 SDK 在该请求入队之后才写入缓存也能完成。将远端配置设为 HTTP 503 后，本地路径仍返回与 SDK 一致的输出，固定远端的请求返回制品错误。相同回放通过宿主 CPU 和 Intel NPU，两者均对照独立计算结果。每次 NPU 自动请求均提交原生图，设备忙碌计数增加。[真机记录](../replays/evidence/intel-npu/cache-routing.json) · [回放](../replays/scheduler/cache_routing.py)
+同一个服务在两个设备计划均未装载时接受 SDK 后续写入的缓存。旧版在本地可用时仍下载一个额外配置。新版在已安装版本和跨来源共享对象两种情况下均直接使用本地计划。将缺失制品的预计传输时间分别设为 2 ms 和 200 ms，服务分别选择远端和本地。这两个数是用于验证策略的配置值。固定远端的请求等待下载时，另一个自动请求能使用本地计划先完成；即使 SDK 在该请求入队之后才写入缓存也能完成。将远端配置设为 HTTP 503 后，本地路径仍返回与 SDK 一致的输出，固定远端的请求返回制品错误。相同回放通过宿主 CPU 和 Intel NPU，两者均对照独立计算结果。每次 NPU 自动请求均提交原生图，设备忙碌计数增加。[真机记录](../replays/evidence/intel-npu/cache-routing.json) · 回放
 
 独立参考了 Hugging Face Hub 对版本目录、可共享文件对象的区分，以及只读本地查询的语义。本项目按引擎自己的制品清单和已安装目录做探测，安装、调度和策略均使用仓库中的实现。[Hub 缓存说明](https://huggingface.co/docs/huggingface_hub/en/guides/manage-cache)
 
@@ -6817,7 +6821,7 @@ python3 -m replays.integration.concurrent_install /tmp/npu-install.json --mnist 
 | 其余会话 | 基线到等待观测结束为止 | 健康进程原地继续，输出与控制请求一致；故障会话下一次追加取得退出信号与计划名，复用另一条会话的 ID 可正常重启 |
 | 全部会话结束后再次终止驻留实例 | 未测 | 无新命令时也能回收，健康实例仍可执行 |
 
-主存数字是调度预算。程序同时核对了操作系统的子进程状态、服务账本和实际 GPU 输出。宿主进程隔离、Qwen 在执行中退出时 Whisper 流继续运行、GPU 会话迁移和 Intel NPU 命令超时均另外回放通过。[GPU 对照记录](../replays/evidence/small-gpu/idle-worker-exit.json) · [回放脚本](../replays/runtime/idle_worker_exit.py)
+主存数字是调度预算。程序同时核对了操作系统的子进程状态、服务账本和实际 GPU 输出。宿主进程隔离、Qwen 在执行中退出时 Whisper 流继续运行、GPU 会话迁移和 Intel NPU 命令超时均另外回放通过。[GPU 对照记录](../replays/evidence/small-gpu/idle-worker-exit.json) · 回放脚本
 
 参考了 vLLM v0.10.2 的 `MultiprocExecutor.start_worker_monitor`。它用工作进程的退出通知监控一个并行执行组。本项目以独立的模型实例为故障边界，复用调度循环，在获取该子进程的退出状态后结算其账本。[vLLM 源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/executor/multiproc_executor.py#L121-L146)
 
@@ -6833,7 +6837,7 @@ python3 -m replays.integration.concurrent_install /tmp/npu-install.json --mnist 
 | 恢复 | 同版本模型重新装载到 NPU，三步输出与独立双精度参考的最大绝对误差为 0.000584 以内。故障期间的自动请求走 GPU，误差为 9.14 × 10⁻⁸ 以内 |
 | 正在执行的命令横跨离线与恢复 | 调度器协议回放确认，旧命令先结算，再回收该实例，新请求保留队列位置。设备故障不会计入模型重启退避；另一台设备上的进程退出也不会结算无关请求 |
 
-这次验证覆盖插件报告到调度、回收和重新装载的路径。操作系统驱动的真实复位未做注入。周期采样能发现采样时可见的设备状态，两次采样之间发生并恢复的硬件故障还依赖执行器命令报告。[双设备记录](../replays/evidence/intel-npu/compute-health.json) · [回放脚本](../replays/runtime/compute_health.py)
+这次验证覆盖插件报告到调度、回收和重新装载的路径。操作系统驱动的真实复位未做注入。周期采样能发现采样时可见的设备状态，两次采样之间发生并恢复的硬件故障还依赖执行器命令报告。[双设备记录](../replays/evidence/intel-npu/compute-health.json) · 回放脚本
 
 设备健康的职责划分参考 Kubernetes 设备插件 `ListAndWatch`，由设备提供方报告队列变化。这里的端侧调度器独立实现同一模型的重新选路、在途命令结算、实例重新装载和共享主存记账。[设备插件及健康报告](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/#device-plugin-and-unhealthy-devices)
 
@@ -6848,9 +6852,9 @@ python3 -m replays.integration.concurrent_install /tmp/npu-install.json --mnist 
 | 新服务，30 ms | 39、41、43、44、44、17 | 29.69 ms | 587.40 ms |
 | 新服务，3000 ms | 96、96、36 | 52.59 ms | 564.15 ms |
 
-四组的贪心生成 token、用量和终止原因相同。Kev 的决策选项一致；改变块长会改变浮点计算的分组，每组相对本组独立决策的最大概率绝对差为 0.001475 以内。在另一条回放中，先确认已有 Qwen 会话生成了首个 token，再提交长提示。30 ms 配置下，新请求的 6 次预填充之间穿插了 5 次原会话的解码，两条输出均与对照一致。以上时间来自指定模型和本机负载。设备上另有桌面进程，测量未独占整卡。[GPU 实测数据](../replays/evidence/small-gpu/prefill-slice.json) · [复现脚本](../replays/scheduler/prefill_slice.py)
+四组的贪心生成 token、用量和终止原因相同。Kev 的决策选项一致；改变块长会改变浮点计算的分组，每组相对本组独立决策的最大概率绝对差为 0.001475 以内。在另一条回放中，先确认已有 Qwen 会话生成了首个 token，再提交长提示。30 ms 配置下，新请求的 6 次预填充之间穿插了 5 次原会话的解码，两条输出均与对照一致。以上时间来自指定模型和本机负载。设备上另有桌面进程，测量未独占整卡。[GPU 实测数据](../replays/evidence/small-gpu/prefill-slice.json) · 复现脚本
 
-通用模型包另用外部逐批求和模型复测。SDK 和服务都能让模型在 2 ms 提示下自行选择每步处理两条读数，交付相同的总和。未配置时间片时，一个共享队列上的高优先级请求仍可约束当前模型的下一步；异设备请求在调度器测试中独立推进。原生 C++ 会话通过带小数毫秒的钩子回放，原生 NPU 分类器通过兼容路径对照参考输出。[外部模型测试](../tests/scheduler/step_budget.py) · [原生协议测试](../tests/plugins/native_batch_protocol.py)
+通用模型包另用外部逐批求和模型复测。SDK 和服务都能让模型在 2 ms 提示下自行选择每步处理两条读数，交付相同的总和。未配置时间片时，一个共享队列上的高优先级请求仍可约束当前模型的下一步；异设备请求在调度器测试中独立推进。原生 C++ 会话通过带小数毫秒的钩子回放，原生 NPU 分类器通过兼容路径对照参考输出。外部模型测试 · 原生协议测试
 
 研究参考了 Sarathi-Serve 对预填充分块和解码等待的分析。本项目把可用时间传给模型包，生成插件持有块长、分页需求和递归状态；决策、扩散及其他模型可以各自定义可拆分的工作单位。[OSDI 2024 论文](https://www.usenix.org/conference/osdi24/presentation/agrawal)
 
@@ -6865,7 +6869,7 @@ RTX 5060 Ti 上的 Qwen3.5-0.8B 处理 241 个输入 token，最大块长为 241
 
 两种布局各自的首选 token 都与足额对照相同。误差取首选项 log 概率与其余词表总概率的 log 值两者的最大差。给足可用额度时，零初始额度请求在一次授额后整块运行，两项数值都与对照相同。
 
-另在 2,959 MiB 的整机 GPU 调度预算下，让一个 3 bit 扩散模型会话在第一步去噪后等待输入。此时到达的 BF16 文本请求最少需要 1 MiB，整块需要 3 MiB，可授予 2 MiB。调度器先授予 2 MiB，处理 160 个 token。余下 81 个 token 再需 1 MiB。在 `98310e3`，调度器将扩散会话换出到主存。在 `4c0a675`，文本实例回收可重载的权重，账本确认 35 MiB，KV 页回收量为零。按整个张量回收产生了超过缺口的释放量。扩散会话保留在 GPU，追加输入后得到与独立运行完全相同的 latent。两种调度方式的文本输出也一致。这次回放验证准入、状态与数值，未测量反复回收权重对长期吞吐的影响。[原始轨迹摘要](../replays/evidence/small-gpu/prefill-cache-budget.json) · [回放脚本](../replays/scheduler/prefill_cache_budget.py)
+另在 2,959 MiB 的整机 GPU 调度预算下，让一个 3 bit 扩散模型会话在第一步去噪后等待输入。此时到达的 BF16 文本请求最少需要 1 MiB，整块需要 3 MiB，可授予 2 MiB。调度器先授予 2 MiB，处理 160 个 token。余下 81 个 token 再需 1 MiB。在 `98310e3`，调度器将扩散会话换出到主存。在 `4c0a675`，文本实例回收可重载的权重，账本确认 35 MiB，KV 页回收量为零。按整个张量回收产生了超过缺口的释放量。扩散会话保留在 GPU，追加输入后得到与独立运行完全相同的 latent。两种调度方式的文本输出也一致。这次回放验证准入、状态与数值，未测量反复回收权重对长期吞吐的影响。[原始轨迹摘要](../replays/evidence/small-gpu/prefill-cache-budget.json) · 回放脚本
 
 在仓库根目录设置模型路径 `QWEN`、具有 CUDA PyTorch 的解释器 `MODEL_PYTHON` 和输出目录 `OUT` 后，可复测当前实现。历史对照另支持传入 `--baseline-runner` 指向从 `1579727` 导出的完整插件目录下的 Qwen 入口，以及 `--baseline-service` 指向用 `98310e3` 构建的服务。
 
@@ -6891,11 +6895,11 @@ RTX 5060 Ti 上的逻辑预算固定为 2,959 MiB，一个扩散会话完成第�
 | 热请求端到端中位时延 | 199.31 ms | 190.53 ms |
 | 热请求数除以其累计端到端耗时 | 4.99 请求/秒 | 5.19 请求/秒 |
 
-权重搬运减少 408.06 MiB，计数来自执行器的跨设备传输回执。时延由本机客户端逐请求计时，排除首个冷请求。样本来自同一桌面 GPU 的连续回放，长期收益会随权重驻留预算、请求长度和其他任务而变。每个请求都另外在足额池中按相同分块独立执行，首选 token、对应 log 概率和剩余概率桶逐项相同。481-token 输入还暴露出一项数值差异。按 `[241,240]` 计算时首选为 256，按 `[241,159,16,65]` 计算时为 303。两个分块顺序在新旧权重插件上均得到各自的结果。比较回收策略时必须同时记录分块。[逐请求结果和两个候选项的概率](../replays/evidence/small-gpu/weight-pressure-series.json) · [回放脚本](../replays/integration/weight_pressure_series.py)
+权重搬运减少 408.06 MiB，计数来自执行器的跨设备传输回执。时延由本机客户端逐请求计时，排除首个冷请求。样本来自同一桌面 GPU 的连续回放，长期收益会随权重驻留预算、请求长度和其他任务而变。每个请求都另外在足额池中按相同分块独立执行，首选 token、对应 log 概率和剩余概率桶逐项相同。481-token 输入还暴露出一项数值差异。按 `[241,240]` 计算时首选为 256，按 `[241,159,16,65]` 计算时为 303。两个分块顺序在新旧权重插件上均得到各自的结果。比较回收策略时必须同时记录分块。[逐请求结果和两个候选项的概率](../replays/evidence/small-gpu/weight-pressure-series.json) · 回放脚本
 
-分配器回放使用两个共享同一 CUDA 段的 1 MiB 张量，固定其中一个。只释放同段的另一个张量时，驱动归还量和调度器确认量均为零。另有一个 2 MiB 的可重载张量独占普通段的活动部分时，执行器根据分配器快照选中该段。总计移出 3 MiB 权重，驱动归还 20 MiB，其中含原有空闲块，账本确认 3 MiB。此路径使用本机 PyTorch 2.8 原生 CUDA 分配器，段选择排除私有图池、仍有设备事件的块、活动会话存储和已知固定引用。[分配段回执](../replays/evidence/small-gpu/weight-segment-reclaim.json) · [物理存储测试](../tests/runtime/placement.py)
+分配器回放使用两个共享同一 CUDA 段的 1 MiB 张量，固定其中一个。只释放同段的另一个张量时，驱动归还量和调度器确认量均为零。另有一个 2 MiB 的可重载张量独占普通段的活动部分时，执行器根据分配器快照选中该段。总计移出 3 MiB 权重，驱动归还 20 MiB，其中含原有空闲块，账本确认 3 MiB。此路径使用本机 PyTorch 2.8 原生 CUDA 分配器，段选择排除私有图池、仍有设备事件的块、活动会话存储和已知固定引用。[分配段回执](../replays/evidence/small-gpu/weight-segment-reclaim.json) · 物理存储测试
 
-模型制品回放复用了已有的两份 4B 变体。对每份制品只装载第一层，回收下投影后重新访问该层。逐行 INT8 变体读取含 scale 的 23,603,200 B，恢复 47,185,920 B 的权重。保留 87.5% 中间通道的 BF16 变体读取 41,287,680 B，形状为 2560 × 8064。两个张量均与回收前逐元素相同，各自的另外 12 个参数保持原存储地址。这里验证的是部分重载，整模型的数值回放见前述 0.8B 结果。[变体验证记录](../replays/evidence/4b/partial-weight-reload.json) · [验证脚本](../replays/runtime/text_weight_reload.py)
+模型制品回放复用了已有的两份 4B 变体。对每份制品只装载第一层，回收下投影后重新访问该层。逐行 INT8 变体读取含 scale 的 23,603,200 B，恢复 47,185,920 B 的权重。保留 87.5% 中间通道的 BF16 变体读取 41,287,680 B，形状为 2560 × 8064。两个张量均与回收前逐元素相同，各自的另外 12 个参数保持原存储地址。这里验证的是部分重载，整模型的数值回放见前述 0.8B 结果。[变体验证记录](../replays/evidence/4b/partial-weight-reload.json) · 验证脚本
 
 沿用上一节的 `native.json` 和 `peer.json` 可执行下列命令。需要历史对照时，将 `938ae39` 的完整插件目录导出到独立位置，再向回放传入 `--baseline-runner` 及该目录中的 Qwen 工作进程路径。
 
@@ -6915,9 +6919,9 @@ RTX 5060 Ti 的逻辑预算为 2,962 MiB。3 bit 扩散会话在首个去噪步�
 | 重新开启竞争 | 新会话占用预算后，热文本实例从自己的权重中腾出 1 MiB。第二次释放会话额度后，再次授额并命中。 |
 | 四个热参数争取部分余量 | 输入逐渐增长到 481 token 后，四个 1 MiB 权重均在流式路径上。扩散会话结束让出 4 MiB。调度器在三个请求中分别恢复 1 MiB，常驻额度从 1,714 增为 1,717 MiB。最后 1 MiB 保留作余量，后续 241-token 请求稳定搬运 486 MiB，对照为 489 MiB。 |
 
-初始流式路径还包含分块读取的词表权重，表中数字是每次请求的主机到 GPU 权重搬运总量。最后一个可选对象未获授符合当前策略，设备和账本在预留下一步工作区后须能容纳两倍对象额度才进行可选恢复。这个回放验证额度变化、常驻字节和传输量，未建立吞吐或时延收益。可使用上一节的 `native.json` 与 `peer.json` 运行 `python3 -m replays.scheduler.weight_renewal TEXT_CATALOG PEER_CATALOG RESULT_JSON`。传入 `--baseline-runner` 后会逐项比较新旧输出。[服务回放](../replays/scheduler/weight_renewal.py) · [逐请求原始数据](../replays/evidence/small-gpu/weight-renewal.json)
+初始流式路径还包含分块读取的词表权重，表中数字是每次请求的主机到 GPU 权重搬运总量。最后一个可选对象未获授符合当前策略，设备和账本在预留下一步工作区后须能容纳两倍对象额度才进行可选恢复。这个回放验证额度变化、常驻字节和传输量，未建立吞吐或时延收益。可使用上一节的 `native.json` 与 `peer.json` 运行 `python3 -m replays.scheduler.weight_renewal TEXT_CATALOG PEER_CATALOG RESULT_JSON`。传入 `--baseline-runner` 后会逐项比较新旧输出。服务回放 · [逐请求原始数据](../replays/evidence/small-gpu/weight-renewal.json)
 
-直连 Rust SDK 在执行步之间收回并授还 1 MiB 权重。超额和重复授还均被拒绝，恢复后的输出与独立推理一致。已存在的两份 4B 制品另行验证了单层重建。逐行 INT8 投影获得 45 MiB 的额度。保留 87.5% 通道的 BF16 投影获得 39 MiB，并使用原账本保留的 393,216 字节。两者均逐元素恢复，随后一次访问的增量权重搬运为零。共享运行时回归还验证了多个不足 1 MiB 的参数按整组计费、重建中途分配失败后继续流式运行的状态前提，以及重新授额后的共享存储记账。[SDK 回执](../replays/evidence/small-gpu/weight-renewal-sdk.json) · [变体回放](../replays/evidence/4b/weight-renewal.json) · [运行时测试](../tests/runtime/placement.py)
+直连 Rust SDK 在执行步之间收回并授还 1 MiB 权重。超额和重复授还均被拒绝，恢复后的输出与独立推理一致。已存在的两份 4B 制品另行验证了单层重建。逐行 INT8 投影获得 45 MiB 的额度。保留 87.5% 通道的 BF16 投影获得 39 MiB，并使用原账本保留的 393,216 字节。两者均逐元素恢复，随后一次访问的增量权重搬运为零。共享运行时回归还验证了多个不足 1 MiB 的参数按整组计费、重建中途分配失败后继续流式运行的状态前提，以及重新授额后的共享存储记账。[SDK 回执](../replays/evidence/small-gpu/weight-renewal-sdk.json) · [变体回放](../replays/evidence/4b/weight-renewal.json) · 运行时测试
 
 ## 跨架构权重驻留与有限缓存冷启动
 
@@ -6949,7 +6953,7 @@ RTX 5060 Ti 上同时驻留两个执行相同查表任务的仓库外模型包�
 | 2 MiB，交互策略 | 两个包都提供实测估计，调度器保留成本较高的表，回收密集表。下次授额时实测重建表用时 0.23 ms。 |
 | 4 MiB，交互策略 | 两个实例各归还 2 MiB。驱动每次释放的段中还含分配器的原有空闲空间；调度账本合计确认 4 MiB。 |
 
-三次回放的扩散结果均与独立运行一致。两张表恢复后继续得到参考分值 −2。表中的耗时为各自单次重建时间，具体数值随运行负载变化。[CUDA 实测记录](../replays/evidence/small-gpu/reclaim-donors.json) · [回放脚本](../replays/scheduler/reclaim_donors.py)
+三次回放的扩散结果均与独立运行一致。两张表恢复后继续得到参考分值 −2。表中的耗时为各自单次重建时间，具体数值随运行负载变化。[CUDA 实测记录](../replays/evidence/small-gpu/reclaim-donors.json) · 回放脚本
 
 同一算法另在调度测试中同时限制主存和显存。前台请求需要补足 5 MiB 主存和 10 MiB 显存。调度器先确认主存归还，随后向一个实例申请 6 MiB 显存，实际仅归还 5 MiB，再向另一实例申请剩余的 5 MiB。旧的设备采样期间没有追加多余的回收，更新采样后前台才开始。供给总量不足的对照场景走已有的实例卸载策略。[多域准入测试](../src/platform/crates/dispatch/tests/admission.rs)
 
@@ -6967,7 +6971,7 @@ RTX 5060 Ti 上同时驻留两个执行相同查表任务的仓库外模型包�
 
 每轮都逐项比对了两个模型恢复服务后的输出。Whisper 转写与 token 序列、三个 512 维嵌入和扩散输出均与各自全驻留对照相同。表中时间包含这两条后续请求的调度、推理及所需重建，采自单机五轮回放；节省的时间主要来自保留 Whisper 实例。单看 BGE 请求，本轮新调度器的五次耗时均高于对应的原服务，它承担了部分权重重读。
 
-另一组回放把两个扩散会话都留在输入边界。BGE 在两次准入之间没有接到新请求，第一次归还 4 MiB 并上报仍可借 44 MiB，第二次再归还 24 MiB。两笔额度分别记账，实例持续驻留，两个扩散结果相同，下一个嵌入请求也与独立结果一致。[逐轮原始记录](../replays/evidence/small-gpu/encoder-reclaim-donors.json) · [回放脚本](../replays/integration/encoder_reclaim_donors.py)
+另一组回放把两个扩散会话都留在输入边界。BGE 在两次准入之间没有接到新请求，第一次归还 4 MiB 并上报仍可借 44 MiB，第二次再归还 24 MiB。两笔额度分别记账，实例持续驻留，两个扩散结果相同，下一个嵌入请求也与独立结果一致。[逐轮原始记录](../replays/evidence/small-gpu/encoder-reclaim-donors.json) · 回放脚本
 
 ```sh
 python3 -m replays.scheduler.reclaim_donors "$MODEL_PYTHON" "$OUT/reclaim-donors.json"
@@ -6978,7 +6982,7 @@ python3 -m replays.integration.encoder_reclaim_donors "$OUT/encoders.json" "$JFK
 
 ### 流式输入到期后的资源归属与调用结果
 
-同一 GPU 上预热 Whisper Tiny，开始一个 500 毫秒时限的会话并送入一秒 PCM。服务返回下一块序号 1。客户端等资源查询确认会话额度已释放，再送入余下音频。旧版报告会话不存在，现版报告时限到期、原计划和已释放状态。复用相同 ID 重新提交整段语音，转写文本和 token 序列与预热对照一致。调度测试另覆盖仍在等待取消确认、主存中持有检查点、取消期间进程退出、旧回执还未读时复用 ID。原生 HTTP 的包外输入测试检查 504 和响应正文。[前后对照](../replays/evidence/small-gpu/stream-deadline.json) · [音频回放](../replays/scheduler/stream_deadline.py) · [HTTP 回归](../tests/plugins/http_boundaries.py)
+同一 GPU 上预热 Whisper Tiny，开始一个 500 毫秒时限的会话并送入一秒 PCM。服务返回下一块序号 1。客户端等资源查询确认会话额度已释放，再送入余下音频。旧版报告会话不存在，现版报告时限到期、原计划和已释放状态。复用相同 ID 重新提交整段语音，转写文本和 token 序列与预热对照一致。调度测试另覆盖仍在等待取消确认、主存中持有检查点、取消期间进程退出、旧回执还未读时复用 ID。原生 HTTP 的包外输入测试检查 504 和响应正文。[前后对照](../replays/evidence/small-gpu/stream-deadline.json) · 音频回放 · HTTP 回归
 
 ```sh
 python3 -m replays.scheduler.stream_deadline "$OUT/encoders.json" "$JFK_WAV" "$OUT/expiry.json"
@@ -6992,7 +6996,7 @@ python3 -m replays.scheduler.stream_deadline "$OUT/encoders.json" "$JFK_WAV" "$O
 
 ### 物理剪枝变体的逐头映射与状态隔离
 
-在本机 Qwen3.5-0.8B 的 6 个全注意力层中，夹具将第 3 层的 K/V 投影从 2 个头物理裁为 1 个，第 7 层从 8 个 Q 头保留并重排 7 个，显式映射至 2 个 KV 头。层号从 0 开始。基础权重只读。独立对照沿用夹具的 Q、门控与输出投影，按 Q 的原始归属复制各自的 K/V 权重，通过已有规则分组路径计算。调度器照常按设备额度运行这两种制品。[回放脚本](../replays/plugins/kv_head_variant.py)
+在本机 Qwen3.5-0.8B 的 6 个全注意力层中，夹具将第 3 层的 K/V 投影从 2 个头物理裁为 1 个，第 7 层从 8 个 Q 头保留并重排 7 个，显式映射至 2 个 KV 头。层号从 0 开始。基础权重只读。独立对照沿用夹具的 Q、门控与输出投影，按 Q 的原始归属复制各自的 K/V 权重，通过已有规则分组路径计算。调度器照常按设备额度运行这两种制品。回放脚本
 
 | 8-token 页组，跨全部分页层计 | 原模型字节 | 变体字节 | 变体前 12 个 token 实际分配 | 与同格式展开对照的最大 log 概率差 |
 |---|---:|---:|---:|---:|
@@ -7016,15 +7020,15 @@ cargo build --release --locked -p muxrt --bins --examples
 
 在 RTX 5060 Ti 上，以本机 Qwen3.5-4B 的 64-token 页宽配置验证。旧版本 `5c4871f` 生成了上限 1 MiB 的纯 GPU 计划，首次提交一个 token 时返回 `KV page pool exhausted`。按各层实际布局计算，一组 BF16 页需要 2,097,152 字节，一组含比例因子的 INT8 页需要 1,064,960 字节。两个纯 GPU 方案均在建目录时被筛除。同次生成的纯 CPU 和四层放在 GPU 的混合计划保留，这一项检查只验证目录筛选。
 
-同一模型注册了 2 MiB 和 4 MiB 的纯 GPU 计划。小计划从零初始页额度开始，在 64 个输入 token 时实际分配 2,097,152 字节。固定小计划的 65-token 请求在实例冷态被拒绝，自动路由选中大计划，输出与固定大计划逐值相同。129-token 输入得到两份计划各自的上限。直连 SDK 拒绝把 65-token 会话迁移到小计划后，源会话的结果仍与参考一致。[实测数据](../replays/evidence/small-gpu/page-pool-admission.json) · [回放脚本](../replays/scheduler/page_pool_admission.py)
+同一模型注册了 2 MiB 和 4 MiB 的纯 GPU 计划。小计划从零初始页额度开始，在 64 个输入 token 时实际分配 2,097,152 字节。固定小计划的 65-token 请求在实例冷态被拒绝，自动路由选中大计划，输出与固定大计划逐值相同。129-token 输入得到两份计划各自的上限。直连 SDK 拒绝把 65-token 会话迁移到小计划后，源会话的结果仍与参考一致。[实测数据](../replays/evidence/small-gpu/page-pool-admission.json) · 回放脚本
 
 ## 打开会话后才可判定的计划输入限制
 
 Qwen3.5-4B 使用自己的聊天模板后，重复 65 次的字符串占 77 个提示位置。旧版本 `f93d50a` 在已驻留的 64 位置计划上返回错误，直接指定 128 位置的同模型计划可以生成。新版让已驻留计划在创建会话前报告容量限制，调度服务在同一请求中转向 128 位置计划，最后输出与固定大计划相同，均为 token 9419。指定小计划时返回其容量原因。请求使用该模型不支持的采样参数时仍然直接返回输入错误。[GPU 对照](../replays/evidence/small-gpu/page-pool-admission.json)
 
-同一份三步去噪器分别提供 Intel Arrow Lake NPU 的单样本固定图和 RTX 5060 Ti 的批量前向。外部模型包自行解码十六进制字符串，得到 FP32 坐标对。一个样本在 NPU 完成三步。两个样本到达已驻留的 NPU 实例时，该计划在提交图之前报告容量限制，设备忙计数增量为零，服务随即将同一请求的三个去噪步分派给 GPU。两个输出与固定 GPU 逐值相等，与独立参考计算的最大绝对误差为 9.47 × 10⁻⁸。指定 NPU 时返回其单样本上限。复现时沿用上文 NPU 去噪器包及驱动库环境，运行 `python3 -m replays.scheduler.npu_open_routing "$OUT/package" "$MODEL_PYTHON" "$OUT/packed.json"`。这组数据验证格式解码后的跨设备选路和数值。[真机结果](../replays/evidence/intel-npu/packed-open-routing.json) · [回放](../replays/scheduler/npu_open_routing.py)
+同一份三步去噪器分别提供 Intel Arrow Lake NPU 的单样本固定图和 RTX 5060 Ti 的批量前向。外部模型包自行解码十六进制字符串，得到 FP32 坐标对。一个样本在 NPU 完成三步。两个样本到达已驻留的 NPU 实例时，该计划在提交图之前报告容量限制，设备忙计数增量为零，服务随即将同一请求的三个去噪步分派给 GPU。两个输出与固定 GPU 逐值相等，与独立参考计算的最大绝对误差为 9.47 × 10⁻⁸。指定 NPU 时返回其单样本上限。复现时沿用上文 NPU 去噪器包及驱动库环境，运行 `python3 -m replays.scheduler.npu_open_routing "$OUT/package" "$MODEL_PYTHON" "$OUT/packed.json"`。这组数据验证格式解码后的跨设备选路和数值。[真机结果](../replays/evidence/intel-npu/packed-open-routing.json) · 回放
 
-调度器回归覆盖多份计划依次拒绝、版本选择、取消、请求时限以及成功打开后仍会避开原先拒绝输入的迁移目标。另在独立包中分别于打开和执行阶段抛出相同类型的异常，只有前者触发改选。[服务与 SDK 回放](../tests/scheduler/package_open_routing.py)
+调度器回归覆盖多份计划依次拒绝、版本选择、取消、请求时限以及成功打开后仍会避开原先拒绝输入的迁移目标。另在独立包中分别于打开和执行阶段抛出相同类型的异常，只有前者触发改选。服务与 SDK 回放
 
 
 ## 同一实例的 KV 页池并发准入
@@ -7038,7 +7042,7 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B、页宽 8、每步最多 8 个 token，将�
 | BF16 KV，三个 24-token 请求 | 三个会话的执行区间相交，均在 1 MiB 上限内完成。 |
 | BF16 KV，共有 56-token 前缀的两个分支 | 两个会话在任一分支继续执行前都成功打开，各自命中 56 个 token。两个不同后缀的输出均与独立执行相同。 |
 
-并发数按同一请求首次 prefill 派发至最后一次 prefill 完成的区间计算，反映同一实例可同时保有并轮流推进的会话数。回放还核对了 0.8B 固定和弹性页池的 decode 拆批与恢复，以及 4B 聊天模板触发的换计划路径。本轮验证有限容量下的完成性与数值。多模型长期压力和不同页池策略的吞吐对照仍待验收。[实测数据](../replays/evidence/small-gpu/page-pool-peers.json) · [回放脚本](../replays/scheduler/page_pool_peers.py)
+并发数按同一请求首次 prefill 派发至最后一次 prefill 完成的区间计算，反映同一实例可同时保有并轮流推进的会话数。回放还核对了 0.8B 固定和弹性页池的 decode 拆批与恢复，以及 4B 聊天模板触发的换计划路径。本轮验证有限容量下的完成性与数值。多模型长期压力和不同页池策略的吞吐对照仍待验收。[实测数据](../replays/evidence/small-gpu/page-pool-peers.json) · 回放脚本
 
 设计时参考了 vLLM v0.9.2 中 `KVCacheManager.allocate_slots` 对已计算块、追加位置和草稿预留的处理。本项目由文本插件估算共享页与尾页复制成本，跨模型调度器只接收临时占用、资源释放和完成回执。[vLLM 对应源码](https://github.com/vllm-project/vllm/blob/v0.9.2/vllm/v1/core/kv_cache_manager.py#L168-L245)
 
@@ -7051,15 +7055,15 @@ RTX 5060 Ti 上使用 Qwen3.5-4B，页长 64，输入为 64 个 token，每轮�
 | BF16 | 4,194,304 字节 | 2,097,152 字节 | 24 → 0 |
 | 每 token、每头 INT8，含缩放因子 | 2,129,920 字节 | 1,064,960 字节 | 24 → 0 |
 
-启用前缀共享后，两个 2 MiB 场景均在下一步前淘汰一次快照，累计三次，随后复用当前会话的尾页。双分支 CUDA 回归覆盖另一读者仍然持有旧视图的情形，并逐项核对分支的键、值及量化缩放因子。0.8B 的两个 201-token 请求在固定 5 MiB 池内直接双路解码，另两个 208-token 请求在额度被收回后先拆批，重新获授后恢复双路解码，两组输出均与各自的逐请求执行相同。这里计量页池分配与输出；总显存还包括权重、工作区和其他状态。[原始数值](../replays/evidence/small-gpu/private-page-tail.json) · [4B 回放](../replays/runtime/private_page_tail.py) · [CUDA 分支与跨流测试](../tests/runtime/kv_pages.py)
+启用前缀共享后，两个 2 MiB 场景均在下一步前淘汰一次快照，累计三次，随后复用当前会话的尾页。双分支 CUDA 回归覆盖另一读者仍然持有旧视图的情形，并逐项核对分支的键、值及量化缩放因子。0.8B 的两个 201-token 请求在固定 5 MiB 池内直接双路解码，另两个 208-token 请求在额度被收回后先拆批，重新获授后恢复双路解码，两组输出均与各自的逐请求执行相同。这里计量页池分配与输出；总显存还包括权重、工作区和其他状态。[原始数值](../replays/evidence/small-gpu/private-page-tail.json) · 4B 回放 · CUDA 分支与跨流测试
 
 参考了 vLLM v0.6.6 使用物理块引用计数判断写时复制的条件。本项目的可写条件还核对页表可见长度与页上已写位置，处理已封满的页仍有较短历史视图的情况。该行为由使用分页存储的模型插件选择。[vLLM 块管理实现](https://github.com/vllm-project/vllm/blob/v0.6.6/vllm/core/block/common.py#L88-L111)
 
 ## 模型输出的精度与逐请求错误隔离
 
-在 RTX 5060 Ti 上，通过原生 HTTP 给三步 DDIM 包输入两个有限的 JSON 数值 `[3e38, -3e38]`。模型使用 FP32，去噪计算产生了无穷大。基线 `ec76dc1` 的工作进程在编码回执时退出，另一条已完成一步、正等待输入的扩散会话也丢失了。修复后，同一请求返回 HTTP 500 和 `model_output_error`。等待中的会话在原进程完成，输出与独立运行逐值相同，错误请求的 ID 可立即复用。另一次四请求合批包含一个相同的溢出输入，其他三个成员都交付独立执行的结果。Rust SDK 在同一执行器中也能区分输出错误、继续其他会话并复用原请求 ID。[GPU 与 HTTP 回放](../replays/runtime/package_result_isolation.py) · [直接 SDK 回归](../src/products/muxrt/tests/sdk_model_output.rs)
+在 RTX 5060 Ti 上，通过原生 HTTP 给三步 DDIM 包输入两个有限的 JSON 数值 `[3e38, -3e38]`。模型使用 FP32，去噪计算产生了无穷大。基线 `ec76dc1` 的工作进程在编码回执时退出，另一条已完成一步、正等待输入的扩散会话也丢失了。修复后，同一请求返回 HTTP 500 和 `model_output_error`。等待中的会话在原进程完成，输出与独立运行逐值相同，错误请求的 ID 可立即复用。另一次四请求合批包含一个相同的溢出输入，其他三个成员都交付独立执行的结果。Rust SDK 在同一执行器中也能区分输出错误、继续其他会话并复用原请求 ID。GPU 与 HTTP 回放 · [直接 SDK 回归](../src/products/muxrt/tests/sdk_model_output.rs)
 
-另外用仓库外的双精度 GPU 模型包测试正常数值。模型返回收到的输入位模式，并独立从权重文件读取另一组数值作为输出。使用 1,024 个有限的 binary64 值，涵盖正负零、次正规数、相邻浮点数与最大有限值。旧解析配置在 SDK 和原生 HTTP 的输入、输出两个方向上各出现 304 个位模式不一致。启用现有 serde_json 1.0.154 的 `float_roundtrip` 后，四项均为零。输入来自可往返的十进制表示，输出按浮点位模式比较。[GPU 往返回归](../replays/runtime/package_float_transport.py) · [serde_json 配置](https://github.com/serde-rs/json/blob/v1.0.154/Cargo.toml#L67-L74)
+另外用仓库外的双精度 GPU 模型包测试正常数值。模型返回收到的输入位模式，并独立从权重文件读取另一组数值作为输出。使用 1,024 个有限的 binary64 值，涵盖正负零、次正规数、相邻浮点数与最大有限值。旧解析配置在 SDK 和原生 HTTP 的输入、输出两个方向上各出现 304 个位模式不一致。启用现有 serde_json 1.0.154 的 `float_roundtrip` 后，四项均为零。输入来自可往返的十进制表示，输出按浮点位模式比较。GPU 往返回归 · [serde_json 配置](https://github.com/serde-rs/json/blob/v1.0.154/Cargo.toml#L67-L74)
 
 本机同一 CPU 核上，对一条含 768 个数值的 15,905 字节 JSON 消息做单独解析。两个版本均预热 100 次，每轮连续解析 4,000 次，七轮交替执行。每次解析耗时的轮均值中位数从 19.313 µs 增至 20.669 µs。该测量仅包含 Rust JSON 解析。模型运行与协议回放的原始结果、逐轮耗时已落盘。[实测数据](../replays/evidence/small-gpu/package-output.json)
 
@@ -7093,7 +7097,7 @@ RTX 5060 Ti 上使用 Qwen3.5-4B，页长 64，输入为 64 个 token，每轮�
 
 两个版本的最终 latent 逐项相同，两个版本均把 16 个嵌入结果与热实例独立运行的输出逐值核对。原始请求在队列中只读，派发动作共享同一份请求。批量输出和终结轨迹直接移交给下一层；首次 JSON 编解码和跨进程传输仍有开销。
 
-另以 80 轮四会话合批单独计时调度器，不执行模型前向。基线观察到 320 份不同地址的输入数组，累计 1278.88 ms；共享请求后观察到 0 份，累计 0.21 ms。可用 `cargo run --release -p dispatch --example large_inputs` 重放调度器，并用 `python3 -m replays.scheduler.large_batch_inputs BGE_DIR MODEL_PYTHON OUTPUT --baseline-engine OLD_ENGINE` 重放 GPU 对照。[原始数据](../replays/evidence/small-gpu/large-batch-inputs.json) · [模型包与独立参考](../replays/scheduler/large_batch_inputs.py)
+另以 80 轮四会话合批单独计时调度器，不执行模型前向。基线观察到 320 份不同地址的输入数组，累计 1278.88 ms；共享请求后观察到 0 份，累计 0.21 ms。可用 `cargo run --release -p dispatch --example large_inputs` 重放调度器，并用 `python3 -m replays.scheduler.large_batch_inputs BGE_DIR MODEL_PYTHON OUTPUT --baseline-engine OLD_ENGINE` 重放 GPU 对照。[原始数据](../replays/evidence/small-gpu/large-batch-inputs.json) · 模型包与独立参考
 
 vLLM v0.10.2 的 V1 调度输出区分首次请求和已缓存请求，后续传递会话标识和变化的数据。本项目的调度动作共享任务无关的只读请求，模型进程持有本次推理状态。调度协议无需识别原始数组对应音频、图像还是其他输入。[vLLM 调度输出源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/core/sched/output.py#L107-L117)
 
@@ -7101,21 +7105,21 @@ vLLM v0.10.2 的 V1 调度输出区分首次请求和已缓存请求，后续传
 
 同卡运行三个外部 DDIM 计划。一个热实例空闲，另一个等待输入、持有 24 MiB 尚未体现在设备采样中的会话承诺，第三个冷请求需要 473 MiB。测试探针先报告 540 MiB，再报告 485 MiB，可授予的额度对应为 516 和 461 MiB。恢复原采样后，冷请求可以在保留热实例的情况下运行。
 
-基线 `260dd75` 在低值期间卸载热实例；`af21395` 等到采样回升，保留热实例并完成冷请求。两组的三个模型输出完全一致。为使探针的一秒采样间隔短于重载成本，测试给热实例的启动器加了 1.5 秒延时，实测装载时间分别为 2.39 和 2.37 秒。仅当近期余量恢复后仍可承担当前全部承诺，且等待仍处于实测重载时间内，交互策略才延缓这次卸载。调度器回归同时覆盖了恢复后仍不足的情形。[完整记录](../replays/evidence/small-gpu/warm-session-commitments.json) · [GPU 回放](../replays/scheduler/warm_session_commitments.py)
+基线 `260dd75` 在低值期间卸载热实例；`af21395` 等到采样回升，保留热实例并完成冷请求。两组的三个模型输出完全一致。为使探针的一秒采样间隔短于重载成本，测试给热实例的启动器加了 1.5 秒延时，实测装载时间分别为 2.39 和 2.37 秒。仅当近期余量恢复后仍可承担当前全部承诺，且等待仍处于实测重载时间内，交互策略才延缓这次卸载。调度器回归同时覆盖了恢复后仍不足的情形。[完整记录](../replays/evidence/small-gpu/warm-session-commitments.json) · GPU 回放
 
 ## 限时请求的物理内存采样与分页模型会话预算
 
 单独预热 Kev-0.8B 后，同一决策请求从提交到完成为 22.29 ms，实际工作为 22.17 ms。随后在同卡回放 33 秒的四模型轨迹。三个 250 ms 请求均在首次派发前过期，执行耗时为零。设备探针报告 1024 MiB，账本在三个请求排队时分别观测到可授予 346、0、329 MiB。旧 Kev 计划每次开会话需 860 MiB，其中 700 MiB 为工作区。
 
-另以两个仓库外模型验证等待下一次采样的成本。GPU 上的查表模型解码二位权重，向调度器确认出借 2 MiB。前台扩散请求需 33 MiB，受控探针的上一次读数为 31 MiB。两个版本下一次探针均读到 33 MiB，周期采样版在 250 ms 过期，按回收回执唤醒探针后在 13.93 ms 完成。新版本的负对照一直报告 31 MiB，请求在队列中过期。三组均核对两个模型随后运行的输出和账本。[原始记录](../replays/evidence/small-gpu/deadline-memory-probe.json) · [回放脚本](../replays/scheduler/deadline_memory_probe.py)
+另以两个仓库外模型验证等待下一次采样的成本。GPU 上的查表模型解码二位权重，向调度器确认出借 2 MiB。前台扩散请求需 33 MiB，受控探针的上一次读数为 31 MiB。两个版本下一次探针均读到 33 MiB，周期采样版在 250 ms 过期，按回收回执唤醒探针后在 13.93 ms 完成。新版本的负对照一直报告 31 MiB，请求在队列中过期。三组均核对两个模型随后运行的输出和账本。[原始记录](../replays/evidence/small-gpu/deadline-memory-probe.json) · 回放脚本
 
-在相同的 512 上下文和 32 块长下，Qwen 纯 CUDA 分页计划的私有会话预算从 160 调整到 26 MiB，Kev 从 160 调整到 28 MiB。计算使用权重描述得到的层形状、实际存储类型、卷积窗口和任务输出头。工作区、常驻权重和共享页仍有各自的额度。将 Qwen 的输入推至 512 个位置，Kev 的输入推至 511 个位置、255 个保留标记，两者均执行 16 个工作步。逐步枚举可达 CUDA 存储、按地址去重，测到的私有峰值分别为 19,537,920 和 20,060,160 字节。两版输出及私有峰值分别相同。另行复测稠密、分页、INT8 KV、混合放置及受限恢复案例。[接近上下文上限的逐步核验](../replays/evidence/small-gpu/paged-session-bounds.json) · [检查脚本](../replays/scheduler/paged_session_bounds.py)
+在相同的 512 上下文和 32 块长下，Qwen 纯 CUDA 分页计划的私有会话预算从 160 调整到 26 MiB，Kev 从 160 调整到 28 MiB。计算使用权重描述得到的层形状、实际存储类型、卷积窗口和任务输出头。工作区、常驻权重和共享页仍有各自的额度。将 Qwen 的输入推至 512 个位置，Kev 的输入推至 511 个位置、255 个保留标记，两者均执行 16 个工作步。逐步枚举可达 CUDA 存储、按地址去重，测到的私有峰值分别为 19,537,920 和 20,060,160 字节。两版输出及私有峰值分别相同。另行复测稠密、分页、INT8 KV、混合放置及受限恢复案例。[接近上下文上限的逐步核验](../replays/evidence/small-gpu/paged-session-bounds.json) · 检查脚本
 
 研究时查阅了 vLLM v0.10.2 的 GPU 内存剖析入口。它在执行模型剖析后区分权重、活跃峰值等开销，并计算可用于 KV 的预算。本项目用模型包的结构信息给出会话上界，运行时以各物理域的独立样本核销已兑现的承诺。[vLLM GPU worker 源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/worker/gpu_worker.py)
 
 ### 等待已分配的存储反映在采样中
 
-在同卡两个扩散计划之间保留一个等待输入的会话。探针的上一次原始读数为 400 MiB。此后另一个实例装载，旧样本仍须扣除该笔承诺，可授予额度为 15 MiB。到达的热请求需 33 MiB。仅在物理回收后唤醒探针时，该请求在 250 ms 过期；允许限时请求唤醒探针核对已兑现的分配后，新读数仍为 400 MiB，首次派发为 1.65 ms，完成为 3.65 ms。将新读数改为 25 MiB，请求则在队列过期。三组的等待输入会话均能续算到参考结果。这里的余量由测试控制，实际推理运行于 GPU。[独立回放记录](../replays/evidence/small-gpu/deadline-backing-probe.json) · [回放脚本](../replays/scheduler/deadline_backing_probe.py)
+在同卡两个扩散计划之间保留一个等待输入的会话。探针的上一次原始读数为 400 MiB。此后另一个实例装载，旧样本仍须扣除该笔承诺，可授予额度为 15 MiB。到达的热请求需 33 MiB。仅在物理回收后唤醒探针时，该请求在 250 ms 过期；允许限时请求唤醒探针核对已兑现的分配后，新读数仍为 400 MiB，首次派发为 1.65 ms，完成为 3.65 ms。将新读数改为 25 MiB，请求则在队列过期。三组的等待输入会话均能续算到参考结果。这里的余量由测试控制，实际推理运行于 GPU。[独立回放记录](../replays/evidence/small-gpu/deadline-backing-probe.json) · 回放脚本
 
 ### 四模型同预算复测
 
@@ -7136,7 +7140,7 @@ vLLM v0.10.2 的 V1 调度输出区分首次请求和已缓存请求，后续传
 
 ### 采样与其他模型的工作步重叠
 
-在同一 GPU 上，让一个使用二位查表权重的模型保持工作步进行中，同时提交需要 33 MiB 的扩散请求，时限为 250 ms。受控探针报告 34 MiB。由于采样与工作步重叠，调度器暂时将查表模型的 2 MiB 权重缓存按零字节计入已采样的存储。旧版本在队列中过期。当前版本等到工作步结束，重新读取设备余量，随后在 112.01 ms 首次派发扩散请求，114.77 ms 返回参考结果。若第二次读数降至 31 MiB，请求在队列中过期。两种模型在三组回放中均核对了输出并检查会话释放。此处使用真实 CUDA 计算，显存读数由测试提供。[回放脚本](../replays/scheduler/deadline_pool_overlap.py) · [三组结果](../replays/evidence/small-gpu/deadline-pool-overlap.json)
+在同一 GPU 上，让一个使用二位查表权重的模型保持工作步进行中，同时提交需要 33 MiB 的扩散请求，时限为 250 ms。受控探针报告 34 MiB。由于采样与工作步重叠，调度器暂时将查表模型的 2 MiB 权重缓存按零字节计入已采样的存储。旧版本在队列中过期。当前版本等到工作步结束，重新读取设备余量，随后在 112.01 ms 首次派发扩散请求，114.77 ms 返回参考结果。若第二次读数降至 31 MiB，请求在队列中过期。两种模型在三组回放中均核对了输出并检查会话释放。此处使用真实 CUDA 计算，显存读数由测试提供。回放脚本 · [三组结果](../replays/evidence/small-gpu/deadline-pool-overlap.json)
 
 使用相同的四模型到达时间表、独立参考、设备额度与二进制选择参数，进行了 110 秒混合负载回放。在旧版的单次回放中，10 个限时请求中有 1 个按期完成。在新版的一次诊断回放中，10 个中有 5 个完成，341 个常规请求均与单独运行一致。该诊断回放记录每个不一致请求并继续排空。另有两次新版严格回放都在核对第 21 号常规 Kev 请求时报告输出差异。第二次记录的胜出选项相同，其概率由 0.975651 变为 0.976906。单独改变模型预填充分块也能改变概率，但尚未复现这组差值的具体成因。该轮尚未通过四模型数值一致性验收，单次命中率不能代表长期表现。后续定位见下节。[对照与失败记录](../replays/evidence/small-gpu/overlap-pressure-comparison.json)
 
@@ -7144,21 +7148,21 @@ vLLM v0.10.2 的 V1 调度输出区分首次请求和已缓存请求，后续传
 
 在同卡四模型回放中，对一条出现概率差异的 Kev 请求保留了两个工作步的完整输出。独立运行用一块处理 21 个位置。混合运行收到同卡竞争请求留下的 224.73 ms 时间预算，分成 7、14 两块，两个步骤的常驻权重均为 996,229,824 字节，页池额度均为 128 MiB。在独立进程中使用相同权重、输入和这两种分法，分别精确复现两组概率。胜出选项的概率为 0.9756507277 和 0.9769062400。PyTorch 2.8 的数值文档也指出，改变张量分块可能改变浮点结果。[复现数据](../replays/evidence/small-gpu/decision-prefill-reproduction.json) · [PyTorch 2.8 数值说明](https://docs.pytorch.org/docs/2.8/notes/numerical_accuracy.html#batched-computations-or-slice-computations)
 
-Kev 评分现在在模型侧采用计划中的预填充分块，整块所需的页额度不足时先交回调度器。以 21 和 158 个位置的决策输入分别验证普通执行、1 ms 软时间片、页池从零额度起步及两者叠加。四组的分块分别为 `[21]` 和 `[32, 32, 32, 32, 30]`，服务返回的两项概率逐值相同。页池从零起步时可在授额后继续；常规和限时片配置下另用独立 SDK 核对长输入。固定块长限定了这条评分路径可以交还 GPU 的位置。[回放程序](../replays/integration/decision_prefill.py) · [逐组结果](../replays/evidence/small-gpu/decision-prefill.json)
+Kev 评分现在在模型侧采用计划中的预填充分块，整块所需的页额度不足时先交回调度器。以 21 和 158 个位置的决策输入分别验证普通执行、1 ms 软时间片、页池从零额度起步及两者叠加。四组的分块分别为 `[21]` 和 `[32, 32, 32, 32, 30]`，服务返回的两项概率逐值相同。页池从零起步时可在授额后继续；常规和限时片配置下另用独立 SDK 核对长输入。固定块长限定了这条评分路径可以交还 GPU 的位置。回放程序 · [逐组结果](../replays/evidence/small-gpu/decision-prefill.json)
 
-执行器在同一调度命令中补充页额度或重建常驻对象后，会在模型即将步进时计算并传递余下的时间预算。用外部包分别回放两种操作，确认设定的 2 ms 软时间片到达随后的模型步，重建被拒绝和中途取消也沿用原有语义。[缓存授额回放](../replays/scheduler/package_pool_lending.py) · [常驻对象重建回放](../replays/scheduler/package_resident_grant.py)
+执行器在同一调度命令中补充页额度或重建常驻对象后，会在模型即将步进时计算并传递余下的时间预算。用外部包分别回放两种操作，确认设定的 2 ms 软时间片到达随后的模型步，重建被拒绝和中途取消也沿用原有语义。缓存授额回放 · 常驻对象重建回放
 
 相同的 110 秒到达轨迹又严格回放了两次，每轮含 157 个普通决策、100 个嵌入、74 个生成及 10 段流式音频。两轮的参考结果摘要、音频、设备上限和到达时刻摘要相同。两轮常规请求均通过原来的相等性检查。10 个额外的 250 ms 限时决策分别有 10 个和 4 个按期完成。普通决策自预定到达算起的 P95 分别为 143.42 ms 和 271.52 ms；从开始到排空分别耗时 173.77 s 和 167.99 s。当前结论限于本卡、本计划与这些输入。限时命中率仍有明显波动。[第一轮完整记录](../replays/evidence/small-gpu/decision-prefill-pressure-110s-1.json) · [第二轮完整记录](../replays/evidence/small-gpu/decision-prefill-pressure-110s-2.json)
 
 ### 离线 SDK 会话迁移的提交边界
 
-两个独立模型进程各自持有会话。目标已有同名会话时，SDK 在导出前拒绝迁移，原目标会话可以完成。释放该名称后重试，目标恢复并确认 1 字节模型状态，随后故意使源模型的会话清理钩子失败。SDK 返回已提交的迁移回执并列出源故障和同一源实例失效的另一条会话；返回时源进程已被回收。迁入的会话和目标上已有的另一会话都从原来的进度继续并各完成一次。另行复跑 CUDA 去噪模型的正常 SDK 迁移、暂存额度拒绝与服务端换出恢复。[故障注入回归](../src/products/muxrt/tests/sdk_relocation_commit.rs) · [CUDA 迁移回放](../replays/runtime/package_checkpoints.py)
+两个独立模型进程各自持有会话。目标已有同名会话时，SDK 在导出前拒绝迁移，原目标会话可以完成。释放该名称后重试，目标恢复并确认 1 字节模型状态，随后故意使源模型的会话清理钩子失败。SDK 返回已提交的迁移回执并列出源故障和同一源实例失效的另一条会话；返回时源进程已被回收。迁入的会话和目标上已有的另一会话都从原来的进度继续并各完成一次。另行复跑 CUDA 去噪模型的正常 SDK 迁移、暂存额度拒绝与服务端换出恢复。[故障注入回归](../src/products/muxrt/tests/sdk_relocation_commit.rs) · CUDA 迁移回放
 
 ### 权重驻留连续时复用跨工作步的采样
 
 在 RTX 5060 Ti 上，一个包用 2 MiB 常驻存储执行二位查表，另一个包提交需要 33 MiB 的 DDIM 去噪请求。测试将可见余量固定为 34 MiB，并让一次采样与查表工作重叠。工作尚未结束时，两个版本均按零字节计入已采样的查表存储。将后续采样延迟 350 ms，旧式回执使请求在 250 ms 时限内过期；带连续分配代号的回执使请求在 169.35 ms 获得设备，171.81 ms 返回参考结果。若重叠采样只读到 31 MiB，同一代号仍使请求在队列中过期。设备计算使用真实 GPU，采样数值与延迟由测试控制。独立 SDK 另行核对了权重回收、临时重建和重新驻留的回执及输出。[七组回放](../replays/evidence/small-gpu/deadline-pool-generation.json) · [权重驻留回放](../replays/evidence/small-gpu/package-weight-residency.json)
 
-再以相同到达时刻、参考输出和设备限额串行运行两次四模型回放。110 秒内提交 341 个常规请求及 10 个额外的限时决策请求，GPU 和主存余量按原脚本在指定时间窗内压低。两次均核对了全部常规结果。下表是每个版本各一次的观测，限时命中和排空时间均会随运行变化。[回放脚本](../replays/integration/pressure_mixture.py) · [变更前](../replays/evidence/small-gpu/pool-generation-pressure-before.json) · [变更后](../replays/evidence/small-gpu/pool-generation-pressure-after.json)
+再以相同到达时刻、参考输出和设备限额串行运行两次四模型回放。110 秒内提交 341 个常规请求及 10 个额外的限时决策请求，GPU 和主存余量按原脚本在指定时间窗内压低。两次均核对了全部常规结果。下表是每个版本各一次的观测，限时命中和排空时间均会随运行变化。回放脚本 · [变更前](../replays/evidence/small-gpu/pool-generation-pressure-before.json) · [变更后](../replays/evidence/small-gpu/pool-generation-pressure-after.json)
 
 | 观测项 | 仅使用未重叠采样或重采样 | 可确认跨步连续驻留 |
 |---|---:|---:|
@@ -7178,13 +7182,13 @@ Kev 评分现在在模型侧采用计划中的预填充分块，整块所需的�
 
 在 RTX 5060 Ti 和 Intel NPU 上，各装载两个兼容的去噪模型实例。GPU 会话在导出之后、目标恢复之前等待，另一对 NPU 实例同时完成迁移，两个操作都记录峰值 2。反向顺序时故意给予 GPU 导出零字节额度，GPU 源会话仍可继续，NPU 完成迁移。随后在两条队列各完成一次独立迁移，峰值恢复为 1。六组最终 latent 全部与各自在原设备从头运行的结果逐值相等。NPU 上的三次续算均记录到硬件忙时间增量。测试结束后核对了设备节点原始权限。[六组设备记录](../replays/evidence/intel-npu/staging-overlap.json)
 
-在同一测试中，另将 CUDA 额度设为 1250 MiB。两个目标副本均已装载，前台请求需要原计划让出显存。在单独迁移的校准中，给目标 A 增加 180 ms 的恢复等待；在迁移与 NPU 中转重叠的校准中，改为给目标 B 增加 220 ms。每个版本各运行一次。旧版 `4a7d0ed` 混合两组历史，选择 B，实际迁移 222.54 ms，前台用时 1311.33 ms。新版在有 NPU 操作未结束时只比较重叠样本，预测 A 为 1.40 ms、B 为 221.69 ms，选择 A，实际迁移 1.26 ms，前台用时 1092.73 ms。前台与后台数值均核对过。恢复端等待由测试设置，用来验证选择方向，此实验没有测量总线吞吐。[选路脚本和复现参数](../replays/scheduler/staging_overlap.py)
+在同一测试中，另将 CUDA 额度设为 1250 MiB。两个目标副本均已装载，前台请求需要原计划让出显存。在单独迁移的校准中，给目标 A 增加 180 ms 的恢复等待；在迁移与 NPU 中转重叠的校准中，改为给目标 B 增加 220 ms。每个版本各运行一次。旧版 `4a7d0ed` 混合两组历史，选择 B，实际迁移 222.54 ms，前台用时 1311.33 ms。新版在有 NPU 操作未结束时只比较重叠样本，预测 A 为 1.40 ms、B 为 221.69 ms，选择 A，实际迁移 1.26 ms，前台用时 1092.73 ms。前台与后台数值均核对过。恢复端等待由测试设置，用来验证选择方向，此实验没有测量总线吞吐。选路脚本和复现参数
 
-最后将 CUDA 额度降至 480 MiB，使前台请求需要将整个后台实例换出到主存再恢复。NPU 迁移在途时，CUDA 换出与恢复分别记录峰值 2；随后重复同一任务，两步均记录峰值 1。两组均从原来的去噪步继续，并核对了结束后的会话与中转额度。另复跑已有 CUDA 放置用例，快速恢复选副本，慢恢复和前台剩余时间紧张时选主存路径。[并发换出与恢复](../replays/evidence/intel-npu/staging-overlap.json) · [原有放置回归](../replays/scheduler/placement_cost.py)
+最后将 CUDA 额度降至 480 MiB，使前台请求需要将整个后台实例换出到主存再恢复。NPU 迁移在途时，CUDA 换出与恢复分别记录峰值 2；随后重复同一任务，两步均记录峰值 1。两组均从原来的去噪步继续，并核对了结束后的会话与中转额度。另复跑已有 CUDA 放置用例，快速恢复选副本，慢恢复和前台剩余时间紧张时选主存路径。[并发换出与恢复](../replays/evidence/intel-npu/staging-overlap.json) · 原有放置回归
 
 ### 会话快照的完整文件额度
 
-在 RTX 5060 Ti 上导出 Qwen3.5-0.8B 的一次预填充状态，张量为 19,685,376 字节，Safetensors 头和会话 JSON 共 4,801 字节。旧插件在额度仅够张量以及比完整快照少 1 字节时均允许导出与恢复。现插件先根据密集张量和有效 KV 页的形状确定布局，再按实际文件总长检查。两种不足的额度均在设备张量开始搬运、目标打开张量文件之前被拒绝。额度为 19,690,177 字节时，恢复后的两项 log 概率和剩余概率质量与独立续算逐值一致。另用原生 Safetensors 写入器重写归档，核对了旧格式兼容性。序列化按格式规范写入长度、JSON 头和连续数据，现有读取器沿用 Safetensors。[格式说明](https://github.com/safetensors/safetensors#format) · [逐字节回放](../replays/runtime/text_snapshot_budget.py) · [原始数值](../replays/evidence/small-gpu/snapshot-directory-budget.json)
+在 RTX 5060 Ti 上导出 Qwen3.5-0.8B 的一次预填充状态，张量为 19,685,376 字节，Safetensors 头和会话 JSON 共 4,801 字节。旧插件在额度仅够张量以及比完整快照少 1 字节时均允许导出与恢复。现插件先根据密集张量和有效 KV 页的形状确定布局，再按实际文件总长检查。两种不足的额度均在设备张量开始搬运、目标打开张量文件之前被拒绝。额度为 19,690,177 字节时，恢复后的两项 log 概率和剩余概率质量与独立续算逐值一致。另用原生 Safetensors 写入器重写归档，核对了旧格式兼容性。序列化按格式规范写入长度、JSON 头和连续数据，现有读取器沿用 Safetensors。[格式说明](https://github.com/safetensors/safetensors#format) · 逐字节回放 · [原始数值](../replays/evidence/small-gpu/snapshot-directory-budget.json)
 
 独立工作进程协议用例模拟一个只在回执中报告 1 字节数值状态、另外写出嵌套历史文件的模型。额度为 1 MiB、实际导出为 1,048,577 字节时，旧服务调用了目标。现 SDK 与服务均在目标恢复前拒绝，源会话仍能接受输入，把状态从 42 更新为 43。将历史文件缩短 1 字节后，同一会话重试成功。两个入口均返回执行器核对的 1,048,576 字节，并保留模型原始报告的 1 字节。执行器通过目录项核对已导出的内容，外部插件负责其写出期间的临时分配。[SDK 与服务回归](../src/products/muxrt/tests/snapshot_directory_limit.rs)
 
@@ -7199,7 +7203,7 @@ RTX 5060 Ti 上的三步 DDIM 模型在第二个去噪步后等候外部输入�
 | 同卡两个实例，向兼容副本迁移 | 1,537 MiB | 前台请求到期 | 申请 1 MiB 中转，迁移完成，前台请求成功 |
 | 单实例换出再恢复 | 770 MiB | 前台请求到期 | 归档和临时目录各预留 1 MiB，前台请求成功，原会话恢复 |
 
-对照使用同一模型包、同一 GPU 及 5 秒前台时限，原调度器按源计划的 32 MiB 会话预算申请中转。四次回放中，追加最后一段输入后，两个输出坐标均与各自的连续执行参考逐项相同。另以不同载荷大小的并发会话验证逐行额度、分批拷贝的峰值、缺失或失效的上界回退。这次真机回放针对二维扩散样例，分别验证副本迁移和主存换出。[硬件回放](../replays/runtime/checkpoint_staging.py) · [结果](../replays/evidence/small-gpu/checkpoint-staging.json)
+对照使用同一模型包、同一 GPU 及 5 秒前台时限，原调度器按源计划的 32 MiB 会话预算申请中转。四次回放中，追加最后一段输入后，两个输出坐标均与各自的连续执行参考逐项相同。另以不同载荷大小的并发会话验证逐行额度、分批拷贝的峰值、缺失或失效的上界回退。这次真机回放针对二维扩散样例，分别验证副本迁移和主存换出。硬件回放 · [结果](../replays/evidence/small-gpu/checkpoint-staging.json)
 
 ### 按输入形状为下一步激活申请工作区
 
@@ -7210,7 +7214,7 @@ RTX 5060 Ti 上的三步 DDIM 模型在第二个去噪步后等候外部输入�
 | 524,288 | 2 MiB | 32 MiB | 2 MiB | 原版等待，新版完成 |
 | 2,359,296 | 9 MiB | 32 MiB | 9 MiB | 两版均等待 |
 
-9 MiB 请求等待时，服务资源查询显示其下一步需要 9 MiB，两个实例的已授额度合计仍是 768 MiB，工作区在派发时才计账。原版取自 `f7171a3`，两组使用相同模型包和逻辑设备额度。共享服务与直接 SDK 的样本数均匹配，末元素与独立公式 `2 × 3 + 1 = 7` 相符。此用例测量张量的已分配字节和调度账本，进程整体显存包含 CUDA 上下文和分配器保留空间。[真机回放](../replays/scheduler/session_workspace.py) · [原始数据](../replays/evidence/small-gpu/session-workspace.json)
+9 MiB 请求等待时，服务资源查询显示其下一步需要 9 MiB，两个实例的已授额度合计仍是 768 MiB，工作区在派发时才计账。原版取自 `f7171a3`，两组使用相同模型包和逻辑设备额度。共享服务与直接 SDK 的样本数均匹配，末元素与独立公式 `2 × 3 + 1 = 7` 相符。此用例测量张量的已分配字节和调度账本，进程整体显存包含 CUDA 上下文和分配器保留空间。真机回放 · [原始数据](../replays/evidence/small-gpu/session-workspace.json)
 
 调度回归另覆盖两个物理域、缺少域或无效上报、恢复到新副本后的额度替换，以及合批后的逐行反馈。单个会话的较小上界只用于单行派发，合批前按计划的整批工作区重新准入。追加输入后原预测失效，追加动作沿用阶段或单行部署额度。[调度回归](../src/platform/crates/dispatch/tests/admission.rs)
 
@@ -7227,13 +7231,13 @@ Intel Arrow Lake NPU 对 262,144 个 INT32 元素执行编译好的转置图。R
 | 另建输出数组 | 1 MiB | 2 MiB | 否 |
 | 只读输入，写回原数组 | 1 MiB | 2 MiB | 否 |
 
-原地写回时，新输出复用会话的可写数组。当时的适配器为只读输入额外复制了一份数据，另建输出也需要完整的数据空间。后续版本已验证可在同步调用期间直接借用只读输入。[新版真机回放](#npu-图间传递与共享主存准入)原生图的已绑定设备端口计入实例驻留，提交和完成时仍有主机与设备可见缓冲间的复制。回放用 `tracemalloc` 检查 Python 侧调用峰值，并在 CUDA 会话释放前查询整机账本。这些数字分别对应 Python 分配与调度额度，驱动实际占用另计。[两设备服务与 SDK 回放](../replays/scheduler/npu_session_workspace.py) · [硬件结果](../replays/evidence/intel-npu/session-workspace.json)
+原地写回时，新输出复用会话的可写数组。当时的适配器为只读输入额外复制了一份数据，另建输出也需要完整的数据空间。后续版本已验证可在同步调用期间直接借用只读输入。[新版真机回放](#npu-图间传递与共享主存准入)原生图的已绑定设备端口计入实例驻留，提交和完成时仍有主机与设备可见缓冲间的复制。回放用 `tracemalloc` 检查 Python 侧调用峰值，并在 CUDA 会话释放前查询整机账本。这些数字分别对应 Python 分配与调度额度，驱动实际占用另计。两设备服务与 SDK 回放 · [硬件结果](../replays/evidence/intel-npu/session-workspace.json)
 
-三步 DDIM 扩散包另在 NPU 上把每一去噪步的输出写回本会话的 latent。直接 SDK 在两个 NPU 实例间迁移，目标按恢复后的状态报告 1 MiB，完成后与原实例连续执行逐元素相同。共享服务从 CUDA 迁至 NPU 后，首次追加输入按部署额度授予 16 MiB，下一去噪步按新报告授予 1 MiB。双向迁移的最终 latent 对独立参考的最大绝对误差均小于 0.0006。可使用 `replays/plugins/npu_model_steps.py PACKAGE PYTHON OUTPUT --check-workspace` 复现当前去噪包的恢复回执及轨迹。[跨设备回放](../replays/plugins/npu_model_steps.py) · [迁移结果](../replays/evidence/intel-npu/denoiser-session-workspace.json)
+三步 DDIM 扩散包另在 NPU 上把每一去噪步的输出写回本会话的 latent。直接 SDK 在两个 NPU 实例间迁移，目标按恢复后的状态报告 1 MiB，完成后与原实例连续执行逐元素相同。共享服务从 CUDA 迁至 NPU 后，首次追加输入按部署额度授予 16 MiB，下一去噪步按新报告授予 1 MiB。双向迁移的最终 latent 对独立参考的最大绝对误差均小于 0.0006。可使用 `replays/plugins/npu_model_steps.py PACKAGE PYTHON OUTPUT --check-workspace` 复现当前去噪包的恢复回执及轨迹。跨设备回放 · [迁移结果](../replays/evidence/intel-npu/denoiser-session-workspace.json)
 
 ### 多个限时请求竞争同一计算队列
 
-RTX 5060 Ti 的受控回放在同一安全点放行一个先到的普通请求和两个 300 ms 时限请求。三个请求都通过同一个外部扩散模型包运行，测试在每次前向中另加 120 ms 工作进程等待，以复现借用一轮时间就会错过截止的情形。旧版先派发普通请求，第二个限时请求在 376 ms 返回过期。新版资源查询显示两个串行步骤共需约 240 ms，截止窗口只余 59 ms；先运行两个限时请求，分别在 130 ms 和 253 ms 返回。普通请求随后完成。成功结果均与各自单独运行一致。[回放程序](../replays/scheduler/serial_deadlines.py) · [派发时刻与队列快照](../replays/evidence/small-gpu/serial-deadlines/controlled.json)
+RTX 5060 Ti 的受控回放在同一安全点放行一个先到的普通请求和两个 300 ms 时限请求。三个请求都通过同一个外部扩散模型包运行，测试在每次前向中另加 120 ms 工作进程等待，以复现借用一轮时间就会错过截止的情形。旧版先派发普通请求，第二个限时请求在 376 ms 返回过期。新版资源查询显示两个串行步骤共需约 240 ms，截止窗口只余 59 ms；先运行两个限时请求，分别在 130 ms 和 253 ms 返回。普通请求随后完成。成功结果均与各自单独运行一致。回放程序 · [派发时刻与队列快照](../replays/evidence/small-gpu/serial-deadlines/controlled.json)
 
 另在四模型混合负载中，以 44 秒为到达窗口，每轮提交 4 段流式语音、30 个后台生成、63 个普通决策、40 个嵌入，以及 4 组每组 3 个同时到达的 250 ms 限时决策。模型为 Whisper Tiny、Qwen3.5-0.8B、Kev-0.8B 和 BGE。四轮按旧、新、新、旧串行执行。已逐项核对到达时间表、参考输出摘要及逻辑设备额度一致；各轮所有常规请求与各自独立执行对照相符。GPU 额度为 7,272 MiB，主存为 7,200 MiB，沿用原回放在指定时间窗注入可见余量压力。
 
@@ -7255,7 +7259,7 @@ RTX 5060 Ti 的受控回放在同一安全点放行一个先到的普通请求�
 | `5810f89` | GPU，104.27 ms | GPU，206.96 ms | 0 ms | 0 ms |
 | `4008ee8` | NPU，135.46 ms | GPU，103.20 ms | 101.78 ms | 2.18 ms |
 
-交互策略在首次派发时比较两个请求到达下一安全点的预计时间，并检查候选设备的内存和会话余量。独立设备足够快时，两台设备可以同时接单。单元回归还覆盖候选设备过慢、成本相同、余量不足、冷实例、限时请求也有替代设备、优先级较低的情形。GPU 和 NPU 的最终 latent 对独立参考的最大绝对误差分别为 9.14 × 10⁻⁸ 以内和 0.000584 以内。[回放脚本](../replays/scheduler/parallel_deadline_routes.py) · [硬件结果](../replays/evidence/intel-npu/parallel-deadline-routes.json)
+交互策略在首次派发时比较两个请求到达下一安全点的预计时间，并检查候选设备的内存和会话余量。独立设备足够快时，两台设备可以同时接单。单元回归还覆盖候选设备过慢、成本相同、余量不足、冷实例、限时请求也有替代设备、优先级较低的情形。GPU 和 NPU 的最终 latent 对独立参考的最大绝对误差分别为 9.14 × 10⁻⁸ 以内和 0.000584 以内。回放脚本 · [硬件结果](../replays/evidence/intel-npu/parallel-deadline-routes.json)
 
 ### 按初始输入规模为首步授额
 
@@ -7268,9 +7272,9 @@ RTX 5060 Ti 的逻辑显存额度设为 776 MiB。两个 CUDA 实例各声明常
 | 8，实例已热 | 排队至截止 | 8 MiB | 8 MiB |
 | 9，超过分档上界 | 排队至截止 | 排队至截止 | 释放另一会话后为 9 MiB |
 
-超过上界的请求在释放竞争会话后按 32 MiB 派发。两个版本的逐行输出均与独立乘法结果相符，新版另以直连 SDK 核对 9 行结果。分配值来自 CUDA 的张量分配器增量，设备总使用量还包含运行时和驱动开销。[CUDA 回放程序](../replays/scheduler/input_workspace.py) · [逐请求记录](../replays/evidence/small-gpu/input-workspace.json)
+超过上界的请求在释放竞争会话后按 32 MiB 派发。两个版本的逐行输出均与独立乘法结果相符，新版另以直连 SDK 核对 9 行结果。分配值来自 CUDA 的张量分配器增量，设备总使用量还包含运行时和驱动开销。CUDA 回放程序 · [逐请求记录](../replays/evidence/small-gpu/input-workspace.json)
 
-同一台机器上，另一组回放把共享主存额度设为 898 MiB。已预热的 Intel NPU 三步 DDIM 实例和正在等待输入的 CUDA DDIM 实例保留各自资源，NPU 接纳新会话后只余 1 MiB。两个版本使用相同的 500 ms 时限。旧版按计划的 16 MiB 上界等到超时，NPU 忙碌计数增量为零。新版根据输入数组长度为首个去噪步授予 1 MiB，后两步根据会话状态分别获授 1 MiB。NPU 忙碌计数增加 2.067 ms，输出与该 NPU 的独立运行结果逐值相同，对包外参考的最大绝对误差为 0.000584 以内。CUDA 会话随后接收追加输入并完成，结果也通过参考核对。[两设备回放程序](../replays/integration/npu_opening_workspace.py) · [主存额度与设备记录](../replays/evidence/intel-npu/opening-workspace.json)
+同一台机器上，另一组回放把共享主存额度设为 898 MiB。已预热的 Intel NPU 三步 DDIM 实例和正在等待输入的 CUDA DDIM 实例保留各自资源，NPU 接纳新会话后只余 1 MiB。两个版本使用相同的 500 ms 时限。旧版按计划的 16 MiB 上界等到超时，NPU 忙碌计数增量为零。新版根据输入数组长度为首个去噪步授予 1 MiB，后两步根据会话状态分别获授 1 MiB。NPU 忙碌计数增加 2.067 ms，输出与该 NPU 的独立运行结果逐值相同，对包外参考的最大绝对误差为 0.000584 以内。CUDA 会话随后接收追加输入并完成，结果也通过参考核对。两设备回放程序 · [主存额度与设备记录](../replays/evidence/intel-npu/opening-workspace.json)
 
 ### 模型进程退出后的流式输入边界
 
@@ -7281,7 +7285,7 @@ RTX 5060 Ti 的逻辑显存额度设为 776 MiB。两个 CUDA 实例各声明常
 | RTX 5060 Ti → Intel NPU | 0.000183 以内 | 0.001435 以内 |
 | Intel NPU → RTX 5060 Ti | 0.000334 以内 | 0.000919 以内 |
 
-共享服务在请求未启用输入边界快照时另行重放相同故障。处理中会话的故障回执指出下一块序号及未确认分块均为 1，同一源进程上等待首个分块的另一会话只报告最后边界序号 0。另一设备上的会话完成剩余计算，输出与该设备独立运行完全相同。服务发布的边界以服务生成回执为准，应用保存的游标以自身收到并提交的结果为准。[双设备回放](../replays/integration/recover_input_devices.py) · [完整数值与故障回执](../replays/evidence/intel-npu/stream-checkpoint-recovery.json)
+共享服务在请求未启用输入边界快照时另行重放相同故障。处理中会话的故障回执指出下一块序号及未确认分块均为 1，同一源进程上等待首个分块的另一会话只报告最后边界序号 0。另一设备上的会话完成剩余计算，输出与该设备独立运行完全相同。服务发布的边界以服务生成回执为准，应用保存的游标以自身收到并提交的结果为准。双设备回放 · [完整数值与故障回执](../replays/evidence/intel-npu/stream-checkpoint-recovery.json)
 
 SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字部分结果的区分、已经发布更新的快照失效、源仍存活、目标 ID 冲突、目标拒绝后重试和健康会话继续前向。测试另用共享客户端核对故障回执字段可由 Rust 宿主读取。[SDK 回归](../src/products/muxrt/tests/sdk_stream_recovery.rs) · [共享客户端回归](../src/products/muxrt/tests/client_worker_failure.rs)
 
@@ -7296,7 +7300,7 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 | RTX 5060 Ti → Intel NPU | 0.000183 以内 | 0.001435 以内 |
 | Intel NPU → RTX 5060 Ti | 0.000334 以内 | 0.000919 以内 |
 
-调度回归另测了保存期间取消、时限到期、主存不足、追加输入后经过私有计算步骤再退出以及重放时再次退出。保存失败可以继续按原序号提交，重复故障结束该请求并释放快照。[调度回归](../src/platform/crates/dispatch/tests/admission.rs) · [双设备回放](../replays/integration/service_stream_checkpoints.py) · [完整真机结果](../replays/evidence/intel-npu/service-stream-checkpoints.json)
+调度回归另测了保存期间取消、时限到期、主存不足、追加输入后经过私有计算步骤再退出以及重放时再次退出。保存失败可以继续按原序号提交，重复故障结束该请求并释放快照。[调度回归](../src/platform/crates/dispatch/tests/admission.rs) · 双设备回放 · [完整真机结果](../replays/evidence/intel-npu/service-stream-checkpoints.json)
 
 ### 源设备离线后按需启动兼容设备
 
@@ -7307,7 +7311,7 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 | Intel NPU → RTX 5060 Ti | 0.000919 以内 | 0 |
 | RTX 5060 Ti → Intel NPU | 0.001435 以内 | 0 |
 
-目标制品声明和装载回执不一致时，服务返回恢复失败、最后边界和未确认分块序号。该目标仍可完成后续独立推理。这里用受控探针触发离线，模型在实际硬件运行；破坏性整卡驱动重置仍待单独验收。[可复现程序](../replays/integration/cold_stream_recovery.py) · [基线与双设备结果](../replays/evidence/intel-npu/cold-stream-recovery.json)
+目标制品声明和装载回执不一致时，服务返回恢复失败、最后边界和未确认分块序号。该目标仍可完成后续独立推理。这里用受控探针触发离线，模型在实际硬件运行；破坏性整卡驱动重置仍待单独验收。可复现程序 · [基线与双设备结果](../replays/evidence/intel-npu/cold-stream-recovery.json)
 
 ## 单卡 GPU 显存校准和运行中启动模型
 
@@ -7548,7 +7552,7 @@ On an RTX 5060 Ti, the extracted W8 model retained 87.5% of the intermediate cha
 
 ## Cloud selection and optional fallback
 
-On an RTX 5060 Ti the same service selected the cached W8 optimized package for 4B and the optional standard Transformers package for 0.8B. The 4B package was initially served over loopback HTTP alongside a variant requiring an unsupported feature. The direct SDK and shared service ran the selected model. Offline generation and a top-128 next-token probe matched the original local W8 run, including the tail log probability. On one 0.8B chat request, the direct Transformers reference and both MuxRT fallback kernel choices generated the same 12 tokens. A separate offline start with only 6441 MiB reported available was refused admission before execution. [Replay evidence](../replays/evidence/4b/cloud-release-replay.json) · [Selection regression](../replays/integration/release_index.py)
+On an RTX 5060 Ti the same service selected the cached W8 optimized package for 4B and the optional standard Transformers package for 0.8B. The 4B package was initially served over loopback HTTP alongside a variant requiring an unsupported feature. The direct SDK and shared service ran the selected model. Offline generation and a top-128 next-token probe matched the original local W8 run, including the tail log probability. On one 0.8B chat request, the direct Transformers reference and both MuxRT fallback kernel choices generated the same 12 tokens. A separate offline start with only 6441 MiB reported available was refused admission before execution. [Replay evidence](../replays/evidence/4b/cloud-release-replay.json) · Selection regression
 
 ### Optional speculative decoding on the RTX 5060 Ti
 
@@ -7562,7 +7566,7 @@ Qwen3.5-0.8B MTP, Whisper Tiny, BGE and a two-class CUDA projection ran with ide
 
 ## Load-time stage composition
 
-The resolver checks package-declared stage contracts, representations and placement before admission. The isolated worker confirms the selected providers during load. Whole releases may leave every stage private. Regression coverage includes fallback selection, a change of provider or weights invalidating the measured envelope, and late replies during instance replacement. [Contract](model-packages.md) · [Memory profile replay](../replays/evidence/stage-composition/profile-identity.json) · [Retired worker replay](../tests/runtime/delayed_worker_reply.py)
+The resolver checks package-declared stage contracts, representations and placement before admission. The isolated worker confirms the selected providers during load. Whole releases may leave every stage private. Regression coverage includes fallback selection, a change of provider or weights invalidating the measured envelope, and late replies during instance replacement. [Contract](model-packages.md) · [Memory profile replay](../replays/evidence/stage-composition/profile-identity.json) · Retired worker replay
 
 The matched whole-package service panels cover 388 short and long Qwen generation requests, 42 W4A16 requests and 240 Qwen3.5-4B ordinary/BF16-draft/INT8-draft requests. Each generated sequence matched its recorded reference. The pruned INT8 replay also checks returned token distributions. The stage-aware regressions cover streaming Whisper, an interleaved diffusion denoiser and the audio, vision and causal stages of the Omni Thinker. [Whole releases](../replays/evidence/stage-composition/whole-release/summary.json) · [W4 and MTP](../replays/evidence/stage-composition/quantized-and-mtp/summary.json) · [Pruned package](../replays/evidence/stage-composition/pruned-int8/README.md) · [Diffusion and ASR](../replays/evidence/stage-composition/diffusion-audio.json) · [Omni](../replays/evidence/stage-composition/omni/replay.json)
 
@@ -7646,7 +7650,7 @@ An embedding release independently bound tokenizer, encoder, row-turn and CUDA g
 
 A package with a built-in CUDA stage retained the same model revision across a loader change that increased its test allocation from one byte to 64 MiB. Before the fix, the third and fourth starts reused the one-byte measurement. After the fix, the third measured 67,108,864 bytes and the fourth reused that result. All eight requests returned the reference output. [Profile keys and tensor measurements](../replays/evidence/stage-composition/plugin-boundaries/internal-stage-profile.json)
 
-The minimal Python distribution includes the checkpoint contract used by both plan construction and worker activation. With only the host and CUDA device providers installed, the CLI, offline SDK and shared service loaded an external denoiser. The SDK also verified that changing only package code changes its revision. [Standalone package regression](../replays/integration/packaged_models.py) · [CUDA outputs and three entry points](../replays/evidence/stage-composition/plugin-boundaries/standalone-package.json)
+The minimal Python distribution includes the checkpoint contract used by both plan construction and worker activation. With only the host and CUDA device providers installed, the CLI, offline SDK and shared service loaded an external denoiser. The SDK also verified that changing only package code changes its revision. Standalone package regression · [CUDA outputs and three entry points](../replays/evidence/stage-composition/plugin-boundaries/standalone-package.json)
 
 Plan-ID routing preserved placement checks and reduced pinned request ingress on a 1,024-plan catalog. Six language panels reproduced all 388 frozen outputs and reached two of twelve throughput highs. Independent runs verified four-model GPU contention, image diffusion, Omni and a physical NPU through a site-defined queue. A capture provider incompatible with the fixed CUDA allocator could reject activation while another model retained its PID, output and fixed grant. [Cross-layer results and raw evidence](../replays/evidence/stage-composition/plugin-boundaries/pinned-routing/README.md)
 
@@ -7805,7 +7809,7 @@ the ABBA reports. Projection calibration produced no accepted change.
 降至 69 MiB。两次对照的进程峰值均为 1600 MiB，两次候选均为 1472 MiB。
 24 组生产输入在四轮中的生成 ID 与前次基线完全相同。该结论限单会话。
 
-[生成测试](../builders/graph/check_generation.py)另用小词表核对 35 个提示
+生成测试另用小词表核对 35 个提示
 位置和一个解码位置。完整诊断按 17、15、3、1 行执行，逐行 logits 精确匹配，
 绑定观测仍只投影两次末行。Torch 和 ONNX 的追加及重放回归各验证 141 个位置。
 真实 Qwen3 输入 ID 3 至 21 时，诊断预填充从一次变为两次，20 个位置各
@@ -7913,7 +7917,7 @@ RTX 5060 Ti，Qwen3-0.6B BF16，同一清单与权重。
 跨引擎仍有 7/24 条生成序列不同，各自与此前输出一致。三档解码均未达标。
 [CUDA 测试](../replays/benchmarks/graph_cuda/projection.cu)在同一张卡上注入三种
 多处理器数量，13 组形状的所有候选逐字节对齐，实际跨设备收益尚待验证。
-[调优回归](../builders/graph/check_tuning.py)覆盖 65 行尾块和三候选缓存、
+调优回归覆盖 65 行尾块和三候选缓存、
 重启、版本变化和损坏记录。Torch 与 ONNX 追加及重算各验证 141 个位置。
 
 ## RMSNorm 与旋转位置编码融合

@@ -33,13 +33,6 @@ flare run "$CORE" --publisher-keys "$HOME/.config/flare/development-publisher.js
   --prefix-cache-disk-limit 0 --served-model-name reference --verify-weights
 ```
 
-服务就绪后从 MuxRT 根目录调用。客户端只依赖 Python 标准库。
-
-```bash
-python3 -B -m unittest replays.benchmarks.test_hyperflare_baseline
-python3 -B -m replays.benchmarks.hyperflare_baseline "$SOURCE" 18789 reference > samples.json
-```
-
 按种子 42 从基础词表的有效非特殊 ID 采样。每轮按 16、128、512 顺序提交，预热两轮，随后八轮。记录完整输入、16 个输出 ID 和客户端收到各条 SSE 数据行的相对时间。首个 ID 从发起 HTTP 请求前计时，解码 15 步取最后和首个 ID 到达的差。各长度分别取中位数。温度为零且忽略 EOS，启用 logprobs=0 和 ID 格式化以识别每步。遇到合并 ID、异常结束、缺少用量或数量不符时整次拒收。
 
 计时包含服务端的概率计算和序列化、回环网络与客户端读流。关闭主机和磁盘前缀保留不保证 GPU 从无命中。随机输入只检查吞吐工作量，不能评价准确率。正式对比需要两边重放相同输入、检查缓存命中和精度、统一服务接口与观测开销，并另跑质量回归。
@@ -57,15 +50,3 @@ python3 -B -m replays.benchmarks.hyperflare_baseline "$SOURCE" 18789 reference >
 这些结果只用于排查。MuxRT 的工作进程在每步同步 CUDA 并取回贪心 ID，整请求通过标准输入输出计时。此 Python 兼容包报告未加载快速线性注意力路径，使用 Torch 实现。Hyperflare 是此前的 HTTP 流式记录，含 FP8 KV，计时边界与计算精度均不同。两者不能计算正式引擎加速比。随机 prompt 不带答案标签，输出相同率不代表准确率。
 
 原生路径另测 AxonMill cd0a1c8 的 export_decoder，容量 528、eager。Torch 导出后，forward_graph.lower 将 reshape 按标准注意力解释，在 to_21 处找不到预期的转置节点，未生成原生部署。模型配置的 24 层中 18 层为线性注意力，6 层为完整注意力。后续需要验证跨步递归状态及因果卷积历史。不可用本诊断包代替原生图发布验收。
-
-### 复测命令
-
-在 MuxRT 根目录执行。HOST 为默认功能编译的宿主，PYTHON 指向与该 ABI 包匹配的解释器，PACKAGE 为受信任的本地 ABI 1 包，SOURCE 指向原始检查点。只对已核验采样实现的包运行。独立临时目录用于缓存，测量后清理。
-
-```bash
-D=replays/evidence/graph-checkpoint/hyperflare-baseline
-work=$(mktemp -d)
-export MUXRT_CACHE="$work/cache"
-"$PYTHON" src/products/muxrt/tools/catalog.py "$PACKAGE" > "$work/catalog.json"
-"$PYTHON" -B -m replays.benchmarks.hyperflare_replay "$HOST" "$work/catalog.json" "$SOURCE" "$D/samples.json" > replay.json
-```

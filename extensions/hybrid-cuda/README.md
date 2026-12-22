@@ -179,13 +179,16 @@ requested, the final block stops after updating its history and state or
 writing its rotated keys and values. Otherwise it keeps the trailing
 projection tile (or incomplete row group) containing the last position.
 Earlier blocks still produce every row. The cache offset remains the
-original chunk position even when the query suffix starts later.
+original chunk position even when the query suffix starts later. Select
+the batched attention path from the full window before trimming the query
+rows so the suffix keeps the same intermediate precision.
 
 Run `check-tail.sh BASE_HOST NEW_HOST BLOCK_CHECKPOINT PANEL` against a
 full-row build and a candidate with identical BLAS availability. The
 script moves each block kind to the end in a temporary plan, then compares
-eight generated IDs at 15 lengths and two chunk sizes. This synthetic
-order checks execution semantics only. Quality uses the original graph.
+eight greedy IDs and their scores at 20 lengths and two chunk sizes. This synthetic
+order checks execution semantics only. Pass the quality panel as a fifth
+argument to also compare the original graph in both request orders.
 
 ### Optional greedy token scores
 

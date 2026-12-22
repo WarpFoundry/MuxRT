@@ -208,6 +208,13 @@ class Decoder final : public llm::Generation {
             }
             rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step);
             if(!live) return;
+#ifdef MUXRT_HYBRID_CUBLAS
+            // Choose the arithmetic from the original prefill window. Trimming
+            // dead queries must not change the score or probability precision.
+            const bool batch=!step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
+                (first+n)%16==0 && size_t(first+n)*sizeof(float)<=score_limit &&
+                size_t(out-scratch)+size_t(n)*s.q()+size_t(n)*s.heads*(first+n)<=s.scratch();
+#endif
             first+=n-live;
             n=live;
             rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step);
@@ -222,9 +229,7 @@ class Decoder final : public llm::Generation {
                 normalize_scores<<<s.heads,32>>>(scores,s.context,step);
                 read_values<<<dim3((s.dim+31)/32,s.heads),dim3(32,8)>>>(q,v,scores,out,s.heads,s.kv,s.dim,s.context,step);
             #ifdef MUXRT_HYBRID_CUBLAS
-            } else if(!step && gemm && gemm->supports_batch() && n>=256 && n%16==0 &&
-                      (first+n)%16==0 && size_t(first+n)*sizeof(float)<=score_limit &&
-                      size_t(out-scratch)+size_t(n)*s.q()+size_t(n)*s.heads*(first+n)<=s.scratch()) {
+            } else if(batch) {
                 batched_attention(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first+n);
             #endif
             } else if(n%8==0 && n/8*s.heads>=attention_blocks && 8*(first+n)*sizeof(float)<=score_limit) {

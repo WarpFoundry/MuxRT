@@ -352,3 +352,22 @@ feeds the original prompt and preceding source IDs at every position.
 The comparison report distinguishes full-prefix differences from changes
 on the incremental path while generated histories still match. Any ID
 mismatch fails this test. Check the report and exit status together.
+
+## Local cost of a prefill cap
+
+Run the same deployment twice on loopback. The second process receives a
+positive prefill cap. Keep the same timing prompts, tokenizer and warmup
+order as the independent service test.
+
+```sh
+go build -o "$WORK/pair" loopback.go
+for cap in 256 127; do
+    "$WORK/pair" "$HOST" "$DEPLOY" "$MODEL" self "$PROMPTS" timing "$TOKENIZER" "$cap" > "$WORK/$cap.json"
+done
+jq -es -f windows.jq "$WORK/256.json" "$WORK/127.json"
+```
+
+The extra argument is accepted only for self timing. These reports use
+mode `windows`, so release comparisons reject them. The summarizer
+requires identical IDs and log probabilities on all prompts including
+warmups and checks agreement across runs. Times are in milliseconds.

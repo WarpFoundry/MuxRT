@@ -129,3 +129,17 @@ for edit in '.samples|=reverse' '.clamps_after[0]=1' '.peer="self"' '.greedy_ver
     if archive current bad 2>error; then exit 1; fi
     test ! -s report
 done
+
+# Split-window timings use a self peer, with exact ID and score agreement.
+jq '.peer="self"|.mode="windows"|.self_prefill_chunk=127' first >windows
+jq -es -f "$here/windows.jq" windows >report
+jq -e '.[0].cap==127 and .[0].buckets[2].tokens==512' report
+if judge windows answers 2>error; then exit 1; fi
+for mutation in '.self_prefill_chunk=0' '.peer="1234"' '.mode="timing"' \
+                '.samples[5].peer.ids[0]+=1' '.samples[3].local.token_logprobs[3]-=1' \
+                '.samples[7].peer.arrival_ns|=reverse' '.samples[1].local_first=true' \
+                '.samples[3].peer.ids[0]=7|.samples[3].local.ids[0]=7'; do
+    jq "$mutation" windows >bad
+    if jq -es -f "$here/windows.jq" windows bad >report 2>error; then exit 1; fi
+    test ! -s report
+done

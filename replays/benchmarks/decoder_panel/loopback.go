@@ -102,7 +102,7 @@ func (v byteVocab) push(pending *string, id uint32, last bool) string {
 	return text.String()
 }
 
-func local(host, deploy, name string, vocab byteVocab) (string, func()) {
+func local(host, deploy, name string, vocab byteVocab, chunk int) (string, func()) {
 	child := exec.Command(host, "run", deploy)
 	child.Stderr = os.Stderr
 	in, e := child.StdinPipe()
@@ -124,7 +124,11 @@ func local(host, deploy, name string, vocab byteVocab) (string, func()) {
 		require(q.N == 1 || q.N == 16, "unexpected length")
 		serial++
 		id := strconv.Itoa(serial)
-		check(json.NewEncoder(in).Encode(object{"id": id, "model": name, "task": "generate", "input": object{"input_ids": q.Prompt, "max_new_tokens": q.N, "stream": true, "return_logprobs": true, "top_k": 1, "temperature": 0}}))
+		input := object{"input_ids": q.Prompt, "max_new_tokens": q.N, "stream": true, "return_logprobs": true, "top_k": 1, "temperature": 0}
+		if chunk > 0 {
+			input["prefill_chunk"] = chunk
+		}
+		check(json.NewEncoder(in).Encode(object{"id": id, "model": name, "task": "generate", "input": input}))
 		w.Header().Set("Content-Type", "text/event-stream")
 		send := func(data any) {
 			_, err := fmt.Fprintf(w, "data: %s\n\n", pack(data))
@@ -326,19 +330,26 @@ func samplingClamps(url string) [3]uint64 {
 
 func main() {
 	a := os.Args
-	require(len(a) == 7 || len(a) == 8, "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality [tokenizer.json]")
+	require(len(a) == 7 || len(a) == 8 || len(a) == 9 && a[4] == "self" && a[6] == "timing", "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality [tokenizer.json [SELF_TIMING_CHUNK]]")
 	var vocab byteVocab
 	var digest string
-	if len(a) == 8 {
+	if len(a) >= 8 {
 		vocab, digest = loadVocab(a[7])
 	}
-	first, closeFirst := local(a[1], a[2], a[3], vocab)
+	var chunk int
+	if len(a) == 9 {
+		n, err := strconv.ParseUint(a[8], 10, 31)
+		check(err)
+		require(n > 0, "invalid prefill chunk")
+		chunk = int(n)
+	}
+	first, closeFirst := local(a[1], a[2], a[3], vocab, 0)
 	defer closeFirst()
 	var second string
 	var before, after [3]uint64
 	if a[4] == "self" {
 		var closeSecond func()
-		second, closeSecond = local(a[1], a[2], a[3], vocab)
+		second, closeSecond = local(a[1], a[2], a[3], vocab, chunk)
 		defer closeSecond()
 	} else {
 		port, e := strconv.ParseUint(a[4], 10, 16)
@@ -409,5 +420,10 @@ func main() {
 		after = samplingClamps(second)
 		require(after == before, "sampling parameters clamped or peer restarted")
 	}
-	check(json.NewEncoder(os.Stdout).Encode(object{"text_tokenizer_sha256": digest, "greedy_verified": true, "clamps_before": before, "clamps_after": after, "panel_sha256": sha, "peer": a[4], "mode": a[6], "samples": rows}))
+	report := object{"text_tokenizer_sha256": digest, "greedy_verified": true, "clamps_before": before, "clamps_after": after, "panel_sha256": sha, "peer": a[4], "mode": a[6], "samples": rows}
+	if chunk > 0 {
+		report["self_prefill_chunk"] = chunk
+		report["mode"] = "windows"
+	}
+	check(json.NewEncoder(os.Stdout).Encode(report))
 }

@@ -17,10 +17,29 @@ struct Limits {
     // Zero disables combining an incoming prefill with a live decode.
     uint32_t mixed_chunk = 0;
     bool greedy_logprobs = false;
+    // Optional row granularity for intermediate boundaries. The caller's
+    // cap and minimum number of turns take priority over alignment.
+    uint32_t prefill_alignment = 1;
+
+    uint32_t prefill_work(uint32_t position, uint32_t left, uint32_t cap) const {
+        const auto turns = 1 + (left - 1) / cap;
+        if (turns == 1) return left;
+        const auto even = 1 + (left - 1) / turns;
+        if (prefill_alignment == 1) return even;
+
+        // Any smaller grant would require an extra turn. Choose the nearest
+        // aligned endpoint in [minimum, cap], preferring the shorter on ties.
+        const auto minimum = left - (turns - 1) * cap;
+        const auto down = (uint64_t(position) + even) % prefill_alignment;
+        const auto up = prefill_alignment - down;
+        if (down <= even - minimum && (down <= up || up > cap - even))
+            return even - down;
+        return up <= cap - even ? even + up : even;
+    }
 
     uint32_t pages() const {
         if (!context || !sessions || !page_tokens || !chunk || chunk > batch_tokens ||
-            !min_prefill_chunk || min_prefill_chunk > chunk || !vocab || vocab > INT32_MAX ||
+            !prefill_alignment || !min_prefill_chunk || min_prefill_chunk > chunk || !vocab || vocab > INT32_MAX ||
             (mixed_chunk && (mixed_chunk < min_prefill_chunk || mixed_chunk > chunk)))
             throw std::invalid_argument("invalid generation limits");
         const uint64_t total = uint64_t(sessions) * (1 + (context - 1) / page_tokens);
@@ -194,8 +213,7 @@ class Generation : public Model, public StepBatch {
             const auto window = owner_.limits_.chunk;
             const auto left = std::min<uint32_t>(window - table.length() % window,
                                                   prompt_.size() - table.length());
-            const auto turns = 1 + (left - 1) / chunk_;
-            return 1 + (left - 1) / turns;
+            return owner_.limits_.prefill_work(table.length(), left, chunk_);
         }
         // A newly opened chunked prompt can join an already running decode
         // on its first projection. Reserve its pages once, then offer the

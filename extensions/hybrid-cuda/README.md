@@ -69,7 +69,7 @@ leased slot. Only the current ID and position cross into the graph.
 The KV append offset and attention length are read on device on each
 replay. Each slot binds its own histories and matrix states. Rows run
 serially, so the input buffer and temporary projections can be shared.
-A new prefix at position zero always takes the reset path. Prefill and
+A new prefix at position zero always takes the reset path. Partial prompts and
 full-logit sampling retain direct launches. Run check.sh to compare
 changing positions and reused slots against full-prefix recomputation.
 
@@ -313,7 +313,9 @@ The worker uses pairwise FP32 accumulation for short RMS reductions and
 and value channels. The layer reuses its projection and output storage
 only when both padded vectors and block records fit. History and the
 FP32 state remain owned by the session. Incomplete final blocks write
-only real positions. This changes rounding and still fails the full
+only real positions. When a request caps prefill below the window size,
+the trial asks the scheduler to end intermediate turns on 16-row boundaries
+when possible without exceeding the cap or adding a turn. This changes rounding and still fails the full
 answer retention check. Do not ship the trial binaries.
 
 The trial compiler passes `--trial-prefill` directly to the plugin build

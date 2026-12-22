@@ -368,6 +368,31 @@ void check_plan() {
 
 void check_scores();
 int main() {
+    // Compare every split against an exhaustive search over legal grants.
+    llm::Limits limits{8, 512, 1, 512, 512, 512};
+    for (unsigned alignment : {1u, 3u, 16u, 64u}) {
+        limits.prefill_alignment = alignment;
+        for (unsigned start = 0; start < 17; ++start)
+            for (unsigned left = 1; left <= 96; ++left)
+                for (unsigned cap = 1; cap <= 96; ++cap) {
+                    const unsigned turns = (left + cap - 1) / cap;
+                    const unsigned even = (left + turns - 1) / turns;
+                    unsigned expected = even;
+                    int best = 100;
+                    for (unsigned n = 1; n <= std::min(cap, left); ++n) {
+                        if ((start + n) % alignment || (left - n + cap - 1) / cap != turns - 1)
+                            continue;
+                        const int distance = std::abs(int(n) - int(even));
+                        if (distance < best) {
+                            best = distance;
+                            expected = n;
+                        }
+                    }
+                    assert(limits.prefill_work(start, left, cap) == expected);
+                }
+    }
+    limits.prefill_alignment = 0;
+    try { limits.pages(); assert(false); } catch (const std::invalid_argument&) {}
     check_scores();
     check_plan();
     check_generation_timing();

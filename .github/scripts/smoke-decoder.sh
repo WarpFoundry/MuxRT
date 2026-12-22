@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Unpack trusted local release artifacts into a new directory. Check the
+# runtime before installing its optional builder. Keep the verified copy for
+# the GPU tests. Output a sha256sum manifest relative to the archive directory.
+set -euo pipefail
+[[ $# == 3 && $1 =~ ^[a-zA-Z0-9._-]+$ ]] || { echo 'expected VERSION DIST NEW_DIRECTORY' >&2; exit 2; }
+version=$1
+dist=$(realpath -e "$2")
+mkdir "$3"
+out=$(realpath "$3")
+name=muxrt-$version-linux-x86_64
+root=$out/$name
+repo=$(realpath "$(dirname "$0")/../..")
+unset MUXRT_MODEL_PLUGINS
+install_archive() {
+    local file=muxrt-decoder-$1-$version-linux-x86_64.tar.gz
+    (
+        cd "$dist"
+        sha256sum "$file" | cmp - "$file.sha256"
+        tar -xzf "$file" -C "$out" --keep-old-files
+        sha256sum "$file"
+    )
+}
+install_archive runtime
+[[ ! -e $root/libexec ]]
+sh "$repo/src/plugins/devices/cuda/native/tests/probe.sh" "$root/bin/muxrt-cuda-probe" >&2
+for profile in plain qk-norm qk-moe hybrid gated-blocks; do
+    test -x "$root/plugins/$profile/worker"
+    test -s "$root/plugins/$profile/plugin.json"
+done
+test "$("$root/bin/muxrt" --version)" = "MuxRT $version"
+help=$("$root/bin/muxrt" chat --help)
+grep -Fq "muxrt chat MODEL" <<<"$help"
+if grep -Eq "muxrt (image|transcribe)|--attach" <<<"$help"; then
+    echo "unexpected media command in text package" >&2
+    exit 1
+fi
+"$root/bin/muxrt" --help >&2
+install_archive builder
+test -x "$root/libexec/muxrt-graph/worker"
+test "$(cat "$root/libexec/muxrt-graph/version")" = "$version"
+"$repo/.github/scripts/check-native.sh" "$root"

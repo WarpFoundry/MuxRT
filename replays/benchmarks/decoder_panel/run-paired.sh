@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run the two exported graph checkpoints against a separately managed peer.
 set -euo pipefail
-if [[ $# != 9 ]]; then
-    echo 'expected HOST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE NEW_REPORT_DIR' >&2
+if [[ $# != 9 && $# != 10 ]]; then
+    echo 'expected HOST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE NEW_REPORT_DIR [PEER_PID]' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -51,6 +51,29 @@ for graph in pt2 onnx; do
     run "$questions" quality >"$dir/quality.json"
     run "$prompts" timing >"$dir/repeat.json"
 done
+# Sample separate runs after all timing trials. Match the full worker cache
+# path and the listener PID, never an unrelated process with a similar name.
+if [[ $# == 10 ]]; then
+    peer=${10}
+    [[ $peer =~ ^[1-9][0-9]*$ ]] || exit 2
+    for graph in pt2 onnx; do
+        dir=$out/$graph
+        model=$(jq -er .model "$work/$graph/package/muxrt_model.json")
+        nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits \
+            -lms 10 >"$work/gpu" &
+        monitor=$!
+        trap 'kill "$monitor" 2>/dev/null || :; wait "$monitor" || :; find "$work" -depth -delete' EXIT
+        run "$prompts" timing >"$work/resident.json"
+        kill "$monitor"
+        wait "$monitor" || :
+        trap 'find "$work" -depth -delete' EXIT
+        jq -e --slurpfile first "$dir/first.json" '
+            def ids: [.samples[]|[.local.ids,.peer.ids]];
+            (ids)==($first[0]|ids) and (.samples|length)==30
+        ' "$work/resident.json" >/dev/null
+        awk -v peer="$peer" -v cache="$MUXRT_CACHE/" -f "$here/residency.awk" "$work/gpu" >"$dir/residency.json"
+    done
+fi
 fingerprints >"$work/after"
 cmp "$out/sha256.txt" "$work/after"
 bash "$here/paired-graphs.sh" "$prompts" "$questions" "$out/pt2" "$out/onnx" "$source" >"$out/report.json"

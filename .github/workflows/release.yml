@@ -35,22 +35,7 @@ jobs:
           .github/scripts/package-graph-builder.sh "$VERSION" --decoder-only
 
       - name: Check the unpacked decoder archives without a GPU
-        run: |
-          (cd dist && sha256sum -c ./*.sha256)
-          for archive in dist/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP"; done
-          root="$RUNNER_TEMP/muxrt-$VERSION-linux-x86_64"
-          test -x "$root/libexec/muxrt-graph/worker"
-          for profile in plain qk-norm qk-moe hybrid gated-blocks; do
-            test -x "$root/plugins/$profile/worker"
-            test -s "$root/plugins/$profile/plugin.json"
-          done
-          "$root/bin/muxrt" chat --help | grep -F "muxrt chat MODEL"
-          help=$("$root/bin/muxrt" chat --help)
-          if grep -Eq "muxrt (image|transcribe)|--attach" <<<"$help"; then
-            echo "unexpected media command in text package" >&2
-            exit 1
-          fi
-          "$root/bin/muxrt" --help
+        run: .github/scripts/smoke-decoder.sh "$VERSION" dist "$RUNNER_TEMP/decoder-check"
 
       - name: Draft release
         env:

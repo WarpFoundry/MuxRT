@@ -275,3 +275,31 @@ have diverged. `shared_decode` excludes the first prediction and compares
 incremental and recomputed choices against the peer only while their input
 histories agree. The first different choice still has a shared input. This
 diagnostic neither scores labelled answers nor measures service latency.
+
+## Test installed decoder archives
+
+Use trusted local archives and their adjacent checksum files. CI also runs
+the first step independently with no GPU.
+
+```sh
+.github/scripts/smoke-decoder.sh VERSION DIST NEW_INSTALL_DIR
+bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR
+```
+
+The second command repeats installation in a private directory, checks the
+runtime before adding the builder, and runs the paired checks above. Supply
+a second native model directory for the 300-cycle lifecycle test. Keep the
+independent greedy peer listening on 127.0.0.1 throughout the run. Linux
+ss, readable /proc process information and nvidia-smi are required. Check
+peer precision, cache settings and loaded model separately. The executable
+hash and weight audit alone cannot prove the peer's live configuration.
+
+After timing, two extra passes sample GPU memory every 10 ms. Both token
+streams must reproduce their first run. The reported high water marks
+cover the peer PID and the isolated cached worker. Short peaks may be
+missed. The lifecycle test measures two workers separately.
+
+A complete verdict.json with exit 1 records a failed timing or quality
+check. An incomplete run is never sufficient for acceptance. A zero exit
+only covers these checks on the supplied archives, including when testing
+experimental binaries. It does not authorize publication.

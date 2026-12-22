@@ -25,3 +25,16 @@ reject vmm <<<"${trace/unmap 0 30 8/unmap 0 30 4}"
 reject pool <<<"${pool/flushed 1/}"
 reject pool <<<"${pool/102/099}"
 reject pool <<<"${pool/flushed 1/flushed 2}"
+
+residency() { awk -v peer=42 -v cache=/cache/ -f "$(dirname "$0")/residency.awk"; }
+samples='42, /bin/flare, 1000
+43, /cache/abc/worker, 999
+44, /other/worker, 8000
+43, /cache/abc/worker, 1001
+42, /bin/flare, 990'
+residency <<<"$samples" | jq -e '.worker_mib==1001 and .peer_mib==1000 and
+    .worker_samples==2 and .peer_samples==2'
+for invalid in '42, /bin/flare, 1000' '43, /cache/abc/worker, 1001' \
+    "${samples/999/[N\/A]}" "${samples/43,/55,}"; do
+    if residency <<<"$invalid" >/dev/null 2>&1; then exit 1; fi
+done

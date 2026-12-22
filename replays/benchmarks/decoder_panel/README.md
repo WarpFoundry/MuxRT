@@ -50,3 +50,10 @@ with two different model names on one GPU. Both must support input IDs 16–31
 and a 1024-token context. The test checks isolated generation, joint submission,
 a rejected token alongside a valid request, and reverse-order replay on one
 catalog. It does not measure concurrent kernel execution.
+
+Run `bash replays/benchmarks/decoder_panel/graph-pair.sh PT2_BUNDLE ONNX_BUNDLE`
+after independently packaging each export of a checkpoint. This test targets
+the same native host, worker, tokenizer and packed weights with a capacity
+of at least 528 tokens. It checks the first partial reply and the completed
+sequence after a continuation for each prompt. Synthetic IDs test consistency
+across sources, not answer quality or latency.

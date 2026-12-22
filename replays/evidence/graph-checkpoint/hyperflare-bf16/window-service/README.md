@@ -62,3 +62,16 @@ mapfile -t history < <(awk '{print $2}' window-service/trial/history.sha256)
 
 [原始分片](fixed/direct.json) 与两种图入口正逆序共 1728 个位置的选择、分数均一致。回复摘要和 trial 一致。[300 轮双模型](fixed/lifecycle.json) 用时 39.23 秒，两个进程的 78 次采样各自稳定在 1678 和 2318 MiB。续写和双槽图回放通过。
 在同一 PT2 部署上运行 [run.sh](../window-rounding/run.sh)，384 题正逆序在 512 和 16 两种上限间[无分歧](fixed/splits.txt)。
+
+## CUDA 工作者重复构建
+
+同一 CUDA 13 工具链在两个独立的源码及临时目录下构建。基于 bf980ef3，只有两个 build.sh 增加编译种子和清除调试信息的步骤。使用上面的 cuBLAS 配置，设置 MUXRT_HYBRID_ARCH=sm_120，在每个目录执行以下命令。
+
+```sh
+extensions/hybrid-cuda/build.sh trial --trial-prefill
+extensions/dense-cuda/build.sh trial
+extensions/hybrid-cuda/build.sh default
+sha256sum trial/gated-blocks/worker trial/plain/worker default/hybrid/worker
+```
+
+[首次](rebuild/first.sha256)和[再次](rebuild/second.sha256)的三个文件逐字节相同。实验版替换工作者后复测[原始分片](rebuild/direct.json)，1728 个位置的回复摘要与 fixed 相同。未用这组新二进制复测整包性能。此检查只覆盖上述工作者和工具链，未验证跨工具链或完整归档可重复构建。

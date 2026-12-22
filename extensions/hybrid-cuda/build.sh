@@ -22,10 +22,15 @@ if [ -f "$sdk/include/cublas_v2.h" ]; then
 fi
 mkdir -p "$dest"
 cp extensions/hybrid-cuda/plugin.json "$dest/"
+# Stabilize CUDA symbols across rebuilds with different temporary directories.
+if "$nvcc" --frandom-seed=hybrid-worker -E -x cu /dev/null >/dev/null 2>&1; then
+    set -- "$@" --frandom-seed=hybrid-worker
+fi
 "$nvcc" -std=c++17 --default-stream per-thread -O3 \
     --cudart static \
     -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
     -Isrc/plugins/devices/cuda/native/include extensions/hybrid-cuda/worker.cu "$prefill" "$@" -o "$dest/worker"
+strip --strip-debug "$dest/worker"
 mkdir -p "$blocks"
 cp extensions/hybrid-cuda/blocks.json "$blocks/plugin.json"
 ln -f "$dest/worker" "$blocks/worker"

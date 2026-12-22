@@ -46,3 +46,6 @@ cmp trial/resume.txt fixed/resume.txt
 cmp trial/replay.txt fixed/replay.txt
 jq -es '.[0].replies==.[1].replies and .[1].positions_per_order==864' trial/direct.json fixed/direct.json
 jq -e '[.pt2.runs,.onnx.runs]|flatten|length==12 and all(.[];.first_ok and .decode_ok)' fixed/paired/report.json
+cmp rebuild/first.sha256 rebuild/second.sha256
+grep -Fxq "$(jq -r .worker rebuild/direct.json)  trial/gated-blocks/worker" rebuild/first.sha256
+jq -es '.[0].worker!=.[1].worker and (.[0]|del(.worker))==(.[1]|del(.worker))' fixed/direct.json rebuild/direct.json

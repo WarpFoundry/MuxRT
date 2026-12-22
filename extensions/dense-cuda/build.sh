@@ -29,9 +29,14 @@ if [ -f "$sdk/include/cublas_v2.h" ]; then
   fi
   set -- "$@" -DMUXRT_DENSE_CUBLAS -I"$sdk/include" -ldl
 fi
+# Stabilize CUDA symbols across rebuilds with different temporary directories.
+if "$nvcc" --frandom-seed=dense-worker -E -x cu /dev/null >/dev/null 2>&1; then
+    set -- "$@" --frandom-seed=dense-worker
+fi
 "$nvcc" -std=c++17 --default-stream per-thread -O3 \
   --cudart static -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
   -Isrc/plugins/devices/cuda/native/include "$src/worker.cu" "$@" -o "$out/dense-worker"
+strip --strip-debug "$out/dense-worker"
 for profile in qk-norm plain qk-moe; do
   mkdir -p "$out/$profile"
   cp "$src/$profile/plugin.json" "$out/$profile/"

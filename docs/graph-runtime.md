@@ -439,7 +439,11 @@ the displayed text excludes it. Raw greedy requests can pass an array
 of vocabulary IDs in `stop_ids`. The final response includes the matched
 ID even with `more_generation`. Prompt tokens never trigger a stop.
 Omitting the array or passing `[]` retains fixed-budget execution.
-Checking stops requires reading each generated ID on the host. The prompt
+Checking stops requires reading each generated ID on the host. During
+multi-turn CUDA replay the worker can prepare the next graph while the
+previous ID is pending. It checks that ID before launching the graph and
+before returning a command result. A stop discards the prepared turn
+without running it on the GPU. The prompt
 and requested generation must fit the exported capacity.
 
 For interactive output on a recent decoder-runtime, run

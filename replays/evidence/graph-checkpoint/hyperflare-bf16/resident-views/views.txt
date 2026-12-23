@@ -1,0 +1,6 @@
+8 mixed escape shapes matched the uncached projection
+25 tiers, 97 views, 1087 MiB extra
+8 mixed escape shapes matched the uncached projection
+25 tiers, 97 views, 2719 MiB extra
+8 mixed escape shapes matched the uncached projection
+33 tiers, 153 views, 6072 MiB extra

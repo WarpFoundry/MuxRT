@@ -23,6 +23,11 @@ improved 2B to 12/12 latency checks against the saved reference. The 4B
 result remained 4/12. Both models still missed required answers. The table
 above describes the original package.
 
+The [budgeted view replay](../replays/evidence/graph-checkpoint/hyperflare-bf16/resident-views/)
+retained 12/12 on 2B and reached 10/12 on 4B. All decode comparisons passed
+with additional GPU memory. The two 4B long-input first-token comparisons
+and the original answer losses still prevent qualification.
+
 ## Check both sequential runs
 
 From the repository root, use Bash and jq to score the archived reports.

@@ -189,3 +189,20 @@ if profile other other; then exit 1; fi
 jq -e '.source_only.lost==[1] and .always.lost==[2] and .overall.lost==[1,2]' report
 if profile current bad 2>error; then exit 1; fi
 test ! -s report
+
+# The current engine must retain every correct answer in both directions.
+# A legacy forward-only file is valid. A partially written reverse sweep is not.
+jq '.samples[] |= (.reverse=del(.id,.answer))' current >both
+jq '.samples[0].reverse.peer=32' both >backward
+if archive current backward; then exit 1; fi
+jq -e '.lost==[0] and .historical_only==[0]' report
+jq '.samples[0].local=32' both >forward_only
+if archive forward_only previous; then exit 1; fi
+jq -e '.lost==[0]' report
+if repeat_quality both backward; then exit 1; fi
+jq -e '.unstable_peer==[0] and .peer_correct==[383,384]' report
+for edit in 'del(.samples[0].reverse)' '.samples[0].reverse=null'     '.samples[0].reverse.local_logprob=1' '.samples[0].reverse.peer=-1'; do
+    jq "$edit" both >bad
+    if archive current bad 2>error; then exit 1; fi
+    test ! -s report
+done

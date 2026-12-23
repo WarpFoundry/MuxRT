@@ -480,7 +480,10 @@ on paired quality files from the same model, precision, worker and peer
 configuration. Check binary identity and actual launch settings separately.
 The script checks the labelled panel, tokenizer and question order, then
 compares the current local choices against every correct source or peer
-choice in the supplied runs. A missing required answer or unstable choice
+choice in the supplied runs. When reverse responses are present, every row must include them. Either
+direction can establish a required peer answer. Both local directions
+must retain it. Older forward-only files still contribute their answers.
+A missing required answer or unstable choice
 on either side produces a JSON report and exit 1. Score changes alone are
 diagnostic. A single invocation of paired-graphs.sh still checks both
 exports within that session. The restart check cannot certify speed or

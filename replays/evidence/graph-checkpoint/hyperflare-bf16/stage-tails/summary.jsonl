@@ -1,0 +1,8 @@
+{"size":"2","mode":"ffn","correct":136,"lost":[11012],"lost_control":[],"slower":[{"round":2,"tokens":512,"first_ok":false,"decode_ok":true}]}
+{"size":"2","mode":"mixer","correct":132,"lost":[11012],"lost_control":[715],"slower":[]}
+{"size":"2","mode":"pt2","correct":136,"lost":[11012],"lost_control":[],"slower":[]}
+{"size":"2","mode":"onnx","correct":136,"lost":[11012],"lost_control":[],"slower":[]}
+{"size":"4","mode":"ffn","correct":189,"lost":[333,11095],"lost_control":[333],"slower":[]}
+{"size":"4","mode":"mixer","correct":189,"lost":[11095],"lost_control":[],"slower":[]}
+{"size":"4","mode":"pt2","correct":189,"lost":[11095],"lost_control":[],"slower":[]}
+{"size":"4","mode":"onnx","correct":189,"lost":[11095],"lost_control":[],"slower":[]}

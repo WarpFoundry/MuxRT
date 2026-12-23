@@ -86,10 +86,10 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
-**在单独进行的 2B 和 4B 对比中，两组最高分方案均通过 12 项时延对比，但各漏掉两道 Hyperflare 曾答对的题。** 两个规模分别使用不同方案，均未通过发布验收。
+**分阶段预填充测试中，MuxRT 在 2B 上答对 136 题，4B 上答对 189 题。** 两组均保留了默认方案的全部正确答案，各漏掉 1 道 Hyperflare 曾答对的题。
 
 <details>
-<summary>12 月 24 日复核 · Qwen3.5 的四种预填充方案与 Hyperflare 对比</summary>
+<summary>12 月 24 日复核 · Qwen3.5 的预填充方案与 Hyperflare 对比</summary>
 
 [2026 年 12 月 24 日的记录](replays/evidence/graph-checkpoint/hyperflare-bf16/block-policies/)使用同一张 RTX 5060 Ti、相同权重和输入、BF16 权重及 KV 缓存、单会话贪心解码。AxonMill 为每个检查点固定一种方案，MuxRT 使用同一执行程序。Hyperflare 0.7.8 沿用同卡分时测试存档，本轮未重跑。
 
@@ -100,11 +100,15 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 2B | MuxRT · matrix | 36.07–36.78 | 113.31–113.32 | 130 | 2 / 4 | 11/12 |
 | 2B | MuxRT · delta-matrix | 36.33–36.60 | 113.29–113.46 | 132 | 2 / 3 | 12/12 |
 | 2B | MuxRT · gqa-matrix | 36.21–36.23 | 113.28–113.31 | 133 | 1 / 2 | 12/12 |
+| 2B | MuxRT · ffn-matrix | 36.07–36.19 | 113.29–113.38 | 136 | 0 / 1 | 24/24 |
 | 4B | Hyperflare | 84.47–84.83 | 312.98–313.08 | 188 | — | — |
 | 4B | MuxRT · scalar | 83.53–84.06 | 275.46–275.49 | 185 | 3 / 4 | 12/12 |
 | 4B | MuxRT · matrix | 83.22–84.00 | 274.82–275.14 | 189 | 1 / 2 | 12/12 |
 | 4B | MuxRT · delta-matrix | 83.02–83.91 | 274.75–275.47 | 188 | 2 / 3 | 12/12 |
 | 4B | MuxRT · gqa-matrix | 83.05–83.27 | 274.80–276.58 | 188 | 2 / 3 | 12/12 |
+| 4B | MuxRT · mixer-matrix | 83.16–83.96 | 274.75–275.05 | 189 | 1 / 1 | 24/24 |
+
+[分阶段复测](replays/evidence/graph-checkpoint/hyperflare-bf16/stage-tails/)在 2B 上仅对前馈网络使用矩阵尾行，在 4B 上仅对注意力和递归部分使用矩阵尾行。两行各合并 Torch Export 和 ONNX 的 24 项时延检查，使用上表相同的 Hyperflare 存档。
 
 时延列为输入 512 个 token 时的两轮中位数范围，每轮预热 2 次后测 8 次。时延达标数按 16、128、512 三种输入长度、两个阶段和两轮逐项比较，用时不超过基线即达标。delta-matrix 合并 Torch Export 和 ONNX 的范围，两条路径各通过 12 项。漏题列依次统计 MuxRT 漏掉的重建版基线正确题数、合并新旧两版基线后漏掉的不同题数。384 题用于开发选型。
 

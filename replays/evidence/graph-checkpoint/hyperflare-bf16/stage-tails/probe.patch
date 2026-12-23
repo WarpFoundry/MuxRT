@@ -1,0 +1,10 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -89,0 +90 @@
++    const bool ffn_matrix=std::getenv("TEST_FFN")!=nullptr, mix_matrix=std::getenv("TEST_MIX")!=nullptr;
+@@ -363 +364 @@
+-                const bool matrix=l.matrix_tail ? row.prefill_window>1 : fragment;
++                const bool matrix=ffn_matrix ? row.prefill_window>1 : fragment;
+@@ -374 +375 @@
+-                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window,matrix);
++                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window,mix_matrix ? row.prefill_window>1 : fragment);

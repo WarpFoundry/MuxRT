@@ -31,3 +31,21 @@ for invalid in 'del(.blocks[0].prefill_tail)' '.blocks[0].prefill_tail="unknown"
     grep -q 'prefill_tail' "$work/error"
 done
 echo "legacy and six policies accepted, four invalid policies rejected"
+# The worker must never silently ignore a partially annotated graph.
+for tails in false true; do
+    jq --argjson tails "$tails" '.blocks[] |=
+        (.rounding="graph" | if $tails then .prefill_tail="ffn-matrix" else del(.prefill_tail) end)' \
+        "$src/config.json" >"$work/config.json"
+    inspect | jq -e --argjson tails "$tails" '.target.worker_options |
+        .rounding=="graph" and has("prefill_tails")==$tails' >/dev/null
+done
+for invalid in 'del(.blocks[0].rounding)' '.blocks[0].rounding="native"' \
+               '.blocks[-1].rounding=false' '.blocks[-1].rounding=null'; do
+    jq "(.blocks[].rounding=\"graph\") | $invalid" "$src/config.json" >"$work/config.json"
+    if inspect >"$work/unexpected" 2>"$work/error"; then
+        echo "accepted invalid rounding $invalid" >&2
+        exit 1
+    fi
+    grep -q 'rounding' "$work/error"
+done
+echo "graph rounding checked with and without tail settings"

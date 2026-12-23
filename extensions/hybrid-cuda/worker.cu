@@ -51,6 +51,7 @@ class Decoder final : public llm::Generation {
     // Only the aligned ungrouped scan plan uses fused intermediates.
     // One policy covers all windows, partial grants and decode replays.
     bool fused=false;
+    bool graph_rounding=false;
     bool streaming=false;
     ProjectionCache projections;
     TiedRows tied;
@@ -264,7 +265,7 @@ class Decoder final : public llm::Generation {
             CAPTURE(15,q,live,2*s.q());
             CAPTURE(16,key,n,s.k());
             CAPTURE(17,value,n,s.k());
-            rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step,fused);
+            rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step,fused,graph_rounding);
             if(!live) return;
 #ifdef MUXRT_HYBRID_CUBLAS
             // Choose the arithmetic from the original prefill window. Trimming
@@ -282,7 +283,7 @@ class Decoder final : public llm::Generation {
 #endif
             first+=n-live;
             n=live;
-            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step,fused);
+            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step,fused,graph_rounding);
             if(step) append_kv<<<(s.k()+255)/256,256>>>(step,key,k,v,s.k());
             // Decode leaves the rest of the prompt arena idle. One row owns
             // three hidden buffers, gated Q, output, and the current K,V pair.
@@ -497,6 +498,9 @@ public:
                 plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&
                 !plan.contains("execution_plan"),"incompatible hybrid deployment");
         const auto& options=plan.at("options");
+        graph_rounding=cp.graph_rounding;
+        require(graph_rounding ? (options.contains("rounding") && options.at("rounding")=="graph") :
+                !options.contains("rounding"),"rounding policy differs from imported deployment");
         require(cp.tails.empty() ? !options.contains("prefill_tails") :
                 (options.contains("prefill_tails") && options.at("prefill_tails")==cp.tails),
                 "prefill_tail policy differs from imported deployment");
@@ -505,7 +509,7 @@ public:
             gemm.emplace().prepare(nullptr,true);
         #ifdef MUXRT_ALIGNED_PREFILL
         aligned_scan=chunk::aligned_device(hardware.major,hardware.minor,gemm.has_value());
-        fused=aligned_scan && s.partial_rows()!=0 && s.key_heads==s.channels;
+        fused=!graph_rounding && aligned_scan && s.partial_rows()!=0 && s.key_heads==s.channels;
         #endif
         if(gemm && s.chunk>=128 && s.channels%16==0) parallel.prepare(hardware.ordinal);
         #ifdef MUXRT_HYBRID_LT

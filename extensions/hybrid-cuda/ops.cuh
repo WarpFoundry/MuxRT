@@ -529,7 +529,7 @@ __global__ void gated_norm(B* x,const B* gate,const float* scale,int n,float eps
 }
 
 __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int first,
-                       float theta,float eps,int stride,const DecodeInput* step,bool fused=false) {
+                       float theta,float eps,int stride,const DecodeInput* step,bool fused=false,bool graph_rounding=false) {
     if(step) first=step->position;
     int row=blockIdx.x/heads;
     x+=blockIdx.x*stride;
@@ -547,7 +547,7 @@ __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int firs
             // Match the graph's FP32 exponent scaling and reciprocal boundaries.
             float angle=(first+row)*(1.f/powf(theta,2.f*i*(1.f/span)));
 #else
-            float angle=(first+row)*powf(theta,-2.f*i/span);
+            float angle=(first+row)*(graph_rounding ? 1.f/powf(theta,2.f*i*(1.f/span)) : powf(theta,-2.f*i/span));
 #endif
             float c=cosf(angle),s=sinf(angle);
             if(fused) {

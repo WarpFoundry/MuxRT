@@ -97,6 +97,24 @@ changing a policy. Run the following check without modifying the checkpoint.
 bash extensions/hybrid-cuda/check-tail-policy.sh PLUGINS/gated-blocks/worker CHECKPOINT
 ```
 
+### Graph rounding
+
+A gated-blocks checkpoint can specify `"rounding": "graph"` on every
+block. This preserves the intermediate BF16 sigmoid and normalized
+values in the recurrent path and the BF16 inputs, factors and products
+in rotary encoding. Rotary frequencies use a scaled positive exponent
+and reciprocal. The setting applies to prefill, partial grants and decode.
+It does not select a projection schedule or change the recurrent state dtype.
+
+Inspection advertises `options.rounding`. The worker rejects mixed,
+unknown and mismatched declarations before loading the decoder.
+Omitting the field preserves existing device and build defaults.
+
+To compare the two frequency paths, compile `check-rotary.cu` without
+trial flags and run it with and without `--graph-rounding`. Pass each
+binary output to AxonMill's rotary replay tool. The unit-pair test
+covers frequencies only. Evaluate end-to-end answers separately.
+
 ### Optional resident views
 
 The hybrid and gated-blocks workers advertise an ordered list of

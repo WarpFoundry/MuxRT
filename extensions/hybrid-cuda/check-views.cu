@@ -91,6 +91,27 @@ int main(int argc,char** argv) try {
                 "unbudgeted allocation");
         last=tier.extra;
     }
+    // Credit only whole MiB. The portable base still pays for raw storage.
+    // Every published ID must remain usable by an older selector.
+    constexpr size_t mib=1u<<20;
+    for(size_t saved:{size_t(0),mib-1,cp.embedding.bytes-TiedRows::sm120_bytes(cp),cp.embedding.bytes}) {
+        Json target=Json::object();
+        plan.advertise(target,saved);
+        const auto& offers=target.at("worker_options").at("muxrt_resident_layouts");
+        size_t active=0,cost=0,total=cp.bytes-saved;
+        for(const auto& item:offers) {
+            auto next=plan.selected({{"muxrt_resident_layout",item.at("id")}});
+            auto charge=item.at("extra_mib").get<uint64_t>();
+            require(next>active && charge>cost,"unordered adjusted view offers");
+            while(active<next) total+=plan.views.at(active++).bytes()+256;
+            require(CudaFixedPool::resident_mib(total)<=CudaFixedPool::resident_mib(cp.bytes)+charge,
+                    "adjusted tier exceeds budget");
+            require(item.at("requires")==Json::array({"sm_120"}),"missing compression capability");
+            cost=charge;
+        }
+        require(active==count,"largest view missing");
+        if(saved<mib) require(cost==last && offers.size()==plan.tiers.size(),"fractional credit");
+    }
     std::cout<<plan.tiers.size()<<" tiers, "<<count<<" views, "<<last<<" MiB extra\n";
 } catch(const std::exception& e) {
     std::cerr<<e.what()<<'\n';

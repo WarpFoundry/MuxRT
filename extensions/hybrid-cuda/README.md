@@ -74,8 +74,13 @@ span more than 11 bits. If the encoded tensor is smaller, the worker uses
 idle token scratch to encode it into exactly that space. A spill beyond
 the inspected capacity aborts loading. Otherwise, when encoding saves no
 space or the shape or device is unsupported, the worker loads raw BF16.
-The extra scan can increase startup time. The host still budgets the raw
-size, so admission limits stay conservative.
+Import and loading each scan the vocabulary, which can increase startup
+time. The portable base still budgets raw storage. SM120 layer offers
+subtract the number of whole MiB saved by the vocabulary. The host requires
+a positive increment, so the largest view that fits within the base plus
+1 MiB becomes the first offer. At the exact base budget all optional views
+remain off. Reimport to refresh the offers. Existing layout IDs still select
+the same matrices.
 
 Each optional layer view retains the original BF16 weights for prefill and adds 97
 32-bit words per 256 weights. Encodable tiles store signs and offsets

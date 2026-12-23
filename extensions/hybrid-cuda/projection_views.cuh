@@ -68,10 +68,19 @@ struct ProjectionViews {
             offer();
         }
     }
-    void advertise(Json& target) const {
-        for(auto& t:tiers)
+    void advertise(Json& target,size_t saved_bytes) const {
+        // Only these SM120 layouts are guaranteed to use the packed table.
+        // Credit whole MiB, leaving the portable base budget untouched.
+        const uint64_t saved=saved_bytes/(1u<<20);
+        for(size_t i=0;i<tiers.size();++i) {
+            auto& t=tiers[i];
+            // The host requires positive, strictly increasing increments.
+            // Collapse all offers that fit under the first MiB to the largest.
+            if(i+1<tiers.size() && tiers[i+1].extra<=saved+1) continue;
+            uint64_t extra=t.extra>saved ? t.extra-saved : 1;
             target["worker_options"]["muxrt_resident_layouts"].push_back(
-                {{"id",t.id},{"extra_mib",t.extra},{"requires",{"sm_120"}}});
+                {{"id",t.id},{"extra_mib",extra},{"requires",{"sm_120"}}});
+        }
     }
     size_t selected(const Json& options) const {
         if(!options.contains("muxrt_resident_layout")) return 0;
@@ -117,13 +126,17 @@ __global__ void cached_row(const unsigned* codes,const B* w,const B* x,B* y,int 
 }
 
 // Upload whole tiles from token scratch. Every escape consumes one slot
-// after the metadata. The caller reloads the original tensor on overflow.
+// after the metadata. Reject spills beyond the inspected capacity.
 __global__ void encode_chunk(const B* src,unsigned* dst,unsigned tiles,
                              unsigned first,unsigned* used,unsigned capacity) {
     codec::encode_tile<32,true,true>(src,dst,tiles,codec::tile_elements,used,capacity,first);
 }
 
 struct TiedRows {
+    static size_t sm120_bytes(const Checkpoint& cp) {
+        return stream_projection(1,cp.shape.vocab,cp.shape.hidden)
+            ? storage(cp.embedding) : cp.embedding.bytes;
+    }
     const unsigned* codes=nullptr;
     unsigned tiles=0;
 

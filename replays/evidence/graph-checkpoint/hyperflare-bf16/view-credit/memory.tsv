@@ -1,0 +1,7 @@
+size_b	mode	pool_mib	layout	peak_mib	samples
+0.8	base	1954	base	1520	146
+0.8	limited	1955	bf16-layers-12	1616	145
+2	base	4112	base	3568	334
+2	limited	4113	bf16-layers-8	3728	328
+4	base	8626	base	8018	1147
+4	limited	8627	bf16-layers-5	8210	885

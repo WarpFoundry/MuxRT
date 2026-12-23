@@ -540,8 +540,7 @@ public:
             }
         };
         auto weight=[&](const Tensor& t) {return static_cast<const B*>(load(t));};
-        const size_t table_bytes=streaming && stream_projection(1,s.vocab,s.hidden)
-            ? TiedRows::storage(cp.embedding) : cp.embedding.bytes;
+        const size_t table_bytes=streaming ? TiedRows::sm120_bytes(cp) : cp.embedding.bytes;
         auto table=static_cast<char*>(pool.take(table_bytes,"tied embedding"));
         scale=weight(cp.norm);
         for(const auto& src:cp.layers) {
@@ -596,7 +595,7 @@ int main(int argc,char** argv) try {
     if(argc==4 && std::string(argv[1])=="--inspect") {
         Checkpoint cp(argv[2],read(argv[3]));
         auto result=cp.describe();
-        ProjectionViews(cp).advertise(result["target"]);
+        ProjectionViews(cp).advertise(result["target"],cp.embedding.bytes-TiedRows::sm120_bytes(cp));
         std::cout<<result.dump()<<"\n";
         return 0;
     }

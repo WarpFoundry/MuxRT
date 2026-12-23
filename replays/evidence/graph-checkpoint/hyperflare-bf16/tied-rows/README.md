@@ -41,3 +41,53 @@ answers at 2B and four at 4B remain. On 0.8B, the base, first and full tiers
 returned identical IDs at all 48 positions in the separate budget test.
 The mixed-tile device tests covered eight shapes, both lookup methods,
 classifier output and bounds on overflow. SM80 was compile-tested only.
+
+## Live paired 0.8B, mandatory budget only
+
+We ran the independent Hyperflare 0.7.8 service twice, restarting between
+captures. The [greedy BF16 configuration](../fused-release/) had scheduler
+cost disk caching disabled. Both captures used the same pair from
+[AxonMill](https://github.com/WarpFoundry/AxonMill/tree/5cad2c2),
+produced by `axonmill hybrid-bundle "$SOURCE" "$PAIR" --capacity 1024 --paired`.
+All 1,504,791,232 model bytes matched the peer shards. Both local imports
+received a mandatory planner budget of 1954 MiB. This is an explicit limit.
+Default deployment on an otherwise free GPU would enable extra views.
+
+Run from the repository root with a verified, running local peer. Use a
+new output directory per capture.
+
+```sh
+ev=replays/evidence/graph-checkpoint
+bash replays/benchmarks/decoder_panel/run-paired.sh --base-only \
+  "$HOST" "$PAIR/pt2" "$PAIR/onnx" "$PEER_WEIGHTS" "$PORT" \
+  "$ev/hyperflare-baseline/samples.json" "$QUESTIONS" \
+  "$ev/hyperflare-bf16/greedy/source.json" "$OUTPUT" "$PEER_PID"
+```
+
+Run `bash check-live.sh "$QUESTIONS"` here to recompute both reports,
+including the historical answer floor. A failed capture yields exit code 1
+even if a later capture passes. The first capture uses the 69 previous
+captures plus both entries from the earlier package's fourth run. The
+second adds both entries from this first capture. The question set was
+used in development. The paired test covers timing, answers, score
+repeatability and sampled memory. It does not retest the full release
+archives or the peer's internal device intervals.
+
+**Both captures failed the joint score-repeatability gate.** All four
+quality traces have identical choices and identical local log probabilities.
+The peer assigned different log probabilities to the same greedy choices
+in the two graph trials within each capture.
+
+| Capture | Latency checks | MuxRT vs peer correct | Required lost | Peer score drift IDs | Worker vs peer (MiB, 10 ms sampling) |
+|---|---:|---|---:|---|---|
+| [1](run-1/report.json) | 24/24 | 109 vs 106 | 0 | 4896, 4832 | 1648 vs 1658 |
+| [2](run-2/report.json) | 24/24 | 109 vs 106 | 0 | 4832 | 1648 vs 1658 |
+
+The ranges below span eight medians per length across both captures and
+both graph imports. Each judgment compares the corresponding rounds.
+
+| Input | Local first ms | Peer first ms | Local decode 15 ms | Peer decode 15 ms |
+|---:|---:|---:|---:|---:|
+| 16 | 4.76–5.34 | 9.66–10.29 | 55.31–55.61 | 62.44–62.60 |
+| 128 | 6.04–6.81 | 9.89–10.50 | 55.63–55.72 | 62.54–62.81 |
+| 512 | 15.91–16.67 | 16.62–17.40 | 56.94–57.15 | 62.67–62.84 |

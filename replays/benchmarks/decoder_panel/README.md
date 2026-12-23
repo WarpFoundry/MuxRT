@@ -174,7 +174,10 @@ separate events. The client reconstructs both streams from their own IDs,
 checks final text equality and requires zero cached tokens in usage. The
 local adapter declares zero because its requests open independent sessions
 with no shared prefix cache. The peer must report this in its usage event.
-Unknown or added output IDs and other decoders are unsupported. The
+Added tokens use their literal UTF-8 content. The special `<|endoftext|>`
+marker contributes no display text under the peer's ignore-EOS policy.
+Its ID, arrival time and score still count toward the full generation.
+Unknown IDs, conflicting token definitions and other decoders fail. The
 optional invocation without TOKENIZER remains diagnostic only. Acceptance
 requires the recorded decoder digest to match both input panels. Transport
 metadata can differ. The local HTTP adapter is test-only.

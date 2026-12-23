@@ -90,6 +90,31 @@ func TestByteDecoder(t *testing.T) {
 	v.push(&pending, 4, true)
 }
 
+func TestAddedTokens(t *testing.T) {
+	path := t.TempDir() + "/tokenizer.json"
+	write := func(added string) {
+		check(os.WriteFile(path, []byte(`{"decoder":{"type":"ByteLevel"},"model":{"type":"BPE","vocab":{"A":1}},"added_tokens":[`+added+`]}`), 0600))
+	}
+	write(`{"id":2,"content":"<|endoftext|>","special":true},{"id":3,"content":"测试"},{"id":4,"content":"<|im_start|>","special":true}`)
+	v, _ := loadVocab(path)
+	var pending string
+	if v.push(&pending, 2, false) != "" || v.push(&pending, 3, false) != "测试" ||
+		v.push(&pending, 4, true) != "<|im_start|>" {
+		t.Fatal("incorrect added token rendering")
+	}
+	for _, invalid := range []string{`{"id":1,"content":"B"}`, `{"content":"A"}`, `{"id":4,"content":""}`} {
+		t.Run(invalid, func(t *testing.T) {
+			write(invalid)
+			defer func() {
+				if recover() == nil {
+					t.Fatal("accepted invalid added token")
+				}
+			}()
+			loadVocab(path)
+		})
+	}
+}
+
 func TestVerifiedText(t *testing.T) {
 	const stream = `data: {"choices":[{"text":"","logprobs":{"top_logprobs":[{"token_id:0":-1}],"token_logprobs":[-1],"tokens":["token_id:0"]}}]}
 

@@ -48,13 +48,18 @@ func read(path string, v any) string {
 }
 
 // The paired client can verify both streamed texts against a ByteLevel
-// vocabulary. This diagnostic deliberately rejects added or unknown IDs.
+// vocabulary. Added pieces are literal UTF-8, outside the ByteLevel alphabet.
 type byteVocab map[uint32]string
 
 func loadVocab(path string) (byteVocab, string) {
 	var t struct {
 		Decoder struct{ Type string }
-		Model   struct {
+		Added   []struct {
+			ID      *uint32
+			Content string
+			Special bool
+		} `json:"added_tokens"`
+		Model struct {
 			Type  string
 			Vocab map[string]uint32
 		}
@@ -84,13 +89,25 @@ func loadVocab(path string) (byteVocab, string) {
 		require(len(raw) > 0 && !exists, "empty or duplicate vocabulary entry")
 		vocab[id] = string(raw)
 	}
+	for _, item := range t.Added {
+		require(item.ID != nil && item.Content != "", "invalid added token")
+		piece := item.Content
+		// The reference omits the end marker from text even with ignore_eos.
+		// Keep the ID, score and timestamp in the measured stream.
+		if item.Special && piece == "<|endoftext|>" {
+			piece = ""
+		}
+		prev, exists := vocab[*item.ID]
+		require(!exists || prev == piece, "conflicting token ID")
+		vocab[*item.ID] = piece
+	}
 	return vocab, digest
 }
 
 // Hold an incomplete UTF-8 sequence across token boundaries.
 func (v byteVocab) push(pending *string, id uint32, last bool) string {
 	piece, ok := v[id]
-	require(ok, "unknown or added token")
+	require(ok, "unknown token")
 	s := *pending + piece
 	var text strings.Builder
 	for len(s) > 0 && (last || utf8.FullRuneInString(s)) {

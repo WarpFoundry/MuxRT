@@ -117,6 +117,32 @@ archived matrix as a separate result.
 CI tests the checker against known outcomes. A green CI run does not qualify
 a new runtime build. Repeat both engines on matching hardware for a new claim.
 
+### Measure two graph imports sequentially
+
+For an AxonMill paired build with an explicit projection policy, use the
+pinned sequential client on one GPU. Supply the original build report,
+the 384-question panel and an unused output directory.
+
+```sh
+panel=replays/benchmarks/decoder_panel
+bash "$panel/run-graph-sequential.sh" /path/to/bin/muxrt \
+    /path/to/pair build.json questions.json measured
+```
+
+The runner checks both checkpoint digests, projection settings, rounding
+and deployed workers, then runs the two services one at a time. It
+validates both checkpoints again and records uncompressed capture hashes
+in `measured/build.json`. Keep this file together with `pt2.json`,
+`onnx.json`, `options.json`, `tools.sha256` and `repeat.json`.
+An incomplete run leaves no report directory. A complete comparison
+with inconsistent outputs retains both traces and exits 1.
+
+The restart check covers both 30-request timing passes and all 384
+questions forward and backward. A successful run establishes repeatability
+only. Compare both traces with an independent engine and historical
+correct answers using AxonMill's `hybrid-screen --pair` before proceeding
+to live validation.
+
 ## Restart repeatability
 
 Run `bash replays/benchmarks/decoder_panel/check-restarts.sh run1.json run2.json`

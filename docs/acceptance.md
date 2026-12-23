@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**投影方向复核（2026-12-24）**　[分开输入、输出投影的 16 组测试](../replays/evidence/graph-checkpoint/hyperflare-bf16/projection-directions/)中，2B 仅原有全矩阵方案保留 134 道必保题。4B 仍全部漏 11095。8 组未拆分对照的 token 和分数与独立构建逐字节一致。未增加正式执行选项。
+
 **同卡分进程与逐请求交替（2026-12-24）**　[0.8B 双协议复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/process-alternation/)均通过全部 24 项时延检查，MuxRT 逐题输出与分数一致。关闭调度成本缓存、分进程独占 GPU 时 Hyperflare 仍有 2 题分数波动。4B 尚未用此流程实测。
 
 **0.8B 双向复核（2026-12-24）**　[同卡交替实测](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-reverse/)中，两个图入口均通过 12 项时延检查，正逆序均保留全部 109 道必保题。计入 89 份历史记录。Hyperflare 在 4896 上的对数概率变化，未通过复现验收。

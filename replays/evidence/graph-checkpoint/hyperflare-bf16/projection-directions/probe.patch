@@ -1,0 +1,67 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -115,5 +115,5 @@
+         }
+     }
+-    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original,bool matrix) {
++    void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original,bool matrix,bool out_matrix) {
+         if(l.state) {
+             int space=n;
+@@ -247,5 +247,5 @@
+             gated_norm<<<live*s.channels,32>>>(out,z,l.scale,s.value,s.eps,fused);
+             CAPTURE(7,out,live,s.v());
+-            linear(out,l.o,y,live,s.hidden,s.v(),matrix);
++            linear(out,l.o,y,live,s.hidden,s.v(),out_matrix);
+         } else {
+             auto offset=size_t(slot)*s.context*s.k();
+@@ -321,5 +321,5 @@
+             }
+             CAPTURE(8,out,n,s.q());
+-            linear(out,l.o,y,n,s.hidden,s.q(),matrix);
++            linear(out,l.o,y,n,s.hidden,s.q(),out_matrix);
+         }
+     }
+@@ -374,5 +374,5 @@
+                 CAPTURE(1,x,n,s.hidden);
+                 CAPTURE(2,unit,n,s.hidden);
+-                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window,mixer_matrix);
++                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window,mixer_matrix,l.mixer_out ? row.prefill_window>1 : fragment);
+                 check(cudaGetLastError());
+                 if(!live) {
+@@ -408,5 +408,5 @@
+                 }
+                 CAPTURE(11,activation,live,s.inner);
+-                linear(activation,l.down,y,live,s.hidden,s.inner,matrix);
++                linear(activation,l.down,y,live,s.hidden,s.inner,l.ffn_out ? row.prefill_window>1 : fragment);
+                 CAPTURE(12,y,live,s.hidden);
+                 pending=y+(&l==&layers.back() ? count-s.hidden : 0);
+@@ -552,7 +552,9 @@
+             bool recurrent=s.recurrent[layers.size()];
+             Block l{};
+-#ifdef MUXRT_MATRIX_TAILS
+-            l.mixer_matrix=l.ffn_matrix=true;
+-#endif
++            std::string mixer=std::getenv("AUDIT_MIXER"),ffn=std::getenv("AUDIT_FFN");
++            l.mixer_matrix=mixer=="matrix" || mixer=="input";
++            l.mixer_out=mixer=="matrix" || mixer=="output";
++            l.ffn_matrix=ffn=="matrix" || ffn=="input";
++            l.ffn_out=ffn=="matrix" || ffn=="output";
+             if(!cp.tails.empty()) {
+                 const auto& mode=cp.tails[layers.size()];
+--- a/extensions/hybrid-cuda/checkpoint.hpp
++++ b/extensions/hybrid-cuda/checkpoint.hpp
+@@ -116,4 +116,5 @@
+         if(plugin.at("model_type")!="muxrt_blocks_v1") {
+             config=doc.at("text_config");
++            graph_rounding=true;
+             require(config.at("model_type")=="qwen3_5_text","unexpected checkpoint type");
+             return;
+--- a/extensions/hybrid-cuda/projection_views.cuh
++++ b/extensions/hybrid-cuda/projection_views.cuh
+@@ -8,5 +8,5 @@
+ namespace codec=muxrt::cuda::bf16_rows;
+ struct Block {
+-    bool mixer_matrix,ffn_matrix;
++    bool mixer_matrix,ffn_matrix,mixer_out,ffn_out;
+     const B *input,*post,*gate,*up,*down;
+     const B *q,*k,*v,*o,*qn,*kn;

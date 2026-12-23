@@ -100,7 +100,7 @@ void branch_case(int n,int k,int rows) {
     fill(weight.data,width*k,137);
     tail.data[0]=tail.data[rows*n+1]=B(9.f);
     tiles<1><<<dim3(width/16,count/16),32>>>(input.data,weight.data,full.data,width,k);
-    tail_product<<<dim3((n+31)/32,rows),dim3(32,4)>>>(input.data,weight.data,tail.data+1,n,k);
+    matrix_tail(input.data,weight.data,tail.data+1,rows,n,k);
     check(cudaDeviceSynchronize());
     if(float(tail.data[0])!=9.f || float(tail.data[rows*n+1])!=9.f)
         throw std::runtime_error("branch projection overrun");
@@ -366,8 +366,8 @@ int main() try {
     puts("16 interleaved activation shapes matched");
     for(int width:{1,2,3,7,8,9,15,16,17,31,32,33,63,129,486})
         for(int depth:{16,96,176,1024})
-            for(int rows:{1,15,17}) branch_case(width,depth,rows);
-    puts("180 partial projection shapes matched complete tiles");
+            for(int rows=1;rows<=17;++rows) branch_case(width,depth,rows);
+    puts("1020 partial projection shapes matched complete tiles");
     for(int rows:{4,12,128,512}) {
         window_case<false>(144,rows);
         window_case<true>(464,rows);

@@ -2,8 +2,10 @@
 set -eu
 dest=${1:?plugins}/hybrid
 blocks=$1/gated-blocks
+tail_plan=-UMUXRT_MATRIX_TAILS
 case "${2:-}" in
     "") prefill=-UMUXRT_TRIAL_PREFILL ;;
+    --matrix-tails) prefill=-UMUXRT_TRIAL_PREFILL; tail_plan=-DMUXRT_MATRIX_TAILS ;;
     --trial-prefill) prefill=-DMUXRT_TRIAL_PREFILL ;;
     *) echo "unexpected hybrid build option" >&2; exit 2 ;;
 esac
@@ -35,7 +37,7 @@ fi
 "$nvcc" -std=c++17 --default-stream per-thread -O3 \
     --cudart static \
     -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
-    -Isrc/plugins/devices/cuda/native/include extensions/hybrid-cuda/worker.cu "$prefill" "$@" -o "$dest/worker"
+    -Isrc/plugins/devices/cuda/native/include extensions/hybrid-cuda/worker.cu "$prefill" "$tail_plan" "$@" -o "$dest/worker"
 strip --strip-debug "$dest/worker"
 mkdir -p "$blocks"
 cp extensions/hybrid-cuda/blocks.json "$blocks/plugin.json"

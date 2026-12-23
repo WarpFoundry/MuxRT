@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**矩阵尾行方案（2026-12-24）**　[可选构建与默认构建](../replays/evidence/graph-checkpoint/hyperflare-bf16/matrix-tails/)共完成 96 条双会话请求，各自与串行结果一致。可选构建复现了 2B 的 130 题、4B 的 189 题。两者在对齐长度上分别通过 12 项存档时延比较，但 4B 在 129 至 143 个 token 上均慢于默认构建，仍有历史漏题。
+
 **首 token 复核（2026-12-24）**　[2B 和 4B 的候选排名](../replays/evidence/graph-checkpoint/hyperflare-bf16/rank-reference/)显示，历史漏掉的 7 道题中，4 道在最终 BF16 舍入前依然落后。统一预填充尾行的矩阵归约后，4B 从 185 提升到 189 题且未丢原有正确题，2B 从 131 降至 130 并丢掉原有 4 题。未切换默认执行方案。
 
 **显存预算（2026-12-24）**　[三档模型的首个可选布局](../replays/evidence/graph-checkpoint/hyperflare-bf16/view-credit/)利用共享词表节省的空间。预算增加 1 MiB，实测峰值分别增加 96、160、192 MiB。360 条计时响应的 ID 和对数概率均与前版一致。4B 在此预算下的解码仍慢于存档对照。

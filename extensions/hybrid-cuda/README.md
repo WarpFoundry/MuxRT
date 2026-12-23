@@ -45,8 +45,10 @@ On SM120 it streams weights for a single activation row with an input
 width divisible by 256 and an output width divisible by four. Each warp
 loads eight stripes before consuming them in the original FP32 FMA order.
 The output stays BF16. The plan needs no repacked weights, extra workspace
-or model identifiers. Partial matrix grants that require the matrix
-reduction order continue to use the original fragment path.
+or model identifiers. When a scheduling grant splits a matrix tile,
+one warp now shares each eight-column weight fragment across up to
+16 rows. Only live rows and columns write results. This keeps the
+complete tile's accumulation order without padding the KV cache.
 
 For six through fifteen leftover rows on SM120, a warp computes four
 rows and two columns together when the input width is divisible by 256
@@ -57,6 +59,18 @@ its own accumulator and the same warp reduction as a single row.
 Other shapes and devices retain the existing projection path. Run
 `check-tiles.cu` to check bitwise equality against the scalar schedule,
 including incomplete stripe and output groups.
+
+### Offline matrix-tail evaluation
+
+Build a separate worker with `bash extensions/hybrid-cuda/build.sh OUTPUT --matrix-tails`.
+This option applies matrix accumulation to the final incomplete projection
+tile of every multi-token prefill window. It keeps the classifier and
+single-token decode path unchanged. The original window selects the
+policy even if a scheduler grant contains just one row. The compiled
+worker applies to both checkpoint formats and every model it loads.
+Use independent deployments for comparisons. Verify the choice on the
+full quality panel before deployment because changing the accumulation
+order can change generated IDs. The standard build keeps scalar tails.
 
 ### Optional resident views
 
@@ -428,8 +442,9 @@ Both builds select the projection and attention schedules from the original
 window. A request may cap prefill work without changing the reduction used
 for a full 16-row matrix tile. The scheduler aligns intermediate cuts to
 16 rows when possible. A smaller cap can split a tile but cannot cross its
-end. The projection uses the full tile's reduction on these fragments and
-keeps the original scalar tail. Extra turns may be needed to respect the cap.
+end. The projection uses the full tile's reduction on these fragments.
+The default build keeps the original scalar tail. Extra turns may be
+needed to respect the cap.
 The attention schedule reserves space for the original window while reading
 only committed and newly granted positions. Neither choice requires a
 blocked recurrent state.

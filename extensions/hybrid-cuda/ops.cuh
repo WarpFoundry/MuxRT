@@ -9,27 +9,39 @@ using B=__nv_bfloat16;
 __device__ __forceinline__ float mean_square(float squares,int width) {
     return __fmul_rn(squares,1.f/float(width));
 }
-// One warp produces eight columns. Replicate the activation row in registers
-// to keep the same K traversal as a complete BF16 matrix tile.
-__global__ void tail_product(const B* x,const B* w,B* y,int n,int k) {
+// One warp shares each weight fragment among up to 16 live rows. Invalid
+// lanes read a live row and suppress stores, preserving the full K traversal.
+__global__ void tail_product(const B* x,const B* w,B* y,int rows,int n,int k) {
     int lane=threadIdx.x, col=(blockIdx.x*blockDim.y+threadIdx.y)*8;
     if(col>=n) return;
-    x+=blockIdx.y*k;
+    int row=blockIdx.y*16+lane/4;
+    const B* lo=x+min(row,rows-1)*k;
+    const B* hi=x+min(row+8,rows-1)*k;
     w+=size_t(min(col+lane/4,n-1))*k;
     float a=0,b=0,c=0,d=0;
     for(int i=(lane%4)*2;i<k;i+=16) {
-        unsigned q=*reinterpret_cast<const unsigned*>(x+i);
-        unsigned r=*reinterpret_cast<const unsigned*>(x+i+8);
+        unsigned q=*reinterpret_cast<const unsigned*>(lo+i);
+        unsigned r=*reinterpret_cast<const unsigned*>(lo+i+8);
+        unsigned s=*reinterpret_cast<const unsigned*>(hi+i);
+        unsigned t=*reinterpret_cast<const unsigned*>(hi+i+8);
         unsigned u=*reinterpret_cast<const unsigned*>(w+i);
         unsigned v=*reinterpret_cast<const unsigned*>(w+i+8);
         asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
-            "{%0,%1,%2,%3}, {%4,%4,%5,%5}, {%6,%7}, {%0,%1,%2,%3};"
-            : "+f"(a),"+f"(b),"+f"(c),"+f"(d) : "r"(q),"r"(r),"r"(u),"r"(v));
+            "{%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+            : "+f"(a),"+f"(b),"+f"(c),"+f"(d)
+            : "r"(q),"r"(s),"r"(r),"r"(t),"r"(u),"r"(v));
     }
-    if(lane<4 && col+2*lane<n) {
-        y+=blockIdx.y*n+col+2*lane;
-        y[0]=B(a); if(col+2*lane+1<n) y[1]=B(b);
+    col+=2*(lane%4);
+    if(row<rows && col<n) {
+        y+=row*n+col;
+        y[0]=B(a); if(col+1<n) y[1]=B(b);
+        if(row+8<rows) {
+            y[8*n]=B(c); if(col+1<n) y[8*n+1]=B(d);
+        }
     }
+}
+inline void matrix_tail(const B* x,const B* w,B* y,int rows,int n,int k) {
+    tail_product<<<dim3((n+31)/32,(rows+15)/16),dim3(32,4)>>>(x,w,y,rows,n,k);
 }
 // Transpose independent 8x8 tiles. The permutation is its own inverse.
 __device__ int tile_index(int i) {

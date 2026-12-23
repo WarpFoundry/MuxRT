@@ -68,11 +68,11 @@ class Decoder final : public llm::Generation {
     std::optional<muxrt::cuda::Bf16Lt> plans;
     #endif
     #endif
-    void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
-        if(rows==1 && projections.run(x,w,y,n,k)) return;
+    void linear(const B* x,const B* w,B* y,int rows,int n,int k,bool matrix=false) {
+        if(!matrix && rows==1 && projections.run(x,w,y,n,k)) return;
         int bulk=0;
         #ifdef MUXRT_HYBRID_CUBLAS
-        // Preserve the scalar reduction on incomplete tiles and decode rows.
+        // Complete tiles can use the full-reduction GEMM in either plan.
         bulk=gemm && n%16==0 ? rows/16*16 : 0;
         if(bulk) {
             #ifdef MUXRT_HYBRID_LT
@@ -81,7 +81,9 @@ class Decoder final : public llm::Generation {
                 gemm->product(w,x,y,n,k,bulk);
         }
         #endif
-        if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k,streaming);
+        if(rows==bulk) return;
+        if(matrix) matrix_tail(x+bulk*k,w,y+bulk*n,rows-bulk,n,k);
+        else hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k,streaming);
     }
     std::vector<Block> layers;
     const B *embedding,*scale;
@@ -110,14 +112,10 @@ class Decoder final : public llm::Generation {
             if(mixed) {
                 int bulk=group.width%16 ? 0 : rows/16*16;
                 if(bulk) linear(x,group.weight,group.output,bulk,group.width,s.hidden);
-                if(rows>bulk) tail_product<<<dim3((group.width+31)/32,rows-bulk),dim3(32,4)>>>(
-                    x+bulk*s.hidden,group.weight,group.output+bulk*group.width,group.width,s.hidden);
+                if(rows>bulk) matrix_tail(x+bulk*s.hidden,group.weight,group.output+bulk*group.width,
+                                          rows-bulk,group.width,s.hidden);
             } else linear(x,group.weight,group.output,rows,group.width,s.hidden);
         }
-    }
-    void fragment_linear(const B* x,const B* w,B* y,int rows,int n,int k,bool matrix) {
-        if(matrix) tail_product<<<dim3((n+31)/32,rows),dim3(32,4)>>>(x,w,y,n,k);
-        else linear(x,w,y,rows,n,k);
     }
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original,bool matrix) {
         if(l.state) {
@@ -140,8 +138,8 @@ class Decoder final : public llm::Generation {
             bool paired=n>=16 && s.channels%16==0;
             bool overlap=paired && n>=128 && live && parallel.available();
             if(paired) {
-                if(overlap) project(x,n,{{l.qkv,qkv,s.packed()},{l.a,a,2*s.channels}});
-                else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}});
+                if(overlap) project(x,n,{{l.qkv,qkv,s.packed()},{l.a,a,2*s.channels}},true,matrix);
+                else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,2*s.channels}},true,matrix);
                 b=a+s.channels;
             } else project(x,n,{{l.qkv,qkv,s.packed()},{l.z,z,s.v()},{l.a,a,s.channels},{l.b,b,s.channels}},true,matrix);
             CAPTURE(3,qkv,n,s.packed());
@@ -243,7 +241,7 @@ class Decoder final : public llm::Generation {
                 default: scan(std::integral_constant<int,0>{});
                 }
             };
-            if(overlap) parallel.run(recurrence,[&]{linear(x,l.z,z,n,s.v(),s.hidden);});
+            if(overlap) parallel.run(recurrence,[&]{linear(x,l.z,z,n,s.v(),s.hidden,matrix);});
             else recurrence(cudaStreamPerThread);
             if(!live) return;
             CAPTURE(6,z,n,s.v());
@@ -251,7 +249,7 @@ class Decoder final : public llm::Generation {
             z+=(n-live)*s.v();
             gated_norm<<<live*s.channels,32>>>(out,z,l.scale,s.value,s.eps,fused);
             CAPTURE(7,out,live,s.v());
-            fragment_linear(out,l.o,y,live,s.hidden,s.v(),matrix);
+            linear(out,l.o,y,live,s.hidden,s.v(),matrix);
         } else {
             auto offset=size_t(slot)*s.context*s.k();
             B *q=tmp,*k=l.keys+offset,*v=l.values+offset,*out=q+2*n*s.q();
@@ -261,9 +259,9 @@ class Decoder final : public llm::Generation {
             if(live==n) {
                 project(x,n,{{l.q,q,2*s.q()},{l.k,key,s.k()},{l.v,value,s.k()}},step!=nullptr,matrix);
             } else {
-                fragment_linear(x,l.k,key,n,s.k(),s.hidden,matrix);
-                fragment_linear(x,l.v,value,n,s.k(),s.hidden,matrix);
-                if(live) fragment_linear(x+(n-live)*s.hidden,l.q,q,live,2*s.q(),s.hidden,matrix);
+                linear(x,l.k,key,n,s.k(),s.hidden,matrix);
+                linear(x,l.v,value,n,s.k(),s.hidden,matrix);
+                if(live) linear(x+(n-live)*s.hidden,l.q,q,live,2*s.q(),s.hidden,matrix);
             }
             // The last block projects only live queries. Keys and values
             // still span the complete prefix. Save them before in-place RoPE.
@@ -325,7 +323,7 @@ class Decoder final : public llm::Generation {
                 attend_tile<1><<<n*s.heads,256,(step ? s.context : first+n)*sizeof(float)>>>(q,k,v,out,s.heads,s.kv,s.dim,first,step ? s.context : first+n,step);
             }
             CAPTURE(8,out,n,s.q());
-            fragment_linear(out,l.o,y,n,s.hidden,s.q(),matrix);
+            linear(out,l.o,y,n,s.hidden,s.q(),matrix);
         }
     }
 
@@ -334,10 +332,13 @@ class Decoder final : public llm::Generation {
         require(row.cache.count==1 && row.cache.ids[0]<s.sessions && n>0 && n<=s.chunk &&
                 first+n<=s.context,"invalid session range");
         const int total=n*s.hidden;
-        // Match the original projection tree even when the scheduler
-        // grants only part of a full matrix tile. Leave scalar tails alone.
+        // A short scheduling grant retains the original window's policy.
+#ifdef MUXRT_MATRIX_TAILS
+        const bool matrix=row.prefill_window>1;
+#else
         const bool matrix=n<int(projection_rows) &&
             unsigned(first%s.chunk+n)<=row.prefill_window/projection_rows*projection_rows;
+#endif
         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
         TokenWindow tokens{};
         require(n<=std::size(tokens.ids),"token window exceeded");
@@ -403,8 +404,8 @@ class Decoder final : public llm::Generation {
                     if(tiled<live) {
                         const B* suffix=unit+tiled*s.hidden;
                         B* tail=activation+bulk;
-                        linear(suffix,l.gate,tail,live-tiled,s.inner,s.hidden);
-                        linear(suffix,l.up,gate,live-tiled,s.inner,s.hidden);
+                        linear(suffix,l.gate,tail,live-tiled,s.inner,s.hidden,matrix);
+                        linear(suffix,l.up,gate,live-tiled,s.inner,s.hidden,matrix);
                         combine<<<(elements-bulk+255)/256,256>>>(tail,gate,elements-bulk,true);
                     }
                 } else {
@@ -412,7 +413,7 @@ class Decoder final : public llm::Generation {
                     combine<<<(elements+255)/256,256>>>(gate,up,elements,true);
                 }
                 CAPTURE(11,activation,live,s.inner);
-                fragment_linear(activation,l.down,y,live,s.hidden,s.inner,matrix);
+                linear(activation,l.down,y,live,s.hidden,s.inner,matrix);
                 CAPTURE(12,y,live,s.hidden);
                 pending=y+(&l==&layers.back() ? count-s.hidden : 0);
                 check(cudaGetLastError());

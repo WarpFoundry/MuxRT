@@ -50,7 +50,9 @@ Only the text component of multimodal models is supported.
 
 **MuxRT vs Hyperflare 0.7.8** on one RTX 5060 Ti (16 GiB). Both engines used the same Qwen3.5 weights and input IDs, BF16 weights and KV cache, a 1024-token context, greedy decoding and one request at a time. Pruning, speculative decoding and prefix reuse were off.
 
-Times are in **milliseconds**. Lower is better. First token includes prefill and service overhead. Decode covers the next 15 tokens. Each median uses eight requests after warmup. Ranges span multiple medians.
+**MuxRT decoded faster in all nine cases.** With 512 input tokens, decode throughput was about **10% higher on 0.8B**, **26% higher on 2B** and **13% higher on 4B**. On 4B, the first token still arrived 0.54–0.59 ms later. The quality and repeatability checks below still block release.
+
+Times are in **milliseconds**. Lower is better. First token includes prefill and service overhead. Decode covers the next 15 tokens. Each median uses eight requests after warmup. Ranges span multiple medians. We calculated throughput as 15 divided by median decode time in seconds, comparing each run before rounding.
 
 | Model | Input tokens | MuxRT first | Hyperflare first | MuxRT decode | Hyperflare decode |
 |---|---:|---:|---:|---:|---:|
@@ -74,7 +76,7 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 
 - **0.8B** used alternating requests, two service starts and both AxonMill imports with optional layer views disabled. All 48 latency comparisons passed. Both runs failed the strict repeatability check because Hyperflare returned different log probabilities for identical choices.
 - **Fresh reference processes** were also tested on 0.8B. Each additional run passed all 24 latency comparisons. The preflight passed the score check, while the installed archive run saw one peer score change. These results are separate from the table.
-- **2B and 4B** used direct imports with full layer views. One MuxRT run is compared with two earlier Hyperflare runs on the same GPU. Both models lost reference answers. At 512 input tokens, the 4B first token was about 0.5 ms slower.
+- **2B and 4B** used direct imports with full layer views. One MuxRT run is compared with two earlier Hyperflare runs on the same GPU. On 2B, MuxRT gained three correct answers and lost two. On 4B, it lost four and gained none.
 
 [Measurements and test configuration](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)
 

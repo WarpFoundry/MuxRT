@@ -1,0 +1,8 @@
+{
+  "max_concurrency": 1,
+  "kv_limit": 1024,
+  "kv_extend": false,
+  "draft_tokens": 0,
+  "prefix_memory": 0,
+  "prefix_disk": 0
+}

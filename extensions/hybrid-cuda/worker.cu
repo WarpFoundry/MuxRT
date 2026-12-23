@@ -265,6 +265,11 @@ class Decoder final : public llm::Generation {
                 fragment_linear(x,l.v,value,n,s.k(),s.hidden,matrix);
                 if(live) fragment_linear(x+(n-live)*s.hidden,l.q,q,live,2*s.q(),s.hidden,matrix);
             }
+            // The last block projects only live queries. Keys and values
+            // still span the complete prefix. Save them before in-place RoPE.
+            CAPTURE(15,q,live,2*s.q());
+            CAPTURE(16,key,n,s.k());
+            CAPTURE(17,value,n,s.k());
             rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step,fused);
             if(!live) return;
 #ifdef MUXRT_HYBRID_CUBLAS

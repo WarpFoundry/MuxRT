@@ -35,3 +35,14 @@ matrix=$(bash "$panel/check-sequential.sh" .) || code=$?
 [[ $code == 1 ]]
 jq -e '.pass==false and [.models[].lost|length]==[2,4] and [.models[].misses|length]==[0,2]' <<<"$matrix" >/dev/null
 jq '.models[]|{model,correct,reference,lost,misses}' <<<"$matrix"
+
+# Validate the recorded same-prompt references and sampling boundaries.
+jq -e '
+    (.progress | map(.cycles)) == [100,200,300] and
+    .isolated.models == ["Qwen3.5-2B","Qwen3.5-4B"] and
+    .isolated.input_ids == [range(16;32)] and
+    (.isolated.token_ids | length==2 and .[0]!=.[1] and all(.[];
+        type=="array" and length==16 and all(.[];type=="number" and .>=0 and floor==.))) and
+    (.worker_memory | length==2 and all(.[]; .samples>2 and .min_mib>0 and
+        .min_mib==.first_mib and .max_mib==.last_mib and .min_mib==.max_mib))
+' isolated.json >/dev/null

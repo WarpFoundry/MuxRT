@@ -4,6 +4,8 @@
 
 **阅读顺序**　先查[支持矩阵](graph-runtime.md#supported-models)和[实测索引](../replays/README.md)。下方按时间保留各次验收结论，旧版本的通过或失败只适用于当时的构建。
 
+**当前直接加载复测**　[按显存预算选择权重布局](../replays/evidence/graph-checkpoint/hyperflare-bf16/resident-views/)后，Qwen3.5-2B 与 4B 对照历史 Hyperflare 记录分别通过 12/12、10/12 项时延检查，仍分别漏掉对照答对的 2、4 题。两款同卡共驻通过 300 轮交替取消、请求 ID 复用及独立输出核对。本次没有重新验收双图或暂停续写。
+
 **补充验证**　[2B 离线导出和解码分段测量](../replays/evidence/graph-checkpoint/hyperflare-bf16/stage-replay/) 复现直接加载的 384 道题和 480 个生成位置。4B 的设备流耗时已高于对照服务耗时，后续优先检查设备执行路径。
 
 **原生权重补测**　[Qwen3.5-2B 与 4B](../replays/evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b/) 已在两个独立服务分时测量。MuxRT 分别漏掉对照答对的 2 和 4 题，时延分别通过 10/12 和 4/12 项。两款均未达标。仅 0.8B 完成双图正式验收。

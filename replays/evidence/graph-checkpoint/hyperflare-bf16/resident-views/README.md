@@ -64,3 +64,27 @@ peer answers. 4B scored 185 and lost four. See the [AxonMill screen](screen.json
 Run `bash recheck.sh` to verify this record. It expects a negative peer
 verdict. Use `bash ../../../../benchmarks/decoder_panel/check-sequential.sh .`
 to obtain the full matrix and failure exit code.
+
+## Same-device isolation
+
+Use the [lifecycle probe](../../../../benchmarks/decoder_panel/README.md#shared-service-lifetime)
+at 51f534d5 or later with the host and worker identified above.
+
+```sh
+bash replays/benchmarks/decoder_panel/lifecycle.sh "$HOST" \
+  "$HOME/models/Qwen3.5-2B" "$HOME/models/Qwen3.5-4B" 300 --isolated
+```
+
+Both routes use the same 16 input IDs. Each standalone import produced a
+distinct continuation. The shared service loaded both models on one
+RTX 5060 Ti with two slots per model. The probe compared the initial
+generation, the sibling response and the retry after each cancellation
+against the corresponding standalone IDs. It also disconnected each
+consumer after one committed token, checked that the other route completed
+and verified that only the original resident owners remained.
+
+The [300-cycle run](isolated.json) alternated cancellation between routes.
+Memory values are process readings at approximately half-second intervals,
+ordered by process ID. They exclude the desktop and may miss transient
+allocations. Elapsed times cover the cancellation loop only. This check
+does not measure the Hyperflare baseline or resume a cancelled session.

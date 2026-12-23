@@ -127,14 +127,24 @@ struct TiedRows {
     const unsigned* codes=nullptr;
     unsigned tiles=0;
 
+    static size_t storage(const Tensor& tensor) {
+        if(tensor.bytes%(4*codec::tile_elements*sizeof(B)) || tensor.bytes/sizeof(B)>UINT32_MAX)
+            return tensor.bytes;
+        std::ifstream file(tensor.file,std::ios::binary);
+        file.seekg(tensor.offset);
+        codec::RowLayout layout(codec::tile_elements,32);
+        return std::min(tensor.bytes,layout.packed_bytes(file,tensor.bytes));
+    }
     template<class Check>
-    bool load(const Tensor& tensor,unsigned* dst,B* scratch,size_t elements,
+    bool load(const Tensor& tensor,unsigned* dst,size_t reserved,B* scratch,size_t elements,
               unsigned* counter,std::vector<char>& buffer,Check check) {
         constexpr size_t tile_bytes=codec::tile_elements*sizeof(B);
         size_t chunk=std::min(buffer.size(),elements*sizeof(B))/(4*tile_bytes)*(4*tile_bytes);
         if(!chunk || tensor.bytes%(4*tile_bytes) || tensor.bytes/sizeof(B)>UINT32_MAX) return false;
         unsigned count=tensor.bytes/tile_bytes;
-        unsigned capacity=(tensor.bytes/sizeof(unsigned)-size_t(count)*codec::fixed_words)/codec::spill_words;
+        if(reserved/sizeof(unsigned)<size_t(count)*codec::fixed_words || reserved>tensor.bytes)
+            return false;
+        unsigned capacity=(reserved/sizeof(unsigned)-size_t(count)*codec::fixed_words)/codec::spill_words;
         std::ifstream file(tensor.file,std::ios::binary);
         file.seekg(tensor.offset);
         check(cudaMemsetAsync(counter,0,sizeof(unsigned)));

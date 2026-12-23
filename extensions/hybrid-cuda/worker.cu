@@ -535,7 +535,9 @@ public:
             }
         };
         auto weight=[&](const Tensor& t) {return static_cast<const B*>(load(t));};
-        auto table=static_cast<char*>(pool.take(cp.embedding.bytes,"tied embedding"));
+        const size_t table_bytes=streaming && stream_projection(1,s.vocab,s.hidden)
+            ? TiedRows::storage(cp.embedding) : cp.embedding.bytes;
+        auto table=static_cast<char*>(pool.take(table_bytes,"tied embedding"));
         scale=weight(cp.norm);
         for(const auto& src:cp.layers) {
             bool recurrent=s.recurrent[layers.size()];
@@ -564,10 +566,11 @@ public:
         logits=static_cast<B*>(pool.take(2*s.vocab,"logits"));
         // During load the token scratch and score workspace are idle.
         embedding=nullptr;
-        if(!streaming || !stream_projection(1,s.vocab,s.hidden) ||
-           !tied.load(cp.embedding,reinterpret_cast<unsigned*>(table),scratch,s.scratch(),
-                      reinterpret_cast<unsigned*>(masses),buffer,check))
-            embedding=static_cast<const B*>(copy(cp.embedding,table));
+        if(table_bytes<cp.embedding.bytes) {
+            require(tied.load(cp.embedding,reinterpret_cast<unsigned*>(table),table_bytes,
+                              scratch,s.scratch(),reinterpret_cast<unsigned*>(masses),buffer,check),
+                    "tied embedding exceeded inspected storage");
+        } else embedding=static_cast<const B*>(copy(cp.embedding,table));
     }
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows,double) override {
         std::vector<std::vector<float>> result;

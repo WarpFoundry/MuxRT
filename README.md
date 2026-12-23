@@ -76,6 +76,8 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
+**MuxRT memory update.** In a separate [before-and-after test](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-allocation/) with optional layer views disabled, allocating only the space needed for the lossless vocabulary encoding reduced sampled peak GPU memory from **1,648 to 1,520 MiB** (0.8B), **3,792 to 3,568 MiB** (2B) and **8,338 to 8,018 MiB** (4B). All 90 responses matched byte for byte. Hyperflare was not rerun for this test.
+
 - **0.8B** uses the [installed 0efcfcf2 candidate](replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/). Each AxonMill import ran against a fresh Hyperflare process with alternating requests and optional layer views disabled. All 24 latency comparisons passed. Hyperflare chose the same answers but returned different log probabilities on one question, failing the strict repeatability check.
 - **Import consistency** was checked separately. For all three sizes, direct loading, Torch Export and ONNX produced byte-identical responses across 848 requests per path. This includes the missed answers below.
 - **2B** uses [alternating requests](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-2b/) for both Torch Export and ONNX. The tables show default settings. Disabling optional layer views reduced sampled memory from 5,776 to **3,792 MiB** against 3,814 MiB for Hyperflare. The decode gain at 512 tokens fell to **6.8%**. Both configurations passed 24/24 latency checks and lost the same two answers. With views disabled, Hyperflare scores varied on one question.

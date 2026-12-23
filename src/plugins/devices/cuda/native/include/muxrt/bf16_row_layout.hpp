@@ -3,9 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <istream>
+#include <vector>
 
 // CPU-only inspection of the standalone CUDA row format. The caller
-// provides whole groups of rows, and owns file I/O and buffering.
+// provides whole groups of rows or a stream positioned at the tensor.
 namespace muxrt::cuda::bf16_rows {
 inline constexpr unsigned tile_elements=256, payload_words=96;
 inline constexpr unsigned fixed_words=payload_words+1, spill_words=32;
@@ -47,6 +49,25 @@ public:
             throw std::overflow_error("BF16 projection size overflow");
         const size_t spills=lanes==16 ? count<16>(data,elements) : count<32>(data,elements);
         return (tiles*fixed_words+spills*spill_words)*sizeof(uint32_t);
+    }
+    // Inspect one tensor at the current stream position without mapping the
+    // complete checkpoint. Every read ends on a whole group of rows.
+    size_t packed_bytes(std::istream& input,size_t bytes) const {
+        const size_t group=group_bytes();
+        if(bytes%group) throw std::invalid_argument("incomplete BF16 projection rows");
+        const size_t chunk=std::max(size_t(1),(4u<<20)/group)*group;
+        std::vector<uint16_t> data(std::min(chunk,bytes)/sizeof(uint16_t));
+        size_t packed=0;
+        while(bytes) {
+            const size_t size=std::min(chunk,bytes);
+            if(!input.read(reinterpret_cast<char*>(data.data()),size))
+                throw std::runtime_error("short projection read");
+            const size_t part=packed_bytes(data.data(),size);
+            if(part>SIZE_MAX-packed) throw std::overflow_error("BF16 projection size overflow");
+            packed+=part;
+            bytes-=size;
+        }
+        return packed;
     }
 };
 } // namespace muxrt::cuda::bf16_rows

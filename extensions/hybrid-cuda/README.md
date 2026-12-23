@@ -68,14 +68,14 @@ layer projections read the original matrices. Reimport an older deployment
 to get the new layering and worker together.
 
 On SM120, the tied embedding and classifier share one allocation. The
-worker stages chunks in idle token scratch and encodes them into the space
-already budgeted for the original tensor. A warp reads one tile for either
-embedding lookup or output projection. Tiles whose magnitudes span more
-than 11 bits store their remaining 32 words after the metadata. If those
-words do not fit, the worker discards the incomplete encoding and reloads
-the entire original tensor. Unsupported shapes and devices also retain
-the original representation. The host never charges a second vocabulary
-matrix. This change affects device storage only.
+worker scans the tensor in 4 MiB chunks on the CPU before allocating GPU
+memory. It counts the extra 32 words needed for each tile whose magnitudes
+span more than 11 bits. If the encoded tensor is smaller, the worker uses
+idle token scratch to encode it into exactly that space. A spill beyond
+the inspected capacity aborts loading. Otherwise, when encoding saves no
+space or the shape or device is unsupported, the worker loads raw BF16.
+The extra scan can increase startup time. The host still budgets the raw
+size, so admission limits stay conservative.
 
 Each optional layer view retains the original BF16 weights for prefill and adds 97
 32-bit words per 256 weights. Encodable tiles store signs and offsets

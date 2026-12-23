@@ -455,19 +455,9 @@ struct Tensor {
 
 inline size_t projection_storage(const Tensor& t,unsigned lanes) {
     muxrt::cuda::bf16_rows::RowLayout layout(t.shape.at(1),lanes);
-    const size_t group=layout.group_bytes();
-    require(t.bytes%group==0,"invalid BF16 projection tiles");
-    const size_t chunk=std::max(size_t(1),(4u<<20)/group)*group;
-    std::vector<uint16_t> data(chunk/sizeof(uint16_t));
     std::ifstream file(t.file,std::ios::binary);
     file.seekg(t.offset);
-    size_t packed=0;
-    for (size_t pos=0;pos<t.bytes;pos+=chunk) {
-        const size_t size=std::min(chunk,t.bytes-pos);
-        require(bool(file.read(reinterpret_cast<char*>(data.data()),size)),"short projection read");
-        packed+=layout.packed_bytes(data.data(),size);
-    }
-    return packed;
+    return layout.packed_bytes(file,t.bytes);
 }
 
 static bool automatic_storage(const Json& plugin) {

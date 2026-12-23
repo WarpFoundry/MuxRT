@@ -1,4 +1,5 @@
 #include <muxrt/bf16_row_layout.hpp>
+#include <sstream>
 #include <cassert>
 #include <vector>
 
@@ -35,6 +36,22 @@ int main() {
         for (size_t i=0;i<data.size();i+=group/2)
             chunks+=layout.packed_bytes(data.data()+i,group);
         assert(chunks==size_t(expected));
+        RowLayout wide(768,lanes);
+        // More than one 4 MiB read, with a spill in the final group.
+        std::vector<uint16_t> src(2732*768,0x3c00);
+        src.back()=0;
+        size_t bytes=src.size()*sizeof(uint16_t);
+        std::string raw(reinterpret_cast<const char*>(src.data()),bytes);
+        std::istringstream input(raw+"!");
+        assert(wide.packed_bytes(input,0)==0);
+        invalid([&] { wide.packed_bytes(input,bytes-2); });
+        assert(wide.packed_bytes(input,bytes)==wide.packed_bytes(src.data(),bytes));
+        assert(input.get()=='!');
+        std::istringstream truncated(raw.substr(0,bytes-2));
+        bool rejected=false;
+        try { wide.packed_bytes(truncated,bytes); }
+        catch(const std::runtime_error&) { rejected=true; }
+        assert(rejected);
     }
     data[255]=0xffff;
     assert(RowLayout(256,32).packed_bytes(data.data(),512)==516);

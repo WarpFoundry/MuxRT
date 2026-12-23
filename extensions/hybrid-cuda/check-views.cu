@@ -35,12 +35,13 @@ void product(int n,int k) {
         require((codes.data[tiles*codec::payload_words+i]==~0u)==bool(i%2),"unexpected escape");
     require(!std::memcmp(expected.data,actual.data,n*sizeof(B)),"projection output drift");
     // Standalone encoding in multiple uploads must preserve all BF16
-    // bit patterns. Never let escaped rows spill past the raw allocation.
-    Buffer<unsigned> table(tiles*128+1),used(1);
+    // bit patterns. Never let escaped rows spill past the exact allocation.
+    const unsigned capacity=tiles/2;
+    const unsigned words=tiles*codec::fixed_words+capacity*codec::spill_words;
+    Buffer<unsigned> table(words+1),used(1);
     Buffer<B> gathered(n*k);
     Buffer<int> ids(n);
-    unsigned capacity=tiles*31/32;
-    table.data[tiles*128]=0x12345678;
+    table.data[words]=0x12345678;
     *used.data=0;
     for(unsigned first=0;first<tiles;first+=4)
         encode_chunk<<<1,128>>>(w.data+first*256,table.data,tiles,first,used.data,capacity);
@@ -64,7 +65,7 @@ void product(int n,int k) {
     *used.data=0;
     encode_chunk<<<tiles/4,128>>>(w.data,table.data,tiles,0,used.data,capacity);
     check(cudaDeviceSynchronize());
-    require(*used.data==tiles && *used.data>capacity && table.data[tiles*128]==0x12345678,
+    require(*used.data==tiles && *used.data>capacity && table.data[words]==0x12345678,
             "standalone overflow was not bounded");
 }
 }

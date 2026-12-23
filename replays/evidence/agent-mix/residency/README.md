@@ -1,6 +1,6 @@
 # Five warm workers and one cold Omni request
 
-On 2026-12-15, MuxRT 0.2.0-rc9 ran the [residency replay](../../../benchmarks/native_stock/residency.py)
+On 2026-12-15, MuxRT 0.2.0-rc9 ran the [residency replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/residency.py)
 on an RTX 5060 Ti 16 GiB. The Linux archive built with the sources through
 f0ca6601 has SHA-256 `8cadc8a04c40851ec3abcb3acda043a21e4ddb5bf56bce31131e555cb046b60b`.
 The [service trace](rotation.json) includes binary and worker hashes,

@@ -2,7 +2,7 @@
 
 This is a diagnostic on local documentation, including English, Chinese,
 code and tables. It does not measure free generation or throughput.
-The [sampler](../../../benchmarks/native_stock/corpus_likelihood.py)
+The [sampler](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/corpus_likelihood.py)
 uses six documents pinned to 9fdd6b83. Within each document it takes
 one disjoint passage from the beginning of each quarter, with 64, 256,
 512 or 768 prefix tokens followed by 128 target tokens. It disables

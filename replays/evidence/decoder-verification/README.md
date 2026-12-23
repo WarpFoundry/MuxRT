@@ -5,7 +5,7 @@ portable optimizer, prompt 1 8 15, four generated tokens. The installed
 directory used a locally rebuilt host and worker, current graph importer
 and an existing CUDA probe. This checks execution, not archive assembly.
 
-Use the [installed test](../../../builders/graph/README.md#安装目录联合检查)
+Use the [installed test](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#安装目录联合检查)
 for each row with the same exports. The Torch example used AxonMill
 upgrade_torch before import. See upgrade.json for the example equality
 check. The ONNX example used the standard graph directly. Both imports

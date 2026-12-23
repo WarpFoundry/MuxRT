@@ -4,11 +4,11 @@ The controller comparison uses the parent of `3e88fb4` and the controller built 
 
 ## Plugin activation
 
-A directly supplied plan with an unrecognized adapter source previously imported the model and accepted the load. The same input now returns the catalog planner's configuration error before importing the model. Valid installed adapters and release-local adapters retain their loading behavior. [Before and after](adapter-source.json) · [Public worker and catalog test](../../../../../tests/plugins/task_runner.py)
+A directly supplied plan with an unrecognized adapter source previously imported the model and accepted the load. The same input now returns the catalog planner's configuration error before importing the model. Valid installed adapters and release-local adapters retain their loading behavior. [Before and after](adapter-source.json) · [Public worker and catalog test](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/task_runner.py)
 
 ## Cold and resident releases
 
-Two registered queues share one memory domain in this service replay. A device provider first reports a queue offline, then reports recovery. Its low-cost plan has missing weights. Automatic admission chooses the other plan with available weights. After the worker reads its weights into memory, detaching its release directory preserves the PID and output. An explicit status query observes the on-disk change. Stopping the worker and submitting again installs the weights and returns the same output from a new PID. [Replay](../../../../runtime/recovered_release.py)
+Two registered queues share one memory domain in this service replay. A device provider first reports a queue offline, then reports recovery. Its low-cost plan has missing weights. Automatic admission chooses the other plan with available weights. After the worker reads its weights into memory, detaching its release directory preserves the PID and output. An explicit status query observes the on-disk change. Stopping the worker and submitting again installs the weights and returns the same output from a new PID. [Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/runtime/recovered_release.py)
 
 The timing case uses a synthetic CPU worker, one weight file and 255 additional unique shards. Each controller ran twice in previous/current/current/previous order, with 120 batch-one Unix socket requests per store condition per start. Timings include the round trip. The detached-directory case retains all verified objects on disk. [Samples](store-samples.json.gz) · [Summary](store-summary.json)
 

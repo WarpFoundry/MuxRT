@@ -77,7 +77,7 @@ cargo build --release -p dispatch --bench opening_admission --bench resume_admis
 We also ran the release host before and after the scheduler change
 (03007d14 and 38e0a913) with the same stock CUDA worker from 1cf98abf
 on one RTX 5060 Ti. We froze the resolved [2% tolerance layouts](../agent-mix/bf16-matrix/alternate/completion-slack/README.md)
-and used the [profile replay](../../benchmarks/native_stock/profile_layouts.py)
+and used the [profile replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/profile_layouts.py)
 with seed 94724631. Each model ran eight four-request groups with one
 and 64 output tokens. All 32 burst digests matched across hosts in
 `cuda.json.gz`. Peak samples were 2318 MiB for Qwen3-0.6B and 5134 MiB

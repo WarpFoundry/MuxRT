@@ -13,4 +13,4 @@ A diagnostic XPress package placed CUDA events on the worker stream at six bound
 
 Event intervals include gaps between submitted kernels. The host can wait for previously enqueued work when it reads back predictions. Adding host and stream measurements would double count overlapping time. These instrumented calls locate the most expensive stage and are excluded from throughput qualification. The target verifier accounts for the largest interval in this workload.
 
-[Tested instrumentation](instrumentation.patch) · [Per-round measurements](rounds.jsonl.gz) · [Summary](summary.json)
+[Tested instrumentation](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/stage-composition/owner-routing/generation/xpress-rounds/instrumentation.patch) · [Per-round measurements](rounds.jsonl.gz) · [Summary](summary.json)

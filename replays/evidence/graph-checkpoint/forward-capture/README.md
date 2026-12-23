@@ -10,7 +10,7 @@ files and weight audits byte for byte.
 
 ## A separate branch
 
-[The example](branch.py) constructs a two-layer causal core with an extra
+[The example](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/forward-capture/branch.py) constructs a two-layer causal core with an extra
 gated residual path and independent readout. The outer module exposes no
 model family. Both native imports returned the [same 32 generated IDs](branch.json)
 as full-prefix recomputation with the original CPU model, including

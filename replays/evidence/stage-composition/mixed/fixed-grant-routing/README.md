@@ -7,7 +7,7 @@ The socket replay started a real 1,024 MiB fixed CUDA instance on an RTX 5060 Ti
 | 2,047 MiB | CPU ran eight updates before serving the arrival | CPU ran one update, served the arrival, then resumed seven | Original instance |
 | 2,048 MiB | Foreground used the cold GPU replica, CPU kept its turn | Same | Original instance and new replica |
 
-The controlled barrier verifies dispatch order. The grant comparison counts the full reserved envelope, including headroom outside the physically backed pool. [Service fixture](../../../../scheduler/fixed_replica_yield.py) · [Outputs and receipts](routing.json)
+The controlled barrier verifies dispatch order. The grant comparison counts the full reserved envelope, including headroom outside the physically backed pool. [Service fixture](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/scheduler/fixed_replica_yield.py) · [Outputs and receipts](routing.json)
 
 ## Dispatcher CPU cost
 

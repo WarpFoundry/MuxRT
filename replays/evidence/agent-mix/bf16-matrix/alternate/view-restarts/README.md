@@ -5,7 +5,7 @@ CUTLASS and FlashInfer headers. The installed dense descriptors opt into
 `bf16_prefill_cache` and set `bf16_prefill_probe_tokens` to 96.
 The default deployment is unchanged.
 
-Run [the restart replay](../../../../../benchmarks/native_stock/bf16_view_restart.py)
+Run [the restart replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/bf16_view_restart.py)
 twice per checkpoint with the installed native-chat CLI path, original
 checkpoint directory, output JSON path and `--budget-mib` from the table.
 Each pass imports into a private directory and starts 14 sequential services

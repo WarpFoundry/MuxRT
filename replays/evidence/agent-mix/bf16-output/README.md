@@ -34,7 +34,7 @@ Each patch is relative to the preceding align step except align itself.
   for the probabilities. Its isolated historical patch is equivalent
   to the new rounded-query mode for these inputs.
 
-The [synthetic probe](probe.py) calls vLLM 0.35.0 standalone operators
+The [synthetic probe](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bf16-output/probe.py) calls vLLM 0.35.0 standalone operators
 with seed 74832. Counts in [probe.json](probe.json) are differing
 elements relative to each candidate. Rounding the residual before
 normalization reduced differences from 131879 to 1 at width 2560.
@@ -85,7 +85,7 @@ from release.
 ## Replay
 
 From the repository root with CUDA 13 and the toolchain and panel
-inputs in the [gate replay](../bf16-gate/replay.sh), set OUT to an
+inputs in the [gate replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bf16-gate/replay.sh), set OUT to an
 empty absolute output directory, PANELS to the directory containing
 the four question files, BIN20 to the rc20 executable, BF16 to the
 original Qwen3-4B checkpoint and VLLM_PYTHON to the vLLM interpreter.

@@ -41,7 +41,7 @@ Run `python3 -Bm replays.benchmarks.graph_baseline HOST CANDIDATE CHECKPOINT AUD
 for ONNX. Swap the deployment arguments for PT2. The forward and reverse
 JSON files contain the two reports. From AxonMill, run
 `python3 -Bm axonmill.compilers.compare_stream_workers --reverse-second FORWARD REVERSE`
-to reproduce each summary. Use [quality.py](../phase-layouts/quality.py)
+to reproduce each summary. Use [quality.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/quality.py)
 with the new worker and compare native IDs with the archived suite.
 
 The compressed files contain separate CUPTI profiles from AxonMill

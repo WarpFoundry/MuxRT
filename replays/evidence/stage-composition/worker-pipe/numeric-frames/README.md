@@ -17,7 +17,7 @@ Each binary ran four fresh service starts on CPUs 10–13 with four warmups and 
 | float | 4096 | 195.79 / 177.53 | 871.97 / 849.87 |
 | float | 32768 | 1708.49 / 1693.77 | 7086.41 / 7026.35 |
 
-A separate counterbalanced run kept the controller fixed and the output precomputed. Each mode ran four starts with 100 measured requests per size per start. At 1,536 floats, encoding the reply in Python on each turn changed active work from 71.81 to 467.44 µs and client time from 345.42 to 747.60 µs. The cached mode isolates the cost of returning an already encoded frame. The per-turn mode includes JSON encoding but omits model computation. [Fixture and command options](../../../../benchmarks/scheduler_ticks/stateless_outputs.py)
+A separate counterbalanced run kept the controller fixed and the output precomputed. Each mode ran four starts with 100 measured requests per size per start. At 1,536 floats, encoding the reply in Python on each turn changed active work from 71.81 to 467.44 µs and client time from 345.42 to 747.60 µs. The cached mode isolates the cost of returning an already encoded frame. The per-turn mode includes JSON encoding but omits model computation. [Fixture and command options](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/scheduler_ticks/stateless_outputs.py)
 
 ## Real model outputs
 

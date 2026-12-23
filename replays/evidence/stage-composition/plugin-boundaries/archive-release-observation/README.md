@@ -15,7 +15,7 @@ query. Each configuration used four process starts in before, after, after,
 before order on host CPUs 12–15, with 40 timed queries per start. The table
 shows pooled client medians in microseconds. These measurements include socket
 and JSON transport. [Raw samples](release-queries.json) ·
-[Replay](../../../../benchmarks/stage_composition/release_observation.py)
+[Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/release_observation.py)
 
 | Plans | Distinct releases | Before | After |
 | ---: | ---: | ---: | ---: |
@@ -43,7 +43,7 @@ package. Copy its decoder turn source into the root of a ZIP as
 `bc4a6cc5c5b49ebafcc107d4e60167cb5fb0abe7d3f70ee36f6779452720d183`.
 Add the ZIP to the worker interpreter's import path, apply the manifest delta
 and omit the original decoder turn file. Existing model weights and other
-providers stay in the release. [Manifest delta](speech-release.patch)
+providers stay in the release. [Manifest delta](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/stage-composition/plugin-boundaries/archive-release-observation/speech-release.patch)
 
 Run the calibration fixture using
 `python3 -m replays.runtime.installed_stage_profile WORKER MUXRT profile.json --archived-stage`.
@@ -118,7 +118,7 @@ medians were 21.84 and 21.93 ms and the ZIP medians were 23.65 and 23.46 ms.
 The previous best matching corpus median was 19.83 ms. These are per-utterance
 service times after warmup. [Per-utterance results](corpus.json.gz) ·
 [Historical comparison](corpus-history.json) ·
-[Corpus replay](../../../../benchmarks/stage_composition/whisper_decoder_corpus.py)
+[Corpus replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/whisper_decoder_corpus.py)
 
 A second replay reversed the start order to ZIP, package, package, ZIP and
 pinned the controller and workers to CPUs 0–7. The ZIP medians were 21.47 and

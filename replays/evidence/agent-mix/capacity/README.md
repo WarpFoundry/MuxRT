@@ -3,7 +3,7 @@
 Measured on an RTX 5060 Ti 16 GiB on 2026-12-15. The controller stayed
 unchanged. The new plugins were built from the sources through 4a3197f2.
 See [the earlier replay](../README.md) for inputs, arrival schedule and
-limitations. The [offline check](../../../benchmarks/native_stock/check_capacity.py)
+limitations. The [offline check](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_capacity.py)
 compares stored results, interpolation-free nearest-rank latency and grants.
 
 ## What changed

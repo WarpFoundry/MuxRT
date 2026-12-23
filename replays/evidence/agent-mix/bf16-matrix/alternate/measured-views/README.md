@@ -7,7 +7,7 @@ weights, full reductions, four sessions and packed decode projections.
 
 ## Isolated worker
 
-Run [bf16_views.py](../../../../../benchmarks/native_stock/bf16_views.py)
+Run [bf16_views.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/bf16_views.py)
 with the installed plugin, original checkpoint and result path. The
 fixture creates a temporary descriptor, pins single-copy storage and
 requests the same grant for both policies. Fixed placement keeps the

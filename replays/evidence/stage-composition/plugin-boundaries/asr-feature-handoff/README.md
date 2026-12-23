@@ -1,12 +1,12 @@
 # Yielding after Whisper feature extraction
 
-The experimental encoder provider captures log-mel extraction separately from input convolution. When the host signals a waiting peer, the worker can retain the spectrogram in the session, return progress and later restore it before convolution. The same service binary and default interactive policy ran both packages. The only changed stage binding was the encoder forward. [Package builder](../../../../../replays/benchmarks/stage_composition/whisper_package.py) · [Encoder implementation](../../../../../replays/benchmarks/stage_composition/whisper_encoder_turns.py)
+The experimental encoder provider captures log-mel extraction separately from input convolution. When the host signals a waiting peer, the worker can retain the spectrogram in the session, return progress and later restore it before convolution. The same service binary and default interactive policy ran both packages. The only changed stage binding was the encoder forward. [Package builder](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/whisper_package.py) · [Encoder implementation](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/whisper_encoder_turns.py)
 
 ## Handoff and session ownership
 
 On the RTX 5060 Ti the gated decision request ran immediately after the feature stage, followed by the rest of the encoder. The control yielded after input convolution. Both produced the same transcript and decision. The gate establishes ordering. Its one request per arm cannot estimate tail latency. [Service event order](gated.json)
 
-Four distinct waveforms reused the same graph buffers. The suspended feature stage retained 960,000 bytes on the GPU per paused session. One session was cancelled. Each completed encoding matched all 4,608,000 cross-attention elements from the eager reference. With the scheduling channel detached, the four runs had zero explicit stream synchronization calls in the turn iterator. [Per-session results](states.json) · [Interleaving test](../../../../../replays/benchmarks/stage_composition/whisper_encoder_states.py)
+Four distinct waveforms reused the same graph buffers. The suspended feature stage retained 960,000 bytes on the GPU per paused session. One session was cancelled. Each completed encoding matched all 4,608,000 cross-attention elements from the eager reference. With the scheduling channel detached, the four runs had zero explicit stream synchronization calls in the turn iterator. [Per-session results](states.json) · [Interleaving test](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/whisper_encoder_states.py)
 
 ## Four workloads on one GPU
 
@@ -45,4 +45,4 @@ python3 -m replays.benchmarks.stage_composition.whisper_encoder_handoff "$OUT/co
   --control-phase asr_encoder_input --split-phase asr_features
 ```
 
-The mixed replay uses the Qwen interactive position-table release and numeric-JSON BGE, with package-default turns, coincident arrivals, 120 ms audio target, package ASR non-pool allowance, cores 0 through 7 and the interactive scheduler. [Replay](../../../../../replays/benchmarks/decoder_contention/mixed.py) · [Frozen corpus driver](../../../../../replays/benchmarks/stage_composition/whisper_decoder_corpus.py)
+The mixed replay uses the Qwen interactive position-table release and numeric-JSON BGE, with package-default turns, coincident arrivals, 120 ms audio target, package ASR non-pool allowance, cores 0 through 7 and the interactive scheduler. [Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/decoder_contention/mixed.py) · [Frozen corpus driver](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/whisper_decoder_corpus.py)

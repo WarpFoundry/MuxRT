@@ -31,7 +31,7 @@ Both streams reproduced the frozen transcript and identical token IDs in
 every start. Their fixed grants survived the overlap. These times isolate the
 choice of the next runnable stream. Each recording still required multiple GPU
 turns. [Worker grants, events and outputs](speech-order.json.gz) ·
-[Replay](../../../../benchmarks/stage_composition/stream_dispatch_order.py)
+[Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/stream_dispatch_order.py)
 
 ## Host scheduling cost
 
@@ -53,7 +53,7 @@ CPU 12, the model worker to CPU 14 and the client to CPU 15. The medians were
 panels below measure performance with real forwards.
 [Service and admission samples](host-trials.json.gz) ·
 [Separate CPU samples](fixed-cpus.json.gz) ·
-[Service fixture](../../../../benchmarks/scheduler_ticks/benchmark.py)
+[Service fixture](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/scheduler_ticks/benchmark.py)
 
 ## Device regressions
 

@@ -12,7 +12,7 @@ Two controllers each performed 5,000 handoff selections after 100 warmups per ca
 | 64 | 280.2 | 160.7 |
 | 512 | 1368.3 | 180.9 |
 
-Run `cargo bench --locked -p dispatch --bench deadline_routes`. A socket regression also covers a real service handing off to a same-queue arrival, an independent route, and a streamed input competing with a hard deadline. The full Rust workspace passed 185 tests and the SDK-only configuration passed 20. [Benchmark](../../../../benchmarks/scheduler_ticks/deadline_routes.rs) · [Raw process measurements](cpu.json) · [Service regression](../../../../../tests/scheduler/arrival_yield.py)
+Run `cargo bench --locked -p dispatch --bench deadline_routes`. A socket regression also covers a real service handing off to a same-queue arrival, an independent route, and a streamed input competing with a hard deadline. The full Rust workspace passed 185 tests and the SDK-only configuration passed 20. [Benchmark](../../../../benchmarks/scheduler_ticks/deadline_routes.rs) · [Raw process measurements](cpu.json) · [Service regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/scheduler/arrival_yield.py)
 
 ## First prefill turn following idle time
 
@@ -25,7 +25,7 @@ The GPU was an RTX 5060 Ti. Four separate worker processes loaded the same stage
 | 1600-2 | 0.658 | 5.264 | 5.922 | 1.821 |
 | 0-2 | 0.045 | 0.986 | 1.031 | 1.024 |
 
-Each column is a median over ten observations. Every first boundary and hidden tensor matched the warmed reference in its own process. Reproduce with the qualified interactive position-table package, the optional model worker, and `--idle-ms 1600 --repeats 10` or `--idle-ms 0 --repeats 10`. The [measurement driver](../../../../benchmarks/stage_composition/prefill_first_turn.py) takes the package path, [frozen reference](../../../stage-composition/08b-short.jsonl.gz) and output path. [Paired samples](quiet-intervals.json.gz)
+Each column is a median over ten observations. Every first boundary and hidden tensor matched the warmed reference in its own process. Reproduce with the qualified interactive position-table package, the optional model worker, and `--idle-ms 1600 --repeats 10` or `--idle-ms 0 --repeats 10`. The [measurement driver](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/prefill_first_turn.py) takes the package path, [frozen reference](../../../stage-composition/08b-short.jsonl.gz) and output path. [Paired samples](quiet-intervals.json.gz)
 
 ## Shared GPU service and other devices
 

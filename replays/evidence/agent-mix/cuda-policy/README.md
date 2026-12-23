@@ -87,7 +87,7 @@ rc27 misses one quality floor and both phase targets.
 Use the repository root with CUDA 13, Python 3.11+, tokenizers and numpy.
 Set BIN26 and BIN27 to the unpacked CLI paths, SMALL and FLAGSHIP to the
 respective BF16 model directories, and VLLM_PYTHON to the vLLM 0.35.0
-interpreter. Supply the same four [panel files](../bf16-gate/replay.sh).
+interpreter. Supply the same four [panel files](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bf16-gate/replay.sh).
 The replay writes fresh results in the working directory. The checker
 below validates the archived files, including both sets of kernel timings.
 

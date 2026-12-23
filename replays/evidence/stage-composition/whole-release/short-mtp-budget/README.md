@@ -20,7 +20,7 @@ Each of four additional service starts loaded generation, Whisper, BGE and a dec
 
 The 32-round profile is qualified for dedicated short generation. Retain the shorter profile for this latency-sensitive mixed workload. Each nearest-rank P95 is the slowest of twelve observations. The two candidate starts had maximum audio delays of 52.20 and 87.06 ms. In the latter request, 52.41 ms went to ASR dispatch and 22.66 ms elapsed between turns. [Mixed timings](mixed.json) · [Request and scheduler traces](mixed-trials.json.gz)
 
-Use the [short-panel replay instructions](../short-turns/README.md). For contention run the [four-model harness](../../../../benchmarks/decoder_contention/mixed.py) with each generator package and identical peer packages, using `--package-default --coincident-arrivals --step-slice-ms 42 --response-target-ms 120`. Enable cooperative yields in both cases. Recalculate verification, throughput and cancellation results from the repository root.
+Use the [short-panel replay instructions](../short-turns/README.md). For contention run the [four-model harness](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/decoder_contention/mixed.py) with each generator package and identical peer packages, using `--package-default --coincident-arrivals --step-slice-ms 42 --response-target-ms 120`. Enable cooperative yields in both cases. Recalculate verification, throughput and cancellation results from the repository root.
 
 ```sh
 root=replays/evidence/stage-composition/whole-release

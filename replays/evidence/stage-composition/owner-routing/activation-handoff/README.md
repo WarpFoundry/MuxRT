@@ -4,7 +4,7 @@ The instance reports the negotiated execution mode after its model has loaded. T
 
 ## Foreground arrival with both replicas starting
 
-Two synthetic device queues share the service's serial startup lock. Both models have outstanding launches at arrival. The harness lets the cooperative model finish loading first, then opens a gate before its first committed work unit. Each background unit deliberately takes 4 ms. The timer starts at gate release and stops at the foreground reply. Four fresh starts per arm and condition ran on CPUs 12–15. These fixtures isolate scheduling delay. [Gate ordering](../../../../../tests/scheduler/terminal_handoff.py) · [Every observation](handoffs.json)
+Two synthetic device queues share the service's serial startup lock. Both models have outstanding launches at arrival. The harness lets the cooperative model finish loading first, then opens a gate before its first committed work unit. Each background unit deliberately takes 4 ms. The timer starts at gate release and stops at the foreground reply. Four fresh starts per arm and condition ran on CPUs 12–15. These fixtures isolate scheduling delay. [Gate ordering](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/scheduler/terminal_handoff.py) · [Every observation](handoffs.json)
 
 | Later owner | Previous median, ms | Current median, ms | Earlier owner work | Later owner work |
 | --- | ---: | ---: | --- | --- |

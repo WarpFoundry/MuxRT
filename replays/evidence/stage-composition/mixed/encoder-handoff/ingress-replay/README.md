@@ -31,4 +31,4 @@ The eight starts below used a fixed request of 2,666 input tokens across eight e
 | Whisper only | 67.20 | 410.14 | 28.38 | 26.55 | 337.18 |
 | Whisper and BGE | 64.88 | 408.97 | 26.57 | 23.93 | 339.32 |
 
-Each cell has two starts and twelve requests per role. The nearest-rank P95 is the largest of those twelve observations. All transcripts, decisions and generated tokens matched their controls. Maximum absolute embedding difference across cells was 1.04e-07. [Crossover summary](heavy-summary.json) · [All eight starts](heavy-starts.json.gz) · [Plan and fidelity checks](verify_profiles.py)
+Each cell has two starts and twelve requests per role. The nearest-rank P95 is the largest of those twelve observations. All transcripts, decisions and generated tokens matched their controls. Maximum absolute embedding difference across cells was 1.04e-07. [Crossover summary](heavy-summary.json) · [All eight starts](heavy-starts.json.gz) · [Plan and fidelity checks](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/stage-composition/mixed/encoder-handoff/ingress-replay/verify_profiles.py)

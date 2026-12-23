@@ -37,7 +37,7 @@ checkpoint exports, decompress the corresponding plan for each model
 and variant and use `muxrt import --graph` with `--batch-size 1 --plan`
 on each export. Set direct_stream to 16 turns with inherited placement.
 Use `audit-decoder-v1` with both folders and the original checkpoint.
-Run [replay.py](../phase-layouts/replay.py) with host, checkpoint,
+Run [replay.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/replay.py) with host, checkpoint,
 folder prefix, report path and the three names in ONNX order. Run
-[quality.py](../phase-layouts/quality.py) with step-suite as the reference
+[quality.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/quality.py) with step-suite as the reference
 directory and each provider pair as the body in a separate working tree.

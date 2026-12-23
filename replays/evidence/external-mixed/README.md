@@ -1,6 +1,6 @@
 # Mixed service with a separate strategy executable
 
-Run the [installed comparison](../../../builders/graph/README.md#替换离线策略)
+Run the [installed comparison](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#替换离线策略)
 with MuxRT version memory, AxonMill c9812cf and its executable
 evidence/external-mixed/strategy.py. The [fixed](fixed.json) and
 [external](external.json) reports share the same archives, optimizer,

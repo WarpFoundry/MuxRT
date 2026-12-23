@@ -2,7 +2,7 @@
 
 The e307b132 CUDA plugin keeps the original Qwen3-4B NVFP4 checkpoint
 and adds an optional second layout of QKV and gate/up matrices. The
-[implementation notes](../../../../extensions/dense-cuda/README.md#optional-nvfp4-decode-layouts)
+[implementation notes](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/extensions/dense-cuda/README.md#optional-nvfp4-projection-layouts)
 describe the format. The base reservation is 4,462 MiB. The full layout
 reserves 5,728 MiB (+1,266 MiB). With BF16 resident the resolver selected
 only QKV at 4,766 MiB alongside the 9,997 MiB BF16 layout. All plans have

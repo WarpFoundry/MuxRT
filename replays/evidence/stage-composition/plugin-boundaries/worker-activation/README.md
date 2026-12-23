@@ -1,6 +1,6 @@
 # Worker activation and plugin ownership
 
-The generic Python worker resolves the model, stage exports and runner adapters before constructing the model. During activation a single owner confirms the selected stage bindings and validates the final runner. Package-owned workers can use the same release namespace through `stage_loader`. The service and offline SDK test loads a worker three directories below the release root. An invalid selected export fails before the fixture allocates its model. A legacy worker can provide its release directory explicitly. [Public contract](../../../../../docs/model-packages.md#release-local-python-stage-implementations) · [Both entry points](../../../../../tests/plugins/stage_entrypoints.py)
+The generic Python worker resolves the model, stage exports and runner adapters before constructing the model. During activation a single owner confirms the selected stage bindings and validates the final runner. Package-owned workers can use the same release namespace through `stage_loader`. The service and offline SDK test loads a worker three directories below the release root. An invalid selected export fails before the fixture allocates its model. A legacy worker can provide its release directory explicitly. [Public contract](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#python-stage-implementations) · [Both entry points](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/stage_entrypoints.py)
 
 ## Four tasks on one GPU
 
@@ -25,7 +25,7 @@ On Intel AI Boost the built-in NPU queue and an external provider each loaded th
 
 ## Memory-profile identity
 
-Four starts used the same projection release, worker path, adapter and user configuration. A private copy of the engine loader supplied a one-byte allocation for the first two starts and a 64 MiB allocation for the last two. The test held the loader file size and timestamp constant while replacing its contents. The first start measured each variant and the next reused its measurement. Both variants returned the same output. [Memory-profile keys and observed tensor storage](sdk-profile.json) · [Regression fixture](../../../../runtime/installed_stage_profile.py)
+Four starts used the same projection release, worker path, adapter and user configuration. A private copy of the engine loader supplied a one-byte allocation for the first two starts and a 64 MiB allocation for the last two. The test held the loader file size and timestamp constant while replacing its contents. The first start measured each variant and the next reused its measurement. Both variants returned the same output. [Memory-profile keys and observed tensor storage](sdk-profile.json) · [Regression fixture](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/runtime/installed_stage_profile.py)
 
 ## Language and multimodal packages
 

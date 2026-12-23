@@ -23,7 +23,7 @@ D=replays/evidence/graph-checkpoint/sdpa-resident
 PYTHONPATH="$AXON" python3 -B "$D/recheck.py"
 ```
 
-重新采集使用[共驻实验](../../../../builders/graph/README.md)的 resident.cu 编译命令。HOST 为解包后的 bin/muxrt，OPT 为独立优化器，WORK 是空目录。SMOL 和 QWEN 指向各自的检查点。不同机器或重建工具后选择可能不同。
+重新采集使用[共驻实验](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md)的 resident.cu 编译命令。HOST 为解包后的 bin/muxrt，OPT 为独立优化器，WORK 是空目录。SMOL 和 QWEN 指向各自的检查点。不同机器或重建工具后选择可能不同。
 
 ```sh
 for name in smol qwen; do

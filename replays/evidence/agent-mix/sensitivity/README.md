@@ -57,7 +57,7 @@ The selected artifact reduced median divergence to 0.000124 from
 selected artifact's total divergence of 0.140. These results limit
 the value of summing single-group sensitivities.
 
-Use the [mixed replay](../bfprobe/replay.sh) with MIX pointing to this
+Use the [mixed replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bfprobe/replay.sh) with MIX pointing to this
 checkpoint and the same four panel files and CLI versions. Preserve
 the original BF16 traces in the boundary archive. The direct phase run
 used three passes on one RTX 5060 Ti with one outstanding request, 16

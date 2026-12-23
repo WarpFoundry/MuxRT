@@ -1,6 +1,6 @@
 # Stage selection in package-owned inference
 
-The deployment selects a release and profile. The plan resolves compatible stage providers. During LOAD the worker installs their callables and reports its actual bindings. The owner of the model state sets the call order and the points at which execution can yield. Model-specific providers in this comparison belong to the release. The machine scheduler supplies the fixed grant and dispatch budget. [Architecture](../../../../../docs/multi-model-execution.md) · [Package ABI](../../../../../docs/model-packages.md#release-local-python-stage-implementations)
+The deployment selects a release and profile. The plan resolves compatible stage providers. During LOAD the worker installs their callables and reports its actual bindings. The owner of the model state sets the call order and the points at which execution can yield. Model-specific providers in this comparison belong to the release. The machine scheduler supplies the fixed grant and dispatch budget. [Architecture](../../../../../docs/multi-model-execution.md) · [Package ABI](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#python-stage-implementations)
 
 ## Language models
 

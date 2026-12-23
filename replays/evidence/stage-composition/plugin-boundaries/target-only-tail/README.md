@@ -4,7 +4,7 @@
 
 The catalog builder read the deployed 8B package once while resolving its ordinary and speculative profiles. The package listed 14,926,607,407 bytes of code and model files. In control/candidate/candidate/control order, catalog generation took 7.57, 1.52, 1.53 and 3.01 seconds. The filesystem cache was left warm between starts. The first control is reported separately because its initial cache state was uncontrolled. After normalizing only the repository checkout prefix, all four complete catalogs had the same digest. These timings end at catalog emission. They exclude model loading and inference. [Catalog starts](catalog-times.json)
 
-A separate regression counted file digests during one build for three placements. The resolver read the implementation once, produced three independent sets of limits and read it again after an on-disk update in the next build. Mutating the first plan's artifact metadata left the second plan intact. [Regression](../../../../../tests/plugins/local_stage_placement.py)
+A separate regression counted file digests during one build for three placements. The resolver read the implementation once, produced three independent sets of limits and read it again after an on-disk update in the next build. Mutating the first plan's artifact metadata left the second plan intact. [Regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/local_stage_placement.py)
 
 ## One remaining output on the target
 
@@ -24,7 +24,7 @@ Each control proposed 22 tokens on the second case, with room for only one furth
 
 For the catalog comparison, use the same local deployment with two rows selecting the same package path and its `ar` and `dspark` profiles. Run `tools/catalog.py --deployment "$DEPLOYMENT"` from each checkout with a fixed inventory through `MUXRT_DEVICE_INVENTORY`. Time process startup through successful output, keep all returned plans and compare normalized catalogs.
 
-For the device comparison, use the original associative-rank short and long 8B packages. Materialize a separate release for each arm using the [release fixture](../../../../benchmarks/stage_composition/release_files.py) to replace just `dspark.py` with the corresponding version of [the decoder](../../../../../src/plugins/llm/decoding/dspark.py). Retain all other release files. Set `TMPDIR` to a local filesystem with adequate space for the model. Pin both workers to CPUs 0–7.
+For the device comparison, use the original associative-rank short and long 8B packages. Materialize a separate release for each arm using the [release fixture](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/release_files.py) to replace just `dspark.py` with the corresponding version of [the decoder](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/plugins/llm/decoding/dspark.py). Retain all other release files. Set `TMPDIR` to a local filesystem with adequate space for the model. Pin both workers to CPUs 0–7.
 
 ```sh
 python3 -m replays.benchmarks.stage_composition.dflash_terminal target/release/muxrt \
@@ -43,7 +43,7 @@ The 3B Omni Thinker bound audio, vision and text stages in one CUDA worker. Imag
 
 The Rust workspace passed 210 tests. The standalone SDK passed 22 with default features disabled, and its normal dependency tree excluded the machine dispatcher. Python checks covered plugin binding, replacement failure and late replies, package identity, multi-queue placement, and the optional DSpark target reference.
 
-The same two catalog profiles also ran through real shared-service admission. The speculative profile held 15,360 MiB of CUDA memory and 2,048 MiB of host memory. Starting the ordinary profile produced a CUDA shortfall of 14,869 MiB and a `skipped_capacity` receipt. The first worker kept its PID and reservation and returned the same two reference tokens before and after the attempted start. This exercises the separation between a shared release identity and an instance's private resource grant. [Admission receipt](grants.json) · [Service replay](../../../../integration/shared_release_grants.py)
+The same two catalog profiles also ran through real shared-service admission. The speculative profile held 15,360 MiB of CUDA memory and 2,048 MiB of host memory. Starting the ordinary profile produced a CUDA shortfall of 14,869 MiB and a `skipped_capacity` receipt. The first worker kept its PID and reservation and returned the same two reference tokens before and after the attempted start. This exercises the separation between a shared release identity and an instance's private resource grant. [Admission receipt](grants.json) · [Service replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/integration/shared_release_grants.py)
 
 ## Full generation panels
 

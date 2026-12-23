@@ -35,5 +35,5 @@ trap 'rm -r -- "$work"' EXIT
 The original run also passed verification with the trusted runtime archive.
 Substituting the import host digest into the Torch mixed service record
 failed validation. The archives and exports were temporary. Follow the
-[installed suite instructions](../../../../builders/graph/README.md#分开验收构建机与轻量部署机)
+[installed suite instructions](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#分开验收构建机与轻量部署机)
 to generate a new pair of reports with a fresh set of matching archives.

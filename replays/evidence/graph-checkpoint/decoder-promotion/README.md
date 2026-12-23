@@ -35,6 +35,6 @@ r=replays/evidence/graph-checkpoint
 
 Expect exit 1 and [no selection](selection.json). Reproduce the
 [fixed quality](answers.json) and [performance](perf.json) inputs with
-the [two-frontend recipe](../../../../builders/graph/README.md#外部策略的双入口性能与质量对照)
+the [two-frontend recipe](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#外部策略的双入口性能与质量对照)
 omitting the three external strategy flags. The [single-trial gate](parity.json)
 is retained for inspection. No deployment was promoted.

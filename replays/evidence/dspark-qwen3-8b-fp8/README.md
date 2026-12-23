@@ -15,7 +15,7 @@ Independent AR and both DSpark implementations differed on five of the 14 distin
 
 Two warmup requests preceded each timed arm. The first timed panel ran at 52.66 tokens/s for the official implementation and 64.90 for the selected package. Pooling the following four repeats gives 95.92 and 105.96 tokens/s, respectively, a 10.47% gain. All five repeats are included in the reported 94.06 and 82.38.
 
-The target is Qwen's official 8B FP8 checkpoint and the trained draft is DeepSeek's BF16 block-7 checkpoint. The DeepSpec paper used a BF16 target. These measurements use Transformers' native fine-grained FP8 Triton implementation on SM120. The same fourteen raw prompts were rendered with the 8B tokenizer and chat template. The resulting token identifiers also matched the earlier Qwen3-4B panel byte for byte. [Setup and pinned revisions](../../benchmarks/dspark/README.md) · [4B results](../dspark-qwen3-4b/README.md)
+The target is Qwen's official 8B FP8 checkpoint and the trained draft is DeepSeek's BF16 block-7 checkpoint. The DeepSpec paper used a BF16 target. These measurements use Transformers' native fine-grained FP8 Triton implementation on SM120. The same fourteen raw prompts were rendered with the 8B tokenizer and chat template. The resulting token identifiers also matched the earlier Qwen3-4B panel byte for byte. [Setup and pinned revisions](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/dspark/README.md) · [4B results](../dspark-qwen3-4b/README.md)
 
 Stage the selected package on the filesystem containing both downloaded checkpoints. Set `AXON_RUNTIME` to AxonMill's `axonmill/runtime` directory.
 

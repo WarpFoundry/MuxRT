@@ -67,11 +67,11 @@ versus 155/384 on original BF16.
 ## Reproduction
 
 From a clean repository root supply the four panel files used by the
-[previous mixed replay](../bfprobe/replay.sh) plus absolute paths BIN20,
+[previous mixed replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bfprobe/replay.sh) plus absolute paths BIN20,
 BIN24, BF16 and MIX for the two CLI versions, the original model and
 the sensitivity-selected mixed model. Run
 `bash replays/evidence/agent-mix/bf16-tile/replay.sh` with CUDA 13 and
-the plugin build prerequisites. The [CPU checker](../../../benchmarks/native_stock/check_bf16_tile.py)
+the plugin build prerequisites. The [CPU checker](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_bf16_tile.py)
 verifies the archived configurations, prior outputs, question digests,
 trial timings and kernel cases. Run it with
 `python3 replays/benchmarks/native_stock/check_bf16_tile.py replays/evidence/agent-mix/bf16-tile`.

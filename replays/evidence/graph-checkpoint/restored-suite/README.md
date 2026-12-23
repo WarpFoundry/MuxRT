@@ -40,7 +40,7 @@ test "$rc" = 1 && cmp replay.json "$D/suite.json"
 ```
 
 For a fresh measurement with the original installation, use the
-[qualification environment](../../../../docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
+[qualification environment](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
 and a new output directory. ORIGINAL is Qwen3-0.6B and OTHER is SmolLM2-135M-Instruct.
 
 ```sh

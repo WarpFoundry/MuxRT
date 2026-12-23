@@ -105,7 +105,7 @@ python "$T/check_client_burst.py" "$e/mixed" "$BF" bf16 --stream
 
 ## All 32 short tasks
 
-The [separate replay](../../../../benchmarks/native_stock/short_tasks.py)
+The [separate replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/short_tasks.py)
 retains every short question from the mixed panel in its original
 relative order. Each group of four has lengths 52, 33, 61 and 38.
 Adjacent pairs total 85 and 99 tokens, so both native openings are

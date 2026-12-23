@@ -1,6 +1,6 @@
 # Eight additional MMLU-Pro subjects on Qwen3-4B BF16
 
-The [original six-subject sampler](../../../../benchmarks/native_stock/channel_panel.py)
+The [original six-subject sampler](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/channel_panel.py)
 selects business, economics, history, math, philosophy and psychology.
 This replay covers biology, chemistry, computer science, engineering,
 health, law, other and physics, with 64 distinct questions each.

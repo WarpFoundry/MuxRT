@@ -14,7 +14,7 @@ The native eight-token example exercises the optional generation runner, transac
 
 ## Single-device compatibility
 
-After running each request alone, the harness submitted the three foreground jobs 100 ms after Qwen started. All four outputs matched isolated execution and passed the [reference checks](../../../tests/harness/four_gpu_tasks.py). Every foreground turn fell inside the Qwen turn range.
+After running each request alone, the harness submitted the three foreground jobs 100 ms after Qwen started. All four outputs matched isolated execution and passed the [reference checks](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/harness/four_gpu_tasks.py). Every foreground turn fell inside the Qwen turn range.
 
 | Model | First turn | Last turn | Elapsed ms |
 |---|---:|---:|---:|
@@ -23,7 +23,7 @@ After running each request alone, the harness submitted the three foreground job
 | Kev-0.8b | 92 | 93 | 132.37 |
 | Whisper-tiny | 94 | 118 | 192.17 |
 
-One [latent denoiser trial](../../benchmarks/stage_composition/diffusion_batches.py) matched all 160 measured outputs against eight serial inputs. Widths 1 through 4 accounted for 174, 8, 14 and 62 dispatches respectively. The same resident plan retained its 768 MiB host and 420 MiB GPU reservation.
+One [latent denoiser trial](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/diffusion_batches.py) matched all 160 measured outputs against eight serial inputs. Widths 1 through 4 accounted for 174, 8, 14 and 62 dispatches respectively. The same resident plan retained its 768 MiB host and 420 MiB GPU reservation.
 
 ## Reproduction
 

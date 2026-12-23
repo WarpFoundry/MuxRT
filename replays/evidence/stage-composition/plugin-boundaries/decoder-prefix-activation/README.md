@@ -2,7 +2,7 @@
 
 The Whisper release can capture greedy decoder initialization for a declared prompt width during startup. The decoder uses fresh language tokens and current encoder output on each replay. It retains the existing token graph and its exclusive cache lease. A different prompt width uses eager initialization. A second live utterance still uses private decoding state. The selected prefix provider was built from reference-model package commit `15da78c`. Graphs are instance-local. The dispatcher receives the same scheduling boundaries as before.
 
-The common Python worker now snapshots legacy readiness callbacks at load. Otherwise a callback could replace itself in the runner's dictionary and send a second startup case to a different implementation. The protocol regression exercises both a plain runner and a runner with a device backing receipt. [Activation](../../../../../src/platform/python/runtime/activation.py) · [Regression](../../../../../tests/runtime/activation_reload.py)
+The common Python worker now snapshots legacy readiness callbacks at load. Otherwise a callback could replace itself in the runner's dictionary and send a second startup case to a different implementation. The protocol regression exercises both a plain runner and a runner with a device backing receipt. [Activation](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/platform/python/runtime/activation.py) · [Regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/runtime/activation_reload.py)
 
 ## Decoder initialization
 
@@ -14,7 +14,7 @@ Each of four fresh processes warmed ten rounds, then measured 80 starts per inpu
 | Chinese, four tokens | 1282.8 | 1203.6 |
 | Three tokens, eager path | 1290.0 | 1302.7 |
 
-The graph's startup probe confirmed the first predicted token and position against eager initialization before accepting requests. Graph ownership, the last valid position (447), cancellation followed by reacquisition, and independent overlapping decoders all passed. These comparisons include both output tokens and the shorter prompt path. [Per-start samples, readiness and state checks](timed-states.json.gz) · [Benchmark](../../../../benchmarks/stage_composition/whisper_sequence_sessions.py)
+The graph's startup probe confirmed the first predicted token and position against eager initialization before accepting requests. Graph ownership, the last valid position (447), cancellation followed by reacquisition, and independent overlapping decoders all passed. These comparisons include both output tokens and the shorter prompt path. [Per-start samples, readiness and state checks](timed-states.json.gz) · [Benchmark](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/whisper_sequence_sessions.py)
 
 ## Complete requests
 

@@ -62,7 +62,7 @@ The multimodal package reproduced its archived text for image, audio and joint i
 
 ## Reproduction
 
-Run the catalog comparison with the same warm service, CPU list and per-start arguments for each binary. Use catalog sizes 1, 128 and 512. Reverse the size order on alternate starts. The benchmark emits request times and first-step samples for every role. [Benchmark](../../../../benchmarks/scheduler_ticks/benchmark.py)
+Run the catalog comparison with the same warm service, CPU list and per-start arguments for each binary. Use catalog sizes 1, 128 and 512. Reverse the size order on alternate starts. The benchmark emits request times and first-step samples for every role. [Benchmark](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/scheduler_ticks/benchmark.py)
 
 ```sh
 taskset -c 12-15 python3 replays/benchmarks/scheduler_ticks/benchmark.py \
@@ -70,4 +70,4 @@ taskset -c 12-15 python3 replays/benchmarks/scheduler_ticks/benchmark.py \
   --plans "$PLANS" --output "$RESULT"
 ```
 
-For the language replay use the preceding frozen reference, deployment and output limits, pass the original explicit stops, and add `--record-service-times`. For the mixed workload use the preceding prepared-input qualification settings. The release and initial indexed executable have identical machine code in the ELF .text section. Their full-file SHA-256 digests and the section digest appear in the summary. [Panel driver](../../../../benchmarks/stage_composition/panel.py) · [Mixed replay configuration](../../mixed/embedding-row-turns/prepared-inputs/README.md#reproduction)
+For the language replay use the preceding frozen reference, deployment and output limits, pass the original explicit stops, and add `--record-service-times`. For the mixed workload use the preceding prepared-input qualification settings. The release and initial indexed executable have identical machine code in the ELF .text section. Their full-file SHA-256 digests and the section digest appear in the summary. [Panel driver](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/panel.py) · [Mixed replay configuration](../../mixed/embedding-row-turns/prepared-inputs/README.md#reproduction)

@@ -73,7 +73,7 @@ SmolLM2-135M-Instruct, reference first / native first, were as follows.
 | vLLM 0.35.0 | 112.09 / 90.81 | 11.75 / 11.95 | 17.42 / 17.91 | 612 / 688 |
 | SGLang 1.0.0 | 78.49 / 54.30 | 4.29 / 4.24 | 9.13 / 8.38 | 612 / 1372 |
 
-The [parent verifier](../verify.py) checked all twelve external order
+The [parent verifier](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bf16-matrix/paged-readout/verify.py) checked all twelve external order
 results across three builds. Native sequences with BF16 scores were
 unchanged across those measurements. Answer counts were still 1/32
 for all engines, which limits the quality claim. All four latest

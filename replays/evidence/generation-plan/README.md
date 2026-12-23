@@ -2,7 +2,7 @@
 
 在 RTX 5060 Ti、驱动 595.112.07 上比较 MuxRT、vLLM 0.35.0 和 SGLang 1.0.0。使用同一份 Qwen3-0.6B 与 tokenizer，权重 SHA-256 为 `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`。配置为单卡、未剪枝、无量化或投机解码、BF16 权重和 KV、关闭 BF16 低精度归约、贪心采样。上下文 1024，四个会话，KV 页长 16。MuxRT 未开启前缀复用，两个对照引擎关闭前缀缓存。
 
-测量复用 [client_burst.py](../../benchmarks/native_stock/client_burst.py) 的相同 JSON 行客户端。在初始化和一次预热后，每批并发四个请求，八批共 32 道确定答案题。交替运行单输出和 64 token 流式请求。先运行两个外部引擎，再运行两次 MuxRT，最后按相反顺序运行两个外部引擎。两组对照共用同一对 MuxRT 测量。表内斜线依次列出对照先跑和 MuxRT 先跑的结果。
+测量复用 [client_burst.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/client_burst.py) 的相同 JSON 行客户端。在初始化和一次预热后，每批并发四个请求，八批共 32 道确定答案题。交替运行单输出和 64 token 流式请求。先运行两个外部引擎，再运行两次 MuxRT，最后按相反顺序运行两个外部引擎。两组对照共用同一对 MuxRT 测量。表内斜线依次列出对照先跑和 MuxRT 先跑的结果。
 
 | 预算 MiB | 引擎与布局 | 首 token 阶段输入 tok/s | 流式解码 tok/s | 端到端输出 tok/s | 峰值 MiB |
 |---|---|---:|---:|---:|---:|

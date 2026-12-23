@@ -10,4 +10,4 @@ The CPU crossover measured the routing-only controller and the same controller w
 | 8,192 | 836.2 | 853.1 | 977.7 | 955.4 |
 | 65,536 | 7,218.5 | 6,957.7 | 7,434.7 | 7,166.8 |
 
-[Binary identities and timings](payloads.json) · [Raw calls](payload-trials.json.gz) · [Replay driver](../../../../benchmarks/scheduler_ticks/request_inputs.py)
+[Binary identities and timings](payloads.json) · [Raw calls](payload-trials.json.gz) · [Replay driver](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/scheduler_ticks/request_inputs.py)

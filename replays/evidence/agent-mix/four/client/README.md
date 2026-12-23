@@ -7,12 +7,12 @@ those series separate.
 
 ## Protocol
 
-The [client](../../../../benchmarks/native_stock/client_burst.py) writes
+The [client](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/client_burst.py) writes
 one JSON line containing four requests and stops the clock after reading
 four final response lines, before parsing the replies. Serialization of
 the input batch, checkpoint loading, and one warmup at each output length
 are excluded. Server overhead is included. MuxRT uses the packaged
-`run` service without tracing. The [vLLM adapter](../../../../benchmarks/native_stock/client_vllm.py)
+`run` service without tracing. The [vLLM adapter](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/client_vllm.py)
 uses AsyncLLM with final-only token IDs and a Python JSON transport.
 These are service measurements. Adapter overhead can affect small gaps.
 
@@ -57,7 +57,7 @@ for mode in bf16 nvfp4; do
 done
 ```
 
-The [checker](../../../../benchmarks/native_stock/check_client_burst.py)
+The [checker](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_client_burst.py)
 also reads compressed receipts from this directory. It returns nonzero
 when a point estimate for either phase fails to improve in either order
 or when any correct vLLM response is lost. Its 95% paired bootstrap

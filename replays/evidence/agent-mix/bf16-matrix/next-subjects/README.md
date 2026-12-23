@@ -1,6 +1,6 @@
 # Qwen3-4B BF16 post-attention reduction on 896 additional questions
 
-The [sampler](../../../../benchmarks/native_stock/next_subjects.py) excludes
+The [sampler](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/next_subjects.py) excludes
 2,048 distinct question IDs from six earlier label files. The two
 [512-question formats](../unseen-subjects/README.md) share IDs.
 From the same local MMLU-Pro test split the sampler takes 64 remaining

@@ -26,7 +26,7 @@ submission. Both tests supplied 2,048 MiB before cold startup, enough for the
 new grant and any outstanding part of the active grant. A scheduling hint gives
 the foreground an opportunity to run. The launcher checks free memory and
 lifetime grants across cooperating processes before admitting it.
-[GPU receipts](handoff.json) · [Reproduction](../../../../scheduler/fixed_handoff.py)
+[GPU receipts](handoff.json) · [Reproduction](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/scheduler/fixed_handoff.py)
 
 The dispatcher regression also covers an NPU queue backed by a separate CPU
 memory domain, and an elastic owner. On the physical Intel NPU, the earlier

@@ -56,7 +56,7 @@ D=replays/evidence/graph-checkpoint/hyperflare-design
 
 2026-12-22。RTX 5060 Ti，驱动 595.112.07。使用 SmolLM2-135M 的 640 行 BF16 增量图，权重 SHA-256 为 `2a6efdc731caec88a3b6bdd4e052e7f0e082416c12c3ab53408880eccb587526`。对单槽图重新检查四槽工作空间及执行计划。三种策略使用同一实验宿主、原生执行器和权重。默认策略 full 只限制宽度为 4。prefix 另设每批输入总量 256，要求连续票序。fill 使用同一总量，遇到放不下的同伴继续扫描当前票序窗口。256 是人为施加的压力条件，当前 GPU 可以运行不加该限制的部署。
 
-[回放脚本](../../../benchmarks/graph_opening.py)分别运行[正序](opening-report.json.gz)和[倒序](opening-reverse.json.gz)启动的三个常驻宿主，按轮转策略调度。每个请求用递增合成 token ID，贪心生成 17 个 token。每种输入先预热两轮，再将三个宿主的六种执行顺序各运行两轮。下表统计一次写入所有请求到读完所有结果的耗时中位数，单位 ms。斜线两侧分别为正序和倒序启动。单独开启 trace 重放同一工作负载，不将诊断时间混入测速。五组输入在所有策略及两次启动中输出摘要一致。
+[回放脚本](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/graph_opening.py)分别运行[正序](opening-report.json.gz)和[倒序](opening-reverse.json.gz)启动的三个常驻宿主，按轮转策略调度。每个请求用递增合成 token ID，贪心生成 17 个 token。每种输入先预热两轮，再将三个宿主的六种执行顺序各运行两轮。下表统计一次写入所有请求到读完所有结果的耗时中位数，单位 ms。斜线两侧分别为正序和倒序启动。单独开启 trace 重放同一工作负载，不将诊断时间混入测速。五组输入在所有策略及两次启动中输出摘要一致。
 
 | 输入长度 | full | prefix | fill | fill 快于 prefix | fill 快于 full |
 |---|---:|---:|---:|---:|---:|

@@ -66,7 +66,7 @@ panels regressed. This patch is excluded from the release.
 From the repository root, use CUDA 13, the plugin build dependencies
 and Python 3.11+ with tokenizers and numpy. Set BIN20 and BIN26 to
 the corresponding absolute CLI paths and BF16 to the original model
-directory. Use the same four panel files as [the preceding replay](../bf16-gate/replay.sh).
+directory. Use the same four panel files as [the preceding replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bf16-gate/replay.sh).
 The replay writes fresh files in the current directory. The checker below
 uses the archived data.
 

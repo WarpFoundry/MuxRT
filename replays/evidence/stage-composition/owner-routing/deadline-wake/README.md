@@ -15,7 +15,7 @@ Each host measurement polls the next hard deadline and processes expiry through 
 | 512 | 0 | 2,323.0 ns | 3.1 ns |
 | 512 | 1 | 2,259.2 ns | 96.0 ns |
 
-A separate line-oriented service test admitted 256 requests behind a gated CPU worker. Timing began at gate release and ended after the client checked the final reply. Every request ID returned once. Four fresh starts per build each performed six drains per condition, on CPUs 12–15. Without a hard deadline the pooled medians were 19.35 and 19.22 ms. With a hard deadline they were 21.55 and 21.59 ms. End-to-end time includes ranking, IPC, the no-op worker and result delivery. [Service harness](../../../../benchmarks/scheduler_ticks/deadline_backlog.py) · [All 96 drains](cpu.json)
+A separate line-oriented service test admitted 256 requests behind a gated CPU worker. Timing began at gate release and ended after the client checked the final reply. Every request ID returned once. Four fresh starts per build each performed six drains per condition, on CPUs 12–15. Without a hard deadline the pooled medians were 19.35 and 19.22 ms. With a hard deadline they were 21.55 and 21.59 ms. End-to-end time includes ranking, IPC, the no-op worker and result delivery. [Service harness](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/scheduler_ticks/deadline_backlog.py) · [All 96 drains](cpu.json)
 
 ## Expiry, resource ownership and recovery
 
@@ -55,4 +55,4 @@ python3 -m replays.benchmarks.decoder_contention.mixed \
   --worker-cpus 0 1 2 3 4 5 6 7 --asr-outside-pool-mib
 ```
 
-Run the GPU trials serially with the deployment and release revisions in the receipts. Set `MUXRT_COOPERATIVE_YIELD=1` for the mixed replay. The ASR memory partition comes from the installed release. [Frozen language panel driver](../../../../benchmarks/stage_composition/panel.py) · [Historical comparison](../../../../benchmarks/decoder_contention/historical_rates.py)
+Run the GPU trials serially with the deployment and release revisions in the receipts. Set `MUXRT_COOPERATIVE_YIELD=1` for the mixed replay. The ASR memory partition comes from the installed release. [Frozen language panel driver](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/panel.py) · [Historical comparison](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/decoder_contention/historical_rates.py)

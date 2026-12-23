@@ -13,11 +13,11 @@ One projection release declared the public helper module in its memory profile. 
 | Changed implementation | 1, cached | 67,108,864, measured |
 | Same changed implementation | 1, cached | 67,108,864, cached |
 
-The earlier probe identified the public import file. The updated probe follows the implementation modules exported by the ABI and includes them in the cached measurement's identity. A release can list its own additional dependencies in `memory_profile.python_modules`. The fixture remained within its startup budget throughout. It demonstrates reuse of a stale measurement, without inducing an out-of-memory failure. [Device receipts](profile.json) · [Fingerprinting](../../../../../src/platform/python/runtime/python_identity.py) · [Fixture](../../../../runtime/installed_stage_profile.py)
+The earlier probe identified the public import file. The updated probe follows the implementation modules exported by the ABI and includes them in the cached measurement's identity. A release can list its own additional dependencies in `memory_profile.python_modules`. The fixture remained within its startup budget throughout. It demonstrates reuse of a stale measurement, without inducing an out-of-memory failure. [Device receipts](profile.json) · [Fingerprinting](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/platform/python/runtime/python_identity.py) · [Fixture](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/runtime/installed_stage_profile.py)
 
 ## Decoder costs
 
-The tree helper selects the first matching child in proposal order and advances along that path. A regression covers siblings proposing the same token. The linear experiment iterates proposals and predictions together and preserves the accepted count at an EOS, mismatch or token cap. Both algorithms run inside the worker. [Implementation](../../../../../src/plugins/llm/decoding/verification.py) · [Tree and row tests](../../../../../tests/plugins/speculative_tree.py)
+The tree helper selects the first matching child in proposal order and advances along that path. A regression covers siblings proposing the same token. The linear experiment iterates proposals and predictions together and preserves the accepted count at an EOS, mismatch or token cap. Both algorithms run inside the worker. [Implementation](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/plugins/llm/decoding/verification.py) · [Tree and row tests](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/speculative_tree.py)
 
 A CPU 14 benchmark repeated each input 20,000 times per sample in control/candidate/candidate/control order over three cycles. An 11-position main tree path took 2.944 / 0.947 µs (earlier / updated). An alternate path took 1.042 / 0.336 µs. For 15 accepted linear proposals, medians were 0.846 / 0.730 µs. These values isolate traversal of host-visible token IDs. They exclude model execution, GPU readback and service transport. [All inputs, returned paths and timings](host.json)
 
@@ -35,7 +35,7 @@ python3 -m replays.runtime.installed_stage_profile "$WORKER" target/release/muxr
   "$OUT/profile.json" --change-verifier
 ```
 
-The throughput measurements use the [public service panel](../../../../benchmarks/stage_composition/panel.py) with the frozen packages, original output budgets and explicit stop IDs. Each measured service pins the worker to CPUs 0–7. The startup receipts record the controller digest, release, device, fixed grants, stage bindings and output digest. [Panel comparison](final-panel.json) · [Other starts](repeat-rates.json)
+The throughput measurements use the [public service panel](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/panel.py) with the frozen packages, original output budgets and explicit stop IDs. Each measured service pins the worker to CPUs 0–7. The startup receipts record the controller digest, release, device, fixed grants, stage bindings and output digest. [Panel comparison](final-panel.json) · [Other starts](repeat-rates.json)
 
 ## Frozen service workloads
 
@@ -45,7 +45,7 @@ Two four-model service starts completed twelve scheduled requests per role in to
 
 ## Ownership of model state
 
-The CUDA provider owns the physical KV pages, per-stream completion events and format-specific buffers. The shared prefix index references those pages and the dispatcher accounts for the grant. Native and INT8 page tests exercised forked tails, two asynchronous readers, page reuse and final release. Both formats returned to zero pool bytes. The proposal index now lives with the decoding implementations that use it. Published ABI imports resolve to the same class objects as the provider imports. Old catalogs naming those modules include the underlying implementation in the cached profile identity. [CUDA implementation](../../../../../src/plugins/devices/cuda/kv_pages.py) · [Concurrent reader receipts](cuda-pages.json) · [Decoding index](../../../../../src/plugins/llm/decoding/continuations.py)
+The CUDA provider owns the physical KV pages, per-stream completion events and format-specific buffers. The shared prefix index references those pages and the dispatcher accounts for the grant. Native and INT8 page tests exercised forked tails, two asynchronous readers, page reuse and final release. Both formats returned to zero pool bytes. The proposal index now lives with the decoding implementations that use it. Published ABI imports resolve to the same class objects as the provider imports. Old catalogs naming those modules include the underlying implementation in the cached profile identity. [CUDA implementation](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/plugins/devices/cuda/kv_pages.py) · [Concurrent reader receipts](cuda-pages.json) · [Decoding index](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/plugins/llm/decoding/continuations.py)
 
 ## Locating verification cost
 

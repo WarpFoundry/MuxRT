@@ -1,6 +1,6 @@
 # Direct token delivery on four concurrent requests
 
-The [same client](../../../../../benchmarks/native_stock/client_burst.py)
+The [same client](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/client_burst.py)
 used for the [final-only comparison](../README.md) now measures every
 token of the full 64-token response. Both services use one JSON line
 per delivered token. The final line carries the complete sequence and
@@ -47,7 +47,7 @@ for mode in bf16 nvfp4; do
 done
 ```
 
-The [checker](../../../../../benchmarks/native_stock/check_client_burst.py)
+The [checker](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_client_burst.py)
 can read the compressed runs in this directory. It checks both phase
 rates and per-item retention in each order. The paired 95% intervals
 resample whole groups, including the number of tokens delivered after

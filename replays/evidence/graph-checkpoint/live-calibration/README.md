@@ -45,7 +45,7 @@ For each checkpoint use a new output directory under PAIRS.
   --output "$PAIRS/$NAME"
 ```
 
-Run the [suite](../../../../docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
+Run the [suite](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
 with prebuilt pairs smol and qwen, the Qwen tokenizer as original,
 a fresh bundle output, vLLM 0.35.0 and SGLang 1.0.0. For CPU-only
 verification from the MuxRT root use the following.

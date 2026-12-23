@@ -49,7 +49,7 @@ python3 "$BENCH/grouped_handoff.py" "$MUXRT" catalog.json samples.jsonl
 python3 "$BENCH/check_grouped_handoff.py" samples.jsonl
 ```
 
-The [checker](../../../benchmarks/native_stock/check_grouped_handoff.py)
+The [checker](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_grouped_handoff.py)
 also accepts the archived `samples.jsonl.gz`. Rows store acceptance time,
 output IDs and a trace of phase, dispatch, finish, width, hint publication
 and work count. All timestamps are in microseconds within each service.

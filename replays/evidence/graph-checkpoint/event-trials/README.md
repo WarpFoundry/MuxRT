@@ -36,7 +36,7 @@ Follow the earlier suite's export and audit instructions. For each pair use
   --max-session-mib 128 --decode-first --output "$PAIR"
 ```
 
-For quality use [the phase comparison script](../phase-layouts/quality.py)
+For quality use [the phase comparison script](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/quality.py)
 with auto-tune-suite replaced by direct-history-suite and the two body
 directories pointing at the paired builds. To verify the choices from
 this directory without CUDA, run

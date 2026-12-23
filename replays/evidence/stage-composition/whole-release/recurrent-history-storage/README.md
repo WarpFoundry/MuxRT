@@ -11,4 +11,4 @@ Each panel ran two fresh starts per arm in candidate, control, control, candidat
 
 Both long starts with direct writes exceeded both long controls on both measures. Short decode improved in the pooled sample, while end-to-end throughput decreased. No common default follows from these two comparisons. A separate long two-session service replay checked state ownership on interleaved requests and fixed-grant release. The selected six-panel suite predates this experiment.
 
-[Package patch](candidate.patch) · [Rates and verification counts](summary.json) · [Session switch and release checks](interleaved.json)
+[Package patch](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/stage-composition/whole-release/recurrent-history-storage/candidate.patch) · [Rates and verification counts](summary.json) · [Session switch and release checks](interleaved.json)

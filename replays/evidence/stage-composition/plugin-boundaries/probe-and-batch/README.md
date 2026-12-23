@@ -2,7 +2,7 @@
 
 ## Startup
 
-An installed stage can share several package initializers with its device provider and the worker runtime. The identity probe now reads each shared origin once during that probe. Every selected module still records its full parent chain, source digest, executable bytecode digest and declared profiling dependencies. A later probe reads the files again. The regression changes an initializer between probes and verifies that both stages observe its new identity without importing model code. [Identity probe](../../../../../src/platform/python/runtime/python_identity.py) · [Regression tests](../../../../../tests/runtime/test_profile_namespace.py)
+An installed stage can share several package initializers with its device provider and the worker runtime. The identity probe now reads each shared origin once during that probe. Every selected module still records its full parent chain, source digest, executable bytecode digest and declared profiling dependencies. A later probe reads the files again. The regression changes an initializer between probes and verifies that both stages observe its new identity without importing model code. [Identity probe](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/platform/python/runtime/python_identity.py) · [Regression tests](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/runtime/test_profile_namespace.py)
 
 The comparison ran both probe implementations against the same interpreter, distributions and installed plugin sources. Each pair returned the same serialized identity digest. Read counting ran separately from the 24 timed observations per arm on CPU 18. The times include distribution enumeration and Python source discovery in a running interpreter. They exclude process startup, weight loading and device warmup. [Samples and digests](identity.json)
 
@@ -29,7 +29,7 @@ A CPU fixture runs an isolated resident worker over its normal pipes. It checks 
 
 Run `cargo bench --locked -p muxrt --bench resumed_batch_pipe`. To compare older controllers, use the same benchmark source and registration in each checkout.
 
-On CUDA, eight concurrent diffusion clients submitted distinct noise inputs to a package limited to four sessions. Four starts per arm contributed 640 measured request latencies each. Every output matched the isolated latent for that input. Both arms returned identical stage bindings and fixed grants. Pooled client median fell from 2.23 to 2.11 ms and P95 from 5.47 to 4.51 ms. Per-start medians varied in both groups. The GPU measurement includes queuing and device work. [CUDA runs](cuda-batches.json.gz) · [Replay](../../../../benchmarks/stage_composition/diffusion_batches.py)
+On CUDA, eight concurrent diffusion clients submitted distinct noise inputs to a package limited to four sessions. Four starts per arm contributed 640 measured request latencies each. Every output matched the isolated latent for that input. Both arms returned identical stage bindings and fixed grants. Pooled client median fell from 2.23 to 2.11 ms and P95 from 5.47 to 4.51 ms. Per-start medians varied in both groups. The GPU measurement includes queuing and device work. [CUDA runs](cuda-batches.json.gz) · [Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/diffusion_batches.py)
 
 ## Independent workloads
 

@@ -60,7 +60,7 @@ throughout and has SHA-256
 
 Run from the repository root. Use an unpacked CUDA build containing
 the SD plugin above, a new deployment directory on disk, and the
-checkpoint directories named in [the runner](../../benchmarks/native_stock/agent_mix.py).
+checkpoint directories named in [the runner](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/agent_mix.py).
 The fixture generator uses PyTorch and Diffusers offline. The replay client
 uses Python, NumPy and tokenizers. The runtime uses native workers.
 

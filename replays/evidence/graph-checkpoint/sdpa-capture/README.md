@@ -17,7 +17,7 @@ output names smol-body and qwen-body under a fresh work directory.
 --parallel-linear --fuse-residual-rms --fuse-rms-rotary
 ```
 
-From the repository root run the [quality replay](../forward-capture/quality.py)
+From the repository root run the [quality replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/forward-capture/quality.py)
 with positional arguments HOST PANEL QWEN SMOL WORKDIR sdpa and the
 repository on PYTHONPATH. Each row covers 384 prompts. The last column
 compares the native output against the original CUDA SDPA forward.

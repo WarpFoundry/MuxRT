@@ -10,7 +10,7 @@ The [alternate decoder replay](alternate.json) uses the same installed
 host and original graph files. For this check unpack both archives,
 run the fixed decoder-v1 command with the ONNX graph and copy the resulting
 prefix-plan.json to plan.json beside the following executable. Run the
-[decoder replay](../../../builders/graph/README.md#安装目录联合检查) with
+[decoder replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#安装目录联合检查) with
 OPTIMIZER pointing to this script.
 
 ```sh

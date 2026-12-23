@@ -1,6 +1,6 @@
 # Release-local stage activation
 
-The service and offline SDK loaded a two-stage sensor package. Both stages used a callable from the same release as the model. An optional provider raised on import and remained unselected throughout the successful run. Selecting a missing export failed at load. The test also covers mixing package-managed slots with resolved entrypoints. [Service and SDK regression](../../../../../tests/plugins/stage_entrypoints.py)
+The service and offline SDK loaded a two-stage sensor package. Both stages used a callable from the same release as the model. An optional provider raised on import and remained unselected throughout the successful run. Selecting a missing export failed at load. The test also covers mixing package-managed slots with resolved entrypoints. [Service and SDK regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/stage_entrypoints.py)
 
 | Hardware and path | Outcome |
 | --- | --- |

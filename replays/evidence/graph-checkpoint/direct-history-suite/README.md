@@ -28,7 +28,7 @@ to history allocation.
 
 Export each checkpoint with AxonMill export_decoder at capacity 640.
 Use the decoder-only optimizer for each pair, then move its export
-directory into the pair before running the [suite](../../../../docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
+directory into the pair before running the [suite](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
 with prebuilt pairs named smol and qwen and the original Qwen panel.
 
 ```sh

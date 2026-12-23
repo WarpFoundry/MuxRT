@@ -9,7 +9,7 @@ Two Whisper workers shared one CUDA compute queue. Each held a fixed 936 MiB CUD
 | Candidate then control | Candidate | Targeted audio | 0.053 ms |
 | Candidate then control | Control | Background | 9.535 ms |
 
-The order changed in both crossover pairs. The base controller already handled an independent deadline in flight. A second hard deadline waiting on that CPU queue exposed the regression. A dispatcher regression also checks that an urgent hard deadline sharing the stream's compute queue retains precedence. Run the [service replay](../../../../benchmarks/stage_composition/stream_dispatch_order.py) with `--queued-deadline`, then repeat with `--current-first`. [Service-clock traces and receipts](speech-order.json.gz) · [Controller identities and test counts](builds.json)
+The order changed in both crossover pairs. The base controller already handled an independent deadline in flight. A second hard deadline waiting on that CPU queue exposed the regression. A dispatcher regression also checks that an urgent hard deadline sharing the stream's compute queue retains precedence. Run the [service replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/stream_dispatch_order.py) with `--queued-deadline`, then repeat with `--current-first`. [Service-clock traces and receipts](speech-order.json.gz) · [Controller identities and test counts](builds.json)
 
 ## Four simultaneous requests on one GPU
 
@@ -25,7 +25,7 @@ Every speech request met the 120 ms response target. Neither final start reached
 
 ## Instance-level qualification
 
-The Python protocol tests exercise checkpoint and workspace estimates, replacement activations, frozen plugin entrypoints and memory receipts on single and batched results with null model telemetry. The workspace passed 194 Rust tests, the SDK-only configuration passed 22 and the selected Python suites passed 24. [Activation](../../../../../src/platform/python/runtime/activation.py) · [Protocol regression](../../../../../tests/runtime/session_workspace_protocol.py)
+The Python protocol tests exercise checkpoint and workspace estimates, replacement activations, frozen plugin entrypoints and memory receipts on single and batched results with null model telemetry. The workspace passed 194 Rust tests, the SDK-only configuration passed 22 and the selected Python suites passed 24. [Activation](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/src/platform/python/runtime/activation.py) · [Protocol regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/runtime/session_workspace_protocol.py)
 
 Across four fresh CUDA starts, a three-step DDIM package completed 48 denoising jobs per start alongside Whisper. The stage-selected and whole-package paths matched the archived latents and transcript. Between 27 and 54 denoising turns ran during each audio stream. A physical Intel NPU granted the wider graph once for 12 dispatches, returned its 1 MiB grant and granted it once more for 11 dispatches. A failed wide graph left the 2 MiB base instance usable. [Diffusion and speech](diffusion.json.gz) · [NPU graph receipts](npu.json)
 
@@ -35,7 +35,7 @@ A GPU worker timed out while executing a fixed-grant request. Its old pipe close
 
 ## Frozen generation workloads
 
-The 0.8B, 4B and 8B Qwen releases used their own workers, fixed grants and selected verification plugins. The 4B long replay used the previously materialized release with revision `3d5d10b3e861ce29d1460d30ae0654e4084c5761c66cc1f0eeb3d02f762de60e`. Its speculative decoder startup probes use 16, 32, 64, 128, 256 and 512 copies of token 17, each with a 17-token output cap. The replay checked each activation against the frozen receipt before serving the measured requests. [Replay driver](../../../../benchmarks/stage_composition/panel.py) · [Historical comparison](language.json)
+The 0.8B, 4B and 8B Qwen releases used their own workers, fixed grants and selected verification plugins. The 4B long replay used the previously materialized release with revision `3d5d10b3e861ce29d1460d30ae0654e4084c5761c66cc1f0eeb3d02f762de60e`. Its speculative decoder startup probes use 16, 32, 64, 128, 256 and 512 copies of token 17, each with a 17-token output cap. The replay checked each activation against the frozen receipt before serving the measured requests. [Replay driver](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/panel.py) · [Historical comparison](language.json)
 
 All 388 requests reproduced their complete frozen token sequences. Each rate was below its matched historical maximum. The largest deficit was 0.128%, for the 8B short whole-request rate. The archive compares one current start for each panel against prior maxima.
 

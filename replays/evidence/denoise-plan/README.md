@@ -57,7 +57,7 @@ model quality or automatic frontend coverage.
 
 ## Imported denoiser
 
-MuxRT 1e0b2405 and AxonMill e5527b6 used the same checkpoint and GPU as above. Follow the [dual import instructions](../../../builders/graph/README.md#ddpm-去噪图) to generate the current worker and [descriptor comparison](import.json). The two image hashes refer to seed 0 with one step, first with the original graph and then with the final normalization activation disabled. Both used the same binary. The replay also rejects a changed weight, unsupported convolution grouping, wrong descriptor version, self-reference, wrong projection input and unknown operator.
+MuxRT 1e0b2405 and AxonMill e5527b6 used the same checkpoint and GPU as above. Follow the [dual import instructions](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#ddpm-去噪图) to generate the current worker and [descriptor comparison](import.json). The two image hashes refer to seed 0 with one step, first with the original graph and then with the final normalization activation disabled. Both used the same binary. The replay also rejects a changed weight, unsupported convolution grouping, wrong descriptor version, self-reference, wrong projection input and unknown operator.
 
 Compare with the last handwritten topology in the same shell.
 

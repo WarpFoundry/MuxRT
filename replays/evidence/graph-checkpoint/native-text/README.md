@@ -3,7 +3,7 @@
 Use MuxRT 4ae64871 and AxonMill 36f05bc with the same build environment
 as the [paired imports](../checkpoint-pair/). Set MUXRT_GRAPH_ARCH=sm_120
 for the RTX 5060 Ti. Build both archives with `--decoder-only` and use
-[the text example](../../../../docs/graph-runtime.md#generate-text-without-python)
+[the text example](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#generate-text-without-python)
 with each checkpoint listed in [proof.json](proof.json).
 
 Each case used the checkpoint tokenizer with special tokens enabled,

@@ -99,7 +99,7 @@ cases, grouped outputs, greedy ties, and interleaved paged KV writes.
 ## Reproduce
 
 The external tools require Python. Build the standalone package and
-extract it as described in the [quick start](../../../README.md#quick-start).
+extract it as described in the [quick start](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/README.md#quick-start).
 Set APP to its root. The development replay also requires the environment
 above, g++, OpenMP, nlohmann JSON headers and all three local checkpoints
 with their original folder names. The replay checks [weight hashes](checkpoints.sha256),

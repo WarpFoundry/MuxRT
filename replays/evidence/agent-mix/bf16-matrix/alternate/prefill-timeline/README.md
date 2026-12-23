@@ -12,11 +12,11 @@ with another engine.
 
 Build [kernel_trace.cpp](../../../../../benchmarks/native_stock/kernel_trace.cpp)
 as a shared library with the CUDA and CUPTI headers and libcupti.so.13.
-Run [prefill_timeline.py](../../../../../benchmarks/native_stock/prefill_timeline.py)
+Run [prefill_timeline.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/prefill_timeline.py)
 with CLI path, checkpoint directory and a fresh output directory.
 Repeat with another output directory and `--library /path/to/activity.so`.
 Pass the control directory, trace directory and output JSON path to
-[check_prefill_timeline.py](../../../../../benchmarks/native_stock/check_prefill_timeline.py).
+[check_prefill_timeline.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_prefill_timeline.py).
 The two plain checkpoint JSON archives contain its per-trial summaries.
 All 72 batch outputs matched their uninstrumented controls.
 
@@ -106,7 +106,7 @@ per version. The last two columns use just the first two or last two runs.
 
 ### Alternating calls
 
-Run [paired_prefill.py](../../../../../benchmarks/native_stock/paired_prefill.py)
+Run [paired_prefill.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/paired_prefill.py)
 with baseline CLI, candidate CLI, checkpoint directory and output JSON path.
 Both services remain resident. Only one request is active at a time.
 Each pair alternates the first worker, giving 20 calls per order and length.

@@ -21,7 +21,7 @@ The initial crossover reduced decision P95 from 17.75 to 11.96 ms. Its independe
 
 ## Speech token handoff
 
-The candidate reused the device argmax tensor as the next input after checking the token for EOS on the host. Both arms reproduced all 73 LibriSpeech utterances across two starts each with identical grants. Summed time across 146 requests rose from 5.815 to 6.026 seconds. Four-model speech P95 rose from 54.28 to 59.55 ms. The original speech package remains selected. [Isolated model change](device-token.patch) · [Corpus rows](device-token-corpus.json.gz) · [Mixed timings](device-token-summary.json) · [Mixed traces](device-token-starts.json.gz)
+The candidate reused the device argmax tensor as the next input after checking the token for EOS on the host. Both arms reproduced all 73 LibriSpeech utterances across two starts each with identical grants. Summed time across 146 requests rose from 5.815 to 6.026 seconds. Four-model speech P95 rose from 54.28 to 59.55 ms. The original speech package remains selected. [Isolated model change](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/stage-composition/mixed/foreground-safe-points/device-token.patch) · [Corpus rows](device-token-corpus.json.gz) · [Mixed timings](device-token-summary.json) · [Mixed traces](device-token-starts.json.gz)
 
 ## Dispatch admission
 

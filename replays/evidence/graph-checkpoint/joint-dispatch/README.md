@@ -37,7 +37,7 @@ two orders and seven repeats. These are internal comparisons only.
 Rebuild MuxRT 60427d00 with sm_120. Import each original ONNX and
 Torch Export graph with its selected prefix plan, checking that
 manifest and weights match the bundle. Replay the temporary deployments
-using [the prompt segment runner](../prompt-segments/replay.py).
+using [the prompt segment runner](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/prompt-segments/replay.py).
 The stream files compare the installed worker with the rebuilt one.
 Both reproduced the same 32 IDs per prompt mode for each workload.
 Timing here includes explicit one-token client turns. No new selection

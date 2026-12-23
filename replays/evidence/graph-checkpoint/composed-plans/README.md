@@ -95,5 +95,5 @@ worker, weights and manifest digests against the fresh policy artifact.
 Run audit-decoder-v1 with both imports. Use replays.benchmarks.graph_baseline
 with HOST, ONNX directory, checkpoint, audit, --capacity 640 and --reference
 vllm or sglang. Add --capture-lengths only for vLLM. Follow
-[quality.py](../phase-layouts/quality.py) with the live-calibration archive
+[quality.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/quality.py) with the live-calibration archive
 and the two fresh deployment directories per checkpoint.

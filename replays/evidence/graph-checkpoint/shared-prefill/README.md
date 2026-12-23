@@ -18,12 +18,12 @@ Export each checkpoint at capacity 640. Build ONNX with PT2 as peer using
 `decoder-v1 --prefill-rows 512 --stream-turns 16 --compact-diagnostics --pair-projections --parallel-linear --fuse-residual-rms --fuse-rms-rotary`.
 Omit the provider for native. Use `--linear-provider cublas-prefill-packed`
 or `--linear-provider cublas-prefill-shared` for the other plans.
-Run [replay.py](../phase-layouts/replay.py) with host, checkpoint, output
+Run [replay.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/replay.py) with host, checkpoint, output
 prefix, JSON path and `native packed shared`. PT2 reverses the ONNX order.
 All six runs per checkpoint agree on every generated ID across 24 prompts.
 The compressed files contain samples. Pair manifests identify shared builds.
 
-For [quality.py](../phase-layouts/quality.py), point each body directory
+For [quality.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/quality.py), point each body directory
 at its shared build. Both importers agree across 384 questions.
 Against archived auto-tune-suite answers, SmolLM2 scored 44 versus
 43 for vLLM and 44 for SGLang, losing 0 and 1 peer-correct answers.

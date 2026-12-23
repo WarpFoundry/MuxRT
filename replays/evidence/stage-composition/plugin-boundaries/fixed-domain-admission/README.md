@@ -1,6 +1,6 @@
 # Fixed grants and worker activation
 
-The machine controller accounts for physical memory shared by resident workers. A successful admission now reads the ledger directly. Over-capacity diagnostics still identify every affected domain. The instance worker owns model replacement and refuses a new load while it holds live sessions. A cancelled or completed session releases its slot. The package keeps its own stage bindings and tensor layouts. [Layer ownership](../../../../../docs/repository-layout.md#execution-layers)
+The machine controller accounts for physical memory shared by resident workers. A successful admission now reads the ledger directly. Over-capacity diagnostics still identify every affected domain. The instance worker owns model replacement and refuses a new load while it holds live sessions. A cancelled or completed session releases its slot. The package keeps its own stage bindings and tensor layouts. [Layer ownership](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/repository-layout.md#execution-layers)
 
 ## Control-path cost
 
@@ -40,7 +40,7 @@ Generation, speech recognition, embedding and decision inference shared fixed gr
 - Two Whisper implementations reproduced all 73 frozen utterances on each of two starts. The graph provider recorded medians of 22.80 and 22.46 ms. The previous best was 22.20 ms. [Corpus results](corpus-comparison.json) · [Raw speech runs](corpus.json.gz)
 - The opaque pruned INT8 4B release matched six chat responses and a top-128 next-token response. The warm median was 319.1 ms against a recorded 323.3 ms. [Pruned release results](pruned.json)
 - The Omni worker served text, audio and image stages and overlapping image and audio requests. The CUDA diffusion worker reproduced reference image hashes under fixed grants. The external Intel NPU denoiser produced the same latent through the offline SDK and shared service with hardware activity recorded. [Omni](omni.json.gz) · [CUDA diffusion](diffusion.json.gz) · [NPU graph](grouped-npu.json)
-- Killing a CUDA worker closed the old connection. A fresh worker accepted the same request identifier, produced the replacement output and released its grant on stop. A separate regression attempts to reload weights with two live sessions and checks the original outputs. [Device receipts](grouped-replacement.json) · [Session regression](../../../../../tests/plugins/task_runner.py)
+- Killing a CUDA worker closed the old connection. A fresh worker accepted the same request identifier, produced the replacement output and released its grant on stop. A separate regression attempts to reload weights with two live sessions and checks the original outputs. [Device receipts](grouped-replacement.json) · [Session regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/task_runner.py)
 
 ## Reproduction
 

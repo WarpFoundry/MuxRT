@@ -4,7 +4,7 @@ The rebuilt release controller is identified by SHA-256 in each language receipt
 
 ## Device and package verification
 
-The Intel NPU regression loaded the same compiled DDIM release twice. The built-in provider used the PCI queue name. An external registration published the same queue under the `tile` family and passed the driver address to its graph context. Both runs executed three denoising steps, returned identical latent coordinates, and reserved 145 MiB of shared host memory. The graph provider reported 367,476 bytes backed by three graphs. The device busy counter advanced in both runs. [Device receipts](npu-queue.json) · [Replay](../../../plugins/npu_queue_class.py)
+The Intel NPU regression loaded the same compiled DDIM release twice. The built-in provider used the PCI queue name. An external registration published the same queue under the `tile` family and passed the driver address to its graph context. Both runs executed three denoising steps, returned identical latent coordinates, and reserved 145 MiB of shared host memory. The graph provider reported 367,476 bytes backed by three graphs. The device busy counter advanced in both runs. [Device receipts](npu-queue.json) · [Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/plugins/npu_queue_class.py)
 
 On CUDA, dense and packed DDIM releases matched their numerical references through the SDK and service. The minimal runtime installed a release and subsequently ran it offline. The Omni Thinker returned matching reference tokens for image, audio and combined inputs. Two sessions also interleaved on its fixed-grant worker. The four-step grouping policy applied only to the text phase. [DDIM](packaged.json) · [Omni](omni.json.gz)
 

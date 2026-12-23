@@ -31,7 +31,7 @@ and `--capacity 640 --auto-tune --max-session-mib 128 --audit-weights --keep-exp
 Both selected combined_contiguous from eight built-in candidates. Other
 tests overlapped part of Qwen's internal search. External measurements
 started after those tests completed. No external strategy was enabled.
-Run the [suite](../../../../docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
+Run the [suite](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
 with prebuilt pairs named smol and qwen, Qwen as the original tokenizer,
 and `--bundle-output`. The reference JIT needs a linkable CUDA runtime.
 

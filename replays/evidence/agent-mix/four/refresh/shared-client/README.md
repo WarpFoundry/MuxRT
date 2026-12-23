@@ -14,7 +14,7 @@ tokens per request. Prefill ends on receipt of the last first token.
 Decode excludes earlier tokens. First-token latency is per request.
 Both phases include service and local transport overhead.
 
-The [audit](../../../../../benchmarks/native_stock/check_stream_retention.py)
+The [audit](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_stream_retention.py)
 validates both orders and requires each native run to retain the union
 of current vLLM successes, both orders of the original and refreshed
 asynchronous vLLM runs, the original streaming vLLM pair, and the

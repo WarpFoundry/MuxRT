@@ -1,6 +1,6 @@
 # 多个注意力层读取同一份历史
 
-2026-12-22，RTX 5060 Ti。使用[固定测试定义](../../../../builders/graph/check_shared_history.py)和随机种子 13。开发图 SharedHistory 先计算注意力，再把残差结果投影成下一层查询，两次读取共享 K 和 V。最初 MuxRT 拒绝共享转置，AxonMill 也要求每个头转置只有一个使用者。修正后固定 MuxRT 629372e0 与 AxonMill 2be7efa 的前端和规划器，再构造 ForkJoin。两条并行分支只共享 K，各自持有不同的 V，合流后的第三次查询复用首条分支的 K 和 V。没有为第二张图改写前端、计划或原生代码。
+2026-12-22，RTX 5060 Ti。使用[固定测试定义](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/check_shared_history.py)和随机种子 13。开发图 SharedHistory 先计算注意力，再把残差结果投影成下一层查询，两次读取共享 K 和 V。最初 MuxRT 拒绝共享转置，AxonMill 也要求每个头转置只有一个使用者。修正后固定 MuxRT 629372e0 与 AxonMill 2be7efa 的前端和规划器，再构造 ForkJoin。两条并行分支只共享 K，各自持有不同的 V，合流后的第三次查询复用首条分支的 K 和 V。没有为第二张图改写前端、计划或原生代码。
 
 ## 历史结果与原始失败
 

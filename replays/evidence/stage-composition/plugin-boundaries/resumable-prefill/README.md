@@ -1,6 +1,6 @@
 # Package planning and resumable prefill
 
-MuxRT filters local targets by the model's configured placement before calling their device binders. It builds the plan from a manifest without importing the model. The worker imports only the selected stage exports at activation. The public local catalog API also works in a distribution containing the planner, worker runtime and device plugins with no model descriptors. A two-queue regression records the actual binder invocations. [Placement regression](../../../../../tests/plugins/local_stage_placement.py) · [Minimal installation](minimal-install.json)
+MuxRT filters local targets by the model's configured placement before calling their device binders. It builds the plan from a manifest without importing the model. The worker imports only the selected stage exports at activation. The public local catalog API also works in a distribution containing the planner, worker runtime and device plugins with no model descriptors. A two-queue regression records the actual binder invocations. [Placement regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/local_stage_placement.py) · [Minimal installation](minimal-install.json)
 
 ## One instance with two stage providers
 

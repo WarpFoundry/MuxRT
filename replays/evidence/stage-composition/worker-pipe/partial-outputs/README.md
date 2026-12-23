@@ -4,7 +4,7 @@ The worker publishes a model-defined JSON update with its next input boundary. T
 
 ## Service latency
 
-A CPU protocol fixture prebuilt each reply, so the timed path includes worker transport, scheduling, socket delivery and client JSON decoding. Each arm made four independent starts. Each start sent 24 timed appends per size after four warmups and checked every returned element and sequence. Every start also tested saved and underfunded checkpoints. Hosts and clients used CPUs 12–19. [Benchmark](../../../../benchmarks/scheduler_ticks/partial_outputs.py)
+A CPU protocol fixture prebuilt each reply, so the timed path includes worker transport, scheduling, socket delivery and client JSON decoding. Each arm made four independent starts. Each start sent 24 timed appends per size after four warmups and checked every returned element and sequence. Every start also tested saved and underfunded checkpoints. Hosts and clients used CPUs 12–19. [Benchmark](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/scheduler_ticks/partial_outputs.py)
 
 | Output elements | Plain before → after, median µs | Checkpoint before → after, median µs |
 | ---: | ---: | ---: |
@@ -16,7 +16,7 @@ The plain comparison isolates commit `c7f71cf` against its predecessor. The chec
 
 ## Physical NPU recovery
 
-Two independently addressable instances of the same staged diffusion package ran on the Intel NPU. The service retained two input boundaries, rejected a one-byte checkpoint allowance, reaped the failed worker and completed both an in-flight and a waiting request. The healthy peer continued to produce its isolated output. No request owners remained after completion. The direct SDK recovered at sequence 1 using a 353-byte checkpoint with a ten-byte model payload. Both service and SDK runs advanced the NPU driver busy counter. [Device evidence](npu-recovery.json) · [Service failure fixture](../../../../integration/service_stream_checkpoints.py) · [SDK recovery example](../../../../../src/products/muxrt/examples/recover_input.rs)
+Two independently addressable instances of the same staged diffusion package ran on the Intel NPU. The service retained two input boundaries, rejected a one-byte checkpoint allowance, reaped the failed worker and completed both an in-flight and a waiting request. The healthy peer continued to produce its isolated output. No request owners remained after completion. The direct SDK recovered at sequence 1 using a 353-byte checkpoint with a ten-byte model payload. Both service and SDK runs advanced the NPU driver busy counter. [Device evidence](npu-recovery.json) · [Service failure fixture](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/integration/service_stream_checkpoints.py) · [SDK recovery example](../../../../../src/products/muxrt/examples/recover_input.rs)
 
 ## Simultaneous GPU requests
 

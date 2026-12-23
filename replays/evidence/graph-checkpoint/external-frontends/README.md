@@ -10,7 +10,7 @@ used the selected 32-row prompt block. Its inspected workspace was
 83,757,568 bytes compared with 114,698,752 bytes for the seed. No seed
 timings were taken, so the cause of the shortfall is undetermined.
 
-Run the [installed comparison](../../../../builders/graph/README.md#外部策略的双入口性能与质量对照)
+Run the [installed comparison](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#外部策略的双入口性能与质量对照)
 with AxonMill 024cb23. Recheck the [performance](perf.json) and
 [quality](answers.json) reports from the MuxRT root using
 

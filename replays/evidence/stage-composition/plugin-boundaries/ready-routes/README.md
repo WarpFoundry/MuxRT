@@ -8,7 +8,7 @@ The controller executable for this qualification is `be7aec4b` (source through `
 | --- | --- | --- |
 | Unix socket | Three identical worker turns, 200 warm waves per start, CPU affinity 0–7, two runs per executable in ABBA order | With four simultaneous clients, median time to acceptance was 82.53–84.02 µs on the comparison executable and 72.79–73.80 µs on the current one. Median completion was 247.49–251.09 µs and 225.80–226.12 µs respectively. Completion medians at width one and sixteen varied in both directions. [Samples](socket-bursts.json.gz) |
 | Release preparation | Two workers, one delayed HTTP artifact, followed by a digest mismatch on a separate start | While bytes were in transit the busy worker continued. Successful preparation triggered a handoff and the foreground returned 42 before the background resumed. A failed digest produced an artifact failure for the foreground alone. [Receipts](release-preparation.json) |
-| Device binder | One plugin consumes nested metadata when preparing two independent queues | Both resulting plans retain the verified file digest, physical domain and original reservation. [Regression](../../../../../tests/plugins/local_stage_placement.py) |
+| Device binder | One plugin consumes nested metadata when preparing two independent queues | Both resulting plans retain the verified file digest, physical domain and original reservation. [Regression](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/tests/plugins/local_stage_placement.py) |
 | Fixed placement | One GPU embedding worker and two Intel NPU classifiers | 36 mixed requests completed. Each classifier held a 113 MiB shared-memory grant. A second launch one MiB below the combined peak failed while the first worker continued. The service and standalone SDK also enforce admission when launching independently. [Hardware run](cross-device.json) |
 | Stage activation | A three-step denoiser on a physical Intel NPU, through the built-in and external device provider | Both produced the same latent and acknowledged the 145 MiB host-domain grant. The external route also ran through the offline SDK. [Hardware and SDK receipts](npu-denoiser.json) |
 
@@ -40,7 +40,7 @@ The Rust workspace passed 180 tests and the scheduler-free build passed 20. The 
 
 ## Reproduction
 
-Use the fixed-pool feed-forward release described in the [memory backing qualification](../memory-backings/README.md#reproduction). Apply the [attention-provider delta](attention-provider.diff.gz) to a separate copy of its manifest and implementation files. Use the release's normal MTP interpreter and set `PYTORCH_CUDA_ALLOC_CONF=backend:cudaMallocAsync` for the direct GPU tests. The first-turn benchmark defaults to 80 observations per prompt.
+Use the fixed-pool feed-forward release described in the [memory backing qualification](../memory-backings/README.md#reproduction). Apply the [attention-provider delta](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/stage-composition/plugin-boundaries/ready-routes/attention-provider.diff.gz) to a separate copy of its manifest and implementation files. Use the release's normal MTP interpreter and set `PYTORCH_CUDA_ALLOC_CONF=backend:cudaMallocAsync` for the direct GPU tests. The first-turn benchmark defaults to 80 observations per prompt.
 
 ```sh
 python3 -m tests.plugins.local_stage_placement

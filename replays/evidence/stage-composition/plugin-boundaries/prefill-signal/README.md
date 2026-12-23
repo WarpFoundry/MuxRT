@@ -14,7 +14,7 @@ An independent process wrote the same one-byte page the controller uses. A worke
 
 At the 800 µs offset after idle, median publication to observation fell from 3.302 to 0.901 ms. The interval from observation to return was 0.097 and 0.121 ms respectively. Each median is computed independently. If the request arrives after normalization, the worker checks again at its next supported boundary.
 
-The candidate retains its normalized tensor in the individual request. Two same-shape requests had distinct storage. Six cases matched all 50 reference tensors per case, including recurrent state, and matched the decoded output. The cases cover an explicit first-token stop, one-token input and neighboring prompt lengths of 92 and 94. A separate weak-reference check confirmed that dropping a partially completed request released its tensors. [Tensor and output checks](fidelity.json) · [Package patch](candidate.patch)
+The candidate retains its normalized tensor in the individual request. Two same-shape requests had distinct storage. Six cases matched all 50 reference tensors per case, including recurrent state, and matched the decoded output. The cases cover an explicit first-token stop, one-token input and neighboring prompt lengths of 92 and 94. A separate weak-reference check confirmed that dropping a partially completed request released its tensors. [Tensor and output checks](fidelity.json) · [Package patch](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/stage-composition/plugin-boundaries/prefill-signal/candidate.patch)
 
 ## Four models on one GPU
 

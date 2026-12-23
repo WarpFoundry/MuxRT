@@ -21,7 +21,7 @@ Early counts tokens following an individual first token but preceding
 that common boundary. Both orders use the same set of prompts.
 
 Use the commands in the parent directory with the new CLI. Pass this
-directory to the [auditor](../../../../../../benchmarks/native_stock/check_client_burst.py)
+directory to the [auditor](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_client_burst.py)
 to check the saved timings, answers and engine identities against the
 local checkpoints.
 
@@ -47,7 +47,7 @@ retention failures on other input schedules remain open.
 
 ## Same-binary control
 
-On Qwen3-0.6B BF16 the [control](../../../../../../benchmarks/native_stock/opening_width.py)
+On Qwen3-0.6B BF16 the [control](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/opening_width.py)
 imports once and changes only the resolved opening limit. The legacy
 case omits the optional field. Each process warms one group and
 measures eight groups of four rotating prompt positions, with seed
@@ -66,6 +66,6 @@ python "$T/opening_width.py" "$CLI" "$SMALL" "$out/control.json"
 | 4 | 37.009 | 99.636 |
 
 The four runs returned identical sequences across all 32 prompts.
-The [installed package test](../../../../../../../extensions/dense-cuda/tests/four.py)
+The [installed package test](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/extensions/dense-cuda/tests/four.py)
 also covered all three checkpoints, separate submissions and grouped
 submissions, with decode widths shrinking from four through one.

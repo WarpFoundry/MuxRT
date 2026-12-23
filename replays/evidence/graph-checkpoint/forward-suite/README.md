@@ -5,8 +5,8 @@ builder and CUDA worker with the existing decoder-memory-27138b8 probe.
 AxonMill 6856004 captured each original forward and chose
 `combined_contiguous` for both workloads. Run `decoder-v1` for each checkpoint
 with `--capacity 640 --auto-tune --max-session-mib 128 --audit-weights
---keep-exports --text`, then use the [suite runner](../../../benchmarks/graph_suite.py)
-with [prebuilt pairs](../../../../docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
+--keep-exports --text`, then use the [suite runner](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/graph_suite.py)
+with [prebuilt pairs](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu)
 and `--bundle-output`. No bundle was promoted.
 
 One RTX 5060 Ti ran one greedy request at a time with identical BF16 weights

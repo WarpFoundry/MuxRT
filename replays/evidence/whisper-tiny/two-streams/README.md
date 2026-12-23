@@ -21,9 +21,9 @@ greedy decoding without timestamps or VAD. The full recording has a
 22-word reference. The second input is its first five seconds. This is
 one recording and its crops, insufficient to estimate corpus-wide WER.
 
-The [driver](../../../benchmarks/native_stock/check_speech_pairs.py) rotates
+The [driver](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_speech_pairs.py) rotates
 service order over three fresh starts each on the same RTX 5060 Ti.
-The [client](../../../benchmarks/native_stock/speech_pairs.py) times from
+The [client](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/speech_pairs.py) times from
 host PCM through decoded text. MuxRT includes Base64, JSON, local pipes
 and tokenization. Faster-whisper uses the direct Python API with two
 threads and two CTranslate2 workers. The external checkpoint conversion

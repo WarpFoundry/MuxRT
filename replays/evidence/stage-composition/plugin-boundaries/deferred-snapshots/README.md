@@ -67,4 +67,4 @@ python3 -m "$bench.whisper_decoder_corpus" "$PARQUET" "$OUT/control" "$OUT/retai
   target/release/muxrt "$OUT/corpus.json.gz"
 ```
 
-The state harness also accepts `--detached` and `--timed-repeats 65`. The four-role crossover uses the [coincident-arrival benchmark](../../../../benchmarks/decoder_contention/mixed.py) with package defaults, six arrivals per role, workers on CPUs 0–7 and the package's ASR outside-pool allowance.
+The state harness also accepts `--detached` and `--timed-repeats 65`. The four-role crossover uses the [coincident-arrival benchmark](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/decoder_contention/mixed.py) with package defaults, six arrivals per role, workers on CPUs 0–7 and the package's ASR outside-pool allowance.

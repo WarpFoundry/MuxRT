@@ -5,13 +5,13 @@ On 2026-12-21, both checkpoints failed qualification. Both selected
 decoder-memory-27138b8 host, builder updates and CUDA worker from 608ce8d6.
 AxonMill e882219 tuned the two pairs with `--auto-tune --max-session-mib 128
 --capacity 640 --keep-exports --audit-weights`. AxonMill 0fdd6a5 verified
-the selections against external captures. The [suite runner](../../../benchmarks/graph_suite.py)
+the selections against external captures. The [suite runner](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/graph_suite.py)
 used the prebuilt pairs. Trial records and weight audits were copied before
 removing the temporary pairs.
 
 One RTX 5060 Ti, one active request, BF16 weights and KV, greedy sampling,
 no pruning, prefix reuse or speculation. Use the [dual reference protocol](../dual-reference/)
-and the [suite instructions](../../../../docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu).
+and the [suite instructions](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#qualify-multiple-checkpoints-on-one-gpu).
 Both imports agreed on all 384 answers per checkpoint. The ONNX deployment
 provided timings after the pair identity checks. Pooled speed ratios divide
 reference latency by MuxRT latency at 16, 128 and 512 prompt tokens. The

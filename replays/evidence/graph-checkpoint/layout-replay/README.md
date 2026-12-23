@@ -20,7 +20,7 @@
 python3 -B replays/evidence/graph-checkpoint/layout-replay/verify.py
 ```
 
-[复算脚本](verify.py)先从两个原始报告重放选型，校验输入格式、逻辑图、权重、执行器和入选计划，再比对八份计划的字段差异。相邻两列在同一来源、面板、顺序和长度内取七次中位数之比。每对共 24 个比值。表中速度比大于 1 表示右侧更快。相邻比值用于解释差异，不参与选型。首 ID 包括预填充及首个输出，后续 15 步合计单独计时。
+[复算脚本](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/layout-replay/verify.py)先从两个原始报告重放选型，校验输入格式、逻辑图、权重、执行器和入选计划，再比对八份计划的字段差异。相邻两列在同一来源、面板、顺序和长度内取七次中位数之比。每对共 24 个比值。表中速度比大于 1 表示右侧更快。相邻比值用于解释差异，不参与选型。首 ID 包括预填充及首个输出，后续 15 步合计单独计时。
 
 ## 结果
 

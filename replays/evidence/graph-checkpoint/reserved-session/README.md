@@ -24,8 +24,8 @@ Run `python3 -B replays/evidence/graph-checkpoint/reserved-session/recheck.py`
 from MuxRT to check these files. To reproduce with the offline optimizer,
 build two decoder-v1 pairs per checkpoint with capacity 640 and --audit-weights.
 Use --fast-decode for native and --reserve-session for reserved.
-Use [replay.py](../phase-layouts/replay.py) with native and reserved.
-Use [quality.py](../phase-layouts/quality.py) pointing at composed-suite
+Use [replay.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/replay.py) with native and reserved.
+Use [quality.py](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/graph-checkpoint/phase-layouts/quality.py) pointing at composed-suite
 and each reserved pair. All 384 answers per checkpoint on both imports
 matched the archived native answers. External engines were not rerun.
 The existing quality losses remain and the default build is unchanged.

@@ -19,7 +19,7 @@ The CPU benchmark starts each sample with a freshly admitted first row. The seco
 
 ## CUDA and NPU execution
 
-The CUDA regression used a small latent denoiser with package-selected stage bindings. Four starts per executable ran in ABBA and BAAB order. Each build served 640 measured requests through the public socket. The control took 2.53 ms at P50 and 6.64 ms at P95. The candidate took 2.02 and 3.97 ms. Outputs, bindings and fixed grants matched across starts. See the per-start distributions for run-to-run spread. [Raw traces](diffusion.json.gz) · [Latency distributions](diffusion-summary.json) · [Replay](../../../../benchmarks/stage_composition/diffusion_batches.py)
+The CUDA regression used a small latent denoiser with package-selected stage bindings. Four starts per executable ran in ABBA and BAAB order. Each build served 640 measured requests through the public socket. The control took 2.53 ms at P50 and 6.64 ms at P95. The candidate took 2.02 and 3.97 ms. Outputs, bindings and fixed grants matched across starts. See the per-start distributions for run-to-run spread. [Raw traces](diffusion.json.gz) · [Latency distributions](diffusion-summary.json) · [Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/diffusion_batches.py)
 
 On the Intel NPU the first width-two grant served 12 wide dispatches. After returning 1 MiB and reacquiring its grant, the instance served 11 more. Rejection of a broken graph preserved the 2 MiB base allocation and its ability to run single rows. [NPU receipts](npu.json)
 

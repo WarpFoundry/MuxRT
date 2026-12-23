@@ -106,7 +106,7 @@ check requires each panel to reach both reference scores independently.
 ## Replay
 
 Run from the repository root. Use the four panel files described in
-[the mixed replay](../bfprobe/replay.sh), CUDA 13, the plugin build
+[the mixed replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/evidence/agent-mix/bfprobe/replay.sh), CUDA 13, the plugin build
 prerequisites, Python 3.11+ with tokenizers and numpy, and absolute paths in BIN20, BIN25, BF16 and VLLM_PYTHON.
 These point to the two CLI executables, original Qwen3-4B directory and
 the vLLM Python environment. The script assembles experimental workers

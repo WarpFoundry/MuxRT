@@ -4,7 +4,7 @@ The Rust service and SDK negotiate the first command with the activated runner. 
 
 ## Single-call crossover
 
-Client-to-final-result latency on this machine. Each case ran on four fresh service starts per controller in ABBA/BAAB order. Each start warmed the case 20 times and measured 180 calls. The CPU fixture returns the length and sum of a list. The CUDA fixture computes a two-class matrix projection on the GPU and returns its class. Both controllers used the same package per case. The previous controller ignores the optional load-time capability. All outputs were checked. [CPU samples](cpu.json.gz) · [CUDA samples and grants](gpu.json.gz) · [Replay](../../../../benchmarks/scheduler_ticks/terminal_forward.py)
+Client-to-final-result latency on this machine. Each case ran on four fresh service starts per controller in ABBA/BAAB order. Each start warmed the case 20 times and measured 180 calls. The CPU fixture returns the length and sum of a list. The CUDA fixture computes a two-class matrix projection on the GPU and returns its class. Both controllers used the same package per case. The previous controller ignores the optional load-time capability. All outputs were checked. [CPU samples](cpu.json.gz) · [CUDA samples and grants](gpu.json.gz) · [Replay](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/scheduler_ticks/terminal_forward.py)
 
 | Input | Previous median, µs | Current median, µs | Previous P95, µs | Current P95, µs |
 |---|---:|---:|---:|---:|

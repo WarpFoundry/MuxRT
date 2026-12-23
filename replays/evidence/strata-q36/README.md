@@ -1,6 +1,6 @@
 # E1: Strata q36 as a step program
 
-This directory holds the E1 evidence. Strata's hand-written Qwen3.6-35B-A3B engine is built into a step program by the [archived E1 builder](../../benchmarks/strata_q36/README.md#restore-the-historical-adapter), and MuxRT validates, loads and executes that program through `step_so_worker`. The baseline is standalone Strata 0.1.62 (revision `58ee3227`), built from the same source. All figures come from [`replays/benchmarks/strata_q36/q36.py`](../../benchmarks/strata_q36/README.md).
+This directory holds the E1 evidence. Strata's hand-written Qwen3.6-35B-A3B engine is built into a step program by the [archived E1 builder](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/strata_q36/README.md#restore-the-historical-adapter), and MuxRT validates, loads and executes that program through `step_so_worker`. The baseline is standalone Strata 0.1.62 (revision `58ee3227`), built from the same source. All figures come from [`replays/benchmarks/strata_q36/q36.py`](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/strata_q36/README.md).
 
 - **Hardware:** one RTX 5060 Ti 16 GiB (`sm_120`, CUDA 13), 31 GB host RAM and 16 GB swap.
 - **Model:** `Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf`.

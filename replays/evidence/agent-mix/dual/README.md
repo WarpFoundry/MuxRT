@@ -89,9 +89,9 @@ export ASR_LD=/path/to/cuda12/lib
 python3 "$T/check_dual.py" replays/evidence/agent-mix/dual
 ```
 
-The [offline check](../../../benchmarks/native_stock/check_dual.py)
+The [offline check](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/check_dual.py)
 validates file and engine consistency, prompt identities, exact per-engine
 outputs against historical isolated runs, transcription word errors,
 request timing, coverage and sample counts. [Shard hashes](weights.json)
-were checked separately on this machine. The [runner](../../../benchmarks/native_stock/run_dual.sh)
+were checked separately on this machine. The [runner](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/native_stock/run_dual.sh)
 automates the individual launches and performs the file audit up front.

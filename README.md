@@ -50,7 +50,15 @@ Only the text component of multimodal models is supported.
 
 **MuxRT vs Hyperflare 0.7.8** on one RTX 5060 Ti (16 GiB). Both engines used the same Qwen3.5 weights and input IDs, BF16 weights and KV cache, a 1024-token context, greedy decoding and one request at a time. Pruning, speculative decoding and prefix reuse were off.
 
-**MuxRT decoded faster in all nine cases.** With 512 input tokens, decode throughput was about **10.2% higher on 0.8B**, **26.5% higher on 2B** and **13.7% higher on 4B**. The first token arrived 1.31–1.71 ms earlier on 4B at that length. Answer retention and score repeatability still block release.
+**MuxRT decoded faster in all nine cases.** On 4B with 512 input tokens, the first token arrived 1.31–1.71 ms earlier. Answer retention and score repeatability still block release.
+
+**Decode throughput at 512 input tokens** (tokens/s, higher is better). These runs used optional layer views on 2B and 4B. The 0.8B run kept them off.
+
+| Qwen3.5 | Hyperflare 0.7.8 | MuxRT | MuxRT gain |
+|---|---:|---:|---:|
+| 0.8B | 239.0–239.3 | 263.3–263.7 | +10.2% |
+| 2B | 104.5–104.6 | 132.2–132.3 | +26.5% |
+| 4B | 47.9 | 54.5 | +13.7% |
 
 Times are in **milliseconds**. Lower is better. First token includes prefill and service overhead. Decode covers the next 15 tokens. Each median uses eight requests after warmup. Ranges span multiple medians. We calculated throughput as 15 divided by median decode time in seconds, comparing each run before rounding.
 
@@ -77,6 +85,19 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
 **MuxRT memory update.** In a separate [before-and-after test](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-allocation/) with optional layer views disabled, allocating only the space needed for the lossless vocabulary encoding reduced sampled peak GPU memory from **1,648 to 1,520 MiB** (0.8B), **3,792 to 3,568 MiB** (2B) and **8,338 to 8,018 MiB** (4B). All 90 responses matched byte for byte. Hyperflare was not rerun for this test.
+
+<details>
+<summary>Lower memory budgets at 512 input tokens</summary>
+
+In a [separate MuxRT test](replays/evidence/graph-checkpoint/hyperflare-bf16/view-credit/), we enabled the first optional layout on each model. The Hyperflare column repeats the archived reference above. At this budget 4B took about 17 ms longer to decode 15 tokens than Hyperflare. All 360 timing responses matched the previous MuxRT worker in token IDs and log probabilities.
+
+| Qwen3.5 | MuxRT peak (MiB) | MuxRT first (ms) | MuxRT decode (ms) | Hyperflare decode (ms) |
+|---|---:|---:|---:|---:|
+| 0.8B | 1,616 | 15.78–16.53 | 56.10–56.20 | 62.68–62.75 |
+| 2B | 3,728 | 36.01–36.61 | 132.63–132.76 | 143.43–143.58 |
+| 4B | 8,210 | 83.17–83.34 | 330.02–330.17 | 312.98–313.08 |
+
+</details>
 
 - **0.8B** uses the [installed 0efcfcf2 candidate](replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/). Each AxonMill import ran against a fresh Hyperflare process with alternating requests and optional layer views disabled. All 24 latency comparisons passed. Hyperflare chose the same answers but returned different log probabilities on one question, failing the strict repeatability check. A [seven-run follow-up](replays/evidence/graph-checkpoint/hyperflare-bf16/scheduler-policies/) reproduced peer score changes under all three scheduler policies. MuxRT retained every correct peer answer in all seven runs.
 - **Import consistency** was checked separately. For all three sizes, direct loading, Torch Export and ONNX produced byte-identical responses across 848 requests per path. This includes the missed answers below.

@@ -50,7 +50,15 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 
 **MuxRT 与 Hyperflare 0.7.8** 在同一张 RTX 5060 Ti（16 GiB）上测试。两端使用相同的 Qwen3.5 权重和输入 ID，权重与 KV 缓存均为 BF16，上下文为 1024 token，单并发贪心解码，关闭剪枝、投机解码和前缀复用。
 
-**9 组测试中，MuxRT 的解码吞吐均高于 Hyperflare。** 输入 512 个 token 时，**0.8B 提高约 10.2%，2B 提高约 26.5%，4B 提高约 13.7%**。同一长度下，4B 首 token 提前了 1.31–1.71 毫秒。正确答案保留和分数复现仍未达标。
+**9 组测试中，MuxRT 的解码吞吐均高于 Hyperflare。** 输入 512 个 token 时，4B 首 token 提前了 1.31–1.71 毫秒。正确答案保留和分数复现仍未达标。
+
+**输入 512 个 token 时的解码吞吐**（token/s，越高越好）。本组 2B 和 4B 开启可选层缓存，0.8B 关闭。
+
+| Qwen3.5 | Hyperflare 0.7.8 | MuxRT | MuxRT 增幅 |
+|---|---:|---:|---:|
+| 0.8B | 239.0–239.3 | 263.3–263.7 | +10.2% |
+| 2B | 104.5–104.6 | 132.2–132.3 | +26.5% |
+| 4B | 47.9 | 54.5 | +13.7% |
 
 时延单位为**毫秒，越低越好**。首 token 包含预填充和服务开销，解码为后续 15 个 token 的总耗时。每档预热后取 8 次请求的中位数，区间表示多轮中位数的范围。解码吞吐按 15 除以解码耗时中位数（秒）计算，逐轮对比后四舍五入。
 
@@ -77,6 +85,19 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
 **MuxRT 显存优化。** 关闭可选层缓存后，[单独对比新旧版本](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-allocation/)，按词表无损编码后的实际大小分配显存，0.8B 的采样峰值从 **1,648 降至 1,520 MiB**，2B 从 **3,792 降至 3,568 MiB**，4B 从 **8,338 降至 8,018 MiB**。90 条响应逐字节一致。本次未重跑 Hyperflare。
+
+<details>
+<summary>输入 512 个 token 时的低显存预算测试</summary>
+
+[单独复测 MuxRT](replays/evidence/graph-checkpoint/hyperflare-bf16/view-credit/) 时，各模型均选用第一档可选层缓存。Hyperflare 列沿用上表的存档数据。此预算下，4B 解码 15 个 token 比 Hyperflare 多用约 17 毫秒。360 条计时响应的 token ID 和对数概率均与前版 MuxRT 一致。
+
+| Qwen3.5 | MuxRT 峰值（MiB） | MuxRT 首 token（ms） | MuxRT 解码（ms） | Hyperflare 解码（ms） |
+|---|---:|---:|---:|---:|
+| 0.8B | 1,616 | 15.78–16.53 | 56.10–56.20 | 62.68–62.75 |
+| 2B | 3,728 | 36.01–36.61 | 132.63–132.76 | 143.43–143.58 |
+| 4B | 8,210 | 83.17–83.34 | 330.02–330.17 | 312.98–313.08 |
+
+</details>
 
 - **0.8B** 使用[安装后的 0efcfcf2 候选包](replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/)。两种 AxonMill 导入方式分别启动独立的 Hyperflare 进程，关闭可选层缓存，交替请求两端。24 项时延比较均达标。Hyperflare 两次选择的答案一致，但有一道题的对数概率不同，未通过严格复现检查。 [后续七轮测试](replays/evidence/graph-checkpoint/hyperflare-bf16/scheduler-policies/)在三种调度策略下均复现了对照分数波动，MuxRT 每轮都保留了对照答对的全部题目。
 - **导入一致性**单独验证。三个模型均通过直接加载、Torch Export 和 ONNX 各回放 848 条响应，同一模型的三组输出逐字节一致，也保留了下文所列的错题。

@@ -6,6 +6,8 @@ bundle built from a checkpoint with weight auditing enabled. The client checks
 the host, probe, deployment, worker, manifest and packed weights before launch.
 These checks identify local inputs. They do not authenticate the publisher.
 
+For the Qwen3.5 panel, [rebuild the questions](questions/) from the original test split and tokenizer. Use questions.json for historical comparisons. Keep holdout.json separate.
+
 Set BUNDLE to the absolute path of the decoder and PANEL to the uncompressed
 quality panel. PANEL contains a tokenizer SHA-256 in `tokenizer`, a letter-to-ID
 map in `letters` and an ordered `rows` array with `tokens` and `answer` for

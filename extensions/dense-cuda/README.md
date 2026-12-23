@@ -1,5 +1,7 @@
 # Native checkpoint plugins
 
+For tested checkpoint names and current deployment instructions, see the [decoder guide](../../docs/graph-runtime.md). This reference also covers experimental layouts.
+
 The product discovers one directory per plugin in the installed `plugins/`
 directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
@@ -1172,7 +1174,7 @@ activation quantization and asymmetric zero points are unsupported.
 
 ## Verification
 
-Build the archive using the [quick start](../../README.md#quick-start). Extract
+Build the archive using the [quick start](../../README.md#generate-text). Extract
 it and set APP to its root. The optional numerical test also needs g++, OpenMP,
 nlohmann JSON headers and jq. It checks eight greedy tokens each for six- and eighteen-token prompts
 using serial dense FP64 attention and an independent CPU forward. It shares

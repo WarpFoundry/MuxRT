@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Verify Qwen3.5-2B direct and exported text checkpoints on the 0.2.0 runtime. The original package guide listed eight checkpoints.
+- Add separate-run stage measurements for Qwen3.5-2B and 4B. Both miss some reference answers.
+
 ## 0.2.0
 
 - Support grouped recurrent heads for direct and AxonMill hybrid checkpoints.

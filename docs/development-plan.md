@@ -1,5 +1,7 @@
 # MuxRT · 端侧推理引擎研发方案
 
+**当前入口**　[发布范围](requirements.md#当前交付边界)、[模型支持表](graph-runtime.md#supported-models)和[实测索引](../replays/README.md)记录最新状态。下文按开发阶段保留原有计划和当时结论。
+
 ## 当前研发目标（2026-12-22）
 
 按[Hyperflare 基线验收](requirements.md#hyperflare-基线验收)推进，优先级高于下文历史计划。
@@ -149,17 +151,17 @@ MuxRT 记录执行包、宿主、SDK、权重与参考配置，AxonMill 离线�
 
 [环形历史预留](acceptance.md#环形历史预留)已验证可缩小静态窗口图的会话额度。下一步在相同权重、精度和解码策略下，分别测量短提示开销、长提示并发和首词元延迟。离线选择器要保留未优化候选，单项内存节省不足以改变默认策略。
 
-[双前端参考工具与回放](../builders/graph/README.md)已覆盖第一阶段的静态矩阵子集。[有界前缀回放](acceptance.md#从双前端推导有界前缀状态)覆盖第二阶段中的行依赖、状态推导和非因果重算。已接入分页追加和失败回滚。[自回归反馈](acceptance.md#双入口自回归-token-反馈)已用小型检查点验证向量与整数状态共同提交、逐步 logits 对齐和重放续写。已验证[原会话保留页的在线续写与转置键复用](acceptance.md#在线续写与转置键复用)。[单请求分块预填充与单步解码](acceptance.md#分块预填充与单步解码)已通过小模型对照。[真实 BF16 检查点](acceptance.md#真实-bf16-检查点双入口回放)已跑通双入口与原生增量执行，[逐节点诊断](acceptance.md#bf16-累加方式与逐节点误差)已定位默认参考的投影差异和固定累加参考的 RMSNorm 差异。默认参考仍有首选 token 分歧。已迁移到[标准 ONNX opset 23](acceptance.md#标准-onnx-双模型导入)。[跨请求分页注意力](acceptance.md#跨请求分页注意力)已通过两种解码器的四路合批对照。长度差距较大的请求仍需验证分组收益。下一步需验证更广泛的数值一致性与设备感知选择，并单独验证进程重启后的恢复。
+[双前端参考工具与回放](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md)已覆盖第一阶段的静态矩阵子集。[有界前缀回放](acceptance.md#从双前端推导有界前缀状态)覆盖第二阶段中的行依赖、状态推导和非因果重算。已接入分页追加和失败回滚。[自回归反馈](acceptance.md#双入口自回归-token-反馈)已用小型检查点验证向量与整数状态共同提交、逐步 logits 对齐和重放续写。已验证[原会话保留页的在线续写与转置键复用](acceptance.md#在线续写与转置键复用)。[单请求分块预填充与单步解码](acceptance.md#分块预填充与单步解码)已通过小模型对照。[真实 BF16 检查点](acceptance.md#真实-bf16-检查点双入口回放)已跑通双入口与原生增量执行，[逐节点诊断](acceptance.md#bf16-累加方式与逐节点误差)已定位默认参考的投影差异和固定累加参考的 RMSNorm 差异。默认参考仍有首选 token 分歧。已迁移到[标准 ONNX opset 23](acceptance.md#标准-onnx-双模型导入)。[跨请求分页注意力](acceptance.md#跨请求分页注意力)已通过两种解码器的四路合批对照。长度差距较大的请求仍需验证分组收益。下一步需验证更广泛的数值一致性与设备感知选择，并单独验证进程重启后的恢复。
 
 [跨页预填充与末行投影](acceptance.md#跨页预填充与末行投影)已在单流 BF16 上验证。物理页宽 16，默认计算块上限 128，512 行提示需要 4 次执行。下一步降低大块投影的权重重复读取与解码时的低并行度开销，按临时张量生命周期收紧工作区预留。保留对照的 CUDA Graph 捕获尺寸和显存上限，在更大规模实测前不提高默认块上限。
 
 ### 两个项目的研发边界
 
 当前构建目录只保留通用图工具。已移除将第三方完整引擎封装为单步程序的 Strata 适配器。
-早期实验保留[复现说明](../replays/benchmarks/strata_q36/README.md)与原始测量，不能作为自回归图执行的发布依据。
+早期实验保留[复现说明](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/strata_q36/README.md)与原始测量，不能作为自回归图执行的发布依据。
 
 - **MuxRT 引擎**独立支持基础导入、未优化图和外部计划。引擎负责运行时验证、设备绑定、内存管理、安全点、调度及观测。冻结计划和输入后比较引擎版本，测量预填充、解码、尾延迟和资源峰值。
-- **AxonMill 离线优化器**读取基础包，推导增量依赖并输出[外部计划](../builders/graph/README.md#前缀计划-v1)。后续负责图改写、候选搜索和优化制品。冻结引擎后比较完整重算与优化计划，记录适用率、回退原因、精度与两阶段收益。
+- **AxonMill 离线优化器**读取基础包，推导增量依赖并输出[外部计划](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#前缀计划-v1)。后续负责图改写、候选搜索和优化制品。冻结引擎后比较完整重算与优化计划，记录适用率、回退原因、精度与两阶段收益。
 - **联合验收**使用同一硬件、检查点、输入、精度、剪枝与投机配置。分别保留引擎固定计划测试、优化器单元测试和跨项目复现命令。外部生成器缺失时基础导入与部署仍须可用。先验证 BF16，再用相同量化制品验证 FP4。
 
 [静态滑动窗口](acceptance.md#静态滑动窗口的增量执行)已进入自动增量分析。
@@ -330,13 +332,13 @@ The [lightweight model deployment plan](lightweight-model-deployment.md) sets th
 
 模型包的每个设备目标还可提供一次预热配置。设备兼容、常驻和启动临时预算均通过后，工作进程执行模型自定义的钩子。按需启动和预先拉起采用同一就绪条件。这里参考了 Triton r25.01 将预热成功作为实例就绪条件的约定。模型包可自行采集 CUDA Graph，也可把一份代表性输入提交给 NPU 原生图。两条路径共用本项目的预算、故障隔离和回执协议。[Triton 模型预热](https://github.com/triton-inference-server/server/blob/r25.01/docs/user_guide/model_configuration.md#model-warmup)
 
-接入新压缩方案时，把解包、scale、零点、索引映射和配套算子放在模型侧；接入物理剪枝模型时，以实际连线和张量尺寸构建计算。单步模型仅在整次调用结束后交回设备。对于耗时较长的图，由包作者选择安全点，例如扩散的一次去噪或音频的一段编码。加载与临时工作区按目标设备分别报告，原生低位算子、展开权重计算等实现按实测成本准入。初次验收将 FP32 与三位剪枝去噪器放在仓库外，用同一个目录生成器和两个实际调用入口比对数值，并核对双会话交错后的结果。[模型包使用](model-packages.md#通用模型包)
+接入新压缩方案时，把解包、scale、零点、索引映射和配套算子放在模型侧；接入物理剪枝模型时，以实际连线和张量尺寸构建计算。单步模型仅在整次调用结束后交回设备。对于耗时较长的图，由包作者选择安全点，例如扩散的一次去噪或音频的一段编码。加载与临时工作区按目标设备分别报告，原生低位算子、展开权重计算等实现按实测成本准入。初次验收将 FP32 与三位剪枝去噪器放在仓库外，用同一个目录生成器和两个实际调用入口比对数值，并核对双会话交错后的结果。[模型包使用](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#通用模型包)
 
 同一模型版本按设备目标发布实际可执行的任务子集和输入约束。由设备插件把固定图的端口签名翻译为请求字段条件；公共调度器按条件预筛选，形状不匹配时继续检查兼容设备。采用持有真实权重的 GPU 前向与固定 NPU 图验证同版本不同输入、不同任务的路由，检查拒绝是否发生在共享资源分配前。设计参考 Triton 模型配置对输入数据类型和维度的显式描述，本项目以模型定义的输入字段匹配来支持非张量任务。[Triton 模型配置](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_configuration.html#inputs-and-outputs)
 
 C++ 原生模型可分别实现终结请求合批与已打开会话的连续合批。模型拥有算子输入排列和每行会话，调度器拥有就绪队列及各宽度的工作区授权。SGLang 的 `ScheduleBatch.filter_batch` 在更新批成员前等待相关验证完成，并按保留位置筛选请求。本项目在模型声明的安全点上按兼容键重新组批，按本次位置交付结果。批后常驻池回执由实例提供，可覆盖整批请求都被拒绝的情况。[SGLang 源码与修订](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/managers/schedule_batch.py#L1999)
 
-模型包按设备目标声明终结型任务或迭代步的最大批宽、各宽度工作区及阶段单行预算。执行器提交安全点时由包给出兼容键，全局调度器使用已有的资源账本与调度策略选宽。部署一个包可仅安装共享运行时、目标设备插件和包实际使用的算子依赖。[通用模型包](model-packages.md#通用模型包)
+模型包按设备目标声明终结型任务或迭代步的最大批宽、各宽度工作区及阶段单行预算。执行器提交安全点时由包给出兼容键，全局调度器使用已有的资源账本与调度策略选宽。部署一个包可仅安装共享运行时、目标设备插件和包实际使用的算子依赖。[通用模型包](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#通用模型包)
 
 对可换出的多步任务，模型插件负责私有状态序列化；共享执行器负责流式输入边界和序号；调度器在安全点选择整组换出或将会话合并到兼容实例。独立注册的执行插件可通过相同的快照协议与兼容组声明可互相恢复。预算拒绝和权重版本冲突必须保留源会话。以持续输入的 GPU 去噪轨迹验证换出、取消、同卡实例间迁移和数值连续性。[验收记录](acceptance.md#通用模型包会话的换出与迁移)
 
@@ -574,7 +576,7 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 
 **D 的进展。** `device-api` 新增 `BackgroundBuild`（`background.rs`）。首次装载后，请求立即走通用算子路径；后台线程在调度器授予的 `BuildGrant`（时间与显存额度，可随时撤回）内，按桶逐个调用 `ProgramCache::resolve`。每次只请求一个桶，缓存取并集，所以已就绪的桶不会因后面的桶失败而失效，命中也走同一路径。一个桶要等缓存提交后才算就绪，构建器自己报的就绪不算数。某个桶构建失败或构建器 panic 时，只停用这个桶，其余桶照常构建。每个桶开工前检查额度：额度用完或被撤回时，后面的桶记为跳过并写明原因；正在构建的桶仍会做完。执行器只在 `at_safe_point()` 切换到新就绪的程序，并为每次切换给出回执（桶、程序目录、构建器与版本、切换时刻、调优耗时）。`route(width)` 选覆盖该宽度的最小桶；桶未就绪、失败、跳过或尚未到安全点时，返回通用路径和原因。`to_json()` 报告构建进度、每桶状态、缓存结果、调优耗时和切换回执。用例覆盖：安全点前后的路由、单桶失败只影响该桶、额度用完、构建中撤回、开工前已撤回。切换前后的 logits 差分和构建期间在线延迟预算，要等真实构建器接入后在 E1 和 H 中取证；宿主侧接入随 F 一起做。
 
-**E1 历史实验。** [已归档的构建器](../replays/benchmarks/strata_q36/README.md#restore-the-historical-adapter) 在 MuxRT 之外，把 Strata 手写的 Qwen3.6-35B-A3B 引擎编成步进程序 `libq36_step.so`（C ABI 1）和清单 `program.json`（`muxrt.step.cuda-so`）。引擎源码不改：致命路径改为抛异常，显存分配经 `--wrap` 全部从 worker 的固定授予中取，cuBLAS 工作区通过 `outside_pool_mib` 声明。MuxRT 只经 `step_so_worker` 校验、装载、执行。历史证据在 `replays/evidence/strata-q36`，测于 RTX 5060 Ti 16 GiB：
+**E1 历史实验。** [已归档的构建器](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/strata_q36/README.md#restore-the-historical-adapter) 在 MuxRT 之外，把 Strata 手写的 Qwen3.6-35B-A3B 引擎编成步进程序 `libq36_step.so`（C ABI 1）和清单 `program.json`（`muxrt.step.cuda-so`）。引擎源码不改：致命路径改为抛异常，显存分配经 `--wrap` 全部从 worker 的固定授予中取，cuBLAS 工作区通过 `outside_pool_mib` 声明。MuxRT 只经 `step_so_worker` 校验、装载、执行。历史证据在 `replays/evidence/strata-q36`，测于 RTX 5060 Ti 16 GiB：
 - logits：引擎按空闲显存决定放到 GPU 上的路由专家数，而在 MuxRT 中空闲显存就是授予。峰值 15330 MiB 时每层 70 个专家，与独立 Strata 相同，完整 logits 逐字节一致；15360 MiB 时为 71 个，KL 均值 2.96e-3、最大 2.85e-2，top-1 全部一致。所以部署峰值也决定该程序的数值。
 - TPOT：tg128 Strata 65.94 tok/s，MuxRT 65.64 tok/s，低 0.45%，在 2% 内；pp512 低 1.08%。
 - 切换前后的 logits 差分：卸载重载后，同一请求的 logits 逐字节一致。同一进程中在另一请求之后再跑，token 与 top-1 全部一致，但字节不同（KL 均值 3.07e-3）。原因是 Strata 的混合专家缓存按跨请求累积的路由计数调整 GPU 专家槽，`reset` 不清这些计数。独立 Strata 也是如此，保持不改。

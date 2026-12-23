@@ -1,5 +1,7 @@
 # Native hybrid text decoder
 
+For tested checkpoint names and current deployment instructions, see the [decoder guide](../../docs/graph-runtime.md). This reference also covers experimental layouts.
+
 The installed `hybrid` profile accepts the dense Qwen3.5 text subgraph
 with tied embeddings, grouped or equal linear attention heads, gated
 full attention, fixed partial rotary tables and BF16 projections. The

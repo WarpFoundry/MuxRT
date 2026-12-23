@@ -1,5 +1,7 @@
 # Repository layout
 
+[Runtime guide](../docs/graph-runtime.md) · [Protocol](../docs/interfaces.md) · [Execution plan](../docs/execution-plan.md)
+
 ## Three layers
 
 | Directory | Responsibility |

@@ -1,5 +1,7 @@
 # SD 1.5 CUDA components
 
+This optional diffusion backend is outside the BF16 decoder release. See the [current support matrix](../../docs/graph-runtime.md#supported-models).
+
 The removable text-to-image worker serves a single active session. It yields
 after conditioning, after each UNet update and after VAE decoding. The worker
 owns FP16 parameters and a reusable activation arena inside its fixed CUDA
@@ -122,7 +124,7 @@ device load. The replay expands work counts before comparing phases.
 The worker reads version 1 of the VAE block sequence from plugin.json during
 inspection and execution. The default sequence was captured with AxonMill
 c4fea85. An external import replaces it before inspection. The same native
-executor serves both cases. See [builder usage](../../builders/graph/README.md#sd15-vae-解码图导入).
+executor serves both cases. See [builder usage](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#sd15-vae-解码图导入).
 
 > Historical example retired. See revision 795d1c3a for the original procedure.
 

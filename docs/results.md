@@ -1,5 +1,7 @@
 # 本机验证记录
 
+这是早期实测快照。当前 BF16 文本模型的验收结论和复测说明见[实测索引](../replays/README.md)。
+
 各项结论的汇总与出处索引见 [测试结果汇总](test-results-summary.md)。
 
 2026-11-26，Intel Core Ultra 7 265K，主存约 31 GiB，RTX 5060 Ti 16 GB。Python 3.12.13，PyTorch 2.8.0+cu128，CUDA 12.8，Transformers 5.5.4 仅用于 tokenizer。模型测试使用本仓库的前向、缓存和执行循环。Rust 服务的混合负载另行测量。

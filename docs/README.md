@@ -1,46 +1,42 @@
-# Documentation
+# MuxRT documentation
 
-Documents are grouped by what they are for. Guides and architecture docs describe the
-current tree; records describe what was measured and when, and are not rewritten when
-the code moves on. Superseded plans live in [archive/](archive/README.md).
+MuxRT runs BF16 autoregressive text models on one NVIDIA GPU. Start with the
+[decoder guide](graph-runtime.md) for the supported Linux distribution.
+[AxonMill](https://github.com/WarpFoundry/AxonMill) prepares graphs offline.
+You can skip it when loading a supported SafeTensors checkpoint directly.
 
-## Guides
+## Run a model
 
-| Document | Read it to |
-| --- | --- |
-| [first-chat.md](first-chat.md) | Package a Hugging Face checkpoint and chat with it on one NVIDIA GPU. |
-| [running-models.md](running-models.md) | Run a prepared decoder. |
-| [deployment.md](deployment.md) | Write deployment rows and set per-device memory quotas. |
-| [interfaces.md](interfaces.md) | Use the Rust SDK, shared service and logs. |
-| [model-packages.md](model-packages.md) | Package a model, its operators and device plugins (ABI 1). |
-| [cloud-releases.md](cloud-releases.md) | Deploy an optimizer's published release. |
-| [lightweight-model-deployment.md](lightweight-model-deployment.md) | Follow the plan for hardware-optimized lightweight models. |
-| [upstream-model-compatibility.md](upstream-model-compatibility.md) | Reuse upstream weights and operators. |
+| Task | Start here |
+|---|---|
+| Check model support, run chat or generate from a bundle | [Runtime and support matrix](graph-runtime.md#supported-models) |
+| Run a prepared deployment from the command line | [运行模型](running-models.md) |
+| Import a checkpoint or choose an offline graph frontend | [Upstream model compatibility](upstream-model-compatibility.md) and [AxonMill guides](https://github.com/WarpFoundry/AxonMill/tree/main/docs) |
+| Set memory quotas and route several models | [部署与配额](deployment.md) |
+| Use the SDK, local service or request protocol | [接口和日志](interfaces.md) |
+| Inspect trusted packages and external releases | [模型包与插件](model-packages.md) and [release artifacts](cloud-releases.md) |
 
-## Architecture
+The [full native chat guide](first-chat.md) includes optional adapters.
+Image, audio and diffusion examples require a different build and are outside
+the decoder release.
 
-| Document | Covers |
-| --- | --- |
-| [repository-layout.md](repository-layout.md) | The three layers, where code goes, boundary checks, how to run tests. Start here. |
-| [multi-model-execution.md](multi-model-execution.md) | Execution layers, admission, dispatch and memory scheduling across models. |
-| [layered-plugin-architecture.md](layered-plugin-architecture.md) | Design rationale and stage record for the platform / plugin / product split. |
+## Understand the engine
 
-## Baseline
+Read the [source map](repository-layout.md) before changing a module.
+[Execution plans](execution-plan.md) define the artifact boundary.
+[Native execution boundaries](native-execution-boundaries.md) describe the
+device path. For design history, see [plugin layers](layered-plugin-architecture.md),
+[multi-model scheduling](multi-model-execution.md) and the
+[lightweight deployment plan](lightweight-model-deployment.md).
 
-| Document | Covers |
-| --- | --- |
-| [requirements.md](requirements.md) | Product scope and overall architecture, confirmed 2026-11-27. |
-| [development-plan.md](development-plan.md) | The development plan built on that baseline. |
+The [requirements](requirements.md) define scope and acceptance.
+The [development plan](development-plan.md) also records earlier milestones.
+Use the [contribution guide](../CONTRIBUTING.md) for local checks.
 
-## Records
+## Verify a claim
 
-| Document | Covers |
-| --- | --- |
-| [acceptance.md](acceptance.md) | Requirement → implementation → commit mapping and hardware acceptance. |
-| [test-results-summary.md](test-results-summary.md) | One-page index of every archived result, with sources. |
-| [results.md](results.md) | Local measurements in full: models, latency, memory. |
-| [speculative-decoding-results.md](speculative-decoding-results.md) | Speculative decoding qualification. |
-| [speculative-decoding-references.md](speculative-decoding-references.md) | Prior work behind the proposer/verifier split. |
-
-Raw data behind the records is in [replays/evidence](../replays/evidence); the scripts
-that produced it are under [replays](../replays/README.md).
+- [Measurement index](../replays/README.md) links the current reports and their limitations.
+- [Comparison protocol](native-comparison.md), [Hyperflare review](hyperflare-review.md) and [implementation notes](hyperflare-adoption.md) explain baseline choices.
+- [Acceptance log](acceptance.md) tracks implementation decisions and prior verdicts by revision.
+- [Early results](results.md), [test summary](test-results-summary.md), [speculative decoding experiments](speculative-decoding-results.md) and [references](speculative-decoding-references.md) describe earlier work. Check the recorded revision before running an old command.
+- [Archived plans](archive/README.md) preserve superseded designs.

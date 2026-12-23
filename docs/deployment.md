@@ -44,7 +44,7 @@ constraints. Use AxonMill’s offline `axonmill-graph --muxrt HOST --select` to 
 
 For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).
 
-Model directories below refer to prepared packages. For raw reference checkpoints, register the external adapter as described in [External model packages](model-packages.md#external-model-packages).
+Model directories below refer to prepared packages. For raw reference checkpoints, register the external adapter as described in [External model packages](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#external-model-packages).
 
 ## 在接收请求前准备模型文件
 

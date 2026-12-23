@@ -1,8 +1,14 @@
 # 需求、实现与提交对照
 
+**按主题定位**　[双图服务](#双图服务验证) · [原生化](#全仓库原生化2026-12-22) · [分页容量](#分页解码的驻留容量与外部-moe-对照) · [并发预填充](#timed-cuda-prefill-during-decode) · [多模型](#three-native-checkpoints-on-one-nvidia-gpu) · [续写](#流式续写输入的生命周期)
+
+**阅读顺序**　先查[支持矩阵](graph-runtime.md#supported-models)和[实测索引](../replays/README.md)。下方按时间保留各次验收结论，旧版本的通过或失败只适用于当时的构建。
+
+**补充验证**　[2B 离线导出和解码分段测量](../replays/evidence/graph-checkpoint/hyperflare-bf16/stage-replay/) 复现直接加载的 384 道题和 480 个生成位置。4B 的设备流耗时已高于对照服务耗时，后续优先检查设备执行路径。
+
 **原生权重补测**　[Qwen3.5-2B 与 4B](../replays/evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b/) 已在两个独立服务分时测量。MuxRT 分别漏掉对照答对的 2 和 4 题，时延分别通过 10/12 和 4/12 项。两款均未达标。仅 0.8B 完成双图正式验收。
 
-**0.2.0 正式本地验收**　[联合验收记录](../replays/evidence/graph-checkpoint/hyperflare-bf16/fused-release/) 覆盖 MuxRT 0.2.0 和 AxonMill 0.1.0。RTX 5060 Ti 上，Qwen3.5-0.8B 的两个图入口通过 Hyperflare 同条件 24 项时延比较，保留全部 109 道必保题。该题集用于筛选方案。前三轮对照分数漂移，第四轮关闭对照端的持久化调度耗时缓存后通过。[支持表](graph-runtime.md#supported-models) 中八个检查点通过直接加载和生成，两款通过离线导出。仅 0.8B 完成 Hyperflare 对照。
+**0.2.0 正式本地验收**　[联合验收记录](../replays/evidence/graph-checkpoint/hyperflare-bf16/fused-release/) 覆盖 MuxRT 0.2.0 和 AxonMill 0.1.0。RTX 5060 Ti 上，Qwen3.5-0.8B 的两个图入口通过 Hyperflare 同条件 24 项时延比较，保留全部 109 道必保题。该题集用于筛选方案。前三轮对照分数漂移，第四轮关闭对照端的持久化调度耗时缓存后通过。[支持表](graph-runtime.md#supported-models) 中八个检查点通过直接加载和生成，两款通过离线导出。此轮仅 0.8B 完成 Hyperflare 对照。
 
 ## 历史记录
 
@@ -706,7 +712,7 @@ SmolLM2 校验用时从 1.154 秒降至 0.162 秒，Qwen3 从 5.086 秒降至 0.
 ## 自回归构建包和独立验收工具（2026-12-22）
 
 [构建脚本](../.github/scripts/package-graph-builder.sh)将去噪模型批处理检查器限定在完整图构建包。
-两个实际安装目录均通过[安装包测试](../.github/scripts/smoke-graph-builder.sh)。
+两个实际安装目录均通过[安装包测试](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/.github/scripts/smoke-graph-builder.sh)。
 用同一组最小策略样例验证，两种安装都接受 graph-plan-v1 和 graph-batch-v1。
 只有完整包接受 denoiser-plan-v1 和 denoiser-batch-v1，自回归包在额外放入旧检查器文件后仍拒绝这两种策略。
 这些检查覆盖策略选择，未运行扩散推理。
@@ -752,14 +758,14 @@ Torch 和 ONNX 在 384 题上输出一致，对照历史基线仍有答错的题
 
 MuxRT 的 decoder-runtime 仅启用 `scheduler,native-text`，不编译检查点插件导入模块。
 同版本、同工具链、相同剥离参数下，主程序从 14,604,464 字节减至 14,482,832 字节。
-[安装包测试](../.github/scripts/smoke-graph-builder.sh)检查帮助、拒绝未提供的插件入口、
+[安装包测试](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/.github/scripts/smoke-graph-builder.sh)检查帮助、拒绝未提供的插件入口、
 ONNX 导入、计划重建和损坏权重拒绝。完整构建和 graph-runtime 保留检查点插件接口。
 
 AxonMill 3f8fa2 源码入口与独立 `--decoder-only` 工具的摘要相同。
 用本机 RTX 5060 Ti、BF16、SDPA 捕获、容量 128、16 步、权重审计和
 `--bundle-runtime` 分别构建 SmolLM2-135M-Instruct 与 Qwen3-0.6B。
 两份 sources.json 均记录从 ONNX 生成、以 PT2 交叉检查，核验 272 和 311 个参数。
-[独立运行测试](../.github/scripts/smoke-decoder-bundle.sh)限 PATH 到交付目录的 bin，
+[独立运行测试](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/.github/scripts/smoke-decoder-bundle.sh)限 PATH 到交付目录的 bin，
 两组均通过冷、热启动 12 token 输出比对。本项未重测性能与外部准确率。
 
 
@@ -861,7 +867,7 @@ Torch Export 与 ONNX 部署。每个部署使用 `generate --reuse` 连续请�
 
 ## 双引擎验收与原生目录交付
 
-2026-12-21，AxonMill c40cde5 接通[通过验收后的原生目录打包](graph-runtime.md#deliver-a-measured-decoder-after-qualification)。
+2026-12-21，AxonMill c40cde5 接通[通过验收后的原生目录打包](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#deliver-a-measured-decoder-after-qualification)。
 42 项测试通过。成功发布分支使用合成基准样例验证。用上一轮两份真实双引擎报告重新执行
 带打包参数的验收，均返回 1，决策与原记录逐字节相同，未创建发布目录。
 
@@ -1074,7 +1080,7 @@ Torch 和 ONNX 的窗口、环形和共享分数回归均通过。AxonMill f2e7a
 
 ## 标准因果 SDPA 双入口
 
-2026-12-21，RTX 5060 Ti，AxonMill b02e367。[联合检查](../builders/graph/README.md#导入标准因果-sdpa)
+2026-12-21，RTX 5060 Ti，AxonMill b02e367。[联合检查](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#导入标准因果-sdpa)
 使用 4 个查询头和 2 个 KV 头的静态 BF16 测试图，未新增原生算子或模型适配器。
 两种来源分别通过无计划完整前向，再共用一份增量计划。单会话权重、清单、执行文件逐字节一致。
 3 和 33 个输入 token 分别生成 33 和 8 个 token，逐步 ID 与 Torch 完整前缀一致，
@@ -1121,7 +1127,7 @@ SD 1.5 VAE 仅验证两种来源导入的 21 个解码块与清单一致。以�
 a26ef09a 的默认宿主和独立 CUDA 探测程序。本机 Linux x86_64 测试压缩包 3,491,668 字节，
 不含模型插件、权重或图构建器。图构建器单独打包，导入时仍需 Python 和对应前端。
 
-在 RTX 5060 Ti 上按[安装包复测步骤](../builders/graph/README.md#使用安装包)分别导入
+在 RTX 5060 Ti 上按[安装包复测步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#使用安装包)分别导入
 torch.export 和独立构造的 ONNX BF16 线性层加 ReLU。删除测试导出文件和测试构建目录，
 使用不含 Python 的 PATH、独立冷缓存和轻量宿主执行 run 与 stream。四组输出的形状及各
 32 个值与 Torch 参考完全一致。这是部署独立性检查，未验证真实负载下的性能门槛。
@@ -1488,7 +1494,7 @@ SmolLM2-1.7B-Instruct 在首组请求中相对两套基线的 Prefill 至少提�
 
 2026-12-21，主包和图构建包来自 MuxRT `5f323fc2`，离线工具来自 AxonMill `9604be0`。
 联合验收移除了仓库内规划脚本路径、算法模块名、候选参数和手工拼装的重复导入流程。
-[新接口](../builders/graph/README.md#独立优化器接口)以单文件工具为输入，固定方案与反馈搜索共用检查后的部署流程。
+[新接口](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#独立优化器接口)以单文件工具为输入，固定方案与反馈搜索共用检查后的部署流程。
 [两轮混合服务和替换试验](../replays/evidence/portable-optimizer/README.md)保留了新旧部署对照。
 两个前端每轮各完成 4 对交错请求，进程常驻显存合计均为 1,378 MiB。
 另用独立脚本在同一宿主重放冻结的解码计划，两种格式的单独执行结果与固定方案相同。
@@ -1731,7 +1737,7 @@ vLLM 采用 0.80 的显存利用率配置，峰值包含预留缓存。这里的
 每对含 4 个文本生成轮次和 7 个扩散轮次。两个任务的首尾轮次区间交叠，轮次互不重复。
 按部署清单摘要核对实际解析的包，逐对比较独立运行的 token 与 RGB 摘要。显存仅在预热结束和
 全部请求结束时采样，未测量峰值。这里验证了正常退出后的进程释放，未覆盖强制中断和长时间压力。
-[联合命令](../builders/graph/README.md#从两个归档复验)仅验证功能。其他任务与匹配基线的整机比较仍待验。
+[联合命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#从两个归档复验)仅验证功能。其他任务与匹配基线的整机比较仍待验。
 
 ## 安装包跨任务回放
 
@@ -1742,7 +1748,7 @@ Linux 主包与图导入器，通过各自的打包冒烟检查，再从两个�
 - BF16 解码器分别从标准 ONNX 和 Torch 导入并生成计划。两条路径的部署清单、权重和计划一致，首次和重复调用结果一致。
 - FP32 DDPM CIFAR-10 的两个基础包与两个计划包分别完成五个请求。相同请求输出逐字节一致，四组不同输入产生四张不同图像。计划将物理节点从 240 减到 214，声明的会话预算从 31 降到 9 MiB。这是预算值，未测量显存峰值。
 - 成功和校验和错误两种退出路径均未留下临时工作目录。原有私有域 ONNX 被拒绝，复验使用标准 opset 23 导出。
-- [联合命令](../builders/graph/README.md#从两个归档复验)覆盖顺序运行，尚未验证多任务共享设备争用、其他任务或通用引擎性能。未发布此验证版本。
+- [联合命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#从两个归档复验)覆盖顺序运行，尚未验证多任务共享设备争用、其他任务或通用引擎性能。未发布此验证版本。
 
 ## 双项目发布验收
 
@@ -1756,7 +1762,7 @@ MuxRT 的流式验收按启动顺序分别检查预填充、解码吞吐与显�
 | [已有 BF16 单流数据按新规则复算](../replays/evidence/graph-checkpoint/release-parity/parity.json) | 未通过。沿用[历史部署](../replays/evidence/graph-checkpoint/prefill-sweep/answers.json)，正确数 86/384 对 87/384。128 和 512 token 首词较慢，三个长度的解码均较慢。此结果不能代替当前安装包的计时。 |
 | 当前统一发布包 | 待验。尚需用同一版本完成所有声明任务的安装、共享设备资源回收、质量及外部引擎对照。 |
 
-[复验命令](../builders/graph/README.md#安装目录联合检查)。双入口测试只证明给定导出对能在本机运行且结果一致，
+[复验命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#安装目录联合检查)。双入口测试只证明给定导出对能在本机运行且结果一致，
 不能单独证明任务准确率、全部拓扑支持或相对通用引擎的性能。
 
 ## 投影遍历顺序
@@ -1781,7 +1787,7 @@ MuxRT 的流式验收按启动顺序分别检查预填充、解码吞吐与显�
 两个执行器短输入的完整 logits、六个长度的 17 个生成 ID 和前八项分数一致。
 解码加速比为 0.9992–1.0010，全长度预填充和解码均未达到持续提升要求。
 本轮为执行器内部比较，未重跑 vLLM 和有标签题集。默认分块仍为 128，发布状态不变。
-见[复验步骤](../builders/graph/README.md#投影遍历顺序复验)。
+见[复验步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#投影遍历顺序复验)。
 
 ## 预填充分块对照
 
@@ -1815,7 +1821,7 @@ Qwen3-0.6B BF16、容量 640 和 vLLM 配置。两份部署均校验 311 个参�
 
 独立 CUPTI 回放中，512 token 预填充的 GPU 时间跨度从 49.210 降至 19.724 ms，投影从 39.723 降至
 14.277 ms，注意力从 4.777 降至 3.699 ms。512 行方案后续 16 步解码占用 67.615 ms，其中投影 52.984 ms。
-分块同时改变启动次数和内核选择，无法将收益归给单个内核。[复验步骤](../builders/graph/README.md#预填充分块复验)。
+分块同时改变启动次数和内核选择，无法将收益归给单个内核。[复验步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#预填充分块复验)。
 
 ## 联合投影的外部基线与分歧复算
 
@@ -1855,7 +1861,7 @@ eager 注意力、关闭缓存。23 题中与 MuxRT 一致 12 题，与 vLLM 一
 
 10 ms 采样峰值为 MuxRT 1474 MiB、vLLM 1762 MiB。仅 16 token 首词超过目标。
 24 条计时轨迹中 7 条生成结果不同，不能用这些随机输入衡量任务准确率。
-[复验步骤](../builders/graph/README.md#联合投影的外部复验)。
+[复验步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#联合投影的外部复验)。
 
 ## 跨布局联合投影
 
@@ -1880,7 +1886,7 @@ eager 注意力、关闭缓存。23 题中与 MuxRT 一致 12 题，与 vLLM 一
 [独立 GPU 记录](../replays/evidence/graph-checkpoint/mixed-projection/activity.json)中 64 token 预填充投影启动从 197 降至 169，
 随后 16 步从 3152 降至 2704。CUDA [独立测试](../replays/evidence/graph-checkpoint/mixed-projection/verification.txt)
 覆盖两种分支顺序和不兼容网格。此处只确认引擎内收益，既有[外部准确率门槛](#同一执行包的准确率与性能联合验收)仍需重新验证。
-[复验步骤](../builders/graph/README.md#跨布局联合投影复验)。
+[复验步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#跨布局联合投影复验)。
 
 ## 双向留出验证与本地选包
 
@@ -1901,7 +1907,7 @@ ONNX 和 Torch 导出图归一化后具有同一逻辑图摘要。两种入口�
 25 MiB 预算下两个入口均选中合并计划，24 MiB 时本地校验拒绝。另从 ID 8192 开始，
 用 33、127、257 token 输入[运行选中包与对照包](../replays/evidence/graph-checkpoint/plan-holdout/deployment.json)，
 两者生成的 17 个 ID 逐项相同。这三组只验证结果，未参与计时选包。
-[复验步骤](../builders/graph/README.md#双向留出验证)和[原始回放](../replays/evidence/graph-checkpoint/plan-holdout/)。
+[复验步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#双向留出验证)和[原始回放](../replays/evidence/graph-checkpoint/plan-holdout/)。
 未验证真实任务准确率与外部引擎性能。
 
 ## 同源投影的多行预填充
@@ -1925,13 +1931,13 @@ ONNX 和 Torch 导出图归一化后具有同一逻辑图摘要。两种入口�
 两种来源的 17 个位置全词表摘要、回放 ID 和前八项分数通过一致性检查。每会话仍为 25 MiB。
 [CUDA 独立检查](../replays/evidence/graph-checkpoint/parallel-prompt/verification.txt)覆盖非整块行尾、不同分支宽度、
 两种 warp 配置、归约深度不一致与大网格回退。当前仍需其他负载和主流引擎的公平对照。
-[复验步骤](../builders/graph/README.md#同源投影合并复验)。
+[复验步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#同源投影合并复验)。
 
 ## 同源投影合并
 
 2026-12-21，AxonMill `883d6e4`，RTX 5060 Ti，CUDA 13，CPU 3，SmolLM2-135M-Instruct，
 单流 BF16 贪心生成。两个计划使用相同的 MuxRT worker 和权重，仅改变 `parallel_linear`。
-[复验方法](../builders/graph/README.md#同源投影合并复验)与[原始记录](../replays/evidence/graph-checkpoint/parallel-linear/)。
+[复验方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#同源投影合并复验)与[原始记录](../replays/evidence/graph-checkpoint/parallel-linear/)。
 
 | 入口 | 16、64、128 token，各正反两轮，后续 16 步吞吐提升 | 首 token 速度变化 |
 | --- | --- | --- |
@@ -1950,7 +1956,7 @@ ONNX 和 Torch 导出图归一化后具有同一逻辑图摘要。两种入口�
 CUDA 13，逻辑 CPU 3。单流 BF16 增量图沿用八输出权重布局、FP32 累加顺序和会话额度。
 当输入宽度为 576 且网格不超过每个 SM 四个 warp 时，单行投影默认一次展开 36 个 K 片段。
 其余网格仍默认按 4 个片段循环。宽度为 512 时完整展开仅参与校准。
-[复现步骤](../builders/graph/README.md#单行投影完整归约)和[测试记录](../replays/evidence/graph-checkpoint/decode-depth/)。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单行投影完整归约复验)和[测试记录](../replays/evidence/graph-checkpoint/decode-depth/)。
 
 - [独立 CUDA 验证](../replays/evidence/graph-checkpoint/decode-depth/verification.txt)覆盖 345 组八输出形状的全部候选及尾部哨兵，另测 13 组普通投影。
   [大工作集计时](../replays/evidence/graph-checkpoint/decode-depth/panels.txt)中 512 → 1024 完整展开从约 3.74 增至 3.78 微秒。
@@ -1982,7 +1988,7 @@ CUDA 13，逻辑 CPU 3。单流 BF16 增量图沿用八输出权重布局、FP32
 
 SmolLM2-135M-Instruct 的 ONNX 和 Torch 两份图均有 454 个节点，预填充与解码均写入全部
 61 个状态组。每个后续解码步省去 61 次旧句柄复制。未改变 KV 页数据或 GPU 工作区额度。
-按[已有 worker 对照方法](../builders/graph/README.md)固定同一部署清单与权重，对照
+按[已有 worker 对照方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md)固定同一部署清单与权重，对照
 `86d57669`，输入 ID 从 1024 开始，长度 16、32、64、128，两个 worker 交换顺序，各长度每方向
 24 对。两个入口诊断 logits、生成 ID 与前八名分数摘要一致。表中为旧版中位耗时除以新版中位耗时。
 
@@ -2001,7 +2007,7 @@ AxonMill `bd5e158` 对不超过 4096 个节点的阶段以位掩码判断临时�
 
 ## 双图服务故障恢复
 
-2026-12-21，RTX 5060 Ti，AxonMill `d085a6f`。[故障回放](../builders/graph/README.md#双图故障回放)
+2026-12-21，RTX 5060 Ti，AxonMill `d085a6f`。[故障回放](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#双图故障回放)
 在下节两个部署包上分别启动独立的测试宿主。每次先完成一对参考请求，再提交两个生成上限为
 128 的请求。两个会话均收到首次确认且实例忙时，终止该测试宿主的 CUDA 子进程。
 两个请求均返回 `worker_failure`，两个槽位释放，退避期间同 ID 重试均被拒绝。
@@ -2020,7 +2026,7 @@ AxonMill `bd5e158` 对不超过 4096 个节点的阶段以位掩码判断临时�
 ## 双图服务性能
 
 2026-12-21，RTX 5060 Ti，驱动 595.112.07，AxonMill `2cdf772`。
-[复现命令](../builders/graph/README.md#双图服务对照)对下节的两个 BF16 贪心图包进行同宿主对照。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#双图服务对照)对下节的两个 BF16 贪心图包进行同宿主对照。
 每轮独立、共驻、共驻、独立，分两轮复验。每个服务进程预热 4 对，计时 32 对，
 每对同时提交两个请求，交替提交顺序。共 512 对，17408 个生成 ID 均与原独立回放一致。
 两个入口输入长度不同，表中只比较同一行内的部署方式。
@@ -2044,7 +2050,7 @@ nvidia-smi 读取本服务进程组内的 CUDA 进程，独立合计 2020 MiB，
 ## 双图服务验证
 
 2026-12-21，在 RTX 5060 Ti 上使用下节的两个 BF16 解码器，按
-[双图部署步骤](../builders/graph/README.md#双图部署)运行实际宿主。SmolLM2 分别从
+[双图部署步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#双图部署)运行实际宿主。SmolLM2 分别从
 [ONNX](../replays/evidence/graph-checkpoint/resident-deployment/service.json) 和
 [Torch](../replays/evidence/graph-checkpoint/resident-deployment/torch-service.json) 导入，Qwen3 包固定。
 每组先拒绝未知任务和非法 token，再向两个会话槽同时提交四个请求，最后单独提交跨模型请求对。
@@ -2063,7 +2069,7 @@ GPU 预留为常驻 1842 MiB、会话 2 × 77 MiB、工作区 16 MiB，共 2012 
 和 Qwen3-0.6B 均为 BF16 贪心图，容量 528，预填充块分别为 128 和 64。
 沿用前轮 SmolLM2 的两份图包，Qwen3 包固定。两组输入长度不同，不能据此比较前端速度。
 
-[原生回放](../builders/graph/README.md#两个独立解码器共驻实验)先让两个模型各完成一次预填充，
+[原生回放](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#两个独立解码器共驻实验)先让两个模型各完成一次预填充，
 再轮流执行 16 步解码。每个请求从 ID 1024 开始连续取输入，产生 17 个 ID。
 每个额度下依次测独立、共用、共用、独立四轮，每轮预热 4 对、测量 32 对，轮换先执行的模型。
 表中比值为共用吞吐除以独立吞吐，范围为相邻正逆序结果。P95 为按整对耗时排序的第 31 个样本。
@@ -2088,7 +2094,7 @@ GPU 预留为常驻 1842 MiB、会话 2 × 77 MiB、工作区 16 MiB，共 2012 
 
 2026-12-21，AxonMill `407e06f`，RTX 5060 Ti，SmolLM2-135M-Instruct BF16，
 逻辑 CPU 3。由 MuxRT `9f083822` 和 `c2265e62` 重新构建工作进程，沿用下节的 Torch
-和 ONNX 部署、宿主、SDK 和生成配置。[复验步骤](../builders/graph/README.md#sdk-进程切换对照)
+和 ONNX 部署、宿主、SDK 和生成配置。[复验步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#sdk-进程切换对照)
 保留原始计时，在独立的第二轮为每个请求增加同进程的即时重复。使用同一新版 ONNX
 部署做单进程、双进程的额外对照。两个进程始终驻留，每次只提交一个请求。
 
@@ -2172,7 +2178,7 @@ AxonMill `25d1733` 在离线导出时改用标准 ATen 归一化和乘法。MuxR
 | Qwen3-0.6B | 732 | 507 | 57 / 56 | 311 |
 
 新旧 Torch 图生成的原生逻辑图相同。两版逐节点核对 AxonMill 回放与 MuxRT 来源名称均通过。
-按[双前端说明](../builders/graph/README.md)使用 export_decoder 的
+按[双前端说明](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md)使用 export_decoder 的
 `--capacity 528 --external-data`，分别对 pt2 和 ONNX opset 23 调用 prefix.py，
 启用 `--greedy --pair-projections --fuse-rms-rotary --pack-scratch --compact-diagnostics`。
 以连续 ID 1024 至 1535 请求生成 16 个 token。
@@ -2194,14 +2200,14 @@ DDPM 安装版及原生描述修改对照。当前图导入器归档通过校验
   原始 Diffusers 最大误差 0.008301，ONNX CPU 相对 Torch CUDA 最大误差 0.0078125。
   原生探针调换两个残差块后，两个潜变量快照不变，RGB 改变。此项只验证描述生效。
 - 两种图的参考比较均为固定输入数值检查。尚未覆盖跨引擎图像质量与性能。
-  [复现步骤](../builders/graph/README.md#空间注意力独立回放)。
+  [复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#空间注意力独立回放)。
 
 ## 去噪图观测与部署核对
 
 2026-12-21，RTX 5060 Ti，DDPM CIFAR-10 32，FP32。复用已安装的主程序，重新构建
 DDPM worker 并安装当前图导入器。Torch Export 和标准 ONNX 各生成基础、算子优化和
 临时槽优化三份部署。[观测、计划与 RGB 摘要](../replays/evidence/denoise-plan/verified/)
-及[复现命令](../builders/graph/README.md#去噪图发布前检查)。
+及[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#去噪图发布前检查)。
 
 - 六份部署使用相同的五组请求，含显式噪声和重复种子。原生进程禁用 Python 路径，
   RGB 逐字节一致。另用 SDK 与历史基线复验，最终图的两步观测文件与安装版逐字节一致。
@@ -2273,7 +2279,7 @@ DDPM worker 并安装当前图导入器。Torch Export 和标准 ONNX 各生成�
 上下文容量 528，预填充块 128，单流贪心。输入宽度在 [512,768) 且满足原对齐约束时，
 CUDA 设备后端允许原 16 输出网格每个 SM 最多三个块采用八输出布局。
 其余宽度保留两个块上限，不改变磁盘格式、会话预算或图导入。
-[复现命令](../builders/graph/README.md#短归约投影复验)和[归档](../replays/evidence/graph-checkpoint/short-reduction)。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#短归约投影复验)和[归档](../replays/evidence/graph-checkpoint/short-reduction)。
 
 [CUDA 正确性](../replays/evidence/graph-checkpoint/short-reduction/verification.txt)包括 280 组八输出形状、
 两种候选和尾部哨兵。[单行独立计时](../replays/evidence/graph-checkpoint/short-reduction/panels.txt)
@@ -2303,7 +2309,7 @@ AxonMill 用硬件、宿主、计划、权重和执行器摘要核对独立的 O
 ## 短上下文直接注意力
 
 2026-12-21，在 RTX 5060 Ti 上与 92d7b6f2 对照。
-[复现实验](../builders/graph/README.md#短上下文直接注意力)使用 SmolLM2-135M-Instruct，
+[复现实验](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#短上下文直接注意力)使用 SmolLM2-135M-Instruct，
 BF16、容量 528、预填充块 128。CUDA worker 先选择分组或共享内存暂存，
 仅对剩余的头宽 64、可见长度不超过 128 的直接读取使用编译期宽度和寄存器 Softmax。
 单行长度达到 128 时本卡已选择暂存。其他宽度、合批内核和长上下文分派保持原样。
@@ -2336,7 +2342,7 @@ CUPTI 若给出重叠时间区间则整次拒收并重新采集，未调整阈�
 
 ## 张量阶段缓存与状态计费
 
-2026-12-21，与 bc69c178 对照。[复现步骤](../builders/graph/README.md#张量阶段缓存与状态计费)。
+2026-12-21，与 bc69c178 对照。[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#张量阶段缓存与状态计费)。
 执行计划仍由加载后的阶段持有。缓存键保留不可变布局，按签名、页边界和状态序列比较，
 不再逐步把布局写入字符串。会话每次重新核算有效租约，使用连续地址表排序去重，
 同址只计首次出现的状态。未将会话指针保存在计划中。
@@ -2365,7 +2371,7 @@ ONNX 包启用了 last_rows，Torch 包没有。每份包内仅换 worker，不�
 
 2026-12-21，RTX 5060 Ti，Qwen3-0.6B 原始 BF16 权重，单请求贪心，
 容量 640，预填充块 512，关闭前缀复用和推测解码。参见
-[复现步骤](../builders/graph/README.md#同一执行包的联合验收)、
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#同一执行包的联合验收)、
 [逐题输出](../replays/evidence/graph-checkpoint/quality-gate/answers.json)、
 [逐请求数据](../replays/evidence/graph-checkpoint/quality-gate/abba.json)与
 [离线判定](../replays/evidence/graph-checkpoint/quality-gate/result.json)。
@@ -2390,7 +2396,7 @@ vLLM 0.35.0 为 87/384。跨引擎有两题由对变错，一题由错变对。�
 ## 基础包只读检查与真实 BF16 外部复验
 
 2026-12-21 在 RTX 5060 Ti 上复验 SmolLM2-135M-Instruct，容量 528。
-[复现命令](../builders/graph/README.md#只读检查临时空间)与
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#只读检查临时空间)与
 [制品核对](../replays/evidence/graph-checkpoint/inspect-plan/summary.json)。
 MuxRT 检查外部前缀计划时直接读基础包。ONNX 方案检查报告 143022 字节，
 省去生成中间部署时另写 269165184 字节权重及 worker 的步骤。仍需读取权重计算摘要，
@@ -2431,7 +2437,7 @@ NVML 每 10 毫秒采样，峰值分别为 546 和 628 MiB。各引擎内部重�
 词表 64，每个请求生成 17 个词元，单会话预算 1 MiB。对照启用环形历史，
 候选另启用紧凑分数。两者使用相同的权重、原生 worker、SDK 与硬件。
 重新构建的 Torch 与 ONNX 两对部署各自的权重、worker 和清单逐字节一致，
-因此只对一对部署计时。复验命令见[窗口计划选择](../builders/graph/README.md#窗口计划选择)。
+因此只对一对部署计时。复验命令见[窗口计划选择](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#窗口计划选择)。
 
 [筛选](../replays/evidence/graph-checkpoint/window/selection/panel0.json)循环使用词元 0 至 31，
 [复验](../replays/evidence/graph-checkpoint/window/selection/panel32.json)循环使用 32 至 63。
@@ -2678,7 +2684,7 @@ python -m axonmill.compilers.compare_workers "$D/pbase.json" "$D/pnew.json" \
 
 ## 连续首段免建页表
 
-[复现步骤](../builders/graph/README.md#首段历史直接寻址)使用 RTX 5060 Ti、BF16、同一组权重和执行计划。基线为 7df52f69。AxonMill f2cec25 从实际分块和状态组数计算每轮应有的建表内核次数，用 CUPTI 逐轮核对，包含一次预热和四次正式请求。下表记录每个请求预填充阶段的调用数。每个页面含 16 行，一次新分配可以覆盖多页。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#首段历史直接寻址)使用 RTX 5060 Ti、BF16、同一组权重和执行计划。基线为 7df52f69。AxonMill f2cec25 从实际分块和状态组数计算每轮应有的建表内核次数，用 CUPTI 逐轮核对，包含一次预热和四次正式请求。下表记录每个请求预填充阶段的调用数。每个页面含 16 行，一次新分配可以覆盖多页。
 
 | 部署 | 8 token 旧版 → 新版 | 144 token 分块 | 144 token 旧版 → 新版 |
 | --- | ---: | --- | ---: |
@@ -2694,7 +2700,7 @@ SDK 另以 8、16、128、512 token 做双向计时，每个方向各测 24 对�
 
 ## BF16 短提示与尾块投影校准
 
-[实验与验收摘要](../replays/evidence/graph-checkpoint/short-prompt-depth.json) · [复现入口](../builders/graph/README.md#单流-bf16-投影的八输出布局)
+[实验与验收摘要](../replays/evidence/graph-checkpoint/short-prompt-depth.json) · [复现入口](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单流-bf16-投影的八输出布局)
 
 在 RTX 5060 Ti 上先测试强制加深加载的实验 worker。每种部署交换新旧顺序，在 16、128、512 token 下各测 24 对。16 token 的 Qwen3-0.6B 预填充加速比分别为 1.037 和 1.006，SmolLM2-135M 的两份部署均出现正反方向结论不一致。该实验 worker 未作为默认实现发布。
 
@@ -2711,11 +2717,11 @@ SDK 另以 8、16、128、512 token 做双向计时，每个方向各测 24 对�
 | SmolLM2-135M-Instruct | 110.5 MiB | 60.8 MiB | 272 |
 | Qwen3-0.6B | 353.7 MiB | 61.0 MiB | 311 |
 
-核对参数时单独标记了旋转位置编码的 cos 和 sin 派生表。两表参与文件摘要，未独立验证生成公式。RSS 仅覆盖导入进程，排除原生检查子进程。未测推理速度或 GPU 显存。[复现步骤](../builders/graph/README.md#外置矩阵分块导入)
+核对参数时单独标记了旋转位置编码的 cos 和 sin 派生表。两表参与文件摘要，未独立验证生成公式。RSS 仅覆盖导入进程，排除原生检查子进程。未测推理速度或 GPU 显存。[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#外置矩阵分块导入)
 
 ## 双入口直接写入部署权重
 
-[复现命令](../builders/graph/README.md#按首个消费者装入权重)。固定 cd181bab 的 CUDA worker，比较该提交与新版构建器。SmolLM2-135M-Instruct，BF16，容量 528。用 AxonMill 导出 Torch 图和带外部权重的 ONNX，再把同一份 ONNX 合并为内嵌权重对照。每个输入按旧、新、新、旧顺序在独立 Linux Python 进程运行。下表为构建器自身峰值常驻内存中位数，不含子进程和 GPU 显存。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#按首个消费者装入权重)。固定 cd181bab 的 CUDA worker，比较该提交与新版构建器。SmolLM2-135M-Instruct，BF16，容量 528。用 AxonMill 导出 Torch 图和带外部权重的 ONNX，再把同一份 ONNX 合并为内嵌权重对照。每个输入按旧、新、新、旧顺序在独立 Linux Python 进程运行。下表为构建器自身峰值常驻内存中位数，不含子进程和 GPU 显存。
 
 | 输入及逐次记录 | 原版 MiB | 新版 MiB | 降幅 |
 |---|---:|---:|---:|
@@ -2733,7 +2739,7 @@ SDK 另以 8、16、128、512 token 做双向计时，每个方向各测 24 对�
 
 以 a234c4d8 为对照。设备后端根据输入宽度、输出网格和多处理器数选择投影布局。八输出布局现在也覆盖能被 192 整除的输入宽度，最低宽度降至 512。单行默认加载组从 16 个片段改为 4 个。打包不改变模型文件和线上接口。[CUDA 检查](../replays/evidence/graph-checkpoint/decode-grid/verify.log)逐位核对 220 种八输出形状、两种候选与行尾保护值。另验证 13 种原有投影形状。[生成回归](../replays/evidence/graph-checkpoint/decode-grid/generation.log)覆盖两种来源的追加与重算。
 
-[复现方法](../builders/graph/README.md#单流-bf16-投影的八输出布局)。RTX 5060 Ti，BF16，容量 528，SmolLM2 上限 128，Qwen3 上限 64。每份部署只替换执行器。提示从 ID 1024 递增，长度为 16、128 和 512。正反启动各测 24 对。AxonMill 78a2fab 逐对复算，下表为六组后续 16 词元的吞吐提升范围。每组用对照与新版耗时中位数之比计算。
+[复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单流-bf16-投影的八输出布局)。RTX 5060 Ti，BF16，容量 528，SmolLM2 上限 128，Qwen3 上限 64。每份部署只替换执行器。提示从 ID 1024 递增，长度为 16、128 和 512。正反启动各测 24 对。AxonMill 78a2fab 逐对复算，下表为六组后续 16 词元的吞吐提升范围。每组用对照与新版耗时中位数之比计算。
 
 | 制品 | 解码提升 | 新版解码更快的对数 | 计时样本 |
 |---|---:|---:|---|
@@ -2890,7 +2896,7 @@ CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型�
 
 ## 双入口权重绑定
 
-[复现步骤](../builders/graph/README.md#双入口权重绑定)和[改动前、改动后及安装包记录](../replays/evidence/graph-checkpoint/source-bindings)。以 1216babb 为对照，使用相同的 Torch 导出图、标准 ONNX 图及 DDPM 检查点。分别禁用另一框架的 Python 导入，解包安装版构建工具后独立读取两类来源。三份记录逐字节相同。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#双入口权重绑定)和[改动前、改动后及安装包记录](../replays/evidence/graph-checkpoint/source-bindings)。以 1216babb 为对照，使用相同的 Torch 导出图、标准 ONNX 图及 DDPM 检查点。分别禁用另一框架的 Python 导入，解包安装版构建工具后独立读取两类来源。三份记录逐字节相同。
 
 | 负载 | 节点数 | 核对项 |
 |---|---:|---|
@@ -2901,7 +2907,7 @@ CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型�
 
 ## 开批时统一选择计算图
 
-[复现命令](../builders/graph/README.md#按开批请求统一选图)和[原始证据](../replays/evidence/graph-checkpoint/opening-batches)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，ONNX 基础图和 Torch 候选图。新工作进程在两轮阶段测量后筛出长度 5 和 10。两种路由共用这两份报告、权重和批宽 4。每批 16 个请求，每个请求生成 17 个词元。用 graph_batch.paired 预热两对后交替测量十对，直接对比两种路由。direct.json 保存原始毫秒值与顺序。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#按开批请求统一选图)和[原始证据](../replays/evidence/graph-checkpoint/opening-batches)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，ONNX 基础图和 Torch 候选图。新工作进程在两轮阶段测量后筛出长度 5 和 10。两种路由共用这两份报告、权重和批宽 4。每批 16 个请求，每个请求生成 17 个词元。用 graph_batch.paired 预热两对后交替测量十对，直接对比两种路由。direct.json 保存原始毫秒值与顺序。
 
 | 负载 | 逐条选图中位 ms | 开批统一选图中位 ms | 统一选图胜数 |
 |---|---:|---:|---:|
@@ -2915,7 +2921,7 @@ CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型�
 
 ## 双图共享权重与四会话合批
 
-[复现步骤](../builders/graph/README.md#共享权重与多会话合批)和[原始记录](../replays/evidence/graph-checkpoint/multi-route)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，ONNX 基础图与 Torch 候选图。重新编译工作进程，使用已有图制品，将两个包的会话和合批宽度均设为 4，重新测量阶段报告。AxonMill 4f2f917 筛出长度 4、8、10。两种部署均预留 16 MiB 会话额度。每批 16 个请求，各生成 17 个词元，每种顺序交替测量十对。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#共享权重与多会话合批)和[原始记录](../replays/evidence/graph-checkpoint/multi-route)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，ONNX 基础图与 Torch 候选图。重新编译工作进程，使用已有图制品，将两个包的会话和合批宽度均设为 4，重新测量阶段报告。AxonMill 4f2f917 筛出长度 4、8、10。两种部署均预留 16 MiB 会话额度。每批 16 个请求，各生成 17 个词元，每种顺序交替测量十对。
 
 | 请求顺序 | 单图四会话 ms | 双图四会话 ms | 双图胜数 | 基础图与候选图投影合批峰值 |
 |---|---:|---:|---:|---|
@@ -2927,7 +2933,7 @@ CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型�
 
 ## 共享计划的混合负载筛选
 
-[复现步骤](../builders/graph/README.md#混合请求下选择部署)、[交替测量](../replays/evidence/graph-checkpoint/shared-worker/trials.json)及[选择结果](../replays/evidence/graph-checkpoint/shared-worker/decision.json)。沿用下节 RTX 5060 Ti 的原制品和两轮阶段报告。两种部署均限单会话，每批 16 个请求，每个请求生成 17 个词元。两种部署同时常驻，交替执行。下节为分别启动的独立实验，耗时不能跨实验配对。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#混合请求下选择部署)、[交替测量](../replays/evidence/graph-checkpoint/shared-worker/trials.json)及[选择结果](../replays/evidence/graph-checkpoint/shared-worker/decision.json)。沿用下节 RTX 5060 Ti 的原制品和两轮阶段报告。两种部署均限单会话，每批 16 个请求，每个请求生成 17 个词元。两种部署同时常驻，交替执行。下节为分别启动的独立实验，耗时不能跨实验配对。
 
 | 长度分布 | 基础图中位耗时 ms | 共享图中位耗时 ms | 共享图胜数 |
 |---|---:|---:|---:|
@@ -2938,7 +2944,7 @@ CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型�
 
 ## 单进程双图共享权重
 
-[复现步骤](../builders/graph/README.md#单进程共享解码器权重)和[原始记录](../replays/evidence/graph-checkpoint/shared-worker)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16。以新 worker 重测 ONNX 基础图及 Torch 候选图，AxonMill c36d048 在两轮独立输入上选出长度 5、8、16。每批包含长度 1 至 16 各一次，每个请求生成 17 个词元。以下为 12 批中位数。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单进程共享解码器权重)和[原始记录](../replays/evidence/graph-checkpoint/shared-worker)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16。以新 worker 重测 ONNX 基础图及 Torch 候选图，AxonMill c36d048 在两轮独立输入上选出长度 5、8、16。每批包含长度 1 至 16 各一次，每个请求生成 17 个词元。以下为 12 批中位数。
 
 | 部署 | 同时可用会话上限 | 批耗时 ms | 批后常驻显存 MiB |
 |---|---:|---:|---:|
@@ -2952,7 +2958,7 @@ CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型�
 
 ## 初始数组长度路由
 
-[复现命令](../builders/graph/README.md#按初始输入长度选择解码器计划)和[两轮测量、建议、混合回放](../replays/evidence/graph-checkpoint/decoder-routes)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，ONNX 基础计划与 Torch 组合计划。重新构建原生宿主与 SDK 后测量，未沿用旧宿主样本。每个长度分别使用两组互不重叠的连续词元，各交替测量 24 对。AxonMill f208ea4 只接受两轮的首个 ID 和后续 16 个 ID 中位耗时都下降且各自至少赢 13 对的长度。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#按初始输入长度选择解码器计划)和[两轮测量、建议、混合回放](../replays/evidence/graph-checkpoint/decoder-routes)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，ONNX 基础计划与 Torch 组合计划。重新构建原生宿主与 SDK 后测量，未沿用旧宿主样本。每个长度分别使用两组互不重叠的连续词元，各交替测量 24 对。AxonMill f208ea4 只接受两轮的首个 ID 和后续 16 个 ID 中位耗时都下降且各自至少赢 13 对的长度。
 
 | 输入长度 | 首词胜数，两轮 | 解码胜数，两轮 | 实际计划 |
 |---:|---:|---:|---|
@@ -2967,7 +2973,7 @@ CPU 测试覆盖文件长度、头部上限与对齐、重复键、整数类型�
 
 ## 单会话解码器分阶段筛选
 
-[复现命令](../builders/graph/README.md#单会话解码器计划筛选)和[分组计时、复测及决策](../replays/evidence/graph-checkpoint/decoder-selection)。RTX 5060 Ti，SmolLM2-135M-Instruct，BF16，容量 32，贪心生成。对照为无融合 ONNX 计划。单独 SiLU 乘法融合与配对投影来自 Torch。组合计划增加临时槽复用和诊断分块，分别由 ONNX 与 Torch 构建，物理图、权重和工作进程摘要相同。每长度输入为从 0 开始的连续 ID，预热四对，交替测量 24 对。下表列出组合计划的 SDK 耗时中位数，单位毫秒，包含通信开销。括号内为候选胜数。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单会话解码器计划筛选)和[分组计时、复测及决策](../replays/evidence/graph-checkpoint/decoder-selection)。RTX 5060 Ti，SmolLM2-135M-Instruct，BF16，容量 32，贪心生成。对照为无融合 ONNX 计划。单独 SiLU 乘法融合与配对投影来自 Torch。组合计划增加临时槽复用和诊断分块，分别由 ONNX 与 Torch 构建，物理图、权重和工作进程摘要相同。每长度输入为从 0 开始的连续 ID，预热四对，交替测量 24 对。下表列出组合计划的 SDK 耗时中位数，单位毫秒，包含通信开销。括号内为候选胜数。
 
 | 输入长度 | 首个 ID 对照 → 候选 | 随后 16 个 ID 对照 → 候选 |
 |---:|---:|---:|
@@ -2984,7 +2990,7 @@ AxonMill 61ee865 对前四个长度分别评估三个候选。单独融合及配
 
 ## 同批宽去噪计划筛选
 
-[复现命令](../builders/graph/README.md#同批宽下筛选去噪计划)及[计时、六包状态回放、四份建议和选包后复验](../replays/evidence/denoise-plan/plan-selection)。RTX 5060 Ti，DDPM CIFAR-10 FP32，固定四会话、同一工作进程及权重。先从基础图与通道视图、隐式卷积及临时槽联合优化图中选择。每组预热两对，交替计时十对。下表为四请求整组完成耗时中位数，单位毫秒。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#同批宽下筛选去噪计划)及[计时、六包状态回放、四份建议和选包后复验](../replays/evidence/denoise-plan/plan-selection)。RTX 5060 Ti，DDPM CIFAR-10 FP32，固定四会话、同一工作进程及权重。先从基础图与通道视图、隐式卷积及临时槽联合优化图中选择。每组预热两对，交替计时十对。下表为四请求整组完成耗时中位数，单位毫秒。
 
 | 来源和批宽 | 各请求步数 | 基础图 | 组合图 | 耗时下降 |
 |---|---|---:|---:|---:|
@@ -2999,7 +3005,7 @@ AxonMill aabf079 要求每组配对胜率超过一半且中位耗时比至少 1.
 
 ## 最近邻上采样视图
 
-[复现命令](../builders/graph/README.md#最近邻上采样视图)和[两份计划、计时、拒绝检查及状态摘要](../replays/evidence/denoise-plan/nearest-view)。AxonMill bff85ef 识别 DDPM CIFAR-10 的节点 98、121、162。前两个由展开算子读取，最后一个由隐式卷积读取。每步省去 256 通道、边长 8、16、32 的三个 FP32 输出，共 1,376,256 字节逻辑写入。物理节点从 214 降至 211，每会话仍预留 8 MiB。该字节数按张量形状计算，未测量显存总线流量。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#最近邻上采样视图)和[两份计划、计时、拒绝检查及状态摘要](../replays/evidence/denoise-plan/nearest-view)。AxonMill bff85ef 识别 DDPM CIFAR-10 的节点 98、121、162。前两个由展开算子读取，最后一个由隐式卷积读取。每步省去 256 通道、边长 8、16、32 的三个 FP32 输出，共 1,376,256 字节逻辑写入。物理节点从 214 降至 211，每会话仍预留 8 MiB。该字节数按张量形状计算，未测量显存总线流量。
 
 RTX 5060 Ti，四会话，固定工作进程对比两份计划。每组预热两对，交替计时十对。下表是最终移位实现的整组耗时中位数，单位毫秒。pair-shift 文件记录最终实现，pair1 和 pair4 记录首轮坐标除法实验。
 
@@ -3017,8 +3023,8 @@ RTX 5060 Ti，四会话，固定工作进程对比两份计划。每组预热两
 [回归数据](../replays/evidence/graph-checkpoint/phase-reserve)。平台层 RowLayout 沿用 growth 的页对齐与目录计费，容量末尾的部分页按整页预留。状态描述保留未对齐的字节数。bind_scratch 在绑定算子前把选定布局的总大小加到已有工作区，拒绝溢出和未知临时输出。删除图解码器的手写分页公式以及图解码器和 DDPM 各自累加槽容量的循环。插件继续定义状态种类、形状与计算方式。
 
 - 用 C++17 和平台头文件编译 tests/fixtures/execution_plan 下的 paged_rows.cpp 和 tensors.cpp，分别无参运行和传入同目录 tensors.json。验证逐页增长与整体预留相等、尾页、溢出拒绝、预算保持、未知输出、外部槽和自动布局。
-- 重编 graph-cuda，运行 [check_generation](../builders/graph/README.md#解码器逐行算子合批)。Torch 和标准 ONNX 小图分别在增量和回放模式验证 141 个位置，最大绝对误差为零。[SmolLM2 复测](../replays/evidence/graph-checkpoint/phase-reserve/report.json)使用上一轮相同制品替换 worker，宽度 1、4 使用 ONNX，2 使用 Torch。与 [085782eb 的报告](../replays/evidence/graph-checkpoint/binding-width/report.json)相比，图、权重、诊断、生成结果摘要和每会话 1 MiB 预留均相同。4 MiB 预算下仍选宽度 4，制品复核通过。
-- 重编 ddpm-cuda，按[空间算子流程](../builders/graph/README.md#空间算子的覆盖与复测)导入标准 ONNX 宽度 1 和 Torch 宽度 4。与[前次记录](../replays/evidence/graph-checkpoint/token-batch/dd.json)相比，图、权重、诊断、两组图像摘要和每会话 8 MiB 预留均相同。
+- 重编 graph-cuda，运行 [check_generation](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#解码器逐行算子合批)。Torch 和标准 ONNX 小图分别在增量和回放模式验证 141 个位置，最大绝对误差为零。[SmolLM2 复测](../replays/evidence/graph-checkpoint/phase-reserve/report.json)使用上一轮相同制品替换 worker，宽度 1、4 使用 ONNX，2 使用 Torch。与 [085782eb 的报告](../replays/evidence/graph-checkpoint/binding-width/report.json)相比，图、权重、诊断、生成结果摘要和每会话 1 MiB 预留均相同。4 MiB 预算下仍选宽度 4，制品复核通过。
+- 重编 ddpm-cuda，按[空间算子流程](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#空间算子的覆盖与复测)导入标准 ONNX 宽度 1 和 Torch 宽度 4。与[前次记录](../replays/evidence/graph-checkpoint/token-batch/dd.json)相比，图、权重、诊断、两组图像摘要和每会话 8 MiB 预留均相同。
 - AxonMill 1c87109 在 SmolLM2、Qwen3、DDPM 上离线计算的临时槽编号及总量与 a8ca87c 一致。此处验证资源核算和输出等价，不据此宣称推理加速。
 
 ## 解码器批宽按计时负载复核
@@ -3032,11 +3038,11 @@ RTX 5060 Ti，四会话，固定工作进程对比两份计划。每组预热两
 | A 复测 | 283.87 | 160.52 | 93.30 |
 | B 复测 | 130.98 | 83.11 | 48.93 |
 
-下节的 Decode 峰值 3 只适用于完整分数诊断。相同的 8 个诊断请求关闭完整分数采集，分别设 MUXRT_MEASURE_WORKER_STEPS 为 1 和 bindings，前者按单行处理提示，后者保留部署块大小，逐行算子 Decode 峰值分别为 3 和 4。[新版测量流程](../builders/graph/README.md#解码器逐行算子合批)另行回放 A、B 组并核对计时输出。两轮的每组回放中，提示和解码的 RMS、旋转与残差各节点均曾达到 4。AxonMill a8ca87c 在 4 MiB 会话预算下同时要求两阶段覆盖，两轮均选择宽度 4 并通过本地制品复核。结果用于比较批宽，未改动引擎二进制，不能证明持续满批或跨引擎领先。
+下节的 Decode 峰值 3 只适用于完整分数诊断。相同的 8 个诊断请求关闭完整分数采集，分别设 MUXRT_MEASURE_WORKER_STEPS 为 1 和 bindings，前者按单行处理提示，后者保留部署块大小，逐行算子 Decode 峰值分别为 3 和 4。[新版测量流程](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#解码器逐行算子合批)另行回放 A、B 组并核对计时输出。两轮的每组回放中，提示和解码的 RMS、旋转与残差各节点均曾达到 4。AxonMill a8ca87c 在 4 MiB 会话预算下同时要求两阶段覆盖，两轮均选择宽度 4 并通过本地制品复核。结果用于比较批宽，未改动引擎二进制，不能证明持续满批或跨引擎领先。
 
 ## 解码器逐行算子合批
 
-[复现步骤](../builders/graph/README.md#解码器逐行算子合批)和[配对计时、复测、宽度选择和扩散回归](../replays/evidence/graph-checkpoint/token-batch)。RTX 5060 Ti，BF16，round-robin。对照 6cefcdc4，固定宿主、同宽度物理计划和参数。沿用[跨请求投影合批](#跨请求投影合批)的 A、B 两组负载，每组同时提交八个请求，预热两对，再交替测量十对。单位为整组完成耗时中位数，毫秒。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#解码器逐行算子合批)和[配对计时、复测、宽度选择和扩散回归](../replays/evidence/graph-checkpoint/token-batch)。RTX 5060 Ti，BF16，round-robin。对照 6cefcdc4，固定宿主、同宽度物理计划和参数。沿用[跨请求投影合批](#跨请求投影合批)的 A、B 两组负载，每组同时提交八个请求，预热两对，再交替测量十对。单位为整组完成耗时中位数，毫秒。
 
 | 模型及宽度 | A 组 | B 组 | A 组复测 | B 组复测 |
 |---|---:|---:|---:|---:|
@@ -3051,7 +3057,7 @@ AxonMill 4cdeb17 在 4 MiB 会话总预算下筛选 SmolLM2。宽度 4 的提示
 
 ## 扩散图空间算子合批
 
-[复现步骤](../builders/graph/README.md#空间算子的覆盖与复测)及[原始计时、算子覆盖、策略和状态摘要](../replays/evidence/denoise-plan/spatial-batch)。RTX 5060 Ti，DDPM CIFAR-10 32 FP32，固定四个会话，联合计划每会话 8 MiB。对照 38088f57，保持宿主、图、计划、权重及轮转调度一致。各档预热两轮，再交替运行十对，表内为服务完成四个请求的中位耗时，单位毫秒。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#空间算子的覆盖与复测)及[原始计时、算子覆盖、策略和状态摘要](../replays/evidence/denoise-plan/spatial-batch)。RTX 5060 Ti，DDPM CIFAR-10 32 FP32，固定四个会话，联合计划每会话 8 MiB。对照 38088f57，保持宿主、图、计划、权重及轮转调度一致。各档预热两轮，再交替运行十对，表内为服务完成四个请求的中位耗时，单位毫秒。
 
 | 合批宽度 | 4、3、1、2 步 | 耗时变化 | 各 3 步 | 耗时变化 |
 |---|---:|---:|---:|---:|
@@ -3065,13 +3071,13 @@ AxonMill 4cdeb17 在 4 MiB 会话总预算下筛选 SmolLM2。宽度 4 的提示
 
 ## 同一前缀的 CPU 与 CUDA 参考对照
 
-[复现方法](../builders/graph/README.md#配对轨迹逐节点诊断)与[逐节点和原模型对照](../replays/evidence/graph-checkpoint/smollm17-replay.json)。沿用 SmolLM2-1.7B-Instruct 的[三条请求](../replays/evidence/graph-checkpoint/smollm17-import.json)。在 RTX 5060 Ti 上用 Transformers 原始 BF16 模型、eager 注意力、完整前缀且关闭缓存，分别按默认 CUDA 和关闭低精度归约及 split-K 的 cuBLASLt 执行。两次均与原生服务和 SDK 的 24 个生成位置相同，第一条请求第 4 个位置的前八名及分数也相同。
+[复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#配对轨迹逐节点诊断)与[逐节点和原模型对照](../replays/evidence/graph-checkpoint/smollm17-replay.json)。沿用 SmolLM2-1.7B-Instruct 的[三条请求](../replays/evidence/graph-checkpoint/smollm17-import.json)。在 RTX 5060 Ti 上用 Transformers 原始 BF16 模型、eager 注意力、完整前缀且关闭缓存，分别按默认 CUDA 和关闭低精度归约及 split-K 的 cuBLASLt 执行。两次均与原生服务和 SDK 的 24 个生成位置相同，第一条请求第 4 个位置的前八名及分数也相同。
 
 第一条请求独立抓取两次，激活文件逐字节相同。覆盖 4 行预填充和 3 次单行解码，315 个物理节点，末端投影仅保留最后一行。两组 CUDA 逐节点回放均无可见元素差异。CPU 参考复现了先前的 198，首个局部差异在索引 2 的线性投影，共 28 个元素，最大绝对误差 0.0078125。CPU 只把线性投影提升到 FP32 再转回 BF16，首选仍为 198。只将线性投影放在 CUDA 上执行，其余保持 CPU，首选变为原生的 520，仍有 310,043 个可见元素不同。这说明该决策对线性投影的设备实现敏感，无法据此排除其他误差来源，也不能从三条请求推断任务准确率。
 
 ## 大模型双入口权重装载
 
-[复现步骤](../builders/graph/README.md#按首个消费者装入权重)与[导入峰值、逐条输出及分歧分数](../replays/evidence/graph-checkpoint/smollm17-import.json)。SmolLM2-1.7B-Instruct 完整 BF16 检查点，容量 64。两种前端、改动前后四次独立导入均产生 387 个节点，原生权重 3,422,769,152 字节，逻辑图与权重摘要分别相同。Linux 进程峰值包含前端依赖和摘要计算，每组一次，不含打包和推理。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#按首个消费者装入权重)与[导入峰值、逐条输出及分歧分数](../replays/evidence/graph-checkpoint/smollm17-import.json)。SmolLM2-1.7B-Instruct 完整 BF16 检查点，容量 64。两种前端、改动前后四次独立导入均产生 387 个节点，原生权重 3,422,769,152 字节，逻辑图与权重摘要分别相同。Linux 进程峰值包含前端依赖和摘要计算，每组一次，不含打包和推理。
 
 | 输入 | cf6f2da7 峰值 | 按需读取峰值 | 降幅 |
 |---|---:|---:|---:|
@@ -3082,7 +3088,7 @@ RTX 5060 Ti，同一原生 worker。4、33、56 个输入 ID 各生成 8 个 ID�
 
 ## ONNX 外部权重
 
-[构建和复验](../builders/graph/README.md#onnx-外部权重)与[三种格式的图和权重摘要](../replays/evidence/graph-checkpoint/external-data.json)。AxonMill 461e879，ONNX 1.24.0。使用同一份 Torch 导出程序，分别导入原始 .pt2、内嵌权重 ONNX 和外部权重 ONNX。三条路径得到相同的逻辑图。解码器用 Graph.identity() 比较原生图与完整权重的 SHA-256。DDPM 逐项比对检查点，再对排序键的节点 JSON 计算摘要。
+[构建和复验](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#onnx-外部权重)与[三种格式的图和权重摘要](../replays/evidence/graph-checkpoint/external-data.json)。AxonMill 461e879，ONNX 1.24.0。使用同一份 Torch 导出程序，分别导入原始 .pt2、内嵌权重 ONNX 和外部权重 ONNX。三条路径得到相同的逻辑图。解码器用 Graph.identity() 比较原生图与完整权重的 SHA-256。DDPM 逐项比对检查点，再对排序键的节点 JSON 计算摘要。
 
 | 模型 | 逻辑节点 | 外部模式图文件字节 | 外部权重字节 |
 |---|---:|---:|---:|
@@ -3094,7 +3100,7 @@ RTX 5060 Ti，同一原生 worker。4、33、56 个输入 ID 各生成 8 个 ID�
 
 ## 张量描述共享与解码间隔
 
-[复现方法](../builders/graph/README.md#张量描述共享与解码间隔)与[SDK 配对及跨页记录](../replays/evidence/graph-checkpoint/turn-layout)。本机 x86-64 的 TensorSpec 从 112 字节缩至 16 字节，布局本体另行分配。复制已有描述时共享只读形状与步长，新建布局仍需分配。CPU 和 CUDA 测试覆盖复制、重新赋值和独立构造的布局比较。Torch 和 ONNX 分别验证增量与回放，每组 141 个位置，最大绝对误差均为零。
+[复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#张量描述共享与解码间隔)与[SDK 配对及跨页记录](../replays/evidence/graph-checkpoint/turn-layout)。本机 x86-64 的 TensorSpec 从 112 字节缩至 16 字节，布局本体另行分配。复制已有描述时共享只读形状与步长，新建布局仍需分配。CPU 和 CUDA 测试覆盖复制、重新赋值和独立构造的布局比较。Torch 和 ONNX 分别验证增量与回放，每组 141 个位置，最大绝对误差均为零。
 
 RTX 5060 Ti，BF16，单请求。对照 b9c5a78e，各档 24 对交替计时。表中为后续 16 个 ID 耗时中位数，单位毫秒。两版的 17 个生成 ID 及逐步前 8 个候选得分一致。
 
@@ -3107,7 +3113,7 @@ RTX 5060 Ti，BF16，单请求。对照 b9c5a78e，各档 24 对交替计时。�
 
 ## 单查询注意力的并行归一化
 
-[复现方法](../builders/graph/README.md#单查询注意力的并行归一化)与[GPU 活动、SDK 配对和复测数据](../replays/evidence/graph-checkpoint/decode-attention)。RTX 5060 Ti，单请求 BF16，容量 528。对照 007c1ac8，保持清单、权重和宿主一致。512 行提示下，GPU 列为每请求 15 次 Decode 的注意力内核耗时之和，取四次请求均值。SDK 列为独立预热 4 对后 24 对交替测量的中位数，单位均为毫秒。
+[复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单查询注意力的并行归一化)与[GPU 活动、SDK 配对和复测数据](../replays/evidence/graph-checkpoint/decode-attention)。RTX 5060 Ti，单请求 BF16，容量 528。对照 007c1ac8，保持清单、权重和宿主一致。512 行提示下，GPU 列为每请求 15 次 Decode 的注意力内核耗时之和，取四次请求均值。SDK 列为独立预热 4 对后 24 对交替测量的中位数，单位均为毫秒。
 
 | 模型 | GPU 注意力 | SDK 后续 16 ID | SDK 后续 16 ID 复测 | 两轮中更快的对数 |
 |---|---:|---:|---:|---:|
@@ -3126,7 +3132,7 @@ RTX 5060 Ti，BF16，单请求。对照 b9c5a78e，各档 24 对交替计时。�
 
 ## 门控投影的预填充分块
 
-[复现流程](../builders/graph/README.md#门控投影的预填充分块)与[测量文件](../replays/evidence/graph-checkpoint/gate-grid)。基线 bd419502。RTX 5060 Ti，原始 BF16，容量 528，固定清单、权重、宿主和生成设置。每种提示长度预热 4 对后交替执行 24 对。下表为 64 行，SDK 两列为中位数，CUPTI 为四次测量的每请求均值。
+[复现流程](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#门控投影的预填充分块)与[测量文件](../replays/evidence/graph-checkpoint/gate-grid)。基线 bd419502。RTX 5060 Ti，原始 BF16，容量 528，固定清单、权重、宿主和生成设置。每种提示长度预热 4 对后交替执行 24 对。下表为 64 行，SDK 两列为中位数，CUPTI 为四次测量的每请求均值。
 
 | 模型 | 门控投影总计 μs | SDK 首 ID ms | SDK 后续 16 ID ms |
 |---|---:|---:|---:|
@@ -3139,7 +3145,7 @@ SmolLM2 每线程束从 32 行改为 8 行，Qwen3 改为 16 行。所有配对�
 
 ## 动态解码临时槽
 
-[复现流程](../builders/graph/README.md#动态解码临时槽)。RTX 5060 Ti，原始 BF16 权重，AxonMill acda783。比较引擎默认分配、外部临时槽和外部临时槽加紧凑诊断。三者使用同一二进制，执行图、状态布局与生产预填充上限相同。
+[复现流程](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#动态解码临时槽)。RTX 5060 Ti，原始 BF16 权重，AxonMill acda783。比较引擎默认分配、外部临时槽和外部临时槽加紧凑诊断。三者使用同一二进制，执行图、状态布局与生产预填充上限相同。
 
 | 模型与入口 | 容量 | 生产预填充上限 | 默认每会话 MiB | 外部槽 MiB | 加紧凑诊断 MiB |
 |---|---:|---:|---:|---:|---:|
@@ -3152,7 +3158,7 @@ SmolLM2 每线程束从 32 行改为 8 行，Qwen3 改为 16 行。所有配对�
 
 ## 去噪图临时内存计划
 
-[复现流程](../builders/graph/README.md#去噪图临时内存计划)和[七个部署结果](../replays/evidence/denoise-plan/slots.json)。RTX 5060 Ti，DDPM CIFAR-10 FP32，AxonMill 1975e24。每种物理图的算子和输出形状保持不变，Torch 与标准 ONNX 使用同一份对应计划。安装版共用同一个原生 worker，部署后禁用 Python 搜索路径。SDK 与服务各执行五次请求，含一个重复种子和一次指定噪声，输出 RGB 摘要和阶段计数匹配。
+[复现流程](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#去噪图临时内存计划)和[七个部署结果](../replays/evidence/denoise-plan/slots.json)。RTX 5060 Ti，DDPM CIFAR-10 FP32，AxonMill 1975e24。每种物理图的算子和输出形状保持不变，Torch 与标准 ONNX 使用同一份对应计划。安装版共用同一个原生 worker，部署后禁用 Python 搜索路径。SDK 与服务各执行五次请求，含一个重复种子和一次指定噪声，输出 RGB 摘要和阶段计数匹配。
 
 | 物理图 | 节点 | 默认每会话额度 | 外部计划每会话额度 |
 |---|---:|---:|---:|
@@ -3171,7 +3177,7 @@ SmolLM2 每线程束从 32 行改为 8 行，Qwen3 改为 16 行。所有配对�
 
 ## 宽投影装载与回放
 
-[复现命令](../builders/graph/README.md#宽投影回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64，提示块上限 32，28 组配对门控。对照使用 10328a35。两版复用相同权重、清单、计划和宿主，均关闭自动校准。每轮预热 4 对，交替计时 24 对，单位为毫秒。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#宽投影回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64，提示块上限 32，28 组配对门控。对照使用 10328a35。两版复用相同权重、清单、计划和宿主，均关闭自动校准。每轮预热 4 对，交替计时 24 对，单位为毫秒。
 
 | 候选来源与提示长度 | 首 ID 中位耗时 | 后续 16 ID 中位耗时 | 采样显存峰值 MiB |
 |---|---:|---:|---:|
@@ -3186,7 +3192,7 @@ AxonMill `fea1415` 检查布局声明与 CUPTI 事件。[基线](../replays/evid
 
 ## 第二种真实解码器拓扑
 
-[复现命令](../builders/graph/README.md#真实-bf16-检查点回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64。AxonMill `7a10454` 沿用原始层和 MLP 前向，导出前对递增 ID 输入检查原模型、适配器和 Torch 导出程序的 CPU logits 完全一致。Torch 与标准 ONNX 图在隐藏 GPU 时由同一 worker 导入，两份清单及权重逐字节相同。[权重审计](../replays/evidence/graph-checkpoint/qwen3-weights.json)核对全部 311 个源张量，包括另存的输出层副本。导入后只存一次共享权重，另有一对旋转表。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#真实-bf16-检查点回放)。RTX 5060 Ti，Qwen3-0.6B 原始 BF16，容量 64。AxonMill `7a10454` 沿用原始层和 MLP 前向，导出前对递增 ID 输入检查原模型、适配器和 Torch 导出程序的 CPU logits 完全一致。Torch 与标准 ONNX 图在隐藏 GPU 时由同一 worker 导入，两份清单及权重逐字节相同。[权重审计](../replays/evidence/graph-checkpoint/qwen3-weights.json)核对全部 311 个源张量，包括另存的输出层副本。导入后只存一次共享权重，另有一对旋转表。
 
 507 个节点中有 56 个按头归一化节点，输入特征数 2048 或 1024，组宽 128。共用一个原生 RMS 算子和现有前缀规则，推导出 56 份历史。原生检查器拒绝缺失、布尔、零、不整除和缩放长度不符的组宽。安装版从 ONNX 基础包生成的 28 组配对计划也能部署在 Torch 基础包上。关闭 Python 搜索路径后服务生成的 8 条序列与无配对方案一致。
 
@@ -3201,7 +3207,7 @@ AxonMill `fea1415` 检查布局声明与 CUPTI 事件。[基线](../replays/evid
 
 ## 预填充与解码联合筛选
 
-[复现方法](../builders/graph/README.md#联合筛选预填充与解码候选)。AxonMill `298234b` 使用 MuxRT 提供的计时记录标识构建临时缓存，重启后检查筛除项回退和保留项恢复，并按相同门槛复验。RTX 5060 Ti，SmolLM2-135M-Instruct 原始 BF16，容量 528，448 个递增输入 ID。两个前端重新打包后的清单及权重逐字节一致。以下为引擎内部单流对照，每轮预热四对、交替计时 24 对，括号内为更快的对数。
+[复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#联合筛选预填充与解码候选)。AxonMill `298234b` 使用 MuxRT 提供的计时记录标识构建临时缓存，重启后检查筛除项回退和保留项恢复，并按相同门槛复验。RTX 5060 Ti，SmolLM2-135M-Instruct 原始 BF16，容量 528，448 个递增输入 ID。两个前端重新打包后的清单及权重逐字节一致。以下为引擎内部单流对照，每轮预热四对、交替计时 24 对，括号内为更快的对数。
 
 | 计划与部署 | 首 ID 中位耗时 ms | 后续 16 ID 中位耗时 ms |
 |---|---:|---:|
@@ -3216,7 +3222,7 @@ Torch 复测在独立诊断进程比较 448 行提示及 4 次反馈的全部 45
 
 ## 单行融合门控独立校准
 
-[命令](../builders/graph/README.md#按实测成本选择投影)。AxonMill `eb333b9` 区分相同维度的普通投影和门控投影。MuxRT 仅对打包权重、单流、单行、输入宽度可被 64 整除的配对门控开放双线程束候选。默认关闭校准。RTX 5060 Ti，SmolLM2-135M-Instruct 原始 BF16，容量 528，448 个递增 ID。
+[命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#按实测成本选择投影)。AxonMill `eb333b9` 区分相同维度的普通投影和门控投影。MuxRT 仅对打包权重、单流、单行、输入宽度可被 64 整除的配对门控开放双线程束候选。默认关闭校准。RTX 5060 Ti，SmolLM2-135M-Instruct 原始 BF16，容量 528，448 个递增 ID。
 
 - [联合校准的早期试验](../replays/evidence/graph-checkpoint/gate-tuning-rejected.json)中门控改善，但另一组普通投影回退，整份缓存被拒绝。一次采集因内核时间区间重叠被丢弃，重新独立采集。引擎和优化器保留原有复核条件。
 - [独立门控校准](../replays/evidence/graph-checkpoint/gate-tuning-qualified.json)通过。15 步中 450 次 576 → 1536 门控投影的 GPU 总时间由 5552.24 降至 4606.21 µs，减少 17.0%。未更改其他投影。
@@ -3231,7 +3237,7 @@ AxonMill `4151aab` 删除两个直接改写插件描述文件的命令。卷积�
 
 ## 扩散图跨请求合批
 
-[复现步骤](../builders/graph/README.md#固定并发的扩散合批)使用 RTX 5060 Ti 上的 DDPM CIFAR-10 32 FP32，12 个通道视图和 14 个隐式卷积，固定 4 会话。MuxRT 使用通用逐节点合批执行器，这次历史测量只合并了该插件的 GEMM。AxonMill `b7171be` 离线比较匹配部署，不参与在线请求调度。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#固定并发的扩散合批)使用 RTX 5060 Ti 上的 DDPM CIFAR-10 32 FP32，12 个通道视图和 14 个隐式卷积，固定 4 会话。MuxRT 使用通用逐节点合批执行器，这次历史测量只合并了该插件的 GEMM。AxonMill `b7171be` 离线比较匹配部署，不参与在线请求调度。
 
 [实测记录](../replays/evidence/denoise-plan/batch.json)每种负载预热两轮，随后轮换顺序测量十轮，表内为整组四请求完成耗时中位数，单位毫秒。
 
@@ -3244,7 +3250,7 @@ AxonMill `4151aab` 删除两个直接改写插件描述文件的命令。卷积�
 
 ## 安装版扩散图与实施计划
 
-[复现命令](../builders/graph/README.md#安装版去噪图导入)。AxonMill `6aea6ff` 复用已有的单消费者卷积与通道视图分析，输出与基础图和权重绑定的实现选择。MuxRT 删除构建器里重复硬编码的插件匹配条件、ABI 和任务，复用已安装的描述和原生检查流程。构建端隐藏 GPU，分别从 Torch 导出和标准 ONNX 生成 FP32 DDPM CIFAR-10 32 部署目录。每个方案的两种来源逐文件一致。六项错误导入检查覆盖图、权重、重复节点、替换 worker、改写边及不支持的实现。所有失败均未发布目标目录。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#安装版去噪图导入)。AxonMill `6aea6ff` 复用已有的单消费者卷积与通道视图分析，输出与基础图和权重绑定的实现选择。MuxRT 删除构建器里重复硬编码的插件匹配条件、ABI 和任务，复用已安装的描述和原生检查流程。构建端隐藏 GPU，分别从 Torch 导出和标准 ONNX 生成 FP32 DDPM CIFAR-10 32 部署目录。每个方案的两种来源逐文件一致。六项错误导入检查覆盖图、权重、重复节点、替换 worker、改写边及不支持的实现。所有失败均未发布目标目录。
 
 [原始结果](../replays/evidence/denoise-plan/installed.json)。仅携带主程序和 CUDA 探针，PATH 指向不存在的目录，运行普通检查点对照与六份导出包。每份部署使用相同的五个请求共 23 步，包含指定噪声和重复种子，全部 RGB 逐字节一致。普通检查点对照使用原始权重链接，六份图导入包各自持有权重副本。
 
@@ -3258,7 +3264,7 @@ AxonMill `4151aab` 删除两个直接改写插件描述文件的命令。卷积�
 
 ## 实测投影选择与缓存复核
 
-[复现命令](../builders/graph/README.md#按实测成本选择投影)。AxonMill `2fa05c6` 组织隔离校准和独立复测。MuxRT 使用原生计时器，按设备、软件版本、包身份和形状恢复候选。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528，配对门控。以下仅比较同一版引擎的两种绑定。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#按实测成本选择投影)。AxonMill `2fa05c6` 组织隔离校准和独立复测。MuxRT 使用原生计时器，按设备、软件版本、包身份和形状恢复候选。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528，配对门控。以下仅比较同一版引擎的两种绑定。
 
 - 128 行计划的一次早期试验中，事件计时将 576 → 192 单行投影从 12 组改为 4 组。15 步解码的该组 GPU 耗时从[默认](../replays/evidence/graph-checkpoint/tuning-fixed-128.json)的 4582 µs 增至[试验](../replays/evidence/graph-checkpoint/tuning-reuse-128.json)的 4854 µs。新增独立复核后该对照不满足发布要求。
 - [448 行校准](../replays/evidence/graph-checkpoint/tuning-qualified-448.json)选择两组块投影。另起进程比较[默认](../replays/evidence/graph-checkpoint/tuning-default-448.json)和[复用](../replays/evidence/graph-checkpoint/tuning-reuse-448.json)，1536 → 576 从 1625 降至 1456 µs，576 → 576 从 1259 降至 1132 µs。预填充阶段 GPU 跨度从 6.781 降至 6.484 ms。
@@ -3267,7 +3273,7 @@ AxonMill `4151aab` 删除两个直接改写插件描述文件的命令。卷积�
 
 ## 生产形状与投影计时核对
 
-[复现命令](../builders/graph/README.md#实际投影绑定与耗时)。删除单请求与合批路径各自维护的门控、布局分派和重复对齐判断。启动入口返回实际选择的内核及模板参数。AxonMill `067e081` 在计时外单独获取生产形状、节点顺序和输出 ID，对照单流 CUPTI 事件。每轮预热一次，测量四次。一次初始 512 行采样因事件区间重叠被拒绝，重新采样。下表按请求统计，分母是该阶段首个内核开始至末个内核结束的时间，含间隙。每条请求的预填充与 15 步解码分别启动 181 和 2715 次投影。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#实际投影绑定与耗时)。删除单请求与合批路径各自维护的门控、布局分派和重复对齐判断。启动入口返回实际选择的内核及模板参数。AxonMill `067e081` 在计时外单独获取生产形状、节点顺序和输出 ID，对照单流 CUPTI 事件。每轮预热一次，测量四次。一次初始 512 行采样因事件区间重叠被拒绝，重新采样。下表按请求统计，分母是该阶段首个内核开始至末个内核结束的时间，含间隙。每条请求的预填充与 15 步解码分别启动 181 和 2715 次投影。
 
 | 提示长度与记录 | 预填充投影毫秒 / 阶段占比 | 15 步解码投影毫秒 / 阶段占比 |
 |---|---:|---:|
@@ -3281,7 +3287,7 @@ RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528，配对门控，递增 ID
 
 ## 原生投影布局能力与离线配对
 
-[契约和复现](../builders/graph/README.md#原生投影布局能力)。AxonMill `86d6bae` 删除 CUDA 对齐、面板容量和其他读取方的判断。MuxRT 用同一段原生代码检查和装载投影，把布局、配对能力及拒绝原因写入构建端映射。优化器保留共享输入、形状、唯一读者和历史依赖证明。离线能力记录不进入执行计划，也不替代实机选择或计时。
+[契约和复现](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#原生投影布局能力)。AxonMill `86d6bae` 删除 CUDA 对齐、面板容量和其他读取方的判断。MuxRT 用同一段原生代码检查和装载投影，把布局、配对能力及拒绝原因写入构建端映射。优化器保留共享输入、形状、唯一读者和历史依赖证明。离线能力记录不进入执行计划，也不替代实机选择或计时。
 
 - 隐藏 GPU，使用容量 528 的 SmolLM2-135M-Instruct BF16 双格式导出。两端给出的 211 份权重记录相同。重建 512 行上限的 30 组配对候选，计划 JSON 与下节一致，部署清单逐字节一致。
 - `builders.graph.check` 和 `builders.graph.check_generation` 覆盖四种拒绝原因、双拓扑、跨页和恢复。将输入宽度 17 的权重记录伪造为可配对后，生成器提交候选，原生检查拒绝并清理输出。生成样例的两种前端各自增量及重算均检查 141 个位置，最大误差为零。
@@ -3289,7 +3295,7 @@ RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528，配对门控，递增 ID
 
 ## 共享嵌入与输出投影的显存布局
 
-[布局与复现](../builders/graph/README.md#projection-weight-layout)。删除共享嵌入强制保留行主序的分支。CUDA 装载器为符合条件的权重原地重排一次，提示和反馈查表直接读取同一块显存。若还存在普通矩阵乘等消费者，整个常量回退到行主序。AxonMill `2508732` 也允许符合条件的共享门控分支参与配对。48 × 48 非对称表覆盖所有行、面板和混合消费者，逐元素误差为零。门控测试覆盖共享和独立权重。Torch 与 ONNX 的生成回放各在增量和重算下检查 141 个位置，包含跨页、续写和恢复。
+[布局与复现](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#projection-weight-layout)。删除共享嵌入强制保留行主序的分支。CUDA 装载器为符合条件的权重原地重排一次，提示和反馈查表直接读取同一块显存。若还存在普通矩阵乘等消费者，整个常量回退到行主序。AxonMill `2508732` 也允许符合条件的共享门控分支参与配对。48 × 48 非对称表覆盖所有行、面板和混合消费者，逐元素误差为零。门控测试覆盖共享和独立权重。Torch 与 ONNX 的生成回放各在增量和重算下检查 141 个位置，包含跨页、续写和恢复。
 
 [SDK 交替测试](../replays/evidence/graph-checkpoint/tied-sdk.json)固定未配对计划，16 × 49152 个 logits 完全一致，24 对请求首 ID 中位数从 2.722 降到 2.503 ms，后续 16 个 ID 从 35.791 降到 33.935 ms。[独立 CUPTI 采样](../replays/evidence/graph-checkpoint/tied-512-activity.json)使用下表的配对计划，旧新新旧顺序。512 行提示后每步 GPU 执行跨度从约 2352 降至 2250 µs，装载重排从 210 次增到 211 次，增加约 0.26 ms。该工作进程使用 sm_120 编译，未测其他硬件。
 
@@ -3305,7 +3311,7 @@ RTX 5060 Ti 上使用 SmolLM2-135M-Instruct BF16，容量 528，预填充上限 
 
 ## 复用基础图生成候选
 
-[安装与命令](../builders/graph/README.md#使用安装包)。AxonMill `44a185b` 删除计划生成后重读 Torch 或 ONNX 的步骤。MuxRT 的检查点回放也从原先每种格式导入三次改为一次，完整重算和增量候选共用同一基础图。基础包中的 worker、旧执行计划与资源声明不参与新制品构建。[发布测试](../.github/scripts/smoke-graph-builder.sh)移除源模型和旧 worker 后重建并逐文件对照，拒绝重复叠加计划、权重损坏及未通过检查的输出。
+[安装与命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#使用安装包)。AxonMill `44a185b` 删除计划生成后重读 Torch 或 ONNX 的步骤。MuxRT 的检查点回放也从原先每种格式导入三次改为一次，完整重算和增量候选共用同一基础图。基础包中的 worker、旧执行计划与资源声明不参与新制品构建。[发布测试](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/.github/scripts/smoke-graph-builder.sh)移除源模型和旧 worker 后重建并逐文件对照，拒绝重复叠加计划、权重损坏及未通过检查的输出。
 
 使用下节同一容量 528 的 BF16 导出和 512 行计划。隐藏 GPU，四种构建方式使用同一版安装包，基础目录模式使用不含 Torch 和 ONNX 的空 Python 虚拟环境。生成物逐文件一致。用 `time.monotonic` 与 Linux `RUSAGE_CHILDREN.ru_maxrss` 对每次单独启动的导入命令采样一次。仅含应用既定计划及构建制品的时间，不含首次导出、搜索或推理。
 
@@ -3318,13 +3324,13 @@ RTX 5060 Ti 上使用 SmolLM2-135M-Instruct BF16，容量 528，预填充上限 
 
 ## 可移除的图导入器
 
-[安装和构建步骤](../builders/graph/README.md#使用安装包)。发布工作流单独打包导入器，在无 GPU 环境下检查缺件提示、禁止替换 worker 和 ONNX 前向包生成。基础包保持独立。
+[安装和构建步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#使用安装包)。发布工作流单独打包导入器，在无 GPU 环境下检查缺件提示、禁止替换 worker 和 ONNX 前向包生成。基础包保持独立。
 
 本机使用 release 主程序、原生 CUDA 探针和独立打包的导入器。隐藏 GPU 后分别导入 SmolLM2-135M-Instruct BF16 容量 528 的 Torch 和标准 ONNX 图。基础包逐文件一致。AxonMill `ded3bba` 通过公开命令生成 512 行预填充、成对门控投影的贪心候选。两端计划、清单、权重和程序逐字节一致。移走 libexec 并将 PATH 指向不存在的目录，RTX 5060 Ti 上两包输入 `[20,21,22]` 均生成 `[21,22,21,22]`。这是安装与执行检查，性能和质量仍按下节验收。
 
 ## 共享输入的门控投影
 
-[复现命令](../builders/graph/README.md#共享输入的门控投影)。AxonMill `5f6e4a4` 根据数据依赖筛出 30 组共享输入的投影。原生检查和加载以同一套规则复核，保留逻辑图，消去 60 个物理中间张量。每个阶段的物理节点由 454 降至 394。会话额度 64 → 62 MiB，进程采样峰值均为 576 MiB。Torch 与标准 ONNX 导入的候选清单、权重、程序及 272 个参数的审计结果一致。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#共享输入的门控投影)。AxonMill `5f6e4a4` 根据数据依赖筛出 30 组共享输入的投影。原生检查和加载以同一套规则复核，保留逻辑图，消去 60 个物理中间张量。每个阶段的物理节点由 454 降至 394。会话额度 64 → 62 MiB，进程采样峰值均为 576 MiB。Torch 与标准 ONNX 导入的候选清单、权重、程序及 272 个参数的审计结果一致。
 
 RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528。沿用下节配置和 ABBA 协议，预填充上限 512。[控制计划](../replays/evidence/graph-checkpoint/vllm-gate-plain.json)保留 SiLU 与乘法融合，[候选计划](../replays/evidence/graph-checkpoint/vllm-gate-paired.json)额外融合两个线性投影。使用同一个原生二进制。vLLM 0.35.0 数据取候选同轮，环境报告 FlashInfer 不可用。
 
@@ -3338,7 +3344,7 @@ RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528。沿用下节配置和 AB
 
 ## 单查询注意力异步读取 V
 
-[复现步骤](../builders/graph/README.md#单查询注意力对照)。RTX 5060 Ti，驱动 595.112.07，SmolLM2-135M-Instruct BF16，容量 528，预填充上限 512，无剪枝、量化和投机解码。AxonMill `cbb11a6` 核对 Torch 与标准 ONNX 的 272 个原始参数，旋转表单列，两个入口的权重、执行清单、程序逐字节相同。按图操作数校验共享嵌入和旋转表别名。CUPTI 采集识别共享投影和 RMS 内核，按模板参数区分注意力路径。
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单查询注意力对照)。RTX 5060 Ti，驱动 595.112.07，SmolLM2-135M-Instruct BF16，容量 528，预填充上限 512，无剪枝、量化和投机解码。AxonMill `cbb11a6` 核对 Torch 与标准 ONNX 的 272 个原始参数，旋转表单列，两个入口的权重、执行清单、程序逐字节相同。按图操作数校验共享嵌入和旋转表别名。CUPTI 采集识别共享投影和 RMS 内核，按模板参数区分注意力路径。
 
 [旧版 f509eb9d](../replays/evidence/graph-checkpoint/vllm-value-base.json)与[本版](../replays/evidence/graph-checkpoint/vllm-value-async.json)分别按 MuxRT、vLLM、vLLM、MuxRT 顺序测量，预热后每种长度各 16 条记录。vLLM 0.35.0 使用 Transformers 模型后端、FULL_AND_PIECEWISE 捕获、尺寸 1/16/128/512。环境日志报告 FlashInfer 不可用，贪心生成。表中 vLLM 取本版同轮结果。首 ID 包含预填充和客户端开销，续写速度按其余 15 个 ID 计算。
 
@@ -3352,7 +3358,7 @@ RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 528。沿用下节配置和 AB
 
 ## 统一图打包与装载规划
 
-[检查流程与复现命令](../builders/graph/README.md#原生图检查与会话预算)。删除 Python 中重复的临时槽分配、状态页计费、融合节点改线、阶段和执行计划生成。两入口调用同一原生图检查器，与加载共用前缀验证、物理节点生成及 bind_scratch。基础图可独立运行。检查、装载各自校验因果掩码，装载再次验证执行计划、状态及额度。
+[检查流程与复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#原生图检查与会话预算)。删除 Python 中重复的临时槽分配、状态页计费、融合节点改线、阶段和执行计划生成。两入口调用同一原生图检查器，与加载共用前缀验证、物理节点生成及 bind_scratch。基础图可独立运行。检查、装载各自校验因果掩码，装载再次验证执行计划、状态及额度。
 
 - 在 CUDA_VISIBLE_DEVICES 为空时打包 SmolLM2-135M-Instruct BF16，容量 32、批宽 4。Torch、ONNX 各自的 muxrt_model.json 与迁移前相同。恢复设备后各回放 8 个请求，生成 ID 均与旧记录相同。graph_gates 用同一部署计划比较旧程序与新程序，逐位置 logits 相等。
 - 槽位回归构造宽窄交替的分支图。旧版 64ef2028 打包器给出 4 MiB，新规划器复用 1,572,864 字节大槽和两个 32,768 字节小槽，合计 1,638,400 字节，准入额度 2 MiB。实际执行成功，改成 1 MiB 后装载拒绝。这是专门构造的用例，不能据此推断所有模型的显存降幅。
@@ -3368,11 +3374,11 @@ SDK 与共享调度回放的 5 个请求共 23 步，逐步潜变量和最终 RG
 
 ## 离线批宽建议与原生包交接
 
-AxonMill `48a4c48` 输出 [graph-batch-v1 建议](../builders/graph/README.md#离线批宽建议契约)。使用下节两份实测记录，分别指定 4、8、16、32 MiB 会话预算。两种入口均选中原批宽 1、2、4、8 的部署文件。8 次原生运行共 64 个请求，逐请求生成 ID 与串行记录一致。重新测量 ONNX 后，以 16 MiB 预算复验选中宽度 4。离线检查共享测量工具的包摘要定义，已删除回放脚本内重复的包解析。测试覆盖宿主、硬件、图或权重不匹配、候选缺失或重复、非法宽度、预算不足与工作进程替换。
+AxonMill `48a4c48` 输出 [graph-batch-v1 建议](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#离线批宽建议契约)。使用下节两份实测记录，分别指定 4、8、16、32 MiB 会话预算。两种入口均选中原批宽 1、2、4、8 的部署文件。8 次原生运行共 64 个请求，逐请求生成 ID 与串行记录一致。重新测量 ONNX 后，以 16 MiB 预算复验选中宽度 4。离线检查共享测量工具的包摘要定义，已删除回放脚本内重复的包解析。测试覆盖宿主、硬件、图或权重不匹配、候选缺失或重复、非法宽度、预算不足与工作进程替换。
 
 ## 跨请求投影合批
 
-[复现命令](../builders/graph/README.md#跨请求投影合批)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 32。固定图、权重、工作进程和 round-robin 调度，贪心生成，无剪枝或推测解码。每组同时送入 8 个请求，A 组提示长度为 3、4、1、7、11、4、5、6，各生成 16 个 token。B 组提示长度为 8、9、16、17、2、5、6、1，各生成 8 个 token。每组预热 2 轮后轮换顺序测 10 轮。表中为客户端写入到收完全部响应的中位毫秒数，包含调度与通信。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#跨请求投影合批)。RTX 5060 Ti，SmolLM2-135M-Instruct BF16，容量 32。固定图、权重、工作进程和 round-robin 调度，贪心生成，无剪枝或推测解码。每组同时送入 8 个请求，A 组提示长度为 3、4、1、7、11、4、5、6，各生成 16 个 token。B 组提示长度为 8、9、16、17、2、5、6、1，各生成 8 个 token。每组预热 2 轮后轮换顺序测 10 轮。表中为客户端写入到收完全部响应的中位毫秒数，包含调度与通信。
 
 | 入口及原始记录 | 组 | 宽度 1 | 宽度 2 | 宽度 4 | 宽度 8 |
 |---|---|---:|---:|---:|---:|
@@ -3385,7 +3391,7 @@ AxonMill `48a4c48` 输出 [graph-batch-v1 建议](../builders/graph/README.md#�
 
 ## BF16 累加方式与逐节点误差
 
-MuxRT `d2834e7b`、`24da5705`，AxonMill `1bdd026`。RTX 5060 Ti，Torch 2.14.0+cu130，SmolLM2-135M-Instruct BF16，容量 32。[复现命令](../builders/graph/README.md#bf16-节点误差定位)覆盖 16 条提示各 16 步，服务自由生成与 SDK 固定前缀回放分开检查。两种来源各测增量执行和强制重算。四条原生路径的逐元素最大差为零。原生工作进程、模型、精度及输入提示固定，参考设置独立记录。
+MuxRT `d2834e7b`、`24da5705`，AxonMill `1bdd026`。RTX 5060 Ti，Torch 2.14.0+cu130，SmolLM2-135M-Instruct BF16，容量 32。[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#bf16-节点误差定位)覆盖 16 条提示各 16 步，服务自由生成与 SDK 固定前缀回放分开检查。两种来源各测增量执行和强制重算。四条原生路径的逐元素最大差为零。原生工作进程、模型、精度及输入提示固定，参考设置独立记录。
 
 | Transformers CUDA 参考设置 | 首选一致 | 生成轨迹一致 | 最大 logits 绝对误差 | 平均 KL |
 |---|---:|---:|---:|---:|
@@ -3402,7 +3408,7 @@ MuxRT `d2834e7b`、`24da5705`，AxonMill `1bdd026`。RTX 5060 Ti，Torch 2.14.0+
 
 ## 标准 ONNX 双模型导入
 
-MuxRT `4957c88d`，AxonMill `3c00143`。导出端删除两套 TorchScript ONNX 符号注册，从同一份 Torch Export 捕获写出标准域 opset 23 文件。两个检查点重复导出的 ONNX 文件摘要稳定。导入端删除原先的两个私有 ONNX 域分支，按算子语义、标量、形状及连线匹配。旧自定义域文件须[重新导出](../builders/graph/README.md#标准-onnx-迁移与独立验证)。原生部署不依赖 ONNX Runtime。仅覆盖已支持的静态子集。
+MuxRT `4957c88d`，AxonMill `3c00143`。导出端删除两套 TorchScript ONNX 符号注册，从同一份 Torch Export 捕获写出标准域 opset 23 文件。两个检查点重复导出的 ONNX 文件摘要稳定。导入端删除原先的两个私有 ONNX 域分支，按算子语义、标量、形状及连线匹配。旧自定义域文件须[重新导出](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#标准-onnx-迁移与独立验证)。原生部署不依赖 ONNX Runtime。仅覆盖已支持的静态子集。
 
 - DDPM CIFAR-10 32 FP32 的两个入口产出相同的 185 节点描述文件，与已发布在仓库中的描述文件逐字节一致。相同二进制的 SDK 和服务通过改图及非法输入测试。独立 ONNX Runtime 1.32 CPU 回放三个时间步，相对 Diffusers 的最大绝对误差为 6.20e-6。
 - SmolLM2-135M-Instruct BF16 的两个入口产出相同的 483 节点、274 份常量和 60 份历史状态。ONNX 导入在禁用 Torch 的子进程中执行。RTX 5060 Ti 上[原生重算与增量](../replays/evidence/graph-checkpoint/standard-native.json)的 logits 最大差为零。与 Transformers 相同前缀的 256 个位置仍有 2 个首选 token 不同。未通过严格精度验收。
@@ -3506,7 +3512,7 @@ MuxRT `56281912`、`2bd0ae6e`，AxonMill `89cc1d6`。沿用下节的 RTX 5060 Ti
 
 新旧 MuxRT 对 24 条随机输入生成的 ID 相同。与 vLLM 仍有 7 条轨迹不同。[16 条文本复验](../replays/evidence/graph-checkpoint/block-reference.json)对照上次只有工作进程摘要变化，四条原生路径对齐，参考首选仍有 2/256 个位置不同。未通过任务准确率和发布验收。
 
-多页映射中途失败、推进数不符、额度不足及回滚重试已在 CPU 夹具验证。CUDA 覆盖 1、7、16、17、32 行请求上限、半页续写、一次 32 页提交、全量投影对照及错误末节点拒绝。5 组宿主回归、3 项基准数据检查和 15 项外部分析工具单测通过。[复现入口](../builders/graph/README.md#单卡-bf16-的-vllm-对照)。
+多页映射中途失败、推进数不符、额度不足及回滚重试已在 CPU 夹具验证。CUDA 覆盖 1、7、16、17、32 行请求上限、半页续写、一次 32 页提交、全量投影对照及错误末节点拒绝。5 组宿主回归、3 项基准数据检查和 15 项外部分析工具单测通过。[复现入口](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单卡-bf16-的-vllm-对照)。
 
 ## 通用图执行与 vLLM 的 BF16 单流对照
 
@@ -3532,7 +3538,7 @@ MuxRT `56281912`、`2bd0ae6e`，AxonMill `89cc1d6`。沿用下节的 RTX 5060 Ti
 | 128 | 607 → 204 | 659 → 357 | [旧](../replays/evidence/graph-checkpoint/cost-128.json) / [新](../replays/evidence/graph-checkpoint/multi-128.json) |
 | 512 | 2366 → 580 | 2321 → 1092 | [旧](../replays/evidence/graph-checkpoint/cost-512.json) / [新](../replays/evidence/graph-checkpoint/multi-512.json) |
 
-[复现方法](../builders/graph/README.md#单卡-bf16-的-vllm-对照)。新增 147 行的十页分组注意力用例，SDK 与服务结果一致，分页追加与连续重算逐元素相等，CPU 参考在约定容差内。完整前向、因果状态、非因果回退、生成与续写测试通过。
+[复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单卡-bf16-的-vllm-对照)。新增 147 行的十页分组注意力用例，SDK 与服务结果一致，分页追加与连续重算逐元素相等，CPU 参考在约定容差内。完整前向、因果状态、非因果回退、生成与续写测试通过。
 
 ## 固定图和计划的 CUDA 工作进程对照
 
@@ -3547,7 +3553,7 @@ MuxRT `0c7e79f6` 与 `4cc9104b`，AxonMill `bd6d204`。RTX 5060 Ti 上使用原�
 
 两种来源各比较 16 × 49152 个 logits，最大绝对差为 0，连续生成相同。另用[开发组](../replays/evidence/graph-checkpoint/worker-development.json)和[新增组](../replays/evidence/graph-checkpoint/worker-additional.json)复验，四条原生路径对齐，两个报告与前次固定归约版本相比仅工作进程摘要变化。原有 2/256 个参考首选差异仍在。通过 RMS 宽度 4 至 1028 的新增边界样例及头宽 48、64、128、192、256 的投影和注意力回归。AxonMill 采集、计划和导出相关单测共 11 项通过。
 
-[复现方法](../builders/graph/README.md#固定执行计划比较-cuda-工作进程)。仅限该单卡、单请求短序列的内部对照，未测峰值显存，不能推断相对其他引擎的收益或任务准确率。
+[复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#固定执行计划比较-cuda-工作进程)。仅限该单卡、单请求短序列的内部对照，未测峰值显存，不能推断相对其他引擎的收益或任务准确率。
 
 ## 由依赖推导 SiLU 与乘法融合
 
@@ -3562,7 +3568,7 @@ AxonMill `7182f2e`、MuxRT `292ad78e`。在 RTX 5060 Ti 使用下文的 SmolLM2-
 
 [开发组复验](../replays/evidence/graph-checkpoint/gates-reference.json)相对上轮只有工作进程文件摘要变化，仍有 1/128 个首选 ID 与 Transformers 不符。共享中间值的折叠在构建期被拒绝，将 ReLU 冒充 SiLU 的计划在装载期被拒绝。反序乘法跨页测试经 SDK 与服务通过。AxonMill 导出及计划单测共 9 项通过。
 
-收益较小且存在波动，未证明稳定加速。仅为引擎内部对照，未测峰值显存或外部引擎基线。[复现命令](../builders/graph/README.md#单次使用的-silu-与乘法融合)。
+收益较小且存在波动，未证明稳定加速。仅为引擎内部对照，未测峰值显存或外部引擎基线。[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单次使用的-silu-与乘法融合)。
 
 ## BF16 归约与参考自对照
 
@@ -3575,7 +3581,7 @@ MuxRT `dd6cdf49`、`c81e558c`，AxonMill `b5179d0`。同下节的 RTX 5060 Ti、
 | [新增组原版](../replays/evidence/graph-checkpoint/additional-before.json) | 126/128 | 6/8 | 0.001502 | 0.013902 | 0.8125 |
 | [新增组新版](../replays/evidence/graph-checkpoint/additional-after.json) | 127/128 | 7/8 | 0.000541 | 0.009551 | 0.8379 |
 
-[复现命令](../builders/graph/README.md#真实-bf16-检查点回放)。新增组使用 `--prompts replays/benchmarks/graph_prompts.json`，在固定新实现后首次运行。两组四条原生路径逐元素一致。对照主参考逐步重算，Transformers 自身整段前向在两组分别有 4、2 个位置首选不同，启用缓存时分别有 1、3 个。自对照只刻画参考实现对执行方式的敏感度。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#真实-bf16-检查点回放)。新增组使用 `--prompts replays/benchmarks/graph_prompts.json`，在固定新实现后首次运行。两组四条原生路径逐元素一致。对照主参考逐步重算，Transformers 自身整段前向在两组分别有 4、2 个位置首选不同，启用缓存时分别有 1、3 个。自对照只刻画参考实现对执行方式的敏感度。
 
 **严格验收仍失败。** 开发组原分歧消失，但 `A triangle has` 第 15 步出现并列。新增组算术提示第 10 步也不一致，且该组最大绝对误差上升。新增组使用 `--require-reference-match` 验证保留报告后返回失败。结果不能证明任务准确率或速度达标。
 
@@ -3596,7 +3602,7 @@ SDK 与服务通过 RMS 宽度 1、127、128、129、255、256、257、513 的�
 
 未通过的提示为 `In the beginning`，第 10 步参考首选 ID 为 260，前两名分数 17.375 和 17.25。原生结果两者均为 17.375，依照既定并列规则选择 ID 253。调整长投影的 FP32 累加方式后，初始开发提示的分歧消失，扩展样例仍有以上差异。保留原始并列规则。未通过精度及发布验收，尚无相对通用引擎的吞吐结论。
 
-[原始样本、版本及文件摘要](../replays/evidence/graph-checkpoint/smollm2-135m-bf16.json) · [复现命令和算子边界](../builders/graph/README.md#真实-bf16-检查点回放)。小图完整前向、非对齐分组注意力、非法头宽拒绝、前缀重算、在线续写及分块生成回归均通过。AxonMill 计划单测 7 项通过。
+[原始样本、版本及文件摘要](../replays/evidence/graph-checkpoint/smollm2-135m-bf16.json) · [复现命令和算子边界](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#真实-bf16-检查点回放)。小图完整前向、非对齐分组注意力、非法头宽拒绝、前缀重算、在线续写及分块生成回归均通过。AxonMill 计划单测 7 项通过。
 
 ## 分块预填充与单步解码
 
@@ -3611,11 +3617,11 @@ MuxRT `d5be573d`、`8627790f` 和 AxonMill `31288c6`。硬件为 RTX 5060 Ti，C
 | Torch | 4.167 ms | 0.442 ms | 0.770 ms | 0.761 ms |
 | ONNX | 4.088 ms | 0.430 ms | 0.756 ms | 0.759 ms |
 
-这里的首段收益包含减少宿主与工作进程往返的效果。续段没有一致的加速趋势。尚未测量真实大模型峰值显存、不同请求的连续合批或相对主流引擎的吞吐。[复现入口](../builders/graph/README.md#分块预填充与单步解码)。
+这里的首段收益包含减少宿主与工作进程往返的效果。续段没有一致的加速趋势。尚未测量真实大模型峰值显存、不同请求的连续合批或相对主流引擎的吞吐。[复现入口](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#分块预填充与单步解码)。
 
 ## 在线续写与转置键复用
 
-MuxRT `4d8d6d8b`、`e3797b4d` 和 `89a913af` 配合 AxonMill `802749f`。测试平台为 RTX 5060 Ti。复现使用[图导入与生成命令](../builders/graph/README.md)，固定计划和外部计划使用同一个 CUDA 工作进程二进制。
+MuxRT `4d8d6d8b`、`e3797b4d` 和 `89a913af` 配合 AxonMill `802749f`。测试平台为 RTX 5060 Ti。复现使用[图导入与生成命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md)，固定计划和外部计划使用同一个 CUDA 工作进程二进制。
 
 **在线续写。** 共享服务及 SDK 回放分别从 Torch 和 ONNX 导入同一个小型 BF16 检查点。一次按 14、16、3 个生成 ID 分段，另一次按 16、16、2 个输入 ID 追加提示后再预测 2 个 ID。两种请求均在已处理 16 和 32 个位置时等待输入。轨迹核对了全部 35 个位置与每个位置的 logits。每步只计算一行，注意力读页数按 1、2、3 递增，输出与不中断执行相同。共享服务另测非法序号、越界 ID、超容量续写被拒绝后原序号重试，以及取消等待会话后的单槽再准入。[主机测试](../tests/fixtures/execution_plan/paged_rows.cpp)检查拒绝后原页地址和分配次数保持不变。进程重启和跨设备恢复未覆盖。
 
@@ -3636,7 +3642,7 @@ MuxRT `b1d57ea2` 和 AxonMill `f4a672a` 通过生成回放。在 RTX 5060 Ti 上
 
 每个位置的完整 logits、位置编号和生成 ID 都通过核对。最长请求用 3 个输入预测 33 个不同的 ID，第 17 和 33 步跨页。生成 14 个 ID 后将其加入原始提示，发起新请求重放并生成余下 19 个，拼接结果与连续生成一致。另测关闭采样诊断后生成、空输入、越界 ID、零生成长度和超过容量的请求。主机回归 5 项、CUDA 回归 2 项和 AxonMill 计划单测 5 项通过。
 
-本次使用合成序列训练的小模型。续写验证重新输入已生成的前缀，未验证原地保留显存页的暂停恢复或设备故障重启。提示逐行执行，仍须验证真实检查点、批量预填充、吞吐与显存。测试方法见[生成接口](../builders/graph/README.md#从整数输入生成-token)。
+本次使用合成序列训练的小模型。续写验证重新输入已生成的前缀，未验证原地保留显存页的暂停恢复或设备故障重启。提示逐行执行，仍须验证真实检查点、批量预填充、吞吐与显存。测试方法见[生成接口](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#从整数输入生成-token)。
 
 ## 从双前端推导有界前缀状态
 
@@ -3652,11 +3658,11 @@ MuxRT `b1d57ea2` 和 AxonMill `f4a672a` 通过生成回放。在 RTX 5060 Ti 上
 **分页执行与跨项目验证。** MuxRT `d6069ccb`、`b8406f24`、`515f5e2f` 和 AxonMill `44b39ee` 各自独立提交。删除 MuxRT 内置的前缀分析器和逐轮复制旧矩阵的 CUDA 路径。五组历史按页追加，35 行组在第 17、33 行跨页，注意力右操作数最多访问三页。增量计算仍为每层 35 行、630 个分数元素，单个分数行 70 字节。已移除旧复制调用，未使用硬件计数器测量传输。
 
 - MuxRT 固定计划和 AxonMill 生成计划分别通过上述四组双来源回放，最大绝对误差均为 0。独立命令行另测 17 × 8，两个来源产生相同计划。完整图 7 和 9 节点逐节点误差均为 0。错误版本、图或权重摘要不符、非法状态、缺页布局和伪造掩码均被拒绝。
-- [主机故障注入](../tests/fixtures/execution_plan/paged_rows.cpp)覆盖页内失败、映射失败、跨页写入后失败、重试和预算不足。主机回归 5 项、CUDA 回归 2 项和 AxonMill 计划单测 4 项通过。未验证设备故障后的恢复、真实模型生成、连续合批或主流引擎性能门槛。[构建和测试方法](../builders/graph/README.md#有界前缀与自动状态推导)。
+- [主机故障注入](../tests/fixtures/execution_plan/paged_rows.cpp)覆盖页内失败、映射失败、跨页写入后失败、重试和预算不足。主机回归 5 项、CUDA 回归 2 项和 AxonMill 计划单测 4 项通过。未验证设备故障后的恢复、真实模型生成、连续合批或主流引擎性能门槛。[构建和测试方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#有界前缀与自动状态推导)。
 
 ## Torch 与 ONNX 图导入和原生 BF16 重放
 
-`e897e62d` 在 RTX 5060 Ti 上通过[双前端回放](../builders/graph/README.md)。一个带因果掩码的注意力前向和另一个带 ReLU 残差分支的前向分别导出为 Torch 和 ONNX，归一后的节点、权重字节和布局逐项相同。每个拓扑各测两份 6 × 8 输入。通过逐步截取图的输出检查 7 和 9 个节点，最大绝对误差均为 0（预设绝对容差 0.0078125、相对容差 0.01）。同一 CUDA 工作进程二进制经共享服务和 Rust SDK 返回相同的最终结果。额外用禁用 Torch 导入的进程处理独立 ONNX 平方图。拒绝未知算子和篡改后的输出形状。验证了无用分支与权重裁剪。运行环境有 Python，已验证原生调用和动态链接依赖，仍需在无 Python 的干净系统上验收发布包。
+`e897e62d` 在 RTX 5060 Ti 上通过[双前端回放](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md)。一个带因果掩码的注意力前向和另一个带 ReLU 残差分支的前向分别导出为 Torch 和 ONNX，归一后的节点、权重字节和布局逐项相同。每个拓扑各测两份 6 × 8 输入。通过逐步截取图的输出检查 7 和 9 个节点，最大绝对误差均为 0（预设绝对容差 0.0078125、相对容差 0.01）。同一 CUDA 工作进程二进制经共享服务和 Rust SDK 返回相同的最终结果。额外用禁用 Torch 导入的进程处理独立 ONNX 平方图。拒绝未知算子和篡改后的输出形状。验证了无用分支与权重裁剪。运行环境有 Python，已验证原生调用和动态链接依赖，仍需在无 Python 的干净系统上验收发布包。
 
 `2d4703a6` 删除平台 SDK 到 CUDA 固定池的转发头及边界测试中的兼容例外，真实实现仍归设备插件。原生编译须增加设备头文件目录，见[迁移说明](../CHANGELOG.md)。模块边界、CUDA 生成、CUDA 工作区、原生执行计划、生成、步进程序与张量合批共七项回归通过。
 
@@ -4193,11 +4199,11 @@ python -m tests.plugins.native_cuda_generation
 
 ## 首步长度与执行计划选路
 
-[首步估时](model-packages.md#首步估时与计划选择)沿用每个计划最多 256 条记录的耗时表。下方同一组测试覆盖首步估时和合批。Rust 调度测试验证未测长度回退、补齐长度与紧凑混合批次的时间准入。外部样例包在两个 CPU 实例上分别预热长度 2 和 4，再提交未指定计划的长度 3 和 5。三轮服务回放均选中对应的快速计划，输出长度正确，追踪估时匹配该计划同组的实测耗时。样例使用人为延迟制造成本差，仅验证服务选路。
+[首步估时](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#首步估时与计划选择)沿用每个计划最多 256 条记录的耗时表。下方同一组测试覆盖首步估时和合批。Rust 调度测试验证未测长度回退、补齐长度与紧凑混合批次的时间准入。外部样例包在两个 CPU 实例上分别预热长度 2 和 4，再提交未指定计划的长度 3 和 5。三轮服务回放均选中对应的快速计划，输出长度正确，追踪估时匹配该计划同组的实测耗时。样例使用人为延迟制造成本差，仅验证服务选路。
 
 ## 动态形状下的首步合批
 
-[首步工作量](model-packages.md#首步工作量)由模型包指定输入数组与计量方式。实例组批器和宿主校准共用同一个前缀计算函数。验证覆盖原生目标绑定、单次前向与步进式首批、扩批限制、非法规则及校准过滤。外部样例包以相同输入通过 CLI 验证两种布局的实际派发顺序。该回放验证接口与调度行为，不涉及 GPU 吞吐。
+[首步工作量](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#首步工作量)由模型包指定输入数组与计量方式。实例组批器和宿主校准共用同一个前缀计算函数。验证覆盖原生目标绑定、单次前向与步进式首批、扩批限制、非法规则及校准过滤。外部样例包以相同输入通过 CLI 验证两种布局的实际派发顺序。该回放验证接口与调度行为，不涉及 GPU 吞吐。
 
 ```sh
 cargo test --locked -p contracts -p instance-batch -p dispatch -p muxrt-host
@@ -4207,7 +4213,7 @@ MUXRT_PROFILE=debug python -m tests.scheduler.open_batch_work
 
 ## 动态形状下的续跑合批
 
-模型插件在进度回执中选择[按总量或补齐长度计费](model-packages.md#下一步工作量)。实例组批器持有本轮上限，调度器按布局隔离耗时样本，资源准入仍由原有账本负责。测试覆盖不同布局的隔离、极端行长、收紧上限、跳过过长行后继续选批和缩小批宽。该验证覆盖调度行为，尚未测量 GPU 吞吐增益。
+模型插件在进度回执中选择[按总量或补齐长度计费](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#下一步工作量)。实例组批器持有本轮上限，调度器按布局隔离耗时样本，资源准入仍由原有账本负责。测试覆盖不同布局的隔离、极端行长、收紧上限、跳过过长行后继续选批和缩小批宽。该验证覆盖调度行为，尚未测量 GPU 吞吐增益。
 
 ```sh
 cargo test --locked -p instance-batch -p dispatch
@@ -6147,7 +6153,7 @@ The final GPU controller reproduced all 388 frozen generation requests. All twel
 
 ## Execution layers and physical memory domains
 
-The CUDA device provider selects the physical allocation domain for profiling and instance startup. A real GPU queue alias was exercised through both public entry points. Worker-local verification helpers are shared by the optional decoding plugins. The qualification includes frozen language requests, a four-task scheduling replay, NPU diffusion and multimodal Thinker outputs. [Results and performance gaps](../replays/evidence/stage-composition/plugin-boundaries/physical-pools/README.md) · [Layer ownership](repository-layout.md#execution-layers)
+The CUDA device provider selects the physical allocation domain for profiling and instance startup. A real GPU queue alias was exercised through both public entry points. Worker-local verification helpers are shared by the optional decoding plugins. The qualification includes frozen language requests, a four-task scheduling replay, NPU diffusion and multimodal Thinker outputs. [Results and performance gaps](../replays/evidence/stage-composition/plugin-boundaries/physical-pools/README.md) · [Layer ownership](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/repository-layout.md#execution-layers)
 
 ## First cooperative turn
 
@@ -6350,11 +6356,11 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 | 连续解码，两个不同提示 | 两个 208 token 会话单独可走一步，合批超出 5 MiB 的页池。执行器拆批，未提交 token；单步推进和授额后恢复两行合批，各自 8 个输出 token 与独立生成相同。另用原始上限即为 5 MiB 的计划验证了两条 201 token 输入拆批后均可完成。 |
 | 直连 SDK，宿主管理 | 在同一会话安全点连续两次调用 `step` 均返回零 token 的额度申请。宿主完成授额后继续执行。超过计划上限的授额请求被拒绝，原会话仍可继续。 |
 
-[原始报告](../replays/evidence/small-gpu/elastic-cache.json)收录服务轨迹、设备字节、SDK 与合批结果。使用 [README 的冷启动命令](running-models.md#启用分页-kv-与前缀复用)复现。双模型场景运行 `python -m replays.runtime.weight_trim GPU_CATALOG RESULT --pages`。SDK 与合批示例使用单 GPU、8 token 页宽、12 token 分块、8 MiB 固定初始池、768 token 上下文的 Qwen3.5-0.8B 清单，分别运行 `cargo run --release --example cache_budget -- CATALOG`、`python -m replays.scheduler.paged_batch_pressure CATALOG RESULT`。调度单元测试覆盖等待授额时取消和可用量恢复。真机数据来自短回放，长期多模型负载的 P95 与混合放置的弹性授额仍待验证。
+[原始报告](../replays/evidence/small-gpu/elastic-cache.json)收录服务轨迹、设备字节、SDK 与合批结果。使用 [README 的冷启动命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/running-models.md#启用分页-kv-与前缀复用)复现。双模型场景运行 `python -m replays.runtime.weight_trim GPU_CATALOG RESULT --pages`。SDK 与合批示例使用单 GPU、8 token 页宽、12 token 分块、8 MiB 固定初始池、768 token 上下文的 Qwen3.5-0.8B 清单，分别运行 `cargo run --release --example cache_budget -- CATALOG`、`python -m replays.scheduler.paged_batch_pressure CATALOG RESULT`。调度单元测试覆盖等待授额时取消和可用量恢复。真机数据来自短回放，长期多模型负载的 P95 与混合放置的弹性授额仍待验证。
 
 ## 架构插件与增量输入
 
-- 调度器按 `input_boundary` 挂起会话，按 `output` 完成。模型自行命名阶段，定义工作单位、可追加的数据和输出含义。清单可通过外部适配器生成；未使用有界上下文或分块的模型可以省略这两项。多文件插件按相对路径导入自己的实现。[架构接入说明](model-packages.md#接入不同架构)
+- 调度器按 `input_boundary` 挂起会话，按 `output` 完成。模型自行命名阶段，定义工作单位、可追加的数据和输出含义。清单可通过外部适配器生成；未使用有界上下文或分块的模型可以省略这两项。多文件插件按相对路径导入自己的实现。[架构接入说明](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#接入不同架构)
 - 测试把标量递归网络和多文件入口复制到仓库外，在普通 Python 的 CPU 环境中运行。以 2、1、2 个观测值分三次输入，服务和离线 SDK 的每次估计均等于独立递推计算。12 条不同长度的离线序列按插件给出的下一步兼容键合批，最大实际 batch 为 4，每条最终估计均单独核对。这个示例验证插件边界；真机 CUDA 路径另以 Qwen 原 ABI 的连续合批和 Whisper 验证。外部架构回归
 - 在 RTX 5060 Ti 上，Whisper Tiny 接收同一段 176,000 样本的录音，预览间隔设为 4 秒。在 64,000 和 128,000 个样本处产生可修订文本，最终转写与同模型整段执行逐 token 一致。等待第二块音频时，另一实例完成 BGE 嵌入。序号错误和样本偏移错误均未推进游标，偏移更正后可继续同一会话。SDK 也验证了发送空块结束已预览语句。Whisper 的本次实现会重新编码累计音频，各自的编码和解码阶段仍由插件声明。[原始结果](../replays/evidence/small-gpu/architecture-and-streams.json) · GPU 服务回放
 - 本次参考 OpenAI Whisper v20250625 中按已到达的时间范围取音频窗口并填充后解码的实现。这里的预览修订协议和设备派发由本引擎实现，当前支持单句最长 30 秒。录音样本只有一条，质量证据限于该样本。[上游转写源码](https://github.com/openai/whisper/blob/v20250625/whisper/transcribe.py#L245-L270)
@@ -6446,7 +6452,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 主存不足与取消 | 将共享主存额度设为 2655 MiB，比两个模型的合计常驻额度少 1 MiB。NPU 请求排队，其中一条可取消；另一条等到 GPU 结束并释放额度后才派发。 |
 | 错误输入和制品 | 输入形状错误、制品摘要不符、图端口签名错误及不兼容的图接口版本都返回具体原因。恢复设备原 ACL 后，重新生成固定 NPU 目录报告 `EACCES`，直接加载此前目录也返回设备节点权限错误。 |
 
-该回放覆盖一个官方样本和一次短并发窗口。16 次重放用于确认调度行为；后续分类器精度测试应另用独立样本。GPU 报告自身分配峰值约 1015 MiB，进程 RSS 峰值约 2209 MiB，NPU 进程逐请求报告 RSS 高水位。各资源域的准入额度与进程实测分开存档。[并发、数值与故障记录](../replays/evidence/intel-npu/gpu-npu.json) · [主存准入与排队取消](../replays/evidence/intel-npu/admission.json) · [本机复现方法](model-packages.md#部署-intel-npu-插件)
+该回放覆盖一个官方样本和一次短并发窗口。16 次重放用于确认调度行为；后续分类器精度测试应另用独立样本。GPU 报告自身分配峰值约 1015 MiB，进程 RSS 峰值约 2209 MiB，NPU 进程逐请求报告 RSS 高水位。各资源域的准入额度与进程实测分开存档。[并发、数值与故障记录](../replays/evidence/intel-npu/gpu-npu.json) · [主存准入与排队取消](../replays/evidence/intel-npu/admission.json) · [本机复现方法](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#部署-intel-npu-插件)
 
 ### 用实测冷装载时间选择实例
 
@@ -6477,7 +6483,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | Kev 决策 | 通过 HTTP 原生任务调用决策头，选项索引和两项概率与 Unix socket 结果一致。 |
 | 取消与隔离 | 显式取消处于输入边界的音频会话。在确认服务已经持有另一个生成会话后断开 HTTP 连接，资源查询在 10.6 ms 后观测到会话额度释放。随后原服务正常完成同一多轮生成。 |
 
-另用独立仓库外协议文件替换内置 ID，在只启用该协议的配置中调用真实服务，已禁用的路由返回 404。不可用的 Unix socket 返回协议格式的 503。参考 llama.cpp 将各协议处理器绑定到独立路由的设计，本项目通过可选择、可替换的适配器连接共享调度服务。[上游路由入口](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/tools/server/server.cpp) · [实测输出](../replays/evidence/small-gpu/http-access.json) · [复现与支持范围](interfaces.md#离线-sdk-与本机-http)
+另用独立仓库外协议文件替换内置 ID，在只启用该协议的配置中调用真实服务，已禁用的路由返回 404。不可用的 Unix socket 返回协议格式的 503。参考 llama.cpp 将各协议处理器绑定到独立路由的设计，本项目通过可选择、可替换的适配器连接共享调度服务。[上游路由入口](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/tools/server/server.cpp) · [实测输出](../replays/evidence/small-gpu/http-access.json) · [复现与支持范围](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/interfaces.md#离线-sdk-与本机-http)
 
 回放命令为 `python -m replays.plugins.http_api CATALOG JFK_WAV RESULT_JSON`，测试环境需要上述两个官方客户端、aiohttp 和本项目 release 可执行文件。测试以实际调度服务产生的会话额度为断线观测依据，单次时延只代表这次回放。
 
@@ -6512,7 +6518,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 
 预算是调度账本的配置值。扩批按全批宽度重新核对每个物理域，Rust 回归另覆盖主存与显存两者同时受限的情形。参考 MLC 将组好的输入、请求 ID 和行边界一起交给模型批计算的分工。本引擎用模型包提供的兼容键与资源预算决定是否组批。[MLC 批执行入口](https://github.com/mlc-ai/mlc-llm/blob/ca6274826acda36fc87c9f40218a8819318ff6bb/cpp/serve/engine_actions/new_request_prefill.cc#L139-L146)
 
-宿主机的单次前向模型包也通过终结合批验证。12 个请求中，一项返回输入错误，其余 11 项各自得到正确结果，最大批宽为 4。另在临时目录只放 Rust 可执行文件、目录工具、共享 Python 工作进程组件及 CUDA 和主存设备插件，使用同一算子环境装载外部去噪模型包，输出与完整安装逐项相同。复现命令为 `python3 -m replays.integration.packaged_models PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../replays/evidence/small-gpu/model-package-batches.json) · [使用契约](model-packages.md#通用模型包)
+宿主机的单次前向模型包也通过终结合批验证。12 个请求中，一项返回输入错误，其余 11 项各自得到正确结果，最大批宽为 4。另在临时目录只放 Rust 可执行文件、目录工具、共享 Python 工作进程组件及 CUDA 和主存设备插件，使用同一算子环境装载外部去噪模型包，输出与完整安装逐项相同。复现命令为 `python3 -m replays.integration.packaged_models PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../replays/evidence/small-gpu/model-package-batches.json) · [使用契约](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/model-packages.md#通用模型包)
 
 ### 通用模型包会话的换出与迁移
 
@@ -7750,7 +7756,7 @@ An independent confirmation ran eight fixed GSM8K prompts at batch 1 for 64 outp
 
 ## Streaming response scheduling under shared GPU load
 
-Qwen3.5-0.8B MTP, Whisper Tiny, BGE and a two-class CUDA projection ran with identical fixed grants and timestamped arrivals on one RTX 5060 Ti. With the per-append response target enabled, 12 of 12 audio chunks returned within 120 ms of scheduled availability, compared with 6 of 12 with it omitted. Final responses took 110 and 117 ms across the two enabled trials. Background generation delivered 276.79 versus 279.81 output tokens per active second. All partial results and final token IDs matched isolated ASR. Peer outputs, cancellation and fixed grants passed the replay checks. [Raw traces and summary](../replays/evidence/small-gpu/stream-response/summary.json) and [reproduction](../replays/benchmarks/decoder_contention/README.md#per-chunk-response-targets).
+Qwen3.5-0.8B MTP, Whisper Tiny, BGE and a two-class CUDA projection ran with identical fixed grants and timestamped arrivals on one RTX 5060 Ti. With the per-append response target enabled, 12 of 12 audio chunks returned within 120 ms of scheduled availability, compared with 6 of 12 with it omitted. Final responses took 110 and 117 ms across the two enabled trials. Background generation delivered 276.79 versus 279.81 output tokens per active second. All partial results and final token IDs matched isolated ASR. Peer outputs, cancellation and fixed grants passed the replay checks. [Raw traces and summary](../replays/evidence/small-gpu/stream-response/summary.json) and [reproduction](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/decoder_contention/README.md#per-chunk-response-targets).
 
 ## Load-time stage composition
 
@@ -7820,7 +7826,7 @@ The explicitly selected 0.8B, 4B and 8B releases reproduced all 388 frozen respo
 
 The former 0.8B short package continued after an explicitly requested stop ID. The selected package returned the exact prefix. Early-stop and full-length throughputs are qualified on separate workloads. The long profile also matched two interleaved 256-token requests. [Stop handling and cancellation](../replays/evidence/stage-composition/whole-release/mtp-turn-ownership/README.md) · [Final profile qualification](../replays/evidence/stage-composition/whole-release/mtp-turn-ownership/selected/README.md)
 
-The optional Omni text attention provider reuses checkpoint projections and the original session cache after multimodal prefill. All 96 crossover responses matched. Image and audio latency improved in that comparison, while the combined input favored the original provider. [Omni stage comparison](../replays/benchmarks/stage_composition/omni/README.md)
+The optional Omni text attention provider reuses checkpoint projections and the original session cache after multimodal prefill. All 96 crossover responses matched. Image and audio latency improved in that comparison, while the combined input favored the original provider. [Omni stage comparison](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/replays/benchmarks/stage_composition/omni/README.md)
 
 The controller validates the resolved deployment before publishing its Unix endpoint and routes continuations to the session's owner. A failed stage configuration was corrected and restarted at the same endpoint. The latest six real generation panels produced all 388 frozen outputs. Two of twelve rates reached the highest observations including the intermediate crossovers. Fixed-grant replacement, real NPU service, four-model GPU arrivals, DDIM and Omni replays have separate receipts. [Whole-package timings](../replays/evidence/stage-composition/owner-routing/generation/shipped-suite/README.md) · [Stage and device replays](../replays/evidence/stage-composition/owner-routing/accelerators/README.md) · [8B startup timings](../replays/evidence/stage-composition/owner-routing/startup/README.md)
 
@@ -7906,7 +7912,7 @@ historical rate records. [Controlled ordering, mixed-load latency and host timin
 
 ### Activation ownership and scheduling across model families
 
-Runner preparation and checkpoint hooks receive private plan data. An installed encoder and an installed stage provider share the same source resolver. A package-supplied Python worker rejected a shadowed encoder before constructing the model. Four GPU replays per speech release exercised opaque and stage-bound execution alongside DDIM, with both model grants held throughout. Six language panels reproduced all 388 sequences. The final twelve rates were 0.020% to 0.186% below their individual historical highs. A shorter-first scheduling experiment accelerated decisions and increased embedding latency under controlled contention, so it remains experimental. [Layer diagram](repository-layout.md#how-a-package-reaches-the-device) · [Module, latency and hardware results](../replays/evidence/stage-composition/owner-routing/measured-peer-turns/README.md)
+Runner preparation and checkpoint hooks receive private plan data. An installed encoder and an installed stage provider share the same source resolver. A package-supplied Python worker rejected a shadowed encoder before constructing the model. Four GPU replays per speech release exercised opaque and stage-bound execution alongside DDIM, with both model grants held throughout. Six language panels reproduced all 388 sequences. The final twelve rates were 0.020% to 0.186% below their individual historical highs. A shorter-first scheduling experiment accelerated decisions and increased embedding latency under controlled contention, so it remains experimental. [Layer diagram](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/repository-layout.md#how-a-package-reaches-the-device) · [Module, latency and hardware results](../replays/evidence/stage-composition/owner-routing/measured-peer-turns/README.md)
 
 ### Activation checks and deadlines on resumed worker turns
 
@@ -8110,7 +8116,7 @@ RTX 5060 Ti，Qwen3-0.6B BF16，同一清单与权重。
 
 ## RMSNorm 与旋转位置编码融合
 
-[复现命令](../builders/graph/README.md#rmsnorm-与旋转位置编码融合)。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#rmsnorm-与旋转位置编码融合)。
 RTX 5060 Ti，Qwen3-0.6B BF16，容量 528，贪心生成，无剪枝、无投机。
 Torch 导出与 ONNX 生成的融合清单和权重分别逐字节一致。
 [原计划](../replays/evidence/graph-checkpoint/qwen3-rms-control.json)与
@@ -8132,7 +8138,7 @@ Torch 导出与 ONNX 生成的融合清单和权重分别逐字节一致。
 
 ## BF16 首次生成分歧
 
-[复现命令](../builders/graph/README.md#首次生成分歧回放)。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#首次生成分歧回放)。
 对照[融合后的跨引擎报告](../replays/evidence/graph-checkpoint/qwen3-vllm-rotary.json)，
 7 条有分歧的样本重放后，两侧各自的 16 个 ID 均与原报告一致。
 [候选分数](../replays/evidence/graph-checkpoint/qwen3-first-scores.json)来自
@@ -8148,7 +8154,7 @@ Torch 导出与 ONNX 生成的融合清单和权重分别逐字节一致。
 
 ## 融合图增量执行逐节点回放
 
-[复现命令](../builders/graph/README.md#融合图增量执行逐节点回放)与
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#融合图增量执行逐节点回放)与
 [完整结果](../replays/evidence/graph-checkpoint/qwen3-append-nodes.json)。
 针对上一节 7 个首次分歧点，使用相同 BF16 权重和计划，分别抓取两次。
 两个临时测试 worker 的激活文件逐字节相同。每条轨迹包含 367 个实际执行节点，
@@ -8171,7 +8177,7 @@ AxonMill 以 Torch 导出图全前缀重算，偏好 cuBLASLt，禁止低精度�
 
 ## BF16 有标签选择题对照
 
-[复现](../builders/graph/README.md#bf16-有标签选择题对照) ·
+[复现](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#bf16-有标签选择题对照) ·
 [冻结标签](../replays/evidence/agent-mix/channel/labels.json.gz) ·
 [逐题 ID 和配置](../replays/evidence/graph-checkpoint/qwen3-quality.json) ·
 [分学科结果与差异题号](../replays/evidence/graph-checkpoint/qwen3-quality-summary.json)
@@ -8193,7 +8199,7 @@ RTX 5060 Ti，Qwen3-0.6B，BF16，单流，无量化、剪枝或投机。
 
 ## 分组预填充注意力
 
-[复现命令](../builders/graph/README.md#分组预填充注意力)。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#分组预填充注意力)。
 RTX 5060 Ti，Qwen3-0.6B BF16，容量 528。在相同清单、权重和宿主上比较
 126cc777 与固定头宽及末块优化后的 CUDA worker。
 [CUPTI 原版](../replays/evidence/graph-checkpoint/qwen3-grouped-base.json)与
@@ -8222,7 +8228,7 @@ RTX 5060 Ti，Qwen3-0.6B BF16，容量 528。在相同清单、权重和宿主�
 
 ## 单流 BF16 投影的八输出布局
 
-[复现命令](../builders/graph/README.md#单流-bf16-投影的八输出布局)。
+[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#单流-bf16-投影的八输出布局)。
 RTX 5060 Ti，Qwen3-0.6B BF16，单请求，容量 528，基线 4dab2332。
 [原版 512 行](../replays/evidence/graph-checkpoint/qwen3-grouped-fixed.json)与
 [候选 512 行](../replays/evidence/graph-checkpoint/qwen3-panel8-fixed512.json)
@@ -8261,7 +8267,7 @@ RTX 5060 Ti，Qwen3-0.6B BF16，单请求，容量 528，基线 4dab2332。
 Qwen3-0.6B 为 64 行。每档提示 16、128、512 个 ID，从 1024 开始，
 分别以两个包的正反顺序各测 24 对。计时前对比 17 个位置的全词表摘要，
 另核对每档 17 个生成 ID 和前八项分数摘要。均一致。会话预留分别保持
-25 和 78 MiB。复现入口见[图导入说明](../builders/graph/README.md#残差加法与-rmsnorm-的双输出融合)。
+25 和 78 MiB。复现入口见[图导入说明](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#残差加法与-rmsnorm-的双输出融合)。
 
 在 144 个提示 ID、12 个解码步的独立 ONNX 追踪中，activity 数组按对照、
 候选排序。每步少发出 59 和 55 次 CUDA 调用。按每步统计 compute、
@@ -8355,7 +8361,7 @@ UNet 和 VAE 在加载时绑定前向依赖与让出边界。会话不再维护�
 [原始记录](../replays/evidence/graph-checkpoint/spatial-import.json)对照 MuxRT
 6f642fec 和当前导入器，按安装布局暂存两个版本的入口，使用 AxonMill 480511d
 产物、Torch 2.14、ONNX 1.24、safetensors 0.8.0。Linux 子进程峰值 RSS
-如下，单位为 MiB，取三次中位数。[复现步骤](../builders/graph/README.md#空间图权重分块核对)。
+如下，单位为 MiB，取三次中位数。[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#空间图权重分块核对)。
 
 | 输入 | 旧版 | 分块读取 | 降幅 |
 |---|---:|---:|---:|
@@ -8394,7 +8400,7 @@ VAE 双格式匹配与错误图拒绝通过。分块测试覆盖尾块符号位�
 保留基础计划。每轮都要求至少两种分布在验证时命中候选，且所有分布中位数
 更快、胜场过半。该测试不涉及 vLLM 或 SGLang。
 
-复现使用[安装版入口](../builders/graph/README.md#安装版计划路由和选择)。
+复现使用[安装版入口](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#安装版计划路由和选择)。
 解压 panel 和 batch 报告，单会话使用 panel 文件及 4 MiB 会话预算。
 四会话使用 batch 文件及 16 MiB。逐请求用 btrials.json，整批用 utrials.json
 和 holdout.json。复测命令在 AxonMill 仓库下执行，路径指向解压后的证据目录。
@@ -8429,7 +8435,7 @@ CUDA 另设 `MUXRT_TEST_PLAN_CUDA=1`。测试覆盖不同物理序号、不同�
 | 全基础 | 86.21 → 86.79 | 81.95 → 83.63 | 5/10 |
 
 两组混合负载各在解码验证中观察到 4832 次跨计划投影发射。全基础组未观察到
-加速，复测中位数增加约 2%。[复现命令](../builders/graph/README.md#两份物理计划之间的合批)。
+加速，复测中位数增加约 2%。[复现命令](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#两份物理计划之间的合批)。
 
 **重新筛选后的部署对照**使用新 worker 和 AxonMill 9ad7288。
 [两组提示](../replays/evidence/graph-checkpoint/peer-batch/)从词元 0、257
@@ -8441,7 +8447,7 @@ CUDA 另设 `MUXRT_TEST_PLAN_CUDA=1`。测试覆盖不同物理序号、不同�
 
 ### 跨计划注意力合批
 
-[复现步骤](../builders/graph/README.md#可选的跨计划注意力合批)使用 RTX 5060 Ti、
+[复现步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/builders/graph/README.md#可选的跨计划注意力合批)使用 RTX 5060 Ti、
 sm_120、BF16、四会话和相同 worker。以 AxonMill 9630233 重筛，提示起始 ID
 为 0、257，长度 4 和 8 进入候选。旧 worker 拒绝新规则，当前版本拒绝未知及空规则。
 默认仍按计划分开发射注意力。
@@ -8500,7 +8506,7 @@ MuxRT 2f077edc 与 AxonMill 2be580a 在 RTX 5060 Ti 上完成[双入口服务验
 
 ## 自回归原生文本流式交付
 
-2026-12-21 在 RTX 5060 Ti 上验证 [generate --stream](graph-runtime.md#generate-text-without-python)。
+2026-12-21 在 RTX 5060 Ti 上验证 [generate --stream](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#generate-text-without-python)。
 使用 BF16、容量 640、预填充块 512 和 16 步执行设置。SmolLM2-135M-Instruct 与 Qwen3-0.6B 分别检查单 token、英文、中文、跨预填充块提示和 64 token 计数，共 10 组。仅将包内 bin 加入 PATH，逐字节比较流式和一次性标准输出，全部一致。64 token 计数请求在进程结束前已读到首字节。
 AxonMill 137abfc 在交付前比较两种输出，失败时不发布。该检查覆盖原生文本交付，外部引擎性能和质量仍按独立基线验收。
 
@@ -8552,7 +8558,7 @@ AxonMill 负责识别因果注意力并导出，MuxRT 复用现有执行路径�
 
 ## 逻辑图与部署目录分离（2026-12-22）
 
-按[逻辑图交换步骤](graph-runtime.md#exchange-a-logical-graph-before-choosing-a-device)验证容量 640 的 SmolLM2-135M-Instruct 与 Qwen3-0.6B。导入和计划生成时隐藏 GPU，部署时使用 7f0805ce 预览宿主、原执行器及更新的构建脚本。每个模型的 ONNX 与 PT2 产出相同计划和部署清单，未触发全量重算。以 graph_baseline.panel(checkpoint, 42) 前三条输入执行原生 stream，长度 16、128、512 各生成 16 个 token，双入口逐个 ID 一致。未复测外部引擎。该入口面向数据交换，原有文本包与实测选优流程继续保留。
+按[逻辑图交换步骤](https://github.com/WarpFoundry/MuxRT/blob/3365993b4051b24c6792e4918c46a5f0e2b20b2e/docs/graph-runtime.md#exchange-a-logical-graph-before-choosing-a-device)验证容量 640 的 SmolLM2-135M-Instruct 与 Qwen3-0.6B。导入和计划生成时隐藏 GPU，部署时使用 7f0805ce 预览宿主、原执行器及更新的构建脚本。每个模型的 ONNX 与 PT2 产出相同计划和部署清单，未触发全量重算。以 graph_baseline.panel(checkpoint, 42) 前三条输入执行原生 stream，长度 16、128、512 各生成 16 个 token，双入口逐个 ID 一致。未复测外部引擎。该入口面向数据交换，原有文本包与实测选优流程继续保留。
 
 ## 独立目标能力报告（2026-12-22）
 

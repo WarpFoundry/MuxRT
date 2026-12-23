@@ -1,4 +1,6 @@
-# MuxRT native chat preview
+# MuxRT full native chat build
+
+This guide includes optional multimodal adapters and experimental tuning. For the BF16 text package use the [decoder runtime guide](https://github.com/WarpFoundry/MuxRT/blob/main/docs/graph-runtime.md).
 
 Use a Linux x86-64 PC with a single NVIDIA GPU (compute capability 8.0 or newer),
 a compatible driver and its NVIDIA Management Library (`libnvidia-ml.so.1`).

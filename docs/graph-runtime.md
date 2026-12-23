@@ -1,5 +1,7 @@
 # MuxRT decoder runtime for Linux x86_64
 
+[Local checkpoint](#run-a-local-checkpoint) · [Offline preparation](#run-a-verified-hybrid-checkpoint) · [Generate text](#generate-text) · [Multiple decoders](#serve-two-decoder-bundles-on-one-gpu)
+
 ## Supported models
 
 The `decoder-runtime` archive runs BF16 autoregressive text generation on Linux x86_64 (Ubuntu 24.04) with one NVIDIA CUDA GPU. The checkpoints below were tested on an RTX 5060 Ti with 16 GiB of VRAM. Model weights are downloaded separately.
@@ -7,6 +9,7 @@ The `decoder-runtime` archive runs BF16 autoregressive text generation on Linux 
 | Checkpoint | Local SafeTensors via `muxrt chat` | AxonMill hybrid checkpoint | Validation scope |
 |---|---|---|---|
 | Qwen/Qwen3.5-0.8B | Yes | Yes | Text only. Both offline graph frontends tested. |
+| Qwen/Qwen3.5-2B | Yes | Yes | Text only. Additional verification after packaging. Exported and direct outputs matched. |
 | Qwen/Qwen3.5-4B | Yes | Yes | Text only. Grouped recurrent heads, split prefill and session reuse tested. |
 | Qwen/Qwen3-0.6B | Yes | Unverified | Chat and multi-model lifecycle tests. |
 | Qwen/Qwen3-4B | Yes | Unverified | Greedy generation tested. Token log probabilities unavailable on the tested plan. |
@@ -15,9 +18,9 @@ The `decoder-runtime` archive runs BF16 autoregressive text generation on Linux 
 | meta-llama/Llama-3.2-1B-Instruct | Yes | Unverified | Paged generation and dual sessions up to 1024 tokens. |
 | meta-llama/Llama-3.2-3B-Instruct | Yes | Unverified | Paged generation and dual sessions up to 1024 tokens. |
 
-Use the original BF16 checkpoint directory with `bin/muxrt chat MODEL PROMPT`. For the two verified hybrid entries, AxonMill can also prepare a checkpoint offline from Torch Export and ONNX. The runtime reads the prepared checkpoint. The separate `decoder-builder` archive is for offline graph imports.
+Use the original BF16 checkpoint directory with `bin/muxrt chat MODEL PROMPT`. For the three verified hybrid entries, AxonMill can also prepare a checkpoint offline from Torch Export and ONNX. The runtime reads the prepared checkpoint. The separate `decoder-builder` archive is for offline graph imports.
 
-Coverage applies only to the listed sizes and variants. Other checkpoints, quantized weights, GGUF, image and audio inputs, diffusion, ASR and multi-GPU execution are outside this release. Only Qwen3.5-0.8B has a matched local Hyperflare comparison. Results depend on the GPU, driver and execution plan.
+Coverage applies only to the listed sizes and variants. Other checkpoints, quantized weights, GGUF, image and audio inputs, diffusion, ASR and multi-GPU execution are outside this release. Only Qwen3.5-0.8B passed the paired local Hyperflare checks. Separate direct tests of Qwen3.5-2B and 4B fell short of the targets. Results depend on the GPU, driver and execution plan.
 
 ## Run a local checkpoint
 
@@ -34,7 +37,7 @@ On compute capability 12.0, the standard multi-architecture worker can use block
 
 ## Run a verified hybrid checkpoint
 
-On the build machine use AxonMill’s `hybrid_bundle` command. The compiler checks the Torch Export and ONNX plans and every tensor before producing one checkpoint directory. Copy its config.json, tokenizer.json and model.safetensors together. The decoder-runtime archive includes the gated-blocks worker.
+On the build machine use AxonMill’s [hybrid-bundle command](https://github.com/WarpFoundry/AxonMill/blob/main/docs/hybrid.md). The compiler checks the Torch Export and ONNX plans and every tensor before producing one checkpoint directory. Copy its config.json, tokenizer.json and model.safetensors together. The decoder-runtime archive includes the gated-blocks worker.
 
 ```sh
 bin/muxrt chat /path/to/checkpoint "What is the capital of France?" 16

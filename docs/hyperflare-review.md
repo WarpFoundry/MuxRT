@@ -1,5 +1,7 @@
 # 从 NVIDIA Hyperflare 看 MuxRT 和 AxonMill 的边界
 
+本文记录架构调研时的设计取舍。当前 BF16 文本模型的实测对照见[实测索引](../replays/README.md)。
+
 调研日期 2026-12-22。原 NVIDIA/flare-local-inference 链接已跳转到 NVIDIA/hyperflare-inference。本文固定[引擎 b55f58a3（12 月 21 日）](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/README.md)和[配方 00a856af（12 月 22 日）](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/README.md)，分别检查文档、实现和测试入口。两个快照独立取样，未验证它们可以组合构建。本地对照为 MuxRT 5273e964、AxonMill fc966a6。本文没有运行 Hyperflare，没有把它的吞吐量当成 MuxRT 的预测值。
 
 ## 结论与取舍

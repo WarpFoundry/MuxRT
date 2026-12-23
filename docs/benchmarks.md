@@ -47,6 +47,18 @@ archive=replays/evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b
 bash "$panel/check-sequential.sh" "$archive"
 ```
 
+The sequential report's `pass` covers latency and retained answers.
+`scores_stable` separately checks log probabilities in both question
+orders and both timing rounds. The original Hyperflare traces changed
+scores on one 2B question and two 4B questions without changing choices.
+All three inputs exceeded 512 tokens. The missed reference answers had
+91–212 input tokens. A sequential comparison alone cannot establish
+paired release qualification.
+
+The [cross-checkpoint experiment](https://github.com/WarpFoundry/AxonMill/tree/1a5263a/evidence/precision-interactions/cross-checkpoint)
+tested sequential recurrence and matrix projections independently. Neither
+worker preserved all required answers across the three checkpoints.
+
 For a new local measurement, use the installed host, both original checkpoint
 directories under one model root, the original 384-question file and a new
 output path. The questions are supplied separately. Their digest is recorded

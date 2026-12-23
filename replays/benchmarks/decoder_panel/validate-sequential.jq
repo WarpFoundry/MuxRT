@@ -14,5 +14,9 @@ def valid:
             (.score|logprob) and (.reverse_score|logprob))) and
     (.first|vector(30)) and (.repeat|vector(30)) and
     all((.first[],.repeat[]);trial) and [.first[].ids]==[.repeat[].ids];
-if length==2 and all(.[]; valid) then true
+def drift:
+    {questions:[.rows[]|select(.score!=.reverse_score)|.id],
+     timing_cases:[range(30) as $i |
+         select(.first[$i].token_logprobs!=.repeat[$i].token_logprobs)|$i]};
+if length==2 and all(.[]; valid) then {local:(.[0]|drift),peer:(.[1]|drift)}
 else error("incomplete, unstable or invalid sequential comparison") end

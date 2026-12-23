@@ -10,10 +10,18 @@ expect() {
     [[ $code == "$1" ]] || { echo "expected $1, got $code" >&2; exit 1; }
 }
 expect 1 "$ref"
+jq -e '(.scores_stable|not) and
+    [.models[].score_drift.peer.questions]==[[4896],[4900,4691]] and
+    all(.models[]; .score_drift.local=={questions:[],timing_cases:[]})' "$work/result" >/dev/null
 jq -e '(.pass==false) and ([.models[].lost|length]==[2,4]) and
     ([.models[].misses|length]==[2,6])' "$work/result" >/dev/null
 for size in 2 4; do cp "$ref/peer$size.json" "$work/local$size.json"; done
 expect 0 "$work"
+jq '(.rows[] |= (.reverse_score=.score)) | .repeat[5].token_logprobs[0]-=0.1' \
+    "$ref/peer4.json" >"$work/local4.json"
+expect 0 "$work"
+jq -e '.models[1].score_drift.local=={questions:[],timing_cases:[5]} and
+       (.models[1].scores_stable|not)' "$work/result" >/dev/null
 jq '(.rows[] | select(.answer==.token)) |= (.token+=1 | .reverse=.token)' "$ref/peer4.json" >"$work/local4.json"
 expect 1 "$work"
 jq -e '.models[0].pass and (.models[1].lost|length)==189 and (.models[1].misses|length)==0' "$work/result" >/dev/null

@@ -16,10 +16,11 @@ for k in pt2 onnx; do
 done
 expect() {
     local rc=0
-    bash "$here/check-alternating.sh" "$work" >report || rc=$?
+    bash "$here/check-alternating.sh" "${@:2}" "$work" >report || rc=$?
     [[ $rc == "$1" ]] || { echo "got $rc expected $1" >&2; exit 1; }
     if [[ $rc == 2 ]]; then test ! -s report; fi
 }
+expect 2 --holdout
 expect 0
 jq -e '.pass and .checks_passed==24' report >/dev/null
 cp onnx/peer.json original
@@ -48,3 +49,12 @@ expect 2
 for k in pt2 onnx; do cp "$base/rebuilt-cores/2/peer.identity" "$k/"; done
 jq '.graph_sha256=("0"*64)' weights.json >bad && mv bad weights.json
 expect 2
+
+cp "$base"/holdout-5ea78f6a/2/build.json .
+cp "$base"/paired-2b/full/weights.json .
+for k in pt2 onnx; do
+    gzip -dc "$base/holdout-5ea78f6a/2/$k.json.gz" >"$k.json"
+    jq '(.first[],.repeat[]).arrival_ns |= map(.+10000000)' "$k.json" >"$k/peer.json"
+done
+expect 2
+expect 0 --holdout

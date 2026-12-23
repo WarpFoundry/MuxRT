@@ -3,6 +3,10 @@
 set -euo pipefail
 here=$(dirname "$(realpath -e "$0")")
 ref=$here/../../evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b
+source "$here/panel-hash.sh"
+panel=--development
+if [[ ${1:-} == --holdout || ${1:-} == --development ]]; then panel=$1; shift; fi
+[[ $# == 1 ]] || exit 2
 cd "${1:?paired capture directory}" || exit 2
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
@@ -30,7 +34,7 @@ for k in pt2 onnx; do
     [[ $(sha256sum <"$k.json"|cut -d' ' -f1) == "$(jq -er --arg k "$k" '.captures[$k]' build.json)" ]] || exit 2
     sha256sum <"$k/peer.json" | cut -d' ' -f1 >"$work/$k.digest"
     jq -e --arg t "$(awk '$2=="samples.json"{print $1}' "$ref/panels.sha256")" \
-        --arg q "$(awk '$2=="questions.json"{print $1}' "$ref/panels.sha256")" \
+        --arg q "$(panel_hash "$panel" "$ref")" \
         --slurpfile build build.json '.timing_sha==$t and .quality_sha==$q and
         .tokenizer==$build[0].checkpoints.pt2["tokenizer.json"]' "$k.json" >/dev/null || exit 2
     jq -se -f "$ref/solo.jq" "$k.json" "$k/peer.json" >"$work/$k" || exit 2

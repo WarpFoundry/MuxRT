@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Sequential captures for an explicitly scheduled pair on one GPU.
 set -euo pipefail
-holdout=false
-if [[ ${1:-} == --holdout ]]; then holdout=true; shift; fi
+panel=--development
+if [[ ${1:-} == --holdout ]]; then panel=--holdout; shift; fi
 launcher=
 if [[ ${1:-} == --fresh-peer ]]; then
     core=$(realpath -e "${2:?reference core}")
@@ -30,13 +30,9 @@ cd "$work"
 cp "$build" "$stage/build.json"
 cp "$questions" questions.json
 cp "$base/hyperflare-baseline/samples.json" samples.json
-if $holdout; then
-    # Keep the timing fixture unchanged and pin the second question set.
-    grep "  samples.json$" "$ref/panels.sha256" | sha256sum --quiet -c -
-    echo "bb7f26fce63974983ec17eb6ef5766e9a6eeb20397d606745037a2386e188c66  questions.json" | sha256sum --quiet -c -
-else
-    sha256sum --quiet -c "$ref/panels.sha256"
-fi
+source "$here/panel-hash.sh"
+grep "  samples.json$" "$ref/panels.sha256" | sha256sum --quiet -c -
+echo "$(panel_hash "$panel" "$ref")  questions.json" | sha256sum --quiet -c -
 jq -ser -f "$here/graph-schedule.jq" "$stage/build.json" "$root/pt2/config.json" >schedule
 jq -r '.checkpoints.pt2|to_entries[]|"\(.value)  \(.key)"' "$stage/build.json" >manifest
 for kind in pt2 onnx; do
@@ -99,7 +95,7 @@ rc=0
 bash "$here/check-restarts.sh" "$stage/pt2.json" "$stage/onnx.json" >"$stage/repeat.json" || rc=$?
 [[ $rc -le 1 ]] || exit "$rc"
 if [[ -n $launcher ]]; then
-    bash "$here/check-alternating.sh" "$stage" >"$stage/comparison.json" || rc=$?
+    bash "$here/check-alternating.sh" "$panel" "$stage" >"$stage/comparison.json" || rc=$?
     [[ $rc -le 1 && -s $stage/comparison.json ]] || exit 2
 fi
 mv -Tn "$stage" "$out"

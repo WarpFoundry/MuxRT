@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+- Support grouped recurrent heads for direct and AxonMill hybrid checkpoints.
+- Use the installed decoder guide as the model support matrix for release notes.
 
 - The decoder-only runtime now builds the text chat and checkpoint import commands without the optional image, audio and attachment adapters.
 - Hybrid prefill can run independent gate projections and recurrent updates concurrently on supported NVIDIA devices.

@@ -583,3 +583,23 @@ It saves both sets of scores even if answers differ. The report lists
 question IDs with any change across the indicated passes. A successful
 report means the captures are readable and comparable. The diagnostic
 modes are excluded from the release quality verifier.
+
+### Screen a trusted worker before timing
+
+Run once per original checkpoint with the same candidate executable.
+Use a manifest from the trusted checkpoint preparation step, in
+sha256sum format with the config, tokenizer and every SafeTensors
+shard. Include the index file when present. The manifest digest must
+match the one supplied to AxonMill for this checkpoint.
+
+```sh
+bash capture-worker.sh HOST WORKER CHECKPOINT MANIFEST QUESTIONS NEW_CAPTURE
+```
+
+The driver uses a private cache and deployment, context 1024 and one
+session. It sends only token IDs and greedy generation parameters to
+the model, first in panel order and then in reverse. The native stream
+returns replies in submission order. The capture records both values
+even when they disagree. Supply the resulting JSON as a worker run to
+AxonMill's cross-checkpoint evaluator alongside native and peer controls.
+A valid capture alone makes no claim about retention or speed.

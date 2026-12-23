@@ -22,6 +22,8 @@ Use the original BF16 checkpoint directory with `bin/muxrt chat MODEL PROMPT`. F
 
 Coverage applies only to the listed sizes and variants. Other checkpoints, quantized weights, GGUF, image and audio inputs, diffusion, ASR and multi-GPU execution are outside this release. Only Qwen3.5-0.8B passed the paired local Hyperflare checks. Separate direct tests of Qwen3.5-2B and 4B fell short of the targets. Results depend on the GPU, driver and execution plan.
 
+The [native continuation test](../replays/evidence/graph-checkpoint/native-resume/) covers all nine direct imports with workers rebuilt at `8c313524`. See the [request format](model-packages.md#native-autoregressive-runner) for pausing and resuming generation.
+
 ## Run a local checkpoint
 
 The decoder-runtime archive includes native text plugins and a GPU probe. Keep bin and plugins together. A supported model directory needs its original config.json, tokenizer.json and SafeTensors weights including the index for sharded checkpoints.

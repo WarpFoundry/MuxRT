@@ -4,6 +4,8 @@
 
 **阅读顺序**　先查[支持矩阵](graph-runtime.md#supported-models)和[实测索引](../replays/README.md)。下方按时间保留各次验收结论，旧版本的通过或失败只适用于当时的构建。
 
+**原生暂停续写**　[九个检查点和双模型服务](../replays/evidence/graph-checkpoint/native-resume/)使用 8c313524 重建的工作进程。45 组输入的 720 个生成 ID 均与连续生成一致，三个 Qwen3.5 检查点另核对了 240 个对数概率。2B 和 4B 同卡通过双向暂停、取消、错误追加、恢复和替换请求检查，另通过 300 轮取消重试。仅覆盖直接导入，不更新双图和 Hyperflare 结论。
+
 **当前直接加载复测**　[按显存预算选择权重布局](../replays/evidence/graph-checkpoint/hyperflare-bf16/resident-views/)后，Qwen3.5-2B 与 4B 对照历史 Hyperflare 记录分别通过 12/12、10/12 项时延检查，仍分别漏掉对照答对的 2、4 题。两款同卡共驻通过 300 轮交替取消、请求 ID 复用及独立输出核对。本次没有重新验收双图或暂停续写。
 
 **补充验证**　[2B 离线导出和解码分段测量](../replays/evidence/graph-checkpoint/hyperflare-bf16/stage-replay/) 复现直接加载的 384 道题和 480 个生成位置。4B 的设备流耗时已高于对照服务耗时，后续优先检查设备执行路径。

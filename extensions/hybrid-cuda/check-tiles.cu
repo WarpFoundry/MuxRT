@@ -203,6 +203,14 @@ void attention_case(int width,int heads,int kv,int rows,int first) {
 }
 #ifdef MUXRT_HYBRID_CUBLAS
 void attention_limits() {
+    if(causal_slice_rows(512,0,512,8,256,true)!=256 ||
+       causal_slice_rows(512,512,512,16,256,true)!=512 ||
+       causal_slice_rows(512,0,511,8,256,true)!=512 ||
+       causal_slice_rows(496,0,512,8,256,true)!=496 ||
+       causal_slice_rows(512,0,512,4,256,true)!=512 ||
+       causal_slice_rows(512,0,512,8,128,true)!=512 ||
+       causal_slice_rows(512,0,512,8,256,false)!=512)
+        throw std::runtime_error("invalid causal slice schedule");
     constexpr size_t partial=32*512*4;
     if(attention_grant(511,511,4,511,2048,partial,0) ||
        attention_grant(511,511,4,512,2044,partial,0) ||
@@ -230,6 +238,25 @@ void attention_limits() {
                     if(attention_grant(rows,length,heads,8192,32768,pool,reserved)!=want)
                         throw std::runtime_error("bad attention scratch grant");
                 }
+}
+void first_window(const muxrt::cuda::Bf16Gemm& gemm,int heads,int kv) {
+    constexpr int rows=512,width=256;
+    int size=rows*heads*width,cache=rows*kv*width;
+    int slice=causal_slice_rows(rows,0,rows,heads,width,true);
+    Buffer<B> q(2*size),k(cache),v(cache),full(size),split(size);
+    Buffer<B> scores(heads*rows*rows),work(heads*slice*rows);
+    // Mixed exponents expose rounding differences hidden by small integer inputs.
+    auto init=[](Buffer<B>& b,unsigned seed) {
+        for(size_t i=0;i<b.bytes/sizeof(B);++i) {
+            seed=1664525u*seed+1013904223u;
+            b.data[i]=B(ldexpf(float(int(seed>>16)-32768),int(seed%9)-19));
+        }
+    };
+    init(q,3);init(k,5);init(v,13);
+    batched_attention(gemm,q.data,k.data,v.data,full.data,scores.data,heads,kv,width,rows,rows,rows);
+    attention_slices(gemm,q.data,k.data,v.data,split.data,work.data,heads,kv,width,rows,0,slice);
+    check(cudaDeviceSynchronize());
+    full.compare(split);
 }
 void matrix_case(const muxrt::cuda::Bf16Gemm& gemm,int width,int heads,int kv,int rows,int first) {
     int length=(first+rows+15)/16*16, size=rows*heads*width, cached=length*kv*width;
@@ -402,6 +429,10 @@ int main() try {
     gemm.prepare(nullptr,true);
     if(!gemm.supports_batch()) return 2;
     attention_limits();
+    for(int heads:{8,16})
+        for(int kv=1;kv<=heads;kv*=2)
+            first_window(gemm,heads,kv);
+    puts("9 first-window layouts matched full batched attention");
     for(int width:{16,64,128,192,256}) {
         matrix_case(gemm,width,3,3,256,0);
         matrix_case(gemm,width,6,2,256,16);

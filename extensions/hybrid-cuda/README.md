@@ -379,6 +379,14 @@ room for a padded KV panel and at least one 16-row query slice, sufficient
 shared memory and the optional cuBLAS strided batch API with FP32 reduction.
 Smaller windows retain the tiled path. Decode keeps its own schedule.
 
+On SM120, a full first window of 512 queries with at least eight heads
+of width 256 uses two 256-row slices when the entire matrix fits.
+The first slice reads only the first 256 keys and values. The second
+reads the complete prefix. This skips a quarter of the score and value
+products and halves peak score storage without changing the reserved
+arena. Resumed windows, trimmed last blocks and smaller memory grants
+keep the existing schedule.
+
 When the full score matrix exceeds the arena, the worker
 can grant smaller query slices from the space left after reserving
 the full output. Each slice reuses the same score storage on one stream.

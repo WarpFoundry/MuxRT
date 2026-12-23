@@ -311,7 +311,8 @@ class Decoder final : public llm::Generation {
                     out=q+4*s.q();
                     batched_attention(*gemm,q,k,v,out,out+2*s.q(),s.heads,s.kv,s.dim,2,padded,first+2);
                 } else {
-                    attention_slices(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first,grant);
+                    const int slice=causal_slice_rows(grant,first,n,s.heads,s.dim,streaming);
+                    attention_slices(*gemm,q,k,v,out,out+n*s.q(),s.heads,s.kv,s.dim,n,first,slice);
                 }
             #endif
             } else if(n%8==0 && n/8*s.heads>=attention_blocks && 8*(first+n)*sizeof(float)<=score_limit) {

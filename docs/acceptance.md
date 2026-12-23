@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**首窗口分段（2026-12-24）**　[同进程交替回放](../replays/evidence/graph-checkpoint/hyperflare-bf16/causal-first-window/)在 RTX 5060 Ti 上比较首个 512 行窗口。0.8B、2B、4B 的首 token 配对时差中位数依次为 −0.047、−0.045、−0.217 ms。直接加载和两种图导入共 5,760 个生成位置的 ID 和对数概率与各自历史记录一致。另通过 525 条分块和 48 条双会话检查。本轮没有重新运行 Hyperflare 或准确率题集，发布验收仍未通过。
+
 **三档双题集复测（2026-12-24）**　[同卡 Hyperflare 对照](../replays/evidence/graph-checkpoint/hyperflare-bf16/fresh-panels-5ea78f6a/)补齐 2B、4B 的实时基线。0.8B、2B、4B 独立题集分别答对 112、144、201 题，Hyperflare 为 107、141、200 题。两套题共通过 143/144 项时延检查。4B 有一轮 512 token 首 token 慢 0.19 ms。2B 独立题漏 11074，4B 开发题漏 11095。对照端有分数波动，2B 开发题 4832 的答案随顺序变化。未通过发布验收。
 
 **双题集联合验收（2026-12-24）**　[0.8B 标准安装包](../replays/evidence/graph-checkpoint/hyperflare-bf16/dual-panel-5ea78f6a/)两份题集各 384 题，分别答对 109 和 112 题，保留原始模型和对照端的正确答案，48 项时延检查通过。直接加载与两个导入入口一致。Hyperflare 在 4896、4743 的正逆序分数不同，验收失败。

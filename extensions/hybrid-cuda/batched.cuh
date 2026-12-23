@@ -4,6 +4,15 @@
 #include <muxrt/bf16_gemm.cuh>
 
 namespace hybrid {
+// A full first window can skip the upper-right quarter of both
+// attention products. Keep the existing grant for resumed or trimmed
+// windows, and for small batches where extra launches dominate.
+inline int causal_slice_rows(int grant,int first,int rows,int heads,int width,bool sm120) {
+    if(sm120 && !first && rows==512 && grant==rows && width==256 && heads>=8)
+        return rows/2;
+    return grant;
+}
+
 // Scratch is counted in BF16 elements. Reserve padded KV capacity
 // before choosing the largest safe slice, even when all live rows fit.
 inline int attention_grant(int rows,int length,int heads,int context,

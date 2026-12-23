@@ -492,6 +492,23 @@ Check every ID and log probability against a normal worker before using
 the trace with AxonMill hybrid_replay --sequence-steps. Delete raw files
 after replay.
 
+## Compare final positions across prompts
+
+A worker compiled with MUXRT_CAPTURE_OPERANDS also accepts
+`MUXRT_LAST_ROWS=/absolute/path/to/new-file`. Use one session and one
+generated token per prompt. Do not set MUXRT_OPERANDS or MUXRT_RESIDUALS
+at the same time. This diagnostic build disables prefill graph capture.
+Use a private directory. The trace includes prompt IDs and activations.
+
+Each grant starts with three little-endian uint64 fields (start position,
+row count, produces logits) followed by one little-endian int32 ID per row.
+Only a grant producing logits includes activation records. These follow
+the operand format above, with one row for roles 1, 2, 9, 10 and 12 per
+block in execution order and one final role 13. Each new prompt starts
+at position zero. Validate the generated tokens and scores against the
+ordinary worker before comparing with AxonMill last_rows. Remove traces
+after analysis.
+
 ## Prefill window boundaries
 
 Both builds select the projection and attention schedules from the original

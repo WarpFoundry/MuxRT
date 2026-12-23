@@ -341,7 +341,7 @@ class Decoder final : public llm::Generation {
             tokens.ids[i]=row.tokens[i];
         }
 #ifdef MUXRT_CAPTURE_OPERANDS
-        operands.begin(first,n,row.need_logits);
+        operands.begin(first,n,row.need_logits,tokens.ids);
 #endif
         muxrt::cuda::CapturedGraph* replay=nullptr;
 #ifndef MUXRT_CAPTURE_OPERANDS

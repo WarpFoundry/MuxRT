@@ -82,10 +82,26 @@ namespace hybrid {
 class Operands {
     std::FILE* file=nullptr;
     int next=0;
+    bool panel=false,terminal=false;
 public:
-    bool streaming() const { return next!=0; }
-    void begin(int first,int rows,bool logits) {
+    bool streaming() const { return panel || next!=0; }
+    void begin(int first,int rows,bool logits,const int* ids) {
         auto path=std::getenv("MUXRT_OPERANDS");
+        if(auto trace=std::getenv("MUXRT_LAST_ROWS")) {
+            if(path || std::getenv("MUXRT_RESIDUALS") || first!=next ||
+               (!file && !(file=std::fopen(trace,"wbx"))))
+                throw std::runtime_error("expected sequential prompts and a fresh last-row file");
+            panel=true;
+            terminal=logits;
+            // Keep every input ID, and only the final position of the
+            // grant producing the classifier for each independent prompt.
+            uint64_t header[]={uint64_t(first),uint64_t(rows),uint64_t(logits)};
+            if(std::fwrite(header,sizeof(header),1,file)!=1 ||
+               std::fwrite(ids,sizeof(int),rows,file)!=size_t(rows))
+                throw std::runtime_error("last-row header failed");
+            next=logits ? 0 : first+rows;
+            return;
+        }
         if(auto trace=std::getenv("MUXRT_RESIDUALS")) {
             if(path || first!=next || (!file && !(file=std::fopen(trace,"wbx"))))
                 throw std::runtime_error("expected a single contiguous sequence and new residual file");
@@ -101,7 +117,13 @@ public:
             throw std::runtime_error("expected one fresh prefill and new operand file");
     }
     void record(uint64_t role,const void* source,uint64_t rows,uint64_t cols) {
-        if(!file || (streaming() && role!=1 && role!=14)) return;
+        if(!file) return;
+        if(panel) {
+            if(!terminal || (role!=1 && role!=2 && role!=9 && role!=10 &&
+                             role!=12 && role!=13)) return;
+            source=static_cast<const uint16_t*>(source)+(rows-1)*cols;
+            rows=1;
+        } else if(streaming() && role!=1 && role!=14) return;
         uint64_t header[]={role,rows,cols};
         std::vector<uint16_t> data(rows*cols);
         if(cudaMemcpy(data.data(),source,data.size()*2,cudaMemcpyDeviceToHost)!=cudaSuccess ||

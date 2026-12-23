@@ -284,7 +284,7 @@ __global__ void save_tail(const B* tail,B* history,int channels,int length) {
 // Normalization factors and gates are shared by every value in a head.
 template<bool Tiled=false,bool Log=false>
 __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,const float* log_rate,
-                         float4* prepared,int heads,int keys,int values,int gate_padding=0) {
+                         float4* prepared,int heads,int keys,int values,int gate_padding=0,bool fused=false) {
     int h=blockIdx.x,head=h%heads;
     const B* q=packed+(h/heads)*heads*(2*keys+values)+head*keys;
     const B* k=q+heads*keys;
@@ -300,7 +300,8 @@ __global__ void controls(const B* packed,const B* a,const B* b,const B* bias,con
         float dt=float(a[offset])+float(bias[head]);
         float power=-expf(log_rate[head])*(dt>20 ? dt : log1pf(expf(dt)));
         float decay=Log ? power : expf(power);
-        prepared[h]=make_float4(iq,ik,decay,float(B(sigmoid(float(b[offset])))));
+        // Keep the gate in the FP32 control record until the state update.
+        prepared[h]=make_float4(iq,ik,decay,fused ? sigmoid(float(b[offset])) : float(B(sigmoid(float(b[offset])))));
     }
 }
 
@@ -353,19 +354,20 @@ __global__ void update(const B* packed,const float4* prepared,
     for(int c=0;c<Columns;++c)
         for(int j=0;j<keys;j+=32) state[c*keys+j+lane]=memory[c][j/32];
 }
-__global__ void gated_norm(B* x,const B* gate,const float* scale,int n,float eps) {
+__global__ void gated_norm(B* x,const B* gate,const float* scale,int n,float eps,bool fused=false) {
     x+=blockIdx.x*n;gate+=blockIdx.x*n;
     float ss=0;
     for(int i=threadIdx.x;i<n;i+=32) ss+=float(x[i])*float(x[i]);
     float inv=rsqrtf(mean_square(sum(ss),n)+eps);
     for(int i=threadIdx.x;i<n;i+=32) {
         float g=float(gate[i]);
-        x[i]=B(float(B(float(x[i])*inv))*scale[i]*(g*sigmoid(g)));
+        float unit=float(x[i])*inv;
+        x[i]=B((fused ? unit : float(B(unit)))*scale[i]*(g*sigmoid(g)));
     }
 }
 
 __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int first,
-                       float theta,float eps,int stride,const DecodeInput* step) {
+                       float theta,float eps,int stride,const DecodeInput* step,bool fused=false) {
     if(step) first=step->position;
     int row=blockIdx.x/heads;
     x+=blockIdx.x*stride;
@@ -375,17 +377,25 @@ __global__ void rotate(B* x,const B* scale,int heads,int width,int span,int firs
     for(int i=threadIdx.x;i<width-span/2;i+=32) {
         if(i<span/2) {
             int j=i+span/2;
-            float u=float(B(float(x[i])*inv*(1.f+float(scale[i]))));
-            float v=float(B(float(x[j])*inv*(1.f+float(scale[j]))));
+            // Round at the BF16 output. Keep both FP32 products distinct
+            // so contraction cannot change one side of the rotation.
+            float u=float(x[i])*inv*(1.f+float(scale[i]));
+            float v=float(x[j])*inv*(1.f+float(scale[j]));
 #ifdef MUXRT_TRIAL_PREFILL
             // Match the graph's FP32 exponent scaling and reciprocal boundaries.
             float angle=(first+row)*(1.f/powf(theta,2.f*i*(1.f/span)));
 #else
             float angle=(first+row)*powf(theta,-2.f*i/span);
 #endif
-            float c=float(B(cosf(angle))),s=float(B(sinf(angle)));
-            x[i]=B(float(B(u*c))-float(B(v*s)));
-            x[j]=B(float(B(v*c))+float(B(u*s)));
+            float c=cosf(angle),s=sinf(angle);
+            if(fused) {
+                x[i]=B(__fmul_rn(u,c)-__fmul_rn(v,s));
+                x[j]=B(__fmul_rn(v,c)+__fmul_rn(u,s));
+            } else {
+                u=float(B(u)); v=float(B(v)); c=float(B(c)); s=float(B(s));
+                x[i]=B(float(B(u*c))-float(B(v*s)));
+                x[j]=B(float(B(v*c))+float(B(u*s)));
+            }
         } else {
             int j=i+span/2;
             x[j]=B(float(x[j])*inv*(1.f+float(scale[j])));

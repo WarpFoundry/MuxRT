@@ -56,6 +56,9 @@ class Decoder final : public llm::Generation {
     std::optional<int64_t> finish_interval_ns() override { return interval->finish_ns(); }
     Shape s;
     int scan_blocks=0, attention_blocks=0;
+    // Only the aligned ungrouped scan plan uses fused intermediates.
+    // One policy covers all windows, partial grants and decode replays.
+    bool fused=false;
 #ifdef MUXRT_ALIGNED_PREFILL
     bool aligned_scan=false;
 #endif
@@ -186,7 +189,7 @@ class Decoder final : public llm::Generation {
                     if(grouped) group_queries<<<dim3((s.scan_width()+127)/128,n),128,0,stream>>>(
                         filtered,window,s.key,s.key_heads,s.channels/s.key_heads,s.v());
                     controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,params,
-                        s.channels,s.key,s.value,paired ? s.channels : 0);
+                        s.channels,s.key,s.value,paired ? s.channels : 0,fused);
                 };
                 auto scan=[&](auto width) {
                     constexpr int K=decltype(width)::value;
@@ -244,7 +247,7 @@ class Decoder final : public llm::Generation {
             CAPTURE(6,z,n,s.v());
             out+=(n-live)*s.v();
             z+=(n-live)*s.v();
-            gated_norm<<<live*s.channels,32>>>(out,z,l.scale,s.value,s.eps);
+            gated_norm<<<live*s.channels,32>>>(out,z,l.scale,s.value,s.eps,fused);
             CAPTURE(7,out,live,s.v());
             fragment_linear(out,l.o,y,live,s.hidden,s.v(),matrix);
         } else {
@@ -260,7 +263,7 @@ class Decoder final : public llm::Generation {
                 fragment_linear(x,l.v,value,n,s.k(),s.hidden,matrix);
                 if(live) fragment_linear(x+(n-live)*s.hidden,l.q,q,live,2*s.q(),s.hidden,matrix);
             }
-            rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step);
+            rotate<<<n*s.kv,32>>>(key,l.kn,s.kv,s.dim,s.rope,first,s.theta,s.eps,s.dim,step,fused);
             if(!live) return;
 #ifdef MUXRT_HYBRID_CUBLAS
             // Choose the arithmetic from the original prefill window. Trimming
@@ -278,7 +281,7 @@ class Decoder final : public llm::Generation {
 #endif
             first+=n-live;
             n=live;
-            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step);
+            rotate<<<n*s.heads,32>>>(q,l.qn,s.heads,s.dim,s.rope,first,s.theta,s.eps,2*s.dim,step,fused);
             if(step) append_kv<<<(s.k()+255)/256,256>>>(step,key,k,v,s.k());
             // Decode leaves the rest of the prompt arena idle. One row owns
             // three hidden buffers, gated Q, output, and the current K,V pair.
@@ -485,6 +488,7 @@ public:
             gemm.emplace().prepare(nullptr,true);
         #ifdef MUXRT_ALIGNED_PREFILL
         aligned_scan=chunk::aligned_device(hardware.major,hardware.minor,gemm.has_value());
+        fused=aligned_scan && s.partial_rows()!=0 && s.key_heads==s.channels;
         #endif
         if(gemm && s.chunk>=128 && s.channels%16==0) parallel.prepare(hardware.ordinal);
         #ifdef MUXRT_HYBRID_LT

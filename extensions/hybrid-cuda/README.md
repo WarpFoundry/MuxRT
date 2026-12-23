@@ -423,3 +423,22 @@ Use a temporary directory for `work`. Omit the macro for the standard
 formula. The capture contains only rotations of synthetic unit pairs.
 AxonMill can compare it offline against the graph factors. Remove the
 capture after comparison.
+
+### Precision in the aligned scan plan
+
+The CUDA worker selects a single policy on load, before capturing any
+prefill or decode graph. The aligned scan requires the supported SM and
+full-reduction projection backend. When the shape also admits a partial
+tile and has one key head per recurrent value head, keep the sigmoid in
+the FP32 control record, normalize and gate in FP32, and round rotated
+queries and keys once at the BF16 output. Each rotary product rounds to
+FP32 independently before addition to avoid asymmetric contraction.
+Weights, stored activations, convolution history and KV remain BF16.
+The matrix state stays FP32. Grouped expansion and portable scan layouts
+keep the original intermediate rounding. Scheduler grants, question
+content and model names never select the policy.
+
+Use the installed worker for final measurements. In particular, an
+instrumented worker that can change precision boundaries cannot certify
+the final arithmetic. Verify both exported graphs, the original checkpoint,
+segmented requests, and the independent frozen topology.

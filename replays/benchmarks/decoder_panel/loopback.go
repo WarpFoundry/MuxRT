@@ -439,8 +439,19 @@ func main() {
 				"local": x.IDs[0], "peer": y.IDs[0], "local_logprob": x.Scores[0], "peer_logprob": y.Scores[0],
 				"peer_tie": len(y.Ties) > 0, "answer": answer})
 		})
-	case "quality":
+	case "quality", "order", "order-warm":
 		require(len(panel.Rows) == 384, "incomplete questions")
+		// Diagnostic modes keep the same panel and request order. Never
+		// label these captures as release quality results.
+		if a[6] == "order-warm" {
+			for i, length := range warmLengths() {
+				p := make([]uint32, length)
+				for j := range p {
+					p[j] = uint32(16 + (j+i)%97)
+				}
+				pair(i, p, 1)
+			}
+		}
 		for i, q := range panel.Rows {
 			answer, ok := panel.Letters[q.Answer]
 			require(ok && len(q.Tokens) > 0 && len(q.Answer) == 1 && q.Answer[0] >= 65 && int(q.Answer[0])-65 < q.Choices, "bad question")
@@ -450,12 +461,18 @@ func main() {
 		changes := 0
 		for i := len(rows) - 1; i >= 0; i-- {
 			x, y := pair(i+1, panel.Rows[i].Tokens, 1)
+			if a[6] != "quality" {
+				rows[i]["reverse"] = object{"local": x.IDs[0], "peer": y.IDs[0],
+					"local_logprob": x.Scores[0], "peer_logprob": y.Scores[0], "peer_tie": len(y.Ties) > 0}
+			}
 			if rows[i]["local"] != x.IDs[0] || rows[i]["peer"] != y.IDs[0] {
 				fmt.Fprintf(os.Stderr, "question %v local %v -> %v peer %v -> %v\n", rows[i]["id"], rows[i]["local"], x.IDs[0], rows[i]["peer"], y.IDs[0])
 				changes++
 			}
 		}
-		require(changes == 0, fmt.Sprintf("unstable answers on %d questions", changes))
+		if a[6] == "quality" {
+			require(changes == 0, fmt.Sprintf("unstable answers on %d questions", changes))
+		}
 	default:
 		panic("unknown mode")
 	}
@@ -469,4 +486,12 @@ func main() {
 		report["mode"] = "windows"
 	}
 	check(json.NewEncoder(os.Stdout).Encode(report))
+}
+
+func warmLengths() []int {
+	var lengths []int
+	for i := 0; i < 4; i++ {
+		lengths = append(lengths, 513, 768, 1023)
+	}
+	return lengths
 }

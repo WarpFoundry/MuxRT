@@ -1,0 +1,65 @@
+{
+  "within_run": [
+    {
+      "local_answers": [],
+      "local_scores": [],
+      "peer_answers": [],
+      "peer_scores": [
+        4896
+      ]
+    },
+    {
+      "local_answers": [],
+      "local_scores": [],
+      "peer_answers": [],
+      "peer_scores": [
+        4679,
+        4832
+      ]
+    },
+    {
+      "local_answers": [],
+      "local_scores": [],
+      "peer_answers": [],
+      "peer_scores": [
+        4896
+      ]
+    },
+    {
+      "local_answers": [],
+      "local_scores": [],
+      "peer_answers": [],
+      "peer_scores": [
+        4896
+      ]
+    }
+  ],
+  "standard": {
+    "local_answers": [],
+    "local_scores": [],
+    "peer_answers": [],
+    "peer_scores": [
+      4896
+    ]
+  },
+  "extra_warmup": {
+    "local_answers": [],
+    "local_scores": [],
+    "peer_answers": [],
+    "peer_scores": [
+      4679,
+      4896,
+      4832
+    ]
+  },
+  "all": {
+    "local_answers": [],
+    "local_scores": [],
+    "peer_answers": [],
+    "peer_scores": [
+      4679,
+      4896,
+      4832
+    ]
+  }
+}

@@ -563,3 +563,23 @@ with the first ID in the independently sorted logits. The rank file has
 one array of 16 [ID, raw logit] pairs per request, in the same order as
 the peer JSON Lines. Keep results separate from normal archives. AxonMill
 rank_alignment compares both captures with the paired and historical runs.
+
+### Check score changes when request order reverses
+
+Use an installed decoder with a trusted deployment and a launcher that
+executes a new loopback reference process. Reserve the GPU for this test.
+
+```sh
+bash order-study.sh HOST DEPLOY_DIR TOKENIZER PORT LAUNCHER PROMPTS QUESTIONS NEW_DIR
+bash order-report.sh PROMPTS QUESTIONS NEW_DIR
+```
+
+The four processes run in standard, extra warmup, extra warmup, standard
+order. All run the original 30 timing requests first. Extra warmup sends
+both engines four cycles of 513, 768 and 1023 synthetic input tokens
+before scoring. Each request generates one token. The probe keeps the
+original panel order, then reverses it and swaps the first endpoint.
+It saves both sets of scores even if answers differ. The report lists
+question IDs with any change across the indicated passes. A successful
+report means the captures are readable and comparable. The diagnostic
+modes are excluded from the release quality verifier.

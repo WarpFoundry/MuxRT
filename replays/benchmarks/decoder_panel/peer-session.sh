@@ -18,7 +18,7 @@ peer_identity() {
     jq -ceRs -f "$here/capacity.jq" <"/proc/$pid/cmdline"
 }
 start_peer() {
-    local sockets
+    local sockets i
     sockets=$(ss -Hlnt "sport = :$port")
     [[ -z $sockets ]] || { echo 'peer port already occupied' >&2; return 2; }
     "$launcher" >"$work/peer.log" 2>&1 &

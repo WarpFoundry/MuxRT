@@ -927,11 +927,14 @@ state transitions. Other task types continue to use the general package ABI.
 
 ## Dense CUDA worker
 
-The Qwen3 profile normalizes queries and keys. The plain profile is for
-SmolLM2-Instruct's Llama layout and chat format. Do not infer compatibility
-with all Llama checkpoints from an architecture name. The loader requires
-rank-one and rank-two tensors, bias-free projections, standard split-half
-RoPE and SiLU. It checks offsets and exact required parameter shapes before
+The Qwen3 profile normalizes queries and keys. The plain profile supports
+SmolLM2-Instruct and the paged Llama 3.2 1B and 3B Instruct checkpoints.
+The chat client chooses a template by matching all required tokenizer markers
+in the descriptor. Rotary scaling belongs to the worker, which reads the
+llama3 frequency policy from the checkpoint and rejects it on the full-window
+path. A matching architecture name alone does not guarantee compatibility.
+The loader requires rank-one and rank-two tensors, bias-free projections,
+split-half RoPE and SiLU. It checks offsets and required parameter shapes before
 loading weights. Dense and Omni reserve destinations on the worker thread,
 then dispatch file ranges in offset order to at most four readers. Each
 reader uses up to 4 MiB of host staging memory. The loader falls back to

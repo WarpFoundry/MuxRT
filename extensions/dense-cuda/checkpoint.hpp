@@ -10,6 +10,7 @@
 #include <set>
 #include <cmath>
 #include "compact_vocab.hpp"
+#include "frequency.hpp"
 #include <muxrt/bf16_row_layout.hpp>
 #include <muxrt/expert_shape.hpp>
 #ifdef MUXRT_DENSE_CUBLAS
@@ -102,6 +103,7 @@ inline float rotary_theta(const Json& config) {
 struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
+    FrequencyScaling frequencies;
     unsigned experts=0, top_k=0, expert_width=0;
     bool normalize_routes=false;
     size_t expert_index_bytes=0;
@@ -424,12 +426,23 @@ struct Shape {
         require(config.at("hidden_act") == "silu" &&
                 !config.value("attention_bias", false) && !config.value("mlp_bias", false) &&
                 !config.value("rope_interleaved", false) && !config.value("use_sliding_window", false) &&
-                (!config.contains("rope_scaling") || config.at("rope_scaling").is_null()) &&
                 dimension(config.at("max_position_embeddings"), 1u << 30) >= context &&
                 (dim == 64 || dim == 128) && heads % kv == 0 &&
                 (config.contains("head_dim") || hidden % heads == 0) &&
                 eps > 0 && std::isfinite(eps) && theta > 0 && std::isfinite(theta),
-                "unsupported decoder configuration (requires standard RoPE, head size 64 or 128)");
+                "unsupported decoder configuration (requires head size 64 or 128)");
+        if (config.contains("rope_scaling") && !config.at("rope_scaling").is_null()) {
+            const auto& rope=config.at("rope_scaling");
+            require(rope.at("rope_type")=="llama3" && !full_window() &&
+                    (!config.contains("rope_parameters") || config.at("rope_parameters").is_null()),
+                    "expected a single supported paged rotary policy");
+            frequencies={rope.at("factor").get<float>(),
+                         float(dimension(rope.at("original_max_position_embeddings"),1u<<30)),
+                         rope.at("low_freq_factor").get<float>(),rope.at("high_freq_factor").get<float>()};
+            require(std::isfinite(frequencies.factor) && frequencies.factor>=1 &&
+                    frequencies.low>0 && frequencies.low<frequencies.high && std::isfinite(frequencies.high),
+                    "invalid rotary scaling factors");
+        }
     }
 };
 

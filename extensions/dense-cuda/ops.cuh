@@ -3,6 +3,7 @@
 #include <cuda_bf16.h>
 #include <type_traits>
 #include "channel_prefill.cuh"
+#include "frequency.hpp"
 #include "prefill_tuning.cuh"
 #include <muxrt/paged_attention.cuh>
 
@@ -342,7 +343,7 @@ inline void normalize_packed(const float* x, Matrix weight, B* out, float* temp,
 // as split-half rotation while retaining the original warp reduction order.
 __global__ void prepare_heads(float* q, float* k, Matrix q_norm, Matrix k_norm,
                               const muxrt::cuda::Position* pos, unsigned heads,
-                              float eps, float theta, bool round=false) {
+                              float eps, float theta, bool round=false, FrequencyScaling frequencies={}) {
     const unsigned d = threadIdx.x, dim = blockDim.x;
     const bool query = blockIdx.y < heads;
     const unsigned stride = query ? heads : gridDim.y-heads;
@@ -363,7 +364,7 @@ __global__ void prepare_heads(float* q, float* k, Matrix q_norm, Matrix k_norm,
     const unsigned half_dim = dim/2;
     if (d < half_dim) {
         float s, c;
-        sincosf(pos[blockIdx.x].index * powf(theta, -float(d)/half_dim), &s, &c);
+        sincosf(pos[blockIdx.x].index * frequencies.apply(powf(theta, -float(d)/half_dim)), &s, &c);
         const float a = data[d], b = data[d+half_dim];
         const float first=c*a-s*b, second=s*a+c*b;
         x[d] = round ? float(B(first)) : first;

@@ -92,6 +92,15 @@ struct Weights {
             if (s.qk_norm) h = norm(scale,h);
             for (unsigned d = 0; d < s.dim/2; ++d) {
                 double angle = index / std::pow(double(s.theta),2.0*d/s.dim);
+                const auto &f=s.frequencies;
+                if (f.factor!=1) {
+                    const double wavelength=2*std::acos(-1.)*std::pow(double(s.theta),2.0*d/s.dim);
+                    if (wavelength>f.original/f.low) angle/=f.factor;
+                    else if (wavelength>=f.original/f.high) {
+                        const double t=(f.original/wavelength-f.low)/(f.high-f.low);
+                        angle*=t+(1-t)/f.factor;
+                    }
+                }
                 start[d] = h[d]*std::cos(angle)-h[d+s.dim/2]*std::sin(angle);
                 start[d+s.dim/2] = h[d]*std::sin(angle)+h[d+s.dim/2]*std::cos(angle);
             }

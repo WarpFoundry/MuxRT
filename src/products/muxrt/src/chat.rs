@@ -27,6 +27,8 @@ const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]..
 #[derive(Deserialize)]
 struct MediaOptions {
     #[serde(default)]
+    chat_formats: Vec<ChatFormat>,
+    #[serde(default)]
     #[cfg(feature = "native-chat")]
     attachments: BTreeMap<String, String>,
     #[serde(default)]
@@ -41,6 +43,34 @@ struct MediaOptions {
     suffix: String,
     #[serde(default)]
     stops: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct ChatFormat {
+    required_tokens: Vec<String>,
+    prefix: String,
+    suffix: String,
+    stops: Vec<String>,
+}
+
+impl MediaOptions {
+    fn select_format(&mut self, has: impl Fn(&str) -> bool) -> Result<()> {
+        let mut matched = false;
+        for format in self.chat_formats.drain(..) {
+            ensure!(
+                !format.required_tokens.is_empty(),
+                "missing chat format markers"
+            );
+            if format.required_tokens.iter().all(|s| has(s)) {
+                ensure!(!matched, "ambiguous chat format markers");
+                self.prefix = format.prefix;
+                self.suffix = format.suffix;
+                self.stops = format.stops;
+                matched = true;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -166,7 +196,7 @@ fn infer(
         profile.tasks.iter().any(|t| t == "generate"),
         "this plugin requires muxrt import and run"
     );
-    let profile: MediaOptions = read(&out.join("package/plugin.json"))?;
+    let mut profile: MediaOptions = read(&out.join("package/plugin.json"))?;
     ensure!(limit > 0, "MAX_TOKENS must be positive");
     #[cfg(feature = "native-chat")]
     let (markers, extras) = prepare_attachments(&profile, attachments)?;
@@ -176,6 +206,7 @@ fn infer(
         ("", json!({}))
     };
     let tokenizer = load_tokenizer(checkpoint, None)?;
+    profile.select_format(|s| tokenizer.token_to_id(s).is_some())?;
     let stops = profile
         .stops
         .iter()
@@ -324,6 +355,27 @@ pub fn dispatch() -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tokenizer_selects_one_complete_chat_format() -> Result<()> {
+        let format = json!({"required_tokens":["start","end"],"prefix":"start","suffix":"end","stops":["stop"]});
+        let make = |formats: serde_json::Value| -> Result<MediaOptions> {
+            Ok(serde_json::from_value(
+                json!({"prefix":"plain","chat_formats":formats}),
+            )?)
+        };
+        let mut default = make(json!([format]))?;
+        default.select_format(|s| s == "start")?;
+        assert_eq!(default.prefix, "plain");
+        let mut matched = make(json!([format]))?;
+        matched.select_format(|_| true)?;
+        assert_eq!(matched.prefix, "start");
+        assert_eq!(matched.suffix, "end");
+        assert_eq!(matched.stops, ["stop"]);
+        assert!(make(json!([format, format]))?
+            .select_format(|_| true)
+            .is_err());
+        Ok(())
+    }
 
     #[test]
     fn chat_preserves_prompt_beyond_export_cap() -> Result<()> {

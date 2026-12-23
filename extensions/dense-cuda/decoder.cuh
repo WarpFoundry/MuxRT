@@ -406,7 +406,7 @@ public:
     virtual void condition(float*, const muxrt::cuda::Position*, unsigned) {}
     virtual void heads(unsigned, float* q, float* k, float*, Matrix q_norm, Matrix k_norm,
                        const muxrt::cuda::Position* pos, unsigned n) {
-        prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,q_norm,k_norm,pos,s.heads,s.eps,s.theta,s.bf16_activations);
+        prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,q_norm,k_norm,pos,s.heads,s.eps,s.theta,s.bf16_activations,s.frequencies);
     }
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,

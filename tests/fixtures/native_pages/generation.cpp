@@ -367,7 +367,80 @@ void check_plan() {
 }
 
 void check_scores();
+static void check_continuation() {
+    Counter model;
+    Json request={{"input_ids",{1,2}},{"max_new_tokens",1},{"more_generation",true}};
+    auto chunk=[](Json count,bool end) {
+        return Json{{"data",{{"max_new_tokens",count}}},{"end",end}};
+    };
+    {
+        auto job=model.open("generate",request);
+        rejected([&] { job->append(chunk(1,true)); });
+        auto first=job->step();
+        assert(!first.contains("output") && !first.contains("batch_key"));
+        assert(first["input_boundary"]["update"]["token_ids"]==Json::array({3}));
+        assert(first["input_boundary"]["update"]["position"]==2);
+        assert(model.free_pages()==7);
+        rejected([&] { job->step(); });
+        for (const auto& n:Json::array({0,-1,true,1.5,7,UINT64_MAX}))
+            rejected([&] { job->append(chunk(n,true)); });
+        rejected([&] { job->append(chunk(6,false)); });
+        auto invalid=chunk(2,true);
+        invalid["data"]["input_ids"]={2};
+        rejected([&] { job->append(invalid); });
+        assert(model.free_pages()==7);
+        job->append(chunk(2,false));
+        rejected([&] { job->append(chunk(1,true)); });
+        assert(job->step()["phase"]=="decode");
+        auto second=job->step().at("input_boundary").at("update");
+        assert(second["token_ids"]==Json::array({3,4,5}) && second["position"]==4);
+        job->append(chunk(4,true));
+        for(int i=0;i<3;++i) assert(!job->step().contains("output"));
+        assert(job->step()["output"]["token_ids"]==Json::array({3,4,5,6,7,0,1}));
+    }
+    assert(model.free_pages()==8);
+    {
+        auto job=model.open("generate",request);
+        assert(job->step().contains("input_boundary"));
+    }
+    assert(model.free_pages()==8);
+    request["stop_ids"]={3};
+    assert(model.open("generate",request)->step()["output"]["token_ids"]==Json::array({3}));
+    request["max_new_tokens"]=7;
+    rejected([&] { model.open("generate",request); });
+
+    Counter scored(false,{},true);
+    scored.device_pick=4;
+    auto job=scored.open("generate",{{"input_ids",{1}},{"max_new_tokens",2},{"stream",true},
+                                     {"return_logprobs",true},{"more_generation",true}});
+    assert(job->step()["delta"]["index"]==0);
+    assert(job->step()["input_boundary"]["update"]["token_logprobs"]==Json::array({-1,-2}));
+    job->append(chunk(2,true));
+    assert(job->step()["delta"]["index"]==2);
+    assert(job->step()["output"]["token_logprobs"]==Json::array({-1,-2,-3,-4}));
+
+    // The RNG must continue from the same draw even when one member of
+    // a batch parks and its sibling runs to completion in the meantime.
+    Json sampled={{"input_ids",{1}},{"max_new_tokens",8},{"temperature",1.0},{"seed",17}};
+    auto full=model.open("generate",sampled);
+    sampled["max_new_tokens"]=3;
+    sampled["more_generation"]=true;
+    auto split=model.open("generate",sampled);
+    for(int i=0;i<3;i++) {
+        auto results=model.step_batch({full.get(),split.get()});
+        assert(!std::get<Json>(results[0]).contains("input_boundary"));
+        assert(std::get<Json>(results[1]).contains("input_boundary")==(i==2));
+    }
+    for(int i=0;i<4;i++) full->step();
+    auto baseline=full->step().at("output");
+    full.reset();
+    split->append(chunk(5,true));
+    for(int i=0;i<4;i++) split->step();
+    assert(split->step().at("output")==baseline);
+}
+
 int main() {
+    check_continuation();
     // Compare every split against an exhaustive search over legal grants.
     llm::Limits limits{8, 512, 1, 512, 512, 512};
     for (unsigned alignment : {1u, 3u, 16u, 64u}) {

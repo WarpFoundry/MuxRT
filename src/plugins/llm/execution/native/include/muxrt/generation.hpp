@@ -152,6 +152,7 @@ class Generation : public Model, public StepBatch {
         bool scored_ = false;
         uint32_t limit_, chunk_, decode_steps_ = 1;
         bool mixed_ = false, stream_ = false, automatic_ = false;
+        bool extend_ = false, waiting_ = false;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         const uint32_t slot;
@@ -171,6 +172,9 @@ class Generation : public Model, public StepBatch {
                 limit.get<uint64_t>() > owner.limits_.context - ids.size() + 1)
                 throw std::invalid_argument("generation exceeds context or has empty input");
             limit_ = limit.get<uint32_t>();
+            extend_ = input.value("more_generation", false);
+            if (extend_ && limit_ > owner.limits_.context - ids.size())
+                throw std::invalid_argument("no capacity for generation continuation");
             stream_ = input.value("stream", false);
             scored_ = input.value("return_logprobs", false);
             if (scored_ && (!owner.limits_.greedy_logprobs || !sampler_.greedy()))
@@ -226,8 +230,24 @@ class Generation : public Model, public StepBatch {
                 owner_.storage_->touch(slot, false);
             }
         }
+        void append(const Json& chunk) override {
+            if (!waiting_) throw std::logic_error("generation is not waiting for input");
+            const auto& data = chunk.at("data");
+            const auto& extra = data.at("max_new_tokens");
+            const bool more = !chunk.value("end", false);
+            // The last prediction is the next input. Each additional output
+            // therefore needs one more KV position, including the first.
+            const auto left = owner_.limits_.context - table.length();
+            if (data.size() != 1 || !extra.is_number_integer() || extra <= 0 ||
+                extra.get<uint64_t>() > left || (more && extra.get<uint64_t>() == left))
+                throw std::invalid_argument("invalid generation continuation");
+            limit_ += extra.get<uint32_t>();
+            extend_ = more;
+            waiting_ = false;
+        }
         bool prefill() const { return table.length() < prompt_.size(); }
         uint32_t work() const {
+            if (waiting_) throw std::logic_error("generation needs input");
             if (!prefill()) return 1;
             // Split each original window evenly. This keeps its boundaries
             // and avoids a tiny final turn just above a multiple of the cap.
@@ -290,10 +310,10 @@ class Generation : public Model, public StepBatch {
                 output_.push_back(logits.empty() ? *input.greedy_token : sampler_.pick(logits.data(), logits.size()));
             if (input.greedy_logprob) scores_.push_back(current_score_);
         }
-        bool done() const {
-            return output_.size() == limit_ ||
-                   (!output_.empty() && std::find(stops_.begin(), stops_.end(), output_.back()) != stops_.end());
+        bool stopped() const {
+            return !output_.empty() && std::find(stops_.begin(), stops_.end(), output_.back()) != stops_.end();
         }
+        bool done() const { return output_.size() == limit_ || stopped(); }
         Json finish(const Row& input, uint32_t previous) {
             const auto& cache = input.cache;
             // Populate nested objects in place. JSON initializer lists
@@ -308,6 +328,15 @@ class Generation : public Model, public StepBatch {
             if (input.need_logits) {
                 reply["tokens"] = previous + 1;
                 if (done()) {
+                    if (extend_ && !stopped()) {
+                        auto& update = reply["input_boundary"]["update"];
+                        update["position"] = table.length();
+                        update["token_ids"] = output_;
+                        if (scored_) update["token_logprobs"] = scores_;
+                        reply["next_phase"] = "decode";
+                        waiting_ = true;
+                        return reply;
+                    }
                     reply["output"]["token_ids"] = std::move(output_);
                     if (scored_) reply["output"]["token_logprobs"] = std::move(scores_);
                     return reply;

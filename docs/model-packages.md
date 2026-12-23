@@ -995,6 +995,31 @@ The [generation plugin](../src/plugins/llm/execution/native/include/muxrt/genera
 
 A request supplies `input_ids`, `max_new_tokens`, optional `stop_ids` and sampling options. A forward receives one borrowed token span and page view per row, plus a shared time allowance in milliseconds (zero when unspecified). Read only the committed prefix and write the pending suffix. Complete device access before returning or throwing. Return one logits vector per row, optionally empty for intermediate prefill chunks. The runner validates widths, commits the input positions, samples and keeps the new token pending for the next step. Completion and cancellation release all logical pages. The device allocation stays in the instance.
 
+Workers rebuilt with the native runner can pause a `generate` session at
+an output boundary. For example, send these lines in order to
+`muxrt stream DEPLOYMENT --reuse`, using the deployed model name.
+
+```jsonl
+{"id":"a","model":"example","task":"generate","input":{"input_ids":[16,17,18],"max_new_tokens":1,"more_generation":true}}
+{"sequence":0,"end":false,"data":{"max_new_tokens":7}}
+{"sequence":1,"end":true,"data":{"max_new_tokens":8}}
+```
+
+The two partial replies contain the first 1 and 8 generated IDs. The
+final reply contains all 16. Scores are cumulative when the worker supports
+`return_logprobs` and the request enables it. The partial `position` counts
+committed KV entries. The most recent prediction becomes the next input
+when generation resumes. The runner retains the session slot, cache and
+sampler until completion or cancellation. A stop ID ends the session even
+if another segment was requested.
+
+Each chunk specifies a positive **additional** token count. Reserve at
+least one more context position when requesting another boundary. In a
+shared service use `append_input` with the original request ID. A rejected
+length leaves the waiting session at the same sequence number. Cancel
+unused sessions to release their resources. Older workers may ignore
+`more_generation`. Check for a partial reply before sending a chunk.
+
 CUDA workers can allocate one [`PagedTurn`](../src/plugins/devices/cuda/native/include/muxrt/paged_turn.cuh)
 per serial execution lane. Call `prepare(pool, max_tokens, max_pages)` once.
 The device grant supplies one block of `12 * max_tokens + 4 * max_pages`

@@ -1,5 +1,7 @@
 # MuxRT documentation
 
+[Reference](reference/README.md) · [Archive](archive/README.md) · [Getting started](getting-started.md) · [Architecture](architecture.md) · [Models](supported-models.md) · [Benchmarks](benchmarks.md) · [Development](development.md)
+
 MuxRT runs BF16 autoregressive text models on one NVIDIA GPU. Start with the
 [decoder guide](graph-runtime.md) for the supported Linux distribution.
 [AxonMill](https://github.com/WarpFoundry/AxonMill) prepares graphs offline.

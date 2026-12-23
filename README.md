@@ -1,5 +1,11 @@
 # MuxRT
 
+[![CI](https://github.com/WarpFoundry/MuxRT/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/WarpFoundry/MuxRT/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Linux%20x86__64%20%7C%20CUDA-087f8c)
+
+[WarpFoundry](https://github.com/WarpFoundry) · [Getting started](docs/getting-started.md) · [Architecture](docs/architecture.md) · [Models](docs/supported-models.md) · [Benchmarks](docs/benchmarks.md) · [Contributing](CONTRIBUTING.md)
+
 [Quick start](#quick-start) · [Documentation](docs/README.md) · [Measurements](replays/README.md) · [Changelog](CHANGELOG.md)
 
 MuxRT is a native inference engine for on-device BF16 text generation on one NVIDIA GPU. The Rust host schedules requests and manages resources. Native CUDA workers execute models and maintain session state. You can load a local checkpoint directly or use [AxonMill](https://github.com/WarpFoundry/AxonMill) to prepare it offline. MuxRT runs without Python.

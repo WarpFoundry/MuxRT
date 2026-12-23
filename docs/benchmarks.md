@@ -18,6 +18,11 @@ by about 0.35 ms over 15 decode steps. On 4B the decode gap was about 9%
 across all three lengths. See the [measurement index](../replays/README.md)
 for configuration details and other workloads.
 
+A [subsequent SM120 worker test](../replays/evidence/graph-checkpoint/hyperflare-bf16/streaming-rows/)
+improved 2B to 12/12 latency checks against the saved reference. The 4B
+result remained 4/12. Both models still missed required answers. The table
+above describes the original package.
+
 ## Check both sequential runs
 
 From the repository root, use Bash and jq to score the archived reports.

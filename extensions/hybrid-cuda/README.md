@@ -78,10 +78,13 @@ order can change generated IDs. The standard build keeps scalar tails.
 
 ### Checkpoint-selected projection order
 
-AxonMill can set `prefill_tail` to `scalar` or `matrix` on each ordered
-block of a gated-blocks checkpoint. This setting covers that block's
-mixer and feed-forward projections. Each block must declare a value
-or all must omit it. Explicit settings override the build default.
+AxonMill sets `prefill_tail` on each ordered block of a gated-blocks
+checkpoint. Choose `scalar` or `matrix` to apply one reduction to both
+stages. Choose `ffn-matrix` for matrix tails only on feed-forward
+projections or `mixer-matrix` only on attention and recurrent projections.
+The other stage keeps scalar tails. This choice never changes single-token
+decode. All blocks must declare a value or all must omit it. Explicit
+settings override the build default.
 The worker advertises the ordered list as `options.prefill_tails`
 in the resolved deployment and rejects a mismatch on load.
 

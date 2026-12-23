@@ -10,9 +10,10 @@ ln -s "$src/model.safetensors" "$work/model.safetensors"
 inspect() {
     "$worker" --inspect "$work" "$descriptor"
 }
-for mode in scalar matrix delta-matrix gqa-matrix legacy; do
+for mode in scalar matrix delta-matrix gqa-matrix ffn-matrix mixer-matrix legacy; do
     jq --arg mode "$mode" '.blocks[] |=
         if $mode=="legacy" then del(.prefill_tail)
+        elif $mode=="ffn-matrix" or $mode=="mixer-matrix" then .prefill_tail=$mode
         elif $mode=="matrix" or $mode==(.kind+"-matrix") then .prefill_tail="matrix"
         else .prefill_tail="scalar" end' "$src/config.json" >"$work/config.json"
     inspect | jq -e --slurpfile config "$work/config.json" --arg mode "$mode" '
@@ -29,4 +30,4 @@ for invalid in 'del(.blocks[0].prefill_tail)' '.blocks[0].prefill_tail="unknown"
     fi
     grep -q 'prefill_tail' "$work/error"
 done
-echo "legacy and four policies accepted, four invalid policies rejected"
+echo "legacy and six policies accepted, four invalid policies rejected"

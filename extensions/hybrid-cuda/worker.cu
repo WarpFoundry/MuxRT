@@ -360,7 +360,8 @@ class Decoder final : public llm::Generation {
             // Only the last block may produce a partial set of rows.
             const B* pending=nullptr;
             for(auto& l:layers) {
-                const bool matrix=l.matrix_tail ? row.prefill_window>1 : fragment;
+                const bool mixer_matrix=l.mixer_matrix ? row.prefill_window>1 : fragment;
+                const bool matrix=l.ffn_matrix ? row.prefill_window>1 : fragment;
                 // All rows update persistent state. Only the final block can
                 // discard earlier outputs. Keep the original last GEMM tile
                 // or scalar remainder to preserve the reduction path.
@@ -371,7 +372,7 @@ class Decoder final : public llm::Generation {
                 else normalize(x,l.input,unit,s.hidden,s.eps,n,row.prefill_window);
                 CAPTURE(1,x,n,s.hidden);
                 CAPTURE(2,unit,n,s.hidden);
-                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window,matrix);
+                mix(l,unit,y,tmp,n,row.cache.ids[0],first,step,live,row.prefill_window,mixer_matrix);
                 check(cudaGetLastError());
                 if(!live) {
 #ifdef MUXRT_CAPTURE_OPERANDS
@@ -547,9 +548,13 @@ public:
             bool recurrent=s.recurrent[layers.size()];
             Block l{};
 #ifdef MUXRT_MATRIX_TAILS
-            l.matrix_tail=true;
+            l.mixer_matrix=l.ffn_matrix=true;
 #endif
-            if(!cp.tails.empty()) l.matrix_tail=cp.tails[layers.size()]=="matrix";
+            if(!cp.tails.empty()) {
+                const auto& mode=cp.tails[layers.size()];
+                l.mixer_matrix=mode=="matrix" || mode=="mixer-matrix";
+                l.ffn_matrix=mode=="matrix" || mode=="ffn-matrix";
+            }
             l.input=weight(src.input); l.post=weight(src.post); pack({{src.gate,l.gate},{src.up,l.up}}); l.down=weight(src.down);
             if(recurrent) {
                 pack({{src.qkv,l.qkv},{src.z,l.z},{src.a,l.a},{src.b,l.b}}); l.o=weight(src.o);

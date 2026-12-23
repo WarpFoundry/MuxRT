@@ -137,7 +137,7 @@ struct Bindings {
         for(const auto& b:blocks) {
             if(b.contains("prefill_tail")) {
                 const auto& mode=b.at("prefill_tail");
-                require(mode=="matrix" || mode=="scalar","invalid prefill_tail");
+                require(mode=="matrix" || mode=="scalar" || mode=="ffn-matrix" || mode=="mixer-matrix","invalid prefill_tail");
                 tails.push_back(mode.get<std::string>());
             }
             auto p="layers."+std::to_string(index++)+".";

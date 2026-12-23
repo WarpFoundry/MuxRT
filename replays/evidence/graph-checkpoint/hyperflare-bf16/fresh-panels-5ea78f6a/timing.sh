@@ -30,6 +30,7 @@ for n in 0.8 2 4; do
         a=sprintf(fmt,lo[t,i])
         b=sprintf(fmt,hi[t,i])
         if (a==b) return a
+        if (a ~ /^-/ && b ~ /^[+]/) return a " … " b
         if (a ~ /^[+]/) sub(/^[+]/,"",b)
         return a "–" b
     }
@@ -39,11 +40,12 @@ for n in 0.8 2 4; do
         add($1,6,15000/$4)
         add($1,7,15000/$5)
         add($1,8,100*($4/$5-1))
+        add($1,9,$2-$3)
         ok+=($3<=$2)+($5<=$4)
     }
     END {
         if (NR!=12 || count[16]!=4 || count[128]!=4 || count[512]!=4) exit 2
-        printf "| %sB | %s | %s | %s | %s | %s%% | %d/24 |\n",n,span(512,2,"%.2f"),span(512,3,"%.2f"),span(512,6,"%.1f"),span(512,7,"%.1f"),span(512,8,"%+.1f"),ok
+        printf "| %sB | %s | %s | %s | %s | %s%% | %s | %d/24 |\n",n,span(512,2,"%.2f"),span(512,3,"%.2f"),span(512,6,"%.1f"),span(512,7,"%.1f"),span(512,8,"%+.1f"),span(512,9,"%+.2f"),ok
         for(t=16;t<=512;t*=t==16?8:4)
             printf "| %sB | %d | %s | %s | %s | %s |\n",n,t,span(t,2,"%.2f"),span(t,3,"%.2f"),span(t,4,"%.2f"),span(t,5,"%.2f")
     }'

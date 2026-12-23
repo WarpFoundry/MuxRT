@@ -64,6 +64,7 @@ bash recheck.sh
 bash timing.sh questions
 bash timing.sh holdout
 bash quality.sh
+bash summary.sh
 ```
 
 To repeat the measurement, [prepare the question files](../../../../benchmarks/decoder_panel/questions/)

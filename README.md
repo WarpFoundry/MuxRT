@@ -50,7 +50,20 @@ Only the text component of multimodal models is supported.
 
 **Qwen3.5 · RTX 5060 Ti (16 GiB) · 24 December 2026.** We compared MuxRT 0.2.0 with Hyperflare 0.7.8 using the same weights, tokenizer and input IDs. Both used BF16 weights and KV cache, a 1,024-token context and one greedy request at a time. Pruning, speculative decoding and prefix reuse were off.
 
-**512 input tokens.** Lower time to first token (TTFT) and higher decode throughput are better. TTFT includes prefill and service overhead. Decode covers the next 15 tokens. These timings come from the holdout runs.
+**Hyperflare 0.7.8 / MuxRT 0.2.0 (`5ea78f6a`)** in each pair. With 512 input tokens, MuxRT decoded the next 15 tokens faster in every round. Time to first token (TTFT) includes prefill and service overhead. Positive savings mean MuxRT responded sooner. Accuracy covers a separate 384-question MMLU-Pro holdout.
+
+| Model | TTFT (ms) ↓ | TTFT saved (ms) | Decode (tok/s) ↑ | Decode gain | Holdout accuracy ↑ |
+|---|---:|---:|---:|---:|---:|
+| 0.8B | 16.83–17.25 / 16.19–16.52 | +0.59–0.85 | 238.9–239.4 / 261.9–262.5 | +9.5–9.8% | 27.9% / 29.2% |
+| 2B | 36.67–37.11 / 36.32–36.57 | +0.35–0.64 | 104.5 / 132.3–132.4 | +26.6–26.7% | 36.7% / 37.5% |
+| 4B | 84.74–85.57 / 82.99–84.99 | -0.19 … +1.97 | 48.0 / 54.4–54.6 | +13.5–13.8% | 52.1% / 52.3% |
+
+**Release checks remain open.** MuxRT passed 71 of 72 holdout latency checks. In one 4B round, TTFT reached 84.93 ms against 84.74 ms. Higher totals still hid individual misses on 2B and 4B. Hyperflare log probabilities varied across all three sizes, and one 2B answer changed with question order.
+
+<details>
+<summary>Latency checks, answer retention and timings by input length</summary>
+
+The 512-token timings below come from the holdout runs. Check counts cover all three input lengths.
 
 | Model | Hyperflare TTFT (ms) | MuxRT TTFT (ms) | Hyperflare tok/s | MuxRT tok/s | Decode gain | Checks (dev / holdout) |
 |---|---:|---:|---:|---:|---:|---:|
@@ -66,10 +79,7 @@ Only the text component of multimodal models is supported.
 | 2B | 131–132 | 136 | 0 | 141 | 144 | 1 |
 | 4B | 189 | 190 | 1 | 200 | 201 | 0 |
 
-**Release checks remain open.** MuxRT missed question 11074 on the 2B holdout and 11095 on the 4B development set. Hyperflare changed its answer on 4832 when the order changed on 2B. The 4B holdout also missed one first-token target by 0.19 ms.
-
-<details>
-<summary>Original BF16 model, direct loading and latency by input length</summary>
+MuxRT missed question 11074 on the 2B holdout and 11095 on the 4B development set. Hyperflare changed its answer on 4832 when the order changed on 2B. The 4B holdout also missed one first-token target by 0.19 ms.
 
 The holdout also tests answer retention against the original BF16 model. Both AxonMill imports agreed. The 4B graph matched the original total but lost question 531 and gained 7422.
 

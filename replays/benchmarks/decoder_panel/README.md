@@ -621,3 +621,11 @@ returns replies in submission order. The capture records both values
 even when they disagree. Supply the resulting JSON as a worker run to
 AxonMill's cross-checkpoint evaluator alongside native and peer controls.
 A valid capture alone makes no claim about retention or speed.
+
+For a single NVIDIA GPU, add `--cuda` before HOST to bind the capture
+to the host binary, GPU model, compute capability, driver, memory size
+and deployment limits. The driver checks the same GPU UUID before and
+after execution and pins CUDA to that UUID. The report omits the UUID.
+This mode expects one GPU in nvidia-smi and CUDA_VISIBLE_DEVICES either
+unset or set to its full UUID. The original command remains available
+for portable captures without target metadata.

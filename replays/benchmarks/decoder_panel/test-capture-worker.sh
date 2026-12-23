@@ -49,5 +49,29 @@ jq -e '(.rows|map(.id)==[7,3] and map(.token)==[13,4] and
 if run report;then exit 1;fi
 FAULT=missing reject short
 FAULT=invalid reject null
+cat >nvidia-smi <<'SH'
+#!/usr/bin/env bash
+echo "GPU-abc, Test GPU, 12.0, 595.1, 1234"
+if [[ ${FAULT:-} == multi ]];then echo "GPU-123, Test GPU, 12.0, 595.1, 1234";fi
+if [[ ${FAULT:-} == drift && -f gpu-start ]];then echo changed;fi
+touch gpu-start
+SH
+chmod +x nvidia-smi
+bound() {
+    PATH="$PWD:$PATH" bash "$here/capture-worker.sh" --cuda host candidate checkpoint manifest panel "$1"
+}
+unset CUDA_VISIBLE_DEVICES
+bound qualified
+jq -e --arg sha "$(sha256sum <host|cut -d' ' -f1)" '
+    .target=={host_sha256:$sha,context:1024,sessions:1,
+        cuda:{name:"Test GPU",compute_capability:"12.0",driver:"595.1",memory_mib:1234}}' qualified >/dev/null
+jq -c 'del(.target)' qualified |cmp - report
+for fault in multi drift;do
+    rm -f gpu-start
+    if FAULT=$fault bound "$fault" 2>/dev/null; then exit 1;fi
+    [[ ! -e $fault ]]
+done
+if CUDA_VISIBLE_DEVICES="" bound hidden 2>/dev/null; then exit 1;fi
+[[ ! -e hidden ]]
 echo changed >checkpoint/model.safetensors
 reject mismatch

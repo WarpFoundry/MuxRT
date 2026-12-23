@@ -4,15 +4,16 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
 namespace muxrt::cuda {
 // One serial worker owns the context and the scratch arena. Streaming
-// weights compete with the frequently reused prefix of that arena. Hint
-// this prefix only when the replay's workspace exceeds the device L2.
+// weights compete with intermediate activations. Hint the hot part of
+// the arena only when the replay workspace exceeds the device L2.
 class GraphWorkspace {
-    size_t l2 = 0, previous = 0;
+    size_t l2 = 0, previous = 0, arena = 0;
     cudaAccessPolicyWindow window{};
 
     static bool supported(cudaError_t rc) {
@@ -44,10 +45,15 @@ public:
         if (!supported(cudaDeviceGetLimit(&previous, cudaLimitPersistingL2CacheSize)) ||
             (size > previous && !supported(cudaDeviceSetLimit(cudaLimitPersistingL2CacheSize, size)))) return;
         l2 = cache;
+        arena = bytes;
         window = {base, size, 1.f, cudaAccessPropertyPersisting, cudaAccessPropertyNormal};
     }
-    const cudaAccessPolicyWindow* for_bytes(size_t bytes) const {
-        return window.num_bytes && bytes > l2 ? &window : nullptr;
+    std::optional<cudaAccessPolicyWindow> for_bytes(size_t bytes, size_t offset = 0) const {
+        if (!window.num_bytes || bytes <= l2 || bytes > arena) return std::nullopt;
+        auto hint = window;
+        hint.num_bytes = std::min(bytes, window.num_bytes);
+        hint.base_ptr = static_cast<char*>(window.base_ptr) + std::min(offset, bytes - hint.num_bytes);
+        return hint;
     }
 };
 

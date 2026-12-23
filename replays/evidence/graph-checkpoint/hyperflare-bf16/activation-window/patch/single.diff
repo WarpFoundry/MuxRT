@@ -1,0 +1,21 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -509,7 +509,7 @@
+                 "prefill_tail policy differs from imported deployment");
+         #ifdef MUXRT_HYBRID_CUBLAS
+         if(s.chunk>=16 && muxrt::cuda::Bf16Gemm::supports_full_reduction())
+-            gemm.emplace().prepare(nullptr,true);
++            gemm.emplace().prepare(pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"GEMM workspace"),true);
+         #ifdef MUXRT_ALIGNED_PREFILL
+         aligned_scan=chunk::aligned_device(hardware.major,hardware.minor,gemm.has_value());
+         fused=!graph_rounding && aligned_scan && s.partial_rows()!=0 && s.key_heads==s.channels;
+--- a/extensions/hybrid-cuda/checkpoint.hpp
++++ b/extensions/hybrid-cuda/checkpoint.hpp
+@@ -243,6 +243,7 @@
+             }
+         }
+         bytes+=2*s.scratch()+16*s.chunk*s.channels+2*s.vocab+4096;
++        bytes+=(4u<<20)+256;
+     }
+     Json describe() const {
+         auto& s=shape;

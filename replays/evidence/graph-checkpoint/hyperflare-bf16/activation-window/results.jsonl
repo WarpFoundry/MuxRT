@@ -1,0 +1,16 @@
+{"size":"2","length":16,"pairs":64,"base_ms":9.683007,"extra_ms":9.6825595,"delta_ms":-0.0002715,"wins":33}
+{"size":"2","length":128,"pairs":64,"base_ms":11.3594395,"extra_ms":11.3587035,"delta_ms":9.6e-05,"wins":32}
+{"size":"2","length":512,"pairs":64,"base_ms":35.5012965,"extra_ms":35.503328,"delta_ms":-0.000351,"wins":34}
+{"size":"4","length":16,"pairs":64,"base_ms":22.947264,"extra_ms":22.9460475,"delta_ms":-0.0029765,"wins":38}
+{"size":"4","length":128,"pairs":64,"base_ms":27.7100635,"extra_ms":27.706288,"delta_ms":-0.0050395,"wins":37}
+{"size":"4","length":512,"pairs":64,"base_ms":85.0622365,"extra_ms":85.1000625,"delta_ms":0.003807,"wins":30}
+{"position":0,"pairs":64,"ms":84.946895,"delta_ms":0,"wins":0}
+{"position":1,"pairs":64,"ms":84.5517765,"delta_ms":-0.4072305,"wins":63}
+{"position":2,"pairs":64,"ms":84.715568,"delta_ms":-0.257763,"wins":62}
+{"position":3,"pairs":64,"ms":84.852863,"delta_ms":-0.1506235,"wins":58}
+{"position":0,"pairs":112,"ms":85.84696,"delta_ms":0,"wins":0}
+{"position":1,"pairs":112,"ms":85.40832,"delta_ms":-0.4420825,"wins":109}
+{"position":2,"pairs":112,"ms":85.5383165,"delta_ms":-0.3293375,"wins":99}
+{"position":3,"pairs":112,"ms":85.7107495,"delta_ms":-0.18326,"wins":83}
+{"size":"2","positions":480,"first_ms":36.533223}
+{"size":"4","positions":480,"first_ms":83.330492}

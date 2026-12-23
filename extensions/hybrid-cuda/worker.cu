@@ -451,10 +451,14 @@ class Decoder final : public llm::Generation {
             decode[row.cache.ids[0]*2+(row.greedy_logprob!=nullptr)].run_to_host([&]{launch(input);},selection,&pick,bytes,
                                                 {input,&current,sizeof(current)});
         } else if(replay) {
+            // The three hidden buffers precede the shared mixer and FFN
+            // temporaries. Prefer the latter when streaming weights evict them.
+            auto hint=workspace.for_bytes(s.scratch()/s.chunk*n*sizeof(B),
+                                          size_t(3)*s.hidden*n*sizeof(B));
             // The classifier writes logits only after the embedding lookup.
             replay->run_to_host([&]{launch(nullptr);},selection,&pick,bytes,
                                 {logits,tokens.ids,size_t(n)*sizeof(int)},
-                                workspace.for_bytes(s.scratch()/s.chunk*n*sizeof(B)));
+                                hint ? &*hint : nullptr);
         } else {
             launch(nullptr);
             if(!row.need_logits) return {};

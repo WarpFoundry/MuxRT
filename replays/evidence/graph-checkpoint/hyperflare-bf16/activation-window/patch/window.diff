@@ -1,0 +1,47 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -61,8 +61,9 @@
+     size_t score_limit=0;
+     DecodeInput* input;
+     muxrt::cuda::GraphWorkspace workspace;
++    unsigned runs=0; int position=0;
+     std::vector<muxrt::cuda::CapturedGraph> decode;
+-    muxrt::cuda::ReplayShapes<std::tuple<int,int,bool>,muxrt::cuda::CapturedGraph> prefill;
++    muxrt::cuda::ReplayShapes<std::tuple<int,int,bool,int>,muxrt::cuda::CapturedGraph> prefill;
+     #ifdef MUXRT_HYBRID_CUBLAS
+     std::optional<muxrt::cuda::Bf16Gemm> gemm;
+     #ifdef MUXRT_HYBRID_LT
+@@ -344,10 +345,11 @@
+         operands.begin(first,n,row.need_logits,tokens.ids);
+ #endif
+         muxrt::cuda::CapturedGraph* replay=nullptr;
++        if(first==0) {int i=runs++%8;position=i<4 ? i : 7-i;}
+ #ifndef MUXRT_CAPTURE_OPERANDS
+         if(first==0 && n>1 && row.need_logits && row.greedy_token &&
+            size_t(n)*sizeof(int)<=size_t(s.vocab)*sizeof(B))
+-            replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr});
++            replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr,position});
+ #endif
+         auto launch=[&](const DecodeInput* step) {
+             if(tied.codes) {
+@@ -451,10 +453,19 @@
+             decode[row.cache.ids[0]*2+(row.greedy_logprob!=nullptr)].run_to_host([&]{launch(input);},selection,&pick,bytes,
+                                                 {input,&current,sizeof(current)});
+         } else if(replay) {
++            auto hint=workspace.for_bytes(s.scratch()/s.chunk*n*sizeof(B));
++            cudaAccessPolicyWindow shifted{};
++            if(hint) {
++                shifted=*hint;
++                size_t end=s.scratch()*sizeof(B)-hint->num_bytes;
++                size_t start=size_t(3)*s.hidden*n*sizeof(B);
++                size_t offset=position==1 ? start : position==2 ? start+size_t(s.scan_width())*n*sizeof(B) : position==3 ? end : 0;
++                shifted.base_ptr=reinterpret_cast<char*>(scratch)+std::min(offset,end);
++            }
+             // The classifier writes logits only after the embedding lookup.
+             replay->run_to_host([&]{launch(nullptr);},selection,&pick,bytes,
+                                 {logits,tokens.ids,size_t(n)*sizeof(int)},
+-                                workspace.for_bytes(s.scratch()/s.chunk*n*sizeof(B)));
++                                hint ? &shifted : nullptr);
+         } else {
+             launch(nullptr);
+             if(!row.need_logits) return {};

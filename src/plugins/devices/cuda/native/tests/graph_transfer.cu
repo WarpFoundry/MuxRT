@@ -46,6 +46,14 @@ int main() {
         auto window=workspace.for_bytes(bytes);
         if (window) {
             assert(supported && window->base_ptr==device);
+            assert(!workspace.for_bytes(bytes+1));
+            auto shifted=workspace.for_bytes(bytes,4096);
+            auto last=workspace.for_bytes(bytes,size_t(-1));
+            auto base=reinterpret_cast<char*>(device);
+            assert(shifted && shifted->base_ptr==base+std::min(size_t(4096),bytes-window->num_bytes));
+            assert(last && last->base_ptr==base+(bytes-window->num_bytes));
+            assert(window->base_ptr==device);
+            window=shifted;
             assert(window->num_bytes==std::min(bytes,size_t(std::min(capacity,maximum))));
             reject([&] { workspace.prepare(ordinal,device,bytes); });
         }
@@ -59,7 +67,7 @@ int main() {
         int input[2][2] = {{7,4},{9,8}};
         auto run = [&](int index) {
             graph.run_to_host(launch, device+2, result+index, sizeof(int),
-                              {device,input[index],sizeof(input[index])},window);
+                              {device,input[index],sizeof(input[index])},window ? &*window : nullptr);
         };
         run(0);
         run(1);

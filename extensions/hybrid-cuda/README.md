@@ -218,6 +218,12 @@ A new prefix at position zero always takes the reset path. Partial prompts and
 full-logit sampling retain direct launches. Run check.sh to compare
 changing positions and reused slots against full-prefix recomputation.
 
+On SM120 a captured prefill whose working set exceeds L2 gives cache
+priority to the temporary storage shared by the mixer and feed-forward
+projections. The window starts after the three hidden buffers when it
+fits and shifts toward the start to stay inside the active allocation.
+Decode graphs and smaller prompts keep their original cache policy.
+
 ## Compiled block input
 
 The gated-blocks profile accepts muxrt_blocks_v1. Its config.json

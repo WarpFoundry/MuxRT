@@ -1,0 +1,15 @@
+--- solo.go
++++ paired.go
+@@ -396,0 +397 @@
++        for round:=0;round<7;round++{
+@@ -399 +400,4 @@
+-			out = append(out, request(url, v.Prompt, 16, vocab))
++            if i%3!=2 {continue}
++            for arm:=0;arm<4;arm++{
++			out = append(out, request(url, v.Prompt, 1, vocab))
++			out = append(out, request(url, v.Prompt, 1, vocab))
+@@ -400,0 +405,2 @@
++        }
++        }
+@@ -403,0 +410 @@
++    check(json.NewEncoder(os.Stdout).Encode(first));return

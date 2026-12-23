@@ -1,0 +1,51 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -62,9 +62,11 @@
+     DecodeInput* input;
+     muxrt::cuda::GraphWorkspace workspace;
+     std::vector<muxrt::cuda::CapturedGraph> decode;
+-    muxrt::cuda::ReplayShapes<std::tuple<int,int,bool>,muxrt::cuda::CapturedGraph> prefill;
++    muxrt::cuda::ReplayShapes<std::tuple<int,int,bool,bool>,muxrt::cuda::CapturedGraph> prefill;
+     #ifdef MUXRT_HYBRID_CUBLAS
+-    std::optional<muxrt::cuda::Bf16Gemm> gemm;
++    muxrt::cuda::Bf16Gemm base,extra;
++    muxrt::cuda::Bf16Gemm* gemm=nullptr;
++    unsigned rounds=0;
+     #ifdef MUXRT_HYBRID_LT
+     std::optional<muxrt::cuda::Bf16Lt> plans;
+     #endif
+@@ -344,10 +346,11 @@
+         operands.begin(first,n,row.need_logits,tokens.ids);
+ #endif
+         muxrt::cuda::CapturedGraph* replay=nullptr;
++        if(first==0 && gemm) gemm=(rounds++ % 4==0 || rounds%4==0) ? &base : &extra;
+ #ifndef MUXRT_CAPTURE_OPERANDS
+         if(first==0 && n>1 && row.need_logits && row.greedy_token &&
+            size_t(n)*sizeof(int)<=size_t(s.vocab)*sizeof(B))
+-            replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr});
++            replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr,gemm==&extra});
+ #endif
+         auto launch=[&](const DecodeInput* step) {
+             if(tied.codes) {
+@@ -509,9 +512,9 @@
+                 "prefill_tail policy differs from imported deployment");
+         #ifdef MUXRT_HYBRID_CUBLAS
+         if(s.chunk>=16 && muxrt::cuda::Bf16Gemm::supports_full_reduction())
+-            gemm.emplace().prepare(nullptr,true);
++            {base.prepare(nullptr,true); extra.prepare(pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"GEMM workspace"),true);gemm=&base;}
+         #ifdef MUXRT_ALIGNED_PREFILL
+-        aligned_scan=chunk::aligned_device(hardware.major,hardware.minor,gemm.has_value());
++        aligned_scan=chunk::aligned_device(hardware.major,hardware.minor,gemm!=nullptr);
+         fused=!graph_rounding && aligned_scan && s.partial_rows()!=0 && s.key_heads==s.channels;
+         #endif
+         if(gemm && s.chunk>=128 && s.channels%16==0) parallel.prepare(hardware.ordinal);
+--- a/extensions/hybrid-cuda/checkpoint.hpp
++++ b/extensions/hybrid-cuda/checkpoint.hpp
+@@ -243,6 +243,7 @@
+             }
+         }
+         bytes+=2*s.scratch()+16*s.chunk*s.channels+2*s.vocab+4096;
++        bytes+=(4u<<20)+256;
+     }
+     Json describe() const {
+         auto& s=shape;

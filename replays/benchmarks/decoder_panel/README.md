@@ -243,6 +243,12 @@ at a time with tracing enabled and validates all final IDs and log
 probabilities against the independent service run. The first six prompts
 warm up the service.
 
+For separately recorded service runs, append `first` or `repeat` after the
+JSON path, for example `decode-stages.sh HOST IMPORT_DIR samples.json local4.json first`.
+The diagnostic checks the panel digest, tokenizer and stable IDs across both
+rounds, then compares the selected round with a new instrumented replay.
+This mode does not produce a paired latency verdict.
+
 For the last 15 tokens, stream sums CUDA intervals, forward sums worker
 forward durations, turn sums actor execution times, and span runs from
 prefill completion to final decode completion on the scheduler clock.

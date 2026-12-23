@@ -5,14 +5,13 @@ host=$(realpath -e "${1:?muxrt}")
 dep=$(realpath -e "${2:?import directory}")
 ref=${3:?samples.json}
 timed=${4:?timing.json}
-jq -e --arg sha "$(sha256sum "$ref" | cut -d' ' -f1)" '
-    .panel_sha256==$sha and .mode=="timing" and .greedy_verified and
-    (.samples|length)==30 and all(.samples|to_entries[];
-      .value.case==.key and .value.length==[16,128,512][.key%3] and
-      .value.warmup==(.key<6) and (.value.local.arrival_ns|length)==16)
-' "$timed" >/dev/null
+round=${5:-}
+here=$(dirname "$(realpath "$0")")
 d=$(mktemp -d)
 trap 'find "$d" -depth -delete' EXIT
+jq -e --arg sha "$(sha256sum "$ref" | cut -d' ' -f1)" --arg round "$round" \
+    --slurpfile panel "$ref" -f "$here/stage-input.jq" "$timed" >"$d/timing.json"
+timed=$d/timing.json
 name=$(jq -r .model "$dep/package/muxrt_model.json")
 coproc SERVICE { MUXRT_MEASURE_WORKER_STEPS=1 "$host" run "$dep/deploy.json"; }
 pid=$SERVICE_PID

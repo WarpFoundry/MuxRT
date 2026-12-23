@@ -1,0 +1,2 @@
+ prefill           off   1  256,512,1024  -  -  -        3
+ terminal_prefill  off   1  512,1024      -  -  -        2

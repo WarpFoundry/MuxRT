@@ -53,9 +53,18 @@ struct Manifest {
     #[serde(flatten)]
     extra: BTreeMap<String, Value>,
 }
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ResidentLayouts {
+    #[default]
+    Auto,
+    Base,
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Deployment {
+    #[serde(default)]
+    resident_layouts: ResidentLayouts,
     direct_stream: Option<contracts::DirectStream>,
     scheduler: Option<contracts::Scheduler>,
     #[serde(default)]
@@ -197,7 +206,10 @@ fn resolve(
         let choices = selection::candidates(entries, &row, &inventory, &cache, extension)?;
         groups.push((row.prewarm.unwrap_or(true), choices));
     }
-    for (prewarm, cmd, plan) in selection::select(groups, &inventory)? {
+    for (prewarm, cmd, mut plan) in selection::select(groups, &inventory)? {
+        if matches!(deployment.resident_layouts, ResidentLayouts::Base) {
+            residency::keep_base(&mut plan["options"])?;
+        }
         let id = plan["id"].as_str().context("missing plan id")?;
         let plugin = plan["plugin"].as_str().context("missing plugin")?;
         if let Some(previous) = inventory["plugins"].get(plugin) {

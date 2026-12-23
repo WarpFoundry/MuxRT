@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**基础驻留模式**　[部署选项](first-chat.md#limit-memory-for-a-native-deployment)适用于同一部署中的全部模型。使用新编译的调试版主程序、cd0f87d9 工作进程和 RTX 5060 Ti 实测 Qwen3.5-0.8B 的 Torch Export 导入。上下文 1024、单会话下，自动模式选择 96 个投影视图，基础模式取消可选视图，GPU 驻留预算从 2623 降到 1903 MiB，设备池总容量不变。两种模式的 30 条原始响应均与[导入回放](../replays/evidence/graph-checkpoint/import-replay/)前 30 条逐字节一致，包括 480 个生成 ID 和对数概率。此处报告计划预算，进程显存采样和时延沿用单独的发布构建测试。
+
 **按主题定位**　[双图服务](#双图服务验证) · [原生化](#全仓库原生化2026-12-22) · [分页容量](#分页解码的驻留容量与外部-moe-对照) · [并发预填充](#timed-cuda-prefill-during-decode) · [多模型](#three-native-checkpoints-on-one-nvidia-gpu) · [续写](#流式续写输入的生命周期)
 
 **阅读顺序**　先查[支持矩阵](graph-runtime.md#supported-models)和[实测索引](../replays/README.md)。下方按时间保留各次验收结论，旧版本的通过或失败只适用于当时的构建。

@@ -243,6 +243,28 @@ directory to change them. The installed plugin checks supported limits.
 
 ## Limit memory for a native deployment
 
+To run every model without optional resident layouts, set
+`resident_layouts` to `"base"` in the top level of `deploy.json`.
+This setting works across GPUs without carrying a device ID between machines.
+It requires a host built with this option.
+
+```json
+{
+  "resident_layouts": "base",
+  "models": [{"device": "gpu", "path": "package", "prewarm": false}]
+}
+```
+
+Base mode keeps the selected profiles and their required weights, session
+state and workspaces. It excludes extra resident views even when a cached
+timing favors one. Run `bin/muxrt resolve deploy.json` and check that
+`plans[].options.muxrt_resident_layout` is absent. The detected pool capacity
+stays unchanged. Omit the setting or use `"auto"` to enable layout selection
+and calibration again. On a memory-constrained GPU, freeing this space for
+another model can increase per-token latency.
+
+### Set a total pool limit
+
 Run `bin/muxrt resolve ./local-4b/deploy.json` and find the GPU pool
 under `compute_devices[queue].pool_domain`. Use that exact key from
 `devices` in the top-level `memory_limits_mib` map of deploy.json.

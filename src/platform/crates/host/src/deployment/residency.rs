@@ -87,7 +87,26 @@ fn smaller_plan(plan: &contracts::Plan) -> Option<contracts::Plan> {
 }
 
 fn strip_profile(plan: &mut contracts::Plan) {
-    if let Some(opts) = plan.options.as_object_mut() {
+    strip_profile_options(&mut plan.options);
+}
+
+// Remove offers before calibration or cached rankings can change a placed
+// profile. Neither the GPU capacity nor the mandatory plan costs change.
+pub(super) fn keep_base(options: &mut serde_json::Value) -> Result<()> {
+    ensure!(options.get(SELECTED).is_none(), "layout already selected");
+    if let Some(raw) = options.get(OFFERS) {
+        let layouts: Vec<Layout> = serde_json::from_value(raw.clone())?;
+        validate_layouts(&layouts, 0)?;
+    }
+    strip_profile_options(options);
+    if let Some(opts) = options.as_object_mut() {
+        opts.remove(OFFERS);
+    }
+    Ok(())
+}
+
+fn strip_profile_options(options: &mut serde_json::Value) {
+    if let Some(opts) = options.as_object_mut() {
         opts.remove("muxrt_smaller_profile");
         if let Some(resolution) = opts
             .get_mut("muxrt_resolution")
@@ -493,11 +512,23 @@ fn eligible_layouts(cat: &Catalog, plan: &contracts::Plan) -> Result<Vec<Layout>
         .map(serde_json::from_value)
         .transpose()?
         .unwrap_or_default();
+    let pool = cat.pool_domain(queue)?.context("missing layout pool")?;
+    validate_layouts(&choices, plan.fixed_peak()[pool])?;
+    let features = cat.features.get(queue);
+    Ok(choices
+        .into_iter()
+        .filter(move |c| {
+            c.requires
+                .iter()
+                .all(|f| features.is_some_and(|v| v.contains(f)))
+        })
+        .collect())
+}
+
+fn validate_layouts(choices: &[Layout], peak: u64) -> Result<()> {
     let mut ids = std::collections::BTreeSet::new();
     let mut previous = 0;
-    let pool = cat.pool_domain(queue)?.context("missing layout pool")?;
-    let peak = plan.fixed_peak()[pool];
-    for choice in &choices {
+    for choice in choices {
         ensure!(
             !choice.id.is_empty() && ids.insert(&choice.id) && choice.extra_mib > previous,
             "resident layouts require unique IDs and increasing positive costs"
@@ -508,16 +539,7 @@ fn eligible_layouts(cat: &Catalog, plan: &contracts::Plan) -> Result<Vec<Layout>
         );
         previous = choice.extra_mib;
     }
-    let features = cat.features.get(queue);
-    let eligible = choices
-        .into_iter()
-        .filter(move |c| {
-            c.requires
-                .iter()
-                .all(|f| features.is_some_and(|v| v.contains(f)))
-        })
-        .collect();
-    Ok(eligible)
+    Ok(())
 }
 
 #[cfg(test)]

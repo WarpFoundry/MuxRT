@@ -544,6 +544,14 @@ mod tests {
     }
 
     fn resolve_rows(targets: Value, budget: u64, rows: Value, limits: Value) -> Result<Value> {
+        resolve_input(
+            targets,
+            budget,
+            json!({"models":rows,"memory_limits_mib":limits}),
+        )
+    }
+
+    fn resolve_input(targets: Value, budget: u64, input: Value) -> Result<Value> {
         let entry = Entry {
             spec: serde_json::from_value(json!({
                 "abi":1,"model":"sample","tasks":["generate"],"files":["worker"],
@@ -558,7 +566,7 @@ mod tests {
         let root = Path::new("/example");
         let packages = BTreeMap::from([(root.join("model"), entry)]);
         let catalog = super::super::resolve(
-            json!({"models":rows,"memory_limits_mib":limits}),
+            input,
             json!({"devices":{"cuda:0":budget},"compute_devices":{"cuda:0":{
                 "provider":"cuda","device_class":"gpu","ready":true,"memory_domains":["cuda:0"],
                 "pool_domain":"cuda:0","features":[]}},
@@ -598,6 +606,39 @@ mod tests {
         ] {
             assert!(resolve(rows).is_err());
         }
+    }
+
+    #[test]
+    fn base_layouts_apply_to_all_models_without_reducing_pool_capacity() {
+        let mut primary = candidate("a-fast", 1, 80);
+        primary["worker_options"] = json!({
+            "muxrt_smaller_profile":"compact",
+            "muxrt_resident_layouts":[{"id":"opt","extra_mib":5,"requires":[]}],
+            "custom":42
+        });
+        let compact = candidate("compact", 1, 60);
+        let targets = json!([primary, compact]);
+        let input = json!({"resident_layouts":"base","models":[
+            {"path":"model","served_as":"left"},{"path":"model","served_as":"right"}
+        ]});
+        let result = resolve_input(targets.clone(), 500, input.clone()).unwrap();
+        assert_eq!(result["devices"]["cuda:0"], 500);
+        assert_eq!(result["plans"].as_array().unwrap().len(), 2);
+        for plan in result["plans"].as_array().unwrap() {
+            assert_eq!(plan["profile"], "a-fast");
+            assert_eq!(plan["resident_mib"]["cuda:0"], 80);
+            let opts = &plan["options"];
+            assert_eq!(opts["custom"], 42);
+            assert!(opts.get("muxrt_resident_layouts").is_none());
+            assert!(opts.get("muxrt_smaller_profile").is_none());
+            assert!(opts["muxrt_resolution"].get("smaller_plan").is_none());
+        }
+        let mut invalid = targets.clone();
+        invalid[0]["worker_options"]["muxrt_resident_layouts"][0]["extra_mib"] = json!(0);
+        assert!(resolve_input(invalid, 500, input.clone()).is_err());
+        let mut typo = input;
+        typo["resident_layouts"] = json!("off");
+        assert!(resolve_input(targets, 500, typo).is_err());
     }
 
     #[test]

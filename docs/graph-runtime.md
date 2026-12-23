@@ -1,5 +1,22 @@
 # MuxRT decoder runtime for Linux x86_64
 
+## Supported models
+
+The `decoder-runtime` archive runs BF16 autoregressive text generation on Linux x86_64 (Ubuntu 24.04) with one NVIDIA CUDA GPU. The checkpoints below were tested on an RTX 5060 Ti with 16 GiB of VRAM. Model weights are downloaded separately.
+
+| Checkpoint | Local SafeTensors via `muxrt chat` | AxonMill hybrid checkpoint | Validation scope |
+|---|---|---|---|
+| Qwen/Qwen3.5-0.8B | Yes | Yes | Text only. Hyperflare timing passed. Answer retention failed. |
+| Qwen/Qwen3.5-4B | Yes | Yes | Text only. Grouped recurrent heads, split prefill and session reuse tested. |
+| Qwen/Qwen3-0.6B | Yes | Unverified | Chat and multi-model lifecycle tests. |
+| Qwen/Qwen3-4B | Yes | Unverified | Greedy generation tested. Token log probabilities unavailable on the tested plan. |
+| HuggingFaceTB/SmolLM2-135M-Instruct | Yes | Unverified | Chat smoke test. |
+| HuggingFaceTB/SmolLM2-1.7B-Instruct | Yes | Unverified | Chat smoke test. |
+
+Use the original BF16 checkpoint directory with `bin/muxrt chat MODEL PROMPT`. For the two verified hybrid entries, AxonMill can also prepare a checkpoint offline from Torch Export and ONNX. The runtime reads the prepared checkpoint. The separate `decoder-builder` archive is for offline graph imports.
+
+Coverage applies only to the listed sizes and variants. Other checkpoints, quantized weights, GGUF, image and audio inputs, diffusion, ASR and multi-GPU execution are outside this release. Only Qwen3.5-0.8B has a matched local Hyperflare comparison. No model has passed all release benchmarks.
+
 ## Run a local checkpoint
 
 The decoder-runtime archive includes native text plugins and a GPU probe. Keep bin and plugins together. A supported model directory needs its original config.json, tokenizer.json and SafeTensors weights including the index for sharded checkpoints.

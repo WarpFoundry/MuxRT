@@ -2,7 +2,11 @@
 
 MuxRT is a native inference engine for BF16 autoregressive text generation on a single NVIDIA CUDA GPU. The Rust host owns scheduling and resource admission. Native workers own execution and session state. Model packages carry their execution plan, weights and operator implementations.
 
-**Preview status.** The [default CUDA package](replays/evidence/graph-checkpoint/hyperflare-bf16/multiarch-service/) passed all 24 first-token and decode latency comparisons on an RTX 5060 Ti with cuBLAS 13. On the same 384 questions, MuxRT answered 108 correctly and the [local Hyperflare configuration](replays/evidence/graph-checkpoint/hyperflare-bf16/greedy/) answered 106 correctly. MuxRT missed two answers the peer got right in this run and one more across previous runs. The [release criteria](docs/requirements.md#hyperflare-基线验收) remain unmet.
+**Preview status.** On Qwen3.5-0.8B, the [default CUDA package](replays/evidence/graph-checkpoint/hyperflare-bf16/multiarch-service/) passed all 24 first-token and decode latency comparisons on an RTX 5060 Ti with cuBLAS 13. On the same 384 questions, MuxRT answered 108 correctly and the [local Hyperflare configuration](replays/evidence/graph-checkpoint/hyperflare-bf16/greedy/) answered 106 correctly. MuxRT missed two answers the peer got right in this run and one more across previous runs. The [release criteria](docs/requirements.md#hyperflare-基线验收) remain unmet.
+
+## Supported models
+
+See the [model support matrix](docs/graph-runtime.md#supported-models) for exact checkpoint names, tested input formats and limitations. Direct BF16 text generation covers Qwen3.5 (0.8B and 4B), Qwen3 (0.6B and 4B) and SmolLM2-Instruct (135M and 1.7B).
 
 ## Generate text
 

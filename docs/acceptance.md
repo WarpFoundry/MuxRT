@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**发布支持表**　[六个具体检查点](graph-runtime.md#supported-models) 均在 a4195e06 默认多架构运行包加新版说明上通过本地 chat 冒烟测试。单卡 RTX 5060 Ti，CUDA 13，BF16 权重，按模型独立清空缓存，仅将包内 bin 放入 PATH。提问 What is the capital of France?，最多生成 16 个 token，六份输出均包含 Paris。冒烟测试仅确认加载和生成。对解压后的运行包提取发布说明，逐字核对支持表，空表和无表输入均被拒绝。
+
 **分组递归头**　[Qwen3.5-4B 直接与双图导入复核](../replays/evidence/graph-checkpoint/grouped-recurrence/) 原始权重与双图校验后的制品在 480 处生成的 ID 和分数一致。4B 正逆序均答对 185/384，0.8B 的选择与分数无回退。4B 尚未对标 Hyperflare。
 
 **默认多架构安装包**　[双入口与无 cuBLAS 回退复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/multiarch-service/) 默认包在 SM120 上通过 24 项时延比较。两入口均答对 108/384，对照 106/384，当轮漏 2 题，计入历史共漏 3 题。未发布。

@@ -43,7 +43,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          readme="$RUNNER_TEMP/decoder-check/muxrt-$VERSION-linux-x86_64/README.md"
+          .github/scripts/decoder-notes.sh "$readme" > "$RUNNER_TEMP/decoder-notes.md"
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "MuxRT $VERSION" \
-            --notes "BF16 autoregressive text generation on one NVIDIA CUDA GPU. Linux x86_64, Ubuntu 24.04. Use decoder-runtime directly for supported checkpoints. For offline graph imports add decoder-builder and AxonMill. See the bundled README for preparation and generation." \
+            --notes-file "$RUNNER_TEMP/decoder-notes.md" \
             "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-runtime-$VERSION-linux-x86_64.tar.gz.sha256" \
             "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-decoder-builder-$VERSION-linux-x86_64.tar.gz.sha256"

@@ -61,9 +61,10 @@ public:
 struct Probe {
     string path, names[2];
     Json expected[2];
+    bool same_prompt=false;
     Channel submit(int i,int count) const {
         Json ids=Json::array();
-        for(int token=16;token<32;token++) ids.push_back(token+32*i);
+        for(int token=16;token<32;token++) ids.push_back(token+(same_prompt ? 0 : 32*i));
         Json input={{"input_ids",ids},{"max_new_tokens",count},{"stream",true}};
         return Channel(path,{{"submit",{{"model",names[i]},{"id",to_string(i)},
                             {"task","generate"},{"input",input}}}});
@@ -142,10 +143,22 @@ struct Probe {
 };
 
 int main(int argc,char** argv) try {
-    require(argc==5,"usage: lifecycle SOCKET MODEL_A MODEL_B CYCLES");
+    require(argc==5 || argc==6,"usage: lifecycle SOCKET MODEL_A MODEL_B CYCLES [ISOLATED_IDS]");
     int cycles=stoi(argv[4]);
     Probe p{argv[1],{argv[2],argv[3]},{}};
     require(cycles>=2 && p.names[0]!=p.names[1],"expected two models and at least two cycles");
+    if(argc==6) {
+        const auto isolated=Json::parse(argv[5]);
+        require(isolated.is_array() && isolated.size()==2 && isolated[0]!=isolated[1],
+                "expected distinct isolated sequences for the same prompt");
+        p.same_prompt=true;
+        for(int i=0;i<2;i++) {
+            auto& ids=isolated.at(i);
+            require(ids.is_array() && ids.size()==16 && all_of(ids.begin(),ids.end(),
+                    [](const Json& v){return v.is_number_unsigned();}),"invalid isolated IDs");
+            p.expected[i]=ids;
+        }
+    }
     for(int i=0;i<2;i++) { auto job=p.submit(i,16); p.complete(job,i); }
     auto initial=p.idle();
     for(int i=0;i<2;i++) p.disconnect(i,initial);

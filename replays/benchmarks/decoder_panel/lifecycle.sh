@@ -16,6 +16,23 @@ c++ -std=c++17 -Wall -Wextra -Werror "$(dirname "$0")/lifecycle.cpp" -o "$work/t
 "$host" import "${3:?second checkpoint}" "$work/b" --context-tokens 1024 --max-sessions 2 >&2
 first=$(jq -er .model "$work/a/package/muxrt_model.json")
 second=$(jq -er .model "$work/b/package/muxrt_model.json")
+reference=()
+isolated=null
+if [[ $# == 5 && ${5:-} == --isolated ]]; then
+    for entry in a b; do
+        model=$(jq -er .model "$work/$entry/package/muxrt_model.json")
+        jq -cn --arg model "$model" '{id:"0",model:$model,task:"generate",
+            input:{input_ids:[range(16;32)],max_new_tokens:16}}' |
+            "$host" stream "$work/$entry/deploy.json" --reuse |
+            jq -ecs 'if length==1 and (.[0].ok.token_ids|length)==16 then .[0].ok.token_ids
+                     else error("missing isolated sequence") end' >>"$work/references"
+    done
+    isolated=$(jq -cs . "$work/references")
+    reference=("$isolated")
+elif [[ $# -gt 4 ]]; then
+    echo "expected --isolated" >&2
+    exit 2
+fi
 jq -n '{models:["a","b"]|map({device:"gpu",path:(.+"/package"),prewarm:true})}' >"$work/catalog.json"
 socket=$work/s
 PATH=$(dirname "$host") "$host" serve "$work/catalog.json" "$socket" >&2 &
@@ -26,7 +43,7 @@ for ((i=0; i<600; ++i)); do
     sleep .1
 done
 test -S "$socket"
-"$work/test" "$socket" "$first" "$second" 2 >&2
+"$work/test" "$socket" "$first" "$second" 2 "${reference[@]}" >&2
 workers=$(pgrep -P "$server" | paste -sd,)
 sample() {
     nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits |
@@ -36,15 +53,16 @@ sample >"$work/start"
 test "$(wc -l <"$work/start")" = 2
 (while :; do sample; sleep 0.5; done) >"$work/samples" &
 monitor=$!
-"$work/test" "$socket" "$first" "$second" "$cycles" >"$work/log"
+"$work/test" "$socket" "$first" "$second" "$cycles" "${reference[@]}" >"$work/log"
 kill -0 "$monitor"
 kill "$monitor"
 wait "$monitor" || true
 unset monitor
 sample >"$work/end"
 test "$(wc -l <"$work/end")" = 2
-jq -n --slurpfile progress "$work/log" --rawfile memory <(cat "$work/start" "$work/samples" "$work/end") '
+jq -n --argjson isolated "$isolated" --arg a "$first" --arg b "$second" --slurpfile progress "$work/log" --rawfile memory <(cat "$work/start" "$work/samples" "$work/end") '
     ($memory | split("\n") | map(select(length>0)|[scan("[0-9]+")|tonumber]) |
      group_by(.[0]) | map(map(.[1]) |
        {samples:length,first_mib:.[0],last_mib:.[-1],min_mib:min,max_mib:max})) as $workers |
-    {progress:$progress,worker_memory:$workers}'
+    {progress:$progress,worker_memory:$workers} +
+    (if $isolated then {isolated:{models:[$a,$b],input_ids:[range(16;32)],token_ids:$isolated}} else {} end)'

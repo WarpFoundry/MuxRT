@@ -83,6 +83,16 @@ for cancellation, reuses the ID and checks both sequences and resource owners.
 The memory samples cover only worker processes and may miss transient peaks.
 Run performance measurements separately.
 
+Append `--isolated` after the cycle count to check routing against independent
+runs. Both checkpoints receive IDs 16–31. Each model first runs alone and
+must return 16 IDs distinct as a sequence from the other model. The client
+then checks every shared-service result against its own isolated sequence,
+including the initial request and the surviving and retried requests. The
+report includes the input, model order and both isolated sequences. If both
+models return the same sequence, this prompt cannot test routing and the
+probe fails. Without this option each route uses its own prompt and the
+first shared-service response supplies the comparison sequence.
+
 ### Prefill device intervals
 
 `bash replays/benchmarks/decoder_panel/device.sh HOST CHECKPOINT SAMPLES_JSON`

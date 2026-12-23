@@ -1,0 +1,4 @@
+{"size":"2","panel":"questions","base":136,"short":133,"changed":6,"lost":[203,7152,11174,11012],"gained":[10946],"peer_losses":[203,7152,11174]}
+{"size":"2","panel":"holdout","base":144,"short":146,"changed":8,"lost":[],"gained":[243,2580],"peer_losses":[11074]}
+{"size":"4","panel":"questions","base":190,"short":189,"changed":6,"lost":[10802],"gained":[],"peer_losses":[11095,10802]}
+{"size":"4","panel":"holdout","base":201,"short":201,"changed":4,"lost":[7422],"gained":[11137],"peer_losses":[]}

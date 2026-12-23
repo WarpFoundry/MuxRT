@@ -1,0 +1,33 @@
+diff --git a/extensions/hybrid-cuda/batched.cuh b/extensions/hybrid-cuda/batched.cuh
+index 6ef9672..ee65d90 100644
+--- a/extensions/hybrid-cuda/batched.cuh
++++ b/extensions/hybrid-cuda/batched.cuh
+@@ -8,7 +8,7 @@ namespace hybrid {
+ // before choosing the largest safe slice, even when all live rows fit.
+ inline int attention_grant(int rows,int length,int heads,int context,
+                            size_t shared_bytes,size_t pool,size_t reserved) {
+-    if(rows<256 || length<rows || length>context || heads<=0 ||
++    if(rows<(std::getenv("SHORT_MATRIX") ? 16 : 256) || length<rows || length>context || heads<=0 ||
+        size_t(length)*sizeof(float)>shared_bytes || reserved>=pool) return 0;
+     const size_t available=pool-reserved;
+ #ifdef MUXRT_TRIAL_PREFILL
+diff --git a/extensions/hybrid-cuda/worker.cu b/extensions/hybrid-cuda/worker.cu
+index 4c5038d..f0d83bc 100644
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -509,6 +509,7 @@ public:
+             gemm.emplace().prepare(nullptr,true);
+         #ifdef MUXRT_ALIGNED_PREFILL
+         aligned_scan=chunk::aligned_device(hardware.major,hardware.minor,gemm.has_value());
++        graph_rounding=true;
+         fused=!graph_rounding && aligned_scan && s.partial_rows()!=0 && s.key_heads==s.channels;
+         #endif
+         if(gemm && s.chunk>=128 && s.channels%16==0) parallel.prepare(hardware.ordinal);
+@@ -551,6 +552,7 @@ public:
+         for(const auto& src:cp.layers) {
+             bool recurrent=s.recurrent[layers.size()];
+             Block l{};
++            l.mixer_matrix=true; l.ffn_matrix=std::getenv("ALL_MATRIX")!=nullptr;
+ #ifdef MUXRT_MATRIX_TAILS
+             l.mixer_matrix=l.ffn_matrix=true;
+ #endif

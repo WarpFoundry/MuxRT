@@ -1,8 +1,10 @@
 # 需求、实现与提交对照
 
+**三档双题集复测（2026-12-24）**　[同卡 Hyperflare 对照](../replays/evidence/graph-checkpoint/hyperflare-bf16/fresh-panels-5ea78f6a/)补齐 2B、4B 的实时基线。0.8B、2B、4B 独立题集分别答对 112、144、201 题，Hyperflare 为 107、141、200 题。两套题共通过 143/144 项时延检查。4B 有一轮 512 token 首 token 慢 0.19 ms。2B 独立题漏 11074，4B 开发题漏 11095。对照端有分数波动，2B 开发题 4832 的答案随顺序变化。未通过发布验收。
+
 **双题集联合验收（2026-12-24）**　[0.8B 标准安装包](../replays/evidence/graph-checkpoint/hyperflare-bf16/dual-panel-5ea78f6a/)两份题集各 384 题，分别答对 109 和 112 题，保留原始模型和对照端的正确答案，48 项时延检查通过。直接加载与两个导入入口一致。Hyperflare 在 4896、4743 的正逆序分数不同，验收失败。
 
-**独立题集（2026-12-24）**　[另测 384 题](../replays/evidence/graph-checkpoint/hyperflare-bf16/holdout-5ea78f6a/)，事先排除 2,944 个历史题号。0.8B 双入口 112 题，对照 107 题，24 项时延通过，对照分数仍有波动。2B 双入口 144 题，原始模型 148 题，丢 5 题。4B 双入口与原始模型均为 201 题，丢 1 题。后两档没有该题集的 Hyperflare 记录，未通过发布验收。
+**独立题集（2026-12-24）**　[另测 384 题](../replays/evidence/graph-checkpoint/hyperflare-bf16/holdout-5ea78f6a/)，事先排除 2,944 个历史题号。0.8B 双入口 112 题，对照 107 题，24 项时延通过，对照分数仍有波动。2B 双入口 144 题，原始模型 148 题，丢 5 题。4B 双入口与原始模型均为 201 题，丢 1 题。该轮未采集后两档的 Hyperflare 记录，未通过发布验收。
 
 **整包复测（2026-12-24）**　[5ea78f6a 安装包](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-5ea78f6a/)在 0.8B 基础显存配置下通过 24 项时延检查、93 份历史记录复核及 300 轮双模型测试，显存采样 1,520 MiB，对照 1,658 MiB。Hyperflare 在 4896 上的对数概率仍有波动。未发布。
 

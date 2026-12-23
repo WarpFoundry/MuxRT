@@ -30,6 +30,14 @@ The first token resets the fixed-size histories. Attention only reads
 the committed prefix and the current causal portion of the page.
 Releasing a session returns the lease. No cross-request reuse is enabled.
 
+The worker caches up to four prefill CUDA graphs across requests. Only
+single-window greedy prompts with at least two tokens qualify. Slot,
+length and log-probability mode form the key. A second observation in
+the last eight eligible requests can fill a free entry or replace one
+idle for 32 requests. With two prior observations in that window, the
+least recently used graph can be replaced after eight idle requests.
+The graph replays the operations with new token IDs and fresh state.
+
 `worker.cu` runs the ordered block plan with a shared scratch buffer.
 Up to two sessions by default can share a scheduling turn. Their rows
 execute serially on the CUDA stream. This baseline uses a maximum 512-token

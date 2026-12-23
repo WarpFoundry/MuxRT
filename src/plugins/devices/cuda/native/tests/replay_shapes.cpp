@@ -35,4 +35,21 @@ int main() {
         assert(!get(13,1));
     }
     assert(!Graph::live);
+    {
+        muxrt::cuda::ReplayShapes<int,Graph> cache;
+        auto get=[&](int rows) { return cache.find_or_prepare(rows); };
+        for(int n=1;n<=4;++n) assert(!get(n) && get(n));
+        // Do not churn four active graphs even on three consecutive misses.
+        for(int n=1;n<=4;++n) assert(get(n));
+        for(int i=0;i<3;++i) assert(!get(5));
+        assert(get(2) && get(3) && get(4));
+        // A pair alone cannot displace a protected graph. A third sighting
+        // can now evict the coldest one without disturbing the other three.
+        assert(!get(6) && !get(6));
+        const int before=Graph::total;
+        assert(get(6) && Graph::total==before+1);
+        assert(get(2) && get(3) && get(4) && get(6));
+        assert(!get(1));
+    }
+    assert(!Graph::live);
 }

@@ -5,7 +5,8 @@
 
 namespace muxrt::cuda {
 // One owner per serial stream. Require a second observation within
-// eight requests. Keep graphs used in the last 32 requests.
+// eight requests. A third sighting in this window can displace a graph
+// absent for the entire window. Isolated pairs keep the longer guard.
 template<class Key,class Graph>
 class ReplayShapes {
     struct Entry {
@@ -19,8 +20,8 @@ class ReplayShapes {
 public:
     Graph* find_or_prepare(Key key) {
         ++tick;
-        bool seen=false;
-        for(const auto& k:recent) if(k && *k==key) seen=true;
+        unsigned seen=0;
+        for(const auto& k:recent) if(k && *k==key) ++seen;
         recent[tick%recent.size()]=key;
         Entry* oldest=&live[0];
         for(auto& e:live) {
@@ -30,7 +31,8 @@ public:
             }
             if(e.last<oldest->last) oldest=&e;
         }
-        if(!seen || (oldest->graph && tick-oldest->last<32)) return nullptr;
+        const auto guard=seen>=2 ? recent.size() : 32;
+        if(!seen || (oldest->graph && tick-oldest->last<guard)) return nullptr;
         oldest->key=key;
         oldest->last=tick;
         return &oldest->graph.emplace();

@@ -1,0 +1,161 @@
+{
+  "timing_ok": true,
+  "quality_ok": false,
+  "peer_score_drift": [],
+  "history": {
+    "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+    "prior_captures": 95,
+    "historical_only": [
+      7127,
+      7324
+    ],
+    "required": 109,
+    "lost": []
+  },
+  "original": {
+    "correct": 103,
+    "matches": 357,
+    "lost": [],
+    "peer_only_correct": [
+      7677,
+      4774,
+      7730,
+      11275
+    ],
+    "required_correct": 107
+  },
+  "quality": {
+    "local": 109,
+    "peer": 106,
+    "lost": [],
+    "gained": [
+      7127,
+      7610,
+      7324
+    ]
+  },
+  "cycles": 300,
+  "residency": {
+    "pt2": {
+      "interval_ms": 10,
+      "worker_mib": 1520,
+      "peer_mib": 1658,
+      "worker_samples": 445,
+      "peer_samples": 512
+    },
+    "onnx": {
+      "interval_ms": 10,
+      "worker_mib": 1520,
+      "peer_mib": 1658,
+      "worker_samples": 453,
+      "peer_samples": 521
+    }
+  },
+  "sampled_memory_ok": true,
+  "passed": false,
+  "runtime_checks": [
+    "topology",
+    "direct",
+    "windows",
+    "panel-windows",
+    "fragments"
+  ],
+  "development": {
+    "quality_ok": false,
+    "timing_ok": true,
+    "sampled_memory_ok": true,
+    "within_run": {
+      "pt2": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [
+            4896
+          ],
+          "timing_cases": []
+        }
+      },
+      "onnx": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [
+            4896
+          ],
+          "timing_cases": []
+        }
+      }
+    }
+  },
+  "holdout": {
+    "timing_ok": true,
+    "quality_ok": false,
+    "peer_score_drift": [
+      4743
+    ],
+    "original": {
+      "correct": 111,
+      "matches": 372,
+      "lost": [],
+      "peer_only_correct": [],
+      "required_correct": 111
+    },
+    "quality": {
+      "local": 112,
+      "peer": 107,
+      "lost": [],
+      "gained": [
+        531,
+        228,
+        4971,
+        8597,
+        11221
+      ]
+    },
+    "within_run": {
+      "pt2": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [
+            4743
+          ],
+          "timing_cases": []
+        }
+      },
+      "onnx": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [],
+          "timing_cases": []
+        }
+      }
+    },
+    "residency": {
+      "pt2": {
+        "interval_ms": 10,
+        "worker_mib": 1520,
+        "peer_mib": 1658,
+        "worker_samples": 450,
+        "peer_samples": 516
+      },
+      "onnx": {
+        "interval_ms": 10,
+        "worker_mib": 1520,
+        "peer_mib": 1658,
+        "worker_samples": 464,
+        "peer_samples": 535
+      }
+    },
+    "sampled_memory_ok": true
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "correct": 189,
+  "reranked": 191,
+  "ties": 29,
+  "changes": 13,
+  "changed_without_tie": [],
+  "missed": [
+    {
+      "id": 11095,
+      "tied": true,
+      "margin": 0.04548531537875533,
+      "raw_correct": true
+    }
+  ],
+  "gained": [
+    10986,
+    11095,
+    11067,
+    2479
+  ],
+  "lost": [
+    10802,
+    2525
+  ],
+  "missed_after": [
+    10802
+  ]
+}

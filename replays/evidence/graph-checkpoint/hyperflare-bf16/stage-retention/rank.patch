@@ -1,0 +1,4 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -549,0 +550 @@
++            if(auto mode=std::getenv("AUDIT_STAGE")) { l.ffn_matrix=std::string(mode)=="ffn"; l.mixer_matrix=std::string(mode)=="mixer"; }

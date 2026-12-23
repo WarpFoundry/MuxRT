@@ -1,0 +1,141 @@
+{
+  "model": "Qwen3.5-0.8B",
+  "host": "90f9ba6ffad58572e4deccc7296c98d9eb1bd347906e01393cd737a8fef4270d",
+  "worker": "29f0a0ec1b99d94c4feb343bb3dec8c6d2d0524ee62462b751975da06f36a5f8",
+  "quality": {
+    "native": 108,
+    "invalid": 0,
+    "peer": 104,
+    "peer_only": [
+      7730,
+      11046
+    ],
+    "native_only": [
+      7610,
+      7324,
+      7020,
+      7677,
+      4774,
+      2405
+    ],
+    "changed": [
+      838,
+      562,
+      7610,
+      7324,
+      7020,
+      7677,
+      4774,
+      8792,
+      8394,
+      8466,
+      8098,
+      7730,
+      10781,
+      11046,
+      2479,
+      2405,
+      2781
+    ]
+  },
+  "context": [
+    {
+      "capacity": 1024,
+      "worker_sample_max_mib": 1678
+    },
+    {
+      "capacity": 2048,
+      "worker_sample_max_mib": 1710
+    },
+    {
+      "capacity": 4096,
+      "worker_sample_max_mib": 1742
+    }
+  ],
+  "device_ms": [
+    {
+      "length": 16,
+      "ms": 4.5293915
+    },
+    {
+      "length": 128,
+      "ms": 5.7326715
+    },
+    {
+      "length": 512,
+      "ms": 15.3939515
+    }
+  ],
+  "native": [
+    [
+      {
+        "tokens": 16,
+        "ttft_ms": 4.692231,
+        "decode_ms_per_token": 4.058409966666667
+      },
+      {
+        "tokens": 128,
+        "ttft_ms": 5.901431,
+        "decode_ms_per_token": 4.065695866666666
+      },
+      {
+        "tokens": 512,
+        "ttft_ms": 15.7076725,
+        "decode_ms_per_token": 4.118071866666667
+      }
+    ],
+    [
+      {
+        "tokens": 16,
+        "ttft_ms": 4.679119,
+        "decode_ms_per_token": 4.060984833333333
+      },
+      {
+        "tokens": 128,
+        "ttft_ms": 6.027514,
+        "decode_ms_per_token": 4.072413666666667
+      },
+      {
+        "tokens": 512,
+        "ttft_ms": 15.8250545,
+        "decode_ms_per_token": 4.122579666666667
+      }
+    ]
+  ],
+  "peer": [
+    [
+      {
+        "tokens": 16,
+        "ttft_ms": 13.5608065,
+        "decode_ms_per_token": 4.104721966666666
+      },
+      {
+        "tokens": 128,
+        "ttft_ms": 13.6888295,
+        "decode_ms_per_token": 4.1052522
+      },
+      {
+        "tokens": 512,
+        "ttft_ms": 19.1059235,
+        "decode_ms_per_token": 4.1150687
+      }
+    ],
+    [
+      {
+        "tokens": 16,
+        "ttft_ms": 13.472777,
+        "decode_ms_per_token": 4.103800333333333
+      },
+      {
+        "tokens": 128,
+        "ttft_ms": 13.745092,
+        "decode_ms_per_token": 4.107918733333333
+      },
+      {
+        "tokens": 512,
+        "ttft_ms": 19.1227725,
+        "decode_ms_per_token": 4.093689033333333
+      }
+    ]
+  ]
+}

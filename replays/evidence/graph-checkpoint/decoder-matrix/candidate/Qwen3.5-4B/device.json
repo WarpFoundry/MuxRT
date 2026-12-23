@@ -1,0 +1,229 @@
+{
+  "source_sha256": "07170f1d4f39dfc91ec8b350b2299386f1985a8ef1454d0fadebf05469c8034f",
+  "samples": [
+    {
+      "case": 0,
+      "length": 16,
+      "warmup": true,
+      "id": 350,
+      "stream_ns": 117730781
+    },
+    {
+      "case": 1,
+      "length": 128,
+      "warmup": true,
+      "id": 29,
+      "stream_ns": 30877855
+    },
+    {
+      "case": 2,
+      "length": 512,
+      "warmup": true,
+      "id": 290,
+      "stream_ns": 86756927
+    },
+    {
+      "case": 3,
+      "length": 16,
+      "warmup": true,
+      "id": 197,
+      "stream_ns": 33441120
+    },
+    {
+      "case": 4,
+      "length": 128,
+      "warmup": true,
+      "id": 13,
+      "stream_ns": 32654495
+    },
+    {
+      "case": 5,
+      "length": 512,
+      "warmup": true,
+      "id": 2022,
+      "stream_ns": 89656707
+    },
+    {
+      "case": 6,
+      "length": 16,
+      "warmup": false,
+      "id": 3173,
+      "stream_ns": 23762783
+    },
+    {
+      "case": 7,
+      "length": 128,
+      "warmup": false,
+      "id": 290,
+      "stream_ns": 30447488
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 87424674
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "warmup": false,
+      "id": 197,
+      "stream_ns": 23764255
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 30481344
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "warmup": false,
+      "id": 359,
+      "stream_ns": 87444831
+    },
+    {
+      "case": 12,
+      "length": 16,
+      "warmup": false,
+      "id": 50,
+      "stream_ns": 23769535
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "warmup": false,
+      "id": 1294,
+      "stream_ns": 30495807
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "warmup": false,
+      "id": 8,
+      "stream_ns": 87519523
+    },
+    {
+      "case": 15,
+      "length": 16,
+      "warmup": false,
+      "id": 8,
+      "stream_ns": 23781152
+    },
+    {
+      "case": 16,
+      "length": 128,
+      "warmup": false,
+      "id": 356,
+      "stream_ns": 30535936
+    },
+    {
+      "case": 17,
+      "length": 512,
+      "warmup": false,
+      "id": 62,
+      "stream_ns": 87595100
+    },
+    {
+      "case": 18,
+      "length": 16,
+      "warmup": false,
+      "id": 308,
+      "stream_ns": 23785312
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "warmup": false,
+      "id": 510,
+      "stream_ns": 30472160
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 87560287
+    },
+    {
+      "case": 21,
+      "length": 16,
+      "warmup": false,
+      "id": 11,
+      "stream_ns": 23780864
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "warmup": false,
+      "id": 286,
+      "stream_ns": 30523071
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "warmup": false,
+      "id": 74,
+      "stream_ns": 87571647
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "warmup": false,
+      "id": 8,
+      "stream_ns": 23776416
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "warmup": false,
+      "id": 265,
+      "stream_ns": 30502464
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 87597053
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "warmup": false,
+      "id": 34786,
+      "stream_ns": 23756063
+    },
+    {
+      "case": 28,
+      "length": 128,
+      "warmup": false,
+      "id": 286,
+      "stream_ns": 30535839
+    },
+    {
+      "case": 29,
+      "length": 512,
+      "warmup": false,
+      "id": 17027,
+      "stream_ns": 87616737
+    }
+  ],
+  "medians_ms": [
+    {
+      "length": 16,
+      "ms": 23.7729755
+    },
+    {
+      "length": 128,
+      "ms": 30.4991355
+    },
+    {
+      "length": 512,
+      "ms": 87.565967
+    }
+  ]
+}

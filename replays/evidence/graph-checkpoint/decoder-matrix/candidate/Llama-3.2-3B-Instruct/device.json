@@ -1,0 +1,229 @@
+{
+  "source_sha256": "07170f1d4f39dfc91ec8b350b2299386f1985a8ef1454d0fadebf05469c8034f",
+  "samples": [
+    {
+      "case": 0,
+      "length": 16,
+      "warmup": true,
+      "id": 198,
+      "stream_ns": 92256034
+    },
+    {
+      "case": 1,
+      "length": 128,
+      "warmup": true,
+      "id": 62,
+      "stream_ns": 36980350
+    },
+    {
+      "case": 2,
+      "length": 512,
+      "warmup": true,
+      "id": 7094,
+      "stream_ns": 148182464
+    },
+    {
+      "case": 3,
+      "length": 16,
+      "warmup": true,
+      "id": 368,
+      "stream_ns": 92319648
+    },
+    {
+      "case": 4,
+      "length": 128,
+      "warmup": true,
+      "id": 721,
+      "stream_ns": 36980449
+    },
+    {
+      "case": 5,
+      "length": 512,
+      "warmup": true,
+      "id": 220,
+      "stream_ns": 148373755
+    },
+    {
+      "case": 6,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 92583038
+    },
+    {
+      "case": 7,
+      "length": 128,
+      "warmup": false,
+      "id": 267,
+      "stream_ns": 37094463
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 148632896
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 92604156
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "warmup": false,
+      "id": 60,
+      "stream_ns": 37133792
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "warmup": false,
+      "id": 265,
+      "stream_ns": 148690810
+    },
+    {
+      "case": 12,
+      "length": 16,
+      "warmup": false,
+      "id": 9473,
+      "stream_ns": 92613311
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 37109886
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "warmup": false,
+      "id": 62,
+      "stream_ns": 148842147
+    },
+    {
+      "case": 15,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 92603263
+    },
+    {
+      "case": 16,
+      "length": 128,
+      "warmup": false,
+      "id": 8,
+      "stream_ns": 37103424
+    },
+    {
+      "case": 17,
+      "length": 512,
+      "warmup": false,
+      "id": 271,
+      "stream_ns": 149008895
+    },
+    {
+      "case": 18,
+      "length": 16,
+      "warmup": false,
+      "id": 10,
+      "stream_ns": 92616577
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 37107009
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "warmup": false,
+      "id": 262,
+      "stream_ns": 148897086
+    },
+    {
+      "case": 21,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 92572540
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "warmup": false,
+      "id": 322,
+      "stream_ns": 37111518
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "warmup": false,
+      "id": 319,
+      "stream_ns": 148873343
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 92596672
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "warmup": false,
+      "id": 82,
+      "stream_ns": 37103103
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "warmup": false,
+      "id": 72,
+      "stream_ns": 148907302
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 92631454
+    },
+    {
+      "case": 28,
+      "length": 128,
+      "warmup": false,
+      "id": 527,
+      "stream_ns": 37119647
+    },
+    {
+      "case": 29,
+      "length": 512,
+      "warmup": false,
+      "id": 1432,
+      "stream_ns": 148907775
+    }
+  ],
+  "medians_ms": [
+    {
+      "length": 16,
+      "ms": 92.6037095
+    },
+    {
+      "length": 128,
+      "ms": 37.1084475
+    },
+    {
+      "length": 512,
+      "ms": 148.8852145
+    }
+  ]
+}

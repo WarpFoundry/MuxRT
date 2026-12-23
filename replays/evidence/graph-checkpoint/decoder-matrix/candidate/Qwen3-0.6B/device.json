@@ -1,0 +1,229 @@
+{
+  "source_sha256": "07170f1d4f39dfc91ec8b350b2299386f1985a8ef1454d0fadebf05469c8034f",
+  "samples": [
+    {
+      "case": 0,
+      "length": 16,
+      "warmup": true,
+      "id": 11,
+      "stream_ns": 93173889
+    },
+    {
+      "case": 1,
+      "length": 128,
+      "warmup": true,
+      "id": 62,
+      "stream_ns": 4367648
+    },
+    {
+      "case": 2,
+      "length": 512,
+      "warmup": true,
+      "id": 7253,
+      "stream_ns": 12304896
+    },
+    {
+      "case": 3,
+      "length": 16,
+      "warmup": true,
+      "id": 30,
+      "stream_ns": 3287328
+    },
+    {
+      "case": 4,
+      "length": 128,
+      "warmup": true,
+      "id": 198,
+      "stream_ns": 4058335
+    },
+    {
+      "case": 5,
+      "length": 512,
+      "warmup": true,
+      "id": 611,
+      "stream_ns": 11992447
+    },
+    {
+      "case": 6,
+      "length": 16,
+      "warmup": false,
+      "id": 226,
+      "stream_ns": 3307775
+    },
+    {
+      "case": 7,
+      "length": 128,
+      "warmup": false,
+      "id": 1216,
+      "stream_ns": 4063551
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 12004192
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "warmup": false,
+      "id": 391,
+      "stream_ns": 3287967
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 4064703
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "warmup": false,
+      "id": 12127,
+      "stream_ns": 12006752
+    },
+    {
+      "case": 12,
+      "length": 16,
+      "warmup": false,
+      "id": 1812,
+      "stream_ns": 3305471
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "warmup": false,
+      "id": 271,
+      "stream_ns": 4039296
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "warmup": false,
+      "id": 819,
+      "stream_ns": 12011487
+    },
+    {
+      "case": 15,
+      "length": 16,
+      "warmup": false,
+      "id": 11,
+      "stream_ns": 3303839
+    },
+    {
+      "case": 16,
+      "length": 128,
+      "warmup": false,
+      "id": 287,
+      "stream_ns": 4060863
+    },
+    {
+      "case": 17,
+      "length": 512,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 12026335
+    },
+    {
+      "case": 18,
+      "length": 16,
+      "warmup": false,
+      "id": 752,
+      "stream_ns": 3306623
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "warmup": false,
+      "id": 65,
+      "stream_ns": 4060768
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "warmup": false,
+      "id": 64,
+      "stream_ns": 12019040
+    },
+    {
+      "case": 21,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 3335391
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "warmup": false,
+      "id": 279,
+      "stream_ns": 4065216
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 12068223
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "warmup": false,
+      "id": 315,
+      "stream_ns": 3324768
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "warmup": false,
+      "id": 261,
+      "stream_ns": 4071904
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "warmup": false,
+      "id": 278,
+      "stream_ns": 12075167
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "warmup": false,
+      "id": 323,
+      "stream_ns": 3318687
+    },
+    {
+      "case": 28,
+      "length": 128,
+      "warmup": false,
+      "id": 82,
+      "stream_ns": 4069151
+    },
+    {
+      "case": 29,
+      "length": 512,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 12047616
+    }
+  ],
+  "medians_ms": [
+    {
+      "length": 16,
+      "ms": 3.307199
+    },
+    {
+      "length": 128,
+      "ms": 4.064127
+    },
+    {
+      "length": 512,
+      "ms": 12.0226875
+    }
+  ]
+}

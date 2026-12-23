@@ -30,6 +30,18 @@ template<class T> struct Buffer {
 void fill(B* data,int count,int seed) {
     for(int i=0;i<count;++i) data[i]=B(((i*seed+i/19)%239-119)/128.f);
 }
+void projection_case(int rows,int n,int k,bool expected) {
+    if(stream_projection(rows,n,k)!=expected)
+        throw std::runtime_error("unexpected projection plan");
+    Buffer<B> x(rows*k),w(n*k),scalar(rows*n),candidate(rows*n);
+    // Mix exponents so reordering the accumulation can change rounding.
+    for(int i=0;i<rows*k;++i) x.data[i]=B(ldexpf(float(i%29-13),i%13-7));
+    for(int i=0;i<n*k;++i) w.data[i]=B(ldexpf(float(i%43-20),i%19-11));
+    linear(x.data,w.data,scalar.data,rows,n,k);
+    linear(x.data,w.data,candidate.data,rows,n,k,true);
+    check(cudaDeviceSynchronize());
+    scalar.compare(candidate);
+}
 template<bool Tiled>
 void window_case(int channels,int rows) {
     Buffer<B> input(rows*channels),history(3*channels),weights(4*channels);
@@ -307,6 +319,11 @@ void grouped_case(int heads,int groups,int key,int value,int rows) {
 }
 
 int main() try {
+    for(int k:{256,1024,2048,2560,6144,9216}) projection_case(1,132,k,true);
+    projection_case(1,131,2048,false);
+    projection_case(1,132,2032,false);
+    projection_case(2,132,2048,false);
+    puts("9 streaming projection and fallback shapes matched");
     grouped_case(16,2,128,128,1);
     grouped_case(3,3,64,32,17);
     grouped_case(2,4,96,48,64);

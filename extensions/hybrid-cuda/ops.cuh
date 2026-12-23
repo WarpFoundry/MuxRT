@@ -76,6 +76,31 @@ __global__ void matvec(const B* x,const B* w,B* y,int n,int k) {
     if(!threadIdx.x) y[blockIdx.y*n+col]=B(acc);
 }
 
+
+inline bool stream_projection(int rows,int n,int k) {
+    // Each CTA owns four complete output columns. Each warp advances
+    // eight 32-element stripes without a masked read.
+    return rows==1 && n%4==0 && k%256==0;
+}
+// Hide memory latency on single-row projections without changing K order.
+__global__ void stream_row(const B* __restrict__ x,const B* __restrict__ w,B* y,int k) {
+    int col=blockIdx.x*4+threadIdx.y;
+    w+=size_t(col)*k;
+    float acc=0;
+    for(int i=threadIdx.x;i<k;i+=256) {
+        B a[8],b[8];
+        #pragma unroll
+        for(int j=0;j<8;++j) {
+            a[j]=x[i+j*32];
+            b[j]=__ldcs(w+i+j*32);
+        }
+        #pragma unroll
+        for(int j=0;j<8;++j)
+            acc=fmaf(float(a[j]),float(b[j]),acc);
+    }
+    acc=sum(acc);
+    if(!threadIdx.x) y[col]=B(acc);
+}
 // Complete 16-row tiles use ordinary row-major SafeTensors weights.
 // Reuse each fragment across neighboring tiles without reordering the K reduction.
 template<int Side>
@@ -103,7 +128,11 @@ __global__ void tiles(const B* x,const B* w,B* y,int n,int k) {
         __syncwarp();
     }
 }
-inline void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+inline void linear(const B* x,const B* w,B* y,int rows,int n,int k,bool streaming=false) {
+    if(streaming && stream_projection(rows,n,k)) {
+        stream_row<<<n/4,dim3(32,4)>>>(x,w,y,k);
+        return;
+    }
     int bulk=n%16 ? 0 : rows/16*16;
     int wide=n%32 ? 0 : bulk/32*32;
     if(wide) tiles<2><<<dim3(n/32,wide/32),32>>>(x,w,y,n,k);

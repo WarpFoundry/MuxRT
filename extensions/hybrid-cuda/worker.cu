@@ -59,6 +59,7 @@ class Decoder final : public llm::Generation {
     // Only the aligned ungrouped scan plan uses fused intermediates.
     // One policy covers all windows, partial grants and decode replays.
     bool fused=false;
+    bool streaming=false;
 #ifdef MUXRT_ALIGNED_PREFILL
     bool aligned_scan=false;
 #endif
@@ -71,18 +72,21 @@ class Decoder final : public llm::Generation {
     #ifdef MUXRT_HYBRID_LT
     std::optional<muxrt::cuda::Bf16Lt> plans;
     #endif
+    #endif
     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+        int bulk=0;
+        #ifdef MUXRT_HYBRID_CUBLAS
         // Preserve the scalar reduction on incomplete tiles and decode rows.
-        int bulk=gemm && n%16==0 ? rows/16*16 : 0;
+        bulk=gemm && n%16==0 ? rows/16*16 : 0;
         if(bulk) {
             #ifdef MUXRT_HYBRID_LT
             if(!plans->product(w,x,y,n,bulk,k))
             #endif
                 gemm->product(w,x,y,n,k,bulk);
         }
-        if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k);
+        #endif
+        if(rows>bulk) hybrid::linear(x+bulk*k,w,y+bulk*n,rows-bulk,n,k,streaming);
     }
-    #endif
     std::vector<Block> layers;
     const B *embedding,*scale;
     B *scratch,*logits;
@@ -472,6 +476,7 @@ public:
         // inputs across lanes. Inspect once outside graph capture.
         muxrt_cuda_device_v1 hardware{};
         check(muxrt::cuda::inspect_device(hardware));
+        streaming=hardware.major==12 && hardware.minor==0;
         muxrt::cuda::LaunchProfile tile;
         check(tile.inspect(attend_tile<8>,256,0,&hardware));
         attention_blocks=hardware.sms*tile.blocks_per_sm;

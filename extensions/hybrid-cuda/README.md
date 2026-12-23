@@ -38,6 +38,20 @@ smaller of 8192 and the model limit. For greedy decoding the GPU selects the win
 Other sampling policies still receive the full vocabulary. The fixed pool
 reserves prompt scratch and per-head controls when loading the plan.
 
+## Single-row projection policy
+
+The CUDA worker reads device capability once when the instance starts.
+On SM120 it streams weights for a single activation row with an input
+width divisible by 256 and an output width divisible by four. Each warp
+loads eight stripes before consuming them in the original FP32 FMA order.
+The output stays BF16. The plan needs no repacked weights, extra workspace
+or model identifiers. Partial matrix grants that require the matrix
+reduction order continue to use the original fragment path.
+
+Other shapes and devices retain the existing projection path. Run
+`check-tiles.cu` to check bitwise equality against the scalar schedule,
+including incomplete stripe and output groups.
+
 For fresh greedy prompts, the worker can replay a CUDA graph for the
 entire prefill. The key includes the session slot, exact row count and
 whether the caller wants a log probability. The first matching request

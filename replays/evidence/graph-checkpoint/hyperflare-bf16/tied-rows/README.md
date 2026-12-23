@@ -107,3 +107,5 @@ Run `bash throughput/check.sh "$QUESTIONS"` here. The script verifies the
 same host, client, workers, inputs and peer binary as above and recomputes
 both negative verdicts. Expect exit 1. These controls are separate from
 the default-policy timing ranges.
+
+The [fresh-process comparison](../isolated-starts/) checks the same workload after starting a separate Hyperflare process for each import.

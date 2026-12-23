@@ -73,6 +73,7 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 | 4B | 185 | 189 | 4 | 13,490 | — |
 
 - **0.8B** used alternating requests, two service starts and both AxonMill imports with optional layer views disabled. All 48 latency comparisons passed. Both runs failed the strict repeatability check because Hyperflare returned different log probabilities for identical choices.
+- **Fresh reference processes** were also tested on 0.8B. Each additional run passed all 24 latency comparisons. The preflight passed the score check, while the installed archive run saw one peer score change. These results are separate from the table.
 - **2B and 4B** used direct imports with full layer views. One MuxRT run is compared with two earlier Hyperflare runs on the same GPU. Both models lost reference answers. At 512 input tokens, the 4B first token was about 0.5 ms slower.
 
 [Measurements and test configuration](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)

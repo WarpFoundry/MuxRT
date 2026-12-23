@@ -1,0 +1,11 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -508,0 +509 @@
++        if(std::getenv("AUDIT_ROUND")) fused=false;
+@@ -549,0 +551 @@
++            if(auto mode=std::getenv("AUDIT_STAGE")) { l.ffn_matrix=std::string(mode)=="ffn"; l.mixer_matrix=std::string(mode)=="mixer"; }
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -550 +550 @@
+-            float angle=(first+row)*powf(theta,-2.f*i/span);
++            float angle=(first+row)*(1.f/powf(theta,2.f*i*(1.f/span)));

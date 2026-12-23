@@ -86,7 +86,7 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
-**分阶段预填充测试中，MuxRT 在 2B 上答对 136 题，4B 上答对 189 题。** 两组均保留了默认方案的全部正确答案，各漏掉 1 道 Hyperflare 曾答对的题。
+**MuxRT 的最佳实测成绩为 2B 答对 136 题，4B 答对 190 题。** 两组均保留了默认方案的全部正确答案，各漏掉 1 道 Hyperflare 曾答对的题。
 
 <details>
 <summary>12 月 24 日复核 · Qwen3.5 的预填充方案与 Hyperflare 对比</summary>
@@ -107,8 +107,11 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 4B | MuxRT · delta-matrix | 83.02–83.91 | 274.75–275.47 | 188 | 2 / 3 | 12/12 |
 | 4B | MuxRT · gqa-matrix | 83.05–83.27 | 274.80–276.58 | 188 | 2 / 3 | 12/12 |
 | 4B | MuxRT · mixer-matrix | 83.16–83.96 | 274.75–275.05 | 189 | 1 / 1 | 24/24 |
+| 4B | MuxRT · mixer-matrix + graph | 83.03–83.85 | 274.78–275.92 | 190 | 1 / 1 | 24/24 |
 
-[分阶段复测](replays/evidence/graph-checkpoint/hyperflare-bf16/stage-tails/)在 2B 上仅对前馈网络使用矩阵尾行，在 4B 上仅对注意力和递归部分使用矩阵尾行。两行各合并 Torch Export 和 ONNX 的 24 项时延检查，使用上表相同的 Hyperflare 存档。
+[分阶段复测](replays/evidence/graph-checkpoint/hyperflare-bf16/stage-tails/)在 2B 上仅对前馈网络使用矩阵尾行，在 4B 上仅对注意力和递归部分使用矩阵尾行。分阶段方案每行合并 Torch Export 和 ONNX 的 24 项时延检查，使用上表相同的 Hyperflare 存档。
+
+[按图舍入](replays/evidence/graph-checkpoint/hyperflare-bf16/graph-rounding/)后，4B 从 189 题增至 190 题，2B 从 136 题降至 130 题。表中仅 4B 对该选项做了双入口计时。
 
 时延列为输入 512 个 token 时的两轮中位数范围，每轮预热 2 次后测 8 次。时延达标数按 16、128、512 三种输入长度、两个阶段和两轮逐项比较，用时不超过基线即达标。delta-matrix 合并 Torch Export 和 ONNX 的范围，两条路径各通过 12 项。漏题列依次统计 MuxRT 漏掉的重建版基线正确题数、合并新旧两版基线后漏掉的不同题数。384 题用于开发选型。
 

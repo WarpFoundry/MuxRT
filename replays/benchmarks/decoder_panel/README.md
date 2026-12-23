@@ -594,6 +594,14 @@ one array of 16 [ID, raw logit] pairs per request, in the same order as
 the peer JSON Lines. Keep results separate from normal archives. AxonMill
 rank_alignment compares both captures with the paired and historical runs.
 
+Set `MUXRT_RANK_REFERENCE` to a second fresh path to recompute the same
+16 rows from the original embedding file. The worker reads the final
+BF16 hidden vector after greedy selection and accumulates each dot product
+in FP64 on the CPU. Each line preserves the GPU rank order. The raw host
+scores help separate rounding at the classifier from earlier changes in
+hidden state. They cover only the selected rows and do not affect sampling.
+The diagnostic also works with the default build without `--trial-prefill`.
+
 ### Check score changes when request order reverses
 
 Use an installed decoder with a trusted deployment and a launcher that

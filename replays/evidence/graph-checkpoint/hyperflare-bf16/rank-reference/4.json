@@ -1,0 +1,48 @@
+{
+  "ties": 21,
+  "correct": 185,
+  "lost": [
+    {
+      "id": 4997,
+      "gap": 0,
+      "alternate": true,
+      "margin": 0,
+      "ref_correct": true
+    },
+    {
+      "id": 8920,
+      "gap": 0.125,
+      "alternate": true,
+      "margin": 0.003411986632272601,
+      "ref_correct": false
+    },
+    {
+      "id": 11095,
+      "gap": 0,
+      "alternate": false,
+      "margin": 0,
+      "ref_correct": true
+    },
+    {
+      "id": 10802,
+      "gap": 0.125,
+      "alternate": false,
+      "margin": 0.0999773470684886,
+      "ref_correct": false
+    }
+  ],
+  "alternate_correct": 189,
+  "alternate_lost": [
+    11095,
+    10802
+  ],
+  "changes": 10,
+  "regressions": [],
+  "changed_by_reference": 10,
+  "changed_without_tie": 0,
+  "max_error": 0.062481901462888345,
+  "reference_top_correct": 187,
+  "reference_top_regressions": [
+    10853
+  ]
+}

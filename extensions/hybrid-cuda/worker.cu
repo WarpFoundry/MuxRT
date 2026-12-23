@@ -467,7 +467,7 @@ class Decoder final : public llm::Generation {
             *row.greedy_token=int(~unsigned(pick.winner));
 #ifdef MUXRT_CAPTURE_RANKS
             // Copy only after CUDA graph replay and the normal greedy readback.
-            ranks.record(logits,s.vocab,*row.greedy_token);
+            ranks.record(logits,s.vocab,*row.greedy_token,unit,s.hidden);
 #endif
             if(row.greedy_logprob) *row.greedy_logprob=pick.logprob;
             return {};
@@ -483,6 +483,9 @@ public:
         :Generation({unsigned(cp.shape.vocab),unsigned(cp.shape.context),unsigned(cp.shape.sessions),
                      unsigned(cp.shape.context),unsigned(cp.shape.chunk),unsigned(cp.shape.chunk*cp.shape.sessions),1,0,true,projection_rows,true}),
          s(cp.shape),decode(s.sessions*2) {
+#ifdef MUXRT_CAPTURE_RANKS
+        ranks.bind(cp.embedding);
+#endif
         // Keep enough independent work to fill the device before sharing
         // inputs across lanes. Inspect once outside graph capture.
         muxrt_cuda_device_v1 hardware{};

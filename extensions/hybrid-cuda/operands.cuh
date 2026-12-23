@@ -1,6 +1,7 @@
 #pragma once
 
 #ifdef MUXRT_CAPTURE_RANKS
+#include <fstream>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -10,9 +11,23 @@
 namespace hybrid {
 class RankedOutput {
     std::FILE* file=nullptr;
+    std::FILE* reference=nullptr;
+    std::ifstream table;
+    std::streamoff base=0;
 public:
-    ~RankedOutput() { if(file) std::fclose(file); }
-    void record(const B* logits,int vocab,int winner) {
+    ~RankedOutput() {
+        if(file) std::fclose(file);
+        if(reference) std::fclose(reference);
+    }
+    void bind(const Tensor& embedding) {
+        if(auto path=std::getenv("MUXRT_RANK_REFERENCE")) {
+            table.open(embedding.file,std::ios::binary);
+            base=embedding.offset;
+            if(!table || !(reference=std::fopen(path,"wx")))
+                throw std::runtime_error("expected readable embedding and fresh reference file");
+        }
+    }
+    void record(const B* logits,int vocab,int winner,const B* unit,int hidden) {
         constexpr int width=16;
         const char* path=std::getenv("MUXRT_RANKED");
         if(vocab<width || !path || (!file && !(file=std::fopen(path,"wx"))))
@@ -32,6 +47,25 @@ public:
             if(std::fprintf(file,"%c[%d,%.9g]",j?',':'[',scores[j].second,-scores[j].first)<0)
                 throw std::runtime_error("rank write failed");
         if(std::fprintf(file,"]\n")<0 || std::fflush(file)) throw std::runtime_error("rank flush failed");
+        if(!reference) return;
+        // Compare only the selected rows. Read original BF16 weights independently
+        // of the resident codec and accumulate in column order on the host.
+        std::vector<B> x(hidden), row(hidden);
+        const auto bytes=std::streamsize(hidden)*sizeof(B);
+        if(cudaMemcpy(x.data(),unit,bytes,cudaMemcpyDeviceToHost)!=cudaSuccess)
+            throw std::runtime_error("rank input copy failed");
+        for(int j=0;j<width;++j) {
+            int id=scores[j].second;
+            table.seekg(base+id*bytes);
+            if(!table.read(reinterpret_cast<char*>(row.data()),bytes))
+                throw std::runtime_error("short rank reference row");
+            double dot=0;
+            for(int k=0;k<hidden;++k) dot+=double(float(x[k]))*double(float(row[k]));
+            if(!std::isfinite(dot) || std::fprintf(reference,"%c[%d,%.17g]",j?',':'[',id,dot)<0)
+                throw std::runtime_error("invalid rank reference");
+        }
+        if(std::fprintf(reference,"]\n")<0 || std::fflush(reference))
+            throw std::runtime_error("rank reference flush failed");
     }
 };
 }

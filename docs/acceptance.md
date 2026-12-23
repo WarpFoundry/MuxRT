@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**双会话分块（2026-12-24）**　[三个规模共 48 条并发请求](../replays/evidence/graph-checkpoint/hyperflare-bf16/two-sessions/)分别与串行基准比较，144 个位置的 token 和对数概率完全一致。每档有 866 次预填充步骤参与双会话调度，未测并发吞吐。
+
 **共享词表显存（2026-12-24）**　[关闭可选层缓存的前后对比](../replays/evidence/graph-checkpoint/hyperflare-bf16/tied-allocation/)中，0.8B、2B、4B 的显存采样峰值分别下降 128、224、320 MiB，90 条响应逐字节一致。默认配置另测 2,484 条响应，token 和对数概率与前版一致。2B、4B 对比存档 Hyperflare 的时延检查均通过，仍分别漏掉 2、3 道对照正确题。
 
 **尾行权重复用（2026-12-23）**　[三个规模的交叉复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/warp-tiles/)覆盖 128 至 143 个 token。输入 143 个 token 时，首 token 时延相对前版分别降低 24.1%、29.5%、30.3%。每个规模另测 828 条直接导入响应，生成 ID 和对数概率全部与前版一致。2B 和 4B 与存档对照分别通过 12 项时延检查，正确答案保留仍未通过。

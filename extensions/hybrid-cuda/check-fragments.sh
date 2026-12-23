@@ -4,6 +4,7 @@ set -euo pipefail
 host=${1:?host}
 deployment=${2:?deployment with two sessions and context 1024}
 panel=${3:?timing prompts}
+[[ $# == 3 || $# == 4 ]] || exit 2
 model=$(jq -er .model "$deployment/package/muxrt_model.json")
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
@@ -19,13 +20,13 @@ jq -c '.input.prefill_chunk=512' "$work/requests" |
     "$host" stream "$deployment/deploy.json" --reuse >"$work/base"
 jq -sc 'map(.trace=true)| (., (reverse|map(.id=((.id|tonumber)+8|tostring)))) | range(0;8;2) as $i | .[$i:$i+2]' "$work/requests" |
     "$host" run "$deployment/deploy.json" >"$work/pairs"
-jq -es --slurpfile base "$work/base" '
-    if ($base|length)!=8 or length!=16 or
-       (map(.id|tonumber)|sort)!=[range(16)] or
-       any(.[]; (.ok.token_ids|length)!=3 or (.ok.token_logprobs|length)!=3 or
-           (any(.trace[]; .batch_width==2)|not))
-    then error("incomplete two-slot run") else . end |
-    {requests:length,changed:map(select(.ok!=$base[(.id|tonumber)%8].ok)|.id)}
-' "$work/pairs" >"$work/report"
+jq -n --slurpfile base "$work/base" --slurpfile cases "$work/requests" --slurpfile pairs "$work/pairs" '
+    {base:[$base[].ok], cases:[$cases[].input|{length:(.input_ids|length),cap:.prefill_chunk}],
+     pairs:[$pairs[]|{id,ok,trace:[.trace[]|{phase,batch_width,resources:{cached_tokens:.resources.cached_tokens}}]}]}
+' >"$work/capture"
+jq -e -f "$(dirname "$0")/check-fragments.jq" "$work/capture" >"$work/report"
+if [[ $# == 4 ]]; then
+    (set -C; gzip -nc "$work/capture" >"$4")
+fi
 cat "$work/report"
 jq -e '.changed==[]' "$work/report" >/dev/null

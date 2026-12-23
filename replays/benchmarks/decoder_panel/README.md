@@ -399,6 +399,12 @@ device timer. The remaining functional checks still exercise the normal
 planner, including optional layouts and shared deployments. Without either
 flag the original shared-peer procedure and deployment defaults apply.
 
+For a separate multi-session check, run `bash base-budget.sh HOST IMPORT_DIR`
+on a fresh single-model CUDA import. The script updates its deployment file.
+It reserves the weights and workspace once and the per-session state for
+every imported slot. The host must resolve the capped deployment without
+optional layer views.
+
 The full standard check also requires workers with native continuation
 support. It reruns the five scored prompts on each graph import and the
 direct checkpoint after the timed comparison. The three reports must

@@ -474,8 +474,12 @@ and recurrence even on a one-row tail. Only new rows consume input IDs. A compat
 trial stores up to 16 filtered rows and their controls per recurrent layer
 and slot. The matrix state advances at a tile or window boundary. Reimport
 the deployment to reserve the new state groups. Run
-`bash extensions/hybrid-cuda/check-fragments.sh HOST DEPLOYMENT PROMPTS`
-with two slots and a context of 1024 to verify short grants, and
+`bash extensions/hybrid-cuda/check-fragments.sh HOST DEPLOYMENT PROMPTS [TRACE.json.gz]`
+with two slots and a context of 1024. It checks both request orders against
+serial execution, including scores, prefill progress and two decode steps.
+The optional trace contains the minimal fields for replay with
+`gzip -dc TRACE.json.gz | jq -e -f extensions/hybrid-cuda/check-fragments.jq`.
+Check that the reported `changed` array is empty. Use
 `bash extensions/hybrid-cuda/check-windows.sh HOST DEPLOYMENT PROMPTS`
 with the trial deployment and timing panel to check greedy ID and score
 stability across splits. Use the [full panel replay](../../replays/evidence/graph-checkpoint/hyperflare-bf16/window-rounding/)

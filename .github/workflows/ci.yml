@@ -29,6 +29,8 @@ jobs:
           bash replays/benchmarks/decoder_panel/test-quality.sh
           bash replays/benchmarks/decoder_panel/test-paired.sh
           bash replays/benchmarks/decoder_panel/test-memory.sh
+          bash replays/benchmarks/decoder_panel/test-base-budget.sh
+          bash extensions/hybrid-cuda/test-fragments.sh
           bash replays/benchmarks/decoder_panel/test-stage-input.sh
           bash replays/benchmarks/decoder_panel/test-capture-worker.sh
           bash replays/benchmarks/decoder_panel/test-panel-windows.sh

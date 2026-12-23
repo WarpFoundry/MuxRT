@@ -8,8 +8,10 @@ pool=$("$host" resolve "$file" | jq -er '
     if (.plans|length)==1 then .compute_devices[.plans[0].compute[0]].pool_domain
     else error("expected one plan") end')
 limit=$(jq -er '.targets.cuda |
+    .max_sessions as $slots |
+    if ($slots|type!="number" or .<1 or .!=floor) then error("invalid session count") else . end |
     [.resident_mib,.session_mib,.work_mib] | map(.["$device"]) |
-    if all(.[];type=="number" and .>=0) then add else error("missing CUDA budget") end' \
+    if all(.[];type=="number" and .>=0) then .[0] + .[1]*$slots + .[2] else error("missing CUDA budget") end' \
     "$dir/package/muxrt_model.json")
 tmp=$(mktemp "$dir/.base.XXXXXXXX.json")
 trap 'rm -f "$tmp"' EXIT

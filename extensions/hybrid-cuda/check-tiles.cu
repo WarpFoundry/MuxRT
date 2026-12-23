@@ -346,8 +346,11 @@ int main() try {
         projection_case(tail+16,144,2560,false);
         projection_case(tail,131,2032,false);
         projection_case(tail+32,128,9216,false);
+        projection_case(tail+16,1024,2560,false);
+        projection_case(tail,1032,2048,tail==1);
+        projection_case(tail,1028,1024,tail==1);
     }
-    puts("54 streaming, partial-tile and fallback projection shapes matched");
+    puts("99 streaming, partial-tile and fallback projection shapes matched");
     grouped_case(16,2,128,128,1);
     grouped_case(3,3,64,32,17);
     grouped_case(2,4,96,48,64);

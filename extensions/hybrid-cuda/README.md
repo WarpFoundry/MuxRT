@@ -38,7 +38,7 @@ smaller of 8192 and the model limit. For greedy decoding the GPU selects the win
 Other sampling policies still receive the full vocabulary. The fixed pool
 reserves prompt scratch and per-head controls when loading the plan.
 
-## Single-row projection policy
+## Projection policy for single rows and partial tiles
 
 The CUDA worker reads device capability once when the instance starts.
 On SM120 it streams weights for a single activation row with an input
@@ -47,6 +47,12 @@ loads eight stripes before consuming them in the original FP32 FMA order.
 The output stays BF16. The plan needs no repacked weights, extra workspace
 or model identifiers. Partial matrix grants that require the matrix
 reduction order continue to use the original fragment path.
+
+For six through fifteen leftover rows on SM120, a warp computes four
+rows and two columns together when the input width is divisible by 256
+and the output width is divisible by eight with at least 1,024 columns.
+This reuses both inputs and weights in registers. Each result retains
+its own accumulator and the same warp reduction as a single row.
 
 Other shapes and devices retain the existing projection path. Run
 `check-tiles.cu` to check bitwise equality against the scalar schedule,

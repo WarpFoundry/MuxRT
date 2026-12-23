@@ -66,7 +66,7 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 | 4B | 128 | 28.25–28.27 | 45.36–45.41 | 272.28–272.33 | 312.39–312.59 |
 | 4B | 512 | 83.12–83.16 | 84.47–84.83 | 275.08–275.35 | 312.98–313.08 |
 
-**Partial prefill tiles.** The table above uses lengths divisible by 16. In a separate [128–143 token sweep](replays/evidence/graph-checkpoint/hyperflare-bf16/partial-prefill/), grouping partial rows reduced 4B first-token time at 143 tokens from 254.20–254.21 ms to 104.29–104.39 ms compared with the previous MuxRT worker. The 128-token case still took about 30 ms.
+**Other input lengths.** The table uses lengths divisible by 16. In a separate [128–143 token sweep](replays/evidence/graph-checkpoint/hyperflare-bf16/warp-tiles/), sharing weights across partial rows reduced first-token latency at 143 tokens by 24.1% on 0.8B, 29.5% on 2B and 30.3% on 4B compared with the previous MuxRT worker. On 4B that took latency from 102.53–102.68 to 71.54–71.56 ms. At 128 tokens the same build was slightly slower on 4B.
 
 **Correct answers out of 384 and sampled GPU memory.** The panel was used for plan selection. “Lost” counts answers Hyperflare got right and MuxRT missed. A dash means no comparable memory sample was recorded.
 

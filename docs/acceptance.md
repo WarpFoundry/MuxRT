@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**尾行权重复用（2026-12-23）**　[三个规模的交叉复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/warp-tiles/)覆盖 128 至 143 个 token。输入 143 个 token 时，首 token 时延相对前版分别降低 24.1%、29.5%、30.3%。每个规模另测 828 条直接导入响应，生成 ID 和对数概率全部与前版一致。2B 和 4B 与存档对照分别通过 12 项时延检查，正确答案保留仍未通过。
+
 **分块与后续解码（2026-12-23）**　[三个规模共 3,456 次请求](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-decode/)使用 512、256、127 三种预填充上限。每次返回的三个 token 和对数概率均跨上限一致。首 token 也复现了历史错题，本项仅验证内部一致性。
 
 **2B 双图交替复核（2026-12-23）**　[两种驻留配置](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-2b/)各通过 24 项时延检查。默认设置采样显存 5,776 MiB，基础模式 3,792 MiB，对照端 3,814 MiB。两种设置均漏掉对照答对的 7324、7152，历史对照另有 11012。基础模式测试中第 4896 题的 Hyperflare 对数概率不同。两种配置均未通过发布验收。

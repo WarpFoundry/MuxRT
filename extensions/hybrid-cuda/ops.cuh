@@ -135,6 +135,39 @@ __global__ void tiles(const B* x,const B* w,B* y,int n,int k) {
         __syncwarp();
     }
 }
+// A warp shares each weight across four rows and each input across two
+// columns. Mask the final stores and reuse row zero for absent inputs.
+// Each lane visits the same K indices in the same order as stream_row.
+__global__ void stream_tile(const B* __restrict__ x,const B* __restrict__ w,B* y,int rows,int k) {
+    const int n=gridDim.y*8, col=blockIdx.y*8+threadIdx.y*2;
+    const int row=blockIdx.x*4;
+    x+=row*k;
+    w+=size_t(col)*k;
+    float acc[4][2]={};
+    for(int i=threadIdx.x;i<k;i+=128) {
+        #pragma unroll
+        for(int s=0;s<4;++s) {
+            float a[4],b[2];
+            #pragma unroll
+            for(int r=0;r<4;++r) a[r]=float(x[(row+r<rows?r:0)*k+i+s*32]);
+            #pragma unroll
+            for(int c=0;c<2;++c) b[c]=float(__ldcs(w+c*k+i+s*32));
+            #pragma unroll
+            for(int r=0;r<4;++r) {
+                #pragma unroll
+                for(int c=0;c<2;++c) acc[r][c]=fmaf(a[r],b[c],acc[r][c]);
+            }
+        }
+    }
+    #pragma unroll
+    for(int r=0;r<4;++r) {
+        #pragma unroll
+        for(int c=0;c<2;++c) {
+            float v=sum(acc[r][c]);
+            if(!threadIdx.x && row+r<rows) y[(row+r)*n+col+c]=B(v);
+        }
+    }
+}
 inline void linear(const B* x,const B* w,B* y,int rows,int n,int k,bool streaming=false) {
     int bulk=n%16 ? 0 : rows/16*16;
     int wide=n%32 ? 0 : bulk/32*32;
@@ -143,6 +176,8 @@ inline void linear(const B* x,const B* w,B* y,int rows,int n,int k,bool streamin
     int tail=rows-bulk;
     if(streaming && stream_projection(rows,n,k))
         stream_row<<<n/4,dim3(32,4)>>>(x,w,y,k);
+    else if(streaming && tail>=6 && tail<16 && n>=1024 && n%8==0 && n/8<=65535 && k%256==0)
+        stream_tile<<<dim3((tail+3)/4,n/8),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,tail,k);
     else if(streaming && tail>1 && n/4<=65535 && stream_projection(1,n,k))
         stream_row<true><<<dim3(tail,n/4),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,k);
     else if(tail)

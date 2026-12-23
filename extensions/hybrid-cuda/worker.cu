@@ -72,8 +72,9 @@ class Decoder final : public llm::Generation {
         if(!matrix && rows==1 && projections.run(x,w,y,n,k)) return;
         int bulk=0;
         #ifdef MUXRT_HYBRID_CUBLAS
-        // Complete tiles can use the full-reduction GEMM in either plan.
-        bulk=gemm && n%16==0 ? rows/16*16 : 0;
+        // The matrix plan can include the last partial tile in the same
+        // GEMM. Keep short grants on the explicit fragment reduction.
+        if(gemm && n%16==0 && rows>=16) bulk=matrix ? rows : rows/16*16;
         if(bulk) {
             #ifdef MUXRT_HYBRID_LT
             if(!plans->product(w,x,y,n,bulk,k))
@@ -109,12 +110,7 @@ class Decoder final : public llm::Generation {
                   group.weight+size_t(group.width)*s.hidden==it->weight &&
                   group.output+group.width==it->output)
                 group.width+=(it++)->width;
-            if(mixed) {
-                int bulk=group.width%16 ? 0 : rows/16*16;
-                if(bulk) linear(x,group.weight,group.output,bulk,group.width,s.hidden);
-                if(rows>bulk) matrix_tail(x+bulk*s.hidden,group.weight,group.output+bulk*group.width,
-                                          rows-bulk,group.width,s.hidden);
-            } else linear(x,group.weight,group.output,rows,group.width,s.hidden);
+            linear(x,group.weight,group.output,rows,group.width,s.hidden,mixed);
         }
     }
     void mix(const Block& l,B* x,B* y,B* tmp,int n,int slot,int first,const DecodeInput* step,int live,int original,bool matrix) {
@@ -390,14 +386,13 @@ class Decoder final : public llm::Generation {
                 CAPTURE(9,y,live,s.hidden);
                 residual_norm(x+total-count,y,l.post,unit,s.hidden,s.eps,live);
                 CAPTURE(10,unit,live,s.hidden);
-                // Reuse unused mixer space for the compact result. Keep
-                // incomplete rows on the original projection schedule.
+                // Pack the same rows that share the projection schedule.
                 B* activation=gate;
                 const int elements=live*s.inner;
-                const int tiled=live/16*16;
+                const int tiled=matrix && live>=16 ? live : live/16*16;
                 if(tiled && l.up==l.gate+size_t(s.inner)*s.hidden &&
                    3ull*total+3ull*elements<=s.scratch()) {
-                    linear(unit,l.gate,gate,tiled,2*s.inner,s.hidden);
+                    linear(unit,l.gate,gate,tiled,2*s.inner,s.hidden,matrix);
                     activation=gate+2*elements;
                     int bulk=tiled*s.inner;
                     packed_activation<<<(bulk+2047)/2048,256>>>(gate,activation,s.inner,bulk);

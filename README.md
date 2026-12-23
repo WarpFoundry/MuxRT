@@ -76,6 +76,8 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 
 **Other input lengths.** The table uses lengths divisible by 16. In a separate [128–143 token sweep](replays/evidence/graph-checkpoint/hyperflare-bf16/warp-tiles/), sharing weights across partial rows reduced first-token latency at 143 tokens by 24.1% on 0.8B, 29.5% on 2B and 30.3% on 4B compared with the previous MuxRT worker. On 4B that took latency from 102.53–102.68 to 71.54–71.56 ms. At 128 tokens the same build was slightly slower on 4B.
 
+On 4B, the [optional matrix-tail plan](replays/evidence/graph-checkpoint/hyperflare-bf16/whole-prefill/) reduced first-token latency at 143 tokens from **71.40–72.01 to 38.97–39.13 ms** compared with the MuxRT default. At 128 tokens it was 1.5% slower on average. The plans chose different first tokens on 2 of 160 prompts. The Hyperflare comparison above uses the default 4B plan.
+
 **Correct answers out of 384 and sampled GPU memory.** The panel was used for plan selection. “Lost” counts answers Hyperflare got right and MuxRT missed. A dash means no comparable memory sample was recorded.
 
 | Model | MuxRT correct | Hyperflare correct | Lost | MuxRT MiB | Hyperflare MiB |

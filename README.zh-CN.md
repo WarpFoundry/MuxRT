@@ -76,6 +76,8 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 
 **其他输入长度**。上表的输入长度都能被 16 整除。另在 [128–143 token 逐长度测试](replays/evidence/graph-checkpoint/hyperflare-bf16/warp-tiles/)中，与上一版 MuxRT 相比，预填充尾行共享权重读取后，输入 143 个 token 时 0.8B、2B、4B 的首 token 时延分别降低了 24.1%、29.5%、30.3%。其中 4B 从 102.53–102.68 毫秒降至 71.54–71.56 毫秒。输入 128 个 token 时，4B 的时延则略有增加。
 
+另测 4B 的[可选矩阵尾行方案](replays/evidence/graph-checkpoint/hyperflare-bf16/whole-prefill/)，输入 143 个 token 时，首 token 延迟从 MuxRT 默认方案的 **71.40–72.01 毫秒降至 38.97–39.13 毫秒**。输入 128 个 token 时，平均慢了 1.5%。两种方案在 160 个输入中有 2 个首 token 不同。上表与 Hyperflare 对比时，4B 使用默认方案。
+
 **384 题答对数与显存采样峰值**。该题集参与过执行计划筛选。“丢失正确题”指 Hyperflare 答对而 MuxRT 答错的题数。横线表示缺少可比的显存采样。
 
 | 模型 | MuxRT 答对 | Hyperflare 答对 | 丢失正确题 | MuxRT MiB | Hyperflare MiB |

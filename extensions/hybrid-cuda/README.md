@@ -65,7 +65,11 @@ including incomplete stripe and output groups.
 Build a separate worker with `bash extensions/hybrid-cuda/build.sh OUTPUT --matrix-tails`.
 This option applies matrix accumulation to the final incomplete projection
 tile of every multi-token prefill window. It keeps the classifier and
-single-token decode path unchanged. The original window selects the
+single-token decode path unchanged. With full-reduction cuBLAS available,
+a projection with at least 16 rows and a multiple of 16 output columns
+can process all live rows in one GEMM, including the packed gate and up
+projection. Shorter grants use explicit matrix fragments without padding.
+The original window selects the
 policy even if a scheduler grant contains just one row. The compiled
 worker applies to both checkpoint formats and every model it loads.
 Use independent deployments for comparisons. Verify the choice on the
@@ -224,8 +228,8 @@ widths. Full prompt and answer replays remain separate.
 ### Projection plans
 
 When both CUDA BLAS headers are present the worker can select a cuBLASLt
-plan per output width, prompt tile count and reduction width. Only full
-BF16 tiles with 256-byte aligned views enter the lookup. The search
+plan per output width, live GEMM row count and reduction width. Views
+must have 256-byte aligned addresses. The search
 permits a wider set of algorithms, then rejects any result that needs
 scratch. Split reductions are disabled. A missing optional library,
 unsupported shape or unaligned view falls back to the original projection.
@@ -234,8 +238,10 @@ The worker owns layouts for its lifetime and binds fresh addresses at
 each call. The shared loader does not require a link-time BLAS dependency.
 
 Run the following from the repository root on a CUDA 13 test host with
-the optional BLAS package installed. It compares 48 shapes at two base
-offsets, checks the unaligned fallback and exits 2 if none ran via Lt.
+the optional BLAS package installed. It compares 208 shapes at two base
+offsets, checks the unaligned fallback and exits 2 if no partial tile ran
+via Lt. For partial tiles it also compares the unsplit projection with
+a complete-tile GEMM followed by the fragment reduction.
 
 ```sh
 nvcc -O3 -std=c++17 --default-stream per-thread -arch=native \

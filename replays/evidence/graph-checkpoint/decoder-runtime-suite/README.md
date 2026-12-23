@@ -47,3 +47,8 @@ rc=0
   > replay.json || rc=$?
 test "$rc" = 1 && cmp replay.json "$D/suite.json"
 ```
+
+Run `bash summary.sh` here to regenerate the historical README rows from
+`suite.json`. Each pair lists the external engine first. Multiply MuxRT
+first-token time by the recorded latency ratio to recover the peer time.
+Divide MuxRT decode throughput by the decode ratio to recover peer throughput.

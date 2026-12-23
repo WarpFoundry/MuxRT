@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # Sequential captures for an explicitly scheduled pair on one GPU.
 set -euo pipefail
-[[ $# == 5 ]] || { echo "expected HOST PAIR_DIR BUILD_JSON QUESTIONS NEW_DIR" >&2; exit 2; }
+launcher=
+if [[ ${1:-} == --fresh-peer ]]; then
+    core=$(realpath -e "${2:?reference core}")
+    launcher=$(realpath -e "${3:?reference launcher}")
+    [[ -d $core/weights && -f $launcher && -x $launcher ]] || exit 2
+    shift 3
+fi
+[[ $# == 5 ]] || { echo "expected [--fresh-peer CORE LAUNCHER] HOST PAIR_DIR BUILD_JSON QUESTIONS NEW_DIR" >&2; exit 2; }
 host=$(realpath -e "$1")
 root=$(realpath -e "$2")
 build=$(realpath -e "$3")
@@ -13,7 +20,8 @@ base=$(realpath "$here/../../evidence/graph-checkpoint")
 ref=$base/hyperflare-bf16/direct-2b-4b
 work=$(mktemp -d)
 stage=
-trap 'find "$work" -depth -delete; if [[ -n $stage ]]; then find "$stage" -depth -delete; fi' EXIT
+source "$here/peer-session.sh"
+trap 'stop_peer; find "$work" -depth -delete; if [[ -n $stage ]]; then find "$stage" -depth -delete; fi' EXIT
 stage=$(mktemp -d "$(dirname "$out")/.pair.XXXXXXXX")
 export MUXRT_CACHE=$work/cache CUDA_CACHE_PATH=$work/cuda
 cd "$work"
@@ -43,12 +51,30 @@ fingerprint() {
         sha256sum <"$f" | cut -d" " -f1
     done
 }
+if [[ -n $launcher ]]; then
+    go build -o audit "$here/weights/main.go"
+    ./audit "$root/pt2/model.safetensors" "$core/weights" >"$stage/weights.json"
+fi
+# Run a whole panel per process to keep only one model resident at a time.
+capture_reference() {
+    local graph=$1 port=18789 out=$stage dir=$stage/$1
+    mkdir "$dir"
+    start_peer
+    verify_reference "$ref" "$core"
+    ./solo peer - - "$root/$graph/tokenizer.json" samples.json questions.json >"$dir/peer.json"
+    peer_identity "$owned_peer" | cmp - "$dir/peer.identity"
+    stop_peer
+}
 fingerprint >before
 for kind in pt2 onnx; do
     name=$(jq -er .model "$kind/package/muxrt_model.json")
     ./solo "$host" "$work/$kind/deploy.json" "$name" "$root/$kind/tokenizer.json" \
         "$work/samples.json" "$work/questions.json" >"$stage/$kind.json"
+    if [[ -n $launcher ]]; then capture_reference "$kind"; fi
 done
+if [[ -n $launcher ]]; then
+    ./audit "$root/onnx/model.safetensors" "$core/weights" | cmp - "$stage/weights.json"
+fi
 fingerprint >after
 cmp before after
 # Bind each run to the checked build. The manifest remains usable without weights.
@@ -64,6 +90,10 @@ done
 rc=0
 bash "$here/check-restarts.sh" "$stage/pt2.json" "$stage/onnx.json" >"$stage/repeat.json" || rc=$?
 [[ $rc -le 1 ]] || exit "$rc"
+if [[ -n $launcher ]]; then
+    bash "$here/check-alternating.sh" "$stage" >"$stage/comparison.json" || rc=$?
+    [[ $rc -le 1 && -s $stage/comparison.json ]] || exit 2
+fi
 mv -Tn "$stage" "$out"
 [[ ! -d $stage ]] || exit 2
 stage=

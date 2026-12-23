@@ -668,3 +668,28 @@ token choices and log probabilities in both orders produce a pair file.
 Pass that file to AxonMill with `--graph-pair WORKER KEY NEW_OUTPUT`
 alongside the direct CUDA capture for the same model. Build reports
 and model files must come from a trusted source.
+
+### Compare graph imports when the engines cannot share device memory
+
+For a process-level diagnostic, build the paired checkpoints with an
+explicit prefill policy and save AxonMill's build JSON. Use a local
+Hyperflare 0.7.8 launcher that executes the audited core on loopback port
+18789 with --verify-weights and --no-scheduler-cost-cache. The core must
+use a matching BF16 recipe, tokenizer, greedy sampling and no prefix reuse.
+Check these settings independently. The weight audit compares raw tensor
+bytes and cannot establish activation or KV precision.
+
+```sh
+bash run-graph-sequential.sh --fresh-peer "$CORE" "$LAUNCHER" \
+    "$HOST" "$PAIR" "$BUILD_JSON" "$QUESTIONS" "$NEW_DIR"
+bash check-alternating.sh "$NEW_DIR"
+```
+
+Each process completes two timing rounds around the 384 questions in
+both directions. The order is PT2, reference, ONNX, reference. Only one
+engine is resident at a time. The comparison checks all 24 medians,
+retention in both directions and repeatability within and across processes.
+Exit 1 with a completed report indicates a measured miss. The offline
+checker returns 2 for invalid evidence. Use test-alternating.sh for CPU
+regression tests. This diagnostic cannot certify per-request alternation,
+historical retention, device times or peak memory.

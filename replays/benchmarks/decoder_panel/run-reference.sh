@@ -32,12 +32,7 @@ grep '  ./weights/' "$ref/core$size.sha256" >weights
 go build -o solo solo.go
 start_peer
 peer_identity "$owned_peer" | cmp - "$dir/peer.identity"
-grep '  flare$' "$ref/versions.sha256" | sed 's/  flare$/  peer/' | cmp - <(head -1 "$dir/peer.identity")
-# Verify the running process uses the checked core, not just the same binary.
-jq -eRs --arg core "$core" '
-    split("\u0000") as $a | $a[1]=="run" and $a[2]==$core and
-    ($a|index("--verify-weights")!=null and index("--no-scheduler-cost-cache")!=null)
-' <"/proc/$owned_peer/cmdline" >/dev/null
+verify_reference "$ref" "$core"
 ./solo peer - - "$src/tokenizer.json" samples.json questions.json >result
 peer_identity "$owned_peer" | cmp - "$dir/peer.identity"
 stop_peer

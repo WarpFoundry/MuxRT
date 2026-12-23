@@ -35,3 +35,14 @@ start_peer() {
     echo 'peer startup timeout' >&2
     return 2
 }
+
+# Match the pinned independent binary and the core audited by the caller.
+verify_reference() {
+    local ref=$1 core=$2
+    grep '  flare$' "$ref/versions.sha256" | sed 's/  flare$/  peer/' | cmp - <(head -1 "$dir/peer.identity")
+    # Verify the running process uses the checked core, not just the same binary.
+    jq -eRs --arg core "$core" '
+        split("\u0000") as $a | $a[1]=="run" and $a[2]==$core and
+        ($a|index("--verify-weights")!=null and index("--no-scheduler-cost-cache")!=null)
+    ' <"/proc/$owned_peer/cmdline" >/dev/null
+}

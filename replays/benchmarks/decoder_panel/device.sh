@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Isolated stream intervals for prefill including logits and greedy selection.
 set -euo pipefail
+budget=()
+if [[ ${1:-} == --base-only ]]; then budget=(--base-only); shift; fi
 host=$(realpath -e "${1:?muxrt executable}")
 checkpoint=${2:?checkpoint}
 panel=${3:?samples.json}
@@ -8,6 +10,9 @@ work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 export MUXRT_CACHE="$work/cache"
 "$host" import "$checkpoint" "$work/model" --context-tokens 1024 --max-sessions "${4:-1}" >&2
+if ((${#budget[@]})); then
+    bash "$(dirname "$(realpath -e "$0")")/base-budget.sh" "$host" "$work/model" >&2
+fi
 name=$(jq -er .model "$work/model/package/muxrt_model.json")
 jq -ce --arg name "$name" '
     .samples | if length!=30 then error("expected 30 prompts") else . end |

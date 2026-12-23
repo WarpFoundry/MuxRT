@@ -1,6 +1,6 @@
 # MuxRT measurements
 
-Use the report matching your checkpoint and execution path. The four tests
+Use the report matching your checkpoint and execution path. The five tests
 below answer different questions. Each uses one RTX 5060 Ti.
 
 | Question | Evidence | What it establishes |
@@ -9,6 +9,7 @@ below answer different questions. Each uses one RTX 5060 Ti.
 | How do the larger direct imports compare? | [Qwen3.5-2B and 4B](evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b/) | Both ran. Neither met every latency and answer-retention requirement. Services ran separately. |
 | What did the extra GPU memory buy? | [Budgeted BF16 views](evidence/graph-checkpoint/hyperflare-bf16/resident-views/) | 2B and 4B passed every decode comparison. Long-input first response on 4B and answer retention still fell short. |
 | Did the new SM120 plan change any answers? | [Three checkpoint regressions](evidence/graph-checkpoint/hyperflare-bf16/streaming-rows/) | All native tokens and scores were retained. The 2B and 4B peer losses remain. |
+| What does sharing the vocabulary matrix save? | [Base and full storage](evidence/graph-checkpoint/hyperflare-bf16/tied-rows/) | Sampled full worker memory fell by 738 MiB on 2B and 898 MiB on 4B. All direct responses matched the earlier three-way imports. |
 | Does export preserve the 2B results, and where does decode time go? | [Export and stage replay](evidence/graph-checkpoint/hyperflare-bf16/stage-replay/) | 2B outputs matched the direct run. GPU stream timings cover 2B and 4B. |
 | Which other checkpoints were tried? | [Earlier eight-model matrix](evidence/graph-checkpoint/decoder-matrix/) | Candidate-build regression comparisons against vLLM. |
 

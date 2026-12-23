@@ -28,6 +28,14 @@ retained 12/12 on 2B and reached 10/12 on 4B. All decode comparisons passed
 with additional GPU memory. The two 4B long-input first-token comparisons
 and the original answer losses still prevent qualification.
 
+The [shared vocabulary measurements](../replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)
+compare mandatory and full allocations at all three sizes. For a live
+comparison with no optional layer views, pass `--base-only` before the host
+argument to [run-paired.sh](../replays/benchmarks/decoder_panel/run-paired.sh).
+The runner applies the same limit during device timing and service runs.
+It stores each mandatory planner budget in `base-mib.txt`. Compare observed
+process memory separately using the listener PID and `residency.json`.
+
 ## Check both sequential runs
 
 From the repository root, use Bash and jq to score the archived reports.

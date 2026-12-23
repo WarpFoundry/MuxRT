@@ -1,0 +1,38 @@
+[
+  {
+    "name": "base0.8",
+    "layout": "base",
+    "samples": 49,
+    "peak_mib": 1648
+  },
+  {
+    "name": "base2",
+    "layout": "base",
+    "samples": 107,
+    "peak_mib": 3792
+  },
+  {
+    "name": "base4",
+    "layout": "base",
+    "samples": 828,
+    "peak_mib": 8338
+  },
+  {
+    "name": "deploy0.8",
+    "layout": "bf16-layers-96",
+    "samples": 44,
+    "peak_mib": 2384
+  },
+  {
+    "name": "deploy2",
+    "layout": "bf16-layers-96",
+    "samples": 95,
+    "peak_mib": 5776
+  },
+  {
+    "name": "deploy4",
+    "layout": "bf16-layers-152",
+    "samples": 258,
+    "peak_mib": 13490
+  }
+]

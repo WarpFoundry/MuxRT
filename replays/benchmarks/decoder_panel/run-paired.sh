@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Run the two exported graph checkpoints against a separately managed peer.
 set -euo pipefail
+budget=()
+if [[ ${1:-} == --base-only ]]; then budget=(--base-only); shift; fi
 if [[ $# != 9 && $# != 10 ]]; then
-    echo 'expected HOST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE NEW_REPORT_DIR [PEER_PID]' >&2
+    echo 'expected [--base-only] HOST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE NEW_REPORT_DIR [PEER_PID]' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -29,6 +31,9 @@ done
 for graph in pt2 onnx; do
     mkdir "$out/$graph"
     "$host" import "${!graph}" "$work/$graph" --context-tokens 1024 --max-sessions 1 >&2
+    if ((${#budget[@]})); then
+        bash "$here/base-budget.sh" "$host" "$work/$graph" >"$out/$graph/base-mib.txt"
+    fi
 done
 cmp "$work/pt2/package/worker" "$work/onnx/package/worker"
 jq -es 'map(.targets.cuda | {context,max_sessions,resident_mib,session_mib}) |
@@ -50,7 +55,7 @@ for graph in pt2 onnx; do
     run() {
         "$work/pair" "$host" "$work/$graph/deploy.json" "$model" "$port" "$1" "$2" "${!graph}/tokenizer.json"
     }
-    bash "$here/device.sh" "$host" "${!graph}" "$prompts" >"$dir/device.json"
+    bash "$here/device.sh" "${budget[@]}" "$host" "${!graph}" "$prompts" >"$dir/device.json"
     run "$prompts" timing >"$dir/first.json"
     run "$questions" quality >"$dir/quality.json"
     run "$prompts" timing >"$dir/repeat.json"

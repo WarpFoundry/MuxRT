@@ -56,9 +56,9 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 
 | Model | Input tokens | MuxRT first | Hyperflare first | MuxRT decode | Hyperflare decode |
 |---|---:|---:|---:|---:|---:|
-| 0.8B | 16 | 4.76–5.34 | 9.66–10.29 | 55.31–55.61 | 62.44–62.60 |
-| 0.8B | 128 | 6.04–6.81 | 9.89–10.50 | 55.63–55.72 | 62.54–62.81 |
-| 0.8B | 512 | 15.91–16.67 | 16.62–17.40 | 56.94–57.15 | 62.67–62.84 |
+| 0.8B | 16 | 4.81–5.19 | 9.80–10.10 | 55.34–55.52 | 62.48–62.62 |
+| 0.8B | 128 | 6.16–6.55 | 10.09–10.47 | 55.67–55.84 | 62.44–62.71 |
+| 0.8B | 512 | 15.92–16.57 | 16.88–17.44 | 56.95–56.98 | 62.68–62.81 |
 | 2B | 16 | 10.17–10.26 | 20.34–20.66 | 112.41–112.59 | 143.19–143.29 |
 | 2B | 128 | 11.83–12.16 | 20.63–21.03 | 112.60–112.62 | 143.24–143.32 |
 | 2B | 512 | 36.08–36.28 | 36.96–37.04 | 113.33–113.39 | 143.43 |
@@ -76,8 +76,8 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 | 2B | 131 | 130 | 2 | 5,776 | — |
 | 4B | 185 | 189 | 4 | 13,490 | — |
 
-- **0.8B** used alternating requests, two service starts and both AxonMill imports with optional layer views disabled. All 48 latency comparisons passed. Both runs failed the strict repeatability check because Hyperflare returned different log probabilities for identical choices.
-- **Fresh reference processes** were also tested on 0.8B. Each additional run passed all 24 latency comparisons. The preflight passed the score check, while the installed archive run saw one peer score change. These results are separate from the table.
+- **0.8B** uses the [installed d27ac834 candidate](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-candidate/). Each AxonMill import ran against a fresh Hyperflare process with alternating requests and optional layer views disabled. All 24 latency comparisons passed. Hyperflare chose the same answers but returned different log probabilities on two questions, failing the strict repeatability check.
+- **Import consistency** was checked separately. For all three sizes, direct loading, Torch Export and ONNX produced byte-identical responses across 848 requests per path. This includes the missed answers below.
 - **2B and 4B** used direct imports with full layer views. [Two MuxRT runs](replays/evidence/graph-checkpoint/hyperflare-bf16/graph-workspace/) are compared with two earlier Hyperflare runs on the same GPU. Memory samples come from the earlier full-view build. On 2B, MuxRT gained three correct answers and lost two. On 4B, it lost four and gained none.
 
 [Measurements and test configuration](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)

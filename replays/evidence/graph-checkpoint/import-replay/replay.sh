@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Run only on trusted imports, with a compatible native decoder host.
 set -euo pipefail
+candidate=false
+if [[ ${1:-} == --candidate ]]; then
+    candidate=true
+    shift
+fi
+[[ $# == 5 ]] || exit 2
 host=$(realpath -e "${1:?installed muxrt}")
 stage=$(realpath -e "${2:?directory containing pt2 and onnx checkpoints}")
 source_dir=$(realpath -e "${3:?original checkpoint}")
@@ -9,6 +15,16 @@ n=${5:?size}
 case "$n" in 0.8|2|4) ;; *) exit 2;; esac
 here=$(dirname "$(realpath -e "$0")")
 ev=$(dirname "$here")
+if "$candidate"; then
+    manifest=$ev/hyperflare-bf16/partial-prefill/binaries.sha256
+    check_binary() {
+        local digest
+        digest=$(sha256sum <"$1" | cut -d' ' -f1)
+        grep -Fxq "$digest  v2-rt/$2" "$manifest"
+    }
+    check_binary "$host" bin/muxrt
+    bash "$here/verify.sh" "$n"
+fi
 pnl=$ev/hyperflare-baseline/samples.json
 panel=$ev/hyperflare-bf16/direct-2b-4b/panels.sha256
 printf '%s  samples.json\n%s  questions.json\n' "$(sha256sum <"$pnl"|cut -d' ' -f1)" \
@@ -39,4 +55,12 @@ for kind in pt2 onnx direct;do
   if [[ "$kind" != pt2 ]];then cmp pt2.live "$kind.live";fi
   find "$MUXRT_CACHE" -depth -delete;date
 done
-bash "$here/verify.sh" "$n" "$work"
+if "$candidate"; then
+    for kind in pt2 onnx direct; do
+        check_binary "deploy-$kind/package/worker" plugins/hybrid/worker
+        gzip -dc "$here/$n.jsonl.gz" | cmp - "$kind.live"
+        sha256sum "$kind.live"
+    done
+else
+    bash "$here/verify.sh" "$n" "$work"
+fi

@@ -1,5 +1,24 @@
 # Native replay of independently lowered checkpoints
 
+## Installed candidates
+
+We repeated all nine imports with the [MuxRT d27ac834 archives](../hyperflare-bf16/partial-prefill/archives.sha256)
+and the [AxonMill ed26c93 wheel](https://github.com/WarpFoundry/AxonMill/tree/main/evidence/paired-checkpoints/ed26c93).
+Each process returned 848 responses. All 7,632 matched the archived
+streams byte for byte, including token log probabilities. This preserves
+the two missed reference answers on 2B and four on 4B. Hyperflare was
+not involved in the replay.
+
+Use the following command for each size (0.8, 2 and 4). It checks
+the host and each imported worker against the candidate binary hashes,
+then compares every response with the verified archive.
+
+```sh
+bash replay.sh --candidate "$HOST" "$PAIR_DIR" "$SOURCE_CHECKPOINT" "$QUESTIONS" "$SIZE"
+```
+
+## Original recordings
+
 For each size, the direct SafeTensors import and both AxonMill imports
 returned byte-identical response streams. The tests used a MuxRT 0.2.0
 host with the native generation worker rebuilt at 8c313524, one RTX 5060 Ti

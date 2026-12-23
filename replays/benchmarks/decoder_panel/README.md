@@ -182,10 +182,16 @@ optional invocation without TOKENIZER remains diagnostic only. Acceptance
 requires the recorded decoder digest to match both input panels. Transport
 metadata can differ. The local HTTP adapter is test-only.
 
-Run `./paired.sh PROMPTS LABELS FIRST REPEAT QUALITY` on two timing
+Run `./paired.sh --require-reverse PROMPTS LABELS FIRST REPEAT QUALITY` on two timing
 captures and one quality capture for **each** frontend. It checks the
 panel digests, order, complete arrival sequences, repeated IDs, per-bucket
-latencies and question-level losses. A slower median or a single lost
+latencies and question-level losses. New paired runs require reverse
+answers and scores for both engines. The report lists changed question IDs
+and timing cases in `score_drift`. The graph comparison also reports
+`cross_timing_drift` between the two first timing passes. Any change in
+these scores fails the quality check.
+Omit the flag only to replay historical files without reverse scores.
+A slower median or a single lost
 answer returns nonzero even if aggregate accuracy improves. The numeric
 peer port must be the same in all three runs. A self test cannot qualify.
 A passing report covers those measured properties only. Verify the peer

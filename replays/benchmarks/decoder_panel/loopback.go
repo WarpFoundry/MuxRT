@@ -478,10 +478,8 @@ func main() {
 		changes := 0
 		for i := len(rows) - 1; i >= 0; i-- {
 			x, y := pair(i+1, panel.Rows[i].Tokens, 1)
-			if a[6] != "quality" {
-				rows[i]["reverse"] = object{"local": x.IDs[0], "peer": y.IDs[0],
-					"local_logprob": x.Scores[0], "peer_logprob": y.Scores[0], "peer_tie": len(y.Ties) > 0}
-			}
+			rows[i]["reverse"] = object{"local": x.IDs[0], "peer": y.IDs[0],
+				"local_logprob": x.Scores[0], "peer_logprob": y.Scores[0], "peer_tie": len(y.Ties) > 0}
 			if rows[i]["local"] != x.IDs[0] || rows[i]["peer"] != y.IDs[0] {
 				fmt.Fprintf(os.Stderr, "question %v local %v -> %v peer %v -> %v\n", rows[i]["id"], rows[i]["local"], x.IDs[0], rows[i]["peer"], y.IDs[0])
 				changes++

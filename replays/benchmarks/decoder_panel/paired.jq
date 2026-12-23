@@ -36,6 +36,19 @@ def summarize:
     and all($q.samples|to_entries[]; $labels.rows[.key] as $row | .value |
        .id==$row.id and .answer==$labels.letters[$row.answer] and (.answer|nat)
        and (.local_logprob|score) and (.peer_logprob|score) and (.local|nat) and (.peer|nat)); "answer or identity mismatch")
+| ($reverse or any($q.samples[];has("reverse"))) as $both
+| require(($both|not) or all($q.samples[];
+      .reverse.local==.local and .reverse.peer==.peer and
+      (.reverse.local_logprob|score) and (.reverse.peer_logprob|score));
+    "missing reverse scores or unstable answers")
+| (if $both then
+    def drift($side):
+        ($side+"_logprob") as $field |
+        {questions:[$q.samples[] | select(.[$field]!=.reverse[$field]) | .id],
+         timing_cases:[$a.samples[] | .case as $i |
+             select(.[$side].token_logprobs!=$b.samples[$i][$side].token_logprobs) | $i]};
+    {score_drift:{local:drift("local"),peer:drift("peer")}}
+   else {} end) as $repeat
 | [$a,$b]|map(summarize) as $runs
 | ($q.samples | {local:map(select(.local==.answer))|length,
                   peer:map(select(.peer==.answer))|length,
@@ -43,3 +56,5 @@ def summarize:
                   gained:map(select(.local==.answer and .peer!=.answer)|.id)}) as $quality
 | {runs:$runs,quality:$quality,
    timing_ok:all($runs[][];.first_ok and .decode_ok),quality_ok:($quality.lost==[])}
+| . + $repeat
+| if $both then .quality_ok = (.quality_ok and all(.score_drift[][];length==0)) else . end

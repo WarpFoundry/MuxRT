@@ -18,6 +18,21 @@ jq --arg sha "$(sha256sum labels|cut -d" " -f1)" '
      samples:[.rows[]|{id,answer:32,local:32,peer:32,local_logprob:-1,peer_logprob:-2}]}' labels >answers
 judge() { "$here/paired.sh" prompts labels first "$1" "$2" >report; }
 judge first answers
+# Require both passes on new captures, while preserving archived reports.
+strict() { "$here/paired.sh" --require-reverse prompts labels first "$1" "$2" >report; }
+if strict first answers 2>error; then exit 1; fi
+test ! -s report
+jq '.samples[] |= (.reverse=del(.id,.answer))' answers >complete
+strict first complete
+for mutation in 'del(.samples[8].reverse)' '.samples[8].reverse.local=33' '.samples[8].reverse.peer_logprob=null'; do
+    jq "$mutation" complete >broken
+    if judge first broken 2>error; then exit 1; fi
+    test ! -s report
+done
+jq '.samples[1].reverse.peer_logprob-=0.1' complete >changed
+jq '.samples[5].local.token_logprobs[7]-=0.5' first >timed
+if strict timed changed; then exit 1; fi
+jq -e '.timing_ok and (.quality_ok|not) and .score_drift.peer.questions==[1] and .score_drift.local.timing_cases==[5]' report
 jq '.samples[0].local=33|.samples[1].peer=33' answers >tie
 if judge first tie; then exit 1; fi
 jq -e '.quality.lost==[0] and .quality.gained==[1] and (.quality_ok|not)' report
@@ -49,6 +64,23 @@ jq '{panel_sha256,samples:[.samples[]|{id,token:.local}]}' answers >source
 both() { "$here/paired-graphs.sh" prompts labels pt2 onnx source >report; }
 both
 jq -e '.onnx.device_ms[2].ms==0.5 and .quality_ok and .timing_ok' report
+strict_graphs() { "$here/paired-graphs.sh" --report-peer-drift --require-reverse prompts labels pt2 onnx source >report; }
+if strict_graphs 2>error; then exit 1; fi
+test ! -s report
+cp complete pt2/quality.json
+cp complete onnx/quality.json
+strict_graphs
+for name in first repeat; do
+    cp "onnx/$name.json" "save-$name"
+    jq '.samples[8].peer.token_logprobs[4]-=0.1' "save-$name" >"onnx/$name.json"
+done
+if strict_graphs; then exit 1; fi
+jq -e '.cross_timing_drift.peer==[8] and (.quality_ok|not) and .onnx.quality_ok' report
+for name in first repeat; do mv "save-$name" "onnx/$name.json"; done
+cp changed onnx/quality.json
+if strict_graphs; then exit 1; fi
+jq -e '.peer_score_drift==[1] and (.quality_ok|not) and .onnx.score_drift.peer.questions==[1]' report
+cp answers pt2/quality.json
 for field in local_logprob peer_logprob; do
     jq --arg field "$field" '.samples[17][$field]-=0.5' answers >onnx/quality.json
     if both 2>error; then exit 1; fi

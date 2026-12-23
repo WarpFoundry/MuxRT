@@ -2,13 +2,15 @@
 # Recompute both verdicts from raw traces. A failed comparison still emits the report.
 set -euo pipefail
 diagnose=false
+reverse=()
 if [[ ${1:-} == --report-peer-drift ]]; then diagnose=true; shift; fi
-[[ $# == 5 ]] || { echo 'expected [--report-peer-drift] PROMPTS LABELS PT2_DIR ONNX_DIR SOURCE' >&2; exit 2; }
+if [[ ${1:-} == --require-reverse ]]; then reverse=(--require-reverse); shift; fi
+[[ $# == 5 ]] || { echo 'expected [--report-peer-drift] [--require-reverse] PROMPTS LABELS PT2_DIR ONNX_DIR SOURCE' >&2; exit 2; }
 here=$(dirname "$(realpath -e "$0")")
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 for dir in "$3" "$4"; do
-    "$here/paired.sh" "$1" "$2" "$dir"/{first,repeat,quality}.json >>"$work/reports" || {
+    "$here/paired.sh" "${reverse[@]}" "$1" "$2" "$dir"/{first,repeat,quality}.json >>"$work/reports" || {
         code=$?
         if [[ $code != 1 ]]; then exit "$code"; fi
     }
@@ -27,13 +29,19 @@ report=$(jq -es --argjson diagnose "$diagnose" --slurpfile source "$5" '
     | check(([$a,$b,$c,$d]|unique|length)==4; "timing run reused")
     | check([$a.samples[].local.ids]==[$c.samples[].local.ids]; "graph sources disagree on local generation")
     | check([$a.samples[].peer.ids]==[$c.samples[].peer.ids]; "graph sources disagree on peer generation")
-    | ([$q.samples,$r.samples]|transpose|map(select(.[0].peer_logprob!=.[1].peer_logprob)|.[0].id)) as $drift
+    | (if ($p|has("score_drift")) then
+        def changed($side): [$a.samples[] | .case as $i |
+            select(.[$side].token_logprobs!=$c.samples[$i][$side].token_logprobs) | $i];
+        {cross_timing_drift:{local:changed("local"),peer:changed("peer")}}
+       else {} end) as $cross
+    | ([$q.samples,$r.samples]|transpose|map(select(.[0].peer_logprob!=.[1].peer_logprob or
+        .[0].reverse.peer_logprob!=.[1].reverse.peer_logprob)|.[0].id)) as $drift
     | ($diagnose and ($drift|length)>0 and
-        ($q|del(.samples[].peer_logprob))==($r|del(.samples[].peer_logprob))) as $peer_only
+        ($q|del(.samples[].peer_logprob, .samples[].reverse.peer_logprob))==($r|del(.samples[].peer_logprob, .samples[].reverse.peer_logprob))) as $peer_only
     | if $q!=$r and ($peer_only|not) then
         ([$q.samples,$r.samples]|transpose|map(select(.[0]!=.[1]))|first) as $pair
         | if $pair==null then error("graph sources disagree on quality metadata")
-          else (["local","local_logprob","peer","peer_logprob","peer_tie"]|
+          else (["local","local_logprob","peer","peer_logprob","peer_tie","reverse"]|
               map(. as $key | select($pair[0][$key]!=$pair[1][$key]))) as $fields
           | error("graph sources disagree on question \($pair[0].id) fields \($fields|join(","))")
           end
@@ -51,6 +59,8 @@ report=$(jq -es --argjson diagnose "$diagnose" --slurpfile source "$5" '
        required_correct:map(select(.[1].token==.[0].answer or .[0].peer==.[0].answer))|length}) as $original
     | {original:$original,pt2:($p+{device_ms:($u|medians)}),onnx:($o+{device_ms:($v|medians)}),
        timing_ok:($p.timing_ok and $o.timing_ok),peer_score_drift:$drift,quality_ok:($drift==[] and $original.lost==[] and $p.quality_ok and $o.quality_ok)}
+    | . + $cross
+    | if has("cross_timing_drift") then .quality_ok = (.quality_ok and all(.cross_timing_drift[];length==0)) else . end
 ' "$work/reports" "$3"/{first,repeat,quality,device}.json "$4"/{first,repeat,quality,device}.json)
 printf '%s\n' "$report"
 jq -e '.timing_ok and .quality_ok' <<<"$report" >/dev/null

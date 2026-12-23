@@ -4,6 +4,8 @@
 
 **按主题定位**　[双图服务](#双图服务验证) · [原生化](#全仓库原生化2026-12-22) · [分页容量](#分页解码的驻留容量与外部-moe-对照) · [并发预填充](#timed-cuda-prefill-during-decode) · [多模型](#three-native-checkpoints-on-one-nvidia-gpu) · [续写](#流式续写输入的生命周期)
 
+**独立启动对照服务**　[0.2.0 候选安装包](../replays/evidence/graph-checkpoint/hyperflare-bf16/isolated-starts/)使用 10066887 构建。每个导入入口都使用独立启动的 Hyperflare 进程。预检通过，完整复测在第 4832 题观察到对照端分数波动，未通过联合验收。两轮时延共 48 项达标。完整复测保留 81 份历史记录要求的 109 个正确答案，冻结拓扑匹配 88 个位置，双模型完成 300 轮取消和重试。
+
 **阅读顺序**　先查[支持矩阵](graph-runtime.md#supported-models)和[实测索引](../replays/README.md)。下方按时间保留各次验收结论，旧版本的通过或失败只适用于当时的构建。
 
 **共享词表与在线复测**　[新版测量](../replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)中，0.8B 限制可选缓存后，两轮各通过 24 项时延检查，保留全部 109 道必保题，采样显存为 1648 MiB，对照为 1658 MiB。两轮均出现对照端分数漂移，联合验收均未通过。2B 和 4B 直接加载仍分别丢失 2 和 4 道对照正确题。

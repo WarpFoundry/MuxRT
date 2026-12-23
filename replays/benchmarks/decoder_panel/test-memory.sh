@@ -54,8 +54,20 @@ verdict() {
         --argjson archive '[{"lost":[]}]' \
         --argjson life '[{"progress":[{"cycles":300}],"worker_memory":[{},{}]}]' \
         --argjson p "[$sample]" --argjson o "[$(jq -c "$1" <<<"$sample")]" \
-        -f "$here/bundle-verdict.jq" <<<'{"quality_ok":true,"timing_ok":true}'
+        "${@:2}" -f "$here/bundle-verdict.jq" <<<'{"quality_ok":true,"timing_ok":true}'
 }
 verdict . | jq -e '.passed and .sampled_memory_ok'
 verdict '.worker_mib+=1' | jq -e '(.passed or .sampled_memory_ok)|not'
 if verdict '.peer_samples=0' >/dev/null 2>&1; then exit 1; fi
+
+held_verdict() {
+    local sample='{"interval_ms":10,"worker_mib":100,"peer_mib":100,"worker_samples":5,"peer_samples":5}'
+    verdict . --argjson held "[$1]" --argjson hp "[$sample]" --argjson ho "[$(jq -c "$2" <<<"$sample")]"
+}
+good='{"quality_ok":true,"timing_ok":true}'
+held_verdict "$good" . | jq -e '.passed and .holdout.sampled_memory_ok'
+held_verdict "$good" '.worker_mib+=1' | jq -e '(.passed or .sampled_memory_ok)|not'
+held_verdict '{"quality_ok":false,"timing_ok":true}' . | jq -e '(.passed or .quality_ok)|not'
+held_verdict '{"quality_ok":true,"timing_ok":false}' . | jq -e '(.passed or .timing_ok)|not'
+if held_verdict '{}' . >/dev/null 2>&1; then exit 1; fi
+if held_verdict "$good" '.peer_samples=0' >/dev/null 2>&1; then exit 1; fi

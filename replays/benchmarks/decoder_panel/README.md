@@ -378,11 +378,24 @@ the first step independently with no GPU.
 bash replays/benchmarks/decoder_panel/check-bundle.sh VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY...
 ```
 
-For the full standard runtime check, insert
-`--checkpoint ORIGINAL_DIR --topology FIXTURE VERIFIER` before VERSION in
-check-bundle.sh. This runs the frozen topology and direct import checks
-described below on the standard archive. The short invocation above
-measures graph imports only.
+The short invocation measures graph imports only. For standard checkpoint
+qualification use the following options before VERSION, in this order.
+
+```sh
+--fresh-peer LAUNCHER --checkpoint ORIGINAL_DIR --topology FIXTURE VERIFIER \
+    --holdout HOLDOUT_JSON HOLDOUT_SOURCE
+```
+
+[Rebuild both question sets](questions/) and use AxonMill source_panel with
+`--disjoint-from questions.json` on the holdout. Use the model manifest
+in the order recorded by the timing fixture. Run
+`bash test-holdout.sh questions.json holdout.json HOLDOUT_SOURCE` here
+to test the input checks. The full run checks the frozen topology once
+and compares direct loading and both imports on each panel. It starts
+four independent reference processes. Both panels must pass the latency,
+answer retention, score stability and memory checks. Development history
+applies only to the original questions. The verdict records within-process
+score drift separately from changes between the two reference processes.
 
 To give each graph a fresh reference process, put `--fresh-peer LAUNCHER`
 before `--checkpoint` or before the host argument to `run-paired.sh`. Use

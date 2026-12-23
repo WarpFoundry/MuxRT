@@ -28,6 +28,20 @@ if [[ ${1:-} == --topology ]]; then
     verifier=$(realpath -e "${3:?SDK verification executable}")
     shift 3
 fi
+held=
+if [[ ${1:-} == --holdout ]]; then
+    held=$(realpath -e "${2:?independent panel}")
+    held_source=$(realpath -e "${3:?independent source report}")
+    shift 3
+fi
+if [[ -n $checkpoint && $trial == false && -z $held ]]; then
+    echo 'standard checkpoint qualification requires --holdout QUESTIONS SOURCE after --topology' >&2
+    exit 2
+fi
+if [[ -n $held && $fresh != true ]]; then
+    echo 'use --fresh-peer for independent panel comparisons' >&2
+    exit 2
+fi
 if [[ $# -lt 12 || ( -n $checkpoint && -z $fixture ) ]]; then
     echo 'expected [--base-only] [--fresh-peer LAUNCHER] [--checkpoint DIR | --trial-checkpoint DIR] [--topology FIXTURE VERIFIER (required with checkpoint)] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
     exit 2
@@ -36,6 +50,9 @@ here=$(dirname "$(realpath -e "$0")")
 repo=$(realpath "$here/../../..")
 version=$1 dist=$(realpath -e "$2") pt2=$3 onnx=$4 weights=$5 port=$6
 prompts=$7 labels=$8 source=$9 second=${10} out=${11}
+if [[ -n $held ]]; then
+    bash "$here/check-holdout.sh" "$prompts" "$labels" "$held" "$held_source"
+fi
 [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || exit 2
 mkdir "$out"
 out=$(realpath "$out")
@@ -90,6 +107,16 @@ jq -e --argjson status "$status" '
   ($status == (if .quality_ok and .timing_ok then 0 else 1 end))
 ' "$report" >/dev/null
 cmp "$out/pt2-history.json" "$out/onnx-history.json"
+held_args=()
+if [[ -n $held ]]; then
+    held_status=0
+    bash "$here/run-paired.sh" "${pair_options[@]}" "$host" "$pt2" "$onnx" "$weights" "$port" \
+        "$prompts" "$held" "$held_source" "$out/holdout" || held_status=$?
+    [[ $held_status -le 1 ]]
+    bash "$here/check-holdout.sh" "$prompts" "$labels" "$held" "$held_source" "$out/paired" "$out/holdout"
+    held_args=(--slurpfile held "$out/holdout/report.json"
+        --slurpfile hp "$out/holdout/pt2/residency.json" --slurpfile ho "$out/holdout/onnx/residency.json")
+fi
 if "$fresh"; then
     cmp "$out/paired/"{pt2,onnx}/peer.identity
     head -1 "$out/paired/pt2/peer.identity" >"$out/peer.sha256"
@@ -122,6 +149,9 @@ fi
 bash "$here/lifecycle.sh" "$host" "$pt2" "$second" 300 "${life_options[@]}" >"$out/lifecycle.json"
 if [[ -n $checkpoint ]]; then
     bash "$here/check-direct.sh" --check-grants "$out" "${direct_options[@]}" "$host" "$checkpoint" "$prompts" "$labels" "$out/paired" >"$out/direct.json"
+    if [[ -n $held ]]; then
+        bash "$here/check-direct.sh" "$host" "$checkpoint" "$prompts" "$held" "$out/holdout" >"$out/holdout/direct.json"
+    fi
     if [[ $trial == false ]]; then
         jq -es 'length==3 and all(.[]; .scored==true and (.samples|length)==5) and
             (map([.worker_sha256,.samples])|unique|length)==1' \
@@ -133,7 +163,7 @@ manifest | cmp - "$out/installed.sha256"
 (cd "$dist" && sha256sum -c - <"$out/archives.sha256") >&2
 direct=false
 if [[ -n $checkpoint ]]; then direct=true; fi
-jq -e --argjson direct "$direct" --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" \
+jq -e "${held_args[@]}" --argjson direct "$direct" --argjson trial "$trial" --slurpfile archive "$out/pt2-history.json" --slurpfile life "$out/lifecycle.json" \
       --slurpfile p "$out/paired/pt2/residency.json" --slurpfile o "$out/paired/onnx/residency.json" \
       --slurpfile local "$out/paired/capacity.json" --slurpfile peer "$out/peer-capacity.json" \
       -f "$here/bundle-verdict.jq" "$report" >"$out/verdict.json"

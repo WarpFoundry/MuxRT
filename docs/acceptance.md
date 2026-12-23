@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**4B 同卡复测（2026-12-24）**　[Hyperflare 对照](../replays/evidence/graph-checkpoint/hyperflare-bf16/activation-window-4b-4b41dad9/)使用 a61f45d6 主程序与 4b41dad9 CUDA 工作进程。开发集通过 24/24 项延迟检查，留出集通过 23/24 项。512 token 留出测试解码快 13.8–14.1%，ONNX 第二轮首 token 慢 0.17 ms。对照原始 BF16 和 Hyperflare，开发集仍漏 3 题，留出集漏 1 题。
+
 **预填充激活缓存（2026-12-24）**　[同进程交替复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/activation-window/)在 RTX 5060 Ti 上将超出 L2 的预填充图缓存优先区移至混合层与前馈层共用的临时区。4B 输入 512 个 token 时，设备配对中位数节省 0.407 ms，客户端首 token 配对中位数节省 0.442 ms，112 对中 109 对更快。普通构建的 2B、4B 共 960 个生成位置和 1,536 道题的 ID 与对数概率均复现历史记录。未重测 Hyperflare，原有精度问题仍在。
 
 **末层排名复核（2026-12-24）**　[双题集逐题复算](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-ranks/)覆盖 2B、4B 各 768 题。首 token 与对数概率均复现原图导入记录。使用相同 BF16 隐藏状态和权重，对前 16 个候选用 FP64 重新累加，与仅在并列时重排的选择完全一致。找回 9 道必保漏题中的 6 道，同时丢掉原先答对的 13 道题。剩余 3 道均为非对齐短窗口。两项方案均未采用，未复测服务时延。

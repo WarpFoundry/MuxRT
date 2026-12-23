@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
 # Print Markdown rows for the timing tables, using matched rounds.
 set -euo pipefail
+[[ $# -le 2 ]] || exit 2
+if [[ $# -eq 2 ]]; then set -- "$1" "$(realpath -e "$2")"; fi
 cd "$(dirname "$(realpath -e "$0")")"
 case ${1:-questions} in
     questions) small=paired ;;
     holdout) small=holdout ;;
     *) exit 2 ;;
 esac
-for n in 0.8 2 4; do
-    if [[ $n == 0.8 ]]; then
+# Optional model directory for a separate replay, e.g. /path/to/run/4.
+sizes=(0.8 2 4)
+if [[ $# -eq 2 ]]; then
+    sizes=("$(basename "$2")")
+    [[ ${sizes[0]} =~ ^[0-9]+([.][0-9]+)?$ ]] || exit 2
+fi
+for n in "${sizes[@]}"; do
+    if [[ $# -eq 2 ]]; then
+        file=$2/$1/comparison.json
+    elif [[ $n == 0.8 ]]; then
         file=../dual-panel-5ea78f6a/bundle/$small/report.json
     else
         file=$n/${1:-questions}/comparison.json

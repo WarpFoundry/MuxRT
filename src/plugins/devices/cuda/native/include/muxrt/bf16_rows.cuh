@@ -9,13 +9,16 @@ using B=__nv_bfloat16;
 // Adjacent lanes follow contiguous input channels for a strided FP32 sum.
 template<unsigned Lanes,bool Adaptive=false,bool Standalone=false>
 __device__ inline void encode_tile(const B* original,unsigned* packed,unsigned tiles,unsigned k,
-                       unsigned* used,unsigned capacity) {
+                       unsigned* used,unsigned capacity,unsigned first_tile=0) {
     static_assert(!Standalone || Adaptive);
     unsigned lane=threadIdx.x%32;
     unsigned tile=(blockIdx.x*blockDim.x+threadIdx.x)/32;
     unsigned steps=k/(Lanes*8);
     unsigned row=tile/steps*(32/Lanes)+lane/Lanes;
     auto src=original+row*k+tile%steps*(Lanes*8)+lane%Lanes;
+    // A staged upload starts at local row zero but writes into one global
+    // payload, metadata and spill arena across all input chunks.
+    tile+=first_tile;
     unsigned a[4],code[4];
     unsigned low=32767,high=0;
     #pragma unroll

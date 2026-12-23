@@ -53,6 +53,7 @@ class Decoder final : public llm::Generation {
     bool fused=false;
     bool streaming=false;
     ProjectionCache projections;
+    TiedRows tied;
 #ifdef MUXRT_ALIGNED_PREFILL
     bool aligned_scan=false;
 #endif
@@ -348,7 +349,12 @@ class Decoder final : public llm::Generation {
             replay=prefill.find_or_prepare({int(row.cache.ids[0]),n,row.greedy_logprob!=nullptr});
 #endif
         auto launch=[&](const DecodeInput* step) {
-            if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
+            if(tied.codes) {
+                if(step || replay) {
+                    auto ids=step ? &step->token : reinterpret_cast<const int*>(logits);
+                    gather_tied<<<n,256>>>(ids,tied,x,s.hidden);
+                } else gather_tied<<<n,256>>>(tokens,tied,x,s.hidden);
+            } else if(step) gather_one<<<1,256>>>(step,embedding,x,s.hidden);
             else if(replay) gather_ids<<<n,256>>>(reinterpret_cast<const int*>(logits),embedding,x,s.hidden);
             else gather<<<n,256>>>(tokens,embedding,x,s.hidden);
             // The down projection stays in y until the next normalization.
@@ -406,7 +412,9 @@ class Decoder final : public llm::Generation {
                 check(cudaGetLastError());
             }
             residual_norm(x+total-s.hidden,pending,scale,unit,s.hidden,s.eps,1);
-            linear(unit,embedding,logits,1,s.vocab,s.hidden);
+            if(tied.codes)
+                cached_row<true><<<s.vocab/4,dim3(32,4)>>>(tied.codes,nullptr,unit,logits,s.hidden);
+            else linear(unit,embedding,logits,1,s.vocab,s.hidden);
             CAPTURE(13,unit,1,s.hidden);
             CAPTURE(14,logits,1,s.vocab);
 #ifdef MUXRT_CAPTURE_OPERANDS
@@ -525,7 +533,8 @@ public:
             }
         };
         auto weight=[&](const Tensor& t) {return static_cast<const B*>(load(t));};
-        embedding=weight(cp.embedding); scale=weight(cp.norm);
+        auto table=static_cast<char*>(pool.take(cp.embedding.bytes,"tied embedding"));
+        scale=weight(cp.norm);
         for(const auto& src:cp.layers) {
             bool recurrent=s.recurrent[layers.size()];
             Block l{};
@@ -546,10 +555,16 @@ public:
             }
             layers.push_back(l);
         }
-        projections.load(pool,cp,plan.at("options"),embedding,layers,streaming);
+        projections.load(pool,cp,plan.at("options"),layers,streaming);
         prepared=static_cast<float4*>(pool.take(sizeof(float4)*s.chunk*s.channels,"scan controls"));
         scratch=static_cast<B*>(pool.take(2*s.scratch(),"token scratch"));
         logits=static_cast<B*>(pool.take(2*s.vocab,"logits"));
+        // During load the token scratch and score workspace are idle.
+        embedding=nullptr;
+        if(!streaming || !stream_projection(1,s.vocab,s.hidden) ||
+           !tied.load(cp.embedding,reinterpret_cast<unsigned*>(table),scratch,s.scratch(),
+                      reinterpret_cast<unsigned*>(masses),buffer,check))
+            embedding=static_cast<const B*>(copy(cp.embedding,table));
     }
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows,double) override {
         std::vector<std::vector<float>> result;

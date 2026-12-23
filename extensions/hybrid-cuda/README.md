@@ -57,11 +57,21 @@ including incomplete stripe and output groups.
 The hybrid and gated-blocks workers advertise an ordered list of
 `muxrt_resident_layouts` on import. The Rust host selects from these offers
 using the physical memory budget shared by all plans and the device's
-SM120 capability. A view covers the output projection first, then
-additional whole layers. The uncached path remains available when the
-host grants no extra space. Reimport an older deployment to see the offers.
+SM120 capability. Each tier adds whole layers. Without an extra grant,
+layer projections read the original matrices. Reimport an older deployment
+to get the new layering and worker together.
 
-Each view retains the original BF16 weights for prefill and adds 97
+On SM120, the tied embedding and classifier share one allocation. The
+worker stages chunks in idle token scratch and encodes them into the space
+already budgeted for the original tensor. A warp reads one tile for either
+embedding lookup or output projection. Tiles whose magnitudes span more
+than 11 bits store their remaining 32 words after the metadata. If those
+words do not fit, the worker discards the incomplete encoding and reloads
+the entire original tensor. Unsupported shapes and devices also retain
+the original representation. The host never charges a second vocabulary
+matrix. This change affects device storage only.
+
+Each optional layer view retains the original BF16 weights for prefill and adds 97
 32-bit words per 256 weights. Encodable tiles store signs and offsets
 from the smallest magnitude bit pattern. If the range exceeds 11 bits,
 the last two stripes are read directly from the original BF16 allocation.

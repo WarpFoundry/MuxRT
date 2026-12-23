@@ -20,7 +20,7 @@ struct Block {
 // A view is an optional read path, never an alternative numerical plan.
 struct ProjectionView {
     size_t layer;
-    const B* Block::*weight; // null selects the tied embedding
+    const B* Block::*weight;
     int rows,depth;
     unsigned tiles() const { return size_t(rows)*depth/codec::tile_elements; }
     size_t bytes() const { return size_t(tiles())*codec::fixed_words*sizeof(unsigned); }
@@ -44,12 +44,10 @@ struct ProjectionViews {
         auto offer=[&] {
             auto extra=CudaFixedPool::resident_mib(bytes)-base;
             if(extra && (tiers.empty() || extra>tiers.back().extra))
-                tiers.push_back({"bf16-rows-"+std::to_string(views.size()),views.size(),extra});
+                tiers.push_back({"bf16-layers-"+std::to_string(views.size()),views.size(),extra});
         };
-        // Cache the output first, then complete layers. Sibling matrices
-        // are grouped exactly as in the one-row project() call.
-        add({0,nullptr,s.vocab,s.hidden});
-        offer();
+        // The tied projection lives in the base allocation. Only layer
+        // matrices need separate views alongside their GEMM operands.
         for(size_t i=0;i<s.recurrent.size();++i) {
             add({i,&Block::gate,2*s.inner,s.hidden});
             add({i,&Block::down,s.hidden,s.inner});
@@ -85,6 +83,7 @@ struct ProjectionViews {
 
 // Read eight original BF16 values per lane, retaining both the FP32
 // accumulation order and warp reduction of stream_row.
+template<bool Standalone=false>
 __global__ void cached_row(const unsigned* codes,const B* w,const B* x,B* y,int k) {
     const int col=blockIdx.x*4+threadIdx.y, lane=threadIdx.x;
     const int steps=k/256;
@@ -94,15 +93,18 @@ __global__ void cached_row(const unsigned* codes,const B* w,const B* x,B* y,int 
     for(int step=0;step<steps;++step) {
         unsigned a[4];
         unsigned tile=col*steps+step;
-        auto p=codes+tile*codec::payload_words+lane;
-        a[0]=__ldcs(p);
-        a[1]=__ldcs(p+32);
-        a[2]=__ldcs(p+64);
-        unsigned meta=codes[tiles*codec::payload_words+tile];
-        if(meta==~0u) {
-            const B* src=w+size_t(col)*k+step*256+lane;
-            a[3]=unsigned(__bfloat16_as_ushort(src[192]))|(unsigned(__bfloat16_as_ushort(src[224]))<<16);
-        } else codec::expand<true>(a,meta);
+        if constexpr(Standalone) codec::load_tile<true>(codes,tiles,tile,a);
+        else {
+            auto p=codes+tile*codec::payload_words+lane;
+            a[0]=__ldcs(p);
+            a[1]=__ldcs(p+32);
+            a[2]=__ldcs(p+64);
+            unsigned meta=codes[tiles*codec::payload_words+tile];
+            if(meta==~0u) {
+                const B* src=w+size_t(col)*k+step*256+lane;
+                a[3]=unsigned(__bfloat16_as_ushort(src[192]))|(unsigned(__bfloat16_as_ushort(src[224]))<<16);
+            } else codec::expand<true>(a,meta);
+        }
         #pragma unroll
         for(int j=0;j<4;++j) {
             const B* v=x+step*256+lane+j*64;
@@ -114,19 +116,76 @@ __global__ void cached_row(const unsigned* codes,const B* w,const B* x,B* y,int 
     if(!lane)y[col]=B(acc);
 }
 
+// Upload whole tiles from token scratch. Every escape consumes one slot
+// after the metadata. The caller reloads the original tensor on overflow.
+__global__ void encode_chunk(const B* src,unsigned* dst,unsigned tiles,
+                             unsigned first,unsigned* used,unsigned capacity) {
+    codec::encode_tile<32,true,true>(src,dst,tiles,codec::tile_elements,used,capacity,first);
+}
+
+struct TiedRows {
+    const unsigned* codes=nullptr;
+    unsigned tiles=0;
+
+    template<class Check>
+    bool load(const Tensor& tensor,unsigned* dst,B* scratch,size_t elements,
+              unsigned* counter,std::vector<char>& buffer,Check check) {
+        constexpr size_t tile_bytes=codec::tile_elements*sizeof(B);
+        size_t chunk=std::min(buffer.size(),elements*sizeof(B))/(4*tile_bytes)*(4*tile_bytes);
+        if(!chunk || tensor.bytes%(4*tile_bytes) || tensor.bytes/sizeof(B)>UINT32_MAX) return false;
+        unsigned count=tensor.bytes/tile_bytes;
+        unsigned capacity=(tensor.bytes/sizeof(unsigned)-size_t(count)*codec::fixed_words)/codec::spill_words;
+        std::ifstream file(tensor.file,std::ios::binary);
+        file.seekg(tensor.offset);
+        check(cudaMemsetAsync(counter,0,sizeof(unsigned)));
+        for(size_t pos=0;pos<tensor.bytes;pos+=chunk) {
+            size_t bytes=std::min(chunk,tensor.bytes-pos);
+            require(bool(file.read(buffer.data(),bytes)),"short embedding read");
+            check(cudaMemcpy(scratch,buffer.data(),bytes,cudaMemcpyHostToDevice));
+            encode_chunk<<<bytes/(4*tile_bytes),128>>>(scratch,dst,count,pos/tile_bytes,counter,capacity);
+            check(cudaGetLastError());
+        }
+        unsigned used;
+        check(cudaMemcpy(&used,counter,sizeof(used),cudaMemcpyDeviceToHost));
+        if(used>capacity) return false;
+        codes=dst;
+        tiles=count;
+        return true;
+    }
+};
+
+__device__ int token_at(TokenWindow const& tokens,int row) { return tokens.ids[row]; }
+__device__ int token_at(const int* tokens,int row) { return tokens[row]; }
+
+template<class Tokens>
+__global__ void gather_tied(Tokens tokens,TiedRows table,B* x,int width) {
+    unsigned row=blockIdx.x,steps=width/codec::tile_elements;
+    unsigned first=token_at(tokens,row)*steps;
+    for(unsigned t=threadIdx.x/32;t<steps;t+=blockDim.x/32) {
+        unsigned a[4];
+        codec::load_tile(table.codes,table.tiles,first+t,a);
+        auto dst=x+size_t(row)*width+t*codec::tile_elements+threadIdx.x%32;
+        #pragma unroll
+        for(int j=0;j<4;++j) {
+            dst[64*j]=__ushort_as_bfloat16(a[j]);
+            dst[64*j+32]=__ushort_as_bfloat16(a[j]>>16);
+        }
+    }
+}
+
 class ProjectionCache {
     struct Entry { int rows,depth; unsigned* data; };
     std::unordered_map<const B*,Entry> entries;
 public:
     void load(ProgramMemory& pool,const Checkpoint& cp,const Json& options,
-              const B* embedding,const std::vector<Block>& blocks,bool supported) {
+              const std::vector<Block>& blocks,bool supported) {
         if(!options.contains("muxrt_resident_layout")) return;
         require(supported,"unsupported projection layout device");
         ProjectionViews plan(cp);
         size_t count=plan.selected(options);
         for(size_t i=0;i<count;++i) {
             auto& v=plan.views[i];
-            auto w=v.weight ? blocks.at(v.layer).*v.weight : embedding;
+            auto w=blocks.at(v.layer).*v.weight;
             auto dst=static_cast<unsigned*>(pool.take(v.bytes(),"BF16 projection view"));
             codec::encode<32,true><<<v.tiles()/4,128>>>(w,dst,v.tiles(),v.depth);
             auto rc=cudaGetLastError();

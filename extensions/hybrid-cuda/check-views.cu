@@ -34,6 +34,38 @@ void product(int n,int k) {
     for(unsigned i=0;i<tiles;++i)
         require((codes.data[tiles*codec::payload_words+i]==~0u)==bool(i%2),"unexpected escape");
     require(!std::memcmp(expected.data,actual.data,n*sizeof(B)),"projection output drift");
+    // Standalone encoding in multiple uploads must preserve all BF16
+    // bit patterns. Never let escaped rows spill past the raw allocation.
+    Buffer<unsigned> table(tiles*128+1),used(1);
+    Buffer<B> gathered(n*k);
+    Buffer<int> ids(n);
+    unsigned capacity=tiles*31/32;
+    table.data[tiles*128]=0x12345678;
+    *used.data=0;
+    for(unsigned first=0;first<tiles;first+=4)
+        encode_chunk<<<1,128>>>(w.data+first*256,table.data,tiles,first,used.data,capacity);
+    check(cudaDeviceSynchronize());
+    require(*used.data==tiles/2,"incorrect escape count");
+    TokenWindow tokens{};
+    for(int i=0;i<n;++i) ids.data[i]=tokens.ids[i]=n-1-i;
+    auto verify=[&](auto input) {
+        gather_tied<<<n,256>>>(input,TiedRows{table.data,tiles},gathered.data,k);
+        check(cudaDeviceSynchronize());
+        for(int i=0;i<n;++i)
+            require(!std::memcmp(gathered.data+i*k,w.data+(n-1-i)*k,k*sizeof(B)),"lookup drift");
+        check(cudaMemset(gathered.data,0,n*k*sizeof(B)));
+    };
+    verify(tokens);
+    verify(ids.data);
+    cached_row<true><<<n/4,dim3(32,4)>>>(table.data,nullptr,x.data,actual.data,k);
+    check(cudaDeviceSynchronize());
+    require(!std::memcmp(expected.data,actual.data,n*sizeof(B)),"standalone projection drift");
+    for(unsigned i=0;i<tiles;++i) w.data[i*256+199]=B(0.f);
+    *used.data=0;
+    encode_chunk<<<tiles/4,128>>>(w.data,table.data,tiles,0,used.data,capacity);
+    check(cudaDeviceSynchronize());
+    require(*used.data==tiles && *used.data>capacity && table.data[tiles*128]==0x12345678,
+            "standalone overflow was not bounded");
 }
 }
 

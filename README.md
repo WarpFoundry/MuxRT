@@ -48,7 +48,34 @@ Only the text component of multimodal models is supported.
 
 ## Local benchmarks
 
-On an RTX 5060 Ti, Qwen3.5-0.8B passed all 24 latency checks against Hyperflare 0.7.8 and retained all 109 required answers on a 384-question panel used for plan selection. Separate runs on 2B and 4B missed latency targets and lost two and four reference answers respectively.
+**MuxRT vs Hyperflare 0.7.8** on one RTX 5060 Ti (16 GiB). Both engines used the same Qwen3.5 weights and input IDs, BF16 weights and KV cache, a 1024-token context, greedy decoding and one request at a time. Pruning, speculative decoding and prefix reuse were off.
+
+Times are in **milliseconds**. Lower is better. First token includes prefill and service overhead. Decode covers the next 15 tokens. Each median uses eight requests after warmup. Ranges span multiple medians.
+
+| Model | Input tokens | MuxRT first | Hyperflare first | MuxRT decode | Hyperflare decode |
+|---|---:|---:|---:|---:|---:|
+| 0.8B | 16 | 4.76–5.34 | 9.66–10.29 | 55.31–55.61 | 62.44–62.60 |
+| 0.8B | 128 | 6.04–6.81 | 9.89–10.50 | 55.63–55.72 | 62.54–62.81 |
+| 0.8B | 512 | 15.91–16.67 | 16.62–17.40 | 56.94–57.15 | 62.67–62.84 |
+| 2B | 16 | 10.27 | 20.34–20.66 | 112.41 | 143.19–143.29 |
+| 2B | 128 | 11.91 | 20.63–21.03 | 112.58 | 143.24–143.32 |
+| 2B | 512 | 36.18 | 36.96–37.04 | 113.45 | 143.43 |
+| 4B | 16 | 23.53 | 44.76–44.94 | 272.78 | 312.23 |
+| 4B | 128 | 29.87 | 45.48–45.72 | 273.13 | 312.38–312.45 |
+| 4B | 512 | 85.71 | 85.12–85.17 | 276.06 | 312.88–312.90 |
+
+**Correct answers out of 384 and sampled GPU memory.** The panel was used for plan selection. “Lost” counts answers Hyperflare got right and MuxRT missed. A dash means no comparable memory sample was recorded.
+
+| Model | MuxRT correct | Hyperflare correct | Lost | MuxRT MiB | Hyperflare MiB |
+|---|---:|---:|---:|---:|---:|
+| 0.8B | 109 | 106 | 0 | 1,648 | 1,658 |
+| 2B | 131 | 130 | 2 | 5,776 | — |
+| 4B | 185 | 189 | 4 | 13,490 | — |
+
+- **0.8B** used alternating requests, two service starts and both AxonMill imports with optional layer views disabled. All 48 latency comparisons passed. Both runs failed the strict repeatability check because Hyperflare returned different log probabilities for identical choices.
+- **2B and 4B** used direct imports with full layer views. One MuxRT run is compared with two earlier Hyperflare runs on the same GPU. Both models lost reference answers. At 512 input tokens, the 4B first token was about 0.5 ms slower.
+
+[Measurements and test configuration](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)
 
 ## License
 

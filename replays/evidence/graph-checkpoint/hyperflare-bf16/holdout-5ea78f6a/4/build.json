@@ -1,0 +1,26 @@
+{
+  "exports": {
+    "decoder.pt2": "0c4a060b2d167c430c191c3f165f710e4e95635ad2694bbd333ec0dcd4b1c0e3",
+    "decoder.onnx": "36677a3204d6ebc65129f0762944cec383754d9a6a0a2e59b04bf463d34f676d"
+  },
+  "checkpoints": {
+    "pt2": {
+      "config.json": "6e97515839881145187436abca380473a09846c191ce904ce437e418001a21b6",
+      "model.safetensors": "a37744f381fda981fb2b4c500af2899d9e9b3c09a98fe9144ad30bd7fc2f98bb",
+      "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    },
+    "onnx": {
+      "config.json": "6e97515839881145187436abca380473a09846c191ce904ce437e418001a21b6",
+      "model.safetensors": "a37744f381fda981fb2b4c500af2899d9e9b3c09a98fe9144ad30bd7fc2f98bb",
+      "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    }
+  },
+  "execution": {
+    "prefill_tail": "mixer-matrix",
+    "rounding": "graph"
+  },
+  "captures": {
+    "pt2": "e9fa4246fd335f0736f8e9cb7f2dc6ca45cd59b7fbc6167c0ecb5c53f4f485dd",
+    "onnx": "a8da3cd0f81a6ede68cb78b7cf30a9758e28a31e2a6e176b80d7444b514830bb"
+  }
+}

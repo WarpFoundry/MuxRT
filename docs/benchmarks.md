@@ -5,15 +5,11 @@ VRAM. Compare the same checkpoint, tokenizer, precision, pruning and decoding
 settings. Count first-token latency and the next 15 tokens separately.
 An extra correct answer cannot offset a lost reference answer.
 
-## Latest direct tests
+## Latest comparisons
 
-The [prefill graph workspace tests](../replays/evidence/graph-checkpoint/hyperflare-bf16/graph-workspace/)
-compared two MuxRT runs per size with the two archived Hyperflare orders.
-Both 2B and 4B passed all 12 latency comparisons. At 512 input tokens
-the 4B first token took 84.82–85.03 ms against 85.12–85.17 ms. This small
-lead needs confirmation with fresh reference runs. Both sizes still lost
-correct answers. The 0.8B comparison in the main README retains the live
-paired measurements with optional layer views disabled.
+The [0.8B installed build](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/) and [2B tests](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-2b/) alternated requests with fresh Hyperflare processes. Each configuration passed all 24 latency checks. At 512 tokens the 2B decode gain averaged 26.5% with full layer views and 6.8% with optional views disabled. Only the latter stayed within the peer memory measurement. Both lost two current reference answers.
+
+The [4B direct tests](../replays/evidence/graph-checkpoint/hyperflare-bf16/staged-residual/) passed all 12 latency checks against archived Hyperflare runs but lost three current reference answers. First-token latency at 512 tokens was 83.12–83.16 ms against 84.47–84.83 ms. The two engines ran separately.
 
 ## Earlier builds
 

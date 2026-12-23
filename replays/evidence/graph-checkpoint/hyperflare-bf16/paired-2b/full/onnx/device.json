@@ -1,0 +1,229 @@
+{
+  "source_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "samples": [
+    {
+      "case": 0,
+      "length": 16,
+      "warmup": true,
+      "id": 277,
+      "stream_ns": 105789955
+    },
+    {
+      "case": 1,
+      "length": 128,
+      "warmup": true,
+      "id": 198,
+      "stream_ns": 11779840
+    },
+    {
+      "case": 2,
+      "length": 512,
+      "warmup": true,
+      "id": 220,
+      "stream_ns": 35453567
+    },
+    {
+      "case": 3,
+      "length": 16,
+      "warmup": true,
+      "id": 8,
+      "stream_ns": 11856479
+    },
+    {
+      "case": 4,
+      "length": 128,
+      "warmup": true,
+      "id": 64,
+      "stream_ns": 12562784
+    },
+    {
+      "case": 5,
+      "length": 512,
+      "warmup": true,
+      "id": 261,
+      "stream_ns": 36991104
+    },
+    {
+      "case": 6,
+      "length": 16,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 9678175
+    },
+    {
+      "case": 7,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11343711
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35305793
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "warmup": false,
+      "id": 28590,
+      "stream_ns": 9670304
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11329024
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "warmup": false,
+      "id": 286,
+      "stream_ns": 35313758
+    },
+    {
+      "case": 12,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 9691040
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11327456
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35319934
+    },
+    {
+      "case": 15,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 9694080
+    },
+    {
+      "case": 16,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11357151
+    },
+    {
+      "case": 17,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35372833
+    },
+    {
+      "case": 18,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 9676320
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11352607
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35452800
+    },
+    {
+      "case": 21,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 9683936
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11331808
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "warmup": false,
+      "id": 1790,
+      "stream_ns": 35366176
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 9697376
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11328351
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35427200
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "warmup": false,
+      "id": 8,
+      "stream_ns": 9686976
+    },
+    {
+      "case": 28,
+      "length": 128,
+      "warmup": false,
+      "id": 182951,
+      "stream_ns": 11343359
+    },
+    {
+      "case": 29,
+      "length": 512,
+      "warmup": false,
+      "id": 44666,
+      "stream_ns": 35417728
+    }
+  ],
+  "medians_ms": [
+    {
+      "length": 16,
+      "ms": 9.685456
+    },
+    {
+      "length": 128,
+      "ms": 11.3375835
+    },
+    {
+      "length": 512,
+      "ms": 35.3695045
+    }
+  ]
+}

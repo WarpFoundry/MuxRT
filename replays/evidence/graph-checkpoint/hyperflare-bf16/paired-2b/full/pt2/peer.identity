@@ -1,0 +1,3 @@
+2062c7111cee22c8899e34587e7bfef5368468d1fd127308f44bc6ff7f68c811  peer
+8a72436dca2826fa4f4c33a5a0a96051e4c95fa365831d2434af2d7bb1620dac  arguments
+{"max_concurrency":1,"kv_limit":1024,"kv_extend":false,"draft_tokens":0,"prefix_memory":0,"prefix_disk":0}

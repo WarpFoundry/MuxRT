@@ -1,0 +1,16 @@
+{
+  "peer_losses": [
+    7324,
+    7152,
+    11012
+  ],
+  "source_losses": [
+    203,
+    7324,
+    7152
+  ],
+  "score_drift": [],
+  "latency_passed": 24,
+  "memory_ok": false,
+  "passed": false
+}

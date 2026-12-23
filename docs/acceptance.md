@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**2B 双图交替复核（2026-12-23）**　[两种驻留配置](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-2b/)各通过 24 项时延检查。默认设置采样显存 5,776 MiB，基础模式 3,792 MiB，对照端 3,814 MiB。两种设置均漏掉对照答对的 7324、7152，历史对照另有 11012。基础模式测试中第 4896 题的 Hyperflare 对数概率不同。两种配置均未通过发布验收。
+
 **安装包复核（2026-12-23）**　[0efcfcf2 安装包](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/)在单卡 RTX 5060 Ti 上通过 0.8B 双图交替测试的 24 项时延检查、显存采样和 85 份历史对照的正确答案保留检查。第 4832 题的两次独立 Hyperflare 进程分数不同，严格复现未通过。与 2B 双模型共驻的 300 轮测试通过。[同一工作进程二进制的 2B 和 4B 分时测试](../replays/evidence/graph-checkpoint/hyperflare-bf16/staged-residual/)各通过 12 项时延检查，合并新旧基线后仍分别漏答 3 题和 4 题。分时测试不能替代双图交替验收，尚未达标。
 
 **预填充尾行分组**　[d27ac834 逐长度实测](../replays/evidence/graph-checkpoint/hyperflare-bf16/partial-prefill/)在 RTX 5060 Ti 上比较三种规模的原版、未采用方案和分组方案。输入 143 token 时 4B 首 token 从 254.20–254.21 毫秒降至 104.29–104.39 毫秒。0.8B 部分短输入仍有波动。三种规模直接导入各 848 条响应与原记录逐字节一致。每个规模再用新安装包验证 175 条不同分块上限的请求和 16 条双会话请求，均与未拆分输出一致。该项为引擎内部回归，未重跑 Hyperflare 或双入口发布验收。

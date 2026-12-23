@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Evaluate one pair of trusted decoder archives against a running local peer.
+# Evaluate trusted decoder archives against a local peer.
 set -euo pipefail
+pair_options=()
+peer_args=()
+if [[ ${1:-} == --base-only ]]; then pair_options+=(--base-only); shift; fi
+fresh=false
+if [[ ${1:-} == --fresh-peer ]]; then
+    fresh=true
+    pair_options+=(--fresh-peer "${2:?local peer launcher}")
+    shift 2
+fi
 checkpoint=
 trial=false
 install_args=()
@@ -20,7 +29,7 @@ if [[ ${1:-} == --topology ]]; then
     shift 3
 fi
 if [[ $# -lt 12 || ( -n $checkpoint && -z $fixture ) ]]; then
-    echo 'expected [--checkpoint DIR | --trial-checkpoint DIR] [--topology FIXTURE VERIFIER (required with checkpoint)] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
+    echo 'expected [--base-only] [--fresh-peer LAUNCHER] [--checkpoint DIR | --trial-checkpoint DIR] [--topology FIXTURE VERIFIER (required with checkpoint)] VERSION DIST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE SECOND_MODEL NEW_REPORT_DIR ARCHIVE_QUALITY ...' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -53,14 +62,17 @@ listener() {
     ss -Hlnpt "sport = :$port" | awk '$4 ~ /^127[.]0[.]0[.]1:/ && match($0,/pid=[0-9]+/) {
         print substr($0,RSTART+4,RLENGTH-4); found++ } END{if(found!=1)exit 1}'
 }
-peer=$(listener)
-jq -eRs -f "$here/capacity.jq" <"/proc/$peer/cmdline" >"$out/peer-capacity.json"
-sha256sum <"/proc/$peer/exe" | sed 's/  -$/  peer/' >"$out/peer.sha256"
+if ! "$fresh"; then
+    peer=$(listener)
+    peer_args+=("$peer")
+    jq -eRs -f "$here/capacity.jq" <"/proc/$peer/cmdline" >"$out/peer-capacity.json"
+    sha256sum <"/proc/$peer/exe" | sed 's/  -$/  peer/' >"$out/peer.sha256"
+fi
 nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total --format=csv >"$out/gpu.csv"
 # A negative paired verdict has a complete report. Keep checking lifecycle
 # and memory in that case. Never turn an incomplete run into a verdict.
 status=0
-"$here/run-paired.sh" "$host" "$pt2" "$onnx" "$weights" "$port" "$prompts" "$labels" "$source" "$out/paired" "$peer" || status=$?
+"$here/run-paired.sh" "${pair_options[@]}" "$host" "$pt2" "$onnx" "$weights" "$port" "$prompts" "$labels" "$source" "$out/paired" "${peer_args[@]}" || status=$?
 report="$out/paired/report.json"
 # Compute retention even if the joint comparison rejects a score drift.
 # Each capture must independently meet the same historical floor.
@@ -77,9 +89,15 @@ jq -e --argjson status "$status" '
   (.quality_ok|type=="boolean") and (.timing_ok|type=="boolean") and
   ($status == (if .quality_ok and .timing_ok then 0 else 1 end))
 ' "$report" >/dev/null
-test "$(listener)" = "$peer"
 cmp "$out/pt2-history.json" "$out/onnx-history.json"
-sha256sum <"/proc/$peer/exe" | sed 's/  -$/  peer/' | cmp - "$out/peer.sha256"
+if "$fresh"; then
+    cmp "$out/paired/"{pt2,onnx}/peer.identity
+    head -1 "$out/paired/pt2/peer.identity" >"$out/peer.sha256"
+    tail -1 "$out/paired/pt2/peer.identity" | jq -e . >"$out/peer-capacity.json"
+else
+    test "$(listener)" = "$peer"
+    sha256sum <"/proc/$peer/exe" | sed 's/  -$/  peer/' | cmp - "$out/peer.sha256"
+fi
 for graph in pt2 onnx; do
     for key in host "$graph/worker"; do
         path=$host

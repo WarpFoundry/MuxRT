@@ -373,6 +373,23 @@ check-bundle.sh. This runs the frozen topology and direct import checks
 described below on the standard archive. The short invocation above
 measures graph imports only.
 
+To give each graph a fresh reference process, put `--fresh-peer LAUNCHER`
+before `--checkpoint` or before the host argument to `run-paired.sh`. Use
+a trusted local executable that launches the reference with `exec` on
+127.0.0.1 at the requested port. Leave the port free and omit PEER_PID.
+The launcher must supply the capacity flags checked in `capacity.jq`.
+Disable persistent scheduler cost caching for a cold-start comparison.
+The runner checks the socket owner, executable digest, argument digest and
+capacity settings before and after each capture. It stops its own child
+after sampling memory. No prompt, score or trial is discarded. Report this
+configuration separately from runs that reuse a single reference process.
+
+Optionally prepend `--base-only` to either script to cap each single-session
+paired import at its mandatory memory budget. The same cap applies to the
+device timer. The remaining functional checks still exercise the normal
+planner, including optional layouts and shared deployments. Without either
+flag the original shared-peer procedure and deployment defaults apply.
+
 The full standard check also requires workers with native continuation
 support. It reruns the five scored prompts on each graph import and the
 direct checkpoint after the timed comparison. The three reports must

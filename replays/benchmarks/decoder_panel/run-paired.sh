@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Run the two exported graph checkpoints against a separately managed peer.
+# Run the two exported graph checkpoints against a shared or fresh peer.
 set -euo pipefail
 budget=()
 if [[ ${1:-} == --base-only ]]; then budget=(--base-only); shift; fi
-if [[ $# != 9 && $# != 10 ]]; then
-    echo 'expected [--base-only] HOST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE NEW_REPORT_DIR [PEER_PID]' >&2
+launcher=
+if [[ ${1:-} == --fresh-peer ]]; then
+    launcher=$(realpath -e "${2:?local peer launcher}")
+    [[ -f $launcher && -x $launcher ]] || exit 2
+    shift 2
+fi
+if [[ $# != 9 && ( $# != 10 || -n $launcher ) ]]; then
+    echo 'expected [--base-only] [--fresh-peer LAUNCHER] HOST PT2 ONNX WEIGHTS PORT PROMPTS QUESTIONS SOURCE NEW_REPORT_DIR [PEER_PID]' >&2
     exit 2
 fi
 here=$(dirname "$(realpath -e "$0")")
@@ -20,7 +26,8 @@ out=$9
 [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || exit 2
 mkdir "$out"
 work=$(mktemp -d)
-trap 'find "$work" -depth -delete' EXIT
+source "$here/peer-session.sh"
+trap 'stop_peer; find "$work" -depth -delete' EXIT
 export MUXRT_CACHE="$work/cache"
 go build -o "$work/audit" "$here/weights/main.go"
 go build -o "$work/pair" "$here/loopback.go"
@@ -49,16 +56,39 @@ fingerprints() {
     sha256sum <"$host" | sed 's/  -$/  host/'
 }
 fingerprints >"$out/sha256.txt"
+sample_memory() (
+    local peer=$1
+    nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits \
+        -lms 10 >"$work/gpu" &
+    monitor=$!
+    trap 'kill "$monitor" 2>/dev/null || :; wait "$monitor" || :' EXIT
+    run "$prompts" timing >"$work/resident.json"
+    kill "$monitor"
+    wait "$monitor" || :
+    trap - EXIT
+    jq -e --slurpfile first "$dir/first.json" '
+        def ids: [.samples[]|[.local.ids,.peer.ids]];
+        (ids)==($first[0]|ids) and (.samples|length)==30
+    ' "$work/resident.json" >/dev/null
+    awk -v peer="$peer" -v cache="$MUXRT_CACHE/" -f "$here/residency.awk" "$work/gpu" >"$dir/residency.json"
+)
 for graph in pt2 onnx; do
     dir=$out/$graph
     model=$(jq -er .model "$work/$graph/package/muxrt_model.json")
     run() {
         "$work/pair" "$host" "$work/$graph/deploy.json" "$model" "$port" "$1" "$2" "${!graph}/tokenizer.json"
     }
+    if [[ -n $launcher ]]; then start_peer; fi
     bash "$here/device.sh" "${budget[@]}" "$host" "${!graph}" "$prompts" >"$dir/device.json"
     run "$prompts" timing >"$dir/first.json"
     run "$questions" quality >"$dir/quality.json"
     run "$prompts" timing >"$dir/repeat.json"
+    if [[ -n $launcher ]]; then
+        sample_memory "$owned_peer"
+        peer_identity "$owned_peer" >"$work/after-peer"
+        cmp "$dir/peer.identity" "$work/after-peer"
+        stop_peer
+    fi
 done
 # Sample separate runs after all timing trials. Match the full worker cache
 # path and the listener PID, never an unrelated process with a similar name.
@@ -68,19 +98,7 @@ if [[ $# == 10 ]]; then
     for graph in pt2 onnx; do
         dir=$out/$graph
         model=$(jq -er .model "$work/$graph/package/muxrt_model.json")
-        nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits \
-            -lms 10 >"$work/gpu" &
-        monitor=$!
-        trap 'kill "$monitor" 2>/dev/null || :; wait "$monitor" || :; find "$work" -depth -delete' EXIT
-        run "$prompts" timing >"$work/resident.json"
-        kill "$monitor"
-        wait "$monitor" || :
-        trap 'find "$work" -depth -delete' EXIT
-        jq -e --slurpfile first "$dir/first.json" '
-            def ids: [.samples[]|[.local.ids,.peer.ids]];
-            (ids)==($first[0]|ids) and (.samples|length)==30
-        ' "$work/resident.json" >/dev/null
-        awk -v peer="$peer" -v cache="$MUXRT_CACHE/" -f "$here/residency.awk" "$work/gpu" >"$dir/residency.json"
+        sample_memory "$peer"
     done
 fi
 fingerprints >"$work/after"

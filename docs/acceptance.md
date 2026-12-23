@@ -1,10 +1,14 @@
 # 需求、实现与提交对照
 
-**跨模型复测**　[八个 BF16 检查点](../replays/evidence/graph-checkpoint/decoder-matrix/) 使用同一候选构建，覆盖逐题对照、设备 prefill、首 token、decode、显存和双会话。六款原包模型的输出保持一致。新增 Llama 3.2 1B 和 3B 仅在候选构建验证。与独立 vLLM 参考端相比，七组存在正确题损失，正式 Hyperflare 验收仍未通过。
+**0.2.0 正式本地验收**　[联合验收记录](../replays/evidence/graph-checkpoint/hyperflare-bf16/fused-release/) 覆盖 MuxRT 0.2.0 和 AxonMill 0.1.0。RTX 5060 Ti 上，Qwen3.5-0.8B 的两个图入口通过 Hyperflare 同条件 24 项时延比较，保留全部 109 道必保题。该题集用于筛选方案。前三轮对照分数漂移，第四轮关闭对照端的持久化调度耗时缓存后通过。[支持表](graph-runtime.md#supported-models) 中八个检查点通过直接加载和生成，两款通过离线导出。仅 0.8B 完成 Hyperflare 对照。
 
-**0.2.0 本地验收**　[正式包验收](../replays/evidence/graph-checkpoint/hyperflare-bf16/local-0.2.0/) 通过 24 项时延、显存采样与生命周期检查，历史必保 109 题漏 3 道。[独立长度复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/independent-lengths/) 未找到可替代的合格执行计划。
+## 历史记录
 
-**发布支持表**　[六个具体检查点](graph-runtime.md#supported-models) 均在 a4195e06 默认多架构运行包加新版说明上通过本地 chat 冒烟测试。单卡 RTX 5060 Ti，CUDA 13，BF16 权重，按模型独立清空缓存，仅将包内 bin 放入 PATH。提问 What is the capital of France?，最多生成 16 个 token，六份输出均包含 Paris。冒烟测试仅确认加载和生成。对解压后的运行包提取发布说明，逐字核对支持表，空表和无表输入均被拒绝。
+**前期跨模型复测**　[八个 BF16 检查点](../replays/evidence/graph-checkpoint/decoder-matrix/) 使用同一候选构建，覆盖逐题对照、设备 prefill、首 token、decode、显存和双会话。六款原包模型的输出保持一致。新增 Llama 3.2 1B 和 3B 仅在候选构建验证。与独立 vLLM 参考端相比，七组存在正确题损失，正式 Hyperflare 验收仍未通过。
+
+**上一版 0.2.0 本地验收**　[正式包验收](../replays/evidence/graph-checkpoint/hyperflare-bf16/local-0.2.0/) 通过 24 项时延、显存采样与生命周期检查，历史必保 109 题漏 3 道。[独立长度复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/independent-lengths/) 未找到可替代的合格执行计划。
+
+**旧版支持表**　[六个具体检查点](graph-runtime.md#supported-models) 均在 a4195e06 默认多架构运行包加新版说明上通过本地 chat 冒烟测试。单卡 RTX 5060 Ti，CUDA 13，BF16 权重，按模型独立清空缓存，仅将包内 bin 放入 PATH。提问 What is the capital of France?，最多生成 16 个 token，六份输出均包含 Paris。冒烟测试仅确认加载和生成。对解压后的运行包提取发布说明，逐字核对支持表，空表和无表输入均被拒绝。
 
 **分组递归头**　[Qwen3.5-4B 直接与双图导入复核](../replays/evidence/graph-checkpoint/grouped-recurrence/) 原始权重与双图校验后的制品在 480 处生成的 ID 和分数一致。4B 正逆序均答对 185/384，0.8B 的选择与分数无回退。4B 尚未对标 Hyperflare。
 

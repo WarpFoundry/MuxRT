@@ -1,0 +1,18 @@
+{
+  "requests": 1152,
+  "limits": [
+    {
+      "cap": 127,
+      "split": 279
+    },
+    {
+      "cap": 256,
+      "split": 69
+    },
+    {
+      "cap": 512,
+      "split": 5
+    }
+  ],
+  "changed": []
+}

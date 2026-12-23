@@ -76,6 +76,24 @@ Use independent deployments for comparisons. Verify the choice on the
 full quality panel before deployment because changing the accumulation
 order can change generated IDs. The standard build keeps scalar tails.
 
+### Checkpoint-selected projection order
+
+AxonMill can set `prefill_tail` to `scalar` or `matrix` on each ordered
+block of a gated-blocks checkpoint. This setting covers that block's
+mixer and feed-forward projections. Each block must declare a value
+or all must omit it. Explicit settings override the build default.
+The worker advertises the ordered list as `options.prefill_tails`
+in the resolved deployment and rejects a mismatch on load.
+
+Plans are fixed for the lifetime of a decoder, including its captured
+graphs. Raw checkpoint imports and unannotated block checkpoints keep
+the build default. Older workers reject annotated blocks. Reimport after
+changing a policy. Run the following check without modifying the checkpoint.
+
+```sh
+bash extensions/hybrid-cuda/check-tail-policy.sh PLUGINS/gated-blocks/worker CHECKPOINT
+```
+
 ### Optional resident views
 
 The hybrid and gated-blocks workers advertise an ordered list of

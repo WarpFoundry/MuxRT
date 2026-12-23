@@ -7,6 +7,7 @@
 namespace hybrid {
 namespace codec=muxrt::cuda::bf16_rows;
 struct Block {
+    bool matrix_tail;
     const B *input,*post,*gate,*up,*down;
     const B *q,*k,*v,*o,*qn,*kn;
     const B *qkv,*z,*a,*b,*conv,*bias;

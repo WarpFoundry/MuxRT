@@ -329,12 +329,8 @@ class Decoder final : public llm::Generation {
                 first+n<=s.context,"invalid session range");
         const int total=n*s.hidden;
         // A short scheduling grant retains the original window's policy.
-#ifdef MUXRT_MATRIX_TAILS
-        const bool matrix=row.prefill_window>1;
-#else
-        const bool matrix=n<int(projection_rows) &&
+        const bool fragment=n<int(projection_rows) &&
             unsigned(first%s.chunk+n)<=row.prefill_window/projection_rows*projection_rows;
-#endif
         B *x=scratch,*unit=x+total,*y=unit+total,*tmp=y+total,*gate=tmp,*up=gate+n*s.inner;
         TokenWindow tokens{};
         require(n<=std::size(tokens.ids),"token window exceeded");
@@ -364,6 +360,7 @@ class Decoder final : public llm::Generation {
             // Only the last block may produce a partial set of rows.
             const B* pending=nullptr;
             for(auto& l:layers) {
+                const bool matrix=l.matrix_tail ? row.prefill_window>1 : fragment;
                 // All rows update persistent state. Only the final block can
                 // discard earlier outputs. Keep the original last GEMM tile
                 // or scalar remainder to preserve the reduction path.
@@ -498,6 +495,10 @@ public:
         require(plan.at("context")==s.context && plan.at("max_sessions")==s.sessions &&
                 plan.at("chunk")==s.chunk && plan.at("state_spec")==s.layout() &&
                 !plan.contains("execution_plan"),"incompatible hybrid deployment");
+        const auto& options=plan.at("options");
+        require(cp.tails.empty() ? !options.contains("prefill_tails") :
+                (options.contains("prefill_tails") && options.at("prefill_tails")==cp.tails),
+                "prefill_tail policy differs from imported deployment");
         #ifdef MUXRT_HYBRID_CUBLAS
         if(s.chunk>=16 && muxrt::cuda::Bf16Gemm::supports_full_reduction())
             gemm.emplace().prepare(nullptr,true);
@@ -545,6 +546,10 @@ public:
         for(const auto& src:cp.layers) {
             bool recurrent=s.recurrent[layers.size()];
             Block l{};
+#ifdef MUXRT_MATRIX_TAILS
+            l.matrix_tail=true;
+#endif
+            if(!cp.tails.empty()) l.matrix_tail=cp.tails[layers.size()]=="matrix";
             l.input=weight(src.input); l.post=weight(src.post); pack({{src.gate,l.gate},{src.up,l.up}}); l.down=weight(src.down);
             if(recurrent) {
                 pack({{src.qkv,l.qkv},{src.z,l.z},{src.a,l.a},{src.b,l.b}}); l.o=weight(src.o);

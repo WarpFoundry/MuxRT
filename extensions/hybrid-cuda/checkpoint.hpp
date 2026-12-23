@@ -109,6 +109,7 @@ struct LayerLayout {
 // directory imports. The graph owns block order and names, never file paths.
 struct Bindings {
     Json config;
+    std::vector<std::string> tails;
     std::map<std::string,std::string> names;
     Bindings(const Json& doc,const Json& plugin) {
         if(plugin.at("model_type")!="muxrt_blocks_v1") {
@@ -134,12 +135,17 @@ struct Bindings {
         config["layer_types"]=Json::array();
         int index=0;
         for(const auto& b:blocks) {
+            if(b.contains("prefill_tail")) {
+                const auto& mode=b.at("prefill_tail");
+                require(mode=="matrix" || mode=="scalar","invalid prefill_tail");
+                tails.push_back(mode.get<std::string>());
+            }
             auto p="layers."+std::to_string(index++)+".";
             bind(b,"input",p+"input_layernorm.weight");
             bind(b,"post",p+"post_attention_layernorm.weight");
             for(auto role:{"gate","up","down"}) bind(b,role,p+"mlp."+role+"_proj.weight");
             if(b.at("kind")=="delta") {
-                require(b.size()==15,"unexpected delta fields");
+                require(b.size()==15+b.contains("prefill_tail"),"unexpected delta fields");
                 config["layer_types"].push_back("linear_attention");
                 p+="linear_attn.";
                 for(auto role:{"qkv","z","a","b"}) bind(b,role,p+"in_proj_"+role+".weight");
@@ -149,7 +155,7 @@ struct Bindings {
                 bind(b,"rate",p+"A_log");
                 bind(b,"scale",p+"norm.weight");
             } else {
-                require(b.at("kind")=="gqa" && b.size()==12,"invalid attention block");
+                require(b.at("kind")=="gqa" && b.size()==12+b.contains("prefill_tail"),"invalid attention block");
                 config["layer_types"].push_back("full_attention");
                 p+="self_attn.";
                 for(auto role:{"q","k","v","o"}) bind(b,role,p+role+"_proj.weight");
@@ -157,6 +163,7 @@ struct Bindings {
                 bind(b,"kn",p+"k_norm.weight");
             }
         }
+        require(tails.empty() || tails.size()==blocks.size(),"incomplete prefill_tail policy");
     }
     std::string resolve(const std::string& role) const {
         return names.empty() ? "model.language_model."+role : names.at(role);
@@ -164,6 +171,7 @@ struct Bindings {
 };
 struct Checkpoint {
     Shape shape;
+    std::vector<std::string> tails;
     Tensor embedding,norm;
     std::vector<LayerLayout> layers;
     std::set<std::string> files{"config.json"};
@@ -171,7 +179,7 @@ struct Checkpoint {
     Checkpoint(const fs::path& root,const Json& plugin)
         :Checkpoint(root,plugin,Bindings(read(root/"config.json"),plugin)) {}
     Checkpoint(const fs::path& root,const Json& plugin,const Bindings& bindings)
-        :shape(bindings.config,plugin) {
+        :shape(bindings.config,plugin),tails(bindings.tails) {
         auto& s=shape;
         std::map<std::string,SafeTensorFile> shards;
         Json mapping;
@@ -231,12 +239,14 @@ struct Checkpoint {
     }
     Json describe() const {
         auto& s=shape;
-        return {{"files",files},{"target",{
+        Json result={{"files",files},{"target",{
             {"context",s.context},{"chunk",s.chunk},{"max_sessions",s.sessions},
             {"step_batch",{{"generate",s.sessions}}},{"state_spec",s.layout()},
             {"resident_mib",{{"$device",CudaFixedPool::resident_mib(bytes)},{"cpu:0",128}}},
             {"work_mib",{{"$device",16}}},{"session_mib",{{"$device",(session_bytes+1048575)/1048576}}}
         }}};
+        if(!tails.empty()) result["target"]["worker_options"]["prefill_tails"]=tails;
+        return result;
     }
 };
 }

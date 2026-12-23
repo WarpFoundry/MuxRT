@@ -88,6 +88,8 @@ On 4B, the [optional matrix-tail plan](replays/evidence/graph-checkpoint/hyperfl
 
 In a [separate 0.8B replay](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-reverse/), MuxRT retained all 109 answers required by the source model and 89 earlier captures in both directions. Both imports passed all 24 latency checks combined. Hyperflare chose the same token on every repeat but its log probability varied on one question.
 
+A [separate 0.8B development build](replays/evidence/graph-checkpoint/hyperflare-bf16/process-alternation/) used optional layer views. With alternating requests and 512 input tokens, MuxRT generated the next 15 tokens in **50.13–50.30 ms** versus **62.74–62.79 ms** for Hyperflare. Sampled peaks were **2,256 and 1,658 MiB**, respectively. Hyperflare scores varied on two questions even with scheduler cost caching disabled.
+
 **The new 2B policy scored 136/384 and retained every correct answer from both Hyperflare runs and the MuxRT default.** The 4B policy scored 190/384 but missed one Hyperflare answer. Some Hyperflare log probabilities varied between passes, so release qualification remains open.
 
 <details>

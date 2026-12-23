@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**同卡分进程与逐请求交替（2026-12-24）**　[0.8B 双协议复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/process-alternation/)均通过全部 24 项时延检查，MuxRT 逐题输出与分数一致。关闭调度成本缓存、分进程独占 GPU 时 Hyperflare 仍有 2 题分数波动。4B 尚未用此流程实测。
+
 **0.8B 双向复核（2026-12-24）**　[同卡交替实测](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-reverse/)中，两个图入口均通过 12 项时延检查，正逆序均保留全部 109 道必保题。计入 89 份历史记录。Hyperflare 在 4896 上的对数概率变化，未通过复现验收。
 
 **双入口复核（2026-12-24）**　[按图舍入与矩阵计算组合](../replays/evidence/graph-checkpoint/hyperflare-bf16/rounding-pairs/)中，2B 两个入口均答对 136/384 题，保留全部 134 道必保题，24 项时延对照均通过。Hyperflare 存档的对数概率存在波动。4B 的 16 种方案均有漏题，未通过验收。

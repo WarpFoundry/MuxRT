@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**双题集原始模型对照（2026-12-24）**　[AxonMill 逐题复算](https://github.com/WarpFoundry/AxonMill/tree/c556014/evidence/alternating-panels)补测了 2B、4B 原始 BF16 模型的开发题，各自两次独立进程的结果完全一致。沿用 5ea78f6a 的图导入与 Hyperflare 记录，按原始模型、对照引擎和控制组答对的题号合并去重。2B 开发题全部保留，独立题漏掉 243、787、8617、10816、11074。4B 开发题漏掉 2479、11059、11095，独立题漏掉 531。
+
 **对照端预填充分块（2026-12-24）**　[0.8B 双题集复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/prefill-catalog/)中，Hyperflare 最大分块为 1,024 时两组题各有一处分数波动，固定为 256 时四次启动均可复现。MuxRT 答对 109 和 112 题，两种配置下分别通过 48 项实时延迟检查及 48 项原基线存档对照。256 配置在长输入上较慢，公开测速仍沿用 512 基线。
 
 **首窗口分段（2026-12-24）**　[同进程交替回放](../replays/evidence/graph-checkpoint/hyperflare-bf16/causal-first-window/)在 RTX 5060 Ti 上比较首个 512 行窗口。0.8B、2B、4B 的首 token 配对时差中位数依次为 −0.047、−0.045、−0.217 ms。直接加载和两种图导入共 5,760 个生成位置的 ID 和对数概率与各自历史记录一致。另通过 525 条分块和 48 条双会话检查。本轮没有重新运行 Hyperflare 或准确率题集，发布验收仍未通过。

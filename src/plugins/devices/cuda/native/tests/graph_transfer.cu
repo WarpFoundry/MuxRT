@@ -26,10 +26,29 @@ static void reject(Call call) {
 
 int main() {
     int* device;
-    if (cudaMalloc(&device, 4*sizeof(int)) != cudaSuccess) return 1;
+    int ordinal, cache, capacity, maximum;
+    assert(cudaGetDevice(&ordinal)==cudaSuccess);
+    assert(cudaDeviceGetAttribute(&cache,cudaDevAttrL2CacheSize,ordinal)==cudaSuccess);
+    assert(cudaDeviceGetAttribute(&capacity,cudaDevAttrMaxPersistingL2CacheSize,ordinal)==cudaSuccess);
+    assert(cudaDeviceGetAttribute(&maximum,cudaDevAttrMaxAccessPolicyWindowSize,ordinal)==cudaSuccess);
+    size_t bytes=size_t(cache)+4096, before=0;
+    if (cudaMalloc(&device, bytes) != cudaSuccess) return 1;
+    const bool supported=cache>0 && capacity>0 && maximum>0 &&
+        cudaDeviceGetLimit(&before,cudaLimitPersistingL2CacheSize)==cudaSuccess;
     for (bool fail : {false, true}) {
         fail_pin = fail;
         allocations = 0;
+        muxrt::cuda::GraphWorkspace workspace;
+        workspace.prepare(ordinal,device,cache);
+        assert(!workspace.for_bytes(bytes));
+        workspace.prepare(ordinal,device,bytes);
+        assert(!workspace.for_bytes(cache));
+        auto window=workspace.for_bytes(bytes);
+        if (window) {
+            assert(supported && window->base_ptr==device);
+            assert(window->num_bytes==std::min(bytes,size_t(std::min(capacity,maximum))));
+            reject([&] { workspace.prepare(ordinal,device,bytes); });
+        }
         muxrt::cuda::CapturedGraph graph;
         int captures = 0;
         auto launch = [&] {
@@ -40,7 +59,7 @@ int main() {
         int input[2][2] = {{7,4},{9,8}};
         auto run = [&](int index) {
             graph.run_to_host(launch, device+2, result+index, sizeof(int),
-                              {device,input[index],sizeof(input[index])});
+                              {device,input[index],sizeof(input[index])},window);
         };
         run(0);
         run(1);
@@ -59,6 +78,11 @@ int main() {
         muxrt::cuda::CapturedGraph read;
         read.run_to_host(launch,device+2,result,sizeof(int));
         assert(captures==2 && allocations==2 && result[0]==23);
+    }
+    if (supported) {
+        size_t restored;
+        assert(cudaDeviceGetLimit(&restored,cudaLimitPersistingL2CacheSize)==cudaSuccess);
+        assert(restored==before);
     }
     return cudaFree(device)!=cudaSuccess;
 }

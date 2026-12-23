@@ -59,6 +59,7 @@ class Decoder final : public llm::Generation {
 #endif
     size_t score_limit=0;
     DecodeInput* input;
+    muxrt::cuda::GraphWorkspace workspace;
     std::vector<muxrt::cuda::CapturedGraph> decode;
     muxrt::cuda::ReplayShapes<std::tuple<int,int,bool>,muxrt::cuda::CapturedGraph> prefill;
     #ifdef MUXRT_HYBRID_CUBLAS
@@ -449,7 +450,8 @@ class Decoder final : public llm::Generation {
         } else if(replay) {
             // The classifier writes logits only after the embedding lookup.
             replay->run_to_host([&]{launch(nullptr);},selection,&pick,bytes,
-                                {logits,tokens.ids,size_t(n)*sizeof(int)});
+                                {logits,tokens.ids,size_t(n)*sizeof(int)},
+                                workspace.for_bytes(s.scratch()/s.chunk*n*sizeof(B)));
         } else {
             launch(nullptr);
             if(!row.need_logits) return {};
@@ -558,6 +560,7 @@ public:
         projections.load(pool,cp,plan.at("options"),layers,streaming);
         prepared=static_cast<float4*>(pool.take(sizeof(float4)*s.chunk*s.channels,"scan controls"));
         scratch=static_cast<B*>(pool.take(2*s.scratch(),"token scratch"));
+        if(streaming) workspace.prepare(hardware.ordinal,scratch,s.scratch()*sizeof(B));
         logits=static_cast<B*>(pool.take(2*s.vocab,"logits"));
         // During load the token scratch and score workspace are idle.
         embedding=nullptr;

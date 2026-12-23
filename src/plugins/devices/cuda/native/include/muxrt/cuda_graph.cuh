@@ -5,8 +5,52 @@
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <vector>
 
 namespace muxrt::cuda {
+// One serial worker owns the context and the scratch arena. Streaming
+// weights compete with the frequently reused prefix of that arena. Hint
+// this prefix only when the replay's workspace exceeds the device L2.
+class GraphWorkspace {
+    size_t l2 = 0, previous = 0;
+    cudaAccessPolicyWindow window{};
+
+    static bool supported(cudaError_t rc) {
+        if (rc == cudaSuccess) return true;
+        if (rc == cudaErrorUnsupportedLimit || rc == cudaErrorNotSupported) {
+            cudaGetLastError();
+            return false;
+        }
+        throw std::runtime_error(cudaGetErrorString(rc));
+    }
+public:
+    GraphWorkspace() = default;
+    GraphWorkspace(const GraphWorkspace&) = delete;
+    GraphWorkspace& operator=(const GraphWorkspace&) = delete;
+    ~GraphWorkspace() {
+        if (window.num_bytes > previous)
+            cudaDeviceSetLimit(cudaLimitPersistingL2CacheSize, previous);
+    }
+    void prepare(int device, void* base, size_t bytes) {
+        if (window.num_bytes) throw std::logic_error("workspace already bound");
+        int cache, capacity, maximum;
+        if (!base || !bytes ||
+            !supported(cudaDeviceGetAttribute(&cache, cudaDevAttrL2CacheSize, device)) ||
+            cache <= 0 || bytes <= size_t(cache) ||
+            !supported(cudaDeviceGetAttribute(&capacity, cudaDevAttrMaxPersistingL2CacheSize, device)) ||
+            !supported(cudaDeviceGetAttribute(&maximum, cudaDevAttrMaxAccessPolicyWindowSize, device)) ||
+            capacity <= 0 || maximum <= 0) return;
+        size_t size = std::min(bytes, size_t(std::min(capacity, maximum)));
+        if (!supported(cudaDeviceGetLimit(&previous, cudaLimitPersistingL2CacheSize)) ||
+            (size > previous && !supported(cudaDeviceSetLimit(cudaLimitPersistingL2CacheSize, size)))) return;
+        l2 = cache;
+        window = {base, size, 1.f, cudaAccessPropertyPersisting, cudaAccessPropertyNormal};
+    }
+    const cudaAccessPolicyWindow* for_bytes(size_t bytes) const {
+        return window.num_bytes && bytes > l2 ? &window : nullptr;
+    }
+};
+
 struct GraphInput {
     void* device = nullptr;
     const void* host = nullptr;
@@ -57,7 +101,7 @@ public:
     // survives the call, and device addresses must stay stable across runs.
     template<typename Launch>
     void run_to_host(Launch launch, const void* device, void* host, size_t bytes,
-                     GraphInput upload = {}) {
+                     GraphInput upload = {}, const cudaAccessPolicyWindow* workspace = nullptr) {
         if (upload.bytes ? (!upload.device || !upload.host) : (upload.device || upload.host))
             throw std::invalid_argument("incomplete graph input");
         if (!device || !host || !bytes)
@@ -82,7 +126,7 @@ public:
             if (staging) std::memcpy(staging, upload.host, input_bytes);
             else checked(cudaMemcpy(input, upload.host, input_bytes, cudaMemcpyHostToDevice));
         }
-        enqueue(launch);
+        enqueue(launch, workspace);
         if (staging) {
             checked(cudaStreamSynchronize(cudaStreamPerThread));
             std::memcpy(host, staging, bytes);
@@ -91,8 +135,24 @@ public:
         }
     }
 private:
+    // Stream hints alone do not cover captured kernels. Bind the immutable
+    // window once at instantiation, including kernels on joined side streams.
+    static void hint(cudaGraph_t graph, const cudaAccessPolicyWindow& window) {
+        size_t count = 0;
+        checked(cudaGraphGetNodes(graph, nullptr, &count));
+        std::vector<cudaGraphNode_t> nodes(count);
+        checked(cudaGraphGetNodes(graph, nodes.data(), &count));
+        cudaKernelNodeAttrValue value{};
+        value.accessPolicyWindow = window;
+        for (auto node : nodes) {
+            cudaGraphNodeType type;
+            checked(cudaGraphNodeGetType(node, &type));
+            if (type == cudaGraphNodeTypeKernel)
+                checked(cudaGraphKernelNodeSetAttribute(node, cudaKernelNodeAttributeAccessPolicyWindow, &value));
+        }
+    }
     template<typename Launch>
-    void enqueue(Launch& launch) {
+    void enqueue(Launch& launch, const cudaAccessPolicyWindow* workspace = nullptr) {
         if (!exec) {
             cudaGraph_t graph = nullptr;
             checked(cudaStreamBeginCapture(cudaStreamPerThread, cudaStreamCaptureModeThreadLocal));
@@ -110,6 +170,14 @@ private:
                 throw;
             }
             checked(cudaStreamEndCapture(cudaStreamPerThread, &graph));
+            if (workspace) {
+                try {
+                    hint(graph, *workspace);
+                } catch (...) {
+                    cudaGraphDestroy(graph);
+                    throw;
+                }
+            }
             const auto status = cudaGraphInstantiate(&exec, graph, 0);
             cudaGraphDestroy(graph);
             checked(status);

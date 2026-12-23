@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**分组递归头**　[Qwen3.5-4B 直接与双图导入复核](../replays/evidence/graph-checkpoint/grouped-recurrence/) 原始权重与双图校验后的制品在 480 处生成的 ID 和分数一致。4B 正逆序均答对 185/384，0.8B 的选择与分数无回退。4B 尚未对标 Hyperflare。
+
 **默认多架构安装包**　[双入口与无 cuBLAS 回退复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/multiarch-service/) 默认包在 SM120 上通过 24 项时延比较。两入口均答对 108/384，对照 106/384，当轮漏 2 题，计入历史共漏 3 题。未发布。
 
 **同题相邻调用**　[独立重启复核](../replays/evidence/graph-checkpoint/hyperflare-bf16/cross-order/) 两轮共 3072 次本地请求与 3072 次对照请求，本地分数稳定，对照分数仍有变化。58 份正式采集中每次都答对的 102 题已保留，另 7 题保留 4 题。仍不满足历史并集要求。

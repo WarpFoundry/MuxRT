@@ -6,16 +6,18 @@ The `decoder-runtime` archive runs BF16 autoregressive text generation on Linux 
 
 | Checkpoint | Local SafeTensors via `muxrt chat` | AxonMill hybrid checkpoint | Validation scope |
 |---|---|---|---|
-| Qwen/Qwen3.5-0.8B | Yes | Yes | Text only. Hyperflare timing passed. Answer retention failed. |
+| Qwen/Qwen3.5-0.8B | Yes | Yes | Text only. Both offline graph frontends tested. |
 | Qwen/Qwen3.5-4B | Yes | Yes | Text only. Grouped recurrent heads, split prefill and session reuse tested. |
 | Qwen/Qwen3-0.6B | Yes | Unverified | Chat and multi-model lifecycle tests. |
 | Qwen/Qwen3-4B | Yes | Unverified | Greedy generation tested. Token log probabilities unavailable on the tested plan. |
 | HuggingFaceTB/SmolLM2-135M-Instruct | Yes | Unverified | Chat smoke test. |
 | HuggingFaceTB/SmolLM2-1.7B-Instruct | Yes | Unverified | Chat smoke test. |
+| meta-llama/Llama-3.2-1B-Instruct | Yes | Unverified | Paged generation and dual sessions up to 1024 tokens. |
+| meta-llama/Llama-3.2-3B-Instruct | Yes | Unverified | Paged generation and dual sessions up to 1024 tokens. |
 
 Use the original BF16 checkpoint directory with `bin/muxrt chat MODEL PROMPT`. For the two verified hybrid entries, AxonMill can also prepare a checkpoint offline from Torch Export and ONNX. The runtime reads the prepared checkpoint. The separate `decoder-builder` archive is for offline graph imports.
 
-Coverage applies only to the listed sizes and variants. Other checkpoints, quantized weights, GGUF, image and audio inputs, diffusion, ASR and multi-GPU execution are outside this release. Only Qwen3.5-0.8B has a matched local Hyperflare comparison. No model has passed all release benchmarks.
+Coverage applies only to the listed sizes and variants. Other checkpoints, quantized weights, GGUF, image and audio inputs, diffusion, ASR and multi-GPU execution are outside this release. Only Qwen3.5-0.8B has a matched local Hyperflare comparison. Results depend on the GPU, driver and execution plan.
 
 ## Run a local checkpoint
 

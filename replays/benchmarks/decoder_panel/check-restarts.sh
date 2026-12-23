@@ -6,7 +6,7 @@ set -euo pipefail
 here=$(dirname "$(realpath -e "$0")")
 for run in "$@"; do
     jq -se 'length==1' "$run" >/dev/null || exit 2
-    jq -se -f "$here/validate-sequential.jq" "$1" "$run" >/dev/null || exit 2
+    jq -se --argjson report_drift true -f "$here/validate-sequential.jq" "$1" "$run" >/dev/null || exit 2
 done
 report=$(jq -se '
     def panel_key: [.timing_sha,.quality_sha,.tokenizer,[.rows[]|[.id,.answer]]];

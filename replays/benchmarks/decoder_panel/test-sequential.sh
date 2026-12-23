@@ -77,3 +77,10 @@ jq -e '.within==[[],[]] and (.question_ids|length)==1 and (.question_scores|leng
        .timing_ids==[3] and .timing_scores==[4] and (.pass|not)' "$work/check" >/dev/null
 jq '.rows[0].answer+=1' "$work/local4.json" >"$work/restart.json"
 restart 2 2>"$work/error"
+# A well-formed change in a reverse pass is a failing measurement.
+jq '.rows[2].reverse+=1 | .repeat[5].ids[0]+=1' "$work/local4.json" >"$work/restart.json"
+restart 1
+jq -e '(.pass|not) and (.question_ids|length)==1 and .timing_ids==[5]' "$work/check" >/dev/null
+if jq -se -f validate-sequential.jq "$work/local4.json" "$work/restart.json" 2>/dev/null; then exit 1; fi
+jq '.rows[2].reverse=null' "$work/local4.json" >"$work/restart.json"
+restart 2 2>"$work/error"

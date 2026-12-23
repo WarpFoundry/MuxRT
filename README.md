@@ -48,6 +48,50 @@ Only the text component of multimodal models is supported.
 
 ## Local benchmarks
 
+**Qwen3.5 · RTX 5060 Ti (16 GiB) · 24 December 2026.** We compared MuxRT 0.2.0 with Hyperflare 0.7.8 using the same weights, tokenizer and input IDs. Both used BF16 weights and KV cache, a 1,024-token context and one greedy request at a time. Pruning, speculative decoding and prefix reuse were off.
+
+**512 input tokens.** Lower time to first token (TTFT) and higher decode throughput are better. TTFT includes prefill and service overhead. Throughput covers the next 15 tokens.
+
+| Model | Hyperflare TTFT (ms) | MuxRT TTFT (ms) | Hyperflare tok/s | MuxRT tok/s | Decode gain | Checks across all lengths |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.8B | 16.83–17.68 | 16.00–16.37 | 238.9–239.2 | 262.0–262.4 | +9.6–9.8% | 24/24 |
+| 2B | 36.61–37.12 | 35.91–36.60 | 104.5 | 132.4 | +26.6–26.7% | 24/24 |
+| 4B | 84.47–84.83 | 83.07–83.20 | 47.9 | 54.5–54.6 | +13.8–14.0% | 24/24 |
+
+**Correct answers on 384 development questions.** A miss means Hyperflare answered correctly and MuxRT did not. We used these questions to select the prefill policies, so the scores cannot establish accuracy on unseen inputs.
+
+| Model | Hyperflare | MuxRT | Misses |
+|---|---:|---:|---:|
+| 0.8B | 106 | 109 | 0 |
+| 2B | 130 | 136 | 0 |
+| 4B | 188 | 190 | 1 |
+
+**Release checks remain open.** The 4B policy scored two more correct answers overall but missed question 11095. Hyperflare log probabilities also varied between passes at every size. The numbers compare complete engine configurations and include the effect of the selected policies.
+
+On 0.8B the engines alternated requests with optional MuxRT layer views disabled. Sampled peak memory was 1,658 MiB for Hyperflare and 1,520 MiB for MuxRT. On 2B and 4B we compared new MuxRT runs with layer views enabled against archived Hyperflare runs on the same GPU. These used AxonMill graph rounding with the `matrix` and `mixer-matrix` prefill policies respectively. Small timing differences can vary across runs.
+
+<details>
+<summary>All input lengths and measurement method</summary>
+
+| Model | Input tokens | Hyperflare TTFT (ms) | MuxRT TTFT (ms) | Hyperflare next 15 (ms) | MuxRT next 15 (ms) |
+|---|---:|---:|---:|---:|---:|
+| 0.8B | 16 | 9.72–10.01 | 4.80–5.17 | 62.40–62.45 | 55.38–55.45 |
+| 0.8B | 128 | 9.99–10.34 | 6.12–6.70 | 62.52–62.84 | 55.74–55.83 |
+| 0.8B | 512 | 16.83–17.68 | 16.00–16.37 | 62.72–62.80 | 57.17–57.24 |
+| 2B | 16 | 20.19–20.35 | 10.20–10.25 | 143.20–143.27 | 112.33–112.45 |
+| 2B | 128 | 20.43–20.82 | 11.80–12.11 | 143.33 | 112.55–112.62 |
+| 2B | 512 | 36.61–37.12 | 35.91–36.60 | 143.48–143.54 | 113.29–113.33 |
+| 4B | 16 | 44.62–44.84 | 23.36–23.42 | 312.33–312.34 | 271.47–271.77 |
+| 4B | 128 | 45.36–45.41 | 28.16–28.22 | 312.39–312.59 | 271.96–272.33 |
+| 4B | 512 | 84.47–84.83 | 83.07–83.20 | 312.98–313.08 | 274.68–275.14 |
+
+Each latency check compares one median with Hyperflare. Two imports (Torch Export and ONNX), two rounds, three input lengths and two phases give 24 checks per model. Each median uses eight requests after two warmups. Ranges span the medians. We calculated throughput gains per round before rounding. [Captures and replay script](replays/evidence/graph-checkpoint/hyperflare-bf16/installed-graphs-5ea78f6a/)
+
+</details>
+
+<details>
+<summary>Earlier builds, default settings and policy experiments</summary>
+
 **MuxRT vs Hyperflare 0.7.8** on one RTX 5060 Ti (16 GiB). Both engines used the same Qwen3.5 weights and input IDs, BF16 weights and KV cache, a 1024-token context, greedy decoding and one request at a time. Pruning, speculative decoding and prefix reuse were off.
 
 **MuxRT decoded faster in all nine cases.** On 4B with 512 input tokens, the first token arrived 1.31–1.71 ms earlier. Answer retention and score repeatability still block release.
@@ -144,6 +188,8 @@ In a [separate MuxRT test](replays/evidence/graph-checkpoint/hyperflare-bf16/vie
 - **4B** uses [separate runs on the same GPU](replays/evidence/graph-checkpoint/hyperflare-bf16/staged-residual/). Two BF16 copies exceed available memory. Direct loading passed 12/12 latency checks against archived Hyperflare timings. The MuxRT memory reading comes from an earlier build. Across current and historical reference runs, MuxRT missed three distinct correct answers on 2B and four on 4B.
 
 [Measurements and test configuration](docs/benchmarks.md)
+
+</details>
 
 ## License
 

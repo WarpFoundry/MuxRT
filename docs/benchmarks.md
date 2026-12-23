@@ -7,6 +7,10 @@ An extra correct answer cannot offset a lost reference answer.
 
 ## Latest comparisons
 
+The [installed graph results](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-graphs-5ea78f6a/) compare MuxRT 5ea78f6a with Hyperflare 0.7.8. The 0.8B reference ran live. The 2B and 4B comparisons reuse archived medians and use graph rounding. The [README](../README.md#local-benchmarks) summarizes all three sizes.
+
+## Previous default settings
+
 The [0.8B installed build](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/) and [2B tests](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-2b/) alternated requests with fresh Hyperflare processes. Each configuration passed all 24 latency checks. At 512 tokens the 2B decode gain averaged 26.5% with full layer views and 6.8% with optional views disabled. Only the latter stayed within the peer memory measurement. Both lost two current reference answers.
 
 The [4B direct tests](../replays/evidence/graph-checkpoint/hyperflare-bf16/staged-residual/) passed all 12 latency checks against archived Hyperflare runs but lost three current reference answers. First-token latency at 512 tokens was 83.12–83.16 ms against 84.47–84.83 ms. The two engines ran separately.

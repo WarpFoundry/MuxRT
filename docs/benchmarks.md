@@ -17,3 +17,42 @@ to fit each engine separately on the GPU. At 512 input tokens, 2B trailed
 by about 0.35 ms over 15 decode steps. On 4B the decode gap was about 9%
 across all three lengths. See the [measurement index](../replays/README.md)
 for configuration details and other workloads.
+
+## Check both sequential runs
+
+From the repository root, use Bash and jq to score the archived reports.
+The command prints a JSON matrix. Expect exit code 1 for these two runs.
+
+```sh
+panel=replays/benchmarks/decoder_panel
+archive=replays/evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b
+bash "$panel/check-sequential.sh" "$archive"
+```
+
+For a new local measurement, use the installed host, both original checkpoint
+directories under one model root, the original 384-question file and a new
+output path. The questions are supplied separately. Their digest is recorded
+in [panels.sha256](../replays/evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b/panels.sha256).
+Install Go, patch and GNU coreutils. Allow temporary space for the larger
+import. Run on an idle GPU with the same [settings](../replays/evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b/method.md).
+
+```sh
+panel=replays/benchmarks/decoder_panel
+bash "$panel/run-sequential.sh" /path/to/bin/muxrt "$HOME/models" /path/to/questions.json new-run
+bash "$panel/check-sequential.sh" new-run >matrix.json
+```
+
+The runner verifies weight, tokenizer, client and panel hashes before use.
+It records host and worker digests and deletes temporary deployments.
+The checker expects the runner's filenames. It compares both models with
+the saved Hyperflare reports. It cannot authenticate independently supplied
+reports or detect changed GPU conditions. Exit codes apply to the entire matrix.
+
+| Code | Meaning |
+|---|---|
+| 0 | Both models retain every required answer in both orders and pass all 12 latency checks each. |
+| 1 | At least one answer was lost or one latency exceeded the saved median. |
+| 2 | The comparison is invalid, incomplete or unstable. |
+
+CI tests the checker against known outcomes. A green CI run does not qualify
+a new runtime build. Repeat both engines on matching hardware for a new claim.

@@ -5,6 +5,7 @@
 #include <muxrt/cuda_graph.cuh>
 #include "checkpoint.hpp"
 #include "ops.cuh"
+#include "projection_views.cuh"
 #include "scan.cuh"
 #if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
 #include "trials/block.cuh"
@@ -30,15 +31,6 @@ inline void check(cudaError_t status) {
     if(status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
-struct Block {
-    const B *input,*post,*gate,*up,*down;
-    const B *q,*k,*v,*o,*qn,*kn;
-    const B *qkv,*z,*a,*b,*conv,*bias;
-    const float *log_rate,*scale;
-    B *keys,*values,*history;
-    B* partial;
-    float *state;
-};
 
 class Decoder final : public llm::Generation {
     Parallel parallel;
@@ -60,6 +52,7 @@ class Decoder final : public llm::Generation {
     // One policy covers all windows, partial grants and decode replays.
     bool fused=false;
     bool streaming=false;
+    ProjectionCache projections;
 #ifdef MUXRT_ALIGNED_PREFILL
     bool aligned_scan=false;
 #endif
@@ -74,6 +67,7 @@ class Decoder final : public llm::Generation {
     #endif
     #endif
     void linear(const B* x,const B* w,B* y,int rows,int n,int k) {
+        if(rows==1 && projections.run(x,w,y,n,k)) return;
         int bulk=0;
         #ifdef MUXRT_HYBRID_CUBLAS
         // Preserve the scalar reduction on incomplete tiles and decode rows.
@@ -175,11 +169,13 @@ class Decoder final : public llm::Generation {
                 auto prepare=[&](auto layout,auto logmode) {
                     constexpr bool tiled=decltype(layout)::value;
                     const bool grouped=s.key_heads!=s.channels;
-                    B* filtered=grouped ? compact : window;
+                    // Complete rolling windows can publish directly into the expanded scan.
+                    const bool direct=grouped && s.taps==4 && n%4==0;
+                    B* filtered=grouped && !direct ? compact : window;
                     if(n>=s.taps) {
                         if(s.taps==4 && n%4==0)
                             rolling_window<tiled,4><<<dim3(blocks,n/4),128,0,stream>>>(qkv,history,l.conv,filtered,
-                                s.packed(),reset,2*s.key_heads*s.key);
+                                s.packed(),reset,2*s.key_heads*s.key,s.key,s.channels/s.key_heads);
                         else
                             filter_window<tiled><<<dim3(blocks,n),128,0,stream>>>(qkv,history,l.conv,filtered,
                                 s.packed(),s.taps,reset,2*s.key_heads*s.key);
@@ -190,7 +186,7 @@ class Decoder final : public llm::Generation {
                         if(!grouped && original<=n) filtered=window=qkv;
                         filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset,filtered);
                     }
-                    if(grouped) group_queries<<<dim3((s.scan_width()+127)/128,n),128,0,stream>>>(
+                    if(grouped && !direct) group_queries<<<dim3((s.scan_width()+127)/128,n),128,0,stream>>>(
                         filtered,window,s.key,s.key_heads,s.channels/s.key_heads,s.v());
                     controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,params,
                         s.channels,s.key,s.value,paired ? s.channels : 0,fused);
@@ -550,6 +546,7 @@ public:
             }
             layers.push_back(l);
         }
+        projections.load(pool,cp,plan.at("options"),embedding,layers,streaming);
         prepared=static_cast<float4*>(pool.take(sizeof(float4)*s.chunk*s.channels,"scan controls"));
         scratch=static_cast<B*>(pool.take(2*s.scratch(),"token scratch"));
         logits=static_cast<B*>(pool.take(2*s.vocab,"logits"));
@@ -571,7 +568,10 @@ public:
 int main(int argc,char** argv) try {
     using namespace hybrid;
     if(argc==4 && std::string(argv[1])=="--inspect") {
-        std::cout<<Checkpoint(argv[2],read(argv[3])).describe()<<'\n';
+        Checkpoint cp(argv[2],read(argv[3]));
+        auto result=cp.describe();
+        ProjectionViews(cp).advertise(result["target"]);
+        std::cout<<result.dump()<<"\n";
         return 0;
     }
     require(argc==1,"expected --inspect MODEL DESCRIPTOR");

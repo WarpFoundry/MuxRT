@@ -59,6 +59,24 @@ void window_case(int channels,int rows) {
         one.compare(many);
     }
 }
+template<bool Tiled>
+void grouped_window(int heads,int groups,int key,int value,int rows) {
+    const int qk=2*heads*key,values=heads*groups*value;
+    const int n=qk+values,expanded=qk*groups+values;
+    Buffer<B> x(rows*n),w(4*n),history(3*n),tmp(rows*n);
+    Buffer<B> original(rows*expanded),direct(rows*expanded);
+    fill(x.data,rows*n,13);
+    fill(w.data,4*n,79);
+    fill(history.data,3*n,37);
+    dim3 grid((n+127)/128,rows/4);
+    for(bool reset:{false,true}) {
+        rolling_window<Tiled,4><<<grid,128>>>(x.data,history.data,w.data,tmp.data,n,reset,qk);
+        group_queries<<<dim3((expanded+127)/128,rows),128>>>(tmp.data,original.data,key,heads,groups,values);
+        rolling_window<Tiled,4><<<grid,128>>>(x.data,history.data,w.data,direct.data,n,reset,qk,key,groups);
+        check(cudaDeviceSynchronize());
+        original.compare(direct);
+    }
+}
 void activation_case(int width,int rows) {
     int n=width*rows;
     Buffer<B> packed(2*n),gate(n),up(n),out(n);
@@ -328,6 +346,12 @@ int main() try {
     grouped_case(3,3,64,32,17);
     grouped_case(2,4,96,48,64);
     puts("3 grouped query/key layouts matched explicit head repetition");
+    for(int rows:{4,16,128,512}) {
+        grouped_window<false>(16,2,128,128,rows);
+        grouped_window<true>(3,3,64,32,rows);
+        grouped_window<false>(2,4,96,48,rows);
+    }
+    puts("12 direct grouped windows matched on reset and resume");
     for(int width:{16,144,768,3584})
         for(int rows:{16,48,128,512}) activation_case(width,rows);
     puts("16 interleaved activation shapes matched");
@@ -357,6 +381,9 @@ int main() try {
     for(int width:{16,240,256,272,768,1024,1536,2032,2048,2064})
         for(int rows:{1,3,16,17}) norm_case(width,rows);
     puts("40 normalization shapes matched with and without residuals");
+    for(int width:{2304,2560,4096})
+        for(int rows:{127,128,512}) norm_case(width,rows);
+    puts("9 wide residual shapes matched the original rounding");
     for(int width:{256,768,1024,1536,2048,2064}) split_norm_case(width);
     puts("30 split input normalization shapes matched");
 #ifdef MUXRT_HYBRID_CUBLAS

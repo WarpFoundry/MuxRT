@@ -52,6 +52,44 @@ Other shapes and devices retain the existing projection path. Run
 `check-tiles.cu` to check bitwise equality against the scalar schedule,
 including incomplete stripe and output groups.
 
+### Optional resident views
+
+The hybrid and gated-blocks workers advertise an ordered list of
+`muxrt_resident_layouts` on import. The Rust host selects from these offers
+using the physical memory budget shared by all plans and the device's
+SM120 capability. A view covers the output projection first, then
+additional whole layers. The uncached path remains available when the
+host grants no extra space. Reimport an older deployment to see the offers.
+
+Each view retains the original BF16 weights for prefill and adds 97
+32-bit words per 256 weights. Encodable tiles store signs and offsets
+from the smallest magnitude bit pattern. If the range exceeds 11 bits,
+the last two stripes are read directly from the original BF16 allocation.
+There is no change to precision, checkpoint bytes or the reduction order.
+The worker creates the views once at load time, before capturing graphs.
+
+Run `muxrt resolve deploy.json` to inspect the selected
+`plans[].options.muxrt_resident_layout` and resident charge. To reserve
+space for other workloads, cap the pool in the deployment's
+`memory_limits_mib` map using its physical domain name. An explicitly
+selected view cannot shrink during a running session.
+
+On an idle SM120 system, test the base path, first view and full view
+from the repository root with a single checkpoint and the saved timing
+prompts. The test needs enough free memory for the full view.
+
+```sh
+bash extensions/hybrid-cuda/check-view-budgets.sh "$HOST" "$CHECKPOINT" \
+    replays/evidence/graph-checkpoint/hyperflare-baseline/samples.json
+nvcc -std=c++17 -O3 -arch=sm_120 -DMUXRT_ALIGNED_PREFILL \
+    -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
+    -Isrc/plugins/devices/cuda/native/include extensions/hybrid-cuda/check-views.cu \
+    -ldl -o "$TMPDIR/check-views"
+"$TMPDIR/check-views" "$CHECKPOINT" extensions/hybrid-cuda/plugin.json
+```
+
+## Prompt replay
+
 For fresh greedy prompts, the worker can replay a CUDA graph for the
 entire prefill. The key includes the session slot, exact row count and
 whether the caller wants a log probability. The first matching request

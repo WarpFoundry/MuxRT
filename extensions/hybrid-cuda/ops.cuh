@@ -222,10 +222,37 @@ __global__ void combine(B* x,const B* b,int n,bool gate) {
     x[i]=B(gate ? float(B(a*sigmoid(a)))*float(b[i]) : a+float(b[i]));
 }
 
+// Fold the residual write into the ordered FP32 sum. Each lane still
+// visits exactly the same BF16 inputs in the same order as norm().
+__global__ void wide_residual(B* x,const B* add,const B* w,B* y,int n,float eps) {
+    const int base=blockIdx.x*n;
+    x+=base;add+=base;y+=base;
+    float ss=0;
+    for(int i=threadIdx.x;i<n;i+=256) {
+        B v[8];
+        #pragma unroll
+        for(int j=0;j<8;++j)
+            v[j]=B(float(x[i+j*32])+float(add[i+j*32]));
+        #pragma unroll
+        for(int j=0;j<8;++j) {
+            x[i+j*32]=v[j];
+            ss+=float(v[j])*float(v[j]);
+        }
+    }
+    float inv=rsqrtf(mean_square(sum(ss),n)+eps);
+    for(int i=threadIdx.x;i<n;i+=256) {
+        #pragma unroll
+        for(int j=0;j<8;++j) {
+            int c=i+j*32;
+            y[c]=B(float(x[c])*inv*(1.f+float(w[c])));
+        }
+    }
+}
 // Keep the BF16 residual visible to the next block and reduce its rounded
 // values in the same order as a standalone norm.
 inline void residual_norm(B* x,const B* add,const B* w,B* y,int n,float eps,int rows) {
     if(n<=2048) short_norm<8,true><<<rows,256>>>(x,w,y,n,eps,add);
+    else if(n%256==0 && rows>=128) wide_residual<<<rows,32>>>(x,add,w,y,n,eps);
     else {
         combine<<<(rows*n+255)/256,256>>>(x,add,rows*n,false);
         normalize(x,w,y,n,eps,rows);
@@ -281,7 +308,7 @@ __global__ void filter_window(const B* x,const B* history,const B* w,B* out,
 // Reuse one channel's coefficients and sliding input across adjacent rows.
 template<bool Tiled,int Rows>
 __global__ void rolling_window(const B* x,const B* history,const B* w,B* out,
-                               int channels,bool reset,int qk) {
+                               int channels,bool reset,int qk,int key=1,int groups=1) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=channels) return;
     int t=blockIdx.y*Rows;
@@ -301,7 +328,15 @@ __global__ void rolling_window(const B* x,const B* history,const B* w,B* out,
     #pragma unroll
     for(int r=0;r<Rows;++r) {
         float v=float(B(a[r]));
-        out[(t+r)*channels+dest]=B(v*sigmoid(v));
+        B value=B(v*sigmoid(v));
+        if(groups==1) out[(t+r)*channels+dest]=value;
+        else {
+            B* row=out+(t+r)*(channels+qk*(groups-1));
+            if(dest<qk) {
+                int first=dest+(dest/key)*key*(groups-1);
+                for(int g=0;g<groups;++g) row[first+g*key]=value;
+            } else row[dest+qk*(groups-1)]=value;
+        }
     }
 }
 

@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 ref=../../evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
+bash "$ref/prepare-client.sh" "$work"
 expect() {
     local code=0
     bash check-sequential.sh "$2" >"$work/result" || code=$?

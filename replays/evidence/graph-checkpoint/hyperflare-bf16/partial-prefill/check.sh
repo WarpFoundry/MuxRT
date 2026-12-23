@@ -4,8 +4,7 @@ archives=${1:+$(realpath -e "$1")}
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
-cp ../../../../benchmarks/decoder_panel/loopback.go "$tmp/"
-patch -s -o "$tmp/solo.go" "$tmp/loopback.go" <../direct-2b-4b/solo.patch
+bash ../direct-2b-4b/prepare-client.sh "$tmp"
 patch -s -o "$tmp/tails.go" "$tmp/solo.go" <client.patch
 grep -E '  (solo|tails)\.go$' binaries.sha256 | (cd "$tmp"; sha256sum -c --quiet -)
 for n in 0.8 2 4; do

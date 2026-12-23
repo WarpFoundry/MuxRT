@@ -13,12 +13,11 @@ ref=$base/hyperflare-bf16/direct-2b-4b
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 export MUXRT_CACHE="$work/cache" CUDA_CACHE_PATH="$work/cuda"
-cp loopback.go "$work/"
 cd "$work"
 ln -s "$questions" questions.json
 ln -s "$base/hyperflare-baseline/samples.json" samples.json
-patch -s -o solo.go loopback.go <"$ref/solo.patch"
-sha256sum -c "$ref/client.sha256" "$ref/panels.sha256" >&2
+bash "$ref/prepare-client.sh" "$work"
+sha256sum -c "$ref/panels.sha256" >&2
 go build -o solo solo.go
 sha256sum <"$host" >"$out/host.sha256"
 for size in 2 4; do

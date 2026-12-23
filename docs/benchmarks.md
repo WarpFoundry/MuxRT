@@ -5,6 +5,18 @@ VRAM. Compare the same checkpoint, tokenizer, precision, pruning and decoding
 settings. Count first-token latency and the next 15 tokens separately.
 An extra correct answer cannot offset a lost reference answer.
 
+## Latest direct tests
+
+The [prefill graph workspace tests](../replays/evidence/graph-checkpoint/hyperflare-bf16/graph-workspace/)
+compared two MuxRT runs per size with the two archived Hyperflare orders.
+Both 2B and 4B passed all 12 latency comparisons. At 512 input tokens
+the 4B first token took 84.82–85.03 ms against 85.12–85.17 ms. This small
+lead needs confirmation with fresh reference runs. Both sizes still lost
+correct answers. The 0.8B comparison in the main README retains the live
+paired measurements with optional layer views disabled.
+
+## Earlier builds
+
 | Checkpoint | Method | Latency checks passed | Answer retention |
 |---|---|---:|---|
 | [Qwen3.5-0.8B](../replays/evidence/graph-checkpoint/hyperflare-bf16/fused-release/) | Paired | 24/24 | All 109 required answers retained |
@@ -25,8 +37,8 @@ above describes the original package.
 
 The [budgeted view replay](../replays/evidence/graph-checkpoint/hyperflare-bf16/resident-views/)
 retained 12/12 on 2B and reached 10/12 on 4B. All decode comparisons passed
-with additional GPU memory. The two 4B long-input first-token comparisons
-and the original answer losses still prevent qualification.
+with additional GPU memory. That build missed both 4B long-input first-token
+comparisons and retained the original answer losses.
 
 The [shared vocabulary measurements](../replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)
 compare mandatory and full allocations at all three sizes. For a live

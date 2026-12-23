@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Linux%20x86__64%20%7C%20CUDA-087f8c)
 
-[文档](docs/README.md) · [基准测试](docs/benchmarks.md) · [参与贡献](CONTRIBUTING.md)
+[文档](docs/README.md) · [基准测试](docs/benchmarks.md) · [参与贡献](docs/development.md#contributing)
 
 MuxRT 是一款轻量级端侧推理引擎，支持在单张 NVIDIA 显卡上运行 BF16 文本生成模型，无需 Python。
 

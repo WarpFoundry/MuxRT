@@ -44,7 +44,8 @@ else
         cp docs/first-chat.md "$stage/README.md"
     fi
 fi
-cp LICENSE CHANGELOG.md SECURITY.md "$stage/"
+cp LICENSE CHANGELOG.md "$stage/"
+cp docs/reporting-vulnerabilities.md "$stage/SECURITY.md"
 .github/scripts/notices.sh "$features" > "$stage/THIRD-PARTY-NOTICES.txt"
 .github/scripts/check-native.sh "$work/$name"
 tar -C "$work" --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \

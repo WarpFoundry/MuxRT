@@ -33,7 +33,8 @@ device path. For design history, see [plugin layers](layered-plugin-architecture
 
 The [requirements](requirements.md) define scope and acceptance.
 The [development plan](development-plan.md) also records earlier milestones.
-Use the [contribution guide](../CONTRIBUTING.md) for local checks.
+Use the [contribution guide](development.md#contributing) for local checks.
+For private reports, see [reporting a vulnerability](reporting-vulnerabilities.md#reporting-a-vulnerability).
 
 ## Verify a claim
 

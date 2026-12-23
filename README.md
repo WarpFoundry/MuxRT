@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Linux%20x86__64%20%7C%20CUDA-087f8c)
 
-[Documentation](docs/README.md) · [Benchmarks](docs/benchmarks.md) · [Contributing](CONTRIBUTING.md)
+[Documentation](docs/README.md) · [Benchmarks](docs/benchmarks.md) · [Contributing](docs/development.md#contributing)
 
 MuxRT is a lightweight inference engine for on-device BF16 text generation on one NVIDIA GPU. It runs without Python.
 

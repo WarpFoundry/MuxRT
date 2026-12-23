@@ -18,7 +18,8 @@ first=$(jq -er .model "$work/a/package/muxrt_model.json")
 second=$(jq -er .model "$work/b/package/muxrt_model.json")
 reference=()
 isolated=null
-if [[ $# == 5 && ${5:-} == --isolated ]]; then
+resume=false
+if [[ $# == 5 && ( ${5:-} == --isolated || ${5:-} == --resume ) ]]; then
     for entry in a b; do
         model=$(jq -er .model "$work/$entry/package/muxrt_model.json")
         jq -cn --arg model "$model" '{id:"0",model:$model,task:"generate",
@@ -29,8 +30,12 @@ if [[ $# == 5 && ${5:-} == --isolated ]]; then
     done
     isolated=$(jq -cs . "$work/references")
     reference=("$isolated")
+    if [[ "$5" == --resume ]]; then
+        resume=true
+        reference+=(--resume)
+    fi
 elif [[ $# -gt 4 ]]; then
-    echo "expected --isolated" >&2
+    echo "expected --isolated or --resume" >&2
     exit 2
 fi
 jq -n '{models:["a","b"]|map({device:"gpu",path:(.+"/package"),prewarm:true})}' >"$work/catalog.json"
@@ -60,9 +65,10 @@ wait "$monitor" || true
 unset monitor
 sample >"$work/end"
 test "$(wc -l <"$work/end")" = 2
-jq -n --argjson isolated "$isolated" --arg a "$first" --arg b "$second" --slurpfile progress "$work/log" --rawfile memory <(cat "$work/start" "$work/samples" "$work/end") '
+jq -n --argjson resume "$resume" --argjson isolated "$isolated" --arg a "$first" --arg b "$second" --slurpfile progress "$work/log" --rawfile memory <(cat "$work/start" "$work/samples" "$work/end") '
     ($memory | split("\n") | map(select(length>0)|[scan("[0-9]+")|tonumber]) |
      group_by(.[0]) | map(map(.[1]) |
        {samples:length,first_mib:.[0],last_mib:.[-1],min_mib:min,max_mib:max})) as $workers |
     {progress:$progress,worker_memory:$workers} +
+    (if $resume then {resume:{cancelled:[$a,$b],segments:[1,7,8]}} else {} end) +
     (if $isolated then {isolated:{models:[$a,$b],input_ids:[range(16;32)],token_ids:$isolated}} else {} end)'

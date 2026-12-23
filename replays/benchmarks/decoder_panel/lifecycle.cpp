@@ -120,6 +120,49 @@ struct Probe {
         complete(retry,i);
         require(idle()==baseline,"resources changed after disconnect");
     }
+    // Both routes hold live KV. Cancel one, replace it and resume the
+    // other twice. Every answer is compared to a standalone generation.
+    void resume(int drop,const Json& baseline) {
+        auto append=[&](int i,int seq,int count,bool end) {
+            return Channel(path,{{"append_input",to_string(i)},{"chunk",{
+                {"sequence",seq},{"end",end},{"data",{{"max_new_tokens",count}}}}}}).read();
+        };
+        auto partial=[&](const Json& row,int i,int count) {
+            const auto& update=row.at("partial");
+            require(row.at("id")==to_string(i) && row.at("await_input")==true &&
+                    update.at("position")==15+count && update.at("token_ids").size()==size_t(count) &&
+                    equal(update.at("token_ids").begin(),update.at("token_ids").end(),expected[i].begin()),
+                    "paused generation mismatch: "+row.dump());
+        };
+        Json ids=Json::array();
+        for(int token=16;token<32;token++) ids.push_back(token);
+        for(int i=0;i<2;i++) {
+            Json input={{"input_ids",ids},{"max_new_tokens",1},{"more_generation",true}};
+            auto reply=Channel(path,{{"model",names[i]},{"id",to_string(i)},
+                                     {"task","generate"},{"input",input}}).read();
+            partial(reply,i,1);
+        }
+        int keep=1-drop;
+        require(Channel(path,{{"cancel",to_string(drop)}}).read().at("cancel_requested")==true,
+                "paused cancellation rejected");
+        auto late=append(drop,0,15,true);
+        auto reason=late.at("error").get<string>();
+        require(reason.find("unknown session")!=string::npos || reason.find("not waiting")!=string::npos,
+                "unexpected late append response: "+late.dump());
+        auto early=append(keep,1,7,false);
+        require(early.at("error").get<string>().find("expected input sequence")!=string::npos,
+                "unexpected out-of-order reply: "+early.dump());
+        auto oversized=append(keep,0,1024,true);
+        require(oversized.contains("error") && !oversized.contains("ok"),
+                "oversized continuation accepted");
+        partial(append(keep,0,7,false),keep,8);
+        auto replacement=submit(drop,16);
+        auto final=append(keep,1,8,true);
+        require(final.at("id")==to_string(keep) && final.at("ok").at("token_ids")==expected[keep],
+                "resumed generation mismatch");
+        complete(replacement,drop);
+        require(idle()==baseline,"resources changed after resume");
+    }
     // Explicit cancellation while another model has a live stream.
     void cycle(int i) {
         auto job=submit(i,256);
@@ -143,11 +186,12 @@ struct Probe {
 };
 
 int main(int argc,char** argv) try {
-    require(argc==5 || argc==6,"usage: lifecycle SOCKET MODEL_A MODEL_B CYCLES [ISOLATED_IDS]");
+    require(argc==5 || argc==6 || (argc==7 && string(argv[6])=="--resume"),
+            "usage: lifecycle SOCKET MODEL_A MODEL_B CYCLES [ISOLATED_IDS [--resume]]");
     int cycles=stoi(argv[4]);
     Probe p{argv[1],{argv[2],argv[3]},{}};
     require(cycles>=2 && p.names[0]!=p.names[1],"expected two models and at least two cycles");
-    if(argc==6) {
+    if(argc>=6) {
         const auto isolated=Json::parse(argv[5]);
         require(isolated.is_array() && isolated.size()==2 && isolated[0]!=isolated[1],
                 "expected distinct isolated sequences for the same prompt");
@@ -161,6 +205,7 @@ int main(int argc,char** argv) try {
     }
     for(int i=0;i<2;i++) { auto job=p.submit(i,16); p.complete(job,i); }
     auto initial=p.idle();
+    if(argc==7) for(int i=0;i<2;i++) p.resume(i,initial);
     for(int i=0;i<2;i++) p.disconnect(i,initial);
     auto start=chrono::steady_clock::now();
     for(int i=0;i<cycles;i++) {

@@ -93,6 +93,27 @@ models return the same sequence, this prompt cannot test routing and the
 probe fails. Without this option each route uses its own prompt and the
 first shared-service response supplies the comparison sequence.
 
+Use `--resume` in place of `--isolated` for workers supporting
+[`more_generation`](../../../docs/model-packages.md#native-autoregressive-runner).
+The probe also parks both routes and cancels each in turn before starting
+the timed loop. It rejects late, out-of-order and oversized appends, resumes
+the surviving request twice, and compares both it and a replacement request
+with the isolated sequences. The report records the cancelled routes and
+segment sizes separately from the timed cycles.
+
+For a single imported checkpoint with 1024 context positions run
+`bash check-resume.sh HOST DEPLOY_DIR` here. Append `--scores` when the
+worker supports greedy log probabilities. The probe checks cumulative
+outputs and KV positions after 1 and 8 IDs, then compares all 16 IDs
+against continuous generation. Inputs cover 16, 128, 512, 513 and 1009
+tokens. The last case fills the context exactly.
+
+To test several imports, run `bash check-resume-matrix.sh HOST NEW_DIR
+DEPLOY_A DEPLOY_B --scores DEPLOY_C`. All deployments after `--scores`
+must support greedy scores. The script creates a private worker cache,
+removes it between models and writes one numbered report per deployment.
+Run `bash test-resume.sh` to exercise the result checks without a GPU.
+
 ### Prefill device intervals
 
 `bash replays/benchmarks/decoder_panel/device.sh HOST CHECKPOINT SAMPLES_JSON`
@@ -351,6 +372,14 @@ For the full standard runtime check, insert
 check-bundle.sh. This runs the frozen topology and direct import checks
 described below on the standard archive. The short invocation above
 measures graph imports only.
+
+The full standard check also requires workers with native continuation
+support. It reruns the five scored prompts on each graph import and the
+direct checkpoint after the timed comparison. The three reports must
+match on worker bytes, every partial output, KV position and final score.
+The shared-service probe uses `--resume` with the Torch Export import and
+the second model. Earlier runtime archives without native continuation
+support can still be checked out with their original benchmark scripts.
 
 Build the SM120 prefill trial on a local GPU with the CUDA toolkit and cuBLAS.
 The build runs the tile tests and checks the worker symbols before packing

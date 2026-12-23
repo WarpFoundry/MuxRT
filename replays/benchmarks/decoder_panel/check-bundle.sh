@@ -90,9 +90,25 @@ for graph in pt2 onnx; do
 done
 "$repo/extensions/hybrid-cuda/check.sh" "$host" "$pt2" "$prompts" >"$out/resume.log"
 bash "$repo/extensions/hybrid-cuda/check-replay.sh" "$host" "$pt2" "$prompts" >"$out/replay.txt"
-bash "$here/lifecycle.sh" "$host" "$pt2" "$second" 300 >"$out/lifecycle.json"
+life_options=()
+direct_options=()
+if [[ -n $checkpoint && $trial == false ]]; then
+    life_options=(--resume)
+    direct_options=(--check-resume)
+    for graph in pt2 onnx; do
+        "$host" import "${!graph}" "$work/$graph" --context-tokens 1024 --max-sessions 1 >&2
+        cmp "$root/plugins/gated-blocks/worker" "$work/$graph/package/worker"
+        bash "$here/check-resume.sh" "$host" "$work/$graph" --scores >"$out/resume-$graph.json"
+    done
+fi
+bash "$here/lifecycle.sh" "$host" "$pt2" "$second" 300 "${life_options[@]}" >"$out/lifecycle.json"
 if [[ -n $checkpoint ]]; then
-    bash "$here/check-direct.sh" --check-grants "$out" "$host" "$checkpoint" "$prompts" "$labels" "$out/paired" >"$out/direct.json"
+    bash "$here/check-direct.sh" --check-grants "$out" "${direct_options[@]}" "$host" "$checkpoint" "$prompts" "$labels" "$out/paired" >"$out/direct.json"
+    if [[ $trial == false ]]; then
+        jq -es 'length==3 and all(.[]; .scored==true and (.samples|length)==5) and
+            (map([.worker_sha256,.samples])|unique|length)==1' \
+            "$out"/resume-{pt2,onnx,direct}.json >/dev/null
+    fi
 fi
 bash "$repo/extensions/hybrid-cuda/check-capacity.sh" "$host" "$pt2" "$prompts" >"$out/bound.json"
 manifest | cmp - "$out/installed.sha256"

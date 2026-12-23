@@ -7,7 +7,12 @@ if [[ ${1:-} == --check-grants ]]; then
     [[ -d $grants ]] || exit 2
     shift 2
 fi
-[[ $# == 5 ]] || { echo 'expected [--check-grants REPORT_DIR] HOST CHECKPOINT PROMPTS QUESTIONS PAIRED_DIR' >&2; exit 2; }
+resume=false
+if [[ -n $grants && ${1:-} == --check-resume ]]; then
+    resume=true
+    shift
+fi
+[[ $# == 5 ]] || { echo 'expected [--check-grants REPORT_DIR [--check-resume]] HOST CHECKPOINT PROMPTS QUESTIONS PAIRED_DIR' >&2; exit 2; }
 host=$(realpath -e "$1")
 source_dir=$2 prompts=$3 questions=$4 paired=$5
 work=$(mktemp -d)
@@ -48,6 +53,9 @@ for kind in pt2 onnx; do
 done
 if [[ -n $grants ]]; then
     hybrid=$(realpath -e "$(dirname "$0")/../../../extensions/hybrid-cuda")
+    if [[ $resume == true ]]; then
+        bash "$(dirname "$0")/check-resume.sh" "$host" "$work/model" --scores >"$grants/resume-direct.json"
+    fi
     bash "$hybrid/check-windows.sh" "$host" "$work/model" "$prompts" >"$grants/windows.json"
     bash "$(dirname "$0")/check-panel-windows.sh" "$host" "$work/model" "$questions" >"$grants/panel-windows.json"
     PATH=$(dirname "$host") "$host" import "$source_dir" "$work/dual" --context-tokens 1024 --max-sessions 2 >&2

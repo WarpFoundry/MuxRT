@@ -86,7 +86,7 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
-**MuxRT 的最佳实测成绩为 2B 答对 136 题，4B 答对 190 题。** 两组均保留了默认方案的全部正确答案，各漏掉 1 道 Hyperflare 曾答对的题。
+**2B 新方案答对 136/384 题，保留了两次 Hyperflare 测试和默认 MuxRT 答对的全部题目。** 4B 答对 190/384 题，仍漏掉 1 道 Hyperflare 答对的题。Hyperflare 重复运行时部分题目的对数概率发生变化，发布验收仍未通过。
 
 <details>
 <summary>12 月 24 日复核 · Qwen3.5 的预填充方案与 Hyperflare 对比</summary>
@@ -101,6 +101,7 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 2B | MuxRT · delta-matrix | 36.33–36.60 | 113.29–113.46 | 132 | 2 / 3 | 12/12 |
 | 2B | MuxRT · gqa-matrix | 36.21–36.23 | 113.28–113.31 | 133 | 1 / 2 | 12/12 |
 | 2B | MuxRT · ffn-matrix | 36.07–36.19 | 113.29–113.38 | 136 | 0 / 1 | 24/24 |
+| 2B | MuxRT · matrix + graph | 36.10–36.88 | 113.28–113.37 | 136 | 0 / 0 | 24/24 |
 | 4B | Hyperflare | 84.47–84.83 | 312.98–313.08 | 188 | — | — |
 | 4B | MuxRT · scalar | 83.53–84.06 | 275.46–275.49 | 185 | 3 / 4 | 12/12 |
 | 4B | MuxRT · matrix | 83.22–84.00 | 274.82–275.14 | 189 | 1 / 2 | 12/12 |
@@ -111,7 +112,7 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 
 [分阶段复测](replays/evidence/graph-checkpoint/hyperflare-bf16/stage-tails/)在 2B 上仅对前馈网络使用矩阵尾行，在 4B 上仅对注意力和递归部分使用矩阵尾行。分阶段方案每行合并 Torch Export 和 ONNX 的 24 项时延检查，使用上表相同的 Hyperflare 存档。
 
-[按图舍入](replays/evidence/graph-checkpoint/hyperflare-bf16/graph-rounding/)后，4B 从 189 题增至 190 题，2B 从 136 题降至 130 题。表中仅 4B 对该选项做了双入口计时。
+2B 仅在前馈层使用矩阵计算时，按图舍入使答对数从 136 降至 130。改为[所有阶段都使用矩阵计算并按图舍入](replays/evidence/graph-checkpoint/hyperflare-bf16/rounding-pairs/)后，答对数回到 136。Torch Export 和 ONNX 的输出一致，两个入口各通过 12 项时延对照。
 
 时延列为输入 512 个 token 时的两轮中位数范围，每轮预热 2 次后测 8 次。时延达标数按 16、128、512 三种输入长度、两个阶段和两轮逐项比较，用时不超过基线即达标。delta-matrix 合并 Torch Export 和 ONNX 的范围，两条路径各通过 12 项。漏题列依次统计 MuxRT 漏掉的重建版基线正确题数、合并新旧两版基线后漏掉的不同题数。384 题用于开发选型。
 

@@ -1,0 +1,11 @@
+--- a/extensions/hybrid-cuda/worker.cu
++++ b/extensions/hybrid-cuda/worker.cu
+@@ -553,0 +554,4 @@
++            if(auto mode=std::getenv(recurrent ? "AUDIT_DELTA" : "AUDIT_GQA")) {
++                l.ffn_matrix=std::string(mode)=="ffn" || std::string(mode)=="matrix";
++                l.mixer_matrix=std::string(mode)=="mixer" || std::string(mode)=="matrix";
++            }
+--- a/extensions/hybrid-cuda/checkpoint.hpp
++++ b/extensions/hybrid-cuda/checkpoint.hpp
+@@ -117,0 +118 @@
++            graph_rounding=true;

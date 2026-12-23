@@ -86,7 +86,7 @@ On 4B, the [optional matrix-tail plan](replays/evidence/graph-checkpoint/hyperfl
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
-**The best measured MuxRT scores were 136/384 on 2B and 190/384 on 4B.** Each retained every correct answer from the default policy but missed one question Hyperflare had answered correctly.
+**The new 2B policy scored 136/384 and retained every correct answer from both Hyperflare runs and the MuxRT default.** The 4B policy scored 190/384 but missed one Hyperflare answer. Some Hyperflare log probabilities varied between passes, so release qualification remains open.
 
 <details>
 <summary>24 December review · Qwen3.5 prefill policies vs Hyperflare</summary>
@@ -101,6 +101,7 @@ The [24 December 2026 measurements](replays/evidence/graph-checkpoint/hyperflare
 | 2B | MuxRT · delta-matrix | 36.33–36.60 | 113.29–113.46 | 132 | 2 / 3 | 12/12 |
 | 2B | MuxRT · gqa-matrix | 36.21–36.23 | 113.28–113.31 | 133 | 1 / 2 | 12/12 |
 | 2B | MuxRT · ffn-matrix | 36.07–36.19 | 113.29–113.38 | 136 | 0 / 1 | 24/24 |
+| 2B | MuxRT · matrix + graph | 36.10–36.88 | 113.28–113.37 | 136 | 0 / 0 | 24/24 |
 | 4B | Hyperflare | 84.47–84.83 | 312.98–313.08 | 188 | — | — |
 | 4B | MuxRT · scalar | 83.53–84.06 | 275.46–275.49 | 185 | 3 / 4 | 12/12 |
 | 4B | MuxRT · matrix | 83.22–84.00 | 274.82–275.14 | 189 | 1 / 2 | 12/12 |
@@ -111,7 +112,7 @@ The [24 December 2026 measurements](replays/evidence/graph-checkpoint/hyperflare
 
 The [stage comparison](replays/evidence/graph-checkpoint/hyperflare-bf16/stage-tails/) used matrix tails only in the feed-forward network on 2B and only in the attention and recurrent projections on 4B. Each stage-specific row combines 24 checks across Torch Export and ONNX against the same archived Hyperflare reference.
 
-[Graph rounding](replays/evidence/graph-checkpoint/hyperflare-bf16/graph-rounding/) raised the 4B score from 189 to 190 and lowered the 2B score from 136 to 130. Only 4B was timed with this option across both imports.
+On 2B, graph rounding with matrix tails only in the feed-forward network reduced the score from 136 to 130. Using [matrix tails and graph rounding at every stage](replays/evidence/graph-checkpoint/hyperflare-bf16/rounding-pairs/) restored the score to 136. Torch Export and ONNX gave identical outputs and each passed 12 latency checks.
 
 Latency ranges cover two round medians at 512 input tokens, each with two warmups and eight measured requests. Each check requires matching or beating the reference for one length (16, 128 or 512), phase and round. The delta-matrix ranges include Torch Export and ONNX, each passing 12 checks. Misses count correct Hyperflare answers that MuxRT lost, first against the rebuilt reference, then across both reference builds combined. The 384 questions informed policy selection.
 

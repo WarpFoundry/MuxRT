@@ -22,7 +22,11 @@ if [[ $1 == import ]]; then
     exit
 fi
 [[ $1 == stream && $3 == --reuse ]]
-cmp candidate "$(dirname "$2")/package/worker"
+if [[ ${EXPECT_INSTALLED:-} == 1 ]]; then
+    cmp stock "$(dirname "$2")/package/worker"
+else
+    cmp candidate "$(dirname "$2")/package/worker"
+fi
 jq -ecs '
     if map(.id)!=["0","1","2","3"] or map(.input.input_ids[0])!=[13,4,4,13] or
        any(.[]; .input|has("answer") or .top_k!=1 or .max_new_tokens!=1 or .temperature!=0)
@@ -73,5 +77,22 @@ for fault in multi drift;do
 done
 if CUDA_VISIBLE_DEVICES="" bound hidden 2>/dev/null; then exit 1;fi
 [[ ! -e hidden ]]
+chmod +x stock
+mkdir pair
+cp -r checkpoint pair/pt2
+cp -r checkpoint pair/onnx
+jq -Rn '[inputs|split("  ")|{key:.[1],value:.[0]}]|from_entries |
+    {exports:{"decoder.pt2":.["config.json"],"decoder.onnx":.["tokenizer.json"]},
+     checkpoints:{pt2:.,onnx:.}}' <manifest >build
+graphs() {
+    PATH="$PWD:$PATH" EXPECT_INSTALLED=1 bash "$here/capture-graphs.sh" host pair build panel "$1"
+}
+graphs bundle
+jq -e --arg sha "$(sha256sum <stock|cut -d' ' -f1)" '
+    .pt2==.onnx and .pt2.worker_sha256==$sha and (.pt2.rows|length)==2' bundle >/dev/null
+if graphs bundle;then exit 1;fi
+echo changed >pair/onnx/model.safetensors
+if graphs corrupt >/dev/null 2>/dev/null; then exit 1;fi
+[[ ! -e corrupt ]]
 echo changed >checkpoint/model.safetensors
 reject mismatch

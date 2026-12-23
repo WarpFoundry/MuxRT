@@ -629,3 +629,19 @@ after execution and pins CUDA to that UUID. The report omits the UUID.
 This mode expects one GPU in nvidia-smi and CUDA_VISIBLE_DEVICES either
 unset or set to its full UUID. The original command remains available
 for portable captures without target metadata.
+
+### Verify the installed pair before timing
+
+```sh
+bash capture-graphs.sh HOST PAIRED_DIRECTORY BUILD_REPORT QUESTIONS NEW_OUTPUT
+```
+
+Use the two directories and JSON report from the same AxonMill
+`hybrid-bundle --paired` build. This command reads the expected file
+hashes from the report and independently checks both imports. It uses
+`capture-worker.sh --cuda HOST --installed` so the imported worker is
+left in place. Only matching target metadata, worker digests, panel IDs,
+token choices and log probabilities in both orders produce a pair file.
+Pass that file to AxonMill with `--graph-pair WORKER KEY NEW_OUTPUT`
+alongside the direct CUDA capture for the same model. Build reports
+and model files must come from a trusted source.

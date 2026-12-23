@@ -15,14 +15,15 @@ cuda_target() {
             then error("expected one NVIDIA GPU") else .[0] end |
             {uuid:.[0],name:.[1],compute_capability:.[2],driver:.[3],memory_mib:(.[4]|tonumber)}'
 }
-[[ $# == 6 ]] || { echo 'expected [--cuda] HOST WORKER CHECKPOINT MANIFEST PANEL NEW_CAPTURE' >&2; exit 2; }
+[[ $# == 6 ]] || { echo 'expected [--cuda] HOST (WORKER|--installed) CHECKPOINT MANIFEST PANEL NEW_CAPTURE' >&2; exit 2; }
 host=$(realpath -e "$1")
-worker=$(realpath -e "$2")
+worker=$2
+if [[ $worker != --installed ]]; then worker=$(realpath -e "$worker"); fi
 source_dir=$(realpath -e "$3")
 manifest=$(realpath -e "$4")
 panel=$(realpath -e "$5")
 output=$6
-[[ -x $host && -x $worker && ! -e $output && ! -L $output ]] || exit 2
+[[ -x $host && ( $worker == --installed || -x $worker ) && ! -e $output && ! -L $output ]] || exit 2
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 export MUXRT_CACHE="$work/cache"
@@ -54,9 +55,12 @@ jq -e --arg tokenizer "$tokenizer" '
 ' "$work/panel" >/dev/null
 "$host" import "$source_dir" "$work/model" --context-tokens 1024 --max-sessions 1 >&2
 pkg="$work/model/package"
-# Replace only the temporary directory entry, even for linked installations.
-cp "$worker" "$work/candidate"
-mv -T "$work/candidate" "$pkg/worker"
+if [[ $worker != --installed ]]; then
+    # Replace only the temporary directory entry, even for linked installations.
+    cp "$worker" "$work/candidate"
+    mv -T "$work/candidate" "$pkg/worker"
+fi
+[[ -x $pkg/worker ]]
 sha=$(digest "$pkg/worker")
 model=$(jq -er .model "$pkg/muxrt_model.json")
 jq -c --arg model "$model" '

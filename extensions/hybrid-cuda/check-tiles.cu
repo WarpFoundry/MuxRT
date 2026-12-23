@@ -341,7 +341,12 @@ int main() try {
     projection_case(1,131,2048,false);
     projection_case(1,132,2032,false);
     projection_case(2,132,2048,false);
-    puts("9 streaming projection and fallback shapes matched");
+    for(int tail=1;tail<16;++tail) {
+        projection_case(tail+16,144,2560,false);
+        projection_case(tail,131,2032,false);
+        projection_case(tail+32,128,9216,false);
+    }
+    puts("54 streaming, partial-tile and fallback projection shapes matched");
     grouped_case(16,2,128,128,1);
     grouped_case(3,3,64,32,17);
     grouped_case(2,4,96,48,64);

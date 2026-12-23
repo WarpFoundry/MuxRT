@@ -82,9 +82,15 @@ inline bool stream_projection(int rows,int n,int k) {
     // eight 32-element stripes without a masked read.
     return rows==1 && n%4==0 && k%256==0;
 }
-// Hide memory latency on single-row projections without changing K order.
+// Neighboring blocks project different rows against the same four columns.
+// Reuse weight cache lines without combining the FP32 reductions.
+template<bool Grouped=false>
 __global__ void stream_row(const B* __restrict__ x,const B* __restrict__ w,B* y,int k) {
-    int col=blockIdx.x*4+threadIdx.y;
+    int col=(Grouped ? blockIdx.y : blockIdx.x)*4+threadIdx.y;
+    if constexpr(Grouped) {
+        x+=blockIdx.x*k;
+        y+=blockIdx.x*gridDim.y*4;
+    }
     w+=size_t(col)*k;
     float acc=0;
     for(int i=threadIdx.x;i<k;i+=256) {
@@ -129,15 +135,17 @@ __global__ void tiles(const B* x,const B* w,B* y,int n,int k) {
     }
 }
 inline void linear(const B* x,const B* w,B* y,int rows,int n,int k,bool streaming=false) {
-    if(streaming && stream_projection(rows,n,k)) {
-        stream_row<<<n/4,dim3(32,4)>>>(x,w,y,k);
-        return;
-    }
     int bulk=n%16 ? 0 : rows/16*16;
     int wide=n%32 ? 0 : bulk/32*32;
     if(wide) tiles<2><<<dim3(n/32,wide/32),32>>>(x,w,y,n,k);
     if(bulk>wide) tiles<1><<<dim3(n/16,(bulk-wide)/16),32>>>(x+wide*k,w,y+wide*n,n,k);
-    if(rows>bulk) matvec<<<dim3((n+3)/4,rows-bulk),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,n,k);
+    int tail=rows-bulk;
+    if(streaming && stream_projection(rows,n,k))
+        stream_row<<<n/4,dim3(32,4)>>>(x,w,y,k);
+    else if(streaming && tail>1 && n/4<=65535 && stream_projection(1,n,k))
+        stream_row<true><<<dim3(tail,n/4),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,k);
+    else if(tail)
+        matvec<<<dim3((n+3)/4,tail),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,n,k);
 }
 __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
     x+=blockIdx.x*n; y+=blockIdx.x*n;

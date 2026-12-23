@@ -204,6 +204,17 @@ inline void residual_norm(B* x,const B* add,const B* w,B* y,int n,float eps,int 
 }
 
 // One thread owns the temporal window of one channel.
+// Only the scan sees repeated Q/K heads. The projection, convolution and
+// history keep their checkpoint widths. Tiled layouts permute within each
+// key head, so copying the same lane also preserves the tiled representation.
+__global__ void group_queries(const B* compact,B* expanded,int key,int key_heads,int groups,int values) {
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    int qk=2*key_heads*key, width=qk*groups+values;
+    if(i>=width) return;
+    int src=i<qk*groups ? (i/key/groups)*key+i%key : i-qk*groups+qk;
+    expanded[blockIdx.y*width+i]=compact[blockIdx.y*(qk+values)+src];
+}
+
 __global__ void filter(const B* x,B* history,const B* w,int channels,int taps,int rows,bool reset,B* result) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=channels) return;

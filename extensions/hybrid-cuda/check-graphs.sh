@@ -33,7 +33,9 @@ mkdir "$work/invalid"
 ln -s "$(realpath "$pt/model.safetensors")" "$work/invalid/model.safetensors"
 ln -s "$(realpath "$pt/tokenizer.json")" "$work/invalid/tokenizer.json"
 for change in '.blocks[0].up=.blocks[0].gate' '.blocks[0].kind="unknown"' \
-              '.blocks[0].unexpected="x"' '.dimensions.hidden_size+=16'; do
+              '.blocks[0].unexpected="x"' '.dimensions.hidden_size+=16' \
+              '.dimensions.linear_num_key_heads=2 | .dimensions.linear_num_value_heads=3' \
+              '.dimensions.linear_num_key_heads=0'; do
     jq "$change" "$pt/config.json" > "$work/invalid/config.json"
     if "$host" import "$work/invalid" "$work/rejected" --context-tokens 1024 2>"$work/error"; then
         echo "accepted malformed graph: $change" >&2

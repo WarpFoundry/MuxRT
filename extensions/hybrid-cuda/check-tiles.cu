@@ -285,7 +285,32 @@ template<int K,int C> void layout_case(int heads,int values,int rows,int taps) {
     }
 }
 }
+void grouped_case(int heads,int groups,int key,int value,int rows) {
+    int values=heads*groups*value, packed=2*heads*key+values, width=2*heads*groups*key+values;
+    Buffer<B> input(rows*packed),actual(rows*width),expected(rows*width);
+    fill(input.data,rows*packed,173);
+    for(int r=0;r<rows;++r) {
+        B* dst=expected.data+r*width;
+        B* src=input.data+r*packed;
+        for(int i=0;i<2*heads;++i) {
+            for(int j=0;j<groups;++j) {
+                std::memcpy(dst,src,key*sizeof(B));
+                dst+=key;
+            }
+            src+=key;
+        }
+        std::memcpy(dst,src,values*sizeof(B));
+    }
+    group_queries<<<dim3((width+127)/128,rows),128>>>(input.data,actual.data,key,heads,groups,values);
+    check(cudaDeviceSynchronize());
+    actual.compare(expected);
+}
+
 int main() try {
+    grouped_case(16,2,128,128,1);
+    grouped_case(3,3,64,32,17);
+    grouped_case(2,4,96,48,64);
+    puts("3 grouped query/key layouts matched explicit head repetition");
     for(int width:{16,144,768,3584})
         for(int rows:{16,48,128,512}) activation_case(width,rows);
     puts("16 interleaved activation shapes matched");

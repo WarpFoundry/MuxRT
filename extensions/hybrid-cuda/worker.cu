@@ -131,7 +131,7 @@ class Decoder final : public llm::Generation {
                 if(original>n) tmp=y+original*s.hidden;
             }
 #endif
-            B *qkv=tmp,*z=qkv+space*s.packed(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
+            B *qkv=tmp,*z=qkv+space*s.scan_width(),*a=z+n*s.v(),*b=a+n*s.channels,*out=b+n*s.channels;
             // Pack the narrow control matrices into one GEMM. Each control
             // still sees its own head index with a stride of two head groups.
             bool paired=n>=16 && s.channels%16==0;
@@ -144,6 +144,7 @@ class Decoder final : public llm::Generation {
             CAPTURE(3,qkv,n,s.packed());
             CAPTURE(paired ? 4 : 5,a,n,2*s.channels);
             B* window=out+n*s.v();
+            B* compact=window+n*s.scan_width();
             float4* params=prepared;
 #if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
             // Each slot owns a filtered prefix and its FP32 controls. Only
@@ -155,8 +156,8 @@ class Decoder final : public llm::Generation {
             if(fragment) {
                 require(l.partial && prefix+n<=16,"invalid partial tile");
                 B* base=l.partial+slot*(s.partial_bytes()/2);
-                window=base+prefix*s.packed();
-                params=reinterpret_cast<float4*>(base+16*s.packed())+prefix*s.channels;
+                window=base+prefix*s.scan_width();
+                params=reinterpret_cast<float4*>(base+16*s.scan_width())+prefix*s.channels;
             }
 #endif
             int blocks=(s.packed()+127)/128;
@@ -166,20 +167,24 @@ class Decoder final : public llm::Generation {
             auto recurrence=[&](cudaStream_t stream) {
                 auto prepare=[&](auto layout,auto logmode) {
                     constexpr bool tiled=decltype(layout)::value;
+                    const bool grouped=s.key_heads!=s.channels;
+                    B* filtered=grouped ? compact : window;
                     if(n>=s.taps) {
                         if(s.taps==4 && n%4==0)
-                            rolling_window<tiled,4><<<dim3(blocks,n/4),128,0,stream>>>(qkv,history,l.conv,window,
-                                s.packed(),reset,2*s.channels*s.key);
+                            rolling_window<tiled,4><<<dim3(blocks,n/4),128,0,stream>>>(qkv,history,l.conv,filtered,
+                                s.packed(),reset,2*s.key_heads*s.key);
                         else
-                            filter_window<tiled><<<dim3(blocks,n),128,0,stream>>>(qkv,history,l.conv,window,
-                                s.packed(),s.taps,reset,2*s.channels*s.key);
+                            filter_window<tiled><<<dim3(blocks,n),128,0,stream>>>(qkv,history,l.conv,filtered,
+                                s.packed(),s.taps,reset,2*s.key_heads*s.key);
                         save_tail<<<dim3(blocks,s.taps-1),128,0,stream>>>(qkv+(n+1-s.taps)*s.packed(),
                             history,s.packed(),s.taps-1);
                     } else {
                         // Tiled scans reuse qkv as matrix storage after filtering.
-                        if(original<=n) window=qkv;
-                        filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset,window);
+                        if(!grouped && original<=n) filtered=window=qkv;
+                        filter<<<blocks,128,0,stream>>>(qkv,history,l.conv,s.packed(),s.taps,n,reset,filtered);
                     }
+                    if(grouped) group_queries<<<dim3((s.scan_width()+127)/128,n),128,0,stream>>>(
+                        filtered,window,s.key,s.key_heads,s.channels/s.key_heads,s.v());
                     controls<tiled,decltype(logmode)::value><<<n*s.channels,32,0,stream>>>(window,a,b,l.bias,l.log_rate,params,
                         s.channels,s.key,s.value,paired ? s.channels : 0);
                 };
@@ -190,7 +195,7 @@ class Decoder final : public llm::Generation {
                         if(padded) {
                             prepare(std::false_type{},std::true_type{});
                             if(fragment) {
-                                const B* rows=window-prefix*s.packed();
+                                const B* rows=window-prefix*s.scan_width();
                                 const int count=prefix+n;
                                 chunk::build<K><<<s.channels,256,0,stream>>>(rows,params-prefix*s.channels,qkv,y,s.channels,s.value,count);
                                 chunk::run<K,true><<<s.v()/16,32,0,stream>>>(rows,qkv,y,state,out,s.channels,s.value,count,first==prefix,prefix,commit);

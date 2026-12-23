@@ -6,7 +6,7 @@ MuxRT is a native inference engine for BF16 autoregressive text generation on a 
 
 ## Generate text
 
-With a native chat installation, pass a local checkpoint directory directly. The [hybrid CUDA profile](extensions/hybrid-cuda/) supports the text path of Qwen3.5-0.8B. No offline graph conversion is required.
+With a native chat installation, pass a local checkpoint directory directly. The [hybrid CUDA profile](extensions/hybrid-cuda/) supports the text paths of Qwen3.5-0.8B and Qwen3.5-4B. No offline graph conversion is required.
 
 ```sh
 bin/muxrt chat ~/models/Qwen3.5-0.8B "中国的首都是哪里？" 24

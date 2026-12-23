@@ -9,7 +9,7 @@ bin/muxrt chat ~/models/Qwen3.5-0.8B "What is the capital of France?" 16
 bin/muxrt chat ~/models/Qwen3-0.6B "中国的首都是哪里？" 16
 ```
 
-The hybrid text profile targets dense tied embeddings and equal recurrent head counts. It uses BF16 KV and FP32 recurrent state. The default context is 2048 tokens. A first run may cache a copy of the weights. Use MUXRT_CACHE to choose a private cache directory. CUDA 13 cuBLAS is optional. Use the same library environment for import and execution.
+The hybrid text profile targets dense tied embeddings where the recurrent value head count is a positive multiple of the recurrent key head count. It uses BF16 KV and FP32 recurrent state. The default context is 2048 tokens. A first run may cache a copy of the weights. Use MUXRT_CACHE to choose a private cache directory. CUDA 13 cuBLAS is optional. Use the same library environment for import and execution.
 
 On compute capability 12.0, the standard multi-architecture worker can use blocked prefill for eligible windows when cuBLAS 13 supports full reduction. Other devices and installations without that library use an ordered scan. Reimport older hybrid deployments after upgrading the worker. The updated package reserves additional state for partially processed windows.
 

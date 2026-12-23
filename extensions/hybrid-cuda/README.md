@@ -1,11 +1,19 @@
 # Native hybrid text decoder
 
 The installed `hybrid` profile accepts the dense Qwen3.5 text subgraph
-with tied embeddings, equal linear query/key/value head counts, gated
+with tied embeddings, grouped or equal linear attention heads, gated
 full attention, fixed partial rotary tables and BF16 projections. The
 adapter reads only the language tensors from standard SafeTensors files
 and checks their metadata before allocation. Other architectures use
 their own installed profiles. No model source is executed.
+
+For linear attention, each query and key pair serves a contiguous group
+of value heads. The value head count must be a positive multiple of the
+key head count. Projection weights and convolution history keep the
+original channel count. Only the filtered rows are expanded for the scan.
+Each value head has independent controls and FP32 recurrent state. An
+incomplete tile retains the expanded rows in the owning session. With
+one value head per key the worker skips expansion and its scratch buffer.
 
 `checkpoint.hpp` maps named tensors to layer roles, computes workspace
 and persistent storage, and publishes the state groups. The existing

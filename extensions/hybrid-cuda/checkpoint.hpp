@@ -23,24 +23,26 @@ inline int extent(const Json& n,int max=65536) {
 }
 
 struct Shape {
-    int hidden,inner,vocab,heads,kv,dim,rope,channels,key,value,taps,context,sessions,chunk;
+    int hidden,inner,vocab,heads,kv,dim,rope,key_heads,channels,key,value,taps,context,sessions,chunk;
     float eps,theta;
     std::vector<bool> recurrent;
     int q() const {return heads*dim;}
     int k() const {return kv*dim;}
     int v() const {return channels*value;}
-    int packed() const {return channels*(2*key+value);}
+    int packed() const {return 2*key_heads*key+v();}
+    int scan_width() const {return channels*(2*key+value);}
+    int filter_scratch() const {return key_heads==channels ? 0 : packed();}
     size_t partial_rows() const {
 #if defined(MUXRT_TRIAL_PREFILL) || defined(MUXRT_ALIGNED_PREFILL)
         if(chunk::alignment(chunk,taps,key,value,hidden,channels)==16) return 16;
 #endif
         return 0;
     }
-    size_t partial_bytes() const {return partial_rows()*(2*packed()+16*channels);}
+    size_t partial_bytes() const {return partial_rows()*(2*scan_width()+16*channels);}
     size_t history() const {return size_t(packed())*(taps-1);}
     size_t state() const {return size_t(v())*key;}
     size_t scratch() const {
-        return size_t(chunk)*(3*hidden+std::max(2*inner,std::max(3*q()+2*k(),2*packed()+2*v()+2*channels)));
+        return size_t(chunk)*(3*hidden+std::max(2*inner,std::max(3*q()+2*k(),2*scan_width()+filter_scratch()+2*v()+2*channels)));
     }
     Shape(const Json& c,const Json& plugin) {
         hidden=extent(c.at("hidden_size")); inner=extent(c.at("intermediate_size"));
@@ -48,6 +50,8 @@ struct Shape {
         heads=extent(c.at("num_attention_heads"),256); kv=extent(c.at("num_key_value_heads"),heads);
         dim=extent(c.at("head_dim"),256);
         channels=extent(c.at("linear_num_value_heads"),256);
+        key_heads=extent(c.at("linear_num_key_heads"),channels);
+        require(channels%key_heads==0,"linear value heads must be a multiple of key heads");
         key=extent(c.at("linear_key_head_dim"),256);
         value=extent(c.at("linear_value_head_dim"),256);
         taps=extent(c.at("linear_conv_kernel_dim"),32);
@@ -61,7 +65,7 @@ struct Shape {
         require(!c.contains("quantization_config") &&
                 c.at("hidden_act")=="silu" && c.at("tie_word_embeddings")==true &&
                 c.at("attn_output_gate")==true && c.at("attention_bias")==false &&
-                heads%kv==0 && c.at("linear_num_key_heads")==channels && taps>1 &&
+                heads%kv==0 && taps>1 &&
                 hidden%16==0 && inner%16==0 && dim%16==0 && key%32==0 && value%16==0,
                 "unsupported projection or gate layout");
         const auto& layers=c.at("layer_types");
@@ -87,7 +91,7 @@ struct Shape {
         add(state()*4,"f32","delta-value-key");
         add(history()*2,"bf16","depthwise-history");
         if(partial_rows()) {
-            add(partial_rows()*2*packed(),"bf16","partial-window");
+            add(partial_rows()*2*scan_width(),"bf16","partial-window");
             add(partial_rows()*16*channels,"f32","partial-controls");
         }
         return layout;

@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**4B 安装包复测（2026-12-24）**　[同卡 Hyperflare 对照](../replays/evidence/graph-checkpoint/hyperflare-bf16/admission-4b-73bcd188/)使用 MuxRT 73bcd188 和 AxonMill de6a135。开发集与留出集合计通过 48/48 项延迟检查。留出集 512 token 输入首 token 快 1.17–2.52 ms，解码快 13.5–13.8%。开发集对照 Hyperflare 漏 11095，对照原始 BF16 漏 2479 和 11059。留出集对照原始 BF16 漏 531。逐题验收仍未通过。
+
 **候选安装包联验（2026-12-24）**　[本地安装记录](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-73bcd188/)使用 MuxRT 73bcd188 和 AxonMill de6a135。0.8B、2B、4B 共 7 个导入目录通过 35 组带分数续写测试。0.8B 与 2B 同卡完成 300 轮取消、隔离和续写检查。2B 单目录与双入口的执行配置及三个文件摘要一致。此轮未重测 Hyperflare，逐题精度仍未通过。
 
 **预填充图缓存替换（2026-12-24）**　[同机四进程对比](../replays/evidence/graph-checkpoint/hyperflare-bf16/replay-admission/)在 Qwen3.5-4B 留出题正反序回答后，512 token 输入的首 token 中位数分别从 84.67、84.74 ms 降到 83.18、82.69 ms。短输入和解码有升有降。四次均复现此前的 960 个计时位置和 384 道题双向输出及对数概率。未重测 Hyperflare，原有漏题仍在。

@@ -145,12 +145,13 @@ void split_norm_case(int width) {
         whole.compare(part);
     }
 }
-void norm_case(int width,int rows) {
-    Buffer<B> x(rows*width),w(width),one(rows*width),many(rows*width);
+void norm_case(int width,int rows,int offset=0) {
+    Buffer<B> x(rows*width),weights(width+offset),one(rows*width),many(rows*width);
+    B* w=weights.data+offset;
     fill(x.data,rows*width,7);
-    fill(w.data,width,11);
-    norm<<<rows,32>>>(x.data,w.data,one.data,width,1e-6f);
-    normalize(x.data,w.data,many.data,width,1e-6f,rows);
+    fill(w,width,11);
+    norm<<<rows,32>>>(x.data,w,one.data,width,1e-6f);
+    normalize(x.data,w,many.data,width,1e-6f,rows);
     check(cudaDeviceSynchronize());
     one.compare(many);
     int size=rows*width;
@@ -161,8 +162,8 @@ void norm_case(int width,int rows) {
         expected.data[i]=x.data[i];
     }
     combine<<<(size+255)/256,256>>>(expected.data,add.data,size,false);
-    norm<<<rows,32>>>(expected.data,w.data,one.data,width,1e-6f);
-    residual_norm(x.data,add.data,w.data,many.data,width,1e-6f,rows);
+    norm<<<rows,32>>>(expected.data,w,one.data,width,1e-6f);
+    residual_norm(x.data,add.data,w,many.data,width,1e-6f,rows);
     check(cudaDeviceSynchronize());
     expected.compare(x);
     one.compare(many);
@@ -386,9 +387,10 @@ int main() try {
     for(int width:{16,240,256,272,768,1024,1536,2032,2048,2064})
         for(int rows:{1,3,16,17}) norm_case(width,rows);
     puts("40 normalization shapes matched with and without residuals");
-    for(int width:{2304,2560,4096})
+    for(int width:{2304,2560,3072,4096,4352})
         for(int rows:{127,128,512}) norm_case(width,rows);
-    puts("9 wide residual shapes matched the original rounding");
+    norm_case(2560,128,1);  // Unaligned scale uses the warp fallback.
+    puts("16 wide residual shapes matched the original rounding");
     for(int width:{256,768,1024,1536,2048,2064}) split_norm_case(width);
     puts("30 split input normalization shapes matched");
 #ifdef MUXRT_HYBRID_CUBLAS

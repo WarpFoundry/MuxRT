@@ -427,6 +427,11 @@ Splitting a longer prompt into single rows still uses the long reduction.
 The mean rounds the FP32 reciprocal before multiplying the sum of squares,
 then adds epsilon in a separate operation.
 
+For at least 128 rows with widths in (2048, 4096] divisible by 256 and
+16-byte aligned buffers, four warps stage the rounded residual in 8 KiB
+of shared memory. Warp zero sums the same columns in the same order as
+the single-warp path. Other wide rows retain the previous schedule.
+
 ## Aligned SM120 prefill
 
 With cuBLAS headers, the standard build includes the blocked recurrence

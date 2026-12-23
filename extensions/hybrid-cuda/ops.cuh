@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <cuda_bf16.h>
 #include <mma.h>
 
@@ -258,8 +259,50 @@ __global__ void wide_residual(B* x,const B* add,const B* w,B* y,int n,float eps)
 }
 // Keep the BF16 residual visible to the next block and reduce its rounded
 // values in the same order as a standalone norm.
+// Stage a wide row once. All warps move aligned vectors, while warp zero
+// keeps the original lane assignments and FP32 accumulation order.
+template<int Capacity>
+__global__ void staged_residual(B* x,const B* add,const B* w,B* y,int n,float eps) {
+    __shared__ __align__(16) B values[Capacity];
+    __shared__ float scale;
+    const int base=blockIdx.x*n, lane=threadIdx.x;
+    for(int i=lane*8;i<n;i+=blockDim.x*8) {
+        uint4 a=*reinterpret_cast<const uint4*>(x+base+i);
+        uint4 b=*reinterpret_cast<const uint4*>(add+base+i);
+        B v[8],u[8];
+        memcpy(v,&a,sizeof(a));
+        memcpy(u,&b,sizeof(b));
+        #pragma unroll
+        for(int j=0;j<8;j++) v[j]=B(float(v[j])+float(u[j]));
+        memcpy(&a,v,sizeof(a));
+        *reinterpret_cast<uint4*>(x+base+i)=a;
+        memcpy(values+i,&a,sizeof(a));
+    }
+    __syncthreads();
+    if(lane<32) {
+        float ss=0;
+        #pragma unroll 8
+        for(int i=lane;i<n;i+=32) ss+=float(values[i])*float(values[i]);
+        float inv=rsqrtf(mean_square(sum(ss),n)+eps);
+        if(!lane) scale=inv;
+    }
+    __syncthreads();
+    for(int i=lane*8;i<n;i+=blockDim.x*8) {
+        uint4 weight=*reinterpret_cast<const uint4*>(w+i);
+        B v[8],u[8];
+        memcpy(v,values+i,sizeof(weight));
+        memcpy(u,&weight,sizeof(weight));
+        #pragma unroll
+        for(int j=0;j<8;j++) v[j]=B(float(v[j])*scale*(1.f+float(u[j])));
+        memcpy(&weight,v,sizeof(weight));
+        *reinterpret_cast<uint4*>(y+base+i)=weight;
+    }
+}
 inline void residual_norm(B* x,const B* add,const B* w,B* y,int n,float eps,int rows) {
     if(n<=2048) short_norm<8,true><<<rows,256>>>(x,w,y,n,eps,add);
+    else if(n%256==0 && n<=4096 && rows>=128 &&
+            !((uintptr_t(x)|uintptr_t(add)|uintptr_t(w)|uintptr_t(y))&15))
+        staged_residual<4096><<<rows,128>>>(x,add,w,y,n,eps);
     else if(n%256==0 && rows>=128) wide_residual<<<rows,32>>>(x,add,w,y,n,eps);
     else {
         combine<<<(rows*n+255)/256,256>>>(x,add,rows*n,false);

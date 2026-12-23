@@ -1,0 +1,49 @@
+--- a/extensions/hybrid-cuda/ops.cuh
++++ b/extensions/hybrid-cuda/ops.cuh
+@@ -66,14 +66,27 @@
+         x[t*width+i]=embedding[size_t(tokens.ids[t])*width+i];
+ }
+
+-__global__ void matvec(const B* x,const B* w,B* y,int n,int k) {
++// A partial prefill tile keeps the single-row FP32 reduction tree. Share
++// each weight load across adjacent rows without padding the input or
++// changing which lane owns a term of the dot product.
++template<int Rows>
++__global__ void matvec(const B* x,const B* w,B* y,int rows,int n,int k) {
+     int col=blockIdx.x*4+threadIdx.y;
+     if(col>=n) return;
+-    float acc=0;
+-    for(int i=threadIdx.x;i<k;i+=32)
+-        acc=fmaf(float(x[blockIdx.y*k+i]),float(w[size_t(col)*k+i]),acc);
+-    acc=sum(acc);
+-    if(!threadIdx.x) y[blockIdx.y*n+col]=B(acc);
++    int first=blockIdx.y*Rows;
++    float acc[Rows]={};
++    for(int i=threadIdx.x;i<k;i+=32) {
++        float weight=float(w[size_t(col)*k+i]);
++        #pragma unroll
++        for(int r=0;r<Rows;++r)
++            if(Rows==1 || first+r<rows)
++                acc[r]=fmaf(float(x[(first+r)*k+i]),weight,acc[r]);
++    }
++    #pragma unroll
++    for(int r=0;r<Rows;++r) {
++        float result=sum(acc[r]);
++        if(!threadIdx.x && (Rows==1 || first+r<rows)) y[(first+r)*n+col]=B(result);
++    }
+ }
+
+
+@@ -137,7 +150,11 @@
+     int wide=n%32 ? 0 : bulk/32*32;
+     if(wide) tiles<2><<<dim3(n/32,wide/32),32>>>(x,w,y,n,k);
+     if(bulk>wide) tiles<1><<<dim3(n/16,(bulk-wide)/16),32>>>(x+wide*k,w,y+wide*n,n,k);
+-    if(rows>bulk) matvec<<<dim3((n+3)/4,rows-bulk),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,n,k);
++    int tail=rows-bulk;
++    if(streaming && tail>1)
++        matvec<8><<<dim3((n+3)/4,(tail+7)/8),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,tail,n,k);
++    else if(tail)
++        matvec<1><<<dim3((n+3)/4,tail),dim3(32,4)>>>(x+bulk*k,w,y+bulk*n,tail,n,k);
+ }
+ __global__ void norm(const B* x,const B* w,B* y,int n,float eps) {
+     x+=blockIdx.x*n; y+=blockIdx.x*n;

@@ -66,6 +66,8 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 | 4B | 128 | 29.80–29.86 | 45.48–45.72 | 272.46–272.52 | 312.38–312.45 |
 | 4B | 512 | 84.82–85.03 | 85.12–85.17 | 274.94–275.05 | 312.88–312.90 |
 
+**Partial prefill tiles.** The table above uses lengths divisible by 16. In a separate [128–143 token sweep](replays/evidence/graph-checkpoint/hyperflare-bf16/partial-prefill/), grouping partial rows reduced 4B first-token time at 143 tokens from 254.20–254.21 ms to 104.29–104.39 ms compared with the previous MuxRT worker. The 128-token case still took about 30 ms.
+
 **Correct answers out of 384 and sampled GPU memory.** The panel was used for plan selection. “Lost” counts answers Hyperflare got right and MuxRT missed. A dash means no comparable memory sample was recorded.
 
 | Model | MuxRT correct | Hyperflare correct | Lost | MuxRT MiB | Hyperflare MiB |

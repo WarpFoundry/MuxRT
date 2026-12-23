@@ -1,0 +1,13 @@
+--- solo.go
++++ tails.go
+@@ -402,0 +403,10 @@
++    measurements := make([]object, 0, 160)
++    for length := 128; length < 144; length++ {
++        for _, v := range p.Samples {
++            if len(v.Prompt) != 512 { continue }
++            x := request(url, v.Prompt[:length], 1, vocab)
++            measurements = append(measurements, object{"length":length, "warmup":v.Warmup, "response":x})
++        }
++    }
++    check(json.NewEncoder(os.Stdout).Encode(measurements))
++    return

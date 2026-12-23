@@ -1,0 +1,38 @@
+[
+  {
+    "size": "0.8",
+    "fragments": {
+      "requests": 16,
+      "changed": []
+    },
+    "windows": {
+      "requests": 175,
+      "changed": [],
+      "scores": []
+    }
+  },
+  {
+    "size": "2",
+    "fragments": {
+      "requests": 16,
+      "changed": []
+    },
+    "windows": {
+      "requests": 175,
+      "changed": [],
+      "scores": []
+    }
+  },
+  {
+    "size": "4",
+    "fragments": {
+      "requests": 16,
+      "changed": []
+    },
+    "windows": {
+      "requests": 175,
+      "changed": [],
+      "scores": []
+    }
+  }
+]

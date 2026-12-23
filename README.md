@@ -86,6 +86,8 @@ On 4B, the [optional matrix-tail plan](replays/evidence/graph-checkpoint/hyperfl
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
+In a [separate 0.8B replay](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-reverse/), MuxRT retained all 109 answers required by the source model and 89 earlier captures in both directions. Both imports passed all 24 latency checks combined. Hyperflare chose the same token on every repeat but its log probability varied on one question.
+
 **The new 2B policy scored 136/384 and retained every correct answer from both Hyperflare runs and the MuxRT default.** The 4B policy scored 190/384 but missed one Hyperflare answer. Some Hyperflare log probabilities varied between passes, so release qualification remains open.
 
 <details>

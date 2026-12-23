@@ -86,6 +86,8 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
+[0.8B 双入口复测](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-reverse/)中，MuxRT 正逆序均保留 89 份历史记录与源模型合计要求的 109 道题，24 项时延检查全部通过。Hyperflare 在 1 道题上选择相同，但对数概率发生变化。
+
 **2B 新方案答对 136/384 题，保留了两次 Hyperflare 测试和默认 MuxRT 答对的全部题目。** 4B 答对 190/384 题，仍漏掉 1 道 Hyperflare 答对的题。Hyperflare 重复运行时部分题目的对数概率发生变化，发布验收仍未通过。
 
 <details>

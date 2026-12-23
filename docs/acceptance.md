@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**0.8B 双向复核（2026-12-24）**　[同卡交替实测](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-reverse/)中，两个图入口均通过 12 项时延检查，正逆序均保留全部 109 道必保题。计入 89 份历史记录。Hyperflare 在 4896 上的对数概率变化，未通过复现验收。
+
 **双入口复核（2026-12-24）**　[按图舍入与矩阵计算组合](../replays/evidence/graph-checkpoint/hyperflare-bf16/rounding-pairs/)中，2B 两个入口均答对 136/384 题，保留全部 134 道必保题，24 项时延对照均通过。Hyperflare 存档的对数概率存在波动。4B 的 16 种方案均有漏题，未通过验收。
 
 **按图舍入（2026-12-24）**　[导出与运行时对照](../replays/evidence/graph-checkpoint/hyperflare-bf16/graph-rounding/)中，旋转因子的 9,437,184 个 BF16 元素均与导出图相同。4B 保留原有正确题，答对数从 189 增至 190，两个图入口均通过 12 项存档时延对照，但仍漏 11095。2B 从 136 降至 130，未启用为默认方案。

@@ -50,7 +50,7 @@ Only the text component of multimodal models is supported.
 
 **MuxRT vs Hyperflare 0.7.8** on one RTX 5060 Ti (16 GiB). Both engines used the same Qwen3.5 weights and input IDs, BF16 weights and KV cache, a 1024-token context, greedy decoding and one request at a time. Pruning, speculative decoding and prefix reuse were off.
 
-**MuxRT decoded faster in all nine cases.** With 512 input tokens, decode throughput was about **10% higher on 0.8B**, **26.5% higher on 2B** and **13.8% higher on 4B**. In the second 4B round at this length, the first token arrived 0.245 ms later than Hyperflare’s. Latency, answer retention and score repeatability still block release.
+**MuxRT decoded faster in all nine cases.** With 512 input tokens, decode throughput was about **10% higher on 0.8B**, **26.6% higher on 2B** and **13.7% higher on 4B**. The first token arrived 1.31–1.71 ms earlier on 4B at that length. Answer retention and score repeatability still block release.
 
 Times are in **milliseconds**. Lower is better. First token includes prefill and service overhead. Decode covers the next 15 tokens. Each median uses eight requests after warmup. Ranges span multiple medians. We calculated throughput as 15 divided by median decode time in seconds, comparing each run before rounding.
 
@@ -59,12 +59,12 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 | 0.8B | 16 | 4.81–5.19 | 9.80–10.10 | 55.34–55.52 | 62.48–62.62 |
 | 0.8B | 128 | 6.16–6.55 | 10.09–10.47 | 55.67–55.84 | 62.44–62.71 |
 | 0.8B | 512 | 15.92–16.57 | 16.88–17.44 | 56.95–56.98 | 62.68–62.81 |
-| 2B | 16 | 10.20–10.49 | 20.19–20.35 | 112.43–112.58 | 143.20–143.27 |
-| 2B | 128 | 11.94–12.23 | 20.43–20.82 | 112.64–112.81 | 143.33 |
-| 2B | 512 | 36.13–36.74 | 36.61–37.12 | 113.37–113.50 | 143.48–143.54 |
-| 4B | 16 | 23.35–23.38 | 44.62–44.84 | 271.94–272.79 | 312.33–312.34 |
-| 4B | 128 | 29.72–29.73 | 45.36–45.41 | 272.30–273.23 | 312.39–312.59 |
-| 4B | 512 | 84.52–84.72 | 84.47–84.83 | 275.03–275.07 | 312.98–313.08 |
+| 2B | 16 | 10.16–10.25 | 20.19–20.35 | 112.48–112.52 | 143.20–143.27 |
+| 2B | 128 | 11.87–11.95 | 20.43–20.82 | 112.53–112.60 | 143.33 |
+| 2B | 512 | 36.12–36.21 | 36.61–37.12 | 113.33–113.37 | 143.48–143.54 |
+| 4B | 16 | 23.43–23.44 | 44.62–44.84 | 271.90–272.94 | 312.33–312.34 |
+| 4B | 128 | 28.25–28.27 | 45.36–45.41 | 272.28–272.33 | 312.39–312.59 |
+| 4B | 512 | 83.12–83.16 | 84.47–84.83 | 275.08–275.35 | 312.98–313.08 |
 
 **Partial prefill tiles.** The table above uses lengths divisible by 16. In a separate [128–143 token sweep](replays/evidence/graph-checkpoint/hyperflare-bf16/partial-prefill/), grouping partial rows reduced 4B first-token time at 143 tokens from 254.20–254.21 ms to 104.29–104.39 ms compared with the previous MuxRT worker. The 128-token case still took about 30 ms.
 
@@ -78,7 +78,7 @@ Times are in **milliseconds**. Lower is better. First token includes prefill and
 
 - **0.8B** uses the [installed d27ac834 candidate](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-candidate/). Each AxonMill import ran against a fresh Hyperflare process with alternating requests and optional layer views disabled. All 24 latency comparisons passed. Hyperflare chose the same answers but returned different log probabilities on two questions, failing the strict repeatability check.
 - **Import consistency** was checked separately. For all three sizes, direct loading, Torch Export and ONNX produced byte-identical responses across 848 requests per path. This includes the missed answers below.
-- **2B and 4B** used direct imports and separate runs on the same GPU. Against [fresh Hyperflare builds](replays/evidence/graph-checkpoint/hyperflare-bf16/rebuilt-cores/), MuxRT passed 12/12 and 11/12 latency checks respectively. The rebuilt peer changed 11 choices on 2B and one on 4B despite identical weight files. Across both peer builds, MuxRT missed three distinct correct answers on 2B and four on 4B. Memory samples come from the earlier full-view build.
+- **2B and 4B** used direct imports and separate runs on the same GPU. With the [updated MuxRT worker](replays/evidence/graph-checkpoint/hyperflare-bf16/staged-residual/), both sizes passed all 12 latency checks against saved measurements from the rebuilt Hyperflare deployments. The rebuilt peer changed 11 choices on 2B and one on 4B despite identical weight files. Across both peer builds, MuxRT missed three distinct correct answers on 2B and four on 4B. Memory samples come from the earlier full-view build.
 
 [Measurements and test configuration](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-rows/)
 

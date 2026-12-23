@@ -1,0 +1,10 @@
+{
+  "panel_sha256": "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912",
+  "prior_captures": 93,
+  "historical_only": [
+    7127,
+    7324
+  ],
+  "required": 109,
+  "lost": []
+}

@@ -86,7 +86,7 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 | 2B | 131 | 130 | 2 | 5,776 | 3,814 |
 | 4B | 185 | 188 | 3 | 13,490 | — |
 
-[0.8B 双入口复测](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-reverse/)中，MuxRT 正逆序均保留 89 份历史记录与源模型合计要求的 109 道题，24 项时延检查全部通过。Hyperflare 在 1 道题上选择相同，但对数概率发生变化。
+[0.8B 安装包复测](replays/evidence/graph-checkpoint/hyperflare-bf16/installed-5ea78f6a/)关闭可选层缓存后，MuxRT 与 Hyperflare 显存采样峰值分别为 **1,520 和 1,658 MiB**。MuxRT 保留全部 109 道必保题，24 项时延检查通过。Hyperflare 有 1 题的对数概率发生变化。
 
 在[另一组 0.8B 开发版测试](replays/evidence/graph-checkpoint/hyperflare-bf16/process-alternation/)中，MuxRT 启用可选层缓存。逐请求交替、输入 512 个 token 时，后续 15 步耗时为 **50.13–50.30 ms**，Hyperflare 为 **62.74–62.79 ms**。显存采样峰值分别为 **2,256 和 1,658 MiB**。关闭调度成本缓存后，Hyperflare 仍有两道题的分数波动。
 

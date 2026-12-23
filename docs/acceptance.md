@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**整包复测（2026-12-24）**　[5ea78f6a 安装包](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-5ea78f6a/)在 0.8B 基础显存配置下通过 24 项时延检查、93 份历史记录复核及 300 轮双模型测试，显存采样 1,520 MiB，对照 1,658 MiB。Hyperflare 在 4896 上的对数概率仍有波动。未发布。
+
 **投影方向复核（2026-12-24）**　[分开输入、输出投影的 16 组测试](../replays/evidence/graph-checkpoint/hyperflare-bf16/projection-directions/)中，2B 仅原有全矩阵方案保留 134 道必保题。4B 仍全部漏 11095。8 组未拆分对照的 token 和分数与独立构建逐字节一致。未增加正式执行选项。
 
 **同卡分进程与逐请求交替（2026-12-24）**　[0.8B 双协议复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/process-alternation/)均通过全部 24 项时延检查，MuxRT 逐题输出与分数一致。关闭调度成本缓存、分进程独占 GPU 时 Hyperflare 仍有 2 题分数波动。4B 尚未用此流程实测。

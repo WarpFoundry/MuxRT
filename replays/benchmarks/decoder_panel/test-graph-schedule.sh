@@ -38,3 +38,21 @@ for change in '.[0].execution.prefill_tail="delta=ffn-matrix,gqa=ffn-matrix"' \
         exit 1
     fi
 done
+# Installation can exercise defaults, but such reports cannot qualify timings.
+for mode in native graph; do
+    jq -s --arg mode "$mode" '
+        del(.[1].blocks[].prefill_tail) |
+        if $mode=="native" then del(.[0].execution,.[1].blocks[].rounding)
+        else .[0].execution.prefill_tail=null end | .[]' "$work/build" "$work/config" >"$work/default"
+    jq -se --argjson install true -f graph-schedule.jq "$work/default" |
+        jq -e --arg mode "$mode" '.prefill_tails==null and
+            .rounding==(if $mode=="graph" then "graph" else null end)' >/dev/null
+    if jq -se -f graph-schedule.jq "$work/default" >/dev/null 2>&1; then exit 1; fi
+    for change in '.[1].blocks[1].prefill_tail="matrix"' '.[1].blocks[0].rounding="native"' '.[0].execution=null'; do
+        jq -s "$change | .[]" "$work/default" >"$work/bad"
+        if jq -se --argjson install true -f graph-schedule.jq "$work/bad" >/dev/null 2>&1; then
+            echo "accepted invalid default $change" >&2
+            exit 1
+        fi
+    done
+done

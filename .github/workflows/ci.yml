@@ -28,6 +28,7 @@ jobs:
         run: |
           bash replays/benchmarks/decoder_panel/test-quality.sh
           bash replays/benchmarks/decoder_panel/test-paired.sh
+          bash replays/benchmarks/decoder_panel/test-graph-schedule.sh
           bash replays/benchmarks/decoder_panel/test-memory.sh
           bash replays/benchmarks/decoder_panel/test-base-budget.sh
           bash extensions/hybrid-cuda/test-fragments.sh

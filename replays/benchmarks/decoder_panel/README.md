@@ -8,6 +8,25 @@ These checks identify local inputs. They do not authenticate the publisher.
 
 For the Qwen3.5 panel, [rebuild the questions](questions/) from the original test split and tokenizer. Use questions.json for historical comparisons. Keep holdout.json separate.
 
+## Check an installed graph pair
+
+Use a trusted AxonMill paired export and its original build report. To
+compare the ordinary single-directory export too, append its directory
+and report to the command. Use the same checkpoint and execution settings.
+
+```sh
+bash replays/benchmarks/decoder_panel/check-installed-graphs.sh \
+    "$HOST" paired paired.json single single.json >continuation.json
+```
+
+The check verifies the three file hashes per directory and inspects the
+imported execution options. It compares uninterrupted generation with
+1 + 7 + 8 token continuations for input lengths 16, 128, 512, 513 and 1009.
+Worker hashes, output IDs, scores and positions must agree across imports.
+Model labels may differ because they come from directory names. Defaults
+are allowed for installation checks only. Timing qualification still
+requires an explicit schedule in the sequential graph runner.
+
 Set BUNDLE to the absolute path of the decoder and PANEL to the uncompressed
 quality panel. PANEL contains a tokenizer SHA-256 in `tokenizer`, a letter-to-ID
 map in `letters` and an ordered `rows` array with `tokens` and `answer` for

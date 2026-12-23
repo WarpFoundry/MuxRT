@@ -17,9 +17,15 @@ require(length==2 and ($build.exports|keys)==["decoder.onnx","decoder.pt2"] and
     ($build.checkpoints.pt2|keys)==["config.json","model.safetensors","tokenizer.json"] and
     all($build.checkpoints.pt2[];digest) and $config.model_type=="muxrt_blocks_v1" and
     ($config.blocks|type=="array" and length>0)) |
-($build.execution.prefill_tail|policy) as $modes |
-$build.execution.rounding as $round |
+# Installation tests can exercise worker defaults. Timing qualification still
+# requires the explicit, independently selected schedule.
+($ARGS.named.install==true and
+    (($build|has("execution")|not) or $build.execution=={prefill_tail:null,rounding:"graph"})) as $defaults |
+(if $defaults then null else ($build.execution.prefill_tail|policy) end) as $modes |
+(if $build|has("execution") then $build.execution.rounding else "native" end) as $round |
 require(($round=="native" or $round=="graph") and all($config.blocks[];
-    (.kind=="delta" or .kind=="gqa") and .prefill_tail==$modes[.kind] and
+    (.kind=="delta" or .kind=="gqa") and
+    (if $defaults then has("prefill_tail")|not else .prefill_tail==$modes[.kind] end) and
     (if $round=="graph" then .rounding=="graph" else (has("rounding")|not) end))) |
-{prefill_tails:[$config.blocks[].prefill_tail],rounding:(if $round=="graph" then "graph" else null end)}
+{prefill_tails:(if $defaults then null else [$config.blocks[].prefill_tail] end),
+ rounding:(if $round=="graph" then "graph" else null end)}

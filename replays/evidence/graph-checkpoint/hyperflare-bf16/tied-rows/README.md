@@ -91,3 +91,19 @@ both graph imports. Each judgment compares the corresponding rounds.
 | 16 | 4.76–5.34 | 9.66–10.29 | 55.31–55.61 | 62.44–62.60 |
 | 128 | 6.04–6.81 | 9.89–10.50 | 55.63–55.72 | 62.54–62.81 |
 | 512 | 15.91–16.67 | 16.62–17.40 | 56.94–57.15 | 62.67–62.84 |
+
+### Throughput policy control
+
+Changing only the peer's scheduler policy to `--scheduler-policy throughput`
+did not resolve the score drift. [First restart](throughput/run-1/report.json)
+and [second restart](throughput/run-2/report.json) each passed 24 latency
+checks and retained all peer answers, but failed repeatability on ID 4832
+(559 input tokens). All eight traces across the two policies agreed on
+every answer ID and local log probability. The two peer log probabilities
+for 4832 differed within each throughput capture. The evidence does not
+identify the cause. Only five of the 384 prompts exceed 512 tokens.
+
+Run `bash throughput/check.sh "$QUESTIONS"` here. The script verifies the
+same host, client, workers, inputs and peer binary as above and recomputes
+both negative verdicts. Expect exit 1. These controls are separate from
+the default-policy timing ranges.

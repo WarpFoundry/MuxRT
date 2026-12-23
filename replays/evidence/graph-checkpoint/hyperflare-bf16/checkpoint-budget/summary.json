@@ -1,0 +1,165 @@
+{
+  "controls": {
+    "runs": 3,
+    "within": [
+      [],
+      [
+        4896,
+        4832
+      ],
+      [
+        4896
+      ]
+    ],
+    "question_ids": [],
+    "question_scores": [
+      4896,
+      4832
+    ],
+    "timing_ids": [],
+    "timing_scores": [],
+    "pass": false
+  },
+  "zero_budget_peer": {
+    "runs": 5,
+    "within": [
+      [],
+      [],
+      [
+        4896,
+        4832
+      ],
+      [
+        4896,
+        4832
+      ],
+      []
+    ],
+    "question_ids": [],
+    "question_scores": [
+      4896,
+      4832
+    ],
+    "timing_ids": [],
+    "timing_scores": [],
+    "pass": false
+  },
+  "muxrt": {
+    "runs": 4,
+    "within": [
+      [],
+      [],
+      [],
+      []
+    ],
+    "question_ids": [],
+    "question_scores": [],
+    "timing_ids": [],
+    "timing_scores": [],
+    "pass": true
+  },
+  "pairs": [
+    {
+      "quality": {
+        "local": 109,
+        "peer": 106,
+        "lost": [],
+        "gained": [
+          7127,
+          7610,
+          7324
+        ]
+      },
+      "timing_ok": true,
+      "quality_ok": true,
+      "score_drift": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [],
+          "timing_cases": []
+        }
+      }
+    },
+    {
+      "quality": {
+        "local": 109,
+        "peer": 106,
+        "lost": [],
+        "gained": [
+          7127,
+          7610,
+          7324
+        ]
+      },
+      "timing_ok": true,
+      "quality_ok": false,
+      "score_drift": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [
+            4896,
+            4832
+          ],
+          "timing_cases": []
+        }
+      }
+    },
+    {
+      "quality": {
+        "local": 109,
+        "peer": 106,
+        "lost": [],
+        "gained": [
+          7127,
+          7610,
+          7324
+        ]
+      },
+      "timing_ok": true,
+      "quality_ok": false,
+      "score_drift": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [
+            4896,
+            4832
+          ],
+          "timing_cases": []
+        }
+      }
+    },
+    {
+      "quality": {
+        "local": 109,
+        "peer": 106,
+        "lost": [],
+        "gained": [
+          7127,
+          7610,
+          7324
+        ]
+      },
+      "timing_ok": true,
+      "quality_ok": true,
+      "score_drift": {
+        "local": {
+          "questions": [],
+          "timing_cases": []
+        },
+        "peer": {
+          "questions": [],
+          "timing_cases": []
+        }
+      }
+    }
+  ]
+}

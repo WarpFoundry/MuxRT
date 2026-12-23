@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**独立对照的检查点预算（2026-12-24）**　[7 次独立启动](../replays/evidence/graph-checkpoint/hyperflare-bf16/checkpoint-budget/)中，Hyperflare 关闭可选检查点额外开销的 5 次测试里有 2 次出现分数变化。0.8B 两轮直接加载与两种图入口的 MuxRT 输出和分数一致，保留 87 份历史记录要求的全部 109 题，48 项时延达标。双入口联合验收仍失败。
+
 **按块指定预填充方案（2026-12-24）**　[同一个工作进程二进制的十轮回放](../replays/evidence/graph-checkpoint/hyperflare-bf16/block-policies/)共 8,280 条响应，2B 和 4B 的标量及矩阵方案均复现各自历史输出。两种图入口下的递归块矩阵方案结果一致。2B 最高 133 题，4B 最高 189 题，分别仍漏 2 道历史正确题。未重跑独立对照。
 
 **合并尾行投影（2026-12-24）**　[4B 交叉测试](../replays/evidence/graph-checkpoint/hyperflare-bf16/whole-prefill/)中，合并后的可选矩阵方案在 129 至 143 个 token 上比默认方案快 5.2% 至 46.2%，128 个 token 慢 1.5%。2B、4B 各 828 条响应均复现之前的矩阵方案，历史漏题仍为 4 题和 2 题。

@@ -1,0 +1,193 @@
+--- a/loopback.go
++++ b/loopback.go
+@@ -51 +51 @@
+-// vocabulary. This diagnostic deliberately rejects added or unknown IDs.
++// vocabulary. This diagnostic deliberately rejects unknown IDs.
+@@ -57 +57,5 @@
+-		Model   struct {
++		Added   []struct {
++			ID      uint32
++			Content string
++		} `json:"added_tokens"`
++		Model struct {
+@@ -86,0 +91,5 @@
++	for _, item := range t.Added {
++		if _, ok := vocab[item.ID]; !ok {
++			vocab[item.ID] = item.Content
++		}
++	}
+@@ -93 +102 @@
+-	require(ok, "unknown or added token")
++	require(ok, "unknown token")
+@@ -351,20 +360,2 @@
+-	if len(a) >= 7 && a[6] == "cross" {
+-		require(len(a) == 10 && a[4] != "self" && a[2] != a[8], "HOST DEPLOY MODEL PORT PANEL cross TOKENIZER SECOND_DEPLOY SECOND_MODEL")
+-	} else {
+-		require(len(a) == 7 || len(a) == 8 || len(a) == 9 && a[4] == "self" && a[6] == "timing", "HOST DEPLOY MODEL PORT_OR_self PANEL timing|quality [tokenizer.json [SELF_TIMING_CHUNK]]")
+-	}
+-	var vocab byteVocab
+-	var digest string
+-	if len(a) >= 8 {
+-		vocab, digest = loadVocab(a[7])
+-	}
+-	var chunk int
+-	if len(a) == 9 {
+-		n, err := strconv.ParseUint(a[8], 10, 31)
+-		check(err)
+-		require(n > 0, "invalid prefill chunk")
+-		chunk = int(n)
+-	}
+-	first, closeFirst := local(a[1], a[2], a[3], vocab, 0)
+-	defer closeFirst()
+-	var second string
++	vocab, digest := loadVocab(a[4])
++	var url string
+@@ -372,4 +363,8 @@
+-	if a[4] == "self" {
+-		var closeSecond func()
+-		second, closeSecond = local(a[1], a[2], a[3], vocab, chunk)
+-		defer closeSecond()
++	if a[1] == "peer" {
++		url = "http://127.0.0.1:18789"
++		for id, piece := range vocab {
++			if piece == "<|endoftext|>" {
++				vocab[id] = ""
++			}
++		}
++		before = samplingClamps(url)
+@@ -377,9 +372,7 @@
+-		port, e := strconv.ParseUint(a[4], 10, 16)
+-		check(e)
+-		second = fmt.Sprintf("http://127.0.0.1:%d", port)
+-		before = samplingClamps(second)
+-	}
+-	var panel struct {
+-		Tokenizer string
+-		Source    map[string]string `json:"local_source_sha256"`
+-		Samples   []struct {
++		u, done := local(a[1], a[2], a[3], vocab, 0)
++		defer done()
++		url = u
++	}
++	var p struct {
++		Source  map[string]string `json:"local_source_sha256"`
++		Samples []struct {
+@@ -389,5 +382,7 @@
+-		Rows []struct {
+-			Tokens  []uint32
+-			ID      int
+-			Answer  string
+-			Choices int
++	}
++	var q struct {
++		Tokenizer string
++		Rows      []struct {
++			Tokens []uint32
++			ID     int
++			Answer string
+@@ -397,73 +392,29 @@
+-	sha := read(a[5], &panel)
+-	if vocab != nil {
+-		expected := panel.Tokenizer
+-		if a[6] == "timing" {
+-			expected = panel.Source["tokenizer.json"]
+-		}
+-		require(expected == digest, "tokenizer digest mismatch")
+-	}
+-	rows := []object{}
+-	pair := func(i int, p []uint32, n int) (sample, sample) {
+-		if i%2 == 0 {
+-			return request(first, p, n, vocab), request(second, p, n, vocab)
+-		}
+-		b := request(second, p, n, vocab)
+-		return request(first, p, n, vocab), b
+-	}
+-	switch a[6] {
+-	case "timing":
+-		require(len(panel.Samples) == 30, "incomplete panel")
+-		for i, q := range panel.Samples {
+-			require(q.Warmup == (i < 6) && len(q.Prompt) == []int{16, 128, 512}[i%3], "wrong sample order")
+-			x, y := pair(i, q.Prompt, 16)
+-			rows = append(rows, object{"case": i, "length": len(q.Prompt), "warmup": q.Warmup, "local_first": i%2 == 0, "local": x, "peer": y})
+-		}
+-	case "cross":
+-		require(len(panel.Rows) == 384, "incomplete questions")
+-		other, closeOther := local(a[1], a[8], a[9], vocab, 0)
+-		defer closeOther()
+-		endpoints := [2]string{first, other}
+-		crossOrder(len(panel.Rows), func(i, arm int, reverse, localFirst bool) {
+-			q := panel.Rows[i]
+-			answer, ok := panel.Letters[q.Answer]
+-			require(ok && len(q.Tokens) > 0 && len(q.Answer) == 1 && q.Answer[0] >= 65 && int(q.Answer[0])-65 < q.Choices, "bad question")
+-			var x, y sample
+-			if localFirst {
+-				x = request(endpoints[arm], q.Tokens, 1, vocab)
+-				y = request(second, q.Tokens, 1, vocab)
+-			} else {
+-				y = request(second, q.Tokens, 1, vocab)
+-				x = request(endpoints[arm], q.Tokens, 1, vocab)
+-			}
+-			rows = append(rows, object{"id": q.ID, "arm": arm, "reverse": reverse, "local_first": localFirst,
+-				"local": x.IDs[0], "peer": y.IDs[0], "local_logprob": x.Scores[0], "peer_logprob": y.Scores[0],
+-				"peer_tie": len(y.Ties) > 0, "answer": answer})
+-		})
+-	case "quality":
+-		require(len(panel.Rows) == 384, "incomplete questions")
+-		for i, q := range panel.Rows {
+-			answer, ok := panel.Letters[q.Answer]
+-			require(ok && len(q.Tokens) > 0 && len(q.Answer) == 1 && q.Answer[0] >= 65 && int(q.Answer[0])-65 < q.Choices, "bad question")
+-			x, y := pair(i, q.Tokens, 1)
+-			rows = append(rows, object{"id": q.ID, "local": x.IDs[0], "peer": y.IDs[0], "local_logprob": x.Scores[0], "peer_logprob": y.Scores[0], "peer_tie": len(y.Ties) > 0, "answer": answer})
+-		}
+-		changes := 0
+-		for i := len(rows) - 1; i >= 0; i-- {
+-			x, y := pair(i+1, panel.Rows[i].Tokens, 1)
+-			if rows[i]["local"] != x.IDs[0] || rows[i]["peer"] != y.IDs[0] {
+-				fmt.Fprintf(os.Stderr, "question %v local %v -> %v peer %v -> %v\n", rows[i]["id"], rows[i]["local"], x.IDs[0], rows[i]["peer"], y.IDs[0])
+-				changes++
+-			}
+-		}
+-		require(changes == 0, fmt.Sprintf("unstable answers on %d questions", changes))
+-	default:
+-		panic("unknown mode")
+-	}
+-	if a[4] != "self" {
+-		after = samplingClamps(second)
+-		require(after == before, "sampling parameters clamped or peer restarted")
+-	}
+-	report := object{"text_tokenizer_sha256": digest, "greedy_verified": true, "clamps_before": before, "clamps_after": after, "panel_sha256": sha, "peer": a[4], "mode": a[6], "samples": rows}
+-	if chunk > 0 {
+-		report["self_prefill_chunk"] = chunk
+-		report["mode"] = "windows"
++	ph := read(a[5], &p)
++	qh := read(a[6], &q)
++	require(len(p.Samples) == 30 && len(q.Rows) == 384 && digest == q.Tokenizer && digest == p.Source["tokenizer.json"], "panel mismatch")
++	timing := func() []sample {
++		out := []sample{}
++		for i, v := range p.Samples {
++			require(len(v.Prompt) == []int{16, 128, 512}[i%3] && v.Warmup == (i < 6), "order")
++			out = append(out, request(url, v.Prompt, 16, vocab))
++		}
++		return out
++	}
++	first := timing()
++	fmt.Fprintln(os.Stderr, "first complete")
++	rows := make([]object, len(q.Rows))
++	for i, v := range q.Rows {
++		x := request(url, v.Tokens, 1, vocab)
++		answer, ok := q.Letters[v.Answer]
++		require(ok, "label")
++		rows[i] = object{"id": v.ID, "answer": answer, "token": x.IDs[0], "score": x.Scores[0]}
++	}
++	for i := len(q.Rows) - 1; i >= 0; i-- {
++		x := request(url, q.Rows[i].Tokens, 1, vocab)
++		rows[i]["reverse"] = x.IDs[0]
++		rows[i]["reverse_score"] = x.Scores[0]
++	}
++	repeat := timing()
++	if a[1] == "peer" {
++		after = samplingClamps(url)
++		require(before == after, "sampling clamp")
+@@ -471 +422 @@
+-	check(json.NewEncoder(os.Stdout).Encode(report))
++	check(json.NewEncoder(os.Stdout).Encode(object{"timing_sha": ph, "quality_sha": qh, "tokenizer": digest, "first": first, "repeat": repeat, "rows": rows, "before": before, "after": after}))

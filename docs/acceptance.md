@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**原生权重补测**　[Qwen3.5-2B 与 4B](../replays/evidence/graph-checkpoint/hyperflare-bf16/direct-2b-4b/) 已在两个独立服务分时测量。MuxRT 分别漏掉对照答对的 2 和 4 题，时延分别通过 10/12 和 4/12 项。两款均未达标。仅 0.8B 完成双图正式验收。
+
 **0.2.0 正式本地验收**　[联合验收记录](../replays/evidence/graph-checkpoint/hyperflare-bf16/fused-release/) 覆盖 MuxRT 0.2.0 和 AxonMill 0.1.0。RTX 5060 Ti 上，Qwen3.5-0.8B 的两个图入口通过 Hyperflare 同条件 24 项时延比较，保留全部 109 道必保题。该题集用于筛选方案。前三轮对照分数漂移，第四轮关闭对照端的持久化调度耗时缓存后通过。[支持表](graph-runtime.md#supported-models) 中八个检查点通过直接加载和生成，两款通过离线导出。仅 0.8B 完成 Hyperflare 对照。
 
 ## 历史记录

@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**分块与后续解码（2026-12-23）**　[三个规模共 3,456 次请求](../replays/evidence/graph-checkpoint/hyperflare-bf16/window-decode/)使用 512、256、127 三种预填充上限。每次返回的三个 token 和对数概率均跨上限一致。首 token 也复现了历史错题，本项仅验证内部一致性。
+
 **2B 双图交替复核（2026-12-23）**　[两种驻留配置](../replays/evidence/graph-checkpoint/hyperflare-bf16/paired-2b/)各通过 24 项时延检查。默认设置采样显存 5,776 MiB，基础模式 3,792 MiB，对照端 3,814 MiB。两种设置均漏掉对照答对的 7324、7152，历史对照另有 11012。基础模式测试中第 4896 题的 Hyperflare 对数概率不同。两种配置均未通过发布验收。
 
 **安装包复核（2026-12-23）**　[0efcfcf2 安装包](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/)在单卡 RTX 5060 Ti 上通过 0.8B 双图交替测试的 24 项时延检查、显存采样和 85 份历史对照的正确答案保留检查。第 4832 题的两次独立 Hyperflare 进程分数不同，严格复现未通过。与 2B 双模型共驻的 300 轮测试通过。[同一工作进程二进制的 2B 和 4B 分时测试](../replays/evidence/graph-checkpoint/hyperflare-bf16/staged-residual/)各通过 12 项时延检查，合并新旧基线后仍分别漏答 3 题和 4 题。分时测试不能替代双图交替验收，尚未达标。

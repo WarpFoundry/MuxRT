@@ -78,7 +78,7 @@ decoder/bin/muxrt generate decoder "法国的首都是" 12
 
 **MuxRT 显存优化。** 关闭可选层缓存后，[单独对比新旧版本](replays/evidence/graph-checkpoint/hyperflare-bf16/tied-allocation/)，按词表无损编码后的实际大小分配显存，0.8B 的采样峰值从 **1,648 降至 1,520 MiB**，2B 从 **3,792 降至 3,568 MiB**，4B 从 **8,338 降至 8,018 MiB**。90 条响应逐字节一致。本次未重跑 Hyperflare。
 
-- **0.8B** 使用[安装后的 0efcfcf2 候选包](replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/)。两种 AxonMill 导入方式分别启动独立的 Hyperflare 进程，关闭可选层缓存，交替请求两端。24 项时延比较均达标。Hyperflare 两次选择的答案一致，但有一道题的对数概率不同，未通过严格复现检查。
+- **0.8B** 使用[安装后的 0efcfcf2 候选包](replays/evidence/graph-checkpoint/hyperflare-bf16/installed-0efcfcf2/)。两种 AxonMill 导入方式分别启动独立的 Hyperflare 进程，关闭可选层缓存，交替请求两端。24 项时延比较均达标。Hyperflare 两次选择的答案一致，但有一道题的对数概率不同，未通过严格复现检查。 [后续七轮测试](replays/evidence/graph-checkpoint/hyperflare-bf16/scheduler-policies/)在三种调度策略下均复现了对照分数波动，MuxRT 每轮都保留了对照答对的全部题目。
 - **导入一致性**单独验证。三个模型均通过直接加载、Torch Export 和 ONNX 各回放 848 条响应，同一模型的三组输出逐字节一致，也保留了下文所列的错题。
 - **2B** 的 Torch Export 和 ONNX 均采用[双引擎交替请求](replays/evidence/graph-checkpoint/hyperflare-bf16/paired-2b/)。表中为默认配置。关闭可选层缓存后，采样显存从 5,776 降至 **3,792 MiB**，Hyperflare 为 3,814 MiB。输入 512 个 token 时，解码吞吐增幅降至 **6.8%**。两种配置各通过 24 项时延检查，漏掉相同的两道对照正确题。关闭可选缓存的测试中，Hyperflare 有一道题的分数发生波动。
 - **4B** 的两份 BF16 权重超过可用显存，因此在[同一张显卡上分时测试](replays/evidence/graph-checkpoint/hyperflare-bf16/staged-residual/)。直接加载与已存档的 Hyperflare 记录对比，12 项时延检查均达标。MuxRT 显存采样来自早期版本。合并本次与历史对照的正确答案后，MuxRT 在 2B 上漏掉 3 题，在 4B 上漏掉 4 题。

@@ -1,0 +1,110 @@
+{
+  "runs": [
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 4.8360195,
+          "decode15_ms": 55.3494115
+        },
+        "peer": {
+          "first_ms": 9.9842495,
+          "decode15_ms": 62.4452365
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 6.094966,
+          "decode15_ms": 55.6903845
+        },
+        "peer": {
+          "first_ms": 10.3503205,
+          "decode15_ms": 62.521268
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 15.7997565,
+          "decode15_ms": 57.124534
+        },
+        "peer": {
+          "first_ms": 17.352075,
+          "decode15_ms": 62.743491
+        },
+        "first_ok": true,
+        "decode_ok": true
+      }
+    ],
+    [
+      {
+        "tokens": 16,
+        "local": {
+          "first_ms": 5.297872,
+          "decode15_ms": 55.3432075
+        },
+        "peer": {
+          "first_ms": 10.160809,
+          "decode15_ms": 62.6338425
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 128,
+        "local": {
+          "first_ms": 6.1467,
+          "decode15_ms": 55.9069615
+        },
+        "peer": {
+          "first_ms": 10.324161,
+          "decode15_ms": 62.6386585
+        },
+        "first_ok": true,
+        "decode_ok": true
+      },
+      {
+        "tokens": 512,
+        "local": {
+          "first_ms": 16.450786,
+          "decode15_ms": 57.006972
+        },
+        "peer": {
+          "first_ms": 16.890465,
+          "decode15_ms": 62.842
+        },
+        "first_ok": true,
+        "decode_ok": true
+      }
+    ]
+  ],
+  "quality": {
+    "local": 109,
+    "peer": 106,
+    "lost": [],
+    "gained": [
+      7127,
+      7610,
+      7324
+    ]
+  },
+  "timing_ok": true,
+  "quality_ok": false,
+  "score_drift": {
+    "local": {
+      "questions": [],
+      "timing_cases": []
+    },
+    "peer": {
+      "questions": [
+        4896
+      ],
+      "timing_cases": []
+    }
+  }
+}

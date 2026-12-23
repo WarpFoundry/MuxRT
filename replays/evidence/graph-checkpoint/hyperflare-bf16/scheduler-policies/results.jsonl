@@ -1,0 +1,7 @@
+{"run":"balanced1","local_correct":109,"peer_correct":106,"lost":[],"local_drift":[],"peer_drift":[4896]}
+{"run":"throughput1","local_correct":109,"peer_correct":106,"lost":[],"local_drift":[],"peer_drift":[4896]}
+{"run":"interactive1","local_correct":109,"peer_correct":106,"lost":[],"local_drift":[],"peer_drift":[4896]}
+{"run":"interactive2","local_correct":109,"peer_correct":106,"lost":[],"local_drift":[],"peer_drift":[4896]}
+{"run":"throughput2","local_correct":109,"peer_correct":106,"lost":[],"local_drift":[],"peer_drift":[4896,4832]}
+{"run":"balanced2","local_correct":109,"peer_correct":106,"lost":[],"local_drift":[],"peer_drift":[4896,4832]}
+{"run":"balanced3","local_correct":109,"peer_correct":106,"lost":[],"local_drift":[],"peer_drift":[4896]}

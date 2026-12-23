@@ -545,6 +545,21 @@ IDs and log probabilities from both measured local graph paths. The result
 records the host, worker and response digests. This check measures parity
 and does not qualify a model for release.
 
+### Window stability through decode
+
+```sh
+bash check-panel-windows.sh "$HOST" "$DEPLOYMENT" "$QUESTIONS" 3 capture.jsonl.gz
+```
+
+The default count of one checks only the prompt result. Three checks
+that result and two decode steps. Use a deployment with context 1024,
+one session and the matching tokenizer. The optional final path saves
+the ordered responses and scheduling traces without overwriting a file.
+Each question runs at prefill limits of 512, 256 and 127 tokens. The
+largest limit can still split a long prompt. The verifier checks real
+prefill progress, decode positions and every token and log probability.
+This test expects fixed-length output on the frozen panel.
+
 ### Untimed top-score diagnostics
 
 The standard single-score `peer_tie` field only detects a returned winner

@@ -31,6 +31,7 @@ jobs:
           bash replays/benchmarks/decoder_panel/test-memory.sh
           bash replays/benchmarks/decoder_panel/test-stage-input.sh
           bash replays/benchmarks/decoder_panel/test-capture-worker.sh
+          bash replays/benchmarks/decoder_panel/test-panel-windows.sh
           bash replays/benchmarks/decoder_panel/test-sequential.sh
 
       - name: Formatting

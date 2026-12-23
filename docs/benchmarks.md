@@ -96,5 +96,27 @@ reports or detect changed GPU conditions. Exit codes apply to the entire matrix.
 | 1 | At least one answer was lost or one latency exceeded the saved median. |
 | 2 | The comparison is invalid, incomplete or unstable. |
 
+For a fresh comparison, use an isolated local reference launcher per size.
+Each launcher must exec the pinned Hyperflare binary directly with
+`run ABSOLUTE_CORE`, the single-session settings in the original study,
+`--verify-weights` and `--no-scheduler-cost-cache`. Bind to 127.0.0.1
+on port 18789. Use the same GPU and run the engines one at a time.
+
+```sh
+mkdir reference
+for size in 2 4; do
+    bash "$panel/run-reference.sh" "$size" "$HOME/models/Qwen3.5-${size}B" \
+        "$PEERS/$size/core" "$PEERS/$size/run.sh" "$QUESTIONS" "reference/$size"
+done
+bash "$panel/check-sequential.sh" --fresh reference new-run >fresh.json
+```
+
+The reference driver verifies the original checkpoint and exported weight
+files, then starts and stops its own peer. It reconstructs the pinned Go
+client from the archive and verifies both source hashes. The fresh check
+uses new latency medians and requires retention of both current and archived
+peer answers. It also returns 1 on score drift in either engine. Keep the
+archived matrix as a separate result.
+
 CI tests the checker against known outcomes. A green CI run does not qualify
 a new runtime build. Repeat both engines on matching hardware for a new claim.

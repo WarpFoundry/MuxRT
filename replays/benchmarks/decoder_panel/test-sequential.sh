@@ -35,3 +35,27 @@ for mutation in '.rows[1].id=.rows[0].id' '.first[0].arrival_ns[0]=0' \
     jq "$mutation" "$ref/peer4.json" >"$work/local4.json"
     expect 2 "$work" 2>"$work/error"
 done
+
+# A fresh run cannot erase an archived correct answer or accept score drift.
+for size in 2 4; do
+    mkdir -p "$work/fresh/$size"
+    jq '(.rows[]|.reverse_score)=0 | (.rows[]|.score)=0 |
+        .first as $first | .repeat=$first' "$ref/peer$size.json" >"$work/local$size.json"
+    cp "$work/local$size.json" "$work/fresh/$size/peer$size.json"
+done
+fresh() {
+    local rc=0
+    bash check-sequential.sh --fresh "$work/fresh" "$work" >"$work/result" || rc=$?
+    [[ $rc == "$1" ]]
+}
+fresh 0
+jq '.rows[0].score=-1' "$work/local2.json" >"$work/fresh/2/peer2.json"
+fresh 1
+jq -e '.models[0]|(.scores_stable|not) and .lost==[] and .archived_lost==[]' "$work/result" >/dev/null
+jq '(.rows[]|select(.token==.answer)) |= (.token+=1 | .reverse=.token)' \
+    "$work/local2.json" >"$work/fresh/2/peer2.json"
+cp "$work/fresh/2/peer2.json" "$work/local2.json"
+fresh 1
+jq -e '.models[0]|.scores_stable and .lost==[] and (.archived_lost|length)==130' "$work/result" >/dev/null
+jq '.tokenizer="different"' "$work/local2.json" >"$work/fresh/2/peer2.json"
+fresh 2 2>"$work/error"

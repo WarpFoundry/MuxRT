@@ -332,8 +332,11 @@ followed by seven captured steps below the GEMM threshold.
 
 Each prefill chunk advances all persistent state. When no logits are
 requested, the final block stops after updating its history and state or
-writing its rotated keys and values. Otherwise it keeps the trailing
-projection tile (or incomplete row group) containing the last position.
+writing its rotated keys and values. A complete final projection tile
+keeps its matrix reduction. For a partial tile on SM120 with a scalar
+feed-forward plan, only the last row goes through the feed-forward
+network. The other rows still update KV or recurrent state. Matrix
+remainders and other devices keep the trailing row group.
 Earlier blocks still produce every row. The cache offset remains the
 original chunk position even when the query suffix starts later. Select
 the batched attention path from the full window before trimming the query

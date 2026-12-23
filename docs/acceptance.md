@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**末层标量尾行（2026-12-24）**　[SM120 交错复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/final-scalar-row/)中，对需要标量前馈计算的不完整末尾分组只保留最后一行输出。0.8B 和 4B 各 304 对受影响请求中分别有 286 和 304 对设备耗时下降。完整 512 行路径未变，两档实测略慢。ONNX 两组题共 1,536 个首 token 和分数与原 Torch Export 记录相同，32 个双会话分块请求通过，原有漏题仍在。
+
 **双题集原始模型对照（2026-12-24）**　[AxonMill 逐题复算](https://github.com/WarpFoundry/AxonMill/tree/c556014/evidence/alternating-panels)补测了 2B、4B 原始 BF16 模型的开发题，各自两次独立进程的结果完全一致。沿用 5ea78f6a 的图导入与 Hyperflare 记录，按原始模型、对照引擎和控制组答对的题号合并去重。2B 开发题全部保留，独立题漏掉 243、787、8617、10816、11074。4B 开发题漏掉 2479、11059、11095，独立题漏掉 531。
 
 **对照端预填充分块（2026-12-24）**　[0.8B 双题集复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/prefill-catalog/)中，Hyperflare 最大分块为 1,024 时两组题各有一处分数波动，固定为 256 时四次启动均可复现。MuxRT 答对 109 和 112 题，两种配置下分别通过 48 项实时延迟检查及 48 项原基线存档对照。256 配置在长输入上较慢，公开测速仍沿用 512 基线。

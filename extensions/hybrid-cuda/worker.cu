@@ -364,12 +364,14 @@ class Decoder final : public llm::Generation {
             for(auto& l:layers) {
                 const bool mixer_matrix=l.mixer_matrix ? row.prefill_window>1 : fragment;
                 const bool matrix=l.ffn_matrix ? row.prefill_window>1 : fragment;
-                // All rows update persistent state. Only the final block can
-                // discard earlier outputs. Keep the original last GEMM tile
-                // or scalar remainder to preserve the reduction path.
+                // Keep complete tiles on their original GEMM path. An
+                // incomplete scalar FFN reduces each row independently.
+                // Only the last output can reach the vocabulary projection.
                 int live=n;
-                if(&l==&layers.back())
-                    live=row.need_logits ? (n-1)%16+1 : 0;
+                if(&l==&layers.back()) {
+                    live=row.need_logits ? (n-1)%projection_rows+1 : 0;
+                    if(streaming && !matrix && live>1 && live<int(projection_rows)) live=1;
+                }
                 if(pending) residual_norm(x,pending,l.input,unit,s.hidden,s.eps,n);
                 else normalize(x,l.input,unit,s.hidden,s.eps,n,row.prefill_window);
                 CAPTURE(1,x,n,s.hidden);

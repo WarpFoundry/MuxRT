@@ -41,3 +41,7 @@ cargo test --workspace --locked 通过 464 项。两个归档分别校验 SHA-25
 | Qwen3-4B | 是 | 未验证 |
 | SmolLM2-135M-Instruct | 是 | 未验证 |
 | SmolLM2-1.7B-Instruct | 是 | 未验证 |
+
+## 离线复核
+
+在本目录执行 `bash recheck.sh /path/to/questions.json /path/to/dist/0.2.0`。需要原始 384 题面板及两个安装包。脚本从配对记录重算时延、精度和历史保留，核对双图、安装清单、跨模型回归与安装包摘要。本次归档的预期结果为输出 `passed=false` 并退出 3，表示成功复现发布拒绝。该命令不启动 GPU 服务。

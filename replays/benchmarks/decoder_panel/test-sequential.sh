@@ -59,3 +59,21 @@ fresh 1
 jq -e '.models[0]|.scores_stable and .lost==[] and (.archived_lost|length)==130' "$work/result" >/dev/null
 jq '.tokenizer="different"' "$work/local2.json" >"$work/fresh/2/peer2.json"
 fresh 2 2>"$work/error"
+
+# Two processes can each repeat exactly and still disagree across restarts.
+restart() {
+    local rc=0
+    bash check-restarts.sh "$work/local4.json" "$work/restart.json" >"$work/check" || rc=$?
+    [[ $rc == "$1" ]]
+}
+cp "$work/local4.json" "$work/restart.json"
+restart 0
+jq '.rows[1].score=-1 | .rows[1].reverse_score=-1 |
+    .rows[2].token+=1 | .rows[2].reverse=.rows[2].token |
+    .first[3].ids[0]+=1 | .first[4].token_logprobs[0]-=1 |
+    .repeat=.first' "$work/local4.json" >"$work/restart.json"
+restart 1
+jq -e '.within==[[],[]] and (.question_ids|length)==1 and (.question_scores|length)==1 and
+       .timing_ids==[3] and .timing_scores==[4] and (.pass|not)' "$work/check" >/dev/null
+jq '.rows[0].answer+=1' "$work/local4.json" >"$work/restart.json"
+restart 2 2>"$work/error"

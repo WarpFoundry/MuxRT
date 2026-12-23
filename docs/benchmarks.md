@@ -116,3 +116,12 @@ archived matrix as a separate result.
 
 CI tests the checker against known outcomes. A green CI run does not qualify
 a new runtime build. Repeat both engines on matching hardware for a new claim.
+
+## Restart repeatability
+
+Run `bash replays/benchmarks/decoder_panel/check-restarts.sh run1.json run2.json`
+on two or more sequential captures from the same engine and panel. Verify
+the model and launch identities separately. Exit 0 means IDs and scores
+repeat, 1 reports differences, and 2 rejects invalid input or changes in
+token IDs within a run. The [restart study](../replays/evidence/graph-checkpoint/hyperflare-bf16/cost-restarts/)
+includes three independent peer starts and a replay across builds.

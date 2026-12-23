@@ -189,15 +189,17 @@ impl Dispatcher {
                     GrantDecision::Checked(domains) => domains,
                 };
                 if shortage.is_empty() {
-                    if restore.is_some() && self.needs_release(i) {
-                        prepare = Some(i);
-                        break;
-                    }
                     if restore.is_some() {
+                        if self.needs_release(i) {
+                            prepare = Some(i);
+                            break;
+                        }
+                        // The peak may borrow the parked workspace. Own it before moving the restore.
                         let peak = workspace.into_owned();
-                        let mut r = restore.unwrap();
-                        r.workspace = peak;
-                        action = Some(Action::Restore(r));
+                        action = restore.map(|mut r| {
+                            r.workspace = peak;
+                            Action::Restore(r)
+                        });
                         break 'requests;
                     }
                     action = self

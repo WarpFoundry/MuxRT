@@ -195,7 +195,7 @@ impl Dispatcher {
             .map(|peer| (rank(&peer), peer))
             .filter(|((std::cmp::Reverse(covered), _), _)| covered * 2 >= total)
             .collect();
-        ranked.sort_by(|a, b| a.0.cmp(&b.0));
+        ranked.sort_by_key(|item| item.0);
         for (_, (&id, a)) in ranked {
             if peers
                 .iter()

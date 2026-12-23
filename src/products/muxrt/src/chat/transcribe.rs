@@ -87,7 +87,7 @@ fn read_recording(mut source: impl Read) -> Result<Option<Vec<u8>>> {
         .context("incomplete audio length")?;
     let n = u32::from_le_bytes(length) as usize;
     ensure!(
-        n > 0 && n <= 1_048_576 && n % 2 == 0,
+        n > 0 && n <= 1_048_576 && n.is_multiple_of(2),
         "invalid PCM16 payload length"
     );
     let mut data = vec![0; n];

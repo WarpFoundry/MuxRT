@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Sequential captures for an explicitly scheduled pair on one GPU.
 set -euo pipefail
+holdout=false
+if [[ ${1:-} == --holdout ]]; then holdout=true; shift; fi
 launcher=
 if [[ ${1:-} == --fresh-peer ]]; then
     core=$(realpath -e "${2:?reference core}")
@@ -8,7 +10,7 @@ if [[ ${1:-} == --fresh-peer ]]; then
     [[ -d $core/weights && -f $launcher && -x $launcher ]] || exit 2
     shift 3
 fi
-[[ $# == 5 ]] || { echo "expected [--fresh-peer CORE LAUNCHER] HOST PAIR_DIR BUILD_JSON QUESTIONS NEW_DIR" >&2; exit 2; }
+[[ $# == 5 ]] || { echo "expected [--holdout] [--fresh-peer CORE LAUNCHER] HOST PAIR_DIR BUILD_JSON QUESTIONS NEW_DIR" >&2; exit 2; }
 host=$(realpath -e "$1")
 root=$(realpath -e "$2")
 build=$(realpath -e "$3")
@@ -28,7 +30,13 @@ cd "$work"
 cp "$build" "$stage/build.json"
 cp "$questions" questions.json
 cp "$base/hyperflare-baseline/samples.json" samples.json
-sha256sum --quiet -c "$ref/panels.sha256"
+if $holdout; then
+    # Keep the timing fixture unchanged and pin the second question set.
+    grep "  samples.json$" "$ref/panels.sha256" | sha256sum --quiet -c -
+    echo "bb7f26fce63974983ec17eb6ef5766e9a6eeb20397d606745037a2386e188c66  questions.json" | sha256sum --quiet -c -
+else
+    sha256sum --quiet -c "$ref/panels.sha256"
+fi
 jq -ser -f "$here/graph-schedule.jq" "$stage/build.json" "$root/pt2/config.json" >schedule
 jq -r '.checkpoints.pt2|to_entries[]|"\(.value)  \(.key)"' "$stage/build.json" >manifest
 for kind in pt2 onnx; do

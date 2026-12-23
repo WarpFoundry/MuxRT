@@ -1,0 +1,126 @@
+[
+  {
+    "panel": "development",
+    "native": 136,
+    "ties": 30,
+    "tie_only": {
+      "correct": 130,
+      "changed": 10,
+      "regressions": [
+        203,
+        715,
+        7324,
+        7152,
+        7605,
+        2737
+      ],
+      "recovered": []
+    },
+    "distinct_picks": 0,
+    "rerank": {
+      "correct": 130,
+      "changed": 10,
+      "regressions": [
+        203,
+        715,
+        7324,
+        7152,
+        7605,
+        2737
+      ],
+      "recovered": []
+    },
+    "misses": []
+  },
+  {
+    "panel": "holdout",
+    "native": 144,
+    "ties": 26,
+    "tie_only": {
+      "correct": 144,
+      "changed": 12,
+      "regressions": [
+        4812,
+        8100,
+        2538
+      ],
+      "recovered": [
+        787,
+        8617,
+        11074
+      ]
+    },
+    "distinct_picks": 0,
+    "rerank": {
+      "correct": 144,
+      "changed": 12,
+      "regressions": [
+        4812,
+        8100,
+        2538
+      ],
+      "recovered": [
+        787,
+        8617,
+        11074
+      ]
+    },
+    "misses": [
+      {
+        "id": 243,
+        "length": 162,
+        "answer": 32,
+        "native": 33,
+        "tied": false,
+        "tie_pick": 33,
+        "precise": 33,
+        "bf16_gap": 0.125,
+        "fp64_gap": 0.06789950595702976
+      },
+      {
+        "id": 787,
+        "length": 548,
+        "answer": 36,
+        "native": 32,
+        "tied": true,
+        "tie_pick": 36,
+        "precise": 36,
+        "bf16_gap": 0,
+        "fp64_gap": 0
+      },
+      {
+        "id": 8617,
+        "length": 148,
+        "answer": 40,
+        "native": 32,
+        "tied": true,
+        "tie_pick": 40,
+        "precise": 40,
+        "bf16_gap": 0,
+        "fp64_gap": 0
+      },
+      {
+        "id": 11074,
+        "length": 111,
+        "answer": 36,
+        "native": 35,
+        "tied": true,
+        "tie_pick": 36,
+        "precise": 36,
+        "bf16_gap": 0,
+        "fp64_gap": 0
+      },
+      {
+        "id": 10816,
+        "length": 244,
+        "answer": 33,
+        "native": 40,
+        "tied": false,
+        "tie_pick": 40,
+        "precise": 40,
+        "bf16_gap": 0.25,
+        "fp64_gap": 0.17371043842285872
+      }
+    ]
+  }
+]

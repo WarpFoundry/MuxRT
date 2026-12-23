@@ -11,6 +11,10 @@ trap 'find "$work" -depth -delete' EXIT
 status=0
 run=bundle/paired
 sha256sum --quiet -c manifests.sha256
+for n in 0.8 2 4; do
+    bash ../../import-replay/verify.sh "$n" >/dev/null
+    sed "s|  |  $n/|" "../../import-replay/$n.sha256"
+done | cmp - responses.sha256
 digest=$(cut -d' ' -f1 ../staged-residual/local/worker4.sha256)
 for plugin in gated-blocks hybrid; do
     grep -Fxq "$digest  ./plugins/$plugin/worker" bundle/installed.sha256

@@ -2,6 +2,25 @@
 
 ## Installed candidates
 
+For an installation recorded by check-bundle.sh, pass its installed
+file manifest. Use the original questions and both graph outputs for
+the selected size. The manifest must identify one host and one worker
+for each plugin. Run from this directory with trusted inputs.
+
+```sh
+manifest=../hyperflare-bf16/installed-0efcfcf2/bundle/installed.sha256
+bash replay.sh --installed "$manifest" "$HOST" "$PAIR_DIR" "$SOURCE_CHECKPOINT" "$QUESTIONS" "$SIZE"
+```
+
+This mode checks the gated-blocks worker for graph imports and the
+hybrid worker for direct imports. It compares every response with
+the same archived byte stream as the earlier candidate. Each stream
+contains 828 forward and reverse responses plus 20 responses from five
+continuation scenarios. These are equivalence tests. A matching result
+preserves any existing disagreement with the independent peer.
+
+### Earlier candidate
+
 We repeated all nine imports with the [MuxRT d27ac834 archives](../hyperflare-bf16/partial-prefill/archives.sha256)
 and the [AxonMill ed26c93 wheel](https://github.com/WarpFoundry/AxonMill/tree/main/evidence/paired-checkpoints/ed26c93).
 Each process returned 848 responses. All 7,632 matched the archived

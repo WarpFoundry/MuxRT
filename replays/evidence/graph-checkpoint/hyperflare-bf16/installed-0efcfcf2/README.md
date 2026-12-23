@@ -41,3 +41,15 @@ worker, the two workers stayed at 2414 and 5838 MiB. The direct
 checkpoint also matched both imports in forward and reverse order,
 and the three paths returned identical scored continuations. The
 synthetic topology check matched all 88 generated positions.
+
+## Three import paths on the installed runtime
+
+All 7632 responses matched the archived byte streams, including the
+log probabilities. Each of the three sizes ran 848 requests through
+each of direct SafeTensors, Torch Export and ONNX. The [replay command](../../import-replay/)
+checks the installed host and workers. The [stream hashes](responses.sha256)
+use logical paths by size. The [export reports](exports.json) come from
+the ed26c93 wheel. We checked each lowered file against the corresponding
+[AxonMill manifest](https://github.com/WarpFoundry/AxonMill/tree/02037ec/evidence/paired-checkpoints)
+before replay. The 4B export ran in a separate 14 GiB memory scope with
+swap disabled. Only 0.8B was compared live against Hyperflare in this run.

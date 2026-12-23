@@ -1,0 +1,56 @@
+{
+  "0.8": {
+    "exports": {
+      "decoder.pt2": "4c988db8fbb7cc0110c22fd4ac6da16265c0d85a1ecaed50719ea10ed144f946",
+      "decoder.onnx": "c97fb3e377fe7632f025a992f027df7b99be3014e3be3304fb50b37888867035"
+    },
+    "checkpoints": {
+      "pt2": {
+        "config.json": "ac3ba45dc0992ef53e7081b81e2369109b897ad54916a6b5cf5c5b3c130d0e24",
+        "model.safetensors": "84094f65c73bc635900dfa30bf362b572d1b8808d0701f559366ce7772c56542",
+        "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+      },
+      "onnx": {
+        "config.json": "ac3ba45dc0992ef53e7081b81e2369109b897ad54916a6b5cf5c5b3c130d0e24",
+        "model.safetensors": "84094f65c73bc635900dfa30bf362b572d1b8808d0701f559366ce7772c56542",
+        "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+      }
+    }
+  },
+  "2": {
+    "exports": {
+      "decoder.pt2": "fc202d5b9b2a6ac520296950a92506d6d4d4cefc31e005b4a3fa1ba4b4d3c097",
+      "decoder.onnx": "a7478c6fba071eb6aed90fcd192d8988d5417bdae682796e7bfa7afbffb3abb8"
+    },
+    "checkpoints": {
+      "pt2": {
+        "config.json": "3e425dac108dde69b70f9d7ef42a0ec325b94691763459a18cb14c54ebf5dd5e",
+        "model.safetensors": "2c1d4a8b05fbe82f1b4debb5d73fe2cfb3d046faf07bcb03bdf13e8f1fb5d3b8",
+        "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+      },
+      "onnx": {
+        "config.json": "3e425dac108dde69b70f9d7ef42a0ec325b94691763459a18cb14c54ebf5dd5e",
+        "model.safetensors": "2c1d4a8b05fbe82f1b4debb5d73fe2cfb3d046faf07bcb03bdf13e8f1fb5d3b8",
+        "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+      }
+    }
+  },
+  "4": {
+    "exports": {
+      "decoder.pt2": "081d232a14fe9baab0673c5ec8d2c9c878e0b53e4d59ff4e5b007573652e8e42",
+      "decoder.onnx": "0cdf13c2556834b4c78bee62aefeb6527dcfafb823b4681f00bb57fdc978e456"
+    },
+    "checkpoints": {
+      "pt2": {
+        "config.json": "034fdcfa479dfb6d6cbea4acfef50dbf13d7724c420f1c68ceb66e3e4bf59041",
+        "model.safetensors": "a37744f381fda981fb2b4c500af2899d9e9b3c09a98fe9144ad30bd7fc2f98bb",
+        "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+      },
+      "onnx": {
+        "config.json": "034fdcfa479dfb6d6cbea4acfef50dbf13d7724c420f1c68ceb66e3e4bf59041",
+        "model.safetensors": "a37744f381fda981fb2b4c500af2899d9e9b3c09a98fe9144ad30bd7fc2f98bb",
+        "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+      }
+    }
+  }
+}

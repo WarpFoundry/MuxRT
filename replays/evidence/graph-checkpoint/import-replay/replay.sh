@@ -2,9 +2,16 @@
 # Run only on trusted imports, with a compatible native decoder host.
 set -euo pipefail
 candidate=false
+manifest=
+prefix=v2-rt
 if [[ ${1:-} == --candidate ]]; then
     candidate=true
     shift
+elif [[ ${1:-} == --installed ]]; then
+    manifest=$(realpath -e "${2:?installed.sha256}")
+    prefix=.
+    candidate=true
+    shift 2
 fi
 [[ $# == 5 ]] || exit 2
 host=$(realpath -e "${1:?installed muxrt}")
@@ -16,11 +23,14 @@ case "$n" in 0.8|2|4) ;; *) exit 2;; esac
 here=$(dirname "$(realpath -e "$0")")
 ev=$(dirname "$here")
 if "$candidate"; then
-    manifest=$ev/hyperflare-bf16/partial-prefill/binaries.sha256
+    manifest=${manifest:-$ev/hyperflare-bf16/partial-prefill/binaries.sha256}
     check_binary() {
         local digest
         digest=$(sha256sum <"$1" | cut -d' ' -f1)
-        grep -Fxq "$digest  v2-rt/$2" "$manifest"
+        awk -v want="$prefix/$2" -v hash="$digest" '
+            $2==want {seen++; if ($1==hash && NF==2) matched++}
+            END {exit !(seen==1 && matched==1)}
+        ' "$manifest"
     }
     check_binary "$host" bin/muxrt
     bash "$here/verify.sh" "$n"
@@ -57,7 +67,9 @@ for kind in pt2 onnx direct;do
 done
 if "$candidate"; then
     for kind in pt2 onnx direct; do
-        check_binary "deploy-$kind/package/worker" plugins/hybrid/worker
+        plugin=hybrid
+        if [[ $prefix == . && $kind != direct ]]; then plugin=gated-blocks; fi
+        check_binary "deploy-$kind/package/worker" "plugins/$plugin/worker"
         gzip -dc "$here/$n.jsonl.gz" | cmp - "$kind.live"
         sha256sum "$kind.live"
     done

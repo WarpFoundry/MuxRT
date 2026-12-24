@@ -12,9 +12,13 @@ $1==peer || (index($2,cache)==1 && $2~/\/worker$/) {
     }
 }
 END {
-    if (invalid || highw<=0 || highp<=0) {
+    if (invalid || highw<=0 || (!worker_only && highp<=0)) {
         print "invalid or ambiguous GPU samples" >"/dev/stderr"
         exit 2
+    }
+    if (worker_only) {
+        printf "{\"interval_ms\":10,\"worker_mib\":%d,\"worker_samples\":%d}\n",highw,w
+        exit
     }
     printf "{\"interval_ms\":10,\"worker_mib\":%d,\"peer_mib\":%d,\"worker_samples\":%d,\"peer_samples\":%d}\n",highw,highp,w,p
 }

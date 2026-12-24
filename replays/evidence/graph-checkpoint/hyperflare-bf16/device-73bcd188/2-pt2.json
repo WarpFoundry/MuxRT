@@ -1,0 +1,234 @@
+{
+  "source_sha256": "26f97780ddadc6a4ad9678dfcce80284bcb29f97d53d50f2fc792b45fe0a4af6",
+  "samples": [
+    {
+      "case": 0,
+      "length": 16,
+      "warmup": true,
+      "id": 277,
+      "stream_ns": 97383201
+    },
+    {
+      "case": 1,
+      "length": 128,
+      "warmup": true,
+      "id": 198,
+      "stream_ns": 11853407
+    },
+    {
+      "case": 2,
+      "length": 512,
+      "warmup": true,
+      "id": 220,
+      "stream_ns": 35286911
+    },
+    {
+      "case": 3,
+      "length": 16,
+      "warmup": true,
+      "id": 8,
+      "stream_ns": 11949024
+    },
+    {
+      "case": 4,
+      "length": 128,
+      "warmup": true,
+      "id": 64,
+      "stream_ns": 12462592
+    },
+    {
+      "case": 5,
+      "length": 512,
+      "warmup": true,
+      "id": 261,
+      "stream_ns": 36826656
+    },
+    {
+      "case": 6,
+      "length": 16,
+      "warmup": false,
+      "id": 13,
+      "stream_ns": 9685567
+    },
+    {
+      "case": 7,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11309696
+    },
+    {
+      "case": 8,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35243968
+    },
+    {
+      "case": 9,
+      "length": 16,
+      "warmup": false,
+      "id": 28590,
+      "stream_ns": 9685824
+    },
+    {
+      "case": 10,
+      "length": 128,
+      "warmup": false,
+      "id": 54028,
+      "stream_ns": 11307871
+    },
+    {
+      "case": 11,
+      "length": 512,
+      "warmup": false,
+      "id": 286,
+      "stream_ns": 35259361
+    },
+    {
+      "case": 12,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 9677727
+    },
+    {
+      "case": 13,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11308159
+    },
+    {
+      "case": 14,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35244319
+    },
+    {
+      "case": 15,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 9691776
+    },
+    {
+      "case": 16,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11330080
+    },
+    {
+      "case": 17,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35248958
+    },
+    {
+      "case": 18,
+      "length": 16,
+      "warmup": false,
+      "id": 198,
+      "stream_ns": 9675583
+    },
+    {
+      "case": 19,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11317728
+    },
+    {
+      "case": 20,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35264511
+    },
+    {
+      "case": 21,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 9700192
+    },
+    {
+      "case": 22,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11321536
+    },
+    {
+      "case": 23,
+      "length": 512,
+      "warmup": false,
+      "id": 1790,
+      "stream_ns": 35268257
+    },
+    {
+      "case": 24,
+      "length": 16,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 9688863
+    },
+    {
+      "case": 25,
+      "length": 128,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 11322367
+    },
+    {
+      "case": 26,
+      "length": 512,
+      "warmup": false,
+      "id": 220,
+      "stream_ns": 35259136
+    },
+    {
+      "case": 27,
+      "length": 16,
+      "warmup": false,
+      "id": 8,
+      "stream_ns": 9695455
+    },
+    {
+      "case": 28,
+      "length": 128,
+      "warmup": false,
+      "id": 182951,
+      "stream_ns": 11315839
+    },
+    {
+      "case": 29,
+      "length": 512,
+      "warmup": false,
+      "id": 44666,
+      "stream_ns": 35279457
+    }
+  ],
+  "medians_ms": [
+    {
+      "length": 16,
+      "ms": 9.6873435
+    },
+    {
+      "length": 128,
+      "ms": 11.3167835
+    },
+    {
+      "length": 512,
+      "ms": 35.2592485
+    }
+  ],
+  "sampled_memory": {
+    "interval_ms": 10,
+    "worker_mib": 5552,
+    "worker_samples": 145
+  }
+}

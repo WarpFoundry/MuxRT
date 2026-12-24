@@ -148,6 +148,10 @@ is confined to profiling. Keep it off when measuring service latency.
 
 The script verifies identical results without profiling and sums the measured
 prefill chunks for each request. Use prompts valid for the checkpoint's tokenizer.
+Pass `--sample-memory` before the optional `--base-only` to run a third,
+uninstrumented pass with GPU process sampling every 10 ms. The worker must
+be unique under the private deployment cache and reproduce all 30 results.
+The reported maximum is a sampled lower bound on peak worker memory.
 
 ### Paired loopback diagnostic
 The peer must expose the temperature, top_k and top_p clamp counters on

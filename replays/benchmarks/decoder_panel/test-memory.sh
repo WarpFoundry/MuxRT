@@ -71,3 +71,9 @@ held_verdict '{"quality_ok":false,"timing_ok":true}' . | jq -e '(.passed or .qua
 held_verdict '{"quality_ok":true,"timing_ok":false}' . | jq -e '(.passed or .timing_ok)|not'
 if held_verdict '{}' . >/dev/null 2>&1; then exit 1; fi
 if held_verdict "$good" '.peer_samples=0' >/dev/null 2>&1; then exit 1; fi
+
+worker_samples() { awk -v worker_only=1 -v cache=/cache/ -f "$here/residency.awk"; }
+worker_samples <<<"$samples" | jq -e '. == {interval_ms:10,worker_mib:1001,worker_samples:2}'
+for invalid in '44, /other/worker, 8000' "${samples/999/[N\/A]}" "${samples/43,/55,}"; do
+    if worker_samples <<<"$invalid" >/dev/null 2>&1; then exit 1; fi
+done

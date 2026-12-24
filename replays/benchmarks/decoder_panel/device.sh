@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Isolated stream intervals for prefill including logits and greedy selection.
 set -euo pipefail
+memory=false
+if [[ ${1:-} == --sample-memory ]]; then memory=true; shift; fi
 budget=()
 if [[ ${1:-} == --base-only ]]; then budget=(--base-only); shift; fi
 host=$(realpath -e "${1:?muxrt executable}")
@@ -45,4 +47,19 @@ jq -es --slurpfile base "$work/base" --arg sha "$(sha256sum "$panel" | cut -d' '
     end) |
   {source_sha256:$sha,samples:.,medians_ms:(map(select(.warmup|not))|group_by(.length)|
       map({length:.[0].length,ms:(map(.stream_ns)|sort|(.[3]+.[4])/2000000)}))}
-' "$work/traced"
+' "$work/traced" >"$work/report"
+if ! "$memory"; then cat "$work/report"; exit; fi
+
+# Keep polling outside the timed pass. Scope to this deployment's private cache.
+(
+    nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits \
+        -lms 10 >"$work/gpu" &
+    monitor=$!
+    trap 'kill "$monitor" 2>/dev/null || :; wait "$monitor" || :' EXIT
+    run 0 >"$work/resident"
+    kill -0 "$monitor"
+)
+jq -es --slurpfile base "$work/base" 'length==30 and map(.ok)==($base|map(.ok))' "$work/resident" >/dev/null
+awk -v worker_only=1 -v cache="$MUXRT_CACHE/" -f "$(dirname "$(realpath -e "$0")")/residency.awk" \
+    "$work/gpu" >"$work/memory"
+jq --slurpfile mem "$work/memory" '. + {sampled_memory:$mem[0]}' "$work/report"

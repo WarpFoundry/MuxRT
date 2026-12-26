@@ -90,7 +90,34 @@ impl Stage {
     }
 }
 
+// Keep a short, bounded history per exact work shape. Worker round trips
+// include host jitter. A single stall must not reorder a warm queue, but
+// three successive changes should establish a new steady state.
+#[derive(Default)]
+struct Recent {
+    times: [f64; 5],
+    len: usize,
+    next: usize,
+}
+
+impl Recent {
+    fn record(&mut self, ms: f64) -> f64 {
+        self.times[self.next] = ms;
+        self.next = (self.next + 1) % self.times.len();
+        self.len = (self.len + 1).min(self.times.len());
+        // Preserve the existing startup estimate until a majority is possible.
+        if self.len == 2 {
+            return self.times[0] + (ms - self.times[0]) * 0.2;
+        }
+        let mut values = self.times;
+        values[..self.len].sort_unstable_by(f64::total_cmp);
+        let mid = self.len / 2;
+        values[mid].midpoint(values[(self.len - 1) / 2])
+    }
+}
+
 struct Sample {
+    recent: Recent,
     stage: Stage,
     width: usize,
     ms: f64,
@@ -101,17 +128,26 @@ pub(crate) struct Timings(VecDeque<Sample>);
 
 impl Timings {
     pub fn observe(&mut self, stage: Stage, width: usize, ms: f64) {
+        if width == 0 || !ms.is_finite() || ms <= 0. {
+            return;
+        }
         let previous = self
             .0
             .iter()
             .rposition(|s| s.width == width && s.stage == stage)
             .and_then(|index| self.0.remove(index));
-        let ms = previous.map_or(ms, |s| s.ms * 0.8 + ms * 0.2);
+        let mut recent = previous.map(|s| s.recent).unwrap_or_default();
+        let ms = recent.record(ms);
         // Shape-dependent compatibility keys can change throughout a long-lived service.
         if self.0.len() == 256 {
             self.0.pop_front();
         }
-        self.0.push_back(Sample { stage, width, ms });
+        self.0.push_back(Sample {
+            stage,
+            width,
+            ms,
+            recent,
+        });
     }
 
     pub fn estimate(&self, stage: &Stage, width: usize) -> Option<f64> {
@@ -153,6 +189,35 @@ impl Timings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn isolated_stalls_do_not_hide_a_sustained_cost_change() {
+        let mut profile = Timings::default();
+        let stage = resume("decode", 1);
+        for ms in [3., 3., 3., 3., 3., 500., 3., 3., 3., 3.] {
+            profile.observe(stage.clone(), 1, ms);
+            assert_eq!(profile.estimate(&stage, 1), Some(3.));
+        }
+        for expected in [3., 3., 8.] {
+            profile.observe(stage.clone(), 1, 8.);
+            assert_eq!(profile.estimate(&stage, 1), Some(expected));
+        }
+    }
+
+    #[test]
+    fn invalid_observations_cannot_seed_or_replace_costs() {
+        let mut profile = Timings::default();
+        let stage = resume("decode", 1);
+        for ms in [0., -1., f64::NAN, f64::INFINITY] {
+            profile.observe(stage.clone(), 2, ms);
+        }
+        profile.observe(stage.clone(), 0, 5.);
+        assert_eq!(profile.estimate(&stage, 2), None);
+        for ms in [1., 3., 5., 7., f64::NAN] {
+            profile.observe(stage.clone(), 1, ms);
+        }
+        assert_eq!(profile.estimate(&stage, 1), Some(4.));
+    }
+
     fn resume(phase: &str, units: u64) -> Stage {
         Stage {
             task: "iterate".into(),

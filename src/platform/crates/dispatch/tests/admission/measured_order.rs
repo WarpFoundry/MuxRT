@@ -406,3 +406,18 @@ fn one_aged_row_protects_the_coalesced_turn_from_an_arriving_peer() {
         assert!(d.should_yield_to(turn.plan(), "urgent"));
     }
 }
+
+#[test]
+fn a_worker_stall_does_not_reverse_priority_but_a_new_regime_does() {
+    for (stalls, expected) in [(1, "second"), (3, "first")] {
+        let mut d = ready(Box::new(MeasuredInteractive), true);
+        for _ in 0..4 {
+            observe(&mut d, "fast", 2.);
+        }
+        for _ in 0..stalls {
+            observe(&mut d, "fast", 100.);
+        }
+        queue_pair(&mut d, "fast");
+        step(&mut d, expected);
+    }
+}

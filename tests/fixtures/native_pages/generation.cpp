@@ -439,6 +439,40 @@ static void check_continuation() {
     assert(split->step().at("output")==baseline);
 }
 
+void check_prefix_cost() {
+    PagePool pool(12,2,0);
+    llm::PrefixCache cache(pool,2,true);
+    std::vector<int32_t> ids{1,2,3,4,5};
+    auto put = [&](const char* key, uint32_t count, uint64_t ns) {
+        PageTable source(pool);
+        source.append(count).commit(count);
+        cache.publish(source,key,2,ids,count,ns);
+    };
+    auto hit = [&](const char* key, uint32_t count, bool promote=false) {
+        PageTable reader(pool);
+        return cache.acquire(reader,key,2,ids,count,promote);
+    };
+    put("small",2,30);
+    put("large",4,40);
+    assert(hit("large",4)); // read-only, no bonus
+    put("next",2,5); // 20 per page evicted ahead of 30
+    assert(hit("small",2) && !hit("large",4));
+    assert(hit("next",2,true) && hit("next",2,true)); // 20 + 3*5
+    put("other",2,10);
+    assert(!hit("small",2) && hit("next",2));
+    cache.make_room(11);
+    assert(!hit("next",2) && hit("other",2));
+    for (int i=0; i<10; ++i) assert(hit("other",2,true));
+    put("fresh",2,41);
+    put("last",2,1); // reuse multiplier capped at four
+    assert(hit("fresh",2) && !hit("other",2));
+    PageTable reader(pool);
+    assert(cache.acquire(reader,"last",2,ids,2,false));
+    cache.make_room(12);
+    assert(!hit("fresh",2) && hit("last",2) && pool.available()==11);
+    assert(cache.evictions()==5);
+}
+
 void check_prefix_pressure() {
     PagePool pool(4, 2, 7);
     llm::PrefixCache cache(pool, 2);
@@ -541,6 +575,7 @@ void check_prefix_cache() {
 
 int main() {
     check_prefix_pressure();
+    check_prefix_cost();
     check_prefix_cache();
     check_continuation();
     // Compare every split against an exhaustive search over legal grants.

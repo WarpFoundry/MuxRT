@@ -158,7 +158,11 @@ class Generation : public Model, public StepBatch {
         std::string prefix_scope_;
         uint32_t prefix_tokens_ = 0;
         bool prefix_hit_ = false, store_prefix_ = false;
+        uint64_t prefix_ns_ = 0;
     public:
+        void charge_prefix(uint64_t ns) {
+            if (store_prefix_ && table.length() < prefix_tokens_) prefix_ns_ += ns;
+        }
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         const uint32_t slot;
         PageTable table;
@@ -366,7 +370,7 @@ class Generation : public Model, public StepBatch {
                         return reply;
                     }
                     if (store_prefix_ && !prefix_hit_) {
-                        owner_.prefixes_->publish(table,prefix_scope_,chunk_,prompt_,prefix_tokens_);
+                        owner_.prefixes_->publish(table,prefix_scope_,chunk_,prompt_,prefix_tokens_,prefix_ns_);
                         telemetry["prefix_evictions"] = owner_.prefixes_->evictions();
                     }
                     reply["output"]["token_ids"] = std::move(output_);
@@ -404,7 +408,8 @@ class Generation : public Model, public StepBatch {
 
 protected:
     explicit Generation(Limits limits, SessionStorage* storage = nullptr,
-                        GenerationPlan schedule = {}, uint32_t prefix_entries = 0)
+                        GenerationPlan schedule = {}, uint32_t prefix_entries = 0,
+                        bool prefix_cost = false)
         : limits_(limits), schedule_(std::move(schedule)), storage_(storage) {
         const auto count = storage ? storage->slots() : 1;
         if (count != 1 && count != limits.sessions)
@@ -415,7 +420,7 @@ protected:
         if (storage) occupied_.resize(count);
         if (prefix_entries) {
             if (storage) throw std::invalid_argument("KV prefix reuse requires fixed page backing");
-            prefixes_ = std::make_unique<PrefixCache>(*pools_.front(),prefix_entries);
+            prefixes_ = std::make_unique<PrefixCache>(*pools_.front(),prefix_entries,prefix_cost);
         }
     }
     // Finish device access before returning, including on failure. Rows and
@@ -435,7 +440,10 @@ protected:
 public:
     Json load_report() const override {
         Json info = schedule_.receipt;
-        if (prefixes_) info["kv_prefix_entries"] = prefixes_->capacity();
+        if (prefixes_) {
+            info["kv_prefix_entries"] = prefixes_->capacity();
+            info["kv_prefix_policy"] = prefixes_->cost_aware() ? "cost" : "lru";
+        }
         return info;
     }
     std::unique_ptr<Session> open(std::string task, Json input) override {
@@ -555,8 +563,22 @@ private:
                 rows[i].greedy_token = &picks[i];
         const auto forward_start = timing ? timing->ns() : 0;
         if (timing) begin_interval();
+        const bool measure = prefixes_ && prefixes_->cost_aware() &&
+            std::any_of(rows.begin(),rows.end(),[](const auto& row) { return row.pause != nullptr; });
+        const auto start = measure ? DecodeWindow::Clock::now() : DecodeWindow::Clock::time_point{};
         auto logits = forward(rows, budget.value_or(0));
         if (timing) timing->forward(forward_start, finish_interval_ns());
+        if (measure) {
+            // Approximate each row's share by pending token count. Charge
+            // resumed slices separately, excluding time spent in the queue.
+            const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                DecodeWindow::Clock::now() - start).count();
+            uint64_t total = 0;
+            for (const auto& row : rows) total += row.cache.pending;
+            for (size_t i=0; i<rows.size(); ++i)
+                static_cast<Sequence*>(states[i])->charge_prefix(
+                    uint64_t(double(ns) * rows[i].cache.pending / total));
+        }
         if (logits.size() != rows.size()) throw std::runtime_error("missing forward rows");
         for (size_t i = 0; i < rows.size(); ++i) {
             if (paused[i]) {

@@ -142,6 +142,14 @@ class Decoder : public llm::Generation {
     static_assert(sizeof(Weight) == 2 && sizeof(Choice) == 8 && sizeof(int) == 4 &&
                   sizeof(muxrt::cuda::Position) == 8, "update Shape::workspace_bytes");
 public:
+    static bool prefix_cost(const Json& plan) {
+        if (!plan.contains("options") || !plan.at("options").contains("kv_prefix_policy")) return false;
+        const auto& opts = plan.at("options");
+        const auto& name = opts.at("kv_prefix_policy");
+        require((name=="lru" || name=="cost") && opts.value("kv_prefix_entries",0u)>0,
+                "KV prefix policy requires enabled entries and lru or cost");
+        return name=="cost";
+    }
     static uint32_t prefix_entries(const Shape& shape, const Json& plan) {
         if (!plan.contains("options") || !plan.at("options").contains("kv_prefix_entries")) return 0;
         const auto& n=plan.at("options").at("kv_prefix_entries");
@@ -155,7 +163,7 @@ public:
             std::unique_ptr<muxrt::cuda::SwappableArena> arena=nullptr)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1, cp.shape.mixed_chunk()}, arena.get(),
-                      llm::GenerationPlan::bind(plan,kv_layout(cp.shape)),prefix_entries(cp.shape,plan)),
+                      llm::GenerationPlan::bind(plan,kv_layout(cp.shape)),prefix_entries(cp.shape,plan),prefix_cost(plan)),
           s(cp.shape), kv_arena(std::move(arena)), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
           token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&

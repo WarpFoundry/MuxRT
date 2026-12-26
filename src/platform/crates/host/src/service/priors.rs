@@ -165,12 +165,13 @@ impl Cache {
             if updated == plan.written {
                 continue;
             }
+            let saved = SystemTime::now();
             let rows = core.timing_priors(plan.index);
             plan.written = updated;
             if !rows.is_empty() {
                 records.push(Record {
                     scope: plan.key.clone(),
-                    saved: SystemTime::now(),
+                    saved,
                     rows,
                 });
             }

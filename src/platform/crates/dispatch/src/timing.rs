@@ -151,14 +151,31 @@ impl Timings {
     }
 
     pub(crate) fn snapshot(&self) -> Vec<(u64, f64, u64)> {
-        self.live
+        let now = Instant::now();
+        let mut rows: Vec<_> = self
+            .live
             .iter()
             .filter_map(|s| {
-                let age = s.last.elapsed();
+                let age = now.duration_since(s.last);
                 (s.recent.len >= 3 && age < FRESH)
                     .then(|| (timing_key(&s.stage, s.width), s.ms, age.as_millis() as u64))
             })
-            .collect()
+            .collect();
+        // A short host may refresh only decode. Retain unrelated hints without
+        // renewing their lifetime or treating restored values as observations.
+        if !self.seeds.is_empty() && rows.len() < MAX_SHAPES {
+            let mut carried = Vec::new();
+            for (&key, &(ms, expires)) in &self.seeds {
+                let left = expires.saturating_duration_since(now);
+                if !left.is_zero() {
+                    let age = FRESH.saturating_sub(left).as_nanos().div_ceil(1_000_000) as u64;
+                    carried.push((key, ms, age));
+                }
+            }
+            carried.sort_unstable_by_key(|row| row.2);
+            rows.extend(carried.into_iter().take(MAX_SHAPES - rows.len()));
+        }
+        rows
     }
 
     pub(crate) fn seed(&mut self, rows: &[(u64, f64, u64)], elapsed: Duration) -> bool {
@@ -302,6 +319,41 @@ mod tests {
     }
 
     #[test]
+    fn partial_refresh_keeps_unobserved_shapes_without_resetting_age() {
+        let mut t = Timings::default();
+        assert!(t.seed(
+            &[(1, 8., 440_000), (2, 9., 10_000)],
+            Duration::from_secs(100)
+        ));
+        let stage = resume("live", 1);
+        for _ in 0..3 {
+            t.observe(stage.clone(), 1, 7.);
+        }
+        let rows = t.snapshot();
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().any(|&(k, _, age)| k == 1 && age >= 540_000));
+        let mut after = Timings::default();
+        assert!(after.seed(&rows, Duration::from_secs(61)));
+        assert!(!after.seeds.contains_key(&1));
+        assert!(after.seeds.contains_key(&2));
+        assert_eq!(after.estimate(&stage, 1), Some(7.));
+    }
+
+    #[test]
+    fn live_shapes_take_priority_at_the_persistence_limit() {
+        let mut t = Timings::default();
+        let rows: Vec<_> = (0..MAX_SHAPES as u64).map(|k| (k, 1., k * 100)).collect();
+        assert!(t.seed(&rows, Duration::ZERO));
+        for _ in 0..3 {
+            t.observe(resume("new", 1), 1, 6.);
+        }
+        let snapshot = t.snapshot();
+        assert_eq!(snapshot.len(), MAX_SHAPES);
+        assert!(snapshot.iter().any(|row| row.1 == 6.));
+        assert!(!snapshot.iter().any(|row| row.0 == MAX_SHAPES as u64 - 1));
+    }
+
+    #[test]
     fn priors_match_only_exact_shapes_and_yield_to_the_first_live_turn() {
         let mut old = Timings::default();
         let stage = resume("decode", 7);
@@ -317,7 +369,7 @@ mod tests {
         assert_eq!(next.estimate(&stage, 3), None);
         assert_eq!(next.estimate(&resume("decode", 8), 2), None);
         assert_eq!(next.estimate(&resume("prefill", 7), 2), None);
-        assert!(next.snapshot().is_empty());
+        assert_eq!(next.snapshot().len(), 1);
         assert!(next.updated().is_none());
         next.observe(stage.clone(), 2, 1.);
         assert_eq!(next.estimate(&stage, 2), Some(1.));

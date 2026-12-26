@@ -1076,7 +1076,7 @@ impl Dispatcher {
         self.measured.get(&plan)?.updated()
     }
 
-    /// Export only confirmed warm measurements, excluding unverified startup priors.
+    /// Export confirmed warm measurements and untouched hints with their original ages.
     pub fn timing_priors(&self, plan: usize) -> Vec<(u64, f64, u64)> {
         self.measured
             .get(&plan)

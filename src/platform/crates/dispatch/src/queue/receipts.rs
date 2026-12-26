@@ -429,6 +429,46 @@ impl Dispatcher {
         e.first_ack.get_or_insert(now);
         let deadline_expired = e.remaining_ms(now) == Some(0.);
         e.cancelled |= deadline_expired;
+        // Sum successful warm single-row steps only. A transfer, mixed batch,
+        // input boundary or interrupted sequence cannot supply an isolated cost.
+        if e.service_sample.is_some()
+            || (matches!(a, Action::Step { start: Some(_), .. })
+                && self.catalog.plans[plan]
+                    .service_timing_budget
+                    .contains_key(&e.job.task))
+        {
+            e.service_sample = match a {
+                Action::Step {
+                    cold: false, start, ..
+                } if outcome == RowResult::Advanced
+                    && !e.cancelled
+                    && e.failure.is_none()
+                    && progress.input_boundary.is_none()
+                    && ms.is_finite()
+                    && ms > 0.
+                    && resident.yield_requested_us.is_none() =>
+                {
+                    if start.is_some() && e.working_ms == 0. {
+                        Some((plan, ms))
+                    } else {
+                        e.service_sample
+                            .filter(|&(index, prev)| index == plan && prev == e.working_ms)
+                            .map(|(_, prev)| (plan, prev + ms))
+                    }
+                }
+                _ => None,
+            };
+            if progress.output.is_some() {
+                if let Some((_, total)) = e.service_sample {
+                    if let Some(stage) = e.service_stage(&self.catalog.plans[plan]) {
+                        self.measured
+                            .entry(plan)
+                            .or_default()
+                            .observe(stage, 1, total);
+                    }
+                }
+            }
+        }
         e.report_session_resources(&self.catalog.plans[plan], &progress.telemetry);
         e.cache_wait = progress.telemetry["cache_wait_domain"]
             .as_str()

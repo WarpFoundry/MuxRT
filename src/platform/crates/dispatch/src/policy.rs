@@ -87,6 +87,10 @@ pub trait Policy: Send {
     fn acquisition_class(&self, _state: Option<ReleaseAvailability>, _estimated: bool) -> u8 {
         0
     }
+    /// Allow replacing step cost by comparable completed service measurements.
+    fn rank_complete_service(&self) -> bool {
+        false
+    }
     fn route_key(
         &self,
         plan: &Plan,
@@ -221,6 +225,9 @@ impl<T: InteractiveMode> Policy for T {
             Some(ReleaseAvailability::Download) if !estimated => 1,
             _ => 0,
         }
+    }
+    fn rank_complete_service(&self) -> bool {
+        true
     }
     fn route_key(&self, p: &Plan, warm: bool, step_ms: Option<f64>, load_ms: Option<f64>) -> u64 {
         let reload = if warm {

@@ -52,6 +52,14 @@ impl Plan {
                 "opening_timing_input requires an unbatched opening task and a valid input pointer"
             );
         }
+        for (task, pointer) in &self.service_timing_budget {
+            ensure!(
+                self.opening_timing_input.contains_key(task)
+                    && crate::valid_input_pointer(pointer)
+                    && self.opening_timing_input[task] != *pointer,
+                "service_timing_budget requires a distinct budget pointer and opening_timing_input"
+            );
+        }
         self.validate_state_spec()?;
         self.validate_execution_plan()?;
         self.placed_composition(catalog).map(drop)

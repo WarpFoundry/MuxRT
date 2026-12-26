@@ -264,6 +264,9 @@ pub struct Plan {
     /// Per-task array pointer for forecasting unbatched opening cost only.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub opening_timing_input: BTreeMap<String, String>,
+    /// Optional positive integer input pointer for matching complete service costs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub service_timing_budget: BTreeMap<String, String>,
     #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,

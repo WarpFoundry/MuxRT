@@ -177,6 +177,7 @@ fn envelope(
         "open_batch_expand",
         "open_batch_work",
         "opening_timing_input",
+        "service_timing_budget",
         "step_ms",
         "load_ms",
         "fetch_ms",

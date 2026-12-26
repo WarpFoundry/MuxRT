@@ -28,6 +28,7 @@ pub(crate) enum BatchKind {
 pub(crate) enum Point {
     Open,
     OpenRows(u32),
+    Service { rows: usize, budget: u64 },
     Batch(BatchKind, Workload),
     Input { end: bool, phase: Option<String> },
     Phase(Option<String>),
@@ -216,6 +217,19 @@ impl Timings {
         });
     }
 
+    // Do not swap a route based on one noisy completion or an expired profile.
+    pub fn service_median(&self, stage: &Stage, now: Instant) -> Option<f64> {
+        if let Some(s) = self.live.iter().rev().find(|s| &s.stage == stage) {
+            return (s.recent.len >= 3 && now.saturating_duration_since(s.last) < FRESH)
+                .then_some(s.ms);
+        }
+        if self.seeds.is_empty() {
+            return None;
+        }
+        let &(ms, expires) = self.seeds.get(&timing_key(stage, 1))?;
+        (now < expires).then_some(ms)
+    }
+
     pub fn estimate(&self, stage: &Stage, width: usize) -> Option<f64> {
         self.estimate_inner(stage, width, true)
     }
@@ -267,6 +281,26 @@ impl Timings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn complete_service_costs_expire_and_require_live_quorum_after_restart() {
+        let stage = Stage {
+            task: "run".into(),
+            point: Point::Service { rows: 7, budget: 3 },
+        };
+        let mut t = Timings::default();
+        for ms in [10., 40., 9.] {
+            t.observe(stage.clone(), 1, ms);
+        }
+        let now = Instant::now();
+        assert_eq!(t.service_median(&stage, now), Some(10.));
+        assert_eq!(t.service_median(&stage, now + FRESH), None);
+        let mut restored = Timings::default();
+        assert!(restored.seed(&t.snapshot(), Duration::ZERO));
+        assert_eq!(restored.service_median(&stage, Instant::now()), Some(10.));
+        restored.observe(stage.clone(), 1, 2.);
+        assert_eq!(restored.service_median(&stage, Instant::now()), None);
+    }
+
     #[test]
     fn priors_match_only_exact_shapes_and_yield_to_the_first_live_turn() {
         let mut old = Timings::default();

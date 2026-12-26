@@ -464,3 +464,87 @@ fn invalid_timing_selectors_are_rejected_before_dispatch() {
         assert!(Dispatcher::new(c, Box::new(Interactive)).is_err());
     }
 }
+
+fn routes(policy: Box<dyn Policy>, samples: usize) -> Dispatcher {
+    let mut c = catalog();
+    c.plans = ["quick-open", "quick-finish"]
+        .map(|id| {
+            let mut p = plan(id, "gpu", 1);
+            p["model"] = json!("same");
+            p["opening_timing_input"] = json!({"test":"/rows"});
+            p["service_timing_budget"] = json!({"test":"/limit"});
+            serde_json::from_value(p).unwrap()
+        })
+        .into();
+    let mut d = Dispatcher::new(c, policy).unwrap();
+    for _ in 0..=samples {
+        // first request is cold
+        for (id, open, tail) in [("quick-open", 1., 20.), ("quick-finish", 4., 2.)] {
+            let mut r = service_job();
+            r.plan = Some(id.into());
+            d.add(r).unwrap();
+            for (duration, final_turn) in [(open, false), (tail, true)] {
+                let a = step(&mut d, "test");
+                let mut report = json!({"phase":"compute","tokens":1});
+                if final_turn {
+                    report["output"] = json!(true);
+                }
+                d.complete(&a, serde_json::from_value(report).unwrap(), duration);
+            }
+        }
+    }
+    d
+}
+
+fn service_job() -> contracts::Request {
+    let mut r = job("test", "same", 0);
+    r.input = json!({"rows":[1,2],"limit":2});
+    r
+}
+
+#[test]
+fn service_ranking_needs_matching_complete_profiles_and_unconstrained_opens() {
+    for (samples, limit, rows, deadline, expected) in [
+        (2, 2, 2, None, 0),
+        (3, 2, 2, None, 1),
+        (3, 3, 2, None, 0),
+        (3, 2, 3, None, 0),
+        (3, 2, 2, Some(10000), 0),
+    ] {
+        let mut d = routes(Box::new(Interactive), samples);
+        let mut r = service_job();
+        r.input = json!({"rows":vec![0;rows],"limit":limit});
+        r.deadline_ms = deadline;
+        d.add(r).unwrap();
+        assert_eq!(
+            step(&mut d, "test").plan(),
+            expected,
+            "{samples} {limit} {rows} {deadline:?}"
+        );
+    }
+}
+
+#[test]
+fn service_ranking_respects_pins_policy_and_missing_candidates() {
+    for (pin, round_robin, incomplete) in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        let policy: Box<dyn Policy> = if round_robin {
+            Box::new(super::RoundRobin)
+        } else {
+            Box::new(Interactive)
+        };
+        let mut d = routes(policy, 3);
+        let mut r = service_job();
+        if pin {
+            r.plan = Some("quick-open".into());
+        }
+        if incomplete {
+            d.catalog.plans[1].service_timing_budget.clear();
+        }
+        d.add(r).unwrap();
+        assert_eq!(step(&mut d, "test").plan(), 0);
+    }
+}

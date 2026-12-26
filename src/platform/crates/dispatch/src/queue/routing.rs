@@ -43,6 +43,25 @@ impl PlanIds {
 }
 
 impl Entry {
+    pub(super) fn service_stage(&self, plan: &Plan) -> Option<Stage> {
+        let task = &self.job.task;
+        let budget = self
+            .job
+            .input
+            .pointer(plan.service_timing_budget.get(task)?)?
+            .as_u64()?;
+        let rows = self
+            .job
+            .input
+            .pointer(plan.opening_timing_input.get(task)?)?
+            .as_array()?
+            .len();
+        (budget > 0 && rows > 0).then(|| Stage {
+            task: task.clone(),
+            point: Point::Service { rows, budget },
+        })
+    }
+
     pub(super) fn ready_for_dispatch(&self) -> bool {
         !self.in_step && (self.cancelled || (!self.input_wait && !self.awaiting_capture()))
     }
@@ -412,6 +431,32 @@ impl Dispatcher {
         now: Instant,
         candidates: &mut [(usize, &Plan)],
     ) {
+        // Compare like horizons only. An incomplete cohort retains step ranking.
+        let service = (stage.point == Point::Open
+            && e.bound.is_none()
+            && e.parked.is_none()
+            && e.job.deadline_ms.is_none()
+            && self.policy.rank_complete_service())
+        .then(|| {
+            let first = candidates.first()?.1;
+            let shape = e.service_stage(first)?;
+            let task = &e.job.task;
+            candidates
+                .iter()
+                .all(|(i, p)| {
+                    p.model == first.model
+                        && p.service_timing_budget.get(task)
+                            == first.service_timing_budget.get(task)
+                        && p.opening_timing_input.get(task) == first.opening_timing_input.get(task)
+                        && self
+                            .measured
+                            .get(i)
+                            .and_then(|t| t.service_median(&shape, now))
+                            .is_some()
+                })
+                .then_some(shape)
+        })
+        .flatten();
         let key = |(i, p): &(usize, &Plan)| {
             let warm = self.residents.contains_key(i);
             let fetch = self.fetch_cost(*i, now);
@@ -429,8 +474,15 @@ impl Dispatcher {
                     },
                     fetch.is_some(),
                 ),
-                self.policy
-                    .route_key(p, warm, self.observed_turn(e, *i, stage), estimated_load),
+                self.policy.route_key(
+                    p,
+                    warm,
+                    service
+                        .as_ref()
+                        .and_then(|s| self.measured.get(i)?.service_median(s, now))
+                        .or_else(|| self.observed_turn(e, *i, stage)),
+                    estimated_load,
+                ),
             )
         };
         // A pair needs only one comparison. Larger sets reuse each route's

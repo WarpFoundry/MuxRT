@@ -11,9 +11,15 @@ class PageTable;
 class PagePool {
     friend class PageTable;
     std::vector<uint32_t> free_;
-    const uint32_t width_;
+    const uint32_t width_, first_, capacity_;
+    // Additional owners beyond the original lease. Allocated on first share.
+    std::vector<uint32_t> extra_;
+    void release(uint32_t id) noexcept {
+        if (!extra_.empty() && extra_[id - first_]) --extra_[id - first_];
+        else free_.push_back(id);
+    }
 public:
-    PagePool(uint32_t pages, uint32_t width, uint32_t first = 0) : width_(width) {
+    PagePool(uint32_t pages, uint32_t width, uint32_t first = 0) : width_(width), first_(first), capacity_(pages) {
         if (!pages || !width) throw std::invalid_argument("empty page pool");
         if (pages - 1 > UINT32_MAX - first) throw std::length_error("page range overflow");
         free_.reserve(pages);
@@ -46,7 +52,7 @@ class PageTable {
     }
     void trim(uint32_t keep) noexcept {
         while (pages_.size() > keep) {
-            pool_.free_.push_back(pages_.back());
+            pool_.release(pages_.back());
             pages_.pop_back();
         }
     }
@@ -62,6 +68,36 @@ public:
     PageTable& operator=(const PageTable&) = delete;
     ~PageTable() { trim(0); }
     uint32_t length() const { return length_; }
+
+    // Pages that would return to the pool if this owner released its leases.
+    uint32_t reclaimable_pages() const {
+        if (pool_.extra_.empty()) return static_cast<uint32_t>(pages_.size());
+        return static_cast<uint32_t>(std::count_if(pages_.begin(), pages_.end(),
+            [this](uint32_t id) { return pool_.extra_[id - pool_.first_] == 0; }));
+    }
+
+    uint32_t additional_pages(uint32_t n) const {
+        if (pending_) throw std::logic_error("overlapping page appends");
+        if (!n || n > UINT32_MAX - length_) throw std::length_error("invalid append size");
+        return count(length_ + n) - static_cast<uint32_t>(pages_.size());
+    }
+
+    // Import committed whole pages only. Future appends always start on a
+    // fresh page. No refcount is changed until all fallible work has succeeded.
+    void share_prefix(const PageTable& source, uint32_t tokens) {
+        if (&source.pool_ != &pool_ || pending_ || length_ || source.pending_ ||
+            !tokens || tokens > source.length_ || tokens % pool_.width_)
+            throw std::logic_error("invalid shared KV prefix");
+        const auto size = count(tokens);
+        if (pool_.extra_.empty()) pool_.extra_.resize(pool_.capacity_);
+        const auto end = source.pages_.begin() + size;
+        for (auto it = source.pages_.begin(); it != end; ++it)
+            if (pool_.extra_[*it - pool_.first_] == UINT32_MAX)
+                throw std::overflow_error("too many page leases");
+        pages_.assign(source.pages_.begin(), end);
+        for (auto id : pages_) ++pool_.extra_[id - pool_.first_];
+        length_ = tokens;
+    }
 
     class Append {
         PageTable* table_;
@@ -88,10 +124,9 @@ public:
     // The table must outlive its append. A rejected suffix is never visible to
     // the next step, even if it occupied a partially committed physical page.
     Append append(uint32_t n) {
-        if (pending_) throw std::logic_error("overlapping page appends");
-        if (!n || n > UINT32_MAX - length_) throw std::length_error("invalid append size");
-        const auto need = count(length_ + n);
-        if (need - pages_.size() > pool_.available())
+        const auto extra = additional_pages(n);
+        const auto need = pages_.size() + extra;
+        if (extra > pool_.available())
             throw std::length_error("page pool exhausted");
         // Reserve host metadata before taking any pages. Repeated one-token
         // appends must not copy the entire index on every page boundary.

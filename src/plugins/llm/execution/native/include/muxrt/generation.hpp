@@ -3,7 +3,7 @@
 #pragma once
 #include <muxrt/generation_plan.hpp>
 #include <muxrt/generation_timing.hpp>
-#include <muxrt/page_table.hpp>
+#include <muxrt/prefix_cache.hpp>
 #include <muxrt/sampling.hpp>
 #include <algorithm>
 #include <chrono>
@@ -128,6 +128,8 @@ class Generation : public Model, public StepBatch {
     const bool measure_ = detail::GenerationTiming::enabled();
     SessionStorage* storage_;
     std::vector<std::unique_ptr<PagePool>> pools_;
+    // Declared after pools so cached leases are destroyed first.
+    std::unique_ptr<PrefixCache> prefixes_;
     std::vector<bool> occupied_;
 
     uint32_t next_slot() const {
@@ -153,6 +155,9 @@ class Generation : public Model, public StepBatch {
         uint32_t limit_, chunk_, decode_steps_ = 1;
         bool mixed_ = false, stream_ = false, automatic_ = false;
         bool extend_ = false, waiting_ = false;
+        std::string prefix_scope_;
+        uint32_t prefix_tokens_ = 0;
+        bool prefix_hit_ = false, store_prefix_ = false;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         const uint32_t slot;
@@ -217,6 +222,22 @@ class Generation : public Model, public StepBatch {
             };
             read(ids, prompt_);
             if (input.contains("stop_ids")) read(input.at("stop_ids"), stops_);
+            if (input.contains("kv_prefix")) {
+                const auto& spec = input.at("kv_prefix");
+                if (!owner.prefixes_ || !spec.is_object() ||
+                    spec.size() != (spec.contains("store") ? 3u : 2u))
+                    throw std::invalid_argument("KV prefix requires an enabled plan, scope and tokens");
+                prefix_scope_ = spec.at("scope").get<std::string>();
+                const auto& count = spec.at("tokens");
+                if (prefix_scope_.empty() || prefix_scope_.size()>128 || !count.is_number_integer() ||
+                    !count.get<uint64_t>() || count.get<uint64_t>()>=prompt_.size() ||
+                    count.get<uint64_t>()%owner.limits_.page_tokens)
+                    throw std::invalid_argument("expected a scoped, whole-page, nonterminal KV prefix");
+                prefix_tokens_ = count.get<uint32_t>();
+                store_prefix_ = spec.value("store",true);
+                prefix_hit_ = owner.prefixes_->acquire(table,prefix_scope_,chunk_,
+                                                       prompt_,prefix_tokens_,store_prefix_);
+            }
             ++owner_.active_;
             if (owner_.storage_) {
                 owner_.occupied_[slot] = true;
@@ -252,8 +273,11 @@ class Generation : public Model, public StepBatch {
             // Split each original window evenly. This keeps its boundaries
             // and avoids a tiny final turn just above a multiple of the cap.
             const auto window = owner_.limits_.chunk;
+            // A miss uses exactly the same suffix boundary as a hit. The
+            // final prompt token always runs to produce fresh logits.
+            const auto end = table.length() < prefix_tokens_ ? prefix_tokens_ : prompt_.size();
             const auto left = std::min<uint32_t>(window - table.length() % window,
-                                                  prompt_.size() - table.length());
+                                                  end - table.length());
             return owner_.limits_.prefill_work(table.length(), left, chunk_);
         }
         // A newly opened chunked prompt can join an already running decode
@@ -325,6 +349,10 @@ class Generation : public Model, public StepBatch {
             progress["count"] = previous + cache.pending;
             auto& telemetry = reply["telemetry"];
             telemetry["cached_tokens"] = table.length();
+            if (prefix_tokens_) {
+                telemetry["reused_tokens"] = prefix_hit_ ? prefix_tokens_ : 0;
+                telemetry["prefix_evictions"] = owner_.prefixes_->evictions();
+            }
             if (input.need_logits) {
                 reply["tokens"] = previous + 1;
                 if (done()) {
@@ -336,6 +364,10 @@ class Generation : public Model, public StepBatch {
                         reply["next_phase"] = "decode";
                         waiting_ = true;
                         return reply;
+                    }
+                    if (store_prefix_ && !prefix_hit_) {
+                        owner_.prefixes_->publish(table,prefix_scope_,chunk_,prompt_,prefix_tokens_);
+                        telemetry["prefix_evictions"] = owner_.prefixes_->evictions();
                     }
                     reply["output"]["token_ids"] = std::move(output_);
                     if (scored_) reply["output"]["token_logprobs"] = std::move(scores_);
@@ -372,7 +404,7 @@ class Generation : public Model, public StepBatch {
 
 protected:
     explicit Generation(Limits limits, SessionStorage* storage = nullptr,
-                        GenerationPlan schedule = {})
+                        GenerationPlan schedule = {}, uint32_t prefix_entries = 0)
         : limits_(limits), schedule_(std::move(schedule)), storage_(storage) {
         const auto count = storage ? storage->slots() : 1;
         if (count != 1 && count != limits.sessions)
@@ -381,6 +413,10 @@ protected:
         for (uint32_t i = 0; i < count; ++i)
             pools_.push_back(std::make_unique<PagePool>(pages, limits.page_tokens, i * pages));
         if (storage) occupied_.resize(count);
+        if (prefix_entries) {
+            if (storage) throw std::invalid_argument("KV prefix reuse requires fixed page backing");
+            prefixes_ = std::make_unique<PrefixCache>(*pools_.front(),prefix_entries);
+        }
     }
     // Finish device access before returning, including on failure. Rows and
     // borrowed page views are valid only for this call. Unneeded logits may be empty.
@@ -397,7 +433,11 @@ protected:
     }
 
 public:
-    Json load_report() const override { return schedule_.receipt; }
+    Json load_report() const override {
+        Json info = schedule_.receipt;
+        if (prefixes_) info["kv_prefix_entries"] = prefixes_->capacity();
+        return info;
+    }
     std::unique_ptr<Session> open(std::string task, Json input) override {
         if (task != "generate") throw std::invalid_argument("unsupported generation task");
         if (active_ >= limits_.sessions) throw std::length_error("session capacity exhausted");
@@ -498,7 +538,10 @@ private:
             const auto i = rows.size();
             if (seq.held && std::find(states.begin(), states.begin()+i, state) != states.begin()+i)
                 throw std::invalid_argument("duplicate suspended session");
-            if (!seq.held) writes[i].emplace(seq.table.append(n));
+            if (!seq.held) {
+                if (prefixes_) prefixes_->make_room(seq.table.additional_pages(n));
+                writes[i].emplace(seq.table.append(n));
+            }
             if (!budget && states.size() == 1 && active_ > 1 && seq.offer_first())
                 return {seq.reserve(*writes[i])};
             rows.push_back(seq.row(seq.held ? seq.held->view() : writes[i]->view()));

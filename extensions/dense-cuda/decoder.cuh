@@ -142,12 +142,20 @@ class Decoder : public llm::Generation {
     static_assert(sizeof(Weight) == 2 && sizeof(Choice) == 8 && sizeof(int) == 4 &&
                   sizeof(muxrt::cuda::Position) == 8, "update Shape::workspace_bytes");
 public:
+    static uint32_t prefix_entries(const Shape& shape, const Json& plan) {
+        if (!plan.contains("options") || !plan.at("options").contains("kv_prefix_entries")) return 0;
+        const auto& n=plan.at("options").at("kv_prefix_entries");
+        require(shape.full_window() && !shape.fp4 && !shape.w8 && n.is_number_unsigned() &&
+                n.get<uint64_t>()<=64, "KV prefix requires a full-window BF16 plan and at most 64 entries");
+        return n.get<uint32_t>();
+    }
+
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true,
             std::unique_ptr<muxrt::cuda::SwappableArena> arena=nullptr)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1, cp.shape.mixed_chunk()}, arena.get(),
-                      llm::GenerationPlan::bind(plan,kv_layout(cp.shape))),
+                      llm::GenerationPlan::bind(plan,kv_layout(cp.shape)),prefix_entries(cp.shape,plan)),
           s(cp.shape), kv_arena(std::move(arena)), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
           token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&

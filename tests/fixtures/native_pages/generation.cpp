@@ -3,7 +3,7 @@
 using namespace muxrt;
 
 struct Counter : llm::Generation {
-    explicit Counter(bool mixed=false, llm::GenerationPlan plan={}, bool scored=false) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u, scored}, nullptr, std::move(plan)) {}
+    explicit Counter(bool mixed=false, llm::GenerationPlan plan={}, bool scored=false, uint32_t entries=0) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u, scored}, nullptr, std::move(plan), entries) {}
     using Generation::free_pages;
     bool fail = false;
     bool handoff = false;
@@ -439,7 +439,109 @@ static void check_continuation() {
     assert(split->step().at("output")==baseline);
 }
 
+void check_prefix_pressure() {
+    PagePool pool(4, 2, 7);
+    llm::PrefixCache cache(pool, 2);
+    std::vector<int32_t> ids{1, 2, 3, 4, 5};
+    for (auto scope : {"pinned", "idle"}) {
+        PageTable source(pool);
+        source.append(4).commit(4);
+        assert(source.reclaimable_pages()==2);
+        cache.publish(source,scope,2,ids,4);
+        assert(source.reclaimable_pages()==0);
+    }
+    assert(pool.available()==0);
+    {
+        PageTable reader(pool);
+        // Read-only hits leave LRU order unchanged.
+        assert(cache.acquire(reader,"pinned",2,ids,4,false));
+        cache.make_room(2);
+        assert(cache.evictions()==1 && pool.available()==2);
+        PageTable another(pool);
+        assert(!cache.acquire(another,"idle",2,ids,4,false));
+        assert(cache.acquire(another,"pinned",2,ids,4,false));
+        reader.append(2).commit(2);
+        assert(reader.reclaimable_pages()==1);
+        cache.make_room(4);
+        assert(pool.available()==1 && cache.evictions()==1);
+    }
+    cache.make_room(4);
+    assert(pool.available()==4 && cache.evictions()==2);
+}
+
+void check_prefix_cache() {
+    Counter model(false, {}, false, 1);
+    Json input = {{"input_ids",{1,2,3,4,5,6}}, {"max_new_tokens",2},
+                  {"kv_prefix",{{"tokens",4},{"scope","tenant"}}}};
+    Counter disabled;
+    rejected([&] { disabled.open("generate",input); });
+    for (Json value : {Json(0),Json(3),Json(6),Json(-2),Json("4")}) {
+        auto invalid = input;
+        invalid["kv_prefix"]["tokens"] = value;
+        rejected([&] { model.open("generate",invalid); });
+    }
+    {
+        auto abandoned = model.open("generate",input);
+        abandoned->step();
+        abandoned->step();
+        model.fail = true;
+        rejected([&] { abandoned->step(); });
+        model.fail = false;
+    }
+    assert(model.free_pages() == 8);
+    const auto run = [&](Json request, int reuse) {
+        auto seq = model.open("generate", request);
+        unsigned work = 0;
+        for (int i=0; i<8; ++i) {
+            auto reply = seq->step();
+            assert(reply["telemetry"]["reused_tokens"] == reuse);
+            work += reply["work"]["count"].get<unsigned>();
+            if (reply.contains("output")) {
+                assert(work == 7u - reuse);
+                return reply["output"];
+            }
+        }
+        throw std::logic_error("missing output");
+    };
+    auto read_only = input;
+    read_only["kv_prefix"]["store"] = false;
+    run(read_only,0);
+    assert(model.free_pages() == 8);
+    auto baseline = run(input,0);
+    assert(model.free_pages() == 6 && run(read_only,4) == baseline);
+    auto changed = read_only;
+    changed["input_ids"][0] = 7;
+    run(changed,0);
+    changed = read_only;
+    changed["prefill_chunk"] = 2;
+    run(changed,0);
+    changed = read_only;
+    changed["input_ids"][5] = 1;
+    assert(run(changed,4) != baseline);
+    auto reader = model.open("generate",read_only);
+    auto other = input;
+    other["kv_prefix"]["scope"] = "other";
+    run(other,0);
+    assert(model.free_pages() == 4);
+    auto reply = reader->step();
+    assert(reply["telemetry"]["reused_tokens"] == 4 && reply["telemetry"]["prefix_evictions"] == 1);
+    reader.reset();
+    run(read_only,0);
+    run(other,4);
+    // Two uncached sessions must still be able to use the full page pool.
+    auto plain = input;
+    plain.erase("kv_prefix");
+    auto a=model.open("generate",plain), b=model.open("generate",plain);
+    for (int i=0;i<3;++i) { a->step(); b->step(); }
+    assert(model.free_pages()==0);
+    a.reset(); b.reset();
+    assert(model.free_pages()==8);
+    run(read_only,0);
+}
+
 int main() {
+    check_prefix_pressure();
+    check_prefix_cache();
     check_continuation();
     // Compare every split against an exhaustive search over legal grants.
     llm::Limits limits{8, 512, 1, 512, 512, 512};

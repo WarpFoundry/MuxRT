@@ -7,7 +7,45 @@ void fails(F f) {
     try { f(); assert(false); } catch (const Error&) {}
 }
 
+void check_shared_pages() {
+    muxrt::PagePool pool(5, 2, 100), other(1, 2);
+    {
+        muxrt::PageTable reader(pool), peer(pool), foreign(other);
+        uint32_t shared;
+        {
+            muxrt::PageTable source(pool);
+            auto draft = source.append(5);
+            shared = draft.view().ids[0];
+            fails<std::logic_error>([&] { reader.share_prefix(source, 2); });
+            draft.commit(5);
+            fails<std::logic_error>([&] { reader.share_prefix(source, 5); });
+            fails<std::logic_error>([&] { reader.share_prefix(source, 6); });
+            fails<std::logic_error>([&] { foreign.share_prefix(source, 2); });
+            reader.share_prefix(source, 4);
+            peer.share_prefix(reader, 2);
+            fails<std::logic_error>([&] { reader.share_prefix(source, 2); });
+            assert(pool.available() == 2);
+        }
+        assert(reader.length() == 4 && peer.length() == 2 && pool.available() == 3);
+        {
+            auto a = reader.append(3);
+            auto b = peer.append(2);
+            assert(pool.available() == 0);
+            assert(a.view().ids[0] == shared && b.view().ids[0] == shared);
+            assert(a.view().ids[2] != b.view().ids[1]);
+            assert(a.view().ids[1] != b.view().ids[1]);
+            b.commit(1);
+            // The other suffix rolls back. The shared pages survive both operations.
+        }
+        assert(pool.available() == 2 && reader.length() == 4 && peer.length() == 3);
+        fails<std::length_error>([&] { reader.append(5); });
+        assert(reader.append(2).view().ids[0] == shared);
+    }
+    assert(pool.available() == 5);
+}
+
 int main() {
+    check_shared_pages();
     muxrt::PagePool pool(4, 4);
     {
         muxrt::PageTable a(pool), b(pool);

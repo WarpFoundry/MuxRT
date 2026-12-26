@@ -46,6 +46,9 @@ fn scope(cat: &Catalog, index: usize, binary: &[u8], driver: &[u8]) -> Option<St
             plan,
             plugin,
             &cat.features,
+            cat.batch_slice_ms,
+            cat.step_slice_ms,
+            cat.adaptive_mixed_batches,
             std::env::var_os("LD_LIBRARY_PATH")
                 .as_deref()
                 .map(|s| s.as_encoded_bytes()),
@@ -213,6 +216,12 @@ mod tests {
         let key = |c: &Catalog| scope(c, 0, b"exe", b"driver");
         let expected = key(&c);
         assert!(expected.is_some());
+        let mut sliced = c.clone();
+        sliced.batch_slice_ms = std::num::NonZeroU64::new(2);
+        assert_ne!(expected, key(&sliced));
+        let mut adaptive = c.clone();
+        adaptive.adaptive_mixed_batches = true;
+        assert_ne!(expected, key(&adaptive));
         assert_ne!(expected, scope(&c, 0, b"other", b"driver"));
         assert_ne!(expected, scope(&c, 0, b"exe", b"other"));
         let mut other = c.clone();

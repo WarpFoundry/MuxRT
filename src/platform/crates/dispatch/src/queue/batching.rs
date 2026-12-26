@@ -186,6 +186,9 @@ impl Dispatcher {
                 .batch_window_ms(slice, deadline.map(|ms| (ms - load_ms).max(0.)))
         };
         let mut selected_window = window(deadline);
+        let adaptive = (resume && self.catalog.adaptive_mixed_batches)
+            .then(|| self.measured.get(&plan))
+            .flatten();
         let mut accepted_cost = if resume { None } else { estimate(&stage, 1) };
         for peer in peers {
             if budget.remaining() == 0 {
@@ -238,8 +241,18 @@ impl Dispatcher {
             // With no time constraint, only the final resumed group needs
             // an estimate. A timed rejection must restore its prior shape.
             let defer = resume && candidate_window.is_none() && foreign.is_none();
-            let previous = (!defer && resume && stage != peer_stage).then(|| stage.clone());
-            stage.include(peer_stage, width);
+            let previous = (resume && (!defer || adaptive.is_some()) && stage != peer_stage)
+                .then(|| stage.clone());
+            if let (Some(profile), Some(prefix)) = (adaptive, previous.as_ref()) {
+                stage.include(peer_stage.clone(), width);
+                if profile.prefer_separate(prefix, &peer_stage, &stage, width, now) {
+                    candidates.pop();
+                    stage = previous.unwrap();
+                    continue;
+                }
+            } else {
+                stage.include(peer_stage, width);
+            }
             let cost = if defer {
                 None
             } else {

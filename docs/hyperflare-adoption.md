@@ -8,7 +8,7 @@
 |---|---|---|
 | 离线准备，在线执行 | [AxonMill 双入口核验](https://github.com/WarpFoundry/AxonMill/blob/main/docs/hybrid.md)后输出权重和计划，MuxRT 负责调度和状态 | 已实测的双入口覆盖三个 Qwen3.5 规格 |
 | CUDA 图复用 | [本机捕获与回放](../src/plugins/devices/cuda/native/include/muxrt/cuda_graph.cuh)及[按请求形状管理缓存](../replays/evidence/graph-checkpoint/hyperflare-bf16/replay-admission/) | 暂不交付固定虚拟地址和完整设备图序列化 |
-| 开批与资源约束 | [早期回放](../replays/evidence/graph-checkpoint/hyperflare-design/)后新增[受限预填充分组](../replays/evidence/graph-checkpoint/packed-openings/)，仅在预计减少批次时允许补位 | 第二条等待上升，默认关闭。混合预填充与解码仍需单独验证 |
+| 开批与资源约束 | [早期回放](../replays/evidence/graph-checkpoint/hyperflare-design/)后新增[受限预填充分组](../replays/evidence/graph-checkpoint/packed-openings/)，仅在预计减少批次时允许补位 | 第二条等待上升，默认关闭。另有[混合调度对照](../replays/evidence/graph-checkpoint/mixed-turns/)，仅验证两条并发请求 |
 | 调度耗时反馈 | [预填充长度分组与中位数](../replays/evidence/graph-checkpoint/opening-costs/)和[跨进程恢复](../replays/evidence/graph-checkpoint/timing-priors/)已在三个规格上验证 | 仅缓存匹配组合的近期耗时，多并发收益待测 |
 | 会话恢复与回收 | [安装包联验](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-73bcd188/)覆盖 35 组续写和 300 轮双模型取消、隔离、续写 | 测试覆盖指定组合，未覆盖任意设备迁移 |
 | 计划选择 | 已有精确长度筛选和[原始答案保留检查](https://github.com/WarpFoundry/AxonMill/tree/main/evidence/precision-interactions/source-selection) | [按完整耗时选计划](../replays/evidence/graph-checkpoint/service-routing/)需显式声明并校准，未验证并发切换 |

@@ -803,6 +803,9 @@ pub struct Catalog {
     /// Optional soft wall-clock target for one shared-device batch under interactive scheduling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_slice_ms: Option<std::num::NonZeroU64>,
+    /// Decline a mixed continuation when live samples favor separate turns.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adaptive_mixed_batches: bool,
     /// Advisory wall time for an individual cooperative tick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step_slice_ms: Option<std::num::NonZeroU64>,

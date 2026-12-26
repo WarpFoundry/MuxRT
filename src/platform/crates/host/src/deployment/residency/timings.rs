@@ -244,6 +244,7 @@ fn identity(cat: &Catalog, index: usize) -> Result<String> {
         cat.compute_devices.get(queue),
         cat.features.get(queue),
         cat.batch_slice_ms,
+        cat.adaptive_mixed_batches,
         cat.step_slice_ms,
         crate::settings::text("POLICY"),
     ))?;

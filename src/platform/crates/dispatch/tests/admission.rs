@@ -7423,3 +7423,64 @@ fn packed_rounds_do_not_commit_partial_bypasses_or_cross_deadlines() {
         );
     }
 }
+
+#[test]
+fn adaptive_mixing_splits_only_with_consistent_live_evidence() {
+    for (enabled, samples, mixed_ms, split) in [
+        (true, 3, 12., true),
+        (false, 3, 12., false),
+        (true, 2, 12., false),
+        (true, 3, 7., false),
+        (true, 3, 6., false),
+    ] {
+        let mut cat = catalog();
+        cat.adaptive_mixed_batches = enabled;
+        cat.plans[0].step_batch.insert("test".into(), 2);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let row = |id: &str| -> Progress {
+            let (phase, units) = if id == "a" {
+                ("decode", 1)
+            } else {
+                ("prefill", 128)
+            };
+            serde_json::from_value(
+                json!({"phase":"advance","batch_key":"shared","next_phase":phase,
+                "telemetry":{"next_batch_work":{"units":units,"limit":256}}}),
+            )
+            .unwrap()
+        };
+        for id in ["a", "b"] {
+            d.add(job(id, "large", 0)).unwrap();
+        }
+        for _ in 0..4 {
+            for id in ["a", "b"] {
+                let a = step(&mut d, id);
+                d.complete(&a, row(id), if id == "a" { 2. } else { 5. });
+            }
+        }
+        for _ in 0..samples {
+            let action = d.next_action().unwrap();
+            let batch = d.coalesce(action);
+            let Action::Batch { jobs, .. } = &batch else {
+                panic!("split before calibration")
+            };
+            let progress = jobs.iter().map(|j| Ok(row(&j.id))).collect();
+            d.finish_batch(&batch, progress, mixed_ms);
+        }
+        let first = d.next_action().unwrap();
+        let action = d.coalesce(first);
+        assert_eq!(
+            matches!(action, Action::Step { .. }),
+            split,
+            "{enabled} {samples} {mixed_ms}"
+        );
+        if split {
+            let Action::Step { id, .. } = &action else {
+                unreachable!()
+            };
+            let waiting = if id == "a" { "b" } else { "a" };
+            d.complete(&action, row(id), 1.);
+            step(&mut d, waiting);
+        }
+    }
+}

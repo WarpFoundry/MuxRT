@@ -72,6 +72,9 @@ struct Deployment {
     models: Vec<Value>,
     #[serde(default)]
     evict_idle_fixed: bool,
+    batch_slice_ms: Option<std::num::NonZeroU64>,
+    #[serde(default)]
+    adaptive_mixed_batches: bool,
     step_slice_ms: Option<std::num::NonZeroU64>,
     #[serde(default)]
     offline: bool,
@@ -130,6 +133,12 @@ fn resolve(
     }
     if deployment.evict_idle_fixed {
         inventory["evict_idle_fixed"] = json!(true);
+    }
+    if deployment.adaptive_mixed_batches {
+        inventory["adaptive_mixed_batches"] = json!(true);
+    }
+    if let Some(slice) = deployment.batch_slice_ms {
+        inventory["batch_slice_ms"] = json!(slice);
     }
     if let Some(slice) = deployment.step_slice_ms {
         inventory["step_slice_ms"] = json!(slice);

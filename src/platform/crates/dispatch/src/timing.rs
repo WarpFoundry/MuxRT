@@ -234,6 +234,56 @@ impl Timings {
         });
     }
 
+    // A step estimate may extrapolate. A decision to split needs direct
+    // observations at all three widths and cannot use startup hints alone.
+    fn range(&self, stage: &Stage, width: usize, now: Instant) -> Option<(f64, f64)> {
+        let sample = self
+            .live
+            .iter()
+            .rev()
+            .find(|s| s.width == width && &s.stage == stage)?;
+        let n = sample.recent.len;
+        if n < 3 || now.saturating_duration_since(sample.last) >= FRESH {
+            return None;
+        }
+        let mut times = sample.recent.times;
+        times[..n].sort_unstable_by(f64::total_cmp);
+        let trim = usize::from(n == times.len());
+        Some((times[trim], times[n - 1 - trim]))
+    }
+
+    /// Compare an accepted prefix plus one peer with a common forward pass.
+    /// Different input sizes within a single phase are not a phase transition.
+    pub fn prefer_separate(
+        &self,
+        prefix: &Stage,
+        peer: &Stage,
+        combined: &Stage,
+        width: usize,
+        now: Instant,
+    ) -> bool {
+        let Point::Batch(BatchKind::Resume(_), Workload::Mixed(rows)) = &combined.point else {
+            return false;
+        };
+        let mut phases = rows.keys().filter_map(|shape| shape.phase.as_deref());
+        let Some(first) = phases.next() else {
+            return false;
+        };
+        if !phases.any(|phase| phase != first) {
+            return false;
+        }
+        let Some((best_combined, _)) = self.range(combined, width, now) else {
+            return false;
+        };
+        let Some((_, prefix_cost)) = self.range(prefix, width - 1, now) else {
+            return false;
+        };
+        let Some((_, peer_cost)) = self.range(peer, 1, now) else {
+            return false;
+        };
+        best_combined > prefix_cost + peer_cost
+    }
+
     // Do not swap a route based on one noisy completion or an expired profile.
     pub fn service_median(&self, stage: &Stage, now: Instant) -> Option<f64> {
         if let Some(s) = self.live.iter().rev().find(|s| &s.stage == stage) {
@@ -417,6 +467,33 @@ mod tests {
             profile.observe(stage.clone(), 1, ms);
         }
         assert_eq!(profile.estimate(&stage, 1), Some(4.));
+    }
+
+    #[test]
+    fn splitting_uses_matching_live_phase_widths_without_extrapolation() {
+        let check = |other: &str, prefix_width: usize, combined: [f64; 5]| {
+            let mut t = Timings::default();
+            let a = resume("first", 128);
+            let b = resume(other, 1);
+            let mut joined = a.clone();
+            joined.include(b.clone(), 3);
+            for ms in combined {
+                t.observe(a.clone(), prefix_width, 4.);
+                t.observe(b.clone(), 1, 1.);
+                t.observe(joined.clone(), 3, ms);
+            }
+            let now = Instant::now();
+            assert!(!t.prefer_separate(&a, &b, &joined, 3, now + FRESH));
+            let mut seeded = Timings::default();
+            assert!(seeded.seed(&t.snapshot(), Duration::ZERO));
+            assert!(!seeded.prefer_separate(&a, &b, &joined, 3, now));
+            t.prefer_separate(&a, &b, &joined, 3, now)
+        };
+        assert!(check("second", 2, [1., 7., 8., 7., 8.]));
+        assert!(!check("second", 1, [7.; 5]));
+        assert!(!check("first", 2, [7.; 5]));
+        assert!(!check("second", 2, [4., 4., 7., 7., 8.]));
+        assert!(!check("second", 2, [4., 4., 4., 4., 80.]));
     }
 
     fn resume(phase: &str, units: u64) -> Stage {

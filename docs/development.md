@@ -1,5 +1,7 @@
 # Development
 
+**First contribution idea** · Reproduce one supported chat example on another NVIDIA GPU. In your report include the exact model ID, GPU, driver, MuxRT revision, input length and the command you ran. Remove private prompts, paths and weights.
+
 Use the [source map](repository-layout.md) to locate the module responsible
 for the change. Keep model-specific state in the model implementation.
 

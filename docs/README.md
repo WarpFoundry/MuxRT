@@ -1,6 +1,14 @@
 # MuxRT documentation
 
-[Reference](reference/README.md) · [Archive](archive/README.md) · [Getting started](getting-started.md) · [Architecture](architecture.md) · [Models](supported-models.md) · [Benchmarks](benchmarks.md) · [Development](development.md)
+| I want to… | Start here |
+|---|---|
+| Run a local model | [First run and troubleshooting](getting-started.md) |
+| Check compatibility | [Supported models](supported-models.md) |
+| Understand the design | [Architecture](architecture.md) |
+| Compare performance and accuracy | [English measurements](measurements.md) · [中文实测](measurements.zh-CN.md) · [Method](benchmarks.md) |
+| Reproduce a result or contribute | [Development](development.md) |
+
+[Project home](../README.md) · [简体中文](../README.zh-CN.md) · [Reference](reference/README.md) · [Archive](archive/README.md)
 
 MuxRT runs BF16 autoregressive text models on one NVIDIA GPU. Start with the
 [decoder guide](graph-runtime.md) for the supported Linux distribution.

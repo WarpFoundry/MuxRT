@@ -1,5 +1,20 @@
 # Hyperflare 源码对照与自回归引擎实施策略
 
+## 实现状态（2026-12-26）
+
+以下对照限于已审阅的 Hyperflare b55f58a3 与配方 00a856af。MuxRT 不链接 Hyperflare，也不加载它的 Runtime Core。表中列出本项目独立实现和实测的范围。
+
+| 设计方向 | 目前验证到哪里 | 仍有的边界 |
+|---|---|---|
+| 离线准备，在线执行 | [AxonMill 双入口核验](https://github.com/WarpFoundry/AxonMill/blob/main/docs/hybrid.md)后输出权重和计划，MuxRT 负责调度和状态 | 已实测的双入口覆盖三个 Qwen3.5 规格 |
+| CUDA 图复用 | [本机捕获与回放](../src/plugins/devices/cuda/native/include/muxrt/cuda_graph.cuh)及[按请求形状管理缓存](../replays/evidence/graph-checkpoint/hyperflare-bf16/replay-admission/) | 暂不交付固定虚拟地址和完整设备图序列化 |
+| 开批与资源约束 | [混合请求测试](../replays/evidence/graph-checkpoint/hyperflare-design/)比较了受限开批和补位 | 个别请求等待时间上升，未证明跨请求打包预填充全面优于默认策略 |
+| 会话恢复与回收 | [安装包联验](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-73bcd188/)覆盖 35 组续写和 300 轮双模型取消、隔离、续写 | 测试覆盖指定组合，未覆盖任意设备迁移 |
+| 计划选择 | 已有精确长度筛选和[原始答案保留检查](https://github.com/WarpFoundry/AxonMill/tree/main/evidence/precision-interactions/source-selection) | 没有默认启用通用多计划自动切换 |
+| 精度与性能 | [4B 安装包复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/admission-4b-73bcd188/)通过 48 项延迟检查 | 两个题集共漏 4 题，逐题验收未通过 |
+
+下文按最初评审日期保留设计提案和实验顺序。正式验收依据[需求基线](requirements.md#hyperflare-基线验收)。
+
 2026-12-22。本文补充[架构调研](hyperflare-review.md)。参考引擎为 [NVIDIA/hyperflare-inference b55f58a3](https://github.com/NVIDIA/hyperflare-inference/blob/b55f58a3a2f5ee031d70876a5376d1da3d74133e/README.md)，参考配方为 [local-inference-lab/hyperflare-recipes 00a856af](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/README.md)。被评审的 MuxRT 版本为 da9d17f1，AxonMill 为 5509744。以下标为“提案”的内容尚未实现。两个参考仓库只供读源码、离线测试和独立基准使用。
 
 当前优先级见[第七节](#7阶段组合与提交边界)。

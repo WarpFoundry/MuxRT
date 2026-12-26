@@ -7,7 +7,15 @@ An extra correct answer cannot offset a lost reference answer.
 
 ## Latest comparisons
 
-The [installed graph results](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-graphs-5ea78f6a/) compare MuxRT 5ea78f6a with Hyperflare 0.7.8. The 0.8B reference ran live. The 2B and 4B comparisons reuse archived medians and use graph rounding. The [README](../README.md#local-benchmarks) summarizes all three sizes.
+The [full tables](measurements.md) and [中文实测](measurements.zh-CN.md) include historical settings. The Hyperflare reference used a [local BF16 recipe](../replays/evidence/graph-checkpoint/hyperflare-bf16/) to match KV precision. These figures do not describe the default upstream configuration.
+
+| Evidence | Scope | Result |
+|---|---|---|
+| [Three sizes](../replays/evidence/graph-checkpoint/hyperflare-bf16/fresh-panels-5ea78f6a/) | MuxRT 5ea78f6a | 143 of 144 timing checks passed. One 4B first-token check missed. |
+| [4B retest](../replays/evidence/graph-checkpoint/hyperflare-bf16/admission-4b-73bcd188/) | MuxRT 73bcd188 | 48 of 48 timing checks passed. One Hyperflare answer and three original BF16 answers were lost. |
+| [Device intervals](../replays/evidence/graph-checkpoint/hyperflare-bf16/device-73bcd188/) | All six imports | Prefill stream times and sampled worker memory, measured separately from service latency. |
+
+The two development and holdout panels contain 384 questions each. We reuse them for regression checks. Hyperflare scores varied across some runs. A higher total score cannot establish per-question retention.
 
 ## Previous default settings
 

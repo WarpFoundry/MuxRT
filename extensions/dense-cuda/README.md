@@ -1174,7 +1174,7 @@ activation quantization and asymmetric zero points are unsupported.
 
 ## Verification
 
-Build the archive using the [quick start](../../README.md#generate-text). Extract
+Build the archive using the [quick start](../../README.md#quick-start). Extract
 it and set APP to its root. The optional numerical test also needs g++, OpenMP,
 nlohmann JSON headers and jq. It checks eight greedy tokens each for six- and eighteen-token prompts
 using serial dense FP64 attention and an independent CPU forward. It shares

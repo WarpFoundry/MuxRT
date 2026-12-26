@@ -1,5 +1,7 @@
 # How a request runs
 
+A local checkpoint goes through native import once. Each new request then uses the [runtime](graph-runtime.md) to allocate a session and choose work for the GPU. [Hyperflare design notes](hyperflare-adoption.md) describe which ideas have been evaluated independently.
+
 ```mermaid
 flowchart TD
     W[Local weights] --> I[Native import]

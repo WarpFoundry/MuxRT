@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record six installed prefill and memory runs and the Qwen3.5-4B retest against Hyperflare. All 48 timing checks passed on 4B. Four previously correct answers were lost across the two panels.
+
 - Verify Qwen3.5-2B direct and exported text checkpoints on the 0.2.0 runtime. The original package guide listed eight checkpoints.
 - Add separate-run stage measurements for Qwen3.5-2B and 4B. Both miss some reference answers.
 

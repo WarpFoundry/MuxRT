@@ -1,5 +1,7 @@
 # MuxRT measurements
 
+For the current BF16 text comparison, start with the [benchmark guide](../docs/benchmarks.md) and the [complete measurements](../docs/measurements.md). The reports below retain their original build settings.
+
 Use the report matching your checkpoint and execution path. The five tests
 below answer different questions. Each uses one RTX 5060 Ti.
 

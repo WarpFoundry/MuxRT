@@ -1,29 +1,30 @@
 //! Warm dispatch costs. A sample measures one trip to a particular worker.
 use contracts::StepBatchGroup;
 use std::collections::{BTreeMap, VecDeque};
+use std::time::{Duration, Instant};
 
 // Compatibility permits co-execution. It does not imply equal cost.
 // Bucket validated per-row work by powers of two to bound fragmentation.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Hash, Eq, PartialOrd, Ord)]
 pub(crate) struct Shape {
     phase: Option<String>,
     scale: Option<u32>,
     padded: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Hash, Eq)]
 pub(crate) enum Workload {
     Uniform(Shape),
     Mixed(BTreeMap<Shape, usize>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Hash, Eq)]
 pub(crate) enum BatchKind {
     Opening,
     Resume(StepBatchGroup),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Hash, Eq)]
 pub(crate) enum Point {
     Open,
     OpenRows(u32),
@@ -32,7 +33,7 @@ pub(crate) enum Point {
     Phase(Option<String>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Hash, Eq)]
 pub(crate) struct Stage {
     pub task: String,
     pub point: Point,
@@ -118,32 +119,96 @@ impl Recent {
 }
 
 struct Sample {
+    last: Instant,
     recent: Recent,
     stage: Stage,
     width: usize,
     ms: f64,
 }
 
+// A timing key is advisory and confined to one host build and deployment.
+// Avoid retaining worker-defined strings (including opaque batch keys) on disk.
+fn timing_key(stage: &Stage, width: usize) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    (stage, width).hash(&mut hasher);
+    hasher.finish()
+}
+
+const MAX_SHAPES: usize = 256;
+const FRESH: Duration = Duration::from_secs(600);
+
 #[derive(Default)]
-pub(crate) struct Timings(VecDeque<Sample>);
+pub(crate) struct Timings {
+    live: VecDeque<Sample>,
+    seeds: BTreeMap<u64, (f64, Instant)>,
+}
 
 impl Timings {
+    pub(crate) fn updated(&self) -> Option<Instant> {
+        self.live.back().map(|s| s.last)
+    }
+
+    pub(crate) fn snapshot(&self) -> Vec<(u64, f64, u64)> {
+        self.live
+            .iter()
+            .filter_map(|s| {
+                let age = s.last.elapsed();
+                (s.recent.len >= 3 && age < FRESH)
+                    .then(|| (timing_key(&s.stage, s.width), s.ms, age.as_millis() as u64))
+            })
+            .collect()
+    }
+
+    pub(crate) fn seed(&mut self, rows: &[(u64, f64, u64)], elapsed: Duration) -> bool {
+        if !self.live.is_empty()
+            || !self.seeds.is_empty()
+            || rows.is_empty()
+            || rows.len() > MAX_SHAPES
+        {
+            return false;
+        }
+        let now = Instant::now();
+        let mut seeds = BTreeMap::new();
+        for &(key, ms, age) in rows {
+            if !ms.is_finite() || ms <= 0. || ms > FRESH.as_millis() as f64 {
+                return false;
+            }
+            let Some(left) = FRESH.checked_sub(elapsed.saturating_add(Duration::from_millis(age)))
+            else {
+                continue;
+            };
+            if !left.is_zero() && seeds.insert(key, (ms, now + left)).is_some() {
+                return false;
+            }
+        }
+        self.seeds = seeds;
+        !self.seeds.is_empty()
+    }
     pub fn observe(&mut self, stage: Stage, width: usize, ms: f64) {
         if width == 0 || !ms.is_finite() || ms <= 0. {
             return;
         }
+        if !self.seeds.is_empty() {
+            self.seeds.remove(&timing_key(&stage, width));
+        }
         let previous = self
-            .0
+            .live
             .iter()
             .rposition(|s| s.width == width && s.stage == stage)
-            .and_then(|index| self.0.remove(index));
-        let mut recent = previous.map(|s| s.recent).unwrap_or_default();
+            .and_then(|index| self.live.remove(index));
+        let last = Instant::now();
+        let mut recent = previous
+            .filter(|s| last.duration_since(s.last) < FRESH)
+            .map(|s| s.recent)
+            .unwrap_or_default();
         let ms = recent.record(ms);
         // Shape-dependent compatibility keys can change throughout a long-lived service.
-        if self.0.len() == 256 {
-            self.0.pop_front();
+        if self.live.len() == MAX_SHAPES {
+            self.live.pop_front();
         }
-        self.0.push_back(Sample {
+        self.live.push_back(Sample {
+            last,
             stage,
             width,
             ms,
@@ -152,9 +217,13 @@ impl Timings {
     }
 
     pub fn estimate(&self, stage: &Stage, width: usize) -> Option<f64> {
+        self.estimate_inner(stage, width, true)
+    }
+
+    fn estimate_inner(&self, stage: &Stage, width: usize, allow_seed: bool) -> Option<f64> {
         // Until this width has run, extrapolate only from the nearest smaller observed width.
         let mut nearest: Option<&Sample> = None;
-        for sample in self.0.iter().rev() {
+        for sample in self.live.iter().rev() {
             if sample.width <= width
                 && nearest.is_none_or(|best| best.width < sample.width)
                 && &sample.stage == stage
@@ -162,6 +231,14 @@ impl Timings {
                 nearest = Some(sample);
                 if sample.width == width {
                     break;
+                }
+            }
+        }
+        // Restored costs never extrapolate to new widths or enter live smoothing.
+        if allow_seed && !self.seeds.is_empty() && nearest.is_none_or(|s| s.width != width) {
+            if let Some(&(ms, expires)) = self.seeds.get(&timing_key(stage, width)) {
+                if Instant::now() < expires {
+                    return Some(ms);
                 }
             }
         }
@@ -175,12 +252,13 @@ impl Timings {
         };
         rows.iter()
             .map(|(row, &count)| {
-                self.estimate(
+                self.estimate_inner(
                     &Stage {
                         task: stage.task.clone(),
                         point: Point::Batch(group.clone(), Workload::Uniform(row.clone())),
                     },
                     count,
+                    false,
                 )
             })
             .sum()
@@ -189,6 +267,42 @@ impl Timings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn priors_match_only_exact_shapes_and_yield_to_the_first_live_turn() {
+        let mut old = Timings::default();
+        let stage = resume("decode", 7);
+        for ms in [10., 11.] {
+            old.observe(stage.clone(), 2, ms);
+        }
+        assert!(old.snapshot().is_empty());
+        old.observe(stage.clone(), 2, 9.);
+        let rows = old.snapshot();
+        let mut next = Timings::default();
+        assert!(next.seed(&rows, Duration::ZERO));
+        assert_eq!(next.estimate(&stage, 2), Some(10.));
+        assert_eq!(next.estimate(&stage, 3), None);
+        assert_eq!(next.estimate(&resume("decode", 8), 2), None);
+        assert_eq!(next.estimate(&resume("prefill", 7), 2), None);
+        assert!(next.snapshot().is_empty());
+        assert!(next.updated().is_none());
+        next.observe(stage.clone(), 2, 1.);
+        assert_eq!(next.estimate(&stage, 2), Some(1.));
+        assert!(!next.seed(&rows, Duration::ZERO));
+        assert!(next.snapshot().is_empty());
+    }
+
+    #[test]
+    fn invalid_or_expired_priors_do_not_partially_install() {
+        let mut t = Timings::default();
+        for bad in [0., -1., f64::NAN, f64::INFINITY, 1e12] {
+            assert!(!t.seed(&[(1, 1., 0), (2, bad, 0)], Duration::ZERO));
+        }
+        assert!(!t.seed(&[(1, 1., 0), (1, 2., 0)], Duration::ZERO));
+        assert!(!t.seed(&[(1, 1., 0)], FRESH));
+        assert!(!t.seed(&[(1, 1., u64::MAX)], Duration::MAX));
+        assert!(t.seed(&[(1, 1., 0), (2, 2., 2000)], FRESH - Duration::from_secs(1)));
+        assert_eq!(t.seeds.len(), 1);
+    }
     use super::*;
     #[test]
     fn isolated_stalls_do_not_hide_a_sustained_cost_change() {
@@ -264,6 +378,15 @@ mod tests {
         mixed.include(other.clone(), 2);
         mixed.include(large.clone(), 3);
         assert_eq!(timings.estimate(&mixed, 3), None);
+        let mut restored = Timings::default();
+        assert!(restored.seed(
+            &[
+                (timing_key(&other, 2), 6., 0),
+                (timing_key(&large, 1), 20., 0)
+            ],
+            Duration::ZERO
+        ));
+        assert_eq!(restored.estimate(&mixed, 3), None);
         timings.observe(other.clone(), 1, 3.);
         assert_eq!(timings.estimate(&mixed, 3), Some(26.));
         timings.observe(mixed.clone(), 3, 22.);

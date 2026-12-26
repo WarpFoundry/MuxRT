@@ -418,7 +418,7 @@ fn read_input_equals<'de, D: serde::Deserializer<'de>>(
 }
 
 /// A model's opaque key and the unkeyed group from older workers are distinct.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum StepBatchGroup {
     Key(String),
     Unkeyed,

@@ -3,6 +3,7 @@ mod actor;
 mod events;
 mod host_cpu;
 mod model_directory;
+mod priors;
 mod providers;
 mod relocation;
 mod startup;
@@ -115,6 +116,7 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
         mut probes,
         release_routes,
     } = prepared;
+    let mut timing_cache = priors::Cache::start(&root, &mut core);
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     #[cfg(feature = "opening-replay")]
     let replay = std::env::var_os("MUXRT_REPLAY_OPENING").is_some_and(|v| v == "fill");
@@ -386,6 +388,9 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
                     sampler.refresh_after(*receipt);
                 }
             }
+        }
+        if let Some(cache) = timing_cache.as_mut() {
+            cache.flush(&core, drain && core.idle());
         }
         if drain && core.idle() {
             // Signal all workers before waiting so device teardown overlaps across plans.

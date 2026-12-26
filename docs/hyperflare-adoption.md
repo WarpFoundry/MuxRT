@@ -2,13 +2,14 @@
 
 ## 实现状态（2026-12-26）
 
-以下对照限于已审阅的 Hyperflare b55f58a3 与配方 00a856af。MuxRT 不链接 Hyperflare，也不加载它的 Runtime Core。表中列出本项目独立实现和实测的范围。
+初次对照使用 Hyperflare b55f58a3 与配方 00a856af，成本缓存补充审阅 22853e75。MuxRT 不链接 Hyperflare，也不加载它的 Runtime Core。表中列出本项目独立实现和实测的范围。
 
 | 设计方向 | 目前验证到哪里 | 仍有的边界 |
 |---|---|---|
 | 离线准备，在线执行 | [AxonMill 双入口核验](https://github.com/WarpFoundry/AxonMill/blob/main/docs/hybrid.md)后输出权重和计划，MuxRT 负责调度和状态 | 已实测的双入口覆盖三个 Qwen3.5 规格 |
 | CUDA 图复用 | [本机捕获与回放](../src/plugins/devices/cuda/native/include/muxrt/cuda_graph.cuh)及[按请求形状管理缓存](../replays/evidence/graph-checkpoint/hyperflare-bf16/replay-admission/) | 暂不交付固定虚拟地址和完整设备图序列化 |
 | 开批与资源约束 | [混合请求测试](../replays/evidence/graph-checkpoint/hyperflare-design/)比较了受限开批和补位 | 个别请求等待时间上升，未证明跨请求打包预填充全面优于默认策略 |
+| 调度耗时反馈 | [预填充长度分组与中位数](../replays/evidence/graph-checkpoint/opening-costs/)和[跨进程恢复](../replays/evidence/graph-checkpoint/timing-priors/)已在三个规格上验证 | 仅缓存匹配组合的近期耗时，多并发收益待测 |
 | 会话恢复与回收 | [安装包联验](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-73bcd188/)覆盖 35 组续写和 300 轮双模型取消、隔离、续写 | 测试覆盖指定组合，未覆盖任意设备迁移 |
 | 计划选择 | 已有精确长度筛选和[原始答案保留检查](https://github.com/WarpFoundry/AxonMill/tree/main/evidence/precision-interactions/source-selection) | 没有默认启用通用多计划自动切换 |
 | 精度与性能 | [4B 安装包复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/admission-4b-73bcd188/)通过 48 项延迟检查 | 两个题集共漏 4 题，逐题验收未通过 |

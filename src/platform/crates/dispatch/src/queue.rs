@@ -1067,3 +1067,28 @@ impl Dispatcher {
             && !self.residents.values().any(|r| r.prewarming)
     }
 }
+
+impl Dispatcher {
+    /// Latest local observation. Restored hints never mark a plan dirty.
+    pub fn timing_updated(&self, plan: usize) -> Option<std::time::Instant> {
+        self.measured.get(&plan)?.updated()
+    }
+
+    /// Export only confirmed warm measurements, excluding unverified startup priors.
+    pub fn timing_priors(&self, plan: usize) -> Vec<(u64, f64, u64)> {
+        self.measured
+            .get(&plan)
+            .map(Timings::snapshot)
+            .unwrap_or_default()
+    }
+
+    /// Seed an otherwise empty plan with exact-shape cost hints from this deployment.
+    pub fn seed_timing_priors(
+        &mut self,
+        plan: usize,
+        rows: &[(u64, f64, u64)],
+        age: std::time::Duration,
+    ) -> bool {
+        plan < self.catalog.plans.len() && self.measured.entry(plan).or_default().seed(rows, age)
+    }
+}

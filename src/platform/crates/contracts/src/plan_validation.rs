@@ -36,6 +36,10 @@ impl Plan {
         );
         for (task, rule) in &self.open_batch_work {
             ensure!(
+                !rule.pack || !rule.padded,
+                "packed openings require additive work"
+            );
+            ensure!(
                 self.tasks.contains(task)
                     && (self.batch.get(task).is_some_and(|w| *w > 1)
                         || self.open_batch.contains(task))

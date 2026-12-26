@@ -24,8 +24,8 @@ impl Dispatcher {
     }
 
     /// Read-only comparison before coalescing a freshly reserved opening.
-    /// Return admitted IDs, never an executable action or a grant. Live coalescing
-    /// still requires the contiguous ticket prefix, including for traced jobs.
+    /// Return admitted IDs, never an executable action or a grant. This greedy
+    /// preview is independent of the optional packed-round policy.
     pub fn preview_opening(&self, action: &Action) -> Option<Vec<String>> {
         let Action::Step {
             plan,
@@ -76,6 +76,21 @@ impl Dispatcher {
         let Some(rows) = self.batch_candidates::<FILL>(*plan, id, resume) else {
             return action;
         };
+        // Time or memory can invalidate a whole packing proposal. Never
+        // commit a partial bypass that lost its predicted round saving.
+        let fallback = rows.fallback.map(|keep| Candidates {
+            budget: rows.budget,
+            first: rows.first,
+            peers: rows.peers[..keep].to_vec(),
+            fallback: None,
+        });
+        let proposed = rows.peers.len() + 1;
+        let mut decision = self.admit_batch(*plan, *cold, resume, rows);
+        if let Some(prefix) = fallback {
+            if decision.jobs.len() != proposed {
+                decision = self.admit_batch(*plan, *cold, resume, prefix);
+            }
+        }
         let Decision {
             jobs,
             workspace,
@@ -83,7 +98,7 @@ impl Dispatcher {
             estimate_ms,
             window,
             tier,
-        } = self.admit_batch(*plan, *cold, resume, rows);
+        } = decision;
         let r = self.residents.get_mut(plan).unwrap();
         r.dispatch_width = jobs.len();
         r.estimate_ms = estimate_ms;
@@ -119,6 +134,7 @@ impl Dispatcher {
             first,
             peers,
             mut budget,
+            ..
         } = rows;
         let eligible_width = peers.len().min(budget.remaining()) + 1;
         let p = &self.catalog.plans[plan];

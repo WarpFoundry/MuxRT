@@ -147,6 +147,9 @@ pub struct MemoryProfile {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpeningWork {
+    /// Allow a bounded reordering only when it reduces packed opening rounds.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pack: bool,
     /// Input array selected by the package, in elements per row.
     pub pointer: String,
     pub limit: std::num::NonZeroU64,

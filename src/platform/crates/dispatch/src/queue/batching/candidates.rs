@@ -14,6 +14,7 @@ impl Row for Entry {
 }
 
 pub(super) struct Candidates<'a> {
+    pub fallback: Option<usize>,
     pub budget: instance_batch::Budget<'a>,
     pub first: &'a Entry,
     pub peers: Vec<&'a Entry>,
@@ -79,6 +80,7 @@ impl Dispatcher {
                 peers.truncate(p.initial_batch_limit(&first.job.task) - 1);
             }
         }
+        let mut fallback = None;
         if !resume {
             if let Some(rule) = p.open_batch_work.get(&first.job.task) {
                 if FILL {
@@ -89,11 +91,34 @@ impl Dispatcher {
                 } else {
                     let inputs = std::iter::once(&first.job.input)
                         .chain(peers.iter().map(|peer| &peer.job.input));
-                    peers.truncate(instance_batch::opening_width(rule, inputs).saturating_sub(1));
+                    let keep =
+                        instance_batch::opening_width(rule, inputs.clone()).saturating_sub(1);
+                    let mask = if rule.pack
+                        && keep + 1 < peers.len()
+                        && first.job.deadline_ms.is_none()
+                        && peers.iter().all(|e| e.job.deadline_ms.is_none())
+                        && p.execution_tiers.is_empty()
+                        && p.batch_resident_mib.is_empty()
+                    {
+                        instance_batch::packed_opening(rule, inputs)
+                    } else {
+                        None
+                    };
+                    if let Some(mask) = mask {
+                        let mut i = 0;
+                        peers.retain(|_| {
+                            i += 1;
+                            mask & (1 << i) != 0
+                        });
+                        fallback = Some(keep);
+                    } else {
+                        peers.truncate(keep);
+                    }
                 }
             }
         }
         Some(Candidates {
+            fallback,
             first,
             peers,
             budget,

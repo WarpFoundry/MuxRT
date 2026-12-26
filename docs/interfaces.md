@@ -53,6 +53,18 @@ Rust 应用使用 muxrt crate。C++ 工作进程使用原生头文件与 ABI 1 �
 {"max_sessions":4,"step_batch":{"generate":4},"open_batch":["generate"],"open_batch_limit":{"generate":2},"open_batch_expand":{"generate":{"pointer":"/input_ids","min_items":2,"max_items":128}}}
 ```
 
+### 有行数上限时的预填充分组
+
+支持不等长输入的执行器可以用 `open_batch_work` 限制一批的总行数。`pack` 默认关闭，下面的 256 仅为示例，不应覆盖设备已有的较大可用预算。
+
+```json
+{"open_batch_work":{"generate":{"pointer":"/input_ids","limit":256,"padded":false,"pack":true}}}
+```
+
+启用后，在当前可用批宽内最多检查八条同优先级请求。保留队首及按票序能装下的连续请求，尝试将后面的请求放入首批。仅当剩余请求按票序处理时预计能减少批次，才允许补位。候选窗口超过八条、长度未知、单条超出预算、窗口含时限、计划有执行分级或按批宽追加常驻显存时沿用连续顺序。补位方案仍需整体通过显存和时间检查，不能完整接纳时退回原顺序。未选请求保留票号。此选项不能与 `padded:true` 组合。
+
+例如 128、192、64、64 行在 256 行预算下可分成 128+64 与 192+64 两批。第二条请求需要多等首批的 64 行计算。适用于已有严格总行数约束且多个请求同时就绪的场合。[实测](../replays/evidence/graph-checkpoint/packed-openings/)同时记录了逐条提交时的表现。
+
 ## 流式输出
 
 多步插件可以在已提交的步骤中用 `delta` 返回一条非空 JSON 更新。插件定义开启条件和数据结构。调度器按照请求 ID 转发更新，保留会话和回复通道。收到 `input_boundary` 时优先进入等待输入状态，收到 `output` 时优先完成请求。已取消和超时的请求丢弃迟到的更新，已经交付的内容无法撤回。

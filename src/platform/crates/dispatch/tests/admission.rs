@@ -6686,6 +6686,9 @@ fn opening_work_requires_a_batchable_task_and_valid_selector() {
     assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
     cat.plans[0].batch.insert("test".into(), 2);
     assert!(cat.plans[0].validate_stage_placement(&cat).is_ok());
+    cat.plans[0].open_batch_work.get_mut("test").unwrap().pack = true;
+    assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
+    cat.plans[0].open_batch_work.get_mut("test").unwrap().pack = false;
     cat.plans[0]
         .open_batch_work
         .get_mut("test")
@@ -7341,4 +7344,82 @@ fn absent_route_is_distinct_from_an_oversized_deployment() {
     d.catalog.devices.insert("gpu".into(), 10);
     let full = d.add(job("two", "large", 0)).unwrap_err();
     assert!(full.to_string().contains("physical device capacity"));
+}
+
+#[test]
+fn bounded_pack_preserves_the_leader_and_keeps_the_skipped_ticket() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 65);
+    p.max_sessions = std::num::NonZeroUsize::new(4);
+    p.open_batch.insert("test".into());
+    p.step_batch.insert("test".into(), 4);
+    p.open_batch_work = serde_json::from_value(json!({
+        "test":{"pointer":"/data","limit":256,"padded":false,"pack":true}
+    }))
+    .unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for (id, n) in [("a", 128), ("b", 192), ("c", 64), ("d", 64), ("e", 32)] {
+        let mut r = job(id, "large", 0);
+        r.input = json!({"data":vec![1;n]});
+        d.add(r).unwrap();
+    }
+    let first = step(&mut d, "a");
+    let batch = d.coalesce(first);
+    let Action::Batch { jobs, .. } = &batch else {
+        panic!("expected packed opening")
+    };
+    assert_eq!(
+        jobs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["a", "c"]
+    );
+    let replies = jobs
+        .iter()
+        .map(|_| Ok(serde_json::from_value(json!({"phase":"done","output":1})).unwrap()))
+        .collect();
+    assert_eq!(d.finish_batch(&batch, replies, 1.).len(), 2);
+    let next = step(&mut d, "b");
+    let Action::Batch { jobs, .. } = d.coalesce(next) else {
+        panic!("expected next prefix")
+    };
+    assert_eq!(
+        jobs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["b", "d"]
+    );
+}
+
+#[test]
+fn packed_rounds_do_not_commit_partial_bypasses_or_cross_deadlines() {
+    for (resident, slice, timed) in [(65, Some(25), false), (81, None, false), (65, None, true)] {
+        let mut cat = catalog();
+        cat.batch_slice_ms = slice.and_then(std::num::NonZeroU64::new);
+        let p = &mut cat.plans[0];
+        p.resident_mib.insert("gpu".into(), resident);
+        p.max_sessions = std::num::NonZeroUsize::new(4);
+        p.batch.insert("test".into(), 4);
+        p.step_ms = 10;
+        p.open_batch_work = serde_json::from_value(json!({
+            "test":{"pointer":"/data","limit":256,"padded":false,"pack":true}
+        }))
+        .unwrap();
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for (id, n) in [("a", 32), ("b", 256), ("c", 96), ("d", 128)] {
+            let mut r = job(id, "large", 0);
+            r.input = json!({"data":vec![1;n]});
+            d.add(r).unwrap();
+        }
+        let first = step(&mut d, "a");
+        if timed {
+            // Replace a waiting row by a deadline-bearing request.
+            d.cancel("d").unwrap();
+            let mut r = job("timed", "large", 0);
+            r.input = json!({"data":vec![1;128]});
+            r.deadline_ms = Some(1000);
+            d.add(r).unwrap();
+        }
+        assert!(
+            matches!(d.coalesce(first), Action::Step { .. }),
+            "resident={resident} slice={slice:?} timed={timed}"
+        );
+    }
 }

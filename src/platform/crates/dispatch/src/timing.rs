@@ -26,6 +26,7 @@ pub(crate) enum BatchKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Point {
     Open,
+    OpenRows(u32),
     Batch(BatchKind, Workload),
     Input { end: bool, phase: Option<String> },
     Phase(Option<String>),

@@ -709,6 +709,8 @@ public:
                         {"pointer","/input_ids"},{"limit",shape.rows()},{"padded",false}};
             }
         }
+        if (!description["target"].contains("open_batch"))
+            description["target"]["opening_timing_input"]["generate"]="/input_ids";
         return description;
     }
 };

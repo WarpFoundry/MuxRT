@@ -421,3 +421,46 @@ fn a_worker_stall_does_not_reverse_priority_but_a_new_regime_does() {
         step(&mut d, expected);
     }
 }
+
+#[test]
+fn single_openings_use_declared_array_lengths_without_enabling_batches() {
+    let mut c = catalog();
+    let plan = &mut c.plans[0];
+    plan.opening_timing_input
+        .insert("test".into(), "/data/rows".into());
+    let mut d = Dispatcher::new(c, Box::new(MeasuredInteractive)).unwrap();
+    let mut measure = |n: usize, ms: f64| {
+        let mut request = job("row", "large", 0);
+        request.input = json!({"data":{"rows":vec![0; n]}});
+        d.add(request).unwrap();
+        let action = step(&mut d, "row");
+        let output = serde_json::from_value(json!({"phase":"done","output":true})).unwrap();
+        let (_, reply) = d.complete(&action, output, ms).unwrap();
+        reply["trace"][0]["estimated_step_ms"].clone()
+    };
+    assert!(measure(8, 90.).is_null()); // Cold load.
+    assert!(measure(8, 2.).is_null());
+    assert!(measure(32, 12.).is_null());
+    assert_eq!(measure(10, 3.), 2.);
+    assert_eq!(measure(63, 10.), 12.);
+    assert!(measure(0, 1.).is_null());
+    assert!(measure(64, 15.).is_null());
+}
+
+#[test]
+fn invalid_timing_selectors_are_rejected_before_dispatch() {
+    for (task, path, batch) in [
+        ("test", "missing-slash", 1),
+        ("other", "/a", 1),
+        ("test", "/a", 2),
+    ] {
+        let mut c = catalog();
+        c.plans[0]
+            .opening_timing_input
+            .insert(task.into(), path.into());
+        if batch > 1 {
+            c.plans[0].batch.insert("test".into(), batch);
+        }
+        assert!(Dispatcher::new(c, Box::new(Interactive)).is_err());
+    }
+}

@@ -261,6 +261,9 @@ pub struct Plan {
     /// Scheduling ceiling for the ordered initial batch, including terminal forwards.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub open_batch_work: BTreeMap<String, OpeningWork>,
+    /// Per-task array pointer for forecasting unbatched opening cost only.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub opening_timing_input: BTreeMap<String, String>,
     #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,

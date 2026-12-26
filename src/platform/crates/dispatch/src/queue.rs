@@ -105,6 +105,13 @@ impl Entry {
     // A request may have multiple candidate plans with different input
     // selectors. Resolve the timing key only against the plan being costed.
     fn opening_stage(&self, plan: &Plan) -> Option<Stage> {
+        if let Some(pointer) = plan.opening_timing_input.get(&self.job.task) {
+            let rows = self.job.input.pointer(pointer)?.as_array()?.len();
+            return Some(Stage {
+                task: self.job.task.clone(),
+                point: Point::OpenRows(rows.checked_ilog2()?),
+            });
+        }
         let rule = plan.open_batch_work.get(&self.job.task)?;
         let units = rule.units(&self.job.input)?;
         Some(Stage {

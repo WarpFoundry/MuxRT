@@ -43,6 +43,15 @@ impl Plan {
                 "open_batch_work requires a batchable opening task and a valid input pointer"
             );
         }
+        for (task, pointer) in &self.opening_timing_input {
+            ensure!(
+                self.tasks.contains(task)
+                    && !self.open_batch.contains(task)
+                    && self.batch.get(task).is_none_or(|width| *width <= 1)
+                    && crate::valid_input_pointer(pointer),
+                "opening_timing_input requires an unbatched opening task and a valid input pointer"
+            );
+        }
         self.validate_state_spec()?;
         self.validate_execution_plan()?;
         self.placed_composition(catalog).map(drop)

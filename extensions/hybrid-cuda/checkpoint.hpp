@@ -248,6 +248,7 @@ struct Checkpoint {
         auto& s=shape;
         Json result={{"files",files},{"target",{
             {"context",s.context},{"chunk",s.chunk},{"max_sessions",s.sessions},
+            {"opening_timing_input",{{"generate","/input_ids"}}},
             {"step_batch",{{"generate",s.sessions}}},{"state_spec",s.layout()},
             {"resident_mib",{{"$device",CudaFixedPool::resident_mib(bytes)},{"cpu:0",128}}},
             {"work_mib",{{"$device",16}}},{"session_mib",{{"$device",(session_bytes+1048575)/1048576}}}

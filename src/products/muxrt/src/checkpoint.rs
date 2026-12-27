@@ -12,6 +12,8 @@ use std::{
 
 #[derive(Deserialize)]
 pub(super) struct Profile {
+    #[serde(default)]
+    source_sha256: BTreeMap<String, String>,
     abi: u32,
     #[serde(default)]
     matches: BTreeMap<String, Value>,
@@ -46,6 +48,32 @@ pub(super) fn filename(name: &str) -> Result<()> {
         Path::new(name).file_name() == Some(name.as_ref()),
         "invalid checkpoint filename {name:?}"
     );
+    Ok(())
+}
+
+fn verify_sources(root: &Path, hashes: &BTreeMap<String, String>) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    for (name, expected) in hashes {
+        for component in name.split('/') {
+            filename(component)?;
+        }
+        let path = root.join(name);
+        ensure!(path.is_file(), "missing pinned source {name}");
+        let mut src = fs::File::open(&path)?;
+        let mut digest = Sha256::new();
+        let mut buf = vec![0; 1 << 20];
+        loop {
+            let count = std::io::Read::read(&mut src, &mut buf)?;
+            if count == 0 {
+                break;
+            }
+            digest.update(&buf[..count]);
+        }
+        ensure!(
+            format!("{:x}", digest.finalize()) == *expected,
+            "source digest mismatch for {name}"
+        );
+    }
     Ok(())
 }
 
@@ -208,6 +236,7 @@ pub(super) fn package(
     let config: Value = read(&checkpoint.join(metadata))
         .context("expected checkpoint config.json or model_index.json")?;
     let (folder, profile) = select(plugins, &config)?;
+    verify_sources(checkpoint, &profile.source_sha256)?;
     let release = out.join("package");
     fs::create_dir(&release)?;
     let staged = release.join("plugin.json");
@@ -287,6 +316,22 @@ pub(super) fn stage_for(dest: &Path) -> Result<tempfile::TempDir> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn verify_plan_sources() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        fs::create_dir(root.path().join("nested"))?;
+        let file = root.path().join("nested/input");
+        fs::write(&file, b"abc")?;
+        let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let check =
+            |name: &str| verify_sources(root.path(), &BTreeMap::from([(name.into(), hash.into())]));
+        check("nested/input")?;
+        assert!(check("nested/../nested/input").is_err());
+        assert!(check("missing").is_err());
+        fs::write(&file, b"abd")?;
+        assert!(check("nested/input").is_err());
+        Ok(())
+    }
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 

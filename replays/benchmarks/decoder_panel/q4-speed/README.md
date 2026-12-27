@@ -80,7 +80,7 @@ Use the same GPU UUID and sampling procedure for each arm.
 c++ -std=c++17 -O2 -I../../../../src/plugins/devices/cuda/native/include \
     resources.cpp -ldl -o "$WORK/resources"
 "$WORK/resources" "$ROOT_PID" "$GPU_UUID" > "$WORK/resources.jsonl"
-jq -s '{samples:length, peak_sampled_rss:map(.rss)|max,
+jq -s '{samples:length, incomplete:map(select(.rss==null))|length, peak_sampled_rss:map(.rss)|max,
         peak_sampled_vram:map(.vram)|max, peak_sampled_swap:map(.swap)|max}' \
     "$WORK/resources.jsonl"
 ```
@@ -94,3 +94,8 @@ also has its own peak RSS, logical read count (rchar) and storage reads
 (read_bytes). Compare deltas for the same live PID and start ticks. Do not
 sum child and parent I/O after child exit. Verify that the measured worker
 is present and its VRAM is reported before interpreting results.
+
+If a process disappears or a counter cannot be read, the row retains the
+available per-process values, records the affected PID in `missing` and
+leaves aggregate fields null. Inspect incomplete samples and timestamp
+gaps. A maximum over available rows can underestimate the peak.

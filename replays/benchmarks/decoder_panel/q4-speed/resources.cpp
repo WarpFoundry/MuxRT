@@ -64,23 +64,39 @@ int main(int argc,char** argv) try {
         descendants(root,pids);
         auto gpu=driver.usage(device,true);
         Bytes rss=0,vram=0,swap=0;
-        Json samples=Json::object();
+        Json samples=Json::object(),missing=Json::object();
         for (unsigned pid:pids) {
-            const auto born=identity(pid);
-            if (born.empty()) continue;
             auto key=std::to_string(pid),base="/proc/"+key;
-            auto status=contents(base+"/status"),io=contents(base+"/io");
-            if (identity(pid)!=born) continue;
-            auto r=field(status,"VmRSS")*1024,s=field(status,"VmSwap")*1024;
-            auto g=gpu.value(key,Bytes(0));
-            rss+=r; swap+=s; vram+=g;
-            samples[key]={{"start_ticks",born},{"rss",r},{"swap",s},{"vram",g},
-                          {"peak_rss",field(status,"VmHWM")*1024},{"read_bytes",field(io,"read_bytes")},
-                          {"rchar",field(io,"rchar")}};
+            const auto born=identity(pid);
+            if (born.empty()) {
+                missing[key]="exited before sampling";
+                continue;
+            }
+            try {
+                auto status=contents(base+"/status"),io=contents(base+"/io");
+                if (identity(pid)!=born) {
+                    missing[key]="exited during sampling";
+                    continue;
+                }
+                auto r=field(status,"VmRSS")*1024,s=field(status,"VmSwap")*1024;
+                auto g=gpu.value(key,Bytes(0));
+                samples[key]={{"start_ticks",born},{"rss",r},{"swap",s},{"vram",g},
+                              {"peak_rss",field(status,"VmHWM")*1024},{"read_bytes",field(io,"read_bytes")},
+                              {"rchar",field(io,"rchar")}};
+                rss+=r; swap+=s; vram+=g;
+            } catch (const std::runtime_error& e) {
+                missing[key]=e.what();
+            }
         }
         if (identity(root)!=start) break;
-        std::cout<<Json{{"mono_ns",mono},{"root",root},{"gpu",argv[2]},{"processes",samples},
-                        {"rss",rss},{"swap",swap},{"vram",vram}}.dump()<<std::endl;
+        Json row={{"mono_ns",mono},{"root",root},{"gpu",argv[2]},{"processes",samples},{"missing",missing},
+                  {"rss",nullptr},{"swap",nullptr},{"vram",nullptr}};
+        if (missing.empty()) {
+            row["rss"]=rss;
+            row["swap"]=swap;
+            row["vram"]=vram;
+        }
+        std::cout<<row.dump()<<std::endl;
         if (!std::cout) throw std::runtime_error("cannot save sample");
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }

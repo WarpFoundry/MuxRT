@@ -7,7 +7,7 @@ on 2026-12-27. No paired performance or quality result exists yet.
 | Check | Evidence | Status |
 |---|---|---|
 | Original checkpoint | All nine local shard SHA-256 hashes match the [NVIDIA source revision](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/fffdb878884da620f04712f9f7c787ef8c5cd546). The local index lists 127,184 tensors and 34,306,570,716 bytes. | Source pinned |
-| Flare 0.7.8 | Verified the signed deployment and 23 files for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Full tensor equivalence and runtime output pending |
+| Flare 0.7.8 | Verified the signed deployment and 23 files for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Text weight checks below, runtime output pending |
 | MuxRT | Host built from 837bc441 with the 73bcd188 runtime plugin bundle. Import returned `no installed native plugin for "qwen4_moe"` for `Qwen4MoeForConditionalGeneration`. | Optional CUDA plugin tested separately below |
 | Accuracy and performance | Both engines must generate under matched settings before measurements count. | Unmeasured |
 
@@ -264,8 +264,8 @@ bash replays/evidence/graph-checkpoint/qwen4-fp4-local/verify-deployment.sh "$FL
 
 Inspection does not trust a key for execution or launch a server.
 The preparation record names the repository but leaves the checkpoint
-revision empty. DFlash2 appears in the export command. Both effective
-runtime settings and target tensor equivalence need separate checks.
+revision empty. DFlash2 appears in the export command. Effective
+runtime settings still need a live check.
 
 After signature verification, compare the inline lookup metadata using
 the v2 field definitions from [Flare core.proto](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/proto/core.proto).
@@ -280,5 +280,50 @@ g++ -O1 -std=c++17 -Isrc/platform/native/include "$evidence/verify-lookup.cpp" -
 The global scale matched as four original FP32 bytes. The deployment
 uses the same vocabulary without remapping and the same EOS handling,
 16 head orders, multipliers, moduli and offsets. This completes the
-lookup comparison only. Weight equivalence for the rest of the model
+lookup comparison. Runtime agreement for the full model
 is still open.
+
+## Text checkpoint coverage
+
+Run the offline checks against the pinned sources. The command reads the
+entire checkpoint and deployment multiple times. Keep it separate from
+timing runs. It uses the audited AxonMill layout specified above, the
+Flare inspection CLI and a C++17 compiler with nlohmann/json.hpp.
+It requires no CUDA execution and writes no model files.
+
+```sh
+bash replays/evidence/graph-checkpoint/qwen4-fp4-local/verify-weights.sh \
+    "$FLARE" "$CHECKPOINT" "$LAYOUT" "$CORE"
+```
+
+| Original tensor group | Count | Original bytes | Comparison |
+|---|---:|---:|---|
+| Routed expert weights | 30,720 | 16,106,127,360 | Every NVFP4 code across 10,240 expert records |
+| Routed expert block scales | 30,720 | 2,013,265,920 | Every E4M3 element after compressed storage expansion |
+| Expert input and global scales | 61,440 | 245,760 | Exact FP32 results under the deployed scale convention |
+| Lookup shards and block scales | 256 | 11,520,258,048 | Original bytes in numeric shard order |
+| Resident weights and parameters | 1,212 | 3,781,724,416 | Disjoint raw initializer ranges |
+| Lookup metadata | 4 | 284 | Three integer vectors and one FP32 global scale |
+| **Autoregressive text target** | **124,352** | **33,421,621,788** | **Excludes vision and draft tensors** |
+
+The [routed check](verify-routed.cpp) reads the external extent directory
+and traverses 64-output by 16-input tiles. A bijection check covers all 512
+byte positions in one tile. The [scale check](verify-scales.cpp) reconstructs
+each packed plane from its row bases, four-bit codes and indexed exceptions.
+It compares each byte to the original scale code plus the deployed bias of
+120. The FP32 global multiplier has a compensating power-of-two adjustment.
+Input scales are compared in the reciprocal representation used at
+deployment. The 160 vectors cover both halves of every fused gate/up pair
+and all down projections.
+
+The [resident check](verify-resident.cpp) records the first two full matches
+per tensor in the verified memory map. The [match list](resident.json.gz)
+contains 951 raw-only matches, 261 with both raw and tiled scale copies,
+and four empty entries handled by the separate lookup metadata check.
+The 2,832 auxiliary tensors (884,948,928 bytes) belong to vision or MTP
+and are outside this non-speculative text comparison.
+
+This establishes content coverage for this deployment. The prepared
+checkpoint revision is empty. Matching bytes alone cannot establish which
+operands the graphs consume, activation arithmetic or equivalent outputs.
+Keep the paired performance and quality gates open until measured.

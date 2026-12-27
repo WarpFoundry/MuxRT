@@ -229,3 +229,23 @@ Concurrent file transfers and cache warmup preclude a performance comparison.
 "$HOST" import "$CHECKPOINT" "$DEST" --max-sessions 1 --context-tokens 2048
 bash extensions/mixed-moe/check-lengths.sh "$HOST" "$DEST"
 ```
+
+## Prepared table comparison
+
+With the verified input and audited LAYOUT above, set CORE to the
+gb202-tp1-pool core directory containing model.safetensors and weights.
+
+```sh
+bash replays/evidence/graph-checkpoint/qwen4-fp4-local/verify-table.sh "$CHECKPOINT" "$LAYOUT" "$CORE"
+```
+
+All 128 packed weight shards (10,240,229,376 bytes) and 128 block scale
+shards (1,280,028,672 bytes) matched in numeric shard order. The local
+Flare weight file was populated from the downloaded header and the
+original packed rows. Its full SHA-256 is
+`190a45ac7b73e33898b14a8b27b010620fed6b97fcd535fb3ad817757377dc8e`,
+matching the published deployment object. The scale file was downloaded.
+The tokenizer matched byte for byte. The templates matched after removing
+the cache and generation annotations. Use identical raw token IDs for
+the comparison. This test does not verify the global scale, remaining
+tensors, signature or execution settings.

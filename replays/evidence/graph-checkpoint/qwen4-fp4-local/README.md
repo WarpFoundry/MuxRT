@@ -560,3 +560,22 @@ restores and when submitted individually with a small device cache. The
 cumulative counters include both A16 and A4 replays. The scalar error values
 in the file refer only to A16. This is a local consistency test. End-to-end
 A4 accuracy, graph selection and paired performance remain open.
+
+## Frozen BF16 KV control on both splits
+
+The host-backed [plan](tier-plan.json) used W4A16 routed experts and BF16
+main K/V. The same installed worker completed both frozen panels with
+one greedy answer token per question. Out-of-choice responses count as
+incorrect. These results are controls for precision changes within MuxRT.
+
+| Split | Correct | Accuracy | Outside choices |
+|---|---:|---:|---:|
+| [Development](development-muxrt.json) | 239/384 | 62.24% | 2 |
+| [Holdout](holdout-bf16-kv.json) | 251/384 | 65.36% | 6 |
+
+The worker SHA-256 was
+`f8c0849e3f7b9d77c9849e867d10bf9833a97caeeafd6f4dc3b0e1571bf9ca4f`.
+The [holdout worker log](holdout-bf16-worker.jsonl.gz) contains 16,202
+samples from a single process. Its sampled VRAM peak was 11,714 MiB.
+Repeat the development commands with `q4-inputs/holdout.json` and a new
+response file. Do not combine these scores with runs using another plan.

@@ -345,3 +345,33 @@ transcript with the run. The test command alone does not establish a pass.
 ```sh
 bash extensions/mixed-moe/check-cancel.sh "$HOST" "$DEST" > cancel.jsonl
 ```
+
+## Optional host backing for routed experts
+
+[AxonMill b7258ed](https://github.com/WarpFoundry/AxonMill/commit/b7258ed)
+adds a host grant to the existing execution plan. With 12,288 MiB on the
+GPU and a host ceiling of 11,264 MiB the installed worker requests 11,231
+MiB of host memory. The plan keeps the same input hashes and operation
+order. Each layer reserves its first 101 experts on the GPU on first use.
+A shared LRU handles the remaining 6,200 experts with 1,146 GPU slots.
+On first access the worker retains the packed projection bytes and original
+scale descriptors in host memory. It copies those bytes on subsequent
+misses. The default plan still uses the file-backed LRU without host copies.
+Neither policy retains prompt state between requests.
+
+The [CUDA replay](tier-replay.json) exercised eight rows of the same layer
+using three device slots. The test assigns a fixed quota covering exactly
+one selected expert to force both paths. On the second pass one fixed
+expert hit and 21 host restores required no new expert file loads.
+Both passes produced the same 16,384 FP32 outputs as the original
+file-backed calculation. This component test does not measure end-to-end
+speed, system memory pressure or accuracy on the question panels.
+
+```sh
+bash extensions/mixed-moe/check-experts.sh "$CHECKPOINT" "$LAYOUT"
+bash extensions/mixed-moe/build.sh "$PLUGINS" "$TIER_PLAN"
+bash extensions/mixed-moe/check-plan.sh "$PLUGINS" "$CHECKPOINT"
+```
+
+Use the [offline planner](https://github.com/WarpFoundry/AxonMill/blob/main/docs/development.md)
+with `--device-mib 12288 --chunk 24 --host-mib 11264` for TIER_PLAN.

@@ -6,6 +6,9 @@ plan=$dir/plugin.json
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_slots=0' \
+    '.execution.allocation.host_mib-=1' '.execution.allocation.host_expert_slots=10241' \
+    '.execution.allocation.fixed_per_layer=256' '.execution.allocation.fixed_per_layer=1.0' \
+    '.execution.allocation|=(.fixed_per_layer=255|.host_expert_slots=40|.host_mib=836)' \
     '.execution.allocation.device_mib-=1' '.execution.allocation.chunk=33' \
     '.execution.state.full_attention="fp16"' '.execution.routing.top_k=7'; do
     jq "$change" "$plan" >"$tmp/bad"

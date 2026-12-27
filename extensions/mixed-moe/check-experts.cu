@@ -169,11 +169,26 @@ int main(int argc,char** argv) try {
     checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
     if (single!=packed || grouped!=unique.size() || grouped>=serial.loads())
         throw std::runtime_error("grouped prefill mismatch");
+    // Force evictions while reserving a fixed expert and retaining the
+    // original packed bytes of the remaining experts on the host.
+    const unsigned quota=*unique.begin()+1;
+    ExpertCache tier(layout,2048,512,3,quota,256-quota);
+    SparseLayer replay(tier,"model.language_model.layers.19.mlp.",256,8,512);
+    for (int pass=0;pass<2;++pass) {
+        replay.prefill(batch_input.data(),batch_output.data(),rows,workspace);
+        checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+        if (single!=packed || tier.loads()!=unique.size() ||
+            tier.host_bytes()!=(unique.size()-1)*tier.slot_bytes() ||
+            tier.allocated()>3*tier.slot_bytes())
+            throw std::runtime_error("host expert replay mismatch");
+    }
+    if (tier.hits()!=1 || tier.restores()!=unique.size()-1)
+        throw std::runtime_error("expected one fixed hit and a full host replay");
     try {
         block.prefill(batch_input.data(),batch_output.data(),rows+1,workspace);
         throw std::runtime_error("workspace overflow accepted");
     } catch (const std::invalid_argument&) {}
-    std::cout<<Json{{"grouped_loads",grouped},{"serial_loads",serial.loads()},
+    std::cout<<Json{{"fixed_hits",tier.hits()},{"host_restores",tier.restores()},{"host_bytes",tier.host_bytes()},{"grouped_loads",grouped},{"serial_loads",serial.loads()},
         {"prefill_rows",rows},{"grouped_cache_bytes",small.allocated()},{"cases",results},{"loads",cache.loads()},{"hits",cache.hits()},
         {"device_cache_bytes",cache.allocated()}}.dump(2)<<'\n';
 } catch (const std::exception& e) {

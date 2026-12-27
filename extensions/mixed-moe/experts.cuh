@@ -7,6 +7,16 @@
 namespace mixed_moe {
 struct Expert {
     Projection gate, up, down;
+    // Only the two packed byte ranges move. Dimensions, encoding and
+    // global FP32 scales travel in the immutable projection descriptor.
+    Expert rebase(const uint8_t* from,const uint8_t* to) const {
+        auto moved=[&](Projection p) {
+            p.values=to+(p.values-from);
+            p.scales=to+(p.scales-from);
+            return p;
+        };
+        return {moved(gate),moved(up),moved(down)};
+    }
     static Expert load(Upload& upload, const Layout& layout, const std::string& prefix,
                        unsigned hidden, unsigned width, Encoding kind) {
         return {
@@ -29,13 +39,26 @@ class ExpertCache {
     const Layout& layout_;
     const unsigned hidden_, width_;
     const size_t capacity_;
+    struct Image {
+        std::vector<uint8_t> bytes;
+        Expert view;
+        Image(const std::vector<uint8_t>& source,const Slot& slot)
+            :bytes(source),view(slot.projections.rebase(slot.upload.base(),bytes.data())) {}
+        Image(const Image&)=delete;
+    };
+    const size_t fixed_per_layer_,backing_limit_;
+    std::list<Slot> fixed_;
+    std::unordered_map<std::string,Image> backing_;
+    size_t restores_=0;
     std::vector<uint8_t> staging_;
     std::list<Slot> slots_;
     std::unordered_map<std::string,std::list<Slot>::iterator> resident_;
     size_t hits_=0, loads_=0;
 public:
-    ExpertCache(const Layout& layout, unsigned hidden, unsigned width, size_t capacity)
-        : layout_(layout),hidden_(hidden),width_(width),capacity_(capacity) {
+    ExpertCache(const Layout& layout, unsigned hidden, unsigned width, size_t capacity,
+                size_t fixed_per_layer=0,size_t backing_limit=0)
+        : layout_(layout),hidden_(hidden),width_(width),capacity_(capacity),
+          fixed_per_layer_(fixed_per_layer),backing_limit_(backing_limit) {
         if (!hidden || !width || hidden%32 || width%32 || hidden>65536 || width>65536 || !capacity)
             throw std::invalid_argument("invalid expert geometry or capacity");
         if (LoadMemory::current())
@@ -45,28 +68,46 @@ public:
     unsigned width() const { return width_; }
     size_t hits() const { return hits_; }
     size_t loads() const { return loads_; }
+    size_t restores() const { return restores_; }
+    size_t host_bytes() const { return slot_bytes()*backing_.size(); }
     size_t slot_bytes() const { return size_t(hidden_)*width_*3/16*9; }
-    size_t allocated() const { return slot_bytes()*slots_.size(); }
+    size_t allocated() const { return slot_bytes()*(slots_.size()+fixed_.size()); }
     const Layout& layout() const { return layout_; }
 
-    Expert acquire(const std::string& key) {
+    Expert acquire(const std::string& key, unsigned id) {
+        const bool fixed=id<fixed_per_layer_;
         if (auto hit=resident_.find(key);hit!=resident_.end()) {
-            slots_.splice(slots_.begin(),slots_,hit->second);
+            if (!fixed) slots_.splice(slots_.begin(),slots_,hit->second);
             ++hits_;
-            return slots_.front().projections;
+            return hit->second->projections;
         }
-        if (slots_.size()<capacity_) slots_.emplace_back(slot_bytes(),staging_);
-        auto& victim=slots_.back();
+        if (slots_.size()+fixed_.size()<capacity_) slots_.emplace_back(slot_bytes(),staging_);
+        if (slots_.empty()) throw std::logic_error("no replaceable expert slot");
+        auto pos=std::prev(slots_.end());
+        auto& victim=*pos;
         if (!victim.key.empty()) resident_.erase(victim.key);
         victim.key.clear();
-        victim.upload.begin_slot();
-        victim.projections=Expert::load(victim.upload,layout_,key,hidden_,width_,Encoding::NVFP4);
-        victim.upload.finish_slot();
+        if (auto it=backing_.find(key);it!=backing_.end()) {
+            const auto& image=it->second;
+            victim.upload.restore(image.bytes);
+            victim.projections=image.view.rebase(image.bytes.data(),victim.upload.base());
+            ++restores_;
+        } else {
+            victim.upload.begin_slot();
+            victim.projections=Expert::load(victim.upload,layout_,key,hidden_,width_,Encoding::NVFP4);
+            victim.upload.finish_slot();
+            if (!fixed && backing_limit_) {
+                if (backing_.size()>=backing_limit_ || staging_.size()!=slot_bytes())
+                    throw std::logic_error("expert backing capacity exceeded");
+                backing_.try_emplace(key,staging_,victim);
+            }
+            ++loads_;
+        }
         victim.key=key;
-        resident_.emplace(key,std::prev(slots_.end()));
-        ++loads_;
-        slots_.splice(slots_.begin(),slots_,std::prev(slots_.end()));
-        return slots_.front().projections;
+        resident_.emplace(key,pos);
+        auto& list=fixed ? fixed_ : slots_;
+        list.splice(list.begin(),slots_,pos);
+        return victim.projections;
     }
 };
 
@@ -168,7 +209,7 @@ private:
         return routes;
     }
     Expert get(unsigned id) {
-        return cache_.acquire(prefix_+"experts."+std::to_string(id)+".");
+        return cache_.acquire(prefix_+"experts."+std::to_string(id)+".",id);
     }
 public:
     std::vector<Route> decode(const __nv_bfloat16* x, float* out) {

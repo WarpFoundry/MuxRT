@@ -8,6 +8,8 @@
 namespace mixed_moe {
 struct Execution {
     unsigned context,chunk,slots;
+    unsigned fixed_per_layer=0,host_slots=0;
+    uint64_t host_mib() const { return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20); }
     static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
     uint64_t resident_bytes() const { return (2944ull<<20)+slots*slot_bytes; }
 };
@@ -37,11 +39,22 @@ inline Execution execution(const nlohmann::json& options) {
         const auto& chunk=a.at("chunk");
         const auto& slots=a.at("expert_slots");
         if (!chunk.is_number_unsigned() || chunk<1 || chunk>32 || !slots.is_number_unsigned() ||
-            slots<8 || slots>10240 || a.at("slot_bytes")!=Execution::slot_bytes)
+            slots<8 || slots>10240 || !a.at("slot_bytes").is_number_unsigned() || a.at("slot_bytes")!=Execution::slot_bytes)
             throw std::invalid_argument("invalid mixed allocation");
         profile.chunk=chunk.get<unsigned>();
         profile.slots=slots.get<unsigned>();
-        if (a.at("host_mib")!=768 ||
+        if (a.contains("fixed_per_layer") || a.contains("host_expert_slots")) {
+            const auto fixed=a.value("fixed_per_layer",Json{});
+            const auto backing=a.value("host_expert_slots",Json{});
+            if (!fixed.is_number_unsigned() || fixed>=256 ||
+                !backing.is_number_unsigned() || backing>10240 ||
+                fixed.get<unsigned>()*40+backing.get<unsigned>()!=10240 ||
+                fixed.get<unsigned>()*40+8>profile.slots)
+                throw std::invalid_argument("invalid mixed allocation");
+            profile.fixed_per_layer=fixed.get<unsigned>();
+            profile.host_slots=backing.get<unsigned>();
+        }
+        if (!a.at("host_mib").is_number_unsigned() || a.at("host_mib")!=profile.host_mib() ||
             a.at("device_mib")!=muxrt::CudaFixedPool::resident_mib(profile.resident_bytes())+16+128)
             throw std::invalid_argument("inconsistent mixed memory budget");
     }

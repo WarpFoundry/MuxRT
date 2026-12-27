@@ -28,7 +28,7 @@ Json inspect(const fs::path& root,const Json& options) {
     return {{"files",files},{"target",{
         {"context",profile.context},{"chunk",profile.chunk},{"max_sessions",1},
         {"opening_timing_input",{{"generate","/input_ids"}}},
-        {"resident_mib",{{"$device",muxrt::CudaFixedPool::resident_mib(profile.resident_bytes())},{"cpu:0",768}}},
+        {"resident_mib",{{"$device",muxrt::CudaFixedPool::resident_mib(profile.resident_bytes())},{"cpu:0",profile.host_mib()}}},
         {"work_mib",{{"$device",16}}},{"session_mib",{{"$device",128}}}
     }}};
 }
@@ -43,7 +43,7 @@ class Worker final : public muxrt::llm::Generation {
 public:
     Worker(const fs::path& root,Execution profile)
         :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk}),
-         layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots),
+         layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,profile.fixed_per_layer,profile.host_slots),
          state_(decoder_,profile.context) {}
     std::vector<std::vector<float>> forward(const std::vector<muxrt::llm::Row>& rows,double) override {
         if (rows.size()!=1) throw std::invalid_argument("single session required");

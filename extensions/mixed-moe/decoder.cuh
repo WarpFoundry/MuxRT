@@ -82,8 +82,8 @@ public:
         size_t position() const { return position_; }
     };
 
-    TextDecoder(const Layout& layout,const Json& text,unsigned slots)
-        : layout_(layout),cache_(layout,2048,512,slots),resident_(size_t(2560)<<20,staging_) {
+    TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0)
+        : layout_(layout),cache_(layout,2048,512,slots,fixed,backing),resident_(size_t(2560)<<20,staging_) {
         validate(text);
         Loader loader{layout_,resident_};
         const std::string base="model.language_model.";

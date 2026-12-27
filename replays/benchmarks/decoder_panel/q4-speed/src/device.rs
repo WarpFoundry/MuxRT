@@ -1,5 +1,11 @@
 use super::*;
 
+// Fixed deployment and scored requests only. Require the predicted D2H
+// pattern to actually occur before using it for a timing diagnostic.
+const LOGITS: u64 = 248320 * 4;
+const COMPLETION: u64 = 4 * 24 * 8;
+const SCORES: u64 = 4 * 8 * (2 + 2 * 20) * 4;
+
 // Use exactly the clock registered by native_stock/kernel_trace.cpp.
 pub fn clock_ns() -> Result<u64> {
     let mut t = libc::timespec {
@@ -59,6 +65,22 @@ fn summarize(
         chunks + 15
     );
     let completions = &markers[chunks - 1..];
+    if output_bytes == SCORES {
+        let records: Vec<_> = events
+            .iter()
+            .filter(|e| e.dtoh == Some(COMPLETION))
+            .collect();
+        ensure!(
+            records.len() == 16 && chunks == 1,
+            "missing or ambiguous Flare completion records"
+        );
+        for (i, (record, score)) in records.iter().zip(completions).enumerate() {
+            ensure!(
+                record.end <= score.start && (i == 0 || record.start > arrivals[i - 1]),
+                "completion and score are not in the same token interval {i}"
+            );
+        }
+    }
     for (i, marker) in completions.iter().enumerate() {
         ensure!(
             marker.end <= arrivals[i] && (i == 0 || marker.start > arrivals[i - 1]),
@@ -94,22 +116,16 @@ fn summarize(
     )
 }
 
-pub fn inspect(path: &str, trace: &str, output_bytes: u64) -> Result<()> {
+fn measure(rows: &[Value], trace: &str, output_bytes: u64) -> Result<Vec<Value>> {
     ensure!(output_bytes > 0);
-    let rows = fs::read_to_string(path)?
-        .lines()
-        .map(serde_json::from_str)
-        .collect::<Result<Vec<Value>, _>>()?;
     ensure!(rows.len() == 9, "expected one complete arm");
     let round = rows[0]["round"].as_u64().context("missing round")? as usize;
     let engine = rows[0]["engine"].as_str().context("no engine")?;
     ensure!(round < 8 && matches!(engine, "muxrt" | "flare"));
-    if engine == "muxrt" {
-        ensure!(
-            output_bytes == 248320 * 4,
-            "expected a complete FP32 logits transfer"
-        );
-    }
+    ensure!(
+        output_bytes == if engine == "muxrt" { LOGITS } else { SCORES },
+        "unexpected output transfer size for {engine}"
+    );
     let panel = prompts()?;
     let mut windows = vec![];
     let mut last = 0;
@@ -122,6 +138,7 @@ pub fn inspect(path: &str, trace: &str, output_bytes: u64) -> Result<()> {
                 && row["prompt"] == panel[i]
         );
         let r = &row["result"];
+        validate_scores(r)?;
         let start = r["start_mono_ns"].as_u64().context("no monotonic origin")?;
         ensure!(last < start, "overlapping requests");
         let mut arrivals = vec![];
@@ -165,13 +182,138 @@ pub fn inspect(path: &str, trace: &str, output_bytes: u64) -> Result<()> {
             .with_context(|| format!("{engine} sample {i}"))?;
         output.push(json!({"engine":engine,"round":round,"sample":i,"prompt_tokens":panel[i].as_array().unwrap().len(),"device":v,"diagnostic":true}));
     }
-    println!("{}", serde_json::to_string(&output)?);
+    Ok(output)
+}
+
+fn read_arm(path: &str) -> Result<Vec<Value>> {
+    Ok(fs::read_to_string(path)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<Vec<Value>, _>>()?)
+}
+
+pub fn inspect(path: &str, trace: &str, output_bytes: u64) -> Result<()> {
+    println!(
+        "{}",
+        serde_json::to_string(&measure(&read_arm(path)?, trace, output_bytes)?)?
+    );
     Ok(())
+}
+
+pub fn paired(path: &str) -> Result<()> {
+    let mut arms = vec![];
+    let mut samples = vec![];
+    let mut previous_end = 0;
+    for spec in fs::read_to_string(path)?.lines() {
+        let (arm, trace) = spec
+            .split_once('\t')
+            .context("expected arm and trace paths separated by a tab")?;
+        let rows = read_arm(arm)?;
+        ensure!(rows.len() == 9);
+        let first = rows[0]["result"]["start_mono_ns"]
+            .as_u64()
+            .context("missing arm origin")?;
+        ensure!(first > previous_end, "overlapping arms on monotonic clock");
+        let end = &rows[8]["result"];
+        previous_end = end["start_mono_ns"]
+            .as_u64()
+            .context("missing final start")?
+            .checked_add(
+                end["arrival_ns"][15]
+                    .as_u64()
+                    .context("missing last arrival")?,
+            )
+            .context("arm end overflow")?;
+        let bytes = if rows[0]["engine"] == "muxrt" {
+            LOGITS
+        } else {
+            SCORES
+        };
+        samples.extend(measure(&rows, trace, bytes).with_context(|| format!("reading {arm}"))?);
+        arms.extend(rows);
+    }
+    // Validate warmups, exact prompts, number of rounds and chronological arm order.
+    let paired = report::analyze(&arms)?;
+    let result = aggregate(&samples)?;
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&json!({
+            "rounds":paired["rounds"],"different_output_samples":paired["different_output_samples"],
+            "device_prefill":result,"samples":samples,"diagnostic":true,"acceptance":"incomplete"
+        }))?
+    );
+    Ok(())
+}
+
+fn aggregate(samples: &[Value]) -> Result<Value> {
+    let rounds = samples.len() / 6;
+    ensure!((5..=8).contains(&rounds) && rounds * 6 == samples.len());
+    let mut buckets = vec![];
+    let mut ok = true;
+    for n in [16, 128, 512] {
+        let mut spans: [Vec<u64>; 2] = Default::default();
+        for sample in samples.iter().filter(|s| s["prompt_tokens"] == n) {
+            let side = usize::from(sample["engine"] == "flare");
+            let span = sample["device"]["span_ns"]
+                .as_u64()
+                .context("missing span")?;
+            ensure!(span > 0);
+            spans[side].push(span);
+        }
+        ensure!(spans.iter().all(|v| v.len() == rounds));
+        let [a, b] = spans.map(report::median);
+        ok &= a <= b;
+        buckets.push(json!({"prompt_tokens":n,"muxrt_ns":a,"flare_ns":b,
+            "latency_ratio":a/b,"within_reference":a<=b,
+            "throughput":{"muxrt_tok_s":n as f64*1e9/a,"flare_tok_s":n as f64*1e9/b,"ratio":b/a}}));
+    }
+    Ok(json!({"buckets":buckets,"all_lengths_within_reference":ok}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scored_copies_are_paired() {
+        let mut events = vec![event("1\t2\t1\t32\tcompute").unwrap()];
+        let mut times = vec![];
+        for i in 0..16 {
+            let t = 3 + i * 10;
+            events.push(event(&format!("{t}\t{}\t768\t2\t@copy", t + 1)).unwrap());
+            events.push(event(&format!("{}\t{}\t5376\t2\t@copy", t + 2, t + 3)).unwrap());
+            times.push(t + 4);
+        }
+        events.reverse();
+        assert_eq!(
+            summarize(&mut events, &times, SCORES, 1).unwrap()["span_ns"],
+            5
+        );
+        events[1].end = 6;
+        assert!(summarize(&mut events, &times, SCORES, 1).is_err());
+        events.remove(1);
+        assert!(summarize(&mut events, &times, SCORES, 1).is_err());
+    }
+    #[test]
+    fn one_slow_length_fails() {
+        let mut rows = vec![];
+        for _ in 0..5 {
+            for n in [16, 128, 512] {
+                for engine in ["flare", "muxrt"] {
+                    let span = if n == 128 && engine == "muxrt" {
+                        20
+                    } else {
+                        10
+                    };
+                    rows.push(json!({"engine":engine,"prompt_tokens":n,"device":{"span_ns":span}}));
+                }
+            }
+        }
+        let result = aggregate(&rows).unwrap();
+        assert_eq!(result["all_lengths_within_reference"], false);
+        assert_eq!(result["buckets"][1]["throughput"]["ratio"], 0.5);
+        rows.pop();
+        assert!(aggregate(&rows).is_err());
+    }
     #[test]
     fn chunked_prefill() {
         let mut events = vec![

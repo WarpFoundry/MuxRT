@@ -210,6 +210,7 @@ fn capture(
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice(){
+ [mode,path] if mode=="device-report"=>device::paired(path),
  [mode,path,trace,bytes] if mode=="device"=>device::inspect(path,trace,bytes.parse()?),
  [mode,path] if mode=="report"=>report::summarize(&fs::read_to_string(path)?),
  [mode,path] if mode=="check-trace"=>{
@@ -252,7 +253,7 @@ fn main() -> Result<()> {
  flare(BufReader::new(resp),p.as_array().unwrap().len(),start)
  })
  }
- _=>anyhow::bail!("muxrt ROUND HOST DEPLOY_DIR | flare ROUND PORT | device ARM.jsonl WORKER.tsv OUTPUT_BYTES | report RUN.jsonl | check-trace TRACE.jsonl"),
+ _=>anyhow::bail!("muxrt ROUND HOST DEPLOY_DIR | flare ROUND PORT | device ARM.jsonl WORKER.tsv OUTPUT_BYTES | device-report PAIRS.tsv | report RUN.jsonl | check-trace TRACE.jsonl"),
  }
 }
 

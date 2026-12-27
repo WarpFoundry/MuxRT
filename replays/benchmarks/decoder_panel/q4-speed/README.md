@@ -64,13 +64,38 @@ separates the span from the union of busy intervals and counts early
 activities after the output copy. These can include decode work started
 before the client received the first ID.
 
-For Flare, inspect the deployed graph and trace before choosing an output
-transfer size. Use this analyzer only if there is an independently identified
-unique result copy for each generated token. A byte count selected to make
-the command succeed is insufficient. If output is host mapped or transfer
-boundaries cannot be established, leave device parity unverified. Keep the
-raw traces and capture logs. Instrumented timings do not replace the
-uninstrumented client latency run.
+
+
+For Flare the [pinned deployment](../../../evidence/graph-checkpoint/qwen4-fp4-local/deployment.json)
+has four completion slots per frame, even for one active request. The predicted
+device-copy pattern comes from Hyperflare 22853e7, in
+`helios/src/execution/manifest.rs` (completion_bytes, MAX_TOP_LOGPROBS) and
+`helios/src/execution/transport.rs` (resolve uploads and pitched readback).
+Each scored step would transfer 4 × 24 × 8 = 768 bytes of completion records
+followed by 4 × 8 × (2 + 2 × 20) × 4 = 5,376 bytes of scores. The transport
+reserves a width of 20 for this buffer even when requesting one score.
+The analyzer requires both markers in order and ends the interval at the
+score transfer. This is a prediction to check against the running binary.
+Inspect the actual graph launches and transfers before interpreting any
+measurement. Mapped host outputs, split copies, additional frames or
+ambiguous boundaries leave the comparison unverified.
+
+For the paired diagnostic, create pairs.tsv in chronological order, one row
+per arm with two tab-separated paths to its client JSONL and worker TSV.
+Use absolute paths and one uninterrupted boot. Keep the raw captures and
+stderr logs. Use the same alternating order as the client comparison.
+
+```sh
+target/debug/q4-speed device "$FLARE_ARM" "$FLARE_TRACE" 5376
+target/debug/q4-speed device-report pairs.tsv > device-report.json
+bash check-device.sh target/debug/q4-speed
+```
+
+The last command uses synthetic tracks only. The report takes the median
+of the observed span at each length and computes prompt tokens per second
+over that span. It validates request order, prompt IDs, scores and timing.
+Instrumented timings do not replace uninstrumented client measurements or
+establish identical runtime configurations.
 
 ## Process memory and disk counters
 

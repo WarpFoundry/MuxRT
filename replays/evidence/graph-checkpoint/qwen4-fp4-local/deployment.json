@@ -1,4 +1,46 @@
 {
+  "output_buffers": [
+    {
+      "name": "completion_logprobs",
+      "dtype": "int32",
+      "shape": [
+        2,
+        4,
+        8,
+        258
+      ],
+      "nbytes": 66048,
+      "strides": [
+        8256,
+        2064,
+        258,
+        1
+      ],
+      "reference": {
+        "allocation": "device-33",
+        "offset": 1006080
+      }
+    },
+    {
+      "name": "completion_records",
+      "dtype": "int64",
+      "shape": [
+        2,
+        4,
+        24
+      ],
+      "nbytes": 1536,
+      "strides": [
+        96,
+        24,
+        1
+      ],
+      "reference": {
+        "allocation": "device-33",
+        "offset": 1004544
+      }
+    }
+  ],
   "kv_layout": [
     {
       "role": "compressed_k",
@@ -129,7 +171,7 @@
     ]
   },
   "contract": {
-    "max_active": null,
+    "max_active": 4,
     "prefill_chunk_size": 4096,
     "max_sequence_tokens": 1048576,
     "speculative_proposal_source": "mtp",

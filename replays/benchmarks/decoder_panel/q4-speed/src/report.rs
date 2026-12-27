@@ -1,6 +1,6 @@
 use super::*;
 
-fn median(mut v: Vec<u64>) -> f64 {
+pub(super) fn median(mut v: Vec<u64>) -> f64 {
     v.sort_unstable();
     (v[v.len() / 2] as f64 + v[(v.len() - 1) / 2] as f64) / 2.
 }
@@ -24,7 +24,7 @@ fn windows(r: &Value) -> Result<[u64; 2]> {
     Ok([first, prev - first])
 }
 
-fn analyze(rows: &[Value]) -> Result<Value> {
+pub(super) fn analyze(rows: &[Value]) -> Result<Value> {
     let rounds = rows.len() / 18;
     ensure!(
         (5..=8).contains(&rounds) && rows.len() == rounds * 18,

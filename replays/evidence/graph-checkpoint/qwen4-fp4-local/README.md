@@ -448,3 +448,37 @@ from sending the request to reading the first ID. Decode uses 15 divided by
 the elapsed seconds between the first and last IDs. These observations
 cannot establish a median or a comparison with Flare. Repeat the complete
 alternating protocol from scratch for qualification.
+
+## Main K/V storage alignment
+
+The [signed buffer inventory](deployment.json) contains 20 main cache
+buffers across the ten full-attention layers. Each K and V page is
+64 × 2 × 256 E4M3FN elements. The separate ten compressed selector buffers
+use BF16. The worker covers up to 2,048 tokens and includes every causal
+position within this selection budget. It does not implement longer-context
+selector pruning. Its recurrent matrices remain FP32.
+
+The earlier runs above used BF16 main K/V and cannot qualify as matched
+precision. The new [candidate plan](tier-kv-plan.json) selects E4M3FN K/V
+with unit scale. All non-state fields match the [BF16 plan](tier-plan.json).
+The source index has no K or V scale tensors. In the local Hyperflare recipes
+checkout at `00a856af7f1e320bfe35762a10afe9957304b3cc`, the qwen4_35b recipe
+in `recipes/qwen38` loads paired scales in `weights.py` and defaults absent
+scales to one in `attention.py`. The signed buffer inventory proves storage
+type only. It cannot verify a running graph's scale values or activation
+arithmetic.
+
+[AxonMill 822b8e4](https://github.com/WarpFoundry/AxonMill/commit/822b8e4)
+exports this policy with `--kv-dtype float8_e4m3fn`. The opt-in worker
+converts BF16 keys after rotation and BF16 values into transient FP8 storage.
+Weights and their scales are unchanged. The installed manifest was checked.
+The CUDA component test verified finite BF16 input rounding against scalar
+E4M3, rotated key writes, and attention reads at lengths 1, 63, 64 and 65
+against the exact code points expanded to BF16.
+
+```sh
+bash extensions/mixed-moe/check-kv.sh
+bash extensions/mixed-moe/build.sh "$PLUGINS" replays/evidence/graph-checkpoint/qwen4-fp4-local/tier-kv-plan.json
+bash extensions/mixed-moe/check-plan.sh "$PLUGINS" "$CHECKPOINT"
+bash extensions/mixed-moe/check-stream.sh --kv-e4m3 "$CHECKPOINT" "$LAYOUT"
+```

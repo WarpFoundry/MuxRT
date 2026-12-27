@@ -9,13 +9,16 @@ double elapsed(Clock::time_point start) {
 }
 
 int main(int argc,char** argv) try {
-    if (argc!=4) throw std::invalid_argument("expected CHECKPOINT LAYOUT SLOTS");
+    const bool fp8=argc==5 && std::string(argv[4])=="--kv-e4m3";
+    if (argc!=4 && !fp8) throw std::invalid_argument("expected CHECKPOINT LAYOUT SLOTS [--kv-e4m3]");
     auto started=Clock::now();
     const Layout layout(argv[1],std::string(argv[2])=="-" ? "" : argv[2]);
     std::cerr<<"Layout "<<elapsed(started)<<" ms\n";
-    const auto text=Json::parse(std::ifstream(fs::path(argv[1])/"config.json")).at("text_config");
+    const auto config=Json::parse(std::ifstream(fs::path(argv[1])/"config.json"));
+    if (fp8) TextDecoder::validate_kv(layout,config);
+    const auto& text=config.at("text_config");
     unsigned slots=std::stoul(argv[3]);
-    TextDecoder model(layout,text,slots);
+    TextDecoder model(layout,text,slots,0,0,fp8);
     TextDecoder::Session session(model,2048);
     std::cerr<<"Ready "<<elapsed(started)<<" ms\n";
     std::unique_ptr<TextDecoder::Session> reference;

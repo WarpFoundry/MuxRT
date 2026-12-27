@@ -1,0 +1,84 @@
+// Compare packed cache writes with a scalar E4M3 reference. Then compare
+// attention reads against the same code points expanded to BF16.
+#include "sequence.cuh"
+#include <cstring>
+#include <iostream>
+using namespace mixed_moe;
+using F8=__nv_fp8_e4m3;
+static_assert(sizeof(F8)==1 && sizeof(B)==2);
+
+static float expand(unsigned code) {
+    int exponent=(code>>3)&15;
+    float magnitude=std::ldexp(float((exponent?8:0)+(code&7)),exponent?exponent-10:-9);
+    return code&128?-magnitude:magnitude;
+}
+
+static unsigned encode(float value) {
+    unsigned sign=std::signbit(value)?128:0;
+    float x=std::abs(value);
+    for (unsigned i=0;i<126;++i) {
+        float mid=(expand(i)+expand(i+1))*0.5f;
+        if (x<mid || (x==mid && !(i&1))) return sign|i;
+    }
+    return sign|126;
+}
+
+template<class T> static void upload(Buffer<T>& d,const std::vector<T>& data) {
+    checked(cudaMemcpy(d.data(),data.data(),data.size()*sizeof(T),cudaMemcpyHostToDevice));
+}
+template<class T> static std::vector<T> readback(const Buffer<T>& d,size_t n) {
+    std::vector<T> out(n);
+    checked(cudaMemcpy(out.data(),d.data(),n*sizeof(T),cudaMemcpyDeviceToHost));
+    return out;
+}
+
+int main() try {
+    constexpr size_t n=65536;
+    Buffer<float> raw(n);
+    Buffer<F8> keys(n),values(n);
+    std::vector<float> input(n);
+    for (unsigned i=0;i<n;++i) {
+        uint32_t bits=i<<16;
+        std::memcpy(&input[i],&bits,4);
+        if (!std::isfinite(input[i])) input[i]=0;
+    }
+    upload(raw,input);
+    cast_bf<<<n/256,256>>>(raw.data(),values.data());
+    auto codes=readback(values,n);
+    for (size_t i=0;i<n;++i)
+        if (codes[i].__x!=encode(input[i])) throw std::runtime_error("E4M3 rounding mismatch");
+
+    constexpr int length=65;
+    Buffer<B> scale(256),q(4096),expanded_k(n),expanded_v(n),actual(4096),expected(4096);
+    upload(scale,std::vector<B>(256,B(0.125f)));
+    std::vector<B> query(4096);
+    for (int i=0;i<4096;++i) query[i]=B(std::cos(float(i)));
+    upload(q,query);
+    for (int i=0;i<int(n);++i) input[i]=std::sin(float(i)*0.03125f)*3.f;
+    upload(raw,input);
+    cast_bf<<<n/256,256>>>(raw.data(),values.data());
+    for (int pos=0;pos<length;++pos) {
+        rotate_heads<<<2,256>>>(raw.data()+pos*512,scale.data(),keys.data()+pos*512,256,pos,1.e7f);
+        rotate_heads<<<2,256>>>(raw.data()+pos*512,scale.data(),expanded_k.data()+pos*512,256,pos,1.e7f);
+    }
+    auto k=readback(keys,length*512),v=readback(values,length*512);
+    auto bf=readback(expanded_k,k.size());
+    std::vector<B> value(v.size());
+    for (size_t i=0;i<k.size();++i) {
+        if (k[i].__x!=encode(float(bf[i]))) throw std::runtime_error("rotated key mismatch");
+        bf[i]=B(expand(k[i].__x));
+        value[i]=B(expand(v[i].__x));
+    }
+    upload(expanded_k,bf);
+    upload(expanded_v,value);
+    for (int rows:{1,63,64,65}) {
+        attention<<<16,256>>>(q.data(),raw.data(),keys.data(),values.data(),rows,actual.data());
+        attention<<<16,256>>>(q.data(),raw.data(),expanded_k.data(),expanded_v.data(),rows,expected.data());
+        if (std::memcmp(readback(actual,4096).data(),readback(expected,4096).data(),4096*sizeof(B)))
+            throw std::runtime_error("packed attention mismatch");
+    }
+    std::cout<<"E4M3 rounding, rotated keys and expanded attention agree\n";
+} catch (const std::exception& e) {
+    std::cerr<<e.what()<<'\n';
+    return 1;
+}

@@ -20,6 +20,7 @@ struct TextLayer {
 class TextDecoder {
     static constexpr unsigned chunk=32;
     const Layout& layout_;
+    const bool fp8_kv_;
     ExpertCache cache_;
     std::vector<uint8_t> staging_;
     Upload resident_;
@@ -32,6 +33,16 @@ class TextDecoder {
     Buffer<B> residual_{chunk*8192}, inputs_{chunk*2048};
     Buffer<float> gains_{chunk*4}, updates_{chunk*2048}, logits_{248320};
 public:
+    // KV precision is a session property. Check source scales before opt-in.
+    static void validate_kv(const Layout& layout,const Json& config) {
+        if (!config.at("quantization_config").at("kv_cache_quant_algo").is_null())
+            throw std::invalid_argument("expected unscaled KV checkpoint");
+        for (int i=3;i<40;i+=4) {
+            const auto p="model.language_model.layers."+std::to_string(i)+".self_attn.";
+            if (layout.contains(p+"k_proj.k_scale") || layout.contains(p+"v_proj.v_scale"))
+                throw std::invalid_argument("cannot ignore KV scales");
+        }
+    }
     static void validate(const Json& c) {
         const Json expected={{"hidden_size",2048},{"hc_count",4},{"hc_lowrank",256},
             {"num_hidden_layers",40},{"num_experts",256},{"num_experts_per_tok",8},
@@ -67,7 +78,7 @@ public:
         Session(const TextDecoder& decoder,size_t limit):owner_(decoder),limit_(limit) {
             if (!limit || limit>2048) throw std::length_error("exceeds full causal budget");
             for (int i=0;i<30;i++) linear_.emplace_back();
-            for (int i=0;i<10;i++) full_.emplace_back(limit);
+            for (int i=0;i<10;i++) full_.emplace_back(limit,decoder.fp8_kv_);
             reset();
         }
         void reset() {
@@ -82,8 +93,8 @@ public:
         size_t position() const { return position_; }
     };
 
-    TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0)
-        : layout_(layout),cache_(layout,2048,512,slots,fixed,backing),resident_(size_t(2560)<<20,staging_) {
+    TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0,bool fp8_kv=false)
+        : layout_(layout),fp8_kv_(fp8_kv),cache_(layout,2048,512,slots,fixed,backing),resident_(size_t(2560)<<20,staging_) {
         validate(text);
         Loader loader{layout_,resident_};
         const std::string base="model.language_model.";

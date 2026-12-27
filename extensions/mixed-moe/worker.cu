@@ -17,6 +17,7 @@ Json inspect(const fs::path& root,const Json& options) {
     TextDecoder::validate(config.at("text_config"));
     const auto profile=execution(options);
     const Layout layout(root);
+    if (profile.fp8_kv) TextDecoder::validate_kv(layout,config);
     if (layout.matrices()!=32047) throw std::invalid_argument("unsupported matrix layout");
     std::set<std::string> files{"config.json","model.safetensors.index.json"};
     auto index=read(root/"model.safetensors.index.json");
@@ -43,8 +44,10 @@ class Worker final : public muxrt::llm::Generation {
 public:
     Worker(const fs::path& root,Execution profile)
         :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk}),
-         layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,profile.fixed_per_layer,profile.host_slots),
-         state_(decoder_,profile.context) {}
+         layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,profile.fixed_per_layer,profile.host_slots,profile.fp8_kv),
+         state_(decoder_,profile.context) {
+        if (profile.fp8_kv) TextDecoder::validate_kv(layout_,read(root/"config.json"));
+    }
     std::vector<std::vector<float>> forward(const std::vector<muxrt::llm::Row>& rows,double) override {
         if (rows.size()!=1) throw std::invalid_argument("single session required");
         const auto& row=rows.front();

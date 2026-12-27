@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The direct integration probe takes raw token IDs, independent of chat formatting.
 set -euo pipefail
-[[ $# == 1 || $# == 2 ]] || { echo 'expected CHECKPOINT [LAYOUT]' >&2; exit 2; }
+opts=()
+if [[ ${1:-} == --kv-e4m3 ]]; then opts+=("$1"); shift; fi
+[[ $# == 1 || $# == 2 ]] || { echo 'expected [--kv-e4m3] CHECKPOINT [LAYOUT]' >&2; exit 2; }
 root=$(realpath -e "$1")
 plan=-
 if [[ $# == 2 ]]; then plan=$(realpath -e "$2"); fi
@@ -20,7 +22,7 @@ cat >"$tmp/requests" <<'INPUT'
 {"input_ids":[760,6511,314,9338,369],"max_new_tokens":4,"step":3}
 {"input_ids":[760,6511,314,9338,369,11751,13,561,6511,314,9564,369],"max_new_tokens":2,"step":3,"verify_recompute":true}
 INPUT
-"$tmp/stream" "$root" "$plan" 2048 <"$tmp/requests" >"$tmp/out"
+"$tmp/stream" "$root" "$plan" 2048 "${opts[@]}" <"$tmp/requests" >"$tmp/out"
 jq -nce --slurpfile req "$tmp/requests" --slurpfile res "$tmp/out" '
   if ($res|length)!=($req|length) or $res[2].error!="invalid input ID"
      or any(range(0;7)|select(.!=2); . as $i |

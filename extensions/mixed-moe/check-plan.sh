@@ -10,6 +10,7 @@ for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_s
     '.execution.allocation.fixed_per_layer=256' '.execution.allocation.fixed_per_layer=1.0' \
     '.execution.allocation|=(.fixed_per_layer=255|.host_expert_slots=40|.host_mib=836)' \
     '.execution.allocation.device_mib-=1' '.execution.allocation.chunk=33' \
+    '.execution.state.kv_scale=0.5' '.execution.state={"linear_attention":"fp32","full_attention":"float8_e4m3fn"}' \
     '.execution.state.full_attention="fp16"' '.execution.routing.top_k=7'; do
     jq "$change" "$plan" >"$tmp/bad"
     if "$dir/worker" --inspect "$2" "$tmp/bad" >"$tmp/out" 2>"$tmp/log"; then

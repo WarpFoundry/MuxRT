@@ -71,10 +71,19 @@ struct Delta {
     }
 };
 struct KV {
-    Buffer<B> keys,values;
-    explicit KV(size_t capacity):keys(capacity*512),values(capacity*512) {}
+    const bool fp8;
+    Buffer<uint8_t> keys,values;
+    KV(size_t capacity,bool packed)
+        :fp8(packed),keys(capacity*512*(packed?1:2)),values(capacity*512*(packed?1:2)) {}
 };
 struct Full {
+    template<class T> void append(Work& w,KV& state,int pos) const {
+        auto* keys=reinterpret_cast<T*>(state.keys.data());
+        auto* values=reinterpret_cast<T*>(state.values.data());
+        rotate_heads<<<2,256>>>(w.second.data(),k_norm,keys+pos*512,256,pos,1.e7f);
+        cast_bf<<<2,256>>>(w.third.data(),values+pos*512);
+        attention<<<16,256>>>(w.temp.data(),w.first.data(),keys,values,pos+1,w.context.data());
+    }
     Projection q,k,v,out;
     const B *q_norm,*k_norm;
     Full(Loader l,const std::string& p)
@@ -86,10 +95,8 @@ struct Full {
         project(k,w.mixed.data(),w.second.data(),w.scratch.data());
         project(v,w.mixed.data(),w.third.data(),w.scratch.data());
         rotate_heads<<<16,256>>>(w.first.data(),q_norm,w.temp.data(),512,pos,1.e7f);
-        rotate_heads<<<2,256>>>(w.second.data(),k_norm,state.keys.data()+pos*512,256,pos,1.e7f);
-        cast_bf<<<2,256>>>(w.third.data(),state.values.data()+pos*512);
-        attention<<<16,256>>>(w.temp.data(),w.first.data(),state.keys.data(),state.values.data(),
-                              pos+1,w.context.data());
+        if (state.fp8) append<__nv_fp8_e4m3>(w,state,pos);
+        else append<B>(w,state,pos);
         project(out,w.context.data(),w.result.data(),w.scratch.data());
     }
 };

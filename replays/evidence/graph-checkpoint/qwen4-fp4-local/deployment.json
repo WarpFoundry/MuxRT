@@ -1,4 +1,71 @@
 {
+  "kv_layout": [
+    {
+      "role": "compressed_k",
+      "dtype": "bfloat16",
+      "page_shape": [
+        16,
+        128
+      ],
+      "page_bytes": 4096,
+      "layers": [
+        3,
+        7,
+        11,
+        15,
+        19,
+        23,
+        27,
+        31,
+        35,
+        39
+      ]
+    },
+    {
+      "role": "main_k",
+      "dtype": "float8_e4m3fn",
+      "page_shape": [
+        64,
+        2,
+        256
+      ],
+      "page_bytes": 32768,
+      "layers": [
+        3,
+        7,
+        11,
+        15,
+        19,
+        23,
+        27,
+        31,
+        35,
+        39
+      ]
+    },
+    {
+      "role": "main_v",
+      "dtype": "float8_e4m3fn",
+      "page_shape": [
+        64,
+        2,
+        256
+      ],
+      "page_bytes": 32768,
+      "layers": [
+        3,
+        7,
+        11,
+        15,
+        19,
+        23,
+        27,
+        31,
+        35,
+        39
+      ]
+    }
+  ],
   "core": {
     "signatures_verified": true,
     "format": "payload",

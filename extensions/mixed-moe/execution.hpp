@@ -9,6 +9,7 @@ namespace mixed_moe {
 struct Execution {
     unsigned context,chunk,slots;
     unsigned fixed_per_layer=0,host_slots=0;
+    bool fp8_kv=false;
     uint64_t host_mib() const { return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20); }
     static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
     uint64_t resident_bytes() const { return (2944ull<<20)+slots*slot_bytes; }
@@ -23,6 +24,8 @@ inline Execution execution(const nlohmann::json& options) {
     if (options.contains("execution")) {
         const auto& plan=options.at("execution");
         const auto& sources=options.at("source_sha256");
+        const auto& state=plan.at("state");
+        profile.fp8_kv=state==Json{{"linear_attention","fp32"},{"full_attention","float8_e4m3fn"},{"kv_scale",1}};
         Json graph=Json::array();
         for (unsigned i=0;i<40;++i) {
             if (i==1) graph.push_back({i,"ngram_lookup"});
@@ -31,7 +34,7 @@ inline Execution execution(const nlohmann::json& options) {
         }
         if (plan.at("format")!="axonmill.mixed-text.v1" || plan.at("context")!=2048 ||
             plan.at("graph")!=graph || plan.at("routing")!=Json{{"experts",256},{"top_k",8}} ||
-            plan.at("state")!=Json{{"linear_attention","fp32"},{"full_attention","bf16"}} ||
+            (!profile.fp8_kv && state!=Json{{"linear_attention","fp32"},{"full_attention","bf16"}}) ||
             !sources.is_object() || !sources.contains("tokenizer-compat/tokenizer.json") ||
             !sources.contains("tokenizer-compat/chat_template.jinja"))
             throw std::invalid_argument("unsupported mixed text plan");

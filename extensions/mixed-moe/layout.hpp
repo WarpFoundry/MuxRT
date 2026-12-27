@@ -153,6 +153,7 @@ public:
             if (packed) bind(key,item,rules);
         }
     }
+    bool contains(const std::string& key) const { return tensors_.count(key)!=0; }
     const Matrix& matrix(const std::string& key) const { return matrices_.at(key); }
     const Tensor& tensor(const std::string& key) const { return tensors_.at(key); }
     size_t size() const { return tensors_.size(); }

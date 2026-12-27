@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 原生生成（2026-12-27）**　[40 层 CUDA 独立回放](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#standalone-cuda-generation)中，12 个生成位置的全部词表分数与完整前缀重算逐值一致。尚未验证安装版服务、Flare 精度或速度对照。
+
 **Qwen4 专家执行（2026-12-27）**　[CUDA 路由、共享专家和有界缓存](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#bounded-cuda-expert-execution)覆盖第 0、19、39 层的独立输入。分组后 8 行的专家加载从 64 次减至 22 次，输出逐值一致。尚无整机速度对照。
 
 **Qwen4 查表（2026-12-27）**　[512 Token 分块与增量测试](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#sparse-lookup-replay)覆盖 128 片原始查找表，8,192 个行号与独立计算一致。尚未覆盖完整前向。

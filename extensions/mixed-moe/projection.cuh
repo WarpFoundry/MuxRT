@@ -38,16 +38,26 @@ class Upload {
     std::vector<uint8_t>& staging_;
     const uint8_t* copy(const Tensor& t) {
         if (t.bytes>capacity_-offset_) throw std::length_error("projection storage exhausted");
-        staging_.resize(t.bytes);
-        t.read(staging_.data(),0,t.bytes);
         auto* out=bytes_.data()+offset_;
-        checked(cudaMemcpy(out,staging_.data(),t.bytes,cudaMemcpyHostToDevice));
+        for (size_t start=0;start<t.bytes;) {
+            auto n=std::min<size_t>(8u<<20,t.bytes-start);
+            staging_.resize(n);
+            t.read(staging_.data(),start,n);
+            checked(cudaMemcpy(out+start,staging_.data(),n,cudaMemcpyHostToDevice));
+            start+=n;
+        }
         offset_+=t.bytes;
         return out;
     }
 public:
     Upload(size_t capacity, std::vector<uint8_t>& staging): bytes_(capacity), capacity_(capacity), staging_(staging) {}
     void reset() { offset_=0; }
+    template<class T> const T* parameter(const Tensor& t,const std::vector<size_t>& shape) {
+        static_assert(std::is_same_v<T,float> || std::is_same_v<T,__nv_bfloat16>);
+        if (t.shape!=shape || t.dtype!=(sizeof(T)==4 ? "F32" : "BF16") || offset_%alignof(T))
+            throw std::invalid_argument("invalid parameter layout");
+        return reinterpret_cast<const T*>(copy(t));
+    }
     Projection dense(const Tensor& t, unsigned rows, unsigned cols) {
         if (t.dtype!="BF16" || t.shape!=std::vector<size_t>{rows,cols} || offset_%2)
             throw std::invalid_argument("expected BF16 projection");

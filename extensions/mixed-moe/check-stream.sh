@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The direct integration probe takes raw token IDs, independent of chat formatting.
+set -euo pipefail
+[[ $# == 2 ]] || { echo 'expected CHECKPOINT LAYOUT' >&2; exit 2; }
+root=$(realpath -e "$1")
+plan=$(realpath -e "$2")
+cd "$(dirname "$0")/../.."
+tmp=$(mktemp -d)
+trap 'find "$tmp" -depth -delete' EXIT
+"${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" -std=c++17 -O3 --default-stream per-thread \
+    -arch="${MUXRT_CUDA_ARCH:-sm_120}" -Isrc/platform/native/include \
+    extensions/mixed-moe/stream.cu -o "$tmp/stream"
+cat >"$tmp/requests" <<'INPUT'
+{"input_ids":[760,6511,314,9338,369],"max_new_tokens":4,"verify_recompute":true}
+{"input_ids":[760,6511,314,9564,369],"max_new_tokens":3,"verify_recompute":true}
+{"input_ids":[248320],"max_new_tokens":1}
+{"input_ids":[760,6511,314,6124,369],"max_new_tokens":3,"verify_recompute":true}
+{"input_ids":[760,6511,314,9338,369],"max_new_tokens":4,"step":1}
+{"input_ids":[760,6511,314,9338,369],"max_new_tokens":4,"step":3}
+{"input_ids":[760,6511,314,9338,369,11751,13,561,6511,314,9564,369],"max_new_tokens":2,"step":3,"verify_recompute":true}
+INPUT
+"$tmp/stream" "$root" "$plan" 2048 <"$tmp/requests" >"$tmp/out"
+jq -nce --slurpfile req "$tmp/requests" --slurpfile res "$tmp/out" '
+  if ($res|length)!=($req|length) or $res[2].error!="invalid input ID"
+     or any(range(0;7)|select(.!=2); . as $i |
+       ($res[$i].token_ids|length)!=$req[$i].max_new_tokens or
+       ($req[$i].verify_recompute and $res[$i].verified_positions!=$req[$i].max_new_tokens))
+     or ([$res[0,1,3,6].token_ids[0]]!=[11751,19241,25358,19241])
+     or any($res[4,5];.token_ids!=$res[0].token_ids or .logits!=$res[0].logits)
+  then error("decoder replay mismatch: "+($res|tostring)) else
+    [range(0;7) as $i|{input:$req[$i],result:($res[$i]|del(.ms,.elapsed_ms))}] end'

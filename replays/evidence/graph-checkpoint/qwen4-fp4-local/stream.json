@@ -1,0 +1,197 @@
+[
+  {
+    "input": {
+      "input_ids": [
+        760,
+        6511,
+        314,
+        9338,
+        369
+      ],
+      "max_new_tokens": 4,
+      "verify_recompute": true
+    },
+    "result": {
+      "expert_bytes": 2303852544,
+      "hits": 5309,
+      "loads": 1302,
+      "logits": [
+        16.863637924194336,
+        21.0230770111084,
+        17.158205032348633,
+        17.12840461730957
+      ],
+      "token_ids": [
+        11751,
+        13,
+        561,
+        6511
+      ],
+      "verified_positions": 4
+    }
+  },
+  {
+    "input": {
+      "input_ids": [
+        760,
+        6511,
+        314,
+        9564,
+        369
+      ],
+      "max_new_tokens": 3,
+      "verify_recompute": true
+    },
+    "result": {
+      "expert_bytes": 2548039680,
+      "hits": 4830,
+      "loads": 138,
+      "logits": [
+        15.690201759338379,
+        20.852195739746094,
+        16.657926559448242
+      ],
+      "token_ids": [
+        19241,
+        13,
+        561
+      ],
+      "verified_positions": 3
+    }
+  },
+  {
+    "input": {
+      "input_ids": [
+        248320
+      ],
+      "max_new_tokens": 1
+    },
+    "result": {
+      "error": "invalid input ID"
+    }
+  },
+  {
+    "input": {
+      "input_ids": [
+        760,
+        6511,
+        314,
+        6124,
+        369
+      ],
+      "max_new_tokens": 3,
+      "verify_recompute": true
+    },
+    "result": {
+      "expert_bytes": 2779840512,
+      "hits": 4756,
+      "loads": 131,
+      "logits": [
+        15.478616714477539,
+        19.814844131469727,
+        18.588193893432617
+      ],
+      "token_ids": [
+        25358,
+        11,
+        864
+      ],
+      "verified_positions": 3
+    }
+  },
+  {
+    "input": {
+      "input_ids": [
+        760,
+        6511,
+        314,
+        9338,
+        369
+      ],
+      "max_new_tokens": 4,
+      "step": 1
+    },
+    "result": {
+      "expert_bytes": 2779840512,
+      "hits": 2560,
+      "loads": 0,
+      "logits": [
+        16.863637924194336,
+        21.0230770111084,
+        17.158205032348633,
+        17.12840461730957
+      ],
+      "token_ids": [
+        11751,
+        13,
+        561,
+        6511
+      ]
+    }
+  },
+  {
+    "input": {
+      "input_ids": [
+        760,
+        6511,
+        314,
+        9338,
+        369
+      ],
+      "max_new_tokens": 4,
+      "step": 3
+    },
+    "result": {
+      "expert_bytes": 2779840512,
+      "hits": 2194,
+      "loads": 0,
+      "logits": [
+        16.863637924194336,
+        21.0230770111084,
+        17.158205032348633,
+        17.12840461730957
+      ],
+      "token_ids": [
+        11751,
+        13,
+        561,
+        6511
+      ]
+    }
+  },
+  {
+    "input": {
+      "input_ids": [
+        760,
+        6511,
+        314,
+        9338,
+        369,
+        11751,
+        13,
+        561,
+        6511,
+        314,
+        9564,
+        369
+      ],
+      "max_new_tokens": 2,
+      "step": 3,
+      "verify_recompute": true
+    },
+    "result": {
+      "expert_bytes": 3094806528,
+      "hits": 5804,
+      "loads": 178,
+      "logits": [
+        19.28038215637207,
+        22.021812438964844
+      ],
+      "token_ids": [
+        19241,
+        13
+      ],
+      "verified_positions": 2
+    }
+  }
+]

@@ -8,7 +8,7 @@ on 2026-12-27. No paired performance or quality result exists yet.
 |---|---|---|
 | Original checkpoint | All nine local shard SHA-256 hashes match the [NVIDIA source revision](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/fffdb878884da620f04712f9f7c787ef8c5cd546). The local index lists 127,184 tensors and 34,306,570,716 bytes. | Source pinned |
 | Flare 0.7.8 | No prepared model in the local Flare cache. Inspected the primary metadata for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Missing companion files, signature and source-equivalence checks, runtime output |
-| MuxRT | Host built from 837bc441 with the 73bcd188 runtime plugin bundle. Import returned `no installed native plugin for "qwen4_moe"` for `Qwen4MoeForConditionalGeneration`. | Native model integration open |
+| MuxRT | Host built from 837bc441 with the 73bcd188 runtime plugin bundle. Import returned `no installed native plugin for "qwen4_moe"` for `Qwen4MoeForConditionalGeneration`. | Standalone CUDA replay passed, installed worker pending |
 | Accuracy and performance | Both engines must generate under matched settings before measurements count. | Unmeasured |
 
 ## Read-only checks
@@ -125,3 +125,31 @@ against separate decode calls and rejects an undersized workspace. Load
 counts measure transfers for this pattern. They are not latency or
 throughput results. The implementation still uses host routing decisions
 and serial matrix-vector launches within a group.
+
+## Standalone CUDA generation
+
+After the layout step, run from the repository root with CUDA_HOME set to
+the toolkit and the C++ JSON header on the include path.
+
+```sh
+bash extensions/mixed-moe/check-stream.sh "$CHECKPOINT" "$LAYOUT"
+```
+
+The [seven requests](stream.json) exercise a single decoder on the RTX
+5060 Ti. It reads the original model, runs all 40 text layers and chooses
+the highest scoring token. The raw prompt “The capital of France is”
+yielded IDs 11751, 13, 561, 6511. Chunk limits of 1, 3 and 32 gave
+identical IDs and winning scores. Germany and Japan yielded first IDs
+19241 and 25358. An out-of-range ID was rejected between valid requests.
+
+At each of 12 generation positions the probe reset a second session,
+replayed the full prefix and checked exact equality of all 248,320 finite
+logits with incremental execution. Both sessions share immutable weights
+and a 2,048-slot expert cache. They have separate recurrent, convolution,
+lookup and KV state. Only winning scores are saved. This checks internal
+consistency. A shared implementation error can pass both paths.
+
+The probe accepts token IDs, uses a fixed generation count and limits
+the evaluated prefix to 2,048 positions for full causal attention.
+Installed chat, longer contexts, Flare agreement, task accuracy and
+comparative performance remain unverified.

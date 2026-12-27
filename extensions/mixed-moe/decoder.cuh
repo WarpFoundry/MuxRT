@@ -1,0 +1,160 @@
+#pragma once
+#include "hybrid.cuh"
+#include "experts.cuh"
+#include <deque>
+
+namespace mixed_moe {
+struct TextLayer {
+    Mixer attn_mix,mlp_mix;
+    std::unique_ptr<Delta> linear;
+    std::unique_ptr<Full> full;
+    SparseLayer experts;
+    TextLayer(Loader loader,ExpertCache& cache,const std::string& p,bool recurrent)
+        : attn_mix(loader,p+"attn_hyper_connection."),mlp_mix(loader,p+"mlp_hyper_connection."),
+          experts(cache,p+"mlp.",256,8,512) {
+        if (recurrent) linear=std::make_unique<Delta>(loader,p+"linear_attn.");
+        else full=std::make_unique<Full>(loader,p+"self_attn.");
+    }
+};
+
+class TextDecoder {
+    static constexpr unsigned chunk=32;
+    const Layout& layout_;
+    ExpertCache cache_;
+    std::vector<uint8_t> staging_;
+    Upload resident_;
+    Work work_;
+    RoutedRows routed_{chunk,2048,8};
+    std::deque<TextLayer> layers_;
+    std::unique_ptr<PLE> ple_;
+    std::unique_ptr<Mixer> final_;
+    Projection head_{};
+    Buffer<B> residual_{chunk*8192}, inputs_{chunk*2048};
+    Buffer<float> gains_{chunk*4}, updates_{chunk*2048}, logits_{248320};
+    static void validate(const Json& c) {
+        const Json expected={{"hidden_size",2048},{"hc_count",4},{"hc_lowrank",256},
+            {"num_hidden_layers",40},{"num_experts",256},{"num_experts_per_tok",8},
+            {"moe_intermediate_size",512},{"shared_expert_intermediate_size",512},
+            {"vocab_size",248320},{"head_dim",256},{"num_attention_heads",16},
+            {"num_key_value_heads",2},{"linear_num_key_heads",16},{"linear_num_value_heads",32},
+            {"linear_key_head_dim",128},{"linear_value_head_dim",128},{"linear_conv_kernel_dim",4},
+            {"ple_layer_ids",Json::array({2})},{"ple_conv_kernel_size",4},{"ple_embed_dim",2048},
+            {"ngram_size",3},{"heads_per_ngram",8},{"indexer_budget",2048},{"indexer_compress_ratio",4},
+            {"rms_norm_eps",1e-6},{"hidden_act","silu"},{"output_gate_type","sigmoid"}};
+        for (const auto& [key,val] : expected.items())
+            if (c.at(key)!=val) throw std::invalid_argument("unsupported text geometry: "+key);
+        const auto& rope=c.at("rope_parameters");
+        if (rope.at("rope_type")!="default" || rope.at("rope_theta")!=10000000 ||
+            rope.at("partial_rotary_factor")!=0.25 || !c.value("norm_topk_prob",true) ||
+            c.at("layer_types").size()!=40) throw std::invalid_argument("unsupported attention settings");
+        for (int i=0;i<40;++i)
+            if (c.at("layer_types")[i]!=(i%4==3 ? "full_attention" : "linear_attention"))
+                throw std::invalid_argument("unsupported layer order");
+    }
+public:
+    class Session {
+        friend class TextDecoder;
+        const TextDecoder& owner_;
+        const size_t limit_;
+        std::deque<RecurrentState> linear_;
+        std::deque<KV> full_;
+        Buffer<B> taps_{8192*9};
+        Lookup::History history_;
+        size_t position_=0;
+        bool valid_=false;
+    public:
+        Session(const TextDecoder& decoder,size_t limit):owner_(decoder),limit_(limit) {
+            if (!limit || limit>2048) throw std::length_error("exceeds full causal budget");
+            for (int i=0;i<30;i++) linear_.emplace_back();
+            for (int i=0;i<10;i++) full_.emplace_back(limit);
+            reset();
+        }
+        void reset() {
+            valid_=false;
+            for (auto& state : linear_) state.reset();
+            checked(cudaMemsetAsync(taps_.data(),0,8192*9*sizeof(B)));
+            // KV entries above the current position are never visible.
+            position_=0;
+            history_=owner_.ple_->table.initial();
+            valid_=true;
+        }
+        size_t position() const { return position_; }
+    };
+
+    TextDecoder(const Layout& layout,const Json& text,unsigned slots)
+        : layout_(layout),cache_(layout,2048,512,slots),resident_(size_t(2560)<<20,staging_) {
+        validate(text);
+        Loader loader{layout_,resident_};
+        const std::string base="model.language_model.";
+        const auto& embedding=layout.tensor(base+"embed_tokens.weight");
+        if (embedding.shape!=std::vector<size_t>{248320,2048} || embedding.dtype!="BF16")
+            throw std::invalid_argument("invalid embedding table");
+        for (int i=0;i<40;++i)
+            layers_.emplace_back(loader,cache_,base+"layers."+std::to_string(i)+".",i%4!=3);
+        ple_=std::make_unique<PLE>(loader,base+"layers.1.ple.",text);
+        final_=std::make_unique<Mixer>(loader,base+"hyper_connection_mixer.",false);
+        head_=loader.mx("lm_head",248320,2048);
+        std::vector<uint8_t>().swap(staging_);
+    }
+    const ExpertCache& cache() const { return cache_; }
+    // A failed launch invalidates only this sequence. Reset before reuse.
+    std::vector<float> forward(Session& s,const uint32_t* ids,size_t n) {
+        if (&s.owner_!=this || !s.valid_ || !ids || !n || n>s.limit_-s.position_)
+            throw std::invalid_argument("invalid sequence or context overflow");
+        for (size_t i=0;i<n;++i) if (ids[i]>=248320) throw std::out_of_range("invalid token");
+        s.valid_=false;
+        while (n) {
+            size_t rows=std::min<size_t>(chunk,n);
+            step(s,ids,rows);
+            ids+=rows;
+            n-=rows;
+        }
+        std::vector<float> scores(head_.rows);
+        checked(cudaMemcpy(scores.data(),logits_.data(),scores.size()*sizeof(float),cudaMemcpyDeviceToHost));
+        for (auto& score:scores) {
+            if (!std::isfinite(score)) throw std::runtime_error("nonfinite score");
+        }
+        s.valid_=true;
+        return scores;
+    }
+private:
+    void step(Session& s,const uint32_t* ids,size_t rows) {
+        auto lookup=ple_->table.gather(s.history_,ids,rows);
+        auto& w=work_;
+        std::vector<B> embeddings(rows*8192);
+        auto& table=layout_.tensor("model.language_model.embed_tokens.weight");
+        for (size_t r=0;r<rows;r++) {
+            B* x=embeddings.data()+r*8192;
+            table.row(ids[r],x,4096);
+            for(int j=1;j<4;j++) std::copy_n(x,2048,x+j*2048);
+        }
+        checked(cudaMemcpy(residual_.data(),embeddings.data(),embeddings.size()*sizeof(B),cudaMemcpyHostToDevice));
+        unsigned linear=0,full=0;
+        for (size_t i=0;i<layers_.size();++i) {
+            auto& layer=layers_[i];
+            for (size_t r=0;r<rows;++r) {
+                B* x=residual_.data()+r*8192;
+                int pos=int(s.position_+r);
+                if (i==1) ple_->apply(w,x,s.taps_.data(),pos,lookup,r);
+                layer.attn_mix.apply(w,x);
+                if (layer.linear) layer.linear->apply(w,s.linear_[linear],pos);
+                else layer.full->apply(w,s.full_[full],pos);
+                inject<<<32,256>>>(x,w.result.data(),w.gains.data(),2048,4);
+                layer.mlp_mix.apply(w,x);
+                checked(cudaMemcpyAsync(inputs_.data()+r*2048,w.mixed.data(),4096,cudaMemcpyDeviceToDevice));
+                checked(cudaMemcpyAsync(gains_.data()+r*4,w.gains.data(),4*sizeof(float),cudaMemcpyDeviceToDevice));
+            }
+            if (layer.linear) ++linear; else ++full;
+            if (rows==1) layer.experts.decode(inputs_.data(),updates_.data());
+            else layer.experts.prefill(inputs_.data(),updates_.data(),rows,routed_);
+            for (size_t r=0;r<rows;++r)
+                inject<<<32,256>>>(residual_.data()+8192*r,updates_.data()+2048*r,gains_.data()+4*r,2048,4);
+            checked(cudaGetLastError());
+        }
+        final_->apply(w,residual_.data()+(rows-1)*8192);
+        project(head_,w.mixed.data(),logits_.data(),w.scratch.data());
+        s.position_+=rows;
+        s.history_=std::move(lookup.next);
+    }
+};
+} // namespace mixed_moe

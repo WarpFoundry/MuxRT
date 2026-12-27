@@ -9,8 +9,13 @@ double elapsed(Clock::time_point start) {
 }
 
 int main(int argc,char** argv) try {
-    const bool fp8=argc==5 && std::string(argv[4])=="--kv-e4m3";
-    if (argc!=4 && !fp8) throw std::invalid_argument("expected CHECKPOINT LAYOUT SLOTS [--kv-e4m3]");
+    bool fp8=false,a4=false;
+    if (argc<4) throw std::invalid_argument("expected CHECKPOINT LAYOUT SLOTS [--kv-e4m3] [--moe-a4]");
+    for (int i=4;i<argc;++i) {
+        if (std::string(argv[i])=="--kv-e4m3" && !fp8) fp8=true;
+        else if (std::string(argv[i])=="--moe-a4" && !a4) a4=true;
+        else throw std::invalid_argument("invalid replay flag");
+    }
     auto started=Clock::now();
     const Layout layout(argv[1],std::string(argv[2])=="-" ? "" : argv[2]);
     std::cerr<<"Layout "<<elapsed(started)<<" ms\n";
@@ -46,10 +51,12 @@ int main(int argc,char** argv) try {
             size_t step=request.value("step",32u);
             if (!step || step>32) throw std::invalid_argument("invalid chunk");
             for (size_t j=0;j<ids.size();j+=step)
-                scores=model.forward(session,ids.data()+j,std::min(step,ids.size()-j));
+                scores=model.forward(session,ids.data()+j,std::min(step,ids.size()-j),a4 && i==0);
             if (verify) {
                 reference->reset();
-                auto all=model.forward(*reference,history.data(),history.size());
+                // Preserve the prompt boundary when replaying A16 decode history.
+                auto all=model.forward(*reference,history.data(),a4 ? prompt.size() : history.size(),a4);
+                if (a4 && i) all=model.forward(*reference,history.data()+prompt.size(),i);
                 if (all!=scores || reference->position()!=session.position())
                     throw std::runtime_error("incremental logits differ from full recomputation");
                 result["verified_positions"]=i+1;

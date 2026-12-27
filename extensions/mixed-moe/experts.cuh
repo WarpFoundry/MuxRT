@@ -111,9 +111,11 @@ public:
     }
 };
 
-__global__ void swiglu(const float* gate, const float* up, __nv_bfloat16* mid, unsigned width) {
+__global__ void swiglu(const float* gate, const float* up, __nv_bfloat16* mid, unsigned width,bool rounded) {
     unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
-    if (i<width) mid[i]=__float2bfloat16((gate[i]/(1.f+expf(-gate[i])))*up[i]);
+    if (i>=width) return;
+    float act=gate[i]/(1.f+expf(-gate[i]));
+    mid[i]=__float2bfloat16(rounded ? float(__float2bfloat16(act))*float(__float2bfloat16(up[i])) : act*up[i]);
 }
 __global__ void accumulate(const float* value, float coefficient, float* result, unsigned n) {
     unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
@@ -152,12 +154,13 @@ class SparseLayer {
     Buffer<float> scores_, gate_, up_, down_, scratch_;
     Buffer<__nv_bfloat16> mid_;
 
-    void evaluate(Expert e, const __nv_bfloat16* x, float* target) {
-        project(e.gate,x,gate_.data(),scratch_.data());
-        project(e.up,x,up_.data(),scratch_.data());
+    void evaluate(Expert e, const __nv_bfloat16* x, float* target,bool a4=false) {
+        auto run=a4 ? project_a4 : project;
+        run(e.gate,x,gate_.data(),scratch_.data());
+        run(e.up,x,up_.data(),scratch_.data());
         const auto width=e.gate.rows;
-        swiglu<<<(width+127)/128,128>>>(gate_.data(),up_.data(),mid_.data(),width);
-        project(e.down,mid_.data(),target,scratch_.data());
+        swiglu<<<(width+127)/128,128>>>(gate_.data(),up_.data(),mid_.data(),width,a4);
+        run(e.down,mid_.data(),target,scratch_.data());
     }
     void add(const float* value, float gain, float* out) {
         accumulate<<<(hidden_+127)/128,128>>>(value,gain,out,hidden_);
@@ -175,7 +178,7 @@ public:
           resident_(bytes(hidden_,shared_width,count,k),staging_),
           scores_(count+1),gate_(std::max(cache.width(),shared_width)),
           up_(std::max(cache.width(),shared_width)),down_(hidden_),
-          scratch_(std::max(hidden_,shared_width)),mid_(std::max(cache.width(),shared_width)) {
+          scratch_(std::max({hidden_,shared_width,cache.width()})),mid_(std::max(cache.width(),shared_width)) {
         const auto& layout=cache.layout();
         router_=resident_.dense(layout.tensor(prefix+"gate.weight"),count,hidden_);
         shared_gate_=resident_.dense(layout.tensor(prefix+"shared_expert_gate.weight"),1,hidden_);
@@ -227,7 +230,7 @@ public:
 
     // Gather each expert at most once per chunk. Preserve per-token rank
     // order in the final reduction even if execution order differs.
-    void prefill(const __nv_bfloat16* x, float* out, unsigned rows, RoutedRows& scratch) {
+    void prefill(const __nv_bfloat16* x, float* out, unsigned rows, RoutedRows& scratch,bool a4=false) {
         if (!rows || rows>scratch.capacity || hidden_!=scratch.hidden || k_!=scratch.k)
             throw std::invalid_argument("incompatible routed workspace");
         std::vector<std::vector<size_t>> work(count_);
@@ -242,7 +245,7 @@ public:
             if (work[id].empty()) continue;
             auto expert=get(id);
             for (auto slot : work[id])
-                evaluate(expert,x+(slot/k_)*hidden_,scratch.values.data()+slot*hidden_);
+                evaluate(expert,x+(slot/k_)*hidden_,scratch.values.data()+slot*hidden_,a4);
         }
         checked(cudaMemsetAsync(out,0,size_t(rows)*hidden_*sizeof(float)));
         for (size_t i=0;i<rows;++i) {

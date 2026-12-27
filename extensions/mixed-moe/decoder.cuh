@@ -110,14 +110,14 @@ public:
     }
     const ExpertCache& cache() const { return cache_; }
     // A failed launch invalidates only this sequence. Reset before reuse.
-    std::vector<float> forward(Session& s,const uint32_t* ids,size_t n) {
+    std::vector<float> forward(Session& s,const uint32_t* ids,size_t n,bool a4_prefill=false) {
         if (&s.owner_!=this || !s.valid_ || !ids || !n || n>s.limit_-s.position_)
             throw std::invalid_argument("invalid sequence or context overflow");
         for (size_t i=0;i<n;++i) if (ids[i]>=248320) throw std::out_of_range("invalid token");
         s.valid_=false;
         while (n) {
             size_t rows=std::min<size_t>(chunk,n);
-            step(s,ids,rows);
+            step(s,ids,rows,a4_prefill);
             ids+=rows;
             n-=rows;
         }
@@ -130,7 +130,7 @@ public:
         return scores;
     }
 private:
-    void step(Session& s,const uint32_t* ids,size_t rows) {
+    void step(Session& s,const uint32_t* ids,size_t rows,bool a4_prefill) {
         auto lookup=ple_->table.gather(s.history_,ids,rows);
         auto& w=work_;
         std::vector<B> embeddings(rows*8192);
@@ -157,8 +157,9 @@ private:
                 checked(cudaMemcpyAsync(gains_.data()+r*4,w.gains.data(),4*sizeof(float),cudaMemcpyDeviceToDevice));
             }
             if (layer.linear) ++linear; else ++full;
-            if (rows==1) layer.experts.decode(inputs_.data(),updates_.data());
-            else layer.experts.prefill(inputs_.data(),updates_.data(),rows,routed_);
+            bool a4=a4_prefill && i+1<layers_.size();
+            if (rows==1 && !a4) layer.experts.decode(inputs_.data(),updates_.data());
+            else layer.experts.prefill(inputs_.data(),updates_.data(),rows,routed_,a4);
             for (size_t r=0;r<rows;++r)
                 inject<<<32,256>>>(residual_.data()+8192*r,updates_.data()+2048*r,gains_.data()+4*r,2048,4);
             checked(cudaGetLastError());

@@ -2,8 +2,8 @@
 # The direct integration probe takes raw token IDs, independent of chat formatting.
 set -euo pipefail
 opts=()
-if [[ ${1:-} == --kv-e4m3 ]]; then opts+=("$1"); shift; fi
-[[ $# == 1 || $# == 2 ]] || { echo 'expected [--kv-e4m3] CHECKPOINT [LAYOUT]' >&2; exit 2; }
+while [[ ${1:-} == --kv-e4m3 || ${1:-} == --moe-a4 ]]; do opts+=("$1"); shift; done
+[[ $# == 1 || $# == 2 ]] || { echo 'expected [--kv-e4m3] [--moe-a4] CHECKPOINT [LAYOUT]' >&2; exit 2; }
 root=$(realpath -e "$1")
 plan=-
 if [[ $# == 2 ]]; then plan=$(realpath -e "$2"); fi

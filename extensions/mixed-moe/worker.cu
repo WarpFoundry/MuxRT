@@ -38,6 +38,7 @@ Json inspect(const fs::path& root,const Json& options) {
 class Worker final : public muxrt::llm::Generation {
     Layout layout_;
     TextDecoder decoder_;
+    const bool a4_prefill_;
     TextDecoder::Session state_;
     muxrt::cuda::StreamInterval timer_;
     void begin_interval() override { timer_.begin(); }
@@ -46,7 +47,7 @@ public:
     Worker(const fs::path& root,Execution profile)
         :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk,1,0,true}),
          layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,profile.fixed_per_layer,profile.host_slots,profile.fp8_kv),
-         state_(decoder_,profile.context) {
+         a4_prefill_(profile.a4_prefill),state_(decoder_,profile.context) {
         if (profile.fp8_kv) TextDecoder::validate_kv(layout_,read(root/"config.json"));
     }
     std::vector<std::vector<float>> forward(const std::vector<muxrt::llm::Row>& rows,double) override {
@@ -56,7 +57,8 @@ public:
         if (row.cache.committed!=state_.position()) throw std::logic_error("unexpected position");
         std::vector<uint32_t> ids(row.tokens,row.tokens+row.cache.pending);
         try {
-            auto scores=decoder_.forward(state_,ids.data(),ids.size());
+            // A final one-token prompt chunk is still a prefill grant.
+            auto scores=decoder_.forward(state_,ids.data(),ids.size(),a4_prefill_ && row.pause);
             if (!row.need_logits) scores.clear();
             if (row.greedy_logprob) {
                 if (!row.greedy_token) throw std::logic_error("score requires greedy sampling");

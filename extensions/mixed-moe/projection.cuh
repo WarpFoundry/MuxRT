@@ -49,6 +49,7 @@ struct Projection {
     unsigned rows, cols;
     Encoding encoding;
     float global;
+    float input_gain=0;
 };
 
 class Upload {
@@ -111,7 +112,13 @@ public:
         float scale=1;
         if (m.global) m.global->read(&scale,0,sizeof(scale));
         if (!(scale>0 && std::isfinite(scale))) throw std::invalid_argument("invalid global scale");
-        return {copy(*m.weight),copy(*m.blocks),rows,cols,kind,scale};
+        float gain=0;
+        if (kind==Encoding::NVFP4 && m.input) {
+            m.input->read(&gain,0,sizeof(gain));
+            gain=1.f/gain;
+            if (!(gain>0 && std::isfinite(gain))) throw std::invalid_argument("invalid input scale");
+        }
+        return {copy(*m.weight),copy(*m.blocks),rows,cols,kind,scale,gain};
     }
 };
 
@@ -138,7 +145,21 @@ __global__ void mx_activation(const __nv_bfloat16* x, float* y, unsigned n) {
     y[i]=ldexpf(float(code),exponent);
 }
 
-template<Encoding kind>
+// Keep the E4M3 factor in the dot product and apply the global gain once.
+// Midpoints round to the even E2M1 code, including the subnormal boundary.
+__global__ void nv_activation(const __nv_bfloat16* x,float* y,unsigned n,float gain) {
+    unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i>=n) return;
+    float v=float(x[i]),a=fabsf(v),peak=a;
+    for (int d=8;d;d/=2) peak=fmaxf(peak,__shfl_xor_sync(0xffffffff,peak,d,16));
+    float scale=float(__nv_fp8_e4m3(fminf(448.f,peak*gain/6.f)));
+    float unit=scale/gain;
+    unsigned code=(a>unit*.25f)+(a>=unit*.75f)+(a>unit*1.25f)+(a>=unit*1.75f)
+                 +(a>unit*2.5f)+(a>=unit*3.5f)+(a>unit*5.f);
+    y[i]=scale==0 ? 0.f : copysignf(e2m1(code)*scale,v);
+}
+
+template<Encoding kind,bool a4=false>
 __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* rounded, float* out) {
     const unsigned row=blockIdx.x, tid=threadIdx.x;
     float sum=0;
@@ -153,13 +174,22 @@ __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* round
         }
         if constexpr (kind==Encoding::MXFP8)
             w=ldexpf(e4m3(p.values[i]),int(p.scales[i/32])-127);
-        sum=fmaf(w,kind==Encoding::MXFP8 ? rounded[j] : float(in[j]),sum);
+        sum=fmaf(w,(kind==Encoding::MXFP8 || a4) ? rounded[j] : float(in[j]),sum);
     }
     for (int d=16;d;d/=2) sum+=__shfl_down_sync(0xffffffff,sum,d);
     __shared__ float partial[4];
     if (tid%32==0) partial[tid/32]=sum;
     __syncthreads();
     if (!tid) out[row]=((partial[0]+partial[1])+(partial[2]+partial[3]))*p.global;
+}
+
+inline void project_a4(Projection p,const __nv_bfloat16* x,float* out,float* scratch) {
+    if (p.encoding!=Encoding::NVFP4 || !(p.input_gain>0))
+        throw std::invalid_argument("A4 requires calibrated NVFP4");
+    nv_activation<<<(p.cols+127)/128,128>>>(x,scratch,p.cols,p.input_gain);
+    p.global/=p.input_gain;
+    matvec<Encoding::NVFP4,true><<<p.rows,128>>>(p,nullptr,scratch,out);
+    checked(cudaGetLastError());
 }
 
 inline void project(Projection p, const __nv_bfloat16* x, float* out, float* scratch) {

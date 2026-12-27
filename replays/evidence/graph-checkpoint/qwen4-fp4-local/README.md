@@ -532,3 +532,31 @@ for a request, the layer mapping or whether speculation was enabled. MuxRT's
 all-W4A16 expert run is a control. A matched comparison requires tracing
 the prefill and decode paths and checking activation scaling separately
 from the stored FP4 weights.
+
+### Opt-in prefill policy
+
+[AxonMill d3346d4](https://github.com/WarpFoundry/AxonMill/commit/d3346d4)
+emitted [this plan](tier-a4-plan.json) from the pinned checkpoint. It differs
+from the E4M3 KV plan only in `routing.prefill_activation`. To reproduce
+from the repository root with an isolated plugin directory, run
+
+```sh
+bash extensions/mixed-moe/build.sh "$PLUGINS" replays/evidence/graph-checkpoint/qwen4-fp4-local/tier-a4-plan.json
+bash extensions/mixed-moe/check-plan.sh "$PLUGINS" "$CHECKPOINT"
+bash extensions/mixed-moe/check-experts.sh "$CHECKPOINT" "$LAYOUT"
+```
+
+The runtime uses the prefill grant even for a one-token tail. For routed
+projections in layers 0–38 it rounds BF16 activations in groups of 16 to
+E2M1 with an E4M3 block scale and the checkpoint's reciprocal input scale.
+It evaluates the rounded values in FP32 scratch. No packed tensor-core
+speedup is assumed. Layer 39, shared experts and decode keep their original
+paths. The [algorithm reference](https://github.com/local-inference-lab/flashinfer/blob/52fc207a4342840f2422349f9f7cbba14054195e/flashinfer/experimental/b12x/moe/_shared/kernels/w4a16/prefill_a4.py)
+is external to the build.
+
+The [expert replay](a4-experts.json) passed midpoint, zero-scale and saturation
+checks. Eight rows produced identical A4 results when grouped with host
+restores and when submitted individually with a small device cache. The
+cumulative counters include both A16 and A4 replays. The scalar error values
+in the file refer only to A16. This is a local consistency test. End-to-end
+A4 accuracy, graph selection and paired performance remain open.

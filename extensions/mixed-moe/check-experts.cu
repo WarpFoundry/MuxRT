@@ -6,6 +6,28 @@
 using namespace mixed_moe;
 using Vec=std::vector<float>;
 
+static void check_rounding() {
+    // Group zero has gain 2 and block scale 2, hence unit 1.
+    // Group one underflows to E4M3 zero. Group two saturates.
+    Vec x(64,0),expected(64,0);
+    Vec ties{.25f,.75f,1.25f,1.75f,2.5f,3.5f,5.f,6.f};
+    Vec even{0,1,1,2,2,4,4,6};
+    for (size_t i=0;i<8;i++) {
+        x[i]=ties[i]; x[i+8]=-ties[i];
+        expected[i]=2*even[i]; expected[i+8]=-2*even[i];
+    }
+    x[16]=0.0001f;
+    x[32]=4096;
+    expected[32]=448*6;
+    std::vector<__nv_bfloat16> values(x.begin(),x.end());
+    Buffer<__nv_bfloat16> input(64);
+    Buffer<float> output(64);
+    checked(cudaMemcpy(input.data(),values.data(),128,cudaMemcpyHostToDevice));
+    nv_activation<<<1,128>>>(input.data(),output.data(),64,2);
+    checked(cudaMemcpy(x.data(),output.data(),256,cudaMemcpyDeviceToHost));
+    if (x!=expected) throw std::runtime_error("NVFP4 activation rounding mismatch");
+}
+
 static float bf(float x) {
     uint32_t bits;
     std::memcpy(&bits,&x,4);
@@ -184,6 +206,16 @@ int main(int argc,char** argv) try {
     }
     if (tier.hits()!=1 || tier.restores()!=unique.size()-1)
         throw std::runtime_error("expected one fixed hit and a full host replay");
+    check_rounding();
+    replay.prefill(batch_input.data(),batch_output.data(),rows,workspace,true);
+    checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+    if (single==packed || !std::all_of(single.begin(),single.end(),[](float a){return std::isfinite(a);}))
+        throw std::runtime_error("invalid A4 output");
+    for (size_t i=0;i<rows;++i)
+        block.prefill(batch_input.data()+i*2048,batch_output.data()+i*2048,1,workspace,true);
+    Vec split(single.size());
+    checked(cudaMemcpy(split.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+    if (split!=single) throw std::runtime_error("A4 replay changed across chunk or residency");
     try {
         block.prefill(batch_input.data(),batch_output.data(),rows+1,workspace);
         throw std::runtime_error("workspace overflow accepted");

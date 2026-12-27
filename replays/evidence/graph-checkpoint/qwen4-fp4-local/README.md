@@ -63,3 +63,28 @@ seven rows and their scales from the original files. All 7,944 sampled
 bytes matched. Substituting another expert's identically shaped scale in
 a temporary layout failed validation. Payload hashes are checked by the
 shell harness. The C++ reader checks metadata and ranges at open time.
+
+## Sparse lookup replay
+
+The [worker-side lookup](../../../../extensions/mixed-moe/lookup.hpp) consumes
+the original bigram and trigram geometry and fetches selected packed rows
+and block scales. It returns proposed history separately so a caller can
+discard an interrupted step. Each sequence starts with fresh history.
+The model's text EOS ID resets the preceding-token context.
+The [reference recipe](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/hyperflare_recipes/recipes/qwen38/ple.py#L759-L789)
+describes the table ordering and lookup metadata.
+
+Run the following check with the same inputs and build prerequisites.
+
+```bash
+bash extensions/mixed-moe/check-lookup.sh "$CHECKPOINT" "$LAYOUT"
+```
+
+The scalar check independently reads three geometry vectors from the
+source shard. All 8,192 row indices matched for 512 synthetic IDs,
+including adjacent EOS boundaries. The replay reached all 128 table
+parts and returned 524,288 packed bytes and 65,536 scale bytes. The
+original global scale was 0.0008544921875. Chunk widths 1, 16, 127,
+128 and 256 matched one-shot indices, payload bytes and final history.
+This covers addressing and transport only. Projection, model outputs
+and GPU timings remain unverified.

@@ -1,0 +1,45 @@
+#include "lookup.hpp"
+#include <iostream>
+#include <set>
+
+int main(int argc, char** argv) try {
+    using namespace mixed_moe;
+    if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
+    const auto text=Json::parse(std::ifstream(fs::path(argv[1])/"config.json")).at("text_config");
+    const Layout layout(argv[1],argv[2]);
+    const std::string prefix="model.language_model.layers.1.ple.ple_embedding";
+    Lookup lookup(layout,prefix,text);
+    std::vector<uint32_t> ids;
+    for (unsigned i=0; i<512; ++i)
+        ids.push_back(i==127 || i==128 || i==255 ? 248044 : (i*32771u+248045u)%248320u);
+    const auto initial=lookup.initial();
+    const auto all=lookup.gather(initial,ids.data(),ids.size());
+    if (all.indices.size()!=8192 || all.weights.size()!=8192*64 || all.scales.size()!=8192*8)
+        throw std::runtime_error("unexpected batch size");
+    std::set<size_t> parts;
+    for (auto id : all.indices) parts.insert(id/1250028);
+    if (parts.size()!=128) throw std::runtime_error("incomplete lookup coverage");
+    for (size_t width : {1,16,127,128,256}) {
+        auto state=initial;
+        for (size_t start=0; start<ids.size(); start+=width) {
+            auto slice=lookup.gather(state,ids.data()+start,std::min(width,ids.size()-start));
+            if (!std::equal(slice.indices.begin(),slice.indices.end(),all.indices.begin()+start*16) ||
+                !std::equal(slice.weights.begin(),slice.weights.end(),all.weights.begin()+start*1024) ||
+                !std::equal(slice.scales.begin(),slice.scales.end(),all.scales.begin()+start*128))
+                throw std::runtime_error("different chunk output");
+            state=std::move(slice.next);
+        }
+        if (state.previous!=all.next.previous) throw std::runtime_error("different history");
+    }
+    const uint32_t invalid=248320;
+    try {
+        lookup.gather(initial,&invalid,1);
+        throw std::runtime_error("invalid ID accepted");
+    } catch (const std::invalid_argument&) {}
+    std::cout << Json{{"ids",ids},{"indices",all.indices},{"planes",parts.size()},
+        {"packed_bytes",all.weights.size()},{"scale_bytes",all.scales.size()},
+        {"global_scale",lookup.global_scale()}} << '\n';
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}

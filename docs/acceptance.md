@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 查表（2026-12-27）**　[512 Token 分块与增量测试](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#sparse-lookup-replay)覆盖 128 片原始查找表，8,192 个行号与独立计算一致。尚未覆盖完整前向。
+
 **Qwen4 原始张量访问（2026-12-27）**　[离线布局与原生读取](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#original-tensor-access)核对 127,184 个描述符，抽查 7,944 字节和错误缩放绑定。整机生成与性能仍未验收。
 
 **Qwen4 FP4-Local（2026-12-27）**　[原始检查点与双端状态](../replays/evidence/graph-checkpoint/qwen4-fp4-local/)已记录。九分片摘要一致，Flare 部署身份与 MuxRT 原生执行待验证，尚无速度或精度结论。

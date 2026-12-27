@@ -425,3 +425,26 @@ uses only per-worker counters. Neither worker reported swapped pages.
 The two short runs had different page cache histories and included initial
 loads. The small difference in bytes read does not establish a steady-state
 advantage. No Flare numbers enter this regression.
+
+## One MuxRT timing arm · diagnostic only
+
+The [timing client](../../../benchmarks/decoder_panel/q4-speed/) ran
+`q4-speed muxrt 0 "$HOST" "$DEST"` with the installed host-backed plan.
+The [nine requests](tier-speed.jsonl.gz) include six warmups and one
+measured sample per length. The [resource log](tier-speed-resources.jsonl.gz)
+uses the same monotonic clock. The GPU UUID is replaced by GPU-0 in both
+files. Three incomplete tree samples have null totals. The worker reached
+11,714 MiB sampled VRAM and 7,652 MiB RSS high water. Input IDs are random
+and unrelated to the question panels.
+
+| Input tokens | CUDA prefill sum (ms) | Client TTFT (ms) | Next 15 tokens (ms) | Decode tokens/s |
+|---:|---:|---:|---:|---:|
+| 16 | 738.69 | 739.46 | 818.03 | 18.34 |
+| 128 | 4,678.95 | 4,680.84 | 646.22 | 23.21 |
+| 512 | 17,451.99 | 17,457.77 | 680.59 | 22.04 |
+
+CUDA prefill sums the worker's per-chunk stream intervals. TTFT measures
+from sending the request to reading the first ID. Decode uses 15 divided by
+the elapsed seconds between the first and last IDs. These observations
+cannot establish a median or a comparison with Flare. Repeat the complete
+alternating protocol from scratch for qualification.

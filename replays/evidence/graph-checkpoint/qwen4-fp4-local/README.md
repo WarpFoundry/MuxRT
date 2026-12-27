@@ -727,3 +727,31 @@ already returned scores. The rebuilt workers use a shared greedy score
 helper. The session checks cover position and output continuity. They do
 not establish multi-model performance or repeat the full quality panels
 on the rebuilt binaries.
+
+## Running the independent reference
+
+Run the [full weight check](verify-weights.sh) before timing. The
+[repeat check](weights-recheck.txt) matched the first log byte for byte
+before replacing the local layout path. The comparison requires a separate
+server process. From the repository root, the pinned launcher is
+
+```sh
+bash replays/evidence/graph-checkpoint/qwen4-fp4-local/serve-reference.sh \
+    "$FLARE" "$CHECKPOINT" "$CORE" 18789
+```
+
+The launcher checks the Flare 0.7.8 binary hash, the local publisher file
+and the signed deployment contract. It isolates user defaults with an
+empty config, binds to loopback and selects one concurrent request, no
+drafts, a 2,048-token KV limit, disk embedding lookup without row retention,
+and zero memory and disk prefix budgets. Capture the actual startup report
+including the selected memory pools and graph usage before comparing runs.
+
+The [offline preflight](reference-preflight.txt) verified three signatures
+and stopped at first use. The CLI requires the operator to review the
+license and signing key. The launcher never supplies a response and
+removes its temporary trust store on normal exit. The offline CLI did
+not consult the publisher URL. Separately, on 2026-12-27, the
+[public publisher profile](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/resolve/main/publisher.json)
+matched the pinned local file byte for byte. This check grants no execution
+permission. No inference measurements are derived from the preflight.

@@ -1,0 +1,22 @@
+flare: OK
+publisher.json: OK
+[ PENDING  ] Verify core.  0.0s
+[    OK    ] Verify core.  3 signatures  0.0s
+
+Signing key acceptance
+Publisher:  NVIDIA Corporation (nvidia)
+Identity:   Unverified; https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/resolve/main/publisher.json: not consulted (--offline)
+Signature:  Valid
+Source:     https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local
+License:    apache-2.0
+Stored data: Verification enabled
+
+Signing key:
+52e4c188fa5bb630f1b78711d416b7ea2ad91fdbc8f6f10abf873682e2e58fa6
+
+Executable GPU code can access your process and data.
+A valid signature does not verify the claimed name or source.
+Do not proceed if this core came from another source.
+Typing the publisher namespace agrees to the license terms at the link above.
+Only approve a signing key you independently trust.
+Error: unattended first use requires --dangerously-approve-key FINGERPRINT --dangerously-accept-publisher NAMESPACE

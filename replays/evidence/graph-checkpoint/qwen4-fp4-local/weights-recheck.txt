@@ -1,0 +1,181 @@
+config.json: OK
+model.safetensors.index.json: OK
+model-00001-of-00009.safetensors: OK
+model-00002-of-00009.safetensors: OK
+model-00003-of-00009.safetensors: OK
+model-00004-of-00009.safetensors: OK
+model-00005-of-00009.safetensors: OK
+model-00006-of-00009.safetensors: OK
+model-00007-of-00009.safetensors: OK
+model-00008-of-00009.safetensors: OK
+model-00009-of-00009.safetensors: OK
+tiktoken.model: OK
+export-manifest.json: OK
+hf_quant_config.json: OK
+generation_config.json: OK
+tokenizer_config.json: OK
+tokenizer-compat/chat_template.jinja: OK
+tokenizer-compat/merges.txt: OK
+tokenizer-compat/tokenizer.json: OK
+tokenizer-compat/tokenizer_config.json: OK
+tokenizer-compat/vocab.json: OK
+Checkpoint identity verified. Runtime parity requires separate evidence.
+layout.json: OK
+publisher.json: OK
+deployments/gb202-tp1-pool/rank-0/extents-tiered_moe-dir.safetensors: OK
+deployments/gb202-tp1-pool/rank-0/graphs.safetensors: OK
+deployments/gb202-tp1-pool/rank-0/initial-state.safetensors: OK
+deployments/gb202-tp1-pool/rank-0/kernels.safetensors: OK
+model.safetensors: OK
+weights/engram-0-scales.safetensors: OK
+weights/engram-0-weights.safetensors: OK
+weights/extents-tiered_moe-seg-0.safetensors: OK
+weights/extents-tiered_moe-seg-1.safetensors: OK
+weights/extents-tiered_moe-seg-2.safetensors: OK
+weights/extents-tiered_moe-seg-3.safetensors: OK
+weights/shared/group-000.safetensors: OK
+weights/shared/group-001.safetensors: OK
+weights/shared/group-002.safetensors: OK
+weights/shared/group-003.safetensors: OK
+weights/shared/group-004.safetensors: OK
+weights/tp1/rank-0/group-000.safetensors: OK
+weights/tp1/rank-0/group-001.safetensors: OK
+weights/tp1/rank-0/group-002.safetensors: OK
+weights/tp1/rank-0/group-003.safetensors: OK
+weights/tp1/rank-0/group-004.safetensors: OK
+weights/tp1/rank-0/group-005.safetensors: OK
+weights/tp1/rank-0/group-006.safetensors: OK
+scales: 128 shards, 1280028672 matching bytes
+weights: 128 shards, 10240229376 matching bytes
+tokenizer: identical bytes
+template: identical after removing mark and generation annotations
+Matched global scale, EOS policy, head order, multipliers, moduli and offsets
+Verified layer 0
+Verified layer 1
+Verified layer 2
+Verified layer 3
+Verified layer 4
+Verified layer 5
+Verified layer 6
+Verified layer 7
+Verified layer 8
+Verified layer 9
+Verified layer 10
+Verified layer 11
+Verified layer 12
+Verified layer 13
+Verified layer 14
+Verified layer 15
+Verified layer 16
+Verified layer 17
+Verified layer 18
+Verified layer 19
+Verified layer 20
+Verified layer 21
+Verified layer 22
+Verified layer 23
+Verified layer 24
+Verified layer 25
+Verified layer 26
+Verified layer 27
+Verified layer 28
+Verified layer 29
+Verified layer 30
+Verified layer 31
+Verified layer 32
+Verified layer 33
+Verified layer 34
+Verified layer 35
+Verified layer 36
+Verified layer 37
+Verified layer 38
+Verified layer 39
+Matched 30720 routed matrices, 16106127360 bytes
+plane 0 at 1623569152
+plane 1 at 1642025984
+plane 2 at 1708893952
+plane 3 at 1727164928
+plane 4 at 1793946368
+plane 5 at 1812460032
+plane 6 at 1873809920
+plane 7 at 1891979520
+plane 8 at 1958789888
+plane 9 at 1976724736
+plane 10 at 2043520512
+plane 11 at 2061465344
+plane 12 at 2128276224
+plane 13 at 2146230016
+plane 14 at 2207475712
+plane 15 at 2225335808
+plane 16 at 2292081408
+plane 17 at 2309829888
+plane 18 at 2376583168
+plane 19 at 2394308352
+plane 20 at 2461061632
+plane 21 at 2478871296
+plane 22 at 2540114944
+plane 23 at 2557819904
+plane 24 at 2624568064
+plane 25 at 2642352384
+plane 26 at 2709118464
+plane 27 at 2726939392
+plane 28 at 2793736192
+plane 29 at 2812095488
+plane 30 at 2873603328
+plane 31 at 2891599616
+plane 32 at 2958355200
+plane 33 at 2976146176
+plane 34 at 3042900736
+plane 35 at 3060771584
+plane 36 at 3127579904
+plane 37 at 3145815040
+plane 38 at 3207201024
+plane 39 at 3224804608
+plane 40 at 3291546368
+plane 41 at 3309100032
+plane 42 at 3375856128
+plane 43 at 3393599488
+plane 44 at 3460383488
+plane 45 at 3478399744
+plane 46 at 3539757824
+plane 47 at 3557624576
+plane 48 at 3624444672
+plane 49 at 3642162432
+plane 50 at 3708927232
+plane 51 at 3726662400
+plane 52 at 3793424128
+plane 53 at 3811425280
+plane 54 at 3872835840
+plane 55 at 3890498304
+plane 56 at 3957255424
+plane 57 at 3974931456
+plane 58 at 4041700608
+plane 59 at 4059406080
+plane 60 at 4126194176
+plane 61 at 4143888640
+plane 62 at 4205169408
+plane 63 at 4222779392
+plane 64 at 4289537280
+plane 65 at 4307162880
+plane 66 at 4373929728
+plane 67 at 4391599872
+plane 68 at 4458394368
+plane 69 at 4476259072
+plane 70 at 4537574144
+plane 71 at 4555692544
+plane 72 at 4622537472
+plane 73 at 4640453888
+plane 74 at 4707301376
+plane 75 at 4725272832
+plane 76 at 4792117248
+plane 77 at 4810590976
+plane 78 at 4871951104
+plane 79 at 4890689280
+Verified all 30720 expert scale matrices and 61440 FP32 scalar bindings
+{
+  "bytes": 3781724416,
+  "checked": 1216,
+  "matched": 1212,
+  "single_match": 951
+}
+Verified resident matches occupy disjoint raw ranges

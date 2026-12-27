@@ -482,3 +482,31 @@ bash extensions/mixed-moe/build.sh "$PLUGINS" replays/evidence/graph-checkpoint/
 bash extensions/mixed-moe/check-plan.sh "$PLUGINS" "$CHECKPOINT"
 bash extensions/mixed-moe/check-stream.sh --kv-e4m3 "$CHECKPOINT" "$LAYOUT"
 ```
+
+## Development split replay with host backing
+
+The [host-backed worker](https://github.com/WarpFoundry/MuxRT/commit/a03814b5)
+reproduced the [development result](development-muxrt.json) exactly. The
+two 384-line response files were byte-identical, including every prompt
+ID and answer token. Both scored 239/384 with two out-of-choice answers.
+Both used **BF16 main K/V**, so neither qualifies for the E4M3 comparison.
+
+| Worker | Peak RSS | Sampled VRAM peak | Last observed storage read counter | Largest sampled swap |
+|---|---:|---:|---:|---:|
+| Original file-backed worker | 285 MiB | 11,714 MiB | 1,287,148,302,336 B | 0 MiB |
+| Host-backed worker | 10.13 GiB | 11,714 MiB | 21,357,232,128 B | 124.4 MiB |
+
+The [worker samples](development-workers.jsonl.gz) retain one process
+identity per run. Linux `read_bytes` and `VmHWM` are cumulative over that
+worker's lifetime. The file-backed observer started late, so its sampled
+VRAM and swap maxima cover only the recorded portion. These readings
+exclude the parent and any storage I/O after the last sample. The host
+worker also used positional reads. OS page cache histories and competing
+I/O differed. The observed 98.34% reduction in storage reads cannot be
+attributed solely to placement or interpreted as a throughput gain.
+
+```sh
+gzip -dc development-workers.jsonl.gz | jq -s 'group_by(.mode)[] |
+  {mode:.[0].mode, samples:length, rss:map(.peak_rss)|max,
+   vram:map(.vram)|max, storage_reads:map(.read_bytes)|max, swap:map(.swap)|max}'
+```

@@ -1,0 +1,25 @@
+{
+  "engine": "muxrt",
+  "split": "holdout",
+  "panel_sha256": "ab3e4923a03042dbbf16e5277ff524b25309a1609759727f475ec18165a01dac",
+  "control": {
+    "responses_sha256": "fe4e67dd5a6c5d25e47c81233145a87f10c2456a2533f79e80a080d7a5e60ad7",
+    "overall": {
+      "total": 384,
+      "correct": 251,
+      "outside_choices": 6
+    }
+  },
+  "candidate": {
+    "responses_sha256": "cd57085874adf10ed59a3c45f10065487f9deaf604760ec7f1ea0f4e3db8b68b",
+    "overall": {
+      "total": 384,
+      "correct": 247,
+      "outside_choices": 5
+    }
+  },
+  "unchanged": 316,
+  "lost": 22,
+  "gained": 18,
+  "changed_incorrect": 28
+}

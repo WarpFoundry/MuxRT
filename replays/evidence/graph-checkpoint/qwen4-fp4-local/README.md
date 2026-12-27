@@ -624,3 +624,23 @@ outputs](a4-lengths.json) from the archived 24-row scored arm when testing
 this activation and cache combination. The checks verify the stored
 reference against that arm before making requests. The BF16 reference
 remains separate. An accepted allocation alone establishes no speed gain.
+
+## Frozen A4 prefill and E4M3 KV results
+
+The same installed 24-row worker as the scored timing arm completed both
+panels. Each prompt produced one greedy token. The 512-row experiment did
+not supply any of these answers. The [comparison script](../../../benchmarks/decoder_panel/questions/compare-q4-plans.sh)
+compares each response with the corresponding BF16 KV control above.
+
+| Split | A4 correct | Outside choices | Same token | Newly correct | Previously correct, now wrong | Changed, both wrong |
+|---|---:|---:|---:|---:|---:|---:|
+| [Development](development-a4.json) | 246/384 (64.06%) | 4 | 327 | 22 | 15 | 20 |
+| [Holdout](holdout-a4.json) | 247/384 (64.32%) | 5 | 316 | 18 | 22 | 28 |
+
+[Development transitions](development-transitions.json) and
+[holdout transitions](holdout-transitions.json) include hashes of both raw
+response streams and the frozen panel. The development gain of seven
+answers did not carry over to holdout, where the candidate lost four net.
+Both main KV storage and routed prefill arithmetic changed. These results
+cannot attribute the difference to either choice alone. No Flare answers
+were used, so the cross-engine accuracy requirement remains open.

@@ -53,3 +53,13 @@ array. The scorer rejects missing rows, altered prompts and malformed
 outputs. It reports the token and correctness per engine, total correct
 and every lost question. Both splits must pass independently. A correct
 new answer cannot compensate for losing another answer.
+
+To collect the MuxRT side, use the same imported host and deployment
+for each frozen panel. Each command starts a fresh worker, submits one
+question at a time, and writes completed rows as JSON Lines. The scorer
+requires the entire split. Keep the raw files outside version control.
+
+```sh
+bash "$tool/run-q4.sh" "$HOST" "$DEST" q4-inputs/questions.json >muxrt-dev.jsonl
+bash "$tool/run-q4.sh" "$HOST" "$DEST" q4-inputs/holdout.json >muxrt-held.jsonl
+```

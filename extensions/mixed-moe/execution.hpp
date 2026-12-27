@@ -1,0 +1,51 @@
+#pragma once
+#include <muxrt/cuda_fixed_pool.hpp>
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+
+namespace mixed_moe {
+struct Execution {
+    unsigned context,chunk,slots;
+    static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
+    uint64_t resident_bytes() const { return (2944ull<<20)+slots*slot_bytes; }
+};
+
+inline Execution execution(const nlohmann::json& options) {
+    using Json=nlohmann::json;
+    auto n=options.value("context_tokens",Json(2048u));
+    if (!n.is_number_unsigned() || n<1 || n>2048 || options.value("max_sessions",Json(1))!=1)
+        throw std::invalid_argument("expected a single session and context 1..2048");
+    Execution profile{n.get<unsigned>(),32,2048};
+    if (options.contains("execution")) {
+        const auto& plan=options.at("execution");
+        const auto& sources=options.at("source_sha256");
+        Json graph=Json::array();
+        for (unsigned i=0;i<40;++i) {
+            if (i==1) graph.push_back({i,"ngram_lookup"});
+            graph.push_back({i,i%4==3 ? "full_attention" : "linear_attention"});
+            graph.push_back({i,"routed_shared_mlp"});
+        }
+        if (plan.at("format")!="axonmill.mixed-text.v1" || plan.at("context")!=2048 ||
+            plan.at("graph")!=graph || plan.at("routing")!=Json{{"experts",256},{"top_k",8}} ||
+            plan.at("state")!=Json{{"linear_attention","fp32"},{"full_attention","bf16"}} ||
+            !sources.is_object() || !sources.contains("tokenizer-compat/tokenizer.json") ||
+            !sources.contains("tokenizer-compat/chat_template.jinja"))
+            throw std::invalid_argument("unsupported mixed text plan");
+        const auto& a=plan.at("allocation");
+        const auto& chunk=a.at("chunk");
+        const auto& slots=a.at("expert_slots");
+        if (!chunk.is_number_unsigned() || chunk<1 || chunk>32 || !slots.is_number_unsigned() ||
+            slots<8 || slots>10240 || a.at("slot_bytes")!=Execution::slot_bytes)
+            throw std::invalid_argument("invalid mixed allocation");
+        profile.chunk=chunk.get<unsigned>();
+        profile.slots=slots.get<unsigned>();
+        if (a.at("host_mib")!=768 ||
+            a.at("device_mib")!=muxrt::CudaFixedPool::resident_mib(profile.resident_bytes())+16+128)
+            throw std::invalid_argument("inconsistent mixed memory budget");
+    }
+    profile.chunk=std::min(profile.context,profile.chunk);
+    return profile;
+}
+} // namespace mixed_moe

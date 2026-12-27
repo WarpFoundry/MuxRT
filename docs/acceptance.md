@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 离线计划（2026-12-27）**　[AxonMill 计划接入](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#optional-offline-execution-plan)将分块改为 24，专家槽位改为 5,186。工作进程显存采样最大值为 11,714 MiB，三次回答与默认配置一致。
+
 **Qwen4 本机对话（2026-12-27）**　[独立安装的可选插件](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#optional-chat-plugin)通过原生宿主连续生成中英文回答。适用单会话、短上下文、关闭思考的文本输入。双端逐题准确率和三档速度仍待验收。
 
 **Qwen4 原生生成（2026-12-27）**　[40 层 CUDA 独立回放](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#standalone-cuda-generation)中，12 个生成位置的全部词表分数与完整前缀重算逐值一致。尚未验证安装版服务、Flare 精度或速度对照。

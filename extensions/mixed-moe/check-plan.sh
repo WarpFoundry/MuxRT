@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# == 2 ]] || { echo 'expected PLUGINS CHECKPOINT' >&2; exit 2; }
+dir=$1/mixed-moe
+plan=$dir/plugin.json
+tmp=$(mktemp -d)
+trap 'find "$tmp" -depth -delete' EXIT
+for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_slots=0' \
+    '.execution.allocation.device_mib-=1' '.execution.allocation.chunk=33' \
+    '.execution.state.full_attention="fp16"' '.execution.routing.top_k=7'; do
+    jq "$change" "$plan" >"$tmp/bad"
+    if "$dir/worker" --inspect "$2" "$tmp/bad" >"$tmp/out" 2>"$tmp/log"; then
+        echo "accepted invalid plan $change" >&2
+        exit 1
+    fi
+    grep -Eq 'unsupported mixed text plan|invalid mixed allocation|inconsistent mixed memory budget' "$tmp/log"
+done
+"$dir/worker" --inspect "$2" "$plan" | jq -e --slurpfile cfg "$plan" '
+    $cfg[0].execution.allocation as $a | .target |
+    select(.chunk==$a.chunk and .resident_mib["cpu:0"]==$a.host_mib and
+        (.resident_mib["$device"]+.work_mib["$device"]+.session_mib["$device"])==$a.device_mib)'

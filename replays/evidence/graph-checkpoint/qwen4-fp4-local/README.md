@@ -186,3 +186,30 @@ The host stages file references to avoid duplicating the original shards.
 The [quality panels](../../../benchmarks/decoder_panel/questions/#qwen4-fp4-local)
 are frozen separately. The short chat checks do not measure task accuracy.
 The plugin is opt-in and has no release performance claim.
+
+## Optional offline execution plan
+
+[AxonMill bef4ba6](https://github.com/WarpFoundry/AxonMill/blob/bef4ba6/docs/development.md#plan-one-mixed-text-worker)
+generated this [candidate plan](plan.json) with SHA-256
+`9b03e5c4c5c10451cb86386b98d98fd947f9ae750e4e9dd280682f747cb6e144`.
+From the host build above, use a separate plugin directory.
+
+```sh
+export MUXRT_MODEL_PLUGINS="$CARGO_TARGET_DIR/planned"
+PLAN=replays/evidence/graph-checkpoint/qwen4-fp4-local/plan.json
+bash extensions/mixed-moe/build.sh "$MUXRT_MODEL_PLUGINS" "$PLAN"
+bash extensions/mixed-moe/check-plan.sh "$MUXRT_MODEL_PLUGINS" "$CHECKPOINT"
+bash extensions/mixed-moe/check-chat.sh "$HOST" "$MUXRT_MODEL_PLUGINS" "$CHECKPOINT"
+```
+
+The host hashes all 13 declared source files before importing the package.
+This adds a full checkpoint read to cold startup. The plugin checks the
+operation sequence against its supported graph and configures the generation
+chunk and expert cache from the plan. Inspection rejected changes to the
+operation, precision, routing, slot count, budget and chunk constraints.
+
+The 24-token, 5,186-slot worker requested 12,144 MiB resident, 16 MiB work
+and 128 MiB session memory. The largest observed process reading was
+11,714 MiB from one-second nvidia-smi samples. Sampling may miss peaks.
+The same three prompts yielded `Paris`, `柏林`, `Paris` in order.
+This verifies plan consumption for this topology. No speedup is inferred.

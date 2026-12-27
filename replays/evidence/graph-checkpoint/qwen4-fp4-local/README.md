@@ -401,3 +401,27 @@ tool=replays/benchmarks/decoder_panel/questions
 bash "$tool/run-q4.sh" "$HOST" "$DEST" q4-inputs/questions.json > muxrt-dev.jsonl
 bash "$tool/summarize-q4.sh" q4-inputs/questions.json muxrt-dev.jsonl
 ```
+
+## Installed service regression on 2026-12-27
+
+The [file-backed plan](plan.json) and [host-backed plan](tier-plan.json)
+both reproduced all 48 saved IDs at 16, 128 and 512 prompt tokens. Each
+service also acknowledged a live cancellation, emitted a terminal
+`cancelled` error and reproduced the original 16 IDs on the next request.
+The [record](session-regression.json) contains both worker hashes, the ID
+arrays, cancellation frames without local device identifiers, and resource
+counters from the separate three-length runs. Repeat with
+`check-lengths.sh` and `check-cancel.sh` under `extensions/mixed-moe`.
+
+| Three-length worker | Sampled VRAM peak (MiB) | RSS high water (MiB) | Storage reads observed (MiB) |
+|---|---:|---:|---:|
+| File backed | 11,714 | 285 | 9,966 |
+| Host backed | 11,714 | 6,439 | 9,799 |
+
+The [observer](../../../benchmarks/decoder_panel/q4-speed/) sampled the
+GPU worker every 250 ms. The table excludes the parent host, import and
+other processes. Some process tree totals were unavailable, so the table
+uses only per-worker counters. Neither worker reported swapped pages.
+The two short runs had different page cache histories and included initial
+loads. The small difference in bytes read does not establish a steady-state
+advantage. No Flare numbers enter this regression.

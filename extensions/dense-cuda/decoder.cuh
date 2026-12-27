@@ -196,7 +196,7 @@ public:
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true,
             std::unique_ptr<muxrt::cuda::SwappableArena> arena=nullptr)
         : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
-                      2 * scalar_limit + 1, cp.shape.mixed_chunk()}, arena.get(),
+                      2 * scalar_limit + 1, cp.shape.mixed_chunk(),false,1,false,true}, arena.get(),
                       llm::GenerationPlan::bind(plan,kv_layout(cp.shape)),prefix_entries(cp.shape,plan),prefix_cost(plan)),
           s(cp.shape), kv_arena(std::move(arena)), correct_prefill(correct && !s.full_window() && !s.bf16_activations),
           token_only(std::is_same_v<Weights,Checkpoint>), batch(s.rows()) {

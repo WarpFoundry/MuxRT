@@ -3,7 +3,6 @@
 #include <muxrt/stream_interval.cuh>
 #include "decoder.cuh"
 #include "execution.hpp"
-#include "greedy.hpp"
 
 namespace mixed_moe {
 Json read(const fs::path& path) {
@@ -63,7 +62,7 @@ public:
             if (!row.need_logits) scores.clear();
             if (row.greedy_logprob) {
                 if (!row.greedy_token) throw std::logic_error("score requires greedy sampling");
-                score_greedy(scores,*row.greedy_token,*row.greedy_logprob);
+                muxrt::llm::score_greedy(scores,*row.greedy_token,*row.greedy_logprob);
                 scores.clear();
             }
             std::vector<std::vector<float>> result;

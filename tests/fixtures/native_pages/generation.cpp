@@ -3,7 +3,7 @@
 using namespace muxrt;
 
 struct Counter : llm::Generation {
-    explicit Counter(bool mixed=false, llm::GenerationPlan plan={}, bool scored=false, uint32_t entries=0) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u, scored}, nullptr, std::move(plan), entries) {}
+    explicit Counter(bool mixed=false, llm::GenerationPlan plan={}, bool scored=false, uint32_t entries=0, bool from_logits=false) : Generation({8, 8, 2, 2, 3, 4, 1, mixed ? 3u : 0u, scored, 1, false, from_logits}, nullptr, std::move(plan), entries) {}
     using Generation::free_pages;
     bool fail = false;
     bool handoff = false;
@@ -870,6 +870,18 @@ int main() {
 }
 void check_scores() {
     Json input={{"input_ids",{1}},{"max_new_tokens",3},{"stream",true},{"return_logprobs",true}};
+    Counter host(false,{},false,0,true);
+    host.device_pick=6;
+    auto raw=host.open("generate",input);
+    auto p=-std::log(1.+7.*std::exp(-1.));
+    assert(std::abs(raw->step()["delta"]["token_logprob"].get<double>()-p)<1.e-6);
+    raw->step();
+    auto scored=raw->step().at("output");
+    assert(scored.at("token_ids")==Json::array({2,3,4}));
+    assert(scored.at("token_logprobs").size()==3);
+    raw.reset();
+    auto simple=host.open("generate",{{"input_ids",{1}},{"max_new_tokens",1}});
+    assert(simple->step().at("output").at("token_ids")==Json::array({6}));
     Counter unsupported;
     rejected([&] { unsupported.open("generate",input); });
     Counter engine(false,{},true);

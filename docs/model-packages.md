@@ -1013,6 +1013,12 @@ when generation resumes. The runner retains the session slot, cache and
 sampler until completion or cancellation. A stop ID ends the session even
 if another segment was requested.
 
+When using a rebuilt dense CUDA worker, set `temperature` to 0, `top_k` to 1
+and `return_logprobs` to true for greedy scores. The runtime computes the
+selected token’s log probability from the full, unfiltered logits. This
+requires a vocabulary readback on the dense path. Unscored greedy requests
+retain the device argmax. Compare like-for-like requests when timing.
+
 Each chunk specifies a positive **additional** token count. Reserve at
 least one more context position when requesting another boundary. In a
 shared service use `append_input` with the original request ID. A rejected

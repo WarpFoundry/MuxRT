@@ -1,4 +1,4 @@
-#include "greedy.hpp"
+#include <muxrt/greedy_score.hpp>
 #include <limits>
 #include <iostream>
 
@@ -6,7 +6,7 @@ int main() {
     auto test=[](const std::vector<float>& logits,int32_t expected,double score) {
         int32_t token=-1;
         float p=1;
-        mixed_moe::score_greedy(logits,token,p);
+        muxrt::llm::score_greedy(logits,token,p);
         if (token!=expected || std::abs(double(p)-score)>1.e-6)
             throw std::runtime_error("greedy mismatch");
     };
@@ -16,7 +16,7 @@ int main() {
     int32_t token;
     float p;
     try {
-        mixed_moe::score_greedy({1,std::numeric_limits<float>::quiet_NaN()},token,p);
+        muxrt::llm::score_greedy({1,std::numeric_limits<float>::quiet_NaN()},token,p);
         return 1;
     } catch (const std::runtime_error&) {}
     std::cout<<"Greedy scores match the unfiltered distribution\n";

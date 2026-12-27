@@ -2,6 +2,7 @@
 // The runner owns per-request positions, sampling and page lifetimes.
 #pragma once
 #include <muxrt/generation_plan.hpp>
+#include <muxrt/greedy_score.hpp>
 #include <muxrt/generation_timing.hpp>
 #include <muxrt/prefix_cache.hpp>
 #include <muxrt/sampling.hpp>
@@ -22,6 +23,8 @@ struct Limits {
     // cap is absolute. By default prefer fewer turns to aligned cuts.
     uint32_t prefill_alignment = 1;
     bool preserve_tiles = false;
+    // Opt in only when forward can return the complete, unfiltered vocabulary.
+    bool score_from_logits = false;
 
     uint32_t prefill_work(uint32_t position, uint32_t left, uint32_t cap) const {
         // A sub-tile grant may extend one open tile, never span two.
@@ -186,7 +189,7 @@ class Generation : public Model, public StepBatch {
                 throw std::invalid_argument("no capacity for generation continuation");
             stream_ = input.value("stream", false);
             scored_ = input.value("return_logprobs", false);
-            if (scored_ && (!owner.limits_.greedy_logprobs || !sampler_.greedy()))
+            if (scored_ && (!(owner.limits_.greedy_logprobs || owner.limits_.score_from_logits) || !sampler_.greedy()))
                 throw std::invalid_argument("logprobs require a supported greedy plan");
             // Explicit request policy wins. Streaming always emits one token.
             if (!input.contains("decode_steps")) {
@@ -573,7 +576,8 @@ private:
             else rows.back().decode_pause = &paused[i];
         }
         for (size_t i = 0; i < rows.size(); ++i)
-            if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy())
+            if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy() &&
+                !(limits_.score_from_logits && rows[i].greedy_logprob))
                 rows[i].greedy_token = &picks[i];
         const auto forward_start = timing ? timing->ns() : 0;
         if (timing) begin_interval();
@@ -603,6 +607,11 @@ private:
             if (rows[i].need_logits && logits[i].size() != limits_.vocab &&
                 !(rows[i].greedy_token && logits[i].empty() && uint32_t(picks[i]) < limits_.vocab))
                 throw std::runtime_error("incorrect logits width");
+            if (limits_.score_from_logits && rows[i].greedy_logprob) {
+                score_greedy(logits[i], picks[i], *rows[i].greedy_logprob);
+                rows[i].greedy_token = &picks[i];
+                logits[i].clear();
+            }
             if (auto score = rows[i].greedy_logprob; score &&
                 (!logits[i].empty() || !std::isfinite(*score) || *score > 0))
                 throw std::runtime_error("invalid greedy token log probability");

@@ -704,3 +704,26 @@ were collected after [512-row requests](group-wide.jsonl.gz) and
 varied, and the workers were tested at different times. These observations
 do not isolate a causal effect. Only one TTFT window improved and none of
 the decode observations improved. The experiment stays out of the runtime.
+
+## Cross-architecture session regression
+
+Run `bash replays/benchmarks/decoder_panel/check-resume.sh "$HOST" "$DEPLOYMENT" --scores`
+for an installed model. Use `bash scored-resume/check.sh` here to verify
+the saved results. The same host (SHA-256
+`9f2801be58a40d020dd58d5d711d25ca35f895b2b17ec71cc700164689f6a9b5`)
+ran all three workers. Each request generated 16 greedy tokens, first in
+one pass and then in segments of 1, 7 and 8. Inputs were 16, 128, 512,
+513 and 1,009 tokens long.
+
+| Model | Import settings | Split vs continuous | Previous build |
+|---|---|---|---|
+| SmolLM2-135M-Instruct | Plain dense CUDA, 1,024 context, two sessions | 80 IDs and scores equal | 80 unscored IDs equal |
+| Qwen3-0.6B | QK norm dense CUDA, 1,024 context, two sessions | 80 IDs and scores equal | 80 unscored IDs equal |
+| Qwen4-35B-A3B-FP4-Local | A4, E4M3 KV, chunk 24, 2,048 context, one session | 80 IDs and scores equal | 80 IDs and scores equal |
+
+The dense workers were built from a clean source snapshot without optional
+cuBLAS. Their earlier builds rejected score requests. The mixed worker
+already returned scores. The rebuilt workers use a shared greedy score
+helper. The session checks cover position and output continuity. They do
+not establish multi-model performance or repeat the full quality panels
+on the rebuilt binaries.

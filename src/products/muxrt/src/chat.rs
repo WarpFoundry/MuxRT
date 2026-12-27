@@ -27,6 +27,8 @@ const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]..
 #[derive(Deserialize)]
 struct MediaOptions {
     #[serde(default)]
+    tokenizer_directory: Option<String>,
+    #[serde(default)]
     chat_formats: Vec<ChatFormat>,
     #[serde(default)]
     #[cfg(feature = "native-chat")]
@@ -54,6 +56,16 @@ struct ChatFormat {
 }
 
 impl MediaOptions {
+    fn tokenizer_root(&self, checkpoint: &Path) -> Result<PathBuf> {
+        match self.tokenizer_directory.as_deref() {
+            Some(directory) => {
+                filename(directory)?;
+                Ok(checkpoint.join(directory))
+            }
+            None => Ok(checkpoint.to_path_buf()),
+        }
+    }
+
     fn select_format(&mut self, has: impl Fn(&str) -> bool) -> Result<()> {
         let mut matched = false;
         for format in self.chat_formats.drain(..) {
@@ -205,7 +217,7 @@ fn infer(
         ensure!(attachments.is_empty(), "{USAGE}");
         ("", json!({}))
     };
-    let tokenizer = load_tokenizer(checkpoint, None)?;
+    let tokenizer = load_tokenizer(&profile.tokenizer_root(checkpoint)?, None)?;
     profile.select_format(|s| tokenizer.token_to_id(s).is_some())?;
     let stops = profile
         .stops
@@ -355,6 +367,23 @@ pub fn dispatch() -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tokenizer_directory_is_one_optional_child() -> Result<()> {
+        let root = Path::new("model");
+        let profile: MediaOptions = serde_json::from_value(json!({}))?;
+        assert_eq!(profile.tokenizer_root(root)?, root);
+        for name in ["", "..", "/tmp", "dir/sub", "../sibling", "compat"] {
+            let profile: MediaOptions =
+                serde_json::from_value(json!({"tokenizer_directory":name}))?;
+            if name == "compat" {
+                assert_eq!(profile.tokenizer_root(root)?, root.join(name));
+            } else {
+                assert!(profile.tokenizer_root(root).is_err());
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn tokenizer_selects_one_complete_chat_format() -> Result<()> {
         let format = json!({"required_tokens":["start","end"],"prefix":"start","suffix":"end","stops":["stop"]});

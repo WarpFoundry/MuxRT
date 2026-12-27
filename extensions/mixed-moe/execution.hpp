@@ -12,7 +12,12 @@ struct Execution {
     bool fp8_kv=false, a4_prefill=false;
     uint64_t host_mib() const { return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20); }
     static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
-    uint64_t resident_bytes() const { return (2944ull<<20)+slots*slot_bytes; }
+    // BF16 residual and inputs, FP32 gains and updates, top-8 routed outputs.
+    static constexpr uint64_t row_bytes=2*(8192+2048)+4*(4+2048+8*2048);
+    uint64_t resident_bytes() const {
+        const uint64_t extra=chunk>32 ? (chunk-32)*row_bytes : 0;
+        return ((2944ull+((extra+(1u<<20)-1)>>20))<<20)+slots*slot_bytes;
+    }
 };
 
 inline Execution execution(const nlohmann::json& options) {
@@ -45,7 +50,7 @@ inline Execution execution(const nlohmann::json& options) {
         const auto& a=plan.at("allocation");
         const auto& chunk=a.at("chunk");
         const auto& slots=a.at("expert_slots");
-        if (!chunk.is_number_unsigned() || chunk<1 || chunk>32 || !slots.is_number_unsigned() ||
+        if (!chunk.is_number_unsigned() || chunk<1 || chunk>512 || !slots.is_number_unsigned() ||
             slots<8 || slots>10240 || !a.at("slot_bytes").is_number_unsigned() || a.at("slot_bytes")!=Execution::slot_bytes)
             throw std::invalid_argument("invalid mixed allocation");
         profile.chunk=chunk.get<unsigned>();

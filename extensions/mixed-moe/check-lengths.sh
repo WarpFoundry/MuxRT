@@ -4,7 +4,7 @@ set -euo pipefail
 host=$1 dep=$2
 evidence=$(realpath -e "$(dirname "$0")/../../replays/evidence/graph-checkpoint")
 panel=$evidence/hyperflare-baseline/samples.json
-expected=$evidence/qwen4-fp4-local/lengths.json
+source "$(dirname "$0")/reference-ids.sh"
 tmp=$(mktemp)
 trap 'unlink "$tmp"' EXIT
 name=$(jq -r .model "$dep/package/muxrt_model.json")

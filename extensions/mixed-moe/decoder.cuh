@@ -18,7 +18,11 @@ struct TextLayer {
 };
 
 class TextDecoder {
-    static constexpr unsigned chunk=32;
+    const unsigned chunk;
+    static unsigned checked_chunk(unsigned rows) {
+        if (!rows || rows>512) throw std::invalid_argument("invalid prefill workspace");
+        return rows;
+    }
     const Layout& layout_;
     const bool fp8_kv_;
     ExpertCache cache_;
@@ -93,8 +97,10 @@ public:
         size_t position() const { return position_; }
     };
 
-    TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0,bool fp8_kv=false)
-        : layout_(layout),fp8_kv_(fp8_kv),cache_(layout,2048,512,slots,fixed,backing),resident_(size_t(2560)<<20,staging_) {
+    TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0,
+                bool fp8_kv=false,unsigned rows=32)
+        : chunk(checked_chunk(rows)),layout_(layout),fp8_kv_(fp8_kv),
+          cache_(layout,2048,512,slots,fixed,backing),resident_(size_t(2560)<<20,staging_) {
         validate(text);
         Loader loader{layout_,resident_};
         const std::string base="model.language_model.";

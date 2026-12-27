@@ -63,3 +63,17 @@ requires the entire split. Keep the raw files outside version control.
 bash "$tool/run-q4.sh" "$HOST" "$DEST" q4-inputs/questions.json >muxrt-dev.jsonl
 bash "$tool/run-q4.sh" "$HOST" "$DEST" q4-inputs/holdout.json >muxrt-held.jsonl
 ```
+
+For a separately authorized local Flare service, select the same model,
+disable draft tokens and prefix reuse, then capture raw completions.
+The command sends the frozen token IDs directly to loopback. Use one
+service at a time on a memory-constrained GPU. The parser rejects mismatched
+prompt lengths, cache reuse, proposed drafts and non-greedy top scores.
+The parser fixture checks the response contract only. A live Flare run is
+still required to establish interoperability and quality.
+
+```sh
+bash "$tool/check-flare-result.sh"
+bash "$tool/run-q4-flare.sh" "$PORT" "$MODEL" q4-inputs/questions.json >flare-dev.jsonl
+bash "$tool/run-q4-flare.sh" "$PORT" "$MODEL" q4-inputs/holdout.json >flare-held.jsonl
+```

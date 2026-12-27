@@ -678,3 +678,29 @@ and scores. GPU UUIDs are replaced by GPU-0. Uncompressed worker TSV hashes
 for the retained local traces, in the same order, are
 `59fcc303539a74268394626b9bd87f0514739ac6f7167e76b0ec3c0ee66b4bf0`
 and `b857bf0eba2e72dd8feaf6bb183f38734ed070ca08ceff19e227a8e8430a0ff8`.
+
+### Grouped routed projection experiment
+
+An experimental worker batched up to eight tokens assigned to an expert
+and scattered contributions back to their original reduction slots. The
+[patch](grouped-rows.patch.gz) applies to MuxRT 8835c3eb. Its worker hash
+was `1e6d98889efaa8fb6c318735c2041cd41e55e69ebad31df83277b032f68a288f`.
+The expert replay passed. Both chunk sizes matched the corresponding
+unmodified run on all nine request sequences and every selected log
+probability. Each row below shows one measured request after two warmups.
+
+| Chunk | Prompt tokens | Original TTFT (ms) | Grouped TTFT (ms) | Original decode (tok/s) | Grouped decode (tok/s) |
+|---:|---:|---:|---:|---:|---:|
+| 24 | 16 | 753.85 | 874.08 | 17.49 | 14.45 |
+| 24 | 128 | 4,677.06 | 5,159.81 | 24.83 | 21.32 |
+| 24 | 512 | 21,703.75 | 19,792.68 | 19.42 | 19.15 |
+| 512 | 16 | 806.65 | 1,378.30 | 17.39 | 9.39 |
+| 512 | 128 | 4,672.89 | 6,784.03 | 24.07 | 17.99 |
+| 512 | 512 | 18,779.88 | 23,910.48 | 18.20 | 16.11 |
+
+[24-row requests](group-a4.jsonl.gz) and [resource samples](group-a4-resources.jsonl.gz)
+were collected after [512-row requests](group-wide.jsonl.gz) and
+[resource samples](group-wide-resources.jsonl.gz). System I/O pressure
+varied, and the workers were tested at different times. These observations
+do not isolate a causal effect. Only one TTFT window improved and none of
+the decode observations improved. The experiment stays out of the runtime.

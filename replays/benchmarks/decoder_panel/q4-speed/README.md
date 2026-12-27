@@ -68,3 +68,29 @@ the command succeed is insufficient. If output is host mapped or transfer
 boundaries cannot be established, leave device parity unverified. Keep the
 raw traces and capture logs. Instrumented timings do not replace the
 uninstrumented client latency run.
+
+## Process memory and disk counters
+
+Build the Linux observer from this directory using a C++17 compiler and
+nlohmann/json headers. Run it in a second shell as soon as each server
+starts. ROOT_PID is the process that owns the tested service and its children.
+Use the same GPU UUID and sampling procedure for each arm.
+
+```sh
+c++ -std=c++17 -O2 -I../../../../src/plugins/devices/cuda/native/include \
+    resources.cpp -ldl -o "$WORK/resources"
+"$WORK/resources" "$ROOT_PID" "$GPU_UUID" > "$WORK/resources.jsonl"
+jq -s '{samples:length, peak_sampled_rss:map(.rss)|max,
+        peak_sampled_vram:map(.vram)|max, peak_sampled_swap:map(.swap)|max}' \
+    "$WORK/resources.jsonl"
+```
+
+The observer uses NVML and Linux procfs without creating a CUDA context.
+It samples at roughly 250 ms intervals until the root exits. Keep the raw
+timestamps, PID and start ticks for attribution. Memory and I/O counters
+are bytes. RSS totals can double count shared pages and exclude unmapped
+filesystem cache. Sampled peaks can miss short allocations. Each process
+also has its own peak RSS, logical read count (rchar) and storage reads
+(read_bytes). Compare deltas for the same live PID and start ticks. Do not
+sum child and parent I/O after child exit. Verify that the measured worker
+is present and its VRAM is reported before interpreting results.

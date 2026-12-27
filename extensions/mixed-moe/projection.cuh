@@ -1,5 +1,6 @@
 #pragma once
 #include "layout.hpp"
+#include <muxrt/program_memory.hpp>
 #include <cuda_bf16.h>
 #include <cuda_fp8.h>
 #include <cuda_runtime.h>
@@ -10,14 +11,32 @@ inline void checked(cudaError_t status) {
     if (status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
 
+// Only active during construction on the worker thread. The fixed pool
+// owns all borrowed allocations until worker teardown.
+class LoadMemory {
+    inline static thread_local muxrt::ProgramMemory* current_=nullptr;
+public:
+    explicit LoadMemory(muxrt::ProgramMemory& pool) {
+        if (current_) throw std::logic_error("nested fixed load");
+        current_=&pool;
+    }
+    LoadMemory(const LoadMemory&)=delete;
+    ~LoadMemory() { current_=nullptr; }
+    static muxrt::ProgramMemory* current() { return current_; }
+};
+
 template<class T> class Buffer {
     T* data_ = nullptr;
+    bool owned_=true;
 public:
     explicit Buffer(size_t count) {
         if (!count || count>SIZE_MAX/sizeof(T)) throw std::length_error("invalid device buffer");
-        checked(cudaMalloc(&data_,count*sizeof(T)));
+        if (auto* pool=LoadMemory::current()) {
+            data_=static_cast<T*>(pool->take(count*sizeof(T),"mixed decoder"));
+            owned_=false;
+        } else checked(cudaMalloc(&data_,count*sizeof(T)));
     }
-    ~Buffer() { cudaFree(data_); }
+    ~Buffer() { if (owned_) cudaFree(data_); }
     Buffer(const Buffer&)=delete;
     Buffer& operator=(const Buffer&)=delete;
     T* data() const { return data_; }

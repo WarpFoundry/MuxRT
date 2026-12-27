@@ -36,6 +36,8 @@ public:
         : layout_(layout),hidden_(hidden),width_(width),capacity_(capacity) {
         if (!hidden || !width || hidden%32 || width%32 || hidden>65536 || width>65536 || !capacity)
             throw std::invalid_argument("invalid expert geometry or capacity");
+        if (LoadMemory::current())
+            while (slots_.size()<capacity_) slots_.emplace_back(slot_bytes(),staging_);
     }
     unsigned hidden() const { return hidden_; }
     unsigned width() const { return width_; }

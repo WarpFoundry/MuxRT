@@ -1,14 +1,14 @@
 # Qwen4 FP4-Local · comparison pending
 
 The [development plan](../../../../docs/development-plan.md#当前研发目标2026-12-27)
-defines the completion criteria. This directory records starting conditions
+defines the completion criteria. This directory records the checks performed
 on 2026-12-27. No paired performance or quality result exists yet.
 
 | Check | Evidence | Status |
 |---|---|---|
 | Original checkpoint | All nine local shard SHA-256 hashes match the [NVIDIA source revision](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/fffdb878884da620f04712f9f7c787ef8c5cd546). The local index lists 127,184 tensors and 34,306,570,716 bytes. | Source pinned |
 | Flare 0.7.8 | No prepared model in the local Flare cache. Inspected the primary metadata for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Missing companion files, signature and source-equivalence checks, runtime output |
-| MuxRT | Host built from 837bc441 with the 73bcd188 runtime plugin bundle. Import returned `no installed native plugin for "qwen4_moe"` for `Qwen4MoeForConditionalGeneration`. | Standalone CUDA replay passed, installed worker pending |
+| MuxRT | Host built from 837bc441 with the 73bcd188 runtime plugin bundle. Import returned `no installed native plugin for "qwen4_moe"` for `Qwen4MoeForConditionalGeneration`. | Optional CUDA plugin tested separately below |
 | Accuracy and performance | Both engines must generate under matched settings before measurements count. | Unmeasured |
 
 ## Read-only checks
@@ -47,7 +47,7 @@ produces a read-only layout from the nine original shards. The native
 [reader](../../../../extensions/mixed-moe/layout.hpp) checks the shard headers
 and index, resolves block, global and input scales by name and exposes row
 reads without casting. It is an execution component under development.
-There is no registered generation worker yet.
+The optional generation worker uses direct checkpoint access.
 
 Create the layout with the [offline inspector](https://github.com/WarpFoundry/AxonMill/blob/a290d4a/docs/development.md#inspect-original-mixed-weights), then run the
 command from MuxRT. Set LAYOUT to its absolute file path. The native
@@ -153,5 +153,36 @@ consistency. A shared implementation error can pass both paths.
 
 The probe accepts token IDs, uses a fixed generation count and limits
 the evaluated prefix to 2,048 positions for full causal attention.
-Installed chat, longer contexts, Flare agreement, task accuracy and
+Longer contexts, Flare agreement, task accuracy and
 comparative performance remain unverified.
+
+## Optional chat plugin
+
+The original plugin bundle did not recognize this model. The separate
+experimental plugin uses the standard MuxRT generation worker. From the
+repository root, set CUDA_HOME to a CUDA toolkit supporting sm_120 and
+make nlohmann/json.hpp available to the compiler. Set CHECKPOINT to the
+original directory. These commands build a local host and plugin.
+
+```sh
+export CARGO_TARGET_DIR=$(mktemp -d)
+export MUXRT_MODEL_PLUGINS="$CARGO_TARGET_DIR/plugins"
+export MUXRT_LOCAL_STORAGE=reference
+cargo build --release --locked -p muxrt --features decoder-chat --bin muxrt
+bash extensions/mixed-moe/build.sh "$MUXRT_MODEL_PLUGINS"
+HOST="$CARGO_TARGET_DIR/release/muxrt"
+"$HOST" chat "$CHECKPOINT" 'What is the capital of France? Answer with just the city name.' 16
+bash extensions/mixed-moe/check-chat.sh "$HOST" "$MUXRT_MODEL_PLUGINS" "$CHECKPOINT"
+```
+
+On the RTX 5060 Ti, three consecutive prompts returned `Paris`, `柏林` and `Paris`.
+The plugin selects the original tokenizer-compat directory and formats one
+user turn with reasoning off. It uses one session, a maximum evaluated
+prefix of 2,048 tokens, a 32-token prefill chunk and 2,048 expert slots.
+The fixed CUDA pool owns all model and session allocations. A new request
+clears the previous sequence state while retaining the expert weights.
+The host stages file references to avoid duplicating the original shards.
+
+The [quality panels](../../../benchmarks/decoder_panel/questions/#qwen4-fp4-local)
+are frozen separately. The short chat checks do not measure task accuracy.
+The plugin is opt-in and has no release performance claim.

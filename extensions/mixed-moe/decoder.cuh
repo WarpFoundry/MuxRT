@@ -31,6 +31,7 @@ class TextDecoder {
     Projection head_{};
     Buffer<B> residual_{chunk*8192}, inputs_{chunk*2048};
     Buffer<float> gains_{chunk*4}, updates_{chunk*2048}, logits_{248320};
+public:
     static void validate(const Json& c) {
         const Json expected={{"hidden_size",2048},{"hc_count",4},{"hc_lowrank",256},
             {"num_hidden_layers",40},{"num_experts",256},{"num_experts_per_tok",8},

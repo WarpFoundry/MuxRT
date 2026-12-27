@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 本机对话（2026-12-27）**　[独立安装的可选插件](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#optional-chat-plugin)通过原生宿主连续生成中英文回答。适用单会话、短上下文、关闭思考的文本输入。双端逐题准确率和三档速度仍待验收。
+
 **Qwen4 原生生成（2026-12-27）**　[40 层 CUDA 独立回放](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#standalone-cuda-generation)中，12 个生成位置的全部词表分数与完整前缀重算逐值一致。尚未验证安装版服务、Flare 精度或速度对照。
 
 **Qwen4 专家执行（2026-12-27）**　[CUDA 路由、共享专家和有界缓存](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#bounded-cuda-expert-execution)覆盖第 0、19、39 层的独立输入。分组后 8 行的专家加载从 64 次减至 22 次，输出逐值一致。尚无整机速度对照。
@@ -8,7 +10,7 @@
 
 **Qwen4 原始张量访问（2026-12-27）**　[离线布局与原生读取](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#original-tensor-access)核对 127,184 个描述符，抽查 7,944 字节和错误缩放绑定。整机生成与性能仍未验收。
 
-**Qwen4 FP4-Local（2026-12-27）**　[原始检查点与双端状态](../replays/evidence/graph-checkpoint/qwen4-fp4-local/)已记录。九分片摘要一致，Flare 部署身份与 MuxRT 原生执行待验证，尚无速度或精度结论。
+**Qwen4 FP4-Local（2026-12-27）**　[原始检查点与双端状态](../replays/evidence/graph-checkpoint/qwen4-fp4-local/)已记录。九分片摘要一致，Flare 部署身份待验证，尚无速度或精度结论。
 
 **主机前缀缓存（2026-12-27）**　[两种模型、两级缓存](../replays/evidence/graph-checkpoint/kv-host/)共 204 条策略对照请求和 100 条压力测试请求通过输出检查。每个模型实测 42 条请求，4B 总耗时下降 18.6%，0.6B 增加 0.7%。仅显式启用。
 

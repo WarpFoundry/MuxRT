@@ -77,3 +77,9 @@ bash "$tool/check-flare-result.sh"
 bash "$tool/run-q4-flare.sh" "$PORT" "$MODEL" q4-inputs/questions.json >flare-dev.jsonl
 bash "$tool/run-q4-flare.sh" "$PORT" "$MODEL" q4-inputs/holdout.json >flare-held.jsonl
 ```
+
+For two MuxRT plans on the same frozen split, use
+`bash "$tool/compare-q4-plans.sh" PANEL.json CONTROL.jsonl CANDIDATE.jsonl`.
+This reports gains, losses and changed incorrect answers separately.
+A gain on one question cannot hide a loss on another. Only the independent
+Flare comparison uses the release scorer.

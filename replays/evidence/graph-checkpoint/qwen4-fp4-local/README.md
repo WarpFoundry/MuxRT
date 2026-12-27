@@ -579,3 +579,34 @@ The [holdout worker log](holdout-bf16-worker.jsonl.gz) contains 16,202
 samples from a single process. Its sampled VRAM peak was 11,714 MiB.
 Repeat the development commands with `q4-inputs/holdout.json` and a new
 response file. Do not combine these scores with runs using another plan.
+
+## A4 prefill and E4M3 KV on MuxRT
+
+The [direct replay](a4-stream.json) passed all 12 full-vocabulary score
+comparisons, including repeated prompts after a rejected ID and a one-token
+prefill tail. The recomputation keeps the prompt in A4 and replays generated
+history in A16. Two short prompts produced different continuations from
+the [earlier control](stream.json). The change includes both activation and
+cache precision. Neither change can be isolated from this comparison.
+
+```sh
+bash extensions/mixed-moe/check-stream.sh --kv-e4m3 --moe-a4 "$CHECKPOINT" "$LAYOUT"
+```
+
+A separate installed service using [tier-a4-plan.json](tier-a4-plan.json)
+ran round 0 of the [scored client](../../../benchmarks/decoder_panel/q4-speed/).
+The worker SHA-256 was
+`84d517130381f7626e4b584aed87e1b33c63313c152402f51aa507107eca62c7`.
+The [nine requests](a4-speed.jsonl.gz) include six warmups. The
+[resource samples](a4-speed-resources.jsonl.gz) show one GPU worker with
+11,714 MiB peak sampled VRAM. Both files replace the local GPU UUID with GPU-0.
+
+| Prompt tokens | Prefill chunks | Sum of stream intervals (ms) | Client first token (ms) | Following 15 intervals (ms) | Decode tokens/s |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 1 | 753.39 | 753.85 | 857.82 | 17.49 |
+| 128 | 6 | 4,675.79 | 4,677.06 | 604.07 | 24.83 |
+| 512 | 22 | 21,693.61 | 21,703.75 | 772.48 | 19.42 |
+
+Each row contains a single measured request. These stream intervals include
+idle time between submissions. They do not measure kernel busy time or
+establish performance against Flare.

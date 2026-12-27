@@ -8,8 +8,8 @@ on 2026-12-27. No paired performance or quality result exists yet.
 |---|---|---|
 | Original checkpoint | All nine local shard SHA-256 hashes match the [NVIDIA source revision](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/fffdb878884da620f04712f9f7c787ef8c5cd546). The local index lists 127,184 tensors and 34,306,570,716 bytes. | Source pinned |
 | Flare 0.7.8 | Verified the signed deployment and 23 files for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Text weight checks below, runtime output pending |
-| MuxRT | Host built from 837bc441 with the 73bcd188 runtime plugin bundle. Import returned `no installed native plugin for "qwen4_moe"` for `Qwen4MoeForConditionalGeneration`. | Optional CUDA plugin tested separately below |
-| Accuracy and performance | Both engines must generate under matched settings before measurements count. | Unmeasured |
+| MuxRT | The optional native CUDA plugin imports the pinned source and generates text. The default bundle tested earlier lacks this plugin. | Single-session tests below |
+| Accuracy and performance | Use the [frozen question panels](../../../benchmarks/decoder_panel/questions/) and [timing client](../../../benchmarks/decoder_panel/q4-speed/). Both engines must generate under matched settings. | Paired results pending |
 
 ## Read-only checks
 
@@ -22,7 +22,7 @@ configuration, scales configuration and tokenizer assets.
 bash replays/evidence/graph-checkpoint/qwen4-fp4-local/verify-input.sh "$CHECKPOINT"
 ```
 
-To repeat the import probe, set HOST to the MuxRT executable and DEST to
+To repeat the original default-bundle import probe without the optional plugin, set HOST to the MuxRT executable and DEST to
 a fresh directory path outside the checkpoint.
 
 ```bash
@@ -327,3 +327,21 @@ This establishes content coverage for this deployment. The prepared
 checkpoint revision is empty. Matching bytes alone cannot establish which
 operands the graphs consume, activation arithmetic or equivalent outputs.
 Keep the paired performance and quality gates open until measured.
+
+## Sparse input and session checks
+
+The positional reader returned the same 589,824 bytes as the original
+buffered reader on the 8,192-row lookup test across 128 partitions. The
+[lookup test](../../../../extensions/mixed-moe/check-lookup.sh) checks
+the digest of the packed rows followed by their block scales as well as
+the independently computed indices. This tests data access only.
+
+Run the session check against a fresh installed deployment. It generates a
+fixed sequence, interrupts a different prompt after its first streamed token,
+requires both the cancellation acknowledgement and terminal cancellation,
+then checks the original sequence again in the same service. Keep the JSONL
+transcript with the run. The test command alone does not establish a pass.
+
+```sh
+bash extensions/mixed-moe/check-cancel.sh "$HOST" "$DEST" > cancel.jsonl
+```

@@ -12,6 +12,9 @@ use tokenizers::Tokenizer;
 
 const DATA: &str = "0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8";
 const TOKENIZER: &str = "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42";
+const Q4: &str = "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e";
+const Q4_DEV: &str = "1a25d9318aa43ba45b8bc264e18ffbe546ae7a385d31cafcac9d1b65de5e3775";
+const Q4_HELD: &str = "ab3e4923a03042dbbf16e5277ff524b25309a1609759727f475ec18165a01dac";
 const PANEL: &str = "1361a4a96c49f262a391d831e3bb9d875ae83f3955799cae18b0b6a0cfbf8912";
 const HOLDOUT: &str = "bb7f26fce63974983ec17eb6ef5766e9a6eeb20397d606745037a2386e188c66";
 const EXCLUSIONS: &str = "212b3ac55302e5602b38d9fb3e7230400a325dca3f68b5ca948515c68d00af3e";
@@ -67,7 +70,9 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
     let bytes = fs::read(tokenizer)?;
     let data = fs::read(dataset)?;
-    if hash(&bytes) != TOKENIZER || hash(&data) != DATA {
+    let digest = hash(&bytes);
+    let q4 = digest == Q4;
+    if (!q4 && digest != TOKENIZER) || hash(&data) != DATA {
         return Err("tokenizer or test split digest mismatch".into());
     }
     let tokenizer = Tokenizer::from_bytes(bytes)?;
@@ -117,11 +122,20 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             {
                 return Err("invalid answer".into());
             }
-            let mut prompt = format!("<|im_start|>user\n{}", text(&item["question"]));
+            let system = if q4 {
+                "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n"
+            } else {
+                ""
+            };
+            let mut prompt = format!("{system}<|im_start|>user\n{}", text(&item["question"]));
             for (letter, option) in LETTERS.chars().zip(options.elements()) {
                 prompt.push_str(&format!("\n{letter}. {}", text(option)));
             }
-            prompt.push_str("\nReply with the letter only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nThe correct answer is (");
+            if q4 {
+                prompt.push_str("\nReply with the letter only.<|im_end|>\n<|im_start|>assistant\n<think></think>The correct answer is (");
+            } else {
+                prompt.push_str("\nReply with the letter only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nThe correct answer is (");
+            }
             let enc = tokenizer.encode(prompt, false)?;
             if enc.len() > 1023 {
                 continue;
@@ -138,12 +152,13 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let output = format!(
         "{}\n",
-        json!({"data":DATA,"tokenizer":TOKENIZER,"letters":letters,"source_sha256":source,"rows":rows})
+        json!({"data":DATA,"tokenizer":digest,"letters":letters,"source_sha256":source,"rows":rows})
     );
-    let expected = if mode == "development" {
-        PANEL
-    } else {
-        HOLDOUT
+    let expected = match (q4, mode.as_str()) {
+        (true, "development") => Q4_DEV,
+        (true, _) => Q4_HELD,
+        (false, "development") => PANEL,
+        (false, _) => HOLDOUT,
     };
     if hash(output.as_bytes()) != expected {
         return Err("panel digest mismatch".into());

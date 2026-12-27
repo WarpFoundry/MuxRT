@@ -1,4 +1,4 @@
-# Rebuild the Qwen3.5 quality inputs
+# Rebuild the Qwen3.5 and Qwen4 quality inputs
 
 This standalone Rust tool reads the pinned [MMLU-Pro test split](https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro/blob/b189ec765aa7ed75c8acfea42df31fdae71f97be/data/test-00000-of-00001.parquet)
 and the tokenizer shared by the three Qwen3.5 text checkpoints. It checks
@@ -29,3 +29,27 @@ same assistant prefix for both sets. One generated letter counts toward
 accuracy. Each output has a pinned digest. The test checks the historical
 capture fingerprint, holdout labels, disjoint IDs, rejection of wrong inputs
 and refusal to overwrite an existing output. Keep the inputs local.
+
+## Qwen4 FP4-Local
+
+Use the original checkpoint’s pinned compatibility tokenizer. Its single
+user turn has reasoning effort set to off, followed by the same answer
+prefix as the earlier panel. The Rust builder checks both input and output
+hashes. The two 384-question sets contain 768 distinct IDs. Keep the
+generated inputs local.
+
+```sh
+bash "$tool/prepare.sh" test-00000-of-00001.parquet \
+    "$CHECKPOINT/tokenizer-compat/tokenizer.json" q4-inputs
+bash "$tool/score-q4.sh" q4-inputs/questions.json flare-dev.jsonl muxrt-dev.jsonl >dev.json
+bash "$tool/score-q4.sh" q4-inputs/holdout.json flare-held.jsonl muxrt-held.jsonl >held.json
+jq -es 'length==2 and all(.pass)' dev.json held.json
+```
+
+Generate exactly one greedy token without restricting the vocabulary.
+For each engine, save one JSON object per question in panel order with
+numeric `id`, the submitted `input_ids` array and returned `token_ids`
+array. The scorer rejects missing rows, altered prompts and malformed
+outputs. It reports the token and correctness per engine, total correct
+and every lost question. Both splits must pass independently. A correct
+new answer cannot compensate for losing another answer.

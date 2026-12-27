@@ -11,7 +11,7 @@ double elapsed(Clock::time_point start) {
 int main(int argc,char** argv) try {
     if (argc!=4) throw std::invalid_argument("expected CHECKPOINT LAYOUT SLOTS");
     auto started=Clock::now();
-    const Layout layout(argv[1],argv[2]);
+    const Layout layout(argv[1],std::string(argv[2])=="-" ? "" : argv[2]);
     std::cerr<<"Layout "<<elapsed(started)<<" ms\n";
     const auto text=Json::parse(std::ifstream(fs::path(argv[1])/"config.json")).at("text_config");
     unsigned slots=std::stoul(argv[3]);

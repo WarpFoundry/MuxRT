@@ -128,14 +128,16 @@ and serial matrix-vector launches within a group.
 
 ## Standalone CUDA generation
 
-After the layout step, run from the repository root with CUDA_HOME set to
+Run directly from the repository root with CUDA_HOME set to
 the toolkit and the C++ JSON header on the include path.
 
 ```sh
+bash extensions/mixed-moe/check-stream.sh "$CHECKPOINT"
+# Optional cross-check against the offline layout
 bash extensions/mixed-moe/check-stream.sh "$CHECKPOINT" "$LAYOUT"
 ```
 
-The [seven requests](stream.json) exercise a single decoder on the RTX
+Both paths returned identical results. The [seven requests](stream.json) exercise a single decoder on the RTX
 5060 Ti. It reads the original model, runs all 40 text layers and chooses
 the highest scoring token. The raw prompt “The capital of France is”
 yielded IDs 11751, 13, 561, 6511. Chunk limits of 1, 3 and 32 gave

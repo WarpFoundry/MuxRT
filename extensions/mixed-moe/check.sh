@@ -25,6 +25,8 @@ model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_0.weight 0
 model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_127.weight 1250027
 ROWS
 "$tmp/check" "$root" "$plan" <"$tmp/rows" >"$tmp/actual"
+"$tmp/check" "$root" <"$tmp/rows" >"$tmp/native"
+cmp "$tmp/native" "$tmp/actual"
 # Recover absolute offsets from the shard headers alone, ignoring the plan.
 while read -r name row; do
     base=${name%.weight}

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The direct integration probe takes raw token IDs, independent of chat formatting.
 set -euo pipefail
-[[ $# == 2 ]] || { echo 'expected CHECKPOINT LAYOUT' >&2; exit 2; }
+[[ $# == 1 || $# == 2 ]] || { echo 'expected CHECKPOINT [LAYOUT]' >&2; exit 2; }
 root=$(realpath -e "$1")
-plan=$(realpath -e "$2")
+plan=-
+if [[ $# == 2 ]]; then plan=$(realpath -e "$2"); fi
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT

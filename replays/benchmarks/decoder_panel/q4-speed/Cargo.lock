@@ -441,6 +441,7 @@ name = "q4-speed"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "libc",
  "reqwest",
  "serde_json",
  "sha2",

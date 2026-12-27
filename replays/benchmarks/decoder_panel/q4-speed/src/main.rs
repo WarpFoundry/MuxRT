@@ -6,8 +6,9 @@ use std::{
     fs,
     io::{BufRead, BufReader, Write},
     process::{Command, Stdio},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
+mod device;
 mod report;
 
 fn prompts() -> Result<Vec<Value>> {
@@ -34,13 +35,15 @@ fn now() -> Result<u128> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos())
 }
 
-fn mux(reader: &mut impl BufRead, id: &str, n: usize, start: Instant) -> Result<Value> {
+fn mux(reader: &mut impl BufRead, id: &str, n: usize, start: u64) -> Result<Value> {
     let mut arrivals = vec![];
     let mut ids = vec![];
     for i in 0..16 {
         let mut line = String::new();
         ensure!(reader.read_line(&mut line)? > 0, "short MuxRT stream");
-        let t = start.elapsed().as_nanos();
+        let t = device::clock_ns()?
+            .checked_sub(start)
+            .context("clock reversed")?;
         let v: Value = serde_json::from_str(&line)?;
         ensure!(
             v["id"] == id && v["error"].is_null(),
@@ -95,13 +98,13 @@ fn mux(reader: &mut impl BufRead, id: &str, n: usize, start: Instant) -> Result<
         }
         ensure!(decode == 15 && cached == n + 15, "wrong decode length");
         return Ok(
-            json!({"ids":all,"arrival_ns":arrivals,"device_prefill_ns":device[0],"device_decode_ns":device[1],"trace":trace}),
+            json!({"start_mono_ns":start,"ids":all,"arrival_ns":arrivals,"device_prefill_ns":device[0],"device_decode_ns":device[1],"trace":trace}),
         );
     }
     unreachable!()
 }
 
-fn flare(reader: impl BufRead, n: usize, start: Instant) -> Result<Value> {
+fn flare(reader: impl BufRead, n: usize, start: u64) -> Result<Value> {
     let mut arrivals = vec![];
     let mut ids = vec![];
     let mut usage = Value::Null;
@@ -109,7 +112,9 @@ fn flare(reader: impl BufRead, n: usize, start: Instant) -> Result<Value> {
     let mut done = false;
     for line in reader.lines() {
         let line = line?;
-        let t = start.elapsed().as_nanos();
+        let t = device::clock_ns()?
+            .checked_sub(start)
+            .context("clock reversed")?;
         if line.is_empty() || line.starts_with(':') {
             continue;
         }
@@ -164,7 +169,9 @@ fn flare(reader: impl BufRead, n: usize, start: Instant) -> Result<Value> {
         }
     }
     ensure!(done && !usage.is_null(), "incomplete SSE");
-    Ok(json!({"ids":ids,"arrival_ns":arrivals,"usage":usage,"timings":timings}))
+    Ok(
+        json!({"start_mono_ns":start,"ids":ids,"arrival_ns":arrivals,"usage":usage,"timings":timings}),
+    )
 }
 
 fn capture(
@@ -189,11 +196,12 @@ fn capture(
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice(){
+ [mode,path,trace,bytes] if mode=="device"=>device::inspect(path,trace,bytes.parse()?),
  [mode,path] if mode=="report"=>report::summarize(&fs::read_to_string(path)?),
  [mode,path] if mode=="check-trace"=>{
  let mut reader=BufReader::new(fs::File::open(path)?);
  for (i,n) in [16,128,512].into_iter().enumerate(){
- let v=mux(&mut reader,&i.to_string(),n,Instant::now())?;
+ let v=mux(&mut reader,&i.to_string(),n,device::clock_ns()?)?;
  println!("diagnostic {n} device_prefill_ns={} device_decode_ns={}",v["device_prefill_ns"],v["device_decode_ns"]);
  }
  ensure!(reader.fill_buf()?.is_empty());
@@ -208,7 +216,7 @@ fn main() -> Result<()> {
  let mut reader=BufReader::new(child.stdout.take().unwrap());
  let result=capture(engine,round.parse()?,|p,id|{
  let body=json!({"id":id,"task":"generate","model":name["model"],"trace":true,"input":{"input_ids":p,"max_new_tokens":16,"stream":true,"temperature":0,"top_k":1}}).to_string();
- let start=Instant::now();
+ let start=device::clock_ns()?;
  writeln!(writer,"{body}")?;
  writer.flush()?;
  mux(&mut reader,&id,p.as_array().unwrap().len(),start)
@@ -225,12 +233,12 @@ fn main() -> Result<()> {
  let url=format!("http://127.0.0.1:{}/v1/completions",port.parse::<u16>()?);
  capture(engine,round.parse()?,|p,_|{
  let req=client.post(&url).json(&json!({"model":"reference","prompt":p,"temperature":0,"top_k":1,"top_p":1,"max_tokens":16,"ignore_eos":true,"stream":true,"logprobs":1,"return_tokens_as_token_ids":true,"stream_options":{"include_usage":true}})).build()?;
- let start=Instant::now();
+ let start=device::clock_ns()?;
  let resp=client.execute(req)?.error_for_status()?;
  flare(BufReader::new(resp),p.as_array().unwrap().len(),start)
  })
  }
- _=>anyhow::bail!("muxrt ROUND HOST DEPLOY_DIR | flare ROUND PORT | report RUN.jsonl | check-trace TRACE.jsonl"),
+ _=>anyhow::bail!("muxrt ROUND HOST DEPLOY_DIR | flare ROUND PORT | device ARM.jsonl WORKER.tsv OUTPUT_BYTES | report RUN.jsonl | check-trace TRACE.jsonl"),
  }
 }
 
@@ -245,7 +253,7 @@ mod tests {
             "{}data: {usage}\n\ndata: [DONE]\n\n",
             format!("data: {token}\n\n").repeat(16)
         );
-        let parse = |s: &str| flare(s.as_bytes(), 16, Instant::now());
+        let parse = |s: &str| flare(s.as_bytes(), 16, device::clock_ns()?);
         assert_eq!(parse(&raw).unwrap()["ids"], json!(vec![32; 16]));
         for (before, after) in [
             ("cache_n\":0", "cache_n\":1"),

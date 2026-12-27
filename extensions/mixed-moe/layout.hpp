@@ -1,15 +1,44 @@
 // Immutable views of original SafeTensors shards. No dtype conversion or
-// repacking. Each worker owns its own file cursors.
+// repacking. Each worker owns its own read-only descriptors.
 #pragma once
 #include <muxrt/safetensors.hpp>
 #include <memory>
+#include <cerrno>
+#include <fcntl.h>
+#include <system_error>
+#include <unistd.h>
 
 namespace mixed_moe {
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
 
+// A checkpoint mixes small random rows with multi-MiB weight transfers.
+// Keep positional reads exact so a scalar never fills a stream buffer.
+class Shard {
+    int fd_;
+public:
+    explicit Shard(const fs::path& path):fd_(::open(path.c_str(),O_RDONLY|O_CLOEXEC)) {
+        if (fd_==-1) throw std::system_error(errno,std::generic_category(),path.string());
+    }
+    Shard(const Shard&)=delete;
+    Shard& operator=(const Shard&)=delete;
+    ~Shard() { ::close(fd_); }
+    void read(void* dst, size_t offset, size_t bytes) const {
+        auto* out=static_cast<char*>(dst);
+        while (bytes) {
+            const auto n=::pread(fd_,out,bytes,static_cast<off_t>(offset));
+            if (n<0 && errno==EINTR) continue;
+            if (n<0) throw std::system_error(errno,std::generic_category(),"tensor read");
+            if (!n) throw std::runtime_error("incomplete tensor read");
+            bytes-=n;
+            offset+=n;
+            out+=n;
+        }
+    }
+};
+
 struct Tensor {
-    std::ifstream* source;
+    const Shard* source;
     std::string dtype;
     std::vector<size_t> shape;
     size_t offset, bytes;
@@ -17,9 +46,7 @@ struct Tensor {
     void read(void* destination, size_t start, size_t length) const {
         if (start > bytes || !length || length > bytes-start || !destination)
             throw std::out_of_range("invalid tensor slice");
-        source->seekg(offset+start);
-        if (!source->read(static_cast<char*>(destination),length))
-            throw std::runtime_error("incomplete tensor read");
+        source->read(destination,offset+start,length);
     }
     void row(size_t index, void* destination, size_t length) const {
         if (shape.size()!=2 || index>=shape[0] || length!=bytes/shape[0])
@@ -34,7 +61,7 @@ struct Matrix {
 };
 
 class Layout {
-    std::map<std::string,std::ifstream> files_;
+    std::map<std::string,Shard> files_;
     std::map<std::string,Tensor> tensors_;
     std::map<std::string,Matrix> matrices_;
 
@@ -103,9 +130,7 @@ public:
                     file.find('\0')==std::string::npos,file);
             const auto path = root/file;
             muxrt::SafeTensorFile data(path,100u<<20);
-            auto& stream = files_[file];
-            stream.open(path,std::ios::binary);
-            require(stream.good(),file);
+            auto& stream = files_.try_emplace(file,path).first->second;
             for (const auto& [key,entry] : data.entries) {
                 require(mapping.at(key)==file,key);
                 if (audit) {

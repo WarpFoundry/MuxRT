@@ -4,7 +4,7 @@
 
 int main(int argc, char** argv) try {
     using namespace mixed_moe;
-    if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
+    if (argc!=3 && argc!=4) throw std::invalid_argument("expected CHECKPOINT LAYOUT [ROWS]");
     const auto text=Json::parse(std::ifstream(fs::path(argv[1])/"config.json")).at("text_config");
     const Layout layout(argv[1],argv[2]);
     const std::string prefix="model.language_model.layers.1.ple.ple_embedding";
@@ -14,6 +14,13 @@ int main(int argc, char** argv) try {
         ids.push_back(i==127 || i==128 || i==255 ? 248044 : (i*32771u+248045u)%248320u);
     const auto initial=lookup.initial();
     const auto all=lookup.gather(initial,ids.data(),ids.size());
+    if (argc==4) {
+        std::ofstream rows(argv[3],std::ios::binary);
+        rows.exceptions(std::ios::badbit|std::ios::failbit);
+        rows.write(reinterpret_cast<const char*>(all.weights.data()),all.weights.size());
+        rows.write(reinterpret_cast<const char*>(all.scales.data()),all.scales.size());
+        rows.close();
+    }
     if (all.indices.size()!=8192 || all.weights.size()!=8192*64 || all.scales.size()!=8192*8)
         throw std::runtime_error("unexpected batch size");
     std::set<size_t> parts;

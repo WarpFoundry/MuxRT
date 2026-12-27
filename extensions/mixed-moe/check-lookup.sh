@@ -9,7 +9,9 @@ tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -Isrc/platform/native/include \
     extensions/mixed-moe/check-lookup.cpp -o "$tmp/lookup"
-"$tmp/lookup" "$root" "$plan" >"$tmp/result"
+"$tmp/lookup" "$root" "$plan" "$tmp/rows" >"$tmp/result"
+# Original reader output, packed weights followed by scales.
+[[ $(sha256sum <"$tmp/rows" | cut -d" " -f1) == 3b71066c3b1057e7f7b827c618cbf15647b686ca34f94b096219c40fc30f9248 ]]
 tensor() {
     local key file count begin bytes
     key=model.language_model.layers.1.ple.ple_embedding.$1

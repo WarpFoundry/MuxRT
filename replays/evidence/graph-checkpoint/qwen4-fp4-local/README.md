@@ -88,3 +88,40 @@ original global scale was 0.0008544921875. Chunk widths 1, 16, 127,
 128 and 256 matched one-shot indices, payload bytes and final history.
 This covers addressing and transport only. Projection, model outputs
 and GPU timings remain unverified.
+
+## Bounded CUDA expert execution
+
+Run the [native expert check](../../../../extensions/mixed-moe/check-experts.sh)
+after verifying the source and producing the layout above. Set CUDA_HOME
+to the CUDA toolkit root and add the directory containing nlohmann/json.hpp
+to CPATH. The default build targets SM120.
+
+```bash
+bash extensions/mixed-moe/check-experts.sh "$CHECKPOINT" "$LAYOUT"
+```
+
+The [recorded replay](experts.json) used the original BF16 embedding
+rows as test inputs for layers 0, 19, 39 and 0 again on one RTX 5060 Ti.
+These inputs isolate the feed-forward block. They do not reproduce the
+hidden states of a complete decoder. The CPU check independently decodes
+packed bytes and accumulates dot products in double precision. Both paths
+use normalized top-eight routing with a lower-index tie break, BF16
+activations for W4A16 routed experts, group-32 MXFP8 activations for the
+shared expert, and a sigmoid shared gate. The arithmetic check follows the
+[reference formats](https://github.com/local-inference-lab/hyperflare-recipes/blob/00a856af7f1e320bfe35762a10afe9957304b3cc/hyperflare_recipes/reference/qwen38_quant.py#L209-L241).
+Actual Flare activation settings still require verification.
+
+All selected experts and rounded routing probabilities matched. The largest
+relative L2 error was 2.06e-5 when rounded up, below the 1e-3 replay limit.
+An eight-slot cache held 13.5 MiB of routed weights and block scales. The
+warm pass and a reload after replacing the entire cache reproduced the
+same GPU results. Cache sizes exclude shared weights, scratch and staging.
+
+The prefill check uses eight rows from three distinct embedding IDs. Two
+separate cold two-slot caches handle the same inputs. Grouping by expert
+reduced loads from 64 to 22. The worker then reduced contributions
+in each row's original routing order. The replay checks exact equality
+against separate decode calls and rejects an undersized workspace. Load
+counts measure transfers for this pattern. They are not latency or
+throughput results. The implementation still uses host routing decisions
+and serial matrix-vector launches within a group.

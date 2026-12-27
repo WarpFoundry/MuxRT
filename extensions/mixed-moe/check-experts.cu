@@ -1,0 +1,182 @@
+// Scalar cross-check of a full routed block using original embedding rows.
+#include "experts.cuh"
+#include <iostream>
+#include <cstring>
+#include <set>
+using namespace mixed_moe;
+using Vec=std::vector<float>;
+
+static float bf(float x) {
+    uint32_t bits;
+    std::memcpy(&bits,&x,4);
+    bits=(bits+32767+((bits>>16)&1))&0xffff0000;
+    std::memcpy(&x,&bits,4);
+    return x;
+}
+static float read8(unsigned b) {
+    int e=(b>>3)&15;
+    if ((b&127)==127) throw std::runtime_error("invalid FP8");
+    return (b&128 ? -1 : 1)*std::ldexp(float((b&7)+(e ? 8 : 0)),e ? e-10 : -9);
+}
+static Vec rounded(Vec x) {
+    for (size_t i=0;i<x.size();i+=32) {
+        float a=0;
+        for (size_t j=i;j<i+32;j++) a=std::max(a,std::abs(x[j]));
+        double scale=1;
+        while (scale*448<a) scale*=2;
+        while (a>0 && scale*224>=a) scale/=2;
+        for (size_t j=i;j<i+32;j++) {
+            double v=std::abs(x[j])/scale;
+            double ulp=std::ldexp(1.,std::max(-6,v ? std::ilogb(v) : -6)-3);
+            x[j]=float(std::copysign(std::nearbyint(v/ulp)*ulp*scale,x[j]));
+        }
+    }
+    return x;
+}
+template<class T> std::vector<T> fetch(const Tensor& t) {
+    std::vector<T> v(t.bytes/sizeof(T));
+    t.read(v.data(),0,t.bytes);
+    return v;
+}
+static Vec dense(const Tensor& t,const Vec& x) {
+    auto data=fetch<uint16_t>(t);
+    Vec y(t.shape[0]);
+    for (size_t i=0;i<y.size();i++) {
+        double sum=0;
+        for (size_t j=0;j<x.size();j++) {
+            uint32_t bits=uint32_t(data[i*x.size()+j])<<16;
+            float w;
+            std::memcpy(&w,&bits,4);
+            sum+=double(x[j])*w;
+        }
+        y[i]=bf(float(sum));
+    }
+    return y;
+}
+static Vec scalar(const Matrix& m,const Vec& x) {
+    auto data=fetch<uint8_t>(*m.weight), scales=fetch<uint8_t>(*m.blocks);
+    Vec y(m.weight->shape[0]);
+    Vec a=m.global ? x : rounded(x);
+    const double global=m.global ? fetch<float>(*m.global)[0] : 1.;
+    for (size_t i=0;i<y.size();i++) {
+        double sum=0;
+        for (size_t j=0;j<x.size();j++) {
+            size_t k=i*x.size()+j;
+            float w;
+            if (m.global) {
+                unsigned n=(data[k/2]>>(4*(k%2)))&15;
+                unsigned exp=(n>>1)&3;
+                float v=exp ? std::ldexp(float(2+(n&1)),int(exp)-2) : (n&1)*.5f;
+                w=bf((n&8 ? -v : v)*read8(scales[k/16]));
+            } else w=std::ldexp(read8(data[k]),int(scales[k/32])-127);
+            sum+=double(a[j])*w;
+        }
+        y[i]=float(sum*global);
+    }
+    return y;
+}
+static Vec expert(const Layout& l,const std::string& key,const Vec& x) {
+    auto gate=scalar(l.matrix(key+"gate_proj.weight"),x);
+    auto up=scalar(l.matrix(key+"up_proj.weight"),x);
+    for (size_t i=0;i<up.size();i++) up[i]=bf(float(up[i]*double(gate[i])/(1+std::exp(-double(gate[i])))));
+    return scalar(l.matrix(key+"down_proj.weight"),up);
+}
+static Vec reference(const Layout& l,const std::string& prefix,const Vec& x,const std::vector<Route>& routes) {
+    auto scores=dense(l.tensor(prefix+"gate.weight"),x);
+    std::vector<unsigned> ids(scores.size());
+    std::iota(ids.begin(),ids.end(),0);
+    std::stable_sort(ids.begin(),ids.end(),[&](unsigned a,unsigned b){return scores[a]>scores[b];});
+    double denom=0;
+    for (size_t i=0;i<routes.size();i++) denom+=std::exp(double(scores[ids[i]]));
+    Vec out(x.size());
+    for (size_t i=0;i<routes.size();i++) {
+        float p=bf(float(std::exp(double(scores[ids[i]]))/denom));
+        if (routes[i].expert!=ids[i] || routes[i].probability!=p)
+            throw std::runtime_error("route mismatch at "+prefix+std::to_string(i));
+        auto v=expert(l,prefix+"experts."+std::to_string(ids[i])+".",x);
+        for (size_t j=0;j<out.size();j++) out[j]+=p*v[j];
+    }
+    auto shared=expert(l,prefix+"shared_expert.",x);
+    auto gain=dense(l.tensor(prefix+"shared_expert_gate.weight"),x)[0];
+    for (size_t j=0;j<out.size();j++) out[j]+=shared[j]/(1+std::exp(-gain));
+    return out;
+}
+
+int main(int argc,char** argv) try {
+    if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
+    const Layout layout(argv[1],argv[2]);
+    ExpertCache cache(layout,2048,512,8);
+    Buffer<__nv_bfloat16> input(2048);
+    Buffer<float> output(2048);
+    Json results=Json::array();
+    Vec first_output;
+    for (unsigned layer : {0,19,39,0}) {
+        std::string prefix="model.language_model.layers."+std::to_string(layer)+".mlp.";
+        SparseLayer block(cache,prefix,256,8,512);
+        std::vector<__nv_bfloat16> row(2048);
+        unsigned token=layer==0 ? 248045 : layer==19 ? 17 : 30070;
+        layout.tensor("model.language_model.embed_tokens.weight").row(token,row.data(),4096);
+        Vec x(row.begin(),row.end());
+        checked(cudaMemcpy(input.data(),row.data(),4096,cudaMemcpyHostToDevice));
+        Vec gpu(2048), again(2048);
+        auto routes=block.decode(input.data(),output.data());
+        checked(cudaMemcpy(gpu.data(),output.data(),8192,cudaMemcpyDeviceToHost));
+        block.decode(input.data(),output.data());
+        checked(cudaMemcpy(again.data(),output.data(),8192,cudaMemcpyDeviceToHost));
+        if (gpu!=again) throw std::runtime_error("unstable warm result");
+        if (results.empty()) first_output=gpu;
+        else if (layer==0 && gpu!=first_output) throw std::runtime_error("changed after reload");
+        auto cpu=reference(layout,prefix,x,routes);
+        double err=0, norm=0, peak=0;
+        for (size_t j=0;j<gpu.size();j++) {
+            double delta=double(gpu[j])-cpu[j];
+            err+=delta*delta;
+            norm+=double(cpu[j])*cpu[j];
+            peak=std::max(peak,std::abs(delta));
+        }
+        double ratio=std::sqrt(err/norm);
+        std::vector<unsigned> selected;
+        for (auto r:routes) selected.push_back(r.expert);
+        std::cerr<<layer<<" rel_L2="<<ratio<<" max_abs="<<peak<<'\n';
+        if (!(norm>0 && ratio<0.001)) throw std::runtime_error("expert mismatch");
+        results.push_back({{"layer",layer},{"embedding_id",token},{"selected",selected},
+            {"relative_l2",ratio},{"maximum_absolute",peak}});
+    }
+    if (cache.loads()!=32 || cache.hits()!=32 || results.front()!=results.back())
+        throw std::runtime_error("incorrect cache reuse or reload");
+    const std::vector<unsigned> tokens{17,248045,30070,17,248045,30070,248045,17};
+    const auto rows=tokens.size();
+    Buffer<__nv_bfloat16> batch_input(rows*2048);
+    Buffer<float> batch_output(rows*2048);
+    RoutedRows workspace(rows,2048,8);
+    std::vector<__nv_bfloat16> embedded(rows*2048);
+    for (size_t i=0;i<rows;++i)
+        layout.tensor("model.language_model.embed_tokens.weight").row(tokens[i],embedded.data()+i*2048,4096);
+    checked(cudaMemcpy(batch_input.data(),embedded.data(),rows*4096,cudaMemcpyHostToDevice));
+    ExpertCache small(layout,2048,512,2);
+    SparseLayer block(small,"model.language_model.layers.19.mlp.",256,8,512);
+    block.prefill(batch_input.data(),batch_output.data(),rows,workspace);
+    Vec packed(rows*2048),single(rows*2048);
+    checked(cudaMemcpy(packed.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+    auto grouped=small.loads();
+    ExpertCache serial(layout,2048,512,2);
+    SparseLayer separate(serial,"model.language_model.layers.19.mlp.",256,8,512);
+    std::set<unsigned> unique;
+    for (size_t i=0;i<rows;++i) {
+        auto routes=separate.decode(batch_input.data()+i*2048,batch_output.data()+i*2048);
+        for (auto r : routes) unique.insert(r.expert);
+    }
+    checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+    if (single!=packed || grouped!=unique.size() || grouped>=serial.loads())
+        throw std::runtime_error("grouped prefill mismatch");
+    try {
+        block.prefill(batch_input.data(),batch_output.data(),rows+1,workspace);
+        throw std::runtime_error("workspace overflow accepted");
+    } catch (const std::invalid_argument&) {}
+    std::cout<<Json{{"grouped_loads",grouped},{"serial_loads",serial.loads()},
+        {"prefill_rows",rows},{"grouped_cache_bytes",small.allocated()},{"cases",results},{"loads",cache.loads()},{"hits",cache.hits()},
+        {"device_cache_bytes",cache.allocated()}}.dump(2)<<'\n';
+} catch (const std::exception& e) {
+    std::cerr<<e.what()<<'\n';
+    return 1;
+}

@@ -1,0 +1,123 @@
+#pragma once
+#include "layout.hpp"
+#include <cuda_bf16.h>
+#include <cuda_fp8.h>
+#include <cuda_runtime.h>
+#include <cmath>
+
+namespace mixed_moe {
+inline void checked(cudaError_t status) {
+    if (status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+}
+
+template<class T> class Buffer {
+    T* data_ = nullptr;
+public:
+    explicit Buffer(size_t count) {
+        if (!count || count>SIZE_MAX/sizeof(T)) throw std::length_error("invalid device buffer");
+        checked(cudaMalloc(&data_,count*sizeof(T)));
+    }
+    ~Buffer() { cudaFree(data_); }
+    Buffer(const Buffer&)=delete;
+    Buffer& operator=(const Buffer&)=delete;
+    T* data() const { return data_; }
+};
+
+// All formats are the checkpoint's original row-major bytes.
+enum class Encoding { BF16, NVFP4, MXFP8 };
+struct Projection {
+    const uint8_t *values, *scales;
+    unsigned rows, cols;
+    Encoding encoding;
+    float global;
+};
+
+class Upload {
+    Buffer<uint8_t> bytes_;
+    size_t capacity_, offset_=0;
+    std::vector<uint8_t>& staging_;
+    const uint8_t* copy(const Tensor& t) {
+        if (t.bytes>capacity_-offset_) throw std::length_error("projection storage exhausted");
+        staging_.resize(t.bytes);
+        t.read(staging_.data(),0,t.bytes);
+        auto* out=bytes_.data()+offset_;
+        checked(cudaMemcpy(out,staging_.data(),t.bytes,cudaMemcpyHostToDevice));
+        offset_+=t.bytes;
+        return out;
+    }
+public:
+    Upload(size_t capacity, std::vector<uint8_t>& staging): bytes_(capacity), capacity_(capacity), staging_(staging) {}
+    void reset() { offset_=0; }
+    Projection dense(const Tensor& t, unsigned rows, unsigned cols) {
+        if (t.dtype!="BF16" || t.shape!=std::vector<size_t>{rows,cols} || offset_%2)
+            throw std::invalid_argument("expected BF16 projection");
+        return {copy(t),nullptr,rows,cols,Encoding::BF16,1.f};
+    }
+    Projection mixed(const Matrix& m, unsigned rows, unsigned cols, Encoding kind) {
+        if (m.weight->shape[0]!=rows || m.columns!=cols || kind==Encoding::BF16 ||
+            (kind==Encoding::NVFP4)!=(m.global!=nullptr))
+            throw std::invalid_argument("wrong packed projection");
+        float scale=1;
+        if (m.global) m.global->read(&scale,0,sizeof(scale));
+        if (!(scale>0 && std::isfinite(scale))) throw std::invalid_argument("invalid global scale");
+        return {copy(*m.weight),copy(*m.blocks),rows,cols,kind,scale};
+    }
+};
+
+__device__ inline float e4m3(uint8_t raw) {
+    __nv_fp8_e4m3 v;
+    v.__x=raw;
+    return float(v);
+}
+
+__device__ inline float e2m1(unsigned nibble) {
+    const float mag[8]={0.f,.5f,1.f,1.5f,2.f,3.f,4.f,6.f};
+    float x=mag[nibble&7];
+    return nibble&8 ? -x : x;
+}
+
+// Shared MXFP8 projections round activations in groups of 32.
+__global__ void mx_activation(const __nv_bfloat16* x, float* y, unsigned n) {
+    unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i>=n) return;
+    float v=float(x[i]), peak=fabsf(v);
+    for (int d=16; d; d/=2) peak=fmaxf(peak,__shfl_xor_sync(0xffffffff,peak,d));
+    int exponent=peak==0 ? 0 : max(-127,min(127,int(ceilf(log2f(peak/448.f)))));
+    __nv_fp8_e4m3 code(ldexpf(v,-exponent));
+    y[i]=ldexpf(float(code),exponent);
+}
+
+template<Encoding kind>
+__global__ void matvec(Projection p, const __nv_bfloat16* in, const float* rounded, float* out) {
+    const unsigned row=blockIdx.x, tid=threadIdx.x;
+    float sum=0;
+    for (unsigned j=tid;j<p.cols;j+=blockDim.x) {
+        size_t i=size_t(row)*p.cols+j;
+        float w;
+        if constexpr (kind==Encoding::BF16)
+            w=float(reinterpret_cast<const __nv_bfloat16*>(p.values)[i]);
+        if constexpr (kind==Encoding::NVFP4) {
+            auto code=p.values[i/2]>>((i%2)*4);
+            w=float(__float2bfloat16(e2m1(code)*e4m3(p.scales[i/16])));
+        }
+        if constexpr (kind==Encoding::MXFP8)
+            w=ldexpf(e4m3(p.values[i]),int(p.scales[i/32])-127);
+        sum=fmaf(w,kind==Encoding::MXFP8 ? rounded[j] : float(in[j]),sum);
+    }
+    for (int d=16;d;d/=2) sum+=__shfl_down_sync(0xffffffff,sum,d);
+    __shared__ float partial[4];
+    if (tid%32==0) partial[tid/32]=sum;
+    __syncthreads();
+    if (!tid) out[row]=((partial[0]+partial[1])+(partial[2]+partial[3]))*p.global;
+}
+
+inline void project(Projection p, const __nv_bfloat16* x, float* out, float* scratch) {
+    if (p.encoding==Encoding::MXFP8) {
+        mx_activation<<<(p.cols+127)/128,128>>>(x,scratch,p.cols);
+        matvec<Encoding::MXFP8><<<p.rows,128>>>(p,x,scratch,out);
+    } else if (p.encoding==Encoding::NVFP4)
+        matvec<Encoding::NVFP4><<<p.rows,128>>>(p,x,nullptr,out);
+    else matvec<Encoding::BF16><<<p.rows,128>>>(p,x,nullptr,out);
+    checked(cudaGetLastError());
+}
+} // namespace mixed_moe

@@ -6,6 +6,7 @@ fn median(mut v: Vec<u64>) -> f64 {
 }
 
 fn windows(r: &Value) -> Result<[u64; 2]> {
+    validate_scores(r)?;
     let t = r["arrival_ns"].as_array().context("missing arrivals")?;
     let ids = r["ids"].as_array().context("missing IDs")?;
     ensure!(
@@ -117,7 +118,7 @@ mod tests {
                     } else {
                         1
                     };
-                    rows.push(json!({"engine":(["muxrt","flare"][side]),"round":round,"sample":i,"warmup":i<6,"prompt":panel[i],"begin_ns":start,"end_ns":start+100,"result":{"ids":vec![1;16],"arrival_ns":(1..=16).map(|x|x*dt).collect::<Vec<_>>()}}));
+                    rows.push(json!({"engine":(["muxrt","flare"][side]),"round":round,"sample":i,"warmup":i<6,"prompt":panel[i],"begin_ns":start,"end_ns":start+100,"result":{"ids":vec![1;16],"token_logprobs":vec![-0.5;16],"arrival_ns":(1..=16).map(|x|x*dt).collect::<Vec<_>>()}}));
                 }
             }
         }

@@ -24,7 +24,10 @@ length. The report checks the pinned prompts, warmups, arm order and arrival
 times. It compares medians of request-to-first-ID and first-to-last-ID latency.
 Throughput uses 15 intervals. Inspect differing sequences before interpreting
 timing differences. The client uses stdio for MuxRT and HTTP SSE with top-one
-log probabilities to recover Flare IDs. The two transports and observation
+log probabilities to recover Flare IDs. Both engines must return 16 finite
+nonpositive greedy log probabilities. MuxRT scores the unfiltered logits
+before sampling. Historical traces without scores can be inspected with
+`check-trace` but cannot enter a new report. The two transports and observation
 costs differ. These are client diagnostics only.
 
 MuxRT records CUDA stream durations per chunk and decode step. Flare reports

@@ -98,7 +98,7 @@ fn mux(reader: &mut impl BufRead, id: &str, n: usize, start: u64) -> Result<Valu
         }
         ensure!(decode == 15 && cached == n + 15, "wrong decode length");
         return Ok(
-            json!({"start_mono_ns":start,"ids":all,"arrival_ns":arrivals,"device_prefill_ns":device[0],"device_decode_ns":device[1],"trace":trace}),
+            json!({"start_mono_ns":start,"ids":all,"token_logprobs":v["ok"]["token_logprobs"],"arrival_ns":arrivals,"device_prefill_ns":device[0],"device_decode_ns":device[1],"trace":trace}),
         );
     }
     unreachable!()
@@ -108,6 +108,7 @@ fn flare(reader: impl BufRead, n: usize, start: u64) -> Result<Value> {
     let mut arrivals = vec![];
     let mut ids = vec![];
     let mut usage = Value::Null;
+    let mut scores = vec![];
     let mut timings = Value::Null;
     let mut done = false;
     for line in reader.lines() {
@@ -150,6 +151,7 @@ fn flare(reader: impl BufRead, n: usize, start: u64) -> Result<Value> {
                     "invalid greedy result"
                 );
                 ids.push(id);
+                scores.push(score);
                 arrivals.push(t);
             }
         }
@@ -170,8 +172,19 @@ fn flare(reader: impl BufRead, n: usize, start: u64) -> Result<Value> {
     }
     ensure!(done && !usage.is_null(), "incomplete SSE");
     Ok(
-        json!({"start_mono_ns":start,"ids":ids,"arrival_ns":arrivals,"usage":usage,"timings":timings}),
+        json!({"start_mono_ns":start,"ids":ids,"token_logprobs":scores,"arrival_ns":arrivals,"usage":usage,"timings":timings}),
     )
+}
+
+fn validate_scores(r: &Value) -> Result<()> {
+    let scores = r["token_logprobs"]
+        .as_array()
+        .context("missing greedy scores")?;
+    ensure!(
+        scores.len() == 16 && scores.iter().all(|s| s.as_f64().is_some_and(|x| x <= 0.0)),
+        "invalid greedy scores"
+    );
+    Ok(())
 }
 
 fn capture(
@@ -185,6 +198,7 @@ fn capture(
         let prompt = &panel[i];
         let begin = now()?;
         let result = run(prompt, i.to_string()).with_context(|| format!("{engine} sample {i}"))?;
+        validate_scores(&result)?;
         println!(
             "{}",
             json!({"engine":engine,"round":round,"sample":i,"warmup":i<6,"prompt":prompt,"begin_ns":begin,"end_ns":now()?,"result":result})
@@ -215,7 +229,7 @@ fn main() -> Result<()> {
  let mut writer=child.stdin.take().unwrap();
  let mut reader=BufReader::new(child.stdout.take().unwrap());
  let result=capture(engine,round.parse()?,|p,id|{
- let body=json!({"id":id,"task":"generate","model":name["model"],"trace":true,"input":{"input_ids":p,"max_new_tokens":16,"stream":true,"temperature":0,"top_k":1}}).to_string();
+ let body=json!({"id":id,"task":"generate","model":name["model"],"trace":true,"input":{"input_ids":p,"max_new_tokens":16,"return_logprobs":true,"stream":true,"temperature":0,"top_k":1}}).to_string();
  let start=device::clock_ns()?;
  writeln!(writer,"{body}")?;
  writer.flush()?;
@@ -255,6 +269,12 @@ mod tests {
         );
         let parse = |s: &str| flare(s.as_bytes(), 16, device::clock_ns()?);
         assert_eq!(parse(&raw).unwrap()["ids"], json!(vec![32; 16]));
+        let mut parsed = parse(&raw).unwrap();
+        validate_scores(&parsed).unwrap();
+        parsed["token_logprobs"][1] = json!(0.1);
+        assert!(validate_scores(&parsed).is_err());
+        parsed["token_logprobs"] = Value::Null;
+        assert!(validate_scores(&parsed).is_err());
         for (before, after) in [
             ("cache_n\":0", "cache_n\":1"),
             ("cache_n\":0", "cache_n\":0,\"draft_n\":1"),

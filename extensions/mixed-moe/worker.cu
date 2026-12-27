@@ -3,6 +3,7 @@
 #include <muxrt/stream_interval.cuh>
 #include "decoder.cuh"
 #include "execution.hpp"
+#include "greedy.hpp"
 
 namespace mixed_moe {
 Json read(const fs::path& path) {
@@ -43,7 +44,7 @@ class Worker final : public muxrt::llm::Generation {
     std::optional<int64_t> finish_interval_ns() override { return timer_.finish_ns(); }
 public:
     Worker(const fs::path& root,Execution profile)
-        :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk}),
+        :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk,1,0,true}),
          layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,profile.fixed_per_layer,profile.host_slots,profile.fp8_kv),
          state_(decoder_,profile.context) {
         if (profile.fp8_kv) TextDecoder::validate_kv(layout_,read(root/"config.json"));
@@ -57,6 +58,11 @@ public:
         try {
             auto scores=decoder_.forward(state_,ids.data(),ids.size());
             if (!row.need_logits) scores.clear();
+            if (row.greedy_logprob) {
+                if (!row.greedy_token) throw std::logic_error("score requires greedy sampling");
+                score_greedy(scores,*row.greedy_token,*row.greedy_logprob);
+                scores.clear();
+            }
             std::vector<std::vector<float>> result;
             result.push_back(std::move(scores));
             return result;

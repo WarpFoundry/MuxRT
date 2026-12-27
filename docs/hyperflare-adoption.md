@@ -12,6 +12,7 @@
 | 调度耗时反馈 | [预填充长度分组与中位数](../replays/evidence/graph-checkpoint/opening-costs/)和[跨进程恢复](../replays/evidence/graph-checkpoint/timing-priors/)已在三个规格上验证 | 仅缓存匹配组合的近期耗时，多并发收益待测 |
 | 共享 KV 前缀 | [整页复用和压力回收](../replays/evidence/graph-checkpoint/kv-prefix/)支持作用域匹配、只读命中和并发读者 | 仅限显式开启的固定显存全窗口 BF16 路径，不含跨进程恢复、部分页写时复制或混合递归状态 |
 | 前缀淘汰策略 | [LRU 与按每页重算成本淘汰](../replays/evidence/graph-checkpoint/kv-policy/)在两个模型上完成相同请求对照 | 成本策略仅显式开启，热点切换后命中下降。未计入主机恢复成本 |
+| 前缀分级存储 | [主机快照和压力恢复](../replays/evidence/graph-checkpoint/kv-host/)在两个模型上通过输出对照，支持恢复后重新发布 | 仅限纯文本整页，需足够空闲显存页。传输等待计入请求耗时，默认关闭 |
 | 会话恢复与回收 | [安装包联验](../replays/evidence/graph-checkpoint/hyperflare-bf16/installed-73bcd188/)覆盖 35 组续写和 300 轮双模型取消、隔离、续写 | 测试覆盖指定组合，未覆盖任意设备迁移 |
 | 计划选择 | 已有精确长度筛选和[原始答案保留检查](https://github.com/WarpFoundry/AxonMill/tree/main/evidence/precision-interactions/source-selection) | [按完整耗时选计划](../replays/evidence/graph-checkpoint/service-routing/)需显式声明并校准，未验证并发切换 |
 | 精度与性能 | [4B 安装包复测](../replays/evidence/graph-checkpoint/hyperflare-bf16/admission-4b-73bcd188/)通过 48 项延迟检查 | 两个题集共漏 4 题，逐题验收未通过 |

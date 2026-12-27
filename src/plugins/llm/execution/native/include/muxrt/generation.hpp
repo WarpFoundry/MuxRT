@@ -157,7 +157,7 @@ class Generation : public Model, public StepBatch {
         bool extend_ = false, waiting_ = false;
         std::string prefix_scope_;
         uint32_t prefix_tokens_ = 0;
-        bool prefix_hit_ = false, store_prefix_ = false;
+        bool host_hit_ = false, prefix_hit_ = false, store_prefix_ = false;
         uint64_t prefix_ns_ = 0;
     public:
         void charge_prefix(uint64_t ns) {
@@ -241,6 +241,9 @@ class Generation : public Model, public StepBatch {
                 store_prefix_ = spec.value("store",true);
                 prefix_hit_ = owner.prefixes_->acquire(table,prefix_scope_,chunk_,
                                                        prompt_,prefix_tokens_,store_prefix_);
+                if (!prefix_hit_)
+                    host_hit_ = owner.prefixes_->restore(table,prefix_scope_,chunk_,prompt_,
+                                                         prefix_tokens_,store_prefix_,prefix_ns_);
             }
             ++owner_.active_;
             if (owner_.storage_) {
@@ -354,7 +357,11 @@ class Generation : public Model, public StepBatch {
             auto& telemetry = reply["telemetry"];
             telemetry["cached_tokens"] = table.length();
             if (prefix_tokens_) {
-                telemetry["reused_tokens"] = prefix_hit_ ? prefix_tokens_ : 0;
+                telemetry["reused_tokens"] = (prefix_hit_ || host_hit_) ? prefix_tokens_ : 0;
+                if (owner_.prefixes_->host_limit()) {
+                    telemetry["restored_tokens"] = host_hit_ ? prefix_tokens_ : 0;
+                    telemetry["prefix_host_bytes"] = owner_.prefixes_->host_used();
+                }
                 telemetry["prefix_evictions"] = owner_.prefixes_->evictions();
             }
             if (input.need_logits) {
@@ -372,6 +379,8 @@ class Generation : public Model, public StepBatch {
                     if (store_prefix_ && !prefix_hit_) {
                         owner_.prefixes_->publish(table,prefix_scope_,chunk_,prompt_,prefix_tokens_,prefix_ns_);
                         telemetry["prefix_evictions"] = owner_.prefixes_->evictions();
+                        if (owner_.prefixes_->host_limit())
+                            telemetry["prefix_host_bytes"] = owner_.prefixes_->host_used();
                     }
                     reply["output"]["token_ids"] = std::move(output_);
                     if (scored_) reply["output"]["token_logprobs"] = std::move(scores_);
@@ -407,6 +416,10 @@ class Generation : public Model, public StepBatch {
     };
 
 protected:
+    void configure_prefix_host(PrefixTransfer& transfer, size_t bytes, size_t page_bytes) {
+        if (!prefixes_) throw std::invalid_argument("host prefix cache requires enabled entries");
+        prefixes_->enable_host(transfer,bytes,page_bytes);
+    }
     explicit Generation(Limits limits, SessionStorage* storage = nullptr,
                         GenerationPlan schedule = {}, uint32_t prefix_entries = 0,
                         bool prefix_cost = false)
@@ -441,6 +454,7 @@ public:
     Json load_report() const override {
         Json info = schedule_.receipt;
         if (prefixes_) {
+            if (prefixes_->host_limit()) info["kv_prefix_host_bytes"] = prefixes_->host_limit();
             info["kv_prefix_entries"] = prefixes_->capacity();
             info["kv_prefix_policy"] = prefixes_->cost_aware() ? "cost" : "lru";
         }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compare retention under repeated prefixes, scans and a change of working set.
 set -euo pipefail
-[[ $# == 2 ]] || { echo "expected HOST CHECKPOINT" >&2; exit 2; }
+[[ $# == 2 || ( $# == 3 && $3 == host ) ]] || { echo "expected HOST CHECKPOINT [host]" >&2; exit 2; }
+variant=${3:-cost}
 host=$(realpath -e "$1")
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
@@ -22,9 +23,11 @@ jq -cn --arg name "$name" '
     {phase:"scan",keys:[range(2)|5,6,7,8]}][] |
     .phase as $p | .keys | to_entries[] | [req("\($p)-\(.key)-\(.value)";.value;true)])' >requests
 
-for policy in lru cost; do
+for policy in lru "$variant"; do
     jq --arg p "$policy" '
-      def enable: .worker_options += {kv_prefix_entries:2,kv_prefix_policy:$p};
+      def enable: .worker_options += {kv_prefix_entries:2}
+        | if $p=="host" then .worker_options.kv_prefix_host_mib=512
+          else .worker_options.kv_prefix_policy=$p end;
       .targets.cuda |= (if type=="array" then map(enable) else enable end)' orig >"$file"
     coproc ENGINE { "$host" run deploy.json; }
     pid=$ENGINE_PID send=${ENGINE[1]} recv=${ENGINE[0]}
@@ -36,7 +39,7 @@ for policy in lru cost; do
     exec {send}>&-
     wait "$pid"
 done
-jq -nce --arg model "$name" --slurpfile req requests --slurpfile a lru --slurpfile b cost '
+jq -nce --arg model "$name" --slurpfile req requests --slurpfile a lru --slurpfile b "$variant" --arg variant "$variant" '
   ($a|INDEX(.id)) as $ref |
   def check($rows):
     if ($rows|map(.id))!=($req|map(.[0].id)) or
@@ -48,9 +51,20 @@ jq -nce --arg model "$name" --slurpfile req requests --slurpfile a lru --slurpfi
     $pre[0].resources.reused_tokens as $n |
     if ($n!=0 and $n!=384) or ($pre|map(.work.count)|add)!=512-$n
     then error("prefill mismatch") else
-    {id,reused:$n,prefill_ms:($pre|map(.ms)|add),elapsed_ms} end];
+    {id,reused:$n,prefill_ms:($pre|map(.ms)|add),elapsed_ms} +
+    (if $variant=="host" then
+       {restored:($pre[0].resources.restored_tokens//0),
+        host_bytes:(.trace[-1].resources.prefix_host_bytes//0)}
+     else {} end) end];
   check($a)|check($b)|
-  {model:$model,requests_per_policy:($a|length),lru:trace($a),cost:trace($b)} |
+  {model:$model,requests_per_policy:($a|length),lru:trace($a),($variant):trace($b)} |
   if ([.lru[]|select(.id|startswith("repeat-"))|.reused]|add)!=1152 or
-     ([.cost[]|select(.id|startswith("repeat-"))|.reused]|add)<=1152
-    then error("expected reuse under churn") else . end'
+     ([.[$variant][]|select(.id|startswith("repeat-"))|.reused]|add)<=1152
+    then error("expected reuse under churn") else . end |
+  if $variant=="host" then
+    if any(.lru[]; .restored!=0 or .host_bytes!=0) or
+       any(.host[]; .host_bytes>536870912 or
+           .restored!=(if (.id|test("^repeat-([6-9]|1[0-9]|2[01])-|^scan-[4-7]-")) then 384 else 0 end)
+           or .reused!=(if (.id|test("^repeat-[1-3]-|^shift-([2-9]|1[01])-")) then 384 else .restored end))
+    then error("unexpected host restoration") else . end
+  else . end'

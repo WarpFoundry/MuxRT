@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check complete-page reuse, two concurrent readers and cache isolation.
 set -euo pipefail
-[[ $# == 2 ]] || { echo "expected HOST CHECKPOINT" >&2; exit 2; }
+[[ $# == 2 || ( $# == 3 && $3 == host ) ]] || { echo "expected HOST CHECKPOINT [host]" >&2; exit 2; }
 host=$(realpath -e "$1")
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
@@ -10,8 +10,12 @@ export MUXRT_LOCAL_STORAGE=reference MUXRT_CACHE=$tmp/cache MUXRT_TIMING_CACHE=0
 cd "$tmp/model"
 file=package/muxrt_model.json
 cp "$file" orig
-jq '.targets.cuda |= (if type=="array" then map(.worker_options.kv_prefix_entries=1)
-    else .worker_options.kv_prefix_entries=1 end)' orig >"$file"
+tier=false
+if [[ $# == 3 ]]; then tier=true; fi
+jq --argjson tier "$tier" '
+    def enable: .worker_options.kv_prefix_entries=1 |
+        if $tier then .worker_options.kv_prefix_host_mib=64 else . end;
+    .targets.cuda |= (if type=="array" then map(enable) else enable end)' orig >"$file"
 name=$(jq -er .model orig)
 jq -cn --arg name "$name" '
     def request($id;$tail;$kind):
@@ -49,7 +53,7 @@ while read -r group; do
 done <requests >replies
 exec {send}>&-
 wait "$pid"
-jq -nce --slurpfile a requests --slurpfile b replies --arg model "$name" '
+jq -nce --argjson tier "$tier" --slurpfile a requests --slurpfile b replies --arg model "$name" '
     ($a|flatten(1)|sort_by(.id)) as $req |
     if ($req|map(.id))!=($b|map(.id)|sort) or any($b[]; (.ok.token_ids|length)!=(if .id|startswith("pressure-") then 1 else 8 end))
         then error("response mismatch") else . end |
@@ -57,14 +61,17 @@ jq -nce --slurpfile a requests --slurpfile b replies --arg model "$name" '
     [ $req[] | .id as $id | $r[$id] as $row |
       (if $id|startswith("pressure-") then "pressure-0" elif $id=="changed" or $id=="changed-reference" then "changed-reference"
        elif .input.input_ids[-1]==611 then "full-0" else "full-1" end) as $ref |
-      (if ($id|test("^(hit-|parallel-|new-hit)")) then 384 else 0 end) as $expected |
+      (if $tier and ($id=="evicted" or $id=="after-pressure") then 384 else 0 end) as $restored |
+      (if $restored>0 or ($id|test("^(hit-|parallel-|new-hit)")) then 384 else 0 end) as $expected |
       ([$row.trace[]|select(.phase=="prefill")]) as $pre |
       if ($row.ok.token_ids != $r[$ref].ok.token_ids) then error("output mismatch \($id) vs \($ref)")
-      elif ($pre|length)==0 or any($pre[]; (.resources.reused_tokens//0)!=$expected)
+      elif ($pre|length)==0 or any($pre[]; (.resources.reused_tokens//0)!=$expected
+          or (.resources.restored_tokens//0)!=$restored or (.resources.prefix_host_bytes//0)>67108864)
         or ($pre|map(.work.count)|add)!=(.input.input_ids|length)-$expected
         or ($id=="after-pressure" and $row.trace[-1].resources.prefix_evictions!=2)
         or ($id=="replace" and $row.trace[-1].resources.prefix_evictions!=1)
         or (($id|test("^(parallel-|pressure-)")) and $pre[0].batch_width!=2)
       then error("reuse mismatch \($id)") else
-      {id:$id,reused:$expected,prefill_ms:($pre|map(.ms)|add),elapsed_ms:$row.elapsed_ms} end
+      {id:$id,reused:$expected,prefill_ms:($pre|map(.ms)|add),elapsed_ms:$row.elapsed_ms} +
+        (if $tier then {restored:$restored} else {} end) end
     ] | {model:$model,requests:length,generated_positions:([$b[].ok.token_ids|length]|add),samples:.}'

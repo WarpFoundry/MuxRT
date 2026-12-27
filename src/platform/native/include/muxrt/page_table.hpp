@@ -69,6 +69,12 @@ public:
     ~PageTable() { trim(0); }
     uint32_t length() const { return length_; }
 
+    PageView committed_view() const {
+        if (pending_) throw std::logic_error("unsettled page view");
+        return {pages_.data(),static_cast<uint32_t>(pages_.size()),pool_.width(),length_,0};
+    }
+    bool belongs_to(const PagePool& pool) const { return &pool_ == &pool; }
+
     // Pages that would return to the pool if this owner released its leases.
     uint32_t reclaimable_pages() const {
         if (pool_.extra_.empty()) return static_cast<uint32_t>(pages_.size());

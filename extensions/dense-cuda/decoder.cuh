@@ -51,7 +51,41 @@ struct Block {
     RoutedWeights routed;
 };
 
-class Decoder : public llm::Generation {
+class Decoder : public llm::Generation, private llm::PrefixTransfer {
+    Buffer allocate_prefix(size_t bytes) override {
+        unsigned char* p = nullptr;
+        auto status = cudaMallocHost(&p,bytes);
+        if (status == cudaErrorMemoryAllocation) {
+            cudaGetLastError();
+            throw std::bad_alloc();
+        }
+        check(status);
+        return Buffer(p,[](unsigned char* data){ cudaFreeHost(data); });
+    }
+    void copy_prefix(muxrt::PageView view, unsigned char* host, bool restore) override {
+        const size_t stride = size_t(s.page)*s.kv_size()*sizeof(uint16_t);
+        // Group adjacent physical pages while preserving logical order.
+        for (const auto& layer : layers) {
+            for (auto base : {layer.keys,layer.values}) {
+                for (uint32_t i=0; i<view.count;) {
+                    uint32_t end=i+1;
+                    while (end<view.count && view.ids[end]==view.ids[end-1]+1) ++end;
+                    auto device = static_cast<unsigned char*>(base)+size_t(view.ids[i])*stride;
+                    const size_t bytes = (end-i)*stride;
+                    auto rc = restore
+                        ? cudaMemcpyAsync(device,host,bytes,cudaMemcpyHostToDevice,cudaStreamPerThread)
+                        : cudaMemcpyAsync(host,device,bytes,cudaMemcpyDeviceToHost,cudaStreamPerThread);
+                    if (rc != cudaSuccess) {
+                        cudaStreamSynchronize(cudaStreamPerThread);
+                        check(rc);
+                    }
+                    host += bytes;
+                    i=end;
+                }
+            }
+        }
+        check(cudaStreamSynchronize(cudaStreamPerThread));
+    }
     std::optional<muxrt::cuda::StreamInterval> interval;
     void begin_interval() override {
         if (!interval) interval.emplace();
@@ -354,6 +388,14 @@ public:
         }
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
         inputs.prepare(pool,batch,s.sessions*s.context/s.page);
+        require(token_only || !prefix_entries(s,plan),"shared KV prefixes require token-only embeddings");
+        if (plan.contains("options") && plan.at("options").contains("kv_prefix_host_mib")) {
+            const auto& mib = plan.at("options").at("kv_prefix_host_mib");
+            require(mib.is_number_unsigned() && mib.get<uint64_t>()>0 && mib.get<uint64_t>()<=4096,
+                    "host prefix budget must be 1 through 4096 MiB");
+            configure_prefix_host(*this,mib.get<size_t>()<<20,
+                                  size_t(s.page)*s.kv_size()*s.layers*2*sizeof(uint16_t));
+        }
     }
 
     ResidentPool* resident_pool() override { return kv_arena.get(); }

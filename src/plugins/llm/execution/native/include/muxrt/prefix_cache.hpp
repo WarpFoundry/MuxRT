@@ -1,7 +1,7 @@
 // Per-worker, single-threaded, immutable KV checkpoints. The serving
 // application owns the trust boundary and chooses the reuse scope.
 #pragma once
-#include <muxrt/page_table.hpp>
+#include <muxrt/prefix_host.hpp>
 #include <list>
 #include <string>
 
@@ -13,6 +13,7 @@ class PrefixCache {
         std::vector<int32_t> ids;
         PageTable pages;
         double ns_per_page = 0, base = 0;
+        uint64_t prefill_ns = 0;
         unsigned weight = 1;
         double priority() const { return base + weight * ns_per_page; }
         Entry(PagePool& pool, const std::string& key, uint32_t cap,
@@ -26,6 +27,7 @@ class PrefixCache {
     std::list<Entry> entries_;
     uint64_t evictions_ = 0;
 
+    std::unique_ptr<PrefixHost> host_;
     const bool cost_;
     double age_ = 0;
 
@@ -42,6 +44,8 @@ class PrefixCache {
             if (!cost_) break;
         }
         if (victim == entries_.end()) return false;
+        if (host_) host_->save(victim->scope,victim->chunk,victim->ids,
+                               victim->pages.committed_view(),victim->prefill_ns);
         if (cost_) age_ = std::max(age_,victim->priority());
         entries_.erase(victim);
         ++evictions_;
@@ -58,6 +62,17 @@ public:
     PrefixCache(PagePool& pool, uint32_t entries, bool cost = false)
         : pool_(pool), capacity_(entries), cost_(cost) {
         if (!entries || entries > 64) throw std::invalid_argument("invalid KV prefix capacity");
+    }
+    void enable_host(PrefixTransfer& transfer, size_t limit, size_t page_bytes) {
+        host_ = std::make_unique<PrefixHost>(transfer,limit,page_bytes);
+    }
+    size_t host_limit() const { return host_ ? host_->limit() : 0; }
+    size_t host_used() const { return host_ ? host_->used() : 0; }
+    bool restore(PageTable& target, const std::string& scope, uint32_t chunk,
+                 const std::vector<int32_t>& ids, uint32_t n, bool promote, uint64_t& prefill_ns) {
+        if (!host_ || !n || n>=ids.size() || n%pool_.width() || !target.belongs_to(pool_) ||
+            target.length() || n/pool_.width()>pool_.available()) return false;
+        return host_->restore(target,scope,chunk,ids,n,promote,prefill_ns);
     }
     bool cost_aware() const { return cost_; }
     uint32_t capacity() const { return capacity_; }
@@ -88,6 +103,7 @@ public:
         incoming.emplace_front(pool_,scope,chunk,ids,n,source);
         if (entries_.size() == capacity_) evict(false);
         auto& entry = incoming.front();
+        entry.prefill_ns = prefill_ns;
         entry.base = age_;
         entry.ns_per_page = double(prefill_ns) / (n / pool_.width());
         entries_.splice(entries_.begin(),incoming);

@@ -439,6 +439,70 @@ static void check_continuation() {
     assert(split->step().at("output")==baseline);
 }
 
+void check_prefix_host() {
+    struct Memory : llm::PrefixTransfer {
+        unsigned char data[8]{};
+        bool fail = false;
+        void copy_prefix(PageView pages, unsigned char* host, bool restore) override {
+            assert(pages.width==2 && pages.count==2);
+            for (unsigned i=0; i<pages.count; ++i) {
+                auto& value = data[pages.ids[i]];
+                if (restore) value = host[i];
+                else host[i] = value;
+                if (fail) throw std::runtime_error("interrupted transfer");
+            }
+        }
+    } memory;
+    PagePool pool(8,2,0);
+    llm::PrefixCache cache(pool,1,true);
+    cache.enable_host(memory,2,1);
+    std::vector<int32_t> ids{1,2,3,4,5,6,7};
+    auto put = [&](const char* key, unsigned n=4) {
+        PageTable source(pool);
+        source.append(n).commit(n);
+        auto pages = source.committed_view();
+        for (unsigned i=0; i<pages.count; ++i) memory.data[pages.ids[i]]=80+i;
+        cache.publish(source,key,2,ids,n,123);
+    };
+    put("a");
+    put("b");
+    assert(cache.host_used()==2 && pool.available()==6);
+    uint64_t ns=0;
+    {
+        PageTable held(pool), target(pool);
+        held.append(10).commit(10);
+        assert(!cache.restore(target,"a",2,ids,4,true,ns));
+    }
+    {
+        PageTable held(pool), target(pool);
+        held.append(2).commit(2);
+        auto other=ids;
+        other[0]++;
+        assert(!cache.restore(target,"a",2,other,4,true,ns));
+        assert(!cache.restore(target,"a",3,ids,4,true,ns));
+        assert(!cache.restore(target,"x",2,ids,4,true,ns));
+        memory.fail=true;
+        try { cache.restore(target,"a",2,ids,4,true,ns); assert(false); }
+        catch (const std::runtime_error&) {}
+        assert(target.length()==0 && pool.available()==5);
+        memory.fail=false;
+        assert(cache.restore(target,"a",2,ids,4,false,ns));
+        assert(ns==123 && target.length()==4);
+        auto restored=target.committed_view();
+        assert(memory.data[restored.ids[0]]==80 && memory.data[restored.ids[1]]==81);
+    }
+    memory.fail=true;
+    try { put("c"); assert(false); } catch (const std::runtime_error&) {}
+    assert(cache.host_used()==0 && pool.available()==6);
+    memory.fail=false;
+    put("c",6);
+    cache.make_room(8); // oversized snapshot must leave b intact
+    PageTable target(pool);
+    assert(!cache.restore(target,"a",2,ids,4,true,ns));
+    assert(!cache.restore(target,"c",2,ids,6,true,ns));
+    assert(cache.restore(target,"b",2,ids,4,true,ns));
+}
+
 void check_prefix_cost() {
     PagePool pool(12,2,0);
     llm::PrefixCache cache(pool,2,true);
@@ -576,6 +640,7 @@ void check_prefix_cache() {
 int main() {
     check_prefix_pressure();
     check_prefix_cost();
+    check_prefix_host();
     check_prefix_cache();
     check_continuation();
     // Compare every split against an exhaustive search over legal grants.

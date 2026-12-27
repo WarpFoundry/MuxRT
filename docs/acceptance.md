@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 原始张量访问（2026-12-27）**　[离线布局与原生读取](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#original-tensor-access)核对 127,184 个描述符，抽查 7,944 字节和错误缩放绑定。整机生成与性能仍未验收。
+
 **Qwen4 FP4-Local（2026-12-27）**　[原始检查点与双端状态](../replays/evidence/graph-checkpoint/qwen4-fp4-local/)已记录。九分片摘要一致，Flare 部署身份与 MuxRT 原生执行待验证，尚无速度或精度结论。
 
 **主机前缀缓存（2026-12-27）**　[两种模型、两级缓存](../replays/evidence/graph-checkpoint/kv-host/)共 204 条策略对照请求和 100 条压力测试请求通过输出检查。每个模型实测 42 条请求，4B 总耗时下降 18.6%，0.6B 增加 0.7%。仅显式启用。

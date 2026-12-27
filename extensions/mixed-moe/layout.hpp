@@ -1,0 +1,128 @@
+// Immutable views of original SafeTensors shards. No dtype conversion or
+// repacking. Each worker owns its own file cursors.
+#pragma once
+#include <muxrt/safetensors.hpp>
+#include <memory>
+
+namespace mixed_moe {
+using Json = nlohmann::json;
+namespace fs = std::filesystem;
+
+struct Tensor {
+    std::ifstream* source;
+    std::string dtype;
+    std::vector<size_t> shape;
+    size_t offset, bytes;
+
+    void read(void* destination, size_t start, size_t length) const {
+        if (start > bytes || !length || length > bytes-start || !destination)
+            throw std::out_of_range("invalid tensor slice");
+        source->seekg(offset+start);
+        if (!source->read(static_cast<char*>(destination),length))
+            throw std::runtime_error("incomplete tensor read");
+    }
+    void row(size_t index, void* destination, size_t length) const {
+        if (shape.size()!=2 || index>=shape[0] || length!=bytes/shape[0])
+            throw std::out_of_range("invalid matrix row");
+        read(destination,index*length,length);
+    }
+};
+
+struct Matrix {
+    const Tensor *weight, *blocks, *global, *input;
+    size_t columns;
+};
+
+class Layout {
+    std::map<std::string,std::ifstream> files_;
+    std::map<std::string,Tensor> tensors_;
+    std::map<std::string,Matrix> matrices_;
+
+    static Json metadata(const fs::path& path) {
+        if (fs::file_size(path) > 256u<<20) throw std::runtime_error("oversized mixed metadata");
+        return Json::parse(std::ifstream(path));
+    }
+    static void require(bool ok, const std::string& key) {
+        if (!ok) throw std::runtime_error("inconsistent mixed layout: "+key);
+    }
+    void bind(const std::string& name, const Json& item, const Json& rules) {
+        const auto& weight = tensors_.at(name);
+        require(name.size()>7 && name.substr(name.size()-7)==".weight" && weight.shape.size()==2,name);
+        auto base = name.substr(0,name.size()-7);
+        auto rule = base;
+        const auto expert = base.find(".experts.");
+        const auto shard = base.rfind(".shard_");
+        if (expert!=std::string::npos) rule.resize(expert+8);
+        else if (shard!=std::string::npos) rule.resize(shard);
+        const auto& spec = rules.at(rule);
+        const bool mx = item.at("encoding")=="MXFP8";
+        require(item.at("encoding")==spec.at("quant_algo") &&
+                (mx || item.at("encoding")=="W4A16_NVFP4" || item.at("encoding")=="NVFP4"),name);
+        const size_t group = mx ? 32 : 16;
+        const size_t cols = weight.shape[1]*(mx ? 1 : 2);
+        require(weight.dtype==(mx ? "F8_E4M3" : "U8") && cols%group==0 &&
+                item.at("columns")==cols && spec.at("group_size")==group,name);
+        auto scale = [&](const char* key, const std::string& target, const char* type,
+                         std::vector<size_t> shape) {
+            require(item.at(key)==target,name);
+            const auto& value = tensors_.at(target);
+            require(value.dtype==type && value.shape==shape,target);
+            return &value;
+        };
+        const auto* blocks = scale("block_scale",base+".weight_scale",mx ? "U8" : "F8_E4M3",
+                                    {weight.shape[0],cols/group});
+        const Tensor *global=nullptr, *input=nullptr;
+        if (!mx) {
+            bool table = shard!=std::string::npos;
+            global = scale("global_scale",(table ? rule : base)+".weight_scale_2","F32",
+                           table ? std::vector<size_t>{1} : std::vector<size_t>{});
+        } else require(!item.contains("global_scale"),name);
+        if (tensors_.count(base+".input_scale"))
+            input = scale("input_scale",base+".input_scale","F32",{});
+        else require(!item.contains("input_scale"),name);
+        matrices_.emplace(name, Matrix{&weight,blocks,global,input,cols});
+    }
+public:
+    Layout(const fs::path& root, const fs::path& plan) {
+        const auto layout = metadata(plan);
+        const auto config = metadata(root/"config.json");
+        const auto index = metadata(root/"model.safetensors.index.json");
+        const auto& mapping = index.at("weight_map");
+        const auto& descriptors = layout.at("tensors");
+        require(layout.at("format")=="axonmill.mixed-layout.v1" &&
+                layout.at("model_type")==config.at("model_type") &&
+                mapping.is_object() && !mapping.empty() && descriptors.is_object() &&
+                mapping.size()==descriptors.size(),"header");
+        for (const auto& shard : mapping) {
+            auto file = shard.get<std::string>();
+            if (files_.count(file)) continue;
+            require(fs::path(file).filename()==file && fs::path(file).extension()==".safetensors" &&
+                    file.find('\0')==std::string::npos,file);
+            const auto path = root/file;
+            muxrt::SafeTensorFile data(path,100u<<20);
+            auto& stream = files_[file];
+            stream.open(path,std::ios::binary);
+            require(stream.good(),file);
+            for (const auto& [key,entry] : data.entries) {
+                const auto& d = descriptors.at(key);
+                require(mapping.at(key)==file && d.at("shard")==file && d.at("dtype")==entry.dtype &&
+                        d.at("shape")==entry.shape && d.at("offset")==data.offset+entry.begin &&
+                        d.at("bytes")==entry.bytes,key);
+                tensors_.emplace(key,Tensor{&stream,entry.dtype,entry.shape.get<std::vector<size_t>>(),
+                                           data.offset+entry.begin,entry.bytes});
+            }
+        }
+        require(tensors_.size()==mapping.size(),"incomplete index");
+        for (const auto& [key,d] : descriptors.items()) {
+            const auto& type = tensors_.at(key).dtype;
+            if (d.contains("encoding")) bind(key,d,config.at("quantization_config").at("quantized_layers"));
+            else if ((type=="U8" || type=="F8_E4M3") && key.size()>=7 && key.substr(key.size()-7)==".weight")
+                throw std::runtime_error("missing encoding: "+key);
+        }
+    }
+    const Matrix& matrix(const std::string& key) const { return matrices_.at(key); }
+    const Tensor& tensor(const std::string& key) const { return tensors_.at(key); }
+    size_t size() const { return tensors_.size(); }
+    size_t matrices() const { return matrices_.size(); }
+};
+} // namespace mixed_moe

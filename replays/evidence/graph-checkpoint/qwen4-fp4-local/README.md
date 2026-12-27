@@ -39,3 +39,27 @@ authenticate the core, establish equality of target weights or tell us
 whether speculation is active at runtime. Validate all three before
 treating the deployment as a baseline. Keep the separate NVFP4 checkpoint
 out of this comparison.
+
+## Original tensor access
+
+[AxonMill a290d4a](https://github.com/WarpFoundry/AxonMill/commit/a290d4a)
+produces a read-only layout from the nine original shards. The native
+[reader](../../../../extensions/mixed-moe/layout.hpp) checks the shard headers
+and index, resolves block, global and input scales by name and exposes row
+reads without casting. It is an execution component under development.
+There is no registered generation worker yet.
+
+Create the layout with the [offline inspector](https://github.com/WarpFoundry/AxonMill/blob/a290d4a/docs/development.md#inspect-original-mixed-weights), then run the
+command from MuxRT. Set LAYOUT to its absolute file path. The native
+check requires a C++17 compiler, nlohmann/json.hpp, jq and GNU coreutils.
+
+```bash
+bash extensions/mixed-moe/check.sh "$CHECKPOINT" "$LAYOUT"
+```
+
+The checked layout covered 127,184 tensor descriptors and 32,047 mixed
+matrices, including auxiliary tensors. The test independently extracted
+seven rows and their scales from the original files. All 7,944 sampled
+bytes matched. Substituting another expert's identically shaped scale in
+a temporary layout failed validation. Payload hashes are checked by the
+shell harness. The C++ reader checks metadata and ranges at open time.

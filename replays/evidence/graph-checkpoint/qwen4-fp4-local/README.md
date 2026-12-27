@@ -213,3 +213,19 @@ and 128 MiB session memory. The largest observed process reading was
 11,714 MiB from one-second nvidia-smi samples. Sampling may miss peaks.
 The same three prompts yielded `Paris`, `柏林`, `Paris` in order.
 This verifies plan consumption for this topology. No speedup is inferred.
+
+## Raw token regression
+
+The worker uses an index for LRU hits and stages an expert's existing
+packed projection and scale bytes together before one upload for slots
+up to 8 MiB. The original eight-row expert test still produced the same
+[results](experts.json), including forced evictions and grouped execution.
+The first three synthetic prompts from the [timing fixture](../hyperflare-baseline/samples.json)
+produced the same [48 output IDs](lengths.json) with the previous and
+updated workers on the 24-token plan. These are correctness tests.
+Concurrent file transfers and cache warmup preclude a performance comparison.
+
+```sh
+"$HOST" import "$CHECKPOINT" "$DEST" --max-sessions 1 --context-tokens 2048
+bash extensions/mixed-moe/check-lengths.sh "$HOST" "$DEST"
+```

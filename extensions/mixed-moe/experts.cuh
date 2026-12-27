@@ -2,6 +2,7 @@
 #include "projection.cuh"
 #include <numeric>
 #include <list>
+#include <unordered_map>
 
 namespace mixed_moe {
 struct Expert {
@@ -30,6 +31,7 @@ class ExpertCache {
     const size_t capacity_;
     std::vector<uint8_t> staging_;
     std::list<Slot> slots_;
+    std::unordered_map<std::string,std::list<Slot>::iterator> resident_;
     size_t hits_=0, loads_=0;
 public:
     ExpertCache(const Layout& layout, unsigned hidden, unsigned width, size_t capacity)
@@ -48,18 +50,20 @@ public:
     const Layout& layout() const { return layout_; }
 
     Expert acquire(const std::string& key) {
-        for (auto it=slots_.begin();it!=slots_.end();++it) {
-            if (it->key!=key) continue;
-            slots_.splice(slots_.begin(),slots_,it);
+        if (auto hit=resident_.find(key);hit!=resident_.end()) {
+            slots_.splice(slots_.begin(),slots_,hit->second);
             ++hits_;
             return slots_.front().projections;
         }
         if (slots_.size()<capacity_) slots_.emplace_back(slot_bytes(),staging_);
         auto& victim=slots_.back();
+        if (!victim.key.empty()) resident_.erase(victim.key);
         victim.key.clear();
-        victim.upload.reset();
+        victim.upload.begin_slot();
         victim.projections=Expert::load(victim.upload,layout_,key,hidden_,width_,Encoding::NVFP4);
+        victim.upload.finish_slot();
         victim.key=key;
+        resident_.emplace(key,std::prev(slots_.end()));
         ++loads_;
         slots_.splice(slots_.begin(),slots_,std::prev(slots_.end()));
         return slots_.front().projections;

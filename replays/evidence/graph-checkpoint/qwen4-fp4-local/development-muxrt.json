@@ -1,0 +1,49 @@
+{
+  "engine": "muxrt",
+  "split": "development",
+  "panel_sha256": "1a25d9318aa43ba45b8bc264e18ffbe546ae7a385d31cafcac9d1b65de5e3775",
+  "responses_sha256": "a8dda485893ad3a270f7eb6a13b9f977a6bd389689f11d3a895ae307652cd323",
+  "overall": {
+    "total": 384,
+    "correct": 239,
+    "outside_choices": 2
+  },
+  "subjects": [
+    {
+      "subject": "business",
+      "total": 64,
+      "correct": 29,
+      "outside_choices": 1
+    },
+    {
+      "subject": "economics",
+      "total": 64,
+      "correct": 43,
+      "outside_choices": 0
+    },
+    {
+      "subject": "history",
+      "total": 64,
+      "correct": 42,
+      "outside_choices": 0
+    },
+    {
+      "subject": "math",
+      "total": 64,
+      "correct": 32,
+      "outside_choices": 0
+    },
+    {
+      "subject": "philosophy",
+      "total": 64,
+      "correct": 45,
+      "outside_choices": 1
+    },
+    {
+      "subject": "psychology",
+      "total": 64,
+      "correct": 48,
+      "outside_choices": 0
+    }
+  ]
+}

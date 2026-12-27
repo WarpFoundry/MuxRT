@@ -375,3 +375,29 @@ bash extensions/mixed-moe/check-plan.sh "$PLUGINS" "$CHECKPOINT"
 
 Use the [offline planner](https://github.com/WarpFoundry/AxonMill/blob/main/docs/development.md)
 with `--device-mib 12288 --chunk 24 --host-mib 11264` for TIER_PLAN.
+
+## Development panel · MuxRT only
+
+On 2026-12-27 the installed host with the file-backed 5,186-slot plan
+answered **239 of 384** questions correctly (62.24%). Two outputs were
+outside the choices and count as wrong. This frozen subset has 64 questions
+each in business, economics, history, math, philosophy and psychology.
+It is not the full MMLU-Pro benchmark. The [summary](development-muxrt.json)
+includes subject counts and the SHA-256 of both input and output files.
+Raw question IDs and token sequences stay local.
+
+The worker used the indexed expert cache recorded in [39dd2e6f](https://github.com/WarpFoundry/MuxRT/commit/39dd2e6f)
+with [the original plan](plan.json), before positional reads and optional
+host backing. The executable SHA-256 values were
+`9f2801be58a40d020dd58d5d711d25ca35f895b2b17ec71cc700164689f6a9b5`
+for the host and
+`a190bde6c2ddbe3a4a9fe2a4239a60b0fbfb3e7931191e6d7d051abe99a16ca8`
+for the worker. No timing claim is made for this quality run. Repeat both
+splits on one final build and compare with the independent Flare answers
+using the frozen paired scorer before making a parity claim.
+
+```sh
+tool=replays/benchmarks/decoder_panel/questions
+bash "$tool/run-q4.sh" "$HOST" "$DEST" q4-inputs/questions.json > muxrt-dev.jsonl
+bash "$tool/summarize-q4.sh" q4-inputs/questions.json muxrt-dev.jsonl
+```

@@ -10,6 +10,11 @@ bash "$here/verify-input.sh" "$2"
 echo "fb5fd7102dbd3c1f089324da81520e4a107db4c0fa37689a12633feb3feb41fb  $3" | sha256sum --check --strict -
 bash "$here/verify-deployment.sh" "$1" "$2" "$4" >"$tmp/deployment"
 cmp "$here/deployment.json" "$tmp/deployment"
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -I"$root/src/platform/native/include" \
+    "$here/verify-graph-precision.cpp" -l:libzstd.so.1 -o "$tmp/graph-precision"
+"$tmp/graph-precision" "$4/model.safetensors" \
+    "$4/deployments/gb202-tp1-pool/rank-0/graphs.safetensors" >"$tmp/nodes"
+cmp "$here/graph-precision.json" "$tmp/nodes"
 "$1" inspect "$4/model.safetensors" --publisher-keys "$2/publisher.json" \
     --deployment gb202-tp1-pool --json --all >"$tmp/report"
 bash "$here/verify-table.sh" "$2" "$3" "$4"

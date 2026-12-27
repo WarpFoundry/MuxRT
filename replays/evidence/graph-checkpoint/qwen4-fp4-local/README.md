@@ -288,7 +288,7 @@ is still open.
 Run the offline checks against the pinned sources. The command reads the
 entire checkpoint and deployment multiple times. Keep it separate from
 timing runs. It uses the audited AxonMill layout specified above, the
-Flare inspection CLI and a C++17 compiler with nlohmann/json.hpp.
+Flare inspection CLI, libzstd.so.1 and a C++17 compiler with nlohmann/json.hpp.
 It requires no CUDA execution and writes no model files.
 
 ```sh
@@ -510,3 +510,25 @@ gzip -dc development-workers.jsonl.gz | jq -s 'group_by(.mode)[] |
   {mode:.[0].mode, samples:length, rss:map(.peak_rss)|max,
    vram:map(.vram)|max, storage_reads:map(.read_bytes)|max, swap:map(.swap)|max}'
 ```
+
+## Routed activation precision
+
+After deployment verification, `verify-weights.sh` compares the kernel
+nodes of all 43 graphs against [the pinned counts](graph-precision.json).
+The probe reads the inline rank and the compressed graph records using
+the field numbers in Hyperflare 22853e75's `helios/proto/core.proto` and
+`runtime_core.proto`. It resolves node function IDs against the rank table
+and checks membership in each graph's declared functions.
+
+| Graphs | Count | A4PackedQuantize per graph | A4PackedPrefillGemm | W4A16FusedMoeKernel |
+|---|---:|---:|---:|---:|
+| prefill512 through prefill4096 | 5 | 78 | 156 | 0 |
+| prefill128, prefill256 and terminal_prefill variants | 7 | 78 | 156 | 1 |
+| speculative variants including speculative1x1 | 14 | 0 | 0 | 40 |
+| Other graphs | 17 | 0 | 0 | 0 |
+
+These counts describe encoded calls. They cannot establish the graph selected
+for a request, the layer mapping or whether speculation was enabled. MuxRT's
+all-W4A16 expert run is a control. A matched comparison requires tracing
+the prefill and decode paths and checking activation scaling separately
+from the stored FP4 weights.

@@ -25,6 +25,7 @@ struct Event {
     start: u64,
     end: u64,
     dtoh: Option<u64>,
+    htod: Option<u64>,
     kernel: bool,
 }
 
@@ -42,6 +43,7 @@ fn event(line: &str) -> Result<Event> {
         start,
         end,
         dtoh: (name == "@copy" && kind == 2).then_some(size),
+        htod: (name == "@copy" && kind == 1).then_some(size),
         kernel: !name.starts_with('@'),
     })
 }
@@ -91,6 +93,13 @@ fn summarize(
     let mut busy = 0;
     let mut cursor = first;
     let mut kernels = 0;
+    let mut kernel_ns = 0u64;
+    let mut uploads = 0u64;
+    let mut upload_bytes = 0u64;
+    let mut upload_ns = 0u64;
+    let mut downloads = 0u64;
+    let mut download_bytes = 0u64;
+    let mut download_ns = 0u64;
     let mut trailing = 0;
     for e in events.iter() {
         if e.start >= finish {
@@ -101,6 +110,21 @@ fn summarize(
         }
         ensure!(e.end <= finish, "activity straddles prefill output");
         kernels += usize::from(e.kernel);
+        // Durations per activity type are sums. Overlapping work contributes
+        // to each category but only once to the busy interval union.
+        if e.kernel {
+            kernel_ns += e.end - e.start;
+        }
+        if let Some(bytes) = e.htod {
+            uploads += 1;
+            upload_bytes += bytes;
+            upload_ns += e.end - e.start;
+        }
+        if let Some(bytes) = e.dtoh {
+            downloads += 1;
+            download_bytes += bytes;
+            download_ns += e.end - e.start;
+        }
         busy += e.end.saturating_sub(cursor.max(e.start));
         cursor = cursor.max(e.end);
     }
@@ -112,6 +136,9 @@ fn summarize(
     Ok(
         json!({"first_activity_ns":first,"first_output_ns":finish,"span_ns":span,"busy_ns":busy,
  "idle_ns":span-busy,"kernels":kernels,"activities_after_output_before_receipt":trailing,
+ "kernel_sum_ns":kernel_ns,
+ "h2d":{"count":uploads,"bytes":upload_bytes,"sum_ns":upload_ns},
+ "d2h":{"count":downloads,"bytes":download_bytes,"sum_ns":download_ns},
  "decode_span_ns":completions[15].end-finish,"output_copy_bytes":output_bytes}),
     )
 }
@@ -318,6 +345,7 @@ mod tests {
     fn chunked_prefill() {
         let mut events = vec![
             event("101\t104\t9\t2\t@copy").unwrap(),
+            event("101\t103\t12\t1\t@copy").unwrap(),
             event("100\t103\t1\t32\tprojection").unwrap(),
             event("105\t106\t1\t32\thead").unwrap(),
         ];
@@ -331,6 +359,9 @@ mod tests {
         let v = summarize(&mut events, &times, 9, 2).unwrap();
         assert_eq!(v["span_ns"], 8);
         assert_eq!(v["busy_ns"], 6);
+        assert_eq!(v["kernel_sum_ns"], 4);
+        assert_eq!(v["h2d"], json!({"count":1,"bytes":12,"sum_ns":2}));
+        assert_eq!(v["d2h"], json!({"count":2,"bytes":18,"sum_ns":4}));
         assert_eq!(v["activities_after_output_before_receipt"], 1);
         assert_eq!(v["decode_span_ns"], 150);
         assert!(summarize(&mut events, &times, 9, 1).is_err());

@@ -644,3 +644,37 @@ answers did not carry over to holdout, where the candidate lost four net.
 Both main KV storage and routed prefill arithmetic changed. These results
 cannot attribute the difference to either choice alone. No Flare answers
 were used, so the cross-engine accuracy requirement remains open.
+
+### 24 versus 512 rows on the installed A4 worker
+
+The [512-row request log](wide-speed.jsonl.gz) matched every token and
+selected log probability in [the 24-row run](a4-speed.jsonl.gz), including
+warmups (144 tokens). Its worker SHA-256 was
+`9c1f8b00ce68bd7da6899c1e0bba5cf1a84a20179d0f3305841c9a2455854b7c`.
+[Cancellation](wide-cancel.jsonl.gz) produced an acknowledgement and
+terminal cancellation, then the original output on a fresh request.
+[Memory samples](wide-speed-resources.jsonl.gz) peaked at 11,714 MiB VRAM.
+
+| Input | 24-row TTFT (ms) | 512-row TTFT (ms) | 24-row decode (tok/s) | 512-row decode (tok/s) |
+|---:|---:|---:|---:|---:|
+| 16 | 753.85 | 806.65 | 17.49 | 17.39 |
+| 128 | 4,677.06 | 4,672.89 | 24.83 | 24.07 |
+| 512 | 21,703.75 | 18,779.88 | 19.42 | 18.20 |
+
+These are separate single observations under different page cache histories.
+In particular, the 512-row version was slower in all three decode windows.
+A separate CUPTI run measured the following for the 512-token prompt.
+
+| Chunk | Kernel launches | Sum of kernel times (s) | H2D bytes | H2D time sum (s) | Activity union (s) | Span (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| [24](a4-device.json) | 2,056,346 | 14.16 | 4,322,951,168 | 0.60 | 14.80 | 21.88 |
+| [512](wide-device.json) | 2,056,199 | 13.61 | 5,053,743,104 | 1.18 | 14.84 | 44.24 |
+
+The larger chunk did not reduce observed transfer volume. The two runs
+had very different idle intervals. The traces alone do not determine why.
+Both [24-row](a4-instrumented.jsonl.gz) and [512-row](wide-instrumented.jsonl.gz)
+instrumented requests matched their respective uninstrumented output IDs
+and scores. GPU UUIDs are replaced by GPU-0. Uncompressed worker TSV hashes
+for the retained local traces, in the same order, are
+`59fcc303539a74268394626b9bd87f0514739ac6f7167e76b0ec3c0ee66b4bf0`
+and `b857bf0eba2e72dd8feaf6bb183f38734ed070ca08ceff19e227a8e8430a0ff8`.

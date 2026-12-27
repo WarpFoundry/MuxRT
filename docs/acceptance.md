@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Flare 部署核验（2026-12-27）**　[23 文件清单与发布者签名](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#signed-flare-deployment)通过。查找表全部权重、缩放与哈希参数一致。部署未声明源检查点修订号，剩余模型张量与实际推理设置仍需验证。
+
 **Qwen4 离线计划（2026-12-27）**　[AxonMill 计划接入](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#optional-offline-execution-plan)将分块改为 24，专家槽位改为 5,186。工作进程显存采样最大值为 11,714 MiB，三次回答与默认配置一致。
 
 **Qwen4 本机对话（2026-12-27）**　[独立安装的可选插件](../replays/evidence/graph-checkpoint/qwen4-fp4-local/#optional-chat-plugin)通过原生宿主连续生成中英文回答。适用单会话、短上下文、关闭思考的文本输入。双端逐题准确率和三档速度仍待验收。

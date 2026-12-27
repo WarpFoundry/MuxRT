@@ -7,7 +7,7 @@ on 2026-12-27. No paired performance or quality result exists yet.
 | Check | Evidence | Status |
 |---|---|---|
 | Original checkpoint | All nine local shard SHA-256 hashes match the [NVIDIA source revision](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/fffdb878884da620f04712f9f7c787ef8c5cd546). The local index lists 127,184 tensors and 34,306,570,716 bytes. | Source pinned |
-| Flare 0.7.8 | No prepared model in the local Flare cache. Inspected the primary metadata for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Missing companion files, signature and source-equivalence checks, runtime output |
+| Flare 0.7.8 | Verified the signed deployment and 23 files for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Full tensor equivalence and runtime output pending |
 | MuxRT | Host built from 837bc441 with the 73bcd188 runtime plugin bundle. Import returned `no installed native plugin for "qwen4_moe"` for `Qwen4MoeForConditionalGeneration`. | Optional CUDA plugin tested separately below |
 | Accuracy and performance | Both engines must generate under matched settings before measurements count. | Unmeasured |
 
@@ -247,5 +247,38 @@ original packed rows. Its full SHA-256 is
 matching the published deployment object. The scale file was downloaded.
 The tokenizer matched byte for byte. The templates matched after removing
 the cache and generation annotations. Use identical raw token IDs for
-the comparison. This test does not verify the global scale, remaining
+the comparison. This byte comparison does not verify the global scale, remaining
 tensors, signature or execution settings.
+
+## Signed Flare deployment
+
+The [Flare 0.7.8 inspection](deployment.json) verified the NVIDIA signature
+for gb202-tp1-pool. The 23 files total 34,040,773,277 bytes. The
+[deployment digests](flare.sha256) use Hugging Face revision
+`cd5461b6225dc207b1a819463d19f44febb35c28`. The publisher profile
+matches the one at the pinned source revision. Recheck with:
+
+```sh
+bash replays/evidence/graph-checkpoint/qwen4-fp4-local/verify-deployment.sh "$FLARE" "$CHECKPOINT" "$CORE"
+```
+
+Inspection does not trust a key for execution or launch a server.
+The preparation record names the repository but leaves the checkpoint
+revision empty. DFlash2 appears in the export command. Both effective
+runtime settings and target tensor equivalence need separate checks.
+
+After signature verification, compare the inline lookup metadata using
+the v2 field definitions from [Flare core.proto](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/proto/core.proto).
+This offline check is scoped to the pinned container and its single table.
+
+```sh
+evidence=replays/evidence/graph-checkpoint/qwen4-fp4-local
+g++ -O1 -std=c++17 -Isrc/platform/native/include "$evidence/verify-lookup.cpp" -o "$CARGO_TARGET_DIR/verify-lookup"
+"$CARGO_TARGET_DIR/verify-lookup" "$CHECKPOINT" "$CORE"
+```
+
+The global scale matched as four original FP32 bytes. The deployment
+uses the same vocabulary without remapping and the same EOS handling,
+16 head orders, multipliers, moduli and offsets. This completes the
+lookup comparison only. Weight equivalence for the rest of the model
+is still open.

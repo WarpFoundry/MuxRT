@@ -1,0 +1,71 @@
+{
+  "core": {
+    "signatures_verified": true,
+    "format": "payload",
+    "format_version": 2,
+    "core_id": "aaf7fd03b0ad91e2924ac143bc11fe2c59316dddb8343b805b13e78932070968",
+    "envelope_sha256": "81413bb46681a7c50ed788cf7bb9a38049e4d98f79cfd2718bba96113aa6a048",
+    "bytes": 22826602,
+    "external_repositories": [],
+    "ranks": 1,
+    "tensor_parallel": 1,
+    "cluster": null,
+    "publisher": {
+      "name": "NVIDIA Corporation",
+      "namespace": "nvidia",
+      "fingerprint": "52e4c188fa5bb630f1b78711d416b7ea2ad91fdbc8f6f10abf873682e2e58fa6",
+      "development": false
+    },
+    "official_source": "https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local",
+    "license": {
+      "name": "apache-2.0",
+      "link": ""
+    }
+  },
+  "companion_files": 22,
+  "bytes": 34040773277,
+  "preparation": {
+    "recipe": "qwen4_35b",
+    "checkpoint_repository": "nvidia/Qwen4-35B-A3B-FP4-Local",
+    "checkpoint_revision": "",
+    "reproduction_args": [
+      "ignition",
+      "export",
+      "nvidia/Qwen4-35B-A3B-FP4-Local",
+      "--gpus",
+      "0",
+      "--max-concurrency",
+      "4",
+      "--prefill-chunk-size",
+      "4096",
+      "--speculative-method",
+      "dflash2",
+      "--mtp-draft-tokens",
+      "7",
+      "--speculative-token-capacity",
+      "8",
+      "--image-concurrency",
+      "4",
+      "--expert-scale-compression",
+      "csf",
+      "--online-mxfp8",
+      "--online-mxfp8-scope",
+      "draft",
+      "--draft-head-quantization",
+      "nvfp4",
+      "--enable-offload",
+      "--offload-only",
+      "--force-moe-decode-a16",
+      "--autotune-effort",
+      "default",
+      "--lock-gpu-clocks"
+    ]
+  },
+  "contract": {
+    "max_active": null,
+    "prefill_chunk_size": 4096,
+    "max_sequence_tokens": 1048576,
+    "speculative_proposal_source": "mtp",
+    "speculative_token_capacity": 8
+  }
+}

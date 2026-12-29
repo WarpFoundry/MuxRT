@@ -106,6 +106,18 @@ int main(int argc,char** argv) try {
         std::string name(one(graph,1));
         require(!result.contains(name),"duplicate graph");
         unsigned quant=0,gemm=0,fused=0,count=0;
+        // Segment serialized node records, not execution timestamps.
+        // Parallel branches can contribute multiple calls per route.
+        unsigned routes=0,sums=0,ple=0,combine=0,swiglu=0;
+        std::string segment;
+        Json segments=Json::array();
+        auto finish=[&] {
+            if (segment.empty()) return;
+            if (!segments.empty() && segments.back()["nodes"]==segment)
+                segments.back()["repeat"]=segments.back()["repeat"].get<unsigned>()+1;
+            else segments.push_back({{"nodes",segment},{"repeat",1}});
+            segment.clear();
+        };
         std::set<uint64_t> ids;
         for (auto list:fields(graph,6)) while (!list.empty()) ids.insert(varint(list));
         auto resource=resources.at(number(graph,3));
@@ -127,10 +139,32 @@ int main(int argc,char** argv) try {
             quant+=symbol.find("A4PackedQuantize")!=View::npos;
             gemm+=symbol.find("A4PackedPrefillGemm")!=View::npos;
             fused+=symbol.find("W4A16FusedMoeKernel")!=View::npos;
+            if (symbol=="_route_topk_triton_kernel") {
+                finish();
+                ++routes;
+                segment+='R';
+            }
+            if (symbol.find("A4PackedQuantize")!=View::npos) segment+='Q';
+            if (symbol.find("A4PackedPrefillGemm")!=View::npos) segment+='G';
+            if (symbol.find("W4A16FusedMoeKernel")!=View::npos) segment+='F';
+            if (symbol.find("W4A16TopKSumKernel")!=View::npos) {
+                require(symbol.find("tensorptrbf16gmemalign16o1_tensorptrbf16gmemalign4o1_tensorptrf32gmemo1_tensorptri32gmemo1")
+                        !=View::npos,"unexpected top-k sum pointer types");
+                ++sums;
+                segment+='S';
+            }
+            ple+=symbol=="_ple_gate_norm_512";
+            combine+=symbol=="_combine_norm_512";
+            swiglu+=symbol.find("SwiGLUMXFP8RowsQuantLaunch")!=View::npos;
         }
         for (size_t i=0;i<number(graph,5);++i) record(records);
         require(records.empty(),"trailing graph data");
         result[name]={{"kernel_nodes",count},{"a4_quantize",quant},{"a4_gemm",gemm},{"a16_fused",fused}};
+        finish();
+        if (!segments.empty() || ple || combine || swiglu)
+            result[name]["routing"]={{"topk",routes},{"sum_bf16_bf16_f32_i32",sums},
+                {"ple_gate_norm_512",ple},{"combine_norm_512",combine},{"swiglu_mxfp8_rows",swiglu},
+                {"record_order",segments}};
     }
     std::cout<<result.dump(2)<<'\n';
 } catch(const std::exception& e) {

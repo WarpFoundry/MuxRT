@@ -533,8 +533,20 @@ and checks membership in each graph's declared functions.
 | speculative variants including speculative1x1 | 14 | 0 | 0 | 40 |
 | Other graphs | 17 | 0 | 0 | 0 |
 
+The same probe groups the serialized records at each top-k router. The
+letters in `routing.record_order` denote router (R), A4 quantization (Q),
+A4 GEMM (G), fused A16 MoE (F) and top-k sum (S). Other nodes are omitted.
+Repeated sequences are run-length encoded. In the five large non-terminal
+prefill graphs there are 39 `RQGGSQGGS` segments. The seven other prefill
+graphs append one `RFS` segment. All 14 speculative variants contain
+40 `RFS` segments. Every matching sum symbol has the same four visible
+pointer types in order, BF16, BF16, FP32 and I32. The probe also counts
+specific PLE, residual combine and shared SwiGLU symbols. A missing name
+can reflect a different implementation of the same operation.
+
 These counts describe encoded calls. They cannot establish the graph selected
-for a request, the layer mapping or whether speculation was enabled. MuxRT's
+for a request, actual scheduling order, buffer contents, layer mapping
+or whether speculation was enabled. MuxRT's
 all-W4A16 expert run is a control. A matched comparison requires tracing
 the prefill and decode paths and checking activation scaling separately
 from the stored FP4 weights.

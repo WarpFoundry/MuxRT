@@ -1,5 +1,6 @@
 #pragma once
 #include "projection.cuh"
+#include <cstring>
 #include <numeric>
 #include <list>
 #include <unordered_map>
@@ -128,6 +129,53 @@ struct Route {
     float probability;
 };
 
+// The upper half orders rounded BF16 scores. The lower half reverses
+// expert IDs so a maximum breaks ties toward the smallest ID. Both
+// signed zeros compare equal. Reserve UINT32_MAX for any nonfinite input.
+__device__ inline unsigned rank_key(float value,unsigned expert) {
+    unsigned bits=__float_as_uint(float(__float2bfloat16(value)))>>16;
+    if ((bits&0x7fff)>=0x7f80) return UINT32_MAX;
+    if (bits==0x8000) bits=0;
+    unsigned ordered=bits^((bits&0x8000) ? 0xffff : 0x8000);
+    return (ordered<<16)|(0xffff-expert);
+}
+
+inline float rank_score(unsigned key) {
+    if (key==UINT32_MAX) throw std::runtime_error("nonfinite router logit");
+    unsigned ordered=key>>16;
+    unsigned bits=(ordered^((ordered&0x8000) ? 0x8000 : 0xffff))<<16;
+    float value;
+    std::memcpy(&value,&bits,sizeof(value));
+    return value;
+}
+
+// One warp per row. Return k packed winners and the shared gate, using
+// the reduction-weight buffer before it receives normalized coefficients.
+__global__ void rank_rows(const float* scores,float* result,unsigned count,unsigned k) {
+    unsigned row=blockIdx.x,lane=threadIdx.x;
+    unsigned keys[8];
+    #pragma unroll
+    for (unsigned j=0;j<8;++j) {
+        unsigned id=lane+32*j;
+        keys[j]=id<count ? rank_key(scores[row*count+id],id) : 0;
+    }
+    for (unsigned rank=0;rank<k;++rank) {
+        unsigned winner=0;
+        #pragma unroll
+        for (unsigned j=0;j<8;++j) winner=max(winner,keys[j]);
+#if __CUDA_ARCH__ >= 800
+        winner=__reduce_max_sync(0xffffffff,winner);
+#else
+        for (unsigned d=16;d;d/=2)
+            winner=max(winner,__shfl_xor_sync(0xffffffff,winner,d));
+#endif
+        if (!lane) result[row*(k+1)+rank]=__uint_as_float(winner);
+        #pragma unroll
+        for (unsigned j=0;j<8;++j) if (winner==keys[j]) keys[j]=0;
+    }
+    if (!lane) result[row*(k+1)+k]=__uint_as_float(rank_key(scores[gridDim.x*count+row],0));
+}
+
 // A wave travels in kernel arguments. Its slot references stay valid
 // until the down projections are enqueued on the cache upload stream.
 struct ExpertWave {
@@ -157,7 +205,13 @@ __global__ void project_wave(ExpertWave wave,const __nv_bfloat16* x,const float*
     dot_quad<Encoding::NVFP4,a4>(p,x+row*p.cols,rounded+index*p.cols,out);
 }
 
-__global__ void reduce_routes(const float* values,const float* weights,float* out,unsigned hidden,unsigned k) {
+struct RowWeights {
+    float data[ExpertWave::limit+1];
+};
+template<bool single=false>
+__global__ void reduce_routes(const float* values,const float* weights,float* out,unsigned hidden,unsigned k,
+                              RowWeights local={}) {
+    if constexpr (single) weights=local.data;
     unsigned j=blockIdx.x*blockDim.x+threadIdx.x;
     if (j>=hidden) return;
     size_t row=blockIdx.y;
@@ -222,6 +276,29 @@ class SparseLayer {
     void add(const float* value, float gain, float* out) {
         accumulate<<<(hidden_+127)/128,128>>>(value,gain,out,hidden_);
         checked(cudaGetLastError());
+    }
+    // The shared branch is independent of the router. Submit it before
+    // preparing the CPU cache schedule, then reuse the same stream-ordered
+    // workspace for routed waves. No new allocation scales with the chunk.
+    void shared_rows(const __nv_bfloat16* x,float* out,unsigned rows,RoutedRows& scratch) {
+        const unsigned width=shared_.gate.rows;
+        if (width>scratch.width) {
+            for (size_t i=0;i<rows;++i) evaluate(shared_,x+i*hidden_,out+i*hidden_);
+            return;
+        }
+        static_assert(tile_rows<=ExpertWave::limit);
+        auto gate=scratch.pair.data();
+        auto rounded=scratch.rounded.data();
+        auto mid=scratch.mid.data();
+        for (unsigned row=0;row<rows;row+=tile_rows) {
+            unsigned n=std::min(tile_rows,rows-row);
+            auto in=x+size_t(row)*hidden_;
+            auto up=gate+n*width;
+            tile_project<Encoding::MXFP8>(shared_.gate,in,gate,rounded,n);
+            tile_project<Encoding::MXFP8>(shared_.up,in,up,rounded,n);
+            swiglu<<<(n*width+127)/128,128>>>(gate,up,mid,n*width,false);
+            tile_project<Encoding::MXFP8>(shared_.down,mid,out+size_t(row)*hidden_,rounded,n);
+        }
     }
     static size_t bytes(unsigned hidden,unsigned shared,unsigned count,unsigned k) {
         if (!shared || shared%32 || shared>65536 || !k || k>count || count>65536)
@@ -296,30 +373,51 @@ public:
         if (!rows || rows>scratch.capacity || hidden_!=scratch.hidden || k_!=scratch.k ||
             scratch.width!=cache_.width() || rows>65535)
             throw std::invalid_argument("incompatible routed workspace");
-        std::vector<std::vector<size_t>> work(count_);
+        const bool single=rows==1 && k_<=ExpertWave::limit && count_<=256 && count_+1<=size_t(hidden_)*k_;
+        std::vector<std::vector<size_t>> work(single ? 0 : count_);
+        std::pair<unsigned,unsigned> order[ExpertWave::limit];
         std::vector<float> weights(size_t(rows)*(k_+1));
         auto gains=weights.data()+size_t(rows)*k_;
         // Reuse the unfilled output slots for the two score matrices.
-        std::vector<float> scores;
-        if (count_+1<=size_t(hidden_)*k_) {
-            scores.resize(size_t(rows)*(count_+1));
+        std::vector<unsigned> winners;
+        if (count_<=256 && count_+1<=size_t(hidden_)*k_) {
+            winners.resize(weights.size());
             auto p=scratch.values.data();
             matvec<Encoding::BF16><<<dim3(count_,rows),128>>>(router_,x,nullptr,p);
             matvec<Encoding::BF16><<<dim3(1,rows),128>>>(shared_gate_,x,nullptr,p+size_t(rows)*count_);
+            rank_rows<<<rows,32>>>(p,scratch.weights.data(),count_,k_);
             checked(cudaGetLastError());
-            checked(cudaMemcpy(scores.data(),p,scores.size()*sizeof(float),cudaMemcpyDeviceToHost));
+            checked(cudaMemcpy(winners.data(),scratch.weights.data(),winners.size()*sizeof(unsigned),cudaMemcpyDeviceToHost));
         }
+        if (!winners.empty()) shared_rows(x,out,rows,scratch);
         size_t slot_index=0;
         for (size_t i=0;i<rows;++i) {
-            std::vector<Route> routes;
-            if (scores.empty()) routes=route(x+i*hidden_,gains[i]);
-            else routes=select(scores.data()+i*count_,scores[size_t(rows)*count_+i],gains[i]);
-            for (auto r : routes) {
-                work[r.expert].push_back(slot_index);
-                weights[slot_index++]=r.probability;
+            if (winners.empty()) {
+                for (auto r : route(x+i*hidden_,gains[i])) {
+                    work[r.expert].push_back(slot_index);
+                    weights[slot_index++]=r.probability;
+                }
+                continue;
             }
+            // Retain the original host exp and summation order, including
+            // the shared gate. The cache only needs the selected IDs.
+            const auto* keys=winners.data()+i*(k_+1);
+            const float peak=rank_score(keys[0]);
+            float total=0;
+            for (unsigned rank=0;rank<k_;++rank) {
+                float p=std::exp(rank_score(keys[rank])-peak);
+                unsigned id=0xffff-(keys[rank]&0xffff);
+                if (single) order[rank]={id,rank};
+                else work[id].push_back(slot_index);
+                weights[slot_index++]=p;
+                total+=p;
+            }
+            for (size_t j=i*k_;j<slot_index;++j)
+                weights[j]=float(__float2bfloat16(weights[j]/total));
+            gains[i]=1.f/(1.f+std::exp(-rank_score(keys[k_])));
         }
-        checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
+        if (single) std::sort(order,order+k_);
+        else checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
         ExpertWave wave{};
         unsigned pending=0;
         auto flush=[&] {
@@ -328,8 +426,9 @@ public:
             else scratch.run<false>(wave,pending,x);
             pending=0;
         };
-        for (unsigned id=0;id<count_;++id) {
-            if (work[id].empty()) continue;
+        for (unsigned j=0;j<(single ? k_ : count_);++j) {
+            unsigned id=single ? order[j].first : j;
+            if (!single && work[id].empty()) continue;
             // Each outstanding job can pin at most one LRU entry. A new
             // acquisition can only evict the least recently used entry.
             if (pending>=cache_.replaceable()) flush();
@@ -337,14 +436,25 @@ public:
             if (a4 && (!(expert.gate.input_gain>0) || !(expert.up.input_gain>0) || !(expert.down.input_gain>0)))
                 throw std::invalid_argument("A4 requires calibrated NVFP4");
             if (a4) for (auto p : {&expert.gate,&expert.up,&expert.down}) p->global/=p->input_gain;
+            if (single) {
+                wave.jobs[pending++]={expert,0,order[j].second};
+                continue;
+            }
             for (auto slot : work[id]) {
                 wave.jobs[pending++]={expert,slot/k_,slot};
                 if (pending==ExpertWave::limit) flush();
             }
         }
         flush();
-        for (size_t i=0;i<rows;++i) evaluate(shared_,x+i*hidden_,out+i*hidden_);
-        reduce_routes<<<dim3((hidden_+127)/128,rows),128>>>(scratch.values.data(),scratch.weights.data(),out,hidden_,k_);
+        if (winners.empty()) shared_rows(x,out,rows,scratch);
+        if (single) {
+            // Launch arguments carry one row directly, avoiding a blocking
+            // H2D between the independent shared and routed branches.
+            RowWeights local{};
+            std::copy(weights.begin(),weights.end(),local.data);
+            reduce_routes<true><<<(hidden_+127)/128,128>>>(scratch.values.data(),nullptr,out,hidden_,k_,local);
+        } else reduce_routes<false><<<dim3((hidden_+127)/128,rows),128>>>(
+            scratch.values.data(),scratch.weights.data(),out,hidden_,k_);
         checked(cudaGetLastError());
     }
 };

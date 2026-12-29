@@ -6,6 +6,46 @@
 using namespace mixed_moe;
 using Vec=std::vector<float>;
 
+static void check_ranking() {
+    constexpr unsigned rows=6;
+    for (unsigned count : {1,31,32,33,255,256}) {
+        const unsigned k=std::min(8u,count);
+        Vec logits(rows*(count+1),-9.f);
+        for (unsigned i=0;i<count;++i) {
+            logits[i]=i%2 ? -0.f : 0.f;
+            logits[count+i]=1.f+float(i%13)*.0001f;
+            logits[2*count+i]=float(int((i*103)%257)-129)*.1f;
+            logits[3*count+i]=i==count-1 ? -INFINITY : float(i);
+            logits[4*count+i]=i==0 ? NAN : float(i);
+        }
+        logits[rows*count+5]=INFINITY;
+        Buffer<float> scores(logits.size()),out(rows*(k+1));
+        checked(cudaMemcpy(scores.data(),logits.data(),logits.size()*sizeof(float),cudaMemcpyHostToDevice));
+        rank_rows<<<rows,32>>>(scores.data(),out.data(),count,k);
+        std::vector<unsigned> got(rows*(k+1));
+        checked(cudaMemcpy(got.data(),out.data(),got.size()*sizeof(unsigned),cudaMemcpyDeviceToHost));
+        for (unsigned row=0;row<rows;++row) {
+            auto keys=got.data()+row*(k+1);
+            if (row>=3) {
+                try {
+                    rank_score(keys[row==5 ? k : 0]);
+                    throw std::logic_error("accepted nonfinite routing score");
+                } catch (const std::runtime_error&) {}
+                continue;
+            }
+            auto values=logits.data()+row*count;
+            for (unsigned i=0;i<count;++i) values[i]=float(__float2bfloat16(values[i]));
+            std::vector<unsigned> ids(count);
+            std::iota(ids.begin(),ids.end(),0);
+            std::stable_sort(ids.begin(),ids.end(),[&](unsigned a,unsigned b){return values[a]>values[b];});
+            for (unsigned i=0;i<k;++i)
+                if (rank_score(keys[i])!=values[ids[i]] || 0xffff-(keys[i]&0xffff)!=ids[i])
+                    throw std::runtime_error("device router differs from stable BF16 order");
+            if (rank_score(keys[k])!=-9.f) throw std::runtime_error("wrong shared score");
+        }
+    }
+}
+
 template<Encoding kind,bool a4>
 __global__ void quad_test(Projection p,const __nv_bfloat16* input,const float* rounded,float* output) {
     dot_quad<kind,a4>(p,input,rounded,output);
@@ -251,6 +291,7 @@ int main(int argc,char** argv) try {
     if (tier.hits()!=1 || tier.restores()!=unique.size()-1)
         throw std::runtime_error("expected one fixed hit and a full host replay");
     check_rounding();
+    check_ranking();
     for (unsigned n : {32,160,512,2048,8192}) for (unsigned shift : {0,1}) {
         check_quad<Encoding::BF16>(n,shift*2);
         check_quad<Encoding::MXFP8>(n,shift);
@@ -272,7 +313,7 @@ int main(int argc,char** argv) try {
     SparseLayer batched(wide,"model.language_model.layers.19.mlp.",256,8,512);
     for (bool a4 : {false,true}) {
         const auto& expected=a4 ? single : packed;
-        for (size_t n : {rows,rows-1}) {
+        for (size_t n : {rows,rows-1,size_t(1)}) {
             batched.prefill(batch_input.data(),batch_output.data(),n,workspace,a4);
             checked(cudaMemcpy(split.data(),batch_output.data(),n*8192,cudaMemcpyDeviceToHost));
             if (!std::equal(split.begin(),split.begin()+n*2048,expected.begin()))

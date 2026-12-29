@@ -175,9 +175,9 @@ private:
             }
             if (layer.linear) ++linear; else ++full;
             if (last && !readout) break;
-            if (last) layer.experts.decode(inputs_.data()+(rows-1)*2048,updates_.data()+(rows-1)*2048);
-            else layer.experts.prefill(inputs_.data(),updates_.data(),rows,routed_,a4_prefill);
             size_t start=last ? rows-1 : 0;
+            layer.experts.prefill(inputs_.data()+start*2048,updates_.data()+start*2048,
+                                  rows-start,routed_,a4_prefill && !last);
             inject<<<dim3(32,rows-start),256>>>(residual_.data()+8192*start,updates_.data()+2048*start,
                                               gains_.data()+4*start,2048,4);
             checked(cudaGetLastError());

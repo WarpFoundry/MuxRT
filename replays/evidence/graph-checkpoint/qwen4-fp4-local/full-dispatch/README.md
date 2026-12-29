@@ -51,3 +51,24 @@ The scored resume test matched all five isolated lengths from 16 to
 This replay did not repeat the 768-question evaluation. Earlier
 Flare samples in the diagnostic reports use different sampling, draft
 and cache settings. The matched performance and accuracy gates remain open.
+
+## Worker reproducibility
+
+Rebuilding f3bd613a twice produced different worker digests. The two
+files differed at three byte positions in the temporary NVCC source
+filename in the ELF symbol string table. Fixing the NVCC random seed
+alone left that filename in place. The build now uses GNU strip
+with --strip-debug after linking. On this host the defined function
+names and addresses matched before and after stripping. The two previous
+builds also became byte-identical to the new builds after the same step.
+
+With the same toolkit, host compiler, source, target and plan, run
+the following from the repository root. The script compares both
+files byte-for-byte across separate temporary directories and prints
+their hashes. [Local results](rebuilt.sha256) apply to this toolchain
+only. The earlier service files retain their original binary identities.
+
+```bash
+bash extensions/mixed-moe/check-rebuild.sh \
+  replays/evidence/graph-checkpoint/qwen4-fp4-local/placement-trials/broad-plan.json
+```

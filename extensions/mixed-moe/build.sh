@@ -9,6 +9,9 @@ mkdir -p "$dest"
     -arch="${MUXRT_CUDA_ARCH:-sm_120}" -Isrc/platform/native/include \
     -Isrc/plugins/llm/execution/native/include -Isrc/plugins/devices/cuda/native/include \
     extensions/mixed-moe/worker.cu -o "$dest/worker"
+# NVCC embeds the compiler PID in a temporary STT_FILE symbol. Strip
+# file/debug records only, retaining function names for profiling.
+strip --strip-debug "$dest/worker"
 if [[ $# == 2 ]]; then
     jq -e --slurpfile plan "$plan" '
       if ($plan|length)!=1 or $plan[0].format!="axonmill.mixed-text.v1"

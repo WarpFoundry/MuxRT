@@ -93,7 +93,19 @@ public:
         }
         batch.weights.resize(batch.indices.size()*packed_);
         batch.scales.resize(batch.indices.size()*blocks_);
+        // Bound the number of read-ahead hints per group of selected rows.
+        // All data still comes from the checked positional reads below.
+        constexpr size_t window=64;
         for (size_t i=0; i<batch.indices.size(); ++i) {
+            if (i%window==0) {
+                size_t n=std::min(window,batch.indices.size()-i);
+                for (size_t j=i;j<i+n;++j) {
+                    const auto& plane=*parts_.at(batch.indices[j]/rows_);
+                    size_t r=batch.indices[j]%rows_;
+                    plane.weight->prefetch_row(r);
+                    plane.blocks->prefetch_row(r);
+                }
+            }
             const auto& part=*parts_.at(batch.indices[i]/rows_);
             size_t row=batch.indices[i]%rows_;
             part.weight->row(row,batch.weights.data()+packed_*i,packed_);

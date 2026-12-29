@@ -23,6 +23,11 @@ public:
     Shard(const Shard&)=delete;
     Shard& operator=(const Shard&)=delete;
     ~Shard() { ::close(fd_); }
+    // Issue independent sparse reads before waiting for the first page.
+    // This is only a hint. The checked positional read remains mandatory.
+    void prefetch(size_t offset,size_t bytes) const {
+        (void)::posix_fadvise(fd_,static_cast<off_t>(offset),static_cast<off_t>(bytes),POSIX_FADV_WILLNEED);
+    }
     void read(void* dst, size_t offset, size_t bytes) const {
         auto* out=static_cast<char*>(dst);
         while (bytes) {
@@ -52,6 +57,11 @@ struct Tensor {
         if (shape.size()!=2 || index>=shape[0] || length!=bytes/shape[0])
             throw std::out_of_range("invalid matrix row");
         read(destination,index*length,length);
+    }
+    void prefetch_row(size_t index) const {
+        if (shape.size()!=2 || index>=shape[0]) throw std::out_of_range("invalid matrix row");
+        auto stride=bytes/shape[0];
+        source->prefetch(offset+index*stride,stride);
     }
 };
 

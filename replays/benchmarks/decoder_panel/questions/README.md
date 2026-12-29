@@ -117,3 +117,25 @@ winners from ties without excluding any items. `agreement` compares
 token equality to the raw winner, including incorrect answers. Lost
 agreement on an incorrect answer can accompany improved accuracy.
 Only aggregate counts and source hashes leave the local scoring process.
+
+### Compare five raw candidates
+
+Run on a rebuilt mixed worker with the same frozen panel used by the
+[Flare diagnostic](#signed-fp4-local-sampling-diagnostic). Keep ranked and
+probe JSONL files private. This is an accuracy diagnostic. Scoring adds
+work and must be requested symmetrically on timed comparisons.
+
+```bash
+bash run-q4.sh "$HOST" "$DEPLOYMENT" "$PANEL" --top-five >"$RANKED"
+bash compare-top-five.sh "$PANEL" "$FLARE_PROBE" "$RANKED"
+```
+
+The candidate list uses the unfiltered distribution. The MuxRT request
+still uses greedy sampling. Flare may sample an ID different from its
+highest raw score. Both rankings resolve score ties by lower token ID.
+Losses and gains are relative to that raw winner. The first five bins
+of each winner histogram are ranks 1 through 5. The last bin counts
+winners absent from the other engine's list. Shared-token histograms
+use indices 0 through 5. Margins are the top two log probabilities
+subtracted in rank order. A multiple of one eighth is a descriptive
+property of the reported scores and cannot identify the internal dtype.

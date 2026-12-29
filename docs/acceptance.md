@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**原始候选排名（2026-12-29）**　[两端前五名对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/raw-rankings/)显示，Flare 原始最高分答对而 MuxRT 漏掉的 37 题中，正确答案在 MuxRT 排第二、第三、第五及前五以外的分别为 24、7、1、5 题，均无首位并列。与旧版 BF16 缓存和 W4A16 激活记录交叉核对，两种方案共同漏掉 18 题。签名部署仍不支持同条件对照。
+
 **按首次路由固定专家（2026-12-29）**　[同一执行程序的两套计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/first-route/)仅改变固定槽位分配顺序。512 Token 两轮首 Token 延迟由 2,738、2,338 毫秒降至 2,198、2,236 毫秒，解码分别达到 48.34、47.57 Token/s。复测 16 Token 首 Token 变慢，保持显式启用。 768 题与旧版逐题一致，仍漏掉 Flare 原始最高分答对的 37 题。长题集主存采样峰值为 6,267 MiB。
 
 **输入读取与首层执行并行（2026-12-29）**　[两轮顺序互换对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/parallel-input/)覆盖 180 次请求，2,880 个生成位置的 ID 和分数一致。512 Token 首 Token 延迟分别下降 7.2% 和 17.1%，第二轮 128 Token 解码略慢。取消和五档续写通过，GPU 采样峰值均为 14,274 MiB。 复测 768 题逐题一致，仍漏掉 Flare 原始最高分答对的 37 题。独立追踪复测中 128 Token 设备预填充变慢。

@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Raw candidate rankings](raw-rankings/) locate the correct token in both frozen panels and compare the earlier BF16 cache control.
+
 [First-route expert residency](first-route/) compares two AxonMill plans on the same worker.
 
 [Parallel input preparation](parallel-input/) covers reversed run order, scored continuation and cancellation.

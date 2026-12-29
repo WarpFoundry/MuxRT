@@ -1,0 +1,118 @@
+{
+  "summary": {
+    "diagnostic": true,
+    "split": "holdout",
+    "panel_sha256": "ab3e4923a03042dbbf16e5277ff524b25309a1609759727f475ec18165a01dac",
+    "flare_probe_sha256": "20d20a21414a75cbe5a027632c0cd19754cbf671fb5f51ebb50bfc9aff1af134",
+    "muxrt_sha256": "cd57085874adf10ed59a3c45f10065487f9deaf604760ec7f1ea0f4e3db8b68b",
+    "total": 384,
+    "sampled_correct": 242,
+    "raw_top1_correct": 248,
+    "muxrt_correct": 247,
+    "top_score_ties": 13,
+    "sampled_differs_from_top1": 31,
+    "muxrt_same_as_top1": 315,
+    "top1_only_correct": 19,
+    "muxrt_only_correct": 18
+  },
+  "ranked_sha256": "515f3806bf4d3248f9d28713eed7f7c7f4bd057704619944d19ac6807e4eab06",
+  "all": {
+    "count": 384,
+    "same_winner": 315,
+    "shared_tokens": [
+      0,
+      0,
+      10,
+      85,
+      208,
+      81
+    ],
+    "flare_winner_in_muxrt": [
+      315,
+      47,
+      11,
+      5,
+      2,
+      4
+    ],
+    "muxrt_winner_in_flare": [
+      315,
+      39,
+      19,
+      6,
+      0,
+      5
+    ],
+    "muxrt_ties": 0,
+    "flare_ties": 13,
+    "flare_gap_multiple_of_eighth": 379,
+    "muxrt_gap_multiple_of_eighth": 0,
+    "muxrt_margin_median": 1.340743064880371
+  },
+  "losses": {
+    "count": 19,
+    "same_winner": 0,
+    "shared_tokens": [
+      0,
+      0,
+      0,
+      4,
+      10,
+      5
+    ],
+    "flare_winner_in_muxrt": [
+      0,
+      13,
+      4,
+      0,
+      1,
+      1
+    ],
+    "muxrt_winner_in_flare": [
+      0,
+      11,
+      6,
+      1,
+      0,
+      1
+    ],
+    "muxrt_ties": 0,
+    "flare_ties": 0,
+    "flare_gap_multiple_of_eighth": 19,
+    "muxrt_gap_multiple_of_eighth": 0,
+    "muxrt_margin_median": 0.2885417938232422
+  },
+  "gains": {
+    "count": 18,
+    "same_winner": 0,
+    "shared_tokens": [
+      0,
+      0,
+      0,
+      4,
+      10,
+      4
+    ],
+    "flare_winner_in_muxrt": [
+      0,
+      12,
+      4,
+      1,
+      0,
+      1
+    ],
+    "muxrt_winner_in_flare": [
+      0,
+      13,
+      4,
+      0,
+      0,
+      1
+    ],
+    "muxrt_ties": 0,
+    "flare_ties": 3,
+    "flare_gap_multiple_of_eighth": 18,
+    "muxrt_gap_multiple_of_eighth": 0,
+    "muxrt_margin_median": 0.8553581237792969
+  }
+}

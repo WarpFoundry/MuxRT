@@ -161,10 +161,10 @@ __global__ void nv_activation(const __nv_bfloat16* x,float* y,unsigned n,float g
     if (i<n) y[i]=nv_round(float(x[i]),gain);
 }
 
-template<Encoding kind,bool a4=false>
+template<Encoding kind,bool a4=false,unsigned batch=1>
 __device__ inline void dot_row(Projection p, const __nv_bfloat16* in, const float* rounded, float* out) {
     const unsigned row=blockIdx.x, tid=threadIdx.x;
-    float sum=0;
+    float sum[batch]={};
     for (unsigned j=tid;j<p.cols;j+=blockDim.x) {
         size_t i=size_t(row)*p.cols+j;
         float w;
@@ -176,13 +176,23 @@ __device__ inline void dot_row(Projection p, const __nv_bfloat16* in, const floa
         }
         if constexpr (kind==Encoding::MXFP8)
             w=ldexpf(e4m3(p.values[i]),int(p.scales[i/32])-127);
-        sum=fmaf(w,(kind==Encoding::MXFP8 || a4) ? rounded[j] : float(in[j]),sum);
+        #pragma unroll
+        for (unsigned b=0;b<batch;++b) {
+            unsigned index=b*p.cols+j;
+            sum[b]=fmaf(w,(kind==Encoding::MXFP8 || a4) ? rounded[index] : float(in[index]),sum[b]);
+        }
     }
-    for (int d=16;d;d/=2) sum+=__shfl_down_sync(0xffffffff,sum,d);
-    __shared__ float partial[4];
-    if (tid%32==0) partial[tid/32]=sum;
+    __shared__ float partial[batch][4];
+    #pragma unroll
+    for (unsigned b=0;b<batch;++b) {
+        for (int d=16;d;d/=2) sum[b]+=__shfl_down_sync(0xffffffff,sum[b],d);
+        if (tid%32==0) partial[b][tid/32]=sum[b];
+    }
     __syncthreads();
-    if (!tid) out[row]=((partial[0]+partial[1])+(partial[2]+partial[3]))*p.global;
+    if (tid<batch) {
+        auto v=partial[tid];
+        out[tid*p.rows+row]=((v[0]+v[1])+(v[2]+v[3]))*p.global;
+    }
 }
 
 template<Encoding kind,bool a4=false>
@@ -192,6 +202,26 @@ __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* round
         out+=size_t(blockIdx.y)*p.rows;
     }
     dot_row<kind,a4>(p,in,rounded,out);
+}
+
+// Reuse each decoded weight across a full tile. Keep the original
+// per-token FMA and warp reduction order, including on a short tail.
+constexpr unsigned tile_rows=8;
+template<Encoding kind,unsigned batch>
+__global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
+    unsigned offset=blockIdx.y*batch;
+    if constexpr (kind==Encoding::MXFP8) rounded+=offset*p.cols;
+    dot_row<kind,false,batch>(p,in+offset*p.cols,rounded,out+offset*p.rows);
+}
+template<Encoding kind>
+inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
+    if (p.encoding!=kind || !rows || rows>tile_rows) throw std::invalid_argument("invalid projection tile");
+    if constexpr (kind==Encoding::MXFP8)
+        mx_activation<<<(rows*p.cols+127)/128,128>>>(in,scratch,rows*p.cols);
+    if (rows==tile_rows)
+        tile_dot<kind,tile_rows><<<p.rows,128>>>(p,in,scratch,out);
+    else tile_dot<kind,1><<<dim3(p.rows,rows),128>>>(p,in,scratch,out);
+    checked(cudaGetLastError());
 }
 
 inline void project_a4(Projection p,const __nv_bfloat16* x,float* out,float* scratch) {

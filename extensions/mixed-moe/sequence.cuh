@@ -27,6 +27,8 @@ __device__ inline float block_sum(float value) {
 }
 
 __global__ void group_norm(const B* input,const float* weight,B* output,int width) {
+    input+=blockIdx.y*gridDim.x*width;
+    output+=blockIdx.y*gridDim.x*width;
     int start=blockIdx.x*width;
     float sum=0;
     for(int i=threadIdx.x;i<width;i+=256) {
@@ -50,6 +52,9 @@ __global__ void shrink_gate(const float* x,B* out,int groups) {
     out[i]=__float2bfloat16(z*sigmoid(z));
 }
 __global__ void merge_groups(const B* norm,const float* gate,B* out,int width,int groups) {
+    norm+=blockIdx.y*width*groups;
+    gate+=blockIdx.y*width*groups;
+    out+=blockIdx.y*width;
     int i=threadIdx.x+blockIdx.x*blockDim.x;
     float sum=0;
     for(int g=0;g<groups;++g) {
@@ -59,6 +64,9 @@ __global__ void merge_groups(const B* norm,const float* gate,B* out,int width,in
     out[i]=__float2bfloat16(sum/groups);
 }
 __global__ void inject(B* state,const float* update,const float* weights,int width,int groups) {
+    state+=blockIdx.y*width*groups;
+    update+=blockIdx.y*width;
+    weights+=blockIdx.y*groups;
     int i=threadIdx.x+blockIdx.x*blockDim.x;
     float s=2.f*round_bf(sigmoid(round_bf(weights[i/width])/groups));
     state[i]=__float2bfloat16(float(state[i])+round_bf(s*round_bf(update[i%width])));

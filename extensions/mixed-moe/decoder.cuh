@@ -157,27 +157,29 @@ private:
         for (size_t i=0;i<layers_.size();++i) {
             auto& layer=layers_[i];
             const bool last=i+1==layers_.size();
-            for (size_t r=0;r<rows;++r) {
+            for (size_t r=0;r<rows;r+=tile_rows) {
+                unsigned n=std::min<size_t>(tile_rows,rows-r);
                 B* x=residual_.data()+r*8192;
                 int pos=int(s.position_+r);
-                if (i==1) ple_->apply(w,x,s.taps_.data(),pos,lookup,r);
-                layer.attn_mix.apply(w,x);
-                if (layer.linear) layer.linear->apply(w,s.linear_[linear],pos);
-                else layer.full->apply(w,s.full_[full],pos);
-                // Attention has committed this row to the sequence state.
+                if (i==1) for (unsigned j=0;j<n;++j)
+                    ple_->apply(w,x+j*8192,s.taps_.data(),pos+j,lookup,r+j);
+                layer.attn_mix.apply(w,x,n);
+                if (layer.linear) layer.linear->apply(w,s.linear_[linear],pos,n);
+                else layer.full->apply(w,s.full_[full],pos,n);
+                // Attention has committed these rows to the sequence state.
                 // No later layer consumes unrequested final residuals.
-                if (last && (!readout || r+1<rows)) continue;
-                inject<<<32,256>>>(x,w.result.data(),w.gains.data(),2048,4);
-                layer.mlp_mix.apply(w,x);
-                checked(cudaMemcpyAsync(inputs_.data()+r*2048,w.mixed.data(),4096,cudaMemcpyDeviceToDevice));
-                checked(cudaMemcpyAsync(gains_.data()+r*4,w.gains.data(),4*sizeof(float),cudaMemcpyDeviceToDevice));
+                if (last && (!readout || r+n<rows)) continue;
+                unsigned skip=last ? n-1 : 0;
+                inject<<<dim3(32,n-skip),256>>>(x+skip*8192,w.result.data()+skip*2048,w.gains.data()+skip*4,2048,4);
+                layer.mlp_mix.apply(w,x+skip*8192,n-skip,inputs_.data()+(r+skip)*2048,gains_.data()+(r+skip)*4);
             }
             if (layer.linear) ++linear; else ++full;
             if (last && !readout) break;
             if (last) layer.experts.decode(inputs_.data()+(rows-1)*2048,updates_.data()+(rows-1)*2048);
             else layer.experts.prefill(inputs_.data(),updates_.data(),rows,routed_,a4_prefill);
-            for (size_t r=last ? rows-1 : 0;r<rows;++r)
-                inject<<<32,256>>>(residual_.data()+8192*r,updates_.data()+2048*r,gains_.data()+4*r,2048,4);
+            size_t start=last ? rows-1 : 0;
+            inject<<<dim3(32,rows-start),256>>>(residual_.data()+8192*start,updates_.data()+2048*start,
+                                              gains_.data()+4*start,2048,4);
             checked(cudaGetLastError());
         }
         if (readout) {

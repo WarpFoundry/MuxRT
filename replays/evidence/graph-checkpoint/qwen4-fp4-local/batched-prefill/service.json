@@ -1,0 +1,61 @@
+{
+  "diagnostic": true,
+  "rounds": 1,
+  "matching_tokens": 144,
+  "buckets": [
+    {
+      "tokens": 16,
+      "before": {
+        "ttft_ms": 683.153247,
+        "decode_tok_s": 18.950085185054593,
+        "stream_prefill_ms": 682.714721
+      },
+      "wave": {
+        "ttft_ms": 603.066876,
+        "decode_tok_s": 19.24831199425686,
+        "stream_prefill_ms": 602.708068
+      },
+      "tiled": {
+        "ttft_ms": 544.21383,
+        "decode_tok_s": 17.207528324386036,
+        "stream_prefill_ms": 543.876586
+      }
+    },
+    {
+      "tokens": 128,
+      "before": {
+        "ttft_ms": 4537.703973,
+        "decode_tok_s": 26.55051014362594,
+        "stream_prefill_ms": 4536.753964
+      },
+      "wave": {
+        "ttft_ms": 3928.743493,
+        "decode_tok_s": 28.347669776755033,
+        "stream_prefill_ms": 3927.787763
+      },
+      "tiled": {
+        "ttft_ms": 2883.139988,
+        "decode_tok_s": 29.16720830172483,
+        "stream_prefill_ms": 2882.169796
+      }
+    },
+    {
+      "tokens": 512,
+      "before": {
+        "ttft_ms": 17926.488499,
+        "decode_tok_s": 23.91571813939061,
+        "stream_prefill_ms": 17923.308003
+      },
+      "wave": {
+        "ttft_ms": 15484.16083,
+        "decode_tok_s": 26.165418648878834,
+        "stream_prefill_ms": 15474.592852
+      },
+      "tiled": {
+        "ttft_ms": 8930.379308,
+        "decode_tok_s": 26.020944237199767,
+        "stream_prefill_ms": 8927.338828
+      }
+    }
+  ]
+}

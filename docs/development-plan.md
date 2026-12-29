@@ -4,7 +4,7 @@
 
 ## 当前研发目标（2026-12-27）
 
-**2026-12-29 实测更新**　[双端运行记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/flare-local/)覆盖原始检查点、768 道题和五轮客户端测速。签名核心缺少关闭投机时的初始化图，且固定 top-k 为 20。两端均完成真实生成，采样、投机和缓存容量未对齐，不能用于同条件验收。512 Token 输入下 MuxRT 首 Token 延迟中位数为 17.83 秒。后续优先验证跨层批量预填充和设备侧路由，单独扩大分块未能减少 GPU 启动次数到足以改变性能的程度。
+**2026-12-29 实测更新**　[双端运行记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/flare-local/)覆盖原始检查点、768 道题和五轮客户端测速。签名核心缺少关闭投机时的初始化图，且固定 top-k 为 20。两端均完成真实生成，采样、投机和缓存容量未对齐，不能用于同条件验收。512 Token 输入下 MuxRT 首 Token 延迟中位数为 17.83 秒。[批量预填充复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/batched-prefill/)将该值降至 9.26 秒。五轮 720 个生成 ID 和分数与原版一致，长输入解码略慢。设备侧专家选择和双端同条件验收仍未完成。
 
 在单张 RTX 5060 Ti 16 GiB 上，用原始 Qwen4-35B-A3B-FP4-Local 完成 Flare 和 MuxRT 两套独立自回归文本推理。MuxRT 必须在各档预填充和解码速度上达到或超过 Flare，逐题准确率不得下降。最终交付可从原始检查点重现的引擎、离线计划、双端命令和原始测量记录。当前进度见[专项验收记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/)。
 

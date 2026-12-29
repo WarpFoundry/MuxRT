@@ -55,7 +55,7 @@ __global__ void quad_test(Projection p,const __nv_bfloat16* input,const float* r
 // short final warps, partial column strides and non-vector-aligned weights.
 template<Encoding kind,bool a4=false>
 static void check_quad(unsigned cols,unsigned offset) {
-    constexpr unsigned rows=13;
+    const unsigned rows=cols==160 ? 513 : 13;
     size_t n=size_t(rows)*cols;
     std::vector<__nv_bfloat16> input(cols);
     Vec rounded(cols);
@@ -91,7 +91,7 @@ static void check_quad(unsigned cols,unsigned offset) {
     if constexpr (kind!=Encoding::NVFP4) {
         // Distinct inputs for every row, with the same shifted weight
         // addresses as the vector test. Compare the original reduction.
-        constexpr unsigned m=12;
+        const unsigned m=rows-1;
         p.rows=m;
         std::vector<__nv_bfloat16> batch(tile_rows*cols);
         Vec activations(batch.size());
@@ -117,17 +117,21 @@ static void check_quad(unsigned cols,unsigned offset) {
         Projection narrow=p;
         narrow.rows=3;
         narrow.global=0.125f;
-        Buffer<float> scratch(batch.size()),outputs(tile_rows*(m+3));
-        Vec separate(tile_rows*(m+3)),joint(separate.size());
+        Buffer<float> scratch(batch.size()),outputs(tile_rows*2*(m+3));
+        Vec separate(tile_rows*2*(m+3)),joint(separate.size());
         for (unsigned n=1;n<=tile_rows;++n) {
             auto first=outputs.data();
             auto next=first+3*n;
-            auto size=n*(m+3)*sizeof(float);
+            auto second=next+m*n;
+            auto last=second+3*n;
+            auto size=2*n*(m+3)*sizeof(float);
             tile_project<kind>(narrow,bx.data(),first,scratch.data(),n);
             tile_project<kind>(p,bx.data(),next,scratch.data(),n);
+            tile_project<kind>(narrow,bx.data(),second,scratch.data(),n);
+            tile_project<kind>(p,bx.data(),last,scratch.data(),n);
             checked(cudaMemcpy(separate.data(),first,size,cudaMemcpyDeviceToHost));
             checked(cudaMemset(first,0xff,size));
-            fanout<kind>(bx.data(),scratch.data(),n,{{narrow,first},{p,next}});
+            fanout<kind>(bx.data(),scratch.data(),n,{{narrow,first},{p,next},{narrow,second},{p,last}});
             checked(cudaMemcpy(joint.data(),first,size,cudaMemcpyDeviceToHost));
             if (std::memcmp(joint.data(),separate.data(),size))
                 throw std::runtime_error("joint projection changed output bits");

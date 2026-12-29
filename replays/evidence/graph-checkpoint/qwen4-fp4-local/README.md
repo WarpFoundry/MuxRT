@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [full-tile dispatch replay](full-dispatch/) covers grouped BF16 and MXFP8 projection grids.
+
 The [lookup and convolution replay](lookup-tiles/) compares two tiled runs with a fresh control.
 
 The [three-model replay](shared-residency/) covers cancellation, capacity denial and idle eviction on one GPU.

@@ -165,8 +165,8 @@ __global__ void nv_activation(const __nv_bfloat16* x,float* y,unsigned n,float g
 }
 
 template<Encoding kind,bool a4=false,unsigned batch=1>
-__device__ inline void dot_row(Projection p, const __nv_bfloat16* in, const float* rounded, float* out) {
-    const unsigned row=blockIdx.x, tid=threadIdx.x;
+__device__ inline void dot_row(Projection p, const __nv_bfloat16* in, const float* rounded, float* out,unsigned row=blockIdx.x) {
+    const unsigned tid=threadIdx.x;
     float sum[batch]={};
     for (unsigned j=tid;j<p.cols;j+=blockDim.x) {
         size_t i=size_t(row)*p.cols+j;
@@ -296,8 +296,8 @@ constexpr unsigned tile_rows=8;
 // each decoded weight across the input tile. Keep the 128 independent
 // column chains and the two-stage reduction of dot_row unchanged.
 template<Encoding kind,unsigned channels>
-__global__ void channel_tile(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
-    const unsigned first=blockIdx.x*channels,tid=threadIdx.x;
+__device__ inline void channel_block(Projection p,const __nv_bfloat16* in,const float* rounded,float* out,unsigned block) {
+    const unsigned first=block*channels,tid=threadIdx.x;
     float sum[channels][tile_rows]={};
     for (unsigned j=tid;j<p.cols;j+=128) {
         float x[tile_rows];
@@ -334,6 +334,13 @@ __global__ void channel_tile(Projection p,const __nv_bfloat16* in,const float* r
         out[(tid/channels)*p.rows+first+tid%channels]=total*p.global;
     }
 }
+template<Encoding kind,unsigned channels>
+__global__ void channel_tile(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
+    channel_block<kind,channels>(p,in,rounded,out,blockIdx.x);
+}
+__host__ __device__ inline bool wide_tile(unsigned rows) {
+    return rows>=512 && rows%4==0;
+}
 template<Encoding kind,unsigned batch>
 __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
     unsigned offset=blockIdx.y*batch;
@@ -343,7 +350,7 @@ __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* round
 }
 template<Encoding kind>
 inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
-    if (rows==tile_rows && p.rows>=512 && p.rows%4==0)
+    if (rows==tile_rows && wide_tile(p.rows))
         channel_tile<kind,4><<<p.rows/4,128>>>(p,in,scratch,out);
     else if (rows==tile_rows)
         tile_dot<kind,tile_rows><<<p.rows,128>>>(p,in,scratch,out);
@@ -362,7 +369,7 @@ inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* 
 }
 
 // Independent projections with the same input share one rounding pass.
-// On short grants place their blocks on one grid without packing weights.
+// Group blocks by reduction layout without packing or moving weights.
 struct Target { Projection p; float* out; };
 template<unsigned N> struct Fanout { Target items[N]; };
 
@@ -383,21 +390,47 @@ __global__ void joint_project(const __grid_constant__ Fanout<N> group,const __nv
     }
 }
 
+// Full tiles use distinct grids for scalar and four-channel blocks.
+// Keep the scalar register footprint independent of the wide reduction.
+template<Encoding kind,bool wide,unsigned N>
+__global__ void joint_tile(const __grid_constant__ Fanout<N> group,const __nv_bfloat16* in,
+                           const float* rounded) {
+    unsigned block=blockIdx.x;
+    #pragma unroll
+    for (unsigned i=0;i<N;++i) {
+        const auto& t=group.items[i];
+        if (wide_tile(t.p.rows)!=wide) continue;
+        unsigned blocks=wide ? t.p.rows/4 : t.p.rows;
+        if (block<blocks) {
+            if constexpr (wide) channel_block<kind,4>(t.p,in,rounded,t.out,block);
+            else dot_row<kind,false,tile_rows>(t.p,in,rounded,t.out,block);
+            return;
+        }
+        block-=blocks;
+    }
+}
+
 template<Encoding kind,unsigned N>
 inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Target (&targets)[N]) {
     static_assert(kind==Encoding::BF16 || kind==Encoding::MXFP8);
-    unsigned cols=targets[0].p.cols,blocks=0;
+    unsigned cols=targets[0].p.cols,blocks=0,wide=0;
     Fanout<N> group;
     for (unsigned i=0;i<N;++i) {
         auto t=targets[i];
         if (t.p.encoding!=kind || t.p.cols!=cols || !rows || rows>tile_rows)
             throw std::invalid_argument("incompatible projection group");
         group.items[i]=t;
-        blocks+=quad_grid(t.p.rows);
+        if (rows!=tile_rows) blocks+=quad_grid(t.p.rows);
+        else if (wide_tile(t.p.rows)) wide+=t.p.rows/4;
+        else blocks+=t.p.rows;
     }
     if constexpr (kind==Encoding::MXFP8)
         mx_activation<<<(rows*cols+127)/128,128>>>(in,scratch,rows*cols);
-    if (rows==tile_rows || cols%4) {
+    if (rows==tile_rows) {
+        if (blocks) joint_tile<kind,false><<<blocks,128>>>(group,in,scratch);
+        if (wide) joint_tile<kind,true><<<wide,128>>>(group,in,scratch);
+        checked(cudaGetLastError());
+    } else if (cols%4) {
         for (auto t:targets) prepared_project<kind>(t.p,in,t.out,scratch,rows);
     } else {
         joint_project<kind><<<dim3(blocks,rows),128>>>(group,in,scratch);

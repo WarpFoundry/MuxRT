@@ -154,7 +154,7 @@ __global__ void project_wave(ExpertWave wave,const __nv_bfloat16* x,const float*
     size_t index=blockIdx.z*gridDim.y+blockIdx.y;
     size_t row=down ? blockIdx.y : job.row;
     auto out=target+(down ? job.slot : index)*p.rows;
-    dot_row<Encoding::NVFP4,a4>(p,x+row*p.cols,rounded+index*p.cols,out);
+    dot_quad<Encoding::NVFP4,a4>(p,x+row*p.cols,rounded+index*p.cols,out);
 }
 
 __global__ void reduce_routes(const float* values,const float* weights,float* out,unsigned hidden,unsigned k) {
@@ -183,11 +183,11 @@ struct RoutedRows {
         const unsigned size=count*width;
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
-        project_wave<false,a4><<<dim3(width,count,2),128>>>(wave,x,rounded.data(),pair.data());
+        project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),pair.data());
         swiglu<<<(size+127)/128,128>>>(pair.data(),pair.data()+size,mid.data(),size,a4);
         if constexpr (a4)
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,mid.data(),rounded.data());
-        project_wave<true,a4><<<dim3(hidden,count),128>>>(wave,mid.data(),rounded.data(),values.data());
+        project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,mid.data(),rounded.data(),values.data());
         checked(cudaGetLastError());
     }
 private:

@@ -3,6 +3,9 @@
 #include <muxrt/program_memory.hpp>
 #include <cuda_bf16.h>
 #include <cuda_fp8.h>
+#if __has_include(<cuda_fp4.h>)
+#include <cuda_fp4.h>
+#endif
 #include <cuda_runtime.h>
 #include <cmath>
 
@@ -195,6 +198,82 @@ __device__ inline void dot_row(Projection p, const __nv_bfloat16* in, const floa
     }
 }
 
+// Four consecutive columns per lane preserve the 128-column stride
+// of dot_row. Each group of eight lanes represents one original warp.
+__device__ inline float4 bf_quad(const __nv_bfloat16* ptr) {
+    if (reinterpret_cast<uintptr_t>(ptr)%8)
+        return {float(ptr[0]),float(ptr[1]),float(ptr[2]),float(ptr[3])};
+    auto bits=*reinterpret_cast<const uint2*>(ptr);
+    return {__uint_as_float(bits.x<<16),__uint_as_float(bits.x&0xffff0000u),
+            __uint_as_float(bits.y<<16),__uint_as_float(bits.y&0xffff0000u)};
+}
+
+template<Encoding kind>
+__device__ inline float4 weight_quad(Projection p,size_t i) {
+    if constexpr (kind==Encoding::BF16)
+        return bf_quad(reinterpret_cast<const __nv_bfloat16*>(p.values)+i);
+    if constexpr (kind==Encoding::MXFP8) {
+        __nv_fp8x4_e4m3 v;
+        auto ptr=p.values+i;
+        if (reinterpret_cast<uintptr_t>(ptr)%4) {
+            // Preserve byte loads even when the compiler sees a packed
+            // destination and an aligned vector load in the other branch.
+            const volatile uint8_t* b=ptr;
+            v.__x=unsigned(b[0])|(unsigned(b[1])<<8)|(unsigned(b[2])<<16)|(unsigned(b[3])<<24);
+        } else v.__x=*reinterpret_cast<const unsigned*>(ptr);
+        auto a=static_cast<float4>(v);
+        int exp=int(p.scales[i/32])-127;
+        return {ldexpf(a.x,exp),ldexpf(a.y,exp),ldexpf(a.z,exp),ldexpf(a.w,exp)};
+    }
+    if constexpr (kind==Encoding::NVFP4) {
+        auto ptr=p.values+i/2;
+#if __has_include(<cuda_fp4.h>) && __CUDA_ARCH__ >= 1000
+        __nv_fp4x4_e2m1 v;
+        if (reinterpret_cast<uintptr_t>(ptr)%2) {
+            const volatile uint8_t* b=ptr;
+            v.__x=unsigned(b[0])|(unsigned(b[1])<<8);
+        } else v.__x=*reinterpret_cast<const unsigned short*>(ptr);
+        auto a=static_cast<float4>(v);
+#else
+        float4 a={e2m1(ptr[0]),e2m1(ptr[0]>>4),e2m1(ptr[1]),e2m1(ptr[1]>>4)};
+#endif
+        float scale=e4m3(p.scales[i/16]);
+        return {float(__float2bfloat16(a.x*scale)),float(__float2bfloat16(a.y*scale)),
+                float(__float2bfloat16(a.z*scale)),float(__float2bfloat16(a.w*scale))};
+    }
+}
+
+constexpr unsigned warps_per_block=4;
+inline unsigned quad_grid(unsigned rows) { return (rows+warps_per_block-1)/warps_per_block; }
+template<Encoding kind,bool a4=false>
+__device__ inline void dot_quad(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
+    const unsigned row=blockIdx.x*warps_per_block+threadIdx.x/32;
+    if (row>=p.rows) return;
+    const unsigned lane=threadIdx.x%32;
+    float4 s={};
+    for (unsigned j=lane*4;j<p.cols;j+=128) {
+        auto w=weight_quad<kind>(p,size_t(row)*p.cols+j);
+        float4 a;
+        if constexpr (kind==Encoding::MXFP8 || a4)
+            a=*reinterpret_cast<const float4*>(rounded+j);
+        else a=bf_quad(in+j);
+        s.x=fmaf(w.x,a.x,s.x);
+        s.y=fmaf(w.y,a.y,s.y);
+        s.z=fmaf(w.z,a.z,s.z);
+        s.w=fmaf(w.w,a.w,s.w);
+    }
+    for (int d=4;d;d/=2) {
+        s.x+=__shfl_down_sync(0xffffffff,s.x,d,8);
+        s.y+=__shfl_down_sync(0xffffffff,s.y,d,8);
+        s.z+=__shfl_down_sync(0xffffffff,s.z,d,8);
+        s.w+=__shfl_down_sync(0xffffffff,s.w,d,8);
+    }
+    float total=(s.x+s.z)+(s.y+s.w);
+    total+=__shfl_down_sync(0xffffffff,total,8);
+    total+=__shfl_down_sync(0xffffffff,total,16);
+    if (!lane) out[row]=total*p.global;
+}
+
 template<Encoding kind,bool a4=false>
 __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* rounded, float* out) {
     if constexpr (kind==Encoding::BF16) {
@@ -211,7 +290,8 @@ template<Encoding kind,unsigned batch>
 __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
     unsigned offset=blockIdx.y*batch;
     if constexpr (kind==Encoding::MXFP8) rounded+=offset*p.cols;
-    dot_row<kind,false,batch>(p,in+offset*p.cols,rounded,out+offset*p.rows);
+    if constexpr (batch==1) dot_quad<kind>(p,in+offset*p.cols,rounded,out+offset*p.rows);
+    else dot_row<kind,false,batch>(p,in+offset*p.cols,rounded,out+offset*p.rows);
 }
 template<Encoding kind>
 inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
@@ -220,7 +300,9 @@ inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* 
         mx_activation<<<(rows*p.cols+127)/128,128>>>(in,scratch,rows*p.cols);
     if (rows==tile_rows)
         tile_dot<kind,tile_rows><<<p.rows,128>>>(p,in,scratch,out);
-    else tile_dot<kind,1><<<dim3(p.rows,rows),128>>>(p,in,scratch,out);
+    else if (p.cols%4==0)
+        tile_dot<kind,1><<<dim3(quad_grid(p.rows),rows),128>>>(p,in,scratch,out);
+    else matvec<kind><<<dim3(p.rows,rows),128>>>(p,in,scratch,out);
     checked(cudaGetLastError());
 }
 
@@ -236,7 +318,7 @@ inline void project_a4(Projection p,const __nv_bfloat16* x,float* out,float* scr
 inline void project(Projection p, const __nv_bfloat16* x, float* out, float* scratch) {
     if (p.encoding==Encoding::MXFP8) {
         mx_activation<<<(p.cols+127)/128,128>>>(x,scratch,p.cols);
-        matvec<Encoding::MXFP8><<<p.rows,128>>>(p,x,scratch,out);
+        tile_dot<Encoding::MXFP8,1><<<quad_grid(p.rows),128>>>(p,x,scratch,out);
     } else if (p.encoding==Encoding::NVFP4)
         matvec<Encoding::NVFP4><<<p.rows,128>>>(p,x,nullptr,out);
     else matvec<Encoding::BF16><<<p.rows,128>>>(p,x,nullptr,out);

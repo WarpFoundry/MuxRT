@@ -6,6 +6,50 @@
 using namespace mixed_moe;
 using Vec=std::vector<float>;
 
+template<Encoding kind,bool a4>
+__global__ void quad_test(Projection p,const __nv_bfloat16* input,const float* rounded,float* output) {
+    dot_quad<kind,a4>(p,input,rounded,output);
+}
+
+// Compare all output bits to the original 128-thread reduction. Exercise
+// short final warps, partial column strides and non-vector-aligned weights.
+template<Encoding kind,bool a4=false>
+static void check_quad(unsigned cols,unsigned offset) {
+    constexpr unsigned rows=13;
+    size_t n=size_t(rows)*cols;
+    std::vector<__nv_bfloat16> input(cols);
+    Vec rounded(cols);
+    for (unsigned i=0;i<cols;++i) {
+        input[i]=float(int((i*59)%89)-44)/31;
+        rounded[i]=float(input[i])*0.25f;
+    }
+    std::vector<uint8_t> values(offset+n*2),scales(n/16);
+    for (size_t i=0;i<n;++i) {
+        if constexpr (kind==Encoding::BF16) {
+            auto v=input[(i*13+i/cols)%cols];
+            std::memcpy(values.data()+offset+2*i,&v,2);
+        } else values[offset+i]=kind==Encoding::NVFP4 ? uint8_t(i*19) : uint8_t((i%127)|((i/13%2)<<7));
+    }
+    for (size_t i=0;i<scales.size();++i)
+        scales[i]=kind==Encoding::MXFP8 ? 120+i%12 : i%127;
+    Buffer<uint8_t> packed(values.size()),blocks(scales.size());
+    Buffer<__nv_bfloat16> x(cols);
+    Buffer<float> r(cols),y(rows);
+    checked(cudaMemcpy(packed.data(),values.data(),values.size(),cudaMemcpyHostToDevice));
+    checked(cudaMemcpy(blocks.data(),scales.data(),scales.size(),cudaMemcpyHostToDevice));
+    checked(cudaMemcpy(x.data(),input.data(),cols*sizeof(input[0]),cudaMemcpyHostToDevice));
+    checked(cudaMemcpy(r.data(),rounded.data(),cols*sizeof(float),cudaMemcpyHostToDevice));
+    Projection p{packed.data()+offset,blocks.data(),rows,cols,kind,0.37f};
+    Vec ref(rows),got(rows);
+    matvec<kind,a4><<<rows,128>>>(p,x.data(),r.data(),y.data());
+    checked(cudaMemcpy(ref.data(),y.data(),rows*sizeof(float),cudaMemcpyDeviceToHost));
+    checked(cudaMemset(y.data(),0xff,rows*sizeof(float)));
+    quad_test<kind,a4><<<quad_grid(rows),128>>>(p,x.data(),r.data(),y.data());
+    checked(cudaMemcpy(got.data(),y.data(),rows*sizeof(float),cudaMemcpyDeviceToHost));
+    if (std::memcmp(ref.data(),got.data(),rows*sizeof(float)))
+        throw std::runtime_error("vector projection changed output bits");
+}
+
 static void check_rounding() {
     // Group zero has gain 2 and block scale 2, hence unit 1.
     // Group one underflows to E4M3 zero. Group two saturates.
@@ -207,6 +251,12 @@ int main(int argc,char** argv) try {
     if (tier.hits()!=1 || tier.restores()!=unique.size()-1)
         throw std::runtime_error("expected one fixed hit and a full host replay");
     check_rounding();
+    for (unsigned n : {32,160,512,2048,8192}) for (unsigned shift : {0,1}) {
+        check_quad<Encoding::BF16>(n,shift*2);
+        check_quad<Encoding::MXFP8>(n,shift);
+        check_quad<Encoding::NVFP4>(n,shift);
+        check_quad<Encoding::NVFP4,true>(n,shift);
+    }
     replay.prefill(batch_input.data(),batch_output.data(),rows,workspace,true);
     checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
     if (single==packed || !std::all_of(single.begin(),single.end(),[](float a){return std::isfinite(a);}))

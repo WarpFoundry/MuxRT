@@ -11,6 +11,8 @@ for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_s
     '.execution.allocation|=(.fixed_per_layer=255|.host_expert_slots=40|.host_mib=836)' \
     '.execution.allocation.device_mib-=1' '.execution.allocation.chunk=513' \
     '.execution.allocation.chunk=(if .execution.allocation.chunk>32 then 32 else 512 end)' \
+    '.execution.routing.fixed_order="unknown"' '.execution.routing.fixed_order=0' \
+    '.execution.routing.fixed_order="first-route"|.execution.allocation|=(del(.fixed_per_layer,.host_expert_slots)|.host_mib=768)' \
     '.execution.routing.prefill_activation="fp8"' '.execution.routing.decode_activation="nvfp4"' \
     '.execution.state.kv_scale=0.5' '.execution.state={"linear_attention":"fp32","full_attention":"float8_e4m3fn"}' \
     '.execution.state.full_attention="fp16"' '.execution.routing.top_k=7'; do

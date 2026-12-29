@@ -76,8 +76,8 @@ public:
     size_t allocated() const { return slot_bytes()*(slots_.size()+fixed_.size()); }
     const Layout& layout() const { return layout_; }
 
-    Expert acquire(const std::string& key, unsigned id) {
-        const bool fixed=id<fixed_per_layer_;
+    Expert acquire(const std::string& key, unsigned placement_rank) {
+        const bool fixed=placement_rank<fixed_per_layer_;
         if (auto hit=resident_.find(key);hit!=resident_.end()) {
             if (!fixed) slots_.splice(slots_.begin(),slots_,hit->second);
             ++hits_;
@@ -313,12 +313,28 @@ private:
     }
 };
 
+// Placement only. Record first use in token and router rank order before
+// batching the work by ID. Ranks never change during the layer's lifetime.
+class ExpertOrder {
+    std::vector<unsigned> ranks_;
+    unsigned next_=0;
+public:
+    ExpertOrder(unsigned count,bool first_route):ranks_(first_route ? count : 0,count) {}
+    unsigned observe(unsigned id) {
+        if (ranks_.empty()) return id;
+        auto& rank=ranks_.at(id);
+        if (rank==ranks_.size()) rank=next_++;
+        return rank;
+    }
+};
+
 // Keep router and shared weights resident per layer.
 // The input is already rounded to BF16 by the layer's residual mixer.
 class SparseLayer {
     ExpertCache& cache_;
     std::string prefix_;
     unsigned hidden_, count_, k_;
+    ExpertOrder placement_;
     std::vector<uint8_t> staging_;
     Upload resident_;
     Projection router_, shared_gate_;
@@ -367,8 +383,9 @@ class SparseLayer {
     }
 public:
     SparseLayer(ExpertCache& cache, const std::string& prefix, unsigned count, unsigned k,
-                unsigned shared_width)
+                unsigned shared_width,bool first_route=false)
         : cache_(cache),prefix_(prefix),hidden_(cache.hidden()),count_(count),k_(k),
+          placement_(count,first_route),
           resident_(bytes(hidden_,shared_width,count,k),staging_),
           scores_(count+1),gate_(std::max(cache.width(),shared_width)),
           up_(std::max(cache.width(),shared_width)),down_(hidden_),
@@ -411,7 +428,7 @@ private:
         return routes;
     }
     Expert get(unsigned id) {
-        return cache_.acquire(prefix_+"experts."+std::to_string(id)+".",id);
+        return cache_.acquire(prefix_+"experts."+std::to_string(id)+".",placement_.observe(id));
     }
 public:
     std::vector<Route> decode(const __nv_bfloat16* x, float* out) {
@@ -454,6 +471,7 @@ public:
         for (size_t i=0;i<rows;++i) {
             if (winners.empty()) {
                 for (auto r : route(x+i*hidden_,gains[i])) {
+                    placement_.observe(r.expert);
                     work[r.expert].push_back(slot_index);
                     weights[slot_index++]=r.probability;
                 }
@@ -467,6 +485,7 @@ public:
             for (unsigned rank=0;rank<k_;++rank) {
                 float p=std::exp(rank_score(keys[rank])-peak);
                 unsigned id=0xffff-(keys[rank]&0xffff);
+                placement_.observe(id);
                 if (single) order[rank]={id,rank};
                 else work[id].push_back(slot_index);
                 weights[slot_index++]=p;

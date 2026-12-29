@@ -9,7 +9,7 @@ namespace mixed_moe {
 struct Execution {
     unsigned context,chunk,slots;
     unsigned fixed_per_layer=0,host_slots=0;
-    bool fp8_kv=false, a4_prefill=false;
+    bool fp8_kv=false, a4_prefill=false, first_route=false;
     uint64_t host_mib() const { return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20); }
     static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
     // BF16 residual and inputs, FP32 gains and updates, top-8 routed outputs.
@@ -30,7 +30,9 @@ inline Execution execution(const nlohmann::json& options) {
         const auto& plan=options.at("execution");
         const auto& sources=options.at("source_sha256");
         const auto& state=plan.at("state");
-        const Json routing={{"experts",256},{"top_k",8}};
+        Json routing={{"experts",256},{"top_k",8}};
+        profile.first_route=plan.at("routing").value("fixed_order",Json{})=="first-route";
+        if (profile.first_route) routing["fixed_order"]="first-route";
         auto calibrated=routing;
         calibrated["prefill_activation"]="nvfp4_except_last_layer";
         profile.a4_prefill=plan.at("routing")==calibrated;
@@ -66,6 +68,8 @@ inline Execution execution(const nlohmann::json& options) {
             profile.fixed_per_layer=fixed.get<unsigned>();
             profile.host_slots=backing.get<unsigned>();
         }
+        if (profile.first_route && !profile.fixed_per_layer)
+            throw std::invalid_argument("invalid mixed allocation for first-route");
         if (!a.at("host_mib").is_number_unsigned() || a.at("host_mib")!=profile.host_mib() ||
             a.at("device_mib")!=muxrt::CudaFixedPool::resident_mib(profile.resident_bytes())+16+128)
             throw std::invalid_argument("inconsistent mixed memory budget");

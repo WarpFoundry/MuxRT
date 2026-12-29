@@ -339,6 +339,23 @@ int main(int argc,char** argv) try {
     }
     if (tier.hits()!=1 || tier.restores()!=unique.size()-1)
         throw std::runtime_error("expected one fixed hit and a full host replay");
+    // Coalescing by ID must not decide which expert gets the fixed slot.
+    ExpertOrder by_route(256,true),by_id(256,false),other(256,true);
+    if (by_route.observe(211)!=0 || by_route.observe(4)!=1 ||
+        by_route.observe(211)!=0 || other.observe(4)!=0 || by_id.observe(211)!=211)
+        throw std::runtime_error("unstable expert placement order");
+    ExpertCache first_cache(layout,2048,512,3,1,255);
+    SparseLayer first_layer(first_cache,"model.language_model.layers.19.mlp.",256,8,512,true);
+    for (int pass=0;pass<2;++pass) {
+        first_layer.prefill(batch_input.data(),batch_output.data(),rows,workspace);
+        checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+        if (single!=packed || first_cache.loads()!=unique.size() ||
+            first_cache.host_bytes()!=(unique.size()-1)*first_cache.slot_bytes() ||
+            first_cache.allocated()>3*first_cache.slot_bytes())
+            throw std::runtime_error("first-route changed expert outputs or exceeded its quota");
+    }
+    if (first_cache.hits()!=1 || first_cache.restores()!=unique.size()-1)
+        throw std::runtime_error("first-route failed to retain its first expert");
     check_rounding();
     check_ranking();
     for (unsigned n : {32,160,512,2048,8192}) for (unsigned shift : {0,1}) {

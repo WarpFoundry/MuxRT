@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[First-route expert residency](first-route/) compares two AxonMill plans on the same worker.
+
 [Parallel input preparation](parallel-input/) covers reversed run order, scored continuation and cancellation.
 
 The [recurrent span replay](recurrent-span/) saves 13,440 launches for a 512-token prompt.

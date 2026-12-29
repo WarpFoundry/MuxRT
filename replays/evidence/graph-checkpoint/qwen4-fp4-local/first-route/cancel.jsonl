@@ -1,0 +1,5 @@
+{"elapsed_ms":24960.614658000002,"first_dispatch_ms":34.317071999999996,"id":"before","ok":{"token_ids":[80,277,220,16,15,15,15,15,15,15,15,15,15,15,15,15]},"plan":"Qwen4-35B-A3B-FP4-Local@2bd2f23fcf0298457173c21e8ba27ba3c00dc886da68f7b6f4d359e7828a5a47@cuda:GPU-0","trace":[],"work_ms":24925.647501999996}
+{"delta":{"index":0,"token_id":220},"id":"interrupt"}
+{"cancel_requested":true,"id":"interrupt"}
+{"error":"cancelled","error_kind":"cancelled","id":"interrupt"}
+{"elapsed_ms":313.325837,"first_dispatch_ms":0.021505000000000003,"id":"after","ok":{"token_ids":[80,277,220,16,15,15,15,15,15,15,15,15,15,15,15,15]},"plan":"Qwen4-35B-A3B-FP4-Local@2bd2f23fcf0298457173c21e8ba27ba3c00dc886da68f7b6f4d359e7828a5a47@cuda:GPU-0","trace":[],"work_ms":312.978854}

@@ -9,9 +9,9 @@ struct TextLayer {
     std::unique_ptr<Delta> linear;
     std::unique_ptr<Full> full;
     SparseLayer experts;
-    TextLayer(Loader loader,ExpertCache& cache,const std::string& p,bool recurrent)
+    TextLayer(Loader loader,ExpertCache& cache,const std::string& p,bool recurrent,bool first_route)
         : attn_mix(loader,p+"attn_hyper_connection."),mlp_mix(loader,p+"mlp_hyper_connection."),
-          experts(cache,p+"mlp.",256,8,512) {
+          experts(cache,p+"mlp.",256,8,512,first_route) {
         if (recurrent) linear=std::make_unique<Delta>(loader,p+"linear_attn.");
         else full=std::make_unique<Full>(loader,p+"self_attn.");
     }
@@ -98,7 +98,7 @@ public:
     };
 
     TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0,
-                bool fp8_kv=false,unsigned rows=32)
+                bool fp8_kv=false,unsigned rows=32,bool first_route=false)
         : chunk(checked_chunk(rows)),layout_(layout),fp8_kv_(fp8_kv),
           cache_(layout,2048,512,slots,fixed,backing),resident_(size_t(2560)<<20,staging_) {
         validate(text);
@@ -108,7 +108,7 @@ public:
         if (embedding.shape!=std::vector<size_t>{248320,2048} || embedding.dtype!="BF16")
             throw std::invalid_argument("invalid embedding table");
         for (int i=0;i<40;++i)
-            layers_.emplace_back(loader,cache_,base+"layers."+std::to_string(i)+".",i%4!=3);
+            layers_.emplace_back(loader,cache_,base+"layers."+std::to_string(i)+".",i%4!=3,first_route);
         ple_=std::make_unique<PLE>(loader,base+"layers.1.ple.",text);
         final_=std::make_unique<Mixer>(loader,base+"hyper_connection_mixer.",false);
         head_=loader.mx("lm_head",248320,2048);

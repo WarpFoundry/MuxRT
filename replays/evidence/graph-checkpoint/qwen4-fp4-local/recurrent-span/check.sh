@@ -29,3 +29,8 @@ test "$(jq -r .worker_sha256 resume.json)" = "$(awk '$2=="installed/package/work
 test "$(awk 'NR==1{print $1}' binaries.sha256)" = "$(awk 'NR==1{print $1}' ../full-dispatch/rebuilt.sha256)"
 test "$(awk '/delta_span/{sum+=$2}END{print sum}' kernels.tsv)" = 1920
 awk '{s+=$1} END{printf "%.0f\n",s}' gaps.tsv | cmp - <(jq -r '.[2].device.idle_ns' device.json)
+jq -e --slurpfile ref ../full-dispatch/accuracy.json --arg digest "$(jq -r .worker_sha256 resume.json)" '
+    .worker_sha256==$digest and del(.worker_sha256)==($ref[0]|del(.worker_sha256)) and
+    (.panels|length)==2 and all(.panels[];.unchanged==384 and .control==.candidate) and
+    all(range(2);. as $i | $ref[0].panels[$i].candidate.responses_sha256==$ref[0].diagnostics[$i].muxrt_sha256)
+' accuracy.json

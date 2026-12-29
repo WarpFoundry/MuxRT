@@ -49,3 +49,14 @@ identify the cause of a stall. Use the [CUPTI procedure](../../../../benchmarks/
 and run `bash ../batched-prefill/activity.sh device.json < "$trace"` from
 this directory with the newly generated device.json. Run ./check.sh to
 verify the archived summaries.
+
+## Frozen panels
+
+The same installed span binary answered both [384-question splits](accuracy.json).
+The complete answer files matched the archived control byte for byte.
+Development scored 246/384 and holdout scored 247/384. Compared with the
+highest raw score from the signed Flare sampling probe, 18 and 19 questions
+respectively still regressed. Both processes peaked at a sampled 14,274 MiB
+of GPU memory. The [development](questions-resources.json) and
+[holdout](holdout-resources.json) summaries count incomplete samples under
+missing. Source file digests passed before the series and after both panels.

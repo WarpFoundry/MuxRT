@@ -6,6 +6,8 @@
 
 **2026-12-29 实测更新**　[双端运行记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/flare-local/)覆盖原始检查点、768 道题和五轮客户端测速。签名核心缺少关闭投机时的初始化图，且固定 top-k 为 20。两端均完成真实生成，采样、投机和缓存容量未对齐，不能用于同条件验收。512 Token 输入下 MuxRT 首 Token 延迟中位数为 17.83 秒。[批量预填充复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/batched-prefill/)将该值降至 9.26 秒。[向量化和稀疏预读](../replays/evidence/graph-checkpoint/qwen4-fp4-local/vector-projections/)将该值进一步降至 6.20 秒，512 Token 档解码提升至 32.42 Token/s。五轮 720 个生成 ID 和分数与原版一致，未据此推断逐题准确率。[高显存驻留计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/compact-residency/)的 512 Token 档为 4.53 秒和 40.81 Token/s，显存采样峰值为 14,274 MiB。[设备侧专家筛选](../replays/evidence/graph-checkpoint/qwen4-fp4-local/device-routing/)后该档为 4.29 秒和 42.34 Token/s。CPU 仍负责归一化及缓存调度。双端同条件验收仍未完成。
 
+[因果注意力并行复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/causal-tiles/)将 512 Token 档首 Token 延迟降至 3.76 秒，解码为 42.59 Token/s。16 和 128 Token 档解码中位数略降。768 题与上一版逐题一致，对照 Flare 返回的原始最高分答案仍漏掉开发集 18 题、留出集 19 题。该诊断无法替代相同条件下的验收。
+
 在单张 RTX 5060 Ti 16 GiB 上，用原始 Qwen4-35B-A3B-FP4-Local 完成 Flare 和 MuxRT 两套独立自回归文本推理。MuxRT 必须在各档预填充和解码速度上达到或超过 Flare，逐题准确率不得下降。最终交付可从原始检查点重现的引擎、离线计划、双端命令和原始测量记录。当前进度见[专项验收记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/)。
 
 沿用[产品需求](requirements.md#持续研发目标与-qwen4-验收2026-12-27)的独立实现边界。专项目标优先于下方历史顺序。原有 BF16 多模型发布条件及[Hyperflare 移植清单](hyperflare-adoption.md)独立保留。一次提交、导入成功、单边生成或局部提速都不能关闭本轮目标。

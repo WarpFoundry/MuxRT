@@ -7,6 +7,7 @@ See the [batched prefill measurements](batched-prefill/) for the subsequent nati
 The [vectorized worker](vector-projections/) also ran with a [smaller host allocation](compact-residency/) on both frozen panels and five service rounds.
 The [device-side ranking replay](device-routing/) compares three subsequent workers with the same allocation.
 [Prefill matrix and placement trials](placement-trials/) record two rejected alternatives.
+[Parallel causal queries](causal-tiles/) reduced 512-token TTFT to 3,759.78 ms with all 768 previous answers unchanged. The Flare comparison remains unmatched.
 
 | Check | Evidence | Status |
 |---|---|---|

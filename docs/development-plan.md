@@ -4,7 +4,7 @@
 
 ## 当前研发目标（2026-12-27）
 
-**按首次路由固定专家（2026-12-29）**　[同一执行程序的两套计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/first-route/)仅改变固定槽位分配顺序。512 Token 两轮首 Token 延迟由 2,738、2,338 毫秒降至 2,198、2,236 毫秒，解码分别达到 48.34、47.57 Token/s。复测 16 Token 首 Token 变慢，保持显式启用。
+**按首次路由固定专家（2026-12-29）**　[同一执行程序的两套计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/first-route/)仅改变固定槽位分配顺序。512 Token 两轮首 Token 延迟由 2,738、2,338 毫秒降至 2,198、2,236 毫秒，解码分别达到 48.34、47.57 Token/s。复测 16 Token 首 Token 变慢，保持显式启用。 768 题与旧版逐题一致，仍漏掉 Flare 原始最高分答对的 37 题。长题集主存采样峰值为 6,267 MiB。
 
 **输入读取与首层执行并行（2026-12-29）**　[两轮顺序互换对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/parallel-input/)覆盖 180 次请求，2,880 个生成位置的 ID 和分数一致。512 Token 首 Token 延迟分别下降 7.2% 和 17.1%，第二轮 128 Token 解码略慢。取消和五档续写通过，GPU 采样峰值均为 14,274 MiB。 复测 768 题逐题一致，仍漏掉 Flare 原始最高分答对的 37 题。独立追踪复测中 128 Token 设备预填充变慢。
 

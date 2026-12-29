@@ -54,3 +54,7 @@ for arm in base ''; do
          END{for(k in n)printf "%d %.0f %d\n",k,s[k],n[k]}' "${arm}uploads.txt" |
         sort -n | cmp - <(jq -r '.[]|"\(.prompt_tokens) \(.device.h2d.bytes) \(.device.h2d.count)"' "${arm:+base-}device.json")
 done
+jq -e --slurpfile ref ../parallel-input/accuracy.json --arg digest "$(jq -r .worker_sha256 resume.json)" '
+    .worker_sha256==$digest and del(.worker_sha256)==($ref[0]|del(.worker_sha256)) and
+    (.panels|length)==2 and all(.panels[];.unchanged==384 and .control==.candidate)
+' accuracy.json

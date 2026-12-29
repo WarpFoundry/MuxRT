@@ -63,3 +63,18 @@ scores. Run check-plan.sh under extensions/mixed-moe for each generated
 plugin directory and check-experts.sh with the checkpoint and layout to
 exercise placement under forced eviction. Input digests passed before
 and after the first service pair and trace series.
+
+## Frozen question panels
+
+The installed first-route worker completed both [384-question panels](accuracy.json).
+The response files matched the archived ID-order worker byte for byte.
+Development scored 246/384 and holdout scored 247/384. Relative to the
+highest raw score from the signed Flare sampling diagnostic, 18 and 19
+correct answers respectively remain missing. Neither the sampling nor
+speculation settings qualify for a matched release comparison.
+
+The [development](questions-resources.json) and [holdout](holdout-resources.json)
+processes reached sampled RSS peaks of 6,263 and 6,267 MiB, well above
+the short service runs. Both peaked at 14,274 MiB of sampled GPU memory.
+The summaries report incomplete observations under missing. Source
+digests matched again after the reversed pair and both panels.

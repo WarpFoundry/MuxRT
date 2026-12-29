@@ -259,8 +259,9 @@ __device__ inline float quad_total(float4 s) {
 }
 
 template<Encoding kind,bool a4=false>
-__device__ inline void dot_quad(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
-    const unsigned row=blockIdx.x*warps_per_block+threadIdx.x/32;
+__device__ inline void dot_quad(Projection p,const __nv_bfloat16* in,const float* rounded,float* out,
+                                unsigned block=blockIdx.x) {
+    const unsigned row=block*warps_per_block+threadIdx.x/32;
     if (row>=p.rows) return;
     const unsigned lane=threadIdx.x%32;
     float4 s={};
@@ -341,10 +342,7 @@ __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* round
     else dot_row<kind,false,batch>(p,in+offset*p.cols,rounded,out+offset*p.rows);
 }
 template<Encoding kind>
-inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
-    if (p.encoding!=kind || !rows || rows>tile_rows) throw std::invalid_argument("invalid projection tile");
-    if constexpr (kind==Encoding::MXFP8)
-        mx_activation<<<(rows*p.cols+127)/128,128>>>(in,scratch,rows*p.cols);
+inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
     if (rows==tile_rows && p.rows>=512 && p.rows%4==0)
         channel_tile<kind,4><<<p.rows/4,128>>>(p,in,scratch,out);
     else if (rows==tile_rows)
@@ -353,6 +351,58 @@ inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* 
         tile_dot<kind,1><<<dim3(quad_grid(p.rows),rows),128>>>(p,in,scratch,out);
     else matvec<kind><<<dim3(p.rows,rows),128>>>(p,in,scratch,out);
     checked(cudaGetLastError());
+}
+
+template<Encoding kind>
+inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
+    if (p.encoding!=kind || !rows || rows>tile_rows) throw std::invalid_argument("invalid projection tile");
+    if constexpr (kind==Encoding::MXFP8)
+        mx_activation<<<(rows*p.cols+127)/128,128>>>(in,scratch,rows*p.cols);
+    prepared_project<kind>(p,in,out,scratch,rows);
+}
+
+// Independent projections with the same input share one rounding pass.
+// On short grants place their blocks on one grid without packing weights.
+struct Target { Projection p; float* out; };
+template<unsigned N> struct Fanout { Target items[N]; };
+
+template<Encoding kind,unsigned N>
+__global__ void joint_project(const __grid_constant__ Fanout<N> group,const __nv_bfloat16* in,
+                              const float* rounded) {
+    unsigned block=blockIdx.x;
+    for (unsigned i=0;i<N;++i) {
+        auto t=group.items[i];
+        unsigned blocks=(t.p.rows+warps_per_block-1)/warps_per_block;
+        if (block<blocks) {
+            unsigned offset=blockIdx.y*t.p.cols;
+            if constexpr (kind==Encoding::MXFP8) rounded+=offset;
+            dot_quad<kind>(t.p,in+offset,rounded,t.out+blockIdx.y*t.p.rows,block);
+            return;
+        }
+        block-=blocks;
+    }
+}
+
+template<Encoding kind,unsigned N>
+inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Target (&targets)[N]) {
+    static_assert(kind==Encoding::BF16 || kind==Encoding::MXFP8);
+    unsigned cols=targets[0].p.cols,blocks=0;
+    Fanout<N> group;
+    for (unsigned i=0;i<N;++i) {
+        auto t=targets[i];
+        if (t.p.encoding!=kind || t.p.cols!=cols || !rows || rows>tile_rows)
+            throw std::invalid_argument("incompatible projection group");
+        group.items[i]=t;
+        blocks+=quad_grid(t.p.rows);
+    }
+    if constexpr (kind==Encoding::MXFP8)
+        mx_activation<<<(rows*cols+127)/128,128>>>(in,scratch,rows*cols);
+    if (rows==tile_rows || cols%4) {
+        for (auto t:targets) prepared_project<kind>(t.p,in,t.out,scratch,rows);
+    } else {
+        joint_project<kind><<<dim3(blocks,rows),128>>>(group,in,scratch);
+        checked(cudaGetLastError());
+    }
 }
 
 inline void project_a4(Projection p,const __nv_bfloat16* x,float* out,float* scratch) {

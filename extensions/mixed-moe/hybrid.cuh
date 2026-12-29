@@ -35,11 +35,13 @@ struct Mixer {
           gate(residual ? l.dense(p+"block_inject_weight",4,8192) : Projection{}) {}
     void apply(Work& w,const B* state,unsigned rows=1,B* mixed=nullptr,float* gains=nullptr) const {
         group_norm<<<dim3(4,rows),256>>>(state,norm,w.norm.data(),2048);
-        tile_project<Encoding::BF16>(down,w.norm.data(),w.first.data(),nullptr,rows);
+        if (gate.values)
+            fanout<Encoding::BF16>(w.norm.data(),nullptr,rows,
+                {{gate,gains ? gains : w.gains.data()},{down,w.first.data()}});
+        else tile_project<Encoding::BF16>(down,w.norm.data(),w.first.data(),nullptr,rows);
         shrink_gate<<<rows,256>>>(w.first.data(),w.temp.data(),4);
         tile_project<Encoding::BF16>(up,w.temp.data(),w.second.data(),nullptr,rows);
         merge_groups<<<dim3(8,rows),256>>>(w.norm.data(),w.second.data(),mixed ? mixed : w.mixed.data(),2048,4);
-        if (gate.values) tile_project<Encoding::BF16>(gate,w.norm.data(),gains ? gains : w.gains.data(),nullptr,rows);
     }
 };
 
@@ -61,15 +63,15 @@ struct Delta {
           conv(l.param<B>(p+"conv1d.weight",{8192,1,4})), rate(l.param<B>(p+"A_log",{32})),
           bias(l.param<B>(p+"dt_bias",{32})), norm(l.param<B>(p+"norm.weight",{128})) {}
     void apply(Work& w,RecurrentState& state,int pos,unsigned rows=1) const {
-        tile_project<Encoding::MXFP8>(qkv,w.mixed.data(),w.first.data(),w.scratch.data(),rows);
+        auto rates=w.third.data();
+        auto biases=rates+32*rows;
+        fanout<Encoding::MXFP8>(w.mixed.data(),w.scratch.data(),rows,
+            {{a,rates},{b,biases},{qkv,w.first.data()},{z,w.second.data()}});
         cast_bf<<<32*rows,256>>>(w.first.data(),w.temp.data());
-        tile_project<Encoding::MXFP8>(z,w.mixed.data(),w.first.data(),w.scratch.data(),rows);
-        tile_project<Encoding::MXFP8>(a,w.mixed.data(),w.second.data(),w.scratch.data(),rows);
-        tile_project<Encoding::MXFP8>(b,w.mixed.data(),w.third.data(),w.scratch.data(),rows);
         for (unsigned r=0;r<rows;++r) {
             causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp.data()+8192*r,w.gated.data()+8192*r,pos+r,8192);
-            delta_step<<<32,128>>>(state.matrix.data(),w.gated.data()+8192*r,w.second.data()+32*r,
-                                  w.third.data()+32*r,rate,bias,norm,w.first.data()+4096*r,w.context.data()+4096*r);
+            delta_step<<<32,128>>>(state.matrix.data(),w.gated.data()+8192*r,rates+32*r,
+                                  biases+32*r,rate,bias,norm,w.second.data()+4096*r,w.context.data()+4096*r);
         }
         tile_project<Encoding::MXFP8>(out,w.context.data(),w.result.data(),w.scratch.data(),rows);
     }
@@ -95,9 +97,8 @@ struct Full {
           v(l.mx(p+"v_proj",512,2048)), out(l.mx(p+"o_proj",2048,4096)),
           q_norm(l.param<B>(p+"q_norm.weight",{256})), k_norm(l.param<B>(p+"k_norm.weight",{256})) {}
     void apply(Work& w,KV& state,int pos,unsigned rows=1) const {
-        tile_project<Encoding::MXFP8>(q,w.mixed.data(),w.first.data(),w.scratch.data(),rows);
-        tile_project<Encoding::MXFP8>(k,w.mixed.data(),w.second.data(),w.scratch.data(),rows);
-        tile_project<Encoding::MXFP8>(v,w.mixed.data(),w.third.data(),w.scratch.data(),rows);
+        fanout<Encoding::MXFP8>(w.mixed.data(),w.scratch.data(),rows,
+            {{q,w.first.data()},{k,w.second.data()},{v,w.third.data()}});
         rotate_heads<<<dim3(16,rows),256>>>(w.first.data(),q_norm,w.temp.data(),512,pos,1.e7f);
         if (state.fp8) append<__nv_fp8_e4m3>(w,state,pos,rows);
         else append<B>(w,state,pos,rows);

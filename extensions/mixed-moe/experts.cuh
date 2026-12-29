@@ -355,8 +355,7 @@ class SparseLayer {
             unsigned n=std::min(tile_rows,rows-row);
             auto in=x+size_t(row)*hidden_;
             auto up=gate+n*width;
-            tile_project<Encoding::MXFP8>(shared_.gate,in,gate,rounded,n);
-            tile_project<Encoding::MXFP8>(shared_.up,in,up,rounded,n);
+            fanout<Encoding::MXFP8>(in,rounded,n,{{shared_.gate,gate},{shared_.up,up}});
             swiglu<<<(n*width+127)/128,128>>>(gate,up,mid,n*width,false);
             tile_project<Encoding::MXFP8>(shared_.down,mid,out+size_t(row)*hidden_,rounded,n);
         }

@@ -113,6 +113,25 @@ static void check_quad(unsigned cols,unsigned offset) {
         checked(cudaMemcpy(got.data(),by.data(),bytes,cudaMemcpyDeviceToHost));
         if (std::memcmp(ref.data(),got.data(),bytes))
             throw std::runtime_error("channel tile changed output bits");
+        // Uneven channel counts exercise partial blocks at each boundary.
+        Projection narrow=p;
+        narrow.rows=3;
+        narrow.global=0.125f;
+        Buffer<float> scratch(batch.size()),outputs(tile_rows*(m+3));
+        Vec separate(tile_rows*(m+3)),joint(separate.size());
+        for (unsigned n=1;n<=tile_rows;++n) {
+            auto first=outputs.data();
+            auto next=first+3*n;
+            auto size=n*(m+3)*sizeof(float);
+            tile_project<kind>(narrow,bx.data(),first,scratch.data(),n);
+            tile_project<kind>(p,bx.data(),next,scratch.data(),n);
+            checked(cudaMemcpy(separate.data(),first,size,cudaMemcpyDeviceToHost));
+            checked(cudaMemset(first,0xff,size));
+            fanout<kind>(bx.data(),scratch.data(),n,{{narrow,first},{p,next}});
+            checked(cudaMemcpy(joint.data(),first,size,cudaMemcpyDeviceToHost));
+            if (std::memcmp(joint.data(),separate.data(),size))
+                throw std::runtime_error("joint projection changed output bits");
+        }
     }
 }
 

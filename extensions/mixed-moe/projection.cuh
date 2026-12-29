@@ -245,6 +245,19 @@ __device__ inline float4 weight_quad(Projection p,size_t i) {
 
 constexpr unsigned warps_per_block=4;
 inline unsigned quad_grid(unsigned rows) { return (rows+warps_per_block-1)/warps_per_block; }
+__device__ inline float quad_total(float4 s) {
+    for (int d=4;d;d/=2) {
+        s.x+=__shfl_down_sync(0xffffffff,s.x,d,8);
+        s.y+=__shfl_down_sync(0xffffffff,s.y,d,8);
+        s.z+=__shfl_down_sync(0xffffffff,s.z,d,8);
+        s.w+=__shfl_down_sync(0xffffffff,s.w,d,8);
+    }
+    float total=(s.x+s.z)+(s.y+s.w);
+    total+=__shfl_down_sync(0xffffffff,total,8);
+    total+=__shfl_down_sync(0xffffffff,total,16);
+    return total;
+}
+
 template<Encoding kind,bool a4=false>
 __device__ inline void dot_quad(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
     const unsigned row=blockIdx.x*warps_per_block+threadIdx.x/32;
@@ -262,15 +275,7 @@ __device__ inline void dot_quad(Projection p,const __nv_bfloat16* in,const float
         s.z=fmaf(w.z,a.z,s.z);
         s.w=fmaf(w.w,a.w,s.w);
     }
-    for (int d=4;d;d/=2) {
-        s.x+=__shfl_down_sync(0xffffffff,s.x,d,8);
-        s.y+=__shfl_down_sync(0xffffffff,s.y,d,8);
-        s.z+=__shfl_down_sync(0xffffffff,s.z,d,8);
-        s.w+=__shfl_down_sync(0xffffffff,s.w,d,8);
-    }
-    float total=(s.x+s.z)+(s.y+s.w);
-    total+=__shfl_down_sync(0xffffffff,total,8);
-    total+=__shfl_down_sync(0xffffffff,total,16);
+    float total=quad_total(s);
     if (!lane) out[row]=total*p.global;
 }
 

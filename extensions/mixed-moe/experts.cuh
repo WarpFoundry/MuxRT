@@ -205,6 +205,61 @@ __global__ void project_wave(ExpertWave wave,const __nv_bfloat16* x,const float*
     dot_quad<Encoding::NVFP4,a4>(p,x+row*p.cols,rounded+index*p.cols,out);
 }
 
+// Consecutive jobs for a single resident expert can consume one decoded
+// weight vector together. Never merge across a wave or a cache lifetime.
+struct RouteGroups {
+    static constexpr unsigned width=4;
+    unsigned count=0;
+    uint8_t start[ExpertWave::limit+1]{};
+    RouteGroups(const ExpertWave& wave,unsigned n) {
+        for (unsigned i=0;i<n;) {
+            unsigned end=i+1;
+            while (end<n && end-i<width &&
+                   wave.jobs[end].expert.gate.values==wave.jobs[i].expert.gate.values) ++end;
+            if (end-i==width) start[++count]=end;
+            else for (unsigned j=i+1;j<=end;++j) start[++count]=j;
+            i=end;
+        }
+    }
+};
+
+template<bool down>
+__global__ void grouped_wave(ExpertWave wave,RouteGroups groups,unsigned count,
+                             const float* rounded,float* target) {
+    unsigned start=groups.start[blockIdx.y];
+    const auto& e=wave.jobs[start].expert;
+    auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
+    unsigned index=blockIdx.z*count+start;
+    auto x=rounded+index*p.cols;
+    if (groups.start[blockIdx.y+1]==start+1) {
+        auto slot=down ? wave.jobs[start].slot : index;
+        dot_quad<Encoding::NVFP4,true>(p,nullptr,x,target+slot*p.rows);
+        return;
+    }
+    unsigned row=blockIdx.x*warps_per_block+threadIdx.x/32;
+    if (row>=p.rows) return;
+    unsigned lane=threadIdx.x%32;
+    float4 sum[RouteGroups::width]={};
+    for (unsigned j=lane*4;j<p.cols;j+=128) {
+        float4 w=weight_quad<Encoding::NVFP4>(p,size_t(row)*p.cols+j);
+        #pragma unroll
+        for (unsigned b=0;b<RouteGroups::width;++b) {
+            auto a=*reinterpret_cast<const float4*>(x+b*p.cols+j);
+            auto& s=sum[b];
+            s.x=fmaf(w.x,a.x,s.x);
+            s.y=fmaf(w.y,a.y,s.y);
+            s.z=fmaf(w.z,a.z,s.z);
+            s.w=fmaf(w.w,a.w,s.w);
+        }
+    }
+    #pragma unroll
+    for (unsigned b=0;b<RouteGroups::width;++b) {
+        auto slot=down ? wave.jobs[start+b].slot : index+b;
+        float total=quad_total(sum[b]);
+        if (!lane) target[slot*p.rows+row]=total*p.global;
+    }
+}
+
 struct RowWeights {
     float data[ExpertWave::limit+1];
 };
@@ -235,13 +290,19 @@ struct RoutedRows {
     template<bool a4>
     void run(const ExpertWave& wave,unsigned count,const __nv_bfloat16* x) {
         const unsigned size=count*width;
+        RouteGroups groups(wave,a4 ? count : 0);
+        const bool grouped=a4 && groups.count<count;
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
-        project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),pair.data());
+        if (grouped)
+            grouped_wave<false><<<dim3(quad_grid(width),groups.count,2),128>>>(wave,groups,count,rounded.data(),pair.data());
+        else project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),pair.data());
         swiglu<<<(size+127)/128,128>>>(pair.data(),pair.data()+size,mid.data(),size,a4);
         if constexpr (a4)
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,mid.data(),rounded.data());
-        project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,mid.data(),rounded.data(),values.data());
+        if (grouped)
+            grouped_wave<true><<<dim3(quad_grid(hidden),groups.count),128>>>(wave,groups,count,rounded.data(),values.data());
+        else project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,mid.data(),rounded.data(),values.data());
         checked(cudaGetLastError());
     }
 private:

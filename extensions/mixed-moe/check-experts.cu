@@ -346,6 +346,20 @@ int main(int argc,char** argv) try {
                 throw std::runtime_error("wide expert wave mismatch");
         }
     }
+    // Repeated rows force four consecutive assignments per selected
+    // expert. Distinct tail rows exercise the mixed scatter and rank order.
+    for (size_t i=1;i<5;++i)
+        std::copy_n(embedded.data(),2048,embedded.data()+i*2048);
+    checked(cudaMemcpy(batch_input.data(),embedded.data(),rows*4096,cudaMemcpyHostToDevice));
+    for (size_t i=0;i<rows;++i)
+        block.prefill(batch_input.data()+i*2048,batch_output.data()+i*2048,1,workspace,true);
+    checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+    for (size_t n : {size_t(4),size_t(5),rows}) {
+        batched.prefill(batch_input.data(),batch_output.data(),n,workspace,true);
+        checked(cudaMemcpy(split.data(),batch_output.data(),n*8192,cudaMemcpyDeviceToHost));
+        if (std::memcmp(split.data(),single.data(),n*8192))
+            throw std::runtime_error("grouped routed projection changed output bits");
+    }
     try {
         block.prefill(batch_input.data(),batch_output.data(),rows+1,workspace);
         throw std::runtime_error("workspace overflow accepted");

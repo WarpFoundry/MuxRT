@@ -8,6 +8,7 @@ The [vectorized worker](vector-projections/) also ran with a [smaller host alloc
 The [device-side ranking replay](device-routing/) compares three subsequent workers with the same allocation.
 [Prefill matrix and placement trials](placement-trials/) record two rejected alternatives.
 [Parallel causal queries](causal-tiles/) reduced 512-token TTFT to 3,759.78 ms with all 768 previous answers unchanged. The Flare comparison remains unmatched.
+[Shared projections and routed groups](projection-groups/) compare four worker builds and three memory grants on the original inputs.
 
 | Check | Evidence | Status |
 |---|---|---|

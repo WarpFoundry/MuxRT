@@ -6,6 +6,7 @@ on 2026-12-27 and the [local Flare run](flare-local/) on 2026-12-29. The signed 
 See the [batched prefill measurements](batched-prefill/) for the subsequent native execution changes and five-round regression.
 The [vectorized worker](vector-projections/) also ran with a [smaller host allocation](compact-residency/) on both frozen panels and five service rounds.
 The [device-side ranking replay](device-routing/) compares three subsequent workers with the same allocation.
+[Prefill matrix and placement trials](placement-trials/) record two rejected alternatives.
 
 | Check | Evidence | Status |
 |---|---|---|

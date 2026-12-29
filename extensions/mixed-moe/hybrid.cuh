@@ -69,10 +69,8 @@ struct Delta {
             {{a,rates},{b,biases},{qkv,w.first.data()},{z,w.second.data()}});
         cast_bf<<<32*rows,256>>>(w.first.data(),w.temp.data());
         causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp.data(),w.gated.data(),pos,8192,rows);
-        for (unsigned r=0;r<rows;++r) {
-            delta_step<<<32,128>>>(state.matrix.data(),w.gated.data()+8192*r,rates+32*r,
-                                  biases+32*r,rate,bias,norm,w.second.data()+4096*r,w.context.data()+4096*r);
-        }
+        delta_span<<<32,128>>>(state.matrix.data(),w.gated.data(),rates,biases,rate,bias,norm,
+                              w.second.data(),w.context.data(),rows);
         tile_project<Encoding::MXFP8>(out,w.context.data(),w.result.data(),w.scratch.data(),rows);
     }
 };

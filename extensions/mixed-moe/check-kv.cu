@@ -2,6 +2,7 @@
 // attention reads against the same code points expanded to BF16.
 #include "sequence.cuh"
 #include <cstring>
+#include <type_traits>
 #include <iostream>
 using namespace mixed_moe;
 using F8=__nv_fp8_e4m3;
@@ -74,7 +75,44 @@ template<int D> static void check_conv() {
     }
 }
 
+// Compare every output and the entire FP32 recurrence across changing grants.
+static void check_delta() {
+    constexpr unsigned matrix=32*128*128;
+    Buffer<float> tiled(matrix),serial(matrix),rates(32*tile_rows),biases(32*tile_rows),z(4096*tile_rows);
+    Buffer<B> qkv(8192*tile_rows),params(192),actual(4096*tile_rows),expected(4096*tile_rows);
+    unsigned seed=17;
+    auto fill=[&](auto& d,size_t n) {
+        using T=std::remove_pointer_t<decltype(d.data())>;
+        std::vector<T> v(n);
+        for (auto& x:v) {
+            seed=1664525u*seed+1013904223u;
+            x=T(float(seed>>8)/8388608.f-1.f);
+        }
+        upload(d,v);
+    };
+    fill(tiled,matrix);
+    checked(cudaMemcpy(serial.data(),tiled.data(),matrix*sizeof(float),cudaMemcpyDeviceToDevice));
+    fill(params,192);
+    for (unsigned rows=tile_rows;rows>0;--rows) {
+        fill(qkv,8192*rows);
+        fill(z,4096*rows);
+        fill(rates,32*rows);
+        fill(biases,32*rows);
+        auto p=params.data();
+        delta_span<<<32,128>>>(tiled.data(),qkv.data(),rates.data(),biases.data(),
+                                      p,p+32,p+64,z.data(),actual.data(),rows);
+        for (unsigned i=0;i<rows;++i)
+            delta_span<<<32,128>>>(serial.data(),qkv.data()+8192*i,rates.data()+32*i,
+                biases.data()+32*i,p,p+32,p+64,z.data()+4096*i,expected.data()+4096*i,1);
+        size_t n=4096*rows;
+        if (std::memcmp(readback(actual,n).data(),readback(expected,n).data(),n*sizeof(B)) ||
+            std::memcmp(readback(tiled,matrix).data(),readback(serial,matrix).data(),matrix*sizeof(float)))
+            throw std::runtime_error("delta span differs from serial recurrence");
+    }
+}
+
 int main() try {
+    check_delta();
     check_conv<1>();
     check_conv<3>();
     constexpr size_t n=65536;
@@ -123,7 +161,7 @@ int main() try {
     }
     check_tiles(raw.data(),scale.data(),keys.data(),values.data());
     check_tiles(raw.data(),scale.data(),expanded_k.data(),expanded_v.data());
-    std::cout<<"E4M3 rounding, rotated keys, expanded and tiled causal attention agree\n";
+    std::cout<<"E4M3 rounding, rotated keys, expanded and tiled causal attention, and recurrent spans agree\n";
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';
     return 1;

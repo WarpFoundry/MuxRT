@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**递归状态按批次执行（2026-12-29）**　[服务与设备追踪](../replays/evidence/graph-checkpoint/qwen4-fp4-local/recurrent-span/)显示 512 Token 档内核启动从 124,893 次降到 111,453 次，递归更新累计耗时从 111 毫秒降到 96 毫秒。90 次请求的 ID 与分数保持一致，五档续写通过。单次同机对照首 Token 中位数由 2,525 降到 2,437 毫秒，尚未达到发布要求。
+
 **专家权重异步上传（2026-12-29）**　[两次对照与预填充单独试验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/upload-ring/)共 225 次请求，3,600 个生成位置的 ID 和分数与原版一致。全程异步上传将 512 Token 首 Token 延迟分别缩短 4.6% 和 6.4%，解码速度变化方向相反。保留实验入口，默认策略不变。
 
 **原生 MXFP8 实验（2026-12-29）**　[隔离构建、测速与逐题结果](../replays/evidence/graph-checkpoint/qwen4-fp4-local/mx-tile/)显示 512 Token 首 Token 中位数为 2,130 毫秒，解码 48.30 Token/s。开发集与留出集合计由 493 降至 485 题正确，漏掉 Flare 采样前最高分答对的题目由 37 增至 44。精度不满足要求，未启用。AxonMill 139fe39 的分片校验重现了相同的执行计划。

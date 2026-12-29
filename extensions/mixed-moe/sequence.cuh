@@ -91,32 +91,36 @@ __global__ void causal_conv(B* history,const B* weights,const B* input,B* output
 
 // Grouped value attention: two adjacent value heads consume one Q/K head.
 // State is FP32, indexed by [value head, key channel, value channel].
-__global__ void delta_step(float* state,const B* qkv,const float* a,const float* b,
-                           const B* log_rate,const B* bias,const B* scale,const float* z,B* out) {
+// Each lane owns one FP32 state column across the current causal span.
+__global__ void delta_span(float* state,const B* qkv,const float* a,const float* b,
+                           const B* log_rate,const B* bias,const B* scale,const float* z,B* out,unsigned rows) {
     int h=blockIdx.x,i=threadIdx.x,ch=h*128+i;
     __shared__ float q[128],k[128];
-    float u=float(qkv[(h/2)*128+i]),v=float(qkv[2048+(h/2)*128+i]);
-    float nq=rsqrtf(block_sum<128>(u*u)+1.e-6f);
-    float nk=rsqrtf(block_sum<128>(v*v)+1.e-6f);
-    q[i]=u*nq*rsqrtf(128.f);
-    k[i]=v*nk;
-    __syncthreads();
-    float r=round_bf(a[h])+float(bias[h]);
-    float decay=expf(-expf(float(log_rate[h]))*(fmaxf(r,0.f)+log1pf(expf(-fabsf(r)))));
     float* col=state+h*16384+i;
-    float predicted=0;
-    for (int j=0;j<128;++j) predicted+=k[j]*(col[128*j]*decay);
-    float correction=(float(qkv[4096+ch])-predicted)*round_bf(sigmoid(round_bf(b[h])));
-    float value=0;
-    for (int j=0;j<128;++j) {
-        float next=col[128*j]*decay+k[j]*correction;
-        col[128*j]=next;
-        value+=q[j]*next;
+    for (unsigned row=0;row<rows;++row) {
+        float u=float(qkv[(h/2)*128+i]),v=float(qkv[2048+(h/2)*128+i]);
+        float nq=rsqrtf(block_sum<128>(u*u)+1.e-6f);
+        float nk=rsqrtf(block_sum<128>(v*v)+1.e-6f);
+        q[i]=u*nq*rsqrtf(128.f);
+        k[i]=v*nk;
+        __syncthreads();
+        float r=round_bf(a[h])+float(bias[h]);
+        float decay=expf(-expf(float(log_rate[h]))*(fmaxf(r,0.f)+log1pf(expf(-fabsf(r)))));
+        float predicted=0;
+        for (int j=0;j<128;++j) predicted+=k[j]*(col[128*j]*decay);
+        float correction=(float(qkv[4096+ch])-predicted)*round_bf(sigmoid(round_bf(b[h])));
+        float value=0;
+        for (int j=0;j<128;++j) {
+            float next=col[128*j]*decay+k[j]*correction;
+            col[128*j]=next;
+            value+=q[j]*next;
+        }
+        value=round_bf(value);
+        float norm=rsqrtf(block_sum<128>(value*value)/128+1.e-6f);
+        float gate=round_bf(z[ch]);
+        out[ch]=__float2bfloat16(round_bf(float(scale[i])*round_bf(value*norm))*sigmoid(gate));
+        qkv+=8192; a+=32; b+=32; z+=4096; out+=4096;
     }
-    value=round_bf(value);
-    float norm=rsqrtf(block_sum<128>(value*value)/128+1.e-6f);
-    float gate=round_bf(z[ch]);
-    out[ch]=__float2bfloat16(round_bf(float(scale[i])*round_bf(value*norm))*sigmoid(gate));
 }
 
 template<class T> __global__ void rotate_heads(const float* raw,const B* scale,T* result,int stride,int pos,float theta) {

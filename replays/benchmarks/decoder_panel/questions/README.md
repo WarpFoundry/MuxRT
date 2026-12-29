@@ -102,3 +102,17 @@ For equal top scores it picks the lowest token ID among the returned ties.
 Each request must have one completion, zero prefix hits and zero drafts
 offered. Neither stream is a matched greedy reference. Do not pass these
 diagnostics to the release scorer.
+
+Use the same sampled reference file to compare two native response streams.
+
+```sh
+bash "$tool/compare-flare-probes.sh" "$PANEL" probe.jsonl control.jsonl candidate.jsonl
+```
+
+`all` counts correct answers retained, lost or gained across the panel.
+`reference_correct` restricts the same counts to items answered correctly
+by the highest raw alternative. Its two subdivisions separate unique
+winners from ties without excluding any items. `agreement` compares
+token equality to the raw winner, including incorrect answers. Lost
+agreement on an incorrect answer can accompany improved accuracy.
+Only aggregate counts and source hashes leave the local scoring process.

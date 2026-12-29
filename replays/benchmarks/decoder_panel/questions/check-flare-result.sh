@@ -28,7 +28,7 @@ STUB
 chmod +x "$tmp/curl"
 snapshot() { PATH="$tmp:$PATH" bash check-reference.sh 1 reference; }
 if snapshot >/dev/null 2>&1;then echo 'accepted sampled profile' >&2; exit 1;fi
-jq '.data[0].flare |= (.sampling_defaults.top_k=1 | .sampling_ranges.temperature.min=0 |
+jq '.data[0].flare |= (.sampling_defaults.top_k=1 | del(.sampling_ranges.temperature) | .sampling_defaults.temperature=1 |
     .sampling_ranges.top_p.max=1)' "$tmp/models" >"$tmp/greedy"
 mv "$tmp/greedy" "$tmp/models"
 if snapshot >/dev/null 2>&1;then echo 'accepted drafts' >&2;exit 1;fi

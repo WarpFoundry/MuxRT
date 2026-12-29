@@ -150,6 +150,12 @@ gaps. A maximum over available rows can underestimate the peak.
 
 ### When the signed core clamps sampling
 
+Strict Qwen4 timing and question runs request top-k 1, top-p 1 and
+temperature 1 from Flare. This keeps only the highest-scoring candidate
+without rescaling logits. [Helios validates positive temperatures](https://github.com/NVIDIA/hyperflare-inference/blob/22853e7540442a10958619f8ce3394e18d464ea2/helios/src/model.rs#L263-L275).
+MuxRT uses its native greedy mode. Both Flare clients check the returned
+ID and score against the top entry and reject changes to clamp counters.
+
 The `flare` command checks the model identity, sampling limits, concurrency
 and draft limit before issuing timed requests. On the pinned 0.7.8 core it
 rejects the run. After an explicitly authorized diagnostic launch, use

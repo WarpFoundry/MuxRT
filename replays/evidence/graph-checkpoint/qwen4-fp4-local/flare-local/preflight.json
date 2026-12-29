@@ -88,7 +88,6 @@
     "decode"
   ],
   "unavailable_sampling": {
-    "temperature": 0,
     "top_k": 1,
     "top_p": 1
   },

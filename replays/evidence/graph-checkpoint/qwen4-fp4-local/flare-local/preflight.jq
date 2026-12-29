@@ -21,6 +21,6 @@ then error("expected verified single-rank graphs matching the model contract") e
   missing_plain_graphs:([ "init","prefill","decode" ] | map(. as $kind |
     select(any($graphs[]; .kind==$kind and
       (.speculation_enabled==false or .speculation_enabled==null))|not))),
-  unavailable_sampling:({temperature:0,top_k:1,top_p:1}|to_entries|
+  unavailable_sampling:({temperature:1,top_k:1,top_p:1}|to_entries|
     map(. as $item|select(($s|permits($item.key;$item.value))|not))|from_entries)
 } | .eligible_for_live_check=(.missing_plain_graphs==[] and .unavailable_sampling=={})

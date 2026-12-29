@@ -284,7 +284,7 @@ fn main() -> Result<()> {
  let before=if diagnostic {None} else {Some(snapshot(&client,base)?)};
  let mut pending=Vec::new();
  capture(&mut pending,engine,round.parse()?,|p,_|{
- let mut body=json!({"model":"reference","prompt":p,"temperature":0,"top_k":1,"top_p":1,"max_tokens":16,"ignore_eos":true,"stream":true,"logprobs":1,"return_tokens_as_token_ids":true,"stream_options":{"include_usage":true}});
+ let mut body=json!({"model":"reference","prompt":p,"temperature":1,"top_k":1,"top_p":1,"max_tokens":16,"ignore_eos":true,"stream":true,"logprobs":1,"return_tokens_as_token_ids":true,"stream_options":{"include_usage":true}});
  if diagnostic {
      body["temperature"]=json!(0.7);
      body["top_k"]=json!(20);
@@ -324,8 +324,10 @@ mod tests {
         assert!(validate_reference(&models, &off).is_err());
         let f = &mut models["data"][0]["flare"];
         f["sampling_defaults"]["top_k"] = json!(1);
-        f["sampling_ranges"]["temperature"]["min"] = json!(0);
+        f["sampling_ranges"]["temperature"]["max"] = json!(0.9);
         f["sampling_ranges"]["top_p"]["max"] = json!(1);
+        assert!(validate_reference(&models, &off).is_err());
+        models["data"][0]["flare"]["sampling_ranges"]["temperature"]["max"] = json!(1);
         let baseline = validate_reference(&models, &off).unwrap();
         for bad in [metrics, "", &off.replacen(" 11", " nan", 1),
                     &format!("{off}\n{}", off.lines().next().unwrap()),

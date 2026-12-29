@@ -13,7 +13,7 @@ case $(sha256sum <"$panel"|cut -d' ' -f1) in
   *) echo 'unknown question panel' >&2;exit 2 ;;
 esac
 jq -c '.rows[]|{id,tokens}' "$panel" | while IFS= read -r row;do
-    jq -c --arg model "$model" '{model:$model,prompt:.tokens,temperature:0,top_k:1,top_p:1,
+    jq -c --arg model "$model" '{model:$model,prompt:.tokens,temperature:1,top_k:1,top_p:1,
         max_tokens:1,ignore_eos:true,stream:false,logprobs:1,return_tokens_as_token_ids:true}' <<<"$row" |
         curl -q --noproxy '*' --max-time 360 --fail-with-body -sS -H 'Content-Type: application/json' \
             --data-binary @- "http://127.0.0.1:$port/v1/completions" |

@@ -27,10 +27,10 @@ non-speculative startup configuration.
 The [service profile](service.json) fixes top-k at 20 and limits temperature
 to 0.7–1.0 and top-p to 0.8–0.95. The [counters](metrics.txt) recorded
 11 clamps for each setting. In the [first completion](smoke.json), the
-request asked for greedy output. Both engines returned 11751 and 13.
+historical request used temperature 0, top-k 1 and top-p 1. Both engines returned 11751 and 13.
 Flare then sampled 11751 even though token 561 had a higher raw score.
 MuxRT selected 561. Flare accepted one draft in this request. The strict
-clients reject this profile before timing or scoring.
+clients now use [positive-temperature top-1](../../../../benchmarks/decoder_panel/q4-speed/#when-the-signed-core-clamps-sampling). The signed profile still rejects top-k 1 and top-p 1.
 
 ## Frozen single-token diagnostics
 

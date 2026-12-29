@@ -11,7 +11,7 @@ def permits($key;$v):
         ($r.min|type)=="number" and ($r.max|type)=="number" and $r.min<=$v and $v<=$r.max end;
 if .root!="nvidia/Qwen4-35B-A3B-FP4-Local" or $f.vocab_size!=248320 or $f.max_concurrency!=1
 then error("wrong model or service geometry")
-elif (permits("top_k";1) and permits("temperature";0) and permits("top_p";1))|not
+elif (permits("top_k";1) and permits("temperature";1) and permits("top_p";1))|not
 then error("server cannot honor the requested greedy settings")
 elif ($f.sampling_defaults | .min_p!=0 or .repetition_penalty!=1 or .presence_penalty!=0 or .frequency_penalty!=0)
 then error("non-neutral or missing sampling defaults")

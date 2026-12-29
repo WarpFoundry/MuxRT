@@ -1,0 +1,1 @@
+jq: error (at <stdin>:1): unexpected reply: {"error":"worker timed out during open_tick after 300000 ms","error_kind":"worker_failure","id":"304","plan":"Qwen4-35B-A3B-FP4-Local@c63e807effc78a99caa25efe64299da657952245958a84e00633dcc0bf7d7744@cuda:GPU-0"}

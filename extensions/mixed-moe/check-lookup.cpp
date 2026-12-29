@@ -14,6 +14,26 @@ int main(int argc, char** argv) try {
         ids.push_back(i==127 || i==128 || i==255 ? 248044 : (i*32771u+248045u)%248320u);
     const auto initial=lookup.initial();
     const auto all=lookup.gather(initial,ids.data(),ids.size());
+    // The request can release its input buffer before the layer consumes
+    // the result. Neither discarded work nor a failed read owns the history.
+    auto input=ids;
+    auto pending=lookup.prepare(initial,input.data(),input.size());
+    std::fill(input.begin(),input.end(),248320);
+    auto prepared=pending.get();
+    if (prepared.indices!=all.indices || prepared.weights!=all.weights ||
+        prepared.scales!=all.scales || prepared.next.previous!=all.next.previous)
+        throw std::runtime_error("prepared lookup differs from serial lookup");
+    { auto discarded=lookup.prepare(initial,ids.data(),8); }
+    try {
+        lookup.prepare(initial,input.data(),8).get();
+        throw std::runtime_error("invalid prepared ID accepted");
+    } catch (const std::invalid_argument&) {}
+    try {
+        lookup.prepare(initial,ids.data(),513);
+        throw std::runtime_error("oversized grant accepted");
+    } catch (const std::invalid_argument&) {}
+    if (initial.previous!=lookup.initial().previous)
+        throw std::runtime_error("lookup modified caller history");
     if (argc==4) {
         std::ofstream rows(argv[3],std::ios::binary);
         rows.exceptions(std::ios::badbit|std::ios::failbit);

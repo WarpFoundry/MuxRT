@@ -3,6 +3,7 @@
 #pragma once
 #include "layout.hpp"
 #include <cmath>
+#include <future>
 
 namespace mixed_moe {
 class Lookup {
@@ -66,6 +67,16 @@ public:
     }
     float global_scale() const { return scale_; }
     History initial() const { return {std::vector<uint32_t>(factors_.size()-1,stop_)}; }
+
+    // The caller owns the table until the future is joined. Snapshot the
+    // sequence inputs so a failed or discarded read cannot advance history.
+    std::future<Batch> prepare(History history, const uint32_t* ids, size_t count) const {
+        check(ids && count && count<=512);
+        return std::async(std::launch::async | std::launch::deferred,
+            [this,history=std::move(history),tokens=std::vector<uint32_t>(ids,ids+count)] {
+                return gather(history,tokens.data(),tokens.size());
+            });
+    }
 
     Batch gather(const History& state, const uint32_t* ids, size_t count) const {
         check(ids && count && state.previous.size()+1==factors_.size() &&

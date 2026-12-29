@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Parallel input preparation](parallel-input/) covers reversed run order, scored continuation and cancellation.
+
 The [recurrent span replay](recurrent-span/) saves 13,440 launches for a 512-token prompt.
 
 The [bounded upload trials](upload-ring/) improved first-token latency with inconsistent decode results.

@@ -143,11 +143,19 @@ public:
     }
 private:
     void step(Session& s,const uint32_t* ids,size_t rows,bool a4_prefill,bool readout) {
-        auto lookup=ple_->table.gather(s.history_,ids,rows);
+        // Only the second layer consumes sparse inputs. Start one read for
+        // the current grant while the worker prepares the first layer.
+        Lookup::Batch lookup;
+        std::future<Lookup::Batch> pending;
+        if (rows>=tile_rows) pending=ple_->table.prepare(s.history_,ids,rows);
+        else lookup=ple_->table.gather(s.history_,ids,rows);
         auto& w=work_;
         std::vector<B> embeddings(rows*8192);
         auto& table=layout_.tensor("model.language_model.embed_tokens.weight");
+        constexpr size_t window=32;
         for (size_t r=0;r<rows;r++) {
+            if (rows>=tile_rows && r%window==0)
+                for (size_t j=r;j<std::min(rows,r+window);++j) table.prefetch_row(ids[j]);
             B* x=embeddings.data()+r*8192;
             table.row(ids[r],x,4096);
             for(int j=1;j<4;j++) std::copy_n(x,2048,x+j*2048);
@@ -156,6 +164,7 @@ private:
         unsigned linear=0,full=0;
         for (size_t i=0;i<layers_.size();++i) {
             auto& layer=layers_[i];
+            if (i==1 && pending.valid()) lookup=pending.get();
             const bool last=i+1==layers_.size();
             for (size_t r=0;r<rows;r+=tile_rows) {
                 unsigned n=std::min<size_t>(tile_rows,rows-r);

@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [MXFP8 Tensor Core experiment](mx-tile/) lost previously correct answers and is excluded from the default worker.
+
 The [full-tile dispatch replay](full-dispatch/) covers grouped BF16 and MXFP8 projection grids.
 
 The [lookup and convolution replay](lookup-tiles/) compares two tiled runs with a fresh control.

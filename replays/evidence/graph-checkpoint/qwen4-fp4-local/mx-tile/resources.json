@@ -1,0 +1,26 @@
+[
+  {
+    "arm": "mx-5",
+    "samples": 645,
+    "peak_mib": 14274,
+    "rss_mib": 5627.67578125,
+    "peak_swap": 0,
+    "missing": 2
+  },
+  {
+    "arm": "mx-questions",
+    "samples": 1972,
+    "peak_mib": 14274,
+    "rss_mib": 6673.41015625,
+    "peak_swap": 0,
+    "missing": 17
+  },
+  {
+    "arm": "mx-holdout",
+    "samples": 2018,
+    "peak_mib": 14274,
+    "rss_mib": 6675.296875,
+    "peak_swap": 0,
+    "missing": 11
+  }
+]

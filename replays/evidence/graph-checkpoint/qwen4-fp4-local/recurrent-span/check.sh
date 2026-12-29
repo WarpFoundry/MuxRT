@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-for arm in span5 base5;do
+for arm in span5 base5 ahead5;do
     bash ../../../../benchmarks/decoder_panel/q4-speed/probe-report.sh \
         <(gzip -dc ../flare-local/flare.jsonl.gz) <(gzip -dc "$arm.jsonl.gz") |
         cmp - "$arm.json"
@@ -34,3 +34,12 @@ jq -e --slurpfile ref ../full-dispatch/accuracy.json --arg digest "$(jq -r .work
     (.panels|length)==2 and all(.panels[];.unchanged==384 and .control==.candidate) and
     all(range(2);. as $i | $ref[0].panels[$i].candidate.responses_sha256==$ref[0].diagnostics[$i].muxrt_sha256)
 ' accuracy.json
+jq -ne --slurpfile a <(gzip -dc span5.jsonl.gz) --slurpfile b <(gzip -dc aheadtraced.jsonl.gz) '
+    def output: map([.prompt,.result.ids,.result.token_logprobs]);
+    ($a[:9]|output)==($b|output)'
+jq -e --slurpfile ref device.json '
+    def work: map([.prompt_tokens,.device.kernels,.device.h2d.bytes,.device.d2h.bytes]);
+    work==($ref[0]|work)' ahead-device.json
+awk '{s+=$1} END{printf "%.0f\n",s}' ahead-gaps.tsv | cmp - <(jq -r '.[2].device.idle_ns' ahead-device.json)
+awk '{s+=$1;n+=$2} END{printf "%.0f %.0f\n",s,n}' ahead-kernels.tsv |
+    cmp - <(jq -r '.[2].device|"\(.kernel_sum_ns) \(.kernels)"' ahead-device.json)

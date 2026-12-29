@@ -60,3 +60,23 @@ respectively still regressed. Both processes peaked at a sampled 14,274 MiB
 of GPU memory. The [development](questions-resources.json) and
 [holdout](holdout-resources.json) summaries count incomplete samples under
 missing. Source file digests passed before the series and after both panels.
+
+## Expert read-ahead trial
+
+After routing, the experimental worker hints the next four selected expert
+triples to the file system, skipping resident and host-backed images. The
+default worker stays unchanged. To rebuild, apply the patch to a separate
+checkout of 1107b1a4 before following the same service procedure.
+
+```bash
+gzip -dc "$EVIDENCE/ahead.patch.gz" | patch --fuzz=0 -p1
+```
+
+The [five rounds](ahead5.json) measured first-token latency of 169.07,
+765.63 and 2416.90 ms and decode rates of 55.50, 53.46 and 43.95 tokens/s.
+All 720 generated positions matched the original scores and IDs.
+The [trace](ahead-device.json) had the same transfer sizes in aggregate
+and the same kernel counts. Idle time preceding 398 expert uploads in the
+512-token case increased from 654.04 to 668.52 ms. The trial provides
+no evidence for enabling this policy. The frozen panels above apply only
+to the default span binary.

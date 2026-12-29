@@ -104,7 +104,7 @@ fn mux(reader: &mut impl BufRead, id: &str, n: usize, start: u64) -> Result<Valu
     unreachable!()
 }
 
-fn flare(reader: impl BufRead, n: usize, start: u64) -> Result<Value> {
+fn flare(reader: impl BufRead, n: usize, start: u64, diagnostic: bool) -> Result<Value> {
     let mut arrivals = vec![];
     let mut ids = vec![];
     let mut usage = Value::Null;
@@ -147,8 +147,9 @@ fn flare(reader: impl BufRead, n: usize, start: u64) -> Result<Value> {
                 ensure!(
                     id < 248320
                         && score <= 0.
-                        && lp["top_logprobs"][0][key].as_f64() == Some(score),
-                    "invalid greedy result"
+                        && (diagnostic || lp["top_logprobs"][0].as_object().is_some_and(|top|
+                            top.len()==1 && top.get(key).and_then(Value::as_f64)==Some(score))),
+                    "invalid ID or log probability"
                 );
                 ids.push(id);
                 scores.push(score);
@@ -164,7 +165,7 @@ fn flare(reader: impl BufRead, n: usize, start: u64) -> Result<Value> {
             ensure!(
                 timings["prompt_n"] == n && timings["cache_n"] == 0 && timings["predicted_n"] == 16
             );
-            ensure!(timings.get("draft_n").is_none_or(|v| v == 0));
+            ensure!(diagnostic || timings.get("draft_n").is_none_or(|v| v == 0));
             for k in ["prompt_ms", "predicted_ms"] {
                 ensure!(timings[k].as_f64().is_some_and(|v| v > 0.));
             }
@@ -207,6 +208,32 @@ fn capture(
     Ok(())
 }
 
+fn validate_reference(models:&Value,metrics:&str)->Result<()> {
+    let matching: Vec<_>=models["data"].as_array().context("missing models")?
+        .iter().filter(|m|m["id"]=="reference").collect();
+    ensure!(matching.len()==1 && matching[0]["root"]=="nvidia/Qwen4-35B-A3B-FP4-Local",
+        "wrong reference model");
+    let profile=&matching[0]["flare"];
+    ensure!(profile["vocab_size"]==248320 && profile["max_concurrency"]==1,"wrong service geometry");
+    for (key,value) in [("top_k",1.),("top_p",1.),("temperature",0.)] {
+        let range=&profile["sampling_ranges"][key];
+        let ok=if range.is_null() {
+            profile["sampling_defaults"][key].as_f64()==Some(value)
+        } else {
+            range["min"].as_f64().is_some_and(|x|x<=value) &&
+            range["max"].as_f64().is_some_and(|x|x>=value)
+        };
+        ensure!(ok,"reference would clamp {key}, use probe-flare for diagnostics only");
+    }
+    let mut drafts=metrics.lines().map(str::split_whitespace)
+        .filter_map(|mut fields|match fields.next() {
+            Some("flare_speculative_draft_tokens")=>Some(fields.next()),
+            _=>None
+        });
+    ensure!(drafts.next()==Some(Some("0")) && drafts.next().is_none(),"missing or nonzero draft limit");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice(){
@@ -222,20 +249,23 @@ fn main() -> Result<()> {
  ensure!(reader.fill_buf()?.is_empty());
  Ok(())
  }
- [engine,round,host,dep] if engine=="muxrt"=>{
+ [engine,round,host,dep] if engine=="muxrt" || engine=="probe-muxrt"=>{
+ let round:usize=round.parse()?;
+ let rounds=if engine=="probe-muxrt" {ensure!((1..=8).contains(&round));0..round}
+     else {ensure!(round<8);round..round+1};
  let name:Value=serde_json::from_slice(&fs::read(format!("{dep}/package/muxrt_model.json"))?)?;
  let mut child=Command::new(host).args(["run",&format!("{dep}/deploy.json")])
  .env("MUXRT_MEASURE_WORKER_STEPS","1").env("MUXRT_LOCAL_STORAGE","reference")
  .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
  let mut writer=child.stdin.take().unwrap();
  let mut reader=BufReader::new(child.stdout.take().unwrap());
- let result=capture(engine,round.parse()?,|p,id|{
+ let result=rounds.into_iter().try_for_each(|r|capture(engine,r,|p,id|{
  let body=json!({"id":id,"task":"generate","model":name["model"],"trace":true,"input":{"input_ids":p,"max_new_tokens":16,"return_logprobs":true,"stream":true,"temperature":0,"top_k":1}}).to_string();
  let start=device::clock_ns()?;
  writeln!(writer,"{body}")?;
  writer.flush()?;
  mux(&mut reader,&id,p.as_array().unwrap().len(),start)
- });
+ }));
  drop(writer);
  drop(reader);
  let status=child.wait()?;
@@ -243,23 +273,49 @@ fn main() -> Result<()> {
  ensure!(status.success(),"host failed {status}");
  Ok(())
  }
- [engine,round,port] if engine=="flare"=>{
+ [engine,round,port] if engine=="flare" || engine=="probe-flare"=>{
+ let diagnostic=engine=="probe-flare";
  let client=Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(600)).build()?;
  let url=format!("http://127.0.0.1:{}/v1/completions",port.parse::<u16>()?);
+ if !diagnostic {
+     let base=url.trim_end_matches("/v1/completions");
+     let models=client.get(format!("{base}/v1/models")).send()?.error_for_status()?.json()?;
+     let metrics=client.get(format!("{base}/metrics")).send()?.error_for_status()?.text()?;
+     validate_reference(&models,&metrics)?;
+ }
  capture(engine,round.parse()?,|p,_|{
- let req=client.post(&url).json(&json!({"model":"reference","prompt":p,"temperature":0,"top_k":1,"top_p":1,"max_tokens":16,"ignore_eos":true,"stream":true,"logprobs":1,"return_tokens_as_token_ids":true,"stream_options":{"include_usage":true}})).build()?;
+ let mut body=json!({"model":"reference","prompt":p,"temperature":0,"top_k":1,"top_p":1,"max_tokens":16,"ignore_eos":true,"stream":true,"logprobs":1,"return_tokens_as_token_ids":true,"stream_options":{"include_usage":true}});
+ if diagnostic {
+     body["temperature"]=json!(0.7);
+     body["top_k"]=json!(20);
+     body["top_p"]=json!(0.95);
+     body["seed"]=json!(0);
+ }
+ let req=client.post(&url).json(&body).build()?;
  let start=device::clock_ns()?;
  let resp=client.execute(req)?.error_for_status()?;
- flare(BufReader::new(resp),p.as_array().unwrap().len(),start)
+ flare(BufReader::new(resp),p.as_array().unwrap().len(),start,diagnostic)
  })
  }
- _=>anyhow::bail!("muxrt ROUND HOST DEPLOY_DIR | flare ROUND PORT | device ARM.jsonl WORKER.tsv OUTPUT_BYTES | device-report PAIRS.tsv | report RUN.jsonl | check-trace TRACE.jsonl"),
+ _=>anyhow::bail!("muxrt ROUND HOST DEPLOY_DIR | probe-muxrt COUNT HOST DEPLOY_DIR | flare ROUND PORT | probe-flare ROUND PORT | device ARM.jsonl WORKER.tsv OUTPUT_BYTES | device-report PAIRS.tsv | report RUN.jsonl | check-trace TRACE.jsonl"),
  }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reject_clamped_or_drafting_service() {
+        let mut models=json!({"data":[{"id":"reference","root":"nvidia/Qwen4-35B-A3B-FP4-Local",
+           "flare":{"vocab_size":248320,"max_concurrency":1,
+           "sampling_defaults":{"top_k":1,"top_p":1},"sampling_ranges":{"temperature":{"min":0,"max":1}}}}]});
+        let off="flare_speculative_draft_tokens 0";
+        validate_reference(&models,off).unwrap();
+        assert!(validate_reference(&models,"").is_err());
+        assert!(validate_reference(&models,"flare_speculative_draft_tokens 1").is_err());
+        models["data"][0]["flare"]["sampling_defaults"]["top_k"]=json!(20);
+        assert!(validate_reference(&models,off).is_err());
+    }
     #[test]
     fn stream_accounting() {
         let token = json!({"choices":[{"index":0,"logprobs":{"tokens":["token_id:32"],"token_logprobs":[-0.5],"top_logprobs":[{"token_id:32":-0.5}]}}]});
@@ -268,7 +324,7 @@ mod tests {
             "{}data: {usage}\n\ndata: [DONE]\n\n",
             format!("data: {token}\n\n").repeat(16)
         );
-        let parse = |s: &str| flare(s.as_bytes(), 16, device::clock_ns()?);
+        let parse = |s: &str| flare(s.as_bytes(), 16, device::clock_ns()?,false);
         assert_eq!(parse(&raw).unwrap()["ids"], json!(vec![32; 16]));
         let mut parsed = parse(&raw).unwrap();
         validate_scores(&parsed).unwrap();

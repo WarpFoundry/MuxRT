@@ -83,3 +83,22 @@ For two MuxRT plans on the same frozen split, use
 This reports gains, losses and changed incorrect answers separately.
 A gain on one question cannot hide a loss on another. Only the independent
 Flare comparison uses the release scorer.
+
+### Signed FP4-Local sampling diagnostic
+
+The strict runner checks the Flare model profile and draft limit before
+submitting questions. The tested core fixes top-k at 20 and rejects
+zero-draft startup. For this core, keep the entire sampled response and its
+five highest raw scores in a separate diagnostic file. Use the same frozen
+panel and the complete MuxRT response stream for that split.
+
+```sh
+bash "$tool/probe-flare-sampling.sh" "$PORT" "$PANEL" >probe.jsonl
+bash "$tool/summarize-flare-probe.sh" "$PANEL" probe.jsonl "$MUXRT_RESPONSES"
+```
+
+The summary reports the sampled answer and highest raw score independently.
+For equal top scores it picks the lowest token ID among the returned ties.
+Each request must have one completion, zero prefix hits and zero drafts
+offered. Neither stream is a matched greedy reference. Do not pass these
+diagnostics to the release scorer.

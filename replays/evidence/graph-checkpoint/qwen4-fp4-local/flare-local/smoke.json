@@ -1,0 +1,105 @@
+{
+  "diagnostic": true,
+  "requested": {
+    "model": "reference",
+    "prompt": [
+      760,
+      6511,
+      314,
+      9338,
+      369
+    ],
+    "temperature": 0,
+    "top_k": 1,
+    "top_p": 1,
+    "max_tokens": 4,
+    "ignore_eos": true,
+    "stream": false,
+    "logprobs": 1,
+    "return_tokens_as_token_ids": true
+  },
+  "flare": {
+    "object": "text_completion",
+    "model": "reference",
+    "choices": [
+      {
+        "index": 0,
+        "text": " Paris. Paris is",
+        "logprobs": {
+          "tokens": [
+            "token_id:11751",
+            "token_id:13",
+            "token_id:11751",
+            "token_id:369"
+          ],
+          "token_logprobs": [
+            -1.3466434478759766,
+            -0.5978183746337891,
+            -2.265371322631836,
+            -0.056880950927734375
+          ],
+          "top_logprobs": [
+            {
+              "token_id:11751": -1.3466434478759766
+            },
+            {
+              "token_id:13": -0.5978183746337891
+            },
+            {
+              "token_id:561": -1.577871322631836
+            },
+            {
+              "token_id:369": -0.056880950927734375
+            }
+          ],
+          "text_offset": [
+            0,
+            6,
+            7,
+            13
+          ]
+        },
+        "finish_reason": "length"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 5,
+      "completion_tokens": 4,
+      "total_tokens": 9,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 5,
+      "prompt_ms": 72.356181,
+      "prompt_per_token_ms": 14.471236200000002,
+      "prompt_per_second": 69.1025967774612,
+      "predicted_n": 4,
+      "predicted_ms": 67.341064,
+      "predicted_per_token_ms": 22.447021333333335,
+      "predicted_per_second": 44.549340651938614,
+      "draft_n": 1,
+      "draft_n_accepted": 1
+    }
+  },
+  "muxrt": {
+    "expert_bytes": 2303852544,
+    "hits": 6230,
+    "loads": 1302,
+    "logits": [
+      16.964611053466797,
+      20.94382095336914,
+      16.281972885131836,
+      17.183353424072266
+    ],
+    "token_ids": [
+      11751,
+      13,
+      561,
+      6511
+    ],
+    "verified_positions": 4
+  }
+}

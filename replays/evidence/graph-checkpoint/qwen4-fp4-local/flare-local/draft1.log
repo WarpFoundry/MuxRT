@@ -1,0 +1,31 @@
+Signing key accepted for nvidia.
+
+[ PENDING  ] Prepare model.  0.0s
+[    OK    ] Prepare model.  1 rank  0.0s
+[ PENDING  ] Initialize GPU.  0.0s
+[    OK    ] Initialize GPU.  GPU 0 · SM120  0.4s
+[ PENDING  ] Allocate model memory.  0.0s
+[    OK    ] Allocate model memory.  7.1 GiB GPU · 0.0 GiB host (overlapping)  0.0s
+[ PENDING  ] Load weights.  0.0s
+[    OK    ] Load weights.  5.9 GiB  2.3s
+[ PENDING  ] Prepare kernels.  0.0s
+[    OK    ] Prepare kernels.  941 kernels · stack 96 B (max 96 B in _score_representatives_tiled_kernel, recorded 1024 B)  0.3s
+[ PENDING  ] Prepare execution.  0.0s
+[    OK    ] Prepare execution.  concurrency 1 · 23 graphs uploaded  0.4s
+[ PENDING  ] Prepare embedding tables.  0.0s
+[    OK    ] Prepare embedding tables.  1.2 GiB · disk weights, RAM scales · next RAM table at 9.54 GiB  0.0s
+[ PENDING  ] Plan cache.  0.0s
+[    OK    ] Plan cache.  per GPU: 7.20 GiB loaded · 0.13 GiB cache budget · KV target 4096 tokens · 64 KV pages · 0 shared snapshot slots  0.0s
+[ PENDING  ] Allocate cache.  0.0s
+[    OK    ] Allocate cache.  0.1 GiB · 4096 KV tokens · 0 shared snapshot slots · limited by token limit  0.0s
+[ PENDING  ] Prepare async transfers.  0.0s
+[    OK    ] Prepare async transfers.  1 channel · 7.45 GiB VRAM pool · 7.74 GiB RAM pool · 15.00 GiB extents (RAM offload)  1.8s
+[ PENDING  ] Read model configuration.  0.0s
+[    OK    ] Read model configuration.  nvidia/Qwen4-35B-A3B-FP4-Local  0.0s
+[ PENDING  ] Load tokenizer.  0.0s
+[    OK    ] Load tokenizer.  tokenizer ready  0.0s
+[ PENDING  ] Start server.  0.0s
+[    OK    ] Start server.  http://127.0.0.1:18789  5.8s
+[    OK    ] Startup complete.  21.7s
+[ PENDING  ] Shut down server.  0.0s
+[    OK    ] Shut down server.  0.6s

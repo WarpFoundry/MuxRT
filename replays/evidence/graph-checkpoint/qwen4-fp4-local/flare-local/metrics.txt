@@ -1,0 +1,8 @@
+flare_sampling_parameter_clamped_total{parameter="temperature"} 11
+flare_sampling_parameter_clamped_total{parameter="top_p"} 11
+flare_sampling_parameter_clamped_total{parameter="top_k"} 11
+flare_sampling_parameter_clamped_total{parameter="min_p"} 0
+flare_sampling_parameter_clamped_total{parameter="repetition_penalty"} 0
+flare_sampling_parameter_clamped_total{parameter="presence_penalty"} 0
+flare_sampling_parameter_clamped_total{parameter="frequency_penalty"} 0
+flare_speculative_draft_tokens 1

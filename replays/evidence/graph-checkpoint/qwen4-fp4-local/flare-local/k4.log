@@ -1,0 +1,5 @@
+Signing key accepted for nvidia.
+
+[ PENDING  ] Prepare model.  0.0s
+[  FAILED  ] Prepare model.  0.0s
+Error: rank 0 lacks init graph within selected generation geometry

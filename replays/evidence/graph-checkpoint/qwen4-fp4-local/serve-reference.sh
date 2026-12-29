@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One independent Flare server. Leave publisher acceptance to the CLI.
 set -euo pipefail
-[[ $# == 4 ]] || { echo "expected FLARE CHECKPOINT CORE_DIRECTORY PORT" >&2; exit 2; }
+[[ $# == 5 && $1 == --diagnostic ]] || { echo "This signed core only supports the diagnostic. Expected --diagnostic FLARE CHECKPOINT CORE_DIRECTORY PORT" >&2; exit 2; }
+shift
 here=$(dirname "$(realpath -e "$0")")
 flare=$(realpath -e "$1")
 source_dir=$(realpath -e "$2")
@@ -25,6 +26,6 @@ cmp "$here/deployment.json" "$session/contract.json"
     --publisher-keys "$source_dir/publisher.json" --trust-store "$session/trust.toml" \
     --verify-weights --deployment gb202-tp1-pool --offline --no-advertise \
     --host 127.0.0.1 --port "$port" --served-model-name reference \
-    --max-concurrency 1 --mtp-draft-tokens 0 --kv-cache-limit 2048 --kv-cache-extend off \
+    --max-concurrency 1 --mtp-draft-tokens 1 --kv-cache-limit 4096 --kv-cache-extend off \
     --prefix-cache-memory 0 --prefix-cache-disk-limit 0 --lossless-kv-compression off \
     --embedding-table-storage disk --embedding-table-cache-size 0

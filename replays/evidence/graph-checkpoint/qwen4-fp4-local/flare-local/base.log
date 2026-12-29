@@ -1,0 +1,5 @@
+Signing key accepted for nvidia.
+
+[ PENDING  ] Prepare model.  0.0s
+[  FAILED  ] Prepare model.  0.0s
+Error: KV limit of 2048 tokens cannot hold one prepared prefill chunk of 4096 tokens

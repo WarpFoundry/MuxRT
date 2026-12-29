@@ -127,3 +127,28 @@ If a process disappears or a counter cannot be read, the row retains the
 available per-process values, records the affected PID in `missing` and
 leaves aggregate fields null. Inspect incomplete samples and timestamp
 gaps. A maximum over available rows can underestimate the peak.
+
+### When the signed core clamps sampling
+
+The `flare` command checks the model identity, sampling limits, concurrency
+and draft limit before issuing timed requests. On the pinned 0.7.8 core it
+rejects the run. After an explicitly authorized diagnostic launch, use
+`q4-speed probe-flare 0 "$PORT"` for a separate trace with temperature 0.7,
+top-k 20, top-p 0.95 and seed 0. The engine label is `probe-flare`.
+Paired reports reject this label. Requesting a greedy configuration without
+checking the server can silently produce sampled completions.
+
+For an unmatched local comparison retain a single warm process per engine.
+Start Flare separately, collect the five rounds, then stop it before
+launching MuxRT. Each round still repeats the six warmups. The diagnostic
+report verifies the prompt IDs and uses only the remaining three requests.
+The service processes and the order differ from the release protocol.
+
+```sh
+for round in 0 1 2 3 4; do
+  target/release/q4-speed probe-flare "$round" "$PORT"
+done > flare-probe.jsonl
+# Stop Flare and wait for the GPU to be free.
+target/release/q4-speed probe-muxrt 5 "$HOST" "$DEPLOY_DIR" > muxrt-probe.jsonl
+bash probe-report.sh flare-probe.jsonl muxrt-probe.jsonl
+```

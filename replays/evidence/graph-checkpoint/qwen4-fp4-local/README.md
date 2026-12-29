@@ -1,13 +1,13 @@
-# Qwen4 FP4-Local · comparison pending
+# Qwen4 FP4-Local · matched comparison pending
 
 The [development plan](../../../../docs/development-plan.md#当前研发目标2026-12-27)
 defines the completion criteria. This directory records the checks performed
-on 2026-12-27. No paired performance or quality result exists yet.
+on 2026-12-27 and the [local Flare run](flare-local/) on 2026-12-29. The signed core constrains sampling and speculative decoding. Matched results remain unavailable.
 
 | Check | Evidence | Status |
 |---|---|---|
 | Original checkpoint | All nine local shard SHA-256 hashes match the [NVIDIA source revision](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/fffdb878884da620f04712f9f7c787ef8c5cd546). The local index lists 127,184 tensors and 34,306,570,716 bytes. | Source pinned |
-| Flare 0.7.8 | Verified the signed deployment and 23 files for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Text weight checks below, runtime output pending |
+| Flare 0.7.8 | Verified the signed deployment and 23 files for [gb202-tp1-pool](https://huggingface.co/nvidia/Qwen4-35B-A3B-FP4-Local/tree/cd5461b6225dc207b1a819463d19f44febb35c28). | Real text generated, diagnostic only |
 | MuxRT | The optional native CUDA plugin imports the pinned source and generates text. The default bundle tested earlier lacks this plugin. | Single-session tests below |
 | Accuracy and performance | Use the [frozen question panels](../../../benchmarks/decoder_panel/questions/) and [timing client](../../../benchmarks/decoder_panel/q4-speed/). Both engines must generate under matched settings. | Paired results pending |
 
@@ -736,14 +736,14 @@ before replacing the local layout path. The comparison requires a separate
 server process. From the repository root, the pinned launcher is
 
 ```sh
-bash replays/evidence/graph-checkpoint/qwen4-fp4-local/serve-reference.sh \
+bash replays/evidence/graph-checkpoint/qwen4-fp4-local/serve-reference.sh --diagnostic \
     "$FLARE" "$CHECKPOINT" "$CORE" 18789
 ```
 
 The launcher checks the Flare 0.7.8 binary hash, the local publisher file
 and the signed deployment contract. It isolates user defaults with an
-empty config, binds to loopback and selects one concurrent request, no
-drafts, a 2,048-token KV limit, disk embedding lookup without row retention,
+empty config, binds to loopback and selects one concurrent request, one
+draft, a 4,096-token KV limit, disk embedding lookup without row retention,
 and zero memory and disk prefix budgets. Capture the actual startup report
 including the selected memory pools and graph usage before comparing runs.
 

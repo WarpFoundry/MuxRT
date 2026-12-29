@@ -238,7 +238,7 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice(){
  [mode,path] if mode=="device-report"=>device::paired(path),
- [mode,path,trace,bytes] if mode=="device"=>device::inspect(path,trace,bytes.parse()?),
+ [mode,path,trace,bytes] if mode=="device" || mode=="device-legacy"=>device::inspect(path,trace,bytes.parse()?,mode=="device-legacy"),
  [mode,path] if mode=="report"=>report::summarize(&fs::read_to_string(path)?),
  [mode,path] if mode=="check-trace"=>{
  let mut reader=BufReader::new(fs::File::open(path)?);

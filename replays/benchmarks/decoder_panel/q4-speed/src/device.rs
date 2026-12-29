@@ -143,7 +143,7 @@ fn summarize(
     )
 }
 
-fn measure(rows: &[Value], trace: &str, output_bytes: u64) -> Result<Vec<Value>> {
+fn measure(rows: &[Value], trace: &str, output_bytes: u64, legacy: bool) -> Result<Vec<Value>> {
     ensure!(output_bytes > 0);
     ensure!(rows.len() == 9, "expected one complete arm");
     let round = rows[0]["round"].as_u64().context("missing round")? as usize;
@@ -201,7 +201,13 @@ fn measure(rows: &[Value], trace: &str, output_bytes: u64) -> Result<Vec<Value>>
             let steps = rows[6 + i % 3]["result"]["trace"]
                 .as_array()
                 .context("missing trace")?;
-            steps.iter().filter(|s| s["phase"] == "prefill").count()
+            let count = steps.iter().filter(|s| s["phase"] == "prefill").count();
+            ensure!(count > 0, "missing prefill grants");
+            if legacy {
+                count
+            } else {
+                1
+            }
         } else {
             1
         };
@@ -219,10 +225,10 @@ fn read_arm(path: &str) -> Result<Vec<Value>> {
         .collect::<Result<Vec<Value>, _>>()?)
 }
 
-pub fn inspect(path: &str, trace: &str, output_bytes: u64) -> Result<()> {
+pub fn inspect(path: &str, trace: &str, output_bytes: u64, legacy: bool) -> Result<()> {
     println!(
         "{}",
-        serde_json::to_string(&measure(&read_arm(path)?, trace, output_bytes)?)?
+        serde_json::to_string(&measure(&read_arm(path)?, trace, output_bytes, legacy)?)?
     );
     Ok(())
 }
@@ -256,7 +262,8 @@ pub fn paired(path: &str) -> Result<()> {
         } else {
             SCORES
         };
-        samples.extend(measure(&rows, trace, bytes).with_context(|| format!("reading {arm}"))?);
+        samples
+            .extend(measure(&rows, trace, bytes, false).with_context(|| format!("reading {arm}"))?);
         arms.extend(rows);
     }
     // Validate warmups, exact prompts, number of rounds and chronological arm order.

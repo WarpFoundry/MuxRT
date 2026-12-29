@@ -14,7 +14,7 @@ for arm in {0..9}; do
         {engine:$engine,round:$r,sample:$sample,warmup:($i<6),prompt:.samples[$sample].prompt,
          begin_ns:$start,end_ns:($start+500),result:{start_mono_ns:$start,
          ids:[range(16)|1],token_logprobs:[range(16)|-1],arrival_ns:[range(16)|20*.+15],
-         trace:[{phase:"prefill"}]}}' ../../../evidence/graph-checkpoint/hyperflare-baseline/samples.json >"$path.jsonl"
+         trace:[{phase:"prefill"},{phase:"prefill"}]}}' ../../../evidence/graph-checkpoint/hyperflare-baseline/samples.json >"$path.jsonl"
     jq -r 'select(.warmup==false) | .result.start_mono_ns as $s |
         ([$s+1,$s+2,1,32,"compute"],
          (range(16) as $i | ($s+20*$i) as $t |

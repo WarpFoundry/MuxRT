@@ -66,6 +66,7 @@ public:
     }
     unsigned hidden() const { return hidden_; }
     unsigned width() const { return width_; }
+    size_t replaceable() const { return capacity_-fixed_.size(); }
     size_t hits() const { return hits_; }
     size_t loads() const { return loads_; }
     size_t restores() const { return restores_; }
@@ -127,12 +128,68 @@ struct Route {
     float probability;
 };
 
+// A wave travels in kernel arguments. Its slot references stay valid
+// until the down projections are enqueued on the cache upload stream.
+struct ExpertWave {
+    static constexpr unsigned limit=16;
+    struct Job { Expert expert; size_t row,slot; };
+    Job jobs[limit];
+};
+static_assert(sizeof(ExpertWave)<3584);
+
+template<bool down>
+__global__ void round_wave(ExpertWave wave,const __nv_bfloat16* x,float* rounded) {
+    const auto& job=wave.jobs[blockIdx.y];
+    auto p=down ? job.expert.down : (blockIdx.z ? job.expert.up : job.expert.gate);
+    unsigned j=blockIdx.x*blockDim.x+threadIdx.x;
+    if (j>=p.cols) return;
+    size_t row=down ? blockIdx.y : job.row;
+    rounded[(blockIdx.z*gridDim.y+blockIdx.y)*p.cols+j]=nv_round(float(x[row*p.cols+j]),p.input_gain);
+}
+
+template<bool down,bool a4>
+__global__ void project_wave(ExpertWave wave,const __nv_bfloat16* x,const float* rounded,float* target) {
+    const auto& job=wave.jobs[blockIdx.y];
+    auto p=down ? job.expert.down : (blockIdx.z ? job.expert.up : job.expert.gate);
+    size_t index=blockIdx.z*gridDim.y+blockIdx.y;
+    size_t row=down ? blockIdx.y : job.row;
+    auto out=target+(down ? job.slot : index)*p.rows;
+    dot_row<Encoding::NVFP4,a4>(p,x+row*p.cols,rounded+index*p.cols,out);
+}
+
+__global__ void reduce_routes(const float* values,const float* weights,float* out,unsigned hidden,unsigned k) {
+    unsigned j=blockIdx.x*blockDim.x+threadIdx.x;
+    if (j>=hidden) return;
+    size_t row=blockIdx.y;
+    float sum=0;
+    for (size_t i=row*k;i<(row+1)*k;++i)
+        sum=fmaf(weights[i],values[i*hidden+j],sum);
+    out[row*hidden+j]=fmaf(weights[size_t(gridDim.y)*k+row],out[row*hidden+j],sum);
+}
+
 // Caller owns one reusable prefill workspace, shared across layers.
 struct RoutedRows {
     const unsigned capacity, hidden, k;
-    Buffer<float> values;
-    RoutedRows(unsigned rows, unsigned width, unsigned topk)
-        : capacity(rows), hidden(width), k(topk), values(elements(rows,width,topk)) {}
+    const unsigned width;
+    Buffer<float> values, weights, pair, rounded;
+    Buffer<__nv_bfloat16> mid;
+    RoutedRows(unsigned rows, unsigned n, unsigned topk,unsigned intermediate)
+        : capacity(rows),hidden(n),k(topk),width(intermediate),values(elements(rows,n,topk)),
+          weights(size_t(rows)*(size_t(k)+1)),pair(2ull*ExpertWave::limit*width),
+          rounded(ExpertWave::limit*std::max(2ull*hidden,1ull*width)),mid(ExpertWave::limit*width) {}
+
+    template<bool a4>
+    void run(const ExpertWave& wave,unsigned count,const __nv_bfloat16* x) {
+        const unsigned size=count*width;
+        if constexpr (a4)
+            round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
+        project_wave<false,a4><<<dim3(width,count,2),128>>>(wave,x,rounded.data(),pair.data());
+        swiglu<<<(size+127)/128,128>>>(pair.data(),pair.data()+size,mid.data(),size,a4);
+        if constexpr (a4)
+            round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,mid.data(),rounded.data());
+        project_wave<true,a4><<<dim3(hidden,count),128>>>(wave,mid.data(),rounded.data(),values.data());
+        checked(cudaGetLastError());
+    }
 private:
     static size_t elements(unsigned rows, unsigned width, unsigned topk) {
         if (!rows || !width || !topk || size_t(rows)*width > SIZE_MAX/topk)
@@ -191,10 +248,15 @@ private:
         project(shared_gate_,x,scores_.data()+count_,nullptr);
         std::vector<float> logits(count_+1);
         checked(cudaMemcpy(logits.data(),scores_.data(),logits.size()*sizeof(float),cudaMemcpyDeviceToHost));
-        for (auto& logit : logits) {
+        return select(logits.data(),logits.back(),shared_gain);
+    }
+    std::vector<Route> select(float* logits,float shared,float& shared_gain) {
+        auto round_logit=[](float& logit) {
             logit=float(__float2bfloat16(logit));
             if (!std::isfinite(logit)) throw std::runtime_error("nonfinite router logit");
-        }
+        };
+        std::for_each_n(logits,count_,round_logit);
+        round_logit(shared);
         std::vector<unsigned> order(count_);
         std::iota(order.begin(),order.end(),0);
         std::partial_sort(order.begin(),order.begin()+k_,order.end(),[&](unsigned a,unsigned b) {
@@ -208,7 +270,7 @@ private:
             total+=p;
         }
         for (auto& r : routes) r.probability=float(__float2bfloat16(r.probability/total));
-        shared_gain=1.f/(1.f+std::exp(-logits.back()));
+        shared_gain=1.f/(1.f+std::exp(-shared));
         return routes;
     }
     Expert get(unsigned id) {
@@ -231,29 +293,59 @@ public:
     // Gather each expert at most once per chunk. Preserve per-token rank
     // order in the final reduction even if execution order differs.
     void prefill(const __nv_bfloat16* x, float* out, unsigned rows, RoutedRows& scratch,bool a4=false) {
-        if (!rows || rows>scratch.capacity || hidden_!=scratch.hidden || k_!=scratch.k)
+        if (!rows || rows>scratch.capacity || hidden_!=scratch.hidden || k_!=scratch.k ||
+            scratch.width!=cache_.width() || rows>65535)
             throw std::invalid_argument("incompatible routed workspace");
         std::vector<std::vector<size_t>> work(count_);
-        std::vector<float> gains(rows), probabilities;
+        std::vector<float> weights(size_t(rows)*(k_+1));
+        auto gains=weights.data()+size_t(rows)*k_;
+        // Reuse the unfilled output slots for the two score matrices.
+        std::vector<float> scores;
+        if (count_+1<=size_t(hidden_)*k_) {
+            scores.resize(size_t(rows)*(count_+1));
+            auto p=scratch.values.data();
+            matvec<Encoding::BF16><<<dim3(count_,rows),128>>>(router_,x,nullptr,p);
+            matvec<Encoding::BF16><<<dim3(1,rows),128>>>(shared_gate_,x,nullptr,p+size_t(rows)*count_);
+            checked(cudaGetLastError());
+            checked(cudaMemcpy(scores.data(),p,scores.size()*sizeof(float),cudaMemcpyDeviceToHost));
+        }
+        size_t slot_index=0;
         for (size_t i=0;i<rows;++i) {
-            for (auto r : route(x+i*hidden_,gains[i])) {
-                work[r.expert].push_back(probabilities.size());
-                probabilities.push_back(r.probability);
+            std::vector<Route> routes;
+            if (scores.empty()) routes=route(x+i*hidden_,gains[i]);
+            else routes=select(scores.data()+i*count_,scores[size_t(rows)*count_+i],gains[i]);
+            for (auto r : routes) {
+                work[r.expert].push_back(slot_index);
+                weights[slot_index++]=r.probability;
             }
         }
+        checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
+        ExpertWave wave{};
+        unsigned pending=0;
+        auto flush=[&] {
+            if (!pending) return;
+            if (a4) scratch.run<true>(wave,pending,x);
+            else scratch.run<false>(wave,pending,x);
+            pending=0;
+        };
         for (unsigned id=0;id<count_;++id) {
             if (work[id].empty()) continue;
+            // Each outstanding job can pin at most one LRU entry. A new
+            // acquisition can only evict the least recently used entry.
+            if (pending>=cache_.replaceable()) flush();
             auto expert=get(id);
-            for (auto slot : work[id])
-                evaluate(expert,x+(slot/k_)*hidden_,scratch.values.data()+slot*hidden_,a4);
+            if (a4 && (!(expert.gate.input_gain>0) || !(expert.up.input_gain>0) || !(expert.down.input_gain>0)))
+                throw std::invalid_argument("A4 requires calibrated NVFP4");
+            if (a4) for (auto p : {&expert.gate,&expert.up,&expert.down}) p->global/=p->input_gain;
+            for (auto slot : work[id]) {
+                wave.jobs[pending++]={expert,slot/k_,slot};
+                if (pending==ExpertWave::limit) flush();
+            }
         }
-        checked(cudaMemsetAsync(out,0,size_t(rows)*hidden_*sizeof(float)));
-        for (size_t i=0;i<rows;++i) {
-            for (size_t slot=i*k_;slot<(i+1)*k_;++slot)
-                add(scratch.values.data()+slot*hidden_,probabilities[slot],out+i*hidden_);
-            evaluate(shared_,x+i*hidden_,down_.data());
-            add(down_.data(),gains[i],out+i*hidden_);
-        }
+        flush();
+        for (size_t i=0;i<rows;++i) evaluate(shared_,x+i*hidden_,out+i*hidden_);
+        reduce_routes<<<dim3((hidden_+127)/128,rows),128>>>(scratch.values.data(),scratch.weights.data(),out,hidden_,k_);
+        checked(cudaGetLastError());
     }
 };
 } // namespace mixed_moe

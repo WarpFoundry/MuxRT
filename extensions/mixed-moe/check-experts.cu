@@ -170,7 +170,7 @@ int main(int argc,char** argv) try {
     const auto rows=tokens.size();
     Buffer<__nv_bfloat16> batch_input(rows*2048);
     Buffer<float> batch_output(rows*2048);
-    RoutedRows workspace(rows,2048,8);
+    RoutedRows workspace(rows,2048,8,512);
     std::vector<__nv_bfloat16> embedded(rows*2048);
     for (size_t i=0;i<rows;++i)
         layout.tensor("model.language_model.embed_tokens.weight").row(tokens[i],embedded.data()+i*2048,4096);
@@ -216,6 +216,19 @@ int main(int argc,char** argv) try {
     Vec split(single.size());
     checked(cudaMemcpy(split.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
     if (split!=single) throw std::runtime_error("A4 replay changed across chunk or residency");
+    // Keep enough distinct slots for full waves, then exercise a partial
+    // final wave. Compare against the two-slot and serial paths above.
+    ExpertCache wide(layout,2048,512,64);
+    SparseLayer batched(wide,"model.language_model.layers.19.mlp.",256,8,512);
+    for (bool a4 : {false,true}) {
+        const auto& expected=a4 ? single : packed;
+        for (size_t n : {rows,rows-1}) {
+            batched.prefill(batch_input.data(),batch_output.data(),n,workspace,a4);
+            checked(cudaMemcpy(split.data(),batch_output.data(),n*8192,cudaMemcpyDeviceToHost));
+            if (!std::equal(split.begin(),split.begin()+n*2048,expected.begin()))
+                throw std::runtime_error("wide expert wave mismatch");
+        }
+    }
     try {
         block.prefill(batch_input.data(),batch_output.data(),rows+1,workspace);
         throw std::runtime_error("workspace overflow accepted");

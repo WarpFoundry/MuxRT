@@ -29,7 +29,7 @@ class TextDecoder {
     std::vector<uint8_t> staging_;
     Upload resident_;
     Work work_;
-    RoutedRows routed_{chunk,2048,8};
+    RoutedRows routed_{chunk,2048,8,512};
     std::deque<TextLayer> layers_;
     std::unique_ptr<PLE> ple_;
     std::unique_ptr<Mixer> final_;
@@ -116,16 +116,22 @@ public:
     }
     const ExpertCache& cache() const { return cache_; }
     // A failed launch invalidates only this sequence. Reset before reuse.
-    std::vector<float> forward(Session& s,const uint32_t* ids,size_t n,bool a4_prefill=false) {
+    std::vector<float> forward(Session& s,const uint32_t* ids,size_t n,bool a4_prefill=false,
+                               bool need_logits=true) {
         if (&s.owner_!=this || !s.valid_ || !ids || !n || n>s.limit_-s.position_)
             throw std::invalid_argument("invalid sequence or context overflow");
         for (size_t i=0;i<n;++i) if (ids[i]>=248320) throw std::out_of_range("invalid token");
         s.valid_=false;
         while (n) {
             size_t rows=std::min<size_t>(chunk,n);
-            step(s,ids,rows,a4_prefill);
+            step(s,ids,rows,a4_prefill,need_logits && n==rows);
             ids+=rows;
             n-=rows;
+        }
+        if (!need_logits) {
+            checked(cudaGetLastError());
+            s.valid_=true;
+            return {};
         }
         std::vector<float> scores(head_.rows);
         checked(cudaMemcpy(scores.data(),logits_.data(),scores.size()*sizeof(float),cudaMemcpyDeviceToHost));
@@ -136,7 +142,7 @@ public:
         return scores;
     }
 private:
-    void step(Session& s,const uint32_t* ids,size_t rows,bool a4_prefill) {
+    void step(Session& s,const uint32_t* ids,size_t rows,bool a4_prefill,bool readout) {
         auto lookup=ple_->table.gather(s.history_,ids,rows);
         auto& w=work_;
         std::vector<B> embeddings(rows*8192);
@@ -150,6 +156,7 @@ private:
         unsigned linear=0,full=0;
         for (size_t i=0;i<layers_.size();++i) {
             auto& layer=layers_[i];
+            const bool last=i+1==layers_.size();
             for (size_t r=0;r<rows;++r) {
                 B* x=residual_.data()+r*8192;
                 int pos=int(s.position_+r);
@@ -157,21 +164,26 @@ private:
                 layer.attn_mix.apply(w,x);
                 if (layer.linear) layer.linear->apply(w,s.linear_[linear],pos);
                 else layer.full->apply(w,s.full_[full],pos);
+                // Attention has committed this row to the sequence state.
+                // No later layer consumes unrequested final residuals.
+                if (last && (!readout || r+1<rows)) continue;
                 inject<<<32,256>>>(x,w.result.data(),w.gains.data(),2048,4);
                 layer.mlp_mix.apply(w,x);
                 checked(cudaMemcpyAsync(inputs_.data()+r*2048,w.mixed.data(),4096,cudaMemcpyDeviceToDevice));
                 checked(cudaMemcpyAsync(gains_.data()+r*4,w.gains.data(),4*sizeof(float),cudaMemcpyDeviceToDevice));
             }
             if (layer.linear) ++linear; else ++full;
-            bool a4=a4_prefill && i+1<layers_.size();
-            if (rows==1 && !a4) layer.experts.decode(inputs_.data(),updates_.data());
-            else layer.experts.prefill(inputs_.data(),updates_.data(),rows,routed_,a4);
-            for (size_t r=0;r<rows;++r)
+            if (last && !readout) break;
+            if (last) layer.experts.decode(inputs_.data()+(rows-1)*2048,updates_.data()+(rows-1)*2048);
+            else layer.experts.prefill(inputs_.data(),updates_.data(),rows,routed_,a4_prefill);
+            for (size_t r=last ? rows-1 : 0;r<rows;++r)
                 inject<<<32,256>>>(residual_.data()+8192*r,updates_.data()+2048*r,gains_.data()+4*r,2048,4);
             checked(cudaGetLastError());
         }
-        final_->apply(w,residual_.data()+(rows-1)*8192);
-        project(head_,w.mixed.data(),logits_.data(),w.scratch.data());
+        if (readout) {
+            final_->apply(w,residual_.data()+(rows-1)*8192);
+            project(head_,w.mixed.data(),logits_.data(),w.scratch.data());
+        }
         s.position_+=rows;
         s.history_=std::move(lookup.next);
     }

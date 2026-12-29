@@ -57,8 +57,10 @@ target/debug/q4-speed device "$TRACE_DIR/arm.jsonl" "$TRACE_DIR/$WORKER_PID.tsv"
 
 The trace and client use CLOCK_MONOTONIC. The analyzer processes all three
 measured requests, excludes warmup and sorts out-of-order activity buffers.
-For MuxRT, each chunk copies 248,320 FP32 logits to the host. The last
-prefill copy finishes the device window. There must also be one matching
+For MuxRT, only the final prefill grant copies 248,320 FP32 logits to the
+host. This single copy finishes the device window. Use `device-legacy`
+instead of `device` for archived traces with one readout per grant.
+The paired report enforces the current contract. There must also be one matching
 copy per subsequent token between successive client receipts. The report
 separates the span from the union of busy intervals and counts early
 activities after the output copy. These can include decode work started

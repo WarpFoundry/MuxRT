@@ -50,8 +50,11 @@ int main(int argc,char** argv) try {
             std::vector<float> scores;
             size_t step=request.value("step",32u);
             if (!step || step>32) throw std::invalid_argument("invalid chunk");
-            for (size_t j=0;j<ids.size();j+=step)
-                scores=model.forward(session,ids.data()+j,std::min(step,ids.size()-j),a4 && i==0);
+            for (size_t j=0;j<ids.size();j+=step) {
+                const bool emit=j+step>=ids.size();
+                scores=model.forward(session,ids.data()+j,std::min(step,ids.size()-j),a4 && i==0,emit);
+                if (!emit && !scores.empty()) throw std::runtime_error("unexpected intermediate logits");
+            }
             if (verify) {
                 reference->reset();
                 // Preserve the prompt boundary when replaying A16 decode history.

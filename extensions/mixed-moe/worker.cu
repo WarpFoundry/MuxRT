@@ -58,8 +58,7 @@ public:
         std::vector<uint32_t> ids(row.tokens,row.tokens+row.cache.pending);
         try {
             // A final one-token prompt chunk is still a prefill grant.
-            auto scores=decoder_.forward(state_,ids.data(),ids.size(),a4_prefill_ && row.pause);
-            if (!row.need_logits) scores.clear();
+            auto scores=decoder_.forward(state_,ids.data(),ids.size(),a4_prefill_ && row.pause,row.need_logits);
             if (row.greedy_logprob) {
                 if (!row.greedy_token) throw std::logic_error("score requires greedy sampling");
                 muxrt::llm::score_greedy(scores,*row.greedy_token,*row.greedy_logprob);

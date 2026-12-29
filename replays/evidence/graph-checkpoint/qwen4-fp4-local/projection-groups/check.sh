@@ -26,3 +26,7 @@ for arm in joint fit span; do
     gzip -dc "$arm-five.jsonl.gz" |jq -se --argjson chunk "$chunk" '
         all(.[]; (.result.trace|length)==15+((.prompt|length)/$chunk|ceil))'
 done
+jq -e --arg worker "$(awk '/span-deploy/{print $1}' binaries.sha256)" \
+    --slurpfile old ../causal-tiles/accuracy.json '
+    .worker_sha256==$worker and del(.worker_sha256)==($old[0]|del(.worker_sha256))
+    and (.panels|length)==2 and all(.panels[]; .unchanged==384 and .control==.candidate)' accuracy.json

@@ -69,3 +69,19 @@ captures include all 45 requests per configuration. Run `bash check.sh`
 here to verify reports, grant counts, input IDs, all 4,320 generated
 positions and their scores against the previous worker. The script
 also prints median sums of device prefill stream intervals in ms.
+
+## Frozen regression on the 512-row plan
+
+[Both panels](accuracy.json) used the installed span worker. Each raw
+response file was byte-identical to the corresponding [previous
+worker](../causal-tiles/accuracy.json) response file. The development
+and holdout scores were 246/384 and 247/384. Of the items where Flare's
+reported raw top choice was correct, MuxRT missed 18 and 19 respectively.
+The per-item goal is still open. No separate panel result is claimed
+for the other configurations.
+
+Use the [question scripts](../../../benchmarks/decoder_panel/questions/)
+to regenerate and compare responses locally. The offline check validates
+the worker hash and archived summary against the earlier panel fingerprints.
+The original [input hashes](../device-routing/verified.txt) matched again
+after the holdout run.

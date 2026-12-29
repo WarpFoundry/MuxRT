@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**共享投影与专家分组（2026-12-29）**　[实测及复核脚本](../replays/evidence/graph-checkpoint/qwen4-fp4-local/projection-groups/)覆盖 270 次请求。所有 4,320 个生成位置的 ID 和分数与并行注意力版本一致。512 行计划的长输入首 Token 延迟为 2.70 秒，解码为 46.93 Token/s。该计划的两组 384 题回归结果与旧版一致。尚未通过 Flare 同条件验收。
+
 **设备侧专家筛选（2026-12-29）**　[最终工作进程的服务和精度复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/device-routing/)覆盖 45 个测速请求、768 道题和五档带分数续写。512 Token 首 Token 延迟中位数为 4.29 秒，解码 42.34 Token/s。开发集和留出集答案与原 A4 实现逐题相同。仍漏掉 Flare 采样前最高分选项答对的 37 道题，同条件验收未通过。
 
 **Qwen4 专家驻留复测（2026-12-29）**　[AxonMill 低主机内存计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/compact-residency/)与上一版共用同一工作进程二进制。768 道题答案与原 MuxRT A4 记录逐项一致，开发集 246/384，留出集 247/384。与 Flare 返回的采样前最高分选项对照，仍漏掉其答对的 18 和 19 题。该项为诊断。512 Token 档首 Token 延迟 4.53 秒，解码 40.81 Token/s。

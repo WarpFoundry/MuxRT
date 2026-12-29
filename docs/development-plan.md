@@ -4,6 +4,8 @@
 
 ## 当前研发目标（2026-12-27）
 
+**三模型同卡复测（2026-12-29）**　[两组常驻及两组限额记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/shared-residency/)覆盖 Qwen4 FP4 与两个 BF16 模型。两组常驻测试的 480 个生成位置与单跑的 ID 和分数完全一致。13,000 MiB 限额下，固定驻留明确拒绝超额请求，开启空闲回收后五个请求全部完成。Qwen4 切换加载耗时 20.42 秒。此项仅验证状态隔离及容量管理。
+
 **投影调度与分块复测（2026-12-29）**　[六组服务记录和逐题回归](../replays/evidence/graph-checkpoint/qwen4-fp4-local/projection-groups/)覆盖通道复用、同专家任务分组、共享激活舍入及三种内存计划。512 行计划下，16、128 和 512 Token 首 Token 延迟中位数为 167.39、828.77 和 2,699.06 毫秒，解码为 54.80、58.08 和 46.93 Token/s。768 题与上一版本逐题一致，仍漏掉 Flare 原始最高分答对的 37 题。双端运行条件未对齐，性能、精度和发布验收均未通过。
 
 **2026-12-29 实测更新**　[双端运行记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/flare-local/)覆盖原始检查点、768 道题和五轮客户端测速。签名核心缺少关闭投机时的初始化图，且固定 top-k 为 20。两端均完成真实生成，采样、投机和缓存容量未对齐，不能用于同条件验收。512 Token 输入下 MuxRT 首 Token 延迟中位数为 17.83 秒。[批量预填充复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/batched-prefill/)将该值降至 9.26 秒。[向量化和稀疏预读](../replays/evidence/graph-checkpoint/qwen4-fp4-local/vector-projections/)将该值进一步降至 6.20 秒，512 Token 档解码提升至 32.42 Token/s。五轮 720 个生成 ID 和分数与原版一致，未据此推断逐题准确率。[高显存驻留计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/compact-residency/)的 512 Token 档为 4.53 秒和 40.81 Token/s，显存采样峰值为 14,274 MiB。[设备侧专家筛选](../replays/evidence/graph-checkpoint/qwen4-fp4-local/device-routing/)后该档为 4.29 秒和 42.34 Token/s。CPU 仍负责归一化及缓存调度。双端同条件验收仍未完成。

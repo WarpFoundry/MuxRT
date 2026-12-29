@@ -1,0 +1,19 @@
+{
+  "models": [
+    {
+      "path": "shared/package",
+      "device": "gpu",
+      "prewarm": true
+    },
+    {
+      "path": "other",
+      "device": "gpu",
+      "prewarm": true
+    },
+    {
+      "path": "small",
+      "device": "gpu",
+      "prewarm": true
+    }
+  ]
+}

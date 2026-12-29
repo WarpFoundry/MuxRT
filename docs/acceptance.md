@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**三模型同卡复测（2026-12-29）**　[两组常驻及两组限额记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/shared-residency/)覆盖 Qwen4 FP4 与两个 BF16 模型。两组常驻测试的 480 个生成位置与单跑的 ID 和分数完全一致。13,000 MiB 限额下，固定驻留明确拒绝超额请求，开启空闲回收后五个请求全部完成。Qwen4 切换加载耗时 20.42 秒。此项仅验证状态隔离及容量管理。
+
 **共享投影与专家分组（2026-12-29）**　[实测及复核脚本](../replays/evidence/graph-checkpoint/qwen4-fp4-local/projection-groups/)覆盖 270 次请求。所有 4,320 个生成位置的 ID 和分数与并行注意力版本一致。512 行计划的长输入首 Token 延迟为 2.70 秒，解码为 46.93 Token/s。该计划的两组 384 题回归结果与旧版一致。尚未通过 Flare 同条件验收。
 
 **设备侧专家筛选（2026-12-29）**　[最终工作进程的服务和精度复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/device-routing/)覆盖 45 个测速请求、768 道题和五档带分数续写。512 Token 首 Token 延迟中位数为 4.29 秒，解码 42.34 Token/s。开发集和留出集答案与原 A4 实现逐题相同。仍漏掉 Flare 采样前最高分选项答对的 37 道题，同条件验收未通过。

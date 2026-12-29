@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [three-model replay](shared-residency/) covers cancellation, capacity denial and idle eviction on one GPU.
+
 The [development plan](../../../../docs/development-plan.md#当前研发目标2026-12-27)
 defines the completion criteria. This directory records the checks performed
 on 2026-12-27 and the [local Flare run](flare-local/) on 2026-12-29. The signed core constrains sampling and speculative decoding. Matched results remain unavailable.

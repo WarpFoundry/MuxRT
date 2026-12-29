@@ -1,0 +1,74 @@
+{
+  "devices": {
+    "cpu:0": 31446,
+    "cuda:GPU-0": 15851
+  },
+  "gpu_reserve_mib": 128,
+  "prewarm": [
+    "SmolLM2-135M-Instruct@d80610404a2dc3ec1df7bcac01fd0032534d5807acff2dabf25cc0b68ba2e1d3@cuda:GPU-0",
+    "Qwen3-0.6B@e0bffecb48232c60fd6566dea7fe4f28b4067a620b0bb5c6fa1e0c78fdd2017b@cuda:GPU-0",
+    "Qwen4-35B-A3B-FP4-Local@e5e43bda40ee70563297dbe66122412fd91d82ef78dcab4b07dc0a4a84f3818e@cuda:GPU-0"
+  ],
+  "live_probe": true,
+  "plans": [
+    {
+      "model": "SmolLM2-135M-Instruct",
+      "id": "SmolLM2-135M-Instruct@d80610404a2dc3ec1df7bcac01fd0032534d5807acff2dabf25cc0b68ba2e1d3@cuda:GPU-0",
+      "compute": [
+        "cuda:GPU-0"
+      ],
+      "chunk": 256,
+      "context": 1024,
+      "max_sessions": 2,
+      "resident_mib": {
+        "cpu:0": 384,
+        "cuda:GPU-0": 810
+      },
+      "work_mib": {
+        "cuda:GPU-0": 16
+      },
+      "session_mib": {},
+      "worker_sha256": "7f1508da679c95642b0059b770b141d02fd058032694c11315ce8180d2c0f21e"
+    },
+    {
+      "model": "Qwen3-0.6B",
+      "id": "Qwen3-0.6B@e0bffecb48232c60fd6566dea7fe4f28b4067a620b0bb5c6fa1e0c78fdd2017b@cuda:GPU-0",
+      "compute": [
+        "cuda:GPU-0"
+      ],
+      "chunk": 256,
+      "context": 1024,
+      "max_sessions": 2,
+      "resident_mib": {
+        "cpu:0": 384,
+        "cuda:GPU-0": 2069
+      },
+      "work_mib": {
+        "cuda:GPU-0": 16
+      },
+      "session_mib": {},
+      "worker_sha256": "7f1508da679c95642b0059b770b141d02fd058032694c11315ce8180d2c0f21e"
+    },
+    {
+      "model": "Qwen4-35B-A3B-FP4-Local",
+      "id": "Qwen4-35B-A3B-FP4-Local@e5e43bda40ee70563297dbe66122412fd91d82ef78dcab4b07dc0a4a84f3818e@cuda:GPU-0",
+      "compute": [
+        "cuda:GPU-0"
+      ],
+      "chunk": 512,
+      "context": 2048,
+      "max_sessions": 1,
+      "resident_mib": {
+        "cpu:0": 10421,
+        "cuda:GPU-0": 11631
+      },
+      "work_mib": {
+        "cuda:GPU-0": 16
+      },
+      "session_mib": {
+        "cuda:GPU-0": 128
+      },
+      "worker_sha256": "6309f6c708235a585a6d499632656e137d1fb72af02d8cff48a86adbd9f73fb3"
+    }
+  ]
+}

@@ -81,12 +81,12 @@ struct KV {
         :fp8(packed),keys(capacity*512*(packed?1:2)),values(capacity*512*(packed?1:2)) {}
 };
 struct Full {
-    template<class T> void append(Work& w,KV& state,int pos,unsigned r) const {
+    template<class T> void append(Work& w,KV& state,int pos,unsigned rows) const {
         auto* keys=reinterpret_cast<T*>(state.keys.data());
         auto* values=reinterpret_cast<T*>(state.values.data());
-        rotate_heads<<<2,256>>>(w.second.data()+512*r,k_norm,keys+pos*512,256,pos,1.e7f);
-        cast_bf<<<2,256>>>(w.third.data()+512*r,values+pos*512);
-        attention<<<16,256>>>(w.temp.data(),w.first.data()+8192*r,keys,values,pos+1,w.context.data()+4096*r);
+        rotate_heads<<<dim3(2,rows),256>>>(w.second.data(),k_norm,keys+pos*512,256,pos,1.e7f);
+        cast_bf<<<2*rows,256>>>(w.third.data(),values+pos*512);
+        attention<<<dim3(16,rows),256>>>(w.temp.data(),w.first.data(),keys,values,pos+1,w.context.data());
     }
     Projection q,k,v,out;
     const B *q_norm,*k_norm;
@@ -98,11 +98,9 @@ struct Full {
         tile_project<Encoding::MXFP8>(q,w.mixed.data(),w.first.data(),w.scratch.data(),rows);
         tile_project<Encoding::MXFP8>(k,w.mixed.data(),w.second.data(),w.scratch.data(),rows);
         tile_project<Encoding::MXFP8>(v,w.mixed.data(),w.third.data(),w.scratch.data(),rows);
-        for (unsigned r=0;r<rows;++r) {
-            rotate_heads<<<16,256>>>(w.first.data()+8192*r,q_norm,w.temp.data(),512,pos+r,1.e7f);
-            if (state.fp8) append<__nv_fp8_e4m3>(w,state,pos+r,r);
-            else append<B>(w,state,pos+r,r);
-        }
+        rotate_heads<<<dim3(16,rows),256>>>(w.first.data(),q_norm,w.temp.data(),512,pos,1.e7f);
+        if (state.fp8) append<__nv_fp8_e4m3>(w,state,pos,rows);
+        else append<B>(w,state,pos,rows);
         tile_project<Encoding::MXFP8>(out,w.context.data(),w.result.data(),w.scratch.data(),rows);
     }
 };

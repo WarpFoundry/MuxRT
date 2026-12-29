@@ -32,6 +32,22 @@ template<class T> static std::vector<T> readback(const Buffer<T>& d,size_t n) {
     return out;
 }
 
+template<class T> static void check_tiles(const float* raw,const B* scale,const T* k,const T* v) {
+    Buffer<B> q(8*4096),actual(8*4096),expected(8*4096);
+    for (unsigned rows=1;rows<=8;++rows) {
+        const int pos=65-rows;
+        rotate_heads<<<dim3(16,rows),256>>>(raw,scale,q.data(),512,pos,1.e7f);
+        attention<<<dim3(16,rows),256>>>(q.data(),raw,k,v,pos+1,actual.data());
+        for (unsigned i=0;i<rows;++i) {
+            rotate_heads<<<16,256>>>(raw+i*8192,scale,q.data(),512,pos+i,1.e7f);
+            attention<<<16,256>>>(q.data(),raw+i*8192,k,v,pos+i+1,expected.data()+i*4096);
+        }
+        size_t count=rows*4096;
+        if (std::memcmp(readback(actual,count).data(),readback(expected,count).data(),count*sizeof(B)))
+            throw std::runtime_error("causal tile differs from serial attention");
+    }
+}
+
 int main() try {
     constexpr size_t n=65536;
     Buffer<float> raw(n);
@@ -77,7 +93,9 @@ int main() try {
         if (std::memcmp(readback(actual,4096).data(),readback(expected,4096).data(),4096*sizeof(B)))
             throw std::runtime_error("packed attention mismatch");
     }
-    std::cout<<"E4M3 rounding, rotated keys and expanded attention agree\n";
+    check_tiles(raw.data(),scale.data(),keys.data(),values.data());
+    check_tiles(raw.data(),scale.data(),expanded_k.data(),expanded_v.data());
+    std::cout<<"E4M3 rounding, rotated keys, expanded and tiled causal attention agree\n";
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';
     return 1;

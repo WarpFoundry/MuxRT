@@ -119,7 +119,9 @@ __global__ void delta_step(float* state,const B* qkv,const float* a,const float*
 
 template<class T> __global__ void rotate_heads(const float* raw,const B* scale,T* result,int stride,int pos,float theta) {
     int i=threadIdx.x;
-    const auto* x=raw+blockIdx.x*stride;
+    int head=blockIdx.y*gridDim.x+blockIdx.x;
+    pos+=blockIdx.y;
+    const auto* x=raw+head*stride;
     float a=round_bf(x[i]);
     float norm=rsqrtf(block_sum<256>(a*a)/256+1.e-6f);
     a=round_bf(a*norm*(1.f+float(scale[i])));
@@ -129,7 +131,7 @@ template<class T> __global__ void rotate_heads(const float* raw,const B* scale,T
         float angle=pos*powf(theta,-float(i%32)/32.f);
         a=round_bf(a*round_bf(cosf(angle)))+round_bf((i<32 ? -b : b)*round_bf(sinf(angle)));
     }
-    result[blockIdx.x*256+i]=T(__float2bfloat16(a));
+    result[head*256+i]=T(__float2bfloat16(a));
 }
 
 // Below the index budget every causal position is selected, including
@@ -137,6 +139,11 @@ template<class T> __global__ void rotate_heads(const float* raw,const B* scale,T
 template<class T> __global__ void attention(const B* query,const float* raw,const T* keys,const T* values,
                           int length,B* out) {
     int i=threadIdx.x,head=blockIdx.x;
+    // Each query sees only its own causal prefix of the appended tile.
+    length+=blockIdx.y;
+    query+=blockIdx.y*4096;
+    raw+=blockIdx.y*8192;
+    out+=blockIdx.y*4096;
     int kv=(head/8)*256+i;
     float q=float(query[head*256+i]),peak=-CUDART_INF_F,den=0,acc=0;
     for(int t=0;t<length;t++) {

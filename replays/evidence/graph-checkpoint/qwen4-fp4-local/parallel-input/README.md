@@ -56,3 +56,24 @@ next operation. That label does not establish its cause. Use the
 [trace procedure](../../../../benchmarks/decoder_panel/q4-speed/) with the
 corresponding raw TSV and pass the generated device report as argument to
 [activity.sh](../batched-prefill/activity.sh).
+
+### Reversed trace order
+
+A second pair ran after both panels with no concurrent file search.
+[Control](recheck/base-device.json) ran before [candidate](recheck/device.json).
+The same three upload sizes accounted for 299.28 and 93.19 ms of preceding
+idle time at 512 tokens. Gaps before expert transfers moved the other way,
+from 666.73 to 770.43 ms. The total device prefill span changed from 2,935
+to 2,834 ms. At 128 tokens the span increased from 886 to 959 ms. Each is
+a single instrumented observation, separate from the service medians above.
+
+## Frozen panels
+
+The installed binary used for the service runs also completed the two
+[384-question panels](accuracy.json). Responses were identical to the
+previous worker, with 246 correct on development and 247 on holdout.
+The highest raw score in the Flare sampling probe was correct on 18 and
+19 questions respectively that MuxRT still missed. Sampled GPU memory
+peaked at 14,274 MiB in both processes. Resource summaries include counts
+of incomplete observations. Original input digests matched after the
+panels and again after the final trace.

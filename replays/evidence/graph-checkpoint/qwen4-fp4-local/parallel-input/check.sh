@@ -48,3 +48,21 @@ done
 test "$(awk '$2=="final/mixed-moe/worker"{print $1}' rebuild.sha256)" = "$(jq -r .worker_sha256 resume.json)"
 test "$(awk '$2=="base/package/plugin.json"{print $1}' rebuild.sha256)" = \
      "$(awk '$2=="installed/package/plugin.json"{print $1}' rebuild.sha256)"
+jq -e --slurpfile ref ../recurrent-span/accuracy.json --arg digest "$(jq -r .worker_sha256 resume.json)" '
+    .worker_sha256==$digest and del(.worker_sha256)==($ref[0]|del(.worker_sha256)) and
+    (.panels|length)==2 and all(.panels[];.unchanged==384 and .control==.candidate) and
+    all(range(2);. as $i | $ref[0].panels[$i].candidate.responses_sha256==$ref[0].diagnostics[$i].muxrt_sha256)
+' accuracy.json
+for arm in base- ''; do
+    report="recheck/${arm}device.json"
+    jq -ne --slurpfile a <(gzip -dc input5.jsonl.gz) \
+       --slurpfile b <(gzip -dc "recheck/${arm%-}traced.jsonl.gz") '
+        def output: map([.prompt,.result.ids,.result.token_logprobs]);
+        ($a[:9]|output)==($b|output)'
+    jq -e --slurpfile ref device.json '
+        def work: map([.prompt_tokens,.device.kernels,.device.h2d.bytes,.device.d2h.bytes]);
+        work==($ref[0]|work)' "$report"
+    awk '{s+=$1} END{printf "%.0f\n",s}' "recheck/${arm}gaps.tsv" | cmp - <(jq -r '.[2].device.idle_ns' "$report")
+    awk '{s+=$1;n+=$2} END{printf "%.0f %.0f\n",s,n}' "recheck/${arm}kernels.tsv" |
+        cmp - <(jq -r '.[2].device|"\(.kernel_sum_ns) \(.kernels)"' "$report")
+done

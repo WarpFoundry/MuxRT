@@ -1,6 +1,6 @@
 # 需求、实现与提交对照
 
-**输入读取与首层执行并行（2026-12-29）**　[两轮顺序互换对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/parallel-input/)覆盖 180 次请求，2,880 个生成位置的 ID 和分数一致。512 Token 首 Token 延迟分别下降 7.2% 和 17.1%，第二轮 128 Token 解码略慢。取消和五档续写通过，GPU 采样峰值均为 14,274 MiB。
+**输入读取与首层执行并行（2026-12-29）**　[两轮顺序互换对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/parallel-input/)覆盖 180 次请求，2,880 个生成位置的 ID 和分数一致。512 Token 首 Token 延迟分别下降 7.2% 和 17.1%，第二轮 128 Token 解码略慢。取消和五档续写通过，GPU 采样峰值均为 14,274 MiB。 复测 768 题逐题一致，仍漏掉 Flare 原始最高分答对的 37 题。独立追踪复测中 128 Token 设备预填充变慢。
 
 **递归状态按批次执行（2026-12-29）**　[服务与设备追踪](../replays/evidence/graph-checkpoint/qwen4-fp4-local/recurrent-span/)显示 512 Token 档内核启动从 124,893 次降到 111,453 次，递归更新累计耗时从 111 毫秒降到 96 毫秒。90 次请求的 ID 与分数保持一致，五档续写通过。单次同机对照首 Token 中位数由 2,525 降到 2,437 毫秒，尚未达到发布要求。 同一安装产物在开发集和留出集各 384 题上与旧版逐题一致，仍漏掉 Flare 原始最高分答对的 37 题。
 

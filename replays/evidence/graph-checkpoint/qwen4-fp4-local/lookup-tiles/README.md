@@ -76,6 +76,15 @@ Sampled process-tree VRAM peaked at 14,274 MiB in each run. Resource summaries
 record sampling gaps. All 135 requests reproduced the historical generated
 IDs and log probabilities. The separate scored resume test matched five
 lengths through 1,009 input tokens. Original checkpoint verification passed
-after both trials. The frozen accuracy panels have yet to run on this build.
+after both trials. See the frozen accuracy panels below.
 The Flare columns in the diagnostic JSON reuse the earlier signed run with
 different decode settings. Matched acceptance remains open.
+
+## Frozen accuracy panels
+
+[Both 384-question panels](accuracy.json) ran on the installed worker
+from b0588260. Development scored 246 and holdout scored 247. Both raw
+response streams were byte-identical to the previous span worker.
+On the earlier Flare raw top-one diagnostic, 18 development and 19
+holdout questions still had a correct Flare answer and an incorrect
+MuxRT answer. This fails the per-question retention requirement.

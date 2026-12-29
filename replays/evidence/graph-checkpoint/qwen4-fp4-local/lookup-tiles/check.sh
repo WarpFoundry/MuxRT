@@ -33,3 +33,8 @@ for run in control repeat;do
         def output: map([.round,.sample,.warmup,.prompt,.result.ids,.result.token_logprobs]);
         ($a|output)==($b|output)'
 done
+jq -e --slurpfile b ../projection-groups/accuracy.json --slurpfile r resume.json '
+    .worker_sha256==$r[0].worker_sha256 and
+    del(.worker_sha256)==($b[0]|del(.worker_sha256)) and (.panels|length)==2 and
+    all(.panels[]; .unchanged==384 and .control==.candidate)
+' accuracy.json

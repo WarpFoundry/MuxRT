@@ -5,6 +5,7 @@ defines the completion criteria. This directory records the checks performed
 on 2026-12-27 and the [local Flare run](flare-local/) on 2026-12-29. The signed core constrains sampling and speculative decoding. Matched results remain unavailable.
 See the [batched prefill measurements](batched-prefill/) for the subsequent native execution changes and five-round regression.
 The [vectorized worker](vector-projections/) also ran with a [smaller host allocation](compact-residency/) on both frozen panels and five service rounds.
+The [device-side ranking replay](device-routing/) compares three subsequent workers with the same allocation.
 
 | Check | Evidence | Status |
 |---|---|---|

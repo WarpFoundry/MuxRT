@@ -1,0 +1,22 @@
+config.json: OK
+model.safetensors.index.json: OK
+model-00001-of-00009.safetensors: OK
+model-00002-of-00009.safetensors: OK
+model-00003-of-00009.safetensors: OK
+model-00004-of-00009.safetensors: OK
+model-00005-of-00009.safetensors: OK
+model-00006-of-00009.safetensors: OK
+model-00007-of-00009.safetensors: OK
+model-00008-of-00009.safetensors: OK
+model-00009-of-00009.safetensors: OK
+tiktoken.model: OK
+export-manifest.json: OK
+hf_quant_config.json: OK
+generation_config.json: OK
+tokenizer_config.json: OK
+tokenizer-compat/chat_template.jinja: OK
+tokenizer-compat/merges.txt: OK
+tokenizer-compat/tokenizer.json: OK
+tokenizer-compat/tokenizer_config.json: OK
+tokenizer-compat/vocab.json: OK
+Checkpoint identity verified. Runtime parity requires separate evidence.

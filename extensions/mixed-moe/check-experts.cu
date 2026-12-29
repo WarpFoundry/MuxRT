@@ -88,6 +88,32 @@ static void check_quad(unsigned cols,unsigned offset) {
     checked(cudaMemcpy(got.data(),y.data(),rows*sizeof(float),cudaMemcpyDeviceToHost));
     if (std::memcmp(ref.data(),got.data(),rows*sizeof(float)))
         throw std::runtime_error("vector projection changed output bits");
+    if constexpr (kind!=Encoding::NVFP4) {
+        // Distinct inputs for every row, with the same shifted weight
+        // addresses as the vector test. Compare the original reduction.
+        constexpr unsigned m=12;
+        p.rows=m;
+        std::vector<__nv_bfloat16> batch(tile_rows*cols);
+        Vec activations(batch.size());
+        for (unsigned i=0;i<batch.size();++i) {
+            batch[i]=input[(i+17*(i/cols))%cols];
+            activations[i]=float(batch[i])*0.25f;
+        }
+        Buffer<__nv_bfloat16> bx(batch.size());
+        Buffer<float> br(batch.size()),by(tile_rows*m);
+        checked(cudaMemcpy(bx.data(),batch.data(),batch.size()*sizeof(batch[0]),cudaMemcpyHostToDevice));
+        checked(cudaMemcpy(br.data(),activations.data(),batch.size()*sizeof(float),cudaMemcpyHostToDevice));
+        ref.resize(tile_rows*m);
+        got.resize(tile_rows*m);
+        size_t bytes=got.size()*sizeof(float);
+        tile_dot<kind,tile_rows><<<m,128>>>(p,bx.data(),br.data(),by.data());
+        checked(cudaMemcpy(ref.data(),by.data(),bytes,cudaMemcpyDeviceToHost));
+        checked(cudaMemset(by.data(),0xff,bytes));
+        channel_tile<kind,4><<<m/4,128>>>(p,bx.data(),br.data(),by.data());
+        checked(cudaMemcpy(got.data(),by.data(),bytes,cudaMemcpyDeviceToHost));
+        if (std::memcmp(ref.data(),got.data(),bytes))
+            throw std::runtime_error("channel tile changed output bits");
+    }
 }
 
 static void check_rounding() {

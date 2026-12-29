@@ -286,6 +286,48 @@ __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* round
 // Reuse each decoded weight across a full tile. Keep the original
 // per-token FMA and warp reduction order, including on a short tail.
 constexpr unsigned tile_rows=8;
+// Reuse each input across several output channels as well as sharing
+// each decoded weight across the input tile. Keep the 128 independent
+// column chains and the two-stage reduction of dot_row unchanged.
+template<Encoding kind,unsigned channels>
+__global__ void channel_tile(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
+    const unsigned first=blockIdx.x*channels,tid=threadIdx.x;
+    float sum[channels][tile_rows]={};
+    for (unsigned j=tid;j<p.cols;j+=128) {
+        float x[tile_rows];
+        #pragma unroll
+        for (unsigned b=0;b<tile_rows;++b) {
+            unsigned k=b*p.cols+j;
+            if constexpr (kind==Encoding::MXFP8) x[b]=rounded[k];
+            else x[b]=float(in[k]);
+        }
+        #pragma unroll
+        for (unsigned c=0;c<channels;++c) {
+            size_t i=size_t(first+c)*p.cols+j;
+            float w;
+            if constexpr (kind==Encoding::MXFP8)
+                w=ldexpf(e4m3(p.values[i]),int(p.scales[i/32])-127);
+            else w=float(reinterpret_cast<const __nv_bfloat16*>(p.values)[i]);
+            #pragma unroll
+            for (unsigned b=0;b<tile_rows;++b) sum[c][b]=fmaf(w,x[b],sum[c][b]);
+        }
+    }
+    __shared__ float partial[4][channels*tile_rows];
+    #pragma unroll
+    for (unsigned c=0;c<channels;++c) {
+        #pragma unroll
+        for (unsigned b=0;b<tile_rows;++b) {
+            float s=sum[c][b];
+            for (int d=16;d;d/=2) s+=__shfl_down_sync(0xffffffff,s,d);
+            if (tid%32==0) partial[tid/32][b*channels+c]=s;
+        }
+    }
+    __syncthreads();
+    if (tid<channels*tile_rows) {
+        float total=(partial[0][tid]+partial[1][tid])+(partial[2][tid]+partial[3][tid]);
+        out[(tid/channels)*p.rows+first+tid%channels]=total*p.global;
+    }
+}
 template<Encoding kind,unsigned batch>
 __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
     unsigned offset=blockIdx.y*batch;
@@ -298,7 +340,9 @@ inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* 
     if (p.encoding!=kind || !rows || rows>tile_rows) throw std::invalid_argument("invalid projection tile");
     if constexpr (kind==Encoding::MXFP8)
         mx_activation<<<(rows*p.cols+127)/128,128>>>(in,scratch,rows*p.cols);
-    if (rows==tile_rows)
+    if (rows==tile_rows && p.rows>=512 && p.rows%4==0)
+        channel_tile<kind,4><<<p.rows/4,128>>>(p,in,scratch,out);
+    else if (rows==tile_rows)
         tile_dot<kind,tile_rows><<<p.rows,128>>>(p,in,scratch,out);
     else if (p.cols%4==0)
         tile_dot<kind,1><<<dim3(quad_grid(p.rows),rows),128>>>(p,in,scratch,out);

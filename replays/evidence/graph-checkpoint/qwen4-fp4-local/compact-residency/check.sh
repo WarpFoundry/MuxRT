@@ -14,3 +14,10 @@ for split in questions holdout; do
       .panel_sha256==$probe[0].panel_sha256 and .candidate.overall.correct==$probe[0].muxrt_correct
     ' "$split.json"
 done
+jq -ne --slurpfile old <(gzip -dc ../vector-projections/qread-five.jsonl.gz) \
+    --slurpfile new <(gzip -dc compact-five.jsonl.gz) '
+    def outputs: map([.round,.sample,.prompt,.result.ids,.result.token_logprobs]);
+    ($old|length)==45 and ($old|outputs)==($new|outputs)'
+bash ../../../../benchmarks/decoder_panel/q4-speed/probe-report.sh \
+  <(gzip -dc ../flare-local/flare.jsonl.gz) <(gzip -dc compact-five.jsonl.gz) |
+  cmp - compact-five.json

@@ -61,3 +61,29 @@ from both summaries. Run `bash check.sh` here to check the plan, coverage
 and summary hashes. To independently regenerate the summaries use
 `compare-q4-plans.sh PANEL ORIGINAL.jsonl COMPACT.jsonl` in the questions
 directory with the corresponding frozen inputs and response files.
+
+## Service measurements
+
+The [five-round replay](compact-five.jsonl.gz) reproduced all 720 emitted
+IDs and selected-token scores of the [previous allocation](../vector-projections/).
+Each round warms up twice per length and measures one request per length.
+TTFT is the median first-token latency. Decode rate divides 15 by the
+median interval between the first and last ID. [Process samples](compact-five-resources.jsonl.gz)
+show peak worker RSS of 5,681.46 MiB and 14,274 MiB of sampled VRAM,
+up 2,560 MiB of VRAM from the previous plan.
+
+| Input tokens | Previous TTFT ms | Compact TTFT ms | Previous decode tok/s | Compact decode tok/s |
+|---|---:|---:|---:|---:|
+| 16 | 422.72 | 225.71 | 35.22 | 48.93 |
+| 128 | 1,858.38 | 1,185.65 | 36.30 | 48.36 |
+| 512 | 6,197.49 | 4,534.84 | 32.42 | 40.81 |
+
+The two allocations ran at different times under varying host load.
+Some individual requests still stalled. The [summary](compact-five.json)
+uses the previous Flare observations for context. Neither engine settings
+nor process order were matched. No release or device-prefill conclusion
+follows from this service comparison.
+
+Reproduce with `probe-muxrt 5` as in the [earlier build instructions](../batched-prefill/#reproduction)
+using this directory's plan. The native host and worker hashes match
+the [combined worker run](../vector-projections/binaries.sha256).

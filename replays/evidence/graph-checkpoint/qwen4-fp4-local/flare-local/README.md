@@ -52,3 +52,40 @@ top-score ties on development and thirteen on holdout. Sampled tokens
 differed from raw top-1 on 49 and 31 questions respectively. Keep raw
 question streams private. The summaries record their SHA-256 digests.
 See the [diagnostic commands](../../../../benchmarks/decoder_panel/questions/#signed-fp4-local-sampling-diagnostic).
+
+## Five-round service diagnostics
+
+Each process ran five rounds of the same nine prompts. Each round had two
+warmups per length and one measured request per length. The table shows
+the median time to the first ID and 15 divided by the median seconds from
+first to last ID. All requests generated exactly 16 tokens.
+
+| Prompt | Flare TTFT (ms) | MuxRT TTFT (ms) | Flare decode (tok/s) | MuxRT decode (tok/s) | Flare drafts accepted / offered across measured requests |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 91.01 | 683.15 | 61.91 | 25.60 | 14 / 31 |
+| 128 | 207.02 | 4,539.24 | 58.50 | 26.36 | 12 / 30 |
+| 512 | 286.98 | 17,831.80 | 63.52 | 23.91 | 17 / 28 |
+
+The [Flare service](flare.jsonl.gz) stayed warm after the quality panel.
+It used SSE over loopback and up to one draft per step. The
+[MuxRT service](muxrt.jsonl.gz) ran later over stdio, with no speculation.
+The MuxRT client build added a multi-round loop after the Flare capture.
+[Binary hashes](binaries.sha256) identify the clients as `q4-speed`
+for Flare and `client` for MuxRT. Neither the decoding policy nor process
+order was matched. The same prompts do not imply the same generated IDs.
+These are client windows. No matched device prefill claim can be made.
+
+| GPU process | Sampled VRAM peak (MiB) | RSS high water (MiB) |
+|---|---:|---:|
+| [Flare](flare-resources.jsonl.gz) | 15,266 | 10,719 |
+| [MuxRT worker](muxrt-resources.jsonl.gz) | 11,714 | 8,946 |
+
+Flare samples include startup and quality requests. MuxRT worker figures
+exclude the host process. GPU UUIDs in public records are replaced by GPU-0.
+The original checkpoint passed the same digest check after MuxRT exited.
+From this directory reproduce [the summary](speed.json) in Bash with
+
+```bash
+bash ../../../../benchmarks/decoder_panel/q4-speed/probe-report.sh \
+    <(gzip -dc flare.jsonl.gz) <(gzip -dc muxrt.jsonl.gz) | cmp - speed.json
+```

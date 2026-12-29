@@ -37,6 +37,24 @@ The report leaves acceptance incomplete even when all client windows pass.
 A matched device measurement, runtime configuration checks, quality and
 resource evidence are still required by the [plan](../../../../docs/development-plan.md).
 
+
+### Reference settings and counters
+
+Strict Flare timing and question runs use the same
+[reference check](../questions/reference.jq). Install jq on PATH for
+strict Flare timing or its unit tests. The speed CLI embeds the filter
+at build time. MuxRT inference and the MuxRT timing client do not call jq.
+
+The clients inspect the selected model profile, neutral sampling defaults,
+draft limit and all seven Flare sampling clamp counters before and after
+the arm or panel. Each check runs outside the measured requests. Previous
+clamps are allowed. Any counter change, reset visible in the snapshots,
+missing metric or profile drift rejects the entire capture. Successful
+runs write the verified snapshot to stderr. Keep it with the service logs.
+Compare max_model_len with the actual MuxRT context separately. The checks
+cannot prove absence of a change that was reversed between snapshots.
+Diagnostic sampling runs remain excluded from strict reports.
+
 ## Aligning GPU activity with client observations on Linux
 
 Use a separate diagnostic run. Build the existing CUDA 13

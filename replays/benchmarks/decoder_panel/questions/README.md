@@ -69,6 +69,7 @@ disable draft tokens and prefix reuse, then capture raw completions.
 The command sends the frozen token IDs directly to loopback. Use one
 service at a time on a memory-constrained GPU. The parser rejects mismatched
 prompt lengths, cache reuse, proposed drafts and non-greedy top scores.
+Before and after a strict panel the client verifies the [same service settings](../q4-speed/#reference-settings-and-counters) as the timing client. Keep stderr with the panel. The client releases answers only after the profile and counters pass both checks.
 The parser fixture checks the response contract only. A live Flare run is
 still required to establish interoperability and quality.
 

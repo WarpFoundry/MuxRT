@@ -5,7 +5,9 @@ set -euo pipefail
 here=$(dirname "$(realpath -e "$0")")
 port=$1 model=$2 panel=$3
 [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 && -n $model ]]
-bash "$here/check-reference.sh" "$port" "$model"
+before=$(bash "$here/check-reference.sh" "$port" "$model")
+results=$(mktemp)
+trap 'unlink "$results"' EXIT
 case $(sha256sum <"$panel"|cut -d' ' -f1) in
   1a25d9318aa43ba45b8bc264e18ffbe546ae7a385d31cafcac9d1b65de5e3775|ab3e4923a03042dbbf16e5277ff524b25309a1609759727f475ec18165a01dac) ;;
   *) echo 'unknown question panel' >&2;exit 2 ;;
@@ -16,4 +18,8 @@ jq -c '.rows[]|{id,tokens}' "$panel" | while IFS= read -r row;do
         curl -q --noproxy '*' --max-time 360 --fail-with-body -sS -H 'Content-Type: application/json' \
             --data-binary @- "http://127.0.0.1:$port/v1/completions" |
         jq -ec --argjson row "$row" -f "$here/flare-result.jq"
-done
+done >"$results"
+after=$(bash "$here/check-reference.sh" "$port" "$model")
+[[ $before == "$after" ]] || { echo 'reference profile or sampling counters changed' >&2;exit 1; }
+printf '%s\n' "$after" >&2
+cat "$results"

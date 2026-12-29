@@ -189,6 +189,7 @@ fn validate_scores(r: &Value) -> Result<()> {
 }
 
 fn capture(
+    output: &mut impl Write,
     engine: &str,
     round: usize,
     mut run: impl FnMut(&Value, String) -> Result<Value>,
@@ -200,38 +201,40 @@ fn capture(
         let begin = now()?;
         let result = run(prompt, i.to_string()).with_context(|| format!("{engine} sample {i}"))?;
         validate_scores(&result)?;
-        println!(
+        writeln!(
+            output,
             "{}",
             json!({"engine":engine,"round":round,"sample":i,"warmup":i<6,"prompt":prompt,"begin_ns":begin,"end_ns":now()?,"result":result})
-        );
+        )?;
     }
     Ok(())
 }
 
-fn validate_reference(models:&Value,metrics:&str)->Result<()> {
-    let matching: Vec<_>=models["data"].as_array().context("missing models")?
-        .iter().filter(|m|m["id"]=="reference").collect();
-    ensure!(matching.len()==1 && matching[0]["root"]=="nvidia/Qwen4-35B-A3B-FP4-Local",
-        "wrong reference model");
-    let profile=&matching[0]["flare"];
-    ensure!(profile["vocab_size"]==248320 && profile["max_concurrency"]==1,"wrong service geometry");
-    for (key,value) in [("top_k",1.),("top_p",1.),("temperature",0.)] {
-        let range=&profile["sampling_ranges"][key];
-        let ok=if range.is_null() {
-            profile["sampling_defaults"][key].as_f64()==Some(value)
-        } else {
-            range["min"].as_f64().is_some_and(|x|x<=value) &&
-            range["max"].as_f64().is_some_and(|x|x>=value)
-        };
-        ensure!(ok,"reference would clamp {key}, use probe-flare for diagnostics only");
-    }
-    let mut drafts=metrics.lines().map(str::split_whitespace)
-        .filter_map(|mut fields|match fields.next() {
-            Some("flare_speculative_draft_tokens")=>Some(fields.next()),
-            _=>None
-        });
-    ensure!(drafts.next()==Some(Some("0")) && drafts.next().is_none(),"missing or nonzero draft limit");
-    Ok(())
+// Keep the quality and timing gates identical. jq runs outside all measured
+// windows, only for strict reference runs. Embed the policy for installed CLIs.
+fn validate_reference(models: &Value, metrics: &str) -> Result<Value> {
+    let mut child = Command::new("jq")
+        .args(["-ecS", include_str!("../../questions/reference.jq")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("strict Flare checks require jq")?;
+    let input = json!({"model":"reference","models":models,"metrics":metrics});
+    let sent = serde_json::to_writer(child.stdin.take().unwrap(), &input);
+    let output = child.wait_with_output()?;
+    ensure!(
+        output.status.success(),
+        "reference rejected: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    sent?;
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+fn snapshot(client: &Client, base: &str) -> Result<Value> {
+    let get = |path: &str| client.get(format!("{base}/{path}")).send()?.error_for_status();
+    validate_reference(&get("v1/models")?.json()?, &get("metrics")?.text()?)
 }
 
 fn main() -> Result<()> {
@@ -259,7 +262,7 @@ fn main() -> Result<()> {
  .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
  let mut writer=child.stdin.take().unwrap();
  let mut reader=BufReader::new(child.stdout.take().unwrap());
- let result=rounds.into_iter().try_for_each(|r|capture(engine,r,|p,id|{
+ let result=rounds.into_iter().try_for_each(|r|capture(&mut std::io::stdout(),engine,r,|p,id|{
  let body=json!({"id":id,"task":"generate","model":name["model"],"trace":true,"input":{"input_ids":p,"max_new_tokens":16,"return_logprobs":true,"stream":true,"temperature":0,"top_k":1}}).to_string();
  let start=device::clock_ns()?;
  writeln!(writer,"{body}")?;
@@ -277,13 +280,10 @@ fn main() -> Result<()> {
  let diagnostic=engine=="probe-flare";
  let client=Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(600)).build()?;
  let url=format!("http://127.0.0.1:{}/v1/completions",port.parse::<u16>()?);
- if !diagnostic {
-     let base=url.trim_end_matches("/v1/completions");
-     let models=client.get(format!("{base}/v1/models")).send()?.error_for_status()?.json()?;
-     let metrics=client.get(format!("{base}/metrics")).send()?.error_for_status()?.text()?;
-     validate_reference(&models,&metrics)?;
- }
- capture(engine,round.parse()?,|p,_|{
+ let base=url.trim_end_matches("/v1/completions");
+ let before=if diagnostic {None} else {Some(snapshot(&client,base)?)};
+ let mut pending=Vec::new();
+ capture(&mut pending,engine,round.parse()?,|p,_|{
  let mut body=json!({"model":"reference","prompt":p,"temperature":0,"top_k":1,"top_p":1,"max_tokens":16,"ignore_eos":true,"stream":true,"logprobs":1,"return_tokens_as_token_ids":true,"stream_options":{"include_usage":true}});
  if diagnostic {
      body["temperature"]=json!(0.7);
@@ -295,7 +295,14 @@ fn main() -> Result<()> {
  let start=device::clock_ns()?;
  let resp=client.execute(req)?.error_for_status()?;
  flare(BufReader::new(resp),p.as_array().unwrap().len(),start,diagnostic)
- })
+ })?;
+ if let Some(before)=before {
+     let after=snapshot(&client,base)?;
+     ensure!(before==after,"reference profile or sampling counters changed");
+     eprintln!("{after}");
+ }
+ std::io::stdout().write_all(&pending)?;
+ Ok(())
  }
  _=>anyhow::bail!("muxrt ROUND HOST DEPLOY_DIR | probe-muxrt COUNT HOST DEPLOY_DIR | flare ROUND PORT | probe-flare ROUND PORT | device ARM.jsonl WORKER.tsv OUTPUT_BYTES | device-report PAIRS.tsv | report RUN.jsonl | check-trace TRACE.jsonl"),
  }
@@ -306,15 +313,31 @@ mod tests {
     use super::*;
     #[test]
     fn reject_clamped_or_drafting_service() {
-        let mut models=json!({"data":[{"id":"reference","root":"nvidia/Qwen4-35B-A3B-FP4-Local",
-           "flare":{"vocab_size":248320,"max_concurrency":1,
-           "sampling_defaults":{"top_k":1,"top_p":1},"sampling_ranges":{"temperature":{"min":0,"max":1}}}}]});
-        let off="flare_speculative_draft_tokens 0";
-        validate_reference(&models,off).unwrap();
-        assert!(validate_reference(&models,"").is_err());
-        assert!(validate_reference(&models,"flare_speculative_draft_tokens 1").is_err());
-        models["data"][0]["flare"]["sampling_defaults"]["top_k"]=json!(20);
-        assert!(validate_reference(&models,off).is_err());
+        let profile: Value = serde_json::from_str(include_str!(
+            "../../../../evidence/graph-checkpoint/qwen4-fp4-local/flare-local/service.json"
+        )).unwrap();
+        let metrics = include_str!(
+            "../../../../evidence/graph-checkpoint/qwen4-fp4-local/flare-local/metrics.txt"
+        );
+        let mut models = json!({"data":[profile]});
+        let off = metrics.replace("draft_tokens 1", "draft_tokens 0");
+        assert!(validate_reference(&models, &off).is_err());
+        let f = &mut models["data"][0]["flare"];
+        f["sampling_defaults"]["top_k"] = json!(1);
+        f["sampling_ranges"]["temperature"]["min"] = json!(0);
+        f["sampling_ranges"]["top_p"]["max"] = json!(1);
+        let baseline = validate_reference(&models, &off).unwrap();
+        for bad in [metrics, "", &off.replacen(" 11", " nan", 1),
+                    &format!("{off}\n{}", off.lines().next().unwrap()),
+                    &off.lines().skip(1).collect::<Vec<_>>().join("\n")] {
+            assert!(validate_reference(&models, bad).is_err());
+        }
+        for count in [" 12", " 0"] {
+            let changed = off.replacen(" 11", count, 1);
+            assert_ne!(baseline, validate_reference(&models, &changed).unwrap());
+        }
+        models["data"][0]["flare"]["sampling_defaults"]["repetition_penalty"] = json!(1.2);
+        assert!(validate_reference(&models, &off).is_err());
     }
     #[test]
     fn stream_accounting() {

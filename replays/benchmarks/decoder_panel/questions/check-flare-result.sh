@@ -9,3 +9,33 @@ for bad in '.timings.cache_n=1' '.timings.draft_n=2' '.usage.prompt_tokens=3' \
            '.choices[0].logprobs.tokens[0]="A"' 'del(.timings)';do
     if jq "$bad" <<<"$fixture" |parse >/dev/null 2>&1;then echo "accepted $bad" >&2;exit 1;fi
 done
+
+# Exercise both HTTP responses without contacting a server.
+tmp=$(mktemp -d)
+trap 'find "$tmp" -depth -delete' EXIT
+profile=../../../evidence/graph-checkpoint/qwen4-fp4-local/flare-local
+jq '{data:[.]}' "$profile/service.json" >"$tmp/models"
+cp "$profile/metrics.txt" "$tmp/metrics"
+cat >"$tmp/curl" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case ${!#} in
+    */v1/models) cat "$(dirname "$0")/models" ;;
+    */metrics) cat "$(dirname "$0")/metrics" ;;
+    *) exit 1 ;;
+esac
+STUB
+chmod +x "$tmp/curl"
+snapshot() { PATH="$tmp:$PATH" bash check-reference.sh 1 reference; }
+if snapshot >/dev/null 2>&1;then echo 'accepted sampled profile' >&2; exit 1;fi
+jq '.data[0].flare |= (.sampling_defaults.top_k=1 | .sampling_ranges.temperature.min=0 |
+    .sampling_ranges.top_p.max=1)' "$tmp/models" >"$tmp/greedy"
+mv "$tmp/greedy" "$tmp/models"
+if snapshot >/dev/null 2>&1;then echo 'accepted drafts' >&2;exit 1;fi
+sed -i 's/draft_tokens 1/draft_tokens 0/' "$tmp/metrics"
+before=$(snapshot)
+sed -i '/"temperature"/s/ 11$/ 12/' "$tmp/metrics"
+after=$(snapshot)
+[[ $before != "$after" ]]
+sed -i '/"temperature"/d' "$tmp/metrics"
+if snapshot >/dev/null 2>&1;then echo 'accepted incomplete counters' >&2;exit 1;fi

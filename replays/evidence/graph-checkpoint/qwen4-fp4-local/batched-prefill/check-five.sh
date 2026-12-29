@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-if (( !$# )); then set -- tile; fi
+if (( !$# )); then set -- tile read multi; fi
 for run in "$@"; do
     jq -ne --slurpfile a <(gzip -dc ../flare-local/muxrt.jsonl.gz) \
         --slurpfile b <(gzip -dc "$run-five.jsonl.gz") '

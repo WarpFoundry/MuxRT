@@ -1,0 +1,64 @@
+{
+  "diagnostic": true,
+  "matched": false,
+  "rounds": 5,
+  "buckets": [
+    {
+      "tokens": 16,
+      "flare": {
+        "ttft_ms": 91.010193,
+        "decode_15_ms": 242.279742,
+        "decode_tok_s": 61.91190347230929,
+        "drafts": 31,
+        "accepted": 14
+      },
+      "muxrt": {
+        "ttft_ms": 463.739386,
+        "decode_15_ms": 634.689733,
+        "decode_tok_s": 23.63359484184377,
+        "drafts": 0,
+        "accepted": 0
+      },
+      "ttft_muxrt_over_flare": 5.0954664605534905,
+      "decode_rate_muxrt_over_flare": 0.38172941738762933
+    },
+    {
+      "tokens": 128,
+      "flare": {
+        "ttft_ms": 207.019683,
+        "decode_15_ms": 256.417859,
+        "decode_tok_s": 58.49826552057749,
+        "drafts": 30,
+        "accepted": 12
+      },
+      "muxrt": {
+        "ttft_ms": 2164.640942,
+        "decode_15_ms": 680.790762,
+        "decode_tok_s": 22.03320144347082,
+        "drafts": 0,
+        "accepted": 0
+      },
+      "ttft_muxrt_over_flare": 10.456208369326893,
+      "decode_rate_muxrt_over_flare": 0.37664708940336644
+    },
+    {
+      "tokens": 512,
+      "flare": {
+        "ttft_ms": 286.975424,
+        "decode_15_ms": 236.145893,
+        "decode_tok_s": 63.520054528325,
+        "drafts": 28,
+        "accepted": 17
+      },
+      "muxrt": {
+        "ttft_ms": 7655.861354,
+        "decode_15_ms": 624.074059,
+        "decode_tok_s": 24.035608889168714,
+        "drafts": 0,
+        "accepted": 0
+      },
+      "ttft_muxrt_over_flare": 26.677759535255536,
+      "decode_rate_muxrt_over_flare": 0.3783940216620989
+    }
+  ]
+}

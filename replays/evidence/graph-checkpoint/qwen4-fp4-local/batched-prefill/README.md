@@ -111,3 +111,31 @@ To repeat these checks from the repository root use
 bash extensions/mixed-moe/check-cancel.sh "$HOST" "$WORK/deploy"
 bash replays/benchmarks/decoder_panel/check-resume.sh "$HOST" "$WORK/deploy" --scores
 ```
+
+## Sparse read-ahead experiment
+
+Two additional five-round runs requested file pages for up to 64 already
+selected lookup rows at a time. Every payload was still read through the
+original checked positional reads. The [lookup check](lookup.json) covered
+8,192 rows across 128 partitions. Both runs reproduced the same 720 IDs
+and scores and passed the original checkpoint identity check. Both sampled
+11,714 MiB of worker VRAM.
+
+| Read-ahead | TTFT ms at 16 / 128 / 512 | Decode tok/s at 16 / 128 / 512 |
+|---|---|---|
+| [Off](tile-five.json) | 424 / 2,529 / 9,257 | 28.04 / 26.18 / 23.61 |
+| [All grants](read-five.json) | 383 / 2,268 / 7,172 | 24.62 / 24.32 / 24.06 |
+| [Multi-row grants only](multi-five.json) | 464 / 2,165 / 7,656 | 23.63 / 22.03 / 24.04 |
+
+Long-input TTFT improved in both trials. Short-input decode rates were
+lower even when one-row execution was unchanged. Runs were sequential,
+with uncontrolled filesystem cache and concurrent host activity. This
+does not isolate the cause of the decode variation. Read-ahead remains
+experimental and is excluded from the default build.
+
+Run `bash check-five.sh` here to check all three recorded runs. Files
+ending in `-five.jsonl.gz` and `-resources.jsonl.gz` contain the corresponding
+service and process samples. To reproduce the multi-row trial, apply
+[the patch](readahead.patch.gz) to 9c851ba9 with `gzip -dc "$e/batched-prefill/readahead.patch.gz" | git apply`
+before building. For the all-grants trial, change the condition
+`count>1 && i%window==0` to `i%window==0` in lookup.hpp after applying it.

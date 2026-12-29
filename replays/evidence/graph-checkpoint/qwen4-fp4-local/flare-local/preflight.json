@@ -1,0 +1,96 @@
+{
+  "core_id": "aaf7fd03b0ad91e2924ac143bc11fe2c59316dddb8343b805b13e78932070968",
+  "modes": [
+    {
+      "kind": "init",
+      "count": 3,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "prefill",
+      "count": 7,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "restore",
+      "count": 3,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "resume",
+      "count": 3,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "snapshot",
+      "count": 3,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "speculative",
+      "count": 14,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "terminal_prefill",
+      "count": 5,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "vision",
+      "count": 4,
+      "requires_speculation": [
+        null
+      ],
+      "sampling": [
+        "general"
+      ]
+    }
+  ],
+  "missing_plain_graphs": [
+    "init",
+    "prefill",
+    "decode"
+  ],
+  "unavailable_sampling": {
+    "temperature": 0,
+    "top_k": 1,
+    "top_p": 1
+  },
+  "eligible_for_live_check": false
+}

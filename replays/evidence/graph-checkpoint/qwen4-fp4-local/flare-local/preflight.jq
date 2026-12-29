@@ -1,0 +1,26 @@
+# Screen a single-rank Flare inspect --all --json result before starting a server.
+def permits($field; $target):
+  .ranges[$field] as $range |
+  if $range==null then .[$field]==$target
+  else ($range.min|type)=="number" and ($range.max|type)=="number"
+    and $range.min<=$target and $target<=$range.max end;
+if length!=1 then error("expected one inspection") else .[0] end |
+.ranks[0].execution_graphs as $graphs |
+.contract.model_contract.graphs as $contract |
+if .core.signatures_verified!=true or (.ranks|length)!=1 or
+   ($graphs|type)!="array" or ($graphs|length)==0 or
+   ($contract|type)!="array" or
+   ($graphs|map(.name)|unique|length)!=($graphs|length) or
+   ($contract|map(.graph)|sort)!=($graphs|map(.name)|sort)
+then error("expected verified single-rank graphs matching the model contract") else . end |
+.sampling_defaults as $s |
+{
+  core_id:.core.core_id,
+  modes:($graphs|group_by(.kind)|map({kind:.[0].kind,count:length,
+    requires_speculation:(map(.speculation_enabled)|unique),sampling:(map(.sampling_mode)|unique)})),
+  missing_plain_graphs:([ "init","prefill","decode" ] | map(. as $kind |
+    select(any($graphs[]; .kind==$kind and
+      (.speculation_enabled==false or .speculation_enabled==null))|not))),
+  unavailable_sampling:({temperature:0,top_k:1,top_p:1}|to_entries|
+    map(. as $item|select(($s|permits($item.key;$item.value))|not))|from_entries)
+} | .eligible_for_live_check=(.missing_plain_graphs==[] and .unavailable_sampling=={})

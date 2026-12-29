@@ -89,3 +89,29 @@ From this directory reproduce [the summary](speed.json) in Bash with
 bash ../../../../benchmarks/decoder_panel/q4-speed/probe-report.sh \
     <(gzip -dc flare.jsonl.gz) <(gzip -dc muxrt.jsonl.gz) | cmp - speed.json
 ```
+
+## Screen a deployment before timing
+
+Run from this directory with the trusted Flare executable and a verified
+publisher profile. The filter reads inspection JSON without executing the
+model or changing the trust store.
+
+```bash
+set -eo pipefail
+inspect_core() {
+  "$FLARE" inspect "$CORE/model.safetensors" --publisher-keys "$CHECKPOINT/publisher.json" \
+    --deployment gb202-tp1-pool --json --all
+}
+inspect_core | jq -es -f preflight.jq | jq -e '.eligible_for_live_check'
+```
+
+The [pinned report](preflight.json) returns false. The current single-rank
+deployment lacks plain init, prefill and decode graphs. Its sampling contract
+rejects all three requested values. For the pinned revision run
+`inspect_core | bash check-preflight.sh` to check the inventory and exercise
+independent sampling and graph rejection cases.
+
+A positive screen permits further investigation only. The filter assumes
+Flare 0.7.8 graph labels and a single rank. It cannot verify matching weights,
+available memory, effective sampling or runtime counters. Keep the file checks,
+live probes and quality tests. The independent launcher remains diagnostic.

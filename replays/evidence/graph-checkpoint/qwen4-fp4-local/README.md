@@ -9,6 +9,7 @@ The [device-side ranking replay](device-routing/) compares three subsequent work
 [Prefill matrix and placement trials](placement-trials/) record two rejected alternatives.
 [Parallel causal queries](causal-tiles/) reduced 512-token TTFT to 3,759.78 ms with all 768 previous answers unchanged. The Flare comparison remains unmatched.
 [Shared projections and routed groups](projection-groups/) compare four worker builds and three memory grants on the original inputs.
+[Intermediate precision trial](precision-boundaries/) records a rejected arithmetic change and the impact of tied scores.
 
 | Check | Evidence | Status |
 |---|---|---|

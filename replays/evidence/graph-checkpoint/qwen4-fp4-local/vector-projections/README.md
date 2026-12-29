@@ -1,5 +1,39 @@
 # Mixed projection execution · RTX 5060 Ti · 2026-12-29
 
+## Combined execution
+
+[e3d96b3b](https://github.com/WarpFoundry/MuxRT/commit/e3d96b3b) adds
+bounded read-ahead to vector projections. The native worker hints pages
+for up to 64 already selected sparse lookup rows and their scales before
+reading them. All data still passes through the checked positional reads.
+The [earlier read-ahead trials](../batched-prefill/#sparse-read-ahead-experiment)
+were performed with the old projection implementation.
+
+The [five-round service log](qread-five.jsonl.gz) reproduced all 720
+output IDs and selected-token scores of the tiled worker. The [summary](qread-five.json)
+uses the same inputs, two warmups per length per round and 16 generated
+IDs per request. [Worker VRAM](qread-resources.jsonl.gz) peaked at 11,714 MiB.
+The 21-file [identity check](verified.txt) matched after both builds.
+
+| Prompt tokens | Tiled TTFT ms | Combined TTFT ms | Tiled decode tok/s | Combined decode tok/s |
+|---:|---:|---:|---:|---:|
+| 16 | 424.09 | 422.72 | 28.04 | 35.22 |
+| 128 | 2,529.10 | 1,858.38 | 26.18 | 36.30 |
+| 512 | 9,257.20 | 6,197.49 | 23.61 | 32.42 |
+
+These are medians from separate processes under varying host load.
+Single requests still show stalls. The 16-token first-token difference
+is small relative to run-to-run variation. The [Flare run](../flare-local/)
+used different sampling, draft and cache settings. The matched performance
+and accuracy gates remain open.
+
+The combined worker passed [cancellation and reuse](cancel.jsonl),
+[lookup validation](lookup.json) and [scored continuation](resume.json)
+for 16, 128, 512, 513 and 1,009 input tokens. Run `bash check.sh` here
+to compare both five-round builds against the previous tiled worker.
+
+## Vector projections without read-ahead
+
 [7dc38df9](https://github.com/WarpFoundry/MuxRT/commit/7dc38df9) processes four
 adjacent weights per lane. It uses the original stored BF16, MXFP8 and
 NVFP4 bytes and scales. Packed FP4 conversion uses CUDA's native E2M1

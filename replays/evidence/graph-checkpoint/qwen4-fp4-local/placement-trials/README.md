@@ -49,3 +49,31 @@ plan. Set `MUXRT_MIXED_MMA=1` only for the tensor patch. Use the same
 `probe-muxrt 5` mode. The original [input checks](../device-routing/verified.txt)
 matched again after each run. Run `bash check.sh` here to reproduce report
 and sequence comparisons from the compressed captures.
+
+## Larger prefill grant
+
+[AxonMill fe9f6b6](https://github.com/WarpFoundry/AxonMill/commit/fe9f6b6)
+generated the [wide plan](broad-plan.json) with the same compact export
+command except for `--chunk 512`. The grant remains 14,848 MiB. The
+additional workspace leaves 6,677 expert slots. The worker binary matches
+the reference SHA-256. All 720 output IDs and scores matched, including
+warmups. No separate question panel was run for this allocation.
+
+| Input | Grants, 24 → 512 | Sum of stream intervals, ms | TTFT, ms | Decode tokens/s |
+|---:|---:|---:|---:|---:|
+| 16 | 1 → 1 | 223.08 → 214.21 | 214.64 | 50.62 |
+| 128 | 6 → 1 | 1,104.64 → 1,072.19 | 1,072.55 | 49.14 |
+| 512 | 22 → 1 | 4,282.53 → 4,181.88 | 4,182.40 | 43.95 |
+
+The last two columns use the [wide run](broad-five.json). The 128-token
+decode median slipped slightly. These sequential runs do not isolate
+the effect of grant size from changes in cache placement or host load.
+
+One additional [instrumented round](broad-traced.jsonl.gz) measured
+a [512-token span](broad-device.json) of 4,271 ms. Summed activity times
+include 3,646 ms of kernels and 43 ms of host-to-device copies. The
+activity union leaves 581 ms idle inside that window. The [kernel
+counts and summed durations](broad-kernels.tsv) cover the 512-token
+prefill only, in nanoseconds, count and CUDA symbol order. The two
+tile projections account for 1,411 ms, routed wave projections 1,257 ms
+and causal attention 595 ms. Instrumented timings are diagnostic only.

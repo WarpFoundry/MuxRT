@@ -4,6 +4,8 @@
 
 ## 当前研发目标（2026-12-27）
 
+**专家权重异步上传（2026-12-29）**　[两次对照与预填充单独试验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/upload-ring/)共 225 次请求，3,600 个生成位置的 ID 和分数与原版一致。全程异步上传将 512 Token 首 Token 延迟分别缩短 4.6% 和 6.4%，解码速度变化方向相反。保留实验入口，默认策略不变。
+
 **原生 MXFP8 实验（2026-12-29）**　[隔离构建、测速与逐题结果](../replays/evidence/graph-checkpoint/qwen4-fp4-local/mx-tile/)显示 512 Token 首 Token 中位数为 2,130 毫秒，解码 48.30 Token/s。开发集与留出集合计由 493 降至 485 题正确，漏掉 Flare 采样前最高分答对的题目由 37 增至 44。精度不满足要求，未启用。AxonMill 139fe39 的分片校验重现了相同的执行计划。
 
 **完整批次回归与构建复核（2026-12-29）**　[同一安装产物的测速与两组题集](../replays/evidence/graph-checkpoint/qwen4-fp4-local/full-dispatch/#follow-up-quality-and-timing-runs)复现开发集 246/384、留出集 247/384，仍漏掉 Flare 原始最高分答对的 37 题。清除编译器临时文件符号后，两次独立构建逐字节一致。该构建的 512 Token 首 Token 中位数为 2,907 毫秒，解码为 35.22 Token/s。相同输出下测速仍有波动，未通过发布验收。

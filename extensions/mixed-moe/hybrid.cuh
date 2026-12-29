@@ -68,8 +68,8 @@ struct Delta {
         fanout<Encoding::MXFP8>(w.mixed.data(),w.scratch.data(),rows,
             {{a,rates},{b,biases},{qkv,w.first.data()},{z,w.second.data()}});
         cast_bf<<<32*rows,256>>>(w.first.data(),w.temp.data());
+        causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp.data(),w.gated.data(),pos,8192,rows);
         for (unsigned r=0;r<rows;++r) {
-            causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp.data()+8192*r,w.gated.data()+8192*r,pos+r,8192);
             delta_step<<<32,128>>>(state.matrix.data(),w.gated.data()+8192*r,rates+32*r,
                                   biases+32*r,rate,bias,norm,w.second.data()+4096*r,w.context.data()+4096*r);
         }
@@ -111,7 +111,6 @@ struct PLE {
     const B* taps;
     const float *key_norm,*query_norm,*conv_norm;
     Projection key,value;
-    Buffer<uint8_t> packed{1152};
     PLE(Loader l,const std::string& p,const Json& text)
         : table(l.layout,p+"ple_embedding",text),
           taps(l.param<B>(p+"conv1d.weight",{8192,1,4})),
@@ -119,21 +118,26 @@ struct PLE {
           query_norm(l.param<float>(p+"norm_query.weight",{8192})),
           conv_norm(l.param<float>(p+"norm_conv.weight",{8192})),
           key(l.dense(p+"key_proj",8192,2048)), value(l.dense(p+"value_proj",2048,2048)) {}
-    void apply(Work& w,B* state,B* history,int pos,const Lookup::Batch& batch,size_t row) {
-        if (row>=batch.weights.size()/1024 || row>=batch.scales.size()/128)
+    void apply(Work& w,B* state,B* history,int pos,const Lookup::Batch& batch,size_t row,unsigned rows) {
+        const auto available=std::min(batch.weights.size()/1024,batch.scales.size()/128);
+        if (!rows || rows>tile_rows || row>available || rows>available-row)
             throw std::out_of_range("invalid lookup payload");
-        checked(cudaMemcpy(packed.data(),batch.weights.data()+1024*row,1024,cudaMemcpyHostToDevice));
-        checked(cudaMemcpy(packed.data()+1024,batch.scales.data()+128*row,128,cudaMemcpyHostToDevice));
-        unpack_lookup<<<8,256>>>(packed.data(),table.global_scale(),w.mixed.data());
-        project(key,w.mixed.data(),w.first.data(),nullptr);
-        project(value,w.mixed.data(),w.second.data(),nullptr);
-        cast_bf<<<32,256>>>(w.first.data(),w.temp.data());
-        group_norm<<<4,256>>>(w.temp.data(),key_norm,w.norm.data(),2048);
-        group_norm<<<4,256>>>(state,query_norm,w.temp.data(),2048);
-        lookup_gate<<<4,256>>>(w.norm.data(),w.temp.data(),w.second.data(),w.gated.data());
-        group_norm<<<4,256>>>(w.gated.data(),conv_norm,w.norm.data(),2048);
-        causal_conv<3><<<32,256>>>(history,taps,w.norm.data(),w.temp.data(),pos,8192);
-        add_lookup<<<32,256>>>(state,w.gated.data(),w.temp.data());
+        // Scratch is free until the next MX projection. Upload the two
+        // contiguous spans once per tile, with no host repacking.
+        auto packed=reinterpret_cast<uint8_t*>(w.scratch.data());
+        auto scales=packed+1024*rows;
+        checked(cudaMemcpy(packed,batch.weights.data()+1024*row,1024*rows,cudaMemcpyHostToDevice));
+        checked(cudaMemcpy(scales,batch.scales.data()+128*row,128*rows,cudaMemcpyHostToDevice));
+        unpack_lookup<<<8*rows,256>>>(packed,scales,table.global_scale(),w.mixed.data());
+        fanout<Encoding::BF16>(w.mixed.data(),nullptr,rows,{{key,w.first.data()},{value,w.second.data()}});
+        cast_bf<<<32*rows,256>>>(w.first.data(),w.temp.data());
+        dim3 groups(4,rows);
+        group_norm<<<groups,256>>>(w.temp.data(),key_norm,w.norm.data(),2048);
+        group_norm<<<groups,256>>>(state,query_norm,w.temp.data(),2048);
+        lookup_gate<<<groups,256>>>(w.norm.data(),w.temp.data(),w.second.data(),w.gated.data());
+        group_norm<<<groups,256>>>(w.gated.data(),conv_norm,w.norm.data(),2048);
+        causal_conv<3><<<32,256>>>(history,taps,w.norm.data(),w.temp.data(),pos,8192,rows);
+        add_lookup<<<32*rows,256>>>(state,w.gated.data(),w.temp.data());
         checked(cudaGetLastError());
     }
 };

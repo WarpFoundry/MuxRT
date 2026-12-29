@@ -161,8 +161,7 @@ private:
                 unsigned n=std::min<size_t>(tile_rows,rows-r);
                 B* x=residual_.data()+r*8192;
                 int pos=int(s.position_+r);
-                if (i==1) for (unsigned j=0;j<n;++j)
-                    ple_->apply(w,x+j*8192,s.taps_.data(),pos+j,lookup,r+j);
+                if (i==1) ple_->apply(w,x,s.taps_.data(),pos,lookup,r,n);
                 layer.attn_mix.apply(w,x,n);
                 if (layer.linear) layer.linear->apply(w,s.linear_[linear],pos,n);
                 else layer.full->apply(w,s.full_[full],pos,n);

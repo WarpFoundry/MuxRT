@@ -48,7 +48,35 @@ template<class T> static void check_tiles(const float* raw,const B* scale,const 
     }
 }
 
+// Vary the grant at every step and carry both rings through wraparound.
+template<int D> static void check_conv() {
+    constexpr unsigned width=256,ring=3*D*width;
+    Buffer<B> tiled(ring),serial(ring),taps(4*width),input(tile_rows*width),
+              actual(tile_rows*width),expected(tile_rows*width);
+    std::vector<B> data(tile_rows*width);
+    for (unsigned i=0;i<data.size();++i) data[i]=B((int(i%53)-26)/32.f);
+    upload(input,data);
+    data.resize(4*width);
+    upload(taps,data);
+    checked(cudaMemset(tiled.data(),0,ring*sizeof(B)));
+    checked(cudaMemset(serial.data(),0,ring*sizeof(B)));
+    int pos=0;
+    for (unsigned rows=1;rows<=tile_rows;++rows) {
+        causal_conv<D><<<1,width>>>(tiled.data(),taps.data(),input.data(),actual.data(),pos,width,rows);
+        for (unsigned r=0;r<rows;++r)
+            causal_conv<D><<<1,width>>>(serial.data(),taps.data(),input.data()+r*width,
+                                        expected.data()+r*width,pos+r,width,1);
+        const size_t count=rows*width;
+        if (std::memcmp(readback(actual,count).data(),readback(expected,count).data(),count*sizeof(B)) ||
+            std::memcmp(readback(tiled,ring).data(),readback(serial,ring).data(),ring*sizeof(B)))
+            throw std::runtime_error("causal convolution output or history mismatch");
+        pos+=rows;
+    }
+}
+
 int main() try {
+    check_conv<1>();
+    check_conv<3>();
     constexpr size_t n=65536;
     Buffer<float> raw(n);
     Buffer<F8> keys(n),values(n);

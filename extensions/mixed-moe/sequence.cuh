@@ -75,16 +75,18 @@ __global__ void inject(B* state,const float* update,const float* weights,int wid
 // Sequence-local ring of 3*dilation previous vectors. Each lane owns
 // the same channel in all four taps, including the slot being replaced.
 template<int D>
-__global__ void causal_conv(B* history,const B* weights,const B* input,B* output,int pos,int width) {
+__global__ void causal_conv(B* history,const B* weights,const B* input,B* output,int pos,int width,unsigned rows) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
-    int slot=pos%(3*D);
-    float acc=0;
-    for(int t=0;t<3;++t)
-        acc+=float(weights[4*i+t])*float(history[((slot+D*t)%(3*D))*width+i]);
-    B v=input[i];
-    history[slot*width+i]=v;
-    acc=round_bf(acc+float(v)*float(weights[4*i+3]));
-    output[i]=__float2bfloat16(acc*sigmoid(acc));
+    for (unsigned r=0;r<rows;++r,input+=width,output+=width) {
+        int slot=(pos+r)%(3*D);
+        float acc=0;
+        for(int t=0;t<3;++t)
+            acc+=float(weights[4*i+t])*float(history[((slot+D*t)%(3*D))*width+i]);
+        B v=input[i];
+        history[slot*width+i]=v;
+        acc=round_bf(acc+float(v)*float(weights[4*i+3]));
+        output[i]=__float2bfloat16(acc*sigmoid(acc));
+    }
 }
 
 // Grouped value attention: two adjacent value heads consume one Q/K head.
@@ -157,12 +159,13 @@ template<class T> __global__ void attention(const B* query,const float* raw,cons
     out[head*256+i]=__float2bfloat16(round_bf(acc/den)*gate);
 }
 
-__global__ void unpack_lookup(const uint8_t* bytes,float global,B* out) {
+__global__ void unpack_lookup(const uint8_t* bytes,const uint8_t* scales,float global,B* out) {
     int i=threadIdx.x+blockIdx.x*blockDim.x;
-    out[i]=__float2bfloat16(e2m1(bytes[i/2]>>(4*(i%2)))*e4m3(bytes[1024+i/16])*global);
+    out[i]=__float2bfloat16(e2m1(bytes[i/2]>>(4*(i%2)))*e4m3(scales[i/16])*global);
 }
 __global__ void lookup_gate(const B* k,const B* q,const float* v,B* gated) {
-    int base=blockIdx.x*2048;
+    int base=(blockIdx.y*gridDim.x+blockIdx.x)*2048;
+    v+=blockIdx.y*2048;
     float sum=0;
     for(int i=threadIdx.x;i<2048;i+=256)
         sum+=round_bf(float(k[base+i])*float(q[base+i]));

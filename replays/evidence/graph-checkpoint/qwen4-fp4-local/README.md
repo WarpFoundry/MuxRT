@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [lookup and convolution replay](lookup-tiles/) compares two tiled runs with a fresh control.
+
 The [three-model replay](shared-residency/) covers cancellation, capacity denial and idle eviction on one GPU.
 
 The [development plan](../../../../docs/development-plan.md#当前研发目标2026-12-27)

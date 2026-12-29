@@ -1,0 +1,55 @@
+{
+  "worker_sha256": "6509927c71df143358c56e434fec8c041cd4579ceda57331da03769a9ce18f38",
+  "panels": [
+    {
+      "engine": "muxrt",
+      "split": "development",
+      "panel_sha256": "1a25d9318aa43ba45b8bc264e18ffbe546ae7a385d31cafcac9d1b65de5e3775",
+      "control": {
+        "responses_sha256": "88108fadd55c93e494fa5fd5e1fbf821f902997c5eb9ae1ad53b02609ecfceab",
+        "overall": {
+          "total": 384,
+          "correct": 246,
+          "outside_choices": 4
+        }
+      },
+      "candidate": {
+        "responses_sha256": "88108fadd55c93e494fa5fd5e1fbf821f902997c5eb9ae1ad53b02609ecfceab",
+        "overall": {
+          "total": 384,
+          "correct": 246,
+          "outside_choices": 4
+        }
+      },
+      "unchanged": 384,
+      "lost": 0,
+      "gained": 0,
+      "changed_incorrect": 0
+    },
+    {
+      "engine": "muxrt",
+      "split": "holdout",
+      "panel_sha256": "ab3e4923a03042dbbf16e5277ff524b25309a1609759727f475ec18165a01dac",
+      "control": {
+        "responses_sha256": "cd57085874adf10ed59a3c45f10065487f9deaf604760ec7f1ea0f4e3db8b68b",
+        "overall": {
+          "total": 384,
+          "correct": 247,
+          "outside_choices": 5
+        }
+      },
+      "candidate": {
+        "responses_sha256": "cd57085874adf10ed59a3c45f10065487f9deaf604760ec7f1ea0f4e3db8b68b",
+        "overall": {
+          "total": 384,
+          "correct": 247,
+          "outside_choices": 5
+        }
+      },
+      "unchanged": 384,
+      "lost": 0,
+      "gained": 0,
+      "changed_incorrect": 0
+    }
+  ]
+}

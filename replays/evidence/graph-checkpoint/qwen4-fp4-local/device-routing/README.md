@@ -35,8 +35,18 @@ Runs were sequential and subject to variable host load. Small differences
 may be noise. Outliers remain in the [full final run](single-five.jsonl.gz)
 and [resource samples](single-five-resources.jsonl.gz). The Flare values
 in the summaries come from an [earlier unmatched run](../flare-local/).
-The 768-question comparison belongs to the previous worker. These speed
-replays do not revalidate accuracy.
+
+## Frozen accuracy replay
+
+The final worker was rerun on the [development](questions-resources.jsonl.gz)
+and [holdout](holdout-resources.jsonl.gz) panels. [All 768 responses](accuracy.json)
+matched the previous A4 worker byte for byte, including inputs and answer IDs.
+It answered 246/384 and 247/384 correctly. A repeat comparison to the
+[archived Flare probe](../flare-local/) found 18 and 19 questions respectively
+where only the highest-scoring returned Flare token was correct. This remains
+a diagnostic comparison with unmatched runtime settings. Peak sampled VRAM
+was 14,274 MiB. Worker RSS high water reached 6,500.17 MiB. The checkpoint
+identity matched again after both panels.
 
 ## Checks
 

@@ -15,3 +15,9 @@ jq -ne --slurpfile a ../vector-projections/resume.json --slurpfile b single-resu
 jq -ne --slurpfile a ../vector-projections/stream.json --slurpfile b single-stream-a4.json '
     def results: map([.input,.result.token_ids,.result.logits,.result.verified_positions]);
     ($b[0]|length)==7 and ($a[0]|results)==($b[0]|results)'
+jq -e --arg worker "$(awk '/single-deploy/{print $1}' binaries.sha256)" \
+   --slurpfile a ../compact-residency/questions.json \
+   --slurpfile b ../compact-residency/holdout.json '
+  .worker_sha256==$worker and .panels==[$a[0],$b[0]] and
+  all(.panels[]; .unchanged==384 and .control==.candidate)
+' accuracy.json

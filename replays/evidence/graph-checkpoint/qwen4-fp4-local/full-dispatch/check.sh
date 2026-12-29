@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-for arm in old5 new5;do
+for arm in old5 new5 qa5 stable5;do
     bash ../../../../benchmarks/decoder_panel/q4-speed/probe-report.sh \
         <(gzip -dc ../flare-local/flare.jsonl.gz) <(gzip -dc "$arm.jsonl.gz") |
         cmp - "$arm.json"
@@ -27,3 +27,15 @@ jq -e --slurpfile ref ../lookup-tiles/after.json '
     $ref[0][$i] as $old | $a[$i] as $new |
     $new.prompt_tokens==$old.prompt_tokens and $new.device.h2d.bytes==$old.device.h2d.bytes and
     ($old.device.kernels-$new.device.kernels)==199*($new.prompt_tokens/8))' device.json
+# The quality run and the qa5 timing replay used one installed worker.
+jq -e --slurpfile ref ../lookup-tiles/accuracy.json \
+      --arg worker "$(awk '$2=="new/package/worker"{print $1}' qa.sha256)" '
+    .worker_sha256==$worker and
+    del(.worker_sha256)==($ref[0]|del(.worker_sha256)) and (.panels|length)==2 and
+    all(.panels[];.unchanged==384 and .control==.candidate)
+' accuracy.json
+stable=$(awk '$2=="fan/no-debug"{print $1}' qa.sha256)
+test "$(grep -c "^$stable  .*/mixed-moe/worker$" rebuilt.sha256)" -eq 2
+jq -e --slurpfile prev resume.json --arg digest "$stable" '
+    .worker_sha256==$digest and .samples==$prev[0].samples
+' stable-resume.json

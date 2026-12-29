@@ -880,6 +880,34 @@ void check_scores() {
     assert(scored.at("token_ids")==Json::array({2,3,4}));
     assert(scored.at("token_logprobs").size()==3);
     raw.reset();
+    assert(!scored.contains("top_logprobs"));
+    auto ranking=input;
+    ranking["top_logprobs"]=3;
+    ranking["max_new_tokens"]=2;
+    ranking["more_generation"]=true;
+    auto ranked=host.open("generate",ranking);
+    auto first=ranked->step().at("delta");
+    auto top=first.at("top_logprobs");
+    assert(top.size()==3 && top[0]["token_id"]==2 && top[1]["token_id"]==0 && top[2]["token_id"]==1);
+    assert(top[0]["logprob"]==first.at("token_logprob"));
+    assert(std::abs(top[1]["logprob"].get<double>()-p+1)<1.e-6);
+    auto boundary=ranked->step().at("input_boundary").at("update");
+    assert(boundary["top_logprobs"].size()==2 && boundary["top_logprobs"][0]==top);
+    ranked->append({{"data",{{"max_new_tokens",1}}},{"end",true}});
+    auto out=ranked->step().at("output");
+    assert(out.at("token_ids")==scored.at("token_ids"));
+    assert(out.at("token_logprobs")==scored.at("token_logprobs"));
+    assert(out.at("top_logprobs").size()==3 && out["top_logprobs"][2][0]["token_id"]==4);
+    ranked.reset();
+    for (auto n : Json::array({0,-1,9,1.5,true,nullptr,UINT64_MAX})) {
+        ranking["top_logprobs"]=n;
+        rejected([&]{ host.open("generate",ranking); });
+    }
+    ranking["top_logprobs"]=1;
+    Counter device_only(false,{},true);
+    rejected([&]{ device_only.open("generate",ranking); });
+    ranking["return_logprobs"]=false;
+    rejected([&]{ host.open("generate",ranking); });
     auto simple=host.open("generate",{{"input_ids",{1}},{"max_new_tokens",1}});
     assert(simple->step().at("output").at("token_ids")==Json::array({6}));
     Counter unsupported;

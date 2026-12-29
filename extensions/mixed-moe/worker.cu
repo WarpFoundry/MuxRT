@@ -44,7 +44,7 @@ class Worker final : public muxrt::llm::Generation {
     std::optional<int64_t> finish_interval_ns() override { return timer_.finish_ns(); }
 public:
     Worker(const fs::path& root,Execution profile)
-        :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk,1,0,true}),
+        :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk,1,0,false,1,false,true}),
          layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,
                                 profile.fixed_per_layer,profile.host_slots,profile.fp8_kv,profile.chunk,profile.first_route),
          a4_prefill_(profile.a4_prefill),state_(decoder_,profile.context) {
@@ -59,11 +59,6 @@ public:
         try {
             // A final one-token prompt chunk is still a prefill grant.
             auto scores=decoder_.forward(state_,ids.data(),ids.size(),a4_prefill_ && row.pause,row.need_logits);
-            if (row.greedy_logprob) {
-                if (!row.greedy_token) throw std::logic_error("score requires greedy sampling");
-                muxrt::llm::score_greedy(scores,*row.greedy_token,*row.greedy_logprob);
-                scores.clear();
-            }
             std::vector<std::vector<float>> result;
             result.push_back(std::move(scores));
             return result;

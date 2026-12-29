@@ -155,6 +155,8 @@ class Generation : public Model, public StepBatch {
         std::vector<float> scores_;
         float current_score_ = 0;
         bool scored_ = false;
+        unsigned top_count_ = 0;
+        Json current_top_, top_;
         uint32_t limit_, chunk_, decode_steps_ = 1;
         bool mixed_ = false, stream_ = false, automatic_ = false;
         bool extend_ = false, waiting_ = false;
@@ -191,6 +193,13 @@ class Generation : public Model, public StepBatch {
             scored_ = input.value("return_logprobs", false);
             if (scored_ && (!(owner.limits_.greedy_logprobs || owner.limits_.score_from_logits) || !sampler_.greedy()))
                 throw std::invalid_argument("logprobs require a supported greedy plan");
+            if (input.contains("top_logprobs")) {
+                const auto& count = input.at("top_logprobs");
+                if (!scored_ || !owner.limits_.score_from_logits || !count.is_number_integer() ||
+                    count < 1 || count > 20 || count > owner.limits_.vocab)
+                    throw std::invalid_argument("top_logprobs requires full greedy scores and 1..min(20,vocab)");
+                top_count_ = count.get<unsigned>();
+            }
             // Explicit request policy wins. Streaming always emits one token.
             if (!input.contains("decode_steps")) {
                 automatic_ = owner.schedule_.budgeted && !stream_;
@@ -339,10 +348,23 @@ class Generation : public Model, public StepBatch {
             }
             return reply;
         }
+        // Full-logit plans expose a bounded view of the raw distribution.
+        // Do not append it until every row in this grant passes validation.
+        void score(const std::vector<float>& logits, int32_t& pick) {
+            score_greedy(logits, pick, current_score_);
+            if (!top_count_) return;
+            const auto ids = ranked_tokens(logits, top_count_);
+            current_top_ = Json::array();
+            for (auto id : ids) {
+                const double offset = double(logits[id]) - double(logits[pick]);
+                current_top_.push_back({{"token_id",id},{"logprob",offset + current_score_}});
+            }
+        }
         void sample(const Row& input, const std::vector<float>& logits) {
             if (input.need_logits)
                 output_.push_back(logits.empty() ? *input.greedy_token : sampler_.pick(logits.data(), logits.size()));
             if (input.greedy_logprob) scores_.push_back(current_score_);
+            if (input.greedy_logprob && top_count_) top_.push_back(std::move(current_top_));
         }
         bool stopped() const {
             return !output_.empty() && std::find(stops_.begin(), stops_.end(), output_.back()) != stops_.end();
@@ -375,6 +397,7 @@ class Generation : public Model, public StepBatch {
                         update["position"] = table.length();
                         update["token_ids"] = output_;
                         if (scored_) update["token_logprobs"] = scores_;
+                        if (top_count_) update["top_logprobs"] = top_;
                         reply["next_phase"] = "decode";
                         waiting_ = true;
                         return reply;
@@ -387,6 +410,7 @@ class Generation : public Model, public StepBatch {
                     }
                     reply["output"]["token_ids"] = std::move(output_);
                     if (scored_) reply["output"]["token_logprobs"] = std::move(scores_);
+                    if (top_count_) reply["output"]["top_logprobs"] = std::move(top_);
                     return reply;
                 }
                 if (stream_) {
@@ -394,6 +418,7 @@ class Generation : public Model, public StepBatch {
                     delta["index"] = output_.size() - 1;
                     delta["token_id"] = output_.back();
                     if (scored_) delta["token_logprob"] = scores_.back();
+                    if (top_count_) delta["top_logprobs"] = top_.back();
                 }
             }
             // Offer a common key only between complete token windows.
@@ -608,7 +633,7 @@ private:
                 !(rows[i].greedy_token && logits[i].empty() && uint32_t(picks[i]) < limits_.vocab))
                 throw std::runtime_error("incorrect logits width");
             if (limits_.score_from_logits && rows[i].greedy_logprob) {
-                score_greedy(logits[i], picks[i], *rows[i].greedy_logprob);
+                static_cast<Sequence*>(states[i])->score(logits[i], picks[i]);
                 rows[i].greedy_token = &picks[i];
                 logits[i].clear();
             }

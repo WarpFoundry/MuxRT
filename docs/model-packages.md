@@ -1019,6 +1019,21 @@ selected token’s log probability from the full, unfiltered logits. This
 requires a vocabulary readback on the dense path. Unscored greedy requests
 retain the device argmax. Compare like-for-like requests when timing.
 
+Rebuilt dense and mixed CUDA workers that return the full vocabulary also
+accept an optional integer `top_logprobs` from 1 to the smaller of 20 and
+the vocabulary size. This requires greedy sampling and `return_logprobs`.
+The result contains one list of `{token_id, logprob}` objects per generated
+position, ordered by descending raw logit and then increasing token ID.
+These are log probabilities over the full vocabulary. The requested width
+does not affect sampling. Stream deltas carry the current list, while
+continuation updates and final results carry all lists so far. Workers
+that return only the selected token and its score cannot supply this view.
+For a one-token request with five alternatives use
+
+```json
+{"input_ids":[16,17,18],"max_new_tokens":1,"temperature":0,"top_k":1,"return_logprobs":true,"top_logprobs":5}
+```
+
 Each chunk specifies a positive **additional** token count. Reserve at
 least one more context position when requesting another boundary. In a
 shared service use `append_input` with the original request ID. A rejected

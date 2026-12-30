@@ -910,6 +910,18 @@ void check_scores() {
     rejected([&]{ host.open("generate",ranking); });
     auto simple=host.open("generate",{{"input_ids",{1}},{"max_new_tokens",1}});
     assert(simple->step().at("output").at("token_ids")==Json::array({6}));
+    Counter compact(false,{},true,0,true);
+    compact.device_pick=6;
+    auto direct=compact.open("generate",input);
+    assert(direct->step()["delta"]["token_logprob"]==-1.f);
+    compact.device_pick=-1; // Return full logits on the next step.
+    assert(std::abs(direct->step()["delta"]["token_logprob"].get<double>()-p)<1.e-6);
+    compact.device_pick=6;
+    assert(direct->step()["output"]["token_ids"]==Json::array({6,7,6}));
+    direct.reset();
+    auto alternatives=input;
+    alternatives["top_logprobs"]=3;
+    assert(compact.open("generate",alternatives)->step()["delta"]["top_logprobs"]==top);
     Counter unsupported;
     rejected([&] { unsupported.open("generate",input); });
     Counter engine(false,{},true);

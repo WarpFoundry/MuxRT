@@ -70,14 +70,17 @@ c++ -O2 -shared -fPIC -I"$CUDA_HOME/include" -I"$CUPTI_INCLUDE" \
 CUDA_INJECTION64_PATH="$TRACE_DIR/kernel-trace.so" \
     MUXRT_TRACE_MEMORY=1 MUXRT_TRACE_DIR="$TRACE_DIR" \
     target/debug/q4-speed muxrt 0 "$HOST" "$DEPLOY_DIR" > "$TRACE_DIR/arm.jsonl"
-target/debug/q4-speed device "$TRACE_DIR/arm.jsonl" "$TRACE_DIR/$WORKER_PID.tsv" 993280
+target/debug/q4-speed device "$TRACE_DIR/arm.jsonl" "$TRACE_DIR/$WORKER_PID.tsv" 4096
 ```
 
 The trace and client use CLOCK_MONOTONIC. The analyzer processes all three
 measured requests, excludes warmup and sorts out-of-order activity buffers.
-For MuxRT, only the final prefill grant copies 248,320 FP32 logits to the
-host. This single copy finishes the device window. Use `device-legacy`
-instead of `device` for archived traces with one readout per grant.
+For MuxRT, use 4096 for compact greedy output or 993280 for a full row
+of 248,320 FP32 logits. Only the final prefill grant reads out a result.
+The compact path may also copy the full row for serial scoring when the
+FP32 rounding is uncertain. The device window includes that copy and
+`full_score_fallbacks` counts these cases across the request. Use
+`device-legacy` for archived traces with one readout per grant.
 The paired report enforces the current contract. There must also be one matching
 copy per subsequent token between successive client receipts. The report
 separates the span from the union of busy intervals and counts early

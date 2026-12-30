@@ -32,5 +32,9 @@ reject() {
 }
 tac "$tmp/pairs" >"$tmp/reverse"
 reject "$tmp/reverse" "overlapping arms"
+sed -i "s/\\t993280\\t/\\t4096\\t/g" "$tmp"/*.tsv
+"$bin" device-report "$tmp/pairs" | jq -e '
+    .samples|map(select(.engine=="muxrt"))|length==15 and
+    all(.[]; .device.output_copy_bytes==4096 and .device.full_score_fallbacks==0)'
 sed -i '2d' "$tmp/1.tsv"
 reject "$tmp/pairs" "missing or ambiguous Flare completion records"

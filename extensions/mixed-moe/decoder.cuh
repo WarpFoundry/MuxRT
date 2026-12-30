@@ -1,5 +1,6 @@
 #pragma once
 #include "hybrid.cuh"
+#include <muxrt/greedy_partials.cuh>
 #include "experts.cuh"
 #include <deque>
 
@@ -117,7 +118,7 @@ public:
     const ExpertCache& cache() const { return cache_; }
     // A failed launch invalidates only this sequence. Reset before reuse.
     std::vector<float> forward(Session& s,const uint32_t* ids,size_t n,bool a4_prefill=false,
-                               bool need_logits=true) {
+                               bool need_logits=true,int32_t* token=nullptr,float* logprob=nullptr) {
         if (&s.owner_!=this || !s.valid_ || !ids || !n || n>s.limit_-s.position_)
             throw std::invalid_argument("invalid sequence or context overflow");
         for (size_t i=0;i<n;++i) if (ids[i]>=248320) throw std::out_of_range("invalid token");
@@ -132,6 +133,21 @@ public:
             checked(cudaGetLastError());
             s.valid_=true;
             return {};
+        }
+        if (token) {
+            // The final projection has consumed the routed scratch. It is
+            // stream ordered and large enough for all partial records.
+            namespace pick=muxrt::cuda::greedy;
+            auto* records=reinterpret_cast<pick::Partial*>(routed_.rounded.data());
+            pick::Partials host;
+            if (logprob) pick::partials<true><<<pick::partitions,256>>>(logits_.data(),head_.rows,records);
+            else pick::partials<false><<<pick::partitions,256>>>(logits_.data(),head_.rows,records);
+            checked(cudaGetLastError());
+            checked(cudaMemcpy(host.data(),records,sizeof(host),cudaMemcpyDeviceToHost));
+            if (pick::finish(host,head_.rows,*token,logprob)) {
+                s.valid_=true;
+                return {};
+            }
         }
         std::vector<float> scores(head_.rows);
         checked(cudaMemcpy(scores.data(),logits_.data(),scores.size()*sizeof(float),cudaMemcpyDeviceToHost));

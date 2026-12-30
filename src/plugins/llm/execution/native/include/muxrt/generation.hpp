@@ -18,6 +18,8 @@ struct Limits {
     uint32_t min_prefill_chunk = 1;
     // Zero disables combining an incoming prefill with a live decode.
     uint32_t mixed_chunk = 0;
+    // With both score modes enabled, allow a compact greedy result unless
+    // ranked alternatives require full logits. A worker can still return logits.
     bool greedy_logprobs = false;
     // Optional row granularity for intermediate boundaries. The caller's
     // cap is absolute. By default prefer fewer turns to aligned cuts.
@@ -319,6 +321,7 @@ class Generation : public Model, public StepBatch {
             return decode_steps_;
         }
         bool greedy() const { return sampler_.greedy(); }
+        bool needs_ranking() const { return top_count_!=0; }
         Row row(PageView cache) {
             Row next{prefill() ? prompt_.data() + cache.committed : &output_.back(),
                      cache, cache.committed + cache.pending >= prompt_.size()};
@@ -602,7 +605,8 @@ private:
         }
         for (size_t i = 0; i < rows.size(); ++i)
             if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy() &&
-                !(limits_.score_from_logits && rows[i].greedy_logprob))
+                !(limits_.score_from_logits && rows[i].greedy_logprob &&
+                  (!limits_.greedy_logprobs || static_cast<Sequence*>(states[i])->needs_ranking())))
                 rows[i].greedy_token = &picks[i];
         const auto forward_start = timing ? timing->ns() : 0;
         if (timing) begin_interval();
@@ -632,7 +636,7 @@ private:
             if (rows[i].need_logits && logits[i].size() != limits_.vocab &&
                 !(rows[i].greedy_token && logits[i].empty() && uint32_t(picks[i]) < limits_.vocab))
                 throw std::runtime_error("incorrect logits width");
-            if (limits_.score_from_logits && rows[i].greedy_logprob) {
+            if (limits_.score_from_logits && rows[i].greedy_logprob && !logits[i].empty()) {
                 static_cast<Sequence*>(states[i])->score(logits[i], picks[i]);
                 rows[i].greedy_token = &picks[i];
                 logits[i].clear();

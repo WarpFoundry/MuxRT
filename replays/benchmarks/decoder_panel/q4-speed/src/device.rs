@@ -3,6 +3,7 @@ use super::*;
 // Fixed deployment and scored requests only. Require the predicted D2H
 // pattern to actually occur before using it for a timing diagnostic.
 const LOGITS: u64 = 248320 * 4;
+const PARTIALS: u64 = 256 * 16;
 const COMPLETION: u64 = 4 * 24 * 8;
 const SCORES: u64 = 4 * 8 * (2 + 2 * 20) * 4;
 
@@ -66,7 +67,31 @@ fn summarize(
         markers.len(),
         chunks + 15
     );
-    let completions = &markers[chunks - 1..];
+    let mut completions = markers[chunks - 1..].to_vec();
+    let mut fallbacks = 0;
+    if output_bytes == LOGITS {
+        ensure!(
+            !events.iter().any(|e| e.dtoh == Some(PARTIALS)),
+            "unexpected compact selector"
+        );
+    }
+    if output_bytes == PARTIALS {
+        ensure!(chunks == 1, "compact selection requires a final readout");
+        // A rounding-sensitive score may need one additional full readout.
+        // The later copy must count towards the device span for that token.
+        for e in events.iter().filter(|e| e.dtoh == Some(LOGITS)) {
+            let i = arrivals.partition_point(|&t| t < e.end);
+            ensure!(
+                i < completions.len()
+                    && completions[i].dtoh == Some(PARTIALS)
+                    && completions[i].end <= e.start
+                    && (i == 0 || completions[i].start > arrivals[i - 1]),
+                "missing or duplicate compact selection before fallback"
+            );
+            completions[i] = e;
+            fallbacks += 1;
+        }
+    }
     if output_bytes == SCORES {
         let records: Vec<_> = events
             .iter()
@@ -76,7 +101,7 @@ fn summarize(
             records.len() == 16 && chunks == 1,
             "missing or ambiguous Flare completion records"
         );
-        for (i, (record, score)) in records.iter().zip(completions).enumerate() {
+        for (i, (record, score)) in records.iter().zip(&completions).enumerate() {
             ensure!(
                 record.end <= score.start && (i == 0 || record.start > arrivals[i - 1]),
                 "completion and score are not in the same token interval {i}"
@@ -133,26 +158,28 @@ fn summarize(
         "missing prefill activity"
     );
     let span = finish - first;
-    Ok(
-        json!({"first_activity_ns":first,"first_output_ns":finish,"span_ns":span,"busy_ns":busy,
+    let mut result = json!({"first_activity_ns":first,"first_output_ns":finish,"span_ns":span,"busy_ns":busy,
  "idle_ns":span-busy,"kernels":kernels,"activities_after_output_before_receipt":trailing,
  "kernel_sum_ns":kernel_ns,
  "h2d":{"count":uploads,"bytes":upload_bytes,"sum_ns":upload_ns},
  "d2h":{"count":downloads,"bytes":download_bytes,"sum_ns":download_ns},
- "decode_span_ns":completions[15].end-finish,"output_copy_bytes":output_bytes}),
-    )
+ "decode_span_ns":completions[15].end-finish,"output_copy_bytes":output_bytes});
+    if output_bytes == PARTIALS {
+        result["full_score_fallbacks"] = json!(fallbacks);
+    }
+    Ok(result)
 }
 
-fn measure(rows: &[Value], trace: &str, output_bytes: u64, legacy: bool) -> Result<Vec<Value>> {
-    ensure!(output_bytes > 0);
+fn measure(
+    rows: &[Value],
+    trace: &str,
+    requested: Option<u64>,
+    legacy: bool,
+) -> Result<Vec<Value>> {
     ensure!(rows.len() == 9, "expected one complete arm");
     let round = rows[0]["round"].as_u64().context("missing round")? as usize;
     let engine = rows[0]["engine"].as_str().context("no engine")?;
     ensure!(round < 8 && matches!(engine, "muxrt" | "flare"));
-    ensure!(
-        output_bytes == if engine == "muxrt" { LOGITS } else { SCORES },
-        "unexpected output transfer size for {engine}"
-    );
     let panel = prompts()?;
     let mut windows = vec![];
     let mut last = 0;
@@ -195,6 +222,26 @@ fn measure(rows: &[Value], trace: &str, output_bytes: u64, legacy: bool) -> Resu
             }
         }
     }
+    let output_bytes = requested.unwrap_or_else(|| {
+        if engine == "flare" {
+            SCORES
+        } else if windows
+            .iter()
+            .any(|(_, _, _, events)| events.iter().any(|e| e.dtoh == Some(PARTIALS)))
+        {
+            PARTIALS
+        } else {
+            LOGITS
+        }
+    });
+    ensure!(
+        if engine == "muxrt" {
+            output_bytes == LOGITS || (!legacy && output_bytes == PARTIALS)
+        } else {
+            output_bytes == SCORES
+        },
+        "unexpected output transfer size for {engine}"
+    );
     let mut output = vec![];
     for (_, arrivals, i, mut events) in windows {
         let chunks = if engine == "muxrt" {
@@ -228,7 +275,12 @@ fn read_arm(path: &str) -> Result<Vec<Value>> {
 pub fn inspect(path: &str, trace: &str, output_bytes: u64, legacy: bool) -> Result<()> {
     println!(
         "{}",
-        serde_json::to_string(&measure(&read_arm(path)?, trace, output_bytes, legacy)?)?
+        serde_json::to_string(&measure(
+            &read_arm(path)?,
+            trace,
+            Some(output_bytes),
+            legacy
+        )?)?
     );
     Ok(())
 }
@@ -257,13 +309,8 @@ pub fn paired(path: &str) -> Result<()> {
                     .context("missing last arrival")?,
             )
             .context("arm end overflow")?;
-        let bytes = if rows[0]["engine"] == "muxrt" {
-            LOGITS
-        } else {
-            SCORES
-        };
         samples
-            .extend(measure(&rows, trace, bytes, false).with_context(|| format!("reading {arm}"))?);
+            .extend(measure(&rows, trace, None, false).with_context(|| format!("reading {arm}"))?);
         arms.extend(rows);
     }
     // Validate warmups, exact prompts, number of rounds and chronological arm order.
@@ -307,6 +354,26 @@ fn aggregate(samples: &[Value]) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_fallback_extends_device_time() {
+        let mut events = vec![event("1\t2\t1\t32\tcompute").unwrap()];
+        let mut times = vec![];
+        for i in 0..16 {
+            let t = 10 * i;
+            events.push(event(&format!("{}\t{}\t4096\t2\t@copy", t + 3, t + 4)).unwrap());
+            times.push(t + 9);
+        }
+        events.push(event("5\t7\t993280\t2\t@copy").unwrap());
+        events.push(event("155\t158\t993280\t2\t@copy").unwrap());
+        let report = summarize(&mut events, &times, PARTIALS, 1).unwrap();
+        assert_eq!(report["span_ns"], 6);
+        assert_eq!(report["decode_span_ns"], 151);
+        assert_eq!(report["full_score_fallbacks"], 2);
+        events.push(event("7\t8\t993280\t2\t@copy").unwrap());
+        assert!(summarize(&mut events, &times, PARTIALS, 1).is_err());
+        events.remove(1);
+        assert!(summarize(&mut events, &times, PARTIALS, 1).is_err());
+    }
     #[test]
     fn scored_copies_are_paired() {
         let mut events = vec![event("1\t2\t1\t32\tcompute").unwrap()];

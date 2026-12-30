@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 独立计算图核对（2026-12-31）**　[参数绑定与两批 GPU 追踪](../replays/evidence/graph-checkpoint/qwen4-fp4-local/gb206-replay/operands.md)覆盖 19 张图的 715 次 W4A16 调用及 30 个实测请求。融合计算直接引用两组权重缩放，未发现直接引用两组激活缩放。原有 30,720 个激活倒数差异仍保留，间接访问、舍入顺序和逐题一致性尚未证实。
+
 **Qwen4 专家批次调度（2026-12-31）**　[四个候选方案与旧版对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/expert-dispatch/)中，构建批次时检查权重对齐的方案将 512 Token 的专家计算与激活累计时间从 527 降至 500 毫秒。新旧版本交替复测的首 Token 延迟中位数从 1,217 降至 1,154 毫秒。768 道题的输出均未改变。独立 Flare 速度与逐题精度目标仍未达到。
 
 **Qwen4 路由与批量投影（2026-12-31）**　[新旧版本交替复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/dense-pairs/)中，16、128、512 Token 的首 Token 延迟中位数从 114、402、1,319 毫秒降至 97、368、1,172 毫秒。512 Token 的解码收益在两轮中方向相反。768 题逐题输出不变，仍有 20 道两轮 Flare 均答对的题未答对，本轮未做新的独立基线测试。

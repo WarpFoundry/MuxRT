@@ -3,6 +3,8 @@
 **Diagnostic only.** Both passes missed the release requirement. Flare
 changed its answer on 62 of 768 questions. MuxRT missed 20 answers that
 were correct in both passes. The activation scale audit remains open.
+See the [graph operand audit](operands.md) for the distinction between stored
+activation vectors and the direct inputs of the W4A16 kernels.
 
 | Frozen set | MuxRT | Flare pass 1 | Flare pass 2 | Flare correct, MuxRT wrong in pass 1 / pass 2 / both |
 |---|---:|---:|---:|---:|

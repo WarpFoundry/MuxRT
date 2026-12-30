@@ -2,6 +2,8 @@
 // The field numbers below are from helios/proto/core.proto. This metadata
 // probe does not load a module, execute a graph or verify signatures.
 #include <set>
+#include <map>
+#include <iterator>
 #include <fstream>
 #include <muxrt/safetensors.hpp>
 #include <iostream>
@@ -84,9 +86,11 @@ static View record(View& bytes) {
     bytes.remove_prefix(size);
     return part;
 }
+#include "graph-operands.hpp"
 int main(int argc,char** argv) try {
-    const bool local=argc==4 && View(argv[3])=="--gb206-native";
-    require(argc==3 || local,"expected model.safetensors graphs.safetensors [--gb206-native]");
+    const bool audit=argc==4 && View(argv[3])=="--gb206-operands";
+    const bool local=audit || (argc==4 && View(argv[3])=="--gb206-native");
+    require(argc==3 || local,"expected model.safetensors graphs.safetensors [--gb206-native|--gb206-operands]");
     auto data=load(argv[1],"flare.manifest",local ? 542610 : 9492145,local ? 544672 : 0);
     // Keep the manifest, graph payload and symbol counts paired for each audited build.
     const bool rebuilt=local && data.size()==544672;
@@ -104,6 +108,8 @@ int main(int argc,char** argv) try {
     auto graphs=fields(body,11);
     auto resources=fields(body,8);
     require(local ? (symbols.size()==(rebuilt ? 667u : 657u) && graphs.size()==19) : (symbols.size()==1846 && graphs.size()==43),"unexpected function or graph count");
+    OperandAudit operands;
+    if (audit) operands.configure(body);
     Json result=Json::object();
     for (auto graph:graphs) {
         std::string name(one(graph,1));
@@ -138,6 +144,7 @@ int main(int argc,char** argv) try {
             auto id=number(calls.front(),1);
             require(ids.count(id),"undeclared graph function");
             auto symbol=symbols.at(id);
+            if (audit) operands.inspect(calls.front(),symbol,i);
             ++count;
             quant+=symbol.find("A4PackedQuantize")!=View::npos;
             gemm+=symbol.find("A4PackedPrefillGemm")!=View::npos;
@@ -160,15 +167,20 @@ int main(int argc,char** argv) try {
             combine+=symbol=="_combine_norm_512";
             swiglu+=symbol.find("SwiGLUMXFP8RowsQuantLaunch")!=View::npos;
         }
-        for (size_t i=0;i<number(graph,5);++i) record(records);
+        for (size_t i=0;i<number(graph,5);++i) {
+            auto edge=record(records);
+            if (audit) operands.edge(edge);
+        }
         require(records.empty(),"trailing graph data");
         result[name]={{"kernel_nodes",count},{"a4_quantize",quant},{"a4_gemm",gemm},{"a16_fused",fused}};
+        if (audit) operands.finish(result[name],fused);
         finish();
         if (!segments.empty() || ple || combine || swiglu)
             result[name]["routing"]={{"topk",routes},{"sum_bf16_bf16_f32_i32",sums},
                 {"ple_gate_norm_512",ple},{"combine_norm_512",combine},{"swiglu_mxfp8_rows",swiglu},
                 {"record_order",segments}};
     }
+    if (audit) require(operands.total==715,"unexpected GB206 fused call count");
     std::cout<<result.dump(2)<<'\n';
 } catch(const std::exception& e) {
     std::cerr<<e.what()<<'\n';

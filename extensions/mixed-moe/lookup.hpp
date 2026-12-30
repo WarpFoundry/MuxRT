@@ -3,6 +3,8 @@
 #pragma once
 #include "layout.hpp"
 #include <cmath>
+#include <algorithm>
+#include <functional>
 #include <future>
 
 namespace mixed_moe {
@@ -74,11 +76,15 @@ public:
         check(ids && count && count<=512);
         return std::async(std::launch::async | std::launch::deferred,
             [this,history=std::move(history),tokens=std::vector<uint32_t>(ids,ids+count)] {
-                return gather(history,tokens.data(),tokens.size());
+                return collect(history,tokens.data(),tokens.size(),true);
             });
     }
 
     Batch gather(const History& state, const uint32_t* ids, size_t count) const {
+        return collect(state,ids,count,false);
+    }
+private:
+    Batch collect(const History& state, const uint32_t* ids, size_t count, bool parallel) const {
         check(ids && count && state.previous.size()+1==factors_.size() &&
               count<=SIZE_MAX/sizes_.size()/packed_);
         for (auto id : state.previous) check(id<vocabulary_);
@@ -104,12 +110,27 @@ public:
         }
         batch.weights.resize(batch.indices.size()*packed_);
         batch.scales.resize(batch.indices.size()*blocks_);
-        // Bound the number of read-ahead hints per group of selected rows.
-        // All data still comes from the checked positional reads below.
+        // Causal history is complete. Readers now own disjoint ranges of
+        // the final buffers. Small grants need only the calling thread.
+        const auto total=batch.indices.size();
+        const size_t lanes=parallel ? std::clamp<size_t>(total/512,1,8) : 1;
+        std::vector<std::future<void>> jobs;
+        for (size_t i=1;i<lanes;++i) {
+            jobs.emplace_back(std::async(std::launch::async | std::launch::deferred,
+                &Lookup::read_rows,this,std::ref(batch),total*i/lanes,total*(i+1)/lanes));
+        }
+        read_rows(batch,0,total/lanes);
+        // If a read fails, outstanding async futures join before batch
+        // destruction. No partial buffer or advanced history escapes.
+        for (auto& job:jobs) job.get();
+        return batch;
+    }
+
+    void read_rows(Batch& batch,size_t first,size_t end) const {
         constexpr size_t window=64;
-        for (size_t i=0; i<batch.indices.size(); ++i) {
-            if (i%window==0) {
-                size_t n=std::min(window,batch.indices.size()-i);
+        for (size_t i=first;i<end;++i) {
+            if ((i-first)%window==0) {
+                size_t n=std::min(window,end-i);
                 for (size_t j=i;j<i+n;++j) {
                     const auto& plane=*parts_.at(batch.indices[j]/rows_);
                     size_t r=batch.indices[j]%rows_;
@@ -122,7 +143,6 @@ public:
             part.weight->row(row,batch.weights.data()+packed_*i,packed_);
             part.blocks->row(row,batch.scales.data()+blocks_*i,blocks_);
         }
-        return batch;
     }
 };
 } // namespace mixed_moe

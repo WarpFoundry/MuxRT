@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 稀疏输入并行读取（2026-12-31）**　[四次服务交叉复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/parallel-gather/)中，128、512 Token 各 10 对请求的首 Token 延迟均下降，中位数分别由 254.29、831.62 降至 241.22、784.84 毫秒。16 Token 未见稳定收益。180 次请求的输出与分数均与原版一致。
+
 **Qwen4 原生 FP4 转换（2026-12-31）**　[同代码编译目标对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/native-fp4/)中，混合模型工作进程默认使用 SM120a，保留通用 PTX。512 Token 单次预填充内核总耗时由 829.07 降至 666.41 毫秒。五轮服务首 Token 延迟中位数为 836.01 毫秒，解码为 67.89 Token/s。与原版 768 题逐题一致，仍漏掉 Flare 两轮都答对的 20 题。尚未达到发布条件。
 
 **Qwen4 MXFP8 矩阵调度（2026-12-31）**　[单序累加实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/mx-span/)在 512 Token 下将投影相关内核合计由 263.71 降至 59.81 毫秒。开发集丢失 19 题、挽回 8 题，解码变慢。保留原版，未运行留出集。

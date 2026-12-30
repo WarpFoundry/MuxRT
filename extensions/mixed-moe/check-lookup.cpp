@@ -23,7 +23,17 @@ int main(int argc, char** argv) try {
     if (prepared.indices!=all.indices || prepared.weights!=all.weights ||
         prepared.scales!=all.scales || prepared.next.previous!=all.next.previous)
         throw std::runtime_error("prepared lookup differs from serial lookup");
-    { auto discarded=lookup.prepare(initial,ids.data(),8); }
+    // Exercise each lane count, including non-divisible partitions,
+    // with real prior history and stop tokens inside the grant.
+    auto seed=lookup.gather(initial,ids.data(),2).next;
+    for (size_t n : {63,64,97,129,161,193,225,257,509}) {
+        auto expected=lookup.gather(seed,ids.data()+2,n);
+        auto actual=lookup.prepare(seed,ids.data()+2,n).get();
+        if (actual.indices!=expected.indices || actual.weights!=expected.weights ||
+            actual.scales!=expected.scales || actual.next.previous!=expected.next.previous)
+            throw std::runtime_error("parallel partition differs from serial lookup");
+    }
+    { auto discarded=lookup.prepare(initial,ids.data(),ids.size()); }
     try {
         lookup.prepare(initial,input.data(),8).get();
         throw std::runtime_error("invalid prepared ID accepted");

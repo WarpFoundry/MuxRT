@@ -99,7 +99,7 @@ public:
     };
 
     TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0,
-                bool fp8_kv=false,unsigned rows=32,bool first_route=false,unsigned pin_slots=0)
+                bool fp8_kv=false,unsigned rows=32,bool first_route=false,unsigned pin_slots=0,bool preload=false)
         : chunk(checked_chunk(rows)),layout_(layout),fp8_kv_(fp8_kv),
           cache_(layout,2048,512,slots,fixed,backing,pin_slots),resident_(size_t(2560)<<20,staging_) {
         validate(text);
@@ -114,6 +114,10 @@ public:
         final_=std::make_unique<Mixer>(loader,base+"hyper_connection_mixer.",false);
         head_=loader.mx("lm_head",248320,2048);
         routed_.borrow_readout(logits_.data(),head_.rows);
+        if (preload) {
+            if (!first_route || !backing) throw std::invalid_argument("missing first-route backing");
+            for (auto& layer:layers_) layer.experts.stage();
+        }
         std::vector<uint8_t>().swap(staging_);
     }
     const ExpertCache& cache() const { return cache_; }

@@ -48,7 +48,7 @@ int main(int argc,char** argv) try {
         load.emplace(pool);
     }
     TextDecoder model(layout,text,profile.slots,profile.fixed_per_layer,profile.host_slots,
-                      fp8,profile.chunk,profile.first_route);
+                      fp8,profile.chunk,profile.first_route,profile.pin_slots,profile.preload_experts);
     TextDecoder::Session session(model,profile.context);
     std::unique_ptr<TextDecoder::Session> reference;
     if (installed) {

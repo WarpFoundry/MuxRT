@@ -583,6 +583,47 @@ int main(int argc,char** argv) try {
     }
     if (first_cache.hits()!=1 || first_cache.restores()!=unique.size()-1)
         throw std::runtime_error("first-route failed to retain its first expert");
+    // Promote a host expert, then promote its displaced predecessor.
+    // Read every expert back through two replaceable slots in both orders.
+    {
+        const std::string prefix="model.language_model.layers.19.mlp.experts.";
+        ExpertCache staged(layout,2048,512,6,4,4,2);
+        auto pending=staged.stage(prefix,8);
+        const unsigned order[]={6,3,0,2,1,4,5,7};
+        for (unsigned i=0;i<4;++i)
+            staged.promote(prefix+std::to_string(order[i])+".",pending);
+        if (!pending.empty() || staged.replaceable()!=2 || staged.host_bytes()!=4*staged.slot_bytes())
+            throw std::runtime_error("invalid provisional ownership");
+        std::vector<uint8_t> expected(staged.slot_bytes()),actual(expected.size());
+        for (bool reverse:{false,true}) for (unsigned i=0;i<8;++i) {
+            unsigned rank=reverse ? 7-i : i;
+            auto key=prefix+std::to_string(order[rank])+".";
+            ExpertReader reader{expected};
+            auto ref=reader.load(layout,key,2048,512);
+            auto expert=staged.acquire(key,rank);
+            checked(cudaMemcpy(actual.data(),expert.gate.values,actual.size(),cudaMemcpyDeviceToHost));
+            auto local=expert.rebase(expert.gate.values,expected.data());
+            auto equal=[](Projection a,Projection b) {
+                return a.values==b.values && a.scales==b.scales && a.global==b.global &&
+                    a.input_gain==b.input_gain && a.encoding==b.encoding && a.cols==b.cols && a.rows==b.rows;
+            };
+            if (actual!=expected || !equal(ref.gate,local.gate) || !equal(ref.up,local.up) || !equal(ref.down,local.down))
+                throw std::runtime_error("staged expert mismatch");
+        }
+        if (staged.loads()!=8 || staged.allocated()!=6*staged.slot_bytes())
+            throw std::runtime_error("staged expert reread or over-allocation");
+    }
+    {
+        ExpertCache staged(layout,2048,512,10,8,248);
+        SparseLayer layer(staged,"model.language_model.layers.19.mlp.",256,8,512,true);
+        layer.stage();
+        for (int pass=0;pass<2;++pass) {
+            layer.prefill(batch_input.data(),batch_output.data(),rows,workspace);
+            checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+            if (single!=packed || staged.loads()!=256 || staged.host_bytes()!=248*staged.slot_bytes())
+                throw std::runtime_error("staged routes changed output or ownership");
+        }
+    }
     check_rounding();
     check_scales();
     check_ranking();

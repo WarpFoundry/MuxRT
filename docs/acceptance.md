@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 专家预加载（2026-12-31）**　[同一程序的两套计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/dynamic-preload/)在 16、128、512 Token 下的首 Token 延迟中位数分别从 171、385、1,122 降至 78、306、1,055 毫秒。512 Token 有一轮按需加载更快。预加载增加了启动时间和主存占用，默认关闭。768 题与原有 A16 输出逐题一致，仍漏掉独立 Flare 两轮都答对的 20 题。
+
 **Qwen4 输出缓冲区复用（2026-12-31）**　[四组新旧版本对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/readout-reuse/)中，预填充单批最多处理 224 个专家任务。512 Token 的 20 次配对请求中有 17 次首 Token 更快，中位数从 1,214 降至 1,127 毫秒。单独跟踪时 GPU 空闲增加，16 Token 解码中位数略降。768 题逐题输出不变，仍未达到独立基线。
 
 **Qwen4 独立计算图核对（2026-12-31）**　[参数绑定与两批 GPU 追踪](../replays/evidence/graph-checkpoint/qwen4-fp4-local/gb206-replay/operands.md)覆盖 19 张图的 715 次 W4A16 调用及 30 个实测请求。融合计算直接引用两组权重缩放，未发现直接引用两组激活缩放。原有 30,720 个激活倒数差异仍保留，间接访问、舍入顺序和逐题一致性尚未证实。

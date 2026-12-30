@@ -9,7 +9,7 @@ namespace mixed_moe {
 struct Execution {
     unsigned context,chunk,slots;
     unsigned fixed_per_layer=0,host_slots=0,pin_slots=0;
-    bool fp8_kv=false, a4_prefill=false, first_route=false;
+    bool fp8_kv=false, a4_prefill=false, first_route=false, preload_experts=false;
     uint64_t host_mib() const { return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20); }
     static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
     // BF16 residual and inputs, FP32 gains and updates, top-8 routed outputs.
@@ -33,6 +33,12 @@ inline Execution execution(const nlohmann::json& options) {
         Json routing={{"experts",256},{"top_k",8}};
         profile.first_route=plan.at("routing").value("fixed_order",Json{})=="first-route";
         if (profile.first_route) routing["fixed_order"]="first-route";
+        if (plan.at("routing").contains("preload_experts")) {
+            if (!profile.first_route || plan.at("routing").at("preload_experts")!=Json(true))
+                throw std::invalid_argument("expert preloading requires first-route placement");
+            routing["preload_experts"]=true;
+            profile.preload_experts=true;
+        }
         auto calibrated=routing;
         calibrated["prefill_activation"]="nvfp4_except_last_layer";
         profile.a4_prefill=plan.at("routing")==calibrated;

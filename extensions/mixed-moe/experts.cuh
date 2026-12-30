@@ -85,7 +85,7 @@ class ExpertCache {
     const Layout& layout_;
     const unsigned hidden_, width_;
     const size_t capacity_;
-    // The transfer stream is destroyed before the immutable backing store.
+    // The transfer stream is destroyed before the backing store.
     // Allocate in small runs within the existing host grant. Once pinning
     // fails, subsequent images use ordinary memory without retrying CUDA.
     class HostPages {
@@ -120,17 +120,17 @@ class ExpertCache {
     } pages_;
     struct Image {
         std::vector<uint8_t> fallback;
-        const uint8_t* ptr;
+        uint8_t* ptr;
         size_t length;
         Expert view;
-        Image(const std::vector<uint8_t>& source,const Slot& slot,uint8_t* pinned)
+        Image(const std::vector<uint8_t>& source,Expert projections,const uint8_t* from,uint8_t* pinned)
             :ptr(pinned),length(source.size()) {
             if (pinned) std::memcpy(pinned,source.data(),length);
             else {
                 fallback=source;
                 ptr=fallback.data();
             }
-            view=slot.projections.rebase(slot.upload.base(),ptr);
+            view=projections.rebase(from,ptr);
         }
         Image(const Image&)=delete;
         const uint8_t* data() const { return ptr; }
@@ -145,7 +145,7 @@ class ExpertCache {
     std::list<Slot> slots_;
     std::unordered_map<std::string,std::list<Slot>::iterator> resident_;
     size_t hits_=0, loads_=0;
-    // Immutable host images live until cache teardown. A routed batch may
+    // Once routed, host images are immutable until cache teardown. A routed batch may
     // copy them independently after the blocking router read, provided
     // its distinct acquisitions cannot recycle a slot from this batch.
     class Transfers {
@@ -200,6 +200,64 @@ public:
     size_t host_bytes() const { return slot_bytes()*backing_.size(); }
     size_t slot_bytes() const { return size_t(hidden_)*width_*3/16*9; }
     size_t allocated() const { return slot_bytes()*(slots_.size()+fixed_.size()); }
+    // Stage the whole layer before any routing decisions. Only the
+    // unobserved prefix is provisional. Other experts start on the host.
+    std::vector<std::string> stage(const std::string& prefix,unsigned count) {
+        if (!fixed_per_layer_ || count<=fixed_per_layer_ ||
+            fixed_per_layer_>=replaceable() || slot_bytes()>(8u<<20) ||
+            count-fixed_per_layer_>backing_limit_-backing_.size())
+            throw std::invalid_argument("invalid expert staging grant");
+        std::vector<std::string> provisional;
+        for (unsigned i=0;i<count;++i) {
+            auto name=prefix+std::to_string(i)+".";
+            if (resident_.count(name) || backing_.count(name))
+                throw std::logic_error("expert already staged");
+            if (i<fixed_per_layer_) {
+                acquire(name,i);
+                provisional.push_back(name);
+            } else {
+                staging_.resize(slot_bytes());
+                ExpertReader reader{staging_};
+                auto view=reader.load(layout_,name,hidden_,width_);
+                backing_.try_emplace(name,staging_,view,staging_.data(),
+                                     pages_.take(backing_.size(),pin_limit_,slot_bytes()));
+                ++loads_;
+            }
+        }
+        return provisional;
+    }
+
+    // Called exactly once for each of the first distinct experts, in
+    // token/rank order. Neither image has been submitted to an expert
+    // kernel or to the nonblocking restore stream yet.
+    void promote(const std::string& key,std::vector<std::string>& pending) {
+        if (pending.empty()) throw std::logic_error("no provisional slot");
+        auto hit=std::find(pending.begin(),pending.end(),key);
+        if (hit!=pending.end()) {
+            std::iter_swap(hit,pending.end()-1);
+        } else {
+            auto& victim=pending.back();
+            auto slot=resident_.at(victim);
+            auto& image=backing_.at(key);
+            auto gpu=slot->upload.base();
+            auto incoming=image.view.rebase(image.data(),gpu);
+            auto outgoing=slot->projections.rebase(gpu,image.data());
+            staging_.resize(slot_bytes());
+            checked(cudaMemcpy(staging_.data(),gpu,slot_bytes(),cudaMemcpyDeviceToHost));
+            slot->upload.restore(image);
+            std::memcpy(image.ptr,staging_.data(),slot_bytes());
+            image.view=outgoing;
+            slot->projections=incoming;
+            slot->key=key;
+            auto host=backing_.extract(key);
+            host.key()=victim;
+            backing_.insert(std::move(host));
+            auto device=resident_.extract(victim);
+            device.key()=key;
+            resident_.insert(std::move(device));
+        }
+        pending.pop_back();
+    }
     // A pending read owns its staging vector until consumption. Its
     // future is destroyed first, joining any running read on unwind.
     class Pending {
@@ -290,7 +348,7 @@ public:
             if (!fixed && backing_limit_) {
                 if (backing_.size()>=backing_limit_ || staging_.size()!=slot_bytes())
                     throw std::logic_error("expert backing capacity exceeded");
-                backing_.try_emplace(key,staging_,victim,pages_.take(backing_.size(),pin_limit_,slot_bytes()));
+                backing_.try_emplace(key,staging_,victim.projections,victim.upload.base(),pages_.take(backing_.size(),pin_limit_,slot_bytes()));
             }
             ++loads_;
         }
@@ -610,6 +668,16 @@ class SparseLayer {
     std::string prefix_;
     unsigned hidden_, count_, k_;
     ExpertOrder placement_;
+    std::vector<std::string> pending_;
+    unsigned assigned_=0;
+    unsigned observe(unsigned id) {
+        unsigned rank=placement_.observe(id);
+        if (!pending_.empty() && rank==assigned_) {
+            cache_.promote(prefix_+"experts."+std::to_string(id)+".",pending_);
+            ++assigned_;
+        }
+        return rank;
+    }
     std::vector<uint8_t> staging_;
     Upload resident_;
     Projection router_, shared_gate_;
@@ -668,6 +736,7 @@ class SparseLayer {
         return size_t(hidden)*(count+1)*2 + size_t(hidden)*shared*3/32*33;
     }
 public:
+    void stage() { pending_=cache_.stage(prefix_+"experts.",count_); }
     SparseLayer(ExpertCache& cache, const std::string& prefix, unsigned count, unsigned k,
                 unsigned shared_width,bool first_route=false)
         : cache_(cache),prefix_(prefix),hidden_(cache.hidden()),count_(count),k_(k),
@@ -714,7 +783,7 @@ private:
         return routes;
     }
     Expert get(unsigned id) {
-        return cache_.acquire(prefix_+"experts."+std::to_string(id)+".",placement_.observe(id));
+        return cache_.acquire(prefix_+"experts."+std::to_string(id)+".",observe(id));
     }
 public:
     std::vector<Route> decode(const __nv_bfloat16* x, float* out) {
@@ -761,7 +830,7 @@ public:
         for (size_t i=0;i<rows;++i) {
             if (winners.empty()) {
                 for (auto r : route(x+i*hidden_,gains[i])) {
-                    placement_.observe(r.expert);
+                    observe(r.expert);
                     work[r.expert].push_back(slot_index);
                     weights[slot_index++]=r.probability;
                 }
@@ -775,7 +844,7 @@ public:
             for (unsigned rank=0;rank<k_;++rank) {
                 float p=std::exp(rank_score(keys[rank])-peak);
                 unsigned id=0xffff-(keys[rank]&0xffff);
-                placement_.observe(id);
+                observe(id);
                 if (single) order[rank]={id,rank};
                 else work[id].push_back(slot_index);
                 weights[slot_index++]=p;
@@ -825,7 +894,7 @@ public:
                 if (pending>=cache_.replaceable()) flush();
                 const bool queued=ids[head]==id;
                 auto expert=cache_.acquire(queued ? reads[head].name() : prefix_+"experts."+std::to_string(id)+".",
-                                           placement_.observe(id),queued ? &reads[head] : nullptr,&uploads);
+                                           observe(id),queued ? &reads[head] : nullptr,&uploads);
                 if (queued) {
                     fill(head);
                     head^=1;

@@ -14,6 +14,8 @@ for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_s
     '.execution.allocation|=(.fixed_per_layer=255|.host_expert_slots=40|.host_mib=836)' \
     '.execution.allocation.device_mib-=1' '.execution.allocation.chunk=513' \
     '.execution.allocation.chunk=(if .execution.allocation.chunk>32 then 32 else 512 end)' \
+    '.execution.routing.preload_experts=1' '.execution.routing.preload_experts=false' \
+    '.execution.routing|=(del(.fixed_order)|.preload_experts=true)' \
     '.execution.routing.fixed_order="unknown"' '.execution.routing.fixed_order=0' \
     '.execution.routing.fixed_order="first-route"|.execution.allocation|=(del(.fixed_per_layer,.host_expert_slots)|.host_mib=768)' \
     '.execution.routing.prefill_activation="fp8"' '.execution.routing.decode_activation="nvfp4"' \
@@ -24,7 +26,7 @@ for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_s
         echo "accepted invalid plan $change" >&2
         exit 1
     fi
-    grep -Eq 'unsupported mixed text plan|invalid mixed allocation|inconsistent mixed memory budget' "$tmp/log"
+    grep -Eq 'expert preloading requires first-route placement|unsupported mixed text plan|invalid mixed allocation|inconsistent mixed memory budget' "$tmp/log"
 done
 "$dir/worker" --inspect "$2" "$plan" | jq -e --slurpfile cfg "$plan" '
     $cfg[0].execution.allocation as $a | .target |

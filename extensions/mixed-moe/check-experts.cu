@@ -279,9 +279,43 @@ static Vec reference(const Layout& l,const std::string& prefix,const Vec& x,cons
     return out;
 }
 
+static void check_read_queue(const Layout& layout) {
+    const std::string root="model.language_model.layers.19.mlp.experts.";
+    const auto a=root+"0.",b=root+"1.",bad=root+"256.";
+    ExpertCache cache(layout,2048,512,1,0,256);
+    using Read=ExpertCache::Pending;
+    {
+        Read abandoned;
+        if (!cache.prepare(abandoned,0,a)) throw std::runtime_error("missing speculative read");
+    }
+    Read first,second;
+    if (!cache.prepare(first,0,a) || !cache.prepare(second,1,bad) ||
+        cache.loads() || cache.allocated() || cache.host_bytes())
+        throw std::runtime_error("read changed cache before acquisition");
+    try {
+        cache.acquire(b,1,&first);
+        throw std::runtime_error("wrong read accepted");
+    } catch (const std::logic_error&) {}
+    cache.acquire(a,0,&first);
+    try {
+        cache.acquire(bad,256,&second);
+        throw std::runtime_error("missing expert accepted");
+    } catch (const std::out_of_range&) {}
+    cache.acquire(a,0);
+    if (cache.hits()!=1 || cache.loads()!=1 || cache.restores() || cache.prepare(first,0,a))
+        throw std::runtime_error("failed read evicted resident expert");
+    if (!cache.prepare(second,1,b)) throw std::runtime_error("failed reader did not recover");
+    cache.acquire(b,1,&second);
+    if (cache.prepare(first,0,a)) throw std::runtime_error("host-backed expert reread");
+    cache.acquire(a,0);
+    if (cache.loads()!=2 || cache.restores()!=1 || cache.host_bytes()!=2*cache.slot_bytes())
+        throw std::runtime_error("incorrect recovery after read failure");
+}
+
 int main(int argc,char** argv) try {
     if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
     const Layout layout(argv[1],argv[2]);
+    check_read_queue(layout);
     ExpertCache cache(layout,2048,512,8);
     Buffer<__nv_bfloat16> input(2048);
     Buffer<float> output(2048);

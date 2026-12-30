@@ -109,6 +109,10 @@ public:
         return {copy(t),nullptr,rows,cols,Encoding::BF16,1.f};
     }
     Projection mixed(const Matrix& m, unsigned rows, unsigned cols, Encoding kind) {
+        return read_mixed(m,rows,cols,kind,[this](const Tensor& t){ return copy(t); });
+    }
+    template<class Copy>
+    static Projection read_mixed(const Matrix& m,unsigned rows,unsigned cols,Encoding kind,Copy copy) {
         if (m.weight->shape[0]!=rows || m.columns!=cols || kind==Encoding::BF16 ||
             (kind==Encoding::NVFP4)!=(m.global!=nullptr))
             throw std::invalid_argument("wrong packed projection");

@@ -3,6 +3,7 @@
 #include <cstring>
 #include <numeric>
 #include <list>
+#include <future>
 #include <unordered_map>
 
 namespace mixed_moe {
@@ -18,7 +19,8 @@ struct Expert {
         };
         return {moved(gate),moved(up),moved(down)};
     }
-    static Expert load(Upload& upload, const Layout& layout, const std::string& prefix,
+    template<class Source>
+    static Expert load(Source& upload, const Layout& layout, const std::string& prefix,
                        unsigned hidden, unsigned width, Encoding kind) {
         return {
             upload.mixed(layout.matrix(prefix+"gate_proj.weight"),width,hidden,kind),
@@ -27,6 +29,22 @@ struct Expert {
         };
     }
 };
+// Read-only CPU staging. All dimensions and scalar scales go through
+// the same checks as a synchronous upload. No CUDA call runs here.
+struct ExpertReader {
+    std::vector<uint8_t>& bytes;
+    size_t offset=0;
+    Projection mixed(const Matrix& m,unsigned rows,unsigned cols,Encoding kind) {
+        return Upload::read_mixed(m,rows,cols,kind,[this](const Tensor& t) {
+            if (t.bytes>bytes.size()-offset) throw std::length_error("packed expert overflow");
+            auto dest=bytes.data()+offset;
+            t.read(dest,0,t.bytes);
+            offset+=t.bytes;
+            return dest;
+        });
+    }
+};
+
 
 // One bounded cache per worker. Queued projections and replacements use
 // the same CUDA stream. No slot pointer escapes the current launch.
@@ -51,6 +69,7 @@ class ExpertCache {
     std::list<Slot> fixed_;
     std::unordered_map<std::string,Image> backing_;
     size_t restores_=0;
+    std::vector<uint8_t> reads_[2];
     std::vector<uint8_t> staging_;
     std::list<Slot> slots_;
     std::unordered_map<std::string,std::list<Slot>::iterator> resident_;
@@ -74,9 +93,48 @@ public:
     size_t host_bytes() const { return slot_bytes()*backing_.size(); }
     size_t slot_bytes() const { return size_t(hidden_)*width_*3/16*9; }
     size_t allocated() const { return slot_bytes()*(slots_.size()+fixed_.size()); }
+    // A pending read owns its staging vector until consumption. Its
+    // future is destroyed first, joining any running read on unwind.
+    class Pending {
+        friend class ExpertCache;
+        const ExpertCache* owner=nullptr;
+        unsigned lane=0;
+        std::string key;
+        std::vector<uint8_t> bytes;
+        std::future<Expert> ready;
+    public:
+        Pending()=default;
+        Pending(const Pending&)=delete;
+        const std::string& name() const { return key; }
+    };
+    bool can_read_ahead() const { return backing_limit_ && slot_bytes()<=(8u<<20); }
+    bool prepare(Pending& job,unsigned lane,const std::string& key) {
+        if (!can_read_ahead() || resident_.count(key) || backing_.count(key)) return false;
+        if (job.ready.valid() || lane>=2) throw std::logic_error("busy expert reader");
+        job.owner=this;
+        job.lane=lane;
+        job.bytes.swap(reads_[lane]);
+        job.bytes.resize(slot_bytes());
+        job.key=key;
+        job.ready=std::async(std::launch::async|std::launch::deferred,
+                            [&layout=layout_,hidden=hidden_,width=width_,&bytes=job.bytes,key] {
+            ExpertReader reader{bytes};
+            auto result=Expert::load(reader,layout,key,hidden,width,Encoding::NVFP4);
+            if (reader.offset!=bytes.size()) throw std::logic_error("incomplete expert read");
+            return result;
+        });
+        return true;
+    }
     const Layout& layout() const { return layout_; }
 
-    Expert acquire(const std::string& key, unsigned placement_rank) {
+    Expert acquire(const std::string& key, unsigned placement_rank,Pending* job=nullptr) {
+        Expert prepared{};
+        if (job) {
+            if (job->owner!=this || job->key!=key || !job->ready.valid())
+                throw std::logic_error("incorrect expert read order");
+            // Propagate failed reads before evicting any valid slot.
+            prepared=job->ready.get();
+        }
         const bool fixed=placement_rank<fixed_per_layer_;
         if (auto hit=resident_.find(key);hit!=resident_.end()) {
             if (!fixed) slots_.splice(slots_.begin(),slots_,hit->second);
@@ -95,9 +153,16 @@ public:
             victim.projections=image.view.rebase(image.bytes.data(),victim.upload.base());
             ++restores_;
         } else {
-            victim.upload.begin_slot();
-            victim.projections=Expert::load(victim.upload,layout_,key,hidden_,width_,Encoding::NVFP4);
-            victim.upload.finish_slot();
+            if (job) {
+                staging_.swap(job->bytes);
+                reads_[job->lane].swap(job->bytes);
+                victim.upload.restore(staging_);
+                victim.projections=prepared.rebase(staging_.data(),victim.upload.base());
+            } else {
+                victim.upload.begin_slot();
+                victim.projections=Expert::load(victim.upload,layout_,key,hidden_,width_,Encoding::NVFP4);
+                victim.upload.finish_slot();
+            }
             if (!fixed && backing_limit_) {
                 if (backing_.size()>=backing_limit_ || staging_.size()!=slot_bytes())
                     throw std::logic_error("expert backing capacity exceeded");
@@ -541,13 +606,35 @@ public:
                 } else scratch.run<false>(wave,pending,x);
                 pending=0;
             };
+            ExpertCache::Pending reads[2];
+            unsigned next=0,head=0,ids[2]={count_,count_};
+            auto fill=[&](unsigned lane) {
+                ids[lane]=count_;
+                while (next<count_) {
+                    unsigned id=next++;
+                    if (work[id].empty()) continue;
+                    if (cache_.prepare(reads[lane],lane,prefix_+"experts."+std::to_string(id)+".")) {
+                        ids[lane]=id;
+                        return;
+                    }
+                }
+            };
+            if (!single && rows>=tile_rows && cache_.can_read_ahead()) {
+                fill(0);
+                fill(1);
+            }
             for (unsigned j=0;j<(single ? k_ : count_);++j) {
                 unsigned id=single ? order[j].first : j;
                 if (!single && work[id].empty()) continue;
                 // Each outstanding job can pin at most one LRU entry. A new
                 // acquisition can only evict the least recently used entry.
                 if (pending>=cache_.replaceable()) flush();
-                auto expert=get(id);
+                const bool queued=ids[head]==id;
+                auto expert=queued ? cache_.acquire(reads[head].name(),placement_.observe(id),&reads[head]) : get(id);
+                if (queued) {
+                    fill(head);
+                    head^=1;
+                }
                 if (a4 && (!(expert.gate.input_gain>0) || !(expert.up.input_gain>0) || !(expert.down.input_gain>0)))
                     throw std::invalid_argument("A4 requires calibrated NVFP4");
                 if (a4) for (auto p : {&expert.gate,&expert.up,&expert.down}) p->global/=p->input_gain;

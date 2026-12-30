@@ -1,0 +1,41 @@
+[
+  {
+    "tokens": 16,
+    "ttft": {
+      "samples": 20,
+      "faster": 15,
+      "median_delta_ms": -11.7753985
+    },
+    "decode_interval": {
+      "samples": 20,
+      "faster": 11,
+      "median_delta_ms": -0.246725
+    }
+  },
+  {
+    "tokens": 128,
+    "ttft": {
+      "samples": 20,
+      "faster": 14,
+      "median_delta_ms": -20.0572955
+    },
+    "decode_interval": {
+      "samples": 20,
+      "faster": 11,
+      "median_delta_ms": -0.71333
+    }
+  },
+  {
+    "tokens": 512,
+    "ttft": {
+      "samples": 20,
+      "faster": 11,
+      "median_delta_ms": -8.448459
+    },
+    "decode_interval": {
+      "samples": 20,
+      "faster": 11,
+      "median_delta_ms": -0.460356
+    }
+  }
+]

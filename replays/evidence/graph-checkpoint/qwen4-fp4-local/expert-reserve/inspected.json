@@ -1,0 +1,18 @@
+{
+  "chunk": 512,
+  "context": 2048,
+  "max_sessions": 1,
+  "opening_timing_input": {
+    "generate": "/input_ids"
+  },
+  "resident_mib": {
+    "$device": 14704,
+    "cpu:0": 6911
+  },
+  "session_mib": {
+    "$device": 128
+  },
+  "work_mib": {
+    "$device": 16
+  }
+}

@@ -73,3 +73,13 @@ The [cross-build replay](../grant-order/#comparing-native-implementations)
 used the control source tree, installed stream plan and generated requests
 filtered to step 127. All 14,402,560 FP32 logits matched across builds
 and split-versus-full recomputation for 29 prompts at two positions.
+
+The [installed worker](https://github.com/WarpFoundry/MuxRT/commit/1897fd8c)
+matched uninterrupted IDs and scores at 16, 128, 512, 513 and 1009 input
+tokens. From the decoder panel directory, run
+`check-resume.sh HOST DEPLOYMENT --scores` and
+`questions/run-q4.sh HOST DEPLOYMENT PANEL` for each frozen panel.
+All prompts matched the frozen input IDs before archiving answers.
+The 768 generated IDs matched the control, with 245/384 correct on
+development and 248/384 on holdout. The [22 common misses](../reference-repeat/)
+remain. The source manifest passed before and after testing.

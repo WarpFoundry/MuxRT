@@ -360,6 +360,21 @@ int main(int argc,char** argv) try {
     Buffer<__nv_bfloat16> batch_input(rows*2048);
     Buffer<float> batch_output(rows*2048);
     RoutedRows workspace(rows,2048,8,512);
+    // Force a full replacement on each layer switch. The second pair
+    // must consume restored slots in the first wave without a host wait.
+    {
+        ExpertCache alternating(layout,2048,512,8,0,16);
+        SparseLayer left(alternating,"model.language_model.layers.0.mlp.",256,8,512);
+        SparseLayer right(alternating,"model.language_model.layers.19.mlp.",256,8,512);
+        Buffer<float> pairs(4*2048);
+        for (unsigned i=0;i<4;++i)
+            (i%2 ? right : left).prefill(input.data(),pairs.data()+2048*i,1,workspace);
+        Vec both(4*2048);
+        checked(cudaMemcpy(both.data(),pairs.data(),both.size()*sizeof(float),cudaMemcpyDeviceToHost));
+        if (alternating.loads()!=16 || alternating.restores()!=16 ||
+            std::memcmp(both.data(),both.data()+4096,4096*sizeof(float)))
+            throw std::runtime_error("cross-stream expert restore changed results");
+    }
     std::vector<__nv_bfloat16> embedded(rows*2048);
     for (size_t i=0;i<rows;++i)
         layout.tensor("model.language_model.embed_tokens.weight").row(tokens[i],embedded.data()+i*2048,4096);

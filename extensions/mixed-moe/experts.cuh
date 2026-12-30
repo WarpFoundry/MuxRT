@@ -46,8 +46,7 @@ struct ExpertReader {
 };
 
 
-// One bounded cache per worker. Queued projections and replacements use
-// the same CUDA stream. No slot pointer escapes the current launch.
+// One bounded cache per worker. No slot pointer escapes the current batch.
 class ExpertCache {
     struct Slot {
         std::string key;
@@ -74,6 +73,40 @@ class ExpertCache {
     std::list<Slot> slots_;
     std::unordered_map<std::string,std::list<Slot>::iterator> resident_;
     size_t hits_=0, loads_=0;
+    // Immutable host images live until cache teardown. A routed batch may
+    // copy them independently after the blocking router read, provided
+    // its distinct acquisitions cannot recycle a slot from this batch.
+    class Transfers {
+        cudaStream_t stream_=nullptr;
+        cudaEvent_t ready_=nullptr;
+        bool pending_=false;
+    public:
+        Transfers()=default;
+        Transfers(const Transfers&)=delete;
+        ~Transfers() {
+            if (stream_) {
+                cudaStreamSynchronize(stream_);
+                cudaStreamDestroy(stream_);
+            }
+            if (ready_) cudaEventDestroy(ready_);
+        }
+        void restore(Upload& slot,const std::vector<uint8_t>& image) {
+            if (!ready_) checked(cudaEventCreateWithFlags(&ready_,cudaEventDisableTiming));
+            if (!stream_) checked(cudaStreamCreateWithFlags(&stream_,cudaStreamNonBlocking));
+            pending_=true;
+            slot.restore(image,stream_);
+        }
+        void consume() {
+            if (!pending_) return;
+            checked(cudaEventRecord(ready_,stream_));
+            checked(cudaStreamWaitEvent(cudaStreamPerThread,ready_,0));
+            pending_=false;
+        }
+        void abandon() noexcept {
+            if (pending_) cudaStreamSynchronize(stream_);
+            pending_=false;
+        }
+    } transfers_;
 public:
     ExpertCache(const Layout& layout, unsigned hidden, unsigned width, size_t capacity,
                 size_t fixed_per_layer=0,size_t backing_limit=0)
@@ -126,8 +159,20 @@ public:
         return true;
     }
     const Layout& layout() const { return layout_; }
+    class Batch {
+        friend class ExpertCache;
+        ExpertCache& owner_;
+        bool independent_;
+    public:
+        Batch(ExpertCache& owner,unsigned distinct_limit)
+            :owner_(owner),independent_(owner.backing_limit_ && owner.replaceable()>=distinct_limit) {}
+        Batch(const Batch&)=delete;
+        ~Batch() { owner_.transfers_.abandon(); }
+        void consume() { owner_.transfers_.consume(); }
+    };
 
-    Expert acquire(const std::string& key, unsigned placement_rank,Pending* job=nullptr) {
+    Expert acquire(const std::string& key, unsigned placement_rank,Pending* job=nullptr,Batch* batch=nullptr) {
+        if (batch && &batch->owner_!=this) throw std::logic_error("incorrect expert batch owner");
         Expert prepared{};
         if (job) {
             if (job->owner!=this || job->key!=key || !job->ready.valid())
@@ -149,7 +194,8 @@ public:
         victim.key.clear();
         if (auto it=backing_.find(key);it!=backing_.end()) {
             const auto& image=it->second;
-            victim.upload.restore(image.bytes);
+            if (batch && batch->independent_) transfers_.restore(victim.upload,image.bytes);
+            else victim.upload.restore(image.bytes);
             victim.projections=image.view.rebase(image.bytes.data(),victim.upload.base());
             ++restores_;
         } else {
@@ -597,9 +643,11 @@ public:
         else checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
         auto dispatch=[&](auto wave) {
             using Batch=decltype(wave);
+            ExpertCache::Batch uploads(cache_,single ? k_ : count_);
             unsigned pending=0;
             auto flush=[&] {
                 if (!pending) return;
+                uploads.consume();
                 if constexpr (Batch::limit==ExpertWave::limit) {
                     if (a4) scratch.run<true>(wave,pending,x);
                     else scratch.run<false>(wave,pending,x);
@@ -630,7 +678,8 @@ public:
                 // acquisition can only evict the least recently used entry.
                 if (pending>=cache_.replaceable()) flush();
                 const bool queued=ids[head]==id;
-                auto expert=queued ? cache_.acquire(reads[head].name(),placement_.observe(id),&reads[head]) : get(id);
+                auto expert=cache_.acquire(queued ? reads[head].name() : prefix_+"experts."+std::to_string(id)+".",
+                                           placement_.observe(id),queued ? &reads[head] : nullptr,&uploads);
                 if (queued) {
                     fill(head);
                     head^=1;

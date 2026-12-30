@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**W4A16 预填充调度（2026-12-30）**　[按路由密度分批](../replays/evidence/graph-checkpoint/qwen4-fp4-local/routed-batches/density/)复用现有工作区，512 token 首次响应中位数在两组同机对照中分别下降 1.3% 和 16.4%。短输入及解码未见稳定收益。768 题输出与改动前完全一致，五档续写的 ID 和分数通过。Flare 本地制品两轮都答对、MuxRT 都漏答的 22 题中，正确答案 19 次排第二、3 次排第三，均无首位并列。精度和同条件性能验收仍未通过。
+
 **Qwen4 双轮逐题核对（2026-12-30）**　[两次完整的 768 题记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/reference-repeat/)中，Flare 0.8.0 本地 W4A16 制品关闭投机后分别答对 496、491 题，57 题输出变化，31 题对错变化。MuxRT 同激活方案留存结果答对 493 题，分别漏掉 34、30 题，其中 22 题两轮均漏。输入校准值覆盖和逐题精度未通过，仍需同条件测速。
 
 **BF16 激活的专家分组（2026-12-30）**　[原始权重与两种运行顺序](../replays/evidence/graph-checkpoint/qwen4-fp4-local/routed-batches/)中，512 Token 首 Token 延迟分别降低 21.7% 和 17.7%。新旧 W4A16 版本 768 题的响应文件逐字节一致。与 A4 相比两组总分相同，但各有 35 题仅一方答对。对照本地 Flare 已知差异，仍至少漏掉 15 题，未通过验收。

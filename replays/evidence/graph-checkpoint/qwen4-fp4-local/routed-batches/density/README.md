@@ -63,3 +63,29 @@ In the [build hashes](binaries.sha256) hint denotes that earlier trial
 and adapt denotes the density rule. For fresh kernel reports run
 `bash kernels.sh device.json WORKER.tsv` after the
 [device capture](../../../../../benchmarks/decoder_panel/q4-speed/).
+
+## Answer regression
+
+The adaptive worker ran both frozen panels with five raw alternatives
+per token. All 768 submitted input vectors matched the frozen panels and
+all emitted tokens matched the prior W4A16 run. The archives omit input
+text and token vectors. Run `bash "$tool/run-q4.sh" "$HOST" "$DEPLOY"
+"$PANEL" --top-five` with the [panel client](../../../../../benchmarks/decoder_panel/questions/).
+After verifying the input IDs, use `jq -c 'del(.input_ids)'` to reproduce
+the archived format.
+
+| Split | Same answer | Correct | Missed from Flare pass 1 | Missed from pass 2 | Missed from both | Correct token ranked second / third on common misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Development | 384 | 245 | 17 | 15 | 10 | 9 / 1 |
+| Holdout | 384 | 248 | 17 | 15 | 12 | 10 / 2 |
+
+All 22 common misses had a positive log probability gap between the
+emitted token and the correct answer. The [two independent reference
+passes](../../reference-repeat/) disagree with each other on 57 IDs.
+Both sets of misses remain open. The data cannot attribute the gap to
+a single precision or execution choice.
+
+[Scored continuation](resume.json) reproduced all 16 IDs and log
+probabilities at input lengths 16, 128, 512, 513 and 1009 when split
+into 1, 7 and 8 generated tokens. The original checkpoint passed
+`verify-input.sh` after this series.

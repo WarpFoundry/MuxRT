@@ -16,3 +16,15 @@ for arm in base wide;do
         "$arm-kernels.tsv" | sort -n |
         cmp - <(jq -r '.[]|"\(.prompt_tokens) \(.device.kernels) \(.device.kernel_sum_ns)"' "$arm-device.json")
 done
+for split in questions holdout;do
+    gzip -dc "$split.jsonl.gz" |
+        jq -es --slurpfile baseline "../$split-tokens.json" \
+          --slurpfile pass1 "../../reference-repeat/first-$split.json" \
+          --slurpfile pass2 "../../reference-repeat/second-$split.json" \
+          -f rank.jq | cmp - "$split.json"
+done
+jq -e --arg digest "$(awk '$2=="adapt/package/worker"{print $1}' binaries.sha256)" '
+    .worker_sha256==$digest and .scored==true and
+    (.samples|map(.length))==[16,128,512,513,1009] and
+    all(.samples[]; .full==.resumed and (.full.token_ids|length)==16 and
+        (.full.token_logprobs|length)==16)' resume.json >/dev/null

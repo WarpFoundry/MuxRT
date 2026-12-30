@@ -35,15 +35,9 @@ struct SafeTensorFile {
         bytes = length - offset;
         std::string raw(n, ' ');
         if (!file.read(raw.data(), n)) throw std::runtime_error("truncated SafeTensors header");
-        // A duplicate name must not silently replace a previously checked range.
-        std::vector<std::set<std::string>> keys;
-        auto header = Json::parse(raw, [&](int, Json::parse_event_t event, Json& value) {
-            if (event == Json::parse_event_t::object_start) keys.emplace_back();
-            if (event == Json::parse_event_t::object_end) keys.pop_back();
-            if (event == Json::parse_event_t::key && !keys.back().insert(value.get<std::string>()).second)
-                throw std::runtime_error("duplicate SafeTensors key");
-            return true;
-        });
+        HeaderKeys keys;
+        if (!Json::sax_parse(raw, &keys)) throw std::runtime_error("invalid SafeTensors JSON");
+        auto header = Json::parse(raw);
         if (!header.is_object()) throw std::runtime_error("expected SafeTensors object");
         std::vector<std::pair<size_t, size_t>> spans;
         for (const auto& [name, item] : header.items()) {
@@ -82,6 +76,30 @@ struct SafeTensorFile {
     }
 
 private:
+    // Some JSON callback parsers revisit all siblings on every object
+    // close. Check decoded keys in a streaming pass instead. No duplicate
+    // may silently replace a tensor or one of its nested fields.
+    struct HeaderKeys final : Json::json_sax_t {
+        std::vector<std::set<std::string>> objects;
+        bool start_object(size_t) override { objects.emplace_back(); return true; }
+        bool key(std::string& name) override {
+            if (!objects.back().insert(name).second)
+                throw std::runtime_error("duplicate SafeTensors key");
+            return true;
+        }
+        bool end_object() override { objects.pop_back(); return true; }
+        bool start_array(size_t) override { return true; }
+        bool end_array() override { return true; }
+        bool null() override { return true; }
+        bool boolean(bool) override { return true; }
+        bool number_integer(number_integer_t) override { return true; }
+        bool number_unsigned(number_unsigned_t) override { return true; }
+        bool number_float(number_float_t, const std::string&) override { return true; }
+        bool string(std::string&) override { return true; }
+        bool binary(binary_t&) override { return true; }
+        bool parse_error(size_t, const std::string&, const Json::exception&) override { return false; }
+    };
+
     static size_t element_bytes(const std::string& type) {
         if (type == "F16" || type == "BF16" || type == "I16" || type == "U16") return 2;
         if (type == "F32" || type == "I32" || type == "U32") return 4;

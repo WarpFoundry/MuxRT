@@ -148,7 +148,7 @@ static void check_quad(unsigned cols,unsigned offset) {
         tile_dot<kind,tile_rows><<<m,128>>>(p,bx.data(),br.data(),by.data());
         checked(cudaMemcpy(ref.data(),by.data(),bytes,cudaMemcpyDeviceToHost));
         checked(cudaMemset(by.data(),0xff,bytes));
-        channel_tile<kind,4><<<m/4,128>>>(p,bx.data(),br.data(),by.data());
+        channel_tile<kind,4><<<m/4,channel_threads(p,br.data())>>>(p,bx.data(),br.data(),by.data());
         checked(cudaMemcpy(got.data(),by.data(),bytes,cudaMemcpyDeviceToHost));
         if (std::memcmp(ref.data(),got.data(),bytes))
             throw std::runtime_error("channel tile changed output bits");
@@ -158,6 +158,27 @@ static void check_quad(unsigned cols,unsigned offset) {
         narrow.global=0.125f;
         Buffer<float> scratch(batch.size()),outputs(tile_rows*2*(m+3));
         Vec separate(tile_rows*2*(m+3)),joint(separate.size());
+        if constexpr (kind==Encoding::MXFP8) {
+            if (channel_threads(p,br.data())!=(offset ? 128u : 64u) ||
+                channel_threads(p,br.data()+1)!=128)
+                throw std::runtime_error("wrong packed channel policy");
+            // The last wide target is shifted by a byte. The entire
+            // launch must retain the safe reader, including earlier items.
+            if (!offset && wide_tile(p.rows)) {
+                Projection shifted=p;
+                ++shifted.values;
+                Buffer<float> split(2*m*tile_rows),together(2*m*tile_rows);
+                auto size=m*tile_rows;
+                tile_project<kind>(p,bx.data(),split.data(),scratch.data(),tile_rows);
+                tile_project<kind>(shifted,bx.data(),split.data()+size,scratch.data(),tile_rows);
+                fanout<kind>(bx.data(),scratch.data(),tile_rows,
+                             {{p,together.data()},{shifted,together.data()+size}});
+                checked(cudaMemcpy(separate.data(),split.data(),2*bytes,cudaMemcpyDeviceToHost));
+                checked(cudaMemcpy(joint.data(),together.data(),2*bytes,cudaMemcpyDeviceToHost));
+                if (std::memcmp(separate.data(),joint.data(),2*bytes))
+                    throw std::runtime_error("mixed alignment changed joint output");
+            }
+        }
         for (unsigned n=1;n<=tile_rows;++n) {
             auto first=outputs.data();
             auto next=first+3*n;

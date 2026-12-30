@@ -310,11 +310,71 @@ __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* round
 // Reuse each decoded weight across a full tile. Keep the original
 // per-token FMA and warp reduction order, including on a short tail.
 constexpr unsigned tile_rows=8;
+// Each block handles four channels. A lane owns two adjacent
+// columns from the same MXFP8 scale block, retaining both FMA chains.
+__device__ inline void paired_channels(Projection p,const float* in,float* out,unsigned block) {
+    unsigned tid=threadIdx.x,first=block*4;
+    float2 sums[32]={};
+    for (unsigned j=tid*2;j<p.cols;j+=128) {
+        float2 x[tile_rows];
+        #pragma unroll
+        for (unsigned b=0;b<tile_rows;++b)
+            x[b]=*reinterpret_cast<const float2*>(in+size_t(b)*p.cols+j);
+        #pragma unroll
+        for (unsigned c=0;c<4;++c) {
+            size_t i=size_t(first+c)*p.cols+j;
+            __nv_fp8x2_e4m3 v;
+            v.__x=*reinterpret_cast<const unsigned short*>(p.values+i);
+            float2 pair=static_cast<float2>(v);
+            auto scale=p.scales[i/32];
+            float a=mx_scale(pair.x,scale),b=mx_scale(pair.y,scale);
+            #pragma unroll
+            for (unsigned t=0;t<tile_rows;++t) {
+                auto& s=sums[t*4+c];
+                s.x=fmaf(a,x[t].x,s.x);
+                s.y=fmaf(b,x[t].y,s.y);
+            }
+        }
+    }
+    // Reduce two sets of 16 outputs per half warp. The final addition
+    // combines the adjacent column chains in the original order.
+    __shared__ float partial[4][32];
+    #pragma unroll
+    for (unsigned set=0;set<32;set+=16) {
+        #pragma unroll
+        for (unsigned d=8;d;d/=2) {
+            #pragma unroll
+            for (unsigned i=0;i<d;++i) {
+                float2 lo=sums[set+i],hi=sums[set+i+d];
+                float2 send=(tid&d) ? lo : hi, keep=(tid&d) ? hi : lo;
+                sums[set+i]={keep.x+__shfl_xor_sync(0xffffffff,send.x,d),
+                             keep.y+__shfl_xor_sync(0xffffffff,send.y,d)};
+            }
+        }
+        partial[tid/16][set+tid%16]=sums[set].x+sums[set].y;
+    }
+    __syncthreads();
+    if (tid<32) {
+        float total=(partial[0][tid]+partial[1][tid])+(partial[2][tid]+partial[3][tid]);
+        out[(tid/4)*p.rows+first+tid%4]=total*p.global;
+    }
+}
+// All wide targets in a joint launch share the same block size.
+inline unsigned channel_threads(Projection p,const float* scratch) {
+    return p.encoding==Encoding::MXFP8 && p.cols%32==0 &&
+           reinterpret_cast<uintptr_t>(scratch)%8==0 && reinterpret_cast<uintptr_t>(p.values)%2==0 ? 64 : 128;
+}
 // Reuse each input across several output channels as well as sharing
 // each decoded weight across the input tile. Keep the 128 independent
 // column chains and the two-stage reduction of dot_row unchanged.
 template<Encoding kind,unsigned channels>
 __device__ inline void channel_block(Projection p,const __nv_bfloat16* in,const float* rounded,float* out,unsigned block) {
+    if constexpr (kind==Encoding::MXFP8 && channels==4) {
+        if (blockDim.x==64) {
+            paired_channels(p,rounded,out,block);
+            return;
+        }
+    }
     const unsigned first=block*channels,tid=threadIdx.x;
     float sum[channels][tile_rows]={};
     for (unsigned j=tid;j<p.cols;j+=128) {
@@ -377,7 +437,7 @@ __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* round
 template<Encoding kind>
 inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
     if (rows==tile_rows && wide_tile(p.rows))
-        channel_tile<kind,4><<<p.rows/4,128>>>(p,in,scratch,out);
+        channel_tile<kind,4><<<p.rows/4,channel_threads(p,scratch)>>>(p,in,scratch,out);
     else if (rows==tile_rows)
         tile_dot<kind,tile_rows><<<p.rows,128>>>(p,in,scratch,out);
     else if (p.cols%4==0)
@@ -439,7 +499,7 @@ __global__ void joint_tile(const __grid_constant__ Fanout<N> group,const __nv_bf
 template<Encoding kind,unsigned N>
 inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Target (&targets)[N]) {
     static_assert(kind==Encoding::BF16 || kind==Encoding::MXFP8);
-    unsigned cols=targets[0].p.cols,blocks=0,wide=0;
+    unsigned cols=targets[0].p.cols,blocks=0,wide=0,threads=64;
     Fanout<N> group;
     for (unsigned i=0;i<N;++i) {
         auto t=targets[i];
@@ -447,14 +507,17 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
             throw std::invalid_argument("incompatible projection group");
         group.items[i]=t;
         if (rows!=tile_rows) blocks+=quad_grid(t.p.rows);
-        else if (wide_tile(t.p.rows)) wide+=t.p.rows/4;
+        else if (wide_tile(t.p.rows)) {
+            wide+=t.p.rows/4;
+            threads=std::max(threads,channel_threads(t.p,scratch));
+        }
         else blocks+=t.p.rows;
     }
     if constexpr (kind==Encoding::MXFP8)
         mx_activation<<<(rows*cols+127)/128,128>>>(in,scratch,rows*cols);
     if (rows==tile_rows) {
         if (blocks) joint_tile<kind,false><<<blocks,128>>>(group,in,scratch);
-        if (wide) joint_tile<kind,true><<<wide,128>>>(group,in,scratch);
+        if (wide) joint_tile<kind,true><<<wide,threads>>>(group,in,scratch);
         checked(cudaGetLastError());
     } else if (cols%4) {
         for (auto t:targets) prepared_project<kind>(t.p,in,t.out,scratch,rows);

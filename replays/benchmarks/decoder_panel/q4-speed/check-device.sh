@@ -43,11 +43,19 @@ sed -i 's/"flare"/"local-flare"/g' "$tmp"/*.jsonl
 for path in "$tmp"/*.jsonl; do
     jq -c 'if .engine=="local-flare" then .result.top_logprobs=[range(16)|{"token_id:1":-1,"token_id:2":-1,"token_id:3":-2,"token_id:4":-3,"token_id:5":-4}] else . end' "$path" >"$tmp/edit"
     mv "$tmp/edit" "$path"
+    if grep -q local-flare "$path"; then
+        sed -i "s/\t768\t/\t184\t/g; s/\t5376\t/\t168\t/g" "${path%.jsonl}.tsv"
+    fi
 done
 reject "$tmp/pairs" "panel or order mismatch"
 "$bin" local-device-report "$tmp/pairs" | jq -e '
     .reference=="local-flare" and .acceptance=="incomplete" and
     ([.samples[]|select(.engine=="local-flare")]|length)==15'
+sed -i "0,/\t184\t/s//\t136\t/" "$tmp/1.tsv"
+if "$bin" local-device-report "$tmp/pairs" > /dev/null 2>"$tmp/log"; then exit 1; fi
+grep -Fq "missing or ambiguous Flare completion records" "$tmp/log"
+sed -i "s/\t136\t/\t184\t/g" "$tmp/1.tsv"
 sed -i 's/"local-flare"/"flare"/g' "$tmp"/*.jsonl
+sed -i "s/\t184\t/\t768\t/g; s/\t168\t/\t5376\t/g" "$tmp"/*.tsv
 sed -i '2d' "$tmp/1.tsv"
 reject "$tmp/pairs" "missing or ambiguous Flare completion records"

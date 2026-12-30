@@ -126,6 +126,17 @@ Inspect the actual graph launches and transfers before interpreting any
 measurement. Mapped host outputs, split copies, additional frames or
 ambiguous boundaries leave the comparison unverified.
 
+The local GB206 deployment has a single request slot and a single token
+slot. On Flare 0.7.8 CUPTI showed a 184-byte download followed by a
+168-byte score copy for each scored token. The sizes agree with
+[batched completion and readiness downloads](https://github.com/NVIDIA/hyperflare-inference/blob/v0.7.8/helios/src/execution/transport.rs#L2135-L2216)
+of (17 + 6) int64 fields and a pitched copy of (2 + 2 × 20) int32 fields.
+The separate 136-byte copy seen once per request does not identify
+individual tokens. Use `local-device-report` with these traces. The
+analyzer rejects missing, duplicate and out-of-interval markers. It
+cannot infer the semantic role of a transfer from its size alone.
+
+
 For the paired diagnostic, create pairs.tsv in chronological order, one row
 per arm with two tab-separated paths to its client JSONL and worker TSV.
 Use absolute paths and one uninterrupted boot. Keep the raw captures and

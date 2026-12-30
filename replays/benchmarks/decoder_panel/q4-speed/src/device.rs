@@ -6,6 +6,10 @@ const LOGITS: u64 = 248320 * 4;
 const PARTIALS: u64 = 256 * 16;
 const COMPLETION: u64 = 4 * 24 * 8;
 const SCORES: u64 = 4 * 8 * (2 + 2 * 20) * 4;
+// GB206 has a single request and token slot. CUPTI coalesces the
+// 17 completion fields and six readiness timestamps into one record.
+const LOCAL_COMPLETION: u64 = (17 + 6) * 8;
+const LOCAL_SCORES: u64 = (2 + 2 * 20) * 4;
 
 // Use exactly the clock registered by native_stock/kernel_trace.cpp.
 pub fn clock_ns() -> Result<u64> {
@@ -92,10 +96,15 @@ fn summarize(
             fallbacks += 1;
         }
     }
-    if output_bytes == SCORES {
+    if output_bytes == SCORES || output_bytes == LOCAL_SCORES {
+        let completion = if output_bytes == LOCAL_SCORES {
+            LOCAL_COMPLETION
+        } else {
+            COMPLETION
+        };
         let records: Vec<_> = events
             .iter()
-            .filter(|e| e.dtoh == Some(COMPLETION))
+            .filter(|e| e.dtoh == Some(completion))
             .collect();
         ensure!(
             records.len() == 16 && chunks == 1,
@@ -226,7 +235,9 @@ fn measure(
         }
     }
     let output_bytes = requested.unwrap_or_else(|| {
-        if engine != "muxrt" {
+        if engine == "local-flare" {
+            LOCAL_SCORES
+        } else if engine == "flare" {
             SCORES
         } else if windows
             .iter()
@@ -241,7 +252,12 @@ fn measure(
         if engine == "muxrt" {
             output_bytes == LOGITS || (!legacy && output_bytes == PARTIALS)
         } else {
-            output_bytes == SCORES
+            output_bytes
+                == if engine == "local-flare" {
+                    LOCAL_SCORES
+                } else {
+                    SCORES
+                }
         },
         "unexpected output transfer size for {engine}"
     );

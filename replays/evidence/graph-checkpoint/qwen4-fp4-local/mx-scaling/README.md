@@ -85,3 +85,17 @@ Run `bash check.sh` here to replay archived comparisons, cross-check
 aggregate kernel counts and times, and print total and wide MXFP8 ms.
 The two columns are based on the captured encoding and template symbols.
 Verify the [input manifest](../verify-input.sh) before and after GPU runs.
+
+## Service regression
+
+The [full variant](https://github.com/WarpFoundry/MuxRT/commit/b08d722d)
+matched the original worker on every ID and score in the
+[continuation test](resume.json) at prompt lengths 16, 128, 512, 513 and
+1009. The two frozen panels matched the control on all 768 emitted IDs
+with 245/384 development and 248/384 holdout answers correct. The
+[Flare discrepancies](../reference-repeat/) remain. Both panels ran
+through the installed service using the decoder panel scripts
+`questions/run-q4.sh HOST DEPLOYMENT PANEL` and the continuation check
+used `check-resume.sh HOST DEPLOYMENT --scores`. Input IDs were checked
+against each frozen panel before saving question and token ID pairs.
+The source manifest matched before and after testing.

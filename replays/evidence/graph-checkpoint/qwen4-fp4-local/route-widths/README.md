@@ -86,3 +86,13 @@ Use the [cross-build replay](../grant-order/#comparing-native-implementations)
 with the base tree, aligned deployment and requests filtered to step 127.
 All 14,402,560 FP32 scores matched for 29 prompts at two output positions
 across builds, including split-versus-full recomputation.
+
+The [aligned worker](https://github.com/WarpFoundry/MuxRT/commit/6642b572)
+matched uninterrupted IDs and scores at 16, 128, 512, 513 and 1009
+tokens. From the decoder panel directory, run
+`check-resume.sh HOST DEPLOYMENT --scores` and
+`questions/run-q4.sh HOST DEPLOYMENT PANEL` for each frozen panel.
+All prompt IDs matched the frozen inputs. All 768 answers matched the
+previous worker with 245/384 correct on development and 248/384 on holdout.
+The [22 common misses](../reference-repeat/) remain. The source manifest
+matched before and after testing, including the nine original shards.

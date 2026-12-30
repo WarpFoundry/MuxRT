@@ -33,3 +33,13 @@ for arm in base aligned;do
     gzip -dc "$arm"{1..4}.jsonl.gz | jq -es -f ../queued-reads/pooled.jq | cmp - "$arm-pooled.json"
 done
 cmp logits.json ../exact-products/logits.json
+jq -e --slurpfile ref ../compact-greedy/resume.json \
+    --arg worker "$(awk '$2=="aligned/package/worker"{print $1}' binaries.sha256)" '
+    .worker_sha256==$worker and .scored and .samples==$ref[0].samples and
+    all(.samples[];.full==.resumed)' resume.json >/dev/null
+for split in questions holdout;do
+    jq -e --slurpfile ref "../routed-batches/$split-tokens.json" '
+      length==384 and .==($ref[0].rows|map([.[0],.[3]]))' "$split.json" >/dev/null
+    jq --slurpfile ref "../routed-batches/$split-tokens.json" '
+      [to_entries[]|select(.value[1]==$ref[0].rows[.key][1])]|length' "$split.json"
+done

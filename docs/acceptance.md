@@ -1,6 +1,6 @@
 # 需求、实现与提交对照
 
-**Qwen4 专家分组（2026-12-30）**　[四组服务对照与两组中间实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-widths/)保留四任务分组，在批次入口检查地址对齐并共享归约。512 token 首 token 延迟的合并中位数从 1,954 降至 1,703 毫秒，20 对输入中 15 对变快。解码只快了 8 对。450 次请求输出及分数、14,402,560 个 FP32 分数复现原版。仍未通过 Flare 验收。
+**Qwen4 专家分组（2026-12-30）**　[四组服务对照与两组中间实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-widths/)保留四任务分组，在批次入口检查地址对齐并共享归约。512 token 首 token 延迟的合并中位数从 1,954 降至 1,703 毫秒，20 对输入中 15 对变快。解码只快了 8 对。450 次请求输出及分数、14,402,560 个 FP32 分数复现原版。五档续跑和 768 道题逐题核验通过。仍未通过 Flare 验收。
 
 **Qwen4 并行注意力（2026-12-30）**　[同卡两组服务对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/exact-products/#parallel-causal-scores)中，512 token 输入后的解码吞吐分别提高 18.0% 和 21.6%，首 token 延迟分别下降 3.5% 和 4.8%。同时检查了向量化 NVFP4 权重与缩放值相乘的全部 4,064 种有效组合。两项改动合并后，14,402,560 个原始 FP32 分数与改动前逐位一致。五档续跑和 768 道题的输出均复现原版。仍未通过 Flare 验收。
 

@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 路由与批量投影（2026-12-31）**　[新旧版本交替复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/dense-pairs/)中，16、128、512 Token 的首 Token 延迟中位数从 114、402、1,319 毫秒降至 97、368、1,172 毫秒。512 Token 的解码收益在两轮中方向相反。768 题逐题输出不变，仍有 20 道两轮 Flare 均答对的题未答对，本轮未做新的独立基线测试。
+
 **Qwen4 分片读取与同卡对照（2026-12-30）**　[相邻区间合并与独立复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/scattered-reads/)覆盖 10,240 个专家，保留原始权重字节、类型与缩放。768 道题逐题结果未变。五轮交替测速中，512 Token 的首 Token 延迟为 1,385 / 277 毫秒，解码吞吐为 56.54 / 72.64 Token/s（MuxRT / Flare）。独立设备测量的预填充时间为 1,740 / 278 毫秒。三档均未达到发布标准。
 
 **Qwen4 主存缓存（2026-12-30）**　[锁页额度与同一可执行文件对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/host-pages/)验证了 AxonMill 计划可在已有主存预算内指定锁页上限。首次和后续分配失败均能回退。开启 606 个槽后，512 Token 的首 Token 延迟中位数从 1,327 增至 1,372 毫秒，解码吞吐从 57.05 增至 57.53 Token/s。收益不稳定，默认关闭。768 个答案与原版一致，独立基线仍未通过。

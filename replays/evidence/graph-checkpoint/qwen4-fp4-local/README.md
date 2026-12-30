@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [known-stride replay](known-strides/) reduced 512-token median TTFT from 731.60 to 672.50 ms with swap disabled. Both builds used the same host input cache. All 768 answers and development logits matched the control.
+
 The [phase-specific MXFP8 audit](mx-phases/) compares all recorded Flare continuations under the same token history. Direct BF16 decode gained five and lost three matches on histories with four identical reference winners. The installed worker remains unchanged.
 
 The [host input cache](input-cache/) reduced median 512-token TTFT from 787.81 to 727.86 ms, at the cost of 11,957 MiB in additional host budget. All 768 MuxRT answers and the development vocabulary digest were preserved.

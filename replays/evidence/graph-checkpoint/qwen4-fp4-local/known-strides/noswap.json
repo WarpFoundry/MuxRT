@@ -1,0 +1,47 @@
+[
+  {
+    "tokens": 16,
+    "base": {
+      "prefill_ms": 63.246223,
+      "ttft_ms": 63.656311,
+      "tokens_s": 71.55659313984197
+    },
+    "candidate": {
+      "prefill_ms": 57.042894000000004,
+      "ttft_ms": 57.464029999999994,
+      "tokens_s": 71.51081141604669
+    },
+    "lower_ttft": 9,
+    "paired_ttft_ms": -2.243867999999999
+  },
+  {
+    "tokens": 128,
+    "base": {
+      "prefill_ms": 227.1712795,
+      "ttft_ms": 227.549999,
+      "tokens_s": 69.63946210260707
+    },
+    "candidate": {
+      "prefill_ms": 211.0337445,
+      "ttft_ms": 211.391634,
+      "tokens_s": 70.4063589493741
+    },
+    "lower_ttft": 9,
+    "paired_ttft_ms": -12.745701499999996
+  },
+  {
+    "tokens": 512,
+    "base": {
+      "prefill_ms": 731.0192565,
+      "ttft_ms": 731.5966525,
+      "tokens_s": 67.91920100823184
+    },
+    "candidate": {
+      "prefill_ms": 671.9020075000001,
+      "ttft_ms": 672.5012585,
+      "tokens_s": 67.8522473474249
+    },
+    "lower_ttft": 10,
+    "paired_ttft_ms": -58.075200499999994
+  }
+]

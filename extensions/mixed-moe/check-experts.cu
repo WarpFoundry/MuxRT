@@ -108,7 +108,9 @@ __global__ void quad_test(Projection p,const __nv_bfloat16* input,const float* r
 // short final warps, partial column strides and non-vector-aligned weights.
 template<Encoding kind,bool a4=false>
 static void check_quad(unsigned cols,unsigned offset) {
-    const unsigned rows=(cols==160 || (kind==Encoding::MXFP8 && cols==2048)) ? 513 : (kind==Encoding::BF16 && cols==8192 ? 257 : 13);
+    const bool wide_mx=kind==Encoding::MXFP8 && (cols==2048 || cols==4096);
+    const bool wide_bf=kind==Encoding::BF16 && (cols==256 || cols==2048 || cols==8192);
+    const unsigned rows=(cols==160 || wide_mx) ? 513 : (wide_bf ? 257 : 13);
     size_t n=size_t(rows)*cols;
     std::vector<__nv_bfloat16> input(cols);
     Vec rounded(cols);
@@ -630,6 +632,10 @@ int main(int argc,char** argv) try {
     check_rounding();
     check_scales();
     check_ranking();
+    for (unsigned shift : {0,1}) {
+        check_quad<Encoding::BF16>(256,shift*2);
+        check_quad<Encoding::MXFP8>(4096,shift);
+    }
     for (unsigned n : {32,160,512,2048,8192}) for (unsigned shift : {0,1}) {
         check_quad<Encoding::BF16>(n,shift*2);
         check_quad<Encoding::MXFP8>(n,shift);

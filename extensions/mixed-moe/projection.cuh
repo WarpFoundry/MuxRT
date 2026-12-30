@@ -239,6 +239,18 @@ __device__ inline float4 weight_quad(Projection p,size_t i) {
             const volatile uint8_t* b=ptr;
             v.__x=unsigned(b[0])|(unsigned(b[1])<<8);
         } else v.__x=*reinterpret_cast<const unsigned short*>(ptr);
+        if constexpr (packed) {
+            // E2M1 times E4M3 has at most six significant bits. All nonzero
+            // magnitudes are normal in half (2^-10 through 2688). Apply the
+            // scale to pairs before widening for the original FP32 dot product.
+            __half scale=__nv_cvt_fp8_to_halfraw(p.scales[i/16],__NV_E4M3);
+            auto pair=__half2half2(scale);
+            __half2 lo=__nv_cvt_fp4x2_to_halfraw2(uint8_t(v.__x),__NV_E2M1);
+            __half2 hi=__nv_cvt_fp4x2_to_halfraw2(uint8_t(v.__x>>8),__NV_E2M1);
+            auto a=__half22float2(__hmul2(lo,pair));
+            auto b=__half22float2(__hmul2(hi,pair));
+            return {a.x,a.y,b.x,b.y};
+        }
         auto a=static_cast<float4>(v);
 #else
         float4 a={e2m1(ptr[0]),e2m1(ptr[0]>>4),e2m1(ptr[1]),e2m1(ptr[1]>>4)};

@@ -26,7 +26,10 @@ __global__ void product_errors(unsigned* failed) {
     uint8_t block=scale;
     Projection p{packed,&block,1,16,Encoding::NVFP4,1.f};
     auto v=weight_quad<Encoding::NVFP4>(p,0);
+    auto grouped=weight_quad<Encoding::NVFP4,true>(p,0);
     unsigned ref=__float_as_uint(float(__float2bfloat16(e2m1(code)*e4m3(block))));
+    if (__float_as_uint(grouped.x)!=ref || __float_as_uint(grouped.y)!=ref ||
+        __float_as_uint(grouped.z)!=ref || __float_as_uint(grouped.w)!=ref) atomicAdd(failed,1u);
     if (__float_as_uint(v.x)!=ref || __float_as_uint(v.y)!=ref ||
         __float_as_uint(v.z)!=ref || __float_as_uint(v.w)!=ref) atomicAdd(failed,1u);
 }

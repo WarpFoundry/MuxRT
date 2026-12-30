@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 分组投影（2026-12-31）**　[同一预加载方案的交叉复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/packed-scale/)中，512 Token 的首 Token 延迟中位数从 959.21 降至 950.88 毫秒，128 Token 的解码吞吐从 66.38 降至 60.75 Token/s。只调整分组投影的权重解包，768 题与原版逐题一致。尚未达到 Flare 验收目标。
+
 **Qwen4 专家输出精度（2026-12-31）**　[384 道开发题分支对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-products/)中，同时调整路由和共享专家舍入挽回了 4 道短题中的 3 道，却丢掉原本答对的 21 道题。三个候选均未采用。原版组全部词表分数与上次逐字节一致。
 
 **Qwen4 词表投影精度（2026-12-31）**　[开发集六种计算组合](../replays/evidence/graph-checkpoint/qwen4-fp4-local/vocabulary-rounding/)分别检查词表输入、最后一层共享专家输入和最终写入精度。两个候选总分提高到 246/384，但分别丢失 2 题和 1 题。第 203 和 8381 题的正确答案在所有组合中都严格低于最高分。保留现有执行路径，未对留出集调参。

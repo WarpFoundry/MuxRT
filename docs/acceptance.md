@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 专家输出精度（2026-12-31）**　[384 道开发题分支对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-products/)中，同时调整路由和共享专家舍入挽回了 4 道短题中的 3 道，却丢掉原本答对的 21 道题。三个候选均未采用。原版组全部词表分数与上次逐字节一致。
+
 **Qwen4 词表投影精度（2026-12-31）**　[开发集六种计算组合](../replays/evidence/graph-checkpoint/qwen4-fp4-local/vocabulary-rounding/)分别检查词表输入、最后一层共享专家输入和最终写入精度。两个候选总分提高到 246/384，但分别丢失 2 题和 1 题。第 203 和 8381 题的正确答案在所有组合中都严格低于最高分。保留现有执行路径，未对留出集调参。
 
 **Qwen4 重复性与图容量（2026-12-31）**　[逐请求 CUDA 图追踪与原有 768 题复核](../replays/evidence/graph-checkpoint/qwen4-fp4-local/reference-lengths/)表明，独立 Flare 两轮变化的 62 个答案都来自超过 128 Token 的题目。同一张 256 容量图重复执行相同输入时仍有分数波动。MuxRT 在 324 次诊断请求中逐输入复现分数，但短题中仍漏掉 7 道 Flare 两次都答对的题。保留所有原有验收条件。

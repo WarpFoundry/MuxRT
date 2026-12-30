@@ -69,3 +69,42 @@ c++ -O2 -std=c++17 -Iextensions/mixed-moe -Isrc/platform/native/include \
 rm "$tmp/extents"
 rmdir "$tmp"
 ```
+
+## Independent Flare replay
+
+**All three lengths missed the target.** The [same local development
+export](../gb206-replay/#independent-preparation) and Flare 0.7.8 binary
+ran against worker 1a291303. The 30,720 input scale mismatches in the
+export remain unresolved. These numbers are diagnostic. The two archived
+Flare answer passes were not repeated. The unchanged MuxRT answers still
+miss 20 questions that Flare answered correctly on both passes.
+
+Each cell lists MuxRT followed by Flare. Device prefill and client
+statistics are independent medians from two series of five alternating
+rounds. Each round used two warmups per length, a single session,
+greedy sampling, no draft tokens and no prefix reuse. Decode covers 15
+intervals. The generated IDs differed in 11 of 15 measured client pairs,
+which can affect decode work.
+
+| Input | Device prefill (ms) | Client TTFT (ms) | Decode (tokens/s) |
+|---:|---:|---:|---:|
+| 16 | 172.98 / 104.85 | 164.89 / 87.58 | 57.19 / 77.47 |
+| 128 | 524.92 / 155.02 | 480.19 / 171.63 | 55.25 / 69.90 |
+| 512 | 1740.46 / 278.27 | 1385.41 / 277.42 | 56.54 / 72.64 |
+
+At 512 tokens, median GPU activity occupied 1,159 / 250 ms and gaps
+between activities totaled 577 / 28 ms. Activities include copies and
+waiting kernels. The median summed host-to-device copy time was 61 / 97 ms.
+Copies can overlap kernels. Eliminating all idle time would still leave
+a large device gap. Sampled process VRAM peaked at 14,276 / 15,474 MiB
+without tracing. The host placements and transports differ as described
+in the previous replay. The original manifest passed after each series.
+
+Follow the [GB206 service procedure](../gb206-replay/#reproduction)
+with the [recorded binaries](binaries.sha256). From this directory run
+`bash ../gb206-replay/check-speed.sh /path/to/q4-speed .` to recheck
+the [client medians](pairs/report.json), [resource observations](pairs/resources.json)
+and [device medians](device/prefill.json). The compressed per-turn
+activity slices cover the first measured request start through the last
+arrival and regenerate the full-trace report. The local `check.sh`
+checks MuxRT IDs and scores from both series against gather1.

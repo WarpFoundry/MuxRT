@@ -311,29 +311,36 @@ inline unsigned projection_span(unsigned remaining,unsigned capacity) {
 inline bool valid_span(unsigned n) {
     return n && n<=grid_rows && (n<tile_rows || n%tile_rows==0);
 }
-// Each block handles four channels. A lane owns two adjacent
-// columns from the same MXFP8 scale block, retaining both FMA chains.
-__device__ inline void paired_channels(Projection p,const float* in,float* out,unsigned block) {
+// Keep adjacent columns in separate FMA chains for both dense encodings.
+template<Encoding kind>
+__device__ inline void paired_channels(Projection p,const __nv_bfloat16* in,const float* rounded,float* out,unsigned block) {
     unsigned tid=threadIdx.x,first=block*4;
     float2 sums[32]={};
     for (unsigned j=tid*2;j<p.cols;j+=128) {
         float2 x[tile_rows];
         #pragma unroll
         for (unsigned b=0;b<tile_rows;++b)
-            x[b]=*reinterpret_cast<const float2*>(in+size_t(b)*p.cols+j);
+            if constexpr (kind==Encoding::BF16)
+                x[b]=__bfloat1622float2(*reinterpret_cast<const __nv_bfloat162*>(in+size_t(b)*p.cols+j));
+            else x[b]=*reinterpret_cast<const float2*>(rounded+size_t(b)*p.cols+j);
         #pragma unroll
         for (unsigned c=0;c<4;++c) {
             size_t i=size_t(first+c)*p.cols+j;
-            __nv_fp8x2_e4m3 v;
-            v.__x=*reinterpret_cast<const unsigned short*>(p.values+i);
-            float2 pair=static_cast<float2>(v);
-            auto scale=p.scales[i/32];
-            float a=mx_scale(pair.x,scale),b=mx_scale(pair.y,scale);
+            float2 pair;
+            if constexpr (kind==Encoding::BF16) {
+                pair=__bfloat1622float2(reinterpret_cast<const __nv_bfloat162*>(p.values)[i/2]);
+            } else {
+                __nv_fp8x2_e4m3 v;
+                v.__x=*reinterpret_cast<const unsigned short*>(p.values+i);
+                pair=static_cast<float2>(v);
+                auto scale=p.scales[i/32];
+                pair={mx_scale(pair.x,scale),mx_scale(pair.y,scale)};
+            }
             #pragma unroll
             for (unsigned t=0;t<tile_rows;++t) {
                 auto& s=sums[t*4+c];
-                s.x=fmaf(a,x[t].x,s.x);
-                s.y=fmaf(b,x[t].y,s.y);
+                s.x=fmaf(pair.x,x[t].x,s.x);
+                s.y=fmaf(pair.y,x[t].y,s.y);
             }
         }
     }
@@ -361,7 +368,10 @@ __device__ inline void paired_channels(Projection p,const float* in,float* out,u
     }
 }
 // All wide targets in a joint launch share the same block size.
-inline unsigned channel_threads(Projection p,const float* scratch) {
+inline unsigned channel_threads(Projection p,const float* scratch,const __nv_bfloat16* in) {
+    if (p.encoding==Encoding::BF16)
+        return p.cols%2==0 && reinterpret_cast<uintptr_t>(in)%4==0 &&
+               reinterpret_cast<uintptr_t>(p.values)%4==0 ? 64 : 128;
     return p.encoding==Encoding::MXFP8 && p.cols%32==0 &&
            reinterpret_cast<uintptr_t>(scratch)%8==0 && reinterpret_cast<uintptr_t>(p.values)%2==0 ? 64 : 128;
 }
@@ -370,9 +380,9 @@ inline unsigned channel_threads(Projection p,const float* scratch) {
 // column chains and the two-stage reduction of dot_row unchanged.
 template<Encoding kind,unsigned channels>
 __device__ inline void channel_block(Projection p,const __nv_bfloat16* in,const float* rounded,float* out,unsigned block) {
-    if constexpr (kind==Encoding::MXFP8 && channels==4) {
+    if constexpr ((kind==Encoding::MXFP8 || kind==Encoding::BF16) && channels==4) {
         if (blockDim.x==64) {
-            paired_channels(p,rounded,out,block);
+            paired_channels<kind>(p,in,rounded,out,block);
             return;
         }
     }
@@ -427,8 +437,8 @@ __global__ void channel_tile(Projection p,const __nv_bfloat16* in,const float* r
     if constexpr (kind==Encoding::MXFP8) rounded+=offset*p.cols;
     channel_block<kind,channels>(p,in+offset*p.cols,rounded,out+offset*p.rows,blockIdx.x);
 }
-__host__ __device__ inline bool wide_tile(unsigned rows) {
-    return rows>=512 && rows%4==0;
+__host__ __device__ inline bool wide_tile(Projection p) {
+    return p.rows>=(p.encoding==Encoding::BF16 ? 256 : 512) && p.rows%4==0;
 }
 template<Encoding kind,unsigned batch>
 __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
@@ -439,8 +449,8 @@ __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* round
 }
 template<Encoding kind>
 inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
-    if (rows>=tile_rows && wide_tile(p.rows))
-        channel_tile<kind,4><<<dim3(p.rows/4,rows/tile_rows),channel_threads(p,scratch)>>>(p,in,scratch,out);
+    if (rows>=tile_rows && wide_tile(p))
+        channel_tile<kind,4><<<dim3(p.rows/4,rows/tile_rows),channel_threads(p,scratch,in)>>>(p,in,scratch,out);
     else if (rows>=tile_rows)
         tile_dot<kind,tile_rows><<<dim3(p.rows,rows/tile_rows),128>>>(p,in,scratch,out);
     else if (p.cols%4==0)
@@ -488,7 +498,7 @@ __global__ void joint_tile(const __grid_constant__ Fanout<N> group,const __nv_bf
     #pragma unroll
     for (unsigned i=0;i<N;++i) {
         const auto& t=group.items[i];
-        if (wide_tile(t.p.rows)!=wide) continue;
+        if (wide_tile(t.p)!=wide) continue;
         unsigned blocks=wide ? t.p.rows/4 : t.p.rows;
         if (block<blocks) {
             unsigned offset=blockIdx.y*tile_rows;
@@ -514,9 +524,9 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
             throw std::invalid_argument("incompatible projection group");
         group.items[i]=t;
         if (rows<tile_rows) blocks+=quad_grid(t.p.rows);
-        else if (wide_tile(t.p.rows)) {
+        else if (wide_tile(t.p)) {
             wide+=t.p.rows/4;
-            threads=std::max(threads,channel_threads(t.p,scratch));
+            threads=std::max(threads,channel_threads(t.p,scratch,in));
         }
         else blocks+=t.p.rows;
     }

@@ -105,7 +105,7 @@ __global__ void quad_test(Projection p,const __nv_bfloat16* input,const float* r
 // short final warps, partial column strides and non-vector-aligned weights.
 template<Encoding kind,bool a4=false>
 static void check_quad(unsigned cols,unsigned offset) {
-    const unsigned rows=cols==160 ? 513 : 13;
+    const unsigned rows=cols==160 ? 513 : (kind==Encoding::BF16 && cols==8192 ? 257 : 13);
     size_t n=size_t(rows)*cols;
     std::vector<__nv_bfloat16> input(cols);
     Vec rounded(cols);
@@ -159,10 +159,15 @@ static void check_quad(unsigned cols,unsigned offset) {
         tile_dot<kind,tile_rows><<<m,128>>>(p,bx.data(),br.data(),by.data());
         checked(cudaMemcpy(ref.data(),by.data(),bytes,cudaMemcpyDeviceToHost));
         checked(cudaMemset(by.data(),0xff,bytes));
-        channel_tile<kind,4><<<m/4,channel_threads(p,br.data())>>>(p,bx.data(),br.data(),by.data());
+        channel_tile<kind,4><<<m/4,channel_threads(p,br.data(),bx.data())>>>(p,bx.data(),br.data(),by.data());
         checked(cudaMemcpy(got.data(),by.data(),bytes,cudaMemcpyDeviceToHost));
         if (std::memcmp(ref.data(),got.data(),bytes))
             throw std::runtime_error("channel tile changed output bits");
+        if constexpr (kind==Encoding::BF16) {
+            if (channel_threads(p,nullptr,bx.data())!=(offset ? 128u : 64u) ||
+                channel_threads(p,nullptr,bx.data()+1)!=128)
+                throw std::runtime_error("wrong BF16 channel alignment");
+        }
         // Uneven channel counts exercise partial blocks at each boundary.
         Projection narrow=p;
         narrow.rows=3;
@@ -200,12 +205,12 @@ static void check_quad(unsigned cols,unsigned offset) {
             } catch (const std::invalid_argument&) {}
         }
         if constexpr (kind==Encoding::MXFP8) {
-            if (channel_threads(p,br.data())!=(offset ? 128u : 64u) ||
-                channel_threads(p,br.data()+1)!=128)
+            if (channel_threads(p,br.data(),bx.data())!=(offset ? 128u : 64u) ||
+                channel_threads(p,br.data()+1,bx.data())!=128)
                 throw std::runtime_error("wrong packed channel policy");
             // The last wide target is shifted by a byte. The entire
             // launch must retain the safe reader, including earlier items.
-            if (!offset && wide_tile(p.rows)) {
+            if (!offset && wide_tile(p)) {
                 Projection shifted=p;
                 ++shifted.values;
                 Buffer<float> split(2*m*tile_rows),together(2*m*tile_rows);

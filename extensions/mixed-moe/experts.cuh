@@ -726,8 +726,12 @@ public:
         if (count_<=256 && count_+1<=size_t(hidden_)*k_) {
             winners.resize(weights.size());
             auto p=scratch.values.data();
-            matvec<Encoding::BF16><<<dim3(count_,rows),128>>>(router_,x,nullptr,p);
-            matvec<Encoding::BF16><<<dim3(1,rows),128>>>(shared_gate_,x,nullptr,p+size_t(rows)*count_);
+            for (unsigned start=0;start<rows;) {
+                unsigned n=projection_span(rows-start,grid_rows);
+                fanout<Encoding::BF16>(x+size_t(start)*hidden_,nullptr,n,
+                    {{router_,p+size_t(start)*count_},{shared_gate_,p+size_t(rows)*count_+start}});
+                start+=n;
+            }
             rank_rows<<<rows,32>>>(p,scratch.weights.data(),count_,k_);
             checked(cudaGetLastError());
             checked(cudaMemcpy(winners.data(),scratch.weights.data(),winners.size()*sizeof(unsigned),cudaMemcpyDeviceToHost));

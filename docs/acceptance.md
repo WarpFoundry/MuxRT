@@ -1,6 +1,6 @@
 # 需求、实现与提交对照
 
-**Qwen4 主机预算（2026-12-30）**　[AxonMill 的可选缓存预留量与 MuxRT 实测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/expert-reserve/)将主机预算从 7,383 降至 6,911 MiB，两组采样峰值 RSS 分别下降约 419、436 MiB。显存峰值相同。128、512 token 首次响应均略快，短输入和解码结果有升有降。四次服务运行的 2,880 个 ID 和分数及五档续写均一致。保留默认预留量。
+**Qwen4 主机预算（2026-12-30）**　[AxonMill 的可选缓存预留量与 MuxRT 实测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/expert-reserve/)将主机预算从 7,383 降至 6,911 MiB，两组采样峰值 RSS 分别下降约 419、436 MiB。显存峰值相同。128、512 token 首次响应均略快，短输入和解码结果有升有降。四次服务运行的 2,880 个 ID 和分数及五档续写均一致。768 题答案均未改变。保留默认预留量。
 
 **Qwen4 主机缓存分段计时（2026-12-30）**　[三种缓冲区方案](../replays/evidence/graph-checkpoint/qwen4-fp4-local/packed-images/)逐步核对了首次加载和缓存恢复次数，2,160 个输出 ID 和分数均一致。512 token 的五次计时预填充共首次加载 397 个专家，恢复 2,938 次。转移缓冲区所有权减少了缓存写入耗时，但两种试验方案在三档输入下的首次响应中位数均上升，继续使用原实现。
 

@@ -79,3 +79,12 @@ The [scored continuation replay](resume.json) matched uninterrupted
 generation and the previous plan at 16, 128, 512, 513 and 1009 prompt
 tokens. Run `check-resume.sh HOST DEPLOYMENT --scores` in the decoder
 panel directory.
+
+## Frozen questions
+
+Run `questions/run-q4.sh HOST DEPLOYMENT PANEL` for both frozen panels.
+The compact deployment matched every input sequence and all 768 previous
+answer IDs. The saved pairs contain the question ID and output token ID.
+Development scored 245/384 and holdout 248/384. This preserves the
+[existing differences from Flare](../reference-repeat/). The checkpoint
+passed the input manifest before and after testing.

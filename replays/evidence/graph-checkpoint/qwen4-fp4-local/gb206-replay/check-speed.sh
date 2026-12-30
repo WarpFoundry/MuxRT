@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 bin=$(realpath -e "${1:?expected path to q4-speed}")
-cd "$(dirname "$0")"
+cd "${2:-$(dirname "$0")}"
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 for dir in pairs device;do

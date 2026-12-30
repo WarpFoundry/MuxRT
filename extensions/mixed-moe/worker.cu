@@ -17,6 +17,7 @@ Json inspect(const fs::path& root,const Json& options) {
     TextDecoder::validate(config.at("text_config"));
     const auto profile=execution(options);
     const Layout layout(root);
+    if (profile.input_cache_bytes) layout.check_input_cache(profile.input_cache_bytes);
     if (profile.fp8_kv) TextDecoder::validate_kv(layout,config);
     if (layout.matrices()!=32047) throw std::invalid_argument("unsupported matrix layout");
     std::set<std::string> files{"config.json","model.safetensors.index.json"};
@@ -45,7 +46,7 @@ class Worker final : public muxrt::llm::Generation {
 public:
     Worker(const fs::path& root,Execution profile)
         :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk,1,0,true,1,false,true}),
-         layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,
+         layout_(root,{},profile.input_cache_bytes),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,
                                 profile.fixed_per_layer,profile.host_slots,profile.fp8_kv,profile.chunk,profile.first_route,
                                 profile.pin_slots,profile.preload_experts),
          a4_prefill_(profile.a4_prefill),state_(decoder_,profile.context) {

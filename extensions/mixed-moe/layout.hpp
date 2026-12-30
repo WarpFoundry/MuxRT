@@ -3,6 +3,7 @@
 #pragma once
 #include <muxrt/safetensors.hpp>
 #include <memory>
+#include <cstring>
 #include <cerrno>
 #include <fcntl.h>
 #include <system_error>
@@ -69,11 +70,13 @@ struct Tensor {
     std::string dtype;
     std::vector<size_t> shape;
     size_t offset, bytes;
+    std::shared_ptr<const uint8_t[]> cached{};
 
     void read(void* destination, size_t start, size_t length) const {
         if (start > bytes || !length || length > bytes-start || !destination)
             throw std::out_of_range("invalid tensor slice");
-        source->read(destination,offset+start,length);
+        if (cached) std::memcpy(destination,cached.get()+start,length);
+        else source->read(destination,offset+start,length);
     }
     void row(size_t index, void* destination, size_t length) const {
         if (shape.size()!=2 || index>=shape[0] || length!=bytes/shape[0])
@@ -83,7 +86,7 @@ struct Tensor {
     void prefetch_row(size_t index) const {
         if (shape.size()!=2 || index>=shape[0]) throw std::out_of_range("invalid matrix row");
         auto stride=bytes/shape[0];
-        source->prefetch(offset+index*stride,stride);
+        if (!cached) source->prefetch(offset+index*stride,stride);
     }
 };
 
@@ -143,7 +146,7 @@ class Layout {
         matrices_.emplace(name, Matrix{&weight,blocks,global,input,cols});
     }
 public:
-    explicit Layout(const fs::path& root, const fs::path& plan = {}) {
+    explicit Layout(const fs::path& root, const fs::path& plan = {}, uint64_t cache_bytes=0) {
         const bool audit = !plan.empty();
         const auto layout = audit ? metadata(plan) : Json{};
         const auto config = metadata(root/"config.json");
@@ -184,6 +187,27 @@ public:
             if (item) require(item->contains("encoding")==packed,key);
             if (packed) bind(key,item,rules);
         }
+        if (cache_bytes) {
+            check_input_cache(cache_bytes);
+            for (auto& [key,t]:tensors_) if (input_table(key)) {
+                std::shared_ptr<uint8_t[]> data(new uint8_t[t.bytes]);
+                t.read(data.get(),0,t.bytes);
+                t.cached=std::move(data);
+            }
+        }
+    }
+    // Inspection checks the full payload against the grant before any
+    // allocation. Only the worker materializes the original packed bytes.
+    static bool input_table(const std::string& key) {
+        return key=="model.language_model.embed_tokens.weight" ||
+               key.find(".ngram_embedding.shard_")!=std::string::npos;
+    }
+    void check_input_cache(uint64_t remaining) const {
+        for (const auto& [key,t]:tensors_) if (input_table(key)) {
+            require(t.bytes<=remaining,"input cache allocation");
+            remaining-=t.bytes;
+        }
+        require(!remaining,"input cache allocation");
     }
     bool contains(const std::string& key) const { return tensors_.count(key)!=0; }
     const Matrix& matrix(const std::string& key) const { return matrices_.at(key); }

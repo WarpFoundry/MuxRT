@@ -23,8 +23,6 @@ int main(int argc,char** argv) try {
         else throw std::invalid_argument("invalid replay flag");
     }
     auto started=Clock::now();
-    const Layout layout(argv[1],std::string(argv[2])=="-" ? "" : argv[2]);
-    std::cerr<<"Layout "<<elapsed(started)<<" ms\n";
     const auto config=Json::parse(std::ifstream(fs::path(argv[1])/"config.json"));
     Execution profile{2048,32,0};
     if (installed) {
@@ -34,6 +32,8 @@ int main(int argc,char** argv) try {
         fp8=profile.fp8_kv;
         a4=profile.a4_prefill;
     } else profile.slots=std::stoul(argv[3]);
+    const Layout layout(argv[1],std::string(argv[2])=="-" ? "" : argv[2],profile.input_cache_bytes);
+    std::cerr<<"Layout "<<elapsed(started)<<" ms\n";
     if (fp8) TextDecoder::validate_kv(layout,config);
     const auto& text=config.at("text_config");
     muxrt::CudaFixedPool pool(muxrt::CudaFixedPool::Lifetime::LoadOnly);

@@ -1,0 +1,37 @@
+{
+  "first_response_s": 65.842372376,
+  "max_swap_mib": 0,
+  "peak_anon_mib": 18703.76171875,
+  "measured": [
+    {
+      "tokens": 16,
+      "requests": 5,
+      "disk_samples": 5,
+      "median_read_mib": 0,
+      "median_io_stall_ms": 0,
+      "median_memory_stall_ms": 0,
+      "median_cpu_stall_ms": 1.06,
+      "median_scanned_pages": 0
+    },
+    {
+      "tokens": 128,
+      "requests": 5,
+      "disk_samples": 5,
+      "median_read_mib": 0,
+      "median_io_stall_ms": 0,
+      "median_memory_stall_ms": 0,
+      "median_cpu_stall_ms": 27.68,
+      "median_scanned_pages": 0
+    },
+    {
+      "tokens": 512,
+      "requests": 5,
+      "disk_samples": 5,
+      "median_read_mib": 0,
+      "median_io_stall_ms": 0,
+      "median_memory_stall_ms": 0,
+      "median_cpu_stall_ms": 30.395,
+      "median_scanned_pages": 0
+    }
+  ]
+}

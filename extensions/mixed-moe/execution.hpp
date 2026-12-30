@@ -10,7 +10,10 @@ struct Execution {
     unsigned context,chunk,slots;
     unsigned fixed_per_layer=0,host_slots=0,pin_slots=0;
     bool fp8_kv=false, a4_prefill=false, first_route=false, preload_experts=false;
-    uint64_t host_mib() const { return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20); }
+    uint64_t input_cache_bytes=0;
+    uint64_t host_mib() const {
+        return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20)+((input_cache_bytes+(1u<<20)-1)>>20);
+    }
     static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
     // BF16 residual and inputs, FP32 gains and updates, top-8 routed outputs.
     static constexpr uint64_t row_bytes=2*(8192+2048)+4*(4+2048+8*2048);
@@ -56,6 +59,13 @@ inline Execution execution(const nlohmann::json& options) {
             !sources.contains("tokenizer-compat/chat_template.jinja"))
             throw std::invalid_argument("unsupported mixed text plan");
         const auto& a=plan.at("allocation");
+        if (a.contains("input_cache_bytes")) {
+            const auto& bytes=a.at("input_cache_bytes");
+            if (!bytes.is_number_unsigned() || !bytes.get<uint64_t>() ||
+                bytes.get<uint64_t>()>UINT64_MAX-((1u<<20)-1))
+                throw std::invalid_argument("invalid mixed allocation for input cache");
+            profile.input_cache_bytes=bytes.get<uint64_t>();
+        }
         const auto& chunk=a.at("chunk");
         const auto& slots=a.at("expert_slots");
         if (!chunk.is_number_unsigned() || chunk<1 || chunk>512 || !slots.is_number_unsigned() ||

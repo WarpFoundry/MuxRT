@@ -168,14 +168,14 @@ private:
         // the current grant while the worker prepares the first layer.
         Lookup::Batch lookup;
         std::future<Lookup::Batch> pending;
-        if (rows>=tile_rows) pending=ple_->table.prepare(s.history_,ids,rows);
+        auto& table=layout_.tensor("model.language_model.embed_tokens.weight");
+        if (!table.cached && rows>=tile_rows) pending=ple_->table.prepare(s.history_,ids,rows);
         else lookup=ple_->table.gather(s.history_,ids,rows);
         auto& w=work_;
         std::vector<B> embeddings(rows*8192);
-        auto& table=layout_.tensor("model.language_model.embed_tokens.weight");
         constexpr size_t window=32;
         for (size_t r=0;r<rows;r++) {
-            if (rows>=tile_rows && r%window==0)
+            if (!table.cached && rows>=tile_rows && r%window==0)
                 for (size_t j=r;j<std::min(rows,r+window);++j) table.prefetch_row(ids[j]);
             B* x=embeddings.data()+r*8192;
             table.row(ids[r],x,4096);

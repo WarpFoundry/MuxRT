@@ -7,6 +7,9 @@ tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_slots=0' \
     '.execution.allocation.host_mib-=1' '.execution.allocation.host_expert_slots=10241' \
+    '.execution.allocation.input_cache_bytes=0' '.execution.allocation.input_cache_bytes=-1' \
+    '.execution.allocation.input_cache_bytes=1.5' '.execution.allocation.input_cache_bytes=true' \
+    '.execution.allocation|=(.host_mib-=(((.input_cache_bytes//0)/1048576)|ceil)|.input_cache_bytes=1|.host_mib+=1)' \
     '.execution.allocation.pinned_expert_slots=-1' '.execution.allocation.pinned_expert_slots=true' \
     '.execution.allocation.pinned_expert_slots=1.0' '.execution.allocation.pinned_expert_slots=10241' \
     '.execution.allocation.pinned_expert_slots=((.execution.allocation.host_expert_slots // 0)+1)' \
@@ -26,7 +29,7 @@ for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_s
         echo "accepted invalid plan $change" >&2
         exit 1
     fi
-    grep -Eq 'expert preloading requires first-route placement|unsupported mixed text plan|invalid mixed allocation|inconsistent mixed memory budget' "$tmp/log"
+    grep -Eq 'expert preloading requires first-route placement|unsupported mixed text plan|invalid mixed allocation|inconsistent mixed memory budget|inconsistent mixed layout: input cache allocation' "$tmp/log"
 done
 "$dir/worker" --inspect "$2" "$plan" | jq -e --slurpfile cfg "$plan" '
     $cfg[0].execution.allocation as $a | .target |

@@ -1,0 +1,258 @@
+{
+  "decode1": {
+    "a16_fused": 40,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 1171,
+    "routing": {
+      "combine_norm_512": 0,
+      "ple_gate_norm_512": 0,
+      "record_order": [
+        {
+          "nodes": "RFS",
+          "repeat": 40
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 40,
+      "swiglu_mxfp8_rows": 0,
+      "topk": 40
+    }
+  },
+  "init1": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 33
+  },
+  "init1-no-mtp": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 16
+  },
+  "prefill128": {
+    "a16_fused": 80,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2136,
+    "routing": {
+      "combine_norm_512": 39,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 40
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 80,
+      "swiglu_mxfp8_rows": 40,
+      "topk": 40
+    }
+  },
+  "prefill128-no-mtp": {
+    "a16_fused": 79,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2082,
+    "routing": {
+      "combine_norm_512": 38,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 39
+        },
+        {
+          "nodes": "RFS",
+          "repeat": 1
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 79,
+      "swiglu_mxfp8_rows": 39,
+      "topk": 40
+    }
+  },
+  "prefill256": {
+    "a16_fused": 80,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2095,
+    "routing": {
+      "combine_norm_512": 39,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 40
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 80,
+      "swiglu_mxfp8_rows": 40,
+      "topk": 40
+    }
+  },
+  "prefill256-no-mtp": {
+    "a16_fused": 79,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2042,
+    "routing": {
+      "combine_norm_512": 38,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 39
+        },
+        {
+          "nodes": "RFS",
+          "repeat": 1
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 79,
+      "swiglu_mxfp8_rows": 39,
+      "topk": 40
+    }
+  },
+  "prefill512": {
+    "a16_fused": 80,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2351,
+    "routing": {
+      "combine_norm_512": 38,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 40
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 80,
+      "swiglu_mxfp8_rows": 40,
+      "topk": 40
+    }
+  },
+  "prefill512-no-mtp": {
+    "a16_fused": 78,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2242,
+    "routing": {
+      "combine_norm_512": 38,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 39
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 78,
+      "swiglu_mxfp8_rows": 39,
+      "topk": 39
+    }
+  },
+  "restore1": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 33
+  },
+  "restore1-no-mtp": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 16
+  },
+  "resume1": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 32
+  },
+  "resume1-no-mtp": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 32
+  },
+  "snapshot1": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 22
+  },
+  "snapshot1-no-mtp": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 12
+  },
+  "speculative1x1": {
+    "a16_fused": 40,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 1250,
+    "routing": {
+      "combine_norm_512": 0,
+      "ple_gate_norm_512": 0,
+      "record_order": [
+        {
+          "nodes": "RFS",
+          "repeat": 40
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 40,
+      "swiglu_mxfp8_rows": 0,
+      "topk": 40
+    }
+  },
+  "terminal_prefill512": {
+    "a16_fused": 80,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2377,
+    "routing": {
+      "combine_norm_512": 39,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 40
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 80,
+      "swiglu_mxfp8_rows": 40,
+      "topk": 40
+    }
+  },
+  "terminal_prefill512-no-mtp": {
+    "a16_fused": 79,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 2318,
+    "routing": {
+      "combine_norm_512": 38,
+      "ple_gate_norm_512": 1,
+      "record_order": [
+        {
+          "nodes": "RFSFS",
+          "repeat": 39
+        },
+        {
+          "nodes": "RFS",
+          "repeat": 1
+        }
+      ],
+      "sum_bf16_bf16_f32_i32": 79,
+      "swiglu_mxfp8_rows": 39,
+      "topk": 40
+    }
+  },
+  "tiered_moe_init": {
+    "a16_fused": 0,
+    "a4_gemm": 0,
+    "a4_quantize": 0,
+    "kernel_nodes": 1
+  }
+}

@@ -46,7 +46,8 @@ struct Candidate {
 }
 
 int main(int argc,char** argv) try {
-    if (argc!=5) throw std::invalid_argument("expected CHECKPOINT LAYOUT CORE INSPECTION");
+    const bool local=argc==6 && std::string(argv[5])=="--gb206-native";
+    if (argc!=5 && !local) throw std::invalid_argument("expected CHECKPOINT LAYOUT CORE INSPECTION [--gb206-native]");
     Layout source(argv[1],argv[2]);
     const auto plan=Json::parse(std::ifstream(argv[2]));
     const auto report=Json::parse(std::ifstream(argv[4]));
@@ -70,7 +71,8 @@ int main(int argc,char** argv) try {
     for (const auto& init:report.at("ranks").at(0).at("memory_map").at("initializers")) {
         auto path=init.at("file").get<std::string>();
         if (path.rfind("weights/",0)!=0) continue;
-        check(std::regex_match(path,std::regex("weights/(shared|tp1/rank-0)/group-[0-9]{3}\\.safetensors")) &&
+        check((local ? std::regex_match(path,std::regex("weights/(layer-0[0-3][0-9]|misc)\\.safetensors")) :
+               std::regex_match(path,std::regex("weights/(shared|tp1/rank-0)/group-[0-9]{3}\\.safetensors"))) &&
               init.at("tensor")=="flare.payload","unexpected payload");
         by_file[path].push_back(init);
     }

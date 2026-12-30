@@ -59,7 +59,8 @@ struct Message {
 }
 
 int main(int argc,char** argv) try {
-    if (argc!=3) throw std::invalid_argument("expected CHECKPOINT CORE");
+    const bool local=argc==4 && std::string(argv[3])=="--gb206-native";
+    if (argc!=3 && !local) throw std::invalid_argument("expected CHECKPOINT CORE [--gb206-native]");
     fs::path root(argv[1]), file=fs::path(argv[2])/"model.safetensors";
     muxrt::SafeTensorFile core(file,1<<20);
     const auto& entry=core.entries.at("flare.manifest");
@@ -71,7 +72,7 @@ int main(int argc,char** argv) try {
     Bytes deployment;
     for (Bytes signed_body:envelope.fields.at(6*8+2)) {
         auto body=Message(signed_body).bytes(2);
-        if (Message(body).bytes(1)=="gb202-tp1-pool") {
+        if (Message(body).bytes(1)==(local ? "gb206-tp1-pool" : "gb202-tp1-pool")) {
             require(deployment.empty(),"ambiguous deployment");
             deployment=body;
         }

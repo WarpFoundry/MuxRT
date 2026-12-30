@@ -1,4 +1,4 @@
-// Read only the pinned v2 inline RankBody after verify-deployment.sh.
+// Read the pinned v2 inline RankBody after verifying signatures and stored data.
 // The field numbers below are from helios/proto/core.proto. This metadata
 // probe does not load a module, execute a graph or verify signatures.
 #include <set>
@@ -85,13 +85,14 @@ static View record(View& bytes) {
     return part;
 }
 int main(int argc,char** argv) try {
-    require(argc==3,"expected model.safetensors graphs.safetensors");
-    auto data=load(argv[1],"flare.manifest",9492145);
-    auto payload=load(argv[2],"flare.payload",761740);
+    const bool local=argc==4 && View(argv[3])=="--gb206-native";
+    require(argc==3 || local,"expected model.safetensors graphs.safetensors [--gb206-native]");
+    auto data=load(argv[1],"flare.manifest",local ? 542610 : 9492145);
+    auto payload=load(argv[2],"flare.payload",local ? 248302 : 761740);
     View body;
     for (auto rank:fields(data,7)) {
         auto candidate=one(rank,3);
-        if (one(candidate,2)=="gb202-tp1-pool") {
+        if (one(candidate,2)==(local ? "gb206-tp1-pool" : "gb202-tp1-pool")) {
             require(body.empty(),"multiple ranks");
             body=candidate;
         }
@@ -100,7 +101,7 @@ int main(int argc,char** argv) try {
     for (auto function:fields(body,10)) symbols.push_back(one(function,2));
     auto graphs=fields(body,11);
     auto resources=fields(body,8);
-    require(symbols.size()==1846 && graphs.size()==43,"unexpected function or graph count");
+    require(local ? (symbols.size()==657 && graphs.size()==19) : (symbols.size()==1846 && graphs.size()==43),"unexpected function or graph count");
     Json result=Json::object();
     for (auto graph:graphs) {
         std::string name(one(graph,1));

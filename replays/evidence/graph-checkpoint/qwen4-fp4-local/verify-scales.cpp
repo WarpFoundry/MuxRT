@@ -1,4 +1,5 @@
-// Offline verification for the pinned gb202-tp1-pool compressed scale planes.
+// GB202 stores compressed block scales. GB206 carries them with the routed
+// matrices checked in verify-routed.cpp. Both have separate FP32 vectors.
 #include "layout.hpp"
 #include <iostream>
 #include <cstring>
@@ -20,8 +21,9 @@ template<class T> T get(const Bytes& data,size_t offset) {
 // In this deployment each layer retains four 256-element FP32 vectors.
 // Reproduce the reciprocal in FP32, and undo the exact power-of-two
 // adjustment paired with the packed E4M3 scale representation.
-void verify_vectors(const Layout& layout,const fs::path& core,const std::vector<Json>& regions) {
+void verify_vectors(const Layout& layout,const fs::path& core,const std::vector<Json>& regions,bool local) {
     require(regions.size()==160,"vector count");
+    size_t mismatches=0,unit=0;
     auto scalar=[](const Tensor& tensor) {
         float value;
         require(tensor.dtype=="F32" && tensor.bytes==4,"scalar type");
@@ -34,7 +36,8 @@ void verify_vectors(const Layout& layout,const fs::path& core,const std::vector<
         for (unsigned n=0;n<4;++n) {
             const auto& init=regions[layer*4+n];
             auto path=init.at("file").get<std::string>();
-            require(std::regex_match(path,std::regex("weights/shared/group-[0-9]{3}\\.safetensors")),"vector file");
+            require(local ? path=="weights/layer-"+std::to_string(1000+layer).substr(1)+".safetensors" :
+                    std::regex_match(path,std::regex("weights/shared/group-[0-9]{3}\\.safetensors")),"vector file");
             muxrt::SafeTensorFile header(core/path,4096);
             const auto& payload=header.entries.at("flare.payload");
             auto offset=init.at("source_offset").get<size_t>();
@@ -51,9 +54,15 @@ void verify_vectors(const Layout& layout,const fs::path& core,const std::vector<
                 auto i=proj[0]=='d'?2:0;
                 require(m.input && m.global,name);
                 require(std::ldexp(vectors[i+1][expert],-119)==scalar(*m.global),name+" global");
-                require(vectors[i][expert]==1.0f/scalar(*m.input),name+" input");
+                mismatches+=vectors[i][expert]!=1.0f/scalar(*m.input);
+                unit+=vectors[i][expert]==1.0f;
             }
         }
+    }
+    if (mismatches) {
+        std::cerr<<"30720 global weight scales matched, "<<mismatches
+                 <<" input reciprocal mismatches, "<<unit<<" unit inputs\n";
+        throw std::runtime_error("input scale coverage incomplete");
     }
 }
 size_t plane(const Layout& layout,unsigned layer,bool down,const Bytes& data,size_t offset) {
@@ -113,15 +122,18 @@ size_t plane(const Layout& layout,unsigned layer,bool down,const Bytes& data,siz
 
 // Main follows the pinned deployment allocation order.
 int main(int argc,char** argv) try {
-    if (argc!=4) throw std::invalid_argument("expected CHECKPOINT CORE REPORT");
+    const bool local=argc==5 && std::string(argv[4])=="--gb206-native";
+    if (argc!=4 && !local) throw std::invalid_argument("expected CHECKPOINT CORE REPORT [--gb206-native]");
     const Layout source(argv[1]);
     const auto report=Json::parse(std::ifstream(argv[3]));
     require(report.at("core").at("signatures_verified")==true,"unsigned report");
     std::map<size_t,Json> regions;
     for (auto& init:report.at("ranks").at(0).at("memory_map").at("initializers")) {
         size_t n=init.at("nbytes");
-        if ((n!=1024 && (n<8900000 || n>27000000)) || init.at("allocation")!="device-120") continue;
-        regions.emplace(init.at("destination_offset").get<size_t>(),init);
+        if (local) {
+            if (n!=1024 || init.at("allocation")!="device-39" || init.at("file")=="weights/misc.safetensors") continue;
+        } else if ((n!=1024 && (n<8900000 || n>27000000)) || init.at("allocation")!="device-120") continue;
+        require(regions.emplace(init.at("destination_offset").get<size_t>(),init).second,"duplicate destination");
     }
     unsigned planes=0;
     std::vector<Json> vectors;
@@ -148,8 +160,13 @@ int main(int argc,char** argv) try {
             ++planes;
         }
     }
+    if (local) {
+        verify_vectors(source,argv[2],vectors,true);
+        std::cout<<"Verified 61440 FP32 scalar bindings\n";
+        return 0;
+    }
     require(planes==80,"plane count");
-    verify_vectors(source,argv[2],vectors);
+    verify_vectors(source,argv[2],vectors,false);
     std::cout<<"Verified all 30720 expert scale matrices and 61440 FP32 scalar bindings\n";
 } catch(const std::exception& e) {
     std::cerr<<e.what()<<'\n';

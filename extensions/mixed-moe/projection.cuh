@@ -251,8 +251,10 @@ __device__ inline float4 weight_quad(Projection p,size_t i) {
         float4 a={e2m1(ptr[0]),e2m1(ptr[0]>>4),e2m1(ptr[1]),e2m1(ptr[1]>>4)};
 #endif
         float scale=e4m3(p.scales[i/16]);
-        return {float(__float2bfloat16(a.x*scale)),float(__float2bfloat16(a.y*scale)),
-                float(__float2bfloat16(a.z*scale)),float(__float2bfloat16(a.w*scale))};
+        // E2M1 times E4M3 needs at most six significant bits. Every
+        // nonzero finite product lies in [2^-10, 2688] in magnitude,
+        // so the scalar BF16 rounding is exact for every valid code.
+        return {a.x*scale,a.y*scale,a.z*scale,a.w*scale};
     }
 }
 

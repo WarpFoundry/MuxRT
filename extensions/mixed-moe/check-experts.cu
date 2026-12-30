@@ -6,6 +6,19 @@
 using namespace mixed_moe;
 using Vec=std::vector<float>;
 
+// Test every FP4 nibble in all four vector positions against the scalar
+// BF16 path, including both signs of zero and subnormal block scales.
+__global__ void product_errors(unsigned* failed) {
+    unsigned code=threadIdx.x,scale=blockIdx.x;
+    if ((scale&127)==127) return; // reserved E4M3 encodings
+    alignas(2) uint8_t packed[2]={uint8_t(code*17),uint8_t(code*17)};
+    uint8_t block=scale;
+    Projection p{packed,&block,1,16,Encoding::NVFP4,1.f};
+    auto v=weight_quad<Encoding::NVFP4>(p,0);
+    unsigned ref=__float_as_uint(float(__float2bfloat16(e2m1(code)*e4m3(block))));
+    if (__float_as_uint(v.x)!=ref || __float_as_uint(v.y)!=ref ||
+        __float_as_uint(v.z)!=ref || __float_as_uint(v.w)!=ref) atomicAdd(failed,1u);
+}
 // Compare with the previous arithmetic independently of projection layout.
 // Cover every BF16 activation and E4M3 code at every block-scale byte.
 __global__ void scale_errors(unsigned* failed) {
@@ -26,6 +39,10 @@ static void check_scales() {
     unsigned errors;
     checked(cudaMemcpy(&errors,failed.data(),sizeof(errors),cudaMemcpyDeviceToHost));
     if (errors) throw std::runtime_error("MXFP8 scaling mismatches: "+std::to_string(errors));
+    product_errors<<<256,16>>>(failed.data());
+    checked(cudaGetLastError());
+    checked(cudaMemcpy(&errors,failed.data(),sizeof(errors),cudaMemcpyDeviceToHost));
+    if (errors) throw std::runtime_error("NVFP4 product mismatches: "+std::to_string(errors));
 }
 
 static void check_ranking() {

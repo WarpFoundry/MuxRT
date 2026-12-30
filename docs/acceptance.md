@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 选择性重算（2026-12-31）**　[实验构建与原版交叉复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/sparse-replay/)中，512 Token 首 Token 延迟中位数从 956.08 降到 919.07 毫秒，短输入改善不稳定。768 题与原版逐题一致。重算依据是经验估计，默认关闭。与独立 Flare 对照的精度和速度要求仍未达成。
+
 **Qwen4 Tensor Core 专家批处理（2026-12-31）**　[三组隔离实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/routed-mma/)中，全量切换使 512 Token 的预填充内核总耗时从 834.60 降至 644.60 毫秒，但开发集从 245 题正确降到 232 题。选择性重算在 9 次追踪请求上恢复了原版答案和分数，耗时仍高于原版。保留原执行路径。
 
 **Qwen4 分组投影（2026-12-31）**　[同一预加载方案的交叉复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/packed-scale/)中，512 Token 的首 Token 延迟中位数从 959.21 降至 950.88 毫秒，128 Token 的解码吞吐从 66.38 降至 60.75 Token/s。只调整分组投影的权重解包，768 题与原版逐题一致。尚未达到 Flare 验收目标。

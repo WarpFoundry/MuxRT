@@ -1,0 +1,50 @@
+{
+  "prompts": 384,
+  "compared": 309,
+  "elements": 11006361600,
+  "changed": 3245763,
+  "rules": [
+    {
+      "factor_ppm": 1,
+      "recomputed": 176546330,
+      "missed": 455,
+      "affected_prompts": 211
+    },
+    {
+      "factor_ppm": 2,
+      "recomputed": 322654193,
+      "missed": 7,
+      "affected_prompts": 7
+    },
+    {
+      "factor_ppm": 4,
+      "recomputed": 584201795,
+      "missed": 0,
+      "affected_prompts": 0
+    },
+    {
+      "factor_ppm": 8,
+      "recomputed": 1044827941,
+      "missed": 0,
+      "affected_prompts": 0
+    },
+    {
+      "factor_ppm": 16,
+      "recomputed": 1836320281,
+      "missed": 0,
+      "affected_prompts": 0
+    },
+    {
+      "factor_ppm": 32,
+      "recomputed": 3145638406,
+      "missed": 0,
+      "affected_prompts": 0
+    },
+    {
+      "factor_ppm": 64,
+      "recomputed": 5165495007,
+      "missed": 0,
+      "affected_prompts": 0
+    }
+  ]
+}

@@ -466,7 +466,12 @@ struct RouteGroups {
     bool aligned=true;
     uint8_t start[SlabWave::limit+1]{};
     template<unsigned N>
+#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+    RouteGroups(const Wave<N>& wave,unsigned n,unsigned max_jobs=width) {
+#else
     RouteGroups(const Wave<N>& wave,unsigned n) {
+        constexpr unsigned max_jobs=width;
+#endif
         for (unsigned i=0;i<n;) {
             unsigned end=i+1;
             const auto& e=wave.jobs[i].expert;
@@ -474,7 +479,7 @@ struct RouteGroups {
             // the three base pointers once for the entire group.
             aligned&=((reinterpret_cast<uintptr_t>(e.gate.values) | reinterpret_cast<uintptr_t>(e.up.values) |
                        reinterpret_cast<uintptr_t>(e.down.values))&1)==0;
-            while (end<n && end-i<width &&
+            while (end<n && end-i<max_jobs &&
                    wave.jobs[end].expert.gate.values==wave.jobs[i].expert.gate.values) ++end;
             start[++count]=end;
             i=end;
@@ -560,6 +565,10 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
     }
 }
 
+#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+#include "gate_replay.cuh"
+#endif
+
 struct RowWeights {
     float data[ExpertWave::limit+1];
 };
@@ -623,15 +632,29 @@ struct RoutedRows {
                           wide ? reinterpret_cast<__nv_bfloat16*>(pair.data()) : mid.data();
         const unsigned size=count*width;
         RouteGroups groups(wave,count);
+#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+        const bool tensor=groups.aligned && slab && !a4 && hidden%16==0 && width%128==0 && reinterpret_cast<uintptr_t>(x)%8==0;
+#endif
         // All jobs share the input base. Check vector alignment once
         // per wave and use the scalar-safe path for shifted BF16 views.
         const bool grouped=groups.aligned && groups.count<count && (a4 || (reinterpret_cast<uintptr_t>(x)%8==0 &&
             reinterpret_cast<uintptr_t>(intermediate)%8==0 && hidden%4==0 && width%4==0));
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
+#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+        if (tensor) {
+            RouteGroups tiles(wave,count,8);
+            tensor_wave<false><<<dim3((width+63)/64,tiles.count,2),128>>>(wave,tiles,count,x,projections);
+        }
+        else
+#endif
         if (grouped)
             grouped_wave<false,a4><<<dim3(quad_grid(width/2),groups.count,2),128>>>(wave,groups,count,x,rounded.data(),projections);
         else project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),projections);
+#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+        if (tensor) repair_gate<<<dim3(width/128,count),128>>>(wave,x,projections,intermediate,width,count);
+        else
+#endif
         swiglu<<<(size+127)/128,128>>>(projections,projections+size,intermediate,size,a4);
         if constexpr (a4)
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,intermediate,rounded.data());

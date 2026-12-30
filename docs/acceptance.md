@@ -1,6 +1,6 @@
 # 需求、实现与提交对照
 
-**Qwen4 MXFP8 双列读取（2026-12-30）**　[四组服务对照和两组中间实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/tile-policy/)中，512 token 首 token 延迟的合并中位数从 1,689 降至 1,631 毫秒，20 对中 18 对更快。16 token 合并中位数增加约 8 毫秒，512 token 解码吞吐从 57.10 降至 56.55 tokens/s。450 次服务请求的输出和分数、14,402,560 个原始 FP32 分数均复现原版。仍未通过 Flare 验收。
+**Qwen4 MXFP8 双列读取（2026-12-30）**　[四组服务对照和两组中间实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/tile-policy/)中，512 token 首 token 延迟的合并中位数从 1,689 降至 1,631 毫秒，20 对中 18 对更快。16 token 合并中位数增加约 8 毫秒，512 token 解码吞吐从 57.10 降至 56.55 tokens/s。450 次服务请求的输出和分数、14,402,560 个原始 FP32 分数均复现原版。五档续跑和 768 道题逐题核验通过。仍未通过 Flare 验收。
 
 **Qwen4 专家分组（2026-12-30）**　[四组服务对照与两组中间实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-widths/)保留四任务分组，在批次入口检查地址对齐并共享归约。512 token 首 token 延迟的合并中位数从 1,954 降至 1,703 毫秒，20 对输入中 15 对变快。解码只快了 8 对。450 次请求输出及分数、14,402,560 个 FP32 分数复现原版。五档续跑和 768 道题逐题核验通过。仍未通过 Flare 验收。
 

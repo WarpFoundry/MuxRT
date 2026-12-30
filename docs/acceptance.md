@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 重复性与图容量（2026-12-31）**　[逐请求 CUDA 图追踪与原有 768 题复核](../replays/evidence/graph-checkpoint/qwen4-fp4-local/reference-lengths/)表明，独立 Flare 两轮变化的 62 个答案都来自超过 128 Token 的题目。同一张 256 容量图重复执行相同输入时仍有分数波动。MuxRT 在 324 次诊断请求中逐输入复现分数，但短题中仍漏掉 7 道 Flare 两次都答对的题。保留所有原有验收条件。
+
 **Qwen4 专家输入复用（2026-12-31）**　[相同预加载计划下的四组配对](../replays/evidence/graph-checkpoint/qwen4-fp4-local/preloaded-pairs/)中，512 Token 的首 Token 延迟中位数从 999 降到 978 毫秒，20 次配对有 15 次更快。按需加载时的既有测试未能证明稳定收益。768 题输出未变，29 个提示的 14,402,560 个词表分数逐字节一致。仍未达到独立 Flare 基线。
 
 **Qwen4 递归状态更新（2026-12-31）**　[相同预加载计划下的两轮对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/recurrent-columns/)中，512 Token 的递归更新累计时间从 88 降到 32 毫秒，首 Token 延迟中位数从 1,057 降到 1,002 毫秒。128 Token 解码中位数下降 2.2%。768 题输出与改动前一致，尚未达到独立基线。

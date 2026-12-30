@@ -1,0 +1,1117 @@
+{
+  "prefix": [
+    {
+      "kind": "prefix",
+      "n": 1,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:25"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:25"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 2,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:271"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:271"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 4,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:3296"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:3296"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 8,
+      "requests": 12,
+      "vectors": 2,
+      "emitted": [
+        "token_id:198"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:198"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 16,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:6065"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:6065"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 31,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:15"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:15"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 32,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:11"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:11"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 33,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:393"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:393"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 63,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:15"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:15"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 64,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:8"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:8"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 65,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:50"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:50"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 127,
+      "requests": 12,
+      "vectors": 2,
+      "emitted": [
+        "token_id:36"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:36"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 128,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:13"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:13"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 129,
+      "requests": 12,
+      "vectors": 11,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 175,
+      "requests": 12,
+      "vectors": 12,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 255,
+      "requests": 12,
+      "vectors": 12,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 256,
+      "requests": 12,
+      "vectors": 12,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 257,
+      "requests": 12,
+      "vectors": 12,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 297,
+      "requests": 12,
+      "vectors": 12,
+      "emitted": [
+        "token_id:36",
+        "token_id:37",
+        "token_id:40"
+      ],
+      "ties": 4,
+      "unique_winners": [
+        "token_id:36",
+        "token_id:37",
+        "token_id:40"
+      ]
+    }
+  ],
+  "edge": [
+    {
+      "kind": "flat",
+      "n": 128,
+      "requests": 12,
+      "vectors": 2,
+      "emitted": [
+        "token_id:198"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:198"
+      ]
+    },
+    {
+      "kind": "flat",
+      "n": 129,
+      "requests": 12,
+      "vectors": 12,
+      "emitted": [
+        "token_id:198"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:198"
+      ]
+    },
+    {
+      "kind": "other",
+      "n": 128,
+      "requests": 12,
+      "vectors": 2,
+      "emitted": [
+        "token_id:33800"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:33800"
+      ]
+    },
+    {
+      "kind": "other",
+      "n": 129,
+      "requests": 12,
+      "vectors": 8,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "same",
+      "n": 128,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:13"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:13"
+      ]
+    },
+    {
+      "kind": "same",
+      "n": 129,
+      "requests": 12,
+      "vectors": 9,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "suffix",
+      "n": 128,
+      "requests": 12,
+      "vectors": 2,
+      "emitted": [
+        "token_id:35"
+      ],
+      "ties": 1,
+      "unique_winners": [
+        "token_id:35"
+      ]
+    },
+    {
+      "kind": "suffix",
+      "n": 129,
+      "requests": 12,
+      "vectors": 6,
+      "emitted": [
+        "token_id:35"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:35"
+      ]
+    }
+  ],
+  "native": [
+    {
+      "kind": "flat",
+      "n": 128,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:198"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:198"
+      ]
+    },
+    {
+      "kind": "flat",
+      "n": 129,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:198"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:198"
+      ]
+    },
+    {
+      "kind": "other",
+      "n": 128,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:33800"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:33800"
+      ]
+    },
+    {
+      "kind": "other",
+      "n": 129,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 1,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:25"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:25"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 2,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:271"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:271"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 4,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:3296"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:3296"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 8,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:198"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:198"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 16,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:6065"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:6065"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 31,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:15"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:15"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 32,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:11"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:11"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 33,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:393"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:393"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 63,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:15"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:15"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 64,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:8"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:8"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 65,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:50"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:50"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 127,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:36"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:36"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 128,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:13"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:13"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 129,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 175,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 255,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 256,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 257,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "prefix",
+      "n": 297,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:40"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:40"
+      ]
+    },
+    {
+      "kind": "same",
+      "n": 128,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:13"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:13"
+      ]
+    },
+    {
+      "kind": "same",
+      "n": 129,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:248044"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:248044"
+      ]
+    },
+    {
+      "kind": "suffix",
+      "n": 128,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:35"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:35"
+      ]
+    },
+    {
+      "kind": "suffix",
+      "n": 129,
+      "requests": 12,
+      "vectors": 1,
+      "emitted": [
+        "token_id:35"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:35"
+      ]
+    }
+  ],
+  "graphs": [
+    {
+      "graph": 2,
+      "capacity": 512,
+      "nodes": 2397,
+      "requests": 7,
+      "inputs": [
+        {
+          "kind": "flat",
+          "n": 129,
+          "requests": 1,
+          "vectors": 1,
+          "emitted": [
+            "token_id:198"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:198"
+          ]
+        },
+        {
+          "kind": "other",
+          "n": 129,
+          "requests": 2,
+          "vectors": 2,
+          "emitted": [
+            "token_id:248044"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:248044"
+          ]
+        },
+        {
+          "kind": "same",
+          "n": 128,
+          "requests": 1,
+          "vectors": 1,
+          "emitted": [
+            "token_id:13"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:13"
+          ]
+        },
+        {
+          "kind": "same",
+          "n": 129,
+          "requests": 2,
+          "vectors": 2,
+          "emitted": [
+            "token_id:248044"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:248044"
+          ]
+        },
+        {
+          "kind": "suffix",
+          "n": 129,
+          "requests": 1,
+          "vectors": 1,
+          "emitted": [
+            "token_id:35"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:35"
+          ]
+        }
+      ]
+    },
+    {
+      "graph": 8,
+      "capacity": 256,
+      "nodes": 2121,
+      "requests": 42,
+      "inputs": [
+        {
+          "kind": "flat",
+          "n": 129,
+          "requests": 11,
+          "vectors": 11,
+          "emitted": [
+            "token_id:198"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:198"
+          ]
+        },
+        {
+          "kind": "other",
+          "n": 129,
+          "requests": 10,
+          "vectors": 8,
+          "emitted": [
+            "token_id:248044"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:248044"
+          ]
+        },
+        {
+          "kind": "same",
+          "n": 129,
+          "requests": 10,
+          "vectors": 8,
+          "emitted": [
+            "token_id:248044"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:248044"
+          ]
+        },
+        {
+          "kind": "suffix",
+          "n": 129,
+          "requests": 11,
+          "vectors": 10,
+          "emitted": [
+            "token_id:35"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:35"
+          ]
+        }
+      ]
+    },
+    {
+      "graph": 11,
+      "capacity": 128,
+      "nodes": 2043,
+      "requests": 47,
+      "inputs": [
+        {
+          "kind": "flat",
+          "n": 128,
+          "requests": 12,
+          "vectors": 1,
+          "emitted": [
+            "token_id:198"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:198"
+          ]
+        },
+        {
+          "kind": "other",
+          "n": 128,
+          "requests": 12,
+          "vectors": 1,
+          "emitted": [
+            "token_id:33800"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:33800"
+          ]
+        },
+        {
+          "kind": "same",
+          "n": 128,
+          "requests": 11,
+          "vectors": 1,
+          "emitted": [
+            "token_id:13"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:13"
+          ]
+        },
+        {
+          "kind": "suffix",
+          "n": 128,
+          "requests": 12,
+          "vectors": 1,
+          "emitted": [
+            "token_id:35"
+          ],
+          "ties": 0,
+          "unique_winners": [
+            "token_id:35"
+          ]
+        }
+      ]
+    }
+  ],
+  "prefix_comparison": [
+    {
+      "n": 1,
+      "identical_scores": 0,
+      "identical_top_five_sets": 12,
+      "identical_ids": 12
+    },
+    {
+      "n": 2,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 4,
+      "identical_scores": 0,
+      "identical_top_five_sets": 12,
+      "identical_ids": 12
+    },
+    {
+      "n": 8,
+      "identical_scores": 0,
+      "identical_top_five_sets": 12,
+      "identical_ids": 12
+    },
+    {
+      "n": 16,
+      "identical_scores": 0,
+      "identical_top_five_sets": 12,
+      "identical_ids": 12
+    },
+    {
+      "n": 31,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 32,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 33,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 63,
+      "identical_scores": 0,
+      "identical_top_five_sets": 12,
+      "identical_ids": 12
+    },
+    {
+      "n": 64,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 65,
+      "identical_scores": 0,
+      "identical_top_five_sets": 12,
+      "identical_ids": 12
+    },
+    {
+      "n": 127,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 128,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 129,
+      "identical_scores": 0,
+      "identical_top_five_sets": 12,
+      "identical_ids": 12
+    },
+    {
+      "n": 175,
+      "identical_scores": 0,
+      "identical_top_five_sets": 11,
+      "identical_ids": 12
+    },
+    {
+      "n": 255,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 256,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 257,
+      "identical_scores": 0,
+      "identical_top_five_sets": 0,
+      "identical_ids": 12
+    },
+    {
+      "n": 297,
+      "identical_scores": 0,
+      "identical_top_five_sets": 9,
+      "identical_ids": 5
+    }
+  ],
+  "short": [
+    {
+      "kind": "203",
+      "n": 82,
+      "requests": 24,
+      "vectors": 1,
+      "emitted": [
+        "token_id:32"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:32"
+      ],
+      "graph": 11,
+      "capacity": 128,
+      "correct": 24,
+      "expected": "token_id:32",
+      "muxrt_id": "token_id:34"
+    },
+    {
+      "kind": "2464",
+      "n": 100,
+      "requests": 24,
+      "vectors": 1,
+      "emitted": [
+        "token_id:38"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:38"
+      ],
+      "graph": 11,
+      "capacity": 128,
+      "correct": 24,
+      "expected": "token_id:38",
+      "muxrt_id": "token_id:32"
+    },
+    {
+      "kind": "4781",
+      "n": 107,
+      "requests": 24,
+      "vectors": 1,
+      "emitted": [
+        "token_id:41"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:41"
+      ],
+      "graph": 11,
+      "capacity": 128,
+      "correct": 24,
+      "expected": "token_id:41",
+      "muxrt_id": "token_id:35"
+    },
+    {
+      "kind": "8381",
+      "n": 128,
+      "requests": 1,
+      "vectors": 1,
+      "emitted": [
+        "token_id:33"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:33"
+      ],
+      "graph": 2,
+      "capacity": 512,
+      "correct": 0,
+      "expected": "token_id:40",
+      "muxrt_id": "token_id:33"
+    },
+    {
+      "kind": "8381",
+      "n": 128,
+      "requests": 23,
+      "vectors": 1,
+      "emitted": [
+        "token_id:40"
+      ],
+      "ties": 0,
+      "unique_winners": [
+        "token_id:40"
+      ],
+      "graph": 11,
+      "capacity": 128,
+      "correct": 23,
+      "expected": "token_id:40",
+      "muxrt_id": "token_id:33"
+    }
+  ]
+}

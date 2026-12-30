@@ -71,6 +71,14 @@ static void CUPTIAPI complete(CUcontext ctx, uint32_t stream, uint8_t *buffer,
         }
         if (record->kind != CUPTI_ACTIVITY_KIND_CONCURRENT_KERNEL) continue;
         auto *k = reinterpret_cast<CUpti_ActivityKernel10 *>(record);
+        // Opt-in graph identity for repeated-request diagnostics.
+        if (getenv("MUXRT_TRACE_GRAPHS")) {
+            fprintf(out, "%llu\t%llu\t%u\t%u\t%s\t%u\t%llu\n",
+                    (unsigned long long)k->start, (unsigned long long)k->end,
+                    k->gridX, k->blockX, k->name, k->graphId,
+                    (unsigned long long)k->graphNodeId);
+            continue;
+        }
         fprintf(out, "%llu\t%llu\t%u\t%u\t%s\n",
                 (unsigned long long)k->start, (unsigned long long)k->end,
                 k->gridX, k->blockX, k->name);

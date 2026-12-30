@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 专家输入复用（2026-12-31）**　[相同预加载计划下的四组配对](../replays/evidence/graph-checkpoint/qwen4-fp4-local/preloaded-pairs/)中，512 Token 的首 Token 延迟中位数从 999 降到 978 毫秒，20 次配对有 15 次更快。按需加载时的既有测试未能证明稳定收益。768 题输出未变，29 个提示的 14,402,560 个词表分数逐字节一致。仍未达到独立 Flare 基线。
+
 **Qwen4 递归状态更新（2026-12-31）**　[相同预加载计划下的两轮对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/recurrent-columns/)中，512 Token 的递归更新累计时间从 88 降到 32 毫秒，首 Token 延迟中位数从 1,057 降到 1,002 毫秒。128 Token 解码中位数下降 2.2%。768 题输出与改动前一致，尚未达到独立基线。
 
 **Qwen4 专家预加载（2026-12-31）**　[同一程序的两套计划](../replays/evidence/graph-checkpoint/qwen4-fp4-local/dynamic-preload/)在 16、128、512 Token 下的首 Token 延迟中位数分别从 171、385、1,122 降至 78、306、1,055 毫秒。512 Token 有一轮按需加载更快。预加载增加了启动时间和主存占用，默认关闭。768 题与原有 A16 输出逐题一致，仍漏掉独立 Flare 两轮都答对的 20 题。

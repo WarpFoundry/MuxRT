@@ -488,13 +488,16 @@ template<unsigned jobs,bool down,bool a4,unsigned N>
 __device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,unsigned index,
                                            Projection p,const __nv_bfloat16* input,
                                            const float* x,float* target) {
-    static_assert(jobs>=2 && jobs<=RouteGroups::width);
-    unsigned row=blockIdx.x*warps_per_block+threadIdx.x/32;
+    static_assert(jobs>=1 && jobs<=RouteGroups::width);
+    unsigned row=(blockIdx.x*warps_per_block+threadIdx.x/32)*2;
     if (row>=p.rows) return;
     unsigned lane=threadIdx.x%32;
-    float4 sum[RouteGroups::width]={};
+    float4 sum[2*RouteGroups::width]={};
     for (unsigned j=lane*4;j<p.cols;j+=128) {
-        float4 w=weight_quad<Encoding::NVFP4,true>(p,size_t(row)*p.cols+j);
+        float4 weights[2];
+        #pragma unroll
+        for (unsigned c=0;c<2;++c)
+            weights[c]=weight_quad<Encoding::NVFP4,true>(p,size_t(row+c)*p.cols+j);
         #pragma unroll
         for (unsigned b=0;b<jobs;++b) {
             float4 a;
@@ -505,22 +508,26 @@ __device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,u
                 auto src=down ? start+b : wave.jobs[start+b].row;
                 a=aligned_bf_quad(input+src*p.cols+j);
             }
-            auto& s=sum[b];
-            s.x=fmaf(w.x,a.x,s.x);
-            s.y=fmaf(w.y,a.y,s.y);
-            s.z=fmaf(w.z,a.z,s.z);
-            s.w=fmaf(w.w,a.w,s.w);
+            #pragma unroll
+            for (unsigned c=0;c<2;++c) {
+                auto w=weights[c];
+                auto& s=sum[2*b+c];
+                s.x=fmaf(w.x,a.x,s.x);
+                s.y=fmaf(w.y,a.y,s.y);
+                s.z=fmaf(w.z,a.z,s.z);
+                s.w=fmaf(w.w,a.w,s.w);
+            }
         }
     }
-    // Four jobs share the reduction. Lanes keep the job selected by
-    // bits 2 and 1, exchanging the other partial with their XOR partner.
-    // This preserves the original 4,2,1 reduction inside each octet.
+    // Share each activation across adjacent output channels. The low
+    // lane bit selects the channel, the next two select the job. Keep
+    // the original 4,2,1 reduction order within every octet.
     static_assert(RouteGroups::width==4);
     #pragma unroll
-    for (unsigned d=4;d>=2;d/=2) {
+    for (unsigned d=4;d;d/=2) {
         #pragma unroll
-        for (unsigned j=0;j<d/2;++j) {
-            float4 lo=sum[j],hi=sum[j+d/2];
+        for (unsigned j=0;j<d;++j) {
+            float4 lo=sum[j],hi=sum[j+d];
             float4 send=(lane&d) ? lo : hi;
             float4 keep=(lane&d) ? hi : lo;
             sum[j]={keep.x+__shfl_xor_sync(0xffffffff,send.x,d),
@@ -529,11 +536,11 @@ __device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,u
                     keep.w+__shfl_xor_sync(0xffffffff,send.w,d)};
         }
     }
-    float total=quad_total(sum[0],1);
-    if (lane<2*jobs && !(lane&1)) {
+    float total=quad_total(sum[0],0);
+    if (lane<2*jobs) {
         unsigned b=lane/2;
         auto slot=down ? wave.jobs[start+b].slot : index+b;
-        target[slot*p.rows+row]=total*p.global;
+        target[slot*p.rows+row+(lane&1)]=total*p.global;
     }
 }
 
@@ -545,13 +552,8 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
     auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
     unsigned index=blockIdx.z*count+start;
     auto x=a4 ? rounded+index*p.cols : nullptr;
-    if (groups.start[blockIdx.y+1]==start+1) {
-        auto slot=down ? wave.jobs[start].slot : index;
-        auto src=down ? start : wave.jobs[start].row;
-        dot_quad<Encoding::NVFP4,a4>(p,input+src*p.cols,x,target+slot*p.rows);
-        return;
-    }
     switch (groups.start[blockIdx.y+1]-start) {
+    case 1: route_group<1,down,a4>(wave,start,index,p,input,x,target); break;
     case 2: route_group<2,down,a4>(wave,start,index,p,input,x,target); break;
     case 3: route_group<3,down,a4>(wave,start,index,p,input,x,target); break;
     default: route_group<4,down,a4>(wave,start,index,p,input,x,target); break;
@@ -628,13 +630,13 @@ struct RoutedRows {
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
         if (grouped)
-            grouped_wave<false,a4><<<dim3(quad_grid(width),groups.count,2),128>>>(wave,groups,count,x,rounded.data(),projections);
+            grouped_wave<false,a4><<<dim3(quad_grid(width/2),groups.count,2),128>>>(wave,groups,count,x,rounded.data(),projections);
         else project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),projections);
         swiglu<<<(size+127)/128,128>>>(projections,projections+size,intermediate,size,a4);
         if constexpr (a4)
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,intermediate,rounded.data());
         if (grouped)
-            grouped_wave<true,a4><<<dim3(quad_grid(hidden),groups.count),128>>>(wave,groups,count,intermediate,rounded.data(),values.data());
+            grouped_wave<true,a4><<<dim3(quad_grid(hidden/2),groups.count),128>>>(wave,groups,count,intermediate,rounded.data(),values.data());
         else project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,intermediate,rounded.data(),values.data());
         checked(cudaGetLastError());
     }

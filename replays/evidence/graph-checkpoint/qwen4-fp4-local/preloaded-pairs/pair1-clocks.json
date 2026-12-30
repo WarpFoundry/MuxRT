@@ -1,0 +1,10 @@
+{
+  "count": 43,
+  "median_sm_mhz": 2805,
+  "min_sm_mhz": 2767,
+  "median_memory_mhz": 13801,
+  "peak_power_w": 155.54,
+  "peak_temp_c": 62,
+  "peak_vram_mib": 14299,
+  "median_gpu_pct": 93
+}

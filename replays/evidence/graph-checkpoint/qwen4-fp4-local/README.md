@@ -1,5 +1,9 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [phase-specific MXFP8 audit](mx-phases/) compares all recorded Flare continuations under the same token history. Direct BF16 decode gained five and lost three matches on histories with four identical reference winners. The installed worker remains unchanged.
+
+The [host input cache](input-cache/) reduced median 512-token TTFT from 787.81 to 727.86 ms, at the cost of 11,957 MiB in additional host budget. All 768 MuxRT answers and the development vocabulary digest were preserved.
+
 The [combined reader replay](header-load/) preserves all 768 answers and the development vocabulary digest. Across two processes, 512-token TTFT medians were 790 and 791 ms. Decode varied from 44.25 to 67.83 tokens/s.
 
 The [native FP4 build](native-fp4/) retains all 768 MuxRT answers. The new five-round MuxRT service probe measured 836 ms median first-token latency at 512 input tokens. The independent comparison remains open.

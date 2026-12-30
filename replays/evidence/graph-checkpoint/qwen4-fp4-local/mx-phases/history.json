@@ -1,0 +1,77 @@
+[
+  {
+    "class": "branched",
+    "first": {
+      "histories": 0,
+      "positions": 0,
+      "coverage": [
+        0,
+        0,
+        0
+      ],
+      "gains": 0,
+      "losses": 0
+    },
+    "decode": {
+      "histories": 260,
+      "positions": 396,
+      "coverage": [
+        231,
+        235,
+        235
+      ],
+      "gains": 9,
+      "losses": 7
+    }
+  },
+  {
+    "class": "split",
+    "first": {
+      "histories": 4,
+      "positions": 16,
+      "coverage": [
+        4,
+        4,
+        4
+      ],
+      "gains": 0,
+      "losses": 0
+    },
+    "decode": {
+      "histories": 3,
+      "positions": 12,
+      "coverage": [
+        3,
+        2,
+        2
+      ],
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  {
+    "class": "unanimous",
+    "first": {
+      "histories": 11,
+      "positions": 44,
+      "coverage": [
+        10,
+        10,
+        10
+      ],
+      "gains": 0,
+      "losses": 0
+    },
+    "decode": {
+      "histories": 123,
+      "positions": 492,
+      "coverage": [
+        112,
+        114,
+        114
+      ],
+      "gains": 5,
+      "losses": 3
+    }
+  }
+]

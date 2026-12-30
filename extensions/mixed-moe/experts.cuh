@@ -57,14 +57,58 @@ class ExpertCache {
     const Layout& layout_;
     const unsigned hidden_, width_;
     const size_t capacity_;
+    // The transfer stream is destroyed before the immutable backing store.
+    // Allocate in small runs within the existing host grant. Once pinning
+    // fails, subsequent images use ordinary memory without retrying CUDA.
+    class HostPages {
+        struct Release {
+            void operator()(uint8_t* p) const { cudaFreeHost(p); }
+        };
+        std::vector<std::unique_ptr<uint8_t,Release>> blocks_;
+        size_t allocated_=0;
+        bool disabled_=false;
+    public:
+        size_t allocated() const { return allocated_; }
+        uint8_t* take(size_t index,size_t slots,size_t bytes) {
+            const size_t per=(32u<<20)/bytes;
+            if (!per || index>=slots || disabled_) return nullptr;
+            const size_t block=index/per;
+            if (block==blocks_.size()) {
+                const size_t size=std::min(per,slots-block*per)*bytes;
+                uint8_t* raw=nullptr;
+                auto status=cudaMallocHost(&raw,size);
+                if (status==cudaErrorMemoryAllocation) {
+                    cudaGetLastError();
+                    disabled_=true;
+                    return nullptr;
+                }
+                checked(status);
+                std::unique_ptr<uint8_t,Release> owned(raw);
+                blocks_.push_back(std::move(owned));
+                allocated_+=size;
+            }
+            return blocks_.at(block).get()+index%per*bytes;
+        }
+    } pages_;
     struct Image {
-        std::vector<uint8_t> bytes;
+        std::vector<uint8_t> fallback;
+        const uint8_t* ptr;
+        size_t length;
         Expert view;
-        Image(const std::vector<uint8_t>& source,const Slot& slot)
-            :bytes(source),view(slot.projections.rebase(slot.upload.base(),bytes.data())) {}
+        Image(const std::vector<uint8_t>& source,const Slot& slot,uint8_t* pinned)
+            :ptr(pinned),length(source.size()) {
+            if (pinned) std::memcpy(pinned,source.data(),length);
+            else {
+                fallback=source;
+                ptr=fallback.data();
+            }
+            view=slot.projections.rebase(slot.upload.base(),ptr);
+        }
         Image(const Image&)=delete;
+        const uint8_t* data() const { return ptr; }
+        size_t size() const { return length; }
     };
-    const size_t fixed_per_layer_,backing_limit_;
+    const size_t fixed_per_layer_,backing_limit_,pin_limit_;
     std::list<Slot> fixed_;
     std::unordered_map<std::string,Image> backing_;
     size_t restores_=0;
@@ -90,7 +134,7 @@ class ExpertCache {
             }
             if (ready_) cudaEventDestroy(ready_);
         }
-        void restore(Upload& slot,const std::vector<uint8_t>& image) {
+        void restore(Upload& slot,const Image& image) {
             if (!ready_) checked(cudaEventCreateWithFlags(&ready_,cudaEventDisableTiming));
             if (!stream_) checked(cudaStreamCreateWithFlags(&stream_,cudaStreamNonBlocking));
             pending_=true;
@@ -109,9 +153,10 @@ class ExpertCache {
     } transfers_;
 public:
     ExpertCache(const Layout& layout, unsigned hidden, unsigned width, size_t capacity,
-                size_t fixed_per_layer=0,size_t backing_limit=0)
+                size_t fixed_per_layer=0,size_t backing_limit=0,size_t pin_limit=0)
         : layout_(layout),hidden_(hidden),width_(width),capacity_(capacity),
-          fixed_per_layer_(fixed_per_layer),backing_limit_(backing_limit) {
+          fixed_per_layer_(fixed_per_layer),backing_limit_(backing_limit),pin_limit_(pin_limit) {
+        if (pin_limit>backing_limit) throw std::invalid_argument("pinned slots exceed host backing");
         if (!hidden || !width || hidden%32 || width%32 || hidden>65536 || width>65536 || !capacity)
             throw std::invalid_argument("invalid expert geometry or capacity");
         if (LoadMemory::current())
@@ -123,6 +168,7 @@ public:
     size_t hits() const { return hits_; }
     size_t loads() const { return loads_; }
     size_t restores() const { return restores_; }
+    size_t pinned_bytes() const { return pages_.allocated(); }
     size_t host_bytes() const { return slot_bytes()*backing_.size(); }
     size_t slot_bytes() const { return size_t(hidden_)*width_*3/16*9; }
     size_t allocated() const { return slot_bytes()*(slots_.size()+fixed_.size()); }
@@ -194,9 +240,9 @@ public:
         victim.key.clear();
         if (auto it=backing_.find(key);it!=backing_.end()) {
             const auto& image=it->second;
-            if (batch && batch->independent_) transfers_.restore(victim.upload,image.bytes);
-            else victim.upload.restore(image.bytes);
-            victim.projections=image.view.rebase(image.bytes.data(),victim.upload.base());
+            if (batch && batch->independent_) transfers_.restore(victim.upload,image);
+            else victim.upload.restore(image);
+            victim.projections=image.view.rebase(image.data(),victim.upload.base());
             ++restores_;
         } else {
             if (job) {
@@ -212,7 +258,7 @@ public:
             if (!fixed && backing_limit_) {
                 if (backing_.size()>=backing_limit_ || staging_.size()!=slot_bytes())
                     throw std::logic_error("expert backing capacity exceeded");
-                backing_.try_emplace(key,staging_,victim);
+                backing_.try_emplace(key,staging_,victim,pages_.take(backing_.size(),pin_limit_,slot_bytes()));
             }
             ++loads_;
         }

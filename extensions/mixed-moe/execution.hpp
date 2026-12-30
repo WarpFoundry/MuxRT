@@ -8,7 +8,7 @@
 namespace mixed_moe {
 struct Execution {
     unsigned context,chunk,slots;
-    unsigned fixed_per_layer=0,host_slots=0;
+    unsigned fixed_per_layer=0,host_slots=0,pin_slots=0;
     bool fp8_kv=false, a4_prefill=false, first_route=false;
     uint64_t host_mib() const { return 768+((host_slots*slot_bytes+(1u<<20)-1)>>20); }
     static constexpr uint64_t slot_bytes=2048ull*512*3/16*9;
@@ -67,6 +67,12 @@ inline Execution execution(const nlohmann::json& options) {
                 throw std::invalid_argument("invalid mixed allocation");
             profile.fixed_per_layer=fixed.get<unsigned>();
             profile.host_slots=backing.get<unsigned>();
+        }
+        if (a.contains("pinned_expert_slots")) {
+            const auto& pinned=a.at("pinned_expert_slots");
+            if (!pinned.is_number_unsigned() || pinned>profile.host_slots)
+                throw std::invalid_argument("invalid mixed allocation for pinned experts");
+            profile.pin_slots=pinned.get<unsigned>();
         }
         if (profile.first_route && !profile.fixed_per_layer)
             throw std::invalid_argument("invalid mixed allocation for first-route");

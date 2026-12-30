@@ -83,7 +83,8 @@ public:
     // A small cache slot can stage all projections before one H2D transfer.
     // Keep large allocations on the bounded streaming path.
     const uint8_t* base() const { return bytes_.data(); }
-    void restore(const std::vector<uint8_t>& packed,cudaStream_t stream=nullptr) {
+    template<class Bytes>
+    void restore(const Bytes& packed,cudaStream_t stream=nullptr) {
         if (packed.size()!=capacity_) throw std::logic_error("invalid packed slot");
         if (stream) checked(cudaMemcpyAsync(bytes_.data(),packed.data(),capacity_,cudaMemcpyHostToDevice,stream));
         else checked(cudaMemcpy(bytes_.data(),packed.data(),capacity_,cudaMemcpyHostToDevice));

@@ -46,7 +46,7 @@ public:
     Worker(const fs::path& root,Execution profile)
         :Generation({248320,profile.context,1,profile.context,profile.chunk,profile.chunk,1,0,true,1,false,true}),
          layout_(root),decoder_(layout_,read(root/"config.json").at("text_config"),profile.slots,
-                                profile.fixed_per_layer,profile.host_slots,profile.fp8_kv,profile.chunk,profile.first_route),
+                                profile.fixed_per_layer,profile.host_slots,profile.fp8_kv,profile.chunk,profile.first_route,profile.pin_slots),
          a4_prefill_(profile.a4_prefill),state_(decoder_,profile.context) {
         if (profile.fp8_kv) TextDecoder::validate_kv(layout_,read(root/"config.json"));
     }

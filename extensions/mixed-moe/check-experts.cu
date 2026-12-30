@@ -1,4 +1,15 @@
 // Scalar cross-check of a full routed block using original embedding rows.
+// Inject a host allocation failure without exhausting system memory.
+// Limit the overload to the packed byte pages used by this test binary.
+#include "projection.cuh"
+namespace mixed_moe {
+static int fail_page=-1;
+static int page_calls=0;
+static cudaError_t cudaMallocHost(uint8_t** data,size_t bytes) {
+    if (page_calls++==fail_page) return cudaErrorMemoryAllocation;
+    return ::cudaMallocHost(data,bytes);
+}
+}
 #include "experts.cuh"
 #include <iostream>
 #include <cstring>
@@ -347,6 +358,35 @@ static Vec reference(const Layout& l,const std::string& prefix,const Vec& x,cons
     return out;
 }
 
+static void check_pages(const Layout& layout,int fail_after) {
+    fail_page=fail_after;
+    page_calls=0;
+    const std::string root="model.language_model.layers.19.mlp.experts.";
+    ExpertCache cache(layout,2048,512,1,0,20,20);
+    if (cache.pinned_bytes()) throw std::runtime_error("eager pinned allocation");
+    for (unsigned i=0;i<20;++i) {
+        cache.acquire(root+std::to_string(i)+".",i);
+        if (cache.pinned_bytes()>20*cache.slot_bytes()) throw std::runtime_error("excess pinned pages");
+    }
+    // There is room for 18 whole slots in the first 32 MiB block.
+    // A real low-memory failure may precede the injected failure.
+    size_t pinned=cache.pinned_bytes();
+    bool none=page_calls==1 && pinned==0;
+    bool partial=page_calls==2 && fail_after!=0 && pinned==18*cache.slot_bytes();
+    bool full=page_calls==2 && fail_after<0 && pinned==20*cache.slot_bytes();
+    if (!(none || partial || full)) throw std::runtime_error("unexpected pinned allocation or retry");
+    std::cerr<<"page failure "<<fail_after<<" calls "<<page_calls<<" pinned bytes "<<cache.pinned_bytes()<<" of "<<cache.host_bytes()<<"\n";
+    for (unsigned i=0;i<20;++i) {
+        auto e=cache.acquire(root+std::to_string(i)+".",i);
+        auto& t=layout.tensor(root+std::to_string(i)+".gate_proj.weight");
+        std::vector<uint8_t> original(t.bytes),restored(t.bytes);
+        t.read(original.data(),0,t.bytes);
+        checked(cudaMemcpy(restored.data(),e.gate.values,t.bytes,cudaMemcpyDeviceToHost));
+        if (restored!=original) throw std::runtime_error("host page contents changed");
+    }
+    if (cache.restores()!=20) throw std::runtime_error("missing page restores");
+}
+
 static void check_read_queue(const Layout& layout) {
     const std::string root="model.language_model.layers.19.mlp.experts.";
     const auto a=root+"0.",b=root+"1.",bad=root+"256.";
@@ -358,7 +398,7 @@ static void check_read_queue(const Layout& layout) {
     }
     Read first,second;
     if (!cache.prepare(first,0,a) || !cache.prepare(second,1,bad) ||
-        cache.loads() || cache.allocated() || cache.host_bytes())
+        cache.loads() || cache.allocated() || cache.host_bytes() || cache.pinned_bytes())
         throw std::runtime_error("read changed cache before acquisition");
     try {
         cache.acquire(b,1,&first);
@@ -376,7 +416,7 @@ static void check_read_queue(const Layout& layout) {
     cache.acquire(b,1,&second);
     if (cache.prepare(first,0,a)) throw std::runtime_error("host-backed expert reread");
     cache.acquire(a,0);
-    if (cache.loads()!=2 || cache.restores()!=1 || cache.host_bytes()!=2*cache.slot_bytes())
+    if (cache.loads()!=2 || cache.restores()!=1 || cache.pinned_bytes() || cache.host_bytes()!=2*cache.slot_bytes())
         throw std::runtime_error("incorrect recovery after read failure");
 }
 
@@ -384,6 +424,7 @@ int main(int argc,char** argv) try {
     if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
     const Layout layout(argv[1],argv[2]);
     check_read_queue(layout);
+    for (int fail : {0,1,-1}) check_pages(layout,fail);
     ExpertCache cache(layout,2048,512,8);
     Buffer<__nv_bfloat16> input(2048);
     Buffer<float> output(2048);
@@ -431,7 +472,7 @@ int main(int argc,char** argv) try {
     // Force a full replacement on each layer switch. The second pair
     // must consume restored slots in the first wave without a host wait.
     {
-        ExpertCache alternating(layout,2048,512,8,0,16);
+        ExpertCache alternating(layout,2048,512,8,0,16,7);
         SparseLayer left(alternating,"model.language_model.layers.0.mlp.",256,8,512);
         SparseLayer right(alternating,"model.language_model.layers.19.mlp.",256,8,512);
         Buffer<float> pairs(4*2048);

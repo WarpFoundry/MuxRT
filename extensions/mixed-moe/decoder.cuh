@@ -99,9 +99,9 @@ public:
     };
 
     TextDecoder(const Layout& layout,const Json& text,unsigned slots,unsigned fixed=0,unsigned backing=0,
-                bool fp8_kv=false,unsigned rows=32,bool first_route=false)
+                bool fp8_kv=false,unsigned rows=32,bool first_route=false,unsigned pin_slots=0)
         : chunk(checked_chunk(rows)),layout_(layout),fp8_kv_(fp8_kv),
-          cache_(layout,2048,512,slots,fixed,backing),resident_(size_t(2560)<<20,staging_) {
+          cache_(layout,2048,512,slots,fixed,backing,pin_slots),resident_(size_t(2560)<<20,staging_) {
         validate(text);
         Loader loader{layout_,resident_};
         const std::string base="model.language_model.";

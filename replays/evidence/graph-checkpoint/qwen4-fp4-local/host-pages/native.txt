@@ -1,0 +1,7 @@
+page failure 0 calls 1 pinned bytes 0 of 35389440
+page failure 1 calls 2 pinned bytes 31850496 of 35389440
+page failure -1 calls 2 pinned bytes 35389440 of 35389440
+0 rel_L2=2.05282e-05 max_abs=1.76169e-09
+19 rel_L2=7.55456e-08 max_abs=3.63798e-12
+39 rel_L2=9.67414e-08 max_abs=1.16415e-10
+0 rel_L2=2.05282e-05 max_abs=1.76169e-09

@@ -1,0 +1,9 @@
+{
+  "experts": 10240,
+  "extents": 20480,
+  "extents_per_expert": {
+    "2": 10240
+  },
+  "payload_bytes": 18119393280,
+  "slices": 61440
+}

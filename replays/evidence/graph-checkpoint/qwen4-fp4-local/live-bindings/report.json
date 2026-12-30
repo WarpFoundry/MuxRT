@@ -1,0 +1,30 @@
+{
+  "requests": 49,
+  "launches": [
+    {
+      "graph": "",
+      "count": 50
+    },
+    {
+      "graph": "decode1",
+      "count": 735
+    },
+    {
+      "graph": "prefill128-no-mtp",
+      "count": 31
+    },
+    {
+      "graph": "prefill256-no-mtp",
+      "count": 2
+    },
+    {
+      "graph": "prefill512-no-mtp",
+      "count": 1
+    },
+    {
+      "graph": "terminal_prefill512-no-mtp",
+      "count": 18
+    }
+  ],
+  "routed_paths": 33507
+}

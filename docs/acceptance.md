@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 MXFP8 矩阵调度（2026-12-31）**　[单序累加实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/mx-span/)在 512 Token 下将投影相关内核合计由 263.71 降至 59.81 毫秒。开发集丢失 19 题、挽回 8 题，解码变慢。保留原版，未运行留出集。
+
 **Qwen4 独立投影（2026-12-31）**　[四组 GPU 追踪](../replays/evidence/graph-checkpoint/qwen4-fp4-local/projection-span/)中，最终版本让对齐且行数为 16 倍数、至少 32 行的独立 MXFP8 宽投影复用权重。512 Token 单次预填充内核总耗时由 834.60 降至 829.07 毫秒，开发集 95,354,880 个分数逐位一致。本次未复测留出集或两端服务速度。
 
 **Qwen4 实际图参数（2026-12-31）**　[Flare 驱动回调记录](../replays/evidence/graph-checkpoint/qwen4-fp4-local/live-bindings/)覆盖 49 次请求。5 种专家图中受检的 3 类内核参数与导出图一致，融合内核未直接接收激活缩放暂存地址。原始 30,720 项激活缩放检查仍失败，尚不能确认两端计算精度一致。

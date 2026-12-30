@@ -223,9 +223,9 @@ struct RouteGroups {
     }
 };
 
-template<bool down>
+template<bool down,bool a4>
 __global__ void grouped_wave(ExpertWave wave,RouteGroups groups,unsigned count,
-                             const float* rounded,float* target) {
+                             const __nv_bfloat16* input,const float* rounded,float* target) {
     unsigned start=groups.start[blockIdx.y];
     const auto& e=wave.jobs[start].expert;
     auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
@@ -233,7 +233,8 @@ __global__ void grouped_wave(ExpertWave wave,RouteGroups groups,unsigned count,
     auto x=rounded+index*p.cols;
     if (groups.start[blockIdx.y+1]==start+1) {
         auto slot=down ? wave.jobs[start].slot : index;
-        dot_quad<Encoding::NVFP4,true>(p,nullptr,x,target+slot*p.rows);
+        auto src=down ? start : wave.jobs[start].row;
+        dot_quad<Encoding::NVFP4,a4>(p,input+src*p.cols,x,target+slot*p.rows);
         return;
     }
     unsigned row=blockIdx.x*warps_per_block+threadIdx.x/32;
@@ -244,7 +245,14 @@ __global__ void grouped_wave(ExpertWave wave,RouteGroups groups,unsigned count,
         float4 w=weight_quad<Encoding::NVFP4>(p,size_t(row)*p.cols+j);
         #pragma unroll
         for (unsigned b=0;b<RouteGroups::width;++b) {
-            auto a=*reinterpret_cast<const float4*>(x+b*p.cols+j);
+            float4 a;
+            if constexpr (a4) a=*reinterpret_cast<const float4*>(x+b*p.cols+j);
+            else {
+                // Unrounded inputs stay in token order until the gate and up
+                // projections. The intermediate rows are already in wave order.
+                auto src=down ? start+b : wave.jobs[start+b].row;
+                a=bf_quad(input+src*p.cols+j);
+            }
             auto& s=sum[b];
             s.x=fmaf(w.x,a.x,s.x);
             s.y=fmaf(w.y,a.y,s.y);
@@ -290,18 +298,18 @@ struct RoutedRows {
     template<bool a4>
     void run(const ExpertWave& wave,unsigned count,const __nv_bfloat16* x) {
         const unsigned size=count*width;
-        RouteGroups groups(wave,a4 ? count : 0);
-        const bool grouped=a4 && groups.count<count;
+        RouteGroups groups(wave,count);
+        const bool grouped=groups.count<count;
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
         if (grouped)
-            grouped_wave<false><<<dim3(quad_grid(width),groups.count,2),128>>>(wave,groups,count,rounded.data(),pair.data());
+            grouped_wave<false,a4><<<dim3(quad_grid(width),groups.count,2),128>>>(wave,groups,count,x,rounded.data(),pair.data());
         else project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),pair.data());
         swiglu<<<(size+127)/128,128>>>(pair.data(),pair.data()+size,mid.data(),size,a4);
         if constexpr (a4)
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,mid.data(),rounded.data());
         if (grouped)
-            grouped_wave<true><<<dim3(quad_grid(hidden),groups.count),128>>>(wave,groups,count,rounded.data(),values.data());
+            grouped_wave<true,a4><<<dim3(quad_grid(hidden),groups.count),128>>>(wave,groups,count,mid.data(),rounded.data(),values.data());
         else project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,mid.data(),rounded.data(),values.data());
         checked(cudaGetLastError());
     }

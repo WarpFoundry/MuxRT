@@ -376,6 +376,36 @@ int main(int argc,char** argv) try {
     // Keep enough distinct slots for full waves, then exercise a partial
     // final wave. Compare against the two-slot and serial paths above.
     ExpertCache wide(layout,2048,512,64);
+    // Noncontiguous source rows and scattered destinations expose any
+    // confusion between token, wave and output indices. Include a singleton.
+    {
+        const std::string key="model.language_model.layers.19.mlp.experts.";
+        auto first=wide.acquire(key+"0.",0);
+        auto second=wide.acquire(key+"1.",1);
+        ExpertWave wave{};
+        const unsigned input_rows[]={2,4,0,5,7};
+        for (unsigned i=0;i<5;++i)
+            wave.jobs[i]={i==4 ? second : first,input_rows[i],(i*3)%5};
+        if (RouteGroups(wave,5).count!=2) throw std::runtime_error("expected one group and a singleton");
+        for (bool a4 : {false,true}) {
+            auto run=[&](const ExpertWave& jobs,unsigned count) {
+                if (a4) workspace.run<true>(jobs,count,batch_input.data());
+                else workspace.run<false>(jobs,count,batch_input.data());
+            };
+            for (unsigned i=0;i<5;++i) {
+                ExpertWave one{};
+                one.jobs[0]=wave.jobs[i];
+                run(one,1);
+            }
+            Vec expected(5*2048),actual(expected.size());
+            checked(cudaMemcpy(expected.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
+            checked(cudaMemset(workspace.values.data(),0xff,5*8192));
+            run(wave,5);
+            checked(cudaMemcpy(actual.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
+            if (std::memcmp(actual.data(),expected.data(),5*8192))
+                throw std::runtime_error("grouped route scatter changed output bits");
+        }
+    }
     SparseLayer batched(wide,"model.language_model.layers.19.mlp.",256,8,512);
     for (bool a4 : {false,true}) {
         const auto& expected=a4 ? single : packed;
@@ -391,14 +421,16 @@ int main(int argc,char** argv) try {
     for (size_t i=1;i<5;++i)
         std::copy_n(embedded.data(),2048,embedded.data()+i*2048);
     checked(cudaMemcpy(batch_input.data(),embedded.data(),rows*4096,cudaMemcpyHostToDevice));
-    for (size_t i=0;i<rows;++i)
-        block.prefill(batch_input.data()+i*2048,batch_output.data()+i*2048,1,workspace,true);
-    checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
-    for (size_t n : {size_t(4),size_t(5),rows}) {
-        batched.prefill(batch_input.data(),batch_output.data(),n,workspace,true);
-        checked(cudaMemcpy(split.data(),batch_output.data(),n*8192,cudaMemcpyDeviceToHost));
-        if (std::memcmp(split.data(),single.data(),n*8192))
-            throw std::runtime_error("grouped routed projection changed output bits");
+    for (bool a4 : {false,true}) {
+        for (size_t i=0;i<rows;++i)
+            block.prefill(batch_input.data()+i*2048,batch_output.data()+i*2048,1,workspace,a4);
+        checked(cudaMemcpy(single.data(),batch_output.data(),rows*8192,cudaMemcpyDeviceToHost));
+        for (size_t n : {size_t(4),size_t(5),rows}) {
+            batched.prefill(batch_input.data(),batch_output.data(),n,workspace,a4);
+            checked(cudaMemcpy(split.data(),batch_output.data(),n*8192,cudaMemcpyDeviceToHost));
+            if (std::memcmp(split.data(),single.data(),n*8192))
+                throw std::runtime_error("grouped routed projection changed output bits");
+        }
     }
     try {
         block.prefill(batch_input.data(),batch_output.data(),rows+1,workspace);

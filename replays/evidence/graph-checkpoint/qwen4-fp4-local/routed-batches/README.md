@@ -72,3 +72,26 @@ Flare summary does not identify which previously correct MuxRT answers
 Flare also got right. The reference varied across identical requests.
 Neither the accuracy data nor the sequential service runs establish
 release parity. Run `bash check.sh` here to verify the recorded comparisons.
+
+## Short groups on RTX 5060 Ti
+
+Keep four-row groups with singleton tails. Sharing a decoded weight vector
+across two or three assignments did not consistently improve service
+latency. The experimental change was removed. All four W4A16 runs matched
+the archived grouped trace for every token ID and log probability.
+The table reports median TTFT in ms and decode tokens/s in execution order.
+
+| Run | 16 | 128 | 512 |
+|---|---:|---:|---:|
+| Control | 168.9 / 57.52 | 695.7 / 54.89 | 2401.0 / 47.62 |
+| Short groups | 187.1 / 50.01 | 858.7 / 42.53 | 2849.7 / 38.71 |
+| Short groups | 178.5 / 57.01 | 696.8 / 54.19 | 2399.9 / 45.87 |
+| Control | 169.8 / 52.67 | 717.5 / 50.68 | 2405.9 / 46.43 |
+
+Run `bash tails/check.sh` here to verify the four raw traces. For a fresh
+replay use commit 9ba9b5ef and the A16 procedure above. Apply
+[tails/candidate.patch.gz](tails/candidate.patch.gz) only to a separate
+experimental checkout using `gzip -dc … | git apply -`. The expanded
+native replay compares groups of two plus three, three plus two and four
+plus one with serial execution under both activation policies. These
+measurements compare two MuxRT workers only.

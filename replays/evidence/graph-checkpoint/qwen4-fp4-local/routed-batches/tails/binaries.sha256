@@ -1,0 +1,5 @@
+565fc8b33ba413b41e1f885d8069684c796cf076eb5267dbb93db177f5350003  control/mixed-moe/worker
+8ec8b102e8c7986f77d48fded37c0fb08bcc6cd9eaa7e5bf8ce42bdd1b459e2b  control/mixed-moe/plugin.json
+b62a7f86e811490462c5001ac5fd413019f041633f4b2602ac03465346d5b9e4  tails/mixed-moe/worker
+8ec8b102e8c7986f77d48fded37c0fb08bcc6cd9eaa7e5bf8ce42bdd1b459e2b  tails/mixed-moe/plugin.json
+ae4c68cc2124e677976574077188942bec8c3c89843fa9728bca129ad6a0fee3  target/release/q4-speed

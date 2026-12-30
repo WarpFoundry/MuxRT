@@ -178,12 +178,16 @@ __global__ void rank_rows(const float* scores,float* result,unsigned count,unsig
 
 // A wave travels in kernel arguments. Its slot references stay valid
 // until the down projections are enqueued on the cache upload stream.
-struct ExpertWave {
-    static constexpr unsigned limit=16;
+template<unsigned N>
+struct Wave {
+    static constexpr unsigned limit=N;
     struct Job { Expert expert; size_t row,slot; };
     Job jobs[limit];
 };
+using ExpertWave=Wave<16>;
+using PrefillWave=Wave<64>;
 static_assert(sizeof(ExpertWave)<3584);
+static_assert(sizeof(PrefillWave)<32000);
 
 template<bool down>
 __global__ void round_wave(ExpertWave wave,const __nv_bfloat16* x,float* rounded) {
@@ -195,14 +199,14 @@ __global__ void round_wave(ExpertWave wave,const __nv_bfloat16* x,float* rounded
     rounded[(blockIdx.z*gridDim.y+blockIdx.y)*p.cols+j]=nv_round(float(x[row*p.cols+j]),p.input_gain);
 }
 
-template<bool down,bool a4>
-__global__ void project_wave(ExpertWave wave,const __nv_bfloat16* x,const float* rounded,float* target) {
+template<bool down,bool a4,unsigned N>
+__global__ void project_wave(const __grid_constant__ Wave<N> wave,const __nv_bfloat16* x,const float* rounded,float* target) {
     const auto& job=wave.jobs[blockIdx.y];
     auto p=down ? job.expert.down : (blockIdx.z ? job.expert.up : job.expert.gate);
     size_t index=blockIdx.z*gridDim.y+blockIdx.y;
     size_t row=down ? blockIdx.y : job.row;
     auto out=target+(down ? job.slot : index)*p.rows;
-    dot_quad<Encoding::NVFP4,a4>(p,x+row*p.cols,rounded+index*p.cols,out);
+    dot_quad<Encoding::NVFP4,a4>(p,x+row*p.cols,a4 ? rounded+index*p.cols : nullptr,out);
 }
 
 // Consecutive jobs for a single resident expert can consume one decoded
@@ -210,8 +214,9 @@ __global__ void project_wave(ExpertWave wave,const __nv_bfloat16* x,const float*
 struct RouteGroups {
     static constexpr unsigned width=4;
     unsigned count=0;
-    uint8_t start[ExpertWave::limit+1]{};
-    RouteGroups(const ExpertWave& wave,unsigned n) {
+    uint8_t start[PrefillWave::limit+1]{};
+    template<unsigned N>
+    RouteGroups(const Wave<N>& wave,unsigned n) {
         for (unsigned i=0;i<n;) {
             unsigned end=i+1;
             while (end<n && end-i<width &&
@@ -223,14 +228,14 @@ struct RouteGroups {
     }
 };
 
-template<bool down,bool a4>
-__global__ void grouped_wave(ExpertWave wave,RouteGroups groups,unsigned count,
+template<bool down,bool a4,unsigned N>
+__global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups groups,unsigned count,
                              const __nv_bfloat16* input,const float* rounded,float* target) {
     unsigned start=groups.start[blockIdx.y];
     const auto& e=wave.jobs[start].expert;
     auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
     unsigned index=blockIdx.z*count+start;
-    auto x=rounded+index*p.cols;
+    auto x=a4 ? rounded+index*p.cols : nullptr;
     if (groups.start[blockIdx.y+1]==start+1) {
         auto slot=down ? wave.jobs[start].slot : index;
         auto src=down ? start : wave.jobs[start].row;
@@ -295,22 +300,42 @@ struct RoutedRows {
           weights(size_t(rows)*(size_t(k)+1)),pair(2ull*ExpertWave::limit*width),
           rounded(ExpertWave::limit*std::max(2ull*hidden,1ull*width)),mid(ExpertWave::limit*width) {}
 
-    template<bool a4>
-    void run(const ExpertWave& wave,unsigned count,const __nv_bfloat16* x) {
+    // BF16 projections never read rounded activations. In a wide wave,
+    // reuse that space for both FP32 projections and the old pair storage
+    // for the BF16 intermediate. The shared branch uses the same stream.
+    bool fits_prefill() const {
+        return 2ull*PrefillWave::limit*width<=ExpertWave::limit*std::max(2ull*hidden,1ull*width);
+    }
+
+    // Larger launch arguments pay off only on dense route lists. Keep
+    // the short path below one full group per expert on average.
+    bool prefer_wide(unsigned rows,unsigned experts,bool a4) const {
+        return !a4 && rows>1 && size_t(rows)*k>=size_t(experts)*RouteGroups::width && fits_prefill();
+    }
+
+    template<bool a4,unsigned N>
+    void run(const Wave<N>& wave,unsigned count,const __nv_bfloat16* x) {
+        constexpr bool wide=N==PrefillWave::limit;
+        static_assert(N==ExpertWave::limit || (wide && !a4));
+        static_assert(PrefillWave::limit*sizeof(__nv_bfloat16)<=2*ExpertWave::limit*sizeof(float));
+        if (!count || count>N || (wide && !fits_prefill()))
+            throw std::invalid_argument("invalid routed wave size");
+        auto projections=wide ? rounded.data() : pair.data();
+        auto intermediate=wide ? reinterpret_cast<__nv_bfloat16*>(pair.data()) : mid.data();
         const unsigned size=count*width;
         RouteGroups groups(wave,count);
         const bool grouped=groups.count<count;
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
         if (grouped)
-            grouped_wave<false,a4><<<dim3(quad_grid(width),groups.count,2),128>>>(wave,groups,count,x,rounded.data(),pair.data());
-        else project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),pair.data());
-        swiglu<<<(size+127)/128,128>>>(pair.data(),pair.data()+size,mid.data(),size,a4);
+            grouped_wave<false,a4><<<dim3(quad_grid(width),groups.count,2),128>>>(wave,groups,count,x,rounded.data(),projections);
+        else project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),projections);
+        swiglu<<<(size+127)/128,128>>>(projections,projections+size,intermediate,size,a4);
         if constexpr (a4)
-            round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,mid.data(),rounded.data());
+            round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,intermediate,rounded.data());
         if (grouped)
-            grouped_wave<true,a4><<<dim3(quad_grid(hidden),groups.count),128>>>(wave,groups,count,mid.data(),rounded.data(),values.data());
-        else project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,mid.data(),rounded.data(),values.data());
+            grouped_wave<true,a4><<<dim3(quad_grid(hidden),groups.count),128>>>(wave,groups,count,intermediate,rounded.data(),values.data());
+        else project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,intermediate,rounded.data(),values.data());
         checked(cudaGetLastError());
     }
 private:
@@ -505,34 +530,41 @@ public:
         }
         if (single) std::sort(order,order+k_);
         else checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
-        ExpertWave wave{};
-        unsigned pending=0;
-        auto flush=[&] {
-            if (!pending) return;
-            if (a4) scratch.run<true>(wave,pending,x);
-            else scratch.run<false>(wave,pending,x);
-            pending=0;
+        auto dispatch=[&](auto wave) {
+            using Batch=decltype(wave);
+            unsigned pending=0;
+            auto flush=[&] {
+                if (!pending) return;
+                if constexpr (Batch::limit==ExpertWave::limit) {
+                    if (a4) scratch.run<true>(wave,pending,x);
+                    else scratch.run<false>(wave,pending,x);
+                } else scratch.run<false>(wave,pending,x);
+                pending=0;
+            };
+            for (unsigned j=0;j<(single ? k_ : count_);++j) {
+                unsigned id=single ? order[j].first : j;
+                if (!single && work[id].empty()) continue;
+                // Each outstanding job can pin at most one LRU entry. A new
+                // acquisition can only evict the least recently used entry.
+                if (pending>=cache_.replaceable()) flush();
+                auto expert=get(id);
+                if (a4 && (!(expert.gate.input_gain>0) || !(expert.up.input_gain>0) || !(expert.down.input_gain>0)))
+                    throw std::invalid_argument("A4 requires calibrated NVFP4");
+                if (a4) for (auto p : {&expert.gate,&expert.up,&expert.down}) p->global/=p->input_gain;
+                if (single) {
+                    wave.jobs[pending++]={expert,0,order[j].second};
+                    continue;
+                }
+                for (auto slot : work[id]) {
+                    wave.jobs[pending++]={expert,slot/k_,slot};
+                    if (pending==Batch::limit) flush();
+                }
+            }
+            flush();
         };
-        for (unsigned j=0;j<(single ? k_ : count_);++j) {
-            unsigned id=single ? order[j].first : j;
-            if (!single && work[id].empty()) continue;
-            // Each outstanding job can pin at most one LRU entry. A new
-            // acquisition can only evict the least recently used entry.
-            if (pending>=cache_.replaceable()) flush();
-            auto expert=get(id);
-            if (a4 && (!(expert.gate.input_gain>0) || !(expert.up.input_gain>0) || !(expert.down.input_gain>0)))
-                throw std::invalid_argument("A4 requires calibrated NVFP4");
-            if (a4) for (auto p : {&expert.gate,&expert.up,&expert.down}) p->global/=p->input_gain;
-            if (single) {
-                wave.jobs[pending++]={expert,0,order[j].second};
-                continue;
-            }
-            for (auto slot : work[id]) {
-                wave.jobs[pending++]={expert,slot/k_,slot};
-                if (pending==ExpertWave::limit) flush();
-            }
-        }
-        flush();
+        if (scratch.prefer_wide(rows,count_,a4))
+            dispatch(PrefillWave{});
+        else dispatch(ExpertWave{});
         if (winners.empty()) shared_rows(x,out,rows,scratch);
         if (single) {
             // Launch arguments carry one row directly, avoiding a blocking

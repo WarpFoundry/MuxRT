@@ -406,7 +406,73 @@ int main(int argc,char** argv) try {
                 throw std::runtime_error("grouped route scatter changed output bits");
         }
     }
+    // All 64 output slots must survive a change in projection workspace.
+    // Compare a full batch and partial batches with direct singleton launches.
+    {
+        const std::string key="model.language_model.layers.19.mlp.experts.";
+        auto first=wide.acquire(key+"0.",0);
+        auto second=wide.acquire(key+"1.",1);
+        PrefillWave wave{};
+        constexpr auto limit=PrefillWave::limit;
+        if (workspace.prefer_wide(127,256,false) || !workspace.prefer_wide(128,256,false) ||
+            workspace.prefer_wide(512,256,true) || workspace.prefer_wide(1,1,false))
+            throw std::runtime_error("wrong routed batch policy");
+        if (!workspace.fits_prefill() || rows*workspace.k!=limit)
+            throw std::runtime_error("unexpected wide route geometry");
+        Vec expected(limit*2048),actual(expected.size());
+        for (unsigned i=0;i<limit;++i) {
+            auto& job=wave.jobs[i];
+            job={i%7<5 ? first : second,(i*3)%rows,(i*5)%limit};
+            ExpertWave one{};
+            one.jobs[0]={job.expert,job.row,job.slot};
+            workspace.run<false>(one,1,batch_input.data());
+        }
+        checked(cudaMemcpy(expected.data(),workspace.values.data(),limit*8192,cudaMemcpyDeviceToHost));
+        for (unsigned count : {17u,limit-1,limit}) {
+            checked(cudaMemset(workspace.values.data(),0xff,limit*8192));
+            workspace.run<false>(wave,count,batch_input.data());
+            checked(cudaMemcpy(actual.data(),workspace.values.data(),limit*8192,cudaMemcpyDeviceToHost));
+            for (unsigned i=0;i<limit;++i) {
+                size_t offset=wave.jobs[i].slot*2048;
+                if (i<count) {
+                    if (std::memcmp(actual.data()+offset,expected.data()+offset,8192))
+                        throw std::runtime_error("wide route changed output bits");
+                } else if (!std::all_of(actual.begin()+offset,actual.begin()+offset+2048,
+                                       [](float value){ return std::isnan(value); }))
+                    throw std::runtime_error("wide route wrote a stale slot");
+            }
+        }
+        RoutedRows narrow(8,1024,8,512);
+        if (narrow.fits_prefill()) throw std::runtime_error("overcommitted route scratch");
+        try {
+            narrow.run<false>(wave,limit,batch_input.data());
+            throw std::runtime_error("short scratch accepted");
+        } catch (const std::invalid_argument&) {}
+    }
     SparseLayer batched(wide,"model.language_model.layers.19.mlp.",256,8,512);
+    // Cross the density threshold and a partial wave using identical
+    // per-token routes. The two-slot cache must flush before any reuse.
+    {
+        constexpr unsigned length=129;
+        RoutedRows long_rows(length,2048,8,512);
+        Buffer<__nv_bfloat16> inputs(length*2048);
+        Buffer<float> outputs(length*2048);
+        std::vector<__nv_bfloat16> repeated(length*2048);
+        Vec expected(length*2048),actual(length*2048);
+        for (unsigned i=0;i<length;++i) {
+            std::copy_n(embedded.data()+(i%rows)*2048,2048,repeated.data()+i*2048);
+            std::copy_n(packed.data()+(i%rows)*2048,2048,expected.data()+i*2048);
+        }
+        checked(cudaMemcpy(inputs.data(),repeated.data(),length*4096,cudaMemcpyHostToDevice));
+        for (auto* layer : {&block,&batched}) {
+            for (auto n : {127u,128u,length}) {
+                layer->prefill(inputs.data(),outputs.data(),n,long_rows,false);
+                checked(cudaMemcpy(actual.data(),outputs.data(),n*8192,cudaMemcpyDeviceToHost));
+                if (std::memcmp(actual.data(),expected.data(),n*8192))
+                    throw std::runtime_error("route dispatch changed across density threshold");
+            }
+        }
+    }
     for (bool a4 : {false,true}) {
         const auto& expected=a4 ? single : packed;
         for (size_t n : {rows,rows-1,size_t(1)}) {

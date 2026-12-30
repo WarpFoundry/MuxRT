@@ -24,3 +24,13 @@ for arm in base1 exact1 exact2 base2 parallel1 exact3 exact4 parallel2;do
         cmp - "$arm.json"
 done
 cmp logits.json ../expert-stream/logits.json
+jq -e --slurpfile ref ../compact-greedy/resume.json \
+    --arg worker "$(awk '$2=="parallel/package/worker"{print $1}' binaries.sha256)" '
+    .worker_sha256==$worker and .scored and .samples==$ref[0].samples and
+    all(.samples[];.full==.resumed)' resume.json >/dev/null
+for split in questions holdout;do
+    jq -e --slurpfile ref "../routed-batches/$split-tokens.json" '
+      length==384 and .==($ref[0].rows|map([.[0],.[3]]))' "$split.json" >/dev/null
+    jq --slurpfile ref "../routed-batches/$split-tokens.json" '
+      [to_entries[]|select(.value[1]==$ref[0].rows[.key][1])]|length' "$split.json"
+done

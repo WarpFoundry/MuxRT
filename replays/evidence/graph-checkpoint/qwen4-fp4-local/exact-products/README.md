@@ -93,3 +93,13 @@ compared 23139ce6 with the combined product and attention changes. Use
 the parallel plan and filter the request generator to step 127. All
 14,402,560 raw FP32 logits matched for 29 prompts at two output positions
 across both builds, including the split-versus-full recomputation check.
+
+The [combined worker](https://github.com/WarpFoundry/MuxRT/commit/d7590e98)
+reproduced uninterrupted IDs and scores at 16, 128, 512, 513 and 1009
+tokens. From the decoder panel directory, run
+`check-resume.sh HOST DEPLOYMENT --scores` and
+`questions/run-q4.sh HOST DEPLOYMENT PANEL` for each frozen panel.
+Every input matched the frozen IDs. All 768 answers reproduced the
+previous worker, scoring 245/384 on development and 248/384 on holdout.
+The [22 common misses](../reference-repeat/) remain. The source manifest
+matched before and after testing, including all nine weight shards.

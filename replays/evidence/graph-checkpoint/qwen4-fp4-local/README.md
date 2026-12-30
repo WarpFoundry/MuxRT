@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [native FP4 build](native-fp4/) retains all 768 MuxRT answers. The new five-round MuxRT service probe measured 836 ms median first-token latency at 512 input tokens. The independent comparison remains open.
+
 The [December 30 GB206 replay](gb206-replay/) covers five alternating client rounds, five separate device rounds and two full Flare answer passes. MuxRT missed all three speed targets at each prompt length and lost 20 answers common to both passes. Activation calibration equivalence is still unverified.
 
 [Raw candidate rankings](raw-rankings/) locate the correct token in both frozen panels and compare the earlier BF16 cache control.

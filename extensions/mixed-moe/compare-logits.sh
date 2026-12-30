@@ -19,7 +19,7 @@ for arm in control candidate;do
     src=$PWD
     if [[ $arm == control ]];then src=$control;fi
     "${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" -std=c++17 -O3 --default-stream per-thread \
-        -arch="${MUXRT_CUDA_ARCH:-sm_120}" -I"$src/extensions/mixed-moe" \
+        -arch="${MUXRT_CUDA_ARCH:-sm_120a}" -I"$src/extensions/mixed-moe" \
         -I"$src/src/platform/native/include" -I"$src/src/plugins/devices/cuda/native/include" \
         "$tmp/stream.cu" -o "$tmp/$arm"
     "$tmp/$arm" "$root" "$layout" --execution "$plugin" "$gpu" --raw-logits \

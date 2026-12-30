@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 flags=()
+# CUDA 13 emits the hardware E2M1 pair conversion for the 120a image.
+# Keep the original target for the separately validated gate experiment.
+arch=${MUXRT_CUDA_ARCH:-sm_120a}
 if [[ ${1:-} == --experimental-gate-replay ]];then
     shift
-    [[ ${MUXRT_CUDA_ARCH:-sm_120} == sm_120 ]] || { echo 'gate replay requires sm_120' >&2;exit 2; }
+    arch=${MUXRT_CUDA_ARCH:-sm_120}
+    [[ $arch == sm_120 ]] || { echo 'gate replay requires sm_120' >&2;exit 2; }
     flags+=(-DMUXRT_EXPERIMENTAL_GATE_REPLAY)
     echo 'Experimental BF16 gate replay uses an estimated rounding margin.' >&2
 fi
@@ -13,7 +17,7 @@ dest=$(realpath -m "${1:?plugins}/mixed-moe")
 cd "$(dirname "$0")/../.."
 mkdir -p "$dest"
 "${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" -std=c++17 "${flags[@]}" --default-stream per-thread -O3 \
-    -arch="${MUXRT_CUDA_ARCH:-sm_120}" -Isrc/platform/native/include \
+    -arch="$arch" -Isrc/platform/native/include \
     -Isrc/plugins/llm/execution/native/include -Isrc/plugins/devices/cuda/native/include \
     extensions/mixed-moe/worker.cu -o "$dest/worker"
 # NVCC embeds the compiler PID in a temporary STT_FILE symbol. Strip

@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 "${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" -std=c++17 -O3 --default-stream per-thread \
-    -arch="${MUXRT_CUDA_ARCH:-sm_120}" -Isrc/platform/native/include -Isrc/plugins/devices/cuda/native/include \
+    -arch="${MUXRT_CUDA_ARCH:-sm_120a}" -Isrc/platform/native/include -Isrc/plugins/devices/cuda/native/include \
     extensions/mixed-moe/stream.cu -o "$tmp/stream"
 cat >"$tmp/requests" <<'INPUT'
 {"input_ids":[760,6511,314,9338,369],"max_new_tokens":4,"verify_recompute":true}

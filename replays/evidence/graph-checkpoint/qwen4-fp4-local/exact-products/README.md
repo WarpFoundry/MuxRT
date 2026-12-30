@@ -45,4 +45,51 @@ marker and `bash waves.sh DEVICE.json WORKER.tsv` to group the trace by
 length, phase and symbol, with call count and duration in ns. GPU IDs
 in logs are anonymized. Run `bash check.sh` here to verify summaries,
 call counts and replies. It prints routed projection and attention
-times in ms. The latter are a control for the separate attention trial.
+times in ms. See the attention comparison below.
+
+## Parallel causal scores
+
+The second comparison uses [exact](https://github.com/WarpFoundry/MuxRT/commit/82416847)
+as its control. Each of eight warps computes one score for a different
+history position. Within each score it reduces eight groups of 32 columns
+and adds their totals in the original order. The block shares eight FP32
+scores and updates the online softmax and value accumulator in causal
+order. A short tail uses the previous reduction. Each query sees only
+its own prefix, including within a multi-row grant. No KV bytes or
+persistent workspace are added.
+
+Use the same procedure as above with the parallel worker. The separate
+parallel GPU trace ran before parallel1. Both exact and parallel used the
+same checkpoint and plan. All 180 additional responses, including warmups,
+matched the archived IDs and log probabilities.
+
+| Process in order | 16 | 128 | 512 |
+|---|---:|---:|---:|
+| parallel1 | 139.91 / 61.27 | 574.31 / 58.83 | 1926.62 / 56.14 |
+| exact3 | 142.10 / 60.29 | 585.32 / 56.58 | 1995.98 / 47.59 |
+| exact4 | 140.03 / 58.28 | 568.64 / 58.02 | 2009.11 / 48.68 |
+| parallel2 | 141.24 / 58.57 | 559.57 / 60.87 | 1913.27 / 59.20 |
+
+At 512 tokens, median TTFT fell by 3.5% and 4.8% and median decode
+throughput rose by 18.0% and 21.6%. The 16-token TTFT medians moved in
+opposite directions. Neither pair establishes parity with the independent
+[Flare reference](../local-greedy/), which used different timing boundaries.
+
+Summed durations of the attention kernels in each capture, in ms:
+
+| Tokens | Prefill, exact → parallel | 15 decode steps, exact → parallel |
+|---|---:|---:|
+| 16 | 0.152 → 0.099 | 2.885 → 1.056 |
+| 128 | 8.445 → 2.855 | 15.967 → 3.947 |
+| 512 | 133.157 → 41.796 | 60.799 → 13.840 |
+
+Run `bash extensions/mixed-moe/check-kv.sh` from the repository root.
+The CUDA test retains the original serial kernel as an independent
+reference. It compares packed and expanded KV reads, causal grants of
+one to eight queries and every tail length at 2,041–2,048 positions.
+
+The [cross-build replay](../grant-order/#comparing-native-implementations)
+compared 23139ce6 with the combined product and attention changes. Use
+the parallel plan and filter the request generator to step 127. All
+14,402,560 raw FP32 logits matched for 29 prompts at two output positions
+across both builds, including the split-versus-full recomputation check.

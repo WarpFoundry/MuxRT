@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 cmp experts.json ../expert-stream/experts.json
-for arm in base exact;do
+for arm in base exact parallel;do
     gzip -dc "$arm-trace.jsonl.gz" |
         jq -es --slurpfile base <(gzip -dc ../compact-greedy/compact1.jsonl.gz) '
             def results: map([.sample,.warmup,.prompt,.result.ids,.result.token_logprobs]);
@@ -17,9 +17,10 @@ for arm in base exact;do
         if ($3~/9attentionI/) attn[k]+=$5
     } END{for(k in wave) printf "%s %s %.3f %.3f\n",arm,k,wave[k]/1e6,attn[k]/1e6}' "$arm-waves.tsv" | sort -k2,2n -k3
 done
-for arm in base1 exact1 exact2 base2;do
+for arm in base1 exact1 exact2 base2 parallel1 exact3 exact4 parallel2;do
     gzip -dc "$arm.jsonl.gz" |
         jq -es --slurpfile base <(gzip -dc ../compact-greedy/compact1.jsonl.gz) \
           --slurpfile panel ../../hyperflare-baseline/samples.json -f ../routed-batches/timing.jq |
         cmp - "$arm.json"
 done
+cmp logits.json ../expert-stream/logits.json

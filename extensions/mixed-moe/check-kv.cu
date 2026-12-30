@@ -33,6 +33,21 @@ template<class T> static std::vector<T> readback(const Buffer<T>& d,size_t n) {
     return out;
 }
 
+template<class T> __global__ void reference_attention(const B* query,const float* raw,const T* keys,const T* values,
+                          int length,B* out) {
+    int i=threadIdx.x,head=blockIdx.x;
+    int kv=(head/8)*256+i;
+    float q=float(query[head*256+i]),peak=-CUDART_INF_F,den=0,acc=0;
+    for(int t=0;t<length;t++) {
+        float score=block_sum<256>(q*float(keys[t*512+kv]))/16.f;
+        float next=fmaxf(peak,score),a=expf(peak-next),b=expf(score-next);
+        acc=acc*a+b*float(values[t*512+kv]);
+        den=den*a+b;
+        peak=next;
+    }
+    float gate=round_bf(sigmoid(round_bf(raw[head*512+256+i])));
+    out[head*256+i]=__float2bfloat16(round_bf(acc/den)*gate);
+}
 template<class T> static void check_tiles(const float* raw,const B* scale,const T* k,const T* v) {
     Buffer<B> q(8*4096),actual(8*4096),expected(8*4096);
     for (unsigned rows=1;rows<=8;++rows) {
@@ -41,7 +56,7 @@ template<class T> static void check_tiles(const float* raw,const B* scale,const 
         attention<<<dim3(16,rows),256>>>(q.data(),raw,k,v,pos+1,actual.data());
         for (unsigned i=0;i<rows;++i) {
             rotate_heads<<<16,256>>>(raw+i*8192,scale,q.data(),512,pos+i,1.e7f);
-            attention<<<16,256>>>(q.data(),raw+i*8192,k,v,pos+i+1,expected.data()+i*4096);
+            reference_attention<<<16,256>>>(q.data(),raw+i*8192,k,v,pos+i+1,expected.data()+i*4096);
         }
         size_t count=rows*4096;
         if (std::memcmp(readback(actual,count).data(),readback(expected,count).data(),count*sizeof(B)))
@@ -153,14 +168,33 @@ int main() try {
     }
     upload(expanded_k,bf);
     upload(expanded_v,value);
-    for (int rows:{1,63,64,65}) {
+    for (int rows:{1,7,8,9,15,16,17,63,64,65}) {
         attention<<<16,256>>>(q.data(),raw.data(),keys.data(),values.data(),rows,actual.data());
-        attention<<<16,256>>>(q.data(),raw.data(),expanded_k.data(),expanded_v.data(),rows,expected.data());
+        reference_attention<<<16,256>>>(q.data(),raw.data(),expanded_k.data(),expanded_v.data(),rows,expected.data());
         if (std::memcmp(readback(actual,4096).data(),readback(expected,4096).data(),4096*sizeof(B)))
             throw std::runtime_error("packed attention mismatch");
     }
     check_tiles(raw.data(),scale.data(),keys.data(),values.data());
     check_tiles(raw.data(),scale.data(),expanded_k.data(),expanded_v.data());
+    // At the context limit, compare all eight tail sizes with the
+    // original serial path. Give every position a distinct key/value.
+    constexpr int limit=2048;
+    Buffer<F8> long_keys(limit*512),long_values(limit*512);
+    std::vector<F8> data(limit*512);
+    uint32_t state=1;
+    for (auto* target:{&long_keys,&long_values}) {
+        for (auto& x:data) {
+            state=1664525u*state+1013904223u;
+            x=F8(float(int(state>>24)-128)/64.f);
+        }
+        upload(*target,data);
+    }
+    for (int length=limit-7;length<=limit;++length) {
+        attention<<<16,256>>>(q.data(),raw.data(),long_keys.data(),long_values.data(),length,actual.data());
+        reference_attention<<<16,256>>>(q.data(),raw.data(),long_keys.data(),long_values.data(),length,expected.data());
+        if (std::memcmp(readback(actual,4096).data(),readback(expected,4096).data(),4096*sizeof(B)))
+            throw std::runtime_error("long attention mismatch at "+std::to_string(length));
+    }
     std::cout<<"E4M3 rounding, rotated keys, expanded and tiled causal attention, and recurrent spans agree\n";
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';

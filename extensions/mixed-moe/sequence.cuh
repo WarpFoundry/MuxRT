@@ -152,7 +152,33 @@ template<class T> __global__ void attention(const B* query,const float* raw,cons
     out+=blockIdx.y*4096;
     int kv=(head/8)*256+i;
     float q=float(query[head*256+i]),peak=-CUDART_INF_F,den=0,acc=0;
-    for(int t=0;t<length;t++) {
+    // Each warp scores one position, with the same eight 32-column
+    // reductions and ordered sum as block_sum<256>. Only the score
+    // calculation is independent. Consume values in causal order.
+    __shared__ float scores[8];
+    int lane=i%32,warp=i/32;
+    int t=0;
+    for (;t+8<=length;t+=8) {
+        float score=0;
+        #pragma unroll
+        for (int j=0;j<256;j+=32) {
+            float part=float(query[head*256+j+lane])*float(keys[(t+warp)*512+(head/8)*256+j+lane]);
+            for (int d=16;d;d/=2) part+=__shfl_down_sync(0xffffffff,part,d);
+            score+=part;
+        }
+        if (!lane) scores[warp]=score/16.f;
+        __syncthreads();
+        #pragma unroll
+        for (int j=0;j<8;++j) {
+            float s=scores[j];
+            float next=fmaxf(peak,s),a=expf(peak-next),b=expf(s-next);
+            acc=acc*a+b*float(values[(t+j)*512+kv]);
+            den=den*a+b;
+            peak=next;
+        }
+        __syncthreads();
+    }
+    for(;t<length;t++) {
         float score=block_sum<256>(q*float(keys[t*512+kv]))/16.f;
         float next=fmaxf(peak,score),a=expf(peak-next),b=expf(score-next);
         acc=acc*a+b*float(values[t*512+kv]);

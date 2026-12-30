@@ -367,7 +367,7 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
                 // Unrounded inputs stay in token order until the gate and up
                 // projections. The intermediate rows are already in wave order.
                 auto src=down ? start+b : wave.jobs[start+b].row;
-                a=bf_quad(input+src*p.cols+j);
+                a=aligned_bf_quad(input+src*p.cols+j);
             }
             auto& s=sum[b];
             s.x=fmaf(w.x,a.x,s.x);
@@ -376,11 +376,28 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
             s.w=fmaf(w.w,a.w,s.w);
         }
     }
+    // Four jobs share the reduction. Lanes keep the job selected by
+    // bits 2 and 1, exchanging the other partial with their XOR partner.
+    // This preserves the original 4,2,1 reduction inside each octet.
+    static_assert(RouteGroups::width==4);
     #pragma unroll
-    for (unsigned b=0;b<RouteGroups::width;++b) {
+    for (unsigned d=4;d>=2;d/=2) {
+        #pragma unroll
+        for (unsigned j=0;j<d/2;++j) {
+            float4 lo=sum[j],hi=sum[j+d/2];
+            float4 send=(lane&d) ? lo : hi;
+            float4 keep=(lane&d) ? hi : lo;
+            sum[j]={keep.x+__shfl_xor_sync(0xffffffff,send.x,d),
+                    keep.y+__shfl_xor_sync(0xffffffff,send.y,d),
+                    keep.z+__shfl_xor_sync(0xffffffff,send.z,d),
+                    keep.w+__shfl_xor_sync(0xffffffff,send.w,d)};
+        }
+    }
+    float total=quad_total(sum[0],1);
+    if (lane<8 && !(lane&1)) {
+        unsigned b=lane/2;
         auto slot=down ? wave.jobs[start+b].slot : index+b;
-        float total=quad_total(sum[b]);
-        if (!lane) target[slot*p.rows+row]=total*p.global;
+        target[slot*p.rows+row]=total*p.global;
     }
 }
 
@@ -435,7 +452,10 @@ struct RoutedRows {
         auto intermediate=wide ? reinterpret_cast<__nv_bfloat16*>(pair.data()) : mid.data();
         const unsigned size=count*width;
         RouteGroups groups(wave,count);
-        const bool grouped=groups.count<count;
+        // All jobs share the input base. Check vector alignment once
+        // per wave and use the scalar-safe path for shifted BF16 views.
+        const bool grouped=groups.count<count && (a4 || (reinterpret_cast<uintptr_t>(x)%8==0 &&
+            reinterpret_cast<uintptr_t>(intermediate)%8==0 && hidden%4==0 && width%4==0));
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
         if (grouped)

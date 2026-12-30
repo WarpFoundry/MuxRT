@@ -517,6 +517,15 @@ int main(int argc,char** argv) try {
             workspace.run<false>(one,1,batch_input.data());
         }
         checked(cudaMemcpy(expected.data(),workspace.values.data(),limit*8192,cudaMemcpyDeviceToHost));
+        // A view beginning one BF16 element into storage must not enter
+        // the aligned group reader. All scattered results must survive.
+        Buffer<__nv_bfloat16> shifted(1+rows*2048);
+        checked(cudaMemcpy(shifted.data()+1,batch_input.data(),rows*4096,cudaMemcpyDeviceToDevice));
+        checked(cudaMemset(workspace.values.data(),0xff,limit*8192));
+        workspace.run<false>(wave,limit,shifted.data()+1);
+        checked(cudaMemcpy(actual.data(),workspace.values.data(),limit*8192,cudaMemcpyDeviceToHost));
+        if (std::memcmp(actual.data(),expected.data(),limit*8192))
+            throw std::runtime_error("shifted route input changed output bits");
         for (unsigned count : {17u,limit-1,limit}) {
             checked(cudaMemset(workspace.values.data(),0xff,limit*8192));
             workspace.run<false>(wave,count,batch_input.data());

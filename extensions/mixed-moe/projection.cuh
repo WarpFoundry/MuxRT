@@ -213,12 +213,15 @@ __device__ inline void dot_row(Projection p, const __nv_bfloat16* in, const floa
 
 // Four consecutive columns per lane preserve the 128-column stride
 // of dot_row. Each group of eight lanes represents one original warp.
-__device__ inline float4 bf_quad(const __nv_bfloat16* ptr) {
-    if (reinterpret_cast<uintptr_t>(ptr)%8)
-        return {float(ptr[0]),float(ptr[1]),float(ptr[2]),float(ptr[3])};
+__device__ inline float4 aligned_bf_quad(const __nv_bfloat16* ptr) {
     auto bits=*reinterpret_cast<const uint2*>(ptr);
     return {__uint_as_float(bits.x<<16),__uint_as_float(bits.x&0xffff0000u),
             __uint_as_float(bits.y<<16),__uint_as_float(bits.y&0xffff0000u)};
+}
+__device__ inline float4 bf_quad(const __nv_bfloat16* ptr) {
+    if (reinterpret_cast<uintptr_t>(ptr)%8)
+        return {float(ptr[0]),float(ptr[1]),float(ptr[2]),float(ptr[3])};
+    return aligned_bf_quad(ptr);
 }
 
 template<Encoding kind>
@@ -260,8 +263,8 @@ __device__ inline float4 weight_quad(Projection p,size_t i) {
 
 constexpr unsigned warps_per_block=4;
 inline unsigned quad_grid(unsigned rows) { return (rows+warps_per_block-1)/warps_per_block; }
-__device__ inline float quad_total(float4 s) {
-    for (int d=4;d;d/=2) {
+__device__ inline float quad_total(float4 s,int distance=4) {
+    for (int d=distance;d;d/=2) {
         s.x+=__shfl_down_sync(0xffffffff,s.x,d,8);
         s.y+=__shfl_down_sync(0xffffffff,s.y,d,8);
         s.z+=__shfl_down_sync(0xffffffff,s.z,d,8);

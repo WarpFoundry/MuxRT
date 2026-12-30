@@ -1,0 +1,402 @@
+{
+  "control": {
+    "prefix": {
+      "requests": 228,
+      "matching_ids": 221,
+      "mean_common_top5": 4.350877192982456,
+      "mean_max_score_error": 0.07670417196002968
+    },
+    "short": {
+      "requests": 96,
+      "matching_ids": 1,
+      "mean_common_top5": 4.489583333333333,
+      "mean_max_score_error": 0.2916605770587921
+    },
+    "groups": [
+      {
+        "kind": "203",
+        "tokens": 82,
+        "requests": 24,
+        "matching_ids": 0,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.1838843822479248
+      },
+      {
+        "kind": "2464",
+        "tokens": 100,
+        "requests": 24,
+        "matching_ids": 0,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.43497025966644287
+      },
+      {
+        "kind": "4781",
+        "tokens": 107,
+        "requests": 24,
+        "matching_ids": 0,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.06482481956481934
+      },
+      {
+        "kind": "8381",
+        "tokens": 128,
+        "requests": 24,
+        "matching_ids": 1,
+        "mean_common_top5": 3.9583333333333335,
+        "mean_max_score_error": 0.48296284675598145
+      },
+      {
+        "kind": "prefix",
+        "tokens": 1,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.05168318748474121
+      },
+      {
+        "kind": "prefix",
+        "tokens": 2,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.1329946517944336
+      },
+      {
+        "kind": "prefix",
+        "tokens": 4,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.0005053877830505371
+      },
+      {
+        "kind": "prefix",
+        "tokens": 8,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.10148111979166667
+      },
+      {
+        "kind": "prefix",
+        "tokens": 16,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.08897411823272705
+      },
+      {
+        "kind": "prefix",
+        "tokens": 31,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.0017661657184362411
+      },
+      {
+        "kind": "prefix",
+        "tokens": 32,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.11441558599472046
+      },
+      {
+        "kind": "prefix",
+        "tokens": 33,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.006785981357097626
+      },
+      {
+        "kind": "prefix",
+        "tokens": 63,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.004012548364698887
+      },
+      {
+        "kind": "prefix",
+        "tokens": 64,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.000997055321931839
+      },
+      {
+        "kind": "prefix",
+        "tokens": 65,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.03856295347213745
+      },
+      {
+        "kind": "prefix",
+        "tokens": 127,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.04664483666419983
+      },
+      {
+        "kind": "prefix",
+        "tokens": 128,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.20999953150749207
+      },
+      {
+        "kind": "prefix",
+        "tokens": 129,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.16945635030666986
+      },
+      {
+        "kind": "prefix",
+        "tokens": 175,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4.916666666666667,
+        "mean_max_score_error": 0.008112496385971705
+      },
+      {
+        "kind": "prefix",
+        "tokens": 255,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 2.5833333333333335,
+        "mean_max_score_error": 0.0065493884806831675
+      },
+      {
+        "kind": "prefix",
+        "tokens": 256,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 3.9166666666666665,
+        "mean_max_score_error": 0.27841705580552417
+      },
+      {
+        "kind": "prefix",
+        "tokens": 257,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 3.5,
+        "mean_max_score_error": 0.036961447447538376
+      },
+      {
+        "kind": "prefix",
+        "tokens": 297,
+        "requests": 12,
+        "matching_ids": 5,
+        "mean_common_top5": 4.75,
+        "mean_max_score_error": 0.15905940532684326
+      }
+    ]
+  },
+  "trial": {
+    "prefix": {
+      "requests": 228,
+      "matching_ids": 221,
+      "mean_common_top5": 4.548245614035087,
+      "mean_max_score_error": 0.1057434057849541
+    },
+    "short": {
+      "requests": 96,
+      "matching_ids": 73,
+      "mean_common_top5": 4.5,
+      "mean_max_score_error": 0.11761606608827908
+    },
+    "groups": [
+      {
+        "kind": "203",
+        "tokens": 82,
+        "requests": 24,
+        "matching_ids": 24,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.16440773010253906
+      },
+      {
+        "kind": "2464",
+        "tokens": 100,
+        "requests": 24,
+        "matching_ids": 24,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.0010318756103515625
+      },
+      {
+        "kind": "4781",
+        "tokens": 107,
+        "requests": 24,
+        "matching_ids": 24,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.089447021484375
+      },
+      {
+        "kind": "8381",
+        "tokens": 128,
+        "requests": 24,
+        "matching_ids": 1,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.21557763715585074
+      },
+      {
+        "kind": "prefix",
+        "tokens": 1,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.05168318748474121
+      },
+      {
+        "kind": "prefix",
+        "tokens": 2,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.05907249450683594
+      },
+      {
+        "kind": "prefix",
+        "tokens": 4,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.06822293996810913
+      },
+      {
+        "kind": "prefix",
+        "tokens": 8,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.3139182726542155
+      },
+      {
+        "kind": "prefix",
+        "tokens": 16,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.1956777572631836
+      },
+      {
+        "kind": "prefix",
+        "tokens": 31,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.00896439515054226
+      },
+      {
+        "kind": "prefix",
+        "tokens": 32,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.5698664486408234
+      },
+      {
+        "kind": "prefix",
+        "tokens": 33,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.009244568645954132
+      },
+      {
+        "kind": "prefix",
+        "tokens": 63,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.006852218881249428
+      },
+      {
+        "kind": "prefix",
+        "tokens": 64,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.007104463875293732
+      },
+      {
+        "kind": "prefix",
+        "tokens": 65,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.06105543673038483
+      },
+      {
+        "kind": "prefix",
+        "tokens": 127,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4.083333333333333,
+        "mean_max_score_error": 0.007173821330070496
+      },
+      {
+        "kind": "prefix",
+        "tokens": 128,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4,
+        "mean_max_score_error": 0.1203068196773529
+      },
+      {
+        "kind": "prefix",
+        "tokens": 129,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 5,
+        "mean_max_score_error": 0.16677021980285645
+      },
+      {
+        "kind": "prefix",
+        "tokens": 175,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4.916666666666667,
+        "mean_max_score_error": 0.006322210033734639
+      },
+      {
+        "kind": "prefix",
+        "tokens": 255,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 3.0833333333333335,
+        "mean_max_score_error": 0.009804302205642065
+      },
+      {
+        "kind": "prefix",
+        "tokens": 256,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 4.25,
+        "mean_max_score_error": 0.2117993781963984
+      },
+      {
+        "kind": "prefix",
+        "tokens": 257,
+        "requests": 12,
+        "matching_ids": 12,
+        "mean_common_top5": 3.3333333333333335,
+        "mean_max_score_error": 0.04120095570882162
+      },
+      {
+        "kind": "prefix",
+        "tokens": 297,
+        "requests": 12,
+        "matching_ids": 5,
+        "mean_common_top5": 4.75,
+        "mean_max_score_error": 0.09408481915791829
+      }
+    ]
+  }
+}

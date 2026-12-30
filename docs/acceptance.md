@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 分块递归（2026-12-31）**　[16 行分块实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/delta-tiles/)中，512 Token 的递归部分从 31.88 降至 8.68 毫秒。开发集挽回 13 题、丢失 18 题，正确数从 245 降到 240。与 Flare 两轮答案的符合度均下降。保留原递归路径，未动留出集。
+
 **Qwen4 选择性重算（2026-12-31）**　[实验构建与原版交叉复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/sparse-replay/)中，512 Token 首 Token 延迟中位数从 956.08 降到 919.07 毫秒，短输入改善不稳定。768 题与原版逐题一致。重算依据是经验估计，默认关闭。与独立 Flare 对照的精度和速度要求仍未达成。
 
 **Qwen4 Tensor Core 专家批处理（2026-12-31）**　[三组隔离实验](../replays/evidence/graph-checkpoint/qwen4-fp4-local/routed-mma/)中，全量切换使 512 Token 的预填充内核总耗时从 834.60 降至 644.60 毫秒，但开发集从 245 题正确降到 232 题。选择性重算在 9 次追踪请求上恢复了原版答案和分数，耗时仍高于原版。保留原执行路径。

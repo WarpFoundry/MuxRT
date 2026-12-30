@@ -97,11 +97,46 @@ mod tests {
     use std::os::unix::fs::{symlink, FileExt};
 
     #[test]
+    fn referenced_shards_publish_only_after_all_digests_match() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let bytes = vec![3u8; 16 << 20];
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        fs::write(root.join("left"), &bytes)?;
+        fs::write(root.join("right"), &bytes)?;
+        fs::File::options()
+            .write(true)
+            .open(root.join("right"))?
+            .write_all_at(&[7], bytes.len() as u64 - 1)?;
+        let plan: Plan = serde_json::from_value(json!({
+            "id":"p","model":"m","tasks":[],"plugin":"w","compute":["cpu:0"],
+            "resident_mib":{},"session_mib":{},"work_mib":{},
+            "release":{
+                "shards/a":{"source":"left","sha256":digest},
+                "shards/b":{"source":"right","sha256":digest}
+            }
+        }))?;
+        let (_, invalid, _) = layout(&plan, root, true)?;
+        let err = install_release(&plan, root, true).unwrap_err();
+        assert!(err.to_string().contains("digest mismatch"));
+        assert!(!invalid.exists());
+        fs::write(root.join("right"), &bytes)?;
+        install_release(&plan, root, true)?;
+        let (_, valid, _) = layout(&plan, root, true)?;
+        assert!(valid.join("shards/a").is_symlink());
+        assert!(valid.join("shards/b").is_symlink());
+        Ok(())
+    }
+
+    #[test]
     fn referenced_data_never_aliases_the_copy_cache() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
         let weights = root.join("weights");
-        let bytes = vec![9u8; 16 << 20];
+        // An explicit MUXRT_CACHE may retain a copied object from an earlier run.
+        let mut bytes = vec![9u8; 16 << 20];
+        let prefix = root.as_os_str().as_encoded_bytes();
+        bytes[..prefix.len()].copy_from_slice(prefix);
         let digest = format!("{:x}", Sha256::digest(&bytes));
         fs::write(&weights, &bytes)?;
         symlink(&weights, root.join("entry"))?;

@@ -107,7 +107,7 @@ inspect_core | jq -es -f preflight.jq | jq -e '.eligible_for_live_check'
 
 The [pinned report](preflight.json) returns false. The current single-rank
 deployment lacks plain init, prefill and decode graphs. Its sampling contract
-rejects all three requested values. For the pinned revision run
+rejects top-k 1 and top-p 1. For the pinned revision run
 `inspect_core | bash check-preflight.sh` to check the inventory and exercise
 independent sampling and graph rejection cases.
 

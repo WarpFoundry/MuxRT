@@ -40,6 +40,25 @@ void compare(const Layout& source,const std::string& name,const uint8_t* packed,
     }
 }
 
+// Native offload stores three E4M3 block planes after the packed FP4 codes.
+// Gate and up share a column-major plane. Down has its own 2048-row plane.
+void scales(const Layout& source,const std::string& key,const uint8_t* data) {
+    std::array<uint8_t,65536> raw{};
+    for (unsigned p=0;p<3;++p) {
+        auto name=key+(p==0?"gate":p==1?"up":"down")+"_proj.weight";
+        const auto& blocks=*source.matrix(name).blocks;
+        require(blocks.dtype=="F8_E4M3" && blocks.bytes==raw.size(),name);
+        blocks.read(raw.data(),0,raw.size());
+        size_t cols=p==2?32:128;
+        for (size_t i=0;i<raw.size();++i) {
+            auto r=i/cols+(p==1?512:0);
+            auto offset=(r%8)*8+((r/8)%2)*2+((r/16)%2)+((r/32)%2)*4+(r/64)*64;
+            auto index=(p==2?2*raw.size():0)+(i%cols)*(p==2?2048:1024)+offset;
+            if (data[index]!=raw[i]+120) throw std::runtime_error(name+" scale byte "+std::to_string(i));
+        }
+    }
+}
+
 std::ifstream payload(const fs::path& file,size_t bytes) {
     muxrt::SafeTensorFile shard(file,4096);
     const auto& entry=shard.expect("flare.payload","U8",Json::array({bytes}),1);
@@ -51,7 +70,8 @@ std::ifstream payload(const fs::path& file,size_t bytes) {
 }
 
 int main(int argc,char** argv) try {
-    if (argc!=3) throw std::invalid_argument("expected CHECKPOINT CORE");
+    const bool local=argc==4 && std::string(argv[3])=="--gb206-native";
+    if (!local && argc!=3) throw std::invalid_argument("expected CHECKPOINT CORE [--gb206-native]");
     std::array<bool,512> seen{};
     for (unsigned r=0;r<64;++r) for (unsigned k=0;k<8;++k) {
         auto i=lane(r,k);
@@ -60,23 +80,27 @@ int main(int argc,char** argv) try {
     }
     const Layout source(argv[1]);
     fs::path core=argv[2];
-    auto directory=payload(core/"deployments/gb202-tp1-pool/rank-0/extents-tiered_moe-dir.safetensors",
+    auto directory=payload(core/"deployments"/(local?"gb206-tp1-pool":"gb202-tp1-pool")/
+                           "rank-0/extents-tiered_moe-dir.safetensors",
                            10240*24);
-    std::vector<uint8_t> packed(expert_bytes);
-    for (unsigned segment=0;segment<4;++segment) {
+    std::vector<uint8_t> packed(expert_bytes+(local?3*65536:0));
+    const unsigned stride=local?9:10;
+    for (unsigned segment=0;segment*stride<40;++segment) {
+        const unsigned count=256*std::min(stride,40-segment*stride);
         auto input=payload(core/"weights"/("extents-tiered_moe-seg-"+std::to_string(segment)+".safetensors"),
-                           expert_bytes*2560);
-        for (unsigned i=0;i<2560;++i) {
+                           packed.size()*count);
+        for (unsigned i=0;i<count;++i) {
             std::array<uint64_t,3> entry{};
             require(bool(directory.read(reinterpret_cast<char*>(entry.data()),24)) &&
-                    entry==std::array<uint64_t,3>{segment,i*expert_bytes,expert_bytes},"directory");
-            require(bool(input.read(reinterpret_cast<char*>(packed.data()),expert_bytes)),"payload");
-            auto layer=segment*10+i/256;
+                    entry==std::array<uint64_t,3>{segment,i*packed.size(),packed.size()},"directory");
+            require(bool(input.read(reinterpret_cast<char*>(packed.data()),packed.size())),"payload");
+            auto layer=segment*stride+i/256;
             auto key="model.language_model.layers."+std::to_string(layer)+".mlp.experts."
                     +std::to_string(i%256)+".";
             compare(source,key+"gate_proj.weight",packed.data(),512,2048,16);
             compare(source,key+"up_proj.weight",packed.data()+8*512,512,2048,16);
             compare(source,key+"down_proj.weight",packed.data()+2*matrix_bytes,2048,512,32);
+            if (local) scales(source,key,packed.data()+expert_bytes);
             if (i%256==255) std::cerr<<"Verified layer "<<layer<<'\n';
         }
     }

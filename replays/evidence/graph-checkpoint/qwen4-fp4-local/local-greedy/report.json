@@ -1,0 +1,24 @@
+{
+  "questions": [
+    {
+      "id": 393,
+      "answers": {
+        "token_id:37": 1,
+        "token_id:38": 7,
+        "token_id:41": 4
+      },
+      "distinct_scores": 7,
+      "tied": 3
+    },
+    {
+      "id": 212,
+      "answers": {
+        "token_id:37": 10,
+        "token_id:40": 2
+      },
+      "distinct_scores": 12,
+      "tied": 6
+    }
+  ],
+  "repeatable_ids": false
+}

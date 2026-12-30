@@ -1,0 +1,28 @@
+{
+  "panel_sha256": "1a25d9318aa43ba45b8bc264e18ffbe546ae7a385d31cafcac9d1b65de5e3775",
+  "split": "development",
+  "total": 384,
+  "flare_correct": 245,
+  "muxrt_correct": 246,
+  "lost": [
+    379,
+    241,
+    651,
+    333,
+    7365,
+    7207,
+    7467,
+    7605,
+    7072,
+    8493,
+    8417,
+    7787,
+    2464,
+    2479,
+    2343,
+    2515
+  ],
+  "diagnostic": true,
+  "flare_responses_sha256": "a8ae63f4497473854d766cf0b32007cbc957156123e285271de3cc19e505db55",
+  "muxrt_responses_sha256": "88108fadd55c93e494fa5fd5e1fbf821f902997c5eb9ae1ad53b02609ecfceab"
+}

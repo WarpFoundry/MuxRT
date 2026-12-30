@@ -1,5 +1,7 @@
 # MuxRT · 端侧推理引擎研发方案
 
+**Qwen4 独立基线（2026-12-30）**　[原始检查点已在本机导出并运行](../replays/evidence/graph-checkpoint/qwen4-fp4-local/local-greedy/)。下一次正式对照前，先确认固定输入的最高分候选可重复、两端的权重和计算精度一致，再做逐题与交替测速。保留原有验收条件。
+
 **当前入口**　[发布范围](requirements.md#当前交付边界)、[模型支持表](graph-runtime.md#supported-models)和[实测索引](../replays/README.md)记录最新状态。下文按开发阶段保留原有计划和当时结论。
 
 ## 当前研发目标（2026-12-27）

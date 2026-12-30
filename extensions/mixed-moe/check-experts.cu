@@ -524,26 +524,30 @@ int main(int argc,char** argv) try {
         auto second=wide.acquire(key+"1.",1);
         ExpertWave wave{};
         const unsigned input_rows[]={2,4,0,5,7};
-        for (unsigned i=0;i<5;++i)
-            wave.jobs[i]={i==4 ? second : first,input_rows[i],(i*3)%5};
-        if (RouteGroups(wave,5).count!=2) throw std::runtime_error("expected one group and a singleton");
-        for (bool a4 : {false,true}) {
-            auto run=[&](const ExpertWave& jobs,unsigned count) {
-                if (a4) workspace.run<true>(jobs,count,batch_input.data());
-                else workspace.run<false>(jobs,count,batch_input.data());
-            };
-            for (unsigned i=0;i<5;++i) {
-                ExpertWave one{};
-                one.jobs[0]=wave.jobs[i];
-                run(one,1);
+        for (unsigned boundary : {4u,3u,2u}) {
+            for (unsigned i=0;i<5;++i)
+                wave.jobs[i]={i>=boundary ? second : first,input_rows[i],(i*3)%5};
+            RouteGroups groups(wave,5);
+            if (groups.count!=2 || groups.start[1]!=boundary || groups.start[2]!=5)
+                throw std::runtime_error("incorrect route group boundaries");
+            for (bool a4 : {false,true}) {
+                auto run=[&](const ExpertWave& jobs,unsigned count) {
+                    if (a4) workspace.run<true>(jobs,count,batch_input.data());
+                    else workspace.run<false>(jobs,count,batch_input.data());
+                };
+                for (unsigned i=0;i<5;++i) {
+                    ExpertWave one{};
+                    one.jobs[0]=wave.jobs[i];
+                    run(one,1);
+                }
+                Vec expected(5*2048),actual(expected.size());
+                checked(cudaMemcpy(expected.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
+                checked(cudaMemset(workspace.values.data(),0xff,5*8192));
+                run(wave,5);
+                checked(cudaMemcpy(actual.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
+                if (std::memcmp(actual.data(),expected.data(),5*8192))
+                    throw std::runtime_error("grouped route scatter changed output bits");
             }
-            Vec expected(5*2048),actual(expected.size());
-            checked(cudaMemcpy(expected.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
-            checked(cudaMemset(workspace.values.data(),0xff,5*8192));
-            run(wave,5);
-            checked(cudaMemcpy(actual.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
-            if (std::memcmp(actual.data(),expected.data(),5*8192))
-                throw std::runtime_error("grouped route scatter changed output bits");
         }
     }
     // All 64 output slots must survive a change in projection workspace.
@@ -577,7 +581,7 @@ int main(int argc,char** argv) try {
         checked(cudaMemcpy(actual.data(),workspace.values.data(),limit*8192,cudaMemcpyDeviceToHost));
         if (std::memcmp(actual.data(),expected.data(),limit*8192))
             throw std::runtime_error("shifted route input changed output bits");
-        for (unsigned count : {17u,limit-1,limit}) {
+        for (unsigned count : {2u,3u,6u,17u,limit-1,limit}) {
             checked(cudaMemset(workspace.values.data(),0xff,limit*8192));
             workspace.run<false>(wave,count,batch_input.data());
             checked(cudaMemcpy(actual.data(),workspace.values.data(),limit*8192,cudaMemcpyDeviceToHost));

@@ -332,27 +332,19 @@ struct RouteGroups {
             unsigned end=i+1;
             while (end<n && end-i<width &&
                    wave.jobs[end].expert.gate.values==wave.jobs[i].expert.gate.values) ++end;
-            if (end-i==width) start[++count]=end;
-            else for (unsigned j=i+1;j<=end;++j) start[++count]=j;
+            start[++count]=end;
             i=end;
         }
     }
 };
 
-template<bool down,bool a4,unsigned N>
-__global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups groups,unsigned count,
-                             const __nv_bfloat16* input,const float* rounded,float* target) {
-    unsigned start=groups.start[blockIdx.y];
-    const auto& e=wave.jobs[start].expert;
-    auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
-    unsigned index=blockIdx.z*count+start;
-    auto x=a4 ? rounded+index*p.cols : nullptr;
-    if (groups.start[blockIdx.y+1]==start+1) {
-        auto slot=down ? wave.jobs[start].slot : index;
-        auto src=down ? start : wave.jobs[start].row;
-        dot_quad<Encoding::NVFP4,a4>(p,input+src*p.cols,x,target+slot*p.rows);
-        return;
-    }
+// A partial group only reads live jobs. The same reduction tree produces
+// one result per job, including nonadjacent inputs and scattered outputs.
+template<unsigned jobs,bool down,bool a4,unsigned N>
+__device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,unsigned index,
+                                           Projection p,const __nv_bfloat16* input,
+                                           const float* x,float* target) {
+    static_assert(jobs>=2 && jobs<=RouteGroups::width);
     unsigned row=blockIdx.x*warps_per_block+threadIdx.x/32;
     if (row>=p.rows) return;
     unsigned lane=threadIdx.x%32;
@@ -360,7 +352,7 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
     for (unsigned j=lane*4;j<p.cols;j+=128) {
         float4 w=weight_quad<Encoding::NVFP4>(p,size_t(row)*p.cols+j);
         #pragma unroll
-        for (unsigned b=0;b<RouteGroups::width;++b) {
+        for (unsigned b=0;b<jobs;++b) {
             float4 a;
             if constexpr (a4) a=*reinterpret_cast<const float4*>(x+b*p.cols+j);
             else {
@@ -394,10 +386,31 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
         }
     }
     float total=quad_total(sum[0],1);
-    if (lane<8 && !(lane&1)) {
+    if (lane<2*jobs && !(lane&1)) {
         unsigned b=lane/2;
         auto slot=down ? wave.jobs[start+b].slot : index+b;
         target[slot*p.rows+row]=total*p.global;
+    }
+}
+
+template<bool down,bool a4,unsigned N>
+__global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups groups,unsigned count,
+                             const __nv_bfloat16* input,const float* rounded,float* target) {
+    unsigned start=groups.start[blockIdx.y];
+    const auto& e=wave.jobs[start].expert;
+    auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
+    unsigned index=blockIdx.z*count+start;
+    auto x=a4 ? rounded+index*p.cols : nullptr;
+    if (groups.start[blockIdx.y+1]==start+1) {
+        auto slot=down ? wave.jobs[start].slot : index;
+        auto src=down ? start : wave.jobs[start].row;
+        dot_quad<Encoding::NVFP4,a4>(p,input+src*p.cols,x,target+slot*p.rows);
+        return;
+    }
+    switch (groups.start[blockIdx.y+1]-start) {
+    case 2: route_group<2,down,a4>(wave,start,index,p,input,x,target); break;
+    case 3: route_group<3,down,a4>(wave,start,index,p,input,x,target); break;
+    default: route_group<4,down,a4>(wave,start,index,p,input,x,target); break;
     }
 }
 

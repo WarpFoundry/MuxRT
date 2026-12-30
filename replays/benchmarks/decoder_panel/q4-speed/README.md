@@ -55,6 +55,23 @@ Compare max_model_len with the actual MuxRT context separately. The checks
 cannot prove absence of a change that was reversed between snapshots.
 Diagnostic sampling runs remain excluded from strict reports.
 
+### Locally exported Flare cores
+
+Use a separate run directory for a verified local export. Run
+`q4-speed local-flare ROUND PORT` for the reference arm with the same
+MuxRT commands, warmups and ordering as above. Use `local-report run.jsonl`
+or `local-device-report pairs.tsv` for the corresponding comparison.
+These commands require root `Qwen4-35B-A3B-FP4-Local` and context 2048
+on the live reference. Verify the MuxRT deployment uses 2048 as well.
+Keep the publisher, signature checks, calibration audit and engine logs
+with each run. A matching service profile alone cannot verify the weights.
+
+The local client applies the same greedy sampling, score, cache, draft
+and counter checks as the NVIDIA client. It labels every reference row
+`local-flare`. Neither report accepts mixed reference profiles. Local
+comparisons remain diagnostic and cannot establish release parity.
+
+
 ## Aligning GPU activity with client observations on Linux
 
 Use a separate diagnostic run. Build the existing CUDA 13

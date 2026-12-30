@@ -24,7 +24,7 @@ fn windows(r: &Value) -> Result<[u64; 2]> {
     Ok([first, prev - first])
 }
 
-pub(super) fn analyze(rows: &[Value]) -> Result<Value> {
+pub(super) fn analyze(rows: &[Value], local: bool) -> Result<Value> {
     let rounds = rows.len() / 18;
     ensure!(
         (5..=8).contains(&rounds) && rows.len() == rounds * 18,
@@ -37,7 +37,7 @@ pub(super) fn analyze(rows: &[Value]) -> Result<Value> {
     for (round, pair) in rows.as_chunks::<18>().0.iter().enumerate() {
         for (order, arm) in pair.as_chunks::<9>().0.iter().enumerate() {
             let side = (round + order) % 2;
-            let engine = ["muxrt", "flare"][side];
+            let engine = ["muxrt", if local { "local-flare" } else { "flare" }][side];
             for (row, i) in arm.iter().zip(indices(round)) {
                 ensure!(
                     row["engine"] == engine
@@ -87,17 +87,19 @@ pub(super) fn analyze(rows: &[Value]) -> Result<Value> {
         }
         buckets.push(bucket);
     }
-    Ok(
-        json!({"rounds":rounds,"client_windows_within_reference":ok,"buckets":buckets,"different_output_samples":differences,"device_prefill":"unverified","acceptance":"incomplete"}),
-    )
+    let mut report = json!({"rounds":rounds,"client_windows_within_reference":ok,"buckets":buckets,"different_output_samples":differences,"device_prefill":"unverified","acceptance":"incomplete"});
+    if local {
+        report["reference"] = json!("local-flare");
+    }
+    Ok(report)
 }
 
-pub fn summarize(input: &str) -> Result<()> {
+pub fn summarize(input: &str, local: bool) -> Result<()> {
     let rows = input
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<Vec<_>, _>>()?;
-    println!("{}", serde_json::to_string_pretty(&analyze(&rows)?)?);
+    println!("{}", serde_json::to_string_pretty(&analyze(&rows, local)?)?);
     Ok(())
 }
 
@@ -122,15 +124,28 @@ mod tests {
                 }
             }
         }
-        let out = analyze(&rows).unwrap();
+        let out = analyze(&rows, false).unwrap();
+        assert!(analyze(&rows, true).is_err());
+        let mut local = rows.clone();
+        for row in &mut local {
+            if row["engine"] == "flare" {
+                row["engine"] = json!("local-flare");
+            }
+        }
+        assert!(analyze(&local, false).is_err());
+        let report = analyze(&local, true).unwrap();
+        assert_eq!(report["reference"], "local-flare");
+        assert_eq!(report["acceptance"], "incomplete");
+        local[9]["engine"] = json!("flare");
+        assert!(analyze(&local, true).is_err());
         assert_eq!(out["client_windows_within_reference"], false);
         assert_eq!(out["buckets"][2]["decode_15"]["throughput"]["ratio"], 0.5);
         assert_eq!(out["buckets"][0]["ttft"]["within_reference"], true);
-        assert!(analyze(&rows[..89]).is_err());
+        assert!(analyze(&rows[..89], false).is_err());
         rows.swap(18, 27);
-        assert!(analyze(&rows).is_err());
+        assert!(analyze(&rows, false).is_err());
         rows.swap(18, 27);
         rows[6]["prompt"][0] = json!(123456);
-        assert!(analyze(&rows).is_err());
+        assert!(analyze(&rows, false).is_err());
     }
 }

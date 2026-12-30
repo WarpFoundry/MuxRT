@@ -9,7 +9,9 @@ def permits($key;$v):
     $f.sampling_ranges[$key] as $r |
     if $r==null then $f.sampling_defaults[$key]==$v else
         ($r.min|type)=="number" and ($r.max|type)=="number" and $r.min<=$v and $v<=$r.max end;
-if .root!="nvidia/Qwen4-35B-A3B-FP4-Local" or $f.vocab_size!=248320 or $f.max_concurrency!=1
+($ARGS.named.profile == "local-flare") as $local |
+(if $local then "Qwen4-35B-A3B-FP4-Local" else "nvidia/Qwen4-35B-A3B-FP4-Local" end) as $root |
+if .root!=$root or ($local and .max_model_len!=2048) or $f.vocab_size!=248320 or $f.max_concurrency!=1
 then error("wrong model or service geometry")
 elif (permits("top_k";1) and permits("temperature";1) and permits("top_p";1))|not
 then error("server cannot honor the requested greedy settings")

@@ -179,7 +179,7 @@ fn measure(
     ensure!(rows.len() == 9, "expected one complete arm");
     let round = rows[0]["round"].as_u64().context("missing round")? as usize;
     let engine = rows[0]["engine"].as_str().context("no engine")?;
-    ensure!(round < 8 && matches!(engine, "muxrt" | "flare"));
+    ensure!(round < 8 && matches!(engine, "muxrt" | "flare" | "local-flare"));
     let panel = prompts()?;
     let mut windows = vec![];
     let mut last = 0;
@@ -223,7 +223,7 @@ fn measure(
         }
     }
     let output_bytes = requested.unwrap_or_else(|| {
-        if engine == "flare" {
+        if engine != "muxrt" {
             SCORES
         } else if windows
             .iter()
@@ -285,7 +285,7 @@ pub fn inspect(path: &str, trace: &str, output_bytes: u64, legacy: bool) -> Resu
     Ok(())
 }
 
-pub fn paired(path: &str) -> Result<()> {
+pub fn paired(path: &str, local: bool) -> Result<()> {
     let mut arms = vec![];
     let mut samples = vec![];
     let mut previous_end = 0;
@@ -314,7 +314,7 @@ pub fn paired(path: &str) -> Result<()> {
         arms.extend(rows);
     }
     // Validate warmups, exact prompts, number of rounds and chronological arm order.
-    let paired = report::analyze(&arms)?;
+    let paired = report::analyze(&arms, local)?;
     let mut readouts = samples
         .iter()
         .filter(|s| s["engine"] == "muxrt")
@@ -325,13 +325,14 @@ pub fn paired(path: &str) -> Result<()> {
         "mixed MuxRT readout modes"
     );
     let result = aggregate(&samples)?;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&json!({
-            "rounds":paired["rounds"],"different_output_samples":paired["different_output_samples"],
-            "device_prefill":result,"samples":samples,"diagnostic":true,"acceptance":"incomplete"
-        }))?
-    );
+    let mut summary = json!({
+        "rounds":paired["rounds"],"different_output_samples":paired["different_output_samples"],
+        "device_prefill":result,"samples":samples,"diagnostic":true,"acceptance":"incomplete"
+    });
+    if local {
+        summary["reference"] = json!("local-flare");
+    }
+    println!("{}", serde_json::to_string_pretty(&summary)?);
     Ok(())
 }
 
@@ -343,7 +344,11 @@ fn aggregate(samples: &[Value]) -> Result<Value> {
     for n in [16, 128, 512] {
         let mut spans: [Vec<u64>; 2] = Default::default();
         for sample in samples.iter().filter(|s| s["prompt_tokens"] == n) {
-            let side = usize::from(sample["engine"] == "flare");
+            let side = match sample["engine"].as_str() {
+                Some("muxrt") => 0,
+                Some("flare" | "local-flare") => 1,
+                _ => anyhow::bail!("unknown device engine"),
+            };
             let span = sample["device"]["span_ns"]
                 .as_u64()
                 .context("missing span")?;

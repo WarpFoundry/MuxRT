@@ -109,7 +109,9 @@ The [pinned report](preflight.json) returns false. The current single-rank
 deployment lacks plain init, prefill and decode graphs. Its sampling contract
 rejects top-k 1 and top-p 1. For the pinned revision run
 `inspect_core | bash check-preflight.sh` to check the inventory and exercise
-independent sampling and graph rejection cases.
+independent sampling and graph rejection cases. Each required phase must match
+the signed graph kind and explicitly disable speculation with NO_DRAFT,
+no draft or verification tokens and no draft cursor.
 
 A positive screen permits further investigation only. The filter assumes
 Flare 0.7.8 graph labels and a single rank. It cannot verify matching weights,

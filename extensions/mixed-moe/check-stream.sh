@@ -21,13 +21,17 @@ cat >"$tmp/requests" <<'INPUT'
 {"input_ids":[760,6511,314,9338,369],"max_new_tokens":4,"step":1}
 {"input_ids":[760,6511,314,9338,369],"max_new_tokens":4,"step":3}
 {"input_ids":[760,6511,314,9338,369,11751,13,561,6511,314,9564,369],"max_new_tokens":2,"step":3,"verify_recompute":true}
+{"input_ids":[760],"max_new_tokens":1,"step":33}
+{"input_ids":[760],"max_new_tokens":1,"step":1.5}
+{"input_ids":[760],"max_new_tokens":1,"step":0}
 INPUT
 "$tmp/stream" "$root" "$plan" 2048 "${opts[@]}" <"$tmp/requests" >"$tmp/out"
 jq -nce --slurpfile req "$tmp/requests" --slurpfile res "$tmp/out" '
   if ($res|length)!=($req|length) or $res[2].error!="invalid input ID"
+     or any($res[7:][]; .error!="invalid chunk")
      or any(range(0;7)|select(.!=2); . as $i |
        ($res[$i].token_ids|length)!=$req[$i].max_new_tokens or
-       ($req[$i].verify_recompute and $res[$i].verified_positions!=$req[$i].max_new_tokens))
+       ($req[$i].verify_recompute and ($res[$i].verified_positions!=$req[$i].max_new_tokens or $res[$i].verified_width!=248320)))
      or ([$res[0,1,3,6].token_ids[0]]!=[11751,19241,25358,19241])
      or any($res[4,5];.token_ids!=$res[0].token_ids or .logits!=$res[0].logits)
   then error("decoder replay mismatch: "+($res|tostring)) else

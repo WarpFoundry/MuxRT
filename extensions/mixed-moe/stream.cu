@@ -1,5 +1,8 @@
 // Checkpoint integration harness. One JSON request per line.
 #include "decoder.cuh"
+#include "execution.hpp"
+#include <cstring>
+#include <optional>
 #include <chrono>
 #include <iostream>
 using namespace mixed_moe;
@@ -10,8 +13,9 @@ double elapsed(Clock::time_point start) {
 
 int main(int argc,char** argv) try {
     bool fp8=false,a4=false;
-    if (argc<4) throw std::invalid_argument("expected CHECKPOINT LAYOUT SLOTS [--kv-e4m3] [--moe-a4]");
-    for (int i=4;i<argc;++i) {
+    const bool installed=argc==6 && std::string(argv[3])=="--execution";
+    if (argc<4) throw std::invalid_argument("expected CHECKPOINT LAYOUT (SLOTS [--kv-e4m3] [--moe-a4] | --execution PLUGIN.json GPU_UUID)");
+    for (int i=4;!installed && i<argc;++i) {
         if (std::string(argv[i])=="--kv-e4m3" && !fp8) fp8=true;
         else if (std::string(argv[i])=="--moe-a4" && !a4) a4=true;
         else throw std::invalid_argument("invalid replay flag");
@@ -20,27 +24,55 @@ int main(int argc,char** argv) try {
     const Layout layout(argv[1],std::string(argv[2])=="-" ? "" : argv[2]);
     std::cerr<<"Layout "<<elapsed(started)<<" ms\n";
     const auto config=Json::parse(std::ifstream(fs::path(argv[1])/"config.json"));
+    Execution profile{2048,32,0};
+    if (installed) {
+        auto options=Json::parse(std::ifstream(argv[4]));
+        if (!options.contains("execution")) throw std::invalid_argument("missing execution plan");
+        profile=execution(options);
+        fp8=profile.fp8_kv;
+        a4=profile.a4_prefill;
+    } else profile.slots=std::stoul(argv[3]);
     if (fp8) TextDecoder::validate_kv(layout,config);
     const auto& text=config.at("text_config");
-    unsigned slots=std::stoul(argv[3]);
-    TextDecoder model(layout,text,slots,0,0,fp8);
-    TextDecoder::Session session(model,2048);
-    std::cerr<<"Ready "<<elapsed(started)<<" ms\n";
+    muxrt::CudaFixedPool pool(muxrt::CudaFixedPool::Lifetime::LoadOnly);
+    std::optional<LoadMemory> load;
+    std::string domain;
+    uint64_t peak=0;
+    if (installed) {
+        checked(cudaSetDeviceFlags(cudaDeviceScheduleYield));
+        domain=std::string("cuda:")+argv[5];
+        peak=muxrt::CudaFixedPool::resident_mib(profile.resident_bytes())+16+128;
+        pool.prepare({{"domain",domain},{"peak_mib",peak},{"outside_pool_mib",192}});
+        load.emplace(pool);
+    }
+    TextDecoder model(layout,text,profile.slots,profile.fixed_per_layer,profile.host_slots,
+                      fp8,profile.chunk,profile.first_route);
+    TextDecoder::Session session(model,profile.context);
     std::unique_ptr<TextDecoder::Session> reference;
+    if (installed) {
+        reference=std::make_unique<TextDecoder::Session>(model,profile.context);
+        load.reset();
+        std::cerr<<pool.ready(Json{{domain,peak}})<<std::endl;
+    }
+    std::cerr<<"Ready "<<elapsed(started)<<" ms\n";
     std::string line;
     while (std::getline(std::cin,line)) try {
         auto request=Json::parse(line);
         auto& prompt=request.at("input_ids");
         auto& limit=request.at("max_new_tokens");
-        if (!prompt.is_array() || prompt.empty() || prompt.size()>2048 || !limit.is_number_unsigned() ||
-            limit<1 || limit>2049-prompt.size()) throw std::invalid_argument("invalid request length");
+        if (!prompt.is_array() || prompt.empty() || prompt.size()>profile.context || !limit.is_number_unsigned() ||
+            limit<1 || limit>profile.context+1-prompt.size()) throw std::invalid_argument("invalid request length");
         for (auto& t:prompt) if (!t.is_number_unsigned() || t>=248320)
             throw std::invalid_argument("invalid input ID");
+        const auto width=request.value("step",Json(profile.chunk));
+        if (!width.is_number_unsigned() || width<1 || width>profile.chunk)
+            throw std::invalid_argument("invalid chunk");
+        const size_t step=width.get<unsigned>();
         auto ids=prompt.get<std::vector<uint32_t>>();
         unsigned count=limit.get<unsigned>();
         auto history=ids;
         bool verify=request.value("verify_recompute",false);
-        if (verify && !reference) reference=std::make_unique<TextDecoder::Session>(model,2048);
+        if (verify && !reference) reference=std::make_unique<TextDecoder::Session>(model,profile.context);
         Json result=Json::object();
         auto begin=Clock::now();
         auto loads=model.cache().loads(),hits=model.cache().hits();
@@ -48,8 +80,6 @@ int main(int argc,char** argv) try {
         for (unsigned i=0;i<count;++i) {
             auto start=Clock::now();
             std::vector<float> scores;
-            size_t step=request.value("step",32u);
-            if (!step || step>32) throw std::invalid_argument("invalid chunk");
             for (size_t j=0;j<ids.size();j+=step) {
                 const bool emit=j+step>=ids.size();
                 scores=model.forward(session,ids.data()+j,std::min(step,ids.size()-j),a4 && i==0,emit);
@@ -60,9 +90,12 @@ int main(int argc,char** argv) try {
                 // Preserve the prompt boundary when replaying A16 decode history.
                 auto all=model.forward(*reference,history.data(),a4 ? prompt.size() : history.size(),a4);
                 if (a4 && i) all=model.forward(*reference,history.data()+prompt.size(),i);
-                if (all!=scores || reference->position()!=session.position())
+                if (all.size()!=248320 || scores.size()!=all.size() ||
+                    std::memcmp(all.data(),scores.data(),scores.size()*sizeof(float)) ||
+                    reference->position()!=session.position())
                     throw std::runtime_error("incremental logits differ from full recomputation");
                 result["verified_positions"]=i+1;
+                result["verified_width"]=scores.size();
             }
             auto best=std::max_element(scores.begin(),scores.end());
             ids.assign(1,uint32_t(best-scores.begin()));

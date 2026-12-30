@@ -387,6 +387,47 @@ static void check_pages(const Layout& layout,int fail_after) {
     if (cache.restores()!=20) throw std::runtime_error("missing page restores");
 }
 
+static void check_scatter(const Layout& layout,const fs::path& config) {
+    Shard file(config);
+    char expected[12],actual[12];
+    file.read(expected,3,sizeof(expected));
+    iovec parts[]={{actual+7,5},{actual,7}};
+    file.scatter(3,parts,2);
+    if (std::memcmp(expected,actual+7,5) || std::memcmp(expected+5,actual,7))
+        throw std::runtime_error("scatter reordered file data");
+    // EOF at a slice boundary and inside either slice must all fail.
+    for (size_t available : {2u,5u,8u}) {
+        iovec short_read[]={{actual,5},{actual+5,7}};
+        try {
+            file.scatter(fs::file_size(config)-available,short_read,2);
+        } catch (const std::runtime_error&) { continue; }
+        throw std::runtime_error("accepted short scatter read");
+    }
+    std::vector<uint8_t> packed(3*(524288+65536)),reference(packed.size());
+    for (unsigned layer : {0u,9u,19u,27u,39u}) {
+        const auto key="model.language_model.layers."+std::to_string(layer)+".mlp.experts.255.";
+        ExpertReader reader{packed};
+        auto expert=reader.load(layout,key,2048,512);
+        size_t offset=0;
+        auto compare=[&](const Tensor& t,const uint8_t* ptr) {
+            if (ptr!=packed.data()+offset || t.bytes>packed.size()-offset)
+                throw std::runtime_error("wrong expert destination");
+            t.read(reference.data()+offset,0,t.bytes);
+            offset+=t.bytes;
+        };
+        auto projection=[&](const char* name,const Projection& p) {
+            const auto& matrix=layout.matrix(key+name+"_proj.weight");
+            compare(*matrix.weight,p.values);
+            compare(*matrix.blocks,p.scales);
+        };
+        projection("gate",expert.gate);
+        projection("up",expert.up);
+        projection("down",expert.down);
+        if (offset!=packed.size() || packed!=reference)
+            throw std::runtime_error("scatter changed expert bytes");
+    }
+}
+
 static void check_read_queue(const Layout& layout) {
     const std::string root="model.language_model.layers.19.mlp.experts.";
     const auto a=root+"0.",b=root+"1.",bad=root+"256.";
@@ -423,6 +464,7 @@ static void check_read_queue(const Layout& layout) {
 int main(int argc,char** argv) try {
     if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
     const Layout layout(argv[1],argv[2]);
+    check_scatter(layout,fs::path(argv[1])/"config.json");
     check_read_queue(layout);
     for (int fail : {0,1,-1}) check_pages(layout,fail);
     ExpertCache cache(layout,2048,512,8);

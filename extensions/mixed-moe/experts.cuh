@@ -34,11 +34,39 @@ struct Expert {
 struct ExpertReader {
     std::vector<uint8_t>& bytes;
     size_t offset=0;
+    struct Slice { const Tensor* tensor; uint8_t* dest; };
+    Slice slices[6]{};
+    unsigned count=0;
+    // Matrix validation establishes all sizes and reads the scalar gains.
+    // Keep the packed GPU order, but fetch adjacent ranges together.
+    Expert load(const Layout& layout,const std::string& key,unsigned hidden,unsigned width) {
+        auto result=Expert::load(*this,layout,key,hidden,width,Encoding::NVFP4);
+        if (offset!=bytes.size() || count!=6) throw std::logic_error("incomplete expert read");
+        std::sort(slices,slices+count,[](const Slice& a,const Slice& b) {
+            if (a.tensor->source!=b.tensor->source)
+                return std::less<const Shard*>{}(a.tensor->source,b.tensor->source);
+            return a.tensor->offset<b.tensor->offset;
+        });
+        for (unsigned i=0;i<count;) {
+            const Tensor& first=*slices[i].tensor;
+            iovec parts[6];
+            int n=0;
+            size_t end=first.offset;
+            do {
+                const auto& slice=slices[i++];
+                parts[n++]={slice.dest,slice.tensor->bytes};
+                end+=slice.tensor->bytes;
+            } while (i<count && slices[i].tensor->source==first.source && slices[i].tensor->offset==end);
+            first.source->scatter(first.offset,parts,n);
+        }
+        return result;
+    }
     Projection mixed(const Matrix& m,unsigned rows,unsigned cols,Encoding kind) {
         return Upload::read_mixed(m,rows,cols,kind,[this](const Tensor& t) {
             if (t.bytes>bytes.size()-offset) throw std::length_error("packed expert overflow");
             auto dest=bytes.data()+offset;
-            t.read(dest,0,t.bytes);
+            if (count==6) throw std::length_error("too many expert slices");
+            slices[count++]={&t,dest};
             offset+=t.bytes;
             return dest;
         });
@@ -198,9 +226,7 @@ public:
         job.ready=std::async(std::launch::async|std::launch::deferred,
                             [&layout=layout_,hidden=hidden_,width=width_,&bytes=job.bytes,key] {
             ExpertReader reader{bytes};
-            auto result=Expert::load(reader,layout,key,hidden,width,Encoding::NVFP4);
-            if (reader.offset!=bytes.size()) throw std::logic_error("incomplete expert read");
-            return result;
+            return reader.load(layout,key,hidden,width);
         });
         return true;
     }
@@ -245,9 +271,15 @@ public:
             victim.projections=image.view.rebase(image.data(),victim.upload.base());
             ++restores_;
         } else {
-            if (job) {
-                staging_.swap(job->bytes);
-                reads_[job->lane].swap(job->bytes);
+            if (slot_bytes()<=(8u<<20)) {
+                if (job) {
+                    staging_.swap(job->bytes);
+                    reads_[job->lane].swap(job->bytes);
+                } else {
+                    staging_.resize(slot_bytes());
+                    ExpertReader reader{staging_};
+                    prepared=reader.load(layout_,key,hidden_,width_);
+                }
                 victim.upload.restore(staging_);
                 victim.projections=prepared.rebase(staging_.data(),victim.upload.base());
             } else {

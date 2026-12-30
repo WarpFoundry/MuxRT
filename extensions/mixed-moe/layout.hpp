@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <system_error>
 #include <unistd.h>
+#include <sys/uio.h>
 
 namespace mixed_moe {
 using Json = nlohmann::json;
@@ -27,6 +28,27 @@ public:
     // This is only a hint. The checked positional read remains mandatory.
     void prefetch(size_t offset,size_t bytes) const {
         (void)::posix_fadvise(fd_,static_cast<off_t>(offset),static_cast<off_t>(bytes),POSIX_FADV_WILLNEED);
+    }
+    // Consume a contiguous file extent into disjoint destinations. The
+    // caller supplies a private, nonempty list of nonempty slices.
+    void scatter(size_t offset,iovec* parts,int count) const {
+        while (count>0) {
+            auto n=::preadv(fd_,parts,count,static_cast<off_t>(offset));
+            if (n<0 && errno==EINTR) continue;
+            if (n<0) throw std::system_error(errno,std::generic_category(),"tensor scatter read");
+            if (!n) throw std::runtime_error("incomplete tensor scatter read");
+            offset+=n;
+            auto left=static_cast<size_t>(n);
+            while (count && left>=parts->iov_len) {
+                left-=parts->iov_len;
+                ++parts;
+                --count;
+            }
+            if (left) {
+                parts->iov_base=static_cast<char*>(parts->iov_base)+left;
+                parts->iov_len-=left;
+            }
+        }
     }
     void read(void* dst, size_t offset, size_t bytes) const {
         auto* out=static_cast<char*>(dst);

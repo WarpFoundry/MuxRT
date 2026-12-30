@@ -58,16 +58,10 @@ struct Projection {
 class Upload {
     Buffer<uint8_t> bytes_;
     size_t capacity_, offset_=0;
-    bool deferred_=false;
     std::vector<uint8_t>& staging_;
     const uint8_t* copy(const Tensor& t) {
         if (t.bytes>capacity_-offset_) throw std::length_error("projection storage exhausted");
         auto* out=bytes_.data()+offset_;
-        if (deferred_) {
-            t.read(staging_.data()+offset_,0,t.bytes);
-            offset_+=t.bytes;
-            return out;
-        }
         for (size_t start=0;start<t.bytes;) {
             auto n=std::min<size_t>(8u<<20,t.bytes-start);
             staging_.resize(n);
@@ -80,7 +74,6 @@ class Upload {
     }
 public:
     Upload(size_t capacity, std::vector<uint8_t>& staging): bytes_(capacity), capacity_(capacity), staging_(staging) {}
-    // A small cache slot can stage all projections before one H2D transfer.
     // Keep large allocations on the bounded streaming path.
     const uint8_t* base() const { return bytes_.data(); }
     template<class Bytes>
@@ -91,13 +84,9 @@ public:
     }
     void begin_slot() {
         offset_=0;
-        deferred_=capacity_<=(8u<<20);
-        if (deferred_) staging_.resize(capacity_);
     }
     void finish_slot() {
         if (offset_!=capacity_) throw std::logic_error("incomplete slot");
-        if (deferred_) checked(cudaMemcpy(bytes_.data(),staging_.data(),offset_,cudaMemcpyHostToDevice));
-        deferred_=false;
     }
     template<class T> const T* parameter(const Tensor& t,const std::vector<size_t>& shape) {
         static_assert(std::is_same_v<T,float> || std::is_same_v<T,__nv_bfloat16>);

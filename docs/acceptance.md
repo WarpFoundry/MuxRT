@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**BF16 激活的专家分组（2026-12-30）**　[原始权重与两种运行顺序](../replays/evidence/graph-checkpoint/qwen4-fp4-local/routed-batches/)中，512 Token 首 Token 延迟分别降低 21.7% 和 17.7%。新旧 W4A16 版本 768 题的响应文件逐字节一致。与 A4 相比两组总分相同，但各有 35 题仅一方答对。对照本地 Flare 已知差异，仍至少漏掉 15 题，未通过验收。
+
 **本机独立导出（2026-12-30）**　[Flare 开发版复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/local-greedy/)已跑通 2,048 Token 上下文、关闭投机与前缀复用的 top-k 1 推理。30,720 个专家矩阵的 FP4 编码和块尺度与原分片一致。两个固定输入各重复 12 次均出现不同答案。开发集和留出集分别有 16、17 题仅该版本答对。两端预填充激活设置不同，尚无可用于发布的同条件结论。
 
 **原始候选排名（2026-12-29）**　[两端前五名对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/raw-rankings/)显示，Flare 原始最高分答对而 MuxRT 漏掉的 37 题中，正确答案在 MuxRT 排第二、第三、第五及前五以外的分别为 24、7、1、5 题，均无首位并列。与旧版 BF16 缓存和 W4A16 激活记录交叉核对，两种方案共同漏掉 18 题。签名部署仍不支持同条件对照。

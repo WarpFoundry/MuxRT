@@ -215,3 +215,29 @@ done > flare-probe.jsonl
 target/release/q4-speed probe-muxrt 5 "$HOST" "$DEPLOY_DIR" > muxrt-probe.jsonl
 bash probe-report.sh flare-probe.jsonl muxrt-probe.jsonl
 ```
+
+### Request-level Linux pressure counters
+
+Set `MUXRT_PROBE_SCOPE=1` only with `probe-muxrt` in a dedicated
+cgroup v2 scope. The Rust client samples before the request timer
+starts and after it stops. No model or worker changes are needed.
+
+```sh
+systemd-run --user --scope --quiet -p MemoryMax=18G -p MemorySwapMax=512M \
+    env MUXRT_PROBE_SCOPE=1 "$CLIENT" probe-muxrt 5 "$HOST" "$DEPLOYMENT" >run.jsonl
+```
+
+Each row adds `scope.before` and `scope.after`. The client reads
+memory.stat, CPU usage and cumulative CPU, memory and I/O pressure
+from the scope. Stall totals are microseconds with at least one task
+waiting. They can overlap each other and GPU work. Current memory and
+swap counts and anonymous and file-backed memory are bytes. Page
+scans, refaults and major faults are counts. The kernel can batch updates.
+
+Process read counters sum /proc/PID/io across direct scope members,
+including the client. They are comparable only with stable membership.
+`read_bytes` counts storage reads charged to processes, including
+read-ahead. `rchar` includes cached reads and pipes. Neither identifies
+a particular tensor. The client stores no PID or cgroup path. Use a
+dedicated transient scope with readable counters and no unrelated work.
+Collection errors fail the opt-in diagnostic. Normal runs omit these fields.

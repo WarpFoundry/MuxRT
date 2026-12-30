@@ -10,6 +10,7 @@ use std::{
 };
 mod device;
 mod report;
+mod scope;
 
 fn prompts() -> Result<Vec<Value>> {
     let raw =
@@ -222,16 +223,26 @@ fn capture(
 ) -> Result<()> {
     ensure!(round < 8);
     let panel = prompts()?;
+    let scope = if engine == "probe-muxrt"
+        && std::env::var_os("MUXRT_PROBE_SCOPE").as_deref() == Some(std::ffi::OsStr::new("1"))
+    {
+        Some(scope::Scope::open()?)
+    } else {
+        None
+    };
     for i in indices(round) {
         let prompt = &panel[i];
+        let before = scope.as_ref().map(scope::Scope::read).transpose()?;
         let begin = now()?;
         let result = run(prompt, i.to_string()).with_context(|| format!("{engine} sample {i}"))?;
         validate_scores(&result)?;
-        writeln!(
-            output,
-            "{}",
-            json!({"engine":engine,"round":round,"sample":i,"warmup":i<6,"prompt":prompt,"begin_ns":begin,"end_ns":now()?,"result":result})
-        )?;
+        let end = now()?;
+        let after = scope.as_ref().map(scope::Scope::read).transpose()?;
+        let mut row = json!({"engine":engine,"round":round,"sample":i,"warmup":i<6,"prompt":prompt,"begin_ns":begin,"end_ns":end,"result":result});
+        if let Some(before) = before {
+            row["scope"] = json!({"before":before,"after":after});
+        }
+        writeln!(output, "{}", row)?;
     }
     Ok(())
 }

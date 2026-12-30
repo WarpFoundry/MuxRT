@@ -62,3 +62,66 @@ without restarting. Use the development split for the cycle. The seven
 prompts repeated twelve times each all showed different score vectors.
 Three prompts changed their emitted ID. Run `bash check.sh` here to
 rebuild the comparison from raw ID pairs and validate the cycle.
+
+## Five alternating rounds
+
+On one RTX 5060 Ti, each engine took five turns in a fresh process,
+starting with MuxRT in rounds 0, 2 and 4 and Flare in rounds 1 and 3.
+Every turn used the same two warmups and one timed request per length.
+Each request generated 16 tokens. Both used a 2048-token context, one
+session, no prefix reuse, zero drafts, temperature 1, top-k 1 and top-p 1.
+The original input manifest passed again after the last process stopped.
+The scale mismatch above prevents treating these results as acceptance.
+
+Medians below use the [untraced client](pairs/report.json) for TTFT and
+decode over the next 15 intervals. GPU spans come from a [separate
+five-round CUPTI run](device/prefill.json). Each pair is MuxRT / Flare.
+
+| Prompt tokens | GPU prefill ms | Client TTFT ms | Decode tokens/s |
+|---:|---:|---:|---:|
+| 16 | 194.86 / 98.39 | 192.77 / 106.50 | 47.04 / 54.59 |
+| 128 | 638.28 / 160.44 | 714.35 / 156.71 | 46.08 / 55.45 |
+| 512 | 2000.22 / 276.13 | 1986.48 / 281.97 | 51.12 / 57.40 |
+
+The clients use different transports. Flare returns five scores to
+verify ties while MuxRT returns the emitted token's score. The generated
+sequences differed in 11 of 15 untraced timed pairs. Different continuations
+can change decode work. Neither this difference nor launch-to-launch
+variation is removed by the median.
+
+Peak sampled process VRAM was 14,276 / 15,474 MiB. Peak sampled RSS was
+2,918 / 19,346 MiB. The [250 ms samples](pairs/resources.json) include
+MuxRT's client and descendants and Flare's service process tree. Five MuxRT
+samples had incomplete process reads. Peak values use complete samples only.
+The host grant and tier placement differ. Flare allocated a 16.88 GiB RAM
+pool for offloaded experts.
+
+### What the traces show
+
+At 512 tokens MuxRT recorded a median 69,022 kernel launches and 843 MiB
+of host-to-device transfers. Flare recorded 2,413 launches and 2,408 MiB.
+Median GPU busy time was 1,439 / 251 ms. Median gaps between activities
+totaled 569 / 25 ms. These are independent medians. Waiting alone cannot
+explain the prefill gap. Inspect the grouped expert waves, projection
+tiles and their launch counts together before adjusting cache quotas.
+Activity includes copies and waiting kernels. A kernel launch count alone
+cannot establish causation.
+
+### Repeat the measurements
+
+Build the [Rust client and observer](../../../../benchmarks/decoder_panel/q4-speed/)
+and use the [A16 worker plan](../routed-batches/a16.json) with the original
+shards. Launch each Flare turn as above. Run the observer on the MuxRT
+client PID or Flare server PID and descendants. Each turn runs in a user
+scope with 24 GiB memory and 1 GiB swap limits. Stop the server before
+changing engines. For device captures inject the same CUDA tracer into
+each worker as described in the client documentation.
+
+Run `bash check-speed.sh /path/to/q4-speed` here to regenerate both client
+reports and the paired device comparison. Each directory contains ordered
+client records in `jsonl.gz`, process samples in `resources.gz`, Flare
+snapshots and startup excerpts. Hardware UUIDs are replaced with GPU-0.
+The numbered TSV files cover all activity overlapping the interval from
+the first measured start to the last measured arrival per turn. They
+exclude warmup and startup. The device report regenerated from these
+slices matches the report from the full traces byte for byte.

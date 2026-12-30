@@ -132,7 +132,7 @@ static void check_quad(unsigned cols,unsigned offset) {
         // addresses as the vector test. Compare the original reduction.
         const unsigned m=rows-1;
         p.rows=m;
-        std::vector<__nv_bfloat16> batch(tile_rows*cols);
+        std::vector<__nv_bfloat16> batch(grid_rows*cols);
         Vec activations(batch.size());
         for (unsigned i=0;i<batch.size();++i) {
             batch[i]=input[(i+17*(i/cols))%cols];
@@ -156,8 +156,38 @@ static void check_quad(unsigned cols,unsigned offset) {
         Projection narrow=p;
         narrow.rows=3;
         narrow.global=0.125f;
-        Buffer<float> scratch(batch.size()),outputs(tile_rows*2*(m+3));
-        Vec separate(tile_rows*2*(m+3)),joint(separate.size());
+        Buffer<float> scratch(batch.size()),outputs(grid_rows*2*(m+3));
+        Vec separate(grid_rows*2*(m+3)),joint(separate.size());
+        // Independent launches are the oracle for the second grid axis.
+        // Narrow targets and wide targets have different output strides.
+        for (unsigned n : {2*tile_rows,3*tile_rows,grid_rows}) {
+            auto first=outputs.data();
+            auto next=first+3*n;
+            const auto size=size_t(n)*(m+3)*sizeof(float);
+            for (unsigned r=0;r<n;r+=tile_rows) {
+                auto src=bx.data()+r*cols;
+                tile_project<kind>(narrow,src,first+r*3,scratch.data(),tile_rows);
+                tile_project<kind>(p,src,next+r*m,scratch.data(),tile_rows);
+            }
+            checked(cudaMemcpy(separate.data(),first,size,cudaMemcpyDeviceToHost));
+            for (bool grouped : {false,true}) {
+                checked(cudaMemset(first,0xff,size));
+                if (grouped) fanout<kind>(bx.data(),scratch.data(),n,{{narrow,first},{p,next}});
+                else {
+                    tile_project<kind>(narrow,bx.data(),first,scratch.data(),n);
+                    tile_project<kind>(p,bx.data(),next,scratch.data(),n);
+                }
+                checked(cudaMemcpy(joint.data(),first,size,cudaMemcpyDeviceToHost));
+                if (std::memcmp(joint.data(),separate.data(),size))
+                    throw std::runtime_error("projection grid changed output bits");
+            }
+        }
+        for (unsigned n : {0u,tile_rows+1,grid_rows+tile_rows}) {
+            try {
+                tile_project<kind>(p,bx.data(),outputs.data(),scratch.data(),n);
+                throw std::runtime_error("invalid grid accepted");
+            } catch (const std::invalid_argument&) {}
+        }
         if constexpr (kind==Encoding::MXFP8) {
             if (channel_threads(p,br.data())!=(offset ? 128u : 64u) ||
                 channel_threads(p,br.data()+1)!=128)

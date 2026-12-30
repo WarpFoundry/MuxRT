@@ -29,8 +29,8 @@ class TextDecoder {
     ExpertCache cache_;
     std::vector<uint8_t> staging_;
     Upload resident_;
-    Work work_;
     RoutedRows routed_{chunk,2048,8,512};
+    Work work_{routed_.values.data(),size_t(chunk)*routed_.hidden*routed_.k};
     std::deque<TextLayer> layers_;
     std::unique_ptr<PLE> ple_;
     std::unique_ptr<Mixer> final_;
@@ -182,8 +182,8 @@ private:
             auto& layer=layers_[i];
             if (i==1 && pending.valid()) lookup=pending.get();
             const bool last=i+1==layers_.size();
-            for (size_t r=0;r<rows;r+=tile_rows) {
-                unsigned n=std::min<size_t>(tile_rows,rows-r);
+            for (unsigned r=0,n=0;r<rows;r+=n) {
+                n=projection_span(rows-r,w.capacity);
                 B* x=residual_.data()+r*8192;
                 int pos=int(s.position_+r);
                 if (i==1) ple_->apply(w,x,s.taps_.data(),pos,lookup,r,n);
@@ -194,7 +194,7 @@ private:
                 // No later layer consumes unrequested final residuals.
                 if (last && (!readout || r+n<rows)) continue;
                 unsigned skip=last ? n-1 : 0;
-                inject<<<dim3(32,n-skip),256>>>(x+skip*8192,w.result.data()+skip*2048,w.gains.data()+skip*4,2048,4);
+                inject<<<dim3(32,n-skip),256>>>(x+skip*8192,w.result+skip*2048,w.gains+skip*4,2048,4);
                 layer.mlp_mix.apply(w,x+skip*8192,n-skip,inputs_.data()+(r+skip)*2048,gains_.data()+(r+skip)*4);
             }
             if (layer.linear) ++linear; else ++full;
@@ -208,7 +208,7 @@ private:
         }
         if (readout) {
             final_->apply(w,residual_.data()+(rows-1)*8192);
-            project(head_,w.mixed.data(),logits_.data(),w.scratch.data());
+            project(head_,w.mixed,logits_.data(),w.scratch);
         }
         s.position_+=rows;
         s.history_=std::move(lookup.next);

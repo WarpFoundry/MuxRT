@@ -531,8 +531,19 @@ class SparseLayer {
         auto gate=scratch.pair.data();
         auto rounded=scratch.rounded.data();
         auto mid=scratch.mid.data();
-        for (unsigned row=0;row<rows;row+=tile_rows) {
-            unsigned n=std::min(tile_rows,rows-row);
+        // Ranking has finished and routed outputs have not been written yet.
+        // Both branches run on the same stream, so the next wave can reuse values.
+        const size_t stride=2ull*width+std::max(hidden_,width)+width/2;
+        unsigned capacity=ExpertWave::limit;
+        auto available=grid_capacity(size_t(scratch.capacity)*hidden_*k_/stride);
+        if (rows>capacity && available>capacity) {
+            capacity=available;
+            gate=scratch.values.data();
+            rounded=gate+2*capacity*width;
+            mid=reinterpret_cast<__nv_bfloat16*>(rounded+capacity*std::max(hidden_,width));
+        }
+        for (unsigned row=0,n=0;row<rows;row+=n) {
+            n=projection_span(rows-row,capacity);
             auto in=x+size_t(row)*hidden_;
             auto up=gate+n*width;
             fanout<Encoding::MXFP8>(in,rounded,n,{{shared_.gate,gate},{shared_.up,up}});
@@ -630,7 +641,7 @@ public:
             checked(cudaGetLastError());
             checked(cudaMemcpy(winners.data(),scratch.weights.data(),winners.size()*sizeof(unsigned),cudaMemcpyDeviceToHost));
         }
-        if (!winners.empty()) shared_rows(x,out,rows,scratch);
+        shared_rows(x,out,rows,scratch);
         size_t slot_index=0;
         for (size_t i=0;i<rows;++i) {
             if (winners.empty()) {
@@ -721,7 +732,6 @@ public:
         if (scratch.prefer_wide(rows,count_,a4))
             dispatch(PrefillWave{});
         else dispatch(ExpertWave{});
-        if (winners.empty()) shared_rows(x,out,rows,scratch);
         if (single) {
             // Launch arguments carry one row directly, avoiding a blocking
             // H2D between the independent shared and routed branches.

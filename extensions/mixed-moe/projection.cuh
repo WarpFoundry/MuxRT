@@ -310,6 +310,17 @@ __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* round
 // Reuse each decoded weight across a full tile. Keep the original
 // per-token FMA and warp reduction order, including on a short tail.
 constexpr unsigned tile_rows=8;
+constexpr unsigned grid_rows=128;
+inline unsigned grid_capacity(size_t available) {
+    return unsigned(std::min<size_t>(grid_rows,available))/tile_rows*tile_rows;
+}
+inline unsigned projection_span(unsigned remaining,unsigned capacity) {
+    auto n=std::min(remaining,capacity);
+    return n<tile_rows ? n : n-n%tile_rows;
+}
+inline bool valid_span(unsigned n) {
+    return n && n<=grid_rows && (n<tile_rows || n%tile_rows==0);
+}
 // Each block handles four channels. A lane owns two adjacent
 // columns from the same MXFP8 scale block, retaining both FMA chains.
 __device__ inline void paired_channels(Projection p,const float* in,float* out,unsigned block) {
@@ -422,7 +433,9 @@ __device__ inline void channel_block(Projection p,const __nv_bfloat16* in,const 
 }
 template<Encoding kind,unsigned channels>
 __global__ void channel_tile(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
-    channel_block<kind,channels>(p,in,rounded,out,blockIdx.x);
+    unsigned offset=blockIdx.y*tile_rows;
+    if constexpr (kind==Encoding::MXFP8) rounded+=offset*p.cols;
+    channel_block<kind,channels>(p,in+offset*p.cols,rounded,out+offset*p.rows,blockIdx.x);
 }
 __host__ __device__ inline bool wide_tile(unsigned rows) {
     return rows>=512 && rows%4==0;
@@ -436,10 +449,10 @@ __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* round
 }
 template<Encoding kind>
 inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
-    if (rows==tile_rows && wide_tile(p.rows))
-        channel_tile<kind,4><<<p.rows/4,channel_threads(p,scratch)>>>(p,in,scratch,out);
-    else if (rows==tile_rows)
-        tile_dot<kind,tile_rows><<<p.rows,128>>>(p,in,scratch,out);
+    if (rows>=tile_rows && wide_tile(p.rows))
+        channel_tile<kind,4><<<dim3(p.rows/4,rows/tile_rows),channel_threads(p,scratch)>>>(p,in,scratch,out);
+    else if (rows>=tile_rows)
+        tile_dot<kind,tile_rows><<<dim3(p.rows,rows/tile_rows),128>>>(p,in,scratch,out);
     else if (p.cols%4==0)
         tile_dot<kind,1><<<dim3(quad_grid(p.rows),rows),128>>>(p,in,scratch,out);
     else matvec<kind><<<dim3(p.rows,rows),128>>>(p,in,scratch,out);
@@ -448,7 +461,7 @@ inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,flo
 
 template<Encoding kind>
 inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
-    if (p.encoding!=kind || !rows || rows>tile_rows) throw std::invalid_argument("invalid projection tile");
+    if (p.encoding!=kind || !valid_span(rows)) throw std::invalid_argument("invalid projection tile");
     if constexpr (kind==Encoding::MXFP8)
         mx_activation<<<(rows*p.cols+127)/128,128>>>(in,scratch,rows*p.cols);
     prepared_project<kind>(p,in,out,scratch,rows);
@@ -488,8 +501,12 @@ __global__ void joint_tile(const __grid_constant__ Fanout<N> group,const __nv_bf
         if (wide_tile(t.p.rows)!=wide) continue;
         unsigned blocks=wide ? t.p.rows/4 : t.p.rows;
         if (block<blocks) {
-            if constexpr (wide) channel_block<kind,4>(t.p,in,rounded,t.out,block);
-            else dot_row<kind,false,tile_rows>(t.p,in,rounded,t.out,block);
+            unsigned offset=blockIdx.y*tile_rows;
+            if constexpr (kind==Encoding::MXFP8) rounded+=offset*t.p.cols;
+            auto dst=t.out+offset*t.p.rows;
+            in+=offset*t.p.cols;
+            if constexpr (wide) channel_block<kind,4>(t.p,in,rounded,dst,block);
+            else dot_row<kind,false,tile_rows>(t.p,in,rounded,dst,block);
             return;
         }
         block-=blocks;
@@ -503,10 +520,10 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
     Fanout<N> group;
     for (unsigned i=0;i<N;++i) {
         auto t=targets[i];
-        if (t.p.encoding!=kind || t.p.cols!=cols || !rows || rows>tile_rows)
+        if (t.p.encoding!=kind || t.p.cols!=cols || !valid_span(rows))
             throw std::invalid_argument("incompatible projection group");
         group.items[i]=t;
-        if (rows!=tile_rows) blocks+=quad_grid(t.p.rows);
+        if (rows<tile_rows) blocks+=quad_grid(t.p.rows);
         else if (wide_tile(t.p.rows)) {
             wide+=t.p.rows/4;
             threads=std::max(threads,channel_threads(t.p,scratch));
@@ -515,9 +532,9 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
     }
     if constexpr (kind==Encoding::MXFP8)
         mx_activation<<<(rows*cols+127)/128,128>>>(in,scratch,rows*cols);
-    if (rows==tile_rows) {
-        if (blocks) joint_tile<kind,false><<<blocks,128>>>(group,in,scratch);
-        if (wide) joint_tile<kind,true><<<wide,threads>>>(group,in,scratch);
+    if (rows>=tile_rows) {
+        if (blocks) joint_tile<kind,false><<<dim3(blocks,rows/tile_rows),128>>>(group,in,scratch);
+        if (wide) joint_tile<kind,true><<<dim3(wide,rows/tile_rows),threads>>>(group,in,scratch);
         checked(cudaGetLastError());
     } else if (cols%4) {
         for (auto t:targets) prepared_project<kind>(t.p,in,t.out,scratch,rows);

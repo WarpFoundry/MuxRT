@@ -3,13 +3,38 @@
 #include "lookup.hpp"
 
 namespace mixed_moe {
-// Adapter for the 4-stream, 2048-wide text checkpoint. The worker shares
-// temporary storage across layers, never across simultaneous launches.
+// Attention and expert dispatch alternate on one stream. Before routing,
+// borrow the unused expert output slab for several independent tiles.
+// Small grants retain the original single-tile allocation.
 struct Work {
-    Buffer<B> norm{8192*tile_rows}, mixed{2048*tile_rows}, temp{8192*tile_rows},
-              gated{8192*tile_rows}, context{4096*tile_rows};
-    Buffer<float> first{8192*tile_rows}, second{8192*tile_rows}, third{8192*tile_rows},
-                  scratch{8192*tile_rows}, result{2048*tile_rows}, gains{4*tile_rows};
+    static constexpr unsigned row_floats=3*8192/2+2048/2+4096/2+4*8192+2048+4;
+    const unsigned capacity;
+    std::unique_ptr<Buffer<float>> fallback;
+    B *norm,*mixed,*temp,*gated,*context;
+    float *first,*second,*third,*scratch,*result,*gains;
+    Work(float* slab,size_t floats)
+        : capacity(std::max(tile_rows,grid_capacity(floats/row_floats))) {
+        if (floats<size_t(capacity)*row_floats) {
+            fallback=std::make_unique<Buffer<float>>(capacity*row_floats);
+            slab=fallback->data();
+        }
+        static_assert(2*sizeof(B)==sizeof(float));
+        unsigned remaining=row_floats;
+        auto take=[&](unsigned width) {
+            if (width>remaining) throw std::logic_error("attention workspace overflow");
+            remaining-=width;
+            auto start=slab;
+            slab+=capacity*width;
+            return start;
+        };
+        norm=reinterpret_cast<B*>(take(8192/2));
+        mixed=reinterpret_cast<B*>(take(2048/2));
+        temp=reinterpret_cast<B*>(take(8192/2));
+        gated=reinterpret_cast<B*>(take(8192/2));
+        context=reinterpret_cast<B*>(take(4096/2));
+        first=take(8192); second=take(8192); third=take(8192);
+        scratch=take(8192); result=take(2048); gains=take(4);
+    }
 };
 struct Loader {
     const Layout& layout;
@@ -34,14 +59,14 @@ struct Mixer {
           up(l.dense(p+"input_mix_weight_up",8192,256)),
           gate(residual ? l.dense(p+"block_inject_weight",4,8192) : Projection{}) {}
     void apply(Work& w,const B* state,unsigned rows=1,B* mixed=nullptr,float* gains=nullptr) const {
-        group_norm<<<dim3(4,rows),256>>>(state,norm,w.norm.data(),2048);
+        group_norm<<<dim3(4,rows),256>>>(state,norm,w.norm,2048);
         if (gate.values)
-            fanout<Encoding::BF16>(w.norm.data(),nullptr,rows,
-                {{gate,gains ? gains : w.gains.data()},{down,w.first.data()}});
-        else tile_project<Encoding::BF16>(down,w.norm.data(),w.first.data(),nullptr,rows);
-        shrink_gate<<<rows,256>>>(w.first.data(),w.temp.data(),4);
-        tile_project<Encoding::BF16>(up,w.temp.data(),w.second.data(),nullptr,rows);
-        merge_groups<<<dim3(8,rows),256>>>(w.norm.data(),w.second.data(),mixed ? mixed : w.mixed.data(),2048,4);
+            fanout<Encoding::BF16>(w.norm,nullptr,rows,
+                {{gate,gains ? gains : w.gains},{down,w.first}});
+        else tile_project<Encoding::BF16>(down,w.norm,w.first,nullptr,rows);
+        shrink_gate<<<rows,256>>>(w.first,w.temp,4);
+        tile_project<Encoding::BF16>(up,w.temp,w.second,nullptr,rows);
+        merge_groups<<<dim3(8,rows),256>>>(w.norm,w.second,mixed ? mixed : w.mixed,2048,4);
     }
 };
 
@@ -63,15 +88,15 @@ struct Delta {
           conv(l.param<B>(p+"conv1d.weight",{8192,1,4})), rate(l.param<B>(p+"A_log",{32})),
           bias(l.param<B>(p+"dt_bias",{32})), norm(l.param<B>(p+"norm.weight",{128})) {}
     void apply(Work& w,RecurrentState& state,int pos,unsigned rows=1) const {
-        auto rates=w.third.data();
+        auto rates=w.third;
         auto biases=rates+32*rows;
-        fanout<Encoding::MXFP8>(w.mixed.data(),w.scratch.data(),rows,
-            {{a,rates},{b,biases},{qkv,w.first.data()},{z,w.second.data()}});
-        cast_bf<<<32*rows,256>>>(w.first.data(),w.temp.data());
-        causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp.data(),w.gated.data(),pos,8192,rows);
-        delta_span<<<32,128>>>(state.matrix.data(),w.gated.data(),rates,biases,rate,bias,norm,
-                              w.second.data(),w.context.data(),rows);
-        tile_project<Encoding::MXFP8>(out,w.context.data(),w.result.data(),w.scratch.data(),rows);
+        fanout<Encoding::MXFP8>(w.mixed,w.scratch,rows,
+            {{a,rates},{b,biases},{qkv,w.first},{z,w.second}});
+        cast_bf<<<32*rows,256>>>(w.first,w.temp);
+        causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp,w.gated,pos,8192,rows);
+        delta_span<<<32,128>>>(state.matrix.data(),w.gated,rates,biases,rate,bias,norm,
+                              w.second,w.context,rows);
+        tile_project<Encoding::MXFP8>(out,w.context,w.result,w.scratch,rows);
     }
 };
 struct KV {
@@ -84,9 +109,9 @@ struct Full {
     template<class T> void append(Work& w,KV& state,int pos,unsigned rows) const {
         auto* keys=reinterpret_cast<T*>(state.keys.data());
         auto* values=reinterpret_cast<T*>(state.values.data());
-        rotate_heads<<<dim3(2,rows),256>>>(w.second.data(),k_norm,keys+pos*512,256,pos,1.e7f);
-        cast_bf<<<2*rows,256>>>(w.third.data(),values+pos*512);
-        attention<<<dim3(16,rows),256>>>(w.temp.data(),w.first.data(),keys,values,pos+1,w.context.data());
+        rotate_heads<<<dim3(2,rows),256>>>(w.second,k_norm,keys+pos*512,256,pos,1.e7f);
+        cast_bf<<<2*rows,256>>>(w.third,values+pos*512);
+        attention<<<dim3(16,rows),256>>>(w.temp,w.first,keys,values,pos+1,w.context);
     }
     Projection q,k,v,out;
     const B *q_norm,*k_norm;
@@ -95,12 +120,12 @@ struct Full {
           v(l.mx(p+"v_proj",512,2048)), out(l.mx(p+"o_proj",2048,4096)),
           q_norm(l.param<B>(p+"q_norm.weight",{256})), k_norm(l.param<B>(p+"k_norm.weight",{256})) {}
     void apply(Work& w,KV& state,int pos,unsigned rows=1) const {
-        fanout<Encoding::MXFP8>(w.mixed.data(),w.scratch.data(),rows,
-            {{q,w.first.data()},{k,w.second.data()},{v,w.third.data()}});
-        rotate_heads<<<dim3(16,rows),256>>>(w.first.data(),q_norm,w.temp.data(),512,pos,1.e7f);
+        fanout<Encoding::MXFP8>(w.mixed,w.scratch,rows,
+            {{q,w.first},{k,w.second},{v,w.third}});
+        rotate_heads<<<dim3(16,rows),256>>>(w.first,q_norm,w.temp,512,pos,1.e7f);
         if (state.fp8) append<__nv_fp8_e4m3>(w,state,pos,rows);
         else append<B>(w,state,pos,rows);
-        tile_project<Encoding::MXFP8>(out,w.context.data(),w.result.data(),w.scratch.data(),rows);
+        tile_project<Encoding::MXFP8>(out,w.context,w.result,w.scratch,rows);
     }
 };
 
@@ -118,24 +143,24 @@ struct PLE {
           key(l.dense(p+"key_proj",8192,2048)), value(l.dense(p+"value_proj",2048,2048)) {}
     void apply(Work& w,B* state,B* history,int pos,const Lookup::Batch& batch,size_t row,unsigned rows) {
         const auto available=std::min(batch.weights.size()/1024,batch.scales.size()/128);
-        if (!rows || rows>tile_rows || row>available || rows>available-row)
+        if (!rows || rows>w.capacity || row>available || rows>available-row)
             throw std::out_of_range("invalid lookup payload");
         // Scratch is free until the next MX projection. Upload the two
         // contiguous spans once per tile, with no host repacking.
-        auto packed=reinterpret_cast<uint8_t*>(w.scratch.data());
+        auto packed=reinterpret_cast<uint8_t*>(w.scratch);
         auto scales=packed+1024*rows;
         checked(cudaMemcpy(packed,batch.weights.data()+1024*row,1024*rows,cudaMemcpyHostToDevice));
         checked(cudaMemcpy(scales,batch.scales.data()+128*row,128*rows,cudaMemcpyHostToDevice));
-        unpack_lookup<<<8*rows,256>>>(packed,scales,table.global_scale(),w.mixed.data());
-        fanout<Encoding::BF16>(w.mixed.data(),nullptr,rows,{{key,w.first.data()},{value,w.second.data()}});
-        cast_bf<<<32*rows,256>>>(w.first.data(),w.temp.data());
+        unpack_lookup<<<8*rows,256>>>(packed,scales,table.global_scale(),w.mixed);
+        fanout<Encoding::BF16>(w.mixed,nullptr,rows,{{key,w.first},{value,w.second}});
+        cast_bf<<<32*rows,256>>>(w.first,w.temp);
         dim3 groups(4,rows);
-        group_norm<<<groups,256>>>(w.temp.data(),key_norm,w.norm.data(),2048);
-        group_norm<<<groups,256>>>(state,query_norm,w.temp.data(),2048);
-        lookup_gate<<<groups,256>>>(w.norm.data(),w.temp.data(),w.second.data(),w.gated.data());
-        group_norm<<<groups,256>>>(w.gated.data(),conv_norm,w.norm.data(),2048);
-        causal_conv<3><<<32,256>>>(history,taps,w.norm.data(),w.temp.data(),pos,8192,rows);
-        add_lookup<<<32*rows,256>>>(state,w.gated.data(),w.temp.data());
+        group_norm<<<groups,256>>>(w.temp,key_norm,w.norm,2048);
+        group_norm<<<groups,256>>>(state,query_norm,w.temp,2048);
+        lookup_gate<<<groups,256>>>(w.norm,w.temp,w.second,w.gated);
+        group_norm<<<groups,256>>>(w.gated,conv_norm,w.norm,2048);
+        causal_conv<3><<<32,256>>>(history,taps,w.norm,w.temp,pos,8192,rows);
+        add_lookup<<<32*rows,256>>>(state,w.gated,w.temp);
         checked(cudaGetLastError());
     }
 };

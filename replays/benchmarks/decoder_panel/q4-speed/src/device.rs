@@ -193,6 +193,9 @@ fn measure(
         );
         let r = &row["result"];
         validate_scores(r)?;
+        if engine == "local-flare" {
+            validate_local_scores(r)?;
+        }
         let start = r["start_mono_ns"].as_u64().context("no monotonic origin")?;
         ensure!(last < start, "overlapping requests");
         let mut arrivals = vec![];

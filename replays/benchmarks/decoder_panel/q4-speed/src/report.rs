@@ -51,6 +51,9 @@ pub(super) fn analyze(rows: &[Value], local: bool) -> Result<Value> {
                 let end = row["end_ns"].as_u64().context("missing end")?;
                 let r = &row["result"];
                 let [first, decode] = windows(r)?;
+                if engine == "local-flare" {
+                    validate_local_scores(r)?;
+                }
                 ensure!(
                     last <= begin && begin < end && end - begin >= first + decode,
                     "overlap or bad clock"
@@ -130,12 +133,19 @@ mod tests {
         for row in &mut local {
             if row["engine"] == "flare" {
                 row["engine"] = json!("local-flare");
+                row["result"]["top_logprobs"] = json!(vec![
+                    json!({"token_id:1":-0.5,"token_id:2":-0.5,"token_id:3":-1,"token_id:4":-2,"token_id:5":-3});
+                    16
+                ]);
             }
         }
         assert!(analyze(&local, false).is_err());
         let report = analyze(&local, true).unwrap();
         assert_eq!(report["reference"], "local-flare");
         assert_eq!(report["acceptance"], "incomplete");
+        local[9]["result"]["top_logprobs"][0]["token_id:2"] = json!(-0.25);
+        assert!(analyze(&local, true).is_err());
+        local[9]["result"]["top_logprobs"][0]["token_id:2"] = json!(-0.5);
         local[9]["engine"] = json!("flare");
         assert!(analyze(&local, true).is_err());
         assert_eq!(out["client_windows_within_reference"], false);

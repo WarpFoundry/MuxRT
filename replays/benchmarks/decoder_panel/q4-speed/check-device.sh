@@ -40,6 +40,10 @@ sed -i "s/\\t993280\\t/\\t4096\\t/g" "$tmp"/*.tsv
     all(.[]; .device.output_copy_bytes==4096 and .device.full_score_fallbacks==0)'
 # A local comparison must remain separate even when every timing matches.
 sed -i 's/"flare"/"local-flare"/g' "$tmp"/*.jsonl
+for path in "$tmp"/*.jsonl; do
+    jq -c 'if .engine=="local-flare" then .result.top_logprobs=[range(16)|{"token_id:1":-1,"token_id:2":-1,"token_id:3":-2,"token_id:4":-3,"token_id:5":-4}] else . end' "$path" >"$tmp/edit"
+    mv "$tmp/edit" "$path"
+done
 reject "$tmp/pairs" "panel or order mismatch"
 "$bin" local-device-report "$tmp/pairs" | jq -e '
     .reference=="local-flare" and .acceptance=="incomplete" and

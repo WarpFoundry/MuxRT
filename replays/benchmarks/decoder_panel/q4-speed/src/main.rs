@@ -104,7 +104,32 @@ fn mux(reader: &mut impl BufRead, id: &str, n: usize, start: u64) -> Result<Valu
     unreachable!()
 }
 
-fn flare(reader: impl BufRead, n: usize, start: u64, diagnostic: bool) -> Result<Value> {
+fn greedy_maximum(top: &Value, key: &str, score: f64, expected: usize) -> bool {
+    top.as_object().is_some_and(|entries| {
+        entries.len() == expected && entries.get(key).and_then(Value::as_f64) == Some(score)
+            && entries.iter().all(|(token, value)| {
+                token.strip_prefix("token_id:").and_then(|s| s.parse::<u32>().ok())
+                    .is_some_and(|v| v < 248320 && token == &format!("token_id:{v}"))
+                    && value.as_f64().is_some_and(|v| v.is_finite() && v <= score)
+            })
+    })
+}
+
+fn validate_local_scores(r: &Value) -> Result<()> {
+    validate_scores(r)?;
+    let tops = r["top_logprobs"].as_array().context("no local candidates")?;
+    ensure!(tops.len() == 16);
+    for (i, top) in tops.iter().enumerate() {
+        let id = r["ids"][i].as_u64().context("missing ID")?;
+        let score = r["token_logprobs"][i].as_f64().context("missing score")?;
+        ensure!(greedy_maximum(top, &format!("token_id:{id}"), score, 5),
+            "invalid local maximum at step {i}");
+    }
+    Ok(())
+}
+
+fn flare(reader: impl BufRead, n: usize, start: u64, profile: &str) -> Result<Value> {
+    let mut candidates = vec![];
     let mut arrivals = vec![];
     let mut ids = vec![];
     let mut usage = Value::Null;
@@ -144,13 +169,14 @@ fn flare(reader: impl BufRead, n: usize, start: u64, diagnostic: bool) -> Result
                     .context("expected token ID")?
                     .parse()?;
                 let score = lp["token_logprobs"][0].as_f64().context("missing score")?;
-                ensure!(
-                    id < 248320
-                        && score <= 0.
-                        && (diagnostic || lp["top_logprobs"][0].as_object().is_some_and(|top|
-                            top.len()==1 && top.get(key).and_then(Value::as_f64)==Some(score))),
-                    "invalid ID or log probability"
-                );
+                ensure!(id < 248320 && score.is_finite() && score <= 0., "invalid ID or log probability");
+                if profile != "probe-flare" {
+                    let top = &lp["top_logprobs"][0];
+                    let expected = if profile == "local-flare" { 5 } else { 1 };
+                    ensure!(greedy_maximum(top, key, score, expected),
+                        "emitted ID missing from candidates or below maximum at step {}", ids.len());
+                    if expected == 5 { candidates.push(top.clone()); }
+                }
                 ids.push(id);
                 scores.push(score);
                 arrivals.push(t);
@@ -165,16 +191,16 @@ fn flare(reader: impl BufRead, n: usize, start: u64, diagnostic: bool) -> Result
             ensure!(
                 timings["prompt_n"] == n && timings["cache_n"] == 0 && timings["predicted_n"] == 16
             );
-            ensure!(diagnostic || timings.get("draft_n").is_none_or(|v| v == 0));
+            ensure!(profile == "probe-flare" || timings.get("draft_n").is_none_or(|v| v == 0));
             for k in ["prompt_ms", "predicted_ms"] {
                 ensure!(timings[k].as_f64().is_some_and(|v| v > 0.));
             }
         }
     }
     ensure!(done && !usage.is_null(), "incomplete SSE");
-    Ok(
-        json!({"start_mono_ns":start,"ids":ids,"token_logprobs":scores,"arrival_ns":arrivals,"usage":usage,"timings":timings}),
-    )
+    let mut result = json!({"start_mono_ns":start,"ids":ids,"token_logprobs":scores,"arrival_ns":arrivals,"usage":usage,"timings":timings});
+    if profile == "local-flare" { result["top_logprobs"] = Value::Array(candidates); }
+    Ok(result)
 }
 
 fn validate_scores(r: &Value) -> Result<()> {
@@ -285,6 +311,7 @@ fn main() -> Result<()> {
  let mut pending=Vec::new();
  capture(&mut pending,engine,round.parse()?,|p,_|{
  let mut body=json!({"model":"reference","prompt":p,"temperature":1,"top_k":1,"top_p":1,"max_tokens":16,"ignore_eos":true,"stream":true,"logprobs":1,"return_tokens_as_token_ids":true,"stream_options":{"include_usage":true}});
+ if engine=="local-flare" { body["logprobs"]=json!(5); }
  if diagnostic {
      body["temperature"]=json!(0.7);
      body["top_k"]=json!(20);
@@ -294,7 +321,7 @@ fn main() -> Result<()> {
  let req=client.post(&url).json(&body).build()?;
  let start=device::clock_ns()?;
  let resp=client.execute(req)?.error_for_status()?;
- flare(BufReader::new(resp),p.as_array().unwrap().len(),start,diagnostic)
+ flare(BufReader::new(resp),p.as_array().unwrap().len(),start,engine)
  })?;
  if let Some(before)=before {
      let after=snapshot(&client,base,engine)?;
@@ -358,8 +385,23 @@ mod tests {
             "{}data: {usage}\n\ndata: [DONE]\n\n",
             format!("data: {token}\n\n").repeat(16)
         );
-        let parse = |s: &str| flare(s.as_bytes(), 16, device::clock_ns()?,false);
+        let parse = |s: &str| flare(s.as_bytes(), 16, device::clock_ns()?,"flare");
         assert_eq!(parse(&raw).unwrap()["ids"], json!(vec![32; 16]));
+        let tied = raw.replace(r#"{"token_id:32":-0.5}"#,
+            r#"{"token_id:31":-0.5,"token_id:32":-0.5,"token_id:2":-1,"token_id:3":-2,"token_id:4":-3}"#);
+        let local = |s: &str| flare(s.as_bytes(), 16, device::clock_ns()?, "local-flare");
+        let result = local(&tied).unwrap();
+        validate_local_scores(&result).unwrap();
+        assert_eq!(result["ids"][0], 32);
+        assert!(parse(&tied).is_err());
+        for bad in [
+            tied.replace("31\":-0.5", "31\":-0.25"),
+            tied.replace("32\":-0.5", "33\":-0.5"),
+            tied.replace("31\":-0.5", "248320\":-0.5"),
+            tied.replace("31\":-0.5", "31\":null"),
+        ] {
+            assert!(local(&bad).is_err());
+        }
         let mut parsed = parse(&raw).unwrap();
         validate_scores(&parsed).unwrap();
         parsed["token_logprobs"][1] = json!(0.1);

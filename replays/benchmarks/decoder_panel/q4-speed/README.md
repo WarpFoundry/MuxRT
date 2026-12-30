@@ -66,6 +66,12 @@ on the live reference. Verify the MuxRT deployment uses 2048 as well.
 Keep the publisher, signature checks, calibration audit and engine logs
 with each run. A matching service profile alone cannot verify the weights.
 
+A top-one score list can name a different token tied with the emitted ID.
+The local arm requests and records five scores per step while retaining
+top-k 1 for sampling. Capture and replay require the actual ID in that
+list with a score equal to its maximum. Keep the emitted ID even on ties.
+Reporting five scores adds transport and observation costs.
+
 The local client applies the same greedy sampling, score, cache, draft
 and counter checks as the NVIDIA client. It labels every reference row
 `local-flare`. Neither report accepts mixed reference profiles. Local

@@ -13,8 +13,10 @@ double elapsed(Clock::time_point start) {
 
 int main(int argc,char** argv) try {
     bool fp8=false,a4=false;
-    const bool installed=argc==6 && std::string(argv[3])=="--execution";
-    if (argc<4) throw std::invalid_argument("expected CHECKPOINT LAYOUT (SLOTS [--kv-e4m3] [--moe-a4] | --execution PLUGIN.json GPU_UUID)");
+    const bool raw=argc==7 && std::string(argv[6])=="--raw-logits";
+    const bool installed=(argc==6 || raw) && std::string(argv[3])=="--execution";
+    if (raw && !installed) throw std::invalid_argument("raw logits require an execution plan");
+    if (argc<4) throw std::invalid_argument("expected CHECKPOINT LAYOUT (SLOTS [--kv-e4m3] [--moe-a4] | --execution PLUGIN.json GPU_UUID [--raw-logits])");
     for (int i=4;!installed && i<argc;++i) {
         if (std::string(argv[i])=="--kv-e4m3" && !fp8) fp8=true;
         else if (std::string(argv[i])=="--moe-a4" && !a4) a4=true;
@@ -97,6 +99,13 @@ int main(int argc,char** argv) try {
                 result["verified_positions"]=i+1;
                 result["verified_width"]=scores.size();
             }
+            if (raw) {
+                // One native FP32 vocabulary row per generated token. All
+                // diagnostics stay on stderr and any failure aborts the run.
+                if (scores.size()!=248320 || !std::cout.write(reinterpret_cast<const char*>(scores.data()),
+                                                              scores.size()*sizeof(float)))
+                    throw std::runtime_error("invalid or unwritable score row");
+            }
             auto best=std::max_element(scores.begin(),scores.end());
             ids.assign(1,uint32_t(best-scores.begin()));
             history.push_back(ids[0]);
@@ -109,10 +118,12 @@ int main(int argc,char** argv) try {
         result["loads"]=model.cache().loads()-loads;
         result["hits"]=model.cache().hits()-hits;
         result["expert_bytes"]=model.cache().allocated();
-        std::cout<<result<<std::endl;
+        if (!raw) std::cout<<result<<std::endl;
     } catch(const std::exception& e) {
+        if (raw) throw;
         std::cout<<Json{{"error",e.what()}}<<std::endl;
     }
+    if (raw && !std::cout.flush()) throw std::runtime_error("cannot flush scores");
 } catch(const std::exception& e) {
     std::cerr<<e.what()<<'\n';
     return 1;

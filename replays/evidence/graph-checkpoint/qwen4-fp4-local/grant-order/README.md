@@ -74,3 +74,24 @@ verifies both panel digests before selecting prompts. The native
 `--execution PLUGIN.json GPU_UUID` entry takes a trusted local descriptor.
 The script builds that descriptor from the archived allocation. The
 standalone entry does not authenticate arbitrary plugin packages.
+
+## Comparing native implementations
+
+For a change to the mixed decoder headers, use the same current replay
+harness against two compatible source trees. The following example
+compares the first 29 prompts in the grant replay. Run it from the MuxRT
+root with an audited model, its layout and the installed A16 descriptor.
+
+```sh
+case_dir=replays/evidence/graph-checkpoint/qwen4-fp4-local/grant-order
+bash "$case_dir/requests.sh" "$PANEL_DIR" | jq -c 'select(.step==127)' >"$WORK/requests"
+bash extensions/mixed-moe/compare-logits.sh "$CONTROL_TREE" "$MODEL" "$LAYOUT" \
+    "$DEPLOYMENT/package/plugin.json" "$GPU_UUID" "$WORK/requests"
+```
+
+The native probe writes one raw 248,320-element FP32 row per output to
+a private temporary file for each arm. It aborts on any request failure.
+The script checks both file sizes, compares all bytes, emits a compact
+summary and removes both files. Budget approximately 1.9 MiB per generated
+position for the two files together. The shared harness compares decoder
+arithmetic only. Run service checks separately for sampling and timing.

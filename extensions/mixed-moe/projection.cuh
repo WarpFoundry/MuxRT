@@ -330,16 +330,24 @@ __device__ inline void channel_block(Projection p,const __nv_bfloat16* in,const 
             for (unsigned b=0;b<tile_rows;++b) sum[c][b]=fmaf(w,x[b],sum[c][b]);
         }
     }
-    __shared__ float partial[4][channels*tile_rows];
+    // Fold 32 outputs together. At each stage the lane keeps the half
+    // matching its bit and sends the other half to its XOR partner.
+    // The surviving sums follow the same 16,8,4,2,1 tree as dot_row.
+    static_assert(channels*tile_rows==32);
+    float values[32];
     #pragma unroll
-    for (unsigned c=0;c<channels;++c) {
+    for (unsigned i=0;i<32;++i) values[i]=sum[i%channels][i/channels];
+    #pragma unroll
+    for (unsigned d=16;d;d/=2) {
         #pragma unroll
-        for (unsigned b=0;b<tile_rows;++b) {
-            float s=sum[c][b];
-            for (int d=16;d;d/=2) s+=__shfl_down_sync(0xffffffff,s,d);
-            if (tid%32==0) partial[tid/32][b*channels+c]=s;
+        for (unsigned i=0;i<d;++i) {
+            float lo=values[i],hi=values[i+d];
+            float peer=__shfl_xor_sync(0xffffffff,(tid&d) ? lo : hi,d);
+            values[i]=((tid&d) ? hi : lo)+peer;
         }
     }
+    __shared__ float partial[4][32];
+    partial[tid/32][tid%32]=values[0];
     __syncthreads();
     if (tid<channels*tile_rows) {
         float total=(partial[0][tid]+partial[1][tid])+(partial[2][tid]+partial[3][tid]);

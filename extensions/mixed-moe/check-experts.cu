@@ -108,7 +108,7 @@ __global__ void quad_test(Projection p,const __nv_bfloat16* input,const float* r
 // short final warps, partial column strides and non-vector-aligned weights.
 template<Encoding kind,bool a4=false>
 static void check_quad(unsigned cols,unsigned offset) {
-    const unsigned rows=cols==160 ? 513 : (kind==Encoding::BF16 && cols==8192 ? 257 : 13);
+    const unsigned rows=(cols==160 || (kind==Encoding::MXFP8 && cols==2048)) ? 513 : (kind==Encoding::BF16 && cols==8192 ? 257 : 13);
     size_t n=size_t(rows)*cols;
     std::vector<__nv_bfloat16> input(cols);
     Vec rounded(cols);
@@ -179,7 +179,7 @@ static void check_quad(unsigned cols,unsigned offset) {
         Vec separate(grid_rows*2*(m+3)),joint(separate.size());
         // Independent launches are the oracle for the second grid axis.
         // Narrow targets and wide targets have different output strides.
-        for (unsigned n : {2*tile_rows,3*tile_rows,grid_rows}) {
+        for (unsigned n : {2*tile_rows,3*tile_rows,4*tile_rows,6*tile_rows,grid_rows}) {
             auto first=outputs.data();
             auto next=first+3*n;
             const auto size=size_t(n)*(m+3)*sizeof(float);

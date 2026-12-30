@@ -324,14 +324,16 @@ inline bool valid_span(unsigned n) {
     return n && n<=grid_rows && (n<tile_rows || n%tile_rows==0);
 }
 // Keep adjacent columns in separate FMA chains for both dense encodings.
-template<Encoding kind>
+template<Encoding kind,unsigned batch=tile_rows>
 __device__ inline void paired_channels(Projection p,const __nv_bfloat16* in,const float* rounded,float* out,unsigned block) {
     unsigned tid=threadIdx.x,first=block*4;
-    float2 sums[32]={};
+    static_assert(batch==tile_rows || batch==2*tile_rows);
+    constexpr unsigned outputs=4*batch;
+    float2 sums[outputs]={};
     for (unsigned j=tid*2;j<p.cols;j+=128) {
-        float2 x[tile_rows];
+        float2 x[batch];
         #pragma unroll
-        for (unsigned b=0;b<tile_rows;++b)
+        for (unsigned b=0;b<batch;++b)
             if constexpr (kind==Encoding::BF16)
                 x[b]=__bfloat1622float2(*reinterpret_cast<const __nv_bfloat162*>(in+size_t(b)*p.cols+j));
             else x[b]=*reinterpret_cast<const float2*>(rounded+size_t(b)*p.cols+j);
@@ -349,18 +351,18 @@ __device__ inline void paired_channels(Projection p,const __nv_bfloat16* in,cons
                 pair={mx_scale(pair.x,scale),mx_scale(pair.y,scale)};
             }
             #pragma unroll
-            for (unsigned t=0;t<tile_rows;++t) {
+            for (unsigned t=0;t<batch;++t) {
                 auto& s=sums[t*4+c];
                 s.x=fmaf(pair.x,x[t].x,s.x);
                 s.y=fmaf(pair.y,x[t].y,s.y);
             }
         }
     }
-    // Reduce two sets of 16 outputs per half warp. The final addition
+    // Reduce sets of 16 outputs per half warp. The final addition
     // combines the adjacent column chains in the original order.
-    __shared__ float partial[4][32];
+    __shared__ float partial[4][outputs];
     #pragma unroll
-    for (unsigned set=0;set<32;set+=16) {
+    for (unsigned set=0;set<outputs;set+=16) {
         #pragma unroll
         for (unsigned d=8;d;d/=2) {
             #pragma unroll
@@ -374,7 +376,7 @@ __device__ inline void paired_channels(Projection p,const __nv_bfloat16* in,cons
         partial[tid/16][set+tid%16]=sums[set].x+sums[set].y;
     }
     __syncthreads();
-    if (tid<32) {
+    if (tid<outputs) {
         float total=(partial[0][tid]+partial[1][tid])+(partial[2][tid]+partial[3][tid]);
         out[(tid/4)*p.rows+first+tid%4]=total*p.global;
     }
@@ -443,11 +445,13 @@ __device__ inline void channel_block(Projection p,const __nv_bfloat16* in,const 
         out[(tid/channels)*p.rows+first+tid%channels]=total*p.global;
     }
 }
-template<Encoding kind,unsigned channels>
+template<Encoding kind,unsigned channels,unsigned batch=tile_rows>
 __global__ void channel_tile(Projection p,const __nv_bfloat16* in,const float* rounded,float* out) {
-    unsigned offset=blockIdx.y*tile_rows;
+    unsigned offset=blockIdx.y*batch;
     if constexpr (kind==Encoding::MXFP8) rounded+=offset*p.cols;
-    channel_block<kind,channels>(p,in+offset*p.cols,rounded,out+offset*p.rows,blockIdx.x);
+    if constexpr (batch!=tile_rows)
+        paired_channels<kind,batch>(p,in+offset*p.cols,rounded,out+offset*p.rows,blockIdx.x);
+    else channel_block<kind,channels>(p,in+offset*p.cols,rounded,out+offset*p.rows,blockIdx.x);
 }
 __host__ __device__ inline bool wide_tile(Projection p) {
     return p.rows>=(p.encoding==Encoding::BF16 ? 256 : 512) && p.rows%4==0;
@@ -461,7 +465,11 @@ __global__ void tile_dot(Projection p,const __nv_bfloat16* in,const float* round
 }
 template<Encoding kind>
 inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
-    if (rows>=tile_rows && wide_tile(p))
+    // Standalone aligned MXFP8 tiles can reuse each decoded pair across
+    // sixteen rows. Keep short spans and joint launches on eight rows.
+    if (kind==Encoding::MXFP8 && rows>2*tile_rows && rows%(2*tile_rows)==0 && wide_tile(p) && channel_threads(p,scratch,in)==64)
+        channel_tile<kind,4,2*tile_rows><<<dim3(p.rows/4,rows/(2*tile_rows)),64>>>(p,in,scratch,out);
+    else if (rows>=tile_rows && wide_tile(p))
         channel_tile<kind,4><<<dim3(p.rows/4,rows/tile_rows),channel_threads(p,scratch,in)>>>(p,in,scratch,out);
     else if (rows>=tile_rows)
         tile_dot<kind,tile_rows><<<dim3(p.rows,rows/tile_rows),128>>>(p,in,scratch,out);

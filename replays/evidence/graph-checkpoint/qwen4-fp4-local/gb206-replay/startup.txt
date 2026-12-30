@@ -1,0 +1,5 @@
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  18.8s
+[    OK    ] Prepare execution.  concurrency 1 · 10 graphs uploaded  0.1s
+[    OK    ] Prepare embedding tables.  1.2 GiB · disk weights, RAM scales · next RAM table at 9.54 GiB  0.0s
+[    OK    ] Prepare async transfers.  1 channel · 10.02 GiB VRAM pool · 16.88 GiB RAM pool · 16.88 GiB extents (RAM offload)  3.4s

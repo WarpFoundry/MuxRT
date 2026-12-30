@@ -64,10 +64,10 @@ static uint64_t number(View data,unsigned id) {
     }
     return 0;
 }
-static std::string load(const char* path,const char* key,size_t expected) {
+static std::string load(const char* path,const char* key,size_t expected,size_t alternate=0) {
     muxrt::SafeTensorFile file(path,1<<20);
     const auto& entry=file.entries.at(key);
-    require(entry.dtype=="U8" && entry.bytes==expected,"unexpected payload size");
+    require(entry.dtype=="U8" && (entry.bytes==expected || (alternate && entry.bytes==alternate)),"unexpected payload size");
     std::ifstream input(path,std::ios::binary);
     std::string data(entry.bytes,0);
     input.seekg(file.offset+entry.begin);
@@ -87,8 +87,10 @@ static View record(View& bytes) {
 int main(int argc,char** argv) try {
     const bool local=argc==4 && View(argv[3])=="--gb206-native";
     require(argc==3 || local,"expected model.safetensors graphs.safetensors [--gb206-native]");
-    auto data=load(argv[1],"flare.manifest",local ? 542610 : 9492145);
-    auto payload=load(argv[2],"flare.payload",local ? 248302 : 761740);
+    auto data=load(argv[1],"flare.manifest",local ? 542610 : 9492145,local ? 544672 : 0);
+    // Keep the manifest, graph payload and symbol counts paired for each audited build.
+    const bool rebuilt=local && data.size()==544672;
+    auto payload=load(argv[2],"flare.payload",rebuilt ? 255775 : local ? 248302 : 761740);
     View body;
     for (auto rank:fields(data,7)) {
         auto candidate=one(rank,3);
@@ -101,7 +103,7 @@ int main(int argc,char** argv) try {
     for (auto function:fields(body,10)) symbols.push_back(one(function,2));
     auto graphs=fields(body,11);
     auto resources=fields(body,8);
-    require(local ? (symbols.size()==657 && graphs.size()==19) : (symbols.size()==1846 && graphs.size()==43),"unexpected function or graph count");
+    require(local ? (symbols.size()==(rebuilt ? 667u : 657u) && graphs.size()==19) : (symbols.size()==1846 && graphs.size()==43),"unexpected function or graph count");
     Json result=Json::object();
     for (auto graph:graphs) {
         std::string name(one(graph,1));

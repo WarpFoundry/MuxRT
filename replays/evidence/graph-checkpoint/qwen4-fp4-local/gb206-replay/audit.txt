@@ -1,0 +1,9 @@
+scales: 128 shards, 1280028672 matching bytes
+weights: 128 shards, 10240229376 matching bytes
+tokenizer: identical bytes
+template: identical after removing mark and generation annotations
+Matched global scale, EOS policy, head order, multipliers, moduli and offsets
+Matched 30720 routed matrices, 16106127360 bytes
+{"bytes":3781724416,"checked":1216,"matched":1212,"single_match":951}
+30720 global weight scales matched, 30720 input reciprocal mismatches, 30720 unit inputs
+input scale coverage incomplete

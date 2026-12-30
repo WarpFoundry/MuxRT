@@ -1,0 +1,94 @@
+{
+  "core_id": "95906ada3766a54d9daed785c0f667e22eb30eece5d5bca317fcb50c6a444998",
+  "modes": [
+    {
+      "kind": "decode",
+      "count": 1,
+      "requires_speculation": [
+        false
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "init",
+      "count": 2,
+      "requires_speculation": [
+        false,
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "prefill",
+      "count": 6,
+      "requires_speculation": [
+        false,
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "restore",
+      "count": 2,
+      "requires_speculation": [
+        false,
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "resume",
+      "count": 2,
+      "requires_speculation": [
+        false,
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "snapshot",
+      "count": 2,
+      "requires_speculation": [
+        false,
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "speculative",
+      "count": 1,
+      "requires_speculation": [
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    },
+    {
+      "kind": "terminal_prefill",
+      "count": 2,
+      "requires_speculation": [
+        false,
+        true
+      ],
+      "sampling": [
+        "general"
+      ]
+    }
+  ],
+  "missing_plain_graphs": [],
+  "unavailable_sampling": {},
+  "eligible_for_live_check": true
+}

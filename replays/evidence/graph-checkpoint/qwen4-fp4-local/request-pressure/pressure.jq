@@ -1,7 +1,7 @@
 def median: sort | length as $n | if $n==0 then null else (.[($n-1)/2|floor]+.[$n/2|floor])/2 end;
 def delta($k): .scope.after[$k]-.scope.before[$k];
 def disk:
-  if .scope.before.processes==3 and .scope.after.processes==3 and delta("read_bytes")>=0
+  if .scope.before.processes==3 and .scope.after.processes==3 and (.scope.before.read_bytes|type)=="number" and (.scope.after.read_bytes|type)=="number" and delta("read_bytes")>=0
   then delta("read_bytes")/1048576 else null end;
 if length!=45 or any(.[]; .scope.before==null or .scope.after==null or
   delta("cpu_us")<0 or delta("io_stall_us")<0 or delta("memory_stall_us")<0)

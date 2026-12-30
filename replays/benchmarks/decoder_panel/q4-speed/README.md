@@ -240,4 +240,4 @@ including the client. They are comparable only with stable membership.
 read-ahead. `rchar` includes cached reads and pipes. Neither identifies
 a particular tensor. The client stores no PID or cgroup path. Use a
 dedicated transient scope with readable counters and no unrelated work.
-Collection errors fail the opt-in diagnostic. Normal runs omit these fields.
+Unreadable or exited processes increment `missing_io` and make both process sums null. Other collection errors fail the opt-in diagnostic. Normal runs omit these fields.

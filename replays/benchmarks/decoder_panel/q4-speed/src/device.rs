@@ -315,6 +315,15 @@ pub fn paired(path: &str) -> Result<()> {
     }
     // Validate warmups, exact prompts, number of rounds and chronological arm order.
     let paired = report::analyze(&arms)?;
+    let mut readouts = samples
+        .iter()
+        .filter(|s| s["engine"] == "muxrt")
+        .map(|s| &s["device"]["output_copy_bytes"]);
+    let first = readouts.next().context("missing MuxRT samples")?;
+    ensure!(
+        readouts.all(|bytes| bytes == first),
+        "mixed MuxRT readout modes"
+    );
     let result = aggregate(&samples)?;
     println!(
         "{}",

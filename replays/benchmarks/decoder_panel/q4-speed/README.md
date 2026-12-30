@@ -81,7 +81,7 @@ The compact path may also copy the full row for serial scoring when the
 FP32 rounding is uncertain. The device window includes that copy and
 `full_score_fallbacks` counts these cases across the request. Use
 `device-legacy` for archived traces with one readout per grant.
-The paired report enforces the current contract. There must also be one matching
+The paired report requires one MuxRT readout mode across all rounds. There must also be one matching
 copy per subsequent token between successive client receipts. The report
 separates the span from the union of busy intervals and counts early
 activities after the output copy. These can include decode work started

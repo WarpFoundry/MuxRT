@@ -214,7 +214,7 @@ __device__ inline float4 bf_quad(const __nv_bfloat16* ptr) {
     return aligned_bf_quad(ptr);
 }
 
-template<Encoding kind>
+template<Encoding kind,bool packed=false>
 __device__ inline float4 weight_quad(Projection p,size_t i) {
     if constexpr (kind==Encoding::BF16)
         return bf_quad(reinterpret_cast<const __nv_bfloat16*>(p.values)+i);
@@ -235,7 +235,7 @@ __device__ inline float4 weight_quad(Projection p,size_t i) {
         auto ptr=p.values+i/2;
 #if __has_include(<cuda_fp4.h>) && __CUDA_ARCH__ >= 1000
         __nv_fp4x4_e2m1 v;
-        if (reinterpret_cast<uintptr_t>(ptr)%2) {
+        if (!packed && reinterpret_cast<uintptr_t>(ptr)%2) {
             const volatile uint8_t* b=ptr;
             v.__x=unsigned(b[0])|(unsigned(b[1])<<8);
         } else v.__x=*reinterpret_cast<const unsigned short*>(ptr);

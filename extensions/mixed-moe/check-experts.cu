@@ -635,6 +635,27 @@ int main(int argc,char** argv) try {
                 checked(cudaMemcpy(actual.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
                 if (std::memcmp(actual.data(),expected.data(),5*8192))
                     throw std::runtime_error("grouped route scatter changed output bits");
+                // A shifted weight in the second group must disable packed
+                // loads for the whole wave, including on the down projection.
+                if (boundary==3) {
+                    if (!groups.aligned) throw std::runtime_error("aligned experts rejected");
+                    for (auto field : {&Expert::gate,&Expert::up,&Expert::down}) {
+                        auto moved=wave;
+                        const auto& p=second.*field;
+                        size_t bytes=size_t(p.rows)*p.cols/2;
+                        Buffer<uint8_t> copy(bytes+1);
+                        checked(cudaMemcpy(copy.data()+1,p.values,bytes,cudaMemcpyDeviceToDevice));
+                        for (unsigned i=boundary;i<5;++i)
+                            (moved.jobs[i].expert.*field).values=copy.data()+1;
+                        if (RouteGroups(moved,5).aligned)
+                            throw std::runtime_error("misaligned expert accepted");
+                        checked(cudaMemset(workspace.values.data(),0xff,5*8192));
+                        run(moved,5);
+                        checked(cudaMemcpy(actual.data(),workspace.values.data(),5*8192,cudaMemcpyDeviceToHost));
+                        if (std::memcmp(actual.data(),expected.data(),5*8192))
+                            throw std::runtime_error("unaligned route fallback changed output bits");
+                    }
+                }
             }
         }
     }

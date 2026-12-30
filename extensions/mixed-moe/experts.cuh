@@ -403,11 +403,17 @@ __global__ void project_wave(const __grid_constant__ Wave<N> wave,const __nv_bfl
 struct RouteGroups {
     static constexpr unsigned width=4;
     unsigned count=0;
+    bool aligned=true;
     uint8_t start[PrefillWave::limit+1]{};
     template<unsigned N>
     RouteGroups(const Wave<N>& wave,unsigned n) {
         for (unsigned i=0;i<n;) {
             unsigned end=i+1;
+            const auto& e=wave.jobs[i].expert;
+            // NVFP4 rows have a whole number of 16-code blocks. Check
+            // the three base pointers once for the entire group.
+            aligned&=((reinterpret_cast<uintptr_t>(e.gate.values) | reinterpret_cast<uintptr_t>(e.up.values) |
+                       reinterpret_cast<uintptr_t>(e.down.values))&1)==0;
             while (end<n && end-i<width &&
                    wave.jobs[end].expert.gate.values==wave.jobs[i].expert.gate.values) ++end;
             start[++count]=end;
@@ -428,7 +434,7 @@ __device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,u
     unsigned lane=threadIdx.x%32;
     float4 sum[RouteGroups::width]={};
     for (unsigned j=lane*4;j<p.cols;j+=128) {
-        float4 w=weight_quad<Encoding::NVFP4>(p,size_t(row)*p.cols+j);
+        float4 w=weight_quad<Encoding::NVFP4,true>(p,size_t(row)*p.cols+j);
         #pragma unroll
         for (unsigned b=0;b<jobs;++b) {
             float4 a;
@@ -545,7 +551,7 @@ struct RoutedRows {
         RouteGroups groups(wave,count);
         // All jobs share the input base. Check vector alignment once
         // per wave and use the scalar-safe path for shifted BF16 views.
-        const bool grouped=groups.count<count && (a4 || (reinterpret_cast<uintptr_t>(x)%8==0 &&
+        const bool grouped=groups.aligned && groups.count<count && (a4 || (reinterpret_cast<uintptr_t>(x)%8==0 &&
             reinterpret_cast<uintptr_t>(intermediate)%8==0 && hidden%4==0 && width%4==0));
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());

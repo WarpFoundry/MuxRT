@@ -61,3 +61,49 @@ positions matched across all 248,320 FP32 scores per position.
 Run `bash extensions/mixed-moe/check-experts.sh MODEL LAYOUT` from the
 repository root for cache behavior including abandonment, out-of-order
 access, read failure and recovery.
+
+Rebuild the kernel tables with [kernels.sh](../routed-batches/density/kernels.sh)
+using the device JSON and raw worker trace at capture time. The check
+script reconciles the archived counts and durations with each device
+summary. Columns after the prompt length give summed milliseconds for
+`grouped_wave`, `joint_tile` plus `channel_tile`, then all remaining kernels.
+
+| Worker | Tokens | Routed experts | Projection tiles | Other |
+|---|---:|---:|---:|---:|
+| base | 16 | 36.79 | 27.22 | 12.69 |
+| queued | 16 | 36.79 | 27.19 | 12.67 |
+| base | 128 | 219.82 | 217.07 | 65.56 |
+| queued | 128 | 219.66 | 216.82 | 65.48 |
+| base | 512 | 810.65 | 868.80 | 357.75 |
+| queued | 512 | 809.53 | 868.01 | 357.66 |
+
+At 512 tokens the first two groups account for 82% of the captured
+kernel time. The read queue only helps when the routed experts lack
+both device and host copies. Once the host tier is populated, new
+shard reads can disappear entirely. Timings include other sources of
+variation such as paging and should not be attributed solely to the queue.
+
+## Pooled results and answer replay
+
+Each median below covers 20 measured requests at one length across the
+four [control](base-pooled.json) or [queued](queued-pooled.json) runs.
+The difference between these medians can differ from the median of
+paired differences above.
+
+| Tokens | Device prefill ms, base → queued | Client TTFT ms, base → queued | Decode tokens/s, base → queued |
+|---|---:|---:|---:|
+| 16 | 173.96 → 155.27 | 174.43 → 155.64 | 51.60 → 54.36 |
+| 128 | 695.26 → 677.95 | 695.73 → 678.35 | 53.14 → 51.58 |
+| 512 | 2365.32 → 2354.27 | 2365.83 → 2354.84 | 47.53 → 47.59 |
+
+The [queued worker](https://github.com/WarpFoundry/MuxRT/commit/b7c7590b)
+matched uninterrupted output IDs and scores at all five lengths in
+[continuation replay](resume.json). Run `check-resume.sh HOST DEPLOYMENT --scores`
+and `questions/run-q4.sh HOST DEPLOYMENT PANEL` from the decoder panel
+directory. We checked prompt IDs against the frozen panels before retaining
+question ID and answer pairs. Development scored 245/384 and holdout
+248/384. All 768 answers matched the previous worker, including the
+[22 misses common to both reference comparisons](../reference-repeat/).
+The source manifest passed before and after the run. The independent
+[Flare timings](../local-greedy/) use non-streaming server measurements
+and cannot establish client TTFT parity.

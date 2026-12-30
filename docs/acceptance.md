@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 专家批次调度（2026-12-31）**　[四个候选方案与旧版对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/expert-dispatch/)中，构建批次时检查权重对齐的方案将 512 Token 的专家计算与激活累计时间从 527 降至 500 毫秒。新旧版本交替复测的首 Token 延迟中位数从 1,217 降至 1,154 毫秒。768 道题的输出均未改变。独立 Flare 速度与逐题精度目标仍未达到。
+
 **Qwen4 路由与批量投影（2026-12-31）**　[新旧版本交替复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/dense-pairs/)中，16、128、512 Token 的首 Token 延迟中位数从 114、402、1,319 毫秒降至 97、368、1,172 毫秒。512 Token 的解码收益在两轮中方向相反。768 题逐题输出不变，仍有 20 道两轮 Flare 均答对的题未答对，本轮未做新的独立基线测试。
 
 **Qwen4 分片读取与同卡对照（2026-12-30）**　[相邻区间合并与独立复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/scattered-reads/)覆盖 10,240 个专家，保留原始权重字节、类型与缩放。768 道题逐题结果未变。五轮交替测速中，512 Token 的首 Token 延迟为 1,385 / 277 毫秒，解码吞吐为 56.54 / 72.64 Token/s（MuxRT / Flare）。独立设备测量的预填充时间为 1,740 / 278 毫秒。三档均未达到发布标准。

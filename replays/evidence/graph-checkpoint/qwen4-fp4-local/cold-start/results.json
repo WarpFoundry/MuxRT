@@ -1,0 +1,30 @@
+[
+  {
+    "arm": "control",
+    "label": "c1",
+    "import_ns": 41084394589,
+    "first_token_ns": 75781722651,
+    "request_ns": 77268185600
+  },
+  {
+    "arm": "verified",
+    "label": "v1",
+    "import_ns": 81500703675,
+    "first_token_ns": 83903920088,
+    "request_ns": 85281649408
+  },
+  {
+    "arm": "verified",
+    "label": "v2",
+    "import_ns": 30259315870,
+    "first_token_ns": 119979632730,
+    "request_ns": 121174927360
+  },
+  {
+    "arm": "control",
+    "label": "c2",
+    "import_ns": 45015321347,
+    "first_token_ns": 85548469224,
+    "request_ns": 86946183168
+  }
+]

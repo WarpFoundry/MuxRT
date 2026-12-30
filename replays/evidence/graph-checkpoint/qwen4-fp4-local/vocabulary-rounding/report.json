@@ -1,0 +1,377 @@
+[
+  {
+    "activation": "a8",
+    "output": "fp32",
+    "correct": 245,
+    "changed": 0,
+    "lost": [],
+    "gained": [],
+    "ties": 0,
+    "impossible_by_tie_break": [
+      203,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080,
+      2464
+    ],
+    "missed_both": [
+      203,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080,
+      2464
+    ],
+    "short": [
+      {
+        "id": 203,
+        "good": false,
+        "gap": 0.42879295349121094,
+        "tied": false
+      },
+      {
+        "id": 4781,
+        "good": false,
+        "gap": 0.06693649291992188,
+        "tied": false
+      },
+      {
+        "id": 8381,
+        "good": false,
+        "gap": 0.222930908203125,
+        "tied": false
+      },
+      {
+        "id": 2464,
+        "good": false,
+        "gap": 0.07420730590820313,
+        "tied": false
+      }
+    ]
+  },
+  {
+    "activation": "a8",
+    "output": "bf16",
+    "correct": 246,
+    "changed": 8,
+    "lost": [
+      326,
+      11095
+    ],
+    "gained": [
+      838,
+      6847,
+      8948
+    ],
+    "ties": 14,
+    "impossible_by_tie_break": [
+      203,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080
+    ],
+    "missed_both": [
+      203,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080,
+      2464
+    ],
+    "short": [
+      {
+        "id": 203,
+        "good": false,
+        "gap": 0.5,
+        "tied": false
+      },
+      {
+        "id": 4781,
+        "good": false,
+        "gap": 0.125,
+        "tied": false
+      },
+      {
+        "id": 8381,
+        "good": false,
+        "gap": 0.25,
+        "tied": false
+      },
+      {
+        "id": 2464,
+        "good": false,
+        "gap": 0.0,
+        "tied": true
+      }
+    ]
+  },
+  {
+    "activation": "a16",
+    "output": "fp32",
+    "correct": 246,
+    "changed": 4,
+    "lost": [
+      852
+    ],
+    "gained": [
+      8948,
+      2464
+    ],
+    "ties": 0,
+    "impossible_by_tie_break": [
+      203,
+      852,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080
+    ],
+    "missed_both": [
+      203,
+      852,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080
+    ],
+    "short": [
+      {
+        "id": 203,
+        "good": false,
+        "gap": 0.44800567626953125,
+        "tied": false
+      },
+      {
+        "id": 4781,
+        "good": false,
+        "gap": 0.09593582153320313,
+        "tied": false
+      },
+      {
+        "id": 8381,
+        "good": false,
+        "gap": 0.32219505310058594,
+        "tied": false
+      },
+      {
+        "id": 2464,
+        "good": true,
+        "gap": 0.0,
+        "tied": false
+      }
+    ]
+  },
+  {
+    "activation": "a16",
+    "output": "bf16",
+    "correct": 244,
+    "changed": 8,
+    "lost": [
+      852,
+      326,
+      11095
+    ],
+    "gained": [
+      838,
+      8948
+    ],
+    "ties": 7,
+    "impossible_by_tie_break": [
+      203,
+      852,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080
+    ],
+    "missed_both": [
+      203,
+      852,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080,
+      2464
+    ],
+    "short": [
+      {
+        "id": 203,
+        "good": false,
+        "gap": 0.5,
+        "tied": false
+      },
+      {
+        "id": 4781,
+        "good": false,
+        "gap": 0.125,
+        "tied": false
+      },
+      {
+        "id": 8381,
+        "good": false,
+        "gap": 0.375,
+        "tied": false
+      },
+      {
+        "id": 2464,
+        "good": false,
+        "gap": 0.0,
+        "tied": true
+      }
+    ]
+  },
+  {
+    "activation": "terminal",
+    "output": "fp32",
+    "correct": 245,
+    "changed": 6,
+    "lost": [
+      852,
+      326
+    ],
+    "gained": [
+      8948,
+      2464
+    ],
+    "ties": 0,
+    "impossible_by_tie_break": [
+      203,
+      852,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080
+    ],
+    "missed_both": [
+      203,
+      852,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080
+    ],
+    "short": [
+      {
+        "id": 203,
+        "good": false,
+        "gap": 0.44992828369140625,
+        "tied": false
+      },
+      {
+        "id": 4781,
+        "good": false,
+        "gap": 0.03867340087890625,
+        "tied": false
+      },
+      {
+        "id": 8381,
+        "good": false,
+        "gap": 0.2824382781982422,
+        "tied": false
+      },
+      {
+        "id": 2464,
+        "good": true,
+        "gap": 0.0,
+        "tied": false
+      }
+    ]
+  },
+  {
+    "activation": "terminal",
+    "output": "bf16",
+    "correct": 244,
+    "changed": 9,
+    "lost": [
+      852,
+      326,
+      11275
+    ],
+    "gained": [
+      838,
+      8948
+    ],
+    "ties": 14,
+    "impossible_by_tie_break": [
+      203,
+      852,
+      853,
+      7207,
+      8097,
+      8381,
+      8439,
+      11080
+    ],
+    "missed_both": [
+      203,
+      852,
+      853,
+      7207,
+      4781,
+      8097,
+      8381,
+      8439,
+      11080,
+      11275,
+      2464
+    ],
+    "short": [
+      {
+        "id": 203,
+        "good": false,
+        "gap": 0.375,
+        "tied": false
+      },
+      {
+        "id": 4781,
+        "good": false,
+        "gap": 0.0,
+        "tied": true
+      },
+      {
+        "id": 8381,
+        "good": false,
+        "gap": 0.25,
+        "tied": false
+      },
+      {
+        "id": 2464,
+        "good": false,
+        "gap": 0.0,
+        "tied": true
+      }
+    ]
+  }
+]

@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 矩阵调度实验（2026-12-30）**　[W4A16 矩阵路径](../replays/evidence/graph-checkpoint/qwen4-fp4-local/matrix-routes/)在 512 Token 的单次设备跟踪中将路由投影累计时间从 526 降到 217 毫秒，但 768 道题的答对数从 493 降至 479。两轮 Flare 都答对的题中，漏答数从 20 增至 27。保留实验记录，默认执行路径不变。
+
 **Qwen4 路由批处理与同卡复测（2026-12-30）**　[不足四行的专家分组与独立对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-tails/#independent-gb206-comparison)保留原始权重及 768 道题的逐题结果。五轮交替测试中，16、128、512 Token 的首 Token 延迟分别为 Flare 的 2.20、2.91、4.98 倍，解码吞吐分别低 29.4%、34.8%、29.6%。另五轮设备测量的预填充耗时也全部落后。部署缩放和逐题精度仍未对齐，未达到发布标准。
 
 **Qwen4 预填充批处理（2026-12-30）**　[同一执行计划的新旧版实测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/prefill-grid/)中，512 Token 的内核启动次数从 69,022 降至 11,542，首 Token 延迟中位数从 1,687 毫秒降至 1,343 毫秒。新版两组测速在最后运行，解码差异可能受运行顺序影响。两套题共 768 个答案与旧版逐题一致。独立 Flare 精度和速度目标仍未通过。

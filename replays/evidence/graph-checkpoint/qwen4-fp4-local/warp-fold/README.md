@@ -64,3 +64,27 @@ the generated requests to step 127. Both outputs for each of 29 prompts
 matched across all 248,320 FP32 logits, including the split-versus-full
 recomputation check. The [digest](logits.json) matches the earlier build.
 This preserves the known differences from Flare.
+
+## Variation in the traced runs
+
+The single traced candidate was slower in elapsed prefill time at all
+three lengths despite lower kernel totals. At 512 tokens the device
+span rose from 2,356 to 2,770 ms. Idle time rose from 257 to 854 ms.
+Of that idle time, 113 and 654 ms respectively immediately preceded
+expert uploads. Both captures had 494 such uploads and the same total
+host-to-device bytes at that length. The [gap labels](../route-overlap/gaps.sh)
+identify adjacent activities only. These traces explain why kernel
+time alone cannot predict service latency. The four service processes
+above ran separately without tracing.
+
+## Frozen panel and continuation replay
+
+The [installed worker](https://github.com/WarpFoundry/MuxRT/commit/367452aa)
+matched uninterrupted generation on IDs and scores at 16, 128, 512, 513 and
+1009 tokens. From the decoder panel directory, run
+`check-resume.sh HOST DEPLOYMENT --scores` and
+`questions/run-q4.sh HOST DEPLOYMENT PANEL` for each frozen panel.
+All prompt IDs matched the frozen inputs. All 768 question and answer ID
+pairs matched the previous worker. Development scored 245/384 and holdout
+248/384. This leaves the [22 common misses](../reference-repeat/) unresolved.
+Source verification matched before and after replay, including all nine shards.
